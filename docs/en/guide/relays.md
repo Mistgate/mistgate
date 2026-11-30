@@ -5,7 +5,7 @@ description: When a relay helps people whose network blocks a node abroad, what 
 
 A **relay** is a port on one node, the **entry**, that passes the encrypted traffic of a server on another node, the **exit**, on to it unchanged. People whose network blocks the exit's address connect to the entry instead; the entry hands their bytes to the exit, and the exit does everything else. Nothing is decrypted on the way: the session still runs from the person's phone to the exit.
 
-The entry node forwards with the kernel (one `nftables` table of its own, `mistgate_relay`, with a DNAT rule per relay), so it costs almost no CPU or memory. It holds no keys of the relayed server. The exception is a relay whose exit is reachable only over IPv6 (see “Address family of the leg” below): the kernel cannot rewrite a packet from one family into the other, so the entry carries it in userspace, like the bridge.
+The entry node forwards with the kernel (one `nftables` table of its own, `mistgate_relay`, with a DNAT rule per relay), so it costs almost no CPU or memory. It holds no keys of the relayed server. The exception is a relay whose leg is set to IPv6 (see “Address family of the leg” below): the kernel cannot rewrite a packet from one family into the other, so the entry carries it in userspace, like the bridge.
 
 ## When it helps
 
@@ -153,15 +153,23 @@ An AmneziaWG server is not in link lists (URI): that format cannot carry it.
 
 People always reach the entry the way they do today. Only the hop from the entry to the exit can change its family: **Address family…** in the relay row's **⋯** menu (or `leg` in the `relay` MCP tool) sets it to **Auto**, **IPv4** or **IPv6**.
 
-- **Auto** (the default) uses IPv4 and moves to IPv6 by itself when the IPv4 leg dies — at most one move per half hour, and only after the IPv6 leg passes a check. When IPv6 dies, it moves back the same way. A family you pin never moves.
-- **IPv6** takes the exit's IPv6 address: its **IPv6 entry** when that is on (it passed a check from outside), else the first stable address the doctor names for its uplink. The leg check proves that this entry reaches that address and the server's own port; when the exit names no such address the check fails with `no_ipv6_address` and nothing is installed.
-- The exit needs nothing: its servers already listen on every interface, so its own IPv4 still carries people to the internet. The entry needs a working IPv6 uplink for the direct way, and its agent must list `relay-forward/2` there (an older agent cannot carry that leg; update it on **Updates**). In the reverse way the bridge's site already listens on both families, so no agent update is needed for it.
+- **Auto** (the default) is IPv4 for now. The panel does not move a leg to the other family by itself yet: to use IPv6, choose it.
+- **IPv4** is the kernel forward described above, and it uses IPv4 on both sides. If the entry's name has an `AAAA` record and an app picks the IPv6 address, it does not connect: keep only an `A` record for that name, or give the node its address instead of the name.
+- **IPv6** takes the exit's IPv6 address: its **IPv6 entry** when that is on (it passed a check from outside), else the first stable address the doctor names for its uplink. The leg check proves that this entry reaches that address and the server's own port. When the exit names no such address, the check fails with `no_ipv6_address`, nothing is installed and the relay row says why.
+- The exit needs nothing: its servers already listen on every interface, so its own IPv4 still carries people to the internet. The entry needs a working IPv6 uplink. A relay that may go the direct way (the method **Auto** or **Forwarding only**, and every UDP relay) needs an entry agent that lists `relay-forward/2`; an older one is refused the IPv6 leg (update it on **Updates**). A TCP relay with the method **Bridge only** needs no agent update: the bridge's site already listens on both families.
 
-Because the kernel cannot rewrite a packet from IPv4 to IPv6, an IPv6 leg is carried in userspace on the entry: it binds the port, opens one connection to the exit per person (one session per client address for UDP) and passes the bytes on unchanged. The traffic still crosses the entry twice, so the entry's traffic limit and load count it, and the entry is no longer “almost no CPU”: it moves the bytes. UDP servers (Hysteria2, AmneziaWG) work through an IPv6 leg as through an IPv4 one. The listener of such a relay is dual-stack, so the old advice “keep only an A record for the entry's name” does not apply to it.
+### Limits of an IPv6 leg
 
-In the **reverse** way the same setting is the family of the hop the other way round: it is the family the exit uses to reach the entry's bridge site, and the reverse reach check and its speed test probe that address. The bridge is one transport for a pair of nodes, so its family is chosen for the pair: a relay pinned to IPv6 makes the exit dial the entry's IPv6 address, and pinning one relay of a pair to IPv4 while another is pinned to IPv6 is refused (`leg_conflict`). **Auto** moves on a failed reverse reach as well, with the same half-hour limit.
+The kernel cannot rewrite a packet from IPv4 to IPv6, so the entry carries an IPv6 leg in userspace: its agent listens on the port on both families, opens a connection to the exit for each connection of a person (one session per client address for UDP) and passes the bytes on unchanged. Compared with the kernel forward:
 
-IPv6 is filtered too, and its block lists change: that is what **Auto** is for. The relay row shows the family in use (“leg over IPv6”), and the row's chain shows whether the hop passes.
+- A restart or an update of the entry's agent cuts the connections the leg carries; apps reconnect by themselves. A kernel forward survives both.
+- There are ceilings: 4096 TCP connections and 4096 UDP sessions on one relay port, 8192 of each on one node. Past them a new connection is closed at once and a datagram from a new client address is dropped; nothing that already runs is pushed out. An app without multiplexing opens many connections, so a busy relay reaches the port's ceiling sooner than its number of people suggests.
+- Every byte goes through the agent, which costs the entry CPU and memory that the kernel forward does not. The traffic still crosses the entry twice, so its traffic limit and load count both directions.
+- A UDP session the exit never answered ends after 30 seconds, an answered one after 2 minutes without a datagram. UDP replies leave from the entry address the client sent to, so an entry with several addresses works, and the listener takes both families: an app that picks the entry's `AAAA` record reaches it too.
+
+In the **reverse** way the same setting is the family of the hop the other way round: the exit dials the entry's bridge site at its address of that family, and the reverse reach check and its speed test probe that address. The bridge is one transport for a pair of nodes, so the relays of one entry and exit that may use it share one family: a change that would mix them is refused (`leg_conflict`; Auto counts as IPv4). To move such a pair to IPv6, set the method of all its relays but one to **Forwarding only**, set each relay to IPv6, then give them their method back.
+
+IPv6 is filtered too, and its block lists change: an IPv6 leg is not a way around every block, check it before people depend on it. The relay row shows the family in use (“leg over IPv6”), and the row's chain shows whether the hop passes.
 
 ## With MCP
 
