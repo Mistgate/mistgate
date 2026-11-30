@@ -221,7 +221,10 @@ button.u-stat:hover .n { color: var(--text); }
 .u-note b .u-tag { margin-bottom: 4px; }
 .u-dns { min-width: 0; font-size: 13px; color: var(--sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u-dim { font-size: 13px; color: var(--muted); }
-.fl2 { display: block; width: 24px; height: 16px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.3); }
+/* a flag tile: the SVG of servers.ts flag() fills it, and the hairline is drawn over it (an inset shadow of the tile itself would be under the SVG) */
+.fl2 { position: relative; display: block; width: 24px; height: 16px; border-radius: 4px; flex: none; overflow: hidden; }
+.fl2::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.3); pointer-events: none; }
+.fl2 > svg { display: block; width: 100%; height: 100%; }
 .u-sr { display: flex; align-items: center; gap: 12px; width: 100%; height: 64px; padding: 0 12px 0 16px; padding-inline: 16px 12px; border: 0; border-top: 1px solid var(--hair); background: none; text-align: start; font: inherit; color: var(--text); }
 .u-sr .u-name { flex: 1; overflow: hidden; }
 .u-sr .chv { color: var(--faint); }

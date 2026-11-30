@@ -398,8 +398,8 @@ describe("step key: the form of a new device", () => {
       ["AWG 3.1 (new)", "2 сервера, Эстония", "false"],
     ]);
     expect(fld.querySelector(".a-sets")?.getAttribute("role")).toBe("radiogroup");
-    // the flags of the countries, once each, drawn in CSS or as the two letters; no list until it is asked for
-    expect([...sets[0]!.querySelectorAll(".a-fls .fl2")].map((x) => x.className.replace(" only-w", ""))).toEqual(["fl2 by", "fl2 de", "fl2 ee", "fl2 nl", "fl2 pl", "fl2 ro", "fl2 ru"]);
+    // the flags of the countries, once each, drawn or as the two letters; no list until it is asked for
+    expect([...sets[0]!.querySelectorAll(".a-fls .fl2")].map((x) => x.className.replace(" only-w", ""))).toEqual(["fl2 fl-by", "fl2 fl-de", "fl2 fl-ee", "fl2 fl-nl", "fl2 fl-pl", "fl2 fl-ro", "fl2 fl-ru"]);
     expect(fld.querySelector(".a-srv")).toBeNull();
     // the old version: three keys, the last through the spare exit
     const old = form("key-many", { form: { profile: "p20w", platform: "windows", label: "", list: false } }).box;
