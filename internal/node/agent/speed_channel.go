@@ -127,8 +127,11 @@ func (a *Agent) speedChannel(s *session, r *speedCmd, reply func(*pb.CommandResu
 		return
 	}
 
-	defer a.speed.release()
+	// the run frees the node before it answers, as speed/1 does
+	free := sync.OnceFunc(a.speed.release)
+	defer free()
 	defer cancel()
+	answer := func(res *pb.CommandResult) { free(); reply(res) }
 	runCtx, stop := context.WithTimeout(ctx, time.Duration(r.MaxS)*time.Second)
 	defer stop()
 	resolve := a.speed.resolve
@@ -137,7 +140,7 @@ func (a *Agent) speedChannel(s *session, r *speedCmd, reply func(*pb.CommandResu
 	}
 	ip, err := resolve(runCtx, r.Host)
 	if err != nil {
-		reply(&pb.CommandResult{Error: speedError(err)})
+		answer(&pb.CommandResult{Error: speedError(err)})
 		return
 	}
 	res, err := runChannel(runCtx, net.JoinHostPort(ip.String(), strconv.Itoa(int(r.Port))), r.Token, down, capBytes, lim)
@@ -145,14 +148,14 @@ func (a *Agent) speedChannel(s *session, r *speedCmd, reply func(*pb.CommandResu
 		return
 	}
 	if err != nil {
-		reply(&pb.CommandResult{Error: speedError(err)})
+		answer(&pb.CommandResult{Error: speedError(err)})
 		return
 	}
 	capped := "0"
 	if res.capped {
 		capped = "1"
 	}
-	reply(&pb.CommandResult{Ok: true, Params: map[string]string{
+	answer(&pb.CommandResult{Ok: true, Params: map[string]string{
 		"mbit_s":        strconv.FormatFloat(res.mbit(), 'f', 1, 64),
 		"connect_ms":    strconv.FormatInt(res.connect.Milliseconds(), 10),
 		"first_byte_ms": strconv.FormatInt(res.firstByte.Milliseconds(), 10),
