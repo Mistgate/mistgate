@@ -438,6 +438,17 @@ describe("the editors under a server's row", () => {
     expect(updateRelay).toHaveBeenCalledWith({ id: "rly_1", leg: "ipv6" });
     expect(buttonIn(leg(), "IPv6")?.getAttribute("aria-pressed")).toBe("true");
   });
+
+  it("Address family… keeps IPv6 shut when the relay may go direct and the entry's agent cannot carry the leg", async () => {
+    listRelays.mockResolvedValue({ relays: [relay({ leg: "auto", activeLeg: "4", ipv6LegSupported: false })] });
+    await mount(<Rows />);
+    await menuItem(rowOf("VLESS · TCP"), "Address family…");
+    const leg = () => document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
+    expect(buttonIn(leg(), "IPv6")?.getAttribute("aria-disabled")).toBe("true");
+    await click(buttonIn(leg(), "IPv6"));
+    await settle();
+    expect(updateRelay).not.toHaveBeenCalled();
+  });
 });
 
 describe("a relay that was just made", () => {

@@ -100,7 +100,7 @@ export const namesOf = (r: Pick<RelayMsg, "viaNodeName" | "exitNodeName" | "exit
 
 // Codes of a failed stage with a sentence of their own; the rest ("refused", "timeout", "no_route", "failed", a new one) read
 // as the stage's plain reason.
-const ownWords = ["node_offline", "exit_offline", "agent_too_old", "no_sender", "same_host", "busy", "unverifiable", "spec", "apply_failed", "apply_timeout", "switched_off"] as const;
+const ownWords = ["node_offline", "exit_offline", "agent_too_old", "no_sender", "same_host", "busy", "unverifiable", "spec", "apply_failed", "apply_timeout", "switched_off", "no_ipv6_address"] as const;
 
 /**
  * A failed stage in words: "msk1 cannot reach de1 on 443/tcp" (leg), "8443/tcp on msk1 is not reachable from outside" (path),
@@ -134,10 +134,22 @@ export function checkReason(t: T, r: Pick<RelayMsg, "check" | "viaNodeName" | "e
   return why;
 }
 
-/** What the entry's agent reported when it could not install the forward ("forward_drop", "resolve: …", "refused: …"). */
+/**
+ * What the entry's agent reported when it could not install the forward ("forward_drop", "resolve: …", "refused: …"), or why the
+ * panel did not send it one ("agent_old", "no_ipv6_address": an IPv6 leg).
+ */
 export function agentError(t: T, lastError: string, n: Pick<RelayNames, "entry" | "exit">): string {
   const head = lastError.split(":")[0]!.trim();
-  const key = ({ forward_drop: "relay.err.forward_drop", resolve: "relay.err.resolve", refused: "relay.err.refused", unsupported_host: "relay.err.unsupported_host" } as const)[head];
+  const key = (
+    {
+      forward_drop: "relay.err.forward_drop",
+      resolve: "relay.err.resolve",
+      refused: "relay.err.refused",
+      unsupported_host: "relay.err.unsupported_host",
+      agent_old: "relay.err.agent_old",
+      no_ipv6_address: "relay.err.no_ipv6_address",
+    } as const
+  )[head];
   return t(key ?? "relay.err.other", n);
 }
 

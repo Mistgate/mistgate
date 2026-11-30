@@ -1848,7 +1848,7 @@ export const tr: Record<keyof typeof en, string> = {
   "approval.outcome.relay_enabled": "Aktarıcı açıldı",
   "approval.outcome.relay_disabled": "Aktarıcı kapatıldı",
   "approval.outcome.relay_moved": "Aktarıcı başka bir porta taşındı",
-  "approval.outcome.relay_leg": "Bacagin adres ailesi degistirildi",
+  "approval.outcome.relay_leg": "Bacağın adres ailesi değiştirildi",
   "approval.outcome.relay_deleted": "Aktarıcı silindi",
   "approval.fail.relay_check_failed": "aktarıcının kontrolü başarısız oldu, bu yüzden kapalı kaldı; nedeni giriş düğümünün sayfasında yazıyor",
   "approval.fail.relay_unchecked": "aktarıcı için 15 dakikadan yeni bir kontrol gerekiyor: kontrol et ve yeni bir plan yap",

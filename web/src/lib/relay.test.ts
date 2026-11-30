@@ -58,6 +58,8 @@ describe("why a check failed", () => {
     expect(stageReason(tRu, "path", stage({ code: "apply_timeout" }), n)).toBe("msk1 не поставил проброс за 30 секунд");
     expect(stageReason(tEn, "path", stage({ code: "no_sender" }), n)).toBe("no other node can check it from outside");
     expect(stageReason(tEn, "leg", stage({ code: "brand_new" }), n)).toBe("msk1 cannot reach de1 on 443/tcp"); // a code from a newer panel
+    // an IPv6 leg to an exit with no IPv6 address is not a leg the entry cannot reach
+    expect(stageReason(tRu, "leg", stage({ code: "no_ipv6_address" }), n)).toBe("у de1 нет IPv6-адреса для плеча: включи у неё вход по IPv6 или верни плечо на IPv4");
   });
   it("reads the failed stage of the stored check, nothing for a check that passed", () => {
     const failed = relay({ check: check({ ok: false, stage: "path", path: stage({ status: "fail", code: "timeout" }) }) as never });
@@ -70,6 +72,7 @@ describe("why a check failed", () => {
     expect(agentError(tRu, "forward_drop", names)).toBe("Фаервол сервера отбрасывает пересылаемый трафик (политика FORWARD DROP). Разреши пересылку и проверь снова.");
     expect(agentError(tRu, "resolve: no such host", names)).toBe("msk1 не смог узнать адрес de1.");
     expect(agentError(tEn, "something new", names)).toBe("msk1 could not install the forward.");
+    expect(agentError(tEn, "agent_old", names)).toBe("The agent of msk1 cannot carry a leg over IPv6. Update it on the Updates page.");
   });
 });
 

@@ -92,17 +92,18 @@ export function PortEditor({ r, onClose }: { r: RelayMsg; onClose: () => void })
 
 /** "Address family…": the family of the hop from the entry to the exit, three buttons; the IPv6 one is greyed when the entry's agent cannot carry it. */
 const legs = ["auto", "ipv4", "ipv6"] as const;
-export type Leg = (typeof legs)[number];
+type Leg = (typeof legs)[number];
 
 export function LegEditor({ r, onClose }: { r: RelayMsg; onClose: () => void }) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const [value, setValue] = useState<Leg>(((r.leg || "auto") as Leg));
+  const [value, setValue] = useState<Leg>((r.leg || "auto") as Leg);
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
-  // The direct way over IPv6 needs the userspace forwarder at the entry; the bridge only needs the entry's IPv6 address.
-  const v6Blocked = r.mode === "dnat" && !r.ipv6LegSupported;
+  // A relay that may go the direct way carries an IPv6 leg in userspace at the entry (relay-forward/2); only a TCP relay pinned
+  // to the bridge does not (the panel's store.Relay.NeedsForwarderV6).
+  const v6Blocked = (r.mode !== "reverse" || r.network !== "tcp") && !r.ipv6LegSupported;
   const pick = async (m: Leg) => {
     if (m === value || pending || (m === "ipv6" && v6Blocked)) return;
     setPending(true);
@@ -128,7 +129,7 @@ export function LegEditor({ r, onClose }: { r: RelayMsg; onClose: () => void }) 
             type="button"
             aria-pressed={value === m}
             aria-disabled={m === "ipv6" && v6Blocked}
-            title={m === "ipv6" && v6Blocked ? t("relay.gate.agent_old") : undefined}
+            title={m === "ipv6" && v6Blocked ? t("relay.err.agent_old", { entry: r.viaNodeName }) : undefined}
             onClick={() => void pick(m)}
             className={cx(
               "h-7 rounded-ctl px-3 text-[13px] transition-colors duration-150 ease-out hover:text-fg aria-disabled:cursor-default aria-disabled:opacity-45 aria-disabled:hover:text-sec",
