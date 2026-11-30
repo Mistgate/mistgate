@@ -210,7 +210,7 @@ func TestProbePersonNetworkRowsAreNotDroppedAsUnknownCredentials(t *testing.T) {
 func TestNetworkHourStmtsAreOmittedWithoutRows(t *testing.T) {
 	in := FleetStatsIn{NodeID: "nod_de1"}
 	build := func(networks []FleetNetwork, persons []userNetworkWrite) ([]Stmt, error) {
-		return fleetStatsWriteStmts(in, "instance", 0, nil, nil, nil, nil, nil, nil, nil, networks, persons, FleetLive{})
+		return fleetStatsWriteStmts(in, "instance", 0, nil, nil, nil, nil, nil, nil, nil, nil, networks, persons, FleetLive{})
 	}
 	base, err := build(nil, nil)
 	if err != nil {
@@ -228,8 +228,8 @@ func TestNetworkHourStmtsAreOmittedWithoutRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(base) != 11 || len(withNetwork) != len(base)+1 || len(withPerson) != len(base)+1 || len(withBoth) != len(base)+2 {
-		t.Fatalf("write statement counts base/network/person/both = %d/%d/%d/%d, want 11/12/12/13", len(base), len(withNetwork), len(withPerson), len(withBoth))
+	if len(base) != 12 || len(withNetwork) != len(base)+1 || len(withPerson) != len(base)+1 || len(withBoth) != len(base)+2 {
+		t.Fatalf("write statement counts base/network/person/both = %d/%d/%d/%d, want 12/13/13/14", len(base), len(withNetwork), len(withPerson), len(withBoth))
 	}
 	var networkHourInsert, userNetworkInsert bool
 	for _, stmt := range withBoth {
