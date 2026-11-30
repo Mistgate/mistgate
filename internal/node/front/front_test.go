@@ -401,6 +401,43 @@ func TestOldestUnfinishedGiveWay(t *testing.T) {
 	}
 }
 
+// maxPending is for connections without a complete hello: one that has its hello and waits for its route (an engine that is
+// restarting) is not among them, and a flood of new, unfinished connections must not close it as "the oldest" nor count it as
+// evicted.
+func TestConnectionWaitingForItsRouteIsNotEvicted(t *testing.T) {
+	r := newRig(t, func(f *Front) { f.maxPending = 3; f.routeWait = 30 * time.Second }, nil)
+	_ = r.lst["b"].Close() // the engine of b is restarting
+	c := r.dial()
+	hello := helloOf(t, "b.example.com")
+	_, _ = c.Write(hello)
+	// Counted as delivered just before the hand-off: the hello is read and the connection waits for the route.
+	waitFor(t, "the connection to wait for its route", func() bool { return r.f.Stats().Delivered["b"] == 1 })
+	var silent []net.Conn
+	for i := 2; i <= 5; i++ { // four unfinished connections into a set of three: exactly one gives way
+		silent = append(silent, r.dial())
+		waitFor(t, "accept", func() bool { return r.f.Stats().Accepted == uint64(i) })
+	}
+	waitFor(t, "an unfinished connection to give way", func() bool { return r.f.Stats().Evicted >= 1 })
+	if err := closedBy(t, silent[0]); err != io.EOF {
+		t.Fatalf("the oldest unfinished connection: %v", err)
+	}
+	if !stillOpen(c) {
+		t.Fatal("the connection waiting for its route was closed to make room")
+	}
+	if s := r.f.Stats(); s.Evicted != 1 {
+		t.Fatalf("evicted %d, want only the unfinished one", s.Evicted)
+	}
+	got, err := accept(t, r.f.Listener("b"), 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer got.Close()
+	buf := make([]byte, len(hello))
+	if _, err := io.ReadFull(got, buf); err != nil || !bytes.Equal(buf, hello) {
+		t.Fatalf("replay: %v", err)
+	}
+}
+
 func TestRestartingRouteIsWaitedFor(t *testing.T) {
 	r := newRig(t, func(f *Front) { f.routeWait = 2 * time.Second }, nil)
 	_ = r.lst["b"].Close() // the engine of b is restarting

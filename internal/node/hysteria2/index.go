@@ -290,15 +290,9 @@ func (in *inbound) Connect(addr net.Addr, id string, _ uint64) {
 
 func (in *inbound) Disconnect(addr net.Addr, id string, err error) {
 	in.smu.Lock()
-	s, ok := in.legacySessions[addr.String()]
-	if !ok || s.cs.id != id {
-		ok = false
-	}
-	if ok {
+	defer in.smu.Unlock()
+	if s, ok := in.legacySessions[addr.String()]; ok && s.cs.id == id {
 		delete(in.legacySessions, addr.String())
-	}
-	in.smu.Unlock()
-	if ok {
 		in.endSession(s, err)
 	}
 }
@@ -345,12 +339,9 @@ func (in *inbound) ConnConnect(conn *quic.Conn, id string, _ uint64) {
 
 func (in *inbound) ConnDisconnect(conn *quic.Conn, _ string, err error) {
 	in.smu.Lock()
-	s, ok := in.sessions[conn]
-	if ok {
+	defer in.smu.Unlock()
+	if s, ok := in.sessions[conn]; ok {
 		delete(in.sessions, conn)
-	}
-	in.smu.Unlock()
-	if ok {
 		in.endSession(s, err)
 	}
 }
@@ -394,6 +385,9 @@ func addConnectionDelta(cs *credState, previous, current quic.ConnectionStats) {
 	}
 }
 
+// endSession runs under smu, right after the session left the map: a session that Collect no longer lists has given back its
+// connection and the kick tokens beyond the connections still open, so a connection of the credential opened after that cannot
+// take a token this one left (it would be closed at its first packet, as a client that reconnected at once after a Kick was).
 func (in *inbound) endSession(s *session, err error) {
 	cs := s.cs
 	broken := false
