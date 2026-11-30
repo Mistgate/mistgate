@@ -16,6 +16,7 @@ const (
 	RelayStagePath         = "path"          // a third node to the entry's forwarded port, counted at the exit
 	RelayStageReverseReach = "reverse_reach" // the exit node to the entry's HTTPS site
 	RelayStageReverseSpeed = "reverse_speed" // an explicit speed test from the exit node to the entry
+	RelayStageOtherLeg     = "other_leg"     // the leg over the address family not in use, kept in RelayOtherLeg
 )
 
 // RelayStage is one stage of a check. Status is "ok", "fail", "skipped" or "" (did not run); Code says why a stage failed or

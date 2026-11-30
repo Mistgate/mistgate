@@ -26,6 +26,7 @@ type relayStageV struct {
 	ConnectMS   uint32  `json:"connect_ms,omitempty"`
 	FirstByteMS uint32  `json:"first_byte_ms,omitempty"`
 	DurationMS  uint32  `json:"duration_ms,omitempty"`
+	Family      string  `json:"family,omitempty"` // "4" or "6": the address family the stage ran over
 }
 
 type relayCheckV struct {
@@ -85,6 +86,10 @@ type relayV struct {
 	CreatedUnix    int64         `json:"created_unix"`
 	AppliedUnix    int64         `json:"applied_unix,omitempty"`
 	Check          *relayCheckV  `json:"last_check,omitempty"`
+	// OtherLeg is the last probe of the leg over the family not in use (relay_check other_leg=true); absent when there is none or
+	// the exit's address or port changed since. OtherReverseReach is the reverse reach over it, for a relay that can use the bridge.
+	OtherLeg          *relayStageV `json:"other_leg,omitempty"`
+	OtherReverseReach *relayStageV `json:"other_reverse_reach,omitempty"`
 }
 
 func relayStageView(s *adminv1.RelayStage) *relayStageV {
@@ -93,7 +98,8 @@ func relayStageView(s *adminv1.RelayStage) *relayStageV {
 	}
 	return &relayStageV{Status: clean(s.GetStatus(), 12), Code: clean(s.GetCode(), 40), Sender: nm(s.GetSenderName()),
 		Verdict: clean(s.GetVerdict(), 12), Sent: s.GetSent(), Got: s.GetGot(), AtUnix: s.GetAtUnix(), MB: s.GetMb(), MbitS: s.GetMbitS(),
-		Bytes: s.GetBytes(), ConnectMS: s.GetConnectMs(), FirstByteMS: s.GetFirstByteMs(), DurationMS: s.GetDurationMs()}
+		Bytes: s.GetBytes(), ConnectMS: s.GetConnectMs(), FirstByteMS: s.GetFirstByteMs(), DurationMS: s.GetDurationMs(),
+		Family: clean(s.GetFamily(), 1)}
 }
 
 func relayView(r *adminv1.Relay) relayV {
@@ -108,6 +114,7 @@ func relayView(r *adminv1.Relay) relayV {
 		CreatedUnix: r.GetCreatedUnix(), AppliedUnix: r.GetAppliedUnix(), Mode: clean(r.GetMode(), 12),
 		ActiveMode: clean(r.GetActiveMode(), 12), ModeReason: clean(r.GetModeReason(), 32), ReverseBlocked: clean(r.GetReverseBlocked(), 32),
 		Leg: clean(r.GetLeg(), 8), ActiveLeg: clean(r.GetActiveLeg(), 4), IPv6LegOK: r.GetIpv6LegSupported(),
+		OtherLeg: relayStageView(r.GetOtherLeg()), OtherReverseReach: relayStageView(r.GetOtherReverseReach()),
 	}
 	if b := r.GetBridge(); b != nil {
 		v.Bridge = &relayBridgeV{Connected: b.GetConnected(), Conns: b.GetConns(), RTTMS: b.GetRttMs(), SinceUnix: b.GetSinceUnix(), ErrorCode: errorCode(b.GetError()),
@@ -195,6 +202,11 @@ type relayCandidateV struct {
 	// ReverseBlocked is why a reverse relay of this server through this entry is not possible (udp, entry_agent_old,
 	// exit_agent_old); empty when it is. It beats exit_reaches_entry: a UDP server can show "reach" and still has no bridge.
 	ReverseBlocked string `json:"reverse_blocked,omitempty"`
+	// LegV4 and LegV6 are what this entry's relay of the server knows of the leg over each family (reach, partial, blocked, or
+	// no_address for an exit with no IPv6 address): from its last check and its other_leg probe. Absent for a server this entry
+	// does not relay yet, or when nothing is known.
+	LegV4 *relayReachV `json:"leg_v4,omitempty"`
+	LegV6 *relayReachV `json:"leg_v6,omitempty"`
 }
 
 // RelayCandidatesV is the relay_candidates result.
@@ -247,6 +259,12 @@ func relayCandidatesView(entryID, entryName string, r *adminv1.ListRelayCandidat
 		}
 		if x := c.GetExitReachesEntry(); x != nil {
 			row.ExitReaches = &relayReachV{Verdict: clean(x.GetVerdict(), 12), Source: clean(x.GetSource(), 20), AtUnix: x.GetAtUnix()}
+		}
+		if x := c.GetLegV4(); x != nil {
+			row.LegV4 = &relayReachV{Verdict: clean(x.GetVerdict(), 12), Source: clean(x.GetSource(), 20), AtUnix: x.GetAtUnix()}
+		}
+		if x := c.GetLegV6(); x != nil {
+			row.LegV6 = &relayReachV{Verdict: clean(x.GetVerdict(), 12), Source: clean(x.GetSource(), 20), AtUnix: x.GetAtUnix()}
 		}
 		v.Candidates = append(v.Candidates, row)
 	}

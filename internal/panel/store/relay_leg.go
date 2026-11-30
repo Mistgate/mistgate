@@ -1,7 +1,10 @@
 package store
 
 import (
+	"context"
+	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/mistgate/mistgate/internal/agentcap"
 )
@@ -87,4 +90,129 @@ func (l RelayLink) ForExit(in FleetInboundRow, exit NodeAddrs, listen uint16) (v
 	}
 	view, key = l.ForInbound(in, host, listen)
 	return view, key, true
+}
+
+// RelayOtherLeg is the last probe of the leg over the family NOT in use (CheckRelay with other_leg; the controller of a later
+// step). It lives in check_json.other_leg, which only SetRelayOtherLeg writes: a check of the family in use, a monitor round and
+// the counters leave it alone. To and Network say what it was made for; a probe whose target is not the other family's target
+// now is stale (OtherLegFor). To never leaves the panel.
+type RelayOtherLeg struct {
+	Family       string     `json:"family"`       // "4" | "6"
+	To           string     `json:"to,omitempty"` // address:port it was made for
+	Network      string     `json:"network,omitempty"`
+	Leg          RelayStage `json:"leg"`
+	ReverseReach RelayStage `json:"reverse_reach,omitzero"`
+	// OKStreak counts probes that passed at least relayOtherLegStep apart (0 to relayOtherLegStreak), OKAt is the last one
+	// counted, FailStreak the probes in a row that found the leg dead (up to relayOtherLegFails).
+	OKStreak   uint32 `json:"ok_streak,omitempty"`
+	OKAt       int64  `json:"ok_at,omitempty"`
+	FailStreak uint32 `json:"fail_streak,omitempty"`
+}
+
+const (
+	relayOtherLegStep   = 30 * time.Minute // two passing probes closer than this count once
+	relayOtherLegStreak = 3
+	relayOtherLegFails  = 16
+)
+
+// OtherFamily is the family the leg is not on.
+func (r Relay) OtherFamily() string {
+	if r.ActiveFamily() == RelayFamily6 {
+		return RelayFamily4
+	}
+	return RelayFamily6
+}
+
+// OtherLeg is the stored probe of the other family as it was written, whatever it was made for; false when there is none. Like
+// Bridge, a raw member: whoever shows or uses it asks OtherLegFor.
+func (r Relay) OtherLeg() (RelayOtherLeg, bool) {
+	var c struct {
+		OtherLeg *RelayOtherLeg `json:"other_leg"`
+	}
+	if json.Unmarshal([]byte(r.CheckJSON), &c) != nil || c.OtherLeg == nil || c.OtherLeg.Family == "" {
+		return RelayOtherLeg{}, false
+	}
+	return *c.OtherLeg, true
+}
+
+// OtherLegFor is the stored probe of the other family when it was made for the target that family has now: the exit's address on
+// it and port, and the relay's network. False when there is none or it is stale. An exit with no address of that family has no
+// target; a probe that said so (To empty) is still the answer.
+func (l RelayLink) OtherLegFor(in FleetInboundRow, exit NodeAddrs, listen uint16) (RelayOtherLeg, bool) {
+	o, ok := l.OtherLeg()
+	if !ok || o.Family != l.OtherFamily() || o.Network != l.Network {
+		return RelayOtherLeg{}, false
+	}
+	want := ""
+	if host, ok := exit.LegHost(o.Family); ok {
+		want = in.RelayExit(host, listen).String()
+	}
+	if o.To != want {
+		return RelayOtherLeg{}, false
+	}
+	return o, true
+}
+
+// legDead says a stage code is a finding that the leg does not carry packets: nothing answers, or what answers is not the server.
+// lossy, busy, an offline node, an old agent, a failed command or a spec that does not build say nothing about the leg itself.
+func legDead(code string) bool {
+	switch code {
+	case "broken", "timeout", "refused", "other", "no_route", "no_ipv6_address":
+		return true
+	}
+	return false
+}
+
+// LegVerdict is what a leg stage says in the words of relay.proto RelayReachHint: "reach" (it passed), "partial" (lossy), "blocked"
+// (the leg is dead) and "" when it says nothing about the leg: not run, skipped, or failed for a reason of its own (busy, an
+// offline node, an old agent).
+func (s RelayStage) LegVerdict() string {
+	switch {
+	case s.Status == "ok":
+		return "reach"
+	case s.Status == "fail" && s.Code == "lossy":
+		return "partial"
+	case s.Status == "fail" && legDead(s.Code):
+		return "blocked"
+	}
+	return ""
+}
+
+// NextOtherLeg is the probe just made, with the counts the previous one of the same target carried forward (a new target starts
+// from zero). A pass counts once per relayOtherLegStep; a dead leg clears the passes and counts a failure; anything else leaves
+// the counts as they were.
+func NextOtherLeg(prev RelayOtherLeg, family, to, network string, leg, reach RelayStage) RelayOtherLeg {
+	o := RelayOtherLeg{Family: family, To: to, Network: network, Leg: leg, ReverseReach: reach}
+	if prev.Family == family && prev.To == to && prev.Network == network {
+		o.OKStreak, o.OKAt, o.FailStreak = prev.OKStreak, prev.OKAt, prev.FailStreak
+	}
+	switch {
+	case leg.Status == "ok":
+		o.FailStreak = 0
+		if o.OKStreak < relayOtherLegStreak && leg.At-o.OKAt >= int64(relayOtherLegStep/time.Second) {
+			o.OKStreak++
+			o.OKAt = leg.At
+		}
+	case leg.Status == "fail" && legDead(leg.Code):
+		o.OKStreak, o.OKAt = 0, 0
+		o.FailStreak = min(o.FailStreak+1, relayOtherLegFails)
+	}
+	return o
+}
+
+// SetRelayOtherLeg stores the probe of the other family. Only this member of check_json changes; ErrNotFound when the relay is gone.
+func (s *Store) SetRelayOtherLeg(ctx context.Context, id string, o RelayOtherLeg) error {
+	b, err := json.Marshal(o)
+	if err != nil {
+		return err
+	}
+	// The JSON is bound as text, so D1 cannot turn its numbers into REAL.
+	res, err := s.W.ExecContext(ctx, `UPDATE relay SET check_json = json_set(COALESCE(check_json, '{}'), '$.other_leg', json(?)) WHERE id = ?`, string(b), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

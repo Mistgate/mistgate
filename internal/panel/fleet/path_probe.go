@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"slices"
 	"sort"
 	"strconv"
@@ -182,6 +183,8 @@ type pathProbeResult struct {
 	Ports   []probePortJSON `json:"ports,omitempty"`
 	Sizes   []probeSizeJSON `json:"sizes,omitempty"`
 	Largest uint32          `json:"largest,omitempty"`
+	// Family is the address family the probe used ("4" or "6"), as the sender's agent reported it; empty when it did not.
+	Family string `json:"family,omitempty"`
 }
 
 // PathProbe runs one probe from a node to another and keeps its result for 7 days.
@@ -191,6 +194,11 @@ func (s probeService) PathProbe(ctx context.Context, req *connect.Request[probev
 	case "udp", "tcp", "tls":
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("kind must be udp, tcp or tls"))
+	}
+	switch m.Family {
+	case "", store.RelayFamily4, store.RelayFamily6:
+	default:
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(`family must be "", "4" or "6"`))
 	}
 	ports, sizes, err := probeArgs(m)
 	if err != nil {
@@ -206,7 +214,7 @@ func (s probeService) PathProbe(ctx context.Context, req *connect.Request[probev
 	}
 	defer release()
 
-	res := f.runPathProbe(ctx, from, to, m.Kind, ports, sizes)
+	res := f.runPathProbe(ctx, from, to, m.Kind, m.Family, ports, sizes)
 	at := f.now().UTC()
 	if res.Error == "" {
 		if b, err := json.Marshal(res); err == nil {
@@ -216,7 +224,7 @@ func (s probeService) PathProbe(ctx context.Context, req *connect.Request[probev
 		}
 	}
 	f.audit(context.WithoutCancel(ctx), "node.path_probe", map[string]string{
-		"from": from.Name, "to": to.Name, "kind": m.Kind, "sizes": strconv.Itoa(len(sizes)), "error": res.Error,
+		"from": from.Name, "to": to.Name, "kind": m.Kind, "sizes": strconv.Itoa(len(sizes)), "family": m.Family, "error": res.Error,
 	})
 	return connect.NewResponse(pathProbeMessage(from.Name, to.Name, m.Kind, at, res)), nil
 }
@@ -252,7 +260,7 @@ func probeArgs(m *probev1.PathProbeRequest) (ports []uint16, sizes []uint32, err
 	return ports, sizes, nil
 }
 
-func (f *Fleet) runPathProbe(ctx context.Context, from, to store.NodeRow, kind string, requested []uint16, sizes []uint32) pathProbeResult {
+func (f *Fleet) runPathProbe(ctx context.Context, from, to store.NodeRow, kind, family string, requested []uint16, sizes []uint32) pathProbeResult {
 	liveRows, err := f.Live(ctx)
 	if err != nil {
 		f.log.Warn("read live nodes for path probe", "code", "store_failed", "err", err)
@@ -267,6 +275,10 @@ func (f *Fleet) runPathProbe(ctx context.Context, from, to store.NodeRow, kind s
 	if code != "" {
 		return pathProbeResult{Error: code}
 	}
+	host, code := f.probeHost(ctx, to, family)
+	if code != "" {
+		return pathProbeResult{Error: code}
+	}
 	if kind == "udp" {
 		toLive, code := f.probeLive(live, to.ID, agentcap.UDPCheck)
 		if code != "" {
@@ -277,15 +289,38 @@ func (f *Fleet) runPathProbe(ctx context.Context, from, to store.NodeRow, kind s
 			return pathProbeResult{Error: errCode}
 		}
 		if len(sizes) > 0 {
-			return f.probeSweep(ctx, from, fromLive, to, toLive, ports[0], sizes)
+			return f.probeSweep(ctx, from, fromLive, to, toLive, host, family, ports[0], sizes)
 		}
-		return f.pathProbeUDP(ctx, from, fromLive, to, toLive, ports)
+		return f.pathProbeUDP(ctx, from, fromLive, to, toLive, host, family, ports)
 	}
 	targets, errCode := f.probeTCPPorts(ctx, to, kind, requested)
 	if errCode != "" {
 		return pathProbeResult{Error: errCode}
 	}
-	return f.pathProbeTCP(ctx, from, fromLive, to, kind, targets)
+	return f.pathProbeTCP(ctx, from, fromLive, host, kind, targets)
+}
+
+// probeHost is what the sender is told to probe: the target's own address for family "" and "4" (an IPv6 literal there is no
+// IPv4 address), for "6" the address its relay legs use (LegHost: its IPv6 entry, else the doctor's stable uplink address).
+func (f *Fleet) probeHost(ctx context.Context, to store.NodeRow, family string) (string, string) {
+	switch family {
+	case store.RelayFamily6:
+		doctors, err := f.st.IPv6Doctors(ctx)
+		if err != nil {
+			f.log.Warn("read ipv6 doctors for path probe", "code", "store_failed", "err", err)
+			return "", "failed"
+		}
+		host, ok := to.Addrs(doctors).LegHost(store.RelayFamily6)
+		if !ok {
+			return "", "no_ipv6_address"
+		}
+		return host, ""
+	case store.RelayFamily4:
+		if a, err := netip.ParseAddr(to.Address); err == nil && a.Is6() && !a.Is4In6() {
+			return "", "no_ipv4_address"
+		}
+	}
+	return to.Address, ""
 }
 
 // probeUDPPorts is the target's UDP ports a probe may use: its enabled UDP inbounds and 443, like the port check. requested
@@ -360,7 +395,7 @@ func (r udpRound) got(port uint16, size int) uint32 {
 // probeUDPRound is one delivery run: the target arms a counter on ports, the sender sends count datagrams of size to each at
 // pps (don't-fragment with df), the target stops and reports. The counter is always stopped. The code is a short error word.
 func (f *Fleet) probeUDPRound(ctx context.Context, from store.NodeRow, fromLive store.NodeLiveRow, to store.NodeRow, toLive store.NodeLiveRow,
-	ports []uint16, count, pps, size int, df bool) (udpRound, string) {
+	host, family string, ports []uint16, count, pps, size int, df bool) (udpRound, string) {
 	var tag [8]byte
 	if _, err := rand.Read(tag[:]); err != nil {
 		return udpRound{}, "failed"
@@ -379,7 +414,7 @@ func (f *Fleet) probeUDPRound(ctx context.Context, from store.NodeRow, fromLive 
 	sendCode := ""
 	sent, err := f.commandWithLive(ctx, from.ID, udpCheckWait, func(reqID string) *agentv1.ConnectResponse {
 		return &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_UdpSend{UdpSend: &agentv1.UdpSend{
-			RequestId: reqID, Host: to.Address, Ports: uint32Ports(ports), Tag: tag[:],
+			RequestId: reqID, Host: host, Ports: uint32Ports(ports), Tag: tag[:],
 			Count: uint32(count), Pps: uint32(pps), Size: uint32(size), Df: df}}}
 	}, &fromLive)
 	switch {
@@ -391,8 +426,11 @@ func (f *Fleet) probeUDPRound(ctx context.Context, from store.NodeRow, fromLive 
 		var ok bool
 		round.family = sent.Params["family"]
 		round.sent, ok = udpSentParam(sent.Params["sent"])
-		if !ok || round.sent > count || (round.family != "4" && round.family != "6") {
+		switch {
+		case !ok || round.sent > count || (round.family != "4" && round.family != "6"):
 			sendCode = "failed"
+		case family != "" && round.family != family: // the name resolved to the other family
+			sendCode = "family_mismatch"
 		}
 	}
 	if sendCode == "" {
@@ -427,12 +465,12 @@ func (f *Fleet) probeUDPRound(ctx context.Context, from store.NodeRow, fromLive 
 	return round, ""
 }
 
-func (f *Fleet) pathProbeUDP(ctx context.Context, from store.NodeRow, fromLive store.NodeLiveRow, to store.NodeRow, toLive store.NodeLiveRow, ports []uint16) pathProbeResult {
-	round, code := f.probeUDPRound(ctx, from, fromLive, to, toLive, ports, udpCheckSendCount, udpCheckPPS, udpCheckSize, false)
+func (f *Fleet) pathProbeUDP(ctx context.Context, from store.NodeRow, fromLive store.NodeLiveRow, to store.NodeRow, toLive store.NodeLiveRow, host, family string, ports []uint16) pathProbeResult {
+	round, code := f.probeUDPRound(ctx, from, fromLive, to, toLive, host, family, ports, udpCheckSendCount, udpCheckPPS, udpCheckSize, false)
 	if code != "" {
 		return pathProbeResult{Error: code}
 	}
-	res := pathProbeResult{}
+	res := pathProbeResult{Family: round.family}
 	for _, port := range ports {
 		got := round.got(port, udpCheckSize)
 		res.Ports = append(res.Ports, probePortJSON{Port: port, Sent: uint32(round.sent), Got: got,
@@ -443,12 +481,13 @@ func (f *Fleet) pathProbeUDP(ctx context.Context, from store.NodeRow, fromLive s
 
 // probeSweep sends probeSweepCount don't-fragment datagrams of each size to one port. A size the sender's own interface cannot
 // carry is a row with nothing sent (the path's MTU is below it); the largest size where at least half arrived is the answer.
-func (f *Fleet) probeSweep(ctx context.Context, from store.NodeRow, fromLive store.NodeLiveRow, to store.NodeRow, toLive store.NodeLiveRow, port uint16, sizes []uint32) pathProbeResult {
+func (f *Fleet) probeSweep(ctx context.Context, from store.NodeRow, fromLive store.NodeLiveRow, to store.NodeRow, toLive store.NodeLiveRow, host, family string, port uint16, sizes []uint32) pathProbeResult {
 	res := pathProbeResult{}
 	for _, size := range sizes {
-		round, code := f.probeUDPRound(ctx, from, fromLive, to, toLive, []uint16{port}, probeSweepCount, probeSweepPPS, int(size), true)
+		round, code := f.probeUDPRound(ctx, from, fromLive, to, toLive, host, family, []uint16{port}, probeSweepCount, probeSweepPPS, int(size), true)
 		switch code {
 		case "":
+			res.Family = round.family
 			got := round.got(port, int(size))
 			res.Sizes = append(res.Sizes, probeSizeJSON{Size: size, Sent: uint32(round.sent), Got: got})
 			if round.sent > 0 && int(got)*2 >= round.sent && size > res.Largest {
@@ -463,7 +502,7 @@ func (f *Fleet) probeSweep(ctx context.Context, from store.NodeRow, fromLive sto
 	return res
 }
 
-func (f *Fleet) pathProbeTCP(ctx context.Context, from store.NodeRow, fromLive store.NodeLiveRow, to store.NodeRow, kind string, targets []tcpTarget) pathProbeResult {
+func (f *Fleet) pathProbeTCP(ctx context.Context, from store.NodeRow, fromLive store.NodeLiveRow, host, kind string, targets []tcpTarget) pathProbeResult {
 	wire := make([]*agentv1.TcpTarget, len(targets))
 	for i, t := range targets {
 		wire[i] = &agentv1.TcpTarget{Port: uint32(t.Port), Kind: tcpcheck.KindConnect}
@@ -474,7 +513,7 @@ func (f *Fleet) pathProbeTCP(ctx context.Context, from store.NodeRow, fromLive s
 	}
 	result, err := f.commandWithLive(ctx, from.ID, tcpProbeWait, func(reqID string) *agentv1.ConnectResponse {
 		return &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_TcpProbe{TcpProbe: &agentv1.TcpProbe{
-			RequestId: reqID, Host: to.Address, Targets: wire}}}
+			RequestId: reqID, Host: host, Targets: wire}}}
 	}, &fromLive)
 	if err != nil {
 		return pathProbeResult{Error: "failed"}
@@ -483,6 +522,9 @@ func (f *Fleet) pathProbeTCP(ctx context.Context, from store.NodeRow, fromLive s
 		return pathProbeResult{Error: portCommandError(result)}
 	}
 	res := pathProbeResult{}
+	if fam := result.Params["family"]; fam == "4" || fam == "6" {
+		res.Family = fam
+	}
 	for _, t := range targets {
 		key := strconv.Itoa(int(t.Port))
 		row := probePortJSON{Port: t.Port, Verdict: result.Params["t"+key]}
@@ -498,7 +540,7 @@ func (f *Fleet) pathProbeTCP(ctx context.Context, from store.NodeRow, fromLive s
 }
 
 func pathProbeMessage(fromName, toName, kind string, at time.Time, r pathProbeResult) *probev1.PathProbeResponse {
-	out := &probev1.PathProbeResponse{FromName: fromName, ToName: toName, Kind: kind, AtUnix: at.Unix(), Error: r.Error, LargestSize: r.Largest}
+	out := &probev1.PathProbeResponse{FromName: fromName, ToName: toName, Kind: kind, AtUnix: at.Unix(), Error: r.Error, LargestSize: r.Largest, Family: r.Family}
 	for _, p := range r.Ports {
 		out.Ports = append(out.Ports, &probev1.PathProbePort{Port: uint32(p.Port), Sent: p.Sent, Got: p.Got, Verdict: p.Verdict, Ms: p.MS})
 	}
