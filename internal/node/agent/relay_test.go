@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/netip"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -563,9 +561,7 @@ func TestRelaySnapshot(t *testing.T) {
 // it, opens host INPUT for both networks, and reports the counters of the forwarder.
 func TestRelaysOfTheOtherFamilyAreCarriedInUserspace(t *testing.T) {
 	l := newRelayLab(t)
-	l.a.relay.listenAddr = func(_ string, port uint16) string {
-		return net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port)))
-	}
+	l.a.relay.listenAddr = "127.0.0.1:0"
 	v6 := relay("rly_v6", "udp", 44443, "2001:db8::7", 443)
 	v6.ToFamily = "6"
 	v4 := relay("rly_v4", "tcp", 44444, "203.0.113.7", 443)

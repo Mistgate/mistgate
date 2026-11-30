@@ -40,13 +40,12 @@ type relayRuntime struct {
 	fwdUDP        map[uint16]struct{}
 	hosts         map[string]relayLookup
 	logged        map[string]string // relay id -> the last failure logged, so one is logged once
-	// listenAddr is a test seam of the userspace forwards: nil listens on every local address, as production does.
-	listenAddr func(network string, port uint16) string
 
-	// Test seams; nil = the real thing.
-	lookup func(ctx context.Context, host string) (netip.Addr, error)
-	self   func(netip.Addr) bool
-	clock  func() time.Time
+	// Test seams; nil = the real thing, and "" listens on every local address.
+	lookup     func(ctx context.Context, host string) (netip.Addr, error)
+	self       func(netip.Addr) bool
+	clock      func() time.Time
+	listenAddr string // of the userspace forwards
 }
 
 // relayLookup is what is known about one to_host: the last address that worked, when, and the last failure.
@@ -215,9 +214,7 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 				continue
 			}
 			acceptedPorts = append(acceptedPorts, hostctl.Forward{ID: f.ID, Network: f.Network, Port: f.Port, ToPort: 1})
-			if rt.listenAddr != nil {
-				fw.Address = rt.listenAddr(fw.Network, fw.Port)
-			}
+			fw.Address = rt.listenAddr
 			userspace = append(userspace, fw)
 			continue
 		}
