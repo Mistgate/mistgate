@@ -170,6 +170,10 @@ func (a awgTunnel) DialContext(ctx context.Context, network, addr string) (net.C
 }
 
 func (a awgTunnel) Close() error {
-	a.dev.Close() // closes the TUN and the socket with it
+	// Down first: it closes the socket and waits for the peer's goroutines. Close alone closes the TUN before it stops them, and
+	// a packet from the node delivered at that moment makes the stack answer (a reset) on the closed TUN: a send on a closed
+	// channel inside amneziawg-go's netstack, which panics and takes the panel down.
+	_ = a.dev.Down()
+	a.dev.Close()
 	return nil
 }
