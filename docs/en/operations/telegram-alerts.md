@@ -33,7 +33,7 @@ Once linked you can set **Alerts** to **Off** without unlinking (the switch read
 
 | What | Who gets it | When |
 |:--|:--|:--|
-| A [health alert](health.md): node unreachable, alive but no traffic, a failing check, the node doctor's failures (a full disk, WARP down, the AmneziaWG module and so on), a certificate about to expire, a paused update, a person refused at the device limit (once, when it opens) | Every linked admin, whatever the role (every role can read them in the admin) | When it opens, and again when it resolves, with how long it lasted |
+| A [health alert](health.md): node unreachable, alive but no traffic, a silent port, a failing check, the node doctor's failures (a full disk, WARP down, the AmneziaWG module and so on), a certificate about to expire, a paused update, a person refused at the device limit (once, when it opens) | Every linked admin, whatever the role (every role can read them in the admin) | When it opens, and again when it resolves, with how long it lasted |
 | An AmneziaWG kernel module that failed to build on a node | Owner | Once per failure |
 | A new signed panel release | Owner | Once per version |
 | Node agents behind the release | Owner | Once per version, with the names of the nodes |
