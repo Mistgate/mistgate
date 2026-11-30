@@ -87,6 +87,12 @@ func TestSilentAddressEventsAndHints(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.exec(`UPDATE relay SET state = 'active' WHERE id = 'rly_sw'`)
+	// and a port check of it from a node of the people's country, which stores the address it checked
+	w.exec(`UPDATE node SET country_code = 'RU' WHERE id = 'nl1'`)
+	if err := w.st.PutPortChecks(w.ctx, []store.PortCheck{{NodeID: "de1", Port: 443, Address: "de1.example.com", Sent: 300, Verdict: "broken",
+		Sender: "nl1", SenderVerdict: "broken", CheckedAt: now}}); err != nil {
+		t.Fatal(err)
+	}
 	w.evaluate()
 
 	f, ok := w.finding("de1", "")
@@ -94,7 +100,7 @@ func TestSilentAddressEventsAndHints(t *testing.T) {
 		t.Fatalf("address finding = %+v, %v", f, ok)
 	}
 	a := w.silentAlerts()["de1/address"]
-	if a.Params["ipv6_entry"] != "1" || a.Params["relays"] != "1" || a.Params["ports"] != "443, 8443" {
+	if a.Params["ipv6_entry"] != "1" || a.Params["relays"] != "1" || a.Params["ports"] != "443, 8443" || a.Params["confirm"] != "confirmed" {
 		t.Fatalf("address params = %v", a.Params)
 	}
 	ev := w.silentEvents("de1")

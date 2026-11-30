@@ -353,6 +353,7 @@ type world struct {
 	ipv6Reqs            []*adminv1.CheckIpv6Request
 	ipv6Err             error // CheckIpv6 answers with this
 	ipv6Node            map[string]*adminv1.NodeIpv6
+	silentPorts         map[string][]*adminv1.SilentPort // what GetNode says of the silent-port detector, by node
 	ipv6Updates         []*adminv1.UpdateIpv6EntryRequest
 	ipv6UpdateCode      string   // UpdateIpv6Entry answers with this error_code
 	runtimeReqs         []string // GetNodeRuntime node ids (tools_data_test.go)
@@ -676,6 +677,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 		name = *patch.Name
 	}
 	direct := w.inboundDirect["inb_1"]
+	silent := w.silentPorts[r.Msg.GetNodeId()]
 	awgMode, awgStatus := "", w.awgStatus[r.Msg.GetNodeId()]
 	if patch != nil && patch.AwgBackend != nil {
 		awgMode = *patch.AwgBackend
@@ -735,6 +737,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 		},
 		OnlineUsers: online,
 		Notes:       notes,
+		SilentPorts: silent,
 	}), nil
 }
 
