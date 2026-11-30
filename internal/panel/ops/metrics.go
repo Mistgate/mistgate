@@ -297,6 +297,17 @@ func (s *Service) gather(ctx context.Context) []byte {
 			m.gauge("mistgate_cert_not_after_seconds", "Unix time the certificate of an inbound expires, by node and profile.", certs...)
 		}
 	}
+	// The panel's own store, so it reads the same on any build. A failed read leaves only these two counters out.
+	if totals, err := s.cfg.Store.InboundTrafficTotals(ctx); err == nil {
+		var up, down []sample
+		for _, t := range totals {
+			l := lbl("node", t.Node) + "," + lbl("profile", t.Profile) + "," + lbl("protocol", t.Protocol)
+			up = append(up, sample{labels: l, v: float64(t.BytesUp)})
+			down = append(down, sample{labels: l, v: float64(t.BytesDown)})
+		}
+		m.counter("mistgate_inbound_bytes_up_total", "Bytes uploaded through a server since the panel began counting, by node, profile and protocol.", up...)
+		m.counter("mistgate_inbound_bytes_down_total", "Bytes downloaded through a server since the panel began counting, by node, profile and protocol.", down...)
+	}
 	return m.bytes()
 }
 
@@ -331,10 +342,19 @@ func escape(v string) string {
 type expo struct{ b strings.Builder }
 
 func (e *expo) gauge(name, help string, samples ...sample) {
+	e.series(name, name, "gauge", help, samples)
+}
+
+// counter writes a monotonic series; name ends in _total, which OpenMetrics keeps out of the family's TYPE and HELP.
+func (e *expo) counter(name, help string, samples ...sample) {
+	e.series(strings.TrimSuffix(name, "_total"), name, "counter", help, samples)
+}
+
+func (e *expo) series(family, name, kind, help string, samples []sample) {
 	if len(samples) == 0 {
 		return
 	}
-	fmt.Fprintf(&e.b, "# TYPE %s gauge\n# HELP %s %s\n", name, name, help)
+	fmt.Fprintf(&e.b, "# TYPE %s %s\n# HELP %s %s\n", family, kind, family, help)
 	for _, s := range samples {
 		if s.labels == "" {
 			fmt.Fprintf(&e.b, "%s %g\n", name, s.v)
