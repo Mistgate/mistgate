@@ -8,3 +8,5 @@ import "os/exec"
 func (l *lab) startGroup() {}
 
 func (l *lab) own(*exec.Cmd) {}
+
+func (l *lab) waitGroupGone() bool { return true }
