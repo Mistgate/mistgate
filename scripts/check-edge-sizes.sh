@@ -39,9 +39,9 @@ entries=(
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
   # carries the generated code; nothing of the bridge itself runs here.
-  # 30 MiB in November 2026 (29.0 MiB measured, 4 KiB over 29): the relay leg's address family (Relay.leg, the leg columns,
-  # RelayHostFor, the check's family) is subscription code — the relay twin's usability and its target are built in this Worker,
-  # so it cannot move to another role.
+  # 30 MiB in November 2026 (29.01 MiB measured with group blocks in a Mihomo template also in, 13 KiB over 29): the relay
+  # leg's address family (Relay.leg, NodeAddrs.LegHost, the check's family) is subscription code — the relay twin's usability
+  # and its target are built in this Worker, so it cannot move to another role.
   "mistgate-edge-public:30"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its
