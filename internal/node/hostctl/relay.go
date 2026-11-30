@@ -85,11 +85,30 @@ func PublicIPv4(a netip.Addr) bool {
 	return a.As4()[0] != 0 && a.As4()[0] < 240
 }
 
-// PublicIPv6 says whether a is a public unicast IPv6 address: not a unique-local, loopback, link-local, multicast or mapped
-// IPv4 one. Documentation ranges pass: they are what tests use.
+// notPublicIPv6 are global-looking IPv6 prefixes that carry IPv4 or lead nowhere: a leg to one of them would cross a translator
+// or a tunnel relay that is not the exit's, or be dropped.
+var notPublicIPv6 = []netip.Prefix{
+	netip.MustParsePrefix("::/96"),          // IPv4-compatible
+	netip.MustParsePrefix("::ffff:0:0/96"),  // IPv4-mapped
+	netip.MustParsePrefix("64:ff9b::/96"),   // NAT64
+	netip.MustParsePrefix("64:ff9b:1::/48"), // local NAT64
+	netip.MustParsePrefix("100::/64"),       // discard
+	netip.MustParsePrefix("2001::/32"),      // Teredo
+	netip.MustParsePrefix("2002::/16"),      // 6to4
+}
+
+// PublicIPv6 says whether a is a public unicast IPv6 address: not unspecified, loopback, link-local, unique-local, multicast,
+// scoped to a link, nor one of notPublicIPv6. Documentation ranges (2001:db8::/32) pass: they are what tests use.
 func PublicIPv6(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.Is6() && !a.Is4In6() && a.IsGlobalUnicast() && !a.IsPrivate() && !a.IsLinkLocalUnicast() && !a.IsMulticast()
+	if !a.Is6() || a.Zone() != "" || !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false
+	}
+	for _, p := range notPublicIPv6 {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
 }
 
 // check is what makes a Forward renderable at all.
