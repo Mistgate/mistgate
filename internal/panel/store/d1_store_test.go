@@ -2517,6 +2517,24 @@ func TestD1ExtChecksStorage(t *testing.T) {
 	extCheckStoreProof(t, openD1Store(t))
 }
 
+func TestD1SilentPorts(t *testing.T) {
+	silentPortStoreProof(t, openD1Store(t))
+}
+
+func TestD1SilentPortInputIsOneBatch(t *testing.T) {
+	st := openD1Store(t)
+	var err error
+	calls := countD1Queries(t, js.Global().Get("__d1"), "SilentPortInput", func() {
+		_, err = st.SilentPortInput(context.Background(), 0, 3600, 7200)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.queries != 1 || calls.batches != 1 {
+		t.Fatalf("SilentPortInput used %d D1 calls in %d batches, want 1 call in 1 read batch", calls.queries, calls.batches)
+	}
+}
+
 func TestD1OwnProbeStorage(t *testing.T) {
 	ownProbeStoreProof(t, openD1Store(t))
 }
