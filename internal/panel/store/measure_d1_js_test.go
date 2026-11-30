@@ -201,8 +201,8 @@ func TestD1BatchShapes(t *testing.T) {
 		got  d1Shape
 		want []int
 	}{
-		"NodeHello": {hello, []int{5}}, "IngestStats": {stats, []int{4, 11}}, "IngestStats networks": {networks, []int{4, 12}},
-		"IngestStats person networks": {persons, []int{4, 12}}, "NodeApplied": {applied, []int{3}}, "RenewCert": {renew, []int{4}},
+		"NodeHello": {hello, []int{5}}, "IngestStats": {stats, []int{4, 12}}, "IngestStats networks": {networks, []int{4, 13}},
+		"IngestStats person networks": {persons, []int{4, 13}}, "NodeApplied": {applied, []int{3}}, "RenewCert": {renew, []int{4}},
 	} {
 		if fmt.Sprint(c.got.BatchSizes) != fmt.Sprint(c.want) {
 			t.Errorf("%s batches = %v, want %v", name, c.got.BatchSizes, c.want)
