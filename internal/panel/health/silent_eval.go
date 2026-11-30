@@ -2,12 +2,14 @@ package health
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/panel/countryreach"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -145,6 +147,7 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 			return
 		}
 		cur = silentFindings(judgeSilentFleet(silentServers(sn, targets, live, act, prev), newSilentIndex(in, h1, h2)), h2, prev)
+		s.silentHints(ctx, sn, &cur)
 		if err := s.st.SetSilentPorts(ctx, cur); err != nil {
 			s.log.Warn("health: store the silent ports", "code", "silent_ports_write_failed", "err", err)
 			holdAll()
@@ -192,7 +195,12 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 				d.superseded[addrKey] = true
 				continue
 			}
-			params := map[string]string{"ports": joinPorts(address.Ports), "moved": u32(address.Moved), "baseline": u32(address.Baseline)}
+			ipv6 := ""
+			if address.IPv6Entry {
+				ipv6 = "1"
+			}
+			params := map[string]string{"ports": joinPorts(address.Ports), "moved": u32(address.Moved), "baseline": u32(address.Baseline),
+				"ipv6_entry": ipv6, "relays": strconv.Itoa(len(address.RelayEntries))}
 			d.conds[addrKey] = cond{key: addrKey, severity: sevWarning, why: "health.alert.silent_port.why.address", params: params}
 			for k, t := range targets {
 				if k.node == node && slices.Contains(address.Ports, t.nodePort()) {
@@ -238,6 +246,60 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 			}
 		}
 	}
+}
+
+// silentHints adds to the finding of a silent address the facts that say more about it: whether the node has an IPv6 entry (only
+// that it has one, never the address), what the newest IPv6 country check from the people's country said of it, and the names of the
+// entry nodes of the enabled relays that exit on this node. They are facts, not a verdict: people with IPv6 count as having stayed,
+// so the hint says that some of them may still get through.
+func (s *Service) silentHints(ctx context.Context, sn *snapshot, cur *store.SilentPorts) {
+	var addresses []string
+	for node, fs := range cur.Nodes {
+		if slices.ContainsFunc(fs, func(f store.SilentFinding) bool { return f.InboundID == "" }) {
+			addresses = append(addresses, node)
+		}
+	}
+	if len(addresses) == 0 {
+		return
+	}
+	verdict := map[string]string{} // by node: the newest IPv6 country verdict for the people's country
+	if rows, err := s.st.RecentCountryChecks(ctx, familyV6, countryRecent, addresses...); err != nil {
+		s.log.Warn("health: read the IPv6 country checks", "code", "silent_ports_hint_failed", "err", err)
+	} else {
+		country := s.peopleCountry(ctx)
+		for _, r := range rows { // newest first inside a node
+			if _, ok := verdict[r.NodeID]; !ok && strings.EqualFold(r.Country, country) {
+				verdict[r.NodeID] = r.Verdict
+			}
+		}
+	}
+	entry := map[string]bool{}
+	for _, n := range sn.nodes {
+		entry[n.ID] = n.IPv6Entry != ""
+	}
+	relays := map[string][]string{} // by exit node: the entry nodes' names
+	for _, t := range sn.relayTargets {
+		if !slices.Contains(relays[t.node.ID], t.relay.entry.Name) {
+			relays[t.node.ID] = append(relays[t.node.ID], t.relay.entry.Name)
+		}
+	}
+	for _, node := range addresses {
+		slices.Sort(relays[node])
+		for i, f := range cur.Nodes[node] {
+			if f.InboundID == "" {
+				cur.Nodes[node][i].IPv6Entry, cur.Nodes[node][i].IPv6Verdict, cur.Nodes[node][i].RelayEntries = entry[node], verdict[node], relays[node]
+			}
+		}
+	}
+}
+
+// peopleCountry is the country the people connect from, as the owner set it for the country check (RU until then).
+func (s *Service) peopleCountry(ctx context.Context) string {
+	v, err := s.st.Setting(ctx, countryreach.CountrySetting)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.log.Warn("health: read the country", "code", "silent_ports_country_failed", "err", err)
+	}
+	return countryreach.ParseCountry(v)
 }
 
 // supersedeUsersImpacted takes the users_impacted condition of a protocol of a node away: the silent port says the same, more exactly.

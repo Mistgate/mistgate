@@ -255,6 +255,21 @@ describe("alerts", () => {
     expect(alertWhy(t, fmt, both)).toMatch(/^The test packets to port 2083 of “TUIC · 2083” got lost from both sides: 20 % from msk1, 21 % from the panel, so this node’s port loses them\./);
     expect(alertWhy(tRu, fmtRu, both)).toMatch(/^Тестовые пакеты до порта 2083 профиля «TUIC · 2083» терялись с обеих сторон: 20 % с msk1, 21 % с панели — значит, их теряет порт этой ноды\./);
   });
+  it("words a silent_port alert of one port and of the node's whole address, with what a probe or check from the people's country says", () => {
+    const port = (extra: Record<string, string> = {}) =>
+      alert({ kind: AlertKind.SILENT_PORT, nodeId: "nod_1", subject: "inb_1", titleKey: "health.alert.silent_port.title", whyKey: "health.alert.silent_port.why.port",
+        params: { profile: "VLESS · 443", port: "443", network: "tcp", moved: "7", baseline: "19", people: "4", since_unix: "1790000000", variant: "", confirm: "", ...extra } });
+    expect(alertTitle(t, port())).toBe("Port “VLESS · 443” is silent");
+    expect(alertWhy(t, fmt, port())).toMatch(/^7 of the 19 devices that used “VLESS · 443” on port 443 now connect through other servers of the fleet, but not through this one \(since .+\)\. The node’s agent is online, .* The alert closes when people come back\.$/);
+    expect(alertWhy(t, fmt, port({ confirm: "confirmed", variant: "nothing_arrives" }))).toMatch(/come back\. Not one connection attempt reaches the server\. A probe or a check from the people’s country also finds it closed\.$/);
+    expect(alertWhy(t, fmt, port({ confirm: "refuted" }))).toMatch(/come back\. A probe or a check from the people’s country finds it open\.$/);
+    expect(alertWhy(tRu, fmtRu, port({ confirm: "confirmed" }))).toMatch(/^7 из 19 устройств, которые ходили на «VLESS · 443» \(порт 443\).* Зонд или проверка из страны людей тоже видят порт закрытым\.$/);
+    const address = alert({ kind: AlertKind.SILENT_PORT, nodeId: "nod_1", subject: "address", titleKey: "health.alert.silent_port.title", whyKey: "health.alert.silent_port.why.address",
+      params: { ports: "443, 8443", moved: "9", baseline: "20", ipv6_entry: "1", relays: "0" } });
+    expect(alertTitle(t, address)).toBe("The node takes no connections on any port");
+    expect(alertTitle(tRu, address)).toBe("Нода не принимает подключения ни на один порт");
+    expect(alertWhy(t, fmt, address)).toMatch(/\(443, 8443\): 9 of the 20 devices.* The alert closes when people come back\. The node has an IPv6 entry: people with IPv6 may still get through it\.$/);
+  });
   it("words a path_lossy alert: whose packets get lost on the way to which node, and the sender that got through", () => {
     const path = alert({ kind: AlertKind.PATH_LOSSY, nodeId: "nod_minsk1", nodeName: "minsk1", subject: "nod_nl1", titleKey: "health.alert.path_lossy.title", whyKey: "health.alert.path_lossy.why",
       params: { node: "minsk1", target: "nl1", target_id: "nod_nl1", ports: "2053, 2083", sent: "300", got: "236", other: "de1", other_got: "299", region: "cis", other_region: "other", checked_unix: "1790000000" } });

@@ -1125,15 +1125,25 @@ func (s *Service) reconcile(ctx context.Context, now time.Time, d *derived, acti
 
 // alertEvent puts a traffic alert on the node's history: when the traffic stopped and when it came back, with how
 // long it lasted, so the node's Events tab answers "what happened last night". node_down has its own events from the
-// fleet; an alert that a bigger one replaced ended nothing for the people on the node.
+// fleet; an alert that a bigger one replaced ended nothing for the people on the node. A silent port is told the same way:
+// port_silent when its alert opens, port_resumed when people came back (cleared); the ports of a whole silent address are
+// one event with the list. The events carry the profile and the ports, never an address.
 func (s *Service) alertEvent(ctx context.Context, a store.HealthAlert, now time.Time) {
 	resolved := !a.ResolvedAt.IsZero()
-	if a.NodeID == "" || (a.Kind != kNoTraffic && a.Kind != kCheckFailed) || (resolved && a.Resolution != "cleared" && a.Resolution != "fix_applied") {
+	if a.NodeID == "" || (a.Kind != kNoTraffic && a.Kind != kCheckFailed && a.Kind != kSilentPort) || (resolved && a.Resolution != "cleared" && a.Resolution != "fix_applied") {
 		return
 	}
 	minutes := strconv.Itoa(int(now.Sub(a.OpenedAt).Minutes()))
 	e := store.EventRow{Time: now, Source: "panel", NodeID: a.NodeID}
+	profile, port, scope := a.Params["profile"], a.Params["port"], "port"
+	if a.Subject == silentAddress {
+		profile, port, scope = "", a.Params["ports"], silentAddress
+	}
 	switch {
+	case a.Kind == kSilentPort && !resolved:
+		e.Code, e.Severity, e.Params = "port_silent", 2, map[string]string{"profile": profile, "port": port, "scope": scope}
+	case a.Kind == kSilentPort:
+		e.Code, e.Severity, e.Params = "port_resumed", 1, map[string]string{"profile": profile, "port": port, "minutes": minutes}
 	case a.Kind == kNoTraffic && !resolved:
 		e.Code, e.Severity, e.Params = "traffic_stopped", 3, map[string]string{"failed": a.Params["failed"], "total": a.Params["total"]}
 	case a.Kind == kNoTraffic:
@@ -1143,7 +1153,7 @@ func (s *Service) alertEvent(ctx context.Context, a store.HealthAlert, now time.
 	default:
 		e.Code, e.Severity, e.Params = "check_recovered", 1, map[string]string{"profile": a.Params["profile"], "minutes": minutes}
 	}
-	if a.Kind == kCheckFailed {
+	if a.Kind == kCheckFailed || (a.Kind == kSilentPort && a.Subject != silentAddress) {
 		e.InboundID = a.Subject
 	}
 	if err := s.st.InsertEvent(ctx, e); err != nil {
