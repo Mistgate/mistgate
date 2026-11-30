@@ -88,6 +88,8 @@ func silentPortStoreProof(t *testing.T, st *Store) {
 		{"nod_sp_a", "inb_sp_a", "crd_sp2", h2, 0, 0, 0, 0, 0, 4, 0},
 		// dev_sp2 by the IPv6 key in h2: the same server, so direct and merged with its other key
 		{"nod_sp_a", "inb_sp_a", "crd_sp2_v6", h2, 1, 0, 0, 0, 0, 0, 0},
+		// the same hour by the IPv6 key is not another hour of the device
+		{"nod_sp_a", "inb_sp_a", "crd_sp2_v6", h1 - hour, 1, 0, 0, 0, 0, 0, 0},
 		// older than the baseline: not read at all
 		{"nod_sp_a", "inb_sp_a", "crd_sp2", from - hour, 9, 9, 0, 0, 0, 0, 0},
 		// dev_sp3: direct on inb_sp_b in h2, and through the relay key in h1 and h2 on the same server
@@ -117,8 +119,8 @@ func silentPortStoreProof(t *testing.T, st *Store) {
 		return a.NodeID+a.InboundID+a.DeviceID+fmt.Sprint(a.Direct) < b.NodeID+b.InboundID+b.DeviceID+fmt.Sprint(b.Direct)
 	})
 	wantDevices := []SilentDevice{
-		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp1", UserID: "usr_sp1", Direct: true, LastBefore: h1 - 2*hour, InH1: true},
-		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp2", UserID: "usr_sp1", Direct: true, LastBefore: h1 - hour, InH2: true},
+		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp1", UserID: "usr_sp1", Direct: true, LastBefore: h1 - 2*hour, Hours: 2, InH1: true},
+		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp2", UserID: "usr_sp1", Direct: true, LastBefore: h1 - hour, Hours: 1, InH2: true},
 		{NodeID: "nod_sp_b", InboundID: "inb_sp_b", DeviceID: "dev_sp3", UserID: "usr_sp2", Direct: false, LastBefore: 0, InH1: true, InH2: true},
 		{NodeID: "nod_sp_b", InboundID: "inb_sp_b", DeviceID: "dev_sp3", UserID: "usr_sp2", Direct: true, LastBefore: 0, InH2: true},
 	}

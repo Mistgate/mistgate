@@ -15,12 +15,14 @@ const (
 
 // A device of a case: stay is served by the server in both hours, move by another server and not by this one, idle by nobody.
 func stay(user string) silentDev {
-	return silentDev{User: user, LastBefore: tH1 - silentHour, DirectH1: true, DirectH2: true}
+	return silentDev{User: user, LastBefore: tH1 - silentHour, Hours: 3, DirectH1: true, DirectH2: true}
 }
 func move(user string) silentDev {
-	return silentDev{User: user, LastBefore: tH1 - silentHour, ElseH1: true, ElseH2: true}
+	return silentDev{User: user, LastBefore: tH1 - silentHour, Hours: 3, ElseH1: true, ElseH2: true}
 }
-func idle(user string) silentDev { return silentDev{User: user, LastBefore: tH1 - silentHour} }
+func idle(user string) silentDev {
+	return silentDev{User: user, LastBefore: tH1 - silentHour, Hours: 3}
+}
 
 // devs makes n devices with `mk`, each of its own person unless `people` is positive (then they share that many people).
 func devs(n, people int, mk func(string) silentDev) []silentDev {
@@ -81,6 +83,23 @@ func TestJudgeSilentTable(t *testing.T) {
 			d.LastBefore = tH1 - 40*silentHour
 			return d
 		})), silentNotJudged, reasonFewDevices, 4, 0, 0},
+
+		// a device counts in the baseline from three different hours of it: a visitor that looked in once or twice does not
+		{"two hours is a visitor", caseWith(nil, devs(4, 0, move), devs(1, 0, func(u string) silentDev {
+			d := move(u)
+			d.Hours = 2
+			return d
+		})), silentNotJudged, reasonFewDevices, 4, 0, 0},
+		{"visitors do not make a departure", caseWith(nil, devs(5, 0, idle), devs(4, 0, func(u string) silentDev {
+			d := move(u)
+			d.Hours = 1
+			return d
+		})), silentOK, "", 0, 0, 0},
+		{"three hours is enough, four too", caseWith(nil, devs(4, 0, func(u string) silentDev {
+			d := move(u)
+			d.Hours = 4
+			return d
+		}), devs(1, 0, move)), silentSilent, "", 5, 5, 0},
 
 		// the thresholds of silent and suspect
 		{"moved 3 of 3 people", caseWith(nil, devs(3, 0, move), devs(3, 0, idle)), silentSilent, "", 6, 3, 0},
@@ -368,7 +387,7 @@ func TestSilentWindow(t *testing.T) {
 // else", the IPv6 key is the server itself (the store marks both direct), a server without a since is just changed.
 func TestSilentIndexCase(t *testing.T) {
 	d := func(node, inbound, dev, user string, direct bool, last int64, h1, h2 bool) store.SilentDevice {
-		return store.SilentDevice{NodeID: node, InboundID: inbound, DeviceID: dev, UserID: user, Direct: direct, LastBefore: last, InH1: h1, InH2: h2}
+		return store.SilentDevice{NodeID: node, InboundID: inbound, DeviceID: dev, UserID: user, Direct: direct, LastBefore: last, Hours: map[bool]int64{true: 7, false: 0}[last > 0], InH1: h1, InH2: h2}
 	}
 	in := store.SilentInput{
 		Devices: []store.SilentDevice{
@@ -389,10 +408,10 @@ func TestSilentIndexCase(t *testing.T) {
 	x := newSilentIndex(in, tH1, tH2)
 	c := x.caseOf(silentServer{NodeID: "nod_a", InboundID: "inb_1"})
 	want := []silentDev{
-		{User: "u1", LastBefore: tH1 - silentHour, ElseH1: true, ElseH2: true},
-		{User: "u2", LastBefore: tH1 - silentHour, ElseH1: true},
-		{User: "u3", LastBefore: tH1 - 2*silentHour, DirectH2: true},
-		{User: "u6", LastBefore: tH1 - silentHour, ElseH1: true, ElseH2: true},
+		{User: "u1", LastBefore: tH1 - silentHour, Hours: 7, ElseH1: true, ElseH2: true},
+		{User: "u2", LastBefore: tH1 - silentHour, Hours: 7, ElseH1: true},
+		{User: "u3", LastBefore: tH1 - 2*silentHour, Hours: 7, DirectH2: true},
+		{User: "u6", LastBefore: tH1 - silentHour, Hours: 7, ElseH1: true, ElseH2: true},
 	}
 	if !reflect.DeepEqual(c.Devs, want) || !c.OthersServed || c.Tries != 7 || c.SamplesH1 != 50 || c.SamplesH2 != 40 || c.Since != 77 || c.H1 != tH1 || c.H2 != tH2 {
 		t.Fatalf("case = %+v", c)

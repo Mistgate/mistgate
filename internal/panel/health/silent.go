@@ -22,6 +22,7 @@ const (
 	silentReconnectMargin = 10 * 60         // the node must not have reconnected after h1 minus this
 	silentMinSamples      = 30              // host-metric batches a node sent in each window hour: statistics were flowing
 	silentMinBaseline     = 5               // devices the server served before; fewer and it is not judged
+	silentMinBaseHours    = 3               // a device is in the baseline when the server served it in this many different hours of it
 	silentMinMoved        = 3               // silent: devices that went to other servers
 	silentMinPeople       = 2               // silent: of at least this many people
 	silentStayedSilent    = 4               // silent: stayed*4 <= moved
@@ -77,11 +78,12 @@ type silentServer struct {
 	Open                                                     bool  // a silent_port alert for this server is open
 }
 
-// silentDev is one device that the server served directly: when it was last served before h1 (0 = not in the baseline), whether
+// silentDev is one device that the server served directly: when it was last served before h1 (0 = not in the baseline), in how many
+// different hours before h1 it was served (a device that looked in once or twice is a visitor, not a user), whether
 // it was in h1 and in h2, and whether anything else (another server, another node, a relay key of this server) served it then.
 type silentDev struct {
 	User               string
-	LastBefore         int64
+	LastBefore, Hours  int64
 	DirectH1, DirectH2 bool
 	ElseH1, ElseH2     bool
 }
@@ -137,8 +139,8 @@ func judgeSilent(c silentCase) silentResult {
 			servedH2++
 			lastServed = max(lastServed, c.H2)
 		}
-		if d.LastBefore < c.Since {
-			continue // not in the baseline: never served before (0), or only before the server last changed
+		if d.LastBefore < c.Since || d.Hours < silentMinBaseHours {
+			continue // not in the baseline: never served before (0), only before the server last changed, or just a visitor
 		}
 		r.Baseline++
 		lastServed = max(lastServed, d.LastBefore)
@@ -371,7 +373,7 @@ func (x *silentIndex) caseOf(s silentServer) silentCase {
 		for _, row := range x.byDevice[id] {
 			d.User = row.UserID
 			if row.NodeID == s.NodeID && row.InboundID == s.InboundID && row.Direct {
-				d.LastBefore, d.DirectH1, d.DirectH2 = row.LastBefore, row.InH1, row.InH2
+				d.LastBefore, d.Hours, d.DirectH1, d.DirectH2 = row.LastBefore, row.Hours, row.InH1, row.InH2
 			} else {
 				d.ElseH1, d.ElseH2 = d.ElseH1 || row.InH1, d.ElseH2 || row.InH2
 			}

@@ -12,9 +12,8 @@ import (
 // has closed, a stand-in lifecycle on top of the verdicts (open on silent, hold while the server stays empty, close when people
 // return). The world: 3 nodes with 3 servers each (3 profiles, one server of each profile per node), 40 devices of 20 people (more where a test says so), a
 // day rhythm (5% online at night), most apps choose a server by themselves and fall back to another when theirs does not answer,
-// the rest are fixed to their home server and go quiet when it does. Apps that wander between servers when nothing is wrong are
-// not modelled: the baseline counts a device that touched the server once in 72 hours, and with a few percent of such visits an
-// hour a thin server gets false opens (see the report of this commit); a floor of distinct baseline hours per device removes them.
+// the rest are fixed to their home server and go quiet when it does. A scenario's `roam` is the share of an auto app's online hours
+// in which it wanders to some other server for no reason.
 
 const (
 	simNodes   = 3
@@ -33,6 +32,7 @@ type scenario struct {
 	portChange    map[int]int64                     // server -> when its port changed: its since moves, fixed-server devices keep the old port
 	smallServer   int                               // a server few devices use (-1 = none)
 	startedBefore int64                             // the servers were made this long before the model starts
+	roam          float64                           // the share of an auto app's online hours spent on a server that is not its own
 	devices       int                               // how many devices the fleet has (40 unless the test needs more people per server)
 }
 
@@ -91,6 +91,15 @@ func (w *simWorld) serve(dev int, hour int64) int {
 		return -1
 	}
 	pick := w.home(dev)
+	if w.auto(dev) && w.roll(dev, hour, 2) < w.sc.roam {
+		for k := 0; ; k++ { // a wandering app takes some other server
+			c := int(w.roll(dev, hour, uint64(10+k)) * simServers)
+			if c != pick && c != w.sc.smallServer {
+				pick = c
+				break
+			}
+		}
+	}
 	if t, ok := w.sc.portChange[pick]; ok && hour >= t && !w.auto(dev) {
 		return -1 // never got the new port
 	}
@@ -130,7 +139,7 @@ func (w *simWorld) input(now int64) (in store.SilentInput, h1, h2 int64) {
 	h1, h2 = silentWindow(now)
 	from := h1 - silentBaseHours*simHour
 	type acc struct {
-		last     int64
+		last, n  int64
 		in1, in2 bool
 	}
 	rows := map[[2]int]*acc{}
@@ -153,6 +162,7 @@ func (w *simWorld) input(now int64) (in store.SilentInput, h1, h2 int64) {
 				a.in2 = true
 			default:
 				a.last = h
+				a.n++
 			}
 			if h >= h1 {
 				tries[s]++
@@ -167,7 +177,7 @@ func (w *simWorld) input(now int64) (in store.SilentInput, h1, h2 int64) {
 	for _, k := range keys {
 		a := rows[k]
 		in.Devices = append(in.Devices, store.SilentDevice{NodeID: nodeID(w.node(k[1])), InboundID: inbID(k[1]), DeviceID: devID(k[0]),
-			UserID: fmt.Sprintf("usr%d", w.user(k[0])), Direct: true, LastBefore: a.last, InH1: a.in1, InH2: a.in2})
+			UserID: fmt.Sprintf("usr%d", w.user(k[0])), Direct: true, LastBefore: a.last, Hours: a.n, InH1: a.in1, InH2: a.in2})
 	}
 	for s := range simServers {
 		in.Tries = append(in.Tries, store.SilentTries{NodeID: nodeID(w.node(s)), InboundID: inbID(s), Tries: tries[s]})
@@ -314,15 +324,18 @@ func fmtAt(t int64) string {
 
 var simSeeds = []uint64{1, 2, 3, 4, 5}
 
-// Seven days without a block: nothing opens, and the detector did judge servers (the quiet is not a silence of the test).
+// Seven days without a block: nothing opens, whether or not apps wander to other servers, and the detector did judge servers (the
+// quiet is not a silence of the test).
 func TestSilentScenarioQuietWeek(t *testing.T) {
-	for _, seed := range simSeeds {
-		r := newSim(seed, nil).run(at(runFrom, 0, 10), at(runFrom+runDays, 0, 0))
-		if len(r.events) != 0 {
-			t.Errorf("seed %d: %d events in a quiet week: first %+v at %s", seed, len(r.events), r.events[0].res, fmtAt(r.events[0].at))
-		}
-		if r.judged < 7*24*simServers/2 {
-			t.Errorf("seed %d: only %d verdicts were more than not_judged (reasons %v)", seed, r.judged, r.reasons)
+	for _, roam := range []float64{0, 0.01, 0.02, 0.05} {
+		for _, seed := range simSeeds {
+			r := newSim(seed, func(sc *scenario) { sc.roam = roam }).run(at(runFrom, 0, 10), at(runFrom+runDays, 0, 0))
+			if len(r.events) != 0 {
+				t.Errorf("roam %.2f seed %d: %d events in a quiet week: first %+v at %s", roam, seed, len(r.events), r.events[0].res, fmtAt(r.events[0].at))
+			}
+			if r.judged < 7*24*simServers/2 {
+				t.Errorf("roam %.2f seed %d: only %d verdicts were more than not_judged (reasons %v)", roam, seed, r.judged, r.reasons)
+			}
 		}
 	}
 }
