@@ -1,15 +1,18 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { TextField } from "@/components/ui/text-field";
 import { useToast } from "@/components/ui/toast";
 import { useT } from "@/i18n";
+import type { MessageKey } from "@/i18n/en";
 import { relays as relaysApi } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
-import type { RelayMsg } from "@/lib/relay";
-import { blockedOf, blockedText, modeOf, modes, type Mode } from "@/lib/relay-bridge";
+import { useFmt } from "@/lib/format";
+import { legFamilies, otherLegPasses, type RelayMsg, type Stage } from "@/lib/relay";
+import { blockedOf, blockedText, modeOf, modes, wantsReach, type Mode } from "@/lib/relay-bridge";
+import { useNow } from "@/lib/time";
 
 // The two editors that open under a relay's row (the board's .nq-ed, replacing the windows of the older page): the port on the entry and
 // the way the server works (auto, forwarding only, bridge only). Both go through the same UpdateRelay the switch uses, and the panel
@@ -90,17 +93,59 @@ export function PortEditor({ r, onClose }: { r: RelayMsg; onClose: () => void })
   );
 }
 
-/** "Address family…": the family of the hop from the entry to the exit, three buttons; the IPv6 one is greyed when the entry's agent cannot carry it. */
+/**
+ * "Address family…": the family of the hop from the entry to the exit, three buttons; the IPv6 one is greyed when the entry's agent
+ * cannot carry it. Under them, what is known of the leg over each family: the one in use from the last check, the other from the
+ * probe "Check" makes (CheckRelay with other_leg), which changes nothing in the relay.
+ */
 const legs = ["auto", "ipv4", "ipv6"] as const;
 type Leg = (typeof legs)[number];
+// the codes of a failed leg that have a short word; another code is shown as it is
+const legCodes = ["timeout", "refused", "no_route"];
+
+/** One family's line: "passes · IPv4 · checked 3 min ago", with the button of the other family's probe at its end. */
+function FamilyLine({ fam, s, checking, exit, ago, children }: { fam: "4" | "6"; s?: Stage; checking?: boolean; exit: string; ago: (u: number) => string; children?: ReactNode }) {
+  const t = useT();
+  const name = t(fam === "6" ? "nw.leg.opt.ipv6" : "nw.leg.opt.ipv4");
+  const checked = s && s.atUnix > 0 ? t("nw.leg.fam.checked", { ago: ago(s.atUnix) }) : "";
+  let tone = "idle";
+  let word = t("wy.hop.nodata");
+  let notes = [checked || t("nw.leg.fam.never")];
+  if (checking) [word, notes] = [t("nw.leg.fam.checking"), [t("nw.leg.fam.now")]];
+  else if (s?.code === "no_ipv6_address") [word, notes] = [t("nw.leg.fam.noaddr"), [t("nw.leg.fam.noaddrNote", { exit, fam: name })]];
+  else if (s?.status === "ok") [tone, word] = ["ok", t("wy.hop.passes")];
+  else if (s?.status === "fail") {
+    const why = legCodes.includes(s.code) ? t(`nw.leg.code.${s.code}` as MessageKey) : s.code === "failed" ? "" : s.code;
+    [tone, word, notes] = ["crit", t("wy.hop.fails"), [why, checked].filter(Boolean)];
+  }
+  return (
+    <div data-testid={`relay-leg-fam-${fam}`} className="flex min-h-7 flex-wrap items-center gap-x-3 text-[13px]">
+      <span>
+        <span className={cx("wy-gs", tone)}>
+          <i className={cx("wy-dot", checking ? "busy" : tone === "ok" ? "" : tone)} aria-hidden />
+          {word}
+        </span>
+        <span className="text-sec">{` · ${[name, ...notes].join(" · ")}`}</span>
+      </span>
+      {children}
+    </div>
+  );
+}
 
 export function LegEditor({ r, onClose }: { r: RelayMsg; onClose: () => void }) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
+  const fmt = useFmt();
+  const nowMs = useNow(15_000);
   const [value, setValue] = useState<Leg>((r.leg || "auto") as Leg);
   const [error, setError] = useState<unknown>(null);
   const [pending, setPending] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const { cur, other, curStage, otherStage } = legFamilies(r);
+  const famName = (f: "4" | "6") => t(f === "6" ? "nw.leg.opt.ipv6" : "nw.leg.opt.ipv4");
+  const ago = (u: number) => fmt.ago(u, nowMs);
+  const stages = { [cur]: curStage, [other]: otherStage } as Record<"4" | "6", Stage | undefined>;
   // A relay that may go the direct way carries an IPv6 leg in userspace at the entry (relay-forward/2); only a TCP relay pinned
   // to the bridge does not (the panel's store.Relay.NeedsForwarderV6).
   const v6Blocked = (r.mode !== "reverse" || r.network !== "tcp") && !r.ipv6LegSupported;
@@ -119,9 +164,28 @@ export function LegEditor({ r, onClose }: { r: RelayMsg; onClose: () => void }) 
       void qc.invalidateQueries({ queryKey: ["relays"] });
     }
   };
+  // the leg over the family not in use, probed beside the relay's own check: nothing of the relay changes
+  const checkOther = async () => {
+    if (checking) return;
+    setChecking(true);
+    setError(null);
+    try {
+      await relaysApi.checkRelay({ id: r.id, otherLeg: true, ...(wantsReach(r) ? { reverseReach: true } : {}) });
+    } catch (e) {
+      setError(e);
+    } finally {
+      await qc.invalidateQueries({ queryKey: ["relays"] });
+      setChecking(false);
+    }
+  };
   return (
     <div className="wy-ed" data-testid="relay-leg-editor">
-      <span className="wy-sl">{t("nw.s.leg")}</span>
+      <span className="wy-sl">
+        {t("nw.leg.title")}
+        <span className="mono tracking-normal normal-case">
+          {r.viaNodeName} → {r.exitNodeName}
+        </span>
+      </span>
       <div role="group" aria-label={t("nw.s.leg")} className="flex w-fit max-w-full gap-0.5 rounded-field border border-line bg-canvas p-0.5 max-[720px]:w-full max-[720px]:flex-col">
         {legs.map((m) => (
           <button
@@ -141,6 +205,31 @@ export function LegEditor({ r, onClose }: { r: RelayMsg; onClose: () => void }) 
         ))}
       </div>
       <small>{t("nw.leg.hint")}</small>
+      {r.leg !== "auto" && r.leg !== "" && (
+        <b data-testid="relay-leg-sum" className="text-[13px] font-medium">
+          {t(curStage?.status === "fail" ? "nw.leg.sum.pinnedFail" : "nw.leg.sum.pinned", { fam: famName(cur) })}
+        </b>
+      )}
+      <div>
+        {(["4", "6"] as const).map((f) => (
+          <FamilyLine key={f} fam={f} s={stages[f]} checking={f === other && checking} exit={r.exitNodeName} ago={ago}>
+            {f === other && !checking && (
+              <Button size="sm" className="ms-auto" onClick={() => void checkOther()}>
+                {t("nw.leg.fam.check")}
+              </Button>
+            )}
+          </FamilyLine>
+        ))}
+      </div>
+      {otherLegPasses(r) && !checking && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 text-[13px]">
+          <span>{t("relay.line.otherPasses", { cur: famName(cur), other: famName(other) })}</span>
+          <Button size="md" disabled={pending || (other === "6" && v6Blocked)} onClick={() => void pick(other === "6" ? "ipv6" : "ipv4")}>
+            {t("nw.leg.switch", { fam: famName(other) })}
+          </Button>
+        </div>
+      )}
+      <small>{t("nw.leg.v6note")}</small>
       {error != null && (
         <Notice tone="danger" className="items-start">
           {errorText(error, t)}
