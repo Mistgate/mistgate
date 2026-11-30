@@ -5,7 +5,7 @@
 //
 // The package is the plain L4 half of the bridge in internal/node/bridge: no pairing, no authentication. The entry holds no keys
 // and decrypts nothing; its own load counts the traffic twice, as it does for any relay. It takes traffic from the internet in a
-// process that runs as root, so what one port and the whole node may hold is bounded (Server's limits).
+// process that runs as root, so what one source, one port and the whole node may hold is bounded (Server's limits).
 package relayfwd
 
 import (
@@ -13,8 +13,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/netip"
+	"os"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -29,32 +32,58 @@ import (
 const (
 	// DialTimeout bounds the connection to the exit's server; the exit is another data centre, not a local peer.
 	DialTimeout = 10 * time.Second
-	// idleUnanswered is how long a UDP session lives when the exit never answered it, idleAnswered how long one that was
-	// answered lives without a datagram either way. A source address that sends once and is never answered (a forged one, or a
-	// scan) gives its place back soon; QUIC and AmneziaWG keepalives are well inside the longer limit, and a client that comes
-	// back from a network change starts a session of its own.
-	idleUnanswered = 30 * time.Second
-	idleAnswered   = 2 * time.Minute
+	// pairIdle closes a TCP pair that moved no byte either way for this long, and with it one whose other half closed and then
+	// went quiet. The engines behind a relay keep an idle tunnel for 300 s (VLESS idleTimeout, TrustTunnel streamIdle) and a
+	// client's keepalive comes inside that, so twice as long never cuts a tunnel that is alive; a pair that hangs (a fallback
+	// to a real site left open, a zero window) gives its place back within minutes instead of never.
+	pairIdle = 10 * time.Minute
 
-	// The ceilings of one node and of one port. The agent runs with LimitNOFILE=65536 (cmd/mistgate-node/unit.go), and its
-	// own engines, the bridge and the panel's session share that table: a full forwarder may hold 2 descriptors per TCP pair
-	// and 1 per UDP session, 8192*2 + 8192 = 24576 of them, which leaves more than half for the rest. A person's app without mux
-	// opens tens of TCP connections, and every device is one UDP session, so 4096 per port keeps room for a few hundred people
-	// on one relay while two busy relays cannot take the node's whole budget. Past a ceiling a new connection is closed at once
-	// and a datagram from a new address is dropped; nothing that already runs is pushed out.
-	pairsPerNode    = 8192
-	sessionsPerNode = 8192
-	pairsPerPort    = 4096
-	sessionsPerPort = 4096
+	// A UDP session is established once the exit answered and the client sent again after that: the request, reply, request
+	// of a QUIC (Hysteria2) and an AmneziaWG handshake. A forged source sees no reply, and a single reply (a QUIC version
+	// negotiation to a junk Initial) establishes nothing. Until then a session lives idleUnestablished after its client's last
+	// datagram and never longer than unestablishedCeiling; an established one lives idleEstablished without a datagram either way.
+	// When the table is full, the oldest session that is not established gives its place to a new client; established ones are
+	// never pushed out.
+	idleUnestablished    = 30 * time.Second
+	unestablishedCeiling = 2 * time.Minute
+	idleEstablished      = 2 * time.Minute
 
-	// udpBuffer holds one datagram. Hysteria2 (quic-go) sends at most 1452 bytes and AmneziaWG a tunnel packet of the path MTU
-	// (1500 on the internet, its junk packets are shorter), neither fragments; 4 KiB is well above both. A datagram that fills
-	// the buffer is dropped rather than forwarded truncated.
-	udpBuffer = 4 << 10
-	// acceptRetry is how soon a failed Accept or read is tried again.
-	acceptRetry = 50 * time.Millisecond
-	// closeGrace is how long one direction of a TCP pair may go on after the other ended.
-	closeGrace = 5 * time.Second
+	// The ceilings of descriptors. The agent runs with LimitNOFILE=65536 (cmd/mistgate-node/unit.go), and its own engines, the
+	// bridge and the panel's session share that table: a full forwarder holds 2 descriptors per TCP pair and 1 per UDP session,
+	// 8192*2 + 8192 = 24576 of them at most, which leaves more than half for the rest. Memory may set lower node ceilings
+	// (ceilings). A person's app without mux opens tens of TCP connections and every device is one UDP session, so 4096 per port
+	// keeps room for a few hundred people on one relay while two busy relays cannot take the node's whole budget.
+	maxPairsPerNode    = 8192
+	maxSessionsPerNode = 8192
+	pairsPerPort       = 4096
+	sessionsPerPort    = 4096
+	// perSource is what one source (an IPv4 address, an IPv6 /64) may hold on one port, TCP pairs or UDP sessions. A mobile
+	// operator's NAT puts tens of people behind one address and an app without mux opens tens of connections each, so 512 lets a
+	// busy NAT address through, while one address cannot take more than an eighth of a port.
+	perSource = 512
+
+	// What the forwarder may take of the agent's memory limit (GOMEMLIMIT): a quarter, half of it for TCP pairs and half for UDP
+	// sessions. The engines, the bridge and the Go heap need the rest, and past GOMEMLIMIT the unit's MemoryHigh and MemoryMax
+	// stop the whole agent. A pair costs about 64 KiB at worst (two 16 KiB copy buffers, three goroutines, two sockets), a session
+	// about 16 KiB (a 4 KiB reply buffer, a goroutine, a socket). Below minPairs and minSessions a relay is of little use, so a
+	// small node keeps those.
+	pairBytes    = 64 << 10
+	sessionBytes = 16 << 10
+	minPairs     = 512
+	minSessions  = 512
+
+	copyBuffer = 16 << 10
+	// listenBuffer holds any UDP datagram (65507 bytes is the most IPv4 carries); one per socket. replyBuffer holds one
+	// datagram from the exit: Hysteria2 (quic-go) sends at most 1452 bytes and AmneziaWG a tunnel packet of the path MTU (1500
+	// on the internet), neither fragments. A datagram that does not fit is counted (Counters.TooLarge) and dropped whole.
+	listenBuffer = 64 << 10
+	replyBuffer  = 4 << 10
+
+	// A failed Accept is tried again after a pause that doubles up to a second, as net/http does: a node out of descriptors
+	// must not spin. A failed read of a UDP socket waits readRetry.
+	acceptRetryMin = 5 * time.Millisecond
+	acceptRetryMax = time.Second
+	readRetry      = 50 * time.Millisecond
 	// sweepEvery is how often expired UDP sessions are closed.
 	sweepEvery = 10 * time.Second
 )
@@ -77,36 +106,67 @@ type Counters struct {
 	BytesBack   uint64 // the exit's server to people
 	Packets     uint64
 	PacketsBack uint64
+	TooLarge    uint64 // datagrams dropped because they did not fit a buffer
 }
 
-// Server runs the forwards of one node. Sync is called from the agent's worker goroutine; Counters may be read from the doctor.
+// Server runs the forwards of one node. Sync and Close are called from the agent's worker goroutine; Counters may be read from
+// the doctor.
 type Server struct {
-	// The ceilings (pairsPerNode and the others by default); a test lowers them before the first Sync.
-	PairsPerNode, SessionsPerNode, PairsPerPort, SessionsPerPort int
+	// The ceilings (New sets them from the descriptor and memory budgets) and the idle time of a TCP pair; a test lowers them
+	// before the first Sync.
+	PairsPerNode, SessionsPerNode, PairsPerPort, SessionsPerPort, PerSource int
+	PairIdle                                                                time.Duration
 
 	pairs, sessions atomic.Int64 // in use on the node
+
+	life sync.Mutex // one Sync or Close at a time: Close returns only when no forward a Sync started is left running
 
 	mu       sync.Mutex
 	forwards map[string]*forward
 	closed   bool
-	dial     func(ctx context.Context, network, addr string) (net.Conn, error) // nil = the real dialer, a test seam
-	now      func() time.Time                                                  // the clock of the UDP sessions, a test seam
-	log      atomic.Pointer[slog.Logger]
+	logged   map[string]string // relay id -> the failure last logged for it, so a failure that persists is logged once
+
+	// Test seams: nil = the real dialers; now is the clock of the UDP sessions.
+	dial    func(ctx context.Context, network, addr string) (net.Conn, error)
+	dialUDP func(to netip.AddrPort) (*net.UDPConn, error)
+	now     func() time.Time
+	log     atomic.Pointer[slog.Logger]
 }
 
-// New returns a server with no forwards.
-func New() *Server {
-	return &Server{forwards: map[string]*forward{}, now: time.Now,
-		PairsPerNode: pairsPerNode, SessionsPerNode: sessionsPerNode, PairsPerPort: pairsPerPort, SessionsPerPort: sessionsPerPort}
+// New returns a server with no forwards, its node ceilings fitted to the agent's memory limit.
+func New() *Server { return newServer(debug.SetMemoryLimit(-1)) } // -1 only reads the limit
+
+func newServer(memLimit int64) *Server {
+	pairs, sessions := ceilings(memLimit)
+	return &Server{forwards: map[string]*forward{}, logged: map[string]string{}, now: time.Now,
+		PairsPerNode: pairs, SessionsPerNode: sessions, PairsPerPort: min(pairsPerPort, pairs), SessionsPerPort: min(sessionsPerPort, sessions),
+		PerSource: perSource, PairIdle: pairIdle}
 }
 
-// SetLogger sets the logger of the forwards; nil is quiet. Call it before Sync.
-func (s *Server) SetLogger(log *slog.Logger) { s.log.Store(log) }
+// ceilings are the node's TCP pairs and UDP sessions for an agent with this memory limit (0 or MaxInt64: none set).
+func ceilings(limit int64) (pairs, sessions int) {
+	if limit <= 0 || limit == math.MaxInt64 {
+		return maxPairsPerNode, maxSessionsPerNode
+	}
+	share := limit / 4 / 2
+	return int(min(maxPairsPerNode, max(minPairs, share/pairBytes))), int(min(maxSessionsPerNode, max(minSessions, share/sessionBytes)))
+}
+
+// SetLogger sets the logger of the forwards (nil is quiet) and says the ceilings once. Call it before Sync.
+func (s *Server) SetLogger(log *slog.Logger) {
+	s.log.Store(log)
+	if log != nil {
+		log.Info("relay forwarder ceilings", "code", "relay_forward_ceilings", "pairs_per_node", s.PairsPerNode, "sessions_per_node",
+			s.SessionsPerNode, "pairs_per_port", s.PairsPerPort, "sessions_per_port", s.SessionsPerPort, "per_source", s.PerSource)
+	}
+}
 
 // Sync makes the running forwards exactly the wanted list: a forward that is gone or changed (its target, its network, its
 // port) is stopped and started again, one that did not change keeps its connections. Per-id errors are returned for the
 // forwards that could not be started; the others run.
 func (s *Server) Sync(want []Forward) map[string]error {
+	s.life.Lock()
+	defer s.life.Unlock()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -136,6 +196,11 @@ func (s *Server) Sync(want []Forward) map[string]error {
 		}
 		desired[f.ID] = f
 	}
+	for id := range s.logged {
+		if _, ok := desired[id]; !ok {
+			delete(s.logged, id)
+		}
+	}
 	var stopped []*forward
 	for id, old := range s.forwards {
 		next, ok := desired[id]
@@ -157,13 +222,8 @@ func (s *Server) Sync(want []Forward) map[string]error {
 			continue
 		}
 		s.mu.Lock()
-		if s.closed {
-			s.mu.Unlock()
-			fw.stop()
-			errs[id] = errors.New("closed")
-			continue
-		}
 		s.forwards[id] = fw
+		delete(s.logged, id)
 		s.mu.Unlock()
 	}
 	return errs
@@ -186,6 +246,8 @@ func (s *Server) Counters() map[string]Counters {
 
 // Close stops every forward, closes its connections and sessions and refuses new ones; it returns when their goroutines are gone.
 func (s *Server) Close() {
+	s.life.Lock()
+	defer s.life.Unlock()
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -203,6 +265,23 @@ func (s *Server) Close() {
 	}
 }
 
+// note logs a failure of a relay when it differs from the last one logged for it, without the addresses it names: a port that
+// stays taken would otherwise be logged on every Sync, and the journal never names a node's or a person's address. A dial that
+// the forward's own stop cancelled is no failure.
+func (s *Server) note(id, network string, port uint16, err error) {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return
+	}
+	msg := logscrub.Addrs(err.Error())
+	s.mu.Lock()
+	changed := s.logged[id] != msg
+	s.logged[id] = msg
+	s.mu.Unlock()
+	if log := s.log.Load(); changed && log != nil {
+		log.Warn("relay forward in userspace failed", "code", "relay_forward_failed", "relay", id, "network", network, "port", port, "err", msg)
+	}
+}
+
 // take counts one more in n when that stays within limit.
 func take(n *atomic.Int64, limit int) bool {
 	if n.Add(1) > int64(limit) {
@@ -210,6 +289,16 @@ func take(n *atomic.Int64, limit int) bool {
 		return false
 	}
 	return true
+}
+
+// sourceOf is what one client counts as for perSource: its IPv4 address, or its IPv6 /64 (one subscriber's prefix).
+func sourceOf(a netip.Addr) netip.Prefix {
+	a = a.Unmap()
+	if a.Is4() {
+		return netip.PrefixFrom(a, 32)
+	}
+	p, _ := a.WithZone("").Prefix(64)
+	return p
 }
 
 // forward is one running port.
@@ -227,17 +316,22 @@ type forward struct {
 	stopped  bool
 	conns    map[net.Conn]struct{} // both sides of every TCP pair, closed by stop
 	pairs    int
+	sources  map[netip.Prefix]int // TCP pairs or UDP sessions per source (a forward has one network)
 	sessions map[sessionKey]*udpSession
-	lastErr  string
+	pending  int // UDP sessions being dialed, counted against the port
 
 	bytesUp, bytesDown     atomic.Uint64
 	packetsUp, packetsDown atomic.Uint64
+	tooLarge               atomic.Uint64
 }
 
 func newForward(cfg Forward, s *Server) *forward {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &forward{cfg: cfg, srv: s, ctx: ctx, cancel: cancel, conns: map[net.Conn]struct{}{}, sessions: map[sessionKey]*udpSession{}}
+	return &forward{cfg: cfg, srv: s, ctx: ctx, cancel: cancel, conns: map[net.Conn]struct{}{}, sources: map[netip.Prefix]int{},
+		sessions: map[sessionKey]*udpSession{}}
 }
+
+func (f *forward) note(err error) { f.srv.note(f.cfg.ID, f.cfg.Network, f.cfg.Port, err) }
 
 func (f *forward) start() error {
 	if f.cfg.Network == "udp" {
@@ -249,7 +343,7 @@ func (f *forward) start() error {
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		f.noteErr(err)
+		f.note(err)
 		return errors.New("listen_failed")
 	}
 	f.tcp = ln
@@ -279,29 +373,9 @@ func (f *forward) stop() {
 	f.wg.Wait()
 }
 
-// acceptLoop takes people's connections and pairs each with a connection to the exit.
-func (f *forward) acceptLoop(ln net.Listener) {
-	defer f.wg.Done()
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			if !f.pause() {
-				return
-			}
-			continue
-		}
-		if !f.takePair(conn) {
-			_ = conn.Close()
-			continue
-		}
-		f.wg.Add(1)
-		go f.serveConn(conn)
-	}
-}
-
-// pause waits a moment after a failed Accept or read; false when the forward stops.
-func (f *forward) pause() bool {
-	t := time.NewTimer(acceptRetry)
+// pause waits d; false when the forward stops meanwhile.
+func (f *forward) pause(d time.Duration) bool {
+	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-f.ctx.Done():
@@ -311,16 +385,58 @@ func (f *forward) pause() bool {
 	}
 }
 
-// takePair holds a place for one more TCP pair on this port and on the node.
-func (f *forward) takePair(client net.Conn) bool {
+// acceptLoop takes people's connections and pairs each with a connection to the exit.
+func (f *forward) acceptLoop(ln net.Listener) {
+	defer f.wg.Done()
+	var delay time.Duration
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			if f.ctx.Err() != nil {
+				return
+			}
+			f.note(err)
+			delay = min(max(2*delay, acceptRetryMin), acceptRetryMax)
+			if !f.pause(delay) {
+				return
+			}
+			continue
+		}
+		delay = 0
+		src, ok := f.takePair(conn)
+		if !ok {
+			_ = conn.Close()
+			continue
+		}
+		f.wg.Add(1)
+		go f.serveConn(conn, src)
+	}
+}
+
+// takePair holds a place for one more TCP pair of this source, on this port and on the node.
+func (f *forward) takePair(client net.Conn) (netip.Prefix, bool) {
+	var src netip.Prefix
+	if a, ok := client.RemoteAddr().(*net.TCPAddr); ok {
+		src = sourceOf(a.AddrPort().Addr())
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.stopped || f.pairs >= f.srv.PairsPerPort || !take(&f.srv.pairs, f.srv.PairsPerNode) {
-		return false
+	if f.stopped || f.pairs >= f.srv.PairsPerPort || f.sources[src] >= f.srv.PerSource || !take(&f.srv.pairs, f.srv.PairsPerNode) {
+		return src, false
 	}
 	f.pairs++
+	f.sources[src]++
 	f.conns[client] = struct{}{}
-	return true
+	return src, true
+}
+
+// dropSourceLocked gives back one place of src; the caller holds f.mu.
+func (f *forward) dropSourceLocked(src netip.Prefix) {
+	if f.sources[src] <= 1 {
+		delete(f.sources, src)
+		return
+	}
+	f.sources[src]--
 }
 
 // hold adds the exit's side of a pair to the connections stop closes; false when the forward stopped meanwhile.
@@ -334,8 +450,10 @@ func (f *forward) hold(c net.Conn) bool {
 	return true
 }
 
-// serveConn opens the exit's server over its own family and passes the bytes on in both directions until both sides end.
-func (f *forward) serveConn(client net.Conn) {
+// serveConn opens the exit's server over its own family and passes the bytes on in both directions until both ended. A
+// direction that ends cleanly half-closes the other side and the other direction goes on to its own end (a client that closed
+// its writing still reads the whole answer); one that fails, or a pair idle for PairIdle, ends both.
+func (f *forward) serveConn(client net.Conn, src netip.Prefix) {
 	defer f.wg.Done()
 	var up net.Conn
 	defer func() {
@@ -345,6 +463,7 @@ func (f *forward) serveConn(client net.Conn) {
 			delete(f.conns, up)
 		}
 		f.pairs--
+		f.dropSourceLocked(src)
 		f.mu.Unlock()
 		f.srv.pairs.Add(-1)
 		_ = client.Close()
@@ -356,7 +475,7 @@ func (f *forward) serveConn(client net.Conn) {
 	c, err := f.dial(dialCtx, "tcp", f.cfg.To.String())
 	cancel()
 	if err != nil {
-		f.noteErr(err)
+		f.note(err)
 		return
 	}
 	if !f.hold(c) {
@@ -365,30 +484,16 @@ func (f *forward) serveConn(client net.Conn) {
 	}
 	up = c
 
-	done := make(chan struct{}, 2)
-	go func() {
-		_, _ = io.Copy(&countingWriter{w: up, bytes: &f.bytesUp, packets: &f.packetsUp}, client)
-		closeWrite(up)
-		done <- struct{}{}
-	}()
-	go func() {
-		_, _ = io.Copy(&countingWriter{w: client, bytes: &f.bytesDown, packets: &f.packetsDown}, up)
-		closeWrite(client)
-		done <- struct{}{}
-	}()
-	<-done
-	// One direction ended: the other gets a short grace for what is in flight, then both close, which ends its copy.
-	grace := time.NewTimer(closeGrace)
-	defer grace.Stop()
-	select {
-	case <-done:
-		return
-	case <-grace.C:
-	case <-f.ctx.Done():
+	p := &pair{idle: f.srv.PairIdle}
+	p.touch()
+	errc := make(chan error, 2)
+	go func() { errc <- p.pipe(up, client, &f.bytesUp, &f.packetsUp) }()
+	go func() { errc <- p.pipe(client, up, &f.bytesDown, &f.packetsDown) }()
+	if err := <-errc; err != nil {
+		_ = client.Close() // ends the other direction's read
+		_ = up.Close()
 	}
-	_ = client.Close()
-	_ = up.Close()
-	<-done // the pair is given back only when its copies are gone
+	<-errc
 }
 
 // dial is the exit's dialer; a test replaces it.
@@ -400,49 +505,58 @@ func (f *forward) dial(ctx context.Context, network, addr string) (net.Conn, err
 }
 
 func (f *forward) counters() Counters {
-	return Counters{Bytes: f.bytesUp.Load(), BytesBack: f.bytesDown.Load(), Packets: f.packetsUp.Load(), PacketsBack: f.packetsDown.Load()}
+	return Counters{Bytes: f.bytesUp.Load(), BytesBack: f.bytesDown.Load(), Packets: f.packetsUp.Load(), PacketsBack: f.packetsDown.Load(),
+		TooLarge: f.tooLarge.Load()}
 }
 
-// noteErr logs a failure once, without the addresses it names: a dead exit would fill the journal, and the journal never names
-// a node's or a person's address.
-func (f *forward) noteErr(err error) {
-	if err == nil {
-		return
-	}
-	msg := logscrub.Addrs(err.Error())
-	f.mu.Lock()
-	changed := f.lastErr != msg
-	f.lastErr = msg
-	f.mu.Unlock()
-	if log := f.srv.log.Load(); changed && log != nil {
-		log.Warn("relay forward in userspace failed", "code", "relay_forward_failed", "relay", f.cfg.ID, "network", f.cfg.Network,
-			"port", f.cfg.Port, "err", msg)
+var copyBuffers = sync.Pool{New: func() any { b := make([]byte, copyBuffer); return &b }}
+
+// pair is the activity of one TCP pair: the time of its last byte either way.
+type pair struct {
+	idle time.Duration
+	last atomic.Int64 // unix nano
+}
+
+func (p *pair) touch()                    { p.last.Store(time.Now().UnixNano()) }
+func (p *pair) deadline() time.Time       { return time.Unix(0, p.last.Load()).Add(p.idle) }
+func (p *pair) idleAt(now time.Time) bool { return !now.Before(p.deadline()) }
+
+// pipe copies src to dst and counts it as it flows (the row of a relay must move while people use it). A clean end of src
+// half-closes dst and returns nil; a read that times out while the other direction is still moving goes on.
+func (p *pair) pipe(dst, src net.Conn, bytes, packets *atomic.Uint64) error {
+	bp := copyBuffers.Get().(*[]byte)
+	defer copyBuffers.Put(bp)
+	buf := *bp
+	for {
+		_ = src.SetReadDeadline(p.deadline())
+		n, err := src.Read(buf)
+		if n > 0 {
+			p.touch()
+			_ = dst.SetWriteDeadline(time.Now().Add(p.idle))
+			if _, werr := dst.Write(buf[:n]); werr != nil {
+				return werr
+			}
+			p.touch()
+			bytes.Add(uint64(n))
+			packets.Add(1)
+		}
+		switch {
+		case err == nil:
+		case errors.Is(err, io.EOF):
+			closeWrite(dst)
+			return nil
+		case errors.Is(err, os.ErrDeadlineExceeded) && !p.idleAt(time.Now()):
+		default:
+			return err
+		}
 	}
 }
 
-// closeWrite ends one direction without cutting the other; a connection that cannot is left to the grace of serveConn.
+// closeWrite ends one direction without cutting the other.
 func closeWrite(c net.Conn) {
 	if cw, ok := c.(interface{ CloseWrite() error }); ok {
 		_ = cw.CloseWrite()
 	}
-}
-
-// countingWriter counts a direction as it flows, not when the copy ends: the row of a relay must move while people use it. The
-// wrapper also keeps io.Copy from splicing the two connections into the kernel, where neither the bytes nor the write calls
-// would be ours to count.
-type countingWriter struct {
-	w       io.Writer
-	bytes   *atomic.Uint64
-	packets *atomic.Uint64
-}
-
-func (c *countingWriter) Write(p []byte) (int, error) {
-	n, err := c.w.Write(p)
-	if n > 0 {
-		c.bytes.Add(uint64(n))
-		c.packets.Add(1)
-	}
-	return n, err
 }
 
 // udpListener is one UDP socket of the port. It learns the destination of every datagram it takes (IP_PKTINFO,
@@ -472,11 +586,12 @@ func listenUDP(network, addr string) (*udpListener, error) {
 	return l, nil
 }
 
-// read takes one datagram: its sender and the local address it was sent to (invalid when the kernel does not say).
-func (l *udpListener) read(b, oob []byte) (int, netip.AddrPort, netip.Addr, error) {
-	n, oobn, _, from, err := l.conn.ReadMsgUDPAddrPort(b, oob)
+// read takes one datagram: its size, whether it was cut, its sender and the local address it was sent to (invalid when the
+// kernel does not say).
+func (l *udpListener) read(b, oob []byte) (int, bool, netip.AddrPort, netip.Addr, error) {
+	n, oobn, flags, from, err := l.conn.ReadMsgUDPAddrPort(b, oob)
 	if err != nil {
-		return 0, from, netip.Addr{}, err
+		return 0, false, from, netip.Addr{}, err
 	}
 	var dst net.IP
 	if l.v6 {
@@ -491,7 +606,7 @@ func (l *udpListener) read(b, oob []byte) (int, netip.AddrPort, netip.Addr, erro
 		}
 	}
 	local, _ := netip.AddrFromSlice(dst)
-	return n, from, local.Unmap(), nil
+	return n, flags&msgTrunc != 0, from, local.Unmap(), nil
 }
 
 // write sends one datagram to a client from the local address it reached (any address when it is not known).
@@ -516,6 +631,11 @@ func (l *udpListener) oobSize() int {
 	return len(ipv4.NewControlMessage(ipv4.FlagDst))
 }
 
+// fatal says a UDP read or write failed because its socket is gone. Anything else (ENOBUFS, EAGAIN, an ICMP error such as
+// ECONNREFUSED that a connected socket reports on its next call) is about one datagram: the session goes on, or the exit would
+// see the client come back from a new port, which a QUIC server may not follow.
+func fatal(err error) bool { return errors.Is(err, net.ErrClosed) }
+
 // sessionKey is a client as the forward sees it: its address and the entry's address it sent to. A client that reaches two
 // addresses of the entry is two sessions, each answered from its own address.
 type sessionKey struct {
@@ -525,12 +645,31 @@ type sessionKey struct {
 
 // udpSession is one client talking to the exit through the forward.
 type udpSession struct {
-	key      sessionKey
-	conn     *net.UDPConn // connected to the exit
-	in       *udpListener // the socket the client's datagrams came in by, which answers them
-	made     int64        // unix nano
-	last     atomic.Int64 // unix nano of the last datagram either way
-	answered atomic.Bool  // the exit has sent something back
+	key         sessionKey
+	conn        *net.UDPConn // connected to the exit
+	in          *udpListener // the socket the client's datagrams came in by, which answers them
+	made        int64        // unix nano
+	clientLast  atomic.Int64 // unix nano of the client's last datagram; written under forward.mu
+	exitLast    atomic.Int64 // unix nano of the exit's last datagram
+	answered    atomic.Bool  // the exit has sent something back
+	established atomic.Bool  // and the client sent again after that
+}
+
+// clientSeen records a datagram of the client; the caller holds forward.mu, which the sweep holds too, so a session that
+// was just used is never taken for an expired one.
+func (s *udpSession) clientSeen(now int64) {
+	s.clientLast.Store(now)
+	if s.answered.Load() {
+		s.established.Store(true)
+	}
+}
+
+// expired says the session's time is up by now (see idleUnestablished).
+func (s *udpSession) expired(now int64) bool {
+	if s.established.Load() {
+		return now-max(s.clientLast.Load(), s.exitLast.Load()) > int64(idleEstablished)
+	}
+	return now-s.clientLast.Load() > int64(idleUnestablished) || now-s.made > int64(unestablishedCeiling)
 }
 
 func (f *forward) startUDP() error {
@@ -551,12 +690,8 @@ func (f *forward) startUDP() error {
 	for i, n := range nets {
 		l, err := listenUDP(n[0], n[1])
 		if err != nil {
-			f.noteErr(err)
+			f.note(err)
 			if i == 0 {
-				for _, open := range f.udp {
-					_ = open.conn.Close()
-				}
-				f.udp = nil
 				return errors.New("listen_failed")
 			}
 			continue // a node without IPv6 serves the port over IPv4 alone
@@ -574,25 +709,27 @@ func (f *forward) startUDP() error {
 // udpLoop moves people's datagrams to their session's socket. The reply path is one goroutine per session.
 func (f *forward) udpLoop(l *udpListener) {
 	defer f.wg.Done()
-	buf, oob := make([]byte, udpBuffer), make([]byte, l.oobSize())
+	buf, oob := make([]byte, listenBuffer), make([]byte, l.oobSize())
 	for {
-		n, client, local, err := l.read(buf, oob)
+		n, cut, client, local, err := l.read(buf, oob)
 		if err != nil {
-			if !f.pause() {
+			if !f.pause(readRetry) {
 				return
 			}
 			continue
 		}
-		if n == len(buf) {
-			continue // possibly truncated: a corrupted datagram is worse than a lost one
+		if cut {
+			f.tooLarge.Add(1)
+			continue
 		}
-		s := f.session(l, sessionKey{client: client, local: local})
+		s := f.sessionFor(l, sessionKey{client: client, local: local}, f.srv.now().UnixNano())
 		if s == nil {
 			continue
 		}
-		s.last.Store(f.srv.now().UnixNano())
 		if _, err := s.conn.Write(buf[:n]); err != nil {
-			f.dropSession(s)
+			if fatal(err) {
+				f.dropSession(s)
+			}
 			continue
 		}
 		f.bytesUp.Add(uint64(n))
@@ -600,30 +737,43 @@ func (f *forward) udpLoop(l *udpListener) {
 	}
 }
 
-// session is the exit socket of one client, made on its first datagram while the port and the node have room; nil when they
-// have none (the datagram is dropped, no session is pushed out) or the exit cannot be dialed.
-func (f *forward) session(l *udpListener, key sessionKey) *udpSession {
+// sessionFor is the session of a client's datagram, made on its first one; nil when there is no room (see reserveLocked)
+// or the exit cannot be dialed: the datagram is dropped.
+func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSession {
+	src := sourceOf(key.client.Addr())
 	f.mu.Lock()
 	if s := f.sessions[key]; s != nil {
+		s.clientSeen(now)
 		f.mu.Unlock()
 		return s
 	}
-	full := f.stopped || len(f.sessions) >= f.srv.SessionsPerPort || !take(&f.srv.sessions, f.srv.SessionsPerNode)
+	ok := f.reserveLocked(src)
 	f.mu.Unlock()
-	if full {
+	if !ok {
 		return nil
 	}
-	conn, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(f.cfg.To))
+	dialUDP := f.srv.dialUDP
+	if dialUDP == nil {
+		dialUDP = func(to netip.AddrPort) (*net.UDPConn, error) {
+			return net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(to))
+		}
+	}
+	conn, err := dialUDP(f.cfg.To)
 	if err != nil {
+		f.note(err)
+		f.mu.Lock()
+		f.pending--
+		f.dropSourceLocked(src)
+		f.mu.Unlock()
 		f.srv.sessions.Add(-1)
-		f.noteErr(err)
 		return nil
 	}
-	now := f.srv.now().UnixNano()
 	s := &udpSession{key: key, conn: conn, in: l, made: now}
-	s.last.Store(now)
+	s.clientLast.Store(now)
 	f.mu.Lock()
-	if f.stopped || len(f.sessions) >= f.srv.SessionsPerPort { // the other family's socket may have filled the port meanwhile
+	f.pending--
+	if f.stopped {
+		f.dropSourceLocked(src)
 		f.mu.Unlock()
 		f.srv.sessions.Add(-1)
 		_ = conn.Close()
@@ -636,24 +786,58 @@ func (f *forward) session(l *udpListener, key sessionKey) *udpSession {
 	return s
 }
 
+// reserveLocked holds a place for a new session of src: within its source's share, on the port and on the node. When the
+// port or the node is full, the oldest session of this port that is not established gives its place; with none, there is no
+// room. The caller holds f.mu.
+func (f *forward) reserveLocked(src netip.Prefix) bool {
+	if f.stopped || f.sources[src] >= f.srv.PerSource {
+		return false
+	}
+	if len(f.sessions)+f.pending >= f.srv.SessionsPerPort || !take(&f.srv.sessions, f.srv.SessionsPerNode) {
+		var oldest *udpSession
+		for _, s := range f.sessions {
+			if !s.established.Load() && (oldest == nil || s.made < oldest.made) {
+				oldest = s
+			}
+		}
+		if oldest == nil {
+			return false
+		}
+		f.removeLocked(oldest)
+		if !take(&f.srv.sessions, f.srv.SessionsPerNode) {
+			return false
+		}
+	}
+	f.pending++
+	f.sources[src]++
+	return true
+}
+
 // replyLoop returns the exit's datagrams to the client of its session.
 func (f *forward) replyLoop(s *udpSession) {
 	defer f.wg.Done()
-	buf := make([]byte, udpBuffer)
+	buf := make([]byte, replyBuffer)
 	for {
-		n, err := s.conn.Read(buf)
+		n, _, flags, _, err := s.conn.ReadMsgUDPAddrPort(buf, nil)
 		if err != nil {
-			f.dropSession(s)
-			return
+			if fatal(err) {
+				f.dropSession(s)
+				return
+			}
+			continue
 		}
-		if n == len(buf) {
-			continue // possibly truncated: drop it
+		if flags&msgTrunc != 0 {
+			f.tooLarge.Add(1)
+			continue
 		}
+		s.exitLast.Store(f.srv.now().UnixNano())
 		s.answered.Store(true)
-		s.last.Store(f.srv.now().UnixNano())
 		if err := s.in.write(buf[:n], s.key.client, s.key.local); err != nil {
-			f.dropSession(s)
-			return
+			if fatal(err) {
+				f.dropSession(s)
+				return
+			}
+			continue
 		}
 		f.bytesDown.Add(uint64(n))
 		f.packetsDown.Add(1)
@@ -674,18 +858,17 @@ func (f *forward) dropSession(s *udpSession) {
 // removeLocked takes s out of the table and closes it; the caller holds f.mu and knows s is in the table.
 func (f *forward) removeLocked(s *udpSession) {
 	delete(f.sessions, s.key)
+	f.dropSourceLocked(sourceOf(s.key.client.Addr()))
 	f.srv.sessions.Add(-1)
 	_ = s.conn.Close()
 }
 
-// sweep closes the sessions that expired by now: the unanswered ones idleUnanswered after they were made, the answered ones
-// idleAnswered after their last datagram.
+// sweep closes the sessions whose time is up by now.
 func (f *forward) sweep(now time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, s := range f.sessions {
-		if s.answered.Load() && now.Sub(time.Unix(0, s.last.Load())) > idleAnswered ||
-			!s.answered.Load() && now.Sub(time.Unix(0, s.made)) > idleUnanswered {
+		if s.expired(now.UnixNano()) {
 			f.removeLocked(s)
 		}
 	}

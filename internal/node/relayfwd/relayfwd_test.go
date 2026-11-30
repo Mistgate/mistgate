@@ -1,14 +1,18 @@
 package relayfwd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"log/slog"
+	"math"
 	"net"
 	"net/netip"
 	"os"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -137,7 +141,7 @@ func refused(t *testing.T, c net.Conn) {
 	_ = c.SetDeadline(time.Now().Add(deadline))
 	n, err := c.Read(make([]byte, 1))
 	if n != 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("a connection over the ceiling was not closed: %d, %v", n, err)
+		t.Fatalf("a connection that should be closed was not: %d, %v", n, err)
 	}
 }
 
@@ -149,6 +153,61 @@ func dial(t *testing.T, addr string) net.Conn {
 	}
 	t.Cleanup(func() { c.Close() })
 	return c
+}
+
+func mustAddr(t *testing.T, s string) net.Addr {
+	t.Helper()
+	a, err := net.ResolveUDPAddr("udp", s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func udpClient(t *testing.T, addr string) *net.UDPConn {
+	t.Helper()
+	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(addrPort(t, mustAddr(t, addr))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+
+func send(t *testing.T, c *net.UDPConn, b []byte) {
+	t.Helper()
+	if _, err := c.Write(b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func clientReads(t *testing.T, c *net.UDPConn, want string) {
+	t.Helper()
+	_ = c.SetReadDeadline(time.Now().Add(deadline))
+	buf := make([]byte, 64)
+	n, err := c.Read(buf)
+	if err != nil || string(buf[:n]) != want {
+		t.Fatalf("the client read %q, %v; want %q", buf[:n], err, want)
+	}
+}
+
+// exitReads is the exit taking one datagram; it returns the datagram and the forwarder's socket it came from.
+func exitReads(t *testing.T, exit *net.UDPConn) ([]byte, netip.AddrPort) {
+	t.Helper()
+	_ = exit.SetReadDeadline(time.Now().Add(deadline))
+	buf := make([]byte, 65536)
+	n, from, err := exit.ReadFromUDPAddrPort(buf)
+	if err != nil {
+		t.Fatalf("the exit read nothing: %v", err)
+	}
+	return buf[:n], from
+}
+
+func exitAnswers(t *testing.T, exit *net.UDPConn, to netip.AddrPort, b []byte) {
+	t.Helper()
+	if _, err := exit.WriteToUDPAddrPort(b, to); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // A TCP port carried to an IPv6 exit: both directions pass and every byte is counted. Close waits for the pair to end, so the
@@ -185,6 +244,77 @@ func TestUDPForwardToIPv6(t *testing.T) {
 	}
 }
 
+// A client that closes its writing still reads the whole answer, however long the exit takes to give it: the end of one
+// direction half-closes the other side, it does not start a countdown.
+func TestHalfCloseKeepsTheOtherDirection(t *testing.T) {
+	exit, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer exit.Close()
+	answer := bytes.Repeat([]byte("answer "), 150000) // about 1 MiB
+	served := make(chan error, 1)
+	go func() {
+		c, err := exit.Accept()
+		if err != nil {
+			served <- err
+			return
+		}
+		defer c.Close()
+		_ = c.SetDeadline(time.Now().Add(deadline))
+		if _, err := io.ReadAll(c); err != nil { // returns at the client's half-close, passed on by the forwarder
+			served <- err
+			return
+		}
+		_, err = c.Write(answer)
+		served <- err
+	}()
+	s := New()
+	defer s.Close()
+	at := start(t, s, Forward{ID: "rly_a", Network: "tcp", Port: 1, To: addrPort(t, exit.Addr()), Address: "127.0.0.1:0"})
+	c := dial(t, at["rly_a"])
+	_ = c.SetDeadline(time.Now().Add(deadline))
+	if _, err := c.Write([]byte("request")); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.(*net.TCPConn).CloseWrite(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(c)
+	if err != nil || !bytes.Equal(got, answer) {
+		t.Fatalf("the answer after a half-close: %d of %d bytes, %v", len(got), len(answer), err)
+	}
+	if err := <-served; err != nil {
+		t.Fatalf("the exit: %v", err)
+	}
+}
+
+// A pair that moves nothing either way for PairIdle is closed, and gives its place back.
+func TestIdlePairIsClosed(t *testing.T) {
+	exit, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer exit.Close()
+	held := make(chan net.Conn, 1)
+	go func() { // the exit accepts and never says a word
+		if c, err := exit.Accept(); err == nil {
+			held <- c
+		}
+	}()
+	s := New()
+	s.PairIdle = 50 * time.Millisecond
+	defer s.Close()
+	at := start(t, s, Forward{ID: "rly_a", Network: "tcp", Port: 1, To: addrPort(t, exit.Addr()), Address: "127.0.0.1:0"})
+	refused(t, dial(t, at["rly_a"]))
+	select {
+	case c := <-held:
+		c.Close()
+	case <-time.After(deadline):
+		t.Fatal("the exit never saw the pair")
+	}
+}
+
 // The same list again keeps the forward and its connections; a forward taken out of the list stops and leaves the others alone;
 // a changed target starts the forward again.
 func TestSyncKeepsWhatDidNotChange(t *testing.T) {
@@ -218,8 +348,8 @@ func TestSyncKeepsWhatDidNotChange(t *testing.T) {
 	refused(t, ca)
 }
 
-// A pair over the ceiling of its port, or of the node (shared by the ports), is closed at once; a place given back takes the
-// next one. The ceilings count pairs, not sockets.
+// A pair over the ceiling of its port, of the node (shared by the ports) or of its source is closed at once; a place given
+// back takes the next one. The ceilings count pairs, not sockets.
 func TestPairCeilings(t *testing.T) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -270,6 +400,28 @@ func TestPairCeilings(t *testing.T) {
 	roundTrip(t, dial(t, at["rly_b"]), "b2")
 }
 
+// One source address holds at most PerSource pairs of a port, and PerSource sessions.
+func TestPerSourceCeiling(t *testing.T) {
+	echo := tcpEcho(t, "tcp4", "127.0.0.1:0")
+	udpExit := udpEcho(t, "udp4", "127.0.0.1:0")
+	s := New()
+	s.PerSource = 1
+	defer s.Close()
+	at := start(t, s, Forward{ID: "rly_t", Network: "tcp", Port: 1, To: addrPort(t, echo.Addr()), Address: "127.0.0.1:0"},
+		Forward{ID: "rly_u", Network: "udp", Port: 2, To: addrPort(t, udpExit.LocalAddr()), Address: "127.0.0.1:0"})
+	roundTrip(t, dial(t, at["rly_t"]), "first")
+	refused(t, dial(t, at["rly_t"]))
+
+	client := udpClient(t, at["rly_u"])
+	send(t, client, []byte("hi"))
+	clientReads(t, client, "hi")
+	f := running(t, s, "rly_u")
+	sameSource := sessionKey{client: netip.MustParseAddrPort("127.0.0.1:9"), local: netip.MustParseAddr("127.0.0.1")}
+	if f.sessionFor(f.udp[0], sameSource, s.now().UnixNano()) != nil {
+		t.Fatal("a second session of one source was made")
+	}
+}
+
 // watchedConn is the exit's side of a pair; its Close says the pair has given its place back (serveConn closes it after).
 type watchedConn struct {
 	*net.TCPConn
@@ -282,68 +434,146 @@ func (c *watchedConn) Close() error {
 	return c.TCPConn.Close()
 }
 
-// A full table of a UDP port drops a datagram from a new address; it never pushes out a session that is in use.
-func TestFullUDPTableKeepsItsSessions(t *testing.T) {
-	echo := udpEcho(t, "udp4", "127.0.0.1:0")
+// establish runs a client through request, reply, request, the handshake of QUIC and AmneziaWG; the exit is the test.
+func establish(t *testing.T, client, exit *net.UDPConn) netip.AddrPort {
+	t.Helper()
+	send(t, client, []byte("hello"))
+	_, from := exitReads(t, exit)
+	exitAnswers(t, exit, from, []byte("back"))
+	clientReads(t, client, "back")
+	send(t, client, []byte("again"))
+	exitReads(t, exit) // the forwarder marked the session established before it sent this on
+	return from
+}
+
+// A full table of a UDP port never pushes out an established session: with nothing else to give way, a datagram from a new
+// address is dropped.
+func TestFullUDPTableKeepsEstablishedSessions(t *testing.T) {
+	exit := udpSocket(t, "udp4", "127.0.0.1:0")
 	s := New()
 	s.SessionsPerPort = 1
 	defer s.Close()
-	at := start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, echo.LocalAddr()), Address: "127.0.0.1:0"})
-	conn, err := net.Dial("udp", at["rly_u"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close()
-	roundTrip(t, conn, "first")
+	at := start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
+	client := udpClient(t, at["rly_u"])
+	from := establish(t, client, exit)
 
 	f := running(t, s, "rly_u")
-	stranger := sessionKey{client: netip.MustParseAddrPort("127.0.0.1:9"), local: netip.MustParseAddr("127.0.0.1")}
-	if got := f.session(f.udp[0], stranger); got != nil {
+	stranger := sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}
+	if f.sessionFor(f.udp[0], stranger, s.now().UnixNano()) != nil {
 		t.Fatal("a full table made a session for a new address")
 	}
-	roundTrip(t, conn, "still here")
-	if n := len(sessions(f)); n != 1 {
-		t.Fatalf("sessions = %d, want the one in use", n)
+	exitAnswers(t, exit, from, []byte("still here"))
+	clientReads(t, client, "still here")
+}
+
+// A full table gives the place of its oldest session that is not established to a new client: forged sources that are never
+// answered cannot keep people out.
+func TestFullUDPTableGivesWayToANewClient(t *testing.T) {
+	exit := udpSocket(t, "udp4", "127.0.0.1:0")
+	s := New()
+	s.SessionsPerPort = 1
+	defer s.Close()
+	at := start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
+	send(t, udpClient(t, at["rly_u"]), []byte("forged"))
+	exitReads(t, exit)
+
+	f := running(t, s, "rly_u")
+	newcomer := sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}
+	if f.sessionFor(f.udp[0], newcomer, s.now().UnixNano()) == nil {
+		t.Fatal("a session nobody answered kept a new client out")
+	}
+	if left := sessions(f); len(left) != 1 || left[newcomer] == nil {
+		t.Fatalf("sessions = %v, want only the newcomer", left)
 	}
 }
 
-// A session the exit never answered ends idleUnanswered after it was made; an answered one lives on until it is idle for
-// idleAnswered. The clock is the server's, so the test moves it.
-func TestUDPSessionsExpire(t *testing.T) {
-	exit := udpSocket(t, "udp4", "127.0.0.1:0") // the test answers for the exit
-	t0 := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+// The node's session ceiling is shared by its ports: a port with nothing of its own to give way drops a new client.
+func TestNodeSessionCeiling(t *testing.T) {
+	exit := udpSocket(t, "udp4", "127.0.0.1:0")
 	s := New()
-	s.now = func() time.Time { return t0 }
+	s.SessionsPerNode = 1
 	defer s.Close()
-	at := start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
-	answered, unanswered := udpClient(t, at["rly_u"]), udpClient(t, at["rly_u"])
-
-	send(t, answered, "hello")
-	from := exitReads(t, exit, "hello")
-	if _, err := exit.WriteToUDPAddrPort([]byte("back"), from); err != nil {
-		t.Fatal(err)
+	at := start(t, s, Forward{ID: "rly_a", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"},
+		Forward{ID: "rly_b", Network: "udp", Port: 2, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
+	send(t, udpClient(t, at["rly_a"]), []byte("first"))
+	exitReads(t, exit)
+	b := running(t, s, "rly_b")
+	newcomer := sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}
+	if b.sessionFor(b.udp[0], newcomer, s.now().UnixNano()) != nil {
+		t.Fatal("a port made a session past the node's ceiling")
 	}
-	clientReads(t, answered, "back")
-	send(t, unanswered, "anyone?")
-	exitReads(t, exit, "anyone?")
+	if n := len(sessions(running(t, s, "rly_a"))); n != 1 {
+		t.Fatalf("the other port's session was pushed out: %d left", n)
+	}
+}
 
+// A session whose exit cannot be dialed gives its places back.
+func TestFailedSessionGivesItsPlaceBack(t *testing.T) {
+	s := New()
+	s.dialUDP = func(netip.AddrPort) (*net.UDPConn, error) { return nil, errors.New("no route") }
+	defer s.Close()
+	start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: netip.MustParseAddrPort("127.0.0.1:9"), Address: "127.0.0.1:0"})
 	f := running(t, s, "rly_u")
-	if n := len(sessions(f)); n != 2 {
-		t.Fatalf("sessions = %d, want 2", n)
+	key := sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}
+	if f.sessionFor(f.udp[0], key, s.now().UnixNano()) != nil {
+		t.Fatal("a session without an exit socket")
 	}
-	f.sweep(t0.Add(idleUnanswered + time.Second))
-	left := sessions(f)
-	if len(left) != 1 {
-		t.Fatalf("after the short limit: %d sessions, want the answered one", len(left))
+	f.mu.Lock()
+	pending, sources := f.pending, len(f.sources)
+	f.mu.Unlock()
+	if n := s.sessions.Load(); n != 0 || pending != 0 || sources != 0 {
+		t.Fatalf("places held after a failed dial: node %d, pending %d, sources %d", n, pending, sources)
 	}
-	for k := range left {
-		if k.client != addrPort(t, answered.LocalAddr()) {
-			t.Fatalf("the session left is %v, want the answered client", k.client)
+}
+
+// A session that is not established lives idleUnestablished after its client's last datagram and never past
+// unestablishedCeiling; an established one lives idleEstablished without a datagram. The clock is the server's.
+func TestUDPSessionsExpire(t *testing.T) {
+	exit := udpSocket(t, "udp4", "127.0.0.1:0")
+	t0 := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	var clock atomic.Int64
+	clock.Store(t0.UnixNano())
+	at := func(d time.Duration) time.Time { return t0.Add(d) }
+	s := New()
+	s.now = func() time.Time { return time.Unix(0, clock.Load()) }
+	defer s.Close()
+	addr := start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
+	established, quiet, talking := udpClient(t, addr["rly_u"]), udpClient(t, addr["rly_u"]), udpClient(t, addr["rly_u"])
+	establish(t, established, exit)
+	send(t, quiet, []byte("anyone?"))
+	exitReads(t, exit)
+	send(t, talking, []byte("anyone?"))
+	exitReads(t, exit)
+	f := running(t, s, "rly_u")
+	has := func(c *net.UDPConn) bool {
+		for k := range sessions(f) {
+			if k.client == addrPort(t, c.LocalAddr()) {
+				return true
+			}
 		}
+		return false
 	}
-	f.sweep(t0.Add(idleAnswered + time.Second))
-	if n := len(sessions(f)); n != 0 {
-		t.Fatalf("after the long limit: %d sessions", n)
+	sendAt := func(d time.Duration, c *net.UDPConn) {
+		clock.Store(at(d).UnixNano())
+		send(t, c, []byte("still here"))
+		exitReads(t, exit) // the forwarder took the datagram
+	}
+
+	sendAt(25*time.Second, talking)
+	f.sweep(at(idleUnestablished + time.Second))
+	if !has(established) || has(quiet) || !has(talking) {
+		t.Fatalf("after %v: established %v, quiet %v, talking %v", idleUnestablished, has(established), has(quiet), has(talking))
+	}
+	last := unestablishedCeiling - time.Second
+	sendAt(last, talking)
+	sendAt(last, established)
+	f.sweep(at(unestablishedCeiling + time.Second))
+	if !has(established) || has(talking) {
+		t.Fatalf("past the ceiling: established %v, talking %v", has(established), has(talking))
+	}
+	f.sweep(at(last + idleEstablished + time.Second))
+	if has(established) {
+		t.Fatal("an established session outlived its idle time")
 	}
 }
 
@@ -358,40 +588,18 @@ func TestAnEndedSessionLeavesTheNextOneAlone(t *testing.T) {
 	client := udpClient(t, at["rly_u"])
 	f := running(t, s, "rly_u")
 
-	send(t, client, "one")
-	exitReads(t, exit, "one")
+	send(t, client, []byte("one"))
+	exitReads(t, exit)
 	var old *udpSession
 	for _, s := range sessions(f) {
 		old = s
 	}
-	f.sweep(t0.Add(idleUnanswered + time.Second)) // the first session expires unanswered
-	send(t, client, "two")
-	from := exitReads(t, exit, "two")
+	f.sweep(t0.Add(idleUnestablished + time.Second)) // the first session expires unanswered
+	send(t, client, []byte("two"))
+	_, from := exitReads(t, exit)
 	f.dropSession(old) // what the old session's reply loop does once its socket is closed
-	if _, err := exit.WriteToUDPAddrPort([]byte("back"), from); err != nil {
-		t.Fatal(err)
-	}
+	exitAnswers(t, exit, from, []byte("back"))
 	clientReads(t, client, "back")
-}
-
-// A listener on every address answers from the address the client sent to: an entry may hold several of one family, and a
-// client drops a reply from another one.
-func TestUDPRepliesFromTheAddressItWasSentTo(t *testing.T) {
-	echo := udpEcho(t, "udp4", "127.0.0.1:0")
-	s := New()
-	defer s.Close()
-	at := start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, echo.LocalAddr()), Address: "0.0.0.0:0"})
-	to := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.2"), addrPort(t, mustAddr(t, at["rly_u"])).Port())
-	client := udpSocket(t, "udp4", "127.0.0.1:0")
-	if _, err := client.WriteToUDPAddrPort([]byte("ping"), to); err != nil {
-		t.Fatal(err)
-	}
-	_ = client.SetDeadline(time.Now().Add(deadline))
-	buf := make([]byte, 64)
-	n, from, err := client.ReadFromUDPAddrPort(buf)
-	if err != nil || string(buf[:n]) != "ping" || from != to {
-		t.Fatalf("reply %q from %v, %v; want ping from %v", buf[:n], from, err, to)
-	}
 }
 
 // Close with pairs and sessions open returns, and leaves no goroutine of the forwarder behind.
@@ -413,15 +621,68 @@ func TestCloseEndsEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer up.Close()
-	client := udpClient(t, at["rly_u"])
-	send(t, client, "hello")
-	exitReads(t, udpExit, "hello")
+	send(t, udpClient(t, at["rly_u"]), []byte("hello"))
+	exitReads(t, udpExit)
 
 	s.Close()
-	if after := runtime.NumGoroutine(); after > before {
-		t.Fatalf("goroutines: %d before, %d after Close", before, after)
-	}
 	refused(t, c)
+	// a goroutine that has called wg.Done is still counted until it returns: wait for the count, a deadline guards the wait
+	for end := time.Now().Add(deadline); runtime.NumGoroutine() > before; {
+		if time.Now().After(end) {
+			t.Fatalf("goroutines: %d before, %d after Close", before, runtime.NumGoroutine())
+		}
+		runtime.Gosched()
+	}
+}
+
+// A port that cannot be listened on is logged once, not on every Sync of the agent.
+func TestAListenFailureIsLoggedOnce(t *testing.T) {
+	taken, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	h := &countingHandler{}
+	s := New()
+	s.SetLogger(slog.New(h))
+	defer s.Close()
+	fw := Forward{ID: "rly_a", Network: "tcp", Port: 1, To: netip.MustParseAddrPort("127.0.0.1:9"), Address: taken.Addr().String()}
+	for range 3 {
+		if errs := s.Sync([]Forward{fw}); errs["rly_a"] == nil {
+			t.Fatal("a taken port was listened on")
+		}
+	}
+	if n := h.warnings.Load(); n != 1 {
+		t.Fatalf("%d warnings for one persistent failure", n)
+	}
+}
+
+type countingHandler struct{ warnings atomic.Int32 }
+
+func (h *countingHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *countingHandler) Handle(_ context.Context, r slog.Record) error {
+	if r.Level == slog.LevelWarn {
+		h.warnings.Add(1)
+	}
+	return nil
+}
+func (h *countingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *countingHandler) WithGroup(string) slog.Handler      { return h }
+
+// The node's ceilings follow the agent's memory limit: a quarter of it at most, never below what keeps a relay useful.
+func TestCeilingsFollowMemory(t *testing.T) {
+	for _, tc := range []struct {
+		limit           int64
+		pairs, sessions int
+	}{
+		{math.MaxInt64, maxPairsPerNode, maxSessionsPerNode},
+		{614 << 20, 1228, 4912},
+		{64 << 20, minPairs, minSessions},
+	} {
+		if p, s := ceilings(tc.limit); p != tc.pairs || s != tc.sessions {
+			t.Errorf("ceilings(%d) = %d, %d; want %d, %d", tc.limit, p, s, tc.pairs, tc.sessions)
+		}
+	}
 }
 
 func TestBadConfigIsRefused(t *testing.T) {
@@ -437,52 +698,4 @@ func TestBadConfigIsRefused(t *testing.T) {
 			t.Fatalf("%s was accepted: %v", id, errs)
 		}
 	}
-}
-
-func mustAddr(t *testing.T, s string) net.Addr {
-	t.Helper()
-	a, err := net.ResolveUDPAddr("udp", s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
-}
-
-func udpClient(t *testing.T, addr string) *net.UDPConn {
-	t.Helper()
-	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(addrPort(t, mustAddr(t, addr))))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { c.Close() })
-	return c
-}
-
-func send(t *testing.T, c *net.UDPConn, text string) {
-	t.Helper()
-	if _, err := c.Write([]byte(text)); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func clientReads(t *testing.T, c *net.UDPConn, want string) {
-	t.Helper()
-	_ = c.SetReadDeadline(time.Now().Add(deadline))
-	buf := make([]byte, 64)
-	n, err := c.Read(buf)
-	if err != nil || string(buf[:n]) != want {
-		t.Fatalf("the client read %q, %v; want %q", buf[:n], err, want)
-	}
-}
-
-// exitReads is the exit taking one datagram; it returns the forwarder's socket it came from.
-func exitReads(t *testing.T, exit *net.UDPConn, want string) netip.AddrPort {
-	t.Helper()
-	_ = exit.SetReadDeadline(time.Now().Add(deadline))
-	buf := make([]byte, 64)
-	n, from, err := exit.ReadFromUDPAddrPort(buf)
-	if err != nil || string(buf[:n]) != want {
-		t.Fatalf("the exit read %q, %v; want %q", buf[:n], err, want)
-	}
-	return from
 }
