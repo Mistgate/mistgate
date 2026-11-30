@@ -694,3 +694,28 @@ func TestSilentPortOtherServiceOnTheSameStore(t *testing.T) {
 		t.Fatalf("announced %d opened, %d resolved", o, r)
 	}
 }
+
+// A result left of a fleet that has no servers any more is cleared once, and a fleet with nothing to judge or hold stores nothing.
+func TestSilentPortClearsAStaleResultOnAnEmptyFleet(t *testing.T) {
+	w := newSilentWorld(t)
+	w.evaluate()
+	if r := w.stored(); r.Hour != 0 || len(r.Nodes) != 0 {
+		t.Fatalf("an empty fleet stores %+v", r)
+	}
+	stale := store.SilentPorts{Hour: w.h2 - hr, Nodes: map[string][]store.SilentFinding{
+		"de_gone": {{InboundID: "inb_gone", Profile: "hy2", State: silentSuspect, Reason: reasonPartial, Port: 443}}}}
+	if err := w.st.SetSilentPorts(w.ctx, stale); err != nil {
+		t.Fatal(err)
+	}
+	w.evaluate()
+	if r := w.stored(); len(r.Nodes) != 0 || r.Hour != w.h2 {
+		t.Fatalf("the stale result is still there: %+v", r)
+	}
+	before, _ := w.st.Setting(w.ctx, store.SettingSilentPorts)
+	w.clock.Advance(time.Hour)
+	w.window()
+	w.evaluate()
+	if after, _ := w.st.Setting(w.ctx, store.SettingSilentPorts); after != before {
+		t.Fatalf("an empty fleet wrote %s over %s", after, before)
+	}
+}

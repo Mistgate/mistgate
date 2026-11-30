@@ -199,6 +199,13 @@ func (s *Service) evaluate(ctx context.Context) {
 // evaluateLocked is one pass; the caller holds evalMu.
 func (s *Service) evaluateLocked(ctx context.Context) {
 	now := s.now()
+	if s.silent != nil {
+		// The detector's stored result is read together with the check interval, which the pass reads anyway: its read costs no call
+		// of its own. A failed read leaves each of them to be read where it is used.
+		if vals, err := s.st.SettingValues(ctx, []string{intervalSetting, store.SettingSilentPorts}); err == nil {
+			ctx = context.WithValue(ctx, passSettingsKey{}, vals)
+		}
+	}
 	sn, err := s.snapshot(ctx)
 	if err != nil {
 		s.log.Warn("health: evaluate", "err", err)

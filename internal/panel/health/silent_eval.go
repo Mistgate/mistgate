@@ -134,16 +134,29 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 			d.holdKeys[k] = true
 		}
 	}
-	prev, err := s.st.SilentPorts(ctx)
+	raw, err := s.silentRaw(ctx)
+	var prev store.SilentPorts
+	if err == nil {
+		prev, err = store.ParseSilentPorts(raw)
+	}
 	if err != nil {
 		s.log.Warn("health: read the silent ports", "code", "silent_ports_read_failed", "err", err)
 		holdAll()
 		return
 	}
 	targets := silentTargets(sn)
+	h1, h2 := silentWindow(now.Unix())
+	if len(targets) == 0 && len(act) == 0 {
+		// Nothing to judge and nothing to hold: no call at all, unless the fleet emptied and a result is left of it, which is cleared
+		// once (it would show in every node's silent ports for good).
+		if len(prev.Nodes) > 0 {
+			s.silentStore(ctx, store.SilentPorts{Hour: h2}, raw, holdAll)
+		}
+		return
+	}
 	cur := prev
 	changed := false
-	if h1, h2 := silentWindow(now.Unix()); prev.Hour != h2 {
+	if prev.Hour != h2 {
 		in, err := s.st.SilentPortInput(ctx, h1-silentBaseHours*silentHour, h1, h2)
 		if err != nil {
 			s.log.Warn("health: read the silent-port statistics", "code", "silent_ports_input_failed", "err", err)
@@ -161,12 +174,8 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 		cur.At = now.Unix()
 		changed = true
 	}
-	if changed {
-		if err := s.st.SetSilentPorts(ctx, cur); err != nil {
-			s.log.Warn("health: store the silent ports", "code", "silent_ports_write_failed", "err", err)
-			holdAll()
-			return
-		}
+	if changed && !s.silentStore(ctx, cur, raw, holdAll) {
+		return
 	}
 
 	// What explains a silent server more exactly: a check that fails on it, a node that carries nothing at all, a country that blocks it.
@@ -260,6 +269,33 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 			}
 		}
 	}
+}
+
+// silentRaw is the stored result as the pass read it with its other settings, or read now when the pass could not.
+func (s *Service) silentRaw(ctx context.Context) (string, error) {
+	if pre, ok := ctx.Value(passSettingsKey{}).(map[string]string); ok {
+		return pre[store.SettingSilentPorts], nil
+	}
+	v, err := s.st.Setting(ctx, store.SettingSilentPorts)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	return v, err
+}
+
+// silentStore stores a result, and no call is made when it is the one already stored (raw). It reports whether the pass may go on:
+// when the result could not be stored the alerts are held as they are.
+func (s *Service) silentStore(ctx context.Context, cur store.SilentPorts, raw string, holdAll func()) bool {
+	data, err := store.EncodeSilentPorts(cur)
+	if err == nil && data != raw {
+		err = s.st.SetSettingIfChanged(ctx, store.SettingSilentPorts, data)
+	}
+	if err != nil {
+		s.log.Warn("health: store the silent ports", "code", "silent_ports_write_failed", "err", err)
+		holdAll()
+		return false
+	}
+	return true
 }
 
 // silentHints adds to the finding of a silent address the facts that say more about it: whether the node has an IPv6 entry (only

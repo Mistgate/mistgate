@@ -58,27 +58,39 @@ type SilentPorts struct {
 // SilentPorts reads the stored result; none stored yet is the zero value, not an error.
 func (s *Store) SilentPorts(ctx context.Context) (SilentPorts, error) {
 	v, err := s.Setting(ctx, SettingSilentPorts)
-	if errors.Is(err, ErrNotFound) {
-		return SilentPorts{}, nil
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNotFound) {
 		return SilentPorts{}, err
 	}
+	return ParseSilentPorts(v)
+}
+
+// ParseSilentPorts reads a stored result from the value of its setting ("" = none stored: the zero value). It is for a caller that
+// got the value together with others in one read (SettingValues).
+func ParseSilentPorts(raw string) (SilentPorts, error) {
+	if raw == "" {
+		return SilentPorts{}, nil
+	}
 	var out SilentPorts
-	if err := json.Unmarshal([]byte(v), &out); err != nil {
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
 		return SilentPorts{}, err
 	}
 	return out, nil
 }
 
-// SetSilentPorts stores the result, cut to SilentMaxFindings. The JSON of equal results is equal (map keys sort), so an unchanged
-// result writes nothing.
-func (s *Store) SetSilentPorts(ctx context.Context, v SilentPorts) error {
+// EncodeSilentPorts is the value of the setting for a result, cut to SilentMaxFindings. The JSON of equal results is equal (map
+// keys sort), so a caller that holds the value it read can tell that a result did not change and store nothing.
+func EncodeSilentPorts(v SilentPorts) (string, error) {
 	data, err := json.Marshal(capSilent(v))
+	return string(data), err
+}
+
+// SetSilentPorts stores the result. An unchanged result writes nothing new (SetSettingIfChanged), though it still costs the call.
+func (s *Store) SetSilentPorts(ctx context.Context, v SilentPorts) error {
+	data, err := EncodeSilentPorts(v)
 	if err != nil {
 		return err
 	}
-	return s.SetSettingIfChanged(ctx, SettingSilentPorts, string(data))
+	return s.SetSettingIfChanged(ctx, SettingSilentPorts, data)
 }
 
 // capSilent keeps the first SilentMaxFindings findings by state (silent, suspect, not_judged), then node id, then order.

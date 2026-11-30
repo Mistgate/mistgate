@@ -300,13 +300,25 @@ func (s *Service) interval(ctx context.Context) time.Duration {
 	if s.cfg.Interval > 0 {
 		return s.cfg.Interval
 	}
-	if v, err := s.st.Setting(ctx, intervalSetting); err == nil {
+	var v string
+	var err error
+	if pre, ok := ctx.Value(passSettingsKey{}).(map[string]string); ok { // read with the detector's setting at the start of the pass
+		if v, ok = pre[intervalSetting]; !ok {
+			err = store.ErrNotFound
+		}
+	} else {
+		v, err = s.st.Setting(ctx, intervalSetting)
+	}
+	if err == nil {
 		if d, err := time.ParseDuration(v + "s"); err == nil && d >= minInterval {
 			return d
 		}
 	}
 	return defaultInterval
 }
+
+// passSettingsKey carries, in the context of one evaluator pass, the settings that were read in one call at its start (evaluateLocked).
+type passSettingsKey struct{}
 
 func (s *Service) audit(ctx context.Context, action string, params map[string]string) {
 	b := jsonString(params)
