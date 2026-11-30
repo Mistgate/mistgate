@@ -29,13 +29,17 @@ func TestRelayLegIPv6SendsTheOtherFamily(t *testing.T) {
 		t.Fatalf("the agent holds %+v", m.relays)
 	}
 
-	// An entry that cannot carry the other family is not sent the forward: the relay is off in that way. Only relay-forward/1.
+	// An entry that cannot carry the other family is not sent the forward, and the relay's row says so instead of what the agent
+	// reported for the forward it had before.
 	_, m2, ds2 := connectCaps(x.entry, "old6", agentcap.RelayForward)
 	if ds2.Relays != nil && len(ds2.Relays.Items) != 0 {
 		t.Fatalf("an agent with only relay-forward/1 was sent %+v", ds2.Relays)
 	}
 	if len(m2.relays) != 0 {
 		t.Fatalf("an agent with only relay-forward/1 holds %+v", m2.relays)
+	}
+	if l, err := x.st.RelayLink(x.ctx, "rly_a"); err != nil || l.State != "failed" || l.LastError != "agent_old" {
+		t.Fatalf("a forward left out: state %q, error %q, %v", l.State, l.LastError, err)
 	}
 }
 

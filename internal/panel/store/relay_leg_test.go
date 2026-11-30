@@ -4,80 +4,84 @@ package store
 
 import (
 	"context"
-	"errors"
 	"net/netip"
 	"testing"
 	"time"
 )
 
-// The address family of a relay's leg: the owner's choice (leg), the family in use (active_leg) and the address the panel picks
-// for it. The store never resolves anything; it only says which address a relay would use with what is known of the node now.
-func TestRelayHostFor(t *testing.T) {
+// The address a leg of each family points at. The store never resolves anything; it only says which address a relay would use
+// with what is known of the node now.
+func TestLegHost(t *testing.T) {
 	doctor := IPv6Doctor{State: IPv6OK, Src: "2001:db8::a", Addrs: []netip.Prefix{netip.MustParsePrefix("2001:db8::a/64")}}
-	both := NodeRow{Address: "de1.example.com", IPv6Entry: "2001:db8::5"}
 	cases := []struct {
-		name      string
-		active    string
-		node      NodeRow
-		doctor    IPv6Doctor
-		host, fam string
-		ok        bool
+		name, family string
+		addrs        NodeAddrs
+		host         string
+		ok           bool
 	}{
-		{"ipv4 by default", "", both, doctor, "de1.example.com", "4", true},
-		{"ipv4 with no address", "", NodeRow{}, doctor, "", "4", false},
-		{"ipv6 entry wins over the doctor", "6", both, doctor, "2001:db8::5", "6", true},
-		{"ipv6 from the doctor", "6", NodeRow{Address: "de1.example.com"}, doctor, "2001:db8::a", "6", true},
-		{"ipv6 with nothing known", "6", NodeRow{Address: "de1.example.com"}, IPv6Doctor{}, "", "6", false},
-		{"a ULA entry is not usable", "6", NodeRow{Address: "de1.example.com", IPv6Entry: "fd00::5"}, IPv6Doctor{}, "", "6", false},
+		{"ipv4 is the node's own address", RelayFamily4, NodeAddrs{Address: "de1.example.com", IPv6Entry: "2001:db8::5", IPv6: doctor}, "de1.example.com", true},
+		{"ipv4 with no address", RelayFamily4, NodeAddrs{IPv6Entry: "2001:db8::5"}, "", false},
+		{"the ipv6 entry wins over the doctor", RelayFamily6, NodeAddrs{Address: "de1.example.com", IPv6Entry: "2001:db8::5", IPv6: doctor}, "2001:db8::5", true},
+		{"ipv6 from the doctor", RelayFamily6, NodeAddrs{Address: "de1.example.com", IPv6: doctor}, "2001:db8::a", true},
+		{"ipv6 with nothing known", RelayFamily6, NodeAddrs{Address: "de1.example.com"}, "", false},
+		{"a unique-local entry is not usable", RelayFamily6, NodeAddrs{Address: "de1.example.com", IPv6Entry: "fd00::5"}, "", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			host, fam, ok := RelayHostFor(Relay{ActiveLeg: tc.active}, tc.node.Address, tc.node.IPv6Entry, tc.doctor)
-			if host != tc.host || fam != tc.fam || ok != tc.ok {
-				t.Fatalf("RelayHostFor = %q %q %v; want %q %q %v", host, fam, ok, tc.host, tc.fam, tc.ok)
+			if host, ok := tc.addrs.LegHost(tc.family); host != tc.host || ok != tc.ok {
+				t.Fatalf("LegHost(%s) = %q %v; want %q %v", tc.family, host, ok, tc.host, tc.ok)
 			}
 		})
 	}
 }
 
-// The leg columns (migration 00161): a new relay is 'auto' on IPv4, the owner may pin a family, and the panel may move the family
-// in use without touching the owner's choice.
+// The leg column (migration 00161): "auto" is IPv4, a pinned IPv6 is the family from the start, and a change of the family (not
+// of the word) is a new forward the agent has not reported on yet.
 func TestRelayLegStore(t *testing.T) {
 	st := openTemp(t)
 	relayFixture(t, st)
 	ctx := context.Background()
 	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	activeLeg := func(id string) string {
+		t.Helper()
+		var v string
+		if err := st.R.QueryRowContext(ctx, `SELECT active_leg FROM relay WHERE id = ?`, id).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
 
 	if err := st.CreateRelay(ctx, Relay{ID: "rly_a", InboundID: "inb_de1_hy", ViaNodeID: "nod_fi1", Network: "udp", Port: 8443}, now); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, "rly_a"); l.Leg != RelayLegAuto || l.ActiveFamily() != RelayFamily4 || !l.LegTriedAt.IsZero() {
-		t.Fatalf("a new relay = leg %q, active %q, tried %v; want auto, 4, never", l.Leg, l.ActiveFamily(), l.LegTriedAt)
+	if l := mustRelay(t, st, "rly_a"); l.Leg != RelayLegAuto || l.ActiveFamily() != RelayFamily4 || activeLeg("rly_a") != RelayFamily4 {
+		t.Fatalf("a new relay = leg %q, family %q, column %q; want auto on IPv4", l.Leg, l.ActiveFamily(), activeLeg("rly_a"))
 	}
-	if err := st.CreateRelay(ctx, Relay{ID: "rly_b", InboundID: "inb_nl1_hy", ViaNodeID: "nod_fi1", Network: "tcp", Port: 9443, Leg: RelayLegIPv6}, now); err != nil {
+	if err := st.CreateRelay(ctx, Relay{ID: "rly_b", InboundID: "inb_nl1_hy", ViaNodeID: "nod_fi1", Network: "udp", Port: 9443, Leg: RelayLegIPv6}, now); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, "rly_b"); l.Leg != RelayLegIPv6 {
-		t.Fatalf("owner's leg = %q, want ipv6", l.Leg)
+	if l := mustRelay(t, st, "rly_b"); l.ActiveFamily() != RelayFamily6 || activeLeg("rly_b") != RelayFamily6 {
+		t.Fatalf("a relay made on IPv6 = family %q, column %q", l.ActiveFamily(), activeLeg("rly_b"))
 	}
-	leg := RelayLegIPv4
-	if err := st.UpdateRelay(ctx, "rly_b", RelayPatch{Leg: &leg}, now.Add(time.Minute)); err != nil {
+
+	on, v4 := true, RelayLegIPv4
+	if err := st.UpdateRelay(ctx, "rly_a", RelayPatch{Enabled: &on}, now); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, "rly_b"); l.Leg != RelayLegIPv4 {
-		t.Fatalf("patched leg = %q, want ipv4", l.Leg)
-	}
-	tried := now.Add(2 * time.Minute)
-	if err := st.SetRelayActiveLeg(ctx, "rly_b", RelayFamily6, tried, tried); err != nil {
+	if err := st.RelaysApplied(ctx, "nod_fi1", []RelayApplied{{ID: "rly_a", OK: true, ToIP: "192.0.2.10"}}, now); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, "rly_b"); l.ActiveFamily() != RelayFamily6 || !l.LegTriedAt.Equal(tried) || l.Leg != RelayLegIPv4 {
-		t.Fatalf("moved leg = active %q, tried %v, owner %q; want 6, %v, ipv4", l.ActiveFamily(), l.LegTriedAt, l.Leg, tried)
+	if err := st.UpdateRelay(ctx, "rly_a", RelayPatch{Leg: &v4}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
 	}
-	if err := st.SetRelayActiveLeg(ctx, "rly_b", "7", tried, tried); err == nil {
-		t.Fatal("a family that is neither 4 nor 6 was stored")
+	if l := mustRelay(t, st, "rly_a"); l.Leg != RelayLegIPv4 || l.State != "active" || l.ToIP != "192.0.2.10" {
+		t.Fatalf("auto pinned to ipv4 is the same forward: leg %q, state %q, to %q", l.Leg, l.State, l.ToIP)
 	}
-	if err := st.SetRelayActiveLeg(ctx, "rly_nope", RelayFamily4, tried, tried); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("unknown relay = %v, want ErrNotFound", err)
+	v6 := RelayLegIPv6
+	if err := st.UpdateRelay(ctx, "rly_a", RelayPatch{Leg: &v6}, now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if l := mustRelay(t, st, "rly_a"); l.ActiveFamily() != RelayFamily6 || activeLeg("rly_a") != RelayFamily6 || l.State != "pending" || l.ToIP != "" || !l.Enabled {
+		t.Fatalf("a leg moved to IPv6 = family %q, column %q, state %q, to %q, on %v", l.ActiveFamily(), activeLeg("rly_a"), l.State, l.ToIP, l.Enabled)
 	}
 }

@@ -45,7 +45,7 @@ func (r relayRun) reverseReach(ctx context.Context) store.RelayStage {
 // reverseStage is r.stage with the family of the entry address the reverse probes were sent to.
 func (r relayRun) reverseStage(status, code, sender string) store.RelayStage {
 	st := r.stage(status, code, sender)
-	st.Family = r.entryFamily
+	st.Family = r.family
 	return st
 }
 
@@ -73,7 +73,7 @@ func (r relayRun) reverseReachAt(ctx context.Context) store.RelayStage {
 	if stage.Code == "refused" {
 		return r.reverseStage("skipped", "entry_site_unavailable", r.exit.ID)
 	}
-	stage.Family = r.entryFamily
+	stage.Family = r.family
 	return stage
 }
 

@@ -23,24 +23,32 @@ func TestRelayTargetAgreesAcrossFleetHealthAndAccess(t *testing.T) {
 		override      uint16
 		public        uint16 // the inbound's public port: the exit port the entry forwards to, instead of the listener's
 		port          uint16 // the exit's server port the entry forwards to
+		ipv6Leg       string // the exit's IPv6 entry, for a relay whose leg is pinned to IPv6
 	}{
-		{"port_override", addrExit, 24443, 0, 24443},
-		{"ipv6_exit", "2001:db8::10", 0, 0, 8443},
-		{"ipv6_exit_with_port_override", "2001:db8::10", 24443, 0, 24443},
-		{"public_port_over_listener", addrExit, 19443, 443, 443},
+		{"port_override", addrExit, 24443, 0, 24443, ""},
+		{"ipv6_exit", "2001:db8::10", 0, 0, 8443, ""},
+		{"ipv6_exit_with_port_override", "2001:db8::10", 24443, 0, 24443, ""},
+		{"public_port_over_listener", addrExit, 19443, 443, 443, ""},
+		{"ipv6_leg", addrExit, 0, 0, 8443, "2001:db8::7"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			x := newCheckEnv(t, "entry", "exit", "s1")
-			x.exec(`UPDATE node SET address = ? WHERE id = ?`, tc.address, x.exit.nodeID)
+			x.exec(`UPDATE node SET address = ?, ipv6_entry = ? WHERE id = ?`, tc.address, tc.ipv6Leg, x.exit.nodeID)
 			x.exec(`UPDATE inbound SET port_override = NULLIF(?, 0), public_port = ?, tls_server_name_override = 'front.example.com' WHERE id = 'inb_vless'`, tc.override, tc.public)
 			x.tcpRelay(true)
+			host := tc.address
+			if tc.ipv6Leg != "" {
+				leg := store.RelayLegIPv6
+				x.setRelay("rly_t", store.RelayPatch{Leg: &leg})
+				host = tc.ipv6Leg
+			}
 
 			// the real check, as the owner's check of the relay runs it
 			res := x.start("rly_t")
 			tcpRun(x.ec, "ours", tc.port)
 			tcpRun(x.c1, "ours", 7443)
 			check := result(t, res)
-			if want := net.JoinHostPort(tc.address, strconv.Itoa(int(tc.port))); check.To != want {
+			if want := net.JoinHostPort(host, strconv.Itoa(int(tc.port))); check.To != want {
 				t.Fatalf("the check's target = %q, want %q", check.To, want)
 			}
 
@@ -64,7 +72,11 @@ func TestRelayTargetAgreesAcrossFleetHealthAndAccess(t *testing.T) {
 			if want := cmp.Or(tc.override, 8443); spec.Listen.Port != want {
 				t.Fatalf("the exit's server port = %d, want %d", spec.Listen.Port, want)
 			}
-			_, key := link.Target(row, exit.Address, spec.Listen.Port)
+			// health and the bridge key a relay through store.RelayLink.ForExit; the check above must still stand in that view
+			view, key, ok := link.ForExit(row, store.NodeAddrs{Address: exit.Address, IPv6Entry: exit.IPv6Entry}, spec.Listen.Port)
+			if c, has := view.Check(); !ok || !has || c.To != check.To {
+				t.Fatalf("the exit's view of the relay lost its check: ok %v, %+v", ok, c)
+			}
 			if err := x.st.SetRelayMonitorCheck(x.ctx, "rly_t", store.RelayMonitorCheck{AtUnix: time.Now().Unix(), OK: true, TargetKey: key}); err != nil {
 				t.Fatal(err)
 			}

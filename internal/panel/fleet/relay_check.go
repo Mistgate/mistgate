@@ -65,18 +65,17 @@ func (f *Fleet) CheckRelay(ctx context.Context, relayID string, stages ...string
 
 	now := f.now().UTC()
 	check := store.RelayCheck{At: now.Unix(), Network: link.Network, Port: link.Port}
-	doctor, doctorErr := f.st.IPv6Doctor(ctx, exit.ID)
-	if doctorErr != nil {
-		f.log.Warn("relay check: the exit's IPv6 facts", "code", "relay_check_ipv6_facts_failed", "relay", link.ID, "err", doctorErr)
-		doctor = store.IPv6Doctor{State: store.IPv6Unknown}
+	// The leg probes the exit's address on the relay's family, what the entry would forward to; the reverse probes go to the
+	// entry's address on the same family, where the exit dials the bridge.
+	family := link.ActiveFamily()
+	var doctors map[string]store.IPv6Doctor
+	if family == store.RelayFamily6 {
+		if doctors, err = f.st.IPv6Doctors(ctx); err != nil {
+			return store.RelayCheck{}, err
+		}
 	}
-	toHost, toFamily, hostOK := store.RelayHostFor(link.Relay, exit.Address, exit.IPv6Entry, doctor)
-	entryDoctor, entryDoctorErr := f.st.IPv6Doctor(ctx, entry.ID)
-	if entryDoctorErr != nil {
-		f.log.Warn("relay check: the entry's IPv6 facts", "code", "relay_check_ipv6_facts_failed", "relay", link.ID, "err", entryDoctorErr)
-		entryDoctor = store.IPv6Doctor{State: store.IPv6Unknown}
-	}
-	entryHost, entryFamily, entryOK := store.RelayHostFor(link.Relay, entry.Address, entry.IPv6Entry, entryDoctor)
+	toHost, hostOK := exit.Addrs(doctors).LegHost(family)
+	entryHost, entryOK := entry.Addrs(doctors).LegHost(family)
 	spec, specErr := f.buildSpec(exit, row)
 	if specErr == nil && hostOK {
 		check.To = row.RelayExit(toHost, spec.Listen.Port).String()
@@ -106,8 +105,7 @@ func (f *Fleet) CheckRelay(ctx context.Context, relayID string, stages ...string
 		}
 	}
 	rc := relayRun{f: f, link: link, entry: entry, exit: exit, spec: spec, row: row, now: now,
-		toHost: toHost, toFamily: toFamily, hostOK: hostOK,
-		entryHost: entryHost, entryFamily: entryFamily, entryOK: entryOK}
+		family: family, toHost: toHost, entryHost: entryHost, entryOK: entryOK}
 	if specErr == nil {
 		liveRows, err := f.Live(ctx)
 		if err != nil {
@@ -120,8 +118,7 @@ func (f *Fleet) CheckRelay(ctx context.Context, relayID string, stages ...string
 		f.log.Warn("relay check: the server's spec does not build", "relay", link.ID, "err", specErr)
 		check.Leg = rc.stage("fail", "spec", "")
 		check.Path = rc.stage("skipped", "leg_failed", "")
-	case !hostOK:
-		// The owner asked for the IPv6 leg and the exit names no usable address: nothing to probe, nothing to install.
+	case family == store.RelayFamily6 && !hostOK:
 		check.Leg = rc.stage("fail", "no_ipv6_address", "")
 		check.Path = rc.stage("skipped", "leg_failed", "")
 	default:
@@ -198,14 +195,9 @@ type relayRun struct {
 	row         store.FleetInboundRow
 	live        map[string]store.NodeLiveRow
 	now         time.Time
-	// toHost is the exit's address for the relay's active family, and toFamily that family: the leg probes exactly what the
-	// entry would forward to.
-	toHost, toFamily string
-	hostOK           bool
-	// entryHost is the entry's address for the same family, and entryFamily that family: the bridge is dialed there and the
-	// reverse probes go there. entryOK is false when the entry names no address of that family.
-	entryHost, entryFamily string
-	entryOK                bool
+	// family is the relay's leg family; toHost the exit's address on it, entryHost the entry's (entryOK false: it has none).
+	family, toHost, entryHost string
+	entryOK                   bool
 }
 
 func (r relayRun) stage(status, code, sender string) store.RelayStage {

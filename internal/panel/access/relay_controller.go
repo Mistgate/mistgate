@@ -63,19 +63,6 @@ func (s *Service) controlRelay(ctx context.Context, id string, notify, settle bo
 func (s *Service) controlRelayOnce(ctx context.Context, l store.RelayLink, entry store.NodeRow, notify, settle bool) bool {
 	now := s.now()
 	l = s.relayViewOf(ctx, l)
-	if l.Leg == store.RelayLegAuto {
-		// A family that dies moves the relay to the other one by itself, and back when that one dies: the check the health round
-		// just stored is the evidence. Which stage counts depends on the way the relay stands in.
-		if c, ok := l.Check(); ok {
-			if relayViaReverse(l) {
-				if c.ReverseReach.Status == "fail" && s.tryOtherLeg(ctx, l, true) {
-					return true
-				}
-			} else if c.Leg.Status == "fail" && s.tryOtherLeg(ctx, l, false) {
-				return true
-			}
-		}
-	}
 	c, _ := l.Check()
 	port := entry.BridgeEndpointPort()
 	reach := c.ReverseReach

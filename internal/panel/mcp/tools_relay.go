@@ -128,7 +128,7 @@ type relayArgs struct {
 	ReasonField
 	Action    string `json:"action" jsonschema:"create, enable, disable, port, leg or delete"`
 	Mode      string `json:"mode,omitempty" jsonschema:"auto, dnat or reverse; for create or enable, empty means auto or unchanged"`
-	Leg       string `json:"leg,omitempty" jsonschema:"auto, ipv4 or ipv6: the address family of the hop between the entry and the exit (people always reach the entry as they do); for create, empty means auto; for the leg action"`
+	Leg       string `json:"leg,omitempty" jsonschema:"auto, ipv4 or ipv6: the address family of the hop between the entry and the exit (people always reach the entry as they do); auto is IPv4 for now; for create, empty means auto; for the leg action"`
 	RelayID   string `json:"relay_id,omitempty" jsonschema:"the relay (relays_list): for enable, disable, port, leg and delete"`
 	Node      string `json:"node,omitempty" jsonschema:"the entry node, id or exact name: for create"`
 	InboundID string `json:"inbound_id,omitempty" jsonschema:"the exit's server, an inbound_id from relay_candidates: for create"`
@@ -153,7 +153,7 @@ var relayChange = changeSpec[relayArgs]{
 	desc: "Make, switch on, switch off, move, change the leg family of or delete a relay (action create, enable, disable, port, leg or delete). A relay is a port on an entry node that passes one server of an exit node on, unchanged. An unverifiable check does not block enabling; a failed check does. " +
 		"Always needs the owner's approval in the admin panel: it changes what the entry node forwards and what people's subscriptions hold. " +
 		"create makes the relay and switches it on after the leg from the entry to the exit and the path from a third node through the entry pass or are unverifiable; a relay that fails stays switched off and the apply reports the stage. " +
-		"leg ipv6 makes the hop between the entry and the exit use IPv6 while people keep connecting to the entry over IPv4 (auto tries both); the direct way needs the entry's agent to list relay-forward/2, the bridge only needs the entry's IPv6 address. " +
+		"leg ipv6 makes the hop between the entry and the exit use IPv6 while people keep connecting to the entry over IPv4 (auto is IPv4 for now and never moves by itself); the direct way needs the entry's agent to list relay-forward/2, the bridge only needs the entry's IPv6 address, and the relays of one entry and exit that may use the bridge share one family (leg_conflict). " +
 		"enable runs the same checks. Look at relay_candidates first; check with relay_check; the plan never shows an address.",
 	plan: func(c *call, a relayArgs) (*planned, error) {
 		if err := relayArgsShape(a); err != nil {
@@ -526,7 +526,7 @@ func (c *call) relayChangePlan(a relayArgs) (*planned, error) {
 			Fact{Key: "active_leg", Value: r.GetActiveLeg()},
 			Fact{Key: "exit_has_ipv6", Value: "an IPv6 leg needs the other node's IPv6 address, proved by a check from this side: the exit's for the direct way, the entry's for the bridge"})
 		summary = "Change the address family of the hop between the entry and the exit. People keep connecting to the entry as they do; only the entry-to-exit leg moves. The owner has to approve it first."
-		effect = "A relay that is on installs the new forward and the path is checked from outside; if that fails the relay is switched off. Auto follows the leg that works by itself, at most once per half hour."
+		effect = "A relay that is on and moves to the other family installs the new forward and the path is checked from outside; if that fails the relay is switched off. Auto is IPv4 for now: it does not move to IPv6 by itself."
 	default: // relayDelete
 		summary = "Delete one relay: the entry node stops forwarding its port. The owner has to approve it first."
 		effect = relayOffNote

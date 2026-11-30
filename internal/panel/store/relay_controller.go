@@ -165,7 +165,8 @@ func freshStage(stage RelayStage, now time.Time, maxAge time.Duration) bool {
 }
 
 // ReverseReachOK says the exit reached the entry's bridge endpoint lately: a passing reverse_reach, not older than 15 minutes and
-// not from the future, made for the endpoint the entry has NOW (port 0 on a stage is the 443 the first version probed).
+// not from the future, made for the endpoint the entry has NOW (port 0 on a stage is the 443 the first version probed) and over the
+// leg's family ("4" or "6", Relay.ActiveFamily).
 func (c RelayCheck) ReverseReachOK(now time.Time, endpointPort uint16, family string) bool {
 	port := c.ReverseReach.Port
 	if port == 0 {
@@ -174,9 +175,6 @@ func (c RelayCheck) ReverseReachOK(now time.Time, endpointPort uint16, family st
 	probed := c.ReverseReach.Family
 	if probed == "" {
 		probed = RelayFamily4 // a probe made before the leg had a family went to the entry's own IPv4 address
-	}
-	if family == "" {
-		family = RelayFamily4
 	}
 	return c.ReverseReach.Status == "ok" && port == endpointPort && probed == family && freshStage(c.ReverseReach, now, relayModeCheckFresh)
 }

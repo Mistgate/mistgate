@@ -18,7 +18,7 @@ const relayReverseSpeedMB = 8
 
 // reverseSpeed is an explicit proof that the exit can send a full 8 MB flow to the entry.
 func (r relayRun) reverseSpeed(ctx context.Context) store.RelayStage {
-	stage := store.RelayStage{Sender: r.exit.ID, At: r.f.now().UTC().Unix(), Family: r.entryFamily}
+	stage := store.RelayStage{Sender: r.exit.ID, At: r.f.now().UTC().Unix(), Family: r.family}
 	if !r.entryOK {
 		stage.Status, stage.Code = "fail", "no_ipv6_address"
 		return stage

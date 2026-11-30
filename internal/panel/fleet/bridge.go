@@ -83,15 +83,7 @@ func (f *Fleet) bridgeDesired(ctx context.Context, n store.NodeRow, caps []strin
 	exits := map[string]bool{}
 	dials := map[string]*plugin.BridgeDial{}
 	entries := map[string]store.NodeRow{}
-	entryDoctors := map[string]store.IPv6Doctor{}
-	// The bridge is one transport per pair, so its hop has one address family: IPv6 when any of the pair's relays that may use the
-	// bridge uses it. A pair that mixes a pinned IPv4 relay with a pinned IPv6 one is refused when the relay is made or changed.
-	pairV6 := map[string]bool{}
-	for _, l := range links {
-		if l.ExitNodeID == n.ID && l.Network == "tcp" && l.Mode != store.RelayModeDNAT && l.ActiveFamily() == store.RelayFamily6 {
-			pairV6[l.ViaNodeID] = true
-		}
-	}
+	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
 	for _, l := range links {
 		if !l.Live() || l.Network != "tcp" || !slices.Contains(l.ViaNodeCaps, agentcap.RelayReverse) || !slices.Contains(l.ExitNodeCaps, agentcap.RelayReverse) {
 			continue
@@ -120,22 +112,17 @@ func (f *Fleet) bridgeDesired(ctx context.Context, n store.NodeRow, caps []strin
 			!bridgeRelayIDPattern.MatchString(l.ID) {
 			continue
 		}
-		family := store.RelayFamily4
-		if pairV6[entry.ID] {
-			family = store.RelayFamily6
-		}
-		doctor, ok := entryDoctors[entry.ID]
-		if !ok {
-			doctor, err = f.st.IPv6Doctor(ctx, entry.ID)
-			if err != nil {
-				f.log.Warn("relay: the entry's IPv6 facts do not read, the bridge is left out", "code", "relay_bridge_ipv6_facts_failed", "relay", l.ID, "err", err)
-				continue
+		// The bridge is one transport per pair, so its relays have one leg family (the access module refuses a change that would
+		// mix them): the exit dials the entry's address on it.
+		family := l.ActiveFamily()
+		if family == store.RelayFamily6 && doctors == nil {
+			if doctors, err = f.st.IPv6Doctors(ctx); err != nil {
+				return nil, nil, err
 			}
-			entryDoctors[entry.ID] = doctor
 		}
-		host, _, hostOK := store.RelayHostFor(store.Relay{ActiveLeg: family}, entry.Address, entry.IPv6Entry, doctor)
-		if !hostOK {
-			f.log.Warn("relay: the entry has no address for the bridge's IPv6 leg", "code", "relay_bridge_no_ipv6", "relay", l.ID)
+		host, ok := entry.Addrs(doctors).LegHost(family)
+		if !ok {
+			f.log.Warn("relay: the entry has no address on the bridge's leg", "code", "relay_bridge_no_address", "relay", l.ID, "family", family)
 			continue
 		}
 		if _, ok := dials[entry.ID]; !ok && len(dials) >= bridgeMaxDials {
@@ -153,7 +140,7 @@ func (f *Fleet) bridgeDesired(ctx context.Context, n store.NodeRow, caps []strin
 		if spec.Listen.Network != "tcp" || spec.Listen.Port == 0 {
 			continue
 		}
-		l, _ = l.ForInbound(row, n.Address, spec.Listen.Port)
+		l, _, _ = l.ForExit(row, n.Addrs(doctors), spec.Listen.Port)
 		if !l.BridgeWanted(now, entry.BridgeEndpointPort()) {
 			continue
 		}

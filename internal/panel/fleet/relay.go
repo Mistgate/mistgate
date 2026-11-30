@@ -20,13 +20,15 @@ import (
 // address and the server's own port (a hop range is not forwarded). A relay that stands in the reverse way, between two agents that
 // list "relay-reverse/1" and with a bridge path on the entry, carries its mode and the exit it is bridged to (reverseCarried); every other
 // one is the plain forward. A server whose spec does not build leaves the list: it
-// is reported on its own, and the forward would point nowhere.
+// is reported on its own, and the forward would point nowhere. A plain forward on an IPv6 leg points at the exit's IPv6 address
+// with to_family "6", for an agent that lists "relay-forward/2" (relayWithheld otherwise).
 func (f *Fleet) relayForwards(ctx context.Context, n store.NodeRow, caps []string) ([]plugin.RelayForward, error) {
 	links, err := f.st.RelayLinks(ctx, store.RelayFilter{ViaNodeID: n.ID, EnabledOnly: true})
 	if err != nil || len(links) == 0 {
 		return nil, err
 	}
 	var out []plugin.RelayForward
+	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
 	for _, l := range links {
 		if !l.Live() {
 			continue
@@ -44,37 +46,46 @@ func (f *Fleet) relayForwards(ctx context.Context, n store.NodeRow, caps []strin
 			f.log.Warn("relay: the server's spec does not build, the forward is left out", "relay", l.ID, "inbound", l.InboundID, "err", err)
 			continue
 		}
-		doctor, err := f.st.IPv6Doctor(ctx, exit.ID)
-		if err != nil {
-			f.log.Warn("relay: the exit's IPv6 facts do not read, the forward is left out", "code", "relay_leg_ipv6_facts_failed", "relay", l.ID, "err", err)
-			continue
-		}
-		host, family, ok := store.RelayHostFor(l.Relay, exit.Address, exit.IPv6Entry, doctor)
-		if !ok {
-			// The owner asked for the IPv6 leg and the exit names no usable address yet: the forward would point nowhere. The
-			// leg check says the same to the owner; nothing is installed.
-			f.log.Warn("relay: the exit has no address for the IPv6 leg, the forward is left out", "code", "relay_leg_no_ipv6", "relay", l.ID, "inbound", l.InboundID)
-			continue
-		}
-		toFamily := ""
-		reverse := bridgePathValid(n.BridgePath) && bridgePortValid(n.BridgePort) && reverseCarried(l, n.ID, caps)
-		if family == store.RelayFamily6 {
-			// The bridge carries the hop itself and only needs the entry's IPv6 address; the direct way needs the userspace forwarder.
-			if !reverse && !slices.Contains(caps, agentcap.RelayForwardV6) {
-				f.log.Warn("relay: the entry's agent cannot carry a direct IPv6 leg", "code", "relay_leg_agent_old", "relay", l.ID, "inbound", l.InboundID)
+		to := row.RelayExit(exit.Address, spec.Listen.Port)
+		fwd := plugin.RelayForward{ID: l.ID, Network: l.Network, Port: l.Port, ToHost: to.Host, ToPort: to.Port}
+		switch {
+		case bridgePathValid(n.BridgePath) && bridgePortValid(n.BridgePort) && reverseCarried(l, n.ID, caps): // A bad endpoint cannot be carried as a reverse forward.
+			// The exit dials the entry over the leg's family (bridgeDesired); the entry never dials to_host.
+			fwd.Mode, fwd.ExitNodeID = store.RelayModeReverse, l.ExitNodeID
+		case l.ActiveFamily() == store.RelayFamily6:
+			if !slices.Contains(caps, agentcap.RelayForwardV6) {
+				f.relayWithheld(ctx, n.ID, l, "agent_old")
 				continue
 			}
-			toFamily = store.RelayFamily6
-		}
-		to := row.RelayExit(host, spec.Listen.Port)
-		fwd := plugin.RelayForward{ID: l.ID, Network: l.Network, Port: l.Port, ToHost: to.Host, ToPort: to.Port, ToFamily: toFamily}
-		if reverse { // A bad endpoint cannot be carried as a reverse forward; the bridge dials the entry, so the exit's family is not its to_host.
-			fwd.Mode, fwd.ExitNodeID, fwd.ToFamily = store.RelayModeReverse, l.ExitNodeID, ""
+			if doctors == nil {
+				if doctors, err = f.st.IPv6Doctors(ctx); err != nil {
+					return nil, err
+				}
+			}
+			host, ok := exit.Addrs(doctors).LegHost(store.RelayFamily6)
+			if !ok {
+				f.relayWithheld(ctx, n.ID, l, "no_ipv6_address")
+				continue
+			}
+			fwd.ToHost, fwd.ToFamily = host, store.RelayFamily6
 		}
 		out = append(out, fwd)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
+}
+
+// relayWithheld is a forward left out of the entry's desired state: its row says why (failed, the code as its error), or it would
+// go on showing what the agent reported for the forward it had before, and no subscription offers a relay that is not active. The
+// agent's next report of the forward, once it is sent one, replaces the row.
+func (f *Fleet) relayWithheld(ctx context.Context, entryID string, l store.RelayLink, code string) {
+	if l.State == "failed" && l.LastError == code {
+		return
+	}
+	f.log.Warn("relay: the forward is left out", "code", "relay_forward_withheld", "relay", l.ID, "reason", code)
+	if err := f.st.RelaysApplied(ctx, entryID, []store.RelayApplied{{ID: l.ID, Error: code}}, f.now()); err != nil {
+		f.log.Warn("relay: record a forward left out", "code", "relay_withheld_store_failed", "relay", l.ID, "err", err)
+	}
 }
 
 // relaysApplied keeps what the entry reported for its forwards (RelayResult), and, when the node's inbounds were reported,
