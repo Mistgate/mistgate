@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/netip"
 	"slices"
 	"sort"
@@ -41,6 +42,8 @@ type relayRuntime struct {
 	fwdUDP        map[uint16]struct{}
 	dnat          map[hostctl.NetPort]struct{} // ports of the DNAT table last installed; nil until one was
 	udpWays       map[uint16]string            // how each UDP relay port is served now (resetMovedUDPFlows)
+	flushPending  map[uint16]struct{}          // UDP relay ports whose conntrack reset has not succeeded yet
+	flushErr      string                       // the reset failure last logged
 	hosts         map[string]relayLookup
 	logged        map[string]string // relay id -> the last failure logged, so one is logged once
 
@@ -488,24 +491,34 @@ func (a *Agent) resetMovedUDPFlows(rh hostctl.RelayHost, accepted []hostctl.Forw
 			ways[u.Port] = "userspace " + u.To.String()
 		}
 	}
-	var moved []uint16
+	if rt.flushPending == nil {
+		rt.flushPending = map[uint16]struct{}{}
+	}
 	for p, w := range ways {
 		if rt.udpWays[p] != w {
-			moved = append(moved, p)
+			rt.flushPending[p] = struct{}{}
 		}
 	}
 	for p := range rt.udpWays {
 		if _, ok := ways[p]; !ok {
-			moved = append(moved, p)
+			rt.flushPending[p] = struct{}{}
 		}
 	}
 	rt.udpWays = ways
-	if len(moved) == 0 {
+	if len(rt.flushPending) == 0 {
 		return
 	}
-	slices.Sort(moved)
-	if err := rh.FlushUDPConntrack(moved); err != nil {
-		a.log.Warn("relay: the connection tracking of moved UDP ports was not reset", "code", "relay_conntrack_flush_failed", "ports", moved, "err", shortMsg(err))
+	// A port stays pending until a reset of it succeeds: its old flows would otherwise keep their way for as long as they run.
+	moved := slices.Sorted(maps.Keys(rt.flushPending))
+	err := rh.FlushUDPConntrack(moved)
+	if err == nil {
+		clear(rt.flushPending)
+		rt.flushErr = ""
+		return
+	}
+	if msg := shortMsg(err); msg != rt.flushErr {
+		rt.flushErr = msg
+		a.log.Warn("relay: the connection tracking of moved UDP ports was not reset", "code", "relay_conntrack_flush_failed", "ports", moved, "err", msg)
 	}
 }
 

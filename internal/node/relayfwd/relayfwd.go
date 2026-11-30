@@ -107,6 +107,7 @@ type Counters struct {
 	Packets     uint64
 	PacketsBack uint64
 	TooLarge    uint64 // datagrams dropped because they did not fit a buffer
+	DialFailed  uint64 // dials of the exit that failed (TCP connections and UDP sessions)
 }
 
 // Server runs the forwards of one node. Sync and Close are called from the agent's worker goroutine; Counters may be read from
@@ -322,7 +323,8 @@ type forward struct {
 
 	bytesUp, bytesDown     atomic.Uint64
 	packetsUp, packetsDown atomic.Uint64
-	tooLarge               atomic.Uint64
+	tooLarge, dialFailed   atomic.Uint64
+	unreachable            atomic.Bool // the last dial of the exit failed
 }
 
 func newForward(cfg Forward, s *Server) *forward {
@@ -363,13 +365,21 @@ func (f *forward) stop() {
 	}
 	f.mu.Lock()
 	f.stopped = true
+	conns := make([]net.Conn, 0, len(f.conns))
 	for c := range f.conns {
-		_ = c.Close()
+		conns = append(conns, c)
 	}
+	var closing []*udpSession
 	for _, s := range f.sessions {
-		f.removeLocked(s)
+		if f.removeLocked(s) {
+			closing = append(closing, s)
+		}
 	}
 	f.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+	closeSessions(closing)
 	f.wg.Wait()
 }
 
@@ -474,8 +484,8 @@ func (f *forward) serveConn(client net.Conn, src netip.Prefix) {
 	dialCtx, cancel := context.WithTimeout(f.ctx, DialTimeout)
 	c, err := f.dial(dialCtx, "tcp", f.cfg.To.String())
 	cancel()
+	f.dialed(err)
 	if err != nil {
-		f.note(err)
 		return
 	}
 	if !f.hold(c) {
@@ -496,6 +506,26 @@ func (f *forward) serveConn(client net.Conn, src netip.Prefix) {
 	<-errc
 }
 
+// dialed records the outcome of one dial of the exit, for a TCP connection or a UDP session. A dial runs per connection, so
+// its failures are counted (Counters.DialFailed) and logged once when the exit stops answering, not once per connection or per
+// change of the error's text: an unreachable exit must not flood the journal. A dial that the forward's stop cancelled is no
+// failure.
+func (f *forward) dialed(err error) {
+	switch {
+	case err == nil:
+		f.unreachable.Store(false)
+	case errors.Is(err, context.Canceled):
+	default:
+		f.dialFailed.Add(1)
+		if f.unreachable.CompareAndSwap(false, true) {
+			if log := f.srv.log.Load(); log != nil {
+				log.Warn("relay forward in userspace cannot reach its exit", "code", "relay_forward_exit_unreachable", "relay", f.cfg.ID,
+					"network", f.cfg.Network, "port", f.cfg.Port, "err", logscrub.Addrs(err.Error()))
+			}
+		}
+	}
+}
+
 // dial is the exit's dialer; a test replaces it.
 func (f *forward) dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	if f.srv.dial != nil {
@@ -506,7 +536,7 @@ func (f *forward) dial(ctx context.Context, network, addr string) (net.Conn, err
 
 func (f *forward) counters() Counters {
 	return Counters{Bytes: f.bytesUp.Load(), BytesBack: f.bytesDown.Load(), Packets: f.packetsUp.Load(), PacketsBack: f.packetsDown.Load(),
-		TooLarge: f.tooLarge.Load()}
+		TooLarge: f.tooLarge.Load(), DialFailed: f.dialFailed.Load()}
 }
 
 var copyBuffers = sync.Pool{New: func() any { b := make([]byte, copyBuffer); return &b }}
@@ -532,11 +562,9 @@ func (p *pair) pipe(dst, src net.Conn, bytes, packets *atomic.Uint64) error {
 		n, err := src.Read(buf)
 		if n > 0 {
 			p.touch()
-			_ = dst.SetWriteDeadline(time.Now().Add(p.idle))
-			if _, werr := dst.Write(buf[:n]); werr != nil {
+			if werr := p.write(dst, buf[:n]); werr != nil {
 				return werr
 			}
-			p.touch()
 			bytes.Add(uint64(n))
 			packets.Add(1)
 		}
@@ -550,6 +578,28 @@ func (p *pair) pipe(dst, src net.Conn, bytes, packets *atomic.Uint64) error {
 			return err
 		}
 	}
+}
+
+// write writes all of b to dst. Activity is a byte that moved either way: a write that waited a whole PairIdle is tried
+// again while the other direction moved meanwhile (a receiver that does not read for a while as it sends is still a live
+// peer), and ends the pair when nothing moved either way for that long (a receiver that stopped reading and has nothing to
+// say). Every byte the write gets through counts as activity.
+func (p *pair) write(dst net.Conn, b []byte) error {
+	for len(b) > 0 {
+		_ = dst.SetWriteDeadline(time.Now().Add(p.idle))
+		n, err := dst.Write(b)
+		if n > 0 {
+			p.touch()
+			b = b[n:]
+		}
+		switch {
+		case err == nil:
+		case errors.Is(err, os.ErrDeadlineExceeded) && !p.idleAt(time.Now()):
+		default:
+			return err
+		}
+	}
+	return nil
 }
 
 // closeWrite ends one direction without cutting the other.
@@ -653,6 +703,18 @@ type udpSession struct {
 	exitLast    atomic.Int64 // unix nano of the exit's last datagram
 	answered    atomic.Bool  // the exit has sent something back
 	established atomic.Bool  // and the client sent again after that
+	// pins counts the client datagrams being written to conn right now, removed says the session left the table; both under
+	// forward.mu. A session that leaves the table while pinned (pushed out for a new client, swept, stopped) keeps its socket
+	// until the last write is done: the datagram it carries is never lost to a close in between.
+	pins    int
+	removed bool
+}
+
+// closeSessions closes the sockets of sessions that left the table; it runs without forward.mu, which guards only the table.
+func closeSessions(ss []*udpSession) {
+	for _, s := range ss {
+		_ = s.conn.Close()
+	}
 }
 
 // clientSeen records a datagram of the client; the caller holds forward.mu, which the sweep holds too, so a session that
@@ -726,29 +788,44 @@ func (f *forward) udpLoop(l *udpListener) {
 		if s == nil {
 			continue
 		}
-		if _, err := s.conn.Write(buf[:n]); err != nil {
-			if fatal(err) {
-				f.dropSession(s)
-			}
-			continue
+		_, err = s.conn.Write(buf[:n])
+		if err == nil {
+			f.bytesUp.Add(uint64(n))
+			f.packetsUp.Add(1)
 		}
-		f.bytesUp.Add(uint64(n))
-		f.packetsUp.Add(1)
+		f.unpin(s, fatal(err))
 	}
 }
 
-// sessionFor is the session of a client's datagram, made on its first one; nil when there is no room (see reserveLocked)
-// or the exit cannot be dialed: the datagram is dropped.
+// unpin ends the write of one client datagram to s (sessionFor pinned it); drop takes s out of the table (its socket failed).
+// A session that left the table meanwhile is closed now, by its last writer.
+func (f *forward) unpin(s *udpSession, drop bool) {
+	f.mu.Lock()
+	s.pins--
+	if drop && f.sessions[s.key] == s {
+		f.removeLocked(s)
+	}
+	closeNow := s.removed && s.pins == 0
+	f.mu.Unlock()
+	if closeNow {
+		_ = s.conn.Close()
+	}
+}
+
+// sessionFor is the session of a client's datagram, made on its first one, pinned for the write of that datagram (the caller
+// unpins it); nil when there is no room (see reserveLocked) or the exit cannot be dialed: the datagram is dropped.
 func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSession {
 	src := sourceOf(key.client.Addr())
 	f.mu.Lock()
 	if s := f.sessions[key]; s != nil {
 		s.clientSeen(now)
+		s.pins++
 		f.mu.Unlock()
 		return s
 	}
-	ok := f.reserveLocked(src)
+	ok, pushedOut := f.reserveLocked(src)
 	f.mu.Unlock()
+	closeSessions(pushedOut)
 	if !ok {
 		return nil
 	}
@@ -759,26 +836,34 @@ func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSess
 		}
 	}
 	conn, err := dialUDP(f.cfg.To)
-	if err != nil {
-		f.note(err)
-		f.mu.Lock()
+	f.dialed(err)
+	release := func() { // the caller holds f.mu
 		f.pending--
 		f.dropSourceLocked(src)
-		f.mu.Unlock()
 		f.srv.sessions.Add(-1)
+	}
+	if err != nil {
+		f.mu.Lock()
+		release()
+		f.mu.Unlock()
 		return nil
 	}
-	s := &udpSession{key: key, conn: conn, in: l, made: now}
-	s.clientLast.Store(now)
 	f.mu.Lock()
-	f.pending--
-	if f.stopped {
-		f.dropSourceLocked(src)
+	// A key has one listener, so no other loop makes its session meanwhile; should one be there all the same, this socket
+	// gives way and the place it held goes back.
+	if s := f.sessions[key]; f.stopped || s != nil {
+		release()
+		if s != nil {
+			s.clientSeen(now)
+			s.pins++
+		}
 		f.mu.Unlock()
-		f.srv.sessions.Add(-1)
 		_ = conn.Close()
-		return nil
+		return s
 	}
+	f.pending--
+	s := &udpSession{key: key, conn: conn, in: l, made: now, pins: 1}
+	s.clientLast.Store(now)
 	f.sessions[key] = s
 	f.wg.Add(1)
 	f.mu.Unlock()
@@ -787,11 +872,11 @@ func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSess
 }
 
 // reserveLocked holds a place for a new session of src: within its source's share, on the port and on the node. When the
-// port or the node is full, the oldest session of this port that is not established gives its place; with none, there is no
-// room. The caller holds f.mu.
-func (f *forward) reserveLocked(src netip.Prefix) bool {
+// port or the node is full, the oldest session of this port that is not established gives its place (pushedOut: the caller
+// closes it after f.mu); with none, there is no room. The caller holds f.mu.
+func (f *forward) reserveLocked(src netip.Prefix) (ok bool, pushedOut []*udpSession) {
 	if f.stopped || f.sources[src] >= f.srv.PerSource {
-		return false
+		return false, nil
 	}
 	if len(f.sessions)+f.pending >= f.srv.SessionsPerPort || !take(&f.srv.sessions, f.srv.SessionsPerNode) {
 		var oldest *udpSession
@@ -801,31 +886,36 @@ func (f *forward) reserveLocked(src netip.Prefix) bool {
 			}
 		}
 		if oldest == nil {
-			return false
+			return false, nil
 		}
-		f.removeLocked(oldest)
+		if f.removeLocked(oldest) {
+			pushedOut = append(pushedOut, oldest)
+		}
 		if !take(&f.srv.sessions, f.srv.SessionsPerNode) {
-			return false
+			return false, pushedOut
 		}
 	}
 	f.pending++
 	f.sources[src]++
-	return true
+	return true, pushedOut
 }
 
 // replyLoop returns the exit's datagrams to the client of its session.
 func (f *forward) replyLoop(s *udpSession) {
 	defer f.wg.Done()
 	buf := make([]byte, replyBuffer)
+	var retries replyRetries
 	for {
 		n, _, flags, _, err := s.conn.ReadMsgUDPAddrPort(buf, nil)
 		if err != nil {
-			if fatal(err) {
+			wait, again := retries.failed(err)
+			if !again || !f.pause(wait) {
 				f.dropSession(s)
 				return
 			}
 			continue
 		}
+		retries = replyRetries{}
 		if flags&msgTrunc != 0 {
 			f.tooLarge.Add(1)
 			continue
@@ -851,27 +941,55 @@ func (f *forward) dropSession(s *udpSession) {
 	if f.sessions[s.key] == s {
 		f.removeLocked(s)
 	}
+	s.removed = true
+	closeNow := s.pins == 0 // else its writer closes it
 	f.mu.Unlock()
-	_ = s.conn.Close() // ends replyLoop; closing twice is harmless
+	if closeNow {
+		_ = s.conn.Close() // ends replyLoop; closing twice is harmless
+	}
 }
 
-// removeLocked takes s out of the table and closes it; the caller holds f.mu and knows s is in the table.
-func (f *forward) removeLocked(s *udpSession) {
+// removeLocked takes s out of the table and gives its place back; the caller holds f.mu, knows s is in the table, and closes
+// its socket after f.mu when this says so (a pinned session is closed by its writer, unpin).
+func (f *forward) removeLocked(s *udpSession) (closeNow bool) {
 	delete(f.sessions, s.key)
 	f.dropSourceLocked(sourceOf(s.key.client.Addr()))
 	f.srv.sessions.Add(-1)
-	_ = s.conn.Close()
+	s.removed = true
+	return s.pins == 0
 }
 
 // sweep closes the sessions whose time is up by now.
 func (f *forward) sweep(now time.Time) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	var closing []*udpSession
 	for _, s := range f.sessions {
-		if s.expired(now.UnixNano()) {
-			f.removeLocked(s)
+		if s.expired(now.UnixNano()) && f.removeLocked(s) {
+			closing = append(closing, s)
 		}
 	}
+	f.mu.Unlock()
+	closeSessions(closing)
+}
+
+// replyRetries is how a reply loop meets a failed read. A closed socket ends the session. Anything else (an ICMP error the
+// socket reports for an earlier datagram, a lack of buffers) is about one datagram, so the loop reads on, after a pause that
+// doubles from acceptRetryMin to acceptRetryMax: a read that fails on and on must not spin a core. After maxReplyFailures
+// failures with no datagram between them the session ends too.
+type replyRetries struct {
+	fails int
+	wait  time.Duration
+}
+
+const maxReplyFailures = 10
+
+func (r *replyRetries) failed(err error) (time.Duration, bool) {
+	r.fails++
+	if fatal(err) || r.fails >= maxReplyFailures {
+		return 0, false
+	}
+	r.wait = min(max(2*r.wait, acceptRetryMin), acceptRetryMax)
+	return r.wait, true
 }
 
 func (f *forward) sweepLoop() {

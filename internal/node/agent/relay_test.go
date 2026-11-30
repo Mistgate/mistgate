@@ -28,6 +28,7 @@ type relayHost struct {
 	err         error
 	calls       [][]hostctl.Forward
 	flushed     [][]uint16
+	flushErr    error
 	duringSet   func([]hostctl.Forward)
 }
 
@@ -37,7 +38,7 @@ func (h *relayHost) FlushUDPConntrack(ports []uint16) error {
 	h.rmu.Lock()
 	defer h.rmu.Unlock()
 	h.flushed = append(h.flushed, append([]uint16(nil), ports...))
-	return nil
+	return h.flushErr
 }
 
 // takeFlushed is the port lists flushed since the last call.
@@ -646,6 +647,33 @@ func TestMovedUDPPortsHaveTheirFlowsReset(t *testing.T) {
 	apply(t, l, withRelays(fullState(2), relays(moved)))
 	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}}) {
 		t.Fatalf("a port moved to userspace reset %v, want [[44443]]", f)
+	}
+}
+
+// A reset that failed is tried again on the next passes until it succeeds: the old flows of the port would otherwise keep
+// their way for as long as they run.
+func TestAFailedFlowResetIsRetried(t *testing.T) {
+	l := newRelayLab(t)
+	l.a.relay.listenAddr = "127.0.0.1:0"
+	apply(t, l, withRelays(fullState(1), relays(relay("rly_u", "udp", 44443, "203.0.113.7", 443))))
+	l.host.rmu.Lock()
+	l.host.flushErr = errors.New("netlink: operation not permitted")
+	l.host.rmu.Unlock()
+	l.host.takeFlushed()
+	moved := relay("rly_u", "udp", 44443, "2001:db8::7", 443)
+	moved.ToFamily = "6"
+	apply(t, l, withRelays(fullState(2), relays(moved)))
+	l.sweep()
+	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}, {44443}}) {
+		t.Fatalf("resets while failing = %v, want the port tried on each pass", f)
+	}
+	l.host.rmu.Lock()
+	l.host.flushErr = nil
+	l.host.rmu.Unlock()
+	l.sweep()
+	l.sweep()
+	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}}) {
+		t.Fatalf("resets after one succeeded = %v, want one", f)
 	}
 }
 

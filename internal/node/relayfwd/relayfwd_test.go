@@ -479,9 +479,11 @@ func TestFullUDPTableGivesWayToANewClient(t *testing.T) {
 
 	f := running(t, s, "rly_u")
 	newcomer := sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}
-	if f.sessionFor(f.udp[0], newcomer, s.now().UnixNano()) == nil {
+	s2 := f.sessionFor(f.udp[0], newcomer, s.now().UnixNano())
+	if s2 == nil {
 		t.Fatal("a session nobody answered kept a new client out")
 	}
+	f.unpin(s2, false) // the write of its datagram is done
 	if left := sessions(f); len(left) != 1 || left[newcomer] == nil {
 		t.Fatalf("sessions = %v, want only the newcomer", left)
 	}
@@ -697,5 +699,158 @@ func TestBadConfigIsRefused(t *testing.T) {
 		if errs[id] == nil {
 			t.Fatalf("%s was accepted: %v", id, errs)
 		}
+	}
+}
+
+// stuckConn is the receiving side of a pair: each Write takes plan[0] bytes and then times out, as a peer that reads slowly
+// or not at all; with the plan spent it takes everything.
+type stuckConn struct {
+	net.Conn
+	plan []int
+	got  []byte
+}
+
+func (c *stuckConn) SetWriteDeadline(time.Time) error { return nil }
+func (c *stuckConn) Write(b []byte) (int, error) {
+	if len(c.plan) == 0 {
+		c.got = append(c.got, b...)
+		return len(b), nil
+	}
+	n := min(c.plan[0], len(b))
+	c.plan = c.plan[1:]
+	c.got = append(c.got, b[:n]...)
+	return n, os.ErrDeadlineExceeded
+}
+
+// A write that waited out its deadline goes on, with what is left of it, while the pair is active; one that moved nothing
+// while nothing moved either way ends the pair.
+func TestBlockedWriteWaitsWhileThePairMoves(t *testing.T) {
+	active := &pair{idle: time.Hour}
+	active.touch()
+	dst := &stuckConn{plan: []int{3, 0}}
+	if err := active.write(dst, []byte("hello world")); err != nil || string(dst.got) != "hello world" {
+		t.Fatalf("an active pair's write: %q, %v", dst.got, err)
+	}
+	idle := &pair{idle: time.Hour} // nothing moved since 1970
+	if err := idle.write(&stuckConn{plan: []int{0}}, []byte("hello")); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("an idle pair's stuck write = %v, want it to end the pair", err)
+	}
+}
+
+// Should a session of the same client be in the table when the dial of a new one returns, the new socket gives way and the
+// place it held goes back.
+func TestASessionMadeTwiceKeepsOne(t *testing.T) {
+	exit := udpSocket(t, "udp4", "127.0.0.1:0")
+	s := New()
+	defer s.Close()
+	start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
+	f := running(t, s, "rly_u")
+	key := sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}
+	first := &udpSession{key: key, conn: udpClient(t, exit.LocalAddr().String()), in: f.udp[0], removed: false}
+	var spare *net.UDPConn
+	s.dialUDP = func(to netip.AddrPort) (*net.UDPConn, error) {
+		f.mu.Lock()
+		f.sessions[key] = first // the other one wins the race
+		f.mu.Unlock()
+		c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(to))
+		spare = c
+		return c, err
+	}
+	got := f.sessionFor(f.udp[0], key, s.now().UnixNano())
+	if got != first {
+		t.Fatalf("sessionFor = %p, want the session already in the table %p", got, first)
+	}
+	f.unpin(got, false)
+	if _, err := spare.Write([]byte("x")); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("the spare socket is still open: %v", err)
+	}
+	f.mu.Lock()
+	pending, sources := f.pending, len(f.sources)
+	delete(f.sessions, key) // the test put it there by hand, without a place
+	f.mu.Unlock()
+	if n := s.sessions.Load(); n != 0 || pending != 0 || sources != 0 {
+		t.Fatalf("places held after the spare gave way: node %d, pending %d, sources %d", n, pending, sources)
+	}
+}
+
+// A session pushed out for a new client while its datagram is being written keeps its socket until that write is done.
+func TestAPushedOutSessionKeepsItsSocketForTheWriteInFlight(t *testing.T) {
+	exit := udpSocket(t, "udp4", "127.0.0.1:0")
+	s := New()
+	s.SessionsPerPort = 1
+	defer s.Close()
+	start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
+	f := running(t, s, "rly_u")
+	old := f.sessionFor(f.udp[0], sessionKey{client: netip.MustParseAddrPort("192.0.2.8:8"), local: netip.MustParseAddr("127.0.0.1")}, s.now().UnixNano())
+	newcomer := f.sessionFor(f.udp[0], sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}, s.now().UnixNano())
+	if old == nil || newcomer == nil {
+		t.Fatalf("sessions: old %v, newcomer %v", old, newcomer)
+	}
+	f.unpin(newcomer, false)
+	if _, err := old.conn.Write([]byte("in flight")); err != nil {
+		t.Fatalf("the write of a session pushed out mid-way: %v", err)
+	}
+	if got, _ := exitReads(t, exit); string(got) != "in flight" {
+		t.Fatalf("the exit got %q", got)
+	}
+	f.unpin(old, false)
+	if _, err := old.conn.Write([]byte("late")); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("a pushed-out session is still open after its last write: %v", err)
+	}
+}
+
+// A reply loop pauses longer after each failed read and ends its session after maxReplyFailures of them in a row; a closed
+// socket ends it at once.
+func TestReplyRetries(t *testing.T) {
+	var r replyRetries
+	var waits []time.Duration
+	for {
+		wait, again := r.failed(errors.New("connection refused"))
+		if !again {
+			break
+		}
+		waits = append(waits, wait)
+	}
+	if len(waits) != maxReplyFailures-1 || waits[0] != acceptRetryMin || waits[1] != 2*acceptRetryMin || waits[len(waits)-1] != acceptRetryMax {
+		t.Fatalf("pauses = %v", waits)
+	}
+	var fresh replyRetries
+	if _, again := fresh.failed(net.ErrClosed); again {
+		t.Fatal("a closed socket was read again")
+	}
+}
+
+// An exit that does not answer is logged once when it stops answering, not once per connection, whatever the text of each
+// failure; it is logged again only after it answered in between.
+func TestAnUnreachableExitIsLoggedOnce(t *testing.T) {
+	echo := tcpEcho(t, "tcp4", "127.0.0.1:0")
+	var calls atomic.Int32
+	h := &countingHandler{}
+	s := New()
+	s.SetLogger(slog.New(h))
+	s.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		switch calls.Add(1) {
+		case 1, 3, 5:
+			return nil, errors.New("connection refused")
+		case 2:
+			return nil, errors.New("no route to host")
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, echo.Addr().String())
+	}
+	defer s.Close()
+	at := start(t, s, Forward{ID: "rly_a", Network: "tcp", Port: 1, To: netip.MustParseAddrPort("127.0.0.1:9"), Address: "127.0.0.1:0"})
+	for range 3 {
+		refused(t, dial(t, at["rly_a"]))
+	}
+	if n := h.warnings.Load(); n != 1 {
+		t.Fatalf("%d warnings for three failed dials", n)
+	}
+	roundTrip(t, dial(t, at["rly_a"]), "back")
+	refused(t, dial(t, at["rly_a"]))
+	if n := h.warnings.Load(); n != 2 {
+		t.Fatalf("%d warnings after the exit answered and failed again, want 2", n)
+	}
+	if c := running(t, s, "rly_a").counters(); c.DialFailed != 4 {
+		t.Fatalf("counters = %+v, want 4 failed dials", c)
 	}
 }
