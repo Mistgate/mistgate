@@ -508,6 +508,7 @@ describe("the editors under a server's row", () => {
     await menuItem(rowOf("VLESS · TCP"), "Address family…");
     const leg = document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
     expect(leg.querySelector("[data-testid=relay-leg-fam-6]")?.textContent).toContain("no address · IPv6 · de1 has no IPv6 address");
+    expect(leg.querySelector("[data-testid=relay-leg-fam-6] button")).toBeNull(); // nothing to probe
     expect(leg.querySelector("[data-testid=relay-leg-fam-4]")?.textContent).toContain("does not pass · IPv4 · refused");
     expect(buttonIn(leg, "Switch to IPv6")).toBeUndefined();
   });

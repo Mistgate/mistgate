@@ -213,7 +213,7 @@ export function LegEditor({ r, onClose }: { r: RelayMsg; onClose: () => void }) 
       <div>
         {(["4", "6"] as const).map((f) => (
           <FamilyLine key={f} fam={f} s={stages[f]} checking={f === other && checking} exit={r.exitNodeName} ago={ago}>
-            {f === other && !checking && (
+            {f === other && !checking && stages[f]?.code !== "no_ipv6_address" && (
               <Button size="sm" className="ms-auto" onClick={() => void checkOther()}>
                 {t("nw.leg.fam.check")}
               </Button>
