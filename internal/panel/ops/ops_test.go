@@ -464,6 +464,49 @@ func TestMetricsScrapesReuseSettingsWithTheBody(t *testing.T) {
 	}
 }
 
+// fakeNode answers GetNodeRuntime with two inbounds of one node: one with a certificate, one without. The address in LastError
+// must not reach the metrics.
+type fakeNode struct {
+	adminv1connect.UnimplementedNodeServiceHandler
+}
+
+func (fakeNode) GetNodeRuntime(context.Context, *connect.Request[adminv1.GetNodeRuntimeRequest]) (*connect.Response[adminv1.GetNodeRuntimeResponse], error) {
+	return connect.NewResponse(&adminv1.GetNodeRuntimeResponse{Nodes: []*adminv1.NodeRuntime{{
+		NodeId: "nod_1", NodeName: "de1",
+		Inbounds: []*adminv1.InboundRuntime{
+			{InboundId: "inb_1", ProfileName: "Fast", Protocol: "hysteria2", CertNotAfterUnix: 1900000000, LastError: canaryAddr},
+			{InboundId: "inb_2", ProfileName: "Plain", Protocol: "vless"},
+		},
+	}}}), nil
+}
+
+func TestMetricsCertExpiry(t *testing.T) {
+	var nodeH http.Handler
+	e := newEnv(t, func(c *Config) {
+		_, nodeH = adminv1connect.NewNodeServiceHandler(fakeNode{})
+		c.Node = nodeH
+	})
+	ctx := context.Background()
+	on := true
+	r, err := e.cl.SetMetricsSettings(ctx, connect.NewRequest(&opsv1.SetMetricsSettingsRequest{Enabled: &on}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req.Header.Set("Authorization", "Bearer "+r.Msg.Token)
+	w := httptest.NewRecorder()
+	e.svc.MetricsHandler()(w, req)
+	body := w.Body.String()
+	for _, want := range []string{"# TYPE mistgate_cert_not_after_seconds gauge", `mistgate_cert_not_after_seconds{node="de1",profile="Fast"} 1.9e+09`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `profile="Plain"`) || strings.Contains(body, canaryAddr) {
+		t.Errorf("a certificate series for an inbound without one, or an address:\n%s", body)
+	}
+}
+
 func TestJournalExportMarksTruncation(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

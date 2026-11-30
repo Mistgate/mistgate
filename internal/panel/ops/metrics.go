@@ -283,6 +283,20 @@ func (s *Service) gather(ctx context.Context) []byte {
 			m.gauge("mistgate_relays", "Relays by state.", sorted(by, "state")...)
 		}
 	}
+	if s.cfg.Node != nil {
+		nc := adminv1connect.NewNodeServiceClient(client(s.cfg.Node), "http://panel.invalid")
+		if r, err := nc.GetNodeRuntime(ctx, connect.NewRequest(&adminv1.GetNodeRuntimeRequest{})); err == nil {
+			var certs []sample
+			for _, n := range r.Msg.GetNodes() {
+				for _, in := range n.GetInbounds() {
+					if t := in.GetCertNotAfterUnix(); t > 0 {
+						certs = append(certs, sample{labels: lbl("node", n.GetNodeName()) + "," + lbl("profile", in.GetProfileName()), v: float64(t)})
+					}
+				}
+			}
+			m.gauge("mistgate_cert_not_after_seconds", "Unix time the certificate of an inbound expires, by node and profile.", certs...)
+		}
+	}
 	return m.bytes()
 }
 

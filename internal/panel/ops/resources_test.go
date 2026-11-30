@@ -197,10 +197,11 @@ func TestMetricsCarryThePanelProcess(t *testing.T) {
 	if runtime.GOOS == "linux" && !strings.Contains(body, "\nprocess_resident_memory_bytes ") {
 		t.Errorf("no resident memory on Linux:\n%s", body)
 	}
-	// Whether node names may appear in /metrics is under review: no series beyond the three that had them.
+	// Node names are labels only on the per-node series and on the certificate expiry (node and profile), nowhere else.
 	for _, line := range strings.Split(body, "\n") {
 		if strings.Contains(line, `node="`) && !strings.HasPrefix(line, "mistgate_node_down_bps{") && !strings.HasPrefix(line, "mistgate_node_up_bps{") &&
-			!strings.HasPrefix(line, "mistgate_node_cpu_percent{") {
+			!strings.HasPrefix(line, "mistgate_node_cpu_percent{") &&
+			!strings.HasPrefix(line, "mistgate_cert_not_after_seconds{") {
 			t.Errorf("a new node-labelled series: %s", line)
 		}
 	}
