@@ -1166,7 +1166,10 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 		c.f.log.Warn("record apply time", "code", "apply_time_failed", "node", tr.state.NodeID, "err", err)
 	}
 	c.f.recordBridgeReports(ctx, tr.state.NodeID, r.Bridges, now)
-	c.relaysApplied(ctx, tr.state.NodeID, r, len(in) > 0, inboundStateChanged, now)
+	// A report of a revision the panel has since replaced speaks of forwards that may be gone or changed: it must not overwrite
+	// what the newer state set (a forward left out, a leg moved and pending).
+	current := tr.state.SentRevision == 0 || r.Revision == tr.state.SentRevision
+	c.relaysApplied(ctx, tr.state.NodeID, r, current, len(in) > 0, inboundStateChanged, now)
 	return nil
 }
 

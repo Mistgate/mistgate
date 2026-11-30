@@ -77,13 +77,14 @@ func (f *Fleet) relayForwards(ctx context.Context, n store.NodeRow, caps []strin
 
 // relayWithheld is a forward left out of the entry's desired state: its row says why (failed, the code as its error), or it would
 // go on showing what the agent reported for the forward it had before, and no subscription offers a relay that is not active. The
-// agent's next report of the forward, once it is sent one, replaces the row.
+// agent's next report of the forward, once it is sent one, replaces the row; a row changed since this build read it is left
+// alone (a build that raced the owner's change must not undo it).
 func (f *Fleet) relayWithheld(ctx context.Context, entryID string, l store.RelayLink, code string) {
 	if l.State == "failed" && l.LastError == code {
 		return
 	}
 	f.log.Warn("relay: the forward is left out", "code", "relay_forward_withheld", "relay", l.ID, "reason", code)
-	if err := f.st.RelaysApplied(ctx, entryID, []store.RelayApplied{{ID: l.ID, Error: code}}, f.now()); err != nil {
+	if err := f.st.RelayWithheld(ctx, l.ID, entryID, code, l.UpdatedAt, f.now()); err != nil {
 		f.log.Warn("relay: record a forward left out", "code", "relay_withheld_store_failed", "relay", l.ID, "err", err)
 	}
 }
@@ -104,8 +105,8 @@ func inboundRunStateChanged(previous []store.FleetInboundRow, applied []store.In
 	return false
 }
 
-func (c *SessionCore) relaysApplied(ctx context.Context, nodeID string, r *agentv1.ApplyResult, inboundsReported, inboundStateChanged bool, now time.Time) {
-	if len(r.Relays) > 0 {
+func (c *SessionCore) relaysApplied(ctx context.Context, nodeID string, r *agentv1.ApplyResult, current, inboundsReported, inboundStateChanged bool, now time.Time) {
+	if current && len(r.Relays) > 0 {
 		rs := make([]store.RelayApplied, 0, len(r.Relays))
 		for _, x := range r.Relays {
 			rs = append(rs, store.RelayApplied{ID: x.RelayId, OK: x.Ok, Error: x.Error, ToIP: x.ToIp})

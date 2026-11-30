@@ -122,7 +122,8 @@ func (f *Fleet) bridgeDesired(ctx context.Context, n store.NodeRow, caps []strin
 		}
 		host, ok := entry.Addrs(doctors).LegHost(family)
 		if !ok {
-			f.log.Warn("relay: the entry has no address on the bridge's leg", "code", "relay_bridge_no_address", "relay", l.ID, "family", family)
+			// every build of the exit's state passes here: the reverse reach check tells the owner (no_ipv6_address)
+			f.log.Debug("relay: the entry has no address on the bridge's leg", "code", "relay_bridge_no_address", "relay", l.ID, "family", family)
 			continue
 		}
 		if _, ok := dials[entry.ID]; !ok && len(dials) >= bridgeMaxDials {

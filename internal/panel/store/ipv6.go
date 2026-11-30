@@ -44,15 +44,16 @@ func DoctorIPv6(row *DoctorRow) IPv6Doctor {
 		return IPv6Doctor{State: IPv6Unknown}
 	}
 	p := row.Params
+	d := IPv6Doctor{State: IPv6OK, Iface: p["iface"]}
 	switch {
 	case p["ipv6"] == "no":
 		return IPv6Doctor{State: IPv6None}
 	case p["ipv6"] == "yes" && p["connect"] == "failed":
-		return IPv6Doctor{State: IPv6Broken}
+		// The node still holds its addresses (a relay leg may point at them); only its outbound connect failed.
+		d.State = IPv6Broken
 	case p["ipv6"] != "yes" || p["connect"] != "ok":
 		return IPv6Doctor{State: IPv6Unknown}
 	}
-	d := IPv6Doctor{State: IPv6OK, Iface: p["iface"]}
 	d.Src, _ = UsableIPv6(p["src"])
 	for _, x := range strings.Split(p["addrs"], ",") {
 		pfx, err := netip.ParsePrefix(strings.TrimSpace(x))

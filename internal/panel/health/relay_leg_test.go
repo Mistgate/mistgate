@@ -6,6 +6,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -50,5 +51,31 @@ func TestRelayOnAnIPv6LegKeepsItsEvidence(t *testing.T) {
 	}
 	if got == nil || got.Check == nil || got.Monitor == nil {
 		t.Fatalf("the access module keys the relay otherwise than the health round: %+v", got)
+	}
+}
+
+// A relay leg on IPv6 to an exit without an IPv6 entry points at the address its doctor names: when that address changes the
+// fleet builds the desired states again, and a report that changes nothing does not.
+func TestIPv6LegFollowsTheDoctorsAddress(t *testing.T) {
+	c := newCountryEnv(t)
+	fx := newCountryRelayFixture(t, c)
+	if err := c.st.CreateRelay(c.ctx, store.Relay{ID: "rly_v6", InboundID: fx.vless, ViaNodeID: "msk1", Network: "tcp", Port: 30443, Leg: store.RelayLegIPv6}, c.clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	report := func(addrs string) {
+		c.s.DoctorReport(c.ctx, "de1", &agentv1.DoctorReport{Results: []*agentv1.DoctorResult{{Id: "ipv6", Status: agentv1.DoctorStatus_DOCTOR_STATUS_OK,
+			Params: map[string]string{"ipv6": "yes", "connect": "ok", "addrs": addrs}}}})
+	}
+	report("2001:db8::7/64")
+	if n := c.fl.stateChanged.Load(); n != 1 {
+		t.Fatalf("a first address: %d state changes, want 1", n)
+	}
+	report("2001:db8::7/64")
+	if n := c.fl.stateChanged.Load(); n != 1 {
+		t.Fatalf("the same address again: %d state changes, want still 1", n)
+	}
+	report("2001:db8::8/64")
+	if n := c.fl.stateChanged.Load(); n != 2 {
+		t.Fatalf("a moved address: %d state changes, want 2", n)
 	}
 }

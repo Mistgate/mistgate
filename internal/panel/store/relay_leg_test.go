@@ -42,26 +42,18 @@ func TestRelayLegStore(t *testing.T) {
 	relayFixture(t, st)
 	ctx := context.Background()
 	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
-	activeLeg := func(id string) string {
-		t.Helper()
-		var v string
-		if err := st.R.QueryRowContext(ctx, `SELECT active_leg FROM relay WHERE id = ?`, id).Scan(&v); err != nil {
-			t.Fatal(err)
-		}
-		return v
-	}
 
 	if err := st.CreateRelay(ctx, Relay{ID: "rly_a", InboundID: "inb_de1_hy", ViaNodeID: "nod_fi1", Network: "udp", Port: 8443}, now); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, "rly_a"); l.Leg != RelayLegAuto || l.ActiveFamily() != RelayFamily4 || activeLeg("rly_a") != RelayFamily4 {
-		t.Fatalf("a new relay = leg %q, family %q, column %q; want auto on IPv4", l.Leg, l.ActiveFamily(), activeLeg("rly_a"))
+	if l := mustRelay(t, st, "rly_a"); l.Leg != RelayLegAuto || l.ActiveFamily() != RelayFamily4 {
+		t.Fatalf("a new relay = leg %q, family %q; want auto on IPv4", l.Leg, l.ActiveFamily())
 	}
 	if err := st.CreateRelay(ctx, Relay{ID: "rly_b", InboundID: "inb_nl1_hy", ViaNodeID: "nod_fi1", Network: "udp", Port: 9443, Leg: RelayLegIPv6}, now); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, "rly_b"); l.ActiveFamily() != RelayFamily6 || activeLeg("rly_b") != RelayFamily6 {
-		t.Fatalf("a relay made on IPv6 = family %q, column %q", l.ActiveFamily(), activeLeg("rly_b"))
+	if l := mustRelay(t, st, "rly_b"); l.ActiveFamily() != RelayFamily6 {
+		t.Fatalf("a relay made on IPv6 = family %q", l.ActiveFamily())
 	}
 
 	on, v4 := true, RelayLegIPv4
@@ -81,7 +73,40 @@ func TestRelayLegStore(t *testing.T) {
 	if err := st.UpdateRelay(ctx, "rly_a", RelayPatch{Leg: &v6}, now.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, "rly_a"); l.ActiveFamily() != RelayFamily6 || activeLeg("rly_a") != RelayFamily6 || l.State != "pending" || l.ToIP != "" || !l.Enabled {
-		t.Fatalf("a leg moved to IPv6 = family %q, column %q, state %q, to %q, on %v", l.ActiveFamily(), activeLeg("rly_a"), l.State, l.ToIP, l.Enabled)
+	if l := mustRelay(t, st, "rly_a"); l.ActiveFamily() != RelayFamily6 || l.State != "pending" || l.ToIP != "" || !l.Enabled {
+		t.Fatalf("a leg moved to IPv6 = family %q, state %q, to %q, on %v", l.ActiveFamily(), l.State, l.ToIP, l.Enabled)
+	}
+}
+
+// A forward the panel leaves out marks its relay failed, unless the relay changed since the build read it: a build that raced
+// the owner's change must not undo it.
+func TestRelayWithheldLeavesANewerChange(t *testing.T) {
+	st := openTemp(t)
+	relayFixture(t, st)
+	ctx := context.Background()
+	now := time.Date(2026, 10, 28, 12, 0, 0, 0, time.UTC)
+	if err := st.CreateRelay(ctx, Relay{ID: "rly_a", InboundID: "inb_de1_hy", ViaNodeID: "nod_fi1", Network: "udp", Port: 8443, Leg: RelayLegIPv6}, now); err != nil {
+		t.Fatal(err)
+	}
+	on, v4 := true, RelayLegIPv4
+	if err := st.UpdateRelay(ctx, "rly_a", RelayPatch{Enabled: &on}, now); err != nil {
+		t.Fatal(err)
+	}
+	read := mustRelay(t, st, "rly_a")
+	if err := st.UpdateRelay(ctx, "rly_a", RelayPatch{Leg: &v4}, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RelayWithheld(ctx, "rly_a", "nod_fi1", "agent_old", read.UpdatedAt, now.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if l := mustRelay(t, st, "rly_a"); l.State != "pending" {
+		t.Fatalf("a stale build overwrote the owner's change: state %q, error %q", l.State, l.LastError)
+	}
+	read = mustRelay(t, st, "rly_a")
+	if err := st.RelayWithheld(ctx, "rly_a", "nod_fi1", "agent_old", read.UpdatedAt, now.Add(3*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if l := mustRelay(t, st, "rly_a"); l.State != "failed" || l.LastError != "agent_old" {
+		t.Fatalf("a forward left out: state %q, error %q", l.State, l.LastError)
 	}
 }

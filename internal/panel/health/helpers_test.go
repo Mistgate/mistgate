@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -63,8 +64,9 @@ type fakeFleet struct {
 	relayCheck func(ctx context.Context, relayID string, stages ...string) (store.RelayCheck, error)
 	relayCalls []string
 	// relayStages is the stages each of those calls named (none = the default pair).
-	relayStages [][]string
-	online      map[string]int
+	relayStages  [][]string
+	online       map[string]int
+	stateChanged atomic.Int32
 }
 
 func (f *fakeFleet) OnlineByInbound(context.Context) map[string]int {
@@ -72,6 +74,8 @@ func (f *fakeFleet) OnlineByInbound(context.Context) map[string]int {
 	defer f.mu.Unlock()
 	return f.online
 }
+
+func (f *fakeFleet) StateChanged() { f.stateChanged.Add(1) }
 
 func (f *fakeFleet) set(node string, l liveState) {
 	f.mu.Lock()

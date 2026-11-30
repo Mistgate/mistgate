@@ -208,9 +208,9 @@ func (s *Store) CreateRelay(ctx context.Context, r Relay, now time.Time) error {
 	_, err := s.batch(ctx,
 		guard(`EXISTS (SELECT 1 FROM inbound i JOIN node x ON x.id = i.node_id JOIN node e ON e.id = ?2
 			WHERE i.id = ?1 AND x.state <> 'retired' AND e.state <> 'retired' AND x.id <> e.id)`, r.InboundID, r.ViaNodeID),
-		Stmt{Query: `INSERT INTO relay (id, inbound_id, via_node_id, network, port, enabled, state, check_json, mode, leg, active_leg, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 0, 'pending', '{}', COALESCE(NULLIF(?, ''), 'auto'), COALESCE(NULLIF(?, ''), 'auto'), ?, ?, ?)`,
-			Args: []any{r.ID, r.InboundID, r.ViaNodeID, r.Network, int64(r.Port), r.Mode, r.Leg, r.ActiveFamily(), unix(now), unix(now)}},
+		Stmt{Query: `INSERT INTO relay (id, inbound_id, via_node_id, network, port, enabled, state, check_json, mode, leg, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 0, 'pending', '{}', COALESCE(NULLIF(?, ''), 'auto'), COALESCE(NULLIF(?, ''), 'auto'), ?, ?)`,
+			Args: []any{r.ID, r.InboundID, r.ViaNodeID, r.Network, int64(r.Port), r.Mode, r.Leg, unix(now), unix(now)}},
 	)
 	switch {
 	case errors.Is(err, errGuard):
@@ -246,7 +246,7 @@ func (s *Store) UpdateRelay(ctx context.Context, id string, p RelayPatch, now ti
 		set, args = append(set, `mode = ?`), append(args, *p.Mode)
 	}
 	if p.Leg != nil {
-		set, args = append(set, `leg = ?`, `active_leg = ?`), append(args, *p.Leg, Relay{Leg: *p.Leg}.ActiveFamily())
+		set, args = append(set, `leg = ?`), append(args, *p.Leg)
 	}
 	switch {
 	case p.Enabled != nil || p.Port != nil:
@@ -254,7 +254,10 @@ func (s *Store) UpdateRelay(ctx context.Context, id string, p RelayPatch, now ti
 	case p.Leg != nil:
 		// A leg on the other family is another forward, which the agent has not reported on yet. Every expression of a SET reads
 		// the row as it was before the update (SQLite and D1).
-		moved := `active_leg <> '` + Relay{Leg: *p.Leg}.ActiveFamily() + `'`
+		moved := `leg = 'ipv6'` // only RelayLegIPv6 is the other family (ActiveFamily)
+		if *p.Leg == RelayLegIPv6 {
+			moved = `leg <> 'ipv6'`
+		}
 		set = append(set, `state = CASE WHEN `+moved+` THEN 'pending' ELSE state END`,
 			`last_error = CASE WHEN `+moved+` THEN '' ELSE last_error END`,
 			`to_ip = CASE WHEN `+moved+` THEN '' ELSE to_ip END`,
@@ -314,5 +317,13 @@ func (s *Store) RelaysApplied(ctx context.Context, nodeID string, rs []RelayAppl
 			Args: []any{state, msg, Clip(r.ToIP, 64), unix(now), unix(now), r.ID, nodeID}})
 	}
 	_, err := s.batch(ctx, stmts...)
+	return err
+}
+
+// RelayWithheld marks a switched-on relay failed with code because the panel did not send its forward, unless the row changed
+// since it was read with updatedAt: what the owner or the agent wrote since stands.
+func (s *Store) RelayWithheld(ctx context.Context, id, nodeID, code string, updatedAt, now time.Time) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE relay SET state = 'failed', last_error = ?, to_ip = '', applied_at = ?, updated_at = ?
+		WHERE id = ? AND via_node_id = ? AND enabled = 1 AND updated_at = ?`, Clip(code, 512), unix(now), unix(now), id, nodeID, unix(updatedAt))
 	return err
 }

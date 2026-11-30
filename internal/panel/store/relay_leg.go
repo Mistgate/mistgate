@@ -27,7 +27,7 @@ func ValidRelayLeg(s string) bool {
 }
 
 // ActiveFamily is the family of the relay's leg: "6" when the owner pinned IPv6, else "4". "auto" is IPv4 until the panel can
-// move a leg by itself; the active_leg column is written with the same value for whoever reads the table.
+// move a leg by itself.
 func (r Relay) ActiveFamily() string {
 	if r.Leg == RelayLegIPv6 {
 		return RelayFamily6
