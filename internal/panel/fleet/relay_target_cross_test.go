@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/agentcap"
 	accesssvc "github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
@@ -32,16 +33,22 @@ func TestRelayTargetAgreesAcrossFleetHealthAndAccess(t *testing.T) {
 		{"ipv6_leg", addrExit, 0, 0, 8443, "2001:db8::7"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			x := newCheckEnv(t, "entry", "exit", "s1")
+			host, x := tc.address, (*checkEnv)(nil)
+			if tc.ipv6Leg == "" {
+				x = newCheckEnv(t, "entry", "exit", "s1")
+			} else { // an entry that carries the IPv6 leg in userspace, or the forward is withheld and the path fails
+				x = newCheckEnv(t, "exit", "s1")
+				x.ec, x.em, _ = connectCaps(x.entry, "entry", agentcap.RelayForward, agentcap.RelayForwardV6, agentcap.UDPCheck, agentcap.TCPCheck)
+				host = tc.ipv6Leg
+			}
 			x.exec(`UPDATE node SET address = ?, ipv6_entry = ? WHERE id = ?`, tc.address, tc.ipv6Leg, x.exit.nodeID)
 			x.exec(`UPDATE inbound SET port_override = NULLIF(?, 0), public_port = ?, tls_server_name_override = 'front.example.com' WHERE id = 'inb_vless'`, tc.override, tc.public)
-			x.tcpRelay(true)
-			host := tc.address
+			x.tcpRelay(false)
 			if tc.ipv6Leg != "" {
 				leg := store.RelayLegIPv6
 				x.setRelay("rly_t", store.RelayPatch{Leg: &leg})
-				host = tc.ipv6Leg
 			}
+			x.live("rly_t")
 
 			// the real check, as the owner's check of the relay runs it
 			res := x.start("rly_t")
