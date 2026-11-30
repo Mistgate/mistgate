@@ -23,6 +23,8 @@ const (
 	silentMinSamples      = 30              // host-metric batches a node sent in each window hour: statistics were flowing
 	silentMinBaseline     = 5               // devices the server served before; fewer and it is not judged
 	silentMinBaseHours    = 3               // a device is in the baseline when the server served it in this many different hours of it
+	silentMainShare       = 3               // a device is in the baseline when the server has at least 1/this of its hours (a shelter is not its home)
+	silentGoneAfter       = 24 * silentHour // a device that has lived on another server this long longer than on this one left for good
 	silentMinMoved        = 3               // silent: devices that went to other servers
 	silentMinPeople       = 2               // silent: of at least this many people
 	silentStayedSilent    = 4               // silent: stayed*4 <= moved
@@ -84,8 +86,11 @@ type silentServer struct {
 type silentDev struct {
 	User               string
 	LastBefore, Hours  int64
+	Total              int64 // its hours on every server and key, this one's among them
 	DirectH1, DirectH2 bool
 	ElseH1, ElseH2     bool
+	Home               bool // it is served now by a server it used before this one: this one was a shelter
+	Gone               bool // it is served now by a server it used a day later than this one: it left long ago
 }
 
 // silentCase is everything judgeSilent needs for one server.
@@ -104,6 +109,8 @@ type silentResult struct {
 	State, Reason, Variant string
 	Baseline, Moved        int
 	People, Stayed         int
+	Known                  int  // devices with a last service after since and enough hours, before the shelter and gone filters
+	Empty                  bool // the server served at most silentHoldMax devices in each of h1 and h2, whatever the baseline
 	Since                  int64
 	Ports                  []uint16
 }
@@ -140,7 +147,14 @@ func judgeSilent(c silentCase) silentResult {
 			lastServed = max(lastServed, c.H2)
 		}
 		if d.LastBefore < c.Since || d.Hours < silentMinBaseHours {
-			continue // not in the baseline: never served before (0), only before the server last changed, or just a visitor
+			continue // not known here: never served before (0), only before the server last changed, or just a visitor
+		}
+		r.Known++
+		if d.Hours*silentMainShare < d.Total {
+			continue // a server the device uses now and then, not its own
+		}
+		if !d.DirectH1 && !d.DirectH2 && (d.Home || d.Gone) {
+			continue // not served here now, and not news: it went back home, or left for another server long ago
 		}
 		r.Baseline++
 		lastServed = max(lastServed, d.LastBefore)
@@ -153,6 +167,7 @@ func judgeSilent(c silentCase) silentResult {
 		}
 	}
 	r.People = len(people)
+	r.Empty = servedH1 <= silentHoldMax && servedH2 <= silentHoldMax
 	if lastServed > 0 {
 		r.Since = lastServed + silentHour
 	}
@@ -160,17 +175,17 @@ func judgeSilent(c silentCase) silentResult {
 	// An open alert holds while the server stays empty, whatever is left of the baseline; people coming back close it.
 	if c.Open {
 		if servedH2 > silentHoldMax {
-			return silentResult{silentServer: c.silentServer, State: silentOK}
+			return okResult(r)
 		}
 		r.State, r.Reason = silentSilent, reasonHeld
 		r.Variant = variantOf(c)
 		return r
 	}
 	if r.Baseline < silentMinBaseline {
-		return silentResult{silentServer: c.silentServer, State: silentNotJudged, Reason: reasonFewDevices, Baseline: r.Baseline}
+		return silentResult{silentServer: c.silentServer, State: silentNotJudged, Reason: reasonFewDevices, Baseline: r.Baseline, Known: r.Known, Empty: r.Empty}
 	}
 
-	emptyH1, emptyH2 := servedH1 <= silentHoldMax, servedH2 <= silentHoldMax
+	emptyH1, emptyH2 := servedH1 <= silentHoldMax, servedH2 <= silentHoldMax // r.Empty is both
 	core := r.Moved >= silentMinMoved && r.People >= silentMinPeople && r.Stayed*silentStayedSilent <= r.Moved
 	switch {
 	case core && emptyH1 && emptyH2 && (c.OthersServed || c.OnlyServer):
@@ -190,10 +205,15 @@ func judgeSilent(c silentCase) silentResult {
 			r.Reason = reasonPartial
 		}
 	default:
-		return silentResult{silentServer: c.silentServer, State: silentOK}
+		return okResult(r)
 	}
 	r.Variant = variantOf(c)
 	return r
+}
+
+// okResult is a verdict of no concern: it keeps only what the profile rule reads.
+func okResult(r silentResult) silentResult {
+	return silentResult{silentServer: r.silentServer, State: silentOK, Known: r.Known, Empty: r.Empty}
 }
 
 func notJudged(r silentResult, reason string) silentResult {
@@ -215,27 +235,36 @@ func variantOf(c silentCase) string {
 	return ""
 }
 
-// applyProfileRule demotes a profile that is silent on every node where it was judged, and on at least two: that is the owner
-// changing what a group gets, which no timestamp shows, not a blocked port. The findings stay as suspect/profile_everywhere.
+// applyProfileRule demotes a profile that every node where it counts has quiet or emptied, and at least two nodes: that is the owner
+// changing what a group gets, which no timestamp shows, not a blocked port. The servers hit are counted, not only the silent ones:
+// the emptying is at the same hour everywhere but the thresholds of silent are crossed at different hours, and the baselines burn out
+// after two or three days so the neighbours drop to few_devices and the last one alone would open. A server counts when it was
+// judged, or had enough known devices for the filters to have left it too few. It is hit when it is quiet (a held finding is) or empty; a held
+// finding is never demoted (the owner closes an alert he opened himself by changing the profile). The rest stay as
+// suspect/profile_everywhere.
 func applyProfileRule(rs []silentResult) {
-	type tally struct{ judged, quiet int }
+	type tally struct {
+		counted, hit int
+		nodes        map[string]bool
+	}
 	byProfile := map[string]*tally{}
 	for _, r := range rs {
-		if r.State == silentNotJudged || r.State == "" {
+		if !(r.State != silentNotJudged && r.State != "") && !(r.Reason == reasonFewDevices && r.Known >= silentMinBaseline) {
 			continue
 		}
 		t := byProfile[r.ProfileID]
 		if t == nil {
-			t = &tally{}
+			t = &tally{nodes: map[string]bool{}}
 			byProfile[r.ProfileID] = t
 		}
-		t.judged++
-		if r.quiet() {
-			t.quiet++
+		t.counted++
+		t.nodes[r.NodeID] = true
+		if r.quiet() || r.Empty { // a held finding is silent, so quiet
+			t.hit++
 		}
 	}
 	for i, r := range rs {
-		if t := byProfile[r.ProfileID]; r.quiet() && t.quiet >= silentMinProfileNodes && t.quiet == t.judged {
+		if t := byProfile[r.ProfileID]; t != nil && r.quiet() && r.Reason != reasonHeld && len(t.nodes) >= silentMinProfileNodes && t.hit == t.counted {
 			rs[i].State, rs[i].Reason = silentSuspect, reasonProfileAll
 		}
 	}
@@ -370,13 +399,26 @@ func (x *silentIndex) caseOf(s silentServer) silentCase {
 	}
 	for _, id := range x.direct[k] {
 		var d silentDev
+		var first int64
 		for _, row := range x.byDevice[id] {
 			d.User = row.UserID
-			if row.NodeID == s.NodeID && row.InboundID == s.InboundID && row.Direct {
-				d.LastBefore, d.Hours, d.DirectH1, d.DirectH2 = row.LastBefore, row.Hours, row.InH1, row.InH2
-			} else {
-				d.ElseH1, d.ElseH2 = d.ElseH1 || row.InH1, d.ElseH2 || row.InH2
+			d.Total += row.Hours
+			if row.NodeID == s.NodeID && row.InboundID == s.InboundID {
+				if row.Direct {
+					d.LastBefore, d.Hours, d.DirectH1, d.DirectH2, first = row.LastBefore, row.Hours, row.InH1, row.InH2, row.FirstBefore
+				} else { // a relay key of this very server
+					d.ElseH1, d.ElseH2 = d.ElseH1 || row.InH1, d.ElseH2 || row.InH2
+				}
+				continue
 			}
+			d.ElseH1, d.ElseH2 = d.ElseH1 || row.InH1, d.ElseH2 || row.InH2
+		}
+		for _, row := range x.byDevice[id] { // the servers that serve it now, against this one
+			if (row.NodeID == s.NodeID && row.InboundID == s.InboundID) || !(row.InH1 || row.InH2) {
+				continue
+			}
+			d.Home = d.Home || (row.FirstBefore > 0 && row.FirstBefore < first)
+			d.Gone = d.Gone || row.LastBefore >= d.LastBefore+silentGoneAfter
 		}
 		c.Devs = append(c.Devs, d)
 	}

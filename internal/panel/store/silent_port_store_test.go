@@ -119,8 +119,8 @@ func silentPortStoreProof(t *testing.T, st *Store) {
 		return a.NodeID+a.InboundID+a.DeviceID+fmt.Sprint(a.Direct) < b.NodeID+b.InboundID+b.DeviceID+fmt.Sprint(b.Direct)
 	})
 	wantDevices := []SilentDevice{
-		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp1", UserID: "usr_sp1", Direct: true, LastBefore: h1 - 2*hour, Hours: 2, InH1: true},
-		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp2", UserID: "usr_sp1", Direct: true, LastBefore: h1 - hour, Hours: 1, InH2: true},
+		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp1", UserID: "usr_sp1", Direct: true, LastBefore: h1 - 2*hour, FirstBefore: from + hour, Hours: 2, InH1: true},
+		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", DeviceID: "dev_sp2", UserID: "usr_sp1", Direct: true, LastBefore: h1 - hour, FirstBefore: h1 - hour, Hours: 1, InH2: true},
 		{NodeID: "nod_sp_b", InboundID: "inb_sp_b", DeviceID: "dev_sp3", UserID: "usr_sp2", Direct: false, LastBefore: 0, InH1: true, InH2: true},
 		{NodeID: "nod_sp_b", InboundID: "inb_sp_b", DeviceID: "dev_sp3", UserID: "usr_sp2", Direct: true, LastBefore: 0, InH2: true},
 	}

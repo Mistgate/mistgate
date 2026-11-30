@@ -34,6 +34,9 @@ type scenario struct {
 	startedBefore int64                             // the servers were made this long before the model starts
 	roam          float64                           // the share of an auto app's online hours spent on a server that is not its own
 	devices       int                               // how many devices the fleet has (40 unless the test needs more people per server)
+	twoHome       float64                           // the share of auto apps that split their hours 60/40 between two servers
+	skipDays      bool                              // 40% of the devices stay off the network on half of the days
+	absent        map[int]bool                      // servers the profile does not have on that node: nobody is on them
 }
 
 type simWorld struct {
@@ -58,16 +61,37 @@ func (w *simWorld) user(dev int) int { return dev / 2 }
 
 func (w *simWorld) auto(dev int) bool { return dev%5 < 4 } // 80% choose a server by themselves
 
+func (w *simWorld) profileOf(server int) int { return server % simSlots }
+
+// off is a server nobody roams to, falls back to or has as a home but the few that the small server keeps.
+func (w *simWorld) off(server int) bool { return server == w.sc.smallServer || w.sc.absent[server] }
+
+// pool are the servers that devices have as their home, in order: the first eight (the ninth only gets visitors), or with a small
+// server every server but that one, less the absent ones.
+func (w *simWorld) pool() []int {
+	var out []int
+	for s := range simServers {
+		if w.sc.absent[s] || s == w.sc.smallServer || (s == simServers-1 && (w.sc.smallServer < 0 || w.sc.smallServer == s)) {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func (w *simWorld) homeIndex(dev int) int { return dev % len(w.pool()) }
+
 func (w *simWorld) home(dev int) int {
 	if w.sc.smallServer >= 0 && dev%13 == 0 {
 		return w.sc.smallServer // devices 0, 13, 26, 39: four, but baseline needs five
 	}
-	h := dev % (simServers - 1)
-	if w.sc.smallServer >= 0 && h >= w.sc.smallServer {
-		h++
-	}
-	return h
+	return w.pool()[w.homeIndex(dev)]
 }
+
+// twoHomed apps use a second server for 40% of their online hours.
+func (w *simWorld) twoHomed(dev int) bool { return w.auto(dev) && w.roll(dev, 0, 77) < w.sc.twoHome }
+
+func (w *simWorld) second(dev int) int { a := w.pool(); return a[(w.homeIndex(dev)+4)%len(a)] }
 
 func (w *simWorld) online(dev int, hour int64) bool {
 	hod := (hour / simHour) % 24
@@ -82,6 +106,9 @@ func (w *simWorld) online(dev int, hour int64) bool {
 	case hod < 23:
 		p = 0.75
 	}
+	if w.sc.skipDays && w.roll(dev, 0, 78) < 0.4 && w.roll(dev, hour/simDay, 79) < 0.5 {
+		return false
+	}
 	return w.roll(dev, hour, 1) < p
 }
 
@@ -91,10 +118,13 @@ func (w *simWorld) serve(dev int, hour int64) int {
 		return -1
 	}
 	pick := w.home(dev)
+	if w.twoHomed(dev) && w.roll(dev, hour, 3) < 0.4 {
+		pick = w.second(dev)
+	}
 	if w.auto(dev) && w.roll(dev, hour, 2) < w.sc.roam {
 		for k := 0; ; k++ { // a wandering app takes some other server
 			c := int(w.roll(dev, hour, uint64(10+k)) * simServers)
-			if c != pick && c != w.sc.smallServer {
+			if c != pick && !w.off(c) {
 				pick = c
 				break
 			}
@@ -109,7 +139,7 @@ func (w *simWorld) serve(dev int, hour int64) int {
 		}
 		for k := 1; k < simServers; k++ { // the app switches to the next server that answers
 			c := (pick + k) % simServers
-			if c != w.sc.smallServer && !w.unreachable(c, hour) {
+			if !w.off(c) && !w.unreachable(c, hour) {
 				return c
 			}
 		}
@@ -139,8 +169,8 @@ func (w *simWorld) input(now int64) (in store.SilentInput, h1, h2 int64) {
 	h1, h2 = silentWindow(now)
 	from := h1 - silentBaseHours*simHour
 	type acc struct {
-		last, n  int64
-		in1, in2 bool
+		last, first, n int64
+		in1, in2       bool
 	}
 	rows := map[[2]int]*acc{}
 	tries := map[int]int64{}
@@ -162,6 +192,9 @@ func (w *simWorld) input(now int64) (in store.SilentInput, h1, h2 int64) {
 				a.in2 = true
 			default:
 				a.last = h
+				if a.first == 0 {
+					a.first = h
+				}
 				a.n++
 			}
 			if h >= h1 {
@@ -177,7 +210,7 @@ func (w *simWorld) input(now int64) (in store.SilentInput, h1, h2 int64) {
 	for _, k := range keys {
 		a := rows[k]
 		in.Devices = append(in.Devices, store.SilentDevice{NodeID: nodeID(w.node(k[1])), InboundID: inbID(k[1]), DeviceID: devID(k[0]),
-			UserID: fmt.Sprintf("usr%d", w.user(k[0])), Direct: true, LastBefore: a.last, Hours: a.n, InH1: a.in1, InH2: a.in2})
+			UserID: fmt.Sprintf("usr%d", w.user(k[0])), Direct: true, LastBefore: a.last, FirstBefore: a.first, Hours: a.n, InH1: a.in1, InH2: a.in2})
 	}
 	for s := range simServers {
 		in.Tries = append(in.Tries, store.SilentTries{NodeID: nodeID(w.node(s)), InboundID: inbID(s), Tries: tries[s]})
@@ -240,13 +273,16 @@ func (w *simWorld) run(from, to int64) *simRun {
 		x := newSilentIndex(in, h1, h2)
 		var servers []silentServer
 		for s := range simServers {
+			if w.sc.absent[s] {
+				continue
+			}
 			node := nodeID(w.node(s))
 			last := int64(0)
 			if w.sc.connects != nil {
 				last = w.sc.connects(w.node(s), now)
 			}
-			servers = append(servers, silentServer{NodeID: node, InboundID: inbID(s), ProfileID: fmt.Sprintf("prf_%d", s%simSlots),
-				Profile: fmt.Sprintf("P%d", s%simSlots), Protocol: "hysteria2", Network: "udp", Port: uint16(443 + 1000*(s%simSlots)),
+			servers = append(servers, silentServer{NodeID: node, InboundID: inbID(s), ProfileID: fmt.Sprintf("prf_%d", w.profileOf(s)),
+				Profile: fmt.Sprintf("P%d", w.profileOf(s)), Protocol: "hysteria2", Network: "udp", Port: uint16(443 + 1000*w.profileOf(s)),
 				AgentLinks: true, Connected: true, LastConnected: last, TriesKnown: true,
 				Open: r.open[node+"/"+inbID(s)] || r.open[node+"/address"]})
 		}
@@ -324,17 +360,19 @@ func fmtAt(t int64) string {
 
 var simSeeds = []uint64{1, 2, 3, 4, 5}
 
-// Seven days without a block: nothing opens, whether or not apps wander to other servers, and the detector did judge servers (the
-// quiet is not a silence of the test).
+// Seven days without a block: nothing opens, whether or not apps wander to other servers or split their hours between two, and the
+// detector did judge servers (the quiet is not a silence of the test).
 func TestSilentScenarioQuietWeek(t *testing.T) {
-	for _, roam := range []float64{0, 0.01, 0.02, 0.05} {
-		for _, seed := range simSeeds {
-			r := newSim(seed, func(sc *scenario) { sc.roam = roam }).run(at(runFrom, 0, 10), at(runFrom+runDays, 0, 0))
-			if len(r.events) != 0 {
-				t.Errorf("roam %.2f seed %d: %d events in a quiet week: first %+v at %s", roam, seed, len(r.events), r.events[0].res, fmtAt(r.events[0].at))
-			}
-			if r.judged < 7*24*simServers/2 {
-				t.Errorf("roam %.2f seed %d: only %d verdicts were more than not_judged (reasons %v)", roam, seed, r.judged, r.reasons)
+	for _, twoHome := range []float64{0, 0.3} {
+		for _, roam := range []float64{0, 0.01, 0.02, 0.05} {
+			for _, seed := range simSeeds {
+				r := newSim(seed, func(sc *scenario) { sc.roam, sc.twoHome = roam, twoHome }).run(at(runFrom, 0, 10), at(runFrom+runDays, 0, 0))
+				if len(r.events) != 0 {
+					t.Errorf("two-home %.1f roam %.2f seed %d: %d events in a quiet week: first %+v at %s", twoHome, roam, seed, len(r.events), r.events[0].res, fmtAt(r.events[0].at))
+				}
+				if r.judged < 7*24*simServers/2 {
+					t.Errorf("two-home %.1f roam %.2f seed %d: only %d verdicts were more than not_judged (reasons %v)", twoHome, roam, seed, r.judged, r.reasons)
+				}
 			}
 		}
 	}
@@ -456,23 +494,27 @@ func TestSilentScenarioNodeUpdate(t *testing.T) {
 	}
 }
 
-// The whole address of a node stops answering: one alert for the address, none for its ports, and it closes when the block lifts. The
-// fleet has 120 devices here: with 40 a server has too few people for every port of the node to cross the thresholds in the same
-// hour. Only the node under test is judged: people who fled to the other nodes for the day stay in their baseline for 72 hours
-// and, with the regulars of a thin server offline at night, can make a false open there (the visitor effect of the report).
+// The whole address of a node stops answering: one alert for the address, none for its ports, none anywhere else in the fleet (the
+// people who fled to the other nodes for the day are not a baseline there), and it closes when the block lifts.
 func TestSilentScenarioAddressBlock(t *testing.T) {
-	for _, seed := range simSeeds {
-		w := newSim(seed, func(sc *scenario) {
-			sc.devices = 120
-			sc.blocked = func(s int, h int64) bool { return s/simSlots == 1 && h >= at(7, 12, 0) && h < at(7, 20, 0) }
-		})
-		r := w.run(at(runFrom, 0, 10), at(runFrom+runDays, 0, 0))
-		opens, closes := onNode(r.opens(""), "nod_1/"), onNode(r.closes(""), "nod_1/")
-		if len(opens) != 1 || opens[0].key != "nod_1/address" || len(opens[0].res.Ports) != simSlots || opens[0].at > at(7, 16, 10) {
-			t.Fatalf("seed %d: opens = %v, want one address alert with %d ports by 16:10", seed, describe(opens), simSlots)
-		}
-		if len(closes) != 1 || closes[0].key != "nod_1/address" || closes[0].at > at(7, 21, 10) {
-			t.Errorf("seed %d: closes = %v, want the address closed by 21:10", seed, describe(closes))
+	for _, devices := range []int{40, 120} {
+		for _, seed := range simSeeds {
+			w := newSim(seed, func(sc *scenario) {
+				sc.devices, sc.roam = devices, 0.05
+				sc.blocked = func(s int, h int64) bool { return s/simSlots == 1 && h >= at(7, 12, 0) && h < at(7, 20, 0) }
+			})
+			r := w.run(at(runFrom, 0, 10), at(11, 0, 0))
+			opens, closes := r.opens(""), r.closes("")
+			late := at(7, 15, 10) // 120 devices find it at 14:10 in every seed, 40 as late as 17:10: a thin node needs a busier hour for moved >= 3 on each port
+			if devices == 40 {
+				late = at(7, 17, 10)
+			}
+			if len(opens) != 1 || opens[0].key != "nod_1/address" || len(opens[0].res.Ports) != simSlots || opens[0].at > late {
+				t.Fatalf("%d devices seed %d: opens = %v, want one address alert with %d ports by %s and nothing else", devices, seed, describe(opens), simSlots, fmtAt(late))
+			}
+			if len(closes) != 1 || closes[0].key != "nod_1/address" || closes[0].at > at(7, 21, 10) {
+				t.Errorf("%d devices seed %d: closes = %v, want the address closed by 21:10", devices, seed, describe(closes))
+			}
 		}
 	}
 }
@@ -488,17 +530,145 @@ func onNode(es []simEvent, prefix string) []simEvent {
 }
 
 // The owner takes one profile away from the group: its servers on every node go empty at once, which changes no timestamp. It is
-// shown as suspect and never opens. Counted through the evening only: the next morning the servers cross the thresholds in different
-// hours, the first one is alone in being silent and opens (the staggering of the report); the rule judges the servers of one count.
+// shown as suspect and never opens, not at the hour the thresholds are crossed at different times on different nodes, and not once the
+// baselines burn out two or three days later (the run goes to day 12).
 func TestSilentScenarioProfileEverywhere(t *testing.T) {
-	for _, seed := range simSeeds {
-		w := newSim(seed, func(sc *scenario) {
-			sc.devices = 120 // with 40, one node's server crosses the thresholds an hour before the others and opens before the rule sees them all
-			sc.blocked = func(s int, h int64) bool { return s%simSlots == 0 && h >= at(7, 12, 0) }
-		})
-		r := w.run(at(runFrom, 0, 10), at(7, 22, 0))
-		if len(r.events) != 0 || r.reasons[reasonProfileAll] == 0 {
-			t.Fatalf("seed %d: events %v, profile_everywhere seen %d times", seed, describe(r.events), r.reasons[reasonProfileAll])
+	for _, devices := range []int{40, 120} {
+		for _, seed := range simSeeds {
+			w := newSim(seed, func(sc *scenario) {
+				sc.devices, sc.roam = devices, 0.05
+				sc.blocked = func(s int, h int64) bool { return s%simSlots == 0 && h >= at(7, 12, 0) }
+			})
+			r := w.run(at(runFrom, 0, 10), at(12, 0, 0))
+			if len(r.events) != 0 || r.reasons[reasonProfileAll] == 0 {
+				t.Fatalf("%d devices seed %d: events %v, profile_everywhere seen %d times", devices, seed, describe(r.events), r.reasons[reasonProfileAll])
+			}
+		}
+	}
+}
+
+// A node is shut for 8, 24 or 48 hours: its people take refuge on the other nodes, and for three days those servers have devices
+// that were not theirs, with hours and a recent last visit. None of that opens anything there. The residue that is left is pinned:
+// one open in 5 seeds at 120 devices and 48 hours (a day and a half after the node is let go, a server whose own people were offline
+// for the night), measured as 1 of 10 seeds in the model.
+func TestSilentScenarioRefugees(t *testing.T) {
+	for _, hours := range []int64{8, 24, 48} {
+		for _, devices := range []int{40, 120} {
+			var other []simEvent
+			for _, seed := range simSeeds {
+				w := newSim(seed, func(sc *scenario) {
+					sc.devices, sc.roam = devices, 0.05
+					sc.blocked = func(s int, h int64) bool {
+						return s/simSlots == 1 && h >= at(7, 12, 0) && h < at(7, 12, 0)+hours*simHour
+					}
+				})
+				r := w.run(at(runFrom, 0, 10), at(13, 0, 0))
+				other = append(append(other, onNode(r.opens(""), "nod_0/")...), onNode(r.opens(""), "nod_2/")...)
+			}
+			allowed := 0
+			if hours == 48 && devices == 120 {
+				allowed = 1
+			}
+			if len(other) > allowed {
+				t.Errorf("%d h, %d devices: %d opens on the other nodes, want at most %d: %v", hours, devices, len(other), allowed, describe(other))
+			}
+		}
+	}
+}
+
+// The same with apps that split their hours between two servers (30% of the auto ones): they stay the hardest case, and what is left
+// is pinned at what the model gives for these 5 seeds (40 devices: 0, 1 and 3 opens for 8, 24 and 48 hours; 120 devices: none).
+func TestSilentScenarioRefugeesTwoHome(t *testing.T) {
+	allowed := map[[2]int64]int{{40, 8}: 0, {40, 24}: 1, {40, 48}: 3}
+	for _, hours := range []int64{8, 24, 48} {
+		for _, devices := range []int{40, 120} {
+			var other []simEvent
+			for _, seed := range simSeeds {
+				w := newSim(seed, func(sc *scenario) {
+					sc.devices, sc.roam, sc.twoHome = devices, 0.05, 0.3
+					sc.blocked = func(s int, h int64) bool {
+						return s/simSlots == 1 && h >= at(7, 12, 0) && h < at(7, 12, 0)+hours*simHour
+					}
+				})
+				r := w.run(at(runFrom, 0, 10), at(13, 0, 0))
+				other = append(append(other, onNode(r.opens(""), "nod_0/")...), onNode(r.opens(""), "nod_2/")...)
+			}
+			if len(other) > allowed[[2]int64{int64(devices), hours}] {
+				t.Errorf("%d h, %d devices: %d opens on the other nodes, want at most %d: %v", hours, devices, len(other), allowed[[2]int64{int64(devices), hours}], describe(other))
+			}
+		}
+	}
+}
+
+// The day after the refuge, the port of the server that took the people in is really blocked: that one is found, in the usual time.
+func TestSilentScenarioRefugeBlocked(t *testing.T) {
+	const refuge = 6 // node 2, the first server of the next node over
+	for _, devices := range []int{40, 120} {
+		for _, seed := range simSeeds {
+			w := newSim(seed, func(sc *scenario) {
+				sc.devices, sc.roam = devices, 0.05
+				sc.blocked = func(s int, h int64) bool {
+					return (s/simSlots == 1 && h >= at(7, 12, 0) && h < at(7, 20, 0)) || (s == refuge && h >= at(8, 13, 0) && h < at(9, 9, 0))
+				}
+			})
+			r := w.run(at(runFrom, 0, 10), at(12, 0, 0))
+			var keys []string
+			for _, e := range r.opens("") {
+				keys = append(keys, e.key)
+			}
+			want := []string{"nod_1/address", "nod_2/inb_6"}
+			if len(keys) != 2 || keys[0] != want[0] || keys[1] != want[1] {
+				t.Fatalf("%d devices seed %d: opens = %v, want %v", devices, seed, describe(r.opens("")), want)
+			}
+			late := at(8, 16, 10) // 120 devices: 15:10 in every seed; 40 devices: as late as 19:10 (a thin server needs a busier window)
+			if devices == 40 {
+				late = at(8, 19, 10)
+			}
+			if o := r.opens("nod_2/inb_6")[0]; o.at < at(8, 14, 10) || o.at > late {
+				t.Errorf("%d devices seed %d: the refuge was found at %s, want between 14:10 and %s", devices, seed, fmtAt(o.at), fmtAt(late))
+			}
+		}
+	}
+}
+
+// Two nodes shut one after the other, the second as the first one is let go: an alert for each address and nothing else.
+func TestSilentScenarioTwoNodes(t *testing.T) {
+	for _, devices := range []int{40, 120} {
+		for _, seed := range simSeeds {
+			w := newSim(seed, func(sc *scenario) {
+				sc.devices, sc.roam = devices, 0.05
+				sc.blocked = func(s int, h int64) bool {
+					return (s/simSlots == 1 && h >= at(7, 12, 0) && h < at(7, 20, 0)) || (s/simSlots == 2 && h >= at(7, 20, 0) && h < at(8, 18, 0))
+				}
+			})
+			r := w.run(at(runFrom, 0, 10), at(12, 0, 0))
+			var keys []string
+			for _, e := range r.opens("") {
+				keys = append(keys, e.key)
+			}
+			if len(keys) != 2 || keys[0] != "nod_1/address" || keys[1] != "nod_2/address" {
+				t.Fatalf("%d devices seed %d: opens = %v, want the two addresses and nothing else", devices, seed, describe(r.opens("")))
+			}
+		}
+	}
+}
+
+// A profile that is on two nodes only, with few people on the second: a block of the first one's port is still found, because the
+// second does not have enough known devices to be counted for the profile rule.
+func TestSilentScenarioTwoNodeProfile(t *testing.T) {
+	const server = 2 // node 0, the third profile; node 1 has it as the small server, node 2 not at all
+	for _, devices := range []int{40, 120} {
+		for _, seed := range simSeeds {
+			w := newSim(seed, func(sc *scenario) {
+				sc.devices, sc.roam = devices, 0.05
+				sc.smallServer, sc.absent = 5, map[int]bool{8: true}
+				sc.blocked = func(s int, h int64) bool { return s == server && h >= at(7, 13, 0) && h < at(7, 18, 0) }
+			})
+			r := w.run(at(runFrom, 0, 10), at(10, 0, 0))
+			opens := r.opens("")
+			if len(opens) != 1 || opens[0].key != "nod_0/inb_2" || opens[0].at < at(7, 14, 10) || opens[0].at > at(7, 17, 10) {
+				t.Fatalf("%d devices seed %d: opens = %v, want one for nod_0/inb_2 between 14:10 and 17:10", devices, seed, describe(opens))
+			}
 		}
 	}
 }

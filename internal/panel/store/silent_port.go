@@ -118,12 +118,16 @@ func capSilent(v SilentPorts) SilentPorts {
 	return v
 }
 
-// SilentDevice is one device on one server over the detector's window: the newest hour before h1 it was served in, in how many
-// different hours before h1 it was served (Hours), and whether it was in h1 and in h2. Direct is its own key on the server, the IPv6 path key included (the same server by another address), not a relay path key. "Served" is connects + online_s > 0 on a key row.
+// SilentDevice is one device on one server over the detector's window: the newest hour before h1 it was served in, the first hour
+// before h1 it was served in (FirstBefore, 0 = never), in how many different hours before h1 it was served (Hours), and
+// whether it was in h1 and in h2. Hours and FirstBefore are counted over the whole read window, with no cut at the server's since:
+// LastBefore >= since already shows the device reached the server after its last change, hours on the old port are hours of the
+// same server and tell how usual it is, and a cut would need a join with inbound on every row (two to three times the rows on D1).
+// Direct is its own key on the server, the IPv6 path key included (the same server by another address), not a relay path key. "Served" is connects + online_s > 0 on a key row.
 type SilentDevice struct {
 	NodeID, InboundID, DeviceID, UserID string
 	Direct                              bool
-	LastBefore, Hours                   int64
+	LastBefore, FirstBefore, Hours      int64
 	InH1, InH2                          bool
 }
 
@@ -164,10 +168,11 @@ func (s *Store) SilentPortInput(ctx context.Context, from, h1, h2 int64) (Silent
 		SELECT l.node_id AS node_id, l.inbound_id AS inbound_id, c.device_id AS device_id, c.user_id AS user_id, c.path IN ('', 'ipv6') AS direct,
 		       MAX(CASE WHEN l.hour_start < CAST(? AS INTEGER) THEN l.hour_start ELSE 0 END) AS last_before,
 		       COUNT(DISTINCT CASE WHEN l.hour_start < CAST(? AS INTEGER) THEN l.hour_start END) AS hours,
+		       COALESCE(MIN(CASE WHEN l.hour_start < CAST(? AS INTEGER) THEN l.hour_start END), 0) AS first_before,
 		       MAX(l.hour_start = CAST(? AS INTEGER)) AS in_h1, MAX(l.hour_start = CAST(? AS INTEGER)) AS in_h2
 		FROM link_hour l JOIN device_credential c ON c.id = l.cred_id
 		WHERE l.hour_start >= CAST(? AS INTEGER) AND l.hour_start <= CAST(? AS INTEGER) AND l.cred_id <> '' AND l.connects + l.online_s > 0
-		GROUP BY l.node_id, l.inbound_id, c.device_id, c.path IN ('', 'ipv6')`, h1, h1, h1, h2, from, h2)
+		GROUP BY l.node_id, l.inbound_id, c.device_id, c.path IN ('', 'ipv6')`, h1, h1, h1, h1, h2, from, h2)
 	r.add(appendRows(&out.Tries, scanSilentTries), `
 		SELECT node_id, inbound_id,
 		       MAX(0, SUM(hellos) - SUM(hellos_foreign) - SUM(probe_handshakes)) + SUM(stalls) + SUM(initiations) AS tries,
@@ -189,7 +194,7 @@ func (s *Store) SilentPortInput(ctx context.Context, from, h1, h2 int64) (Silent
 
 func scanSilentDevice(r rowScanner) (SilentDevice, error) {
 	var d SilentDevice
-	err := r.Scan(&d.NodeID, &d.InboundID, &d.DeviceID, &d.UserID, &d.Direct, &d.LastBefore, &d.Hours, &d.InH1, &d.InH2)
+	err := r.Scan(&d.NodeID, &d.InboundID, &d.DeviceID, &d.UserID, &d.Direct, &d.LastBefore, &d.Hours, &d.FirstBefore, &d.InH1, &d.InH2)
 	return d, err
 }
 

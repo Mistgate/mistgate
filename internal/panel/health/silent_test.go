@@ -408,10 +408,10 @@ func TestSilentIndexCase(t *testing.T) {
 	x := newSilentIndex(in, tH1, tH2)
 	c := x.caseOf(silentServer{NodeID: "nod_a", InboundID: "inb_1"})
 	want := []silentDev{
-		{User: "u1", LastBefore: tH1 - silentHour, Hours: 7, ElseH1: true, ElseH2: true},
-		{User: "u2", LastBefore: tH1 - silentHour, Hours: 7, ElseH1: true},
-		{User: "u3", LastBefore: tH1 - 2*silentHour, Hours: 7, DirectH2: true},
-		{User: "u6", LastBefore: tH1 - silentHour, Hours: 7, ElseH1: true, ElseH2: true},
+		{User: "u1", LastBefore: tH1 - silentHour, Hours: 7, Total: 7, ElseH1: true, ElseH2: true},
+		{User: "u2", LastBefore: tH1 - silentHour, Hours: 7, Total: 7, ElseH1: true},
+		{User: "u3", LastBefore: tH1 - 2*silentHour, Hours: 7, Total: 7, DirectH2: true},
+		{User: "u6", LastBefore: tH1 - silentHour, Hours: 7, Total: 7, ElseH1: true, ElseH2: true},
 	}
 	if !reflect.DeepEqual(c.Devs, want) || !c.OthersServed || c.Tries != 7 || c.SamplesH1 != 50 || c.SamplesH2 != 40 || c.Since != 77 || c.H1 != tH1 || c.H2 != tH2 {
 		t.Fatalf("case = %+v", c)
