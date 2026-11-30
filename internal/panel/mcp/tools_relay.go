@@ -33,6 +33,7 @@ func relayTools() []toolDef {
 				"Per relay: the entry and exit nodes, the exit's server (profile, protocol, network), the port on the entry and on the exit, whether it is switched on, the owner's mode, active mode and reason, the bridge status, "+
 				"what the entry's agent reported (state pending, active or failed, with the first word of its error), whether the exit's server is usable and the entry's agent can take the forward, "+
 				"and the last check: the leg, reverse_reach, bridge and path stages, each ok, fail or skipped with its code, the node that sent the probe and, for UDP, the packets sent and counted. "+
+				"other_leg (and other_reverse_reach for a relay that can use the bridge) is the last probe of the leg over the address family the relay is not on, made by relay_check with other_leg=true; it is absent when never probed or when the exit's address or port changed since. "+
 				"Every protocol and switch state is included. Optional node (id or exact name) keeps the relays that have it at either end. Pages are oldest first: limit defaults to 10 (at most 100), offset starts at 0; continue at next_offset until it is absent. "+
 				"Never an address of a node. Stored data only: it contacts no node.",
 			func(c *call, in relaysListArg) (any, error) {
@@ -67,6 +68,7 @@ func relayTools() []toolDef {
 				"exit_country_check (how people inside the country see the exit: verdict ok, partial, blocked, listed or no_data, and the dark networks); "+
 				"entry_reaches_exit (does the entry itself reach the exit: reach, partial, blocked or no_data, from the TSPU probe when it ran from that entry); "+
 				"exit_reaches_entry (does the exit reach the selected bridge endpoint, the way a reverse relay needs: reach, partial, blocked or no_data, from the last relay check of that pair in a day). "+
+				"leg_v4 and leg_v6 (only where this entry already has a relay of the server: does its leg pass over IPv4 and over IPv6: reach, partial or blocked from the relay's last check and its other_leg probe; no_address when the exit has no IPv6 address). "+
 				"entry_country_check is the same view of the entry itself: a relay helps only where people can see the entry. no_data means unknown, not fine. Never an address. Stored data only.",
 			func(c *call, in relayCandidatesArg) (any, error) {
 				id, name, err := c.nodeRef(in.Node)
@@ -82,13 +84,14 @@ func relayTools() []toolDef {
 
 		readToolWithin(applyTimeout, "relay_check", ProfileAdmin, procs(adminv1connect.RelayServiceCheckRelayProcedure),
 			"Check one relay now and store the result: the leg (the entry node tries the exit's server), reverse_reach (the exit node tries the selected bridge endpoint: it runs by itself when the leg fails, reverse_reach=true runs it anyway), and, when the relay is switched on, bridge and path stages. "+
+				"other_leg=true also probes the leg over the address family the relay is not on (and, for a relay that can use the bridge, the reverse reach over it) and keeps it in the relay as other_leg, to see whether the other family would work; the relay itself does not change. "+
 				"It only sends test packets between the owner's nodes: it changes no switch and nothing on any host. It can take up to a minute. "+
 				"Switching a relay on needs a leg check made less than 15 minutes earlier that passed or was skipped as unverifiable; this is that check. Returns the relay with its new last_check.",
 			func(c *call, in relayCheckArg) (any, error) {
 				if err := validID("relay_id", in.RelayID); err != nil {
 					return nil, err
 				}
-				r, err := c.cl.Relay.CheckRelay(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.CheckRelayRequest{Id: in.RelayID, ReverseReach: in.ReverseReach}))
+				r, err := c.cl.Relay.CheckRelay(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.CheckRelayRequest{Id: in.RelayID, ReverseReach: in.ReverseReach, OtherLeg: in.OtherLeg}))
 				if err != nil {
 					return nil, apiError(err)
 				}
@@ -113,6 +116,7 @@ type relayCandidatesArg struct {
 type relayCheckArg struct {
 	RelayID      string `json:"relay_id" jsonschema:"a relay id from relays_list"`
 	ReverseReach bool   `json:"reverse_reach,omitempty" jsonschema:"also test whether the exit reaches the entry's site when the direct leg passes"`
+	OtherLeg     bool   `json:"other_leg,omitempty" jsonschema:"also probe the leg over the address family the relay is not on and keep the result as other_leg; nothing else about the relay changes"`
 }
 
 const (
@@ -401,6 +405,19 @@ func relayStageFreshness(stage *adminv1.RelayStage, now time.Time) string {
 	return clean(stage.GetStatus(), 12) + " " + clean(stage.GetCode(), 40) + " at " + fmtTime(stage.GetAtUnix())
 }
 
+// relayOtherLegText is what the last probe of the leg over the family the relay is not on found, for a plan.
+func relayOtherLegText(r *adminv1.Relay) string {
+	family := "IPv6"
+	if r.GetActiveLeg() == "6" {
+		family = "IPv4"
+	}
+	st := r.GetOtherLeg()
+	if st == nil || st.GetStatus() == "" {
+		return family + ": not probed (relay_check with other_leg=true)"
+	}
+	return family + ": " + strings.TrimSpace(clean(st.GetStatus(), 12)+" "+clean(st.GetCode(), 40)) + " at " + fmtTime(st.GetAtUnix())
+}
+
 func relayReachText(x *adminv1.RelayReachHint) string {
 	if x == nil || x.GetVerdict() == "" {
 		return "no_data"
@@ -524,6 +541,7 @@ func (c *call) relayChangePlan(a relayArgs) (*planned, error) {
 		}
 		facts = append(facts, Fact{Key: "leg", Value: legOrAuto(r.GetLeg()) + " -> " + a.Leg},
 			Fact{Key: "active_leg", Value: r.GetActiveLeg()},
+			Fact{Key: "other_leg", Value: relayOtherLegText(r)},
 			Fact{Key: "exit_has_ipv6", Value: "an IPv6 leg needs the other node's IPv6 address, proved by a check from this side: the exit's for the direct way, the entry's for the bridge"})
 		summary = "Change the address family of the hop between the entry and the exit. People keep connecting to the entry as they do; only the entry-to-exit leg moves. The owner has to approve it first."
 		effect = "A relay that is on and moves to the other family installs the new forward and the path is checked from outside; if that fails the relay is switched off. Auto is IPv4 for now: it does not move to IPv6 by itself."

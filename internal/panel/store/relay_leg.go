@@ -163,6 +163,21 @@ func legDead(code string) bool {
 	return false
 }
 
+// LegVerdict is what a leg stage says in the words of relay.proto RelayReachHint: "reach" (it passed), "partial" (lossy), "blocked"
+// (the leg is dead) and "" when it says nothing about the leg: not run, skipped, or failed for a reason of its own (busy, an
+// offline node, an old agent).
+func (s RelayStage) LegVerdict() string {
+	switch {
+	case s.Status == "ok":
+		return "reach"
+	case s.Status == "fail" && s.Code == "lossy":
+		return "partial"
+	case s.Status == "fail" && legDead(s.Code):
+		return "blocked"
+	}
+	return ""
+}
+
 // NextOtherLeg is the probe just made, with the counts the previous one of the same target carried forward (a new target starts
 // from zero). A pass counts once per relayOtherLegStep; a dead leg clears the passes and counts a failure; anything else leaves
 // the counts as they were.
