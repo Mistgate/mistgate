@@ -205,18 +205,6 @@ func freeAddr(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-func waitFor(t *testing.T, addr string) {
-	t.Helper()
-	for i := 0; i < 100; i++ {
-		if c, err := net.DialTimeout("tcp", addr, 100*time.Millisecond); err == nil {
-			c.Close()
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatalf("nothing listens on %s", addr)
-}
-
 // Serve end to end: plain listeners with the decoy in front of malformed requests, then
 // TLS with a static certificate next to ACME domains and the port-80 redirect.
 func TestServeListeners(t *testing.T) {
@@ -238,10 +226,22 @@ func TestServeListeners(t *testing.T) {
 		}
 	}
 
-	pub, adm := freeAddr(t), freeAddr(t)
-	stop := run(ServeOptions{Public: pub, Admin: adm})
-	waitFor(t, pub)
-	waitFor(t, adm)
+	// The ports are bound here and handed to Serve. A port freeAddr found free can be taken by another test process of a parallel
+	// go test ./... before Serve listens on it: CI saw the admin address answered by a stranger's server. A bound socket queues
+	// connections until Serve accepts them, so nothing waits for Serve to start.
+	held := map[string]net.Listener{}
+	hold := func() string {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		held[ln.Addr().String()] = ln
+		return ln.Addr().String()
+	}
+
+	pub, adm := hold(), hold()
+	stop := run(ServeOptions{Public: pub, Admin: adm, listeners: held})
 	if r := do(t, http.MethodGet, "http://"+pub, "/", nil); r.status != 200 || !strings.Contains(r.body, "Coming soon") {
 		t.Errorf("decoy: %d", r.status)
 	}
@@ -260,10 +260,8 @@ func TestServeListeners(t *testing.T) {
 	// TLS: a static pair serves every name the ACME list does not cover; port 80 redirects.
 	cert := selfSigned(t, "other.test")
 	certFile, keyFile := writePEM(t, t.TempDir(), cert)
-	pub, httpAddr := freeAddr(t), freeAddr(t)
-	stop = run(ServeOptions{Public: pub, TLSCert: certFile, TLSKey: keyFile, ACMEDomains: []string{"example.test"}, ACMEDir: t.TempDir(), ACMEHTTP: httpAddr})
-	waitFor(t, pub)
-	waitFor(t, httpAddr)
+	pub, httpAddr := hold(), hold()
+	stop = run(ServeOptions{Public: pub, TLSCert: certFile, TLSKey: keyFile, ACMEDomains: []string{"example.test"}, ACMEDir: t.TempDir(), ACMEHTTP: httpAddr, listeners: held})
 	code, body, proto, err := get(t, tlsClient(pub, nil), "https://other.test/", "")
 	if err != nil || code != 200 || !strings.Contains(body, "Coming soon") || proto != "HTTP/2.0" {
 		t.Errorf("HTTPS with the static pair: %d %s %v", code, proto, err)
