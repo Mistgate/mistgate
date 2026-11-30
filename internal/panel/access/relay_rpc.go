@@ -92,10 +92,12 @@ func relayAgentOK(n store.AccessNode) bool {
 
 func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Relay {
 	var port uint16
-	targeted := false
+	var other store.RelayOtherLeg
+	var hasOther, targeted bool
 	if f, merged, err := s.loadFull(ctx, l.InboundID); err == nil {
 		if spec, err := s.buildSpec(f, merged); err == nil {
 			port = f.RelayInbound().RelayExit(f.Node.Address, spec.Listen.Port).Port
+			other, hasOther = l.OtherLegFor(f.RelayInbound(), f.Node.Addrs(), spec.Listen.Port)
 			l, targeted = relayView(l, f, spec.Listen.Port)
 		}
 	}
@@ -124,6 +126,15 @@ func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Rela
 			if l.Enabled { // a switched-off forward carries nothing, whatever its last reading said
 				out.Bps = counters.BPS(s.now())
 			}
+		}
+	}
+	if hasOther { // the probe of the other family, only while it is the answer for the target of now; never its address
+		nameOf := s.senderNames(ctx)
+		out.OtherLeg = relayStageMsg(other.Leg, nameOf)
+		out.OtherLeg.Family = other.Family
+		if other.ReverseReach != (store.RelayStage{}) {
+			out.OtherReverseReach = relayStageMsg(other.ReverseReach, nameOf)
+			out.OtherReverseReach.Family = other.Family
 		}
 	}
 	out.ExitPort = uint32(port)

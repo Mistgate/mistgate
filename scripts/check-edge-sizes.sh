@@ -70,7 +70,10 @@ entries=(
   # admin RPCs, and the TrustTunnel and bridge settings merged just before had left 91 KiB of room.
   # 48 MiB with who a node is handed out to (46.97 MiB measured, 28 KiB under 47): SetNodeSharing and the sharing a node
   # carries in every list are admin calls and cannot live in another Worker; the connect handler of one new call is most of it.
-  "mistgate-edge-admin:48"
+  # 49 MiB with the probe of a relay leg over the other address family (48.02 MiB measured, 18 KiB over 48): CheckRelay
+  # with other_leg, the leg hints of ListRelayCandidates and the other-leg fields of a relay are admin calls, and the
+  # fleet code that runs the probe is what they call.
+  "mistgate-edge-admin:49"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   "mistgate-edge-provision:35"

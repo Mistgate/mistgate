@@ -135,6 +135,7 @@ export const en = {
   // the way of a relay (Relay.mode, active_mode, mode_reason): direct, the entry connects to the exit; through a bridge, the exit
   // connects to the entry and keeps the line open (design: nodes-page-redesign-spec §4.5). A reason is a fragment: no full stop.
   "relay.line.offReadyBridge": "Direct does not pass, but a bridge does: {exit} reached {entry} {ago}. It can be turned on now, as a bridge.",
+  "relay.line.otherPasses": "The leg over {cur} fails, over {other} it passes: change the address family",
   "relay.way.lane": "{n} via bridge",
   "relay.way.udp": "A bridge works only for TCP for now: VLESS and MTProto. Hysteria2 and AmneziaWG stay direct.",
   "relay.way.update": "A bridge is not available: update the agent of {nodes}.",
@@ -326,6 +327,7 @@ export const ru: typeof en = {
   "audit.relay.check.fail": "проверил(а) ретрансляцию {via} → {exit}: проверка не прошла",
 
   "relay.line.offReadyBridge": "Прямое не проходит, а мост проходит: {exit} достал {entry} {ago}. Можно включать, через мост.",
+  "relay.line.otherPasses": "Плечо по {cur} не проходит, по {other} проходит: смени семейство адресов",
   "relay.way.lane": "через мост: {n}",
   "relay.way.udp": "Мост пока работает только для TCP: VLESS и MTProto. Hysteria2 и AmneziaWG идут напрямую.",
   "relay.way.update": "Мост недоступен: обнови агент {nodes}.",
@@ -513,6 +515,7 @@ export const zh: typeof en = {
   "audit.relay.check.fail": "检测了中转 {via} → {exit}：未通过",
 
   "relay.line.offReadyBridge": "直连不通，但桥接可用：{exit} 在{ago}连上了 {entry}。现在可以开启，走桥接。",
+  "relay.line.otherPasses": "经 {cur} 的段不通，经 {other} 可通：请更换地址族",
   "relay.way.lane": "{n} 个经桥接",
   "relay.way.udp": "桥接目前仅适用于 TCP：VLESS 和 MTProto。Hysteria2 和 AmneziaWG 仍走直连。",
   "relay.way.update": "无法使用桥接：请更新 {nodes} 的 Agent。",
@@ -695,6 +698,7 @@ export const fa: typeof en = {
   "audit.relay.check.fail": "رلهٔ {via} ← {exit} را بررسی کرد: بررسی ناموفق بود",
 
   "relay.line.offReadyBridge": "مستقیم نمی‌گذرد اما پل می‌گذرد: {exit} {ago} به {entry} رسید. حالا می‌شود از طریق پل روشنش کرد.",
+  "relay.line.otherPasses": "مسیر با {cur} عبور نمی‌کند، با {other} عبور می‌کند: خانوادهٔ آدرس را عوض کن",
   "relay.way.lane": "{n} از طریق پل",
   "relay.way.udp": "پل فعلاً فقط برای TCP کار می‌کند: VLESS و MTProto. Hysteria2 و AmneziaWG مستقیم می‌مانند.",
   "relay.way.update": "پل در دسترس نیست: ایجنت {nodes} را به‌روز کن.",
@@ -877,6 +881,7 @@ export const tr: typeof en = {
   "audit.relay.check.fail": "{via} → {exit} aktarıcısını kontrol etti: kontrol başarısız oldu",
 
   "relay.line.offReadyBridge": "Doğrudan yol geçmiyor ama köprü geçiyor: {exit}, {entry} düğümüne {ago} ulaştı. Artık köprü olarak açılabilir.",
+  "relay.line.otherPasses": "{cur} üzerinden bacak geçmiyor, {other} üzerinden geçiyor: adres ailesini değiştir",
   "relay.way.lane": "{n} köprü üzerinden",
   "relay.way.udp": "Köprü şimdilik yalnızca TCP için çalışır: VLESS ve MTProto. Hysteria2 ve AmneziaWG doğrudan kalır.",
   "relay.way.update": "Köprü kullanılamıyor: {nodes} ajanını güncelle.",

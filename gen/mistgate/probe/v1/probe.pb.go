@@ -32,7 +32,10 @@ type PathProbeRequest struct {
 	Ports []uint32 `protobuf:"varint,4,rep,packed,name=ports,proto3" json:"ports,omitempty"`
 	// udp only: a non-empty list runs the MTU sweep with the don't-fragment flag over these payload sizes (at most 5 of 64 to 1472;
 	// 256, 576, 1200, 1350, 1452 are the usual set).
-	Sizes         []uint32 `protobuf:"varint,5,rep,packed,name=sizes,proto3" json:"sizes,omitempty"`
+	Sizes []uint32 `protobuf:"varint,5,rep,packed,name=sizes,proto3" json:"sizes,omitempty"`
+	// The address family of the target to probe: "" = the node's own address (as before), "4" or "6" = its address of that family
+	// (6: its IPv6 entry or the doctor's stable uplink address, the one a relay leg uses).
+	Family        string `protobuf:"bytes,6,opt,name=family,proto3" json:"family,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -100,6 +103,13 @@ func (x *PathProbeRequest) GetSizes() []uint32 {
 		return x.Sizes
 	}
 	return nil
+}
+
+func (x *PathProbeRequest) GetFamily() string {
+	if x != nil {
+		return x.Family
+	}
+	return ""
 }
 
 // One port of a probe. udp: sent and got of its datagrams. tcp and tls: the verdict and the milliseconds to it.
@@ -248,13 +258,16 @@ type PathProbeResponse struct {
 	Kind     string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
 	AtUnix   int64                  `protobuf:"varint,4,opt,name=at_unix,json=atUnix,proto3" json:"at_unix,omitempty"`
 	// Empty when the probe ran. Otherwise a short code: node_offline, agent_too_old (the sender lacks "probe/1"), busy, no_route,
-	// no_ports (the target serves no port of that kind), bad_port (a requested port the target does not serve), failed.
+	// no_ports (the target serves no port of that kind), bad_port (a requested port the target does not serve), no_ipv6_address (family
+	// 6 and the target has no such address), family_mismatch (the name resolved to the other family), failed.
 	Error string           `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
 	Ports []*PathProbePort `protobuf:"bytes,6,rep,name=ports,proto3" json:"ports,omitempty"`
 	// The sweep, one row per size, in the order asked.
 	Sizes []*PathProbeSize `protobuf:"bytes,7,rep,name=sizes,proto3" json:"sizes,omitempty"`
 	// The largest size of which at least half the datagrams arrived; 0 = none (or no sweep).
-	LargestSize   uint32 `protobuf:"varint,8,opt,name=largest_size,json=largestSize,proto3" json:"largest_size,omitempty"`
+	LargestSize uint32 `protobuf:"varint,8,opt,name=largest_size,json=largestSize,proto3" json:"largest_size,omitempty"`
+	// The family the probe used: "4" or "6"; "" when unknown (a result from before the field).
+	Family        string `protobuf:"bytes,9,opt,name=family,proto3" json:"family,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -343,6 +356,13 @@ func (x *PathProbeResponse) GetLargestSize() uint32 {
 		return x.LargestSize
 	}
 	return 0
+}
+
+func (x *PathProbeResponse) GetFamily() string {
+	if x != nil {
+		return x.Family
+	}
+	return ""
 }
 
 type NodeTraceRequest struct {
@@ -2273,7 +2293,7 @@ var File_mistgate_probe_v1_probe_proto protoreflect.FileDescriptor
 
 const file_mistgate_probe_v1_probe_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmistgate/probe/v1/probe.proto\x12\x11mistgate.probe.v1\"\x92\x01\n" +
+	"\x1dmistgate/probe/v1/probe.proto\x12\x11mistgate.probe.v1\"\xaa\x01\n" +
 	"\x10PathProbeRequest\x12 \n" +
 	"\ffrom_node_id\x18\x01 \x01(\tR\n" +
 	"fromNodeId\x12\x1c\n" +
@@ -2281,7 +2301,8 @@ const file_mistgate_probe_v1_probe_proto_rawDesc = "" +
 	"to_node_id\x18\x02 \x01(\tR\btoNodeId\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05ports\x18\x04 \x03(\rR\x05ports\x12\x14\n" +
-	"\x05sizes\x18\x05 \x03(\rR\x05sizes\"s\n" +
+	"\x05sizes\x18\x05 \x03(\rR\x05sizes\x12\x16\n" +
+	"\x06family\x18\x06 \x01(\tR\x06family\"s\n" +
 	"\rPathProbePort\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x12\n" +
 	"\x04sent\x18\x02 \x01(\rR\x04sent\x12\x10\n" +
@@ -2291,7 +2312,7 @@ const file_mistgate_probe_v1_probe_proto_rawDesc = "" +
 	"\rPathProbeSize\x12\x12\n" +
 	"\x04size\x18\x01 \x01(\rR\x04size\x12\x12\n" +
 	"\x04sent\x18\x02 \x01(\rR\x04sent\x12\x10\n" +
-	"\x03got\x18\x03 \x01(\rR\x03got\"\xa3\x02\n" +
+	"\x03got\x18\x03 \x01(\rR\x03got\"\xbb\x02\n" +
 	"\x11PathProbeResponse\x12\x1b\n" +
 	"\tfrom_name\x18\x01 \x01(\tR\bfromName\x12\x17\n" +
 	"\ato_name\x18\x02 \x01(\tR\x06toName\x12\x12\n" +
@@ -2300,7 +2321,8 @@ const file_mistgate_probe_v1_probe_proto_rawDesc = "" +
 	"\x05error\x18\x05 \x01(\tR\x05error\x126\n" +
 	"\x05ports\x18\x06 \x03(\v2 .mistgate.probe.v1.PathProbePortR\x05ports\x126\n" +
 	"\x05sizes\x18\a \x03(\v2 .mistgate.probe.v1.PathProbeSizeR\x05sizes\x12!\n" +
-	"\flargest_size\x18\b \x01(\rR\vlargestSize\"R\n" +
+	"\flargest_size\x18\b \x01(\rR\vlargestSize\x12\x16\n" +
+	"\x06family\x18\t \x01(\tR\x06family\"R\n" +
 	"\x10NodeTraceRequest\x12 \n" +
 	"\ffrom_node_id\x18\x01 \x01(\tR\n" +
 	"fromNodeId\x12\x1c\n" +
