@@ -446,11 +446,15 @@ func establish(t *testing.T, client, exit *net.UDPConn) netip.AddrPort {
 	return from
 }
 
-// A full table of a UDP port never pushes out an established session: with nothing else to give way, a datagram from a new
-// address is dropped.
+// A full table of a UDP port keeps an established session that exchanged a datagram lately: with nothing else to give way, a
+// datagram from a new address is dropped. One quiet for longer than establishedYield gives way.
 func TestFullUDPTableKeepsEstablishedSessions(t *testing.T) {
 	exit := udpSocket(t, "udp4", "127.0.0.1:0")
+	t0 := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	var clock atomic.Int64
+	clock.Store(t0.UnixNano())
 	s := New()
+	s.now = func() time.Time { return time.Unix(0, clock.Load()) }
 	s.SessionsPerPort = 1
 	defer s.Close()
 	at := start(t, s, Forward{ID: "rly_u", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
@@ -459,11 +463,46 @@ func TestFullUDPTableKeepsEstablishedSessions(t *testing.T) {
 
 	f := running(t, s, "rly_u")
 	stranger := sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}
+	clock.Store(t0.Add(establishedYield / 2).UnixNano())
 	if f.sessionFor(f.udp[0], stranger, s.now().UnixNano()) != nil {
-		t.Fatal("a full table made a session for a new address")
+		t.Fatal("a full table pushed out a session in use for a new address")
 	}
-	exitAnswers(t, exit, from, []byte("still here"))
+	exitAnswers(t, exit, from, []byte("still here")) // the exit's last datagram, at establishedYield/2
 	clientReads(t, client, "still here")
+
+	clock.Store(t0.Add(establishedYield/2 + establishedYield + time.Second).UnixNano())
+	got := f.sessionFor(f.udp[0], stranger, s.now().UnixNano())
+	if got == nil {
+		t.Fatal("a session quiet for longer than establishedYield kept a new client out")
+	}
+	f.unpin(got, false)
+	if left := sessions(f); len(left) != 1 || left[stranger] == nil {
+		t.Fatalf("sessions = %v, want only the newcomer", left)
+	}
+}
+
+// A session that gives way hands its place on the node to the new one: the node's count stays, and no other port can take
+// that place in between.
+func TestAPlaceGivenWayStaysWithThePort(t *testing.T) {
+	exit := udpSocket(t, "udp4", "127.0.0.1:0")
+	s := New()
+	s.SessionsPerPort, s.SessionsPerNode = 1, 2
+	defer s.Close()
+	at := start(t, s, Forward{ID: "rly_a", Network: "udp", Port: 1, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"},
+		Forward{ID: "rly_b", Network: "udp", Port: 2, To: addrPort(t, exit.LocalAddr()), Address: "127.0.0.1:0"})
+	send(t, udpClient(t, at["rly_a"]), []byte("a"))
+	exitReads(t, exit)
+	send(t, udpClient(t, at["rly_b"]), []byte("b"))
+	exitReads(t, exit)
+	b := running(t, s, "rly_b")
+	got := b.sessionFor(b.udp[0], sessionKey{client: netip.MustParseAddrPort("192.0.2.9:9"), local: netip.MustParseAddr("127.0.0.1")}, s.now().UnixNano())
+	if got == nil {
+		t.Fatal("a session nobody answered kept a new client out")
+	}
+	b.unpin(got, false)
+	if n := s.sessions.Load(); n != 2 {
+		t.Fatalf("the node counts %d sessions, want 2", n)
+	}
 }
 
 // A full table gives the place of its oldest session that is not established to a new client: forged sources that are never
@@ -674,15 +713,19 @@ func (h *countingHandler) WithGroup(string) slog.Handler      { return h }
 // The node's ceilings follow the agent's memory limit: a quarter of it at most, never below what keeps a relay useful.
 func TestCeilingsFollowMemory(t *testing.T) {
 	for _, tc := range []struct {
-		limit           int64
-		pairs, sessions int
+		limit                      int64
+		pairs, sessions, perSource int
 	}{
-		{math.MaxInt64, maxPairsPerNode, maxSessionsPerNode},
-		{614 << 20, 1228, 4912},
-		{64 << 20, minPairs, minSessions},
+		{math.MaxInt64, maxPairsPerNode, maxSessionsPerNode, maxPerSource}, // an eighth of 4096
+		{614 << 20, 1228, 4912, 153},                                       // an eighth of the port's 1228 pairs
+		{307 << 20, 614, 2456, 76},                                         // a node of 512 MiB
+		{64 << 20, minPairs, minSessions, minPerSource},                    // an eighth would be below one person's share
 	} {
 		if p, s := ceilings(tc.limit); p != tc.pairs || s != tc.sessions {
 			t.Errorf("ceilings(%d) = %d, %d; want %d, %d", tc.limit, p, s, tc.pairs, tc.sessions)
+		}
+		if got := newServer(tc.limit).PerSource; got != tc.perSource {
+			t.Errorf("per source with a limit of %d = %d, want %d", tc.limit, got, tc.perSource)
 		}
 	}
 }
@@ -821,16 +864,20 @@ func TestReplyRetries(t *testing.T) {
 }
 
 // An exit that does not answer is logged once when it stops answering, not once per connection, whatever the text of each
-// failure; it is logged again only after it answered in between.
+// failure; it is logged again only after it answered in between, and not more than once per unreachableWarnEvery.
 func TestAnUnreachableExitIsLoggedOnce(t *testing.T) {
 	echo := tcpEcho(t, "tcp4", "127.0.0.1:0")
 	var calls atomic.Int32
+	t0 := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	var clock atomic.Int64
+	clock.Store(t0.UnixNano())
 	h := &countingHandler{}
 	s := New()
+	s.now = func() time.Time { return time.Unix(0, clock.Load()) }
 	s.SetLogger(slog.New(h))
 	s.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
 		switch calls.Add(1) {
-		case 1, 3, 5:
+		case 1, 3, 5, 7:
 			return nil, errors.New("connection refused")
 		case 2:
 			return nil, errors.New("no route to host")
@@ -845,12 +892,18 @@ func TestAnUnreachableExitIsLoggedOnce(t *testing.T) {
 	if n := h.warnings.Load(); n != 1 {
 		t.Fatalf("%d warnings for three failed dials", n)
 	}
-	roundTrip(t, dial(t, at["rly_a"]), "back")
-	refused(t, dial(t, at["rly_a"]))
-	if n := h.warnings.Load(); n != 2 {
-		t.Fatalf("%d warnings after the exit answered and failed again, want 2", n)
+	roundTrip(t, dial(t, at["rly_a"]), "back") // dial 4 answers
+	refused(t, dial(t, at["rly_a"]))           // dial 5 fails again within the minute
+	if n := h.warnings.Load(); n != 1 {
+		t.Fatalf("%d warnings for an exit that answers every other time, want still 1", n)
 	}
-	if c := running(t, s, "rly_a").counters(); c.DialFailed != 4 {
-		t.Fatalf("counters = %+v, want 4 failed dials", c)
+	clock.Store(t0.Add(unreachableWarnEvery + time.Second).UnixNano())
+	roundTrip(t, dial(t, at["rly_a"]), "back") // dial 6
+	refused(t, dial(t, at["rly_a"]))           // dial 7
+	if n := h.warnings.Load(); n != 2 {
+		t.Fatalf("%d warnings after a minute, want 2", n)
+	}
+	if c := running(t, s, "rly_a").counters(); c.DialFailed != 5 {
+		t.Fatalf("counters = %+v, want 5 failed dials", c)
 	}
 }

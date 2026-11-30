@@ -39,14 +39,24 @@ const (
 	pairIdle = 10 * time.Minute
 
 	// A UDP session is established once the exit answered and the client sent again after that: the request, reply, request
-	// of a QUIC (Hysteria2) and an AmneziaWG handshake. A forged source sees no reply, and a single reply (a QUIC version
-	// negotiation to a junk Initial) establishes nothing. Until then a session lives idleUnestablished after its client's last
-	// datagram and never longer than unestablishedCeiling; an established one lives idleEstablished without a datagram either way.
-	// When the table is full, the oldest session that is not established gives its place to a new client; established ones are
-	// never pushed out.
+	// of a QUIC (Hysteria2) and an AmneziaWG handshake. This sets apart single datagrams and a blind stream nobody answers, not
+	// a source the exit answers: a forged address that sends a junk QUIC Initial gets a version negotiation from the exit, and
+	// any second datagram from that address establishes the session without ever seeing the reply. That is a known limit of
+	// a forward that cannot read what it carries; Server.PerSource bounds what one address holds, and the table's size what forged
+	// ones do. Until established a session lives idleUnestablished after its client's last datagram and never longer than
+	// unestablishedCeiling; an established one lives idleEstablished without a datagram either way.
+	// When the table is full, the oldest session that is not established gives its place to a new client; with none, the
+	// established session that exchanged nothing for the longest gives way if that was more than establishedYield ago, else
+	// the new client's datagram is dropped. The longest keepalive a client of this panel sends is 30 s (AmneziaWG: the panel
+	// keeps persistent_keepalive within a NAT's 30 s, internal/panel/protocols/awg/validate.go; Hysteria2's QUIC client sends
+	// every 10 s), so a session quiet for twice that has no live client behind it.
 	idleUnestablished    = 30 * time.Second
 	unestablishedCeiling = 2 * time.Minute
 	idleEstablished      = 2 * time.Minute
+	establishedYield     = time.Minute
+	// yieldLooks is how many established sessions one new client looks at for one that may give way: the oldest ones are
+	// looked at first, and the ones still in use go to the back, so a full table costs a datagram O(1), not a walk of it.
+	yieldLooks = 8
 
 	// The ceilings of descriptors. The agent runs with LimitNOFILE=65536 (cmd/mistgate-node/unit.go), and its own engines, the
 	// bridge and the panel's session share that table: a full forwarder holds 2 descriptors per TCP pair and 1 per UDP session,
@@ -57,10 +67,12 @@ const (
 	maxSessionsPerNode = 8192
 	pairsPerPort       = 4096
 	sessionsPerPort    = 4096
-	// perSource is what one source (an IPv4 address, an IPv6 /64) may hold on one port, TCP pairs or UDP sessions. A mobile
-	// operator's NAT puts tens of people behind one address and an app without mux opens tens of connections each, so 512 lets a
-	// busy NAT address through, while one address cannot take more than an eighth of a port.
-	perSource = 512
+	// What one source (an IPv4 address, an IPv6 /64) may hold on one port, TCP pairs or UDP sessions: an eighth of the port's
+	// smaller ceiling, at most maxPerSource and at least minPerSource. A mobile operator's NAT puts tens of people behind one
+	// address and an app without mux opens tens of connections each, so 512 lets a busy NAT address through; below 64 one
+	// person's app would not fit, so on a very small node (a port of fewer than 512) one address may take more than an eighth.
+	maxPerSource = 512
+	minPerSource = 64
 
 	// What the forwarder may take of the agent's memory limit (GOMEMLIMIT): a quarter, half of it for TCP pairs and half for UDP
 	// sessions. The engines, the bridge and the Go heap need the rest, and past GOMEMLIMIT the unit's MemoryHigh and MemoryMax
@@ -84,6 +96,12 @@ const (
 	acceptRetryMin = 5 * time.Millisecond
 	acceptRetryMax = time.Second
 	readRetry      = 50 * time.Millisecond
+	// udpWriteTimeout bounds the write of one client datagram to the exit: a full send buffer loses the datagram, and a stop
+	// does not wait on it.
+	udpWriteTimeout = time.Second
+	// unreachableWarnEvery is how often at most an exit that stops answering is logged per relay: one that answers every other
+	// time would log on every connection.
+	unreachableWarnEvery = time.Minute
 	// sweepEvery is how often expired UDP sessions are closed.
 	sweepEvery = 10 * time.Second
 )
@@ -139,9 +157,10 @@ func New() *Server { return newServer(debug.SetMemoryLimit(-1)) } // -1 only rea
 
 func newServer(memLimit int64) *Server {
 	pairs, sessions := ceilings(memLimit)
+	portPairs, portSessions := min(pairsPerPort, pairs), min(sessionsPerPort, sessions)
 	return &Server{forwards: map[string]*forward{}, logged: map[string]string{}, now: time.Now,
-		PairsPerNode: pairs, SessionsPerNode: sessions, PairsPerPort: min(pairsPerPort, pairs), SessionsPerPort: min(sessionsPerPort, sessions),
-		PerSource: perSource, PairIdle: pairIdle}
+		PairsPerNode: pairs, SessionsPerNode: sessions, PairsPerPort: portPairs, SessionsPerPort: portSessions,
+		PerSource: max(minPerSource, min(maxPerSource, min(portPairs, portSessions)/8)), PairIdle: pairIdle}
 }
 
 // ceilings are the node's TCP pairs and UDP sessions for an agent with this memory limit (0 or MaxInt64: none set).
@@ -292,7 +311,7 @@ func take(n *atomic.Int64, limit int) bool {
 	return true
 }
 
-// sourceOf is what one client counts as for perSource: its IPv4 address, or its IPv6 /64 (one subscriber's prefix).
+// sourceOf is what one client counts as for Server.PerSource: its IPv4 address, or its IPv6 /64 (one subscriber's prefix).
 func sourceOf(a netip.Addr) netip.Prefix {
 	a = a.Unmap()
 	if a.Is4() {
@@ -320,11 +339,16 @@ type forward struct {
 	sources  map[netip.Prefix]int // TCP pairs or UDP sessions per source (a forward has one network)
 	sessions map[sessionKey]*udpSession
 	pending  int // UDP sessions being dialed, counted against the port
+	// fresh holds the sessions not established yet and settled the established ones, each in the order it got there; an entry
+	// that left the table or moved on is skipped when met and dropped by the sweep. They pick the session that gives way to a new
+	// client in O(1) (reserveLocked).
+	fresh, settled sessionQueue
 
 	bytesUp, bytesDown     atomic.Uint64
 	packetsUp, packetsDown atomic.Uint64
 	tooLarge, dialFailed   atomic.Uint64
-	unreachable            atomic.Bool // the last dial of the exit failed
+	unreachable            atomic.Bool  // the last dial of the exit failed
+	warnedAt               atomic.Int64 // unix nano of the last warning that the exit does not answer
 }
 
 func newForward(cfg Forward, s *Server) *forward {
@@ -508,8 +532,8 @@ func (f *forward) serveConn(client net.Conn, src netip.Prefix) {
 
 // dialed records the outcome of one dial of the exit, for a TCP connection or a UDP session. A dial runs per connection, so
 // its failures are counted (Counters.DialFailed) and logged once when the exit stops answering, not once per connection or per
-// change of the error's text: an unreachable exit must not flood the journal. A dial that the forward's stop cancelled is no
-// failure.
+// change of the error's text, and at most once per unreachableWarnEvery: an unreachable exit, or one that answers every other
+// time, must not flood the journal. A dial that the forward's stop cancelled is no failure.
 func (f *forward) dialed(err error) {
 	switch {
 	case err == nil:
@@ -517,11 +541,16 @@ func (f *forward) dialed(err error) {
 	case errors.Is(err, context.Canceled):
 	default:
 		f.dialFailed.Add(1)
-		if f.unreachable.CompareAndSwap(false, true) {
-			if log := f.srv.log.Load(); log != nil {
-				log.Warn("relay forward in userspace cannot reach its exit", "code", "relay_forward_exit_unreachable", "relay", f.cfg.ID,
-					"network", f.cfg.Network, "port", f.cfg.Port, "err", logscrub.Addrs(err.Error()))
-			}
+		if !f.unreachable.CompareAndSwap(false, true) {
+			return
+		}
+		now, last := f.srv.now().UnixNano(), f.warnedAt.Load()
+		if last != 0 && now-last < int64(unreachableWarnEvery) || !f.warnedAt.CompareAndSwap(last, now) {
+			return
+		}
+		if log := f.srv.log.Load(); log != nil {
+			log.Warn("relay forward in userspace cannot reach its exit", "code", "relay_forward_exit_unreachable", "relay", f.cfg.ID,
+				"network", f.cfg.Network, "port", f.cfg.Port, "err", logscrub.Addrs(err.Error()))
 		}
 	}
 }
@@ -717,13 +746,47 @@ func closeSessions(ss []*udpSession) {
 	}
 }
 
-// clientSeen records a datagram of the client; the caller holds forward.mu, which the sweep holds too, so a session that
+// clientSeenLocked records a datagram of the client of s; the caller holds f.mu, which the sweep holds too, so a session that
 // was just used is never taken for an expired one.
-func (s *udpSession) clientSeen(now int64) {
+func (f *forward) clientSeenLocked(s *udpSession, now int64) {
 	s.clientLast.Store(now)
-	if s.answered.Load() {
+	if s.answered.Load() && !s.established.Load() {
 		s.established.Store(true)
+		f.settled.push(s)
 	}
+}
+
+// sessionQueue is a queue of sessions in the order they were put in. The forward's mutex guards it.
+type sessionQueue struct {
+	items []*udpSession
+	head  int
+}
+
+func (q *sessionQueue) push(s *udpSession) { q.items = append(q.items, s) }
+
+func (q *sessionQueue) pop() *udpSession {
+	if q.head == len(q.items) {
+		return nil
+	}
+	s := q.items[q.head]
+	q.items[q.head] = nil
+	q.head++
+	if q.head == len(q.items) {
+		q.items, q.head = q.items[:0], 0
+	}
+	return s
+}
+
+// filter keeps the entries keep says yes to, in their order.
+func (q *sessionQueue) filter(keep func(*udpSession) bool) {
+	out := q.items[:0]
+	for _, s := range q.items[q.head:] {
+		if keep(s) {
+			out = append(out, s)
+		}
+	}
+	clear(q.items[len(out):])
+	q.items, q.head = out, 0
 }
 
 // expired says the session's time is up by now (see idleUnestablished).
@@ -788,6 +851,7 @@ func (f *forward) udpLoop(l *udpListener) {
 		if s == nil {
 			continue
 		}
+		_ = s.conn.SetWriteDeadline(time.Now().Add(udpWriteTimeout)) // a full send buffer loses this datagram, not the session
 		_, err = s.conn.Write(buf[:n])
 		if err == nil {
 			f.bytesUp.Add(uint64(n))
@@ -818,12 +882,12 @@ func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSess
 	src := sourceOf(key.client.Addr())
 	f.mu.Lock()
 	if s := f.sessions[key]; s != nil {
-		s.clientSeen(now)
+		f.clientSeenLocked(s, now)
 		s.pins++
 		f.mu.Unlock()
 		return s
 	}
-	ok, pushedOut := f.reserveLocked(src)
+	ok, pushedOut := f.reserveLocked(src, now)
 	f.mu.Unlock()
 	closeSessions(pushedOut)
 	if !ok {
@@ -854,7 +918,7 @@ func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSess
 	if s := f.sessions[key]; f.stopped || s != nil {
 		release()
 		if s != nil {
-			s.clientSeen(now)
+			f.clientSeenLocked(s, now)
 			s.pins++
 		}
 		f.mu.Unlock()
@@ -865,6 +929,7 @@ func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSess
 	s := &udpSession{key: key, conn: conn, in: l, made: now, pins: 1}
 	s.clientLast.Store(now)
 	f.sessions[key] = s
+	f.fresh.push(s)
 	f.wg.Add(1)
 	f.mu.Unlock()
 	go f.replyLoop(s)
@@ -872,32 +937,49 @@ func (f *forward) sessionFor(l *udpListener, key sessionKey, now int64) *udpSess
 }
 
 // reserveLocked holds a place for a new session of src: within its source's share, on the port and on the node. When the
-// port or the node is full, the oldest session of this port that is not established gives its place (pushedOut: the caller
-// closes it after f.mu); with none, there is no room. The caller holds f.mu.
-func (f *forward) reserveLocked(src netip.Prefix) (ok bool, pushedOut []*udpSession) {
+// port or the node is full, a session of this port gives its place (yieldLocked; pushedOut: the caller closes it after f.mu)
+// and the new one takes over both its places at once, so no other port can take the node's in between; with none to give
+// way, nothing is touched and there is no room. The caller holds f.mu.
+func (f *forward) reserveLocked(src netip.Prefix, now int64) (ok bool, pushedOut []*udpSession) {
 	if f.stopped || f.sources[src] >= f.srv.PerSource {
 		return false, nil
 	}
 	if len(f.sessions)+f.pending >= f.srv.SessionsPerPort || !take(&f.srv.sessions, f.srv.SessionsPerNode) {
-		var oldest *udpSession
-		for _, s := range f.sessions {
-			if !s.established.Load() && (oldest == nil || s.made < oldest.made) {
-				oldest = s
-			}
-		}
-		if oldest == nil {
+		victim := f.yieldLocked(now)
+		if victim == nil {
 			return false, nil
 		}
-		if f.removeLocked(oldest) {
-			pushedOut = append(pushedOut, oldest)
-		}
-		if !take(&f.srv.sessions, f.srv.SessionsPerNode) {
-			return false, pushedOut
+		if f.unlinkLocked(victim) {
+			pushedOut = append(pushedOut, victim)
 		}
 	}
 	f.pending++
 	f.sources[src]++
 	return true, pushedOut
+}
+
+// yieldLocked is the session that gives its place to a new client: the oldest that is not established, else an established
+// one quiet for more than establishedYield (looking at no more than yieldLooks of them), else none. The caller holds f.mu.
+func (f *forward) yieldLocked(now int64) *udpSession {
+	for s := f.fresh.pop(); s != nil; s = f.fresh.pop() {
+		if !s.removed && !s.established.Load() {
+			return s
+		}
+	}
+	for range yieldLooks {
+		s := f.settled.pop()
+		if s == nil {
+			return nil
+		}
+		if s.removed {
+			continue
+		}
+		if now-max(s.clientLast.Load(), s.exitLast.Load()) > int64(establishedYield) {
+			return s
+		}
+		f.settled.push(s) // in use: it goes to the back
+	}
+	return nil
 }
 
 // replyLoop returns the exit's datagrams to the client of its session.
@@ -952,14 +1034,19 @@ func (f *forward) dropSession(s *udpSession) {
 // removeLocked takes s out of the table and gives its place back; the caller holds f.mu, knows s is in the table, and closes
 // its socket after f.mu when this says so (a pinned session is closed by its writer, unpin).
 func (f *forward) removeLocked(s *udpSession) (closeNow bool) {
+	f.srv.sessions.Add(-1)
+	return f.unlinkLocked(s)
+}
+
+// unlinkLocked is removeLocked that keeps the session's place on the node for the caller (reserveLocked).
+func (f *forward) unlinkLocked(s *udpSession) (closeNow bool) {
 	delete(f.sessions, s.key)
 	f.dropSourceLocked(sourceOf(s.key.client.Addr()))
-	f.srv.sessions.Add(-1)
 	s.removed = true
 	return s.pins == 0
 }
 
-// sweep closes the sessions whose time is up by now.
+// sweep closes the sessions whose time is up by now, and drops from the queues what left the table or moved on.
 func (f *forward) sweep(now time.Time) {
 	f.mu.Lock()
 	var closing []*udpSession
@@ -968,6 +1055,8 @@ func (f *forward) sweep(now time.Time) {
 			closing = append(closing, s)
 		}
 	}
+	f.fresh.filter(func(s *udpSession) bool { return !s.removed && !s.established.Load() })
+	f.settled.filter(func(s *udpSession) bool { return !s.removed })
 	f.mu.Unlock()
 	closeSessions(closing)
 }
