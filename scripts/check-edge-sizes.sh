@@ -31,7 +31,10 @@ entries=(
   # 50 MiB with who a node is handed out to (48.999 MiB measured, 814 bytes under 49): the rule of what a group receives is
   # the subscription's own rule, so it runs in the public Worker, and setting it is the admin Worker's; this entry is their
   # sum and ships nowhere.
-  "mistgate-edge:50"
+  # 51 MiB with group blocks in a Mihomo template (50.002 MiB measured, 1.7 KiB over 50): cutting a template down to a
+  # person's group is the subscription's code (the public Worker, 18 KiB under its limit), checking the template on save is
+  # the admin Worker's (73 KiB under its limit); this entry is their sum and ships nowhere.
+  "mistgate-edge:51"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
