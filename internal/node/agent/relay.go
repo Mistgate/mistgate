@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -38,6 +39,8 @@ type relayRuntime struct {
 	listenerPorts map[uint16]struct{}    // reverse TCP ports that need host INPUT firewall access
 	fwdTCP        map[uint16]struct{}    // userspace forward ports (the other family) that need host INPUT access
 	fwdUDP        map[uint16]struct{}
+	dnat          map[hostctl.NetPort]struct{} // ports of the DNAT table last installed; nil until one was
+	udpWays       map[uint16]string            // how each UDP relay port is served now (resetMovedUDPFlows)
 	hosts         map[string]relayLookup
 	logged        map[string]string // relay id -> the last failure logged, so one is logged once
 
@@ -136,13 +139,14 @@ func (a *Agent) relayGuard(next *model) hostctl.ForwardGuard {
 	return g
 }
 
-// reverseRelayTCPClaims releases shared HTTPS masquerade ports before reverse listeners bind them.
-func (a *Agent) reverseRelayTCPClaims(next *model) map[uint16]string {
+// listeningRelayTCPClaims releases shared HTTPS masquerade ports before the relays that listen on a port themselves (a reverse
+// listener, a forward carried in userspace) bind them; a DNAT forward takes its packets before any socket and needs no release.
+func (a *Agent) listeningRelayTCPClaims(next *model) map[uint16]string {
 	guard := a.relayGuard(next)
 	claims := make(map[uint16]string)
 	var accepted []hostctl.Forward
 	for _, relay := range next.relays {
-		if relay.Mode != "reverse" || relay.Network != "tcp" {
+		if relay.Network != "tcp" || relay.Mode != "reverse" && !relay.Userspace() {
 			continue
 		}
 		if err := hostctl.ValidateForwardPort(relay.ID, relay.Network, relay.Port, accepted, guard); err != nil {
@@ -281,16 +285,34 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 			rt.claims[fw.Port] = "relay:" + fw.ID
 		}
 	}
-	// The userspace forwards are made exactly the list that passed; one that fails does not take the kernel ones with it.
+	if hostSupported && failure == "" {
+		rt.dnat = make(map[hostctl.NetPort]struct{}, len(accepted))
+		for _, fw := range accepted {
+			rt.dnat[hostctl.NetPort{Network: fw.Network, Port: fw.Port}] = struct{}{}
+		}
+	}
+	// The userspace forwards are made exactly the list that passed; one that fails does not take the kernel ones with it. A
+	// port whose DNAT rule may still be installed (the table could not be replaced, and it held the port, or nothing is known of
+	// it yet) is not carried: the kernel would rewrite its packets before any socket sees them.
+	carried := make([]relayfwd.Forward, 0, len(userspace))
+	for _, u := range userspace {
+		if failure != "" && hostSupported {
+			if _, held := rt.dnat[hostctl.NetPort{Network: u.Network, Port: u.Port}]; held || rt.dnat == nil {
+				results[u.ID].Error = "relay_table"
+				continue
+			}
+		}
+		carried = append(carried, u)
+	}
 	fwdErrs := map[string]error{}
 	if a.relayFwd != nil {
-		fwdErrs = a.relayFwd.Sync(userspace)
+		fwdErrs = a.relayFwd.Sync(carried)
 	} else {
-		for _, u := range userspace {
+		for _, u := range carried {
 			fwdErrs[u.ID] = errors.New("unsupported_host")
 		}
 	}
-	for _, u := range userspace {
+	for _, u := range carried {
 		r := results[u.ID]
 		if err := fwdErrs[u.ID]; err != nil {
 			r.Error = err.Error()
@@ -312,6 +334,9 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 			rt.fwdUDP = map[uint16]struct{}{}
 		}
 		rt.fwdUDP[u.Port] = struct{}{}
+	}
+	if hostSupported {
+		a.resetMovedUDPFlows(rh, accepted, failure != "", carried, fwdErrs)
 	}
 	for id, l := range activeListeners {
 		if r := results[id]; r != nil {
@@ -435,6 +460,52 @@ func (a *Agent) logRelayFailures(results []*pb.RelayResult) {
 		if !seen[id] {
 			delete(rt.logged, id)
 		}
+	}
+}
+
+// resetMovedUDPFlows resets the connection tracking of the UDP relay ports whose way changed: a DNAT rule to another target, a
+// move between the kernel and the agent's socket, a forward added or gone. An existing flow keeps its entry otherwise, and its
+// next datagrams follow the old way. dnatFailed says the table could not be replaced, so the ports it held keep their way.
+// A failed reset is a warning, never a failed apply.
+func (a *Agent) resetMovedUDPFlows(rh hostctl.RelayHost, accepted []hostctl.Forward, dnatFailed bool, carried []relayfwd.Forward, carryErrs map[string]error) {
+	rt := &a.relay
+	ways := map[uint16]string{}
+	if dnatFailed {
+		for p, w := range rt.udpWays {
+			if strings.HasPrefix(w, "dnat ") {
+				ways[p] = w
+			}
+		}
+	} else {
+		for _, fw := range accepted {
+			if fw.Network == "udp" {
+				ways[fw.Port] = "dnat " + netip.AddrPortFrom(fw.ToIP, fw.ToPort).String()
+			}
+		}
+	}
+	for _, u := range carried {
+		if u.Network == "udp" && carryErrs[u.ID] == nil {
+			ways[u.Port] = "userspace " + u.To.String()
+		}
+	}
+	var moved []uint16
+	for p, w := range ways {
+		if rt.udpWays[p] != w {
+			moved = append(moved, p)
+		}
+	}
+	for p := range rt.udpWays {
+		if _, ok := ways[p]; !ok {
+			moved = append(moved, p)
+		}
+	}
+	rt.udpWays = ways
+	if len(moved) == 0 {
+		return
+	}
+	slices.Sort(moved)
+	if err := rh.FlushUDPConntrack(moved); err != nil {
+		a.log.Warn("relay: the connection tracking of moved UDP ports was not reset", "code", "relay_conntrack_flush_failed", "ports", moved, "err", shortMsg(err))
 	}
 }
 

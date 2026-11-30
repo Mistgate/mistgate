@@ -161,7 +161,7 @@ func (a *Agent) reconcile(ctx context.Context, next *model, force map[string]boo
 	a.engineSettings(ctx, next)
 	a.syncWarp(ctx, next)
 	a.syncTunnels(ctx, next)
-	reverseClaims := a.reverseRelayTCPClaims(next)
+	reverseClaims := a.listeningRelayTCPClaims(next)
 	if len(reverseClaims) > 0 || (next.bridgeServe != nil && next.bridgeServe.Port != 0) {
 		preRelayClaims := withRelayClaims(tcpPortClaims(next), reverseClaims)
 		preRelayClaims = mergeTCPPortClaims(withRelayClaims(tcpPortClaims(prev), prevRelayClaims), preRelayClaims)

@@ -71,6 +71,8 @@ type RelayHost interface {
 	// forwarding on. A call with the set that is already installed does nothing. Before anything is installed the host
 	// looks for a FORWARD chain that drops: then it installs nothing, removes a table it had, and returns ErrForwardDrop.
 	SetRelays(ctx context.Context, fs []Forward) error
+	// FlushUDPConntrack deletes the connection tracking entries of UDP flows to these local ports, in both families.
+	FlushUDPConntrack(ports []uint16) error
 }
 
 var cgnat = netip.MustParsePrefix("100.64.0.0/10")
