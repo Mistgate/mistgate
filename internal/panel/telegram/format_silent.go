@@ -48,10 +48,10 @@ func silentPortReason(l L, a store.HealthAlert) string {
 	switch p["confirm"] {
 	case "confirmed":
 		lines = append(lines, l.pick("Confirmed by a probe or a check from the people’s country.",
-			"Подтверждено зондом или проверкой из страны людей.", "已被用户所在国家的探测点或检测证实。"))
+			"Подтверждено зондом или проверкой из страны, где находятся люди.", "已被用户所在国家的探测点或检测证实。"))
 	case "refuted":
 		lines = append(lines, l.pick("A probe or a check from the people’s country sees it open.",
-			"Зонд или проверка из страны людей видят порт открытым.", "用户所在国家的探测点或检测发现它是开放的。"))
+			"Зонд или проверка из страны, где находятся люди, видят порт открытым.", "用户所在国家的探测点或检测发现它是开放的。"))
 	}
 	return strings.Join(lines, "\n")
 }

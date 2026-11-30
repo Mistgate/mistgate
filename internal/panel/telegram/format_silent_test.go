@@ -21,7 +21,7 @@ func TestSilentPortTelegramText(t *testing.T) {
 	port.Params["since_unix"] = strconv.FormatInt(since, 10)
 	want := map[L][2]string{
 		"en": {"Port “VLESS · 443” is silent", "7 of 19 devices reach other servers, but not this one · since 13:00 UTC\nConfirmed by a probe or a check from the people’s country."},
-		"ru": {"Порт «VLESS · 443» молчит", "7 из 19 устройств доходят до других серверов, но не до этого · с 13:00 UTC\nПодтверждено зондом или проверкой из страны людей."},
+		"ru": {"Порт «VLESS · 443» молчит", "7 из 19 устройств доходят до других серверов, но не до этого · с 13:00 UTC\nПодтверждено зондом или проверкой из страны, где находятся люди."},
 		"zh": {"端口「VLESS · 443」无人连入", "19 台设备中有 7 台能连到其他服务器，但连不到这一台 · 自 13:00 UTC\n已被用户所在国家的探测点或检测证实。"},
 	}
 	for l, w := range want {
@@ -33,7 +33,7 @@ func TestSilentPortTelegramText(t *testing.T) {
 		}
 	}
 	port.Params["confirm"] = "refuted"
-	if got := alertReason("ru", port); !strings.HasSuffix(got, "\nЗонд или проверка из страны людей видят порт открытым.") {
+	if got := alertReason("ru", port); !strings.HasSuffix(got, "\nЗонд или проверка из страны, где находятся люди, видят порт открытым.") {
 		t.Errorf("refuted reason = %q", got)
 	}
 	port.Params["confirm"] = ""

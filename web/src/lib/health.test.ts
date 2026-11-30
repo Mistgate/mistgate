@@ -263,7 +263,7 @@ describe("alerts", () => {
     expect(alertWhy(t, fmt, port())).toMatch(/^7 of the 19 devices that used “VLESS · 443” on port 443 now connect through other servers of the fleet, but not through this one \(since .+\)\. The node’s agent is online, .* The alert closes when people come back\.$/);
     expect(alertWhy(t, fmt, port({ confirm: "confirmed", variant: "nothing_arrives" }))).toMatch(/come back\. Not one connection attempt reaches the server\. A probe or a check from the people’s country also finds it closed\.$/);
     expect(alertWhy(t, fmt, port({ confirm: "refuted" }))).toMatch(/come back\. A probe or a check from the people’s country finds it open\.$/);
-    expect(alertWhy(tRu, fmtRu, port({ confirm: "confirmed" }))).toMatch(/^7 из 19 устройств, которые ходили на «VLESS · 443» \(порт 443\).* Зонд или проверка из страны людей тоже видят порт закрытым\.$/);
+    expect(alertWhy(tRu, fmtRu, port({ confirm: "confirmed" }))).toMatch(/^7 из 19 устройств, которые ходили на «VLESS · 443» \(порт 443\).* Зонд или проверка из страны, где находятся люди, тоже видят порт закрытым\.$/);
     const address = alert({ kind: AlertKind.SILENT_PORT, nodeId: "nod_1", subject: "address", titleKey: "health.alert.silent_port.title", whyKey: "health.alert.silent_port.why.address",
       params: { ports: "443, 8443", moved: "9", baseline: "20", ipv6_entry: "1", relays: "0" } });
     expect(alertTitle(t, address)).toBe("The node takes no connections on any port");
