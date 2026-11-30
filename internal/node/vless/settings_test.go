@@ -107,20 +107,34 @@ func TestTLSCoreConfigUsesUnixWithoutReality(t *testing.T) {
 	}
 }
 
+// xray-core's dispatcher sniffer holds the first bytes of a flow for up to 200 ms while it looks for a protocol (a UDP datagram
+// under 20 bytes waits the whole time), and it runs only for a receiver whose sniffing settings are enabled. The node routes by
+// nothing the sniffer could find, so no receiver may enable it: this is checked in the config rather than by timing a flow, which
+// would measure the machine as much as the sniffer.
 func TestSniffingIsOff(t *testing.T) {
-	spec := settingsSpec("tcp", "reality")
-	cfg, err := parseSpec(spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	coreConfig := buildCoreConfig(spec, cfg, nil, nil, "")
-	message, err := coreConfig.Inbound[0].ReceiverSettings.GetInstance()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// xray-core's sniffer holds the first bytes of every flow for up to 200 ms; the node routes by nothing it could find.
-	if receiver := message.(*proxyman.ReceiverConfig); receiver.SniffingSettings != nil && receiver.SniffingSettings.Enabled {
-		t.Fatalf("sniffing must stay off: %+v", receiver.SniffingSettings)
+	for name, spec := range map[string]plugin.InboundSpec{
+		"tcp reality":   settingsSpec("tcp", "reality"),
+		"xhttp reality": settingsSpec("xhttp", "reality"),
+		"xhttp tls":     tlsSettingsSpec("xhttp", "auto", ""),
+		"ws tls":        tlsSettingsSpec("ws", "", ""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := parseSpec(spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unixAddr := ""
+			if cfg.security == "tls" {
+				unixAddr = "@mistgate-vless-tls-node-a"
+			}
+			message, err := buildCoreConfig(spec, cfg, nil, nil, unixAddr).Inbound[0].ReceiverSettings.GetInstance()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sniffing := message.(*proxyman.ReceiverConfig).SniffingSettings; sniffing != nil && sniffing.Enabled {
+				t.Fatalf("sniffing is on, which makes the dispatcher hold the first bytes of a flow: %+v", sniffing)
+			}
+		})
 	}
 }
 
