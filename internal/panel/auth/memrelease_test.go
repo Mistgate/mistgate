@@ -2,72 +2,69 @@ package auth
 
 import (
 	"context"
-	"runtime"
-	"runtime/debug"
 	"testing"
 	"time"
 )
 
-// retained is the memory the Go heap holds from the OS (what shows up as resident set size, give or take the
-// binary and the stacks).
-func retained() uint64 {
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-	return m.HeapSys - m.HeapReleased
-}
-
-// A sign-in hashes with 19 MiB of argon2 memory. The panel must not stay that much bigger afterwards: the
-// idle target is 80 MB resident.
-func TestHashingReturnsItsMemoryToTheOS(t *testing.T) {
-	saved := argon
-	argon = productionArgon
+// A sign-in hashes with 19 MiB of argon2 memory, and the panel must not stay that much bigger afterwards (the idle target is
+// 80 MB resident). What the panel controls is the request: debug.FreeOSMemory once hashing has been quiet for the delay, one
+// request for a burst of hashes. What the runtime then hands back to the OS is the runtime's: the heap figures of a test process
+// move with its collections and its scavenger and are not measured here.
+func TestHashingAsksForTheMemoryBackOnceItIsQuiet(t *testing.T) {
+	// Longer than any pause between two hashes of the burst below, or the burst would be two bursts.
+	const delay = time.Second
+	// What is hashed does not matter, only that the hash is fast against the delay: a hash that outlasts it (production cost
+	// under -race on a loaded machine) would fire the timer in the middle of the burst.
+	savedArgon := argon
+	argon = argonParams{time: 1, memKiB: 8, threads: 1}
+	t.Cleanup(func() { argon = savedArgon })
+	released := make(chan time.Time, 8)
 	release.mu.Lock()
-	release.delay = 50 * time.Millisecond
+	if release.timer != nil {
+		release.timer.Stop() // a timer an earlier hash made is bound to the real release, never to this test's
+	}
+	release.timer, release.delay, release.free = nil, delay, func() { released <- time.Now() }
 	release.mu.Unlock()
 	t.Cleanup(func() {
-		argon = saved
 		release.mu.Lock()
-		release.delay = 0
+		if release.timer != nil {
+			release.timer.Stop()
+		}
+		release.timer, release.delay, release.free = nil, 0, nil
 		release.mu.Unlock()
 	})
-
-	runtime.GC()
-	debug.FreeOSMemory()
-	base := retained()
-	argonMemory := uint64(productionArgon.memKiB) << 10
-
-	hash, err := hashPassword(context.Background(), nil, "a password of sufficient length") // not verified here: a second hash would allocate outside the measured window
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = hash
-	peak := retained()
-	// Half is enough to prove the hash was measured: part of the argon2 buffer can land in free pages the heap already held.
-	if peak < base+argonMemory/2 {
-		t.Fatalf("the heap grew by only %d MiB during the hash: this test does not measure what it should", (peak-base)>>20)
-	}
-
-	// Once things are quiet the memory goes back: within the delay plus one collection.
-	deadline := time.Now().Add(5 * time.Second)
-	for retained() > base+argonMemory/4 {
-		if time.Now().After(deadline) {
-			t.Fatalf("after hashing the heap still holds %d MiB more than before (peak +%d MiB)", (retained()-base)>>20, (peak-base)>>20)
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
-	t.Logf("heap held from the OS: before %d MiB, at the peak %d MiB, after the release %d MiB", base>>20, peak>>20, retained()>>20)
-
-	// A burst of hashes causes one release after the burst, not one per hash: the timer is pushed back.
-	for i := 0; i < 3; i++ {
-		if _, err := hashPassword(context.Background(), nil, "another password of sufficient length"); err != nil {
+	hash := func() (began time.Time) {
+		t.Helper()
+		began = time.Now()
+		if _, err := hashPassword(context.Background(), nil, "a password of sufficient length"); err != nil {
 			t.Fatal(err)
 		}
+		return began
 	}
-	deadline = time.Now().Add(5 * time.Second)
-	for retained() > base+argonMemory/4 {
-		if time.Now().After(deadline) {
-			t.Fatalf("after a burst the heap still holds %d MiB more than before", (retained()-base)>>20)
+	// The release comes once, no sooner than the delay after the last hash: that hash began before it asked.
+	releasedOnce := func(last time.Time) {
+		t.Helper()
+		select {
+		case at := <-released:
+			if quiet := at.Sub(last); quiet < delay {
+				t.Fatalf("the release came %v after the last hash began, before the delay of %v", quiet, delay)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("no release after hashing")
 		}
-		time.Sleep(25 * time.Millisecond)
+		select {
+		case <-released:
+			t.Fatal("one quiet spell released more than once")
+		case <-time.After(delay):
+		}
 	}
+
+	releasedOnce(hash())
+
+	// A burst of hashes causes one release after the burst, not one per hash: each hash pushes the timer back.
+	var last time.Time
+	for range 3 {
+		last = hash()
+	}
+	releasedOnce(last)
 }

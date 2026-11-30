@@ -4,6 +4,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -45,4 +47,53 @@ func (l *lab) startGroup() {
 func (l *lab) own(c *exec.Cmd) {
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: l.group}
 	c.ExtraFiles = []*os.File{l.hold}
+}
+
+// waitGroupGone waits until no process of the lab's group lives but its leader: what the lab started and what those left behind,
+// the ones started meanwhile included. False when one still lives after 30 s.
+func (l *lab) waitGroupGone() bool {
+	deadline := time.Now().Add(30 * time.Second)
+	for left := l.groupPids(); len(left) > 0; left = l.groupPids() {
+		for _, p := range left {
+			for l.inGroup(p) {
+				if time.Now().After(deadline) {
+					return false
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+	}
+	return true
+}
+
+func (l *lab) groupPids() []int {
+	ents, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil
+	}
+	var pids []int
+	for _, e := range ents {
+		if p, err := strconv.Atoi(e.Name()); err == nil && l.inGroup(p) {
+			pids = append(pids, p)
+		}
+	}
+	return pids
+}
+
+// inGroup: pid lives (a zombie does not) and belongs to the lab's group, whose leader does not count.
+func (l *lab) inGroup(pid int) bool {
+	if l.group == 0 || pid == l.group {
+		return false
+	}
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return false
+	}
+	s := string(raw)
+	i := strings.LastIndex(s, ")")
+	if i < 0 {
+		return false
+	}
+	f := strings.Fields(s[i+1:]) // state, ppid, pgrp, ...
+	return len(f) > 2 && f[0] != "Z" && f[2] == strconv.Itoa(l.group)
 }

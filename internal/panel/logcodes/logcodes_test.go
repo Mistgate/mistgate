@@ -13,6 +13,7 @@
 package logcodes
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -37,6 +38,9 @@ func violations(t *testing.T, root string) map[string]int {
 	out := map[string]int{}
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil // another process (a test of a parallel go test ./...) removed it between the listing and the read
+		}
 		if err != nil {
 			return err
 		}
@@ -44,6 +48,9 @@ func violations(t *testing.T, root string) map[string]int {
 			return nil
 		}
 		f, err := parser.ParseFile(fset, path, nil, 0)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
