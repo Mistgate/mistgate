@@ -819,14 +819,19 @@ func (l *lab) pidOf(name string) int {
 	return n
 }
 
-// stopAndWait is "stop" that returns when the supervisor and the worker it names are gone. The script's stop only signals them and
-// removes the pid files; a worker in the middle of a cycle ends, and drops its lock, only when the command it runs returns (under
-// load, much later). A test that takes a snapshot of the tree, or runs a cycle itself, right after stop must wait for the pids.
+// stopAndWait is "stop" that returns when the supervisor and the worker it names are gone, and so is every process they left. The
+// script's stop only signals them and removes the pid files; a worker in the middle of a cycle ends, and drops its lock, only when
+// the command it runs returns (under load, much later), and the subshells and curls of that cycle outlive it: they still write
+// their results (res/ctl.c, then res/ctl) into the state directory. A test that takes a snapshot of the tree, or runs a cycle
+// itself, right after stop must wait for all of them.
 func (l *lab) stopAndWait() (string, int) {
 	l.t.Helper()
 	pids := l.probePids()
 	out, code := l.run("stop")
 	waitGone(pids)
+	if !l.waitGroupGone() {
+		l.t.Fatal("processes of the lab outlived stop")
+	}
 	return out, code
 }
 
@@ -935,6 +940,9 @@ func TestInstallRunUpgradeUninstall(t *testing.T) {
 			t.Fatalf("uninstall: %d %s", code, out)
 		}
 		waitFor(t, "the processes to end", 5*time.Second, func() bool { return !procAlive(sup) && !procAlive(work) })
+		if !l.waitGroupGone() {
+			t.Fatal("processes of the lab outlived uninstall")
+		}
 		for _, rel := range []string{"opt/sbin/mistgate-probe", "opt/etc/mistgate-probe", "opt/etc/init.d/S99mistgate-probe", "tmp/mistgate-probe"} {
 			if l.exists(rel) {
 				t.Errorf("%s is left after uninstall", rel)

@@ -18,6 +18,7 @@ var release struct {
 	mu    sync.Mutex
 	timer *time.Timer
 	delay time.Duration // releaseDelay; tests shorten it
+	free  func()        // debug.FreeOSMemory; a test counts the calls instead, bound to the timer it makes
 }
 
 const releaseDelay = 2 * time.Second
@@ -30,7 +31,11 @@ func scheduleMemoryRelease() {
 		d = releaseDelay
 	}
 	if release.timer == nil {
-		release.timer = time.AfterFunc(d, debug.FreeOSMemory)
+		free := release.free
+		if free == nil {
+			free = debug.FreeOSMemory
+		}
+		release.timer = time.AfterFunc(d, free)
 		return
 	}
 	release.timer.Reset(d)

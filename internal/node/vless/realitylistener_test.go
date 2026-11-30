@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,17 +44,27 @@ func TestRealityListenerCloseWhileHandshakesFinish(t *testing.T) {
 	defer inner.Close()
 	l := xtlsreality.NewListener(inner, server)
 	dest := xnet.TCPDestination(xnet.LocalHostIP, xnet.Port(inner.Addr().(*net.TCPAddr).Port))
+	// A connection that does not come up after the inner listener is closed is no fault of the listener: one its accept loop
+	// had not taken yet waits in the kernel's queue, and the close resets it. Before the close every connection must come up.
+	var innerClosed atomic.Bool
+	failed := func(format string, args ...any) {
+		if innerClosed.Load() {
+			t.Logf(format, args...)
+		} else {
+			t.Errorf(format, args...)
+		}
+	}
 	dial := func() net.Conn {
 		raw, err := net.Dial("tcp", inner.Addr().String())
 		if err != nil {
-			t.Error(err)
+			failed("%v", err)
 			return nil
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		c, err := reality.UClient(raw, client, ctx, dest)
 		if err != nil {
-			t.Errorf("REALITY handshake: %v", err)
+			failed("REALITY handshake: %v", err)
 			_ = raw.Close()
 			return nil
 		}
@@ -78,15 +89,21 @@ func TestRealityListenerCloseWhileHandshakesFinish(t *testing.T) {
 		t.Fatal("Accept did not deliver a finished handshake")
 	}
 
-	// Nobody accepts any more: handshakes finish and wait to be handed over while the inner listener fails.
+	// Nobody accepts any more: handshakes finish and wait to be handed over while the inner listener fails. It fails once half
+	// of them are over, not after a fixed pause (which on a busy machine under the race detector can pass before any is), so
+	// some handshakes surely end before the close and others may end after it.
 	const n = 12
 	conns := make([]net.Conn, n)
+	over := make(chan struct{}, n)
 	var wg sync.WaitGroup
 	for i := range conns {
 		wg.Add(1)
-		go func() { defer wg.Done(); conns[i] = dial() }()
+		go func() { defer wg.Done(); conns[i] = dial(); over <- struct{}{} }()
 	}
-	time.Sleep(50 * time.Millisecond) // some handshakes are over, some are not
+	for range n / 2 {
+		<-over
+	}
+	innerClosed.Store(true)
 	_ = inner.Close()
 	wg.Wait()
 

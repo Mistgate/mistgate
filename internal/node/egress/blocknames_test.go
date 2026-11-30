@@ -261,8 +261,9 @@ func TestBlockNamesSwapUnderLoad(t *testing.T) {
 	}
 
 	var wg sync.WaitGroup
-	stop := make(chan struct{})
+	stop, swapped := make(chan struct{}), make(chan struct{})
 	go func() {
+		defer close(swapped)
 		for i := 0; ; i++ {
 			select {
 			case <-stop:
@@ -289,6 +290,7 @@ func TestBlockNamesSwapUnderLoad(t *testing.T) {
 	}
 	wg.Wait()
 	close(stop)
+	<-swapped // a store of the swapper still in flight would replace the list below with nil (and the dial would go out)
 	cur.Store(destblock.New([]string{"max.ru"}))
 	before := hits.n.Load()
 	if _, err := e.TCP("max.ru:443"); !errors.Is(err, ErrBlocked) {

@@ -42,13 +42,15 @@ func (a *Agent) runPathTrace(s *session, r *pb.PathTrace) {
 		reply(&pb.CommandResult{Error: "busy"})
 		return
 	}
-	defer a.pathTrace.running.Store(false)
+	free := releaseOnce(&a.pathTrace.running)
+	defer free()
 
 	walk := a.pathTrace.walk
 	if walk == nil {
 		walk = tspuprobe.Walk
 	}
 	hops, reached, err := walk(s.ctx, r.Host, uint16(r.Port), int(r.MaxTtl))
+	free() // before the answer
 	if s.ctx.Err() != nil {
 		return
 	}
