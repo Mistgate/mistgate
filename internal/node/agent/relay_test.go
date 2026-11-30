@@ -650,8 +650,8 @@ func TestMovedUDPPortsHaveTheirFlowsReset(t *testing.T) {
 	}
 }
 
-// A reset that failed is tried again on the next passes until it succeeds: the old flows of the port would otherwise keep
-// their way for as long as they run.
+// A reset that failed is tried again until it succeeds, the old flows of the port would otherwise keep their way for as long
+// as they run; but not on every pass, since each try deletes the port's live flows too: after 30 s, then after a minute.
 func TestAFailedFlowResetIsRetried(t *testing.T) {
 	l := newRelayLab(t)
 	l.a.relay.listenAddr = "127.0.0.1:0"
@@ -662,18 +662,41 @@ func TestAFailedFlowResetIsRetried(t *testing.T) {
 	l.host.takeFlushed()
 	moved := relay("rly_u", "udp", 44443, "2001:db8::7", 443)
 	moved.ToFamily = "6"
-	apply(t, l, withRelays(fullState(2), relays(moved)))
-	l.sweep()
+	apply(t, l, withRelays(fullState(2), relays(moved))) // tried at once, and fails
+	l.sweep()                                            // too soon for another try
+	l.advance(relayFlushRetryMin + time.Second)
+	l.sweep() // tried again, and fails
+	l.advance(relayFlushRetryMin + time.Second)
+	l.sweep() // the pause doubled: too soon
 	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}, {44443}}) {
-		t.Fatalf("resets while failing = %v, want the port tried on each pass", f)
+		t.Fatalf("resets while failing = %v, want two, 30 s apart", f)
 	}
 	l.host.rmu.Lock()
 	l.host.flushErr = nil
 	l.host.rmu.Unlock()
+	l.advance(relayFlushRetryMin)
 	l.sweep()
+	l.advance(relayFlushRetryMax)
 	l.sweep()
 	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}}) {
 		t.Fatalf("resets after one succeeded = %v, want one", f)
+	}
+}
+
+// A FORWARD chain that drops makes the host take the relay table down: a forward carried in userspace, which needs no FORWARD,
+// works then, even before any table was installed since the start.
+func TestAUserspaceForwardWorksWhileForwardingIsDropped(t *testing.T) {
+	l := newRelayLab(t)
+	l.a.relay.listenAddr = "127.0.0.1:0"
+	l.host.setErr(fmt.Errorf("%w: the FORWARD policy drops", hostctl.ErrForwardDrop))
+	v6 := relay("rly_v6", "udp", 44443, "2001:db8::7", 443)
+	v6.ToFamily = "6"
+	got := results(apply(t, l, withRelays(fullState(1), relays(relay("rly_v4", "udp", 44444, "203.0.113.7", 443), v6))))
+	if r := got["rly_v6"]; r == nil || !r.Ok {
+		t.Fatalf("a userspace forward while FORWARD drops: %+v", r)
+	}
+	if r := got["rly_v4"]; r == nil || r.Ok || r.Error != "forward_drop" {
+		t.Fatalf("a DNAT forward while FORWARD drops: %+v", r)
 	}
 }
 

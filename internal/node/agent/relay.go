@@ -29,6 +29,9 @@ const (
 	relayRetryEvery = time.Minute
 	// relayResolveBudget bounds all the lookups of one sync, so a node that boots without DNS still restores its inbounds.
 	relayResolveBudget = 20 * time.Second
+	// A failed conntrack reset of moved UDP ports is tried again after a pause that doubles between these.
+	relayFlushRetryMin = 30 * time.Second
+	relayFlushRetryMax = 10 * time.Minute
 )
 
 // relayRuntime is the worker-owned state of the forwards between reconciles.
@@ -44,6 +47,8 @@ type relayRuntime struct {
 	udpWays       map[uint16]string            // how each UDP relay port is served now (resetMovedUDPFlows)
 	flushPending  map[uint16]struct{}          // UDP relay ports whose conntrack reset has not succeeded yet
 	flushErr      string                       // the reset failure last logged
+	flushWait     time.Duration                // the pause before the next try of a failed reset
+	flushNext     time.Time
 	hosts         map[string]relayLookup
 	logged        map[string]string // relay id -> the last failure logged, so one is logged once
 
@@ -253,12 +258,12 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 		}
 	}
 	// The host gets the forwards that passed; when it cannot install them, all of those fail together.
-	failure := ""
+	failure, tableGone := "", false
 	if hostSupported {
 		if err := rh.SetRelays(ctx, accepted); err != nil {
 			failure = shortMsg(err)
 			if errors.Is(err, hostctl.ErrForwardDrop) {
-				failure = "forward_drop"
+				failure, tableGone = "forward_drop", true // SetRelays took the table down before it said so
 				a.log.Warn("relay forwards not installed: a FORWARD chain drops forwarded packets", "code", "relay_forward_drop", "detail", shortMsg(err))
 			}
 		}
@@ -288,9 +293,16 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 			rt.claims[fw.Port] = "relay:" + fw.ID
 		}
 	}
-	if hostSupported && failure == "" {
-		rt.dnat = make(map[hostctl.NetPort]struct{}, len(accepted))
-		for _, fw := range accepted {
+	// installed is the DNAT table now in the kernel: what passed, nothing when the host took the table down, or (nil, kept)
+	// what was there before when the table could not be replaced.
+	var installed []hostctl.Forward
+	keptOld := hostSupported && failure != "" && !tableGone
+	if hostSupported && !keptOld {
+		if failure == "" {
+			installed = accepted
+		}
+		rt.dnat = make(map[hostctl.NetPort]struct{}, len(installed))
+		for _, fw := range installed {
 			rt.dnat[hostctl.NetPort{Network: fw.Network, Port: fw.Port}] = struct{}{}
 		}
 	}
@@ -299,7 +311,7 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 	// it yet) is not carried: the kernel would rewrite its packets before any socket sees them.
 	carried := make([]relayfwd.Forward, 0, len(userspace))
 	for _, u := range userspace {
-		if failure != "" && hostSupported {
+		if keptOld {
 			if _, held := rt.dnat[hostctl.NetPort{Network: u.Network, Port: u.Port}]; held || rt.dnat == nil {
 				results[u.ID].Error = "relay_table"
 				continue
@@ -339,7 +351,7 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 		rt.fwdUDP[u.Port] = struct{}{}
 	}
 	if hostSupported {
-		a.resetMovedUDPFlows(rh, accepted, failure != "", carried, fwdErrs)
+		a.resetMovedUDPFlows(rh, installed, keptOld, carried, fwdErrs)
 	}
 	for id, l := range activeListeners {
 		if r := results[id]; r != nil {
@@ -468,19 +480,19 @@ func (a *Agent) logRelayFailures(results []*pb.RelayResult) {
 
 // resetMovedUDPFlows resets the connection tracking of the UDP relay ports whose way changed: a DNAT rule to another target, a
 // move between the kernel and the agent's socket, a forward added or gone. An existing flow keeps its entry otherwise, and its
-// next datagrams follow the old way. dnatFailed says the table could not be replaced, so the ports it held keep their way.
-// A failed reset is a warning, never a failed apply.
-func (a *Agent) resetMovedUDPFlows(rh hostctl.RelayHost, accepted []hostctl.Forward, dnatFailed bool, carried []relayfwd.Forward, carryErrs map[string]error) {
+// next datagrams follow the old way. installed is the DNAT table in the kernel now; keptOld says it could not be replaced, so
+// the ports the old one held keep their way. A failed reset is a warning, never a failed apply.
+func (a *Agent) resetMovedUDPFlows(rh hostctl.RelayHost, installed []hostctl.Forward, keptOld bool, carried []relayfwd.Forward, carryErrs map[string]error) {
 	rt := &a.relay
 	ways := map[uint16]string{}
-	if dnatFailed {
+	if keptOld {
 		for p, w := range rt.udpWays {
 			if strings.HasPrefix(w, "dnat ") {
 				ways[p] = w
 			}
 		}
 	} else {
-		for _, fw := range accepted {
+		for _, fw := range installed {
 			if fw.Network == "udp" {
 				ways[fw.Port] = "dnat " + netip.AddrPortFrom(fw.ToIP, fw.ToPort).String()
 			}
@@ -494,28 +506,38 @@ func (a *Agent) resetMovedUDPFlows(rh hostctl.RelayHost, accepted []hostctl.Forw
 	if rt.flushPending == nil {
 		rt.flushPending = map[uint16]struct{}{}
 	}
+	fresh := false
+	mark := func(p uint16) {
+		if _, ok := rt.flushPending[p]; !ok {
+			rt.flushPending[p], fresh = struct{}{}, true
+		}
+	}
 	for p, w := range ways {
 		if rt.udpWays[p] != w {
-			rt.flushPending[p] = struct{}{}
+			mark(p)
 		}
 	}
 	for p := range rt.udpWays {
 		if _, ok := ways[p]; !ok {
-			rt.flushPending[p] = struct{}{}
+			mark(p)
 		}
 	}
 	rt.udpWays = ways
-	if len(rt.flushPending) == 0 {
+	// A port stays pending until a reset of it succeeds: its old flows would otherwise keep their way for as long as they run.
+	// A port that just moved is reset at once; a reset that failed is tried again after a pause that doubles from 30 s to 10
+	// minutes, since each try deletes the live flows of those ports as well.
+	if len(rt.flushPending) == 0 || !fresh && rt.now().Before(rt.flushNext) {
 		return
 	}
-	// A port stays pending until a reset of it succeeds: its old flows would otherwise keep their way for as long as they run.
 	moved := slices.Sorted(maps.Keys(rt.flushPending))
 	err := rh.FlushUDPConntrack(moved)
 	if err == nil {
 		clear(rt.flushPending)
-		rt.flushErr = ""
+		rt.flushErr, rt.flushWait = "", 0
 		return
 	}
+	rt.flushWait = min(max(2*rt.flushWait, relayFlushRetryMin), relayFlushRetryMax)
+	rt.flushNext = rt.now().Add(rt.flushWait)
 	if msg := shortMsg(err); msg != rt.flushErr {
 		rt.flushErr = msg
 		a.log.Warn("relay: the connection tracking of moved UDP ports was not reset", "code", "relay_conntrack_flush_failed", "ports", moved, "err", msg)
