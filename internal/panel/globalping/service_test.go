@@ -869,6 +869,7 @@ func (liveFleet) CheckRelay(context.Context, string, ...string) (store.RelayChec
 	return store.RelayCheck{}, errors.New("not used")
 }
 func (liveFleet) OnlineByInbound(context.Context) map[string]int { return nil }
+func (liveFleet) StateChanged()                                  {}
 
 func TestSwitchingItOffStopsTheScheduler(t *testing.T) {
 	e := newEnv(t)

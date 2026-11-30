@@ -67,6 +67,7 @@ func (c *fakeChecker) check(ctx context.Context, id string, stages ...string) (s
 	if slices.Contains(stages, store.RelayStageReverseReach) || runLeg && out.Leg.Status == "fail" || runReverseSpeed {
 		out.ReverseReach = c.reverse
 		out.ReverseReach.At = now
+		out.ReverseReach.Family = link.ActiveFamily() // the probe went to the entry's address of this family
 		if entry, err := c.f.st.Node(ctx, link.ViaNodeID); err == nil {
 			out.ReverseReach.Port = entry.BridgeEndpointPort() // the probe says which endpoint it was made for
 		}

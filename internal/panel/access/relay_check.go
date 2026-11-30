@@ -37,7 +37,8 @@ const relayCheckTTL = 15 * time.Minute
 // the agent installs the table in a second or two; an entry that is off line never answers).
 const relayApplyWait = 30 * time.Second
 
-// relayTo is the target the forward points at: the exit's address and its server's port, the text a check is made for.
+// relayTo is the target the forward points at: the exit's address on the relay's leg and its server's port (the public port when
+// the inbound has one), the text a check is made for.
 func (s *Service) relayTo(ctx context.Context, l store.RelayLink) string {
 	to, _ := s.relayTarget(ctx, l)
 	return to
@@ -52,17 +53,18 @@ func (s *Service) relayTarget(ctx context.Context, l store.RelayLink) (string, s
 	if err != nil {
 		return "", ""
 	}
-	return relayEndpoint(l, f, spec.Listen.Port)
+	host, ok := f.Node.Addrs().LegHost(l.ActiveFamily())
+	if !ok {
+		return "", ""
+	}
+	return l.Target(f.RelayInbound(), host, spec.Listen.Port)
 }
 
-func relayEndpoint(l store.RelayLink, f store.AccessInboundFull, port uint16) (string, string) {
-	return l.Target(f.RelayInbound(), f.Node.Address, port)
-}
-
-// relayView is the link seen for its exit inbound's current target (store.RelayLink.ForInbound).
-func relayView(l store.RelayLink, f store.AccessInboundFull, port uint16) store.RelayLink {
-	v, _ := l.ForInbound(f.RelayInbound(), f.Node.Address, port)
-	return v
+// relayView is the link seen for its exit inbound's current target (store.RelayLink.ForExit); ok is false when the exit has no
+// address on the relay's leg.
+func relayView(l store.RelayLink, f store.AccessInboundFull, port uint16) (store.RelayLink, bool) {
+	v, _, ok := l.ForExit(f.RelayInbound(), f.Node.Addrs(), port)
+	return v, ok
 }
 
 // relayViewOf is relayView for a link whose exit inbound is read here; one whose target cannot be built has no evidence at all.
@@ -75,7 +77,8 @@ func (s *Service) relayViewOf(ctx context.Context, l store.RelayLink) store.Rela
 	if err != nil {
 		return l.ForTarget("", "")
 	}
-	return relayView(l, f, spec.Listen.Port)
+	v, _ := relayView(l, f, spec.Listen.Port)
+	return v
 }
 
 // The leg ends at the exit; moving the entry's listen port invalidates the path but not the leg.
@@ -138,7 +141,7 @@ func (s *Service) relayModeGate(ctx context.Context, l store.RelayLink, mode str
 		case check.Leg.Acceptable():
 			restore()
 			return nil
-		case check.Leg.Status == "fail" && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort()):
+		case check.Leg.Status == "fail" && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort(), l.ActiveFamily()):
 			return nil
 		}
 		restore()
@@ -168,7 +171,7 @@ func (s *Service) reverseRelayGate(ctx context.Context, l store.RelayLink, mode 
 		restore()
 		return coded(connect.CodeFailedPrecondition, "reverse_unavailable", "reason", "reverse_reach_failed")
 	}
-	if !check.ReverseReachOK(s.now(), entry.BridgeEndpointPort()) {
+	if !check.ReverseReachOK(s.now(), entry.BridgeEndpointPort(), l.ActiveFamily()) {
 		restore()
 		reason := "reverse_reach_unknown"
 		switch {
@@ -332,7 +335,7 @@ func (s *Service) relayNeedsBridge(ctx context.Context, l store.RelayLink) bool 
 		return false
 	}
 	entry, err := s.st.Node(ctx, l.ViaNodeID)
-	return err == nil && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort())
+	return err == nil && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort(), l.ActiveFamily())
 }
 
 // awaitRelayBridge waits for the exit's agent to report the bridge held for 10 seconds: "" when it does, else why not (an error

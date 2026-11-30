@@ -83,6 +83,7 @@ func (f *Fleet) bridgeDesired(ctx context.Context, n store.NodeRow, caps []strin
 	exits := map[string]bool{}
 	dials := map[string]*plugin.BridgeDial{}
 	entries := map[string]store.NodeRow{}
+	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
 	for _, l := range links {
 		if !l.Live() || l.Network != "tcp" || !slices.Contains(l.ViaNodeCaps, agentcap.RelayReverse) || !slices.Contains(l.ExitNodeCaps, agentcap.RelayReverse) {
 			continue
@@ -108,7 +109,21 @@ func (f *Fleet) bridgeDesired(ctx context.Context, n store.NodeRow, caps []strin
 			continue
 		}
 		if !bridgePathValid(entry.BridgePath) || !bridgePortValid(entry.BridgePort) || !bridgeNodeIDPattern.MatchString(entry.ID) ||
-			!bridgeRelayIDPattern.MatchString(l.ID) || entry.Address == "" {
+			!bridgeRelayIDPattern.MatchString(l.ID) {
+			continue
+		}
+		// The bridge is one transport per pair, so its relays have one leg family (the access module refuses a change that would
+		// mix them): the exit dials the entry's address on it.
+		family := l.ActiveFamily()
+		if family == store.RelayFamily6 && doctors == nil {
+			if doctors, err = f.st.IPv6Doctors(ctx); err != nil {
+				return nil, nil, err
+			}
+		}
+		host, ok := entry.Addrs(doctors).LegHost(family)
+		if !ok {
+			// every build of the exit's state passes here: the reverse reach check tells the owner (no_ipv6_address)
+			f.log.Debug("relay: the entry has no address on the bridge's leg", "code", "relay_bridge_no_address", "relay", l.ID, "family", family)
 			continue
 		}
 		if _, ok := dials[entry.ID]; !ok && len(dials) >= bridgeMaxDials {
@@ -126,13 +141,13 @@ func (f *Fleet) bridgeDesired(ctx context.Context, n store.NodeRow, caps []strin
 		if spec.Listen.Network != "tcp" || spec.Listen.Port == 0 {
 			continue
 		}
-		l, _ = l.ForInbound(row, n.Address, spec.Listen.Port)
+		l, _, _ = l.ForExit(row, n.Addrs(doctors), spec.Listen.Port)
 		if !l.BridgeWanted(now, entry.BridgeEndpointPort()) {
 			continue
 		}
 		d := dials[entry.ID]
 		if d == nil {
-			d = &plugin.BridgeDial{EntryNodeID: entry.ID, Host: entry.Address, Port: entry.BridgeEndpointPort(), Path: entry.BridgePath, PanelVia: true}
+			d = &plugin.BridgeDial{EntryNodeID: entry.ID, Host: host, Port: entry.BridgeEndpointPort(), Path: entry.BridgePath, PanelVia: true}
 			if entry.BridgePort != 0 {
 				d.PinSHA256 = l.BridgeSitePin(entry.BridgePort, now)
 			} else if target, ok := f.bridgeTLSName(ctx, entry); ok {

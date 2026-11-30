@@ -91,7 +91,8 @@ func StateWarp(in []Inbound, warp *plugin.WarpSpec) string { return StateRelays(
 // It has six fields, so it can never be mistaken for an inbound line (three) or the warp line (two).
 //
 // A reverse-relay forward (a mode other than "" and "dnat", or an exit_node_id) adds two fields, mode and exit_node_id, so the
-// line of a plain forward is what it was before the bridge existed; a mode of "dnat" counts as "".
+// line of a plain forward is what it was before the bridge existed; a mode of "dnat" counts as "". A forward to an IPv6 exit
+// (to_family "6", never a reverse one) adds that one field, so the line of an IPv4 forward stays what it was too.
 func Relay(r plugin.RelayForward) string {
 	line := []string{"relay", r.ID, r.Network, u(uint64(r.Port)), r.ToHost, u(uint64(r.ToPort))}
 	mode := r.Mode
@@ -100,6 +101,9 @@ func Relay(r plugin.RelayForward) string {
 	}
 	if mode != "" || r.ExitNodeID != "" {
 		line = append(line, mode, r.ExitNodeID)
+	}
+	if r.ToFamily == "6" {
+		line = append(line, r.ToFamily)
 	}
 	return strings.Join(line, us)
 }

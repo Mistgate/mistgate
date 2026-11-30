@@ -113,6 +113,8 @@ export const errorCodes = [
   "relay_unchecked",
   "relay_check_stale",
   "relay_check_failed",
+  // an IPv6 leg the bridge of the pair cannot take: "leg_conflict: exit=<name>"
+  "leg_conflict",
   // a bridge the pair cannot do (UpdateRelay / CreateRelay with mode "reverse"): "reverse_unavailable: reason=udp|entry_agent_old|exit_agent_old"
   "reverse_unavailable",
   "check_unavailable",

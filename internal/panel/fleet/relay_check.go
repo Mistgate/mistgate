@@ -65,9 +65,20 @@ func (f *Fleet) CheckRelay(ctx context.Context, relayID string, stages ...string
 
 	now := f.now().UTC()
 	check := store.RelayCheck{At: now.Unix(), Network: link.Network, Port: link.Port}
+	// The leg probes the exit's address on the relay's family, what the entry would forward to; the reverse probes go to the
+	// entry's address on the same family, where the exit dials the bridge.
+	family := link.ActiveFamily()
+	var doctors map[string]store.IPv6Doctor
+	if family == store.RelayFamily6 {
+		if doctors, err = f.st.IPv6Doctors(ctx); err != nil {
+			return store.RelayCheck{}, err
+		}
+	}
+	toHost, hostOK := exit.Addrs(doctors).LegHost(family)
+	entryHost, entryOK := entry.Addrs(doctors).LegHost(family)
 	spec, specErr := f.buildSpec(exit, row)
-	if specErr == nil {
-		check.To = row.RelayExit(exit.Address, spec.Listen.Port).String()
+	if specErr == nil && hostOK {
+		check.To = row.RelayExit(toHost, spec.Listen.Port).String()
 	}
 	if !runLeg || !runPath {
 		// a stage that does not run keeps what the last check of the same target found (its own at_unix says how old that is): the
@@ -93,7 +104,8 @@ func (f *Fleet) CheckRelay(ctx context.Context, relayID string, stages ...string
 			check.ReverseReach = store.RelayStage{} // a probe of the endpoint the entry had before says nothing about this one
 		}
 	}
-	rc := relayRun{f: f, link: link, entry: entry, exit: exit, spec: spec, row: row, now: now}
+	rc := relayRun{f: f, link: link, entry: entry, exit: exit, spec: spec, row: row, now: now,
+		family: family, toHost: toHost, entryHost: entryHost, entryOK: entryOK}
 	if specErr == nil {
 		liveRows, err := f.Live(ctx)
 		if err != nil {
@@ -105,6 +117,9 @@ func (f *Fleet) CheckRelay(ctx context.Context, relayID string, stages ...string
 	case specErr != nil:
 		f.log.Warn("relay check: the server's spec does not build", "relay", link.ID, "err", specErr)
 		check.Leg = rc.stage("fail", "spec", "")
+		check.Path = rc.stage("skipped", "leg_failed", "")
+	case family == store.RelayFamily6 && !hostOK:
+		check.Leg = rc.stage("fail", "no_ipv6_address", "")
 		check.Path = rc.stage("skipped", "leg_failed", "")
 	default:
 		if runLeg {
@@ -180,6 +195,9 @@ type relayRun struct {
 	row         store.FleetInboundRow
 	live        map[string]store.NodeLiveRow
 	now         time.Time
+	// family is the relay's leg family; toHost the exit's address on it, entryHost the entry's (entryOK false: it has none).
+	family, toHost, entryHost string
+	entryOK                   bool
 }
 
 func (r relayRun) stage(status, code, sender string) store.RelayStage {
@@ -218,7 +236,7 @@ func (r relayRun) leg(ctx context.Context) store.RelayStage {
 		if code := r.online(r.exit.ID, "exit_offline"); code != "" {
 			return r.stage("fail", code, "")
 		}
-		out := r.f.runPortCheckAttempt(ctx, r.exit, r.live[r.exit.ID], sender, portDial{Host: r.exit.Address}, []uint16{r.spec.Listen.Port})
+		out := r.f.runPortCheckAttempt(ctx, r.exit, r.live[r.exit.ID], sender, portDial{Host: r.toHost}, []uint16{r.spec.Listen.Port})
 		st, _ := r.udpStage(out, sender)
 		return st
 	}
@@ -226,7 +244,7 @@ func (r relayRun) leg(ctx context.Context) store.RelayStage {
 	if !ok {
 		return r.stage("skipped", "unverifiable", portSenderID(sender))
 	}
-	st, _ := r.tcpStage(ctx, r.exit.Address, sender, target)
+	st, _ := r.tcpStage(ctx, r.toHost, sender, target)
 	return st
 }
 

@@ -195,14 +195,23 @@ func (s *Service) snapshot(ctx context.Context) (*snapshot, error) {
 			sn.targets[r.ID] = t
 		}
 	}
+	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
 	for _, link := range links {
 		exit := sn.targets[link.InboundID]
 		entry, entryOK := nodesByID[link.ViaNodeID]
 		if exit == nil || exit.err != nil || !exit.in.Enabled || !entryOK || entry.Address == "" {
 			continue
 		}
+		if link.ActiveFamily() == store.RelayFamily6 && doctors == nil {
+			if doctors, err = s.st.IPv6Doctors(ctx); err != nil {
+				return nil, err
+			}
+		}
+		view, key, ok := link.ForExit(exit.in, exit.node.Addrs(doctors), exit.spec.Listen.Port)
+		if !ok {
+			continue // no address on the leg: nothing to probe, and the access module does not offer the relay either
+		}
 		t := *exit
-		view, key := link.ForInbound(exit.in, exit.node.Address, exit.spec.Listen.Port)
 		t.relay = &relayTargetInfo{link: view, entry: entry, key: key}
 		t.spec.Listen.Port = link.Port
 		sn.relayTargets[relayTargetID(link.ID)] = &t

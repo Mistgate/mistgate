@@ -61,6 +61,7 @@ describe("the panel's refusal codes", () => {
     expect(say("relay_check_failed: code=unverifiable&stage=path", Code.FailedPrecondition, "ru")).toBe("Для этого сервера мост недоступен: его путь нельзя проверить.");
     expect(say("relay_exists: exit=de1&node=msk1", Code.AlreadyExists, "ru")).toBe("msk1 уже ретранслирует этот сервер de1.");
     expect(say("agent_old: node=msk1", Code.FailedPrecondition)).toBe("The agent of msk1 is too old for relays. Update it on the Updates page.");
+    expect(say("leg_conflict: exit=de1", Code.FailedPrecondition, "ru")).toContain("с этого входа на de1");
     expect(say("same_node: node=de1", Code.InvalidArgument, "ru")).toBe("Сервер стоит на самой de1: ретранслировать можно только сервер другой ноды.");
   });
 

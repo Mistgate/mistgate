@@ -47,6 +47,8 @@ type Fleet interface {
 	// OnlineByInbound counts the open sessions of every inbound of the connected nodes (the restart dialogs say how
 	// many connections drop).
 	OnlineByInbound(ctx context.Context) map[string]int
+	// StateChanged tells the fleet that the desired state of nodes may have changed (a relay leg's address moved).
+	StateChanged()
 }
 
 func (s *Service) liveNode(ctx context.Context, nodeID string) (store.NodeLiveRow, error) {
