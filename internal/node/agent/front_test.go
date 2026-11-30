@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io"
 	"math/big"
+	mrand "math/rand/v2"
 	"net"
 	"net/http"
 	"slices"
@@ -73,14 +74,27 @@ type shareRig struct {
 	failing *sync.Map // see shareCerts
 }
 
+// quietPort is a TCP port free on loopback below the range the system hands out to a listener on port 0 and to an outgoing
+// connection (32768-60999 on Linux, 49152-65535 on Windows and macOS). The rig closes its check before the agent binds the
+// port; a port from that range could meanwhile go to any socket of the tests running in parallel, and this one cannot.
+func quietPort(t *testing.T) uint16 {
+	t.Helper()
+	for range 100 {
+		port := 20000 + mrand.IntN(12000)
+		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if err != nil {
+			continue
+		}
+		_ = l.Close()
+		return uint16(port)
+	}
+	t.Fatal("no free port below the ephemeral range")
+	return 0
+}
+
 func newShareRig(t *testing.T) *shareRig {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := uint16(l.Addr().(*net.TCPAddr).Port)
-	_ = l.Close()
+	port := quietPort(t)
 	direct := egress.New(func() []string { return nil }, egress.AllowPrivate())
 	failing := &sync.Map{}
 	h := newHarness(t, harnessOpts{
