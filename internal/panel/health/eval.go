@@ -42,6 +42,7 @@ const (
 	kDeviceLimit    = "device_limit"
 	kRelayDown      = "relay_down"
 	kAgentCrashLoop = "agent_crash_loop"
+	kSilentPort     = "silent_port"
 )
 
 var kindProto = map[string]adminv1.AlertKind{
@@ -65,6 +66,7 @@ var kindProto = map[string]adminv1.AlertKind{
 	kAgentCrashLoop:   adminv1.AlertKind_ALERT_KIND_AGENT_CRASH_LOOP,
 	kScheduledCheck:   adminv1.AlertKind_ALERT_KIND_SCHEDULED_CHECK,
 	kScheduledFailing: adminv1.AlertKind_ALERT_KIND_SCHEDULED_TASK_FAILING,
+	kSilentPort:       adminv1.AlertKind_ALERT_KIND_SILENT_PORT,
 }
 
 const (
@@ -257,10 +259,21 @@ func (s *Service) evaluateLocked(ctx context.Context) {
 		s.log.Warn("health: evaluate", "err", err)
 		return
 	}
-	d := s.derive(ctx, now, sn, indexLiveRows(liveRows), rows, acceptsByNode(accepts), signals, portChecks, probeSamples, active)
+	liveByNode := indexLiveRows(liveRows)
+	d := s.derive(ctx, now, sn, liveByNode, rows, acceptsByNode(accepts), signals, portChecks, probeSamples, active)
 	s.recheckUDPPorts(ctx, now, d.recheck)
 	addPathLossyConds(now, pathLosses, func(c cond) { d.conds[c.key] = c })
 	s.addRelayDownConds(ctx, now, sn, signals.RelayLinks, active, d)
+	if s.silent != nil {
+		s.silent(ctx, now, sn, liveByNode, active, d)
+	} else {
+		// A process without the detector (the admin Worker) judges nothing and must not close what another one opened.
+		for _, a := range active {
+			if a.Kind == kSilentPort {
+				d.holdKeys[key{a.Kind, a.NodeID, a.Subject}] = true
+			}
+		}
+	}
 	s.nhMu.Lock()
 	s.nodeHealth = d.health
 	s.nhMu.Unlock()

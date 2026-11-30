@@ -208,6 +208,10 @@ type Service struct {
 
 	ext condSources // conditions other modules raise (updatehooks.go)
 
+	// silent is the silent-port detector's part of a pass (silent_eval.go); nil until EnableSilentPorts. Only the roles that run
+	// the evaluator turn it on, so the admin Worker, which never does, does not link the detector's code.
+	silent func(ctx context.Context, now time.Time, sn *snapshot, live map[string]store.NodeLiveRow, active []store.HealthAlert, d *derived)
+
 	fixMu     sync.Mutex
 	plans     map[string]fixPlan // plan id -> plan (ApplyFix step 1)
 	fixBusy   map[string]bool    // node id -> a fix is running
