@@ -2812,3 +2812,5 @@ func TestD1NodeShare(t *testing.T) {
 }
 
 func TestD1RelayTargetChange(t *testing.T) { relayTargetChangeProof(t, openD1Store(t)) }
+
+func TestD1InboundTraffic(t *testing.T) { inboundTrafficProof(t, openD1Store(t)) }

@@ -889,6 +889,12 @@
   },
   {
     "type": "table",
+    "name": "inbound_traffic",
+    "tbl_name": "inbound_traffic",
+    "sql": "CREATE TABLE inbound_traffic ( inbound_id TEXT PRIMARY KEY REFERENCES inbound (id) ON DELETE CASCADE, bytes_up INTEGER NOT NULL DEFAULT 0 CHECK (bytes_up \u003e= 0), bytes_down INTEGER NOT NULL DEFAULT 0 CHECK (bytes_down \u003e= 0) ) STRICT, WITHOUT ROWID"
+  },
+  {
+    "type": "table",
     "name": "job_lease",
     "tbl_name": "job_lease",
     "sql": "CREATE TABLE job_lease ( name TEXT PRIMARY KEY, holder TEXT NOT NULL, expires_at INTEGER NOT NULL ) STRICT"

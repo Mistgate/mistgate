@@ -396,7 +396,7 @@ func TestFleetStatsWriteBatchStatementCount(t *testing.T) {
 	for i := 0; i < certificates; i++ {
 		certs = append(certs, fleetInboundCertWrite{InboundID: fmt.Sprintf("inb_%03d", i), Pin: "pin", NotAfter: now.Add(time.Hour).Unix()})
 	}
-	stmts, err := fleetStatsWriteStmts(in, in.Instance, 0, buckets, hours, userWrites, deviceWrites, certs, touches, nil, nil, nil, FleetLive{})
+	stmts, err := fleetStatsWriteStmts(in, in.Instance, 0, buckets, hours, userWrites, deviceWrites, nil, certs, touches, nil, nil, nil, FleetLive{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,8 +404,8 @@ func TestFleetStatsWriteBatchStatementCount(t *testing.T) {
 	if before != 1211 {
 		t.Fatalf("legacy batch statement count = %d, want 1211", before)
 	}
-	if len(stmts) != 11 {
-		t.Fatalf("IngestStats statements for %d users, %d sessions, and %d certificates: before=%d after=%d, want 11 after",
+	if len(stmts) != 12 {
+		t.Fatalf("IngestStats statements for %d users, %d sessions, and %d certificates: before=%d after=%d, want 12 after",
 			users, sessions, certificates, before, len(stmts))
 	}
 	t.Logf("IngestStats statements for %d users, %d sessions, and %d certificates: before=%d after=%d",
@@ -687,3 +687,5 @@ func TestIngestStatsTouchesTheTelegramKey(t *testing.T) {
 		t.Fatalf("Telegram key last_seen_at = %d, want %d", got, connectedAt.Unix())
 	}
 }
+
+func TestInboundTrafficSQLite(t *testing.T) { inboundTrafficProof(t, openTemp(t)) }
