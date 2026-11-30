@@ -548,8 +548,8 @@ describe("the key dialog", () => {
     const fld = modal("android", "d3").querySelector(".a-b > .a-fld")!;
     expect(text(fld.querySelector(".a-lbl"))).toBe("Серверв ключе 2 сервера");
     // these configs name no server of the page (another node id): the name the panel gave them, with the flag
-    expect([...fld.querySelectorAll(".a-chip")].map((x) => [text(x), x.getAttribute("aria-checked")])).toEqual([["Германия · Франкфурт", "true"], ["FIФинляндия", "false"]]);
-    expect([...fld.querySelectorAll(".a-chip .fl2")].map((x) => x.className)).toEqual(["fl2 de", "fl2 cc"]);
+    expect([...fld.querySelectorAll(".a-chip")].map((x) => [text(x), x.getAttribute("aria-checked")])).toEqual([["Германия · Франкфурт", "true"], ["Финляндия", "false"]]);
+    expect([...fld.querySelectorAll(".a-chip .fl2")].map((x) => x.className)).toEqual(["fl2 fl-de", "fl2 fl-fi"]);
     expect(fld.querySelector(".u-hint")).toBeNull();
     const log: number[] = [];
     const r = withKey({ a: actions({ amz: { ...amzNoop, node: (_id, i) => log.push(i) } }) }, [cfg("de1"), cfg("fi1", "FI")]);

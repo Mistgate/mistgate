@@ -23,6 +23,7 @@ import {
   usesKeys,
 } from "./logic";
 import { dialogView } from "./dialogs";
+import { flag } from "./servers";
 import { newDnsState, type Ctx } from "./state";
 import { actions, data, plain, state, text } from "./test-kit";
 import { view } from "./view";
@@ -89,11 +90,13 @@ describe("the servers", () => {
     expect(read.map((c) => [c.relay, c.via])).toEqual([[true, "RU"], [false, ""]]);
   });
 
-  it("the flag is the board's: CSS for the countries it draws, the two letters for any other, a plain tile for none", () => {
+  it("the flag is the admin's SVG for every country the admin draws, the two letters for any other, a plain tile for none", () => {
     const el = page("first");
     const flags = rows(el).map((r) => r.querySelector(".fl2")!);
-    expect(flags.map((f) => f.className)).toEqual(["fl2 de", "fl2 nl", "fl2 cc"]);
-    expect(text(flags[2])).toBe("FI");
+    // Finland was two letters here while the admin drew its flag (#72): the page and the admin share lib/flag-art.ts now
+    expect(flags.map((f) => f.className)).toEqual(["fl2 fl-de", "fl2 fl-nl", "fl2 fl-fi"]);
+    expect(flags.map((f) => f.querySelectorAll("svg > *").length > 0)).toEqual([true, true, true]);
+    expect(flags.map((f) => text(f))).toEqual(["", "", ""]);
     expect(flags[0]!.getAttribute("role")).toBe("img");
     expect(flags[0]!.getAttribute("aria-label")).toBe("Флаг: Германия");
     // on a phone the name stands beside it, so the flag says nothing
@@ -102,6 +105,22 @@ describe("the servers", () => {
     const old = page("old");
     expect(rows(old).map((r) => r.querySelector(".fl2")!.className)).toEqual(["fl2 nc", "fl2 nc", "fl2 nc"]);
     expect(rows(old)[0]!.querySelector(".fl2")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("a flag the admin does not draw keeps its two letters; a drawn one is styled as a flag only", () => {
+    const c = { t, s: { lang: "ru" as const } };
+    const br = flag(c, { country_code: "BR", place: "", label: "Бразилия" }, true);
+    expect(br.className).toBe("fl2 cc");
+    expect(text(br)).toBe("BR");
+    expect(br.querySelector("svg")).toBeNull();
+    // .id and .sk style other parts of the page (the mark of a server, the buttons of a device), so the tile of Indonesia or Slovakia must not carry them
+    for (const cc of ["id", "sk"]) {
+      const f = flag(c, { country_code: cc, place: "", label: "" }, true);
+      expect([f.classList.contains("id"), f.classList.contains("sk"), !!f.querySelector("svg")], cc).toEqual([false, false, true]);
+    }
+    // the crosses of the Union Jack are strokes: the page sets the attributes as SVG names them, or they are not drawn
+    const stroked = [...flag(c, { country_code: "gb", place: "", label: "" }, true).querySelectorAll("[stroke]")];
+    expect(stroked.length > 0 && stroked.every((p) => p.hasAttribute("stroke-width"))).toBe(true);
   });
 
   it("twins of a country are told apart by a number, 'DE-2'; one server of its country, or one with a place, has none", () => {
@@ -118,7 +137,7 @@ describe("the servers", () => {
     expect(phone(el).map((r) => text(r.querySelector(".u-name .nx .dom")))).toEqual(["fra1.example.com", "ams1.example.com", "hel1.example.com"]);
     expect(text(rows(el)[0]!.querySelector(".u-name .nx"))).toBe("ГерманияФранкфуртfra1.example.com");
     // the name line and the domain line are the two children of one block next to the flag
-    expect([...rows(el)[0]!.querySelector(".u-name")!.children].map((x) => x.className)).toEqual(["fl2 de", "nx"]);
+    expect([...rows(el)[0]!.querySelector(".u-name")!.children].map((x) => x.classList[0])).toEqual(["fl2", "nx"]);
     expect([...rows(el)[0]!.querySelector(".u-name .nx")!.children].map((x) => x.className)).toEqual(["l1", "dom"]);
     const old = page("first", undefined, (d) => d.servers.forEach((x) => (x.host = "")));
     expect(old.querySelectorAll(".u-name .dom")).toHaveLength(0);
