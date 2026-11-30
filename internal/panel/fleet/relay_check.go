@@ -263,7 +263,7 @@ func (f *Fleet) probeOtherLeg(ctx context.Context, rc relayRun) store.RelayOther
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := f.st.SetRelayOtherLeg(saveCtx, rc.link.ID, o); err != nil && !errors.Is(err, store.ErrNotFound) {
-		f.log.Warn("store relay other leg", "relay", rc.link.ID, "err", err)
+		f.log.Warn("store relay other leg", "code", "store_failed", "relay", rc.link.ID, "err", err)
 	}
 	return o
 }
