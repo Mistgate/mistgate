@@ -307,7 +307,7 @@ func (s *Service) relayLegRefusal(ctx context.Context, l store.RelayLink) error 
 	if l.LegAgentOld() {
 		return coded(connect.CodeFailedPrecondition, "agent_old", "node", l.ViaNodeName)
 	}
-	if !l.BridgeShared() {
+	if !l.BridgeServed() {
 		return nil
 	}
 	links, err := s.st.RelayLinks(ctx, store.RelayFilter{ViaNodeID: l.ViaNodeID})
@@ -315,7 +315,7 @@ func (s *Service) relayLegRefusal(ctx context.Context, l store.RelayLink) error 
 		return s.internal("list relays", err)
 	}
 	for _, o := range links {
-		if o.ID != l.ID && o.ExitNodeID == l.ExitNodeID && o.BridgeShared() && o.ActiveFamily() != l.ActiveFamily() {
+		if o.ID != l.ID && o.ExitNodeID == l.ExitNodeID && o.BridgeServed() && o.ActiveFamily() != l.ActiveFamily() {
 			return coded(connect.CodeFailedPrecondition, "leg_conflict", "exit", l.ExitNodeName)
 		}
 	}

@@ -46,10 +46,6 @@ func (l RelayLink) LegAgentOld() bool {
 	return l.NeedsForwarderV6() && !slices.Contains(l.ViaNodeCaps, agentcap.RelayForwardV6)
 }
 
-// BridgeShared says the relay may use the bridge of its pair of nodes. The bridge is one transport per pair, so these relays of
-// one pair have one leg family (the access module refuses a change that would mix them).
-func (r Relay) BridgeShared() bool { return r.Network == "tcp" && r.Mode != RelayModeDNAT }
-
 // NodeAddrs is what the panel knows of a node's addresses for a relay leg: its own address (a name or an IPv4 literal), its IPv6
 // entry (nodes.ipv6_entry, "" = off) and the doctor's view of its IPv6 uplink.
 type NodeAddrs struct {

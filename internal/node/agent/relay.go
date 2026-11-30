@@ -201,7 +201,7 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 			reverse[f.ID] = bridge.RelayListener{RelayID: f.ID, ExitNodeID: f.ExitNodeID, Port: f.Port}
 			continue // Reverse forwards never resolve or dial the panel's to_host/to_port.
 		}
-		if f.ToFamily == "6" {
+		if f.Userspace() {
 			// The exit is on the other address family: the kernel cannot rewrite a packet across families, so the agent carries
 			// this port in userspace. The panel sends a literal it has proved; no lookup happens here.
 			fw, err := userspaceForward(f, guard)

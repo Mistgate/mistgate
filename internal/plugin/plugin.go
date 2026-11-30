@@ -51,7 +51,7 @@ type WarpSpec struct {
 }
 
 // RelayForward is one forwarded port of the node (agent.v1.RelayForward): connections to Port go, unchanged, to ToHost:ToPort.
-// ToHost is an IPv4 literal or a name the agent resolves.
+// ToHost is an IPv4 literal or a name the agent resolves, or an IPv6 literal with ToFamily "6".
 type RelayForward struct {
 	ID      string
 	Network string // "tcp" | "udp"
@@ -66,6 +66,9 @@ type RelayForward struct {
 	Mode       string `json:"Mode,omitempty"`
 	ExitNodeID string `json:"ExitNodeID,omitempty"`
 }
+
+// Userspace says the agent carries the forward itself rather than the kernel: a plain forward whose exit is on IPv6.
+func (f RelayForward) Userspace() bool { return f.Mode != "reverse" && f.ToFamily == "6" }
 
 // BridgeHTTP2Streams is MAX_CONCURRENT_STREAMS of the bridge's site (the Go server's 250; it is part of the site's look, so it is
 // not raised), BridgePendingPairs the waiting pairs an exit keeps open on each connection (2 streams each), and BridgePeoplePerConn

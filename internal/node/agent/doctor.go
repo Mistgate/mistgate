@@ -352,7 +352,7 @@ func relayCounterResults(ctx context.Context, run func(context.Context, string, 
 	// inspect the nftables DNAT counters used by ordinary forwards.
 	dnatForwards := make([]plugin.RelayForward, 0, len(forwards))
 	for _, f := range forwards {
-		if f.Mode != "reverse" && f.ToFamily != "6" && f.ID != "" && (f.Network == "tcp" || f.Network == "udp") && f.Port != 0 {
+		if f.Mode != "reverse" && !f.Userspace() && f.ID != "" && (f.Network == "tcp" || f.Network == "udp") && f.Port != 0 {
 			dnatForwards = append(dnatForwards, f)
 		}
 	}
@@ -403,7 +403,7 @@ func forwardRelayCounterResults(forwards []plugin.RelayForward, counters map[str
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	results := make([]doctor.Result, 0, len(items))
 	for _, f := range items {
-		if f.Mode == "reverse" || f.ToFamily != "6" || f.ID == "" || (f.Network != "tcp" && f.Network != "udp") || f.Port == 0 {
+		if !f.Userspace() || f.ID == "" || (f.Network != "tcp" && f.Network != "udp") || f.Port == 0 {
 			continue
 		}
 		c, ok := counters[f.ID]
