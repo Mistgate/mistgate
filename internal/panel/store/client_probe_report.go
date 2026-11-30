@@ -163,6 +163,39 @@ func (s *Store) ClientProbeKindCounts(ctx context.Context, since time.Time) ([]C
 	return out, rows.Err()
 }
 
+// ClientProbePortCount is what the reports since a time say of one port of one node: in how many reports a server on it had this
+// verdict (a report counts once for each verdict it has) and when the newest of them came. Only the four verdicts that say whether
+// the port answers are counted: ok, no_answer, tcp_blocked and handshake_failed.
+type ClientProbePortCount struct {
+	NodeID  string
+	Port    uint16
+	Verdict string
+	Reports int
+	Last    time.Time
+}
+
+// ClientProbePortCounts reads the counts since a time, by node, port and verdict.
+func (s *Store) ClientProbePortCounts(ctx context.Context, since time.Time) ([]ClientProbePortCount, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT node_id, port, verdict, COUNT(DISTINCT report), MAX(at) FROM client_probe_report
+		WHERE at >= ? AND verdict IN ('ok', 'no_answer', 'tcp_blocked', 'handshake_failed') GROUP BY node_id, port, verdict
+		ORDER BY node_id, port, verdict`, unix(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ClientProbePortCount
+	for rows.Next() {
+		var c ClientProbePortCount
+		var port, at int64
+		if err := rows.Scan(&c.NodeID, &port, &c.Verdict, &c.Reports, &at); err != nil {
+			return nil, err
+		}
+		c.Port, c.Last = uint16(port), fromUnix(at)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // ClientProbeTotals is the number of reports since a time and when the newest came (zero: none).
 func (s *Store) ClientProbeTotals(ctx context.Context, since time.Time) (int, time.Time, error) {
 	var n int

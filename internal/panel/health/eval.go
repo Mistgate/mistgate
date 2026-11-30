@@ -265,7 +265,7 @@ func (s *Service) evaluateLocked(ctx context.Context) {
 	addPathLossyConds(now, pathLosses, func(c cond) { d.conds[c.key] = c })
 	s.addRelayDownConds(ctx, now, sn, signals.RelayLinks, active, d)
 	if s.silent != nil {
-		s.silent(ctx, now, sn, liveByNode, active, d)
+		s.silent(ctx, now, sn, liveByNode, active, d, portChecks)
 	} else {
 		// A process without the detector (the admin Worker) judges nothing and must not close what another one opened.
 		for _, a := range active {

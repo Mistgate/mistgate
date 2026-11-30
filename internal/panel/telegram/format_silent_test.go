@@ -82,7 +82,7 @@ func TestSilentPortResolvedTelegramText(t *testing.T) {
 }
 
 // An address that strays into an alert's params never reaches a message: the text names only the params it knows. (The detector
-// itself puts none there: health/silent_leak_test.go.)
+// itself puts none there: health/silent_events_test.go.)
 func TestSilentPortTelegramCarriesNoAddress(t *testing.T) {
 	const node, v6 = "203.0.113.7", "2001:db8::7"
 	port := silentPortAlert("inb_1", map[string]string{"profile": "VLESS", "port": "443", "moved": "7", "baseline": "19", "since_unix": "1796043600", "confirm": "confirmed", "address": node, "ipv6": v6})

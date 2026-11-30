@@ -191,9 +191,14 @@ type oneNode struct {
 	baseline int64 // the last hour before the window the moved devices were served by a1
 }
 
-func newOneNode(t *testing.T) *oneNode {
+func newOneNode(t *testing.T) *oneNode { return newOneNodeAt(t, 0) }
+
+// newOneNodeAt is newOneNode with the clock late in its hour, so that the ten minutes of the second source pass before the next count.
+func newOneNodeAt(t *testing.T, late time.Duration) *oneNode {
 	t.Helper()
 	w := newSilentWorld(t)
+	w.clock.Advance(late)
+	w.window()
 	w.silentNode("de1")
 	s := &oneNode{silentWorld: w, a1: w.server("de1", 443), a2: w.server("de1", 8443)}
 	s.moved, s.stayed = w.devices(8), w.devices(8)

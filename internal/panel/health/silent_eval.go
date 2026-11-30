@@ -109,6 +109,9 @@ func silentFindings(rs []silentResult, h2 int64, prev store.SilentPorts) store.S
 		if o := old[srvKey{r.NodeID, r.InboundID}]; (r.Reason == reasonHeld || r.InboundID == "") && o.State == silentSilent && o.Since > 0 {
 			f.Since, f.Baseline, f.Moved, f.MovedPeople, f.Stayed = o.Since, o.Baseline, o.Moved, o.MovedPeople, o.Stayed
 		}
+		if o := old[srvKey{r.NodeID, r.InboundID}]; quietFinding(f) { // until the second source is gathered again (at once) it keeps what it had
+			f.Evidence, f.Confirm = o.Evidence, o.Confirm
+		}
 		out.Nodes[r.NodeID] = append(out.Nodes[r.NodeID], f)
 	}
 	return out
@@ -116,7 +119,7 @@ func silentFindings(rs []silentResult, h2 int64, prev store.SilentPorts) store.S
 
 // addSilentConds is the detector's part of an evaluator pass. It never closes what it cannot judge: when the stored result or the
 // statistics cannot be read, or the new count cannot be stored, every silent_port alert is held as it is.
-func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapshot, live map[string]store.NodeLiveRow, active []store.HealthAlert, d *derived) {
+func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapshot, live map[string]store.NodeLiveRow, active []store.HealthAlert, d *derived, portChecks []store.PortCheck) {
 	act := map[key]store.HealthAlert{}
 	activeKeys := make(map[key]bool, len(active))
 	for _, a := range active {
@@ -139,6 +142,7 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 	}
 	targets := silentTargets(sn)
 	cur := prev
+	changed := false
 	if h1, h2 := silentWindow(now.Unix()); prev.Hour != h2 {
 		in, err := s.st.SilentPortInput(ctx, h1-silentBaseHours*silentHour, h1, h2)
 		if err != nil {
@@ -148,6 +152,16 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 		}
 		cur = silentFindings(judgeSilentFleet(silentServers(sn, targets, live, act, prev), newSilentIndex(in, h1, h2)), h2, prev)
 		s.silentHints(ctx, sn, &cur)
+		changed = true
+	}
+	// The second source is gathered while something is silent or suspect, every silentEvidenceEvery (and at once after a count, whose
+	// result has none yet): the stored checks and reports are cheap to read, the count is not.
+	if silentQuiet(cur) && now.Unix()-cur.At >= silentEvidenceEvery {
+		s.silentEvidence(ctx, now, sn, &cur, portChecks)
+		cur.At = now.Unix()
+		changed = true
+	}
+	if changed {
 		if err := s.st.SetSilentPorts(ctx, cur); err != nil {
 			s.log.Warn("health: store the silent ports", "code", "silent_ports_write_failed", "err", err)
 			holdAll()
@@ -200,7 +214,7 @@ func (s *Service) addSilentConds(ctx context.Context, now time.Time, sn *snapsho
 				ipv6 = "1"
 			}
 			params := map[string]string{"ports": joinPorts(address.Ports), "moved": u32(address.Moved), "baseline": u32(address.Baseline),
-				"ipv6_entry": ipv6, "relays": strconv.Itoa(len(address.RelayEntries))}
+				"ipv6_entry": ipv6, "relays": strconv.Itoa(len(address.RelayEntries)), "confirm": address.Confirm}
 			d.conds[addrKey] = cond{key: addrKey, severity: sevWarning, why: "health.alert.silent_port.why.address", params: params}
 			for k, t := range targets {
 				if k.node == node && slices.Contains(address.Ports, t.nodePort()) {
