@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/relay.proto.
  */
 export const file_mistgate_admin_v1_relay: GenFile = /*@__PURE__*/
-  fileDesc("Ch1taXN0Z2F0ZS9hZG1pbi92MS9yZWxheS5wcm90bxIRbWlzdGdhdGUuYWRtaW4udjEivgYKBVJlbGF5EgoKAmlkGAEgASgJEhIKCmluYm91bmRfaWQYAiABKAkSFAoMZXhpdF9ub2RlX2lkGAMgASgJEhYKDmV4aXRfbm9kZV9uYW1lGAQgASgJEhIKCnByb2ZpbGVfaWQYBSABKAkSFAoMcHJvZmlsZV9uYW1lGAYgASgJEhAKCHByb3RvY29sGAcgASgJEhMKC3ZpYV9ub2RlX2lkGAggASgJEhUKDXZpYV9ub2RlX25hbWUYCSABKAkSDwoHbmV0d29yaxgKIAEoCRIMCgRwb3J0GAsgASgNEhEKCWV4aXRfcG9ydBgMIAEoDRIPCgdlbmFibGVkGA0gASgIEi4KBXN0YXRlGA4gASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuSW5ib3VuZFN0YXRlEhIKCmxhc3RfZXJyb3IYDyABKAkSDQoFdG9faXAYECABKAkSFAoMYXBwbGllZF91bml4GBEgASgDEhEKCWV4aXRfbGl2ZRgSIAEoCBIXCg9hZ2VudF9zdXBwb3J0ZWQYEyABKAgSFAoMY3JlYXRlZF91bml4GBQgASgDEiwKBWNoZWNrGBUgASgLMh0ubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlDaGVjaxIwCgdtb25pdG9yGBYgASgLMh8ubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlNb25pdG9yEg0KBWJ5dGVzGBcgASgEEg8KB3BhY2tldHMYGCABKAQSFAoMY291bnRlZF91bml4GBkgASgDEgsKA2JwcxgaIAEoBBIMCgRtb2RlGBsgASgJEhMKC2FjdGl2ZV9tb2RlGBwgASgJEhkKEW1vZGVfY2hhbmdlZF91bml4GB0gASgDEhMKC21vZGVfcmVhc29uGB4gASgJEhUKDWRpcmVjdF9zdHJlYWsYHyABKA0SFwoPcmV2ZXJzZV9ibG9ja2VkGCAgASgJEi4KBmJyaWRnZRghIAEoCzIeLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5QnJpZGdlEgsKA2xlZxgiIAEoCRISCgphY3RpdmVfbGVnGCMgASgJEhoKEmlwdjZfbGVnX3N1cHBvcnRlZBgkIAEoCCKmAQoLUmVsYXlCcmlkZ2USEQoJY29ubmVjdGVkGAEgASgIEg0KBWNvbm5zGAIgASgNEg4KBnJ0dF9tcxgDIAEoDRISCgpzaW5jZV91bml4GAQgASgDEg0KBWVycm9yGAUgASgJEg8KB2NsaWVudHMYBiABKA0SDAoEcG9vbBgHIAEoDRIQCghjYXBhY2l0eRgIIAEoDRIRCgluZWFyX2Z1bGwYCSABKAgicgoMUmVsYXlNb25pdG9yEg8KB2F0X3VuaXgYASABKAMSCgoCb2sYAiABKAgSDQoFc3RhZ2UYAyABKAkSDAoEY29kZRgEIAEoCRITCgtyZXNwb25zZV9tcxgFIAEoDRITCgtmYWlsX3N0cmVhaxgGIAEoDSKIAgoKUmVsYXlTdGFnZRIOCgZzdGF0dXMYASABKAkSDAoEY29kZRgCIAEoCRIRCglzZW5kZXJfaWQYAyABKAkSEwoLc2VuZGVyX25hbWUYBCABKAkSDwoHdmVyZGljdBgFIAEoCRIMCgRzZW50GAYgASgNEgsKA2dvdBgHIAEoDRIPCgdhdF91bml4GAggASgDEgoKAm1iGAkgASgNEg4KBm1iaXRfcxgKIAEoARINCgVieXRlcxgLIAEoBBISCgpjb25uZWN0X21zGAwgASgNEhUKDWZpcnN0X2J5dGVfbXMYDSABKA0SEwoLZHVyYXRpb25fbXMYDiABKA0SDAoEcG9ydBgPIAEoDSKeAwoKUmVsYXlDaGVjaxIPCgdhdF91bml4GAEgASgDEg8KB25ldHdvcmsYAiABKAkSDAoEcG9ydBgDIAEoDRIKCgJ0bxgEIAEoCRIqCgNsZWcYBSABKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVN0YWdlEisKBHBhdGgYBiABKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVN0YWdlEgoKAm9rGAcgASgIEg0KBXN0YWdlGAggASgJEhAKCHZlcmlmaWVkGAkgASgIEi0KBmJyaWRnZRgKIAEoCzIdLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5U3RhZ2USNAoNcmV2ZXJzZV9yZWFjaBgLIAEoCzIdLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5U3RhZ2USNAoNcmV2ZXJzZV9zcGVlZBgMIAEoCzIdLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5U3RhZ2USMwoMZGlyZWN0X3NwZWVkGA0gASgLMh0ubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlTdGFnZSJNChFDaGVja1JlbGF5UmVxdWVzdBIKCgJpZBgBIAEoCRIVCg1yZXZlcnNlX3JlYWNoGAIgASgIEhUKDXJldmVyc2Vfc3BlZWQYAyABKAgiPQoSQ2hlY2tSZWxheVJlc3BvbnNlEicKBXJlbGF5GAEgASgLMhgubWlzdGdhdGUuYWRtaW4udjEuUmVsYXkiQgoQUmVsYXlDb3VudHJ5SGludBIPCgd2ZXJkaWN0GAEgASgJEgwKBGRhcmsYAiADKAkSDwoHYXRfdW5peBgDIAEoAyJCCg5SZWxheVJlYWNoSGludBIPCgd2ZXJkaWN0GAEgASgJEg4KBnNvdXJjZRgCIAEoCRIPCgdhdF91bml4GAMgASgDIssDCg5SZWxheUNhbmRpZGF0ZRISCgppbmJvdW5kX2lkGAEgASgJEg8KB25vZGVfaWQYAiABKAkSEQoJbm9kZV9uYW1lGAMgASgJEhIKCnByb2ZpbGVfaWQYBCABKAkSFAoMcHJvZmlsZV9uYW1lGAUgASgJEhAKCHByb3RvY29sGAYgASgJEg8KB25ldHdvcmsYByABKAkSDAoEcG9ydBgIIAEoDRITCgt1bnN1cHBvcnRlZBgJIAEoCRILCgNob3AYCiABKAgSEAoIcmVsYXlfaWQYCyABKAkSNAoHY291bnRyeRgMIAEoCzIjLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5Q291bnRyeUhpbnQSMAoFcmVhY2gYDSABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVJlYWNoSGludBIyCghhdWRpZW5jZRgOIAEoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5QXVkaWVuY2USPQoSZXhpdF9yZWFjaGVzX2VudHJ5GA8gASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlSZWFjaEhpbnQSFwoPcmV2ZXJzZV9ibG9ja2VkGBAgASgJIjsKDVJlbGF5QXVkaWVuY2USDgoGcGVvcGxlGAEgASgNEhoKEnN0YXRpY19hd2dfZGV2aWNlcxgCIAEoDSIxChpMaXN0UmVsYXlDYW5kaWRhdGVzUmVxdWVzdBITCgt2aWFfbm9kZV9pZBgBIAEoCSKpAQobTGlzdFJlbGF5Q2FuZGlkYXRlc1Jlc3BvbnNlEjUKCmNhbmRpZGF0ZXMYASADKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheUNhbmRpZGF0ZRIXCg9hZ2VudF9zdXBwb3J0ZWQYAiABKAgSOgoNZW50cnlfY291bnRyeRgDIAEoCzIjLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5Q291bnRyeUhpbnQiJAoRTGlzdFJlbGF5c1JlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCSI+ChJMaXN0UmVsYXlzUmVzcG9uc2USKAoGcmVsYXlzGAEgAygLMhgubWlzdGdhdGUuYWRtaW4udjEuUmVsYXkiZgoSQ3JlYXRlUmVsYXlSZXF1ZXN0EhIKCmluYm91bmRfaWQYASABKAkSEwoLdmlhX25vZGVfaWQYAiABKAkSDAoEcG9ydBgDIAEoDRIMCgRtb2RlGAQgASgJEgsKA2xlZxgFIAEoCSI+ChNDcmVhdGVSZWxheVJlc3BvbnNlEicKBXJlbGF5GAEgASgLMhgubWlzdGdhdGUuYWRtaW4udjEuUmVsYXkilAEKElVwZGF0ZVJlbGF5UmVxdWVzdBIKCgJpZBgBIAEoCRIUCgdlbmFibGVkGAIgASgISACIAQESEQoEcG9ydBgDIAEoDUgBiAEBEhEKBG1vZGUYBCABKAlIAogBARIQCgNsZWcYBSABKAlIA4gBAUIKCghfZW5hYmxlZEIHCgVfcG9ydEIHCgVfbW9kZUIGCgRfbGVnIj4KE1VwZGF0ZVJlbGF5UmVzcG9uc2USJwoFcmVsYXkYASABKAsyGC5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheSIgChJEZWxldGVSZWxheVJlcXVlc3QSCgoCaWQYASABKAkiFQoTRGVsZXRlUmVsYXlSZXNwb25zZTLUBAoMUmVsYXlTZXJ2aWNlElkKCkxpc3RSZWxheXMSJC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0UmVsYXlzUmVxdWVzdBolLm1pc3RnYXRlLmFkbWluLnYxLkxpc3RSZWxheXNSZXNwb25zZRJcCgtDcmVhdGVSZWxheRIlLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZVJlbGF5UmVxdWVzdBomLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZVJlbGF5UmVzcG9uc2USXAoLVXBkYXRlUmVsYXkSJS5taXN0Z2F0ZS5hZG1pbi52MS5VcGRhdGVSZWxheVJlcXVlc3QaJi5taXN0Z2F0ZS5hZG1pbi52MS5VcGRhdGVSZWxheVJlc3BvbnNlElwKC0RlbGV0ZVJlbGF5EiUubWlzdGdhdGUuYWRtaW4udjEuRGVsZXRlUmVsYXlSZXF1ZXN0GiYubWlzdGdhdGUuYWRtaW4udjEuRGVsZXRlUmVsYXlSZXNwb25zZRJZCgpDaGVja1JlbGF5EiQubWlzdGdhdGUuYWRtaW4udjEuQ2hlY2tSZWxheVJlcXVlc3QaJS5taXN0Z2F0ZS5hZG1pbi52MS5DaGVja1JlbGF5UmVzcG9uc2USdAoTTGlzdFJlbGF5Q2FuZGlkYXRlcxItLm1pc3RnYXRlLmFkbWluLnYxLkxpc3RSZWxheUNhbmRpZGF0ZXNSZXF1ZXN0Gi4ubWlzdGdhdGUuYWRtaW4udjEuTGlzdFJlbGF5Q2FuZGlkYXRlc1Jlc3BvbnNlQsUBChVjb20ubWlzdGdhdGUuYWRtaW4udjFCClJlbGF5UHJvdG9QAVo6Z2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvYWRtaW4vdjE7YWRtaW52MaICA01BWKoCEU1pc3RnYXRlLkFkbWluLlYxygIRTWlzdGdhdGVcQWRtaW5cVjHiAh1NaXN0Z2F0ZVxBZG1pblxWMVxHUEJNZXRhZGF0YeoCE01pc3RnYXRlOjpBZG1pbjo6VjFiBnByb3RvMw", [file_mistgate_admin_v1_common]);
+  fileDesc("Ch1taXN0Z2F0ZS9hZG1pbi92MS9yZWxheS5wcm90bxIRbWlzdGdhdGUuYWRtaW4udjEirAcKBVJlbGF5EgoKAmlkGAEgASgJEhIKCmluYm91bmRfaWQYAiABKAkSFAoMZXhpdF9ub2RlX2lkGAMgASgJEhYKDmV4aXRfbm9kZV9uYW1lGAQgASgJEhIKCnByb2ZpbGVfaWQYBSABKAkSFAoMcHJvZmlsZV9uYW1lGAYgASgJEhAKCHByb3RvY29sGAcgASgJEhMKC3ZpYV9ub2RlX2lkGAggASgJEhUKDXZpYV9ub2RlX25hbWUYCSABKAkSDwoHbmV0d29yaxgKIAEoCRIMCgRwb3J0GAsgASgNEhEKCWV4aXRfcG9ydBgMIAEoDRIPCgdlbmFibGVkGA0gASgIEi4KBXN0YXRlGA4gASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuSW5ib3VuZFN0YXRlEhIKCmxhc3RfZXJyb3IYDyABKAkSDQoFdG9faXAYECABKAkSFAoMYXBwbGllZF91bml4GBEgASgDEhEKCWV4aXRfbGl2ZRgSIAEoCBIXCg9hZ2VudF9zdXBwb3J0ZWQYEyABKAgSFAoMY3JlYXRlZF91bml4GBQgASgDEiwKBWNoZWNrGBUgASgLMh0ubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlDaGVjaxIwCgdtb25pdG9yGBYgASgLMh8ubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlNb25pdG9yEg0KBWJ5dGVzGBcgASgEEg8KB3BhY2tldHMYGCABKAQSFAoMY291bnRlZF91bml4GBkgASgDEgsKA2JwcxgaIAEoBBIMCgRtb2RlGBsgASgJEhMKC2FjdGl2ZV9tb2RlGBwgASgJEhkKEW1vZGVfY2hhbmdlZF91bml4GB0gASgDEhMKC21vZGVfcmVhc29uGB4gASgJEhUKDWRpcmVjdF9zdHJlYWsYHyABKA0SFwoPcmV2ZXJzZV9ibG9ja2VkGCAgASgJEi4KBmJyaWRnZRghIAEoCzIeLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5QnJpZGdlEgsKA2xlZxgiIAEoCRISCgphY3RpdmVfbGVnGCMgASgJEhoKEmlwdjZfbGVnX3N1cHBvcnRlZBgkIAEoCBIwCglvdGhlcl9sZWcYJSABKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVN0YWdlEjoKE290aGVyX3JldmVyc2VfcmVhY2gYJiABKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVN0YWdlIqYBCgtSZWxheUJyaWRnZRIRCgljb25uZWN0ZWQYASABKAgSDQoFY29ubnMYAiABKA0SDgoGcnR0X21zGAMgASgNEhIKCnNpbmNlX3VuaXgYBCABKAMSDQoFZXJyb3IYBSABKAkSDwoHY2xpZW50cxgGIAEoDRIMCgRwb29sGAcgASgNEhAKCGNhcGFjaXR5GAggASgNEhEKCW5lYXJfZnVsbBgJIAEoCCJyCgxSZWxheU1vbml0b3ISDwoHYXRfdW5peBgBIAEoAxIKCgJvaxgCIAEoCBINCgVzdGFnZRgDIAEoCRIMCgRjb2RlGAQgASgJEhMKC3Jlc3BvbnNlX21zGAUgASgNEhMKC2ZhaWxfc3RyZWFrGAYgASgNIpgCCgpSZWxheVN0YWdlEg4KBnN0YXR1cxgBIAEoCRIMCgRjb2RlGAIgASgJEhEKCXNlbmRlcl9pZBgDIAEoCRITCgtzZW5kZXJfbmFtZRgEIAEoCRIPCgd2ZXJkaWN0GAUgASgJEgwKBHNlbnQYBiABKA0SCwoDZ290GAcgASgNEg8KB2F0X3VuaXgYCCABKAMSCgoCbWIYCSABKA0SDgoGbWJpdF9zGAogASgBEg0KBWJ5dGVzGAsgASgEEhIKCmNvbm5lY3RfbXMYDCABKA0SFQoNZmlyc3RfYnl0ZV9tcxgNIAEoDRITCgtkdXJhdGlvbl9tcxgOIAEoDRIMCgRwb3J0GA8gASgNEg4KBmZhbWlseRgQIAEoCSKeAwoKUmVsYXlDaGVjaxIPCgdhdF91bml4GAEgASgDEg8KB25ldHdvcmsYAiABKAkSDAoEcG9ydBgDIAEoDRIKCgJ0bxgEIAEoCRIqCgNsZWcYBSABKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVN0YWdlEisKBHBhdGgYBiABKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVN0YWdlEgoKAm9rGAcgASgIEg0KBXN0YWdlGAggASgJEhAKCHZlcmlmaWVkGAkgASgIEi0KBmJyaWRnZRgKIAEoCzIdLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5U3RhZ2USNAoNcmV2ZXJzZV9yZWFjaBgLIAEoCzIdLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5U3RhZ2USNAoNcmV2ZXJzZV9zcGVlZBgMIAEoCzIdLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5U3RhZ2USMwoMZGlyZWN0X3NwZWVkGA0gASgLMh0ubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlTdGFnZSJgChFDaGVja1JlbGF5UmVxdWVzdBIKCgJpZBgBIAEoCRIVCg1yZXZlcnNlX3JlYWNoGAIgASgIEhUKDXJldmVyc2Vfc3BlZWQYAyABKAgSEQoJb3RoZXJfbGVnGAQgASgIIj0KEkNoZWNrUmVsYXlSZXNwb25zZRInCgVyZWxheRgBIAEoCzIYLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5IkIKEFJlbGF5Q291bnRyeUhpbnQSDwoHdmVyZGljdBgBIAEoCRIMCgRkYXJrGAIgAygJEg8KB2F0X3VuaXgYAyABKAMiQgoOUmVsYXlSZWFjaEhpbnQSDwoHdmVyZGljdBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSDwoHYXRfdW5peBgDIAEoAyKxBAoOUmVsYXlDYW5kaWRhdGUSEgoKaW5ib3VuZF9pZBgBIAEoCRIPCgdub2RlX2lkGAIgASgJEhEKCW5vZGVfbmFtZRgDIAEoCRISCgpwcm9maWxlX2lkGAQgASgJEhQKDHByb2ZpbGVfbmFtZRgFIAEoCRIQCghwcm90b2NvbBgGIAEoCRIPCgduZXR3b3JrGAcgASgJEgwKBHBvcnQYCCABKA0SEwoLdW5zdXBwb3J0ZWQYCSABKAkSCwoDaG9wGAogASgIEhAKCHJlbGF5X2lkGAsgASgJEjQKB2NvdW50cnkYDCABKAsyIy5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheUNvdW50cnlIaW50EjAKBXJlYWNoGA0gASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlSZWFjaEhpbnQSMgoIYXVkaWVuY2UYDiABKAsyIC5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheUF1ZGllbmNlEj0KEmV4aXRfcmVhY2hlc19lbnRyeRgPIAEoCzIhLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5UmVhY2hIaW50EhcKD3JldmVyc2VfYmxvY2tlZBgQIAEoCRIxCgZsZWdfdjQYESABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVJlYWNoSGludBIxCgZsZWdfdjYYEiABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheVJlYWNoSGludCI7Cg1SZWxheUF1ZGllbmNlEg4KBnBlb3BsZRgBIAEoDRIaChJzdGF0aWNfYXdnX2RldmljZXMYAiABKA0iMQoaTGlzdFJlbGF5Q2FuZGlkYXRlc1JlcXVlc3QSEwoLdmlhX25vZGVfaWQYASABKAkiqQEKG0xpc3RSZWxheUNhbmRpZGF0ZXNSZXNwb25zZRI1CgpjYW5kaWRhdGVzGAEgAygLMiEubWlzdGdhdGUuYWRtaW4udjEuUmVsYXlDYW5kaWRhdGUSFwoPYWdlbnRfc3VwcG9ydGVkGAIgASgIEjoKDWVudHJ5X2NvdW50cnkYAyABKAsyIy5taXN0Z2F0ZS5hZG1pbi52MS5SZWxheUNvdW50cnlIaW50IiQKEUxpc3RSZWxheXNSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkiPgoSTGlzdFJlbGF5c1Jlc3BvbnNlEigKBnJlbGF5cxgBIAMoCzIYLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5ImYKEkNyZWF0ZVJlbGF5UmVxdWVzdBISCgppbmJvdW5kX2lkGAEgASgJEhMKC3ZpYV9ub2RlX2lkGAIgASgJEgwKBHBvcnQYAyABKA0SDAoEbW9kZRgEIAEoCRILCgNsZWcYBSABKAkiPgoTQ3JlYXRlUmVsYXlSZXNwb25zZRInCgVyZWxheRgBIAEoCzIYLm1pc3RnYXRlLmFkbWluLnYxLlJlbGF5IpQBChJVcGRhdGVSZWxheVJlcXVlc3QSCgoCaWQYASABKAkSFAoHZW5hYmxlZBgCIAEoCEgAiAEBEhEKBHBvcnQYAyABKA1IAYgBARIRCgRtb2RlGAQgASgJSAKIAQESEAoDbGVnGAUgASgJSAOIAQFCCgoIX2VuYWJsZWRCBwoFX3BvcnRCBwoFX21vZGVCBgoEX2xlZyI+ChNVcGRhdGVSZWxheVJlc3BvbnNlEicKBXJlbGF5GAEgASgLMhgubWlzdGdhdGUuYWRtaW4udjEuUmVsYXkiIAoSRGVsZXRlUmVsYXlSZXF1ZXN0EgoKAmlkGAEgASgJIhUKE0RlbGV0ZVJlbGF5UmVzcG9uc2Uy1AQKDFJlbGF5U2VydmljZRJZCgpMaXN0UmVsYXlzEiQubWlzdGdhdGUuYWRtaW4udjEuTGlzdFJlbGF5c1JlcXVlc3QaJS5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0UmVsYXlzUmVzcG9uc2USXAoLQ3JlYXRlUmVsYXkSJS5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVSZWxheVJlcXVlc3QaJi5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVSZWxheVJlc3BvbnNlElwKC1VwZGF0ZVJlbGF5EiUubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlUmVsYXlSZXF1ZXN0GiYubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlUmVsYXlSZXNwb25zZRJcCgtEZWxldGVSZWxheRIlLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZVJlbGF5UmVxdWVzdBomLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZVJlbGF5UmVzcG9uc2USWQoKQ2hlY2tSZWxheRIkLm1pc3RnYXRlLmFkbWluLnYxLkNoZWNrUmVsYXlSZXF1ZXN0GiUubWlzdGdhdGUuYWRtaW4udjEuQ2hlY2tSZWxheVJlc3BvbnNlEnQKE0xpc3RSZWxheUNhbmRpZGF0ZXMSLS5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0UmVsYXlDYW5kaWRhdGVzUmVxdWVzdBouLm1pc3RnYXRlLmFkbWluLnYxLkxpc3RSZWxheUNhbmRpZGF0ZXNSZXNwb25zZULFAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQgpSZWxheVByb3RvUAFaOmdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL2FkbWluL3YxO2FkbWludjGiAgNNQViqAhFNaXN0Z2F0ZS5BZG1pbi5WMcoCEU1pc3RnYXRlXEFkbWluXFYx4gIdTWlzdGdhdGVcQWRtaW5cVjFcR1BCTWV0YWRhdGHqAhNNaXN0Z2F0ZTo6QWRtaW46OlYxYgZwcm90bzM", [file_mistgate_admin_v1_common]);
 
 /**
  * @generated from message mistgate.admin.v1.Relay
@@ -233,27 +233,42 @@ export type Relay = Message<"mistgate.admin.v1.Relay"> & {
   bridge?: RelayBridge | undefined;
 
   /**
-   * The address family of the leg between the entry and the exit: "auto" (the owner's default: the panel uses IPv4 and moves to
-   * IPv6 when the IPv4 leg dies), "ipv4" or "ipv6". People always reach the entry as they did; only this hop changes.
+   * The address family of the leg between the entry and the exit: "auto" (the owner's default, IPv4 for now), "ipv4" or "ipv6".
+   * People always reach the entry as they did; only this hop changes.
    *
    * @generated from field: string leg = 34;
    */
   leg: string;
 
   /**
-   * The family the leg uses now: "4" or "6". Only the panel changes it (with leg "auto", when a check proves the other family).
+   * The family the leg uses now: "4" or "6". Only the owner changes it (leg "ipv4" or "ipv6").
    *
    * @generated from field: string active_leg = 35;
    */
   activeLeg: string;
 
   /**
-   * The entry's agent can carry an IPv6 leg (it lists "relay-forward/2"). False for an older agent: ipv6 is refused and auto
-   * never tries it.
+   * The entry's agent can carry an IPv6 leg (it lists "relay-forward/2"). False for an older agent: ipv6 is refused.
    *
    * @generated from field: bool ipv6_leg_supported = 36;
    */
   ipv6LegSupported: boolean;
+
+  /**
+   * The leg over the family NOT in use, probed by CheckRelay with other_leg; it never changes the relay. Absent when it was never
+   * probed or the probe is stale (the exit's address or port changed since). Only the family, status, code, sender and counts:
+   * no address.
+   *
+   * @generated from field: mistgate.admin.v1.RelayStage other_leg = 37;
+   */
+  otherLeg?: RelayStage | undefined;
+
+  /**
+   * The reverse-reach probe over the other family. Only for relays that can go over the bridge (a TCP server); absent otherwise.
+   *
+   * @generated from field: mistgate.admin.v1.RelayStage other_reverse_reach = 38;
+   */
+  otherReverseReach?: RelayStage | undefined;
 };
 
 /**
@@ -503,6 +518,13 @@ export type RelayStage = Message<"mistgate.admin.v1.RelayStage"> & {
    * @generated from field: uint32 port = 15;
    */
   port: number;
+
+  /**
+   * The address family the stage ran over: "4" or "6"; "" for a result from before the field.
+   *
+   * @generated from field: string family = 16;
+   */
+  family: string;
 };
 
 /**
@@ -640,6 +662,14 @@ export type CheckRelayRequest = Message<"mistgate.admin.v1.CheckRelayRequest"> &
    * @generated from field: bool reverse_speed = 3;
    */
   reverseSpeed: boolean;
+
+  /**
+   * Also probe the leg over the address family not in use (and, for a relay that can go over the bridge, the reverse reach over
+   * it) and keep the result in Relay.other_leg. Changes nothing else about the relay.
+   *
+   * @generated from field: bool other_leg = 4;
+   */
+  otherLeg: boolean;
 };
 
 /**
@@ -835,6 +865,20 @@ export type RelayCandidate = Message<"mistgate.admin.v1.RelayCandidate"> & {
    * @generated from field: string reverse_blocked = 16;
    */
   reverseBlocked: string;
+
+  /**
+   * Does this entry reach the exit over IPv4 / over IPv6? Known only for an entry that already has a relay of this server, from
+   * its last check (the family in use) or its other_leg probe. Verdicts "reach", "partial", "blocked" or "no_address" (the exit has
+   * no address of that family); source "relay_check". Absent when unknown.
+   *
+   * @generated from field: mistgate.admin.v1.RelayReachHint leg_v4 = 17;
+   */
+  legV4?: RelayReachHint | undefined;
+
+  /**
+   * @generated from field: mistgate.admin.v1.RelayReachHint leg_v6 = 18;
+   */
+  legV6?: RelayReachHint | undefined;
 };
 
 /**
@@ -1109,10 +1153,10 @@ export const DeleteRelayResponseSchema: GenMessage<DeleteRelayResponse> = /*@__P
  * unchanged (agent.proto "RELAY FORWARDS" and "REVERSE RELAY"). People whose network blocks the exit reach it through the
  * entry; the entry sees addresses and amounts, never contents, and keeps no keys. Accounting, limits and the credentials stay
  * on the exit.
- *
+ * 
  * Everything here is owner-only over /api (a helper and an API token get PERMISSION_DENIED). Through MCP a token may
  * read relays and run a check, and a change is a plan the owner approves in the admin. Every change is an audit row: relay.create, relay.update, relay.delete; so is every check: relay.check.
- *
+ * 
  * TWO WAYS TO PASS ON (Relay.mode is the owner's choice, Relay.active_mode is what stands now):
  *   "dnat": the entry opens the connection to the exit's address itself (the kernel rewrites the destination). Cheap, the
  *     default for every existing relay; it needs the entry to reach the exit directly ("the leg").
@@ -1122,18 +1166,19 @@ export const DeleteRelayResponseSchema: GenMessage<DeleteRelayResponse> = /*@__P
  *     subscriptions, are the same in both ways.
  *   mode "auto" (the default) lets the panel choose: DNAT while the leg works, reverse when it does not and the pair can do it,
  *   back to DNAT when the leg is alive again (reason in Relay.mode_reason); "dnat" and "reverse" pin the way.
- *
+ * 
  * THE LEG'S ADDRESS FAMILY (Relay.leg is the owner's choice, Relay.active_leg "4" or "6" what stands now). People always reach
  * the entry as they do; only the hop from the entry to the exit may change. "ipv4" is what every relay did before migration 00161.
  * "ipv6" takes the exit's IPv6 entry when it is on, else the first stable address the doctor names for the exit's uplink, and the
  * leg check proves this entry reaches it; a node with no such address fails the check with "no_ipv6_address". "auto" (the
- * default) keeps the family in use and, when a check finds its leg dead, tries the other one once per half hour and keeps it only
- * if that leg passes. The entry carries an IPv6 leg in userspace (its agent lists "relay-forward/2"): the kernel cannot rewrite a
- * packet from one family into the other. The exit needs nothing and people's subscriptions are the same in both families.
+ * default) is IPv4 for now: the panel never moves it by itself. CheckRelay with other_leg probes the family not in use without
+ * changing the relay (Relay.other_leg). The entry carries an IPv6 leg in userspace (its agent lists "relay-forward/2"): the kernel
+ * cannot rewrite a packet from one family into the other. The exit needs nothing and people's subscriptions are the same in both
+ * families.
  * In the reverse way the same family is the way the exit reaches the entry's bridge site (the reverse reach check and the speed
  * test probe that address, and the site listens on both families, so no agent update is needed). The bridge is one transport per
  * pair of nodes, so its family is chosen for the pair: a pair cannot pin one relay to ipv4 and another to ipv6 (leg_conflict).
- *
+ * 
  * A relay is created SWITCHED OFF. It is switched on by UpdateRelay(enabled), after CheckRelay made a check less than 15
  * minutes ago that fits the way the relay would go:
  *   - dnat: the leg check (the entry node to the exit's server) must pass or be skipped as "unverifiable".
@@ -1150,9 +1195,9 @@ export const DeleteRelayResponseSchema: GenMessage<DeleteRelayResponse> = /*@__P
  * The entry node gets the forward in its desired state only when it is switched on, the exit's server is usable (on, not
  * failed, on an enrolled node) and the entry's agent lists "relay-forward/1" (a reverse relay also "relay-reverse/1", as does the
  * exit's agent).
- *
+ * 
  * A relay goes when its server is deleted, and when either node is retired.
- *
+ * 
  * ERRORS. NOT_FOUND: the relay, the server or the node. INVALID_ARGUMENT: a port that is neither 443 nor 1024-65535,
  * "same_node" (the entry holds the server itself), a mode that is not "auto", "dnat" or "reverse". ALREADY_EXISTS: "relay_exists"
  * (the entry already forwards this server), "port_taken" (a profile or a relay of the entry holds that network and port, hop

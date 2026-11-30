@@ -13,7 +13,7 @@ import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import { msText } from "@/lib/health";
-import { agentError, checkReason, enableGate, relayState, statePill, unverifiable, type RelayMsg, type RelayState, type Stage } from "@/lib/relay";
+import { agentError, checkReason, enableGate, legFamilies, otherLegPasses, relayState, statePill, unverifiable, type RelayMsg, type RelayState, type Stage } from "@/lib/relay";
 import { modeOf } from "@/lib/relay-bridge";
 import { useNow } from "@/lib/time";
 import { LegEditor, ModeEditor, PortEditor } from "./relay-editors";
@@ -77,7 +77,12 @@ export function RelayRow({ r, busy, note, nowS, people, ccEntry, ccExit, onCheck
   const ago = (u: number) => fmt.ago(u, nowS * 1000);
   const mode = modeOf(r);
   const reverse = r.enabled && r.activeMode === "reverse";
-  const port = [t("nw.sv.port", { net: r.network || "tcp", port: r.port, entry: r.viaNodeName }), mode === "reverse" ? t("nw.mode.reverse") : mode === "dnat" ? t("nw.mode.dnat") : "", r.activeLeg === "6" ? t("nw.leg.six") : ""].filter(Boolean);
+  // the family the leg is on: a pinned one is named with whether it passes; "auto" says only that it went over IPv6
+  const fams = legFamilies(r);
+  const famName = (f: "4" | "6") => t(f === "6" ? "nw.leg.opt.ipv6" : "nw.leg.opt.ipv4");
+  const legWord =
+    r.leg === "ipv4" || r.leg === "ipv6" ? t(fams.curStage?.status === "fail" ? "nw.leg.line.fail" : "nw.leg.line.pinned", { fam: famName(fams.cur) }) : r.activeLeg === "6" ? t("nw.leg.six") : "";
+  const port = [t("nw.sv.port", { net: r.network || "tcp", port: r.port, entry: r.viaNodeName }), mode === "reverse" ? t("nw.mode.reverse") : mode === "dnat" ? t("nw.mode.dnat") : "", legWord].filter(Boolean);
   const failed = state === "failed";
   const forwardDrop = failed && r.enabled && r.lastError === "forward_drop";
   const agent = failed && r.enabled && r.state === InboundState.FAILED && !forwardDrop ? agentError(t, r.lastError, { entry: r.viaNodeName, exit: r.exitNodeName }) : "";
@@ -199,6 +204,11 @@ export function RelayRow({ r, busy, note, nowS, people, ccEntry, ccExit, onCheck
         </div>
       )}
       {line && <em className="wy-s2">{line}</em>}
+      {otherLegPasses(r) && (
+        <em data-testid="relay-other-leg" className="wy-s2">
+          {t("relay.line.otherPasses", { cur: famName(fams.cur), other: famName(fams.other) })}
+        </em>
+      )}
       {note && (
         <Notice tone="danger" className="mt-2 ms-10 items-start">
           {note}

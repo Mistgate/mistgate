@@ -98,6 +98,28 @@ export const namesOf = (r: Pick<RelayMsg, "viaNodeName" | "exitNodeName" | "exit
   network: r.network,
 });
 
+/**
+ * The leg by address family: the family the relay is on now and the other one, each with the newest probe made over it. The last
+ * check's leg stands for the family in use and other_leg for the other, unless the stage names its family itself (a check made
+ * before the owner changed the family).
+ */
+export function legFamilies(r: Pick<RelayMsg, "check" | "otherLeg"> & { activeLeg?: string }): { cur: "4" | "6"; other: "4" | "6"; curStage?: Stage; otherStage?: Stage } {
+  const cur = r.activeLeg === "6" ? "6" : "4";
+  const other = cur === "6" ? "4" : "6";
+  const known = [
+    { s: r.check?.leg, f: cur },
+    { s: r.otherLeg, f: other },
+  ].flatMap(({ s, f }) => (s?.status ? [{ s, f: s.family || f }] : []));
+  const of = (f: string) => known.filter((x) => x.f === f).sort((a, b) => b.s.atUnix - a.s.atUnix)[0]?.s;
+  return { cur, other, curStage: of(cur), otherStage: of(other) };
+}
+
+/** The leg fails over the family in use and passes over the other: the owner is told to change the family. */
+export function otherLegPasses(r: Parameters<typeof legFamilies>[0]): boolean {
+  const f = legFamilies(r);
+  return f.curStage?.status === "fail" && f.otherStage?.status === "ok";
+}
+
 // Codes of a failed stage with a sentence of their own; the rest ("refused", "timeout", "no_route", "failed", a new one) read
 // as the stage's plain reason.
 const ownWords = ["node_offline", "exit_offline", "agent_too_old", "no_sender", "same_host", "busy", "unverifiable", "spec", "apply_failed", "apply_timeout", "switched_off", "no_ipv6_address"] as const;

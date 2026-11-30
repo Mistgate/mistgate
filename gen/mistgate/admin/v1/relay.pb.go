@@ -86,16 +86,21 @@ type Relay struct {
 	ReverseBlocked string `protobuf:"bytes,32,opt,name=reverse_blocked,json=reverseBlocked,proto3" json:"reverse_blocked,omitempty"`
 	// The state of the bridge as the agents last reported it; absent while there is no report (a DNAT relay never has one).
 	Bridge *RelayBridge `protobuf:"bytes,33,opt,name=bridge,proto3" json:"bridge,omitempty"`
-	// The address family of the leg between the entry and the exit: "auto" (the owner's default: the panel uses IPv4 and moves to
-	// IPv6 when the IPv4 leg dies), "ipv4" or "ipv6". People always reach the entry as they did; only this hop changes.
+	// The address family of the leg between the entry and the exit: "auto" (the owner's default, IPv4 for now), "ipv4" or "ipv6".
+	// People always reach the entry as they did; only this hop changes.
 	Leg string `protobuf:"bytes,34,opt,name=leg,proto3" json:"leg,omitempty"`
-	// The family the leg uses now: "4" or "6". Only the panel changes it (with leg "auto", when a check proves the other family).
+	// The family the leg uses now: "4" or "6". Only the owner changes it (leg "ipv4" or "ipv6").
 	ActiveLeg string `protobuf:"bytes,35,opt,name=active_leg,json=activeLeg,proto3" json:"active_leg,omitempty"`
-	// The entry's agent can carry an IPv6 leg (it lists "relay-forward/2"). False for an older agent: ipv6 is refused and auto
-	// never tries it.
+	// The entry's agent can carry an IPv6 leg (it lists "relay-forward/2"). False for an older agent: ipv6 is refused.
 	Ipv6LegSupported bool `protobuf:"varint,36,opt,name=ipv6_leg_supported,json=ipv6LegSupported,proto3" json:"ipv6_leg_supported,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The leg over the family NOT in use, probed by CheckRelay with other_leg; it never changes the relay. Absent when it was never
+	// probed or the probe is stale (the exit's address or port changed since). Only the family, status, code, sender and counts:
+	// no address.
+	OtherLeg *RelayStage `protobuf:"bytes,37,opt,name=other_leg,json=otherLeg,proto3" json:"other_leg,omitempty"`
+	// The reverse-reach probe over the other family. Only for relays that can go over the bridge (a TCP server); absent otherwise.
+	OtherReverseReach *RelayStage `protobuf:"bytes,38,opt,name=other_reverse_reach,json=otherReverseReach,proto3" json:"other_reverse_reach,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Relay) Reset() {
@@ -380,6 +385,20 @@ func (x *Relay) GetIpv6LegSupported() bool {
 	return false
 }
 
+func (x *Relay) GetOtherLeg() *RelayStage {
+	if x != nil {
+		return x.OtherLeg
+	}
+	return nil
+}
+
+func (x *Relay) GetOtherReverseReach() *RelayStage {
+	if x != nil {
+		return x.OtherReverseReach
+	}
+	return nil
+}
+
 // The bridge of a reverse relay (agent.proto BridgeState), as the panel last had it from the two agents.
 type RelayBridge struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -628,7 +647,9 @@ type RelayStage struct {
 	// reverse_reach only: the TCP port of the entry's bridge endpoint the exit probed (443 on the entry's own site or the port of
 	// the separate bridge site, Node.bridge_port); 0 for the other stages and for results from before the field. A probe made for
 	// another port than the endpoint now is stale, whatever its at_unix says.
-	Port          uint32 `protobuf:"varint,15,opt,name=port,proto3" json:"port,omitempty"`
+	Port uint32 `protobuf:"varint,15,opt,name=port,proto3" json:"port,omitempty"`
+	// The address family the stage ran over: "4" or "6"; "" for a result from before the field.
+	Family        string `protobuf:"bytes,16,opt,name=family,proto3" json:"family,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -766,6 +787,13 @@ func (x *RelayStage) GetPort() uint32 {
 		return x.Port
 	}
 	return 0
+}
+
+func (x *RelayStage) GetFamily() string {
+	if x != nil {
+		return x.Family
+	}
+	return ""
 }
 
 // What a check found. leg: the entry node to the exit's server. path: a third node to the entry's forwarded port, the
@@ -934,7 +962,10 @@ type CheckRelayRequest struct {
 	ReverseReach bool `protobuf:"varint,2,opt,name=reverse_reach,json=reverseReach,proto3" json:"reverse_reach,omitempty"`
 	// Also send the 8 MB flow of reverse_speed (it implies reverse_reach). Moves bulk traffic between two nodes: the speed test
 	// limits (one test per node at a time, a few a day) hold.
-	ReverseSpeed  bool `protobuf:"varint,3,opt,name=reverse_speed,json=reverseSpeed,proto3" json:"reverse_speed,omitempty"`
+	ReverseSpeed bool `protobuf:"varint,3,opt,name=reverse_speed,json=reverseSpeed,proto3" json:"reverse_speed,omitempty"`
+	// Also probe the leg over the address family not in use (and, for a relay that can go over the bridge, the reverse reach over
+	// it) and keep the result in Relay.other_leg. Changes nothing else about the relay.
+	OtherLeg      bool `protobuf:"varint,4,opt,name=other_leg,json=otherLeg,proto3" json:"other_leg,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -986,6 +1017,13 @@ func (x *CheckRelayRequest) GetReverseReach() bool {
 func (x *CheckRelayRequest) GetReverseSpeed() bool {
 	if x != nil {
 		return x.ReverseSpeed
+	}
+	return false
+}
+
+func (x *CheckRelayRequest) GetOtherLeg() bool {
+	if x != nil {
+		return x.OtherLeg
 	}
 	return false
 }
@@ -1191,8 +1229,13 @@ type RelayCandidate struct {
 	// "exit_agent_old", "udp" or "" (possible). Computed from the two agents' capabilities and the server's network, so the dialog can
 	// say it before the relay exists; it beats exit_reaches_entry (a UDP server can show "reach" and still has no bridge).
 	ReverseBlocked string `protobuf:"bytes,16,opt,name=reverse_blocked,json=reverseBlocked,proto3" json:"reverse_blocked,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Does this entry reach the exit over IPv4 / over IPv6? Known only for an entry that already has a relay of this server, from
+	// its last check (the family in use) or its other_leg probe. Verdicts "reach", "partial", "blocked" or "no_address" (the exit has
+	// no address of that family); source "relay_check". Absent when unknown.
+	LegV4         *RelayReachHint `protobuf:"bytes,17,opt,name=leg_v4,json=legV4,proto3" json:"leg_v4,omitempty"`
+	LegV6         *RelayReachHint `protobuf:"bytes,18,opt,name=leg_v6,json=legV6,proto3" json:"leg_v6,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RelayCandidate) Reset() {
@@ -1335,6 +1378,20 @@ func (x *RelayCandidate) GetReverseBlocked() string {
 		return x.ReverseBlocked
 	}
 	return ""
+}
+
+func (x *RelayCandidate) GetLegV4() *RelayReachHint {
+	if x != nil {
+		return x.LegV4
+	}
+	return nil
+}
+
+func (x *RelayCandidate) GetLegV6() *RelayReachHint {
+	if x != nil {
+		return x.LegV6
+	}
+	return nil
 }
 
 // The people a relay through this entry would serve.
@@ -1916,7 +1973,8 @@ var File_mistgate_admin_v1_relay_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmistgate/admin/v1/relay.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\"\xb8\t\n" +
+	"\x1dmistgate/admin/v1/relay.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\"\xc3\n" +
+	"\n" +
 	"\x05Relay\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1961,7 +2019,9 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\x03leg\x18\" \x01(\tR\x03leg\x12\x1d\n" +
 	"\n" +
 	"active_leg\x18# \x01(\tR\tactiveLeg\x12,\n" +
-	"\x12ipv6_leg_supported\x18$ \x01(\bR\x10ipv6LegSupported\"\xf4\x01\n" +
+	"\x12ipv6_leg_supported\x18$ \x01(\bR\x10ipv6LegSupported\x12:\n" +
+	"\tother_leg\x18% \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\botherLeg\x12M\n" +
+	"\x13other_reverse_reach\x18& \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\x11otherReverseReach\"\xf4\x01\n" +
 	"\vRelayBridge\x12\x1c\n" +
 	"\tconnected\x18\x01 \x01(\bR\tconnected\x12\x14\n" +
 	"\x05conns\x18\x02 \x01(\rR\x05conns\x12\x15\n" +
@@ -1981,7 +2041,7 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\vresponse_ms\x18\x05 \x01(\rR\n" +
 	"responseMs\x12\x1f\n" +
 	"\vfail_streak\x18\x06 \x01(\rR\n" +
-	"failStreak\"\x84\x03\n" +
+	"failStreak\"\x9c\x03\n" +
 	"\n" +
 	"RelayStage\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x12\n" +
@@ -2002,7 +2062,8 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\rfirst_byte_ms\x18\r \x01(\rR\vfirstByteMs\x12\x1f\n" +
 	"\vduration_ms\x18\x0e \x01(\rR\n" +
 	"durationMs\x12\x12\n" +
-	"\x04port\x18\x0f \x01(\rR\x04port\"\x8a\x04\n" +
+	"\x04port\x18\x0f \x01(\rR\x04port\x12\x16\n" +
+	"\x06family\x18\x10 \x01(\tR\x06family\"\x8a\x04\n" +
 	"\n" +
 	"RelayCheck\x12\x17\n" +
 	"\aat_unix\x18\x01 \x01(\x03R\x06atUnix\x12\x18\n" +
@@ -2018,11 +2079,12 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	" \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\x06bridge\x12B\n" +
 	"\rreverse_reach\x18\v \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\freverseReach\x12B\n" +
 	"\rreverse_speed\x18\f \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\freverseSpeed\x12@\n" +
-	"\fdirect_speed\x18\r \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\vdirectSpeed\"m\n" +
+	"\fdirect_speed\x18\r \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\vdirectSpeed\"\x8a\x01\n" +
 	"\x11CheckRelayRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rreverse_reach\x18\x02 \x01(\bR\freverseReach\x12#\n" +
-	"\rreverse_speed\x18\x03 \x01(\bR\freverseSpeed\"D\n" +
+	"\rreverse_speed\x18\x03 \x01(\bR\freverseSpeed\x12\x1b\n" +
+	"\tother_leg\x18\x04 \x01(\bR\botherLeg\"D\n" +
 	"\x12CheckRelayResponse\x12.\n" +
 	"\x05relay\x18\x01 \x01(\v2\x18.mistgate.admin.v1.RelayR\x05relay\"Y\n" +
 	"\x10RelayCountryHint\x12\x18\n" +
@@ -2032,7 +2094,7 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\x0eRelayReachHint\x12\x18\n" +
 	"\averdict\x18\x01 \x01(\tR\averdict\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12\x17\n" +
-	"\aat_unix\x18\x03 \x01(\x03R\x06atUnix\"\xf0\x04\n" +
+	"\aat_unix\x18\x03 \x01(\x03R\x06atUnix\"\xe4\x05\n" +
 	"\x0eRelayCandidate\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x17\n" +
@@ -2052,7 +2114,9 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\x05reach\x18\r \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x05reach\x12<\n" +
 	"\baudience\x18\x0e \x01(\v2 .mistgate.admin.v1.RelayAudienceR\baudience\x12O\n" +
 	"\x12exit_reaches_entry\x18\x0f \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x10exitReachesEntry\x12'\n" +
-	"\x0freverse_blocked\x18\x10 \x01(\tR\x0ereverseBlocked\"U\n" +
+	"\x0freverse_blocked\x18\x10 \x01(\tR\x0ereverseBlocked\x128\n" +
+	"\x06leg_v4\x18\x11 \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x05legV4\x128\n" +
+	"\x06leg_v6\x18\x12 \x01(\v2!.mistgate.admin.v1.RelayReachHintR\x05legV6\"U\n" +
 	"\rRelayAudience\x12\x16\n" +
 	"\x06people\x18\x01 \x01(\rR\x06people\x12,\n" +
 	"\x12static_awg_devices\x18\x02 \x01(\rR\x10staticAwgDevices\"<\n" +
@@ -2147,39 +2211,43 @@ var file_mistgate_admin_v1_relay_proto_depIdxs = []int32{
 	4,  // 1: mistgate.admin.v1.Relay.check:type_name -> mistgate.admin.v1.RelayCheck
 	2,  // 2: mistgate.admin.v1.Relay.monitor:type_name -> mistgate.admin.v1.RelayMonitor
 	1,  // 3: mistgate.admin.v1.Relay.bridge:type_name -> mistgate.admin.v1.RelayBridge
-	3,  // 4: mistgate.admin.v1.RelayCheck.leg:type_name -> mistgate.admin.v1.RelayStage
-	3,  // 5: mistgate.admin.v1.RelayCheck.path:type_name -> mistgate.admin.v1.RelayStage
-	3,  // 6: mistgate.admin.v1.RelayCheck.bridge:type_name -> mistgate.admin.v1.RelayStage
-	3,  // 7: mistgate.admin.v1.RelayCheck.reverse_reach:type_name -> mistgate.admin.v1.RelayStage
-	3,  // 8: mistgate.admin.v1.RelayCheck.reverse_speed:type_name -> mistgate.admin.v1.RelayStage
-	3,  // 9: mistgate.admin.v1.RelayCheck.direct_speed:type_name -> mistgate.admin.v1.RelayStage
-	0,  // 10: mistgate.admin.v1.CheckRelayResponse.relay:type_name -> mistgate.admin.v1.Relay
-	7,  // 11: mistgate.admin.v1.RelayCandidate.country:type_name -> mistgate.admin.v1.RelayCountryHint
-	8,  // 12: mistgate.admin.v1.RelayCandidate.reach:type_name -> mistgate.admin.v1.RelayReachHint
-	10, // 13: mistgate.admin.v1.RelayCandidate.audience:type_name -> mistgate.admin.v1.RelayAudience
-	8,  // 14: mistgate.admin.v1.RelayCandidate.exit_reaches_entry:type_name -> mistgate.admin.v1.RelayReachHint
-	9,  // 15: mistgate.admin.v1.ListRelayCandidatesResponse.candidates:type_name -> mistgate.admin.v1.RelayCandidate
-	7,  // 16: mistgate.admin.v1.ListRelayCandidatesResponse.entry_country:type_name -> mistgate.admin.v1.RelayCountryHint
-	0,  // 17: mistgate.admin.v1.ListRelaysResponse.relays:type_name -> mistgate.admin.v1.Relay
-	0,  // 18: mistgate.admin.v1.CreateRelayResponse.relay:type_name -> mistgate.admin.v1.Relay
-	0,  // 19: mistgate.admin.v1.UpdateRelayResponse.relay:type_name -> mistgate.admin.v1.Relay
-	13, // 20: mistgate.admin.v1.RelayService.ListRelays:input_type -> mistgate.admin.v1.ListRelaysRequest
-	15, // 21: mistgate.admin.v1.RelayService.CreateRelay:input_type -> mistgate.admin.v1.CreateRelayRequest
-	17, // 22: mistgate.admin.v1.RelayService.UpdateRelay:input_type -> mistgate.admin.v1.UpdateRelayRequest
-	19, // 23: mistgate.admin.v1.RelayService.DeleteRelay:input_type -> mistgate.admin.v1.DeleteRelayRequest
-	5,  // 24: mistgate.admin.v1.RelayService.CheckRelay:input_type -> mistgate.admin.v1.CheckRelayRequest
-	11, // 25: mistgate.admin.v1.RelayService.ListRelayCandidates:input_type -> mistgate.admin.v1.ListRelayCandidatesRequest
-	14, // 26: mistgate.admin.v1.RelayService.ListRelays:output_type -> mistgate.admin.v1.ListRelaysResponse
-	16, // 27: mistgate.admin.v1.RelayService.CreateRelay:output_type -> mistgate.admin.v1.CreateRelayResponse
-	18, // 28: mistgate.admin.v1.RelayService.UpdateRelay:output_type -> mistgate.admin.v1.UpdateRelayResponse
-	20, // 29: mistgate.admin.v1.RelayService.DeleteRelay:output_type -> mistgate.admin.v1.DeleteRelayResponse
-	6,  // 30: mistgate.admin.v1.RelayService.CheckRelay:output_type -> mistgate.admin.v1.CheckRelayResponse
-	12, // 31: mistgate.admin.v1.RelayService.ListRelayCandidates:output_type -> mistgate.admin.v1.ListRelayCandidatesResponse
-	26, // [26:32] is the sub-list for method output_type
-	20, // [20:26] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	3,  // 4: mistgate.admin.v1.Relay.other_leg:type_name -> mistgate.admin.v1.RelayStage
+	3,  // 5: mistgate.admin.v1.Relay.other_reverse_reach:type_name -> mistgate.admin.v1.RelayStage
+	3,  // 6: mistgate.admin.v1.RelayCheck.leg:type_name -> mistgate.admin.v1.RelayStage
+	3,  // 7: mistgate.admin.v1.RelayCheck.path:type_name -> mistgate.admin.v1.RelayStage
+	3,  // 8: mistgate.admin.v1.RelayCheck.bridge:type_name -> mistgate.admin.v1.RelayStage
+	3,  // 9: mistgate.admin.v1.RelayCheck.reverse_reach:type_name -> mistgate.admin.v1.RelayStage
+	3,  // 10: mistgate.admin.v1.RelayCheck.reverse_speed:type_name -> mistgate.admin.v1.RelayStage
+	3,  // 11: mistgate.admin.v1.RelayCheck.direct_speed:type_name -> mistgate.admin.v1.RelayStage
+	0,  // 12: mistgate.admin.v1.CheckRelayResponse.relay:type_name -> mistgate.admin.v1.Relay
+	7,  // 13: mistgate.admin.v1.RelayCandidate.country:type_name -> mistgate.admin.v1.RelayCountryHint
+	8,  // 14: mistgate.admin.v1.RelayCandidate.reach:type_name -> mistgate.admin.v1.RelayReachHint
+	10, // 15: mistgate.admin.v1.RelayCandidate.audience:type_name -> mistgate.admin.v1.RelayAudience
+	8,  // 16: mistgate.admin.v1.RelayCandidate.exit_reaches_entry:type_name -> mistgate.admin.v1.RelayReachHint
+	8,  // 17: mistgate.admin.v1.RelayCandidate.leg_v4:type_name -> mistgate.admin.v1.RelayReachHint
+	8,  // 18: mistgate.admin.v1.RelayCandidate.leg_v6:type_name -> mistgate.admin.v1.RelayReachHint
+	9,  // 19: mistgate.admin.v1.ListRelayCandidatesResponse.candidates:type_name -> mistgate.admin.v1.RelayCandidate
+	7,  // 20: mistgate.admin.v1.ListRelayCandidatesResponse.entry_country:type_name -> mistgate.admin.v1.RelayCountryHint
+	0,  // 21: mistgate.admin.v1.ListRelaysResponse.relays:type_name -> mistgate.admin.v1.Relay
+	0,  // 22: mistgate.admin.v1.CreateRelayResponse.relay:type_name -> mistgate.admin.v1.Relay
+	0,  // 23: mistgate.admin.v1.UpdateRelayResponse.relay:type_name -> mistgate.admin.v1.Relay
+	13, // 24: mistgate.admin.v1.RelayService.ListRelays:input_type -> mistgate.admin.v1.ListRelaysRequest
+	15, // 25: mistgate.admin.v1.RelayService.CreateRelay:input_type -> mistgate.admin.v1.CreateRelayRequest
+	17, // 26: mistgate.admin.v1.RelayService.UpdateRelay:input_type -> mistgate.admin.v1.UpdateRelayRequest
+	19, // 27: mistgate.admin.v1.RelayService.DeleteRelay:input_type -> mistgate.admin.v1.DeleteRelayRequest
+	5,  // 28: mistgate.admin.v1.RelayService.CheckRelay:input_type -> mistgate.admin.v1.CheckRelayRequest
+	11, // 29: mistgate.admin.v1.RelayService.ListRelayCandidates:input_type -> mistgate.admin.v1.ListRelayCandidatesRequest
+	14, // 30: mistgate.admin.v1.RelayService.ListRelays:output_type -> mistgate.admin.v1.ListRelaysResponse
+	16, // 31: mistgate.admin.v1.RelayService.CreateRelay:output_type -> mistgate.admin.v1.CreateRelayResponse
+	18, // 32: mistgate.admin.v1.RelayService.UpdateRelay:output_type -> mistgate.admin.v1.UpdateRelayResponse
+	20, // 33: mistgate.admin.v1.RelayService.DeleteRelay:output_type -> mistgate.admin.v1.DeleteRelayResponse
+	6,  // 34: mistgate.admin.v1.RelayService.CheckRelay:output_type -> mistgate.admin.v1.CheckRelayResponse
+	12, // 35: mistgate.admin.v1.RelayService.ListRelayCandidates:output_type -> mistgate.admin.v1.ListRelayCandidatesResponse
+	30, // [30:36] is the sub-list for method output_type
+	24, // [24:30] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_relay_proto_init() }

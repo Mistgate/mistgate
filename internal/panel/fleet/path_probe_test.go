@@ -247,7 +247,7 @@ func TestPathProbeTCPAndTLSWireTargetsAndTimings(t *testing.T) {
 
 	run := func(kind string) (pathProbeResult, *agentv1.TcpProbe) {
 		out := make(chan pathProbeResult, 1)
-		go func() { out <- x.f.pathProbeTCP(x.ctx, from, fromLive, to, kind, targets) }()
+		go func() { out <- x.f.pathProbeTCP(x.ctx, from, fromLive, to.Address, kind, targets) }()
 		probe := senderConn.wait(func(m *agentv1.ConnectResponse) bool { return m.GetTcpProbe() != nil }).GetTcpProbe()
 		replyPortCommand(senderConn, probe.RequestId, &agentv1.CommandResult{Ok: true, Params: map[string]string{
 			"family": "4", "t443": "ours", "m443": "31", "t80": "refused", "m80": "2"}})
@@ -273,7 +273,7 @@ func TestPathProbeTCPAndTLSWireTargetsAndTimings(t *testing.T) {
 		p := senderConn.wait(func(m *agentv1.ConnectResponse) bool { return m.GetTcpProbe() != nil }).GetTcpProbe()
 		replyPortCommand(senderConn, p.RequestId, &agentv1.CommandResult{Ok: true, Params: map[string]string{"family": "4", "t443": "<script>"}})
 	}()
-	if res := x.f.pathProbeTCP(x.ctx, from, fromLive, to, "tcp", targets[:1]); res.Ports[0].Verdict != "failed" || res.Ports[0].MS != 0 {
+	if res := x.f.pathProbeTCP(x.ctx, from, fromLive, to.Address, "tcp", targets[:1]); res.Ports[0].Verdict != "failed" || res.Ports[0].MS != 0 {
 		t.Errorf("an unknown verdict came through: %+v", res)
 	}
 }
@@ -611,5 +611,125 @@ func TestProbeResponsesHaveNoAddressField(t *testing.T) {
 				t.Errorf("%s has a field %q that could carry an address", m.ProtoReflect().Descriptor().Name(), n)
 			}
 		}
+	}
+}
+
+// A probe of family 6 goes to the address a relay leg uses (the target's IPv6 entry, else the doctor's stable uplink address),
+// says which family it used, and never lets that address into the response, the stored row or the audit log.
+func TestPathProbeFamilyAddressesTheLegAndNeverLeaksIt(t *testing.T) {
+	x, target, targetConn := portCheckTarget(t)
+	sender, senderConn := addPortCheckPeer(x, "sender", "provider-b", "DE", agentcap.UDPCheck, agentcap.Probe)
+
+	// no IPv6 address known: nothing is sent, the code says why
+	got := awaitProbe(t, startPathProbeFamily(x, sender.nodeID, target.nodeID, "udp", "6"))
+	if got.Error != "no_ipv6_address" {
+		t.Fatalf("a target without an IPv6 address: %+v", got)
+	}
+	noCommand(t, senderConn, 100*time.Millisecond)
+	noCommand(t, targetConn, 50*time.Millisecond)
+	if _, err := (probeService{x.f}).PathProbe(x.ctx, connect.NewRequest(&probev1.PathProbeRequest{
+		FromNodeId: sender.nodeID, ToNodeId: target.nodeID, Kind: "udp", Family: "5"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("family 5: %v", err)
+	}
+
+	probe := func(wantHost, replyFamily string) *probev1.PathProbeResponse {
+		t.Helper()
+		result := startPathProbeFamily(x, sender.nodeID, target.nodeID, "udp", "6")
+		arm := waitUDPCount(targetConn, false)
+		replyPortCommand(targetConn, arm.RequestId, &agentv1.CommandResult{Ok: true})
+		send := waitUDPSend(senderConn)
+		if send.Host != wantHost {
+			t.Fatalf("UdpSend.Host = %q, want %q", send.Host, wantHost)
+		}
+		replyPortCommand(senderConn, send.RequestId, &agentv1.CommandResult{Ok: true, Params: map[string]string{"family": replyFamily, "sent": "150"}})
+		stop := waitUDPCount(targetConn, true)
+		replyPortCommand(targetConn, stop.RequestId, portCountResult("6", map[uint16]uint64{443: 150}, map[uint16]uint64{443: 150}))
+		return awaitProbe(t, result)
+	}
+
+	// the doctor's stable address of the uplink
+	if err := x.st.PutDoctor(x.ctx, target.nodeID, []store.DoctorRow{{NodeID: target.nodeID, CheckID: "ipv6", Status: 1,
+		Params: map[string]string{"ipv6": "yes", "connect": "ok", "src": "2001:db8::10", "addrs": "2001:db8::10/64"}}}, true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	res := probe("2001:db8::10", "6")
+	if res.Error != "" || res.Family != "6" || len(res.Ports) != 1 || res.Ports[0].Verdict != "ok" {
+		t.Fatalf("family 6 over the doctor's address: %+v", res)
+	}
+	noAddress(t, "the response", prototext.Format(res))
+	if s := prototext.Format(res); strings.Contains(s, "2001:db8") {
+		t.Errorf("the response carries the IPv6 address: %s", s)
+	}
+	rows, err := x.st.PathProbes(x.ctx, time.Unix(0, 0), target.nodeID, 0)
+	if err != nil || len(rows) != 1 || !strings.Contains(rows[0].ResultJSON, `"family":"6"`) || strings.Contains(rows[0].ResultJSON, "2001:db8") {
+		t.Fatalf("stored probes = %+v, %v", rows, err)
+	}
+	var params string
+	if err := x.st.R.QueryRowContext(x.ctx, `SELECT params FROM audit WHERE action = 'node.path_probe' AND params LIKE '%"family":"6"%' ORDER BY rowid DESC LIMIT 1`).Scan(&params); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(params, "2001:db8") {
+		t.Errorf("the audit row carries the address: %s", params)
+	}
+
+	// the IPv6 entry, once on, wins over the doctor's address
+	x.exec(`UPDATE node SET ipv6_entry = '2001:db8::7' WHERE id = ?`, target.nodeID)
+	if res := probe("2001:db8::7", "6"); res.Error != "" {
+		t.Fatalf("family 6 over the IPv6 entry: %+v", res)
+	}
+
+	// the name resolved to the other family: the probe is refused, and the counter is still stopped (probe waits for it)
+	if res := probe("2001:db8::7", "4"); res.Error != "family_mismatch" || len(res.Ports) != 0 {
+		t.Fatalf("a family mismatch: %+v", res)
+	}
+}
+
+func startPathProbeFamily(x *l3Env, from, to, kind, family string) <-chan probeRPCResult {
+	out := make(chan probeRPCResult, 1)
+	go func() {
+		r, err := (probeService{x.f}).PathProbe(x.ctx, connect.NewRequest(&probev1.PathProbeRequest{
+			FromNodeId: from, ToNodeId: to, Kind: kind, Ports: []uint32{443}, Family: family}))
+		if err != nil {
+			out <- probeRPCResult{err: err}
+			return
+		}
+		out <- probeRPCResult{resp: r.Msg}
+	}()
+	return out
+}
+
+// Family 4 on a target whose address is an IPv6 literal has no IPv4 address; the probe says so instead of sending it.
+func TestPathProbeFamily4NeedsAnIPv4Address(t *testing.T) {
+	x, target, targetConn := portCheckTarget(t)
+	sender, senderConn := addPortCheckPeer(x, "sender", "provider-b", "DE", agentcap.UDPCheck, agentcap.Probe)
+	x.exec(`UPDATE node SET address = '2001:db8::1' WHERE id = ?`, target.nodeID)
+	if got := awaitProbe(t, startPathProbeFamily(x, sender.nodeID, target.nodeID, "udp", "4")); got.Error != "no_ipv4_address" {
+		t.Fatalf("family 4 on an IPv6 literal: %+v", got)
+	}
+	noCommand(t, senderConn, 100*time.Millisecond)
+	noCommand(t, targetConn, 50*time.Millisecond)
+}
+
+// A TCP probe is sent the literal of the family asked for, so the agent has nothing to resolve.
+func TestPathProbeTCPCarriesTheHostItWasGiven(t *testing.T) {
+	x, _, _ := portCheckTarget(t)
+	sender, senderConn := addPortCheckPeer(x, "sender", "provider-b", "DE", agentcap.TCPCheck, agentcap.Probe)
+	from, _ := x.st.Node(x.ctx, sender.nodeID)
+	liveRows, err := x.f.Live(x.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromLive := liveRowsByID(liveRows)[sender.nodeID]
+	out := make(chan pathProbeResult, 1)
+	go func() {
+		out <- x.f.pathProbeTCP(x.ctx, from, fromLive, "2001:db8::10", "tcp", []tcpTarget{{Port: 443, Kind: "tls"}})
+	}()
+	probe := senderConn.wait(func(m *agentv1.ConnectResponse) bool { return m.GetTcpProbe() != nil }).GetTcpProbe()
+	if probe.Host != "2001:db8::10" {
+		t.Fatalf("TcpProbe.Host = %q", probe.Host)
+	}
+	replyPortCommand(senderConn, probe.RequestId, &agentv1.CommandResult{Ok: true, Params: map[string]string{"family": "6", "t443": "ours", "m443": "9"}})
+	if res := <-out; res.Family != "6" || len(res.Ports) != 1 || res.Ports[0].Verdict != "ours" {
+		t.Fatalf("result = %+v", res)
 	}
 }

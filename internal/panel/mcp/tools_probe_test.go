@@ -24,7 +24,7 @@ func (w *world) PathProbe(_ context.Context, r *connect.Request[probev1.PathProb
 	if w.probeRateLimited {
 		return nil, connect.NewError(connect.CodeResourceExhausted, errors.New("probe rate limit reached: try again in 42 s"))
 	}
-	out := &probev1.PathProbeResponse{FromName: "nl1", ToName: "de1", Kind: r.Msg.GetKind(), AtUnix: 1700000000}
+	out := &probev1.PathProbeResponse{FromName: "nl1", ToName: "de1", Kind: r.Msg.GetKind(), AtUnix: 1700000000, Family: r.Msg.GetFamily()}
 	switch {
 	case len(r.Msg.GetSizes()) > 0:
 		out.Sizes = []*probev1.PathProbeSize{{Size: 1200, Sent: 10, Got: 10}, {Size: 1452, Sent: 10, Got: 0}}
@@ -155,5 +155,20 @@ func TestNodeTraceAndDNSCheckShowNamesAndTrends(t *testing.T) {
 	mustOK(t, s, "node_dns_check", map[string]any{"node": "de1"})
 	if !e.w.dnsReqs[1].GetRun() {
 		t.Error("node_dns_check did not ask for a run by default")
+	}
+}
+
+func TestPathProbeFamilyIsSentAndEchoed(t *testing.T) {
+	e := newTestEnv(t)
+	_, secret := e.token(ProfileOperator)
+	s := e.session(secret)
+	v := decode[PathProbeV](t, mustOK(t, s, "path_probe", map[string]any{"from": "nl1", "to": "de1", "kind": "udp", "family": "6", "sizes": []int{1200, 1452}}))
+	if got := e.w.probeReqs[0].GetFamily(); got != "6" || v.Family != "6" || v.MTU != 1200+48 {
+		t.Errorf("family sent %q, result %+v (the path MTU of IPv6 adds 48 bytes of headers)", got, v)
+	}
+	before := len(e.w.probeReqs)
+	mustFail(t, s, "path_probe", map[string]any{"from": "nl1", "to": "de1", "kind": "udp", "family": "5"})
+	if len(e.w.probeReqs) != before {
+		t.Errorf("the panel was asked for a bad family")
 	}
 }

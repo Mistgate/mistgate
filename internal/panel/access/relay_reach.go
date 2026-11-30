@@ -11,14 +11,21 @@ import (
 const exitReachHintAge = 24 * time.Hour
 
 // requestedRelayStages names the stages CheckRelay runs for a request: the direct ones always, and the reverse ones the owner asked
-// for (reverse_reach also runs by itself after a failed leg; reverse_speed never does). The speed proof implies reverse_reach.
+// for (reverse_reach also runs by itself after a failed leg; reverse_speed never does) and the probe of the other leg family. The
+// speed proof implies reverse_reach.
 func requestedRelayStages(m *adminv1.CheckRelayRequest) []string {
-	if !m.ReverseReach && !m.ReverseSpeed {
+	if !m.ReverseReach && !m.ReverseSpeed && !m.OtherLeg {
 		return nil // none = leg and path
 	}
-	stages := []string{store.RelayStageLeg, store.RelayStagePath, store.RelayStageReverseReach}
+	stages := []string{store.RelayStageLeg, store.RelayStagePath}
+	if m.ReverseReach || m.ReverseSpeed {
+		stages = append(stages, store.RelayStageReverseReach)
+	}
 	if m.ReverseSpeed {
 		stages = append(stages, store.RelayStageReverseSpeed)
+	}
+	if m.OtherLeg {
+		stages = append(stages, store.RelayStageOtherLeg)
 	}
 	return stages
 }
