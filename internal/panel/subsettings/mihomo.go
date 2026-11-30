@@ -384,6 +384,17 @@ func checkMihomoTemplate(ctx context.Context, text string, autoOn bool, sourceEr
 	if err != nil {
 		return mapError(err)
 	}
+	// Real markers (first column) are cut out before this point, so a directive still in a comment is indented or follows content.
+	if marker, ok := commentedMihomoMarker(t.doc); ok {
+		line := 1
+		for i, l := range strings.Split(text, "\n") {
+			if strings.HasSuffix(strings.TrimSpace(l), marker) {
+				line = i + 1
+				break
+			}
+		}
+		return mapError(fmt.Errorf("line %d: a group marker must start in the first column; here it is a comment and its lines go to every group", line))
+	}
 	if err := t.checkRefs(autoOn); err != nil {
 		return mapError(err)
 	}
@@ -402,6 +413,25 @@ func checkMihomoTemplate(ctx context.Context, text string, autoOn bool, sourceEr
 		return fmt.Errorf("trial build does not read back: %w", err)
 	}
 	return nil
+}
+
+// commentedMihomoMarker finds a comment of the document (not text of a literal block) that begins with a group directive.
+func commentedMihomoMarker(doc *yaml.Node) (string, bool) {
+	var found string
+	var walk func(*yaml.Node) bool
+	walk = func(n *yaml.Node) bool {
+		for _, comment := range [...]string{n.HeadComment, n.LineComment, n.FootComment} {
+			for _, l := range strings.Split(comment, "\n") {
+				if l = strings.TrimSpace(l); strings.HasPrefix(l, mihomoDirective) {
+					found = l
+					return true
+				}
+			}
+		}
+		return slices.ContainsFunc(n.Content, walk)
+	}
+	ok := walk(doc)
+	return found, ok
 }
 
 func trialServers() []MihomoServer {

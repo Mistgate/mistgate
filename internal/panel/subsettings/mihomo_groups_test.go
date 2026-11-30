@@ -424,3 +424,20 @@ func TestMihomoGroupValidationWorkLimit(t *testing.T) {
 		t.Errorf("excluded source must not count toward the variant work budget: %v", err)
 	}
 }
+
+func TestMihomoGroupIndentedMarkerRefused(t *testing.T) {
+	for _, tc := range []struct{ name, text string }{
+		{"indented", "mode: rule\nrules:\n  # @mistgate-if [\"grp_a\"]\n  - DOMAIN,a.example,DIRECT\n  # @mistgate-end\n  - MATCH,DIRECT\n"},
+		{"after content", "mode: rule # @mistgate-if [\"grp_a\"]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := CheckMihomoGroups(t.Context(), tc.text, []string{"grp_a"}, true); err == nil || !strings.Contains(err.Error(), "first column") {
+				t.Fatalf("got %v, want a first-column refusal", err)
+			}
+		})
+	}
+	const ok = "mode: rule\n# @mistgate-if [\"grp_a\"]\nport: 1080\n# @mistgate-end\nlit: |\n  # @mistgate-if [\"grp_a\"]\n  # @mistgate-end\n# a note about # @mistgate-if\n"
+	if err := CheckMihomoGroups(t.Context(), ok, []string{"grp_a"}, true); err != nil {
+		t.Fatalf("markers in the first column and literal text must pass: %v", err)
+	}
+}
