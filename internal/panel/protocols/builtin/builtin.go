@@ -6,7 +6,7 @@ import (
 )
 
 // Registry returns a registry with every built-in protocol: hysteria2, vless, awg and mtproto everywhere, and on the VPS edition
-// also the experimental trusttunnel (plugins).
+// also the experimental trusttunnel and dnstunnel (plugins).
 func Registry() *protocols.Registry {
 	r, err := protocols.NewRegistry(plugins()...)
 	if err != nil {

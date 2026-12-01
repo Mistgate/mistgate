@@ -137,6 +137,9 @@ func (a *Agent) capabilities() []string {
 	if _, ok := a.engines["trusttunnel"]; ok {
 		caps = append(caps, agentcap.TrustTunnel, agentcap.TrustTunnelH3, agentcap.TrustTunnelRefusals, agentcap.TrustTunnelTCPStalls)
 	}
+	if _, ok := a.engines["dnstunnel"]; ok {
+		caps = append(caps, agentcap.DNSTunnel)
+	}
 	if a.sharesTCP() {
 		caps = append(caps, agentcap.TCPShare)
 	}

@@ -35,6 +35,7 @@ type fakeEngine struct {
 	unhealthy map[string]bool // inbounds whose Health says FAILED
 	lateCert  bool            // like ACME: Apply reports no certificate, Health reports leaf once there is one
 	leaf      engine.CertInfo
+	serverKey string // the DNS tunnel's public key of the node, as Health reports it
 
 	emit             bool
 	upEach, downEach uint64
@@ -149,7 +150,7 @@ func (e *fakeEngine) Health() []plugin.EngineHealth {
 			st = plugin.RunFailed
 		}
 		out = append(out, plugin.EngineHealth{InboundID: id, State: st, Since: time.Unix(1700000100, 0),
-			CertPinSHA256: e.leaf.PinSHA256, CertNotAfter: e.leaf.NotAfter})
+			CertPinSHA256: e.leaf.PinSHA256, CertNotAfter: e.leaf.NotAfter, ServerPublicKey: e.serverKey})
 	}
 	return out
 }

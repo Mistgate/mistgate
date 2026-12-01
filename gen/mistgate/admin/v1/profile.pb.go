@@ -2230,6 +2230,295 @@ func (x *RemoveProfileFromNodesResponse) GetRelaysRemoved() uint32 {
 	return 0
 }
 
+type GetDnsTunnelRecordsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	InboundId string                 `protobuf:"bytes,1,opt,name=inbound_id,json=inboundId,proto3" json:"inbound_id,omitempty"`
+	// false: only the records to add (state "unchecked", no lookup); true: look them up in the public DNS as well.
+	Check         bool `protobuf:"varint,2,opt,name=check,proto3" json:"check,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDnsTunnelRecordsRequest) Reset() {
+	*x = GetDnsTunnelRecordsRequest{}
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDnsTunnelRecordsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDnsTunnelRecordsRequest) ProtoMessage() {}
+
+func (x *GetDnsTunnelRecordsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDnsTunnelRecordsRequest.ProtoReflect.Descriptor instead.
+func (*GetDnsTunnelRecordsRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *GetDnsTunnelRecordsRequest) GetInboundId() string {
+	if x != nil {
+		return x.InboundId
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsRequest) GetCheck() bool {
+	if x != nil {
+		return x.Check
+	}
+	return false
+}
+
+type GetDnsTunnelRecordsResponse struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	InboundId   string                 `protobuf:"bytes,1,opt,name=inbound_id,json=inboundId,proto3" json:"inbound_id,omitempty"`
+	NodeId      string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NodeName    string                 `protobuf:"bytes,3,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
+	ProfileId   string                 `protobuf:"bytes,4,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"`
+	ProfileName string                 `protobuf:"bytes,5,opt,name=profile_name,json=profileName,proto3" json:"profile_name,omitempty"`
+	// The zone this inbound answers (<label>.<base domain>) and the name server it is delegated to (ns-<label>.<base domain>),
+	// both lower case, without a trailing dot.
+	Zone   string `protobuf:"bytes,6,opt,name=zone,proto3" json:"zone,omitempty"`
+	NsName string `protobuf:"bytes,7,opt,name=ns_name,json=nsName,proto3" json:"ns_name,omitempty"`
+	// The records to add, the zone's NS first, then the name server's A.
+	Records []*DnsTunnelRecord `protobuf:"bytes,8,rep,name=records,proto3" json:"records,omitempty"`
+	// With check = false "unchecked". Else the first that applies: "ok" (the records are right and, when the panel could ask,
+	// a query for the zone came to this node), "taken" (the zone or its name server belongs to another server of this panel),
+	// "lookup_failed" (a lookup could not be made: nothing is known), "no_ns", "wrong_ns", "no_a", "wrong_a", "has_aaaa" (the name
+	// server also has an IPv6 address, which the node does not serve), "not_reached" (the records are right but a query for the zone
+	// did not come to this node: a cached answer, or something in the way).
+	Verdict string `protobuf:"bytes,9,opt,name=verdict,proto3" json:"verdict,omitempty"`
+	// Whether a query for the zone, made through the public resolvers, was answered by this node ("yes" | "no"; "unchecked" when
+	// the panel did not ask: a check that found a record wrong or missing does not).
+	Reached string `protobuf:"bytes,10,opt,name=reached,proto3" json:"reached,omitempty"`
+	// Unix seconds of the lookups; 0 without a check.
+	CheckedUnix int64 `protobuf:"varint,11,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
+	// The node has reported its public key (agent.proto InboundHealth.server_public_key); the app cannot use the server before.
+	PublicReported bool `protobuf:"varint,12,opt,name=public_reported,json=publicReported,proto3" json:"public_reported,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *GetDnsTunnelRecordsResponse) Reset() {
+	*x = GetDnsTunnelRecordsResponse{}
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDnsTunnelRecordsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDnsTunnelRecordsResponse) ProtoMessage() {}
+
+func (x *GetDnsTunnelRecordsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDnsTunnelRecordsResponse.ProtoReflect.Descriptor instead.
+func (*GetDnsTunnelRecordsResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetInboundId() string {
+	if x != nil {
+		return x.InboundId
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetNodeName() string {
+	if x != nil {
+		return x.NodeName
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetProfileId() string {
+	if x != nil {
+		return x.ProfileId
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetProfileName() string {
+	if x != nil {
+		return x.ProfileName
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetNsName() string {
+	if x != nil {
+		return x.NsName
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetRecords() []*DnsTunnelRecord {
+	if x != nil {
+		return x.Records
+	}
+	return nil
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetVerdict() string {
+	if x != nil {
+		return x.Verdict
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetReached() string {
+	if x != nil {
+		return x.Reached
+	}
+	return ""
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetCheckedUnix() int64 {
+	if x != nil {
+		return x.CheckedUnix
+	}
+	return 0
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetPublicReported() bool {
+	if x != nil {
+		return x.PublicReported
+	}
+	return false
+}
+
+type DnsTunnelRecord struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "NS" | "A".
+	Type string `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`
+	// The owner of the record (what to put in the name field of the registrar's form), without a trailing dot.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// The value to put in. Empty for the A record of a node whose address is a name with no IPv4 address (nothing to compare with).
+	Value string `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
+	// "unchecked" (no lookup), "found" (the value is there), "missing" (no such record), "other_value" (there is one, with another
+	// value: seen), "taken" (the zone's NS only: another server of this panel holds the zone or the name server; taken_by), or
+	// "lookup_failed".
+	State string `protobuf:"bytes,4,opt,name=state,proto3" json:"state,omitempty"`
+	// With "other_value": what the lookup returned instead.
+	Seen []string `protobuf:"bytes,5,rep,name=seen,proto3" json:"seen,omitempty"`
+	// With "taken": the name of that server's node.
+	TakenBy       string `protobuf:"bytes,6,opt,name=taken_by,json=takenBy,proto3" json:"taken_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DnsTunnelRecord) Reset() {
+	*x = DnsTunnelRecord{}
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DnsTunnelRecord) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DnsTunnelRecord) ProtoMessage() {}
+
+func (x *DnsTunnelRecord) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DnsTunnelRecord.ProtoReflect.Descriptor instead.
+func (*DnsTunnelRecord) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *DnsTunnelRecord) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *DnsTunnelRecord) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DnsTunnelRecord) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+func (x *DnsTunnelRecord) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *DnsTunnelRecord) GetSeen() []string {
+	if x != nil {
+		return x.Seen
+	}
+	return nil
+}
+
+func (x *DnsTunnelRecord) GetTakenBy() string {
+	if x != nil {
+		return x.TakenBy
+	}
+	return ""
+}
+
 var File_mistgate_admin_v1_profile_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
@@ -2412,8 +2701,34 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\x1eRemoveProfileFromNodesResponse\x12\x18\n" +
 	"\aremoved\x18\x01 \x01(\rR\aremoved\x12'\n" +
 	"\x0fprofile_deleted\x18\x02 \x01(\bR\x0eprofileDeleted\x12%\n" +
-	"\x0erelays_removed\x18\x03 \x01(\rR\rrelaysRemoved2\xb6\n" +
+	"\x0erelays_removed\x18\x03 \x01(\rR\rrelaysRemoved\"Q\n" +
+	"\x1aGetDnsTunnelRecordsRequest\x12\x1d\n" +
 	"\n" +
+	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x14\n" +
+	"\x05check\x18\x02 \x01(\bR\x05check\"\xa3\x03\n" +
+	"\x1bGetDnsTunnelRecordsResponse\x12\x1d\n" +
+	"\n" +
+	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x17\n" +
+	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x1b\n" +
+	"\tnode_name\x18\x03 \x01(\tR\bnodeName\x12\x1d\n" +
+	"\n" +
+	"profile_id\x18\x04 \x01(\tR\tprofileId\x12!\n" +
+	"\fprofile_name\x18\x05 \x01(\tR\vprofileName\x12\x12\n" +
+	"\x04zone\x18\x06 \x01(\tR\x04zone\x12\x17\n" +
+	"\ans_name\x18\a \x01(\tR\x06nsName\x12<\n" +
+	"\arecords\x18\b \x03(\v2\".mistgate.admin.v1.DnsTunnelRecordR\arecords\x12\x18\n" +
+	"\averdict\x18\t \x01(\tR\averdict\x12\x18\n" +
+	"\areached\x18\n" +
+	" \x01(\tR\areached\x12%\n" +
+	"\fchecked_unix\x18\v \x01(\x03B\x020\x02R\vcheckedUnix\x12'\n" +
+	"\x0fpublic_reported\x18\f \x01(\bR\x0epublicReported\"\x94\x01\n" +
+	"\x0fDnsTunnelRecord\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\tR\x05value\x12\x14\n" +
+	"\x05state\x18\x04 \x01(\tR\x05state\x12\x12\n" +
+	"\x04seen\x18\x05 \x03(\tR\x04seen\x12\x19\n" +
+	"\btaken_by\x18\x06 \x01(\tR\atakenBy2\xac\v\n" +
 	"\x0eProfileService\x12b\n" +
 	"\rListProtocols\x12'.mistgate.admin.v1.ListProtocolsRequest\x1a(.mistgate.admin.v1.ListProtocolsResponse\x12_\n" +
 	"\fListProfiles\x12&.mistgate.admin.v1.ListProfilesRequest\x1a'.mistgate.admin.v1.ListProfilesResponse\x12h\n" +
@@ -2428,7 +2743,8 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\rUpdateInbound\x12'.mistgate.admin.v1.UpdateInboundRequest\x1a(.mistgate.admin.v1.UpdateInboundResponse\x12b\n" +
 	"\rDeleteInbound\x12'.mistgate.admin.v1.DeleteInboundRequest\x1a(.mistgate.admin.v1.DeleteInboundResponse\x12}\n" +
 	"\x16RemoveProfileFromNodes\x120.mistgate.admin.v1.RemoveProfileFromNodesRequest\x1a1.mistgate.admin.v1.RemoveProfileFromNodesResponse\x12\\\n" +
-	"\vTwinProfile\x12%.mistgate.admin.v1.TwinProfileRequest\x1a&.mistgate.admin.v1.TwinProfileResponseB\xc7\x01\n" +
+	"\vTwinProfile\x12%.mistgate.admin.v1.TwinProfileRequest\x1a&.mistgate.admin.v1.TwinProfileResponse\x12t\n" +
+	"\x13GetDnsTunnelRecords\x12-.mistgate.admin.v1.GetDnsTunnelRecordsRequest\x1a..mistgate.admin.v1.GetDnsTunnelRecordsResponseB\xc7\x01\n" +
 	"\x15com.mistgate.admin.v1B\fProfileProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
 
 var (
@@ -2443,7 +2759,7 @@ func file_mistgate_admin_v1_profile_proto_rawDescGZIP() []byte {
 	return file_mistgate_admin_v1_profile_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_mistgate_admin_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_mistgate_admin_v1_profile_proto_goTypes = []any{
 	(*ProtocolInfo)(nil),                   // 0: mistgate.admin.v1.ProtocolInfo
 	(*ListProtocolsRequest)(nil),           // 1: mistgate.admin.v1.ListProtocolsRequest
@@ -2478,70 +2794,76 @@ var file_mistgate_admin_v1_profile_proto_goTypes = []any{
 	(*DeleteInboundResponse)(nil),          // 30: mistgate.admin.v1.DeleteInboundResponse
 	(*RemoveProfileFromNodesRequest)(nil),  // 31: mistgate.admin.v1.RemoveProfileFromNodesRequest
 	(*RemoveProfileFromNodesResponse)(nil), // 32: mistgate.admin.v1.RemoveProfileFromNodesResponse
-	nil,                                    // 33: mistgate.admin.v1.FieldError.ParamsEntry
-	nil,                                    // 34: mistgate.admin.v1.ScoreItem.ParamsEntry
-	(App)(0),                               // 35: mistgate.admin.v1.App
-	(*StatusReason)(nil),                   // 36: mistgate.admin.v1.StatusReason
-	(SubFormat)(0),                         // 37: mistgate.admin.v1.SubFormat
-	(*Inbound)(nil),                        // 38: mistgate.admin.v1.Inbound
-	(*PortCheck)(nil),                      // 39: mistgate.admin.v1.PortCheck
+	(*GetDnsTunnelRecordsRequest)(nil),     // 33: mistgate.admin.v1.GetDnsTunnelRecordsRequest
+	(*GetDnsTunnelRecordsResponse)(nil),    // 34: mistgate.admin.v1.GetDnsTunnelRecordsResponse
+	(*DnsTunnelRecord)(nil),                // 35: mistgate.admin.v1.DnsTunnelRecord
+	nil,                                    // 36: mistgate.admin.v1.FieldError.ParamsEntry
+	nil,                                    // 37: mistgate.admin.v1.ScoreItem.ParamsEntry
+	(App)(0),                               // 38: mistgate.admin.v1.App
+	(*StatusReason)(nil),                   // 39: mistgate.admin.v1.StatusReason
+	(SubFormat)(0),                         // 40: mistgate.admin.v1.SubFormat
+	(*Inbound)(nil),                        // 41: mistgate.admin.v1.Inbound
+	(*PortCheck)(nil),                      // 42: mistgate.admin.v1.PortCheck
 }
 var file_mistgate_admin_v1_profile_proto_depIdxs = []int32{
-	35, // 0: mistgate.admin.v1.ProtocolInfo.apps:type_name -> mistgate.admin.v1.App
+	38, // 0: mistgate.admin.v1.ProtocolInfo.apps:type_name -> mistgate.admin.v1.App
 	0,  // 1: mistgate.admin.v1.ListProtocolsResponse.protocols:type_name -> mistgate.admin.v1.ProtocolInfo
-	36, // 2: mistgate.admin.v1.ProfileSummary.warnings:type_name -> mistgate.admin.v1.StatusReason
+	39, // 2: mistgate.admin.v1.ProfileSummary.warnings:type_name -> mistgate.admin.v1.StatusReason
 	4,  // 3: mistgate.admin.v1.ProfileSummary.formats:type_name -> mistgate.admin.v1.ProfileFormat
-	37, // 4: mistgate.admin.v1.ProfileFormat.format:type_name -> mistgate.admin.v1.SubFormat
+	40, // 4: mistgate.admin.v1.ProfileFormat.format:type_name -> mistgate.admin.v1.SubFormat
 	3,  // 5: mistgate.admin.v1.ListProfilesResponse.profiles:type_name -> mistgate.admin.v1.ProfileSummary
 	3,  // 6: mistgate.admin.v1.GetProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
-	38, // 7: mistgate.admin.v1.GetProfileResponse.inbounds:type_name -> mistgate.admin.v1.Inbound
+	41, // 7: mistgate.admin.v1.GetProfileResponse.inbounds:type_name -> mistgate.admin.v1.Inbound
 	3,  // 8: mistgate.admin.v1.CreateProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
 	3,  // 9: mistgate.admin.v1.UpdateProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
 	14, // 10: mistgate.admin.v1.UpdateProfileResponse.impact:type_name -> mistgate.admin.v1.ProfileImpact
-	33, // 11: mistgate.admin.v1.FieldError.params:type_name -> mistgate.admin.v1.FieldError.ParamsEntry
+	36, // 11: mistgate.admin.v1.FieldError.params:type_name -> mistgate.admin.v1.FieldError.ParamsEntry
 	16, // 12: mistgate.admin.v1.PreviewProfileResponse.errors:type_name -> mistgate.admin.v1.FieldError
 	16, // 13: mistgate.admin.v1.PreviewProfileResponse.warnings:type_name -> mistgate.admin.v1.FieldError
 	19, // 14: mistgate.admin.v1.PreviewProfileResponse.obfuscation_score:type_name -> mistgate.admin.v1.ObfuscationScore
 	4,  // 15: mistgate.admin.v1.PreviewProfileResponse.formats:type_name -> mistgate.admin.v1.ProfileFormat
 	20, // 16: mistgate.admin.v1.ObfuscationScore.items:type_name -> mistgate.admin.v1.ScoreItem
-	34, // 17: mistgate.admin.v1.ScoreItem.params:type_name -> mistgate.admin.v1.ScoreItem.ParamsEntry
-	38, // 18: mistgate.admin.v1.CreateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
-	36, // 19: mistgate.admin.v1.CreateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
-	38, // 20: mistgate.admin.v1.UpdateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
-	36, // 21: mistgate.admin.v1.UpdateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
+	37, // 17: mistgate.admin.v1.ScoreItem.params:type_name -> mistgate.admin.v1.ScoreItem.ParamsEntry
+	41, // 18: mistgate.admin.v1.CreateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
+	39, // 19: mistgate.admin.v1.CreateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
+	41, // 20: mistgate.admin.v1.UpdateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
+	39, // 21: mistgate.admin.v1.UpdateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
 	3,  // 22: mistgate.admin.v1.TwinProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
-	39, // 23: mistgate.admin.v1.TwinProfileResponse.port_checks:type_name -> mistgate.admin.v1.PortCheck
-	1,  // 24: mistgate.admin.v1.ProfileService.ListProtocols:input_type -> mistgate.admin.v1.ListProtocolsRequest
-	5,  // 25: mistgate.admin.v1.ProfileService.ListProfiles:input_type -> mistgate.admin.v1.ListProfilesRequest
-	7,  // 26: mistgate.admin.v1.ProfileService.SetProfileOrder:input_type -> mistgate.admin.v1.SetProfileOrderRequest
-	9,  // 27: mistgate.admin.v1.ProfileService.GetProfile:input_type -> mistgate.admin.v1.GetProfileRequest
-	11, // 28: mistgate.admin.v1.ProfileService.CreateProfile:input_type -> mistgate.admin.v1.CreateProfileRequest
-	13, // 29: mistgate.admin.v1.ProfileService.UpdateProfile:input_type -> mistgate.admin.v1.UpdateProfileRequest
-	17, // 30: mistgate.admin.v1.ProfileService.PreviewProfile:input_type -> mistgate.admin.v1.PreviewProfileRequest
-	27, // 31: mistgate.admin.v1.ProfileService.DeleteProfile:input_type -> mistgate.admin.v1.DeleteProfileRequest
-	21, // 32: mistgate.admin.v1.ProfileService.CreateInbound:input_type -> mistgate.admin.v1.CreateInboundRequest
-	23, // 33: mistgate.admin.v1.ProfileService.UpdateInbound:input_type -> mistgate.admin.v1.UpdateInboundRequest
-	29, // 34: mistgate.admin.v1.ProfileService.DeleteInbound:input_type -> mistgate.admin.v1.DeleteInboundRequest
-	31, // 35: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:input_type -> mistgate.admin.v1.RemoveProfileFromNodesRequest
-	25, // 36: mistgate.admin.v1.ProfileService.TwinProfile:input_type -> mistgate.admin.v1.TwinProfileRequest
-	2,  // 37: mistgate.admin.v1.ProfileService.ListProtocols:output_type -> mistgate.admin.v1.ListProtocolsResponse
-	6,  // 38: mistgate.admin.v1.ProfileService.ListProfiles:output_type -> mistgate.admin.v1.ListProfilesResponse
-	8,  // 39: mistgate.admin.v1.ProfileService.SetProfileOrder:output_type -> mistgate.admin.v1.SetProfileOrderResponse
-	10, // 40: mistgate.admin.v1.ProfileService.GetProfile:output_type -> mistgate.admin.v1.GetProfileResponse
-	12, // 41: mistgate.admin.v1.ProfileService.CreateProfile:output_type -> mistgate.admin.v1.CreateProfileResponse
-	15, // 42: mistgate.admin.v1.ProfileService.UpdateProfile:output_type -> mistgate.admin.v1.UpdateProfileResponse
-	18, // 43: mistgate.admin.v1.ProfileService.PreviewProfile:output_type -> mistgate.admin.v1.PreviewProfileResponse
-	28, // 44: mistgate.admin.v1.ProfileService.DeleteProfile:output_type -> mistgate.admin.v1.DeleteProfileResponse
-	22, // 45: mistgate.admin.v1.ProfileService.CreateInbound:output_type -> mistgate.admin.v1.CreateInboundResponse
-	24, // 46: mistgate.admin.v1.ProfileService.UpdateInbound:output_type -> mistgate.admin.v1.UpdateInboundResponse
-	30, // 47: mistgate.admin.v1.ProfileService.DeleteInbound:output_type -> mistgate.admin.v1.DeleteInboundResponse
-	32, // 48: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:output_type -> mistgate.admin.v1.RemoveProfileFromNodesResponse
-	26, // 49: mistgate.admin.v1.ProfileService.TwinProfile:output_type -> mistgate.admin.v1.TwinProfileResponse
-	37, // [37:50] is the sub-list for method output_type
-	24, // [24:37] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	42, // 23: mistgate.admin.v1.TwinProfileResponse.port_checks:type_name -> mistgate.admin.v1.PortCheck
+	35, // 24: mistgate.admin.v1.GetDnsTunnelRecordsResponse.records:type_name -> mistgate.admin.v1.DnsTunnelRecord
+	1,  // 25: mistgate.admin.v1.ProfileService.ListProtocols:input_type -> mistgate.admin.v1.ListProtocolsRequest
+	5,  // 26: mistgate.admin.v1.ProfileService.ListProfiles:input_type -> mistgate.admin.v1.ListProfilesRequest
+	7,  // 27: mistgate.admin.v1.ProfileService.SetProfileOrder:input_type -> mistgate.admin.v1.SetProfileOrderRequest
+	9,  // 28: mistgate.admin.v1.ProfileService.GetProfile:input_type -> mistgate.admin.v1.GetProfileRequest
+	11, // 29: mistgate.admin.v1.ProfileService.CreateProfile:input_type -> mistgate.admin.v1.CreateProfileRequest
+	13, // 30: mistgate.admin.v1.ProfileService.UpdateProfile:input_type -> mistgate.admin.v1.UpdateProfileRequest
+	17, // 31: mistgate.admin.v1.ProfileService.PreviewProfile:input_type -> mistgate.admin.v1.PreviewProfileRequest
+	27, // 32: mistgate.admin.v1.ProfileService.DeleteProfile:input_type -> mistgate.admin.v1.DeleteProfileRequest
+	21, // 33: mistgate.admin.v1.ProfileService.CreateInbound:input_type -> mistgate.admin.v1.CreateInboundRequest
+	23, // 34: mistgate.admin.v1.ProfileService.UpdateInbound:input_type -> mistgate.admin.v1.UpdateInboundRequest
+	29, // 35: mistgate.admin.v1.ProfileService.DeleteInbound:input_type -> mistgate.admin.v1.DeleteInboundRequest
+	31, // 36: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:input_type -> mistgate.admin.v1.RemoveProfileFromNodesRequest
+	25, // 37: mistgate.admin.v1.ProfileService.TwinProfile:input_type -> mistgate.admin.v1.TwinProfileRequest
+	33, // 38: mistgate.admin.v1.ProfileService.GetDnsTunnelRecords:input_type -> mistgate.admin.v1.GetDnsTunnelRecordsRequest
+	2,  // 39: mistgate.admin.v1.ProfileService.ListProtocols:output_type -> mistgate.admin.v1.ListProtocolsResponse
+	6,  // 40: mistgate.admin.v1.ProfileService.ListProfiles:output_type -> mistgate.admin.v1.ListProfilesResponse
+	8,  // 41: mistgate.admin.v1.ProfileService.SetProfileOrder:output_type -> mistgate.admin.v1.SetProfileOrderResponse
+	10, // 42: mistgate.admin.v1.ProfileService.GetProfile:output_type -> mistgate.admin.v1.GetProfileResponse
+	12, // 43: mistgate.admin.v1.ProfileService.CreateProfile:output_type -> mistgate.admin.v1.CreateProfileResponse
+	15, // 44: mistgate.admin.v1.ProfileService.UpdateProfile:output_type -> mistgate.admin.v1.UpdateProfileResponse
+	18, // 45: mistgate.admin.v1.ProfileService.PreviewProfile:output_type -> mistgate.admin.v1.PreviewProfileResponse
+	28, // 46: mistgate.admin.v1.ProfileService.DeleteProfile:output_type -> mistgate.admin.v1.DeleteProfileResponse
+	22, // 47: mistgate.admin.v1.ProfileService.CreateInbound:output_type -> mistgate.admin.v1.CreateInboundResponse
+	24, // 48: mistgate.admin.v1.ProfileService.UpdateInbound:output_type -> mistgate.admin.v1.UpdateInboundResponse
+	30, // 49: mistgate.admin.v1.ProfileService.DeleteInbound:output_type -> mistgate.admin.v1.DeleteInboundResponse
+	32, // 50: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:output_type -> mistgate.admin.v1.RemoveProfileFromNodesResponse
+	26, // 51: mistgate.admin.v1.ProfileService.TwinProfile:output_type -> mistgate.admin.v1.TwinProfileResponse
+	34, // 52: mistgate.admin.v1.ProfileService.GetDnsTunnelRecords:output_type -> mistgate.admin.v1.GetDnsTunnelRecordsResponse
+	39, // [39:53] is the sub-list for method output_type
+	25, // [25:39] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_profile_proto_init() }
@@ -2559,7 +2881,7 @@ func file_mistgate_admin_v1_profile_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_profile_proto_rawDesc), len(file_mistgate_admin_v1_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   35,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

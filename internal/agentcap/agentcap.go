@@ -42,6 +42,9 @@ const (
 	// MTProto: the agent has the MTProto engine. No agent lists it: the panel derives it from Hello.engines, because the agents of
 	// v0.1.69 have the engine without the string, and v0.1.68 rejects the whole state for an mtproto inbound.
 	MTProto = "mtproto/1"
+	// DNSTunnel: the agent has the DNS tunnel engine (experimental; a MasterDnsVPN fork that answers a zone on UDP and TCP port 53 and
+	// carries a device's connections inside the DNS queries). The panel sends a dnstunnel inbound only to an agent that listed it.
+	DNSTunnel = "dnstunnel/1"
 	// Warp: the agent can run WARP; the panel registers or imports an account only for a node that listed it.
 	Warp = "warp/1"
 	// WarpReach: the agent answers WarpReach (agent.proto "WARP REACH").

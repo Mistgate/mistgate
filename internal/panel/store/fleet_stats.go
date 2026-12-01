@@ -33,6 +33,9 @@ type FleetInboundCert struct {
 	NotAfter       time.Time
 }
 
+// FleetInboundKey is the public key of the node's static key reported for one DNS tunnel inbound in a StatsBatch.
+type FleetInboundKey struct{ InboundID, Key string }
+
 // FleetStatsIn is one reliable StatsBatch to commit.
 type FleetStatsIn struct {
 	NodeID, Instance string
@@ -49,6 +52,7 @@ type FleetStatsIn struct {
 	JournalSecrets   []string // this panel's secret names and path prefixes, removed before the journal is stored
 	Sessions         []FleetSessionRef
 	Certs            []FleetInboundCert
+	Keys             []FleetInboundKey
 	// Host is the batch's HostMetrics (nil = the agent sent none): folded into node_host_hour in the same batch.
 	Host *HostSample
 	// Live builds the session projection inside each guarded attempt. It must not mutate captured state.
@@ -598,6 +602,10 @@ func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets
 	if err != nil {
 		return nil, err
 	}
+	keyStmt, err := inboundKeysStmt(in.NodeID, in.Now, in.Keys)
+	if err != nil {
+		return nil, err
+	}
 	touchStmt, err := deviceTouchStmt(touches)
 	if err != nil {
 		return nil, err
@@ -667,6 +675,9 @@ func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets
 		journalStmt,
 		liveStmt,
 	}
+	if len(in.Keys) > 0 {
+		stmts = append(stmts, keyStmt)
+	}
 	if in.Host != nil {
 		stmts = append(stmts, HostHourStmt(in.NodeID, in.HourStart, *in.Host))
 	}
@@ -712,6 +723,32 @@ func inboundCertsStmt(nodeID string, now time.Time, certs []fleetInboundCertWrit
 		WHERE inbound.id = json_extract(cert.value, '$.inbound_id') AND inbound.node_id = ?3 AND inbound.enabled = 1
 			AND (inbound.cert_pin_sha256 != json_extract(cert.value, '$.pin') OR
 				inbound.cert_not_after != CAST(json_extract(cert.value, '$.not_after') AS INTEGER))`,
+		Args: []any{string(encoded), unix(now), nodeID}}, nil
+}
+
+// inboundKeysStmt puts the node's public key (DNS tunnel) into the public document of the node's enabled inbounds of that protocol,
+// where the Mistgate app's path settings read it (InboundInput.PluginPublic). Only where it differs, and only a dnstunnel profile's
+// inbound: a node cannot write into the public document of another protocol.
+func inboundKeysStmt(nodeID string, now time.Time, keys []FleetInboundKey) (Stmt, error) {
+	type row struct {
+		InboundID string `json:"inbound_id"`
+		Key       string `json:"key"`
+	}
+	rows := make([]row, 0, len(keys))
+	for _, k := range keys {
+		rows = append(rows, row{InboundID: k.InboundID, Key: k.Key})
+	}
+	encoded, err := json.Marshal(rows)
+	if err != nil {
+		return Stmt{}, err
+	}
+	return Stmt{Query: `
+		UPDATE inbound SET plugin_public_json = json_set(plugin_public_json, '$.server_public_key', json_extract(k.value, '$.key')),
+			updated_at = ?2
+		FROM json_each(?1) AS k
+		WHERE inbound.id = json_extract(k.value, '$.inbound_id') AND inbound.node_id = ?3 AND inbound.enabled = 1
+			AND inbound.profile_id IN (SELECT id FROM profile WHERE protocol = 'dnstunnel')
+			AND coalesce(json_extract(inbound.plugin_public_json, '$.server_public_key'), '') != json_extract(k.value, '$.key')`,
 		Args: []any{string(encoded), unix(now), nodeID}}, nil
 }
 

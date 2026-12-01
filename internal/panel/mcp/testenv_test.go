@@ -419,6 +419,9 @@ type world struct {
 	nodeDecoyReqs       []*adminv1.SetNodeDecoyModeRequest
 	noOwnDecoy          bool // the node's edition does not store own decoy bundles
 	relay               relayFixture
+	// dnsTunnel makes node_get list a DNS tunnel server "inb_dns" and GetDnsTunnelRecords answer with this (dnstunnel_tools_test.go).
+	dnsTunnel     *adminv1.GetDnsTunnelRecordsResponse
+	dnsTunnelReqs []*adminv1.GetDnsTunnelRecordsRequest
 
 	// awgStatus makes a node report one AmneziaWG inbound with this state (nil = the node serves none); awgFallback adds the
 	// doctor finding of the userspace fallback; updateNodeErr is what UpdateNode answers instead of working.
@@ -715,6 +718,10 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 		w.mu.Unlock()
 		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_vl", ProfileName: "Files", Protocol: "vless", NodeId: nodeA, Port: 443, State: adminv1.InboundState_INBOUND_STATE_ACTIVE,
 			Enabled: true, RealityTarget: realityShown(over, w.realityBroken), RealityTargetOverride: over})
+	}
+	if w.dnsTunnel != nil {
+		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_dns", ProfileName: "DNS", Protocol: "dnstunnel", NodeId: r.Msg.GetNodeId(), Port: 53,
+			State: adminv1.InboundState_INBOUND_STATE_ACTIVE, Enabled: true})
 	}
 	if awgStatus != nil {
 		inbounds = append(inbounds, &adminv1.Inbound{Id: "inb_awg", ProfileName: "Home", Protocol: "awg", NodeId: r.Msg.GetNodeId(), Port: 51842,

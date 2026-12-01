@@ -51,6 +51,14 @@ func TestCapabilitiesAdvertiseTrustTunnelHTTP3OnlyWithEngine(t *testing.T) {
 	}
 }
 
+func TestCapabilitiesAdvertiseDNSTunnelOnlyWithEngine(t *testing.T) {
+	without := (&Agent{engines: map[string]engine.Engine{}}).capabilities()
+	with := (&Agent{engines: map[string]engine.Engine{"dnstunnel": newFakeEngine("dnstunnel")}}).capabilities()
+	if slices.Contains(without, agentcap.DNSTunnel) || !slices.Contains(with, agentcap.DNSTunnel) {
+		t.Fatalf("dnstunnel/1 must be listed with the engine and not without it: without %v, with %v", without, with)
+	}
+}
+
 func TestCapabilitiesAdvertiseVLESSWhenEngineIsRegistered(t *testing.T) {
 	a := &Agent{engines: map[string]engine.Engine{"vless": newFakeEngine("vless")}}
 	caps := a.capabilities()

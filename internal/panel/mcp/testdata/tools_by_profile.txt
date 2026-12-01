@@ -11,6 +11,7 @@ decoy_site_get
 decoy_sites_list
 dns_preset_get
 dns_presets_list
+dnstunnel_records
 events_search
 fleet_connections
 fleet_digest
@@ -76,6 +77,7 @@ dns_preset_get
 dns_presets_list
 dns_settings_set_apply
 dns_settings_set_plan
+dnstunnel_records
 events_search
 fleet_connections
 fleet_digest
@@ -204,6 +206,7 @@ dns_preset_update_plan
 dns_presets_list
 dns_settings_set_apply
 dns_settings_set_plan
+dnstunnel_records
 events_search
 fleet_connections
 fleet_digest
