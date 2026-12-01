@@ -621,7 +621,7 @@ func errorLabel(code string) string {
 	case "node_not_connected":
 		return "Агент установлен, но не подключился к панели вовремя."
 	case "subscription_host_dns_mismatch":
-		return "Поддомен или имя сайта не указывают на сервер (A-записи на его адрес, AAAA — на его IPv6). Исправь DNS-записи и повтори установку."
+		return "Поддомен или имя сайта не указывают на сервер (A-записи на его адрес, AAAA — на его IPv6). Исправьте DNS-записи и повторите установку."
 	case "subscription_host_unavailable":
 		return "Хост подписок здесь не устанавливается: эта панель его не поддерживает или у неё нет адреса ссылки агентов."
 	case "subscription_host_activation_failed":

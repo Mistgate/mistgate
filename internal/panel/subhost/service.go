@@ -24,8 +24,9 @@ import (
 	"golang.org/x/crypto/acme"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
-	"github.com/mistgate/mistgate/internal/agentcap"
 	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
+	"github.com/mistgate/mistgate/internal/agentcap"
+	nodesubhost "github.com/mistgate/mistgate/internal/node/subhost"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/pubaddr"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -38,7 +39,7 @@ type Fleet interface {
 	HasSession(nodeID string) bool
 	SessionHost(nodeID string) string
 	InboundSpecs(ctx context.Context, nodeID string) ([]plugin.InboundSpec, error)
-	SetSubHostRoles(roles map[string]*agentv1.SubHostRole)
+	SetSubHostSettings(roles map[string]*agentv1.SubHostRole, access *agentv1.SubHostAccess)
 	SetSubHostNodes(isHost func(nodeID string) bool)
 	SetPanelLink(linkURL string)
 	SetLinkEnrollment(on bool)
@@ -85,6 +86,7 @@ type Service struct {
 	// readiness.go; mu
 	downSince time.Time
 	downTold  bool
+	caaWarned bool
 	upSeam    func(nodeID string) bool // tests: whether the panel holds a connection to the host
 
 	caaMu    sync.Mutex
@@ -93,9 +95,12 @@ type Service struct {
 
 	// What the fleet was last told (applyRouting; mu): a push only when it changes, so a panel without a host, and a host
 	// whose roles did not change, cause no settings round to the agents.
-	sentRoles map[string]*agentv1.SubHostRole
-	sentLink  string
-	sentEnrol bool
+	sentRoles       map[string]*agentv1.SubHostRole
+	sentAccess      *agentv1.SubHostAccess
+	loadPending     bool // preserve the agents' last roles if start-up storage is temporarily unavailable
+	sentLink        string
+	sentEnrol       bool
+	controlCapacity int // most recent estimate, for both admission and the reverse connection pool
 
 	wake      chan struct{} // a host was set: Run starts ticking
 	ready     chan struct{} // closed once a host was set: the tunnel's server starts (PublicTunnelReady)
@@ -124,10 +129,21 @@ func New(cfg Config) *Service {
 // Load reads the stored state and applies it (the public address, the fleet's settings). The app calls it at start, so the
 // first request already sees the right address. While the host is off the panel keeps the address it started with.
 func (s *Service) Load(ctx context.Context) error {
+	return s.load(ctx, false)
+}
+
+func (s *Service) load(ctx context.Context, onlyInitial bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if onlyInitial && s.sentRoles != nil {
+		return nil
+	}
 	st, err := loadState(ctx, s.cfg.Store)
 	if err != nil {
+		if s.sentRoles == nil && !s.loadPending {
+			s.cfg.Fleet.SetSubHostSettings(nil, nil)
+			s.loadPending = true
+		}
 		return err
 	}
 	if st.State == stateOff && s.cfg.Addr != nil {
@@ -137,10 +153,22 @@ func (s *Service) Load(ctx context.Context) error {
 	return nil
 }
 
-// Run keeps the dialer on the hosts (their pins and certificates change) and refreshes their roles (the fleet's addresses
-// change) until ctx ends. Without a host it only waits for one to be set.
+// Run retries loading the initial state, keeps the bridge dialers current, and rechecks readiness until ctx ends.
+// Once an off state is known it only waits for a host to be set.
 func (s *Service) Run(ctx context.Context) {
 	defer s.Close()
+	for {
+		if err := s.load(ctx, true); err == nil {
+			break
+		} else if ctx.Err() == nil {
+			s.cfg.Log.Warn("subscription host: read state", "code", "sub_host_state_read_failed", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(10 * time.Second):
+		}
+	}
 	var tick *time.Ticker
 	defer func() {
 		if tick != nil {
@@ -179,7 +207,7 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// refresh applies the stored state again (the roles' link sources follow the fleet's nodes).
+// refresh reapplies storage and refreshes the agents' control destinations, whose site names can change.
 func (s *Service) refresh(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -294,22 +322,35 @@ func (s *Service) fitNode(ctx context.Context, id, domain, siteName string) (sto
 	switch {
 	case n.State == "retired":
 		return n, unfit("retired")
-	case !store.CapabilityPresent(n.AgentCaps, agentcap.SubHost):
+	case !store.CapabilityPresent(n.AgentCaps, agentcap.SubHost) || !store.CapabilityPresent(n.AgentCaps, agentcap.SubHostControl):
 		return n, unfit("agent_too_old")
 	case !s.cfg.Fleet.HasSession(n.ID):
 		return n, unfit("offline")
 	}
-	if reason, err := s.unfitReason(ctx, n.ID, domain, siteName); err != nil {
-		return n, s.internal("read inbounds", err)
+	if reason, err := s.unfitReason(ctx, n, domain, siteName); err != nil {
+		return n, s.internal("check node fit", err)
 	} else if reason != "" {
 		return n, unfit(reason)
 	}
 	return n, nil
 }
 
-// unfitReason is plugin.SubHostRoutes' verdict on the node's inbounds, as the agent will judge them.
-func (s *Service) unfitReason(ctx context.Context, nodeID, domain, siteName string) (string, error) {
-	specs, err := s.cfg.Fleet.InboundSpecs(ctx, nodeID)
+// unfitReason checks the listeners and relays that would use the host's port.
+func (s *Service) unfitReason(ctx context.Context, node store.NodeRow, domain, siteName string) (string, error) {
+	links, err := s.cfg.Store.RelayLinks(ctx, store.RelayFilter{ViaNodeID: node.ID})
+	if err != nil {
+		return "", err
+	}
+	for _, l := range links {
+		if l.Enabled && l.Network == "tcp" && l.Port == plugin.SubHostPort {
+			return plugin.SubHostRelayConflict, nil
+		}
+		if node.BridgePort == plugin.SubHostPort && node.BridgePath != "" && l.BridgeServed() &&
+			slices.Contains(l.ViaNodeCaps, agentcap.RelayReverse) && slices.Contains(l.ExitNodeCaps, agentcap.RelayReverse) {
+			return plugin.SubHostRelayBridgeConflict, nil
+		}
+	}
+	specs, err := s.cfg.Fleet.InboundSpecs(ctx, node.ID)
 	if err != nil {
 		return "", err
 	}
@@ -317,7 +358,7 @@ func (s *Service) unfitReason(ctx context.Context, nodeID, domain, siteName stri
 	return reason, nil
 }
 
-// lackingLink is every non-retired node whose agent cannot follow the panel to a new link address.
+// lackingLink is every enrolled, non-retired node whose agent cannot use authenticated control via the host.
 func (s *Service) lackingLink(ctx context.Context) ([]*subhostv1.SubscriptionHostNodeRef, error) {
 	nodes, err := s.cfg.Store.Nodes(ctx, false)
 	if err != nil {
@@ -328,7 +369,7 @@ func (s *Service) lackingLink(ctx context.Context) ([]*subhostv1.SubscriptionHos
 		if n.State == "retired" || n.State == "pending" {
 			continue
 		}
-		if !store.CapabilityPresent(n.AgentCaps, agentcap.WSLink) || !store.CapabilityPresent(n.AgentCaps, agentcap.PanelLink) {
+		if !store.CapabilityPresent(n.AgentCaps, agentcap.SubHostControl) {
 			out = append(out, &subhostv1.SubscriptionHostNodeRef{NodeId: n.ID, Name: n.Name})
 		}
 	}
@@ -388,50 +429,56 @@ func linkURL(publicURL, prefix string) string {
 	return "wss://" + u.Host + prefix
 }
 
-// linkSources are the fleet nodes' addresses as prefixes (an IPv4 address, the /64 of an IPv6 one): the host counts
-// connections from them as agents' links. A node known by a name only is left out.
-func (s *Service) linkSources(ctx context.Context) []string {
-	nodes, err := s.cfg.Store.Nodes(ctx, false)
-	if err != nil {
-		s.cfg.Log.Warn("subscription host: read nodes", "code", "sub_host_internal", "err", err)
+func (s *Service) controlAccess(ctx context.Context, st state) *agentv1.SubHostAccess {
+	if st.State == stateOff || st.ReadyAt == "" {
 		return nil
 	}
-	var out []string
-	add := func(raw string) {
-		a, err := netip.ParseAddr(raw)
-		if err != nil {
-			return
-		}
-		a = a.Unmap()
-		bits := 32
-		if a.Is6() {
-			bits = 64
-		}
-		p, _ := a.Prefix(bits)
-		if v := p.String(); !slices.Contains(out, v) {
-			out = append(out, v)
+	access := &agentv1.SubHostAccess{Domain: st.Domain, ReturnDirect: st.State == stateLeaving}
+	add := func(id, site, path string) {
+		agentPath := nodesubhost.AgentPath(path)
+		host, name, _, _, _ := s.cfg.Fleet.SubHostTarget(ctx, id, site, "")
+		if host != "" && name != "" {
+			access.Hosts = append(access.Hosts, &agentv1.BridgeDial{EntryNodeId: id, Host: host, Sni: name,
+				Port: uint32(s.hostPort()), Path: agentPath})
+		} else if old := s.sentAccess; old.GetDomain() == st.Domain {
+			for _, h := range old.GetHosts() {
+				if h.EntryNodeId == id && h.Path == agentPath {
+					access.Hosts = append(access.Hosts, h)
+					break
+				}
+			}
 		}
 	}
-	for _, n := range nodes {
-		if n.State == "retired" {
-			continue
-		}
-		add(n.Address)
-		add(n.IPv6Entry)
+	add(st.Node, st.SiteName, st.Path)
+	if st.State == stateMoving {
+		add(st.Next, st.NextSiteName, st.NextPath)
 	}
-	slices.Sort(out)
-	return out
+	return access
 }
 
 // applyRouting makes the panel follow st: the hosts' roles, and, once the host is ready, the public address, the agents'
 // link address and link-only enrolments. Call with mu held.
 func (s *Service) applyRouting(ctx context.Context, st state) {
+	s.resetCAAWarning(s.current(), st)
+	s.cmu.Lock()
+	s.cur = st
+	s.cmu.Unlock()
 	roles := map[string]*agentv1.SubHostRole{}
 	if st.State != stateOff && st.Domain != "" && st.Path != "" {
-		sources := s.linkSources(ctx)
-		roles[st.Node] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.Path, SiteName: st.SiteName, LinkSources: sources}
+		if nodes, err := s.cfg.Store.Nodes(ctx, false); err == nil {
+			active := 0
+			for _, n := range nodes {
+				if n.State != "retired" {
+					active++
+				}
+			}
+			s.controlCapacity = nodesubhost.ControlCapacity(active)
+		} else {
+			s.cfg.Log.Warn("subscription host: read fleet size", "code", "sub_host_internal", "err", err)
+		}
+		roles[st.Node] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.Path, SiteName: st.SiteName, ControlCapacity: uint32(s.controlCapacity)}
 		if st.State == stateMoving && st.Next != "" && st.NextPath != "" {
-			roles[st.Next] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.NextPath, SiteName: st.NextSiteName, LinkSources: sources}
+			roles[st.Next] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.NextPath, SiteName: st.NextSiteName, ControlCapacity: uint32(s.controlCapacity)}
 		}
 	}
 	if s.cfg.Addr != nil {
@@ -442,13 +489,18 @@ func (s *Service) applyRouting(ctx context.Context, st state) {
 	if hosted || st.State == stateLeaving {
 		link = linkURL(st.PublicURL, s.cfg.LinkPrefix)
 	}
-	if !sameRoles(roles, s.sentRoles) || link != s.sentLink || hosted != s.sentEnrol {
-		s.cfg.Fleet.SetSubHostRoles(roles)
+	access := s.controlAccess(ctx, st)
+	changed := s.loadPending || !sameRoles(roles, s.sentRoles) || !proto.Equal(access, s.sentAccess) || link != s.sentLink || hosted != s.sentEnrol
+	if s.sentRoles == nil || changed {
+		s.cfg.Fleet.SetSubHostSettings(roles, access)
 		s.cfg.Fleet.SetSubHostNodes(func(id string) bool { return roles[id] != nil })
 		s.cfg.Fleet.SetPanelLink(link)
 		s.cfg.Fleet.SetLinkEnrollment(hosted)
-		s.cfg.Fleet.StateChanged()
-		s.sentRoles, s.sentLink, s.sentEnrol = roles, link, hosted
+		if changed {
+			s.cfg.Fleet.StateChanged()
+		}
+		s.sentRoles, s.sentAccess, s.sentLink, s.sentEnrol = roles, access, link, hosted
+		s.loadPending = false
 	}
 	if st.State != stateOff {
 		s.readyOnce.Do(func() { close(s.ready) })
@@ -457,9 +509,6 @@ func (s *Service) applyRouting(ctx context.Context, st state) {
 		default:
 		}
 	}
-	s.cmu.Lock()
-	s.cur = st
-	s.cmu.Unlock()
 	s.syncDials(st)
 }
 

@@ -282,7 +282,9 @@ type Agent struct {
 	relayFwd            *relayfwd.Server // forwards whose exit is on another address family
 	bridgeEntry         *nodebridge.Entry
 	hostEntry           *nodebridge.Entry // the subscription host's: the panel is its only exit (subhost.go)
-	hostMu              sync.Mutex        // sh
+	hostControlEntry    *nodebridge.Entry
+	hostAgentEntry      *nodebridge.Entry
+	hostMu              sync.Mutex // sh
 	sh                  hostState
 	bridgeDialer        *nodebridge.Dialer
 	bridgeSite          *bridgeSiteServer
@@ -509,6 +511,10 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 	a.bridgeEntry.SetLogger(a.log.With("source", "bridge"))
 	a.hostEntry = nodebridge.NewEntry()
 	a.hostEntry.SetLogger(a.log.With("source", "sub-host"))
+	a.hostControlEntry = nodebridge.NewEntry()
+	a.hostControlEntry.SetLogger(a.log.With("source", "sub-host-control"))
+	a.hostAgentEntry = nodebridge.NewEntry()
+	a.hostAgentEntry.SetLogger(a.log.With("source", "sub-host-agent"))
 	a.relayFwd = relayfwd.New()
 	a.relayFwd.SetLogger(a.log.With("source", "relayfwd"))
 	a.bridgeDialer = nodebridge.NewDialer(func() nodebridge.DialIdentity {
@@ -576,10 +582,9 @@ func (a *Agent) masquerade(inboundID string) http.Handler {
 	} else {
 		site = a.decoySite.Handler()
 	}
-	// The subscription host's entry first (the panel, subhost.go), then the bridge's: each passes anything not its own on.
 	site = a.bridgeEntry.Handler(site)
 	if a.hostEntry != nil {
-		site = a.hostEntry.Handler(site)
+		site = a.subHostHandler(site)
 	}
 	return site
 }
@@ -628,6 +633,8 @@ func (a *Agent) closeEngines() {
 		a.hostTeardown()
 		if a.hostEntry != nil {
 			a.hostEntry.Close()
+			a.hostControlEntry.Close()
+			a.hostAgentEntry.Close()
 		}
 		if a.relayFwd != nil {
 			a.relayFwd.Close()
@@ -1090,7 +1097,7 @@ func (a *Agent) sessionViaBridge(ctx context.Context, entryNodeID string) error 
 	if a.linkOnly() {
 		return a.linkNodeSession(ctx, entryNodeID)
 	}
-	if a.linkURL() != "" && a.linkAdvertised.Load() && a.linkWait() <= 0 {
+	if a.subHostAccess() == nil && a.linkURL() != "" && a.linkAdvertised.Load() && a.linkWait() <= 0 {
 		err := a.linkSessionVia(ctx, entryNodeID)
 		if !errors.Is(err, errLinkNotEstablished) || ctx.Err() != nil {
 			return err
@@ -1384,6 +1391,9 @@ func (a *Agent) session(ctx context.Context) error {
 		return a.nextLinkSession(ctx, next, "")
 	}
 	a.triedNext = false
+	if a.subHostAccess() != nil {
+		return a.mtlsSession(ctx)
+	}
 	if a.linkURL() != "" && a.linkAdvertised.Load() && a.linkWait() <= 0 {
 		err := a.linkSession(ctx, a.dialLink)
 		if errors.Is(err, errLinkNotEstablished) && ctx.Err() == nil {
@@ -1400,6 +1410,20 @@ func (a *Agent) session(ctx context.Context) error {
 }
 
 func (a *Agent) mtlsSession(ctx context.Context) error {
+	access := a.subHostAccess()
+	if access == nil {
+		return a.mtlsSessionVia(ctx, "")
+	}
+	epoch := a.sessionEpoch.Load()
+	if access.ReturnDirect {
+		if err := a.mtlsSessionVia(ctx, ""); ctx.Err() != nil || a.sessionEpoch.Load() != epoch {
+			return err
+		}
+	}
+	err := a.mtlsSessionOnRoute(ctx, "", nil, access)
+	if access.ReturnDirect || ctx.Err() != nil || a.sessionEpoch.Load() != epoch {
+		return err
+	}
 	return a.mtlsSessionVia(ctx, "")
 }
 
@@ -1410,6 +1434,11 @@ func (a *Agent) mtlsSessionVia(ctx context.Context, viaNodeID string) error {
 // mtlsSessionOn runs a mTLS session, through the panel bridge of entry node viaNodeID when set; onEstablished, when
 // set, runs once the HelloAck arrived.
 func (a *Agent) mtlsSessionOn(ctx context.Context, viaNodeID string, onEstablished func() error) error {
+	return a.mtlsSessionOnRoute(ctx, viaNodeID, onEstablished, nil)
+}
+
+func (a *Agent) mtlsSessionOnRoute(ctx context.Context, viaNodeID string, onEstablished func() error, access *pb.SubHostAccess) error {
+	sctx, cancel := context.WithCancel(ctx)
 	st := a.settings.Load()
 	client := newHTTPClient(a.mtlsConfig(), dialTimeout(st), &http.HTTP2Config{
 		SendPingTimeout: secs(st.KeepaliveIntervalS, 20*time.Second),
@@ -1417,14 +1446,17 @@ func (a *Agent) mtlsSessionOn(ctx context.Context, viaNodeID string, onEstablish
 	})
 	defer client.CloseIdleConnections()
 	if transport, ok := client.Transport.(*http.Transport); ok {
-		if viaNodeID != "" {
+		if access != nil {
+			transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return a.dialSubHostAccess(ctx, sctx, access)
+			}
+		} else if viaNodeID != "" {
 			transport.DialContext = a.panelBridgeDial(viaNodeID)
 		} else if a.directDialContext != nil {
 			transport.DialContext = a.directDialContext
 		}
 	}
 
-	sctx, cancel := context.WithCancel(ctx)
 	stream := agentv1connect.NewAgentServiceClient(client, "https://"+a.meta.Panel,
 		connect.WithReadMaxBytes(64<<20)).Connect(sctx)
 	return a.runSession(cancel, &connectAgentTransport{ctx: sctx, stream: stream, onEstablished: onEstablished}, viaNodeID)
@@ -1553,7 +1585,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	}
 	_, isConnect := stream.(*connectAgentTransport)
 	var holdFor time.Duration // > 0: this mTLS session stays although the panel offers the link, for this long
-	if isConnect && a.linkURL() != "" && ack.LinkSupported {
+	if isConnect && a.subHostAccess() == nil && a.linkURL() != "" && ack.LinkSupported {
 		if holdFor = a.linkWait(); holdFor <= 0 {
 			// This mTLS stream only discovered link support. Close it so the reconnect loop can choose the link.
 			cancel()

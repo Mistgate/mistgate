@@ -18,6 +18,7 @@ import (
 
 	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
 	"github.com/mistgate/mistgate/internal/node/bridge"
+	nodesubhost "github.com/mistgate/mistgate/internal/node/subhost"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -26,7 +27,7 @@ import (
 // pair's bytes come out here, on an in-process listener (PublicListener) that the public server serves with the subdomain's
 // certificate (PublicTLS), issued by Let's Encrypt through the host (TLS-ALPN-01).
 
-// Relay ids of the two targets the host names (internal/node/subhost): both reach the same listener.
+// The public and control pools use different entries and never compete for a bridge pair.
 const (
 	relaySub  = "sub"
 	relayLink = "link"
@@ -37,10 +38,11 @@ const dialPool = bridge.MaxPoolSize
 
 // tunnel is the panel's side of the bridges to its hosts.
 type tunnel struct {
-	dialer *bridge.Dialer
-	pub    *chanListener
-	acme   *autocert.Manager
-	tlsCfg *tls.Config
+	dialer  *bridge.Dialer
+	control *bridge.Dialer
+	pub     *chanListener
+	acme    *autocert.Manager
+	tlsCfg  *tls.Config
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -56,14 +58,16 @@ type tunnel struct {
 func (s *Service) newTunnel() {
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &tunnel{pub: newChanListener(), ctx: ctx, cancel: cancel, certSeen: map[string]bool{}}
-	t.dialer = bridge.NewDialer(func() bridge.DialIdentity {
+	identity := func() bridge.DialIdentity {
 		der, key, err := s.cfg.Fleet.PanelIdentity(s.cfg.Now())
 		if err != nil {
 			return bridge.DialIdentity{}
 		}
 		return bridge.DialIdentity{NodeID: bridge.PanelPeerID, CertificateDER: der, PrivateKey: key, Panel: true}
-	})
-	t.dialer.SetLocalDial(t.localDial)
+	}
+	t.dialer, t.control = bridge.NewDialer(identity), bridge.NewDialer(identity)
+	t.dialer.SetLocalDial(s.localDial)
+	t.control.SetLocalDial(s.localDial)
 	t.acme = &autocert.Manager{Prompt: autocert.AcceptTOS, HostPolicy: s.acmeHostPolicy}
 	if s.cfg.ACMEDir != "" {
 		t.acme.Cache = autocert.DirCache(s.cfg.ACMEDir)
@@ -105,17 +109,22 @@ func (s *Service) PublicTLS() *tls.Config { return s.tun.tlsCfg }
 func (s *Service) Close() {
 	s.tun.cancel()
 	s.tun.dialer.Close()
+	s.tun.control.Close()
 	_ = s.tun.pub.Close()
 }
 
 // localDial is the exit's target: a pipe whose other end the public server accepts, as from the person's address.
-func (t *tunnel) localDial(ctx context.Context, target plugin.BridgeTarget, client netip.AddrPort) (net.Conn, error) {
+func (s *Service) localDial(ctx context.Context, target plugin.BridgeTarget, client netip.AddrPort) (net.Conn, error) {
 	mine, theirs := duplexPipe()
 	var from net.Addr = hostAddr{}
 	if client.IsValid() {
 		from = net.TCPAddrFromAddrPort(client)
 	}
-	if !t.pub.push(fromConn{Conn: theirs, from: from}, ctx) {
+	var agentHost string
+	if target.RelayID == relayLink {
+		agentHost = s.current().Domain
+	}
+	if !s.tun.pub.push(fromConn{Conn: theirs, from: from, agentHost: agentHost}, ctx) {
 		_ = mine.Close()
 		_ = theirs.Close()
 		return nil, net.ErrClosed
@@ -123,32 +132,41 @@ func (t *tunnel) localDial(ctx context.Context, target plugin.BridgeTarget, clie
 	return mine, nil
 }
 
+func (s *Service) hostPort() uint16 {
+	if s.cfg.HostPort != 0 {
+		return s.cfg.HostPort
+	}
+	return plugin.SubHostPort
+}
+
 // syncDials makes the dialer call exactly the hosts of st. Call with mu held (from applyRouting) or from Run.
 func (s *Service) syncDials(st state) {
-	var specs []bridge.DialSpec
-	add := func(nodeID, siteName, path, bootstrapPin string) {
+	var specs, control []bridge.DialSpec
+	add := func(nodeID, siteName, path, bootstrapPin string, ready bool) {
 		if nodeID == "" {
 			return
 		}
 		host, sni, pin, _, ok := s.cfg.Fleet.SubHostTarget(s.tun.ctx, nodeID, siteName, bootstrapPin)
-		if !ok {
+		if !ok && !(ready && host != "" && sni != "") {
 			return
 		}
-		port := s.cfg.HostPort
-		if port == 0 {
-			port = plugin.SubHostPort
-		}
-		specs = append(specs, bridge.DialSpec{Dial: plugin.BridgeDial{EntryNodeID: nodeID, Host: host, Port: port, SNI: sni, PinSHA256: pin,
-			Path: path, Pool: dialPool, Targets: []plugin.BridgeTarget{
-				{RelayID: relaySub, Network: bridge.LocalTargetNetwork}, {RelayID: relayLink, Network: bridge.LocalTargetNetwork}}}})
+		d := plugin.BridgeDial{EntryNodeID: nodeID, Host: host, Port: s.hostPort(), SNI: sni, PinSHA256: pin,
+			Path: path, Pool: dialPool, Targets: []plugin.BridgeTarget{{RelayID: relaySub, Network: bridge.LocalTargetNetwork}}}
+		specs = append(specs, bridge.DialSpec{Dial: d})
+		const controlPerConn = 96 // two streams per pair out of 250, leaving room for waiting pairs and contention
+		d.Path = nodesubhost.ControlPath(path)
+		d.Pool = uint32(max(bridge.MinPoolSize, (s.controlCapacity+controlPerConn-1)/controlPerConn))
+		d.Targets = []plugin.BridgeTarget{{RelayID: relayLink, Network: bridge.LocalTargetNetwork}}
+		control = append(control, bridge.DialSpec{Dial: d})
 	}
 	if st.State != stateOff && st.Path != "" {
-		add(st.Node, st.SiteName, st.Path, st.BootstrapPin)
+		add(st.Node, st.SiteName, st.Path, st.BootstrapPin, st.ReadyAt != "")
 		if st.State == stateMoving && st.NextPath != "" {
-			add(st.Next, st.NextSiteName, st.NextPath, "") // the install's pin is the first host's, never the next one's
+			add(st.Next, st.NextSiteName, st.NextPath, "", false) // the bootstrap pin is for the current host only
 		}
 	}
 	s.tun.dialer.Sync(s.tun.ctx, specs)
+	s.tun.control.Sync(s.tun.ctx, control)
 }
 
 // addLive adds what the panel sees of its hosts now to h: its connections to them.
@@ -162,11 +180,11 @@ func (s *Service) addLive(_ context.Context, st state, h *subhostv1.Subscription
 			continue
 		}
 		d := byNode[id]
-		b := &subhostv1.SubscriptionHostBridge{NodeId: id, Up: d.Conns > 0, RttMs: uint32(d.RTT / time.Millisecond), DownReason: d.Error}
+		b := &subhostv1.SubscriptionHostBridge{NodeId: id, Up: d.Conns > 0 && dialerUp(s.tun.control, id), RttMs: uint32(d.RTT / time.Millisecond), DownReason: d.Error}
 		if !d.Since.IsZero() {
 			b.SinceUnix = d.Since.Unix()
 		}
-		if d.Conns > 0 {
+		if b.Up {
 			b.DownReason = ""
 		}
 		if b.DownReason == "" && !b.Up {
@@ -225,10 +243,12 @@ func (hostAddr) String() string  { return "0.0.0.0:0" }
 // fromConn is a connection whose RemoteAddr is the person's, as the host told the panel.
 type fromConn struct {
 	net.Conn
-	from net.Addr
+	from      net.Addr
+	agentHost string
 }
 
-func (c fromConn) RemoteAddr() net.Addr { return c.from }
+func (c fromConn) RemoteAddr() net.Addr    { return c.from }
+func (c fromConn) TunnelAgentHost() string { return c.agentHost }
 
 // seen records that the panel holds the certificate of domain.
 func (t *tunnel) seen(domain string) {

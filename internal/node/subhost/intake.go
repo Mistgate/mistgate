@@ -1,14 +1,12 @@
 // Package subhost is the intake of a subscription host (design/adr/0018-panel-behind-nat.md): it takes the connections the
-// front of TCP 443 hands it for the subscription names and passes each, untouched, to the panel through the host's bridge
-// entry. The front keeps no per-source limits on purpose (CGNAT); the intake does, and keeps capacity of its own for the
-// agents' links, which it tells apart by the fleet nodes' addresses. A connection it cannot pass goes to the node's site
-// (the front's default route), never to a reset, which would tell a prober the name is handled apart.
+// front of TCP 443 hands it for the subscription names and passes each, untouched, to the panel through the public
+// bridge. A connection it cannot pass goes to the node's site (the front's default route), never to a reset, which
+// would tell a prober the name is handled apart. Authenticated agents use a separate control bridge.
 package subhost
 
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net"
 	"net/netip"
 	"sync"
@@ -24,16 +22,14 @@ const (
 	RelayLink = "link"
 )
 
-// Limits are the intake's bounds. The panel's bridge carries about 400 people at once (four HTTP/2 connections, two streams a
-// person, 250 streams a connection, less the waiting pairs): past that, pairs run out anyway.
+// Limits are the intake's bounds for the independent public and control bridges.
 type Limits struct {
-	MaxClients   int // people carried at once, both classes
-	LinkReserve  int // of those, kept for agents' links: subscriptions take at most MaxClients-LinkReserve
-	SubPerSource int // subscriptions carried at once from one address (an IPv6 one by its /64)
+	Subscriptions int // public subscriptions carried at once
+	Links         int // authenticated agent links carried at once
+	SubPerSource  int // subscriptions carried at once from one address (an IPv6 one by its /64)
 	// SubPerNetwork: subscriptions carried at once from one network, an IPv4 /24 or an IPv6 /48, so that a few dozen
 	// addresses of one network cannot fill the subscription class. 0 = no such bound.
 	SubPerNetwork int
-	LinkPerSource int // links carried at once from one node's address
 	// SoftFrom: the per-source and per-network subscription caps apply only once this many subscriptions are carried
 	// (about 75% of the class), so that a prober cannot make the host switch a name to the site with a few dozen
 	// connections. 0 = they always apply.
@@ -44,12 +40,20 @@ type Limits struct {
 	LinkIdle  time.Duration // agents ping every 20 s
 }
 
-// DefaultLimits are the limits for a fleet of linkSources node addresses.
-func DefaultLimits(linkSources int) Limits {
-	l := Limits{MaxClients: 400, LinkReserve: min(256, 2*linkSources+16), SubPerSource: 16, SubPerNetwork: 64, LinkPerSource: 4,
+const (
+	totalCapacity   = 400
+	minControlSlots = 16
+	maxControlSlots = 256
+)
+
+// ControlCapacity budgets one session per agent plus space for reconnects and enrollment.
+func ControlCapacity(nodes int) int { return min(maxControlSlots, 2*nodes+minControlSlots) }
+
+func defaultLimits(control int) Limits {
+	control = min(maxControlSlots, max(minControlSlots, control))
+	public := totalCapacity - control
+	return Limits{Subscriptions: public, Links: control, SubPerSource: 16, SubPerNetwork: 64, SoftFrom: public * 3 / 4,
 		QueueWait: 2 * time.Second, SubIdle: time.Minute, LinkIdle: 2 * time.Minute}
-	l.SoftFrom = (l.MaxClients - l.LinkReserve) * 3 / 4
-	return l
 }
 
 // Entry is what the intake needs of the host's bridge entry (*bridge.Entry).
@@ -75,10 +79,9 @@ type Stats struct {
 
 // Intake serves one route of a front. It is safe for concurrent use.
 type Intake struct {
-	entry   Entry
-	front   Front
-	routeID string
-	log     *slog.Logger
+	public, control Entry
+	front           Front
+	routeID         string
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -86,7 +89,6 @@ type Intake struct {
 
 	mu        sync.Mutex
 	limits    Limits
-	sources   []netip.Prefix
 	sub, link int
 	perSource map[netip.Addr]int // by source key (sourceKey)
 	perNet    map[netip.Addr]int // subscriptions by network key (networkKey)
@@ -99,20 +101,23 @@ type Intake struct {
 }
 
 // New makes the intake of the front's route routeID; Serve runs it.
-func New(entry Entry, front Front, routeID string, log *slog.Logger) *Intake {
-	if log == nil {
-		log = slog.New(slog.DiscardHandler)
-	}
+func New(public, control Entry, front Front, routeID string) *Intake {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Intake{entry: entry, front: front, routeID: routeID, log: log, ctx: ctx, cancel: cancel,
-		limits: DefaultLimits(0), perSource: map[netip.Addr]int{}, perNet: map[netip.Addr]int{}, freed: make(chan struct{})}
+	return &Intake{public: public, control: control, front: front, routeID: routeID, ctx: ctx, cancel: cancel,
+		limits: defaultLimits(0), perSource: map[netip.Addr]int{}, perNet: map[netip.Addr]int{}, freed: make(chan struct{})}
 }
 
-// SetSources sets the fleet nodes' addresses (the link class) and the limits that follow from their number.
-func (in *Intake) SetSources(sources []netip.Prefix) {
+// SetControlCapacity updates admission for new streams. Established streams are not evicted.
+func (in *Intake) SetControlCapacity(control int) {
+	limits := defaultLimits(control)
 	in.mu.Lock()
-	in.sources = append([]netip.Prefix(nil), sources...)
-	in.limits = DefaultLimits(len(sources))
+	if in.limits != limits {
+		grew := limits.Subscriptions > in.limits.Subscriptions
+		in.limits = limits
+		if grew {
+			in.wake()
+		}
+	}
 	in.mu.Unlock()
 }
 
@@ -172,7 +177,7 @@ func (in *Intake) watch() {
 }
 
 func (in *Intake) syncDown() {
-	down := !in.entry.Connected(bridge.PanelPeerID)
+	down := !in.public.Connected(bridge.PanelPeerID)
 	in.mu.Lock()
 	changed := down != in.down || !in.told
 	in.down, in.told = down, true
@@ -214,7 +219,7 @@ func (in *Intake) Stats() Stats {
 
 func (in *Intake) handle(conn net.Conn) {
 	addr := remoteAddrPort(conn)
-	link, release, perSource := in.admitWait(addr)
+	release, perSource := in.admitWait(addr)
 	if release == nil {
 		if perSource {
 			in.refusedPerSource.Add(1)
@@ -223,17 +228,14 @@ func (in *Intake) handle(conn net.Conn) {
 		return
 	}
 	defer release()
-	if !in.entry.Connected(bridge.PanelPeerID) {
+	if !in.public.Connected(bridge.PanelPeerID) {
 		in.divert(conn)
 		return
 	}
 	in.mu.Lock()
-	relay, idle := RelaySub, in.limits.SubIdle
-	if link {
-		relay, idle = RelayLink, in.limits.LinkIdle
-	}
+	idle := in.limits.SubIdle
 	in.mu.Unlock()
-	err := in.entry.Attach(in.ctx, bridge.PanelPeerID, bridge.Client{Conn: conn, RelayID: relay, Idle: idle, Addr: addr})
+	err := in.public.Attach(in.ctx, bridge.PanelPeerID, bridge.Client{Conn: conn, RelayID: RelaySub, Idle: idle, Addr: addr})
 	if err != nil {
 		in.divert(conn)
 	}
@@ -249,14 +251,14 @@ func (in *Intake) divert(conn net.Conn) {
 
 // admitWait is admit, waiting up to QueueWait for a place when a limit is reached: a short burst over a limit is carried, not
 // sent to the site, so the switch of a name to the site cannot be had for a few connections more.
-func (in *Intake) admitWait(addr netip.AddrPort) (link bool, release func(), perSource bool) {
+func (in *Intake) admitWait(addr netip.AddrPort) (release func(), perSource bool) {
 	var deadline <-chan time.Time
 	for {
 		var freed chan struct{}
 		var wait time.Duration
-		link, release, perSource, freed, wait = in.admit(addr)
+		release, perSource, freed, wait = in.admit(addr)
 		if release != nil || wait <= 0 {
-			return link, release, perSource
+			return release, perSource
 		}
 		if deadline == nil {
 			t := time.NewTimer(wait)
@@ -266,45 +268,33 @@ func (in *Intake) admitWait(addr netip.AddrPort) (link bool, release func(), per
 		select {
 		case <-freed:
 		case <-deadline:
-			return link, nil, perSource
+			return nil, perSource
 		case <-in.ctx.Done():
-			return link, nil, perSource
+			return nil, perSource
 		}
 	}
 }
 
-// admit counts a person in, by class, source and (a subscription) network; release is nil when a limit is reached
-// (perSource: the source's or the network's), with the channel that says a place freed and how long to wait for one.
-func (in *Intake) admit(addr netip.AddrPort) (link bool, release func(), perSource bool, freed chan struct{}, wait time.Duration) {
+// admit counts a subscription in by source and network; release is nil when a limit is reached (perSource:
+// the source's or network's), with the channel that says a place freed and how long to wait for one.
+func (in *Intake) admit(addr netip.AddrPort) (release func(), perSource bool, freed chan struct{}, wait time.Duration) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	key, network := sourceKey(addr.Addr()), networkKey(addr.Addr())
-	for _, p := range in.sources {
-		if addr.IsValid() && p.Contains(addr.Addr().Unmap()) {
-			link = true
-			break
-		}
-	}
 	l := in.limits
 	// the subscriptions' per-source and per-network caps only once the class is mostly taken (SoftFrom)
-	soft := !link && in.sub >= l.SoftFrom
+	soft := in.sub >= l.SoftFrom
 	switch {
-	case in.sub+in.link >= l.MaxClients:
-		return link, nil, false, in.freed, l.QueueWait
-	case !link && in.sub >= l.MaxClients-l.LinkReserve:
-		return link, nil, false, in.freed, l.QueueWait
-	case link && in.perSource[key] >= l.LinkPerSource, soft && in.perSource[key] >= l.SubPerSource,
+	case in.sub >= l.Subscriptions:
+		return nil, false, in.freed, l.QueueWait
+	case soft && in.perSource[key] >= l.SubPerSource,
 		soft && l.SubPerNetwork > 0 && in.perNet[network] >= l.SubPerNetwork:
-		return link, nil, true, in.freed, l.QueueWait
+		return nil, true, in.freed, l.QueueWait
 	}
 	in.perSource[key]++
-	if link {
-		in.link++
-	} else {
-		in.sub++
-		in.perNet[network]++
-	}
-	return link, func() { in.leave(key, network, link) }, false, nil, 0
+	in.sub++
+	in.perNet[network]++
+	return func() { in.leave(key, network) }, false, nil, 0
 }
 
 // wake tells the queued connections a place freed. in.mu is held.
@@ -313,16 +303,12 @@ func (in *Intake) wake() {
 	in.freed = make(chan struct{})
 }
 
-func (in *Intake) leave(key, network netip.Addr, link bool) {
+func (in *Intake) leave(key, network netip.Addr) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	defer in.wake()
 	if in.perSource[key]--; in.perSource[key] <= 0 {
 		delete(in.perSource, key)
-	}
-	if link {
-		in.link--
-		return
 	}
 	in.sub--
 	if in.perNet[network]--; in.perNet[network] <= 0 {
@@ -330,41 +316,62 @@ func (in *Intake) leave(key, network netip.Addr, link bool) {
 	}
 }
 
-// DialLink is the host's own link to the panel, inside the bridge: it counts as an agent's link and never goes out through
-// the node's own public address.
+// DialLink opens an authenticated agent's link to the panel through the dedicated control bridge.
+// Only the host's own agent and peers whose TLS proof was verified can use it.
 func (in *Intake) DialLink(ctx context.Context) (net.Conn, error) {
 	in.mu.Lock()
-	if in.sub+in.link >= in.limits.MaxClients {
+	if in.closed {
+		in.mu.Unlock()
+		return nil, net.ErrClosed
+	}
+	if in.link >= in.limits.Links {
 		in.mu.Unlock()
 		return nil, bridge.ErrEntryBusy
 	}
 	in.link++
+	in.wg.Add(1)
 	idle := in.limits.LinkIdle
 	in.mu.Unlock()
-	conn, err := in.entry.DialExit(ctx, bridge.PanelPeerID, RelayLink, idle)
+	dialCtx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(in.ctx, cancel)
+	conn, err := in.control.DialExit(dialCtx, bridge.PanelPeerID, RelayLink, idle)
+	stop()
+	cancel()
 	if err != nil {
-		in.mu.Lock()
-		in.link--
-		in.mu.Unlock()
+		in.releaseLink()
 		return nil, err
 	}
-	return &countedConn{Conn: conn, release: func() {
-		in.mu.Lock()
-		in.link--
-		in.wake()
-		in.mu.Unlock()
-	}}, nil
+	c := &countedConn{Conn: conn, intake: in}
+	c.stop = context.AfterFunc(in.ctx, func() { _ = c.finish() })
+	return c, nil
+}
+
+func (in *Intake) releaseLink() {
+	in.mu.Lock()
+	in.link--
+	in.mu.Unlock()
+	in.wg.Done()
 }
 
 type countedConn struct {
 	net.Conn
-	once    sync.Once
-	release func()
+	intake *Intake
+	once   sync.Once
+	stop   func() bool
+	err    error
 }
 
 func (c *countedConn) Close() error {
-	c.once.Do(c.release)
-	return c.Conn.Close()
+	c.stop()
+	return c.finish()
+}
+
+func (c *countedConn) finish() error {
+	c.once.Do(func() {
+		c.err = c.Conn.Close()
+		c.intake.releaseLink()
+	})
+	return c.err
 }
 
 // sourceKey is what the per-source limit counts by: an IPv4 address, or the /64 of an IPv6 one.

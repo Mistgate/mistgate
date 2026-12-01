@@ -147,10 +147,10 @@ func (a *Agent) relayGuard(next *model) hostctl.ForwardGuard {
 	return g
 }
 
-// userspaceRelayConflictsWithSubHost is checked after planShares: the subscription front owns its TCP port even
-// without a regular inbound, and a userspace forward must not bind before the front does.
-func (a *Agent) userspaceRelayConflictsWithSubHost(f plugin.RelayForward) bool {
-	return f.Userspace() && f.Network == "tcp" && f.Port != 0 && a.place[plugin.SubHostRouteID] == uint32(f.Port)
+// subHostOwnsTCPPort is checked after planShares: the subscription front owns its TCP port even without a
+// regular inbound. Relays must neither bind that port nor divert its packets before they reach the front.
+func (a *Agent) subHostOwnsTCPPort(port uint16) bool {
+	return port != 0 && a.place[plugin.SubHostRouteID] == uint32(port)
 }
 
 // listeningRelayTCPClaims releases shared HTTPS masquerade ports before the relays that listen on a port themselves (a reverse
@@ -160,7 +160,7 @@ func (a *Agent) listeningRelayTCPClaims(next *model) map[uint16]string {
 	claims := make(map[uint16]string)
 	var accepted []hostctl.Forward
 	for _, relay := range next.relays {
-		if relay.Network != "tcp" || (relay.Mode != "reverse" && !relay.Userspace()) || a.userspaceRelayConflictsWithSubHost(relay) {
+		if relay.Network != "tcp" || (relay.Mode != "reverse" && !relay.Userspace()) || a.subHostOwnsTCPPort(relay.Port) {
 			continue
 		}
 		if err := hostctl.ValidateForwardPort(relay.ID, relay.Network, relay.Port, accepted, guard); err != nil {
@@ -202,6 +202,10 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 	for _, f := range next.relays { // sorted by id: on a clash the earlier id wins
 		r := &pb.RelayResult{RelayId: f.ID}
 		results[f.ID] = r
+		if f.Network == "tcp" && a.subHostOwnsTCPPort(f.Port) {
+			r.Error = "refused: TCP port is used by the subscription host"
+			continue
+		}
 		if f.Mode == "reverse" {
 			if f.Network != "tcp" || f.ExitNodeID == "" {
 				r.Error = "bad_reverse_config"
@@ -220,10 +224,6 @@ func (a *Agent) syncRelays(ctx context.Context, next *model) {
 			continue // Reverse forwards never resolve or dial the panel's to_host/to_port.
 		}
 		if f.Userspace() {
-			if a.userspaceRelayConflictsWithSubHost(f) {
-				r.Error = "refused: TCP port is used by the subscription host"
-				continue
-			}
 			// The exit is on the other address family: the kernel cannot rewrite a packet across families, so the agent carries
 			// this port in userspace. The panel sends a literal it has proved; no lookup happens here.
 			fw, err := userspaceForward(f, guard)

@@ -133,6 +133,8 @@ const (
 	LinkFetch = "link-fetch/1"
 	// SubHost: the agent can route a subscription domain to the panel over the bridge.
 	SubHost = "sub-host/1"
+	// SubHostControl: the agent can use the subscription host's certificate-authenticated control route.
+	SubHostControl = "sub-host-control/1"
 	// OSStatus advertises the read-only OS snapshot stream. It is deliberately not os-update/1: an agent that reads the system can
 	// be unable to run a job. OSUpdate: the agent runs OS jobs on request (agent.proto "OS UPDATES").
 	OSStatus = "os-status/1"

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,8 +17,9 @@ func TestSubHostRoleIsKeptInAgentJSON(t *testing.T) {
 	dir := t.TempDir()
 	var logs bytes.Buffer
 	a := &Agent{cfg: Config{StateDir: dir}, log: slog.New(slog.NewTextHandler(&logs, nil)), meta: Meta{NodeID: "nod_host", Link: "wss://sub.example.com/" + "p0123456789abcdefghijk" + "/"}}
-	role := &pb.SubHostRole{Names: []string{"sub.example.com"}, Path: "/secret-bridge-path-0123", SiteName: "de1.example.com",
-		LinkSources: []string{"203.0.113.5/32", "2001:db8:1::1/64", "not a prefix"}}
+	role := &pb.SubHostRole{Names: []string{"sub.example.com"}, Path: "/secret-bridge-path-0123", SiteName: "de1.example.com"}
+	access := &pb.SubHostAccess{Domain: "sub.example.com", Hosts: []*pb.BridgeDial{{Path: "/secret-agent-path"}}}
+	settings := &pb.NodeSettings{SubHost: role, SubHostAccess: access}
 	readBack := func() Meta {
 		t.Helper()
 		raw, err := os.ReadFile(filepath.Join(dir, fileMeta))
@@ -33,7 +33,7 @@ func TestSubHostRoleIsKeptInAgentJSON(t *testing.T) {
 		return m
 	}
 
-	if !a.applySubHost(&pb.NodeSettings{SubHost: role}) {
+	if !a.applySubHost(settings) {
 		t.Fatal("a new role is a change")
 	}
 	saved := readBack()
@@ -41,7 +41,7 @@ func TestSubHostRoleIsKeptInAgentJSON(t *testing.T) {
 		t.Fatalf("agent.json: %+v", saved.SubHost)
 	}
 	got, ok := a.hostRole()
-	if !ok || len(got.LinkSources) != 2 || got.LinkSources[1] != netip.MustParsePrefix("2001:db8:1::/64") {
+	if !ok || len(got.Names) != 1 || got.Names[0] != access.Domain {
 		t.Fatalf("role %+v", got)
 	}
 	restarted := &Agent{meta: saved}
@@ -49,16 +49,19 @@ func TestSubHostRoleIsKeptInAgentJSON(t *testing.T) {
 		t.Fatal("a restarted agent must route with the saved role")
 	}
 
-	if a.applySubHost(&pb.NodeSettings{SubHost: role}) || a.applySubHost(nil) {
-		t.Fatal("the same role, or no settings at all, is no change")
+	if a.applySubHost(settings) || a.applySubHost(nil) || a.applySubHost(&pb.NodeSettings{SubHostPending: true}) {
+		t.Fatal("unchanged or unknown settings must not clear the role")
 	}
-	if !a.applySubHost(&pb.NodeSettings{}) || readBack().SubHost != nil {
+	if saved := readBack(); saved.SubHost == nil || saved.SubHostAccess.GetHosts()[0].GetPath() != "/secret-agent-path" {
+		t.Fatal("stored role or access lost after a pending update")
+	}
+	if !a.applySubHost(&pb.NodeSettings{}) || readBack().SubHost != nil || readBack().SubHostAccess != nil {
 		t.Fatal("settings without a role clear it, in agent.json too")
 	}
 	if _, ok := a.hostRole(); ok {
 		t.Fatal("no role after it was cleared")
 	}
-	if bytes.Contains(logs.Bytes(), []byte(role.Path)) {
+	if bytes.Contains(logs.Bytes(), []byte(role.Path)) || bytes.Contains(logs.Bytes(), []byte("/secret-agent-path")) {
 		t.Fatal("the bridge path reached the log")
 	}
 }

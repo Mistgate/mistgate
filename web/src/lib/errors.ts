@@ -139,6 +139,7 @@ export const errorCodes = [
   "sub_host_same_node",
   "sub_host_in_use",
   "sub_host_inbound_unfit",
+  "sub_host_relay_conflict",
   // finishing a move before the next node can carry the subdomain: "sub_host_next_not_ready: not_ready=<steps, comma-separated>"
   "sub_host_next_not_ready",
   // proceeding without the CAA record before the panel has an ACME account to tie the waiver to
@@ -221,6 +222,8 @@ export const subHostUnfit = [
   "reality_foreign_target",
   "hysteria2_site_443",
   "port_443_unshareable",
+  "relay_tcp_443",
+  "relay_bridge_tcp_443",
   "name_taken",
   "front_down",
   "identity_unavailable",

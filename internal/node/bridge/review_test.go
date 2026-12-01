@@ -528,7 +528,8 @@ func TestBridgeProofCacheExpiresWithCertificate(t *testing.T) {
 	key := sha256.Sum256(exporter)
 	certHash := sha256.Sum256(proof.CertificateDER)
 	sigHash := sha256.Sum256(proof.Signature)
-	e.authCache[key] = cachedProof{exitID: "nod_de1", certHash: certHash, sigHash: sigHash, notAfter: expiredLeaf.NotAfter, last: now}
+	e.authCache[key] = cachedProof{peer: PeerAgents, entryID: "nod_msk1", roots: pki.roots, exitID: "nod_de1",
+		certHash: certHash, sigHash: sigHash, notAfter: expiredLeaf.NotAfter, last: now}
 	if _, err := e.verifyRequest(PeerAgents, "nod_msk1", exporter, proof, pki.roots, map[string]struct{}{"nod_de1": {}}, now); err == nil {
 		t.Fatal("an expired proof was accepted from the authentication cache")
 	}

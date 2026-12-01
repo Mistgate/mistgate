@@ -28,6 +28,19 @@ func (s *Service) hostRole(nodeID string) (plugin.SubHostRole, bool) {
 	return plugin.SubHostRole{}, false
 }
 
+// hostReservesRelayPort applies to a relay's entry listener, including a standalone reverse bridge site.
+func (s *Service) hostReservesRelayPort(nodeID, network string, port uint16) bool {
+	if network != "tcp" || port != plugin.SubHostPort {
+		return false
+	}
+	_, ok := s.hostRole(nodeID)
+	return ok
+}
+
+func hostRelayRefusal(node string) error {
+	return coded(connect.CodeFailedPrecondition, "sub_host_relay_conflict", "node", node)
+}
+
 // enabledSpecs are the specs of the enabled inbounds among listens.
 func enabledSpecs(listens []nodeListen, skip string) []plugin.InboundSpec {
 	var out []plugin.InboundSpec

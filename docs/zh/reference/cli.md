@@ -321,7 +321,7 @@ next: mistgate-node install   (or, in the foreground: mistgate-node run)
 
 把该地址保存到 `agent.json`，作为下次尝试的地址；节点必须已注册。重启后，Agent 会轮流尝试新地址和当前地址。HelloAck 后不到 2 分钟就结束的链接会话会触发回退；切换 7 天后首次持续 2 分钟的会话会让 Agent 忘掉旧地址。
 
-面板只向通过链接注册的节点下发设置。mTLS 节点需要由操作员在本地执行 `set-panel` 才能尝试链接；链接失败时，节点可以回到 mTLS，并恢复其配置的 `--link-url`。在传输方案确定之前，不能自动迁移 mTLS 集群。
+面板只向通过链接注册的节点下发新的 WebSocket 地址。mTLS 节点可在保留 mTLS 的同时经订阅主机连接。仅在手动尝试 WebSocket 链接时需要在本地执行 `set-panel`；连接失败时，节点可返回 mTLS 并恢复已配置的 `--link-url`。
 
 ### mistgate-node install
 

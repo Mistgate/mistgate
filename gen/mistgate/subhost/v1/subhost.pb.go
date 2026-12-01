@@ -274,7 +274,7 @@ type SubscriptionHost struct {
 	// account_pending | present | absent | unknown.
 	CaaRecord string `protobuf:"bytes,8,opt,name=caa_record,json=caaRecord,proto3" json:"caa_record,omitempty"`
 	CaaStatus string `protobuf:"bytes,9,opt,name=caa_status,json=caaStatus,proto3" json:"caa_status,omitempty"`
-	// Nodes whose agent cannot follow the panel to a new link address (no ws-link/1 or panel-link/1).
+	// Nodes whose agent cannot use the authenticated control channel through the host (no sub-host-control/1).
 	LackingLink []*SubscriptionHostNodeRef `protobuf:"bytes,10,rep,name=lacking_link,json=lackingLink,proto3" json:"lacking_link,omitempty"`
 	// The name of the host's own site on 443 (when no inbound there serves one); empty otherwise.
 	SiteName string `protobuf:"bytes,11,opt,name=site_name,json=siteName,proto3" json:"site_name,omitempty"`

@@ -81,12 +81,16 @@ func proofFromHeaders(certText, sigText string) (Proof, error) {
 
 // VerifyProof checks fleet trust, the node id in the certificate, and the connection-bound signature.
 func VerifyProof(entryNodeID string, exporter []byte, proof Proof, roots *x509.CertPool, allowed map[string]struct{}, now time.Time) (string, error) {
+	return verifyAgentProof(entryNodeID, exporter, proof, roots, allowed, false, now)
+}
+
+func verifyAgentProof(entryNodeID string, exporter []byte, proof Proof, roots *x509.CertPool, allowed map[string]struct{}, fleet bool, now time.Time) (string, error) {
 	leaf, pub, err := verifyLeaf(entryNodeID, exporter, proof, roots, now)
 	if err != nil {
 		return "", err
 	}
 	exitNodeID := idFromCertificate(leaf, "agent")
-	if _, ok := allowed[exitNodeID]; !ok || !agentlink.Verify(pub, agentlink.BridgeDigest(entryNodeID, exporter), proof.Signature) {
+	if _, ok := allowed[exitNodeID]; exitNodeID == "" || (!fleet && !ok) || !agentlink.Verify(pub, agentlink.BridgeDigest(entryNodeID, exporter), proof.Signature) {
 		return "", errBadProof
 	}
 	return exitNodeID, nil

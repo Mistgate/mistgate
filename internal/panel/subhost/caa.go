@@ -19,8 +19,8 @@ import (
 const caaTTL = time.Minute
 
 type caaEntry struct {
-	record, status string
-	at             time.Time
+	account, record, status string
+	at                      time.Time
 }
 
 // caa is the CAA record that limits certificates for the domain to this panel's Let's Encrypt account, and whether DNS has it:
@@ -28,7 +28,7 @@ type caaEntry struct {
 func (s *Service) caa(ctx context.Context, domain string) (record, status string) {
 	now := s.cfg.Now()
 	s.caaMu.Lock()
-	if e, ok := s.caaCache[domain]; ok && now.Sub(e.at) < caaTTL {
+	if e, ok := s.caaCache[domain]; ok && e.account == s.account && now.Sub(e.at) < caaTTL {
 		s.caaMu.Unlock()
 		return e.record, e.status
 	}
@@ -40,35 +40,44 @@ func (s *Service) caa(ctx context.Context, domain string) (record, status string
 		value = "letsencrypt.org; accounturi=" + uri + "; validationmethods=tls-alpn-01"
 	}
 	record = domain + `. CAA 0 issue "` + value + `"`
-	switch issue, found, err := s.nearestCAA(ctx, domain); {
-	case uri == "":
-		status = "account_pending"
-	case err != nil:
-		status = "unknown"
-	case found && containsCAA(issue, value):
-		status = "present"
-	default:
-		status = "absent"
+	status = "account_pending"
+	if uri != "" {
+		switch issue, found, err := s.nearestCAA(ctx, domain); {
+		case err != nil:
+			status = "unknown"
+		case found && len(issue) == 1 && matchesCAA(issue[0], value):
+			status = "present"
+		default:
+			status = "absent"
+		}
 	}
 	s.caaMu.Lock()
-	s.caaCache[domain] = caaEntry{record: record, status: status, at: now}
+	s.caaCache[domain] = caaEntry{account: uri, record: record, status: status, at: now}
 	s.caaMu.Unlock()
 	return record, status
 }
 
-func containsCAA(values []string, want string) bool {
-	norm := func(v string) string { return strings.ReplaceAll(strings.ToLower(v), " ", "") }
-	for _, v := range values {
-		if norm(v) == norm(want) {
-			return true
-		}
+func matchesCAA(got, want string) bool {
+	issuer, got, _ := strings.Cut(got, ";")
+	wantIssuer, want, _ := strings.Cut(want, ";")
+	if !strings.EqualFold(strings.Trim(issuer, " \t"), wantIssuer) {
+		return false
 	}
-	return false
+	// Only the issuer's DNS name is case-insensitive; the account URI must match exactly.
+	for want != "" {
+		param, rest, _ := strings.Cut(got, ";")
+		expected, next, _ := strings.Cut(want, ";")
+		if strings.Trim(param, " \t") != strings.Trim(expected, " \t") {
+			return false
+		}
+		got, want = rest, next
+	}
+	return strings.Trim(got, " \t") == ""
 }
 
 // nearestCAA walks from the domain up to the nearest name that has CAA records (what a CA checks).
 func (s *Service) nearestCAA(ctx context.Context, domain string) ([]string, bool, error) {
-	for name := domain; strings.Contains(name, "."); {
+	for name := domain; name != ""; {
 		issue, found, err := s.cfg.CAA(ctx, name)
 		if err != nil || found {
 			return issue, found, err
@@ -123,9 +132,17 @@ func lookupCAA(ctx context.Context, name string) ([]string, bool, error) {
 	m := new(dns.Msg)
 	m.SetQuestion(dns.Fqdn(name), dns.TypeCAA)
 	m.RecursionDesired = true
-	r, _, err := c.ExchangeContext(ctx, m, net.JoinHostPort(conf.Servers[0], conf.Port))
+	server := net.JoinHostPort(conf.Servers[0], conf.Port)
+	r, _, err := c.ExchangeContext(ctx, m, server)
+	if err == nil && r.Truncated {
+		c.Net = "tcp"
+		r, _, err = c.ExchangeContext(ctx, m, server)
+	}
 	if err != nil {
 		return nil, false, err
+	}
+	if r.Truncated {
+		return nil, false, errors.New("truncated CAA response")
 	}
 	if r.Rcode != dns.RcodeSuccess && r.Rcode != dns.RcodeNameError {
 		return nil, false, errors.New(dns.RcodeToString[r.Rcode])
@@ -135,7 +152,7 @@ func lookupCAA(ctx context.Context, name string) ([]string, bool, error) {
 	for _, rr := range r.Answer {
 		if c, ok := rr.(*dns.CAA); ok {
 			found = true
-			if c.Tag == "issue" {
+			if strings.EqualFold(c.Tag, "issue") {
 				issue = append(issue, c.Value)
 			}
 		}

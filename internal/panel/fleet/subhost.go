@@ -17,7 +17,7 @@ import (
 )
 
 // What the subscription host (internal/panel/subhost, design/adr/0018-panel-behind-nat.md) needs of the fleet besides the
-// node settings (SetSubHostRoles, SetPanelLink).
+// node settings (SetSubHostSettings, SetPanelLink).
 
 // subHostHooks is the fleet's part of the subscription host.
 type subHostHooks struct {
@@ -44,7 +44,7 @@ func (f *Fleet) InboundSpecs(ctx context.Context, nodeID string) ([]plugin.Inbou
 	return out, nil
 }
 
-// SessionHost is the host name a node's link session dialled (lower case, no port), "" when it has none or runs over mTLS.
+// SessionHost is the host name of the node's link or subscription-host mTLS session, "" on direct mTLS or without a session.
 func (f *Fleet) SessionHost(nodeID string) string {
 	if v, ok := f.sub.linkHosts.Load(nodeID); ok {
 		return v.(*linkHost).host

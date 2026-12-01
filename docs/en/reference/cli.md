@@ -321,7 +321,7 @@ The offline form enrolls the panel's first subscription host, which cannot reach
 
 Saves the address in `agent.json` as the one to try next; the node must be enrolled. After a restart the agent tries the new address and its current one in turn, and keeps the new one once a session over it succeeds. A link session ending within 2 minutes of HelloAck triggers fallback. The first healthy session 7 or more days after the switch makes the agent forget the previous address.
 
-Only link-enrolled nodes receive the setting from the panel. An enrolled mTLS node can try the link only when an operator runs `set-panel` locally; if the link fails, the node can return to mTLS and regain its configured `--link-url`. Automatic migration of an mTLS fleet is not available pending the transport decision.
+Only link-enrolled nodes receive a new WebSocket address from the panel. Nodes using mTLS can follow a subscription host while retaining mTLS. Use `set-panel` locally only to try a WebSocket link manually; if it fails, the node can return to mTLS and regain its configured `--link-url`.
 
 ### mistgate-node install
 

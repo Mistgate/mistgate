@@ -106,22 +106,63 @@ func TestSubHostSiteSurvivesFailedInboundOnItsName(t *testing.T) {
 	conn.get()
 }
 
-// A userspace relay must not bind the subscription host's TCP port before its front, even with no regular inbound.
-func TestSubHostKeepsTCPPortFromUserspaceRelay(t *testing.T) {
+// Without a regular inbound, the subscription front still owns its TCP port. A relay must neither bind it nor DNAT it.
+func TestSubHostKeepsTCPPortFromRelays(t *testing.T) {
 	r := newShareRig(t)
 	withSubHostPort(t, r.port)
 	a := r.h.a
-	a.host = &relayHost{fakeHost: r.h.host}
+	host := &relayHost{fakeHost: r.h.host}
+	a.host = host
 	a.relay.listenAddr = r.addr()
 	a.applySubHost(&pb.NodeSettings{SubHost: &pb.SubHostRole{
 		Names: []string{"sub.example.test"}, Path: "/sub-host-bridge-path", SiteName: "site.example.test",
 	}})
 
-	f := relay("rly_v6", "tcp", uint32(r.port), "2001:db8::7", 443)
-	f.ToFamily = "6"
-	res := a.applyDesired(context.Background(), withRelays(fullState(1), relays(f)))
-	if got := results(res)[f.RelayId]; got == nil || got.Ok || !strings.Contains(got.Error, "used by the subscription host") {
-		t.Fatalf("relay %s not refused for taking the subscription port: %+v", f.RelayId, got)
+	dnat := relay("rly_v4", "tcp", uint32(r.port), "203.0.113.7", 443)
+	userspace := relay("rly_v6", "tcp", uint32(r.port), "2001:db8::7", 443)
+	userspace.ToFamily = "6"
+	reverse := relay("rly_reverse", "tcp", uint32(r.port), "", 0)
+	reverse.Mode, reverse.ExitNodeId = "reverse", "nod_de1"
+	udp := relay("rly_udp", "udp", uint32(r.port), "203.0.113.7", 443)
+
+	res := results(a.applyDesired(context.Background(), withRelays(fullState(1), relays(dnat, userspace, reverse, udp))))
+	for _, f := range []*pb.RelayForward{dnat, userspace, reverse} {
+		if got := res[f.RelayId]; got == nil || got.Ok || !strings.Contains(got.Error, "used by the subscription host") {
+			t.Errorf("relay %s not refused for taking the subscription port: %+v", f.RelayId, got)
+		}
+	}
+	if got := res[udp.RelayId]; got == nil || !got.Ok {
+		t.Errorf("UDP on the same port should still work: %+v", got)
+	}
+	if got := host.last(); len(got) != 1 || got[0].ID != udp.RelayId {
+		t.Errorf("host forwards = %+v, want only the UDP relay", got)
+	}
+	if got := r.cn("sub.example.test"); got != "site.example.test" {
+		t.Fatalf("subscription name answered by %q, want the agent's site", got)
+	}
+
+	a.applySubHost(&pb.NodeSettings{})
+	res = results(a.applyDesired(context.Background(), withRelays(fullState(2), relays(dnat))))
+	if got := res[dnat.RelayId]; got == nil || !got.Ok {
+		t.Errorf("TCP should be available once the role is gone: %+v", got)
+	}
+	if got := host.last(); len(got) != 1 || got[0].ID != dnat.RelayId {
+		t.Errorf("host forwards after role removal = %+v, want the TCP relay", got)
+	}
+}
+
+func TestSubHostKeepsTCPPortFromStandaloneRelayBridge(t *testing.T) {
+	r := newShareRig(t)
+	withSubHostPort(t, r.port)
+	a := r.h.a
+	a.applySubHost(&pb.NodeSettings{SubHost: &pb.SubHostRole{
+		Names: []string{"sub.example.test"}, Path: "/sub-host-bridge-path", SiteName: "site.example.test",
+	}})
+	ds := fullState(1)
+	ds.BridgeServe = &pb.BridgeServe{Port: uint32(r.port), Path: "/relay-bridge-path", ExitNodeIds: []string{"nod_de1"}}
+	a.applyDesired(context.Background(), ds)
+	if a.bridgeServeError != "port_conflict" {
+		t.Errorf("standalone relay bridge error = %q, want port_conflict", a.bridgeServeError)
 	}
 	if got := r.cn("sub.example.test"); got != "site.example.test" {
 		t.Fatalf("subscription name answered by %q, want the agent's site", got)

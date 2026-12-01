@@ -66,7 +66,7 @@ type Config struct {
 	Store       *store.Store
 	Limiter     securitylimit.Limiter
 	StepUp      func(context.Context) error
-	PublicURL   string
+	PublicURL   func() string // the effective public address, which can change while the panel runs
 	ProbePrefix string
 	Now         func() time.Time
 	Targets     func(context.Context) ([]Target, error)
@@ -95,6 +95,9 @@ func New(cfg Config) *Service {
 	}
 	if cfg.Limiter == nil {
 		cfg.Limiter = securitylimit.NewMemory(cfg.Now, 0)
+	}
+	if cfg.PublicURL == nil {
+		cfg.PublicURL = func() string { return "" }
 	}
 	if cfg.Country == nil {
 		cfg.Country = func(context.Context) string { return countryreach.DefaultCountry }

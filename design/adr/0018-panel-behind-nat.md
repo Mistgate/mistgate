@@ -48,33 +48,34 @@ visitor then sees a certificate for the wrong name, which is the price of that.
 (VLESS TLS, REALITY "self", TrustTunnel, the MTProto decoy) or the agent's site. Refused, on the panel and on the
 agent alike: a REALITY inbound on 443 whose target is someone else's site (`reality_foreign_target`), a Hysteria2 site
 on TCP 443 (`hysteria2_site_443`, until it can sit behind the front), an inbound on 443 that cannot share the port, an
-inbound that claims the subdomain. An unfit role installs nothing on the node; its inbounds keep running.
+inbound that claims the subdomain, and a TCP relay or standalone relay bridge that would take 443. An unfit role installs
+nothing on the node; its inbounds keep running.
 
 **Readiness before anything moves.** The panel moves subscriptions and agents to the subdomain only once the host is
 ready: the host reports no error, its site has a publicly trusted certificate, the panel holds a connection to it, the
 panel has the subdomain's certificate, and DNS has the CAA record naming the panel's ACME account (or the owner waived
 it). Losing readiness later does not move them back; the agents keep the fallback of a new panel address (#56).
 
-**Agents follow by link.** The other agents reach the panel only through the WebSocket link at the subdomain
-(`NodeSettings.panel_link_url`, #56). The host's own link runs inside the bridge (`Entry.DialExit`), never through its
-own public address. A link-only agent keeps the per-network statistics and its self-update: it fetches the network
-table and update files over the link with a token of its link session (`link-fetch/1`).
+**Agents use the host without changing their transport.** A registered agent opens a `PanelVia` stream on the host's site
+using a fleet agent certificate and a TLS-exporter proof. The host sends it over a separate reverse bridge to the panel.
+mTLS stays end to end and is served only on this authenticated lane; the signed WebSocket link also uses this lane once
+the agent learns the route. New nodes bootstrap through the public subscription domain (`NodeSettings.panel_link_url`,
+#56). The host's own session uses `Entry.DialExit`, never its public address. Link-only agents keep per-network statistics
+and self-update using a session token (`link-fetch/1`).
 
-**Limits.** The front keeps no per-source limits on purpose. The host's intake does: at most 400 people at once through
-the bridge (what four HTTP/2 connections carry), 16 per source address (an IPv6 one by its /64), 64 subscriptions per
-network (an IPv4 /24, an IPv6 /48, so a few dozen /64s of one network cannot fill the class) once the subscriptions take
-about three quarters of their class (below that a prober cannot make the host switch the name to the site with a few
-connections more), and a reserve for the agents' links, recognised by the fleet nodes' addresses the panel sends: the
-subdomain is one name and the path is inside TLS, so the source address is the only thing the host can tell them by. A
-connection over a limit waits up to two seconds for a place before it goes to the site.
+**Limits.** The host admits up to 400 connections, with dedicated capacity for agent streams sized to the fleet (up to
+256). A fleet identity can hold one PanelVia stream; neither public connections nor shared VPN addresses can use the
+reserve. At about three quarters of public capacity, the host limits connections per source (16, IPv6 by /64) and per
+network (64, IPv4 /24 or IPv6 /48). A public connection over a limit waits up to two seconds before going to the site.
 
 **The first host is installed over SSH** with offline enrollment in the same session: it cannot reach the panel before
 it is the host. The panel signs the node's CSR, sends the role on standard input, and reads back only the pin of the
 host's site certificate.
 
 **Changes are two-phase.** Moving the host to another node gives both nodes the role (the panel dials both) until the
-owner has changed the A record and finishes the move. Turning the host off sends the agents to a public link address
-and waits while nodes move there; the owner finishes, forcing it if needed. The admin never goes through the host.
+owner has changed the A record and finishes the move. Turning the host off sends link agents to a public link address and
+has mTLS agents try their original endpoint first. The owner finishes once agents have moved, or forces the change. The
+admin never goes through the host.
 
 **VPS edition only.** The Cloudflare edition has a public address and cannot hold long-lived outbound sockets.
 
@@ -84,14 +85,15 @@ and waits while nodes move there; the owner finishes, forcing it if needed. The 
   host node is. The host is a single point for subscriptions and links; the owner can move it.
 - Seizing the host yields no stored subscriptions, tokens or keys: TLS it cannot decrypt, the bridge path, and the role.
   It does not keep the subdomain safe by itself: the subdomain points at the host, so whoever holds it can pass an ACME
-  challenge for the name and get a certificate of their own. Only a CAA record that names this panel's ACME account
-  (`accounturi`) stops that, at the authorities that honour it. It is therefore a step of readiness (`caa`); the owner may
-  proceed without it after a fresh sign-in, audited and raised as a warning event, for that domain and that account only. A
-  panel restored without its ACME cache has a new account, and the record must be replaced before the next renewal.
-- What the bridge cannot hide remains: one to four long connections from the panel's address to the node's 443, pings
-  every 15 s, a new connection about every hour. A subdomain visitor during an outage sees the node's certificate.
+  challenge for the name and get a certificate of their own. The nearest CAA set must contain exactly the restricted
+  `issue` value naming this panel's ACME account (`accounturi`), not an additional issuer. The owner can proceed without
+  it after a fresh sign-in; the waiver is audited for that domain and account only. The panel logs a warning if it later
+  finds the restriction absent, without rolling back the address. A panel restored without its ACME cache has a new
+  account and needs a new record before renewal.
+- The bridge uses separate, long-lived HTTP/2 pools for public and control traffic. A subdomain visitor during an outage
+  sees the node's certificate.
 - The extra hop is measurable: a subscription or a link through the host takes the panel–host round trip on top of the
   person–host one, and its first bytes wait for a free pair. A prober that compares the subdomain's timing with the node's
   own site can tell the subdomain is relayed.
 - The panel's subdomain certificate is renewed through the host: a host that stays down long enough lets it expire.
-- The agent protocol only grows (`sub-host/1`, `link-fetch/1`); fleets without a host see no change.
+- The agent protocol only grows (`sub-host/1`, `sub-host-control/1`, `link-fetch/1`); fleets without a host see no routing change.

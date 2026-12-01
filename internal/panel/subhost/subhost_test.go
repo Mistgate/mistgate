@@ -21,8 +21,8 @@ import (
 	"connectrpc.com/connect"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
-	"github.com/mistgate/mistgate/internal/agentcap"
 	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
+	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/pubaddr"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/store/storetest"
@@ -35,6 +35,7 @@ type fakeFleet struct {
 	hosts     map[string]string // node id -> SessionHost
 	specs     map[string][]plugin.InboundSpec
 	roles     map[string]*agentv1.SubHostRole
+	access    *agentv1.SubHostAccess
 	isHost    func(string) bool
 	link      string
 	enrolLink bool
@@ -54,9 +55,9 @@ func (f *fakeFleet) InboundSpecs(_ context.Context, id string) ([]plugin.Inbound
 	defer f.mu.Unlock()
 	return f.specs[id], nil
 }
-func (f *fakeFleet) SetSubHostRoles(r map[string]*agentv1.SubHostRole) {
+func (f *fakeFleet) SetSubHostSettings(r map[string]*agentv1.SubHostRole, access *agentv1.SubHostAccess) {
 	f.mu.Lock()
-	f.roles = r
+	f.roles, f.access = r, access
 	f.mu.Unlock()
 }
 func (f *fakeFleet) SetSubHostNodes(fn func(string) bool) { f.mu.Lock(); f.isHost = fn; f.mu.Unlock() }
@@ -104,7 +105,7 @@ type env struct {
 	clock atomic.Int64
 }
 
-var allCaps = []string{agentcap.SubHost, agentcap.PanelLink, agentcap.WSLink}
+var allCaps = []string{agentcap.SubHost, agentcap.SubHostControl, agentcap.PanelLink, agentcap.WSLink}
 
 // a node's own site on 443 (TrustTunnel): the host needs no site name
 var ownSite = []plugin.InboundSpec{{ID: "inb_t", Protocol: "trusttunnel", Listen: plugin.Listen{Network: "tcp", Port: 443},
@@ -227,7 +228,7 @@ func TestTransitions(t *testing.T) {
 	if e.addr.PublicURL() != "https://old.example" || e.fl.link != "" || e.fl.enrolLink {
 		t.Errorf("before ready: address %q, link %q, link enrolment %v", e.addr.PublicURL(), e.fl.link, e.fl.enrolLink)
 	}
-	if r := e.fl.roles[a]; r == nil || r.Path != st.Path || r.Names[0] != "sub.example.com" || len(r.LinkSources) != 2 || !e.fl.isHost(a) || e.fl.isHost(b) {
+	if r := e.fl.roles[a]; r == nil || r.Path != st.Path || r.Names[0] != "sub.example.com" || !e.fl.isHost(a) || e.fl.isHost(b) {
 		t.Errorf("roles %+v", e.fl.roles)
 	}
 	e.ready()
@@ -329,7 +330,7 @@ func TestTransitions(t *testing.T) {
 func TestNodeFitness(t *testing.T) {
 	e := newEnv(t)
 	offline := e.node("off", "203.0.113.3", allCaps, false)
-	old := e.node("old", "203.0.113.4", []string{agentcap.PanelLink, agentcap.WSLink}, true)
+	old := e.node("old", "203.0.113.4", []string{agentcap.SubHostControl, agentcap.WSLink}, true)
 	bare := e.node("bare", "203.0.113.5", allCaps, true)
 	e.fl.specs[bare] = nil
 	foreign := e.node("foreign", "203.0.113.6", allCaps, true)
@@ -349,6 +350,56 @@ func TestNodeFitness(t *testing.T) {
 	}
 	if e.state().SiteName != "bare.example.com" || e.fl.roles[bare].SiteName != "bare.example.com" {
 		t.Fatal("the site name must reach the role")
+	}
+}
+
+func TestSubscriptionHostSelectionRefusesRelayConflicts(t *testing.T) {
+	e := newEnv(t)
+	caps := append([]string{agentcap.RelayReverse}, allCaps...)
+	host := e.node("host", "203.0.113.1", caps, true)
+	entry := e.node("entry", "203.0.113.2", caps, true)
+	access := e.st.Access()
+	if err := access.CreateProfile(e.ctx, store.AccessProfile{ID: "prf_tcp", Protocol: "trusttunnel", Name: "TCP server", SettingsJSON: `{}`, CreatedAt: e.now}); err != nil {
+		t.Fatal(err)
+	}
+	// The exit is off, but enabling it later would bring the relay back on the subscription port.
+	if err := access.CreateInbound(e.ctx, store.AccessInbound{ID: "inb_tcp", ProfileID: "prf_tcp", NodeID: host, CreatedAt: e.now}); err != nil {
+		t.Fatal(err)
+	}
+	const relayID = "rly_tcp"
+	if err := e.st.CreateRelay(e.ctx, store.Relay{ID: relayID, InboundID: "inb_tcp", ViaNodeID: entry, Network: "tcp", Port: plugin.SubHostPort}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.UpdateRelay(e.ctx, relayID, store.RelayPatch{Enabled: new(true)}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	const domain = "sub.example.com"
+	wantCode(t, e.set(entry, domain, true), "sub_host_node_unfit: reason="+plugin.SubHostRelayConflict)
+	if err := e.set(host, domain, true); err != nil {
+		t.Fatalf("being the relay's exit does not take the host's port: %v", err)
+	}
+	move := func() error {
+		_, err := e.rpc.StartSubscriptionHostMove(e.ctx, connect.NewRequest(&subhostv1.StartSubscriptionHostMoveRequest{NodeId: entry}))
+		return err
+	}
+	wantCode(t, move(), "sub_host_node_unfit: reason="+plugin.SubHostRelayConflict)
+	mode := store.RelayModeReverse
+	if err := e.st.UpdateRelay(e.ctx, relayID, store.RelayPatch{Enabled: new(false), Mode: &mode}, e.now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.EnsureNodeBridgePath(e.ctx, entry, "/relay-bridge"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetNodeBridgePort(e.ctx, entry, plugin.SubHostPort); err != nil {
+		t.Fatal(err)
+	}
+	// A standalone bridge can bind even with its relay off, so it must also leave the port.
+	wantCode(t, move(), "sub_host_node_unfit: reason="+plugin.SubHostRelayBridgeConflict)
+	if err := e.st.SetNodeBridgePort(e.ctx, entry, 8443); err != nil {
+		t.Fatal(err)
+	}
+	if err := move(); err != nil {
+		t.Fatalf("a disabled relay does not prevent the move: %v", err)
 	}
 }
 
@@ -682,6 +733,42 @@ func TestNoHostNoChange(t *testing.T) {
 	e.svc.refresh(e.ctx)
 	if pushes() != after {
 		t.Fatal("a refresh that changed nothing pushed the fleet again")
+	}
+}
+
+func TestSubscriptionHostRunRecoversAfterInitialReadFails(t *testing.T) {
+	e := newEnv(t)
+	id := e.node("host", "203.0.113.5", allCaps, true)
+	st := state{State: stateOn, Node: id, Domain: "sub.example.com", Path: "/private-path", PublicURL: "https://sub.example.com", ReadyAt: "1"}
+	if err := saveState(e.ctx, e.st, st); err != nil {
+		t.Fatal(err)
+	}
+	e.fl.target = func(string, string, string) (string, string, string, bool, bool) {
+		return "203.0.113.5", "site.example.com", "", false, false
+	}
+	failed, cancel := context.WithCancel(e.ctx)
+	cancel()
+	if err := e.svc.Load(failed); !errors.Is(err, context.Canceled) || e.fl.roles != nil {
+		t.Fatalf("failed startup must leave roles unknown: %v", err)
+	}
+	run, stop := context.WithCancel(e.ctx)
+	defer stop()
+	done := make(chan struct{})
+	go func() { defer close(done); e.svc.Run(run) }()
+	t.Cleanup(func() { stop(); <-done })
+	select {
+	case <-e.svc.PublicTunnelReady():
+	case <-time.After(time.Second):
+		t.Fatal("stored host was not recovered")
+	}
+	e.fl.mu.Lock()
+	defer e.fl.mu.Unlock()
+	if r := e.fl.roles[id]; r.GetPath() != st.Path || e.addr.PublicURL() != st.PublicURL {
+		t.Fatal("the recovered host and public address were not published")
+	}
+	hosts := e.fl.access.GetHosts()
+	if len(hosts) != 1 || hosts[0].GetSni() != "site.example.com" || hosts[0].GetPath() == st.Path {
+		t.Fatal("agents must receive a distinct authenticated route to the recovered host")
 	}
 }
 

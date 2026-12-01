@@ -3,6 +3,7 @@
 package subhost
 
 import (
+	"bufio"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -16,9 +17,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +35,7 @@ import (
 
 // The subscription host end to end on loopback (design/adr/0018-panel-behind-nat.md): the panel's service as it runs (state,
 // its dialer with a short certificate of a real CA, its listener served with the subdomain's certificate) and a host made of the
-// node's pieces (the front on "443" with the node's site and the subscription route, the host's bridge entry, the intake).
+// node's pieces (the front on "443" with the node's site and the subscription route, the host's bridge entries, the intake).
 
 const (
 	e2eDomain = "sub.example.test"
@@ -89,7 +88,6 @@ func (c e2eCA) leaf(t *testing.T, name, uri string) tls.Certificate {
 type e2eFleet struct {
 	*fakeFleet
 	panel tls.Certificate
-	port  uint16
 	pin   string
 }
 
@@ -101,46 +99,54 @@ func (f *e2eFleet) SubHostTarget(context.Context, string, string, string) (strin
 	return "127.0.0.1", e2eSite, f.pin, false, true
 }
 
-// e2eHost is the node: its front, its site, the host entry and the intake, on loopback.
+// e2eHost is the node: its front, its site, the host entries and the intake, on loopback.
 type e2eHost struct {
-	front  *front.Front
-	addr   string
-	entry  *bridge.Entry
-	intake *nodesubhost.Intake
+	front   *front.Front
+	addr    string
+	public  *bridge.Entry
+	control *bridge.Entry
+	intake  *nodesubhost.Intake
 }
 
-func newE2EHost(t *testing.T, ca e2eCA, site tls.Certificate, nodeID, path string) *e2eHost {
+func newE2EHost(t *testing.T, ln net.Listener, ca e2eCA, site tls.Certificate, nodeID, path string) *e2eHost {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &e2eHost{addr: ln.Addr().String(), front: front.New(ln, nil), entry: bridge.NewEntry()}
+	h := &e2eHost{addr: ln.Addr().String(), front: front.New(ln, nil), public: bridge.NewEntry(), control: bridge.NewEntry()}
+	agent := bridge.NewEntry()
+	h.intake = nodesubhost.New(h.public, h.control, h.front, plugin.SubHostRouteID)
+	t.Cleanup(func() {
+		h.intake.Close()
+		_ = h.front.Close()
+		h.public.Close()
+		h.control.Close()
+		agent.Close()
+	})
 	h.front.SetRoutes([]front.Route{{ID: plugin.SubHostSiteRouteID, Names: []string{e2eSite}}, {ID: plugin.SubHostRouteID, Names: []string{e2eDomain}}}, plugin.SubHostSiteRouteID)
-	if err := h.entry.SetServe(bridge.ServeConfig{EntryNodeID: nodeID, Path: path, ExitNodeIDs: []string{bridge.PanelPeerID}, Roots: ca.pool,
+	if err := h.public.SetServe(bridge.ServeConfig{EntryNodeID: nodeID, Path: path, ExitNodeIDs: []string{bridge.PanelPeerID}, Roots: ca.pool,
 		Peer: bridge.PeerPanel, PassClient: true}); err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: h.entry.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "node site") })),
+	if err := h.control.SetServe(bridge.ServeConfig{EntryNodeID: nodeID, Path: nodesubhost.ControlPath(path),
+		ExitNodeIDs: []string{bridge.PanelPeerID}, Roots: ca.pool, Peer: bridge.PeerPanel}); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.SetServe(bridge.ServeConfig{EntryNodeID: nodeID, Path: nodesubhost.AgentPath(path),
+		Roots: ca.pool, Peer: bridge.PeerFleetControl, PanelDial: h.intake.DialLink}); err != nil {
+		t.Fatal(err)
+	}
+	siteHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "node site") })
+	srv := &http.Server{Handler: h.public.Handler(h.control.Handler(agent.Handler(siteHandler))),
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{site}, NextProtos: []string{"h2", "http/1.1"}}}
 	if err := sitehttp.ConfigureSiteHTTP2(srv); err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = srv.Serve(tls.NewListener(h.front.Listener(plugin.SubHostSiteRouteID), srv.TLSConfig)) }()
-	h.intake = nodesubhost.New(h.entry, h.front, plugin.SubHostRouteID, nil)
-	h.intake.SetSources([]netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")})
+	t.Cleanup(func() { _ = srv.Close() })
 	go h.intake.Serve(h.front.Listener(plugin.SubHostRouteID))
-	t.Cleanup(func() {
-		h.intake.Close()
-		_ = h.front.Close()
-		h.entry.Close()
-		_ = srv.Close()
-	})
 	return h
 }
 
 // get asks the host's 443 for name as a person would; it returns the name of the certificate it was shown and the body.
-func (h *e2eHost) get(t *testing.T, name string, roots *x509.CertPool) (shown, body string) {
+func (h *e2eHost) get(t *testing.T, name string) (shown, body string) {
 	t.Helper()
 	raw, err := net.DialTimeout("tcp", h.addr, 5*time.Second)
 	if err != nil {
@@ -156,14 +162,29 @@ func (h *e2eHost) get(t *testing.T, name string, roots *x509.CertPool) (shown, b
 	if shown != name {
 		return shown, ""
 	}
-	if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: "+name+"\r\nConnection: close\r\n\r\n"); err != nil {
+	return shown, e2eGet(t, conn, name)
+}
+
+func e2eGet(t *testing.T, conn net.Conn, name string) string {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, "https://"+name+"/", nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	reply, _ := io.ReadAll(conn)
-	if i := strings.Index(string(reply), "\r\n\r\n"); i >= 0 {
-		reply = reply[i+4:]
+	req.Close = true
+	if err := req.Write(conn); err != nil {
+		t.Fatal(err)
 	}
-	return shown, string(reply)
+	res, err := http.ReadResponse(bufio.NewReader(conn), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: %s, %q, %v", name, res.Status, body, err)
+	}
+	return string(body)
 }
 
 func waitUntil(t *testing.T, what string, cond func() bool) {
@@ -184,15 +205,37 @@ func TestSubscriptionHostEndToEnd(t *testing.T) {
 
 	e := newEnv(t)
 	a := e.node("a", "203.0.113.1", allCaps, true)
+	agentID := e.node("b", "203.0.113.2", allCaps, true)
+	agentCert := ca.leaf(t, "", "spiffe://agent/"+agentID)
 	fl := &e2eFleet{fakeFleet: e.fl, panel: ca.leaf(t, "", "spiffe://panel/ca_1"), pin: hex.EncodeToString(sum[:])}
 	fl.status = map[string]*agentv1.SubHostStatus{a: {}}
 
+	hostListener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = hostListener.Close() })
+	port := uint16(hostListener.Addr().(*net.TCPAddr).Port)
+
 	// The panel: its service and its public server on the listener of the subdomain.
+	type tunnelHostKey struct{}
 	startPanel := func() *Service {
 		svc := New(Config{Store: e.st, Fleet: fl, Addr: e.addr, StepUp: func(context.Context) error { return nil }, LinkPrefix: "/lnk0123456789abcdef/",
 			Resolver: e.res, Now: time.Now, CAA: func(context.Context, string) ([]string, bool, error) { return nil, false, nil },
-			Certificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &sub, nil }, HostPort: fl.port})
-		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "panel saw "+r.RemoteAddr) })}
+			Certificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &sub, nil }, HostPort: port})
+		srv := &http.Server{
+			ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+				var host string
+				if marked, ok := c.(*tls.Conn).NetConn().(interface{ TunnelAgentHost() string }); ok {
+					host = marked.TunnelAgentHost()
+				}
+				return context.WithValue(ctx, tunnelHostKey{}, host)
+			},
+			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				host, _ := r.Context().Value(tunnelHostKey{}).(string)
+				_, _ = io.WriteString(w, "panel saw "+r.RemoteAddr+"; agent host="+host)
+			}),
+		}
 		go func() { _ = srv.Serve(tls.NewListener(svc.PublicListener(), svc.PublicTLS())) }()
 		t.Cleanup(func() { svc.Close(); _ = srv.Close() })
 		return svc
@@ -202,49 +245,58 @@ func TestSubscriptionHostEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := e.state().Path
-	host := newE2EHost(t, ca, site, a, path)
-	_, portText, _ := net.SplitHostPort(host.addr)
-	port, _ := strconv.Atoi(portText)
-	fl.port = uint16(port)
-	svc.cfg.HostPort = fl.port
-	svc.mu.Lock()
-	svc.syncDials(svc.current())
-	svc.mu.Unlock()
-	waitUntil(t, "the panel connects to the host", func() bool { return svc.bridgeUp(a) && host.entry.Connected(bridge.PanelPeerID) })
+	host := newE2EHost(t, hostListener, ca, site, a, path)
+	connected := func() bool {
+		return svc.bridgeUp(a) && host.public.Connected(bridge.PanelPeerID) && host.control.Connected(bridge.PanelPeerID)
+	}
+	waitUntil(t, "the public and control pools connect to the host", connected)
 
 	// A person's subscription goes to the panel; the node's own name is its site. (The intake
 	// looks at the panel's connection once a second: until then the subdomain was the site.)
 	var shown, body string
 	waitUntil(t, "the route comes up", func() bool {
-		shown, body = host.get(t, e2eDomain, ca.pool)
+		shown, body = host.get(t, e2eDomain)
 		return shown == e2eDomain
 	})
 	// (a loopback visitor's address is not passed on: only a global unicast one is, internal/node/bridge passableClient)
-	if shown != e2eDomain || body != "panel saw 0.0.0.0:0" {
+	const publicReply = "panel saw 0.0.0.0:0; agent host="
+	if shown != e2eDomain || body != publicReply {
 		t.Fatalf("subscription: shown %q, body %q", shown, body)
 	}
-	if shown, body := host.get(t, e2eSite, ca.pool); shown != e2eSite || body != "node site" {
+	if shown, body := host.get(t, e2eSite); shown != e2eSite || body != "node site" {
 		t.Fatalf("site: %q %q", shown, body)
 	}
 	if s := host.intake.Stats(); s.Diverted != 0 {
 		t.Fatalf("nothing should have been diverted: %+v", s)
 	}
 
-	// The host's own link goes through the bridge, as an agent's link (the panel sees no person's address).
-	conn, err := host.intake.DialLink(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	// Both the host's own link and a different fleet node's authenticated link arrive on the
+	// marked lane. The fleet node and the public visitor both connect from loopback.
+	checkControl := func(c net.Conn, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		tc := tls.Client(c, &tls.Config{ServerName: e2eDomain, RootCAs: ca.pool, NextProtos: []string{"http/1.1"}})
+		_ = tc.SetDeadline(time.Now().Add(10 * time.Second))
+		if reply := e2eGet(t, tc, e2eDomain); reply != publicReply+e2eDomain {
+			t.Fatalf("control link reached %q", reply)
+		}
 	}
-	tc := tls.Client(conn, &tls.Config{ServerName: e2eDomain, RootCAs: ca.pool, NextProtos: []string{"http/1.1"}})
-	_ = tc.SetDeadline(time.Now().Add(10 * time.Second))
-	if _, err := io.WriteString(tc, "GET / HTTP/1.1\r\nHost: "+e2eDomain+"\r\nConnection: close\r\n\r\n"); err != nil {
-		t.Fatalf("the host's own link: %v", err)
+	checkControl(host.intake.DialLink(t.Context()))
+	dialer := bridge.NewDialer(func() bridge.DialIdentity {
+		return bridge.DialIdentity{NodeID: agentID, CertificateDER: agentCert.Certificate[0], PrivateKey: agentCert.PrivateKey.(*ecdsa.PrivateKey)}
+	})
+	t.Cleanup(dialer.Close)
+	dialFleet := func() (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		return dialer.DialFleetPanel(ctx, t.Context(), plugin.BridgeDial{
+			EntryNodeID: a, Host: "127.0.0.1", Port: port, SNI: e2eSite, Path: nodesubhost.AgentPath(path), PinSHA256: fl.pin,
+		})
 	}
-	reply, _ := io.ReadAll(tc)
-	if !strings.Contains(string(reply), "panel saw 0.0.0.0:0") {
-		t.Fatalf("the host's own link reached %q", reply)
-	}
-	_ = tc.Close()
+	checkControl(dialFleet())
 
 	// Readiness: everything holds but the site's public certificate (a pin here), so the panel keeps its address (the CAA
 	// record is published).
@@ -256,9 +308,11 @@ func TestSubscriptionHostEndToEnd(t *testing.T) {
 
 	// The panel goes away: the subdomain is the node's site at once, never a reset.
 	svc.Close()
-	waitUntil(t, "the host notices", func() bool { return !host.entry.Connected(bridge.PanelPeerID) })
+	waitUntil(t, "the host notices", func() bool {
+		return !host.public.Connected(bridge.PanelPeerID) && !host.control.Connected(bridge.PanelPeerID)
+	})
 	waitUntil(t, "the route goes down", func() bool {
-		shown, _ := host.get(t, e2eDomain, ca.pool)
+		shown, _ := host.get(t, e2eDomain)
 		return shown == e2eSite
 	})
 
@@ -267,9 +321,10 @@ func TestSubscriptionHostEndToEnd(t *testing.T) {
 	if err := svc.Load(e.ctx); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, "the panel reconnects", func() bool { return svc.bridgeUp(a) })
+	waitUntil(t, "both panel pools reconnect", connected)
 	waitUntil(t, "subscriptions come back", func() bool {
-		shown, body := host.get(t, e2eDomain, ca.pool)
-		return shown == e2eDomain && strings.HasPrefix(body, "panel saw ")
+		shown, body := host.get(t, e2eDomain)
+		return shown == e2eDomain && body == publicReply
 	})
+	checkControl(dialFleet())
 }

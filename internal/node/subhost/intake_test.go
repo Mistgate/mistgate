@@ -2,6 +2,8 @@ package subhost
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net"
 	"net/netip"
 	"sync"
@@ -18,6 +20,7 @@ type fakeEntry struct {
 	attachErr error
 	mu        sync.Mutex
 	relays    []string
+	dials     []string
 	addrs     []netip.AddrPort
 	release   chan struct{}
 }
@@ -39,7 +42,10 @@ func (e *fakeEntry) Attach(ctx context.Context, exitID string, c bridge.Client) 
 	return nil
 }
 
-func (e *fakeEntry) DialExit(context.Context, string, string, time.Duration) (net.Conn, error) {
+func (e *fakeEntry) DialExit(_ context.Context, _ string, relay string, _ time.Duration) (net.Conn, error) {
+	e.mu.Lock()
+	e.dials = append(e.dials, relay)
+	e.mu.Unlock()
 	a, b := net.Pipe()
 	go func() { <-e.release; _ = b.Close() }()
 	return a, nil
@@ -71,12 +77,13 @@ func person(ip string, port int) net.Conn {
 	return fromConn{Conn: a, addr: &net.TCPAddr{IP: net.ParseIP(ip), Port: port}}
 }
 
-func newTestIntake(t *testing.T) (*Intake, *fakeEntry, *fakeFront) {
+func newTestIntake(t *testing.T) (*Intake, *fakeEntry, *fakeEntry, *fakeFront) {
 	t.Helper()
 	e := &fakeEntry{release: make(chan struct{})}
 	e.connected.Store(true)
+	control := &fakeEntry{release: make(chan struct{})}
 	f := &fakeFront{}
-	in := New(e, f, "~sub-host", nil)
+	in := New(e, control, f, "~sub-host")
 	t.Cleanup(func() {
 		select {
 		case <-e.release:
@@ -84,8 +91,9 @@ func newTestIntake(t *testing.T) (*Intake, *fakeEntry, *fakeFront) {
 			close(e.release)
 		}
 		in.Close()
+		close(control.release)
 	})
-	return in, e, f
+	return in, e, control, f
 }
 
 func eventually(t *testing.T, what string, cond func() bool) {
@@ -98,10 +106,9 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	t.Fatalf("timed out: %s", what)
 }
 
-func TestIntakeLimitsByClassAndSource(t *testing.T) {
-	in, e, f := newTestIntake(t)
-	in.SetSources([]netip.Prefix{netip.MustParsePrefix("203.0.113.0/24")})
-	in.SetLimits(Limits{MaxClients: 6, LinkReserve: 2, SubPerSource: 2, LinkPerSource: 1})
+func TestIntakeLimitsPublicSourcesWithoutConsumingControlSlots(t *testing.T) {
+	in, public, control, f := newTestIntake(t)
+	in.SetLimits(Limits{Subscriptions: 4, Links: 2, SubPerSource: 2})
 	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
 
 	// one IPv6 /64 is one source: the third connection from it goes to the site
@@ -111,42 +118,52 @@ func TestIntakeLimitsByClassAndSource(t *testing.T) {
 	start(person("2001:db8:1::3", 3))
 	eventually(t, "a per-source divert", func() bool { return f.diverted.Load() == 1 && in.Stats().RefusedPerSource == 1 })
 
-	// subscriptions stop at MaxClients-LinkReserve; the reserve stays for links
+	// Traffic from the same IPv4 address still belongs to the public bridge and can fill only that class.
 	start(person("198.51.100.1", 4))
-	start(person("198.51.100.2", 5))
-	eventually(t, "four subscriptions", func() bool { return in.Stats().ClientsSub == 4 })
+	start(person("198.51.100.1", 5))
+	eventually(t, "four subscriptions attached", func() bool {
+		public.mu.Lock()
+		defer public.mu.Unlock()
+		return len(public.relays) == 4
+	})
 	start(person("198.51.100.3", 6))
 	eventually(t, "the subscription class is full", func() bool { return f.diverted.Load() == 2 })
-	start(person("203.0.113.5", 7))
-	start(person("203.0.113.6", 8))
-	eventually(t, "two links in the reserve", func() bool { return in.Stats().ClientsLink == 2 })
-	start(person("203.0.113.6", 9)) // over the total, and over the link source's one
-	eventually(t, "full", func() bool { return f.diverted.Load() == 3 })
 
-	e.mu.Lock()
-	var links int
-	for i, r := range e.relays {
-		if r == RelayLink {
-			links++
+	ctx := context.Background()
+	for range 2 {
+		conn, err := in.DialLink(ctx)
+		if err != nil {
+			t.Fatalf("the full public bridge blocked an agent: %v", err)
 		}
-		if !e.addrs[i].IsValid() {
-			t.Error("the person's address was not passed")
+		defer conn.Close()
+	}
+	if _, err := in.DialLink(ctx); !errors.Is(err, bridge.ErrEntryBusy) {
+		t.Fatalf("dial over the control limit: %v", err)
+	}
+	if s := in.Stats(); s.ClientsSub != 4 || s.ClientsLink != 2 {
+		t.Fatalf("stats = %+v, want four subscriptions and two links", s)
+	}
+
+	public.mu.Lock()
+	defer public.mu.Unlock()
+	for i, relay := range public.relays {
+		if relay != RelaySub || !public.addrs[i].IsValid() {
+			t.Errorf("public attachment: relay %q, addr %v", relay, public.addrs[i])
 		}
 	}
-	e.mu.Unlock()
-	if links != 2 {
-		t.Fatalf("relays %v", e.relays)
+	control.mu.Lock()
+	defer control.mu.Unlock()
+	if len(public.relays) != 4 || len(public.dials) != 0 || len(control.relays) != 0 ||
+		len(control.dials) != 2 || control.dials[0] != RelayLink || control.dials[1] != RelayLink {
+		t.Fatalf("public attachments %v, dials %v; control attachments %v, dials %v",
+			public.relays, public.dials, control.relays, control.dials)
 	}
-	close(e.release)
-	eventually(t, "everyone left", func() bool { s := in.Stats(); return s.ClientsSub == 0 && s.ClientsLink == 0 })
 }
 
-// A network (an IPv4 /24, an IPv6 /48) is bounded as a whole: many /64s of one /48 cannot fill the subscription class, and a
-// link from a fleet node's address is not counted against its network.
+// A network (an IPv4 /24, an IPv6 /48) is bounded as a whole: many /64s of one /48 cannot fill the subscription class.
 func TestIntakeLimitsByNetwork(t *testing.T) {
-	in, e, f := newTestIntake(t)
-	in.SetSources([]netip.Prefix{netip.MustParsePrefix("198.51.100.7/32")})
-	in.SetLimits(Limits{MaxClients: 20, LinkReserve: 2, SubPerSource: 2, SubPerNetwork: 3, LinkPerSource: 2})
+	in, e, _, f := newTestIntake(t)
+	in.SetLimits(Limits{Subscriptions: 18, SubPerSource: 2, SubPerNetwork: 3})
 	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
 
 	start(person("2001:db8:1:1::1", 1))
@@ -161,8 +178,6 @@ func TestIntakeLimitsByNetwork(t *testing.T) {
 	start(person("198.51.100.1", 6))
 	start(person("198.51.100.2", 7))
 	eventually(t, "two of one /24", func() bool { return in.Stats().ClientsSub == 6 })
-	start(person("198.51.100.7", 8)) // a fleet node in that /24: a link, not counted against the network
-	eventually(t, "the node's link", func() bool { return in.Stats().ClientsLink == 1 })
 	start(person("198.51.100.3", 9))
 	eventually(t, "the third of the /24", func() bool { return in.Stats().ClientsSub == 7 })
 	start(person("198.51.100.4", 10))
@@ -181,7 +196,7 @@ func TestIntakeLimitsByNetwork(t *testing.T) {
 // Without the panel the route is down (the front sends the names to the site at once), and a connection that came anyway, or
 // that the entry cannot attach, goes to the site.
 func TestIntakeWithoutThePanel(t *testing.T) {
-	in, e, f := newTestIntake(t)
+	in, e, _, f := newTestIntake(t)
 	e.connected.Store(false)
 	ln := newPipeListener()
 	go in.Serve(ln)
@@ -209,7 +224,7 @@ func TestIntakeWithoutThePanel(t *testing.T) {
 
 // The host's own link counts as a link and is released when it is closed; closing the intake cuts what it carries.
 func TestIntakeDialLinkAndClose(t *testing.T) {
-	in, _, _ := newTestIntake(t)
+	in, _, _, _ := newTestIntake(t)
 	conn, err := in.DialLink(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -222,6 +237,11 @@ func TestIntakeDialLinkAndClose(t *testing.T) {
 	if in.Stats().ClientsLink != 0 {
 		t.Fatal("a closed link is still counted")
 	}
+	conn, err = in.DialLink(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
 	in.wg.Add(1)
 	go func() { defer in.wg.Done(); in.handle(person("198.51.100.1", 1)) }()
 	eventually(t, "carried", func() bool { return in.Stats().ClientsSub == 1 })
@@ -231,6 +251,82 @@ func TestIntakeDialLinkAndClose(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close did not cut the streams")
+	}
+	if _, err := in.DialLink(context.Background()); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("dial after Close: %v", err)
+	}
+	if s := in.Stats(); s.ClientsLink != 0 || s.ClientsSub != 0 {
+		t.Fatalf("Close left active streams: %+v", s)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, err := conn.Read(make([]byte, 1)); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("active link was not closed by Close: %v", err)
+	}
+}
+
+func TestIntakeResizesTheControlReserveWithoutEvictingSessions(t *testing.T) {
+	in, _, _, _ := newTestIntake(t)
+	in.SetControlCapacity(ControlCapacity(1))
+	for range 18 {
+		conn, err := in.DialLink(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+	}
+	if _, err := in.DialLink(context.Background()); !errors.Is(err, bridge.ErrEntryBusy) {
+		t.Fatalf("admitted beyond a one-node fleet's reserve: %v", err)
+	}
+	in.SetControlCapacity(ControlCapacity(0))
+	if got := in.Stats().ClientsLink; got != 18 {
+		t.Fatalf("shrinking the reserve dropped established sessions: %d remain", got)
+	}
+	in.SetControlCapacity(ControlCapacity(100))
+	conn, err := in.DialLink(context.Background())
+	if err != nil {
+		t.Fatalf("fleet growth did not free more slots: %v", err)
+	}
+	_ = conn.Close()
+}
+
+type stalledControlEntry struct {
+	fakeEntry
+	started chan struct{}
+}
+
+func (e *stalledControlEntry) DialExit(ctx context.Context, _, _ string, _ time.Duration) (net.Conn, error) {
+	close(e.started)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestIntakeCloseCancelsPendingControlDial(t *testing.T) {
+	entry := &stalledControlEntry{started: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	in := New(&fakeEntry{}, entry, &fakeFront{}, "~sub-host")
+	dialed := make(chan error, 1)
+	go func() {
+		_, err := in.DialLink(ctx)
+		dialed <- err
+	}()
+	select {
+	case <-entry.started:
+	case <-time.After(time.Second):
+		t.Fatal("the control bridge did not receive the dial")
+	}
+	closed := make(chan struct{})
+	go func() { in.Close(); close(closed) }()
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("Close did not cancel the pending control dial")
+	}
+	if err := <-dialed; !errors.Is(err, context.Canceled) {
+		t.Fatalf("pending dial after Close: %v", err)
+	}
+	if got := in.Stats().ClientsLink; got != 0 {
+		t.Fatalf("pending dial left %d control slots occupied", got)
 	}
 }
 
@@ -258,7 +354,7 @@ func (l *pipeListener) Addr() net.Addr { return &net.TCPAddr{} }
 // The first look at the panel's connection always tells the front, also when it says "up" (a front left with a down route
 // by an earlier intake).
 func TestIntakeTellsTheFrontAtOnce(t *testing.T) {
-	in, _, f := newTestIntake(t)
+	in, _, _, f := newTestIntake(t)
 	in.syncDown()
 	in.syncDown()
 	f.mu.Lock()
@@ -274,7 +370,7 @@ func TestIntakeServeAndCloseRace(t *testing.T) {
 	for range 20 {
 		e := &fakeEntry{release: make(chan struct{})}
 		f := &fakeFront{}
-		in := New(e, f, "~sub-host", nil)
+		in := New(e, e, f, "~sub-host")
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
@@ -298,7 +394,8 @@ func TestIntakeServeAndCloseRace(t *testing.T) {
 		}
 		close(e.release)
 	}
-	in := New(&fakeEntry{release: make(chan struct{})}, &fakeFront{}, "~sub-host", nil)
+	e := &fakeEntry{release: make(chan struct{})}
+	in := New(e, e, &fakeFront{}, "~sub-host")
 	in.Close()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -313,8 +410,8 @@ func TestIntakeServeAndCloseRace(t *testing.T) {
 // The per-source and per-network caps of subscriptions apply only once the class is mostly taken (SoftFrom): below that, one
 // address may hold more than its share, so a prober cannot switch the name to the site with a few connections (Medium-4).
 func TestIntakeSoftCaps(t *testing.T) {
-	in, _, f := newTestIntake(t)
-	in.SetLimits(Limits{MaxClients: 20, LinkReserve: 4, SubPerSource: 2, SubPerNetwork: 3, LinkPerSource: 1, SoftFrom: 6})
+	in, _, _, f := newTestIntake(t)
+	in.SetLimits(Limits{Subscriptions: 16, SubPerSource: 2, SubPerNetwork: 3, SoftFrom: 6})
 	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
 	for i := range 6 {
 		start(person("198.51.100.1", 10+i)) // one address, far over its cap of 2, while the class is below SoftFrom
@@ -332,8 +429,8 @@ func TestIntakeSoftCaps(t *testing.T) {
 // A connection over a limit waits up to QueueWait for a place and is carried if one frees; if none does, it goes to the site
 // once the wait is over, not before.
 func TestIntakeQueuesOverTheLimit(t *testing.T) {
-	in, e, f := newTestIntake(t)
-	in.SetLimits(Limits{MaxClients: 2, LinkReserve: 0, SubPerSource: 10, LinkPerSource: 1, QueueWait: 300 * time.Millisecond})
+	in, e, _, f := newTestIntake(t)
+	in.SetLimits(Limits{Subscriptions: 2, SubPerSource: 10, QueueWait: 300 * time.Millisecond})
 	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
 	start(person("198.51.100.1", 1))
 	start(person("198.51.100.2", 2))

@@ -142,7 +142,7 @@ type Dialer struct {
 	states      map[string]DialState
 	timing      dialTiming
 	clock       func() time.Time
-	panelActive bool
+	panelCancel context.CancelFunc
 	closed      bool
 	localDial   LocalDial
 }
@@ -289,18 +289,11 @@ func sameDial(a, b plugin.BridgeDial) bool {
 
 // normalizeDial checks a dial; local says the dialer has a local dial (SetLocalDial), so LocalTargetNetwork targets are fine.
 func normalizeDial(d plugin.BridgeDial, local bool) (plugin.BridgeDial, string) {
-	if !nodeIDPattern.MatchString(d.EntryNodeID) || d.Host == "" || d.Port == 0 || !validBridgePath(d.Path) ||
-		len(d.Targets) == 0 || len(d.Targets) > maxBridgeListeners {
+	if len(d.Targets) == 0 || len(d.Targets) > maxBridgeListeners {
 		return plugin.BridgeDial{}, "bad_config"
 	}
-	if d.SNI == "" && d.PinSHA256 == "" {
-		return plugin.BridgeDial{}, "no_verification"
-	}
-	if d.PinSHA256 != "" {
-		pin, err := hex.DecodeString(d.PinSHA256)
-		if err != nil || len(pin) != sha256.Size {
-			return plugin.BridgeDial{}, "no_verification"
-		}
+	if code := validateDialEndpoint(d); code != "" {
+		return plugin.BridgeDial{}, code
 	}
 	if d.Pool == 0 {
 		d.Pool = DefaultPoolSize
@@ -317,6 +310,22 @@ func normalizeDial(d plugin.BridgeDial, local bool) (plugin.BridgeDial, string) 
 		seen[target.RelayID] = true
 	}
 	return d, ""
+}
+
+func validateDialEndpoint(d plugin.BridgeDial) string {
+	if !nodeIDPattern.MatchString(d.EntryNodeID) || d.Host == "" || d.Port == 0 || !validBridgePath(d.Path) {
+		return "bad_config"
+	}
+	if d.SNI == "" && d.PinSHA256 == "" {
+		return "no_verification"
+	}
+	if d.PinSHA256 != "" {
+		pin, err := hex.DecodeString(d.PinSHA256)
+		if err != nil || len(pin) != sha256.Size {
+			return "no_verification"
+		}
+	}
+	return ""
 }
 
 func (d *Dialer) run(run *dialRun) {
@@ -1335,6 +1344,9 @@ func (d *Dialer) States() []DialState {
 func (d *Dialer) Close() {
 	d.mu.Lock()
 	d.closed = true
+	if d.panelCancel != nil {
+		d.panelCancel()
+	}
 	runs := make([]*dialRun, 0, len(d.runs))
 	for id, run := range d.runs {
 		run.cancel()

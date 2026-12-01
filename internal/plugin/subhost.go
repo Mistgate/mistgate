@@ -1,7 +1,6 @@
 package plugin
 
 import (
-	"net/netip"
 	"slices"
 )
 
@@ -23,9 +22,8 @@ type SubHostRole struct {
 	Names []string // the subscription names, lower case
 	Path  string   // the bridge path the panel calls
 	// SiteName pins the agent's own site on 443 (ACME). When empty, an inbound must provide the site.
-	SiteName string
-	// LinkSources are the fleet nodes' addresses: connections from them are agent links, with capacity of their own.
-	LinkSources []netip.Prefix
+	SiteName        string
+	ControlCapacity uint32 // the slots reserved for authenticated agent sessions
 }
 
 // Why a node cannot be the subscription host (SubHostRoutes): stable codes the panel and the agent report.
@@ -37,6 +35,12 @@ const (
 	SubHostNameTaken        = "name_taken"             // an inbound on 443 asks for a subscription name or the site name
 	SubHostSiteNameRequired = "site_name_required"     // nothing on 443 serves the node's site and no site name is given
 	SubHostSiteNameConflict = "site_name_conflict"     // the site name is a subscription name
+)
+
+// A relay or its standalone reverse bridge can take TCP 443 before the subscription front.
+const (
+	SubHostRelayConflict       = "relay_tcp_443"
+	SubHostRelayBridgeConflict = "relay_bridge_tcp_443"
 )
 
 // SubHostRoutes returns the extra routes of TCP 443 for role (TCPSharePlan's extra), or why the node cannot be the host with

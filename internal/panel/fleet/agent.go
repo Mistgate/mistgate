@@ -17,6 +17,7 @@ import (
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/agentlink"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"google.golang.org/protobuf/proto"
 )
@@ -342,6 +343,9 @@ func (a agentService) Connect(ctx context.Context, stream *connect.BidiStream[ag
 	}
 	pc, _ := peerCertFrom(ctx)
 	owner, ownerCtx := a.f.claimOwner(id, ctx)
+	if host := agentlink.TunnelHost(ctx); host != "" {
+		defer a.f.noteLinkHost(id, host)()
+	}
 	return a.runSession(ownerCtx, id, pc, owner, connectSessionStream{ctx: ownerCtx, stream: stream})
 }
 
@@ -766,6 +770,14 @@ func settingsSig(s *agentv1.NodeSettings) string {
 		b, _ := proto.MarshalOptions{Deterministic: true}.Marshal(r)
 		h := sha256.Sum256(b)
 		sig += "|sub-host=" + hex.EncodeToString(h[:])
+	}
+	if r := s.GetSubHostAccess(); r != nil {
+		b, _ := proto.MarshalOptions{Deterministic: true}.Marshal(r)
+		h := sha256.Sum256(b)
+		sig += "|sub-host-access=" + hex.EncodeToString(h[:])
+	}
+	if s.GetSubHostPending() {
+		sig += "|sub-host-pending"
 	}
 	return sig
 }

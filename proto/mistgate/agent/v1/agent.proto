@@ -542,6 +542,8 @@ package mistgate.agent.v1;
 //     exporter in its own domain, inside HTTP/2 (bridge ServeConfig.Peer panel). Anything else gets the site.
 //   - A subscription connection the host cannot hand to the panel goes to the node's site, never to a reset.
 //   - The host's own link to the panel runs inside the bridge, never through its own public address.
+//   - sub-host-control/1 opens PanelVia with the node's fleet certificate on the host's site. The authenticated stream goes
+//     through a separate reverse bridge to the panel (mTLS stays mTLS); ordinary subscription connections cannot use it.
 //
 // BANDWIDTH TEST (additive, protocol api_version stays 1)
 //   The owner does not know a node's network capacity and a VPS's virtual NIC does not report the plan limit, so the
@@ -2066,8 +2068,12 @@ message NodeSettings {
   // to try at the next reconnect: in a HelloAck that session ends at once, in a DesiredState the session goes on. The new
   // address is committed only after a HelloAck over it on a session the panel's CA signed.
   string panel_link_url = 17;
-  // The node's subscription host role (see "SUBSCRIPTION HOST"); unset = none. Read only by agents with "sub-host/1".
+  // The node's subscription host role (see "SUBSCRIPTION HOST"). Unset removes it unless sub_host_pending is true.
   SubHostRole sub_host = 18;
+  // Authenticated routes to the panel via the subscription host, for "sub-host-control/1"; unset = no routes.
+  SubHostAccess sub_host_access = 19;
+  // The panel could not load the stored roles yet. Keep the previously saved role and access routes until it can.
+  bool sub_host_pending = 20;
   // Test builds of an earlier design read field 16.
   reserved 16;
 }
@@ -2081,9 +2087,20 @@ message SubHostRole {
   // The name of the agent's own site on 443 (ACME, self-signed until issued), used when no inbound there serves the node's
   // site; empty otherwise.
   string site_name = 3;
-  // The fleet nodes' addresses as prefixes ("203.0.113.5/32", "2001:db8:1::/64"): connections from them are agents' links,
-  // which have capacity of their own.
-  repeated string link_sources = 4;
+  reserved 4;
+  reserved "link_sources";
+  // Number of reserved agent streams. No list of agent addresses is needed.
+  uint32 control_capacity = 5;
+}
+
+message SubHostAccess {
+  // The subscription domain whose control connections should use these routes.
+  string domain = 1;
+  // The active host first and its successor while moving. Only entry_node_id, host, port, sni and path are set.
+  // The path is separate from the panel's bridge paths. Never log it.
+  repeated BridgeDial hosts = 2;
+  // While disabling, an mTLS agent tries its original endpoint before these routes.
+  bool return_direct = 3;
 }
 
 // What a subscription host reports (StatsBatch.sub_host). Counters since the agent started; never a client address.

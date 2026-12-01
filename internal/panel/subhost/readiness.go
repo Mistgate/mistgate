@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/node/bridge"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -73,7 +74,11 @@ func (s *Service) bridgeUp(nodeID string) bool {
 	if s.upSeam != nil {
 		return s.upSeam(nodeID)
 	}
-	for _, d := range s.tun.dialer.States() {
+	return dialerUp(s.tun.dialer, nodeID) && dialerUp(s.tun.control, nodeID)
+}
+
+func dialerUp(dialer *bridge.Dialer, nodeID string) bool {
+	for _, d := range dialer.States() {
 		if d.PeerNodeID == nodeID {
 			return d.Conns > 0
 		}
@@ -97,8 +102,8 @@ func (s *Service) panelCert(ctx context.Context, domain string) bool {
 	return err == nil
 }
 
-// checkReady moves the panel to the subdomain once the host is ready, and tells the owner when the panel's connection to the
-// host goes down and comes back.
+// checkReady moves the panel to the subdomain once the host is ready, and tells the owner if the bridge goes down
+// or comes back or if the CAA protection is lost.
 func (s *Service) checkReady(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -120,7 +125,11 @@ func (s *Service) checkReady(ctx context.Context) {
 		s.downTold = true
 		s.event(ctx, 2, "sub_host_tunnel_down", st.Node, nil)
 	}
-	if st.ReadyAt != "" || (st.State != stateOn && st.State != stateMoving) {
+	if st.ReadyAt != "" {
+		s.checkCAAWarning(ctx, st)
+		return
+	}
+	if st.State != stateOn && st.State != stateMoving {
 		return
 	}
 	if s.bridgeUp(st.Node) && !s.panelCert(ctx, st.Domain) {
@@ -143,8 +152,30 @@ func (s *Service) checkReady(ctx context.Context) {
 	s.event(ctx, 1, "sub_host_ready", stored.Node, map[string]string{"domain": stored.Domain})
 }
 
-func (s *Service) event(ctx context.Context, sev int, code, nodeID string, params map[string]string) {
+// resetCAAWarning is called when applying routing under mu. The current host keeps its warning state while a
+// move is pending; promoting a new host or assigning the role again starts with a clean slate.
+func (s *Service) resetCAAWarning(prev, next state) {
+	if next.ReadyAt == "" || prev.Domain != next.Domain || prev.Node != next.Node || prev.Path != next.Path {
+		s.caaWarned = false
+	}
+}
+
+func (s *Service) checkCAAWarning(ctx context.Context, st state) {
+	switch _, status := s.caa(ctx, st.Domain); status {
+	case "present":
+		s.caaWarned = false
+	case "absent":
+		if !s.caaWarned && !s.caaWaived(ctx, st) {
+			s.caaWarned = s.event(ctx, 2, "sub_host_caa_lost", st.Node, map[string]string{"domain": st.Domain})
+		}
+		// An unknown result neither confirms a loss nor ends an already warned episode.
+	}
+}
+
+func (s *Service) event(ctx context.Context, sev int, code, nodeID string, params map[string]string) bool {
 	if err := s.cfg.Store.InsertEvent(ctx, store.EventRow{Time: s.cfg.Now(), Severity: sev, Code: code, Source: "panel", NodeID: nodeID, Params: params}); err != nil {
 		s.cfg.Log.Warn("subscription host: write event", "code", "sub_host_event_failed", "event", code, "err", err)
+		return false
 	}
+	return true
 }

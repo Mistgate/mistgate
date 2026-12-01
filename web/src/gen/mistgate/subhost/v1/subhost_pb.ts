@@ -156,7 +156,7 @@ export type SubscriptionHost = Message<"mistgate.subhost.v1.SubscriptionHost"> &
   caaStatus: string;
 
   /**
-   * Nodes whose agent cannot follow the panel to a new link address (no ws-link/1 or panel-link/1).
+   * Nodes whose agent cannot use the authenticated control channel through the host (no sub-host-control/1).
    *
    * @generated from field: repeated mistgate.subhost.v1.SubscriptionHostNodeRef lacking_link = 10;
    */

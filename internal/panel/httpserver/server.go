@@ -22,6 +22,7 @@ import (
 
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/agent/v1/agentv1connect"
+	"github.com/mistgate/mistgate/internal/agentlink"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/httpserver/ratelimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -111,8 +112,8 @@ type Config struct {
 	// AdminURL and SubscriptionBase are where the admin is reached and the base of the subscription links, as `mistgate
 	// setup` stored them: InstanceService shows them to the owner (Settings -> Domains), read-only.
 	AdminURL, SubscriptionBase string
-	// PublicTunnel and PublicTunnelTLS are the connections of the subscription host's subdomain (internal/panel/subhost) and
-	// their TLS: they get the public handler, but never the admin or the mTLS agent endpoint. nil = none.
+	// PublicTunnel and PublicTunnelTLS serve the subscription host's subdomain (internal/panel/subhost). Admin is
+	// never served here. Only connections marked with a nonempty TunnelAgentHost may negotiate the agent mTLS endpoint.
 	PublicTunnel    net.Listener
 	PublicTunnelTLS *tls.Config
 	// PublicTunnelReady closes once a subscription host is set: the tunnel's server starts then, never on a panel without one.
@@ -450,7 +451,7 @@ func validAdminPagePath(route string) bool {
 
 // agentRequest reports whether r arrived on a TLS connection negotiated for the agent SNI.
 func (s *Server) agentRequest(r *http.Request) bool {
-	return s.agentHooks() && r.TLS != nil && ctEqual(normSNI(r.TLS.ServerName), s.agentSNI)
+	return r.TLS != nil && s.matchesAgentSNI(r.TLS.ServerName)
 }
 
 // serveAgent runs the agent handler. Only a stream opened with a verified client certificate (the
@@ -495,9 +496,13 @@ func (s *Server) allow(l *ratelimit.Limiter, w http.ResponseWriter, r *http.Requ
 func (s *Server) Public() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = s.withPublicContext(r) // auth.ClientIPFrom for the mounts and the agent endpoint
-		// Through a subscription host only the public surface: the admin and the mTLS agent endpoint are never exposed on a node.
-		tunneled := r.Context().Value(tunnelConnKey{}) != nil
-		if !tunneled && s.agentRequest(r) {
+		// Admin is never available through a subscription host. An agent must
+		// prove its identity both to the host and on the end-to-end TLS connection.
+		host, tunneled := r.Context().Value(tunnelConnKey{}).(string)
+		if (!tunneled || host != "" && r.TLS != nil && len(r.TLS.VerifiedChains) > 0) && s.agentRequest(r) {
+			if tunneled {
+				r = r.WithContext(agentlink.WithTunnelHost(r.Context(), host))
+			}
 			s.serveAgent(w, r) // its own limit
 			return
 		}
@@ -747,10 +752,8 @@ func (s *Server) Serve(ctx context.Context, o ServeOptions) error {
 
 	errc := make(chan error, len(ls)+1)
 	if s.cfg.PublicTunnel != nil && s.cfg.PublicTunnelTLS != nil {
-		srv := mk("", s.Public(), nil)
-		srv.ConnContext = func(ctx context.Context, _ net.Conn) context.Context {
-			return context.WithValue(ctx, tunnelConnKey{}, true)
-		}
+		srv := mk("", s.Public(), s.tunnelTLS())
+		srv.ConnContext = tunnelConnContext
 		stopped := make(chan struct{})
 		go func() {
 			if s.cfg.PublicTunnelReady != nil {
@@ -761,7 +764,7 @@ func (s *Server) Serve(ctx context.Context, o ServeOptions) error {
 				}
 			}
 			s.cfg.Log.Info("listening", "listener", "public-tunnel", "tls", true)
-			err := srv.Serve(tls.NewListener(s.cfg.PublicTunnel, s.cfg.PublicTunnelTLS))
+			err := srv.ServeTLS(s.cfg.PublicTunnel, "", "")
 			if errors.Is(err, net.ErrClosed) { // the service closed its listener on the way out: a clean stop
 				err = http.ErrServerClosed
 			}
@@ -806,5 +809,16 @@ func (s *Server) Serve(ctx context.Context, o ServeOptions) error {
 	return first
 }
 
-// tunnelConnKey marks a request that came through a subscription host (Config.PublicTunnel).
+// tunnelConnKey is set on every tunnel connection; its value is the subscription domain on the agent lane, empty otherwise.
 type tunnelConnKey struct{}
+
+func tunnelConnContext(ctx context.Context, c net.Conn) context.Context {
+	return context.WithValue(ctx, tunnelConnKey{}, tunnelAgentHost(c.(*tls.Conn).NetConn()))
+}
+
+func tunnelAgentHost(c net.Conn) string {
+	if c, ok := c.(interface{ TunnelAgentHost() string }); ok {
+		return c.TunnelAgentHost()
+	}
+	return ""
+}

@@ -100,6 +100,17 @@ func (a *Agent) dialLinkBase(ctx context.Context, raw, viaNodeID string) (*webso
 	var cleanup func()
 	if viaNodeID == "" {
 		client, cleanup = a.newLinkHTTPClient()
+		if access := a.subHostAccess(); access != nil && strings.EqualFold(strings.TrimSuffix(base.Hostname(), "."), access.Domain) && a.linkHTTPClient == nil {
+			transport := client.Transport.(*http.Transport)
+			direct := transport.DialContext
+			transport.DialContext = func(dctx context.Context, network, addr string) (net.Conn, error) {
+				if conn, err := a.dialSubHostAccess(dctx, ctx, access); err == nil {
+					return conn, nil
+				}
+				// An enrollment or a move can still reach the signed link on the public lane, without using its reserve.
+				return direct(dctx, network, addr)
+			}
+		}
 	} else {
 		client, cleanup, err = a.newLinkHTTPClientVia(viaNodeID)
 		if err != nil {

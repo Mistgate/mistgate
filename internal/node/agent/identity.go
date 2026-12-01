@@ -83,6 +83,8 @@ type Meta struct {
 	LinkHealthy bool `json:"link_healthy,omitempty"`
 	// SubHost is the node's subscription host role (subhost_role.go), kept from NodeSettings.sub_host; nil = none.
 	SubHost *SubHostMeta `json:"sub_host,omitempty"`
+	// SubHostAccess is the set of authenticated routes last received from the panel, including their private paths.
+	SubHostAccess *pb.SubHostAccess `json:"sub_host_access,omitempty"`
 }
 
 // SetPanelLink saves linkURL as the panel link address the agent tries next (Meta.NextLink); the running agent reads it

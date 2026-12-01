@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
@@ -16,7 +15,7 @@ import (
 // set it is kept apart (sub_host_public_url): public_url stays the panel's own address, which the CLI reads at the next start
 // (the agents' mTLS address, the admin URL a restore prints), so neither ever names the subdomain, where the admin is
 // refused. A host turned off writes the address it leaves the panel on to public_url. The bridge path is a secret of the
-// panel and the host: it is never shown, logged or audited.
+// panel and the host. Agent control paths are derived separately; neither is shown, logged or audited.
 const (
 	keyState        = "sub_host_state" // "" (off) | on | moving | leaving
 	keyDomain       = "sub_host_domain"
@@ -57,12 +56,16 @@ func loadState(ctx context.Context, st *store.Store) (state, error) {
 	fields := (&s).ptrs()
 	var hostURL string
 	fields[keyHostURL] = &hostURL
+	keys := make([]string, 0, len(fields))
+	for k := range fields {
+		keys = append(keys, k)
+	}
+	values, err := st.SettingValues(ctx, keys)
+	if err != nil {
+		return state{}, err
+	}
 	for k, dst := range fields {
-		v, err := st.Setting(ctx, k)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return state{}, err
-		}
-		*dst = v
+		*dst = values[k]
 	}
 	if s.State != stateOff {
 		s.PublicURL = hostURL

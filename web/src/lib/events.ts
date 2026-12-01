@@ -52,6 +52,7 @@ const textKeys: Record<string, MessageKey> = {
   sub_host_tunnel_down: "event.sub_host_tunnel_down",
   sub_host_tunnel_up: "event.sub_host_tunnel_up",
   sub_host_caa_waived: "event.sub_host_caa_waived",
+  sub_host_caa_lost: "event.sub_host_caa_lost",
   nft_missing: "event.nft_missing",
   nft_restored: "event.nft_restored",
   user_created: "event.user_created",

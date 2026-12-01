@@ -77,7 +77,7 @@ message SubscriptionHost {
   // account_pending | present | absent | unknown.
   string caa_record = 8;
   string caa_status = 9;
-  // Nodes whose agent cannot follow the panel to a new link address (no ws-link/1 or panel-link/1).
+  // Nodes whose agent cannot use the authenticated control channel through the host (no sub-host-control/1).
   repeated SubscriptionHostNodeRef lacking_link = 10;
   // The name of the host's own site on 443 (when no inbound there serves one); empty otherwise.
   string site_name = 11;

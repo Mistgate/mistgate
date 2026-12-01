@@ -115,8 +115,14 @@ func (a *Agent) syncHost(ctx context.Context, fronts map[uint16]plugin.TCPPortSh
 		a.stopHost("identity_unavailable")
 		return
 	}
-	if err := a.hostEntry.SetServe(nodebridge.ServeConfig{EntryNodeID: a.meta.NodeID, Path: role.Path, ExitNodeIDs: []string{nodebridge.PanelPeerID},
-		Roots: id.ca, Now: a.now, Peer: nodebridge.PeerPanel, PassClient: true}); err != nil {
+	serve := nodebridge.ServeConfig{EntryNodeID: a.meta.NodeID, Path: role.Path, ExitNodeIDs: []string{nodebridge.PanelPeerID},
+		Roots: id.ca, Now: a.now, Peer: nodebridge.PeerPanel, PassClient: true}
+	if err := a.hostEntry.SetServe(serve); err != nil {
+		a.stopHost("bad_config")
+		return
+	}
+	serve.Path, serve.PassClient = subhost.ControlPath(role.Path), false
+	if err := a.hostControlEntry.SetServe(serve); err != nil {
 		a.stopHost("bad_config")
 		return
 	}
@@ -124,11 +130,16 @@ func (a *Agent) syncHost(ctx context.Context, fronts map[uint16]plugin.TCPPortSh
 		if a.sh.intake != nil {
 			a.sh.later = append(a.sh.later, a.sh.intake.Close)
 		}
-		in := subhost.New(a.hostEntry, f, plugin.SubHostRouteID, a.log.With("source", "sub-host"))
+		in := subhost.New(a.hostEntry, a.hostControlEntry, f, plugin.SubHostRouteID)
 		go in.Serve(f.Listener(plugin.SubHostRouteID))
 		a.sh.intake, a.sh.intakeFront = in, f
 	}
-	a.sh.intake.SetSources(role.LinkSources)
+	a.sh.intake.SetControlCapacity(int(role.ControlCapacity))
+	if err := a.hostAgentEntry.SetServe(nodebridge.ServeConfig{EntryNodeID: a.meta.NodeID, Path: subhost.AgentPath(role.Path),
+		Roots: id.ca, Now: a.now, Peer: nodebridge.PeerFleetControl, PanelDial: a.dialHostControl}); err != nil {
+		a.stopHost("bad_config")
+		return
+	}
 	a.sh.err = ""
 	if slicesHasRoute(share, plugin.SubHostSiteRouteID) {
 		if err := a.syncHostSite(ctx, f, role.SiteName); err != nil {
@@ -137,6 +148,20 @@ func (a *Agent) syncHost(ctx context.Context, fronts map[uint16]plugin.TCPPortSh
 	} else {
 		a.stopHostSite()
 	}
+}
+
+func (a *Agent) subHostHandler(site http.Handler) http.Handler {
+	return a.hostEntry.Handler(a.hostControlEntry.Handler(a.hostAgentEntry.Handler(site)))
+}
+
+func (a *Agent) dialHostControl(ctx context.Context) (net.Conn, error) {
+	a.hostMu.Lock()
+	in := a.sh.intake
+	a.hostMu.Unlock()
+	if in == nil {
+		return nil, nodebridge.ErrEntryBusy
+	}
+	return in.DialLink(ctx)
 }
 
 func slicesHasRoute(p plugin.TCPPortShare, id string) bool {
@@ -168,7 +193,7 @@ func (a *Agent) syncHostSite(ctx context.Context, f *front.Front, name string) e
 		return err
 	}
 	site := newHostSite(f.Listener(plugin.SubHostSiteRouteID), certs.SiteCertificate(acmeCert, selfCert),
-		a.hostEntry.Handler(a.bridgeEntry.Handler(a.decoySite.Handler())))
+		a.subHostHandler(a.bridgeEntry.Handler(a.decoySite.Handler())))
 	if selfCert.Info != nil {
 		site.setPin(selfCert.Info().PinSHA256)
 	}
@@ -204,6 +229,8 @@ func (a *Agent) stopHost(reason string) {
 	a.stopHostSite()
 	if a.hostEntry != nil {
 		_ = a.hostEntry.SetServe(nodebridge.ServeConfig{})
+		_ = a.hostControlEntry.SetServe(nodebridge.ServeConfig{})
+		_ = a.hostAgentEntry.SetServe(nodebridge.ServeConfig{})
 	}
 	a.sh.err = reason
 }
@@ -220,9 +247,11 @@ func (a *Agent) subHostStatus() *pb.SubHostStatus {
 		s := a.sh.intake.Stats()
 		st.ClientsSub, st.ClientsLink, st.Diverted, st.RefusedPerSource = s.ClientsSub, s.ClientsLink, s.Diverted, s.RefusedPerSource
 	}
-	for _, p := range a.hostEntry.States() {
-		if p.PeerNodeID == nodebridge.PanelPeerID {
-			st.PanelConns = p.Conns
+	for _, entry := range []*nodebridge.Entry{a.hostEntry, a.hostControlEntry} {
+		for _, p := range entry.States() {
+			if p.PeerNodeID == nodebridge.PanelPeerID {
+				st.PanelConns += p.Conns
+			}
 		}
 	}
 	if a.sh.site != nil {

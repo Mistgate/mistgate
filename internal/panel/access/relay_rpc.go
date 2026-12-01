@@ -232,8 +232,16 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		return nil, err
 	}
 	port := uint16(m.Port)
+	hostPortReserved := s.hostReservesRelayPort(entry.ID, network, plugin.SubHostPort)
+	if hostPortReserved && port == plugin.SubHostPort {
+		return nil, hostRelayRefusal(entry.Name)
+	}
 	if port == 0 {
 		others = reservePublicPorts(others)
+	}
+	portFree := func(p uint16) bool {
+		return relayPortOK(uint32(p)) && (!hostPortReserved || p != plugin.SubHostPort) &&
+			clashOf(plugin.Listen{Network: network, Port: p}, others) == nil
 	}
 	var naturalPort uint16
 	if f.Profile.Protocol == "awg" {
@@ -245,7 +253,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		if json.Unmarshal(merged, &settings) == nil {
 			for _, candidate := range mimicry.NaturalPorts(settings.Obfuscation.Preset) {
 				p := uint16(candidate)
-				if relayPortOK(uint32(p)) && clashOf(plugin.Listen{Network: network, Port: p}, others) == nil {
+				if portFree(p) {
 					naturalPort = p
 					break
 				}
@@ -259,12 +267,10 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 	case naturalPort != 0:
 		port = naturalPort
-	case relayPortOK(uint32(exitPort)) && clashOf(plugin.Listen{Network: network, Port: exitPort}, others) == nil:
+	case portFree(exitPort):
 		port = exitPort // the same port as on the exit, when it is free here
 	default:
-		free := freePorts(f.Profile.Protocol, 1, func(p uint16) bool {
-			return relayPortOK(uint32(p)) && clashOf(plugin.Listen{Network: network, Port: p}, others) == nil
-		})
+		free := freePorts(f.Profile.Protocol, 1, portFree)
 		if len(free) == 0 {
 			return nil, coded(connect.CodeFailedPrecondition, "no_clean_port")
 		}
@@ -382,6 +388,20 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			params["leg"] = *m.Leg
 		}
 	}
+	port := link.Port
+	if m.Port != nil && uint16(*m.Port) != port {
+		port = uint16(*m.Port)
+		patch.Port = &port
+		params["port"] = port
+	}
+	enabled := link.Enabled
+	if m.Enabled != nil {
+		enabled = *m.Enabled
+	}
+	claimsPort := patch.Port != nil || enabled && (!link.Enabled || patch.Mode != nil || patch.Leg != nil)
+	if claimsPort && s.hostReservesRelayPort(link.ViaNodeID, link.Network, port) {
+		return nil, hostRelayRefusal(link.ViaNodeName)
+	}
 	legMoved := false
 	if patch.Mode != nil || patch.Leg != nil {
 		legged := link
@@ -395,11 +415,6 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			return nil, err
 		}
 		legMoved = legged.ActiveFamily() != link.ActiveFamily()
-	}
-	if m.Port != nil && uint16(*m.Port) != link.Port {
-		p := uint16(*m.Port)
-		patch.Port = &p
-		params["port"] = p
 	}
 	if m.Enabled != nil && *m.Enabled != link.Enabled {
 		on := *m.Enabled
@@ -447,6 +462,10 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			if err := portRefusal(plugin.InboundSpec{Protocol: link.Protocol, Listen: plugin.Listen{Network: link.Network, Port: *patch.Port}}, link.ViaNodeName, others, nil, s.now(), portSubject{}); err != nil {
 				return err
 			}
+		}
+		// The node may have become a subscription host while the relay's proof was running.
+		if claimsPort && s.hostReservesRelayPort(link.ViaNodeID, link.Network, port) {
+			return hostRelayRefusal(link.ViaNodeName)
 		}
 		s.clearRelayPath(ctx, link.ID) // a new forward is unproven until its path check passes
 		if err := s.st.UpdateRelay(ctx, link.ID, patch, s.now()); err != nil {

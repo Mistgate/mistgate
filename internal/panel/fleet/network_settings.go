@@ -30,9 +30,17 @@ func (f *Fleet) nodeSettings(n store.NodeRow, caps []string) *agentv1.NodeSettin
 	if l := f.panelLink.Load(); l != nil && *l != "" && store.CapabilityPresent(caps, agentcap.PanelLink) {
 		s.PanelLinkUrl = *l
 	}
-	if roles := f.subHostRoles.Load(); roles != nil && store.CapabilityPresent(caps, agentcap.SubHost) {
-		if r := (*roles)[n.ID]; r != nil {
-			s.SubHost = proto.Clone(r).(*agentv1.SubHostRole)
+	if routing := f.subHostRouting.Load(); routing != nil {
+		if store.CapabilityPresent(caps, agentcap.SubHost) {
+			if r := routing.roles[n.ID]; r != nil {
+				s.SubHost = proto.Clone(r).(*agentv1.SubHostRole)
+			}
+		}
+		if store.CapabilityPresent(caps, agentcap.SubHostControl) {
+			s.SubHostPending = routing.roles == nil
+			if routing.access != nil {
+				s.SubHostAccess = proto.Clone(routing.access).(*agentv1.SubHostAccess)
+			}
 		}
 	}
 	if !store.CapabilityPresent(caps, agentcap.Nets) {
@@ -49,14 +57,15 @@ func (f *Fleet) nodeSettings(n store.NodeRow, caps []string) *agentv1.NodeSettin
 	return s
 }
 
-// SetSubHostRoles sets the subscription host roles by node id (internal/panel/subhost): agents with sub-host/1 are sent
-// theirs in NodeSettings.sub_host. nil or empty: no node is a host. The caller calls StateChanged.
-func (f *Fleet) SetSubHostRoles(roles map[string]*agentv1.SubHostRole) {
-	if len(roles) == 0 {
-		f.subHostRoles.Store(nil)
-		return
-	}
-	f.subHostRoles.Store(&roles)
+type subHostRouting struct {
+	roles  map[string]*agentv1.SubHostRole
+	access *agentv1.SubHostAccess
+}
+
+// SetSubHostSettings sets the outgoing role and agent routes as one snapshot. A nil role map means storage is
+// unreadable; ask capable agents to retain the role and routes on disk. The caller calls StateChanged.
+func (f *Fleet) SetSubHostSettings(roles map[string]*agentv1.SubHostRole, access *agentv1.SubHostAccess) {
+	f.subHostRouting.Store(&subHostRouting{roles: roles, access: access})
 }
 
 // SetPanelLink sets the link address agents with panel-link/1 are told to move to; "" (the default) sends nothing.

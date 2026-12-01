@@ -180,10 +180,43 @@ func TestUpdateCommandIsOwnersAndNeedsAnAddress(t *testing.T) {
 		}
 	}
 	for _, publicURL := range []string{"", "http://panel.example.test", "https://"} {
-		g := probeFixture(t, func(c *Config) { c.PublicURL = publicURL })
+		g := probeFixture(t, func(c *Config) { c.PublicURL = func() string { return publicURL } })
 		ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
 		if _, err := (rpc{g.Service}).UpdateCommand(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceUpdateCommandRequest{})); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 			t.Errorf("UpdateCommand with public URL %q: %v", publicURL, err)
+		}
+	}
+}
+
+func TestProbeCommandsFollowLivePublicURL(t *testing.T) {
+	publicURL := ""
+	f := probeFixture(t, func(c *Config) { c.PublicURL = func() string { return publicURL } })
+	ctx := auth.WithAdmin(context.Background(), store.Admin{ID: "adm_owner", Role: store.RoleOwner})
+	r := rpc{f.Service}
+	request := &ownprobev1.OwnProbeServiceCreateRequest{Name: "office", City: "Springfield", Kind: "home"}
+	if _, err := r.Create(ctx, connect.NewRequest(request)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("install without a public address: %v", err)
+	}
+
+	publicURL = "https://sub.example.com"
+	created, err := r.Create(ctx, connect.NewRequest(request))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{created.Msg.Command, created.Msg.ServerCommand} {
+		if !strings.Contains(cmd, publicURL+"/") {
+			t.Fatal("install did not use the subscription host")
+		}
+	}
+
+	publicURL = "https://panel.example.com"
+	updated, err := r.UpdateCommand(ctx, connect.NewRequest(&ownprobev1.OwnProbeServiceUpdateCommandRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{updated.Msg.Command, updated.Msg.ServerCommand} {
+		if !strings.Contains(cmd, publicURL+"/") {
+			t.Fatal("update did not use the restored public address")
 		}
 	}
 }
