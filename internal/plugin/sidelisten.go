@@ -5,8 +5,12 @@ package plugin
 import "encoding/json"
 
 // SideListens returns listeners a protocol adds beside its primary listener. TrustTunnel's optional HTTP/3
-// endpoint uses UDP on the same port as its required TCP HTTP/2 endpoint.
+// endpoint uses UDP on the same port as its required TCP HTTP/2 endpoint. The DNS tunnel listens on UDP and, for the answers
+// that do not fit a datagram, on TCP at the same port.
 func SideListens(spec InboundSpec) []Listen {
+	if spec.Protocol == "dnstunnel" && spec.Listen.Network == "udp" && spec.Listen.Port != 0 {
+		return []Listen{{Network: "tcp", Port: spec.Listen.Port}}
+	}
 	if spec.Protocol != "trusttunnel" || spec.Listen.Network != "tcp" || spec.Listen.Port == 0 || !TrustTunnelH3(spec) {
 		return nil
 	}
