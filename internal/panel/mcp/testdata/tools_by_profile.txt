@@ -1,6 +1,7 @@
 [readonly]
 access_report
 alerts_list
+automation_get
 block_diagnosis
 capacity_report
 checks_results
@@ -33,6 +34,7 @@ path_loss_matrix
 path_speed_results
 profile_get
 profiles_list
+proposals_list
 protocols_list
 reachability_history
 relay_candidates
@@ -56,6 +58,7 @@ alert_close_plan
 alert_mute_apply
 alert_mute_plan
 alerts_list
+automation_get
 block_diagnosis
 capacity_report
 checks_results
@@ -109,6 +112,7 @@ path_probe
 path_speed_results
 profile_get
 profiles_list
+proposals_list
 protocols_list
 reachability_history
 relay_candidates
@@ -163,6 +167,7 @@ alert_mute_apply
 alert_mute_plan
 alerts_list
 audit_search
+automation_get
 backup_status
 block_diagnosis
 capacity_report
@@ -285,6 +290,7 @@ profile_get
 profile_update_apply
 profile_update_plan
 profiles_list
+proposals_list
 protocols_list
 reachability_history
 relay_apply
