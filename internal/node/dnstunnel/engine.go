@@ -103,7 +103,7 @@ func (e *eng) Capabilities() engine.Capabilities {
 }
 
 // ServerPublicKey is the public half of the node's static key: the value every device is given with its credential
-// (server_public_key). It is empty until the first enabled inbound made the key. The panel's report of it is a later step.
+// (server_public_key). It is empty until the first enabled inbound made the key. Health carries it to the panel.
 func (e *eng) ServerPublicKey() string { return e.key.public() }
 
 func (e *eng) Apply(ctx context.Context, spec plugin.InboundSpec, creds []plugin.UserCred) (engine.ApplyReport, error) {
@@ -280,7 +280,8 @@ func (e *eng) Health() []plugin.EngineHealth {
 	out := make([]plugin.EngineHealth, 0, len(e.inbounds))
 	for _, in := range e.sortedInbounds() {
 		in.mu.Lock()
-		out = append(out, plugin.EngineHealth{InboundID: in.spec.ID, State: in.state, Detail: in.detail, Restarts: in.restarts, Since: in.since})
+		out = append(out, plugin.EngineHealth{InboundID: in.spec.ID, State: in.state, Detail: in.detail, Restarts: in.restarts, Since: in.since,
+			ServerPublicKey: e.key.public()})
 		in.mu.Unlock()
 	}
 	return out
