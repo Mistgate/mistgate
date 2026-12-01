@@ -50,6 +50,7 @@ var tokenProcedures = map[string]int{
 	adminv1connect.ProfileServiceListProfilesProcedure:                 TokenAccessDirect,
 	adminv1connect.ProfileServiceGetProfileProcedure:                   TokenAccessDirect,
 	adminv1connect.ProfileServicePreviewProfileProcedure:               TokenAccessDirect,
+	adminv1connect.ProfileServiceGetDnsTunnelRecordsProcedure:          TokenAccessDirect, // lookups in the public DNS; changes nothing
 	adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure: TokenAccessDirect, // the shared page: names, texts, public app links
 	adminv1connect.SubscriptionServiceListClientsProcedure:             TokenAccessDirect,
 	adminv1connect.SubscriptionServiceTestUserAgentProcedure:           TokenAccessDirect,

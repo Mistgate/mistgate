@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/profile.proto.
  */
 export const file_mistgate_admin_v1_profile: GenFile = /*@__PURE__*/
-  fileDesc("Ch9taXN0Z2F0ZS9hZG1pbi92MS9wcm9maWxlLnByb3RvEhFtaXN0Z2F0ZS5hZG1pbi52MSKpAQoMUHJvdG9jb2xJbmZvEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIcChRzZXR0aW5nc19zY2hlbWFfanNvbhgDIAEoCRIdChVkZWZhdWx0X3NldHRpbmdzX2pzb24YBCABKAkSJAoEYXBwcxgFIAMoDjIWLm1pc3RnYXRlLmFkbWluLnYxLkFwcBIUCgxleHBlcmltZW50YWwYBiABKAgiFgoUTGlzdFByb3RvY29sc1JlcXVlc3QiSwoVTGlzdFByb3RvY29sc1Jlc3BvbnNlEjIKCXByb3RvY29scxgBIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlByb3RvY29sSW5mbyLsAQoOUHJvZmlsZVN1bW1hcnkSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghwcm90b2NvbBgDIAEoCRIPCgdzdW1tYXJ5GAQgASgJEhIKCm5vZGVfY291bnQYBSABKA0SEgoKdXNlcl9jb3VudBgGIAEoDRIxCgh3YXJuaW5ncxgHIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlN0YXR1c1JlYXNvbhIPCgd2ZXJzaW9uGAggASgNEjEKB2Zvcm1hdHMYCSADKAsyIC5taXN0Z2F0ZS5hZG1pbi52MS5Qcm9maWxlRm9ybWF0IlcKDVByb2ZpbGVGb3JtYXQSLAoGZm9ybWF0GAEgASgOMhwubWlzdGdhdGUuYWRtaW4udjEuU3ViRm9ybWF0EgoKAm9rGAIgASgIEgwKBG5vdGUYAyABKAkiFQoTTGlzdFByb2ZpbGVzUmVxdWVzdCJLChRMaXN0UHJvZmlsZXNSZXNwb25zZRIzCghwcm9maWxlcxgBIAMoCzIhLm1pc3RnYXRlLmFkbWluLnYxLlByb2ZpbGVTdW1tYXJ5IicKEUdldFByb2ZpbGVSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkijQEKEkdldFByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkSFQoNc2V0dGluZ3NfanNvbhgCIAEoCRIsCghpbmJvdW5kcxgDIAMoCzIaLm1pc3RnYXRlLmFkbWluLnYxLkluYm91bmQiTQoUQ3JlYXRlUHJvZmlsZVJlcXVlc3QSEAoIcHJvdG9jb2wYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zZXR0aW5nc19qc29uGAMgASgJIksKFUNyZWF0ZVByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkiuQEKFFVwZGF0ZVByb2ZpbGVSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkSEQoEbmFtZRgCIAEoCUgAiAEBEhoKDXNldHRpbmdzX2pzb24YAyABKAlIAYgBARIYChBleHBlY3RlZF92ZXJzaW9uGAQgASgNEg8KB2RyeV9ydW4YBSABKAgSGAoQYWxsb3dfbG9zc3lfcG9ydBgGIAEoCEIHCgVfbmFtZUIQCg5fc2V0dGluZ3NfanNvbiKVAQoNUHJvZmlsZUltcGFjdBIaChJpbmJvdW5kc19yZXN0YXJ0ZWQYASABKA0SFAoMdXNlcnNfb25saW5lGAIgASgNEhwKFGRldmljZXNfbmVlZF9yZWlzc3VlGAMgASgNEhsKE2FmZmVjdGVkX3VzZXJfbmFtZXMYBCADKAkSFwoPY3JpdGljYWxfZmllbGRzGAUgAygJIn0KFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkSMAoGaW1wYWN0GAIgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZUltcGFjdCKmAQoKRmllbGRFcnJvchIPCgdwb2ludGVyGAEgASgJEgwKBGNvZGUYAiABKAkSDwoHbWVzc2FnZRgDIAEoCRI5CgZwYXJhbXMYBCADKAsyKS5taXN0Z2F0ZS5hZG1pbi52MS5GaWVsZEVycm9yLlBhcmFtc0VudHJ5Gi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiUQoVUHJldmlld1Byb2ZpbGVSZXF1ZXN0EhAKCHByb3RvY29sGAEgASgJEhUKDXNldHRpbmdzX2pzb24YAiABKAkSDwoHbm9kZV9pZBgDIAEoCSKqAgoWUHJldmlld1Byb2ZpbGVSZXNwb25zZRItCgZlcnJvcnMYASADKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5GaWVsZEVycm9yEhYKDmNsaWVudF9wcmV2aWV3GAIgASgJEhQKDGNsaWVudF9sYWJlbBgDIAEoCRIPCgdzdW1tYXJ5GAQgASgJEi8KCHdhcm5pbmdzGAUgAygLMh0ubWlzdGdhdGUuYWRtaW4udjEuRmllbGRFcnJvchI+ChFvYmZ1c2NhdGlvbl9zY29yZRgGIAEoCzIjLm1pc3RnYXRlLmFkbWluLnYxLk9iZnVzY2F0aW9uU2NvcmUSMQoHZm9ybWF0cxgHIAMoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlByb2ZpbGVGb3JtYXQiagoQT2JmdXNjYXRpb25TY29yZRINCgV2YWx1ZRgBIAEoDRIMCgRiYXNlGAIgASgNEgwKBHRpZXIYAyABKAkSKwoFaXRlbXMYBCADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5TY29yZUl0ZW0iogEKCVNjb3JlSXRlbRIMCgRjb2RlGAEgASgJEg8KB3BvaW50ZXIYAiABKAkSDQoFZGVsdGEYAyABKBESOAoGcGFyYW1zGAQgAygLMigubWlzdGdhdGUuYWRtaW4udjEuU2NvcmVJdGVtLlBhcmFtc0VudHJ5Gi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEihAIKFENyZWF0ZUluYm91bmRSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkSDwoHbm9kZV9pZBgCIAEoCRIVCg1wb3J0X292ZXJyaWRlGAMgASgNEiAKGHRsc19zZXJ2ZXJfbmFtZV9vdmVycmlkZRgEIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAUgASgIEhgKEGFsbG93X2xvc3N5X3BvcnQYBiABKAgSEAoIcHJvdG9jb2wYByABKAkSFQoNc2V0dGluZ3NfanNvbhgIIAEoCRIfChdyZWFsaXR5X3RhcmdldF9vdmVycmlkZRgJIAEoCRITCgtwdWJsaWNfcG9ydBgKIAEoDSKKAQoVQ3JlYXRlSW5ib3VuZFJlc3BvbnNlEisKB2luYm91bmQYASABKAsyGi5taXN0Z2F0ZS5hZG1pbi52MS5JbmJvdW5kEjEKCHdhcm5pbmdzGAIgAygLMh8ubWlzdGdhdGUuYWRtaW4udjEuU3RhdHVzUmVhc29uEhEKCWZyZWVfcG9ydBgDIAEoDSKdAwoUVXBkYXRlSW5ib3VuZFJlcXVlc3QSEgoKaW5ib3VuZF9pZBgBIAEoCRIaCg1wb3J0X292ZXJyaWRlGAIgASgNSACIAQESJQoYdGxzX3NlcnZlcl9uYW1lX292ZXJyaWRlGAMgASgJSAGIAQESFAoHZW5hYmxlZBgEIAEoCEgCiAEBEhUKDXZhbGlkYXRlX29ubHkYBSABKAgSGAoQYWxsb3dfbG9zc3lfcG9ydBgGIAEoCBIkChdkaXJlY3RfaW5fc3Vic2NyaXB0aW9ucxgHIAEoCEgDiAEBEiQKF3JlYWxpdHlfdGFyZ2V0X292ZXJyaWRlGAggASgJSASIAQESGAoLcHVibGljX3BvcnQYCSABKA1IBYgBAUIQCg5fcG9ydF9vdmVycmlkZUIbChlfdGxzX3NlcnZlcl9uYW1lX292ZXJyaWRlQgoKCF9lbmFibGVkQhoKGF9kaXJlY3RfaW5fc3Vic2NyaXB0aW9uc0IaChhfcmVhbGl0eV90YXJnZXRfb3ZlcnJpZGVCDgoMX3B1YmxpY19wb3J0IooBChVVcGRhdGVJbmJvdW5kUmVzcG9uc2USKwoHaW5ib3VuZBgBIAEoCzIaLm1pc3RnYXRlLmFkbWluLnYxLkluYm91bmQSMQoId2FybmluZ3MYAiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5TdGF0dXNSZWFzb24SEQoJZnJlZV9wb3J0GAMgASgNIm4KElR3aW5Qcm9maWxlUmVxdWVzdBISCgpwcm9maWxlX2lkGAEgASgJEg4KBmVncmVzcxgCIAEoCRIPCgdkcnlfcnVuGAMgASgIEgwKBHBvcnQYBCABKA0SFQoNc2tpcF9ub2RlX2lkcxgFIAMoCSLiAQoTVHdpblByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkSDAoEbmFtZRgCIAEoCRIOCgZlZ3Jlc3MYAyABKAkSDAoEcG9ydBgEIAEoDRIQCghub2RlX2lkcxgFIAMoCRIRCglncm91cF9pZHMYBiADKAkSEwoLaG9wX2Ryb3BwZWQYByABKAgSMQoLcG9ydF9jaGVja3MYCCADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5Qb3J0Q2hlY2siKgoURGVsZXRlUHJvZmlsZVJlcXVlc3QSEgoKcHJvZmlsZV9pZBgBIAEoCSIXChVEZWxldGVQcm9maWxlUmVzcG9uc2UiKgoURGVsZXRlSW5ib3VuZFJlcXVlc3QSEgoKaW5ib3VuZF9pZBgBIAEoCSIXChVEZWxldGVJbmJvdW5kUmVzcG9uc2UicwodUmVtb3ZlUHJvZmlsZUZyb21Ob2Rlc1JlcXVlc3QSEgoKcHJvZmlsZV9pZBgBIAEoCRIQCghub2RlX2lkcxgCIAMoCRIWCg5kZWxldGVfcHJvZmlsZRgDIAEoCBIUCgxjb25maXJtX25hbWUYBCABKAkiYgoeUmVtb3ZlUHJvZmlsZUZyb21Ob2Rlc1Jlc3BvbnNlEg8KB3JlbW92ZWQYASABKA0SFwoPcHJvZmlsZV9kZWxldGVkGAIgASgIEhYKDnJlbGF5c19yZW1vdmVkGAMgASgNMswJCg5Qcm9maWxlU2VydmljZRJiCg1MaXN0UHJvdG9jb2xzEicubWlzdGdhdGUuYWRtaW4udjEuTGlzdFByb3RvY29sc1JlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0UHJvdG9jb2xzUmVzcG9uc2USXwoMTGlzdFByb2ZpbGVzEiYubWlzdGdhdGUuYWRtaW4udjEuTGlzdFByb2ZpbGVzUmVxdWVzdBonLm1pc3RnYXRlLmFkbWluLnYxLkxpc3RQcm9maWxlc1Jlc3BvbnNlElkKCkdldFByb2ZpbGUSJC5taXN0Z2F0ZS5hZG1pbi52MS5HZXRQcm9maWxlUmVxdWVzdBolLm1pc3RnYXRlLmFkbWluLnYxLkdldFByb2ZpbGVSZXNwb25zZRJiCg1DcmVhdGVQcm9maWxlEicubWlzdGdhdGUuYWRtaW4udjEuQ3JlYXRlUHJvZmlsZVJlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVQcm9maWxlUmVzcG9uc2USYgoNVXBkYXRlUHJvZmlsZRInLm1pc3RnYXRlLmFkbWluLnYxLlVwZGF0ZVByb2ZpbGVSZXF1ZXN0GigubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlUHJvZmlsZVJlc3BvbnNlEmUKDlByZXZpZXdQcm9maWxlEigubWlzdGdhdGUuYWRtaW4udjEuUHJldmlld1Byb2ZpbGVSZXF1ZXN0GikubWlzdGdhdGUuYWRtaW4udjEuUHJldmlld1Byb2ZpbGVSZXNwb25zZRJiCg1EZWxldGVQcm9maWxlEicubWlzdGdhdGUuYWRtaW4udjEuRGVsZXRlUHJvZmlsZVJlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5EZWxldGVQcm9maWxlUmVzcG9uc2USYgoNQ3JlYXRlSW5ib3VuZBInLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZUluYm91bmRSZXF1ZXN0GigubWlzdGdhdGUuYWRtaW4udjEuQ3JlYXRlSW5ib3VuZFJlc3BvbnNlEmIKDVVwZGF0ZUluYm91bmQSJy5taXN0Z2F0ZS5hZG1pbi52MS5VcGRhdGVJbmJvdW5kUmVxdWVzdBooLm1pc3RnYXRlLmFkbWluLnYxLlVwZGF0ZUluYm91bmRSZXNwb25zZRJiCg1EZWxldGVJbmJvdW5kEicubWlzdGdhdGUuYWRtaW4udjEuRGVsZXRlSW5ib3VuZFJlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5EZWxldGVJbmJvdW5kUmVzcG9uc2USfQoWUmVtb3ZlUHJvZmlsZUZyb21Ob2RlcxIwLm1pc3RnYXRlLmFkbWluLnYxLlJlbW92ZVByb2ZpbGVGcm9tTm9kZXNSZXF1ZXN0GjEubWlzdGdhdGUuYWRtaW4udjEuUmVtb3ZlUHJvZmlsZUZyb21Ob2Rlc1Jlc3BvbnNlElwKC1R3aW5Qcm9maWxlEiUubWlzdGdhdGUuYWRtaW4udjEuVHdpblByb2ZpbGVSZXF1ZXN0GiYubWlzdGdhdGUuYWRtaW4udjEuVHdpblByb2ZpbGVSZXNwb25zZULHAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQgxQcm9maWxlUHJvdG9QAVo6Z2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvYWRtaW4vdjE7YWRtaW52MaICA01BWKoCEU1pc3RnYXRlLkFkbWluLlYxygIRTWlzdGdhdGVcQWRtaW5cVjHiAh1NaXN0Z2F0ZVxBZG1pblxWMVxHUEJNZXRhZGF0YeoCE01pc3RnYXRlOjpBZG1pbjo6VjFiBnByb3RvMw", [file_mistgate_admin_v1_common, file_mistgate_admin_v1_subscription]);
+  fileDesc("Ch9taXN0Z2F0ZS9hZG1pbi92MS9wcm9maWxlLnByb3RvEhFtaXN0Z2F0ZS5hZG1pbi52MSKpAQoMUHJvdG9jb2xJbmZvEgoKAmlkGAEgASgJEhQKDGRpc3BsYXlfbmFtZRgCIAEoCRIcChRzZXR0aW5nc19zY2hlbWFfanNvbhgDIAEoCRIdChVkZWZhdWx0X3NldHRpbmdzX2pzb24YBCABKAkSJAoEYXBwcxgFIAMoDjIWLm1pc3RnYXRlLmFkbWluLnYxLkFwcBIUCgxleHBlcmltZW50YWwYBiABKAgiFgoUTGlzdFByb3RvY29sc1JlcXVlc3QiSwoVTGlzdFByb3RvY29sc1Jlc3BvbnNlEjIKCXByb3RvY29scxgBIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlByb3RvY29sSW5mbyLsAQoOUHJvZmlsZVN1bW1hcnkSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIQCghwcm90b2NvbBgDIAEoCRIPCgdzdW1tYXJ5GAQgASgJEhIKCm5vZGVfY291bnQYBSABKA0SEgoKdXNlcl9jb3VudBgGIAEoDRIxCgh3YXJuaW5ncxgHIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlN0YXR1c1JlYXNvbhIPCgd2ZXJzaW9uGAggASgNEjEKB2Zvcm1hdHMYCSADKAsyIC5taXN0Z2F0ZS5hZG1pbi52MS5Qcm9maWxlRm9ybWF0IlcKDVByb2ZpbGVGb3JtYXQSLAoGZm9ybWF0GAEgASgOMhwubWlzdGdhdGUuYWRtaW4udjEuU3ViRm9ybWF0EgoKAm9rGAIgASgIEgwKBG5vdGUYAyABKAkiFQoTTGlzdFByb2ZpbGVzUmVxdWVzdCJLChRMaXN0UHJvZmlsZXNSZXNwb25zZRIzCghwcm9maWxlcxgBIAMoCzIhLm1pc3RnYXRlLmFkbWluLnYxLlByb2ZpbGVTdW1tYXJ5IicKEUdldFByb2ZpbGVSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkijQEKEkdldFByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkSFQoNc2V0dGluZ3NfanNvbhgCIAEoCRIsCghpbmJvdW5kcxgDIAMoCzIaLm1pc3RnYXRlLmFkbWluLnYxLkluYm91bmQiTQoUQ3JlYXRlUHJvZmlsZVJlcXVlc3QSEAoIcHJvdG9jb2wYASABKAkSDAoEbmFtZRgCIAEoCRIVCg1zZXR0aW5nc19qc29uGAMgASgJIksKFUNyZWF0ZVByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkiuQEKFFVwZGF0ZVByb2ZpbGVSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkSEQoEbmFtZRgCIAEoCUgAiAEBEhoKDXNldHRpbmdzX2pzb24YAyABKAlIAYgBARIYChBleHBlY3RlZF92ZXJzaW9uGAQgASgNEg8KB2RyeV9ydW4YBSABKAgSGAoQYWxsb3dfbG9zc3lfcG9ydBgGIAEoCEIHCgVfbmFtZUIQCg5fc2V0dGluZ3NfanNvbiKVAQoNUHJvZmlsZUltcGFjdBIaChJpbmJvdW5kc19yZXN0YXJ0ZWQYASABKA0SFAoMdXNlcnNfb25saW5lGAIgASgNEhwKFGRldmljZXNfbmVlZF9yZWlzc3VlGAMgASgNEhsKE2FmZmVjdGVkX3VzZXJfbmFtZXMYBCADKAkSFwoPY3JpdGljYWxfZmllbGRzGAUgAygJIn0KFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkSMAoGaW1wYWN0GAIgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZUltcGFjdCKmAQoKRmllbGRFcnJvchIPCgdwb2ludGVyGAEgASgJEgwKBGNvZGUYAiABKAkSDwoHbWVzc2FnZRgDIAEoCRI5CgZwYXJhbXMYBCADKAsyKS5taXN0Z2F0ZS5hZG1pbi52MS5GaWVsZEVycm9yLlBhcmFtc0VudHJ5Gi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiUQoVUHJldmlld1Byb2ZpbGVSZXF1ZXN0EhAKCHByb3RvY29sGAEgASgJEhUKDXNldHRpbmdzX2pzb24YAiABKAkSDwoHbm9kZV9pZBgDIAEoCSKqAgoWUHJldmlld1Byb2ZpbGVSZXNwb25zZRItCgZlcnJvcnMYASADKAsyHS5taXN0Z2F0ZS5hZG1pbi52MS5GaWVsZEVycm9yEhYKDmNsaWVudF9wcmV2aWV3GAIgASgJEhQKDGNsaWVudF9sYWJlbBgDIAEoCRIPCgdzdW1tYXJ5GAQgASgJEi8KCHdhcm5pbmdzGAUgAygLMh0ubWlzdGdhdGUuYWRtaW4udjEuRmllbGRFcnJvchI+ChFvYmZ1c2NhdGlvbl9zY29yZRgGIAEoCzIjLm1pc3RnYXRlLmFkbWluLnYxLk9iZnVzY2F0aW9uU2NvcmUSMQoHZm9ybWF0cxgHIAMoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlByb2ZpbGVGb3JtYXQiagoQT2JmdXNjYXRpb25TY29yZRINCgV2YWx1ZRgBIAEoDRIMCgRiYXNlGAIgASgNEgwKBHRpZXIYAyABKAkSKwoFaXRlbXMYBCADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5TY29yZUl0ZW0iogEKCVNjb3JlSXRlbRIMCgRjb2RlGAEgASgJEg8KB3BvaW50ZXIYAiABKAkSDQoFZGVsdGEYAyABKBESOAoGcGFyYW1zGAQgAygLMigubWlzdGdhdGUuYWRtaW4udjEuU2NvcmVJdGVtLlBhcmFtc0VudHJ5Gi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEihAIKFENyZWF0ZUluYm91bmRSZXF1ZXN0EhIKCnByb2ZpbGVfaWQYASABKAkSDwoHbm9kZV9pZBgCIAEoCRIVCg1wb3J0X292ZXJyaWRlGAMgASgNEiAKGHRsc19zZXJ2ZXJfbmFtZV9vdmVycmlkZRgEIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAUgASgIEhgKEGFsbG93X2xvc3N5X3BvcnQYBiABKAgSEAoIcHJvdG9jb2wYByABKAkSFQoNc2V0dGluZ3NfanNvbhgIIAEoCRIfChdyZWFsaXR5X3RhcmdldF9vdmVycmlkZRgJIAEoCRITCgtwdWJsaWNfcG9ydBgKIAEoDSKKAQoVQ3JlYXRlSW5ib3VuZFJlc3BvbnNlEisKB2luYm91bmQYASABKAsyGi5taXN0Z2F0ZS5hZG1pbi52MS5JbmJvdW5kEjEKCHdhcm5pbmdzGAIgAygLMh8ubWlzdGdhdGUuYWRtaW4udjEuU3RhdHVzUmVhc29uEhEKCWZyZWVfcG9ydBgDIAEoDSKdAwoUVXBkYXRlSW5ib3VuZFJlcXVlc3QSEgoKaW5ib3VuZF9pZBgBIAEoCRIaCg1wb3J0X292ZXJyaWRlGAIgASgNSACIAQESJQoYdGxzX3NlcnZlcl9uYW1lX292ZXJyaWRlGAMgASgJSAGIAQESFAoHZW5hYmxlZBgEIAEoCEgCiAEBEhUKDXZhbGlkYXRlX29ubHkYBSABKAgSGAoQYWxsb3dfbG9zc3lfcG9ydBgGIAEoCBIkChdkaXJlY3RfaW5fc3Vic2NyaXB0aW9ucxgHIAEoCEgDiAEBEiQKF3JlYWxpdHlfdGFyZ2V0X292ZXJyaWRlGAggASgJSASIAQESGAoLcHVibGljX3BvcnQYCSABKA1IBYgBAUIQCg5fcG9ydF9vdmVycmlkZUIbChlfdGxzX3NlcnZlcl9uYW1lX292ZXJyaWRlQgoKCF9lbmFibGVkQhoKGF9kaXJlY3RfaW5fc3Vic2NyaXB0aW9uc0IaChhfcmVhbGl0eV90YXJnZXRfb3ZlcnJpZGVCDgoMX3B1YmxpY19wb3J0IooBChVVcGRhdGVJbmJvdW5kUmVzcG9uc2USKwoHaW5ib3VuZBgBIAEoCzIaLm1pc3RnYXRlLmFkbWluLnYxLkluYm91bmQSMQoId2FybmluZ3MYAiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5TdGF0dXNSZWFzb24SEQoJZnJlZV9wb3J0GAMgASgNIm4KElR3aW5Qcm9maWxlUmVxdWVzdBISCgpwcm9maWxlX2lkGAEgASgJEg4KBmVncmVzcxgCIAEoCRIPCgdkcnlfcnVuGAMgASgIEgwKBHBvcnQYBCABKA0SFQoNc2tpcF9ub2RlX2lkcxgFIAMoCSLiAQoTVHdpblByb2ZpbGVSZXNwb25zZRIyCgdwcm9maWxlGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuUHJvZmlsZVN1bW1hcnkSDAoEbmFtZRgCIAEoCRIOCgZlZ3Jlc3MYAyABKAkSDAoEcG9ydBgEIAEoDRIQCghub2RlX2lkcxgFIAMoCRIRCglncm91cF9pZHMYBiADKAkSEwoLaG9wX2Ryb3BwZWQYByABKAgSMQoLcG9ydF9jaGVja3MYCCADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5Qb3J0Q2hlY2siKgoURGVsZXRlUHJvZmlsZVJlcXVlc3QSEgoKcHJvZmlsZV9pZBgBIAEoCSIXChVEZWxldGVQcm9maWxlUmVzcG9uc2UiKgoURGVsZXRlSW5ib3VuZFJlcXVlc3QSEgoKaW5ib3VuZF9pZBgBIAEoCSIXChVEZWxldGVJbmJvdW5kUmVzcG9uc2UicwodUmVtb3ZlUHJvZmlsZUZyb21Ob2Rlc1JlcXVlc3QSEgoKcHJvZmlsZV9pZBgBIAEoCRIQCghub2RlX2lkcxgCIAMoCRIWCg5kZWxldGVfcHJvZmlsZRgDIAEoCBIUCgxjb25maXJtX25hbWUYBCABKAkiYgoeUmVtb3ZlUHJvZmlsZUZyb21Ob2Rlc1Jlc3BvbnNlEg8KB3JlbW92ZWQYASABKA0SFwoPcHJvZmlsZV9kZWxldGVkGAIgASgIEhYKDnJlbGF5c19yZW1vdmVkGAMgASgNIj8KGkdldERuc1R1bm5lbFJlY29yZHNSZXF1ZXN0EhIKCmluYm91bmRfaWQYASABKAkSDQoFY2hlY2sYAiABKAgiqAIKG0dldERuc1R1bm5lbFJlY29yZHNSZXNwb25zZRISCgppbmJvdW5kX2lkGAEgASgJEg8KB25vZGVfaWQYAiABKAkSEQoJbm9kZV9uYW1lGAMgASgJEhIKCnByb2ZpbGVfaWQYBCABKAkSFAoMcHJvZmlsZV9uYW1lGAUgASgJEgwKBHpvbmUYBiABKAkSDwoHbnNfbmFtZRgHIAEoCRIzCgdyZWNvcmRzGAggAygLMiIubWlzdGdhdGUuYWRtaW4udjEuRG5zVHVubmVsUmVjb3JkEg8KB3ZlcmRpY3QYCSABKAkSDwoHcmVhY2hlZBgKIAEoCRIYCgxjaGVja2VkX3VuaXgYCyABKANCAjACEhcKD3B1YmxpY19yZXBvcnRlZBgMIAEoCCJrCg9EbnNUdW5uZWxSZWNvcmQSDAoEdHlwZRgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBXZhbHVlGAMgASgJEg0KBXN0YXRlGAQgASgJEgwKBHNlZW4YBSADKAkSEAoIdGFrZW5fYnkYBiABKAkywgoKDlByb2ZpbGVTZXJ2aWNlEmIKDUxpc3RQcm90b2NvbHMSJy5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0UHJvdG9jb2xzUmVxdWVzdBooLm1pc3RnYXRlLmFkbWluLnYxLkxpc3RQcm90b2NvbHNSZXNwb25zZRJfCgxMaXN0UHJvZmlsZXMSJi5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0UHJvZmlsZXNSZXF1ZXN0GicubWlzdGdhdGUuYWRtaW4udjEuTGlzdFByb2ZpbGVzUmVzcG9uc2USWQoKR2V0UHJvZmlsZRIkLm1pc3RnYXRlLmFkbWluLnYxLkdldFByb2ZpbGVSZXF1ZXN0GiUubWlzdGdhdGUuYWRtaW4udjEuR2V0UHJvZmlsZVJlc3BvbnNlEmIKDUNyZWF0ZVByb2ZpbGUSJy5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVQcm9maWxlUmVxdWVzdBooLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZVByb2ZpbGVSZXNwb25zZRJiCg1VcGRhdGVQcm9maWxlEicubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlUHJvZmlsZVJlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5VcGRhdGVQcm9maWxlUmVzcG9uc2USZQoOUHJldmlld1Byb2ZpbGUSKC5taXN0Z2F0ZS5hZG1pbi52MS5QcmV2aWV3UHJvZmlsZVJlcXVlc3QaKS5taXN0Z2F0ZS5hZG1pbi52MS5QcmV2aWV3UHJvZmlsZVJlc3BvbnNlEmIKDURlbGV0ZVByb2ZpbGUSJy5taXN0Z2F0ZS5hZG1pbi52MS5EZWxldGVQcm9maWxlUmVxdWVzdBooLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZVByb2ZpbGVSZXNwb25zZRJiCg1DcmVhdGVJbmJvdW5kEicubWlzdGdhdGUuYWRtaW4udjEuQ3JlYXRlSW5ib3VuZFJlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVJbmJvdW5kUmVzcG9uc2USYgoNVXBkYXRlSW5ib3VuZBInLm1pc3RnYXRlLmFkbWluLnYxLlVwZGF0ZUluYm91bmRSZXF1ZXN0GigubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlSW5ib3VuZFJlc3BvbnNlEmIKDURlbGV0ZUluYm91bmQSJy5taXN0Z2F0ZS5hZG1pbi52MS5EZWxldGVJbmJvdW5kUmVxdWVzdBooLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZUluYm91bmRSZXNwb25zZRJ9ChZSZW1vdmVQcm9maWxlRnJvbU5vZGVzEjAubWlzdGdhdGUuYWRtaW4udjEuUmVtb3ZlUHJvZmlsZUZyb21Ob2Rlc1JlcXVlc3QaMS5taXN0Z2F0ZS5hZG1pbi52MS5SZW1vdmVQcm9maWxlRnJvbU5vZGVzUmVzcG9uc2USXAoLVHdpblByb2ZpbGUSJS5taXN0Z2F0ZS5hZG1pbi52MS5Ud2luUHJvZmlsZVJlcXVlc3QaJi5taXN0Z2F0ZS5hZG1pbi52MS5Ud2luUHJvZmlsZVJlc3BvbnNlEnQKE0dldERuc1R1bm5lbFJlY29yZHMSLS5taXN0Z2F0ZS5hZG1pbi52MS5HZXREbnNUdW5uZWxSZWNvcmRzUmVxdWVzdBouLm1pc3RnYXRlLmFkbWluLnYxLkdldERuc1R1bm5lbFJlY29yZHNSZXNwb25zZULHAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQgxQcm9maWxlUHJvdG9QAVo6Z2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvYWRtaW4vdjE7YWRtaW52MaICA01BWKoCEU1pc3RnYXRlLkFkbWluLlYxygIRTWlzdGdhdGVcQWRtaW5cVjHiAh1NaXN0Z2F0ZVxBZG1pblxWMVxHUEJNZXRhZGF0YeoCE01pc3RnYXRlOjpBZG1pbjo6VjFiBnByb3RvMw", [file_mistgate_admin_v1_common, file_mistgate_admin_v1_subscription]);
 
 /**
  * @generated from message mistgate.admin.v1.ProtocolInfo
@@ -1120,6 +1120,176 @@ export const RemoveProfileFromNodesResponseSchema: GenMessage<RemoveProfileFromN
   messageDesc(file_mistgate_admin_v1_profile, 30);
 
 /**
+ * @generated from message mistgate.admin.v1.GetDnsTunnelRecordsRequest
+ */
+export type GetDnsTunnelRecordsRequest = Message<"mistgate.admin.v1.GetDnsTunnelRecordsRequest"> & {
+  /**
+   * @generated from field: string inbound_id = 1;
+   */
+  inboundId: string;
+
+  /**
+   * false: only the records to add (state "unchecked", no lookup); true: look them up in the public DNS as well.
+   *
+   * @generated from field: bool check = 2;
+   */
+  check: boolean;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetDnsTunnelRecordsRequest.
+ * Use `create(GetDnsTunnelRecordsRequestSchema)` to create a new message.
+ */
+export const GetDnsTunnelRecordsRequestSchema: GenMessage<GetDnsTunnelRecordsRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_profile, 31);
+
+/**
+ * @generated from message mistgate.admin.v1.GetDnsTunnelRecordsResponse
+ */
+export type GetDnsTunnelRecordsResponse = Message<"mistgate.admin.v1.GetDnsTunnelRecordsResponse"> & {
+  /**
+   * @generated from field: string inbound_id = 1;
+   */
+  inboundId: string;
+
+  /**
+   * @generated from field: string node_id = 2;
+   */
+  nodeId: string;
+
+  /**
+   * @generated from field: string node_name = 3;
+   */
+  nodeName: string;
+
+  /**
+   * @generated from field: string profile_id = 4;
+   */
+  profileId: string;
+
+  /**
+   * @generated from field: string profile_name = 5;
+   */
+  profileName: string;
+
+  /**
+   * The zone this inbound answers (<label>.<base domain>) and the name server it is delegated to (ns-<label>.<base domain>),
+   * both lower case, without a trailing dot.
+   *
+   * @generated from field: string zone = 6;
+   */
+  zone: string;
+
+  /**
+   * @generated from field: string ns_name = 7;
+   */
+  nsName: string;
+
+  /**
+   * The records to add, the zone's NS first, then the name server's A.
+   *
+   * @generated from field: repeated mistgate.admin.v1.DnsTunnelRecord records = 8;
+   */
+  records: DnsTunnelRecord[];
+
+  /**
+   * With check = false "unchecked". Else the first that applies: "ok" (the records are right and, when the panel could ask,
+   * a query for the zone came to this node), "taken" (the zone or its name server belongs to another server of this panel),
+   * "lookup_failed" (a lookup could not be made: nothing is known), "no_ns", "wrong_ns", "no_a", "wrong_a", "has_aaaa" (the name
+   * server also has an IPv6 address, which the node does not serve), "not_reached" (the records are right but a query for the zone
+   * did not come to this node: a cached answer, or something in the way).
+   *
+   * @generated from field: string verdict = 9;
+   */
+  verdict: string;
+
+  /**
+   * Whether a query for the zone, made through the public resolvers, was answered by this node ("yes" | "no"; "unchecked" when
+   * the panel did not ask: a check that found a record wrong or missing does not).
+   *
+   * @generated from field: string reached = 10;
+   */
+  reached: string;
+
+  /**
+   * Unix seconds of the lookups; 0 without a check.
+   *
+   * @generated from field: int64 checked_unix = 11 [jstype = JS_NUMBER];
+   */
+  checkedUnix: bigint;
+
+  /**
+   * The node has reported its public key (agent.proto InboundHealth.server_public_key); the app cannot use the server before.
+   *
+   * @generated from field: bool public_reported = 12;
+   */
+  publicReported: boolean;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetDnsTunnelRecordsResponse.
+ * Use `create(GetDnsTunnelRecordsResponseSchema)` to create a new message.
+ */
+export const GetDnsTunnelRecordsResponseSchema: GenMessage<GetDnsTunnelRecordsResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_profile, 32);
+
+/**
+ * @generated from message mistgate.admin.v1.DnsTunnelRecord
+ */
+export type DnsTunnelRecord = Message<"mistgate.admin.v1.DnsTunnelRecord"> & {
+  /**
+   * "NS" | "A".
+   *
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * The owner of the record (what to put in the name field of the registrar's form), without a trailing dot.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * The value to put in. Empty for the A record of a node whose address is a name with no IPv4 address (nothing to compare with).
+   *
+   * @generated from field: string value = 3;
+   */
+  value: string;
+
+  /**
+   * "unchecked" (no lookup), "found" (the value is there), "missing" (no such record), "other_value" (there is one, with another
+   * value: seen), "taken" (the zone's NS only: another server of this panel holds the zone or the name server; taken_by), or
+   * "lookup_failed".
+   *
+   * @generated from field: string state = 4;
+   */
+  state: string;
+
+  /**
+   * With "other_value": what the lookup returned instead.
+   *
+   * @generated from field: repeated string seen = 5;
+   */
+  seen: string[];
+
+  /**
+   * With "taken": the name of that server's node.
+   *
+   * @generated from field: string taken_by = 6;
+   */
+  takenBy: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.DnsTunnelRecord.
+ * Use `create(DnsTunnelRecordSchema)` to create a new message.
+ */
+export const DnsTunnelRecordSchema: GenMessage<DnsTunnelRecord> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_profile, 33);
+
+/**
  * Profiles screen (protocol presets) and the placement of a profile on nodes (inbounds).
  *
  * A profile is protocol + name + settings. The settings are a JSON document whose shape belongs to the
@@ -1268,6 +1438,20 @@ export const ProfileService: GenService<{
     methodKind: "unary";
     input: typeof TwinProfileRequestSchema;
     output: typeof TwinProfileResponseSchema;
+  },
+  /**
+   * The two DNS records the owner adds at the registrar so that the zone of a DNS tunnel inbound (protocol "dnstunnel", experimental)
+   * is answered by its node: the zone's NS record and the A record of the name server. With check = true the public DNS is asked
+   * what it holds now, and each record gets a state (see DnsTunnelRecord) and the answer a verdict; the lookups are made by the
+   * panel, from the panel, through public resolvers, and change nothing. A read: any signed-in admin. INVALID_ARGUMENT
+   * "not_dnstunnel" for an inbound of another protocol; NOT_FOUND for an unknown inbound.
+   *
+   * @generated from rpc mistgate.admin.v1.ProfileService.GetDnsTunnelRecords
+   */
+  getDnsTunnelRecords: {
+    methodKind: "unary";
+    input: typeof GetDnsTunnelRecordsRequestSchema;
+    output: typeof GetDnsTunnelRecordsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_mistgate_admin_v1_profile, 0);

@@ -146,6 +146,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.ProfileServiceDeleteInboundProcedure:          levelOwner,
 	adminv1connect.ProfileServiceRemoveProfileFromNodesProcedure: levelOwner, // DeleteInbound for a list, and DeleteProfile after it
 	adminv1connect.ProfileServiceTwinProfileProcedure:            levelOwner, // CreateProfile + CreateInbound + UpdateGroup in one
+	adminv1connect.ProfileServiceGetDnsTunnelRecordsProcedure:    levelRead,  // the records of a zone, and with check the public DNS's answers about them: no secret, no change
 
 	adminv1connect.GroupServiceListGroupsProcedure:  levelRead,
 	adminv1connect.GroupServiceCreateGroupProcedure: levelWrite,
