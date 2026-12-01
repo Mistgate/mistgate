@@ -21,7 +21,7 @@ import (
 
 // previewService is the admin service over the rig's database with the DNS module, whose instance default preset is the built-in one
 // named (the people of the rig have no other).
-func (r *templateRig) previewService(t *testing.T, preset string) *subs.Service {
+func (r *rig) previewService(t *testing.T, preset string) *subs.Service {
 	t.Helper()
 	d := dns.New(r.st)
 	if err := d.SetDefaultPresetID(r.ctx, preset); err != nil {
@@ -35,7 +35,7 @@ func (r *templateRig) previewService(t *testing.T, preset string) *subs.Service 
 
 const plainPreset, splitPreset = "dns_builtin_standard", "dns_builtin_ru_split"
 
-func (r *templateRig) preview(t *testing.T, svc *subs.Service, user, text string, groups ...string) (*adminv1.PreviewMihomoTemplateResponse, error) {
+func (r *rig) preview(t *testing.T, svc *subs.Service, user, text string, groups ...string) (*adminv1.PreviewMihomoTemplateResponse, error) {
 	t.Helper()
 	resp, err := svc.PreviewMihomoTemplate(r.ctx, connect.NewRequest(&adminv1.PreviewMihomoTemplateRequest{UserId: user, Yaml: text, GroupIds: groups}))
 	if err != nil {

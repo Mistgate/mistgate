@@ -324,7 +324,7 @@ export function NodeList({
             <span className={cx(numCell, upCell)}>
               <Scramble once value={n.uptimeS > 0 ? fmt.duration(n.uptimeS) : "—"} />
             </span>
-            {order ? order.arrows(n, i) : <Icon name="chevronRight" size={16} className="block flex-none text-muted transition-[transform,color] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-fg rtl:group-hover:-translate-x-0.5" />}
+            {order ? order.arrows(n, i, "@max-[600px]/fzt:col-start-3 @max-[600px]/fzt:row-[1/span_2]") : <Icon name="chevronRight" size={16} className="block flex-none text-muted transition-[transform,color] duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-fg rtl:group-hover:-translate-x-0.5" />}
             <NodeNote node={n} ordering={!!order} />
             {/* last, so it lies over what is not a control of its own (the row is one big target) */}
             {!order && (

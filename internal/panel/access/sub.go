@@ -380,6 +380,39 @@ func compareSubscriptionInbounds(a, b store.AccessInboundFull) int {
 	return strings.Compare(a.Inbound.ID, b.Inbound.ID)
 }
 
+// subscriptionRanks puts unlisted IDs (rank zero) after every saved ID.
+func subscriptionRanks(order []string) map[string]int {
+	if len(order) == 0 {
+		return nil
+	}
+	ranks := make(map[string]int, len(order))
+	for i, id := range order {
+		ranks[id] = i - len(order)
+	}
+	return ranks
+}
+
+func sortSubscriptionInbounds(inbounds []store.AccessInboundFull, nodeOrder, profileOrder []string) {
+	if len(inbounds) < 2 {
+		return
+	}
+	compare := compareSubscriptionInbounds
+	if len(nodeOrder) > 0 || len(profileOrder) > 0 {
+		nodes, profiles := subscriptionRanks(nodeOrder), subscriptionRanks(profileOrder)
+		compare = func(a, b store.AccessInboundFull) int {
+			if a.Node.ID != b.Node.ID {
+				if c := cmp.Compare(nodes[a.Node.ID], nodes[b.Node.ID]); c != 0 {
+					return c
+				}
+			} else if c := cmp.Compare(profiles[a.Profile.ID], profiles[b.Profile.ID]); c != 0 {
+				return c
+			}
+			return compareSubscriptionInbounds(a, b)
+		}
+	}
+	slices.SortStableFunc(inbounds, compare)
+}
+
 // subView builds the view of one user; touch is an app's fetch: it makes the request's device and its credentials and
 // records the fetch on the device. The page and the preview (touch false) write nothing.
 func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, opt SubOptions) (SubView, error) {
@@ -410,20 +443,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	for i, f := range data.Inbounds {
 		made[f.Inbound.ID] = i
 	}
-	compare := compareSubscriptionInbounds
-	if len(data.NodeOrder) > 0 && len(data.Inbounds) > 1 {
-		rank := make(map[string]int, len(data.NodeOrder))
-		for i, id := range data.NodeOrder {
-			rank[id] = i - len(data.NodeOrder) // unlisted nodes rank 0, after every saved node
-		}
-		compare = func(a, b store.AccessInboundFull) int {
-			if c := cmp.Compare(rank[a.Node.ID], rank[b.Node.ID]); c != 0 {
-				return c
-			}
-			return compareSubscriptionInbounds(a, b)
-		}
-	}
-	slices.SortStableFunc(data.Inbounds, compare)
+	sortSubscriptionInbounds(data.Inbounds, data.NodeOrder, data.ProfileOrder)
 	liveByNode := make(map[string]store.NodeLiveRow, len(data.LiveNodes))
 	for _, live := range data.LiveNodes {
 		liveByNode[live.NodeID] = live

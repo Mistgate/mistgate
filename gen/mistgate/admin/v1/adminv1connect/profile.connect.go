@@ -39,6 +39,9 @@ const (
 	// ProfileServiceListProfilesProcedure is the fully-qualified name of the ProfileService's
 	// ListProfiles RPC.
 	ProfileServiceListProfilesProcedure = "/mistgate.admin.v1.ProfileService/ListProfiles"
+	// ProfileServiceSetProfileOrderProcedure is the fully-qualified name of the ProfileService's
+	// SetProfileOrder RPC.
+	ProfileServiceSetProfileOrderProcedure = "/mistgate.admin.v1.ProfileService/SetProfileOrder"
 	// ProfileServiceGetProfileProcedure is the fully-qualified name of the ProfileService's GetProfile
 	// RPC.
 	ProfileServiceGetProfileProcedure = "/mistgate.admin.v1.ProfileService/GetProfile"
@@ -77,6 +80,7 @@ type ProfileServiceClient interface {
 	// caches it.
 	ListProtocols(context.Context, *connect.Request[v1.ListProtocolsRequest]) (*connect.Response[v1.ListProtocolsResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	SetProfileOrder(context.Context, *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error)
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
 	// Validates, stores, returns the profile. Settings missing from settings_json take the plugin default
 	// (including generated secrets).
@@ -130,6 +134,12 @@ func NewProfileServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+ProfileServiceListProfilesProcedure,
 			connect.WithSchema(profileServiceMethods.ByName("ListProfiles")),
+			connect.WithClientOptions(opts...),
+		),
+		setProfileOrder: connect.NewClient[v1.SetProfileOrderRequest, v1.SetProfileOrderResponse](
+			httpClient,
+			baseURL+ProfileServiceSetProfileOrderProcedure,
+			connect.WithSchema(profileServiceMethods.ByName("SetProfileOrder")),
 			connect.WithClientOptions(opts...),
 		),
 		getProfile: connect.NewClient[v1.GetProfileRequest, v1.GetProfileResponse](
@@ -199,6 +209,7 @@ func NewProfileServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 type profileServiceClient struct {
 	listProtocols          *connect.Client[v1.ListProtocolsRequest, v1.ListProtocolsResponse]
 	listProfiles           *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	setProfileOrder        *connect.Client[v1.SetProfileOrderRequest, v1.SetProfileOrderResponse]
 	getProfile             *connect.Client[v1.GetProfileRequest, v1.GetProfileResponse]
 	createProfile          *connect.Client[v1.CreateProfileRequest, v1.CreateProfileResponse]
 	updateProfile          *connect.Client[v1.UpdateProfileRequest, v1.UpdateProfileResponse]
@@ -219,6 +230,11 @@ func (c *profileServiceClient) ListProtocols(ctx context.Context, req *connect.R
 // ListProfiles calls mistgate.admin.v1.ProfileService.ListProfiles.
 func (c *profileServiceClient) ListProfiles(ctx context.Context, req *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
 	return c.listProfiles.CallUnary(ctx, req)
+}
+
+// SetProfileOrder calls mistgate.admin.v1.ProfileService.SetProfileOrder.
+func (c *profileServiceClient) SetProfileOrder(ctx context.Context, req *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error) {
+	return c.setProfileOrder.CallUnary(ctx, req)
 }
 
 // GetProfile calls mistgate.admin.v1.ProfileService.GetProfile.
@@ -277,6 +293,7 @@ type ProfileServiceHandler interface {
 	// caches it.
 	ListProtocols(context.Context, *connect.Request[v1.ListProtocolsRequest]) (*connect.Response[v1.ListProtocolsResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	SetProfileOrder(context.Context, *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error)
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
 	// Validates, stores, returns the profile. Settings missing from settings_json take the plugin default
 	// (including generated secrets).
@@ -326,6 +343,12 @@ func NewProfileServiceHandler(svc ProfileServiceHandler, opts ...connect.Handler
 		ProfileServiceListProfilesProcedure,
 		svc.ListProfiles,
 		connect.WithSchema(profileServiceMethods.ByName("ListProfiles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	profileServiceSetProfileOrderHandler := connect.NewUnaryHandler(
+		ProfileServiceSetProfileOrderProcedure,
+		svc.SetProfileOrder,
+		connect.WithSchema(profileServiceMethods.ByName("SetProfileOrder")),
 		connect.WithHandlerOptions(opts...),
 	)
 	profileServiceGetProfileHandler := connect.NewUnaryHandler(
@@ -394,6 +417,8 @@ func NewProfileServiceHandler(svc ProfileServiceHandler, opts ...connect.Handler
 			profileServiceListProtocolsHandler.ServeHTTP(w, r)
 		case ProfileServiceListProfilesProcedure:
 			profileServiceListProfilesHandler.ServeHTTP(w, r)
+		case ProfileServiceSetProfileOrderProcedure:
+			profileServiceSetProfileOrderHandler.ServeHTTP(w, r)
 		case ProfileServiceGetProfileProcedure:
 			profileServiceGetProfileHandler.ServeHTTP(w, r)
 		case ProfileServiceCreateProfileProcedure:
@@ -429,6 +454,10 @@ func (UnimplementedProfileServiceHandler) ListProtocols(context.Context, *connec
 
 func (UnimplementedProfileServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProfileService.ListProfiles is not implemented"))
+}
+
+func (UnimplementedProfileServiceHandler) SetProfileOrder(context.Context, *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProfileService.SetProfileOrder is not implemented"))
 }
 
 func (UnimplementedProfileServiceHandler) GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error) {

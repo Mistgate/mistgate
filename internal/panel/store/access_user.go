@@ -936,10 +936,11 @@ type SubscriptionData struct {
 	LinkMode string
 	Blocked  bool
 	// Groups are the person's groups, the main one first; read for an active user only.
-	Groups    AccessGroups
-	Inbounds  []AccessInboundFull
-	NodeOrder []string // saved fleet order; empty means the default subscription order
-	LiveNodes []NodeLiveRow
+	Groups       AccessGroups
+	Inbounds     []AccessInboundFull
+	NodeOrder    []string // saved fleet order; empty means automatic ordering
+	ProfileOrder []string // saved order within each node; empty means automatic ordering
+	LiveNodes    []NodeLiveRow
 	// Relays are the relays that are switched on, with both ends (a person's twin servers follow them, access.relayUsable); read
 	// for an active user only.
 	Relays []RelayLink
@@ -949,11 +950,11 @@ type SubscriptionData struct {
 
 type subscriptionTraffic struct{ Up, Down uint64 }
 
-type subscriptionSettings struct{ mode, nodeOrder string }
+type subscriptionSettings struct{ mode, nodeOrder, profileOrder string }
 
 func scanSubscriptionSettings(r rowScanner) (subscriptionSettings, error) {
 	var s subscriptionSettings
-	err := r.Scan(&s.mode, &s.nodeOrder)
+	err := r.Scan(&s.mode, &s.nodeOrder, &s.profileOrder)
 	return s, err
 }
 
@@ -1160,7 +1161,8 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 			FROM device_credential c JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
 			WHERE c.user_id = ? AND c.protocol IN ('mtproto', 'trusttunnel') AND c.revoked_at IS NULL`, userID)
 	r.add(oneRow(&settings, scanSubscriptionSettings), `SELECT coalesce((SELECT v FROM setting WHERE k = ?), '') AS mode,
-		coalesce((SELECT v FROM setting WHERE k = ?), '') AS node_order`, SettingLinkDeviceLimit, nodeOrderKey)
+		coalesce((SELECT v FROM setting WHERE k = ?), '') AS node_order,
+		coalesce((SELECT v FROM setting WHERE k = ?), '') AS profile_order`, SettingLinkDeviceLimit, nodeOrderKey, profileOrderKey)
 	if len(hwidHash) > 0 {
 		r.add(oneRow(&blocked, scanCount), `SELECT count(*) AS n FROM device WHERE user_id = ? AND hwid_hash = ? AND blocked_at IS NOT NULL`, userID, hwidHash)
 	}
@@ -1189,7 +1191,11 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	if err := r.run(ctx, a.s); err != nil {
 		return SubscriptionData{}, err
 	}
-	nodeOrder, err := decodeNodeOrder(settings.nodeOrder)
+	nodeOrder, err := decodeIDOrder(settings.nodeOrder)
+	if err != nil {
+		return SubscriptionData{}, err
+	}
+	profileOrder, err := decodeIDOrder(settings.profileOrder)
 	if err != nil {
 		return SubscriptionData{}, err
 	}
@@ -1204,7 +1210,7 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 		}
 	}
 	out := SubscriptionData{Up: traffic.Up, Down: traffic.Down, Devices: devices, AWG: awgDevices,
-		Inbounds: inbounds, NodeOrder: nodeOrder, LiveNodes: liveNodes, Relays: relays, Device: snapshot.Device, DeviceCreds: snapshot.Creds,
+		Inbounds: inbounds, NodeOrder: nodeOrder, ProfileOrder: profileOrder, LiveNodes: liveNodes, Relays: relays, Device: snapshot.Device, DeviceCreds: snapshot.Creds,
 		TelegramCred: telegram, TrustTunnelCred: trustTunnel,
 		LinkMode: LinkModeOf(settings.mode), Blocked: blocked > 0}
 	if len(online) > 0 {

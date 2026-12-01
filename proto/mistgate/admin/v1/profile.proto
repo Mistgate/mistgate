@@ -28,6 +28,7 @@ service ProfileService {
   // caches it.
   rpc ListProtocols(ListProtocolsRequest) returns (ListProtocolsResponse);
   rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse);
+  rpc SetProfileOrder(SetProfileOrderRequest) returns (SetProfileOrderResponse);
   rpc GetProfile(GetProfileRequest) returns (GetProfileResponse);
   // Validates, stores, returns the profile. Settings missing from settings_json take the plugin default
   // (including generated secrets).
@@ -120,7 +121,18 @@ message ListProfilesRequest {}
 
 message ListProfilesResponse {
   repeated ProfileSummary profiles = 1;
+  // The last saved order, including IDs since deleted. Empty means automatic ordering.
+  repeated string saved_profile_order = 2;
 }
+
+message SetProfileOrderRequest {
+  // Exact saved snapshot returned by ListProfiles, not the current display order.
+  repeated string previous_profile_ids = 1;
+  // Every current profile ID in the desired order, or empty to reset to automatic.
+  repeated string profile_ids = 2;
+}
+
+message SetProfileOrderResponse {}
 
 message GetProfileRequest {
   string profile_id = 1;

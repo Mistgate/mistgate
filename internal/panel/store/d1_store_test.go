@@ -961,6 +961,10 @@ func TestD1NodeOrder(t *testing.T) {
 	exerciseNodeOrder(t, openD1Store(t))
 }
 
+func TestD1ProfileOrder(t *testing.T) {
+	exerciseProfileOrder(t, openD1Store(t))
+}
+
 func openD1Store(t *testing.T) *Store {
 	t.Helper()
 	binding := js.Global().Get("__d1")
