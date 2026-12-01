@@ -190,7 +190,8 @@ func TestMistgateIPv6EndpointHasNoBrackets(t *testing.T) {
 }
 
 // An exit that gives the client no IPv6 (RenderInput.NoIPv6Egress): no format has a tunnel IPv6 address, and everything else of
-// them, allowed_ips included (both ranges, so the client's IPv6 cannot go around the tunnel), stays what it was.
+// them, allowed_ips included (both ranges, so the client's IPv6 cannot go around the tunnel), stays what it was. Mihomo is the
+// exception: it loses the IPv6 range too (issue #74).
 func TestWithoutIPv6Egress(t *testing.T) {
 	render := func(format plugin.ClientFormat, noV6 bool) string {
 		t.Helper()
@@ -237,10 +238,12 @@ func TestWithoutIPv6Egress(t *testing.T) {
 	if !strings.Contains(mWith, "ipv6:") || strings.Contains(mWithout, "ipv6:") {
 		t.Errorf("Mihomo ipv6 key: with=%v without=%v", strings.Contains(mWith, "ipv6:"), strings.Contains(mWithout, "ipv6:"))
 	}
-	if !strings.Contains(mWithout, "::/0") {
-		t.Errorf("Mihomo allowed-ips lost ::/0:\n%s", mWithout)
+	// Issue #74: without an address Mihomo gets no IPv6 route either. Its WireGuard outbound is not a system tunnel, so nothing
+	// can go around it; with ::/0 and no address it sent IPv6 into a tunnel that cannot carry it and waited for timeouts.
+	if strings.Contains(mWithout, "::/0") || !strings.Contains(mWith, "::/0") {
+		t.Errorf("Mihomo allowed-ips ::/0: with=%v without=%v", strings.Contains(mWith, "::/0"), strings.Contains(mWithout, "::/0"))
 	}
-	if a, b := stripLine(mWith, "ipv6:"), mWithout; a != b {
+	if a, b := stripLine(stripLine(mWith, "ipv6:"), `- "::/0"`), mWithout; a != b {
 		t.Errorf("something else changed in the Mihomo proxy:\n%s\n%s", a, b)
 	}
 	// Mistgate: no address_v6, the rest equal, both ranges.
