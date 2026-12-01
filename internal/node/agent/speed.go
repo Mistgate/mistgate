@@ -140,7 +140,11 @@ func (a *Agent) speedTest(s *session, u *pb.UdpSend) {
 		reply(&pb.CommandResult{Ok: true, Params: map[string]string{"port": strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)}})
 		return
 	}
-	defer a.speed.release()
+	// the run frees the node before it answers: a panel that starts the next test as soon as it has this answer must not find
+	// the node busy
+	free := sync.OnceFunc(a.speed.release)
+	defer free()
+	answer := func(res *pb.CommandResult) { free(); reply(res) }
 	ctx, cancel := context.WithTimeout(s.ctx, limit)
 	defer cancel()
 	resolve := a.speed.resolve
@@ -149,7 +153,7 @@ func (a *Agent) speedTest(s *session, u *pb.UdpSend) {
 	}
 	ip, err := resolve(ctx, r.Host)
 	if err != nil {
-		reply(&pb.CommandResult{Error: speedError(err)})
+		answer(&pb.CommandResult{Error: speedError(err)})
 		return
 	}
 	res, err := runSpeed(ctx, net.JoinHostPort(ip.String(), strconv.Itoa(int(r.Port))), r.Token, r.Direction == "down", int64(r.Mb)<<20)
@@ -157,10 +161,10 @@ func (a *Agent) speedTest(s *session, u *pb.UdpSend) {
 		return
 	}
 	if err != nil {
-		reply(&pb.CommandResult{Error: speedError(err)})
+		answer(&pb.CommandResult{Error: speedError(err)})
 		return
 	}
-	reply(&pb.CommandResult{Ok: true, Params: map[string]string{
+	answer(&pb.CommandResult{Ok: true, Params: map[string]string{
 		"mbit_s":        strconv.FormatFloat(res.mbit(), 'f', 1, 64),
 		"connect_ms":    strconv.FormatInt(res.connect.Milliseconds(), 10),
 		"first_byte_ms": strconv.FormatInt(res.firstByte.Milliseconds(), 10),

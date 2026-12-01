@@ -242,17 +242,25 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 	fmt.Fprintf(&b, "\tchain isolate {\n\t\ttype filter hook forward priority filter; policy accept;\n\t\tiifname %s oifname %s drop\n\t}\n", wild, wild)
 	// "IPv6 for clients" off: reject (not drop) what a tunnel sends to the uplink over IPv6. icmpx maps to ICMPv6
 	// "communication administratively prohibited" for IPv6 packets. TCP gets its RST first.
+	//
+	// The two rejects live in a chain of their own that only IPv6 is sent to. The TCP reset must not stand in one rule with
+	// the family match: `nft list` prints "meta nfproto ipv6 meta l4proto tcp reject with tcp reset" without the family
+	// (issue #73), so anything on the host that saves the ruleset and loads it back (netfilter-persistent, a reload of
+	// nftables.service) would put a rule in the kernel that resets every IPv4 TCP connection of the tunnel too.
 	var noV6 strings.Builder
+	verdict := v6verdict
+	if v6verdict == v6Reject {
+		verdict = "jump nov6rej"
+	}
 	for _, t := range sorted {
 		if t.RejectV6 && t.Subnet6.IsValid() && !t.ViaWarp {
-			rule := fmt.Sprintf("\t\tiifname %q oifname != %s meta nfproto ipv6 ", t.Iface, wild)
-			if v6verdict == v6Reject {
-				fmt.Fprintf(&noV6, "%smeta l4proto tcp reject with tcp reset\n", rule)
-			}
-			fmt.Fprintf(&noV6, "%s%s\n", rule, v6verdict)
+			fmt.Fprintf(&noV6, "\t\tiifname %q oifname != %s meta nfproto ipv6 %s\n", t.Iface, wild, verdict)
 		}
 	}
 	if noV6.Len() > 0 {
+		if v6verdict == v6Reject {
+			fmt.Fprintf(&b, "\tchain nov6rej {\n\t\tmeta l4proto tcp reject with tcp reset\n\t\t%s\n\t}\n", v6Reject)
+		}
 		fmt.Fprintf(&b, "\tchain nov6 {\n\t\ttype filter hook forward priority filter; policy accept;\n%s\t}\n", noV6.String())
 	}
 	fmt.Fprintf(&b, "\tchain clamp {\n\t\ttype filter hook forward priority mangle; policy accept;\n"+

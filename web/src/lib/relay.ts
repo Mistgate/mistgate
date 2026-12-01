@@ -98,9 +98,31 @@ export const namesOf = (r: Pick<RelayMsg, "viaNodeName" | "exitNodeName" | "exit
   network: r.network,
 });
 
+/**
+ * The leg by address family: the family the relay is on now and the other one, each with the newest probe made over it. The last
+ * check's leg stands for the family in use and other_leg for the other, unless the stage names its family itself (a check made
+ * before the owner changed the family).
+ */
+export function legFamilies(r: Pick<RelayMsg, "check" | "otherLeg"> & { activeLeg?: string }): { cur: "4" | "6"; other: "4" | "6"; curStage?: Stage; otherStage?: Stage } {
+  const cur = r.activeLeg === "6" ? "6" : "4";
+  const other = cur === "6" ? "4" : "6";
+  const known = [
+    { s: r.check?.leg, f: cur },
+    { s: r.otherLeg, f: other },
+  ].flatMap(({ s, f }) => (s?.status ? [{ s, f: s.family || f }] : []));
+  const of = (f: string) => known.filter((x) => x.f === f).sort((a, b) => b.s.atUnix - a.s.atUnix)[0]?.s;
+  return { cur, other, curStage: of(cur), otherStage: of(other) };
+}
+
+/** The leg fails over the family in use and passes over the other: the owner is told to change the family. */
+export function otherLegPasses(r: Parameters<typeof legFamilies>[0]): boolean {
+  const f = legFamilies(r);
+  return f.curStage?.status === "fail" && f.otherStage?.status === "ok";
+}
+
 // Codes of a failed stage with a sentence of their own; the rest ("refused", "timeout", "no_route", "failed", a new one) read
 // as the stage's plain reason.
-const ownWords = ["node_offline", "exit_offline", "agent_too_old", "no_sender", "same_host", "busy", "unverifiable", "spec", "apply_failed", "apply_timeout", "switched_off"] as const;
+const ownWords = ["node_offline", "exit_offline", "agent_too_old", "no_sender", "same_host", "busy", "unverifiable", "spec", "apply_failed", "apply_timeout", "switched_off", "no_ipv6_address"] as const;
 
 /**
  * A failed stage in words: "msk1 cannot reach de1 on 443/tcp" (leg), "8443/tcp on msk1 is not reachable from outside" (path),
@@ -134,10 +156,22 @@ export function checkReason(t: T, r: Pick<RelayMsg, "check" | "viaNodeName" | "e
   return why;
 }
 
-/** What the entry's agent reported when it could not install the forward ("forward_drop", "resolve: …", "refused: …"). */
+/**
+ * What the entry's agent reported when it could not install the forward ("forward_drop", "resolve: …", "refused: …"), or why the
+ * panel did not send it one ("agent_old", "no_ipv6_address": an IPv6 leg).
+ */
 export function agentError(t: T, lastError: string, n: Pick<RelayNames, "entry" | "exit">): string {
   const head = lastError.split(":")[0]!.trim();
-  const key = ({ forward_drop: "relay.err.forward_drop", resolve: "relay.err.resolve", refused: "relay.err.refused", unsupported_host: "relay.err.unsupported_host" } as const)[head];
+  const key = (
+    {
+      forward_drop: "relay.err.forward_drop",
+      resolve: "relay.err.resolve",
+      refused: "relay.err.refused",
+      unsupported_host: "relay.err.unsupported_host",
+      agent_old: "relay.err.agent_old",
+      no_ipv6_address: "relay.err.no_ipv6_address",
+    } as const
+  )[head];
   return t(key ?? "relay.err.other", n);
 }
 

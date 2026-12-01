@@ -66,7 +66,7 @@ func (s *Service) controlRelayOnce(ctx context.Context, l store.RelayLink, entry
 	c, _ := l.Check()
 	port := entry.BridgeEndpointPort()
 	reach := c.ReverseReach
-	if !c.ReverseReachOK(now, port) && reach.Status == "ok" {
+	if !c.ReverseReachOK(now, port, l.ActiveFamily()) && reach.Status == "ok" {
 		reach = store.RelayStage{} // passed, but for another endpoint or too long ago: not evidence
 	}
 	in := store.RelayModeInput{

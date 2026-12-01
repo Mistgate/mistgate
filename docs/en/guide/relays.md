@@ -5,7 +5,7 @@ description: When a relay helps people whose network blocks a node abroad, what 
 
 A **relay** is a port on one node, the **entry**, that passes the encrypted traffic of a server on another node, the **exit**, on to it unchanged. People whose network blocks the exit's address connect to the entry instead; the entry hands their bytes to the exit, and the exit does everything else. Nothing is decrypted on the way: the session still runs from the person's phone to the exit.
 
-The entry node forwards with the kernel (one `nftables` table of its own, `mistgate_relay`, with a DNAT rule per relay), so it costs almost no CPU or memory. It holds no keys of the relayed server.
+The entry node forwards with the kernel (one `nftables` table of its own, `mistgate_relay`, with a DNAT rule per relay), so it costs almost no CPU or memory. It holds no keys of the relayed server. The exception is a relay whose leg is set to IPv6 (see “Address family of the leg” below): the kernel cannot rewrite a packet from one family into the other, so the entry carries it in userspace, like the bridge.
 
 ## When it helps
 
@@ -38,7 +38,7 @@ A relay in a country with censorship is under that country's law: its hoster may
 
 People then have both the node's own server and the one through the entry. To give them only the one through the entry, turn the server off under **In subscriptions** in **Direct** on the exit node's **Ways in** tab (see [Nodes](nodes.md#direct)): it keeps running for the relay.
 
-Accounting stays on the exit: traffic, quotas, speed limits, devices and [torrent protection](torrent-protection.md) work per person as before. The exit sees the entry's address instead of the person's. The traffic crosses the entry twice (from people and to the exit), so the entry's own traffic limit and load count both, and the latency is the person to the entry plus the entry to the exit. MTU does not change.
+Accounting stays on the exit: traffic, quotas, speed limits, devices and [torrent protection](torrent-protection.md) work per person as before. The exit sees the entry's address instead of the person's. The traffic crosses the entry twice (from people and to the exit), so the entry's own traffic limit and load count both, and the latency is the person to the entry plus the entry to the exit. MTU does not change for a kernel forward; an IPv6 leg carried in userspace re-sends each UDP datagram over the other family, so a smaller MTU on that hop shows up as loss until the client's QUIC adapts.
 
 ## Add a relay
 
@@ -149,7 +149,30 @@ An AmneziaWG server is not in link lists (URI): that format cannot carry it.
 | A server whose Let's Encrypt certificate is issued for the node's IP address | Apps would reject that address on the entry. | Use a certificate for a name, or a self-signed one with a pin. |
 | A server with a port-hopping range | A relay passes one port. | The twin uses that one port: port hopping does not work through a relay. |
 
-A relay works over **IPv4** only: the entry's forward uses IPv4 on both sides. If the entry's name has an `AAAA` record and an app picks the IPv6 address, it does not connect. Keep only an `A` record for that name, or give the node its address instead of the name.
+## Address family of the leg
+
+People always reach the entry the way they do today. Only the hop from the entry to the exit can change its family: **Address family…** in the relay row's **⋯** menu (or `leg` in the `relay` MCP tool) sets it to **Auto**, **IPv4** or **IPv6**.
+
+- **Auto** (the default) is IPv4 for now. The panel does not move a leg to the other family by itself yet: to use IPv6, choose it.
+- **IPv4** is the kernel forward described above, and it uses IPv4 on both sides. If the entry's name has an `AAAA` record and an app picks the IPv6 address, it does not connect: keep only an `A` record for that name, or give the node its address instead of the name.
+- **IPv6** takes the exit's IPv6 address: its **IPv6 entry** when that is on (it passed a check from outside), else the first stable address the doctor names for its uplink. The leg check proves that this entry reaches that address and the server's own port. When the exit names no such address, the check fails with `no_ipv6_address`, nothing is installed and the relay row says why.
+- The exit needs nothing: its servers already listen on every interface, so its own IPv4 still carries people to the internet. The entry needs a working IPv6 uplink. A relay that may go the direct way (the method **Auto** or **Forwarding only**, and every UDP relay) needs an entry agent that lists `relay-forward/2`; an older one is refused the IPv6 leg (update it on **Updates**). A TCP relay with the method **Bridge only** needs no agent update: the bridge's site already listens on both families.
+
+Under the three buttons the editor shows the leg over each family, one line for IPv4 and one for IPv6: “passes”, “does not pass” with the reason, “no data” for a family that was never probed, or “no address” when the exit has no address of that family. The line of the family in use comes from the relay's last check. **Check** on the other line probes the leg over the family the relay is not on (`relay_check` with `other_leg=true` in MCP) and changes nothing in the relay. A pinned family is named in the relay row (“leg over IPv4, pinned” or “leg over IPv4 does not pass”). When the leg fails over the family in use and passes over the other, the row and the editor say so, and the editor offers **Switch to IPv6** (or IPv4). To probe one family between any two nodes, give `path_probe` a `family` of `4` or `6`: it probes the target's address of that family (for `6`, the address an IPv6 leg uses) and names the family in its answer.
+
+### Limits of an IPv6 leg
+
+The kernel cannot rewrite a packet from IPv4 to IPv6, so the entry carries an IPv6 leg in userspace: its agent listens on the port on both families, opens a connection to the exit for each connection of a person (one session per client address for UDP) and passes the bytes on unchanged. Compared with the kernel forward:
+
+- A restart or an update of the entry's agent cuts the connections the leg carries; apps reconnect by themselves. A kernel forward survives both.
+- There are ceilings. On one node the leg takes at most a quarter of the agent's memory limit (`GOMEMLIMIT`): half of it for TCP connections at about 64 KiB each and half for UDP sessions at about 16 KiB each, never more than 8192 of either and never fewer than 512. The agent writes the numbers it chose to its journal when it starts (`relay_forward_ceilings`). One relay port holds at most 4096 of each (or the node's number, when that is smaller), and one client address (an IPv6 /64) at most an eighth of the port's smaller ceiling, between 64 and 512: 512 is enough for a mobile operator's NAT with many people behind one address and leaves the port to others; on a very small node, where an eighth would be under 64, one address may take more than an eighth so that one person's app still fits. Past a ceiling a new TCP connection is closed at once. An app without multiplexing opens many connections, so a busy relay reaches the port's ceiling sooner than its number of people suggests.
+- Every byte goes through the agent, which costs the entry CPU and memory that the kernel forward does not. The traffic still crosses the entry twice, so its traffic limit and load count both directions.
+- A TCP connection that moves nothing either way for 10 minutes is closed; the servers behind a relay keep an idle tunnel for 5 minutes, so a live tunnel is never cut. When one side ends its sending, the other side still gets everything that is left.
+- A UDP session is established once the exit answered and the client sent again (the handshake of QUIC and of AmneziaWG). Until then it lives 30 seconds after its client's last datagram and 2 minutes at most; an established one lives 2 minutes without a datagram. When the table is full, the oldest session that is not established gives way to a new client; with none, an established session that exchanged nothing for more than a minute gives way (the longest keepalive of a client is 30 seconds), else the new client waits. A forged address that the exit answers (a QUIC version negotiation) can still make a session look established: the limit per address and the table's size bound what such a stream holds. UDP replies leave from the entry address the client sent to, so an entry with several addresses works, and the listener takes both families: an app that picks the entry's `AAAA` record reaches it too.
+
+In the **reverse** way the same setting is the family of the hop the other way round: the exit dials the entry's bridge site at its address of that family, and the reverse reach check and its speed test probe that address. The bridge is one transport for a pair of nodes, so the relays of one entry and exit that may use it share one family: a change that would mix them is refused (`leg_conflict`; Auto counts as IPv4). To move such a pair to IPv6, set the method of all its relays but one to **Forwarding only**, set each relay to IPv6, then give them their method back.
+
+IPv6 is filtered too, and its block lists change: an IPv6 leg is not a way around every block, check it before people depend on it. The relay row shows the family in use (“leg over IPv6”), and the row's chain shows whether the hop passes.
 
 ## With MCP
 

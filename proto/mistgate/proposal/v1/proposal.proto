@@ -1,0 +1,205 @@
+syntax = "proto3";
+
+package mistgate.proposal.v1;
+
+import "mistgate/admin/v1/integrations.proto";
+
+// Proposals of the panel: a change the panel wants to make to something that works (move a silent port, pick another REALITY
+// target, switch a relay leg), the evidence for it, and what happens to people when it is made. A package of its own on
+// purpose, like mistgate.ownprobe.v1: adminv1 is linked into every Cloudflare Worker, and the handler is plugged in with
+// app.Config.ProposalAPI by the roles that serve the admin API, so the Workers that do not (link, public) carry none of this.
+//
+// A proposal is decided by the owner in the admin panel and executed by the panel's background job, never by the RPC: Accept
+// only moves the row from awaiting to applying. API tokens, the MCP, the assistant and scheduled tasks read (ListProposals,
+// GetAutomation) and decide nothing (internal/panel/auth policy_proposal.go). Choosing AUTO needs a fresh step-up.
+//
+// Refusals: NOT_FOUND (no such proposal), FAILED_PRECONDITION (already decided by another window or by the panel, an open
+// proposal blocks the revert, automation is closed for the protocol) and INVALID_ARGUMENT. No address of a server ever
+// appears in a value of this API.
+service ProposalService {
+  // Proposals, newest first. Read; tokens reach it directly.
+  rpc ListProposals(ListProposalsRequest) returns (ListProposalsResponse);
+  // awaiting -> applying, once, for the signed-in owner.
+  rpc AcceptProposal(AcceptProposalRequest) returns (AcceptProposalResponse);
+  // awaiting -> rejected for 24 hours; never=true also turns the kind off for this server.
+  rpc RejectProposal(RejectProposalRequest) returns (RejectProposalResponse);
+  // Makes the change that undoes an applied proposal, as a new proposal that applies at once.
+  rpc RevertProposal(RevertProposalRequest) returns (RevertProposalResponse);
+  // The modes in force and where the panel holds back. Read; tokens reach it directly.
+  rpc GetAutomation(GetAutomationRequest) returns (GetAutomationResponse);
+  // Sets or clears (mode UNSPECIFIED) the mode of one kind at one level. AUTO needs a step-up.
+  rpc SetAutomationMode(SetAutomationModeRequest) returns (SetAutomationModeResponse);
+}
+
+enum ProposalState {
+  PROPOSAL_STATE_UNSPECIFIED = 0;
+  // Waits for the owner.
+  PROPOSAL_STATE_AWAITING = 1;
+  // Accepted (by the owner or by the panel in AUTO); the panel is making the change.
+  PROPOSAL_STATE_APPLYING = 2;
+  PROPOSAL_STATE_APPLIED = 3;
+  // The owner said "not now" (retry_after_unix) or "never".
+  PROPOSAL_STATE_REJECTED = 4;
+  // Overtaken: the problem went away, the mode was turned off, another target was chosen, the owner changed it by hand.
+  PROPOSAL_STATE_STALE = 5;
+  PROPOSAL_STATE_FAILED = 6;
+}
+
+enum AutomationMode {
+  // When setting: remove the line of this level, so the level inherits. When reading: no line.
+  AUTOMATION_MODE_UNSPECIFIED = 0;
+  AUTOMATION_MODE_OFF = 1;
+  AUTOMATION_MODE_SUGGEST = 2;
+  AUTOMATION_MODE_AUTO = 3;
+}
+
+// One piece of evidence, as it was when the proposal was made.
+message Evidence {
+  // Who saw it: "probe", "own_probe", "node", "agent"...
+  string source = 1;
+  string verdict = 2;
+  // The name of the vantage, the node or the network. Untrusted data.
+  string by = 3;
+  int64 at_unix = 4 [jstype = JS_NUMBER];
+  uint32 count = 5;
+  map<string, string> params = 6;
+}
+
+message Proposal {
+  // "prp_..." opaque.
+  string id = 1;
+  // "port_move", "reality_target" or "relay_leg".
+  string kind = 2;
+  ProposalState state = 3;
+  string node_id = 4;
+  string node_name = 5;
+  // The inbound (or relay) the change is about.
+  string subject_id = 6;
+  string subject_name = 7;
+  string protocol = 8;
+  // Why the panel proposes: "silent_port", "target_failed", "leg_failed".
+  string reason = 9;
+  // What changes: "port". The from and to values are public only for the kinds that allow it (ports); empty otherwise.
+  string change_field = 10;
+  string from_value = 11;
+  string to_value = 12;
+  // What happens to people, frozen when the proposal was made: codes "people_on_refresh" {devices, hours}, "app_refetch"
+  // {minutes}, "old_port_kept" {hours, until}.
+  repeated mistgate.admin.v1.ApprovalFact facts = 13;
+  repeated Evidence why = 14;
+  // Accepted by the panel itself (mode AUTO).
+  bool by_panel = 15;
+  // The admin who decided; empty when the panel did.
+  string decided_by_name = 16;
+  int64 created_unix = 17 [jstype = JS_NUMBER];
+  int64 decided_unix = 18 [jstype = JS_NUMBER];
+  int64 applied_unix = 19 [jstype = JS_NUMBER];
+  // How it ended, as a code the SPA words itself: "resolved" {since}, "node_rejected" {port}, "mode_off", "replaced",
+  // "changed_meanwhile", "subject_gone", "exhausted", "node_offline", "interrupted".
+  string outcome_code = 20;
+  map<string, string> outcome_params = 21;
+  // REJECTED: the panel does not propose this again before.
+  int64 retry_after_unix = 22 [jstype = JS_NUMBER];
+  // The proposal this one undoes.
+  string reverts_id = 23;
+  // APPLIED and the kind can be undone.
+  bool revertible = 24;
+}
+
+message ListProposalsRequest {
+  string node_id = 1;
+  string kind = 2;
+  // Only AWAITING and APPLYING.
+  bool open_only = 3;
+  // Only these (the row of the events feed asks for the live state of its proposals).
+  repeated string ids = 4;
+  // 0 = 50, at most 200.
+  uint32 limit = 5;
+}
+
+message ListProposalsResponse {
+  repeated Proposal proposals = 1;
+  // How many wait for the owner, whatever the filter (the badge).
+  uint32 awaiting = 2;
+  int64 now_unix = 3 [jstype = JS_NUMBER];
+}
+
+message AcceptProposalRequest {
+  string id = 1;
+}
+
+message AcceptProposalResponse {
+  Proposal proposal = 1;
+}
+
+message RejectProposalRequest {
+  string id = 1;
+  // "Do not propose this again": the kind is turned off for this server until the owner returns it.
+  bool never = 2;
+}
+
+message RejectProposalResponse {
+  Proposal proposal = 1;
+}
+
+message RevertProposalRequest {
+  string id = 1;
+}
+
+message RevertProposalResponse {
+  Proposal proposal = 1;
+}
+
+// One line of the mode table: set at this level.
+message AutomationSetting {
+  string kind = 1;
+  // "panel", "node", "profile" or "server".
+  string scope = 2;
+  // "" for the panel.
+  string scope_id = 3;
+  AutomationMode mode = 4;
+  string set_by_name = 5;
+  int64 set_unix = 6 [jstype = JS_NUMBER];
+}
+
+// What is in force for one object, and why the panel is holding back if it is.
+message AutomationSubject {
+  string kind = 1;
+  string node_id = 2;
+  string subject_id = 3;
+  AutomationMode mode = 4;
+  // Where the mode comes from: "default", "panel", "node", "profile" or "server".
+  string source = 5;
+  // Not empty when AUTO is closed for the protocol: the reason ("amnezia_keys", "telegram_proxy", "trusttunnel").
+  string auto_closed = 6;
+  // "awaiting_confirm", "cooldown", "exhausted", "not_eligible", "no_target", "snoozed" or "off"; empty when nothing holds.
+  string hold = 7;
+  int64 hold_since_unix = 8 [jstype = JS_NUMBER];
+  int64 hold_until_unix = 9 [jstype = JS_NUMBER];
+  string proposal_id = 10;
+  map<string, string> hold_params = 11;
+}
+
+message GetAutomationRequest {
+  // "" = the panel's defaults and every override.
+  string node_id = 1;
+  string kind = 2;
+}
+
+message GetAutomationResponse {
+  repeated AutomationSetting settings = 1;
+  repeated AutomationSubject subjects = 2;
+  int64 now_unix = 3 [jstype = JS_NUMBER];
+}
+
+message SetAutomationModeRequest {
+  string kind = 1;
+  string scope = 2;
+  string scope_id = 3;
+  // UNSPECIFIED removes the line of this level.
+  AutomationMode mode = 4;
+}
+
+message SetAutomationModeResponse {
+  repeated AutomationSetting settings = 1;
+}

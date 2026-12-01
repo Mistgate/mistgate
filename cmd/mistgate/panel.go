@@ -17,6 +17,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/fleet"
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
@@ -78,6 +79,7 @@ func newPanel(st *store.Store, vlt *vault.Vault, authSvc *auth.Service, o panelO
 		},
 		DecoyDir: o.decoyDir, PanelAddr: o.panelAddr, DataDir: o.dataDir,
 		UpdateService: o.updateService, Title: o.title, HealthBlipWindow: healthBlipWindow, Ops: o.ops,
+		ProposalAPI: proposalrpc.Handler,
 	})
 	if err != nil {
 		return nil, err

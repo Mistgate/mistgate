@@ -27,10 +27,28 @@ type relayHost struct {
 	unsupported bool
 	err         error
 	calls       [][]hostctl.Forward
+	flushed     [][]uint16
+	flushErr    error
 	duringSet   func([]hostctl.Forward)
 }
 
 func (h *relayHost) RelaySupported() bool { return !h.unsupported }
+
+func (h *relayHost) FlushUDPConntrack(ports []uint16) error {
+	h.rmu.Lock()
+	defer h.rmu.Unlock()
+	h.flushed = append(h.flushed, append([]uint16(nil), ports...))
+	return h.flushErr
+}
+
+// takeFlushed is the port lists flushed since the last call.
+func (h *relayHost) takeFlushed() [][]uint16 {
+	h.rmu.Lock()
+	defer h.rmu.Unlock()
+	out := h.flushed
+	h.flushed = nil
+	return out
+}
 
 func (h *relayHost) SetRelays(_ context.Context, fs []hostctl.Forward) error {
 	h.rmu.Lock()
@@ -554,5 +572,150 @@ func TestRelaySnapshot(t *testing.T) {
 	m.relays = []plugin.RelayForward{{ID: "rly_a", Network: "tcp", Port: 8443, ToHost: "203.0.113.7", ToPort: 443}}
 	if got := m.snapshot().Relays; got == nil || len(got.Items) != 1 || got.Items[0].RelayId != "rly_a" || got.Items[0].ToPort != 443 {
 		t.Errorf("snapshot relays = %v", got)
+	}
+}
+
+// A forward whose exit is on another address family is not handed to the kernel: the agent carries the port in userspace, claims
+// it, opens host INPUT for both networks, and reports the counters of the forwarder.
+func TestRelaysOfTheOtherFamilyAreCarriedInUserspace(t *testing.T) {
+	l := newRelayLab(t)
+	l.a.relay.listenAddr = "127.0.0.1:0"
+	v6 := relay("rly_v6", "udp", 44443, "2001:db8::7", 443)
+	v6.ToFamily = "6"
+	v4 := relay("rly_v4", "tcp", 44444, "203.0.113.7", 443)
+	res := apply(t, l, withRelays(fullState(1), relays(v4, v6)))
+	got := results(res)
+	if r := got["rly_v6"]; r == nil || !r.Ok || r.ToIp != "2001:db8::7" {
+		t.Fatalf("the IPv6 forward: %+v", r)
+	}
+	if r := got["rly_v4"]; r == nil || !r.Ok {
+		t.Fatalf("the IPv4 forward: %+v", r)
+	}
+	if last := l.host.last(); len(last) != 1 || last[0].ID != "rly_v4" {
+		t.Fatalf("the kernel was given %+v, want only the IPv4 forward", last)
+	}
+	if _, ok := l.a.relayFwd.Counters()["rly_v6"]; !ok {
+		t.Fatalf("the userspace forward is not running: %v", l.a.relayFwd.Counters())
+	}
+	if _, ok := l.a.relay.fwdUDP[44443]; !ok {
+		t.Fatalf("udp 44443 needs host INPUT access, the agent has %v", l.a.relay.fwdUDP)
+	}
+
+	// A private address of the other family is refused like a private IPv4 one, and never installed.
+	bad := relay("rly_bad", "tcp", 44445, "fd00::1", 443)
+	bad.ToFamily = "6"
+	res = apply(t, l, withRelays(fullState(2), relays(bad)))
+	if r := results(res)["rly_bad"]; r == nil || r.Ok || !strings.Contains(r.Error, "not a public IPv6") {
+		t.Fatalf("a unique-local exit: %+v", r)
+	}
+
+	// Gone from the list: the port is given back.
+	apply(t, l, withRelays(fullState(3), nil))
+	if c := l.a.relayFwd.Counters(); len(c) != 0 {
+		t.Fatalf("forwards still running: %v", c)
+	}
+}
+
+// A relay that listens on its TCP port itself (a reverse listener, a forward carried in userspace) has the port released
+// before it binds: the node's own site on 443 gives it up. A DNAT forward takes its packets before any socket and needs no
+// release, and a UDP port is no site's.
+func TestRelaysThatListenTakeTheirTCPPortFirst(t *testing.T) {
+	l := newRelayLab(t)
+	got := l.a.listeningRelayTCPClaims(&model{relays: []plugin.RelayForward{
+		{ID: "rly_t4", Network: "tcp", Port: 9443, ToHost: "203.0.113.7", ToPort: 443},
+		{ID: "rly_t6", Network: "tcp", Port: 443, ToHost: "2001:db8::7", ToPort: 443, ToFamily: "6"},
+		{ID: "rly_u6", Network: "udp", Port: 8443, ToHost: "2001:db8::7", ToPort: 443, ToFamily: "6"},
+	}})
+	if !reflect.DeepEqual(got, map[uint16]string{443: "relay:rly_t6"}) {
+		t.Fatalf("claims before the relays start = %v, want 443 for the userspace TCP forward only", got)
+	}
+}
+
+// A UDP relay port that moves from the kernel's DNAT to the agent's socket has its connection tracking reset, or the flows
+// that were running would follow their old entries; a sweep that changes nothing resets nothing.
+func TestMovedUDPPortsHaveTheirFlowsReset(t *testing.T) {
+	l := newRelayLab(t)
+	l.a.relay.listenAddr = "127.0.0.1:0"
+	apply(t, l, withRelays(fullState(1), relays(relay("rly_u", "udp", 44443, "203.0.113.7", 443))))
+	l.host.takeFlushed() // the first install, after a start
+	l.sweep()
+	if f := l.host.takeFlushed(); len(f) != 0 {
+		t.Fatalf("a sweep that changed nothing reset %v", f)
+	}
+	moved := relay("rly_u", "udp", 44443, "2001:db8::7", 443)
+	moved.ToFamily = "6"
+	apply(t, l, withRelays(fullState(2), relays(moved)))
+	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}}) {
+		t.Fatalf("a port moved to userspace reset %v, want [[44443]]", f)
+	}
+}
+
+// A reset that failed is tried again until it succeeds, the old flows of the port would otherwise keep their way for as long
+// as they run; but not on every pass, since each try deletes the port's live flows too: after 30 s, then after a minute.
+func TestAFailedFlowResetIsRetried(t *testing.T) {
+	l := newRelayLab(t)
+	l.a.relay.listenAddr = "127.0.0.1:0"
+	apply(t, l, withRelays(fullState(1), relays(relay("rly_u", "udp", 44443, "203.0.113.7", 443))))
+	l.host.rmu.Lock()
+	l.host.flushErr = errors.New("netlink: operation not permitted")
+	l.host.rmu.Unlock()
+	l.host.takeFlushed()
+	moved := relay("rly_u", "udp", 44443, "2001:db8::7", 443)
+	moved.ToFamily = "6"
+	apply(t, l, withRelays(fullState(2), relays(moved))) // tried at once, and fails
+	l.sweep()                                            // too soon for another try
+	l.advance(relayFlushRetryMin + time.Second)
+	l.sweep() // tried again, and fails
+	l.advance(relayFlushRetryMin + time.Second)
+	l.sweep() // the pause doubled: too soon
+	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}, {44443}}) {
+		t.Fatalf("resets while failing = %v, want two, 30 s apart", f)
+	}
+	l.host.rmu.Lock()
+	l.host.flushErr = nil
+	l.host.rmu.Unlock()
+	l.advance(relayFlushRetryMin)
+	l.sweep()
+	l.advance(relayFlushRetryMax)
+	l.sweep()
+	if f := l.host.takeFlushed(); !reflect.DeepEqual(f, [][]uint16{{44443}}) {
+		t.Fatalf("resets after one succeeded = %v, want one", f)
+	}
+}
+
+// A FORWARD chain that drops makes the host take the relay table down: a forward carried in userspace, which needs no FORWARD,
+// works then, even before any table was installed since the start.
+func TestAUserspaceForwardWorksWhileForwardingIsDropped(t *testing.T) {
+	l := newRelayLab(t)
+	l.a.relay.listenAddr = "127.0.0.1:0"
+	l.host.setErr(fmt.Errorf("%w: the FORWARD policy drops", hostctl.ErrForwardDrop))
+	v6 := relay("rly_v6", "udp", 44443, "2001:db8::7", 443)
+	v6.ToFamily = "6"
+	got := results(apply(t, l, withRelays(fullState(1), relays(relay("rly_v4", "udp", 44444, "203.0.113.7", 443), v6))))
+	if r := got["rly_v6"]; r == nil || !r.Ok {
+		t.Fatalf("a userspace forward while FORWARD drops: %+v", r)
+	}
+	if r := got["rly_v4"]; r == nil || r.Ok || r.Error != "forward_drop" {
+		t.Fatalf("a DNAT forward while FORWARD drops: %+v", r)
+	}
+}
+
+// While the relay table cannot be replaced, the DNAT rule it held for a port stays and takes that port's packets: a forward
+// carried in userspace there is not reported as working. One on a port the table never held is.
+func TestAUserspaceForwardIsNotOKWhileTheOldDNATHoldsItsPort(t *testing.T) {
+	l := newRelayLab(t)
+	l.a.relay.listenAddr = "127.0.0.1:0"
+	apply(t, l, withRelays(fullState(1), relays(relay("rly_a", "udp", 44443, "203.0.113.7", 443))))
+	l.host.setErr(errors.New("nft: the table did not load"))
+	moved := relay("rly_a", "udp", 44443, "2001:db8::7", 443)
+	moved.ToFamily = "6"
+	fresh := relay("rly_b", "udp", 44444, "2001:db8::8", 443)
+	fresh.ToFamily = "6"
+	got := results(apply(t, l, withRelays(fullState(2), relays(moved, fresh))))
+	if r := got["rly_a"]; r == nil || r.Ok || r.Error != "relay_table" {
+		t.Fatalf("a forward on a port the old table holds: %+v", r)
+	}
+	if r := got["rly_b"]; r == nil || !r.Ok {
+		t.Fatalf("a forward on a free port: %+v", r)
 	}
 }

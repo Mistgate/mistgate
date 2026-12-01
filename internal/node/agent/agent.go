@@ -51,6 +51,7 @@ import (
 	"github.com/mistgate/mistgate/internal/node/nftmissing"
 	"github.com/mistgate/mistgate/internal/node/osupdate"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
+	"github.com/mistgate/mistgate/internal/node/relayfwd"
 	"github.com/mistgate/mistgate/internal/node/speedtest"
 	"github.com/mistgate/mistgate/internal/node/update"
 	"github.com/mistgate/mistgate/internal/sysstat"
@@ -276,8 +277,9 @@ type Agent struct {
 	tunUsed, warpRouted bool
 	torrentGuardErr     string
 	torrentGuardActive  bool
-	hostFirewallErr     string       // Last reported host-firewall sync failure; worker-owned.
-	relay               relayRuntime // relay forwards (relay.go); worker-owned
+	hostFirewallErr     string           // Last reported host-firewall sync failure; worker-owned.
+	relay               relayRuntime     // relay forwards (relay.go); worker-owned
+	relayFwd            *relayfwd.Server // forwards whose exit is on another address family
 	bridgeEntry         *nodebridge.Entry
 	hostEntry           *nodebridge.Entry // the subscription host's: the panel is its only exit (subhost.go)
 	hostMu              sync.Mutex        // sh
@@ -507,6 +509,8 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 	a.bridgeEntry.SetLogger(a.log.With("source", "bridge"))
 	a.hostEntry = nodebridge.NewEntry()
 	a.hostEntry.SetLogger(a.log.With("source", "sub-host"))
+	a.relayFwd = relayfwd.New()
+	a.relayFwd.SetLogger(a.log.With("source", "relayfwd"))
 	a.bridgeDialer = nodebridge.NewDialer(func() nodebridge.DialIdentity {
 		current := a.id.Load()
 		if current == nil || len(current.cert.Certificate) == 0 {
@@ -624,6 +628,9 @@ func (a *Agent) closeEngines() {
 		a.hostTeardown()
 		if a.hostEntry != nil {
 			a.hostEntry.Close()
+		}
+		if a.relayFwd != nil {
+			a.relayFwd.Close()
 		}
 		if a.bridgeDialer != nil {
 			a.bridgeDialer.Close()

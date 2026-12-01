@@ -706,6 +706,117 @@ button.wy-wn.ghost {
   color: var(--muted);
 }
 
+/* the silent-port finding of a server (the board's .nv-sub, .nv-sil): a quiet line under its row, or the card with the evidence;
+   .a is the whole address's card above the block, .q the one a probe disproved */
+.wy-sub {
+  padding: 0 24px 12px;
+  padding-inline-start: 68px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+  list-style: none;
+}
+.wy-sil {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0 24px 16px;
+  margin-inline-start: 68px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+  list-style: none;
+}
+.wy-sil.a {
+  margin-inline-start: 24px;
+}
+.wy-sil.q {
+  background: var(--step);
+}
+.wy-silh {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+}
+.wy-silh > svg {
+  margin-top: 2px;
+  color: var(--warning);
+}
+.wy-sil.q .wy-silh > svg {
+  color: var(--sec);
+}
+.wy-silh b {
+  display: block;
+  font-weight: 500;
+}
+.wy-silh span {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.wy-ev {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 36px;
+  padding: 4px 0;
+  border-top: 1px solid color-mix(in srgb, var(--warning) 18%, transparent);
+}
+.wy-ev:first-child {
+  border-top: 0;
+}
+.wy-sil.q .wy-ev {
+  border-color: var(--border);
+}
+.wy-ev .wy-gs {
+  min-width: 0;
+}
+.wy-ev b {
+  font-size: 13px;
+  font-weight: 400;
+}
+.wy-ev em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.wy-silf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.wy-silf > span:first-child {
+  font-size: 12px;
+  color: var(--sec);
+}
+.wy-rs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.wy-rs li {
+  position: relative;
+  padding-inline-start: 16px;
+}
+.wy-rs li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 /* the servers of a relay and the way it works: one row per server, the way and what was measured above */
 .wy-sv {
   margin: 0 24px;
@@ -1418,8 +1529,20 @@ button.wy-nm:hover b {
   .wy-po .nm b {
     white-space: normal;
   }
-  .wy-pt .wy-cap {
+  .wy-pt .wy-cap,
+  .wy-sub {
     padding-inline: 16px;
+  }
+  .wy-sil,
+  .wy-sil.a {
+    margin: 0 16px 12px;
+  }
+  .wy-ev {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .wy-ev b {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .wy-nets {
     padding: 0 16px 16px;

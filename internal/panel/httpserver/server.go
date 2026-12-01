@@ -682,6 +682,10 @@ type ServeOptions struct {
 	ACMEEmail   string
 	ACMEDir     string
 	ACMEHTTP    string
+
+	// listeners are sockets already bound, by the address they serve: a test hands over ports it holds, which another process
+	// cannot take between the test finding them free and Serve listening on them.
+	listeners map[string]net.Listener
 }
 
 // serverLog is net/http's error log. A failed TLS handshake is what scanners and bots probing a public port cause,
@@ -771,9 +775,11 @@ func (s *Server) Serve(ctx context.Context, o ServeOptions) error {
 		}()
 	}
 	for _, l := range ls {
-		ln, err := net.Listen("tcp", l.srv.Addr)
-		if err != nil {
-			return err
+		ln, ok := o.listeners[l.srv.Addr]
+		if !ok {
+			if ln, err = net.Listen("tcp", l.srv.Addr); err != nil {
+				return err
+			}
 		}
 		s.cfg.Log.Info("listening", "listener", l.name, "addr", ln.Addr().String(), "tls", l.tls)
 		go func() {

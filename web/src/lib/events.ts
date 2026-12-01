@@ -81,6 +81,8 @@ const textKeys: Record<string, MessageKey> = {
   bandwidth_upload_missing: "event.bandwidth_upload_missing",
   front_overloaded: "event.front_overloaded",
   port_lossy: "event.port_lossy",
+  port_silent: "event.port_silent",
+  port_resumed: "event.port_resumed",
   path_lossy: "event.path_lossy",
   panel_path_lossy: "event.panel_path_lossy",
   // an OS update of the node: the agent's job (os_update_*, os_reboot_started) and the panel's verdict (os_step_*)
@@ -154,6 +156,12 @@ export function describeEvent(t: T, e: Described, stamp?: (unix: number) => stri
       if (!p.confirm_sender) return { text: t(key, vars), detail };
       return { text: t("event.port_lossy.confirmed", { ...vars, confirm_sender: senderLabel(t, p.confirm_sender), confirm_lost: lossPct(Number(p.confirm_sent), Number(p.confirm_got)) }), detail };
     }
+    case "port_silent":
+      // people stopped reaching a port ({profile, port, scope}); scope "address": the node's whole address, {port} lists the ports
+      return { text: t(p.scope === "address" ? "event.port_silent.address" : key, { profile: profile || "—", port: p.port ?? "" }), detail };
+    case "port_resumed":
+      // {profile, port, minutes}; the whole address has no profile
+      return { text: t(profile ? key : "event.port_resumed.address", { profile, port: p.port ?? "", lasted: span }), detail };
     case "path_lossy": {
       // this node's test packets got lost on the way to {target}, while {other} got through: {sent, got} is the worst port;
       // {open}: the ports that arrived whole while the lost ones got nothing, a filter on the way rather than a lossy line

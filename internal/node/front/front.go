@@ -279,13 +279,17 @@ func (f *Front) admit(conn net.Conn) *pending {
 	return p
 }
 
-func (f *Front) release(p *pending) {
+// release takes p out of the set of connections without a complete hello. It says whether p was still in it: false means
+// admit evicted it (and closed it) first. Calling it again is harmless.
+func (f *Front) release(p *pending) bool {
 	f.mu.Lock()
-	if p.el != nil {
-		f.pend.Remove(p.el)
-		p.el = nil
+	defer f.mu.Unlock()
+	if p.el == nil {
+		return false
 	}
-	f.mu.Unlock()
+	f.pend.Remove(p.el)
+	p.el = nil
+	return true
 }
 
 func (f *Front) handle(p *pending) {
@@ -310,10 +314,10 @@ func (f *Front) route(p *pending) bool {
 	conn := p.conn
 	_ = conn.SetReadDeadline(time.Now().Add(f.helloWait))
 	name, head, v := readHello(conn)
-	select {
-	case <-p.gone:
+	// The hello is over: the connection no longer counts against maxPending, which is for those without one, so it must not
+	// be chosen as the oldest to give way while it waits for its route. One evicted meanwhile is closed already.
+	if !f.release(p) {
 		return false
-	default:
 	}
 	name = normalize(name)
 	t := f.table.Load()

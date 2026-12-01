@@ -497,7 +497,28 @@ func (s nodeService) ListNodes(ctx context.Context, req *connect.Request[adminv1
 	if err != nil {
 		return nil, internalErr(f.log.Error, "list node cards", err)
 	}
-	return connect.NewResponse(&adminv1.ListNodesResponse{Nodes: cards, ExpectedAgentVersion: f.cfg.ExpectedAgentVersion}), nil
+	order, err := f.st.NodeOrder(ctx)
+	if err != nil {
+		return nil, internalErr(f.log.Error, "read node order", err)
+	}
+	return connect.NewResponse(&adminv1.ListNodesResponse{Nodes: cards, ExpectedAgentVersion: f.cfg.ExpectedAgentVersion, SavedNodeOrder: order}), nil
+}
+
+func (s nodeService) SetNodeOrder(ctx context.Context, req *connect.Request[adminv1.SetNodeOrderRequest]) (*connect.Response[adminv1.SetNodeOrderResponse], error) {
+	f := s.f
+	previous, ordered := req.Msg.PreviousNodeIds, req.Msg.NodeIds
+	switch err := f.st.SetNodeOrder(ctx, previous, ordered); {
+	case errors.Is(err, store.ErrInvalidNodeOrder):
+		return nil, invalid("node order must contain distinct, nonempty IDs")
+	case errors.Is(err, store.ErrConflict):
+		return nil, connect.NewError(connect.CodeAborted, errors.New("node order or fleet membership changed"))
+	case err != nil:
+		return nil, internalErr(f.log.Error, "set node order", err)
+	}
+	if !slices.Equal(previous, ordered) {
+		f.audit(ctx, "node.order", map[string]string{"node_count": strconv.Itoa(len(ordered))})
+	}
+	return connect.NewResponse(&adminv1.SetNodeOrderResponse{}), nil
 }
 
 func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.GetNodeRequest]) (*connect.Response[adminv1.GetNodeResponse], error) {
@@ -574,6 +595,9 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	resp.PortChecks, _ = portCheckMessages(names, portChecks, "", "")
 	resp.TcpChecks = tcpCheckMessages(names, tcpChecks)
+	if resp.SilentPorts, err = f.silentPortMessages(ctx, n.ID); err != nil {
+		return nil, internalErr(f.log.Error, "node silent ports", err)
+	}
 	if resp.SharedPorts, resp.SharedPortsUnix, err = f.storedSharedPorts(ctx, n.ID); err != nil {
 		return nil, internalErr(f.log.Error, "node shared ports", err)
 	}

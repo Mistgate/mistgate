@@ -31,12 +31,18 @@ entries=(
   # 50 MiB with who a node is handed out to (48.999 MiB measured, 814 bytes under 49): the rule of what a group receives is
   # the subscription's own rule, so it runs in the public Worker, and setting it is the admin Worker's; this entry is their
   # sum and ships nowhere.
-  "mistgate-edge:50"
+  # 51 MiB with group blocks in a Mihomo template (50.002 MiB measured, 1.7 KiB over 50): cutting a template down to a
+  # person's group is the subscription's code (the public Worker, 18 KiB under its limit), checking the template on save is
+  # the admin Worker's (73 KiB under its limit); this entry is their sum and ships nowhere.
+  "mistgate-edge:51"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
   # carries the generated code; nothing of the bridge itself runs here.
-  "mistgate-edge-public:29"
+  # 30 MiB in November 2026 (29.01 MiB measured with group blocks in a Mihomo template also in, 13 KiB over 29): the relay
+  # leg's address family (Relay.leg, NodeAddrs.LegHost, the check's family) is subscription code — the relay twin's usability
+  # and its target are built in this Worker, so it cannot move to another role.
+  "mistgate-edge-public:30"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its
   # proto package and its health code are VPS-only and are not linked), but the fields a probe point adds to the shared
@@ -48,7 +54,11 @@ entries=(
   "mistgate-edge-link:31"
   # Scheduled work: wireCore, so Telegram, updates and WARP are in it for the work that will move here. Measured 25.1 MiB;
   # 28.1 MiB in November 2026 with the two-sender UDP port check (fleet, in wireCore: the periodic port recheck runs here).
-  "mistgate-edge-jobs:31"
+  # 32 MiB with the silent-port detector (30.9 MiB before, 31.03 MiB measured, 35 KiB over 31): the hourly count over the connection
+  # statistics, the stored findings and the alert conditions are evaluator code, and the evaluator's cron tick runs only here (only
+  # this Worker has OpCron). The admin Worker does not link it: app.Build and app.BuildJobs switch it on (EnableSilentPorts) and
+  # BuildAdmin does not, which left the admin 1 KiB smaller.
+  "mistgate-edge-jobs:32"
   # The admin API and the SPA: the largest role, every admin service. Measured 37.6 MiB; 40.1 MiB with the external reachability
   # sources (cheburcheck, bsbord), whose owner RPCs (settings, sealed keys, the paid-check preview) need the admin's step-up and
   # cannot live in jobs, where their ticks run.
@@ -64,7 +74,10 @@ entries=(
   # admin RPCs, and the TrustTunnel and bridge settings merged just before had left 91 KiB of room.
   # 48 MiB with who a node is handed out to (46.97 MiB measured, 28 KiB under 47): SetNodeSharing and the sharing a node
   # carries in every list are admin calls and cannot live in another Worker; the connect handler of one new call is most of it.
-  "mistgate-edge-admin:48"
+  # 49 MiB with the probe of a relay leg over the other address family (48.02 MiB measured, 18 KiB over 48): CheckRelay
+  # with other_leg, the leg hints of ListRelayCandidates and the other-leg fields of a relay are admin calls, and the
+  # fleet code that runs the probe is what they call.
+  "mistgate-edge-admin:49"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   "mistgate-edge-provision:35"

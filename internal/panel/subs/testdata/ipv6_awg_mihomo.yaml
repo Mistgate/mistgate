@@ -29,7 +29,6 @@ proxies:
     pre-shared-key: "<secret>"
     allowed-ips:
       - "0.0.0.0/0"
-      - "::/0"
     udp: true
     mtu: 1280
     persistent-keepalive: 0
@@ -72,7 +71,6 @@ proxies:
     pre-shared-key: "<secret>"
     allowed-ips:
       - "0.0.0.0/0"
-      - "::/0"
     udp: true
     mtu: 1280
     persistent-keepalive: 0

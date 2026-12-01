@@ -43,13 +43,14 @@ func (k *core) addOps(cfg *httpserver.Config) {
 	_, fleetH := k.fl.FleetHandler()
 	_, healthH := k.hl.Handler()
 	_, relayH := k.acc.RelayHandler()
+	_, nodeH := k.fl.NodeHandler()
 	calls := rpcstat.New(nil)
 	cfg.RPCStats = calls
 	svc := ops.New(ops.Config{
 		Store: k.st, Ring: oc.Ring, Level: oc.Level, DefaultLevel: oc.DefaultLevel, Format: oc.Format,
 		Secrets: k.in.logSecrets(),
 		StepUp:  k.authSvc.RequireStepUp,
-		Fleet:   fleetH, Health: healthH, Relay: relayH,
+		Fleet:   fleetH, Health: healthH, Relay: relayH, Node: nodeH,
 		Debug: k.fl,
 		RPC:   calls, Capacity: k.fl.CapacityNodes,
 		NetworkTable: func() ops.NetworkTable { return networkTableForOps(k.upd) },

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -103,6 +104,28 @@ func TestSubHostSiteSurvivesFailedInboundOnItsName(t *testing.T) {
 	in.Spec.SpecVersion++
 	r.wantRunning(r.apply(in), in.InboundId)
 	conn.get()
+}
+
+// A userspace relay must not bind the subscription host's TCP port before its front, even with no regular inbound.
+func TestSubHostKeepsTCPPortFromUserspaceRelay(t *testing.T) {
+	r := newShareRig(t)
+	withSubHostPort(t, r.port)
+	a := r.h.a
+	a.host = &relayHost{fakeHost: r.h.host}
+	a.relay.listenAddr = r.addr()
+	a.applySubHost(&pb.NodeSettings{SubHost: &pb.SubHostRole{
+		Names: []string{"sub.example.test"}, Path: "/sub-host-bridge-path", SiteName: "site.example.test",
+	}})
+
+	f := relay("rly_v6", "tcp", uint32(r.port), "2001:db8::7", 443)
+	f.ToFamily = "6"
+	res := a.applyDesired(context.Background(), withRelays(fullState(1), relays(f)))
+	if got := results(res)[f.RelayId]; got == nil || got.Ok || !strings.Contains(got.Error, "used by the subscription host") {
+		t.Fatalf("relay %s not refused for taking the subscription port: %+v", f.RelayId, got)
+	}
+	if got := r.cn("sub.example.test"); got != "site.example.test" {
+		t.Fatalf("subscription name answered by %q, want the agent's site", got)
+	}
 }
 
 // A host freshly installed over SSH has its role in agent.json and no state: the agent routes at its start, before the panel

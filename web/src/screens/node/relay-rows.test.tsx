@@ -425,6 +425,104 @@ describe("the editors under a server's row", () => {
     await click(buttonIn(editor(), "Cancel"));
     expect(document.querySelector("[data-testid=relay-port-editor]")).toBeNull();
   });
+
+  it("Address family… changes the leg of the hop, and IPv6 stays shut for an agent that cannot carry it", async () => {
+    listRelays.mockResolvedValue({ relays: [relay({ leg: "auto", activeLeg: "4", ipv6LegSupported: true })] });
+    updateRelay.mockResolvedValue({ relay: relay({ leg: "ipv6", activeLeg: "6", ipv6LegSupported: true }) });
+    await mount(<Rows />);
+    await menuItem(rowOf("VLESS · TCP"), "Address family…");
+    const leg = () => document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
+    expect(leg().textContent).toContain("People reach the entry as before");
+    await click(buttonIn(leg(), "IPv6"));
+    await settle();
+    expect(updateRelay).toHaveBeenCalledWith({ id: "rly_1", leg: "ipv6" });
+    expect(buttonIn(leg(), "IPv6")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("Address family… keeps IPv6 shut when the relay may go direct and the entry's agent cannot carry the leg", async () => {
+    listRelays.mockResolvedValue({ relays: [relay({ leg: "auto", activeLeg: "4", ipv6LegSupported: false })] });
+    await mount(<Rows />);
+    await menuItem(rowOf("VLESS · TCP"), "Address family…");
+    const leg = () => document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
+    expect(buttonIn(leg(), "IPv6")?.getAttribute("aria-disabled")).toBe("true");
+    await click(buttonIn(leg(), "IPv6"));
+    await settle();
+    expect(updateRelay).not.toHaveBeenCalled();
+  });
+
+  it("a pinned leg that passes: the family in use from the last check, the other not checked yet, and Check probes it beside the relay", async () => {
+    const pinned = relay({ leg: "ipv4", activeLeg: "4", ipv6LegSupported: true, check: check({ leg: stage({ family: "4" }) }) });
+    listRelays.mockResolvedValue({ relays: [pinned] });
+    let done: (v: unknown) => void = () => {};
+    checkRelay.mockReturnValue(new Promise((r) => (done = r)));
+    await mount(<Rows />);
+    expect(rowOf("VLESS · TCP").textContent).toContain("leg over IPv4, pinned");
+    expect(document.querySelector("[data-testid=relay-other-leg]")).toBeNull();
+    await menuItem(rowOf("VLESS · TCP"), "Address family…");
+    const leg = () => document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
+    const fam = (f: string) => leg().querySelector<HTMLElement>(`[data-testid=relay-leg-fam-${f}]`)!;
+    expect(leg().textContent).toContain("msk1 → de1");
+    expect(leg().querySelector("[data-testid=relay-leg-sum]")?.textContent).toBe("IPv4, pinned");
+    expect(fam("4").textContent).toBe("passes · IPv4 · checked 2 min ago");
+    expect(fam("6").textContent).toBe("no data · IPv6 · not checked yetCheck");
+    expect(buttonIn(fam("4"), "Check")).toBeUndefined();
+    expect(leg().textContent).toContain("A leg over IPv6 goes through a program on the node");
+    await click(buttonIn(fam("6"), "Check"));
+    expect(checkRelay).toHaveBeenCalledWith({ id: "rly_1", otherLeg: true, reverseReach: true });
+    expect(fam("6").textContent).toBe("checking · IPv6 · now");
+    listRelays.mockResolvedValue({ relays: [{ ...pinned, otherLeg: stage({ family: "6", atUnix: now - 5 }) }] });
+    await act(async () => done({}));
+    await settle();
+    expect(fam("6").textContent).toContain("passes · IPv6 · checked");
+    // both pass: nothing to advise
+    expect(buttonIn(leg(), "Switch to IPv6")).toBeUndefined();
+  });
+
+  it("a pinned leg that fails while the other family passes: the row and the editor say so, and one button changes the family", async () => {
+    const failing = relay({
+      leg: "ipv4", activeLeg: "4", ipv6LegSupported: true, mode: "dnat",
+      check: check({ ok: false, stage: "leg", leg: stage({ status: "fail", code: "timeout", verdict: "timeout", family: "4" }) }),
+      otherLeg: stage({ family: "6" }),
+    });
+    listRelays.mockResolvedValue({ relays: [failing] });
+    updateRelay.mockResolvedValue({ relay: failing });
+    await mount(<Rows />);
+    const hint = "The leg over IPv4 fails, over IPv6 it passes: change the address family";
+    expect(rowOf("VLESS · TCP").textContent).toContain("leg over IPv4 does not pass");
+    expect(document.querySelector("[data-testid=relay-other-leg]")?.textContent).toBe(hint);
+    await menuItem(rowOf("VLESS · TCP"), "Address family…");
+    const leg = () => document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
+    expect(leg().querySelector("[data-testid=relay-leg-sum]")?.textContent).toBe("IPv4, pinned: the leg does not pass");
+    expect(leg().querySelector("[data-testid=relay-leg-fam-4]")?.textContent).toBe("does not pass · IPv4 · timeout · checked 2 min ago");
+    expect(leg().querySelector("[data-testid=relay-leg-fam-6]")?.textContent).toContain("passes · IPv6 · checked 2 min ago");
+    expect(leg().textContent).toContain(hint);
+    await click(buttonIn(leg(), "Switch to IPv6"));
+    await settle();
+    expect(updateRelay).toHaveBeenCalledWith({ id: "rly_1", leg: "ipv6" });
+  });
+
+  it("the exit has no address of the other family: the line says whose address is missing, and nothing is advised", async () => {
+    listRelays.mockResolvedValue({ relays: [relay({ leg: "ipv4", activeLeg: "4", check: check({ ok: false, stage: "leg", leg: stage({ status: "fail", code: "refused", family: "4" }) }), otherLeg: stage({ status: "fail", code: "no_ipv6_address", family: "6" }) })] });
+    await mount(<Rows />);
+    expect(document.querySelector("[data-testid=relay-other-leg]")).toBeNull();
+    await menuItem(rowOf("VLESS · TCP"), "Address family…");
+    const leg = document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
+    expect(leg.querySelector("[data-testid=relay-leg-fam-6]")?.textContent).toContain("no address · IPv6 · de1 has no IPv6 address");
+    expect(leg.querySelector("[data-testid=relay-leg-fam-6] button")).toBeNull(); // nothing to probe
+    expect(leg.querySelector("[data-testid=relay-leg-fam-4]")?.textContent).toContain("does not pass · IPv4 · refused");
+    expect(buttonIn(leg, "Switch to IPv6")).toBeUndefined();
+  });
+
+  it("an Auto leg keeps its words: no summary of a pinned family, the row names only a leg that went over IPv6", async () => {
+    listRelays.mockResolvedValue({ relays: [relay({ leg: "auto", activeLeg: "4" })] });
+    await mount(<Rows />);
+    expect(rowOf("VLESS · TCP").textContent).not.toContain("leg over");
+    await menuItem(rowOf("VLESS · TCP"), "Address family…");
+    const leg = document.querySelector<HTMLElement>("[data-testid=relay-leg-editor]")!;
+    expect(leg.querySelector("[data-testid=relay-leg-sum]")).toBeNull();
+    expect(buttonIn(leg, "Auto (IPv4 for now)")?.getAttribute("aria-pressed")).toBe("true");
+    expect(leg.querySelector("[data-testid=relay-leg-fam-4]")?.textContent).toContain("passes · IPv4");
+  });
 });
 
 describe("a relay that was just made", () => {

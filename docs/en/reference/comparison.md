@@ -56,7 +56,7 @@ This page compares Mistgate with the self-hosted panels people most often run fo
 | API | yes: Connect, readonly / operator / admin tokens | yes: REST, scoped tokens | yes: REST, webhooks | yes: REST, webhooks | yes: OpenAPI, scoped tokens, webhooks | yes | yes |
 | AI agents (MCP) | yes: built in, plan / apply, owner approvals | no (not in the source) | ? | ? | no first-party server; community ones exist | ? | ? |
 | WARP exit | yes: per profile, fails closed | yes | ? | partial: a guide | partial: community | yes | yes (in the source) |
-| Health and alerts | yes: client-eye checks, node doctor with fixes, alert lifecycle, Telegram | yes: Telegram alerts, an opt-in tunnel monitor | partial | partial | yes: status, Prometheus, traffic alerts | partial | partial: status only |
+| Health and alerts | yes: client-eye checks, node doctor with fixes, alert lifecycle, Telegram, Prometheus metrics | yes: Telegram alerts, an opt-in tunnel monitor | partial | partial | yes: status, Prometheus, traffic alerts | partial | partial: status only |
 | Torrent blocking | yes: in the kernel; an event keeps what matched and the destination port, no addresses | ? | ? | ? | yes: a plugin | ? | ? |
 | Decoy site | yes | partial: Hysteria2 masquerade only | yes: a home page template | ? | ? | yes: a Decoy Site setting | ? |
 | Signed releases | yes: offline key, reproducible, nodes install only signed builds | partial: `.sha256` files | ? | ? | ? | ? | ? |

@@ -164,6 +164,10 @@ type Config struct {
 	OnAlertTransition func(health.Transition)
 	// Ops is the VPS process's log ring and level (see OpsConfig); nil on the edge and in most tests.
 	Ops *OpsConfig
+	// ProposalAPI is the ProposalService of the admin API (internal/panel/proposal/proposalrpc.Handler): the roles that serve it
+	// take it from here, so that the Workers that do not (link, public) never link it with its generated code. kick wakes the
+	// executor after an accept. Build and BuildAdmin refuse a Config without it, so that no role can forget it.
+	ProposalAPI func(st *store.Store, a *auth.Service, kick func()) (string, http.Handler)
 }
 
 // Panel is the assembled panel: its public HTTP handler, VPS listener adapter and services.
@@ -193,6 +197,14 @@ type Panel struct {
 	Surface Surface
 	// provisionKick is Config.ProvisionKick; EdgeTick uses it.
 	provisionKick func(context.Context) error
+	// proposals is the executor of the panel's proposals (EdgeTick runs its pass). Nil in the roles that run none; an interface
+	// so that the Workers that never run it do not carry the executor's types.
+	proposals proposalPass
+}
+
+// proposalPass is the edge's pass of the proposals' executor.
+type proposalPass interface {
+	edgeTick(context.Context, time.Time) error
 }
 
 // jobServices are the services the background jobs of the VPS edition run (see backgroundJobs).
@@ -211,6 +223,7 @@ type jobServices struct {
 	assistant   assistantRetention
 	tasks       scheduledTasks
 	provision   *nodeprovision.Service
+	proposals   *proposalWork
 	store       *store.Store
 	log         *slog.Logger
 }

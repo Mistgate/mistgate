@@ -464,6 +464,113 @@ func TestMetricsScrapesReuseSettingsWithTheBody(t *testing.T) {
 	}
 }
 
+// fakeNode answers GetNodeRuntime with two inbounds of one node: one with a certificate, one without. The address in LastError
+// must not reach the metrics.
+type fakeNode struct {
+	adminv1connect.UnimplementedNodeServiceHandler
+}
+
+func (fakeNode) GetNodeRuntime(context.Context, *connect.Request[adminv1.GetNodeRuntimeRequest]) (*connect.Response[adminv1.GetNodeRuntimeResponse], error) {
+	return connect.NewResponse(&adminv1.GetNodeRuntimeResponse{Nodes: []*adminv1.NodeRuntime{{
+		NodeId: "nod_1", NodeName: "de1",
+		Inbounds: []*adminv1.InboundRuntime{
+			{InboundId: "inb_1", ProfileName: "Fast", Protocol: "hysteria2", CertNotAfterUnix: 1900000000, LastError: canaryAddr},
+			{InboundId: "inb_2", ProfileName: "Plain", Protocol: "vless"},
+		},
+	}}}), nil
+}
+
+func TestMetricsCertExpiry(t *testing.T) {
+	var nodeH http.Handler
+	e := newEnv(t, func(c *Config) {
+		_, nodeH = adminv1connect.NewNodeServiceHandler(fakeNode{})
+		c.Node = nodeH
+	})
+	ctx := context.Background()
+	on := true
+	r, err := e.cl.SetMetricsSettings(ctx, connect.NewRequest(&opsv1.SetMetricsSettingsRequest{Enabled: &on}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req.Header.Set("Authorization", "Bearer "+r.Msg.Token)
+	w := httptest.NewRecorder()
+	e.svc.MetricsHandler()(w, req)
+	body := w.Body.String()
+	for _, want := range []string{"# TYPE mistgate_cert_not_after_seconds gauge", `mistgate_cert_not_after_seconds{node="de1",profile="Fast"} 1.9e+09`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, `profile="Plain"`) || strings.Contains(body, canaryAddr) {
+		t.Errorf("a certificate series for an inbound without one, or an address:\n%s", body)
+	}
+}
+
+// metricsOn turns /metrics on and returns its token.
+func metricsOn(t *testing.T, e *env) string {
+	t.Helper()
+	on := true
+	r, err := e.cl.SetMetricsSettings(context.Background(), connect.NewRequest(&opsv1.SetMetricsSettingsRequest{Enabled: &on}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Msg.Token
+}
+
+// scrape returns the body of one /metrics request.
+func scrape(e *env, token string) string {
+	req := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	e.svc.MetricsHandler()(w, req)
+	return w.Body.String()
+}
+
+func TestMetricsInboundTrafficCounters(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	now := time.Unix(1_700_000_000, 0).UTC()
+	// The node's address and the profile's secrets-free settings are in the store; none of it may reach the counters.
+	if _, err := e.st.CreateEnrollment(ctx, &store.NodeRow{ID: "nod_t", Name: "de1", Address: canaryAddr}, "", []byte("tok"), "adm_test", now, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.Access().CreateProfile(ctx, store.AccessProfile{ID: "prf_t", Protocol: "hysteria2", Name: "Fast", SettingsJSON: "{}", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.Access().CreateInbound(ctx, store.AccessInbound{ID: "inb_t", ProfileID: "prf_t", NodeID: "nod_t", Enabled: true, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.W.ExecContext(ctx, `INSERT INTO inbound_traffic (inbound_id, bytes_up, bytes_down) VALUES ('inb_t', 1500, 4000000000)`); err != nil {
+		t.Fatal(err)
+	}
+	token := metricsOn(t, e)
+	body := scrape(e, token)
+	for _, want := range []string{
+		"# TYPE mistgate_inbound_bytes_up counter\n# HELP mistgate_inbound_bytes_up ",
+		`mistgate_inbound_bytes_up_total{node="de1",profile="Fast",protocol="hysteria2"} 1500` + "\n",
+		"# TYPE mistgate_inbound_bytes_down counter\n",
+		`mistgate_inbound_bytes_down_total{node="de1",profile="Fast",protocol="hysteria2"} 4e+09` + "\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("metrics lack %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, canaryAddr) {
+		t.Errorf("an address in the metrics:\n%s", body)
+	}
+
+	// A source that fails leaves its two counters out and nothing else.
+	if _, err := e.st.W.ExecContext(ctx, `DROP TABLE inbound_traffic`); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.m = metricsState{}
+	body = scrape(e, token)
+	if strings.Contains(body, "mistgate_inbound_bytes") || !strings.Contains(body, "# TYPE go_goroutines gauge") {
+		t.Errorf("a failed traffic read changed more than its own counters:\n%s", body)
+	}
+}
+
 func TestJournalExportMarksTruncation(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

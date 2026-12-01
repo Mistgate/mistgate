@@ -71,6 +71,8 @@ func TestTokenReachableResponsesCarryNoSecret(t *testing.T) {
 		"mistgate.ops.v1.RetentionItem.key":                                   "the name of a retention setting (journal_days ...), not a key",
 		"mistgate.subhost.v1.SubscriptionHost.public_url":                     "the panel's public address, which every subscription link and agent already shows",
 		"mistgate.subhost.v1.SubscriptionHost.lacking_link":                   "node ids and names whose agent lacks the link capabilities",
+		"mistgate.proposal.v1.GetAutomationResponse.settings":                 "the modes set at each level (kind, scope, mode, who and when): no credential",
+		"mistgate.admin.v1.ApprovalFact.key":                                  "the label suffix of one fact line (\"node\", \"effect\"), not a key",
 	}
 	seen := map[protoreflect.FullName]bool{}
 	var walk func(md protoreflect.MessageDescriptor, via string)

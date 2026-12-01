@@ -154,6 +154,12 @@ type fleetStatsUserWrite struct {
 	Bytes  int64  `json:"bytes"`
 }
 
+type fleetStatsInboundWrite struct {
+	InboundID string `json:"inbound_id"`
+	BytesUp   int64  `json:"bytes_up"`
+	BytesDown int64  `json:"bytes_down"`
+}
+
 type fleetStatsDeviceWrite struct {
 	DeviceID string `json:"device_id"`
 	Bytes    int64  `json:"bytes"`
@@ -311,6 +317,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 		perProto := map[string]*fleetStatsSums{}
 		perUser := map[string]uint64{}
 		perDevice := map[string]uint64{}
+		perInbound := map[string]*fleetStatsSums{} // live inbounds only: a deleted one has no counter to grow
 		for _, d := range in.Traffic {
 			ref, ok := creds[d.CredID]
 			if !ok && probes[d.CredID] {
@@ -330,6 +337,13 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 			var clamped bool
 			if up, down, clamped = capDelta(up, down, speedCeiling(ref.RateBps, in.Span)); clamped {
 				out.Clamped++
+			}
+			if _, live := liveInboundIDs[d.InboundID]; live {
+				if perInbound[d.InboundID] == nil {
+					perInbound[d.InboundID] = &fleetStatsSums{}
+				}
+				perInbound[d.InboundID].up = satAdd(perInbound[d.InboundID].up, up)
+				perInbound[d.InboundID].down = satAdd(perInbound[d.InboundID].down, down)
 			}
 			k := bucketKey{ref.UserID, ref.Protocol}
 			if perBucket[k] == nil {
@@ -485,6 +499,15 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 		for _, id := range deviceIDs {
 			deviceWrites = append(deviceWrites, fleetStatsDeviceWrite{DeviceID: id, Bytes: i64(perDevice[id])})
 		}
+		inboundIDs := make([]string, 0, len(perInbound))
+		for id := range perInbound {
+			inboundIDs = append(inboundIDs, id)
+		}
+		sort.Strings(inboundIDs)
+		inboundWrites := make([]fleetStatsInboundWrite, 0, len(inboundIDs))
+		for _, id := range inboundIDs {
+			inboundWrites = append(inboundWrites, fleetStatsInboundWrite{InboundID: id, BytesUp: i64(perInbound[id].up), BytesDown: i64(perInbound[id].down)})
+		}
 		certByInbound := make(map[string]FleetInboundCert, len(in.Certs))
 		for _, cert := range in.Certs {
 			if _, ok := liveInboundIDs[cert.InboundID]; !ok {
@@ -535,7 +558,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 		for _, id := range touchIDs {
 			touchWrites = append(touchWrites, touchByDevice[id])
 		}
-		stmts, err := fleetStatsWriteStmts(in, instance, last, bucketWrites, hourWrites, userWrites, deviceWrites, certWrites,
+		stmts, err := fleetStatsWriteStmts(in, instance, last, bucketWrites, hourWrites, userWrites, deviceWrites, inboundWrites, certWrites,
 			touchWrites, linkRows, networkRows, personRows, live)
 		if err != nil {
 			return nil, err
@@ -549,7 +572,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 }
 
 func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets []fleetStatsBucketWrite,
-	hours []fleetStatsHourWrite, users []fleetStatsUserWrite, devices []fleetStatsDeviceWrite, certs []fleetInboundCertWrite,
+	hours []fleetStatsHourWrite, users []fleetStatsUserWrite, devices []fleetStatsDeviceWrite, inbounds []fleetStatsInboundWrite, certs []fleetInboundCertWrite,
 	touches []fleetDeviceTouchWrite, links []linkRow, networks []FleetNetwork, personNetworks []userNetworkWrite, live FleetLive) ([]Stmt, error) {
 	bucketJSON, err := json.Marshal(buckets)
 	if err != nil {
@@ -564,6 +587,10 @@ func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets
 		return nil, err
 	}
 	deviceJSON, err := json.Marshal(devices)
+	if err != nil {
+		return nil, err
+	}
+	inboundJSON, err := json.Marshal(inbounds)
 	if err != nil {
 		return nil, err
 	}
@@ -626,6 +653,14 @@ func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets
 			UPDATE device SET used_bytes = used_bytes + CAST(json_extract(change.value, '$.bytes') AS INTEGER)
 			FROM json_each(?1) AS change
 			WHERE device.id = json_extract(change.value, '$.device_id')`, Args: []any{string(deviceJSON)}},
+		// The running total of an inbound's booked traffic. The join drops an inbound deleted since it was read (no orphan row).
+		{Query: `
+			INSERT INTO inbound_traffic (inbound_id, bytes_up, bytes_down)
+			SELECT i.id, CAST(json_extract(change.value, '$.bytes_up') AS INTEGER), CAST(json_extract(change.value, '$.bytes_down') AS INTEGER)
+			FROM json_each(?1) AS change JOIN inbound i ON i.id = json_extract(change.value, '$.inbound_id')
+			WHERE 1
+			ON CONFLICT (inbound_id) DO UPDATE SET
+				bytes_up = bytes_up + excluded.bytes_up, bytes_down = bytes_down + excluded.bytes_down`, Args: []any{string(inboundJSON)}},
 		certStmt,
 		touchStmt,
 		linkStmt,

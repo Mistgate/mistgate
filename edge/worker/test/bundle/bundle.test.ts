@@ -286,6 +286,40 @@ describe.skipIf(!dir)("the built edge bundle in workerd", () => {
     expect((await provision.fetch("https://provision.invalid/anything")).status).toBe(404);
   }, 120_000);
 
+  it("saves and resets node order atomically through the workerd D1 binding", async () => {
+    const db = await mf.getD1Database("DB", name("front"));
+    const a = `nod_${"b".repeat(26)}`;
+    const b = `nod_${"c".repeat(26)}`;
+    await db
+      .prepare(
+        "INSERT INTO node (id, name, address, state, created_at) VALUES (?, 'Berlin', 'de.example.test', 'active', 1), (?, 'Helsinki', 'fi.example.test', 'pending', 2)",
+      )
+      .bind(a, b)
+      .run();
+    const save = (nodeIds: string[], previousNodeIds: string[] = []) => api("NodeService/SetNodeOrder", { nodeIds, previousNodeIds });
+    const read = async () => {
+      const listed = await api("NodeService/ListNodes");
+      expect(listed.status, JSON.stringify(listed.json)).toBe(200);
+      return listed.json.savedNodeOrder ?? [];
+    };
+    const order = [b, a];
+    const initial = await save(order);
+    expect(initial.status, JSON.stringify(initial.json)).toBe(200);
+    expect(await read()).toEqual(order);
+
+    const stale = await save([a, b]);
+    expect(stale.status).toBe(409);
+    expect(stale.json.code).toBe("aborted");
+    const incomplete = await save([a], order);
+    expect(incomplete.status).toBe(409);
+    expect(incomplete.json.code).toBe("aborted");
+    expect(await read()).toEqual(order);
+
+    const reset = await save([], order);
+    expect(reset.status, JSON.stringify(reset.json)).toBe(200);
+    expect(await read()).toEqual([]);
+  }, 120_000);
+
   it("no role logged a failure while it ran", () => {
     // FRONT logs one read error on the very first request: there is no `setting` table before the admin role makes the instance,
     // and "no instance" is how it knows to send that request to ADMIN

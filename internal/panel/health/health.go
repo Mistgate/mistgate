@@ -47,6 +47,8 @@ type Fleet interface {
 	// OnlineByInbound counts the open sessions of every inbound of the connected nodes (the restart dialogs say how
 	// many connections drop).
 	OnlineByInbound(ctx context.Context) map[string]int
+	// StateChanged tells the fleet that the desired state of nodes may have changed (a relay leg's address moved).
+	StateChanged()
 }
 
 func (s *Service) liveNode(ctx context.Context, nodeID string) (store.NodeLiveRow, error) {
@@ -206,6 +208,10 @@ type Service struct {
 
 	ext condSources // conditions other modules raise (updatehooks.go)
 
+	// silent is the silent-port detector's part of a pass (silent_eval.go); nil until EnableSilentPorts. Only the roles that run
+	// the evaluator turn it on, so the admin Worker, which never does, does not link the detector's code.
+	silent func(ctx context.Context, now time.Time, sn *snapshot, live map[string]store.NodeLiveRow, active []store.HealthAlert, d *derived, portChecks []store.PortCheck)
+
 	fixMu     sync.Mutex
 	plans     map[string]fixPlan // plan id -> plan (ApplyFix step 1)
 	fixBusy   map[string]bool    // node id -> a fix is running
@@ -294,13 +300,25 @@ func (s *Service) interval(ctx context.Context) time.Duration {
 	if s.cfg.Interval > 0 {
 		return s.cfg.Interval
 	}
-	if v, err := s.st.Setting(ctx, intervalSetting); err == nil {
+	var v string
+	var err error
+	if pre, ok := ctx.Value(passSettingsKey{}).(map[string]string); ok { // read with the detector's setting at the start of the pass
+		if v, ok = pre[intervalSetting]; !ok {
+			err = store.ErrNotFound
+		}
+	} else {
+		v, err = s.st.Setting(ctx, intervalSetting)
+	}
+	if err == nil {
 		if d, err := time.ParseDuration(v + "s"); err == nil && d >= minInterval {
 			return d
 		}
 	}
 	return defaultInterval
 }
+
+// passSettingsKey carries, in the context of one evaluator pass, the settings that were read in one call at its start (evaluateLocked).
+type passSettingsKey struct{}
 
 func (s *Service) audit(ctx context.Context, action string, params map[string]string) {
 	b := jsonString(params)

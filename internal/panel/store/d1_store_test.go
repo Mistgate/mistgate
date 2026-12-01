@@ -957,6 +957,10 @@ func countD1Queries(t *testing.T, binding js.Value, label string, run func()) d1
 	return d1CallCount{queries: counts.Get("sequentialQueries").Int(), batches: counts.Get("batchCalls").Int()}
 }
 
+func TestD1NodeOrder(t *testing.T) {
+	exerciseNodeOrder(t, openD1Store(t))
+}
+
 func openD1Store(t *testing.T) *Store {
 	t.Helper()
 	binding := js.Global().Get("__d1")
@@ -2517,6 +2521,24 @@ func TestD1ExtChecksStorage(t *testing.T) {
 	extCheckStoreProof(t, openD1Store(t))
 }
 
+func TestD1SilentPorts(t *testing.T) {
+	silentPortStoreProof(t, openD1Store(t))
+}
+
+func TestD1SilentPortInputIsOneBatch(t *testing.T) {
+	st := openD1Store(t)
+	var err error
+	calls := countD1Queries(t, js.Global().Get("__d1"), "SilentPortInput", func() {
+		_, err = st.SilentPortInput(context.Background(), 0, 3600, 7200)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.queries != 1 || calls.batches != 1 {
+		t.Fatalf("SilentPortInput used %d D1 calls in %d batches, want 1 call in 1 read batch", calls.queries, calls.batches)
+	}
+}
+
 func TestD1OwnProbeStorage(t *testing.T) {
 	ownProbeStoreProof(t, openD1Store(t))
 }
@@ -2558,6 +2580,10 @@ func TestD1RelaysStorage(t *testing.T) {
 
 func TestD1RelayModeStorage(t *testing.T) {
 	relayModeStoreProof(t, openD1Store(t))
+}
+
+func TestD1RelayLegStorage(t *testing.T) {
+	relayLegStoreProof(t, openD1Store(t))
 }
 
 func TestD1RelayCountersStorage(t *testing.T) {
@@ -2790,3 +2816,5 @@ func TestD1NodeShare(t *testing.T) {
 }
 
 func TestD1RelayTargetChange(t *testing.T) { relayTargetChangeProof(t, openD1Store(t)) }
+
+func TestD1InboundTraffic(t *testing.T) { inboundTrafficProof(t, openD1Store(t)) }

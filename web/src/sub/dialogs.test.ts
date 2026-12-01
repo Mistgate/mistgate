@@ -413,7 +413,7 @@ describe("DNS changed", () => {
     expect(text(q(box, ".a-lead"))).toBe("Теперь на сервере Германия · Франкфурт Семейный, без рекламы и сайтов для взрослых. Сам ключ остался прежним, но каждое устройство с ключом должно получить его заново");
     const rows = all(box, ".a-opts .a-opt");
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.querySelector(".fl2.de")).not.toBeNull();
+    expect(rows[0]!.querySelector(".fl2.fl-de")).not.toBeNull();
     expect(text(rows[0]!.querySelector(".t"))).toBe("Pixel 7");
     expect(text(rows[0]!.querySelector(".d"))).toBe("Ключ для Германии нужно получить заново");
     const get = q<HTMLButtonElement>(rows[0]!, "button");

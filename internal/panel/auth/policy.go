@@ -77,6 +77,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.FleetServiceListEventsProcedure: levelRead,
 
 	adminv1connect.NodeServiceListNodesProcedure:          levelRead,
+	adminv1connect.NodeServiceSetNodeOrderProcedure:       levelOwner,
 	adminv1connect.NodeServiceGetNodeProcedure:            levelRead,
 	adminv1connect.NodeServiceGetNodeConnectionsProcedure: levelRead, // counts only, no address
 	adminv1connect.NodeServiceGetNodeJournalProcedure:     levelRead, // addresses cut on the node and in the panel
@@ -316,6 +317,14 @@ var procedureLevels = map[string]level{
 	adminv1connect.ApprovalServiceListApprovalsProcedure:   levelOwner,
 	adminv1connect.ApprovalServiceApproveProcedure:         levelOwner, // also needs a step-up
 	adminv1connect.ApprovalServiceRejectProcedure:          levelOwner,
+
+	// ProposalService (policy_proposal.go): the reads are any admin's, the four decisions the owner's.
+	ProposalListProcedure:          levelRead,
+	ProposalGetAutomationProcedure: levelRead,
+	ProposalAcceptProcedure:        levelOwner,
+	ProposalRejectProcedure:        levelOwner,
+	ProposalRevertProcedure:        levelOwner,
+	ProposalSetAutomationProcedure: levelOwner, // also needs a step-up, only to choose AUTO
 
 	// Backups hold the panel database and encrypted server credentials. Only the owner can manage them.
 	adminv1connect.BackupServiceGetBackupSettingsProcedure:    levelOwner,

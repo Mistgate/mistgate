@@ -51,18 +51,24 @@ type WarpSpec struct {
 }
 
 // RelayForward is one forwarded port of the node (agent.v1.RelayForward): connections to Port go, unchanged, to ToHost:ToPort.
-// ToHost is an IPv4 literal or a name the agent resolves.
+// ToHost is an IPv4 literal or a name the agent resolves, or an IPv6 literal with ToFamily "6".
 type RelayForward struct {
 	ID      string
 	Network string // "tcp" | "udp"
 	Port    uint16
 	ToHost  string
 	ToPort  uint16
+	// ToFamily is "4" (and empty, what every forward was before IPv6 legs) or "6": an agent forwards a "6" target in userspace,
+	// the kernel cannot cross address families. The omitempty keeps the JSON of a plain forward as it was.
+	ToFamily string `json:"ToFamily,omitempty"`
 	// Mode is "" (and "dnat": the same plain forward) or "reverse"; ExitNodeID names the exit whose bridge carries a reverse forward.
 	// Both are empty for an agent without agentcap.RelayReverse (the omitempty keeps the JSON the panel digests of a plain forward as it was).
 	Mode       string `json:"Mode,omitempty"`
 	ExitNodeID string `json:"ExitNodeID,omitempty"`
 }
+
+// Userspace says the agent carries the forward itself rather than the kernel: a plain forward whose exit is on IPv6.
+func (f RelayForward) Userspace() bool { return f.Mode != "reverse" && f.ToFamily == "6" }
 
 // BridgeHTTP2Streams is MAX_CONCURRENT_STREAMS of the bridge's site (the Go server's 250; it is part of the site's look, so it is
 // not raised), BridgePendingPairs the waiting pairs an exit keeps open on each connection (2 streams each), and BridgePeoplePerConn

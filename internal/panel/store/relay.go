@@ -37,6 +37,8 @@ type Relay struct {
 	// changed (zero = never) and ModeReason why (relay.proto Relay.mode_reason).
 	Mode, ActiveMode, ModeReason string
 	ModeChangedAt                time.Time
+	// Leg is the owner's choice of the address family of the hop between the two nodes ("auto", "ipv4" or "ipv6"; relay_leg.go).
+	Leg string
 }
 
 // RelayLink is a relay with what the panel knows of its two ends.
@@ -79,7 +81,7 @@ type RelayFilter struct {
 // The columns of a relay whose names the joined tables share are aliased: a batched read (D1) answers by column name.
 const relayCols = `r.id AS relay_id, r.inbound_id, r.via_node_id, r.network, r.port, r.enabled AS relay_enabled, r.state AS relay_state,
 	r.last_error, r.to_ip, r.applied_at, r.check_json, r.created_at, r.updated_at,
-	r.mode, r.active_mode, r.mode_changed_at, r.mode_reason`
+	r.mode, r.active_mode, r.mode_changed_at, r.mode_reason, r.leg`
 
 const relayLinkQuery = `SELECT ` + relayCols + `,
 		x.id AS exit_node_id, x.name AS exit_node_name, x.state AS exit_node_state, i.enabled AS inbound_enabled, i.state AS inbound_state,
@@ -96,7 +98,7 @@ func scanRelay(r rowScanner, extra ...any) (Relay, error) {
 	var v Relay
 	var port, applied, created, updated, modeChanged int64
 	dest := append([]any{&v.ID, &v.InboundID, &v.ViaNodeID, &v.Network, &port, &v.Enabled, &v.State, &v.LastError, &v.ToIP, &applied,
-		&v.CheckJSON, &created, &updated, &v.Mode, &v.ActiveMode, &modeChanged, &v.ModeReason}, extra...)
+		&v.CheckJSON, &created, &updated, &v.Mode, &v.ActiveMode, &modeChanged, &v.ModeReason, &v.Leg}, extra...)
 	if err := r.Scan(dest...); err != nil {
 		return Relay{}, err
 	}
@@ -206,9 +208,9 @@ func (s *Store) CreateRelay(ctx context.Context, r Relay, now time.Time) error {
 	_, err := s.batch(ctx,
 		guard(`EXISTS (SELECT 1 FROM inbound i JOIN node x ON x.id = i.node_id JOIN node e ON e.id = ?2
 			WHERE i.id = ?1 AND x.state <> 'retired' AND e.state <> 'retired' AND x.id <> e.id)`, r.InboundID, r.ViaNodeID),
-		Stmt{Query: `INSERT INTO relay (id, inbound_id, via_node_id, network, port, enabled, state, check_json, mode, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 0, 'pending', '{}', COALESCE(NULLIF(?, ''), 'auto'), ?, ?)`,
-			Args: []any{r.ID, r.InboundID, r.ViaNodeID, r.Network, int64(r.Port), r.Mode, unix(now), unix(now)}},
+		Stmt{Query: `INSERT INTO relay (id, inbound_id, via_node_id, network, port, enabled, state, check_json, mode, leg, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 0, 'pending', '{}', COALESCE(NULLIF(?, ''), 'auto'), COALESCE(NULLIF(?, ''), 'auto'), ?, ?)`,
+			Args: []any{r.ID, r.InboundID, r.ViaNodeID, r.Network, int64(r.Port), r.Mode, r.Leg, unix(now), unix(now)}},
 	)
 	switch {
 	case errors.Is(err, errGuard):
@@ -226,10 +228,11 @@ type RelayPatch struct {
 	Enabled *bool
 	Port    *uint16
 	Mode    *string // the owner's choice, one of the Relay* mode words; changes no state of the forward
+	Leg     *string // the owner's choice, one of the RelayLeg* words
 }
 
-// UpdateRelay applies the patch. A change of the switch or the port puts the relay back to pending (the agent has not
-// reported on the new forward yet). ErrNotFound, ErrRelayPortTaken.
+// UpdateRelay applies the patch. A change of the switch, the port or the leg's family puts the relay back to pending (the agent
+// has not reported on the new forward yet). ErrNotFound, ErrRelayPortTaken.
 func (s *Store) UpdateRelay(ctx context.Context, id string, p RelayPatch, now time.Time) error {
 	set := []string{`updated_at = ?`}
 	args := []any{unix(now)}
@@ -242,8 +245,23 @@ func (s *Store) UpdateRelay(ctx context.Context, id string, p RelayPatch, now ti
 	if p.Mode != nil {
 		set, args = append(set, `mode = ?`), append(args, *p.Mode)
 	}
-	if p.Enabled != nil || p.Port != nil {
+	if p.Leg != nil {
+		set, args = append(set, `leg = ?`), append(args, *p.Leg)
+	}
+	switch {
+	case p.Enabled != nil || p.Port != nil:
 		set = append(set, `state = 'pending'`, `last_error = ''`, `to_ip = ''`, `applied_at = 0`)
+	case p.Leg != nil:
+		// A leg on the other family is another forward, which the agent has not reported on yet. Every expression of a SET reads
+		// the row as it was before the update (SQLite and D1).
+		moved := `leg = 'ipv6'` // only RelayLegIPv6 is the other family (ActiveFamily)
+		if *p.Leg == RelayLegIPv6 {
+			moved = `leg <> 'ipv6'`
+		}
+		set = append(set, `state = CASE WHEN `+moved+` THEN 'pending' ELSE state END`,
+			`last_error = CASE WHEN `+moved+` THEN '' ELSE last_error END`,
+			`to_ip = CASE WHEN `+moved+` THEN '' ELSE to_ip END`,
+			`applied_at = CASE WHEN `+moved+` THEN 0 ELSE applied_at END`)
 	}
 	res, err := s.W.ExecContext(ctx, `UPDATE relay SET `+strings.Join(set, `, `)+` WHERE id = ?`, append(args, id)...)
 	if err != nil {
@@ -299,5 +317,13 @@ func (s *Store) RelaysApplied(ctx context.Context, nodeID string, rs []RelayAppl
 			Args: []any{state, msg, Clip(r.ToIP, 64), unix(now), unix(now), r.ID, nodeID}})
 	}
 	_, err := s.batch(ctx, stmts...)
+	return err
+}
+
+// RelayWithheld marks a switched-on relay failed with code because the panel did not send its forward, unless the row changed
+// since it was read with updatedAt: what the owner or the agent wrote since stands.
+func (s *Store) RelayWithheld(ctx context.Context, id, nodeID, code string, updatedAt, now time.Time) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE relay SET state = 'failed', last_error = ?, to_ip = '', applied_at = ?, updated_at = ?
+		WHERE id = ? AND via_node_id = ? AND enabled = 1 AND updated_at = ?`, Clip(code, 512), unix(now), unix(now), id, nodeID, unix(updatedAt))
 	return err
 }

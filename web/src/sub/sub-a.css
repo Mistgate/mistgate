@@ -1,13 +1,6 @@
 /* The "new device" window: what the board's .a-* rules (sub.css) leave to the page. Read after sub.css, so it may override it. */
 
-/* flags drawn in CSS (mg-v2.css:30-36, not carried into sub.css), and the two letters for a country that has none */
-.fl2.de { background: linear-gradient(#000 33.34%, #dd0000 0 66.67%, #ffce00 0); }
-.fl2.nl { background: linear-gradient(#ae1c28 33.34%, #fff 0 66.67%, #21468b 0); }
-.fl2.ru { background: linear-gradient(#fff 33.34%, #0039a6 0 66.67%, #d52b1e 0); }
-.fl2.ee { background: linear-gradient(#0072ce 33.34%, #000 0 66.67%, #fff 0); }
-.fl2.pl { background: linear-gradient(#fff 50%, #dc143c 0); }
-.fl2.ro { background: linear-gradient(90deg, #002b7f 33.34%, #fcd116 0 66.67%, #ce1126 0); }
-.fl2.by { background: linear-gradient(90deg, #fff 0 4%, #c8313e 0 8%, #fff 0 12%, transparent 0), linear-gradient(#c8313e 66.67%, #4aa657 0); }
+/* the two letters for a country that has no drawn flag (the flags themselves are SVG, servers.ts flag()) */
 .fl2.cc { display: grid; place-items: center; background: var(--surface-2); color: var(--sec); font: 600 8px/1 var(--mono); }
 
 /* the title takes the focus when a step opens: no ring on it */

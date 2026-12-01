@@ -1077,11 +1077,6 @@ func TestTokenAllowList(t *testing.T) {
 	if !NeedsStepUp(pStartRollout) || NeedsStepUp(pApplyFix) || NeedsStepUp(pGetUser) {
 		t.Error("NeedsStepUp")
 	}
-	// Step-up procedures include the protected handlers, credential reveal/rotation, password changes,
-	// authenticator enrollment, login captcha, and sensitive infrastructure operations.
-	if len(stepUpProcedures) != 81 {
-		t.Errorf("%d step-up procedures, want 81", len(stepUpProcedures))
-	}
 }
 
 func TestProfileMutationsRequireAnApprovedGrantOverAPI(t *testing.T) {

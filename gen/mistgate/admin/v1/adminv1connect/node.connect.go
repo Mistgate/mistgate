@@ -35,6 +35,9 @@ const (
 const (
 	// NodeServiceListNodesProcedure is the fully-qualified name of the NodeService's ListNodes RPC.
 	NodeServiceListNodesProcedure = "/mistgate.admin.v1.NodeService/ListNodes"
+	// NodeServiceSetNodeOrderProcedure is the fully-qualified name of the NodeService's SetNodeOrder
+	// RPC.
+	NodeServiceSetNodeOrderProcedure = "/mistgate.admin.v1.NodeService/SetNodeOrder"
 	// NodeServiceGetNodeProcedure is the fully-qualified name of the NodeService's GetNode RPC.
 	NodeServiceGetNodeProcedure = "/mistgate.admin.v1.NodeService/GetNode"
 	// NodeServiceCreateEnrollmentProcedure is the fully-qualified name of the NodeService's
@@ -97,6 +100,8 @@ type NodeServiceClient interface {
 	// All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
 	// protocol is done in the SPA.
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	// Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
+	SetNodeOrder(context.Context, *connect.Request[v1.SetNodeOrderRequest]) (*connect.Response[v1.SetNodeOrderResponse], error)
 	GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error)
 	// Creates the node row (PENDING) and a one-time enrollment token; returns the command to run on the
 	// server. Passing node_id re-enrolls an existing node (lost certificate, reinstall).
@@ -192,6 +197,12 @@ func NewNodeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+NodeServiceListNodesProcedure,
 			connect.WithSchema(nodeServiceMethods.ByName("ListNodes")),
+			connect.WithClientOptions(opts...),
+		),
+		setNodeOrder: connect.NewClient[v1.SetNodeOrderRequest, v1.SetNodeOrderResponse](
+			httpClient,
+			baseURL+NodeServiceSetNodeOrderProcedure,
+			connect.WithSchema(nodeServiceMethods.ByName("SetNodeOrder")),
 			connect.WithClientOptions(opts...),
 		),
 		getNode: connect.NewClient[v1.GetNodeRequest, v1.GetNodeResponse](
@@ -326,6 +337,7 @@ func NewNodeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 // nodeServiceClient implements NodeServiceClient.
 type nodeServiceClient struct {
 	listNodes           *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
+	setNodeOrder        *connect.Client[v1.SetNodeOrderRequest, v1.SetNodeOrderResponse]
 	getNode             *connect.Client[v1.GetNodeRequest, v1.GetNodeResponse]
 	createEnrollment    *connect.Client[v1.CreateEnrollmentRequest, v1.CreateEnrollmentResponse]
 	updateNode          *connect.Client[v1.UpdateNodeRequest, v1.UpdateNodeResponse]
@@ -352,6 +364,11 @@ type nodeServiceClient struct {
 // ListNodes calls mistgate.admin.v1.NodeService.ListNodes.
 func (c *nodeServiceClient) ListNodes(ctx context.Context, req *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
 	return c.listNodes.CallUnary(ctx, req)
+}
+
+// SetNodeOrder calls mistgate.admin.v1.NodeService.SetNodeOrder.
+func (c *nodeServiceClient) SetNodeOrder(ctx context.Context, req *connect.Request[v1.SetNodeOrderRequest]) (*connect.Response[v1.SetNodeOrderResponse], error) {
+	return c.setNodeOrder.CallUnary(ctx, req)
 }
 
 // GetNode calls mistgate.admin.v1.NodeService.GetNode.
@@ -464,6 +481,8 @@ type NodeServiceHandler interface {
 	// All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
 	// protocol is done in the SPA.
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
+	// Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
+	SetNodeOrder(context.Context, *connect.Request[v1.SetNodeOrderRequest]) (*connect.Response[v1.SetNodeOrderResponse], error)
 	GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error)
 	// Creates the node row (PENDING) and a one-time enrollment token; returns the command to run on the
 	// server. Passing node_id re-enrolls an existing node (lost certificate, reinstall).
@@ -555,6 +574,12 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 		NodeServiceListNodesProcedure,
 		svc.ListNodes,
 		connect.WithSchema(nodeServiceMethods.ByName("ListNodes")),
+		connect.WithHandlerOptions(opts...),
+	)
+	nodeServiceSetNodeOrderHandler := connect.NewUnaryHandler(
+		NodeServiceSetNodeOrderProcedure,
+		svc.SetNodeOrder,
+		connect.WithSchema(nodeServiceMethods.ByName("SetNodeOrder")),
 		connect.WithHandlerOptions(opts...),
 	)
 	nodeServiceGetNodeHandler := connect.NewUnaryHandler(
@@ -687,6 +712,8 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 		switch r.URL.Path {
 		case NodeServiceListNodesProcedure:
 			nodeServiceListNodesHandler.ServeHTTP(w, r)
+		case NodeServiceSetNodeOrderProcedure:
+			nodeServiceSetNodeOrderHandler.ServeHTTP(w, r)
 		case NodeServiceGetNodeProcedure:
 			nodeServiceGetNodeHandler.ServeHTTP(w, r)
 		case NodeServiceCreateEnrollmentProcedure:
@@ -740,6 +767,10 @@ type UnimplementedNodeServiceHandler struct{}
 
 func (UnimplementedNodeServiceHandler) ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.ListNodes is not implemented"))
+}
+
+func (UnimplementedNodeServiceHandler) SetNodeOrder(context.Context, *connect.Request[v1.SetNodeOrderRequest]) (*connect.Response[v1.SetNodeOrderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.SetNodeOrder is not implemented"))
 }
 
 func (UnimplementedNodeServiceHandler) GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error) {

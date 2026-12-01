@@ -13,10 +13,10 @@ import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import { msText } from "@/lib/health";
-import { agentError, checkReason, enableGate, relayState, statePill, unverifiable, type RelayMsg, type RelayState, type Stage } from "@/lib/relay";
+import { agentError, checkReason, enableGate, legFamilies, otherLegPasses, relayState, statePill, unverifiable, type RelayMsg, type RelayState, type Stage } from "@/lib/relay";
 import { modeOf } from "@/lib/relay-bridge";
 import { useNow } from "@/lib/time";
-import { ModeEditor, PortEditor } from "./relay-editors";
+import { LegEditor, ModeEditor, PortEditor } from "./relay-editors";
 import { waysDemo } from "./ways-demo";
 import { useCountryOf, useRemoveRelay, type RelayRuns } from "./relays";
 
@@ -69,15 +69,20 @@ export function RelayRow({ r, busy, note, nowS, people, ccEntry, ccExit, onCheck
   // a relay that was just made grows into its row (the board's nd-new) and is washed (Fresh): decided when the row first appears, the wash takes the mark
   const [grow] = useState(() => effectsEnabled() && isFresh("relay", r.id));
   const fresh = useFresh<HTMLLIElement>("relay", r.id);
-  // the port and the method open under the row, in place of a window
-  const [edit, setEdit] = useState<"port" | "mode" | null>(startEdit ?? null);
+  // the port, the method and the leg's family open under the row, in place of a window
+  const [edit, setEdit] = useState<"port" | "mode" | "leg" | null>(startEdit ?? null);
   const state: RelayState = busy === "check" || busy === "on" ? "checking" : relayState(r);
   const gate = enableGate(r, nowS);
   const reason = checkReason(t, r);
   const ago = (u: number) => fmt.ago(u, nowS * 1000);
   const mode = modeOf(r);
   const reverse = r.enabled && r.activeMode === "reverse";
-  const port = [t("nw.sv.port", { net: r.network || "tcp", port: r.port, entry: r.viaNodeName }), mode === "reverse" ? t("nw.mode.reverse") : mode === "dnat" ? t("nw.mode.dnat") : ""].filter(Boolean);
+  // the family the leg is on: a pinned one is named with whether it passes; "auto" says only that it went over IPv6
+  const fams = legFamilies(r);
+  const famName = (f: "4" | "6") => t(f === "6" ? "nw.leg.opt.ipv6" : "nw.leg.opt.ipv4");
+  const legWord =
+    r.leg === "ipv4" || r.leg === "ipv6" ? t(fams.curStage?.status === "fail" ? "nw.leg.line.fail" : "nw.leg.line.pinned", { fam: famName(fams.cur) }) : r.activeLeg === "6" ? t("nw.leg.six") : "";
+  const port = [t("nw.sv.port", { net: r.network || "tcp", port: r.port, entry: r.viaNodeName }), mode === "reverse" ? t("nw.mode.reverse") : mode === "dnat" ? t("nw.mode.dnat") : "", legWord].filter(Boolean);
   const failed = state === "failed";
   const forwardDrop = failed && r.enabled && r.lastError === "forward_drop";
   const agent = failed && r.enabled && r.state === InboundState.FAILED && !forwardDrop ? agentError(t, r.lastError, { entry: r.viaNodeName, exit: r.exitNodeName }) : "";
@@ -165,6 +170,9 @@ export function RelayRow({ r, busy, note, nowS, people, ccEntry, ccExit, onCheck
                   <button type="button" role="menuitem" onClick={pick(() => setEdit("mode"))}>
                     {t("wy.mn.way")}
                   </button>
+                  <button type="button" role="menuitem" onClick={pick(() => setEdit("leg"))}>
+                    {t("nw.leg.edit")}
+                  </button>
                   <button type="button" role="menuitem" className={ask ? "ask" : "risk"} disabled={!!busy} onClick={ask ? pick(onRemove) : () => setMenu("ask")}>
                     {ask ? t("wy.mn.sure") : t("wy.mn.remove")}
                   </button>
@@ -196,6 +204,11 @@ export function RelayRow({ r, busy, note, nowS, people, ccEntry, ccExit, onCheck
         </div>
       )}
       {line && <em className="wy-s2">{line}</em>}
+      {otherLegPasses(r) && (
+        <em data-testid="relay-other-leg" className="wy-s2">
+          {t("relay.line.otherPasses", { cur: famName(fams.cur), other: famName(fams.other) })}
+        </em>
+      )}
       {note && (
         <Notice tone="danger" className="mt-2 ms-10 items-start">
           {note}
@@ -203,6 +216,7 @@ export function RelayRow({ r, busy, note, nowS, people, ccEntry, ccExit, onCheck
       )}
       {edit === "port" && <PortEditor key={`${r.id}/${r.port}`} r={r} onClose={() => setEdit(null)} />}
       {edit === "mode" && <ModeEditor key={r.id} r={r} onClose={() => setEdit(null)} />}
+      {edit === "leg" && <LegEditor key={`${r.id}/${r.leg}`} r={r} onClose={() => setEdit(null)} />}
       {open && (
         <>
           <div className="wy-chain" data-testid="relay-chain">

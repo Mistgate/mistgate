@@ -57,6 +57,7 @@ user-rate-limit/1
 warp/1
 warp-reach/1
 relay-forward/1
+relay-forward/2
 relay-reverse/1
 torrentguard/1
 udpcheck/1
@@ -103,6 +104,7 @@ user-rate-limit/1
 warp/1
 warp-reach/1
 relay-forward/1
+relay-forward/2
 relay-reverse/1
 torrentguard/1
 udpcheck/1
@@ -146,6 +148,7 @@ tcp-share/1
 sub-host/1
 user-rate-limit/1
 relay-forward/1
+relay-forward/2
 torrentguard/1
 udpcheck/1
 country-probe/1
@@ -194,6 +197,7 @@ user-rate-limit/1
 warp/1
 warp-reach/1
 relay-forward/1
+relay-forward/2
 relay-reverse/1
 torrentguard/1
 udpcheck/1

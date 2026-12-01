@@ -45,6 +45,10 @@ func TestDoctorIPv6ReadsTheStateAndTheUplink(t *testing.T) {
 	if d.Iface != "eth0" || d.Src != "2001:db8::5" || len(d.Addrs) != 2 || d.Addrs[0].String() != "2001:db8::5/64" || d.Addrs[1].Bits() != 128 {
 		t.Fatalf("uplink = %+v: the ULA, the IPv4 address and the junk are not addresses of the uplink", d)
 	}
+	// A failed outbound connect does not take the node's addresses away: a relay leg on IPv6 keeps pointing at them.
+	if b := DoctorIPv6(row("ipv6", "yes", "connect", "failed", "addrs", "2001:db8::5/64")); b.State != IPv6Broken || b.FirstAddr() != "2001:db8::5" {
+		t.Fatalf("broken uplink = %+v, want its address kept", b)
+	}
 	if !d.Has("2001:db8::5") || !d.Has("2001:db8:0:1::7") || d.Has("2001:db8::9") || d.Has("fd00::1") || d.Has("junk") {
 		t.Error("Has: only the addresses the doctor lists")
 	}

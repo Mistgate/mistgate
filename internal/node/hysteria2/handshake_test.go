@@ -70,7 +70,8 @@ func TestHandshakeCertificateRefusedByClient(t *testing.T) {
 	if !errors.As(err, &te) || !te.ErrorCode.IsCryptoError() {
 		t.Fatalf("dial with certificate verification = %v; want the client's own TLS alert", err)
 	}
-	got := inboundTotal(t, r, 8*time.Second, func(s plugin.LinkStat) bool { return s.TLSAlertsRecv > 0 })
+	// The refusal is counted right after the alert, so a Collect may take the alert without it: wait for the later counter.
+	got := inboundTotal(t, r, 8*time.Second, func(s plugin.LinkStat) bool { return s.TLSCertRefused > 0 })
 	if got.TLSAlertsRecv != 1 || got.TLSCertRefused != 1 || got.TLSAlertsSent != 0 || got.HsUnfinished != 0 || got.Accepted != 0 {
 		t.Fatalf("handshake counters = %+v; want one received certificate alert and nothing else", got)
 	}

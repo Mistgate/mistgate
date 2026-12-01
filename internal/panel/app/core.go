@@ -239,6 +239,7 @@ type core struct {
 	assistantRetention assistantRetention
 	sched              scheduledTasks // the scheduled tasks (VPS only; nil on the edge)
 	desired            func(ctx context.Context, nodeID string) ([]statehash.Inbound, error)
+	proposals          *proposalWork // the executor of the panel's proposals; set by Build and BuildJobs only
 }
 
 // wireCore builds the telegram alerts, the fleet, access, Globalping and the health module, the node-agent updates and WARP,

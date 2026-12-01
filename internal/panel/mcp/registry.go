@@ -62,7 +62,7 @@ func (t toolDef) description() string {
 var registry = slices.Concat(
 	readTools(), ownerReadTools(), changeTools(), nodeProvisionTools(), subscriptionTools(),
 	groupTools(), dnsTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
-	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(),
+	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), proposalTools(),
 )
 
 // toolsFor lists the tools a profile sees, by name.

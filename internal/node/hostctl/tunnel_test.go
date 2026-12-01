@@ -197,14 +197,24 @@ func TestRenderTunnelsRejectV6(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `	chain nov6 {
+	want := `	chain nov6rej {
+		meta l4proto tcp reject with tcp reset
+		reject with icmpx type admin-prohibited
+	}
+	chain nov6 {
 		type filter hook forward priority filter; policy accept;
-		iifname "mgawg51842" oifname != "mgawg*" meta nfproto ipv6 meta l4proto tcp reject with tcp reset
-		iifname "mgawg51842" oifname != "mgawg*" meta nfproto ipv6 reject with icmpx type admin-prohibited
+		iifname "mgawg51842" oifname != "mgawg*" meta nfproto ipv6 jump nov6rej
 	}
 `
 	if !strings.Contains(got, want) {
 		t.Fatalf("no reject rule:\n%s", got)
+	}
+	// Issue #73: the TCP reset never stands in a rule that also matches the family. nft lists such a rule without the
+	// family, and a ruleset saved and loaded back would then reset IPv4 TCP too.
+	for _, line := range strings.Split(got, "\n") {
+		if strings.Contains(line, "tcp reset") && strings.TrimSpace(line) != "meta l4proto tcp reject with tcp reset" {
+			t.Errorf("the TCP reset shares a rule with other matches: %q", line)
+		}
 	}
 	// The client keeps its IPv6 inside the tunnel: the masquerade and the input policy are those of the "on" table.
 	a.RejectV6 = false
@@ -217,7 +227,7 @@ func TestRenderTunnelsRejectV6(t *testing.T) {
 	a.RejectV6 = true
 	two, _ := RenderTunnels([]Tunnel{a, b}, nil)
 	if strings.Count(two, "reject with") != 2 || strings.Contains(two, `iifname "mgawg40001" oifname`) ||
-		!strings.Contains(two, `iifname "mgawg51842" oifname != "mgawg*" meta nfproto ipv6 reject`) {
+		!strings.Contains(two, `iifname "mgawg51842" oifname != "mgawg*" meta nfproto ipv6 jump nov6rej`) {
 		t.Errorf("two tunnels, one off:\n%s", two)
 	}
 	// The drop fallback (a kernel without nft reject) is one rule: there is no RST to send.

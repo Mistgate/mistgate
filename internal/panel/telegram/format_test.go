@@ -30,7 +30,7 @@ func TestChineseTelegramMessagesAreTranslated(t *testing.T) {
 		t.Errorf("Chinese text = %q, want the Chinese variant", got)
 	}
 	for _, kind := range []string{"node_down", "no_traffic", "check_failed", "relay_down", "state_drift", "cert_expiry", "update_failed", "quota",
-		"subscription_shared_suspect", "access_ended", "user_connection", "users_impacted", "torrent", "port_lossy", "device_limit", "country_blocked"} {
+		"subscription_shared_suspect", "access_ended", "user_connection", "users_impacted", "torrent", "port_lossy", "device_limit", "country_blocked", "silent_port"} {
 		a := store.HealthAlert{Kind: kind, Params: map[string]string{"profile": "HY2"}}
 		zh, en := alertTitle("zh", a), alertTitle("en", a)
 		if zh == en || !hasHan(zh) {
@@ -499,9 +499,9 @@ func TestCountryBlockedAlertTextsAreLocalized(t *testing.T) {
 		lang  L
 		parts []string
 	}{
-		{"en", []string{"Node is unreachable from Russia", "Node: <b>nl1</b>", "TCP is being cut (Rostelecom, Beeline &lt;x&gt;). ICMP passes."}},
-		{"ru", []string{"Нода недоступна из России", "Нода: <b>nl1</b>", "TCP режут (Rostelecom, Beeline &lt;x&gt;). ICMP проходит."}},
-		{"zh", []string{"节点从俄罗斯无法连接", "TCP 被阻断（Rostelecom, Beeline &lt;x&gt;），ICMP 仍可通过。"}},
+		{"en", []string{"Node looks unreachable from Russia", "Node: <b>nl1</b>", "TCP is being cut (Rostelecom, Beeline &lt;x&gt;). ICMP passes."}},
+		{"ru", []string{"Нода, похоже, недоступна из России", "Нода: <b>nl1</b>", "TCP режут (Rostelecom, Beeline &lt;x&gt;). ICMP проходит."}},
+		{"zh", []string{"节点从俄罗斯似乎无法连接", "TCP 被阻断（Rostelecom, Beeline &lt;x&gt;），ICMP 仍可通过。"}},
 	} {
 		opened := alertOpened(tc.lang, a, "nl1", "")
 		for _, part := range tc.parts {
@@ -518,7 +518,7 @@ func TestCountryBlockedAlertTextsAreLocalized(t *testing.T) {
 		t.Errorf("blocked text = %q", got)
 	}
 	a.Params["country"] = "DE"
-	if got := alertTitle("ru", a); got != "Нода недоступна из страны: Германия" {
+	if got := alertTitle("ru", a); got != "Нода, похоже, недоступна из страны: Германия" {
 		t.Errorf("country title = %q", got)
 	}
 }

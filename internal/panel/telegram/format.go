@@ -240,6 +240,8 @@ func alertTitle(l L, a store.HealthAlert) string {
 		return l.pick("Torrent attempts", "Попытки качать торренты", "BT 下载尝试")
 	case "port_lossy":
 		return l.pick("UDP packets are being lost", "Теряются UDP-пакеты", "UDP 正在丢包")
+	case "silent_port":
+		return silentPortTitle(l, a)
 	case "agent_crash_loop":
 		return l.pick("The node agent keeps crashing", "Агент ноды постоянно падает", "节点 Agent 反复崩溃")
 	case "warp_reach":
@@ -265,11 +267,12 @@ func alertTitle(l L, a store.HealthAlert) string {
 			}
 			return l.pick("Node is unreachable from some networks in "+c, ru, "节点在"+c+"的部分网络中无法连接") + v6
 		}
-		ru := "Нода недоступна из страны: " + c // the names are nominative; the countries on offer have their genitive
+		ru := "Нода, похоже, недоступна из страны: " + c // the names are nominative; the countries on offer have their genitive
 		if g, ok := ruFromCountry[p["country"]]; ok {
-			ru = "Нода недоступна из " + g
+			ru = "Нода, похоже, недоступна из " + g
 		}
-		return l.pick("Node is unreachable from "+c, ru, "节点从"+c+"无法连接") + v6
+		// "looks": the verdict comes from probes outside our control, some of them not in the country itself
+		return l.pick("Node looks unreachable from "+c, ru, "节点从"+c+"似乎无法连接") + v6
 	}
 	return data(strings.ReplaceAll(a.Kind, "_", " "), 40)
 }
@@ -387,6 +390,8 @@ func alertReason(l L, a store.HealthAlert) string {
 		return deviceLimitReason(l, p)
 	case "port_lossy":
 		return portLossReason(l, p)
+	case "silent_port":
+		return silentPortReason(l, a)
 	case "scheduled_check":
 		task, summary := data(p["task"], 80), data(p["summary"], 300)
 		return l.pick("Task "+task+": "+summary, "Задача "+task+": "+summary, "任务 "+task+"："+summary)
@@ -812,6 +817,9 @@ func alertResolved(l L, a store.HealthAlert, node string) string {
 	reason := ""
 	if a.Kind == "port_lossy" || a.Kind == "path_lossy" {
 		reason = alertReason(l, a)
+	}
+	if a.Kind == "silent_port" {
+		reason = silentPortResolved(l, a)
 	}
 	return join("<b>"+l.pick("Resolved: ", "Решено: ", "已解决：")+alertTitle(l, a)+"</b>", line, reason, againLine(l, a))
 }

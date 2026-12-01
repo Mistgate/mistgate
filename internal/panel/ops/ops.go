@@ -39,9 +39,9 @@ type Config struct {
 	Secrets []string
 	// StepUp is the fresh sign-in check (auth.Service.RequireStepUp) that retention changes, the export and the metrics switch ask for.
 	StepUp func(context.Context) error
-	// Fleet, Health and Relay are the raw admin services /metrics reads (no session in front of them: the metrics handler has its
-	// own token). nil leaves that part of the metrics out.
-	Fleet, Health, Relay http.Handler
+	// Fleet, Health, Relay and Node are the raw admin services /metrics reads (no session in front of them: the metrics handler
+	// has its own token). nil leaves that part of the metrics out.
+	Fleet, Health, Relay, Node http.Handler
 	// Debug starts and stops the on-demand debug captures of a node (the fleet). nil answers UNIMPLEMENTED for them.
 	Debug DebugBackend
 	// RPC is the admin API's call counter that the HTTP middleware fills (httpserver.Config.RPCStats); nil leaves the RPC
