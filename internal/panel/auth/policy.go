@@ -77,6 +77,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.FleetServiceListEventsProcedure: levelRead,
 
 	adminv1connect.NodeServiceListNodesProcedure:          levelRead,
+	adminv1connect.NodeServiceSetNodeOrderProcedure:       levelOwner,
 	adminv1connect.NodeServiceGetNodeProcedure:            levelRead,
 	adminv1connect.NodeServiceGetNodeConnectionsProcedure: levelRead, // counts only, no address
 	adminv1connect.NodeServiceGetNodeJournalProcedure:     levelRead, // addresses cut on the node and in the panel

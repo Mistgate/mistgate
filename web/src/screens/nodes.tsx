@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useAddNode } from "@/components/add-node";
 import { useEscClear } from "@/components/bulk";
 import { useToast } from "@/components/ui/toast";
@@ -42,6 +42,7 @@ import { NodesFirst } from "./nodes-first";
 import { FleetLoad } from "./nodes-load";
 import { FleetMap } from "./nodes-map";
 import { firstSort, NodeList, onlineOf, sortNodes, type Select as Ticking, type Sort, type SortKey } from "./nodes-list";
+import { NodesOrderEditor, sortSavedNodes } from "./nodes-order";
 import { PanelKeyOffer } from "./nodes-panel-key";
 import { WaysView, type WaysData, type WaysDemo } from "./nodes-ways";
 import "./nodes.css";
@@ -67,7 +68,10 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   const [protocol, setProtocol] = useState(all);
   const [country, setCountry] = useState(all);
   const [find, setFind] = useState(demo?.find ?? "");
-  const [sort, setSort] = useState<Sort>(firstSort);
+  const [columnSort, setColumnSort] = useState<Sort | null>(null);
+  const [editingOrder, setEditingOrder] = useState(false);
+  const editOrderButton = useRef<HTMLButtonElement>(null);
+  const returnToOrderButton = useRef(false);
   // ticked nodes and the bulk bar (owner only: SSH, rollouts and the decoy site are owner calls)
   const owner = useQuery(meQuery).data?.admin?.role === Role.OWNER;
   const [selecting, setSelecting] = useState(!!demo?.selecting);
@@ -85,12 +89,21 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   // the ways are the owner's (RelayService is); a helper has the list, the map and the load
   const wanted = demo?.view ?? search.view ?? readPref("nodes.view");
   const view: NodesView = wanted === "ways" && owner ? "ways" : wanted === "map" && !phone ? "map" : wanted === "load" && !edge ? "load" : "list";
+  const orderEditorOpen = owner && editingOrder && view === "list";
+  useLayoutEffect(() => {
+    if (!orderEditorOpen && returnToOrderButton.current) {
+      returnToOrderButton.current = false;
+      editOrderButton.current?.focus();
+    }
+  }, [orderEditorOpen]);
   const setView = (v: NodesView) => {
     writePref("nodes.view", v);
     void navigate({ to: "/nodes", search: v === "list" ? {} : { view: v }, replace: true });
   };
 
   const nodes = useMemo(() => q.data?.nodes ?? [], [q.data]);
+  const savedOrder = q.data?.savedNodeOrder;
+  const sort = columnSort ?? (savedOrder?.length ? null : firstSort);
 
   // The ways out of the country: the relays (the owner's), what the country sees of each node, and the one verdict they make
   const toast = useToast();
@@ -145,20 +158,16 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   );
 
   const needle = find.trim().toLowerCase();
-  const rows = useMemo(
-    () =>
-      sortNodes(
-        nodes.filter(
-          (n) =>
-            (shownStatus === "all" || (shownStatus === "noway" ? noWayIds.has(n.id) : shownStatus === "problems" ? isProblem(n) : nodeKind(n) === "ok")) &&
-            (protocol === all || n.protocols.includes(protocol)) &&
-            (country === all || n.countryCode === country) &&
-            (!needle || [n.name, n.location, fmt.country(n.countryCode), n.address].some((s) => s.toLowerCase().includes(needle))),
-        ),
-        sort,
-      ),
-    [nodes, shownStatus, noWayIds, protocol, country, needle, sort, fmt],
-  );
+  const rows = useMemo(() => {
+    const matching = nodes.filter(
+      (n) =>
+        (shownStatus === "all" || (shownStatus === "noway" ? noWayIds.has(n.id) : shownStatus === "problems" ? isProblem(n) : nodeKind(n) === "ok")) &&
+        (protocol === all || n.protocols.includes(protocol)) &&
+        (country === all || n.countryCode === country) &&
+        (!needle || [n.name, n.location, fmt.country(n.countryCode), n.address].some((s) => s.toLowerCase().includes(needle))),
+    );
+    return sort ? sortNodes(matching, sort) : sortSavedNodes(matching, savedOrder ?? []);
+  }, [nodes, shownStatus, noWayIds, protocol, country, needle, sort, savedOrder, fmt]);
   const narrowed = shownStatus !== all || protocol !== all || country !== all || needle !== "";
   const reset = () => {
     setStatus("all");
@@ -166,7 +175,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
     setCountry(all);
     setFind("");
   };
-  const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir > 0 ? -1 : 1 } : { key, dir: key === "name" ? 1 : -1 }));
+  const onSort = (key: SortKey) => setColumnSort(sort && sort.key === key ? { key, dir: sort.dir > 0 ? -1 : 1 } : { key, dir: key === "name" ? 1 : -1 });
 
   const pickable = (n: Node) => n.status !== NodeStatus.RETIRED;
   const picked = nodes.filter((n) => ticked.has(n.id));
@@ -199,6 +208,22 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
     );
   }
 
+  if (orderEditorOpen) {
+    return (
+      <div className="flex flex-col gap-4">
+        <PageTitle>{t("nav.nodes")}</PageTitle>
+        <NodesOrderEditor
+          data={q.data}
+          onClose={(saved) => {
+            if (saved) setColumnSort(null);
+            returnToOrderButton.current = true;
+            setEditingOrder(false);
+          }}
+        />
+      </div>
+    );
+  }
+
   const count = (label: string, n: number) => (
     <>
       {label}
@@ -213,6 +238,12 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
     ...(phone ? [] : [{ value: "map" as const, label: t("fm.view.map") }]),
     ...(edge ? [] : [{ value: "load" as const, label: t("load.view") }]),
   ];
+  const editOrder = owner && (live.length > 0 || !!savedOrder?.length) && (
+    <Button ref={editOrderButton} disabled={selecting || batch.running} onClick={() => setEditingOrder(true)}>
+      <Icon name="grip" size={16} />
+      {t("nv.order.edit")}
+    </Button>
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -232,7 +263,10 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
       </div>
 
       {nodes.length === 0 ? (
-        <NodesFirst onAdd={() => addNode()} />
+        <>
+          {view === "list" && editOrder && <div className="flex justify-end">{editOrder}</div>}
+          <NodesFirst onAdd={() => addNode()} />
+        </>
       ) : (
         <>
           {owner && (
@@ -317,6 +351,12 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
               </>
             )}
           </div>
+          {view === "list" && ((columnSort && !!savedOrder?.length) || editOrder) && (
+            <div className="flex flex-wrap justify-end gap-2">
+              {columnSort && !!savedOrder?.length && <Button onClick={() => setColumnSort(null)}>{t("nv.order.restoreView")}</Button>}
+              {editOrder}
+            </div>
+          )}
           {view === "map" ? (
             <FleetMap nodes={nodes} owner={owner} focus={search.focus ?? demo?.focus} />
           ) : view === "load" ? (

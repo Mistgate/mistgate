@@ -98,21 +98,21 @@ function useSub() {
   };
 }
 
-function SortHead({ id, label, sort, onSort, right, title, className }: { id: SortKey | null; label: string; sort: Sort; onSort: (k: SortKey) => void; right?: boolean; title?: string; className?: string }) {
-  const on = id !== null && sort.key === id;
+function SortHead({ id, label, sort, onSort, right, title, className }: { id: SortKey | null; label: string; sort: Sort | null; onSort: (k: SortKey) => void; right?: boolean; title?: string; className?: string }) {
+  const dir = sort && sort.key === id ? sort.dir : undefined;
   return (
-    <div role="columnheader" aria-sort={on ? (sort.dir > 0 ? "ascending" : "descending") : id ? "none" : undefined} className={cx("flex min-w-0 text-[13px]", right && "justify-end", className)}>
+    <div role="columnheader" aria-sort={dir ? (dir > 0 ? "ascending" : "descending") : id ? "none" : undefined} className={cx("flex min-w-0 text-[13px]", right && "justify-end", className)}>
       {id ? (
         <button
           type="button"
           title={title}
           onClick={() => onSort(id)}
-          className={cx("inline-flex h-7 items-center gap-1 text-start whitespace-nowrap transition-colors duration-150 ease-out hover:text-fg", on ? "text-fg" : "text-muted")}
+          className={cx("inline-flex h-7 items-center gap-1 text-start whitespace-nowrap transition-colors duration-150 ease-out hover:text-fg", dir ? "text-fg" : "text-muted")}
         >
           {label}
-          {on && (
+          {dir && (
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d={sort.dir > 0 ? "M7 14l5-5 5 5" : "M7 10l5 5 5-5"} />
+              <path d={dir > 0 ? "M7 14l5-5 5 5" : "M7 10l5 5 5-5"} />
             </svg>
           )}
         </button>
@@ -144,7 +144,7 @@ export function NodeList({
   rows: Node[];
   fmt: Fmt;
   select: Select | undefined;
-  sort: Sort;
+  sort: Sort | null;
   onSort: (k: SortKey) => void;
   /** Nodes exist, the filters hide them all. */
   filtered: boolean;

@@ -2,6 +2,7 @@ package subs
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
@@ -35,6 +37,53 @@ type mihomoProfile struct {
 	autoSecs   int  // seconds between the checks of the Auto group; 0 = the default
 	note       bool // lines hold the one entry that says why there are no servers: the profile is the built-in one, never a template
 	log        *slog.Logger
+}
+
+// orderNodes keeps fragments and remarks together, without changing the cached view.
+func (p *mihomoProfile) orderNodes(servers []access.SubServer, order []string) {
+	if len(order) == 0 || len(servers) < 2 {
+		return
+	}
+	rank := make(map[string]int, len(order))
+	for i, id := range order {
+		rank[id] = i + 1
+	}
+	compare := func(i, j int) int {
+		a, b := servers[i].NodeID, servers[j].NodeID
+		ra, rb := rank[a], rank[b]
+		switch {
+		case ra == 0 && rb == 0:
+			return cmp.Compare(a, b)
+		case ra == 0:
+			return 1
+		case rb == 0:
+			return -1
+		default:
+			return cmp.Compare(ra, rb)
+		}
+	}
+	sorted := true
+	for i, server := range servers {
+		if server.NodeID == "" {
+			return // the source does not provide enough node metadata to order this view
+		}
+		if sorted && i > 0 && compare(i-1, i) > 0 {
+			sorted = false
+		}
+	}
+	if sorted {
+		return
+	}
+	indices := make([]int, len(servers))
+	for i := range indices {
+		indices[i] = i
+	}
+	slices.SortStableFunc(indices, compare)
+	lines, names := make([]string, len(indices)), make([]string, len(indices))
+	for i, j := range indices {
+		lines[i], names[i] = p.lines[j], p.names[j]
+	}
+	p.lines, p.names = lines, names
 }
 
 func strNode(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v} }

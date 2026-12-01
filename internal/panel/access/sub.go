@@ -285,6 +285,11 @@ func (s *Service) SubscriptionWith(ctx context.Context, token string, opt SubOpt
 	return s.subView(ctx, u, !opt.NoTouch, opt)
 }
 
+// NodeOrder returns the saved fleet order independently of any cached subscription view.
+func (s *Service) NodeOrder(ctx context.Context) ([]string, error) {
+	return s.st.NodeOrder(ctx)
+}
+
 // PreviewSubscription is Subscription for the admin's preview of the user page: it looks the user up by id
 // (ErrUnknownToken when there is none), writes nothing, and also returns the
 // subscription link ("" when the panel has no public address configured).
