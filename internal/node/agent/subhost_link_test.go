@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net"
@@ -81,5 +82,60 @@ func TestSubHostKeepsMTLSAndReturnsToTheOriginalEndpoint(t *testing.T) {
 			t.Fatalf("leaving=%v: did not connect over mTLS on the preferred route", leaving)
 		}
 		<-want
+	}
+}
+
+func TestSubHostMTLSRenewsAndFetchesWithoutDirectPanel(t *testing.T) {
+	h := newHarness(t, harnessOpts{noStart: true})
+	a := h.a
+	const domain = "sub.example.test"
+	a.meta.Panel = "127.0.0.1:0" // only the tunnel can reach the fake panel
+	control := localControlEntry{address: h.panel.addr(), opened: make(chan struct{}, 4)}
+	a.sh.intake = subhost.New(a.hostEntry, control, nil, "")
+	t.Cleanup(a.closeEngines)
+	raw := testNetworkTableBytes(t, 64500)
+	settings := networkSettings(raw)
+	settings.SubHost = &pb.SubHostRole{Names: []string{domain}, Path: "/private-host-path"}
+	settings.SubHostAccess = &pb.SubHostAccess{Domain: domain}
+	a.applySubHost(settings)
+	h.panel.settings.Store(settings)
+	setNetworkBundle(h.panel, raw)
+	h.panel.bundle[binName] = newBin
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := a.renew(ctx); !errors.Is(err, errNoSession) {
+		t.Fatalf("renewal without the hosted session: %v", err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); _ = a.session(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	h.waitConnected()
+	eventually(t, func() bool { return a.cur.Load() != nil }, "the authenticated session is usable")
+	serial := a.id.Load().cert.Leaf.SerialNumber
+	if err := a.renew(ctx); err != nil {
+		t.Fatalf("renewal through the host: %v", err)
+	}
+	saved, err := loadIdentity(h.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.cert.Leaf.SerialNumber.Cmp(serial) == 0 || saved.cert.Leaf.SerialNumber.Cmp(a.id.Load().cert.Leaf.SerialNumber) != 0 {
+		t.Fatal("the renewed credential was not installed and persisted")
+	}
+	const offset = 10
+	var body bytes.Buffer
+	total, err := (updSource{a: a}).Fetch(ctx, binName, offset, &body)
+	if err != nil || total != uint64(len(newBin)) || !bytes.Equal(body.Bytes(), newBin[offset:]) {
+		t.Fatalf("resumed update through the host: total %d, bytes %d, error %v", total, body.Len(), err)
+	}
+	if a.networkTarget.Load() == nil {
+		t.Fatal("the network table advertised in HelloAck was not configured")
+	}
+	if err := a.fetchNetworkTable(ctx, a.networkTarget.Load()); err != nil || a.nets.LoadedSHA() != fileSHA(raw) {
+		t.Fatalf("network table through the host: %v", err)
+	}
+	if len(control.opened) != 1 || h.panel.connCount() != 1 || a.linkOnly() {
+		t.Fatal("renewal or downloads left the existing mTLS control connection")
 	}
 }

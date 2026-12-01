@@ -200,15 +200,21 @@ func (s updSource) fetchPanelSource(ctx context.Context, name string, offset uin
 		}
 		return total, nil
 	}
-	st := s.a.settings.Load()
-	if st == nil {
-		st = &pb.NodeSettings{}
+	session := s.a.cur.Load()
+	client := session.subHostHTTPClient()
+	if client == nil {
+		// A hosted agent may receive table settings in HelloAck before the session is published.
+		// Retry on the authenticated connection instead of trying a direct download behind NAT.
+		if session == nil && s.a.subHostAccess() != nil {
+			return 0, update.TransientSourceFailure("offline", errors.New("no panel session for download"))
+		}
+		st := s.a.settings.Load()
+		client = newHTTPClient(s.a.mtlsConfig(), dialTimeout(st), &http.HTTP2Config{
+			SendPingTimeout: secs(st.GetKeepaliveIntervalS(), 20*time.Second),
+			PingTimeout:     secs(st.GetKeepaliveTimeoutS(), 45*time.Second),
+		})
+		defer client.CloseIdleConnections()
 	}
-	client := newHTTPClient(s.a.mtlsConfig(), dialTimeout(st), &http.HTTP2Config{
-		SendPingTimeout: secs(st.KeepaliveIntervalS, 20*time.Second),
-		PingTimeout:     secs(st.KeepaliveTimeoutS, 45*time.Second),
-	})
-	defer client.CloseIdleConnections()
 	cl := agentv1connect.NewAgentServiceClient(client, "https://"+s.a.meta.Panel, connect.WithReadMaxBytes(1<<20))
 	stream, err := cl.FetchUpdate(ctx, connect.NewRequest(&pb.FetchUpdateRequest{Name: name, Offset: offset}))
 	if err != nil {

@@ -186,10 +186,10 @@ func (c countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, &net.OpError{Op: "dial", Err: net.ErrClosed}
 }
 
-// Renewal over the link without a session, with a session that never answers, and with a session that ends.
-func TestRenewOverLinkNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
+// Renewal without a session, with a session that never answers, and with a session that ends.
+func TestRenewOverSessionNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
 	a := &Agent{renewTimeout: 50 * time.Millisecond}
-	if err := a.renewOverLink(context.Background()); err == nil || !strings.Contains(err.Error(), "no panel session") {
+	if err := a.renewOverSession(context.Background()); err == nil || !strings.Contains(err.Error(), "no panel session") {
 		t.Fatalf("no session: %v", err)
 	}
 	newSession := func() (*session, context.CancelFunc) {
@@ -201,7 +201,7 @@ func TestRenewOverLinkNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
 	defer cancel()
 	a.cur.Store(s)
 	start := time.Now()
-	if err := a.renewOverLink(context.Background()); err == nil || !strings.Contains(err.Error(), "in time") || time.Since(start) < 40*time.Millisecond {
+	if err := a.renewOverSession(context.Background()); err == nil || !strings.Contains(err.Error(), "in time") || time.Since(start) < 40*time.Millisecond {
 		t.Fatalf("silent panel: %v after %v", err, time.Since(start))
 	}
 	select {
@@ -220,7 +220,7 @@ func TestRenewOverLinkNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
 	a.cur.Store(s2)
 	a.renewTimeout = time.Minute
 	go func() { time.Sleep(20 * time.Millisecond); cancel2() }()
-	if err := a.renewOverLink(context.Background()); err == nil || !strings.Contains(err.Error(), "session ended") {
+	if err := a.renewOverSession(context.Background()); err == nil || !strings.Contains(err.Error(), "session ended") {
 		t.Fatalf("ended session: %v", err)
 	}
 }

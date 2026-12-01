@@ -499,8 +499,8 @@ func (c *SessionCore) agentFrame(ctx context.Context, tr *coreTransition, event 
 		deletePending(tr.state, r.RequestId)
 		tr.Effects = append(tr.Effects, SessionEffect{Kind: EffectReply, RequestID: r.RequestId, Reply: event.Frame})
 	case m.GetRenew() != nil:
-		// Link-only agents renew over the session (mTLS Renew needs a client certificate). The session keeps its
-		// old serial: its recheck ends it once the old certificate's grace is over, and the agent comes back on the new one.
+		// Link-only agents and mTLS agents behind a subscription host can renew on their session. Its old serial
+		// remains valid only during grace; then the recheck ends the session and the agent reconnects with its new cert.
 		resp, err := c.f.renewNodeCert(ctx, tr.state.NodeID, tr.state.PeerCertSerial, m.GetRenew().CsrDer)
 		var bad *badCSRError
 		switch {

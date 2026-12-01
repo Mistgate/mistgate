@@ -58,10 +58,10 @@ it). Losing readiness later does not move them back; the agents keep the fallbac
 
 **Agents use the host without changing their transport.** A registered agent opens a `PanelVia` stream on the host's site
 using a fleet agent certificate and a TLS-exporter proof. The host sends it over a separate reverse bridge to the panel.
-mTLS stays end to end and is served only on this authenticated lane; the signed WebSocket link also uses this lane once
-the agent learns the route. New nodes bootstrap through the public subscription domain (`NodeSettings.panel_link_url`,
-#56). The host's own session uses `Entry.DialExit`, never its public address. Link-only agents keep per-network statistics
-and self-update using a session token (`link-fetch/1`).
+The WebSocket link uses this lane once the agent learns the route. mTLS stays end to end: agents renew certificates on
+the session and multiplex update and network-table downloads on its HTTP/2 connection. New nodes bootstrap through
+the public subscription domain (`NodeSettings.panel_link_url`, #56). The host's own session uses `Entry.DialExit`, never
+its public address. Link-only agents keep per-network statistics and self-update using a session token (`link-fetch/1`).
 
 **Limits.** The host admits up to 400 connections, with dedicated capacity for agent streams sized to the fleet (up to
 256). A fleet identity can hold one PanelVia stream; neither public connections nor shared VPN addresses can use the

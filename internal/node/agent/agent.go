@@ -1225,7 +1225,9 @@ func durOr(v, def time.Duration) time.Duration {
 	return v
 }
 
-func dialTimeout(st *pb.NodeSettings) time.Duration { return secs(st.DialTimeoutS, 15*time.Second) }
+func dialTimeout(st *pb.NodeSettings) time.Duration {
+	return secs(st.GetDialTimeoutS(), 15*time.Second)
+}
 
 type ctlMsg struct {
 	m    *pb.ConnectRequest
@@ -1243,6 +1245,7 @@ type agentTransport interface {
 type connectAgentTransport struct {
 	ctx           context.Context
 	stream        *connect.BidiStreamForClient[pb.ConnectRequest, pb.ConnectResponse]
+	hostClient    *http.Client // reuse the tunneled HTTP/2 connection for FetchUpdate, never a second PanelVia pair
 	sendOnce      sync.Once
 	closeOnce     sync.Once
 	onEstablished func() error // runs once the HelloAck arrived (the previous panel address is then current again: panellink.go)
@@ -1282,6 +1285,15 @@ type session struct {
 
 	mu   sync.Mutex
 	logs map[string]context.CancelFunc
+}
+
+func (s *session) subHostHTTPClient() *http.Client {
+	if s != nil {
+		if t, ok := s.stream.(*connectAgentTransport); ok {
+			return t.hostClient
+		}
+	}
+	return nil
 }
 
 func (s *session) poke() {
@@ -1459,7 +1471,11 @@ func (a *Agent) mtlsSessionOnRoute(ctx context.Context, viaNodeID string, onEsta
 
 	stream := agentv1connect.NewAgentServiceClient(client, "https://"+a.meta.Panel,
 		connect.WithReadMaxBytes(64<<20)).Connect(sctx)
-	return a.runSession(cancel, &connectAgentTransport{ctx: sctx, stream: stream, onEstablished: onEstablished}, viaNodeID)
+	transport := &connectAgentTransport{ctx: sctx, stream: stream, onEstablished: onEstablished}
+	if access != nil {
+		transport.hostClient = client
+	}
+	return a.runSession(cancel, transport, viaNodeID)
 }
 
 // linkSession runs a session over the signed WebSocket link that dial opens.

@@ -487,7 +487,7 @@ func (a *Agent) renewLoop(ctx context.Context) {
 		if until := time.Until(a.id.Load().notAfter()); until < renewBefore {
 			if err := a.renew(ctx); err != nil {
 				a.log.Warn("certificate renewal failed", "code", "certificate_renewal_failed", "err", err, "expires_in", until.Round(time.Minute))
-				if errors.Is(err, errNoSession) { // a link-only agent back from an outage: do not wait an hour for its session
+				if errors.Is(err, errNoSession) { // retry soon when renewal has to wait for a session
 					wait = min(wait, a.renewNoSessionWait())
 				}
 			}
@@ -510,8 +510,8 @@ func (a *Agent) renewNoSessionWait() time.Duration {
 }
 
 func (a *Agent) renew(ctx context.Context) error {
-	if a.linkOnly() {
-		return a.renewOverLink(ctx)
+	if a.linkOnly() || a.subHostAccess() != nil || a.cur.Load().subHostHTTPClient() != nil {
+		return a.renewOverSession(ctx)
 	}
 	key, csr, err := newKeyAndCSR()
 	if err != nil {
@@ -530,9 +530,8 @@ func (a *Agent) renew(ctx context.Context) error {
 	return a.installRenewed(key, resp.Msg.CertificatePem)
 }
 
-// renewOverLink asks for a new certificate on the current link session (a link-only agent has no mTLS Renew) and
-// waits up to two minutes for the answer. With no session the hourly renewLoop tries again.
-func (a *Agent) renewOverLink(ctx context.Context) error {
+// renewOverSession requests a new certificate on the authenticated Connect or WebSocket session.
+func (a *Agent) renewOverSession(ctx context.Context) error {
 	s := a.cur.Load()
 	if s == nil {
 		return errNoSession
@@ -602,7 +601,7 @@ func (a *Agent) installRenewed(key *ecdsa.PrivateKey, certPEM string) error {
 	return nil
 }
 
-// newHTTPClient builds an HTTP/2 client for one purpose (enroll, renew, or one stream). It never uses
+// newHTTPClient builds an HTTP/2 client for the panel (enrollment, renewal, or an agent session and its RPCs). It never uses
 // proxies from the environment and has no overall timeout (streams are long-lived; callers use contexts).
 func newHTTPClient(tc *tls.Config, dial time.Duration, h2 *http.HTTP2Config) *http.Client {
 	tr := &http.Transport{

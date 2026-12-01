@@ -155,29 +155,30 @@ type pairKey struct {
 }
 
 type bridgePair struct {
-	peer      *entryPeer
-	key       pairKey
-	ctx       context.Context
-	cancel    context.CancelFunc
-	ready     chan struct{}
-	attached  chan struct{}
-	done      chan struct{}
-	halves    map[pairRole]bool
-	completed map[pairRole]bool
-	paired    bool
-	active    bool
-	finished  bool
-	err       string
-	conn      net.Conn
-	relayID   string
-	client    netip.AddrPort // set only when the entry passes it (ServeConfig.PassClient)
-	kind      string
-	budget    uint64    // control link only: bytes left in the bucket
-	budgetAt  time.Time // control link only: when the bucket was last refilled
-	pairTimer *time.Timer
-	idleTimer *time.Timer
-	progress  *time.Timer
-	progressN uint64
+	peer           *entryPeer
+	key            pairKey
+	ctx            context.Context
+	cancel         context.CancelFunc
+	ready          chan struct{}
+	attached       chan struct{}
+	done           chan struct{}
+	halves         map[pairRole]bool
+	completed      map[pairRole]bool
+	paired         bool
+	active         bool
+	finished       bool
+	err            string
+	conn           net.Conn
+	relayID        string
+	client         netip.AddrPort // set only when the entry passes it (ServeConfig.PassClient)
+	kind           string
+	unmeteredReply bool      // an authenticated fleet panel serves downloads; the agent's writes remain metered
+	budget         uint64    // control link only: bytes left in the bucket
+	budgetAt       time.Time // control link only: when the bucket was last refilled
+	pairTimer      *time.Timer
+	idleTimer      *time.Timer
+	progress       *time.Timer
+	progressN      uint64
 }
 
 type pendingQueue struct {
@@ -835,6 +836,7 @@ func (e *Entry) attachPanelPair(pair *bridgePair, cfg ServeConfig) {
 	}
 	pair.conn = idle
 	pair.budget, pair.budgetAt = ControlBudgetBytes, time.Now()
+	pair.unmeteredReply = cfg.Peer == PeerFleetControl
 	close(pair.attached)
 	e.mu.Unlock()
 }
@@ -971,7 +973,7 @@ func (e *Entry) copyUp(pair *bridgePair, src net.Conn, w http.ResponseWriter, fl
 	for {
 		n, readErr := src.Read(buf)
 		if n > 0 {
-			if !e.reservePairBytes(pair, uint64(n)) {
+			if !pair.unmeteredReply && !e.reservePairBytes(pair, uint64(n)) {
 				return errors.New("control_byte_limit")
 			}
 			written, err := w.Write(buf[:n])

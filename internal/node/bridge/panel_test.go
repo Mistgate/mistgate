@@ -205,6 +205,23 @@ func TestPanelControlStreamByteBudgetRefillsAndEnds(t *testing.T) {
 	if code != "control_byte_limit" || !pairDone(pump) {
 		t.Fatalf("a pumping control link: code %q, done %t", code, pairDone(pump))
 	}
+
+	// A fleet panel can send a download even when the agent's request budget is empty.
+	download := newPair(strings.Repeat("c", 32), 0, time.Now().Add(time.Minute))
+	download.unmeteredReply = true
+	reader, writer := net.Pipe()
+	defer reader.Close()
+	go func() {
+		defer writer.Close()
+		_, _ = io.WriteString(writer, "update bytes")
+	}()
+	rec := httptest.NewRecorder()
+	if err := e.copyUp(download, reader, rec, rec); err != nil || rec.Body.String() != "update bytes" {
+		t.Fatalf("fleet panel download was cut: %q, %v", rec.Body.String(), err)
+	}
+	if e.reservePairBytes(download, 1) {
+		t.Fatal("the download removed the agent's request budget")
+	}
 }
 
 // A new control link of an exit replaces the old one at once (a restarted exit must not wait for the entry to notice that the old
