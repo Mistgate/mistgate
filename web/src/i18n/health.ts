@@ -349,7 +349,7 @@ export const en = {
   "health.alert.device_limit.title": "An app was turned away at the device limit",
   "health.alert.device_limit.why":
     "{user_name} is at the device limit ({used} of {limit}) and an app asking for a new place was turned away. They can remove an old device on their page, or you can raise the limit. It closes after a day without a refusal.",
-  "health.alert.country_blocked.title": "Unreachable from {country}",
+  "health.alert.country_blocked.title": "Looks unreachable from {country}",
   // subject "partial": some home or mobile networks get nothing from the node, the others reach it
   "health.alert.country_blocked.title.partial": "Unreachable from some networks in {country}",
   "health.alert.country_blocked.why.partial":
@@ -975,7 +975,7 @@ export const ru: typeof en = {
   "health.alert.device_limit.title": "Приложению отказали: лимит устройств",
   "health.alert.device_limit.why":
     "У {user_name} заняты все места для устройств ({used} из {limit}), и приложению, которое просило новое место, отказали. Человек может удалить старое устройство на своей странице, или можно поднять лимит. Алерт закроется после суток без отказов.",
-  "health.alert.country_blocked.title": "Недоступна из {country}",
+  "health.alert.country_blocked.title": "Похоже, недоступна из {country}",
   "health.alert.country_blocked.title.partial": "Недоступна из части сетей {country}",
   "health.alert.country_blocked.why.partial":
     "Домашние и мобильные зонды в сетях {networks} не получают ответа от этой ноды, хотя до других твоих нод доходят; из остальных сетей {country} она доступна. Так показали две проверки подряд. Алерт закроется, когда эти сети снова увидят ноду.",
@@ -1559,7 +1559,7 @@ export const zh: typeof en = {
   "health.alert.torrent.why": "{user_name} 正在 {nodes} 上尝试使用 BT 下载：一天内 {attempts}，均已被拦截。{proof}满一天没有新的尝试后，告警会关闭。",
   "health.alert.device_limit.title": "有应用因设备数上限被拒绝",
   "health.alert.device_limit.why": "{user_name} 的设备数已达上限（{used} / {limit}），有应用申请新名额，被拒绝了。本人可以在自己的页面删除旧设备，你也可以提高上限。满一天没有新的拒绝后，告警会关闭。",
-  "health.alert.country_blocked.title": "从{country}无法连接",
+  "health.alert.country_blocked.title": "从{country}似乎无法连接",
   "health.alert.country_blocked.title.partial": "从{country}的部分网络无法连接",
   "health.alert.country_blocked.why.partial":
     "位于 {networks} 的家庭或移动网络探测点收不到这个节点的任何响应，但能到达你的其他节点；{country}境内的其他网络可以访问它。连续两次检测都是如此。这些网络重新能访问节点后，告警会关闭。",
@@ -2105,7 +2105,7 @@ export const fa: typeof en = {
   "health.alert.torrent.why": "{user_name} روی {nodes} می‌خواهد تورنت دانلود کند: {attempts} در یک روز، مسدود شد.{proof} هشدار بعد از یک روز بدون تلاش بسته می‌شود.",
   "health.alert.device_limit.title": "برنامه‌ای به‌خاطر سقف دستگاه رد شد",
   "health.alert.device_limit.why": "{user_name} به سقف دستگاه رسیده ({used} از {limit}) و برنامه‌ای که جای جدید می‌خواست رد شد. او می‌تواند دستگاه قدیمی را در صفحهٔ خودش حذف کند، یا تو می‌توانی سقف را بالا ببری. هشدار بعد از یک روز بدون رد شدن بسته می‌شود.",
-  "health.alert.country_blocked.title": "از {country} در دسترس نیست",
+  "health.alert.country_blocked.title": "به نظر می‌رسد از {country} در دسترس نیست",
   "health.alert.country_blocked.title.partial": "از بعضی شبکه‌های {country} در دسترس نیست",
   "health.alert.country_blocked.why.partial": "نقطه‌های سنجش خانگی و موبایلی در {networks} از این نود جوابی نمی‌گیرند، در حالی که به نودهای دیگرت می‌رسند؛ از شبکه‌های دیگر {country} نود در دسترس است. دو بررسی پشت‌سرهم همین را نشان دادند. وقتی این شبکه‌ها دوباره به نود برسند، هشدار بسته می‌شود.",
   "health.alert.country_blocked.why.tcp_blocked": "نقطه‌های سنجش داخل {country} ({networks}) به آدرس نود می‌رسند، اما TCP به {ports} وصل نمی‌شود: درخواست‌های اتصال در مسیر دور ریخته می‌شوند. دو بررسی پشت‌سرهم همین را نشان دادند. بعد از دو بررسی تمیز بسته می‌شود.",
@@ -2641,7 +2641,7 @@ export const tr: typeof en = {
   "health.alert.torrent.why": "{user_name}, {nodes} üzerinde torrent kullanmaya çalışıyor: bir günde {attempts}, engellendi.{proof} Bir gün boyunca deneme olmazsa uyarı kapanır.",
   "health.alert.device_limit.title": "Bir uygulama cihaz sınırında geri çevrildi",
   "health.alert.device_limit.why": "{user_name} cihaz sınırında ({used}/{limit}) ve yeni yer isteyen bir uygulama geri çevrildi. Kişi kendi sayfasında eski bir cihazı kaldırabilir ya da sen sınırı artırabilirsin. Bir gün boyunca geri çevrilen olmazsa uyarı kapanır.",
-  "health.alert.country_blocked.title": "{country} içinden ulaşılamıyor",
+  "health.alert.country_blocked.title": "{country} içinden ulaşılamıyor gibi görünüyor",
   "health.alert.country_blocked.title.partial": "{country} içindeki bazı ağlardan ulaşılamıyor",
   "health.alert.country_blocked.why.partial": "{networks} ağlarındaki ev ve mobil ölçüm noktaları bu düğümden yanıt alamıyor, oysa diğer düğümlerine ulaşabiliyor; {country} içindeki diğer ağlar ise ona ulaşabiliyor. Üst üste iki kontrol bunu gördü. Bu ağlar düğüme yeniden ulaşınca uyarı kapanır.",
   "health.alert.country_blocked.why.tcp_blocked": "{country} içindeki ölçüm noktaları ({networks}) düğümün adresine ulaşıyor ama {ports} portlarına TCP bağlantısı kurulamıyor: bağlantı istekleri yolda düşürülüyor. Üst üste iki kontrol bunu gördü. İki temiz kontrolden sonra kapanır.",
