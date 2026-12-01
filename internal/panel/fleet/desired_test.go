@@ -37,6 +37,7 @@ func TestRequiredProtocolCapability(t *testing.T) {
 		{name: "TrustTunnel", spec: plugin.InboundSpec{Protocol: "trusttunnel"}, want: agentcap.TrustTunnel},
 		{name: "TrustTunnel HTTP/2", spec: plugin.InboundSpec{Protocol: "trusttunnel", Settings: []byte(`{"h3":false}`)}, want: agentcap.TrustTunnel},
 		{name: "TrustTunnel HTTP/3", spec: plugin.InboundSpec{Protocol: "trusttunnel", Settings: []byte(`{"h3":true}`)}, want: agentcap.TrustTunnelH3},
+		{name: "DNS tunnel", spec: plugin.InboundSpec{Protocol: "dnstunnel"}, want: agentcap.DNSTunnel},
 		{name: "Hysteria2", spec: plugin.InboundSpec{Protocol: "hysteria2"}},
 	}
 	for _, tt := range tests {
@@ -653,5 +654,26 @@ func TestMTProtoInboundGoesOnlyToAnAgentWithTheEngine(t *testing.T) {
 	listed := capabilities(&agentv1.Hello{Capabilities: []string{agentcap.MTProto}, Engines: []*agentv1.EngineInfo{{Protocol: "mtproto"}}})
 	if !slices.Equal(listed, []string{agentcap.MTProto}) {
 		t.Errorf("an agent that lists mtproto/1 itself: %v", listed)
+	}
+}
+
+// The public key of the node's static key reaches the store only when it is a key: a malformed one, or one on an inbound the batch
+// does not name, is dropped before it can get into what every device is given.
+func TestKeyStats(t *testing.T) {
+	const good = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+	st := &agentv1.StatsBatch{Health: []*agentv1.InboundHealth{
+		{InboundId: "inb_a", ServerPublicKey: good},
+		{InboundId: "inb_b"},
+		{InboundId: "inb_c", ServerPublicKey: good[:42]},
+		{InboundId: "inb_d", ServerPublicKey: good + "="},
+		nil,
+		{InboundId: "inb_e", ServerPublicKey: "AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"},
+	}}
+	got := keyStats(st)
+	if len(got) != 2 || got[0] != (store.FleetInboundKey{InboundID: "inb_a", Key: good}) || got[1].InboundID != "inb_e" {
+		t.Fatalf("keyStats = %+v", got)
+	}
+	if got := keyStats(&agentv1.StatsBatch{}); len(got) != 0 {
+		t.Fatalf("keyStats of nothing = %+v", got)
 	}
 }

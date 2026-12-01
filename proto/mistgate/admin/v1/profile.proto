@@ -58,6 +58,12 @@ service ProfileService {
   // profile is in; one failing step undoes the others. With dry_run nothing changes: the answer is the plan the
   // confirmation window shows. Owner only, like the CreateProfile / CreateInbound it stands for.
   rpc TwinProfile(TwinProfileRequest) returns (TwinProfileResponse);
+  // The two DNS records the owner adds at the registrar so that the zone of a DNS tunnel inbound (protocol "dnstunnel", experimental)
+  // is answered by its node: the zone's NS record and the A record of the name server. With check = true the public DNS is asked
+  // what it holds now, and each record gets a state (see DnsTunnelRecord) and the answer a verdict; the lookups are made by the
+  // panel, from the panel, through public resolvers, and change nothing. A read: any signed-in admin. INVALID_ARGUMENT
+  // "not_dnstunnel" for an inbound of another protocol; NOT_FOUND for an unknown inbound.
+  rpc GetDnsTunnelRecords(GetDnsTunnelRecordsRequest) returns (GetDnsTunnelRecordsResponse);
 }
 
 message ProtocolInfo {
@@ -369,4 +375,54 @@ message RemoveProfileFromNodesResponse {
   bool profile_deleted = 2;
   // Relay links through the removed inbounds that went with them.
   uint32 relays_removed = 3;
+}
+
+message GetDnsTunnelRecordsRequest {
+  string inbound_id = 1;
+  // false: only the records to add (state "unchecked", no lookup); true: look them up in the public DNS as well.
+  bool check = 2;
+}
+
+message GetDnsTunnelRecordsResponse {
+  string inbound_id = 1;
+  string node_id = 2;
+  string node_name = 3;
+  string profile_id = 4;
+  string profile_name = 5;
+  // The zone this inbound answers (<label>.<base domain>) and the name server it is delegated to (ns-<label>.<base domain>),
+  // both lower case, without a trailing dot.
+  string zone = 6;
+  string ns_name = 7;
+  // The records to add, the zone's NS first, then the name server's A.
+  repeated DnsTunnelRecord records = 8;
+  // With check = false "unchecked". Else the first that applies: "ok" (the records are right and, when the panel could ask,
+  // a query for the zone came to this node), "taken" (the zone or its name server belongs to another server of this panel),
+  // "lookup_failed" (a lookup could not be made: nothing is known), "no_ns", "wrong_ns", "no_a", "wrong_a", "has_aaaa" (the name
+  // server also has an IPv6 address, which the node does not serve), "not_reached" (the records are right but a query for the zone
+  // did not come to this node: a cached answer, or something in the way).
+  string verdict = 9;
+  // Whether a query for the zone, made through the public resolvers, was answered by this node ("yes" | "no"; "unchecked" when
+  // the panel did not ask: a check that found a record wrong or missing does not).
+  string reached = 10;
+  // Unix seconds of the lookups; 0 without a check.
+  int64 checked_unix = 11 [jstype = JS_NUMBER];
+  // The node has reported its public key (agent.proto InboundHealth.server_public_key); the app cannot use the server before.
+  bool public_reported = 12;
+}
+
+message DnsTunnelRecord {
+  // "NS" | "A".
+  string type = 1;
+  // The owner of the record (what to put in the name field of the registrar's form), without a trailing dot.
+  string name = 2;
+  // The value to put in. Empty for the A record of a node whose address is a name with no IPv4 address (nothing to compare with).
+  string value = 3;
+  // "unchecked" (no lookup), "found" (the value is there), "missing" (no such record), "other_value" (there is one, with another
+  // value: seen), "taken" (the zone's NS only: another server of this panel holds the zone or the name server; taken_by), or
+  // "lookup_failed".
+  string state = 4;
+  // With "other_value": what the lookup returned instead.
+  repeated string seen = 5;
+  // With "taken": the name of that server's node.
+  string taken_by = 6;
 }

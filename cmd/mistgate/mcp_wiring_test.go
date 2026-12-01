@@ -719,7 +719,7 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Fatalf("connect through mistgate mcp: %v (%s)", err, proxyErr.String())
 	}
 	defer ps.Close()
-	if n := count(ps); n != 52 {
+	if n := count(ps); n != 53 {
 		t.Errorf("tools through the proxy: %d", n)
 	}
 	// the two reads of the panel's proposals on the real service and the real token policy: a fresh panel has none

@@ -1,0 +1,120 @@
+//go:build !js
+
+package access
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/protocols"
+	"github.com/mistgate/mistgate/internal/panel/protocols/dnstunnel"
+	"github.com/mistgate/mistgate/internal/panel/store"
+)
+
+// dnsCheckTimeout bounds all the lookups of one check: a resolver that does not answer must not hold the admin's request.
+const dnsCheckTimeout = 15 * time.Second
+
+// GetDnsTunnelRecords says which DNS records the owner adds for the zone of a DNS tunnel inbound and, with check, what the public
+// DNS holds. Nothing in the answer is secret: the zone, the name server and the node's address are what goes into DNS anyway.
+func (s *Service) GetDnsTunnelRecords(ctx context.Context, req *connect.Request[adminv1.GetDnsTunnelRecordsRequest]) (*connect.Response[adminv1.GetDnsTunnelRecordsResponse], error) {
+	f, merged, err := s.loadFull(ctx, req.Msg.InboundId)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, notFound("inbound")
+	} else if err != nil {
+		return nil, s.internal("load inbound", err)
+	}
+	if f.Profile.Protocol != protocols.DNSTunnelID {
+		return nil, coded(connect.CodeInvalidArgument, "not_dnstunnel")
+	}
+	var settings dnstunnel.Settings
+	if err := json.Unmarshal(merged, &settings); err != nil {
+		return nil, s.internal("read DNS tunnel settings", err)
+	}
+	pub, err := dnstunnel.ParsePublic(json.RawMessage(f.Inbound.PluginPublicJSON))
+	if err != nil {
+		return nil, s.internal("read DNS tunnel inbound", err)
+	}
+	zone, nsName := dnstunnel.Zone(settings.BaseDomain, pub.Label), dnstunnel.NSName(settings.BaseDomain, pub.Label)
+
+	resp := &adminv1.GetDnsTunnelRecordsResponse{
+		InboundId: f.Inbound.ID, NodeId: f.Node.ID, NodeName: f.Node.Name, ProfileId: f.Profile.ID, ProfileName: f.Profile.Name,
+		Zone: zone, NsName: nsName, Verdict: "unchecked", Reached: dnstunnel.ReachedUnchecked,
+		PublicReported: protocols.ValidDNSTunnelKey(pub.ServerPublicKey),
+	}
+	var resolver dnstunnel.Resolver
+	if req.Msg.Check {
+		resolver = s.lookupResolver()
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, dnsCheckTimeout)
+		defer cancel()
+	}
+	nodeIP := dnstunnel.NodeIPv4(ctx, resolver, f.Node.Address) // without a check, only an address written as one
+
+	records := dnstunnel.Expected(zone, nsName, nodeIP)
+	if req.Msg.Check {
+		others, err := s.otherDNSTunnelServers(ctx, f.Inbound.ID)
+		if err != nil {
+			return nil, err
+		}
+		in := dnstunnel.CheckInput{Zone: zone, NSName: nsName, NodeIPv4: nodeIP, Others: others}
+		if len(f.Inbound.PluginStateEnc) > 0 {
+			if in.CheckKey, err = s.vault.Open(f.Inbound.PluginStateEnc, f.Inbound.ID); err != nil {
+				return nil, s.internal("open the delegation check key", err)
+			}
+		}
+		res := dnstunnel.Check(ctx, resolver, in)
+		records, resp.Verdict, resp.Reached, resp.CheckedUnix = res.Records, res.Verdict, res.Reached, s.now().Unix()
+	}
+	for _, r := range records {
+		resp.Records = append(resp.Records, &adminv1.DnsTunnelRecord{Type: r.Type, Name: r.Name, Value: r.Value, State: r.State, Seen: r.Seen, TakenBy: r.TakenBy})
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// otherDNSTunnelServers lists the zones and name servers of the DNS tunnel inbounds of the panel but the one being checked.
+func (s *Service) otherDNSTunnelServers(ctx context.Context, skip string) ([]dnstunnel.Other, error) {
+	a := s.st.Access()
+	profiles, err := a.Profiles(ctx)
+	if err != nil {
+		return nil, s.internal("list profiles", err)
+	}
+	var out []dnstunnel.Other
+	nodes := map[string]string{}
+	for _, p := range profiles {
+		if p.Protocol != protocols.DNSTunnelID {
+			continue
+		}
+		merged, err := s.mergedSettings(p)
+		if err != nil {
+			return nil, s.internal("open profile secrets", err)
+		}
+		var settings dnstunnel.Settings
+		if json.Unmarshal(merged, &settings) != nil {
+			continue
+		}
+		inbounds, err := a.InboundsOfProfile(ctx, p.ID)
+		if err != nil {
+			return nil, s.internal("list inbounds", err)
+		}
+		for _, in := range inbounds {
+			pub, err := dnstunnel.ParsePublic(json.RawMessage(in.PluginPublicJSON))
+			if in.ID == skip || err != nil {
+				continue
+			}
+			name, ok := nodes[in.NodeID]
+			if !ok {
+				if n, err := a.Node(ctx, in.NodeID); err == nil {
+					name = n.Name
+				}
+				nodes[in.NodeID] = name
+			}
+			out = append(out, dnstunnel.Other{Zone: dnstunnel.Zone(settings.BaseDomain, pub.Label), NSName: dnstunnel.NSName(settings.BaseDomain, pub.Label), Node: name})
+		}
+	}
+	return out, nil
+}
