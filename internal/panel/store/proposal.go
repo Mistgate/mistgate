@@ -602,6 +602,28 @@ func (s *Store) PruneProposals(ctx context.Context, before time.Time) (int64, er
 	return res.RowsAffected()
 }
 
+// RevertedProposals are the ids among ids that a revert (applying or applied) undoes.
+func (s *Store) RevertedProposals(ctx context.Context, ids []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.R.QueryContext(ctx, `SELECT DISTINCT reverts FROM proposal WHERE status IN ('applying', 'applied')
+		AND reverts IN (SELECT value FROM json_each(?))`, accJSON(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // InboundBrief is what an inbound is called on a screen or in a message: the name and protocol of its profile.
 type InboundBrief struct{ ID, NodeID, ProfileID, ProfileName, Protocol string }
 

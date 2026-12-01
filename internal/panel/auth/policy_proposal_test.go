@@ -1,6 +1,9 @@
 package auth
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/mistgate/mistgate/gen/mistgate/proposal/v1/proposalv1connect"
@@ -63,4 +66,74 @@ func grantedByAnyTool(path string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// Through the real middleware: an API token of any profile, the assistant and a scheduled task decide nothing (no accept, no
+// reject, no revert, no mode), however much the profile may do elsewhere; they may read, and the owner in a session may do all.
+func TestTokenCannotDecideProposals(t *testing.T) {
+	e := newTokenEnv(t)
+	ctx := context.Background()
+	decisions := []string{ProposalAcceptProcedure, ProposalRejectProcedure, ProposalRevertProcedure, ProposalSetAutomationProcedure}
+	reads := []string{ProposalListProcedure, ProposalGetAutomationProcedure}
+	owner := map[string]string{"Cookie": CookieName + "=" + e.cookie}
+
+	for _, profile := range []string{store.ProfileReadonly, store.ProfileOperator, store.ProfileAdmin} {
+		_, secret := e.mkToken("proposals-"+profile, profile, 600)
+		for _, p := range decisions {
+			if got := e.code(p, secret); got != http.StatusForbidden {
+				t.Errorf("a %s token calling %s = %d, want 403", profile, p, got)
+			}
+		}
+		for _, p := range reads {
+			if got := e.code(p, secret); got != http.StatusOK {
+				t.Errorf("a %s token reading %s = %d, want 200", profile, p, got)
+			}
+		}
+	}
+	for _, p := range append(decisions, reads...) {
+		if got := e.code(p, "", callOpts{headers: owner}); got != http.StatusOK {
+			t.Errorf("the owner's session calling %s = %d, want 200", p, got)
+		}
+	}
+
+	// the assistant (at the admin profile) and a scheduled task (operator): the hidden identities of the owner
+	if _, err := e.st.W.ExecContext(ctx, `INSERT INTO assistant_settings(id,enabled,audience) VALUES(1,1,3)`); err != nil {
+		t.Fatal(err)
+	}
+	asst, err := e.st.EnsureAssistantToken(ctx, e.owner.ID, store.ProfileAdmin, *e.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sched, err := e.st.EnsureScheduledToken(ctx, e.owner.ID, *e.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identities := map[string]func(context.Context) context.Context{
+		"assistant": func(c context.Context) context.Context {
+			return WithAssistant(c, asst.ID, store.ProfileAdmin, e.owner.ID, "Owner")
+		},
+		"scheduled task": func(c context.Context) context.Context { return WithScheduledTask(c, sched.ID, e.owner.ID, "Owner") },
+	}
+	for name, with := range identities {
+		call := func(path string) int {
+			r := httptest.NewRequest(http.MethodPost, "http://panel.invalid"+path, nil)
+			rec := httptest.NewRecorder()
+			e.h.ServeHTTP(rec, r.WithContext(with(r.Context())))
+			return rec.Code
+		}
+		before := e.seen.calls
+		for _, p := range decisions {
+			if got := call(p); got != http.StatusForbidden {
+				t.Errorf("the %s calling %s = %d, want 403", name, p, got)
+			}
+		}
+		if e.seen.calls != before {
+			t.Errorf("a decision of the %s reached the handler", name)
+		}
+		for _, p := range reads {
+			if got := call(p); got != http.StatusOK {
+				t.Errorf("the %s reading %s = %d, want 200", name, p, got)
+			}
+		}
+	}
 }

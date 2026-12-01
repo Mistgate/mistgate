@@ -19,6 +19,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -60,6 +61,7 @@ func roleConfig(t *testing.T, remote *edgeTickRemote) Config {
 		DataDir: t.TempDir(), MasterKey: key, Remote: remote,
 		AfterResponse: func(work func()) { work() },
 		SSHClient:     nodeprovision.NewClient(),
+		ProposalAPI:   proposalrpc.Handler,
 	}
 }
 
@@ -140,6 +142,17 @@ func TestEdgeRolesCoverBuild(t *testing.T) {
 	}
 	if got, want := union(pages, r.admin, r.provision), union(pages, r.whole); !slices.Equal(got, want) {
 		t.Errorf("admin pages of the admin and the Provisioner = %v, Build = %v", got, want)
+	}
+	// The ProposalService is plugged in through Config.ProposalAPI: the roles that serve the admin API have it, the others never.
+	for name, p := range map[string]*Panel{"Build": r.whole, "admin": r.admin} {
+		if !slices.Contains(p.Surface.AdminAPI, "/mistgate.proposal.v1.ProposalService/") {
+			t.Errorf("%s does not serve the ProposalService: %v", name, p.Surface.AdminAPI)
+		}
+	}
+	for name, p := range roles {
+		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.proposal.v1.ProposalService/") {
+			t.Errorf("role %s serves the ProposalService", name)
+		}
 	}
 	if got := union(api, r.provision); len(got) != 1 || got[0] != "/mistgate.admin.v1.ProvisioningService/" {
 		t.Errorf("the Provisioner serves %v, want the ProvisioningService alone", got)
@@ -246,5 +259,27 @@ func TestEdgeSubscriptionIsServedByThePublicRoleAlone(t *testing.T) {
 		if c, _ := get(p); c != http.StatusNotFound {
 			t.Errorf("%s role answers the person's link with %d", name, c)
 		}
+	}
+}
+
+// Build and BuildAdmin refuse a Config without the ProposalService (Config.ProposalAPI), so that no role can be built that
+// lacks it; the roles that serve no admin API do not need it.
+func TestProposalAPIIsRequired(t *testing.T) {
+	c := roleConfig(t, &edgeTickRemote{})
+	c.ProposalAPI = nil
+	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
+		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "ProposalAPI") {
+			t.Errorf("%s without ProposalAPI: %v", name, err)
+		}
+	}
+	for name, build := range map[string]func(Config) (*Panel, error){"BuildJobs": BuildJobs, "BuildLink": BuildLink, "BuildProvision": BuildProvision} {
+		if _, err := build(c); err != nil {
+			t.Errorf("%s needs no ProposalAPI: %v", name, err)
+		}
+	}
+	public := c
+	public.Auth = nil
+	if _, err := BuildPublic(public); err != nil {
+		t.Errorf("BuildPublic needs no ProposalAPI: %v", err)
 	}
 }

@@ -35,6 +35,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/cheburcheck"
 	"github.com/mistgate/mistgate/internal/panel/globalping"
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/tasks"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
@@ -70,7 +71,7 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 			PublicURL: "https://example.com", AdminPrefix: "/admin/", RPID: "example.com",
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
-		DataDir: dataDir, MasterKey: key, AfterResponse: func(work func()) { work() },
+		DataDir: dataDir, MasterKey: key, AfterResponse: func(work func()) { work() }, ProposalAPI: proposalrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)

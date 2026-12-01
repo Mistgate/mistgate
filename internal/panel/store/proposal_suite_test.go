@@ -437,6 +437,9 @@ func runProposalStoreTests(t *testing.T, open func(*testing.T) *Store) {
 		if _, err := s.RevertProposal(ctx, p.ID, "adm_a", propNow); propStatus(t, err) != "reverted" {
 			t.Fatalf("second revert while applying: %v", err)
 		}
+		if got, err := s.RevertedProposals(ctx, []string{p.ID, rev.ID, "prp_none"}); err != nil || len(got) != 1 || !got[p.ID] {
+			t.Fatalf("reverted = %v, %v; want only the original", got, err)
+		}
 		s.FinishProposal(ctx, rev.ID, ProposalApplied, "port_moved", nil, propNow)
 		if _, err := s.RevertProposal(ctx, p.ID, "adm_a", propNow); propStatus(t, err) != "reverted" {
 			t.Fatalf("second revert once applied: %v", err)

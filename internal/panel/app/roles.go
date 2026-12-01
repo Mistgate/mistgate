@@ -32,6 +32,21 @@ import (
 // Every one of them is made of wireCore (or, for the public Worker, of the fleet and access it needs) and the pieces Build
 // also uses, so a service or a handler is wired in one place. TestEdgeRolesCoverBuild fails when a role and Build drift apart.
 
+// errNoProposalAPI: the roles that serve the admin API need Config.ProposalAPI, and a missing one is a build error rather than
+// a service that is silently absent from one edition.
+var errNoProposalAPI = errors.New("panel app: Config.ProposalAPI is required (proposalrpc.Handler)")
+
+// addProposals mounts the ProposalService behind the session. The executor wakes on an accept where there is one (Build); the
+// admin Worker has none, and the next cron tick of the jobs Worker takes the accepted proposal up.
+func (k *core) addProposals(cfg *httpserver.Config) {
+	kick := func() {}
+	if k.proposals != nil {
+		kick = k.proposals.Kick
+	}
+	path, handler := k.c.ProposalAPI(k.st, k.authSvc, kick)
+	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
+}
+
 // Surface lists what a Panel serves over HTTP.
 type Surface struct {
 	AdminAPI     []string // the Connect services behind the session, as AdminHandler.Path (without the built-in auth and instance services)
@@ -62,6 +77,9 @@ func surfaceOf(cfg httpserver.Config) Surface {
 
 // Build wires services into the HTTP handler shared by the VPS and edge editions: every role in one process.
 func Build(c Config) (*Panel, error) {
+	if c.ProposalAPI == nil {
+		return nil, errNoProposalAPI
+	}
 	k, err := wireCore(c)
 	if err != nil {
 		return nil, err
@@ -102,6 +120,9 @@ func Build(c Config) (*Panel, error) {
 // BuildAdmin is the admin Worker: Build without the public mounts, the agent link and the agent endpoint, which other
 // Workers serve (their prefixes are only checked), and with the install calls answered by the marker for the Provisioner.
 func BuildAdmin(c Config) (*Panel, error) {
+	if c.ProposalAPI == nil {
+		return nil, errNoProposalAPI
+	}
 	k, err := wireCore(c)
 	if err != nil {
 		return nil, err
@@ -276,6 +297,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	k.addTrustTunnel(&cfg)
 	k.addDecoySite(&cfg)
 	k.addWarpReach(&cfg)
+	k.addProposals(&cfg)
 	return cfg
 }
 
