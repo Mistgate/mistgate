@@ -1,6 +1,7 @@
 package health
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -141,10 +142,18 @@ type target struct {
 	relay    *relayTargetInfo
 }
 
+// nodePort is the port reached at the node address (before any CDN routing).
+func (t *target) nodePort() uint16 {
+	if t.relay != nil {
+		return t.relay.link.Port
+	}
+	return cmp.Or(t.in.PublicPort, t.spec.Listen.Port)
+}
+
 type relayTargetInfo struct {
-	link     store.RelayLink
-	entry    store.NodeRow
-	exitPort uint16
+	link  store.RelayLink
+	entry store.NodeRow
+	key   string
 }
 
 // snapshot is every inbound of every non-retired node at one moment.
@@ -186,14 +195,24 @@ func (s *Service) snapshot(ctx context.Context) (*snapshot, error) {
 			sn.targets[r.ID] = t
 		}
 	}
+	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
 	for _, link := range links {
 		exit := sn.targets[link.InboundID]
 		entry, entryOK := nodesByID[link.ViaNodeID]
 		if exit == nil || exit.err != nil || !exit.in.Enabled || !entryOK || entry.Address == "" {
 			continue
 		}
+		if link.ActiveFamily() == store.RelayFamily6 && doctors == nil {
+			if doctors, err = s.st.IPv6Doctors(ctx); err != nil {
+				return nil, err
+			}
+		}
+		view, key, ok := link.ForExit(exit.in, exit.node.Addrs(doctors), exit.spec.Listen.Port)
+		if !ok {
+			continue // no address on the leg: nothing to probe, and the access module does not offer the relay either
+		}
 		t := *exit
-		t.relay = &relayTargetInfo{link: link, entry: entry, exitPort: exit.spec.Listen.Port}
+		t.relay = &relayTargetInfo{link: view, entry: entry, key: key}
 		t.spec.Listen.Port = link.Port
 		sn.relayTargets[relayTargetID(link.ID)] = &t
 	}
@@ -225,9 +244,9 @@ func (s *Service) build(n store.NodeRow, row store.FleetInboundRow) (plugin.Inbo
 		}
 	}
 	spec, err := p.BuildInbound(protocols.InboundInput{
-		Profile:               protocols.ProfileView{ID: row.ProfileID, Version: row.ProfileVersion, Settings: settings},
-		Node:                  protocols.NodeView{ID: n.ID, Name: n.Name, Address: n.Address, CountryCode: n.CountryCode},
-		PortOverride:          row.PortOverride,
+		Profile:    protocols.ProfileView{ID: row.ProfileID, Version: row.ProfileVersion, Settings: settings},
+		Node:       protocols.NodeView{ID: n.ID, Name: n.Name, Address: n.Address, CountryCode: n.CountryCode},
+		PublicPort: row.PublicPort, PortOverride: row.PortOverride,
 		TLSServerNameOverride: row.TLSNameOverride,
 		RealityTargetOverride: row.RealityTargetOverride,
 		SpecVersion:           row.SpecVersion,

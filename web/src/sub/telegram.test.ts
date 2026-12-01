@@ -27,7 +27,7 @@ describe("the Telegram proxy panel", () => {
     ]);
     expect(picks(el)[0]!.classList.contains("on")).toBe(true);
     expect(picks(el).map((b) => text(b.querySelector(".u-tag")))).toEqual(["", "IPv6", "через RU", ""]);
-    expect(picks(el).map((b) => b.querySelector(".fl2")?.className)).toEqual(["fl2 de", "fl2 de", "fl2 de", "fl2 cc"]);
+    expect(picks(el).map((b) => b.querySelector(".fl2")?.className)).toEqual(["fl2 fl-de", "fl2 fl-de", "fl2 fl-de", "fl2 fl-fi"]);
     expect(picks(el)[0]!.querySelector(".ck")).not.toBeNull();
     const p = pane(el);
     expect(p.getAttribute("aria-label")).toBe("Подключение прокси");

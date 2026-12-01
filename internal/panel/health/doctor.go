@@ -119,10 +119,12 @@ func (s *Service) DoctorReport(ctx context.Context, nodeID string, r *agentv1.Do
 	if len(rows) == 0 {
 		return
 	}
+	legBefore := s.legAddrOf(ctx, nodeID)
 	if err := s.st.PutDoctor(ctx, nodeID, rows, !r.Partial, now); err != nil {
 		s.log.Warn("health: store doctor report", "node", nodeID, "err", err)
 		return
 	}
+	s.legAddrMoved(ctx, nodeID, legBefore)
 	if err := s.st.DropStaleAccepts(ctx, nodeID); err != nil { // a warning that changed or turned FAIL counts again
 		s.log.Warn("health: drop stale acceptances", "node", nodeID, "err", err)
 	}
@@ -133,6 +135,36 @@ func (s *Service) DoctorReport(ctx context.Context, nodeID string, r *agentv1.Do
 	delete(s.waiters, nodeID)
 	s.repMu.Unlock()
 	s.evaluateSoon()
+}
+
+// legAddrOf is the IPv6 address the doctor names for a node: a relay leg on IPv6 points at it when the node has no IPv6 entry
+// (store.NodeAddrs.LegHost).
+func (s *Service) legAddrOf(ctx context.Context, nodeID string) string {
+	d, err := s.st.IPv6Doctor(ctx, nodeID)
+	if err != nil {
+		return ""
+	}
+	return d.FirstAddr()
+}
+
+// legAddrMoved tells the fleet when that address changed and a relay on an IPv6 leg ends at the node: the entry's forward and
+// the bridge's dial follow the address only when the desired state is built again, and a relay withheld for want of an address
+// comes back.
+func (s *Service) legAddrMoved(ctx context.Context, nodeID, before string) {
+	if s.legAddrOf(ctx, nodeID) == before {
+		return
+	}
+	links, err := s.st.RelayLinks(ctx, store.RelayFilter{NodeID: nodeID})
+	if err != nil {
+		s.log.Warn("health: read the relays of a node", "code", "relay_links_read_failed", "node", nodeID, "err", err)
+		return
+	}
+	for _, l := range links {
+		if l.ActiveFamily() == store.RelayFamily6 {
+			s.fl.StateChanged()
+			return
+		}
+	}
 }
 
 // codeIPv6WarpOK is the panel's own fact for a host without IPv6 that runs WARP (doctor.detail.ipv6.none_warp_ipv4).

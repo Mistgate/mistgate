@@ -48,13 +48,15 @@ func (a *Agent) countryProbe(s *session, r *pb.CountryProbe) {
 		reply(&pb.CommandResult{Error: "busy"})
 		return
 	}
-	defer a.country.running.Store(false)
+	free := releaseOnce(&a.country.running)
+	defer free()
 
 	run := a.country.run
 	if run == nil {
 		run = tspuprobe.Run
 	}
 	res, err := run(s.ctx, req)
+	free() // before the answer
 	if s.ctx.Err() != nil {
 		return
 	}

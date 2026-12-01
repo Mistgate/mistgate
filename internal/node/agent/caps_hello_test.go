@@ -22,6 +22,7 @@ type allCapsHost struct{ *fakeHost }
 
 func (allCapsHost) RelaySupported() bool                               { return true }
 func (allCapsHost) SetRelays(context.Context, []hostctl.Forward) error { return nil }
+func (allCapsHost) FlushUDPConntrack([]uint16) error                   { return nil }
 func (allCapsHost) CountUDP([8]byte, []uint16) error                   { return nil }
 func (allCapsHost) TakeUDPCount() (map[uint16]hostctl.Count, error)    { return nil, nil }
 func (allCapsHost) KeepOwnedIPv6(context.Context) (hostctl.OwnedIPv6Result, error) {

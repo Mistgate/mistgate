@@ -37,6 +37,7 @@ func probeTools() []toolDef {
 				"kind udp: the sender sends 150 tagged 256-byte datagrams per port at 25 a second and the target counts them (about 6 s): per port sent, got and a verdict ok, lossy or broken. "+
 				"kind tcp: a plain TCP connect to each TCP port the to node serves (443, the ACME port 80 and so on), with the milliseconds to the verdict (ours = connected, refused, timeout). "+
 				"kind tls: a TLS handshake to the to node's TLS ports with its own server name and certificate pin, the verdict ours only for the real listener (other, refused or timeout otherwise) and the milliseconds including the handshake. "+
+				"family 4 or 6 probes the target's address of that family instead of the node's own address (6 = its IPv6 entry, else the stable IPv6 address the doctor names for its uplink: the address a relay leg over IPv6 uses; error no_ipv6_address when it has none, family_mismatch when the address resolved to the other family): the answer carries the family used, never an address. "+
 				"ports narrows the probe to some of the target's ports (a port it does not serve is refused). udp only: mtu_sweep (or sizes, up to 5 payload sizes of 64 to 1472) sends ten don't-fragment datagrams of each size to one port and reports sent and got per size and largest_size, the largest that mostly arrived: the path MTU is that plus 28 bytes of headers. "+
 				"The sender must be online with an agent that supports probes (error agent_too_old otherwise); a udp target must be online too. Results are kept 7 days. "+probeLimits+"Node names only, never addresses.",
 			func(c *call, in pathProbeArg) (any, error) { return c.pathProbe(in) }),
@@ -103,6 +104,7 @@ type pathProbeArg struct {
 	Ports    []int  `json:"ports,omitempty" jsonschema:"some of the target's own ports (at most 8); empty = all it serves for that kind"`
 	MTUSweep bool   `json:"mtu_sweep,omitempty" jsonschema:"udp only: sweep the sizes 256, 576, 1200, 1350 and 1452 with the don't-fragment flag on one port"`
 	Sizes    []int  `json:"sizes,omitempty" jsonschema:"udp only: your own sweep sizes, at most 5 payload sizes of 64 to 1472; implies the sweep"`
+	Family   string `json:"family,omitempty" jsonschema:"4 or 6: the target's address of that family (6 = its IPv6 entry or the doctor's stable uplink address, the one a relay leg uses); empty = the node's own address"`
 }
 
 type nodeTraceArg struct {
@@ -139,7 +141,9 @@ type PathProbeV struct {
 	Ports   []probePortV `json:"ports,omitempty"`
 	Sizes   []probeSizeV `json:"sizes,omitempty"`
 	Largest uint32       `json:"largest_size,omitempty"`
-	// MTU is largest_size plus the 28 bytes of the IPv4 and UDP headers: the path MTU when the sweep found an edge.
+	// Family is the address family the probe used, "4" or "6"; absent when the agent did not say.
+	Family string `json:"family,omitempty"`
+	// MTU is largest_size plus the 28 bytes of the IPv4 and UDP headers (48 over IPv6): the path MTU when the sweep found an edge.
 	MTU uint32 `json:"path_mtu_at_least,omitempty"`
 }
 
@@ -155,7 +159,10 @@ func (c *call) pathProbe(in pathProbeArg) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	req := &probev1.PathProbeRequest{FromNodeId: from, ToNodeId: to, Kind: in.Kind}
+	if in.Family != "" && in.Family != "4" && in.Family != "6" {
+		return nil, errors.New("family: 4 or 6")
+	}
+	req := &probev1.PathProbeRequest{FromNodeId: from, ToNodeId: to, Kind: in.Kind, Family: in.Family}
 	for _, p := range in.Ports {
 		if p < 1 || p > 65535 {
 			return nil, errors.New("ports: 1 to 65535")
@@ -176,7 +183,7 @@ func (c *call) pathProbe(in pathProbeArg) (any, error) {
 		return nil, probeError(err)
 	}
 	m := r.Msg
-	v := &PathProbeV{From: nm(m.GetFromName()), To: nm(m.GetToName()), Kind: m.GetKind(), AtUnix: m.GetAtUnix(), Error: clean(m.GetError(), 40), Largest: m.GetLargestSize()}
+	v := &PathProbeV{From: nm(m.GetFromName()), To: nm(m.GetToName()), Kind: m.GetKind(), AtUnix: m.GetAtUnix(), Error: clean(m.GetError(), 40), Largest: m.GetLargestSize(), Family: clean(m.GetFamily(), 1)}
 	for _, p := range m.GetPorts() {
 		v.Ports = append(v.Ports, probePortV{Port: p.GetPort(), Sent: p.GetSent(), Got: p.GetGot(), Verdict: clean(p.GetVerdict(), 20), MS: p.GetMs()})
 	}
@@ -185,6 +192,9 @@ func (c *call) pathProbe(in pathProbeArg) (any, error) {
 	}
 	if v.Largest > 0 {
 		v.MTU = v.Largest + 28
+		if v.Family == "6" {
+			v.MTU = v.Largest + 48
+		}
 	}
 	return v, nil
 }

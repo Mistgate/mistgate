@@ -411,7 +411,11 @@ func TestAWGProbeRoundsDoNotLeakDevices(t *testing.T) {
 	base := settled()
 	const rounds = 8
 	for i := range rounds {
-		if res := r.attemptOn(id); res.Status != cOK {
+		// A round only has to go through the tunnel here: the device opened, shook hands, carried a probe and closed. Each round
+		// leaves the node's netstack its connection in TIME_WAIT for 60 s, which drops a SYN with a lower sequence number; a later
+		// round whose random port lands on one waits out its request (DEGRADED, the other probe answered). A whole round is
+		// TestAWGProbeAgainstARealServer's, on a rig no earlier round has used.
+		if res := r.attemptOn(id); res.Status != cOK && res.Status != cDeg {
 			t.Fatalf("round %d: %+v", i, res)
 		}
 	}

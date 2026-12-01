@@ -16,6 +16,7 @@ const (
 	RelayStagePath         = "path"          // a third node to the entry's forwarded port, counted at the exit
 	RelayStageReverseReach = "reverse_reach" // the exit node to the entry's HTTPS site
 	RelayStageReverseSpeed = "reverse_speed" // an explicit speed test from the exit node to the entry
+	RelayStageOtherLeg     = "other_leg"     // the leg over the address family not in use, kept in RelayOtherLeg
 )
 
 // RelayStage is one stage of a check. Status is "ok", "fail", "skipped" or "" (did not run); Code says why a stage failed or
@@ -36,6 +37,9 @@ type RelayStage struct {
 	DurationMS  uint32  `json:"duration_ms,omitempty"`
 	// Port is the TCP port of the bridge endpoint a reverse_reach probe was made for (0 for every other stage).
 	Port uint16 `json:"port,omitempty"`
+	// Family is the address family of the entry a reverse_reach or reverse_speed probe was sent to: "4" or "6". Empty is "4":
+	// every probe made before the leg had a family went to the entry's own IPv4 address.
+	Family string `json:"family,omitempty"`
 }
 
 // Unverifiable says the stage was skipped because it could not attribute a TLS identity to the server.
@@ -190,9 +194,13 @@ func (s *Store) SetRelayCheck(ctx context.Context, id string, c RelayCheck) erro
 	}
 	// D1 can bind a number as REAL. Cast the root timestamp and port so json_set writes integers into the check document.
 	res, err := s.W.ExecContext(ctx, `UPDATE relay SET check_json = json_patch(
-		json_remove(COALESCE(check_json, '{}'), '$.at', '$.network', '$.port', '$.to', '$.leg', '$.path', '$.reverse_reach', '$.reverse_speed', '$.direct_speed', '$.ok', '$.stage'),
+		json_remove(CASE WHEN COALESCE(json_extract(check_json, '$.to'), '') <> ?
+			OR COALESCE(json_extract(check_json, '$.network'), '') <> ?
+			OR COALESCE(json_extract(check_json, '$.port'), 0) <> CAST(? AS INTEGER)
+			THEN json_remove(COALESCE(check_json, '{}'), '$.direct_streak', '$.direct_streak_at')
+			ELSE COALESCE(check_json, '{}') END, '$.at', '$.network', '$.port', '$.to', '$.leg', '$.path', '$.reverse_reach', '$.reverse_speed', '$.direct_speed', '$.ok', '$.stage'),
 		json_set(json(?), '$.at', CAST(? AS INTEGER), '$.port', CAST(? AS INTEGER)))
-		WHERE id = ?`, string(b), c.At, c.Port, id)
+		WHERE id = ?`, c.To, c.Network, c.Port, string(b), c.At, c.Port, id)
 	if err != nil {
 		return err
 	}

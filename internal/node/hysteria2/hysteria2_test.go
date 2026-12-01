@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -79,6 +80,14 @@ func freeUDPPort(t *testing.T) int {
 	}
 	defer pc.Close()
 	return pc.LocalAddr().(*net.UDPAddr).Port
+}
+
+// udpPortTaken reports an Apply that failed because another socket holds the inbound's UDP port (EADDRINUSE; on Windows
+// WSAEADDRINUSE, 10048, which syscall.EADDRINUSE is not).
+func udpPortTaken(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "listen" && strings.HasPrefix(op.Net, "udp") &&
+		(errors.Is(err, syscall.EADDRINUSE) || errors.Is(err, syscall.Errno(10048)))
 }
 
 func freeTCPPort(t *testing.T) int {
@@ -280,6 +289,7 @@ type rig struct {
 	echo    string
 	spec    plugin.InboundSpec
 	pin     string
+	applied bool         // r.apply succeeded once
 	clock   atomic.Int64 // unix seconds; 0 = real time
 }
 
@@ -337,9 +347,18 @@ func newRigWithLogger(t *testing.T, settingsJSON string, logger *slog.Logger, eg
 func (r *rig) apply(creds ...plugin.UserCred) engine.ApplyReport {
 	r.t.Helper()
 	rep, err := r.e.Apply(context.Background(), r.spec, creds)
+	// freeUDPPort lets its socket go long before the engine binds the port (the certificate comes first), and any socket opened
+	// in between, by this binary (the fake DNS) or by another one of `go test ./...`, may be given the same port. Before the
+	// first apply the test has not used the port, so it takes another; a failed start is no restart for the engine.
+	for try := 0; err != nil && !r.applied && udpPortTaken(err) && try < 3; try++ {
+		r.udpPort = freeUDPPort(r.t)
+		r.spec.Listen.Port = uint16(r.udpPort)
+		rep, err = r.e.Apply(context.Background(), r.spec, creds)
+	}
 	if err != nil {
 		r.t.Fatalf("apply: %v", err)
 	}
+	r.applied = true
 	if rep.Cert.PinSHA256 != "" {
 		r.pin = rep.Cert.PinSHA256
 	}

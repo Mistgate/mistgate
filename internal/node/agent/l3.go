@@ -117,7 +117,9 @@ func (a *Agent) capabilities() []string {
 			caps = append(caps, agentcap.OSUpdate)
 		}
 	}
-	if !a.linkOnly() {
+	if a.linkOnly() {
+		caps = append(caps, agentcap.PanelLink) // an mTLS node ignores a panel link address (panellink.go)
+	} else {
 		caps = append(caps, agentcap.Nets)
 	}
 	if kernelDebugSupported() {
@@ -149,6 +151,9 @@ func (a *Agent) capabilities() []string {
 	}
 	if rh, ok := a.host.(hostctl.RelayHost); ok && rh.RelaySupported() {
 		caps = append(caps, agentcap.RelayForward)
+		if a.relayFwd != nil {
+			caps = append(caps, agentcap.RelayForwardV6)
+		}
 	}
 	if a.bridgeEntry != nil {
 		caps = append(caps, agentcap.RelayReverse)

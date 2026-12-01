@@ -5,7 +5,7 @@ description: When a relay helps people whose network blocks a node abroad, what 
 
 A **relay** is a port on one node, the **entry**, that passes the encrypted traffic of a server on another node, the **exit**, on to it unchanged. People whose network blocks the exit's address connect to the entry instead; the entry hands their bytes to the exit, and the exit does everything else. Nothing is decrypted on the way: the session still runs from the person's phone to the exit.
 
-The entry node forwards with the kernel (one `nftables` table of its own, `mistgate_relay`, with a DNAT rule per relay), so it costs almost no CPU or memory. It holds no keys of the relayed server.
+The entry node forwards with the kernel (one `nftables` table of its own, `mistgate_relay`, with a DNAT rule per relay), so it costs almost no CPU or memory. It holds no keys of the relayed server. The exception is a relay whose leg is set to IPv6 (see “Address family of the leg” below): the kernel cannot rewrite a packet from one family into the other, so the entry carries it in userspace, like the bridge.
 
 ## When it helps
 
@@ -38,29 +38,29 @@ A relay in a country with censorship is under that country's law: its hoster may
 
 People then have both the node's own server and the one through the entry. To give them only the one through the entry, turn the server off under **In subscriptions** in **Direct** on the exit node's **Ways in** tab (see [Nodes](nodes.md#direct)): it keeps running for the relay.
 
-Accounting stays on the exit: traffic, quotas, speed limits, devices and [torrent protection](torrent-protection.md) work per person as before. The exit sees the entry's address instead of the person's. The traffic crosses the entry twice (from people and to the exit), so the entry's own traffic limit and load count both, and the latency is the person to the entry plus the entry to the exit. MTU does not change.
+Accounting stays on the exit: traffic, quotas, speed limits, devices and [torrent protection](torrent-protection.md) work per person as before. The exit sees the entry's address instead of the person's. The traffic crosses the entry twice (from people and to the exit), so the entry's own traffic limit and load count both, and the latency is the person to the entry plus the entry to the exit. MTU does not change for a kernel forward; an IPv6 leg carried in userspace re-sends each UDP datagram over the other family, so a smaller MTU on that hop shows up as loss until the client's QUIC adapts.
 
 ## Add a relay
 
-1. Update the entry node's agent if **Updates** says so: older agents cannot forward ("Update the node agent to add relays"). The server's firewall must allow forwarded traffic; if it drops it (`FORWARD` policy `DROP`, as UFW and Docker set by default) the relay stays down and the card says so.
-2. Open the node people cannot reach: **Nodes** → that node → **Ways in** → **Add a way in…**. When the node is dark, the dialog starts: "From Russia, de1 does not open on MTS. Give those people another way in — the node and its keys stay the same."
-3. Choose **Through another node**: "People connect to a node their network sees; it passes their traffic to de1 unchanged." The best choice is hinted ("Good fit: msk1, seen from MTS"). The other choice is the [IPv6 entry](nodes.md#ipv6-entry); it is greyed out, with the reason, when the node cannot take one.
-4. Pick the entry (**Through which node**). **Good fits: seen from MTS** come first, then **Other nodes**; each shows its country code, whether people see it and, where the TSPU probe runs from it, whether it reaches de1. A node that already passes servers of de1 says "Already passes on 2 servers of de1". An entry in the same country as the exit gains people nothing, because their route to it does not change: it is never in **Good fits**, it carries the hint "Same country as the exit", and you can still pick it.
-5. Tick the servers to relay. Each has a port on the entry (**auto** is the exit's port if free, else a free one). A server that cannot be relayed is grey with the reason.
-6. **Check and turn on** runs both checks and switches the relay on. **Only check** runs the leg and adds the relay switched off; turn it on with **Turn on** in its row within 15 minutes, or check again (switching on needs a leg check that passed less than 15 minutes ago). The dialog shows the progress and the result per server; **Back** returns to the choice of the node.
-7. The row shows *Works, checked 3 min ago*, or *Not turned on* with the stage: `leg` (the entry cannot reach the exit's server: a block, a route, the exit's firewall), `path` (the port on the entry is not reachable from outside: the entry's firewall or hoster, or `FORWARD` dropped). **Check now** repeats the checks; **Turn off** and **Remove** stop the forward on the entry.
+1. Update the entry node's agent if **Updates** says so: older agents cannot forward ("The agent of msk1 is too old for relays. Update it on the Updates page."). The server's firewall must allow forwarded traffic; if it drops it (`FORWARD` policy `DROP`, as UFW and Docker set by default) the relay stays down and the row says so.
+2. Open the node people cannot reach: **Nodes** → that node → **Ways in**. When the node is dark from the country of the check, the button **Make reachable from Russia…** is on top of the list. **Add a way in…** under the list opens the same window, and so does the grey row **Via another node** ("a spare way, in case the node stops opening directly"). The [IPv6 entry](nodes.md#ipv6-entry) has its own button, **Add IPv6 entry…**.
+3. The window **Make reachable from Russia** has four steps: **Node**, **Entry**, **What people get** and **Done**. On **Node** the node you came from is already chosen, with its verdict: "there is a way, adding a spare one", "partly" or "no way". **Next** goes on.
+4. On **Entry** pick the node people go through ("Through which node should people go to de1"). The nodes that **Fit** come first; each shows how the country check sees it, whether it reaches de1 (where the TSPU probe runs from it) and its load. A node that already passes servers of de1 is not offered again: add more of them with **Route more servers…** in its lane. An entry in the same country as the exit gains people nothing, because their route to it does not change: it never **Fits**, it carries the hint "Same country as the exit", and you can still pick it.
+5. On **What people get** tick the servers to relay. Each line shows the profile and its port on the entry ("tcp/443 on msk1"); a server that cannot be relayed is grey with the reason. The panel picks the port: the exit's own when it is free on the entry, else a free one; **Change port…** in the server's menu changes it later. Under the list the window says who gets what ("12 people get "DE · via RU": 3 servers through msk1, beside the old ones"). When direct does not reach the exit but the exit reaches the entry, it says "Will go through the bridge". **Check and turn on** starts the run; **Back** returns to the choice of the entry.
+6. **Done** shows the run ("Checking and turning on · 1 of 3") and a line per server ("checking msk1 → de1 and from outside", then "works"). Both checks of [How it works](#how-it-works) run for each server, and the relay is turned on only when both pass. **Stop** lets the server in flight finish and starts no more. You can close the window: the run goes on, and the result is in the **Ways in** tab ("Not finished" with **Finish it** shows relays that were made but not turned on). A server that fails stays off and nothing is given to people; if its port was taken, its line offers **Take 8444**, and **Another entry…** starts over with another node. At the end: "de1 is reachable through msk1. People get the new servers with the next subscription update."
+7. The row of each server shows **Works**, **Off**, **Down**, **Turning on…** or **Checking…**. A working one says how a client sees it ("As a client: 182 ms · 3 min ago"); a down one says why ("Down since 14:20: msk1 cannot reach de1 on 443/tcp." for the leg, "443/tcp on msk1 is not reachable from outside" for the path: the entry's firewall or hoster, or `FORWARD` dropped). The **⋯** menu of the row has **Check now**, **Turn on** or **Turn off**, **Change port…**, **Method…** and **Remove…** (it asks "Really remove?"). **Turn on** needs a check that passed less than 15 minutes ago.
 
-A server the panel has no way to prove is its own is checked as far as it can be: an [MTProto](mtproto.md) server whose Fake TLS falls back to another site has no name of this node to probe. Its row says *The panel cannot check it* instead of a failure, and it can still be turned on. An MTProto server whose Fake TLS falls back to the node's own site is checked like a VLESS one.
+A server the panel has no way to prove is its own is checked as far as it can be: an [MTProto](mtproto.md) server whose Fake TLS falls back to another site has no name of this node to probe. Its row says "On. The panel cannot check it: the server has no name to check it by." instead of a failure, and it can still be turned on. An MTProto server whose Fake TLS falls back to the node's own site is checked like a VLESS one.
 
-You can start from the entry as well: the entry node → **Ways in** → the group **Reached through msk1** → **Relay another node…**. It is the same dialog, with the servers of every node instead of one.
+You can start from the entry as well: the entry node → **Ways in** → **Whom it carries** → **Carry more nodes…** opens the **Paths** view of **Nodes**, and the buttons there start the same window.
 
-On the exit node, each relay is a lane **Through msk1** on the **Ways in** tab; on the entry node it is a row in the group **Reached through msk1** ("→ DE de1"). Removing a profile from a node, or retiring a node, also removes the relays that depend on it; the dialog says how many.
+On the exit node, each relay is a lane **Through msk1** on the **Ways in** tab; on the entry node it is a row for the exit in **Whom it carries**. Removing a profile from a node, or retiring a node, also removes the relays that depend on it; the dialog says how many.
 
 ## Supervision
 
 Every relay that is on joins the client-eye check rounds as a target of its own: the panel connects through the entry's forwarded port with the exit's profile and credentials, as an app would, and reads 64 KB through it, so a transfer that starts and then stops counts as a freeze.
 
-- The relay row shows the last round: "Through the relay: works, 182 ms, 4 min ago", or the stage that failed.
+- The relay row shows the last round: "As a client: 182 ms · 4 min ago", or the stage that failed ("Through the relay: the transfer stalls after the first kilobytes, 4 min ago").
 - It also shows the bytes and packets that went through the forward since the entry's agent installed it, and when the agent read them. Older agents without counters show nothing.
 - After two failed rounds in a row a `relay_down` alert opens on [Health](../operations/health.md): "Relay de1 via msk1 is down". It names the stage in words: `leg`, the entry does not reach the exit; `entry`, the forward on the entry is not installed; `path`, nothing comes through from outside through the entry; `freeze`, the transfer stalls after the first kilobytes. The alert's **Open the way in** button opens the exit node's **Ways in** tab on that lane.
 - The alert gives way while the exit's own check alert or a `node_down` of either node is open, and closes when the relay works again. Telegram sends it too.
@@ -69,17 +69,17 @@ The panel's own checks run from the panel's server, outside the entry's country,
 
 ## Bridge: when the entry cannot reach the exit
 
-A direct relay (**Direct**) works in one direction: the entry connects to the exit. Some filters cut connections in that direction but let through a connection the exit opens to the entry. The **bridge** uses that. The exit connects to the entry and keeps several encrypted connections open. When a person connects to the entry's port, the entry hands their session to one of those connections, and the exit answers it. The entry does not open the session, as with a direct relay.
+A relay that forwards (**Forwarding**, called direct below) works in one direction: the entry connects to the exit. Some filters cut connections in that direction but let through a connection the exit opens to the entry. The **bridge** uses that. The exit connects to the entry and keeps several encrypted connections open. When a person connects to the entry's port, the entry hands their session to one of those connections, and the exit answers it. The entry does not open the session, as with a direct relay.
 
 The bridge carries TCP only.
 
-The way is set for each relay with **Change way** on its **Way** line:
+The method is set for each relay: **Method…** in the **⋯** menu of its row, or the button **Method: auto** in the **Method** block of the pair (the entry and the exit together). Only the owner can change it, and the open connections of people drop when it changes; their apps reconnect by themselves.
 
 | Way | What it does |
 |:--|:--|
-| **Auto (recommended)** | Direct while it works. When the entry stops reaching the exit, the panel moves to the bridge by itself, and comes back when direct works again. |
-| **Direct** | The entry connects to the exit. Nothing switches by itself. |
-| **Via bridge** | The exit connects to the entry and keeps the line open. Nothing switches back by itself: only you can change it. |
+| **Auto (recommended)** | Forwarding while it works. When the entry stops reaching the exit, the panel moves to the bridge by itself, and comes back when direct works again. |
+| **Forwarding only** | The entry connects to the exit. Nothing switches by itself. |
+| **Bridge only** | The exit connects to the entry and keeps the line open. Nothing switches back by itself: only you can change it. |
 
 **What works through the bridge:**
 
@@ -92,7 +92,7 @@ The way is set for each relay with **Change way** on its **Way** line:
 - **To the bridge.** The panel checks each relay about every 10 minutes. Two failed checks in a row switch it to the bridge, when the entry does not reach the exit or the transfer freezes after the first kilobytes. The switch needs the bridge to be up and the exit to reach the entry. If the bridge does not hold, a `relay_down` alert opens with the stage `bridge`.
 - **Back to direct.** Every 30 minutes the panel checks the direct path with a quick packet test. Three passes in a row, at least 30 minutes apart and at least 30 minutes after the last switch, start a flow test: the entry opens a connection to the exit, and the exit sends 8 MB back. If it passes, the relay goes back to direct. If not, the relay stays on the bridge, the count starts again, and the next flow test waits at least 6 hours. Going back takes at least an hour.
 - **If direct fails again soon after.** Within 30 minutes of going back, one failed check is enough to return to the bridge.
-- The row shows the progress: "Returning to direct: 2 of 3 checks passed in a row."
+- The pair shows the progress: "Forwarding failed at 14:20. We go back to it after 3 successful checks in a row and a speed check (now 2 of 3)".
 - Each switch is logged as an event, with no Telegram message.
 - A switch drops the open connections of people. Their apps reconnect by themselves.
 
@@ -100,10 +100,10 @@ The way is set for each relay with **Change way** on its **Way** line:
 
 - The bridge holds a few connections, and people share them. Each connection serves about 120 people: about 240 people with two connections, about 480 with four.
 - The panel starts with two. It moves to four by itself when the bridge reaches 80 % of the two-connection limit (about 190 people), or when the relay carries 10 Mbit/s or more. It goes back to two after 30 minutes with no reason to keep four, once fewer than about 100 people use it.
-- The bridge line shows **In use: N of ~capacity**. From 80 % it says **nearly full**. That is information only: no alert and no Telegram message.
+- The bridge line shows **Used: N of ~capacity**. From 80 % it says **almost full**. That is information only: no alert and no Telegram message.
 - At four connections the bridge cannot grow. New people are turned away within a second, and their apps move to another server. The line then offers **Another entry for {exit}…**: a second entry shares the people.
 
-**Speed check:** the **Speed check (8 MB)** button sends 8 MB from the exit to the entry, and counts toward the daily limit of speed checks on both nodes. The test uses a separate port of the entry, not the bridge's port. It shows that the line can carry a full flow, not that the bridge itself works.
+**Speed check:** the **Check by speed (8 MB)** button sends 8 MB from the exit to the entry, and counts toward the daily limit of speed checks on both nodes. The test uses a separate port of the entry, not the bridge's port. It shows that the line can carry a full flow, not that the bridge itself works.
 
 **When the exit cannot reach the panel:** its agent connects through the bridge and keeps its control session there. The encryption to the panel is end to end, so the entry sees only encrypted bytes. While on the bridge, the agent tests the direct path about every 10 minutes; two passes in a row bring it back to direct. After a restart it first tries direct for about 50 seconds.
 
@@ -112,7 +112,7 @@ Agent updates do not go through the bridge. An exit on the bridge updates from G
 **Limits of the first version:**
 
 - **TCP only.** UDP servers stay direct.
-- **The exit sees its own agent, not the person.** For connections through the bridge, the exit sees its agent's address, so their network (ASN) and logs are wrong. Traffic, quotas, speed limits, devices and torrent protection still work per person, because they use the key. The panel marks these connections **via bridge**.
+- **The exit sees its own agent, not the person.** For connections through the bridge, the exit sees its agent's address, so their network (ASN) and logs are wrong. Traffic, quotas, speed limits, devices and torrent protection still work per person, because they use the key. The panel marks these connections **through the bridge**.
 - **Both nodes need the new agent.** If one is older, the panel names the node to update, and the relay stays direct.
 - **Tested in a lab, not on live networks.** The lab simulates a filter. It shows the logic works, not how a real filter treats the bridge. Not yet tested: a session longer than a day; real Mihomo and Telegram clients; older agent versions; VLESS on the node's own site and VLESS with TLS (both need a Let's Encrypt certificate); a second entry at four connections; an exit and an entry that reach the panel in different ways.
 
@@ -149,7 +149,30 @@ An AmneziaWG server is not in link lists (URI): that format cannot carry it.
 | A server whose Let's Encrypt certificate is issued for the node's IP address | Apps would reject that address on the entry. | Use a certificate for a name, or a self-signed one with a pin. |
 | A server with a port-hopping range | A relay passes one port. | The twin uses that one port: port hopping does not work through a relay. |
 
-A relay works over **IPv4** only: the entry's forward uses IPv4 on both sides. If the entry's name has an `AAAA` record and an app picks the IPv6 address, it does not connect. Keep only an `A` record for that name, or give the node its address instead of the name.
+## Address family of the leg
+
+People always reach the entry the way they do today. Only the hop from the entry to the exit can change its family: **Address family…** in the relay row's **⋯** menu (or `leg` in the `relay` MCP tool) sets it to **Auto**, **IPv4** or **IPv6**.
+
+- **Auto** (the default) is IPv4 for now. The panel does not move a leg to the other family by itself yet: to use IPv6, choose it.
+- **IPv4** is the kernel forward described above, and it uses IPv4 on both sides. If the entry's name has an `AAAA` record and an app picks the IPv6 address, it does not connect: keep only an `A` record for that name, or give the node its address instead of the name.
+- **IPv6** takes the exit's IPv6 address: its **IPv6 entry** when that is on (it passed a check from outside), else the first stable address the doctor names for its uplink. The leg check proves that this entry reaches that address and the server's own port. When the exit names no such address, the check fails with `no_ipv6_address`, nothing is installed and the relay row says why.
+- The exit needs nothing: its servers already listen on every interface, so its own IPv4 still carries people to the internet. The entry needs a working IPv6 uplink. A relay that may go the direct way (the method **Auto** or **Forwarding only**, and every UDP relay) needs an entry agent that lists `relay-forward/2`; an older one is refused the IPv6 leg (update it on **Updates**). A TCP relay with the method **Bridge only** needs no agent update: the bridge's site already listens on both families.
+
+Under the three buttons the editor shows the leg over each family, one line for IPv4 and one for IPv6: “passes”, “does not pass” with the reason, “no data” for a family that was never probed, or “no address” when the exit has no address of that family. The line of the family in use comes from the relay's last check. **Check** on the other line probes the leg over the family the relay is not on (`relay_check` with `other_leg=true` in MCP) and changes nothing in the relay. A pinned family is named in the relay row (“leg over IPv4, pinned” or “leg over IPv4 does not pass”). When the leg fails over the family in use and passes over the other, the row and the editor say so, and the editor offers **Switch to IPv6** (or IPv4). To probe one family between any two nodes, give `path_probe` a `family` of `4` or `6`: it probes the target's address of that family (for `6`, the address an IPv6 leg uses) and names the family in its answer.
+
+### Limits of an IPv6 leg
+
+The kernel cannot rewrite a packet from IPv4 to IPv6, so the entry carries an IPv6 leg in userspace: its agent listens on the port on both families, opens a connection to the exit for each connection of a person (one session per client address for UDP) and passes the bytes on unchanged. Compared with the kernel forward:
+
+- A restart or an update of the entry's agent cuts the connections the leg carries; apps reconnect by themselves. A kernel forward survives both.
+- There are ceilings. On one node the leg takes at most a quarter of the agent's memory limit (`GOMEMLIMIT`): half of it for TCP connections at about 64 KiB each and half for UDP sessions at about 16 KiB each, never more than 8192 of either and never fewer than 512. The agent writes the numbers it chose to its journal when it starts (`relay_forward_ceilings`). One relay port holds at most 4096 of each (or the node's number, when that is smaller), and one client address (an IPv6 /64) at most an eighth of the port's smaller ceiling, between 64 and 512: 512 is enough for a mobile operator's NAT with many people behind one address and leaves the port to others; on a very small node, where an eighth would be under 64, one address may take more than an eighth so that one person's app still fits. Past a ceiling a new TCP connection is closed at once. An app without multiplexing opens many connections, so a busy relay reaches the port's ceiling sooner than its number of people suggests.
+- Every byte goes through the agent, which costs the entry CPU and memory that the kernel forward does not. The traffic still crosses the entry twice, so its traffic limit and load count both directions.
+- A TCP connection that moves nothing either way for 10 minutes is closed; the servers behind a relay keep an idle tunnel for 5 minutes, so a live tunnel is never cut. When one side ends its sending, the other side still gets everything that is left.
+- A UDP session is established once the exit answered and the client sent again (the handshake of QUIC and of AmneziaWG). Until then it lives 30 seconds after its client's last datagram and 2 minutes at most; an established one lives 2 minutes without a datagram. When the table is full, the oldest session that is not established gives way to a new client; with none, an established session that exchanged nothing for more than a minute gives way (the longest keepalive of a client is 30 seconds), else the new client waits. A forged address that the exit answers (a QUIC version negotiation) can still make a session look established: the limit per address and the table's size bound what such a stream holds. UDP replies leave from the entry address the client sent to, so an entry with several addresses works, and the listener takes both families: an app that picks the entry's `AAAA` record reaches it too.
+
+In the **reverse** way the same setting is the family of the hop the other way round: the exit dials the entry's bridge site at its address of that family, and the reverse reach check and its speed test probe that address. The bridge is one transport for a pair of nodes, so the relays of one entry and exit that may use it share one family: a change that would mix them is refused (`leg_conflict`; Auto counts as IPv4). To move such a pair to IPv6, set the method of all its relays but one to **Forwarding only**, set each relay to IPv6, then give them their method back.
+
+IPv6 is filtered too, and its block lists change: an IPv6 leg is not a way around every block, check it before people depend on it. The relay row shows the family in use (“leg over IPv6”), and the row's chain shows whether the hop passes.
 
 ## With MCP
 

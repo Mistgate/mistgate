@@ -4,10 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"net"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -39,17 +37,53 @@ const relayCheckTTL = 15 * time.Minute
 // the agent installs the table in a second or two; an entry that is off line never answers).
 const relayApplyWait = 30 * time.Second
 
-// relayTo is the target the forward points at: the exit's address and its server's port, the text a check is made for.
+// relayTo is the target the forward points at: the exit's address on the relay's leg and its server's port (the public port when
+// the inbound has one), the text a check is made for.
 func (s *Service) relayTo(ctx context.Context, l store.RelayLink) string {
+	to, _ := s.relayTarget(ctx, l)
+	return to
+}
+
+func (s *Service) relayTarget(ctx context.Context, l store.RelayLink) (string, string) {
 	f, merged, err := s.loadFull(ctx, l.InboundID)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	spec, err := s.buildSpec(f, merged)
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	return net.JoinHostPort(f.Node.Address, strconv.Itoa(int(spec.Listen.Port)))
+	host, ok := f.Node.Addrs().LegHost(l.ActiveFamily())
+	if !ok {
+		return "", ""
+	}
+	return l.Target(f.RelayInbound(), host, spec.Listen.Port)
+}
+
+// relayView is the link seen for its exit inbound's current target (store.RelayLink.ForExit); ok is false when the exit has no
+// address on the relay's leg.
+func relayView(l store.RelayLink, f store.AccessInboundFull, port uint16) (store.RelayLink, bool) {
+	v, _, ok := l.ForExit(f.RelayInbound(), f.Node.Addrs(), port)
+	return v, ok
+}
+
+// relayViewOf is relayView for a link whose exit inbound is read here; one whose target cannot be built has no evidence at all.
+func (s *Service) relayViewOf(ctx context.Context, l store.RelayLink) store.RelayLink {
+	f, merged, err := s.loadFull(ctx, l.InboundID)
+	if err != nil {
+		return l.ForTarget("", "")
+	}
+	spec, err := s.buildSpec(f, merged)
+	if err != nil {
+		return l.ForTarget("", "")
+	}
+	v, _ := relayView(l, f, spec.Listen.Port)
+	return v
+}
+
+// The leg ends at the exit; moving the entry's listen port invalidates the path but not the leg.
+func (s *Service) relayLegMatches(ctx context.Context, l store.RelayLink, c store.RelayCheck) bool {
+	return c.Network == l.Network && c.To != "" && c.To == s.relayTo(ctx, l)
 }
 
 // relayCheckGate lets a relay be switched on: its latest check proved the leg or found it unverifiable, recently, for this target.
@@ -60,7 +94,7 @@ func (s *Service) relayCheckGate(ctx context.Context, l store.RelayLink) error {
 		return coded(connect.CodeFailedPrecondition, "relay_unchecked")
 	}
 	age := s.now().Sub(time.Unix(c.Leg.At, 0))
-	if age > relayCheckTTL || age < -time.Minute || c.Network != l.Network || c.To != s.relayTo(ctx, l) {
+	if age > relayCheckTTL || age < -time.Minute || !s.relayLegMatches(ctx, l, c) {
 		return coded(connect.CodeFailedPrecondition, "relay_check_stale")
 	}
 	if !c.Leg.Acceptable() {
@@ -107,7 +141,7 @@ func (s *Service) relayModeGate(ctx context.Context, l store.RelayLink, mode str
 		case check.Leg.Acceptable():
 			restore()
 			return nil
-		case check.Leg.Status == "fail" && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort()):
+		case check.Leg.Status == "fail" && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort(), l.ActiveFamily()):
 			return nil
 		}
 		restore()
@@ -137,7 +171,7 @@ func (s *Service) reverseRelayGate(ctx context.Context, l store.RelayLink, mode 
 		restore()
 		return coded(connect.CodeFailedPrecondition, "reverse_unavailable", "reason", "reverse_reach_failed")
 	}
-	if !check.ReverseReachOK(s.now(), entry.BridgeEndpointPort()) {
+	if !check.ReverseReachOK(s.now(), entry.BridgeEndpointPort(), l.ActiveFamily()) {
 		restore()
 		reason := "reverse_reach_unknown"
 		switch {
@@ -231,14 +265,11 @@ func (s *Service) relaySettle(ctx context.Context, l store.RelayLink) error {
 		if err != nil {
 			return s.internal("read relay after bridge", err)
 		}
-		if current.ActiveMode != store.RelayModeReverse && current.Mode == store.RelayModeAuto {
-			check, _ := current.Check()
-			if check.Leg.Status == "fail" && freshRelayStage(check.ReverseReach, s.now(), relayCheckTTL) && check.ReverseReach.Status == "ok" {
-				s.changeRelayMode(ctx, current, store.RelayModeReverse, "leg_failed")
-				current, err = s.st.RelayLink(context.WithoutCancel(ctx), l.ID)
-				if err != nil {
-					return s.internal("read relay after mode change", err)
-				}
+		if current.ActiveMode != store.RelayModeReverse && current.Mode == store.RelayModeAuto && s.relayNeedsBridge(ctx, current) {
+			s.changeRelayMode(ctx, current, store.RelayModeReverse, "leg_failed")
+			current, err = s.st.RelayLink(context.WithoutCancel(ctx), l.ID)
+			if err != nil {
+				return s.internal("read relay after mode change", err)
 			}
 		}
 		if current.Mode == store.RelayModeReverse && current.ActiveMode != store.RelayModeReverse {
@@ -300,11 +331,11 @@ func (s *Service) relayNeedsBridge(ctx context.Context, l store.RelayLink) bool 
 		return true
 	}
 	check, ok := l.Check()
-	if !ok || l.Mode != store.RelayModeAuto || !freshRelayStage(check.Leg, s.now(), relayCheckTTL) || check.Leg.Status != "fail" {
+	if !ok || l.Mode != store.RelayModeAuto || !freshRelayStage(check.Leg, s.now(), relayCheckTTL) || check.Leg.Status != "fail" || !s.relayLegMatches(ctx, l, check) {
 		return false
 	}
 	entry, err := s.st.Node(ctx, l.ViaNodeID)
-	return err == nil && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort())
+	return err == nil && check.ReverseReachOK(s.now(), entry.BridgeEndpointPort(), l.ActiveFamily())
 }
 
 // awaitRelayBridge waits for the exit's agent to report the bridge held for 10 seconds: "" when it does, else why not (an error
@@ -497,7 +528,7 @@ func (s *Service) CheckRelay(ctx context.Context, req *connect.Request[adminv1.C
 	}
 	s.controlRelay(ctx, link.ID, true, true)
 	s.audit(ctx, actor(ctx), "relay.check", map[string]any{"relay": link.ID, "via": link.ViaNodeName, "exit": link.ExitNodeName,
-		"ok": c.OK, "verified": c.Verified(), "stage": c.Stage, "leg": c.Leg.Status, "leg_code": c.Leg.Code, "path": c.Path.Status, "path_code": c.Path.Code,
+		"other_leg": req.Msg.OtherLeg, "ok": c.OK, "verified": c.Verified(), "stage": c.Stage, "leg": c.Leg.Status, "leg_code": c.Leg.Code, "path": c.Path.Status, "path_code": c.Path.Code,
 		"reverse_reach": c.ReverseReach.Status, "reverse_reach_code": c.ReverseReach.Code, "reverse_speed": c.ReverseSpeed.Status,
 		"reverse_speed_code": c.ReverseSpeed.Code})
 	next, err := s.st.RelayLink(ctx, link.ID)
@@ -508,11 +539,7 @@ func (s *Service) CheckRelay(ctx context.Context, req *connect.Request[adminv1.C
 }
 
 func relayCheckMsg(c store.RelayCheck, nameOf func(string) string) *adminv1.RelayCheck {
-	stage := func(s store.RelayStage) *adminv1.RelayStage {
-		return &adminv1.RelayStage{Status: s.Status, Code: s.Code, SenderId: s.Sender, SenderName: nameOf(s.Sender),
-			Verdict: s.Verdict, Sent: s.Sent, Got: s.Got, AtUnix: s.At, Mb: s.MB, MbitS: s.MbitS, Bytes: s.Bytes,
-			ConnectMs: s.ConnectMS, FirstByteMs: s.FirstByteMS, DurationMs: s.DurationMS, Port: uint32(s.Port)}
-	}
+	stage := func(s store.RelayStage) *adminv1.RelayStage { return relayStageMsg(s, nameOf) }
 	msg := &adminv1.RelayCheck{AtUnix: c.At, Network: c.Network, Port: uint32(c.Port), To: c.To, Leg: stage(c.Leg), Path: stage(c.Path),
 		Ok: c.OK, Stage: c.Stage, Verified: c.Verified()}
 	if c.ReverseReach != (store.RelayStage{}) { // absent when it did not run
@@ -530,17 +557,17 @@ func relayCheckMsg(c store.RelayCheck, nameOf func(string) string) *adminv1.Rela
 	return msg
 }
 
-// relayCheckOf is the message of the relay's latest check (nil before the first), naming the sending nodes.
-func (s *Service) relayCheckOf(ctx context.Context, l store.RelayLink) *adminv1.RelayCheck {
-	c, ok := l.Check()
-	if !ok || c.At == 0 {
-		return nil
-	}
-	if _, reported := l.Bridge(); l.Reverse() || reported {
-		c.Bridge = l.BridgeStage(s.now()) // derived from the exit's report, shown while there is a bridge to speak of
-	}
+// relayStageMsg is one stage of a check; nameOf gives the name of the node that sent the probe.
+func relayStageMsg(s store.RelayStage, nameOf func(string) string) *adminv1.RelayStage {
+	return &adminv1.RelayStage{Status: s.Status, Code: s.Code, SenderId: s.Sender, SenderName: nameOf(s.Sender),
+		Verdict: s.Verdict, Sent: s.Sent, Got: s.Got, AtUnix: s.At, Mb: s.MB, MbitS: s.MbitS, Bytes: s.Bytes,
+		ConnectMs: s.ConnectMS, FirstByteMs: s.FirstByteMS, DurationMs: s.DurationMS, Port: uint32(s.Port), Family: s.Family}
+}
+
+// senderNames gives the name of the node that sent a probe ("panel" and "" stay as they are), reading each node once.
+func (s *Service) senderNames(ctx context.Context) func(string) string {
 	names := map[string]string{}
-	return relayCheckMsg(c, func(id string) string {
+	return func(id string) string {
 		if id == "" || id == "panel" {
 			return id
 		}
@@ -551,7 +578,19 @@ func (s *Service) relayCheckOf(ctx context.Context, l store.RelayLink) *adminv1.
 			}
 		}
 		return names[id]
-	})
+	}
+}
+
+// relayCheckOf is the message of the relay's latest check (nil before the first), naming the sending nodes.
+func (s *Service) relayCheckOf(ctx context.Context, l store.RelayLink) *adminv1.RelayCheck {
+	c, ok := l.Check()
+	if !ok || c.At == 0 {
+		return nil
+	}
+	if _, reported := l.Bridge(); l.Reverse() || reported {
+		c.Bridge = l.BridgeStage(s.now()) // derived from the exit's report, shown while there is a bridge to speak of
+	}
+	return relayCheckMsg(c, s.senderNames(ctx))
 }
 
 func (s *Service) ListRelayCandidates(ctx context.Context, req *connect.Request[adminv1.ListRelayCandidatesRequest]) (*connect.Response[adminv1.ListRelayCandidatesResponse], error) {
@@ -588,6 +627,10 @@ func (s *Service) ListRelayCandidates(ctx context.Context, req *connect.Request[
 		relayOf[l.InboundID] = l.ID
 	}
 
+	linkOf := make(map[string]store.RelayLink, len(links)) // the same, whole
+	for _, l := range links {
+		linkOf[l.InboundID] = l
+	}
 	var out []*adminv1.RelayCandidate
 	var exits []string
 	candidateInbounds := map[string]store.AccessInboundFull{}
@@ -606,10 +649,13 @@ func (s *Service) ListRelayCandidates(ctx context.Context, req *connect.Request[
 			} else if spec, err := s.buildSpec(f, merged); err != nil {
 				c.Unsupported = "build_failed"
 			} else {
-				c.Network, c.Port, c.Hop = spec.Listen.Network, uint32(spec.Listen.Port), spec.Listen.HopFrom != 0
+				c.Network, c.Port, c.Hop = spec.Listen.Network, uint32(f.RelayInbound().RelayExit(f.Node.Address, spec.Listen.Port).Port), spec.Listen.HopFrom != 0
 				c.Unsupported = protocols.IPv6Unsupported(spec)
 			}
 			c.ReverseBlocked = reverseBlockedOf(c.Network, entry.AgentCaps, n.AgentCaps)
+			if l, ok := linkOf[f.Inbound.ID]; ok && c.Unsupported != "build_failed" {
+				c.LegV4, c.LegV6 = s.relayLegHints(l, f, uint16(c.Port))
+			}
 			out = append(out, c)
 			candidateInbounds[f.Inbound.ID] = f
 			if !slices.Contains(exits, n.ID) {
@@ -717,6 +763,32 @@ func (s *Service) ListRelayCandidates(ctx context.Context, req *connect.Request[
 	})
 	return connect.NewResponse(&adminv1.ListRelayCandidatesResponse{Candidates: out, AgentSupported: slices.Contains(entry.AgentCaps, agentcap.RelayForward),
 		EntryCountry: hint(entry.ID)}), nil
+}
+
+// relayLegHints is what the relay this entry has for the exit's server knows of the leg over each family, from its last check (the
+// family in use) and its probe of the other one: the verdicts of RelayReachHint, source "relay_check". A family with nothing known
+// is nil; an exit with no IPv6 address is "no_address" for IPv6 without any probe. port is the exit's port (the server's own, or its
+// public one).
+func (s *Service) relayLegHints(l store.RelayLink, f store.AccessInboundFull, port uint16) (v4, v6 *adminv1.RelayReachHint) {
+	hint := func(st store.RelayStage) *adminv1.RelayReachHint {
+		if v := st.LegVerdict(); v != "" {
+			return &adminv1.RelayReachHint{Verdict: v, Source: "relay_check", AtUnix: st.At}
+		}
+		return nil
+	}
+	hints := map[string]*adminv1.RelayReachHint{}
+	if v, ok := relayView(l, f, port); ok { // its check is the family in use, for the target of now
+		if c, ok := v.Check(); ok {
+			hints[l.ActiveFamily()] = hint(c.Leg)
+		}
+	}
+	if o, ok := l.OtherLegFor(f.RelayInbound(), f.Node.Addrs(), port); ok {
+		hints[o.Family] = hint(o.Leg)
+	}
+	if _, ok := f.Node.Addrs().LegHost(store.RelayFamily6); !ok {
+		hints[store.RelayFamily6] = &adminv1.RelayReachHint{Verdict: "no_address", Source: "relay_check"}
+	}
+	return hints[store.RelayFamily4], hints[store.RelayFamily6]
 }
 
 // cutRank puts the exits the country check says are cut off first: those are the ones a relay is for.

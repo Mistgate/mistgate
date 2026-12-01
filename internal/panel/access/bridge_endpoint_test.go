@@ -105,11 +105,11 @@ func TestMovingBridgeEndpointInvalidatesReverseReach(t *testing.T) {
 	if !ok || entry.BridgeEndpointPort() == 443 {
 		t.Fatalf("the entry's 443 is the REALITY site, so the bridge needs a port of its own: %d", entry.BridgeEndpointPort())
 	}
-	if check.ReverseReachOK(f.clock, entry.BridgeEndpointPort()) {
+	if check.ReverseReachOK(f.clock, entry.BridgeEndpointPort(), store.RelayFamily4) {
 		t.Fatalf("a probe made before the bridge had this endpoint (no port: the first version's 443) passed for %d: %+v", entry.BridgeEndpointPort(), check.ReverseReach)
 	}
 	check.ReverseReach.Port = entry.BridgeEndpointPort()
-	if !check.ReverseReachOK(f.clock, entry.BridgeEndpointPort()) || check.ReverseReachOK(f.clock, 443) {
+	if !check.ReverseReachOK(f.clock, entry.BridgeEndpointPort(), store.RelayFamily4) || check.ReverseReachOK(f.clock, 443, store.RelayFamily4) {
 		t.Fatalf("a probe carries the port it was made for, and passes for that port only: %+v", check.ReverseReach)
 	}
 }
@@ -183,5 +183,23 @@ func TestEnsureBridgeEndpointRidesTheDefaultRouteOfASharedPort(t *testing.T) {
 	}
 	if node.BridgePort != 0 {
 		t.Fatalf("beside a service with the node's own site the bridge port = %d, want 0 (that site)", node.BridgePort)
+	}
+}
+
+// A REALITY of another site that listens on 19443 and is published on 443 holds 443 as much as a listener on it would: the bridge
+// takes a port of its own, not the public port of that forward.
+func TestEnsureBridgeEndpointAvoidsAForwardedPublicPort(t *testing.T) {
+	f := newRelayFix(t)
+	profile := must(f.s.CreateProfile(f.ctx, req(&adminv1.CreateProfileRequest{Protocol: "vless", Name: "external reality",
+		SettingsJson: `{"port":443,"transport":"tcp","security":"reality","reality":{"target_kind":"site","target":"site.example.net:443","server_names":["site.example.net"],"short_ids":["aabbccdd"],"fingerprint":"chrome"},"xhttp":{"mode":"auto","x_padding_bytes":"100-1000"},"egress":"direct"}`}))).Msg.Profile
+	in := f.inbound(profile.Id, "nod_fi1")
+	f.sql(`UPDATE inbound SET port_override = 19443, public_port = 443 WHERE id = ?`, in.Id)
+
+	node, err := f.s.ensureBridgeEndpoint(f.ctx, "nod_fi1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if node.BridgePort == 0 || node.BridgePort == 443 || node.BridgePort == 19443 {
+		t.Fatalf("bridge port = %d, want a port of its own: 443 is published by the forward and 19443 is its listener", node.BridgePort)
 	}
 }

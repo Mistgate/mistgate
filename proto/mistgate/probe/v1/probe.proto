@@ -59,6 +59,9 @@ message PathProbeRequest {
   // udp only: a non-empty list runs the MTU sweep with the don't-fragment flag over these payload sizes (at most 5 of 64 to 1472;
   // 256, 576, 1200, 1350, 1452 are the usual set).
   repeated uint32 sizes = 5;
+  // The address family of the target to probe: "" = the node's own address (as before), "4" or "6" = its address of that family
+  // (6: its IPv6 entry or the doctor's stable uplink address, the one a relay leg uses).
+  string family = 6;
 }
 
 // One port of a probe. udp: sent and got of its datagrams. tcp and tls: the verdict and the milliseconds to it.
@@ -84,13 +87,16 @@ message PathProbeResponse {
   string kind = 3;
   int64 at_unix = 4 [jstype = JS_NUMBER];
   // Empty when the probe ran. Otherwise a short code: node_offline, agent_too_old (the sender lacks "probe/1"), busy, no_route,
-  // no_ports (the target serves no port of that kind), bad_port (a requested port the target does not serve), failed.
+  // no_ports (the target serves no port of that kind), bad_port (a requested port the target does not serve), no_ipv6_address (family
+  // 6 and the target has no such address), family_mismatch (the name resolved to the other family), failed.
   string error = 5;
   repeated PathProbePort ports = 6;
   // The sweep, one row per size, in the order asked.
   repeated PathProbeSize sizes = 7;
   // The largest size of which at least half the datagrams arrived; 0 = none (or no sweep).
   uint32 largest_size = 8;
+  // The family the probe used: "4" or "6"; "" when unknown (a result from before the field).
+  string family = 9;
 }
 
 message NodeTraceRequest {

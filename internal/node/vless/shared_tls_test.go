@@ -94,13 +94,21 @@ func TestSharedTLSFrontALPNAndAddress(t *testing.T) {
 	}
 
 	// A validation never becomes a connect, so its row keeps the network of the address the front handed over. The two connects above
-	// (h2, http/1.1) are counted in the background once the front has dialed the inbound: they are taken first, or a late one lands in
-	// the row below.
-	for seen, deadline := uint32(0), time.Now().Add(5*time.Second); seen < 2 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	// (h2, http/1.1) are counted in the background once the front has dialed the inbound: they are taken first, all of them, or a
+	// late one lands in the row below. (The attempts are counted as the front accepts, before the handshake ends: they are taken
+	// with whatever comes first.)
+	seen := uint32(0)
+	for deadline := time.Now().Add(5 * time.Second); seen < 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of the 2 connects of the h2 and http/1.1 handshakes were counted in 5 s", seen)
+		}
 		rows, _ := agg.Take()
 		for _, r := range rows {
 			seen += r.Connects
 		}
+	}
+	if seen != 2 {
+		t.Fatalf("%d connects counted for 2 handshakes and 2 validations: a validation became a connect", seen)
 	}
 	conn, err = tls.Dial("tcp", addr, &tls.Config{ServerName: tlsTestServerName, InsecureSkipVerify: true, NextProtos: []string{"acme-tls/1"}})
 	if err != nil {

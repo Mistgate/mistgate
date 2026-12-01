@@ -2,6 +2,7 @@ package ownprobe
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -488,6 +489,7 @@ func TestPrivilegeHygiene(t *testing.T) {
 		argv := append(append([]string{}, sh.argv[1:]...), l.script, "status")
 		c := exec.Command(sh.argv[0], argv...)
 		c.Env = []string{"PATH=" + evil + ":" + os.Getenv("PATH"), "HOME=" + evil, "FAKE_DIR=" + l.fake}
+		l.own(c)
 		out, _ := combinedOutput(c)
 		if _, err := os.Stat(trap); err == nil {
 			t.Errorf("a program from the caller's PATH was run: %s", out)
@@ -817,14 +819,19 @@ func (l *lab) pidOf(name string) int {
 	return n
 }
 
-// stopAndWait is "stop" that returns when the supervisor and the worker it names are gone. The script's stop only signals them and
-// removes the pid files; a worker in the middle of a cycle ends, and drops its lock, only when the command it runs returns (under
-// load, much later). A test that takes a snapshot of the tree, or runs a cycle itself, right after stop must wait for the pids.
+// stopAndWait is "stop" that returns when the supervisor and the worker it names are gone, and so is every process they left. The
+// script's stop only signals them and removes the pid files; a worker in the middle of a cycle ends, and drops its lock, only when
+// the command it runs returns (under load, much later), and the subshells and curls of that cycle outlive it: they still write
+// their results (res/ctl.c, then res/ctl) into the state directory. A test that takes a snapshot of the tree, or runs a cycle
+// itself, right after stop must wait for all of them.
 func (l *lab) stopAndWait() (string, int) {
 	l.t.Helper()
 	pids := l.probePids()
 	out, code := l.run("stop")
 	waitGone(pids)
+	if !l.waitGroupGone() {
+		l.t.Fatal("processes of the lab outlived stop")
+	}
 	return out, code
 }
 
@@ -933,6 +940,9 @@ func TestInstallRunUpgradeUninstall(t *testing.T) {
 			t.Fatalf("uninstall: %d %s", code, out)
 		}
 		waitFor(t, "the processes to end", 5*time.Second, func() bool { return !procAlive(sup) && !procAlive(work) })
+		if !l.waitGroupGone() {
+			t.Fatal("processes of the lab outlived uninstall")
+		}
 		for _, rel := range []string{"opt/sbin/mistgate-probe", "opt/etc/mistgate-probe", "opt/etc/init.d/S99mistgate-probe", "tmp/mistgate-probe"} {
 			if l.exists(rel) {
 				t.Errorf("%s is left after uninstall", rel)
@@ -943,6 +953,33 @@ func TestInstallRunUpgradeUninstall(t *testing.T) {
 			if strings.Contains(p, "mistgate") {
 				t.Errorf("left after uninstall: %s", p)
 			}
+		}
+	})
+}
+
+// The lab ends what a test started in it before the directory of the test is removed: here a loop that keeps writing there,
+// left in the background the way the script leaves a worker's curls. The loop holds a pipe of this test; the pipe ends when
+// the loop is gone, and after the lab that must be at once.
+func TestLabEndsWhatItStarted(t *testing.T) {
+	t.Parallel()
+	forShells(t, func(t *testing.T, sh shellSpec) {
+		t.Parallel()
+		r, w, err := os.Pipe()
+		must(t, err)
+		defer func() { _ = r.Close() }()
+		t.Run("lab", func(t *testing.T) {
+			l := newLab(t, sh, labOptions{})
+			argv := append(append([]string{}, sh.argv[1:]...), "-c", `( while :; do mkdir -p "$FAKE_DIR/calls/x"; rmdir "$FAKE_DIR/calls/x"; done ) >/dev/null 2>&1 &`)
+			c := exec.Command(sh.argv[0], argv...)
+			c.Env = l.env
+			l.own(c)
+			c.ExtraFiles = append([]*os.File{w}, c.ExtraFiles...) // before the lab's own pipe: a process that ends closes this one first
+			must(t, runCmd(c))
+		})
+		must(t, w.Close())
+		_ = r.SetReadDeadline(time.Now().Add(10 * time.Second)) // reached only when the loop still runs
+		if _, err := r.Read(make([]byte, 1)); err != io.EOF {
+			t.Errorf("the loop outlived its lab: %v", err)
 		}
 	})
 }

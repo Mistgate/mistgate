@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,7 +47,7 @@ const (
 	maxIntervalH    = 72 // the admin's "Refresh every" field and the docs: 1-72 hours (0 = DefaultUpdateHours)
 )
 
-// ErrInvalid wraps every validation failure (the RPC maps it to INVALID_ARGUMENT).
+// ErrInvalid wraps refusals of invalid documents (the RPC maps it to INVALID_ARGUMENT).
 var ErrInvalid = errors.New("invalid subscription settings")
 
 func invalid(format string, a ...any) error {
@@ -149,10 +150,38 @@ func LinkAutoSelect(s *adminv1.SubscriptionSettings) bool {
 	return s == nil || s.LinkAutoSelect == nil || *s.LinkAutoSelect
 }
 
+// DefaultAutoInterval is the seconds between the server checks of the Auto group when the owner has not chosen (what the documents always had).
+const DefaultAutoInterval = 300
+
+// AutoIntervals are the checks the owner may choose, in seconds.
+var AutoIntervals = []uint32{60, 120, 300, 600}
+
+// LinkAutoInterval is the seconds between the server checks of the Auto group: absent (settings stored before the choice existed) is 300.
+func LinkAutoInterval(s *adminv1.SubscriptionSettings) int {
+	if s == nil || s.LinkAutoInterval == nil {
+		return DefaultAutoInterval
+	}
+	return int(*s.LinkAutoInterval)
+}
+
+// AutoEvery writes secs (0 = the default) as the duration the sing-box and Xray documents take: "1m", "2m", "5m", "10m".
+func AutoEvery(secs int) string {
+	if secs <= 0 {
+		secs = DefaultAutoInterval
+	}
+	return strconv.Itoa(secs/60) + "m"
+}
+
 // DNSChoice reports whether people may pick the DNS of each server on the public page (DnsService.SetNodeDnsOptions says what
 // is offered). Settings stored before the key existed have none: absent means off, a new feature does not switch itself on.
 func DNSChoice(s *adminv1.SubscriptionSettings) bool {
 	return s.GetUserPage().GetAllowDnsChoice()
+}
+
+// RUDirect reports whether people may take the AmneziaWG key "Russian services direct" on the public page (UserPageOptions
+// allow_ru_direct_key). Settings stored before the key existed have none: absent means off, a new feature does not switch itself on.
+func RUDirect(s *adminv1.SubscriptionSettings) bool {
+	return s.GetUserPage().GetAllowRuDirectKey()
 }
 
 // m3RulesKey marks an installation whose stored settings were given the Mihomo format rules (see MigrateM3).
@@ -364,6 +393,14 @@ func text(what, s string, max int) error {
 
 // Validate checks a whole document; nil = storable.
 func Validate(s *adminv1.SubscriptionSettings) error {
+	return ValidateContext(context.Background(), s)
+}
+
+// ValidateContext checks a whole document, returning the context error if validation is interrupted.
+func ValidateContext(ctx context.Context, s *adminv1.SubscriptionSettings) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if s == nil {
 		return invalid("settings missing")
 	}
@@ -382,6 +419,9 @@ func Validate(s *adminv1.SubscriptionSettings) error {
 	if s.DeviceIdleAfterDays != nil && s.GetDeviceIdleAfterDays() != 0 &&
 		(s.GetDeviceIdleAfterDays() < 7 || s.GetDeviceIdleAfterDays() > 365) {
 		return invalid("device_idle_after_days: must be 0 or between 7 and 365")
+	}
+	if s.LinkAutoInterval != nil && !slices.Contains(AutoIntervals, *s.LinkAutoInterval) {
+		return invalid("link_auto_interval: must be 60, 120, 300 or 600 seconds")
 	}
 	if _, ok := adminv1.HappPing_name[int32(s.HappPing)]; !ok {
 		return invalid("happ_ping: unknown value")
@@ -450,7 +490,7 @@ func Validate(s *adminv1.SubscriptionSettings) error {
 	if err := validateResponseHeaders(s.ResponseHeaders); err != nil {
 		return err
 	}
-	if err := validateMihomoTemplates(s); err != nil {
+	if err := validateMihomoTemplates(ctx, s); err != nil {
 		return err
 	}
 	if err := validateRoutingProfiles(s); err != nil {
@@ -473,7 +513,7 @@ func Validate(s *adminv1.SubscriptionSettings) error {
 			return invalid("%s: unknown format", w)
 		}
 	}
-	return nil
+	return ctx.Err()
 }
 
 // Normalize trims the free-text fields in place (what Update stores).
@@ -681,7 +721,7 @@ func (c *Cache) UpdateRevoking(ctx context.Context, s *adminv1.SubscriptionSetti
 		s.DeviceIdleAfterDays = proto.Uint32(days)
 	}
 	Normalize(s)
-	if err := Validate(s); err != nil {
+	if err := ValidateContext(ctx, s); err != nil {
 		return nil, 0, err
 	}
 	mode := linkModeStored(s.GetLinkDeviceLimit())

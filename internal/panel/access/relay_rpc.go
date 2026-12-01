@@ -55,7 +55,19 @@ func (s *Service) relayUsable(l store.RelayLink, exit store.AccessInboundFull, g
 
 // relayUsableFor is relayUsable for a subscription of the given format (see usableForFormat).
 func (s *Service) relayUsableFor(l store.RelayLink, exit store.AccessInboundFull, gs store.AccessGroups, u store.AccessUser, format plugin.ClientFormat) bool {
-	return relayPathUsable(l) && s.relayRecipientUsableFor(l, exit, gs, u, format)
+	if !l.Enabled || l.State != "active" || !s.relayRecipientUsableFor(l, exit, gs, u, format) {
+		return false
+	}
+	settings, err := s.mergedSettings(exit.Profile)
+	if err != nil {
+		return false
+	}
+	spec, err := s.buildSpec(exit, settings)
+	if err != nil {
+		return false
+	}
+	v, ok := relayView(l, exit, spec.Listen.Port)
+	return ok && relayPathUsable(v)
 }
 
 // relayRecipientUsable is the subscriber part shared by an existing relay and a candidate with no relay state yet.
@@ -79,13 +91,27 @@ func relayAgentOK(n store.AccessNode) bool {
 }
 
 func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Relay {
+	var port uint16
+	var other store.RelayOtherLeg
+	var hasOther, targeted bool
+	if f, merged, err := s.loadFull(ctx, l.InboundID); err == nil {
+		if spec, err := s.buildSpec(f, merged); err == nil {
+			port = f.RelayInbound().RelayExit(f.Node.Address, spec.Listen.Port).Port
+			other, hasOther = l.OtherLegFor(f.RelayInbound(), f.Node.Addrs(), spec.Listen.Port)
+			l, targeted = relayView(l, f, spec.Listen.Port)
+		}
+	}
+	if !targeted {
+		l = l.ForTarget("", "")
+	}
 	out := &adminv1.Relay{
 		Id: l.ID, InboundId: l.InboundID, ExitNodeId: l.ExitNodeID, ExitNodeName: l.ExitNodeName,
 		ProfileId: l.ProfileID, ProfileName: l.ProfileName, Protocol: l.Protocol,
 		ViaNodeId: l.ViaNodeID, ViaNodeName: l.ViaNodeName, Network: l.Network, Port: uint32(l.Port),
 		Enabled: l.Enabled, State: inboundStates[l.State], LastError: l.LastError, ToIp: l.ToIP, ExitLive: l.Live(),
 		AgentSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForward), CreatedUnix: l.CreatedAt.Unix(),
-		Check: s.relayCheckOf(ctx, l),
+		Check: s.relayCheckOf(ctx, l), Leg: l.Leg, ActiveLeg: l.ActiveFamily(),
+		Ipv6LegSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForwardV6),
 	}
 	if !l.AppliedAt.IsZero() {
 		out.AppliedUnix = l.AppliedAt.Unix()
@@ -102,11 +128,16 @@ func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Rela
 			}
 		}
 	}
-	if f, merged, err := s.loadFull(ctx, l.InboundID); err == nil {
-		if spec, err := s.buildSpec(f, merged); err == nil {
-			out.ExitPort = uint32(spec.Listen.Port)
+	if hasOther { // the probe of the other family, only while it is the answer for the target of now; never its address
+		nameOf := s.senderNames(ctx)
+		out.OtherLeg = relayStageMsg(other.Leg, nameOf)
+		out.OtherLeg.Family = other.Family
+		if other.ReverseReach != (store.RelayStage{}) {
+			out.OtherReverseReach = relayStageMsg(other.ReverseReach, nameOf)
+			out.OtherReverseReach.Family = other.Family
 		}
 	}
+	out.ExitPort = uint32(port)
 	fillRelayMode(out, l)
 	return out
 }
@@ -131,6 +162,13 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 	}
 	if !store.ValidRelayMode(mode) {
 		return nil, invalid("mode must be auto, dnat or reverse")
+	}
+	leg := m.Leg
+	if leg == "" {
+		leg = store.RelayLegAuto
+	}
+	if !store.ValidRelayLeg(leg) {
+		return nil, invalid("leg must be auto, ipv4 or ipv6")
 	}
 	if m.InboundId == "" || m.ViaNodeId == "" {
 		return nil, invalid("inbound_id and via_node_id are required")
@@ -187,7 +225,16 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		return nil, err
 	}
 	network := spec.Listen.Network
+	exitPort := f.RelayInbound().RelayExit(f.Node.Address, spec.Listen.Port).Port
+	legged := store.RelayLink{Relay: store.Relay{ViaNodeID: entry.ID, Network: network, Mode: mode, Leg: leg}, ExitNodeID: f.Node.ID,
+		ExitNodeName: f.Node.Name, ViaNodeName: entry.Name, ViaNodeCaps: entry.AgentCaps}
+	if err := s.relayLegRefusal(ctx, legged); err != nil {
+		return nil, err
+	}
 	port := uint16(m.Port)
+	if port == 0 {
+		others = reservePublicPorts(others)
+	}
 	var naturalPort uint16
 	if f.Profile.Protocol == "awg" {
 		var settings struct {
@@ -212,8 +259,8 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 	case naturalPort != 0:
 		port = naturalPort
-	case relayPortOK(uint32(spec.Listen.Port)) && clashOf(plugin.Listen{Network: network, Port: spec.Listen.Port}, others) == nil:
-		port = spec.Listen.Port // the same port as on the exit, when it is free here
+	case relayPortOK(uint32(exitPort)) && clashOf(plugin.Listen{Network: network, Port: exitPort}, others) == nil:
+		port = exitPort // the same port as on the exit, when it is free here
 	default:
 		free := freePorts(f.Profile.Protocol, 1, func(p uint16) bool {
 			return relayPortOK(uint32(p)) && clashOf(plugin.Listen{Network: network, Port: p}, others) == nil
@@ -223,7 +270,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 		port = free[0]
 	}
-	r := store.Relay{ID: store.NewID("rly_"), InboundID: f.Inbound.ID, ViaNodeID: entry.ID, Network: network, Port: port}
+	r := store.Relay{ID: store.NewID("rly_"), InboundID: f.Inbound.ID, ViaNodeID: entry.ID, Network: network, Port: port, Leg: leg}
 	r.Mode = mode
 	if mode == store.RelayModeReverse {
 		candidate := store.RelayLink{Relay: r, ViaNodeCaps: entry.AgentCaps, ExitNodeCaps: f.Node.AgentCaps}
@@ -257,12 +304,33 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 	}
 	s.audit(ctx, actor(ctx), "relay.create", map[string]any{"relay": r.ID, "via": entry.Name, "exit": f.Node.Name,
-		"inbound": f.Inbound.ID, "network": network, "port": port})
+		"inbound": f.Inbound.ID, "network": network, "port": port, "leg": leg})
 	link, err := s.st.RelayLink(ctx, r.ID)
 	if err != nil {
 		return nil, s.internal("read relay", err)
 	}
 	return connect.NewResponse(&adminv1.CreateRelayResponse{Relay: s.relayMsg(ctx, link)}), nil
+}
+
+// relayLegRefusal is why a relay with this mode and leg cannot be: the entry's agent cannot carry the leg (agent_old), or another
+// relay of the pair that may use the bridge has the other family (leg_conflict): the bridge is one transport per pair of nodes.
+func (s *Service) relayLegRefusal(ctx context.Context, l store.RelayLink) error {
+	if l.LegAgentOld() {
+		return coded(connect.CodeFailedPrecondition, "agent_old", "node", l.ViaNodeName)
+	}
+	if !l.BridgeServed() {
+		return nil
+	}
+	links, err := s.st.RelayLinks(ctx, store.RelayFilter{ViaNodeID: l.ViaNodeID})
+	if err != nil {
+		return s.internal("list relays", err)
+	}
+	for _, o := range links {
+		if o.ID != l.ID && o.ExitNodeID == l.ExitNodeID && o.BridgeServed() && o.ActiveFamily() != l.ActiveFamily() {
+			return coded(connect.CodeFailedPrecondition, "leg_conflict", "exit", l.ExitNodeName)
+		}
+	}
+	return nil
 }
 
 // relayStoreError turns a refusal of the relay table into the coded error the caller sees.
@@ -305,6 +373,29 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			modeChanged = true
 		}
 	}
+	if m.Leg != nil {
+		if !store.ValidRelayLeg(*m.Leg) {
+			return nil, invalid("leg must be auto, ipv4 or ipv6")
+		}
+		if *m.Leg != link.Leg {
+			patch.Leg = m.Leg
+			params["leg"] = *m.Leg
+		}
+	}
+	legMoved := false
+	if patch.Mode != nil || patch.Leg != nil {
+		legged := link
+		if patch.Mode != nil {
+			legged.Mode = *patch.Mode
+		}
+		if patch.Leg != nil {
+			legged.Leg = *patch.Leg
+		}
+		if err := s.relayLegRefusal(ctx, legged); err != nil {
+			return nil, err
+		}
+		legMoved = legged.ActiveFamily() != link.ActiveFamily()
+	}
 	if m.Port != nil && uint16(*m.Port) != link.Port {
 		p := uint16(*m.Port)
 		patch.Port = &p
@@ -341,7 +432,7 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			return nil, err
 		}
 	}
-	if patch.Enabled == nil && patch.Port == nil && patch.Mode == nil {
+	if patch.Enabled == nil && patch.Port == nil && patch.Mode == nil && patch.Leg == nil {
 		return connect.NewResponse(&adminv1.UpdateRelayResponse{Relay: s.relayMsg(ctx, link)}), nil
 	}
 
@@ -381,9 +472,9 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 	if err != nil {
 		return nil, s.internal("read relay", err)
 	}
-	// A relay that is on after this change (switched on now, or moved to another port) has a new forward nobody has reached
+	// A relay that is on after this change (switched on now, moved to another port or to the other family) has a new forward nobody has reached
 	// from outside: wait for the entry to install it and check the path, or switch the relay off again.
-	if next.Enabled && (patch.Enabled != nil || patch.Port != nil || patch.Mode != nil && *patch.Mode == store.RelayModeReverse) {
+	if next.Enabled && (patch.Enabled != nil || patch.Port != nil || legMoved || patch.Mode != nil && *patch.Mode == store.RelayModeReverse) {
 		if err := s.relaySettleFn(ctx, next); err != nil {
 			return nil, err
 		}

@@ -48,7 +48,7 @@ func (c *call) subscriptionSnapshot() (*subsSnapshot, error) {
 	return &subsSnapshot{settings: s, hash: h, shared: r.Msg.GetSharedLinkUsers(), awgKeys: r.Msg.GetLinkAwgKeys()}, nil
 }
 
-func (c *call) saveSubscriptionSettings(hash string, next *adminv1.SubscriptionSettings) error {
+func (c *call) saveSubscriptionSettings(hash string, next *adminv1.SubscriptionSettings, groups map[string]string) error {
 	cur, err := c.subscriptionSnapshot()
 	if err != nil {
 		return err
@@ -56,7 +56,7 @@ func (c *call) saveSubscriptionSettings(hash string, next *adminv1.SubscriptionS
 	if cur.hash != hash {
 		return changedSincePlan()
 	}
-	if err := checked(next); err != nil {
+	if err := c.checkSettings(next, groups); err != nil {
 		return err
 	}
 	if _, err := c.cl.Subs.UpdateSubscriptionSettings(c.ctx, connect.NewRequest(&adminv1.UpdateSubscriptionSettingsRequest{Settings: next})); err != nil {
@@ -65,7 +65,8 @@ func (c *call) saveSubscriptionSettings(hash string, next *adminv1.SubscriptionS
 	return nil
 }
 
-var settingsProcs = procs(adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure, adminv1connect.SubscriptionServiceUpdateSubscriptionSettingsProcedure)
+var settingsProcs = procs(adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure,
+	adminv1connect.SubscriptionServiceUpdateSubscriptionSettingsProcedure, adminv1connect.GroupServiceListGroupsProcedure)
 
 type serveRuleArg struct {
 	UAContains string `json:"ua_contains" jsonschema:"case-insensitive substring of the User-Agent, e.g. happ or mihomo"`
@@ -126,10 +127,10 @@ var subsRulesSet = changeSpec[subsRulesArgs]{
 		}
 		next := proto.Clone(cur.settings).(*adminv1.SubscriptionSettings)
 		next.Rules = rules
-		if err := checked(next); err != nil {
+		if err := c.checkSettings(next, nil); err != nil {
 			return nil, err
 		}
-		if proto.Equal(cur.settings, next) {
+		if slices.EqualFunc(cur.settings.Rules, next.Rules, func(x, y *adminv1.ServeRule) bool { return proto.Equal(x, y) }) {
 			return nil, errors.New("nothing to change: the rules already look like this")
 		}
 		facts := []Fact{codedFact("rules", fmt.Sprintf("replace the ordered rules with %d entries", len(rules)), "rule_count", "n", strconv.Itoa(len(rules)))}
@@ -157,7 +158,7 @@ var subsRulesSet = changeSpec[subsRulesArgs]{
 		}
 		next := proto.Clone(cur.settings).(*adminv1.SubscriptionSettings)
 		next.Rules = rules
-		if err := c.saveSubscriptionSettings(a.SettingsHash, next); err != nil {
+		if err := c.saveSubscriptionSettings(a.SettingsHash, next, nil); err != nil {
 			return done{}, err
 		}
 		return doneWith("subscription_rules_updated", "Subscription serving rules updated."), nil
@@ -186,7 +187,7 @@ type subsTextsArgs struct {
 }
 
 var subsTextsSet = changeSpec[subsTextsArgs]{
-	name: "subscription_texts_set", min: ProfileOperator, danger: true, procs: slices.Concat(settingsProcs, procs(adminv1connect.GroupServiceListGroupsProcedure)),
+	name: "subscription_texts_set", min: ProfileOperator, danger: true, procs: settingsProcs,
 	desc: "Change the subscription title, announcement, support link, refresh interval, server-name template or the owner's own response headers shared by users. Give only fields to change. Text is shown in the owner's approval card; this always waits for approval.",
 	plan: func(c *call, a subsTextsArgs) (*planned, error) {
 		if a.Title == nil && a.Announcement == nil && a.SupportURL == nil && a.UpdateIntervalHours == nil && a.ServerNameTemplate == nil && a.ResponseHeaders == nil {
@@ -235,7 +236,7 @@ var subsTextsSet = changeSpec[subsTextsArgs]{
 				return nil, err
 			}
 			next.ResponseHeaders = list
-			if err := checked(next); err != nil { // normalized: the facts and the stored plan show what is saved
+			if err := c.checkSettings(next, groups); err != nil { // normalized: the facts and the stored plan show what is saved
 				return nil, err
 			}
 			if !slices.EqualFunc(cur.settings.ResponseHeaders, next.ResponseHeaders, func(x, y *adminv1.ResponseHeader) bool { return proto.Equal(x, y) }) {
@@ -247,8 +248,10 @@ var subsTextsSet = changeSpec[subsTextsArgs]{
 		if len(facts) == 0 {
 			return nil, errors.New("nothing to change: the settings already look like this")
 		}
-		if err := checked(next); err != nil {
-			return nil, err
+		if a.ResponseHeaders == nil {
+			if err := c.checkSettings(next, nil); err != nil {
+				return nil, err
+			}
 		}
 		a.SettingsHash = cur.hash
 		return &planned{Summary: "Change the shared subscription title, texts, own response headers or display settings. The owner must approve this change.", Facts: facts, Danger: []string{dangerPage}, Params: a}, nil
@@ -277,8 +280,9 @@ var subsTextsSet = changeSpec[subsTextsArgs]{
 		if a.ServerNameTemplate != nil {
 			next.ServerNameTemplate = *a.ServerNameTemplate
 		}
+		var groups map[string]string
 		if a.ResponseHeaders != nil {
-			groups, err := c.groupNames()
+			groups, err = c.groupNames()
 			if err != nil {
 				return done{}, err
 			}
@@ -288,7 +292,7 @@ var subsTextsSet = changeSpec[subsTextsArgs]{
 			}
 			next.ResponseHeaders = list
 		}
-		if err := c.saveSubscriptionSettings(a.SettingsHash, next); err != nil {
+		if err := c.saveSubscriptionSettings(a.SettingsHash, next, groups); err != nil {
 			return done{}, err
 		}
 		return doneWith("subscription_texts_updated", "Subscription text settings updated."), nil
@@ -418,6 +422,7 @@ type subsLinkLimitsArgs struct {
 	DeviceIdleAfterDays *uint32 `json:"device_idle_after_days,omitempty" jsonschema:"idle after this many days without a connection; 0 disables it; otherwise 7 to 365"`
 	LinkAWG             *bool   `json:"link_awg,omitempty" jsonschema:"include AmneziaWG servers in subscription link apps"`
 	LinkAutoSelect      *bool   `json:"link_auto_select,omitempty" jsonschema:"put automatic server selection (Auto) first in the Mihomo, sing-box and Xray JSON subscription documents"`
+	LinkAutoInterval    *uint32 `json:"link_auto_interval,omitempty" jsonschema:"seconds between the server checks of the Auto group: 60, 120, 300 or 600"`
 	SettingsHash        string  `json:"settings_hash,omitempty" jsonschema:"-"`
 }
 
@@ -442,10 +447,10 @@ func linkModeWord(s *adminv1.SubscriptionSettings) string {
 
 var subsLinkLimitsSet = changeSpec[subsLinkLimitsArgs]{
 	name: "subscription_link_limits_set", min: ProfileOperator, danger: true, procs: settingsProcs,
-	desc: "Set device-limit handling and the idle period for subscription link apps, whether link apps include AmneziaWG entries, and whether Mihomo and sing-box profiles include automatic server selection. The idle period is 30 days by default, 0 disables it, and otherwise accepts 7 to 365 days. Strict mode refuses shared no-device-id users; turning link_awg off drops the link keys of the link apps on the next fetch (not those of the Mistgate app). Always waits for owner approval.",
+	desc: "Set device-limit handling and the idle period for subscription link apps, whether link apps include AmneziaWG entries, whether Mihomo and sing-box profiles include automatic server selection, and how often the Auto group checks the servers (60, 120, 300 or 600 seconds). The idle period is 30 days by default, 0 disables it, and otherwise accepts 7 to 365 days. Strict mode refuses shared no-device-id users; turning link_awg off drops the link keys of the link apps on the next fetch (not those of the Mistgate app). Always waits for owner approval.",
 	plan: func(c *call, a subsLinkLimitsArgs) (*planned, error) {
-		if a.Mode == nil && a.DeviceIdleAfterDays == nil && a.LinkAWG == nil && a.LinkAutoSelect == nil {
-			return nil, errors.New("give mode, device_idle_after_days, link_awg, link_auto_select, or a combination")
+		if a.Mode == nil && a.DeviceIdleAfterDays == nil && a.LinkAWG == nil && a.LinkAutoSelect == nil && a.LinkAutoInterval == nil {
+			return nil, errors.New("give mode, device_idle_after_days, link_awg, link_auto_select, link_auto_interval, or a combination")
 		}
 		cur, err := c.subscriptionSnapshot()
 		if err != nil {
@@ -493,10 +498,18 @@ var subsLinkLimitsSet = changeSpec[subsLinkLimitsArgs]{
 				facts = append(facts, changeFact("link_auto_select", strconv.FormatBool(before)+" -> "+strconv.FormatBool(*a.LinkAutoSelect), strconv.FormatBool(before), strconv.FormatBool(*a.LinkAutoSelect)))
 			}
 		}
+		if a.LinkAutoInterval != nil {
+			before := strconv.Itoa(subsettings.LinkAutoInterval(cur.settings))
+			after := strconv.FormatUint(uint64(*a.LinkAutoInterval), 10)
+			if before != after {
+				next.LinkAutoInterval = a.LinkAutoInterval
+				facts = append(facts, changeFact("link_auto_interval", before+" -> "+after, before, after))
+			}
+		}
 		if len(facts) == 0 {
 			return nil, errors.New("nothing to change: the settings already look like this")
 		}
-		if err := checked(next); err != nil {
+		if err := c.checkSettings(next, nil); err != nil {
 			return nil, err
 		}
 		a.SettingsHash = cur.hash
@@ -524,7 +537,10 @@ var subsLinkLimitsSet = changeSpec[subsLinkLimitsArgs]{
 		if a.LinkAutoSelect != nil {
 			next.LinkAutoSelect = a.LinkAutoSelect
 		}
-		if err := c.saveSubscriptionSettings(a.SettingsHash, next); err != nil {
+		if a.LinkAutoInterval != nil {
+			next.LinkAutoInterval = a.LinkAutoInterval
+		}
+		if err := c.saveSubscriptionSettings(a.SettingsHash, next, nil); err != nil {
 			return done{}, err
 		}
 		return doneWith("subscription_link_limits_updated", "Subscription link settings updated."), nil
@@ -539,6 +555,7 @@ type subsPageArgs struct {
 	DeviceSelfService *bool   `json:"device_self_service,omitempty"`
 	PagePassword      *bool   `json:"page_password,omitempty"`
 	DNSChoice         *bool   `json:"dns_choice,omitempty"`
+	RUDirectKey       *bool   `json:"ru_direct_key,omitempty"`
 	HappPing          *string `json:"happ_ping,omitempty" jsonschema:"off or tcp"`
 	HappPingOnOpen    *bool   `json:"happ_ping_on_open,omitempty"`
 	SettingsHash      string  `json:"settings_hash,omitempty" jsonschema:"-"`
@@ -546,9 +563,9 @@ type subsPageArgs struct {
 
 var subsPageSet = changeSpec[subsPageArgs]{
 	name: "subscription_page_set", min: ProfileOperator, danger: true, procs: settingsProcs,
-	desc: "Set options users see on the public subscription page (announcement, support, QR, device self-service, page password and DNS choices) and Happ ping behavior. Every user sees the page change; always waits for owner approval.",
+	desc: "Set options users see on the public subscription page (announcement, support, QR, device self-service, page password, DNS choices and the AmneziaWG key “Russian services direct”) and Happ ping behavior. Every user sees the page change; always waits for owner approval.",
 	plan: func(c *call, a subsPageArgs) (*planned, error) {
-		if a.ShowAnnouncement == nil && a.ShowSupport == nil && a.ShowQR == nil && a.DeviceSelfService == nil && a.PagePassword == nil && a.DNSChoice == nil && a.HappPing == nil && a.HappPingOnOpen == nil {
+		if a.ShowAnnouncement == nil && a.ShowSupport == nil && a.ShowQR == nil && a.DeviceSelfService == nil && a.PagePassword == nil && a.DNSChoice == nil && a.RUDirectKey == nil && a.HappPing == nil && a.HappPingOnOpen == nil {
 			return nil, errors.New("give at least one page or Happ setting to change")
 		}
 		cur, err := c.subscriptionSnapshot()
@@ -561,7 +578,7 @@ var subsPageSet = changeSpec[subsPageArgs]{
 			page = &adminv1.UserPageOptions{}
 			next.UserPage = page
 		}
-		before := proto.Clone(cur.settings).(*adminv1.SubscriptionSettings)
+		before := cur.settings
 		for _, f := range []struct {
 			in  *bool
 			dst *bool
@@ -579,6 +596,9 @@ var subsPageSet = changeSpec[subsPageArgs]{
 		if a.DNSChoice != nil {
 			page.AllowDnsChoice = a.DNSChoice
 		}
+		if a.RUDirectKey != nil {
+			page.AllowRuDirectKey = a.RUDirectKey
+		}
 		if a.HappPing != nil {
 			switch strings.ToLower(strings.TrimSpace(*a.HappPing)) {
 			case "off":
@@ -594,18 +614,15 @@ var subsPageSet = changeSpec[subsPageArgs]{
 		if a.HappPingOnOpen != nil {
 			next.HappPingOnOpen = *a.HappPingOnOpen
 		}
-		if err := checked(next); err != nil {
+		if err := c.checkSettings(next, nil); err != nil {
 			return nil, err
-		}
-		if proto.Equal(before, next) {
-			return nil, errors.New("nothing to change: the settings already look like this")
 		}
 		facts := []Fact{}
 		for _, f := range []struct {
 			key      string
 			from, to bool
 			changed  bool
-		}{{"show_announcement", before.GetUserPage().GetShowAnnouncement(), page.GetShowAnnouncement(), a.ShowAnnouncement != nil}, {"show_support", before.GetUserPage().GetShowSupport(), page.GetShowSupport(), a.ShowSupport != nil}, {"show_qr", before.GetUserPage().GetShowQr(), page.GetShowQr(), a.ShowQR != nil}, {"device_self_service", subsettings.SelfService(before), subsettings.SelfService(next), a.DeviceSelfService != nil}, {"page_password", subsettings.PagePassword(before), subsettings.PagePassword(next), a.PagePassword != nil}, {"dns_choice", subsettings.DNSChoice(before), subsettings.DNSChoice(next), a.DNSChoice != nil}} {
+		}{{"show_announcement", before.GetUserPage().GetShowAnnouncement(), page.GetShowAnnouncement(), a.ShowAnnouncement != nil}, {"show_support", before.GetUserPage().GetShowSupport(), page.GetShowSupport(), a.ShowSupport != nil}, {"show_qr", before.GetUserPage().GetShowQr(), page.GetShowQr(), a.ShowQR != nil}, {"device_self_service", subsettings.SelfService(before), subsettings.SelfService(next), a.DeviceSelfService != nil}, {"page_password", subsettings.PagePassword(before), subsettings.PagePassword(next), a.PagePassword != nil}, {"dns_choice", subsettings.DNSChoice(before), subsettings.DNSChoice(next), a.DNSChoice != nil}, {"ru_direct_key", subsettings.RUDirect(before), subsettings.RUDirect(next), a.RUDirectKey != nil}} {
 			if f.changed && f.from != f.to {
 				from, to := strconv.FormatBool(f.from), strconv.FormatBool(f.to)
 				facts = append(facts, changeFact(f.key, from+" -> "+to, from, to))
@@ -656,6 +673,9 @@ var subsPageSet = changeSpec[subsPageArgs]{
 		if a.DNSChoice != nil {
 			page.AllowDnsChoice = a.DNSChoice
 		}
+		if a.RUDirectKey != nil {
+			page.AllowRuDirectKey = a.RUDirectKey
+		}
 		if a.HappPing != nil {
 			if *a.HappPing == "tcp" {
 				next.HappPing = adminv1.HappPing_HAPP_PING_TCP
@@ -666,7 +686,7 @@ var subsPageSet = changeSpec[subsPageArgs]{
 		if a.HappPingOnOpen != nil {
 			next.HappPingOnOpen = *a.HappPingOnOpen
 		}
-		if err := c.saveSubscriptionSettings(a.SettingsHash, next); err != nil {
+		if err := c.saveSubscriptionSettings(a.SettingsHash, next, nil); err != nil {
 			return done{}, err
 		}
 		return doneWith("subscription_page_updated", "Subscription page options updated."), nil
@@ -690,7 +710,7 @@ type dnsSettingsArgs struct {
 
 var dnsSettingsSet = changeSpec[dnsSettingsArgs]{
 	name: "dns_settings_set", min: ProfileOperator, danger: true,
-	procs: procs(adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure, adminv1connect.SubscriptionServiceUpdateSubscriptionSettingsProcedure, adminv1connect.DnsServiceListDnsPresetsProcedure),
+	procs: slices.Concat(settingsProcs, procs(adminv1connect.DnsServiceListDnsPresetsProcedure)),
 	desc:  "Set the instance-default DNS preset and the ordered DNS choices offered to apps that take subscription links. Users may choose from the offer if DNS choices are enabled on their page. Always waits for owner approval.",
 	plan: func(c *call, a dnsSettingsArgs) (*planned, error) {
 		if a.DefaultPresetID == nil && a.LinkPresetIDs == nil && a.LinkDefaultPresetID == nil {
@@ -777,7 +797,7 @@ var dnsSettingsSet = changeSpec[dnsSettingsArgs]{
 		if len(facts) == 0 {
 			return nil, errors.New("nothing to change: the DNS defaults and offer already look like this")
 		}
-		if err := checked(next); err != nil {
+		if err := c.checkSettings(next, nil); err != nil {
 			return nil, err
 		}
 		a.SettingsHash = cur.hash
@@ -808,7 +828,7 @@ var dnsSettingsSet = changeSpec[dnsSettingsArgs]{
 			}
 			next.LinkDns = link
 		}
-		if err := c.saveSubscriptionSettings(a.SettingsHash, next); err != nil {
+		if err := c.saveSubscriptionSettings(a.SettingsHash, next, nil); err != nil {
 			return done{}, err
 		}
 		return doneWith("dns_settings_updated", "DNS defaults and link-app offer updated."), nil

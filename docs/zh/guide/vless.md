@@ -1,5 +1,6 @@
 ---
 title: VLESS REALITY
+seoTitle: "VLESS REALITY 面板：配置、用户、目标 — Mistgate"
 description: "VLESS 协议配置：通过 TCP 和 XHTTP 使用 REALITY，或通过 XHTTP 和 WebSocket 使用 TLS，可直连或经 CDN 连接。了解何时选择它而不是 Hysteria2、各项设置、REALITY 目标、端口，以及应用会收到和需要什么。"
 ---
 
@@ -139,6 +140,14 @@ XHTTP 停滞时，CDN 可能正在缓存完整请求正文：请保留 **Packet 
 TCP 443 也用于 Hysteria2 协议配置提供网站。同一节点上的 VLESS 协议配置若使用 TCP 443，且目标为其他站点，会暂停该站点；目标为节点自身站点时，REALITY 仍会显示同一站点，不会造成损失。两种情况都不会影响通过 UDP 运行的 Hysteria2。操作前请阅读[在同一节点上运行 VLESS 和 Hysteria2](vless-and-hysteria2.md)。
 
 节点上的两个协议配置不能监听同一 TCP 端口，只有一个例外：VLESS、TrustTunnel 和 MTProto 在每个服务都有自己的名称、且其中一个展示节点自己的站点时，可以共用同一个 TCP 端口，例如 443（见[一个 443，多个服务共用](shared-port.md)）。TCP 和 UDP 使用相同编号的端口不会冲突。
+
+### 公网 TCP 端口
+
+如果公网 TCP 443 转发到节点监听的 19443，请在该节点的**协议配置**标签页中打开这个协议配置，把**公网 TCP 端口**（选填）设为 443，监听端口保持 19443。使用同一协议配置的其他节点不受影响。清空该字段后，订阅和探测会重新使用实际监听端口。
+
+面板不会创建转发规则。请为订阅中公布的每种地址（IPv4、IPv6）配置转发。中转订阅仍使用中转入口端口；通过 CDN 连接时使用 CDN 自己的端口。
+
+公网转发会独占该 TCP 端口，不能再分给其他 TCP 监听服务、Hysteria2 网站或中转入口。相同端口号的 UDP 流量不受影响。
 
 ## 节点如何处理目标地址
 

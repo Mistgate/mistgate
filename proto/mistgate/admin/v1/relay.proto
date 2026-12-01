@@ -22,6 +22,18 @@ import "mistgate/admin/v1/common.proto";
 //   mode "auto" (the default) lets the panel choose: DNAT while the leg works, reverse when it does not and the pair can do it,
 //   back to DNAT when the leg is alive again (reason in Relay.mode_reason); "dnat" and "reverse" pin the way.
 //
+// THE LEG'S ADDRESS FAMILY (Relay.leg is the owner's choice, Relay.active_leg "4" or "6" what stands now). People always reach
+// the entry as they do; only the hop from the entry to the exit may change. "ipv4" is what every relay did before migration 00161.
+// "ipv6" takes the exit's IPv6 entry when it is on, else the first stable address the doctor names for the exit's uplink, and the
+// leg check proves this entry reaches it; a node with no such address fails the check with "no_ipv6_address". "auto" (the
+// default) is IPv4 for now: the panel never moves it by itself. CheckRelay with other_leg probes the family not in use without
+// changing the relay (Relay.other_leg). The entry carries an IPv6 leg in userspace (its agent lists "relay-forward/2"): the kernel
+// cannot rewrite a packet from one family into the other. The exit needs nothing and people's subscriptions are the same in both
+// families.
+// In the reverse way the same family is the way the exit reaches the entry's bridge site (the reverse reach check and the speed
+// test probe that address, and the site listens on both families, so no agent update is needed). The bridge is one transport per
+// pair of nodes, so its family is chosen for the pair: a pair cannot pin one relay to ipv4 and another to ipv6 (leg_conflict).
+//
 // A relay is created SWITCHED OFF. It is switched on by UpdateRelay(enabled), after CheckRelay made a check less than 15
 // minutes ago that fits the way the relay would go:
 //   - dnat: the leg check (the entry node to the exit's server) must pass or be skipped as "unverifiable".
@@ -132,6 +144,19 @@ message Relay {
   string reverse_blocked = 32;
   // The state of the bridge as the agents last reported it; absent while there is no report (a DNAT relay never has one).
   RelayBridge bridge = 33;
+  // The address family of the leg between the entry and the exit: "auto" (the owner's default, IPv4 for now), "ipv4" or "ipv6".
+  // People always reach the entry as they did; only this hop changes.
+  string leg = 34;
+  // The family the leg uses now: "4" or "6". Only the owner changes it (leg "ipv4" or "ipv6").
+  string active_leg = 35;
+  // The entry's agent can carry an IPv6 leg (it lists "relay-forward/2"). False for an older agent: ipv6 is refused.
+  bool ipv6_leg_supported = 36;
+  // The leg over the family NOT in use, probed by CheckRelay with other_leg; it never changes the relay. Absent when it was never
+  // probed or the probe is stale (the exit's address or port changed since). Only the family, status, code, sender and counts:
+  // no address.
+  RelayStage other_leg = 37;
+  // The reverse-reach probe over the other family. Only for relays that can go over the bridge (a TCP server); absent otherwise.
+  RelayStage other_reverse_reach = 38;
 }
 
 // The bridge of a reverse relay (agent.proto BridgeState), as the panel last had it from the two agents.
@@ -211,6 +236,8 @@ message RelayStage {
   // the separate bridge site, Node.bridge_port); 0 for the other stages and for results from before the field. A probe made for
   // another port than the endpoint now is stale, whatever its at_unix says.
   uint32 port = 15;
+  // The address family the stage ran over: "4" or "6"; "" for a result from before the field.
+  string family = 16;
 }
 
 // What a check found. leg: the entry node to the exit's server. path: a third node to the entry's forwarded port, the
@@ -255,6 +282,9 @@ message CheckRelayRequest {
   // Also send the 8 MB flow of reverse_speed (it implies reverse_reach). Moves bulk traffic between two nodes: the speed test
   // limits (one test per node at a time, a few a day) hold.
   bool reverse_speed = 3;
+  // Also probe the leg over the address family not in use (and, for a relay that can go over the bridge, the reverse reach over
+  // it) and keep the result in Relay.other_leg. Changes nothing else about the relay.
+  bool other_leg = 4;
 }
 
 message CheckRelayResponse {
@@ -309,6 +339,11 @@ message RelayCandidate {
   // "exit_agent_old", "udp" or "" (possible). Computed from the two agents' capabilities and the server's network, so the dialog can
   // say it before the relay exists; it beats exit_reaches_entry (a UDP server can show "reach" and still has no bridge).
   string reverse_blocked = 16;
+  // Does this entry reach the exit over IPv4 / over IPv6? Known only for an entry that already has a relay of this server, from
+  // its last check (the family in use) or its other_leg probe. Verdicts "reach", "partial", "blocked" or "no_address" (the exit has
+  // no address of that family); source "relay_check". Absent when unknown.
+  RelayReachHint leg_v4 = 17;
+  RelayReachHint leg_v6 = 18;
 }
 
 // The people a relay through this entry would serve.
@@ -348,6 +383,8 @@ message CreateRelayRequest {
   uint32 port = 3;
   // "auto", "dnat" or "reverse"; empty = "auto".
   string mode = 4;
+  // "auto", "ipv4" or "ipv6"; empty = "auto".
+  string leg = 5;
 }
 
 message CreateRelayResponse {
@@ -360,6 +397,8 @@ message UpdateRelayRequest {
   optional uint32 port = 3;
   // "auto", "dnat" or "reverse"; unset = unchanged.
   optional string mode = 4;
+  // "auto", "ipv4" or "ipv6"; unset = unchanged.
+  optional string leg = 5;
 }
 
 message UpdateRelayResponse {

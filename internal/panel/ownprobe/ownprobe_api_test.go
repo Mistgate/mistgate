@@ -147,7 +147,11 @@ func TestCommandsCheckTheServedFileAndGetNamesItsVersion(t *testing.T) {
 	if !strings.Contains(created.Msg.Command, created.Msg.Token) || !strings.Contains(created.Msg.ServerCommand, created.Msg.Token) || created.Msg.ScriptSha256 != served256 {
 		t.Errorf("Create = %+v", created.Msg)
 	}
-	if strings.Contains(created.Msg.Command, "sudo") || !strings.Contains(created.Msg.Command, "opkg") || strings.Contains(created.Msg.ServerCommand, "opkg") || !strings.Contains(created.Msg.ServerCommand, "sudo sh") {
+	// The token is random base32 and can spell "sudo" or "opkg" itself (one did: "...445mzsudoe5zjgha"): the words are looked
+	// for in the commands without it.
+	router := strings.ReplaceAll(created.Msg.Command, created.Msg.Token, "TOKEN")
+	server := strings.ReplaceAll(created.Msg.ServerCommand, created.Msg.Token, "TOKEN")
+	if strings.Contains(router, "sudo") || !strings.Contains(router, "opkg") || strings.Contains(server, "opkg") || !strings.Contains(server, "sudo sh") {
 		t.Errorf("the two install commands are not for a router and for a server: %s | %s", created.Msg.Command, created.Msg.ServerCommand)
 	}
 	for _, c := range []string{update.Msg.Command, update.Msg.ServerCommand} {

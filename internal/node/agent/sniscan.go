@@ -34,13 +34,15 @@ func (a *Agent) runSniScan(s *session, r *pb.SniScan) {
 		reply(&pb.CommandResult{Error: "busy"})
 		return
 	}
-	defer a.sniScan.running.Store(false)
+	free := releaseOnce(&a.sniScan.running)
+	defer free()
 
 	scan := a.sniScan.scan
 	if scan == nil {
 		scan = sniscan.New().Scan
 	}
 	res, err := scan(s.ctx, addr)
+	free() // before the answer
 	if s.ctx.Err() != nil {
 		return
 	}

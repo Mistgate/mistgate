@@ -61,6 +61,10 @@ const (
 	// bridge_dials, ApplyResult.bridges, StatsBatch.bridges; agent.proto "REVERSE RELAY"); a pair of agents needs it at both ends.
 	RelayForward = "relay-forward/1"
 	RelayReverse = "relay-reverse/1"
+	// RelayForwardV6: the agent forwards a port whose exit it reaches over IPv6 in userspace (RelayForward.to_family), because
+	// DNAT cannot cross address families. An agent with only relay-forward/1 gets no such forward: the panel offers an IPv6 leg
+	// only where it is listed.
+	RelayForwardV6 = "relay-forward/2"
 )
 
 // The reports and requests of a node: counters, probes, checks and captures.
@@ -122,6 +126,9 @@ const (
 	UpdateGuard = "update-guard/1"
 	// UpdateLink is the update capability of an edge link-only agent; a VPS agent is asked for update/1.
 	UpdateLink = "update-link/1"
+	// PanelLink: a link node follows NodeSettings.panel_link_url to a new panel link address. Only a link node lists it: an mTLS
+	// node ignores the address.
+	PanelLink = "panel-link/1"
 	// OSStatus advertises the read-only OS snapshot stream. It is deliberately not os-update/1: an agent that reads the system can
 	// be unable to run a job. OSUpdate: the agent runs OS jobs on request (agent.proto "OS UPDATES").
 	OSStatus = "os-status/1"

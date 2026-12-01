@@ -373,9 +373,9 @@ func (f *Fleet) buildSpec(n store.NodeRow, row store.FleetInboundRow) (plugin.In
 		}
 	}
 	spec, err := p.BuildInbound(protocols.InboundInput{
-		Profile:               protocols.ProfileView{ID: row.ProfileID, Version: row.ProfileVersion, Settings: settings},
-		Node:                  protocols.NodeView{ID: n.ID, Name: n.Name, Address: n.Address, CountryCode: n.CountryCode},
-		PortOverride:          row.PortOverride,
+		Profile:    protocols.ProfileView{ID: row.ProfileID, Version: row.ProfileVersion, Settings: settings},
+		Node:       protocols.NodeView{ID: n.ID, Name: n.Name, Address: n.Address, CountryCode: n.CountryCode},
+		PublicPort: row.PublicPort, PortOverride: row.PortOverride,
 		TLSServerNameOverride: row.TLSNameOverride,
 		RealityTargetOverride: row.RealityTargetOverride,
 		SpecVersion:           row.SpecVersion,
@@ -459,7 +459,7 @@ func relayProtoAlways(rs []plugin.RelayForward) *agentv1.RelayForwards {
 	out := &agentv1.RelayForwards{Items: make([]*agentv1.RelayForward, 0, len(rs))}
 	for _, r := range rs {
 		out.Items = append(out.Items, &agentv1.RelayForward{RelayId: r.ID, Network: r.Network, Port: uint32(r.Port), ToHost: r.ToHost, ToPort: uint32(r.ToPort),
-			Mode: r.Mode, ExitNodeId: r.ExitNodeID})
+			Mode: r.Mode, ExitNodeId: r.ExitNodeID, ToFamily: r.ToFamily})
 	}
 	return out
 }

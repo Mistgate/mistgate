@@ -32,11 +32,13 @@ export const errorCodes = [
   "sub_address_missing",
   "preset_is_default",
   "preset_builtin",
+  // a split rule of a DNS preset answered by one of the preset's main servers (Clean, "rule=<n>&server=<address>")
+  "split_server_same",
   // a profile on a node (CreateInbound / UpdateInbound)
   "acme_needs_domain",
   "reality_needs_domain",
   "mtproto_needs_domain",
-  "port_taken",
+  "port_taken", "public_port_taken",
   // services that share a TCP port by SNI (plugin.TCPSharePlan): the name is held, no service shows the node's site, a service has no
   // name, the agent is too old
   "sni_taken",
@@ -96,6 +98,13 @@ export const errorCodes = [
   "decoy_file_binary",
   "decoy_page_not_found",
   "decoy_preview_too_large",
+  // a site from a template (GenerateDecoySite, PreviewDecoyTemplate): InvalidArgument
+  "decoy_template_unknown",
+  "decoy_template_country",
+  "decoy_template_seed",
+  "decoy_photos_key_invalid",
+  "decoy_photos_source_invalid",
+  "decoy_photos_no_key",
   // relays (relay.proto): CreateRelay / UpdateRelay / CheckRelay
   "relay_exists",
   "same_node",
@@ -104,6 +113,8 @@ export const errorCodes = [
   "relay_unchecked",
   "relay_check_stale",
   "relay_check_failed",
+  // an IPv6 leg the bridge of the pair cannot take: "leg_conflict: exit=<name>"
+  "leg_conflict",
   // a bridge the pair cannot do (UpdateRelay / CreateRelay with mode "reverse"): "reverse_unavailable: reason=udp|entry_agent_old|exit_agent_old"
   "reverse_unavailable",
   "check_unavailable",
@@ -111,7 +122,6 @@ export const errorCodes = [
   "debug_busy",
   // an OS update of a node (update.proto StartOsRollout / CancelOsRollout), "os_blocked: reason=<key of os.block.*>"; and a node being updated (awgprep)
   "os_blocked",
-  "os_cancel_inflight",
   "node_updating",
   // the root update helper follows /etc/mistgate/panel-update-channel (InstallPanelUpdate, FailedPrecondition): "channel=<selected>&allowed=<policy>"
   "panel_update_channel_not_allowed",
