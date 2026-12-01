@@ -28,6 +28,7 @@ const (
 	keyNextPath     = "sub_host_next_path"
 	keyBootstrapPin = "sub_host_bootstrap_pin"
 	keyReadyAt      = "sub_host_ready_at"
+	keyChangeID     = "sub_host_change_id"
 	keyCAAWaived    = "sub_host_caa_waived" // the ACME account URI the owner waived the CAA step for (this domain only)
 	keyPublicURL    = "public_url"          // the panel's own address (state off)
 	keyHostURL      = "sub_host_public_url" // the effective address while a host is set
@@ -48,6 +49,7 @@ type state struct {
 	BootstrapPin                       string // the host site's pin from the SSH install, until its agent reports one
 	ReadyAt                            string // unix seconds: when the host was first ready ("" = not yet)
 	CAAWaived                          string // the ACME account URI the owner proceeded without CAA for ("" = not waived)
+	ChangeID                           string // public identifier of the exact state approved by an operator
 	PublicURL                          string
 }
 
@@ -79,6 +81,7 @@ func (s *state) ptrs() map[string]*string {
 		keyState: &s.State, keyDomain: &s.Domain, keyNode: &s.Node, keyNext: &s.Next, keyPrevURL: &s.PrevURL,
 		keyPath: &s.Path, keySiteName: &s.SiteName, keyNextSiteName: &s.NextSiteName, keyNextPath: &s.NextPath, keyBootstrapPin: &s.BootstrapPin,
 		keyReadyAt: &s.ReadyAt, keyPublicURL: &s.PublicURL, keyCAAWaived: &s.CAAWaived,
+		keyChangeID: &s.ChangeID,
 	}
 }
 
@@ -105,6 +108,15 @@ func saveState(ctx context.Context, st *store.Store, s state) error {
 	}
 	return st.SetAndDeleteSettings(ctx, set, del...)
 }
+
+func (s state) changeID() string {
+	if s.ChangeID == "" && s.State != stateOff {
+		return "legacy"
+	}
+	return s.ChangeID
+}
+
+func newChangeID() string { return rand.Text() }
 
 // newPath is a fresh bridge path: 24 random URL-safe characters.
 func newPath() string {

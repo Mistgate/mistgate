@@ -623,6 +623,9 @@ func (s *Service) RemoveProfileFromNodes(ctx context.Context, req *connect.Reque
 		if !slices.Contains(m.NodeIds, in.NodeID) {
 			continue
 		}
+		if err := s.hostRefusalOfDelete(ctx, in.NodeID, in.ID); err != nil {
+			return nil, err
+		}
 		inboundOf[in.NodeID] = in.ID
 		links, err := s.st.RelayLinks(ctx, store.RelayFilter{InboundID: in.ID})
 		if err != nil {
@@ -1563,8 +1566,7 @@ func (s *Service) DeleteInbound(ctx context.Context, req *connect.Request[adminv
 		return s.retainKey(enc, req.Msg.InboundId, profileID, nodeID)
 	}
 	if ierr == nil {
-		node, _ := a.Node(ctx, in.NodeID)
-		if err := s.hostRefusalOfDelete(ctx, in.NodeID, node.Name, in.ID); err != nil {
+		if err := s.hostRefusalOfDelete(ctx, in.NodeID, in.ID); err != nil {
 			return nil, err
 		}
 	}

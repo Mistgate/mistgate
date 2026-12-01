@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
+	"net/url"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -22,6 +22,13 @@ func (s *Service) Handler(opts ...connect.HandlerOption) (string, http.Handler) 
 }
 
 type rpc struct{ s *Service }
+
+func checkChange(st state, expected string) error {
+	if expected != "" && st.changeID() != expected {
+		return coded(connect.CodeFailedPrecondition, "sub_host_changed_since_plan")
+	}
+	return nil
+}
 
 func (r rpc) GetSubscriptionHost(ctx context.Context, _ *connect.Request[subhostv1.GetSubscriptionHostRequest]) (*connect.Response[subhostv1.GetSubscriptionHostResponse], error) {
 	h, err := r.s.view(ctx)
@@ -113,7 +120,7 @@ func (r rpc) SetSubscriptionHost(ctx context.Context, req *connect.Request[subho
 			}
 		}
 		// The panel keeps its address until the host is ready (readiness moves it to https://<domain>).
-		*st = state{State: stateOn, Domain: domain, Node: n.ID, Path: newPath(), SiteName: siteName, PrevURL: st.PublicURL, PublicURL: st.PublicURL}
+		*st = state{State: stateOn, Domain: domain, Node: n.ID, Path: newPath(), SiteName: siteName, PrevURL: st.PublicURL, PublicURL: st.PublicURL, ChangeID: newChangeID()}
 		return nil
 	})
 	if err != nil {
@@ -145,6 +152,9 @@ func (r rpc) StartSubscriptionHostMove(ctx context.Context, req *connect.Request
 	}
 	var from string
 	err = s.transition(ctx, func(st *state) error {
+		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
+			return err
+		}
 		if st.State != stateOn {
 			return wrongState()
 		}
@@ -158,6 +168,7 @@ func (r rpc) StartSubscriptionHostMove(ctx context.Context, req *connect.Request
 		from = st.Node
 		// The next node gets a bridge path of its own: the old host never learns the path its successor serves.
 		st.State, st.Next, st.NextSiteName, st.NextPath = stateMoving, n.ID, siteName, newPath()
+		st.ChangeID = newChangeID()
 		return nil
 	})
 	if err != nil {
@@ -178,6 +189,11 @@ func (r rpc) FinishSubscriptionHostChange(ctx context.Context, req *connect.Requ
 	}
 	params := map[string]string{}
 	err := s.transition(ctx, func(st *state) error {
+		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
+			return err
+		}
+		var pending []*subhostv1.SubscriptionHostPendingNode
+		var err error
 		params["domain"], params["node_id"] = st.Domain, st.Node
 		switch st.State {
 		case stateMoving:
@@ -200,28 +216,30 @@ func (r rpc) FinishSubscriptionHostChange(ctx context.Context, req *connect.Requ
 				if missing := s.notReadyHost(ctx, next); len(missing) > 0 {
 					return coded(connect.CodeFailedPrecondition, "sub_host_next_not_ready", "not_ready", strings.Join(missing, ","))
 				}
+				pending, err = s.pendingMove(ctx, *st, s.sentAccess.GetMoveReceipt())
 			}
 			st.State, st.Node, st.SiteName, st.Path = stateOn, st.Next, st.NextSiteName, st.NextPath
 			st.Next, st.NextSiteName, st.NextPath, st.BootstrapPin = "", "", "", ""
+			st.ChangeID = newChangeID()
 			params["node_id"] = st.Node
 		case stateLeaving:
 			params["from"] = "leaving"
 			if !req.Msg.Force {
-				p, err := s.pending(ctx, *st)
-				if err != nil {
-					return s.internal("read nodes", err)
-				}
-				if len(p) > 0 {
-					ids := make([]string, len(p))
-					for i, n := range p {
-						ids[i] = n.NodeId
-					}
-					return coded(connect.CodeFailedPrecondition, "sub_host_nodes_pending", "nodes", strings.Join(ids, ","))
-				}
+				pending, err = s.pendingLeave(ctx, *st)
 			}
 			*st = state{PublicURL: st.PublicURL}
 		default:
 			return wrongState()
+		}
+		if err != nil {
+			return s.internal("read nodes", err)
+		}
+		if len(pending) > 0 {
+			ids := make([]string, len(pending))
+			for i, n := range pending {
+				ids[i] = n.NodeId
+			}
+			return coded(connect.CodeFailedPrecondition, "sub_host_nodes_pending", "nodes", strings.Join(ids, ","))
 		}
 		return nil
 	})
@@ -239,13 +257,16 @@ func (r rpc) FinishSubscriptionHostChange(ctx context.Context, req *connect.Requ
 	return connect.NewResponse(&subhostv1.FinishSubscriptionHostChangeResponse{Host: h}), nil
 }
 
-func (r rpc) CancelSubscriptionHostChange(ctx context.Context, _ *connect.Request[subhostv1.CancelSubscriptionHostChangeRequest]) (*connect.Response[subhostv1.CancelSubscriptionHostChangeResponse], error) {
+func (r rpc) CancelSubscriptionHostChange(ctx context.Context, req *connect.Request[subhostv1.CancelSubscriptionHostChangeRequest]) (*connect.Response[subhostv1.CancelSubscriptionHostChangeResponse], error) {
 	s := r.s
 	if err := s.stepUp(ctx); err != nil {
 		return nil, err
 	}
 	params := map[string]string{}
 	err := s.transition(ctx, func(st *state) error {
+		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
+			return err
+		}
 		params["domain"], params["node_id"] = st.Domain, st.Node
 		switch st.State {
 		case stateMoving:
@@ -262,6 +283,7 @@ func (r rpc) CancelSubscriptionHostChange(ctx context.Context, _ *connect.Reques
 		default:
 			return wrongState()
 		}
+		st.ChangeID = newChangeID()
 		return nil
 	})
 	if err != nil {
@@ -286,6 +308,9 @@ func (r rpc) DisableSubscriptionHost(ctx context.Context, req *connect.Request[s
 	}
 	params := map[string]string{}
 	err = s.transition(ctx, func(st *state) error {
+		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
+			return err
+		}
 		if st.State != stateOn {
 			return wrongState()
 		}
@@ -297,19 +322,17 @@ func (r rpc) DisableSubscriptionHost(ctx context.Context, req *connect.Request[s
 			return nil
 		}
 		if back == "" && !req.Msg.Force {
-			nodes, err := s.cfg.Store.Nodes(ctx, false)
-			if err != nil {
-				return s.internal("read nodes", err)
-			}
-			if slices.ContainsFunc(nodes, func(n store.NodeRow) bool { return n.State != "retired" && n.ID != st.Node }) {
-				return coded(connect.CodeInvalidArgument, "sub_host_return_url_required")
-			}
+			return coded(connect.CodeInvalidArgument, "sub_host_return_url_required")
+		}
+		if u, _ := url.Parse(back); strings.EqualFold(strings.TrimSuffix(u.Hostname(), "."), st.Domain) {
+			return coded(connect.CodeInvalidArgument, "sub_host_return_url_required")
 		}
 		params["domain"], params["node_id"] = st.Domain, st.Node
 		if back != "" {
 			params["public_url"] = back
 		}
 		st.State, st.PublicURL = stateLeaving, back
+		st.ChangeID = newChangeID()
 		return nil
 	})
 	if err != nil {
@@ -323,7 +346,7 @@ func (r rpc) DisableSubscriptionHost(ctx context.Context, req *connect.Request[s
 	return connect.NewResponse(&subhostv1.DisableSubscriptionHostResponse{Host: h}), nil
 }
 
-func (r rpc) WaiveSubscriptionHostCAA(ctx context.Context, _ *connect.Request[subhostv1.WaiveSubscriptionHostCAARequest]) (*connect.Response[subhostv1.WaiveSubscriptionHostCAAResponse], error) {
+func (r rpc) WaiveSubscriptionHostCAA(ctx context.Context, req *connect.Request[subhostv1.WaiveSubscriptionHostCAARequest]) (*connect.Response[subhostv1.WaiveSubscriptionHostCAAResponse], error) {
 	s := r.s
 	if err := s.stepUp(ctx); err != nil {
 		return nil, err
@@ -335,6 +358,9 @@ func (r rpc) WaiveSubscriptionHostCAA(ctx context.Context, _ *connect.Request[su
 	}
 	var domain, node string
 	err := s.transition(ctx, func(st *state) error {
+		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
+			return err
+		}
 		if st.State != stateOn && st.State != stateMoving {
 			return wrongState()
 		}

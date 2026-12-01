@@ -86,13 +86,17 @@ func (s *Service) hostRefusalOf(ctx context.Context, nodeID, node string, spec p
 }
 
 // hostRefusalOfDelete is hostRefusal for the removal of inbound id.
-func (s *Service) hostRefusalOfDelete(ctx context.Context, nodeID, node, id string) error {
+func (s *Service) hostRefusalOfDelete(ctx context.Context, nodeID, id string) error {
 	if _, ok := s.hostRole(nodeID); !ok {
 		return nil
+	}
+	node, err := s.st.Access().Node(ctx, nodeID)
+	if err != nil {
+		return s.internal("get node", err)
 	}
 	all, _, err := s.nodeInbounds(ctx, nodeID, "")
 	if err != nil {
 		return err
 	}
-	return s.hostRefusal(nodeID, node, enabledSpecs(all, ""), enabledSpecs(all, id))
+	return s.hostRefusal(nodeID, node.Name, enabledSpecs(all, ""), enabledSpecs(all, id))
 }

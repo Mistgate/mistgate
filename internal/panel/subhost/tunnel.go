@@ -5,6 +5,7 @@ package subhost
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net"
 	"net/netip"
@@ -49,15 +50,18 @@ type tunnel struct {
 
 	get func(*tls.ClientHelloInfo) (*tls.Certificate, error) // the subdomain's certificate: autocert, or Config.Certificate
 
-	mu        sync.Mutex
-	certSeen  map[string]bool // domains whose certificate the panel holds: handed to a visitor (not only an ACME challenge) or obtained
-	obtaining bool            // obtainCert runs
-	lastTry   time.Time       // when obtainCert last started
+	mu          sync.Mutex
+	publicSites [2]siteEndpoint              // the unpinned endpoints currently configured in both dialers
+	certSeen    map[string]*x509.Certificate // non-challenge leaves the panel has served or obtained
+	obtaining   bool                         // obtainCert runs
+	lastTry     time.Time                    // when obtainCert last started
 }
+
+type siteEndpoint struct{ nodeID, host, name string }
 
 func (s *Service) newTunnel() {
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &tunnel{pub: newChanListener(), ctx: ctx, cancel: cancel, certSeen: map[string]bool{}}
+	t := &tunnel{pub: newChanListener(), ctx: ctx, cancel: cancel, certSeen: map[string]*x509.Certificate{}}
 	identity := func() bridge.DialIdentity {
 		der, key, err := s.cfg.Fleet.PanelIdentity(s.cfg.Now())
 		if err != nil {
@@ -83,7 +87,7 @@ func (s *Service) newTunnel() {
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 			cert, err := t.get(hello)
 			if err == nil && !(len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == acme.ALPNProto) {
-				t.seen(hello.ServerName)
+				t.seen(hello.ServerName, cert)
 			}
 			return cert, err
 		}}
@@ -142,13 +146,19 @@ func (s *Service) hostPort() uint16 {
 // syncDials makes the dialer call exactly the hosts of st. Call with mu held (from applyRouting) or from Run.
 func (s *Service) syncDials(st state) {
 	var specs, control []bridge.DialSpec
+	var publicSites [2]siteEndpoint // current host and optional successor
 	add := func(nodeID, siteName, path, bootstrapPin string, ready bool) {
 		if nodeID == "" {
 			return
 		}
 		host, sni, pin, _, ok := s.cfg.Fleet.SubHostTarget(s.tun.ctx, nodeID, siteName, bootstrapPin)
-		if !ok && !(ready && host != "" && sni != "") {
+		// An explicit site name survives a panel restart, including for a successor whose
+		// agent can only check in through the bridge. Without a pin the dial verifies its public chain.
+		if host == "" || sni == "" || (!ok && siteName == "" && !ready) {
 			return
+		}
+		if pin == "" {
+			publicSites[len(specs)] = siteEndpoint{nodeID, host, sni}
 		}
 		d := plugin.BridgeDial{EntryNodeID: nodeID, Host: host, Port: s.hostPort(), SNI: sni, PinSHA256: pin,
 			Path: path, Pool: dialPool, Targets: []plugin.BridgeTarget{{RelayID: relaySub, Network: bridge.LocalTargetNetwork}}}
@@ -165,8 +175,30 @@ func (s *Service) syncDials(st state) {
 			add(st.Next, st.NextSiteName, st.NextPath, "", false) // the bootstrap pin is for the current host only
 		}
 	}
-	s.tun.dialer.Sync(s.tun.ctx, specs)
-	s.tun.control.Sync(s.tun.ctx, control)
+	t := s.tun
+	t.mu.Lock()
+	t.dialer.Sync(t.ctx, specs)
+	t.control.Sync(t.ctx, control)
+	t.publicSites = publicSites
+	t.mu.Unlock()
+}
+
+// publicBridgeUp requires both pools to be up without a pin. A change in the node's reported cert must
+// not make the old pinned connections sufficient for cutover before the public TLS dials succeed.
+func (s *Service) publicBridgeUp(nodeID, host, name string) bool {
+	if s.upSeam != nil {
+		return s.upSeam(nodeID)
+	}
+	t := s.tun
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	want := siteEndpoint{nodeID, host, name}
+	for _, site := range t.publicSites {
+		if site == want {
+			return s.bridgeUp(nodeID)
+		}
+	}
+	return false
 }
 
 // addLive adds what the panel sees of its hosts now to h: its connections to them.
@@ -180,7 +212,7 @@ func (s *Service) addLive(_ context.Context, st state, h *subhostv1.Subscription
 			continue
 		}
 		d := byNode[id]
-		b := &subhostv1.SubscriptionHostBridge{NodeId: id, Up: d.Conns > 0 && dialerUp(s.tun.control, id), RttMs: uint32(d.RTT / time.Millisecond), DownReason: d.Error}
+		b := &subhostv1.SubscriptionHostBridge{NodeId: id, Up: d.Conns > 0 && s.tun.control.Connected(id), RttMs: uint32(d.RTT / time.Millisecond), DownReason: d.Error}
 		if !d.Since.IsZero() {
 			b.SinceUnix = d.Since.Unix()
 		}
@@ -250,14 +282,29 @@ type fromConn struct {
 func (c fromConn) RemoteAddr() net.Addr    { return c.from }
 func (c fromConn) TunnelAgentHost() string { return c.agentHost }
 
-// seen records that the panel holds the certificate of domain.
-func (t *tunnel) seen(domain string) {
-	domain = strings.ToLower(strings.TrimSuffix(domain, "."))
-	if domain == "" {
-		return
+func certificateForName(cert *tls.Certificate, domain string) *x509.Certificate {
+	if cert == nil || len(cert.Certificate) == 0 || cert.PrivateKey == nil {
+		return nil
 	}
+	leaf := cert.Leaf
+	if leaf == nil {
+		var err error
+		leaf, err = x509.ParseCertificate(cert.Certificate[0])
+		if err != nil {
+			return nil
+		}
+	}
+	if leaf.VerifyHostname(domain) != nil {
+		return nil
+	}
+	return leaf
+}
+
+func (t *tunnel) seen(domain string, cert *tls.Certificate) {
+	domain = strings.ToLower(strings.TrimSuffix(domain, "."))
+	leaf := certificateForName(cert, domain)
 	t.mu.Lock()
-	t.certSeen[domain] = true
+	t.certSeen[domain] = leaf
 	t.mu.Unlock()
 }
 
@@ -289,11 +336,16 @@ func (s *Service) obtainCert(domain string) {
 		hello := &tls.ClientHelloInfo{ServerName: domain, SignatureSchemes: []tls.SignatureScheme{tls.ECDSAWithP256AndSHA256},
 			SupportedCurves: []tls.CurveID{tls.CurveP256}, CipherSuites: []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
 			SupportedVersions: []uint16{tls.VersionTLS13, tls.VersionTLS12}}
-		if _, err := t.get(hello); err != nil {
+		cert, err := t.get(hello)
+		if err != nil {
 			s.cfg.Log.Warn("subscription host: no certificate for the subdomain yet", "code", "sub_host_cert_pending", "domain", domain, "err", err)
 			return
 		}
-		t.seen(domain)
+		t.seen(domain, cert)
+		if !s.panelCert(t.ctx, domain) {
+			s.cfg.Log.Warn("subscription host: no usable certificate for the subdomain yet", "code", "sub_host_cert_pending", "domain", domain)
+			return
+		}
 		s.cfg.Log.Info("subscription host: the panel has the subdomain's certificate", "domain", domain)
 	}()
 }

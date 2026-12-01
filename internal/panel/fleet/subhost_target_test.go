@@ -39,18 +39,26 @@ func TestSubHostTargetOfTheAgentsSite(t *testing.T) {
 	}
 }
 
-// An agent that reconnects through the same subdomain: the old session unwinds after the new one noted its host, and must not
-// erase the new session's entry (two equal host names are still two sessions).
-func TestSessionHostSurvivesTheSessionItReplaced(t *testing.T) {
+func TestSessionOnReturnRequiresCurrentDirectSession(t *testing.T) {
 	e := newEnv(t)
-	old := e.f.noteLinkHost("nod_a", "sub.example.com:443")
-	replaced := e.f.noteLinkHost("nod_a", "Sub.Example.com.")
-	old()
-	if got := e.f.SessionHost("nod_a"); got != "sub.example.com" {
-		t.Fatalf("after the old session ended: %q", got)
+	const id = "nod_a"
+	owner, ctx := e.f.claimOwner(id, e.ctx)
+	if e.f.SessionOnReturn(id, "panel.example.com") {
+		t.Fatal("ownership without Hello counted as a return session")
 	}
-	replaced()
-	if got := e.f.SessionHost("nod_a"); got != "" {
-		t.Fatalf("after the live session ended: %q", got)
+	s := &session{nodeID: id, owner: owner, ctx: ctx, tunneled: true}
+	if !e.f.register(s) || e.f.SessionOnReturn(id, "panel.example.com") {
+		t.Fatal("tunneled mTLS counted as direct")
+	}
+	owner, ctx = e.f.claimOwner(id, e.ctx)
+	if !e.f.register(&session{nodeID: id, owner: owner, ctx: ctx, endpoint: "Panel.Example.COM.:443"}) {
+		t.Fatal("register return link")
+	}
+	if !e.f.SessionOnReturn(id, "panel.example.com") || e.f.SessionOnReturn(id, "panel.example.com:8443") {
+		t.Fatal("signed link must match the specific return authority")
+	}
+	e.f.claimOwner(id, e.ctx)
+	if e.f.SessionOnReturn(id, "panel.example.com") {
+		t.Fatal("superseded session still counted")
 	}
 }

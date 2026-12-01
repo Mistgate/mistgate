@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +25,8 @@ type fakeSubHost struct {
 	mu                  sync.Mutex
 	state               subhostv1.SubscriptionHostState
 	domain, node, next  string
+	change              int
+	replaceOnMutation   bool
 	publicURL           string
 	dnsMismatch         bool
 	downReason          string // of the serving node's bridge; "" = up
@@ -38,6 +41,9 @@ func (f *fakeSubHost) view() *subhostv1.SubscriptionHost {
 		st = subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_OFF
 	}
 	h := &subhostv1.SubscriptionHost{State: st, Domain: f.domain, NodeId: f.node, NextNodeId: f.next, PublicUrl: f.publicURL}
+	if f.change != 0 {
+		h.ChangeId = strconv.Itoa(f.change)
+	}
 	if f.node != "" {
 		h.Bridges = []*subhostv1.SubscriptionHostBridge{{NodeId: f.node, Up: f.downReason == "", DownReason: f.downReason}}
 		h.NotReady = []string{"panel_cert"}
@@ -66,36 +72,76 @@ func (f *fakeSubHost) SetSubscriptionHost(_ context.Context, r *connect.Request[
 	defer f.mu.Unlock()
 	f.set = append(f.set, r.Msg.GetNodeId()+" "+r.Msg.GetDomain()+" "+r.Msg.GetSiteName())
 	f.state, f.domain, f.node, f.publicURL = subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_ON, r.Msg.GetDomain(), r.Msg.GetNodeId(), "https://"+r.Msg.GetDomain()
+	f.change++
 	return connect.NewResponse(&subhostv1.SetSubscriptionHostResponse{Host: f.view()}), nil
 }
 
 func (f *fakeSubHost) StartSubscriptionHostMove(_ context.Context, r *connect.Request[subhostv1.StartSubscriptionHostMoveRequest]) (*connect.Response[subhostv1.StartSubscriptionHostMoveResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.checkChange(r.Msg.GetExpectedChangeId()); err != nil {
+		return nil, err
+	}
 	f.moves = append(f.moves, "start "+r.Msg.GetNodeId()+" "+r.Msg.GetSiteName())
 	f.state, f.next = subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING, r.Msg.GetNodeId()
+	f.change++
 	return connect.NewResponse(&subhostv1.StartSubscriptionHostMoveResponse{Host: f.view()}), nil
 }
 
-func (f *fakeSubHost) FinishSubscriptionHostChange(context.Context, *connect.Request[subhostv1.FinishSubscriptionHostChangeRequest]) (*connect.Response[subhostv1.FinishSubscriptionHostChangeResponse], error) {
+func (f *fakeSubHost) FinishSubscriptionHostChange(_ context.Context, r *connect.Request[subhostv1.FinishSubscriptionHostChangeRequest]) (*connect.Response[subhostv1.FinishSubscriptionHostChangeResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.moves = append(f.moves, "finish")
+	if err := f.checkChange(r.Msg.GetExpectedChangeId()); err != nil {
+		return nil, err
+	}
+	f.moves = append(f.moves, "finish "+strconv.FormatBool(r.Msg.GetForce()))
 	f.state, f.node, f.next = subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_ON, f.next, ""
+	f.change++
 	return connect.NewResponse(&subhostv1.FinishSubscriptionHostChangeResponse{Host: f.view()}), nil
+}
+
+func (f *fakeSubHost) CancelSubscriptionHostChange(_ context.Context, r *connect.Request[subhostv1.CancelSubscriptionHostChangeRequest]) (*connect.Response[subhostv1.CancelSubscriptionHostChangeResponse], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.checkChange(r.Msg.GetExpectedChangeId()); err != nil {
+		return nil, err
+	}
+	f.moves = append(f.moves, "cancel")
+	f.state, f.next = subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_ON, ""
+	f.change++
+	return connect.NewResponse(&subhostv1.CancelSubscriptionHostChangeResponse{Host: f.view()}), nil
+}
+
+// checkChange runs just before the fake RPC commits the mutation, after any planning or apply-time reads.
+func (f *fakeSubHost) checkChange(expected string) error {
+	if f.replaceOnMutation {
+		f.replaceOnMutation = false
+		f.change++ // an intervening change recreates the same visible host and transition
+	}
+	if expected != "" && expected != strconv.Itoa(f.change) {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("sub_host_changed_since_plan"))
+	}
+	return nil
 }
 
 func (f *fakeSubHost) DisableSubscriptionHost(_ context.Context, r *connect.Request[subhostv1.DisableSubscriptionHostRequest]) (*connect.Response[subhostv1.DisableSubscriptionHostResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.checkChange(r.Msg.GetExpectedChangeId()); err != nil {
+		return nil, err
+	}
 	f.disable = append(f.disable, r.Msg.GetPublicUrl()+" "+strconv.FormatBool(r.Msg.GetForce()))
 	f.state, f.publicURL = subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_LEAVING, r.Msg.GetPublicUrl()
+	f.change++
 	return connect.NewResponse(&subhostv1.DisableSubscriptionHostResponse{Host: f.view()}), nil
 }
 
-func (f *fakeSubHost) WaiveSubscriptionHostCAA(context.Context, *connect.Request[subhostv1.WaiveSubscriptionHostCAARequest]) (*connect.Response[subhostv1.WaiveSubscriptionHostCAAResponse], error) {
+func (f *fakeSubHost) WaiveSubscriptionHostCAA(_ context.Context, r *connect.Request[subhostv1.WaiveSubscriptionHostCAARequest]) (*connect.Response[subhostv1.WaiveSubscriptionHostCAAResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.checkChange(r.Msg.GetExpectedChangeId()); err != nil {
+		return nil, err
+	}
 	f.waived++
 	return connect.NewResponse(&subhostv1.WaiveSubscriptionHostCAAResponse{Host: f.view()}), nil
 }
@@ -198,8 +244,73 @@ func TestSubscriptionHostPlansWaitForTheOwner(t *testing.T) {
 	}
 }
 
+func TestSubscriptionHostApprovalBindsTheChange(t *testing.T) {
+	for _, tc := range []struct {
+		name, tool, legacyParams, mutation string
+		args                               map[string]any
+		state                              subhostv1.SubscriptionHostState
+	}{
+		{"start", "subscription_host_move", `{"Action":"start","NodeID":"` + nodeB + `","SiteName":"next.example.com"}`, "start " + nodeB + " next.example.com", map[string]any{"action": "start", "node_id": nodeB, "site_name": "next.example.com"}, subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_ON},
+		{"finish", "subscription_host_move", `{"Action":"finish"}`, "finish false", map[string]any{"action": "finish"}, subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING},
+		{"finish_force", "subscription_host_move", `{"Action":"finish","Force":true}`, "finish true", map[string]any{"action": "finish", "force": true}, subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING},
+		{"cancel", "subscription_host_move", `{"Action":"cancel"}`, "cancel", map[string]any{"action": "cancel"}, subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING},
+		{"disable_force", "subscription_host_disable", `{"Force":true}`, " true", map[string]any{"force": true}, subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_ON},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newTestEnv(t)
+			_, secret := e.token(ProfileAdmin)
+			s := e.session(secret)
+			f := &e.w.subhost
+			f.mu.Lock()
+			f.state, f.domain, f.node = tc.state, "sub.example.com", nodeA
+			if tc.state == subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING {
+				f.next = nodeB
+			}
+			f.mu.Unlock()
+
+			if got := mustFail(t, s, tc.tool+"_plan", tc.args); !strings.Contains(got, "no identity") {
+				t.Fatalf("unbound approval was not refused for the missing identity: %s", got)
+			}
+			f.mu.Lock()
+			f.change = 1
+			f.mu.Unlock()
+			stale := planOf(t, s, tc.tool, tc.args)
+			approvePlan(t, e, stale)
+			f.mu.Lock()
+			f.replaceOnMutation = true
+			f.mu.Unlock()
+			applyError(t, s, tc.tool, stale.ConfirmToken)
+			if got := storedPlan(t, e, stale.PlanID); got.OutcomeCode != "changed_since_plan" || len(f.moves)+len(f.disable) != 0 {
+				t.Fatalf("replacement transition was not protected: outcome %q, moves %v, disable %v", got.OutcomeCode, f.moves, f.disable)
+			}
+
+			legacy := planOf(t, s, tc.tool, tc.args)
+			e.plans.mu.Lock()
+			p := e.plans.byID[legacy.PlanID]
+			p.ParamsJSON, p.ParamsHash = tc.legacyParams, hashOf(tc.legacyParams)
+			e.plans.mu.Unlock()
+			approvePlan(t, e, legacy)
+			applyError(t, s, tc.tool, legacy.ConfirmToken)
+			if got := storedPlan(t, e, legacy.PlanID); got.OutcomeCode != "plan_unreadable" || len(f.moves)+len(f.disable) != 0 {
+				t.Fatalf("legacy approval was not rejected: outcome %q, moves %v, disable %v", got.OutcomeCode, f.moves, f.disable)
+			}
+
+			fresh := planOf(t, s, tc.tool, tc.args)
+			approvePlan(t, e, fresh)
+			applied := applyOf(t, s, tc.tool, fresh.ConfirmToken)
+			calls := f.moves
+			if tc.tool == "subscription_host_disable" {
+				calls = f.disable
+			}
+			if applied.Status != StatusApplied || len(calls) != 1 || calls[0] != tc.mutation {
+				t.Fatalf("current approval did not apply: status %s, calls %v", applied.Status, calls)
+			}
+		})
+	}
+}
+
 // Proceeding without the CAA record is the owner's approved choice: planned only while there is something to waive, applied
-// only with the confirm token, refused once the domain changed (High-1).
+// only with the confirm token, and refused if the configuration changes before the waiver commits.
 func TestSubscriptionHostCAAWaivePlan(t *testing.T) {
 	e := newTestEnv(t)
 	_, secret := e.token(ProfileAdmin)
@@ -209,6 +320,7 @@ func TestSubscriptionHostCAAWaivePlan(t *testing.T) {
 	}
 	e.w.subhost.mu.Lock()
 	e.w.subhost.state, e.w.subhost.domain, e.w.subhost.node = subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_ON, "sub.example.com", "de1"
+	e.w.subhost.change = 1
 	e.w.subhost.caaStatus = "present"
 	e.w.subhost.mu.Unlock()
 	if out := mustFail(t, s, "subscription_host_caa_waive_plan", map[string]any{}); !strings.Contains(out, "nothing to waive") {
@@ -231,17 +343,17 @@ func TestSubscriptionHostCAAWaivePlan(t *testing.T) {
 	if out := mustOK(t, s, "subscription_host_get", map[string]any{}); !strings.Contains(out, `"caa_waived":true`) {
 		t.Fatalf("get: %s", out)
 	}
-	// a plan made for one domain does not waive another's
+	// The panel replaces the host even after any apply-time reads. The new host has the same domain.
 	e.w.subhost.mu.Lock()
 	e.w.subhost.waived = 0
 	e.w.subhost.mu.Unlock()
 	p = planOf(t, s, "subscription_host_caa_waive", map[string]any{})
 	approvePlan(t, e, p)
 	e.w.subhost.mu.Lock()
-	e.w.subhost.domain = "other.example.com"
+	e.w.subhost.replaceOnMutation = true
 	e.w.subhost.mu.Unlock()
 	applyError(t, s, "subscription_host_caa_waive", p.ConfirmToken)
-	if e.w.subhost.waived != 0 {
-		t.Fatal("a waiver applied to another domain")
+	if got := storedPlan(t, e, p.PlanID); got.OutcomeCode != "changed_since_plan" || e.w.subhost.waived != 0 {
+		t.Fatalf("a waiver was not scoped to the approved configuration: outcome %q, waivers %d", got.OutcomeCode, e.w.subhost.waived)
 	}
 }

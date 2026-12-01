@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -767,16 +768,49 @@ func randomToken() string {
 	return agentlink.EnrollTokenPrefix + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b[:]))
 }
 
+// SetReturnEnrollment marks the transition back from a subscription host. A node with no explicit direct
+// endpoint can enrol on the new HTTPS link without assuming it routes the panel's mTLS SNI.
+func (f *Fleet) SetReturnEnrollment(on bool) { f.returnEnrollment.Store(on) }
+
+var (
+	errNoEnrollmentLink = errors.New("link address is not configured")
+	errNoEnrollmentAddr = errors.New("panel address is not configured")
+)
+
+// EnrollmentEndpoint selects the same endpoint for manual and SSH installs. Exactly one address is returned
+// on success: direct mTLS (using the configured agent SNI) or the signed agent link.
+func (f *Fleet) EnrollmentEndpoint() (panelAddr, linkURL string, err error) {
+	if f.cfg.Remote != nil || f.LinkEnrollment() {
+		if link := f.linkURL(); link != "" {
+			return "", link, nil
+		}
+		return "", "", errNoEnrollmentLink
+	}
+	if f.cfg.PanelAddr != "" {
+		return f.cfg.PanelAddr, "", nil
+	}
+	u, err := url.Parse(f.publicURL())
+	if err != nil || u.Hostname() == "" {
+		return "", "", errNoEnrollmentAddr
+	}
+	if f.returnEnrollment.Load() && u.Scheme == "https" {
+		if link := f.linkURL(); link != "" {
+			return "", link, nil
+		}
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443" // the agent endpoint is TLS
+	}
+	return net.JoinHostPort(u.Hostname(), port), "", nil
+}
+
 func (s nodeService) CreateEnrollment(ctx context.Context, req *connect.Request[adminv1.CreateEnrollmentRequest]) (*connect.Response[adminv1.CreateEnrollmentResponse], error) {
 	f := s.f
 	m := req.Msg
-	// The edge edition, or a panel behind a subscription host: agents enrol and run over the link (no mTLS endpoint to reach).
-	linkOnly := f.cfg.Remote != nil || f.sub.linkEnrollment.Load()
-	if linkOnly && f.linkURL() == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("link address is not configured"))
-	}
-	if !linkOnly && f.cfg.PanelAddr == "" {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("panel address is not configured"))
+	panelAddr, linkURL, err := f.EnrollmentEndpoint()
+	if err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	ttl := time.Duration(m.TtlSeconds) * time.Second
 	switch {
@@ -833,9 +867,11 @@ func (s nodeService) CreateEnrollment(ctx context.Context, req *connect.Request[
 		f.auditShare(ctx, audit, n.ID, share)
 	}
 	f.audit(ctx, "node.create_enrollment", audit)
-	install := installCommand(f.cfg.PanelAddr, f.cfg.AgentSNI, f.ca.fingerprint, token)
-	if linkOnly {
-		install = linkInstallCommand(f.linkURL(), f.ca.fingerprint, token)
+	var install string
+	if linkURL != "" {
+		install = linkInstallCommand(linkURL, f.ca.fingerprint, token)
+	} else {
+		install = installCommand(panelAddr, f.cfg.AgentSNI, f.ca.fingerprint, token)
 	}
 	return connect.NewResponse(&adminv1.CreateEnrollmentResponse{
 		Node:           f.nodeMsg(ctx, n, nil, 0, 0, nil, now, store.NodeLiveRow{NodeID: n.ID}, panelBundle, store.NodeHealthSummary{}, store.IPv6Doctor{}, f.shareOf(ctx, n.ID)), // pending: no checks yet

@@ -404,6 +404,16 @@ func (f *Front) deliver(out net.Conn, rt *route, gone <-chan struct{}) (ok, refu
 // limits) sends it there rather than closing it, which would tell a prober the name is handled apart. False: there is no
 // default route (or it is down), or it did not Accept in time; the caller closes conn then.
 func (f *Front) Divert(conn net.Conn) bool {
+	return f.divert(conn, true)
+}
+
+// TryDivert hands off to the default route only if its listener can take conn immediately.
+// On failure the caller retains conn.
+func (f *Front) TryDivert(conn net.Conn) bool {
+	return f.divert(conn, false)
+}
+
+func (f *Front) divert(conn net.Conn, wait bool) bool {
 	t := f.table.Load()
 	if t.def == nil || t.def.q.down.Load() {
 		f.noRoute.Add(1)
@@ -418,6 +428,18 @@ func (f *Front) Divert(conn net.Conn) bool {
 		}
 		if tcp, ok := inner.(*net.TCPConn); ok {
 			_ = tcp.SetKeepAliveConfig(*t.def.ka)
+		}
+	}
+	if !wait {
+		q := t.def.q
+		q.delivered.Add(1)
+		select {
+		case q.ch <- conn:
+			return true
+		default:
+			q.delivered.Add(^uint64(0))
+			f.refused.Add(1)
+			return false
 		}
 	}
 	ok, refused := f.deliver(conn, t.def, nil)

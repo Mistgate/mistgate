@@ -43,19 +43,11 @@ func (k *core) addSubHost(cfg *httpserver.Config) {
 	cfg.PublicTunnelReady = k.sub.PublicTunnelReady()                                 // its server starts with the first host
 }
 
-// subHostProvision lets the SSH install put the first subscription host on, and enrol ordinary nodes over the subdomain's link
-// while it is the panel's address.
+// subHostProvision lets the SSH install put the first subscription host on.
 func (k *core) subHostProvision(cfg *nodeprovision.Config) {
 	sub, ok := k.sub.(nodeprovision.SubHostAPI)
 	if k.sub == nil || !ok {
 		return
 	}
 	cfg.SubHost, cfg.LinkPrefix = sub, k.in.LinkPrefix
-	fl := k.fl
-	cfg.EnrollLinkURL = func() string {
-		if fl.LinkEnrollment() {
-			return k.linkURLNow()
-		}
-		return ""
-	}
 }

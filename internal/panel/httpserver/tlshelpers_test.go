@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -21,6 +22,11 @@ import (
 // selfSigned makes a certificate valid for the given DNS names, for both server and client auth.
 func selfSigned(t *testing.T, names ...string) tls.Certificate {
 	t.Helper()
+	return selfSignedWithURIs(t, nil, names...)
+}
+
+func selfSignedWithURIs(t *testing.T, uris []*url.URL, names ...string) tls.Certificate {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -28,6 +34,7 @@ func selfSigned(t *testing.T, names ...string) tls.Certificate {
 	serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 	tpl := &x509.Certificate{
 		SerialNumber: serial, Subject: pkix.Name{CommonName: names[0]}, DNSNames: names,
+		URIs:      uris,
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 	}

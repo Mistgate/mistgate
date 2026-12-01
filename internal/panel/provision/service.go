@@ -94,9 +94,9 @@ type Config struct {
 	// wss://<domain><LinkPrefix>. SubHost installs that host; nil (the edge edition) refuses such installs.
 	LinkPrefix string
 	SubHost    SubHostAPI
-	// EnrollLinkURL, when set and non-empty, is the link an ordinary node enrols over while the panel's address is its
-	// subscription host's (its mTLS endpoint is not reachable then).
-	EnrollLinkURL func() string
+	// EnrollmentEndpoint, when set, supplies the live mTLS address or signed link for an ordinary node.
+	// An unavailable endpoint is reported as panel_address_not_configured.
+	EnrollmentEndpoint func() (panelAddr, linkURL string, err error)
 	// Kick, when set, is called instead of waking the in-process worker loop whenever a job is queued: a host without
 	// a loop (the edge alarm) wakes its own runner. It runs inside the request that queued the job, so it must not block.
 	Kick       func()
@@ -176,23 +176,20 @@ func NewService(st *store.Store, vlt *vault.Vault, cfg Config) (*Service, error)
 	return &Service{st: st, vault: vlt, cfg: cfg, ssh: cfg.SSH, work: make(chan struct{}, 1), active: make(map[string]context.CancelFunc)}, nil
 }
 
-// enrollLink is the link a node enrols over: the edge edition's, else the subscription host's while there is one.
-func (c Config) enrollLink() string {
-	if c.LinkURL != "" {
-		return c.LinkURL
+func (c Config) enrollmentEndpoint() (panelAddr, linkURL string) {
+	if c.EnrollmentEndpoint != nil {
+		panelAddr, linkURL, _ = c.EnrollmentEndpoint()
+		return panelAddr, linkURL
 	}
-	if c.EnrollLinkURL != nil {
-		return c.EnrollLinkURL()
-	}
-	return ""
+	return c.PanelAddr, c.LinkURL
 }
 
 // panelAddress is the host:port a node must be able to reach: the link's when it enrols over the link, else the panel
 // address of the mTLS endpoint. Empty: neither is configured.
 func (c Config) panelAddress() string {
-	link := c.enrollLink()
+	panelAddr, link := c.enrollmentEndpoint()
 	if link == "" {
-		return c.PanelAddr
+		return panelAddr
 	}
 	u, err := url.Parse(link)
 	if err != nil || u.Hostname() == "" {

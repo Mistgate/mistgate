@@ -14,7 +14,9 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/netip"
+	"net/textproto"
 	"net/url"
 	"sort"
 	"strconv"
@@ -67,7 +69,7 @@ type DialSpec struct {
 
 type DialState struct {
 	PeerNodeID string
-	Conns      uint32
+	Conns      uint32 // panel pools count only connections with an authenticated pair
 	Since      time.Time
 	RTT        time.Duration
 	Streams    uint64
@@ -411,10 +413,14 @@ func (d *Dialer) runConnection(run *dialRun, slotCtx context.Context, index int)
 			delay = min(delay*2, d.timing.retryMax)
 			continue
 		}
-		d.connectionUp(run)
-		outcome := d.serveConnection(run, slotCtx, cc, conn, proof)
+		if !identity.Panel {
+			d.connectionUp(run)
+		}
+		outcome := d.serveConnection(run, slotCtx, cc, conn, proof, identity.Panel)
 		if outcome.drain != nil {
-			d.connectionDown(run)
+			if !identity.Panel {
+				d.connectionDown(run)
+			}
 			run.drainWG.Add(1)
 			go func(old *drainingConnection) {
 				defer run.drainWG.Done()
@@ -428,7 +434,9 @@ func (d *Dialer) runConnection(run *dialRun, slotCtx context.Context, index int)
 		}
 		_ = cc.Close()
 		_ = conn.Close()
-		d.connectionDown(run)
+		if !identity.Panel {
+			d.connectionDown(run)
+		}
 		if run.ctx.Err() != nil || slotCtx.Err() != nil {
 			return
 		}
@@ -567,7 +575,7 @@ type connectionOutcome struct {
 	drain   *drainingConnection
 }
 
-func (d *Dialer) serveConnection(run *dialRun, slotCtx context.Context, cc *http2.ClientConn, conn net.Conn, proof Proof) connectionOutcome {
+func (d *Dialer) serveConnection(run *dialRun, slotCtx context.Context, cc *http2.ClientConn, conn net.Conn, proof Proof, panel bool) connectionOutcome {
 	liveCtx, liveCancel := context.WithCancel(run.ctx)
 	workerCtx, workersCancel := context.WithCancel(slotCtx)
 	tracker := newConnTracker()
@@ -575,7 +583,10 @@ func (d *Dialer) serveConnection(run *dialRun, slotCtx context.Context, cc *http
 	var sessions sync.WaitGroup
 	fatal := make(chan string, 1)
 	pw := &pairWorkers{d: d, run: run, cc: cc, proof: proof, tracker: tracker, fatal: fatal, sessions: &sessions,
-		workers: &workers, ctx: workerCtx, maxElastic: int32(MaxPendingWorkersPerConn - d.timing.pendingWorkers)}
+		workers: &workers, ctx: workerCtx, maxElastic: int32(MaxPendingWorkersPerConn - d.timing.pendingWorkers), panel: panel}
+	if panel {
+		defer pw.retireAdmission()
+	}
 	for i := 0; i < d.timing.pendingWorkers; i++ {
 		workers.Add(1)
 		go func() {
@@ -708,6 +719,38 @@ type pairWorkers struct {
 	ctx        context.Context
 	elastic    atomic.Int32
 	maxElastic int32
+	panel      bool
+
+	admissionMu      sync.Mutex
+	admittedPairs    int
+	admissionRetired bool
+}
+
+func (p *pairWorkers) pairAdmitted() {
+	p.admissionMu.Lock()
+	defer p.admissionMu.Unlock()
+	if p.admittedPairs == 0 && !p.admissionRetired {
+		p.d.connectionUp(p.run)
+	}
+	p.admittedPairs++
+}
+
+func (p *pairWorkers) pairEnded() {
+	p.admissionMu.Lock()
+	defer p.admissionMu.Unlock()
+	p.admittedPairs--
+	if p.admittedPairs == 0 && !p.admissionRetired {
+		p.d.connectionDown(p.run)
+	}
+}
+
+func (p *pairWorkers) retireAdmission() {
+	p.admissionMu.Lock()
+	defer p.admissionMu.Unlock()
+	p.admissionRetired = true
+	if p.admittedPairs != 0 {
+		p.d.connectionDown(p.run)
+	}
 }
 
 // grow adds two elastic workers when people have taken as many pairs in the last second as there are permanent workers:
@@ -750,8 +793,20 @@ func (p *pairWorkers) run1(elastic bool) {
 			cancel()
 			return
 		}
-		responses, code, err := d.openPair(requestCtx, cancel, run.dial, cc, p.proof, pairID, "")
+		var admitted atomic.Bool
+		var acknowledge func()
+		if p.panel {
+			acknowledge = func() {
+				if admitted.CompareAndSwap(false, true) {
+					p.pairAdmitted()
+				}
+			}
+		}
+		responses, code, err := d.openPair(requestCtx, cancel, run.dial, cc, p.proof, pairID, "", acknowledge)
 		if err != nil || code != "" {
+			if acknowledge != nil && admitted.Load() {
+				p.pairEnded()
+			}
 			tracker.endRequest(id)
 			cancel()
 			if responses != nil {
@@ -785,21 +840,42 @@ func (p *pairWorkers) run1(elastic bool) {
 			continue
 		}
 		if !tracker.promote(id) {
+			if acknowledge != nil && admitted.Load() {
+				p.pairEnded()
+			}
 			cancel()
 			closePairResponses(responses)
 			return
+		}
+		if acknowledge != nil {
+			// Peers without informational acknowledgements still prove an attached pair
+			// with a valid final response.
+			acknowledge()
 		}
 		delay = d.timing.retryMin
 		p.sessions.Add(1)
 		go func() {
 			defer p.sessions.Done()
+			if p.panel {
+				defer p.pairEnded()
+			}
 			d.serveClient(run, cc, tracker, id, cancel, responses)
 		}()
 		p.grow()
 	}
 }
 
-func (d *Dialer) openPair(ctx context.Context, cancel context.CancelFunc, dial plugin.BridgeDial, cc *http2.ClientConn, proof Proof, pairID, kind string) (*pairResponses, string, error) {
+func (d *Dialer) openPair(ctx context.Context, cancel context.CancelFunc, dial plugin.BridgeDial, cc *http2.ClientConn, proof Proof, pairID, kind string, acknowledge func()) (*pairResponses, string, error) {
+	if acknowledge != nil {
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			Got1xxResponse: func(code int, h textproto.MIMEHeader) error {
+				if code == http.StatusEarlyHints && h.Get(pairReadyHeader) == protocolVersion && h.Get(PairIDHeader) == pairID {
+					acknowledge()
+				}
+				return nil
+			},
+		})
+	}
 	reader, writer := io.Pipe()
 	u := url.URL{
 		Scheme: "https",
@@ -823,6 +899,9 @@ func (d *Dialer) openPair(ctx context.Context, cancel context.CancelFunc, dial p
 	for _, request := range []*http.Request{downReq, upReq} {
 		request.Header.Set(ProtocolHeader, protocolVersion)
 		request.Header.Set(PairIDHeader, pairID)
+		if acknowledge != nil {
+			request.Header.Set(pairReadyHeader, protocolVersion)
+		}
 		if kind != "" {
 			request.Header.Set(StreamKindHeader, kind)
 		}
@@ -1328,6 +1407,13 @@ func (d *Dialer) nowTime() time.Time {
 		return time.Now()
 	}
 	return now()
+}
+
+// Connected reports whether a peer currently has a usable connection.
+func (d *Dialer) Connected(peerNodeID string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return !d.closed && d.states[peerNodeID].Conns > 0
 }
 
 func (d *Dialer) States() []DialState {

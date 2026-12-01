@@ -1190,6 +1190,8 @@ message StatsBatch {
   repeated SharedPort shared_ports = 15;
   // The subscription host's state (agents with "sub-host/1" that hold the role); unset when the node is no host.
   SubHostStatus sub_host = 16;
+  // Echoes the move receipt from the latest subscription host access saved on disk, including on non-host nodes.
+  string sub_host_move_receipt = 17;
 }
 
 // One TCP port shared between services by SNI, as the agent's front counts it since the agent started.
@@ -2091,6 +2093,14 @@ message SubHostRole {
   reserved "link_sources";
   // Number of reserved agent streams. No list of agent addresses is needed.
   uint32 control_capacity = 5;
+  // Client identities allowed to use the agent control route. One node may have more than one active serial.
+  repeated SubHostAgentIdentity control_agents = 6;
+}
+
+message SubHostAgentIdentity {
+  string node_id = 1;
+  string serial = 2; // certificate serial in lowercase hexadecimal
+  int64 valid_until_unix = 3; // exclusive expiry, including scheduled revocation
 }
 
 message SubHostAccess {
@@ -2101,6 +2111,8 @@ message SubHostAccess {
   repeated BridgeDial hosts = 2;
   // While disabling, an mTLS agent tries its original endpoint before these routes.
   bool return_direct = 3;
+  // Opaque acknowledgement ID, present only when these routes include the successor.
+  string move_receipt = 4;
 }
 
 // What a subscription host reports (StatsBatch.sub_host). Counters since the agent started; never a client address.

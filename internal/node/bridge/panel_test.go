@@ -394,9 +394,17 @@ func TestFleetPanelControlPairLifetimeAndReplacement(t *testing.T) {
 	pki := newTestPKI(t)
 	entry, dial := fleetPanelFixture(t, pki, dialFleetTestEcho)
 	first := fleetPanelTestDialer(t, pki)
-	restarted := fleetPanelTestDialer(t, pki)
 	now := time.Now()
-	key, der, _ := issueTestLeaf(t, pki.root, pki.rootKey, "nod_nl1", now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth, nil)
+	key, der, leaf := issueTestLeaf(t, pki.root, pki.rootKey, "nod_nl1", now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth, nil)
+	cfg := entry.serveSnapshot()
+	authorize := cfg.AuthorizeAgent
+	cfg.AuthorizeAgent = func(id, serial string) bool {
+		return authorize(id, serial) || (id == "nod_nl1" && serial == leaf.SerialNumber.Text(16))
+	}
+	if err := entry.SetServe(cfg); err != nil {
+		t.Fatal(err)
+	}
+	restarted := fleetPanelTestDialer(t, pki)
 	other := NewDialer(func() DialIdentity { return DialIdentity{NodeID: "nod_nl1", CertificateDER: der, PrivateKey: key} })
 	t.Cleanup(other.Close)
 
@@ -405,10 +413,13 @@ func TestFleetPanelControlPairLifetimeAndReplacement(t *testing.T) {
 	old := openFleetTestPanel(t, first, lifetime, dial)
 	assertFleetTestEcho(t, old)
 	otherConn := openFleetTestPanel(t, other, lifetime, dial)
-	fresh := openFleetTestPanel(t, restarted, lifetime, dial)
-	assertFleetTestClosed(t, old)
-	_ = old.Close()
-	assertFleetTestEcho(t, fresh)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if conn, err := restarted.DialFleetPanel(ctx, lifetime, dial); err == nil {
+		_ = conn.Close()
+		t.Fatal("a new dial displaced the live fleet control pair")
+	}
+	assertFleetTestEcho(t, old)
 	assertFleetTestEcho(t, otherConn)
 	waitControlConns := func(want int) {
 		waitFor(t, 2*time.Second, func() bool {
@@ -418,10 +429,14 @@ func TestFleetPanelControlPairLifetimeAndReplacement(t *testing.T) {
 			return peer != nil && len(peer.connections) == want
 		}, "closed pair did not release its share of the control connection quota")
 	}
-	waitControlConns(1)
+	_ = old.Close()
+	waitControlConns(0)
+	fresh := openFleetTestPanel(t, restarted, lifetime, dial)
+	assertFleetTestEcho(t, fresh)
 
 	// Closing a conn releases the dialer's reservation, without affecting the other node.
 	_ = fresh.Close()
+	waitControlConns(0)
 	fresh = openFleetTestPanel(t, restarted, lifetime, dial)
 	assertFleetTestEcho(t, fresh)
 	endLifetime()
@@ -443,6 +458,7 @@ func TestFleetPanelControlNonEntry(t *testing.T) {
 	now := time.Now()
 	panelKey, panelDER := issueURILeaf(t, pki.root, pki.rootKey, elliptic.P256(), []string{"spiffe://panel/panel"},
 		x509.ExtKeyUsageClientAuth, now.Add(-time.Hour), now.Add(time.Hour))
+	oldKey, oldDER, _ := issueTestLeaf(t, pki.root, pki.rootKey, "nod_de1", now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth, nil)
 	webKey, webDER, _ := issueTestLeaf(t, pki.root, pki.rootKey, "nod_web", now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageServerAuth, nil)
 	agent := DialIdentity{NodeID: "nod_de1", CertificateDER: pki.exitDER, PrivateKey: pki.exitKey}
 	panel := DialIdentity{Panel: true, NodeID: "panel", CertificateDER: panelDER, PrivateKey: panelKey}
@@ -457,6 +473,7 @@ func TestFleetPanelControlNonEntry(t *testing.T) {
 	}{
 		{name: "missing proof", path: dial.Path, kind: StreamKindPanel, identity: agent},
 		{name: "foreign agent", path: dial.Path, kind: StreamKindPanel, identity: DialIdentity{NodeID: "nod_de1", CertificateDER: foreign.exitDER, PrivateKey: foreign.exitKey}},
+		{name: "non-current agent certificate", path: dial.Path, kind: StreamKindPanel, identity: DialIdentity{NodeID: "nod_de1", CertificateDER: oldDER, PrivateKey: oldKey}},
 		{name: "panel proof", path: dial.Path, kind: StreamKindPanel, identity: panel},
 		{name: "panel certificate with agent proof", path: dial.Path, kind: StreamKindPanel, identity: panelCertAgentProof},
 		{name: "agent certificate with panel proof", path: dial.Path, kind: StreamKindPanel, identity: agentCertPanelProof},
@@ -508,6 +525,105 @@ func TestFleetPanelControlNonEntry(t *testing.T) {
 	}
 	if states := entry.States(); len(states) != 0 {
 		t.Fatalf("unadmitted requests created bridge peers: %+v", states)
+	}
+}
+
+func TestFleetPanelControlChecksCurrentSerialOnCachedProof(t *testing.T) {
+	pki := newTestPKI(t)
+	entry, dial := fleetPanelFixture(t, pki, dialFleetTestEcho)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	conn, proof, err := dialTLS(ctx, dial, DialIdentity{NodeID: "nod_de1", CertificateDER: pki.exitDER, PrivateKey: pki.exitKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	cc, err := (&http2.Transport{}).NewClientConn(conn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cc.Close()
+	request := func(forbiddenTarget bool) (int, string) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+net.JoinHostPort(dial.Host, strconv.Itoa(int(dial.Port)))+dial.Path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(ProtocolHeader, protocolVersion)
+		req.Header.Set(PairIDHeader, "00000000000000000000000000000000")
+		req.Header.Set(StreamHeader, string(pairUp))
+		req.Header.Set(StreamKindHeader, StreamKindPanel)
+		proof.setHeaders(req.Header)
+		if forbiddenTarget {
+			req.Header.Set(TargetHeader, "other")
+		}
+		resp, err := cc.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode, resp.Header.Get(ErrorHeader)
+	}
+	if _, code := request(true); code != "target_not_allowed" {
+		t.Fatalf("initial current certificate did not reach the bridge: %q", code)
+	}
+	now := time.Now()
+	key, der, leaf := issueTestLeaf(t, pki.root, pki.rootKey, "nod_de1", now.Add(-time.Hour), now.Add(time.Hour), x509.ExtKeyUsageClientAuth, nil)
+	current := leaf.SerialNumber.Text(16)
+	cfg := entry.serveSnapshot()
+	cfg.AuthorizeAgent = func(id, serial string) bool { return id == "nod_de1" && serial == current }
+	if err := entry.SetServe(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if status, code := request(false); status != http.StatusNotFound || code != "" {
+		t.Fatalf("cached, non-current proof got status %d and bridge error %q, want ordinary site", status, code)
+	}
+	dialer := NewDialer(func() DialIdentity { return DialIdentity{NodeID: "nod_de1", CertificateDER: der, PrivateKey: key} })
+	t.Cleanup(dialer.Close)
+	assertFleetTestEcho(t, openFleetTestPanel(t, dialer, context.Background(), dial))
+}
+
+func TestFleetPanelControlRechecksSerialBeforeAttaching(t *testing.T) {
+	pki := newTestPKI(t)
+	dialing, release := make(chan struct{}), make(chan struct{})
+	entry, dial := fleetPanelFixture(t, pki, func(ctx context.Context) (net.Conn, error) {
+		close(dialing)
+		select {
+		case <-release:
+			return dialFleetTestEcho(ctx)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+	dialer := fleetPanelTestDialer(t, pki)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	finished := make(chan error, 1)
+	go func() {
+		conn, err := dialer.DialFleetPanel(ctx, context.Background(), dial)
+		if conn != nil {
+			_ = conn.Close()
+		}
+		finished <- err
+	}()
+	select {
+	case <-dialing:
+	case <-ctx.Done():
+		t.Fatal("did not reach the panel dial")
+	}
+	cfg := entry.serveSnapshot()
+	cfg.AuthorizeAgent = func(string, string) bool { return false }
+	if err := entry.SetServe(cfg); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	select {
+	case err := <-finished:
+		if err == nil {
+			t.Fatal("the pair attached after its serial ceased to be current")
+		}
+	case <-ctx.Done():
+		t.Fatal("the outdated control handshake did not return")
 	}
 }
 
@@ -570,6 +686,7 @@ func TestFleetPanelControlReconfiguration(t *testing.T) {
 		change func(*ServeConfig)
 	}{
 		{"missing callback", func(c *ServeConfig) { c.PanelDial = nil }},
+		{"missing certificate authorization", func(c *ServeConfig) { c.AuthorizeAgent = nil }},
 		{"configured TCP address", func(c *ServeConfig) { c.PanelAddress = "127.0.0.1:443" }},
 		{"configured exit IDs", func(c *ServeConfig) { c.ExitNodeIDs = []string{"nod_de1"} }},
 	} {
@@ -630,7 +747,13 @@ func fleetPanelFixture(t *testing.T, pki testPKI, panelDial func(context.Context
 	})
 	dial := panelTestDial(server, entryID, pki)
 	dial.PanelVia, dial.Targets, dial.Pool = false, nil, 0
-	if err := entry.SetServe(ServeConfig{EntryNodeID: entryID, Path: dial.Path, Roots: pki.roots, Peer: PeerFleetControl, PanelDial: panelDial}); err != nil {
+	leaf, err := x509.ParseCertificate(pki.exitDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial := leaf.SerialNumber.Text(16)
+	if err := entry.SetServe(ServeConfig{EntryNodeID: entryID, Path: dial.Path, Roots: pki.roots, Peer: PeerFleetControl, PanelDial: panelDial,
+		AuthorizeAgent: func(id, got string) bool { return id == "nod_de1" && got == serial }}); err != nil {
 		t.Fatal(err)
 	}
 	return entry, dial

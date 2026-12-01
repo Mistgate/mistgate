@@ -36,11 +36,12 @@ var errExec = errors.New("re-exec failed")
 
 // updSource is the update package's view of the agent.
 type updSource struct {
-	a         *Agent
-	token     string
-	requestID string
-	request   *pb.UpdateAgent
-	touch     func()
+	a            *Agent
+	token        string
+	requestID    string
+	request      *pb.UpdateAgent
+	touch        func()
+	hostedUpdate bool // command received on a hosted mTLS session; acquire authenticated sessions on retry
 }
 
 // SetActivity lets the updater's common idle timer observe bytes that a link client reads while it is discarding a
@@ -54,7 +55,11 @@ func (s updSource) Progress(p *pb.UpdateProgress) {
 	if p.RequestId == "" {
 		p.RequestId = s.requestID
 	}
-	if session := s.a.cur.Load(); session != nil {
+	session := s.a.cur.Load()
+	if s.hostedUpdate {
+		session, _ = s.a.currentMTLSSession()
+	}
+	if session != nil {
 		session.send(&pb.ConnectRequest{Message: &pb.ConnectRequest_UpdateProgress{UpdateProgress: p}})
 	}
 }
@@ -287,12 +292,39 @@ func (a *Agent) applyUpdate(s *session, r *pb.UpdateAgent) {
 		return
 	}
 	ctx := s.ctx
-	if a.linkOnly() && a.runCtx != nil {
+	hosted := s.subHostHTTPClient() != nil
+	if (hosted || a.linkOnly()) && a.runCtx != nil {
 		ctx = a.runCtx
 	}
-	source := &updSource{a: a, token: r.GetDownloadToken(), requestID: r.RequestId, request: r}
+	source := &updSource{a: a, token: r.GetDownloadToken(), requestID: r.RequestId, request: r, hostedUpdate: hosted}
 	res, fin := a.upd.Apply(ctx, r, source)
+	if hosted {
+		a.finishHostedUpdate(ctx, res, fin)
+		return
+	}
 	a.finishCommand(s, res, fin)
+}
+
+// A hosted update is owned by the process that accepted it, not by the HTTP/2 stream that delivered it.
+// Report to the current authenticated mTLS panel stream before replacing the process.
+func (a *Agent) finishHostedUpdate(ctx context.Context, res *pb.CommandResult, fin update.Finish) {
+	if res == nil {
+		return // a duplicate must not answer for the original run
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var sent *session
+	message := cmdResult(res)
+	for ctx.Err() == nil {
+		if s, _ := a.currentMTLSSession(); s != nil && s.sendWait(ctx, message) {
+			sent = s
+			break
+		}
+		sleepCtx(ctx, 100*time.Millisecond)
+	}
+	if fin != nil {
+		a.execVia(sent, fin)
+	}
 }
 
 func (a *Agent) rollbackUpdate(s *session, r *pb.RollbackAgent) {

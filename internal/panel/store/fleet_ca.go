@@ -111,6 +111,33 @@ func (s *Store) LinkCertificates(ctx context.Context, nodeID string, now time.Ti
 	return certs, sealed, rows.Err()
 }
 
+// ActiveNodeCerts returns only public certificate identities, with validity ending at scheduled
+// revocation or certificate expiry, whichever is earlier.
+func (s *Store) ActiveNodeCerts(ctx context.Context, now time.Time) ([]CertRow, error) {
+	stamp := unix(now)
+	rows, err := s.R.QueryContext(ctx, `
+		SELECT c.node_id, c.serial, min(c.not_after, coalesce(c.revoked_at, c.not_after))
+		FROM node_cert c JOIN node n ON n.id = c.node_id
+		WHERE n.state <> 'retired' AND c.not_before <= ? AND c.not_after > ?
+		  AND (c.revoked_at IS NULL OR c.revoked_at > ?)
+		ORDER BY c.node_id, c.serial`, stamp, stamp, stamp)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var certs []CertRow
+	for rows.Next() {
+		var c CertRow
+		var until int64
+		if err := rows.Scan(&c.NodeID, &c.Serial, &until); err != nil {
+			return nil, err
+		}
+		c.NotAfter = fromUnix(until)
+		certs = append(certs, c)
+	}
+	return certs, rows.Err()
+}
+
 func insertCert(ctx context.Context, tx *sql.Tx, c CertRow) error {
 	stmt := insertCertStmt(c)
 	_, err := tx.ExecContext(ctx, stmt.Query, stmt.Args...)

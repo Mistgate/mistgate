@@ -205,11 +205,18 @@ const curlFetch = "curl -fsS --connect-timeout 15 -m 120"
 // commands.
 func commandBase(publicURL, prefix, scriptHash string) (string, error) {
 	u, err := url.Parse(publicURL)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
-		!validProbePrefix(prefix) || !lowerHex(scriptHash, 64) {
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" ||
+		strings.Trim(u.EscapedPath(), "/") != "" || !validProbePrefix(prefix) || !lowerHex(scriptHash, 64) {
 		return "", errors.New("invalid probe command input")
 	}
-	return strings.TrimRight(u.String(), "/") + strings.TrimSuffix(prefix, "/"), nil
+	// Match the script's base address format so every generated command can run.
+	base := "https://" + u.Host + strings.TrimSuffix(prefix, "/")
+	if len(base) > 200 || strings.HasPrefix(u.Host, "-") || strings.ContainsFunc(u.Host, func(c rune) bool {
+		return !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == ':')
+	}) {
+		return "", errors.New("invalid probe command input")
+	}
+	return base, nil
 }
 
 func shellQuote(v string) string { return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'" }
@@ -249,14 +256,14 @@ func BuildServerInstallCommand(publicURL, prefix, token, scriptHash string) (str
 	return serverCommand(base, scriptHash, "install "+shellQuote(base)+" "+shellQuote(token)), nil
 }
 
-// BuildUpdateCommand updates a probe already standing on a router: the same download and hash check as the install, then
-// `upgrade`. It carries no token: the probe keeps the panel's address and its own secret in its configuration.
+// BuildUpdateCommand downloads and verifies an update on a router, then passes the current panel address to `upgrade`.
+// No token is needed: the probe keeps its existing identity and secret.
 func BuildUpdateCommand(publicURL, prefix, scriptHash string) (string, error) {
 	base, err := commandBase(publicURL, prefix, scriptHash)
 	if err != nil {
 		return "", errors.New("invalid update command input")
 	}
-	return routerCommand(base, scriptHash, "upgrade"), nil
+	return routerCommand(base, scriptHash, "upgrade "+shellQuote(base)), nil
 }
 
 // BuildServerUpdateCommand is BuildUpdateCommand for a server.
@@ -265,7 +272,7 @@ func BuildServerUpdateCommand(publicURL, prefix, scriptHash string) (string, err
 	if err != nil {
 		return "", errors.New("invalid update command input")
 	}
-	return serverCommand(base, scriptHash, "upgrade"), nil
+	return serverCommand(base, scriptHash, "upgrade "+shellQuote(base)), nil
 }
 
 func validProbePrefix(prefix string) bool {

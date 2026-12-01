@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -21,8 +20,6 @@ const (
 	apiPrefix = "/aaaaaaaaaaaaaaaaaaaaaaaa/"
 	apiURL    = "https://panel.example.test"
 )
-
-var singleQuoted = regexp.MustCompile(`'(?:[^']|'\\'')*'`)
 
 // The four commands a person can paste: the router's and the server's, to install and to update. The same download, the same hash
 // check, the same timeouts; only what runs the script differs.
@@ -42,9 +39,9 @@ func TestCommandBuilders(t *testing.T) {
 		"server install": `f=$(mktemp) && curl -fsS --connect-timeout 15 -m 120 -o "$f" '` + base + `/probe.sh'` +
 			` && echo "` + hash + `  $f" | sha256sum -c - && sudo sh "$f" install '` + base + "' '" + token + "'",
 		"router update": "cd /tmp && curl -fsS --connect-timeout 15 -m 120 -o mgp.sh '" + base + "/probe.sh'" +
-			" && echo '" + hash + "  mgp.sh' | sha256sum -c - && sh mgp.sh upgrade",
+			" && echo '" + hash + "  mgp.sh' | sha256sum -c - && sh mgp.sh upgrade '" + base + "'",
 		"server update": `f=$(mktemp) && curl -fsS --connect-timeout 15 -m 120 -o "$f" '` + base + `/probe.sh'` +
-			` && echo "` + hash + `  $f" | sha256sum -c - && sudo sh "$f" upgrade`,
+			` && echo "` + hash + `  $f" | sha256sum -c - && sudo sh "$f" upgrade '` + base + "'",
 	}
 	for name, build := range got {
 		command, err := build()
@@ -64,9 +61,7 @@ func TestCommandBuilders(t *testing.T) {
 	}
 }
 
-// Whatever the settings hold, a command has the skeleton it has with good ones and nothing of an input outside single quotes; an
-// input that cannot be quoted safely is refused. The server's lines have one double-quoted word of their own, "$f", the same in all.
-func TestCommandsHoldHostileInputInQuotes(t *testing.T) {
+func TestCommandBuildersRejectUnusableInput(t *testing.T) {
 	hash := ScriptHash()
 	token := "mgp_" + strings.Repeat("a", 52)
 	builders := map[string]func(url, prefix, hash string) (string, error){
@@ -78,24 +73,16 @@ func TestCommandsHoldHostileInputInQuotes(t *testing.T) {
 	hostileURLs := []string{
 		"https://panel.example.test/'; touch /tmp/x; '", "https://panel.example.test/$(touch x)", "https://panel.example.test/`id`",
 		"https://panel.example.test/a b", "https://panel.example.test/\n touch x", "https://panel.example.test/\"; id; \"", "https://user:pw@panel.example.test",
-		"https://panel.example.test?x=1", "https://panel.example.test#f", "http://panel.example.test", "panel.example.test", "https://",
+		"https://panel.example.test?x=1", "https://panel.example.test?", "https://panel.example.test#f", "http://panel.example.test", "panel.example.test", "https://",
 		"https://pa'nel.example.test", "https://panel.example.test/a'b/", "https://panel.example.test/a\x00b", "https://panel.example.test/${IFS}x",
+		"https://panel.example.test/a", "https://[2001:db8::1]", "https://" + strings.Repeat("a", 170),
 	}
 	badPrefixes := []string{"/aaaaaaaaaaaaaaaaaaaa;touch/", "/aaaa/", "aaaaaaaaaaaaaaaaaaaaaaaaaa", "/AAAAAAAAAAAAAAAAAAAAAAAA/", "/aaaaaaaaaaaaaaaaaaaa$(x)/", "/aaaaaaaaaaaaaaaaaaaa'''a/", ""}
 	badHashes := []string{strings.Repeat("a", 60) + ";id;", "abc", strings.ToUpper(hash), hash + "a", "", strings.Repeat("a", 63) + "'", strings.Repeat("a", 62) + "$f"}
 	for name, build := range builders {
-		good, err := build(apiURL, apiPrefix, hash)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		skeleton := singleQuoted.ReplaceAllString(good, "Q")
 		for _, u := range hostileURLs {
-			got, err := build(u, apiPrefix, hash)
-			if err != nil {
-				continue
-			}
-			if strings.ContainsAny(got, "\n\r\x00") || singleQuoted.ReplaceAllString(got, "Q") != skeleton {
-				t.Errorf("%s: public URL %q gave a command that escapes its quotes: %s", name, u, got)
+			if got, err := build(u, apiPrefix, hash); err == nil {
+				t.Errorf("%s: unusable public URL %q produced a command: %s", name, u, got)
 			}
 		}
 		for _, p := range badPrefixes {
@@ -155,8 +142,8 @@ func TestCommandsCheckTheServedFileAndGetNamesItsVersion(t *testing.T) {
 		t.Errorf("the two install commands are not for a router and for a server: %s | %s", created.Msg.Command, created.Msg.ServerCommand)
 	}
 	for _, c := range []string{update.Msg.Command, update.Msg.ServerCommand} {
-		if strings.Contains(c, "mgp_") || strings.Contains(c, "install") || !strings.HasSuffix(c, " upgrade") {
-			t.Errorf("an update command carries a token or does not upgrade: %s", c)
+		if strings.Contains(c, "mgp_") || strings.Contains(c, "install") || !strings.HasSuffix(c, " upgrade '"+apiURL+strings.TrimSuffix(apiPrefix, "/")+"'") {
+			t.Errorf("an update command carries a token or does not pass the panel address: %s", c)
 		}
 	}
 	// the version a probe is compared with is what Get says, the first 12 characters of that hash
@@ -215,8 +202,8 @@ func TestProbeCommandsFollowLivePublicURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, cmd := range []string{updated.Msg.Command, updated.Msg.ServerCommand} {
-		if !strings.Contains(cmd, publicURL+"/") {
-			t.Fatal("update did not use the restored public address")
+		if !strings.HasSuffix(cmd, " upgrade '"+publicURL+strings.TrimSuffix(apiPrefix, "/")+"'") {
+			t.Fatal("update did not pass the restored address to the installed probe")
 		}
 	}
 }

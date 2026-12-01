@@ -192,8 +192,25 @@ func classifyUpdateHTTPError(err error) error {
 	return update.TransientSourceFailure("error", errors.New("source request failed"))
 }
 
+func (a *Agent) currentMTLSSession() (*session, *connectAgentTransport) {
+	s := a.cur.Load()
+	if s == nil || s.ctx.Err() != nil || s.routeSwitch.Load() {
+		return nil, nil
+	}
+	t, ok := s.stream.(*connectAgentTransport)
+	if !ok {
+		return nil, nil
+	}
+	return s, t
+}
+
+func updatePanelOffline() error {
+	// The overall download deadline bounds this wait; a disconnected panel should not use up file retries.
+	return update.BusySourceFailure("offline", errors.New("no authenticated panel session for download"))
+}
+
 func (s updSource) fetchPanelSource(ctx context.Context, name string, offset uint64, w io.Writer) (uint64, error) {
-	if s.a.linkOnly() {
+	if !s.hostedUpdate && s.a.linkOnly() {
 		total, err := s.fetchLink(ctx, name, offset, w)
 		if err != nil {
 			return total, mapLinkSourceError(err)
@@ -202,6 +219,14 @@ func (s updSource) fetchPanelSource(ctx context.Context, name string, offset uin
 	}
 	session := s.a.cur.Load()
 	client := session.subHostHTTPClient()
+	if s.hostedUpdate {
+		var transport *connectAgentTransport
+		session, transport = s.a.currentMTLSSession()
+		if session == nil {
+			return 0, updatePanelOffline()
+		}
+		client = transport.client
+	}
 	if client == nil {
 		// A hosted agent may receive table settings in HelloAck before the session is published.
 		// Retry on the authenticated connection instead of trying a direct download behind NAT.
@@ -214,11 +239,19 @@ func (s updSource) fetchPanelSource(ctx context.Context, name string, offset uin
 			PingTimeout:     secs(st.GetKeepaliveTimeoutS(), 45*time.Second),
 		})
 		defer client.CloseIdleConnections()
+	} else {
+		// An HTTP/2 download can otherwise keep running (or redial) after its control stream has ended.
+		// Cancelling just this attempt leaves the saved offset and the outer deadline intact.
+		attempt, cancel := context.WithCancel(ctx)
+		stop := context.AfterFunc(session.ctx, cancel)
+		defer cancel()
+		defer stop()
+		ctx = attempt
 	}
 	cl := agentv1connect.NewAgentServiceClient(client, "https://"+s.a.meta.Panel, connect.WithReadMaxBytes(1<<20))
 	stream, err := cl.FetchUpdate(ctx, connect.NewRequest(&pb.FetchUpdateRequest{Name: name, Offset: offset}))
 	if err != nil {
-		return 0, mapPanelSourceError(err)
+		return 0, s.panelFetchError(session, err)
 	}
 	defer stream.Close()
 	var total uint64
@@ -232,9 +265,16 @@ func (s updSource) fetchPanelSource(ctx context.Context, name string, offset uin
 		}
 	}
 	if err := stream.Err(); err != nil {
-		return total, mapPanelSourceError(err)
+		return total, s.panelFetchError(session, err)
 	}
 	return total, nil
+}
+
+func (s updSource) panelFetchError(session *session, err error) error {
+	if s.hostedUpdate && session.ctx.Err() != nil {
+		return updatePanelOffline()
+	}
+	return mapPanelSourceError(err)
 }
 
 func mapPanelSourceError(err error) error {

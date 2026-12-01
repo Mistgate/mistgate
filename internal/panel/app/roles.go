@@ -336,6 +336,9 @@ func (k *core) newProvision() (*nodeprovision.Service, error) {
 		StepUp: k.authSvc.RequireStepUp, Nodes: k.fl, Binaries: binaries, SSH: c.SSHClient,
 		PanelAddr: c.PanelAddr, LinkURL: provisionLinkURL(k.edge, k.in), AgentSNI: k.in.AgentSNI, Log: k.log,
 	}
+	if !k.edge {
+		provCfg.EnrollmentEndpoint = k.fl.EnrollmentEndpoint
+	}
 	k.subHostProvision(&provCfg)
 	if c.ProvisionKick != nil {
 		provCfg.Kick = func() {

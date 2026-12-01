@@ -16,7 +16,11 @@ import (
 	"golang.org/x/crypto/acme/autocert"
 )
 
-const caaTTL = time.Minute
+const (
+	caaTTL              = time.Minute
+	caaIssuer           = "letsencrypt.org"
+	caaValidationMethod = "tls-alpn-01"
+)
 
 type caaEntry struct {
 	account, record, status string
@@ -35,9 +39,9 @@ func (s *Service) caa(ctx context.Context, domain string) (record, status string
 	s.caaMu.Unlock()
 
 	uri := s.accountURI(ctx)
-	value := "letsencrypt.org; validationmethods=tls-alpn-01"
+	value := caaIssuer + "; validationmethods=" + caaValidationMethod
 	if uri != "" {
-		value = "letsencrypt.org; accounturi=" + uri + "; validationmethods=tls-alpn-01"
+		value = caaIssuer + "; accounturi=" + uri + "; validationmethods=" + caaValidationMethod
 	}
 	record = domain + `. CAA 0 issue "` + value + `"`
 	status = "account_pending"
@@ -45,7 +49,7 @@ func (s *Service) caa(ctx context.Context, domain string) (record, status string
 		switch issue, found, err := s.nearestCAA(ctx, domain); {
 		case err != nil:
 			status = "unknown"
-		case found && len(issue) == 1 && matchesCAA(issue[0], value):
+		case found && len(issue) == 1 && matchesCAA(issue[0], uri):
 			status = "present"
 		default:
 			status = "absent"
@@ -57,22 +61,36 @@ func (s *Service) caa(ctx context.Context, domain string) (record, status string
 	return record, status
 }
 
-func matchesCAA(got, want string) bool {
-	issuer, got, _ := strings.Cut(got, ";")
-	wantIssuer, want, _ := strings.Cut(want, ";")
-	if !strings.EqualFold(strings.Trim(issuer, " \t"), wantIssuer) {
+func matchesCAA(value, accountURI string) bool {
+	issuer, params, _ := strings.Cut(value, ";")
+	issuer = strings.Trim(issuer, " \t")
+	if len(issuer) != len(caaIssuer) || !strings.EqualFold(issuer, caaIssuer) {
 		return false
 	}
-	// Only the issuer's DNS name is case-insensitive; the account URI must match exactly.
-	for want != "" {
-		param, rest, _ := strings.Cut(got, ";")
-		expected, next, _ := strings.Cut(want, ";")
-		if strings.Trim(param, " \t") != strings.Trim(expected, " \t") {
+	var account, validation bool
+	for param := range strings.SplitSeq(params, ";") {
+		name, value, ok := strings.Cut(param, "=")
+		if !ok {
 			return false
 		}
-		got, want = rest, next
+		// RFC 8659 allows WSP around separators. Parameter names and values are exact.
+		value = strings.Trim(value, " \t")
+		switch strings.Trim(name, " \t") {
+		case "accounturi":
+			if account || value != accountURI {
+				return false
+			}
+			account = true
+		case "validationmethods":
+			if validation || value != caaValidationMethod {
+				return false
+			}
+			validation = true
+		default:
+			return false
+		}
 	}
-	return strings.Trim(got, " \t") == ""
+	return account && validation
 }
 
 // nearestCAA walks from the domain up to the nearest name that has CAA records (what a CA checks).
@@ -119,7 +137,8 @@ func (s *Service) accountURI(ctx context.Context) string {
 	return acct.URI
 }
 
-// lookupCAA asks the system's resolver for the "issue" CAA values of name. found says whether name has CAA records at all.
+// lookupCAA asks the system's resolver for the applicable issue values at one name.
+// found is true for any CAA RRset, even one that prevents issuance.
 func lookupCAA(ctx context.Context, name string) ([]string, bool, error) {
 	conf, err := dns.ClientConfigFromFile("/etc/resolv.conf")
 	if err != nil {
@@ -128,34 +147,90 @@ func lookupCAA(ctx context.Context, name string) ([]string, bool, error) {
 	if len(conf.Servers) == 0 {
 		return nil, false, errors.New("no DNS server")
 	}
-	c := &dns.Client{Timeout: 3 * time.Second}
-	m := new(dns.Msg)
-	m.SetQuestion(dns.Fqdn(name), dns.TypeCAA)
-	m.RecursionDesired = true
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	udp := dns.Client{Timeout: 3 * time.Second}
+	tcp := dns.Client{Net: "tcp", Timeout: udp.Timeout}
 	server := net.JoinHostPort(conf.Servers[0], conf.Port)
-	r, _, err := c.ExchangeContext(ctx, m, server)
-	if err == nil && r.Truncated {
-		c.Net = "tcp"
-		r, _, err = c.ExchangeContext(ctx, m, server)
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	if r.Truncated {
-		return nil, false, errors.New("truncated CAA response")
-	}
-	if r.Rcode != dns.RcodeSuccess && r.Rcode != dns.RcodeNameError {
-		return nil, false, errors.New(dns.RcodeToString[r.Rcode])
-	}
-	var issue []string
-	found := false
-	for _, rr := range r.Answer {
-		if c, ok := rr.(*dns.CAA); ok {
-			found = true
-			if strings.EqualFold(c.Tag, "issue") {
-				issue = append(issue, c.Value)
+	return resolveCAA(name, func(owner string) (*dns.Msg, error) {
+		m := new(dns.Msg)
+		m.SetQuestion(owner, dns.TypeCAA)
+		r, _, err := udp.ExchangeContext(ctx, m, server)
+		if err == nil && r.Truncated {
+			r, _, err = tcp.ExchangeContext(ctx, m, server)
+		}
+		return r, err
+	})
+}
+
+// resolveCAA follows aliases for this query, not their parents (RFC 8659 §3).
+// nearestCAA resumes at the original name's parent if this query finds no RRset.
+func resolveCAA(name string, query func(string) (*dns.Msg, error)) ([]string, bool, error) {
+	const maxAliases = 16
+	owner := dns.CanonicalName(name)
+	for hops := 0; ; {
+		queried := owner
+		r, err := query(owner)
+		if err != nil {
+			return nil, false, err
+		}
+		if r.Truncated {
+			return nil, false, errors.New("truncated CAA response")
+		}
+		switch r.Rcode {
+		case dns.RcodeNameError:
+			return nil, false, nil
+		case dns.RcodeSuccess:
+		default:
+			return nil, false, errors.New(dns.RcodeToString[r.Rcode])
+		}
+		for {
+			var issue []string
+			found := false
+			var alias string
+			for _, rr := range r.Answer {
+				if h := rr.Header(); h.Class != dns.ClassINET || dns.CanonicalName(h.Name) != owner {
+					continue
+				}
+				switch c := rr.(type) {
+				case *dns.CNAME:
+					alias = dns.CanonicalName(c.Target)
+				case *dns.CAA:
+					found = true
+					switch strings.ToLower(c.Tag) {
+					case "issue":
+						issue = append(issue, c.Value)
+					case "issuewild", "iodef", "issuemail", "issuevmc":
+						// Recognized by Let's Encrypt, but not used for exact TLS names.
+					default:
+						// Let's Encrypt treats bit 1 as an alias for the RFC's bit 128.
+						if c.Flag&(128|1) != 0 {
+							return nil, true, nil
+						}
+					}
+				}
+			}
+			if found {
+				return issue, true, nil
+			}
+			if alias == "" {
+				break
+			}
+			if hops == maxAliases {
+				return nil, false, errors.New("CAA CNAME chain too long")
+			}
+			hops++
+			owner = alias
+		}
+		if owner == queried {
+			return nil, false, nil
+		}
+		// An SOA covering the final owner indicates a complete NODATA answer.
+		// An alias-only reply without one may need a separate query for its target.
+		for _, rr := range r.Ns {
+			if soa, ok := rr.(*dns.SOA); ok && soa.Hdr.Class == dns.ClassINET && dns.IsSubDomain(soa.Hdr.Name, owner) {
+				return nil, false, nil
 			}
 		}
 	}
-	return issue, found, nil
 }

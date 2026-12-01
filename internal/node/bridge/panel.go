@@ -114,7 +114,7 @@ func (d *Dialer) openPanel(ctx context.Context, cancel context.CancelFunc, dial 
 		_ = conn.Close()
 		return nil, err
 	}
-	responses, code, err := d.openPair(ctx, cancel, dial, cc, proof, pairID, StreamKindPanel)
+	responses, code, err := d.openPair(ctx, cancel, dial, cc, proof, pairID, StreamKindPanel, nil)
 	if err != nil || code != "" {
 		cancel()
 		_ = cc.Close()

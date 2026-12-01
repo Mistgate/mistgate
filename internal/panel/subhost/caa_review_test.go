@@ -60,7 +60,7 @@ func TestReadyHostCAAWarnsOncePerConfirmedLoss(t *testing.T) {
 	node := e.node("a", "203.0.113.1", allCaps, true)
 	const domain = "sub.example.com"
 	e.svc.upSeam = func(string) bool { return true }
-	e.svc.tun.seen(domain)
+	e.seePanelCert(domain)
 	e.svc.account = testAccount
 	var values []string
 	var lookupErr error

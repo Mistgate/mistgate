@@ -129,6 +129,7 @@ export const errorCodes = [
   // the subscription host (subhost.proto) and the changes that would leave it unfit (access): "sub_host_node_unfit: reason=<key of
   // subhost.unfit.*>", "sub_host_inbound_unfit: node=<name>&reason=<key>"; the lists are comma-separated
   "sub_host_wrong_state",
+  "sub_host_changed_since_plan",
   "sub_host_domain_invalid",
   "sub_host_site_name_invalid",
   "sub_host_node_unfit",

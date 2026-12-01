@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"net/url"
 	"os"
 	"sync"
 	"time"
@@ -31,7 +30,7 @@ import (
 type panelOpts struct {
 	in            instance
 	decoyDir      string
-	panelAddr     string         // host:port agents dial (goes into the install command); "" = not configured
+	panelAddr     string         // explicit mTLS dial address; "" follows the live public URL
 	dataDir       string         // holds dist/, the release bundle of the node-agent updates
 	updateService string         // systemd unit restarted by the GitHub panel updater
 	masterKey     []byte         // the effective key (including systemd credentials) used by this panel process
@@ -107,9 +106,9 @@ func (p *panel) run(ctx context.Context, o httpserver.ServeOptions) error {
 	return err
 }
 
-// agentAddress is the host:port agents dial, for the install command: --agent-addr, else the separate
-// agent listener if it names a concrete host, else the public URL's host and port. "" = unknown.
-func agentAddress(flagAddr, agentListen, publicURL string) string {
+// agentAddressOverride is the explicit mTLS dial address: --agent-addr, else the separate listener if it names
+// a concrete host. Without an override, enrolment follows the panel's current public address.
+func agentAddressOverride(flagAddr, agentListen string) string {
 	if flagAddr != "" {
 		return flagAddr
 	}
@@ -118,13 +117,5 @@ func agentAddress(flagAddr, agentListen, publicURL string) string {
 			return agentListen
 		}
 	}
-	u, err := url.Parse(publicURL)
-	if err != nil || u.Hostname() == "" {
-		return ""
-	}
-	port := u.Port()
-	if port == "" {
-		port = "443" // the agent endpoint is TLS
-	}
-	return net.JoinHostPort(u.Hostname(), port)
+	return ""
 }

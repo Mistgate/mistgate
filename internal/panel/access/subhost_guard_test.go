@@ -53,6 +53,33 @@ func TestSubscriptionHostRefusesWhatMakesItUnfit(t *testing.T) {
 	wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_inbound_unfit", map[string]string{"node": "host", "reason": plugin.SubHostSiteNameRequired})
 }
 
+func TestRemoveProfileFromNodesPreservesSubscriptionHostSite(t *testing.T) {
+	e := newEnv(t)
+	e.node("nod_other", "other", "other.example.com", "active")
+	e.node("nod_host", "host", "host.example.com", "active")
+	const name = "node site"
+	p := e.vlessSelfProfile(name)
+	e.inbound(p.Id, "nod_other")
+	e.inbound(p.Id, "nod_host")
+	e.s.SetSubHostRoles(func(nodeID string) (plugin.SubHostRole, bool) {
+		return plugin.SubHostRole{Names: []string{"sub.example.com"}, Path: "/p"}, nodeID == "nod_host"
+	})
+
+	for _, deleteProfile := range []bool{false, true} {
+		_, err := e.removeFrom(p.Id, deleteProfile, name, "nod_other", "nod_host")
+		wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_inbound_unfit", map[string]string{"node": "host", "reason": plugin.SubHostSiteNameRequired})
+		if nodes := e.nodeIDsOf(p.Id); len(nodes) != 2 {
+			t.Fatalf("refused batch (delete_profile=%v) changed the profile's deployments: %v", deleteProfile, nodes)
+		}
+	}
+	if removed := must(e.removeFrom(p.Id, false, "", "nod_other")); removed.Removed != 1 {
+		t.Fatalf("removal from a non-host: %+v", removed)
+	}
+	if nodes := e.nodeIDsOf(p.Id); len(nodes) != 1 || nodes[0] != "nod_host" {
+		t.Fatalf("remaining deployments = %v, want only the subscription host", nodes)
+	}
+}
+
 func TestSubscriptionHostReservesTCPPortFromRelayMutations(t *testing.T) {
 	f := newRelayFix(t)
 	tcp := addTCPRelayServer(f)
@@ -108,5 +135,67 @@ func TestSubscriptionHostReservesTCPPortFromRelayMutations(t *testing.T) {
 	udp := must(f.create(f.server.Id, node, port))
 	if got := must(f.update(&adminv1.UpdateRelayRequest{Id: udp.Id, Enabled: &on})); !got.Enabled {
 		t.Error("UDP on the subscription port should still work")
+	}
+}
+
+func TestSubscriptionHostReallocatesDormantRelayBridge(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		enabled     bool
+		enable      bool
+		upgradeExit bool
+	}{
+		{name: "active DNAT to auto", enabled: true},
+		{name: "disabled DNAT to auto"},
+		{name: "enable legacy auto", enable: true},
+		{name: "exit gains reverse capability after switching to auto", enabled: true, upgradeExit: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRelayFix(t)
+			in := addTCPRelayServer(f)
+			const node = "nod_fi1"
+			f.sql(`UPDATE node SET agent_caps = 'relay-forward/1 relay-reverse/1' WHERE id IN ('nod_fi1', 'nod_de1')`)
+			f.s.SetRelayGateForTest(allowRelays)
+			f.s.SetRelaySettleForTest(allowRelays)
+			auto, dnat := store.RelayModeAuto, store.RelayModeDNAT
+			relay := must(f.s.CreateRelay(f.ctx, req(&adminv1.CreateRelayRequest{
+				InboundId: in.Id, ViaNodeId: node, Port: 8443, Mode: auto,
+			}))).Msg.Relay
+			if tc.enabled {
+				must(f.update(&adminv1.UpdateRelayRequest{Id: relay.Id, Enabled: new(true)}))
+			}
+			must(f.update(&adminv1.UpdateRelayRequest{Id: relay.Id, Mode: &dnat}))
+			before := must(f.st.Node(f.ctx, node))
+			if before.BridgePort != plugin.SubHostPort || before.BridgePath == "" {
+				t.Fatalf("fixture did not retain a dormant bridge on 443: port %d path %q", before.BridgePort, before.BridgePath)
+			}
+			f.s.SetSubHostRoles(func(nodeID string) (plugin.SubHostRole, bool) {
+				return plugin.SubHostRole{Names: []string{"sub.example.com"}, Path: "/p", SiteName: "site.example.com"}, nodeID == node
+			})
+
+			change := &adminv1.UpdateRelayRequest{Id: relay.Id, Mode: &auto}
+			if tc.enable {
+				// A legacy relay switched back to auto before the fix still holds the conflicting endpoint.
+				if err := f.st.UpdateRelay(f.ctx, relay.Id, store.RelayPatch{Mode: &auto}, f.clock); err != nil {
+					t.Fatal(err)
+				}
+				change.Mode, change.Enabled = nil, new(true)
+			}
+			if tc.upgradeExit {
+				f.sql(`UPDATE node SET agent_caps = 'relay-forward/1' WHERE id = 'nod_de1'`)
+			}
+			after := must(f.update(change))
+			if after.Mode != auto || after.Port != relay.Port || after.Enabled != (tc.enabled || tc.enable) {
+				t.Fatalf("relay update = mode %s, port %d, enabled %v", after.Mode, after.Port, after.Enabled)
+			}
+			if tc.upgradeExit {
+				f.sql(`UPDATE node SET agent_caps = 'relay-forward/1 relay-reverse/1' WHERE id = 'nod_de1'`)
+				f.s.ControlRelay(f.ctx, relay.Id)
+			}
+			entry := must(f.st.Node(f.ctx, node))
+			if entry.BridgePort < 1024 || uint32(entry.BridgePort) == after.Port || entry.BridgePath != before.BridgePath {
+				t.Fatalf("bridge endpoint after update = port %d path %q, want a separate port and path %q", entry.BridgePort, entry.BridgePath, before.BridgePath)
+			}
+		})
 	}
 }

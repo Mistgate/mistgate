@@ -3,7 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
-	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,10 +21,10 @@ import (
 
 // subHostHooks is the fleet's part of the subscription host.
 type subHostHooks struct {
-	linkHosts      sync.Map    // node id -> the host name its link session dialled
 	linkEnrollment atomic.Bool // new nodes enrol over the link (the panel's address is the host's subdomain)
 	isHost         atomic.Pointer[func(string) bool]
-	status         sync.Map // node id -> *agentv1.SubHostStatus, its last report
+	status         sync.Map                            // node id -> *agentv1.SubHostStatus, its last report
+	moveReceipts   map[string]subHostMoveReceiptReport // guarded by Fleet.mu
 }
 
 // InboundSpecs are the specs of the node's enabled inbounds as the agent gets them.
@@ -44,28 +44,35 @@ func (f *Fleet) InboundSpecs(ctx context.Context, nodeID string) ([]plugin.Inbou
 	return out, nil
 }
 
-// SessionHost is the host name of the node's link or subscription-host mTLS session, "" on direct mTLS or without a session.
-func (f *Fleet) SessionHost(nodeID string) string {
-	if v, ok := f.sub.linkHosts.Load(nodeID); ok {
-		return v.(*linkHost).host
-	}
-	return ""
+type sessionAudienceKey struct{}
+
+func sessionAudience(ctx context.Context) string {
+	value, _ := ctx.Value(sessionAudienceKey{}).(string)
+	return value
 }
 
-// linkHost is one link session's host: a session's done removes its own entry, never the one of a session that replaced it
-// (two sessions through the same host have equal names, so the entries are compared by identity).
-type linkHost struct{ host string }
-
-// noteLinkHost records the host a link session dialled until the session ends (done).
-func (f *Fleet) noteLinkHost(nodeID, audience string) (done func()) {
-	host := audience
-	if h, _, err := net.SplitHostPort(audience); err == nil {
-		host = h
+// SessionOnReturn reports whether the current authenticated session uses direct mTLS or a signed
+// link to the return endpoint, rather than a path still carried by the subscription host.
+func (f *Fleet) SessionOnReturn(nodeID, authority string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s := f.sessions[nodeID]
+	if s == nil || s.owner != f.owners[nodeID].generation || s.ctx.Err() != nil || s.tunneled {
+		return false
 	}
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	mine := &linkHost{host: host}
-	f.sub.linkHosts.Store(nodeID, mine)
-	return func() { f.sub.linkHosts.CompareAndDelete(nodeID, mine) }
+	return s.endpoint == "" || normalizeLinkAuthority(s.endpoint) == normalizeLinkAuthority(authority)
+}
+
+func normalizeLinkAuthority(authority string) string {
+	u, err := url.Parse("wss://" + authority)
+	if err != nil {
+		return authority
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	return strings.ToLower(strings.TrimSuffix(u.Hostname(), ".")) + ":" + port
 }
 
 // SetLinkEnrollment makes new nodes enrol over the link (true while a subscription host is the panel's address: the panel's
@@ -103,6 +110,53 @@ func (f *Fleet) SubHostStatus(nodeID string) *agentv1.SubHostStatus {
 		return v.(*agentv1.SubHostStatus)
 	}
 	return nil
+}
+
+type subHostMoveReceiptReport struct {
+	owner   uint64
+	receipt string
+}
+
+func subHostMoveReceipt(settings *agentv1.NodeSettings) string {
+	if settings.GetSubHostPending() {
+		return ""
+	}
+	return settings.GetSubHostAccess().GetMoveReceipt()
+}
+
+func (f *Fleet) advertisesSubHostMoveReceipt(receipt string) bool {
+	routing := f.subHostRouting.Load()
+	return receipt != "" && routing != nil && routing.roles != nil && routing.access.GetMoveReceipt() == receipt
+}
+
+// liveSubHostMoveOwner requires Fleet.mu.
+func (f *Fleet) liveSubHostMoveOwner(nodeID string) uint64 {
+	s := f.sessions[nodeID]
+	if s == nil || s.owner != f.owners[nodeID].generation || s.ctx.Err() != nil {
+		return 0
+	}
+	return s.owner
+}
+
+func (f *Fleet) recordSubHostMoveReceipt(nodeID string, owner uint64, receipt string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if owner == 0 || owner != f.liveSubHostMoveOwner(nodeID) || !f.advertisesSubHostMoveReceipt(receipt) {
+		return
+	}
+	if f.sub.moveReceipts == nil {
+		f.sub.moveReceipts = make(map[string]subHostMoveReceiptReport)
+	}
+	f.sub.moveReceipts[nodeID] = subHostMoveReceiptReport{owner: owner, receipt: receipt}
+}
+
+// HasSubHostMoveReceipt reports whether the current stream echoed the currently advertised move receipt.
+func (f *Fleet) HasSubHostMoveReceipt(nodeID, receipt string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	report, ok := f.sub.moveReceipts[nodeID]
+	return ok && report.receipt == receipt && report.owner == f.liveSubHostMoveOwner(nodeID) &&
+		f.advertisesSubHostMoveReceipt(receipt)
 }
 
 // SubHostTarget is how the panel calls a host's site on 443 and verifies it: its address, the SNI, and a leaf pin when the

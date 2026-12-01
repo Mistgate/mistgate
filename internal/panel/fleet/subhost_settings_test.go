@@ -3,6 +3,7 @@ package fleet
 import (
 	"strings"
 	"testing"
+	"time"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
@@ -64,5 +65,69 @@ func TestSubHostControlSettingsDistinguishUnknownAndOff(t *testing.T) {
 	}
 	if old := f.nodeSettings(node, nil); settingsSig(old) != base {
 		t.Fatal("old agents must not receive control settings")
+	}
+}
+
+func TestSubHostMoveReceiptRequiresCurrentAdvertisedSettingsAndStream(t *testing.T) {
+	e, core, ctx, state, now := coreFixture(t, "move-receipt")
+	nodeID := state.NodeID
+	advertise := func(receipt string) {
+		e.f.SetSubHostSettings(map[string]*agentv1.SubHostRole{}, &agentv1.SubHostAccess{
+			Domain: "sub.example.com", MoveReceipt: receipt,
+			Hosts: []*agentv1.BridgeDial{{EntryNodeId: "nod_active"}, {EntryNodeId: "nod_successor"}},
+		})
+	}
+	h := hello("instance-move", 0, "").GetHello()
+	h.Capabilities = []string{agentcap.SubHostControl}
+	advertise("old-move")
+	tr := stepHello(t, core, ctx, state, now, h)
+	if !e.f.register(newTestSession(e, ctx, core, tr.State)) {
+		t.Fatal("register old session")
+	}
+	stats := func(s *session, seq uint64, receipt string) {
+		t.Helper()
+		at := now.Add(time.Duration(seq) * time.Second)
+		frame := &agentv1.ConnectRequest{Seq: seq, Message: &agentv1.ConnectRequest_Stats{
+			Stats: &agentv1.StatsBatch{IntervalStartUnix: at.Add(-time.Second).Unix(), IntervalEndUnix: at.Unix(), SubHostMoveReceipt: receipt},
+		}}
+		if result, err := s.stepCore(s.ctx, SessionEvent{Kind: EventAgentFrame, At: at, Frame: frame}); err != nil || result.Close != nil {
+			t.Fatalf("stats closed = %v, err = %v", result.Close, err)
+		}
+	}
+	old := e.f.session(nodeID)
+	stats(old, 1, "old-move")
+	if !e.f.HasSubHostMoveReceipt(nodeID, "old-move") {
+		t.Fatal("the live stream's advertised receipt was not recorded")
+	}
+
+	advertise("current-move")
+	stats(old, 2, "current-move") // the core has not sent the new settings to this stream
+	if e.f.HasSubHostMoveReceipt(nodeID, "old-move") || e.f.HasSubHostMoveReceipt(nodeID, "current-move") {
+		t.Fatal("accepted a previous move or a receipt not sent on the current stream")
+	}
+	old.coreState = reconcilePrepared(t, e, core, ctx, testTransition{State: old.coreState}, now.Add(2*time.Second)).State
+	stats(old, 3, "current-move")
+	if !e.f.HasSubHostMoveReceipt(nodeID, "current-move") {
+		t.Fatal("receipt after a settings update was not recorded")
+	}
+
+	owner, newCtx := e.f.claimOwner(nodeID, e.ctx)
+	state.OwnerGeneration = owner
+	tr = stepHello(t, core, newCtx, state, now.Add(3*time.Second), h)
+	current := newTestSession(e, newCtx, core, tr.State)
+	if !e.f.register(current) || e.f.HasSubHostMoveReceipt(nodeID, "current-move") {
+		t.Fatal("the superseded session's receipt was attributed to its replacement")
+	}
+	stats(current, 4, "current-move")
+	stats(current, 5, "old-move")
+	stats(current, 6, "")
+	// Simulate an obsolete event that passed DB ingest before the replacement claimed the node.
+	e.f.recordSubHostMoveReceipt(nodeID, old.owner, "current-move")
+	if !e.f.HasSubHostMoveReceipt(nodeID, "current-move") {
+		t.Fatal("a stale or empty report erased the current acknowledgement")
+	}
+	e.f.unregister(current)
+	if e.f.HasSubHostMoveReceipt(nodeID, "current-move") {
+		t.Fatal("reported a receipt without a connected session")
 	}
 }

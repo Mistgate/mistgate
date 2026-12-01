@@ -1,9 +1,6 @@
 package agent
 
 import (
-	"context"
-	"errors"
-	"net"
 	"slices"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -17,20 +14,38 @@ import (
 
 // SubHostMeta is the role as agent.json keeps it. Path is a secret (the file is 0600) and is never logged.
 type SubHostMeta struct {
-	Names           []string `json:"names"`
-	Path            string   `json:"path"`
-	SiteName        string   `json:"site_name,omitempty"`
-	ControlCapacity uint32   `json:"control_capacity,omitempty"`
+	Names           []string           `json:"names"`
+	Path            string             `json:"path"`
+	SiteName        string             `json:"site_name,omitempty"`
+	ControlCapacity uint32             `json:"control_capacity,omitempty"`
+	ControlAgents   []subHostAgentMeta `json:"control_agents,omitempty"`
+}
+
+type subHostAgentMeta struct {
+	NodeID         string `json:"node_id"`
+	Serial         string `json:"serial"`
+	ValidUntilUnix int64  `json:"valid_until_unix"`
 }
 
 func subHostMetaOf(r *pb.SubHostRole) *SubHostMeta {
 	if r == nil || len(r.Names) == 0 || r.Path == "" {
 		return nil
 	}
-	return &SubHostMeta{Names: slices.Clone(r.Names), Path: r.Path, SiteName: r.SiteName, ControlCapacity: r.ControlCapacity}
+	m := &SubHostMeta{Names: slices.Clone(r.Names), Path: r.Path, SiteName: r.SiteName, ControlCapacity: r.ControlCapacity}
+	if len(r.ControlAgents) != 0 {
+		m.ControlAgents = make([]subHostAgentMeta, 0, len(r.ControlAgents))
+		for _, id := range r.ControlAgents {
+			if id.GetNodeId() != "" && id.GetSerial() != "" && id.GetValidUntilUnix() > 0 {
+				m.ControlAgents = append(m.ControlAgents, subHostAgentMeta{
+					NodeID: id.GetNodeId(), Serial: id.GetSerial(), ValidUntilUnix: id.GetValidUntilUnix(),
+				})
+			}
+		}
+	}
+	return m
 }
 
-func sameSubHostMeta(a, b *SubHostMeta) bool {
+func sameSubHostFrontRole(a, b *SubHostMeta) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
@@ -52,26 +67,57 @@ func (a *Agent) hostRole() (plugin.SubHostRole, bool) {
 	return a.meta.SubHost.role(), true
 }
 
-// applySubHost takes in NodeSettings.sub_host: the role is saved to agent.json before anything runs on it, so a restart
-// in between comes back with the new role. changed: the role is not what it was (the fronts must be planned again).
+// authorizeSubHostAgent uses only the current persisted role and certificate-pair allowlist.
+func (a *Agent) authorizeSubHostAgent(nodeID, serial string) bool {
+	a.metaMu.Lock()
+	defer a.metaMu.Unlock()
+	if a.meta.SubHost == nil || nodeID == "" || serial == "" {
+		return false
+	}
+	now := a.now().Unix()
+	for _, id := range a.meta.SubHost.ControlAgents {
+		if id.NodeID == nodeID && id.Serial == serial && now < id.ValidUntilUnix {
+			return true
+		}
+	}
+	return false
+}
+
+// applySubHost saves the role and access together to agent.json before exposing either one. changed means
+// the role itself changed and the fronts must be planned again.
 func (a *Agent) applySubHost(st *pb.NodeSettings) (changed bool) {
-	if st == nil || st.GetSubHostPending() {
+	if st == nil {
+		return false
+	}
+	a.metaMu.Lock()
+	defer a.metaMu.Unlock()
+	return a.applySubHostLocked(st)
+}
+
+func (a *Agent) applySubHostLocked(st *pb.NodeSettings) bool {
+	a.pendingSubHost = nil
+	if st.GetSubHostPending() {
 		return false
 	}
 	next := subHostMetaOf(st.GetSubHost())
-	a.metaMu.Lock()
-	defer a.metaMu.Unlock()
-	changed = !sameSubHostMeta(a.meta.SubHost, next)
-	accessChanged := !proto.Equal(a.meta.SubHostAccess, st.GetSubHostAccess())
-	if !changed && !accessChanged {
+	role, access := a.meta.SubHost, a.meta.SubHostAccess
+	changed := !sameSubHostFrontRole(role, next)
+	roleChanged := changed || (role != nil && !slices.Equal(role.ControlAgents, next.ControlAgents))
+	accessChanged := !proto.Equal(access, st.GetSubHostAccess())
+	if !roleChanged && !accessChanged {
 		return false
 	}
-	a.meta.SubHost = next
+	if roleChanged {
+		a.meta.SubHost = next
+	}
 	if accessChanged {
 		a.meta.SubHostAccess = proto.CloneOf(st.GetSubHostAccess())
 	}
 	if err := saveMeta(a.cfg.StateDir, &a.meta); err != nil {
 		a.log.Error("subscription host role not saved", "code", "sub_host_role_not_saved", "err", err)
+		a.meta.SubHost, a.meta.SubHostAccess = role, access
+		a.pendingSubHost = st
+		return false
 	}
 	if !changed {
 		return false
@@ -82,6 +128,16 @@ func (a *Agent) applySubHost(st *pb.NodeSettings) (changed bool) {
 		a.log.Info("subscription host role set", "names", next.Names) // never the path
 	}
 	return true
+}
+
+// Retry a failed metadata write even if the panel has no reason to send the settings again.
+func (a *Agent) retrySubHost() {
+	a.metaMu.Lock()
+	changed := a.pendingSubHost != nil && a.applySubHostLocked(a.pendingSubHost)
+	a.metaMu.Unlock()
+	if changed {
+		a.subHostChanged()
+	}
 }
 
 // subHostChanged asks the worker for a sweep, which plans the fronts again with the new role; a busy worker gets to it on
@@ -100,24 +156,4 @@ func (a *Agent) subHostAccess() *pb.SubHostAccess {
 	a.metaMu.Lock()
 	defer a.metaMu.Unlock()
 	return a.meta.SubHostAccess // immutable after publication
-}
-
-func (a *Agent) dialSubHostAccess(ctx, lifetime context.Context, access *pb.SubHostAccess) (net.Conn, error) {
-	if viaHost, ok := a.dialHostLink(access.Domain); ok {
-		if conn, err := viaHost(ctx, "tcp", access.Domain); err == nil || ctx.Err() != nil {
-			return conn, err
-		}
-	}
-	for _, h := range access.Hosts {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		conn, err := a.bridgeDialer.DialFleetPanel(ctx, lifetime, plugin.BridgeDial{EntryNodeID: h.EntryNodeId, Host: h.Host,
-			Port: uint16(h.Port), SNI: h.Sni, Path: h.Path})
-		if err == nil {
-			return conn, nil
-		}
-		// The request URL can appear in a transport error; do not expose the private path.
-	}
-	return nil, errors.New("subscription host control route unavailable")
 }

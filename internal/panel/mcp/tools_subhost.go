@@ -149,6 +149,14 @@ func (c *call) subHost() (*subhostv1.SubscriptionHost, error) {
 	return r.Msg.GetHost(), nil
 }
 
+func subHostApplyError(err error) error {
+	var ce *connect.Error
+	if errors.As(err, &ce) && ce.Code() == connect.CodeFailedPrecondition && ce.Message() == "sub_host_changed_since_plan" {
+		return failure("changed_since_plan", "the subscription host changed after the plan; make a new plan")
+	}
+	return apiError(err)
+}
+
 // subHostDomain is the shape check before the panel's own (sub_host_domain_invalid): a lower-case host name.
 func subHostDomain(raw string) (string, error) {
 	d := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
@@ -306,19 +314,19 @@ type subHostMoveArgs struct {
 	Action   string `json:"action" jsonschema:"start (a second node gets ready to take over), finish (complete the move or the leaving) or cancel"`
 	NodeID   string `json:"node_id,omitempty" jsonschema:"for start: id or exact name of the node to move to"`
 	SiteName string `json:"site_name,omitempty" jsonschema:"for start: the next node's own site name on 443, when no inbound there serves one; defaults to the node's address when that is a host name"`
-	Force    bool   `json:"force,omitempty" jsonschema:"for finish: finish even while nodes still connect through the subscription host (leaving) or DNS does not point at the next node yet (moving)"`
+	Force    bool   `json:"force,omitempty" jsonschema:"for finish: finish while nodes still connect through the subscription host (leaving) or the next node is not ready or DNS does not yet point to it (moving)"`
 }
 
 type subHostMoveParams struct {
-	Action, NodeID, Name, SiteName string
-	Force                          bool
+	Action, NodeID, Name, SiteName, ChangeID string
+	Force                                    bool
 }
 
 func subHostMovePlanTool() toolDef {
 	const base = "subscription_host_move"
 	return planToolDef(base, procs(subhostv1connect.SubscriptionHostServiceGetSubscriptionHostProcedure),
-		"Prepare to move the subscription host to another node (action start), to complete a move or a leaving (finish; force finishes leaving while nodes still connect through it), "+
-			"or to cancel either (cancel). The owner approves with a fresh sign-in.",
+		"Prepare to move the subscription host to another node (action start), to complete a move or a leaving (finish), "+
+			"or to cancel either (cancel). Force can finish leaving while nodes still connect or finish a move before the next node is ready. The owner approves with a fresh sign-in.",
 		func(c *call, in subHostMoveArgs) (*mcp.CallToolResult, any, error) {
 			reason := (&in.ReasonField).take()
 			h, err := c.subHost()
@@ -326,7 +334,7 @@ func subHostMovePlanTool() toolDef {
 				return nil, nil, scrubError(err)
 			}
 			state := h.GetState()
-			p := subHostMoveParams{Action: in.Action}
+			p := subHostMoveParams{Action: in.Action, ChangeID: h.GetChangeId()}
 			var summary string
 			facts := []Fact{{Key: "action", Value: in.Action}, {Key: "domain", Value: clean(h.GetDomain(), 253), Untrusted: true}}
 			switch in.Action {
@@ -374,10 +382,17 @@ func subHostMovePlanTool() toolDef {
 					summary = "Finish leaving: the panel goes back to its own public address and the subscription host turns off."
 				}
 				if p.Force {
-					facts = append(facts, Fact{Key: "warning", Value: "force: nodes still connected through the subscription host may lose the panel until they reconnect, and a next node DNS does not point at may not serve the subdomain"})
+					warning := "force: the next node may not be able to serve the subdomain yet"
+					if state == subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_LEAVING {
+						warning = "force: nodes still connected through the subscription host may lose the panel until they reconnect"
+					}
+					facts = append(facts, Fact{Key: "warning", Value: warning})
 				}
 			default:
 				return nil, nil, errors.New("action must be start, finish or cancel")
+			}
+			if p.ChangeID == "" {
+				return nil, nil, errors.New("the subscription host has no identity; cannot plan this change")
 			}
 			return subHostPlan(c, base, p, reason, summary, facts)
 		})
@@ -388,19 +403,22 @@ func subHostMoveApplyTool() toolDef {
 		subhostv1connect.SubscriptionHostServiceFinishSubscriptionHostChangeProcedure, subhostv1connect.SubscriptionHostServiceCancelSubscriptionHostChangeProcedure),
 		"Apply an owner-approved subscription_host_move plan. Takes only the confirm_token.", "make a new subscription host move plan",
 		func(c *call, p subHostMoveParams) (done, error) {
+			if p.ChangeID == "" {
+				return done{}, failure("plan_unreadable", "make a new subscription host move plan")
+			}
 			var err error
 			switch p.Action {
 			case "start":
-				_, err = c.cl.SubHost.StartSubscriptionHostMove(c.ctx, connect.NewRequest(&subhostv1.StartSubscriptionHostMoveRequest{NodeId: p.NodeID, SiteName: p.SiteName}))
+				_, err = c.cl.SubHost.StartSubscriptionHostMove(c.ctx, connect.NewRequest(&subhostv1.StartSubscriptionHostMoveRequest{NodeId: p.NodeID, SiteName: p.SiteName, ExpectedChangeId: p.ChangeID}))
 			case "finish":
-				_, err = c.cl.SubHost.FinishSubscriptionHostChange(c.ctx, connect.NewRequest(&subhostv1.FinishSubscriptionHostChangeRequest{Force: p.Force}))
+				_, err = c.cl.SubHost.FinishSubscriptionHostChange(c.ctx, connect.NewRequest(&subhostv1.FinishSubscriptionHostChangeRequest{Force: p.Force, ExpectedChangeId: p.ChangeID}))
 			case "cancel":
-				_, err = c.cl.SubHost.CancelSubscriptionHostChange(c.ctx, connect.NewRequest(&subhostv1.CancelSubscriptionHostChangeRequest{}))
+				_, err = c.cl.SubHost.CancelSubscriptionHostChange(c.ctx, connect.NewRequest(&subhostv1.CancelSubscriptionHostChangeRequest{ExpectedChangeId: p.ChangeID}))
 			default:
 				return done{}, failure("plan_unreadable", "make a new subscription host move plan")
 			}
 			if err != nil {
-				return done{}, apiError(err)
+				return done{}, subHostApplyError(err)
 			}
 			switch p.Action {
 			case "start":
@@ -420,8 +438,8 @@ type subHostDisableArgs struct {
 }
 
 type subHostDisableParams struct {
-	PublicURL string
-	Force     bool
+	PublicURL, ChangeID string
+	Force               bool
 }
 
 func subHostDisablePlanTool() toolDef {
@@ -445,11 +463,15 @@ func subHostDisablePlanTool() toolDef {
 			if h.GetState() != subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_ON {
 				return nil, nil, errors.New("the subscription host turns off only while it is on; it is " + subHostState(h.GetState()))
 			}
+			changeID := h.GetChangeId()
+			if changeID == "" {
+				return nil, nil, errors.New("the subscription host has no identity; cannot plan a disable")
+			}
 			address := u
 			if address == "" {
 				address = "none: the panel keeps no public address of its own"
 			}
-			return subHostPlan(c, base, subHostDisableParams{PublicURL: u, Force: in.Force}, reason,
+			return subHostPlan(c, base, subHostDisableParams{PublicURL: u, ChangeID: changeID, Force: in.Force}, reason,
 				"Turn the subscription host off: the panel's public address goes back to public_url while nodes move their link there.",
 				[]Fact{{Key: "domain", Value: clean(h.GetDomain(), 253), Untrusted: true}, {Key: "public_url", Value: address, Untrusted: true}})
 		})
@@ -459,8 +481,11 @@ func subHostDisableApplyTool() toolDef {
 	return applyToolDef("subscription_host_disable", procs(subhostv1connect.SubscriptionHostServiceDisableSubscriptionHostProcedure),
 		"Apply an owner-approved subscription_host_disable plan. Takes only the confirm_token.", "make a new subscription host plan",
 		func(c *call, p subHostDisableParams) (done, error) {
-			if _, err := c.cl.SubHost.DisableSubscriptionHost(c.ctx, connect.NewRequest(&subhostv1.DisableSubscriptionHostRequest{PublicUrl: p.PublicURL, Force: p.Force})); err != nil {
-				return done{}, apiError(err)
+			if p.ChangeID == "" {
+				return done{}, failure("plan_unreadable", "make a new subscription host plan")
+			}
+			if _, err := c.cl.SubHost.DisableSubscriptionHost(c.ctx, connect.NewRequest(&subhostv1.DisableSubscriptionHostRequest{PublicUrl: p.PublicURL, Force: p.Force, ExpectedChangeId: p.ChangeID})); err != nil {
+				return done{}, subHostApplyError(err)
 			}
 			return doneWith("subscription_host_leaving", "The subscription host is leaving; finish it once the nodes have moved."), nil
 		})
@@ -470,7 +495,7 @@ type subHostCAAWaiveArgs struct {
 	ReasonField
 }
 
-type subHostCAAWaiveParams struct{ Domain string }
+type subHostCAAWaiveParams struct{ Domain, ChangeID string }
 
 func subHostCAAWaivePlanTool() toolDef {
 	const base = "subscription_host_caa_waive"
@@ -494,7 +519,11 @@ func subHostCAAWaivePlanTool() toolDef {
 			if h.GetCaaStatus() == "present" {
 				return nil, nil, errors.New("the CAA record is published: nothing to waive")
 			}
-			return subHostPlan(c, base, subHostCAAWaiveParams{Domain: clean(h.GetDomain(), 253)}, reason,
+			changeID := h.GetChangeId()
+			if changeID == "" {
+				return nil, nil, errors.New("the subscription host has no identity; cannot plan a CAA waiver")
+			}
+			return subHostPlan(c, base, subHostCAAWaiveParams{Domain: clean(h.GetDomain(), 253), ChangeID: changeID}, reason,
 				"Let the subscription host become ready without the CAA record for its domain.",
 				[]Fact{{Key: "domain", Value: clean(h.GetDomain(), 253), Untrusted: true},
 					{Key: "warning", Value: "without the CAA record whoever holds the host can get a certificate of their own for the subdomain and read the subscriptions it carries"}})
@@ -505,15 +534,11 @@ func subHostCAAWaiveApplyTool() toolDef {
 	return applyToolDef("subscription_host_caa_waive", procs(subhostv1connect.SubscriptionHostServiceWaiveSubscriptionHostCAAProcedure),
 		"Apply an owner-approved subscription_host_caa_waive plan. Takes only the confirm_token.", "make a new plan",
 		func(c *call, p subHostCAAWaiveParams) (done, error) {
-			h, err := c.subHost()
-			if err != nil {
-				return done{}, err
+			if p.ChangeID == "" {
+				return done{}, failure("plan_unreadable", "make a new subscription host CAA waiver plan")
 			}
-			if h.GetDomain() != p.Domain {
-				return done{}, failure("changed_since_plan", "the subscription host's domain changed since the plan: make a new one")
-			}
-			if _, err := c.cl.SubHost.WaiveSubscriptionHostCAA(c.ctx, connect.NewRequest(&subhostv1.WaiveSubscriptionHostCAARequest{})); err != nil {
-				return done{}, apiError(err)
+			if _, err := c.cl.SubHost.WaiveSubscriptionHostCAA(c.ctx, connect.NewRequest(&subhostv1.WaiveSubscriptionHostCAARequest{ExpectedChangeId: p.ChangeID})); err != nil {
+				return done{}, subHostApplyError(err)
 			}
 			return doneWith("subscription_host_caa_waived", "The subscription host may become ready without the CAA record for "+clean(p.Domain, 253)+"."), nil
 		})

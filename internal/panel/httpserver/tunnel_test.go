@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -26,6 +27,13 @@ type testTunnelConn struct {
 
 func (c testTunnelConn) TunnelAgentHost() string { return c.host }
 
+func (c testTunnelConn) RemoteAddr() net.Addr {
+	if c.host != "" {
+		return &net.TCPAddr{IP: net.IPv4zero}
+	}
+	return c.Conn.RemoteAddr()
+}
+
 func (l testTunnelListener) Accept() (net.Conn, error) {
 	c, err := l.Listener.Accept()
 	if err != nil {
@@ -38,7 +46,15 @@ func TestTunnelTLSRouting(t *testing.T) {
 	const domain, agentSNI = "subs.example.test", "agent.example.test"
 	publicCert := selfSigned(t, domain, agentSNI)
 	agentCert := selfSigned(t, agentSNI)
-	nodeCert := selfSigned(t, "node.example.test")
+	node := func(id string) tls.Certificate {
+		return selfSignedWithURIs(t, []*url.URL{{Scheme: "spiffe", Host: "agent", Path: "/" + id}}, "node.example.test")
+	}
+	nodeCert, renewedNodeCert := node("nod_one"), node("nod_one")
+	otherNodeCert := node("nod_two")
+	nodeRoots := x509.NewCertPool()
+	for _, cert := range []tls.Certificate{nodeCert, renewedNodeCert, otherNodeCert} {
+		nodeRoots.AddCert(cert.Leaf)
+	}
 	roots := x509.NewCertPool()
 	roots.AddCert(publicCert.Leaf)
 	roots.AddCert(agentCert.Leaf)
@@ -58,6 +74,11 @@ func TestTunnelTLSRouting(t *testing.T) {
 			}
 			tunnel, direct := listen(), listen()
 			e := newTestEnv(t, func(c *Config) {
+				c.Limits.Agent = Rate{PerSecond: 0.001, Burst: 1}
+				c.AgentLinkPrefix = "/secret-agent-link/"
+				c.AgentLinkHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					io.WriteString(w, "link:"+r.URL.Path)
+				})
 				c.PublicTunnel = testTunnelListener{Listener: tunnel, host: lane.host}
 				c.PublicTunnelTLS = &tls.Config{
 					NextProtos: []string{"h2", "http/1.1", acme.ALPNProto},
@@ -66,7 +87,9 @@ func TestTunnelTLSRouting(t *testing.T) {
 					},
 				}
 				c.AgentSNI = agentSNI
-				c.AgentTLS = verifyingTLS(t, agentCert, nodeCert)
+				c.AgentTLS = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+					return &tls.Config{Certificates: []tls.Certificate{agentCert}, ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: nodeRoots}, nil
+				}
 				c.AgentHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					io.WriteString(w, "agent:"+agentlink.TunnelHost(r.Context()))
 				})
@@ -124,6 +147,9 @@ func TestTunnelTLSRouting(t *testing.T) {
 			if got := get(directClient, agentSNI, enrollPath, "", agentCert); got.status != 200 || got.body != "agent:" {
 				t.Fatalf("direct enrollment: %+v", got)
 			}
+			if got := get(directClient, agentSNI, enrollPath, "", agentCert); got.status != http.StatusTooManyRequests {
+				t.Fatalf("direct enrollment no longer uses the IP limit: %+v", got)
+			}
 			if got := get(directClient, domain, testPrefix, "", publicCert); got.status != 200 {
 				t.Fatalf("direct admin: %+v", got)
 			}
@@ -135,11 +161,37 @@ func TestTunnelTLSRouting(t *testing.T) {
 			if got := get(tunnelClient, domain, subPrefix+"probe", "", publicCert); got.status != 200 || got.body != "public:/probe" {
 				t.Fatalf("public mount: %+v", got)
 			}
+			signedPath := "/secret-agent-link/link/nod_one"
 			if lane.host == "" {
 				sameResponse(t, "agent SNI on anonymous lane", decoy, get(tunnelClient, agentSNI, enrollPath, "", publicCert))
+				if got := get(tunnelClient, domain, signedPath, "", publicCert); got.status != http.StatusTooManyRequests {
+					t.Fatalf("anonymous signed link did not share the direct IP limit: %+v", got)
+				}
 			} else {
 				if got := get(tunnelClient, agentSNI, testPrefix, testAdminHst, agentCert); got.status != 200 || got.body != "agent:"+domain {
 					t.Fatalf("mTLS agent: %+v", got)
+				}
+				if got := get(client(tunnel, &renewedNodeCert), agentSNI, testPrefix, "", agentCert); got.status != http.StatusTooManyRequests {
+					t.Fatalf("renewed certificate did not share the node limit: %+v", got)
+				}
+				if got := get(client(tunnel, &otherNodeCert), agentSNI, testPrefix, "", agentCert); got.status != 200 || got.body != "agent:"+domain {
+					t.Fatalf("another verified node shared the first node's limit: %+v", got)
+				}
+				for range 2 {
+					linkClient := client(tunnel, nil) // proof is inside the link, not an end-to-end client certificate
+					if got := get(linkClient, domain, signedPath, "", publicCert); got.status != 200 || got.body != "link:/link/nod_one" {
+						t.Fatalf("signed-link preauth shared another connection's limit: %+v", got)
+					}
+					if got := get(linkClient, domain, signedPath, "", publicCert); got.status != http.StatusTooManyRequests {
+						t.Fatalf("signed-link preauth exceeded its per-connection limit: %+v", got)
+					}
+				}
+				bootstrap := "/secret-agent-link" + enrollPath
+				if got := get(client(tunnel, nil), domain, bootstrap, "", publicCert); got.status != 200 || got.body != "link:"+enrollPath {
+					t.Fatalf("signed-link bootstrap shared the control-lane budgets: %+v", got)
+				}
+				if got := get(client(tunnel, nil), domain, bootstrap, "", publicCert); got.status != http.StatusTooManyRequests {
+					t.Fatalf("signed-link bootstrap did not preserve the IP limit: %+v", got)
 				}
 				if res, err := client(tunnel, nil).Get("https://" + agentSNI + enrollPath); err == nil {
 					res.Body.Close()

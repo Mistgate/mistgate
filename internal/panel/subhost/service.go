@@ -8,7 +8,9 @@ package subhost
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -37,12 +39,14 @@ import (
 // Fleet is what the service needs of the fleet (*fleet.Fleet).
 type Fleet interface {
 	HasSession(nodeID string) bool
-	SessionHost(nodeID string) string
+	SessionOnReturn(nodeID, authority string) bool
+	HasSubHostMoveReceipt(nodeID, receipt string) bool
 	InboundSpecs(ctx context.Context, nodeID string) ([]plugin.InboundSpec, error)
 	SetSubHostSettings(roles map[string]*agentv1.SubHostRole, access *agentv1.SubHostAccess)
 	SetSubHostNodes(isHost func(nodeID string) bool)
 	SetPanelLink(linkURL string)
 	SetLinkEnrollment(on bool)
+	SetReturnEnrollment(on bool)
 	StateChanged()
 	PanelIdentity(now time.Time) ([]byte, *ecdsa.PrivateKey, error)
 	SubHostTarget(ctx context.Context, nodeID, siteName, bootstrapPin string) (host, sni, pin string, public, ok bool)
@@ -100,6 +104,8 @@ type Service struct {
 	loadPending     bool // preserve the agents' last roles if start-up storage is temporarily unavailable
 	sentLink        string
 	sentEnrol       bool
+	sentReturn      bool
+	controlAgents   []*agentv1.SubHostAgentIdentity
 	controlCapacity int // most recent estimate, for both admission and the reverse connection pool
 
 	wake      chan struct{} // a host was set: Run starts ticking
@@ -384,22 +390,33 @@ func refIDs(refs []*subhostv1.SubscriptionHostNodeRef) string {
 	return strings.Join(ids, ",")
 }
 
-// pending is every online node still connected through the subdomain. The host nodes' own sessions are not: they run inside
-// the bridge and end with it.
-func (s *Service) pending(ctx context.Context, st state) ([]*subhostv1.SubscriptionHostPendingNode, error) {
-	if st.Domain == "" {
-		return nil, nil
+// pendingLeave lists every enrolled node that has not established a session on the return route.
+func (s *Service) pendingLeave(ctx context.Context, st state) ([]*subhostv1.SubscriptionHostPendingNode, error) {
+	if st.PublicURL == "" {
+		return nil, nil // taking the panel offline was explicitly confirmed
 	}
+	u, err := url.Parse(st.PublicURL)
+	if err != nil {
+		return nil, err
+	}
+	return s.pending(ctx, func(id string) bool { return s.cfg.Fleet.SessionOnReturn(id, u.Host) })
+}
+
+func (s *Service) pendingMove(ctx context.Context, st state, receipt string) ([]*subhostv1.SubscriptionHostPendingNode, error) {
+	if st.ReadyAt == "" {
+		return nil, nil // no agent had been directed to the original host
+	}
+	return s.pending(ctx, func(id string) bool { return s.cfg.Fleet.HasSubHostMoveReceipt(id, receipt) })
+}
+
+func (s *Service) pending(ctx context.Context, ready func(string) bool) ([]*subhostv1.SubscriptionHostPendingNode, error) {
 	nodes, err := s.cfg.Store.Nodes(ctx, false)
 	if err != nil {
 		return nil, err
 	}
 	var out []*subhostv1.SubscriptionHostPendingNode
 	for _, n := range nodes {
-		if n.State == "retired" || n.ID == st.Node || n.ID == st.Next || !s.cfg.Fleet.HasSession(n.ID) {
-			continue
-		}
-		if s.cfg.Fleet.SessionHost(n.ID) == st.Domain {
+		if n.State != "pending" && !ready(n.ID) {
 			out = append(out, &subhostv1.SubscriptionHostPendingNode{NodeId: n.ID, Name: n.Name})
 		}
 	}
@@ -452,6 +469,15 @@ func (s *Service) controlAccess(ctx context.Context, st state) *agentv1.SubHostA
 	add(st.Node, st.SiteName, st.Path)
 	if st.State == stateMoving {
 		add(st.Next, st.NextSiteName, st.NextPath)
+		for _, route := range access.Hosts {
+			if route.EntryNodeId == st.Next {
+				// Bind the acknowledgement to the actual dial target as well as this operation.
+				wire, _ := proto.Marshal(route)
+				sum := sha256.Sum256(append([]byte(st.changeID()+"\x00"), wire...))
+				access.MoveReceipt = hex.EncodeToString(sum[:])
+				break
+			}
+		}
 	}
 	return access
 }
@@ -476,30 +502,43 @@ func (s *Service) applyRouting(ctx context.Context, st state) {
 		} else {
 			s.cfg.Log.Warn("subscription host: read fleet size", "code", "sub_host_internal", "err", err)
 		}
-		roles[st.Node] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.Path, SiteName: st.SiteName, ControlCapacity: uint32(s.controlCapacity)}
-		if st.State == stateMoving && st.Next != "" && st.NextPath != "" {
-			roles[st.Next] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.NextPath, SiteName: st.NextSiteName, ControlCapacity: uint32(s.controlCapacity)}
+		if certs, err := s.cfg.Store.ActiveNodeCerts(ctx, s.cfg.Now()); err == nil {
+			agents := make([]*agentv1.SubHostAgentIdentity, len(certs))
+			for i, cert := range certs {
+				agents[i] = &agentv1.SubHostAgentIdentity{NodeId: cert.NodeID, Serial: cert.Serial, ValidUntilUnix: cert.NotAfter.Unix()}
+			}
+			s.controlAgents = agents
+		} else {
+			s.cfg.Log.Warn("subscription host: read fleet certificate identities", "code", "sub_host_internal", "err", err)
 		}
+		roles[st.Node] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.Path, SiteName: st.SiteName, ControlCapacity: uint32(s.controlCapacity), ControlAgents: s.controlAgents}
+		if st.State == stateMoving && st.Next != "" && st.NextPath != "" {
+			roles[st.Next] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.NextPath, SiteName: st.NextSiteName, ControlCapacity: uint32(s.controlCapacity), ControlAgents: s.controlAgents}
+		}
+	} else {
+		s.controlAgents = nil
 	}
 	if s.cfg.Addr != nil {
 		s.cfg.Addr.Set(st.PublicURL)
 	}
 	hosted := (st.State == stateOn || st.State == stateMoving) && st.ReadyAt != ""
 	link := ""
-	if hosted || st.State == stateLeaving {
+	returning := st.State == stateLeaving
+	if hosted || returning {
 		link = linkURL(st.PublicURL, s.cfg.LinkPrefix)
 	}
 	access := s.controlAccess(ctx, st)
-	changed := s.loadPending || !sameRoles(roles, s.sentRoles) || !proto.Equal(access, s.sentAccess) || link != s.sentLink || hosted != s.sentEnrol
+	changed := s.loadPending || !sameRoles(roles, s.sentRoles) || !proto.Equal(access, s.sentAccess) || link != s.sentLink || hosted != s.sentEnrol || returning != s.sentReturn
 	if s.sentRoles == nil || changed {
 		s.cfg.Fleet.SetSubHostSettings(roles, access)
 		s.cfg.Fleet.SetSubHostNodes(func(id string) bool { return roles[id] != nil })
 		s.cfg.Fleet.SetPanelLink(link)
 		s.cfg.Fleet.SetLinkEnrollment(hosted)
+		s.cfg.Fleet.SetReturnEnrollment(returning)
 		if changed {
 			s.cfg.Fleet.StateChanged()
 		}
-		s.sentRoles, s.sentAccess, s.sentLink, s.sentEnrol = roles, access, link, hosted
+		s.sentRoles, s.sentAccess, s.sentLink, s.sentEnrol, s.sentReturn = roles, access, link, hosted, returning
 		s.loadPending = false
 	}
 	if st.State != stateOff {
@@ -549,17 +588,27 @@ func (s *Service) view(ctx context.Context) (*subhostv1.SubscriptionHost, error)
 		return nil, s.internal("read state", err)
 	}
 	h := &subhostv1.SubscriptionHost{State: stateOf(st.State), Domain: st.Domain, NodeId: st.Node, NextNodeId: st.Next,
-		PublicUrl: st.PublicURL, SiteName: st.SiteName, Ready: st.ReadyAt != ""}
+		PublicUrl: st.PublicURL, SiteName: st.SiteName, Ready: st.ReadyAt != "", ChangeId: st.changeID()}
 	if h.LackingLink, err = s.lackingLink(ctx); err != nil {
 		return nil, s.internal("read nodes", err)
 	}
 	if st.State == stateOff {
 		return h, nil
 	}
-	if st.State == stateLeaving {
-		if h.Pending, err = s.pending(ctx, st); err != nil {
-			return nil, s.internal("read nodes", err)
+	switch st.State {
+	case stateLeaving:
+		h.Pending, err = s.pendingLeave(ctx, st)
+	case stateMoving:
+		s.mu.Lock()
+		var receipt string
+		if s.cur.changeID() == st.changeID() {
+			receipt = s.sentAccess.GetMoveReceipt()
 		}
+		s.mu.Unlock()
+		h.Pending, err = s.pendingMove(ctx, st, receipt)
+	}
+	if err != nil {
+		return nil, s.internal("read nodes", err)
 	}
 	s.addLive(ctx, st, h)
 	if !h.Ready {

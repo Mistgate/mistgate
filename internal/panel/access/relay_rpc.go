@@ -467,6 +467,21 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 		if claimsPort && s.hostReservesRelayPort(link.ViaNodeID, link.Network, port) {
 			return hostRelayRefusal(link.ViaNodeName)
 		}
+		next := link
+		if patch.Mode != nil {
+			next.Mode = *patch.Mode
+		}
+		// A DNAT-only relay can leave a dormant bridge on the subscription port. Recheck the
+		// endpoint before publishing a mode that serves it, even when the forward is disabled.
+		if next.BridgeServed() && (!link.BridgeServed() || patch.Enabled != nil && *patch.Enabled) && reverseBlocked(next) == "" {
+			var extra *plugin.Listen
+			if patch.Port != nil {
+				extra = &plugin.Listen{Network: link.Network, Port: port}
+			}
+			if _, err := s.ensureBridgeEndpoint(ctx, link.ViaNodeID, extra); err != nil {
+				return err
+			}
+		}
 		s.clearRelayPath(ctx, link.ID) // a new forward is unproven until its path check passes
 		if err := s.st.UpdateRelay(ctx, link.ID, patch, s.now()); err != nil {
 			port := link.Port

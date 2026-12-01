@@ -118,9 +118,8 @@ func (r rpc) Create(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 	return connect.NewResponse(&ownprobev1.OwnProbeServiceCreateResponse{Probe: probeMessage(row), Token: token, Command: command, ScriptSha256: ScriptHash(), ServerCommand: serverCommand}), nil
 }
 
-// UpdateCommand gives the commands that update a probe that stands already, for a router and for a server. They are the install
-// commands without the token (the script downloaded, its sha256 checked, then `upgrade`), the same for every probe, so nothing
-// secret leaves with them beyond the panel's probe address that the install command carried too.
+// UpdateCommand gives the owner the same commands for every installed probe: download, check the hash and upgrade using the
+// current probe address without an enrollment token.
 func (r rpc) UpdateCommand(ctx context.Context, _ *connect.Request[ownprobev1.OwnProbeServiceUpdateCommandRequest]) (*connect.Response[ownprobev1.OwnProbeServiceUpdateCommandResponse], error) {
 	s := r.s
 	if _, err := auth.OwnerSession(ctx); err != nil {

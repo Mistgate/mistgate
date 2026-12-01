@@ -285,7 +285,10 @@ type SubscriptionHost struct {
 	Ready    bool     `protobuf:"varint,12,opt,name=ready,proto3" json:"ready,omitempty"`
 	NotReady []string `protobuf:"bytes,13,rep,name=not_ready,json=notReady,proto3" json:"not_ready,omitempty"`
 	// The owner proceeds without the CAA record, for this domain and the panel's current ACME account.
-	CaaWaived     bool `protobuf:"varint,14,opt,name=caa_waived,json=caaWaived,proto3" json:"caa_waived,omitempty"`
+	CaaWaived bool `protobuf:"varint,14,opt,name=caa_waived,json=caaWaived,proto3" json:"caa_waived,omitempty"`
+	// Opaque identity of this active host configuration or in-progress change; empty when off.
+	// Use it to bind an approved change to the exact configuration the owner reviewed.
+	ChangeId      string `protobuf:"bytes,15,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -418,10 +421,19 @@ func (x *SubscriptionHost) GetCaaWaived() bool {
 	return false
 }
 
+func (x *SubscriptionHost) GetChangeId() string {
+	if x != nil {
+		return x.ChangeId
+	}
+	return ""
+}
+
 type WaiveSubscriptionHostCAARequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Reject if this is not the current change_id. Empty means no precondition.
+	ExpectedChangeId string `protobuf:"bytes,1,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *WaiveSubscriptionHostCAARequest) Reset() {
@@ -452,6 +464,13 @@ func (x *WaiveSubscriptionHostCAARequest) ProtoReflect() protoreflect.Message {
 // Deprecated: Use WaiveSubscriptionHostCAARequest.ProtoReflect.Descriptor instead.
 func (*WaiveSubscriptionHostCAARequest) Descriptor() ([]byte, []int) {
 	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *WaiveSubscriptionHostCAARequest) GetExpectedChangeId() string {
+	if x != nil {
+		return x.ExpectedChangeId
+	}
+	return ""
 }
 
 type WaiveSubscriptionHostCAAResponse struct {
@@ -692,11 +711,13 @@ func (x *SetSubscriptionHostResponse) GetHost() *SubscriptionHost {
 }
 
 type StartSubscriptionHostMoveRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	SiteName      string                 `protobuf:"bytes,2,opt,name=site_name,json=siteName,proto3" json:"site_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	NodeId   string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	SiteName string                 `protobuf:"bytes,2,opt,name=site_name,json=siteName,proto3" json:"site_name,omitempty"`
+	// Reject if this is not the current change_id. Empty means no precondition.
+	ExpectedChangeId string `protobuf:"bytes,3,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StartSubscriptionHostMoveRequest) Reset() {
@@ -739,6 +760,13 @@ func (x *StartSubscriptionHostMoveRequest) GetNodeId() string {
 func (x *StartSubscriptionHostMoveRequest) GetSiteName() string {
 	if x != nil {
 		return x.SiteName
+	}
+	return ""
+}
+
+func (x *StartSubscriptionHostMoveRequest) GetExpectedChangeId() string {
+	if x != nil {
+		return x.ExpectedChangeId
 	}
 	return ""
 }
@@ -791,9 +819,11 @@ type FinishSubscriptionHostChangeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Finish even while nodes are still connected through the subscription host (leaving), or the DNS does not point at the
 	// next node yet (moving).
-	Force         bool `protobuf:"varint,1,opt,name=force,proto3" json:"force,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Force bool `protobuf:"varint,1,opt,name=force,proto3" json:"force,omitempty"`
+	// Reject if this is not the current change_id, even when force is true. Empty means no precondition.
+	ExpectedChangeId string `protobuf:"bytes,2,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *FinishSubscriptionHostChangeRequest) Reset() {
@@ -831,6 +861,13 @@ func (x *FinishSubscriptionHostChangeRequest) GetForce() bool {
 		return x.Force
 	}
 	return false
+}
+
+func (x *FinishSubscriptionHostChangeRequest) GetExpectedChangeId() string {
+	if x != nil {
+		return x.ExpectedChangeId
+	}
+	return ""
 }
 
 type FinishSubscriptionHostChangeResponse struct {
@@ -878,9 +915,11 @@ func (x *FinishSubscriptionHostChangeResponse) GetHost() *SubscriptionHost {
 }
 
 type CancelSubscriptionHostChangeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Reject if this is not the current change_id. Empty means no precondition.
+	ExpectedChangeId string `protobuf:"bytes,1,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CancelSubscriptionHostChangeRequest) Reset() {
@@ -911,6 +950,13 @@ func (x *CancelSubscriptionHostChangeRequest) ProtoReflect() protoreflect.Messag
 // Deprecated: Use CancelSubscriptionHostChangeRequest.ProtoReflect.Descriptor instead.
 func (*CancelSubscriptionHostChangeRequest) Descriptor() ([]byte, []int) {
 	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *CancelSubscriptionHostChangeRequest) GetExpectedChangeId() string {
+	if x != nil {
+		return x.ExpectedChangeId
+	}
+	return ""
 }
 
 type CancelSubscriptionHostChangeResponse struct {
@@ -960,10 +1006,12 @@ func (x *CancelSubscriptionHostChangeResponse) GetHost() *SubscriptionHost {
 type DisableSubscriptionHostRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// https://host[:port], or empty with force when the panel will have no public address.
-	PublicUrl     string `protobuf:"bytes,1,opt,name=public_url,json=publicUrl,proto3" json:"public_url,omitempty"`
-	Force         bool   `protobuf:"varint,2,opt,name=force,proto3" json:"force,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PublicUrl string `protobuf:"bytes,1,opt,name=public_url,json=publicUrl,proto3" json:"public_url,omitempty"`
+	Force     bool   `protobuf:"varint,2,opt,name=force,proto3" json:"force,omitempty"`
+	// Reject if this is not the current change_id, even when force is true. Empty means no precondition.
+	ExpectedChangeId string `protobuf:"bytes,3,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *DisableSubscriptionHostRequest) Reset() {
@@ -1008,6 +1056,13 @@ func (x *DisableSubscriptionHostRequest) GetForce() bool {
 		return x.Force
 	}
 	return false
+}
+
+func (x *DisableSubscriptionHostRequest) GetExpectedChangeId() string {
+	if x != nil {
+		return x.ExpectedChangeId
+	}
+	return ""
 }
 
 type DisableSubscriptionHostResponse struct {
@@ -1202,7 +1257,7 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"F\n" +
 	"\x17SubscriptionHostNodeRef\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\xd7\x04\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\xf4\x04\n" +
 	"\x10SubscriptionHost\x12@\n" +
 	"\x05state\x18\x01 \x01(\x0e2*.mistgate.subhost.v1.SubscriptionHostStateR\x05state\x12\x16\n" +
 	"\x06domain\x18\x02 \x01(\tR\x06domain\x12\x17\n" +
@@ -1223,8 +1278,10 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\x05ready\x18\f \x01(\bR\x05ready\x12\x1b\n" +
 	"\tnot_ready\x18\r \x03(\tR\bnotReady\x12\x1d\n" +
 	"\n" +
-	"caa_waived\x18\x0e \x01(\bR\tcaaWaived\"!\n" +
-	"\x1fWaiveSubscriptionHostCAARequest\"]\n" +
+	"caa_waived\x18\x0e \x01(\bR\tcaaWaived\x12\x1b\n" +
+	"\tchange_id\x18\x0f \x01(\tR\bchangeId\"O\n" +
+	"\x1fWaiveSubscriptionHostCAARequest\x12,\n" +
+	"\x12expected_change_id\x18\x01 \x01(\tR\x10expectedChangeId\"]\n" +
 	" WaiveSubscriptionHostCAAResponse\x129\n" +
 	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\x1c\n" +
 	"\x1aGetSubscriptionHostRequest\"X\n" +
@@ -1236,23 +1293,27 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\x0eskip_dns_check\x18\x03 \x01(\bR\fskipDnsCheck\x12\x1b\n" +
 	"\tsite_name\x18\x04 \x01(\tR\bsiteName\"X\n" +
 	"\x1bSetSubscriptionHostResponse\x129\n" +
-	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"X\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\x86\x01\n" +
 	" StartSubscriptionHostMoveRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
-	"\tsite_name\x18\x02 \x01(\tR\bsiteName\"^\n" +
+	"\tsite_name\x18\x02 \x01(\tR\bsiteName\x12,\n" +
+	"\x12expected_change_id\x18\x03 \x01(\tR\x10expectedChangeId\"^\n" +
 	"!StartSubscriptionHostMoveResponse\x129\n" +
-	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\";\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"i\n" +
 	"#FinishSubscriptionHostChangeRequest\x12\x14\n" +
-	"\x05force\x18\x01 \x01(\bR\x05force\"a\n" +
+	"\x05force\x18\x01 \x01(\bR\x05force\x12,\n" +
+	"\x12expected_change_id\x18\x02 \x01(\tR\x10expectedChangeId\"a\n" +
 	"$FinishSubscriptionHostChangeResponse\x129\n" +
-	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"%\n" +
-	"#CancelSubscriptionHostChangeRequest\"a\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"S\n" +
+	"#CancelSubscriptionHostChangeRequest\x12,\n" +
+	"\x12expected_change_id\x18\x01 \x01(\tR\x10expectedChangeId\"a\n" +
 	"$CancelSubscriptionHostChangeResponse\x129\n" +
-	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"U\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\x83\x01\n" +
 	"\x1eDisableSubscriptionHostRequest\x12\x1d\n" +
 	"\n" +
 	"public_url\x18\x01 \x01(\tR\tpublicUrl\x12\x14\n" +
-	"\x05force\x18\x02 \x01(\bR\x05force\"\\\n" +
+	"\x05force\x18\x02 \x01(\bR\x05force\x12,\n" +
+	"\x12expected_change_id\x18\x03 \x01(\tR\x10expectedChangeId\"\\\n" +
 	"\x1fDisableSubscriptionHostResponse\x129\n" +
 	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\x8c\x01\n" +
 	"\"CheckSubscriptionHostDomainRequest\x12\x17\n" +

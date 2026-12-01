@@ -136,7 +136,8 @@ func (a *Agent) syncHost(ctx context.Context, fronts map[uint16]plugin.TCPPortSh
 	}
 	a.sh.intake.SetControlCapacity(int(role.ControlCapacity))
 	if err := a.hostAgentEntry.SetServe(nodebridge.ServeConfig{EntryNodeID: a.meta.NodeID, Path: subhost.AgentPath(role.Path),
-		Roots: id.ca, Now: a.now, Peer: nodebridge.PeerFleetControl, PanelDial: a.dialHostControl}); err != nil {
+		Roots: id.ca, Now: a.now, Peer: nodebridge.PeerFleetControl, PanelDial: a.dialHostControl,
+		AuthorizeAgent: a.authorizeSubHostAgent}); err != nil {
 		a.stopHost("bad_config")
 		return
 	}

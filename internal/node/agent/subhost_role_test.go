@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 )
@@ -63,5 +64,87 @@ func TestSubHostRoleIsKeptInAgentJSON(t *testing.T) {
 	}
 	if bytes.Contains(logs.Bytes(), []byte(role.Path)) || bytes.Contains(logs.Bytes(), []byte("/secret-agent-path")) {
 		t.Fatal("the bridge path reached the log")
+	}
+}
+
+func TestSubHostMoveReceiptOnlyFromDurableAccess(t *testing.T) {
+	h := newHarness(t, harnessOpts{noStart: true})
+	a := h.a
+	now := time.Now()
+	settings := func(path, receipt string) *pb.NodeSettings {
+		return &pb.NodeSettings{
+			SubHost: &pb.SubHostRole{Names: []string{"sub.example.com"}, Path: path},
+			SubHostAccess: &pb.SubHostAccess{Domain: "sub.example.com", MoveReceipt: receipt, Hosts: []*pb.BridgeDial{
+				{EntryNodeId: "nod_active"}, {EntryNodeId: "nod_successor", Path: path},
+			}},
+		}
+	}
+	check := func(a *Agent, path, receipt string) {
+		t.Helper()
+		role, hasRole := a.hostRole()
+		if access := a.subHostAccess(); !hasRole || role.Path != path || len(access.GetHosts()) != 2 || access.GetHosts()[1].GetPath() != path {
+			t.Fatal("role and successor access were not updated together")
+		}
+		if got := a.buildBatch(t.Context(), now, now).GetSubHostMoveReceipt(); got != receipt {
+			t.Fatalf("stats receipt = %q, want %q", got, receipt)
+		}
+	}
+
+	a.applySubHost(settings("/old", "old-move"))
+	a.cfg.StateDir = filepath.Join(h.dir, "missing") // fail even when running as root
+	if a.applySubHost(settings("/new", "new-move")) {
+		t.Fatal("reported a role change that could not be saved")
+	}
+	check(a, "/old", "old-move")
+	check(h.newAgent(), "/old", "old-move")
+
+	a.cfg.StateDir = h.dir
+	a.retrySubHost() // no settings retransmission is needed
+	check(a, "/new", "new-move")
+	check(h.newAgent(), "/new", "new-move")
+
+	// A non-host can also acknowledge durable access; once the move is over the receipt must go away.
+	next := settings("/new", "new-move")
+	next.SubHost = nil
+	a.applySubHost(next)
+	if got := a.buildBatch(t.Context(), now, now).GetSubHostMoveReceipt(); got != "new-move" {
+		t.Fatalf("non-host receipt = %q, want new-move", got)
+	}
+	a.applySubHost(&pb.NodeSettings{})
+	if got := a.buildBatch(t.Context(), now, now).GetSubHostMoveReceipt(); got != "" {
+		t.Fatalf("stats still acknowledges the finished move: %q", got)
+	}
+}
+
+func TestSubHostAgentAuthorizationUsesPersistedLiveSerials(t *testing.T) {
+	dir := t.TempDir()
+	a := &Agent{cfg: Config{StateDir: dir}, log: slog.Default(), meta: Meta{NodeID: "nod_host"}}
+	now := time.Now()
+	expiry := now.Add(time.Hour).Unix()
+	first := &pb.SubHostRole{Names: []string{"sub.example.com"}, Path: "/private", ControlAgents: []*pb.SubHostAgentIdentity{
+		{NodeId: "nod_agent", Serial: "a1", ValidUntilUnix: expiry},
+		{NodeId: "nod_agent", Serial: "a2", ValidUntilUnix: expiry},
+		{NodeId: "nod_agent", Serial: "expired", ValidUntilUnix: now.Add(-time.Hour).Unix()},
+		{NodeId: "nod_agent", Serial: "no-expiry"},
+	}}
+	a.applySubHost(&pb.NodeSettings{SubHost: first})
+	saved, err := readMetaFile(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted := &Agent{meta: saved}
+	if !restarted.authorizeSubHostAgent("nod_agent", "a1") || !restarted.authorizeSubHostAgent("nod_agent", "a2") {
+		t.Fatal("the saved allowlist did not retain both active serials of one node")
+	}
+	if restarted.authorizeSubHostAgent("nod_other", "a1") || restarted.authorizeSubHostAgent("nod_agent", "expired") ||
+		restarted.authorizeSubHostAgent("nod_agent", "no-expiry") {
+		t.Fatal("admitted an identity with a different node or no active lifetime")
+	}
+	next := &pb.SubHostRole{Names: first.Names, Path: first.Path, ControlAgents: first.ControlAgents[1:2]}
+	if a.applySubHost(&pb.NodeSettings{SubHost: next}) {
+		t.Fatal("an allowlist-only change does not require replanning the front")
+	}
+	if a.authorizeSubHostAgent("nod_agent", "a1") || !a.authorizeSubHostAgent("nod_agent", "a2") {
+		t.Fatal("the live authorizer did not switch to the new allowlist")
 	}
 }

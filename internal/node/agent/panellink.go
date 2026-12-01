@@ -58,7 +58,7 @@ func (a *Agent) prevAddress() (link string, mtls bool) {
 }
 
 // applyPanelLink saves a panel-supplied next address for a link node. A fresh HelloAck request ends its session early;
-// DesiredState leaves the session running. An empty address or one sent to an mTLS node is ignored.
+// a hosted return sent in DesiredState ends it once its work is done. An empty address or one sent to an mTLS node is ignored.
 func (a *Agent) applyPanelLink(st *pb.NodeSettings) (fresh bool) {
 	raw := st.GetPanelLinkUrl()
 	if raw == "" {
@@ -101,6 +101,12 @@ func (a *Agent) applyPanelLink(st *pb.NodeSettings) (fresh bool) {
 	a.metaMu.Unlock()
 	if fresh {
 		a.log.Info("the panel sent a new link address; the next session tries it")
+		if s := a.cur.Load(); s != nil && st.GetSubHostAccess().GetReturnDirect() {
+			select {
+			case s.routeWake <- struct{}{}:
+			default:
+			}
+		}
 	}
 	return fresh
 }
@@ -250,8 +256,8 @@ func (a *Agent) confirmHealthyLink(link string) {
 // address.
 func (a *Agent) prevSession(ctx context.Context, prev, via string) error {
 	a.log.Info("the panel address does not answer; trying the previous one", "via", via)
-	if prev == "" { // mTLS fallback is attempted directly, as before.
-		return a.mtlsSessionOn(ctx, "", func() error {
+	if prev == "" {
+		return a.mtlsSession(ctx, func() error {
 			if !a.commitPrevLink(prev) {
 				return errSwitchTransport
 			}

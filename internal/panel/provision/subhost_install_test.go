@@ -364,35 +364,55 @@ func TestSubscriptionHostCancelDuringSessionEnrollLeavesTheRoleOff(t *testing.T)
 	}
 }
 
-// While the panel has a subscription host, an ordinary node enrols over the link behind it and the probe dials it.
-func TestSubscriptionHostOnOrdinaryInstallUsesTheLink(t *testing.T) {
-	manager := &e2eNodeManager{}
-	node := newInstallNode(t, manager, func(n int) int { return n })
-	st := drainStore(t)
-	rel := newDrainRelease(t, bytes.Repeat([]byte("signed-agent-"), 1000))
-	link := "wss://" + subHostTestDomain + subHostTestPrefix
-	svc := drainService(t, st, Config{SSH: node.client(), Nodes: manager, Binaries: rel.source(), WaitOnline: time.Second,
-		SubHost: &fakeSubHost{state: "on"}, LinkPrefix: subHostTestPrefix, EnrollLinkURL: func() string { return link }})
-	node.seedJob(t, st, svc)
-	drainOnce(t, svc)
-
-	if job := jobState(t, st, "prv_link"); job.State != "completed" {
-		t.Fatalf("job = %q %q", job.State, job.ErrorCode)
-	}
-	want := "/root/mistgate-node enroll --link-url '" + link + "' --ca-sha256 '" + strings.Repeat("a", 64) + "' --token-stdin --resume-key"
-	node.mu.Lock()
-	defer node.mu.Unlock()
-	if node.enroll.command != want {
-		t.Fatalf("enroll command %q, want %q", node.enroll.command, want)
-	}
-	probed := false
-	for _, c := range node.cmds {
-		if strings.Contains(c, "'"+subHostTestDomain+"'") && strings.Contains(c, "'443'") {
-			probed = true
-		}
-	}
-	if !probed {
-		t.Fatal("the probe does not dial the subscription host's 443")
+func TestOrdinarySSHInstallUsesLiveEnrollmentEndpoint(t *testing.T) {
+	for _, tc := range []struct {
+		name, panel, link, host, port, flags string
+	}{
+		{"hosted", "", "wss://" + subHostTestDomain + subHostTestPrefix, subHostTestDomain, "443",
+			"--link-url 'wss://" + subHostTestDomain + subHostTestPrefix + "'"},
+		{"return link", "", "wss://home.example.com:8443" + subHostTestPrefix, "home.example.com", "8443",
+			"--link-url 'wss://home.example.com:8443" + subHostTestPrefix + "'"},
+		{"return direct", "direct.example.com:9443", "", "direct.example.com", "9443",
+			"--panel 'direct.example.com:9443' --sni 'agent.example.com'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := &e2eNodeManager{}
+			node := newInstallNode(t, manager, func(n int) int { return n })
+			st := drainStore(t)
+			rel := newDrainRelease(t, bytes.Repeat([]byte("signed-agent-"), 1000))
+			svc := drainService(t, st, Config{SSH: node.client(), Nodes: manager, Binaries: rel.source(), WaitOnline: time.Second,
+				EnrollmentEndpoint: func() (string, string, error) { return tc.panel, tc.link, nil }})
+			svc.cfg.PanelAddr = "" // nothing configured at startup, as on a fresh panel at home
+			if _, err := svc.CheckSSH(context.Background(), connect.NewRequest(&adminv1.CheckSSHRequest{
+				Host: "node.example.com", Port: 22, Fingerprint: node.fingerprint(), Username: "root", Password: authTestPassword,
+			})); err != nil {
+				t.Fatal(err)
+			}
+			node.seedJob(t, st, svc)
+			drainOnce(t, svc)
+			if job := jobState(t, st, "prv_link"); job.State != "completed" {
+				t.Fatalf("job = %q %q", job.State, job.ErrorCode)
+			}
+			want := "/root/mistgate-node enroll " + tc.flags + " --ca-sha256 '" + strings.Repeat("a", 64) + "' --token-stdin --resume-key"
+			node.mu.Lock()
+			defer node.mu.Unlock()
+			if node.enroll.command != want {
+				t.Fatalf("enroll command %q, want %q", node.enroll.command, want)
+			}
+			probes := 0
+			for _, cmd := range node.cmds {
+				if !strings.Contains(cmd, "panel_reachable=%s") {
+					continue
+				}
+				probes++
+				if !strings.Contains(cmd, "getent ahostsv4 '"+tc.host+"'") || !strings.Contains(cmd, "\"$probe_addr\" '"+tc.port+"'") {
+					t.Errorf("probe %d did not dial %s:%s", probes, tc.host, tc.port)
+				}
+			}
+			if probes != 2 {
+				t.Errorf("saw %d probes, want one at CheckSSH and one at install", probes)
+			}
+		})
 	}
 }
 

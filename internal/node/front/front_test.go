@@ -765,3 +765,20 @@ func TestDivertGoesToTheDefault(t *testing.T) {
 		t.Fatalf("stats %+v", s)
 	}
 }
+
+func TestTryDivertDoesNotWaitForDefaultRoute(t *testing.T) {
+	r := newRig(t, func(f *Front) { f.routeWait = 30 * time.Second }, nil)
+	c, peer := net.Pipe()
+	defer c.Close()
+	defer peer.Close()
+	result := make(chan bool, 1)
+	go func() { result <- r.f.TryDivert(c) }()
+	select {
+	case ok := <-result:
+		if ok {
+			t.Fatal("TryDivert transferred the connection with nobody accepting")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("TryDivert waited for the default route")
+	}
+}

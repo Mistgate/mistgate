@@ -975,14 +975,15 @@ func uploadBinary(ctx context.Context, conn *Connection, binary io.Reader, size 
 	return nil
 }
 
-// enrollCommand registers the node with the one-time token (sent on stdin, never in the command line): over the panel's
-// public link when the panel has one (the edge edition, whose agents have no mTLS endpoint to dial), else over mTLS.
+// enrollCommand registers the node with the one-time token (sent on stdin, never in the command line):
+// over the signed link when selected, else over mTLS.
 func enrollCommand(cfg Config, caFingerprint string) string {
 	command := "/root/mistgate-node enroll "
-	if link := cfg.enrollLink(); link != "" {
+	panelAddr, link := cfg.enrollmentEndpoint()
+	if link != "" {
 		command += "--link-url " + shellQuote(link)
 	} else {
-		command += "--panel " + shellQuote(cfg.PanelAddr) + " --sni " + shellQuote(cfg.AgentSNI)
+		command += "--panel " + shellQuote(panelAddr) + " --sni " + shellQuote(cfg.AgentSNI)
 	}
 	return command + " --ca-sha256 " + shellQuote(caFingerprint) + " --token-stdin --resume-key"
 }

@@ -80,6 +80,8 @@ export const en = {
     "Refused",
   "sp.stat.down":
     "Service down",
+  "sp.stat.diverted":
+    "Diverted",
   "sp.stat.timeouts":
     "Silent 10 s",
   "sp.stat.evicted":
@@ -87,11 +89,13 @@ export const en = {
   "sp.hint.accepted":
     "Connections the front took since the agent started",
   "sp.hint.default":
-    "Visitors with no name, an unknown one, not TLS or a broken hello: sent to the default service",
+    "Connections directed to the default service, including when the named service was down or handed them back",
   "sp.hint.refused":
     "Closed because the service did not take the connection in time",
   "sp.hint.down":
     "The name was a service that was not running: the visitor went to the default service instead",
+  "sp.hint.diverted":
+    "The named service could not serve the connection and sent it to the default service instead",
   "sp.hint.timeouts":
     "Said nothing for 10 seconds and were closed",
   "sp.hint.evicted":
@@ -197,6 +201,8 @@ export const ru: typeof en = {
     "Отказано",
   "sp.stat.down":
     "Сервис лежал",
+  "sp.stat.diverted":
+    "Перенаправлено",
   "sp.stat.timeouts":
     "Молчали 10 с",
   "sp.stat.evicted":
@@ -204,11 +210,13 @@ export const ru: typeof en = {
   "sp.hint.accepted":
     "Соединений, которые фронт принял с запуска агента",
   "sp.hint.default":
-    "Пришедшие без имени, с неизвестным именем, не по TLS или с битым hello: ушли сервису по умолчанию",
+    "Соединения, направленные сервису по умолчанию, в том числе когда запрошенный сервис не работал или вернул соединение",
   "sp.hint.refused":
     "Закрыты, потому что сервис не принял соединение вовремя",
   "sp.hint.down":
     "Имя принадлежало сервису, который не работал: посетитель ушёл сервису по умолчанию",
+  "sp.hint.diverted":
+    "Запрошенный сервис не смог обслужить соединение и передал его сервису по умолчанию",
   "sp.hint.timeouts":
     "Молчали 10 секунд и были закрыты",
   "sp.hint.evicted":
@@ -311,6 +319,8 @@ export const zh: typeof en = {
     "已拒绝",
   "sp.stat.down":
     "服务不可用",
+  "sp.stat.diverted":
+    "已转交",
   "sp.stat.timeouts":
     "沉默 10 秒",
   "sp.stat.evicted":
@@ -318,11 +328,13 @@ export const zh: typeof en = {
   "sp.hint.accepted":
     "自代理启动以来前端接受的连接",
   "sp.hint.default":
-    "未带名称、名称未知、不是 TLS 或 hello 损坏的访问者：交给默认服务",
+    "转给默认服务的连接，包括指定服务未运行或退回连接的情况",
   "sp.hint.refused":
     "因服务未及时接收而关闭的连接",
   "sp.hint.down":
     "该名称的服务未运行：访问者被转给了默认服务",
+  "sp.hint.diverted":
+    "指定的服务无法处理连接，因此将连接转给了默认服务",
   "sp.hint.timeouts":
     "10 秒内没有任何数据而被关闭",
   "sp.hint.evicted":
@@ -426,6 +438,8 @@ export const fa: typeof en = {
     "ردشده",
   "sp.stat.down":
     "سرویس از کار افتاده",
+  "sp.stat.diverted":
+    "هدایت‌شده",
   "sp.stat.timeouts":
     "۱۰ ثانیه ساکت",
   "sp.stat.evicted":
@@ -433,11 +447,13 @@ export const fa: typeof en = {
   "sp.hint.accepted":
     "اتصال‌هایی که فرانت از زمان راه‌اندازی عامل پذیرفته",
   "sp.hint.default":
-    "بدون نام، با نام ناشناخته، غیر TLS یا hello خراب: به سرویس پیش‌فرض رفته‌اند",
+    "اتصال‌های هدایت‌شده به سرویس پیش‌فرض، از جمله وقتی سرویس درخواستی از کار افتاده یا اتصال را برگردانده است",
   "sp.hint.refused":
     "بسته‌شده چون سرویس اتصال را به‌موقع نپذیرفت",
   "sp.hint.down":
     "نام متعلق به سرویسی بود که اجرا نمی‌شد: بازدیدکننده به سرویس پیش‌فرض رفت",
+  "sp.hint.diverted":
+    "سرویس درخواستی نتوانست به اتصال پاسخ دهد و آن را به سرویس پیش‌فرض فرستاد",
   "sp.hint.timeouts":
     "۱۰ ثانیه چیزی نگفتند و بسته شدند",
   "sp.hint.evicted":
@@ -542,6 +558,8 @@ export const tr: typeof en = {
     "Reddedilen",
   "sp.stat.down":
     "Hizmet çalışmıyordu",
+  "sp.stat.diverted":
+    "Yönlendirilen",
   "sp.stat.timeouts":
     "10 sn sessiz",
   "sp.stat.evicted":
@@ -549,11 +567,13 @@ export const tr: typeof en = {
   "sp.hint.accepted":
     "Ajan başladığından beri ön ucun kabul ettiği bağlantılar",
   "sp.hint.default":
-    "Adsız, bilinmeyen adlı, TLS olmayan ya da bozuk hello’lu ziyaretçiler: varsayılan hizmete gitti",
+    "İstenen hizmet çalışmadığında veya bağlantıyı geri verdiğinde yönlendirilenler dahil, varsayılan hizmete giden bağlantılar",
   "sp.hint.refused":
     "Hizmet bağlantıyı zamanında almadığı için kapatılanlar",
   "sp.hint.down":
     "Ad çalışmayan bir hizmete aitti: ziyaretçi varsayılan hizmete gitti",
+  "sp.hint.diverted":
+    "İstenen hizmet bağlantıya yanıt veremediği için onu varsayılan hizmete gönderdi",
   "sp.hint.timeouts":
     "10 saniye hiçbir şey söylemedi ve kapatıldı",
   "sp.hint.evicted":

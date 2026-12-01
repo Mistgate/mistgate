@@ -34,7 +34,7 @@ type Limits struct {
 	// (about 75% of the class), so that a prober cannot make the host switch a name to the site with a few dozen
 	// connections. 0 = they always apply.
 	SoftFrom int
-	// QueueWait: a connection over a limit waits up to this long for a place before it goes to the site. 0 = it goes at once.
+	// QueueWait: up to maxSubQueued over-limit connections can wait this long (at most two seconds).
 	QueueWait time.Duration
 	SubIdle   time.Duration
 	LinkIdle  time.Duration // agents ping every 20 s
@@ -44,6 +44,7 @@ const (
 	totalCapacity   = 400
 	minControlSlots = 16
 	maxControlSlots = 256
+	maxSubQueued    = 32
 )
 
 // ControlCapacity budgets one session per agent plus space for reconnects and enrollment.
@@ -65,7 +66,7 @@ type Entry interface {
 
 // Front is what the intake needs of the front (*front.Front).
 type Front interface {
-	Divert(conn net.Conn) bool
+	TryDivert(conn net.Conn) bool
 	SetDown(id string, down bool)
 }
 
@@ -90,6 +91,7 @@ type Intake struct {
 	mu        sync.Mutex
 	limits    Limits
 	sub, link int
+	queued    int
 	perSource map[netip.Addr]int // by source key (sourceKey)
 	perNet    map[netip.Addr]int // subscriptions by network key (networkKey)
 	freed     chan struct{}      // closed (and replaced) when a place frees: the connections queued over a limit look again
@@ -150,14 +152,9 @@ func (in *Intake) Serve(ln net.Listener) {
 			}
 			continue
 		}
-		if !in.track() {
-			_ = conn.Close()
+		if !in.accept(conn) {
 			return
 		}
-		go func() {
-			defer in.wg.Done()
-			in.handle(conn)
-		}()
 	}
 }
 
@@ -217,17 +214,43 @@ func (in *Intake) Stats() Stats {
 		Diverted: in.diverted.Load(), RefusedPerSource: in.refusedPerSource.Load()}
 }
 
-func (in *Intake) handle(conn net.Conn) {
+// accept reserves a carry or queue slot before starting a worker. Overflow goes to the site without waiting.
+func (in *Intake) accept(conn net.Conn) bool {
 	addr := remoteAddrPort(conn)
-	release, perSource := in.admitWait(addr)
-	if release == nil {
-		if perSource {
-			in.refusedPerSource.Add(1)
-		}
-		in.divert(conn)
-		return
+	key, network := sourceKey(addr.Addr()), networkKey(addr.Addr())
+	in.mu.Lock()
+	if in.closed {
+		in.mu.Unlock()
+		_ = conn.Close()
+		return false
 	}
-	defer release()
+	ok, perSource := in.admit(key, network)
+	var deadline time.Time
+	freed := in.freed
+	if !ok {
+		wait := min(in.limits.QueueWait, 2*time.Second)
+		if wait <= 0 || in.queued >= maxSubQueued {
+			in.mu.Unlock()
+			in.refuse(conn, perSource)
+			return true
+		}
+		in.queued++
+		deadline = time.Now().Add(wait)
+	}
+	in.wg.Add(1)
+	in.mu.Unlock()
+	go func() {
+		defer in.wg.Done()
+		if !ok && !in.await(conn, key, network, freed, deadline, perSource) {
+			return
+		}
+		defer in.leave(key, network)
+		in.handle(conn, addr)
+	}()
+	return true
+}
+
+func (in *Intake) handle(conn net.Conn, addr netip.AddrPort) {
 	if !in.public.Connected(bridge.PanelPeerID) {
 		in.divert(conn)
 		return
@@ -241,64 +264,78 @@ func (in *Intake) handle(conn net.Conn) {
 	}
 }
 
-// divert sends conn to the node's site; with no site to send it to it is closed.
+func (in *Intake) refuse(conn net.Conn, perSource bool) {
+	if perSource {
+		in.refusedPerSource.Add(1)
+	}
+	in.divert(conn)
+}
+
+// divert sends conn to the node's site; with no site ready to take it, it is closed.
 func (in *Intake) divert(conn net.Conn) {
 	in.diverted.Add(1)
-	if in.ctx.Err() != nil || !in.front.Divert(conn) {
+	if in.ctx.Err() != nil || !in.front.TryDivert(conn) {
 		_ = conn.Close()
 	}
 }
 
-// admitWait is admit, waiting up to QueueWait for a place when a limit is reached: a short burst over a limit is carried, not
-// sent to the site, so the switch of a name to the site cannot be had for a few connections more.
-func (in *Intake) admitWait(addr netip.AddrPort) (release func(), perSource bool) {
-	var deadline <-chan time.Time
+// await trades the queue slot for a carry slot, or diverts the connection before releasing the queue slot.
+func (in *Intake) await(conn net.Conn, key, network netip.Addr, freed <-chan struct{}, deadline time.Time, perSource bool) bool {
+	t := time.NewTimer(time.Until(deadline))
+	defer t.Stop()
+wait:
 	for {
-		var freed chan struct{}
-		var wait time.Duration
-		release, perSource, freed, wait = in.admit(addr)
-		if release != nil || wait <= 0 {
-			return release, perSource
-		}
-		if deadline == nil {
-			t := time.NewTimer(wait)
-			defer t.Stop()
-			deadline = t.C
-		}
 		select {
 		case <-freed:
-		case <-deadline:
-			return nil, perSource
+			in.mu.Lock()
+			if in.closed || !time.Now().Before(deadline) {
+				in.mu.Unlock()
+				break wait
+			}
+			ok, limitedBySource := in.admit(key, network)
+			if ok {
+				in.queued--
+				in.mu.Unlock()
+				return true
+			}
+			perSource, freed = limitedBySource, in.freed
+			in.mu.Unlock()
+		case <-t.C:
+			break wait
 		case <-in.ctx.Done():
-			return nil, perSource
+			break wait
 		}
 	}
+	in.refuse(conn, perSource)
+	in.mu.Lock()
+	in.queued--
+	in.mu.Unlock()
+	return false
 }
 
-// admit counts a subscription in by source and network; release is nil when a limit is reached (perSource:
-// the source's or network's), with the channel that says a place freed and how long to wait for one.
-func (in *Intake) admit(addr netip.AddrPort) (release func(), perSource bool, freed chan struct{}, wait time.Duration) {
-	in.mu.Lock()
-	defer in.mu.Unlock()
-	key, network := sourceKey(addr.Addr()), networkKey(addr.Addr())
+// admit counts a subscription in by source and network unless a limit has been reached. in.mu is held.
+func (in *Intake) admit(key, network netip.Addr) (ok, perSource bool) {
 	l := in.limits
 	// the subscriptions' per-source and per-network caps only once the class is mostly taken (SoftFrom)
 	soft := in.sub >= l.SoftFrom
 	switch {
 	case in.sub >= l.Subscriptions:
-		return nil, false, in.freed, l.QueueWait
+		return false, false
 	case soft && in.perSource[key] >= l.SubPerSource,
 		soft && l.SubPerNetwork > 0 && in.perNet[network] >= l.SubPerNetwork:
-		return nil, true, in.freed, l.QueueWait
+		return false, true
 	}
 	in.perSource[key]++
 	in.sub++
 	in.perNet[network]++
-	return func() { in.leave(key, network) }, false, nil, 0
+	return true, false
 }
 
 // wake tells the queued connections a place freed. in.mu is held.
 func (in *Intake) wake() {
+	if in.queued == 0 {
+		return
+	}
 	close(in.freed)
 	in.freed = make(chan struct{})
 }

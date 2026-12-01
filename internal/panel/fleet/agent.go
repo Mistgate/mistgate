@@ -43,7 +43,10 @@ type logSub struct {
 type session struct {
 	f          *Fleet
 	nodeID     string
+	endpoint   string // signed-link authority; empty for mTLS
+	tunneled   bool
 	owner      uint64
+	instanceID string
 	ctx        context.Context
 	cancel     context.CancelCauseFunc
 	done       chan struct{} // closed when the Connect handler returns
@@ -343,9 +346,6 @@ func (a agentService) Connect(ctx context.Context, stream *connect.BidiStream[ag
 	}
 	pc, _ := peerCertFrom(ctx)
 	owner, ownerCtx := a.f.claimOwner(id, ctx)
-	if host := agentlink.TunnelHost(ctx); host != "" {
-		defer a.f.noteLinkHost(id, host)()
-	}
 	return a.runSession(ownerCtx, id, pc, owner, connectSessionStream{ctx: ownerCtx, stream: stream})
 }
 
@@ -451,9 +451,11 @@ func (a agentService) runSession(ctx context.Context, id string, pc peerCert, ow
 	}
 
 	s := &session{f: f, nodeID: id, owner: owner, ctx: sctx, cancel: cancel,
+		endpoint: sessionAudience(ctx), tunneled: agentlink.TunnelHost(ctx) != "",
 		done: make(chan struct{}), out: make(chan *agentv1.ConnectResponse, outQueue),
-		replies: map[string]chan *agentv1.ConnectRequest{},
-		logs:    map[string]*logSub{}, core: core, coreState: state, alarmTimer: alarmTimer}
+		instanceID: state.InstanceID,
+		replies:    map[string]chan *agentv1.ConnectRequest{},
+		logs:       map[string]*logSub{}, core: core, coreState: state, alarmTimer: alarmTimer}
 	s.coreMu.Lock()
 	if !f.register(s) {
 		s.coreMu.Unlock()
@@ -544,6 +546,9 @@ func (a agentService) runSession(ctx context.Context, id string, pc peerCert, ow
 			}
 			if tr.Close != nil {
 				return sessionCloseError(tr.Close)
+			}
+			if s.endpoint == "" && m.GetCommandResult() != nil {
+				f.deliverHostedUpdateResult(s, m)
 			}
 		}
 	}
@@ -888,6 +893,9 @@ func (f *Fleet) askFrame(ctx context.Context, nodeID, id string, frame *agentv1.
 	s := f.session(nodeID)
 	if s == nil {
 		return nil, requestOfflineError(frame)
+	}
+	if s.tunneled && s.endpoint == "" && frame.GetUpdateAgent() != nil {
+		return f.askHostedUpdate(ctx, s, id, wait, frame)
 	}
 	return s.ask(ctx, id, wait, frame)
 }

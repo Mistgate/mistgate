@@ -58,7 +58,7 @@ type Remote interface {
 type Config struct {
 	// AgentSNI is the secret server name of the agent endpoint (e.g. "q3m8x2kd7w.invalid"). Required.
 	AgentSNI string
-	// PanelAddr is the host:port agents dial; it goes into the install command. Required for CreateEnrollment.
+	// PanelAddr overrides the host:port agents dial for direct mTLS. Empty derives it from the current public URL.
 	PanelAddr string
 	// LinkURL is the base link-only agents are given (wss://host/<secret-prefix>/): the install command of an edge panel
 	// (Remote set) carries it instead of PanelAddr and the agent SNI. Empty = no link install command.
@@ -136,6 +136,7 @@ type Fleet struct {
 	panelID              panelIdentity                  // panel_identity.go
 	subHostRouting       atomic.Pointer[subHostRouting] // SetSubHostSettings
 	sub                  subHostHooks                   // subhost.go
+	returnEnrollment     atomic.Bool                    // SetReturnEnrollment
 	networkMode          atomic.Uint32
 	networkOperator      func(string, uint32) string // optional test seam; production uses health.NetworkOperator
 	networkTableOverride networkTableReader          // optional test seam for names that need output cleaning
@@ -148,16 +149,17 @@ type Fleet struct {
 
 	mu                     sync.Mutex
 	statsBudgetMapMu       sync.Mutex
-	statsBudgets           map[string]*statsBudgetEntry // node id -> panel-time traffic budget, retained across sessions
-	health                 Health                       // set by SetHealth (health.go); guarded by mu
-	upd                    Updates                      // set by SetUpdates (update.go); guarded by mu
-	warp                   Warp                         // set by SetWarp (l3.go); guarded by mu
-	sessions               map[string]*session          // node id -> the one live agent session
-	own                    ownGap                       // frames the panel itself heard: tells a silence of the panel from a blip of a node (own_gap.go)
-	owners                 map[string]sessionOwner      // authenticated streams claim a generation before Hello
-	stuck                  map[string]stuckSeq          // node id -> the stats batch the database refused last (statsguard.go)
-	liveProjectionWarnings sync.Map                     // node id -> struct{}; avoids repeating oversized projection warnings
-	sentSizeWarnings       sync.Map                     // node id -> struct{}; the same for the node_sent digest
+	statsBudgets           map[string]*statsBudgetEntry         // node id -> panel-time traffic budget, retained across sessions
+	health                 Health                               // set by SetHealth (health.go); guarded by mu
+	upd                    Updates                              // set by SetUpdates (update.go); guarded by mu
+	hostedUpdates          map[hostedUpdateKey]hostedUpdateWait // in-flight VPS updates; guarded by mu
+	warp                   Warp                                 // set by SetWarp (l3.go); guarded by mu
+	sessions               map[string]*session                  // node id -> the one live agent session
+	own                    ownGap                               // frames the panel itself heard: tells a silence of the panel from a blip of a node (own_gap.go)
+	owners                 map[string]sessionOwner              // authenticated streams claim a generation before Hello
+	stuck                  map[string]stuckSeq                  // node id -> the stats batch the database refused last (statsguard.go)
+	liveProjectionWarnings sync.Map                             // node id -> struct{}; avoids repeating oversized projection warnings
+	sentSizeWarnings       sync.Map                             // node id -> struct{}; the same for the node_sent digest
 
 	kick                 chan struct{}
 	pokeMu               sync.Mutex

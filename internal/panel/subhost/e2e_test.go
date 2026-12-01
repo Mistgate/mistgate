@@ -87,8 +87,9 @@ func (c e2eCA) leaf(t *testing.T, name, uri string) tls.Certificate {
 // the CA.
 type e2eFleet struct {
 	*fakeFleet
-	panel tls.Certificate
-	pin   string
+	panel  tls.Certificate
+	pin    string
+	public bool
 }
 
 func (f *e2eFleet) PanelIdentity(time.Time) ([]byte, *ecdsa.PrivateKey, error) {
@@ -96,6 +97,9 @@ func (f *e2eFleet) PanelIdentity(time.Time) ([]byte, *ecdsa.PrivateKey, error) {
 }
 
 func (f *e2eFleet) SubHostTarget(context.Context, string, string, string) (string, string, string, bool, bool) {
+	if f.public {
+		return "127.0.0.1", e2eSite, "", true, true
+	}
 	return "127.0.0.1", e2eSite, f.pin, false, true
 }
 
@@ -108,7 +112,7 @@ type e2eHost struct {
 	intake  *nodesubhost.Intake
 }
 
-func newE2EHost(t *testing.T, ln net.Listener, ca e2eCA, site tls.Certificate, nodeID, path string) *e2eHost {
+func newE2EHost(t *testing.T, ln net.Listener, ca e2eCA, site tls.Certificate, nodeID, path, agentID, serial string) *e2eHost {
 	t.Helper()
 	h := &e2eHost{addr: ln.Addr().String(), front: front.New(ln, nil), public: bridge.NewEntry(), control: bridge.NewEntry()}
 	agent := bridge.NewEntry()
@@ -130,7 +134,8 @@ func newE2EHost(t *testing.T, ln net.Listener, ca e2eCA, site tls.Certificate, n
 		t.Fatal(err)
 	}
 	if err := agent.SetServe(bridge.ServeConfig{EntryNodeID: nodeID, Path: nodesubhost.AgentPath(path),
-		Roots: ca.pool, Peer: bridge.PeerFleetControl, PanelDial: h.intake.DialLink}); err != nil {
+		Roots: ca.pool, Peer: bridge.PeerFleetControl, PanelDial: h.intake.DialLink,
+		AuthorizeAgent: func(id, certSerial string) bool { return id == agentID && certSerial == serial }}); err != nil {
 		t.Fatal(err)
 	}
 	siteHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "node site") })
@@ -245,7 +250,28 @@ func TestSubscriptionHostEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := e.state().Path
-	host := newE2EHost(t, hostListener, ca, site, a, path)
+	wrong := e.state()
+	wrong.Path = newPath()
+	svc.mu.Lock()
+	svc.syncDials(wrong)
+	svc.mu.Unlock()
+	host := newE2EHost(t, hostListener, ca, site, a, path, agentID, agentCert.Leaf.SerialNumber.Text(16))
+	// Normal site responses over working TLS and HTTP/2 are not admitted pairs.
+	waitUntil(t, "both pools receive normal site responses", func() bool {
+		for _, pool := range []*bridge.Dialer{svc.tun.dialer, svc.tun.control} {
+			states := pool.States()
+			if len(states) != 1 || states[0].Error != "stream" {
+				return false
+			}
+			if states[0].Conns != 0 {
+				t.Fatalf("pool with the wrong path became usable: %+v", states)
+			}
+		}
+		return true
+	})
+	svc.mu.Lock()
+	svc.syncDials(e.state())
+	svc.mu.Unlock()
 	connected := func() bool {
 		return svc.bridgeUp(a) && host.public.Connected(bridge.PanelPeerID) && host.control.Connected(bridge.PanelPeerID)
 	}
@@ -305,6 +331,18 @@ func TestSubscriptionHostEndToEnd(t *testing.T) {
 	if err != nil || g.Msg.Host.Ready || strings.Join(g.Msg.Host.NotReady, ",") != notReadySiteCert || len(g.Msg.Host.Bridges) != 1 || !g.Msg.Host.Bridges[0].Up {
 		t.Fatalf("view: %v %v", g.Msg.GetHost(), err)
 	}
+
+	// Hearing that the host has a public certificate does not make the already connected,
+	// pinned pools suitable for cutover. Wait for the publicly verified pools to connect.
+	fl.public = true
+	g, err = (rpc{svc}).GetSubscriptionHost(e.ctx, connect.NewRequest(&subhostv1.GetSubscriptionHostRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.Msg.Host.Ready || strings.Join(g.Msg.Host.NotReady, ",") != notReadyBridge {
+		t.Fatalf("view while awaiting publicly verified pairs: %v", g.Msg.Host)
+	}
+	fl.public = false
 
 	// The panel goes away: the subdomain is the node's site at once, never a reset.
 	svc.Close()

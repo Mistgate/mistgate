@@ -120,12 +120,14 @@ describe("Settings → Domains → subscription host", () => {
     withState(SubscriptionHostState.ON, {
       domain: "sub.example.com", nodeId: "nod_a", notReady: ["bridge", "panel_cert"],
       bridges: [{ nodeId: "nod_a", up: false, sinceUnix: 0, downReason: "pin_mismatch" }],
+      lackingLink: [{ nodeId: "nod_c", name: "fi1" }],
     });
     await mount();
     expect(text()).toContain(en["set.domains.subHost.readyNo"]);
     const steps = [...document.querySelectorAll('[data-testid="subhost-steps"] li')];
     expect(steps.map((li) => li.hasAttribute("data-done"))).toEqual([true, true, true, false, false, true]);
     expect(text()).toContain(en["set.domains.subHost.bridge.pin_mismatch"]);
+    expect(text()).toContain(en["set.domains.subHost.updateAgent"].replace("{node}", "fi1"));
     expect(text()).not.toContain(en["set.domains.subHost.via"]);
   });
 
@@ -141,10 +143,12 @@ describe("Settings → Domains → subscription host", () => {
   });
 
   it("moving: both nodes, the record to change and where it points now", async () => {
-    withState(SubscriptionHostState.MOVING, { domain: "sub.example.com", nodeId: "nod_a", nextNodeId: "nod_b" });
+    withState(SubscriptionHostState.MOVING, { domain: "sub.example.com", nodeId: "nod_a", nextNodeId: "nod_b", pending: [{ nodeId: "nod_c", name: "fi1" }] });
     await mount();
     expect(text()).toContain(en["set.domains.subHost.moving"].replace("{from}", "de1").replace("{to}", "nl1"));
     expect(text()).toContain("198.51.100.9");
+    expect(text()).toContain(en["set.domains.subHost.pendingMove"]);
+    expect(text()).toContain("fi1");
     expect(subHost.checkSubscriptionHostDomain).toHaveBeenCalledWith({ nodeId: "nod_b", domain: "sub.example.com" });
     expect(button(en["set.domains.subHost.finish"])).toBeDefined();
     expect(button(en["set.domains.subHost.cancel"])).toBeDefined();

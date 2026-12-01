@@ -151,9 +151,9 @@ type Rate struct {
 	Burst     int
 }
 
-// Limits are the request limits per client network (IPv4 address, IPv6 /64). Over the limit a request is
-// answered with a 429 that looks like a web server's own, with Retry-After. A long-lived stream counts
-// once, when it is opened.
+// Limits are per client network (IPv4 address, IPv6 /64), per node for tunneled mTLS, or per control
+// tunnel connection before a signed-link proof. Over the limit a request gets a 429 with Retry-After.
+// A long-lived stream counts once, when it is opened.
 type Limits struct {
 	Public Rate // decoy site, robots.txt and the public mounts (subscriptions)
 	Admin  Rate // the admin UI and API, whichever way it is reached
@@ -161,6 +161,8 @@ type Limits struct {
 	// MaxKeys bounds the clients tracked per limit (memory); the least recently seen is forgotten first.
 	MaxKeys int
 }
+
+var defaultAgentRate = Rate{PerSecond: 5, Burst: 30}
 
 // limiter builds the limiter for r, or for def when r is the zero value.
 func (l Limits) limiter(r, def Rate) *ratelimit.Limiter {
@@ -205,7 +207,7 @@ type Server struct {
 	hostAdmin   http.Handler // prefix "/"
 	prefixAdmin http.Handler // with AdminPrefix stripped
 
-	pubLim, adminLim, agentLim *ratelimit.Limiter
+	pubLim, adminLim, agentLim, tunnelAgentLim *ratelimit.Limiter
 }
 
 // withPublicContext adds both public-listener values before cloning the request once.
@@ -374,7 +376,10 @@ func newServer(cfg Config, st *store.Store, clientIP func(*http.Request) netip.A
 	s := &Server{cfg: cfg, st: st, decoy: newDecoy(cfg.DecoyDir, cfg.Log, st), dist: cfg.Dist, clientIP: clientIP, withIP: withIP}
 	s.pubLim = cfg.Limits.limiter(cfg.Limits.Public, Rate{PerSecond: 10, Burst: 60})
 	s.adminLim = cfg.Limits.limiter(cfg.Limits.Admin, Rate{PerSecond: 30, Burst: 200}) // a page load and its polling
-	s.agentLim = cfg.Limits.limiter(cfg.Limits.Agent, Rate{PerSecond: 5, Burst: 30})
+	s.agentLim = cfg.Limits.limiter(cfg.Limits.Agent, defaultAgentRate)
+	if cfg.PublicTunnel != nil {
+		s.tunnelAgentLim = cfg.Limits.limiter(cfg.Limits.Agent, defaultAgentRate)
+	}
 	if s.dist == nil {
 		s.dist = web.Dist()
 	}
@@ -461,7 +466,23 @@ func (s *Server) agentRequest(r *http.Request) bool {
 // (security review F2). The certificate is verified by crypto/tls and the fleet's VerifyConnection
 // before any request is served on the connection.
 func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request) {
-	if !s.allow(s.agentLim, w, r) {
+	if agentlink.TunnelHost(r.Context()) != "" {
+		// The fleet's VerifyConnection has already matched the verified leaf's sole URI SAN
+		// to an issued, active node. The node name stays the same across certificate renewals.
+		uris := r.TLS.VerifiedChains[0][0].URIs
+		if len(uris) != 1 {
+			s.decoy.notFound(w, r)
+			return
+		}
+		nodeID := strings.TrimPrefix(uris[0].Path, "/")
+		if nodeID == "" {
+			s.decoy.notFound(w, r)
+			return
+		}
+		if !s.allowKey(s.tunnelAgentLim, nodeID, w, r) {
+			return
+		}
+	} else if !s.allow(s.agentLim, w, r) {
 		return
 	}
 	if agentStream(r) {
@@ -483,7 +504,11 @@ func agentStream(r *http.Request) bool {
 
 // allow takes a token of l for the client of r; when there is none it writes the 429 and returns false.
 func (s *Server) allow(l *ratelimit.Limiter, w http.ResponseWriter, r *http.Request) bool {
-	ok, retry := l.Allow(auth.SourceKey(s.clientIP(r)))
+	return s.allowKey(l, auth.SourceKey(s.clientIP(r)), w, r)
+}
+
+func (s *Server) allowKey(l *ratelimit.Limiter, key string, w http.ResponseWriter, r *http.Request) bool {
+	ok, retry := l.Allow(key)
 	if !ok {
 		s.decoy.tooMany(w, r, retry)
 	}
@@ -498,17 +523,22 @@ func (s *Server) Public() http.Handler {
 		r = s.withPublicContext(r) // auth.ClientIPFrom for the mounts and the agent endpoint
 		// Admin is never available through a subscription host. An agent must
 		// prove its identity both to the host and on the end-to-end TLS connection.
-		host, tunneled := r.Context().Value(tunnelConnKey{}).(string)
-		if (!tunneled || host != "" && r.TLS != nil && len(r.TLS.VerifiedChains) > 0) && s.agentRequest(r) {
+		tunnel, tunneled := r.Context().Value(tunnelConnKey{}).(tunnelConn)
+		if (!tunneled || tunnel.host != "" && r.TLS != nil && len(r.TLS.VerifiedChains) > 0) && s.agentRequest(r) {
 			if tunneled {
-				r = r.WithContext(agentlink.WithTunnelHost(r.Context(), host))
+				r = r.WithContext(agentlink.WithTunnelHost(r.Context(), tunnel.host))
 			}
 			s.serveAgent(w, r) // its own limit
 			return
 		}
 		canonical := canonicalPath(r)
 		if canonical && s.agentLinkRequest(r) {
-			if !s.allow(s.agentLim, w, r) {
+			if tunnel.linkLim != nil &&
+				strings.TrimPrefix(r.URL.Path, strings.TrimSuffix(s.cfg.AgentLinkPrefix, "/")) != agentv1connect.EnrollmentServiceEnrollProcedure {
+				if !s.allowKey(tunnel.linkLim, "", w, r) {
+					return
+				}
+			} else if !s.allow(s.agentLim, w, r) {
 				return
 			}
 			if isWebSocketUpgrade(r) {
@@ -753,7 +783,7 @@ func (s *Server) Serve(ctx context.Context, o ServeOptions) error {
 	errc := make(chan error, len(ls)+1)
 	if s.cfg.PublicTunnel != nil && s.cfg.PublicTunnelTLS != nil {
 		srv := mk("", s.Public(), s.tunnelTLS())
-		srv.ConnContext = tunnelConnContext
+		srv.ConnContext = s.tunnelConnContext
 		stopped := make(chan struct{})
 		go func() {
 			if s.cfg.PublicTunnelReady != nil {
@@ -809,11 +839,24 @@ func (s *Server) Serve(ctx context.Context, o ServeOptions) error {
 	return first
 }
 
-// tunnelConnKey is set on every tunnel connection; its value is the subscription domain on the agent lane, empty otherwise.
+// tunnelConnKey distinguishes the public tunnel from the direct listener, including the anonymous lane.
 type tunnelConnKey struct{}
 
-func tunnelConnContext(ctx context.Context, c net.Conn) context.Context {
-	return context.WithValue(ctx, tunnelConnKey{}, tunnelAgentHost(c.(*tls.Conn).NetConn()))
+type tunnelConn struct {
+	host    string // the subscription domain on the agent lane, empty on the anonymous lane
+	linkLim *ratelimit.Limiter
+}
+
+func (s *Server) tunnelConnContext(ctx context.Context, c net.Conn) context.Context {
+	tunnel := tunnelConn{host: tunnelAgentHost(c.(*tls.Conn).NetConn())}
+	if tunnel.host != "" {
+		// The control bridge authenticates the caller and caps concurrent connections.
+		// Until the panel verifies a signed-link proof, a path or header cannot name its
+		// node for rate limiting. Bound HTTP requests per control-lane connection instead.
+		// Bootstrap stays on the IP budget and still requires its one-time token.
+		tunnel.linkLim = (Limits{MaxKeys: 1}).limiter(s.cfg.Limits.Agent, defaultAgentRate)
+	}
+	return context.WithValue(ctx, tunnelConnKey{}, tunnel)
 }
 
 func tunnelAgentHost(c net.Conn) string {

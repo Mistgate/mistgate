@@ -31,7 +31,7 @@ describe("the DNS record of a name", () => {
 });
 
 describe("the shared ports of a node", () => {
-  const snap = { port: 443, defaultInboundId: "a", accepted: 10, routes: [{ inboundId: "a", delivered: 6 }, { inboundId: "b", delivered: 4 }], defaultNoSni: 0, defaultUnknownName: 0, defaultNotTls: 0, defaultBadHello: 0, defaultHelloTooLarge: 0, defaultRouteDown: 0, timeouts: 0, evicted: 0, refused: 0, noRoute: 0, unknownNames: [], bindError: "" };
+  const snap = { port: 443, defaultInboundId: "a", accepted: 10, routes: [{ inboundId: "a", delivered: 6 }, { inboundId: "b", delivered: 4 }], defaultNoSni: 0, defaultUnknownName: 0, defaultNotTls: 0, defaultBadHello: 0, defaultHelloTooLarge: 0, defaultRouteDown: 0, diverted: 0, timeouts: 0, evicted: 0, refused: 0, noRoute: 0, unknownNames: [], bindError: "" };
   it("lists a TCP port that two switched-on services stand on, with the counters and the default", () => {
     const v = sharedPortViews([inb("a"), inb("b"), inb("c", { port: 8443 }), inb("d", { protocol: "hysteria2" }), inb("e", { protocol: "hysteria2" })], [snap], tcp);
     expect(v).toHaveLength(1);

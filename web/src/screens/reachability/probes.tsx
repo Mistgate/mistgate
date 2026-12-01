@@ -253,7 +253,7 @@ export function UpdateModal({ probe, onClose }: { probe: OwnProbeRow; onClose: (
   const t = useT();
   const [host, setHost] = useState<ProbeHost>(hostOf(probe.kind));
   const q = useQuery(updateCommandQuery);
-  const command = q.data ? (host === "server" ? q.data.serverCommand : q.data.command) : "";
+  const command = q.data && q.isFetchedAfterMount && !q.isFetching ? (host === "server" ? q.data.serverCommand : q.data.command) : "";
   return (
     <Modal
       open

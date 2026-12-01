@@ -4,11 +4,13 @@ package subhost
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/tls"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/mistgate/mistgate/internal/node/bridge"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -38,10 +40,18 @@ func (s *Service) notReadyHost(ctx context.Context, st state) []string {
 	if hs := s.cfg.Fleet.SubHostStatus(st.Node); hs == nil || hs.Error != "" {
 		out = append(out, notReadyHostError)
 	}
-	if _, _, _, public, _ := s.cfg.Fleet.SubHostTarget(ctx, st.Node, st.SiteName, st.BootstrapPin); !public {
+	host, name, pin, public, ok := s.cfg.Fleet.SubHostTarget(ctx, st.Node, st.SiteName, st.BootstrapPin)
+	public = public && ok && pin == ""
+	if !public {
 		out = append(out, notReadySiteCert)
 	}
-	if !s.bridgeUp(st.Node) {
+	var up bool
+	if public {
+		up = s.publicBridgeUp(st.Node, host, name)
+	} else {
+		up = s.bridgeUp(st.Node)
+	}
+	if !up {
 		out = append(out, notReadyBridge)
 	}
 	return out
@@ -74,32 +84,43 @@ func (s *Service) bridgeUp(nodeID string) bool {
 	if s.upSeam != nil {
 		return s.upSeam(nodeID)
 	}
-	return dialerUp(s.tun.dialer, nodeID) && dialerUp(s.tun.control, nodeID)
+	return s.tun.dialer.Connected(nodeID) && s.tun.control.Connected(nodeID)
 }
 
-func dialerUp(dialer *bridge.Dialer, nodeID string) bool {
-	for _, d := range dialer.States() {
-		if d.PeerNodeID == nodeID {
-			return d.Conns > 0
-		}
-	}
-	return false
-}
-
-// panelCert says the panel has the certificate of this domain: a visitor was handed it, the panel obtained it, or the ACME
-// cache holds it.
+// panelCert checks that the panel holds a currently valid leaf for domain, either served or obtained in this
+// process, or available in autocert's normal (non-challenge) cache with its matching private key.
 func (s *Service) panelCert(ctx context.Context, domain string) bool {
-	s.tun.mu.Lock()
-	seen := s.tun.certSeen[strings.ToLower(domain)]
-	s.tun.mu.Unlock()
-	if seen {
-		return true
-	}
-	if s.tun.acme.Cache == nil || domain == "" {
+	domain = strings.ToLower(strings.TrimSuffix(domain, "."))
+	if domain == "" {
 		return false
 	}
-	_, err := s.tun.acme.Cache.Get(ctx, domain)
-	return err == nil
+	t := s.tun
+	now := s.cfg.Now()
+	t.mu.Lock()
+	leaf, seen := t.certSeen[domain]
+	t.mu.Unlock()
+	if seen {
+		// Once autocert loads a certificate its in-memory copy takes precedence over disk.
+		return leaf != nil && !now.Before(leaf.NotBefore) && !now.After(leaf.NotAfter)
+	}
+	if t.acme.Cache == nil || s.cfg.Certificate != nil {
+		return false
+	}
+	data, err := t.acme.Cache.Get(ctx, domain)
+	if err != nil {
+		return false
+	}
+	cert, err := tls.X509KeyPair(data, data)
+	if err != nil {
+		return false
+	}
+	// The bare domain cache key is autocert's ECDSA slot. It cannot serve a key of any
+	// other type from that slot.
+	if _, ok := cert.PrivateKey.(*ecdsa.PrivateKey); !ok {
+		return false
+	}
+	leaf = certificateForName(&cert, domain)
+	return leaf != nil && !now.Before(leaf.NotBefore) && !now.After(leaf.NotAfter)
 }
 
 // checkReady moves the panel to the subdomain once the host is ready, and tells the owner if the bridge goes down
@@ -132,14 +153,23 @@ func (s *Service) checkReady(ctx context.Context) {
 	if st.State != stateOn && st.State != stateMoving {
 		return
 	}
-	if s.bridgeUp(st.Node) && !s.panelCert(ctx, st.Domain) {
+	missing := s.notReady(ctx, st)
+	if slices.Contains(missing, notReadyPanelCert) && s.bridgeUp(st.Node) {
 		s.obtainCert(st.Domain)
 	}
-	if len(s.notReady(ctx, st)) > 0 {
+	if len(missing) > 0 {
 		return
 	}
 	stored, err := loadState(ctx, s.cfg.Store)
-	if err != nil || stored.Node != st.Node || stored.ReadyAt != "" {
+	if err != nil || stored != st {
+		return
+	}
+	lacking, err := s.lackingLink(ctx)
+	if err != nil {
+		s.cfg.Log.Error("subscription host: check agent link capabilities", "code", "sub_host_internal", "err", err)
+		return
+	}
+	if len(lacking) > 0 {
 		return
 	}
 	stored.ReadyAt, stored.PublicURL = strconv.FormatInt(now.Unix(), 10), "https://"+stored.Domain

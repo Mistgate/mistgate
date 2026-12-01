@@ -30,25 +30,32 @@ import (
 )
 
 type fakeFleet struct {
-	mu        sync.Mutex
-	online    map[string]bool
-	hosts     map[string]string // node id -> SessionHost
-	specs     map[string][]plugin.InboundSpec
-	roles     map[string]*agentv1.SubHostRole
-	access    *agentv1.SubHostAccess
-	isHost    func(string) bool
-	link      string
-	enrolLink bool
-	target    func(id, site, bootstrap string) (string, string, string, bool, bool)
-	status    map[string]*agentv1.SubHostStatus
-	pushes    int // StateChanged calls
+	mu          sync.Mutex
+	online      map[string]bool
+	hosts       map[string]string // node id -> SessionHost
+	specs       map[string][]plugin.InboundSpec
+	roles       map[string]*agentv1.SubHostRole
+	access      *agentv1.SubHostAccess
+	isHost      func(string) bool
+	link        string
+	enrolLink   bool
+	enrolReturn bool
+	receipts    map[string]string
+	target      func(id, site, bootstrap string) (string, string, string, bool, bool)
+	status      map[string]*agentv1.SubHostStatus
+	pushes      int // StateChanged calls
 }
 
 func (f *fakeFleet) HasSession(id string) bool { f.mu.Lock(); defer f.mu.Unlock(); return f.online[id] }
-func (f *fakeFleet) SessionHost(id string) string {
+func (f *fakeFleet) SessionOnReturn(id, authority string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.hosts[id]
+	return f.online[id] && (f.hosts[id] == "" || f.hosts[id] == authority)
+}
+func (f *fakeFleet) HasSubHostMoveReceipt(id, receipt string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.online[id] && receipt != "" && f.receipts[id] == receipt
 }
 func (f *fakeFleet) InboundSpecs(_ context.Context, id string) ([]plugin.InboundSpec, error) {
 	f.mu.Lock()
@@ -63,6 +70,7 @@ func (f *fakeFleet) SetSubHostSettings(r map[string]*agentv1.SubHostRole, access
 func (f *fakeFleet) SetSubHostNodes(fn func(string) bool) { f.mu.Lock(); f.isHost = fn; f.mu.Unlock() }
 func (f *fakeFleet) SetPanelLink(l string)                { f.mu.Lock(); f.link = l; f.mu.Unlock() }
 func (f *fakeFleet) SetLinkEnrollment(on bool)            { f.mu.Lock(); f.enrolLink = on; f.mu.Unlock() }
+func (f *fakeFleet) SetReturnEnrollment(on bool)          { f.mu.Lock(); f.enrolReturn = on; f.mu.Unlock() }
 func (f *fakeFleet) StateChanged()                        { f.mu.Lock(); f.pushes++; f.mu.Unlock() }
 func (f *fakeFleet) PanelIdentity(time.Time) ([]byte, *ecdsa.PrivateKey, error) {
 	return nil, nil, errors.New("no CA in this test")
@@ -246,6 +254,7 @@ func TestTransitions(t *testing.T) {
 		e.fl.roles[b].Path != st.NextPath || e.fl.roles[a].Path != st.Path || !e.fl.isHost(b) {
 		t.Fatalf("moving: %+v %+v", st, e.fl.roles)
 	}
+	cancelledID := e.state().ChangeID
 	if err := cancel(); err != nil {
 		t.Fatal(err)
 	}
@@ -256,6 +265,8 @@ func TestTransitions(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldPath, nextPath := e.state().Path, e.state().NextPath
+	_, err := e.rpc.FinishSubscriptionHostChange(e.ctx, connect.NewRequest(&subhostv1.FinishSubscriptionHostChangeRequest{Force: true, ExpectedChangeId: cancelledID}))
+	wantCode(t, err, "sub_host_changed_since_plan")
 	wantCode(t, finish(false), "sub_host_dns_mismatch") // the record still names a
 	e.res["sub.example.com"] = []netip.Addr{netip.MustParseAddr("203.0.113.2")}
 	// the record is right, but b cannot carry the subdomain yet: no role report, no public site certificate, no bridge
@@ -273,6 +284,16 @@ func TestTransitions(t *testing.T) {
 	}
 	e.fl.mu.Unlock()
 	e.svc.upSeam = func(id string) bool { return id == b }
+	e.svc.refresh(e.ctx)
+	wantCode(t, finish(false), "sub_host_nodes_pending")
+	e.fl.mu.Lock()
+	receipt := e.fl.access.GetMoveReceipt()
+	e.fl.receipts = map[string]string{b: receipt}
+	e.fl.mu.Unlock()
+	wantCode(t, finish(false), "sub_host_nodes_pending")
+	e.fl.mu.Lock()
+	e.fl.receipts[a] = receipt
+	e.fl.mu.Unlock()
 	if err := finish(false); err != nil {
 		t.Fatal(err)
 	}
@@ -287,11 +308,12 @@ func TestTransitions(t *testing.T) {
 
 	wantCode(t, disable(""), "sub_host_return_url_required") // node a remains
 	wantCode(t, disable("ftp://x"), "sub_host_return_url_required")
+	wantCode(t, disable("https://sub.example.com:8443"), "sub_host_return_url_required")
 	if err := disable("https://back.example/"); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.state(); st.State != stateLeaving || st.PublicURL != "https://back.example" || e.addr.PublicURL() != "https://back.example" ||
-		e.fl.link != "wss://back.example/lnk0123456789abcdef/" || e.fl.enrolLink {
+		e.fl.link != "wss://back.example/lnk0123456789abcdef/" || e.fl.enrolLink || !e.fl.enrolReturn {
 		t.Fatalf("leaving: %+v", st)
 	}
 	if err := cancel(); err != nil {
@@ -303,14 +325,17 @@ func TestTransitions(t *testing.T) {
 	if err := disable("https://back.example"); err != nil {
 		t.Fatal(err)
 	}
-	e.fl.hosts[a] = "sub.example.com"
-	e.fl.hosts[b] = "sub.example.com" // the host's own session, inside the bridge: not pending
+	e.fl.hosts[a] = "back.example"
+	e.fl.hosts[b] = "sub.example.com"
 	wantCode(t, finish(false), "sub_host_nodes_pending")
 	g, err := e.rpc.GetSubscriptionHost(e.ctx, connect.NewRequest(&subhostv1.GetSubscriptionHostRequest{}))
-	if err != nil || len(g.Msg.Host.Pending) != 1 || g.Msg.Host.Pending[0].NodeId != a || g.Msg.Host.State != subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_LEAVING {
+	if err != nil || len(g.Msg.Host.Pending) != 1 || g.Msg.Host.Pending[0].NodeId != b || g.Msg.Host.State != subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_LEAVING {
 		t.Fatalf("get while leaving: %v %v", g, err)
 	}
-	if err := finish(true); err != nil {
+	e.fl.online[b] = false
+	wantCode(t, finish(false), "sub_host_nodes_pending")
+	e.fl.online[b], e.fl.hosts[b] = true, "back.example"
+	if err := finish(false); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.state(); st != (state{PublicURL: "https://back.example"}) {
@@ -320,7 +345,7 @@ func TestTransitions(t *testing.T) {
 	if st := e.state(); st.Path != "" || st.NextPath != "" {
 		t.Errorf("off keeps a bridge path")
 	}
-	if len(e.fl.roles) != 0 || e.fl.isHost(b) || e.fl.link != "" {
+	if len(e.fl.roles) != 0 || e.fl.isHost(b) || e.fl.link != "" || e.fl.enrolReturn {
 		t.Errorf("off: roles %v, link %q", e.fl.roles, e.fl.link)
 	}
 	wantCode(t, disable(""), "sub_host_wrong_state")
@@ -604,12 +629,13 @@ func TestReadiness(t *testing.T) {
 	public, up = true, true
 	// the panel asks for the subdomain's certificate itself once the bridge is up (Let's Encrypt validates through the host)
 	var asked atomic.Int32
+	cert := panelTestCert(t, "sub.example.com", e.now)
 	e.svc.tun.get = func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if h.ServerName != "sub.example.com" {
 			return nil, errors.New("wrong name")
 		}
 		asked.Add(1)
-		return &tls.Certificate{}, nil
+		return cert, nil
 	}
 	e.fl.online[a] = false
 	e.svc.checkReady(e.ctx)
@@ -652,14 +678,15 @@ func TestPanelCertIsPerDomain(t *testing.T) {
 	e := newEnv(t)
 	var asked atomic.Int32
 	fail := true
+	cert := panelTestCert(t, "new.example.com", e.now)
 	e.svc.tun.get = func(h *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		asked.Add(1)
 		if fail {
 			return nil, errors.New("no order yet")
 		}
-		return &tls.Certificate{}, nil
+		return cert, nil
 	}
-	e.svc.tun.seen("old.example.com")
+	e.seePanelCert("old.example.com")
 	if !e.svc.panelCert(e.ctx, "old.example.com") || e.svc.panelCert(e.ctx, "new.example.com") {
 		t.Fatal("the certificate of one domain counts for another")
 	}
@@ -860,7 +887,7 @@ func TestCAAReadinessAndWaiver(t *testing.T) {
 	}
 	e.fl.status = map[string]*agentv1.SubHostStatus{a: {}}
 	e.svc.upSeam = func(string) bool { return true }
-	e.svc.tun.seen("sub.example.com")
+	e.seePanelCert("sub.example.com")
 	if err := e.set(a, "sub.example.com", true); err != nil {
 		t.Fatal(err)
 	}
@@ -924,7 +951,7 @@ func TestCAAReadinessAndWaiver(t *testing.T) {
 	if err := e.set(a, "other.example.com", true); err != nil {
 		t.Fatal(err)
 	}
-	e.svc.tun.seen("other.example.com")
+	e.seePanelCert("other.example.com")
 	if h := view(); strings.Join(h.NotReady, ",") != "caa" || h.CaaWaived {
 		t.Fatalf("new domain: not ready %v, waived %v", h.NotReady, h.CaaWaived)
 	}

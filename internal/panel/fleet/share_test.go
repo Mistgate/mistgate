@@ -201,12 +201,15 @@ func TestNodeDetailCarriesTheSharedPorts(t *testing.T) {
 	ctx := context.Background()
 	nodeID, _, _ := e.createEnrollment("de1", "de1.example.com")
 	now := time.Now()
-	e.f.recordSharedPorts(ctx, nodeID, []*agentv1.SharedPort{{Port: 443, DefaultInboundId: "inb_a", Accepted: 3}}, now)
+	e.f.recordSharedPorts(ctx, nodeID, []*agentv1.SharedPort{{Port: 443, DefaultInboundId: "inb_a", Accepted: 3, Diverted: 2}}, now)
 	got, err := nodeService{e.f}.GetNode(ctx, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: nodeID}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got.Msg.SharedPorts) != 1 || got.Msg.SharedPorts[0].Port != 443 || got.Msg.SharedPortsUnix != now.Unix() {
 		t.Fatalf("shared ports of the node detail = %v at %d", got.Msg.SharedPorts, got.Msg.SharedPortsUnix)
+	}
+	if count := got.Msg.SharedPorts[0].Diverted; count != 2 {
+		t.Fatalf("diverted connections in the node detail = %d, want 2", count)
 	}
 }

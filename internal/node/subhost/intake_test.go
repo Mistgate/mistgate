@@ -57,7 +57,7 @@ type fakeFront struct {
 	down     []bool
 }
 
-func (f *fakeFront) Divert(conn net.Conn) bool { f.diverted.Add(1); _ = conn.Close(); return true }
+func (f *fakeFront) TryDivert(conn net.Conn) bool { f.diverted.Add(1); _ = conn.Close(); return true }
 func (f *fakeFront) SetDown(_ string, down bool) {
 	f.mu.Lock()
 	f.down = append(f.down, down)
@@ -109,7 +109,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 func TestIntakeLimitsPublicSourcesWithoutConsumingControlSlots(t *testing.T) {
 	in, public, control, f := newTestIntake(t)
 	in.SetLimits(Limits{Subscriptions: 4, Links: 2, SubPerSource: 2})
-	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
+	start := in.accept
 
 	// one IPv6 /64 is one source: the third connection from it goes to the site
 	start(person("2001:db8:1::1", 1))
@@ -164,7 +164,7 @@ func TestIntakeLimitsPublicSourcesWithoutConsumingControlSlots(t *testing.T) {
 func TestIntakeLimitsByNetwork(t *testing.T) {
 	in, e, _, f := newTestIntake(t)
 	in.SetLimits(Limits{Subscriptions: 18, SubPerSource: 2, SubPerNetwork: 3})
-	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
+	start := in.accept
 
 	start(person("2001:db8:1:1::1", 1))
 	start(person("2001:db8:1:2::1", 2))
@@ -216,10 +216,10 @@ func TestIntakeWithoutThePanel(t *testing.T) {
 	})
 	e.attachErr = bridge.ErrNoPair
 	ln.ch <- person("198.51.100.9", 2)
-	eventually(t, "no pair: diverted", func() bool { return f.diverted.Load() == 2 })
-	if s := in.Stats(); s.ClientsSub != 0 || s.RefusedPerSource != 0 || s.Diverted != 2 {
-		t.Fatalf("stats %+v", s)
-	}
+	eventually(t, "no pair: diverted and carry slot released", func() bool {
+		s := in.Stats()
+		return f.diverted.Load() == 2 && s.ClientsSub == 0 && s.RefusedPerSource == 0 && s.Diverted == 2
+	})
 }
 
 // The host's own link counts as a link and is released when it is closed; closing the intake cuts what it carries.
@@ -242,8 +242,7 @@ func TestIntakeDialLinkAndClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	in.wg.Add(1)
-	go func() { defer in.wg.Done(); in.handle(person("198.51.100.1", 1)) }()
+	in.accept(person("198.51.100.1", 1))
 	eventually(t, "carried", func() bool { return in.Stats().ClientsSub == 1 })
 	done := make(chan struct{})
 	go func() { in.Close(); close(done) }()
@@ -412,7 +411,7 @@ func TestIntakeServeAndCloseRace(t *testing.T) {
 func TestIntakeSoftCaps(t *testing.T) {
 	in, _, _, f := newTestIntake(t)
 	in.SetLimits(Limits{Subscriptions: 16, SubPerSource: 2, SubPerNetwork: 3, SoftFrom: 6})
-	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
+	start := in.accept
 	for i := range 6 {
 		start(person("198.51.100.1", 10+i)) // one address, far over its cap of 2, while the class is below SoftFrom
 		eventually(t, "carried", func() bool { return in.Stats().ClientsSub == uint32(i+1) })
@@ -431,7 +430,7 @@ func TestIntakeSoftCaps(t *testing.T) {
 func TestIntakeQueuesOverTheLimit(t *testing.T) {
 	in, e, _, f := newTestIntake(t)
 	in.SetLimits(Limits{Subscriptions: 2, SubPerSource: 10, QueueWait: 300 * time.Millisecond})
-	start := func(c net.Conn) { in.wg.Add(1); go func() { defer in.wg.Done(); in.handle(c) }() }
+	start := in.accept
 	start(person("198.51.100.1", 1))
 	start(person("198.51.100.2", 2))
 	eventually(t, "the class full", func() bool { return in.Stats().ClientsSub == 2 })
@@ -460,4 +459,23 @@ func TestIntakeQueuesOverTheLimit(t *testing.T) {
 	if f.diverted.Load() != 1 {
 		t.Fatalf("diverted %d, want only the first over-limit one", f.diverted.Load())
 	}
+}
+
+func TestIntakeDivertsOverflowWithoutWaiting(t *testing.T) {
+	in, e, _, f := newTestIntake(t)
+	in.SetLimits(Limits{Subscriptions: 1, SubPerSource: 1, QueueWait: 2 * time.Second})
+	in.accept(person("198.51.100.1", 1))
+	eventually(t, "the subscription class is full", func() bool { return in.Stats().ClientsSub == 1 })
+	for i := range maxSubQueued + 9 {
+		in.accept(person("198.51.100.1", i+2))
+	}
+	if n := f.diverted.Load(); n != 9 {
+		t.Fatalf("%d diverted synchronously, want 9", n)
+	}
+	close(e.release)
+	eventually(t, "the bounded queue attached", func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return len(e.relays) == 1+maxSubQueued
+	})
 }

@@ -137,8 +137,8 @@ func TestPanelPeerServeConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 { // the second answer comes from the cache
-		if id, err := e.verifyRequest(PeerPanel, "nod_host", exporter, proof, pki.roots, nil, now); err != nil || id != PanelPeerID {
-			t.Fatalf("panel proof at a panel peer: %q, %v", id, err)
+		if verified, err := e.verifyRequest(PeerPanel, "nod_host", exporter, proof, pki.roots, nil, now); err != nil || verified.exitID != PanelPeerID {
+			t.Fatalf("panel proof at a panel peer: %q, %v", verified.exitID, err)
 		}
 	}
 	agentProof, err := MakeProof("nod_host", bytes.Repeat([]byte{0x52}, 32), pki.exitDER, pki.exitKey)

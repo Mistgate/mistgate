@@ -1,9 +1,8 @@
 #!/bin/sh
 # mistgate-probe: availability probe of a Mistgate panel; POSIX sh and curl (busybox ash, dash).
-#   sh mgp.sh install <base-url> <token> | upgrade
+#   sh mgp.sh install <base-url> <token> | upgrade [base-url]
 #   mistgate-probe uninstall | run | supervise | status | start | stop | restart
-# The panel can only make it run curl against targets of an answer whose every line matched a strict pattern.
-# No self-update, eval or sourcing; the limits are fixed here. MGP_ROOT (tests) roots every path.
+# No self-update, eval or sourcing. MGP_ROOT roots all paths in tests.
 # shellcheck disable=SC2249,SC2312
 set -u
 umask 077
@@ -47,7 +46,7 @@ if [ "${MODE}" = systemd ] && [ -n "${CREDENTIALS_DIRECTORY:-}" ]; then
 fi
 SELF=$0
 
-# ---------------------------------------------------------------- strict patterns
+# Strict patterns
 
 uint() { # digits, no leading zero, at most $2 of them
 	case $1 in ""|*[!0-9]*|0?*) return 1 ;; esac
@@ -117,7 +116,7 @@ ms_of() { # curl's seconds ("0.041123") to whole milliseconds in MS
 	return 0
 }
 
-# ---------------------------------------------------------------- small helpers
+# Helpers
 
 now() { date +%s; }
 rnd() { # a number below $1 in RND, from the kernel's uuid (busybox has no $RANDOM and no fractional sleep)
@@ -181,7 +180,7 @@ curl_mode() { # CMODE=rich when curl has %{exitcode} and %{errormsg} (7.75), coa
 	return 0
 }
 
-# ---------------------------------------------------------------- the configuration: read as text, never run
+# Configuration is read as text, never run.
 
 load_conf() {
 	U='' FB='' ID='' SEC='' REF=on
@@ -202,10 +201,9 @@ load_conf() {
 	[ -n "${U}" ] && [ -n "${ID}" ] && [ -n "${SEC}" ]
 }
 
-# ---------------------------------------------------------------- the answer of the panel
+# Panel answers
 
-# parse_answer FILE: on success writes ${S}/job.new (the validated lines) and sets A_NEXT, A_STATE, A_JOB, A_COUNT.
-# Any line that is not exactly what the protocol allows returns 1, and nothing of the answer is used.
+# parse_answer validates every line before using any of the answer.
 parse_answer() {
 	pa_f=$1
 	pa_n=$(wc -c <"${pa_f}") || return 1
@@ -256,7 +254,7 @@ parse_answer() {
 	return 0
 }
 
-# ---------------------------------------------------------------- measuring
+# Measurements
 
 budget_load() { # connections and distinct addresses of the last 24 hours, from ${S}/budget ("epoch ip" lines)
 	bl_now=$(now); bl_cut=$((bl_now - 86400))
@@ -425,7 +423,7 @@ run_job() {
 	now >"${S}/last_exec"
 }
 
-# ---------------------------------------------------------------- talking to the panel
+# Sync
 
 # sync_once: sends ${S}/report (or an empty report); sets HTTP, answer in ${S}/resp
 sync_once() {
@@ -523,7 +521,7 @@ prepare() {
 	chmod 700 "${S}" 2>/dev/null
 }
 
-# ---------------------------------------------------------------- long-running parts
+# Worker and supervisor
 
 worker_term() {
 	[ -z "${NAPPID}" ] || kill "${NAPPID}" 2>/dev/null
@@ -596,7 +594,7 @@ cmd_run() {
 	printf 'run: http %s, executed %s, next %s\n' "${HTTP:-none}" "${EXECUTED:-0}" "${WAIT}"
 }
 
-# ---------------------------------------------------------------- the service
+# Service
 
 svc_start() {
 	case ${MODE} in
@@ -629,14 +627,14 @@ cmd_status() {
 	if [ "${GN}" -gt "$(now)" ]; then echo 'silent: the panel denied this probe'; fi
 }
 
-# ---------------------------------------------------------------- install, upgrade, uninstall
+# Install, upgrade, uninstall
 
 need_root() { [ -n "${ROOT}" ] || [ "$(id -u)" = 0 ] || die 'run as root'; }
 copy_self() { # this script to BIN, atomically, after sh -n
 	sh -n "${SELF}" || die 'the script does not parse'
 	mkdir -p "${BIN%/*}" || die 'cannot make the program directory'
 	cp "${SELF}" "${BIN}.new" || die 'cannot copy the script'
-	chmod 755 "${BIN}.new"
+	chmod 755 "${BIN}.new" || die 'cannot set script permissions'
 	mv "${BIN}.new" "${BIN}" || die 'cannot install the script'
 }
 write_service() {
@@ -695,6 +693,17 @@ share_conf() { # the worker may be nobody: it reads the configuration through th
 	sc_g=$(id -g nobody 2>/dev/null) || return 0
 	if chown "0:${sc_g}" "${CDIR}" "${CONF}" 2>/dev/null; then chmod 750 "${CDIR}"; chmod 640 "${CONF}"; fi
 }
+reset_sync() { rm -f "${S}/synced" "${S}/mute" "${S}/n404" "${S}/fails" "${S}/via"; }
+stage_url() (
+	set -C
+	exec 3>"${CONF}.new" || exit 1
+	trap 'rm -f "${CONF}.new"' EXIT
+	while IFS= read -r line || [ -n "${line}" ]; do
+		case ${line} in url=*) line=url=$1 ;; esac
+		printf '%s\n' "${line}" >&3 || exit 1
+	done <"${CONF}" || exit 1
+	trap - EXIT
+)
 tools_ok() {
 	to_miss=''
 	for to_c in date sleep tr wc id mkdir cp mv rm chmod; do command -v "${to_c}" >/dev/null 2>&1 || to_miss="${to_miss} ${to_c}"; done
@@ -718,7 +727,7 @@ cmd_install() {
 	load_conf || die 'bad configuration'
 	share_conf
 	write_service
-	rm -f "${S}/synced" "${S}/mute" "${S}/n404" "${S}/fails" "${S}/via"
+	reset_sync
 	svc_start || die 'cannot start the service'
 	ins_i=0
 	while [ "${ins_i}" -lt 30 ] && [ ! -f "${S}/synced" ]; do nap 1; ins_i=$((ins_i + 1)); done
@@ -729,13 +738,25 @@ cmd_install() {
 	fi
 }
 cmd_upgrade() {
+	[ $# -le 1 ] || die 'usage: upgrade [base-url]'
+	[ $# -eq 0 ] || base_ok "$1" || die 'bad panel address'
 	need_root; tools_ok
 	load_conf || die 'not installed (no usable configuration): use install with a token'
 	[ "${SELF}" != "${BIN}" ] || die 'run the downloaded script, not the installed copy'
-	svc_stop
+	up_url=${1:-${U}}
+	if [ "${up_url}" != "${U}" ]; then
+		stage_url "${up_url}" || die 'cannot stage the configuration'
+		trap 'rm -f "${CONF}.new"' EXIT
+	fi
 	copy_self
+	if [ "${up_url}" != "${U}" ]; then
+		mv "${CONF}.new" "${CONF}" || die 'cannot write the configuration'
+		trap - EXIT
+	fi
+	svc_stop
 	share_conf
 	write_service
+	[ "${up_url}" = "${U}" ] || reset_sync
 	svc_start || die 'cannot start the service'
 	version_of "${BIN}"
 	echo "OK: upgraded to ${VER}"
@@ -759,7 +780,7 @@ cmd=${1:-}
 [ $# -eq 0 ] || shift
 case ${cmd} in
 	install) cmd_install "$@" ;;
-	upgrade) cmd_upgrade ;;
+	upgrade) cmd_upgrade "$@" ;;
 	uninstall) cmd_uninstall ;;
 	run) cmd_run ;;
 	worker) cmd_worker ;;
@@ -768,5 +789,5 @@ case ${cmd} in
 	start) svc_start ;;
 	stop) svc_stop ;;
 	restart) svc_stop; svc_start ;;
-	*) die 'usage: install <base-url> <token>|upgrade|uninstall|run|supervise|status|start|stop|restart' ;;
+	*) die 'usage: install <base-url> <token>|upgrade [base-url]|uninstall|run|supervise|status|start|stop|restart' ;;
 esac

@@ -85,7 +85,7 @@ Both the move and turning the host off happen in two phases, and you finish each
 
 1. Under **Move to another node**, choose the node (and its **Site name** if it needs one) and press **Start the move**. The panel dials both nodes and the card shows both bridges.
 2. Change the subdomain's A (and AAAA) record to the new node's address. The card shows where the record points now.
-3. Press **Finish** once the record points at the new node and the new node can carry the subdomain (online, its role running, its site publicly certified, the panel's bridge to it up). If either is not so yet, the panel says what is missing and asks whether to finish anyway. **Cancel** drops the move, and the host stays on the current node.
+3. Press **Finish** once DNS points to the new node, the new node can carry the subdomain, and the fleet has saved the new route. The card lists any nodes still waiting to save it. Forcing completion can disconnect those nodes. **Cancel** keeps the current host.
 
 ## Turning it off
 
@@ -93,7 +93,7 @@ A host that never became ready turns off at once: nothing moved to it, so the pa
 
 1. Under **Address the panel goes back to**, enter `https://host[:port]`. Leave it empty only if the panel will have no public address: the panel asks first, since it then hands out no subscription links and nodes cannot reach it.
 2. Press **Turn off**. The panel goes back to that address. On reconnect, link agents try the new address and mTLS agents try their original endpoint first.
-3. The card lists the nodes **Not yet on the new address**. When the list is empty, press **Finish**. If some nodes stay on the old address, the panel asks whether to finish anyway. Those nodes lose the panel until they get its new address (see [Offline nodes](#offline-nodes)). **Cancel** keeps the host on.
+3. The card lists the nodes **Not yet on the new address**, including offline nodes and the subscription host itself. Once the list is empty, press **Finish**. Forcing completion can disconnect nodes that have not returned (see [Offline nodes](#offline-nodes)). **Cancel** keeps the host on.
 
 ## Moving a public panel home
 

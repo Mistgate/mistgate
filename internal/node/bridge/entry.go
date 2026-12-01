@@ -49,6 +49,9 @@ const (
 	maxBridgeListeners     = 64
 )
 
+// pairReadyHeader opts in to an informational acknowledgement after an authenticated pair is queued.
+const pairReadyHeader = "X-Mistgate-Pair-Ready"
+
 var (
 	bridgePathPattern = regexp.MustCompile("^/[A-Za-z0-9_./-]{1,240}$")
 	relayIDPattern    = regexp.MustCompile("^[A-Za-z0-9_.-]{1,64}$")
@@ -65,8 +68,11 @@ type ServeConfig struct {
 	PanelAddress string
 	// PanelDial connects a fleet control pair to the panel's private listener. Its context bounds the dial, not the returned conn.
 	PanelDial func(context.Context) (net.Conn, error)
-	Roots     *x509.CertPool
-	Now       func() time.Time
+	// AuthorizeAgent is required for PeerFleetControl. It reports whether serial (lowercase hexadecimal) is the panel's
+	// current certificate for nodeID. It must read the latest local snapshot without blocking or calling back into Entry.
+	AuthorizeAgent func(nodeID, serial string) bool
+	Roots          *x509.CertPool
+	Now            func() time.Time
 	// Peer selects which identities and stream kinds may call the entry.
 	Peer PeerKind
 	// PassClient: the exit is told each person's address (ClientHeader on the pair's answers), so the panel sees whom a
@@ -80,7 +86,7 @@ type PeerKind uint8
 const (
 	PeerAgents       PeerKind = iota // fleet agents, by node id (VerifyProof)
 	PeerPanel                        // the fleet's panel (VerifyPanelProof): the entry is a subscription host
-	PeerFleetControl                 // any agent of this fleet, only for a panel control pair
+	PeerFleetControl                 // only an agent with the panel's current certificate, for a panel control pair
 )
 
 // PanelPeerID is the exit id of the panel at a subscription host's Entry.
@@ -121,6 +127,7 @@ type cachedProof struct {
 	entryID  string
 	roots    *x509.CertPool
 	exitID   string
+	serial   string // fleet control only
 	certHash [32]byte
 	sigHash  [32]byte
 	notAfter time.Time
@@ -172,6 +179,7 @@ type bridgePair struct {
 	relayID        string
 	client         netip.AddrPort // set only when the entry passes it (ServeConfig.PassClient)
 	kind           string
+	serial         string    // fleet control only; both halves must prove the same leaf serial
 	unmeteredReply bool      // an authenticated fleet panel serves downloads; the agent's writes remain metered
 	budget         uint64    // control link only: bytes left in the bucket
 	budgetAt       time.Time // control link only: when the bucket was last refilled
@@ -390,7 +398,7 @@ func (e *Entry) SetServe(cfg ServeConfig) error {
 	}
 	switch cfg.Peer {
 	case PeerFleetControl:
-		if cfg.PanelDial == nil || cfg.PanelAddress != "" || len(cfg.ExitNodeIDs) != 0 {
+		if cfg.PanelDial == nil || cfg.AuthorizeAgent == nil || cfg.PanelAddress != "" || len(cfg.ExitNodeIDs) != 0 {
 			return errors.New("bad_config")
 		}
 		cfg.PanelVia = true
@@ -538,8 +546,14 @@ func (e *Entry) Handler(site http.Handler) http.Handler {
 			}
 		}
 		now := cfg.Now()
-		exitID, err := e.verifyRequest(cfg.Peer, cfg.EntryNodeID, exporter, proof, cfg.Roots, allowed, now)
+		verified, err := e.verifyRequest(cfg.Peer, cfg.EntryNodeID, exporter, proof, cfg.Roots, allowed, now)
 		if err != nil {
+			site.ServeHTTP(w, r)
+			return
+		}
+		exitID := verified.exitID
+		peer := e.requestPeer(cfg, exitID, verified.serial, kind)
+		if peer == nil {
 			site.ServeHTTP(w, r)
 			return
 		}
@@ -556,34 +570,42 @@ func (e *Entry) Handler(site http.Handler) http.Handler {
 				return
 			}
 		}
-		peer := e.requestPeer(cfg, exitID, kind)
-		if peer == nil {
-			site.ServeHTTP(w, r)
-			return
-		}
-		sitehttp.MarkAuthenticated(r.Context())
-		if err := clearSiteDeadlines(w); err != nil {
-			e.writeBridgeError(w, exitID, kind, "timeout_unsupported")
-			return
-		}
 		key := sha256.Sum256(exporter)
 		if code := e.acquireHalf(peer, key, now, kind); code != "" {
 			e.writeBridgeError(w, exitID, kind, code)
 			return
 		}
-		pair, paired, code := e.joinPair(peer, pairKey{connection: key, id: pairID}, role, kind)
+		defer e.releaseHalf(peer, key)
+		if !sitehttp.AcquireAuthenticated(r.Context()) {
+			e.writeBridgeError(w, exitID, kind, "connection_limit")
+			return
+		}
+		defer sitehttp.ReleaseAuthenticated(r.Context())
+		if err := clearSiteDeadlines(w); err != nil {
+			e.writeBridgeError(w, exitID, kind, "timeout_unsupported")
+			return
+		}
+		pair, paired, code := e.joinPair(peer, pairKey{connection: key, id: pairID}, role, kind, verified.serial)
+		if code == "not_authorized" {
+			site.ServeHTTP(w, r)
+			return
+		}
 		if code != "" {
-			e.releaseHalf(peer, key)
 			e.writeBridgeError(w, exitID, kind, code)
 			return
 		}
-		defer e.releaseHalf(peer, key)
 		if paired {
 			if kind == StreamKindPanel {
 				e.attachPanelPair(pair, cfg)
 			} else if !e.offerPair(pair) {
 				e.setPeerError(exitID, "queue_full")
 				e.finishPair(pair, "queue_full", true)
+			} else if cfg.Peer == PeerPanel && r.ProtoMajor == 2 && r.Header.Get(pairReadyHeader) == protocolVersion {
+				w.Header().Set(pairReadyHeader, protocolVersion)
+				w.Header().Set(PairIDHeader, pairID)
+				w.WriteHeader(http.StatusEarlyHints)
+				w.Header().Del(pairReadyHeader)
+				w.Header().Del(PairIDHeader)
 			}
 		}
 		e.servePairHalf(w, r, pair, role)
@@ -606,7 +628,7 @@ func (e *Entry) serveSnapshot() ServeConfig {
 	return cfg
 }
 
-func (e *Entry) verifyRequest(peer PeerKind, entryID string, exporter []byte, proof Proof, roots *x509.CertPool, allowed map[string]struct{}, now time.Time) (string, error) {
+func (e *Entry) verifyRequest(peer PeerKind, entryID string, exporter []byte, proof Proof, roots *x509.CertPool, allowed map[string]struct{}, now time.Time) (cachedProof, error) {
 	key := sha256.Sum256(exporter)
 	certHash := sha256.Sum256(proof.CertificateDER)
 	sigHash := sha256.Sum256(proof.Signature)
@@ -629,11 +651,11 @@ func (e *Entry) verifyRequest(peer PeerKind, entryID string, exporter []byte, pr
 			cached.last = now
 			e.authCache[key] = cached
 			e.mu.Unlock()
-			return cached.exitID, nil
+			return cached, nil
 		}
 		delete(e.authCache, key)
 		e.mu.Unlock()
-		return "", errBadProof
+		return cachedProof{}, errBadProof
 	}
 	e.mu.Unlock()
 
@@ -644,11 +666,16 @@ func (e *Entry) verifyRequest(peer PeerKind, entryID string, exporter []byte, pr
 		exitID, err = verifyAgentProof(entryID, exporter, proof, roots, allowed, peer == PeerFleetControl, now)
 	}
 	if err != nil {
-		return "", err
+		return cachedProof{}, err
 	}
 	leaf, err := x509.ParseCertificate(proof.CertificateDER)
 	if err != nil {
-		return "", errBadProof
+		return cachedProof{}, errBadProof
+	}
+	verified := cachedProof{peer: peer, entryID: entryID, roots: roots, exitID: exitID,
+		certHash: certHash, sigHash: sigHash, notAfter: leaf.NotAfter, last: now}
+	if peer == PeerFleetControl {
+		verified.serial = leaf.SerialNumber.Text(16)
 	}
 	e.mu.Lock()
 	if len(e.authCache) >= maxBridgeListeners*MaxConnectionsPerExit {
@@ -659,18 +686,18 @@ func (e *Entry) verifyRequest(peer PeerKind, entryID string, exporter []byte, pr
 		}
 	}
 	if len(e.authCache) < maxBridgeListeners*MaxConnectionsPerExit {
-		e.authCache[key] = cachedProof{peer: peer, entryID: entryID, roots: roots, exitID: exitID,
-			certHash: certHash, sigHash: sigHash, notAfter: leaf.NotAfter, last: now}
+		e.authCache[key] = verified
 	}
 	e.mu.Unlock()
-	return exitID, nil
+	return verified, nil
 }
 
-func (e *Entry) requestPeer(cfg ServeConfig, id, kind string) *entryPeer {
+func (e *Entry) requestPeer(cfg ServeConfig, id, serial, kind string) *entryPeer {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if !sameServeIdentity(e.serve, cfg) || !e.serve.allowsPeer(id) ||
-		(kind == StreamKindPanel && (e.serve.PanelVia != cfg.PanelVia || e.serve.PanelAddress != cfg.PanelAddress)) {
+		(kind == StreamKindPanel && (e.serve.PanelVia != cfg.PanelVia || e.serve.PanelAddress != cfg.PanelAddress)) ||
+		(cfg.Peer == PeerFleetControl && !e.serve.AuthorizeAgent(id, serial)) {
 		return nil
 	}
 	return e.peerLocked(id)
@@ -750,7 +777,7 @@ func (e *Entry) releaseHalf(p *entryPeer, key [32]byte) {
 	e.mu.Unlock()
 }
 
-func (e *Entry) joinPair(peer *entryPeer, key pairKey, role pairRole, kind string) (*bridgePair, bool, string) {
+func (e *Entry) joinPair(peer *entryPeer, key pairKey, role pairRole, kind, serial string) (*bridgePair, bool, string) {
 	var replaced *bridgePair
 	defer func() { // after every return below has unlocked
 		if replaced != nil {
@@ -762,24 +789,38 @@ func (e *Entry) joinPair(peer *entryPeer, key pairKey, role pairRole, kind strin
 		e.mu.Unlock()
 		return nil, false, "closed"
 	}
+	fleet := e.serve.Peer == PeerFleetControl
+	if fleet && (serial == "" || !e.serve.AuthorizeAgent(peer.id, serial)) {
+		e.mu.Unlock()
+		return nil, false, "not_authorized"
+	}
 	pair := peer.pairs[key]
 	if pair == nil {
 		if kind == StreamKindPanel && peer.panelPair != nil && !pairDone(peer.panelPair) {
-			// One control link per exit, the newest wins: an exit that restarted must not wait for the entry to notice that
-			// its old link is gone.
+			if fleet {
+				// A fleet-control incumbent must close on its own. Even two valid halves cannot displace it
+				// while the authorization snapshot may still be catching up with a certificate change.
+				e.mu.Unlock()
+				return nil, false, "control_limit"
+			}
+			// A regular bridge exit that restarted need not wait for the entry to notice that its old link is gone.
 			replaced = peer.panelPair
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		pair = &bridgePair{
 			peer: peer, key: key, ctx: ctx, cancel: cancel, ready: make(chan struct{}),
 			attached: make(chan struct{}), done: make(chan struct{}), halves: map[pairRole]bool{},
-			completed: map[pairRole]bool{}, kind: kind,
+			completed: map[pairRole]bool{}, kind: kind, serial: serial,
 		}
 		peer.pairs[key] = pair
 		if kind == StreamKindPanel {
 			peer.panelPair = pair
 		}
 		pair.pairTimer = time.AfterFunc(e.timing.pairWait, func() { e.finishPair(pair, "pair_timeout", true) })
+	}
+	if pair.serial != serial {
+		e.mu.Unlock()
+		return nil, false, "not_authorized"
 	}
 	if pair.finished || pair.halves[role] || pair.kind != kind {
 		e.mu.Unlock()
@@ -832,6 +873,12 @@ func (e *Entry) attachPanelPair(pair *bridgePair, cfg ServeConfig) {
 	if pair.finished || pair.conn != nil {
 		e.mu.Unlock()
 		_ = idle.Close()
+		return
+	}
+	if pair.serial != "" && (e.serve.Peer != PeerFleetControl || !e.serve.AuthorizeAgent(pair.peer.id, pair.serial)) {
+		e.mu.Unlock()
+		_ = idle.Close()
+		e.finishPair(pair, "closed", true)
 		return
 	}
 	pair.conn = idle

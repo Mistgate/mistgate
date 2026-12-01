@@ -164,16 +164,17 @@ export function SubHostCard({ host }: { host: SubscriptionHost }) {
       </Row>
     );
   };
+  const upgrades = host.lackingLink.length > 0 && (
+    <ul className="list-disc ps-5">
+      {host.lackingLink.map((n) => (
+        <li key={n.nodeId}>{t("set.domains.subHost.updateAgent", { node: n.name || n.nodeId })}</li>
+      ))}
+    </ul>
+  );
   const error = failure && (
     <Pb tone="bad" className="sx-pbm">
       {failure.text}
-      {failure.code === "sub_host_nodes_lack_link" && host.lackingLink.length > 0 && (
-        <ul className="list-disc ps-5">
-          {host.lackingLink.map((n) => (
-            <li key={n.nodeId}>{t("set.domains.subHost.updateAgent", { node: n.name || n.nodeId })}</li>
-          ))}
-        </ul>
-      )}
+      {failure.code === "sub_host_nodes_lack_link" && upgrades}
     </Pb>
   );
 
@@ -225,6 +226,9 @@ export function SubHostCard({ host }: { host: SubscriptionHost }) {
       {moving && host.nextNodeId && bridge(host.nextNodeId)}
     </Rows>
   );
+  const blocked = !host.ready && !!upgrades && failure?.code !== "sub_host_nodes_lack_link" && (
+    <Pb tone="part" className="sx-pbm">{upgrades}</Pb>
+  );
 
   if (host.state === SubscriptionHostState.ON) {
     const disable = (force: boolean) => run("off", () => subHost.disableSubscriptionHost({ publicUrl: publicUrl.trim(), force }));
@@ -248,6 +252,7 @@ export function SubHostCard({ host }: { host: SubscriptionHost }) {
             </ul>
           </Pb>
         )}
+        {blocked}
         {host.caaWaived && (
           <Pb tone="part" className="sx-pbm">
             {t("set.domains.subHost.caaWaived")}
@@ -343,6 +348,19 @@ export function SubHostCard({ host }: { host: SubscriptionHost }) {
       {t("set.domains.subHost.forceAsk")}
     </Pb>
   );
+  const pending = (
+    <Rows>
+      <Row label={t(moving ? "set.domains.subHost.pendingMove" : "set.domains.subHost.pending")}>
+        {host.pending.length === 0 ? (
+          <p className="sx-none">{t("set.domains.subHost.pendingNone")}</p>
+        ) : (
+          <ul>
+            {host.pending.map((p) => <li key={p.nodeId}>{p.name || p.nodeId}</li>)}
+          </ul>
+        )}
+      </Row>
+    </Rows>
+  );
 
   if (moving) {
     return (
@@ -351,8 +369,10 @@ export function SubHostCard({ host }: { host: SubscriptionHost }) {
         {head}
         <p className="sb-lead">{t("set.domains.subHost.changeRecord", { address: nodeList.find((n) => n.id === host.nextNodeId)?.address ?? "" })}</p>
         {record.data && <RecordCheck r={record.data} />}
+        {blocked}
+        {host.pending.length > 0 && pending}
         {error}
-        {(failure?.code === "sub_host_dns_mismatch" || failure?.code === "sub_host_next_not_ready") && force}
+        {(failure?.code === "sub_host_dns_mismatch" || failure?.code === "sub_host_next_not_ready" || failure?.code === "sub_host_nodes_pending") && force}
         {actions}
       </>
     );
@@ -363,19 +383,7 @@ export function SubHostCard({ host }: { host: SubscriptionHost }) {
     <>
       <p className="sb-lead">{t("set.domains.subHost.leaving", { url: host.publicUrl || "—" })}</p>
       {head}
-      <Rows>
-        <Row label={t("set.domains.subHost.pending")}>
-          {host.pending.length === 0 ? (
-            <p className="sx-none">{t("set.domains.subHost.pendingNone")}</p>
-          ) : (
-            <ul>
-              {host.pending.map((p) => (
-                <li key={p.nodeId}>{p.name || p.nodeId}</li>
-              ))}
-            </ul>
-          )}
-        </Row>
-      </Rows>
+      {pending}
       {error}
       {failure?.code === "sub_host_nodes_pending" && force}
       {actions}

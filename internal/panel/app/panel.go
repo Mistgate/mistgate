@@ -137,7 +137,7 @@ type Config struct {
 	Logger             *slog.Logger
 	Instance           InstanceConfig
 	DecoyDir           string
-	PanelAddr          string
+	PanelAddr          string // explicit direct mTLS override; empty follows the live public address
 	DataDir            string
 	UpdateService      string
 	Title              string
