@@ -69,15 +69,11 @@ func (s *Service) PreviewMihomoTemplate(ctx context.Context, req *connect.Reques
 		}
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
-	nodeOrder, err := s.st.NodeOrder(ctx)
-	if err != nil {
-		return nil, internal("preview node order", err)
-	}
 	var lang string
 	if b, err := s.brand(ctx); err == nil {
 		lang = b.Language
 	}
-	p := mihomoProfileOf(v, nodeOrder, set, s.effectiveTitle(ctx, set), lang, time.Now(), s.log)
+	p := mihomoProfileOf(v, set, s.effectiveTitle(ctx, set), lang, time.Now(), s.log)
 	if !slices.Contains(m.GroupIds, v.GroupID) {
 		p.groupID = ""
 	}

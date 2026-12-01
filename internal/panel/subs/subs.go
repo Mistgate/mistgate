@@ -78,13 +78,6 @@ type FormatSource interface {
 	SubscriptionWith(ctx context.Context, token string, opt access.SubOptions) (access.SubView, error)
 }
 
-// nodeOrderSource supplies the current order separately from cached subscription views.
-type nodeOrderSource interface {
-	NodeOrder(ctx context.Context) ([]string, error)
-}
-
-var _ nodeOrderSource = (*access.Service)(nil)
-
 // Events receives the "link shared" signal; *store.Store implements it.
 type Events interface {
 	InsertEvent(ctx context.Context, e store.EventRow) error
@@ -759,7 +752,7 @@ func clientCapsPresent(r *http.Request) bool {
 
 // mihomoProfileOf is what the Mihomo profile of a view is built from: the proxies of the view (named like the base64 list names its
 // servers, never with the load percentage: see remarks), or the one entry that says why there are none. The preset is the caller's.
-func mihomoProfileOf(v access.SubView, nodeOrder []string, set *adminv1.SubscriptionSettings, title, lang string, now time.Time, log *slog.Logger) mihomoProfile {
+func mihomoProfileOf(v access.SubView, set *adminv1.SubscriptionSettings, title, lang string, now time.Time, log *slog.Logger) mihomoProfile {
 	p := mihomoProfile{title: title, groupID: v.GroupID, lines: v.Lines, autoSelect: subsettings.LinkAutoSelect(set), autoSecs: subsettings.LinkAutoInterval(set), log: log}
 	if note := stateNote(v, lang, now); note != "" {
 		p.lines, p.names, p.note = []string{placeholderProxy}, []string{note}, true
@@ -767,7 +760,6 @@ func mihomoProfileOf(v access.SubView, nodeOrder []string, set *adminv1.Subscrip
 		p.lines, p.names, p.note = []string{placeholderProxy}, []string{noServersNote(lang)}, true
 	} else if len(v.Servers) == len(v.Lines) && len(v.Servers) > 0 {
 		p.names = remarks(v.Servers, set.GetServerNameTemplate(), lang)
-		p.orderNodes(v.Servers, nodeOrder)
 	}
 	return p
 }
@@ -777,18 +769,8 @@ func mihomoProfileOf(v access.SubView, nodeOrder []string, set *adminv1.Subscrip
 // effective preset. A person who gets a note instead of servers, or has none, gets the built-in profile. gzip when the client accepts it.
 func (h *handler) writeMihomo(w http.ResponseWriter, r *http.Request, token string, v access.SubView, set *adminv1.SubscriptionSettings) {
 	ctx := r.Context()
-	var nodeOrder []string
-	if src, ok := h.src.(nodeOrderSource); ok {
-		var err error
-		nodeOrder, err = src.NodeOrder(ctx)
-		if err != nil {
-			h.cfg.Log.Error("mihomo node order", "code", "subscription_mihomo_node_order_failed", "err", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
-	}
 	b := h.brand(ctx)
-	p := mihomoProfileOf(v, nodeOrder, set, h.title(set, b), b.Language, h.cfg.Now(), h.cfg.Log)
+	p := mihomoProfileOf(v, set, h.title(set, b), b.Language, h.cfg.Now(), h.cfg.Log)
 	p.preset = h.linkPreset(ctx, v)
 	var tplName, tplText string
 	if t := subsettings.MihomoTemplateFor(set, v.GroupID); t != nil {

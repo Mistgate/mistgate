@@ -19,6 +19,13 @@ func (s *Store) NodeOrder(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodeNodeOrder(raw)
+}
+
+func decodeNodeOrder(raw string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
 	var order []string
 	if err := json.Unmarshal([]byte(raw), &order); err != nil {
 		return nil, err
@@ -60,7 +67,7 @@ func (s *Store) SetNodeOrder(ctx context.Context, previous, ordered []string) er
 		write = Stmt{Query: `DELETE FROM setting WHERE k = ?`, Args: []any{nodeOrderKey}}
 	} else {
 		// With distinct requested IDs, equal counts and no unlisted active ID imply exact membership.
-		checks = guard(matchesPrevious+` AND (SELECT count(*) FROM node WHERE state <> 'retired') = ?
+		checks = guard(matchesPrevious+` AND (SELECT count(*) FROM node WHERE state <> 'retired') = CAST(? AS INTEGER)
 			AND NOT EXISTS (SELECT 1 FROM node WHERE state <> 'retired' AND id NOT IN (SELECT value FROM json_each(?)))`,
 			nodeOrderKey, before, len(ordered), after)
 		write = Stmt{Query: `INSERT INTO setting (k, v) VALUES (?, ?)

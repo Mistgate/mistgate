@@ -98,10 +98,10 @@ function useSub() {
   };
 }
 
-function SortHead({ id, label, sort, onSort, right, title, className }: { id: SortKey | null; label: string; sort: Sort | null; onSort: (k: SortKey) => void; right?: boolean; title?: string; className?: string }) {
+function SortHead({ id, label, sort, onSort, right, title, className, manual }: { id: SortKey | null; label: string; sort: Sort | null; onSort: (k: SortKey) => void; right?: boolean; title?: string; className?: string; manual?: string }) {
   const dir = sort && sort.key === id ? sort.dir : undefined;
   return (
-    <div role="columnheader" aria-sort={dir ? (dir > 0 ? "ascending" : "descending") : id ? "none" : undefined} className={cx("flex min-w-0 text-[13px]", right && "justify-end", className)}>
+    <div role="columnheader" aria-sort={manual ? "other" : dir ? (dir > 0 ? "ascending" : "descending") : id ? "none" : undefined} className={cx("flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px]", right && "justify-end", className)}>
       {id ? (
         <button
           type="button"
@@ -121,6 +121,7 @@ function SortHead({ id, label, sort, onSort, right, title, className }: { id: So
           {label}
         </span>
       )}
+      {manual && <span className="text-xs leading-4 font-medium text-accent-text">{manual}</span>}
     </div>
   );
 }
@@ -135,6 +136,7 @@ export function NodeList({
   fmt,
   select,
   sort,
+  manual,
   onSort,
   filtered,
   onReset,
@@ -146,6 +148,7 @@ export function NodeList({
   fmt: Fmt;
   select: Select | undefined;
   sort: Sort | null;
+  manual?: boolean;
   onSort: (k: SortKey) => void;
   /** Nodes exist, the filters hide them all. */
   filtered: boolean;
@@ -167,10 +170,11 @@ export function NodeList({
       data-ordering={!!order}
       className="@container/fzt relative rounded-card border border-line bg-surface [--cb:0px] [--tail:16px] [--order-room:0px] data-[select=true]:[--cb:20px] data-[ordering=true]:border-accent-line data-[ordering=true]:[--cb:32px] data-[ordering=true]:[--tail:66px] data-[ordering=true]:[--order-room:45px] data-[ordering=true]:ring-1 data-[ordering=true]:ring-accent-line"
     >
+      {order?.toolbar}
       {rows.length > 0 && (
         <div role="row" className={cx("min-h-10 text-[13px] text-muted max-md:hidden", rowBase, order && "@max-[600px]/fzt:hidden")}>
           <span aria-hidden />
-          <SortHead id={order ? null : "name"} label={t("nodes.col.node")} sort={sort} onSort={onSort} />
+          <SortHead id={order ? null : "name"} label={t("nodes.col.node")} sort={sort} onSort={onSort} manual={manual ? t("nv.order.manual") : undefined} />
           <SortHead id={order ? null : "state"} label={t("nv.col.state")} sort={sort} onSort={onSort} />
           <SortHead id={null} label={t("nw.col", { country: countryIn(t, ways?.country || "RU") })} sort={sort} onSort={onSort} className={ruCol} />
           <SortHead id={null} label={t("nodes.col.protocols")} sort={sort} onSort={onSort} className={chipsCell} />
@@ -184,6 +188,7 @@ export function NodeList({
       {rows.map((n, i) => {
         const kind = nodeKind(n);
         const s = sub(n);
+        const previousPosition = order?.previousPosition(n, i);
         const on = !!select?.ticked.has(n.id);
         const dead = n.status === NodeStatus.DOWN;
         const where = [n.location || fmt.country(n.countryCode), n.provider].filter(Boolean).join(" · ");
@@ -207,31 +212,44 @@ export function NodeList({
               "group relative min-h-[60px] border-t border-line transition-colors max-md:min-h-16 max-md:[[role=row]+&]:border-t-0",
               rowBase,
               n.notes?.trim() && noteRow,
-              order && "@max-[600px]/fzt:gap-y-1! @max-[600px]/fzt:grid-cols-[32px_minmax(0,1fr)_30px_66px]! @max-[600px]/fzt:py-2.5",
+              order && "@max-[600px]/fzt:gap-x-2! @max-[600px]/fzt:gap-y-1! @max-[600px]/fzt:grid-cols-[32px_minmax(0,1fr)_66px]! @max-[600px]/fzt:px-3! @max-[600px]/fzt:py-2.5",
               order ? order.rowClass(i) : on ? "bg-accent-soft" : "hover:bg-step",
             )}
           >
-            {order ? order.grip(n, i) : (
+            {order ? (
+              <div className="flex flex-col items-center justify-center gap-0.5 py-1 @max-[600px]/fzt:col-start-1 @max-[600px]/fzt:row-[1/span_2]">
+                {order.grip(n, i)}
+                <span className={cx("font-mono text-xs tabular-nums", previousPosition === undefined ? "text-muted" : "font-semibold text-accent-text")}>
+                  <span className="sr-only">{t("nv.order.position", { n: i + 1 })}</span>
+                  <span aria-hidden>{i + 1}</span>
+                </span>
+              </div>
+            ) : (
               <span aria-hidden={!selecting} inert={!selecting} className="relative z-10 grid place-items-center overflow-hidden">
                 {select && <Check aria-label={t("bulk.select", { name: n.name })} checked={on} disabled={!select.pickable(n) || (select.full && !on)} onCheckedChange={() => select.toggle(n.id)} />}
               </span>
             )}
-            <div className={cx("flex min-w-0 items-center gap-3", dead && "opacity-50", order && "@max-[600px]/fzt:col-start-2 @max-[600px]/fzt:row-start-1")}>
+            <div className={cx("flex min-w-0 items-center gap-3", !order && dead && "opacity-50", order && "@max-[600px]/fzt:col-start-2 @max-[600px]/fzt:row-start-1 @max-[600px]/fzt:gap-2")}>
               <Flag code={n.countryCode} size={16} />
               <span className="flex min-w-0 flex-col">
                 <span className="flex min-w-0 flex-col">
                   <b className="truncate font-mono font-medium tabular-nums">
                     {n.name}
                     {n.sharing?.mode === NodeShareMode.NONE && n.status !== NodeStatus.RETIRED && (
-                      <i title={t(n.sharing.idle ? "ns.label.tipIdle" : "ns.label.tip")} className="ms-2 inline-flex h-[18px] items-center rounded-[9px] bg-tone-lavender-bg px-1.5 align-[1px] font-sans text-[11px] leading-none font-medium text-tone-lavender not-italic">
+                      <i title={t(n.sharing.idle ? "ns.label.tipIdle" : "ns.label.tip")} className={cx("ms-2 inline-flex h-[18px] items-center rounded-[9px] bg-tone-lavender-bg px-1.5 align-[1px] font-sans text-[11px] leading-none font-medium text-tone-lavender not-italic", order && "@max-[600px]/fzt:hidden")}>
                         {t("ns.label")}
                       </i>
                     )}
                     {(w?.role === "entry" || w?.role === "mixed") && (
-                      <i className="ms-2 inline-flex h-[18px] items-center rounded-[9px] bg-tone-sand-bg px-1.5 align-[1px] font-sans text-[11px] leading-none font-medium text-tone-sand not-italic">{t("nw.role")}</i>
+                      <i className={cx("ms-2 inline-flex h-[18px] items-center rounded-[9px] bg-tone-sand-bg px-1.5 align-[1px] font-sans text-[11px] leading-none font-medium text-tone-sand not-italic", order && "@max-[600px]/fzt:hidden")}>{t("nw.role")}</i>
                     )}
                   </b>
                   {where && <span className="truncate text-[13px] text-sec">{where}</span>}
+                  {previousPosition !== undefined && (
+                    <span className="mt-0.5 w-fit rounded-chip border border-accent-line bg-accent-soft px-1.5 text-xs whitespace-nowrap text-accent-text">
+                      {t("nv.order.was", { n: previousPosition })}
+                    </span>
+                  )}
                   {cell && (
                     <span className={cx("mt-1 hidden min-w-0 items-center gap-1.5 text-xs whitespace-nowrap @max-[1000px]/fzt:flex", cell.tone === "bad" ? "text-danger-text" : cell.tone === "part" ? "text-warn-text" : "text-sec")}>
                       <WayGlyph kind={cell.tone} />
@@ -241,7 +259,7 @@ export function NodeList({
                 </span>
               </span>
             </div>
-            <div className={cx("flex min-w-0 flex-col", order && "@max-[600px]/fzt:col-start-2 @max-[600px]/fzt:row-start-2 @max-[600px]/fzt:ps-7")}>
+            <div className={cx("flex min-w-0 flex-col", order && "@max-[600px]/fzt:col-start-2 @max-[600px]/fzt:row-start-2 @max-[600px]/fzt:ps-8")}>
               <span className={cx("inline-flex items-center gap-2 whitespace-nowrap", `tone-${kind}`, kind !== "ok" && "tone-text")}>
                 <StatusDot kind={kind} />
                 <span className="truncate"><StateWord n={n} /></span>
@@ -287,7 +305,7 @@ export function NodeList({
                 {protocols.length > 0 ? protocols.map((p) => <ProtocolTag key={p} protocol={p} compact />) : <span className="text-muted">—</span>}
               </span>
             </div>
-            <span className={cx(numCell, order && "@max-[600px]/fzt:col-start-3 @max-[600px]/fzt:row-[1/span_2]")}>
+            <span className={cx(numCell, order && "@max-[600px]/fzt:hidden")}>
               <Scramble once value={entryOnly ? "—" : String(onlineOf(n))} />
             </span>
             <span className={cx(numCell, sumCell, entryOnly && "cursor-help text-tone-lavender")} title={entryOnly ? t("nw.tip.today") : undefined}>
@@ -334,7 +352,7 @@ export function NodeList({
           </button>
         </div>
       )}
-      {order ? order.footer : (
+      {!order && (
         <button
           type="button"
           onClick={onAdd}

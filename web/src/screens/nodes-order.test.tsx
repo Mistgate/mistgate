@@ -80,21 +80,30 @@ async function mount(role = Role.OWNER, demo?: NodesDemo) {
 
 const button = (label: string) => [...host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
 const click = (label: string) => act(async () => button(label)!.click());
-const heading = (label: string) => [...host.querySelectorAll('[role="columnheader"]')].find((h) => h.textContent === label)!;
+const heading = (label: string) => [...host.querySelectorAll('[role="columnheader"]')].find((h) => h.firstElementChild?.textContent === label)!;
 const clickHeading = (label: string) => act(async () => heading(label).querySelector("button")!.click());
 const table = () => host.querySelector("section[data-select]")!;
 const listNames = () => [...table().querySelectorAll("b.font-mono")].map((el) => el.textContent);
+const row = (name: string) => table().querySelector(`[data-order-row="nod_${name}"]`)!;
 const press = (el: HTMLElement, key: string) => act(async () => void el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
 
-async function dragTo(handle: HTMLButtonElement, y: number, cancel = false) {
+async function dragTo(handle: HTMLButtonElement, y: number, cancel = false, heights = [48, 48, 48, 48], grabOffset?: number) {
   const rows = [...table().querySelectorAll("[data-order-row]")];
-  for (const [i, row] of rows.entries()) row.getBoundingClientRect = () => new DOMRect(0, i * 48, 320, 48);
+  let top = 0;
+  for (const [i, element] of rows.entries()) {
+    const rect = new DOMRect(0, top, 320, heights[i]);
+    element.getBoundingClientRect = () => rect;
+    top += rect.height;
+  }
   // jsdom delivers the events directly to the grip instead of routing them via pointer capture.
   handle.setPointerCapture = () => {};
   const send = (type: string, clientY: number) => handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0, clientY }));
-  const start = rows.indexOf(handle.closest("[data-order-row]")!) * 48 + 24;
+  const source = handle.closest("[data-order-row]")!.getBoundingClientRect();
+  const start = source.top + (grabOffset ?? source.height / 2);
   await act(async () => void send("pointerdown", start));
+  const before = listNames();
   await act(async () => void send("pointermove", y));
+  expect(listNames()).toEqual(before); // The preview must not move DOM rows until the pointer is released.
   await act(async () => void send(cancel ? "pointercancel" : "pointerup", y));
 }
 
@@ -102,13 +111,19 @@ describe("saved node order", () => {
   it("keeps a temporary column sort separate from the saved order and restores it without writing", async () => {
     server = response(["nod_D", "nod_retired", "nod_B"], [fleet[2]!, fleet[3]!, fleet[0]!, fleet[1]!]);
     await mount();
-    expect(listNames()).toEqual(["D", "B", "A", "C"]);
+    expect(listNames()).toEqual(["D", "B", "C", "A"]);
+    const nameHeader = heading(en["nodes.col.node"]);
+    expect(nameHeader.getAttribute("aria-sort")).toBe("other");
+    expect(nameHeader.textContent).toContain(en["nv.order.manual"]);
     expect(heading(en["nv.col.state"]).getAttribute("aria-sort")).toBe("none");
     await clickHeading(en["nodes.col.node"]);
     expect(listNames()).toEqual(["A", "B", "C", "D"]);
     expect(heading(en["nodes.col.node"]).getAttribute("aria-sort")).toBe("ascending");
+    expect(nameHeader.textContent).not.toContain(en["nv.order.manual"]);
+    expect(host.textContent).toContain("Sorted by: " + en["nodes.col.node"]);
     await click(en["nv.order.restoreView"]);
-    expect(listNames()).toEqual(["D", "B", "A", "C"]);
+    expect(listNames()).toEqual(["D", "B", "C", "A"]);
+    expect(nameHeader.getAttribute("aria-sort")).toBe("other");
     expect(api.setNodeOrder).not.toHaveBeenCalled();
   });
 
@@ -116,14 +131,21 @@ describe("saved node order", () => {
     await mount(Role.OWNER, { find: "B.example", view: "list" });
     expect(listNames()).toEqual(["B"]);
     const originalTable = table();
-    const originalRow = table().querySelector('[data-order-row="nod_B"]');
+    const originalRow = row("B");
     const stateHeader = heading(en["nv.col.state"]);
+    const orderButton = button(en["nv.order.edit"])!;
+    expect(orderButton.parentElement).toBe(button(en["nv.filters"])?.parentElement);
+    expect(orderButton.parentElement).toBe(button(en["nv.select"])?.parentElement);
     await click(en["nv.order.edit"]);
     expect(table()).toBe(originalTable);
-    expect(table().querySelector('[data-order-row="nod_B"]')).toBe(originalRow);
+    expect(row("B")).toBe(originalRow);
     expect(heading(en["nv.col.state"])).toBe(stateHeader);
     expect(stateHeader.querySelector("button")).toBeNull();
-    expect(button(en["nv.select"])?.closest("[inert]")).not.toBeNull();
+    expect(button(en["nv.select"])).toBeUndefined();
+    expect(button(en["nv.filters"])).toBeUndefined();
+    expect(host.querySelector(`input[aria-label="${en["nv.searchLabel"]}"]`)).toBeNull();
+    expect(button(en["common.save"])!.compareDocumentPosition(row("C")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(table().textContent).toContain(en["nv.order.hint"]);
     expect(listNames()).toEqual(["C", "A", "B", "D"]);
     await dragTo(button("Reorder B")!, 60, true);
     expect(listNames()).toEqual(["C", "A", "B", "D"]);
@@ -142,6 +164,56 @@ describe("saved node order", () => {
     expect(api.setNodeOrder).not.toHaveBeenCalled();
     await click(en["nv.order.edit"]);
     expect(listNames()).toEqual(["C", "A", "B", "D"]);
+  });
+
+  it("drops a tall row below a short last row even when the drag starts near its top", async () => {
+    await mount();
+    await click(en["nv.order.edit"]);
+    await dragTo(button("Reorder C")!, 145, false, [200, 10, 10, 10], 10);
+    expect(listNames()).toEqual(["A", "B", "D", "C"]);
+    expect(document.activeElement).toBe(button("Reorder C"));
+  });
+
+  it("counts all shifted positions relative to the displayed initial order, including new unranked nodes", async () => {
+    server = response(["nod_retired", "nod_B"], [fleet[3]!, fleet[0]!, fleet[1]!, fleet[2]!]);
+    await mount();
+    await click(en["nv.order.edit"]);
+    expect(listNames()).toEqual(["B", "C", "D", "A"]);
+    expect(row("A").textContent).toContain("Position 4");
+    expect(row("A").textContent).not.toContain("Was ");
+    expect(button(en["common.save"])?.disabled).toBe(true);
+
+    await click("Move A up");
+    expect(listNames()).toEqual(["B", "C", "A", "D"]);
+    expect(row("A").textContent).toContain("Position 3");
+    expect(row("A").textContent).toContain("Was 4");
+    expect(row("D").textContent).toContain("Was 3");
+    expect(row("C").textContent).not.toContain("Was ");
+    expect(table().textContent).toContain("Positions changed: 2");
+    expect(button(en["common.save"])?.disabled).toBe(false);
+
+    await click("Move A down");
+    expect(listNames()).toEqual(["B", "C", "D", "A"]);
+    expect(row("A").textContent).not.toContain("Was ");
+    expect(table().textContent).not.toContain("Positions changed:");
+    expect(button(en["common.save"])?.disabled).toBe(true);
+    expect(api.setNodeOrder).not.toHaveBeenCalled();
+  });
+
+  it("can reset a saved order that already looks like the default without saving an untouched draft", async () => {
+    server = response(["nod_C"]);
+    await mount();
+    await click(en["nv.order.edit"]);
+    expect(listNames()).toEqual(["C", "A", "B", "D"]);
+    expect(button(en["common.save"])?.disabled).toBe(true);
+    await click(en["nv.order.reset"]);
+    expect(listNames()).toEqual(["C", "A", "B", "D"]);
+    expect(table().textContent).not.toContain("Positions changed:");
+    expect(table().textContent).toContain(en["nv.order.resetPending"]);
+    expect(button(en["common.save"])?.disabled).toBe(false);
+    await click(en["common.save"]);
+    await settle();
+    expect(api.setNodeOrder).toHaveBeenCalledExactlyOnceWith({ nodeIds: [], previousNodeIds: ["nod_C"] });
   });
 
   it("saves a new order and only resets the saved order after an explicit save", async () => {
@@ -178,28 +250,28 @@ describe("saved node order", () => {
     server = response(["nod_C"], [node("E"), ...fleet]);
     await act(async () => qc.refetchQueries({ queryKey: nodesQuery.queryKey }));
     await settle();
-    expect(listNames()).toEqual(["B", "A", "D", "C"]);
+    expect(listNames()).toEqual(["B", "D", "A", "C"]);
     api.setNodeOrder.mockRejectedValueOnce(new ConnectError("stale", Code.Aborted));
     await click(en["common.save"]);
     await settle();
-    expect(api.setNodeOrder).toHaveBeenCalledExactlyOnceWith({ nodeIds: ["nod_B", "nod_A", "nod_D", "nod_C"], previousNodeIds: ["nod_B", "nod_retired", "nod_D"] });
+    expect(api.setNodeOrder).toHaveBeenCalledExactlyOnceWith({ nodeIds: ["nod_B", "nod_D", "nod_A", "nod_C"], previousNodeIds: ["nod_B", "nod_retired", "nod_D"] });
     expect(host.querySelector("[role=alert]")?.textContent).toBe(en["nv.order.conflict"]);
-    expect(listNames()).toEqual(["B", "A", "D", "C"]);
+    expect(listNames()).toEqual(["B", "D", "A", "C"]);
     expect(button(en["common.save"])).toBeUndefined();
 
     api.listNodes.mockRejectedValueOnce(new ConnectError("offline", Code.Unavailable));
     await click(en["nv.order.reload"]);
     await settle();
-    expect(listNames()).toEqual(["B", "A", "D", "C"]);
+    expect(listNames()).toEqual(["B", "D", "A", "C"]);
     expect(button(en["nv.order.reload"])).toBeDefined();
     await click(en["nv.order.reload"]);
     await settle();
-    expect(listNames()).toEqual(["C", "A", "B", "D", "E"]);
+    expect(listNames()).toEqual(["C", "E", "A", "B", "D"]);
     expect(host.querySelector("[role=alert]")).toBeNull();
-    await click("Move E up");
+    await click("Move E down");
     await click(en["common.save"]);
     await settle();
-    expect(api.setNodeOrder).toHaveBeenNthCalledWith(2, { nodeIds: ["nod_C", "nod_A", "nod_B", "nod_E", "nod_D"], previousNodeIds: ["nod_C"] });
+    expect(api.setNodeOrder).toHaveBeenNthCalledWith(2, { nodeIds: ["nod_C", "nod_A", "nod_E", "nod_B", "nod_D"], previousNodeIds: ["nod_C"] });
   });
 
   it("leaves a draft editable and retryable after a non-conflict error", async () => {
@@ -222,7 +294,7 @@ describe("saved node order", () => {
   it("shows the saved order to helpers but does not let them edit it", async () => {
     server = response(["nod_D", "nod_B"]);
     await mount(Role.HELPER);
-    expect(listNames()).toEqual(["D", "B", "A", "C"]);
+    expect(listNames()).toEqual(["D", "B", "C", "A"]);
     expect(button(en["nv.order.edit"])).toBeUndefined();
   });
 

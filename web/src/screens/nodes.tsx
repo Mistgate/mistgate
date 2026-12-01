@@ -51,6 +51,9 @@ type Node = Plain<NodeMsg>;
 type StatusFilter = "all" | "problems" | "working" | "noway";
 type NodesView = "list" | "ways" | "map" | "load";
 const all = "all";
+const sortLabels = {
+  name: "nodes.col.node", state: "nv.col.state", online: "nodes.col.online", today: "nodes.col.today", cpu: "nodes.col.cpu",
+} as const satisfies Record<SortKey, string>;
 
 /** The 36px buttons of the bar: a secondary button, the accent's wash while it is pressed or holds a choice. */
 const barButton =
@@ -88,7 +91,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   // the ways are the owner's (RelayService is); a helper has the list, the map and the load
   const wanted = demo?.view ?? search.view ?? readPref("nodes.view");
   const view: NodesView = wanted === "ways" && owner ? "ways" : wanted === "map" && !phone ? "map" : wanted === "load" && !edge ? "load" : "list";
-  const order = useNodesOrder((saved) => {
+  const order = useNodesOrder(phone, (saved) => {
     if (saved) setColumnSort(null);
     returnToOrderButton.current = true;
   });
@@ -170,7 +173,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
         (country === all || n.countryCode === country) &&
         (!needle || [n.name, n.location, fmt.country(n.countryCode), n.address].some((s) => s.toLowerCase().includes(needle))),
     );
-    return sort ? sortNodes(matching, sort) : sortSavedNodes(matching, savedOrder ?? []);
+    return sort ? sortNodes(matching, sort) : sortSavedNodes(sortNodes(matching, firstSort), savedOrder ?? []);
   }, [nodes, shownStatus, noWayIds, protocol, country, needle, sort, savedOrder, fmt]);
   const narrowed = shownStatus !== all || protocol !== all || country !== all || needle !== "";
   const reset = () => {
@@ -228,10 +231,10 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
     ...(edge ? [] : [{ value: "load" as const, label: t("load.view") }]),
   ];
   const editOrder = owner && (live.length > 0 || !!savedOrder?.length) && (
-    <Button ref={editOrderButton} disabled={selecting || batch.running} onClick={() => order.start(data)}>
-      <Icon name="grip" size={16} />
-      {t("nv.order.edit")}
-    </Button>
+    <button type="button" ref={editOrderButton} data-manual={savedOrder?.length ? "" : undefined} className={cx(barButton, "disabled:opacity-45 max-sm:px-2.5 data-manual:border-accent-line data-manual:bg-accent-soft")} disabled={batch.running} onClick={() => order.start(data)}>
+      <Icon name="traffic" size={16} className="block flex-none text-sec" />
+      <span className="max-sm:sr-only">{t("nv.order.edit")}</span>
+    </button>
   );
 
   return (
@@ -251,14 +254,11 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
         </Button>
       </div>
 
-      {nodes.length === 0 && !orderEdit ? (
-        <>
-          {view === "list" && editOrder && <div className="flex justify-end">{editOrder}</div>}
-          <NodesFirst onAdd={() => addNode()} />
-        </>
+      {nodes.length === 0 && !orderEdit && !(view === "list" && editOrder) ? (
+        <NodesFirst onAdd={() => addNode()} />
       ) : (
         <>
-          {owner && !orderEdit && (
+          {owner && nodes.length > 0 && !orderEdit && (
             <PanelKeyOffer
               busy={batch.running}
               onStart={(ids) => {
@@ -269,9 +269,9 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
               }}
             />
           )}
-          <div className={cx("fz-bar flex flex-wrap items-center gap-3", orderEdit && "opacity-50")} inert={!!orderEdit}>
+          <div className="fz-bar flex flex-wrap items-center gap-3" inert={!!orderEdit}>
             {viewOptions.length > 1 && <Segmented variant="flat" className="fz-seg" aria-label={t("fm.view")} value={view} onValueChange={setView} options={viewOptions} />}
-            {view === "list" && (
+            {view === "list" && !orderEdit && (
               <>
                 <FilterChips
                   className="fz-ch flex-nowrap!"
@@ -299,7 +299,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
                     className="min-w-0 flex-1 border-0 bg-transparent text-fg outline-none placeholder:text-muted"
                   />
                 </label>
-                <div className="fz-sbw flex flex-none items-center gap-3">
+                <div className="fz-sbw flex max-w-full flex-none flex-wrap items-center gap-2">
                   <Popover
                     align="end"
                     aria-label={t("nv.filters")}
@@ -330,6 +330,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
                       </Field>
                     </div>
                   </Popover>
+                  {!selecting && editOrder}
                   {owner && selecting && <PickButton picks={picks.map((p) => ({ label: t(p.label), ids: p.ids }))} any={ticked.size > 0} onPick={pick} />}
                   {owner && (
                     <button type="button" aria-pressed={selecting} onClick={() => (selecting ? finishSelecting() : setSelecting(true))} className={barButton}>
@@ -340,12 +341,12 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
               </>
             )}
           </div>
-          {view === "list" && (orderEdit ? orderEdit.toolbar : ((columnSort && !!savedOrder?.length) || editOrder) && (
-            <div className="flex flex-wrap justify-end gap-2">
-              {columnSort && !!savedOrder?.length && <Button onClick={() => setColumnSort(null)}>{t("nv.order.restoreView")}</Button>}
-              {editOrder}
+          {view === "list" && !orderEdit && columnSort && !!savedOrder?.length && (
+            <div className="flex w-fit flex-wrap items-center gap-x-3 gap-y-1 rounded-chip border border-line bg-surface px-3 py-1 text-[13px] text-sec">
+              <span>{t("nv.order.sortedBy", { column: t(sortLabels[columnSort.key]) })}</span>
+              <Button size="xs" onClick={() => setColumnSort(null)}>{t("nv.order.restoreView")}</Button>
             </div>
-          ))}
+          )}
           {view === "map" ? (
             <FleetMap nodes={nodes} owner={owner} focus={search.focus ?? demo?.focus} />
           ) : view === "load" ? (
@@ -365,9 +366,11 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
               onAddNode={() => addNode()}
               demo={demo?.ways}
             />
+          ) : nodes.length === 0 && !orderEdit ? (
+            <NodesFirst onAdd={() => addNode()} />
           ) : (
             <>
-              <NodeList rows={orderEdit?.rows ?? rows} fmt={fmt} select={orderEdit ? undefined : select} sort={orderEdit ? null : sort} onSort={onSort} filtered={!orderEdit && narrowed} onReset={reset} onAdd={() => addNode()} ways={waysList} order={orderEdit} />
+              <NodeList rows={orderEdit?.rows ?? rows} fmt={fmt} select={orderEdit ? undefined : select} sort={orderEdit ? null : sort} manual={!orderEdit && !sort} onSort={onSort} filtered={!orderEdit && narrowed} onReset={reset} onAdd={() => addNode()} ways={waysList} order={orderEdit} />
               {owner && !orderEdit && <NodesBulk nodes={nodes} picked={picked} shown={new Set(rows.map((n) => n.id))} batch={batch} run={run} onClear={clear} onAll={allShown ? clear : toggleAll} allShown={allShown} total={shownIds.length} />}
             </>
           )}

@@ -3,6 +3,7 @@ package subs_test
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -15,8 +16,16 @@ import (
 )
 
 func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
-	const d = "nod_1"
-	r := newTemplateRig(t, func(c *subs.Config) { c.MinInterval = time.Minute })
+	const (
+		d   = "nod_1"
+		ttl = time.Minute
+	)
+	clock := time.Now()
+	r := newTemplateRig(t, func(c *subs.Config) {
+		c.MinInterval = ttl
+		c.Now = func() time.Time { return clock }
+		c.AfterResponse = func(f func()) { f() }
+	})
 	preview := r.previewService(t, plainPreset)
 	if _, err := r.st.W.Exec(`UPDATE node SET country_code = 'RU', ipv6_entry = '2001:db8::5' WHERE id = ?`, d); err != nil {
 		t.Fatal(err)
@@ -40,24 +49,28 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 		VALUES ('rly_1', ?, 'nod_c', 'udp', 8443, 1, 'active', ?, 1, 1)`, inbound, successfulRelayCheck(t, r.st, inbound, "udp", 8443)); err != nil {
 		t.Fatal(err)
 	}
-	nameByNode := func(s *adminv1.SubscriptionSettings) { s.ServerNameTemplate = "{node} · {profile}" }
-	r.save(t, nameByNode)
+	// Both nodes use the same Hysteria2 profile, so preserving names also requires preserving collision suffixes.
+	nameByProfile := func(s *adminv1.SubscriptionSettings) { s.ServerNameTemplate = "{profile}" }
+	r.save(t, nameByProfile)
 	user, token := r.newUser("alice", func(c *adminv1.CreateUserRequest) {
 		c.Nodes = &adminv1.NodeSelection{NodeIds: []string{d, "nod_c"}}
 	})
 
-	type endpoint struct{ name, kind, server string }
+	type endpoint struct {
+		name, kind, server string
+		port               int
+	}
 	endpoints := func(a tplAnswer) []endpoint {
 		out := make([]endpoint, 0, len(a.Proxies))
 		for _, p := range a.Proxies {
-			out = append(out, endpoint{p["name"].(string), p["type"].(string), p["server"].(string)})
+			out = append(out, endpoint{p["name"].(string), p["type"].(string), p["server"].(string), p["port"].(int)})
 		}
 		return out
 	}
 	assertEndpoints := func(a tplAnswer, want []endpoint) {
 		t.Helper()
 		if got := endpoints(a); !slices.Equal(got, want) {
-			t.Fatalf("Mihomo proxies (name/type/server) = %v, want %v", got, want)
+			t.Fatalf("Mihomo proxies = %v, want %v", got, want)
 		}
 	}
 	geoAnswer := answerOf(t, r.body(t, token))
@@ -72,19 +85,16 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 		if i >= 4 {
 			kind = "wireguard"
 		}
-		node := "de1 · "
-		if i == 0 {
-			node = "node-c · "
-		}
-		if p.server != wantHosts[i] || p.kind != kind || !strings.HasPrefix(p.name, node) {
-			t.Fatalf("geographic proxy %d = %+v, want %s %s at %s", i, p, node, kind, wantHosts[i])
+		if p.server != wantHosts[i] || p.kind != kind {
+			t.Fatalf("geographic proxy %d = %+v, want %s at %s", i, p, kind, wantHosts[i])
 		}
 	}
-	if geoAnswer.Proxies[3]["port"] != 8443 {
-		t.Fatalf("relay endpoint port = %v", geoAnswer.Proxies[3]["port"])
+	if geo[3].port != 8443 || geo[0].name == geo[1].name ||
+		!strings.HasPrefix(geo[0].name, "p") || !strings.HasPrefix(geo[1].name, "p") {
+		t.Fatalf("expected relay port and disambiguated direct names: %v", geo)
 	}
 
-	// Other clients keep the original sequence. Capture only order, not device- or time-dependent fields.
+	// Compare ordered labels, not credentials. Read again after cache expiry, so an unchanged stale view cannot hide a bug.
 	otherOrders := func() [4][]string {
 		t.Helper()
 		var orders [4][]string
@@ -95,13 +105,25 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 			}
 			switch i {
 			case 0:
-				orders[i] = decodeList(t, rec.Body.String())
+				for _, line := range decodeList(t, rec.Body.String()) {
+					uri, err := url.Parse(line)
+					if err != nil || uri.Scheme != "hysteria2" {
+						t.Fatalf("invalid Happ URI %q: %v", line, err)
+					}
+					orders[i] = append(orders[i], uri.Fragment)
+				}
 			case 1:
 				for _, p := range parseSingbox(t, rec.Body.Bytes()).Outbounds {
-					orders[i] = append(orders[i], p["tag"].(string))
+					if p["type"] == "hysteria2" {
+						orders[i] = append(orders[i], p["tag"].(string))
+					}
 				}
 			case 2:
-				for _, p := range parseXray(t, rec.Body.Bytes()) {
+				profiles := parseXray(t, rec.Body.Bytes())
+				if len(profiles) == 0 || profiles[0].Remarks != "Auto" {
+					t.Fatal("the Xray Auto profile must stay first")
+				}
+				for _, p := range profiles[1:] {
 					orders[i] = append(orders[i], p.Remarks)
 				}
 			case 3:
@@ -119,33 +141,24 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 		return orders
 	}
 	original := otherOrders()
+	for i, order := range original[:3] {
+		if len(order) != 4 || order[0] == order[1] {
+			t.Fatalf("format %d did not show both nodes and the extra paths: %v", i, order)
+		}
+	}
 	if !slices.Equal(original[3], []string{"nod_c", d}) {
 		t.Fatalf("geographic page order = %v", original[3])
 	}
-
-	order := []string{"nod_b", d, "nod_a", "nod_c"}
-	if err := r.st.SetNodeOrder(r.ctx, nil, order); err != nil {
-		t.Fatal(err)
-	}
-	// Only D and C are usable; the relay through C still travels with D. The first fetch already cached this view.
-	manual := append(slices.Clone(geo[1:]), geo[0])
-	actual := answerOf(t, r.body(t, token))
-	assertEndpoints(actual, manual)
-	names := make([]string, 0, len(manual))
-	for _, p := range manual {
-		names = append(names, p.name)
-	}
-	selectMembers := append(append([]string{"Auto"}, names...), "DIRECT")
-	if len(actual.Groups) != 2 || !slices.Equal(actual.Groups[0].Proxies, selectMembers) ||
-		actual.Groups[1].Name != "Auto" || !slices.Equal(actual.Groups[1].Proxies, names) {
-		t.Fatalf("built-in groups = %+v, want select %v and Auto %v", actual.Groups, selectMembers, names)
-	}
-	for i, got := range otherOrders() {
-		if !slices.Equal(got, original[i]) {
-			t.Errorf("node order changed %s order", []string{"link list", "sing-box", "Xray", "user page"}[i])
+	assertManualOtherFormats := func() {
+		t.Helper()
+		names := [...]string{"Happ link", "sing-box", "Xray", "user page"}
+		for i, got := range otherOrders() {
+			want := append(slices.Clone(original[i][1:]), original[i][0])
+			if !slices.Equal(got, want) {
+				t.Errorf("%s order = %v, want %v", names[i], got, want)
+			}
 		}
 	}
-
 	const draft = `proxies:
   - {name: authored-z, type: socks5, server: z.example.com, port: 1080}
   - {name: authored-a, type: socks5, server: a.example.com, port: 1080}
@@ -157,35 +170,79 @@ proxy-groups:
 rules:
   - MATCH,Work
 `
-	r.save(t, nameByNode, &adminv1.MihomoTemplate{Name: "work", Yaml: draft, GroupIds: []string{r.group2}})
-	wantTemplate := append(slices.Clone(manual), endpoint{"authored-z", "socks5", "z.example.com"}, endpoint{"authored-a", "socks5", "a.example.com"})
-	draftResp, err := r.preview(t, preview, user, draft, r.group2)
-	if err != nil {
+
+	templateEndpoints := func(generated []endpoint) []endpoint {
+		return append(slices.Clone(generated), endpoint{"authored-z", "socks5", "z.example.com", 1080}, endpoint{"authored-a", "socks5", "a.example.com", 1080})
+	}
+	previewAnswer := func() tplAnswer {
+		t.Helper()
+		resp, err := r.preview(t, preview, user, draft, r.group2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answerOf(t, resp.Yaml)
+	}
+	order := []string{"nod_b", d, "nod_a", "nod_c"}
+	if err := r.st.SetNodeOrder(r.ctx, nil, order); err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range []tplAnswer{answerOf(t, r.body(t, token)), answerOf(t, draftResp.Yaml)} {
-		assertEndpoints(a, wantTemplate)
+	// Only D and C are usable; the relay through C still travels with D.
+	manual := append(slices.Clone(geo[1:]), geo[0])
+	assertEndpoints(previewAnswer(), templateEndpoints(manual))
+	clock = clock.Add(ttl - time.Nanosecond)
+	assertEndpoints(answerOf(t, r.body(t, token)), geo)
+	clock = clock.Add(time.Nanosecond)
+	actual := answerOf(t, r.body(t, token))
+	assertEndpoints(actual, manual)
+	names := make([]string, 0, len(manual))
+	for _, p := range manual {
+		names = append(names, p.name)
+	}
+	selectMembers := append(append([]string{"Auto"}, names...), "DIRECT")
+	if len(actual.Groups) != 2 || !slices.Equal(actual.Groups[0].Proxies, selectMembers) ||
+		actual.Groups[1].Name != "Auto" || !slices.Equal(actual.Groups[1].Proxies, names) {
+		t.Fatalf("built-in groups = %+v, want select %v and Auto %v", actual.Groups, selectMembers, names)
+	}
+	assertManualOtherFormats()
+
+	r.save(t, nameByProfile, &adminv1.MihomoTemplate{Name: "work", Yaml: draft, GroupIds: []string{r.group2}})
+	for _, a := range []tplAnswer{answerOf(t, r.body(t, token)), previewAnswer()} {
+		assertEndpoints(a, templateEndpoints(manual))
 		if len(a.Groups) != 2 || !slices.Equal(a.Groups[0].Proxies, []string{"authored-z", "DIRECT", "authored-a"}) ||
 			a.Groups[1].Name != "Auto" || !slices.Equal(a.Groups[1].Proxies, names) {
 			t.Fatalf("template groups = %+v", a.Groups)
 		}
 	}
 
-	// New nodes follow the saved IDs in ID order, even when geography would put them earlier.
-	r.save(t, nameByNode)
+	// Unlisted nodes follow the saved IDs in geographic order (F before E, opposite their IDs).
+	r.save(t, nameByProfile)
 	addNode("nod_f", "node-f", "AU")
 	addNode("nod_e", "node-e", "FR")
 	_, newToken := r.newUser("bob", func(c *adminv1.CreateUserRequest) {
 		c.Nodes = &adminv1.NodeSelection{NodeIds: []string{d, "nod_c", "nod_e", "nod_f"}}
 	})
-	e := endpoint{"node-e · p", "hysteria2", "node-e.example.com"}
-	f := endpoint{"node-f · p", "hysteria2", "node-f.example.com"}
-	assertEndpoints(answerOf(t, r.body(t, newToken)), append(slices.Clone(manual), e, f))
+	withAdditions := endpoints(answerOf(t, r.body(t, newToken)))
+	if len(withAdditions) != len(manual)+2 || !slices.Equal(withAdditions[:len(manual)], manual) ||
+		withAdditions[len(manual)].server != "node-f.example.com" || withAdditions[len(manual)+1].server != "node-e.example.com" {
+		t.Fatalf("manual order with unlisted nodes = %v", withAdditions)
+	}
+	f, e := withAdditions[len(manual)], withAdditions[len(manual)+1]
 	if err := r.st.SetNodeOrder(r.ctx, order, nil); err != nil {
 		t.Fatal(err)
 	}
+	// Preview builds a fresh view, even while repeated HTTP requests still use the previous order.
+	assertEndpoints(previewAnswer(), templateEndpoints(geo))
+	clock = clock.Add(ttl - time.Nanosecond)
+	assertEndpoints(answerOf(t, r.body(t, token)), manual)
+	assertEndpoints(answerOf(t, r.body(t, newToken)), withAdditions)
+	clock = clock.Add(time.Nanosecond)
 	assertEndpoints(answerOf(t, r.body(t, token)), geo)
 	assertEndpoints(answerOf(t, r.body(t, newToken)), append([]endpoint{f, geo[0], e}, geo[1:]...))
+	for i, got := range otherOrders() {
+		if !slices.Equal(got, original[i]) {
+			t.Errorf("format %d order after reset = %v, want %v", i, got, original[i])
+		}
+	}
 }
 
 func TestMihomoNodeOrderUsesExitForRelayOnlyProxy(t *testing.T) {
@@ -199,9 +256,10 @@ func TestMihomoNodeOrderUsesExitForRelayOnlyProxy(t *testing.T) {
 	}
 	must(r.svc.CreateInbound(r.ctx, connect.NewRequest(&adminv1.CreateInboundRequest{ProfileId: inbound.ProfileID, NodeId: "nod_2"})))
 	token := r.token("alice")
+	h, _ := r.handler(func(c *subs.Config) { c.MinInterval = -1 })
 	ports := func() []int {
 		t.Helper()
-		rec := fetch(r.h, "/"+token, mihomoUA)
+		rec := fetch(h, "/"+token, mihomoUA)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("Mihomo status %d", rec.Code)
 		}

@@ -4296,7 +4296,7 @@ export const NodeService: GenService<{
     output: typeof ListNodesResponseSchema;
   },
   /**
-   * Saves the order of all non-retired nodes for the Nodes list and generated Mihomo proxies.
+   * Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
    *
    * @generated from rpc mistgate.admin.v1.NodeService.SetNodeOrder
    */

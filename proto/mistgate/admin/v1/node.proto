@@ -11,7 +11,7 @@ service NodeService {
   // All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
   // protocol is done in the SPA.
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
-  // Saves the order of all non-retired nodes for the Nodes list and generated Mihomo proxies.
+  // Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
   rpc SetNodeOrder(SetNodeOrderRequest) returns (SetNodeOrderResponse);
   rpc GetNode(GetNodeRequest) returns (GetNodeResponse);
   // Creates the node row (PENDING) and a one-time enrollment token; returns the command to run on the

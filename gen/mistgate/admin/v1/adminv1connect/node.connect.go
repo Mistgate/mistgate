@@ -100,7 +100,7 @@ type NodeServiceClient interface {
 	// All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
 	// protocol is done in the SPA.
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
-	// Saves the order of all non-retired nodes for the Nodes list and generated Mihomo proxies.
+	// Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
 	SetNodeOrder(context.Context, *connect.Request[v1.SetNodeOrderRequest]) (*connect.Response[v1.SetNodeOrderResponse], error)
 	GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error)
 	// Creates the node row (PENDING) and a one-time enrollment token; returns the command to run on the
@@ -481,7 +481,7 @@ type NodeServiceHandler interface {
 	// All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
 	// protocol is done in the SPA.
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
-	// Saves the order of all non-retired nodes for the Nodes list and generated Mihomo proxies.
+	// Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
 	SetNodeOrder(context.Context, *connect.Request[v1.SetNodeOrderRequest]) (*connect.Response[v1.SetNodeOrderResponse], error)
 	GetNode(context.Context, *connect.Request[v1.GetNodeRequest]) (*connect.Response[v1.GetNodeResponse], error)
 	// Creates the node row (PENDING) and a one-time enrollment token; returns the command to run on the

@@ -285,11 +285,6 @@ func (s *Service) SubscriptionWith(ctx context.Context, token string, opt SubOpt
 	return s.subView(ctx, u, !opt.NoTouch, opt)
 }
 
-// NodeOrder returns the saved fleet order independently of any cached subscription view.
-func (s *Service) NodeOrder(ctx context.Context) ([]string, error) {
-	return s.st.NodeOrder(ctx)
-}
-
 // PreviewSubscription is Subscription for the admin's preview of the user page: it looks the user up by id
 // (ErrUnknownToken when there is none), writes nothing, and also returns the
 // subscription link ("" when the panel has no public address configured).
@@ -415,7 +410,20 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	for i, f := range data.Inbounds {
 		made[f.Inbound.ID] = i
 	}
-	slices.SortStableFunc(data.Inbounds, compareSubscriptionInbounds)
+	compare := compareSubscriptionInbounds
+	if len(data.NodeOrder) > 0 && len(data.Inbounds) > 1 {
+		rank := make(map[string]int, len(data.NodeOrder))
+		for i, id := range data.NodeOrder {
+			rank[id] = i - len(data.NodeOrder) // unlisted nodes rank 0, after every saved node
+		}
+		compare = func(a, b store.AccessInboundFull) int {
+			if c := cmp.Compare(rank[a.Node.ID], rank[b.Node.ID]); c != 0 {
+				return c
+			}
+			return compareSubscriptionInbounds(a, b)
+		}
+	}
+	slices.SortStableFunc(data.Inbounds, compare)
 	liveByNode := make(map[string]store.NodeLiveRow, len(data.LiveNodes))
 	for _, live := range data.LiveNodes {
 		liveByNode[live.NodeID] = live
