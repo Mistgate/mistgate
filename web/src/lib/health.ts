@@ -108,6 +108,7 @@ export function alertTitle(t: T, a: Alert): string {
   if (a.kind === AlertKind.CHECK_FAILED && (a.subject === "panel_egress" || a.subject === "probe_path")) key += "." + a.subject;
   if (a.kind === AlertKind.NODE_DOWN && a.subject === "panel_link") key += ".panel_link"; // fleet-wide, no node to name
   if (a.kind === AlertKind.HOST_BLIP && a.subject === "flapping") key += ".flapping"; // the quiet blip records keep "Host blip"
+  if (a.kind === AlertKind.SILENT_PORT && a.subject === "address") key += ".address"; // the node's whole address, not one port
   if (a.kind === AlertKind.PATH_LOSSY && params.open) key += ".filtered"; // a filter on the way, not a lossy line (its why is .filtered too)
   if ((a.kind === AlertKind.DOCTOR_WARN || a.kind === AlertKind.DOCTOR_FAIL) && params.check) params.check_title = checkTitle(t, params.check);
   if (a.kind === AlertKind.COUNTRY_BLOCKED) {
@@ -166,6 +167,11 @@ export function alertWhy(t: T, fmt: Fmt, a: Alert): string {
               : "";
     if (own && hasKey(own)) return t(own, params);
   }
+  if (a.kind === AlertKind.SILENT_PORT) {
+    // the hour it went quiet, and the sentences that apply: what the server saw, what a probe or check from the people's country says
+    if (Number(a.params.since_unix) > 0) params.since = fmt.stamp(Number(a.params.since_unix));
+    params.extra = silentPortExtra(t, a.params);
+  }
   if (a.kind === AlertKind.PORT_LOSSY) {
     params.lost = String(lossPct(Number(a.params.sent), Number(a.params.got)));
     params.sender = senderLabel(t, a.params.sender ?? "");
@@ -182,6 +188,19 @@ export function alertWhy(t: T, fmt: Fmt, a: Alert): string {
   }
   // a refused reboot with nothing installed, and a node lost during the check, have their own sentences
   return lookup(t, a.kind === AlertKind.OS_UPDATE_FAILED ? osAlertWhyKey(a.whyKey, a.params) : a.whyKey, params) ?? "";
+}
+
+/** The closing sentences of a SILENT_PORT alert, each with a space before it; "" when none applies. */
+function silentPortExtra(t: T, p: Record<string, string>): string {
+  const parts = [
+    p.variant === "nothing_arrives" ? t("health.alert.silent_port.extra.nothing_arrives") : "",
+    p.variant === "handshakes_fail" ? t("health.alert.silent_port.extra.handshakes_fail") : "",
+    p.confirm === "confirmed" ? t("health.alert.silent_port.extra.confirmed") : "",
+    p.confirm === "refuted" ? t("health.alert.silent_port.extra.refuted") : "",
+    p.ipv6_entry === "1" ? t("health.alert.silent_port.extra.ipv6") : "",
+    Number(p.relays) > 0 ? t.n("health.alert.silent_port.extra.relays", Number(p.relays)) : "",
+  ].filter(Boolean);
+  return parts.length ? ` ${parts.join(" ")}` : "";
 }
 
 /** The sentence of a TORRENT alert: "N attempts", then the evidence of the last one and the ports, when the agent said so. */

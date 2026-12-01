@@ -54,7 +54,11 @@ entries=(
   "mistgate-edge-link:31"
   # Scheduled work: wireCore, so Telegram, updates and WARP are in it for the work that will move here. Measured 25.1 MiB;
   # 28.1 MiB in November 2026 with the two-sender UDP port check (fleet, in wireCore: the periodic port recheck runs here).
-  "mistgate-edge-jobs:31"
+  # 32 MiB with the silent-port detector (30.9 MiB before, 31.03 MiB measured, 35 KiB over 31): the hourly count over the connection
+  # statistics, the stored findings and the alert conditions are evaluator code, and the evaluator's cron tick runs only here (only
+  # this Worker has OpCron). The admin Worker does not link it: app.Build and app.BuildJobs switch it on (EnableSilentPorts) and
+  # BuildAdmin does not, which left the admin 1 KiB smaller.
+  "mistgate-edge-jobs:32"
   # The admin API and the SPA: the largest role, every admin service. Measured 37.6 MiB; 40.1 MiB with the external reachability
   # sources (cheburcheck, bsbord), whose owner RPCs (settings, sealed keys, the paid-check preview) need the admin's step-up and
   # cannot live in jobs, where their ticks run.

@@ -68,6 +68,7 @@ func Build(c Config) (*Panel, error) {
 	}
 	k.newAssistantService()
 	k.newTasksService()
+	k.hl.EnableSilentPorts() // this process evaluates alerts
 	c = k.c
 	parts := k.base.newSubParts(true)
 	parts.cfg.ClientDebug = k.base.clientDebug(k.tg) // the VPS edition only; the edge edition and the Workers take no logs
@@ -168,6 +169,7 @@ func BuildJobs(c Config) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
+	k.hl.EnableSilentPorts() // the evaluator's cron tick runs here
 	return k.panel(), nil
 }
 

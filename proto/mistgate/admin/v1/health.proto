@@ -176,6 +176,13 @@ enum AlertKind {
   // the check off. It also closes when no run renews the result for 3 hours (the node is offline, or its WARP is not up). One
   // alert per node and domain.
   ALERT_KIND_WARP_REACH = 25;
+  // People stopped reaching one server of a node while the same devices still connect through other servers of the fleet
+  // (the silent-port detector, counted from the hourly link statistics). WARNING. node_id = the node, subject = the inbound id,
+  // or "address" when every judged port of the node is silent at once; params for a port{profile, port, network, moved,
+  // baseline, people, since_unix, variant, confirm}, for the address{ports, moved, baseline, ipv6_entry, relays}. Open while
+  // the server stays empty; closes when people return, or is superseded by a more precise alert or a port change. No
+  // address is in any param.
+  ALERT_KIND_SILENT_PORT = 26;
 }
 
 message Alert {
