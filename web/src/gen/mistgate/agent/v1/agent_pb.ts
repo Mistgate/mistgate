@@ -2156,6 +2156,15 @@ export type InboundHealth = Message<"mistgate.agent.v1.InboundHealth"> & {
    * @generated from field: int64 cert_not_after_unix = 8;
    */
   certNotAfterUnix: bigint;
+
+  /**
+   * Only for protocol "dnstunnel" (agents with "dnstunnel/1"): the public half of the node's static key, 43 base64url characters.
+   * The node makes the key at its first enabled dnstunnel inbound; every device is given this value with its credential, so the
+   * panel has to know it. Empty until the key exists (no enabled inbound yet); the same value on each inbound of the node.
+   *
+   * @generated from field: string server_public_key = 9;
+   */
+  serverPublicKey: string;
 };
 
 /**

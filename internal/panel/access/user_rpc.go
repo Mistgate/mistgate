@@ -243,23 +243,41 @@ func (s *Service) newCreds(userID, deviceID string, happ, amnezia, telegram bool
 	return out, nil
 }
 
-// newEnrolledClientCreds adds the capability-gated Mistgate-only protocol credential to the link-app credentials. This method
+// newEnrolledClientCreds adds the capability-gated Mistgate-only protocols' credentials to the link-app credentials. This method
 // is called only for a device already authenticated by its client API key; a basic subscription fetch never reaches it.
 func (s *Service) newEnrolledClientCreds(userID, deviceID string, happ, amnezia, telegram bool, have map[string]bool,
 	caps []string, mistgateEnabled bool) ([]store.AccessCred, error) {
 	out, err := s.newCreds(userID, deviceID, happ, amnezia, telegram, have)
-	if err != nil || !mistgateEnabled || !protocols.HasCapability(caps, "trusttunnel", "1") || have["trusttunnel"] {
+	if err != nil {
 		return out, err
 	}
-	if !s.mistgateConsumes("trusttunnel") {
-		return out, nil
+	for _, id := range s.mistgateWanted(caps, mistgateEnabled, have) {
+		p, _ := s.reg.Get(id)
+		cred, err := s.deviceCred(p, userID, deviceID, s.now())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, cred)
 	}
-	p, _ := s.reg.Get("trusttunnel")
-	cred, err := s.deviceCred(p, userID, deviceID, s.now())
-	if err != nil {
-		return nil, err
+	return out, nil
+}
+
+// mistgateOnly are the protocols that only the first-party app takes, each given to an enrolled device that announced "<id>=1" (and
+// only while the person's Mistgate switch is on).
+var mistgateOnly = []string{"trusttunnel", protocols.DNSTunnelID}
+
+// mistgateWanted lists the Mistgate-only protocols this panel has, the app announced, and the device holds no credential of yet.
+func (s *Service) mistgateWanted(caps []string, enabled bool, have map[string]bool) []string {
+	if !enabled {
+		return nil
 	}
-	return append(out, cred), nil
+	var out []string
+	for _, id := range mistgateOnly {
+		if protocols.HasCapability(caps, id, "1") && !have[id] && s.mistgateConsumes(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (s *Service) CreateUser(ctx context.Context, req *connect.Request[adminv1.CreateUserRequest]) (*connect.Response[adminv1.CreateUserResponse], error) {

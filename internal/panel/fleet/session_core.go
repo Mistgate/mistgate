@@ -588,6 +588,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 		in.Sessions = append(in.Sessions, store.FleetSessionRef{CredID: se.CredId, InboundID: se.InboundId, ConnectedAt: connectedAt})
 	}
 	in.Certs = certStats(st, now)
+	in.Keys = keyStats(st)
 	in.Host = hostSample(st, stale)
 	out, err := c.f.st.IngestStats(ctx, in)
 	if projectionTooLarge {
@@ -1597,6 +1598,22 @@ func clipWarpHealth(h *agentv1.WarpHealth) {
 	if h.ProbeOther != nil {
 		h.ProbeOther.FailureCode = store.Clip(h.ProbeOther.FailureCode, 64)
 	}
+}
+
+// keyStats builds the DNS tunnel keys to commit with this stats batch: the public half of the node's static key, which every device
+// is given with its credential. Only a well-formed key is taken.
+func keyStats(st *agentv1.StatsBatch) []store.FleetInboundKey {
+	var keys []store.FleetInboundKey
+	for i, h := range st.Health {
+		if i == maxLiveRunningInbounds {
+			break
+		}
+		if h == nil || h.ServerPublicKey == "" || !protocols.ValidDNSTunnelKey(h.ServerPublicKey) {
+			continue
+		}
+		keys = append(keys, store.FleetInboundKey{InboundID: h.InboundId, Key: h.ServerPublicKey})
+	}
+	return keys
 }
 
 // certStats builds the inbound certificates to commit with this stats batch. An ACME certificate is issued after the

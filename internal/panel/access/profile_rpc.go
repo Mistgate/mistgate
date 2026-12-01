@@ -210,7 +210,11 @@ func (s *Service) resolveSettings(proto protocols.Protocol, input string, base j
 			return nil, nil, s.internal("normalize settings", err)
 		}
 	}
-	return merged, proto.Validate(merged), nil
+	errs := proto.Validate(merged)
+	if proto.ID() == protocols.DNSTunnelID && len(errs) == 0 {
+		errs = s.dnsTunnelDomainErrors(merged)
+	}
+	return merged, errs, nil
 }
 
 // sealSettings splits secrets out of merged settings and encrypts them for the profile row.
@@ -765,6 +769,9 @@ func specHasUDPListen(spec plugin.InboundSpec) bool {
 }
 
 func specUDPListens(spec plugin.InboundSpec) []plugin.Listen {
+	if spec.Protocol == protocols.DNSTunnelID {
+		return nil // no UDP delivery check for the DNS tunnel: port 53 is not the path (the resolvers are), and the zone's check proves the way
+	}
 	var out []plugin.Listen
 	for _, listen := range inboundListens(spec) {
 		if listen.Network == "udp" {

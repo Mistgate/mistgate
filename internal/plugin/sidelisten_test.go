@@ -13,6 +13,9 @@ func TestSideListens(t *testing.T) {
 	}{
 		{"h2 only", InboundSpec{Protocol: "trusttunnel", Listen: Listen{Network: "tcp", Port: 443}, Settings: []byte(`{"h3":false}`)}, nil},
 		{"h3", InboundSpec{Protocol: "trusttunnel", Listen: Listen{Network: "tcp", Port: 8443}, Settings: []byte(`{"h3":true}`)}, []Listen{{Network: "udp", Port: 8443}}},
+		{"dns tunnel", InboundSpec{Protocol: "dnstunnel", Listen: Listen{Network: "udp", Port: 53}}, []Listen{{Network: "tcp", Port: 53}}},
+		{"dns tunnel without a port", InboundSpec{Protocol: "dnstunnel", Listen: Listen{Network: "udp"}}, nil},
+		{"dns tunnel on tcp", InboundSpec{Protocol: "dnstunnel", Listen: Listen{Network: "tcp", Port: 53}}, nil},
 		{"other protocol", InboundSpec{Protocol: "hysteria2", Listen: Listen{Network: "udp", Port: 443}, Settings: []byte(`{"h3":true}`)}, nil},
 		{"missing settings", InboundSpec{Protocol: "trusttunnel", Listen: Listen{Network: "tcp", Port: 443}}, nil},
 		{"invalid settings", InboundSpec{Protocol: "trusttunnel", Listen: Listen{Network: "tcp", Port: 443}, Settings: []byte(`not json`)}, nil},

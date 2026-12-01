@@ -48,6 +48,7 @@ require (
 	golang.zx2c4.com/wireguard/wgctrl v0.0.0-20241231184526-a9ab2273dd10
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
+	masterdnsvpn-go v0.0.0-20261114144757-b996849db0c1
 	modernc.org/sqlite v1.60.1
 )
 
@@ -70,6 +71,7 @@ require (
 	cel.dev/expr v0.25.3 // indirect
 	connectrpc.com/otelconnect v0.9.0 // indirect
 	filippo.io/hpke v0.4.0 // indirect
+	github.com/BurntSushi/toml v1.4.1-0.20240526193622-a339e1f7089c // indirect
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.20 // indirect
@@ -227,3 +229,9 @@ replace github.com/xtls/reality => ./third_party/reality
 // atomic; mux XUDP.Status set under XUDPManager's lock; the build with quic-go 0.65, which Hysteria v2.14.0 needs; the HTTP outbound without text/template, which cost the panel binary over 20 MB), from the public fork github.com/Mistgate/Xray-core (its README says
 // what and why). Pin a commit of the fork, not a branch.
 replace github.com/xtls/xray-core => github.com/Mistgate/Xray-core v0.0.0-20261124180955-37e7d9fc8cce
+
+// MasterDnsVPN, the DNS tunnel of the dnstunnel engine (the module path has no dot, as upstream names it): upstream commit
+// b996849db0c1 (2026-11-14, the one require names) plus the commits of its branch mistgate: wire format 2 with a device key,
+// a facade without sockets or files (mgdns), a zone responder, hooks for dialing and DNS, limits. From the public fork
+// github.com/Mistgate/MasterDnsVPN (its MISTGATE.md says what and why). Pin a commit of the fork, not a branch.
+replace masterdnsvpn-go => github.com/Mistgate/MasterDnsVPN v0.0.0-20261201015347-cb8d620bacc6

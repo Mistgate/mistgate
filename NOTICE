@@ -1,1 +1,3 @@
 ASN range and operator-name data in release bundles comes from iptoasn.com and is licensed under PDDL 1.0.
+
+The node agent's DNS tunnel (internal/node/dnstunnel) is built on MasterDnsVPN, Copyright (c) 2026 Amin Mahmoudi (MasterkinG32), https://github.com/masterking32/MasterDnsVPN, licensed under the MIT License. Mistgate builds from its public fork https://github.com/Mistgate/MasterDnsVPN, which keeps the upstream licence text (LICENSE) and lists its changes in MISTGATE.md.

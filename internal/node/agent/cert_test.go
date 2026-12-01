@@ -42,3 +42,28 @@ func TestLateCertificateReachesThePanel(t *testing.T) {
 		t.Fatalf("re-delivered result: %+v", ir)
 	}
 }
+
+// The public key of the node's static key (DNS tunnel) is made at the first enabled inbound, after the apply was answered at the
+// earliest: the stats stream carries it to the panel, where every device's path settings read it.
+func TestServerPublicKeyReachesThePanel(t *testing.T) {
+	const key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+	h := newHarness(t, harnessOpts{})
+	h.waitConnected()
+	h.panel.push(fullState(1, inb("inb_1", 0, 0, cred("crd_a"))))
+	h.panel.nextApply()
+	h.eng.mu.Lock()
+	h.eng.serverKey = key
+	h.eng.mu.Unlock()
+	eventually(t, func() bool {
+		st := h.panel.statsSeen()
+		if st == nil {
+			return false
+		}
+		for _, ih := range st.Health {
+			if ih.InboundId == "inb_1" && ih.ServerPublicKey == key {
+				return true
+			}
+		}
+		return false
+	}, "server public key in the stats health")
+}

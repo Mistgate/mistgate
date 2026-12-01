@@ -3867,8 +3867,12 @@ type InboundHealth struct {
 	// after the apply was answered, and renewed later, so only the stats stream can tell the panel. Empty = not known.
 	CertPinSha256    string `protobuf:"bytes,7,opt,name=cert_pin_sha256,json=certPinSha256,proto3" json:"cert_pin_sha256,omitempty"`
 	CertNotAfterUnix int64  `protobuf:"varint,8,opt,name=cert_not_after_unix,json=certNotAfterUnix,proto3" json:"cert_not_after_unix,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Only for protocol "dnstunnel" (agents with "dnstunnel/1"): the public half of the node's static key, 43 base64url characters.
+	// The node makes the key at its first enabled dnstunnel inbound; every device is given this value with its credential, so the
+	// panel has to know it. Empty until the key exists (no enabled inbound yet); the same value on each inbound of the node.
+	ServerPublicKey string `protobuf:"bytes,9,opt,name=server_public_key,json=serverPublicKey,proto3" json:"server_public_key,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *InboundHealth) Reset() {
@@ -3955,6 +3959,13 @@ func (x *InboundHealth) GetCertNotAfterUnix() int64 {
 		return x.CertNotAfterUnix
 	}
 	return 0
+}
+
+func (x *InboundHealth) GetServerPublicKey() string {
+	if x != nil {
+		return x.ServerPublicKey
+	}
+	return ""
 }
 
 type AwgHealth struct {
@@ -10115,7 +10126,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"goroutines\x12\x18\n" +
 	"\athreads\x18\x06 \x01(\rR\athreads\x12\x19\n" +
 	"\bopen_fds\x18\a \x01(\rR\aopenFds\x12\x19\n" +
-	"\bfd_limit\x18\b \x01(\rR\afdLimit\"\xd4\x02\n" +
+	"\bfd_limit\x18\b \x01(\rR\afdLimit\"\x80\x03\n" +
 	"\rInboundHealth\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x128\n" +
@@ -10125,7 +10136,8 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fstarted_at_unix\x18\x05 \x01(\x03R\rstartedAtUnix\x12.\n" +
 	"\x03awg\x18\x06 \x01(\v2\x1c.mistgate.agent.v1.AwgHealthR\x03awg\x12&\n" +
 	"\x0fcert_pin_sha256\x18\a \x01(\tR\rcertPinSha256\x12-\n" +
-	"\x13cert_not_after_unix\x18\b \x01(\x03R\x10certNotAfterUnix\"\xd7\x02\n" +
+	"\x13cert_not_after_unix\x18\b \x01(\x03R\x10certNotAfterUnix\x12*\n" +
+	"\x11server_public_key\x18\t \x01(\tR\x0fserverPublicKey\"\xd7\x02\n" +
 	"\tAwgHealth\x12\x18\n" +
 	"\abackend\x18\x01 \x01(\tR\abackend\x12'\n" +
 	"\x0fbackend_version\x18\x02 \x01(\tR\x0ebackendVersion\x12\x19\n" +

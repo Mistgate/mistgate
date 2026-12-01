@@ -152,6 +152,7 @@ func (a *Agent) buildBatch(ctx context.Context, start, end time.Time) *pb.StatsB
 				ih.StartedAtUnix = h.Since.Add(off).Unix()
 			}
 			ih.CertPinSha256 = h.CertPinSHA256
+			ih.ServerPublicKey = h.ServerPublicKey
 			if !h.CertNotAfter.IsZero() {
 				ih.CertNotAfterUnix = h.CertNotAfter.Unix()
 			}

@@ -254,6 +254,9 @@ type EngineHealth struct {
 	// not issued yet). Unlike the apply-time report it follows issuance and renewal.
 	CertPinSHA256 string
 	CertNotAfter  time.Time
+	// The public half of the node's static key (DNS tunnel only; "" until the key exists): every device is given it with its
+	// credential, so the panel learns it from here (InboundHealth.server_public_key).
+	ServerPublicKey string
 }
 
 // ---- panel-side vocabulary shared with the UI layer ----

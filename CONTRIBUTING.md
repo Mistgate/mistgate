@@ -106,7 +106,7 @@ generated files by hand. Changes to the agent protocol are additive: old agents 
 
 ## Patched cores
 
-Three protocol cores are built with a patch, each through a `replace` in `go.mod` whose comment says what and why:
+Four protocol cores are built with a patch, each through a `replace` in `go.mod` whose comment says what and why:
 
 - `third_party/reality` and `third_party/hysteria-core` are copies of the upstream module in the repository (small trees), each
   with a `MISTGATE.md`: the version it copies, the changes, how to move it to a new upstream version. They are also published as
@@ -114,9 +114,13 @@ Three protocol cores are built with a patch, each through a `replace` in `go.mod
 - Xray-core is not copied: it is 8 MB in about 1200 files, which would bury every diff and every search. Mistgate builds from
   the public fork `github.com/Mistgate/Xray-core` (branch `mistgate`: upstream plus one commit), pinned by commit in the
   `replace`. The fork's README says what changed and how to move it to a new upstream version.
+- MasterDnsVPN (the DNS tunnel of the node's `dnstunnel` engine, experimental) is not copied either: Mistgate builds from the public
+  fork `github.com/Mistgate/MasterDnsVPN` (branch `mistgate`: upstream plus our commits; its `MISTGATE.md` says what changed and how to
+  merge upstream), pinned by commit in the `replace`. The module is called `masterdnsvpn-go`, without a dot, as upstream names it. It
+  is imported by `internal/node/dnstunnel` (and the vendorcheck test) only, so it stays out of the panel and the Workers.
 
-`internal/vendorcheck` fails when a copy no longer matches the version `go.mod` requires, or when the Xray-core `replace` names a
-base other than the required version. After any bump of one of these cores, run `go test ./internal/vendorcheck/` and, for Xray,
+`internal/vendorcheck` fails when a copy no longer matches the version `go.mod` requires, or when the Xray-core or MasterDnsVPN `replace`
+names a base other than the required version. After any bump of one of these cores, run `go test ./internal/vendorcheck/` and, for Xray,
 `go test -race ./internal/node/vless/` (the Vision race the fork fixes is what kept that package out of CI's race job).
 
 ## Conventions

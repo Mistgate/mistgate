@@ -354,6 +354,11 @@ package mistgate.agent.v1;
 //   - Credential.data_json for vless is {"id":"<uuid>"}; the UUID reaches the node in clear (design decision 5).
 //   - Credential.data_json for trusttunnel is {"user":"<opaque username>","pass_sha256":"<64 hex chars>"}; the
 //     plaintext password never reaches the node.
+//   - Credential.data_json for dnstunnel is {"kid":"<16 hex characters>","key":"<43 base64url characters>"} in that field
+//     order: the device's id and its 32-byte key (a symmetric key, so the node holds the key itself, as for any proxy secret).
+//     An agent lists "dnstunnel/1" when the engine is built in; the inbound is "udp" on port 53 and the agent listens on TCP 53
+//     beside it (the answers that do not fit a datagram), so the firewall opens both. InboundHealth.server_public_key carries the
+//     node's static public key to the panel.
 //   - Session for awg: connected_at_unix = the peer's last handshake. A peer is a session while its last handshake
 //     is younger than 190 s.
 //   - TrafficDelta for awg: bytes_up = the peer's received bytes (client -> internet), bytes_down = its
@@ -1523,6 +1528,10 @@ message InboundHealth {
   // after the apply was answered, and renewed later, so only the stats stream can tell the panel. Empty = not known.
   string cert_pin_sha256 = 7;
   int64 cert_not_after_unix = 8;
+  // Only for protocol "dnstunnel" (agents with "dnstunnel/1"): the public half of the node's static key, 43 base64url characters.
+  // The node makes the key at its first enabled dnstunnel inbound; every device is given this value with its credential, so the
+  // panel has to know it. Empty until the key exists (no enabled inbound yet); the same value on each inbound of the node.
+  string server_public_key = 9;
 }
 
 message AwgHealth {

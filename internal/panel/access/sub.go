@@ -44,6 +44,9 @@ type SubView struct {
 	// They belong to no subscription: they are never in Lines, Servers or a node's Conns, because an app of the link would
 	// list a tg:// line as a server. Only the user page and GetTelegramLinks read them.
 	Telegram []SubServer
+	// DNSTunnelResolvers are the resolvers the Mistgate app sends the DNS tunnel's queries to ("system" or an IPv4 address), best
+	// first: those of the DNS tunnel profiles that have a server in Servers, each once. Only the client API's answer reads them.
+	DNSTunnelResolvers []string
 	// TrustTunnel are the key-owned links for the official app. They never enter Lines, Servers or a node's Conns.
 	TrustTunnel []SubServer
 	QuotaReset  string // none | day | week | month | rolling_month
@@ -725,6 +728,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			}
 			v.Lines = append(v.Lines, srv.URI)
 			v.Servers = append(v.Servers, srv)
+			if srv.Protocol == protocols.DNSTunnelID {
+				v.addDNSTunnelResolvers(merged)
+			}
 			if conn != nil {
 				conn.Server = len(v.Servers) - 1
 				n := nodeOf(f)
@@ -1131,7 +1137,7 @@ func (s *Service) enrolledDeviceComplete(u store.AccessUser, dev store.AccessDev
 	if len(s.missingProtocols(u.AppHapp, u.AppAmnezia, u.AppTelegram, have)) != 0 {
 		return false
 	}
-	if s.mistgateTrustTunnelWanted(caps, mistgateEnabled) && !have["trusttunnel"] {
+	if len(s.mistgateWanted(caps, mistgateEnabled, have)) != 0 {
 		return false
 	}
 	for _, w := range want {
@@ -1140,13 +1146,6 @@ func (s *Service) enrolledDeviceComplete(u store.AccessUser, dev store.AccessDev
 		}
 	}
 	return true
-}
-
-func (s *Service) mistgateTrustTunnelWanted(caps []string, enabled bool) bool {
-	if !enabled || !protocols.HasCapability(caps, "trusttunnel", "1") {
-		return false
-	}
-	return s.mistgateConsumes("trusttunnel")
 }
 
 // awgWants lists the AmneziaWG profiles the user can use, each with the way to issue its credential to deviceID. keep, when set,

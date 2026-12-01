@@ -125,6 +125,8 @@ type Service struct {
 
 	secretPtrs   map[string][]string // protocol id -> x-secret pointers
 	criticalPtrs map[string][]string // protocol id -> x-critical pointers
+
+	dnsTunnelState // the DNS tunnel's records check (dnstunnel_state.go); empty in the Cloudflare edition
 }
 
 type noNotify struct{}
