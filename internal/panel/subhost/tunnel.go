@@ -171,7 +171,7 @@ func (s *Service) syncDials(st state) {
 	}
 	if st.State != stateOff && st.Path != "" {
 		add(st.Node, st.SiteName, st.Path, st.BootstrapPin, st.ReadyAt != "")
-		if st.State == stateMoving && st.NextPath != "" {
+		if st.routingToNext() && st.NextPath != "" {
 			add(st.Next, st.NextSiteName, st.NextPath, "", false) // the bootstrap pin is for the current host only
 		}
 	}

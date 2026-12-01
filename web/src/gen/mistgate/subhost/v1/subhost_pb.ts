@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/subhost/v1/subhost.proto.
  */
 export const file_mistgate_subhost_v1_subhost: GenFile = /*@__PURE__*/
-  fileDesc("CiFtaXN0Z2F0ZS9zdWJob3N0L3YxL3N1Ymhvc3QucHJvdG8SE21pc3RnYXRlLnN1Ymhvc3QudjEicgoWU3Vic2NyaXB0aW9uSG9zdEJyaWRnZRIPCgdub2RlX2lkGAEgASgJEgoKAnVwGAIgASgIEhYKCnNpbmNlX3VuaXgYAyABKANCAjACEg4KBnJ0dF9tcxgEIAEoDRITCgtkb3duX3JlYXNvbhgFIAEoCSI8ChtTdWJzY3JpcHRpb25Ib3N0UGVuZGluZ05vZGUSDwoHbm9kZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIjgKF1N1YnNjcmlwdGlvbkhvc3ROb2RlUmVmEg8KB25vZGVfaWQYASABKAkSDAoEbmFtZRgCIAEoCSLhAwoQU3Vic2NyaXB0aW9uSG9zdBI5CgVzdGF0ZRgBIAEoDjIqLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdFN0YXRlEg4KBmRvbWFpbhgCIAEoCRIPCgdub2RlX2lkGAMgASgJEhQKDG5leHRfbm9kZV9pZBgEIAEoCRISCgpwdWJsaWNfdXJsGAUgASgJEjwKB2JyaWRnZXMYBiADKAsyKy5taXN0Z2F0ZS5zdWJob3N0LnYxLlN1YnNjcmlwdGlvbkhvc3RCcmlkZ2USQQoHcGVuZGluZxgHIAMoCzIwLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdFBlbmRpbmdOb2RlEhIKCmNhYV9yZWNvcmQYCCABKAkSEgoKY2FhX3N0YXR1cxgJIAEoCRJCCgxsYWNraW5nX2xpbmsYCiADKAsyLC5taXN0Z2F0ZS5zdWJob3N0LnYxLlN1YnNjcmlwdGlvbkhvc3ROb2RlUmVmEhEKCXNpdGVfbmFtZRgLIAEoCRINCgVyZWFkeRgMIAEoCBIRCglub3RfcmVhZHkYDSADKAkSEgoKY2FhX3dhaXZlZBgOIAEoCBIRCgljaGFuZ2VfaWQYDyABKAkiPQofV2FpdmVTdWJzY3JpcHRpb25Ib3N0Q0FBUmVxdWVzdBIaChJleHBlY3RlZF9jaGFuZ2VfaWQYASABKAkiVwogV2FpdmVTdWJzY3JpcHRpb25Ib3N0Q0FBUmVzcG9uc2USMwoEaG9zdBgBIAEoCzIlLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdCIcChpHZXRTdWJzY3JpcHRpb25Ib3N0UmVxdWVzdCJSChtHZXRTdWJzY3JpcHRpb25Ib3N0UmVzcG9uc2USMwoEaG9zdBgBIAEoCzIlLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdCJoChpTZXRTdWJzY3JpcHRpb25Ib3N0UmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEg4KBmRvbWFpbhgCIAEoCRIWCg5za2lwX2Ruc19jaGVjaxgDIAEoCBIRCglzaXRlX25hbWUYBCABKAkiUgobU2V0U3Vic2NyaXB0aW9uSG9zdFJlc3BvbnNlEjMKBGhvc3QYASABKAsyJS5taXN0Z2F0ZS5zdWJob3N0LnYxLlN1YnNjcmlwdGlvbkhvc3QiYgogU3RhcnRTdWJzY3JpcHRpb25Ib3N0TW92ZVJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRIRCglzaXRlX25hbWUYAiABKAkSGgoSZXhwZWN0ZWRfY2hhbmdlX2lkGAMgASgJIlgKIVN0YXJ0U3Vic2NyaXB0aW9uSG9zdE1vdmVSZXNwb25zZRIzCgRob3N0GAEgASgLMiUubWlzdGdhdGUuc3ViaG9zdC52MS5TdWJzY3JpcHRpb25Ib3N0IlAKI0ZpbmlzaFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2VSZXF1ZXN0Eg0KBWZvcmNlGAEgASgIEhoKEmV4cGVjdGVkX2NoYW5nZV9pZBgCIAEoCSJbCiRGaW5pc2hTdWJzY3JpcHRpb25Ib3N0Q2hhbmdlUmVzcG9uc2USMwoEaG9zdBgBIAEoCzIlLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdCJBCiNDYW5jZWxTdWJzY3JpcHRpb25Ib3N0Q2hhbmdlUmVxdWVzdBIaChJleHBlY3RlZF9jaGFuZ2VfaWQYASABKAkiWwokQ2FuY2VsU3Vic2NyaXB0aW9uSG9zdENoYW5nZVJlc3BvbnNlEjMKBGhvc3QYASABKAsyJS5taXN0Z2F0ZS5zdWJob3N0LnYxLlN1YnNjcmlwdGlvbkhvc3QiXwoeRGlzYWJsZVN1YnNjcmlwdGlvbkhvc3RSZXF1ZXN0EhIKCnB1YmxpY191cmwYASABKAkSDQoFZm9yY2UYAiABKAgSGgoSZXhwZWN0ZWRfY2hhbmdlX2lkGAMgASgJIlYKH0Rpc2FibGVTdWJzY3JpcHRpb25Ib3N0UmVzcG9uc2USMwoEaG9zdBgBIAEoCzIlLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdCJpCiJDaGVja1N1YnNjcmlwdGlvbkhvc3REb21haW5SZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSDgoGZG9tYWluGAIgASgJEhEKCXNpdGVfbmFtZRgDIAEoCRIPCgdhZGRyZXNzGAQgASgJIlcKI0NoZWNrU3Vic2NyaXB0aW9uSG9zdERvbWFpblJlc3BvbnNlEg8KB21hdGNoZXMYASABKAgSDQoFZm91bmQYAiADKAkSEAoIZXhwZWN0ZWQYAyADKAkqygEKFVN1YnNjcmlwdGlvbkhvc3RTdGF0ZRInCiNTVUJTQ1JJUFRJT05fSE9TVF9TVEFURV9VTlNQRUNJRklFRBAAEh8KG1NVQlNDUklQVElPTl9IT1NUX1NUQVRFX09GRhABEh4KGlNVQlNDUklQVElPTl9IT1NUX1NUQVRFX09OEAISIgoeU1VCU0NSSVBUSU9OX0hPU1RfU1RBVEVfTU9WSU5HEAMSIwofU1VCU0NSSVBUSU9OX0hPU1RfU1RBVEVfTEVBVklORxAEMuoIChdTdWJzY3JpcHRpb25Ib3N0U2VydmljZRJ4ChNHZXRTdWJzY3JpcHRpb25Ib3N0Ei8ubWlzdGdhdGUuc3ViaG9zdC52MS5HZXRTdWJzY3JpcHRpb25Ib3N0UmVxdWVzdBowLm1pc3RnYXRlLnN1Ymhvc3QudjEuR2V0U3Vic2NyaXB0aW9uSG9zdFJlc3BvbnNlEngKE1NldFN1YnNjcmlwdGlvbkhvc3QSLy5taXN0Z2F0ZS5zdWJob3N0LnYxLlNldFN1YnNjcmlwdGlvbkhvc3RSZXF1ZXN0GjAubWlzdGdhdGUuc3ViaG9zdC52MS5TZXRTdWJzY3JpcHRpb25Ib3N0UmVzcG9uc2USigEKGVN0YXJ0U3Vic2NyaXB0aW9uSG9zdE1vdmUSNS5taXN0Z2F0ZS5zdWJob3N0LnYxLlN0YXJ0U3Vic2NyaXB0aW9uSG9zdE1vdmVSZXF1ZXN0GjYubWlzdGdhdGUuc3ViaG9zdC52MS5TdGFydFN1YnNjcmlwdGlvbkhvc3RNb3ZlUmVzcG9uc2USkwEKHEZpbmlzaFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2USOC5taXN0Z2F0ZS5zdWJob3N0LnYxLkZpbmlzaFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2VSZXF1ZXN0GjkubWlzdGdhdGUuc3ViaG9zdC52MS5GaW5pc2hTdWJzY3JpcHRpb25Ib3N0Q2hhbmdlUmVzcG9uc2USkwEKHENhbmNlbFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2USOC5taXN0Z2F0ZS5zdWJob3N0LnYxLkNhbmNlbFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2VSZXF1ZXN0GjkubWlzdGdhdGUuc3ViaG9zdC52MS5DYW5jZWxTdWJzY3JpcHRpb25Ib3N0Q2hhbmdlUmVzcG9uc2UShAEKF0Rpc2FibGVTdWJzY3JpcHRpb25Ib3N0EjMubWlzdGdhdGUuc3ViaG9zdC52MS5EaXNhYmxlU3Vic2NyaXB0aW9uSG9zdFJlcXVlc3QaNC5taXN0Z2F0ZS5zdWJob3N0LnYxLkRpc2FibGVTdWJzY3JpcHRpb25Ib3N0UmVzcG9uc2USkAEKG0NoZWNrU3Vic2NyaXB0aW9uSG9zdERvbWFpbhI3Lm1pc3RnYXRlLnN1Ymhvc3QudjEuQ2hlY2tTdWJzY3JpcHRpb25Ib3N0RG9tYWluUmVxdWVzdBo4Lm1pc3RnYXRlLnN1Ymhvc3QudjEuQ2hlY2tTdWJzY3JpcHRpb25Ib3N0RG9tYWluUmVzcG9uc2UShwEKGFdhaXZlU3Vic2NyaXB0aW9uSG9zdENBQRI0Lm1pc3RnYXRlLnN1Ymhvc3QudjEuV2FpdmVTdWJzY3JpcHRpb25Ib3N0Q0FBUmVxdWVzdBo1Lm1pc3RnYXRlLnN1Ymhvc3QudjEuV2FpdmVTdWJzY3JpcHRpb25Ib3N0Q0FBUmVzcG9uc2VC1QEKF2NvbS5taXN0Z2F0ZS5zdWJob3N0LnYxQgxTdWJob3N0UHJvdG9QAVo+Z2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvc3ViaG9zdC92MTtzdWJob3N0djGiAgNNU1iqAhNNaXN0Z2F0ZS5TdWJob3N0LlYxygITTWlzdGdhdGVcU3ViaG9zdFxWMeICH01pc3RnYXRlXFN1Ymhvc3RcVjFcR1BCTWV0YWRhdGHqAhVNaXN0Z2F0ZTo6U3ViaG9zdDo6VjFiBnByb3RvMw");
+  fileDesc("CiFtaXN0Z2F0ZS9zdWJob3N0L3YxL3N1Ymhvc3QucHJvdG8SE21pc3RnYXRlLnN1Ymhvc3QudjEicgoWU3Vic2NyaXB0aW9uSG9zdEJyaWRnZRIPCgdub2RlX2lkGAEgASgJEgoKAnVwGAIgASgIEhYKCnNpbmNlX3VuaXgYAyABKANCAjACEg4KBnJ0dF9tcxgEIAEoDRITCgtkb3duX3JlYXNvbhgFIAEoCSI8ChtTdWJzY3JpcHRpb25Ib3N0UGVuZGluZ05vZGUSDwoHbm9kZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJIjgKF1N1YnNjcmlwdGlvbkhvc3ROb2RlUmVmEg8KB25vZGVfaWQYASABKAkSDAoEbmFtZRgCIAEoCSLJBAoQU3Vic2NyaXB0aW9uSG9zdBI5CgVzdGF0ZRgBIAEoDjIqLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdFN0YXRlEg4KBmRvbWFpbhgCIAEoCRIPCgdub2RlX2lkGAMgASgJEhQKDG5leHRfbm9kZV9pZBgEIAEoCRISCgpwdWJsaWNfdXJsGAUgASgJEjwKB2JyaWRnZXMYBiADKAsyKy5taXN0Z2F0ZS5zdWJob3N0LnYxLlN1YnNjcmlwdGlvbkhvc3RCcmlkZ2USQQoHcGVuZGluZxgHIAMoCzIwLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdFBlbmRpbmdOb2RlEhIKCmNhYV9yZWNvcmQYCCABKAkSEgoKY2FhX3N0YXR1cxgJIAEoCRJCCgxsYWNraW5nX2xpbmsYCiADKAsyLC5taXN0Z2F0ZS5zdWJob3N0LnYxLlN1YnNjcmlwdGlvbkhvc3ROb2RlUmVmEhEKCXNpdGVfbmFtZRgLIAEoCRINCgVyZWFkeRgMIAEoCBIRCglub3RfcmVhZHkYDSADKAkSEgoKY2FhX3dhaXZlZBgOIAEoCBIRCgljaGFuZ2VfaWQYDyABKAkSEAoIcmVjb3ZlcnkYECABKAgSIAoYcmVjb3ZlcnlfY2xlYW51cF9wZW5kaW5nGBEgASgIEhYKDm5leHRfc2l0ZV9uYW1lGBIgASgJEhoKEnByZXZpb3VzX2hvc3RfbG9zdBgTIAEoCCI9Ch9XYWl2ZVN1YnNjcmlwdGlvbkhvc3RDQUFSZXF1ZXN0EhoKEmV4cGVjdGVkX2NoYW5nZV9pZBgBIAEoCSJXCiBXYWl2ZVN1YnNjcmlwdGlvbkhvc3RDQUFSZXNwb25zZRIzCgRob3N0GAEgASgLMiUubWlzdGdhdGUuc3ViaG9zdC52MS5TdWJzY3JpcHRpb25Ib3N0IhwKGkdldFN1YnNjcmlwdGlvbkhvc3RSZXF1ZXN0IlIKG0dldFN1YnNjcmlwdGlvbkhvc3RSZXNwb25zZRIzCgRob3N0GAEgASgLMiUubWlzdGdhdGUuc3ViaG9zdC52MS5TdWJzY3JpcHRpb25Ib3N0ImgKGlNldFN1YnNjcmlwdGlvbkhvc3RSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSDgoGZG9tYWluGAIgASgJEhYKDnNraXBfZG5zX2NoZWNrGAMgASgIEhEKCXNpdGVfbmFtZRgEIAEoCSJSChtTZXRTdWJzY3JpcHRpb25Ib3N0UmVzcG9uc2USMwoEaG9zdBgBIAEoCzIlLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdCJ7CiBTdGFydFN1YnNjcmlwdGlvbkhvc3RNb3ZlUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhEKCXNpdGVfbmFtZRgCIAEoCRIaChJleHBlY3RlZF9jaGFuZ2VfaWQYAyABKAkSFwoPcmVjb3Zlcl92aWFfc3NoGAQgASgIIlgKIVN0YXJ0U3Vic2NyaXB0aW9uSG9zdE1vdmVSZXNwb25zZRIzCgRob3N0GAEgASgLMiUubWlzdGdhdGUuc3ViaG9zdC52MS5TdWJzY3JpcHRpb25Ib3N0IlEKIlJlY292ZXJTdWJzY3JpcHRpb25Ib3N0Tm9kZVJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRIaChJleHBlY3RlZF9jaGFuZ2VfaWQYAiABKAkiWgojUmVjb3ZlclN1YnNjcmlwdGlvbkhvc3ROb2RlUmVzcG9uc2USMwoEaG9zdBgBIAEoCzIlLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdCJsCiNGaW5pc2hTdWJzY3JpcHRpb25Ib3N0Q2hhbmdlUmVxdWVzdBINCgVmb3JjZRgBIAEoCBIaChJleHBlY3RlZF9jaGFuZ2VfaWQYAiABKAkSGgoSc2tpcF9wcmV2aW91c19ob3N0GAMgASgIIlsKJEZpbmlzaFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2VSZXNwb25zZRIzCgRob3N0GAEgASgLMiUubWlzdGdhdGUuc3ViaG9zdC52MS5TdWJzY3JpcHRpb25Ib3N0IkEKI0NhbmNlbFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2VSZXF1ZXN0EhoKEmV4cGVjdGVkX2NoYW5nZV9pZBgBIAEoCSJbCiRDYW5jZWxTdWJzY3JpcHRpb25Ib3N0Q2hhbmdlUmVzcG9uc2USMwoEaG9zdBgBIAEoCzIlLm1pc3RnYXRlLnN1Ymhvc3QudjEuU3Vic2NyaXB0aW9uSG9zdCJfCh5EaXNhYmxlU3Vic2NyaXB0aW9uSG9zdFJlcXVlc3QSEgoKcHVibGljX3VybBgBIAEoCRINCgVmb3JjZRgCIAEoCBIaChJleHBlY3RlZF9jaGFuZ2VfaWQYAyABKAkiVgofRGlzYWJsZVN1YnNjcmlwdGlvbkhvc3RSZXNwb25zZRIzCgRob3N0GAEgASgLMiUubWlzdGdhdGUuc3ViaG9zdC52MS5TdWJzY3JpcHRpb25Ib3N0ImkKIkNoZWNrU3Vic2NyaXB0aW9uSG9zdERvbWFpblJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRIOCgZkb21haW4YAiABKAkSEQoJc2l0ZV9uYW1lGAMgASgJEg8KB2FkZHJlc3MYBCABKAkiVwojQ2hlY2tTdWJzY3JpcHRpb25Ib3N0RG9tYWluUmVzcG9uc2USDwoHbWF0Y2hlcxgBIAEoCBINCgVmb3VuZBgCIAMoCRIQCghleHBlY3RlZBgDIAMoCSrKAQoVU3Vic2NyaXB0aW9uSG9zdFN0YXRlEicKI1NVQlNDUklQVElPTl9IT1NUX1NUQVRFX1VOU1BFQ0lGSUVEEAASHwobU1VCU0NSSVBUSU9OX0hPU1RfU1RBVEVfT0ZGEAESHgoaU1VCU0NSSVBUSU9OX0hPU1RfU1RBVEVfT04QAhIiCh5TVUJTQ1JJUFRJT05fSE9TVF9TVEFURV9NT1ZJTkcQAxIjCh9TVUJTQ1JJUFRJT05fSE9TVF9TVEFURV9MRUFWSU5HEAQy/QkKF1N1YnNjcmlwdGlvbkhvc3RTZXJ2aWNlEngKE0dldFN1YnNjcmlwdGlvbkhvc3QSLy5taXN0Z2F0ZS5zdWJob3N0LnYxLkdldFN1YnNjcmlwdGlvbkhvc3RSZXF1ZXN0GjAubWlzdGdhdGUuc3ViaG9zdC52MS5HZXRTdWJzY3JpcHRpb25Ib3N0UmVzcG9uc2USeAoTU2V0U3Vic2NyaXB0aW9uSG9zdBIvLm1pc3RnYXRlLnN1Ymhvc3QudjEuU2V0U3Vic2NyaXB0aW9uSG9zdFJlcXVlc3QaMC5taXN0Z2F0ZS5zdWJob3N0LnYxLlNldFN1YnNjcmlwdGlvbkhvc3RSZXNwb25zZRKKAQoZU3RhcnRTdWJzY3JpcHRpb25Ib3N0TW92ZRI1Lm1pc3RnYXRlLnN1Ymhvc3QudjEuU3RhcnRTdWJzY3JpcHRpb25Ib3N0TW92ZVJlcXVlc3QaNi5taXN0Z2F0ZS5zdWJob3N0LnYxLlN0YXJ0U3Vic2NyaXB0aW9uSG9zdE1vdmVSZXNwb25zZRKQAQobUmVjb3ZlclN1YnNjcmlwdGlvbkhvc3ROb2RlEjcubWlzdGdhdGUuc3ViaG9zdC52MS5SZWNvdmVyU3Vic2NyaXB0aW9uSG9zdE5vZGVSZXF1ZXN0GjgubWlzdGdhdGUuc3ViaG9zdC52MS5SZWNvdmVyU3Vic2NyaXB0aW9uSG9zdE5vZGVSZXNwb25zZRKTAQocRmluaXNoU3Vic2NyaXB0aW9uSG9zdENoYW5nZRI4Lm1pc3RnYXRlLnN1Ymhvc3QudjEuRmluaXNoU3Vic2NyaXB0aW9uSG9zdENoYW5nZVJlcXVlc3QaOS5taXN0Z2F0ZS5zdWJob3N0LnYxLkZpbmlzaFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2VSZXNwb25zZRKTAQocQ2FuY2VsU3Vic2NyaXB0aW9uSG9zdENoYW5nZRI4Lm1pc3RnYXRlLnN1Ymhvc3QudjEuQ2FuY2VsU3Vic2NyaXB0aW9uSG9zdENoYW5nZVJlcXVlc3QaOS5taXN0Z2F0ZS5zdWJob3N0LnYxLkNhbmNlbFN1YnNjcmlwdGlvbkhvc3RDaGFuZ2VSZXNwb25zZRKEAQoXRGlzYWJsZVN1YnNjcmlwdGlvbkhvc3QSMy5taXN0Z2F0ZS5zdWJob3N0LnYxLkRpc2FibGVTdWJzY3JpcHRpb25Ib3N0UmVxdWVzdBo0Lm1pc3RnYXRlLnN1Ymhvc3QudjEuRGlzYWJsZVN1YnNjcmlwdGlvbkhvc3RSZXNwb25zZRKQAQobQ2hlY2tTdWJzY3JpcHRpb25Ib3N0RG9tYWluEjcubWlzdGdhdGUuc3ViaG9zdC52MS5DaGVja1N1YnNjcmlwdGlvbkhvc3REb21haW5SZXF1ZXN0GjgubWlzdGdhdGUuc3ViaG9zdC52MS5DaGVja1N1YnNjcmlwdGlvbkhvc3REb21haW5SZXNwb25zZRKHAQoYV2FpdmVTdWJzY3JpcHRpb25Ib3N0Q0FBEjQubWlzdGdhdGUuc3ViaG9zdC52MS5XYWl2ZVN1YnNjcmlwdGlvbkhvc3RDQUFSZXF1ZXN0GjUubWlzdGdhdGUuc3ViaG9zdC52MS5XYWl2ZVN1YnNjcmlwdGlvbkhvc3RDQUFSZXNwb25zZULVAQoXY29tLm1pc3RnYXRlLnN1Ymhvc3QudjFCDFN1Ymhvc3RQcm90b1ABWj5naXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS9zdWJob3N0L3YxO3N1Ymhvc3R2MaICA01TWKoCE01pc3RnYXRlLlN1Ymhvc3QuVjHKAhNNaXN0Z2F0ZVxTdWJob3N0XFYx4gIfTWlzdGdhdGVcU3ViaG9zdFxWMVxHUEJNZXRhZGF0YeoCFU1pc3RnYXRlOjpTdWJob3N0OjpWMWIGcHJvdG8z");
 
 /**
  * The panel's connection to one host node (the bridge it dials).
@@ -198,6 +198,29 @@ export type SubscriptionHost = Message<"mistgate.subhost.v1.SubscriptionHost"> &
    * @generated from field: string change_id = 15;
    */
   changeId: string;
+
+  /**
+   * @generated from field: bool recovery = 16;
+   */
+  recovery: boolean;
+
+  /**
+   * @generated from field: bool recovery_cleanup_pending = 17;
+   */
+  recoveryCleanupPending: boolean;
+
+  /**
+   * @generated from field: string next_site_name = 18;
+   */
+  nextSiteName: string;
+
+  /**
+   * In a recovery move the previous host has neither a working bridge nor an authenticated agent session.
+   * Only then can the owner skip its receipt; the server still rechecks on completion.
+   *
+   * @generated from field: bool previous_host_lost = 19;
+   */
+  previousHostLost: boolean;
 };
 
 /**
@@ -344,6 +367,14 @@ export type StartSubscriptionHostMoveRequest = Message<"mistgate.subhost.v1.Star
    * @generated from field: string expected_change_id = 3;
    */
   expectedChangeId: string;
+
+  /**
+   * Prepare the selected successor using its saved SSH login when the old bridge is down.
+   * Owner session only; requires expected_change_id, also when retrying the same move.
+   *
+   * @generated from field: bool recover_via_ssh = 4;
+   */
+  recoverViaSsh: boolean;
 };
 
 /**
@@ -371,6 +402,45 @@ export const StartSubscriptionHostMoveResponseSchema: GenMessage<StartSubscripti
   messageDesc(file_mistgate_subhost_v1_subhost, 11);
 
 /**
+ * @generated from message mistgate.subhost.v1.RecoverSubscriptionHostNodeRequest
+ */
+export type RecoverSubscriptionHostNodeRequest = Message<"mistgate.subhost.v1.RecoverSubscriptionHostNodeRequest"> & {
+  /**
+   * @generated from field: string node_id = 1;
+   */
+  nodeId: string;
+
+  /**
+   * @generated from field: string expected_change_id = 2;
+   */
+  expectedChangeId: string;
+};
+
+/**
+ * Describes the message mistgate.subhost.v1.RecoverSubscriptionHostNodeRequest.
+ * Use `create(RecoverSubscriptionHostNodeRequestSchema)` to create a new message.
+ */
+export const RecoverSubscriptionHostNodeRequestSchema: GenMessage<RecoverSubscriptionHostNodeRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_subhost_v1_subhost, 12);
+
+/**
+ * @generated from message mistgate.subhost.v1.RecoverSubscriptionHostNodeResponse
+ */
+export type RecoverSubscriptionHostNodeResponse = Message<"mistgate.subhost.v1.RecoverSubscriptionHostNodeResponse"> & {
+  /**
+   * @generated from field: mistgate.subhost.v1.SubscriptionHost host = 1;
+   */
+  host?: SubscriptionHost | undefined;
+};
+
+/**
+ * Describes the message mistgate.subhost.v1.RecoverSubscriptionHostNodeResponse.
+ * Use `create(RecoverSubscriptionHostNodeResponseSchema)` to create a new message.
+ */
+export const RecoverSubscriptionHostNodeResponseSchema: GenMessage<RecoverSubscriptionHostNodeResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_subhost_v1_subhost, 13);
+
+/**
  * @generated from message mistgate.subhost.v1.FinishSubscriptionHostChangeRequest
  */
 export type FinishSubscriptionHostChangeRequest = Message<"mistgate.subhost.v1.FinishSubscriptionHostChangeRequest"> & {
@@ -388,6 +458,13 @@ export type FinishSubscriptionHostChangeRequest = Message<"mistgate.subhost.v1.F
    * @generated from field: string expected_change_id = 2;
    */
   expectedChangeId: string;
+
+  /**
+   * Emergency move only, with the exact expected_change_id. Waive only the unreachable previous host's receipt.
+   *
+   * @generated from field: bool skip_previous_host = 3;
+   */
+  skipPreviousHost: boolean;
 };
 
 /**
@@ -395,7 +472,7 @@ export type FinishSubscriptionHostChangeRequest = Message<"mistgate.subhost.v1.F
  * Use `create(FinishSubscriptionHostChangeRequestSchema)` to create a new message.
  */
 export const FinishSubscriptionHostChangeRequestSchema: GenMessage<FinishSubscriptionHostChangeRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 12);
+  messageDesc(file_mistgate_subhost_v1_subhost, 14);
 
 /**
  * @generated from message mistgate.subhost.v1.FinishSubscriptionHostChangeResponse
@@ -412,7 +489,7 @@ export type FinishSubscriptionHostChangeResponse = Message<"mistgate.subhost.v1.
  * Use `create(FinishSubscriptionHostChangeResponseSchema)` to create a new message.
  */
 export const FinishSubscriptionHostChangeResponseSchema: GenMessage<FinishSubscriptionHostChangeResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 13);
+  messageDesc(file_mistgate_subhost_v1_subhost, 15);
 
 /**
  * @generated from message mistgate.subhost.v1.CancelSubscriptionHostChangeRequest
@@ -431,7 +508,7 @@ export type CancelSubscriptionHostChangeRequest = Message<"mistgate.subhost.v1.C
  * Use `create(CancelSubscriptionHostChangeRequestSchema)` to create a new message.
  */
 export const CancelSubscriptionHostChangeRequestSchema: GenMessage<CancelSubscriptionHostChangeRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 14);
+  messageDesc(file_mistgate_subhost_v1_subhost, 16);
 
 /**
  * @generated from message mistgate.subhost.v1.CancelSubscriptionHostChangeResponse
@@ -448,7 +525,7 @@ export type CancelSubscriptionHostChangeResponse = Message<"mistgate.subhost.v1.
  * Use `create(CancelSubscriptionHostChangeResponseSchema)` to create a new message.
  */
 export const CancelSubscriptionHostChangeResponseSchema: GenMessage<CancelSubscriptionHostChangeResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 15);
+  messageDesc(file_mistgate_subhost_v1_subhost, 17);
 
 /**
  * @generated from message mistgate.subhost.v1.DisableSubscriptionHostRequest
@@ -479,7 +556,7 @@ export type DisableSubscriptionHostRequest = Message<"mistgate.subhost.v1.Disabl
  * Use `create(DisableSubscriptionHostRequestSchema)` to create a new message.
  */
 export const DisableSubscriptionHostRequestSchema: GenMessage<DisableSubscriptionHostRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 16);
+  messageDesc(file_mistgate_subhost_v1_subhost, 18);
 
 /**
  * @generated from message mistgate.subhost.v1.DisableSubscriptionHostResponse
@@ -496,7 +573,7 @@ export type DisableSubscriptionHostResponse = Message<"mistgate.subhost.v1.Disab
  * Use `create(DisableSubscriptionHostResponseSchema)` to create a new message.
  */
 export const DisableSubscriptionHostResponseSchema: GenMessage<DisableSubscriptionHostResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 17);
+  messageDesc(file_mistgate_subhost_v1_subhost, 19);
 
 /**
  * @generated from message mistgate.subhost.v1.CheckSubscriptionHostDomainRequest
@@ -531,7 +608,7 @@ export type CheckSubscriptionHostDomainRequest = Message<"mistgate.subhost.v1.Ch
  * Use `create(CheckSubscriptionHostDomainRequestSchema)` to create a new message.
  */
 export const CheckSubscriptionHostDomainRequestSchema: GenMessage<CheckSubscriptionHostDomainRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 18);
+  messageDesc(file_mistgate_subhost_v1_subhost, 20);
 
 /**
  * @generated from message mistgate.subhost.v1.CheckSubscriptionHostDomainResponse
@@ -558,7 +635,7 @@ export type CheckSubscriptionHostDomainResponse = Message<"mistgate.subhost.v1.C
  * Use `create(CheckSubscriptionHostDomainResponseSchema)` to create a new message.
  */
 export const CheckSubscriptionHostDomainResponseSchema: GenMessage<CheckSubscriptionHostDomainResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_subhost_v1_subhost, 19);
+  messageDesc(file_mistgate_subhost_v1_subhost, 21);
 
 /**
  * @generated from enum mistgate.subhost.v1.SubscriptionHostState
@@ -640,6 +717,16 @@ export const SubscriptionHostService: GenService<{
     methodKind: "unary";
     input: typeof StartSubscriptionHostMoveRequestSchema;
     output: typeof StartSubscriptionHostMoveResponseSchema;
+  },
+  /**
+   * Refresh a pending node's access via its saved SSH login during an emergency move. Owner session only.
+   *
+   * @generated from rpc mistgate.subhost.v1.SubscriptionHostService.RecoverSubscriptionHostNode
+   */
+  recoverSubscriptionHostNode: {
+    methodKind: "unary";
+    input: typeof RecoverSubscriptionHostNodeRequestSchema;
+    output: typeof RecoverSubscriptionHostNodeResponseSchema;
   },
   /**
    * moving -> on (the next node takes over), leaving -> off.

@@ -33,7 +33,7 @@ memory_kb="$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo)"
 disk_kb="$(df -Pk /root | awk 'NR == 2 {print $4}')"
 if [ -f /var/lib/mistgate-node/identity.pem ]; then
   enrolled=yes
-  node_id="$(sed -n 's/.*"node_id":"\([^"]*\)".*/\1/p' /var/lib/mistgate-node/agent.json 2>/dev/null || true)"
+  node_id="$(head -c 262145 /var/lib/mistgate-node/agent.json 2>/dev/null | grep -o '"node_id"[[:space:]]*:[[:space:]]*"[^"]*"' | head -n 1 | cut -d '"' -f 4)"
 else
   enrolled=no
   node_id=""
@@ -731,12 +731,29 @@ func readPreflight(ctx context.Context, conn *Connection, panelAddr string) (*re
 	return readPreflightFor(ctx, conn, panelAddr, false)
 }
 
+const offlinePreflightCommand = remotePreflightScript + "printf 'panel_reachable=%s\\n' no\n"
+
+func readRecoveryPreflight(ctx context.Context, conn *Connection) (*remotePreflight, error) {
+	output, status, err := runRecoverySSH(ctx, conn, offlinePreflightCommand, nil, 20*time.Second, 16<<10)
+	if err != nil {
+		return nil, err
+	}
+	if status != 0 {
+		return nil, errors.New("provision: remote command failed")
+	}
+	return parsePreflightFacts(output, true)
+}
+
 // readPreflightFor reads the host's facts; allowUnreachable: a panel the host cannot reach is a fact, not a failure (the first
 // subscription host, which is what makes the panel reachable).
 func readPreflightFor(ctx context.Context, conn *Connection, panelAddr string, allowUnreachable bool) (*remotePreflight, error) {
-	command, err := preflightCommand(panelAddr)
-	if err != nil {
-		return nil, preflightFailure("panel_address_not_configured")
+	command := offlinePreflightCommand
+	if panelAddr != "" || !allowUnreachable {
+		var err error
+		command, err = preflightCommand(panelAddr)
+		if err != nil {
+			return nil, preflightFailure("panel_address_not_configured")
+		}
 	}
 	output, err := runSSHCapture(ctx, conn, command, nil, 20*time.Second, 16<<10)
 	if err != nil {
@@ -1015,7 +1032,29 @@ func runSSHCaptureAsUser(ctx context.Context, conn *Connection, command string, 
 }
 
 func runSSHCaptureWithExit(ctx context.Context, conn *Connection, command string, input io.Reader, timeout time.Duration, outputLimit int, privileged bool) ([]byte, int, error) {
+	return runSSHCaptureOnConnection(ctx, conn, command, input, timeout, outputLimit, privileged, false)
+}
+
+// Unlike the shared provision runner, recovery owns this connection. Closing
+// it on cancellation also interrupts an SSH peer that never opens the channel.
+func runRecoverySSH(ctx context.Context, conn *Connection, command string, input io.Reader, timeout time.Duration, outputLimit int) ([]byte, int, error) {
+	return runSSHCaptureOnConnection(ctx, conn, command, input, timeout, outputLimit, true, true)
+}
+
+func runSSHCaptureOnConnection(ctx context.Context, conn *Connection, command string, input io.Reader, timeout time.Duration, outputLimit int, privileged, owned bool) ([]byte, int, error) {
+	opCtx := ctx
+	var stop func() bool
+	if owned {
+		var cancel context.CancelFunc
+		opCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+		stop = context.AfterFunc(opCtx, func() { _ = conn.Close() })
+		defer stop()
+	}
 	session, err := conn.NewSession()
+	if owned && opCtx.Err() != nil {
+		return nil, 0, opCtx.Err()
+	}
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1028,9 +1067,12 @@ func runSSHCaptureWithExit(ctx context.Context, conn *Connection, command string
 	} else {
 		session.Stdout, session.Stderr = io.Discard, io.Discard
 	}
-	opCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	stop := context.AfterFunc(opCtx, func() { _ = session.Close() })
+	if !owned {
+		var cancel context.CancelFunc
+		opCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+		stop = context.AfterFunc(opCtx, func() { _ = session.Close() })
+	}
 	if privileged {
 		command = conn.PrivilegedCommand(command)
 	}

@@ -68,8 +68,11 @@ func (s *Service) notReady(ctx context.Context, st state) []string {
 	}
 	// Only a CAA record naming this panel's ACME account keeps whoever holds the host from getting a certificate of their own
 	// for the subdomain (design/adr/0018-panel-behind-nat.md); the owner may proceed without it (WaiveSubscriptionHostCAA).
-	if _, status := s.caa(ctx, st.Domain); status != "present" && !s.caaWaived(ctx, st) {
-		out = append(out, notReadyCAA)
+	// Once the domain is active, loss of CAA is a warning (checkCAAWarning), not a reason to block a move.
+	if st.ReadyAt == "" {
+		if _, status := s.caa(ctx, st.Domain); status != "present" && !s.caaWaived(ctx, st) {
+			out = append(out, notReadyCAA)
+		}
 	}
 	return out
 }

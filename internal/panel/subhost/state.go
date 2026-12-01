@@ -17,21 +17,21 @@ import (
 // refused. A host turned off writes the address it leaves the panel on to public_url. The bridge path is a secret of the
 // panel and the host. Agent control paths are derived separately; neither is shown, logged or audited.
 const (
-	keyState        = "sub_host_state" // "" (off) | on | moving | leaving
-	keyDomain       = "sub_host_domain"
-	keyNode         = "sub_host_node"
-	keyNext         = "sub_host_next_node"
-	keyPrevURL      = "sub_host_prev_public_url"
-	keyPath         = "sub_host_path"
-	keySiteName     = "sub_host_site_name"
-	keyNextSiteName = "sub_host_next_site_name"
-	keyNextPath     = "sub_host_next_path"
-	keyBootstrapPin = "sub_host_bootstrap_pin"
-	keyReadyAt      = "sub_host_ready_at"
-	keyChangeID     = "sub_host_change_id"
-	keyCAAWaived    = "sub_host_caa_waived" // the ACME account URI the owner waived the CAA step for (this domain only)
-	keyPublicURL    = "public_url"          // the panel's own address (state off)
-	keyHostURL      = "sub_host_public_url" // the effective address while a host is set
+	keyState           = "sub_host_state" // "" (off) | on | moving | leaving
+	keyDomain          = "sub_host_domain"
+	keyPrevURL         = "sub_host_prev_public_url"
+	keyPath            = "sub_host_path"
+	keySiteName        = "sub_host_site_name"
+	keyNextSiteName    = "sub_host_next_site_name"
+	keyNextPath        = "sub_host_next_path"
+	keyBootstrapPin    = "sub_host_bootstrap_pin"
+	keyReadyAt         = "sub_host_ready_at"
+	keyChangeID        = "sub_host_change_id"
+	keyRecoveryID      = "sub_host_recovery_id"
+	keyRecoveryCleanup = "sub_host_recovery_cleanup"
+	keyCAAWaived       = "sub_host_caa_waived" // the ACME account URI the owner waived the CAA step for (this domain only)
+	keyPublicURL       = "public_url"          // the panel's own address (state off)
+	keyHostURL         = "sub_host_public_url" // the effective address while a host is set
 )
 
 const (
@@ -50,6 +50,8 @@ type state struct {
 	ReadyAt                            string // unix seconds: when the host was first ready ("" = not yet)
 	CAAWaived                          string // the ACME account URI the owner proceeded without CAA for ("" = not waived)
 	ChangeID                           string // public identifier of the exact state approved by an operator
+	RecoveryID                         string // exact move authorized for SSH recovery
+	RecoveryCleanup                    string // change ID while cancellation must finish cleaning up the successor
 	PublicURL                          string
 }
 
@@ -78,10 +80,10 @@ func loadState(ctx context.Context, st *store.Store) (state, error) {
 // ptrs are the fields of s by their setting key.
 func (s *state) ptrs() map[string]*string {
 	return map[string]*string{
-		keyState: &s.State, keyDomain: &s.Domain, keyNode: &s.Node, keyNext: &s.Next, keyPrevURL: &s.PrevURL,
+		keyState: &s.State, keyDomain: &s.Domain, store.SubHostNodeSetting: &s.Node, store.SubHostNextSetting: &s.Next, keyPrevURL: &s.PrevURL,
 		keyPath: &s.Path, keySiteName: &s.SiteName, keyNextSiteName: &s.NextSiteName, keyNextPath: &s.NextPath, keyBootstrapPin: &s.BootstrapPin,
 		keyReadyAt: &s.ReadyAt, keyPublicURL: &s.PublicURL, keyCAAWaived: &s.CAAWaived,
-		keyChangeID: &s.ChangeID,
+		keyChangeID: &s.ChangeID, keyRecoveryID: &s.RecoveryID, keyRecoveryCleanup: &s.RecoveryCleanup,
 	}
 }
 
@@ -106,7 +108,7 @@ func saveState(ctx context.Context, st *store.Store, s state) error {
 	} else {
 		set[keyHostURL] = s.PublicURL
 	}
-	return st.SetAndDeleteSettings(ctx, set, del...)
+	return st.SetSubscriptionHostSettings(ctx, set, del...)
 }
 
 func (s state) changeID() string {
@@ -116,6 +118,17 @@ func (s state) changeID() string {
 	return s.ChangeID
 }
 
+func (s state) recovery() bool {
+	return s.State == stateMoving && s.RecoveryID != "" && s.RecoveryID == s.ChangeID
+}
+
+func (s state) recoveryCleanupPending() bool {
+	return s.recovery() && s.RecoveryCleanup == s.RecoveryID
+}
+
+func (s state) routingToNext() bool {
+	return s.State == stateMoving && !s.recoveryCleanupPending()
+}
 func newChangeID() string { return rand.Text() }
 
 // newPath is a fresh bridge path: 24 random URL-safe characters.

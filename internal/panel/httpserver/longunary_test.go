@@ -22,7 +22,7 @@ func signedIn(next http.Handler) http.Handler {
 	})
 }
 
-// A long unary admin call (the TSPU probe test) answers after the listener's write timeout; any other unary call is cut at it.
+// Long unary admin calls can answer after the listener's write timeout; any other unary call is cut at it.
 func TestLongUnaryCallOutlivesTheWriteTimeout(t *testing.T) {
 	slow := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(400 * time.Millisecond)
@@ -31,6 +31,13 @@ func TestLongUnaryCallOutlivesTheWriteTimeout(t *testing.T) {
 	router := apiRouter{
 		{Path: "/mistgate.admin.v1.TspuProbeService/", Handler: slow},
 		{Path: "/mistgate.admin.v1.HealthService/", Handler: slow},
+		{Path: "/mistgate.subhost.v1.SubscriptionHostService/", Handler: slow},
+	}
+	longCalls := map[string]string{
+		"probe":   adminv1connect.TspuProbeServiceTestTspuProbeProcedure,
+		"prepare": auth.SubHostMoveProcedure,
+		"repair":  auth.SubHostRecoverProcedure,
+		"cleanup": auth.SubHostCancelProcedure,
 	}
 	ts := httptest.NewUnstartedServer(signedIn(router))
 	ts.EnableHTTP2 = true
@@ -47,8 +54,13 @@ func TestLongUnaryCallOutlivesTheWriteTimeout(t *testing.T) {
 		b, err := io.ReadAll(resp.Body)
 		return string(b), err
 	}
-	if body, err := post(adminv1connect.TspuProbeServiceTestTspuProbeProcedure); err != nil || body != "done" {
-		t.Fatalf("the probe test was cut: %q %v", body, err)
+	for name, path := range longCalls {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if body, err := post(path); err != nil || body != "done" {
+				t.Fatalf("the long call was cut: %q %v", body, err)
+			}
+		})
 	}
 	if body, err := post(adminv1connect.HealthServiceGetChecksProcedure); err == nil && body == "done" {
 		t.Fatal("an ordinary unary call outlived the write timeout")

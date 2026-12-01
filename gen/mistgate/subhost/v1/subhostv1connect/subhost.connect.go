@@ -42,6 +42,9 @@ const (
 	// SubscriptionHostServiceStartSubscriptionHostMoveProcedure is the fully-qualified name of the
 	// SubscriptionHostService's StartSubscriptionHostMove RPC.
 	SubscriptionHostServiceStartSubscriptionHostMoveProcedure = "/mistgate.subhost.v1.SubscriptionHostService/StartSubscriptionHostMove"
+	// SubscriptionHostServiceRecoverSubscriptionHostNodeProcedure is the fully-qualified name of the
+	// SubscriptionHostService's RecoverSubscriptionHostNode RPC.
+	SubscriptionHostServiceRecoverSubscriptionHostNodeProcedure = "/mistgate.subhost.v1.SubscriptionHostService/RecoverSubscriptionHostNode"
 	// SubscriptionHostServiceFinishSubscriptionHostChangeProcedure is the fully-qualified name of the
 	// SubscriptionHostService's FinishSubscriptionHostChange RPC.
 	SubscriptionHostServiceFinishSubscriptionHostChangeProcedure = "/mistgate.subhost.v1.SubscriptionHostService/FinishSubscriptionHostChange"
@@ -67,6 +70,8 @@ type SubscriptionHostServiceClient interface {
 	SetSubscriptionHost(context.Context, *connect.Request[v1.SetSubscriptionHostRequest]) (*connect.Response[v1.SetSubscriptionHostResponse], error)
 	// on -> moving: a second node gets ready to take over.
 	StartSubscriptionHostMove(context.Context, *connect.Request[v1.StartSubscriptionHostMoveRequest]) (*connect.Response[v1.StartSubscriptionHostMoveResponse], error)
+	// Refresh a pending node's access via its saved SSH login during an emergency move. Owner session only.
+	RecoverSubscriptionHostNode(context.Context, *connect.Request[v1.RecoverSubscriptionHostNodeRequest]) (*connect.Response[v1.RecoverSubscriptionHostNodeResponse], error)
 	// moving -> on (the next node takes over), leaving -> off.
 	FinishSubscriptionHostChange(context.Context, *connect.Request[v1.FinishSubscriptionHostChangeRequest]) (*connect.Response[v1.FinishSubscriptionHostChangeResponse], error)
 	// moving -> on (the move is dropped), leaving -> on.
@@ -111,6 +116,12 @@ func NewSubscriptionHostServiceClient(httpClient connect.HTTPClient, baseURL str
 			connect.WithSchema(subscriptionHostServiceMethods.ByName("StartSubscriptionHostMove")),
 			connect.WithClientOptions(opts...),
 		),
+		recoverSubscriptionHostNode: connect.NewClient[v1.RecoverSubscriptionHostNodeRequest, v1.RecoverSubscriptionHostNodeResponse](
+			httpClient,
+			baseURL+SubscriptionHostServiceRecoverSubscriptionHostNodeProcedure,
+			connect.WithSchema(subscriptionHostServiceMethods.ByName("RecoverSubscriptionHostNode")),
+			connect.WithClientOptions(opts...),
+		),
 		finishSubscriptionHostChange: connect.NewClient[v1.FinishSubscriptionHostChangeRequest, v1.FinishSubscriptionHostChangeResponse](
 			httpClient,
 			baseURL+SubscriptionHostServiceFinishSubscriptionHostChangeProcedure,
@@ -149,6 +160,7 @@ type subscriptionHostServiceClient struct {
 	getSubscriptionHost          *connect.Client[v1.GetSubscriptionHostRequest, v1.GetSubscriptionHostResponse]
 	setSubscriptionHost          *connect.Client[v1.SetSubscriptionHostRequest, v1.SetSubscriptionHostResponse]
 	startSubscriptionHostMove    *connect.Client[v1.StartSubscriptionHostMoveRequest, v1.StartSubscriptionHostMoveResponse]
+	recoverSubscriptionHostNode  *connect.Client[v1.RecoverSubscriptionHostNodeRequest, v1.RecoverSubscriptionHostNodeResponse]
 	finishSubscriptionHostChange *connect.Client[v1.FinishSubscriptionHostChangeRequest, v1.FinishSubscriptionHostChangeResponse]
 	cancelSubscriptionHostChange *connect.Client[v1.CancelSubscriptionHostChangeRequest, v1.CancelSubscriptionHostChangeResponse]
 	disableSubscriptionHost      *connect.Client[v1.DisableSubscriptionHostRequest, v1.DisableSubscriptionHostResponse]
@@ -170,6 +182,12 @@ func (c *subscriptionHostServiceClient) SetSubscriptionHost(ctx context.Context,
 // mistgate.subhost.v1.SubscriptionHostService.StartSubscriptionHostMove.
 func (c *subscriptionHostServiceClient) StartSubscriptionHostMove(ctx context.Context, req *connect.Request[v1.StartSubscriptionHostMoveRequest]) (*connect.Response[v1.StartSubscriptionHostMoveResponse], error) {
 	return c.startSubscriptionHostMove.CallUnary(ctx, req)
+}
+
+// RecoverSubscriptionHostNode calls
+// mistgate.subhost.v1.SubscriptionHostService.RecoverSubscriptionHostNode.
+func (c *subscriptionHostServiceClient) RecoverSubscriptionHostNode(ctx context.Context, req *connect.Request[v1.RecoverSubscriptionHostNodeRequest]) (*connect.Response[v1.RecoverSubscriptionHostNodeResponse], error) {
+	return c.recoverSubscriptionHostNode.CallUnary(ctx, req)
 }
 
 // FinishSubscriptionHostChange calls
@@ -210,6 +228,8 @@ type SubscriptionHostServiceHandler interface {
 	SetSubscriptionHost(context.Context, *connect.Request[v1.SetSubscriptionHostRequest]) (*connect.Response[v1.SetSubscriptionHostResponse], error)
 	// on -> moving: a second node gets ready to take over.
 	StartSubscriptionHostMove(context.Context, *connect.Request[v1.StartSubscriptionHostMoveRequest]) (*connect.Response[v1.StartSubscriptionHostMoveResponse], error)
+	// Refresh a pending node's access via its saved SSH login during an emergency move. Owner session only.
+	RecoverSubscriptionHostNode(context.Context, *connect.Request[v1.RecoverSubscriptionHostNodeRequest]) (*connect.Response[v1.RecoverSubscriptionHostNodeResponse], error)
 	// moving -> on (the next node takes over), leaving -> off.
 	FinishSubscriptionHostChange(context.Context, *connect.Request[v1.FinishSubscriptionHostChangeRequest]) (*connect.Response[v1.FinishSubscriptionHostChangeResponse], error)
 	// moving -> on (the move is dropped), leaving -> on.
@@ -247,6 +267,12 @@ func NewSubscriptionHostServiceHandler(svc SubscriptionHostServiceHandler, opts 
 		SubscriptionHostServiceStartSubscriptionHostMoveProcedure,
 		svc.StartSubscriptionHostMove,
 		connect.WithSchema(subscriptionHostServiceMethods.ByName("StartSubscriptionHostMove")),
+		connect.WithHandlerOptions(opts...),
+	)
+	subscriptionHostServiceRecoverSubscriptionHostNodeHandler := connect.NewUnaryHandler(
+		SubscriptionHostServiceRecoverSubscriptionHostNodeProcedure,
+		svc.RecoverSubscriptionHostNode,
+		connect.WithSchema(subscriptionHostServiceMethods.ByName("RecoverSubscriptionHostNode")),
 		connect.WithHandlerOptions(opts...),
 	)
 	subscriptionHostServiceFinishSubscriptionHostChangeHandler := connect.NewUnaryHandler(
@@ -287,6 +313,8 @@ func NewSubscriptionHostServiceHandler(svc SubscriptionHostServiceHandler, opts 
 			subscriptionHostServiceSetSubscriptionHostHandler.ServeHTTP(w, r)
 		case SubscriptionHostServiceStartSubscriptionHostMoveProcedure:
 			subscriptionHostServiceStartSubscriptionHostMoveHandler.ServeHTTP(w, r)
+		case SubscriptionHostServiceRecoverSubscriptionHostNodeProcedure:
+			subscriptionHostServiceRecoverSubscriptionHostNodeHandler.ServeHTTP(w, r)
 		case SubscriptionHostServiceFinishSubscriptionHostChangeProcedure:
 			subscriptionHostServiceFinishSubscriptionHostChangeHandler.ServeHTTP(w, r)
 		case SubscriptionHostServiceCancelSubscriptionHostChangeProcedure:
@@ -316,6 +344,10 @@ func (UnimplementedSubscriptionHostServiceHandler) SetSubscriptionHost(context.C
 
 func (UnimplementedSubscriptionHostServiceHandler) StartSubscriptionHostMove(context.Context, *connect.Request[v1.StartSubscriptionHostMoveRequest]) (*connect.Response[v1.StartSubscriptionHostMoveResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.subhost.v1.SubscriptionHostService.StartSubscriptionHostMove is not implemented"))
+}
+
+func (UnimplementedSubscriptionHostServiceHandler) RecoverSubscriptionHostNode(context.Context, *connect.Request[v1.RecoverSubscriptionHostNodeRequest]) (*connect.Response[v1.RecoverSubscriptionHostNodeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.subhost.v1.SubscriptionHostService.RecoverSubscriptionHostNode is not implemented"))
 }
 
 func (UnimplementedSubscriptionHostServiceHandler) FinishSubscriptionHostChange(context.Context, *connect.Request[v1.FinishSubscriptionHostChangeRequest]) (*connect.Response[v1.FinishSubscriptionHostChangeResponse], error) {

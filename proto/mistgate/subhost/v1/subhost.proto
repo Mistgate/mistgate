@@ -20,6 +20,8 @@ service SubscriptionHostService {
   rpc SetSubscriptionHost(SetSubscriptionHostRequest) returns (SetSubscriptionHostResponse);
   // on -> moving: a second node gets ready to take over.
   rpc StartSubscriptionHostMove(StartSubscriptionHostMoveRequest) returns (StartSubscriptionHostMoveResponse);
+  // Refresh a pending node's access via its saved SSH login during an emergency move. Owner session only.
+  rpc RecoverSubscriptionHostNode(RecoverSubscriptionHostNodeRequest) returns (RecoverSubscriptionHostNodeResponse);
   // moving -> on (the next node takes over), leaving -> off.
   rpc FinishSubscriptionHostChange(FinishSubscriptionHostChangeRequest) returns (FinishSubscriptionHostChangeResponse);
   // moving -> on (the move is dropped), leaving -> on.
@@ -92,6 +94,12 @@ message SubscriptionHost {
   // Opaque identity of this active host configuration or in-progress change; empty when off.
   // Use it to bind an approved change to the exact configuration the owner reviewed.
   string change_id = 15;
+  bool recovery = 16;
+  bool recovery_cleanup_pending = 17;
+  string next_site_name = 18;
+  // In a recovery move the previous host has neither a working bridge nor an authenticated agent session.
+  // Only then can the owner skip its receipt; the server still rechecks on completion.
+  bool previous_host_lost = 19;
 }
 
 message WaiveSubscriptionHostCAARequest {
@@ -126,9 +134,21 @@ message StartSubscriptionHostMoveRequest {
   string site_name = 2;
   // Reject if this is not the current change_id. Empty means no precondition.
   string expected_change_id = 3;
+  // Prepare the selected successor using its saved SSH login when the old bridge is down.
+  // Owner session only; requires expected_change_id, also when retrying the same move.
+  bool recover_via_ssh = 4;
 }
 
 message StartSubscriptionHostMoveResponse {
+  SubscriptionHost host = 1;
+}
+
+message RecoverSubscriptionHostNodeRequest {
+  string node_id = 1;
+  string expected_change_id = 2;
+}
+
+message RecoverSubscriptionHostNodeResponse {
   SubscriptionHost host = 1;
 }
 
@@ -138,6 +158,8 @@ message FinishSubscriptionHostChangeRequest {
   bool force = 1;
   // Reject if this is not the current change_id, even when force is true. Empty means no precondition.
   string expected_change_id = 2;
+  // Emergency move only, with the exact expected_change_id. Waive only the unreachable previous host's receipt.
+  bool skip_previous_host = 3;
 }
 
 message FinishSubscriptionHostChangeResponse {

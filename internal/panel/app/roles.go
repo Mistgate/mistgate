@@ -295,7 +295,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	k.addOps(&cfg)
 	k.addTasks(&cfg)
 	k.addTrustTunnel(&cfg)
-	k.addSubHost(&cfg)
+	k.addSubHost(&cfg, prov)
 	k.addDecoySite(&cfg)
 	k.addWarpReach(&cfg)
 	k.addProposals(&cfg)

@@ -116,6 +116,43 @@ func TestSubHostMoveReceiptOnlyFromDurableAccess(t *testing.T) {
 	}
 }
 
+func TestSubHostRecoveryUsesSSHMetadataBeforeFirstSession(t *testing.T) {
+	h := newHarness(t, harnessOpts{noStart: true})
+	now := time.Now()
+	path := filepath.Join(h.dir, fileMeta)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["sub_host"] = json.RawMessage(`{"names":["sub.example.com"],"path":"/successor-panel-path","site_name":"node.example.com","control_capacity":16,"control_agents":[{"node_id":"nod_other","serial":"a1","valid_until_unix":4102444800}]}`)
+	doc["sub_host_access"] = json.RawMessage(`{"domain":"sub.example.com","hosts":[{"entry_node_id":"nod_new","host":"node.example.com","port":443,"sni":"node.example.com","path":"/successor-agent-path"}],"move_receipt":"the-current-move"}`)
+	patched, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, patched, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// No NodeSettings or session has reached this restarted agent.
+	a := h.newAgent()
+	if r, ok := a.hostRole(); !ok || r.Path != "/successor-panel-path" || r.ControlCapacity != 16 ||
+		!a.authorizeSubHostAgent("nod_other", "a1") || a.authorizeSubHostAgent("nod_other", "a2") {
+		t.Fatal("agent did not activate the SSH-prepared host role and certificate allowlist")
+	}
+	hosts := a.subHostAccess().GetHosts()
+	if len(hosts) != 1 || hosts[0].Host != "node.example.com" || hosts[0].Path != "/successor-agent-path" ||
+		a.buildBatch(t.Context(), now, now).GetSubHostMoveReceipt() != "the-current-move" {
+		t.Fatal("agent ignored the durable replacement route or its move receipt")
+	}
+	if a.meta.NodeID != h.a.meta.NodeID || a.meta.Link != h.a.meta.Link {
+		t.Fatal("agent's existing registration or link address changed")
+	}
+}
+
 func TestSubHostAgentAuthorizationUsesPersistedLiveSerials(t *testing.T) {
 	dir := t.TempDir()
 	a := &Agent{cfg: Config{StateDir: dir}, log: slog.Default(), meta: Meta{NodeID: "nod_host"}}

@@ -11,6 +11,7 @@ const (
 	SubHostGetProcedure      = "/mistgate.subhost.v1.SubscriptionHostService/GetSubscriptionHost"
 	SubHostSetProcedure      = "/mistgate.subhost.v1.SubscriptionHostService/SetSubscriptionHost"
 	SubHostMoveProcedure     = "/mistgate.subhost.v1.SubscriptionHostService/StartSubscriptionHostMove"
+	SubHostRecoverProcedure  = "/mistgate.subhost.v1.SubscriptionHostService/RecoverSubscriptionHostNode"
 	SubHostFinishProcedure   = "/mistgate.subhost.v1.SubscriptionHostService/FinishSubscriptionHostChange"
 	SubHostCancelProcedure   = "/mistgate.subhost.v1.SubscriptionHostService/CancelSubscriptionHostChange"
 	SubHostOffProcedure      = "/mistgate.subhost.v1.SubscriptionHostService/DisableSubscriptionHost"
@@ -28,6 +29,9 @@ func init() {
 		stepUpProcedures[p] = true
 		tokenProcedures[p] = TokenAccessApproved
 	}
+	// SSH recovery is never callable by API tokens or the MCP.
+	procedureLevels[SubHostRecoverProcedure] = levelOwner
+	stepUpProcedures[SubHostRecoverProcedure] = true
 	tokenProcedures[SubHostGetProcedure] = TokenAccessDirect
 	tokenProcedures[SubHostCheckProcedure] = TokenAccessPlanning
 	grantProcedures["subscription_host_set"] = []string{SubHostSetProcedure}

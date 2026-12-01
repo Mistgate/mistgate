@@ -33,10 +33,11 @@ func newSubHost(k *core) subHostService {
 }
 
 // addSubHost mounts the SubscriptionHostService behind the session, and gives the public server the subdomain's connections.
-func (k *core) addSubHost(cfg *httpserver.Config) {
+func (k *core) addSubHost(cfg *httpserver.Config, prov *nodeprovision.Service) {
 	if k.sub == nil {
 		return
 	}
+	k.sub.(*subhost.Service).SetRecoveryPreparer(prov.PrepareSubHostRecovery)
 	path, handler := k.sub.Handler()
 	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	cfg.PublicTunnel, cfg.PublicTunnelTLS = k.sub.PublicListener(), k.sub.PublicTLS() // the subdomain's connections, from the hosts

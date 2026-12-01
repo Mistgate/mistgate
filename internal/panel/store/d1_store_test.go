@@ -723,6 +723,15 @@ func TestD1FleetBatchSmoke(t *testing.T) {
 	if err := st.R.QueryRowContext(ctx, `SELECT count(*) FROM node_cert WHERE serial = 'serial-refused'`).Scan(&written); err != nil || written != 0 {
 		t.Fatalf("refused certificate rows = %d, %v, want 0", written, err)
 	}
+	if err := st.SetSubscriptionHostSettings(ctx, map[string]string{SubHostNextSetting: enrolled.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RetireNode(ctx, enrolled.ID, now); !errors.Is(err, ErrSubHostInUse) {
+		t.Fatalf("RetireNode on assigned successor = %v, want ErrSubHostInUse", err)
+	}
+	if err := st.SetSubscriptionHostSettings(ctx, nil, SubHostNextSetting); err != nil {
+		t.Fatal(err)
+	}
 	calls = countD1Queries(t, binding, "RetireNode", func() { err = st.RetireNode(ctx, enrolled.ID, now) })
 	if err != nil {
 		t.Fatalf("RetireNode() = %v", err)

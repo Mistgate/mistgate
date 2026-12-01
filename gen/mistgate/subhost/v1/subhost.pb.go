@@ -288,9 +288,15 @@ type SubscriptionHost struct {
 	CaaWaived bool `protobuf:"varint,14,opt,name=caa_waived,json=caaWaived,proto3" json:"caa_waived,omitempty"`
 	// Opaque identity of this active host configuration or in-progress change; empty when off.
 	// Use it to bind an approved change to the exact configuration the owner reviewed.
-	ChangeId      string `protobuf:"bytes,15,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ChangeId               string `protobuf:"bytes,15,opt,name=change_id,json=changeId,proto3" json:"change_id,omitempty"`
+	Recovery               bool   `protobuf:"varint,16,opt,name=recovery,proto3" json:"recovery,omitempty"`
+	RecoveryCleanupPending bool   `protobuf:"varint,17,opt,name=recovery_cleanup_pending,json=recoveryCleanupPending,proto3" json:"recovery_cleanup_pending,omitempty"`
+	NextSiteName           string `protobuf:"bytes,18,opt,name=next_site_name,json=nextSiteName,proto3" json:"next_site_name,omitempty"`
+	// In a recovery move the previous host has neither a working bridge nor an authenticated agent session.
+	// Only then can the owner skip its receipt; the server still rechecks on completion.
+	PreviousHostLost bool `protobuf:"varint,19,opt,name=previous_host_lost,json=previousHostLost,proto3" json:"previous_host_lost,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SubscriptionHost) Reset() {
@@ -426,6 +432,34 @@ func (x *SubscriptionHost) GetChangeId() string {
 		return x.ChangeId
 	}
 	return ""
+}
+
+func (x *SubscriptionHost) GetRecovery() bool {
+	if x != nil {
+		return x.Recovery
+	}
+	return false
+}
+
+func (x *SubscriptionHost) GetRecoveryCleanupPending() bool {
+	if x != nil {
+		return x.RecoveryCleanupPending
+	}
+	return false
+}
+
+func (x *SubscriptionHost) GetNextSiteName() string {
+	if x != nil {
+		return x.NextSiteName
+	}
+	return ""
+}
+
+func (x *SubscriptionHost) GetPreviousHostLost() bool {
+	if x != nil {
+		return x.PreviousHostLost
+	}
+	return false
 }
 
 type WaiveSubscriptionHostCAARequest struct {
@@ -716,8 +750,11 @@ type StartSubscriptionHostMoveRequest struct {
 	SiteName string                 `protobuf:"bytes,2,opt,name=site_name,json=siteName,proto3" json:"site_name,omitempty"`
 	// Reject if this is not the current change_id. Empty means no precondition.
 	ExpectedChangeId string `protobuf:"bytes,3,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Prepare the selected successor using its saved SSH login when the old bridge is down.
+	// Owner session only; requires expected_change_id, also when retrying the same move.
+	RecoverViaSsh bool `protobuf:"varint,4,opt,name=recover_via_ssh,json=recoverViaSsh,proto3" json:"recover_via_ssh,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartSubscriptionHostMoveRequest) Reset() {
@@ -771,6 +808,13 @@ func (x *StartSubscriptionHostMoveRequest) GetExpectedChangeId() string {
 	return ""
 }
 
+func (x *StartSubscriptionHostMoveRequest) GetRecoverViaSsh() bool {
+	if x != nil {
+		return x.RecoverViaSsh
+	}
+	return false
+}
+
 type StartSubscriptionHostMoveResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Host          *SubscriptionHost      `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
@@ -815,6 +859,102 @@ func (x *StartSubscriptionHostMoveResponse) GetHost() *SubscriptionHost {
 	return nil
 }
 
+type RecoverSubscriptionHostNodeRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	NodeId           string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	ExpectedChangeId string                 `protobuf:"bytes,2,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *RecoverSubscriptionHostNodeRequest) Reset() {
+	*x = RecoverSubscriptionHostNodeRequest{}
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecoverSubscriptionHostNodeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecoverSubscriptionHostNodeRequest) ProtoMessage() {}
+
+func (x *RecoverSubscriptionHostNodeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecoverSubscriptionHostNodeRequest.ProtoReflect.Descriptor instead.
+func (*RecoverSubscriptionHostNodeRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *RecoverSubscriptionHostNodeRequest) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *RecoverSubscriptionHostNodeRequest) GetExpectedChangeId() string {
+	if x != nil {
+		return x.ExpectedChangeId
+	}
+	return ""
+}
+
+type RecoverSubscriptionHostNodeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Host          *SubscriptionHost      `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecoverSubscriptionHostNodeResponse) Reset() {
+	*x = RecoverSubscriptionHostNodeResponse{}
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecoverSubscriptionHostNodeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecoverSubscriptionHostNodeResponse) ProtoMessage() {}
+
+func (x *RecoverSubscriptionHostNodeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecoverSubscriptionHostNodeResponse.ProtoReflect.Descriptor instead.
+func (*RecoverSubscriptionHostNodeResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *RecoverSubscriptionHostNodeResponse) GetHost() *SubscriptionHost {
+	if x != nil {
+		return x.Host
+	}
+	return nil
+}
+
 type FinishSubscriptionHostChangeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Finish even while nodes are still connected through the subscription host (leaving), or the DNS does not point at the
@@ -822,13 +962,15 @@ type FinishSubscriptionHostChangeRequest struct {
 	Force bool `protobuf:"varint,1,opt,name=force,proto3" json:"force,omitempty"`
 	// Reject if this is not the current change_id, even when force is true. Empty means no precondition.
 	ExpectedChangeId string `protobuf:"bytes,2,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
+	// Emergency move only, with the exact expected_change_id. Waive only the unreachable previous host's receipt.
+	SkipPreviousHost bool `protobuf:"varint,3,opt,name=skip_previous_host,json=skipPreviousHost,proto3" json:"skip_previous_host,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *FinishSubscriptionHostChangeRequest) Reset() {
 	*x = FinishSubscriptionHostChangeRequest{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[12]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -840,7 +982,7 @@ func (x *FinishSubscriptionHostChangeRequest) String() string {
 func (*FinishSubscriptionHostChangeRequest) ProtoMessage() {}
 
 func (x *FinishSubscriptionHostChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[12]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -853,7 +995,7 @@ func (x *FinishSubscriptionHostChangeRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use FinishSubscriptionHostChangeRequest.ProtoReflect.Descriptor instead.
 func (*FinishSubscriptionHostChangeRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FinishSubscriptionHostChangeRequest) GetForce() bool {
@@ -870,6 +1012,13 @@ func (x *FinishSubscriptionHostChangeRequest) GetExpectedChangeId() string {
 	return ""
 }
 
+func (x *FinishSubscriptionHostChangeRequest) GetSkipPreviousHost() bool {
+	if x != nil {
+		return x.SkipPreviousHost
+	}
+	return false
+}
+
 type FinishSubscriptionHostChangeResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Host          *SubscriptionHost      `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
@@ -879,7 +1028,7 @@ type FinishSubscriptionHostChangeResponse struct {
 
 func (x *FinishSubscriptionHostChangeResponse) Reset() {
 	*x = FinishSubscriptionHostChangeResponse{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[13]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -891,7 +1040,7 @@ func (x *FinishSubscriptionHostChangeResponse) String() string {
 func (*FinishSubscriptionHostChangeResponse) ProtoMessage() {}
 
 func (x *FinishSubscriptionHostChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[13]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -904,7 +1053,7 @@ func (x *FinishSubscriptionHostChangeResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use FinishSubscriptionHostChangeResponse.ProtoReflect.Descriptor instead.
 func (*FinishSubscriptionHostChangeResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *FinishSubscriptionHostChangeResponse) GetHost() *SubscriptionHost {
@@ -924,7 +1073,7 @@ type CancelSubscriptionHostChangeRequest struct {
 
 func (x *CancelSubscriptionHostChangeRequest) Reset() {
 	*x = CancelSubscriptionHostChangeRequest{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[14]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -936,7 +1085,7 @@ func (x *CancelSubscriptionHostChangeRequest) String() string {
 func (*CancelSubscriptionHostChangeRequest) ProtoMessage() {}
 
 func (x *CancelSubscriptionHostChangeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[14]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -949,7 +1098,7 @@ func (x *CancelSubscriptionHostChangeRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CancelSubscriptionHostChangeRequest.ProtoReflect.Descriptor instead.
 func (*CancelSubscriptionHostChangeRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CancelSubscriptionHostChangeRequest) GetExpectedChangeId() string {
@@ -968,7 +1117,7 @@ type CancelSubscriptionHostChangeResponse struct {
 
 func (x *CancelSubscriptionHostChangeResponse) Reset() {
 	*x = CancelSubscriptionHostChangeResponse{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[15]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -980,7 +1129,7 @@ func (x *CancelSubscriptionHostChangeResponse) String() string {
 func (*CancelSubscriptionHostChangeResponse) ProtoMessage() {}
 
 func (x *CancelSubscriptionHostChangeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[15]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -993,7 +1142,7 @@ func (x *CancelSubscriptionHostChangeResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use CancelSubscriptionHostChangeResponse.ProtoReflect.Descriptor instead.
 func (*CancelSubscriptionHostChangeResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CancelSubscriptionHostChangeResponse) GetHost() *SubscriptionHost {
@@ -1016,7 +1165,7 @@ type DisableSubscriptionHostRequest struct {
 
 func (x *DisableSubscriptionHostRequest) Reset() {
 	*x = DisableSubscriptionHostRequest{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[16]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1028,7 +1177,7 @@ func (x *DisableSubscriptionHostRequest) String() string {
 func (*DisableSubscriptionHostRequest) ProtoMessage() {}
 
 func (x *DisableSubscriptionHostRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[16]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1041,7 +1190,7 @@ func (x *DisableSubscriptionHostRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableSubscriptionHostRequest.ProtoReflect.Descriptor instead.
 func (*DisableSubscriptionHostRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DisableSubscriptionHostRequest) GetPublicUrl() string {
@@ -1074,7 +1223,7 @@ type DisableSubscriptionHostResponse struct {
 
 func (x *DisableSubscriptionHostResponse) Reset() {
 	*x = DisableSubscriptionHostResponse{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[17]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1086,7 +1235,7 @@ func (x *DisableSubscriptionHostResponse) String() string {
 func (*DisableSubscriptionHostResponse) ProtoMessage() {}
 
 func (x *DisableSubscriptionHostResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[17]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1099,7 +1248,7 @@ func (x *DisableSubscriptionHostResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableSubscriptionHostResponse.ProtoReflect.Descriptor instead.
 func (*DisableSubscriptionHostResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DisableSubscriptionHostResponse) GetHost() *SubscriptionHost {
@@ -1123,7 +1272,7 @@ type CheckSubscriptionHostDomainRequest struct {
 
 func (x *CheckSubscriptionHostDomainRequest) Reset() {
 	*x = CheckSubscriptionHostDomainRequest{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[18]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1135,7 +1284,7 @@ func (x *CheckSubscriptionHostDomainRequest) String() string {
 func (*CheckSubscriptionHostDomainRequest) ProtoMessage() {}
 
 func (x *CheckSubscriptionHostDomainRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[18]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1148,7 +1297,7 @@ func (x *CheckSubscriptionHostDomainRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CheckSubscriptionHostDomainRequest.ProtoReflect.Descriptor instead.
 func (*CheckSubscriptionHostDomainRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{18}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CheckSubscriptionHostDomainRequest) GetNodeId() string {
@@ -1190,7 +1339,7 @@ type CheckSubscriptionHostDomainResponse struct {
 
 func (x *CheckSubscriptionHostDomainResponse) Reset() {
 	*x = CheckSubscriptionHostDomainResponse{}
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[19]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1202,7 +1351,7 @@ func (x *CheckSubscriptionHostDomainResponse) String() string {
 func (*CheckSubscriptionHostDomainResponse) ProtoMessage() {}
 
 func (x *CheckSubscriptionHostDomainResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[19]
+	mi := &file_mistgate_subhost_v1_subhost_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1215,7 +1364,7 @@ func (x *CheckSubscriptionHostDomainResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use CheckSubscriptionHostDomainResponse.ProtoReflect.Descriptor instead.
 func (*CheckSubscriptionHostDomainResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{19}
+	return file_mistgate_subhost_v1_subhost_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CheckSubscriptionHostDomainResponse) GetMatches() bool {
@@ -1257,7 +1406,7 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"F\n" +
 	"\x17SubscriptionHostNodeRef\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
-	"\x04name\x18\x02 \x01(\tR\x04name\"\xf4\x04\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"\x9e\x06\n" +
 	"\x10SubscriptionHost\x12@\n" +
 	"\x05state\x18\x01 \x01(\x0e2*.mistgate.subhost.v1.SubscriptionHostStateR\x05state\x12\x16\n" +
 	"\x06domain\x18\x02 \x01(\tR\x06domain\x12\x17\n" +
@@ -1279,7 +1428,11 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\tnot_ready\x18\r \x03(\tR\bnotReady\x12\x1d\n" +
 	"\n" +
 	"caa_waived\x18\x0e \x01(\bR\tcaaWaived\x12\x1b\n" +
-	"\tchange_id\x18\x0f \x01(\tR\bchangeId\"O\n" +
+	"\tchange_id\x18\x0f \x01(\tR\bchangeId\x12\x1a\n" +
+	"\brecovery\x18\x10 \x01(\bR\brecovery\x128\n" +
+	"\x18recovery_cleanup_pending\x18\x11 \x01(\bR\x16recoveryCleanupPending\x12$\n" +
+	"\x0enext_site_name\x18\x12 \x01(\tR\fnextSiteName\x12,\n" +
+	"\x12previous_host_lost\x18\x13 \x01(\bR\x10previousHostLost\"O\n" +
 	"\x1fWaiveSubscriptionHostCAARequest\x12,\n" +
 	"\x12expected_change_id\x18\x01 \x01(\tR\x10expectedChangeId\"]\n" +
 	" WaiveSubscriptionHostCAAResponse\x129\n" +
@@ -1293,16 +1446,23 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\x0eskip_dns_check\x18\x03 \x01(\bR\fskipDnsCheck\x12\x1b\n" +
 	"\tsite_name\x18\x04 \x01(\tR\bsiteName\"X\n" +
 	"\x1bSetSubscriptionHostResponse\x129\n" +
-	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\x86\x01\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\xae\x01\n" +
 	" StartSubscriptionHostMoveRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tsite_name\x18\x02 \x01(\tR\bsiteName\x12,\n" +
-	"\x12expected_change_id\x18\x03 \x01(\tR\x10expectedChangeId\"^\n" +
+	"\x12expected_change_id\x18\x03 \x01(\tR\x10expectedChangeId\x12&\n" +
+	"\x0frecover_via_ssh\x18\x04 \x01(\bR\rrecoverViaSsh\"^\n" +
 	"!StartSubscriptionHostMoveResponse\x129\n" +
-	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"i\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"k\n" +
+	"\"RecoverSubscriptionHostNodeRequest\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12,\n" +
+	"\x12expected_change_id\x18\x02 \x01(\tR\x10expectedChangeId\"`\n" +
+	"#RecoverSubscriptionHostNodeResponse\x129\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\x97\x01\n" +
 	"#FinishSubscriptionHostChangeRequest\x12\x14\n" +
 	"\x05force\x18\x01 \x01(\bR\x05force\x12,\n" +
-	"\x12expected_change_id\x18\x02 \x01(\tR\x10expectedChangeId\"a\n" +
+	"\x12expected_change_id\x18\x02 \x01(\tR\x10expectedChangeId\x12,\n" +
+	"\x12skip_previous_host\x18\x03 \x01(\bR\x10skipPreviousHost\"a\n" +
 	"$FinishSubscriptionHostChangeResponse\x129\n" +
 	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"S\n" +
 	"#CancelSubscriptionHostChangeRequest\x12,\n" +
@@ -1330,11 +1490,12 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\x1bSUBSCRIPTION_HOST_STATE_OFF\x10\x01\x12\x1e\n" +
 	"\x1aSUBSCRIPTION_HOST_STATE_ON\x10\x02\x12\"\n" +
 	"\x1eSUBSCRIPTION_HOST_STATE_MOVING\x10\x03\x12#\n" +
-	"\x1fSUBSCRIPTION_HOST_STATE_LEAVING\x10\x042\xea\b\n" +
+	"\x1fSUBSCRIPTION_HOST_STATE_LEAVING\x10\x042\xfd\t\n" +
 	"\x17SubscriptionHostService\x12x\n" +
 	"\x13GetSubscriptionHost\x12/.mistgate.subhost.v1.GetSubscriptionHostRequest\x1a0.mistgate.subhost.v1.GetSubscriptionHostResponse\x12x\n" +
 	"\x13SetSubscriptionHost\x12/.mistgate.subhost.v1.SetSubscriptionHostRequest\x1a0.mistgate.subhost.v1.SetSubscriptionHostResponse\x12\x8a\x01\n" +
-	"\x19StartSubscriptionHostMove\x125.mistgate.subhost.v1.StartSubscriptionHostMoveRequest\x1a6.mistgate.subhost.v1.StartSubscriptionHostMoveResponse\x12\x93\x01\n" +
+	"\x19StartSubscriptionHostMove\x125.mistgate.subhost.v1.StartSubscriptionHostMoveRequest\x1a6.mistgate.subhost.v1.StartSubscriptionHostMoveResponse\x12\x90\x01\n" +
+	"\x1bRecoverSubscriptionHostNode\x127.mistgate.subhost.v1.RecoverSubscriptionHostNodeRequest\x1a8.mistgate.subhost.v1.RecoverSubscriptionHostNodeResponse\x12\x93\x01\n" +
 	"\x1cFinishSubscriptionHostChange\x128.mistgate.subhost.v1.FinishSubscriptionHostChangeRequest\x1a9.mistgate.subhost.v1.FinishSubscriptionHostChangeResponse\x12\x93\x01\n" +
 	"\x1cCancelSubscriptionHostChange\x128.mistgate.subhost.v1.CancelSubscriptionHostChangeRequest\x1a9.mistgate.subhost.v1.CancelSubscriptionHostChangeResponse\x12\x84\x01\n" +
 	"\x17DisableSubscriptionHost\x123.mistgate.subhost.v1.DisableSubscriptionHostRequest\x1a4.mistgate.subhost.v1.DisableSubscriptionHostResponse\x12\x90\x01\n" +
@@ -1355,7 +1516,7 @@ func file_mistgate_subhost_v1_subhost_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_subhost_v1_subhost_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_mistgate_subhost_v1_subhost_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_mistgate_subhost_v1_subhost_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_mistgate_subhost_v1_subhost_proto_goTypes = []any{
 	(SubscriptionHostState)(0),                   // 0: mistgate.subhost.v1.SubscriptionHostState
 	(*SubscriptionHostBridge)(nil),               // 1: mistgate.subhost.v1.SubscriptionHostBridge
@@ -1370,14 +1531,16 @@ var file_mistgate_subhost_v1_subhost_proto_goTypes = []any{
 	(*SetSubscriptionHostResponse)(nil),          // 10: mistgate.subhost.v1.SetSubscriptionHostResponse
 	(*StartSubscriptionHostMoveRequest)(nil),     // 11: mistgate.subhost.v1.StartSubscriptionHostMoveRequest
 	(*StartSubscriptionHostMoveResponse)(nil),    // 12: mistgate.subhost.v1.StartSubscriptionHostMoveResponse
-	(*FinishSubscriptionHostChangeRequest)(nil),  // 13: mistgate.subhost.v1.FinishSubscriptionHostChangeRequest
-	(*FinishSubscriptionHostChangeResponse)(nil), // 14: mistgate.subhost.v1.FinishSubscriptionHostChangeResponse
-	(*CancelSubscriptionHostChangeRequest)(nil),  // 15: mistgate.subhost.v1.CancelSubscriptionHostChangeRequest
-	(*CancelSubscriptionHostChangeResponse)(nil), // 16: mistgate.subhost.v1.CancelSubscriptionHostChangeResponse
-	(*DisableSubscriptionHostRequest)(nil),       // 17: mistgate.subhost.v1.DisableSubscriptionHostRequest
-	(*DisableSubscriptionHostResponse)(nil),      // 18: mistgate.subhost.v1.DisableSubscriptionHostResponse
-	(*CheckSubscriptionHostDomainRequest)(nil),   // 19: mistgate.subhost.v1.CheckSubscriptionHostDomainRequest
-	(*CheckSubscriptionHostDomainResponse)(nil),  // 20: mistgate.subhost.v1.CheckSubscriptionHostDomainResponse
+	(*RecoverSubscriptionHostNodeRequest)(nil),   // 13: mistgate.subhost.v1.RecoverSubscriptionHostNodeRequest
+	(*RecoverSubscriptionHostNodeResponse)(nil),  // 14: mistgate.subhost.v1.RecoverSubscriptionHostNodeResponse
+	(*FinishSubscriptionHostChangeRequest)(nil),  // 15: mistgate.subhost.v1.FinishSubscriptionHostChangeRequest
+	(*FinishSubscriptionHostChangeResponse)(nil), // 16: mistgate.subhost.v1.FinishSubscriptionHostChangeResponse
+	(*CancelSubscriptionHostChangeRequest)(nil),  // 17: mistgate.subhost.v1.CancelSubscriptionHostChangeRequest
+	(*CancelSubscriptionHostChangeResponse)(nil), // 18: mistgate.subhost.v1.CancelSubscriptionHostChangeResponse
+	(*DisableSubscriptionHostRequest)(nil),       // 19: mistgate.subhost.v1.DisableSubscriptionHostRequest
+	(*DisableSubscriptionHostResponse)(nil),      // 20: mistgate.subhost.v1.DisableSubscriptionHostResponse
+	(*CheckSubscriptionHostDomainRequest)(nil),   // 21: mistgate.subhost.v1.CheckSubscriptionHostDomainRequest
+	(*CheckSubscriptionHostDomainResponse)(nil),  // 22: mistgate.subhost.v1.CheckSubscriptionHostDomainResponse
 }
 var file_mistgate_subhost_v1_subhost_proto_depIdxs = []int32{
 	0,  // 0: mistgate.subhost.v1.SubscriptionHost.state:type_name -> mistgate.subhost.v1.SubscriptionHostState
@@ -1388,30 +1551,33 @@ var file_mistgate_subhost_v1_subhost_proto_depIdxs = []int32{
 	4,  // 5: mistgate.subhost.v1.GetSubscriptionHostResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
 	4,  // 6: mistgate.subhost.v1.SetSubscriptionHostResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
 	4,  // 7: mistgate.subhost.v1.StartSubscriptionHostMoveResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
-	4,  // 8: mistgate.subhost.v1.FinishSubscriptionHostChangeResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
-	4,  // 9: mistgate.subhost.v1.CancelSubscriptionHostChangeResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
-	4,  // 10: mistgate.subhost.v1.DisableSubscriptionHostResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
-	7,  // 11: mistgate.subhost.v1.SubscriptionHostService.GetSubscriptionHost:input_type -> mistgate.subhost.v1.GetSubscriptionHostRequest
-	9,  // 12: mistgate.subhost.v1.SubscriptionHostService.SetSubscriptionHost:input_type -> mistgate.subhost.v1.SetSubscriptionHostRequest
-	11, // 13: mistgate.subhost.v1.SubscriptionHostService.StartSubscriptionHostMove:input_type -> mistgate.subhost.v1.StartSubscriptionHostMoveRequest
-	13, // 14: mistgate.subhost.v1.SubscriptionHostService.FinishSubscriptionHostChange:input_type -> mistgate.subhost.v1.FinishSubscriptionHostChangeRequest
-	15, // 15: mistgate.subhost.v1.SubscriptionHostService.CancelSubscriptionHostChange:input_type -> mistgate.subhost.v1.CancelSubscriptionHostChangeRequest
-	17, // 16: mistgate.subhost.v1.SubscriptionHostService.DisableSubscriptionHost:input_type -> mistgate.subhost.v1.DisableSubscriptionHostRequest
-	19, // 17: mistgate.subhost.v1.SubscriptionHostService.CheckSubscriptionHostDomain:input_type -> mistgate.subhost.v1.CheckSubscriptionHostDomainRequest
-	5,  // 18: mistgate.subhost.v1.SubscriptionHostService.WaiveSubscriptionHostCAA:input_type -> mistgate.subhost.v1.WaiveSubscriptionHostCAARequest
-	8,  // 19: mistgate.subhost.v1.SubscriptionHostService.GetSubscriptionHost:output_type -> mistgate.subhost.v1.GetSubscriptionHostResponse
-	10, // 20: mistgate.subhost.v1.SubscriptionHostService.SetSubscriptionHost:output_type -> mistgate.subhost.v1.SetSubscriptionHostResponse
-	12, // 21: mistgate.subhost.v1.SubscriptionHostService.StartSubscriptionHostMove:output_type -> mistgate.subhost.v1.StartSubscriptionHostMoveResponse
-	14, // 22: mistgate.subhost.v1.SubscriptionHostService.FinishSubscriptionHostChange:output_type -> mistgate.subhost.v1.FinishSubscriptionHostChangeResponse
-	16, // 23: mistgate.subhost.v1.SubscriptionHostService.CancelSubscriptionHostChange:output_type -> mistgate.subhost.v1.CancelSubscriptionHostChangeResponse
-	18, // 24: mistgate.subhost.v1.SubscriptionHostService.DisableSubscriptionHost:output_type -> mistgate.subhost.v1.DisableSubscriptionHostResponse
-	20, // 25: mistgate.subhost.v1.SubscriptionHostService.CheckSubscriptionHostDomain:output_type -> mistgate.subhost.v1.CheckSubscriptionHostDomainResponse
-	6,  // 26: mistgate.subhost.v1.SubscriptionHostService.WaiveSubscriptionHostCAA:output_type -> mistgate.subhost.v1.WaiveSubscriptionHostCAAResponse
-	19, // [19:27] is the sub-list for method output_type
-	11, // [11:19] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	4,  // 8: mistgate.subhost.v1.RecoverSubscriptionHostNodeResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
+	4,  // 9: mistgate.subhost.v1.FinishSubscriptionHostChangeResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
+	4,  // 10: mistgate.subhost.v1.CancelSubscriptionHostChangeResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
+	4,  // 11: mistgate.subhost.v1.DisableSubscriptionHostResponse.host:type_name -> mistgate.subhost.v1.SubscriptionHost
+	7,  // 12: mistgate.subhost.v1.SubscriptionHostService.GetSubscriptionHost:input_type -> mistgate.subhost.v1.GetSubscriptionHostRequest
+	9,  // 13: mistgate.subhost.v1.SubscriptionHostService.SetSubscriptionHost:input_type -> mistgate.subhost.v1.SetSubscriptionHostRequest
+	11, // 14: mistgate.subhost.v1.SubscriptionHostService.StartSubscriptionHostMove:input_type -> mistgate.subhost.v1.StartSubscriptionHostMoveRequest
+	13, // 15: mistgate.subhost.v1.SubscriptionHostService.RecoverSubscriptionHostNode:input_type -> mistgate.subhost.v1.RecoverSubscriptionHostNodeRequest
+	15, // 16: mistgate.subhost.v1.SubscriptionHostService.FinishSubscriptionHostChange:input_type -> mistgate.subhost.v1.FinishSubscriptionHostChangeRequest
+	17, // 17: mistgate.subhost.v1.SubscriptionHostService.CancelSubscriptionHostChange:input_type -> mistgate.subhost.v1.CancelSubscriptionHostChangeRequest
+	19, // 18: mistgate.subhost.v1.SubscriptionHostService.DisableSubscriptionHost:input_type -> mistgate.subhost.v1.DisableSubscriptionHostRequest
+	21, // 19: mistgate.subhost.v1.SubscriptionHostService.CheckSubscriptionHostDomain:input_type -> mistgate.subhost.v1.CheckSubscriptionHostDomainRequest
+	5,  // 20: mistgate.subhost.v1.SubscriptionHostService.WaiveSubscriptionHostCAA:input_type -> mistgate.subhost.v1.WaiveSubscriptionHostCAARequest
+	8,  // 21: mistgate.subhost.v1.SubscriptionHostService.GetSubscriptionHost:output_type -> mistgate.subhost.v1.GetSubscriptionHostResponse
+	10, // 22: mistgate.subhost.v1.SubscriptionHostService.SetSubscriptionHost:output_type -> mistgate.subhost.v1.SetSubscriptionHostResponse
+	12, // 23: mistgate.subhost.v1.SubscriptionHostService.StartSubscriptionHostMove:output_type -> mistgate.subhost.v1.StartSubscriptionHostMoveResponse
+	14, // 24: mistgate.subhost.v1.SubscriptionHostService.RecoverSubscriptionHostNode:output_type -> mistgate.subhost.v1.RecoverSubscriptionHostNodeResponse
+	16, // 25: mistgate.subhost.v1.SubscriptionHostService.FinishSubscriptionHostChange:output_type -> mistgate.subhost.v1.FinishSubscriptionHostChangeResponse
+	18, // 26: mistgate.subhost.v1.SubscriptionHostService.CancelSubscriptionHostChange:output_type -> mistgate.subhost.v1.CancelSubscriptionHostChangeResponse
+	20, // 27: mistgate.subhost.v1.SubscriptionHostService.DisableSubscriptionHost:output_type -> mistgate.subhost.v1.DisableSubscriptionHostResponse
+	22, // 28: mistgate.subhost.v1.SubscriptionHostService.CheckSubscriptionHostDomain:output_type -> mistgate.subhost.v1.CheckSubscriptionHostDomainResponse
+	6,  // 29: mistgate.subhost.v1.SubscriptionHostService.WaiveSubscriptionHostCAA:output_type -> mistgate.subhost.v1.WaiveSubscriptionHostCAAResponse
+	21, // [21:30] is the sub-list for method output_type
+	12, // [12:21] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_subhost_v1_subhost_proto_init() }
@@ -1425,7 +1591,7 @@ func file_mistgate_subhost_v1_subhost_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_subhost_v1_subhost_proto_rawDesc), len(file_mistgate_subhost_v1_subhost_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   20,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

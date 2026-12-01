@@ -246,11 +246,14 @@ func (a apiRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-// longUnary are the admin calls that answer after more than the listener's write timeout: a TSPU probe test runs for minutes.
+// longUnary are the admin calls that may legitimately outlive the listener's write timeout.
 var longUnary = map[string]bool{
 	adminv1connect.TspuProbeServiceTestTspuProbeProcedure: true,
 	auth.BackupDownloadProcedure:                          true, // the archive is streamed after its snapshot
 	auth.NodeSniScanProcedure:                             true, // the node walks its /24 for up to 50 s
+	auth.SubHostMoveProcedure:                             true, // may prepare the successor over SSH
+	auth.SubHostRecoverProcedure:                          true, // restores a pending node over SSH
+	auth.SubHostCancelProcedure:                           true, // may need to clean up the successor over SSH
 }
 
 // isStream reports a Connect or gRPC streaming-capable request: its response may last

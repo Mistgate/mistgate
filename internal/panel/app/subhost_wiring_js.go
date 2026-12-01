@@ -17,6 +17,6 @@ func newSubHost(*core) subHostService { return nil }
 
 func (k *core) subHostProvision(*nodeprovision.Config) {}
 
-func (k *core) addSubHost(cfg *httpserver.Config) {
+func (k *core) addSubHost(cfg *httpserver.Config, _ *nodeprovision.Service) {
 	refuseInEdition(cfg, subHostServicePath, edition.SubscriptionHost)
 }

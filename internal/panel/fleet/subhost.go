@@ -21,8 +21,7 @@ import (
 
 // subHostHooks is the fleet's part of the subscription host.
 type subHostHooks struct {
-	linkEnrollment atomic.Bool // new nodes enrol over the link (the panel's address is the host's subdomain)
-	isHost         atomic.Pointer[func(string) bool]
+	linkEnrollment atomic.Bool                         // new nodes enrol over the link (the panel's address is the host's subdomain)
 	status         sync.Map                            // node id -> *agentv1.SubHostStatus, its last report
 	moveReceipts   map[string]subHostMoveReceiptReport // guarded by Fleet.mu
 }
@@ -81,16 +80,6 @@ func (f *Fleet) SetLinkEnrollment(on bool) { f.sub.linkEnrollment.Store(on) }
 
 // LinkEnrollment says new nodes enrol over the link (SetLinkEnrollment).
 func (f *Fleet) LinkEnrollment() bool { return f.sub.linkEnrollment.Load() }
-
-// SetSubHostNodes tells the fleet which nodes are subscription hosts: they cannot be retired while they are.
-func (f *Fleet) SetSubHostNodes(isHost func(nodeID string) bool) { f.sub.isHost.Store(&isHost) }
-
-func (f *Fleet) subHostNode(nodeID string) bool {
-	if p := f.sub.isHost.Load(); p != nil && *p != nil {
-		return (*p)(nodeID)
-	}
-	return false
-}
 
 // errSubHostInUse refuses to retire the subscription host (the admin words it: err.sub_host_in_use).
 var errSubHostInUse = connect.NewError(connect.CodeFailedPrecondition, errors.New("sub_host_in_use"))

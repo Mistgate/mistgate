@@ -147,20 +147,36 @@ func lookupCAA(ctx context.Context, name string) ([]string, bool, error) {
 	if len(conf.Servers) == 0 {
 		return nil, false, errors.New("no DNS server")
 	}
+	return lookupCAAAt(ctx, name, net.JoinHostPort(conf.Servers[0], conf.Port))
+}
+
+func lookupCAAAt(ctx context.Context, name, server string) ([]string, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	udp := dns.Client{Timeout: 3 * time.Second}
 	tcp := dns.Client{Net: "tcp", Timeout: udp.Timeout}
-	server := net.JoinHostPort(conf.Servers[0], conf.Port)
 	return resolveCAA(name, func(owner string) (*dns.Msg, error) {
 		m := new(dns.Msg)
 		m.SetQuestion(owner, dns.TypeCAA)
 		r, _, err := udp.ExchangeContext(ctx, m, server)
-		if err == nil && r.Truncated {
-			r, _, err = tcp.ExchangeContext(ctx, m, server)
+		if err == nil && matchingCAAReply(m, r) && !r.Truncated {
+			return r, nil
+		}
+		// Some DNS forwarders send an unrelated answer over UDP, without setting TC.
+		r, _, err = tcp.ExchangeContext(ctx, m, server)
+		if err == nil && !matchingCAAReply(m, r) {
+			err = errors.New("mismatched CAA response")
 		}
 		return r, err
 	})
+}
+
+func matchingCAAReply(query, reply *dns.Msg) bool {
+	if !reply.Response || reply.Opcode != query.Opcode || len(reply.Question) != 1 {
+		return false
+	}
+	got, want := reply.Question[0], query.Question[0]
+	return got.Qtype == want.Qtype && got.Qclass == want.Qclass && strings.EqualFold(got.Name, want.Name)
 }
 
 // resolveCAA follows aliases for this query, not their parents (RFC 8659 §3).

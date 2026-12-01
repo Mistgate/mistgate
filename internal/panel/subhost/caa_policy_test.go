@@ -4,6 +4,8 @@ package subhost
 
 import (
 	"context"
+	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -100,6 +102,85 @@ func TestCAAResolvedPolicy(t *testing.T) {
 			}}
 			if _, got := s.caa(context.Background(), domain); got != tt.want {
 				t.Fatalf("CAA status = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLookupCAATransport(t *testing.T) {
+	for _, tt := range []struct {
+		name                          string
+		wrongUDP, truncated, wrongTCP bool
+		wantErr                       bool
+	}{
+		{name: "valid UDP answer", wrongTCP: true},
+		{name: "UDP replies to an A question", wrongUDP: true},
+		{name: "truncated UDP answer", truncated: true},
+		{name: "both transports reply to an A question", wrongUDP: true, wrongTCP: true, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tcp, err := net.Listen("tcp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = tcp.Close() })
+			udp, err := net.ListenPacket("udp4", tcp.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = udp.Close() })
+
+			handler := dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
+				reply := new(dns.Msg).SetReply(req)
+				q := &reply.Question[0]
+				_, overUDP := w.RemoteAddr().(*net.UDPAddr)
+				switch {
+				case overUDP && tt.truncated:
+					reply.Truncated = true
+				case (overUDP && tt.wrongUDP) || (!overUDP && tt.wrongTCP):
+					q.Qtype = dns.TypeA
+					reply.Answer = []dns.RR{&dns.A{
+						Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeA, Class: q.Qclass},
+						A:   net.IPv4(192, 0, 2, 1),
+					}}
+				default:
+					reply.Answer = []dns.RR{&dns.CAA{
+						Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeCAA, Class: q.Qclass},
+						Tag: "issue", Value: reviewCAAValue,
+					}}
+				}
+				if err := w.WriteMsg(reply); err != nil {
+					t.Error(err)
+				}
+			})
+			for _, server := range []*dns.Server{{Listener: tcp}, {PacketConn: udp}} {
+				started := make(chan struct{})
+				stopped := make(chan error, 1)
+				server.Handler = handler
+				server.NotifyStartedFunc = func() { close(started) }
+				go func() { stopped <- server.ActivateAndServe() }()
+				select {
+				case <-started:
+				case err := <-stopped:
+					t.Fatalf("starting local DNS server: %v", err)
+				}
+				t.Cleanup(func() {
+					if err := server.Shutdown(); err != nil {
+						t.Error(err)
+					}
+					if err := <-stopped; err != nil {
+						t.Error(err)
+					}
+				})
+			}
+
+			got, found, err := lookupCAAAt(t.Context(), "sub.example.com", tcp.Addr().String())
+			if tt.wantErr {
+				if err == nil || found || len(got) != 0 {
+					t.Fatalf("malformed response accepted: issue=%q, found=%v, err=%v", got, found, err)
+				}
+			} else if err != nil || !found || !slices.Equal(got, []string{reviewCAAValue}) {
+				t.Fatalf("lookupCAAAt: issue=%q, found=%v, err=%v", got, found, err)
 			}
 		})
 	}

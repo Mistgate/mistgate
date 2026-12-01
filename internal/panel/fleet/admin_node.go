@@ -1325,9 +1325,6 @@ func (s nodeService) RetireNode(ctx context.Context, req *connect.Request[adminv
 	if req.Msg.ConfirmName != n.Name {
 		return nil, invalid("confirm_name does not match the node name")
 	}
-	if f.subHostNode(n.ID) {
-		return nil, errSubHostInUse
-	}
 	live, err := f.liveRowsForNode(ctx, n.ID, false)
 	if err != nil {
 		return nil, internalErr(f.log.Error, "read node live projection", err)
@@ -1337,6 +1334,8 @@ func (s nodeService) RetireNode(ctx context.Context, req *connect.Request[adminv
 		return nil, internalErr(f.log.Error, "list relays of node", err)
 	}
 	switch err := f.st.RetireNode(ctx, n.ID, f.now().UTC()); {
+	case errors.Is(err, store.ErrSubHostInUse):
+		return nil, errSubHostInUse
 	case errors.Is(err, store.ErrNodeRetired):
 		return nil, errNodeRetired
 	case err != nil:

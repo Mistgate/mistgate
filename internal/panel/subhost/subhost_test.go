@@ -36,7 +36,6 @@ type fakeFleet struct {
 	specs       map[string][]plugin.InboundSpec
 	roles       map[string]*agentv1.SubHostRole
 	access      *agentv1.SubHostAccess
-	isHost      func(string) bool
 	link        string
 	enrolLink   bool
 	enrolReturn bool
@@ -67,11 +66,10 @@ func (f *fakeFleet) SetSubHostSettings(r map[string]*agentv1.SubHostRole, access
 	f.roles, f.access = r, access
 	f.mu.Unlock()
 }
-func (f *fakeFleet) SetSubHostNodes(fn func(string) bool) { f.mu.Lock(); f.isHost = fn; f.mu.Unlock() }
-func (f *fakeFleet) SetPanelLink(l string)                { f.mu.Lock(); f.link = l; f.mu.Unlock() }
-func (f *fakeFleet) SetLinkEnrollment(on bool)            { f.mu.Lock(); f.enrolLink = on; f.mu.Unlock() }
-func (f *fakeFleet) SetReturnEnrollment(on bool)          { f.mu.Lock(); f.enrolReturn = on; f.mu.Unlock() }
-func (f *fakeFleet) StateChanged()                        { f.mu.Lock(); f.pushes++; f.mu.Unlock() }
+func (f *fakeFleet) SetPanelLink(l string)       { f.mu.Lock(); f.link = l; f.mu.Unlock() }
+func (f *fakeFleet) SetLinkEnrollment(on bool)   { f.mu.Lock(); f.enrolLink = on; f.mu.Unlock() }
+func (f *fakeFleet) SetReturnEnrollment(on bool) { f.mu.Lock(); f.enrolReturn = on; f.mu.Unlock() }
+func (f *fakeFleet) StateChanged()               { f.mu.Lock(); f.pushes++; f.mu.Unlock() }
 func (f *fakeFleet) PanelIdentity(time.Time) ([]byte, *ecdsa.PrivateKey, error) {
 	return nil, nil, errors.New("no CA in this test")
 }
@@ -236,7 +234,7 @@ func TestTransitions(t *testing.T) {
 	if e.addr.PublicURL() != "https://old.example" || e.fl.link != "" || e.fl.enrolLink {
 		t.Errorf("before ready: address %q, link %q, link enrolment %v", e.addr.PublicURL(), e.fl.link, e.fl.enrolLink)
 	}
-	if r := e.fl.roles[a]; r == nil || r.Path != st.Path || r.Names[0] != "sub.example.com" || !e.fl.isHost(a) || e.fl.isHost(b) {
+	if r := e.fl.roles[a]; r == nil || r.Path != st.Path || r.Names[0] != "sub.example.com" {
 		t.Errorf("roles %+v", e.fl.roles)
 	}
 	e.ready()
@@ -251,7 +249,7 @@ func TestTransitions(t *testing.T) {
 	}
 	// the next node gets a bridge path of its own: the old host never learns its successor's
 	if st := e.state(); st.State != stateMoving || st.Next != b || len(e.fl.roles) != 2 || e.fl.roles[b].Path == e.fl.roles[a].Path ||
-		e.fl.roles[b].Path != st.NextPath || e.fl.roles[a].Path != st.Path || !e.fl.isHost(b) {
+		e.fl.roles[b].Path != st.NextPath || e.fl.roles[a].Path != st.Path {
 		t.Fatalf("moving: %+v %+v", st, e.fl.roles)
 	}
 	cancelledID := e.state().ChangeID
@@ -345,7 +343,7 @@ func TestTransitions(t *testing.T) {
 	if st := e.state(); st.Path != "" || st.NextPath != "" {
 		t.Errorf("off keeps a bridge path")
 	}
-	if len(e.fl.roles) != 0 || e.fl.isHost(b) || e.fl.link != "" || e.fl.enrolReturn {
+	if len(e.fl.roles) != 0 || e.fl.link != "" || e.fl.enrolReturn {
 		t.Errorf("off: roles %v, link %q", e.fl.roles, e.fl.link)
 	}
 	wantCode(t, disable(""), "sub_host_wrong_state")

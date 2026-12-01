@@ -43,7 +43,6 @@ type Fleet interface {
 	HasSubHostMoveReceipt(nodeID, receipt string) bool
 	InboundSpecs(ctx context.Context, nodeID string) ([]plugin.InboundSpec, error)
 	SetSubHostSettings(roles map[string]*agentv1.SubHostRole, access *agentv1.SubHostAccess)
-	SetSubHostNodes(isHost func(nodeID string) bool)
 	SetPanelLink(linkURL string)
 	SetLinkEnrollment(on bool)
 	SetReturnEnrollment(on bool)
@@ -59,10 +58,11 @@ type Resolver interface {
 }
 
 type Config struct {
-	Store  *store.Store
-	Fleet  Fleet
-	Addr   *pubaddr.Holder
-	StepUp func(context.Context) error // auth.Service.RequireStepUp; nil denies every change
+	Store           *store.Store
+	Fleet           Fleet
+	Addr            *pubaddr.Holder
+	StepUp          func(context.Context) error // auth.Service.RequireStepUp; nil denies every change
+	PrepareRecovery RecoveryPreparer            // saved pinned SSH access; attached before serving owner RPCs
 	// LinkPrefix is the secret path prefix of the agent link ("/<secret>/").
 	LinkPrefix string
 	// ACMEDir is the autocert cache directory (the account key for the CAA record); "" = no account yet.
@@ -80,7 +80,8 @@ type Config struct {
 // Service is the subscription host: the owner's RPCs and the routing the panel follows.
 type Service struct {
 	cfg Config
-	mu  sync.Mutex // serialises transitions
+	mu  sync.Mutex // serialises routing transitions
+	op  sync.Mutex // serialises start, recovery, finish and cancellation, including SSH outside mu
 
 	cmu sync.Mutex
 	cur state // the state of the last applyRouting
@@ -317,7 +318,7 @@ func unfit(reason string) error {
 }
 
 // fitNode refuses a node that cannot be the host for domain with the site name siteName.
-func (s *Service) fitNode(ctx context.Context, id, domain, siteName string) (store.NodeRow, error) {
+func (s *Service) fitNode(ctx context.Context, id, domain, siteName string, viaSSH bool) (store.NodeRow, error) {
 	n, err := s.cfg.Store.Node(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return n, connect.NewError(connect.CodeNotFound, errors.New("node not found"))
@@ -328,10 +329,12 @@ func (s *Service) fitNode(ctx context.Context, id, domain, siteName string) (sto
 	switch {
 	case n.State == "retired":
 		return n, unfit("retired")
-	case !store.CapabilityPresent(n.AgentCaps, agentcap.SubHost) || !store.CapabilityPresent(n.AgentCaps, agentcap.SubHostControl):
-		return n, unfit("agent_too_old")
-	case !s.cfg.Fleet.HasSession(n.ID):
+	case !viaSSH && !s.cfg.Fleet.HasSession(n.ID):
 		return n, unfit("offline")
+	// An offline upgrade cannot refresh its advertised capabilities until it reconnects.
+	// The recovery provisioner instead checks the pinned server's actual executable.
+	case !viaSSH && (!store.CapabilityPresent(n.AgentCaps, agentcap.SubHost) || !store.CapabilityPresent(n.AgentCaps, agentcap.SubHostControl)):
+		return n, unfit("agent_too_old")
 	}
 	if reason, err := s.unfitReason(ctx, n, domain, siteName); err != nil {
 		return n, s.internal("check node fit", err)
@@ -403,7 +406,7 @@ func (s *Service) pendingLeave(ctx context.Context, st state) ([]*subhostv1.Subs
 }
 
 func (s *Service) pendingMove(ctx context.Context, st state, receipt string) ([]*subhostv1.SubscriptionHostPendingNode, error) {
-	if st.ReadyAt == "" {
+	if st.ReadyAt == "" && !st.recovery() {
 		return nil, nil // no agent had been directed to the original host
 	}
 	return s.pending(ctx, func(id string) bool { return s.cfg.Fleet.HasSubHostMoveReceipt(id, receipt) })
@@ -467,7 +470,7 @@ func (s *Service) controlAccess(ctx context.Context, st state) *agentv1.SubHostA
 		}
 	}
 	add(st.Node, st.SiteName, st.Path)
-	if st.State == stateMoving {
+	if st.routingToNext() {
 		add(st.Next, st.NextSiteName, st.NextPath)
 		for _, route := range access.Hosts {
 			if route.EntryNodeId == st.Next {
@@ -491,29 +494,19 @@ func (s *Service) applyRouting(ctx context.Context, st state) {
 	s.cmu.Unlock()
 	roles := map[string]*agentv1.SubHostRole{}
 	if st.State != stateOff && st.Domain != "" && st.Path != "" {
-		if nodes, err := s.cfg.Store.Nodes(ctx, false); err == nil {
-			active := 0
-			for _, n := range nodes {
-				if n.State != "retired" {
-					active++
-				}
-			}
-			s.controlCapacity = nodesubhost.ControlCapacity(active)
+		if capacity, err := s.fleetControlCapacity(ctx); err == nil {
+			s.controlCapacity = capacity
 		} else {
 			s.cfg.Log.Warn("subscription host: read fleet size", "code", "sub_host_internal", "err", err)
 		}
-		if certs, err := s.cfg.Store.ActiveNodeCerts(ctx, s.cfg.Now()); err == nil {
-			agents := make([]*agentv1.SubHostAgentIdentity, len(certs))
-			for i, cert := range certs {
-				agents[i] = &agentv1.SubHostAgentIdentity{NodeId: cert.NodeID, Serial: cert.Serial, ValidUntilUnix: cert.NotAfter.Unix()}
-			}
+		if agents, err := s.controlIdentities(ctx); err == nil {
 			s.controlAgents = agents
 		} else {
 			s.cfg.Log.Warn("subscription host: read fleet certificate identities", "code", "sub_host_internal", "err", err)
 		}
-		roles[st.Node] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.Path, SiteName: st.SiteName, ControlCapacity: uint32(s.controlCapacity), ControlAgents: s.controlAgents}
-		if st.State == stateMoving && st.Next != "" && st.NextPath != "" {
-			roles[st.Next] = &agentv1.SubHostRole{Names: []string{st.Domain}, Path: st.NextPath, SiteName: st.NextSiteName, ControlCapacity: uint32(s.controlCapacity), ControlAgents: s.controlAgents}
+		roles[st.Node] = hostRole(st.Domain, st.SiteName, st.Path, s.controlCapacity, s.controlAgents)
+		if st.routingToNext() && st.Next != "" && st.NextPath != "" {
+			roles[st.Next] = hostRole(st.Domain, st.NextSiteName, st.NextPath, s.controlCapacity, s.controlAgents)
 		}
 	} else {
 		s.controlAgents = nil
@@ -531,7 +524,6 @@ func (s *Service) applyRouting(ctx context.Context, st state) {
 	changed := s.loadPending || !sameRoles(roles, s.sentRoles) || !proto.Equal(access, s.sentAccess) || link != s.sentLink || hosted != s.sentEnrol || returning != s.sentReturn
 	if s.sentRoles == nil || changed {
 		s.cfg.Fleet.SetSubHostSettings(roles, access)
-		s.cfg.Fleet.SetSubHostNodes(func(id string) bool { return roles[id] != nil })
 		s.cfg.Fleet.SetPanelLink(link)
 		s.cfg.Fleet.SetLinkEnrollment(hosted)
 		s.cfg.Fleet.SetReturnEnrollment(returning)
@@ -563,6 +555,9 @@ func (s *Service) transition(ctx context.Context, change func(st *state) error) 
 		return err
 	}
 	if err := saveState(ctx, s.cfg.Store, st); err != nil {
+		if errors.Is(err, store.ErrNodeRetired) {
+			return unfit("retired")
+		}
 		return s.internal("save state", err)
 	}
 	s.applyRouting(ctx, st)
@@ -588,7 +583,8 @@ func (s *Service) view(ctx context.Context) (*subhostv1.SubscriptionHost, error)
 		return nil, s.internal("read state", err)
 	}
 	h := &subhostv1.SubscriptionHost{State: stateOf(st.State), Domain: st.Domain, NodeId: st.Node, NextNodeId: st.Next,
-		PublicUrl: st.PublicURL, SiteName: st.SiteName, Ready: st.ReadyAt != "", ChangeId: st.changeID()}
+		PublicUrl: st.PublicURL, SiteName: st.SiteName, Ready: st.ReadyAt != "", ChangeId: st.changeID(),
+		NextSiteName: st.NextSiteName, Recovery: st.recovery(), RecoveryCleanupPending: st.recoveryCleanupPending()}
 	if h.LackingLink, err = s.lackingLink(ctx); err != nil {
 		return nil, s.internal("read nodes", err)
 	}
@@ -606,6 +602,7 @@ func (s *Service) view(ctx context.Context) (*subhostv1.SubscriptionHost, error)
 		}
 		s.mu.Unlock()
 		h.Pending, err = s.pendingMove(ctx, st, receipt)
+		h.PreviousHostLost = s.previousHostLost(st)
 	}
 	if err != nil {
 		return nil, s.internal("read nodes", err)
@@ -629,7 +626,7 @@ func (s *Service) RoleOf(nodeID string) (plugin.SubHostRole, bool) {
 	case st.Node:
 		return plugin.SubHostRole{Names: []string{st.Domain}, Path: st.Path, SiteName: st.SiteName}, true
 	case st.Next:
-		if st.State == stateMoving {
+		if st.routingToNext() {
 			return plugin.SubHostRole{Names: []string{st.Domain}, Path: st.NextPath, SiteName: st.NextSiteName}, true
 		}
 	}

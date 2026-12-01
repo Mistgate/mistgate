@@ -38,7 +38,7 @@ This is the VPS edition only. The Cloudflare edition already has a public addres
 
 ## Enabling on an existing panel
 
-Open **Settings → Domains**, card **Subscription host**:
+Open **Settings → Domains → Subscription host → Set up subscription host**:
 
 1. Choose the **Node** and enter the **Subdomain**, and the **Site name** if no profile on the node's 443 serves its own site. When the node's address is a host name, it is filled in as the site name; change it if you like.
 2. **Check records** shows the addresses the names resolve to now and the addresses expected.
@@ -63,9 +63,9 @@ What a visitor sees: a connection the panel cannot take goes to the node's own s
 
 ## CAA record
 
-The subdomain points at the host, so whoever takes over the node could get a certificate of their own for it and read the subscriptions it carries. Only a CAA record that names this panel's certificate account stops that. The card shows the record once the panel has its account (it gets one when it first asks for the subdomain's certificate); publish it in your DNS. The line under it says whether DNS has it: *Published in DNS*, *Not in DNS yet*, *Appears once the panel has its certificate account*, or *Could not check DNS for it*. The host is not ready until the record is published.
+The subdomain points at the host, so whoever takes over the node could get a certificate of their own for it and read the subscriptions it carries. Only a CAA record that names this panel's certificate account stops that. The card shows the record once the panel has its account (it gets one when it first asks for the subdomain's certificate); publish it in your DNS. The line below it says whether the panel found a matching record, is waiting for its certificate account, or couldn't check DNS. The host is not ready until the record is published.
 
-The displayed value must be the only `issue` value in the nearest applicable CAA record set. A second issuer leaves the subdomain unprotected. If DNS later confirms the restriction is gone, a ready panel records `sub_host_caa_lost` without rolling back its address.
+The displayed value must be the only `issue` value in the nearest applicable CAA record set. A second issuer leaves the subdomain unprotected. Once the subdomain is active, confirmed loss of this restriction emits the `sub_host_caa_lost` warning without rolling back the address or blocking a move. Restore the matching record to protect the subdomain.
 
 If your DNS provider cannot publish CAA records, **Proceed without CAA** lets the host become ready without it, after a fresh sign-in. The panel audits it, records the warning event `sub_host_caa_waived` and says so on the card. The choice holds for this subdomain and this certificate account only: a new subdomain, or a new account, asks again. Through MCP it is the plan `subscription_host_caa_waive`.
 
@@ -83,17 +83,25 @@ If you configured a **Site name**, the agent keeps its own site available for th
 
 Both the move and turning the host off happen in two phases, and you finish each one yourself.
 
-1. Under **Move to another node**, choose the node (and its **Site name** if it needs one) and press **Start the move**. The panel dials both nodes and the card shows both bridges.
-2. Change the subdomain's A (and AAAA) record to the new node's address. The card shows where the record points now.
-3. Press **Finish** once DNS points to the new node, the new node can carry the subdomain, and the fleet has saved the new route. The card lists any nodes still waiting to save it. Forcing completion can disconnect those nodes. **Cancel** keeps the current host.
+1. Open **Move subscription host**, choose the node (and its **Site name** if it needs one), and press **Start the move**.
+2. At **DNS**, add or update the **A** (and **AAAA**, when shown) records in your DNS provider using the table in the wizard. Leave **CAA** unchanged. In Cloudflare select **DNS only** (grey cloud). The panel checks the records every 15 seconds; **Check DNS** checks immediately.
+3. Press **Finish** once DNS points to the new node, the new node can carry the subdomain, and the fleet has saved the new route. The wizard shows which nodes have not confirmed the route. Forcing completion can disconnect those nodes. **Cancel move** keeps the current host; closing the wizard does not cancel a started move. Reopen it with **Continue move**.
+
+**If the previous host is gone:** In the same move form, select the replacement and start the move. If that node is offline and the previous bridge is down, the panel offers **Prepare this node over SSH**. This uses saved, verified SSH access and the node's existing registration. The agent restarts, so VPN connections on that node may be interrupted briefly. If preparation is interrupted, retry it on the same node before changing the subscription DNS record. If you entered a site name for the successor, that name must already point at it so it can obtain its site certificate.
+
+If the old host never became ready, turn it off and set up the replacement instead. The panel and agents are still using the original address.
+
+Once the new bridge is up, point the same subdomain at the replacement. Existing subscription links do not change. If a node is still waiting after DNS matches, you can refresh its route over SSH without making it a host. A node the panel cannot reach stays in the list.
+
+If the previous host is permanently lost, confirm **Finish without the previous host** separately. DNS, successor readiness, and every other node's acknowledgement are still required. The previous node is not removed. Cancelling withdraws the prepared role; if SSH is unavailable, open **Continue move** and retry the cleanup there. Cancelling does not restore connectivity through a lost host.
 
 ## Turning it off
 
 A host that never became ready turns off at once: nothing moved to it, so the panel keeps its address.
 
-1. Under **Address the panel goes back to**, enter `https://host[:port]`. Leave it empty only if the panel will have no public address: the panel asks first, since it then hands out no subscription links and nodes cannot reach it.
+1. Open **Turn off**. Under **Address the panel goes back to**, enter `https://host[:port]`. Leave it empty only if the panel will have no public address: the panel asks first, since it then hands out no subscription links and nodes cannot reach it.
 2. Press **Turn off**. The panel goes back to that address. On reconnect, link agents try the new address and mTLS agents try their original endpoint first.
-3. The card lists the nodes **Not yet on the new address**, including offline nodes and the subscription host itself. Once the list is empty, press **Finish**. Forcing completion can disconnect nodes that have not returned (see [Offline nodes](#offline-nodes)). **Cancel** keeps the host on.
+3. The wizard lists the nodes **Not yet on the new address**, including offline nodes and the subscription host itself. Once the list is empty, press **Finish**. Forcing completion can disconnect nodes that have not returned (see [Offline nodes](#offline-nodes)). **Cancel turning off** keeps the host on. If you close the wizard instead, reopen it with **Continue turning off**.
 
 ## Moving a public panel home
 

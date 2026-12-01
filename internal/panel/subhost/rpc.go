@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -99,7 +100,7 @@ func (r rpc) SetSubscriptionHost(ctx context.Context, req *connect.Request[subho
 		if st.State != stateOff {
 			return wrongState()
 		}
-		n, err := s.fitNode(ctx, req.Msg.NodeId, domain, siteName)
+		n, err := s.fitNode(ctx, req.Msg.NodeId, domain, siteName, false)
 		if err != nil {
 			return err
 		}
@@ -150,6 +151,18 @@ func (r rpc) StartSubscriptionHostMove(ctx context.Context, req *connect.Request
 	if err != nil {
 		return nil, err
 	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	if req.Msg.RecoverViaSsh {
+		if err := s.startRecovery(ctx, req.Msg.NodeId, siteName, req.Msg.ExpectedChangeId); err != nil {
+			return nil, err
+		}
+		h, err := s.view(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&subhostv1.StartSubscriptionHostMoveResponse{Host: h}), nil
+	}
 	var from string
 	err = s.transition(ctx, func(st *state) error {
 		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
@@ -161,7 +174,7 @@ func (r rpc) StartSubscriptionHostMove(ctx context.Context, req *connect.Request
 		if req.Msg.NodeId == st.Node {
 			return coded(connect.CodeInvalidArgument, "sub_host_same_node")
 		}
-		n, err := s.fitNode(ctx, req.Msg.NodeId, st.Domain, siteName)
+		n, err := s.fitNode(ctx, req.Msg.NodeId, st.Domain, siteName, false)
 		if err != nil {
 			return err
 		}
@@ -187,10 +200,51 @@ func (r rpc) FinishSubscriptionHostChange(ctx context.Context, req *connect.Requ
 	if err := s.stepUp(ctx); err != nil {
 		return nil, err
 	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	before, err := s.readChange(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkChange(before, req.Msg.ExpectedChangeId); err != nil {
+		return nil, err
+	}
+	if req.Msg.SkipPreviousHost && !before.recovery() {
+		return nil, wrongState()
+	}
+	if before.recovery() {
+		if err := requireRecoveryOwner(ctx, before, req.Msg.ExpectedChangeId); err != nil {
+			return nil, err
+		}
+		if req.Msg.Force {
+			return nil, recoveryFailure("force_not_allowed")
+		}
+		if before.recoveryCleanupPending() {
+			return nil, recoveryFailure("cleanup_pending")
+		}
+		if err := s.checkRecoveryDNS(ctx, before); err != nil {
+			return nil, err
+		}
+		if missing := s.notReady(ctx, successorOf(before)); len(missing) > 0 {
+			return nil, nextNotReady(missing)
+		}
+	} else if before.State == stateMoving && !req.Msg.Force {
+		n, err := s.cfg.Store.Node(ctx, before.Next)
+		if err != nil {
+			return nil, s.internal("read node", err)
+		}
+		c, err := s.checkDNS(ctx, n, before.Domain)
+		if err != nil {
+			return nil, s.internal("read node facts", err)
+		}
+		if !c.matches {
+			return nil, dnsMismatch(c)
+		}
+	}
 	params := map[string]string{}
-	err := s.transition(ctx, func(st *state) error {
-		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
-			return err
+	err = s.transition(ctx, func(st *state) error {
+		if *st != before {
+			return checkChangeOrRouting(before, *st)
 		}
 		var pending []*subhostv1.SubscriptionHostPendingNode
 		var err error
@@ -199,27 +253,22 @@ func (r rpc) FinishSubscriptionHostChange(ctx context.Context, req *connect.Requ
 		case stateMoving:
 			params["from"] = "moving"
 			if !req.Msg.Force {
-				n, err := s.cfg.Store.Node(ctx, st.Next)
-				if err != nil {
-					return s.internal("read node", err)
-				}
-				c, err := s.checkDNS(ctx, n, st.Domain)
-				if err != nil {
-					return s.internal("read node facts", err)
-				}
-				if !c.matches {
-					return dnsMismatch(c)
-				}
-				// the next node must be able to carry the subdomain before it gets it: online, its role running, its site
-				// publicly certified and the panel's bridge to it up
-				next := state{State: stateOn, Domain: st.Domain, Node: st.Next, SiteName: st.NextSiteName}
-				if missing := s.notReadyHost(ctx, next); len(missing) > 0 {
-					return coded(connect.CodeFailedPrecondition, "sub_host_next_not_ready", "not_ready", strings.Join(missing, ","))
+				if missing := s.notReadyHost(ctx, successorOf(*st)); len(missing) > 0 {
+					return nextNotReady(missing)
 				}
 				pending, err = s.pendingMove(ctx, *st, s.sentAccess.GetMoveReceipt())
+				if req.Msg.SkipPreviousHost {
+					if !s.previousHostLost(*st) {
+						return recoveryFailure("previous_host_not_lost")
+					}
+					previous := st.Node
+					pending = slices.DeleteFunc(pending, func(n *subhostv1.SubscriptionHostPendingNode) bool { return n.NodeId == previous })
+					params["skipped_previous_node_id"], params["change_id"] = previous, st.ChangeID
+				}
 			}
 			st.State, st.Node, st.SiteName, st.Path = stateOn, st.Next, st.NextSiteName, st.NextPath
 			st.Next, st.NextSiteName, st.NextPath, st.BootstrapPin = "", "", "", ""
+			st.RecoveryID, st.RecoveryCleanup = "", ""
 			st.ChangeID = newChangeID()
 			params["node_id"] = st.Node
 		case stateLeaving:
@@ -262,16 +311,32 @@ func (r rpc) CancelSubscriptionHostChange(ctx context.Context, req *connect.Requ
 	if err := s.stepUp(ctx); err != nil {
 		return nil, err
 	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	before, err := s.readChange(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if before.recovery() {
+		before, err = s.cleanupRecovery(ctx, before, req.Msg.ExpectedChangeId)
+		if err != nil {
+			return nil, err
+		}
+	}
 	params := map[string]string{}
-	err := s.transition(ctx, func(st *state) error {
+	err = s.transition(ctx, func(st *state) error {
 		if err := checkChange(*st, req.Msg.GetExpectedChangeId()); err != nil {
 			return err
+		}
+		if before.recovery() && *st != before {
+			return checkChangeOrRouting(before, *st)
 		}
 		params["domain"], params["node_id"] = st.Domain, st.Node
 		switch st.State {
 		case stateMoving:
 			params["from"], params["next_node_id"] = "moving", st.Next
 			st.State, st.Next, st.NextSiteName, st.NextPath = stateOn, "", "", ""
+			st.RecoveryID, st.RecoveryCleanup = "", ""
 		case stateLeaving:
 			params["from"] = "leaving"
 			st.State = stateOn

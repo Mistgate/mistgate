@@ -38,6 +38,12 @@ func TestSubHostPolicy(t *testing.T) {
 			t.Errorf("%s: step-up %v, token access %v", p, NeedsStepUp(p), access)
 		}
 	}
+	if p := subhostv1connect.SubscriptionHostServiceRecoverSubscriptionHostNodeProcedure; p != SubHostRecoverProcedure ||
+		!NeedsStepUp(p) || roleAllows(store.RoleHelper, levelOf(p)) || !roleAllows(store.RoleOwner, levelOf(p)) {
+		t.Fatal("SSH recovery must require an owner session and step-up")
+	} else if _, ok := TokenAccess(p); ok {
+		t.Fatal("SSH recovery must not allow tokens")
+	}
 	if access, _ := TokenAccess(SubHostGetProcedure); access != TokenAccessDirect {
 		t.Error("reading must be direct")
 	}

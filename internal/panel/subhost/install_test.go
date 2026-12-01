@@ -51,19 +51,20 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := e.svc.ActivateInstalled(e.ctx, "adm_owner", "nod_h", "sub.example.com", "www.example.com", path, "aa"); err != nil {
+	host := e.node("host", "203.0.113.9", nil, false)
+	if err := e.svc.ActivateInstalled(e.ctx, "adm_owner", host, "sub.example.com", "www.example.com", path, "aa"); err != nil {
 		t.Fatal(err)
 	}
 	st := e.state()
-	if st.State != stateOn || st.Node != "nod_h" || st.Path != path || st.SiteName != "www.example.com" || st.BootstrapPin != "aa" ||
+	if st.State != stateOn || st.Node != host || st.Path != path || st.SiteName != "www.example.com" || st.BootstrapPin != "aa" ||
 		st.PublicURL != "https://old.example" || st.PrevURL != "https://old.example" || st.ReadyAt != "" {
 		t.Fatalf("state %+v", st)
 	}
-	if e.fl.roles["nod_h"] == nil {
+	if e.fl.roles[host] == nil {
 		t.Fatal("no role sent to the installed node")
 	}
 	// the same install again (a retry after the panel died in it): no change but a new pin
-	if err := e.svc.ActivateInstalled(e.ctx, "adm_owner", "nod_h", "sub.example.com", "www.example.com", path, "bb"); err != nil {
+	if err := e.svc.ActivateInstalled(e.ctx, "adm_owner", host, "sub.example.com", "www.example.com", path, "bb"); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.state(); st.State != stateOn || st.BootstrapPin != "bb" {
@@ -81,11 +82,11 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatalf("foreign undo: %v %+v", err, e.state())
 	}
 	e.ready()
-	wantCode(t, e.svc.DeactivateInstalled(e.ctx, "adm_owner", "nod_h"), "sub_host_in_use")
+	wantCode(t, e.svc.DeactivateInstalled(e.ctx, "adm_owner", host), "sub_host_in_use")
 	if err := e.svc.transition(e.ctx, func(st *state) error { st.ReadyAt, st.PublicURL = "", st.PrevURL; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.DeactivateInstalled(e.ctx, "adm_owner", "nod_h"); err != nil {
+	if err := e.svc.DeactivateInstalled(e.ctx, "adm_owner", host); err != nil {
 		t.Fatal(err)
 	}
 	if st := e.state(); st.State != stateOff || st.Path != "" || st.PublicURL != "https://old.example" {
@@ -109,7 +110,7 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatalf("audit actors %v", actors)
 	}
 	// an install without its site's pin is refused: nothing could verify the host
-	wantCode(t, e.svc.ActivateInstalled(e.ctx, "adm_owner", "nod_h", "sub.example.com", "www.example.com", path, ""), "sub_host_no_site_pin")
+	wantCode(t, e.svc.ActivateInstalled(e.ctx, "adm_owner", host, "sub.example.com", "www.example.com", path, ""), "sub_host_no_site_pin")
 }
 
 // The install's own DNS check: A records at the server's address, AAAA records at one of the server's IPv6 addresses the
