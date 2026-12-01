@@ -6,9 +6,12 @@ import (
 	"net"
 	"net/netip"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/node/hostctl"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -17,26 +20,59 @@ import (
 // which a recursive resolver needs. Addresses that appear or vanish (a floating address, a new interface) are followed once
 // a minute. TCP is for the answers that do not fit a UDP message: a resolver repeats such a query over TCP.
 
-// hostAddrs lists the IPv4 addresses of the node's interfaces that can be reached from outside: not loopback, link-local,
-// multicast or unspecified. A private address stays: a cloud host with a 1:1 NAT has only that on its interface.
+// ifaceAddr is one IPv4 address of the node and the interface that holds it.
+type ifaceAddr struct {
+	iface string
+	addr  netip.Addr
+}
+
+// hostAddrs lists the IPv4 addresses the node is reached on from outside. Not those of its own tunnel interfaces (AmneziaWG
+// "mgawg<port>", WARP "mgwarp": a device's DNS query never arrives there, and an answer sent into the tunnel would go astray) nor
+// of a container or VM bridge (docker0, br-*, veth*, virbr*, cni*). Of what is left: the public addresses, when there are any; a
+// host that has only private ones (a cloud 1:1 NAT keeps the public address outside the interface) takes those, because the
+// queries come to them after the translation.
 func hostAddrs() ([]netip.Addr, error) {
-	ifaceAddrs, err := net.InterfaceAddrs()
+	ifs, err := net.Interfaces()
 	if err != nil {
 		return nil, err
 	}
-	var out []netip.Addr
-	for _, a := range ifaceAddrs {
-		p, err := netip.ParsePrefix(a.String())
+	var all []ifaceAddr
+	for _, ifc := range ifs {
+		addrs, err := ifc.Addrs()
 		if err != nil {
 			continue
 		}
-		ip := p.Addr().Unmap()
+		for _, a := range addrs {
+			if p, err := netip.ParsePrefix(a.String()); err == nil {
+				all = append(all, ifaceAddr{iface: ifc.Name, addr: p.Addr()})
+			}
+		}
+	}
+	return externalAddrs(all), nil
+}
+
+// ownedIfacePrefixes name the interfaces that are not the node's way to the outside: its own tunnels (hostctl.TunnelIfacePrefix,
+// hostctl.WarpIface, one source of truth with the firewall of the agent) and the bridges of containers and virtual machines.
+var ownedIfacePrefixes = []string{hostctl.TunnelIfacePrefix, hostctl.WarpIface, "docker", "br-", "veth", "virbr", "cni", "podman"}
+
+func externalAddrs(all []ifaceAddr) []netip.Addr {
+	var candidates []netip.Addr
+	for _, ia := range all {
+		ip := ia.addr.Unmap()
 		if !ip.Is4() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() || ip.IsUnspecified() {
 			continue
 		}
-		out = append(out, ip)
+		if slices.ContainsFunc(ownedIfacePrefixes, func(prefix string) bool { return strings.HasPrefix(ia.iface, prefix) }) {
+			continue
+		}
+		if !slices.Contains(candidates, ip) {
+			candidates = append(candidates, ip)
+		}
 	}
-	return out, nil
+	if public := slices.DeleteFunc(slices.Clone(candidates), func(a netip.Addr) bool { return !hostctl.PublicIPv4(a) }); len(public) > 0 {
+		return public
+	}
+	return candidates
 }
 
 type pair struct {
