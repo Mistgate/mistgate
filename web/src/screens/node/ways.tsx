@@ -40,6 +40,7 @@ import { EntryDialog, entryReason, EntryState, TurnOffDialog } from "./ipv6-entr
 import { Spin, Wa } from "./parts";
 import { CheckPortsButton, portRows, Ports, usePortCheck } from "./ports";
 import { RelayStrip } from "./relay-strip";
+import { SilentAddress } from "./silent-port";
 import { RelayWizard } from "./relay-wizard";
 import { PairWay } from "./relay-pair";
 import { Nets } from "./ways-nets";
@@ -910,6 +911,7 @@ function DirectDetail({ data, w, lane }: { data: Data; w: WaysModel; lane: Lane 
         </div>
       ) : (
         <>
+          <SilentAddress data={data} action={<CheckPortsButton data={data} run={run} />} />
           <div className="wy-sh">
             <h4>{t("wy.ports.title")}</h4>
             <span>{t("wy.ports.note")}</span>
