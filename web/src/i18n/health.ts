@@ -363,7 +363,7 @@ export const en = {
   "health.alert.silent_port.extra.refuted": "A probe or a check from the people’s country finds it open.",
   "health.alert.silent_port.extra.ipv6": "The node has an IPv6 entry: people with IPv6 may still get through it.",
   "health.alert.silent_port.extra.relays": "{n} relay leads to this node through another entry node.|{n} relays lead to this node through other entry nodes.",
-  "health.alert.country_blocked.title": "Unreachable from {country}",
+  "health.alert.country_blocked.title": "Looks unreachable from {country}",
   // subject "partial": some home or mobile networks get nothing from the node, the others reach it
   "health.alert.country_blocked.title.partial": "Unreachable from some networks in {country}",
   "health.alert.country_blocked.why.partial":
@@ -1002,7 +1002,7 @@ export const ru: typeof en = {
   "health.alert.silent_port.extra.ipv6": "У ноды включён вход по IPv6: люди с IPv6 могут доходить через него.",
   "health.alert.silent_port.extra.relays":
     "{n} ретрансляция ведёт на эту ноду через другую входную.|{n} ретрансляции ведут на эту ноду через другие входные.|{n} ретрансляций ведут на эту ноду через другие входные.",
-  "health.alert.country_blocked.title": "Недоступна из {country}",
+  "health.alert.country_blocked.title": "Похоже, недоступна из {country}",
   "health.alert.country_blocked.title.partial": "Недоступна из части сетей {country}",
   "health.alert.country_blocked.why.partial":
     "Домашние и мобильные зонды в сетях {networks} не получают ответа от этой ноды, хотя до других твоих нод доходят; из остальных сетей {country} она доступна. Так показали две проверки подряд. Алерт закроется, когда эти сети снова увидят ноду.",
@@ -1596,7 +1596,7 @@ export const zh: typeof en = {
   "health.alert.silent_port.extra.refuted": "来自用户所在国家的探测点或检测发现该端口是开放的。",
   "health.alert.silent_port.extra.ipv6": "该节点已启用 IPv6 入口：有 IPv6 的用户或许仍能通过它连接。",
   "health.alert.silent_port.extra.relays": "有 {n} 条中继通过其他入口节点通往该节点。",
-  "health.alert.country_blocked.title": "从{country}无法连接",
+  "health.alert.country_blocked.title": "从{country}似乎无法连接",
   "health.alert.country_blocked.title.partial": "从{country}的部分网络无法连接",
   "health.alert.country_blocked.why.partial":
     "位于 {networks} 的家庭或移动网络探测点收不到这个节点的任何响应，但能到达你的其他节点；{country}境内的其他网络可以访问它。连续两次检测都是如此。这些网络重新能访问节点后，告警会关闭。",
@@ -2152,7 +2152,7 @@ export const fa: typeof en = {
   "health.alert.silent_port.extra.refuted": "یک پروب یا بررسی از کشور مردم آن را باز می‌بیند.",
   "health.alert.silent_port.extra.ipv6": "ورودی IPv6 نود روشن است: افرادی که IPv6 دارند شاید از آن رد شوند.",
   "health.alert.silent_port.extra.relays": "{n} رله از راه نودهای ورودی دیگر به این نود می‌رسد.",
-  "health.alert.country_blocked.title": "از {country} در دسترس نیست",
+  "health.alert.country_blocked.title": "به نظر می‌رسد از {country} در دسترس نیست",
   "health.alert.country_blocked.title.partial": "از بعضی شبکه‌های {country} در دسترس نیست",
   "health.alert.country_blocked.why.partial": "نقطه‌های سنجش خانگی و موبایلی در {networks} از این نود جوابی نمی‌گیرند، در حالی که به نودهای دیگرت می‌رسند؛ از شبکه‌های دیگر {country} نود در دسترس است. دو بررسی پشت‌سرهم همین را نشان دادند. وقتی این شبکه‌ها دوباره به نود برسند، هشدار بسته می‌شود.",
   "health.alert.country_blocked.why.tcp_blocked": "نقطه‌های سنجش داخل {country} ({networks}) به آدرس نود می‌رسند، اما TCP به {ports} وصل نمی‌شود: درخواست‌های اتصال در مسیر دور ریخته می‌شوند. دو بررسی پشت‌سرهم همین را نشان دادند. بعد از دو بررسی تمیز بسته می‌شود.",
@@ -2698,7 +2698,7 @@ export const tr: typeof en = {
   "health.alert.silent_port.extra.refuted": "İnsanların ülkesinden bir prob ya da kontrol portu açık görüyor.",
   "health.alert.silent_port.extra.ipv6": "Düğümün IPv6 girişi açık: IPv6’sı olanlar yine de ondan geçebilir.",
   "health.alert.silent_port.extra.relays": "{n} röle, başka bir giriş düğümü üzerinden bu düğüme çıkıyor.|{n} röle, başka giriş düğümleri üzerinden bu düğüme çıkıyor.",
-  "health.alert.country_blocked.title": "{country} içinden ulaşılamıyor",
+  "health.alert.country_blocked.title": "{country} içinden ulaşılamıyor gibi görünüyor",
   "health.alert.country_blocked.title.partial": "{country} içindeki bazı ağlardan ulaşılamıyor",
   "health.alert.country_blocked.why.partial": "{networks} ağlarındaki ev ve mobil ölçüm noktaları bu düğümden yanıt alamıyor, oysa diğer düğümlerine ulaşabiliyor; {country} içindeki diğer ağlar ise ona ulaşabiliyor. Üst üste iki kontrol bunu gördü. Bu ağlar düğüme yeniden ulaşınca uyarı kapanır.",
   "health.alert.country_blocked.why.tcp_blocked": "{country} içindeki ölçüm noktaları ({networks}) düğümün adresine ulaşıyor ama {ports} portlarına TCP bağlantısı kurulamıyor: bağlantı istekleri yolda düşürülüyor. Üst üste iki kontrol bunu gördü. İki temiz kontrolden sonra kapanır.",

@@ -77,7 +77,7 @@ func TestCountryAlertSubjectsOfBothFamilies(t *testing.T) {
 	if got := alertTitle("en", countryAlert("partial", map[string]string{"verdict": "partial"})); got != "Node is unreachable from some networks in Russia" {
 		t.Errorf("legacy partial title %q", got)
 	}
-	if got := alertTitle("en", countryAlert("", nil)); got != "Node is unreachable from Russia" {
+	if got := alertTitle("en", countryAlert("", nil)); got != "Node looks unreachable from Russia" {
 		t.Errorf("legacy title %q", got)
 	}
 }

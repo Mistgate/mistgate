@@ -267,11 +267,12 @@ func alertTitle(l L, a store.HealthAlert) string {
 			}
 			return l.pick("Node is unreachable from some networks in "+c, ru, "节点在"+c+"的部分网络中无法连接") + v6
 		}
-		ru := "Нода недоступна из страны: " + c // the names are nominative; the countries on offer have their genitive
+		ru := "Нода, похоже, недоступна из страны: " + c // the names are nominative; the countries on offer have their genitive
 		if g, ok := ruFromCountry[p["country"]]; ok {
-			ru = "Нода недоступна из " + g
+			ru = "Нода, похоже, недоступна из " + g
 		}
-		return l.pick("Node is unreachable from "+c, ru, "节点从"+c+"无法连接") + v6
+		// "looks": the verdict comes from probes outside our control, some of them not in the country itself
+		return l.pick("Node looks unreachable from "+c, ru, "节点从"+c+"似乎无法连接") + v6
 	}
 	return data(strings.ReplaceAll(a.Kind, "_", " "), 40)
 }

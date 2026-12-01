@@ -374,7 +374,7 @@ describe("a country alert and IPv6", () => {
   it("says that the node is reachable over IPv6 when the IPv6 rounds reach it", async () => {
     await mount(country({ ipv6: "open" }));
     expect(open6()?.textContent).toBe("Over IPv6 the node is reachable from there.");
-    expect(document.querySelector("h3 b")?.textContent).toBe("Unreachable from Russia");
+    expect(document.querySelector("h3 b")?.textContent).toBe("Looks unreachable from Russia");
   });
 
   it("says nothing of IPv6 when IPv6 is cut too or not known", async () => {
@@ -389,7 +389,7 @@ describe("a country alert and IPv6", () => {
 
   it("tags the IPv6 alert itself after its title", async () => {
     await mount(country({ family: "6" }, { subject: "ipv6" }));
-    expect(document.querySelector("h3 b")?.textContent).toBe("Unreachable from RussiaIPv6");
+    expect(document.querySelector("h3 b")?.textContent).toBe("Looks unreachable from RussiaIPv6");
     expect(open6()).toBeNull();
   });
 
