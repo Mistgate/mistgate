@@ -1046,9 +1046,9 @@ describe("reachability from a country", () => {
     });
     const one = { ...tcp, params: { ...tcp.params, ports: "443" } };
     const blocked = alert({ ...base, whyKey: "health.alert.country_blocked.why.blocked", params: { node: "fi1", country: "RU", verdict: "blocked", networks: "MTS", ports: "" } });
-    expect(alertTitle(tPlural, tcp)).toBe("Unreachable from Russia");
-    expect(alertTitle(tRuPlural, tcp)).toBe("Недоступна из России");
-    expect(alertTitle(tZhPlural, tcp)).toBe("从俄罗斯无法连接");
+    expect(alertTitle(tPlural, tcp)).toBe("Looks unreachable from Russia");
+    expect(alertTitle(tRuPlural, tcp)).toBe("Похоже, недоступна из России");
+    expect(alertTitle(tZhPlural, tcp)).toBe("从俄罗斯似乎无法连接");
     expect(alertWhy(tPlural, fmt, tcp)).toBe(
       "Probes inside Russia (Beeline, Rostelecom) reach the node’s address, but TCP to ports 443 and 8443 does not connect: the connection requests are dropped on the way. Two checks in a row saw it. It closes after two clean checks.",
     );
@@ -1092,7 +1092,7 @@ describe("reachability from a country", () => {
       "位于 MTS (AS8359, Novosibirsk) 的家庭或移动网络探测点收不到这个节点的任何响应，但能到达你的其他节点；俄罗斯境内的其他网络可以访问它。连续两次检测都是如此。这些网络重新能访问节点后，告警会关闭。",
     );
     // the full block keeps its own title; the network names stay text
-    expect(alertTitle(tRuPlural, { ...partial, subject: "" })).toBe("Недоступна из России");
+    expect(alertTitle(tRuPlural, { ...partial, subject: "" })).toBe("Похоже, недоступна из России");
     expect(alertWhy(tPlural, fmt, { ...partial, params: { ...partial.params, networks: "<i>MTS</i> {country}" } })).toContain("probes on <i>MTS</i> {country} get no answer");
   });
 
@@ -1105,9 +1105,9 @@ describe("reachability from a country", () => {
       params: { node: "de1", country: "RU", verdict: "partial", confidence: "eyeball", sources: "globalping", networks: "MTS (AS8359, Novosibirsk)", family: "6" },
     };
     expect(alertTitle(tPlural, alert({ ...base, subject: "ipv6/partial" }))).toBe("Unreachable from some networks in Russia");
-    expect(alertTitle(tPlural, alert({ ...base, subject: "ipv6" }))).toBe("Unreachable from Russia");
+    expect(alertTitle(tPlural, alert({ ...base, subject: "ipv6" }))).toBe("Looks unreachable from Russia");
     expect(alertTitle(tPlural, alert({ ...base, subject: "partial" }))).toBe("Unreachable from some networks in Russia");
-    expect(alertTitle(tPlural, alert({ ...base, subject: "" }))).toBe("Unreachable from Russia");
+    expect(alertTitle(tPlural, alert({ ...base, subject: "" }))).toBe("Looks unreachable from Russia");
   });
 
   it("names the alert in an approval, where there is no country to fill in", () => {
@@ -1211,7 +1211,7 @@ describe("reachability from a country", () => {
   it("words a country_blocked alert of the probe alone: no networks, TCP only, a data-center view", () => {
     const base = { kind: AlertKind.COUNTRY_BLOCKED, nodeName: "se1", titleKey: "health.alert.country_blocked.title", whyKey: "health.alert.country_blocked.why.tcp_blocked" };
     const a = alert({ ...base, params: { node: "se1", country: "RU", verdict: "tcp_blocked", confidence: "dc_only", sources: "tspu", networks: "", ports: "443, 8443" } });
-    expect(alertTitle(tPlural, a)).toBe("Unreachable from Russia");
+    expect(alertTitle(tPlural, a)).toBe("Looks unreachable from Russia");
     expect(alertWhy(tPlural, fmt, a)).toBe(
       "Your probe node inside Russia sees TCP to ports 443 and 8443 die at the filtering box (TSPU) on its path. That is a data-center view: home networks may differ. Two runs in a row saw it. It closes after two clean checks.",
     );
