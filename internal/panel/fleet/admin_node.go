@@ -574,6 +574,9 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	resp.PortChecks, _ = portCheckMessages(names, portChecks, "", "")
 	resp.TcpChecks = tcpCheckMessages(names, tcpChecks)
+	if resp.SilentPorts, err = f.silentPortMessages(ctx, n.ID); err != nil {
+		return nil, internalErr(f.log.Error, "node silent ports", err)
+	}
 	if resp.SharedPorts, resp.SharedPortsUnix, err = f.storedSharedPorts(ctx, n.ID); err != nil {
 		return nil, internalErr(f.log.Error, "node shared ports", err)
 	}

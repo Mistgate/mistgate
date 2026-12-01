@@ -87,6 +87,23 @@ func clientProbeStoreProof(t *testing.T, st *Store) {
 	if n, last, err := st.ClientProbeTotals(ctx, base.Add(-time.Hour)); err != nil || n != 3 || !last.Equal(base.Add(time.Hour)) {
 		t.Errorf("totals %d %v %v", n, last, err)
 	}
+	// by port and verdict: a report counts once for each verdict it has; a freeze is not one of the four the detector reads
+	ports, err := st.ClientProbePortCounts(ctx, base.Add(-time.Hour))
+	if err != nil || len(ports) != 3 {
+		t.Fatalf("port counts %+v, %v", ports, err)
+	}
+	if p := ports[0]; p.NodeID != "nod_de1" || p.Port != 443 || p.Verdict != "ok" || p.Reports != 2 || !p.Last.Equal(base.Add(time.Minute)) {
+		t.Errorf("de1 ok: %+v", p)
+	}
+	if p := ports[1]; p.NodeID != "nod_de1" || p.Verdict != "tcp_blocked" || p.Reports != 1 || !p.Last.Equal(base.Add(time.Hour)) {
+		t.Errorf("de1 tcp_blocked: %+v", p)
+	}
+	if p := ports[2]; p.NodeID != "nod_nl1" || p.Verdict != "ok" || p.Reports != 1 {
+		t.Errorf("nl1 ok: %+v", p)
+	}
+	if ports, err := st.ClientProbePortCounts(ctx, base.Add(30*time.Minute)); err != nil || len(ports) != 1 || ports[0].Verdict != "tcp_blocked" {
+		t.Errorf("port counts since +30 min: %+v, %v", ports, err)
+	}
 	// the window and the retention
 	if counts, err := st.ClientProbeCounts(ctx, base.Add(30*time.Minute)); err != nil || len(counts) != 1 || counts[0].TCPBlocked != 1 {
 		t.Errorf("counts since +30 min: %+v, %v", counts, err)
