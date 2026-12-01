@@ -317,6 +317,14 @@ var procedureLevels = map[string]level{
 	adminv1connect.ApprovalServiceApproveProcedure:         levelOwner, // also needs a step-up
 	adminv1connect.ApprovalServiceRejectProcedure:          levelOwner,
 
+	// ProposalService (policy_proposal.go): the reads are any admin's, the four decisions the owner's.
+	ProposalListProcedure:          levelRead,
+	ProposalGetAutomationProcedure: levelRead,
+	ProposalAcceptProcedure:        levelOwner,
+	ProposalRejectProcedure:        levelOwner,
+	ProposalRevertProcedure:        levelOwner,
+	ProposalSetAutomationProcedure: levelOwner, // also needs a step-up, only to choose AUTO
+
 	// Backups hold the panel database and encrypted server credentials. Only the owner can manage them.
 	adminv1connect.BackupServiceGetBackupSettingsProcedure:    levelOwner,
 	adminv1connect.BackupServiceUpdateBackupSettingsProcedure: levelOwner, // also needs a step-up

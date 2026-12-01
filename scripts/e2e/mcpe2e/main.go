@@ -441,7 +441,7 @@ func externalReadArgs() map[string]map[string]any {
 		"tasks_list": {}, "task_get": {"task_id": "tsk_missing"}, "task_runs": {"task_id": "tsk_missing"}, "task_run_now": {"task_id": "tsk_missing"},
 		"os_updates_status": {}, "client_api_settings": {}, "outdated_devices": {},
 		"decoy_sites_list": {}, "decoy_site_get": {"site_id": "dsi_missing"}, "decoy_site_file": {"site_id": "dsi_missing", "path": "index.html"},
-		"path_speed_results": {}, "subscription_mihomo_template_get": {"name": "missing"},
+		"path_speed_results": {}, "subscription_mihomo_template_get": {"name": "missing"}, "proposals_list": {}, "automation_get": {},
 	}
 }
 

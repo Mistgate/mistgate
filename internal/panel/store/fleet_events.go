@@ -42,6 +42,7 @@ var panelEventCodes = map[string]struct{}{
 	"os_step_passed": {}, "os_step_failed": {}, "client_logs_declined": {}, "client_logs_received": {},
 	"subscription_shared_suspect": {},
 	"relay_mode_changed":          {},
+	"proposal_created":            {}, "proposal_applied": {}, "proposal_failed": {},
 }
 
 const deviceLimitEventWindow = time.Hour

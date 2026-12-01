@@ -69,6 +69,8 @@ func TestTokenReachableResponsesCarryNoSecret(t *testing.T) {
 		"mistgate.admin.v1.Device.enrol_link_stale":                           "a bool: the person's link changed after the device enrolled; no hash is returned",
 		"mistgate.ops.v1.NodeLoad.link_seen_mbps":                             "a number: the Mbit/s the node was seen to carry, not a link",
 		"mistgate.ops.v1.RetentionItem.key":                                   "the name of a retention setting (journal_days ...), not a key",
+		"mistgate.proposal.v1.GetAutomationResponse.settings":                 "the modes set at each level (kind, scope, mode, who and when): no credential",
+		"mistgate.admin.v1.ApprovalFact.key":                                  "the label suffix of one fact line (\"node\", \"effect\"), not a key",
 	}
 	seen := map[protoreflect.FullName]bool{}
 	var walk func(md protoreflect.MessageDescriptor, via string)
