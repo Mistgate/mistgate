@@ -661,6 +661,36 @@ func (s *Service) PlanWaiting(tool, tokenName string) {
 	s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return planWaitingText(l, tool, tokenName, adminURL) }})
 }
 
+// ProposalWaiting announces a proposal that waits for the owner's decision: the owner only, with a link to the screen where it
+// is decided (never an answer from the chat, so no buttons).
+func (s *Service) ProposalWaiting(n ProposalNews) { s.proposalMessage(n, proposalWaitingText) }
+
+// ProposalApplied announces a change the panel made itself.
+func (s *Service) ProposalApplied(n ProposalNews) { s.proposalMessage(n, proposalAppliedText) }
+
+// ProposalFailed announces a change that did not happen.
+func (s *Service) ProposalFailed(n ProposalNews) { s.proposalMessage(n, proposalFailedText) }
+
+func (s *Service) proposalMessage(n ProposalNews, text func(L, ProposalNews, string, string, string) string) {
+	node := s.nodeName(context.Background(), n.NodeID)
+	profile := s.profileOfInbound(context.Background(), n.SubjectID)
+	adminURL := s.cfg.AdminURL
+	s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return text(l, n, node, profile, adminURL) }})
+}
+
+// profileOfInbound is the name of the profile of an inbound, "" when it is gone or cannot be read in time.
+func (s *Service) profileOfInbound(ctx context.Context, inboundID string) string {
+	if inboundID == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, nodeNameTimeout)
+	defer cancel()
+	if m, err := s.st.InboundBriefs(ctx, []string{inboundID}); err == nil {
+		return m[inboundID].ProfileName
+	}
+	return ""
+}
+
 // FollowUpProblem tells an admin that a follow-up of their assistant found a problem: only that admin's chat, and only when
 // the follow-up asked for Telegram (the person asked the assistant for it). The summary is the model's one line, scrubbed.
 func (s *Service) FollowUpProblem(adminID, summary string) {

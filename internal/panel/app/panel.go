@@ -193,6 +193,14 @@ type Panel struct {
 	Surface Surface
 	// provisionKick is Config.ProvisionKick; EdgeTick uses it.
 	provisionKick func(context.Context) error
+	// proposals is the executor of the panel's proposals (EdgeTick runs its pass). Nil in the roles that run none; an interface
+	// so that the Workers that never run it do not carry the executor's types.
+	proposals proposalPass
+}
+
+// proposalPass is the edge's pass of the proposals' executor.
+type proposalPass interface {
+	edgeTick(context.Context, time.Time) error
 }
 
 // jobServices are the services the background jobs of the VPS edition run (see backgroundJobs).
@@ -211,6 +219,7 @@ type jobServices struct {
 	assistant   assistantRetention
 	tasks       scheduledTasks
 	provision   *nodeprovision.Service
+	proposals   *proposalWork
 	store       *store.Store
 	log         *slog.Logger
 }

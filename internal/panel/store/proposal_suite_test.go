@@ -373,7 +373,7 @@ func runProposalStoreTests(t *testing.T, open func(*testing.T) *Store) {
 		if l, _ := s.AppliedProposalsSince(ctx, "port_move", propNow.Add(2*time.Minute)); len(l) != 0 {
 			t.Fatalf("applied since a later time = %+v", l)
 		}
-		// failed and stale end an applying one too
+		// failed and stale end an applying one too; an attempt is applied or failed, never stale
 		for _, status := range []string{ProposalFailed, ProposalStale} {
 			q := propMust(t, s, propNew("inb_"+status, "2087"), propNow)
 			s.AcceptProposal(ctx, q.ID, "", propNow)
@@ -381,6 +381,26 @@ func runProposalStoreTests(t *testing.T, open func(*testing.T) *Store) {
 			if err != nil || got.Status != status {
 				t.Fatalf("finish as %s = %+v, %v", status, got, err)
 			}
+		}
+	})
+
+	t.Run("attempts are the applied and the failed ones", func(t *testing.T) {
+		s := open(t)
+		var ids []string
+		for i, status := range []string{ProposalApplied, ProposalFailed, ProposalStale} {
+			p := propMust(t, s, propNew("inb_"+status, "2087"), propNow)
+			s.AcceptProposal(ctx, p.ID, "", propNow)
+			if _, err := s.FinishProposal(ctx, p.ID, status, "", nil, propNow.Add(time.Duration(i)*time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, p.ID)
+		}
+		got, err := s.AttemptedProposalsSince(ctx, "port_move", propNow)
+		if err != nil || len(got) != 2 || got[0].ID != ids[0] || got[1].ID != ids[1] {
+			t.Fatalf("attempts = %+v, %v; want the applied and the failed one", got, err)
+		}
+		if got, _ := s.AttemptedProposalsSince(ctx, "port_move", propNow.Add(time.Minute)); len(got) != 1 || got[0].ID != ids[1] {
+			t.Fatalf("attempts since a later time = %+v", got)
 		}
 	})
 
@@ -562,6 +582,41 @@ func runProposalStoreTests(t *testing.T, open func(*testing.T) *Store) {
 			if e == nil {
 				t.Errorf("%s: accepted", name)
 			}
+		}
+	})
+
+	t.Run("snoozed subjects and the prune of ended proposals", func(t *testing.T) {
+		s := open(t)
+		propAdmin(t, s, "adm_a", "Anna")
+		a := propMust(t, s, propNew("inb_1", "2087"), propNow)
+		if _, err := s.RejectProposal(ctx, a.ID, "adm_a", false, propNow); err != nil {
+			t.Fatal(err)
+		}
+		b := propMust(t, s, propNew("inb_2", "2087"), propNow)
+		if m, err := s.SnoozedProposals(ctx, "port_move", propNow.Add(time.Hour)); err != nil || len(m) != 1 || !m["inb_1"].Equal(propNow.Add(ProposalRetryAfter)) {
+			t.Fatalf("snoozed = %v, %v; want inb_1 until the retry time only", m, err)
+		}
+		if m, _ := s.SnoozedProposals(ctx, "port_move", propNow.Add(ProposalRetryAfter)); len(m) != 0 {
+			t.Fatalf("snoozed at the retry time = %v", m)
+		}
+		if m, _ := s.SnoozedProposals(ctx, "relay_leg", propNow); len(m) != 0 {
+			t.Fatalf("snoozed of another kind = %v", m)
+		}
+		// the open one and the one that ended less than the cutoff ago stay; the old ended ones go
+		c := propMust(t, s, propNew("inb_3", "2087"), propNow)
+		s.AcceptProposal(ctx, c.ID, "", propNow)
+		if _, err := s.FinishProposal(ctx, c.ID, ProposalApplied, "", nil, propNow); err != nil {
+			t.Fatal(err)
+		}
+		cutoff := propNow.Add(48 * time.Hour)
+		if n, err := s.PruneProposals(ctx, cutoff); err != nil || n != 2 {
+			t.Fatalf("prune = %d, %v; want the rejected and the applied one", n, err)
+		}
+		if _, err := s.GetProposal(ctx, b.ID); err != nil {
+			t.Fatalf("an awaiting proposal was pruned: %v", err)
+		}
+		if n, err := s.PruneProposals(ctx, cutoff); err != nil || n != 0 {
+			t.Fatalf("second prune = %d, %v", n, err)
 		}
 	})
 }

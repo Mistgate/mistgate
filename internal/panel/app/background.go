@@ -45,6 +45,7 @@ func backgroundJobs(c Config, s jobServices) []BackgroundJob {
 		{Name: "updates", Run: s.update.Run},
 		{Name: "backups", Run: s.backup.Run},
 		{Name: "telegram", Run: s.telegram.Run},
+		{Name: "proposals", Run: func(ctx context.Context) { s.proposals.run(ctx, c.Clock) }},
 		{Name: "provision", Run: func(ctx context.Context) {
 			for ctx.Err() == nil {
 				if err := s.provision.Run(ctx); err != nil && ctx.Err() == nil {

@@ -68,7 +68,8 @@ func Build(c Config) (*Panel, error) {
 	}
 	k.newAssistantService()
 	k.newTasksService()
-	k.hl.EnableSilentPorts() // this process evaluates alerts
+	k.hl.EnableSilentPorts()          // this process evaluates alerts
+	k.proposals = k.newProposalWork() // and carries out the panel's proposals
 	c = k.c
 	parts := k.base.newSubParts(true)
 	parts.cfg.ClientDebug = k.base.clientDebug(k.tg) // the VPS edition only; the edge edition and the Workers take no logs
@@ -169,8 +170,11 @@ func BuildJobs(c Config) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	k.hl.EnableSilentPorts() // the evaluator's cron tick runs here
-	return k.panel(), nil
+	k.hl.EnableSilentPorts()          // the evaluator's cron tick runs here
+	k.proposals = k.newProposalWork() // and so does the executor of the panel's proposals
+	p := k.panel()
+	p.proposals = k.proposals
+	return p, nil
 }
 
 // BuildPublic is the public Worker: the subscriptions, the person's page, the brand logo and the decoy, under the secret
@@ -332,8 +336,9 @@ func (k *core) finish(cfg httpserver.Config, prov *nodeprovision.Service, bkp *b
 	p := k.panel()
 	p.Handler, p.Server, p.Provision, p.Backup, p.Surface = srv.Public(), srv, prov, bkp, surfaceOf(cfg)
 	if jobs {
+		p.proposals = k.proposals
 		p.BackgroundJobs = backgroundJobs(k.c, jobServices{fleet: k.fl, access: k.acc, health: k.hl, blocklist: k.bl, probe: k.cp,
-			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, store: k.st, log: k.log})
+			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, store: k.st, log: k.log})
 	}
 	return p, nil
 }

@@ -30,6 +30,7 @@ var edgeTickJobs = map[string]string{
 	"provision":   "wakes the Provisioner every tick while an install is queued, running or being cancelled",
 	"telegram":    "polls pending chat codes, checks the release and agent watcher every fifth tick, and delivers queued messages",
 	"updates":     "advances the edge node rollout and scheduled update state machines",
+	"proposals":   "carries out the panel's accepted proposals (one read while none applies; the round lease is taken only when one does)",
 }
 
 // edgeDeferred describes background-job functions that stay VPS-only; a job can also have an edge phase above.
@@ -125,6 +126,11 @@ func (p *Panel) EdgeTick(ctx context.Context, now time.Time) error {
 	if now.UTC().Minute()%10 == 0 {
 		// StateChanged schedules its fan-out; that work owns its own 20-second context.
 		p.Fleet.StateChanged()
+	}
+	if p.proposals != nil {
+		// After the evaluator, which in mode auto makes a proposal that applies at once, and before the Telegram delivery that
+		// carries the message about it. With nothing applying it is one read.
+		run("proposals", func(ctx context.Context) error { return p.proposals.edgeTick(ctx, now) })
 	}
 	if p.Telegram != nil {
 		run("telegram watcher", func(ctx context.Context) error {

@@ -562,6 +562,71 @@ func (s *Store) AppliedProposalsSince(ctx context.Context, kind string, since ti
 		ORDER BY p.applied_at, p.id`, kind, unix(since))
 }
 
+// AttemptedProposalsSince are the proposals of a kind that ended applied or failed at or after since: the attempts the pause
+// and the limit of a kind count. A change that failed counts like one that was made, or an automaton whose change the node
+// refuses would try it again at every pass.
+func (s *Store) AttemptedProposalsSince(ctx context.Context, kind string, since time.Time) ([]Proposal, error) {
+	return s.queryProposals(ctx, `SELECT `+proposalColumns+proposalFrom+`WHERE p.kind = ? AND p.status IN ('applied', 'failed') AND p.applied_at >= CAST(? AS INTEGER)
+		ORDER BY p.applied_at, p.id`, kind, unix(since))
+}
+
+// SnoozedProposals are the subjects of kind whose owner said "not now" and whose retry_after is still ahead, with that time: the
+// panel does not propose them again before it.
+func (s *Store) SnoozedProposals(ctx context.Context, kind string, now time.Time) (map[string]time.Time, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT subject, CAST(MAX(retry_after) AS INTEGER) FROM proposal
+		WHERE kind = ? AND status = 'rejected' AND retry_after > CAST(? AS INTEGER) GROUP BY subject`, kind, unix(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var subject string
+		var until int64
+		if err := rows.Scan(&subject, &until); err != nil {
+			return nil, err
+		}
+		out[subject] = fromUnix(until)
+	}
+	return out, rows.Err()
+}
+
+// PruneProposals deletes the proposals that ended (applied, rejected, stale or failed) and whose last moment (made, decided,
+// ended, or the end of "not now") is before the cutoff. Open ones stay whatever their age.
+func (s *Store) PruneProposals(ctx context.Context, before time.Time) (int64, error) {
+	res, err := s.W.ExecContext(ctx, `DELETE FROM proposal WHERE status IN ('applied', 'rejected', 'stale', 'failed')
+		AND max(created_at, decided_at, applied_at, retry_after) < CAST(? AS INTEGER)`, unix(before))
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// InboundBrief is what an inbound is called on a screen or in a message: the name and protocol of its profile.
+type InboundBrief struct{ ID, NodeID, ProfileID, ProfileName, Protocol string }
+
+// InboundBriefs reads the briefs of the inbounds ids name, in one query; an inbound that is gone is missing from the map.
+func (s *Store) InboundBriefs(ctx context.Context, ids []string) (map[string]InboundBrief, error) {
+	out := map[string]InboundBrief{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.R.QueryContext(ctx, `SELECT i.id, i.node_id, p.id, p.name, p.protocol FROM inbound i JOIN profile p ON p.id = i.profile_id
+		WHERE i.id IN (SELECT value FROM json_each(?))`, accJSON(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b InboundBrief
+		if err := rows.Scan(&b.ID, &b.NodeID, &b.ProfileID, &b.ProfileName, &b.Protocol); err != nil {
+			return nil, err
+		}
+		out[b.ID] = b
+	}
+	return out, rows.Err()
+}
+
 // CountAwaitingProposals is how many proposals wait for the owner (the badge).
 func (s *Store) CountAwaitingProposals(ctx context.Context) (int, error) {
 	var n int
