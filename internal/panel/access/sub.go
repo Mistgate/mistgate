@@ -413,7 +413,20 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	for i, f := range data.Inbounds {
 		made[f.Inbound.ID] = i
 	}
-	slices.SortStableFunc(data.Inbounds, compareSubscriptionInbounds)
+	compare := compareSubscriptionInbounds
+	if len(data.NodeOrder) > 0 && len(data.Inbounds) > 1 {
+		rank := make(map[string]int, len(data.NodeOrder))
+		for i, id := range data.NodeOrder {
+			rank[id] = i - len(data.NodeOrder) // unlisted nodes rank 0, after every saved node
+		}
+		compare = func(a, b store.AccessInboundFull) int {
+			if c := cmp.Compare(rank[a.Node.ID], rank[b.Node.ID]); c != 0 {
+				return c
+			}
+			return compareSubscriptionInbounds(a, b)
+		}
+	}
+	slices.SortStableFunc(data.Inbounds, compare)
 	liveByNode := make(map[string]store.NodeLiveRow, len(data.LiveNodes))
 	for _, live := range data.LiveNodes {
 		liveByNode[live.NodeID] = live

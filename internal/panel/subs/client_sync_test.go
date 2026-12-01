@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -517,6 +518,59 @@ func TestSyncActiveBodyAndWhatIsNeverInIt(t *testing.T) {
 	b2 := e.mustSync(a.Key)
 	if b2.Servers[0].ID != b.Servers[0].ID || b2.Servers[0].Paths[0].ID != b.Servers[0].Paths[0].ID || b2.raw != b.raw {
 		t.Errorf("two calls differ:\n%s\n%s", b.raw, b2.raw)
+	}
+}
+
+func TestSyncNodeOrder(t *testing.T) {
+	e := newSyncEnv(t, nil)
+	for _, n := range []struct{ id, name, host, country string }{
+		{"nod_2", "helsinki", "fi.example.com", "FI"},
+		{"nod_3", "amsterdam", "nl.example.com", "NL"},
+	} {
+		if _, err := e.st.W.Exec(`INSERT INTO node (id, name, address, country_code, state, created_at)
+			VALUES (?, ?, ?, ?, 'active', 2)`, n.id, n.name, n.host, n.country); err != nil {
+			t.Fatal(err)
+		}
+		must(e.svc.CreateInbound(e.ctx, connect.NewRequest(&adminv1.CreateInboundRequest{ProfileId: e.profile, NodeId: n.id})))
+	}
+	_, token := e.person("alice", func(r *adminv1.CreateUserRequest) {
+		r.Nodes = &adminv1.NodeSelection{NodeIds: []string{"nod_1", "nod_2"}}
+	})
+	a := e.enrolDevice(token, hwidA)
+
+	type target struct{ serverID, pathID, host string }
+	targets := func() []target {
+		t.Helper()
+		body := e.mustSync(a.Key)
+		var out []target
+		for _, s := range body.Servers {
+			for _, p := range s.Paths {
+				if p.Protocol == "hysteria2" {
+					out = append(out, target{s.ID, p.ID, p.Settings["server"].(string)})
+				}
+			}
+		}
+		if len(body.Servers) != 2 || len(out) != 2 {
+			t.Fatalf("sync must serve only the permitted nodes: %s", body.raw)
+		}
+		return out
+	}
+	geo := targets()
+	if geo[0].host != "de1.example.com" || geo[1].host != "fi.example.com" {
+		t.Fatalf("geographic sync order = %v", geo)
+	}
+	order := []string{"nod_3", "nod_2", "nod_1"}
+	if err := e.st.SetNodeOrder(e.ctx, nil, order); err != nil {
+		t.Fatal(err)
+	}
+	if got := targets(); !slices.Equal(got, []target{geo[1], geo[0]}) {
+		t.Fatalf("saved sync order = %v, want %v", got, []target{geo[1], geo[0]})
+	}
+	if err := e.st.SetNodeOrder(e.ctx, order, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := targets(); !slices.Equal(got, geo) {
+		t.Fatalf("reset sync order = %v, want %v", got, geo)
 	}
 }
 

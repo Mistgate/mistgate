@@ -17,6 +17,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
@@ -97,7 +98,7 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 			PublicURL: "https://example.com", AdminPrefix: "/admin/", RPID: "example.com",
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
-		Remote: remote, AfterResponse: runner.Run,
+		Remote: remote, AfterResponse: runner.Run, ProposalAPI: proposalrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -133,11 +134,11 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	counts := binding.Call("__endQueryCount")
 	ended = true
 	// Telegram and updates each add one read, the empty-owner watcher adds one, and cheburcheck and bsbord each read their settings
-	// once while off.
+	// once while off. The proposals work adds one read (the proposals that apply: none) and, with none, no lease.
 	// The rest is the four sweeps, two country settings and eight evaluator calls on an empty fleet. The evaluator pass reads
 	// both external-source settings in one batched call, even while those sources are off.
-	if got := counts.Get("sequentialQueries").Int(); got != 20 {
-		t.Fatalf("cron used %d sequential D1 calls, want 20 (6 tick + updates read + Telegram code check + empty-owner watcher + one cheburcheck and one bsbord settings read + 8 evaluator on an empty fleet + one batched external settings read per evaluator pass)", got)
+	if got := counts.Get("sequentialQueries").Int(); got != 21 {
+		t.Fatalf("cron used %d sequential D1 calls, want 21 (6 tick + updates read + Telegram code check + empty-owner watcher + one cheburcheck and one bsbord settings read + 8 evaluator on an empty fleet + one batched external settings read per evaluator pass + the proposals read)", got)
 	}
 	if got := remote.pokeCount(); got != 1 {
 		t.Fatalf("minute 10 remote fan-outs = %d, want 1", got)
@@ -165,9 +166,10 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	// The nodes are still warm in the isolate and the empty summary is unchanged, so the evaluator pass is six calls: its lease,
 	// the signal batch, the active alerts, the interval setting, the update rollout and the country settings. Telegram's pending
 	// code check adds one read on every tick. The updates job adds the active rollout read, and its history prune at minute 17.
-	// The evaluator pass reads both external-source settings in one batched call, even while those sources are off.
-	if got := retentionCounts.Get("sequentialQueries").Int(); got != 37 {
-		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 37 (5 tick + 2 updates + Telegram code check + one cheburcheck and one bsbord settings read + 20 retention (the batched retention settings read, the two hourly traffic prunes and the orphan AWG path count included) + 6 evaluator + one batched external settings read)", got)
+	// The evaluator pass reads both external-source settings in one batched call, even while those sources are off. The proposals
+	// work adds its read of the proposals that apply, and the retention one prune of the proposals that ended 90 days ago.
+	if got := retentionCounts.Get("sequentialQueries").Int(); got != 39 {
+		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 39 (5 tick + 2 updates + Telegram code check + one cheburcheck and one bsbord settings read + 21 retention (the batched retention settings read, the two hourly traffic prunes, the orphan AWG path count and the proposals prune included) + 6 evaluator + one batched external settings read + the proposals read)", got)
 	}
 	// Three batches: the node-down sweep's live read (every tick), the evaluator's signal batch and the daily rollup; the
 	// prunes are single statements.
@@ -253,7 +255,7 @@ func TestCronConcurrentTicksShareOneCountryRound(t *testing.T) {
 			PublicURL: "https://example.com", AdminPrefix: "/admin/", RPID: "example.com",
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
-		Remote: &cronTestRemote{}, AfterResponse: afterResponse,
+		Remote: &cronTestRemote{}, AfterResponse: afterResponse, ProposalAPI: proposalrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)

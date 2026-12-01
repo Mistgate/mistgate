@@ -16,6 +16,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/protocols/builtin"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -60,7 +61,7 @@ func silentCalls(t *testing.T, detector bool, setup func(ctx context.Context, t 
 			PublicURL: "https://example.com", AdminPrefix: "/admin/", RPID: "example.com",
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
-		Remote: &cronTestRemote{}, AfterResponse: newEdgeTaskRunner().Run,
+		Remote: &cronTestRemote{}, AfterResponse: newEdgeTaskRunner().Run, ProposalAPI: proposalrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)

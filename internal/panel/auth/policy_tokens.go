@@ -31,6 +31,8 @@ const (
 // field that looks like one must be listed in TestTokenReachableResponsesCarryNoSecret with the reason it is safe.
 var tokenProcedures = map[string]int{
 	// Reads.
+	ProposalListProcedure:                                              TokenAccessDirect, // policy_proposal.go
+	ProposalGetAutomationProcedure:                                     TokenAccessDirect,
 	adminv1connect.FleetServiceOverviewProcedure:                       TokenAccessDirect,
 	adminv1connect.FleetServiceListEventsProcedure:                     TokenAccessDirect,
 	adminv1connect.NodeServiceListNodesProcedure:                       TokenAccessDirect,
@@ -207,6 +209,7 @@ var stepUpProcedures = map[string]bool{
 	adminv1connect.ApiTokenServiceSetApiTokenBulkProcedure:              true,
 	adminv1connect.ApiTokenServiceRevokeApiTokenProcedure:               true,
 	adminv1connect.ApprovalServiceApproveProcedure:                      true,
+	ProposalSetAutomationProcedure:                                      true, // only to choose AUTO (policy_proposal.go)
 	adminv1connect.BackupServiceUpdateBackupSettingsProcedure:           true,
 	adminv1connect.BackupServiceTestBackupStorageProcedure:              true,
 	adminv1connect.BackupServiceCreateBackupProcedure:                   true,

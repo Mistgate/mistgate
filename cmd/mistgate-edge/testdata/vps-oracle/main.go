@@ -13,6 +13,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
@@ -48,6 +49,7 @@ func main() {
 	built, err := app.Build(app.Config{
 		Store: st, Vault: vlt, Auth: authSvc, MasterKey: key, Clock: time.Now, Logger: log,
 		Instance: in, Title: "Mistgate", DataDir: filepath.Join(filepath.Dir(os.Args[1]), "backup-unavailable"),
+		ProposalAPI: proposalrpc.Handler,
 	})
 	if err != nil {
 		fatal(err)

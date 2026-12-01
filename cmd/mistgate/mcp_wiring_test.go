@@ -719,8 +719,15 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Fatalf("connect through mistgate mcp: %v (%s)", err, proxyErr.String())
 	}
 	defer ps.Close()
-	if n := count(ps); n != 51 {
+	if n := count(ps); n != 53 {
 		t.Errorf("tools through the proxy: %d", n)
+	}
+	// the two reads of the panel's proposals on the real service and the real token policy: a fresh panel has none
+	if out := ok(ps, "proposals_list", map[string]any{}); !strings.Contains(out, `"awaiting":0`) || !strings.Contains(out, `"proposals":[]`) {
+		t.Errorf("proposals_list through the proxy: %s", out)
+	}
+	if out := ok(ps, "automation_get", map[string]any{}); !strings.Contains(out, `"settings":[]`) {
+		t.Errorf("automation_get through the proxy: %s", out)
 	}
 	if out := ok(ps, "fleet_status", map[string]any{}); !strings.Contains(out, `"nodes_total"`) {
 		t.Errorf("fleet_status through the proxy: %s", out)
