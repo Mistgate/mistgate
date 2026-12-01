@@ -42,7 +42,7 @@ import { NodesFirst } from "./nodes-first";
 import { FleetLoad } from "./nodes-load";
 import { FleetMap } from "./nodes-map";
 import { firstSort, NodeList, onlineOf, sortNodes, type Select as Ticking, type Sort, type SortKey } from "./nodes-list";
-import { NodesOrderEditor, sortSavedNodes } from "./nodes-order";
+import { sortSavedNodes, useNodesOrder } from "./nodes-order";
 import { PanelKeyOffer } from "./nodes-panel-key";
 import { WaysView, type WaysData, type WaysDemo } from "./nodes-ways";
 import "./nodes.css";
@@ -69,7 +69,6 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   const [country, setCountry] = useState(all);
   const [find, setFind] = useState(demo?.find ?? "");
   const [columnSort, setColumnSort] = useState<Sort | null>(null);
-  const [editingOrder, setEditingOrder] = useState(false);
   const editOrderButton = useRef<HTMLButtonElement>(null);
   const returnToOrderButton = useRef(false);
   // ticked nodes and the bulk bar (owner only: SSH, rollouts and the decoy site are owner calls)
@@ -89,7 +88,12 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   // the ways are the owner's (RelayService is); a helper has the list, the map and the load
   const wanted = demo?.view ?? search.view ?? readPref("nodes.view");
   const view: NodesView = wanted === "ways" && owner ? "ways" : wanted === "map" && !phone ? "map" : wanted === "load" && !edge ? "load" : "list";
-  const orderEditorOpen = owner && editingOrder && view === "list";
+  const order = useNodesOrder((saved) => {
+    if (saved) setColumnSort(null);
+    returnToOrderButton.current = true;
+  });
+  const orderEdit = owner && view === "list" ? order.edit : null;
+  const orderEditorOpen = !!orderEdit;
   useLayoutEffect(() => {
     if (!orderEditorOpen && returnToOrderButton.current) {
       returnToOrderButton.current = false;
@@ -199,27 +203,12 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   };
   useEscClear(selecting && picked.length === 0, finishSelecting);
 
-  if (!q.data) {
+  const data = q.data;
+  if (!data) {
     return (
       <div className="flex flex-col gap-4">
         <PageTitle>{t("nav.nodes")}</PageTitle>
         {q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending />}
-      </div>
-    );
-  }
-
-  if (orderEditorOpen) {
-    return (
-      <div className="flex flex-col gap-4">
-        <PageTitle>{t("nav.nodes")}</PageTitle>
-        <NodesOrderEditor
-          data={q.data}
-          onClose={(saved) => {
-            if (saved) setColumnSort(null);
-            returnToOrderButton.current = true;
-            setEditingOrder(false);
-          }}
-        />
       </div>
     );
   }
@@ -239,7 +228,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
     ...(edge ? [] : [{ value: "load" as const, label: t("load.view") }]),
   ];
   const editOrder = owner && (live.length > 0 || !!savedOrder?.length) && (
-    <Button ref={editOrderButton} disabled={selecting || batch.running} onClick={() => setEditingOrder(true)}>
+    <Button ref={editOrderButton} disabled={selecting || batch.running} onClick={() => order.start(data)}>
       <Icon name="grip" size={16} />
       {t("nv.order.edit")}
     </Button>
@@ -256,20 +245,20 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
         <Link to="/decoys" className={cx(buttonClass("secondary", "lg"), "no-underline max-md:flex-none")}>
           {t("nav.decoys")}
         </Link>
-        <Button variant="primary" size="lg" className="max-md:flex-none" onClick={() => addNode()}>
+        <Button variant="primary" size="lg" className="max-md:flex-none" disabled={!!orderEdit} onClick={() => addNode()}>
           <Icon name="plus" size={16} />
           {t("nv.addShort")}
         </Button>
       </div>
 
-      {nodes.length === 0 ? (
+      {nodes.length === 0 && !orderEdit ? (
         <>
           {view === "list" && editOrder && <div className="flex justify-end">{editOrder}</div>}
           <NodesFirst onAdd={() => addNode()} />
         </>
       ) : (
         <>
-          {owner && (
+          {owner && !orderEdit && (
             <PanelKeyOffer
               busy={batch.running}
               onStart={(ids) => {
@@ -280,7 +269,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
               }}
             />
           )}
-          <div className="fz-bar flex flex-wrap items-center gap-3">
+          <div className={cx("fz-bar flex flex-wrap items-center gap-3", orderEdit && "opacity-50")} inert={!!orderEdit}>
             {viewOptions.length > 1 && <Segmented variant="flat" className="fz-seg" aria-label={t("fm.view")} value={view} onValueChange={setView} options={viewOptions} />}
             {view === "list" && (
               <>
@@ -351,12 +340,12 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
               </>
             )}
           </div>
-          {view === "list" && ((columnSort && !!savedOrder?.length) || editOrder) && (
+          {view === "list" && (orderEdit ? orderEdit.toolbar : ((columnSort && !!savedOrder?.length) || editOrder) && (
             <div className="flex flex-wrap justify-end gap-2">
               {columnSort && !!savedOrder?.length && <Button onClick={() => setColumnSort(null)}>{t("nv.order.restoreView")}</Button>}
               {editOrder}
             </div>
-          )}
+          ))}
           {view === "map" ? (
             <FleetMap nodes={nodes} owner={owner} focus={search.focus ?? demo?.focus} />
           ) : view === "load" ? (
@@ -378,8 +367,8 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
             />
           ) : (
             <>
-              <NodeList rows={rows} fmt={fmt} select={select} sort={sort} onSort={onSort} filtered={narrowed} onReset={reset} onAdd={() => addNode()} ways={waysList} />
-              {owner && <NodesBulk nodes={nodes} picked={picked} shown={new Set(rows.map((n) => n.id))} batch={batch} run={run} onClear={clear} onAll={allShown ? clear : toggleAll} allShown={allShown} total={shownIds.length} />}
+              <NodeList rows={orderEdit?.rows ?? rows} fmt={fmt} select={orderEdit ? undefined : select} sort={orderEdit ? null : sort} onSort={onSort} filtered={!orderEdit && narrowed} onReset={reset} onAdd={() => addNode()} ways={waysList} order={orderEdit} />
+              {owner && !orderEdit && <NodesBulk nodes={nodes} picked={picked} shown={new Set(rows.map((n) => n.id))} batch={batch} run={run} onClear={clear} onAll={allShown ? clear : toggleAll} allShown={allShown} total={shownIds.length} />}
             </>
           )}
         </>

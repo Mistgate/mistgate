@@ -82,17 +82,17 @@ const button = (label: string) => [...host.querySelectorAll("button")].find((b) 
 const click = (label: string) => act(async () => button(label)!.click());
 const heading = (label: string) => [...host.querySelectorAll('[role="columnheader"]')].find((h) => h.textContent === label)!;
 const clickHeading = (label: string) => act(async () => heading(label).querySelector("button")!.click());
-const draftNames = () => [...host.querySelectorAll("ol li")].map((li) => li.textContent);
-const listNames = () => [...host.querySelectorAll("section[data-select] b.font-mono")].map((el) => el.textContent);
+const table = () => host.querySelector("section[data-select]")!;
+const listNames = () => [...table().querySelectorAll("b.font-mono")].map((el) => el.textContent);
 const press = (el: HTMLElement, key: string) => act(async () => void el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
 
 async function dragTo(handle: HTMLButtonElement, y: number, cancel = false) {
-  const rows = [...handle.closest("ol")!.children];
+  const rows = [...table().querySelectorAll("[data-order-row]")];
   for (const [i, row] of rows.entries()) row.getBoundingClientRect = () => new DOMRect(0, i * 48, 320, 48);
   // jsdom delivers the events directly to the grip instead of routing them via pointer capture.
   handle.setPointerCapture = () => {};
   const send = (type: string, clientY: number) => handle.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "mouse", button: 0, clientY }));
-  const start = rows.indexOf(handle.closest("li")!) * 48 + 24;
+  const start = rows.indexOf(handle.closest("[data-order-row]")!) * 48 + 24;
   await act(async () => void send("pointerdown", start));
   await act(async () => void send("pointermove", y));
   await act(async () => void send(cancel ? "pointercancel" : "pointerup", y));
@@ -115,26 +115,33 @@ describe("saved node order", () => {
   it("edits the full fleet from a filtered list, supports drag and keyboard, and cancels without saving", async () => {
     await mount(Role.OWNER, { find: "B.example", view: "list" });
     expect(listNames()).toEqual(["B"]);
+    const originalTable = table();
+    const originalRow = table().querySelector('[data-order-row="nod_B"]');
+    const stateHeader = heading(en["nv.col.state"]);
     await click(en["nv.order.edit"]);
-    expect(draftNames()).toEqual(["C", "A", "B", "D"]);
-    expect(button(en["nv.select"])).toBeUndefined();
-    expect(host.querySelector('[role="columnheader"]')).toBeNull();
+    expect(table()).toBe(originalTable);
+    expect(table().querySelector('[data-order-row="nod_B"]')).toBe(originalRow);
+    expect(heading(en["nv.col.state"])).toBe(stateHeader);
+    expect(stateHeader.querySelector("button")).toBeNull();
+    expect(button(en["nv.select"])?.closest("[inert]")).not.toBeNull();
+    expect(listNames()).toEqual(["C", "A", "B", "D"]);
     await dragTo(button("Reorder B")!, 60, true);
-    expect(draftNames()).toEqual(["C", "A", "B", "D"]);
+    expect(listNames()).toEqual(["C", "A", "B", "D"]);
     await dragTo(button("Reorder B")!, 60);
-    expect(draftNames()).toEqual(["C", "B", "A", "D"]);
+    expect(listNames()).toEqual(["C", "B", "A", "D"]);
     const grip = button("Reorder D")!;
     grip.focus();
     await press(grip, "ArrowUp");
-    expect(draftNames()).toEqual(["C", "B", "D", "A"]);
+    expect(listNames()).toEqual(["C", "B", "D", "A"]);
     expect(document.activeElement).toBe(button("Reorder D"));
     expect(host.querySelector("[role=status]")?.textContent).toBe("D moved to position 3 of 4");
     await click(en["common.cancel"]);
+    expect(table()).toBe(originalTable);
     expect(listNames()).toEqual(["B"]);
     expect(document.activeElement).toBe(button(en["nv.order.edit"]));
     expect(api.setNodeOrder).not.toHaveBeenCalled();
     await click(en["nv.order.edit"]);
-    expect(draftNames()).toEqual(["C", "A", "B", "D"]);
+    expect(listNames()).toEqual(["C", "A", "B", "D"]);
   });
 
   it("saves a new order and only resets the saved order after an explicit save", async () => {
@@ -150,7 +157,7 @@ describe("saved node order", () => {
 
     await click(en["nv.order.edit"]);
     await click(en["nv.order.reset"]);
-    expect(draftNames()).toEqual(["C", "A", "B", "D"]);
+    expect(listNames()).toEqual(["C", "A", "B", "D"]);
     expect(api.setNodeOrder).toHaveBeenCalledTimes(1);
     await click(en["common.cancel"]);
     expect(listNames()).toEqual(["A", "C", "B", "D"]);
@@ -171,23 +178,23 @@ describe("saved node order", () => {
     server = response(["nod_C"], [node("E"), ...fleet]);
     await act(async () => qc.refetchQueries({ queryKey: nodesQuery.queryKey }));
     await settle();
-    expect(draftNames()).toEqual(["B", "A", "D", "C"]);
+    expect(listNames()).toEqual(["B", "A", "D", "C"]);
     api.setNodeOrder.mockRejectedValueOnce(new ConnectError("stale", Code.Aborted));
     await click(en["common.save"]);
     await settle();
     expect(api.setNodeOrder).toHaveBeenCalledExactlyOnceWith({ nodeIds: ["nod_B", "nod_A", "nod_D", "nod_C"], previousNodeIds: ["nod_B", "nod_retired", "nod_D"] });
     expect(host.querySelector("[role=alert]")?.textContent).toBe(en["nv.order.conflict"]);
-    expect(draftNames()).toEqual(["B", "A", "D", "C"]);
+    expect(listNames()).toEqual(["B", "A", "D", "C"]);
     expect(button(en["common.save"])).toBeUndefined();
 
     api.listNodes.mockRejectedValueOnce(new ConnectError("offline", Code.Unavailable));
     await click(en["nv.order.reload"]);
     await settle();
-    expect(draftNames()).toEqual(["B", "A", "D", "C"]);
+    expect(listNames()).toEqual(["B", "A", "D", "C"]);
     expect(button(en["nv.order.reload"])).toBeDefined();
     await click(en["nv.order.reload"]);
     await settle();
-    expect(draftNames()).toEqual(["C", "A", "B", "D", "E"]);
+    expect(listNames()).toEqual(["C", "A", "B", "D", "E"]);
     expect(host.querySelector("[role=alert]")).toBeNull();
     await click("Move E up");
     await click(en["common.save"]);
@@ -203,7 +210,7 @@ describe("saved node order", () => {
     await click(en["common.save"]);
     await settle();
     expect(host.querySelector("[role=alert]")).not.toBeNull();
-    expect(draftNames()).toEqual(["A", "C", "B", "D"]);
+    expect(listNames()).toEqual(["A", "C", "B", "D"]);
     expect(button(en["nv.order.reload"])).toBeUndefined();
     await click("Move B up");
     await click(en["common.save"]);
