@@ -146,6 +146,38 @@ describe("saved profile order", () => {
     expect(api.setProfileOrder).not.toHaveBeenCalled();
   });
 
+  it("settles a middle-to-last drop from the visible preview when row heights change", async () => {
+    server = response([], [hy, tcpA, tcpB]);
+    await mount();
+    await click(edit);
+    const rows = [...host.querySelectorAll<HTMLElement>("[data-order-row]")];
+    const preview = new Map([[rows[1], 46], [rows[2], -20]]);
+    const animations = rows.map((row) => {
+      const animate = vi.fn();
+      row.animate = animate;
+      row.getBoundingClientRect = () => {
+        const ordered = [...row.parentElement!.children];
+        const height = (el: Element) => el.textContent?.includes("Was ") ? 58 : 48;
+        const top = ordered.slice(0, ordered.indexOf(row)).reduce((y, el) => y + height(el), 0);
+        // The neighboring row may still be sliding when the pointer is released.
+        return new DOMRect(0, top + (row.style.translate ? preview.get(row) ?? 0 : 0), 400, height(row));
+      };
+      return animate;
+    });
+    const grip = button("Reorder TCP A")!;
+    grip.setPointerCapture = () => {};
+    const send = (type: string, clientY: number) => grip.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientY }));
+    await act(async () => void send("pointerdown", 72));
+    await act(async () => void send("pointermove", 122));
+    expect(names()).toEqual(["HY2", "TCP A", "TCP B"]);
+    await act(async () => void send("pointerup", 122));
+    expect(names()).toEqual(["HY2", "TCP B", "TCP A"]);
+    expect(rows.map((row) => row.style.translate)).toEqual(["", "", ""]);
+    // TCP B was at y=76; its new layout starts at y=48, so settle down from +28, never above y=48.
+    expect(animations[2]).toHaveBeenCalledWith([expect.objectContaining({ transform: "translateY(28px)" }), expect.anything()], expect.anything());
+    expect(document.activeElement).toBe(grip);
+  });
+
   it("enters from the matrix, saves individual IDs and restores the matrix with the saved order", async () => {
     search = { view: "where", protocol: "vless", q: "TCP", state: "idle" };
     server = response([tcpB.id]);

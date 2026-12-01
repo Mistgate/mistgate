@@ -74,6 +74,7 @@ export function useInlineOrder<Row extends OrderRow>({ phone, onClose, persist, 
   const list = useRef<HTMLElement>(null);
   const listRef = useCallback((element: HTMLElement | null) => { list.current = element; }, []);
   const drag = useRef<Drag | null>(null);
+  const finishedDrag = useRef<Drag | null>(null);
   const slide = useRef<Slide | null>(null);
   const animations = useRef<Animation[]>([]);
   const focus = useRef<{ index: number; control: MoveControl } | null>(null);
@@ -87,6 +88,8 @@ export function useInlineOrder<Row extends OrderRow>({ phone, onClose, persist, 
   };
   const close = (saved: boolean) => {
     if (drag.current) clearDrag(drag.current);
+    if (finishedDrag.current) clearDrag(finishedDrag.current);
+    finishedDrag.current = null;
     drag.current = null;
     setDragging(null);
     cancelSlides();
@@ -122,6 +125,12 @@ export function useInlineOrder<Row extends OrderRow>({ phone, onClose, persist, 
     if (conflict && !busy) button?.focus();
   }, [conflict, busy]);
   useLayoutEffect(() => {
+    // Clear preview translations after React removes the drag transition classes.
+    // Clearing them earlier can start a second transition on top of the new row order.
+    if (finishedDrag.current) {
+      clearDrag(finishedDrag.current);
+      finishedDrag.current = null;
+    }
     const before = slide.current;
     slide.current = null;
     if (before) {
@@ -160,9 +169,9 @@ export function useInlineOrder<Row extends OrderRow>({ phone, onClose, persist, 
   const movedCount = draft.rows.reduce((count, row, i) => count + Number(previousPosition(row, i) !== undefined), 0);
   const changed = draft.reset || movedCount > 0;
 
-  const moveRow = (from: number, to: number, control: MoveControl, animate = true) => {
+  const moveRow = (from: number, to: number, control: MoveControl) => {
     if (from === to || to < 0 || to >= draft.rows.length) return;
-    if (animate && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       const rows = orderRows(list.current!);
       slide.current = { moved: rows[from]!, tops: new Map(Array.from(rows, (row) => [row, row.getBoundingClientRect().top])) };
     }
@@ -206,9 +215,9 @@ export function useInlineOrder<Row extends OrderRow>({ phone, onClose, persist, 
     const active = drag.current;
     if (active?.pointer !== pointer) return;
     drag.current = null;
-    clearDrag(active);
+    finishedDrag.current = active;
     setDragging(null);
-    if (y !== undefined) moveRow(active.from, dragPosition(active, y).to, "grip", false);
+    if (y !== undefined) moveRow(active.from, dragPosition(active, y).to, "grip");
   };
 
   const grip = (row: Row, i: number) => (
