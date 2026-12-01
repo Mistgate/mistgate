@@ -957,6 +957,10 @@ func countD1Queries(t *testing.T, binding js.Value, label string, run func()) d1
 	return d1CallCount{queries: counts.Get("sequentialQueries").Int(), batches: counts.Get("batchCalls").Int()}
 }
 
+func TestD1NodeOrder(t *testing.T) {
+	exerciseNodeOrder(t, openD1Store(t))
+}
+
 func openD1Store(t *testing.T) *Store {
 	t.Helper()
 	binding := js.Global().Get("__d1")

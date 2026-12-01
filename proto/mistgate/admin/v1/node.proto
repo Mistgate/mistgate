@@ -11,6 +11,8 @@ service NodeService {
   // All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
   // protocol is done in the SPA.
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+  // Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
+  rpc SetNodeOrder(SetNodeOrderRequest) returns (SetNodeOrderResponse);
   rpc GetNode(GetNodeRequest) returns (GetNodeResponse);
   // Creates the node row (PENDING) and a one-time enrollment token; returns the command to run on the
   // server. Passing node_id re-enrolls an existing node (lost certificate, reinstall).
@@ -261,7 +263,18 @@ message ListNodesResponse {
   repeated Node nodes = 1;
   // Newest agent version this panel ships; the UI marks older agents "outdated agent".
   string expected_agent_version = 2;
+  // The saved order, including IDs that have since retired. Empty means automatic ordering.
+  repeated string saved_node_order = 3;
 }
+
+message SetNodeOrderRequest {
+  // Every non-retired node exactly once, or empty to restore automatic ordering.
+  repeated string node_ids = 1;
+  // The exact saved order observed in ListNodes. A stale snapshot is rejected.
+  repeated string previous_node_ids = 2;
+}
+
+message SetNodeOrderResponse {}
 
 message GetNodeRequest {
   string node_id = 1;
