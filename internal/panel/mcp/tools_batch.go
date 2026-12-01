@@ -52,7 +52,7 @@ type checksRunArg struct {
 func batchTools() []toolDef {
 	return []toolDef{
 		readTool("nodes_get", ProfileReadonly, procs(adminv1connect.NodeServiceListNodesProcedure, adminv1connect.NodeServiceGetNodeProcedure, adminv1connect.GroupServiceListGroupsProcedure),
-			"node_get for many nodes in one call: nodes is a list of node ids or exact names, empty = every node that is not retired (at most 50). Each entry is the node_get view (status and reason, host facts, inbounds with their state, up to 10 online users, notes, ipv6, sharing); when the answer is too large the online users go first, then whole nodes, and truncated is set. No addresses, keys or certificate pins.",
+			"node_get for many nodes in one call: nodes is a list of node ids or exact names, empty = every node that is not retired (at most 50). Each entry is the node_get view (status and reason, host facts, inbounds with their state, up to 10 online users, notes, ipv6, sharing, silent_ports); when the answer is too large the online users go first, then whole nodes, and truncated is set. No addresses, keys or certificate pins.",
 			func(c *call, in nodesGetArg) (any, error) { return c.nodesGet(in.Nodes) }),
 
 		readToolWithin(checksWait+20*time.Second, "checks_run_now", ProfileOperator,

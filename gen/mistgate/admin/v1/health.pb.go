@@ -181,6 +181,13 @@ const (
 	// the check off. It also closes when no run renews the result for 3 hours (the node is offline, or its WARP is not up). One
 	// alert per node and domain.
 	AlertKind_ALERT_KIND_WARP_REACH AlertKind = 25
+	// People stopped reaching one server of a node while the same devices still connect through other servers of the fleet
+	// (the silent-port detector, counted from the hourly link statistics). WARNING. node_id = the node, subject = the inbound id,
+	// or "address" when every judged port of the node is silent at once; params for a port{profile, port, network, moved,
+	// baseline, people, since_unix, variant, confirm}, for the address{ports, moved, baseline, ipv6_entry, relays}. Open while
+	// the server stays empty; closes when people return, or is superseded by a more precise alert or a port change. No
+	// address is in any param.
+	AlertKind_ALERT_KIND_SILENT_PORT AlertKind = 26
 )
 
 // Enum value maps for AlertKind.
@@ -212,6 +219,7 @@ var (
 		23: "ALERT_KIND_SCHEDULED_TASK_FAILING",
 		24: "ALERT_KIND_OS_UPDATE_FAILED",
 		25: "ALERT_KIND_WARP_REACH",
+		26: "ALERT_KIND_SILENT_PORT",
 	}
 	AlertKind_value = map[string]int32{
 		"ALERT_KIND_UNSPECIFIED":                 0,
@@ -240,6 +248,7 @@ var (
 		"ALERT_KIND_SCHEDULED_TASK_FAILING":      23,
 		"ALERT_KIND_OS_UPDATE_FAILED":            24,
 		"ALERT_KIND_WARP_REACH":                  25,
+		"ALERT_KIND_SILENT_PORT":                 26,
 	}
 )
 
@@ -4147,7 +4156,7 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"\x1aALERT_SEVERITY_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ALERT_SEVERITY_INFO\x10\x01\x12\x1a\n" +
 	"\x16ALERT_SEVERITY_WARNING\x10\x02\x12\x1b\n" +
-	"\x17ALERT_SEVERITY_CRITICAL\x10\x03*\x89\x06\n" +
+	"\x17ALERT_SEVERITY_CRITICAL\x10\x03*\xa5\x06\n" +
 	"\tAlertKind\x12\x1a\n" +
 	"\x16ALERT_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ALERT_KIND_NODE_DOWN\x10\x01\x12\x18\n" +
@@ -4175,7 +4184,8 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"\x1aALERT_KIND_SCHEDULED_CHECK\x10\x16\x12%\n" +
 	"!ALERT_KIND_SCHEDULED_TASK_FAILING\x10\x17\x12\x1f\n" +
 	"\x1bALERT_KIND_OS_UPDATE_FAILED\x10\x18\x12\x19\n" +
-	"\x15ALERT_KIND_WARP_REACH\x10\x19*\x8e\x01\n" +
+	"\x15ALERT_KIND_WARP_REACH\x10\x19\x12\x1a\n" +
+	"\x16ALERT_KIND_SILENT_PORT\x10\x1a*\x8e\x01\n" +
 	"\vCheckStatus\x12\x1c\n" +
 	"\x18CHECK_STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fCHECK_STATUS_OK\x10\x01\x12\x19\n" +

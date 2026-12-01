@@ -199,7 +199,8 @@ func (c clientConfig) endpoint() string { return net.JoinHostPort(c.host, strcon
 
 // addr6 is the tunnel's IPv6 address the client is given: none when the exit gives it no IPv6. Without a source address
 // the device refuses IPv6 at once and the app uses IPv4, where an address with nowhere to go makes it wait for a timeout.
-// AllowedIPs keep ::/0 either way, except in a "Russian services direct" key (no IPv6 at all, as its list is IPv4 only).
+// AllowedIPs keep ::/0 either way, except in a "Russian services direct" key (no IPv6 at all, as its list is IPv4 only) and in
+// the Mihomo proxy, which gets ::/0 only with an address (issue #74).
 func (c clientConfig) addr6() string {
 	if c.noIPv6 || c.ruDirect {
 		return ""
@@ -452,7 +453,7 @@ func (c clientConfig) mihomo() ([]byte, error) {
 	}
 
 	allowed := seq(quoted("0.0.0.0/0"))
-	if c.ip6 != "" {
+	if c.addr6() != "" { // no ::/0 without an IPv6 address: Mihomo would send IPv6 into a tunnel that cannot carry it (issue #74)
 		allowed.Content = append(allowed.Content, quoted("::/0"))
 	}
 	p := newMap()

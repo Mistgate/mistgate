@@ -87,6 +87,15 @@ describe("events", () => {
     expect(describeEvent(t as never, { code: "panel_path_lossy", params: { vantage: "nl2" } }).text).toBe("The panel's own path to the node loses packets; its profiles answer from nl2");
     expect(eventKind({ code: "panel_path_lossy", severity: EventSeverity.INFO })).toBe("ok");
   });
+  it("words the silent-port events: a port, and the node's whole address (no profile)", () => {
+    const d = (code: string, params: Record<string, string>) => describeEvent(t as never, { code, params }).text;
+    expect(d("port_silent", { profile: "VLESS · 443", port: "443", scope: "port" })).toBe("people stopped reaching “VLESS · 443” on port 443: they connect through other servers");
+    expect(d("port_silent", { profile: "", port: "443, 8443", scope: "address" })).toBe("people stopped reaching the node on ports 443, 8443: they connect through other nodes");
+    expect(d("port_resumed", { profile: "VLESS · 443", port: "443", minutes: "130" })).toMatch(/^people reach “VLESS · 443” on port 443 again \(.+\)$/);
+    expect(d("port_resumed", { profile: "", port: "443, 8443", minutes: "130" })).toMatch(/^people reach the node on ports 443, 8443 again \(.+\)$/);
+    expect(eventKind({ code: "port_silent", severity: EventSeverity.WARNING })).toBe("warn");
+    expect(eventKind({ code: "port_resumed", severity: EventSeverity.INFO })).toBe("ok");
+  });
   it("tells which sources a node's update came from, and names only the ones it knows", () => {
     const p = (sources_used: string) => ({ code: "update_download_source", params: { to_version: "0.3.1", sources_used } });
     expect(describeEvent(t as never, p("panel,github")).text).toBe("downloaded 0.3.1, sources: panel + GitHub");

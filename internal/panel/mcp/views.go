@@ -472,13 +472,48 @@ type NodeGetV struct {
 	IPv6 *ipv6EntryV `json:"ipv6,omitempty"`
 	// Sharing is who the node is handed out to: its mode (all, listed or none), the groups that receive it with their people, and
 	// idle when nobody has received a node with a running server for more than a day.
-	Sharing   *nodeSharingV `json:"sharing,omitempty"`
-	Truncated bool          `json:"truncated,omitempty"`
+	Sharing *nodeSharingV `json:"sharing,omitempty"`
+	// SilentPorts are the ports people stopped reaching while the same devices still connect through other servers of the fleet (the
+	// silent-port detector, counted hourly from the connection statistics), with the second source: checks and reports by name. No address.
+	SilentPorts []silentPortV `json:"silent_ports,omitempty"`
+	Truncated   bool          `json:"truncated,omitempty"`
+}
+
+// silentPortV is one finding of the silent-port detector. An empty inbound_id is the node's whole address (ports lists the silent ones).
+type silentPortV struct {
+	InboundID    string            `json:"inbound_id,omitempty"`
+	Profile      string            `json:"profile,omitempty"`
+	Protocol     string            `json:"protocol,omitempty"`
+	Port         uint32            `json:"port,omitempty"`
+	Network      string            `json:"network,omitempty"`
+	State        string            `json:"state"`
+	Reason       string            `json:"reason,omitempty"`
+	Variant      string            `json:"variant,omitempty"`
+	SinceUnix    int64             `json:"since_unix,omitempty"`
+	Baseline     uint32            `json:"baseline_devices,omitempty"`
+	Moved        uint32            `json:"moved_devices,omitempty"`
+	MovedPeople  uint32            `json:"moved_people,omitempty"`
+	Stayed       uint32            `json:"stayed_devices,omitempty"`
+	Confirm      string            `json:"confirm,omitempty"`
+	Evidence     []silentEvidenceV `json:"evidence,omitempty"`
+	Ports        []uint32          `json:"ports,omitempty"`
+	IPv6Entry    bool              `json:"ipv6_entry,omitempty"`
+	IPv6Verdict  string            `json:"ipv6_verdict,omitempty"`
+	RelayEntries []string          `json:"relay_entries,omitempty"`
+	JudgedUnix   int64             `json:"judged_unix,omitempty"`
+}
+
+type silentEvidenceV struct {
+	Source  string `json:"source"`
+	Verdict string `json:"verdict"`
+	By      string `json:"by,omitempty"`
+	AtUnix  int64  `json:"at_unix,omitempty"`
+	Count   uint32 `json:"count,omitempty"`
 }
 
 func (v *NodeGetV) shrink() bool {
 	v.Truncated = true
-	return cut(&v.OnlineUsers) || cut(&v.Inbounds) || v.Sharing != nil && cut(&v.Sharing.Groups)
+	return cut(&v.OnlineUsers) || cut(&v.Inbounds) || v.Sharing != nil && cut(&v.Sharing.Groups) || cut(&v.SilentPorts)
 }
 
 func nodeGetView(r *adminv1.GetNodeResponse) *NodeGetV {
@@ -496,6 +531,19 @@ func nodeGetView(r *adminv1.GetNodeResponse) *NodeGetV {
 	}
 	if x := n.GetIpv6(); x != nil {
 		v.IPv6 = ipv6EntryView(x)
+	}
+	for _, p := range r.GetSilentPorts() {
+		sp := silentPortV{InboundID: p.GetInboundId(), Profile: nm(p.GetProfileName()), Protocol: clean(p.GetProtocol(), 40), Port: p.GetPort(), Network: clean(p.GetNetwork(), 8),
+			State: clean(p.GetState(), 20), Reason: clean(p.GetReason(), 40), Variant: clean(p.GetVariant(), 40), SinceUnix: p.GetSinceUnix(),
+			Baseline: p.GetBaselineDevices(), Moved: p.GetMovedDevices(), MovedPeople: p.GetMovedPeople(), Stayed: p.GetStayedDevices(),
+			Confirm: clean(p.GetConfirm(), 20), Ports: p.GetPorts(), IPv6Entry: p.GetIpv6Entry(), IPv6Verdict: clean(p.GetIpv6Verdict(), 20), JudgedUnix: p.GetJudgedUnix()}
+		for _, e := range p.GetEvidence() {
+			sp.Evidence = append(sp.Evidence, silentEvidenceV{Source: clean(e.GetSource(), 40), Verdict: clean(e.GetVerdict(), 40), By: nm(e.GetBy()), AtUnix: e.GetAtUnix(), Count: e.GetCount()})
+		}
+		for _, name := range p.GetRelayEntries() {
+			sp.RelayEntries = append(sp.RelayEntries, nm(name))
+		}
+		v.SilentPorts = append(v.SilentPorts, sp)
 	}
 	if w := n.GetWarp(); w != nil && w.GetState() != adminv1.WarpState_WARP_STATE_UNSPECIFIED {
 		v.Warp = enumName("WARP_STATE_", w.GetState().String())

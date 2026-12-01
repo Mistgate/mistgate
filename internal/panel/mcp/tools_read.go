@@ -208,7 +208,7 @@ func readTools() []toolDef {
 			}),
 
 		readTool("node_get", ProfileReadonly, procs(adminv1connect.NodeServiceListNodesProcedure, adminv1connect.NodeServiceGetNodeProcedure, adminv1connect.GroupServiceListGroupsProcedure),
-			"One node: status and reason, host facts, inbounds with their state, direct_in_subscriptions and cdn, up to 10 online users, the owner's notes and ipv6 (whether its IPv6 entry is on, whether the node can take one and why not, and the latest check of the address) and sharing (who the node is handed out to: the mode all, listed or none, the groups that receive it with their people, and idle when nobody has had a node with a running server for over a day). No addresses, keys or certificate pins.",
+			"One node: status and reason, host facts, inbounds with their state, direct_in_subscriptions and cdn, up to 10 online users, the owner's notes and ipv6 (whether its IPv6 entry is on, whether the node can take one and why not, and the latest check of the address) and sharing (who the node is handed out to: the mode all, listed or none, the groups that receive it with their people, and idle when nobody has had a node with a running server for over a day). silent_ports: ports people stopped reaching (state, device counts, second-source evidence); no addresses. No addresses, keys or certificate pins.",
 			func(c *call, in nodeArg) (any, error) {
 				id, _, err := c.nodeRef(in.Node)
 				if err != nil {
