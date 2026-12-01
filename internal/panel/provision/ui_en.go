@@ -169,7 +169,7 @@ var pageEnglish = map[string]string{
 	"Нода выведена из флота: панель больше не меняет этот сервер. Пароль можно показать или забыть в настройках ноды.": "The node is retired: the panel no longer changes this server. Show or forget the password in the node's settings.",
 	"Новый пароль SSH":            "New SSH password",
 	"Сменить пароль пользователя": "Change the password of the user",
-	"Сменить": "Change",
+	"Сменить":                     "Change",
 	"Изменения на сервере начинаются только после успешной проверки требований, подтверждения ключа и нажатия «Запустить установку».": "Nothing on the server changes until the requirements check passes, the key is confirmed and you press “Start the installation”.",
 
 	// messages
@@ -262,6 +262,7 @@ var pageEnglish = map[string]string{
 	"На сервере недостаточно свободного места для агента.":                              "The server has too little free disk space for the agent.",
 	"Агент установлен, но не подключился к панели вовремя.":                             "The agent is installed but did not connect to the panel in time.",
 	"Поддомен или имя сайта не указывают на сервер (A-записи на его адрес, AAAA — на его IPv6). Исправь DNS-записи и повтори установку.":                                               "The subdomain or the site name does not point at the server (A records at its address, AAAA records at its IPv6). Fix the DNS records and retry the install.",
+	"Поддомен или имя сайта не указывают на сервер (A-записи на его адрес, AAAA — на его IPv6). Исправьте DNS-записи и повторите установку.":                                           "The subdomain or the site name does not point to the server (A records to its address, AAAA to its IPv6). Fix the DNS records and repeat the installation.",
 	"Хост подписок здесь не устанавливается: эта панель его не поддерживает или у неё нет адреса ссылки агентов.":                                                                      "A subscription host cannot be installed here: this panel does not offer it, or has no agent link address.",
 	"Агент установлен, но панель не смогла включить хост подписок. Проверьте журнал панели и повторите установку.":                                                                     "The agent is installed, but the panel could not turn the subscription host on. Check the panel log and retry the install.",
 	"Агент установлен, но панель не смогла подключиться к хосту подписок: проверьте, что порт 443 сервера открыт для панели.":                                                          "The agent is installed, but the panel could not connect to the subscription host: check that the server's port 443 is open to the panel.",

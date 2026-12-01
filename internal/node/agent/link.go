@@ -222,7 +222,7 @@ func (a *Agent) handshakeLink(ctx, hctx context.Context, endpoint *url.URL, clie
 	}
 	ws.SetReadLimit(agentlink.MaxFrameSize)
 	refuse := func(reason error) (*websocketAgentTransport, func(), error) {
-		_ = ws.CloseNow()
+		_ = ws.Close(websocket.StatusPolicyViolation, "")
 		if cleanup != nil {
 			cleanup()
 		}
@@ -269,7 +269,7 @@ func (a *Agent) handshakeLink(ctx, hctx context.Context, endpoint *url.URL, clie
 		if !legacy && !a.linkPlain {
 			a.linkLegacy.Store(true)
 		}
-		_ = ws.CloseNow()
+		_ = ws.Close(websocket.StatusPolicyViolation, "")
 		if cleanup != nil {
 			cleanup()
 		}
