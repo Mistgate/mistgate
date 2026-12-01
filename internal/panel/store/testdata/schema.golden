@@ -517,6 +517,24 @@
   },
   {
     "type": "index",
+    "name": "proposal_node",
+    "tbl_name": "proposal",
+    "sql": "CREATE INDEX proposal_node ON proposal (node_id, created_at)"
+  },
+  {
+    "type": "index",
+    "name": "proposal_open",
+    "tbl_name": "proposal",
+    "sql": "CREATE UNIQUE INDEX proposal_open ON proposal (kind, subject) WHERE status IN ('awaiting', 'applying')"
+  },
+  {
+    "type": "index",
+    "name": "proposal_status",
+    "tbl_name": "proposal",
+    "sql": "CREATE INDEX proposal_status ON proposal (status, created_at)"
+  },
+  {
+    "type": "index",
     "name": "relay_via",
     "tbl_name": "relay",
     "sql": "CREATE INDEX relay_via ON relay (via_node_id)"
@@ -730,6 +748,12 @@
     "name": "auth_ceremony",
     "tbl_name": "auth_ceremony",
     "sql": "CREATE TABLE auth_ceremony ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, source_key TEXT NOT NULL DEFAULT '', session_data TEXT NOT NULL CHECK (json_valid(session_data)), token_hash BLOB NOT NULL DEFAULT X'', admin_id TEXT NOT NULL DEFAULT '', admin_user_handle BLOB NOT NULL DEFAULT X'', name TEXT NOT NULL DEFAULT '', login TEXT NOT NULL DEFAULT '', password_hash TEXT NOT NULL DEFAULT '', totp_enc BLOB NOT NULL DEFAULT X'', tries INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "automation_mode",
+    "tbl_name": "automation_mode",
+    "sql": "CREATE TABLE automation_mode ( kind TEXT NOT NULL, scope TEXT NOT NULL CHECK (scope IN ('panel', 'node', 'profile', 'server')), scope_id TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('off', 'suggest', 'auto')), set_by TEXT NOT NULL, set_at INTEGER NOT NULL, PRIMARY KEY (kind, scope, scope_id) ) STRICT"
   },
   {
     "type": "table",
@@ -1144,6 +1168,12 @@
     "name": "profile",
     "tbl_name": "profile",
     "sql": "CREATE TABLE profile ( id TEXT PRIMARY KEY, -- prf_... protocol TEXT NOT NULL, -- plugin id: \"hysteria2\" name TEXT NOT NULL COLLATE NOCASE UNIQUE, settings_json TEXT NOT NULL CHECK (json_valid(settings_json)), -- validated by the plugin; NO secrets inside secrets_enc BLOB, -- vault, AAD = id; JSON object {json-pointer: value} of x-secret fields version INTEGER NOT NULL DEFAULT 1, -- bumped on every change; optimistic concurrency created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , critical_epoch INTEGER NOT NULL DEFAULT 0) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "proposal",
+    "tbl_name": "proposal",
+    "sql": "CREATE TABLE proposal ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, node_id TEXT NOT NULL, subject TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('awaiting', 'applying', 'applied', 'rejected', 'stale', 'failed')), change_json TEXT NOT NULL, facts_json TEXT NOT NULL DEFAULT '[]', why_json TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, decided_by TEXT NOT NULL DEFAULT '', decided_at INTEGER NOT NULL DEFAULT 0, retry_after INTEGER NOT NULL DEFAULT 0, applied_at INTEGER NOT NULL DEFAULT 0, outcome_code TEXT NOT NULL DEFAULT '', outcome_params TEXT NOT NULL DEFAULT '{}', reverts TEXT NOT NULL DEFAULT '' ) STRICT"
   },
   {
     "type": "table",
