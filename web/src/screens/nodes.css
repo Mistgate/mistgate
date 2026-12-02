@@ -153,7 +153,7 @@
 /*
  * The bar over the list (view switch, state chips, search, filters and "Select"): it folds by ITS OWN width, not the window's.
  *   wide      the switch and the chips, the search at the end, 200..320px
- *   to 960    the chips take the middle and fade out at their end, the search is a 36px button that opens on a click
+ *   to 960    (to 1320 on Nodes, .fz-tight) the chips take the middle and fade out at their end, the search is a 36px button that opens on a click
  *   to 720    the chips drop to a line of their own
  *   to 520    the switch takes a whole line, the chips and the search button share the next
  * A search that holds a word (data-has) or has the focus stays open.
@@ -236,6 +236,61 @@
     border-color: color-mix(in srgb, var(--text) 26%, transparent);
   }
   .fz-sbw {
+    order: 4;
+  }
+}
+/* The Nodes bar holds one more button ("Order") and its content never gets wider than 1240px, so the wide row cannot fit:
+   the search folds to its button from 1320px down (People keeps its own width rule). Same rules as the 960px fold above. */
+@container fzb (min-width: 961px) and (max-width: 1320px) {
+  .fz-tight .fz-seg {
+    order: 1;
+  }
+  .fz-tight .fz-ch {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+  }
+  [dir="rtl"] .fz-tight .fz-ch {
+    -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(270deg, #000 calc(100% - 20px), transparent);
+  }
+  .fz-tight .fz-q {
+    order: 3;
+    flex: 0 0 36px;
+    min-width: 36px;
+    margin-inline-start: 0;
+    padding: 0 9px;
+    gap: 0;
+    cursor: pointer;
+    overflow: hidden;
+  }
+  .fz-tight .fz-q input {
+    width: 0;
+    flex: 0 0 0;
+    opacity: 0;
+    padding: 0;
+  }
+  .fz-tight .fz-q:focus-within,
+  .fz-tight .fz-q[data-has] {
+    flex-basis: 240px;
+    padding: 0 12px;
+    gap: 8px;
+    cursor: text;
+  }
+  .fz-tight .fz-q:focus-within input,
+  .fz-tight .fz-q[data-has] input {
+    flex: 1;
+    width: auto;
+    opacity: 1;
+  }
+  .fz-tight .fz-q:hover {
+    border-color: color-mix(in srgb, var(--text) 26%, transparent);
+  }
+  .fz-tight .fz-sbw {
     order: 4;
   }
 }
