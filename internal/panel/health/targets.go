@@ -163,6 +163,15 @@ type snapshot struct {
 	byNode       map[string][]*target // in inbound id order
 	targets      map[string]*target   // by inbound id
 	relayTargets map[string]*target   // by "relay:" + relay id
+	// legProbes is the stored probe of the other family of every relay on leg "auto" whose exit and entry can be told, by relay id,
+	// kept even for a relay with no target (the exit has no address on its leg): the relay_leg proposals judge those too.
+	legProbes map[string]legProbe
+}
+
+// legProbe is RelayLink.OtherLegFor: the stored probe of the other family when it was made for the target that family has now.
+type legProbe struct {
+	other store.RelayOtherLeg
+	ok    bool
 }
 
 // snapshot returns the target list, rebuilt when it is older than SnapshotTTL. The evaluator, the scheduler and
@@ -178,7 +187,7 @@ func (s *Service) snapshot(ctx context.Context) (*snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	sn := &snapshot{at: now.UnixNano(), nodes: nodes, byNode: map[string][]*target{}, targets: map[string]*target{}, relayTargets: map[string]*target{}}
+	sn := &snapshot{at: now.UnixNano(), nodes: nodes, byNode: map[string][]*target{}, targets: map[string]*target{}, relayTargets: map[string]*target{}, legProbes: map[string]legProbe{}}
 	nodesByID := make(map[string]store.NodeRow, len(nodes))
 	for _, n := range nodes {
 		nodesByID[n.ID] = n
@@ -202,10 +211,14 @@ func (s *Service) snapshot(ctx context.Context) (*snapshot, error) {
 		if exit == nil || exit.err != nil || !exit.in.Enabled || !entryOK || entry.Address == "" {
 			continue
 		}
-		if link.ActiveFamily() == store.RelayFamily6 && doctors == nil {
+		if (link.ActiveFamily() == store.RelayFamily6 || link.LegAuto()) && doctors == nil { // the other family of an "auto" relay may be IPv6
 			if doctors, err = s.st.IPv6Doctors(ctx); err != nil {
 				return nil, err
 			}
+		}
+		if link.LegAuto() {
+			other, has := link.OtherLegFor(exit.in, exit.node.Addrs(doctors), exit.spec.Listen.Port)
+			sn.legProbes[link.ID] = legProbe{other, has}
 		}
 		view, key, ok := link.ForExit(exit.in, exit.node.Addrs(doctors), exit.spec.Listen.Port)
 		if !ok {

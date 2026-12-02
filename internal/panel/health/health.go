@@ -44,6 +44,9 @@ type Fleet interface {
 	ApplyFix(ctx context.Context, nodeID, fixID string, dryRun bool, params map[string]string) (*agentv1.CommandResult, error)
 	// CheckRelay performs the bounded leg/path diagnosis that refines the stage of a failed client-eye relay check.
 	CheckRelay(ctx context.Context, relayID string, stages ...string) (store.RelayCheck, error)
+	// ProbeRelayOtherLeg probes the leg over the address family the relay is not on and stores the result (check_json.other_leg); it
+	// changes nothing else of the relay. The caller bounds it with ctx.
+	ProbeRelayOtherLeg(ctx context.Context, relayID string) (store.RelayOtherLeg, error)
 	// OnlineByInbound counts the open sessions of every inbound of the connected nodes (the restart dialogs say how
 	// many connections drop).
 	OnlineByInbound(ctx context.Context) map[string]int
