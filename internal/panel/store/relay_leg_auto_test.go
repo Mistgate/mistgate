@@ -65,7 +65,7 @@ func legDeadWorld() legWorld {
 func legReturnWorld() legWorld {
 	w := legDeadWorld()
 	w.Link.ActiveLeg, w.Link.LegReturn = RelayFamily6, true
-	w.Link.AppliedAt = legNow.Add(-relayLegReturnHold)
+	w.Link.LegMovedAt = legNow.Add(-relayLegReturnHold)
 	w.Check = RelayCheck{At: legNow.Unix(), Leg: legStage("ok", "", 5*time.Minute), Monitor: legMonitor(true, 0, time.Minute)}
 	w.Other = RelayOtherLeg{Family: RelayFamily4, Leg: legStage("ok", "", 5*time.Minute), OKStreak: 3, OKAt: legNow.Add(-5 * time.Minute).Unix()}
 	return w
@@ -226,12 +226,14 @@ func TestRelayLegReturn(t *testing.T) {
 		{"the option is off", func(w *legWorld) { w.Link.LegReturn = false }, legNothing},
 		{"the owner pinned IPv6", func(w *legWorld) { w.Link.Leg = RelayLegIPv6 }, legNothing},
 		{"the relay is on IPv4", func(w *legWorld) { w.Link.ActiveLeg = RelayFamily4; w.Other.Family = RelayFamily6 }, legNothing},
-		{"held 5h59m59s", func(w *legWorld) { w.Link.AppliedAt = legNow.Add(-relayLegReturnHold + time.Second) }, legNothing},
-		{"held 6h exactly", func(w *legWorld) { w.Link.AppliedAt = legNow.Add(-relayLegReturnHold) }, legReturnToV4},
-		{"held 6h and a second", func(w *legWorld) { w.Link.AppliedAt = legNow.Add(-relayLegReturnHold - time.Second) }, legReturnToV4},
-		{"held 5h59m", func(w *legWorld) { w.Link.AppliedAt = legNow.Add(-5*time.Hour - 59*time.Minute) }, legNothing},
-		{"held for days", func(w *legWorld) { w.Link.AppliedAt = legNow.Add(-72 * time.Hour) }, legReturnToV4},
-		{"the forward was never reported", func(w *legWorld) { w.Link.AppliedAt = time.Time{} }, legNothing},
+		{"held 5h59m59s", func(w *legWorld) { w.Link.LegMovedAt = legNow.Add(-relayLegReturnHold + time.Second) }, legNothing},
+		{"held 6h exactly", func(w *legWorld) { w.Link.LegMovedAt = legNow.Add(-relayLegReturnHold) }, legReturnToV4},
+		{"held 6h and a second", func(w *legWorld) { w.Link.LegMovedAt = legNow.Add(-relayLegReturnHold - time.Second) }, legReturnToV4},
+		{"held 5h59m", func(w *legWorld) { w.Link.LegMovedAt = legNow.Add(-5*time.Hour - 59*time.Minute) }, legNothing},
+		{"held for days", func(w *legWorld) { w.Link.LegMovedAt = legNow.Add(-72 * time.Hour) }, legReturnToV4},
+		{"no move time: it stood on IPv6 before the column", func(w *legWorld) { w.Link.LegMovedAt = time.Time{} }, legNothing},
+		{"the forward's applied time is not the hold", func(w *legWorld) { w.Link.AppliedAt = time.Time{} }, legReturnToV4},
+		{"the forward was reported a minute ago, the move is old", func(w *legWorld) { w.Link.AppliedAt = legNow.Add(-time.Minute) }, legReturnToV4},
 		{"the forward is pending", func(w *legWorld) { w.Link.State = "pending" }, legNothing},
 		{"IPv4 passed twice", func(w *legWorld) { w.Other.OKStreak = 2 }, legNothing},
 		{"IPv4 passed once", func(w *legWorld) { w.Other.OKStreak = 1 }, legNothing},
@@ -252,7 +254,7 @@ func TestRelayLegReturn(t *testing.T) {
 		{"no capability is asked for the way back", func(w *legWorld) { w.Link.ViaNodeCaps = nil }, legReturnToV4},
 		// IPv6 itself dead: the way back is a failed-leg move, not a return, and it needs no hold
 		{"IPv6 dead: a move for the failed leg", func(w *legWorld) {
-			w.Link.AppliedAt = legNow.Add(-time.Minute)
+			w.Link.LegMovedAt = legNow.Add(-time.Minute)
 			w.Check = RelayCheck{At: legNow.Unix(), Leg: legStage("fail", "timeout", time.Minute), Monitor: legMonitor(false, 2, time.Minute)}
 		}, legMoveToV4},
 		{"IPv6 dead and the option off: still a move for the failed leg", func(w *legWorld) {

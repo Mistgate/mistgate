@@ -152,12 +152,12 @@ func TestLegReturnIsStricterThanALeave(t *testing.T) {
 		t.Errorf("a return after two passes: %+v", f)
 	}
 	w = legReturnWorld()
-	w.Link.AppliedAt = legNow.Add(-relayLegReturnHold + time.Second)
+	w.Link.LegMovedAt = legNow.Add(-relayLegReturnHold + time.Second)
 	if f := w.find(); f.Problem {
 		t.Errorf("a return after 5h59m59s: %+v", f)
 	}
 	w = legReturnWorld()
-	w.Link.AppliedAt = legNow // just moved
+	w.Link.LegMovedAt = legNow // just moved
 	if f := w.find(); f.Problem {
 		t.Errorf("a return the moment the relay moved: %+v", f)
 	}
@@ -237,13 +237,13 @@ func TestLegOnlyAPassProvesTheOtherFamily(t *testing.T) {
 // The evidence of a return is the leg's own, so it must be all there: a healthy relay needs a fresh passing check, a reported
 // forward and no failing round.
 //
-// mutants: `l.State == "active"`, `!l.AppliedAt.IsZero()` and `check.Leg.Status == "ok"` are dropped from the return; the monitor's
+// mutants: `l.State == "active"`, `!l.LegMovedAt.IsZero()` and `check.Leg.Status == "ok"` are dropped from the return; the monitor's
 // verdict is dropped from `healthy`.
 func TestLegReturnNeedsAHealthyReportedLeg(t *testing.T) {
 	for name, mod := range map[string]func(*legWorld){
 		"pending":            func(w *legWorld) { w.Link.State = "pending" },
 		"failed":             func(w *legWorld) { w.Link.State = "failed" },
-		"never reported":     func(w *legWorld) { w.Link.AppliedAt = time.Time{} },
+		"no move time":       func(w *legWorld) { w.Link.LegMovedAt = time.Time{} },
 		"the check is lossy": func(w *legWorld) { w.Check.Leg = legStage("fail", "lossy", time.Minute) },
 		"the check skipped":  func(w *legWorld) { w.Check.Leg = legStage("skipped", "unverifiable", time.Minute) },
 		"a failing round":    func(w *legWorld) { w.Check.Monitor = legMonitor(false, 1, time.Minute) },

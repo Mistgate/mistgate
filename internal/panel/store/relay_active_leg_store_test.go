@@ -44,8 +44,8 @@ func relayActiveLegProof(t *testing.T, st *Store) {
 			t.Fatalf("create %q: %v", tc.leg, err)
 		}
 		l := mustRelay(t, st, id)
-		if l.ActiveLeg != tc.family || l.ActiveFamily() != tc.family || l.LegReturn != tc.ret {
-			t.Fatalf("created with leg %q = active_leg %q, family %q, return %v; want %q, return %v", tc.leg, l.ActiveLeg, l.ActiveFamily(), l.LegReturn, tc.family, tc.ret)
+		if wantMoved := tc.family == RelayFamily6; l.ActiveLeg != tc.family || l.ActiveFamily() != tc.family || l.LegReturn != tc.ret || l.LegMovedAt.IsZero() == wantMoved || (wantMoved && !l.LegMovedAt.Equal(now)) {
+			t.Fatalf("created with leg %q = active_leg %q, family %q, return %v, moved at %v; want %q, return %v, a move time only on IPv6 (now)", tc.leg, l.ActiveLeg, l.ActiveFamily(), l.LegReturn, l.LegMovedAt, tc.family, tc.ret)
 		}
 	}
 
@@ -54,7 +54,7 @@ func relayActiveLegProof(t *testing.T, st *Store) {
 	const id = "rly_new0"
 	reset := func(leg, column string) {
 		t.Helper()
-		relayExec(t, st, `UPDATE relay SET enabled = 1, leg = ?, active_leg = ?, state = 'active', last_error = 'x', to_ip = '192.0.2.10', applied_at = 100, updated_at = 1 WHERE id = ?`, leg, column, id)
+		relayExec(t, st, `UPDATE relay SET enabled = 1, leg = ?, active_leg = ?, state = 'active', last_error = 'x', to_ip = '192.0.2.10', applied_at = 100, leg_moved_at = 0, updated_at = 1 WHERE id = ?`, leg, column, id)
 	}
 	legs := []string{RelayLegAuto, RelayLegIPv4, RelayLegIPv6}
 	families := []string{RelayFamily4, RelayFamily6}
@@ -95,11 +95,11 @@ func relayActiveLegProof(t *testing.T, st *Store) {
 					t.Fatalf("%s: leg %q, active_leg %q, family %q; want family %q", name, l.Leg, l.ActiveLeg, l.ActiveFamily(), want)
 				}
 				if old != want {
-					if l.State != "pending" || l.LastError != "" || l.ToIP != "" || !l.AppliedAt.IsZero() || !l.Enabled {
-						t.Fatalf("%s moves the family and must reset the forward: state %q, error %q, to %q, applied %v, on %v", name, l.State, l.LastError, l.ToIP, l.AppliedAt, l.Enabled)
+					if l.State != "pending" || l.LastError != "" || l.ToIP != "" || !l.AppliedAt.IsZero() || !l.Enabled || !l.LegMovedAt.Equal(now.Add(time.Minute)) {
+						t.Fatalf("%s moves the family and must reset the forward and note when: state %q, error %q, to %q, applied %v, on %v, moved at %v", name, l.State, l.LastError, l.ToIP, l.AppliedAt, l.Enabled, l.LegMovedAt)
 					}
-				} else if l.State != "active" || l.LastError != "x" || l.ToIP != "192.0.2.10" || l.AppliedAt.IsZero() {
-					t.Fatalf("%s keeps the family and must keep the forward: state %q, error %q, to %q, applied %v", name, l.State, l.LastError, l.ToIP, l.AppliedAt)
+				} else if l.State != "active" || l.LastError != "x" || l.ToIP != "192.0.2.10" || l.AppliedAt.IsZero() || !l.LegMovedAt.IsZero() {
+					t.Fatalf("%s keeps the family and must keep the forward and its move time: state %q, error %q, to %q, applied %v, moved at %v", name, l.State, l.LastError, l.ToIP, l.AppliedAt, l.LegMovedAt)
 				}
 			}
 		}
@@ -111,7 +111,7 @@ func relayActiveLegProof(t *testing.T, st *Store) {
 	if err := st.UpdateRelay(ctx, id, RelayPatch{LegReturn: &on}, now); err != nil {
 		t.Fatal(err)
 	}
-	if l := mustRelay(t, st, id); !l.LegReturn || l.State != "active" || l.ActiveLeg != RelayFamily6 || l.Leg != RelayLegAuto {
+	if l := mustRelay(t, st, id); !l.LegReturn || l.State != "active" || l.ActiveLeg != RelayFamily6 || l.Leg != RelayLegAuto || !l.LegMovedAt.IsZero() {
 		t.Fatalf("leg_return on: %+v", l.Relay)
 	}
 	if err := st.UpdateRelay(ctx, id, RelayPatch{LegReturn: &off}, now); err != nil {
@@ -139,7 +139,7 @@ func relayActiveLegProof(t *testing.T, st *Store) {
 	}
 	l := mustRelay(t, st, id)
 	if l.ActiveLeg != RelayFamily6 || l.ActiveFamily() != RelayFamily6 || l.Leg != RelayLegAuto || l.State != "pending" || l.LastError != "" ||
-		l.ToIP != "" || !l.AppliedAt.IsZero() || !l.UpdatedAt.Equal(now.Add(time.Hour)) || !l.Enabled {
+		l.ToIP != "" || !l.AppliedAt.IsZero() || !l.UpdatedAt.Equal(now.Add(time.Hour)) || !l.LegMovedAt.Equal(now.Add(time.Hour)) || !l.Enabled {
 		t.Fatalf("a moved relay: %+v", l.Relay)
 	}
 	if moves(RelayFamily4, RelayFamily6) || moves(RelayFamily6, RelayFamily6) || moves(RelayFamily4, "5") || moves(RelayFamily6, "") {

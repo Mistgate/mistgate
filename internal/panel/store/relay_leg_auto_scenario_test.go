@@ -40,6 +40,7 @@ func newLegSim(t *testing.T, onFamily string, legReturn bool, world func(string,
 	link.ViaNodeCaps = []string{agentcap.RelayForward, agentcap.RelayForwardV6}
 	s := &legSim{t: t, link: link, world: world}
 	s.link.AppliedAt = s.now().Add(-24 * time.Hour)
+	s.link.LegMovedAt = s.link.AppliedAt
 	return s
 }
 
@@ -99,7 +100,7 @@ func (s *legSim) tick() {
 	if f.Problem && f.Change != nil && f.Confirmed && !s.noMove {
 		s.moves = append(s.moves, legMove{s.min, f.Change.From, f.Change.To, f.Reason})
 		s.link.ActiveLeg = s.link.OtherFamily()
-		s.link.AppliedAt = now // the entry reports the new forward within the minute
+		s.link.AppliedAt, s.link.LegMovedAt = now, now // the entry reports the new forward within the minute
 		s.check, s.fails, s.other = RelayCheck{}, 0, RelayOtherLeg{}
 	}
 	s.min++
@@ -268,7 +269,7 @@ func TestRelayLegReturnScenario(t *testing.T) {
 	ipv4Back := func(family string, min int) bool { return family == RelayFamily6 || min >= recoverAt }
 	t.Run("IPv4 comes back", func(t *testing.T) {
 		s := newLegSim(t, RelayFamily6, true, ipv4Back)
-		s.link.AppliedAt = s.now() // just moved
+		s.link.LegMovedAt = s.now() // just moved
 		s.run(48 * 60)
 		if len(s.moves) != 1 || s.moves[0].reason != RelayLegReasonReturn || s.moves[0].from != "ipv6" {
 			t.Fatalf("moves = %+v", s.moves)
@@ -292,7 +293,7 @@ func TestRelayLegReturnScenario(t *testing.T) {
 	})
 	t.Run("IPv4 is back long before the hold ends", func(t *testing.T) {
 		s := newLegSim(t, RelayFamily6, true, legAlways(true))
-		s.link.AppliedAt = s.now() // just moved
+		s.link.LegMovedAt = s.now() // just moved
 		s.run(12 * 60)
 		if len(s.moves) != 1 || s.moves[0].min != 6*60 {
 			t.Fatalf("moves = %+v; want the return when the hold ends, at minute 360", s.moves)
@@ -300,7 +301,7 @@ func TestRelayLegReturnScenario(t *testing.T) {
 	})
 	t.Run("the owner did not ask", func(t *testing.T) {
 		s := newLegSim(t, RelayFamily6, false, legAlways(true))
-		s.link.AppliedAt = s.now()
+		s.link.LegMovedAt = s.now()
 		s.run(5 * 24 * 60)
 		if len(s.moves) != 0 || len(s.probes) != 0 {
 			t.Fatalf("%d moves and %d probes with the option off", len(s.moves), len(s.probes))
@@ -310,7 +311,7 @@ func TestRelayLegReturnScenario(t *testing.T) {
 		// IPv6 loses a round now and then: a failed round in the last hour is not a healthy leg
 		world := func(family string, min int) bool { return family == RelayFamily4 || min%90 != 0 }
 		s := newLegSim(t, RelayFamily6, true, world)
-		s.link.AppliedAt = s.now()
+		s.link.LegMovedAt = s.now()
 		s.run(2 * 24 * 60)
 		for _, m := range s.moves {
 			if m.reason == RelayLegReasonReturn && s.world(RelayFamily6, m.min-1) == false {
@@ -320,7 +321,7 @@ func TestRelayLegReturnScenario(t *testing.T) {
 	})
 	t.Run("both families are dead: nothing to go back to", func(t *testing.T) {
 		s := newLegSim(t, RelayFamily6, true, legAlways(false))
-		s.link.AppliedAt = s.now()
+		s.link.LegMovedAt = s.now()
 		s.run(24 * 60)
 		if len(s.moves) != 0 {
 			t.Fatalf("moves = %+v", s.moves)

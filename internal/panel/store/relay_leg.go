@@ -267,7 +267,7 @@ type RelayLegEvidence struct {
 	MonitorFails  uint32        // failed monitor rounds in a row of the target in use (0 when the last fresh round passed or none)
 	OtherOKStreak uint32        // passing probes of the other family, 30 minutes apart
 	OtherAt       int64         // when the other family was last probed
-	Held          time.Duration // for a return: how long the relay has been on IPv6 (since its forward was last reported applied)
+	Held          time.Duration // for a return: how long the relay has stood on its family (since Relay.LegMovedAt)
 }
 
 // legFresh says a record made at unix time at still counts at now: not in the future and not older than relayLegFresh.
@@ -293,9 +293,10 @@ func legWord(family string) string {
 //     Change when the other family is proven (and, for IPv6, the entry carries it); Confirmed when withheld or when the other
 //     family passed two probes at least 30 minutes apart (NextOtherLeg clears the count on a failure).
 //   - leg_return: only with relay.leg_return on, a relay on IPv6 that is healthy (a fresh passing check, no failing monitor round),
-//     held there for relayLegReturnHold since its forward was last reported applied (Relay.AppliedAt: the column that is nearest to
-//     the move; every report of the entry sets it again, which only postpones a return), while IPv4 passed three probes at least
-//     30 minutes apart. A return never trades a working leg for a dead one. Confirmed with Change.
+//     held there for relayLegReturnHold since the leg changed family (Relay.LegMovedAt: set by a move of the panel and by the
+//     owner's change of the family, not by the entry's reports), while IPv4 passed three probes at least 30 minutes apart. A relay
+//     with no move time (it stood on IPv6 before migration 00164 added the column) is not held: it never returns by itself until it
+//     moves again. A return never trades a working leg for a dead one. Confirmed with Change.
 func RelayLegFindingOf(l RelayLink, other RelayOtherLeg, hasOther bool, now time.Time) RelayLegFinding {
 	if !l.LegAuto() || !l.Enabled || !l.Live() {
 		return RelayLegFinding{}
@@ -331,8 +332,8 @@ func RelayLegFindingOf(l RelayLink, other RelayOtherLeg, hasOther bool, now time
 		return f
 	}
 
-	if l.LegReturn && cur == RelayFamily6 && proven && other.OKStreak >= relayLegReturnStreak && l.State == "active" && !l.AppliedAt.IsZero() {
-		ev.Held = now.Sub(l.AppliedAt)
+	if l.LegReturn && cur == RelayFamily6 && proven && other.OKStreak >= relayLegReturnStreak && l.State == "active" && !l.LegMovedAt.IsZero() {
+		ev.Held = now.Sub(l.LegMovedAt)
 		healthy := legSeen && check.Leg.Status == "ok" && !(monitor && !check.Monitor.OK)
 		if healthy && ev.Held >= relayLegReturnHold {
 			return RelayLegFinding{Problem: true, Confirmed: true, Reason: RelayLegReasonReturn, Evidence: ev,

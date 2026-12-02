@@ -14,7 +14,7 @@ import (
 func TestRelayActiveLegSQLite(t *testing.T) { relayActiveLegProof(t, openTemp(t)) }
 
 // Migration 00164 up and down: a relay pinned to IPv6 is on '6' and every other relay on '4' (nothing moves by itself), the option
-// is off; going back, a relay the panel moved to IPv6 stays on IPv6 by being pinned.
+// is off and no relay has a move time; going back, a relay the panel moved to IPv6 stays on IPv6 by being pinned.
 func TestRelayActiveLegMigration(t *testing.T) {
 	st := openTemp(t)
 	ctx := context.Background()
@@ -41,7 +41,7 @@ func TestRelayActiveLegMigration(t *testing.T) {
 	if _, err := provider.DownTo(ctx, 163); err != nil {
 		t.Fatalf("down to the schema before the column: %v", err)
 	}
-	for _, c := range []string{"active_leg", "leg_return"} {
+	for _, c := range []string{"active_leg", "leg_return", "leg_moved_at"} {
 		var n int
 		if err := st.R.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info('relay') WHERE name = ?`, c).Scan(&n); err != nil || n != 0 {
 			t.Fatalf("column %s after the down migration: %d %v", c, n, err)
@@ -74,8 +74,8 @@ func TestRelayActiveLegMigration(t *testing.T) {
 	}
 	for id, w := range want {
 		l := mustRelay(t, st, id)
-		if l.Leg != w.leg || l.ActiveLeg != w.family || l.ActiveFamily() != w.family || l.LegReturn != w.ret {
-			t.Errorf("after up: %s = leg %q, active_leg %q, return %v; want %+v", id, l.Leg, l.ActiveLeg, l.LegReturn, w)
+		if l.Leg != w.leg || l.ActiveLeg != w.family || l.ActiveFamily() != w.family || l.LegReturn != w.ret || !l.LegMovedAt.IsZero() {
+			t.Errorf("after up: %s = leg %q, active_leg %q, return %v, moved at %v; want %+v and no move time", id, l.Leg, l.ActiveLeg, l.LegReturn, l.LegMovedAt, w)
 		}
 	}
 }
