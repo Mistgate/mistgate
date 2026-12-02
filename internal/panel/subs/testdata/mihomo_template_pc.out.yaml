@@ -67,7 +67,6 @@ proxies:
 proxy-groups:
   - name: Servers
     type: select
-    include-all-proxies: false
     proxies:
       - "\U0001F1E9\U0001F1EA de1 · hy2"
       - "\U0001F1F3\U0001F1F1 nl1 · awg"
@@ -78,7 +77,6 @@ proxy-groups:
     proxies: [office-socks, DIRECT]
   - name: Nobody
     type: url-test
-    include-all-proxies: false
     filter: "no-such-server"
     proxies:
       - "COMPATIBLE"

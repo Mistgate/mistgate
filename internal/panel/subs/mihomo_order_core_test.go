@@ -80,18 +80,21 @@ proxy-providers:
 proxy-groups:
   - name: Auto
     type: fallback
-    include-all-proxies: true
+    x-mistgate-ordered-proxies: true
     use: [oversecure, pasha-main]
     url: %[1]q
     expected-status: '204'
   - name: AI Auto
     type: fallback
-    include-all-proxies: true
+    x-mistgate-ordered-proxies: true
     use: [pasha-main, oversecure]
     filter: %[2]q
     exclude-filter: '(^| )RU( |$)'
     url: %[1]q
     expected-status: '204'
+  - name: Native all proxies
+    type: select
+    include-all-proxies: true
   - name: Provider only
     type: select
     use: [pasha-main, oversecure]
@@ -101,6 +104,12 @@ rules: ['MATCH,Auto']
 	if !used {
 		t.Fatal("the built-in profile was sent")
 	}
+	if strings.Contains(out, "x-mistgate-ordered-proxies:") || !strings.Contains(out, "include-all-proxies: true") {
+		t.Fatal("rendered profile must strip Mistgate's directive and retain the native flag")
+	}
+
+	alphabetical := slices.Clone(p.names)
+	slices.Sort(alphabetical)
 
 	got := orderedMihomoCoreProxies(t, bin, dir, out, healthURL, p.names)
 	for _, want := range []struct {
@@ -116,6 +125,7 @@ rules: ['MATCH,Auto']
 			"DE-2 socks5", "DE-2 http", "LV socks5", "LV http", "DE-1 socks5", "DE-1 http", "Pasha DE", "Oversecure DE",
 		}},
 		{"Provider only", "Selector", []string{"Pasha DE", "Pasha KZ", "Pasha RU", "Oversecure DE", "Oversecure KZ", "Oversecure RU"}},
+		{"Native all proxies", "Selector", alphabetical},
 	} {
 		g := got[want.group]
 		if g.Type != want.kind || !slices.Equal(g.All, want.all) || g.Now != want.all[0] {

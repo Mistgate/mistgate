@@ -302,7 +302,7 @@ dns:
 proxy-groups:
   - name: Proxy
     type: select
-    include-all-proxies: true
+    x-mistgate-ordered-proxies: true
     proxies:
       - DIRECT
 # @mistgate-if [%[2]q]
@@ -367,8 +367,14 @@ rules:
 					t.Errorf("wrong effective profile:\n%s", output)
 				}
 				groups := doc["proxy-groups"].([]any)
-				if got := groups[0].(map[string]any)["proxies"]; !reflect.DeepEqual(got, wantMembers) {
+				proxyGroup := groups[0].(map[string]any)
+				if got := proxyGroup["proxies"]; !reflect.DeepEqual(got, wantMembers) {
 					t.Errorf("Proxy members = %v, want %v", got, wantMembers)
+				}
+				for _, key := range []string{"x-mistgate-ordered-proxies", "include-all-proxies", "include-all", "include-all-providers"} {
+					if v, present := proxyGroup[key]; present {
+						t.Errorf("rendered Proxy group has unexpected %s: %v", key, v)
+					}
 				}
 				var desktop bool
 				for _, g := range groups {

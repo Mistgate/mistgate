@@ -179,7 +179,7 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 proxy-groups:
   - name: Work
     type: select
-    include-all-proxies: true
+    x-mistgate-ordered-proxies: true
     proxies: [authored-z, DIRECT]
 rules:
   - MATCH,Work
@@ -209,7 +209,7 @@ rules:
 		}
 		return answerOf(t, resp.Yaml)
 	}
-	// Save the old include-all-proxies form once; neither order change should require editing it.
+	// Save the opted-in template once; neither order change should require editing it.
 	r.save(t, nameByProfile, &adminv1.MihomoTemplate{Name: "work", Yaml: draft, GroupIds: []string{r.group2}})
 	assertTemplate(answerOf(t, r.body(t, token)), geo)
 	assertTemplate(previewAnswer(user), geo)

@@ -10,6 +10,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const mihomoOrderedProxiesKey = "x-mistgate-ordered-proxies"
+
 const mihomoFilterBudget = 250 * time.Millisecond
 
 var errMihomoFilterBudget = errors.New("filter exceeded the matching time limit")
@@ -95,7 +97,7 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 	var filters mihomoGroupFilters
 	providerCount := -1
 	for i, g := range t.groups {
-		if !g.IncludeAll && !g.IncludeAllProxies {
+		if !g.OrderedProxies {
 			continue
 		}
 		members, err := filters.orderedMembers(g, names, t.proxies)
@@ -104,7 +106,7 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 		}
 		if len(members) == 0 {
 			count := len(g.Use)
-			if g.IncludeAll || g.IncludeAllProviders {
+			if g.IncludeAllProviders {
 				if providerCount < 0 {
 					var providers map[string]yaml.Node
 					if v, _ := rootValue(t.root, "proxy-providers"); v != nil {
@@ -126,39 +128,27 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 		}
 
 		group := groups.Content[i]
-		if group.Kind == yaml.AliasNode || group.Anchor != "" ||
-			groupValueHasAnchor(group, "proxies") ||
-			g.IncludeAllProxies && groupValueHasAnchor(group, "include-all-proxies") ||
-			g.IncludeAll && (groupValueHasAnchor(group, "include-all") || groupValueHasAnchor(group, "include-all-providers")) {
+		old, index := rootValue(group, "proxies")
+		if group.Kind == yaml.AliasNode || group.Anchor != "" || old != nil && hasYAMLAnchor(old) {
 			// Keep original anchor definitions inline and before their readers. A
 			// local merge overlay changes this group without changing what any alias sees.
 			group = mapOf(&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!merge", Value: "<<"}, group)
 			groups.Content[i] = group
+			old = nil
 		}
-		seq := quotedSeqOf(members)
-		if old, _ := rootValue(group, "proxies"); old != nil && old.Kind == yaml.SequenceNode {
-			// Keep the authored scalars and their comments. The decoded list
-			// can be shorter than the YAML sequence (e.g. a null item).
-			seq.Style = old.Style
-			seq.Content = append(old.Content, seq.Content[len(g.Proxies):]...)
-		}
-		setGroupValue(group, "proxies", seq)
-		if g.IncludeAllProxies {
-			setGroupBool(group, "include-all-proxies", false)
-		}
-		if g.IncludeAll {
-			setGroupBool(group, "include-all", false)
-			if !g.IncludeAllProviders {
-				setGroupBool(group, "include-all-providers", true)
-			}
+		if old == nil {
+			group.Content = append(group.Content, strNode("proxies"), quotedSeqOf(members))
+		} else if old.Kind == yaml.SequenceNode {
+			// This list has no anchors of its own; keep the authored items,
+			// including nulls and comments that the decoded list omits.
+			old.Content = append(old.Content, quotedSeqOf(members[len(g.Proxies):]).Content...)
+		} else {
+			seq := quotedSeqOf(members)
+			copyYAMLComments(seq, old)
+			group.Content[index] = seq
 		}
 	}
 	return nil
-}
-
-func groupValueHasAnchor(group *yaml.Node, key string) bool {
-	v, _ := rootValue(group, key)
-	return v != nil && hasYAMLAnchor(v)
 }
 
 func hasYAMLAnchor(node *yaml.Node) bool {
@@ -177,19 +167,36 @@ func copyYAMLComments(dst, src *yaml.Node) {
 	dst.HeadComment, dst.LineComment, dst.FootComment = src.HeadComment, src.LineComment, src.FootComment
 }
 
-func setGroupValue(group *yaml.Node, key string, value *yaml.Node) {
-	if old, i := rootValue(group, key); old != nil {
-		copyYAMLComments(value, old)
-		group.Content[i] = value
-	} else {
-		group.Content = append(group.Content, strNode(key), value)
+func markRemovedMihomoAnchors(n *yaml.Node, removed *map[*yaml.Node]bool) {
+	if n.Anchor != "" {
+		if *removed == nil {
+			*removed = make(map[*yaml.Node]bool)
+		}
+		(*removed)[n] = false
+	}
+	for _, c := range n.Content {
+		markRemovedMihomoAnchors(c, removed)
 	}
 }
 
-func setGroupBool(group *yaml.Node, key string, enabled bool) {
-	value := "false"
-	if enabled {
-		value = "true"
+// Move an anchor from the dropped directive to its first remaining use.
+// Later references still use the original anchor name.
+func restoreMihomoYAMLAnchors(n *yaml.Node, removed map[*yaml.Node]bool) *yaml.Node {
+	if n.Kind == yaml.AliasNode {
+		emitted, missing := removed[n.Alias]
+		if !missing || emitted {
+			return n
+		}
+		n = n.Alias
 	}
-	setGroupValue(group, key, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: value})
+	if emitted, missing := removed[n]; missing {
+		if emitted {
+			return &yaml.Node{Kind: yaml.AliasNode, Value: n.Anchor, Alias: n}
+		}
+		removed[n] = true
+	}
+	for i, child := range n.Content {
+		n.Content[i] = restoreMihomoYAMLAnchors(child, removed)
+	}
+	return n
 }
