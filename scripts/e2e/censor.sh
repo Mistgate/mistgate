@@ -303,7 +303,7 @@ inpanel curl -skS -m 30 -D "$WORK/setup.hdr" -o /dev/null -X POST "$ADMIN/api/mi
   -H 'Content-Type: application/json' -d "$(jq -nc --arg t "$SETUP_TOKEN" --arg c "$CEREMONY" --arg code "$(totp_code)" \
   '{setupToken:$t,ceremonyId:$c,totpCode:$code}')"
 grep -q '^HTTP/[0-9.]* 200' "$WORK/setup.hdr" || die "first-admin setup failed"
-COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
+COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(\(__Host-\)\{0,1\}sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
 [ -n "$COOKIE" ] || die "first-admin setup did not set a session cookie"
 ME=$(api AuthService/Me)
 jq -e '.admin.id' <<<"$ME" >/dev/null || die "the owner session does not work"
@@ -440,10 +440,10 @@ python3 "$WORK/vless_to_xray.py" "$WORK/vless.uri" 10809 "$WORK/xray-op-b.json"
 chmod 600 "$WORK/xray-op-a.json" "$WORK/xray-op-b.json"
 
 # Mint the same admin-profile token a separate MCP client receives from the panel owner.
-inpanel env MG_ADMIN_URL="$ADMIN" MG_OWNER_COOKIE="${COOKIE#__Host-sid=}" MG_TOTP_SECRET="$TOTP_SECRET" \
+inpanel env MG_ADMIN_URL="$ADMIN" MG_OWNER_COOKIE="${COOKIE#*=}" MG_TOTP_SECRET="$TOTP_SECRET" \
   "$BIN/mcptoken" -profile admin -name censor-sim >"$MCP_TOKEN" 2>"$WORK/mcptoken.log" || die "could not mint the lab MCP token"
 OWNER_STEP=$(( $(date +%s) / 30 ))
-printf 'MG_ADMIN_URL=%s\nMG_OWNER_COOKIE=%s\nMG_TOTP_SECRET=%s\n' "$ADMIN" "${COOKIE#__Host-sid=}" "$TOTP_SECRET" >>"$MCP_SECRETS"
+printf 'MG_ADMIN_URL=%s\nMG_OWNER_COOKIE=%s\nMG_TOTP_SECRET=%s\n' "$ADMIN" "${COOKIE#*=}" "$TOTP_SECRET" >>"$MCP_SECRETS"
 chmod 600 "$MCP_TOKEN" "$MCP_SECRETS"
 say "profiles, owner settings and alice's test subscription are ready"
 

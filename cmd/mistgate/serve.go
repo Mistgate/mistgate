@@ -50,7 +50,7 @@ func runServe(args []string) error {
 	listen := fs.String("listen", envOr("MISTGATE_LISTEN", "127.0.0.1:8080"), "public listener address")
 	adminListen := fs.String("admin-listen", os.Getenv("MISTGATE_ADMIN_LISTEN"), "separate admin listener address; only for an installation set up with --admin-listen")
 	agentListen := fs.String("agent-listen", os.Getenv("MISTGATE_AGENT_LISTEN"), "separate TLS listener for the node agent endpoint (default 127.0.0.1:8082 with --dev; otherwise agents use the public listener with the secret SNI name)")
-	agentAddr := fs.String("agent-addr", os.Getenv("MISTGATE_AGENT_ADDR"), "host:port agents dial, put into the install command (default: --agent-listen, else the public URL's host and port)")
+	agentAddr := fs.String("agent-addr", os.Getenv("MISTGATE_AGENT_ADDR"), "host:port agents dial for direct enrollment (default: concrete --agent-listen, else the current public URL's host and port)")
 	decoyDir := fs.String("decoy-dir", os.Getenv("MISTGATE_DECOY_DIR"), "directory with the decoy site (default: built-in page)")
 	updateService := fs.String("update-service", os.Getenv("MISTGATE_UPDATE_SERVICE"), "systemd unit to restart after a GitHub panel update (default mistgate.service)")
 	tlsCert := fs.String("tls-cert", os.Getenv("MISTGATE_TLS_CERT"), "TLS certificate for the public listener (reloaded when the file changes)")
@@ -166,7 +166,7 @@ func runServe(args []string) error {
 	}
 	p, err := newPanel(st, vlt, authSvc, panelOpts{
 		in: in, decoyDir: *decoyDir, title: brand.BrandName(), dataDir: *dataDir,
-		panelAddr: agentAddress(*agentAddr, *agentListen, in.PublicURL), updateService: *updateService, masterKey: key,
+		panelAddr: agentAddressOverride(*agentAddr, *agentListen), updateService: *updateService, masterKey: key,
 		ops: &app.OpsConfig{Ring: logs, Level: logLevelVar, DefaultLevel: level, Format: *logFormat},
 	}, log)
 	if err != nil {

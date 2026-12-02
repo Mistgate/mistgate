@@ -33,7 +33,7 @@ type sharedSeen struct {
 // overloadEventEvery is the longest the panel goes between two front_overloaded events of one node.
 const overloadEventEvery = time.Hour
 
-// sharedPortsOf is an agent's snapshot as the admin API says it (the field numbers are the same, the names too).
+// sharedPortsOf converts an agent's snapshot to the admin API.
 func sharedPortsOf(rows []*agentv1.SharedPort) []*adminv1.SharedPort {
 	out := make([]*adminv1.SharedPort, 0, len(rows))
 	for _, r := range rows {
@@ -45,6 +45,7 @@ func sharedPortsOf(rows []*agentv1.SharedPort) []*adminv1.SharedPort {
 			DefaultNoSni: r.DefaultNoSni, DefaultUnknownName: r.DefaultUnknownName, DefaultNotTls: r.DefaultNotTls,
 			DefaultBadHello: r.DefaultBadHello, DefaultHelloTooLarge: r.DefaultHelloTooLarge, DefaultRouteDown: r.DefaultRouteDown,
 			Timeouts: r.Timeouts, Evicted: r.Evicted, Refused: r.Refused, NoRoute: r.NoRoute, BindError: clipText(r.BindError, 200),
+			Diverted: r.Diverted,
 		}
 		for _, route := range r.Routes {
 			if route != nil && route.InboundId != "" {
@@ -149,7 +150,7 @@ func (f *Fleet) storedSharedPorts(ctx context.Context, nodeID string) ([]*adminv
 		return nil, 0, err
 	}
 	var snap adminv1.GetNodeResponse
-	if err := protojson.Unmarshal([]byte(body), &snap); err != nil {
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(body), &snap); err != nil {
 		f.log.Warn("read shared ports", "code", "shared_ports_unreadable", "node", nodeID, "err", err)
 		return nil, 0, nil
 	}

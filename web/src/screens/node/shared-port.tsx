@@ -46,7 +46,7 @@ export function SharedPortCards({ data }: { data: Plain<GetNodeResponse> }) {
 }
 
 /** What the front sent to the default service, and why (the counters that say it). */
-const toDefault = (s: PortSnapshot) => s.defaultNoSni + s.defaultUnknownName + s.defaultNotTls + s.defaultBadHello + s.defaultHelloTooLarge + s.defaultRouteDown;
+const toDefault = (s: PortSnapshot) => s.defaultNoSni + s.defaultUnknownName + s.defaultNotTls + s.defaultBadHello + s.defaultHelloTooLarge + s.defaultRouteDown + s.diverted;
 
 function SharedPortCard({ view, reportedUnix }: { view: SharedPortView; reportedUnix: number }) {
   const t = useT();
@@ -60,6 +60,7 @@ function SharedPortCard({ view, reportedUnix }: { view: SharedPortView; reported
         { key: "default", value: toDefault(snap) },
         { key: "refused", value: snap.refused + snap.noRoute, tone: snap.refused + snap.noRoute > 0 ? "warn" : undefined },
         { key: "down", value: snap.defaultRouteDown, tone: snap.defaultRouteDown > 0 ? "warn" : undefined },
+        { key: "diverted", value: snap.diverted },
         { key: "timeouts", value: snap.timeouts },
         { key: "evicted", value: snap.evicted, tone: snap.evicted > 0 ? "warn" : undefined },
       ]

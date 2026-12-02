@@ -88,6 +88,7 @@ func Build(c Config) (*Panel, error) {
 	k.newTasksService()
 	k.hl.EnableSilentPorts()          // this process evaluates alerts
 	k.proposals = k.newProposalWork() // and carries out the panel's proposals
+	k.hl.EnableRelayLegProposals(proposalNotify(k.tg))
 	c = k.c
 	parts := k.base.newSubParts(true)
 	parts.cfg.ClientDebug = k.base.clientDebug(k.tg) // the VPS edition only; the edge edition and the Workers take no logs
@@ -193,6 +194,7 @@ func BuildJobs(c Config) (*Panel, error) {
 	}
 	k.hl.EnableSilentPorts()          // the evaluator's cron tick runs here
 	k.proposals = k.newProposalWork() // and so does the executor of the panel's proposals
+	k.hl.EnableRelayLegProposals(proposalNotify(k.tg))
 	p := k.panel()
 	p.proposals = k.proposals
 	return p, nil
@@ -241,7 +243,7 @@ func (k *core) baseHTTP() httpserver.Config {
 		TrustedOrigins: k.in.RPOrigins,
 		Log:            k.log,
 		// Settings -> Domains shows the owner both addresses, read-only.
-		AdminURL: k.in.AdminURL(), SubscriptionBase: k.subBase,
+		AdminURL: k.in.AdminURL(), SubscriptionBase: k.subBase, SubscriptionBaseNow: k.subBaseNow,
 	}
 }
 
@@ -295,6 +297,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	k.addOps(&cfg)
 	k.addTasks(&cfg)
 	k.addTrustTunnel(&cfg)
+	k.addSubHost(&cfg, prov)
 	k.addDecoySite(&cfg)
 	k.addWarpReach(&cfg)
 	k.addProposals(&cfg)
@@ -335,6 +338,10 @@ func (k *core) newProvision() (*nodeprovision.Service, error) {
 		StepUp: k.authSvc.RequireStepUp, Nodes: k.fl, Binaries: binaries, SSH: c.SSHClient,
 		PanelAddr: c.PanelAddr, LinkURL: provisionLinkURL(k.edge, k.in), AgentSNI: k.in.AgentSNI, Log: k.log,
 	}
+	if !k.edge {
+		provCfg.EnrollmentEndpoint = k.fl.EnrollmentEndpoint
+	}
+	k.subHostProvision(&provCfg)
 	if c.ProvisionKick != nil {
 		provCfg.Kick = func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

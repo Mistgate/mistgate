@@ -115,6 +115,7 @@ const snap = (over: object = {}) => ({
   defaultBadHello: 9,
   defaultHelloTooLarge: 0,
   defaultRouteDown: 0,
+  diverted: 0,
   timeouts: 23,
   evicted: 0,
   refused: 2,

@@ -354,7 +354,7 @@ stage_seed() {
   curl -sS -m 40 -D "$WORK/setup.hdr" -o /dev/null -X POST "$ADMIN/api/mistgate.admin.v1.AuthService/FinishSetup" -H 'Content-Type: application/json' \
     -d "$(jq -nc --arg t "$token" --arg c "$ceremony" --arg code "$(fresh_totp)" '{setupToken:$t, ceremonyId:$c, totpCode:$code}')"
   grep -q '^HTTP/[0-9.]* 200' "$WORK/setup.hdr" || die "FinishSetup failed"
-  COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
+  COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(\(__Host-\)\{0,1\}sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
   STEPUP_UNTIL=$(($(date +%s) + 280))
   save_state COOKIE
   ok "old panel up, owner created (password + authenticator code), signed in"

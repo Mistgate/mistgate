@@ -31,22 +31,22 @@ func TestBridgeEntryResourceLimits(t *testing.T) {
 	}
 
 	peer.active = MaxStreamsPerExit
-	_, _, code := e.joinPair(peer, pairKey{id: "limit-exit"}, pairDown, "")
+	_, _, code := e.joinPair(peer, pairKey{id: "limit-exit"}, pairDown, "", "")
 	if code != "" {
 		t.Fatalf("first half rejected before pair completion: %q", code)
 	}
-	_, _, code = e.joinPair(peer, pairKey{id: "limit-exit"}, pairUp, "")
+	_, _, code = e.joinPair(peer, pairKey{id: "limit-exit"}, pairUp, "", "")
 	if code != "stream_limit" {
 		t.Fatalf("per-exit stream limit error = %q", code)
 	}
 	peer.active = 0
 
 	e.totalStreams = MaxStreamsPerEntry
-	_, _, code = e.joinPair(peer, pairKey{id: "limit-entry"}, pairDown, "")
+	_, _, code = e.joinPair(peer, pairKey{id: "limit-entry"}, pairDown, "", "")
 	if code != "" {
 		t.Fatalf("entry limit first half = %q", code)
 	}
-	_, _, code = e.joinPair(peer, pairKey{id: "limit-entry"}, pairUp, "")
+	_, _, code = e.joinPair(peer, pairKey{id: "limit-entry"}, pairUp, "", "")
 	if code != "stream_limit" {
 		t.Fatalf("per-entry stream limit error = %q", code)
 	}
@@ -166,10 +166,10 @@ func TestControlLinkTakesNoStreamSlot(t *testing.T) {
 	e.totalStreams = MaxStreamsPerEntry
 
 	key := pairKey{id: "control-link-slot"}
-	if _, _, code := e.joinPair(peer, key, pairDown, StreamKindPanel); code != "" {
+	if _, _, code := e.joinPair(peer, key, pairDown, StreamKindPanel, ""); code != "" {
 		t.Fatalf("first half: %q", code)
 	}
-	pair, paired, code := e.joinPair(peer, key, pairUp, StreamKindPanel)
+	pair, paired, code := e.joinPair(peer, key, pairUp, StreamKindPanel, "")
 	if code != "" || !paired {
 		t.Fatalf("control link with every stream slot taken: paired %t, code %q", paired, code)
 	}
@@ -183,13 +183,13 @@ func TestControlLinkTakesNoStreamSlot(t *testing.T) {
 
 	peer.active, e.totalStreams = MaxStreamsPerExit-1, MaxStreamsPerEntry-1
 	ctl := pairKey{id: "control-link-first"}
-	e.joinPair(peer, ctl, pairDown, StreamKindPanel)
-	e.joinPair(peer, ctl, pairUp, StreamKindPanel)
+	e.joinPair(peer, ctl, pairDown, StreamKindPanel, "")
+	e.joinPair(peer, ctl, pairUp, StreamKindPanel, "")
 	person := pairKey{id: "person-after-control"}
-	if _, _, code := e.joinPair(peer, person, pairDown, ""); code != "" {
+	if _, _, code := e.joinPair(peer, person, pairDown, "", ""); code != "" {
 		t.Fatal(code)
 	}
-	if _, paired, code := e.joinPair(peer, person, pairUp, ""); code != "" || !paired {
+	if _, paired, code := e.joinPair(peer, person, pairUp, "", ""); code != "" || !paired {
 		t.Fatalf("a person is refused the last slot because a control link exists: paired %t, code %q", paired, code)
 	}
 }

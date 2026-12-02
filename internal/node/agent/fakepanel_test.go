@@ -280,7 +280,7 @@ func (p *fakePanel) Connect(ctx context.Context, stream *connect.BidiStream[pb.C
 			if !ok {
 				return nil
 			}
-			if err := p.handle(stream, c, m); err != nil {
+			if err := p.handle(ctx, stream, c, m); err != nil {
 				return err
 			}
 		case r := <-c.out:
@@ -295,7 +295,7 @@ func (p *fakePanel) Connect(ctx context.Context, stream *connect.BidiStream[pb.C
 	}
 }
 
-func (p *fakePanel) handle(stream *connect.BidiStream[pb.ConnectRequest, pb.ConnectResponse], c *panelConn, m *pb.ConnectRequest) error {
+func (p *fakePanel) handle(ctx context.Context, stream *connect.BidiStream[pb.ConnectRequest, pb.ConnectResponse], c *panelConn, m *pb.ConnectRequest) error {
 	switch msg := m.Message.(type) {
 	case *pb.ConnectRequest_Stats, *pb.ConnectRequest_Event:
 		p.mu.Lock()
@@ -322,6 +322,12 @@ func (p *fakePanel) handle(stream *connect.BidiStream[pb.ConnectRequest, pb.Conn
 		if !p.dropAcks.Load() {
 			return stream.Send(&pb.ConnectResponse{Message: &pb.ConnectResponse_Ack{Ack: &pb.Ack{UpToSeq: last}}})
 		}
+	case *pb.ConnectRequest_Renew:
+		resp, err := p.Renew(ctx, connect.NewRequest(msg.Renew))
+		if err != nil {
+			return err
+		}
+		return stream.Send(&pb.ConnectResponse{Message: &pb.ConnectResponse_Renew{Renew: resp.Msg}})
 	case *pb.ConnectRequest_ApplyResult:
 		p.applies <- msg.ApplyResult
 	case *pb.ConnectRequest_CommandResult:

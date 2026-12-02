@@ -32,54 +32,93 @@ func (d *Dialer) DialPanel(ctx context.Context, entryNodeID string) (net.Conn, e
 		d.mu.Unlock()
 		return nil, errPanelBridgeUnavailable
 	}
-	if d.panelActive {
-		d.mu.Unlock()
-		return nil, errPanelBridgeBusy
-	}
-	d.panelActive = true
+	panelCtx, cancel, err := d.reservePanelLocked(ctx)
 	dial := run.dial
-	dial.Targets = append([]plugin.BridgeTarget(nil), run.dial.Targets...)
 	d.mu.Unlock()
-
-	release := func() {
-		d.mu.Lock()
-		d.panelActive = false
-		d.mu.Unlock()
+	if err != nil {
+		return nil, err
 	}
+	stopRun := context.AfterFunc(run.ctx, cancel)
+	return d.openPanel(panelCtx, cancel, dial, func() {
+		stopRun()
+		d.releasePanel()
+	})
+}
+
+// DialFleetPanel opens one authenticated panel control pair without a relay run. ctx bounds dialing and
+// the pair handshake only; lifetime, Dialer.Close or closing the returned conn ends the established pair.
+func (d *Dialer) DialFleetPanel(ctx, lifetime context.Context, dial plugin.BridgeDial) (net.Conn, error) {
+	if code := validateDialEndpoint(dial); code != "" {
+		return nil, errors.New(code)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	d.mu.Lock()
+	panelCtx, cancel, err := d.reservePanelLocked(lifetime)
+	d.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	stopHandshake := context.AfterFunc(ctx, cancel)
+	stream, err := d.openPanel(panelCtx, cancel, dial, d.releasePanel)
+	stopHandshake()
+	if ctx.Err() != nil {
+		if stream != nil {
+			_ = stream.Close()
+		}
+		return nil, ctx.Err()
+	}
+	return stream, err
+}
+
+func (d *Dialer) reservePanelLocked(lifetime context.Context) (context.Context, context.CancelFunc, error) {
+	if d.closed {
+		return nil, nil, errPanelBridgeUnavailable
+	}
+	if d.panelCancel != nil {
+		return nil, nil, errPanelBridgeBusy
+	}
+	ctx, cancel := context.WithCancel(lifetime)
+	d.panelCancel = cancel
+	return ctx, cancel, nil
+}
+
+func (d *Dialer) releasePanel() {
+	d.mu.Lock()
+	d.panelCancel = nil
+	d.mu.Unlock()
+}
+
+func (d *Dialer) openPanel(ctx context.Context, cancel context.CancelFunc, dial plugin.BridgeDial, release func()) (net.Conn, error) {
+	defer func() {
+		if release != nil {
+			cancel()
+			release()
+		}
+	}()
 	identity := d.identity()
 	conn, proof, err := dialTLSWithTimeout(ctx, dial, identity, d.timing.dialTimeout, d.timing.keepAlive, nil)
 	if err != nil {
-		release()
 		return nil, err
 	}
-	transport := &http2.Transport{}
+	transport := newBridgeTransport(identity.Panel)
 	cc, err := transport.NewClientConn(conn)
 	if err != nil {
 		_ = conn.Close()
-		release()
 		return nil, err
 	}
 	pairID, err := newPairID()
 	if err != nil {
 		_ = cc.Close()
 		_ = conn.Close()
-		release()
 		return nil, err
 	}
-	panelCtx, cancel := context.WithCancel(ctx)
-	go func() {
-		select {
-		case <-run.ctx.Done():
-			cancel()
-		case <-panelCtx.Done():
-		}
-	}()
-	responses, code, err := d.openPair(panelCtx, cancel, dial, cc, proof, pairID, StreamKindPanel)
+	responses, code, err := d.openPair(ctx, cancel, dial, cc, proof, pairID, StreamKindPanel, nil)
 	if err != nil || code != "" {
 		cancel()
 		_ = cc.Close()
 		_ = conn.Close()
-		release()
 		if code != "" { // the entry's reason is more useful than the cancellation it caused on the other half
 			return nil, errors.New(code)
 		}
@@ -87,6 +126,7 @@ func (d *Dialer) DialPanel(ctx context.Context, entryNodeID string) (net.Conn, e
 	}
 	stream := &panelStreamConn{read: responses.up.Body, down: responses.down.Body, write: responses.downWriter,
 		cc: cc, conn: conn, cancel: cancel, release: release, done: make(chan struct{})}
+	release = nil // the returned conn now owns the reservation
 	go func() {
 		select {
 		case <-ctx.Done():

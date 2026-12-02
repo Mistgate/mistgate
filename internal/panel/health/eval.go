@@ -12,6 +12,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/node/unit"
+	"github.com/mistgate/mistgate/internal/panel/proposal"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -199,10 +200,17 @@ func (s *Service) evaluate(ctx context.Context) {
 // evaluateLocked is one pass; the caller holds evalMu.
 func (s *Service) evaluateLocked(ctx context.Context) {
 	now := s.now()
-	if s.silent != nil {
-		// The detector's stored result is read together with the check interval, which the pass reads anyway: its read costs no call
-		// of its own. A failed read leaves each of them to be read where it is used.
-		if vals, err := s.st.SettingValues(ctx, []string{intervalSetting, store.SettingSilentPorts}); err == nil {
+	if s.silent != nil || s.relayLeg != nil {
+		// The detector's stored result and the relay_leg automaton's status are read together with the check interval, which the pass
+		// reads anyway: their read costs no call of its own. A failed read leaves each of them to be read where it is used.
+		keys := []string{intervalSetting}
+		if s.silent != nil {
+			keys = append(keys, store.SettingSilentPorts)
+		}
+		if s.relayLeg != nil {
+			keys = append(keys, proposal.StatusKey(proposal.KindRelayLeg))
+		}
+		if vals, err := s.st.SettingValues(ctx, keys); err == nil {
 			ctx = context.WithValue(ctx, passSettingsKey{}, vals)
 		}
 	}
@@ -271,6 +279,9 @@ func (s *Service) evaluateLocked(ctx context.Context) {
 	s.recheckUDPPorts(ctx, now, d.recheck)
 	addPathLossyConds(now, pathLosses, func(c cond) { d.conds[c.key] = c })
 	s.addRelayDownConds(ctx, now, sn, signals.RelayLinks, active, d)
+	if s.relayLeg != nil {
+		s.relayLeg(ctx, now, sn, signals.RelayLinks, d) // after relay_down: what it superseded or held says nothing of the leg
+	}
 	if s.silent != nil {
 		s.silent(ctx, now, sn, liveByNode, active, d, portChecks)
 	} else {

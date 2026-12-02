@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,9 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
+	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
@@ -281,5 +285,100 @@ func TestProposalAPIIsRequired(t *testing.T) {
 	public.Auth = nil
 	if _, err := BuildPublic(public); err != nil {
 		t.Errorf("BuildPublic needs no ProposalAPI: %v", err)
+	}
+}
+
+func TestVPSEnrollmentWhileReturningFromSubscriptionHost(t *testing.T) {
+	const home = "https://home.example.com:8443"
+	for _, tc := range []struct{ name, override, leaving, finished string }{
+		{"return link", "", "--link-url wss://home.example.com:8443" + roleLinkPrefix, "--panel home.example.com:8443 --sni agent.example.com"},
+		{"direct override", "agent-entry.example.com:9443", "--panel agent-entry.example.com:9443 --sni agent.example.com",
+			"--panel agent-entry.example.com:9443 --sni agent.example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			c := roleConfig(t, &edgeTickRemote{})
+			c.Remote, c.PanelAddr = nil, tc.override
+			c.Instance.PublicURL, c.Instance.AdminPrefix, c.Instance.AdminListen = "", "/", "127.0.0.1:8081"
+			// A home panel restarts mid-return with no original public address.
+			if err := c.Store.SetSettings(ctx, map[string]string{
+				"sub_host_state": "leaving", "sub_host_domain": "subscriptions.example.com",
+				"sub_host_node": "nod_host", "sub_host_path": "host-bridge-path", "sub_host_ready_at": "1790812800",
+				"sub_host_public_url": home,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			const session = "test-return-enrollment-owner-session"
+			now := time.Now()
+			if _, err := c.Store.W.ExecContext(ctx, `INSERT INTO admin (id, display_name, role, user_handle, created_at)
+				VALUES ('adm_return', 'owner', 'owner', x'0102030405', ?)`, now.Unix()); err != nil {
+				t.Fatal(err)
+			}
+			hash := sha256.Sum256([]byte(session))
+			if err := c.Store.CreateSession(ctx, store.Session{TokenHash: hash[:], AdminID: "adm_return",
+				CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+				t.Fatal(err)
+			}
+			p, err := Build(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewServer(p.Server.AdminListener())
+			t.Cleanup(srv.Close)
+			nodes := adminv1connect.NewNodeServiceClient(srv.Client(), srv.URL+"/api")
+			ssh := adminv1connect.NewProvisioningServiceClient(srv.Client(), srv.URL+"/api")
+			host := subhostv1connect.NewSubscriptionHostServiceClient(srv.Client(), srv.URL+"/api")
+			signIn := func(h http.Header) { h.Set("Cookie", auth.CookieName+"="+session) }
+			assertEnroll := func(stage, want string) {
+				t.Helper()
+				manual := connect.NewRequest(&adminv1.CreateEnrollmentRequest{Name: "manual-" + stage, Address: "node.example.com"})
+				signIn(manual.Header())
+				resp, err := nodes.CreateEnrollment(ctx, manual)
+				if err != nil {
+					t.Fatalf("%s manual enrolment: %v", stage, err)
+				}
+				cmd := strings.TrimPrefix(resp.Msg.InstallCommand, "chmod +x /root/mistgate-node && /root/mistgate-node enroll ")
+				if !strings.HasPrefix(cmd, want+" --ca-sha256 ") {
+					t.Fatalf("%s manual transport = %q, want %q", stage, strings.SplitN(cmd, " --ca-sha256 ", 2)[0], want)
+				}
+				install := connect.NewRequest(&adminv1.StartNodeProvisionRequest{
+					Name: "ssh-" + stage, Address: "ssh-node.example.com", ConfirmInstall: true,
+					SshHost: "ssh-node.example.com", SshPort: 22, SshUsername: "root", Password: "test-ssh-password",
+					Fingerprint: "SHA256:" + strings.Repeat("A", 43),
+				})
+				signIn(install.Header())
+				if _, err := ssh.StartNodeProvision(ctx, install); err != nil {
+					t.Fatalf("%s SSH enrolment did not queue: %v", stage, err)
+				}
+			}
+			assertEnroll("leaving", tc.leaving)
+			finish := connect.NewRequest(&subhostv1.FinishSubscriptionHostChangeRequest{})
+			signIn(finish.Header())
+			if _, err := host.FinishSubscriptionHostChange(ctx, finish); err != nil {
+				t.Fatal(err)
+			}
+			assertEnroll("finished", tc.finished)
+		})
+	}
+}
+
+// The relay_leg automaton is code of the roles that run the evaluator: the whole panel and the jobs Worker. The admin, the link, the
+// public and the provisioning Workers never evaluate and must not link it.
+func TestRelayLegAutomatonIsOnlyInTheRolesThatEvaluate(t *testing.T) {
+	r, _ := buildEdgeRoles(t)
+	for name, tc := range map[string]struct {
+		p    *Panel
+		want bool
+	}{"Build": {r.whole, true}, "BuildJobs": {r.jobs, true}, "BuildAdmin": {r.admin, false}, "BuildLink": {r.link, false},
+		"BuildPublic": {r.public, false}, "BuildProvision": {r.provision, false}} {
+		if tc.p.Health == nil {
+			if tc.want {
+				t.Errorf("%s has no health service", name)
+			}
+			continue
+		}
+		if got := tc.p.Health.RelayLegProposals(); got != tc.want {
+			t.Errorf("%s: relay leg automaton on = %v, want %v", name, got, tc.want)
+		}
 	}
 }

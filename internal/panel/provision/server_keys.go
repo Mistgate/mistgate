@@ -605,7 +605,8 @@ func (s *Service) AttachNodeServerAccess(ctx context.Context, req *connect.Reque
 		s.cfg.Log.Error("check existing SSH access before attach", "node_id", req.Msg.NodeId, "err", err)
 		return nil, internalConnectError()
 	}
-	if s.cfg.panelAddress() == "" {
+	probeAddr := s.cfg.panelAddress()
+	if probeAddr == "" {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("panel_address_not_configured"))
 	}
 	target, err := NewTarget(req.Msg.SshHost, req.Msg.SshPort)
@@ -638,7 +639,7 @@ func (s *Service) AttachNodeServerAccess(ctx context.Context, req *connect.Reque
 		return nil, sshConnectError(err)
 	}
 	defer conn.Close()
-	remote, err := readPreflight(ctx, conn, s.cfg.panelAddress())
+	remote, err := readPreflight(ctx, conn, probeAddr)
 	if err != nil {
 		return nil, preflightConnectError(err)
 	}

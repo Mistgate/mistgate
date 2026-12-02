@@ -65,10 +65,13 @@ func proposalEventCodes(t *testing.T, st *store.Store) []string {
 	return out
 }
 
-// The product has no applier of any kind yet: a proposal of a real kind that is applying waits for its deadline and ends failed.
-func TestProductHasNoApplierYet(t *testing.T) {
-	if len(proposalAppliers) != 0 {
-		t.Fatalf("the product's appliers: %v; a kind adds its line in the step that adds the kind", proposalAppliers)
+// The product carries the applier of the relay leg and no other yet: a proposal of a kind without one waits for its deadline and ends
+// failed. A kind adds its line in the step that adds the kind.
+func TestProductHasTheRelayLegApplierOnly(t *testing.T) {
+	p, _ := buildPanel(t, nil)
+	got := work(p).appliers
+	if len(got) != 1 || got[proposal.KindRelayLeg] == nil {
+		t.Fatalf("the product's appliers: %v; want the relay leg's alone", got)
 	}
 }
 

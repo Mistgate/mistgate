@@ -135,11 +135,15 @@ func (s *Server) agentHooks() bool {
 	return s.agentSNI != "" && s.cfg.AgentTLS != nil && s.cfg.AgentHandler != nil
 }
 
+func (s *Server) matchesAgentSNI(name string) bool {
+	return s.agentHooks() && ctEqual(normSNI(name), s.agentSNI)
+}
+
 // clientHello is tls.Config.GetConfigForClient of the main listener: connections for
 // the agent SNI get the fleet's configuration (its own server certificate, client
 // certificates), all others the listener's default (nil, nil).
 func (s *Server) clientHello(h *tls.ClientHelloInfo) (*tls.Config, error) {
-	if !s.agentHooks() || !ctEqual(normSNI(h.ServerName), s.agentSNI) {
+	if !s.matchesAgentSNI(h.ServerName) {
 		return nil, nil
 	}
 	return s.agentConfig(h)
@@ -160,6 +164,27 @@ func (s *Server) agentConfig(h *tls.ClientHelloInfo) (*tls.Config, error) {
 		c.NextProtos = []string{"h2", "http/1.1"}
 	}
 	return c, nil
+}
+
+func (s *Server) tunnelTLS() *tls.Config {
+	public := s.cfg.PublicTunnelTLS
+	cfg := public.Clone()
+	cfg.GetConfigForClient = func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+		if tunnelAgentHost(h.Conn) != "" && s.matchesAgentSNI(h.ServerName) && !wantsACMEChallenge(h) {
+			c, err := s.agentConfig(h)
+			if err != nil {
+				return nil, err
+			}
+			// Unlike direct TLS, enrollment here uses the public bootstrap route.
+			c.ClientAuth = tls.RequireAndVerifyClientCert
+			return c, nil
+		}
+		if public.GetConfigForClient != nil {
+			return public.GetConfigForClient(h)
+		}
+		return nil, nil
+	}
+	return cfg
 }
 
 // acmeHTTP is the handler of the port-80 listener: ACME HTTP-01 challenges for the

@@ -487,6 +487,8 @@ message SharedPort {
   repeated SharedUnknownName unknown_names = 15;
   // Why the front is not up (the bind error of the port); empty when it is.
   string bind_error = 16;
+  // The named service sent the connection back to the default route instead of serving it.
+  uint64 diverted = 17;
 }
 
 message SharedRoute {

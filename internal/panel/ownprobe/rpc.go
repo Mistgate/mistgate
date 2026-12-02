@@ -101,11 +101,12 @@ func (r rpc) Create(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 	now := s.cfg.Now().UTC()
 	row := store.OwnProbe{ID: "prb_" + hex.EncodeToString(idBytes), Name: name, City: city, Kind: kind, TokenHash: tokenHash[:],
 		TokenExpires: now.Add(probeTokenTTL), State: "pending", CreatedAt: now, CreatedBy: admin.ID}
-	command, err := BuildInstallCommand(s.cfg.PublicURL, s.cfg.ProbePrefix, token, ScriptHash())
+	publicURL := s.cfg.PublicURL()
+	command, err := BuildInstallCommand(publicURL, s.cfg.ProbePrefix, token, ScriptHash())
 	if err != nil {
 		return nil, fail(connect.CodeFailedPrecondition, "public HTTPS URL is required to build an install command")
 	}
-	serverCommand, err := BuildServerInstallCommand(s.cfg.PublicURL, s.cfg.ProbePrefix, token, ScriptHash())
+	serverCommand, err := BuildServerInstallCommand(publicURL, s.cfg.ProbePrefix, token, ScriptHash())
 	if err != nil {
 		return nil, fail(connect.CodeFailedPrecondition, "public HTTPS URL is required to build an install command")
 	}
@@ -117,19 +118,19 @@ func (r rpc) Create(ctx context.Context, req *connect.Request[ownprobev1.OwnProb
 	return connect.NewResponse(&ownprobev1.OwnProbeServiceCreateResponse{Probe: probeMessage(row), Token: token, Command: command, ScriptSha256: ScriptHash(), ServerCommand: serverCommand}), nil
 }
 
-// UpdateCommand gives the commands that update a probe that stands already, for a router and for a server. They are the install
-// commands without the token (the script downloaded, its sha256 checked, then `upgrade`), the same for every probe, so nothing
-// secret leaves with them beyond the panel's probe address that the install command carried too.
+// UpdateCommand gives the owner the same commands for every installed probe: download, check the hash and upgrade using the
+// current probe address without an enrollment token.
 func (r rpc) UpdateCommand(ctx context.Context, _ *connect.Request[ownprobev1.OwnProbeServiceUpdateCommandRequest]) (*connect.Response[ownprobev1.OwnProbeServiceUpdateCommandResponse], error) {
 	s := r.s
 	if _, err := auth.OwnerSession(ctx); err != nil {
 		return nil, err
 	}
-	command, err := BuildUpdateCommand(s.cfg.PublicURL, s.cfg.ProbePrefix, ScriptHash())
+	publicURL := s.cfg.PublicURL()
+	command, err := BuildUpdateCommand(publicURL, s.cfg.ProbePrefix, ScriptHash())
 	if err != nil {
 		return nil, fail(connect.CodeFailedPrecondition, "public HTTPS URL is required to build an install command")
 	}
-	serverCommand, err := BuildServerUpdateCommand(s.cfg.PublicURL, s.cfg.ProbePrefix, ScriptHash())
+	serverCommand, err := BuildServerUpdateCommand(publicURL, s.cfg.ProbePrefix, ScriptHash())
 	if err != nil {
 		return nil, fail(connect.CodeFailedPrecondition, "public HTTPS URL is required to build an install command")
 	}

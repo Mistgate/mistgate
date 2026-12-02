@@ -46,44 +46,45 @@ type SessionState struct {
 	LivenessNanos   int64     `json:"l,omitempty"`
 	HelloDeadline   time.Time `json:"h,omitzero"`
 	// LivenessDeadline keeps Go's monotonic reading on the VPS: a wall-clock step cannot close a live session.
-	LivenessDeadline      time.Time                 `json:"d,omitzero"`
-	AutoBandwidthDeadline time.Time                 `json:"b,omitzero"`
-	RetireAt              time.Time                 `json:"rt,omitzero"`
-	NextAckTick           time.Time                 `json:"a,omitzero"`
-	NextCertCheck         time.Time                 `json:"x,omitzero"`
-	EventTokens           uint8                     `json:"evt,omitempty"`
-	EventTokenAt          time.Time                 `json:"evta,omitzero"`
-	ReliableEventTokens   uint16                    `json:"revt,omitempty"`
-	ReliableEventTokenAt  time.Time                 `json:"revta,omitzero"`
-	DroppedEvents         uint64                    `json:"evd,omitempty"`
-	DroppedEventLogAt     time.Time                 `json:"evdl,omitzero"`
-	AckPending            uint64                    `json:"p,omitempty"`
-	AckSent               uint64                    `json:"s,omitempty"`
-	LastAck               time.Time                 `json:"k,omitzero"`
-	LastReject            time.Time                 `json:"r,omitzero"`
-	StatsBudgetLeftNanos  int64                     `json:"sbl,omitempty"`
-	StatsBudgetAt         time.Time                 `json:"sba,omitzero"`
-	LastSeenAt            time.Time                 `json:"v_at,omitzero"`
-	SentRevision          uint64                    `json:"q,omitempty"`
-	SentStateHash         string                    `json:"sh,omitempty"`
-	SentWithheld          []string                  `json:"wh,omitempty"`
-	SentWithheldShare     []string                  `json:"whs,omitempty"`
-	SentSettingsHash      string                    `json:"ss,omitempty"`
-	OsStatusEnabled       bool                      `json:"os_status,omitempty"`
-	DriftResent           bool                      `json:"dr,omitempty"`
-	Drift                 bool                      `json:"dt,omitempty"`
-	FullResendPending     bool                      `json:"fr,omitempty"`
-	HelloAppliedRevision  uint64                    `json:"har,omitempty"`
-	HelloAppliedStateHash string                    `json:"hah,omitempty"`
-	Preparing             bool                      `json:"prep,omitempty"`
-	PrepareDirty          bool                      `json:"pd,omitempty"`
-	PrepareRetryAt        time.Time                 `json:"pra,omitzero"`
-	Poison                *PoisonBatch              `json:"p_seq,omitempty"`
-	PeerCertSerial        string                    `json:"cs,omitempty"`
-	PeerCertNotAfter      time.Time                 `json:"ce,omitzero"`
-	Pending               map[string]PendingRequest `json:"pr,omitempty"`
-	L3                    l3MemoState               `json:"m,omitzero"`
-	Disconnected          bool                      `json:"z,omitempty"`
+	LivenessDeadline       time.Time                 `json:"d,omitzero"`
+	AutoBandwidthDeadline  time.Time                 `json:"b,omitzero"`
+	RetireAt               time.Time                 `json:"rt,omitzero"`
+	NextAckTick            time.Time                 `json:"a,omitzero"`
+	NextCertCheck          time.Time                 `json:"x,omitzero"`
+	EventTokens            uint8                     `json:"evt,omitempty"`
+	EventTokenAt           time.Time                 `json:"evta,omitzero"`
+	ReliableEventTokens    uint16                    `json:"revt,omitempty"`
+	ReliableEventTokenAt   time.Time                 `json:"revta,omitzero"`
+	DroppedEvents          uint64                    `json:"evd,omitempty"`
+	DroppedEventLogAt      time.Time                 `json:"evdl,omitzero"`
+	AckPending             uint64                    `json:"p,omitempty"`
+	AckSent                uint64                    `json:"s,omitempty"`
+	LastAck                time.Time                 `json:"k,omitzero"`
+	LastReject             time.Time                 `json:"r,omitzero"`
+	StatsBudgetLeftNanos   int64                     `json:"sbl,omitempty"`
+	StatsBudgetAt          time.Time                 `json:"sba,omitzero"`
+	LastSeenAt             time.Time                 `json:"v_at,omitzero"`
+	SentRevision           uint64                    `json:"q,omitempty"`
+	SentStateHash          string                    `json:"sh,omitempty"`
+	SentWithheld           []string                  `json:"wh,omitempty"`
+	SentWithheldShare      []string                  `json:"whs,omitempty"`
+	SentSettingsHash       string                    `json:"ss,omitempty"`
+	SentSubHostMoveReceipt string                    `json:"smr,omitempty"`
+	OsStatusEnabled        bool                      `json:"os_status,omitempty"`
+	DriftResent            bool                      `json:"dr,omitempty"`
+	Drift                  bool                      `json:"dt,omitempty"`
+	FullResendPending      bool                      `json:"fr,omitempty"`
+	HelloAppliedRevision   uint64                    `json:"har,omitempty"`
+	HelloAppliedStateHash  string                    `json:"hah,omitempty"`
+	Preparing              bool                      `json:"prep,omitempty"`
+	PrepareDirty           bool                      `json:"pd,omitempty"`
+	PrepareRetryAt         time.Time                 `json:"pra,omitzero"`
+	Poison                 *PoisonBatch              `json:"p_seq,omitempty"`
+	PeerCertSerial         string                    `json:"cs,omitempty"`
+	PeerCertNotAfter       time.Time                 `json:"ce,omitzero"`
+	Pending                map[string]PendingRequest `json:"pr,omitempty"`
+	L3                     l3MemoState               `json:"m,omitzero"`
+	Disconnected           bool                      `json:"z,omitempty"`
 	// Seal is a sealed session's keys (agentlink.SealKeys) and SealUp/SealDown the next frame number of the agent's and
 	// the panel's direction. Only the edge keeps them here (Link opens and seals); the VPS keeps them in agentlink.Link.
 	Seal     []byte `json:"sk,omitempty"`
@@ -322,7 +323,7 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	if h.NodeId != "" && h.NodeId != tr.state.NodeID {
 		c.f.log.Warn("hello names another node than the certificate", "code", "node_identity_mismatch", "cert_node", tr.state.NodeID)
 	}
-	info := helloInfo(h)
+	info := helloInfo(h, c.f.cfg.Remote == nil)
 	prev, acked, err := c.f.st.NodeHello(ctx, tr.state.NodeID, tr.state.OwnerGeneration, info, event.At)
 	if errors.Is(err, store.ErrNodeRetired) {
 		tr.Close = &SessionClose{Class: CloseFailedPrecondition, Reason: "node retired"}
@@ -376,6 +377,7 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	settings := c.f.nodeSettings(node, info.Caps)
 	tr.state.OsStatusEnabled = settings.GetOsStatus()
 	tr.state.SentSettingsHash = settingsSig(settings)
+	tr.state.SentSubHostMoveReceipt = subHostMoveReceipt(settings)
 	if autoMeasure {
 		tr.state.AutoBandwidthDeadline = event.At.Add(c.f.measureDelay)
 	}
@@ -499,8 +501,8 @@ func (c *SessionCore) agentFrame(ctx context.Context, tr *coreTransition, event 
 		deletePending(tr.state, r.RequestId)
 		tr.Effects = append(tr.Effects, SessionEffect{Kind: EffectReply, RequestID: r.RequestId, Reply: event.Frame})
 	case m.GetRenew() != nil:
-		// Link-only agents renew over the session (mTLS Renew needs a client certificate). The session keeps its
-		// old serial: its recheck ends it once the old certificate's grace is over, and the agent comes back on the new one.
+		// Link-only agents and mTLS agents behind a subscription host can renew on their session. Its old serial
+		// remains valid only during grace; then the recheck ends the session and the agent reconnects with its new cert.
 		resp, err := c.f.renewNodeCert(ctx, tr.state.NodeID, tr.state.PeerCertSerial, m.GetRenew().CsrDer)
 		var bad *badCSRError
 		switch {
@@ -626,6 +628,10 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 		c.l3Stats(ctx, tr.state, st, out.InboundIDs, now)
 		c.f.recordBridgeReports(ctx, tr.state.NodeID, st.Bridges, now)
 		c.f.recordSharedPorts(ctx, tr.state.NodeID, st.SharedPorts, now)
+		c.f.recordSubHost(tr.state.NodeID, st.GetSubHost())
+		if receipt := st.GetSubHostMoveReceipt(); seq != 0 && receipt != "" && receipt == tr.state.SentSubHostMoveReceipt {
+			c.f.recordSubHostMoveReceipt(tr.state.NodeID, tr.state.OwnerGeneration, receipt)
+		}
 		if out.OffNode > 0 || out.Clamped > 0 {
 			c.statsAdjusted(ctx, tr.state, out.OffNode, out.Clamped, now)
 		}
@@ -1388,6 +1394,7 @@ func (c *SessionCore) applyPreparedDesired(ctx context.Context, tr *coreTransiti
 	state.SentStateHash = want.hash
 	state.SentWithheld, state.SentWithheldShare = slices.Clone(want.withheld), slices.Clone(want.withheldShare)
 	state.SentSettingsHash = sig
+	state.SentSubHostMoveReceipt = subHostMoveReceipt(settings)
 	if full {
 		state.FullResendPending = false
 	}
