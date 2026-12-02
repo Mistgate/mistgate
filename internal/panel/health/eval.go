@@ -271,6 +271,9 @@ func (s *Service) evaluateLocked(ctx context.Context) {
 	s.recheckUDPPorts(ctx, now, d.recheck)
 	addPathLossyConds(now, pathLosses, func(c cond) { d.conds[c.key] = c })
 	s.addRelayDownConds(ctx, now, sn, signals.RelayLinks, active, d)
+	if s.relayLeg != nil {
+		s.relayLeg(ctx, now, sn, signals.RelayLinks, d) // after relay_down: what it superseded or held says nothing of the leg
+	}
 	if s.silent != nil {
 		s.silent(ctx, now, sn, liveByNode, active, d, portChecks)
 	} else {

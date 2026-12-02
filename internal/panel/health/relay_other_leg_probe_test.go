@@ -29,6 +29,7 @@ func otherLegEnv(t *testing.T) (*env, string) {
 	e.exec(`UPDATE node SET agent_caps = ? WHERE id = 'fi1'`, caps6)
 	e.exec(`UPDATE node SET ipv6_entry = '2001:db8::7' WHERE id = 'de1'`)
 	e.fl.otherLeg = e.storingProbe(store.RelayStage{Status: "ok"})
+	e.s.EnableRelayLegProposals(nil) // the probes are the automaton's
 	return e, id
 }
 
@@ -212,6 +213,7 @@ func TestHealthyRelayIsProbedOnlyForTheReturnToIPv4(t *testing.T) {
 		e.exec(`UPDATE node SET ipv6_entry = '2001:db8::7' WHERE id = 'de1'`)
 		e.exec(`UPDATE relay SET `+sql+` WHERE id = ?`, id)
 		e.fl.otherLeg = e.storingProbe(store.RelayStage{Status: "ok"})
+		e.s.EnableRelayLegProposals(nil)
 		return e, id
 	}
 

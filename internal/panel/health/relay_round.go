@@ -14,8 +14,6 @@ import (
 const (
 	relayTargetPrefix      = "relay:"
 	relayAutoCheckInterval = 30 * time.Minute
-	// relayOtherLegBudget bounds the probe of the other family, a leg check of its own: it never eats into the diagnosis's roundBudget.
-	relayOtherLegBudget = 45 * time.Second
 )
 
 func relayTargetID(id string) string { return relayTargetPrefix + id }
@@ -106,10 +104,10 @@ func (s *Service) roundRelay(ctx context.Context, id string) (Result, bool) {
 			monitor.AutoCheckAt = previous.Monitor.AutoCheckAt
 			monitor.AutoCheckTargetKey = previous.Monitor.AutoCheckTargetKey
 		}
-		checked = s.diagnoseRelay(ctx, link, key, &monitor, sn.legProbes[link.ID])
+		checked = s.diagnoseRelay(ctx, link, key, &monitor, sn.legProbe(link.ID))
 	} else {
 		// a healthy relay is not diagnosed; the one that may return to IPv4 still keeps IPv4 probed
-		s.probeOtherLeg(ctx, link, true, sn.legProbes[link.ID])
+		s.probeOtherLeg(ctx, link, true, sn.legProbe(link.ID))
 	}
 	if err := s.st.SetRelayMonitorCheck(ctx, link.ID, monitor); err != nil && err != store.ErrNotFound {
 		s.log.Warn("health: store relay monitor", "code", "relay_monitor_store_failed", "relay", link.ID, "err", err)
@@ -147,27 +145,11 @@ func (s *Service) relaySkip(ctx context.Context, t *target) (string, bool) {
 	return "", true
 }
 
-// probeOtherLeg probes the leg over the family the relay is not on, when the panel may move this relay (leg "auto") and wants to
-// know: its monitor failed, or it stands on IPv6 and the owner wants it back on IPv4 (leg_return); and the stored probe, none when
-// it is stale for its target (probe.ok false), is due. An IPv6 leg needs the entry's relay-forward/2, so without it nothing is sent.
-// The probe has a budget of its own and stores its result itself (Fleet.ProbeRelayOtherLeg).
+// probeOtherLeg probes the leg over the family the relay is not on where the process has the relay_leg automaton, which needs what the
+// probe finds (relay_leg_proposals.go: probeOtherLegDue); elsewhere it does nothing.
 func (s *Service) probeOtherLeg(ctx context.Context, link store.RelayLink, monitorOK bool, probe legProbe) {
-	if !link.LegAuto() || monitorOK && !(link.LegReturn && link.ActiveFamily() == store.RelayFamily6) {
-		return
-	}
-	if link.OtherFamily() == store.RelayFamily6 && !slices.Contains(link.ViaNodeCaps, agentcap.RelayForwardV6) {
-		return
-	}
-	if !probe.ok {
-		probe.other = store.RelayOtherLeg{}
-	}
-	if !probe.other.Due(s.now()) {
-		return
-	}
-	probeCtx, cancel := context.WithTimeout(ctx, relayOtherLegBudget)
-	defer cancel()
-	if _, err := s.fl.ProbeRelayOtherLeg(probeCtx, link.ID); err != nil && ctx.Err() == nil {
-		s.log.Warn("health: probe the other leg of a relay", "code", "relay_other_leg_probe_failed", "relay", link.ID, "err", err)
+	if s.otherLeg != nil {
+		s.otherLeg(ctx, link, monitorOK, probe)
 	}
 }
 
