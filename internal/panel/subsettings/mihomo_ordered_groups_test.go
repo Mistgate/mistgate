@@ -45,7 +45,8 @@ proxy-groups:
 				t.Fatal(err)
 			}
 			g := info.groups[0]
-			if !slices.Equal(g.Proxies, tc.want) || g.IncludeAll || g.IncludeAllProxies || g.IncludeAllProviders != tc.providers || !slices.Equal(g.Use, tc.use) {
+			if !slices.Equal(g.Proxies, tc.want) || g.IncludeAll || g.IncludeAllProxies ||
+				strings.Contains(out, "include-all-providers: true") != tc.providers || !slices.Equal(g.Use, tc.use) {
 				t.Fatalf("group = %+v; want members %q, include-all-providers %t, use %q", g, tc.want, tc.providers, tc.use)
 			}
 		})
@@ -66,6 +67,35 @@ proxy-groups:
 					t.Fatalf("native group gained members: %q", got)
 				}
 			}
+		}
+	})
+	t.Run("Mihomo integer provider flags", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, fields, providers string
+			members                 []string
+		}{
+			{"native", "    proxies: [DIRECT]\n", "1", []string{"DIRECT"}},
+			{"opted in", "    x-mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", "1", nil},
+			{"disabled", "    x-mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", "0", []string{"COMPATIBLE"}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				providerFlag := "    include-all-providers: " + tc.providers + "\n"
+				text := head + tc.fields + providerFlag
+				if err := CheckMihomoTemplate(text, false); err != nil {
+					t.Fatal(err)
+				}
+				out, _ := apply(t, text, MihomoOptions{}, "Zulu")
+				info, err := loadTemplate(out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := info.groups[0].Proxies; !slices.Equal(got, tc.members) {
+					t.Fatalf("members = %q, want %q", got, tc.members)
+				}
+				if !strings.Contains(out, providerFlag) {
+					t.Fatalf("provider flag changed:\n%s", out)
+				}
+			})
 		}
 	})
 	t.Run("conflicting native flags are rejected", func(t *testing.T) {
@@ -207,7 +237,7 @@ x-list: &list [{name: Pick, type: select, include-all-proxies: true}]
 			compiled: map[string]*regexp2.Regexp{".*": regexp2.MustCompile(".*", regexp2.None)},
 			deadline: time.Now().Add(-time.Second),
 		}
-		got, err := f.orderedMembers(tplGroup{Filter: ".*", Proxies: []string{"DIRECT"}}, []string{"Zulu"}, nil)
+		got, err := f.orderedMembers([]string{"DIRECT"}, []string{"Zulu"}, nil, ".*")
 		if got != nil || !errors.Is(err, errMihomoFilterBudget) {
 			t.Fatalf("members = %q, error = %v", got, err)
 		}

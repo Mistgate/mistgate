@@ -37,21 +37,21 @@ func (f *mihomoGroupFilters) match(pattern, name string) (bool, error) {
 	return matched, nil
 }
 
-func (f *mihomoGroupFilters) orderedMembers(g tplGroup, names []string, static []tplNamed) ([]string, error) {
-	members := make([]string, 0, len(g.Proxies)+len(names)+len(static))
-	members = append(members, g.Proxies...)
+func (f *mihomoGroupFilters) orderedMembers(authored, names []string, static []tplNamed, filter string) ([]string, error) {
+	members := make([]string, 0, len(authored)+len(names)+len(static))
+	members = append(members, authored...)
 	seen := make(map[string]bool, cap(members))
 	for _, name := range members {
 		seen[name] = true
 	}
-	if g.Filter != "" && f.compiled == nil {
+	if filter != "" && f.compiled == nil {
 		f.compiled = make(map[string]*regexp2.Regexp)
 		f.deadline = time.Now().Add(mihomoFilterBudget)
 	}
 	// For an empty filter the single empty expression means no matching is needed.
 	// In a nonempty filter, an empty component is a real regexp, just as in Mihomo.
-	for pattern := range strings.SplitSeq(g.Filter, "`") {
-		if g.Filter != "" && f.compiled[pattern] == nil {
+	for pattern := range strings.SplitSeq(filter, "`") {
+		if filter != "" && f.compiled[pattern] == nil {
 			if time.Until(f.deadline) <= 0 {
 				return nil, errMihomoFilterBudget
 			}
@@ -65,7 +65,7 @@ func (f *mihomoGroupFilters) orderedMembers(g tplGroup, names []string, static [
 			if seen[name] {
 				return nil
 			}
-			if g.Filter != "" {
+			if filter != "" {
 				matched, err := f.match(pattern, name)
 				if err != nil || !matched {
 					return err
@@ -85,11 +85,41 @@ func (f *mihomoGroupFilters) orderedMembers(g tplGroup, names []string, static [
 				return nil, err
 			}
 		}
-		if g.Filter != "" && time.Until(f.deadline) <= 0 {
+		if filter != "" && time.Until(f.deadline) <= 0 {
 			return nil, errMihomoFilterBudget
 		}
 	}
 	return members, nil
+}
+
+// These options are read only when Mistgate expands the group.
+type mihomoOrderedOptions struct {
+	Filter              string             `yaml:"filter"`
+	EmptyFallback       string             `yaml:"empty-fallback"`
+	IncludeAllProviders mihomoProviderFlag `yaml:"include-all-providers"`
+}
+
+type mihomoProviderFlag bool
+
+func (enabled *mihomoProviderFlag) UnmarshalYAML(n *yaml.Node) error {
+	// Mihomo's weak bool decoder accepts a YAML boolean or any integer.
+	var value any
+	if err := n.Decode(&value); err != nil {
+		return err
+	}
+	switch v := value.(type) {
+	case bool:
+		*enabled = mihomoProviderFlag(v)
+	case int:
+		*enabled = v != 0
+	case int64:
+		*enabled = v != 0
+	case uint64:
+		*enabled = v != 0
+	default:
+		return fmt.Errorf("line %d: include-all-providers must be a boolean or an integer", n.Line)
+	}
+	return nil
 }
 
 func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
@@ -100,13 +130,18 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 		if !g.OrderedProxies {
 			continue
 		}
-		members, err := filters.orderedMembers(g, names, t.proxies)
+		group := groups.Content[i]
+		var opt mihomoOrderedOptions
+		if err := group.Decode(&opt); err != nil {
+			return mihomoYAMLDiagnostic{err: err, prefix: fmt.Sprintf("proxy-groups[%d]: ", i)}
+		}
+		members, err := filters.orderedMembers(g.Proxies, names, t.proxies, opt.Filter)
 		if err != nil {
 			return fmt.Errorf("proxy-groups[%d]: %w", i, err)
 		}
 		if len(members) == 0 {
 			count := len(g.Use)
-			if g.IncludeAllProviders {
+			if opt.IncludeAllProviders {
 				if providerCount < 0 {
 					var providers map[string]yaml.Node
 					if v, _ := rootValue(t.root, "proxy-providers"); v != nil {
@@ -119,7 +154,7 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 				count = providerCount
 			}
 			if count == 0 {
-				fallback := g.EmptyFallback
+				fallback := opt.EmptyFallback
 				if fallback == "" {
 					fallback = "COMPATIBLE"
 				}
@@ -127,7 +162,6 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 			}
 		}
 
-		group := groups.Content[i]
 		old, index := rootValue(group, "proxies")
 		if group.Kind == yaml.AliasNode || group.Anchor != "" || old != nil && hasYAMLAnchor(old) {
 			// Keep original anchor definitions inline and before their readers. A

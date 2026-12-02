@@ -22,6 +22,7 @@ func TestMihomoCoreAcceptsTemplates(t *testing.T) {
 		{"router without Auto", strings.Replace(router, "proxies: [Auto, DIRECT] # the panel's Auto group", "proxies: [DIRECT]", 1), func(p *mihomoProfile) { p.autoSelect = false }},
 		{"pc with its own dns and a filter that matches nothing", pc, nil},
 		{"a native include-all-proxies group", "proxy-groups:\n  - name: Proxy\n    type: select\n    include-all-proxies: true\nrules:\n  - MATCH,Proxy\n", nil},
+		{"a native integer provider flag", "proxy-groups:\n  - name: Proxy\n    type: select\n    include-all-providers: 1\n    proxies: [DIRECT]\nrules:\n  - MATCH,Proxy\n", nil},
 		{"a template of one key", "mixed-port: 7890\n", nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {

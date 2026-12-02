@@ -254,16 +254,13 @@ type tplNamed struct {
 }
 
 type tplGroup struct {
-	Name                string   `yaml:"name"`
-	Type                string   `yaml:"type"`
-	Proxies             []string `yaml:"proxies"`
-	Use                 []string `yaml:"use"`
-	Filter              string   `yaml:"filter"`
-	IncludeAllProxies   bool     `yaml:"include-all-proxies"`
-	IncludeAllProviders bool     `yaml:"include-all-providers"`
-	IncludeAll          bool     `yaml:"include-all"`
-	EmptyFallback       string   `yaml:"empty-fallback"`
-	OrderedProxies      bool     `yaml:"x-mistgate-ordered-proxies"`
+	Name              string   `yaml:"name"`
+	Type              string   `yaml:"type"`
+	Proxies           []string `yaml:"proxies"`
+	Use               []string `yaml:"use"`
+	IncludeAllProxies bool     `yaml:"include-all-proxies"`
+	IncludeAll        bool     `yaml:"include-all"`
+	OrderedProxies    bool     `yaml:"x-mistgate-ordered-proxies"`
 }
 
 // tplInfo is a template read for the keys the panel works on.
