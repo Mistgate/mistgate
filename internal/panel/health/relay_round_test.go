@@ -393,7 +393,7 @@ func TestPassingReverseRoundChecksThePathWithoutRequiringADirectLeg(t *testing.T
 		return c, e.st.SetRelayCheck(ctx, id, c)
 	}
 	m := store.RelayMonitorCheck{OK: true, AtUnix: e.clock.Now().Unix()}
-	if !e.s.diagnoseRelay(e.ctx, l, "target", &m) {
+	if !e.s.diagnoseRelay(e.ctx, l, "target", &m, nil) {
 		t.Fatal("no recheck")
 	}
 	l, err = e.st.RelayLink(e.ctx, id)

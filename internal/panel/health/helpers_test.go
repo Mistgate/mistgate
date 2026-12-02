@@ -64,7 +64,10 @@ type fakeFleet struct {
 	relayCheck func(ctx context.Context, relayID string, stages ...string) (store.RelayCheck, error)
 	relayCalls []string
 	// relayStages is the stages each of those calls named (none = the default pair).
-	relayStages  [][]string
+	relayStages [][]string
+	// otherLeg answers ProbeRelayOtherLeg (nil: a pass that stores nothing); otherCalls are the relays probed, in order.
+	otherLeg     func(ctx context.Context, relayID string) (store.RelayOtherLeg, error)
+	otherCalls   []string
 	online       map[string]int
 	stateChanged atomic.Int32
 }
@@ -164,6 +167,17 @@ func (f *fakeFleet) CheckRelay(ctx context.Context, relayID string, stages ...st
 		return store.RelayCheck{}, nil
 	}
 	return check(ctx, relayID, stages...)
+}
+
+func (f *fakeFleet) ProbeRelayOtherLeg(ctx context.Context, relayID string) (store.RelayOtherLeg, error) {
+	f.mu.Lock()
+	f.otherCalls = append(f.otherCalls, relayID)
+	probe := f.otherLeg
+	f.mu.Unlock()
+	if probe == nil {
+		return store.RelayOtherLeg{}, nil
+	}
+	return probe(ctx, relayID)
 }
 
 var errTooOld = errString("agent too old")

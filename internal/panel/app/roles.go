@@ -88,6 +88,7 @@ func Build(c Config) (*Panel, error) {
 	k.newTasksService()
 	k.hl.EnableSilentPorts()          // this process evaluates alerts
 	k.proposals = k.newProposalWork() // and carries out the panel's proposals
+	k.hl.EnableRelayLegProposals(proposalNotify(k.tg))
 	c = k.c
 	parts := k.base.newSubParts(true)
 	parts.cfg.ClientDebug = k.base.clientDebug(k.tg) // the VPS edition only; the edge edition and the Workers take no logs
@@ -193,6 +194,7 @@ func BuildJobs(c Config) (*Panel, error) {
 	}
 	k.hl.EnableSilentPorts()          // the evaluator's cron tick runs here
 	k.proposals = k.newProposalWork() // and so does the executor of the panel's proposals
+	k.hl.EnableRelayLegProposals(proposalNotify(k.tg))
 	p := k.panel()
 	p.proposals = k.proposals
 	return p, nil

@@ -30,7 +30,7 @@ func proposalTools() []toolDef {
 		readTool("proposals_list", ProfileReadonly, procs(proposalv1connect.ProposalServiceListProposalsProcedure, adminv1connect.NodeServiceListNodesProcedure),
 			"What the panel proposes to change on its own and how those proposals ended, newest first: a silent port moved to another one, another REALITY target, another relay leg. "+
 				"Per proposal: kind, state (awaiting, applying, applied, rejected, stale, failed), the node and the server it is about, why (reason and the evidence), "+
-				"what changes (from and to only for ports; empty for the others), what happens to people (facts), who made it (by_panel: the panel did, in automatic mode), "+
+				"what changes (from and to for ports, and for a relay leg the words ipv4 and ipv6; empty for the others), what happens to people (facts), who made it (by_panel: the panel did, in automatic mode), "+
 				"times, how it ended (outcome code and params), when it may be proposed again after a rejection, and whether it can still be undone. "+
 				"open_only lists what still waits or is being made; awaiting is how many wait for the owner. "+
 				"The owner accepts or declines in the admin panel; no tool decides a proposal.",

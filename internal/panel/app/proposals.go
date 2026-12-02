@@ -15,10 +15,16 @@ import (
 // automatons that make proposals (one per kind) call proposal.Run from the evaluator of their own; this file is the executor and
 // the way the owner is told.
 
-// proposalAppliers is the applier of each kind of proposal. It is empty on purpose: a kind adds its line in the step that adds the
-// kind (the port move, the REALITY target, the relay leg), together with its automaton and a proposaltest.ApplierContract test.
-// A proposal of a kind without one stays applying until proposal.ApplyDeadline and ends as failed.
-var proposalAppliers = map[string]proposal.Applier{}
+// appliers is the applier of each kind of proposal: a kind adds its line in the step that adds the kind (the port move, the
+// REALITY target, the relay leg), together with its automaton and a proposaltest.ApplierContract test. A proposal of a kind without
+// one stays applying until proposal.ApplyDeadline and ends as failed.
+func (k *core) appliers() map[string]proposal.Applier {
+	return map[string]proposal.Applier{
+		proposal.KindRelayLeg: relayLegApplier(k.st, k.fl.StateChanged, func(ctx context.Context, id string) (store.RelayCheck, error) {
+			return k.fl.CheckRelay(ctx, id, store.RelayStageLeg, store.RelayStagePath)
+		}),
+	}
+}
 
 const (
 	proposalEvery    = 15 * time.Second // the VPS executor's tick; an accepted proposal wakes it at once
@@ -39,7 +45,7 @@ type proposalWork struct {
 
 // newProposalWork builds the executor. Only Build and BuildJobs call it, so the other Workers carry none of it.
 func (k *core) newProposalWork() *proposalWork {
-	w := &proposalWork{st: k.st, log: k.log, appliers: proposalAppliers, notify: proposalNotify(k.tg), kick: make(chan struct{}, 1)}
+	w := &proposalWork{st: k.st, log: k.log, appliers: k.appliers(), notify: proposalNotify(k.tg), kick: make(chan struct{}, 1)}
 	if k.edge {
 		w.lease = EdgeRoundLease(k.st, k.log)
 	}

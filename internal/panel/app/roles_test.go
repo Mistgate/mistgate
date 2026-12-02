@@ -361,3 +361,24 @@ func TestVPSEnrollmentWhileReturningFromSubscriptionHost(t *testing.T) {
 		})
 	}
 }
+
+// The relay_leg automaton is code of the roles that run the evaluator: the whole panel and the jobs Worker. The admin, the link, the
+// public and the provisioning Workers never evaluate and must not link it.
+func TestRelayLegAutomatonIsOnlyInTheRolesThatEvaluate(t *testing.T) {
+	r, _ := buildEdgeRoles(t)
+	for name, tc := range map[string]struct {
+		p    *Panel
+		want bool
+	}{"Build": {r.whole, true}, "BuildJobs": {r.jobs, true}, "BuildAdmin": {r.admin, false}, "BuildLink": {r.link, false},
+		"BuildPublic": {r.public, false}, "BuildProvision": {r.provision, false}} {
+		if tc.p.Health == nil {
+			if tc.want {
+				t.Errorf("%s has no health service", name)
+			}
+			continue
+		}
+		if got := tc.p.Health.RelayLegProposals(); got != tc.want {
+			t.Errorf("%s: relay leg automaton on = %v, want %v", name, got, tc.want)
+		}
+	}
+}

@@ -110,7 +110,7 @@ func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Rela
 		ViaNodeId: l.ViaNodeID, ViaNodeName: l.ViaNodeName, Network: l.Network, Port: uint32(l.Port),
 		Enabled: l.Enabled, State: inboundStates[l.State], LastError: l.LastError, ToIp: l.ToIP, ExitLive: l.Live(),
 		AgentSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForward), CreatedUnix: l.CreatedAt.Unix(),
-		Check: s.relayCheckOf(ctx, l), Leg: l.Leg, ActiveLeg: l.ActiveFamily(),
+		Check: s.relayCheckOf(ctx, l), Leg: l.Leg, ActiveLeg: l.ActiveFamily(), LegReturn: l.LegReturn,
 		Ipv6LegSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForwardV6),
 	}
 	if !l.AppliedAt.IsZero() {
@@ -276,7 +276,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 		port = free[0]
 	}
-	r := store.Relay{ID: store.NewID("rly_"), InboundID: f.Inbound.ID, ViaNodeID: entry.ID, Network: network, Port: port, Leg: leg}
+	r := store.Relay{ID: store.NewID("rly_"), InboundID: f.Inbound.ID, ViaNodeID: entry.ID, Network: network, Port: port, Leg: leg, LegReturn: m.LegReturn}
 	r.Mode = mode
 	if mode == store.RelayModeReverse {
 		candidate := store.RelayLink{Relay: r, ViaNodeCaps: entry.AgentCaps, ExitNodeCaps: f.Node.AgentCaps}
@@ -310,7 +310,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 	}
 	s.audit(ctx, actor(ctx), "relay.create", map[string]any{"relay": r.ID, "via": entry.Name, "exit": f.Node.Name,
-		"inbound": f.Inbound.ID, "network": network, "port": port, "leg": leg})
+		"inbound": f.Inbound.ID, "network": network, "port": port, "leg": leg, "leg_return": m.LegReturn})
 	link, err := s.st.RelayLink(ctx, r.ID)
 	if err != nil {
 		return nil, s.internal("read relay", err)
@@ -388,6 +388,10 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			params["leg"] = *m.Leg
 		}
 	}
+	if m.LegReturn != nil && *m.LegReturn != link.LegReturn {
+		patch.LegReturn = m.LegReturn
+		params["leg_return"] = *m.LegReturn
+	}
 	port := link.Port
 	if m.Port != nil && uint16(*m.Port) != port {
 		port = uint16(*m.Port)
@@ -447,7 +451,7 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			return nil, err
 		}
 	}
-	if patch.Enabled == nil && patch.Port == nil && patch.Mode == nil && patch.Leg == nil {
+	if patch.Enabled == nil && patch.Port == nil && patch.Mode == nil && patch.Leg == nil && patch.LegReturn == nil {
 		return connect.NewResponse(&adminv1.UpdateRelayResponse{Relay: s.relayMsg(ctx, link)}), nil
 	}
 

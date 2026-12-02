@@ -104,7 +104,10 @@ func (s *Service) roundRelay(ctx context.Context, id string) (Result, bool) {
 			monitor.AutoCheckAt = previous.Monitor.AutoCheckAt
 			monitor.AutoCheckTargetKey = previous.Monitor.AutoCheckTargetKey
 		}
-		checked = s.diagnoseRelay(ctx, link, key, &monitor)
+		checked = s.diagnoseRelay(ctx, link, key, &monitor, sn.legProbe(link.ID))
+	} else {
+		// a healthy relay is not diagnosed; the one that may return to IPv4 still keeps IPv4 probed
+		s.probeOtherLeg(ctx, link, true, sn.legProbe(link.ID))
 	}
 	if err := s.st.SetRelayMonitorCheck(ctx, link.ID, monitor); err != nil && err != store.ErrNotFound {
 		s.log.Warn("health: store relay monitor", "code", "relay_monitor_store_failed", "relay", link.ID, "err", err)
@@ -142,7 +145,15 @@ func (s *Service) relaySkip(ctx context.Context, t *target) (string, bool) {
 	return "", true
 }
 
-func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, targetKey string, monitor *store.RelayMonitorCheck) bool {
+// probeOtherLeg probes the leg over the family the relay is not on where the process has the relay_leg automaton, which needs what the
+// probe finds (relay_leg_proposals.go: probeOtherLegDue); elsewhere it does nothing.
+func (s *Service) probeOtherLeg(ctx context.Context, link store.RelayLink, monitorOK bool, probe legProbe) {
+	if s.otherLeg != nil {
+		s.otherLeg(ctx, link, monitorOK, probe)
+	}
+}
+
+func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, targetKey string, monitor *store.RelayMonitorCheck, probe legProbe) bool {
 	id := link.ID
 	now := s.now()
 	due := monitor.AutoCheckTargetKey != targetKey || monitor.AutoCheckAt == 0 ||
@@ -155,6 +166,7 @@ func (s *Service) diagnoseRelay(ctx context.Context, link store.RelayLink, targe
 		s.log.Warn("health: reserve relay diagnosis", "code", "relay_diagnosis_reserve_failed", "relay", id, "err", err)
 		return false
 	}
+	defer s.probeOtherLeg(ctx, link, monitor.OK, probe)
 	checkCtx, cancel := context.WithTimeout(ctx, roundBudget)
 	defer cancel()
 	var stages []string

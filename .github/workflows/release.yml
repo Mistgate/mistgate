@@ -182,6 +182,9 @@ jobs:
   publish:
     needs: [node, panel, edge]
     runs-on: ubuntu-24.04
+    # Shows every release draft on the repository's Deployments page. The environment holds no secrets and no
+    # approval rule; the key still never goes to Actions.
+    environment: release
     permissions:
       contents: write
     steps:
