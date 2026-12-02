@@ -683,7 +683,7 @@ describe("the pieces the form says early", () => {
   it("starts a new template with a group in panel order, and Auto only while the panel adds it", () => {
     expect(starterTemplate(true)).toContain("proxies: [Auto, DIRECT]");
     expect(starterTemplate(false)).toContain("proxies: [DIRECT]");
-    expect(starterTemplate(false)).toMatch(/^    x-mistgate-ordered-proxies: true$/m);
+    expect(starterTemplate(false)).toMatch(/^    mistgate-ordered-proxies: true$/m);
   });
   it("ships an inert group example that can be enabled for an assigned group", () => {
     const starter = starterTemplate(true);

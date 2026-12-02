@@ -260,7 +260,7 @@ type tplGroup struct {
 	Use               []string `yaml:"use"`
 	IncludeAllProxies bool     `yaml:"include-all-proxies"`
 	IncludeAll        bool     `yaml:"include-all"`
-	OrderedProxies    bool     `yaml:"x-mistgate-ordered-proxies"`
+	OrderedProxies    bool     `yaml:"mistgate-ordered-proxies"`
 }
 
 // tplInfo is a template read for the keys the panel works on.

@@ -747,7 +747,7 @@ export function textKey(s: string): string {
 /** The text a new template starts with: one select group over every server of the person (and Auto while the panel adds it). */
 export const starterTemplate = (auto: boolean): string =>
   [
-    "# Use x-mistgate-ordered-proxies: true to include each person's servers in panel order.",
+    "# Use mistgate-ordered-proxies: true to include each person's servers in panel order.",
     "# Mistgate puts explicit group members first, then the person's servers, then template proxies.",
     "# This flag is only for templates; don't combine it with include-all-proxies or include-all.",
     "mixed-port: 7890",
@@ -762,7 +762,7 @@ export const starterTemplate = (auto: boolean): string =>
     "proxy-groups:",
     "  - name: Proxy",
     "    type: select",
-    "    x-mistgate-ordered-proxies: true",
+    "    mistgate-ordered-proxies: true",
     `    proxies: [${auto ? "Auto, " : ""}DIRECT]`,
     "rules:",
     "  - MATCH,Proxy",

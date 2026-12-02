@@ -27,12 +27,12 @@ proxy-groups:
 		providers    bool
 		use          []string
 	}{
-		{"explicit and unique final names", "    proxies: [Static, DIRECT]\n    x-mistgate-ordered-proxies: true\n", []string{"Static", "DIRECT", "Zulu", "Static ·", "Alpha", "Zulu ·", "Another"}, false, nil},
-		{"ordered overlapping expressions with lookahead", "    proxies: [DIRECT]\n    x-mistgate-ordered-proxies: true\n    filter: '^Z(?=ulu ·$)`^[AZ]`.*'\n", []string{"DIRECT", "Zulu ·", "Zulu", "Alpha", "Another", "Static ·", "Static"}, false, nil},
-		{"empty with reject", "    x-mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n    empty-fallback: REJECT\n", []string{"REJECT"}, false, nil},
-		{"empty by default", "    x-mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", []string{"COMPATIBLE"}, false, nil},
-		{"empty locals with explicit provider", "    x-mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n    use: [Example]\n", nil, false, []string{"Example"}},
-		{"include all providers without locals", "    x-mistgate-ordered-proxies: true\n    include-all-providers: true\n    filter: '^Nothing$'\n", nil, true, nil},
+		{"explicit and unique final names", "    proxies: [Static, DIRECT]\n    mistgate-ordered-proxies: true\n", []string{"Static", "DIRECT", "Zulu", "Static ·", "Alpha", "Zulu ·", "Another"}, false, nil},
+		{"ordered overlapping expressions with lookahead", "    proxies: [DIRECT]\n    mistgate-ordered-proxies: true\n    filter: '^Z(?=ulu ·$)`^[AZ]`.*'\n", []string{"DIRECT", "Zulu ·", "Zulu", "Alpha", "Another", "Static ·", "Static"}, false, nil},
+		{"empty with reject", "    mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n    empty-fallback: REJECT\n", []string{"REJECT"}, false, nil},
+		{"empty by default", "    mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", []string{"COMPATIBLE"}, false, nil},
+		{"empty locals with explicit provider", "    mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n    use: [Example]\n", nil, false, []string{"Example"}},
+		{"include all providers without locals", "    mistgate-ordered-proxies: true\n    include-all-providers: true\n    filter: '^Nothing$'\n", nil, true, nil},
 		{"provider only", "    use: [Example]\n", nil, false, []string{"Example"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -54,7 +54,7 @@ proxy-groups:
 	t.Run("native flags are not expanded", func(t *testing.T) {
 		for _, native := range []string{"include-all-proxies", "include-all"} {
 			base := head + "    proxies: [DIRECT]\n    " + native + ": true\n"
-			for _, suffix := range []string{"", "    x-mistgate-ordered-proxies: false\n"} {
+			for _, suffix := range []string{"", "    mistgate-ordered-proxies: false\n"} {
 				out, _ := apply(t, base+suffix, MihomoOptions{}, "Zulu", "Alpha")
 				if !strings.Contains(out, native+": true") || strings.Contains(out, mihomoOrderedProxiesKey) {
 					t.Fatalf("native group flags changed:\n%s", out)
@@ -75,8 +75,8 @@ proxy-groups:
 			members                 []string
 		}{
 			{"native", "    proxies: [DIRECT]\n", "1", []string{"DIRECT"}},
-			{"opted in", "    x-mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", "1", nil},
-			{"disabled", "    x-mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", "0", []string{"COMPATIBLE"}},
+			{"opted in", "    mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", "1", nil},
+			{"disabled", "    mistgate-ordered-proxies: true\n    filter: '^Nothing$'\n", "0", []string{"COMPATIBLE"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				providerFlag := "    include-all-providers: " + tc.providers + "\n"
@@ -100,14 +100,14 @@ proxy-groups:
 	})
 	t.Run("conflicting native flags are rejected", func(t *testing.T) {
 		for _, flag := range []string{"include-all-proxies", "include-all"} {
-			text := head + "    x-mistgate-ordered-proxies: true\n    " + flag + ": true\n"
+			text := head + "    mistgate-ordered-proxies: true\n    " + flag + ": true\n"
 			if err := CheckMihomoTemplate(text, false); err == nil || !strings.Contains(err.Error(), "cannot be enabled with") {
 				t.Fatalf("%s: save validation error = %v", flag, err)
 			}
 		}
 	})
 	t.Run("ordered proxies suppress the no-servers warning", func(t *testing.T) {
-		if got := MihomoTemplateWarnings(head+"    x-mistgate-ordered-proxies: true\n", false); len(got) != 0 {
+		if got := MihomoTemplateWarnings(head+"    mistgate-ordered-proxies: true\n", false); len(got) != 0 {
 			t.Fatalf("warnings = %+v", got)
 		}
 	})
@@ -115,7 +115,7 @@ proxy-groups:
 		out, _ := apply(t, `proxy-groups:
   - name: Pick
     type: select
-    x-mistgate-ordered-proxies: true
+    mistgate-ordered-proxies: true
     include-all-providers: true
     use: [Ignored]
     filter: '^Nothing$'
@@ -131,7 +131,7 @@ proxy-groups:
 	t.Run("aliases and inherited flags stay local", func(t *testing.T) {
 		const text = `x-default: &default
   type: select
-  x-mistgate-ordered-proxies: true
+  mistgate-ordered-proxies: true
   proxies: &shared [DIRECT] # shared list
 x-group: &aliased
   <<: *default
@@ -141,7 +141,7 @@ proxy-groups:
   - &original
     <<: *default
     name: Changed
-    x-mistgate-ordered-proxies: &flag true
+    mistgate-ordered-proxies: &flag true
     proxies: &list
       - &member REJECT # anchored member
   - name: Outside
@@ -149,7 +149,7 @@ proxy-groups:
     proxies: *list
   - name: Inherited
     <<: *default
-    x-mistgate-ordered-proxies: false
+    mistgate-ordered-proxies: false
 x-copy: *original
 x-flag: *flag
 x-flag-copy: *flag
@@ -191,7 +191,7 @@ x-member: *member
 	t.Run("alias keys at the root and inside a group", func(t *testing.T) {
 		const text = `x-groups-key: &groups-key proxy-groups
 x-proxies-key: &proxies-key proxies
-x-include-key: &include-key x-mistgate-ordered-proxies
+x-include-key: &include-key mistgate-ordered-proxies
 *groups-key:
   - name: Pick
     type: select
@@ -223,7 +223,7 @@ x-list: &list [{name: Pick, type: select, include-all-proxies: true}]
 		}
 	})
 	t.Run("invalid expression is rejected without its text", func(t *testing.T) {
-		const text = head + "    x-mistgate-ordered-proxies: true\n    filter: '.*`(private-pattern'\n"
+		const text = head + "    mistgate-ordered-proxies: true\n    filter: '.*`(private-pattern'\n"
 		out, err := ApplyMihomoTemplate(text, []MihomoServer{serverNode(t, "private-node")}, MihomoOptions{})
 		if len(out) != 0 || err == nil || !strings.Contains(err.Error(), "invalid filter") || strings.Contains(err.Error(), "private-") {
 			t.Fatalf("output = %q, error = %v", out, err)

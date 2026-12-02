@@ -113,7 +113,7 @@ func TestPreviewMihomoTemplate(t *testing.T) {
 
 func TestPreviewMihomoShowsEmojiInNames(t *testing.T) {
 	r := newTemplateRig(t, nil)
-	const draft = "mode: rule\nproxy-groups:\n  - name: 🌍 VPN\n    type: select\n    x-mistgate-ordered-proxies: true\nrules:\n  - MATCH,🌍 VPN\n"
+	const draft = "mode: rule\nproxy-groups:\n  - name: 🌍 VPN\n    type: select\n    mistgate-ordered-proxies: true\nrules:\n  - MATCH,🌍 VPN\n"
 	r.save(t, func(s *adminv1.SubscriptionSettings) { s.ServerNameTemplate = "🇫🇮 {profile}" }, routerTemplate(r, r.group2))
 	alice, _ := r.newUser("alice", nil)
 	resp, err := r.preview(t, r.previewService(t, plainPreset), alice, draft, r.group2)

@@ -10,7 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const mihomoOrderedProxiesKey = "x-mistgate-ordered-proxies"
+const mihomoOrderedProxiesKey = "mistgate-ordered-proxies"
 
 const mihomoFilterBudget = 250 * time.Millisecond
 

@@ -302,7 +302,7 @@ dns:
 proxy-groups:
   - name: Proxy
     type: select
-    x-mistgate-ordered-proxies: true
+    mistgate-ordered-proxies: true
     proxies:
       - DIRECT
 # @mistgate-if [%[2]q]
@@ -371,7 +371,7 @@ rules:
 				if got := proxyGroup["proxies"]; !reflect.DeepEqual(got, wantMembers) {
 					t.Errorf("Proxy members = %v, want %v", got, wantMembers)
 				}
-				for _, key := range []string{"x-mistgate-ordered-proxies", "include-all-proxies", "include-all", "include-all-providers"} {
+				for _, key := range []string{"mistgate-ordered-proxies", "include-all-proxies", "include-all", "include-all-providers"} {
 					if v, present := proxyGroup[key]; present {
 						t.Errorf("rendered Proxy group has unexpected %s: %v", key, v)
 					}

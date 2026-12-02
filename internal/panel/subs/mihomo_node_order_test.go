@@ -179,7 +179,7 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 proxy-groups:
   - name: Work
     type: select
-    x-mistgate-ordered-proxies: true
+    mistgate-ordered-proxies: true
     proxies: [authored-z, DIRECT]
 rules:
   - MATCH,Work

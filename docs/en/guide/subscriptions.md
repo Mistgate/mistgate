@@ -334,12 +334,12 @@ The panel names the person's servers by the [server name template](#names-texts)
 
 Do not write a person's server name in a group: the servers differ from person to person, and a name a person does not have makes Mihomo refuse the whole file. The save refuses it too. You can refer to `Auto` for speed-based selection over the person's servers when the panel adds that group.
 
-To use panel order, set `x-mistgate-ordered-proxies: true` on each proxy group you want to change. New templates start with this flag in their `Proxy` group. When rendering a subscription or preview, Mistgate keeps the entries already listed in the group's `proxies`, then appends the person's matching servers in panel order, then matching proxies declared in the template in declaration order, without adding names already present. Mistgate leaves the flag in the saved template but removes it from the rendered YAML. If no members match and the group has neither explicit members nor providers, the panel uses `empty-fallback`, or `COMPATIBLE` if it is not set.
+To use panel order, set `mistgate-ordered-proxies: true` on each proxy group you want to change. New templates start with this flag in their `Proxy` group. When rendering a subscription or preview, Mistgate keeps the entries already listed in the group's `proxies`, then appends the person's matching servers in panel order, then matching proxies declared in the template in declaration order, without adding names already present. Mistgate leaves the flag in the saved template but removes it from the rendered YAML. If no members match and the group has neither explicit members nor providers, the panel uses `empty-fallback`, or `COMPATIBLE` if it is not set.
 
 Saved templates are not migrated. Without the opt-in, `include-all-proxies` and `include-all` keep their native Mihomo behavior, which sorts the automatically included local proxies by name. To switch an existing group:
 
-- Replace `include-all-proxies: true` with `x-mistgate-ordered-proxies: true`. Keep any existing `include-all-providers` or `use` as written.
-- Replace `include-all: true` with `x-mistgate-ordered-proxies: true` and `include-all-providers: true` to keep all providers. To use only selected providers in a specific order instead, leave `include-all-providers` off and list them in `use`. When all providers are enabled, Mihomo ignores `use`.
+- Replace `include-all-proxies: true` with `mistgate-ordered-proxies: true`. Keep any existing `include-all-providers` or `use` as written.
+- Replace `include-all: true` with `mistgate-ordered-proxies: true` and `include-all-providers: true` to keep all providers. To use only selected providers in a specific order instead, leave `include-all-providers` off and list them in `use`. When all providers are enabled, Mihomo ignores `use`.
 - Remove or set to `false` both native local inclusion flags, including any inherited through `<<`: the panel rejects either one set to `true` alongside the opt-in. Check the preview, save, then refresh the subscription in the app.
 
 With the opt-in, the panel applies `filter` to the final names of the proxies it adds, not to the members you listed explicitly. Providers stay dynamic in Mihomo; the panel leaves `filter`, `exclude-filter` and `exclude-type` in the output. You can use `filter: "Germany"` to match by name, not by IP or actual location. When `filter` contains multiple backtick-separated expressions, their priority takes precedence over source order: in a mixed group, Mihomo collects matches for the first expression across sources before moving to the next. A client's display sort by name or latency can differ from the order the core uses, including for `fallback`.
@@ -356,11 +356,11 @@ mode: rule
 proxy-groups:
   - name: Proxy
     type: select
-    x-mistgate-ordered-proxies: true
+    mistgate-ordered-proxies: true
     proxies: [Auto, DIRECT]   # Auto is the group the panel adds
   - name: Germany
     type: url-test
-    x-mistgate-ordered-proxies: true
+    mistgate-ordered-proxies: true
     filter: "Germany"
     url: https://www.gstatic.com/generate_204
     interval: 300
@@ -395,7 +395,7 @@ The save refuses a template, with the line in the message, when:
 - a group refers in its `proxies` to a name that is no proxy or group of the template, no core name and not `Auto` (while the panel adds that group), or in `use` to a provider you did not define;
 - the panel cannot build a profile from it with two sample servers.
 
-Other findings do not stop a save and show in the preview as **Worth a look**: no group takes the person's servers (add `x-mistgate-ordered-proxies: true` or refer to `Auto`); the template has its own `dns`; the person's DNS preset has ad, split or country rules that the template does not get; the template has its own `Auto`, so the panel adds none; a rule sends to a name that is nothing in the template; no group is chosen. The panel does not check the rest of Mihomo's keys: run the file in Mihomo for that.
+Other findings do not stop a save and show in the preview as **Worth a look**: no group takes the person's servers (add `mistgate-ordered-proxies: true` or refer to `Auto`); the template has its own `dns`; the person's DNS preset has ad, split or country rules that the template does not get; the template has its own `Auto`, so the panel adds none; a rule sends to a name that is nothing in the template; no group is chosen. The panel does not check the rest of Mihomo's keys: run the file in Mihomo for that.
 
 ### Preview
 

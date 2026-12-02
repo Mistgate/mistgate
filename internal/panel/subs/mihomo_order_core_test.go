@@ -80,13 +80,13 @@ proxy-providers:
 proxy-groups:
   - name: Auto
     type: fallback
-    x-mistgate-ordered-proxies: true
+    mistgate-ordered-proxies: true
     use: [oversecure, pasha-main]
     url: %[1]q
     expected-status: '204'
   - name: AI Auto
     type: fallback
-    x-mistgate-ordered-proxies: true
+    mistgate-ordered-proxies: true
     use: [pasha-main, oversecure]
     filter: %[2]q
     exclude-filter: '(^| )RU( |$)'
@@ -104,7 +104,7 @@ rules: ['MATCH,Auto']
 	if !used {
 		t.Fatal("the built-in profile was sent")
 	}
-	if strings.Contains(out, "x-mistgate-ordered-proxies:") || !strings.Contains(out, "include-all-proxies: true") {
+	if strings.Contains(out, "mistgate-ordered-proxies:") || !strings.Contains(out, "include-all-proxies: true") {
 		t.Fatal("rendered profile must strip Mistgate's directive and retain the native flag")
 	}
 
