@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -39,6 +40,11 @@ type Relay struct {
 	ModeChangedAt                time.Time
 	// Leg is the owner's choice of the address family of the hop between the two nodes ("auto", "ipv4" or "ipv6"; relay_leg.go).
 	Leg string
+	// ActiveLeg is the family the leg of a relay on "auto" uses now ("4" or "6"; migration 00164): only the panel's own move changes
+	// it (MoveRelayLeg). A pinned leg gives its family by itself, see ActiveFamily; the column follows it. LegReturn is the owner's
+	// option to let the panel move an "auto" relay from IPv6 back to IPv4 once IPv4 has been alive for long enough (default off).
+	ActiveLeg string
+	LegReturn bool
 }
 
 // RelayLink is a relay with what the panel knows of its two ends.
@@ -81,7 +87,7 @@ type RelayFilter struct {
 // The columns of a relay whose names the joined tables share are aliased: a batched read (D1) answers by column name.
 const relayCols = `r.id AS relay_id, r.inbound_id, r.via_node_id, r.network, r.port, r.enabled AS relay_enabled, r.state AS relay_state,
 	r.last_error, r.to_ip, r.applied_at, r.check_json, r.created_at, r.updated_at,
-	r.mode, r.active_mode, r.mode_changed_at, r.mode_reason, r.leg`
+	r.mode, r.active_mode, r.mode_changed_at, r.mode_reason, r.leg, r.active_leg, r.leg_return`
 
 const relayLinkQuery = `SELECT ` + relayCols + `,
 		x.id AS exit_node_id, x.name AS exit_node_name, x.state AS exit_node_state, i.enabled AS inbound_enabled, i.state AS inbound_state,
@@ -98,7 +104,7 @@ func scanRelay(r rowScanner, extra ...any) (Relay, error) {
 	var v Relay
 	var port, applied, created, updated, modeChanged int64
 	dest := append([]any{&v.ID, &v.InboundID, &v.ViaNodeID, &v.Network, &port, &v.Enabled, &v.State, &v.LastError, &v.ToIP, &applied,
-		&v.CheckJSON, &created, &updated, &v.Mode, &v.ActiveMode, &modeChanged, &v.ModeReason, &v.Leg}, extra...)
+		&v.CheckJSON, &created, &updated, &v.Mode, &v.ActiveMode, &modeChanged, &v.ModeReason, &v.Leg, &v.ActiveLeg, &v.LegReturn}, extra...)
 	if err := r.Scan(dest...); err != nil {
 		return Relay{}, err
 	}
@@ -205,12 +211,16 @@ func (s *Store) HasRelaysOnNode(ctx context.Context, nodeID string) (bool, error
 // and the entry must be two different nodes that are not retired. ErrRelayNodes, ErrRelayExists, ErrRelayPortTaken. The
 // two unique keys of the table make both of the last two safe against a concurrent create, on SQLite and on D1.
 func (s *Store) CreateRelay(ctx context.Context, r Relay, now time.Time) error {
+	active := RelayFamily4 // a leg pinned to IPv6 starts there; every other relay on IPv4
+	if r.Leg == RelayLegIPv6 {
+		active = RelayFamily6
+	}
 	_, err := s.batch(ctx,
 		guard(`EXISTS (SELECT 1 FROM inbound i JOIN node x ON x.id = i.node_id JOIN node e ON e.id = ?2
 			WHERE i.id = ?1 AND x.state <> 'retired' AND e.state <> 'retired' AND x.id <> e.id)`, r.InboundID, r.ViaNodeID),
-		Stmt{Query: `INSERT INTO relay (id, inbound_id, via_node_id, network, port, enabled, state, check_json, mode, leg, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 0, 'pending', '{}', COALESCE(NULLIF(?, ''), 'auto'), COALESCE(NULLIF(?, ''), 'auto'), ?, ?)`,
-			Args: []any{r.ID, r.InboundID, r.ViaNodeID, r.Network, int64(r.Port), r.Mode, r.Leg, unix(now), unix(now)}},
+		Stmt{Query: `INSERT INTO relay (id, inbound_id, via_node_id, network, port, enabled, state, check_json, mode, leg, active_leg, leg_return, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 0, 'pending', '{}', COALESCE(NULLIF(?, ''), 'auto'), COALESCE(NULLIF(?, ''), 'auto'), ?, ?, ?, ?)`,
+			Args: []any{r.ID, r.InboundID, r.ViaNodeID, r.Network, int64(r.Port), r.Mode, r.Leg, active, accBool(r.LegReturn), unix(now), unix(now)}},
 	)
 	switch {
 	case errors.Is(err, errGuard):
@@ -229,6 +239,8 @@ type RelayPatch struct {
 	Port    *uint16
 	Mode    *string // the owner's choice, one of the Relay* mode words; changes no state of the forward
 	Leg     *string // the owner's choice, one of the RelayLeg* words
+	// LegReturn is the owner's option of the automatic move back to IPv4 (Relay.LegReturn); changes no state of the forward.
+	LegReturn *bool
 }
 
 // UpdateRelay applies the patch. A change of the switch, the port or the leg's family puts the relay back to pending (the agent
@@ -245,19 +257,30 @@ func (s *Store) UpdateRelay(ctx context.Context, id string, p RelayPatch, now ti
 	if p.Mode != nil {
 		set, args = append(set, `mode = ?`), append(args, *p.Mode)
 	}
+	if p.LegReturn != nil {
+		set, args = append(set, `leg_return = ?`), append(args, accBool(*p.LegReturn))
+	}
+	// A leg on the other family is another forward, which the agent has not reported on yet. The family is read from the row as it
+	// was before the update (every expression of a SET does, on SQLite and on D1): a pinned leg gives its own, "auto" keeps the
+	// column, so switching the owner to "auto" moves nothing. The column follows the new leg (see Relay.ActiveLeg).
+	moved := ""
 	if p.Leg != nil {
-		set, args = append(set, `leg = ?`), append(args, *p.Leg)
+		word := cmp.Or(*p.Leg, RelayLegAuto)
+		oldFam := `CASE leg WHEN 'ipv6' THEN '6' WHEN 'ipv4' THEN '4' ELSE active_leg END`
+		newFam := oldFam
+		switch word {
+		case RelayLegIPv6:
+			newFam = `'6'`
+		case RelayLegIPv4:
+			newFam = `'4'`
+		}
+		set, args = append(set, `leg = ?`, `active_leg = `+newFam), append(args, word)
+		moved = `(` + oldFam + `) <> (` + newFam + `)`
 	}
 	switch {
 	case p.Enabled != nil || p.Port != nil:
 		set = append(set, `state = 'pending'`, `last_error = ''`, `to_ip = ''`, `applied_at = 0`)
-	case p.Leg != nil:
-		// A leg on the other family is another forward, which the agent has not reported on yet. Every expression of a SET reads
-		// the row as it was before the update (SQLite and D1).
-		moved := `leg = 'ipv6'` // only RelayLegIPv6 is the other family (ActiveFamily)
-		if *p.Leg == RelayLegIPv6 {
-			moved = `leg <> 'ipv6'`
-		}
+	case moved != "":
 		set = append(set, `state = CASE WHEN `+moved+` THEN 'pending' ELSE state END`,
 			`last_error = CASE WHEN `+moved+` THEN '' ELSE last_error END`,
 			`to_ip = CASE WHEN `+moved+` THEN '' ELSE to_ip END`,
@@ -274,6 +297,23 @@ func (s *Store) UpdateRelay(ctx context.Context, id string, p RelayPatch, now ti
 		return ErrNotFound
 	}
 	return nil
+}
+
+// MoveRelayLeg moves the leg of an enabled "auto" relay from the family from to the family to ("4" or "6"), in one statement: when
+// the relay is not as the caller read it (switched off, pinned by the owner or moved by someone else meanwhile) nothing moves and
+// moved is false. The forward is a new one the agent has not reported on, so the relay goes back to pending, like for the owner's
+// change of the leg (UpdateRelay).
+func (s *Store) MoveRelayLeg(ctx context.Context, id, from, to string, now time.Time) (moved bool, err error) {
+	if from == to || (to != RelayFamily4 && to != RelayFamily6) {
+		return false, nil
+	}
+	res, err := s.W.ExecContext(ctx, `UPDATE relay SET active_leg = ?, state = 'pending', last_error = '', to_ip = '', applied_at = 0, updated_at = ?
+		WHERE id = ? AND enabled = 1 AND leg = 'auto' AND active_leg = ?`, to, unix(now), id, from)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
 }
 
 // DeleteRelay removes a relay. ErrNotFound.
