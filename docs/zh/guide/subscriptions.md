@@ -332,10 +332,12 @@ tproxy-port: 1181
 
 不要在分组里写服务器名称：每个人的服务器不同，用户没有的名称会让 Mihomo 拒绝整个文件，保存时也会被拒绝。请让 Mihomo 自己取服务器：
 
-- `include-all-proxies: true` 取用户的服务器和你模板里的代理；
+- `include-all-proxies: true` 先保留分组中明确列出的成员，再按面板顺序加入用户的服务器，最后按声明顺序加入模板中的代理；
 - `filter` 和 `exclude-filter`（正则表达式）按名称筛选，例如 `filter: "Germany"`；
-- `include-all: true` 还会取你的 `proxy-providers` 里的分组；
+- `include-all: true` 还会加入 `proxy-providers` 中的提供者；使用显式的 `use` 列表时，提供者在本地代理之后按列表顺序加入；
 - `Auto` 分组是按速度选择的用户服务器。
+
+如果 `filter` 包含多个用反引号分隔的表达式，表达式的优先级高于来源顺序：在混合分组中，Mihomo 先收集所有来源中匹配第一个表达式的代理，再处理下一个表达式。
 
 下面是用虚构名称写的 `ROUTER` 分组模板：
 

@@ -22,9 +22,9 @@ import (
 // the save is the trust boundary. Names of servers are hostile input: they enter the document as yaml.Node values with a quoted
 // style, never as text.
 //
-// The panel touches three keys of the root: `proxies` (the person's servers go first), `proxy-groups` (an `Auto` group is added at
-// the end while the switch of automatic selection is on and the template has no name `Auto`) and `dns` (added only when the template
-// has none). The rest is encoded back as it was read, comments and anchors included.
+// The panel touches three keys of the root: `proxies` (the person's servers go first), `proxy-groups` (automatic local members
+// follow the person's server order, and an `Auto` group may be added) and `dns` (added only when the template has none).
+// The rest is encoded back as it was read, comments and anchors included.
 
 // Limits enforced by Validate.
 const (
@@ -245,12 +245,15 @@ type tplNamed struct {
 }
 
 type tplGroup struct {
-	Name              string   `yaml:"name"`
-	Type              string   `yaml:"type"`
-	Proxies           []string `yaml:"proxies"`
-	Use               []string `yaml:"use"`
-	IncludeAllProxies bool     `yaml:"include-all-proxies"`
-	IncludeAll        bool     `yaml:"include-all"`
+	Name                string   `yaml:"name"`
+	Type                string   `yaml:"type"`
+	Proxies             []string `yaml:"proxies"`
+	Use                 []string `yaml:"use"`
+	Filter              string   `yaml:"filter"`
+	IncludeAllProxies   bool     `yaml:"include-all-proxies"`
+	IncludeAllProviders bool     `yaml:"include-all-providers"`
+	IncludeAll          bool     `yaml:"include-all"`
+	EmptyFallback       string   `yaml:"empty-fallback"`
 }
 
 // tplInfo is a template read for the keys the panel works on.
@@ -467,8 +470,8 @@ type MihomoOptions struct {
 var ErrNoServers = errors.New("mihomo template: no servers")
 
 // ApplyMihomoTemplate puts the servers of a person into a template: they go first in `proxies` (a name the template or the core has
-// gets " ·" added, the template's names are never changed), then `Auto` and `dns` as described at the top of this file. The template
-// is read anew each call (the stored document is shared: its nodes are not modified). The result is the document to send.
+// gets " ·" added, the template's names are never changed), then expands automatic local group members and adds `Auto` and `dns`
+// as described at the top of this file. The template is read anew each call. The result is the document to send.
 //
 // ponytail: a read, a decode of the names and an encode on every request (about 6 ms of wasm CPU for a 14 KB template, 27 ms for
 // 64 KiB). If that ever costs too much: remember the nodes per template text and copy them deeply.
@@ -495,6 +498,9 @@ func ApplyMihomoTemplate(text string, servers []MihomoServer, opt MihomoOptions)
 		SetProxyName(s.Node, name)
 		names = append(names, name)
 		nodes = append(nodes, s.Node)
+	}
+	if err := expandOrderedMihomoGroups(t, names); err != nil {
+		return nil, err
 	}
 
 	// The key is added at the end of the root when the template lacks it (or has it null).

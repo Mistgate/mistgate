@@ -334,10 +334,12 @@ The panel names the person's servers by the [server name template](#names-texts)
 
 Do not write a server's name in a group: the servers differ from person to person, and a name a person does not have makes Mihomo refuse the whole file. The save refuses it too. Ask Mihomo for the servers instead:
 
-- `include-all-proxies: true` takes the person's servers and the proxies of your template;
+- `include-all-proxies: true` adds the person's servers in panel order after the group's explicit members, then template proxies in declaration order;
 - `filter` and `exclude-filter` (regular expressions) narrow them by name, for example `filter: "Germany"`;
-- `include-all: true` also takes the groups of your `proxy-providers`;
+- `include-all: true` also adds providers from `proxy-providers`; with an explicit `use` list, providers follow the local proxies in the listed order;
 - the group `Auto` is the person's servers by speed.
+
+When `filter` contains multiple backtick-separated expressions, their priority takes precedence over source order: in a mixed group Mihomo collects matches for the first expression across all sources before moving to the next.
 
 A template for the group `ROUTER`, written with made-up names:
 

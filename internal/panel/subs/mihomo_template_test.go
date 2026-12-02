@@ -357,6 +357,10 @@ rules:
 				} else if _, present := doc["proxy-providers"]; present || strings.Contains(output, "comment.example") {
 					t.Errorf("other group got the PC block:\n%s", output)
 				}
+				wantMembers = append(wantMembers, "p")
+				if tc.name == "ROUTER" {
+					wantMembers = append(wantMembers, "awg31")
+				}
 				dns, _ := doc["dns"].(map[string]any)
 				if doc["find-process-mode"] != tc.process || !reflect.DeepEqual(doc["tun"], wantTun) ||
 					!reflect.DeepEqual(dns["fake-ip-filter"], wantFilter) || !reflect.DeepEqual(doc["rules"], wantRules) {

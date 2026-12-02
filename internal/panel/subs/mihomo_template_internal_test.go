@@ -312,7 +312,7 @@ func TestMihomoTemplateDNS(t *testing.T) {
 func TestMihomoTemplateKeepsTheText(t *testing.T) {
 	out, _ := templated(t, templateText(t, "mihomo_template_router.yaml"), twoServers(t))
 	for _, want := range []string{
-		"# Router: transparent proxy for the LAN.", "x-check: &check", "<<: *check", "bind-address: \"*\"", "proxies: [Auto, DIRECT] # the panel's Auto group",
+		"# Router: transparent proxy for the LAN.", "x-check: &check", "<<: *check", "bind-address: \"*\"", "# the panel's Auto group",
 		"filter: \"(?i)de|nl\"", "- GEOIP,LAN,DIRECT,no-resolve",
 	} {
 		if !strings.Contains(out, want) {
