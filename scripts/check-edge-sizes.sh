@@ -80,7 +80,10 @@ entries=(
   # 49 MiB with the probe of a relay leg over the other address family (48.02 MiB measured, 18 KiB over 48): CheckRelay
   # with other_leg, the leg hints of ListRelayCandidates and the other-leg fields of a relay are admin calls, and the
   # fleet code that runs the probe is what they call.
-  "mistgate-edge-admin:49"
+  # 50 MiB with ordered Mihomo template groups (49.4 MiB measured): the admin Worker needs the same regexp2
+  # matching as the public Worker to validate and preview unsaved templates. The public Worker serves saved profiles;
+  # sending drafts there would add a new cross-Worker RPC for an owner-only operation.
+  "mistgate-edge-admin:50"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   "mistgate-edge-provision:35"
