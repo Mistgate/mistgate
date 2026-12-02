@@ -44,6 +44,9 @@ type Fleet interface {
 	ApplyFix(ctx context.Context, nodeID, fixID string, dryRun bool, params map[string]string) (*agentv1.CommandResult, error)
 	// CheckRelay performs the bounded leg/path diagnosis that refines the stage of a failed client-eye relay check.
 	CheckRelay(ctx context.Context, relayID string, stages ...string) (store.RelayCheck, error)
+	// ProbeRelayOtherLeg probes the leg over the address family the relay is not on and stores the result (check_json.other_leg); it
+	// changes nothing else of the relay. The caller bounds it with ctx.
+	ProbeRelayOtherLeg(ctx context.Context, relayID string) (store.RelayOtherLeg, error)
 	// OnlineByInbound counts the open sessions of every inbound of the connected nodes (the restart dialogs say how
 	// many connections drop).
 	OnlineByInbound(ctx context.Context) map[string]int
@@ -211,6 +214,15 @@ type Service struct {
 	// silent is the silent-port detector's part of a pass (silent_eval.go); nil until EnableSilentPorts. Only the roles that run
 	// the evaluator turn it on, so the admin Worker, which never does, does not link the detector's code.
 	silent func(ctx context.Context, now time.Time, sn *snapshot, live map[string]store.NodeLiveRow, active []store.HealthAlert, d *derived, portChecks []store.PortCheck)
+
+	// relayLeg is the relay_leg automaton's part of a pass (relay_leg_proposals.go); nil until EnableRelayLegProposals, for the same
+	// reason as silent.
+	relayLeg func(ctx context.Context, now time.Time, sn *snapshot, links []store.RelayLink, d *derived)
+	// otherLeg probes the other address family of a relay and legScan reads what the automaton knows of a relay for the snapshot (it
+	// reads the doctors' IPv6 facts when the snapshot has not); both are set by EnableRelayLegProposals and nil elsewhere, which keeps
+	// their code, and the fleet's probe behind it, out of the other Workers.
+	otherLeg func(ctx context.Context, link store.RelayLink, monitorOK bool, probe legProbe)
+	legScan  func(ctx context.Context, sn *snapshot, link store.RelayLink, exit *target, doctors *map[string]store.IPv6Doctor) error
 
 	fixMu     sync.Mutex
 	plans     map[string]fixPlan // plan id -> plan (ApplyFix step 1)

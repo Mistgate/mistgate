@@ -163,7 +163,31 @@ type snapshot struct {
 	byNode       map[string][]*target // in inbound id order
 	targets      map[string]*target   // by inbound id
 	relayTargets map[string]*target   // by "relay:" + relay id
+	// legs is what the relay_leg automaton needs to know of every relay on leg "auto" whose exit and entry can be told, by relay id,
+	// kept even for a relay with no target (the exit has no address on its leg): the proposals judge those too. Empty unless the
+	// process has the automaton (Service.legInfoOf).
+	legs map[string]*legInfo
 }
+
+// legProbe reads the stored probe of the relay's other family from the snapshot (nil: none, or the process has no automaton).
+func (sn *snapshot) legProbe(id string) legProbe {
+	if info := sn.legs[id]; info != nil {
+		return info.probe
+	}
+	return nil
+}
+
+// legInfo is the stored probe of the other family and the target (address:port of the exit on the leg, what the stored checks of the
+// target name) of one relay.
+type legInfo struct {
+	probe legProbe
+	to    string
+}
+
+// legProbe is RelayLink.OtherLegFor: the stored probe of the other family when it was made for the target that family has now; nil
+// when there is none or it is stale. (A pointer: a struct holding the probe would bring the compiler's equality function for it into
+// every Worker.)
+type legProbe = *store.RelayOtherLeg
 
 // snapshot returns the target list, rebuilt when it is older than SnapshotTTL. The evaluator, the scheduler and
 // the RPCs share it, so a pass costs one query per node, not one per consumer.
@@ -204,6 +228,11 @@ func (s *Service) snapshot(ctx context.Context) (*snapshot, error) {
 		}
 		if link.ActiveFamily() == store.RelayFamily6 && doctors == nil {
 			if doctors, err = s.st.IPv6Doctors(ctx); err != nil {
+				return nil, err
+			}
+		}
+		if s.legScan != nil { // the relay_leg automaton reads what it needs of the relay (also when it has no target)
+			if err = s.legScan(ctx, sn, link, exit, &doctors); err != nil {
 				return nil, err
 			}
 		}

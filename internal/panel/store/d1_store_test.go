@@ -2586,6 +2586,10 @@ func TestD1RelayLegStorage(t *testing.T) {
 	relayLegStoreProof(t, openD1Store(t))
 }
 
+func TestD1RelayActiveLegStorage(t *testing.T) {
+	relayActiveLegProof(t, openD1Store(t))
+}
+
 func TestD1RelayCountersStorage(t *testing.T) {
 	relayCounterStoreProof(t, openD1Store(t))
 }

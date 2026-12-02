@@ -29,8 +29,8 @@ type KindInfo struct {
 	Limits Limits
 }
 
-// Kinds holds the three kinds. reality_target and relay_leg have no limits and are not revertible until the step that adds their
-// automaton says otherwise; each such step fills its own line.
+// Kinds holds the three kinds. reality_target has no limits and is not revertible until the step that adds its automaton says
+// otherwise; that step fills its own line.
 var Kinds = map[string]KindInfo{
 	KindPortMove: {
 		AutoClosed: map[string]string{
@@ -43,5 +43,11 @@ var Kinds = map[string]KindInfo{
 		Limits:       Limits{Pause: 6 * time.Hour, Window: 48 * time.Hour, Max: 3},
 	},
 	KindRealityTarget: {},
-	KindRelayLeg:      {},
+	// The values are the words "ipv4" and "ipv6". A relay moves at most four times a day, an hour apart (the evidence needs the other
+	// family to pass twice, half an hour apart, so a flapping family cannot make the leg flap).
+	KindRelayLeg: {
+		PublicValues: true,
+		Revertible:   true,
+		Limits:       Limits{Pause: time.Hour, Window: 24 * time.Hour, Max: 4},
+	},
 }
