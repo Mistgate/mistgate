@@ -269,7 +269,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
               }}
             />
           )}
-          <div className="fz-bar flex flex-wrap items-center gap-3" inert={!!orderEdit}>
+          <div className="fz-bar fz-tight flex flex-wrap items-center gap-3" inert={!!orderEdit}>
             {viewOptions.length > 1 && <Segmented variant="flat" className="fz-seg" aria-label={t("fm.view")} value={view} onValueChange={setView} options={viewOptions} />}
             {view === "list" && !orderEdit && (
               <>
