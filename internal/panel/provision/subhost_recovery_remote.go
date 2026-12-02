@@ -1,3 +1,5 @@
+//go:build !js
+
 package provision
 
 // Fixed commands for the managed Linux layout. No role, path, metadata, or identity digest is put in argv;
