@@ -782,7 +782,7 @@ func (h *handler) writeMihomo(w http.ResponseWriter, r *http.Request, token stri
 	if t := subsettings.MihomoTemplateFor(set, v.GroupID); t != nil {
 		tplName, tplText = t.Name, t.Yaml
 	}
-	body, _, _, err := p.render(tplName, tplText)
+	body, _, _, err := p.render(tplName, tplText, false)
 	if err != nil {
 		h.cfg.Log.Error("mihomo profile", "code", "subscription_mihomo_render_failed", "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)

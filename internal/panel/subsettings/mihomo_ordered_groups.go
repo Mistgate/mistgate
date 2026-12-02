@@ -3,6 +3,7 @@ package subsettings
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,9 +13,19 @@ import (
 
 const mihomoOrderedProxiesKey = "mistgate-ordered-proxies"
 
-const mihomoFilterBudget = 250 * time.Millisecond
+const (
+	mihomoFilterBudget      = 250 * time.Millisecond
+	mihomoFilterClockPeriod = 5 * time.Millisecond
+	// regexp2 adds a period to the deadline and polls an approximate clock.
+	mihomoFilterClockSlack = 2*mihomoFilterClockPeriod + time.Millisecond
+)
 
-var errMihomoFilterBudget = errors.New("filter exceeded the matching time limit")
+func init() {
+	regexp2.SetTimeoutCheckPeriod(mihomoFilterClockPeriod)
+}
+
+// ErrMihomoFilterBudget is safe to return to the template editor.
+var ErrMihomoFilterBudget = errors.New("filter exceeded the matching time limit")
 
 // A filter cache belongs to one render. Regexp.MatchTimeout is mutable, so
 // these expressions cannot be shared across renders.
@@ -25,14 +36,14 @@ type mihomoGroupFilters struct {
 
 func (f *mihomoGroupFilters) match(pattern, name string) (bool, error) {
 	remaining := time.Until(f.deadline)
-	if remaining <= 0 {
-		return false, errMihomoFilterBudget
+	if remaining <= mihomoFilterClockSlack {
+		return false, ErrMihomoFilterBudget
 	}
 	re := f.compiled[pattern]
-	re.MatchTimeout = remaining
+	re.MatchTimeout = remaining - mihomoFilterClockSlack
 	matched, err := re.MatchString(name)
 	if err != nil || time.Until(f.deadline) <= 0 {
-		return false, errMihomoFilterBudget
+		return false, ErrMihomoFilterBudget
 	}
 	return matched, nil
 }
@@ -53,7 +64,7 @@ func (f *mihomoGroupFilters) orderedMembers(authored, names []string, static []t
 	for pattern := range strings.SplitSeq(filter, "`") {
 		if filter != "" && f.compiled[pattern] == nil {
 			if time.Until(f.deadline) <= 0 {
-				return nil, errMihomoFilterBudget
+				return nil, ErrMihomoFilterBudget
 			}
 			re, err := regexp2.Compile(pattern, regexp2.None)
 			if err != nil {
@@ -86,22 +97,95 @@ func (f *mihomoGroupFilters) orderedMembers(authored, names []string, static []t
 			}
 		}
 		if filter != "" && time.Until(f.deadline) <= 0 {
-			return nil, errMihomoFilterBudget
+			return nil, ErrMihomoFilterBudget
 		}
 	}
 	return members, nil
 }
 
-// These options are read only when Mistgate expands the group.
+// These options use the core's effective native keys, only for opted-in groups.
 type mihomoOrderedOptions struct {
-	Filter              string             `yaml:"filter"`
-	EmptyFallback       string             `yaml:"empty-fallback"`
-	IncludeAllProviders mihomoProviderFlag `yaml:"include-all-providers"`
+	Proxies             []string         `yaml:"proxies"`
+	Use                 []string         `yaml:"use"`
+	Filter              mihomoNativeText `yaml:"filter"`
+	EmptyFallback       mihomoNativeText `yaml:"empty-fallback"`
+	IncludeAllProxies   mihomoNativeBool `yaml:"include-all-proxies"`
+	IncludeAllProviders mihomoNativeBool `yaml:"include-all-providers"`
+	IncludeAll          mihomoNativeBool `yaml:"include-all"`
+	proxiesKey          string
 }
 
-type mihomoProviderFlag bool
+func readMihomoOrderedOptions(group *yaml.Node, index int) (*mihomoOrderedOptions, error) {
+	prefix := fmt.Sprintf("proxy-groups[%d]: ", index)
+	var raw map[string]yaml.Node
+	if err := group.Decode(&raw); err != nil {
+		return nil, mihomoYAMLDiagnostic{err: err, prefix: prefix}
+	}
+	opt := new(mihomoOrderedOptions)
+	projected := mapOf()
+	for _, key := range [...]string{"proxies", "use", "filter", "empty-fallback", "include-all-proxies", "include-all-providers", "include-all"} {
+		actual := key
+		value, ok := raw[key]
+		if !ok {
+			for alias, candidate := range raw {
+				if !strings.EqualFold(alias, key) {
+					continue
+				}
+				if ok {
+					return nil, fmt.Errorf("%sambiguous option %s; use the exact spelling", prefix, key)
+				}
+				actual, value, ok = alias, candidate, true
+			}
+		}
+		if ok {
+			if key == "proxies" {
+				opt.proxiesKey = actual
+			}
+			projected.Content = append(projected.Content, strNode(key), &value)
+		}
+	}
+	if err := projected.Decode(opt); err != nil {
+		return nil, mihomoYAMLDiagnostic{err: err, prefix: prefix}
+	}
+	return opt, nil
+}
 
-func (enabled *mihomoProviderFlag) UnmarshalYAML(n *yaml.Node) error {
+type mihomoOrderFlag bool
+
+func (enabled *mihomoOrderFlag) UnmarshalYAML(n *yaml.Node) error {
+	if n.ShortTag() != "!!bool" {
+		return fmt.Errorf("line %d: %s must be a YAML boolean", n.Line, mihomoOrderedProxiesKey)
+	}
+	return n.Decode((*bool)(enabled))
+}
+
+type mihomoNativeText string
+
+func (text *mihomoNativeText) UnmarshalYAML(n *yaml.Node) error {
+	var value any
+	if err := n.Decode(&value); err != nil {
+		return err
+	}
+	switch v := value.(type) {
+	case string:
+		*text = mihomoNativeText(v)
+	case int:
+		*text = mihomoNativeText(strconv.Itoa(v))
+	case int64:
+		*text = mihomoNativeText(strconv.FormatInt(v, 10))
+	case uint64:
+		*text = mihomoNativeText(strconv.FormatUint(v, 10))
+	case float64:
+		*text = mihomoNativeText(strconv.FormatFloat(v, 'E', -1, 64))
+	default:
+		return fmt.Errorf("line %d: expected a string or number", n.Line)
+	}
+	return nil
+}
+
+type mihomoNativeBool bool
+
+func (enabled *mihomoNativeBool) UnmarshalYAML(n *yaml.Node) error {
 	// Mihomo's weak bool decoder accepts a YAML boolean or any integer.
 	var value any
 	if err := n.Decode(&value); err != nil {
@@ -109,7 +193,7 @@ func (enabled *mihomoProviderFlag) UnmarshalYAML(n *yaml.Node) error {
 	}
 	switch v := value.(type) {
 	case bool:
-		*enabled = mihomoProviderFlag(v)
+		*enabled = mihomoNativeBool(v)
 	case int:
 		*enabled = v != 0
 	case int64:
@@ -117,7 +201,7 @@ func (enabled *mihomoProviderFlag) UnmarshalYAML(n *yaml.Node) error {
 	case uint64:
 		*enabled = v != 0
 	default:
-		return fmt.Errorf("line %d: include-all-providers must be a boolean or an integer", n.Line)
+		return fmt.Errorf("line %d: expected a boolean or integer", n.Line)
 	}
 	return nil
 }
@@ -125,36 +209,24 @@ func (enabled *mihomoProviderFlag) UnmarshalYAML(n *yaml.Node) error {
 func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 	groups, _ := rootValue(t.root, "proxy-groups")
 	var filters mihomoGroupFilters
-	providerCount := -1
+	// Provider keys were read when the opted-in groups were validated.
 	for i, g := range t.groups {
-		if !g.OrderedProxies {
+		if g.order == nil {
 			continue
 		}
 		group := groups.Content[i]
-		var opt mihomoOrderedOptions
-		if err := group.Decode(&opt); err != nil {
-			return mihomoYAMLDiagnostic{err: err, prefix: fmt.Sprintf("proxy-groups[%d]: ", i)}
-		}
-		members, err := filters.orderedMembers(g.Proxies, names, t.proxies, opt.Filter)
+		opt := g.order
+		members, err := filters.orderedMembers(g.Proxies, names, t.proxies, string(opt.Filter))
 		if err != nil {
 			return fmt.Errorf("proxy-groups[%d]: %w", i, err)
 		}
 		if len(members) == 0 {
 			count := len(g.Use)
 			if opt.IncludeAllProviders {
-				if providerCount < 0 {
-					var providers map[string]yaml.Node
-					if v, _ := rootValue(t.root, "proxy-providers"); v != nil {
-						if err := v.Decode(&providers); err != nil {
-							return mihomoYAMLDiagnostic{err: err, prefix: "proxy-providers: "}
-						}
-					}
-					providerCount = len(providers)
-				}
-				count = providerCount
+				count = len(t.providers)
 			}
 			if count == 0 {
-				fallback := opt.EmptyFallback
+				fallback := string(opt.EmptyFallback)
 				if fallback == "" {
 					fallback = "COMPATIBLE"
 				}
@@ -162,7 +234,7 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 			}
 		}
 
-		old, index := rootValue(group, "proxies")
+		old, index := rootValue(group, opt.proxiesKey)
 		if group.Kind == yaml.AliasNode || group.Anchor != "" || old != nil && hasYAMLAnchor(old) {
 			// Keep original anchor definitions inline and before their readers. A
 			// local merge overlay changes this group without changing what any alias sees.
@@ -183,6 +255,60 @@ func expandOrderedMihomoGroups(t *tplInfo, names []string) error {
 		}
 	}
 	return nil
+}
+
+// Strip the directive only from group mappings and the defaults they merge.
+// An identically named provider or other YAML entry is not a directive.
+func stripMihomoOrderFlags(t *tplInfo) {
+	if len(t.groups) == 0 {
+		return
+	}
+	groups, _ := rootValue(t.root, "proxy-groups")
+	var seen map[*yaml.Node]bool
+	var removed map[*yaml.Node]bool
+	var strip func(*yaml.Node)
+	strip = func(n *yaml.Node) {
+		if n.Kind == yaml.AliasNode {
+			n = n.Alias
+		}
+		if n.Anchor != "" {
+			if seen[n] {
+				return
+			}
+			if seen == nil {
+				seen = make(map[*yaml.Node]bool)
+			}
+			seen[n] = true
+		}
+		if n.Kind == yaml.SequenceNode {
+			for _, child := range n.Content {
+				strip(child)
+			}
+			return
+		}
+		if n.Kind != yaml.MappingNode {
+			return
+		}
+		kept := n.Content[:0]
+		for i := 0; i < len(n.Content); i += 2 {
+			k, v := n.Content[i], n.Content[i+1]
+			if key := mappingKey(k); key.Kind == yaml.ScalarNode && key.Value == mihomoOrderedProxiesKey {
+				markRemovedMihomoAnchors(k, &removed)
+				markRemovedMihomoAnchors(v, &removed)
+				continue
+			}
+			if k.Kind == yaml.ScalarNode && k.ShortTag() == "!!merge" {
+				strip(v)
+			}
+			kept = append(kept, k, v)
+		}
+		clear(n.Content[len(kept):])
+		n.Content = kept
+	}
+	strip(groups)
+	if len(removed) != 0 {
+		restoreMihomoYAMLAnchors(t.doc, removed)
+	}
 }
 
 func hasYAMLAnchor(node *yaml.Node) bool {

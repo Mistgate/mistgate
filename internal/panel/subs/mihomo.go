@@ -127,13 +127,16 @@ func (p mihomoProfile) servers() []subsettings.MihomoServer {
 // is what a person gets when there is no template (tplText ""), when they get a note instead of servers (the note must be seen: a
 // template's groups would hide it), when none of their servers can be used, and when the template does not build (a stored text that
 // this version cannot read: a log line with the template's name, never its text). tplName is for that line only.
-// selected is the source after group selection, for preview warnings even if no servers could be inserted.
-func (p mihomoProfile) render(tplName, tplText string) (body []byte, selected string, templated bool, err error) {
+// Draft previews report filter budget exhaustion instead of falling back. selected is the source after group selection,
+// for preview warnings even if no servers could be inserted.
+func (p mihomoProfile) render(tplName, tplText string, draft bool) (body []byte, selected string, templated bool, err error) {
 	if tplText != "" && !p.note {
 		body, selected, err = p.buildFromTemplate(tplText)
 		switch {
 		case err == nil:
 			return body, selected, true, nil
+		case draft && errors.Is(err, subsettings.ErrMihomoFilterBudget):
+			return nil, selected, false, err
 		case errors.Is(err, subsettings.ErrNoServers):
 		default:
 			if p.log != nil {

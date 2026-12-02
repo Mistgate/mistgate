@@ -1,6 +1,7 @@
 package subsettings
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -99,11 +100,44 @@ proxy-groups:
 		}
 	})
 	t.Run("conflicting native flags are rejected", func(t *testing.T) {
-		for _, flag := range []string{"include-all-proxies", "include-all"} {
+		for _, flag := range []string{"include-all-proxies", "include-all", "INCLUDE-ALL-PROXIES", "INCLUDE-ALL"} {
 			text := head + "    mistgate-ordered-proxies: true\n    " + flag + ": true\n"
 			if err := CheckMihomoTemplate(text, false); err == nil || !strings.Contains(err.Error(), "cannot be enabled with") {
 				t.Fatalf("%s: save validation error = %v", flag, err)
 			}
+		}
+	})
+	t.Run("the opt-in must be a YAML boolean", func(t *testing.T) {
+		for _, value := range []string{`"on"`, `"yes"`, "on", "1"} {
+			text := head + "    mistgate-ordered-proxies: " + value + "\n"
+			if err := CheckMihomoTemplate(text, false); err == nil || !strings.Contains(err.Error(), "mistgate-ordered-proxies must be a YAML boolean") {
+				t.Fatalf("%s: save validation error = %v", value, err)
+			}
+		}
+	})
+	t.Run("provider names cannot collide with opted-in groups", func(t *testing.T) {
+		base := strings.Replace(head, "name: Pick", "name: Example", 1) + "    use: [Example]\n"
+		if err := CheckMihomoTemplate(base, false); err != nil {
+			t.Fatalf("native provider-only group: %v", err)
+		}
+		text := base + "    mistgate-ordered-proxies: true\n    filter: '^not a trial server$'\n"
+		if err := CheckMihomoTemplate(text, false); err == nil || !strings.Contains(err.Error(), "requires distinct names") {
+			t.Fatalf("save validation error = %v", err)
+		}
+	})
+	t.Run("ordered option errors point to the source", func(t *testing.T) {
+		const text = `# @mistgate-if ["grp_demo"]
+mixed-port: 7890
+# @mistgate-end
+proxy-groups:
+  - name: Pick
+    type: select
+    mistgate-ordered-proxies: true
+    filter: []
+`
+		err := CheckMihomoGroups(context.Background(), text, []string{"grp_demo"}, false)
+		if err == nil || !strings.Contains(err.Error(), "line 8:") {
+			t.Fatalf("save validation error = %v, want authored line 8", err)
 		}
 	})
 	t.Run("ordered proxies suppress the no-servers warning", func(t *testing.T) {
@@ -206,7 +240,7 @@ x-include-key: &include-key mistgate-ordered-proxies
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := info.groups[0]; got.OrderedProxies || !slices.Equal(got.Proxies, []string{"DIRECT", "Zulu", "Alpha"}) {
+		if got := info.groups[0]; bool(got.OrderedProxies) || !slices.Equal(got.Proxies, []string{"DIRECT", "Zulu", "Alpha"}) {
 			t.Fatalf("group = %+v", got)
 		}
 		if err := CheckMihomoTemplate(out, false); err != nil {
@@ -232,14 +266,16 @@ x-list: &list [{name: Pick, type: select, include-all-proxies: true}]
 			t.Fatalf("save validation error = %v", err)
 		}
 	})
-	t.Run("expired filter budget", func(t *testing.T) {
-		f := mihomoGroupFilters{
-			compiled: map[string]*regexp2.Regexp{".*": regexp2.MustCompile(".*", regexp2.None)},
-			deadline: time.Now().Add(-time.Second),
-		}
-		got, err := f.orderedMembers([]string{"DIRECT"}, []string{"Zulu"}, nil, ".*")
-		if got != nil || !errors.Is(err, errMihomoFilterBudget) {
-			t.Fatalf("members = %q, error = %v", got, err)
+	t.Run("filter budget reserves clock polling time", func(t *testing.T) {
+		for _, remaining := range []time.Duration{-time.Second, mihomoFilterClockSlack / 2} {
+			f := mihomoGroupFilters{
+				compiled: map[string]*regexp2.Regexp{".*": regexp2.MustCompile(".*", regexp2.None)},
+				deadline: time.Now().Add(remaining),
+			}
+			got, err := f.orderedMembers([]string{"DIRECT"}, []string{"Zulu"}, nil, ".*")
+			if got != nil || !errors.Is(err, ErrMihomoFilterBudget) {
+				t.Fatalf("members = %q, error = %v", got, err)
+			}
 		}
 	})
 }

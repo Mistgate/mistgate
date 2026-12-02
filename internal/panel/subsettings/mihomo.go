@@ -254,21 +254,24 @@ type tplNamed struct {
 }
 
 type tplGroup struct {
-	Name              string   `yaml:"name"`
-	Type              string   `yaml:"type"`
-	Proxies           []string `yaml:"proxies"`
-	Use               []string `yaml:"use"`
-	IncludeAllProxies bool     `yaml:"include-all-proxies"`
-	IncludeAll        bool     `yaml:"include-all"`
-	OrderedProxies    bool     `yaml:"mistgate-ordered-proxies"`
+	Name              string          `yaml:"name"`
+	Type              string          `yaml:"type"`
+	Proxies           []string        `yaml:"proxies"`
+	Use               []string        `yaml:"use"`
+	IncludeAllProxies bool            `yaml:"include-all-proxies"`
+	IncludeAll        bool            `yaml:"include-all"`
+	OrderedProxies    mihomoOrderFlag `yaml:"mistgate-ordered-proxies"`
+	order             *mihomoOrderedOptions
 }
 
 // tplInfo is a template read for the keys the panel works on.
 type tplInfo struct {
-	doc, root *yaml.Node
-	proxies   []tplNamed
-	groups    []tplGroup
-	names     map[string]bool // the names of the template's proxies and groups
+	doc, root     *yaml.Node
+	proxies       []tplNamed
+	groups        []tplGroup
+	names         map[string]bool // the names of the template's proxies and groups
+	providers     map[string]yaml.Node
+	providersRead bool
 }
 
 // loadTemplate reads text as the panel changes it: one document, a mapping, the shape of checkRootShape, the entries of `proxies` and
@@ -306,26 +309,52 @@ func loadTemplate(text string) (*tplInfo, error) {
 			return nil, err
 		}
 	}
-	for i, g := range t.groups {
+	groupNodes, _ := rootValue(root, "proxy-groups")
+	for i := range t.groups {
+		g := &t.groups[i]
 		if err := add("proxy-groups", i, g.Name); err != nil {
 			return nil, err
 		}
 		if g.Type == "" {
 			return nil, fmt.Errorf("proxy-groups[%d] %q: a type is required", i, g.Name)
 		}
-		if g.OrderedProxies && (g.IncludeAllProxies || g.IncludeAll) {
+		if !g.OrderedProxies {
+			continue
+		}
+		opt, err := readMihomoOrderedOptions(groupNodes.Content[i], i)
+		if err != nil {
+			return nil, err
+		}
+		if opt.IncludeAllProxies || opt.IncludeAll {
 			return nil, fmt.Errorf("proxy-groups[%d]: %s cannot be enabled with include-all-proxies or include-all; use include-all-providers to add all external providers", i, mihomoOrderedProxiesKey)
 		}
+		if err := t.readProxyProviders(); err != nil {
+			return nil, err
+		}
+		if _, exists := t.providers[g.Name]; exists {
+			return nil, fmt.Errorf("proxy-groups[%d] %q: rename the group or the proxy provider before enabling %s; Mihomo requires distinct names", i, g.Name, mihomoOrderedProxiesKey)
+		}
+		g.Proxies, g.Use, g.order = opt.Proxies, opt.Use, opt
 	}
 	return t, nil
+}
+
+func (t *tplInfo) readProxyProviders() error {
+	if !t.providersRead {
+		if v, _ := rootValue(t.root, "proxy-providers"); v != nil {
+			if err := v.Decode(&t.providers); err != nil {
+				return mihomoYAMLDiagnostic{err: err, prefix: "proxy-providers: "}
+			}
+		}
+		t.providersRead = true
+	}
+	return nil
 }
 
 // checkRefs checks what the groups name: every member is a name of the template, of the core, or Auto (when the panel adds it), and
 // every `use` is a key of proxy-providers. A name that is not there is why a Mihomo core refuses the whole file, and a name of a server
 // is the usual one: only some people have it.
 func (t *tplInfo) checkRefs(autoOn bool) error {
-	var providers map[string]any
-	loaded := false
 	for i, g := range t.groups {
 		for _, m := range g.Proxies {
 			if t.names[m] || slices.Contains(CoreNames, m) || (autoOn && m == AutoName) {
@@ -336,16 +365,14 @@ func (t *tplInfo) checkRefs(autoOn bool) error {
 			}
 			return fmt.Errorf("proxy-groups[%d] %q: proxies: %q is not a proxy or group of this template (take servers with %s or include-all-proxies)", i, g.Name, m, mihomoOrderedProxiesKey)
 		}
+		if g.order != nil && bool(g.order.IncludeAllProviders) {
+			continue // Mihomo replaces use with the declared provider keys.
+		}
 		for _, u := range g.Use {
-			if !loaded {
-				loaded = true
-				if v, _ := rootValue(t.root, "proxy-providers"); v != nil {
-					if err := v.Decode(&providers); err != nil && !isNull(v) {
-						return mihomoYAMLDiagnostic{err: err, prefix: "proxy-providers: "}
-					}
-				}
+			if err := t.readProxyProviders(); err != nil {
+				return err
 			}
-			if _, ok := providers[u]; !ok {
+			if _, ok := t.providers[u]; !ok {
 				return fmt.Errorf("proxy-groups[%d] %q: use: %q is not in proxy-providers", i, g.Name, u)
 			}
 		}
@@ -415,9 +442,9 @@ func checkMihomoTemplate(ctx context.Context, text string, autoOn bool, sourceEr
 		return err
 	}
 	// A trial build with two servers, as a person would get it: an error of the encoder is found here, not in the apps.
-	out, err := ApplyMihomoTemplate(text, trialServers(), MihomoOptions{AutoSelect: autoOn})
+	out, err := applyLoadedMihomoTemplate(t, trialServers(), MihomoOptions{AutoSelect: autoOn})
 	if err != nil {
-		return fmt.Errorf("trial build: %w", err)
+		return fmt.Errorf("trial build: %w", mapError(err))
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -493,6 +520,10 @@ func ApplyMihomoTemplate(text string, servers []MihomoServer, opt MihomoOptions)
 	if err != nil {
 		return nil, err
 	}
+	return applyLoadedMihomoTemplate(t, servers, opt)
+}
+
+func applyLoadedMihomoTemplate(t *tplInfo, servers []MihomoServer, opt MihomoOptions) ([]byte, error) {
 	taken := map[string]bool{}
 	for n := range t.names {
 		taken[n] = true
@@ -543,11 +574,8 @@ func ApplyMihomoTemplate(text string, servers []MihomoServer, opt MihomoOptions)
 			t.root.Content[i] = opt.DNS
 		}
 	}
-	var removedAnchors map[*yaml.Node]bool
-	prepareMihomoYAML(t.doc, &removedAnchors)
-	if len(removedAnchors) != 0 {
-		restoreMihomoYAMLAnchors(t.doc, removedAnchors)
-	}
+	stripMihomoOrderFlags(t)
+	prepareMihomoYAML(t.doc)
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -560,9 +588,10 @@ func ApplyMihomoTemplate(text string, servers []MihomoServer, opt MihomoOptions)
 	return buf.Bytes(), nil
 }
 
-// The output omits the Mistgate group directive, including from shared group
-// defaults. Emit plain merge keys and avoid yaml.v3's folded keep-chomping bug.
-func prepareMihomoYAML(n *yaml.Node, removedAnchors *map[*yaml.Node]bool) {
+// Write plain merge keys for YAML readers that do not accept an explicit merge tag.
+// yaml.v3 can add a newline when emitting folded scalars with keep chomping.
+// Emit those values literally instead. Do not follow aliases: the target is already in the tree.
+func prepareMihomoYAML(n *yaml.Node) {
 	if n.Kind == yaml.ScalarNode {
 		if n.Tag == "!!merge" && n.Value == "<<" {
 			n.Tag = ""
@@ -571,25 +600,8 @@ func prepareMihomoYAML(n *yaml.Node, removedAnchors *map[*yaml.Node]bool) {
 			n.Style = (n.Style &^ yaml.FoldedStyle) | yaml.LiteralStyle
 		}
 	}
-	if n.Kind == yaml.MappingNode {
-		kept := n.Content[:0]
-		for i := 0; i < len(n.Content); i += 2 {
-			k, v := n.Content[i], n.Content[i+1]
-			prepareMihomoYAML(k, removedAnchors)
-			prepareMihomoYAML(v, removedAnchors)
-			if key := mappingKey(k); key.Kind == yaml.ScalarNode && key.Value == mihomoOrderedProxiesKey {
-				markRemovedMihomoAnchors(k, removedAnchors)
-				markRemovedMihomoAnchors(v, removedAnchors)
-			} else {
-				kept = append(kept, k, v)
-			}
-		}
-		clear(n.Content[len(kept):])
-		n.Content = kept
-		return
-	}
 	for _, c := range n.Content {
-		prepareMihomoYAML(c, removedAnchors)
+		prepareMihomoYAML(c)
 	}
 }
 
@@ -606,7 +618,7 @@ func MihomoTemplateWarnings(text string, autoOn bool) []MihomoWarning {
 	ownAuto := t.names[AutoName]
 	takes := false
 	for _, g := range t.groups {
-		takes = takes || g.OrderedProxies || g.IncludeAllProxies || g.IncludeAll || (autoOn && !ownAuto && slices.Contains(g.Proxies, AutoName))
+		takes = takes || bool(g.OrderedProxies) || g.IncludeAllProxies || g.IncludeAll || (autoOn && !ownAuto && slices.Contains(g.Proxies, AutoName))
 	}
 	if !takes {
 		out = append(out, MihomoWarning{Code: WarnNoServerGroup})

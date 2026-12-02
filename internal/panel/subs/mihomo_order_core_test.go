@@ -68,8 +68,10 @@ func TestMihomoCoreOrderedGroups(t *testing.T) {
 log-level: info
 geo-auto-update: false
 unified-delay: false
+proxies:
+  - {name: '16', type: http, server: 127.0.0.1, port: %[3]d}
 proxy-providers:
-  pasha-main:
+  mistgate-ordered-proxies:
     type: file
     path: pasha.yaml
     health-check: {enable: true, url: %[1]q, expected-status: '204'}
@@ -81,13 +83,13 @@ proxy-groups:
   - name: Auto
     type: fallback
     mistgate-ordered-proxies: true
-    use: [oversecure, pasha-main]
+    use: [oversecure, mistgate-ordered-proxies]
     url: %[1]q
     expected-status: '204'
   - name: AI Auto
     type: fallback
     mistgate-ordered-proxies: true
-    use: [pasha-main, oversecure]
+    use: [mistgate-ordered-proxies, oversecure]
     filter: %[2]q
     exclude-filter: '(^| )RU( |$)'
     url: %[1]q
@@ -97,18 +99,34 @@ proxy-groups:
     include-all-proxies: true
   - name: Provider only
     type: select
-    use: [pasha-main, oversecure]
+    use: [mistgate-ordered-proxies, oversecure]
+  - name: Numeric filter and folded proxies key
+    type: select
+    mistgate-ordered-proxies: true
+    PROXIES: [DIRECT]
+    filter: 0x10
+  - name: Numeric fallback
+    type: select
+    mistgate-ordered-proxies: true
+    filter: '^No match$'
+    empty-fallback: 0x10
+  - name: Exact proxies key
+    type: select
+    mistgate-ordered-proxies: true
+    PROXIES: [REJECT]
+    proxies: [DIRECT]
+    filter: '^KZ'
 rules: ['MATCH,Auto']
-`, healthURL, "KZ`.*")
+`, healthURL, "KZ`.*", httpPort)
 	out, used := templated(t, tpl, p)
 	if !used {
 		t.Fatal("the built-in profile was sent")
 	}
-	if strings.Contains(out, "mistgate-ordered-proxies:") || !strings.Contains(out, "include-all-proxies: true") {
+	if strings.Contains(out, "mistgate-ordered-proxies: true") || !strings.Contains(out, "include-all-proxies: true") {
 		t.Fatal("rendered profile must strip Mistgate's directive and retain the native flag")
 	}
 
-	alphabetical := slices.Clone(p.names)
+	alphabetical := append(slices.Clone(p.names), "16")
 	slices.Sort(alphabetical)
 
 	got := orderedMihomoCoreProxies(t, bin, dir, out, healthURL, p.names)
@@ -118,14 +136,17 @@ rules: ['MATCH,Auto']
 	}{
 		{"Auto", "Fallback", []string{
 			"DE-2 socks5", "DE-2 http", "LV socks5", "LV http", "DE-1 socks5", "DE-1 http", "KZ socks5", "KZ http", "RU socks5", "RU http",
-			"Oversecure DE", "Oversecure KZ", "Oversecure RU", "Pasha DE", "Pasha KZ", "Pasha RU",
+			"16", "Oversecure DE", "Oversecure KZ", "Oversecure RU", "Pasha DE", "Pasha KZ", "Pasha RU",
 		}},
 		{"AI Auto", "Fallback", []string{
 			"KZ socks5", "KZ http", "Pasha KZ", "Oversecure KZ",
-			"DE-2 socks5", "DE-2 http", "LV socks5", "LV http", "DE-1 socks5", "DE-1 http", "Pasha DE", "Oversecure DE",
+			"DE-2 socks5", "DE-2 http", "LV socks5", "LV http", "DE-1 socks5", "DE-1 http", "16", "Pasha DE", "Oversecure DE",
 		}},
 		{"Provider only", "Selector", []string{"Pasha DE", "Pasha KZ", "Pasha RU", "Oversecure DE", "Oversecure KZ", "Oversecure RU"}},
 		{"Native all proxies", "Selector", alphabetical},
+		{"Numeric filter and folded proxies key", "Selector", []string{"DIRECT", "16"}},
+		{"Numeric fallback", "Selector", []string{"16"}},
+		{"Exact proxies key", "Selector", []string{"DIRECT", "KZ socks5", "KZ http"}},
 	} {
 		g := got[want.group]
 		if g.Type != want.kind || !slices.Equal(g.All, want.all) || g.Now != want.all[0] {
