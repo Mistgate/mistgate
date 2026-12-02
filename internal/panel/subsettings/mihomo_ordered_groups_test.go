@@ -119,6 +119,37 @@ x-member: *member
 			}
 		}
 	})
+	t.Run("alias keys at the root and inside a group", func(t *testing.T) {
+		const text = `x-groups-key: &groups-key proxy-groups
+x-proxies-key: &proxies-key proxies
+x-include-key: &include-key include-all-proxies
+*groups-key:
+  - name: Pick
+    type: select
+    *include-key: true
+    *proxies-key: [DIRECT]
+`
+		out, _ := apply(t, text, MihomoOptions{}, "Zulu", "Alpha")
+		info, err := loadTemplate(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.groups[0]; got.IncludeAllProxies || !slices.Equal(got.Proxies, []string{"DIRECT", "Zulu", "Alpha"}) {
+			t.Fatalf("group = %+v", got)
+		}
+		if err := CheckMihomoTemplate(out, false); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("an alias key does not bypass the root shape check", func(t *testing.T) {
+		const text = `x-key: &key proxy-groups
+x-list: &list [{name: Pick, type: select, include-all-proxies: true}]
+*key: *list
+`
+		if err := CheckMihomoTemplate(text, false); err == nil || !strings.Contains(err.Error(), "must be a list written out") {
+			t.Fatalf("save validation error = %v", err)
+		}
+	})
 	t.Run("invalid expression is rejected without its text", func(t *testing.T) {
 		const text = head + "    include-all-proxies: true\n    filter: '.*`(private-pattern'\n"
 		out, err := ApplyMihomoTemplate(text, []MihomoServer{serverNode(t, "private-node")}, MihomoOptions{})

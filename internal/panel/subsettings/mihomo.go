@@ -202,10 +202,19 @@ func parseDocument(text string) (doc, root *yaml.Node, err error) {
 	return doc, doc.Content[0], nil
 }
 
+// yaml.v3 resolves aliases when decoding mapping keys. Use the same key
+// when editing the node tree, without replacing the alias in the document.
+func mappingKey(n *yaml.Node) *yaml.Node {
+	if n.Kind == yaml.AliasNode {
+		return n.Alias
+	}
+	return n
+}
+
 // rootValue is the value of a key of the root mapping and the index of that value in root.Content; nil, -1 when the key is absent.
 func rootValue(root *yaml.Node, key string) (*yaml.Node, int) {
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		if k := root.Content[i]; k.Kind == yaml.ScalarNode && k.Value == key {
+		if k := mappingKey(root.Content[i]); k.Kind == yaml.ScalarNode && k.Value == key {
 			return root.Content[i+1], i + 1
 		}
 	}
@@ -221,9 +230,9 @@ func checkRootShape(root *yaml.Node) error {
 		return fmt.Errorf("line %d: the root must be a mapping (key: value lines)", root.Line)
 	}
 	for i := 0; i+1 < len(root.Content); i += 2 {
-		k, v := root.Content[i], root.Content[i+1]
+		k, v := mappingKey(root.Content[i]), root.Content[i+1]
 		if k.Kind == yaml.ScalarNode && (k.ShortTag() == "!!merge" || k.Value == "<<") && k.Style == 0 {
-			return fmt.Errorf("line %d: a merge key `<<` at the root is not supported", k.Line)
+			return fmt.Errorf("line %d: a merge key `<<` at the root is not supported", root.Content[i].Line)
 		}
 		if k.Kind != yaml.ScalarNode || (k.Value != "proxies" && k.Value != "proxy-groups") {
 			continue
