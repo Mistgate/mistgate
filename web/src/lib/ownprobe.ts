@@ -44,7 +44,9 @@ export const isOutdated = (p: Pick<OwnProbeRow, "version" | "state">, scriptVers
 export const updateCommandQuery = queryOptions({
   queryKey: ["ownProbe", "updateCommand"],
   queryFn: async ({ signal }) => plain(await ownProbe.updateCommand({}, { signal })),
-  staleTime: 60_000,
+  // The panel can move without changing the script version.
+  staleTime: 0,
+  gcTime: 0,
 });
 
 export type ProbeLook = "pending" | "expired" | "online" | "offline" | "netChanged" | "noFilter" | "revoked";

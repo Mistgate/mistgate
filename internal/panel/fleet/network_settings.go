@@ -9,6 +9,7 @@ import (
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"google.golang.org/protobuf/proto"
 )
 
 type networkBundleInfo interface {
@@ -29,6 +30,19 @@ func (f *Fleet) nodeSettings(n store.NodeRow, caps []string) *agentv1.NodeSettin
 	if l := f.panelLink.Load(); l != nil && *l != "" && store.CapabilityPresent(caps, agentcap.PanelLink) {
 		s.PanelLinkUrl = *l
 	}
+	if routing := f.subHostRouting.Load(); routing != nil {
+		if store.CapabilityPresent(caps, agentcap.SubHost) {
+			if r := routing.roles[n.ID]; r != nil {
+				s.SubHost = proto.Clone(r).(*agentv1.SubHostRole)
+			}
+		}
+		if store.CapabilityPresent(caps, agentcap.SubHostControl) {
+			s.SubHostPending = routing.roles == nil
+			if routing.access != nil {
+				s.SubHostAccess = proto.Clone(routing.access).(*agentv1.SubHostAccess)
+			}
+		}
+	}
 	if !store.CapabilityPresent(caps, agentcap.Nets) {
 		return s
 	}
@@ -41,6 +55,17 @@ func (f *Fleet) nodeSettings(n store.NodeRow, caps []string) *agentv1.NodeSettin
 		}
 	}
 	return s
+}
+
+type subHostRouting struct {
+	roles  map[string]*agentv1.SubHostRole
+	access *agentv1.SubHostAccess
+}
+
+// SetSubHostSettings sets the outgoing role and agent routes as one snapshot. A nil role map means storage is
+// unreadable; ask capable agents to retain the role and routes on disk. The caller calls StateChanged.
+func (f *Fleet) SetSubHostSettings(roles map[string]*agentv1.SubHostRole, access *agentv1.SubHostAccess) {
+	f.subHostRouting.Store(&subHostRouting{roles: roles, access: access})
 }
 
 // SetPanelLink sets the link address agents with panel-link/1 are told to move to; "" (the default) sends nothing.

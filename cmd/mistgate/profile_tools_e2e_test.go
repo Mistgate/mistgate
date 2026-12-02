@@ -46,7 +46,7 @@ func TestProfileToolsApprovalEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := newPanel(st, vlt, authSvc, panelOpts{in: in, panelAddr: agentAddress("", "", in.PublicURL), title: "Test", dataDir: dir, masterKey: key}, log)
+	p, err := newPanel(st, vlt, authSvc, panelOpts{in: in, title: "Test", dataDir: dir, masterKey: key}, log)
 	if err != nil {
 		t.Fatal(err)
 	}

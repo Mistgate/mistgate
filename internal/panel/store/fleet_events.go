@@ -42,7 +42,8 @@ var panelEventCodes = map[string]struct{}{
 	"os_step_passed": {}, "os_step_failed": {}, "client_logs_declined": {}, "client_logs_received": {},
 	"subscription_shared_suspect": {},
 	"relay_mode_changed":          {},
-	"proposal_created":            {}, "proposal_applied": {}, "proposal_failed": {},
+	"sub_host_ready":              {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
+	"proposal_created": {}, "proposal_applied": {}, "proposal_failed": {},
 }
 
 const deviceLimitEventWindow = time.Hour

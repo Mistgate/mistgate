@@ -95,6 +95,58 @@ func TestLimiterEvictsTheBusiestSourceAndSparesProvenConnections(t *testing.T) {
 	}
 }
 
+func TestAuthenticatedProtectionEndsWithLastRequest(t *testing.T) {
+	l := NewAnonymousLimiter()
+	client := fakeSource("192.0.2.1")
+	addFake(l, client)
+	ctx := context.WithValue(context.Background(), connKey{}, connRef{limiter: l, conn: client})
+	if !AcquireAuthenticated(ctx) || !AcquireAuthenticated(ctx) {
+		t.Fatal("could not protect a tracked connection")
+	}
+	flood := func() {
+		for range maxAnonymousPerSource {
+			addFake(l, fakeSource("192.0.2.1"))
+		}
+	}
+	ReleaseAuthenticated(ctx)
+	flood()
+	if client.closed.Load() {
+		t.Fatal("finishing one request exposed the connection while another was active")
+	}
+	ReleaseAuthenticated(ctx)
+	flood()
+	if !client.closed.Load() || AcquireAuthenticated(ctx) {
+		t.Fatal("an idle connection escaped eviction or was re-admitted after eviction")
+	}
+}
+
+func TestAuthenticatedConnectionsHaveTheirOwnCap(t *testing.T) {
+	l := NewAnonymousLimiter()
+	client := fakeSource("192.0.2.1")
+	addFake(l, client)
+	ctx := context.WithValue(context.Background(), connKey{}, connRef{limiter: l, conn: client})
+	if !AcquireAuthenticated(ctx) {
+		t.Fatal("could not protect the first connection")
+	}
+	for range maxAuthenticatedConnections - 1 {
+		conn := fakeSource("192.0.2.1")
+		addFake(l, conn)
+		l.MarkAuthenticated(conn)
+	}
+	extra := fakeSource("192.0.2.1")
+	addFake(l, extra)
+	extraCtx := context.WithValue(context.Background(), connKey{}, connRef{limiter: l, conn: extra})
+	l.MarkAuthenticated(extra)
+	if AcquireAuthenticated(extraCtx) {
+		t.Fatal("an extra connection escaped the authenticated cap")
+	}
+	ReleaseAuthenticated(ctx)
+	if !AcquireAuthenticated(extraCtx) {
+		t.Fatal("the released authenticated slot was not reusable")
+	}
+	ReleaseAuthenticated(extraCtx)
+}
+
 func TestLimiterGroupsIPv6ByItsSlash64AndIPv4MappedWithIPv4(t *testing.T) {
 	l := NewAnonymousLimiter()
 	var conns []*fakeConn

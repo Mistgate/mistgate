@@ -34,6 +34,21 @@ func TestEnsureBridgeEndpointUsesAnEntryTLSsite(t *testing.T) {
 	}
 }
 
+func TestEnsureBridgeEndpointKeepsStandaloneBridgeOffTheSubscriptionPort(t *testing.T) {
+	f := newRelayFix(t)
+	entry := must(f.s.ensureBridgeEndpoint(f.ctx, "nod_fi1", nil))
+	if entry.BridgePort != plugin.SubHostPort {
+		t.Fatalf("bridge on a node without a subscription role or another site = %d, want 443", entry.BridgePort)
+	}
+	f.s.SetSubHostRoles(func(nodeID string) (plugin.SubHostRole, bool) {
+		return plugin.SubHostRole{Names: []string{"sub.example.com"}, Path: "/p", SiteName: "site.example.com"}, nodeID == entry.ID
+	})
+	moved := must(f.s.ensureBridgeEndpoint(f.ctx, entry.ID, nil))
+	if moved.BridgePort < 1024 || moved.BridgePath != entry.BridgePath {
+		t.Errorf("standalone bridge should move off TCP 443 without changing its path: port %d path %q", moved.BridgePort, moved.BridgePath)
+	}
+}
+
 func TestEnsureBridgeEndpointDoesNotUseAHiddenHysteriaSite(t *testing.T) {
 	f := newRelayFix(t)
 	hy := f.profile("entry Hysteria site", "")

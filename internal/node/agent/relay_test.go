@@ -621,13 +621,21 @@ func TestRelaysOfTheOtherFamilyAreCarriedInUserspace(t *testing.T) {
 // release, and a UDP port is no site's.
 func TestRelaysThatListenTakeTheirTCPPortFirst(t *testing.T) {
 	l := newRelayLab(t)
-	got := l.a.listeningRelayTCPClaims(&model{relays: []plugin.RelayForward{
+	next := &model{relays: []plugin.RelayForward{
 		{ID: "rly_t4", Network: "tcp", Port: 9443, ToHost: "203.0.113.7", ToPort: 443},
 		{ID: "rly_t6", Network: "tcp", Port: 443, ToHost: "2001:db8::7", ToPort: 443, ToFamily: "6"},
+		{ID: "rly_reverse", Network: "tcp", Port: 7443, Mode: "reverse", ExitNodeID: "nod_de1"},
 		{ID: "rly_u6", Network: "udp", Port: 8443, ToHost: "2001:db8::7", ToPort: 443, ToFamily: "6"},
-	}})
-	if !reflect.DeepEqual(got, map[uint16]string{443: "relay:rly_t6"}) {
-		t.Fatalf("claims before the relays start = %v, want 443 for the userspace TCP forward only", got)
+	}}
+	for hostPort, want := range map[uint32]map[uint16]string{
+		0:    {443: "relay:rly_t6", 7443: "relay:rly_reverse"},
+		443:  {7443: "relay:rly_reverse"},
+		7443: {443: "relay:rly_t6"},
+	} {
+		l.a.place = map[string]uint32{plugin.SubHostRouteID: hostPort}
+		if got := l.a.listeningRelayTCPClaims(next); !reflect.DeepEqual(got, want) {
+			t.Errorf("claims with subscription front on %d = %v, want %v", hostPort, got, want)
+		}
 	}
 }
 

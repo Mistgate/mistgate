@@ -65,7 +65,7 @@ type Meta struct {
 	// (Panel and SNI are empty), renews over its link session and lists no self-update.
 	Link string `json:"link,omitempty"`
 	// NextLink is a new link address the panel sent (NodeSettings.panel_link_url) or `set-panel` saved. The agent tries it
-	// in turn with its current one and makes it Link once a session over it succeeds. Only a link node (Link set) has one.
+	// in turn with its current one and makes it Link once a session over it succeeds.
 	NextLink string `json:"next_link,omitempty"`
 	// NextLinkRevision identifies the last persisted next-link intent, including an explicit clear. Writers compare it
 	// under the metadata lock so an old agent snapshot cannot consume or replace a newer set-panel request.
@@ -76,15 +76,19 @@ type Meta struct {
 	// agent forgets the previous address once Link has worked for prevAddressKeep (panellink.go). Both are empty when there
 	// is no previous address.
 	PrevLink  string `json:"prev_link,omitempty"`
+	PrevMTLS  bool   `json:"prev_mtls,omitempty"` // an mTLS fallback, distinct from no previous address
 	LinkSince int64  `json:"link_since,omitempty"`
 	// LinkHealthy records a session that held for healthyAfter after HelloAck. Until then PrevLink remains the last
 	// known-good address, even if another candidate is committed or the agent restarts.
 	LinkHealthy bool `json:"link_healthy,omitempty"`
+	// SubHost is the node's subscription host role (subhost_role.go), kept from NodeSettings.sub_host; nil = none.
+	SubHost *SubHostMeta `json:"sub_host,omitempty"`
+	// SubHostAccess is the set of authenticated routes last received from the panel, including their private paths.
+	SubHostAccess *pb.SubHostAccess `json:"sub_host_access,omitempty"`
 }
 
 // SetPanelLink saves linkURL as the panel link address the agent tries next (Meta.NextLink); the running agent reads it
-// at its next start. Only a node enrolled over the link takes one: following a link address would make an mTLS node
-// link-only.
+// at its next start.
 func SetPanelLink(stateDir, linkURL string) error {
 	if _, err := parseLinkBase(linkURL); err != nil {
 		return fmt.Errorf("--link-url: %w", err)
@@ -98,9 +102,6 @@ func SetPanelLink(stateDir, linkURL string) error {
 			return errors.New("node is not enrolled")
 		} else if err != nil {
 			return err
-		}
-		if m.Link == "" {
-			return errors.New("this node connects to the panel over mTLS (agent.json has no link); only a node enrolled with --link-url can change its panel link address")
 		}
 		if linkURL == m.Link {
 			m.NextLink = ""
@@ -486,7 +487,7 @@ func (a *Agent) renewLoop(ctx context.Context) {
 		if until := time.Until(a.id.Load().notAfter()); until < renewBefore {
 			if err := a.renew(ctx); err != nil {
 				a.log.Warn("certificate renewal failed", "code", "certificate_renewal_failed", "err", err, "expires_in", until.Round(time.Minute))
-				if errors.Is(err, errNoSession) { // a link-only agent back from an outage: do not wait an hour for its session
+				if errors.Is(err, errNoSession) { // retry soon when renewal has to wait for a session
 					wait = min(wait, a.renewNoSessionWait())
 				}
 			}
@@ -509,8 +510,8 @@ func (a *Agent) renewNoSessionWait() time.Duration {
 }
 
 func (a *Agent) renew(ctx context.Context) error {
-	if a.linkOnly() {
-		return a.renewOverLink(ctx)
+	if a.linkOnly() || a.subHostAccess() != nil || a.cur.Load().subHostHTTPClient() != nil {
+		return a.renewOverSession(ctx)
 	}
 	key, csr, err := newKeyAndCSR()
 	if err != nil {
@@ -529,9 +530,8 @@ func (a *Agent) renew(ctx context.Context) error {
 	return a.installRenewed(key, resp.Msg.CertificatePem)
 }
 
-// renewOverLink asks for a new certificate on the current link session (a link-only agent has no mTLS Renew) and
-// waits up to two minutes for the answer. With no session the hourly renewLoop tries again.
-func (a *Agent) renewOverLink(ctx context.Context) error {
+// renewOverSession requests a new certificate on the authenticated Connect or WebSocket session.
+func (a *Agent) renewOverSession(ctx context.Context) error {
 	s := a.cur.Load()
 	if s == nil {
 		return errNoSession
@@ -601,7 +601,7 @@ func (a *Agent) installRenewed(key *ecdsa.PrivateKey, certPEM string) error {
 	return nil
 }
 
-// newHTTPClient builds an HTTP/2 client for one purpose (enroll, renew, or one stream). It never uses
+// newHTTPClient builds an HTTP/2 client for the panel (enrollment, renewal, or an agent session and its RPCs). It never uses
 // proxies from the environment and has no overall timeout (streams are long-lived; callers use contexts).
 func newHTTPClient(tc *tls.Config, dial time.Duration, h2 *http.HTTP2Config) *http.Client {
 	tr := &http.Transport{

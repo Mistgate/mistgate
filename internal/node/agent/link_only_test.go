@@ -109,9 +109,17 @@ func TestLinkOnlyAgentListsLinkUpdateCapability(t *testing.T) {
 	}
 	a.meta.Link = "wss://de1.example.com/" + strings.Repeat("p", 24) + "/"
 	caps := a.capabilities()
-	if !contains(caps, "update-link/1") || contains(caps, "update/1") || contains(caps, "update-sources/1") || !contains(caps, "update-guard/1") ||
-		!contains(caps, "doctor/1") || !contains(caps, "ws-link/1") {
-		t.Errorf("a link-only agent lists %v", caps)
+	// The edge reads update-link/1 (the command's token); a VPS panel that serves the fetch route reads link-fetch/1. Neither
+	// update/1 nor nets/1 is listed: an older VPS panel would send an update the agent cannot fetch.
+	for _, want := range []string{"update-link/1", "update-guard/1", "link-fetch/1", "doctor/1", "ws-link/1"} {
+		if !contains(caps, want) {
+			t.Errorf("a link-only agent lists %v, without %s", caps, want)
+		}
+	}
+	for _, not := range []string{"update/1", "update-sources/1", "nets/1"} {
+		if contains(caps, not) {
+			t.Errorf("a link-only agent lists %s: %v", not, caps)
+		}
 	}
 }
 
@@ -178,10 +186,10 @@ func (c countingTransport) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, &net.OpError{Op: "dial", Err: net.ErrClosed}
 }
 
-// Renewal over the link without a session, with a session that never answers, and with a session that ends.
-func TestRenewOverLinkNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
+// Renewal without a session, with a session that never answers, and with a session that ends.
+func TestRenewOverSessionNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
 	a := &Agent{renewTimeout: 50 * time.Millisecond}
-	if err := a.renewOverLink(context.Background()); err == nil || !strings.Contains(err.Error(), "no panel session") {
+	if err := a.renewOverSession(context.Background()); err == nil || !strings.Contains(err.Error(), "no panel session") {
 		t.Fatalf("no session: %v", err)
 	}
 	newSession := func() (*session, context.CancelFunc) {
@@ -193,7 +201,7 @@ func TestRenewOverLinkNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
 	defer cancel()
 	a.cur.Store(s)
 	start := time.Now()
-	if err := a.renewOverLink(context.Background()); err == nil || !strings.Contains(err.Error(), "in time") || time.Since(start) < 40*time.Millisecond {
+	if err := a.renewOverSession(context.Background()); err == nil || !strings.Contains(err.Error(), "in time") || time.Since(start) < 40*time.Millisecond {
 		t.Fatalf("silent panel: %v after %v", err, time.Since(start))
 	}
 	select {
@@ -212,7 +220,7 @@ func TestRenewOverLinkNeedsASessionAndWaitsForTheAnswer(t *testing.T) {
 	a.cur.Store(s2)
 	a.renewTimeout = time.Minute
 	go func() { time.Sleep(20 * time.Millisecond); cancel2() }()
-	if err := a.renewOverLink(context.Background()); err == nil || !strings.Contains(err.Error(), "session ended") {
+	if err := a.renewOverSession(context.Background()); err == nil || !strings.Contains(err.Error(), "session ended") {
 		t.Fatalf("ended session: %v", err)
 	}
 }

@@ -697,7 +697,13 @@
 .sx .sx-pbm {
   margin: 0 20px 12px;
 }
+.sx .sx-disclosure {
+  margin: 0 20px 4px;
+}
 @media (max-width: 720px) {
+  .sx .sx-disclosure {
+    margin-inline: 16px;
+  }
   .sx .rc-pb {
     flex-wrap: wrap;
   }

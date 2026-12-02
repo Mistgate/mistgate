@@ -17,6 +17,7 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/ops/v1/opsv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/probe/v1/probev1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/proposal/v1/proposalv1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/tasks/v1/tasksv1connect"
 )
 
@@ -73,6 +74,7 @@ type clients struct {
 	Ops          opsv1connect.OpsServiceClient
 	Tasks        tasksv1connect.TasksServiceClient
 	DecoySite    decoysitev1connect.DecoySiteServiceClient
+	SubHost      subhostv1connect.SubscriptionHostServiceClient
 	Proposal     proposalv1connect.ProposalServiceClient
 }
 
@@ -102,6 +104,7 @@ func newClients(h http.Handler, header http.Header, remote string) *clients {
 		Ops:          opsv1connect.NewOpsServiceClient(hc, base),
 		Tasks:        tasksv1connect.NewTasksServiceClient(hc, base),
 		DecoySite:    decoysitev1connect.NewDecoySiteServiceClient(hc, base),
+		SubHost:      subhostv1connect.NewSubscriptionHostServiceClient(hc, base),
 		Proposal:     proposalv1connect.NewProposalServiceClient(hc, base),
 	}
 }

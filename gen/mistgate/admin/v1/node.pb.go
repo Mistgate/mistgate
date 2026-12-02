@@ -2454,7 +2454,9 @@ type SharedPort struct {
 	NoRoute          uint64               `protobuf:"varint,14,opt,name=no_route,json=noRoute,proto3" json:"no_route,omitempty"`
 	UnknownNames     []*SharedUnknownName `protobuf:"bytes,15,rep,name=unknown_names,json=unknownNames,proto3" json:"unknown_names,omitempty"`
 	// Why the front is not up (the bind error of the port); empty when it is.
-	BindError     string `protobuf:"bytes,16,opt,name=bind_error,json=bindError,proto3" json:"bind_error,omitempty"`
+	BindError string `protobuf:"bytes,16,opt,name=bind_error,json=bindError,proto3" json:"bind_error,omitempty"`
+	// The named service sent the connection back to the default route instead of serving it.
+	Diverted      uint64 `protobuf:"varint,17,opt,name=diverted,proto3" json:"diverted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2599,6 +2601,13 @@ func (x *SharedPort) GetBindError() string {
 		return x.BindError
 	}
 	return ""
+}
+
+func (x *SharedPort) GetDiverted() uint64 {
+	if x != nil {
+		return x.Diverted
+	}
+	return 0
 }
 
 type SharedRoute struct {
@@ -7772,7 +7781,7 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\rSilentNetwork\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03asn\x18\x02 \x01(\rR\x03asn\x12\x16\n" +
-	"\x06people\x18\x03 \x01(\rR\x06people\"\x88\x05\n" +
+	"\x06people\x18\x03 \x01(\rR\x06people\"\xa4\x05\n" +
 	"\n" +
 	"SharedPort\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12,\n" +
@@ -7792,7 +7801,8 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\bno_route\x18\x0e \x01(\x04R\anoRoute\x12I\n" +
 	"\runknown_names\x18\x0f \x03(\v2$.mistgate.admin.v1.SharedUnknownNameR\funknownNames\x12\x1d\n" +
 	"\n" +
-	"bind_error\x18\x10 \x01(\tR\tbindError\"J\n" +
+	"bind_error\x18\x10 \x01(\tR\tbindError\x12\x1a\n" +
+	"\bdiverted\x18\x11 \x01(\x04R\bdiverted\"J\n" +
 	"\vSharedRoute\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x1c\n" +

@@ -317,7 +317,31 @@ func (s *Store) DeleteSettings(ctx context.Context, keys ...string) error {
 
 // SetAndDeleteSettings applies setting upserts and deletes in one atomic batch.
 func (s *Store) SetAndDeleteSettings(ctx context.Context, kv map[string]string, keys ...string) error {
-	stmts := make([]Stmt, 0, len(kv)+1)
+	return s.writeSettingChanges(ctx, make([]Stmt, 0, len(kv)+1), kv, keys)
+}
+
+const (
+	SubHostNodeSetting = "sub_host_node"
+	SubHostNextSetting = "sub_host_next_node"
+)
+
+// SetSubscriptionHostSettings makes assigning a host and retiring it mutually exclusive.
+// Both nodes stay protected while the successor's role is being cleaned up over SSH.
+func (s *Store) SetSubscriptionHostSettings(ctx context.Context, kv map[string]string, keys ...string) error {
+	stmts := make([]Stmt, 0, len(kv)+3)
+	for _, id := range [...]string{kv[SubHostNodeSetting], kv[SubHostNextSetting]} {
+		if id != "" {
+			stmts = append(stmts, guard(`EXISTS (SELECT 1 FROM node WHERE id = ? AND state <> 'retired')`, id))
+		}
+	}
+	err := s.writeSettingChanges(ctx, stmts, kv, keys)
+	if errors.Is(err, errGuard) {
+		return ErrNodeRetired
+	}
+	return err
+}
+
+func (s *Store) writeSettingChanges(ctx context.Context, stmts []Stmt, kv map[string]string, keys []string) error {
 	for k, v := range kv {
 		stmts = append(stmts, Stmt{Query: `INSERT INTO setting (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, Args: []any{k, v}})
 	}

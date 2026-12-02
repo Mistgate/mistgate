@@ -144,9 +144,10 @@ type Agent struct {
 	awgKmodAttempted atomic.Bool
 	decoySite        *decoy.Site
 
-	// A new panel link address (panellink.go). meta.Link, meta.NextLink, meta.PrevLink, meta.LinkSince and cfg.LinkURL
-	// change at run time and are guarded by metaMu; the rest of meta is fixed at start.
-	metaMu sync.Mutex
+	// A new panel link address (panellink.go). meta.Link, meta.NextLink, meta.PrevLink, meta.PrevMTLS, meta.LinkSince and cfg.LinkURL
+	// change at run time and are guarded by metaMu, as are the persisted subscription host role and routes.
+	metaMu         sync.Mutex
+	pendingSubHost *pb.NodeSettings // latest failed subscription host settings write; guarded by metaMu
 	// leftLink (guarded by metaMu) is the link address this run rolled back from: it did not hold, and the node is on its
 	// previous address again. The panel keeps sending that address in every HelloAck; it is saved as the pending next
 	// address but does not end the session (applyPanelLink), or the node would switch there and back without ever
@@ -159,6 +160,7 @@ type Agent struct {
 	panelLinkIgnored atomic.Bool      // an mTLS node has logged that it does not follow a panel link address
 	nextAnswered     atomic.Bool      // a direct probe from the bridge reached meta.NextLink: the next session tries it
 	linkClock        func() time.Time // the clock of meta.LinkSince; nil = a.now (tests move it days ahead)
+	configLink       string           // the configured optional link restored when returning to mTLS
 
 	engines            map[string]engine.Engine
 	protocols          []string // sorted keys of engines
@@ -188,6 +190,7 @@ type Agent struct {
 	clientIPv6DoctorPending atomic.Bool
 	clientIPv6DoctorRunning atomic.Bool
 	linkAdvertised          atomic.Bool                                             // the last HelloAck advertised the signed link
+	fetchToken              atomic.Pointer[string]                                  // the last HelloAck's fetch_token (LINK FETCH); a secret, never logged
 	linkRetryAt             atomic.Pointer[time.Time]                               // a link attempt failed before it was established: the link is not tried again before this
 	linkHTTPClient          *http.Client                                            // test seam; nil uses normal system-root TLS verification
 	updateRootCAs           *x509.CertPool                                          // test seam for loopback source-fetch servers
@@ -198,7 +201,7 @@ type Agent struct {
 	skewed                  atomic.Bool
 	cur                     atomic.Pointer[session]
 	cancel                  context.CancelCauseFunc
-	runCtx                  context.Context                                  // agent lifetime; link-only update downloads must outlive their panel session
+	runCtx                  context.Context                                  // agent lifetime; hosted and link-only updates outlive a panel session
 	sessionEpoch            atomic.Uint64                                    // advances after each authenticated HelloAck
 	sessionAckAt            time.Time                                        // connectLoop/runSession only: health starts at HelloAck, not dialing
 	sessionEndedAt          *atomic.Pointer[time.Time]                       // per-session first receive failure/cancellation, before cleanup
@@ -275,10 +278,15 @@ type Agent struct {
 	tunUsed, warpRouted bool
 	torrentGuardErr     string
 	torrentGuardActive  bool
-	hostFirewallErr     string       // Last reported host-firewall sync failure; worker-owned.
-	relay               relayRuntime // relay forwards (relay.go); worker-owned
-	bridgeEntry         *nodebridge.Entry
+	hostFirewallErr     string           // Last reported host-firewall sync failure; worker-owned.
+	relay               relayRuntime     // relay forwards (relay.go); worker-owned
 	relayFwd            *relayfwd.Server // forwards whose exit is on another address family
+	bridgeEntry         *nodebridge.Entry
+	hostEntry           *nodebridge.Entry // the subscription host's: the panel is its only exit (subhost.go)
+	hostControlEntry    *nodebridge.Entry
+	hostAgentEntry      *nodebridge.Entry
+	hostMu              sync.Mutex // sh
+	sh                  hostState
 	bridgeDialer        *nodebridge.Dialer
 	bridgeSite          *bridgeSiteServer
 	bridgeServeError    string
@@ -378,33 +386,67 @@ func (a *Agent) endHeldSession(s *session, wait time.Duration, expired *atomic.B
 			return
 		case <-t.C:
 		}
-		if s.holdBusy() {
+		if !s.tryBeginRouteSwitch() {
 			t.Reset(recheck)
 			continue
 		}
 		a.log.Info("agent link hold over; retrying the link")
 		expired.Store(true)
-		// The last operation's answer is queued by the operation as it ends, which is what made the session idle: it
-		// has to be written, and to leave the transport, before the context is cancelled. A writer stuck in Send (the panel
-		// stopped reading) holds the queue and the send lock, so the cancel comes after both waits at most, written or not:
-		// it is also what unblocks that writer.
-		wait := a.heldFlush
-		if wait == 0 {
-			wait = heldFlushWait
-		}
-		ended := make(chan struct{})
-		go func() {
-			defer close(ended)
-			s.flush(wait)
-			s.drain(wait)
-		}()
-		select {
-		case <-ended:
-		case <-time.After(2 * wait):
-		}
-		s.cancel()
+		a.finishRouteSwitch(s)
 		return
 	}
+}
+
+// endChangedRoute waits for a saved route change and then for a gap in session work.
+// Reading the persisted preference here also picks up a metadata write retried after a transient failure.
+func (a *Agent) endChangedRoute(s *session) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	linkChanged := false
+	tlsStream, isMTLS := s.stream.(*connectAgentTransport)
+	for {
+		if (linkChanged || isMTLS && a.subHostAccess() != tlsStream.routeAccess) && s.tryBeginRouteSwitch() {
+			a.finishRouteSwitch(s)
+			return
+		}
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-s.routeWake:
+			linkChanged = true
+		case <-t.C:
+		}
+	}
+}
+
+func (s *session) tryBeginRouteSwitch() bool {
+	s.switchMu.Lock()
+	defer s.switchMu.Unlock()
+	if s.ctx.Err() != nil || s.routeSwitch.Load() || s.holdBusy() || s.workerJobs.Load() != 0 {
+		return false
+	}
+	s.routeSwitch.Store(true)
+	return true
+}
+
+func (a *Agent) finishRouteSwitch(s *session) {
+	// Drain the last operation's replies before cancelling. If the panel stopped reading and Send holds
+	// the writer lock, cancel after both waits at most so the writer and the drain can unwind.
+	wait := a.heldFlush
+	if wait == 0 {
+		wait = heldFlushWait
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.flush(wait)
+		s.drain(wait)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * wait):
+	}
+	s.cancel()
 }
 
 // held remembers what was last handed to an engine so unchanged inbounds are not re-applied.
@@ -447,6 +489,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 	if siteErr != nil {
 		site = decoy.BuiltinSite(cfg.StateDir)
 	}
+	configLink := cfg.LinkURL
 	if id.meta.Link != "" { // enrolled over the link: that address is the only way to the panel
 		if _, err := parseLinkBase(id.meta.Link); err != nil {
 			return nil, fmt.Errorf("%s link: %w", fileMeta, err)
@@ -464,7 +507,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 	journal := newJournal()
 	dbg := newDebugState(cfg.Level, time.Now)
 	a := &Agent{
-		cfg: cfg, startedAt: time.Now(), ring: ring, journal: journal, debug: dbg, host: host, meta: id.meta,
+		cfg: cfg, configLink: configLink, startedAt: time.Now(), ring: ring, journal: journal, debug: dbg, host: host, meta: id.meta,
 		decoySite:     site,
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),
@@ -501,6 +544,12 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 	a.id.Store(id)
 	a.bridgeEntry = nodebridge.NewEntry()
 	a.bridgeEntry.SetLogger(a.log.With("source", "bridge"))
+	a.hostEntry = nodebridge.NewEntry()
+	a.hostEntry.SetLogger(a.log.With("source", "sub-host"))
+	a.hostControlEntry = nodebridge.NewEntry()
+	a.hostControlEntry.SetLogger(a.log.With("source", "sub-host-control"))
+	a.hostAgentEntry = nodebridge.NewEntry()
+	a.hostAgentEntry.SetLogger(a.log.With("source", "sub-host-agent"))
 	a.relayFwd = relayfwd.New()
 	a.relayFwd.SetLogger(a.log.With("source", "relayfwd"))
 	a.bridgeDialer = nodebridge.NewDialer(func() nodebridge.DialIdentity {
@@ -568,7 +617,11 @@ func (a *Agent) masquerade(inboundID string) http.Handler {
 	} else {
 		site = a.decoySite.Handler()
 	}
-	return a.bridgeEntry.Handler(site)
+	site = a.bridgeEntry.Handler(site)
+	if a.hostEntry != nil {
+		site = a.subHostHandler(site)
+	}
+	return site
 }
 
 // now is the agent clock corrected by the offset measured at Hello.
@@ -608,6 +661,15 @@ func (a *Agent) closeEngines() {
 		a.debug.shutdown()
 		if a.bridgeEntry != nil {
 			a.bridgeEntry.Close()
+		}
+		a.hostMu.Lock()
+		a.stopHost("")
+		a.hostMu.Unlock()
+		a.hostTeardown()
+		if a.hostEntry != nil {
+			a.hostEntry.Close()
+			a.hostControlEntry.Close()
+			a.hostAgentEntry.Close()
 		}
 		if a.relayFwd != nil {
 			a.relayFwd.Close()
@@ -707,7 +769,10 @@ func (a *Agent) restore(ctx context.Context) {
 		a.configureNetworks(m.settings)
 	}
 	a.startAwgKmod(ctx, m)
-	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 {
+	// A subscription host freshly installed over SSH has its role in agent.json and no state yet: it must route at once,
+	// since its first session runs through the role it serves.
+	_, host := a.hostRole()
+	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 && !host {
 		return
 	}
 	a.syncOwnedIPv6(ctx) // the addresses come back with the agent, without the panel
@@ -1067,7 +1132,7 @@ func (a *Agent) sessionViaBridge(ctx context.Context, entryNodeID string) error 
 	if a.linkOnly() {
 		return a.linkNodeSession(ctx, entryNodeID)
 	}
-	if a.linkURL() != "" && a.linkAdvertised.Load() && a.linkWait() <= 0 {
+	if a.subHostAccess() == nil && a.linkURL() != "" && a.linkAdvertised.Load() && a.linkWait() <= 0 {
 		err := a.linkSessionVia(ctx, entryNodeID)
 		if !errors.Is(err, errLinkNotEstablished) || ctx.Err() != nil {
 			return err
@@ -1195,11 +1260,13 @@ func durOr(v, def time.Duration) time.Duration {
 	return v
 }
 
-func dialTimeout(st *pb.NodeSettings) time.Duration { return secs(st.DialTimeoutS, 15*time.Second) }
+func dialTimeout(st *pb.NodeSettings) time.Duration {
+	return secs(st.GetDialTimeoutS(), 15*time.Second)
+}
 
 type ctlMsg struct {
 	m    *pb.ConnectRequest
-	done chan struct{} // closed after the message was written (or the stream died); optional
+	done chan bool // reports whether the writer sent the message; optional
 }
 
 type agentTransport interface {
@@ -1211,10 +1278,14 @@ type agentTransport interface {
 }
 
 type connectAgentTransport struct {
-	ctx       context.Context
-	stream    *connect.BidiStreamForClient[pb.ConnectRequest, pb.ConnectResponse]
-	sendOnce  sync.Once
-	closeOnce sync.Once
+	ctx           context.Context
+	stream        *connect.BidiStreamForClient[pb.ConnectRequest, pb.ConnectResponse]
+	client        *http.Client
+	hosted        bool
+	routeAccess   *pb.SubHostAccess // saved preference at the start of this attempt
+	sendOnce      sync.Once
+	closeOnce     sync.Once
+	onEstablished func() error // runs once the HelloAck arrived (the previous panel address is then current again: panellink.go)
 }
 
 func (s *connectAgentTransport) Context() context.Context              { return s.ctx }
@@ -1249,8 +1320,22 @@ type session struct {
 	sendMu     sync.Mutex // serialises stream.Send with drain's half-close
 	halfClosed bool       // guarded by sendMu: drain ran, nothing more may be sent
 
+	switchMu    sync.Mutex // serializes starting a route switch with dispatch starting new work
+	routeSwitch atomic.Bool
+	routeWake   chan struct{}
+	workerJobs  atomic.Int32 // session jobs queued or running in the worker
+
 	mu   sync.Mutex
 	logs map[string]context.CancelFunc
+}
+
+func (s *session) subHostHTTPClient() *http.Client {
+	if s != nil {
+		if t, ok := s.stream.(*connectAgentTransport); ok && t.hosted {
+			return t.client
+		}
+	}
+	return nil
 }
 
 func (s *session) poke() {
@@ -1270,16 +1355,31 @@ func (s *session) send(m *pb.ConnectRequest) {
 
 // sendSync waits until the message was written, for at most timeout.
 func (s *session) sendSync(m *pb.ConnectRequest, timeout time.Duration) {
-	done := make(chan struct{})
+	ctx, cancel := context.WithTimeout(s.ctx, timeout)
+	defer cancel()
+	s.sendWait(ctx, m)
+}
+
+func (s *session) sendWait(ctx context.Context, m *pb.ConnectRequest) bool {
+	done := make(chan bool, 1)
 	select {
 	case s.ctl <- ctlMsg{m: m, done: done}:
 	case <-s.ctx.Done():
-		return
+		return false
+	case <-ctx.Done():
+		return false
 	}
 	select {
-	case <-done:
-	case <-time.After(timeout):
+	case written := <-done:
+		return written
 	case <-s.ctx.Done():
+	case <-ctx.Done():
+	}
+	select {
+	case written := <-done:
+		return written
+	default:
+		return false
 	}
 }
 
@@ -1324,7 +1424,7 @@ func (s *session) writer() {
 		case c := <-s.ctl:
 			ok := c.m == nil || write(c.m) // nil: a marker (flush), nothing to write
 			if c.done != nil {
-				close(c.done)
+				c.done <- ok
 			}
 			if !ok {
 				return
@@ -1355,6 +1455,14 @@ func (a *Agent) session(ctx context.Context) error {
 	if a.linkOnly() {
 		return a.linkNodeSession(ctx, "")
 	}
+	if next := a.nextLink(); next != "" && !a.triedNext {
+		a.triedNext = true
+		return a.nextLinkSession(ctx, next, "")
+	}
+	a.triedNext = false
+	if a.subHostAccess() != nil {
+		return a.mtlsSession(ctx, nil)
+	}
 	if a.linkURL() != "" && a.linkAdvertised.Load() && a.linkWait() <= 0 {
 		err := a.linkSession(ctx, a.dialLink)
 		if errors.Is(err, errLinkNotEstablished) && ctx.Err() == nil {
@@ -1367,14 +1475,46 @@ func (a *Agent) session(ctx context.Context) error {
 		}
 		return err
 	}
-	return a.mtlsSession(ctx)
+	return a.mtlsSession(ctx, nil)
 }
 
-func (a *Agent) mtlsSession(ctx context.Context) error {
-	return a.mtlsSessionVia(ctx, "")
+// mtlsSession gives the alternate route a turn if the preferred route fails before it proves healthy.
+// Both attempts share the connect loop's backoff; merely receiving HelloAck does not reset it.
+func (a *Agent) mtlsSession(ctx context.Context, onEstablished func() error) error {
+	access := a.subHostAccess()
+	try := func(route *pb.SubHostAccess) error {
+		var established func() error
+		if onEstablished != nil {
+			established = func() error {
+				if err := onEstablished(); err != nil {
+					return err
+				}
+				onEstablished = nil // rollback already committed; don't commit it again on the alternate route
+				return nil
+			}
+		}
+		return a.mtlsSessionOnRoute(ctx, "", established, route, access)
+	}
+	if access == nil {
+		return try(nil)
+	}
+	preferred, alternate := access, (*pb.SubHostAccess)(nil)
+	if access.GetReturnDirect() {
+		preferred, alternate = alternate, preferred
+	}
+	err := try(preferred)
+	if ctx.Err() != nil || errors.Is(err, errSwitchTransport) || a.sessionHealthy() {
+		return err
+	}
+	return try(alternate)
 }
 
 func (a *Agent) mtlsSessionVia(ctx context.Context, viaNodeID string) error {
+	return a.mtlsSessionOnRoute(ctx, viaNodeID, nil, nil, a.subHostAccess())
+}
+
+func (a *Agent) mtlsSessionOnRoute(ctx context.Context, viaNodeID string, onEstablished func() error, access, preference *pb.SubHostAccess) error {
+	sctx, cancel := context.WithCancel(ctx)
 	st := a.settings.Load()
 	client := newHTTPClient(a.mtlsConfig(), dialTimeout(st), &http.HTTP2Config{
 		SendPingTimeout: secs(st.KeepaliveIntervalS, 20*time.Second),
@@ -1382,17 +1522,22 @@ func (a *Agent) mtlsSessionVia(ctx context.Context, viaNodeID string) error {
 	})
 	defer client.CloseIdleConnections()
 	if transport, ok := client.Transport.(*http.Transport); ok {
-		if viaNodeID != "" {
+		if access != nil {
+			transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return a.dialSubHostAccess(ctx, sctx, access)
+			}
+		} else if viaNodeID != "" {
 			transport.DialContext = a.panelBridgeDial(viaNodeID)
 		} else if a.directDialContext != nil {
 			transport.DialContext = a.directDialContext
 		}
 	}
 
-	sctx, cancel := context.WithCancel(ctx)
 	stream := agentv1connect.NewAgentServiceClient(client, "https://"+a.meta.Panel,
 		connect.WithReadMaxBytes(64<<20)).Connect(sctx)
-	return a.runSession(cancel, &connectAgentTransport{ctx: sctx, stream: stream}, viaNodeID)
+	transport := &connectAgentTransport{ctx: sctx, stream: stream, client: client, hosted: access != nil,
+		routeAccess: preference, onEstablished: onEstablished}
+	return a.runSession(cancel, transport, viaNodeID)
 }
 
 // linkSession runs a session over the signed WebSocket link that dial opens.
@@ -1438,6 +1583,7 @@ func (a *Agent) linkSessionOn(ctx context.Context, dial func(context.Context) (*
 func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, viaNodeID string) error {
 	ended := new(atomic.Pointer[time.Time])
 	a.sessionEndedAt = ended
+	a.sessionAckAt = time.Time{}
 	markEnded := func() {
 		if ended.Load() != nil {
 			return
@@ -1491,15 +1637,24 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	}
 	a.sessionEpoch.Add(1)
 	a.sessionAckAt = time.Now()
-	if link, ok := stream.(*websocketAgentTransport); ok {
-		link.established = true
-		if link.onEstablished != nil {
-			if err := link.onEstablished(); err != nil {
+	switch t := stream.(type) {
+	case *websocketAgentTransport:
+		t.established = true
+		if t.onEstablished != nil {
+			if err := t.onEstablished(); err != nil {
+				return err
+			}
+		}
+	case *connectAgentTransport:
+		if t.onEstablished != nil {
+			if err := t.onEstablished(); err != nil {
 				return err
 			}
 		}
 	}
 	a.linkAdvertised.Store(ack.LinkSupported)
+	token := ack.FetchToken
+	a.fetchToken.Store(&token)
 	if a.onHelloAck(ack) {
 		// The panel sent a new link address: the next session tries it. This one has not started: no job ran, and what
 		// the HelloAck did not ack stays queued for the next session.
@@ -1509,7 +1664,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	}
 	_, isConnect := stream.(*connectAgentTransport)
 	var holdFor time.Duration // > 0: this mTLS session stays although the panel offers the link, for this long
-	if isConnect && a.linkURL() != "" && ack.LinkSupported {
+	if isConnect && a.subHostAccess() == nil && a.linkURL() != "" && ack.LinkSupported {
 		if holdFor = a.linkWait(); holdFor <= 0 {
 			// This mTLS stream only discovered link support. Close it so the reconnect loop can choose the link.
 			cancel()
@@ -1525,6 +1680,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	s := &session{
 		a: a, ctx: ctx, cancel: cancel, stream: stream,
 		ctl: make(chan ctlMsg, 64), wake: make(chan struct{}, 1), logs: map[string]context.CancelFunc{}, recv: make(chan struct{}),
+		routeWake: make(chan struct{}, 1),
 	}
 	a.cur.Store(s)
 	defer a.cur.CompareAndSwap(s, nil)
@@ -1545,6 +1701,10 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 		wg.Add(1)
 		go func() { defer wg.Done(); a.endHeldSession(s, holdFor, &holdExpired) }()
 	}
+	if isConnect && viaNodeID == "" || !isConnect && a.linkOnly() {
+		wg.Add(1)
+		go func() { defer wg.Done(); a.endChangedRoute(s) }()
+	}
 	defer wg.Wait()
 	defer cancel()
 	s.poke() // resend everything still unacked, in order
@@ -1555,7 +1715,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 		msg, err := stream.Receive()
 		if err != nil {
 			markEnded()
-			if holdExpired.Load() { // the end of the stream is endHeldSession's (its drain, then its cancel), not a real error
+			if holdExpired.Load() || s.routeSwitch.Load() {
 				return errSwitchTransport
 			}
 			if errors.Is(err, io.EOF) {
@@ -1563,7 +1723,11 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 			}
 			return err
 		}
-		a.dispatch(s, msg)
+		s.switchMu.Lock()
+		if !s.routeSwitch.Load() {
+			a.dispatch(s, msg)
+		}
+		s.switchMu.Unlock()
 	}
 }
 
@@ -1637,6 +1801,9 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 			a.clientIPv6DoctorPending.Store(true)
 		}
 		reconnect = a.applyPanelLink(ack.Settings)
+		if a.applySubHost(ack.Settings) {
+			a.subHostChanged()
+		}
 	}
 	a.out.ack(ack.AckedSeq)
 	a.upd.AckOutcome(a.helloOutcome.Swap(nil)) // the panel has this outcome now; stop repeating it
@@ -1927,10 +2094,12 @@ type job struct {
 
 func (a *Agent) submit(s *session, j job) bool {
 	j.s = s
+	s.workerJobs.Add(1)
 	select {
 	case a.jobs <- j:
 		return true
 	case <-s.ctx.Done():
+		s.workerJobs.Add(-1)
 		return false
 	}
 }
@@ -1942,6 +2111,9 @@ func (a *Agent) worker(ctx context.Context) {
 			return
 		case j := <-a.jobs:
 			a.handle(ctx, j)
+			if j.s != nil {
+				j.s.workerJobs.Add(-1)
+			}
 		}
 	}
 }
@@ -2001,8 +2173,15 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		}
 		a.syncOwnedIPv6(ctx)
 		a.persistModel(nil, true)
-		if m := a.snapshotModel(); m.revision != 0 {
+		// at revision 0 only a subscription host has something to run (its role, before the panel sent anything)
+		if m := a.snapshotModel(); m != nil && m.revision != 0 {
 			a.reconcile(ctx, m, nil)
+		} else if _, host := a.hostRole(); host {
+			if m == nil {
+				m = &model{}
+			}
+			a.reconcile(ctx, m, nil)
+			a.setModel(m)
 		}
 		if a.clientIPv6DoctorPending.Load() {
 			a.startClientIPv6Doctor(j.s)

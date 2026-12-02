@@ -14,6 +14,9 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"net/netip"
+	"net/textproto"
 	"net/url"
 	"sort"
 	"strconv"
@@ -54,6 +57,8 @@ type DialIdentity struct {
 	NodeID         string
 	CertificateDER []byte
 	PrivateKey     *ecdsa.PrivateKey
+	// Panel: the panel calls a subscription host (its certificate is spiffe://panel/<id>); the proof is MakePanelProof.
+	Panel bool
 }
 
 type DialSpec struct {
@@ -64,7 +69,7 @@ type DialSpec struct {
 
 type DialState struct {
 	PeerNodeID string
-	Conns      uint32
+	Conns      uint32 // panel pools count only connections with an authenticated pair
 	Since      time.Time
 	RTT        time.Duration
 	Streams    uint64
@@ -89,6 +94,7 @@ type dialTiming struct {
 	targetTimeout  time.Duration
 	keepAlive      time.Duration
 	streamIdle     time.Duration
+	writeProgress  time.Duration
 	pendingWorkers int
 	retryJitter    func(time.Duration) time.Duration
 }
@@ -110,6 +116,7 @@ func defaultDialTiming() dialTiming {
 		targetTimeout:  BridgeTargetDialTimeout,
 		keepAlive:      BridgeKeepAlive,
 		streamIdle:     BridgeStreamIdleTimeout,
+		writeProgress:  BridgeProgressTimeout,
 		pendingWorkers: PendingWorkersPerConn,
 	}
 }
@@ -137,13 +144,29 @@ type Dialer struct {
 	states      map[string]DialState
 	timing      dialTiming
 	clock       func() time.Time
-	panelActive bool
+	panelCancel context.CancelFunc
 	closed      bool
+	localDial   LocalDial
 }
+
+// LocalTargetNetwork is the network of a target the exit reaches through its local dial (SetLocalDial) rather than a port
+// of its own: the panel's listener of a subscription host's connections lives in its process.
+const LocalTargetNetwork = "panel"
+
+// LocalDial opens a connection to target for a person the entry carries; client is the person's address, invalid when the
+// entry does not pass it.
+type LocalDial func(ctx context.Context, target plugin.BridgeTarget, client netip.AddrPort) (net.Conn, error)
 
 func NewDialer(identity func() DialIdentity) *Dialer {
 	return &Dialer{identity: identity, runs: map[string]*dialRun{}, states: map[string]DialState{},
 		timing: defaultDialTiming(), clock: time.Now}
+}
+
+// SetLocalDial sets the dial of LocalTargetNetwork targets. Call it once, before the first Sync.
+func (d *Dialer) SetLocalDial(dial LocalDial) {
+	d.mu.Lock()
+	d.localDial = dial
+	d.mu.Unlock()
 }
 
 func (d *Dialer) SetClock(now func() time.Time) {
@@ -182,7 +205,7 @@ func (d *Dialer) Sync(ctx context.Context, specs []DialSpec) {
 			delete(desired, id)
 			continue
 		}
-		normalized, code := normalizeDial(spec.Dial)
+		normalized, code := normalizeDial(spec.Dial, d.localDial != nil)
 		if code != "" {
 			delete(d.runs, id)
 			run.cancel()
@@ -212,7 +235,7 @@ func (d *Dialer) Sync(ctx context.Context, specs []DialSpec) {
 			d.states[id] = st
 			continue
 		}
-		dial, code := normalizeDial(spec.Dial)
+		dial, code := normalizeDial(spec.Dial, d.localDial != nil)
 		if code != "" {
 			st := d.states[id]
 			st.PeerNodeID, st.Conns, st.Since, st.RTT, st.Error = id, 0, time.Time{}, 0, code
@@ -266,19 +289,13 @@ func sameDial(a, b plugin.BridgeDial) bool {
 		a.SNI == b.SNI && a.PinSHA256 == b.PinSHA256 && a.Path == b.Path && a.PanelVia == b.PanelVia
 }
 
-func normalizeDial(d plugin.BridgeDial) (plugin.BridgeDial, string) {
-	if !nodeIDPattern.MatchString(d.EntryNodeID) || d.Host == "" || d.Port == 0 || !validBridgePath(d.Path) ||
-		len(d.Targets) == 0 || len(d.Targets) > maxBridgeListeners {
+// normalizeDial checks a dial; local says the dialer has a local dial (SetLocalDial), so LocalTargetNetwork targets are fine.
+func normalizeDial(d plugin.BridgeDial, local bool) (plugin.BridgeDial, string) {
+	if len(d.Targets) == 0 || len(d.Targets) > maxBridgeListeners {
 		return plugin.BridgeDial{}, "bad_config"
 	}
-	if d.SNI == "" && d.PinSHA256 == "" {
-		return plugin.BridgeDial{}, "no_verification"
-	}
-	if d.PinSHA256 != "" {
-		pin, err := hex.DecodeString(d.PinSHA256)
-		if err != nil || len(pin) != sha256.Size {
-			return plugin.BridgeDial{}, "no_verification"
-		}
+	if code := validateDialEndpoint(d); code != "" {
+		return plugin.BridgeDial{}, code
 	}
 	if d.Pool == 0 {
 		d.Pool = DefaultPoolSize
@@ -288,12 +305,29 @@ func normalizeDial(d plugin.BridgeDial) (plugin.BridgeDial, string) {
 	}
 	seen := map[string]bool{}
 	for _, target := range d.Targets {
-		if !relayIDPattern.MatchString(target.RelayID) || target.Network != "tcp" || target.Port == 0 || seen[target.RelayID] {
+		if !relayIDPattern.MatchString(target.RelayID) || seen[target.RelayID] ||
+			!(target.Network == "tcp" && target.Port != 0 || local && target.Network == LocalTargetNetwork) {
 			return plugin.BridgeDial{}, "target_not_local"
 		}
 		seen[target.RelayID] = true
 	}
 	return d, ""
+}
+
+func validateDialEndpoint(d plugin.BridgeDial) string {
+	if !nodeIDPattern.MatchString(d.EntryNodeID) || d.Host == "" || d.Port == 0 || !validBridgePath(d.Path) {
+		return "bad_config"
+	}
+	if d.SNI == "" && d.PinSHA256 == "" {
+		return "no_verification"
+	}
+	if d.PinSHA256 != "" {
+		pin, err := hex.DecodeString(d.PinSHA256)
+		if err != nil || len(pin) != sha256.Size {
+			return "no_verification"
+		}
+	}
+	return ""
 }
 
 func (d *Dialer) run(run *dialRun) {
@@ -368,7 +402,7 @@ func (d *Dialer) runConnection(run *dialRun, slotCtx context.Context, index int)
 			delay = min(delay*2, d.timing.retryMax)
 			continue
 		}
-		transport := &http2.Transport{}
+		transport := newBridgeTransport(identity.Panel)
 		cc, err := transport.NewClientConn(conn)
 		if err != nil {
 			_ = conn.Close()
@@ -379,10 +413,14 @@ func (d *Dialer) runConnection(run *dialRun, slotCtx context.Context, index int)
 			delay = min(delay*2, d.timing.retryMax)
 			continue
 		}
-		d.connectionUp(run)
-		outcome := d.serveConnection(run, slotCtx, cc, conn, proof)
+		if !identity.Panel {
+			d.connectionUp(run)
+		}
+		outcome := d.serveConnection(run, slotCtx, cc, conn, proof, identity.Panel)
 		if outcome.drain != nil {
-			d.connectionDown(run)
+			if !identity.Panel {
+				d.connectionDown(run)
+			}
 			run.drainWG.Add(1)
 			go func(old *drainingConnection) {
 				defer run.drainWG.Done()
@@ -396,7 +434,9 @@ func (d *Dialer) runConnection(run *dialRun, slotCtx context.Context, index int)
 		}
 		_ = cc.Close()
 		_ = conn.Close()
-		d.connectionDown(run)
+		if !identity.Panel {
+			d.connectionDown(run)
+		}
 		if run.ctx.Err() != nil || slotCtx.Err() != nil {
 			return
 		}
@@ -535,7 +575,7 @@ type connectionOutcome struct {
 	drain   *drainingConnection
 }
 
-func (d *Dialer) serveConnection(run *dialRun, slotCtx context.Context, cc *http2.ClientConn, conn net.Conn, proof Proof) connectionOutcome {
+func (d *Dialer) serveConnection(run *dialRun, slotCtx context.Context, cc *http2.ClientConn, conn net.Conn, proof Proof, panel bool) connectionOutcome {
 	liveCtx, liveCancel := context.WithCancel(run.ctx)
 	workerCtx, workersCancel := context.WithCancel(slotCtx)
 	tracker := newConnTracker()
@@ -543,7 +583,10 @@ func (d *Dialer) serveConnection(run *dialRun, slotCtx context.Context, cc *http
 	var sessions sync.WaitGroup
 	fatal := make(chan string, 1)
 	pw := &pairWorkers{d: d, run: run, cc: cc, proof: proof, tracker: tracker, fatal: fatal, sessions: &sessions,
-		workers: &workers, ctx: workerCtx, maxElastic: int32(MaxPendingWorkersPerConn - d.timing.pendingWorkers)}
+		workers: &workers, ctx: workerCtx, maxElastic: int32(MaxPendingWorkersPerConn - d.timing.pendingWorkers), panel: panel}
+	if panel {
+		defer pw.retireAdmission()
+	}
 	for i := 0; i < d.timing.pendingWorkers; i++ {
 		workers.Add(1)
 		go func() {
@@ -655,6 +698,7 @@ func (d *Dialer) pingLoop(ctx context.Context, run *dialRun, cc *http2.ClientCon
 
 type pairResponses struct {
 	relayID    string
+	client     netip.AddrPort // the person's address, when the entry passes it
 	down       *http.Response
 	up         *http.Response
 	downWriter *io.PipeWriter
@@ -675,6 +719,38 @@ type pairWorkers struct {
 	ctx        context.Context
 	elastic    atomic.Int32
 	maxElastic int32
+	panel      bool
+
+	admissionMu      sync.Mutex
+	admittedPairs    int
+	admissionRetired bool
+}
+
+func (p *pairWorkers) pairAdmitted() {
+	p.admissionMu.Lock()
+	defer p.admissionMu.Unlock()
+	if p.admittedPairs == 0 && !p.admissionRetired {
+		p.d.connectionUp(p.run)
+	}
+	p.admittedPairs++
+}
+
+func (p *pairWorkers) pairEnded() {
+	p.admissionMu.Lock()
+	defer p.admissionMu.Unlock()
+	p.admittedPairs--
+	if p.admittedPairs == 0 && !p.admissionRetired {
+		p.d.connectionDown(p.run)
+	}
+}
+
+func (p *pairWorkers) retireAdmission() {
+	p.admissionMu.Lock()
+	defer p.admissionMu.Unlock()
+	p.admissionRetired = true
+	if p.admittedPairs != 0 {
+		p.d.connectionDown(p.run)
+	}
 }
 
 // grow adds two elastic workers when people have taken as many pairs in the last second as there are permanent workers:
@@ -717,8 +793,20 @@ func (p *pairWorkers) run1(elastic bool) {
 			cancel()
 			return
 		}
-		responses, code, err := d.openPair(requestCtx, cancel, run.dial, cc, p.proof, pairID, "")
+		var admitted atomic.Bool
+		var acknowledge func()
+		if p.panel {
+			acknowledge = func() {
+				if admitted.CompareAndSwap(false, true) {
+					p.pairAdmitted()
+				}
+			}
+		}
+		responses, code, err := d.openPair(requestCtx, cancel, run.dial, cc, p.proof, pairID, "", acknowledge)
 		if err != nil || code != "" {
+			if acknowledge != nil && admitted.Load() {
+				p.pairEnded()
+			}
 			tracker.endRequest(id)
 			cancel()
 			if responses != nil {
@@ -752,21 +840,42 @@ func (p *pairWorkers) run1(elastic bool) {
 			continue
 		}
 		if !tracker.promote(id) {
+			if acknowledge != nil && admitted.Load() {
+				p.pairEnded()
+			}
 			cancel()
 			closePairResponses(responses)
 			return
+		}
+		if acknowledge != nil {
+			// Peers without informational acknowledgements still prove an attached pair
+			// with a valid final response.
+			acknowledge()
 		}
 		delay = d.timing.retryMin
 		p.sessions.Add(1)
 		go func() {
 			defer p.sessions.Done()
+			if p.panel {
+				defer p.pairEnded()
+			}
 			d.serveClient(run, cc, tracker, id, cancel, responses)
 		}()
 		p.grow()
 	}
 }
 
-func (d *Dialer) openPair(ctx context.Context, cancel context.CancelFunc, dial plugin.BridgeDial, cc *http2.ClientConn, proof Proof, pairID, kind string) (*pairResponses, string, error) {
+func (d *Dialer) openPair(ctx context.Context, cancel context.CancelFunc, dial plugin.BridgeDial, cc *http2.ClientConn, proof Proof, pairID, kind string, acknowledge func()) (*pairResponses, string, error) {
+	if acknowledge != nil {
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			Got1xxResponse: func(code int, h textproto.MIMEHeader) error {
+				if code == http.StatusEarlyHints && h.Get(pairReadyHeader) == protocolVersion && h.Get(PairIDHeader) == pairID {
+					acknowledge()
+				}
+				return nil
+			},
+		})
+	}
 	reader, writer := io.Pipe()
 	u := url.URL{
 		Scheme: "https",
@@ -790,6 +899,9 @@ func (d *Dialer) openPair(ctx context.Context, cancel context.CancelFunc, dial p
 	for _, request := range []*http.Request{downReq, upReq} {
 		request.Header.Set(ProtocolHeader, protocolVersion)
 		request.Header.Set(PairIDHeader, pairID)
+		if acknowledge != nil {
+			request.Header.Set(pairReadyHeader, protocolVersion)
+		}
 		if kind != "" {
 			request.Header.Set(StreamKindHeader, kind)
 		}
@@ -867,6 +979,11 @@ func (d *Dialer) openPair(ctx context.Context, cancel context.CancelFunc, dial p
 		return nil, "", errors.New("bad bridge response")
 	}
 	responses.relayID = relayID
+	// A subscription host says whom it carries (ServeConfig.PassClient); anything that is no global unicast address (a
+	// loopback, link-local, multicast or unspecified one) is left out.
+	if client, err := netip.ParseAddrPort(responses.down.Header.Get(ClientHeader)); err == nil && passableClient(client) {
+		responses.client = netip.AddrPortFrom(client.Addr().Unmap(), client.Port())
+	}
 	return responses, "", nil
 }
 
@@ -906,7 +1023,13 @@ func (d *Dialer) serveClient(run *dialRun, cc *http2.ClientConn, tracker *connTr
 		return
 	}
 	ctx, stopIdle := context.WithCancel(run.ctx)
-	targetConn, err := dialLocalTarget(ctx, target.Port, d.timing.targetTimeout, d.timing.keepAlive)
+	var targetConn net.Conn
+	var err error
+	if target.Network == LocalTargetNetwork && d.localDial != nil {
+		targetConn, err = d.localDial(ctx, target, responses.client)
+	} else {
+		targetConn, err = dialLocalTarget(ctx, target.Port, d.timing.targetTimeout, d.timing.keepAlive)
+	}
 	if err != nil {
 		stopIdle()
 		d.setError(run, "target_connect")
@@ -953,12 +1076,22 @@ func (d *Dialer) bridgeLocal(ctx context.Context, run *dialRun, target plugin.Br
 
 func (d *Dialer) responseToTarget(ctx context.Context, run *dialRun, dst *idleConn, src io.Reader, tracker *connTracker) error {
 	buf := make([]byte, 32<<10)
+	// Only the panel's exit (a subscription host's in-memory targets) bounds a target's write progress; an agent's exit
+	// keeps the behaviour it always had.
+	progress := time.Duration(0)
+	if d.identity().Panel {
+		progress = d.timing.writeProgress
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		n, readErr := src.Read(buf)
 		if n > 0 {
+			// A target that stops reading for writeProgress loses the stream, as a person who stops reading does at the entry.
+			if progress > 0 {
+				_ = dst.SetWriteDeadline(time.Now().Add(progress))
+			}
 			if err := writeFull(dst, buf[:n]); err != nil {
 				return err
 			}
@@ -1002,6 +1135,30 @@ func (d *Dialer) targetToDown(ctx context.Context, run *dialRun, src *idleConn, 
 
 func dialTLS(ctx context.Context, dial plugin.BridgeDial, identity DialIdentity) (net.Conn, Proof, error) {
 	return dialTLSWithTimeout(ctx, dial, identity, BridgeDialTimeout, BridgeKeepAlive, nil)
+}
+
+// The exit's HTTP/2 receive windows, set rather than left to x/net's client defaults (4 MiB a stream, 1 GiB a connection),
+// which bound nothing. They travel inside TLS, so only the entry sees them. The entry's side stays sitehttp's, as every site's.
+const (
+	bridgeStreamWindow = 1 << 20
+	bridgeConnWindow   = 16 << 20
+	bridgeWriteTimeout = BridgeProgressTimeout // a TLS connection the entry stops reading from is closed
+)
+
+// newBridgeTransport is the exit's HTTP/2 client. The panel's exit (a subscription host's people, up to 400 on four
+// connections) announces explicit windows and a write timeout; x/net reads the windows from a net/http Transport it is
+// configured on. An agent's exit keeps x/net's defaults, as it always had.
+func newBridgeTransport(panel bool) *http2.Transport {
+	if !panel {
+		return &http2.Transport{}
+	}
+	t1 := &http.Transport{HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: bridgeStreamWindow, MaxReceiveBufferPerConnection: bridgeConnWindow}}
+	t2, err := http2.ConfigureTransports(t1)
+	if err != nil { // only when t1 was configured already, which this one is not
+		t2 = &http2.Transport{}
+	}
+	t2.WriteByteTimeout = bridgeWriteTimeout
+	return t2
 }
 
 func dialTLSWithTimeout(ctx context.Context, dial plugin.BridgeDial, identity DialIdentity, timeout, keepAlive time.Duration, roots *x509.CertPool) (net.Conn, Proof, error) {
@@ -1062,7 +1219,11 @@ func dialTLSWithTimeout(ctx context.Context, dial plugin.BridgeDial, identity Di
 			return nil, Proof{}, errors.New("no_verification")
 		}
 		gotPin := sha256.Sum256(state.PeerCertificates[0].Raw)
-		if subtle.ConstantTimeCompare(wantPin, gotPin[:]) != 1 {
+		// A subscription host can switch from its pinned bootstrap leaf to ACME before the
+		// panel hears about it (including after a restart). Accept a trusted chain for the
+		// configured site name in that case, but keep regular relay pins strict.
+		if subtle.ConstantTimeCompare(wantPin, gotPin[:]) != 1 &&
+			!(identity.Panel && verifiedSiteChain(state.PeerCertificates, dial.SNI, roots)) {
 			_ = conn.Close()
 			return nil, Proof{}, errors.New("pin_mismatch")
 		}
@@ -1072,12 +1233,31 @@ func dialTLSWithTimeout(ctx context.Context, dial plugin.BridgeDial, identity Di
 		_ = conn.Close()
 		return nil, Proof{}, fmt.Errorf("tls_exporter: %w", err)
 	}
-	proof, err := MakeProof(dial.EntryNodeID, exporter, identity.CertificateDER, identity.PrivateKey)
+	makeProof := MakeProof
+	if identity.Panel {
+		makeProof = MakePanelProof
+	}
+	proof, err := makeProof(dial.EntryNodeID, exporter, identity.CertificateDER, identity.PrivateKey)
 	if err != nil {
 		_ = conn.Close()
 		return nil, Proof{}, err
 	}
 	return conn, proof, nil
+}
+
+func verifiedSiteChain(chain []*x509.Certificate, name string, roots *x509.CertPool) bool {
+	if name == "" {
+		return false
+	}
+	opts := x509.VerifyOptions{DNSName: name, Roots: roots}
+	if len(chain) > 1 {
+		opts.Intermediates = x509.NewCertPool()
+		for _, cert := range chain[1:] {
+			opts.Intermediates.AddCert(cert)
+		}
+	}
+	_, err := chain[0].Verify(opts)
+	return err == nil
 }
 
 func waitDial(ctx context.Context, wait time.Duration) bool {
@@ -1229,6 +1409,13 @@ func (d *Dialer) nowTime() time.Time {
 	return now()
 }
 
+// Connected reports whether a peer currently has a usable connection.
+func (d *Dialer) Connected(peerNodeID string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return !d.closed && d.states[peerNodeID].Conns > 0
+}
+
 func (d *Dialer) States() []DialState {
 	d.mu.Lock()
 	out := make([]DialState, 0, len(d.states))
@@ -1243,6 +1430,9 @@ func (d *Dialer) States() []DialState {
 func (d *Dialer) Close() {
 	d.mu.Lock()
 	d.closed = true
+	if d.panelCancel != nil {
+		d.panelCancel()
+	}
 	runs := make([]*dialRun, 0, len(d.runs))
 	for id, run := range d.runs {
 		run.cancel()
@@ -1267,4 +1457,11 @@ func (t *connTracker) noteTaken(now time.Time) int {
 	}
 	t.taken = append(kept, now)
 	return len(t.taken)
+}
+
+// passableClient: a person's address an entry tells its exit (ClientHeader): a global unicast address with a port. Anything
+// else (loopback, link-local, multicast, unspecified, a zone) is never sent nor taken.
+func passableClient(client netip.AddrPort) bool {
+	a := client.Addr().Unmap()
+	return a.IsValid() && a.Zone() == "" && a.IsGlobalUnicast() && client.Port() != 0
 }

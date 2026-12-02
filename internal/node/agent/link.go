@@ -8,16 +8,19 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"iter"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentlink"
+	"github.com/mistgate/mistgate/internal/plugin"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -96,19 +99,116 @@ func (a *Agent) dialLinkBase(ctx context.Context, raw, viaNodeID string) (*webso
 	endpoint.Fragment = ""
 	endpoint.Scheme = "wss"
 
-	var client *http.Client
-	var cleanup func()
-	if viaNodeID == "" {
-		client, cleanup = a.newLinkHTTPClient()
-	} else {
-		client, cleanup, err = a.newLinkHTTPClientVia(viaNodeID)
+	if viaNodeID != "" {
+		client, cleanup, err := a.newLinkHTTPClientVia(viaNodeID)
 		if err != nil {
 			return nil, nil, err
 		}
+		return a.dialLinkRoute(ctx, &endpoint, client, cleanup)
 	}
+	client, cleanup := a.newLinkHTTPClient()
+	if access := a.subHostAccess(); access != nil && strings.EqualFold(strings.TrimSuffix(base.Hostname(), "."), access.Domain) {
+		if transport, ok := client.Transport.(*http.Transport); ok {
+			routes, ownHost := a.subHostDials(ctx, access)
+			stream, closeRoute, err := a.dialSubHostLink(ctx, &endpoint, client, transport, routes)
+			if err == nil {
+				return stream, closeRoute, nil
+			}
+			if ownHost || ctx.Err() != nil {
+				return nil, nil, err
+			}
+			// Enrollment and moves can still reach the signed link on the public lane without using its reserve.
+		}
+	}
+	return a.dialLinkRoute(ctx, &endpoint, client, cleanup)
+}
 
+type subHostDial func(context.Context) (net.Conn, error)
+
+func (a *Agent) subHostDials(lifetime context.Context, access *pb.SubHostAccess) (iter.Seq[subHostDial], bool) {
+	local, ownHost := a.dialHostLink(access.Domain)
+	return func(yield func(subHostDial) bool) {
+		if ownHost && !yield(func(ctx context.Context) (net.Conn, error) {
+			return local(ctx, "tcp", access.Domain)
+		}) {
+			return
+		}
+		for _, h := range access.Hosts {
+			if !yield(func(ctx context.Context) (net.Conn, error) {
+				return a.bridgeDialer.DialFleetPanel(ctx, lifetime, plugin.BridgeDial{EntryNodeID: h.EntryNodeId, Host: h.Host,
+					Port: uint16(h.Port), SNI: h.Sni, Path: h.Path})
+			}) {
+				return
+			}
+		}
+	}, ownHost
+}
+
+func (a *Agent) dialSubHostAccess(ctx, lifetime context.Context, access *pb.SubHostAccess) (net.Conn, error) {
+	routes, _ := a.subHostDials(lifetime, access)
+	for dial := range routes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if conn, err := dial(ctx); err == nil {
+			return conn, nil
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("subscription host control route unavailable")
+}
+
+func (a *Agent) dialSubHostLink(ctx context.Context, endpoint *url.URL, client *http.Client, transport *http.Transport, routes iter.Seq[subHostDial]) (*websocketAgentTransport, func(), error) {
+	for dial := range routes {
+		if ctx.Err() != nil {
+			break
+		}
+		if stream, cleanup, err := a.dialSubHostLinkRoute(ctx, endpoint, client, transport, dial); err == nil {
+			return stream, cleanup, nil
+		}
+		// Transport errors can contain a private bridge path; do not report them.
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	return nil, nil, errors.New("subscription host control route unavailable")
+}
+
+func (a *Agent) dialSubHostLinkRoute(ctx context.Context, endpoint *url.URL, client *http.Client, transport *http.Transport, dial subHostDial) (*websocketAgentTransport, func(), error) {
+	hctx, cancel := context.WithTimeout(ctx, min(dialTimeout(a.settings.Load()), linkHandshakeTimeout))
+	defer cancel()
+	// Open the private stream synchronously: net/http may leave a dial running after a request times out.
+	// Close a failed stream before the next route tries to take the fleet dialer's single control reservation.
+	conn, err := dial(hctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	routed := transport.Clone()
+	var used atomic.Bool
+	routed.DialContext = func(context.Context, string, string) (net.Conn, error) {
+		if !used.CompareAndSwap(false, true) {
+			return nil, errors.New("subscription host control connection already used")
+		}
+		return conn, nil
+	}
+	routeClient := *client
+	routeClient.Transport = routed
+	stream, cleanup, err := a.handshakeLink(ctx, hctx, endpoint, &routeClient, routed.CloseIdleConnections)
+	if err != nil {
+		_ = conn.Close()
+	}
+	return stream, cleanup, err
+}
+
+func (a *Agent) dialLinkRoute(ctx context.Context, endpoint *url.URL, client *http.Client, cleanup func()) (*websocketAgentTransport, func(), error) {
 	hctx, cancel := context.WithTimeout(ctx, linkHandshakeTimeout)
 	defer cancel()
+	return a.handshakeLink(ctx, hctx, endpoint, client, cleanup)
+}
+
+func (a *Agent) handshakeLink(ctx, hctx context.Context, endpoint *url.URL, client *http.Client, cleanup func()) (*websocketAgentTransport, func(), error) {
 	ws, _, err := websocket.Dial(hctx, endpoint.String(), &websocket.DialOptions{HTTPClient: client})
 	if err != nil {
 		if cleanup != nil {
@@ -134,7 +234,7 @@ func (a *Agent) dialLinkBase(ctx context.Context, raw, viaNodeID string) (*webso
 		return refuse(errors.New("panel link challenge rejected"))
 	}
 	var challenge pb.LinkChallenge
-	if proto.Unmarshal(frame, &challenge) != nil || len(challenge.Nonce) != 32 || challenge.Audience != base.Host {
+	if proto.Unmarshal(frame, &challenge) != nil || len(challenge.Nonce) != 32 || challenge.Audience != endpoint.Host {
 		return refuse(errors.New("panel link challenge rejected"))
 	}
 	id := a.id.Load()
@@ -217,6 +317,15 @@ func (a *Agent) newLinkHTTPClient() (*http.Client, func()) {
 	dialContext := (&net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second}).DialContext
 	if a.directDialContext != nil {
 		dialContext = a.directDialContext
+	}
+	direct := dialContext
+	// A subscription host reaches the panel at its own subscription name through its bridge (subhost.go), never through its
+	// own public address: that fails behind 1:1 NAT, and would count against its own limits.
+	dialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if viaHost, ok := a.dialHostLink(addr); ok {
+			return viaHost(ctx, network, addr)
+		}
+		return direct(ctx, network, addr)
 	}
 	transport := &http.Transport{
 		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}},

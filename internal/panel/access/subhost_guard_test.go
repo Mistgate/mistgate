@@ -1,0 +1,201 @@
+package access
+
+import (
+	"context"
+	"testing"
+
+	"connectrpc.com/connect"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/plugin"
+)
+
+// TCP 443 of the subscription host must stay the node's own site: REALITY with another site as its target there is refused on
+// the host and nowhere else; REALITY whose target is the node itself, and another port, stay allowed; a profile turned to
+// another site later is refused while it sits on the host's 443; and the inbound that keeps the host fit cannot go.
+func TestSubscriptionHostRefusesWhatMakesItUnfit(t *testing.T) {
+	e := newEnv(t)
+	e.s.SetSubHostRoles(func(nodeID string) (plugin.SubHostRole, bool) {
+		return plugin.SubHostRole{Names: []string{"sub.example.com"}, Path: "/p"}, nodeID == "nod_host"
+	})
+	e.node("nod_host", "host", "host.example.com", "active")
+	e.node("nod_other", "other", "other.example.com", "active")
+	site := e.vlessProfile("vless site")
+	self := e.vlessSelfProfile("vless self")
+
+	unfit := map[string]string{"node": "host", "reason": plugin.SubHostRealityForeign}
+	_, err := e.s.CreateInbound(e.ctx, req(&adminv1.CreateInboundRequest{ProfileId: site.Id, NodeId: "nod_host"}))
+	wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_inbound_unfit", unfit)
+	if n := e.count(`SELECT count(*) FROM inbound`); n != 0 {
+		t.Fatalf("a refused inbound was written: %d", n)
+	}
+	if _, err := e.s.CreateInbound(e.ctx, req(&adminv1.CreateInboundRequest{ProfileId: site.Id, NodeId: "nod_host", PortOverride: 8443})); err != nil {
+		t.Fatalf("another site on another port of the host: %v", err)
+	}
+	if _, err := e.s.CreateInbound(e.ctx, req(&adminv1.CreateInboundRequest{ProfileId: site.Id, NodeId: "nod_other"})); err != nil {
+		t.Fatalf("another site on a node that is not the host: %v", err)
+	}
+	created, err := e.s.CreateInbound(e.ctx, req(&adminv1.CreateInboundRequest{ProfileId: self.Id, NodeId: "nod_host"}))
+	if err != nil {
+		t.Fatalf("the node's own site on the host: %v", err)
+	}
+	settings := `{"reality":{"target_kind":"site","target":"www.example.org:443"}}`
+	ver := must(e.s.GetProfile(e.ctx, req(&adminv1.GetProfileRequest{ProfileId: self.Id}))).Msg.Profile.Version
+	_, err = e.s.UpdateProfile(e.ctx, req(&adminv1.UpdateProfileRequest{ProfileId: self.Id, ExpectedVersion: ver, SettingsJson: &settings}))
+	wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_inbound_unfit", unfit)
+
+	// The host's only site on 443 cannot be removed or switched off: the role would have no site to fall back to.
+	_, err = e.s.DeleteInbound(e.ctx, req(&adminv1.DeleteInboundRequest{InboundId: created.Msg.Inbound.Id}))
+	wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_inbound_unfit", map[string]string{"node": "host", "reason": plugin.SubHostSiteNameRequired})
+	off := false
+	_, err = e.s.UpdateInbound(e.ctx, req(&adminv1.UpdateInboundRequest{InboundId: created.Msg.Inbound.Id, Enabled: &off}))
+	wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_inbound_unfit", map[string]string{"node": "host", "reason": plugin.SubHostSiteNameRequired})
+}
+
+func TestRemoveProfileFromNodesPreservesSubscriptionHostSite(t *testing.T) {
+	e := newEnv(t)
+	e.node("nod_other", "other", "other.example.com", "active")
+	e.node("nod_host", "host", "host.example.com", "active")
+	const name = "node site"
+	p := e.vlessSelfProfile(name)
+	e.inbound(p.Id, "nod_other")
+	e.inbound(p.Id, "nod_host")
+	e.s.SetSubHostRoles(func(nodeID string) (plugin.SubHostRole, bool) {
+		return plugin.SubHostRole{Names: []string{"sub.example.com"}, Path: "/p"}, nodeID == "nod_host"
+	})
+
+	for _, deleteProfile := range []bool{false, true} {
+		_, err := e.removeFrom(p.Id, deleteProfile, name, "nod_other", "nod_host")
+		wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_inbound_unfit", map[string]string{"node": "host", "reason": plugin.SubHostSiteNameRequired})
+		if nodes := e.nodeIDsOf(p.Id); len(nodes) != 2 {
+			t.Fatalf("refused batch (delete_profile=%v) changed the profile's deployments: %v", deleteProfile, nodes)
+		}
+	}
+	if removed := must(e.removeFrom(p.Id, false, "", "nod_other")); removed.Removed != 1 {
+		t.Fatalf("removal from a non-host: %+v", removed)
+	}
+	if nodes := e.nodeIDsOf(p.Id); len(nodes) != 1 || nodes[0] != "nod_host" {
+		t.Fatalf("remaining deployments = %v, want only the subscription host", nodes)
+	}
+}
+
+func TestSubscriptionHostReservesTCPPortFromRelayMutations(t *testing.T) {
+	f := newRelayFix(t)
+	tcp := addTCPRelayServer(f)
+	const node = "nod_fi1"
+	port, otherPort := uint32(plugin.SubHostPort), uint32(8443)
+	on, off := true, false
+	f.s.SetRelayGateForTest(allowRelays)
+	f.s.SetRelaySettleForTest(allowRelays)
+	legacy := must(f.create(tcp.Id, node, port))
+	must(f.update(&adminv1.UpdateRelayRequest{Id: legacy.Id, Enabled: &on}))
+
+	roleOf := func(nodeID string) (plugin.SubHostRole, bool) {
+		return plugin.SubHostRole{Names: []string{"sub.example.com"}, Path: "/p"}, nodeID == node
+	}
+	f.s.SetSubHostRoles(roleOf)
+	wantReserved := func(err error) {
+		t.Helper()
+		wantCoded(t, err, connect.CodeFailedPrecondition, "sub_host_relay_conflict", map[string]string{"node": "fi1"})
+	}
+	mode := store.RelayModeReverse
+	_, err := f.update(&adminv1.UpdateRelayRequest{Id: legacy.Id, Mode: &mode})
+	wantReserved(err)
+	must(f.update(&adminv1.UpdateRelayRequest{Id: legacy.Id, Enabled: &off}))
+	_, err = f.update(&adminv1.UpdateRelayRequest{Id: legacy.Id, Enabled: &on})
+	wantReserved(err)
+
+	f.s.SetSubHostRoles(nil)
+	f.s.SetRelayGateForTest(func(context.Context, store.RelayLink) error {
+		f.s.SetSubHostRoles(roleOf)
+		return nil
+	})
+	_, err = f.update(&adminv1.UpdateRelayRequest{Id: legacy.Id, Enabled: &on})
+	wantReserved(err)
+	f.s.SetRelayGateForTest(allowRelays)
+	if f.relayOf(legacy.Id).Enabled {
+		t.Fatal("a refused relay was switched on")
+	}
+	must(f.update(&adminv1.UpdateRelayRequest{Id: legacy.Id, Port: &otherPort}))
+	_, err = f.update(&adminv1.UpdateRelayRequest{Id: legacy.Id, Port: &port})
+	wantReserved(err)
+	if got := f.relayOf(legacy.Id).Port; uint32(got) != otherPort {
+		t.Errorf("a refused move changed the relay's port to %d", got)
+	}
+	must(f.s.DeleteRelay(f.ctx, req(&adminv1.DeleteRelayRequest{Id: legacy.Id})))
+
+	for _, mode := range []string{store.RelayModeAuto, store.RelayModeDNAT, store.RelayModeReverse} {
+		_, err := f.s.CreateRelay(f.ctx, req(&adminv1.CreateRelayRequest{InboundId: tcp.Id, ViaNodeId: node, Port: port, Mode: mode}))
+		wantReserved(err)
+	}
+	if got := must(f.create(tcp.Id, node, 0)); got.Port == port {
+		t.Errorf("automatic port selection picked reserved TCP port %d", port)
+	}
+	udp := must(f.create(f.server.Id, node, port))
+	if got := must(f.update(&adminv1.UpdateRelayRequest{Id: udp.Id, Enabled: &on})); !got.Enabled {
+		t.Error("UDP on the subscription port should still work")
+	}
+}
+
+func TestSubscriptionHostReallocatesDormantRelayBridge(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		enabled     bool
+		enable      bool
+		upgradeExit bool
+	}{
+		{name: "active DNAT to auto", enabled: true},
+		{name: "disabled DNAT to auto"},
+		{name: "enable legacy auto", enable: true},
+		{name: "exit gains reverse capability after switching to auto", enabled: true, upgradeExit: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRelayFix(t)
+			in := addTCPRelayServer(f)
+			const node = "nod_fi1"
+			f.sql(`UPDATE node SET agent_caps = 'relay-forward/1 relay-reverse/1' WHERE id IN ('nod_fi1', 'nod_de1')`)
+			f.s.SetRelayGateForTest(allowRelays)
+			f.s.SetRelaySettleForTest(allowRelays)
+			auto, dnat := store.RelayModeAuto, store.RelayModeDNAT
+			relay := must(f.s.CreateRelay(f.ctx, req(&adminv1.CreateRelayRequest{
+				InboundId: in.Id, ViaNodeId: node, Port: 8443, Mode: auto,
+			}))).Msg.Relay
+			if tc.enabled {
+				must(f.update(&adminv1.UpdateRelayRequest{Id: relay.Id, Enabled: new(true)}))
+			}
+			must(f.update(&adminv1.UpdateRelayRequest{Id: relay.Id, Mode: &dnat}))
+			before := must(f.st.Node(f.ctx, node))
+			if before.BridgePort != plugin.SubHostPort || before.BridgePath == "" {
+				t.Fatalf("fixture did not retain a dormant bridge on 443: port %d path %q", before.BridgePort, before.BridgePath)
+			}
+			f.s.SetSubHostRoles(func(nodeID string) (plugin.SubHostRole, bool) {
+				return plugin.SubHostRole{Names: []string{"sub.example.com"}, Path: "/p", SiteName: "site.example.com"}, nodeID == node
+			})
+
+			change := &adminv1.UpdateRelayRequest{Id: relay.Id, Mode: &auto}
+			if tc.enable {
+				// A legacy relay switched back to auto before the fix still holds the conflicting endpoint.
+				if err := f.st.UpdateRelay(f.ctx, relay.Id, store.RelayPatch{Mode: &auto}, f.clock); err != nil {
+					t.Fatal(err)
+				}
+				change.Mode, change.Enabled = nil, new(true)
+			}
+			if tc.upgradeExit {
+				f.sql(`UPDATE node SET agent_caps = 'relay-forward/1' WHERE id = 'nod_de1'`)
+			}
+			after := must(f.update(change))
+			if after.Mode != auto || after.Port != relay.Port || after.Enabled != (tc.enabled || tc.enable) {
+				t.Fatalf("relay update = mode %s, port %d, enabled %v", after.Mode, after.Port, after.Enabled)
+			}
+			if tc.upgradeExit {
+				f.sql(`UPDATE node SET agent_caps = 'relay-forward/1 relay-reverse/1' WHERE id = 'nod_de1'`)
+				f.s.ControlRelay(f.ctx, relay.Id)
+			}
+			entry := must(f.st.Node(f.ctx, node))
+			if entry.BridgePort < 1024 || uint32(entry.BridgePort) == after.Port || entry.BridgePath != before.BridgePath {
+				t.Fatalf("bridge endpoint after update = port %d path %q, want a separate port and path %q", entry.BridgePort, entry.BridgePath, before.BridgePath)
+			}
+		})
+	}
+}

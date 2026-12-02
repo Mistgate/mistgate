@@ -161,6 +161,10 @@ func (d *fakeSSHD) serve(config *ssh.ServerConfig) {
 						status := uint32(0)
 						if err != nil {
 							status = 1
+							var exitCoder interface{ ExitCode() int }
+							if errors.As(err, &exitCoder) && exitCoder.ExitCode() > 0 {
+								status = uint32(exitCoder.ExitCode())
+							}
 						}
 						_, _ = channel.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
 						return
@@ -476,5 +480,68 @@ func TestUploadBinaryFailsWhenTheNodeCannotCheckTheFile(t *testing.T) {
 	}
 	if !node.ran("rm -f /root/mistgate-node.new") {
 		t.Fatal("the unverified file was left on the node")
+	}
+}
+
+func TestRecoverySSHDeadlineCoversOpeningSession(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	signer := testSigner(t)
+	config := &ssh.ServerConfig{NoClientAuth: true}
+	config.AddHostKey(signer)
+	opened, closed := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(closed)
+		raw, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer raw.Close()
+		server, channels, requests, err := ssh.NewServerConn(raw, config)
+		if err != nil {
+			return
+		}
+		defer server.Close()
+		go ssh.DiscardRequests(requests)
+		if _, ok := <-channels; ok {
+			close(opened)
+			// Leave the session open request unanswered until the client disconnects.
+			_ = server.Wait()
+		}
+	}()
+
+	client, err := ssh.Dial("tcp", listener.Addr().String(), &ssh.ClientConfig{
+		User: "root", HostKeyCallback: ssh.FixedHostKey(signer.PublicKey()), Timeout: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := &Connection{client: client, user: "root"}
+	defer conn.Close()
+	result := make(chan error, 1)
+	go func() {
+		_, _, err := runRecoverySSH(context.Background(), conn, "true", nil, 300*time.Millisecond, 0)
+		result <- err
+	}()
+	select {
+	case <-opened:
+	case <-time.After(2 * time.Second):
+		t.Fatal("client did not request a session")
+	}
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("stalled channel open returned %v, want deadline exceeded", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("recovery stayed blocked opening its SSH session")
+	}
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("recovery did not close its connection on timeout")
 	}
 }

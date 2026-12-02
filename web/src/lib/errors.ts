@@ -126,6 +126,26 @@ export const errorCodes = [
   // the root update helper follows /etc/mistgate/panel-update-channel (InstallPanelUpdate, FailedPrecondition): "channel=<selected>&allowed=<policy>"
   "panel_update_channel_not_allowed",
   "panel_update_channel_config_invalid",
+  // the subscription host (subhost.proto) and the changes that would leave it unfit (access): "sub_host_node_unfit: reason=<key of
+  // subhost.unfit.*>", "sub_host_inbound_unfit: node=<name>&reason=<key>"; the lists are comma-separated
+  "sub_host_wrong_state",
+  "sub_host_changed_since_plan",
+  "sub_host_domain_invalid",
+  "sub_host_site_name_invalid",
+  "sub_host_node_unfit",
+  "sub_host_nodes_lack_link",
+  "sub_host_dns_mismatch",
+  "sub_host_return_url_required",
+  "sub_host_nodes_pending",
+  "sub_host_same_node",
+  "sub_host_in_use",
+  "sub_host_inbound_unfit",
+  "sub_host_relay_conflict",
+  // finishing a move before the next node can carry the subdomain: "sub_host_next_not_ready: not_ready=<steps, comma-separated>"
+  "sub_host_next_not_ready",
+  "sub_host_recovery_failed",
+  // proceeding without the CAA record before the panel has an ACME account to tie the waiver to
+  "sub_host_caa_account_pending",
 ] as const;
 
 /**
@@ -192,11 +212,89 @@ export function shareRefusalText(t: T, code: string, vars: Record<string, string
   return t(key, { protocol: "", ...vars });
 }
 
+const subHostSteps = ["host_offline", "host_error", "site_cert", "bridge", "panel_cert", "caa"];
+
+export const subHostUnfit = [
+  "retired",
+  "offline",
+  "agent_too_old",
+  "site_name_required",
+  "site_name_conflict",
+  "names_invalid",
+  "reality_foreign_target",
+  "hysteria2_site_443",
+  "port_443_unshareable",
+  "relay_tcp_443",
+  "relay_bridge_tcp_443",
+  "name_taken",
+  "front_down",
+  "identity_unavailable",
+  "bad_config",
+  "site_certificate_unavailable",
+];
+
+const recoveryReasons = {
+  owner_required: "owner_required",
+  change_id_required: "change_id_required",
+  old_bridge_up: "old_bridge_up",
+  host_never_ready: "host_never_ready",
+  route_incomplete: "route_incomplete",
+  cleanup_pending: "cleanup_pending",
+  force_not_allowed: "force_not_allowed",
+  previous_host_not_lost: "previous_host_not_lost",
+  node_not_pending: "node_not_pending",
+  unavailable: "unavailable",
+  ssh_access_missing: "ssh_access_missing",
+  ssh_access_unavailable: "ssh_access_unavailable",
+  ssh_target_not_public: "ssh_target_refused",
+  ssh_target_refused: "ssh_target_refused",
+  ssh_host_key_changed: "ssh_host_key_changed",
+  ssh_authentication_failed: "ssh_authentication_failed",
+  ssh_password_auth_unavailable: "ssh_authentication_failed",
+  ssh_connection_canceled: "ssh_connection_failed",
+  ssh_connection_timeout: "ssh_connection_timeout",
+  ssh_connection_failed: "ssh_connection_failed",
+  ssh_preflight_failed: "ssh_preflight_failed",
+  ssh_preflight_canceled: "ssh_preflight_failed",
+  ssh_preflight_timeout: "ssh_connection_timeout",
+  node_identity_mismatch: "node_identity_mismatch",
+  node_certificate_invalid: "node_certificate_invalid",
+  node_agent_version_unsupported: "node_agent_version_unsupported",
+  node_tcp_443_in_use: "node_tcp_443_in_use",
+  node_recovery_conflict: "node_recovery_conflict",
+  node_recovery_restart_failed: "node_recovery_restart_failed",
+  node_recovery_failed: "node_recovery_failed",
+  node_recovery_invalid: "node_recovery_invalid",
+} as const;
+
+/** The words of a subscription host refusal: why a node cannot serve it (a key of "subhost.unfit.*"), and its lists spaced out. */
+function subHostVars(t: T, vars: Record<string, string>): Record<string, string> {
+  const reason = vars.reason ?? "";
+  const list = (v: string | undefined) => (v ?? "").split(",").filter(Boolean).join(", ");
+  return {
+    ...vars,
+    reason: subHostUnfit.includes(reason) ? t(`subhost.unfit.${reason as "offline"}`) : reason,
+    nodes: list(vars.nodes),
+    not_ready: (vars.not_ready ?? "")
+      .split(",")
+      .filter(Boolean)
+      .map((s) => (subHostSteps.includes(s) ? t(`set.domains.subHost.step.${s as "bridge"}`) : s))
+      .join("; "),
+    found: list(vars.found) || "—",
+    expected: list(vars.expected) || "—",
+  };
+}
+
 /** Our sentence for a message whose code is listed, else undefined. */
 function known(c: ConnectError, t: T): string | undefined {
   const code = errorCode(c.rawMessage) as (typeof errorCodes)[number];
   if (!errorCodes.includes(code)) return undefined;
   const vars = errorVars(c.rawMessage);
+  if (code === "sub_host_recovery_failed") {
+    const reason = vars.reason as keyof typeof recoveryReasons;
+    const key = Object.hasOwn(recoveryReasons, reason) ? recoveryReasons[reason] : "unavailable";
+    return t("err.sub_host_recovery_failed", { reason: t(`subhost.recovery.${key}`) });
+  }
   // the command is built here from the validated channel word, never taken from the message
   if (code === "panel_update_channel_not_allowed") {
     const channel = asChannel(vars.channel);
@@ -222,7 +320,9 @@ function known(c: ConnectError, t: T): string | undefined {
             ? relayVars(t, vars)
             : code === "os_blocked"
               ? osVars(t, vars)
-              : vars;
+              : code.startsWith("sub_host_")
+                ? subHostVars(t, vars)
+                : vars;
   return t(`err.${code}`, filled);
 }
 
@@ -254,6 +354,7 @@ function permissionDenied(c: ConnectError, t: T): string {
       return t("err.denied");
     default: {
       const code = errorCode(c.rawMessage);
+      if (code === "sub_host_recovery_failed") return known(c, t) ?? t("err.permissionDenied");
       return code === "mihomo_templates_owner_only" ? t("err.mihomo_templates_owner_only") : code === "routing_profiles_owner_only" ? t("err.routing_profiles_owner_only") : t("err.permissionDenied");
     }
   }

@@ -23,17 +23,17 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
 
-func TestAgentAddress(t *testing.T) {
-	for _, c := range []struct{ flag, listen, public, want string }{
-		{"10.0.0.5:9000", "127.0.0.1:8082", "https://example.com", "10.0.0.5:9000"}, // the flag wins
-		{"", "127.0.0.1:8082", "http://localhost:8080", "127.0.0.1:8082"},           // a concrete agent listener
-		{"", "0.0.0.0:8082", "https://example.com", "example.com:443"},              // a wildcard is not dialable
-		{"", ":8082", "https://example.com:8443", "example.com:8443"},
-		{"", "", "https://example.com", "example.com:443"},
-		{"", "", "", ""},
+func TestAgentAddressOverride(t *testing.T) {
+	for _, c := range []struct{ flag, listen, want string }{
+		{"10.0.0.5:9000", "127.0.0.1:8082", "10.0.0.5:9000"}, // the flag wins
+		{"", "127.0.0.1:8082", "127.0.0.1:8082"},             // a concrete agent listener
+		{"", "0.0.0.0:8082", ""},                             // wildcards are not dialable
+		{"", "[::]:8082", ""},
+		{"", ":8082", ""},
+		{"", "", ""},
 	} {
-		if got := agentAddress(c.flag, c.listen, c.public); got != c.want {
-			t.Errorf("agentAddress(%q, %q, %q) = %q, want %q", c.flag, c.listen, c.public, got, c.want)
+		if got := agentAddressOverride(c.flag, c.listen); got != c.want {
+			t.Errorf("agentAddressOverride(%q, %q) = %q, want %q", c.flag, c.listen, got, c.want)
 		}
 	}
 }
@@ -80,7 +80,7 @@ func TestPanelWiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := newPanel(st, vlt, authSvc, panelOpts{in: in, panelAddr: agentAddress("", "", in.PublicURL), title: "Test", dataDir: dir, masterKey: key}, log)
+	p, err := newPanel(st, vlt, authSvc, panelOpts{in: in, title: "Test", dataDir: dir, masterKey: key}, log)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -68,6 +68,10 @@ func (s *Service) panelKeySigner(ctx context.Context) (store.PanelSSHKey, ssh.Si
 	if err != nil {
 		return store.PanelSSHKey{}, nil, nil, err
 	}
+	return s.openPanelSSHKey(key)
+}
+
+func (s *Service) openPanelSSHKey(key store.PanelSSHKey) (store.PanelSSHKey, ssh.Signer, ed25519.PrivateKey, error) {
 	seed, err := s.vault.Open(key.PrivateKey, panelSSHKeyAAD)
 	if err != nil {
 		return store.PanelSSHKey{}, nil, nil, err
@@ -103,12 +107,15 @@ func (s *Service) dialAccess(ctx context.Context, access store.NodeServerAccess)
 	}
 	var keyErr error
 	if access.PanelKeyFingerprint != "" {
-		key, _, err := s.ensurePanelSSHKey(ctx)
-		if err != nil {
-			return nil, false, err
-		}
-		if key.Fingerprint == access.PanelKeyFingerprint {
-			conn, _, err := s.dialPanelKey(ctx, target, access.SSHUser, access.HostFingerprint)
+		key, err := s.st.PanelSSHKey(ctx)
+		switch {
+		case err == nil && key.Fingerprint == access.PanelKeyFingerprint:
+			_, signer, private, err := s.openPanelSSHKey(key)
+			if err != nil {
+				return nil, false, err
+			}
+			conn, err := s.ssh.DialKey(ctx, target, access.SSHUser, signer, access.HostFingerprint)
+			clear(private)
 			if err == nil {
 				return conn, true, nil
 			}
@@ -116,8 +123,10 @@ func (s *Service) dialAccess(ctx context.Context, access store.NodeServerAccess)
 				return nil, false, err
 			}
 			keyErr = err
-		} else {
+		case err == nil || errors.Is(err, store.ErrNotFound):
 			keyErr = ErrAuthRejected
+		default:
+			return nil, false, err
 		}
 	}
 	if len(access.Password) > 0 && access.PasswordLogin {

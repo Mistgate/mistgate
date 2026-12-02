@@ -494,12 +494,17 @@ func inboundCertStmt(nodeID, inboundID, pin string, notAfter, now time.Time) Stm
 		Args: []any{pin, fleetUnix(notAfter), unix(now), inboundID, nodeID}}
 }
 
+// ErrSubHostInUse means the node is still a subscription host or its successor.
+var ErrSubHostInUse = errors.New("store: subscription host in use")
+
+const nodeIsSubHost = `EXISTS (SELECT 1 FROM setting WHERE k IN ('` + SubHostNodeSetting + `', '` + SubHostNextSetting + `') AND v = ?1)`
+
 // RetireNode marks the node retired, revokes every certificate and kills unused enrollment tokens.
 // The row, its traffic and its events stay, and so does its saved server access: the sealed password may be the only
 // copy (a generated one), so only the owner's ForgetNodeServerAccess deletes it. ErrNotFound / ErrNodeRetired as appropriate.
 func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error {
 	_, err := s.batch(ctx,
-		guard(`EXISTS (SELECT 1 FROM node WHERE id = ? AND state <> 'retired')`, id),
+		guard(`EXISTS (SELECT 1 FROM node WHERE id = ?1 AND state <> 'retired') AND NOT `+nodeIsSubHost, id),
 		Stmt{Query: `UPDATE node SET state = 'retired', retired_at = ?, desired_hash = '' WHERE id = ?`, Args: []any{unix(now), id}},
 		Stmt{Query: `UPDATE node_cert SET revoked_at = ?, revoke_reason = 'retired' WHERE node_id = ? AND (revoked_at IS NULL OR revoked_at > ?)`, Args: []any{unix(now), id, unix(now)}},
 		Stmt{Query: `UPDATE enrollment_token SET expires_at = ? WHERE node_id = ? AND used_at IS NULL AND expires_at > ?`, Args: []any{unix(now), id, unix(now)}},
@@ -517,15 +522,18 @@ func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error 
 		Stmt{Query: `DELETE FROM relay WHERE via_node_id = ?1 OR inbound_id IN (SELECT id FROM inbound WHERE node_id = ?1)`, Args: []any{id}},
 	)
 	if errors.Is(err, errGuard) {
-		current, readErr := s.Node(ctx, id)
-		if errors.Is(readErr, ErrNotFound) {
+		var nodeState string
+		var protected bool
+		readErr := s.R.QueryRowContext(ctx, `SELECT state, `+nodeIsSubHost+` FROM node WHERE id = ?1`, id).Scan(&nodeState, &protected)
+		switch {
+		case errors.Is(readErr, sql.ErrNoRows):
 			return ErrNotFound
-		}
-		if readErr != nil {
+		case readErr != nil:
 			return readErr
-		}
-		if current.State == "retired" {
+		case nodeState == "retired":
 			return ErrNodeRetired
+		case protected:
+			return ErrSubHostInUse
 		}
 		return ErrConflict
 	}
