@@ -817,7 +817,7 @@ curl -sS -m 40 -D "$WORK/setup.hdr" -o /dev/null -X POST "$ADMIN/api/mistgate.ad
   -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg t "$SETUP_TOKEN" --arg c "$CEREMONY" --arg code "$(totp_code)" '{setupToken:$t, ceremonyId:$c, totpCode:$code}')"
 grep -q '^HTTP/[0-9.]* 200' "$WORK/setup.hdr" || die "FinishSetup failed: $(head -1 "$WORK/setup.hdr")"
-COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
+COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(\(__Host-\)\{0,1\}sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
 [ -n "$COOKIE" ] || die "FinishSetup set no session cookie"
 SECRETS+=("${COOKIE#*=}")
 TOTP_LAST=$(($(date +%s) / 30)) STEPUP_UNTIL=$(($(date +%s) + 280)) # the sign-in just proved a factor: step-up is open for 5 minutes
@@ -1597,7 +1597,7 @@ if [ -n "${HOLD:-}" ]; then
   [ -z "$EDGE" ] || die "--hold is for the VPS edition"
   ( umask 077
     printf 'MG_ADMIN_URL=%s/\nMG_OWNER_COOKIE=%s\nMG_TOTP_SECRET=%s\nMG_NETNS=%s\n' \
-      "$ADMIN" "${COOKIE#__Host-sid=}" "$TOTP_SECRET" "${MG_E2E_NS:-}" >"$WORK/owner.env" )
+      "$ADMIN" "${COOKIE#*=}" "$TOTP_SECRET" "${MG_E2E_NS:-}" >"$WORK/owner.env" )
   step "12. holding: the test panel stays up until Ctrl-C"
   say "admin $ADMIN/ (in network namespace ${MG_E2E_NS:-none}), owner session and authenticator secret in $WORK/owner.env"
   say "make an MCP token (from another shell):  bash scripts/e2e/mcp-token.sh $WORK/owner.env"

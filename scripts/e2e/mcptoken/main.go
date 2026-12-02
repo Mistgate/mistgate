@@ -75,7 +75,7 @@ func (c *client) rpc(svc, method string, body any) (int, map[string]any) {
 	b, _ := json.Marshal(body)
 	req, _ := http.NewRequest("POST", c.admin+"api/mistgate.admin.v1."+svc+"/"+method, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Cookie", "__Host-sid="+c.cookie)
+	req.Header.Set("Cookie", cookieName(c.admin)+"="+c.cookie)
 	resp, err := hc.Do(req)
 	if err != nil {
 		fail(err.Error())
@@ -122,4 +122,12 @@ func totpCode(secret string, step int64) string {
 func fail(msg string) {
 	fmt.Fprintln(os.Stderr, "mcptoken:", msg)
 	os.Exit(1)
+}
+
+// cookieName is the session cookie of the admin listener: __Host-sid over HTTPS, sid on the plain-HTTP admin listener.
+func cookieName(admin string) string {
+	if strings.HasPrefix(admin, "http://") {
+		return "sid"
+	}
+	return "__Host-sid"
 }

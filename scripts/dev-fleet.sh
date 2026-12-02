@@ -210,7 +210,7 @@ inpanel curl -sS -m 40 -D "$STATE/setup.hdr" -o /dev/null -X POST "$ADMIN/api/mi
   -H 'Content-Type: application/json' \
   -d "$(jq -nc --arg t "$SETUP_TOKEN" --arg c "$CEREMONY" --arg code "$(totp_code)" '{setupToken:$t, ceremonyId:$c, totpCode:$code}')"
 grep -q '^HTTP/[0-9.]* 200' "$STATE/setup.hdr" || die "FinishSetup failed: $(head -1 "$STATE/setup.hdr")"
-COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-sid=[^;]*\).*/\1/p' "$STATE/setup.hdr" | tr -d '\r')
+COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(\(__Host-\)\{0,1\}sid=[^;]*\).*/\1/p' "$STATE/setup.hdr" | tr -d '\r')
 [ -n "$COOKIE" ] || die "FinishSetup set no session cookie"
 api AuthService/Me | jq -e '.admin.id' >/dev/null || die "the session cookie does not work"
 say "panel up, first admin created"
@@ -247,7 +247,7 @@ say "three nodes online (de1, nl1, fi1), a Hysteria2 inbound on each (UDP 4433, 
 
 # ---------------------------------------------------------------- the owner's session for the token script, and the token
 umask 077
-( printf 'MG_ADMIN_URL=%s\nMG_OWNER_COOKIE=%s\nMG_TOTP_SECRET=%s\nMG_NETNS=%s\n' "$ADMIN" "${COOKIE#__Host-sid=}" "$TOTP_SECRET" mgdf-panel >"$STATE/owner.env" )
+( printf 'MG_ADMIN_URL=%s\nMG_OWNER_COOKIE=%s\nMG_TOTP_SECRET=%s\nMG_NETNS=%s\n' "$ADMIN" "${COOKIE#*=}" "$TOTP_SECRET" mgdf-panel >"$STATE/owner.env" )
 echo
 say "admin URL: $ADMIN/   (loopback inside the namespace mgdf-panel: reach it with  ip netns exec mgdf-panel <command>)"
 if [ -z "$MCP_E2E" ]; then

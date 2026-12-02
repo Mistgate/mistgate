@@ -383,7 +383,7 @@ tt_hold() {
 MG_OWNER_COOKIE=%s
 MG_TOTP_SECRET=%s
 MG_NETNS=%s
-'       "$ADMIN" "${COOKIE#__Host-sid=}" "$TOTP_SECRET" "${MG_E2E_NS:-}" >"$WORK/owner.env" )
+'       "$ADMIN" "${COOKIE#*=}" "$TOTP_SECRET" "${MG_E2E_NS:-}" >"$WORK/owner.env" )
   say "the settings of both: $WORK/tt-dev.env; the admin API is $ADMIN, the owner session of this panel in $WORK/owner.env (0600). To switch a person off while a connection is open: POST <admin>/api/mistgate.admin.v1.UserService/SetUsersEnabled {"userIds":[TT_ALICE_USER_ID],"enabled":false} with the owner cookie and a fresh authenticator code of MG_TOTP_SECRET (a step-up, as the stand does in E5)"
   trap 'exit 0' INT TERM
   FINISHED=1
