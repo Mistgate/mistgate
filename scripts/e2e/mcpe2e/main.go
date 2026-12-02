@@ -593,7 +593,7 @@ func (e *env) rpc(cookie, bearer, svc, method string, body any) (int, map[string
 	req, _ := http.NewRequest("POST", e.admin+"api/mistgate.admin.v1."+svc+"/"+method, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	if cookie != "" {
-		req.Header.Set("Cookie", "__Host-sid="+cookie)
+		req.Header.Set("Cookie", cookieName(e.admin)+"="+cookie)
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
@@ -650,7 +650,7 @@ func (e *env) signup(setupToken string) error {
 		return fmt.Errorf("FinishSetup %d", resp.StatusCode)
 	}
 	for _, c := range resp.Cookies() {
-		if c.Name == "__Host-sid" {
+		if c.Name == cookieName(e.admin) {
 			e.cookie = c.Value
 		}
 	}
@@ -1305,4 +1305,12 @@ func (e *env) leaks() {
 		}
 	}
 	e.check(fmt.Sprintf("no secret in the panel log (%d bytes)", len(log)), len(lhit) == 0, "leaked: %v", lhit)
+}
+
+// cookieName is the session cookie of the admin listener: __Host-sid over HTTPS, sid on the plain-HTTP admin listener.
+func cookieName(admin string) string {
+	if strings.HasPrefix(admin, "http://") {
+		return "sid"
+	}
+	return "__Host-sid"
 }
