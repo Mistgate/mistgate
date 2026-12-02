@@ -40,6 +40,7 @@ func TestLongUnaryCallOutlivesTheWriteTimeout(t *testing.T) {
 		"prepare": auth.SubHostMoveProcedure,
 		"repair":  auth.SubHostRecoverProcedure,
 		"cleanup": auth.SubHostCancelProcedure,
+		"finish":  auth.SubHostFinishProcedure,
 	}
 	ts := httptest.NewUnstartedServer(signedIn(router))
 	ts.EnableHTTP2 = true

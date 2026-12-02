@@ -1067,8 +1067,11 @@ type CancelSubscriptionHostChangeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Reject if this is not the current change_id. Empty means no precondition.
 	ExpectedChangeId string `protobuf:"bytes,1,opt,name=expected_change_id,json=expectedChangeId,proto3" json:"expected_change_id,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Owner session only, with the exact expected_change_id. End an emergency move whose SSH cleanup is already
+	// pending without contacting the successor. Its local recovery settings may remain until it reconnects.
+	SkipSshCleanup bool `protobuf:"varint,2,opt,name=skip_ssh_cleanup,json=skipSshCleanup,proto3" json:"skip_ssh_cleanup,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CancelSubscriptionHostChangeRequest) Reset() {
@@ -1106,6 +1109,13 @@ func (x *CancelSubscriptionHostChangeRequest) GetExpectedChangeId() string {
 		return x.ExpectedChangeId
 	}
 	return ""
+}
+
+func (x *CancelSubscriptionHostChangeRequest) GetSkipSshCleanup() bool {
+	if x != nil {
+		return x.SkipSshCleanup
+	}
+	return false
 }
 
 type CancelSubscriptionHostChangeResponse struct {
@@ -1464,9 +1474,10 @@ const file_mistgate_subhost_v1_subhost_proto_rawDesc = "" +
 	"\x12expected_change_id\x18\x02 \x01(\tR\x10expectedChangeId\x12,\n" +
 	"\x12skip_previous_host\x18\x03 \x01(\bR\x10skipPreviousHost\"a\n" +
 	"$FinishSubscriptionHostChangeResponse\x129\n" +
-	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"S\n" +
+	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"}\n" +
 	"#CancelSubscriptionHostChangeRequest\x12,\n" +
-	"\x12expected_change_id\x18\x01 \x01(\tR\x10expectedChangeId\"a\n" +
+	"\x12expected_change_id\x18\x01 \x01(\tR\x10expectedChangeId\x12(\n" +
+	"\x10skip_ssh_cleanup\x18\x02 \x01(\bR\x0eskipSshCleanup\"a\n" +
 	"$CancelSubscriptionHostChangeResponse\x129\n" +
 	"\x04host\x18\x01 \x01(\v2%.mistgate.subhost.v1.SubscriptionHostR\x04host\"\x83\x01\n" +
 	"\x1eDisableSubscriptionHostRequest\x12\x1d\n" +

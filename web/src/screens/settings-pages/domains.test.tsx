@@ -754,6 +754,7 @@ describe("Settings → Domains → subscription host", () => {
       .mockResolvedValueOnce({ host: { ...base, ...active, state: SubscriptionHostState.ON } });
     await mount();
     await open("wizard.continueMove");
+    expect(action("wizard.skipCleanup")).toBeUndefined();
     await click(action("wizard.cancelMove"));
     expect(dialogText()).toContain(label("wizard.recoveryCancelRisk"));
     expect(dialogText()).not.toContain(label("wizard.cancelMoveAsk"));
@@ -779,6 +780,24 @@ describe("Settings → Domains → subscription host", () => {
     expect(dialog()).toBeNull();
     expect(text()).toContain(label("onNode").replace("{node}", "de1"));
     expect(document.activeElement?.textContent).toBe(label("title"));
+  });
+
+  it("can end cleanup without contacting the successor only after a separate confirmation", async () => {
+    withState(SubscriptionHostState.MOVING, { ...preparing, recoveryCleanupPending: true });
+    subHost.cancelSubscriptionHostChange.mockResolvedValue({ host: { ...base, ...active, state: SubscriptionHostState.ON } });
+    await mount();
+    await open("wizard.continueMove");
+    await click(action("wizard.skipCleanup"));
+    expect(dialogText()).toContain(label("wizard.skipCleanupAsk").replace("{node}", "nl1"));
+    expect(subHost.cancelSubscriptionHostChange).not.toHaveBeenCalled();
+    await click(action("recoveryBack"));
+    expect(action("wizard.skipCleanupConfirm")).toBeUndefined();
+    expect(action("recoveryRetryCleanup")).toBeDefined();
+    await click(action("wizard.skipCleanup"));
+    await click(action("wizard.skipCleanupConfirm"));
+    expect(subHost.cancelSubscriptionHostChange.mock.calls).toEqual([[{ expectedChangeId: preparing.changeId, skipSshCleanup: true }]]);
+    expect(dialog()).toBeNull();
+    expect(text()).toContain(label("onNode").replace("{node}", "de1"));
   });
 
   it("leaving: the nodes still on the old address, and a forced finish only after the panel says they are pending", async () => {

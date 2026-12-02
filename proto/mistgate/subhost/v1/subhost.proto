@@ -169,6 +169,9 @@ message FinishSubscriptionHostChangeResponse {
 message CancelSubscriptionHostChangeRequest {
   // Reject if this is not the current change_id. Empty means no precondition.
   string expected_change_id = 1;
+  // Owner session only, with the exact expected_change_id. End an emergency move whose SSH cleanup is already
+  // pending without contacting the successor. Its local recovery settings may remain until it reconnects.
+  bool skip_ssh_cleanup = 2;
 }
 
 message CancelSubscriptionHostChangeResponse {

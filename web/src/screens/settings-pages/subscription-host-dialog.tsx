@@ -221,7 +221,7 @@ export function SubscriptionHostDialog({ mode, host, onClose }: { mode: Mode; ho
       setConsent(null);
       setCheck(null);
       if (fresh && ((action === "enable" || action === "enableAnyway") && fresh.state === State.ON
-        || (action === "finish" || action === "force" || action === "skip" || action === "cancel" || action === "cleanup") && fresh.state !== State.MOVING && fresh.state !== State.LEAVING
+        || (action === "finish" || action === "force" || action === "skip" || action === "cancel" || action === "cleanup" || action === "skipCleanup") && fresh.state !== State.MOVING && fresh.state !== State.LEAVING
         || (action === "disable" || action === "disableUnactivated") && fresh.state === State.OFF)) onClose();
     } catch (error) {
       setConsent(null);
@@ -403,10 +403,15 @@ export function SubscriptionHostDialog({ mode, host, onClose }: { mode: Mode; ho
         {moving && siteDNS}
       </>
     );
-    if (cleanup && (!recovery || changeId)) {
-      primary = confirmAction("cleanup", t("set.domains.subHost.recoveryRetryCleanup"),
-        `${t("set.domains.subHost.recoveryCleanup", { node: nameOf(host.nextNodeId) })} ${w("recoveryCancelRisk")}`,
+    if (cleanup && changeId) {
+      primary = confirmAction("cleanup", t("set.domains.subHost.recoveryRetryCleanup"), w("recoveryCancelRisk"),
         cancel, { confirmLabel: t("set.domains.subHost.recoveryRetryCleanup") });
+      const skipCleanup = confirmAction("skipCleanup", w("skipCleanup"),
+        t("set.domains.subHost.wizard.skipCleanupAsk", { node: nameOf(host.nextNodeId) }),
+        () => subHost.cancelSubscriptionHostChange({ expectedChangeId: changeId, skipSshCleanup: true }),
+        { confirmLabel: w("skipCleanupConfirm") });
+      if (isArmed("skipCleanup")) primary = skipCleanup;
+      else secondary.push(skipCleanup);
     } else if (prepareTarget) {
       primary = confirmAction("prepare", t(moving || refusal?.action === "prepare" ? "set.domains.subHost.recoveryRetry" : "set.domains.subHost.recoveryPrepare"),
         t("set.domains.subHost.recoveryPrepareAsk", { node: nameOf(prepareTarget.nodeId) }),

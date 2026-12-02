@@ -93,7 +93,9 @@ If the old host never became ready, turn it off and set up the replacement inste
 
 Once the new bridge is up, point the same subdomain at the replacement. Existing subscription links do not change. If a node is still waiting after DNS matches, you can refresh its route over SSH without making it a host. A node the panel cannot reach stays in the list.
 
-If the previous host is permanently lost, confirm **Finish without the previous host** separately. DNS, successor readiness, and every other node's acknowledgement are still required. The previous node is not removed. Cancelling withdraws the prepared role; if SSH is unavailable, open **Continue move** and retry the cleanup there. Cancelling does not restore connectivity through a lost host.
+If the previous host is permanently lost, confirm **Finish without the previous host** separately. DNS, successor readiness, and every other node's acknowledgement are still required. The previous node is not removed.
+
+Cancelling withdraws the new host's role. If SSH cleanup fails, open **Continue move** to retry. If you can't restore SSH access, choose **Cancel without SSH** and confirm. Recovery settings can remain on the new node until its agent reconnects. Neither option restores the previous bridge or undoes DNS changes.
 
 ## Turning it off
 

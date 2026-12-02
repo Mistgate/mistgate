@@ -299,6 +299,81 @@ func TestSubHostRecoveryCancelRetriesCleanup(t *testing.T) {
 	}
 }
 
+func TestSubHostRecoveryCancelWithoutSSH(t *testing.T) {
+	e := newEnv(t)
+	t.Cleanup(e.svc.Close)
+	a := e.node("a", "203.0.113.1", allCaps, true)
+	b := e.node("b", "203.0.113.2", allCaps, false)
+	e.recoveryCerts(a, b)
+	e.fl.target = func(id, _, _ string) (string, string, string, bool, bool) {
+		return "127.0.0.1", id + ".example.com", "", true, true
+	}
+	e.svc.cfg.HostPort = 1
+	if err := e.set(a, "sub.example.com", true); err != nil {
+		t.Fatal(err)
+	}
+	e.ready()
+	base := e.state()
+	calls := 0
+	e.svc.SetRecoveryPreparer(func(_ context.Context, _, _ string, _ *agentv1.SubHostRole, _ *agentv1.SubHostAccess, action string) (func(context.Context) error, func(), error) {
+		calls++
+		if action == "host" {
+			return func(context.Context) error { return nil }, func() {}, nil
+		}
+		return nil, nil, errors.New("ssh_access_missing")
+	})
+	cancel := func(id string, skip bool) error {
+		_, err := e.rpc.CancelSubscriptionHostChange(e.ctx, connect.NewRequest(&subhostv1.CancelSubscriptionHostChangeRequest{
+			ExpectedChangeId: id, SkipSshCleanup: skip,
+		}))
+		return err
+	}
+	wantCode(t, cancel(base.ChangeID, true), "sub_host_wrong_state")
+	if err := e.recoverHost(b, base.ChangeID, true); err != nil {
+		t.Fatal(err)
+	}
+	move := e.state()
+	wantCode(t, cancel(move.ChangeID, true), "sub_host_wrong_state")
+	if st := e.state(); st != move || e.fl.roles[b] == nil {
+		t.Fatal("skip before cleanup withdrew the successor")
+	}
+	wantCode(t, cancel(move.ChangeID, false), "sub_host_recovery_failed: reason=ssh_access_missing")
+	cleanup := e.state()
+	if !cleanup.recoveryCleanupPending() || e.fl.roles[b] != nil || calls != 2 {
+		t.Fatal("failed cleanup did not withdraw the role")
+	}
+	wantCode(t, cancel("", true), "sub_host_recovery_failed: reason=change_id_required")
+	wantCode(t, cancel(base.ChangeID, true), "sub_host_changed_since_plan")
+	if st := e.state(); st != cleanup {
+		t.Fatal("refused request changed cleanup")
+	}
+	if err := cancel(move.ChangeID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.state(); got.State != stateOn || got.Node != a || got.Path != base.Path || got.PublicURL != base.PublicURL ||
+		got.Next != "" || got.RecoveryID != "" || got.RecoveryCleanup != "" || got.ChangeID == move.ChangeID || e.fl.roles[b] != nil || calls != 2 {
+		t.Fatal("skip did not release the successor without SSH")
+	}
+	wantCode(t, cancel(move.ChangeID, true), "sub_host_changed_since_plan")
+	if err := e.st.RetireNode(e.ctx, b, e.now); err != nil {
+		t.Fatalf("retire successor after skipping cleanup: %v", err)
+	}
+	rows, err := e.st.ListAudit(e.ctx, "", 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.Action == "sub_host_cancel" {
+			if !strings.Contains(row.Params, `"ssh_cleanup_skipped":"true"`) || !strings.Contains(row.Params, `"change_id":"`+move.ChangeID+`"`) ||
+				!strings.Contains(row.Params, `"next_node_id":"`+b+`"`) {
+				t.Fatalf("skip audit missing decision or target: %s", row.Params)
+			}
+			return
+		}
+	}
+	t.Fatal("missing skip audit")
+}
+
 type recoverySubscription struct{}
 
 const recoverySubToken = "existing-test-subscription-token"

@@ -243,8 +243,12 @@ func (r rpc) FinishSubscriptionHostChange(ctx context.Context, req *connect.Requ
 	}
 	params := map[string]string{}
 	err = s.transition(ctx, func(st *state) error {
-		if *st != before {
-			return checkChangeOrRouting(before, *st)
+		if before.recovery() {
+			if *st != before {
+				return checkChangeOrRouting(before, *st)
+			}
+		} else if err := checkChange(*st, before.changeID()); err != nil {
+			return err
 		}
 		var pending []*subhostv1.SubscriptionHostPendingNode
 		var err error
@@ -317,7 +321,14 @@ func (r rpc) CancelSubscriptionHostChange(ctx context.Context, req *connect.Requ
 	if err != nil {
 		return nil, err
 	}
-	if before.recovery() {
+	if req.Msg.SkipSshCleanup {
+		if err := requireRecoveryOwner(ctx, before, req.Msg.ExpectedChangeId); err != nil {
+			return nil, err
+		}
+		if !before.recoveryCleanupPending() {
+			return nil, wrongState()
+		}
+	} else if before.recovery() {
 		before, err = s.cleanupRecovery(ctx, before, req.Msg.ExpectedChangeId)
 		if err != nil {
 			return nil, err
@@ -335,6 +346,9 @@ func (r rpc) CancelSubscriptionHostChange(ctx context.Context, req *connect.Requ
 		switch st.State {
 		case stateMoving:
 			params["from"], params["next_node_id"] = "moving", st.Next
+			if req.Msg.SkipSshCleanup {
+				params["ssh_cleanup_skipped"], params["change_id"] = "true", st.ChangeID
+			}
 			st.State, st.Next, st.NextSiteName, st.NextPath = stateOn, "", "", ""
 			st.RecoveryID, st.RecoveryCleanup = "", ""
 		case stateLeaving:

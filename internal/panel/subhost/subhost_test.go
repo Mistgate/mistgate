@@ -96,6 +96,12 @@ func (r fakeResolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Ad
 	return nil, errors.New("no such host")
 }
 
+type lookupIPsFunc func(ctx context.Context, network, host string) ([]netip.Addr, error)
+
+func (f lookupIPsFunc) LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error) {
+	return f(ctx, network, host)
+}
+
 type env struct {
 	t    *testing.T
 	ctx  context.Context
@@ -292,12 +298,25 @@ func TestTransitions(t *testing.T) {
 	e.fl.mu.Lock()
 	e.fl.receipts[a] = receipt
 	e.fl.mu.Unlock()
+	// The owner can waive CAA while Finish is resolving DNS, without changing the move's identity.
+	const account = "https://acme.test/acme/acct/1"
+	e.svc.caaMu.Lock()
+	e.svc.account = account
+	e.svc.caaMu.Unlock()
+	moveID := e.state().ChangeID
+	e.svc.cfg.Resolver = lookupIPsFunc(func(ctx context.Context, network, host string) ([]netip.Addr, error) {
+		e.svc.cfg.Resolver = e.res
+		if _, err := e.rpc.WaiveSubscriptionHostCAA(ctx, connect.NewRequest(&subhostv1.WaiveSubscriptionHostCAARequest{ExpectedChangeId: moveID})); err != nil {
+			t.Fatal(err)
+		}
+		return e.res.LookupNetIP(ctx, network, host)
+	})
 	if err := finish(false); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.upSeam = nil
 	if st := e.state(); st.State != stateOn || st.Node != b || st.Next != "" || e.fl.roles[a] != nil || e.fl.roles[b] == nil ||
-		st.Path != nextPath || st.Path == oldPath || st.NextPath != "" || e.fl.roles[b].Path != nextPath {
+		st.Path != nextPath || st.Path == oldPath || st.NextPath != "" || e.fl.roles[b].Path != nextPath || st.CAAWaived != account {
 		t.Fatalf("moved: %+v", st)
 	}
 	if e.fl.link != "wss://sub.example.com/lnk0123456789abcdef/" {
