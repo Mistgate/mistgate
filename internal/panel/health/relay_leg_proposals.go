@@ -2,7 +2,6 @@ package health
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strconv"
 	"time"
@@ -89,8 +88,8 @@ func (s *Service) scanRelayLeg(ctx context.Context, sn *snapshot, link store.Rel
 func (s *Service) RelayLegProposals() bool { return s.relayLeg != nil }
 
 func (s *Service) runRelayLegProposals(ctx context.Context, now time.Time, sn *snapshot, links []store.RelayLink, d *derived, notify proposal.Notify) {
-	if len(links) == 0 && !s.relayLegLeftOver(ctx) {
-		return // nothing to judge and nothing to close: no relay, no open proposal, no hold of an earlier pass
+	if len(links) == 0 && !relayLegLeftOver(ctx) {
+		return // nothing to judge and nothing to close: no relay and nothing of an earlier pass; no store call was made for it
 	}
 	subjects := make([]proposal.Subject, 0, len(links))
 	for _, link := range links {
@@ -101,15 +100,18 @@ func (s *Service) runRelayLegProposals(ctx context.Context, now time.Time, sn *s
 	}
 }
 
-// relayLegLeftOver says an earlier pass left something of a relay that is gone: an open proposal, or holds in the stored status. A
-// failed read says yes: the pass then runs and reports its own error.
-func (s *Service) relayLegLeftOver(ctx context.Context) bool {
-	open, err := s.st.OpenProposals(ctx, proposal.KindRelayLeg)
-	if err != nil || len(open) > 0 {
+// relayLegLeftOver says an earlier pass left something of a relay that is gone: a status entry (a hold, or the entry of an open
+// proposal) in the status the evaluator read at the start of the pass together with its other settings (evaluateLocked), so this asks
+// the store nothing. An open relay_leg proposal exists only while Run keeps a status entry for its subject, because Run writes one
+// whenever Problem is true; a crash between the insert of a proposal and the write of its status is the accepted tiny gap (the
+// proposal then waits for the next pass that has a relay, or for its expiry). A failed read leaves no value, and then the pass runs.
+func relayLegLeftOver(ctx context.Context) bool {
+	pre, ok := ctx.Value(passSettingsKey{}).(map[string]string)
+	if !ok {
 		return true
 	}
-	raw, err := s.st.Setting(ctx, proposal.StatusKey(proposal.KindRelayLeg))
-	return err != nil && !errors.Is(err, store.ErrNotFound) || err == nil && raw != "" && raw != "{}"
+	raw := pre[proposal.StatusKey(proposal.KindRelayLeg)]
+	return raw != "" && raw != "{}"
 }
 
 // relayLegSubject is one relay as proposal.Run wants it. The mode is looked up the way GetAutomation shows it: the entry node, no

@@ -1,6 +1,9 @@
 package health
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -448,5 +451,35 @@ func TestWithoutTheHookTheProcessDoesNotTakePartInTheAutomaton(t *testing.T) {
 	e.s.EnableRelayLegProposals(nil)
 	if !e.s.RelayLegProposals() {
 		t.Fatal("the hook is off")
+	}
+}
+
+// With no relay and nothing left of an earlier pass the automaton costs no store call: the status it needs came with the settings the
+// evaluator reads anyway. The store is closed here, so any call of the pass would fail and be logged.
+func TestNoRelayAndNoStatusCostsNoStoreCall(t *testing.T) {
+	e := newEnv(t)
+	var buf bytes.Buffer
+	e.s.log = slog.New(slog.NewTextHandler(&buf, nil))
+	e.s.EnableRelayLegProposals(nil)
+	e.st.Close()
+	statusKey := proposal.StatusKey(proposal.KindRelayLeg)
+	run := func(ctx context.Context) bool {
+		buf.Reset()
+		e.s.runRelayLegProposals(ctx, e.clock.Now(), nil, nil, nil, nil)
+		return buf.Len() > 0 // the pass ran and its first store call failed
+	}
+	pass := func(v map[string]string) context.Context { return context.WithValue(e.ctx, passSettingsKey{}, v) }
+	for name, c := range map[string]struct {
+		ctx context.Context
+		ran bool
+	}{
+		"empty status":           {pass(map[string]string{}), false},
+		"empty object":           {pass(map[string]string{statusKey: "{}"}), false},
+		"a status entry is left": {pass(map[string]string{statusKey: `{"r":{}}`}), true},
+		"the read failed":        {e.ctx, true},
+	} {
+		if got := run(c.ctx); got != c.ran {
+			t.Errorf("%s: the pass ran = %v, want %v (log %q)", name, got, c.ran, buf.String())
+		}
 	}
 }
