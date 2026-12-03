@@ -2,7 +2,7 @@ import { deviceModal, deviceModalLabel, deviceModalStage } from "./add";
 import { cases } from "./dev-data";
 import { dict } from "./i18n";
 import { normalize } from "./logic";
-import { newAmzState, newDnsState, type Actions, type State } from "./state";
+import { newAmzState, newDnsState, newTgState, type Actions, type State } from "./state";
 import type { Lang, MgData } from "./types";
 
 // Shared by the tests of the page: sample data, a state, and actions that only note what was asked.
@@ -48,6 +48,7 @@ export function actions(over: Partial<Actions> = {}): Actions & { log: string[] 
     download: (f) => log.push(`download ${f}`),
     amz: { ...amzNoop, add: (o, pane) => log.push(pane ? `add ${o} ${pane}` : `add ${o}`), pane: (p) => log.push(`pane ${p}`) },
     dns: { open: (s) => log.push(`dns-open ${s}`), pick: (p) => log.push(`dns-pick ${p}`), apply: () => log.push("dns-apply"), retry: () => log.push("dns-retry"), scope: (all) => log.push(`dns-scope ${all}`) },
+    tg: { read: noop, link: () => log.push("tg-link"), cancel: () => log.push("tg-cancel"), unlink: (id) => log.push(`tg-unlink ${id}`), mute: (id, m) => log.push(`tg-mute ${id} ${m}`), poll: async () => {}, tick: noop },
     ...over,
   };
 }
@@ -66,6 +67,7 @@ export function state(platform: State["platform"] = "ios", over: Partial<State> 
     returning: false,
     amz: newAmzState(platform, "p31", platform),
     dns: newDnsState(),
+    tg: newTgState(),
     ...over,
   };
 }

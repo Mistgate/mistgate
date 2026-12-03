@@ -2,8 +2,14 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/base32"
+	"encoding/hex"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -324,4 +330,80 @@ func (s *Store) UserTelegramCodeExpiry(ctx context.Context, user string, now tim
 // DeleteUserTelegramCode withdraws the pending link code of a person; it reports whether there was one.
 func (s *Store) DeleteUserTelegramCode(ctx context.Context, user string) (bool, error) {
 	return s.deleteUserTelegramChat(ctx, `DELETE FROM user_telegram_code WHERE user_id = ?`, user)
+}
+
+// The link code and the chat limit are the store's, not the Telegram package's: the public Worker hands out a link on the page of a
+// person (package access) and must not import the bot to do it.
+
+const (
+	// UserTelegramCodeTTL is how long a link code of a person lives.
+	UserTelegramCodeTTL = 15 * time.Minute
+	// UserTelegramChatLimitKey is the key of the chat limit in user_notify_setting (everybody) and user_notify_override (one person).
+	UserTelegramChatLimitKey = "telegram_chat_limit"
+	// MaxUserTelegramChatLimit is the largest chat limit that can be set.
+	MaxUserTelegramChatLimit = 10
+)
+
+// UserTelegramCodeHash is what is stored of a link code: the hex of its SHA-256.
+func UserTelegramCodeHash(code string) string {
+	h := sha256.Sum256([]byte(strings.TrimSpace(code)))
+	return hex.EncodeToString(h[:])
+}
+
+// NewUserTelegramCode makes the one-time link code of a person (26 characters of base32: 130 bits, so 128 bits of entropy) that
+// lives UserTelegramCodeTTL from now. A new code replaces the person's earlier one. Only its hash is stored.
+func (s *Store) NewUserTelegramCode(ctx context.Context, user string, now time.Time) (code string, expires time.Time, err error) {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", time.Time{}, err
+	}
+	code = strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw[:]))
+	expires = now.Add(UserTelegramCodeTTL)
+	if err := s.SetUserTelegramCode(ctx, UserTelegramCodeHash(code), user, expires); err != nil {
+		return "", time.Time{}, err
+	}
+	return code, expires, nil
+}
+
+// UserTelegramChatLimits is the limit of everybody (the setting, or the default) and the person's own (0 when there is none).
+func (s *Store) UserTelegramChatLimits(ctx context.Context, user string) (global, own int) {
+	global = DefaultUserTelegramChatLimit
+	if all, err := s.UserNotifySettings(ctx); err == nil {
+		if n, ok := UserTelegramLimitValue(all[UserTelegramChatLimitKey]); ok {
+			global = n
+		}
+	}
+	if user != "" {
+		if ov, err := s.UserNotifyOverrides(ctx, user); err == nil {
+			own, _ = UserTelegramLimitValue(ov[UserTelegramChatLimitKey])
+		}
+	}
+	return global, own
+}
+
+// UserTelegramChatLimit is how many chats a person may link.
+func (s *Store) UserTelegramChatLimit(ctx context.Context, user string) int {
+	global, own := s.UserTelegramChatLimits(ctx, user)
+	if own > 0 {
+		return own
+	}
+	return global
+}
+
+// UserTelegramLimitValue reads a stored limit (a JSON number); ok is false for none or one out of range.
+func UserTelegramLimitValue(v string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	return n, err == nil && n >= 1 && n <= MaxUserTelegramChatLimit
+}
+
+// UserTelegramBotUsername is the username of the people's bot as the page of a person offers it: "" when no bot is set, or when it is
+// the owner's own (that bot is not polled for the people, so a link to it would never be taken).
+func (s *Store) UserTelegramBotUsername(ctx context.Context) (string, error) {
+	var name string
+	err := s.R.QueryRowContext(ctx, `SELECT username FROM user_telegram_bot WHERE id = 1
+		AND NOT EXISTS (SELECT 1 FROM telegram_bot WHERE id = 1 AND bot_id = user_telegram_bot.bot_id)`).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return name, err
 }

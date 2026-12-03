@@ -1,6 +1,7 @@
 import { add, type AddDict } from "./i18n-add";
 import { core, type CoreDict } from "./i18n-core";
 import { dlg, type DlgDict } from "./i18n-dlg";
+import { notify, type NotifyDict } from "./i18n-notify";
 import { tabs, type TabsDict } from "./i18n-tabs";
 import type { Lang } from "./types";
 
@@ -206,8 +207,8 @@ const ru = {
 };
 
 type Base = typeof ru;
-/** The words of the page: the base above, then the redesign's own (i18n-core: the page and its status, i18n-add: the new-device window, i18n-dlg: the small windows, i18n-tabs: the servers, the proxies and the devices). */
-export type Dict = Base & CoreDict & AddDict & DlgDict & TabsDict;
+/** The words of the page: the base above, then the redesign's own (i18n-core: the page and its status, i18n-add: the new-device window, i18n-dlg: the small windows, i18n-tabs: the servers, the proxies and the devices, i18n-notify: the block "Notifications in Telegram"). */
+export type Dict = Base & CoreDict & AddDict & DlgDict & TabsDict & NotifyDict;
 
 const en: Base = {
   dayWord: (n) => (n === 1 ? "day" : "days"),
@@ -961,7 +962,7 @@ const tr: Base = {
   platforms: { ios: "iPhone", android: "Android", windows: "Windows", macos: "Mac", linux: "Linux", other: "Diğer" },
 };
 
-const merge = (base: Base, l: Lang): Dict => ({ ...base, ...core[l], ...add[l], ...dlg[l], ...tabs[l] });
+const merge = (base: Base, l: Lang): Dict => ({ ...base, ...core[l], ...add[l], ...dlg[l], ...tabs[l], ...notify[l] });
 export const dict: Record<Lang, Dict> = { ru: typeset(merge(ru, "ru")), en: typeset(merge(en, "en")), zh: typeset(merge(zh, "zh")), fa: typeset(merge(fa, "fa")), tr: typeset(merge(tr, "tr")) };
 
 /** The languages of the menu in the top bar, in order. */

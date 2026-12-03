@@ -3,9 +3,7 @@ package telegram
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base32"
 	"encoding/hex"
 	"errors"
 	"strconv"
@@ -26,11 +24,9 @@ import (
 
 const (
 	userTokenRecordID = "user_telegram_bot.token"
-	userLinkCodeTTL   = 15 * time.Minute
 	userPollLease     = "user-telegram-poll"
-	// userChatLimitKey is the key of the chat limit in user_notify_setting (everybody) and user_notify_override (one person).
-	userChatLimitKey = "telegram_chat_limit"
-	maxChatLimit     = 10
+	userChatLimitKey  = store.UserTelegramChatLimitKey
+	maxChatLimit      = store.MaxUserTelegramChatLimit
 )
 
 // The state of the bot of the people, what GetUserBot says (and what user_telegram_bot.last_error holds, bar "ok").
@@ -267,7 +263,7 @@ func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMess
 	if linked {
 		lang = chat.Lang // an answer to a chat that is known follows its own language, not what the client says today
 	}
-	user, err := s.st.TakeUserTelegramCode(ctx, codeHash(code), s.now())
+	user, err := s.st.TakeUserTelegramCode(ctx, store.UserTelegramCodeHash(code), s.now())
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.userReply(ctx, tok, m.Chat.ID, mac, userBadCode.in(lang))
@@ -341,48 +337,20 @@ func (s *Service) userReply(ctx context.Context, tok vault.Redacted, chat int64,
 
 // ---- link codes and the chat limit
 
-// newUserCode makes the one-time code of a person (26 characters of base32: 130 bits, so 128 bits of entropy) that lives
-// userLinkCodeTTL. A new code replaces the person's earlier one. Only its hash is stored.
+// newUserCode makes the one-time code of a person (the store's: the page of the person makes one too).
 func (s *Service) newUserCode(ctx context.Context, user string) (code string, expires time.Time, err error) {
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", time.Time{}, err
-	}
-	code = strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(raw[:]))
-	expires = s.now().Add(userLinkCodeTTL)
-	if err := s.st.SetUserTelegramCode(ctx, codeHash(code), user, expires); err != nil {
-		return "", time.Time{}, err
-	}
-	return code, expires, nil
+	return s.st.NewUserTelegramCode(ctx, user, s.now())
 }
 
 // userChatLimits is the limit of everybody (the setting, or the default) and the person's own (0 when there is none).
 func (s *Service) userChatLimits(ctx context.Context, user string) (global, own int) {
-	global = store.DefaultUserTelegramChatLimit
-	if all, err := s.st.UserNotifySettings(ctx); err == nil {
-		if n, ok := limitValue(all[userChatLimitKey]); ok {
-			global = n
-		}
-	}
-	if user != "" {
-		if ov, err := s.st.UserNotifyOverrides(ctx, user); err == nil {
-			own, _ = limitValue(ov[userChatLimitKey])
-		}
-	}
-	return global, own
+	return s.st.UserTelegramChatLimits(ctx, user)
 }
 
 // userChatLimit is how many chats a person may link.
 func (s *Service) userChatLimit(ctx context.Context, user string) int {
-	global, own := s.userChatLimits(ctx, user)
-	if own > 0 {
-		return own
-	}
-	return global
+	return s.st.UserTelegramChatLimit(ctx, user)
 }
 
 // limitValue reads a stored limit (a JSON number); ok is false for none or one out of range.
-func limitValue(v string) (int, bool) {
-	n, err := strconv.Atoi(strings.TrimSpace(v))
-	return n, err == nil && n >= 1 && n <= maxChatLimit
-}
+func limitValue(v string) (int, bool) { return store.UserTelegramLimitValue(v) }

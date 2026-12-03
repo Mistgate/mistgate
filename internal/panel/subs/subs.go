@@ -288,6 +288,7 @@ type handler struct {
 	fsrc   FormatSource // src when it can render a format, else nil
 	dev    Devices      // src when it manages devices, else nil
 	pdns   PageDNS      // src when it takes the DNS pick of the page, else nil
+	ptg    PageTelegram // src when it serves the Telegram notifications block of the page, else nil
 	enrol  ClientEnrol  // src when it enrols client API devices, else nil
 	client ClientAPI    // src when it serves client API sync and leave, else nil
 	cop    *http.CrossOriginProtection
@@ -315,6 +316,7 @@ func Handler(src Source, decoy http.Handler, cfg Config) http.Handler {
 	h.fsrc, _ = src.(FormatSource)
 	h.dev, _ = src.(Devices)
 	h.pdns, _ = src.(PageDNS)
+	h.ptg, _ = src.(PageTelegram)
 	h.enrol, _ = src.(ClientEnrol)
 	h.client, _ = src.(ClientAPI)
 	readers := cfg.ClientDebugReaders
@@ -402,6 +404,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case sub == "probe":
 		h.serveProbe(w, r, token, client, now)
+		return
+	case sub == "telegram" || strings.HasPrefix(sub, "telegram/"):
+		h.serveTelegram(w, r, token, sub, client, now)
 		return
 	case sub == "client/enrol":
 		h.serveEnrol(w, r, token, client, now)
@@ -1025,7 +1030,7 @@ func (h *handler) suspect(user string) {
 }
 
 // routeOf splits a request under the prefix into the token and what follows it: GET/HEAD <prefix>/<token> is the
-// subscription itself (sub ""), POST <prefix>/<token>/devices[/<id>/<action>] a self-service call (sub "devices..."), POST <prefix>/<token>/dns the pick of a DNS (sub "dns"), POST <prefix>/<token>/unlock the page password,
+// subscription itself (sub ""), POST <prefix>/<token>/devices[/<id>/<action>] a self-service call (sub "devices..."), POST <prefix>/<token>/dns the pick of a DNS (sub "dns"), POST <prefix>/<token>/telegram[/...] the notifications block (sub "telegram..."), POST <prefix>/<token>/unlock the page password,
 // POST <prefix>/<token>/probe a report of the kl!ck probe.
 // Anything else is not ours (ok false).
 func routeOf(r *http.Request, prefix string) (token, sub string, ok bool) {
@@ -1050,7 +1055,7 @@ func routeOf(r *http.Request, prefix string) (token, sub string, ok bool) {
 	switch {
 	case sub == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		return token, "", true
-	case r.Method == http.MethodPost && (sub == "unlock" || sub == "dns" || sub == "probe" || sub == "client/enrol" || sub == "devices" || strings.HasPrefix(sub, "devices/")):
+	case r.Method == http.MethodPost && (sub == "unlock" || sub == "dns" || sub == "probe" || sub == "client/enrol" || sub == "devices" || sub == "telegram" || strings.HasPrefix(sub, "telegram/") || strings.HasPrefix(sub, "devices/")):
 		return token, sub, true
 	}
 	return "", "", false
