@@ -32,6 +32,10 @@ Every profile is a card: its name, the protocol, a short line of its settings ("
 
 Each card carries a quiet line that says in which subscription formats the profile works: see [Subscription formats of a profile](#subscription-formats-of-a-profile).
 
+### Profile order in subscriptions
+
+The owner can choose **Edit order** on the Profiles page, move the rows, and save. The order applies within every node in a subscription; it doesn't move the nodes or decide which profiles a person gets. New profiles appear after the ones in the saved order. To restore automatic sorting, choose **Reset to default** and save; **Cancel** leaves the saved order alone.
+
 ## Subscription formats of a profile
 
 Not every subscription format can carry every profile: sing-box has no XHTTP, only Mihomo has Gecko and AmneziaWG. Each card of the list, and the editor under **What the client sees** → **Subscription formats**, shows where the profile works. The table of profile kinds is on [Subscriptions](subscriptions.md#what-works-where).

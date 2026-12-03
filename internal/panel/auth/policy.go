@@ -137,6 +137,7 @@ var procedureLevels = map[string]level{
 
 	adminv1connect.ProfileServiceListProtocolsProcedure:          levelRead,
 	adminv1connect.ProfileServiceListProfilesProcedure:           levelRead,
+	adminv1connect.ProfileServiceSetProfileOrderProcedure:        levelOwner,
 	adminv1connect.ProfileServiceGetProfileProcedure:             levelRead, // secrets come back masked
 	adminv1connect.ProfileServicePreviewProfileProcedure:         levelRead, // masked too
 	adminv1connect.ProfileServiceCreateProfileProcedure:          levelOwner,

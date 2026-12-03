@@ -21,8 +21,8 @@ import { updatesQuery } from "@/lib/updates";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { checksOf, connectionsOf, GROUPS, nid, NODES, NOW, nodeRows, PROTOCOLS, relaysOf, summaries, type Fleet } from "@/screens/dev-kit-profiles-data";
 import { ProfilesScreen, type ProfilesDemo } from "@/screens/profiles/list";
-import { fleetConnectionsQuery } from "@/screens/profiles/profiles-data";
-import { groupsQuery, profileListQuery, protocolsQuery } from "@/screens/users/rpc";
+import { fleetConnectionsQuery, profileSnapshotQuery } from "@/screens/profiles/profiles-data";
+import { groupsQuery, protocolsQuery } from "@/screens/users/rpc";
 import { ShellLayout } from "./shell";
 
 // Development only. /dev-kit?only=pn-profiles: the Profiles list of the redesign in every state of the board (PnProfiles), each in a frame
@@ -47,7 +47,7 @@ export const demoOf = (state: string): ProfilesDemo => ({
 const fleetOf = (state: string): Fleet => ({ out: state === "out" || state === "where-gone", noChecks: state === "nochecks" || state === "where-nochecks" });
 const isWhere = (state: string) => state.startsWith("where");
 
-/** The panel's calls of this screen the states of load and error answer by hand (the scene is its own page, so patching the shared client is safe). */
+/** The scene's own RPCs keep its requests, including order edits, off the real panel. */
 function fakeCalls(state: string) {
   const p = profilesApi as unknown as Record<string, unknown>;
   const g = groupsApi as unknown as Record<string, unknown>;
@@ -55,13 +55,24 @@ function fakeCalls(state: string) {
     p.listProfiles = () => new Promise(() => {});
     p.listProtocols = () => new Promise(() => {});
     g.listGroups = () => new Promise(() => {});
+    return;
   }
-  if (state === "err") p.listProfiles = () => Promise.reject(new Error("unavailable"));
+  if (state === "err") {
+    p.listProfiles = () => Promise.reject(new Error("unavailable"));
+    return;
+  }
+  let snapshot = { profiles: state === "none" ? [] : summaries(), savedProfileOrder: [] as string[] };
+  p.listProfiles = () => Promise.resolve(snapshot);
+  p.setProfileOrder = ({ profileIds }: { profileIds: string[] }) => {
+    snapshot = { ...snapshot, savedProfileOrder: profileIds };
+    return Promise.resolve({});
+  };
+  return snapshot;
 }
 
 /** The private query cache of a scene (exported for its smoke test). */
 export function seeded(state: string, role: Role) {
-  fakeCalls(state);
+  const snapshot = fakeCalls(state);
   const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchInterval: false } } });
   c.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role }, version: "0.1.71", sourceUrl: "https://github.com/example/mistgate", sourceStars: 298, stepUpUntilUnix: 0 } as never);
   c.setQueryData(nodesQuery.queryKey, { nodes: nodeRows(), expectedAgentVersion: "0.1.71" } as never);
@@ -69,9 +80,8 @@ export function seeded(state: string, role: Role) {
   c.setQueryData(userCountQuery.queryKey, { counts: { all: 140, online: 31, devicesUsed: 0, devicesOnline: 0 } } as never);
   c.setQueryData(awaitingQuery.queryKey, { awaiting: 0 } as never);
   c.setQueryData(updatesQuery.queryKey, { nowUnix: NOW, panel: { version: "v0.1.71", built: NOW, update: { version: "v0.1.71", url: "", checkedUnix: NOW, available: false, supported: true, installable: true, installing: false, errorKey: "" } }, bundle: { status: BundleStatus.TRUSTED, version: "v0.1.71", built: NOW }, nodes: [] } as never);
-  if (state !== "load" && state !== "where-load" && state !== "err") {
-    const none = state === "none";
-    c.setQueryData(profileListQuery.queryKey, (none ? [] : summaries()) as never);
+  if (snapshot) {
+    c.setQueryData(profileSnapshotQuery.queryKey, snapshot as never);
     c.setQueryData(protocolsQuery.queryKey, PROTOCOLS as never);
     c.setQueryData(groupsQuery.queryKey, GROUPS as never);
   }

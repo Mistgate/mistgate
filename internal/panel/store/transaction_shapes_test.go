@@ -118,6 +118,7 @@ var transactionShape2 = map[string]string{
 	"fleet_node.go:NodeHello":                        "Previous and current node rows bracket the guarded facts update and live-session replacement in one D1 batch.",
 	"node_decoy.go:SetNodesDecoyMode":                "Each requested node has a live-state guard and mode update in the same atomic batch.",
 	"node_order.go:SetNodeOrder":                     "The saved-order and non-retired fleet membership guards precede the order upsert or reset in the same batch.",
+	"profile_order.go:SetProfileOrder":               "The saved-order guard and (for nonempty writes) exact profile membership guard precede the upsert or reset in the same batch.",
 	"fleet_node.go:NodeDisconnected":                 "The matching live session guards last-seen/disconnect time and row deletion in one fixed batch.",
 	"fleet_node.go:RetireNode":                       "A node-state guard precedes retirement, certificate/token changes, provisioning cancellation, and retained-key and relay deletion.",
 	"fleet_stats.go:IngestEventBounded":              "One batch conditionally inserts an agent event under the daily budget of its class, records the class marker once per day, and advances the node sequence.",

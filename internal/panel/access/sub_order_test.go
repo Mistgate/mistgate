@@ -136,3 +136,40 @@ func TestSubscriptionInboundComparator(t *testing.T) {
 		t.Errorf("stable tie order = %d, %d", tied[0].Inbound.PortOverride, tied[1].Inbound.PortOverride)
 	}
 }
+
+func TestSubscriptionOrderKeepsNodeBoundaries(t *testing.T) {
+	inbound := func(node, country, profile, name string) store.AccessInboundFull {
+		f := inboundForSubscriptionOrder(country, "Edge", node, node, "vless", "direct", name, node+"/"+profile, time.Unix(1, 0))
+		f.Profile.ID = profile
+		return f
+	}
+	inbounds := []store.AccessInboundFull{
+		inbound("fi", "FI", "b", "Zulu"),
+		inbound("de", "DE", "a", "Alpha"),
+		inbound("de", "DE", "new-z", "Delta"),
+		inbound("fi", "FI", "a", "Alpha"),
+		inbound("de", "DE", "b", "Zulu"),
+		inbound("de", "DE", "new-a", "Bravo"),
+	}
+	for _, tt := range []struct {
+		name     string
+		nodes    []string
+		profiles []string
+		want     []string
+	}{
+		{"automatic", nil, nil, []string{"de/a", "de/new-a", "de/new-z", "de/b", "fi/a", "fi/b"}},
+		{"profile order", nil, []string{"b", "deleted", "a"}, []string{"de/b", "de/a", "de/new-a", "de/new-z", "fi/b", "fi/a"}},
+		{"both orders", []string{"fi"}, []string{"b", "deleted", "a"}, []string{"fi/b", "fi/a", "de/b", "de/a", "de/new-a", "de/new-z"}},
+		{"node order", []string{"fi"}, nil, []string{"fi/a", "fi/b", "de/a", "de/new-a", "de/new-z", "de/b"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := slices.Clone(inbounds)
+			sortSubscriptionInbounds(got, tt.nodes, tt.profiles)
+			for i, f := range got {
+				if f.Inbound.ID != tt.want[i] {
+					t.Fatalf("position %d = %s, want %s", i, f.Inbound.ID, tt.want[i])
+				}
+			}
+		})
+	}
+}

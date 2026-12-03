@@ -8,9 +8,17 @@ import (
 )
 
 func TestNodeOrderMutationRequiresOwnerSession(t *testing.T) {
-	path := adminv1connect.NodeServiceSetNodeOrderProcedure
+	assertOwnerSessionOrderMutation(t, adminv1connect.NodeServiceSetNodeOrderProcedure)
+}
+
+func TestProfileOrderMutationRequiresOwnerSession(t *testing.T) {
+	assertOwnerSessionOrderMutation(t, adminv1connect.ProfileServiceSetProfileOrderProcedure)
+}
+
+func assertOwnerSessionOrderMutation(t *testing.T, path string) {
+	t.Helper()
 	if _, listed := procedureLevels[path]; !listed {
-		t.Fatal("SetNodeOrder has no explicit level")
+		t.Fatalf("%s has no explicit level", path)
 	}
 	for role, want := range map[string]bool{store.RoleOwner: true, store.RoleHelper: false, store.RoleReadonly: false} {
 		if got := roleAllows(role, levelOf(path)); got != want {

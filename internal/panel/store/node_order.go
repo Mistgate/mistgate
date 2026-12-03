@@ -19,10 +19,10 @@ func (s *Store) NodeOrder(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return decodeNodeOrder(raw)
+	return decodeIDOrder(raw)
 }
 
-func decodeNodeOrder(raw string) ([]string, error) {
+func decodeIDOrder(raw string) ([]string, error) {
 	if raw == "" {
 		return nil, nil
 	}
@@ -33,14 +33,14 @@ func decodeNodeOrder(raw string) ([]string, error) {
 	return order, nil
 }
 
-func encodeNodeOrder(ids []string) (string, error) {
+func encodeIDOrder(ids []string, invalid error) (string, error) {
 	if len(ids) == 0 {
 		return "", nil
 	}
 	seen := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
 		if _, exists := seen[id]; id == "" || exists {
-			return "", ErrInvalidNodeOrder
+			return "", invalid
 		}
 		seen[id] = struct{}{}
 	}
@@ -51,11 +51,11 @@ func encodeNodeOrder(ids []string) (string, error) {
 // SetNodeOrder compares the exact saved order and verifies the current fleet in the same
 // batch as the write. An empty order resets to automatic, irrespective of fleet membership.
 func (s *Store) SetNodeOrder(ctx context.Context, previous, ordered []string) error {
-	before, err := encodeNodeOrder(previous)
+	before, err := encodeIDOrder(previous, ErrInvalidNodeOrder)
 	if err != nil {
 		return err
 	}
-	after, err := encodeNodeOrder(ordered)
+	after, err := encodeIDOrder(ordered, ErrInvalidNodeOrder)
 	if err != nil {
 		return err
 	}

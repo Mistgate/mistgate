@@ -134,7 +134,11 @@ func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.L
 	if err != nil {
 		return nil, s.internal("list profiles", err)
 	}
-	resp := &adminv1.ListProfilesResponse{}
+	order, err := s.st.ProfileOrder(ctx)
+	if err != nil {
+		return nil, s.internal("read profile order", err)
+	}
+	resp := &adminv1.ListProfilesResponse{SavedProfileOrder: order}
 	for _, p := range ps {
 		ins, err := a.InboundsOfProfile(ctx, p.ID)
 		if err != nil {
@@ -147,6 +151,22 @@ func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.L
 		resp.Profiles = append(resp.Profiles, sum)
 	}
 	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) SetProfileOrder(ctx context.Context, req *connect.Request[adminv1.SetProfileOrderRequest]) (*connect.Response[adminv1.SetProfileOrderResponse], error) {
+	previous, ordered := req.Msg.PreviousProfileIds, req.Msg.ProfileIds
+	switch err := s.st.SetProfileOrder(ctx, previous, ordered); {
+	case errors.Is(err, store.ErrInvalidProfileOrder):
+		return nil, invalid("profile order must contain distinct, nonempty IDs")
+	case errors.Is(err, store.ErrConflict):
+		return nil, connect.NewError(connect.CodeAborted, errors.New("profile order or membership changed"))
+	case err != nil:
+		return nil, s.internal("set profile order", err)
+	}
+	if !slices.Equal(previous, ordered) {
+		s.audit(ctx, actor(ctx), "profile.order", map[string]any{"profile_count": len(ordered)})
+	}
+	return connect.NewResponse(&adminv1.SetProfileOrderResponse{}), nil
 }
 
 func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.GetProfileRequest]) (*connect.Response[adminv1.GetProfileResponse], error) {

@@ -30,6 +30,13 @@ type xrayDoc []struct {
 	DNS       any    `json:"dns"`
 	Inbounds  []struct{ Port int }
 	Outbounds []map[string]any `json:"outbounds"`
+	Routing   struct {
+		Balancers []struct {
+			Selector    []string
+			FallbackTag string
+			Strategy    struct{ Type string }
+		}
+	}
 }
 
 func parseXray(t *testing.T, b []byte) xrayDoc {
