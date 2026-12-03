@@ -55,3 +55,20 @@ func TestUserTelegramStatsAndCodes(t *testing.T) {
 		t.Errorf("second delete = %v %v", ok, err)
 	}
 }
+
+func TestPendingTelegramLinkCodes(t *testing.T) {
+	ctx := context.Background()
+	s := openUserNotify(t, "usr_a")
+	if a, p, err := s.PendingTelegramLinkCodes(ctx, userNotifyNow); err != nil || a || p {
+		t.Fatalf("nothing waits: %v %v %v", a, p, err)
+	}
+	if err := s.SetUserTelegramCode(ctx, strings.Repeat("b", 64), "usr_a", userNotifyNow.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if a, p, err := s.PendingTelegramLinkCodes(ctx, userNotifyNow); err != nil || a || !p {
+		t.Fatalf("a person's code waits: %v %v %v", a, p, err)
+	}
+	if a, p, err := s.PendingTelegramLinkCodes(ctx, userNotifyNow.Add(time.Hour)); err != nil || a || p {
+		t.Fatalf("it ran out: %v %v %v", a, p, err)
+	}
+}

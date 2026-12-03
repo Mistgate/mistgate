@@ -156,13 +156,11 @@ func (p *Panel) EdgeTick(ctx context.Context, now time.Time) error {
 		})
 	}
 	if p.Telegram != nil {
-		// The link poll is last: it may long-poll for up to 25 s, and it must not delay what is already queued.
-		runFor("telegram link poll", 40*time.Second, func(ctx context.Context) error {
-			return p.Telegram.PollPendingLinkCode(ctx)
-		})
-		// The bot of the people: nothing is asked of Telegram unless a person's link code is waiting.
-		runFor("telegram people link poll", 40*time.Second, func(ctx context.Context) error {
-			return p.Telegram.PollPendingUserLink(ctx)
+		// The link polls are last: each may long-poll for up to 25 s, and they must not delay what is already queued. One read says
+		// whether the owner's bot (an admin's code) or the bot of the people (a person's code) has anything to hear; with nothing
+		// waiting neither calls Telegram.
+		runFor("telegram link poll", 90*time.Second, func(ctx context.Context) error {
+			return p.Telegram.PollPendingLinkCodes(ctx)
 		})
 	}
 	return errors.Join(errs...)

@@ -1008,3 +1008,38 @@ func TestUserPollErrorIsACodeNotAMessage(t *testing.T) {
 		t.Errorf("the stored error is %q: a code, never a message", b.LastError)
 	}
 }
+
+// The edge tick reads once whether a code waits for either bot and polls only the bot that has one.
+func TestEdgePollsOnlyTheBotWithACodeWaiting(t *testing.T) {
+	e := newUserEnv(t, func(c *Config) { c.Edge = true })
+	e.setUserBot()
+	e.setBot()
+	owner := e.addAdmin("adm_o", "Owner", store.RoleOwner)
+	e.addUser("usr_a")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	polls := func() (admin, people int) { return e.tg.count("getUpdates"), e.utg.count("getUpdates") }
+
+	if err := e.svc.PollPendingLinkCodes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if a, p := polls(); a != 0 || p != 0 {
+		t.Fatalf("nothing waits, polls = %d, %d", a, p)
+	}
+	e.code("usr_a")
+	if err := e.svc.PollPendingLinkCodes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if a, p := polls(); a != 0 || p != 1 {
+		t.Fatalf("a person's code waits, polls = %d, %d", a, p)
+	}
+	if _, _, err := e.svc.newCode(ctx, owner.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.PollPendingLinkCodes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if a, p := polls(); a != 1 || p != 2 {
+		t.Fatalf("both wait, polls = %d, %d", a, p)
+	}
+}

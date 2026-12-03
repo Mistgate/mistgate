@@ -121,13 +121,19 @@ func (s *Service) userPollLoop(ctx context.Context) {
 	}
 }
 
-// PollPendingUserLink is one edge tick's bounded poll of the people's bot. It asks D1 for a waiting link code first, so with none
-// the edge makes no call to Telegram, and holds the lease while it polls.
+// PollPendingUserLink is a bounded poll of the people's bot on its own. It asks D1 for a waiting link code first, so with none the
+// edge makes no call to Telegram, and holds the lease while it polls. The edge tick uses PollPendingLinkCodes, which does the one
+// read for both bots.
 func (s *Service) PollPendingUserLink(ctx context.Context) error {
 	pending, err := s.st.HasPendingUserTelegramCode(ctx, s.now())
 	if err != nil || !pending {
 		return err
 	}
+	return s.pollUserLink(ctx)
+}
+
+// pollUserLink is one bounded poll of the people's bot, under the lease user-telegram-poll.
+func (s *Service) pollUserLink(ctx context.Context) error {
 	holder := store.NewID("lease_")
 	taken, err := s.st.TakeLease(ctx, userPollLease, holder, 45*time.Second, s.now())
 	if err != nil || !taken {

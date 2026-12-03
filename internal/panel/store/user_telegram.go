@@ -259,6 +259,14 @@ func (s *Store) HasPendingUserTelegramCode(ctx context.Context, now time.Time) (
 	return err == nil, err
 }
 
+// PendingTelegramLinkCodes says in one read whether an admin's link code waits (the owner's bot) and whether a person's does (the
+// bot of the people): what the edge tick asks before it long-polls either bot.
+func (s *Store) PendingTelegramLinkCodes(ctx context.Context, now time.Time) (admin, people bool, err error) {
+	err = s.R.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM telegram_link_code WHERE expires_at > ?),
+		EXISTS (SELECT 1 FROM user_telegram_code WHERE expires_at > ?)`, unix(now), unix(now)).Scan(&admin, &people)
+	return admin, people, err
+}
+
 // TakeUserTelegramCode atomically consumes a code before it expires and returns its person; ErrNotFound when the code is
 // unknown, spent or expired. DELETE ... RETURNING makes concurrent polls single use.
 func (s *Store) TakeUserTelegramCode(ctx context.Context, hash string, now time.Time) (string, error) {

@@ -344,12 +344,36 @@ func (s *Service) pollLoop(ctx context.Context) {
 // edge does not long-poll when there is no link code to hear.
 func (s *Service) PollPendingLinkCode(ctx context.Context) error {
 	pending, err := s.st.HasPendingTelegramLinkCode(ctx, s.now())
-	if err != nil {
+	if err != nil || !pending {
 		return err
 	}
-	if !pending {
-		return nil
+	return s.pollAdminLink(ctx)
+}
+
+// PollPendingLinkCodes is the edge tick's whole Telegram poll step: one read says whether an admin's or a person's link code
+// waits, and only a bot with a code waiting is polled, each within its own time budget.
+func (s *Service) PollPendingLinkCodes(ctx context.Context) error {
+	admin, people, err := s.st.PendingTelegramLinkCodes(ctx, s.now())
+	if err != nil || (!admin && !people) {
+		return err
 	}
+	var errs []error
+	for _, step := range []struct {
+		wanted bool
+		poll   func(context.Context) error
+	}{{admin, s.pollAdminLink}, {people, s.pollUserLink}} {
+		if !step.wanted {
+			continue
+		}
+		stepCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		errs = append(errs, step.poll(stepCtx))
+		cancel()
+	}
+	return errors.Join(errs...)
+}
+
+// pollAdminLink is one bounded poll of the owner's bot, under the lease telegram-poll.
+func (s *Service) pollAdminLink(ctx context.Context) error {
 	holder := store.NewID("lease_")
 	taken, err := s.st.TakeLease(ctx, "telegram-poll", holder, 45*time.Second, s.now())
 	if err != nil || !taken {
