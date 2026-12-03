@@ -269,3 +269,32 @@ func (s *Store) TakeUserTelegramCode(ctx context.Context, hash string, now time.
 	}
 	return user, err
 }
+
+// UserTelegramStats counts the people with a chat, the chats, and says when the last message reached any of them (zero: never).
+func (s *Store) UserTelegramStats(ctx context.Context) (people, chats int, lastSent time.Time, err error) {
+	var last int64
+	err = s.R.QueryRowContext(ctx, `SELECT count(DISTINCT user_id), count(*), COALESCE(max(last_sent_at), 0) FROM user_telegram_chat`).Scan(&people, &chats, &last)
+	return people, chats, unixTime(last), err
+}
+
+// UserExists says whether there is a person with this id.
+func (s *Store) UserExists(ctx context.Context, user string) (bool, error) {
+	var ok bool
+	err := s.R.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM user WHERE id = ?)`, user).Scan(&ok)
+	return ok, err
+}
+
+// UserTelegramCodeExpiry is when the pending link code of a person runs out; ErrNotFound when there is none (or it has run out).
+func (s *Store) UserTelegramCodeExpiry(ctx context.Context, user string, now time.Time) (time.Time, error) {
+	var exp int64
+	err := s.R.QueryRowContext(ctx, `SELECT expires_at FROM user_telegram_code WHERE user_id = ? AND expires_at > ?`, user, unix(now)).Scan(&exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, ErrNotFound
+	}
+	return fromUnix(exp), err
+}
+
+// DeleteUserTelegramCode withdraws the pending link code of a person; it reports whether there was one.
+func (s *Store) DeleteUserTelegramCode(ctx context.Context, user string) (bool, error) {
+	return s.deleteUserTelegramChat(ctx, `DELETE FROM user_telegram_code WHERE user_id = ?`, user)
+}
