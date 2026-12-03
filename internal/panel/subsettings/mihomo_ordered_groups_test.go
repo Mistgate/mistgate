@@ -3,6 +3,7 @@ package subsettings
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -108,7 +109,7 @@ proxy-groups:
 		}
 	})
 	t.Run("the opt-in must be a YAML boolean", func(t *testing.T) {
-		for _, value := range []string{`"on"`, `"yes"`, "on", "1"} {
+		for _, value := range []string{`"on"`, `"yes"`, "on", "1", "null", "", "[true]"} {
 			text := head + "    mistgate-ordered-proxies: " + value + "\n"
 			if err := CheckMihomoTemplate(text, false); err == nil || !strings.Contains(err.Error(), "mistgate-ordered-proxies must be a YAML boolean") {
 				t.Fatalf("%s: save validation error = %v", value, err)
@@ -240,7 +241,7 @@ x-include-key: &include-key mistgate-ordered-proxies
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := info.groups[0]; bool(got.OrderedProxies) || !slices.Equal(got.Proxies, []string{"DIRECT", "Zulu", "Alpha"}) {
+		if got := info.groups[0]; got.OrderedProxies.Kind != 0 || !slices.Equal(got.Proxies, []string{"DIRECT", "Zulu", "Alpha"}) {
 			t.Fatalf("group = %+v", got)
 		}
 		if err := CheckMihomoTemplate(out, false); err != nil {
@@ -276,6 +277,34 @@ x-list: &list [{name: Pick, type: select, include-all-proxies: true}]
 			if got != nil || !errors.Is(err, ErrMihomoFilterBudget) {
 				t.Fatalf("members = %q, error = %v", got, err)
 			}
+		}
+	})
+}
+
+func TestMihomoFilterBudgetNative(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("regexp2 cannot enforce a deadline during synchronous WebAssembly matching")
+	}
+	const text = `proxy-groups:
+  - name: Pick
+    type: select
+    mistgate-ordered-proxies: true
+    filter: '^(\w+\s?)*$'
+`
+	t.Run("render", func(t *testing.T) {
+		servers := []MihomoServer{serverNode(t, strings.Repeat("a", 64)+"!")}
+		start := time.Now()
+		got, err := ApplyMihomoTemplate(text, servers, MihomoOptions{})
+		if got != nil || !errors.Is(err, ErrMihomoFilterBudget) {
+			t.Fatalf("render returned %q, %v; want filter budget error and no profile", got, err)
+		}
+		if elapsed := time.Since(start); elapsed >= 800*time.Millisecond {
+			t.Errorf("render exceeded 800 ms: %s", elapsed)
+		}
+	})
+	t.Run("save with sample names", func(t *testing.T) {
+		if err := CheckMihomoTemplate(text, false); !errors.Is(err, ErrMihomoFilterBudget) {
+			t.Fatalf("save validation returned %v; want filter budget error", err)
 		}
 	})
 }

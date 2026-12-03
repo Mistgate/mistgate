@@ -2,6 +2,7 @@ package subs_test
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -532,6 +534,48 @@ func TestMihomoTemplateUnreadableInTheDatabase(t *testing.T) {
 			t.Errorf("log: %q", l)
 		}
 	}
+}
+
+func TestMihomoTemplateFilterBudget(t *testing.T) {
+	if runtime.GOOS == "js" {
+		t.Skip("regexp2 cannot enforce a deadline during synchronous WebAssembly matching")
+	}
+	const text = `proxy-groups:
+  - name: Pick
+    type: select
+    mistgate-ordered-proxies: true
+    filter: '^(b|bb)+$'
+rules: ['MATCH,Pick']
+`
+	r := newTemplateRig(t, nil)
+	alice, token := r.newUser("alice", nil)
+	// The filter passes the trial build but not this person's real server name.
+	name := strings.Repeat("b", 64) + "!"
+	if _, err := r.st.W.Exec(`UPDATE node SET name = ? WHERE id = 'nod_1'`, name); err != nil {
+		t.Fatal(err)
+	}
+	r.save(t, func(s *adminv1.SubscriptionSettings) { s.ServerNameTemplate = "{node}" },
+		&adminv1.MihomoTemplate{Name: "ordered", Yaml: text, GroupIds: []string{r.group2}})
+
+	t.Run("subscription", func(t *testing.T) {
+		rec := fetch(r.h, "/"+token, mihomoUA, "Accept-Encoding", "gzip")
+		if rec.Code != http.StatusInternalServerError || rec.Body.String() != "internal error\n" ||
+			rec.Header().Get("Content-Encoding") != "" {
+			t.Fatalf("expected an HTTP error without a replacement profile, got %d, %v, %q", rec.Code, rec.Header(), rec.Body)
+		}
+		log := r.logs.String()
+		if !strings.Contains(log, "code=mihomo_template_filter_budget") ||
+			!strings.Contains(log, subsettings.ErrMihomoFilterBudget.Error()) ||
+			strings.Contains(log, "mihomo_template_unusable") || strings.Contains(log, name) || strings.Contains(log, "^(b|bb)+$") {
+			t.Errorf("expected a distinct, redacted filter budget log, got %q", log)
+		}
+	})
+	t.Run("preview", func(t *testing.T) {
+		resp, err := r.preview(t, r.previewService(t, plainPreset), alice, text, r.group2)
+		if resp != nil || connect.CodeOf(err) != connect.CodeInvalidArgument || !errors.Is(err, subsettings.ErrMihomoFilterBudget) {
+			t.Fatalf("preview returned %v, %v; want InvalidArgument for the filter budget and no profile", resp, err)
+		}
+	})
 }
 
 // The template is read only as text: the panel opens no connection of its own for the URLs in it (the providers are the apps').

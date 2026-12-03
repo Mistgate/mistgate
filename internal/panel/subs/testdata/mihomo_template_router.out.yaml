@@ -17,10 +17,8 @@ proxy-groups:
   - name: Fast
     <<: *check
     type: url-test
+    include-all-proxies: true
     filter: "(?i)de|nl"
-    proxies:
-      - "\U0001F1E9\U0001F1EA de1 · hy2"
-      - "\U0001F1F3\U0001F1F1 nl1 · awg"
   - name: "Auto"
     type: url-test
     proxies:

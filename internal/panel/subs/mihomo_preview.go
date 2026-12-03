@@ -82,7 +82,7 @@ func (s *Service) PreviewMihomoTemplate(ctx context.Context, req *connect.Reques
 	if !p.note {
 		p.lines = redactedLines(p.lines)
 	}
-	body, selected, templated, err := p.render("draft", m.Yaml, true)
+	body, selected, templated, err := p.render("draft", m.Yaml)
 	if err != nil {
 		if errors.Is(err, subsettings.ErrMihomoFilterBudget) {
 			if canceled := contextError(err); canceled != nil {

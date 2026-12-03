@@ -20,7 +20,7 @@ proxy-groups:
   - name: Fast
     <<: *check
     type: url-test
-    mistgate-ordered-proxies: true
+    include-all-proxies: true
     filter: "(?i)de|nl"
 
 rule-providers:

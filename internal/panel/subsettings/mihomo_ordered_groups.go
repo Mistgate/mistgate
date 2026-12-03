@@ -24,11 +24,13 @@ func init() {
 	regexp2.SetTimeoutCheckPeriod(mihomoFilterClockPeriod)
 }
 
-// ErrMihomoFilterBudget is safe to return to the template editor.
+// ErrMihomoFilterBudget does not contain the pattern or server names and is safe to return to the editor and log.
 var ErrMihomoFilterBudget = errors.New("filter exceeded the matching time limit")
 
 // A filter cache belongs to one render. Regexp.MatchTimeout is mutable, so
 // these expressions cannot be shared across renders.
+// The budget uses wall time. On Cloudflare Workers the clock does not advance
+// during synchronous matching, so the Worker's CPU limit is the backstop.
 type mihomoGroupFilters struct {
 	compiled map[string]*regexp2.Regexp
 	deadline time.Time
@@ -148,15 +150,6 @@ func readMihomoOrderedOptions(group *yaml.Node, index int) (*mihomoOrderedOption
 		return nil, mihomoYAMLDiagnostic{err: err, prefix: prefix}
 	}
 	return opt, nil
-}
-
-type mihomoOrderFlag bool
-
-func (enabled *mihomoOrderFlag) UnmarshalYAML(n *yaml.Node) error {
-	if n.ShortTag() != "!!bool" {
-		return fmt.Errorf("line %d: %s must be a YAML boolean", n.Line, mihomoOrderedProxiesKey)
-	}
-	return n.Decode((*bool)(enabled))
 }
 
 type mihomoNativeText string

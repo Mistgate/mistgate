@@ -53,7 +53,6 @@ const (
 const (
 	maxRuleTargetWarnings = 10
 	autoURL               = "https://www.gstatic.com/generate_204"
-	trialServerCount      = 2
 )
 
 // MihomoWarning is one finding of a template that does not stop a save: the profile works, and the owner should look.
@@ -254,13 +253,13 @@ type tplNamed struct {
 }
 
 type tplGroup struct {
-	Name              string          `yaml:"name"`
-	Type              string          `yaml:"type"`
-	Proxies           []string        `yaml:"proxies"`
-	Use               []string        `yaml:"use"`
-	IncludeAllProxies bool            `yaml:"include-all-proxies"`
-	IncludeAll        bool            `yaml:"include-all"`
-	OrderedProxies    mihomoOrderFlag `yaml:"mistgate-ordered-proxies"`
+	Name              string    `yaml:"name"`
+	Type              string    `yaml:"type"`
+	Proxies           []string  `yaml:"proxies"`
+	Use               []string  `yaml:"use"`
+	IncludeAllProxies bool      `yaml:"include-all-proxies"`
+	IncludeAll        bool      `yaml:"include-all"`
+	OrderedProxies    yaml.Node `yaml:"mistgate-ordered-proxies"`
 	order             *mihomoOrderedOptions
 }
 
@@ -318,7 +317,19 @@ func loadTemplate(text string) (*tplInfo, error) {
 		if g.Type == "" {
 			return nil, fmt.Errorf("proxy-groups[%d] %q: a type is required", i, g.Name)
 		}
-		if !g.OrderedProxies {
+		// Decode the node so an explicit YAML null is not treated like an omitted flag.
+		flag := &g.OrderedProxies
+		if flag.Kind == 0 {
+			continue
+		}
+		if flag.ShortTag() != "!!bool" {
+			return nil, mihomoYAMLDiagnostic{err: fmt.Errorf("line %d: %s must be a YAML boolean", flag.Line, mihomoOrderedProxiesKey)}
+		}
+		var ordered bool
+		if err := flag.Decode(&ordered); err != nil {
+			return nil, mihomoYAMLDiagnostic{err: err}
+		}
+		if !ordered {
 			continue
 		}
 		opt, err := readMihomoOrderedOptions(groupNodes.Content[i], i)
@@ -441,7 +452,7 @@ func checkMihomoTemplate(ctx context.Context, text string, autoOn bool, sourceEr
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	// A trial build with two servers, as a person would get it: an error of the encoder is found here, not in the apps.
+	// Build with sample servers, including a long name to catch filters that are only slow on longer input.
 	out, err := applyLoadedMihomoTemplate(t, trialServers(), MihomoOptions{AutoSelect: autoOn})
 	if err != nil {
 		return fmt.Errorf("trial build: %w", mapError(err))
@@ -475,9 +486,10 @@ func commentedMihomoMarker(doc *yaml.Node) (string, bool) {
 }
 
 func trialServers() []MihomoServer {
-	out := make([]MihomoServer, trialServerCount)
-	for i := range out {
-		name := "server " + strconv.Itoa(i+1)
+	const longName = "server 3 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"
+	names := [...]string{"server 1", "server 2", longName}
+	out := make([]MihomoServer, len(names))
+	for i, name := range names {
 		out[i] = MihomoServer{Name: name, Node: mapOf(
 			strNode("name"), quotedNode(name), strNode("type"), strNode("hysteria2"), strNode("server"), quotedNode("example.com"),
 			strNode("port"), intNode(443), strNode("password"), quotedNode("x"))}
@@ -618,7 +630,7 @@ func MihomoTemplateWarnings(text string, autoOn bool) []MihomoWarning {
 	ownAuto := t.names[AutoName]
 	takes := false
 	for _, g := range t.groups {
-		takes = takes || bool(g.OrderedProxies) || g.IncludeAllProxies || g.IncludeAll || (autoOn && !ownAuto && slices.Contains(g.Proxies, AutoName))
+		takes = takes || g.order != nil || g.IncludeAllProxies || g.IncludeAll || (autoOn && !ownAuto && slices.Contains(g.Proxies, AutoName))
 	}
 	if !takes {
 		out = append(out, MihomoWarning{Code: WarnNoServerGroup})

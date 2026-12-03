@@ -236,6 +236,3 @@ replace github.com/xtls/xray-core => github.com/Mistgate/Xray-core v0.0.0-202611
 // a facade without sockets or files (mgdns), a zone responder, hooks for dialing and DNS, limits. From the public fork
 // github.com/Mistgate/MasterDnsVPN (its MISTGATE.md says what and why). Pin a commit of the fork, not a branch.
 replace masterdnsvpn-go => github.com/Mistgate/MasterDnsVPN v0.0.0-20261201015347-cb8d620bacc6
-
-// regexp2 v1.12.0 (3d5df45b7038) with synchronous deadline checks on single-threaded WebAssembly.
-replace github.com/dlclark/regexp2 => ./third_party/regexp2
