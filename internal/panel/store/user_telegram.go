@@ -104,6 +104,25 @@ func (s *Store) SaveUserTelegramBotPoll(ctx context.Context, offset int64, lastE
 	return n > 0, err
 }
 
+// SetUserTelegramBotSendState records how sending went, for the card of the bot, without touching the poller's offset: a failure
+// code (the token was refused), or "" after a success, which clears a refused-token or unreachable error that a send has just
+// disproved (a conflict is the poller's own and stays) and moves the time of the last success to ok. False when no bot is set.
+func (s *Store) SetUserTelegramBotSendState(ctx context.Context, failure string, ok time.Time) (bool, error) {
+	var r sql.Result
+	var err error
+	if failure != "" {
+		r, err = s.W.ExecContext(ctx, `UPDATE user_telegram_bot SET last_error = ? WHERE id = 1`, failure)
+	} else {
+		r, err = s.W.ExecContext(ctx, `UPDATE user_telegram_bot SET last_ok = max(last_ok, ?),
+			last_error = CASE WHEN last_error IN ('unauthorized', 'unreachable') THEN '' ELSE last_error END WHERE id = 1`, unixOrZero(ok))
+	}
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}
+
 // UserTelegramChat is one chat of a person. ChatEnc is vault ciphertext of the chat id, ChatMAC its keyed MAC.
 type UserTelegramChat struct {
 	ID, UserID           string

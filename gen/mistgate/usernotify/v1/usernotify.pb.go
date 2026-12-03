@@ -733,7 +733,7 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x05muted\x18\x03 \x01(\bR\x05muted\"D\n" +
 	"\x13SetChatLimitRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit2\xfa\x06\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit2\xd2\a\n" +
 	"\x11UserNotifyService\x12L\n" +
 	"\n" +
 	"GetUserBot\x12\x1d.mistgate.usernotify.v1.Empty\x1a\x1f.mistgate.usernotify.v1.UserBot\x12c\n" +
@@ -744,7 +744,8 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x16CancelUserTelegramLink\x12\x1f.mistgate.usernotify.v1.UserRef\x1a\x1d.mistgate.usernotify.v1.Empty\x12o\n" +
 	"\x15ListUserTelegramChats\x12\x1f.mistgate.usernotify.v1.UserRef\x1a5.mistgate.usernotify.v1.ListUserTelegramChatsResponse\x12X\n" +
 	"\x16UnlinkUserTelegramChat\x12\x1f.mistgate.usernotify.v1.ChatRef\x1a\x1d.mistgate.usernotify.v1.Empty\x12f\n" +
-	"\x18SetUserTelegramChatMuted\x12+.mistgate.usernotify.v1.SetChatMutedRequest\x1a\x1d.mistgate.usernotify.v1.Empty\x12f\n" +
+	"\x18SetUserTelegramChatMuted\x12+.mistgate.usernotify.v1.SetChatMutedRequest\x1a\x1d.mistgate.usernotify.v1.Empty\x12V\n" +
+	"\x14TestUserTelegramChat\x12\x1f.mistgate.usernotify.v1.ChatRef\x1a\x1d.mistgate.usernotify.v1.Empty\x12f\n" +
 	"\x18SetUserTelegramChatLimit\x12+.mistgate.usernotify.v1.SetChatLimitRequest\x1a\x1d.mistgate.usernotify.v1.EmptyB\xed\x01\n" +
 	"\x1acom.mistgate.usernotify.v1B\x0fUsernotifyProtoP\x01ZDgithub.com/mistgate/mistgate/gen/mistgate/usernotify/v1;usernotifyv1\xa2\x02\x03MUX\xaa\x02\x16Mistgate.Usernotify.V1\xca\x02\x16Mistgate\\Usernotify\\V1\xe2\x02\"Mistgate\\Usernotify\\V1\\GPBMetadata\xea\x02\x18Mistgate::Usernotify::V1b\x06proto3"
 
@@ -785,18 +786,20 @@ var file_mistgate_usernotify_v1_usernotify_proto_depIdxs = []int32{
 	4,  // 7: mistgate.usernotify.v1.UserNotifyService.ListUserTelegramChats:input_type -> mistgate.usernotify.v1.UserRef
 	8,  // 8: mistgate.usernotify.v1.UserNotifyService.UnlinkUserTelegramChat:input_type -> mistgate.usernotify.v1.ChatRef
 	9,  // 9: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted:input_type -> mistgate.usernotify.v1.SetChatMutedRequest
-	10, // 10: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:input_type -> mistgate.usernotify.v1.SetChatLimitRequest
-	1,  // 11: mistgate.usernotify.v1.UserNotifyService.GetUserBot:output_type -> mistgate.usernotify.v1.UserBot
-	3,  // 12: mistgate.usernotify.v1.UserNotifyService.SetUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
-	3,  // 13: mistgate.usernotify.v1.UserNotifyService.ClearUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
-	5,  // 14: mistgate.usernotify.v1.UserNotifyService.BeginUserTelegramLink:output_type -> mistgate.usernotify.v1.UserTelegramLink
-	0,  // 15: mistgate.usernotify.v1.UserNotifyService.CancelUserTelegramLink:output_type -> mistgate.usernotify.v1.Empty
-	7,  // 16: mistgate.usernotify.v1.UserNotifyService.ListUserTelegramChats:output_type -> mistgate.usernotify.v1.ListUserTelegramChatsResponse
-	0,  // 17: mistgate.usernotify.v1.UserNotifyService.UnlinkUserTelegramChat:output_type -> mistgate.usernotify.v1.Empty
-	0,  // 18: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted:output_type -> mistgate.usernotify.v1.Empty
-	0,  // 19: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:output_type -> mistgate.usernotify.v1.Empty
-	11, // [11:20] is the sub-list for method output_type
-	2,  // [2:11] is the sub-list for method input_type
+	8,  // 10: mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat:input_type -> mistgate.usernotify.v1.ChatRef
+	10, // 11: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:input_type -> mistgate.usernotify.v1.SetChatLimitRequest
+	1,  // 12: mistgate.usernotify.v1.UserNotifyService.GetUserBot:output_type -> mistgate.usernotify.v1.UserBot
+	3,  // 13: mistgate.usernotify.v1.UserNotifyService.SetUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
+	3,  // 14: mistgate.usernotify.v1.UserNotifyService.ClearUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
+	5,  // 15: mistgate.usernotify.v1.UserNotifyService.BeginUserTelegramLink:output_type -> mistgate.usernotify.v1.UserTelegramLink
+	0,  // 16: mistgate.usernotify.v1.UserNotifyService.CancelUserTelegramLink:output_type -> mistgate.usernotify.v1.Empty
+	7,  // 17: mistgate.usernotify.v1.UserNotifyService.ListUserTelegramChats:output_type -> mistgate.usernotify.v1.ListUserTelegramChatsResponse
+	0,  // 18: mistgate.usernotify.v1.UserNotifyService.UnlinkUserTelegramChat:output_type -> mistgate.usernotify.v1.Empty
+	0,  // 19: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted:output_type -> mistgate.usernotify.v1.Empty
+	0,  // 20: mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat:output_type -> mistgate.usernotify.v1.Empty
+	0,  // 21: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:output_type -> mistgate.usernotify.v1.Empty
+	12, // [12:22] is the sub-list for method output_type
+	2,  // [2:12] is the sub-list for method input_type
 	2,  // [2:2] is the sub-list for extension type_name
 	2,  // [2:2] is the sub-list for extension extendee
 	0,  // [0:2] is the sub-list for field type_name

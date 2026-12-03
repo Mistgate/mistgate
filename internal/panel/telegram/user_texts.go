@@ -1,8 +1,11 @@
 package telegram
 
 import (
+	"context"
 	"strconv"
 	"strings"
+
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // What the bot of the people says. Neutral words (access, device, service), no link and no question: the bot never sends a link
@@ -89,6 +92,14 @@ var (
 		tr: "Duyurular kapatıldı, diğer bildirimler eskisi gibi gelir. Duyuruları yeniden açmak için /mute komutunu tekrar gönderin",
 		fa: "اطلاعیه‌ها خاموش شد و اعلان‌های دیگر مثل قبل می‌آیند. برای روشن کردن دوباره اطلاعیه‌ها، /mute را دوباره بفرستید",
 	}
+	// userTest is what the "Test" button of a chat sends: fixed words, in the language of the chat.
+	userTest = userText{
+		ru: "Проверка связи: если вы видите это сообщение, уведомления сюда доходят. Ничего делать не нужно",
+		en: "Connection check: if you can see this message, notifications reach this chat. You don’t need to do anything",
+		zh: "连接测试：如果您看到这条消息，说明通知可以送达此聊天。您无需进行任何操作",
+		tr: "Bağlantı denemesi: bu mesajı görüyorsanız bildirimler bu sohbete ulaşıyor demektir. Hiçbir şey yapmanız gerekmiyor",
+		fa: "آزمایش اتصال: اگر این پیام را می‌بینید، اعلان‌ها به این گفتگو می‌رسند. نیازی به انجام کاری نیست",
+	}
 	userUnmuted = userText{
 		ru: "Объявления снова включены. /mute — выключить",
 		en: "Announcements are on again. /mute turns them off",
@@ -108,4 +119,27 @@ func userLimitText(lang string, limit int) string {
 		tr: "Bu erişime bağlanabilecek en fazla sohbet sayısına ulaşıldı: " + n + ". Sayfanızdan birinin bağlantısını kesin ve yeni bir bağlantı isteyin",
 		fa: "تعداد گفتگوهای متصل به این دسترسی به حداکثر رسیده است: " + n + ". یکی را در صفحهٔ خودتان قطع کنید و پیوند تازه‌ای بخواهید",
 	}.in(lang)
+}
+
+// ---- the kinds of notice the sender knows
+
+// userKindBroadcast is the owner's announcement: the only kind a chat can switch off with /mute (everything else it still gets).
+const userKindBroadcast = "broadcast"
+
+// userParams is what a producer stored in user_notice.params_json, the JSON object a text is rendered from.
+type userParams map[string]any
+
+// userKind is what the sender knows about one kind of notice: how it reads, and whether it still matters when its turn comes.
+type userKind struct {
+	// text is the notice in a language (ru, en, zh, tr or fa) from its params. Plain text: the sender escapes it, a link is never
+	// part of it. "" means there is nothing to say, and the notice is dropped.
+	text func(lang string, params userParams) string
+	// fresh says whether the notice is still true at the moment of sending ("expires soon" does not go after a renewal). nil: it is.
+	fresh func(ctx context.Context, s *Service, n store.UserNotice) (bool, error)
+}
+
+// defaultUserKinds is the registry of a new Service: kind -> how it is rendered and checked. The kinds arrive with the steps that
+// produce them (status, owner's actions, incidents, broadcast); a notice of a kind that is not here is dropped, never sent raw.
+func defaultUserKinds() map[string]userKind {
+	return map[string]userKind{}
 }

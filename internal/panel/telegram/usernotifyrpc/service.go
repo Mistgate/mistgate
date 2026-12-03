@@ -106,6 +106,13 @@ func (r rpc) SetUserTelegramChatMuted(ctx context.Context, req *connect.Request[
 	return connect.NewResponse(&usernotifyv1.Empty{}), nil
 }
 
+func (r rpc) TestUserTelegramChat(ctx context.Context, req *connect.Request[usernotifyv1.ChatRef]) (*connect.Response[usernotifyv1.Empty], error) {
+	if err := r.tg.TestUserChat(ctx, req.Msg.UserId, req.Msg.ChatId); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.Empty{}), nil
+}
+
 func (r rpc) SetUserTelegramChatLimit(ctx context.Context, req *connect.Request[usernotifyv1.SetChatLimitRequest]) (*connect.Response[usernotifyv1.Empty], error) {
 	if err := r.tg.SetUserChatLimit(ctx, req.Msg.UserId, int(req.Msg.Limit)); err != nil {
 		return nil, err

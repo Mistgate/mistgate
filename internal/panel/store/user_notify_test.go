@@ -891,3 +891,97 @@ func TestUserNotifyMigrationUpDown(t *testing.T) {
 	}
 	present(1)
 }
+
+// The sender takes Telegram's notices only: one for the app alone is never leased (the app pulls it), and HasDueUserNotices agrees
+// with the lease on what is there to take.
+func TestLeaseTakesTelegramNoticesOnly(t *testing.T) {
+	ctx := context.Background()
+	s := openUserNotify(t, "usr_u")
+	now := userNotifyNow
+	has := func(at time.Time) bool {
+		t.Helper()
+		ok, err := s.HasDueUserNotices(ctx, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if has(now) {
+		t.Fatal("an empty outbox has something due")
+	}
+	app := testNotice("app", "usr_u")
+	app.Channels = UserNoticeApp
+	enqueue(t, s, app)
+	if has(now) || len(leaseIDs(t, s, now, 10)) != 0 {
+		t.Fatal("a notice for the app alone is due for the sender")
+	}
+	tg := testNotice("tg", "usr_u")
+	tg.Channels = UserNoticeTelegram
+	tg.DueAt = now.Add(time.Minute)
+	both := testNotice("both", "usr_u")
+	enqueue(t, s, tg)
+	enqueue(t, s, both)
+	if !has(now) || has(now.Add(-time.Second)) {
+		t.Error("due is about the due time")
+	}
+	if ids := leaseIDs(t, s, now, 10); !sameIDs(ids, "both") {
+		t.Fatalf("lease = %v", ids)
+	}
+	if has(now) { // held
+		t.Error("a held notice is due")
+	}
+	if !has(now.Add(time.Minute)) { // the lease ran out, and "tg" is due
+		t.Error("nothing due after the lease ran out")
+	}
+	if ids := leaseIDs(t, s, now.Add(time.Minute), 10); !sameIDs(ids, "both", "tg") {
+		t.Fatalf("lease = %v", ids)
+	}
+	if st := noticeRow(t, s, "app"); st.LeaseID != "" || !st.DoneAt.IsZero() {
+		t.Errorf("the app's notice was touched: %+v", st)
+	}
+}
+
+// The sender's state on the card: a refused token, and a success that clears it (but not the poller's conflict) and moves last_ok
+// forward only.
+func TestUserTelegramBotSendState(t *testing.T) {
+	ctx := context.Background()
+	s := openUserNotify(t, "usr_u")
+	if ok, err := s.SetUserTelegramBotSendState(ctx, "unauthorized", time.Time{}); err != nil || ok {
+		t.Fatalf("without a bot: %v %v", ok, err)
+	}
+	if _, err := s.SetUserTelegramBot(ctx, UserTelegramBot{Token: []byte("sealed"), BotID: 7, Username: "bot"}, userNotifyNow); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.SaveUserTelegramBotPoll(ctx, 42, "", userNotifyNow.Add(time.Hour)); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	bot := func() UserTelegramBot {
+		t.Helper()
+		b, err := s.UserTelegramBot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	if ok, err := s.SetUserTelegramBotSendState(ctx, "unauthorized", time.Time{}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if b := bot(); b.LastError != "unauthorized" || b.Offset != 42 || !b.LastOK.Equal(userNotifyNow.Add(time.Hour)) {
+		t.Fatalf("after a refusal: %+v", b)
+	}
+	if _, err := s.SetUserTelegramBotSendState(ctx, "", userNotifyNow); err != nil { // an older success: last_ok stays
+		t.Fatal(err)
+	}
+	if b := bot(); b.LastError != "" || !b.LastOK.Equal(userNotifyNow.Add(time.Hour)) || b.Offset != 42 {
+		t.Fatalf("after a success: %+v", b)
+	}
+	if _, err := s.SaveUserTelegramBotPoll(ctx, 43, "conflict", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetUserTelegramBotSendState(ctx, "", userNotifyNow.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if b := bot(); b.LastError != "conflict" || !b.LastOK.Equal(userNotifyNow.Add(2*time.Hour)) {
+		t.Fatalf("a send cleared the poller's conflict: %+v", b)
+	}
+}

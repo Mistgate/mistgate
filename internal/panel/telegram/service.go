@@ -116,6 +116,11 @@ type Service struct {
 	userPollStop context.CancelFunc // ends the poll of the people's bot in flight when that bot changes
 	userWake     chan struct{}
 	chatKey      []byte // the key of the chat MACs
+
+	kinds        map[string]userKind // the notices to people the sender knows (user_texts.go)
+	userPaceMu   sync.Mutex
+	userBotNext  time.Time            // when the people's bot may send again
+	userChatNext map[string]time.Time // chat row id -> when it may be sent to again
 }
 
 // item is a line of news waiting for the next message: who gets it and how it reads in a language.
@@ -183,6 +188,7 @@ func New(cfg Config) (*Service, error) {
 		uapi:       &apiClient{base: strings.TrimRight(cfg.UserAPIBase, "/"), hc: cfg.HTTPClient},
 		announcing: map[string]struct{}{}, open: map[string]time.Time{}, seenIP: map[string]time.Time{}, lastTest: map[string]time.Time{},
 		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1), userWake: make(chan struct{}, 1), chatKey: cfg.Vault.Derive("user_telegram_chat_mac"),
+		kinds: defaultUserKinds(), userChatNext: map[string]time.Time{},
 	}, nil
 }
 
@@ -202,7 +208,7 @@ func (s *Service) SetSources(src Sources) {
 // outlives it; the edge runs bounded methods from EdgeTick instead.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop} {
+	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop, s.userSendLoop} {
 		wg.Add(1)
 		go func() { defer wg.Done(); f(ctx) }()
 	}

@@ -195,3 +195,16 @@ func (c *apiClient) sendMessage(ctx context.Context, token vault.Redacted, chatI
 		"link_preview_options": map[string]any{"is_disabled": true},
 	}, nil)
 }
+
+// sendNotice sends HTML text without a link preview and says the id of the message that was made (what an edit of it will need).
+// silent sends it without a sound (disable_notification).
+func (c *apiClient) sendNotice(ctx context.Context, token vault.Redacted, chatID int64, text string, silent bool) (int64, error) {
+	var m struct {
+		MessageID int64 `json:"message_id"`
+	}
+	err := c.call(ctx, token, "sendMessage", map[string]any{
+		"chat_id": chatID, "text": text, "parse_mode": "HTML", "disable_notification": silent,
+		"link_preview_options": map[string]any{"is_disabled": true},
+	}, &m)
+	return m.MessageID, err
+}

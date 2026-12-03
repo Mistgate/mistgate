@@ -119,16 +119,32 @@ func (s *Store) EnqueueUserNotice(ctx context.Context, n UserNotice) (bool, erro
 	return rows > 0, err
 }
 
-// LeaseDueUserNotices claims up to limit notices that are due (not finished, approved or needing no approval, due_at passed) for
-// leaseFor, the most overdue first. One statement picks and claims them, so two callers never get the same row; a row whose
-// lease ran out (a worker that stopped) is taken again. The rows come back as they were claimed.
+// dueUserNoticeWhere selects the notices the Telegram sender takes: not finished, approved or needing no approval, due, not held,
+// and sent to Telegram at all. A notice for the app only is never leased: the app pulls it (UserAppNotices) and nothing here
+// finishes it.
+const dueUserNoticeWhere = `done_at = 0 AND approval IN ('', 'approved') AND due_at <= ? AND lease_until <= ? AND (channels & 1) <> 0`
+
+// HasDueUserNotices is the one-row read that says whether LeaseDueUserNotices would take anything: the edge tick asks it before it
+// does any work.
+func (s *Store) HasDueUserNotices(ctx context.Context, now time.Time) (bool, error) {
+	var one int
+	err := s.R.QueryRowContext(ctx, `SELECT 1 FROM user_notice WHERE `+dueUserNoticeWhere+` LIMIT 1`, unix(now), unix(now)).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// LeaseDueUserNotices claims up to limit notices for Telegram that are due (see dueUserNoticeWhere) for leaseFor, the most
+// overdue first. One statement picks and claims them, so two callers never get the same row; a row whose lease ran out (a worker
+// that stopped) is taken again. The rows come back as they were claimed.
 func (s *Store) LeaseDueUserNotices(ctx context.Context, now time.Time, leaseFor time.Duration, limit int) ([]UserNotice, error) {
 	if limit <= 0 || leaseFor <= 0 {
 		return nil, nil
 	}
 	// the batch form (not a plain query) is how the repo reads the rows of an UPDATE ... RETURNING on both editions
 	results, err := s.batch(ctx, Stmt{Query: `UPDATE user_notice SET lease_id = ?, lease_until = ?
-		WHERE id IN (SELECT id FROM user_notice WHERE done_at = 0 AND approval IN ('', 'approved') AND due_at <= ? AND lease_until <= ?
+		WHERE id IN (SELECT id FROM user_notice WHERE ` + dueUserNoticeWhere + `
 			ORDER BY due_at, id LIMIT ?)
 		RETURNING ` + userNoticeColumns,
 		Args: []any{NewID("unl_"), unix(now.Add(leaseFor)), unix(now), unix(now), limit}, Returning: true})
