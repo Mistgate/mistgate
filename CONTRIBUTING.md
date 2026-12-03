@@ -106,8 +106,11 @@ generated files by hand. Changes to the agent protocol are additive: old agents 
 
 ## Patched cores
 
-Four protocol cores are built with a patch, each through a `replace` in `go.mod` whose comment says what and why:
+Four protocol cores and the RPC library are built with a patch, each through a `replace` in `go.mod` whose comment says what and why:
 
+- `third_party/connect` is Connect (`connectrpc.com/connect`) with `NewUnaryHandler` cut to what has to know the message types: upstream
+  compiled the whole handler again for every request and response struct, 15 KB of wasm for each of the panel's procedures (3.4 MB
+  in the admin Worker). The copy holds the root package only, and its `MISTGATE.md` says what is patched and how to check it.
 - `third_party/reality` and `third_party/hysteria-core` are copies of the upstream module in the repository (small trees), each
   with a `MISTGATE.md`: the version it copies, the changes, how to move it to a new upstream version. They are also published as
   branches `mistgate` of `github.com/Mistgate/REALITY` and `github.com/Mistgate/hysteria`; Mistgate builds from the copy.
