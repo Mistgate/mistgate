@@ -113,7 +113,7 @@ func TestPreviewMihomoTemplate(t *testing.T) {
 
 func TestPreviewMihomoShowsEmojiInNames(t *testing.T) {
 	r := newTemplateRig(t, nil)
-	const draft = "mode: rule\nproxy-groups:\n  - name: 🌍 VPN\n    type: select\n    include-all-proxies: true\nrules:\n  - MATCH,🌍 VPN\n"
+	const draft = "mode: rule\nproxy-groups:\n  - name: 🌍 VPN\n    type: select\n    mistgate-ordered-proxies: true\nrules:\n  - MATCH,🌍 VPN\n"
 	r.save(t, func(s *adminv1.SubscriptionSettings) { s.ServerNameTemplate = "🇫🇮 {profile}" }, routerTemplate(r, r.group2))
 	alice, _ := r.newUser("alice", nil)
 	resp, err := r.preview(t, r.previewService(t, plainPreset), alice, draft, r.group2)
@@ -127,6 +127,9 @@ func TestPreviewMihomoShowsEmojiInNames(t *testing.T) {
 	if len(a.Proxies) == 0 || !strings.HasPrefix(a.Proxies[0]["name"].(string), "🇫🇮 ") ||
 		len(a.Groups) == 0 || a.Groups[0].Name != "🌍 VPN" || len(a.Rules) == 0 || a.Rules[0] != "MATCH,🌍 VPN" {
 		t.Fatal("the Unicode preview did not preserve the names and rule")
+	}
+	if got, want := a.Groups[0].Proxies, a.Proxies[0]["name"].(string); len(got) == 0 || got[0] != want {
+		t.Errorf("the Unicode proxy name was not preserved in the group: got %q, first member should be %q", got, want)
 	}
 }
 

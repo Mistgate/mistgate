@@ -784,7 +784,11 @@ func (h *handler) writeMihomo(w http.ResponseWriter, r *http.Request, token stri
 	}
 	body, _, _, err := p.render(tplName, tplText)
 	if err != nil {
-		h.cfg.Log.Error("mihomo profile", "code", "subscription_mihomo_render_failed", "err", err)
+		code := "subscription_mihomo_render_failed"
+		if errors.Is(err, subsettings.ErrMihomoFilterBudget) {
+			code = "mihomo_template_filter_budget"
+		}
+		h.cfg.Log.Error("mihomo profile", "code", code, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}

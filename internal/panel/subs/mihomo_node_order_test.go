@@ -73,6 +73,13 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 			t.Fatalf("Mihomo proxies = %v, want %v", got, want)
 		}
 	}
+	proxyNames := func(proxies []endpoint) []string {
+		names := make([]string, 0, len(proxies))
+		for _, p := range proxies {
+			names = append(names, p.name)
+		}
+		return names
+	}
 	geoAnswer := answerOf(t, r.body(t, token))
 	geo := endpoints(geoAnswer)
 	// C's direct proxy precedes the two protocols and their paths on D in the original geographic order.
@@ -92,6 +99,12 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 	if geo[3].port != 8443 || geo[0].name == geo[1].name ||
 		!strings.HasPrefix(geo[0].name, "p") || !strings.HasPrefix(geo[1].name, "p") {
 		t.Fatalf("expected relay port and disambiguated direct names: %v", geo)
+	}
+	geoNames := proxyNames(geo)
+	selectMembers := append(append([]string{"Auto"}, geoNames...), "DIRECT")
+	if len(geoAnswer.Groups) != 2 || !slices.Equal(geoAnswer.Groups[0].Proxies, selectMembers) ||
+		geoAnswer.Groups[1].Name != "Auto" || !slices.Equal(geoAnswer.Groups[1].Proxies, geoNames) {
+		t.Fatalf("built-in groups = %+v, want select %v and Auto %v", geoAnswer.Groups, selectMembers, geoNames)
 	}
 
 	// Compare ordered labels, not credentials. Read again after cache expiry, so an unchanged stale view cannot hide a bug.
@@ -161,20 +174,34 @@ func TestMihomoNodeOrderWithWarmViewsAndTemplatePreview(t *testing.T) {
 	}
 	const draft = `proxies:
   - {name: authored-z, type: socks5, server: z.example.com, port: 1080}
+  - {name: authored-y, type: socks5, server: y.example.com, port: 1080}
   - {name: authored-a, type: socks5, server: a.example.com, port: 1080}
 proxy-groups:
   - name: Work
     type: select
-    include-all-proxies: true
-    proxies: [authored-z, DIRECT, authored-a]
+    mistgate-ordered-proxies: true
+    proxies: [authored-z, DIRECT]
 rules:
   - MATCH,Work
 `
 
-	templateEndpoints := func(generated []endpoint) []endpoint {
-		return append(slices.Clone(generated), endpoint{"authored-z", "socks5", "z.example.com", 1080}, endpoint{"authored-a", "socks5", "a.example.com", 1080})
+	authored := []endpoint{
+		{"authored-z", "socks5", "z.example.com", 1080},
+		{"authored-y", "socks5", "y.example.com", 1080},
+		{"authored-a", "socks5", "a.example.com", 1080},
 	}
-	previewAnswer := func() tplAnswer {
+	assertTemplate := func(a tplAnswer, generated []endpoint) {
+		t.Helper()
+		assertEndpoints(a, slices.Concat(generated, authored))
+		names := proxyNames(generated)
+		workMembers := append(append([]string{"authored-z", "DIRECT"}, names...), "authored-y", "authored-a")
+		if len(a.Groups) != 2 ||
+			a.Groups[0].Name != "Work" || !slices.Equal(a.Groups[0].Proxies, workMembers) ||
+			a.Groups[1].Name != "Auto" || !slices.Equal(a.Groups[1].Proxies, names) {
+			t.Fatalf("template groups = %+v, want Work %v and Auto %v", a.Groups, workMembers, names)
+		}
+	}
+	previewAnswer := func(user string) tplAnswer {
 		t.Helper()
 		resp, err := r.preview(t, preview, user, draft, r.group2)
 		if err != nil {
@@ -182,62 +209,55 @@ rules:
 		}
 		return answerOf(t, resp.Yaml)
 	}
+	// Save the opted-in template once; neither order change should require editing it.
+	r.save(t, nameByProfile, &adminv1.MihomoTemplate{Name: "work", Yaml: draft, GroupIds: []string{r.group2}})
+	assertTemplate(answerOf(t, r.body(t, token)), geo)
+	assertTemplate(previewAnswer(user), geo)
 	order := []string{"nod_b", d, "nod_a", "nod_c"}
 	if err := r.st.SetNodeOrder(r.ctx, nil, order); err != nil {
 		t.Fatal(err)
 	}
 	// Only D and C are usable; the relay through C still travels with D.
 	manual := append(slices.Clone(geo[1:]), geo[0])
-	assertEndpoints(previewAnswer(), templateEndpoints(manual))
+	assertTemplate(previewAnswer(user), manual)
 	clock = clock.Add(ttl - time.Nanosecond)
-	assertEndpoints(answerOf(t, r.body(t, token)), geo)
+	assertTemplate(answerOf(t, r.body(t, token)), geo)
 	clock = clock.Add(time.Nanosecond)
-	actual := answerOf(t, r.body(t, token))
-	assertEndpoints(actual, manual)
-	names := make([]string, 0, len(manual))
-	for _, p := range manual {
-		names = append(names, p.name)
-	}
-	selectMembers := append(append([]string{"Auto"}, names...), "DIRECT")
-	if len(actual.Groups) != 2 || !slices.Equal(actual.Groups[0].Proxies, selectMembers) ||
-		actual.Groups[1].Name != "Auto" || !slices.Equal(actual.Groups[1].Proxies, names) {
-		t.Fatalf("built-in groups = %+v, want select %v and Auto %v", actual.Groups, selectMembers, names)
-	}
+	assertTemplate(answerOf(t, r.body(t, token)), manual)
 	assertManualOtherFormats()
 
-	r.save(t, nameByProfile, &adminv1.MihomoTemplate{Name: "work", Yaml: draft, GroupIds: []string{r.group2}})
-	for _, a := range []tplAnswer{answerOf(t, r.body(t, token)), previewAnswer()} {
-		assertEndpoints(a, templateEndpoints(manual))
-		if len(a.Groups) != 2 || !slices.Equal(a.Groups[0].Proxies, []string{"authored-z", "DIRECT", "authored-a"}) ||
-			a.Groups[1].Name != "Auto" || !slices.Equal(a.Groups[1].Proxies, names) {
-			t.Fatalf("template groups = %+v", a.Groups)
-		}
-	}
-
 	// Unlisted nodes follow the saved IDs in geographic order (F before E, opposite their IDs).
-	r.save(t, nameByProfile)
 	addNode("nod_f", "node-f", "AU")
 	addNode("nod_e", "node-e", "FR")
-	_, newToken := r.newUser("bob", func(c *adminv1.CreateUserRequest) {
+	bob, bobToken := r.newUser("bob", func(c *adminv1.CreateUserRequest) {
 		c.Nodes = &adminv1.NodeSelection{NodeIds: []string{d, "nod_c", "nod_e", "nod_f"}}
 	})
-	withAdditions := endpoints(answerOf(t, r.body(t, newToken)))
-	if len(withAdditions) != len(manual)+2 || !slices.Equal(withAdditions[:len(manual)], manual) ||
-		withAdditions[len(manual)].server != "node-f.example.com" || withAdditions[len(manual)+1].server != "node-e.example.com" {
-		t.Fatalf("manual order with unlisted nodes = %v", withAdditions)
+	bobManual := answerOf(t, r.body(t, bobToken))
+	bobEndpoints := endpoints(bobManual)
+	if len(bobEndpoints) != len(manual)+2+len(authored) {
+		t.Fatalf("Bob's proxies = %v, want two more nodes than Alice", bobEndpoints)
 	}
-	f, e := withAdditions[len(manual)], withAdditions[len(manual)+1]
+	f, e := bobEndpoints[len(manual)], bobEndpoints[len(manual)+1]
+	if f.server != "node-f.example.com" || e.server != "node-e.example.com" ||
+		f.kind != "hysteria2" || e.kind != "hysteria2" {
+		t.Fatalf("Bob's extra proxies = %v, %v; want Hysteria2 on F then E", f, e)
+	}
+	withAdditions := append(slices.Clone(manual), f, e)
+	assertTemplate(bobManual, withAdditions)
+	assertTemplate(previewAnswer(bob), withAdditions)
+	bobGeo := append([]endpoint{f, geo[0], e}, geo[1:]...)
 	if err := r.st.SetNodeOrder(r.ctx, order, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Preview builds a fresh view, even while repeated HTTP requests still use the previous order.
-	assertEndpoints(previewAnswer(), templateEndpoints(geo))
+	assertTemplate(previewAnswer(user), geo)
+	assertTemplate(previewAnswer(bob), bobGeo)
 	clock = clock.Add(ttl - time.Nanosecond)
-	assertEndpoints(answerOf(t, r.body(t, token)), manual)
-	assertEndpoints(answerOf(t, r.body(t, newToken)), withAdditions)
+	assertTemplate(answerOf(t, r.body(t, token)), manual)
+	assertTemplate(answerOf(t, r.body(t, bobToken)), withAdditions)
 	clock = clock.Add(time.Nanosecond)
-	assertEndpoints(answerOf(t, r.body(t, token)), geo)
-	assertEndpoints(answerOf(t, r.body(t, newToken)), append([]endpoint{f, geo[0], e}, geo[1:]...))
+	assertTemplate(answerOf(t, r.body(t, token)), geo)
+	assertTemplate(answerOf(t, r.body(t, bobToken)), bobGeo)
 	for i, got := range otherOrders() {
 		if !slices.Equal(got, original[i]) {
 			t.Errorf("format %d order after reset = %v, want %v", i, got, original[i])

@@ -15,7 +15,7 @@ x-check: &check
 proxy-groups:
   - name: Proxy
     type: select
-    include-all-proxies: true
+    mistgate-ordered-proxies: true
     proxies: [Auto, DIRECT] # the panel's Auto group
   - name: Fast
     <<: *check

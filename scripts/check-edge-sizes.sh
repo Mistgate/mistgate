@@ -45,6 +45,8 @@ entries=(
   # 30 MiB in November 2026 (29.01 MiB measured with group blocks in a Mihomo template also in, 13 KiB over 29): the relay
   # leg's address family (Relay.leg, NodeAddrs.LegHost, the check's family) is subscription code — the relay twin's usability
   # and its target are built in this Worker, so it cannot move to another role.
+  # Ordered Mihomo template groups bring the public Worker to 29.8 MiB (228 KiB left): it matches filters against each
+  # person's proxy names while serving their subscription.
   "mistgate-edge-public:30"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its
@@ -80,7 +82,10 @@ entries=(
   # 49 MiB with the probe of a relay leg over the other address family (48.02 MiB measured, 18 KiB over 48): CheckRelay
   # with other_leg, the leg hints of ListRelayCandidates and the other-leg fields of a relay are admin calls, and the
   # fleet code that runs the probe is what they call.
-  "mistgate-edge-admin:49"
+  # 50 MiB with ordered Mihomo template groups (49.4 MiB measured): the admin Worker needs the same regexp2
+  # matching as the public Worker to validate and preview unsaved templates. The public Worker serves saved profiles;
+  # sending drafts there would add a new cross-Worker RPC for an owner-only operation.
+  "mistgate-edge-admin:50"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   "mistgate-edge-provision:35"

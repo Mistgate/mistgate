@@ -13,8 +13,7 @@ x-check: &check
 proxy-groups:
   - name: Proxy
     type: select
-    include-all-proxies: true
-    proxies: [Auto, DIRECT] # the panel's Auto group
+    proxies: [Auto, DIRECT, "\U0001F1E9\U0001F1EA de1 · hy2", "\U0001F1F3\U0001F1F1 nl1 · awg"] # the panel's Auto group
   - name: Fast
     <<: *check
     type: url-test
