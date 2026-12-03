@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/telegram.proto.
  */
 export const file_mistgate_admin_v1_telegram: GenFile = /*@__PURE__*/
-  fileDesc("CiBtaXN0Z2F0ZS9hZG1pbi92MS90ZWxlZ3JhbS5wcm90bxIRbWlzdGdhdGUuYWRtaW4udjEiQgoLVGVsZWdyYW1Cb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVlcnJvchgDIAEoCSKBAQoMVGVsZWdyYW1MaW5rEhAKCGFkbWluX2lkGAEgASgJEhIKCmFkbWluX25hbWUYAiABKAkSDAoEcm9sZRgDIAEoCRIPCgdlbmFibGVkGAQgASgIEhcKC2xpbmtlZF91bml4GAUgASgDQgIwAhITCgdjaGF0X2lkGAYgASgDQgIwAiK1AQoOVGVsZWdyYW1TdGF0dXMSKwoDYm90GAEgASgLMh4ubWlzdGdhdGUuYWRtaW4udjEuVGVsZWdyYW1Cb3QSLQoEbWluZRgCIAEoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlRlbGVncmFtTGluaxIuCgVsaW5rcxgDIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlRlbGVncmFtTGluaxIXCg9hZG1pbl91cmxfa25vd24YBCABKAgiFAoSR2V0VGVsZWdyYW1SZXF1ZXN0IkgKE0dldFRlbGVncmFtUmVzcG9uc2USMQoGc3RhdHVzGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuVGVsZWdyYW1TdGF0dXMiNQoVU2V0VGVsZWdyYW1Cb3RSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEg0KBWNsZWFyGAIgASgIIksKFlNldFRlbGVncmFtQm90UmVzcG9uc2USMQoGc3RhdHVzGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuVGVsZWdyYW1TdGF0dXMiGgoYQmVnaW5UZWxlZ3JhbUxpbmtSZXF1ZXN0IlYKGUJlZ2luVGVsZWdyYW1MaW5rUmVzcG9uc2USDAoEY29kZRgBIAEoCRIRCglkZWVwX2xpbmsYAiABKAkSGAoMZXhwaXJlc191bml4GAMgASgDQgIwAiIXChVVbmxpbmtUZWxlZ3JhbVJlcXVlc3QiSwoWVW5saW5rVGVsZWdyYW1SZXNwb25zZRIxCgZzdGF0dXMYASABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5UZWxlZ3JhbVN0YXR1cyIrChhTZXRUZWxlZ3JhbUFsZXJ0c1JlcXVlc3QSDwoHZW5hYmxlZBgBIAEoCCJOChlTZXRUZWxlZ3JhbUFsZXJ0c1Jlc3BvbnNlEjEKBnN0YXR1cxgBIAEoCzIhLm1pc3RnYXRlLmFkbWluLnYxLlRlbGVncmFtU3RhdHVzIhkKF1NlbmRUZWxlZ3JhbVRlc3RSZXF1ZXN0IhoKGFNlbmRUZWxlZ3JhbVRlc3RSZXNwb25zZTKKBQoPVGVsZWdyYW1TZXJ2aWNlElwKC0dldFRlbGVncmFtEiUubWlzdGdhdGUuYWRtaW4udjEuR2V0VGVsZWdyYW1SZXF1ZXN0GiYubWlzdGdhdGUuYWRtaW4udjEuR2V0VGVsZWdyYW1SZXNwb25zZRJlCg5TZXRUZWxlZ3JhbUJvdBIoLm1pc3RnYXRlLmFkbWluLnYxLlNldFRlbGVncmFtQm90UmVxdWVzdBopLm1pc3RnYXRlLmFkbWluLnYxLlNldFRlbGVncmFtQm90UmVzcG9uc2USbgoRQmVnaW5UZWxlZ3JhbUxpbmsSKy5taXN0Z2F0ZS5hZG1pbi52MS5CZWdpblRlbGVncmFtTGlua1JlcXVlc3QaLC5taXN0Z2F0ZS5hZG1pbi52MS5CZWdpblRlbGVncmFtTGlua1Jlc3BvbnNlEmUKDlVubGlua1RlbGVncmFtEigubWlzdGdhdGUuYWRtaW4udjEuVW5saW5rVGVsZWdyYW1SZXF1ZXN0GikubWlzdGdhdGUuYWRtaW4udjEuVW5saW5rVGVsZWdyYW1SZXNwb25zZRJuChFTZXRUZWxlZ3JhbUFsZXJ0cxIrLm1pc3RnYXRlLmFkbWluLnYxLlNldFRlbGVncmFtQWxlcnRzUmVxdWVzdBosLm1pc3RnYXRlLmFkbWluLnYxLlNldFRlbGVncmFtQWxlcnRzUmVzcG9uc2USawoQU2VuZFRlbGVncmFtVGVzdBIqLm1pc3RnYXRlLmFkbWluLnYxLlNlbmRUZWxlZ3JhbVRlc3RSZXF1ZXN0GisubWlzdGdhdGUuYWRtaW4udjEuU2VuZFRlbGVncmFtVGVzdFJlc3BvbnNlQsgBChVjb20ubWlzdGdhdGUuYWRtaW4udjFCDVRlbGVncmFtUHJvdG9QAVo6Z2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvYWRtaW4vdjE7YWRtaW52MaICA01BWKoCEU1pc3RnYXRlLkFkbWluLlYxygIRTWlzdGdhdGVcQWRtaW5cVjHiAh1NaXN0Z2F0ZVxBZG1pblxWMVxHUEJNZXRhZGF0YeoCE01pc3RnYXRlOjpBZG1pbjo6VjFiBnByb3RvMw");
+  fileDesc("CiBtaXN0Z2F0ZS9hZG1pbi92MS90ZWxlZ3JhbS5wcm90bxIRbWlzdGdhdGUuYWRtaW4udjEiQgoLVGVsZWdyYW1Cb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVlcnJvchgDIAEoCSKBAQoMVGVsZWdyYW1MaW5rEhAKCGFkbWluX2lkGAEgASgJEhIKCmFkbWluX25hbWUYAiABKAkSDAoEcm9sZRgDIAEoCRIPCgdlbmFibGVkGAQgASgIEhcKC2xpbmtlZF91bml4GAUgASgDQgIwAhITCgdjaGF0X2lkGAYgASgDQgIwAiK1AQoOVGVsZWdyYW1TdGF0dXMSKwoDYm90GAEgASgLMh4ubWlzdGdhdGUuYWRtaW4udjEuVGVsZWdyYW1Cb3QSLQoEbWluZRgCIAEoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlRlbGVncmFtTGluaxIuCgVsaW5rcxgDIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLlRlbGVncmFtTGluaxIXCg9hZG1pbl91cmxfa25vd24YBCABKAgiFAoSR2V0VGVsZWdyYW1SZXF1ZXN0IkgKE0dldFRlbGVncmFtUmVzcG9uc2USMQoGc3RhdHVzGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuVGVsZWdyYW1TdGF0dXMiNQoVU2V0VGVsZWdyYW1Cb3RSZXF1ZXN0Eg0KBXRva2VuGAEgASgJEg0KBWNsZWFyGAIgASgIIksKFlNldFRlbGVncmFtQm90UmVzcG9uc2USMQoGc3RhdHVzGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuVGVsZWdyYW1TdGF0dXMiGgoYQmVnaW5UZWxlZ3JhbUxpbmtSZXF1ZXN0IlYKGUJlZ2luVGVsZWdyYW1MaW5rUmVzcG9uc2USDAoEY29kZRgBIAEoCRIRCglkZWVwX2xpbmsYAiABKAkSGAoMZXhwaXJlc191bml4GAMgASgDQgIwAiIXChVVbmxpbmtUZWxlZ3JhbVJlcXVlc3QiSwoWVW5saW5rVGVsZWdyYW1SZXNwb25zZRIxCgZzdGF0dXMYASABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5UZWxlZ3JhbVN0YXR1cyIrChhTZXRUZWxlZ3JhbUFsZXJ0c1JlcXVlc3QSDwoHZW5hYmxlZBgBIAEoCCJOChlTZXRUZWxlZ3JhbUFsZXJ0c1Jlc3BvbnNlEjEKBnN0YXR1cxgBIAEoCzIhLm1pc3RnYXRlLmFkbWluLnYxLlRlbGVncmFtU3RhdHVzIhkKF1NlbmRUZWxlZ3JhbVRlc3RSZXF1ZXN0IhoKGFNlbmRUZWxlZ3JhbVRlc3RSZXNwb25zZSK3AQoHVXNlckJvdBISCgpjb25maWd1cmVkGAEgASgIEhAKCHVzZXJuYW1lGAIgASgJEg0KBXN0YXRlGAMgASgJEhoKDmxhc3Rfc2VudF91bml4GAQgASgDQgIwAhIVCg1saW5rZWRfcGVvcGxlGAUgASgFEhQKDGxpbmtlZF9jaGF0cxgGIAEoBRISCgpjaGF0X2xpbWl0GAcgASgFEhoKEmNoYXRfbGltaXRfZGVmYXVsdBgIIAEoBSITChFHZXRVc2VyQm90UmVxdWVzdCI9ChJHZXRVc2VyQm90UmVzcG9uc2USJwoDYm90GAEgASgLMhoubWlzdGdhdGUuYWRtaW4udjEuVXNlckJvdCIiChFTZXRVc2VyQm90UmVxdWVzdBINCgV0b2tlbhgBIAEoCSJUChJTZXRVc2VyQm90UmVzcG9uc2USJwoDYm90GAEgASgLMhoubWlzdGdhdGUuYWRtaW4udjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIhUKE0NsZWFyVXNlckJvdFJlcXVlc3QiVgoUQ2xlYXJVc2VyQm90UmVzcG9uc2USJwoDYm90GAEgASgLMhoubWlzdGdhdGUuYWRtaW4udjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIi8KHEJlZ2luVXNlclRlbGVncmFtTGlua1JlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSJMCh1CZWdpblVzZXJUZWxlZ3JhbUxpbmtSZXNwb25zZRIRCglkZWVwX2xpbmsYASABKAkSGAoMZXhwaXJlc191bml4GAIgASgDQgIwAiIwCh1DYW5jZWxVc2VyVGVsZWdyYW1MaW5rUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIiAKHkNhbmNlbFVzZXJUZWxlZ3JhbUxpbmtSZXNwb25zZSJwChBVc2VyVGVsZWdyYW1DaGF0EgoKAmlkGAEgASgJEgwKBGxhbmcYAiABKAkSDQoFbXV0ZWQYAyABKAgSFwoLbGlua2VkX3VuaXgYBCABKANCAjACEhoKDmxhc3Rfc2VudF91bml4GAUgASgDQgIwAiIvChxMaXN0VXNlclRlbGVncmFtQ2hhdHNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkivgEKHUxpc3RVc2VyVGVsZWdyYW1DaGF0c1Jlc3BvbnNlEjIKBWNoYXRzGAEgAygLMiMubWlzdGdhdGUuYWRtaW4udjEuVXNlclRlbGVncmFtQ2hhdBIgChRwZW5kaW5nX2V4cGlyZXNfdW5peBgCIAEoA0ICMAISEgoKY2hhdF9saW1pdBgDIAEoBRIbChNjaGF0X2xpbWl0X292ZXJyaWRlGAQgASgFEhYKDmJvdF9jb25maWd1cmVkGAUgASgIIkEKHVVubGlua1VzZXJUZWxlZ3JhbUNoYXRSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDwoHY2hhdF9pZBgCIAEoCSIgCh5VbmxpbmtVc2VyVGVsZWdyYW1DaGF0UmVzcG9uc2UiUgofU2V0VXNlclRlbGVncmFtQ2hhdE11dGVkUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg8KB2NoYXRfaWQYAiABKAkSDQoFbXV0ZWQYAyABKAgiIgogU2V0VXNlclRlbGVncmFtQ2hhdE11dGVkUmVzcG9uc2UiQQofU2V0VXNlclRlbGVncmFtQ2hhdExpbWl0UmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg0KBWxpbWl0GAIgASgFIiIKIFNldFVzZXJUZWxlZ3JhbUNoYXRMaW1pdFJlc3BvbnNlMqMNCg9UZWxlZ3JhbVNlcnZpY2USXAoLR2V0VGVsZWdyYW0SJS5taXN0Z2F0ZS5hZG1pbi52MS5HZXRUZWxlZ3JhbVJlcXVlc3QaJi5taXN0Z2F0ZS5hZG1pbi52MS5HZXRUZWxlZ3JhbVJlc3BvbnNlEmUKDlNldFRlbGVncmFtQm90EigubWlzdGdhdGUuYWRtaW4udjEuU2V0VGVsZWdyYW1Cb3RSZXF1ZXN0GikubWlzdGdhdGUuYWRtaW4udjEuU2V0VGVsZWdyYW1Cb3RSZXNwb25zZRJuChFCZWdpblRlbGVncmFtTGluaxIrLm1pc3RnYXRlLmFkbWluLnYxLkJlZ2luVGVsZWdyYW1MaW5rUmVxdWVzdBosLm1pc3RnYXRlLmFkbWluLnYxLkJlZ2luVGVsZWdyYW1MaW5rUmVzcG9uc2USZQoOVW5saW5rVGVsZWdyYW0SKC5taXN0Z2F0ZS5hZG1pbi52MS5VbmxpbmtUZWxlZ3JhbVJlcXVlc3QaKS5taXN0Z2F0ZS5hZG1pbi52MS5VbmxpbmtUZWxlZ3JhbVJlc3BvbnNlEm4KEVNldFRlbGVncmFtQWxlcnRzEisubWlzdGdhdGUuYWRtaW4udjEuU2V0VGVsZWdyYW1BbGVydHNSZXF1ZXN0GiwubWlzdGdhdGUuYWRtaW4udjEuU2V0VGVsZWdyYW1BbGVydHNSZXNwb25zZRJrChBTZW5kVGVsZWdyYW1UZXN0EioubWlzdGdhdGUuYWRtaW4udjEuU2VuZFRlbGVncmFtVGVzdFJlcXVlc3QaKy5taXN0Z2F0ZS5hZG1pbi52MS5TZW5kVGVsZWdyYW1UZXN0UmVzcG9uc2USWQoKR2V0VXNlckJvdBIkLm1pc3RnYXRlLmFkbWluLnYxLkdldFVzZXJCb3RSZXF1ZXN0GiUubWlzdGdhdGUuYWRtaW4udjEuR2V0VXNlckJvdFJlc3BvbnNlElkKClNldFVzZXJCb3QSJC5taXN0Z2F0ZS5hZG1pbi52MS5TZXRVc2VyQm90UmVxdWVzdBolLm1pc3RnYXRlLmFkbWluLnYxLlNldFVzZXJCb3RSZXNwb25zZRJfCgxDbGVhclVzZXJCb3QSJi5taXN0Z2F0ZS5hZG1pbi52MS5DbGVhclVzZXJCb3RSZXF1ZXN0GicubWlzdGdhdGUuYWRtaW4udjEuQ2xlYXJVc2VyQm90UmVzcG9uc2USegoVQmVnaW5Vc2VyVGVsZWdyYW1MaW5rEi8ubWlzdGdhdGUuYWRtaW4udjEuQmVnaW5Vc2VyVGVsZWdyYW1MaW5rUmVxdWVzdBowLm1pc3RnYXRlLmFkbWluLnYxLkJlZ2luVXNlclRlbGVncmFtTGlua1Jlc3BvbnNlEn0KFkNhbmNlbFVzZXJUZWxlZ3JhbUxpbmsSMC5taXN0Z2F0ZS5hZG1pbi52MS5DYW5jZWxVc2VyVGVsZWdyYW1MaW5rUmVxdWVzdBoxLm1pc3RnYXRlLmFkbWluLnYxLkNhbmNlbFVzZXJUZWxlZ3JhbUxpbmtSZXNwb25zZRJ6ChVMaXN0VXNlclRlbGVncmFtQ2hhdHMSLy5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXF1ZXN0GjAubWlzdGdhdGUuYWRtaW4udjEuTGlzdFVzZXJUZWxlZ3JhbUNoYXRzUmVzcG9uc2USfQoWVW5saW5rVXNlclRlbGVncmFtQ2hhdBIwLm1pc3RnYXRlLmFkbWluLnYxLlVubGlua1VzZXJUZWxlZ3JhbUNoYXRSZXF1ZXN0GjEubWlzdGdhdGUuYWRtaW4udjEuVW5saW5rVXNlclRlbGVncmFtQ2hhdFJlc3BvbnNlEoMBChhTZXRVc2VyVGVsZWdyYW1DaGF0TXV0ZWQSMi5taXN0Z2F0ZS5hZG1pbi52MS5TZXRVc2VyVGVsZWdyYW1DaGF0TXV0ZWRSZXF1ZXN0GjMubWlzdGdhdGUuYWRtaW4udjEuU2V0VXNlclRlbGVncmFtQ2hhdE11dGVkUmVzcG9uc2USgwEKGFNldFVzZXJUZWxlZ3JhbUNoYXRMaW1pdBIyLm1pc3RnYXRlLmFkbWluLnYxLlNldFVzZXJUZWxlZ3JhbUNoYXRMaW1pdFJlcXVlc3QaMy5taXN0Z2F0ZS5hZG1pbi52MS5TZXRVc2VyVGVsZWdyYW1DaGF0TGltaXRSZXNwb25zZULIAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQg1UZWxlZ3JhbVByb3RvUAFaOmdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL2FkbWluL3YxO2FkbWludjGiAgNNQViqAhFNaXN0Z2F0ZS5BZG1pbi5WMcoCEU1pc3RnYXRlXEFkbWluXFYx4gIdTWlzdGdhdGVcQWRtaW5cVjFcR1BCTWV0YWRhdGHqAhNNaXN0Z2F0ZTo6QWRtaW46OlYxYgZwcm90bzM");
 
 /**
  * @generated from message mistgate.admin.v1.TelegramBot
@@ -341,6 +341,469 @@ export const SendTelegramTestResponseSchema: GenMessage<SendTelegramTestResponse
   messageDesc(file_mistgate_admin_v1_telegram, 14);
 
 /**
+ * The state of the bot of the people, for the settings card.
+ *
+ * @generated from message mistgate.admin.v1.UserBot
+ */
+export type UserBot = Message<"mistgate.admin.v1.UserBot"> & {
+  /**
+   * @generated from field: bool configured = 1;
+   */
+  configured: boolean;
+
+  /**
+   * The bot's @username without the "@".
+   *
+   * @generated from field: string username = 2;
+   */
+  username: string;
+
+  /**
+   * "" (no bot), "ok", "unauthorized" (Telegram refuses the token), "unreachable" (no answer), "conflict" (another program
+   * polls this bot) or "same_as_owner" (it is the owner's own bot, which the panel refuses to use).
+   *
+   * @generated from field: string state = 3;
+   */
+  state: string;
+
+  /**
+   * When the last message reached a chat; 0 = never.
+   *
+   * @generated from field: int64 last_sent_unix = 4 [jstype = JS_NUMBER];
+   */
+  lastSentUnix: bigint;
+
+  /**
+   * People with at least one chat, and chats in all.
+   *
+   * @generated from field: int32 linked_people = 5;
+   */
+  linkedPeople: number;
+
+  /**
+   * @generated from field: int32 linked_chats = 6;
+   */
+  linkedChats: number;
+
+  /**
+   * The chat limit of everybody; chat_limit_default is what it is without a setting.
+   *
+   * @generated from field: int32 chat_limit = 7;
+   */
+  chatLimit: number;
+
+  /**
+   * @generated from field: int32 chat_limit_default = 8;
+   */
+  chatLimitDefault: number;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.UserBot.
+ * Use `create(UserBotSchema)` to create a new message.
+ */
+export const UserBotSchema: GenMessage<UserBot> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 15);
+
+/**
+ * @generated from message mistgate.admin.v1.GetUserBotRequest
+ */
+export type GetUserBotRequest = Message<"mistgate.admin.v1.GetUserBotRequest"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetUserBotRequest.
+ * Use `create(GetUserBotRequestSchema)` to create a new message.
+ */
+export const GetUserBotRequestSchema: GenMessage<GetUserBotRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 16);
+
+/**
+ * @generated from message mistgate.admin.v1.GetUserBotResponse
+ */
+export type GetUserBotResponse = Message<"mistgate.admin.v1.GetUserBotResponse"> & {
+  /**
+   * @generated from field: mistgate.admin.v1.UserBot bot = 1;
+   */
+  bot?: UserBot | undefined;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetUserBotResponse.
+ * Use `create(GetUserBotResponseSchema)` to create a new message.
+ */
+export const GetUserBotResponseSchema: GenMessage<GetUserBotResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 17);
+
+/**
+ * @generated from message mistgate.admin.v1.SetUserBotRequest
+ */
+export type SetUserBotRequest = Message<"mistgate.admin.v1.SetUserBotRequest"> & {
+  /**
+   * The token from @BotFather.
+   *
+   * @generated from field: string token = 1;
+   */
+  token: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetUserBotRequest.
+ * Use `create(SetUserBotRequestSchema)` to create a new message.
+ */
+export const SetUserBotRequestSchema: GenMessage<SetUserBotRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 18);
+
+/**
+ * @generated from message mistgate.admin.v1.SetUserBotResponse
+ */
+export type SetUserBotResponse = Message<"mistgate.admin.v1.SetUserBotResponse"> & {
+  /**
+   * @generated from field: mistgate.admin.v1.UserBot bot = 1;
+   */
+  bot?: UserBot | undefined;
+
+  /**
+   * Chats dropped because the bot is another one than before.
+   *
+   * @generated from field: int32 dropped_chats = 2;
+   */
+  droppedChats: number;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetUserBotResponse.
+ * Use `create(SetUserBotResponseSchema)` to create a new message.
+ */
+export const SetUserBotResponseSchema: GenMessage<SetUserBotResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 19);
+
+/**
+ * @generated from message mistgate.admin.v1.ClearUserBotRequest
+ */
+export type ClearUserBotRequest = Message<"mistgate.admin.v1.ClearUserBotRequest"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.ClearUserBotRequest.
+ * Use `create(ClearUserBotRequestSchema)` to create a new message.
+ */
+export const ClearUserBotRequestSchema: GenMessage<ClearUserBotRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 20);
+
+/**
+ * @generated from message mistgate.admin.v1.ClearUserBotResponse
+ */
+export type ClearUserBotResponse = Message<"mistgate.admin.v1.ClearUserBotResponse"> & {
+  /**
+   * @generated from field: mistgate.admin.v1.UserBot bot = 1;
+   */
+  bot?: UserBot | undefined;
+
+  /**
+   * @generated from field: int32 dropped_chats = 2;
+   */
+  droppedChats: number;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.ClearUserBotResponse.
+ * Use `create(ClearUserBotResponseSchema)` to create a new message.
+ */
+export const ClearUserBotResponseSchema: GenMessage<ClearUserBotResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 21);
+
+/**
+ * @generated from message mistgate.admin.v1.BeginUserTelegramLinkRequest
+ */
+export type BeginUserTelegramLinkRequest = Message<"mistgate.admin.v1.BeginUserTelegramLinkRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.BeginUserTelegramLinkRequest.
+ * Use `create(BeginUserTelegramLinkRequestSchema)` to create a new message.
+ */
+export const BeginUserTelegramLinkRequestSchema: GenMessage<BeginUserTelegramLinkRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 22);
+
+/**
+ * @generated from message mistgate.admin.v1.BeginUserTelegramLinkResponse
+ */
+export type BeginUserTelegramLinkResponse = Message<"mistgate.admin.v1.BeginUserTelegramLinkResponse"> & {
+  /**
+   * https://t.me/<bot>?start=<code>; the code is in it and is shown nowhere else.
+   *
+   * @generated from field: string deep_link = 1;
+   */
+  deepLink: string;
+
+  /**
+   * @generated from field: int64 expires_unix = 2 [jstype = JS_NUMBER];
+   */
+  expiresUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.BeginUserTelegramLinkResponse.
+ * Use `create(BeginUserTelegramLinkResponseSchema)` to create a new message.
+ */
+export const BeginUserTelegramLinkResponseSchema: GenMessage<BeginUserTelegramLinkResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 23);
+
+/**
+ * @generated from message mistgate.admin.v1.CancelUserTelegramLinkRequest
+ */
+export type CancelUserTelegramLinkRequest = Message<"mistgate.admin.v1.CancelUserTelegramLinkRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.CancelUserTelegramLinkRequest.
+ * Use `create(CancelUserTelegramLinkRequestSchema)` to create a new message.
+ */
+export const CancelUserTelegramLinkRequestSchema: GenMessage<CancelUserTelegramLinkRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 24);
+
+/**
+ * @generated from message mistgate.admin.v1.CancelUserTelegramLinkResponse
+ */
+export type CancelUserTelegramLinkResponse = Message<"mistgate.admin.v1.CancelUserTelegramLinkResponse"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.CancelUserTelegramLinkResponse.
+ * Use `create(CancelUserTelegramLinkResponseSchema)` to create a new message.
+ */
+export const CancelUserTelegramLinkResponseSchema: GenMessage<CancelUserTelegramLinkResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 25);
+
+/**
+ * One chat of a person. The row id is what the other calls take; the Telegram chat id is never sent.
+ *
+ * @generated from message mistgate.admin.v1.UserTelegramChat
+ */
+export type UserTelegramChat = Message<"mistgate.admin.v1.UserTelegramChat"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * ru, en, zh, tr or fa: the language of the messages to this chat.
+   *
+   * @generated from field: string lang = 2;
+   */
+  lang: string;
+
+  /**
+   * Announcements are off.
+   *
+   * @generated from field: bool muted = 3;
+   */
+  muted: boolean;
+
+  /**
+   * @generated from field: int64 linked_unix = 4 [jstype = JS_NUMBER];
+   */
+  linkedUnix: bigint;
+
+  /**
+   * When the last message reached the chat; 0 = never.
+   *
+   * @generated from field: int64 last_sent_unix = 5 [jstype = JS_NUMBER];
+   */
+  lastSentUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.UserTelegramChat.
+ * Use `create(UserTelegramChatSchema)` to create a new message.
+ */
+export const UserTelegramChatSchema: GenMessage<UserTelegramChat> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 26);
+
+/**
+ * @generated from message mistgate.admin.v1.ListUserTelegramChatsRequest
+ */
+export type ListUserTelegramChatsRequest = Message<"mistgate.admin.v1.ListUserTelegramChatsRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.ListUserTelegramChatsRequest.
+ * Use `create(ListUserTelegramChatsRequestSchema)` to create a new message.
+ */
+export const ListUserTelegramChatsRequestSchema: GenMessage<ListUserTelegramChatsRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 27);
+
+/**
+ * @generated from message mistgate.admin.v1.ListUserTelegramChatsResponse
+ */
+export type ListUserTelegramChatsResponse = Message<"mistgate.admin.v1.ListUserTelegramChatsResponse"> & {
+  /**
+   * @generated from field: repeated mistgate.admin.v1.UserTelegramChat chats = 1;
+   */
+  chats: UserTelegramChat[];
+
+  /**
+   * A link code is waiting (0 = none) and when it runs out.
+   *
+   * @generated from field: int64 pending_expires_unix = 2 [jstype = JS_NUMBER];
+   */
+  pendingExpiresUnix: bigint;
+
+  /**
+   * The limit that applies to this person, and the person's own setting (0 = none; the global limit applies).
+   *
+   * @generated from field: int32 chat_limit = 3;
+   */
+  chatLimit: number;
+
+  /**
+   * @generated from field: int32 chat_limit_override = 4;
+   */
+  chatLimitOverride: number;
+
+  /**
+   * Whether the bot is set at all, so the tab can say "no bot" without a second call.
+   *
+   * @generated from field: bool bot_configured = 5;
+   */
+  botConfigured: boolean;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.ListUserTelegramChatsResponse.
+ * Use `create(ListUserTelegramChatsResponseSchema)` to create a new message.
+ */
+export const ListUserTelegramChatsResponseSchema: GenMessage<ListUserTelegramChatsResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 28);
+
+/**
+ * @generated from message mistgate.admin.v1.UnlinkUserTelegramChatRequest
+ */
+export type UnlinkUserTelegramChatRequest = Message<"mistgate.admin.v1.UnlinkUserTelegramChatRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string chat_id = 2;
+   */
+  chatId: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.UnlinkUserTelegramChatRequest.
+ * Use `create(UnlinkUserTelegramChatRequestSchema)` to create a new message.
+ */
+export const UnlinkUserTelegramChatRequestSchema: GenMessage<UnlinkUserTelegramChatRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 29);
+
+/**
+ * @generated from message mistgate.admin.v1.UnlinkUserTelegramChatResponse
+ */
+export type UnlinkUserTelegramChatResponse = Message<"mistgate.admin.v1.UnlinkUserTelegramChatResponse"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.UnlinkUserTelegramChatResponse.
+ * Use `create(UnlinkUserTelegramChatResponseSchema)` to create a new message.
+ */
+export const UnlinkUserTelegramChatResponseSchema: GenMessage<UnlinkUserTelegramChatResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 30);
+
+/**
+ * @generated from message mistgate.admin.v1.SetUserTelegramChatMutedRequest
+ */
+export type SetUserTelegramChatMutedRequest = Message<"mistgate.admin.v1.SetUserTelegramChatMutedRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string chat_id = 2;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: bool muted = 3;
+   */
+  muted: boolean;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetUserTelegramChatMutedRequest.
+ * Use `create(SetUserTelegramChatMutedRequestSchema)` to create a new message.
+ */
+export const SetUserTelegramChatMutedRequestSchema: GenMessage<SetUserTelegramChatMutedRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 31);
+
+/**
+ * @generated from message mistgate.admin.v1.SetUserTelegramChatMutedResponse
+ */
+export type SetUserTelegramChatMutedResponse = Message<"mistgate.admin.v1.SetUserTelegramChatMutedResponse"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetUserTelegramChatMutedResponse.
+ * Use `create(SetUserTelegramChatMutedResponseSchema)` to create a new message.
+ */
+export const SetUserTelegramChatMutedResponseSchema: GenMessage<SetUserTelegramChatMutedResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 32);
+
+/**
+ * @generated from message mistgate.admin.v1.SetUserTelegramChatLimitRequest
+ */
+export type SetUserTelegramChatLimitRequest = Message<"mistgate.admin.v1.SetUserTelegramChatLimitRequest"> & {
+  /**
+   * Empty: the limit of everybody (1 to 10). Otherwise the person's own limit (1 to 10).
+   *
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * 0 removes the setting: the default for everybody, the global limit for a person.
+   *
+   * @generated from field: int32 limit = 2;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetUserTelegramChatLimitRequest.
+ * Use `create(SetUserTelegramChatLimitRequestSchema)` to create a new message.
+ */
+export const SetUserTelegramChatLimitRequestSchema: GenMessage<SetUserTelegramChatLimitRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 33);
+
+/**
+ * @generated from message mistgate.admin.v1.SetUserTelegramChatLimitResponse
+ */
+export type SetUserTelegramChatLimitResponse = Message<"mistgate.admin.v1.SetUserTelegramChatLimitResponse"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetUserTelegramChatLimitResponse.
+ * Use `create(SetUserTelegramChatLimitResponseSchema)` to create a new message.
+ */
+export const SetUserTelegramChatLimitResponseSchema: GenMessage<SetUserTelegramChatLimitResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_telegram, 34);
+
+/**
  * Telegram alerts: the panel sends what needs a human to the admins who linked their chat. Conventions: common.proto.
  *
  * ONE BOT PER PANEL. The owner makes a bot with @BotFather and pastes its token here. The token is sealed in the panel
@@ -357,6 +820,14 @@ export const SendTelegramTestResponseSchema: GenMessage<SendTelegramTestResponse
  * "telegram_not_configured" (no bot), "telegram_not_linked" (this admin has no chat), "telegram_unauthorized" (Telegram
  * refused the token). UNAVAILABLE: "telegram_unreachable" (api.telegram.org did not answer). RESOURCE_EXHAUSTED: asked
  * again too soon.
+ *
+ * THE BOT OF THE PEOPLE (notifications to the panel's users). A second bot of its own, never the one above: the panel tells
+ * people about their term, their traffic and failures through it, and it talks to nobody else. SetUserBot is OWNER-ONLY and
+ * needs a step-up; the token is sealed in the vault and never comes back. A person's chats are linked by a one-time code (128
+ * bits, kept as a hash, 15 minutes, one active per person) that the owner or a helper hands out as a t.me link; the person
+ * sends "/start <code>" to the bot. Chat ids never leave the panel: every message here names a chat by its row id. A new or
+ * cleared bot drops every chat. Errors besides the above: FAILED_PRECONDITION "user_bot_same_as_owner" (the token is the
+ * owner's own bot), "user_bot_not_configured", NOT_FOUND "user_not_found".
  *
  * @generated from service mistgate.admin.v1.TelegramService
  */
@@ -420,6 +891,96 @@ export const TelegramService: GenService<{
     methodKind: "unary";
     input: typeof SendTelegramTestRequestSchema;
     output: typeof SendTelegramTestResponseSchema;
+  },
+  /**
+   * The bot of the people: its state for the card. No secrets, no chat ids.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.GetUserBot
+   */
+  getUserBot: {
+    methodKind: "unary";
+    input: typeof GetUserBotRequestSchema;
+    output: typeof GetUserBotResponseSchema;
+  },
+  /**
+   * Sets the bot of the people. Owner only; needs a step-up. Another bot than the stored one drops every chat.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.SetUserBot
+   */
+  setUserBot: {
+    methodKind: "unary";
+    input: typeof SetUserBotRequestSchema;
+    output: typeof SetUserBotResponseSchema;
+  },
+  /**
+   * Switches the bot off and forgets every chat, pending code and Telegram delivery. Owner only; needs a step-up.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.ClearUserBot
+   */
+  clearUserBot: {
+    methodKind: "unary";
+    input: typeof ClearUserBotRequestSchema;
+    output: typeof ClearUserBotResponseSchema;
+  },
+  /**
+   * Hands out a link code for a person: owner or helper. A new code replaces the person's pending one.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.BeginUserTelegramLink
+   */
+  beginUserTelegramLink: {
+    methodKind: "unary";
+    input: typeof BeginUserTelegramLinkRequestSchema;
+    output: typeof BeginUserTelegramLinkResponseSchema;
+  },
+  /**
+   * Withdraws the pending code of a person. Idempotent.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.CancelUserTelegramLink
+   */
+  cancelUserTelegramLink: {
+    methodKind: "unary";
+    input: typeof CancelUserTelegramLinkRequestSchema;
+    output: typeof CancelUserTelegramLinkResponseSchema;
+  },
+  /**
+   * The chats of a person and the pending link, without chat ids.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.ListUserTelegramChats
+   */
+  listUserTelegramChats: {
+    methodKind: "unary";
+    input: typeof ListUserTelegramChatsRequestSchema;
+    output: typeof ListUserTelegramChatsResponseSchema;
+  },
+  /**
+   * Forgets one chat of a person. Idempotent.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.UnlinkUserTelegramChat
+   */
+  unlinkUserTelegramChat: {
+    methodKind: "unary";
+    input: typeof UnlinkUserTelegramChatRequestSchema;
+    output: typeof UnlinkUserTelegramChatResponseSchema;
+  },
+  /**
+   * Switches the announcements of one chat off or on.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.SetUserTelegramChatMuted
+   */
+  setUserTelegramChatMuted: {
+    methodKind: "unary";
+    input: typeof SetUserTelegramChatMutedRequestSchema;
+    output: typeof SetUserTelegramChatMutedResponseSchema;
+  },
+  /**
+   * The chat limit: of everybody (user_id empty) or of one person. Owner only. 0 returns to the default.
+   *
+   * @generated from rpc mistgate.admin.v1.TelegramService.SetUserTelegramChatLimit
+   */
+  setUserTelegramChatLimit: {
+    methodKind: "unary";
+    input: typeof SetUserTelegramChatLimitRequestSchema;
+    output: typeof SetUserTelegramChatLimitResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_mistgate_admin_v1_telegram, 0);

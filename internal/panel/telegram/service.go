@@ -74,6 +74,7 @@ type Config struct {
 
 	// Test seams. The zero value is production.
 	APIBase     string       // https://api.telegram.org
+	UserAPIBase string       // the same for the bot of the people; default APIBase
 	HTTPClient  *http.Client // default: a client with no timeout of its own (every call has its context's)
 	Now         func() time.Time
 	Window      time.Duration // how long a burst is gathered into one message; default 30 s
@@ -93,6 +94,7 @@ type Service struct {
 	st    *store.Store
 	vault *vault.Vault
 	api   *apiClient
+	uapi  *apiClient // the bot of the people (user_bot.go); the same Bot API, another token
 	cfg   Config
 	log   *slog.Logger
 	now   func() time.Time
@@ -110,6 +112,10 @@ type Service struct {
 	pollFrom0 bool
 	notify    chan struct{} // an item was queued
 	wake      chan struct{} // the bot changed
+
+	userPollStop context.CancelFunc // ends the poll of the people's bot in flight when that bot changes
+	userWake     chan struct{}
+	chatKey      []byte // the key of the chat MACs
 }
 
 // item is a line of news waiting for the next message: who gets it and how it reads in a language.
@@ -169,10 +175,14 @@ func New(cfg Config) (*Service, error) {
 	if cfg.RetryMax <= 0 {
 		cfg.RetryMax = 6
 	}
+	if cfg.UserAPIBase == "" {
+		cfg.UserAPIBase = cfg.APIBase
+	}
 	return &Service{
 		st: cfg.Store, vault: cfg.Vault, api: &apiClient{base: strings.TrimRight(cfg.APIBase, "/"), hc: cfg.HTTPClient}, cfg: cfg, log: cfg.Log, now: cfg.Now,
+		uapi:       &apiClient{base: strings.TrimRight(cfg.UserAPIBase, "/"), hc: cfg.HTTPClient},
 		announcing: map[string]struct{}{}, open: map[string]time.Time{}, seenIP: map[string]time.Time{}, lastTest: map[string]time.Time{},
-		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1),
+		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1), userWake: make(chan struct{}, 1), chatKey: cfg.Vault.Derive("user_telegram_chat_mac"),
 	}, nil
 }
 
@@ -192,7 +202,7 @@ func (s *Service) SetSources(src Sources) {
 // outlives it; the edge runs bounded methods from EdgeTick instead.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop} {
+	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop} {
 		wg.Add(1)
 		go func() { defer wg.Done(); f(ctx) }()
 	}

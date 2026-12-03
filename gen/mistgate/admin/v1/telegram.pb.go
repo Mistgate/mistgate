@@ -760,6 +760,1033 @@ func (*SendTelegramTestResponse) Descriptor() ([]byte, []int) {
 	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{14}
 }
 
+// The state of the bot of the people, for the settings card.
+type UserBot struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Configured bool                   `protobuf:"varint,1,opt,name=configured,proto3" json:"configured,omitempty"`
+	// The bot's @username without the "@".
+	Username string `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
+	// "" (no bot), "ok", "unauthorized" (Telegram refuses the token), "unreachable" (no answer), "conflict" (another program
+	// polls this bot) or "same_as_owner" (it is the owner's own bot, which the panel refuses to use).
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// When the last message reached a chat; 0 = never.
+	LastSentUnix int64 `protobuf:"varint,4,opt,name=last_sent_unix,json=lastSentUnix,proto3" json:"last_sent_unix,omitempty"`
+	// People with at least one chat, and chats in all.
+	LinkedPeople int32 `protobuf:"varint,5,opt,name=linked_people,json=linkedPeople,proto3" json:"linked_people,omitempty"`
+	LinkedChats  int32 `protobuf:"varint,6,opt,name=linked_chats,json=linkedChats,proto3" json:"linked_chats,omitempty"`
+	// The chat limit of everybody; chat_limit_default is what it is without a setting.
+	ChatLimit        int32 `protobuf:"varint,7,opt,name=chat_limit,json=chatLimit,proto3" json:"chat_limit,omitempty"`
+	ChatLimitDefault int32 `protobuf:"varint,8,opt,name=chat_limit_default,json=chatLimitDefault,proto3" json:"chat_limit_default,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UserBot) Reset() {
+	*x = UserBot{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserBot) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserBot) ProtoMessage() {}
+
+func (x *UserBot) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserBot.ProtoReflect.Descriptor instead.
+func (*UserBot) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *UserBot) GetConfigured() bool {
+	if x != nil {
+		return x.Configured
+	}
+	return false
+}
+
+func (x *UserBot) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *UserBot) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *UserBot) GetLastSentUnix() int64 {
+	if x != nil {
+		return x.LastSentUnix
+	}
+	return 0
+}
+
+func (x *UserBot) GetLinkedPeople() int32 {
+	if x != nil {
+		return x.LinkedPeople
+	}
+	return 0
+}
+
+func (x *UserBot) GetLinkedChats() int32 {
+	if x != nil {
+		return x.LinkedChats
+	}
+	return 0
+}
+
+func (x *UserBot) GetChatLimit() int32 {
+	if x != nil {
+		return x.ChatLimit
+	}
+	return 0
+}
+
+func (x *UserBot) GetChatLimitDefault() int32 {
+	if x != nil {
+		return x.ChatLimitDefault
+	}
+	return 0
+}
+
+type GetUserBotRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserBotRequest) Reset() {
+	*x = GetUserBotRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserBotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserBotRequest) ProtoMessage() {}
+
+func (x *GetUserBotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserBotRequest.ProtoReflect.Descriptor instead.
+func (*GetUserBotRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{16}
+}
+
+type GetUserBotResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Bot           *UserBot               `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserBotResponse) Reset() {
+	*x = GetUserBotResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserBotResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserBotResponse) ProtoMessage() {}
+
+func (x *GetUserBotResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserBotResponse.ProtoReflect.Descriptor instead.
+func (*GetUserBotResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *GetUserBotResponse) GetBot() *UserBot {
+	if x != nil {
+		return x.Bot
+	}
+	return nil
+}
+
+type SetUserBotRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The token from @BotFather.
+	Token         string `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserBotRequest) Reset() {
+	*x = SetUserBotRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserBotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserBotRequest) ProtoMessage() {}
+
+func (x *SetUserBotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserBotRequest.ProtoReflect.Descriptor instead.
+func (*SetUserBotRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SetUserBotRequest) GetToken() string {
+	if x != nil {
+		return x.Token
+	}
+	return ""
+}
+
+type SetUserBotResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Bot   *UserBot               `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
+	// Chats dropped because the bot is another one than before.
+	DroppedChats  int32 `protobuf:"varint,2,opt,name=dropped_chats,json=droppedChats,proto3" json:"dropped_chats,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserBotResponse) Reset() {
+	*x = SetUserBotResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserBotResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserBotResponse) ProtoMessage() {}
+
+func (x *SetUserBotResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserBotResponse.ProtoReflect.Descriptor instead.
+func (*SetUserBotResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SetUserBotResponse) GetBot() *UserBot {
+	if x != nil {
+		return x.Bot
+	}
+	return nil
+}
+
+func (x *SetUserBotResponse) GetDroppedChats() int32 {
+	if x != nil {
+		return x.DroppedChats
+	}
+	return 0
+}
+
+type ClearUserBotRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearUserBotRequest) Reset() {
+	*x = ClearUserBotRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearUserBotRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearUserBotRequest) ProtoMessage() {}
+
+func (x *ClearUserBotRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearUserBotRequest.ProtoReflect.Descriptor instead.
+func (*ClearUserBotRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{20}
+}
+
+type ClearUserBotResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Bot           *UserBot               `protobuf:"bytes,1,opt,name=bot,proto3" json:"bot,omitempty"`
+	DroppedChats  int32                  `protobuf:"varint,2,opt,name=dropped_chats,json=droppedChats,proto3" json:"dropped_chats,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearUserBotResponse) Reset() {
+	*x = ClearUserBotResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearUserBotResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearUserBotResponse) ProtoMessage() {}
+
+func (x *ClearUserBotResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearUserBotResponse.ProtoReflect.Descriptor instead.
+func (*ClearUserBotResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ClearUserBotResponse) GetBot() *UserBot {
+	if x != nil {
+		return x.Bot
+	}
+	return nil
+}
+
+func (x *ClearUserBotResponse) GetDroppedChats() int32 {
+	if x != nil {
+		return x.DroppedChats
+	}
+	return 0
+}
+
+type BeginUserTelegramLinkRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginUserTelegramLinkRequest) Reset() {
+	*x = BeginUserTelegramLinkRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginUserTelegramLinkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginUserTelegramLinkRequest) ProtoMessage() {}
+
+func (x *BeginUserTelegramLinkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginUserTelegramLinkRequest.ProtoReflect.Descriptor instead.
+func (*BeginUserTelegramLinkRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *BeginUserTelegramLinkRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type BeginUserTelegramLinkResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// https://t.me/<bot>?start=<code>; the code is in it and is shown nowhere else.
+	DeepLink      string `protobuf:"bytes,1,opt,name=deep_link,json=deepLink,proto3" json:"deep_link,omitempty"`
+	ExpiresUnix   int64  `protobuf:"varint,2,opt,name=expires_unix,json=expiresUnix,proto3" json:"expires_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BeginUserTelegramLinkResponse) Reset() {
+	*x = BeginUserTelegramLinkResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BeginUserTelegramLinkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BeginUserTelegramLinkResponse) ProtoMessage() {}
+
+func (x *BeginUserTelegramLinkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BeginUserTelegramLinkResponse.ProtoReflect.Descriptor instead.
+func (*BeginUserTelegramLinkResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *BeginUserTelegramLinkResponse) GetDeepLink() string {
+	if x != nil {
+		return x.DeepLink
+	}
+	return ""
+}
+
+func (x *BeginUserTelegramLinkResponse) GetExpiresUnix() int64 {
+	if x != nil {
+		return x.ExpiresUnix
+	}
+	return 0
+}
+
+type CancelUserTelegramLinkRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelUserTelegramLinkRequest) Reset() {
+	*x = CancelUserTelegramLinkRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelUserTelegramLinkRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelUserTelegramLinkRequest) ProtoMessage() {}
+
+func (x *CancelUserTelegramLinkRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelUserTelegramLinkRequest.ProtoReflect.Descriptor instead.
+func (*CancelUserTelegramLinkRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *CancelUserTelegramLinkRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type CancelUserTelegramLinkResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelUserTelegramLinkResponse) Reset() {
+	*x = CancelUserTelegramLinkResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelUserTelegramLinkResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelUserTelegramLinkResponse) ProtoMessage() {}
+
+func (x *CancelUserTelegramLinkResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelUserTelegramLinkResponse.ProtoReflect.Descriptor instead.
+func (*CancelUserTelegramLinkResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{25}
+}
+
+// One chat of a person. The row id is what the other calls take; the Telegram chat id is never sent.
+type UserTelegramChat struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// ru, en, zh, tr or fa: the language of the messages to this chat.
+	Lang string `protobuf:"bytes,2,opt,name=lang,proto3" json:"lang,omitempty"`
+	// Announcements are off.
+	Muted      bool  `protobuf:"varint,3,opt,name=muted,proto3" json:"muted,omitempty"`
+	LinkedUnix int64 `protobuf:"varint,4,opt,name=linked_unix,json=linkedUnix,proto3" json:"linked_unix,omitempty"`
+	// When the last message reached the chat; 0 = never.
+	LastSentUnix  int64 `protobuf:"varint,5,opt,name=last_sent_unix,json=lastSentUnix,proto3" json:"last_sent_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserTelegramChat) Reset() {
+	*x = UserTelegramChat{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserTelegramChat) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserTelegramChat) ProtoMessage() {}
+
+func (x *UserTelegramChat) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserTelegramChat.ProtoReflect.Descriptor instead.
+func (*UserTelegramChat) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *UserTelegramChat) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UserTelegramChat) GetLang() string {
+	if x != nil {
+		return x.Lang
+	}
+	return ""
+}
+
+func (x *UserTelegramChat) GetMuted() bool {
+	if x != nil {
+		return x.Muted
+	}
+	return false
+}
+
+func (x *UserTelegramChat) GetLinkedUnix() int64 {
+	if x != nil {
+		return x.LinkedUnix
+	}
+	return 0
+}
+
+func (x *UserTelegramChat) GetLastSentUnix() int64 {
+	if x != nil {
+		return x.LastSentUnix
+	}
+	return 0
+}
+
+type ListUserTelegramChatsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUserTelegramChatsRequest) Reset() {
+	*x = ListUserTelegramChatsRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUserTelegramChatsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUserTelegramChatsRequest) ProtoMessage() {}
+
+func (x *ListUserTelegramChatsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUserTelegramChatsRequest.ProtoReflect.Descriptor instead.
+func (*ListUserTelegramChatsRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ListUserTelegramChatsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type ListUserTelegramChatsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Chats []*UserTelegramChat    `protobuf:"bytes,1,rep,name=chats,proto3" json:"chats,omitempty"`
+	// A link code is waiting (0 = none) and when it runs out.
+	PendingExpiresUnix int64 `protobuf:"varint,2,opt,name=pending_expires_unix,json=pendingExpiresUnix,proto3" json:"pending_expires_unix,omitempty"`
+	// The limit that applies to this person, and the person's own setting (0 = none; the global limit applies).
+	ChatLimit         int32 `protobuf:"varint,3,opt,name=chat_limit,json=chatLimit,proto3" json:"chat_limit,omitempty"`
+	ChatLimitOverride int32 `protobuf:"varint,4,opt,name=chat_limit_override,json=chatLimitOverride,proto3" json:"chat_limit_override,omitempty"`
+	// Whether the bot is set at all, so the tab can say "no bot" without a second call.
+	BotConfigured bool `protobuf:"varint,5,opt,name=bot_configured,json=botConfigured,proto3" json:"bot_configured,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUserTelegramChatsResponse) Reset() {
+	*x = ListUserTelegramChatsResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUserTelegramChatsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUserTelegramChatsResponse) ProtoMessage() {}
+
+func (x *ListUserTelegramChatsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUserTelegramChatsResponse.ProtoReflect.Descriptor instead.
+func (*ListUserTelegramChatsResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ListUserTelegramChatsResponse) GetChats() []*UserTelegramChat {
+	if x != nil {
+		return x.Chats
+	}
+	return nil
+}
+
+func (x *ListUserTelegramChatsResponse) GetPendingExpiresUnix() int64 {
+	if x != nil {
+		return x.PendingExpiresUnix
+	}
+	return 0
+}
+
+func (x *ListUserTelegramChatsResponse) GetChatLimit() int32 {
+	if x != nil {
+		return x.ChatLimit
+	}
+	return 0
+}
+
+func (x *ListUserTelegramChatsResponse) GetChatLimitOverride() int32 {
+	if x != nil {
+		return x.ChatLimitOverride
+	}
+	return 0
+}
+
+func (x *ListUserTelegramChatsResponse) GetBotConfigured() bool {
+	if x != nil {
+		return x.BotConfigured
+	}
+	return false
+}
+
+type UnlinkUserTelegramChatRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnlinkUserTelegramChatRequest) Reset() {
+	*x = UnlinkUserTelegramChatRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnlinkUserTelegramChatRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnlinkUserTelegramChatRequest) ProtoMessage() {}
+
+func (x *UnlinkUserTelegramChatRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnlinkUserTelegramChatRequest.ProtoReflect.Descriptor instead.
+func (*UnlinkUserTelegramChatRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *UnlinkUserTelegramChatRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *UnlinkUserTelegramChatRequest) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+type UnlinkUserTelegramChatResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UnlinkUserTelegramChatResponse) Reset() {
+	*x = UnlinkUserTelegramChatResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UnlinkUserTelegramChatResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UnlinkUserTelegramChatResponse) ProtoMessage() {}
+
+func (x *UnlinkUserTelegramChatResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UnlinkUserTelegramChatResponse.ProtoReflect.Descriptor instead.
+func (*UnlinkUserTelegramChatResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{30}
+}
+
+type SetUserTelegramChatMutedRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	Muted         bool                   `protobuf:"varint,3,opt,name=muted,proto3" json:"muted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserTelegramChatMutedRequest) Reset() {
+	*x = SetUserTelegramChatMutedRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserTelegramChatMutedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserTelegramChatMutedRequest) ProtoMessage() {}
+
+func (x *SetUserTelegramChatMutedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserTelegramChatMutedRequest.ProtoReflect.Descriptor instead.
+func (*SetUserTelegramChatMutedRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *SetUserTelegramChatMutedRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SetUserTelegramChatMutedRequest) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+func (x *SetUserTelegramChatMutedRequest) GetMuted() bool {
+	if x != nil {
+		return x.Muted
+	}
+	return false
+}
+
+type SetUserTelegramChatMutedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserTelegramChatMutedResponse) Reset() {
+	*x = SetUserTelegramChatMutedResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserTelegramChatMutedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserTelegramChatMutedResponse) ProtoMessage() {}
+
+func (x *SetUserTelegramChatMutedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserTelegramChatMutedResponse.ProtoReflect.Descriptor instead.
+func (*SetUserTelegramChatMutedResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{32}
+}
+
+type SetUserTelegramChatLimitRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Empty: the limit of everybody (1 to 10). Otherwise the person's own limit (1 to 10).
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// 0 removes the setting: the default for everybody, the global limit for a person.
+	Limit         int32 `protobuf:"varint,2,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserTelegramChatLimitRequest) Reset() {
+	*x = SetUserTelegramChatLimitRequest{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserTelegramChatLimitRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserTelegramChatLimitRequest) ProtoMessage() {}
+
+func (x *SetUserTelegramChatLimitRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserTelegramChatLimitRequest.ProtoReflect.Descriptor instead.
+func (*SetUserTelegramChatLimitRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *SetUserTelegramChatLimitRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SetUserTelegramChatLimitRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
+type SetUserTelegramChatLimitResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserTelegramChatLimitResponse) Reset() {
+	*x = SetUserTelegramChatLimitResponse{}
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserTelegramChatLimitResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserTelegramChatLimitResponse) ProtoMessage() {}
+
+func (x *SetUserTelegramChatLimitResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_telegram_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserTelegramChatLimitResponse.ProtoReflect.Descriptor instead.
+func (*SetUserTelegramChatLimitResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_telegram_proto_rawDescGZIP(), []int{34}
+}
+
 var File_mistgate_admin_v1_telegram_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_telegram_proto_rawDesc = "" +
@@ -806,14 +1833,86 @@ const file_mistgate_admin_v1_telegram_proto_rawDesc = "" +
 	"\x19SetTelegramAlertsResponse\x129\n" +
 	"\x06status\x18\x01 \x01(\v2!.mistgate.admin.v1.TelegramStatusR\x06status\"\x19\n" +
 	"\x17SendTelegramTestRequest\"\x1a\n" +
-	"\x18SendTelegramTestResponse2\x8a\x05\n" +
+	"\x18SendTelegramTestResponse\"\x9a\x02\n" +
+	"\aUserBot\x12\x1e\n" +
+	"\n" +
+	"configured\x18\x01 \x01(\bR\n" +
+	"configured\x12\x1a\n" +
+	"\busername\x18\x02 \x01(\tR\busername\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12(\n" +
+	"\x0elast_sent_unix\x18\x04 \x01(\x03B\x020\x02R\flastSentUnix\x12#\n" +
+	"\rlinked_people\x18\x05 \x01(\x05R\flinkedPeople\x12!\n" +
+	"\flinked_chats\x18\x06 \x01(\x05R\vlinkedChats\x12\x1d\n" +
+	"\n" +
+	"chat_limit\x18\a \x01(\x05R\tchatLimit\x12,\n" +
+	"\x12chat_limit_default\x18\b \x01(\x05R\x10chatLimitDefault\"\x13\n" +
+	"\x11GetUserBotRequest\"B\n" +
+	"\x12GetUserBotResponse\x12,\n" +
+	"\x03bot\x18\x01 \x01(\v2\x1a.mistgate.admin.v1.UserBotR\x03bot\")\n" +
+	"\x11SetUserBotRequest\x12\x14\n" +
+	"\x05token\x18\x01 \x01(\tR\x05token\"g\n" +
+	"\x12SetUserBotResponse\x12,\n" +
+	"\x03bot\x18\x01 \x01(\v2\x1a.mistgate.admin.v1.UserBotR\x03bot\x12#\n" +
+	"\rdropped_chats\x18\x02 \x01(\x05R\fdroppedChats\"\x15\n" +
+	"\x13ClearUserBotRequest\"i\n" +
+	"\x14ClearUserBotResponse\x12,\n" +
+	"\x03bot\x18\x01 \x01(\v2\x1a.mistgate.admin.v1.UserBotR\x03bot\x12#\n" +
+	"\rdropped_chats\x18\x02 \x01(\x05R\fdroppedChats\"7\n" +
+	"\x1cBeginUserTelegramLinkRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"c\n" +
+	"\x1dBeginUserTelegramLinkResponse\x12\x1b\n" +
+	"\tdeep_link\x18\x01 \x01(\tR\bdeepLink\x12%\n" +
+	"\fexpires_unix\x18\x02 \x01(\x03B\x020\x02R\vexpiresUnix\"8\n" +
+	"\x1dCancelUserTelegramLinkRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\" \n" +
+	"\x1eCancelUserTelegramLinkResponse\"\x9b\x01\n" +
+	"\x10UserTelegramChat\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04lang\x18\x02 \x01(\tR\x04lang\x12\x14\n" +
+	"\x05muted\x18\x03 \x01(\bR\x05muted\x12#\n" +
+	"\vlinked_unix\x18\x04 \x01(\x03B\x020\x02R\n" +
+	"linkedUnix\x12(\n" +
+	"\x0elast_sent_unix\x18\x05 \x01(\x03B\x020\x02R\flastSentUnix\"7\n" +
+	"\x1cListUserTelegramChatsRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x86\x02\n" +
+	"\x1dListUserTelegramChatsResponse\x129\n" +
+	"\x05chats\x18\x01 \x03(\v2#.mistgate.admin.v1.UserTelegramChatR\x05chats\x124\n" +
+	"\x14pending_expires_unix\x18\x02 \x01(\x03B\x020\x02R\x12pendingExpiresUnix\x12\x1d\n" +
+	"\n" +
+	"chat_limit\x18\x03 \x01(\x05R\tchatLimit\x12.\n" +
+	"\x13chat_limit_override\x18\x04 \x01(\x05R\x11chatLimitOverride\x12%\n" +
+	"\x0ebot_configured\x18\x05 \x01(\bR\rbotConfigured\"Q\n" +
+	"\x1dUnlinkUserTelegramChatRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
+	"\achat_id\x18\x02 \x01(\tR\x06chatId\" \n" +
+	"\x1eUnlinkUserTelegramChatResponse\"i\n" +
+	"\x1fSetUserTelegramChatMutedRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
+	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12\x14\n" +
+	"\x05muted\x18\x03 \x01(\bR\x05muted\"\"\n" +
+	" SetUserTelegramChatMutedResponse\"P\n" +
+	"\x1fSetUserTelegramChatLimitRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\"\n" +
+	" SetUserTelegramChatLimitResponse2\xa3\r\n" +
 	"\x0fTelegramService\x12\\\n" +
 	"\vGetTelegram\x12%.mistgate.admin.v1.GetTelegramRequest\x1a&.mistgate.admin.v1.GetTelegramResponse\x12e\n" +
 	"\x0eSetTelegramBot\x12(.mistgate.admin.v1.SetTelegramBotRequest\x1a).mistgate.admin.v1.SetTelegramBotResponse\x12n\n" +
 	"\x11BeginTelegramLink\x12+.mistgate.admin.v1.BeginTelegramLinkRequest\x1a,.mistgate.admin.v1.BeginTelegramLinkResponse\x12e\n" +
 	"\x0eUnlinkTelegram\x12(.mistgate.admin.v1.UnlinkTelegramRequest\x1a).mistgate.admin.v1.UnlinkTelegramResponse\x12n\n" +
 	"\x11SetTelegramAlerts\x12+.mistgate.admin.v1.SetTelegramAlertsRequest\x1a,.mistgate.admin.v1.SetTelegramAlertsResponse\x12k\n" +
-	"\x10SendTelegramTest\x12*.mistgate.admin.v1.SendTelegramTestRequest\x1a+.mistgate.admin.v1.SendTelegramTestResponseB\xc8\x01\n" +
+	"\x10SendTelegramTest\x12*.mistgate.admin.v1.SendTelegramTestRequest\x1a+.mistgate.admin.v1.SendTelegramTestResponse\x12Y\n" +
+	"\n" +
+	"GetUserBot\x12$.mistgate.admin.v1.GetUserBotRequest\x1a%.mistgate.admin.v1.GetUserBotResponse\x12Y\n" +
+	"\n" +
+	"SetUserBot\x12$.mistgate.admin.v1.SetUserBotRequest\x1a%.mistgate.admin.v1.SetUserBotResponse\x12_\n" +
+	"\fClearUserBot\x12&.mistgate.admin.v1.ClearUserBotRequest\x1a'.mistgate.admin.v1.ClearUserBotResponse\x12z\n" +
+	"\x15BeginUserTelegramLink\x12/.mistgate.admin.v1.BeginUserTelegramLinkRequest\x1a0.mistgate.admin.v1.BeginUserTelegramLinkResponse\x12}\n" +
+	"\x16CancelUserTelegramLink\x120.mistgate.admin.v1.CancelUserTelegramLinkRequest\x1a1.mistgate.admin.v1.CancelUserTelegramLinkResponse\x12z\n" +
+	"\x15ListUserTelegramChats\x12/.mistgate.admin.v1.ListUserTelegramChatsRequest\x1a0.mistgate.admin.v1.ListUserTelegramChatsResponse\x12}\n" +
+	"\x16UnlinkUserTelegramChat\x120.mistgate.admin.v1.UnlinkUserTelegramChatRequest\x1a1.mistgate.admin.v1.UnlinkUserTelegramChatResponse\x12\x83\x01\n" +
+	"\x18SetUserTelegramChatMuted\x122.mistgate.admin.v1.SetUserTelegramChatMutedRequest\x1a3.mistgate.admin.v1.SetUserTelegramChatMutedResponse\x12\x83\x01\n" +
+	"\x18SetUserTelegramChatLimit\x122.mistgate.admin.v1.SetUserTelegramChatLimitRequest\x1a3.mistgate.admin.v1.SetUserTelegramChatLimitResponseB\xc8\x01\n" +
 	"\x15com.mistgate.admin.v1B\rTelegramProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
 
 var (
@@ -828,23 +1927,43 @@ func file_mistgate_admin_v1_telegram_proto_rawDescGZIP() []byte {
 	return file_mistgate_admin_v1_telegram_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_telegram_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_mistgate_admin_v1_telegram_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
 var file_mistgate_admin_v1_telegram_proto_goTypes = []any{
-	(*TelegramBot)(nil),               // 0: mistgate.admin.v1.TelegramBot
-	(*TelegramLink)(nil),              // 1: mistgate.admin.v1.TelegramLink
-	(*TelegramStatus)(nil),            // 2: mistgate.admin.v1.TelegramStatus
-	(*GetTelegramRequest)(nil),        // 3: mistgate.admin.v1.GetTelegramRequest
-	(*GetTelegramResponse)(nil),       // 4: mistgate.admin.v1.GetTelegramResponse
-	(*SetTelegramBotRequest)(nil),     // 5: mistgate.admin.v1.SetTelegramBotRequest
-	(*SetTelegramBotResponse)(nil),    // 6: mistgate.admin.v1.SetTelegramBotResponse
-	(*BeginTelegramLinkRequest)(nil),  // 7: mistgate.admin.v1.BeginTelegramLinkRequest
-	(*BeginTelegramLinkResponse)(nil), // 8: mistgate.admin.v1.BeginTelegramLinkResponse
-	(*UnlinkTelegramRequest)(nil),     // 9: mistgate.admin.v1.UnlinkTelegramRequest
-	(*UnlinkTelegramResponse)(nil),    // 10: mistgate.admin.v1.UnlinkTelegramResponse
-	(*SetTelegramAlertsRequest)(nil),  // 11: mistgate.admin.v1.SetTelegramAlertsRequest
-	(*SetTelegramAlertsResponse)(nil), // 12: mistgate.admin.v1.SetTelegramAlertsResponse
-	(*SendTelegramTestRequest)(nil),   // 13: mistgate.admin.v1.SendTelegramTestRequest
-	(*SendTelegramTestResponse)(nil),  // 14: mistgate.admin.v1.SendTelegramTestResponse
+	(*TelegramBot)(nil),                      // 0: mistgate.admin.v1.TelegramBot
+	(*TelegramLink)(nil),                     // 1: mistgate.admin.v1.TelegramLink
+	(*TelegramStatus)(nil),                   // 2: mistgate.admin.v1.TelegramStatus
+	(*GetTelegramRequest)(nil),               // 3: mistgate.admin.v1.GetTelegramRequest
+	(*GetTelegramResponse)(nil),              // 4: mistgate.admin.v1.GetTelegramResponse
+	(*SetTelegramBotRequest)(nil),            // 5: mistgate.admin.v1.SetTelegramBotRequest
+	(*SetTelegramBotResponse)(nil),           // 6: mistgate.admin.v1.SetTelegramBotResponse
+	(*BeginTelegramLinkRequest)(nil),         // 7: mistgate.admin.v1.BeginTelegramLinkRequest
+	(*BeginTelegramLinkResponse)(nil),        // 8: mistgate.admin.v1.BeginTelegramLinkResponse
+	(*UnlinkTelegramRequest)(nil),            // 9: mistgate.admin.v1.UnlinkTelegramRequest
+	(*UnlinkTelegramResponse)(nil),           // 10: mistgate.admin.v1.UnlinkTelegramResponse
+	(*SetTelegramAlertsRequest)(nil),         // 11: mistgate.admin.v1.SetTelegramAlertsRequest
+	(*SetTelegramAlertsResponse)(nil),        // 12: mistgate.admin.v1.SetTelegramAlertsResponse
+	(*SendTelegramTestRequest)(nil),          // 13: mistgate.admin.v1.SendTelegramTestRequest
+	(*SendTelegramTestResponse)(nil),         // 14: mistgate.admin.v1.SendTelegramTestResponse
+	(*UserBot)(nil),                          // 15: mistgate.admin.v1.UserBot
+	(*GetUserBotRequest)(nil),                // 16: mistgate.admin.v1.GetUserBotRequest
+	(*GetUserBotResponse)(nil),               // 17: mistgate.admin.v1.GetUserBotResponse
+	(*SetUserBotRequest)(nil),                // 18: mistgate.admin.v1.SetUserBotRequest
+	(*SetUserBotResponse)(nil),               // 19: mistgate.admin.v1.SetUserBotResponse
+	(*ClearUserBotRequest)(nil),              // 20: mistgate.admin.v1.ClearUserBotRequest
+	(*ClearUserBotResponse)(nil),             // 21: mistgate.admin.v1.ClearUserBotResponse
+	(*BeginUserTelegramLinkRequest)(nil),     // 22: mistgate.admin.v1.BeginUserTelegramLinkRequest
+	(*BeginUserTelegramLinkResponse)(nil),    // 23: mistgate.admin.v1.BeginUserTelegramLinkResponse
+	(*CancelUserTelegramLinkRequest)(nil),    // 24: mistgate.admin.v1.CancelUserTelegramLinkRequest
+	(*CancelUserTelegramLinkResponse)(nil),   // 25: mistgate.admin.v1.CancelUserTelegramLinkResponse
+	(*UserTelegramChat)(nil),                 // 26: mistgate.admin.v1.UserTelegramChat
+	(*ListUserTelegramChatsRequest)(nil),     // 27: mistgate.admin.v1.ListUserTelegramChatsRequest
+	(*ListUserTelegramChatsResponse)(nil),    // 28: mistgate.admin.v1.ListUserTelegramChatsResponse
+	(*UnlinkUserTelegramChatRequest)(nil),    // 29: mistgate.admin.v1.UnlinkUserTelegramChatRequest
+	(*UnlinkUserTelegramChatResponse)(nil),   // 30: mistgate.admin.v1.UnlinkUserTelegramChatResponse
+	(*SetUserTelegramChatMutedRequest)(nil),  // 31: mistgate.admin.v1.SetUserTelegramChatMutedRequest
+	(*SetUserTelegramChatMutedResponse)(nil), // 32: mistgate.admin.v1.SetUserTelegramChatMutedResponse
+	(*SetUserTelegramChatLimitRequest)(nil),  // 33: mistgate.admin.v1.SetUserTelegramChatLimitRequest
+	(*SetUserTelegramChatLimitResponse)(nil), // 34: mistgate.admin.v1.SetUserTelegramChatLimitResponse
 }
 var file_mistgate_admin_v1_telegram_proto_depIdxs = []int32{
 	0,  // 0: mistgate.admin.v1.TelegramStatus.bot:type_name -> mistgate.admin.v1.TelegramBot
@@ -854,23 +1973,45 @@ var file_mistgate_admin_v1_telegram_proto_depIdxs = []int32{
 	2,  // 4: mistgate.admin.v1.SetTelegramBotResponse.status:type_name -> mistgate.admin.v1.TelegramStatus
 	2,  // 5: mistgate.admin.v1.UnlinkTelegramResponse.status:type_name -> mistgate.admin.v1.TelegramStatus
 	2,  // 6: mistgate.admin.v1.SetTelegramAlertsResponse.status:type_name -> mistgate.admin.v1.TelegramStatus
-	3,  // 7: mistgate.admin.v1.TelegramService.GetTelegram:input_type -> mistgate.admin.v1.GetTelegramRequest
-	5,  // 8: mistgate.admin.v1.TelegramService.SetTelegramBot:input_type -> mistgate.admin.v1.SetTelegramBotRequest
-	7,  // 9: mistgate.admin.v1.TelegramService.BeginTelegramLink:input_type -> mistgate.admin.v1.BeginTelegramLinkRequest
-	9,  // 10: mistgate.admin.v1.TelegramService.UnlinkTelegram:input_type -> mistgate.admin.v1.UnlinkTelegramRequest
-	11, // 11: mistgate.admin.v1.TelegramService.SetTelegramAlerts:input_type -> mistgate.admin.v1.SetTelegramAlertsRequest
-	13, // 12: mistgate.admin.v1.TelegramService.SendTelegramTest:input_type -> mistgate.admin.v1.SendTelegramTestRequest
-	4,  // 13: mistgate.admin.v1.TelegramService.GetTelegram:output_type -> mistgate.admin.v1.GetTelegramResponse
-	6,  // 14: mistgate.admin.v1.TelegramService.SetTelegramBot:output_type -> mistgate.admin.v1.SetTelegramBotResponse
-	8,  // 15: mistgate.admin.v1.TelegramService.BeginTelegramLink:output_type -> mistgate.admin.v1.BeginTelegramLinkResponse
-	10, // 16: mistgate.admin.v1.TelegramService.UnlinkTelegram:output_type -> mistgate.admin.v1.UnlinkTelegramResponse
-	12, // 17: mistgate.admin.v1.TelegramService.SetTelegramAlerts:output_type -> mistgate.admin.v1.SetTelegramAlertsResponse
-	14, // 18: mistgate.admin.v1.TelegramService.SendTelegramTest:output_type -> mistgate.admin.v1.SendTelegramTestResponse
-	13, // [13:19] is the sub-list for method output_type
-	7,  // [7:13] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	15, // 7: mistgate.admin.v1.GetUserBotResponse.bot:type_name -> mistgate.admin.v1.UserBot
+	15, // 8: mistgate.admin.v1.SetUserBotResponse.bot:type_name -> mistgate.admin.v1.UserBot
+	15, // 9: mistgate.admin.v1.ClearUserBotResponse.bot:type_name -> mistgate.admin.v1.UserBot
+	26, // 10: mistgate.admin.v1.ListUserTelegramChatsResponse.chats:type_name -> mistgate.admin.v1.UserTelegramChat
+	3,  // 11: mistgate.admin.v1.TelegramService.GetTelegram:input_type -> mistgate.admin.v1.GetTelegramRequest
+	5,  // 12: mistgate.admin.v1.TelegramService.SetTelegramBot:input_type -> mistgate.admin.v1.SetTelegramBotRequest
+	7,  // 13: mistgate.admin.v1.TelegramService.BeginTelegramLink:input_type -> mistgate.admin.v1.BeginTelegramLinkRequest
+	9,  // 14: mistgate.admin.v1.TelegramService.UnlinkTelegram:input_type -> mistgate.admin.v1.UnlinkTelegramRequest
+	11, // 15: mistgate.admin.v1.TelegramService.SetTelegramAlerts:input_type -> mistgate.admin.v1.SetTelegramAlertsRequest
+	13, // 16: mistgate.admin.v1.TelegramService.SendTelegramTest:input_type -> mistgate.admin.v1.SendTelegramTestRequest
+	16, // 17: mistgate.admin.v1.TelegramService.GetUserBot:input_type -> mistgate.admin.v1.GetUserBotRequest
+	18, // 18: mistgate.admin.v1.TelegramService.SetUserBot:input_type -> mistgate.admin.v1.SetUserBotRequest
+	20, // 19: mistgate.admin.v1.TelegramService.ClearUserBot:input_type -> mistgate.admin.v1.ClearUserBotRequest
+	22, // 20: mistgate.admin.v1.TelegramService.BeginUserTelegramLink:input_type -> mistgate.admin.v1.BeginUserTelegramLinkRequest
+	24, // 21: mistgate.admin.v1.TelegramService.CancelUserTelegramLink:input_type -> mistgate.admin.v1.CancelUserTelegramLinkRequest
+	27, // 22: mistgate.admin.v1.TelegramService.ListUserTelegramChats:input_type -> mistgate.admin.v1.ListUserTelegramChatsRequest
+	29, // 23: mistgate.admin.v1.TelegramService.UnlinkUserTelegramChat:input_type -> mistgate.admin.v1.UnlinkUserTelegramChatRequest
+	31, // 24: mistgate.admin.v1.TelegramService.SetUserTelegramChatMuted:input_type -> mistgate.admin.v1.SetUserTelegramChatMutedRequest
+	33, // 25: mistgate.admin.v1.TelegramService.SetUserTelegramChatLimit:input_type -> mistgate.admin.v1.SetUserTelegramChatLimitRequest
+	4,  // 26: mistgate.admin.v1.TelegramService.GetTelegram:output_type -> mistgate.admin.v1.GetTelegramResponse
+	6,  // 27: mistgate.admin.v1.TelegramService.SetTelegramBot:output_type -> mistgate.admin.v1.SetTelegramBotResponse
+	8,  // 28: mistgate.admin.v1.TelegramService.BeginTelegramLink:output_type -> mistgate.admin.v1.BeginTelegramLinkResponse
+	10, // 29: mistgate.admin.v1.TelegramService.UnlinkTelegram:output_type -> mistgate.admin.v1.UnlinkTelegramResponse
+	12, // 30: mistgate.admin.v1.TelegramService.SetTelegramAlerts:output_type -> mistgate.admin.v1.SetTelegramAlertsResponse
+	14, // 31: mistgate.admin.v1.TelegramService.SendTelegramTest:output_type -> mistgate.admin.v1.SendTelegramTestResponse
+	17, // 32: mistgate.admin.v1.TelegramService.GetUserBot:output_type -> mistgate.admin.v1.GetUserBotResponse
+	19, // 33: mistgate.admin.v1.TelegramService.SetUserBot:output_type -> mistgate.admin.v1.SetUserBotResponse
+	21, // 34: mistgate.admin.v1.TelegramService.ClearUserBot:output_type -> mistgate.admin.v1.ClearUserBotResponse
+	23, // 35: mistgate.admin.v1.TelegramService.BeginUserTelegramLink:output_type -> mistgate.admin.v1.BeginUserTelegramLinkResponse
+	25, // 36: mistgate.admin.v1.TelegramService.CancelUserTelegramLink:output_type -> mistgate.admin.v1.CancelUserTelegramLinkResponse
+	28, // 37: mistgate.admin.v1.TelegramService.ListUserTelegramChats:output_type -> mistgate.admin.v1.ListUserTelegramChatsResponse
+	30, // 38: mistgate.admin.v1.TelegramService.UnlinkUserTelegramChat:output_type -> mistgate.admin.v1.UnlinkUserTelegramChatResponse
+	32, // 39: mistgate.admin.v1.TelegramService.SetUserTelegramChatMuted:output_type -> mistgate.admin.v1.SetUserTelegramChatMutedResponse
+	34, // 40: mistgate.admin.v1.TelegramService.SetUserTelegramChatLimit:output_type -> mistgate.admin.v1.SetUserTelegramChatLimitResponse
+	26, // [26:41] is the sub-list for method output_type
+	11, // [11:26] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_telegram_proto_init() }
@@ -884,7 +2025,7 @@ func file_mistgate_admin_v1_telegram_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_telegram_proto_rawDesc), len(file_mistgate_admin_v1_telegram_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   35,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

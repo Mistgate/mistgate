@@ -218,6 +218,8 @@ var stepUpProcedures = map[string]bool{
 	adminv1connect.BackupServiceDeleteKeptDataProcedure:                 true,
 	adminv1connect.TelegramServiceSetTelegramBotProcedure:               true,
 	adminv1connect.TelegramServiceBeginTelegramLinkProcedure:            true,
+	adminv1connect.TelegramServiceSetUserBotProcedure:                   true,
+	adminv1connect.TelegramServiceClearUserBotProcedure:                 true,
 	adminv1connect.GlobalpingServiceUpdateGlobalpingProcedure:           true,
 	adminv1connect.GlobalpingServiceDisconnectGlobalpingProcedure:       true,
 	adminv1connect.CheburcheckServiceUpdateCheburcheckProcedure:         true,

@@ -51,6 +51,33 @@ const (
 	// TelegramServiceSendTelegramTestProcedure is the fully-qualified name of the TelegramService's
 	// SendTelegramTest RPC.
 	TelegramServiceSendTelegramTestProcedure = "/mistgate.admin.v1.TelegramService/SendTelegramTest"
+	// TelegramServiceGetUserBotProcedure is the fully-qualified name of the TelegramService's
+	// GetUserBot RPC.
+	TelegramServiceGetUserBotProcedure = "/mistgate.admin.v1.TelegramService/GetUserBot"
+	// TelegramServiceSetUserBotProcedure is the fully-qualified name of the TelegramService's
+	// SetUserBot RPC.
+	TelegramServiceSetUserBotProcedure = "/mistgate.admin.v1.TelegramService/SetUserBot"
+	// TelegramServiceClearUserBotProcedure is the fully-qualified name of the TelegramService's
+	// ClearUserBot RPC.
+	TelegramServiceClearUserBotProcedure = "/mistgate.admin.v1.TelegramService/ClearUserBot"
+	// TelegramServiceBeginUserTelegramLinkProcedure is the fully-qualified name of the
+	// TelegramService's BeginUserTelegramLink RPC.
+	TelegramServiceBeginUserTelegramLinkProcedure = "/mistgate.admin.v1.TelegramService/BeginUserTelegramLink"
+	// TelegramServiceCancelUserTelegramLinkProcedure is the fully-qualified name of the
+	// TelegramService's CancelUserTelegramLink RPC.
+	TelegramServiceCancelUserTelegramLinkProcedure = "/mistgate.admin.v1.TelegramService/CancelUserTelegramLink"
+	// TelegramServiceListUserTelegramChatsProcedure is the fully-qualified name of the
+	// TelegramService's ListUserTelegramChats RPC.
+	TelegramServiceListUserTelegramChatsProcedure = "/mistgate.admin.v1.TelegramService/ListUserTelegramChats"
+	// TelegramServiceUnlinkUserTelegramChatProcedure is the fully-qualified name of the
+	// TelegramService's UnlinkUserTelegramChat RPC.
+	TelegramServiceUnlinkUserTelegramChatProcedure = "/mistgate.admin.v1.TelegramService/UnlinkUserTelegramChat"
+	// TelegramServiceSetUserTelegramChatMutedProcedure is the fully-qualified name of the
+	// TelegramService's SetUserTelegramChatMuted RPC.
+	TelegramServiceSetUserTelegramChatMutedProcedure = "/mistgate.admin.v1.TelegramService/SetUserTelegramChatMuted"
+	// TelegramServiceSetUserTelegramChatLimitProcedure is the fully-qualified name of the
+	// TelegramService's SetUserTelegramChatLimit RPC.
+	TelegramServiceSetUserTelegramChatLimitProcedure = "/mistgate.admin.v1.TelegramService/SetUserTelegramChatLimit"
 )
 
 // TelegramServiceClient is a client for the mistgate.admin.v1.TelegramService service.
@@ -67,6 +94,24 @@ type TelegramServiceClient interface {
 	SetTelegramAlerts(context.Context, *connect.Request[v1.SetTelegramAlertsRequest]) (*connect.Response[v1.SetTelegramAlertsResponse], error)
 	// Sends one short message to this admin's chat, to prove the path works.
 	SendTelegramTest(context.Context, *connect.Request[v1.SendTelegramTestRequest]) (*connect.Response[v1.SendTelegramTestResponse], error)
+	// The bot of the people: its state for the card. No secrets, no chat ids.
+	GetUserBot(context.Context, *connect.Request[v1.GetUserBotRequest]) (*connect.Response[v1.GetUserBotResponse], error)
+	// Sets the bot of the people. Owner only; needs a step-up. Another bot than the stored one drops every chat.
+	SetUserBot(context.Context, *connect.Request[v1.SetUserBotRequest]) (*connect.Response[v1.SetUserBotResponse], error)
+	// Switches the bot off and forgets every chat, pending code and Telegram delivery. Owner only; needs a step-up.
+	ClearUserBot(context.Context, *connect.Request[v1.ClearUserBotRequest]) (*connect.Response[v1.ClearUserBotResponse], error)
+	// Hands out a link code for a person: owner or helper. A new code replaces the person's pending one.
+	BeginUserTelegramLink(context.Context, *connect.Request[v1.BeginUserTelegramLinkRequest]) (*connect.Response[v1.BeginUserTelegramLinkResponse], error)
+	// Withdraws the pending code of a person. Idempotent.
+	CancelUserTelegramLink(context.Context, *connect.Request[v1.CancelUserTelegramLinkRequest]) (*connect.Response[v1.CancelUserTelegramLinkResponse], error)
+	// The chats of a person and the pending link, without chat ids.
+	ListUserTelegramChats(context.Context, *connect.Request[v1.ListUserTelegramChatsRequest]) (*connect.Response[v1.ListUserTelegramChatsResponse], error)
+	// Forgets one chat of a person. Idempotent.
+	UnlinkUserTelegramChat(context.Context, *connect.Request[v1.UnlinkUserTelegramChatRequest]) (*connect.Response[v1.UnlinkUserTelegramChatResponse], error)
+	// Switches the announcements of one chat off or on.
+	SetUserTelegramChatMuted(context.Context, *connect.Request[v1.SetUserTelegramChatMutedRequest]) (*connect.Response[v1.SetUserTelegramChatMutedResponse], error)
+	// The chat limit: of everybody (user_id empty) or of one person. Owner only. 0 returns to the default.
+	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetUserTelegramChatLimitRequest]) (*connect.Response[v1.SetUserTelegramChatLimitResponse], error)
 }
 
 // NewTelegramServiceClient constructs a client for the mistgate.admin.v1.TelegramService service.
@@ -116,17 +161,80 @@ func NewTelegramServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(telegramServiceMethods.ByName("SendTelegramTest")),
 			connect.WithClientOptions(opts...),
 		),
+		getUserBot: connect.NewClient[v1.GetUserBotRequest, v1.GetUserBotResponse](
+			httpClient,
+			baseURL+TelegramServiceGetUserBotProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("GetUserBot")),
+			connect.WithClientOptions(opts...),
+		),
+		setUserBot: connect.NewClient[v1.SetUserBotRequest, v1.SetUserBotResponse](
+			httpClient,
+			baseURL+TelegramServiceSetUserBotProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("SetUserBot")),
+			connect.WithClientOptions(opts...),
+		),
+		clearUserBot: connect.NewClient[v1.ClearUserBotRequest, v1.ClearUserBotResponse](
+			httpClient,
+			baseURL+TelegramServiceClearUserBotProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("ClearUserBot")),
+			connect.WithClientOptions(opts...),
+		),
+		beginUserTelegramLink: connect.NewClient[v1.BeginUserTelegramLinkRequest, v1.BeginUserTelegramLinkResponse](
+			httpClient,
+			baseURL+TelegramServiceBeginUserTelegramLinkProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("BeginUserTelegramLink")),
+			connect.WithClientOptions(opts...),
+		),
+		cancelUserTelegramLink: connect.NewClient[v1.CancelUserTelegramLinkRequest, v1.CancelUserTelegramLinkResponse](
+			httpClient,
+			baseURL+TelegramServiceCancelUserTelegramLinkProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("CancelUserTelegramLink")),
+			connect.WithClientOptions(opts...),
+		),
+		listUserTelegramChats: connect.NewClient[v1.ListUserTelegramChatsRequest, v1.ListUserTelegramChatsResponse](
+			httpClient,
+			baseURL+TelegramServiceListUserTelegramChatsProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("ListUserTelegramChats")),
+			connect.WithClientOptions(opts...),
+		),
+		unlinkUserTelegramChat: connect.NewClient[v1.UnlinkUserTelegramChatRequest, v1.UnlinkUserTelegramChatResponse](
+			httpClient,
+			baseURL+TelegramServiceUnlinkUserTelegramChatProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("UnlinkUserTelegramChat")),
+			connect.WithClientOptions(opts...),
+		),
+		setUserTelegramChatMuted: connect.NewClient[v1.SetUserTelegramChatMutedRequest, v1.SetUserTelegramChatMutedResponse](
+			httpClient,
+			baseURL+TelegramServiceSetUserTelegramChatMutedProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("SetUserTelegramChatMuted")),
+			connect.WithClientOptions(opts...),
+		),
+		setUserTelegramChatLimit: connect.NewClient[v1.SetUserTelegramChatLimitRequest, v1.SetUserTelegramChatLimitResponse](
+			httpClient,
+			baseURL+TelegramServiceSetUserTelegramChatLimitProcedure,
+			connect.WithSchema(telegramServiceMethods.ByName("SetUserTelegramChatLimit")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // telegramServiceClient implements TelegramServiceClient.
 type telegramServiceClient struct {
-	getTelegram       *connect.Client[v1.GetTelegramRequest, v1.GetTelegramResponse]
-	setTelegramBot    *connect.Client[v1.SetTelegramBotRequest, v1.SetTelegramBotResponse]
-	beginTelegramLink *connect.Client[v1.BeginTelegramLinkRequest, v1.BeginTelegramLinkResponse]
-	unlinkTelegram    *connect.Client[v1.UnlinkTelegramRequest, v1.UnlinkTelegramResponse]
-	setTelegramAlerts *connect.Client[v1.SetTelegramAlertsRequest, v1.SetTelegramAlertsResponse]
-	sendTelegramTest  *connect.Client[v1.SendTelegramTestRequest, v1.SendTelegramTestResponse]
+	getTelegram              *connect.Client[v1.GetTelegramRequest, v1.GetTelegramResponse]
+	setTelegramBot           *connect.Client[v1.SetTelegramBotRequest, v1.SetTelegramBotResponse]
+	beginTelegramLink        *connect.Client[v1.BeginTelegramLinkRequest, v1.BeginTelegramLinkResponse]
+	unlinkTelegram           *connect.Client[v1.UnlinkTelegramRequest, v1.UnlinkTelegramResponse]
+	setTelegramAlerts        *connect.Client[v1.SetTelegramAlertsRequest, v1.SetTelegramAlertsResponse]
+	sendTelegramTest         *connect.Client[v1.SendTelegramTestRequest, v1.SendTelegramTestResponse]
+	getUserBot               *connect.Client[v1.GetUserBotRequest, v1.GetUserBotResponse]
+	setUserBot               *connect.Client[v1.SetUserBotRequest, v1.SetUserBotResponse]
+	clearUserBot             *connect.Client[v1.ClearUserBotRequest, v1.ClearUserBotResponse]
+	beginUserTelegramLink    *connect.Client[v1.BeginUserTelegramLinkRequest, v1.BeginUserTelegramLinkResponse]
+	cancelUserTelegramLink   *connect.Client[v1.CancelUserTelegramLinkRequest, v1.CancelUserTelegramLinkResponse]
+	listUserTelegramChats    *connect.Client[v1.ListUserTelegramChatsRequest, v1.ListUserTelegramChatsResponse]
+	unlinkUserTelegramChat   *connect.Client[v1.UnlinkUserTelegramChatRequest, v1.UnlinkUserTelegramChatResponse]
+	setUserTelegramChatMuted *connect.Client[v1.SetUserTelegramChatMutedRequest, v1.SetUserTelegramChatMutedResponse]
+	setUserTelegramChatLimit *connect.Client[v1.SetUserTelegramChatLimitRequest, v1.SetUserTelegramChatLimitResponse]
 }
 
 // GetTelegram calls mistgate.admin.v1.TelegramService.GetTelegram.
@@ -159,6 +267,51 @@ func (c *telegramServiceClient) SendTelegramTest(ctx context.Context, req *conne
 	return c.sendTelegramTest.CallUnary(ctx, req)
 }
 
+// GetUserBot calls mistgate.admin.v1.TelegramService.GetUserBot.
+func (c *telegramServiceClient) GetUserBot(ctx context.Context, req *connect.Request[v1.GetUserBotRequest]) (*connect.Response[v1.GetUserBotResponse], error) {
+	return c.getUserBot.CallUnary(ctx, req)
+}
+
+// SetUserBot calls mistgate.admin.v1.TelegramService.SetUserBot.
+func (c *telegramServiceClient) SetUserBot(ctx context.Context, req *connect.Request[v1.SetUserBotRequest]) (*connect.Response[v1.SetUserBotResponse], error) {
+	return c.setUserBot.CallUnary(ctx, req)
+}
+
+// ClearUserBot calls mistgate.admin.v1.TelegramService.ClearUserBot.
+func (c *telegramServiceClient) ClearUserBot(ctx context.Context, req *connect.Request[v1.ClearUserBotRequest]) (*connect.Response[v1.ClearUserBotResponse], error) {
+	return c.clearUserBot.CallUnary(ctx, req)
+}
+
+// BeginUserTelegramLink calls mistgate.admin.v1.TelegramService.BeginUserTelegramLink.
+func (c *telegramServiceClient) BeginUserTelegramLink(ctx context.Context, req *connect.Request[v1.BeginUserTelegramLinkRequest]) (*connect.Response[v1.BeginUserTelegramLinkResponse], error) {
+	return c.beginUserTelegramLink.CallUnary(ctx, req)
+}
+
+// CancelUserTelegramLink calls mistgate.admin.v1.TelegramService.CancelUserTelegramLink.
+func (c *telegramServiceClient) CancelUserTelegramLink(ctx context.Context, req *connect.Request[v1.CancelUserTelegramLinkRequest]) (*connect.Response[v1.CancelUserTelegramLinkResponse], error) {
+	return c.cancelUserTelegramLink.CallUnary(ctx, req)
+}
+
+// ListUserTelegramChats calls mistgate.admin.v1.TelegramService.ListUserTelegramChats.
+func (c *telegramServiceClient) ListUserTelegramChats(ctx context.Context, req *connect.Request[v1.ListUserTelegramChatsRequest]) (*connect.Response[v1.ListUserTelegramChatsResponse], error) {
+	return c.listUserTelegramChats.CallUnary(ctx, req)
+}
+
+// UnlinkUserTelegramChat calls mistgate.admin.v1.TelegramService.UnlinkUserTelegramChat.
+func (c *telegramServiceClient) UnlinkUserTelegramChat(ctx context.Context, req *connect.Request[v1.UnlinkUserTelegramChatRequest]) (*connect.Response[v1.UnlinkUserTelegramChatResponse], error) {
+	return c.unlinkUserTelegramChat.CallUnary(ctx, req)
+}
+
+// SetUserTelegramChatMuted calls mistgate.admin.v1.TelegramService.SetUserTelegramChatMuted.
+func (c *telegramServiceClient) SetUserTelegramChatMuted(ctx context.Context, req *connect.Request[v1.SetUserTelegramChatMutedRequest]) (*connect.Response[v1.SetUserTelegramChatMutedResponse], error) {
+	return c.setUserTelegramChatMuted.CallUnary(ctx, req)
+}
+
+// SetUserTelegramChatLimit calls mistgate.admin.v1.TelegramService.SetUserTelegramChatLimit.
+func (c *telegramServiceClient) SetUserTelegramChatLimit(ctx context.Context, req *connect.Request[v1.SetUserTelegramChatLimitRequest]) (*connect.Response[v1.SetUserTelegramChatLimitResponse], error) {
+	return c.setUserTelegramChatLimit.CallUnary(ctx, req)
+}
+
 // TelegramServiceHandler is an implementation of the mistgate.admin.v1.TelegramService service.
 type TelegramServiceHandler interface {
 	// The bot, this admin's chat and (for the owner) everyone's. No secrets.
@@ -173,6 +326,24 @@ type TelegramServiceHandler interface {
 	SetTelegramAlerts(context.Context, *connect.Request[v1.SetTelegramAlertsRequest]) (*connect.Response[v1.SetTelegramAlertsResponse], error)
 	// Sends one short message to this admin's chat, to prove the path works.
 	SendTelegramTest(context.Context, *connect.Request[v1.SendTelegramTestRequest]) (*connect.Response[v1.SendTelegramTestResponse], error)
+	// The bot of the people: its state for the card. No secrets, no chat ids.
+	GetUserBot(context.Context, *connect.Request[v1.GetUserBotRequest]) (*connect.Response[v1.GetUserBotResponse], error)
+	// Sets the bot of the people. Owner only; needs a step-up. Another bot than the stored one drops every chat.
+	SetUserBot(context.Context, *connect.Request[v1.SetUserBotRequest]) (*connect.Response[v1.SetUserBotResponse], error)
+	// Switches the bot off and forgets every chat, pending code and Telegram delivery. Owner only; needs a step-up.
+	ClearUserBot(context.Context, *connect.Request[v1.ClearUserBotRequest]) (*connect.Response[v1.ClearUserBotResponse], error)
+	// Hands out a link code for a person: owner or helper. A new code replaces the person's pending one.
+	BeginUserTelegramLink(context.Context, *connect.Request[v1.BeginUserTelegramLinkRequest]) (*connect.Response[v1.BeginUserTelegramLinkResponse], error)
+	// Withdraws the pending code of a person. Idempotent.
+	CancelUserTelegramLink(context.Context, *connect.Request[v1.CancelUserTelegramLinkRequest]) (*connect.Response[v1.CancelUserTelegramLinkResponse], error)
+	// The chats of a person and the pending link, without chat ids.
+	ListUserTelegramChats(context.Context, *connect.Request[v1.ListUserTelegramChatsRequest]) (*connect.Response[v1.ListUserTelegramChatsResponse], error)
+	// Forgets one chat of a person. Idempotent.
+	UnlinkUserTelegramChat(context.Context, *connect.Request[v1.UnlinkUserTelegramChatRequest]) (*connect.Response[v1.UnlinkUserTelegramChatResponse], error)
+	// Switches the announcements of one chat off or on.
+	SetUserTelegramChatMuted(context.Context, *connect.Request[v1.SetUserTelegramChatMutedRequest]) (*connect.Response[v1.SetUserTelegramChatMutedResponse], error)
+	// The chat limit: of everybody (user_id empty) or of one person. Owner only. 0 returns to the default.
+	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetUserTelegramChatLimitRequest]) (*connect.Response[v1.SetUserTelegramChatLimitResponse], error)
 }
 
 // NewTelegramServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -218,6 +389,60 @@ func NewTelegramServiceHandler(svc TelegramServiceHandler, opts ...connect.Handl
 		connect.WithSchema(telegramServiceMethods.ByName("SendTelegramTest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	telegramServiceGetUserBotHandler := connect.NewUnaryHandler(
+		TelegramServiceGetUserBotProcedure,
+		svc.GetUserBot,
+		connect.WithSchema(telegramServiceMethods.ByName("GetUserBot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceSetUserBotHandler := connect.NewUnaryHandler(
+		TelegramServiceSetUserBotProcedure,
+		svc.SetUserBot,
+		connect.WithSchema(telegramServiceMethods.ByName("SetUserBot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceClearUserBotHandler := connect.NewUnaryHandler(
+		TelegramServiceClearUserBotProcedure,
+		svc.ClearUserBot,
+		connect.WithSchema(telegramServiceMethods.ByName("ClearUserBot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceBeginUserTelegramLinkHandler := connect.NewUnaryHandler(
+		TelegramServiceBeginUserTelegramLinkProcedure,
+		svc.BeginUserTelegramLink,
+		connect.WithSchema(telegramServiceMethods.ByName("BeginUserTelegramLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceCancelUserTelegramLinkHandler := connect.NewUnaryHandler(
+		TelegramServiceCancelUserTelegramLinkProcedure,
+		svc.CancelUserTelegramLink,
+		connect.WithSchema(telegramServiceMethods.ByName("CancelUserTelegramLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceListUserTelegramChatsHandler := connect.NewUnaryHandler(
+		TelegramServiceListUserTelegramChatsProcedure,
+		svc.ListUserTelegramChats,
+		connect.WithSchema(telegramServiceMethods.ByName("ListUserTelegramChats")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceUnlinkUserTelegramChatHandler := connect.NewUnaryHandler(
+		TelegramServiceUnlinkUserTelegramChatProcedure,
+		svc.UnlinkUserTelegramChat,
+		connect.WithSchema(telegramServiceMethods.ByName("UnlinkUserTelegramChat")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceSetUserTelegramChatMutedHandler := connect.NewUnaryHandler(
+		TelegramServiceSetUserTelegramChatMutedProcedure,
+		svc.SetUserTelegramChatMuted,
+		connect.WithSchema(telegramServiceMethods.ByName("SetUserTelegramChatMuted")),
+		connect.WithHandlerOptions(opts...),
+	)
+	telegramServiceSetUserTelegramChatLimitHandler := connect.NewUnaryHandler(
+		TelegramServiceSetUserTelegramChatLimitProcedure,
+		svc.SetUserTelegramChatLimit,
+		connect.WithSchema(telegramServiceMethods.ByName("SetUserTelegramChatLimit")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.TelegramService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TelegramServiceGetTelegramProcedure:
@@ -232,6 +457,24 @@ func NewTelegramServiceHandler(svc TelegramServiceHandler, opts ...connect.Handl
 			telegramServiceSetTelegramAlertsHandler.ServeHTTP(w, r)
 		case TelegramServiceSendTelegramTestProcedure:
 			telegramServiceSendTelegramTestHandler.ServeHTTP(w, r)
+		case TelegramServiceGetUserBotProcedure:
+			telegramServiceGetUserBotHandler.ServeHTTP(w, r)
+		case TelegramServiceSetUserBotProcedure:
+			telegramServiceSetUserBotHandler.ServeHTTP(w, r)
+		case TelegramServiceClearUserBotProcedure:
+			telegramServiceClearUserBotHandler.ServeHTTP(w, r)
+		case TelegramServiceBeginUserTelegramLinkProcedure:
+			telegramServiceBeginUserTelegramLinkHandler.ServeHTTP(w, r)
+		case TelegramServiceCancelUserTelegramLinkProcedure:
+			telegramServiceCancelUserTelegramLinkHandler.ServeHTTP(w, r)
+		case TelegramServiceListUserTelegramChatsProcedure:
+			telegramServiceListUserTelegramChatsHandler.ServeHTTP(w, r)
+		case TelegramServiceUnlinkUserTelegramChatProcedure:
+			telegramServiceUnlinkUserTelegramChatHandler.ServeHTTP(w, r)
+		case TelegramServiceSetUserTelegramChatMutedProcedure:
+			telegramServiceSetUserTelegramChatMutedHandler.ServeHTTP(w, r)
+		case TelegramServiceSetUserTelegramChatLimitProcedure:
+			telegramServiceSetUserTelegramChatLimitHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -263,4 +506,40 @@ func (UnimplementedTelegramServiceHandler) SetTelegramAlerts(context.Context, *c
 
 func (UnimplementedTelegramServiceHandler) SendTelegramTest(context.Context, *connect.Request[v1.SendTelegramTestRequest]) (*connect.Response[v1.SendTelegramTestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.SendTelegramTest is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) GetUserBot(context.Context, *connect.Request[v1.GetUserBotRequest]) (*connect.Response[v1.GetUserBotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.GetUserBot is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) SetUserBot(context.Context, *connect.Request[v1.SetUserBotRequest]) (*connect.Response[v1.SetUserBotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.SetUserBot is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) ClearUserBot(context.Context, *connect.Request[v1.ClearUserBotRequest]) (*connect.Response[v1.ClearUserBotResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.ClearUserBot is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) BeginUserTelegramLink(context.Context, *connect.Request[v1.BeginUserTelegramLinkRequest]) (*connect.Response[v1.BeginUserTelegramLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.BeginUserTelegramLink is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) CancelUserTelegramLink(context.Context, *connect.Request[v1.CancelUserTelegramLinkRequest]) (*connect.Response[v1.CancelUserTelegramLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.CancelUserTelegramLink is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) ListUserTelegramChats(context.Context, *connect.Request[v1.ListUserTelegramChatsRequest]) (*connect.Response[v1.ListUserTelegramChatsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.ListUserTelegramChats is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) UnlinkUserTelegramChat(context.Context, *connect.Request[v1.UnlinkUserTelegramChatRequest]) (*connect.Response[v1.UnlinkUserTelegramChatResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.UnlinkUserTelegramChat is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) SetUserTelegramChatMuted(context.Context, *connect.Request[v1.SetUserTelegramChatMutedRequest]) (*connect.Response[v1.SetUserTelegramChatMutedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.SetUserTelegramChatMuted is not implemented"))
+}
+
+func (UnimplementedTelegramServiceHandler) SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetUserTelegramChatLimitRequest]) (*connect.Response[v1.SetUserTelegramChatLimitResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.TelegramService.SetUserTelegramChatLimit is not implemented"))
 }

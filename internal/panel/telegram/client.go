@@ -78,6 +78,11 @@ func (e *apiError) code() string {
 	return "unreachable"
 }
 
+// chatGone: the chat cannot be written to any more (the person blocked the bot or deleted the chat), so a link to it is worth nothing.
+func (e *apiError) chatGone() bool {
+	return e != nil && (e.Status == http.StatusForbidden || (e.Status == http.StatusBadRequest && strings.Contains(strings.ToLower(e.Desc), "chat not found")))
+}
+
 // errCode is code() for any error from this package.
 func errCode(err error) string {
 	var ae *apiError
@@ -151,9 +156,14 @@ type tgChat struct {
 	Type string `json:"type"`
 }
 
+type tgFrom struct {
+	LanguageCode string `json:"language_code"`
+}
+
 type tgMessage struct {
-	Chat tgChat `json:"chat"`
-	Text string `json:"text"`
+	Chat tgChat  `json:"chat"`
+	From *tgFrom `json:"from"`
+	Text string  `json:"text"`
 }
 
 type tgUpdate struct {

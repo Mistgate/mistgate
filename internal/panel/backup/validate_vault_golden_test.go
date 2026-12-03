@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -357,7 +358,27 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 		}
 	}))
 	t.Cleanup(tgAPI.Close)
-	tgService, err := telegram.New(telegram.Config{Store: st, Vault: vlt, StepUp: noStepUp, APIBase: tgAPI.URL, HTTPClient: tgAPI.Client()})
+	// The bot of the people is another bot; a person links a chat with a one-time code that this fake Telegram hands back as the
+	// "/start <code>" message the person would send.
+	var peopleCode atomic.Value
+	peopleCode.Store("")
+	peopleAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/getMe"):
+			_, _ = io.WriteString(w, "{\"ok\":true,\"result\":{\"id\":987654321,\"is_bot\":true,\"username\":\"golden_people_bot\"}}")
+		case strings.HasSuffix(r.URL.Path, "/deleteWebhook"):
+			_, _ = io.WriteString(w, "{\"ok\":true,\"result\":true}")
+		case strings.HasSuffix(r.URL.Path, "/getUpdates"):
+			_, _ = io.WriteString(w, "{\"ok\":true,\"result\":[{\"update_id\":1,\"message\":{\"chat\":{\"id\":4242,\"type\":\"private\"},\"text\":\"/start "+peopleCode.Load().(string)+"\"}}]}")
+		case strings.HasSuffix(r.URL.Path, "/sendMessage"):
+			_, _ = io.WriteString(w, "{\"ok\":true,\"result\":{\"message_id\":1}}")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(peopleAPI.Close)
+	tgService, err := telegram.New(telegram.Config{Store: st, Vault: vlt, StepUp: noStepUp, APIBase: tgAPI.URL, UserAPIBase: peopleAPI.URL, HTTPClient: tgAPI.Client()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,6 +386,17 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 	tgServer := serve(tgPath, tgHandler)
 	tgClient := adminv1connect.NewTelegramServiceClient(tgServer.Client(), tgServer.URL)
 	if _, err := tgClient.SetTelegramBot(ctx, connect.NewRequest(&adminv1.SetTelegramBotRequest{Token: tgToken})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tgClient.SetUserBot(ctx, connect.NewRequest(&adminv1.SetUserBotRequest{Token: "987654321:" + strings.Repeat("B", 35)})); err != nil {
+		t.Fatal(err)
+	}
+	link, err := tgClient.BeginUserTelegramLink(ctx, connect.NewRequest(&adminv1.BeginUserTelegramLinkRequest{UserId: user.Msg.User.Id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	peopleCode.Store(link.Msg.DeepLink[strings.Index(link.Msg.DeepLink, "=")+1:])
+	if err := tgService.PollPendingUserLink(ctx); err != nil {
 		t.Fatal(err)
 	}
 
@@ -435,37 +467,39 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 
 	// Fail with the registry label if any expected production row was not created.
 	for name, query := range map[string]string{
-		"admin_password TOTP":            "SELECT count(*) FROM admin_password WHERE length(totp_secret) > 0",
-		"panel CA":                       "SELECT count(*) FROM panel_ca WHERE length(key_enc) > 0",
-		"profile secrets":                "SELECT count(*) FROM profile WHERE secrets_enc IS NOT NULL AND length(secrets_enc) > 0",
-		"user subscription token":        "SELECT count(*) FROM user WHERE length(sub_token_enc) > 0",
-		"subscription link device":       "SELECT count(*) FROM device WHERE kind = 'link'",
-		"AWG device":                     "SELECT count(*) FROM device WHERE kind = 'key'",
-		"device credentials":             "SELECT count(*) FROM device_credential WHERE length(secret_enc) > 0",
-		"AWG inbound plugin state":       "SELECT count(*) FROM inbound WHERE length(plugin_state_enc) > 0",
-		"retained AWG key":               "SELECT count(*) FROM awg_retained_key WHERE length(state_enc) > 0",
-		"health probe credential":        "SELECT count(*) FROM health_probe_cred WHERE length(secret_enc) > 0",
-		"node provisioning credentials":  "SELECT count(*) FROM node_provision_job WHERE length(secret) > 0",
-		"node SSH password":              "SELECT count(*) FROM node_server_access WHERE length(password) > 0",
-		"pending node SSH password":      "SELECT count(*) FROM node_server_access WHERE pending_password IS NOT NULL AND length(pending_password) > 0",
-		"MCP plan owner secret":          "SELECT count(*) FROM mcp_plan WHERE owner_secret IS NOT NULL AND length(owner_secret) > 0",
-		"Telegram bot token":             "SELECT count(*) FROM telegram_bot WHERE length(token) > 0",
-		"pending auth ceremony TOTP":     "SELECT count(*) FROM auth_ceremony WHERE length(totp_enc) > 0",
-		"panel SSH key":                  "SELECT count(*) FROM panel_ssh_key WHERE length(private_key) > 0",
-		"panel backup secret":            "SELECT count(*) FROM panel_backup_settings WHERE length(secret_access_key) > 0",
-		"assistant provider key":         "SELECT count(*) FROM assistant_provider WHERE length(key_enc) > 0",
-		"assistant conversation title":   "SELECT count(*) FROM assistant_conversation WHERE length(title_enc) > 0",
-		"assistant conversation summary": "SELECT count(*) FROM assistant_conversation WHERE length(summary_enc) > 0",
-		"assistant message transcript":   "SELECT count(*) FROM assistant_message WHERE length(body_enc) > 0",
-		"assistant plan confirmation":    "SELECT count(*) FROM assistant_plan WHERE length(confirm_enc) > 0",
-		"assistant plan card":            "SELECT count(*) FROM assistant_plan WHERE length(card_enc) > 0",
-		"assistant memory note":          "SELECT count(*) FROM assistant_memory WHERE length(text_enc) > 0",
-		"scheduled task prompt":          "SELECT count(*) FROM scheduled_task WHERE length(prompt_enc) > 0",
-		"assistant follow-up note":       "SELECT count(*) FROM assistant_follow_up WHERE length(note_enc) > 0",
-		"Turnstile secret setting":       "SELECT count(*) FROM setting WHERE k = 'turnstile_secret' AND length(v) > 0",
-		"Globalping token setting":       "SELECT count(*) FROM setting WHERE k = 'globalping.token' AND length(v) > 0",
-		"Cheburcheck token setting":      "SELECT count(*) FROM setting WHERE k = 'cheburcheck.token' AND length(v) > 0",
-		"Bsbord key setting":             "SELECT count(*) FROM setting WHERE k = 'bsbord.key' AND length(v) > 0",
+		"admin_password TOTP":              "SELECT count(*) FROM admin_password WHERE length(totp_secret) > 0",
+		"panel CA":                         "SELECT count(*) FROM panel_ca WHERE length(key_enc) > 0",
+		"profile secrets":                  "SELECT count(*) FROM profile WHERE secrets_enc IS NOT NULL AND length(secrets_enc) > 0",
+		"user subscription token":          "SELECT count(*) FROM user WHERE length(sub_token_enc) > 0",
+		"subscription link device":         "SELECT count(*) FROM device WHERE kind = 'link'",
+		"AWG device":                       "SELECT count(*) FROM device WHERE kind = 'key'",
+		"device credentials":               "SELECT count(*) FROM device_credential WHERE length(secret_enc) > 0",
+		"AWG inbound plugin state":         "SELECT count(*) FROM inbound WHERE length(plugin_state_enc) > 0",
+		"retained AWG key":                 "SELECT count(*) FROM awg_retained_key WHERE length(state_enc) > 0",
+		"health probe credential":          "SELECT count(*) FROM health_probe_cred WHERE length(secret_enc) > 0",
+		"node provisioning credentials":    "SELECT count(*) FROM node_provision_job WHERE length(secret) > 0",
+		"node SSH password":                "SELECT count(*) FROM node_server_access WHERE length(password) > 0",
+		"pending node SSH password":        "SELECT count(*) FROM node_server_access WHERE pending_password IS NOT NULL AND length(pending_password) > 0",
+		"MCP plan owner secret":            "SELECT count(*) FROM mcp_plan WHERE owner_secret IS NOT NULL AND length(owner_secret) > 0",
+		"Telegram bot token":               "SELECT count(*) FROM telegram_bot WHERE length(token) > 0",
+		"Telegram bot token of the people": "SELECT count(*) FROM user_telegram_bot WHERE length(token) > 0",
+		"Telegram chat of a person":        "SELECT count(*) FROM user_telegram_chat WHERE length(chat_enc) > 0",
+		"pending auth ceremony TOTP":       "SELECT count(*) FROM auth_ceremony WHERE length(totp_enc) > 0",
+		"panel SSH key":                    "SELECT count(*) FROM panel_ssh_key WHERE length(private_key) > 0",
+		"panel backup secret":              "SELECT count(*) FROM panel_backup_settings WHERE length(secret_access_key) > 0",
+		"assistant provider key":           "SELECT count(*) FROM assistant_provider WHERE length(key_enc) > 0",
+		"assistant conversation title":     "SELECT count(*) FROM assistant_conversation WHERE length(title_enc) > 0",
+		"assistant conversation summary":   "SELECT count(*) FROM assistant_conversation WHERE length(summary_enc) > 0",
+		"assistant message transcript":     "SELECT count(*) FROM assistant_message WHERE length(body_enc) > 0",
+		"assistant plan confirmation":      "SELECT count(*) FROM assistant_plan WHERE length(confirm_enc) > 0",
+		"assistant plan card":              "SELECT count(*) FROM assistant_plan WHERE length(card_enc) > 0",
+		"assistant memory note":            "SELECT count(*) FROM assistant_memory WHERE length(text_enc) > 0",
+		"scheduled task prompt":            "SELECT count(*) FROM scheduled_task WHERE length(prompt_enc) > 0",
+		"assistant follow-up note":         "SELECT count(*) FROM assistant_follow_up WHERE length(note_enc) > 0",
+		"Turnstile secret setting":         "SELECT count(*) FROM setting WHERE k = 'turnstile_secret' AND length(v) > 0",
+		"Globalping token setting":         "SELECT count(*) FROM setting WHERE k = 'globalping.token' AND length(v) > 0",
+		"Cheburcheck token setting":        "SELECT count(*) FROM setting WHERE k = 'cheburcheck.token' AND length(v) > 0",
+		"Bsbord key setting":               "SELECT count(*) FROM setting WHERE k = 'bsbord.key' AND length(v) > 0",
 	} {
 		var count int
 		if err := st.R.QueryRowContext(ctx, query).Scan(&count); err != nil {
