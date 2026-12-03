@@ -22,16 +22,6 @@ func TestTelegramServicePolicy(t *testing.T) {
 		{"UnlinkTelegram", adminv1connect.TelegramServiceUnlinkTelegramProcedure, true, true, true, false},
 		{"SetTelegramAlerts", adminv1connect.TelegramServiceSetTelegramAlertsProcedure, true, true, true, false},
 		{"SendTelegramTest", adminv1connect.TelegramServiceSendTelegramTestProcedure, true, true, true, false},
-		// the bot of the people: the bot and the chat limit are the owner's, a helper hands out links and manages a person's chats
-		{"GetUserBot", adminv1connect.TelegramServiceGetUserBotProcedure, true, true, true, false},
-		{"SetUserBot", adminv1connect.TelegramServiceSetUserBotProcedure, true, false, false, true},
-		{"ClearUserBot", adminv1connect.TelegramServiceClearUserBotProcedure, true, false, false, true},
-		{"BeginUserTelegramLink", adminv1connect.TelegramServiceBeginUserTelegramLinkProcedure, true, true, false, false},
-		{"CancelUserTelegramLink", adminv1connect.TelegramServiceCancelUserTelegramLinkProcedure, true, true, false, false},
-		{"ListUserTelegramChats", adminv1connect.TelegramServiceListUserTelegramChatsProcedure, true, true, true, false},
-		{"UnlinkUserTelegramChat", adminv1connect.TelegramServiceUnlinkUserTelegramChatProcedure, true, true, false, false},
-		{"SetUserTelegramChatMuted", adminv1connect.TelegramServiceSetUserTelegramChatMutedProcedure, true, true, false, false},
-		{"SetUserTelegramChatLimit", adminv1connect.TelegramServiceSetUserTelegramChatLimitProcedure, true, false, false, false},
 	} {
 		if _, listed := procedureLevels[tc.path]; !listed {
 			t.Errorf("%s has no explicit level", tc.name)

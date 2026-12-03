@@ -24,6 +24,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 	"github.com/mistgate/mistgate/internal/release"
 )
@@ -125,6 +126,7 @@ func buildPanelOnWithVault(t *testing.T, st *store.Store, remote fleet.Remote, t
 		DataDir: t.TempDir(), MasterKey: key, Remote: remote,
 		AfterResponse: func(work func()) { work() },
 		ProposalAPI:   proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	}
 	if tweak != nil {
 		tweak(&cfg)

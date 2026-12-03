@@ -26,6 +26,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
 
@@ -66,6 +67,7 @@ func roleConfig(t *testing.T, remote *edgeTickRemote) Config {
 		AfterResponse: func(work func()) { work() },
 		SSHClient:     nodeprovision.NewClient(),
 		ProposalAPI:   proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	}
 }
 
@@ -156,6 +158,17 @@ func TestEdgeRolesCoverBuild(t *testing.T) {
 	for name, p := range roles {
 		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.proposal.v1.ProposalService/") {
 			t.Errorf("role %s serves the ProposalService", name)
+		}
+	}
+	// The UserNotifyService is plugged in the same way (Config.UserNotifyAPI).
+	for name, p := range map[string]*Panel{"Build": r.whole, "admin": r.admin} {
+		if !slices.Contains(p.Surface.AdminAPI, "/mistgate.usernotify.v1.UserNotifyService/") {
+			t.Errorf("%s does not serve the UserNotifyService: %v", name, p.Surface.AdminAPI)
+		}
+	}
+	for name, p := range roles {
+		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.usernotify.v1.UserNotifyService/") {
+			t.Errorf("role %s serves the UserNotifyService", name)
 		}
 	}
 	if got := union(api, r.provision); len(got) != 1 || got[0] != "/mistgate.admin.v1.ProvisioningService/" {
@@ -266,9 +279,9 @@ func TestEdgeSubscriptionIsServedByThePublicRoleAlone(t *testing.T) {
 	}
 }
 
-// Build and BuildAdmin refuse a Config without the ProposalService (Config.ProposalAPI), so that no role can be built that
-// lacks it; the roles that serve no admin API do not need it.
-func TestProposalAPIIsRequired(t *testing.T) {
+// Build and BuildAdmin refuse a Config without the ProposalService (Config.ProposalAPI) or the UserNotifyService
+// (Config.UserNotifyAPI), so that no role can be built that lacks one; the roles that serve no admin API do not need it.
+func TestAdminAPIsAreRequired(t *testing.T) {
 	c := roleConfig(t, &edgeTickRemote{})
 	c.ProposalAPI = nil
 	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
@@ -281,6 +294,14 @@ func TestProposalAPIIsRequired(t *testing.T) {
 			t.Errorf("%s needs no ProposalAPI: %v", name, err)
 		}
 	}
+	c = roleConfig(t, &edgeTickRemote{})
+	c.UserNotifyAPI = nil
+	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
+		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "UserNotifyAPI") {
+			t.Errorf("%s without UserNotifyAPI: %v", name, err)
+		}
+	}
+	c = roleConfig(t, &edgeTickRemote{})
 	public := c
 	public.Auth = nil
 	if _, err := BuildPublic(public); err != nil {

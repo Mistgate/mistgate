@@ -12,7 +12,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -272,7 +271,7 @@ func TestUserBotMustNotBeTheOwners(t *testing.T) {
 	owner := e.addAdmin("adm_o", "Owner", store.RoleOwner)
 	e.utg.botID = e.tg.botID // the same bot behind both tokens
 	e.setBot()
-	_, err := rpc{e.svc}.SetUserBot(e.ctxAs(owner), connect.NewRequest(&adminv1.SetUserBotRequest{Token: testToken}))
+	_, _, err := e.svc.SetUserBot(e.ctxAs(owner), testToken)
 	if connectCode(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "user_bot_same_as_owner") {
 		t.Fatalf("SetUserBot with the owner's bot: %v", err)
 	}
@@ -307,7 +306,7 @@ func TestUserBotMustNotBeTheOwners(t *testing.T) {
 	if e3.utg.count("getUpdates") != 0 {
 		t.Error("the people's bot was polled although it is the owner's")
 	}
-	card, err := e3.svc.userBotProto(context.Background())
+	card, err := e3.svc.userBotStatus(context.Background())
 	if err != nil || card.State != userBotSameAsOwner {
 		t.Errorf("card = %+v, %v", card, err)
 	}
@@ -382,11 +381,8 @@ func TestUserChatLimit(t *testing.T) {
 		t.Error("11 is a limit")
 	}
 	owner := e.addAdmin("adm_o", "Owner", store.RoleOwner)
-	r, ctx := rpc{e.svc}, e.ctxAs(owner)
-	set := func(user string, n int32) error {
-		_, err := r.SetUserTelegramChatLimit(ctx, connect.NewRequest(&adminv1.SetUserTelegramChatLimitRequest{UserId: user, Limit: n}))
-		return err
-	}
+	ctx := e.ctxAs(owner)
+	set := func(user string, n int) error { return e.svc.SetUserChatLimit(ctx, user, n) }
 	if err := set("", 4); err != nil {
 		t.Fatal(err)
 	}
@@ -402,8 +398,8 @@ func TestUserChatLimit(t *testing.T) {
 	if n := len(e.chats("usr_b")); n != 1 {
 		t.Errorf("a person with a limit of 1 has %d chats", n)
 	}
-	list, err := r.ListUserTelegramChats(ctx, connect.NewRequest(&adminv1.ListUserTelegramChatsRequest{UserId: "usr_b"}))
-	if err != nil || list.Msg.ChatLimit != 1 || list.Msg.ChatLimitOverride != 1 {
+	list, err := e.svc.UserChats(ctx, "usr_b")
+	if err != nil || list.Limit != 1 || list.LimitOverride != 1 {
 		t.Errorf("list = %+v, %v", list, err)
 	}
 	if err := set("usr_b", 0); err != nil {
@@ -415,7 +411,7 @@ func TestUserChatLimit(t *testing.T) {
 	if got := e.svc.userChatLimit(context.Background(), "usr_b"); got != 3 {
 		t.Errorf("limit after both settings were removed = %d, want the default 3", got)
 	}
-	for _, bad := range []int32{-1, 11} {
+	for _, bad := range []int{-1, 11} {
 		if err := set("", bad); connectCode(err) != connect.CodeInvalidArgument {
 			t.Errorf("limit %d: %v", bad, err)
 		}
@@ -427,7 +423,7 @@ func TestUserChatLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	// BeginUserTelegramLink refuses a person who is full already
-	_, err = r.BeginUserTelegramLink(ctx, connect.NewRequest(&adminv1.BeginUserTelegramLinkRequest{UserId: "usr_a"}))
+	_, _, err = e.svc.BeginUserLink(ctx, "usr_a")
 	if connectCode(err) != connect.CodeResourceExhausted {
 		t.Errorf("a link for a person who has 4 chats under a limit of 2: %v", err)
 	}
@@ -584,27 +580,30 @@ func TestSetClearAndStateOfTheUserBot(t *testing.T) {
 	e := newUserEnv(t)
 	owner := e.addAdmin("adm_o", "Owner", store.RoleOwner)
 	helper := e.addAdmin("adm_h", "Helper", store.RoleHelper)
-	r := rpc{e.svc}
-	get := func() *adminv1.UserBot {
-		resp, err := r.GetUserBot(e.ctxAs(helper), connect.NewRequest(&adminv1.GetUserBotRequest{}))
+	get := func() UserBotStatus {
+		b, err := e.svc.UserBot(e.ctxAs(helper))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if raw, _ := json.Marshal(resp.Msg); strings.Contains(string(raw), "AAFake") {
+		if raw, _ := json.Marshal(b); strings.Contains(string(raw), "AAFake") {
 			t.Fatalf("the card carries the token: %s", raw)
 		}
-		return resp.Msg.Bot
+		return b
 	}
-	if b := get(); b.Configured || b.State != "" || b.ChatLimit != 3 || b.ChatLimitDefault != 3 {
+	if b := get(); b.Configured || b.State != "" || b.ChatLimit != 3 || b.DefaultLimit != 3 {
 		t.Errorf("no bot: %+v", b)
 	}
 
-	set := func(a store.Admin, token string) (*adminv1.SetUserBotResponse, error) {
-		resp, err := r.SetUserBot(e.ctxAs(a), connect.NewRequest(&adminv1.SetUserBotRequest{Token: token}))
+	type botSet struct {
+		Bot          UserBotStatus
+		DroppedChats int
+	}
+	set := func(a store.Admin, token string) (*botSet, error) {
+		b, dropped, err := e.svc.SetUserBot(e.ctxAs(a), token)
 		if err != nil {
 			return nil, err
 		}
-		return resp.Msg, nil
+		return &botSet{b, dropped}, nil
 	}
 	for _, tc := range []struct {
 		name  string
@@ -630,10 +629,10 @@ func TestSetClearAndStateOfTheUserBot(t *testing.T) {
 		}
 	})
 	o2 := deny.addAdmin("adm_o", "Owner", store.RoleOwner)
-	if _, err := (rpc{deny.svc}).SetUserBot(deny.ctxAs(o2), connect.NewRequest(&adminv1.SetUserBotRequest{Token: testToken})); connectCode(err) != connect.CodePermissionDenied {
+	if _, _, err := deny.svc.SetUserBot(deny.ctxAs(o2), testToken); connectCode(err) != connect.CodePermissionDenied {
 		t.Errorf("SetUserBot without a step-up: %v", err)
 	}
-	if _, err := (rpc{deny.svc}).ClearUserBot(deny.ctxAs(o2), connect.NewRequest(&adminv1.ClearUserBotRequest{})); connectCode(err) != connect.CodePermissionDenied {
+	if _, _, err := deny.svc.ClearUserBot(deny.ctxAs(o2)); connectCode(err) != connect.CodePermissionDenied {
 		t.Errorf("ClearUserBot without a step-up: %v", err)
 	}
 
@@ -673,7 +672,7 @@ func TestSetClearAndStateOfTheUserBot(t *testing.T) {
 	if err := e.st.SetUserTelegramChatLastSent(context.Background(), "usr_a", e.chats("usr_a")[0].ID, e.clk.now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if b := get(); b.LinkedPeople != 2 || b.LinkedChats != 3 || b.LastSentUnix != e.clk.now().Add(time.Hour).Unix() || b.State != "ok" {
+	if b := get(); b.People != 2 || b.Chats != 3 || !b.LastSent.Equal(e.clk.now().Add(time.Hour)) || b.State != "ok" {
 		t.Errorf("card = %+v", b)
 	}
 
@@ -690,8 +689,12 @@ func TestSetClearAndStateOfTheUserBot(t *testing.T) {
 	}
 
 	e.join("usr_a", 1, "en")
-	cleared, err := r.ClearUserBot(e.ctxAs(owner), connect.NewRequest(&adminv1.ClearUserBotRequest{}))
-	if err != nil || cleared.Msg.DroppedChats != 1 || cleared.Msg.Bot.Configured || cleared.Msg.Bot.State != "" {
+	clearedBot, dropped, err := e.svc.ClearUserBot(e.ctxAs(owner))
+	cleared := struct {
+		Bot     UserBotStatus
+		Dropped int
+	}{clearedBot, dropped}
+	if err != nil || dropped != 1 || clearedBot.Configured || clearedBot.State != "" {
 		t.Errorf("clear: %+v, %v", cleared, err)
 	}
 	if _, err := e.st.UserTelegramBot(context.Background()); !errors.Is(err, store.ErrNotFound) || len(e.chats("usr_a")) != 0 {
@@ -706,7 +709,7 @@ func TestUserBotStateFollowsThePoll(t *testing.T) {
 	e := newUserEnv(t)
 	e.setUserBot()
 	state := func() string {
-		c, err := e.svc.userBotProto(context.Background())
+		c, err := e.svc.userBotStatus(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -746,25 +749,29 @@ func TestUserLinkRPCs(t *testing.T) {
 	e := newUserEnv(t)
 	owner := e.addAdmin("adm_o", "Owner", store.RoleOwner)
 	e.addUser("usr_a")
-	r, ctx := rpc{e.svc}, e.ctxAs(owner)
-	begin := func(user string) (*adminv1.BeginUserTelegramLinkResponse, error) {
-		resp, err := r.BeginUserTelegramLink(ctx, connect.NewRequest(&adminv1.BeginUserTelegramLinkRequest{UserId: user}))
+	ctx := e.ctxAs(owner)
+	type link struct {
+		DeepLink string
+		Expires  time.Time
+	}
+	begin := func(user string) (*link, error) {
+		l, exp, err := e.svc.BeginUserLink(ctx, user)
 		if err != nil {
 			return nil, err
 		}
-		return resp.Msg, nil
+		return &link{l, exp}, nil
 	}
-	list := func() *adminv1.ListUserTelegramChatsResponse {
-		resp, err := r.ListUserTelegramChats(ctx, connect.NewRequest(&adminv1.ListUserTelegramChatsRequest{UserId: "usr_a"}))
+	list := func() UserChats {
+		c, err := e.svc.UserChats(ctx, "usr_a")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resp.Msg
+		return c
 	}
 	if _, err := begin("usr_a"); connectCode(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "user_bot_not_configured") {
 		t.Errorf("without a bot: %v", err)
 	}
-	if l := list(); l.BotConfigured || len(l.Chats) != 0 || l.PendingExpiresUnix != 0 || l.ChatLimit != 3 {
+	if l := list(); l.BotConfigured || len(l.Chats) != 0 || !l.PendingExpires.IsZero() || l.Limit != 3 {
 		t.Errorf("list without a bot: %+v", l)
 	}
 	e.setUserBot()
@@ -774,7 +781,7 @@ func TestUserLinkRPCs(t *testing.T) {
 	if _, err := begin(""); connectCode(err) != connect.CodeInvalidArgument {
 		t.Errorf("no person: %v", err)
 	}
-	if _, err := (rpc{e.svc}).BeginUserTelegramLink(e.ctxAs(store.Admin{ID: "token:t", Role: store.RoleOwner}), connect.NewRequest(&adminv1.BeginUserTelegramLinkRequest{UserId: "usr_a"})); connectCode(err) != connect.CodePermissionDenied {
+	if _, _, err := e.svc.BeginUserLink(e.ctxAs(store.Admin{ID: "token:t", Role: store.RoleOwner}), "usr_a"); connectCode(err) != connect.CodePermissionDenied {
 		t.Errorf("a token: %v", err)
 	}
 
@@ -784,15 +791,15 @@ func TestUserLinkRPCs(t *testing.T) {
 	}
 	const prefix = "https://t.me/mist_people_bot?start="
 	if !strings.HasPrefix(first.DeepLink, prefix) || len(strings.TrimPrefix(first.DeepLink, prefix)) != 26 ||
-		first.ExpiresUnix != e.clk.now().Add(15*time.Minute).Unix() {
+		!first.Expires.Equal(e.clk.now().Add(15*time.Minute)) {
 		t.Errorf("link = %+v", first)
 	}
-	if l := list(); !l.BotConfigured || l.PendingExpiresUnix != first.ExpiresUnix {
+	if l := list(); !l.BotConfigured || !l.PendingExpires.Equal(first.Expires) {
 		t.Errorf("list with a code: %+v", l)
 	}
 	// a new code replaces the old one
 	second, _ := begin("usr_a")
-	codeOf := func(l *adminv1.BeginUserTelegramLinkResponse) string { return strings.TrimPrefix(l.DeepLink, prefix) }
+	codeOf := func(l *link) string { return strings.TrimPrefix(l.DeepLink, prefix) }
 	e.utg.sayAs(1, "en", "/start "+codeOf(first))
 	e.poll()
 	if len(e.chats("usr_a")) != 0 || only(t, e.utg.sentTo(1)) != userBadCode.en {
@@ -800,13 +807,13 @@ func TestUserLinkRPCs(t *testing.T) {
 	}
 	// a cancelled code is dead, cancelling twice is fine
 	for range 2 {
-		if _, err := r.CancelUserTelegramLink(ctx, connect.NewRequest(&adminv1.CancelUserTelegramLinkRequest{UserId: "usr_a"})); err != nil {
+		if err := e.svc.CancelUserLink(ctx, "usr_a"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	e.utg.sayAs(2, "en", "/start "+codeOf(second))
 	e.poll()
-	if l := list(); len(e.chats("usr_a")) != 0 || l.PendingExpiresUnix != 0 {
+	if l := list(); len(e.chats("usr_a")) != 0 || !l.PendingExpires.IsZero() {
 		t.Errorf("a cancelled code worked: %+v", l)
 	}
 	// an expired code is refused
@@ -814,34 +821,34 @@ func TestUserLinkRPCs(t *testing.T) {
 	e.clk.advance(16 * time.Minute)
 	e.utg.sayAs(3, "en", "/start "+codeOf(third))
 	e.poll()
-	if len(e.chats("usr_a")) != 0 || list().PendingExpiresUnix != 0 {
+	if len(e.chats("usr_a")) != 0 || !list().PendingExpires.IsZero() {
 		t.Error("an expired code worked")
 	}
 
 	// chats: listed without a Telegram chat id, muted, unlinked
 	e.join("usr_a", 4242, "fa")
 	l := list()
-	if len(l.Chats) != 1 || l.Chats[0].Lang != "fa" || l.Chats[0].Muted || l.Chats[0].LastSentUnix != 0 {
+	if len(l.Chats) != 1 || l.Chats[0].Lang != "fa" || l.Chats[0].Muted || !l.Chats[0].LastSent.IsZero() {
 		t.Fatalf("list = %+v", l)
 	}
 	if raw, _ := json.Marshal(l); strings.Contains(string(raw), "4242") {
 		t.Errorf("the list carries the chat id: %s", raw)
 	}
-	id := l.Chats[0].Id
-	if _, err := r.SetUserTelegramChatMuted(ctx, connect.NewRequest(&adminv1.SetUserTelegramChatMutedRequest{UserId: "usr_a", ChatId: id, Muted: true})); err != nil {
+	id := l.Chats[0].ID
+	if err := e.svc.MuteUserChat(ctx, "usr_a", id, true); err != nil {
 		t.Fatal(err)
 	}
 	if !list().Chats[0].Muted {
 		t.Error("the chat was not muted")
 	}
-	if _, err := r.SetUserTelegramChatMuted(ctx, connect.NewRequest(&adminv1.SetUserTelegramChatMutedRequest{UserId: "usr_a", ChatId: "utc_none", Muted: true})); connectCode(err) != connect.CodeNotFound {
+	if err := e.svc.MuteUserChat(ctx, "usr_a", "utc_none", true); connectCode(err) != connect.CodeNotFound {
 		t.Errorf("muting a missing chat: %v", err)
 	}
-	if _, err := r.UnlinkUserTelegramChat(ctx, connect.NewRequest(&adminv1.UnlinkUserTelegramChatRequest{UserId: "usr_other", ChatId: id})); err != nil || len(list().Chats) != 1 {
+	if err := e.svc.UnlinkUserChat(ctx, "usr_other", id); err != nil || len(list().Chats) != 1 {
 		t.Errorf("another person's unlink: %v", err)
 	}
 	for range 2 {
-		if _, err := r.UnlinkUserTelegramChat(ctx, connect.NewRequest(&adminv1.UnlinkUserTelegramChatRequest{UserId: "usr_a", ChatId: id})); err != nil {
+		if err := e.svc.UnlinkUserChat(ctx, "usr_a", id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -977,7 +984,7 @@ func TestUserPollLoopBacksOffOnErrors(t *testing.T) {
 	e.utg.mu.Unlock()
 	e.run()
 	waitFor(t, "the card to say the token is refused", func() bool {
-		c, err := e.svc.userBotProto(context.Background())
+		c, err := e.svc.userBotStatus(context.Background())
 		return err == nil && c.State == "unauthorized"
 	})
 	if waits.Load() == 0 {
@@ -987,7 +994,7 @@ func TestUserPollLoopBacksOffOnErrors(t *testing.T) {
 	e.utg.badToken = false
 	e.utg.mu.Unlock()
 	waitFor(t, "the card to recover", func() bool {
-		c, err := e.svc.userBotProto(context.Background())
+		c, err := e.svc.userBotStatus(context.Background())
 		return err == nil && c.State == "ok"
 	})
 }

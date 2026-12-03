@@ -28,6 +28,8 @@ import (
 	"filippo.io/age"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	usernotifyv1 "github.com/mistgate/mistgate/gen/mistgate/usernotify/v1"
+	"github.com/mistgate/mistgate/gen/mistgate/usernotify/v1/usernotifyv1connect"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/assistant"
 	"github.com/mistgate/mistgate/internal/panel/auth"
@@ -40,6 +42,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/tasks"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
 
@@ -73,6 +76,7 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
 		DataDir: dataDir, MasterKey: key, AfterResponse: func(work func()) { work() }, ProposalAPI: proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -388,10 +392,13 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 	if _, err := tgClient.SetTelegramBot(ctx, connect.NewRequest(&adminv1.SetTelegramBotRequest{Token: tgToken})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tgClient.SetUserBot(ctx, connect.NewRequest(&adminv1.SetUserBotRequest{Token: "987654321:" + strings.Repeat("B", 35)})); err != nil {
+	peoplePath, peopleHandler := usernotifyrpc.Handler(tgService)
+	peopleServer := serve(peoplePath, peopleHandler)
+	peopleClient := usernotifyv1connect.NewUserNotifyServiceClient(peopleServer.Client(), peopleServer.URL)
+	if _, err := peopleClient.SetUserBot(ctx, connect.NewRequest(&usernotifyv1.SetUserBotRequest{Token: "987654321:" + strings.Repeat("B", 35)})); err != nil {
 		t.Fatal(err)
 	}
-	link, err := tgClient.BeginUserTelegramLink(ctx, connect.NewRequest(&adminv1.BeginUserTelegramLinkRequest{UserId: user.Msg.User.Id}))
+	link, err := peopleClient.BeginUserTelegramLink(ctx, connect.NewRequest(&usernotifyv1.UserRef{UserId: user.Msg.User.Id}))
 	if err != nil {
 		t.Fatal(err)
 	}

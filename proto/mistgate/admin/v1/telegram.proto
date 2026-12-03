@@ -18,14 +18,6 @@ package mistgate.admin.v1;
 // "telegram_not_configured" (no bot), "telegram_not_linked" (this admin has no chat), "telegram_unauthorized" (Telegram
 // refused the token). UNAVAILABLE: "telegram_unreachable" (api.telegram.org did not answer). RESOURCE_EXHAUSTED: asked
 // again too soon.
-//
-// THE BOT OF THE PEOPLE (notifications to the panel's users). A second bot of its own, never the one above: the panel tells
-// people about their term, their traffic and failures through it, and it talks to nobody else. SetUserBot is OWNER-ONLY and
-// needs a step-up; the token is sealed in the vault and never comes back. A person's chats are linked by a one-time code (128
-// bits, kept as a hash, 15 minutes, one active per person) that the owner or a helper hands out as a t.me link; the person
-// sends "/start <code>" to the bot. Chat ids never leave the panel: every message here names a chat by its row id. A new or
-// cleared bot drops every chat. Errors besides the above: FAILED_PRECONDITION "user_bot_same_as_owner" (the token is the
-// owner's own bot), "user_bot_not_configured", NOT_FOUND "user_not_found".
 service TelegramService {
   // The bot, this admin's chat and (for the owner) everyone's. No secrets.
   rpc GetTelegram(GetTelegramRequest) returns (GetTelegramResponse);
@@ -39,25 +31,6 @@ service TelegramService {
   rpc SetTelegramAlerts(SetTelegramAlertsRequest) returns (SetTelegramAlertsResponse);
   // Sends one short message to this admin's chat, to prove the path works.
   rpc SendTelegramTest(SendTelegramTestRequest) returns (SendTelegramTestResponse);
-
-  // The bot of the people: its state for the card. No secrets, no chat ids.
-  rpc GetUserBot(GetUserBotRequest) returns (GetUserBotResponse);
-  // Sets the bot of the people. Owner only; needs a step-up. Another bot than the stored one drops every chat.
-  rpc SetUserBot(SetUserBotRequest) returns (SetUserBotResponse);
-  // Switches the bot off and forgets every chat, pending code and Telegram delivery. Owner only; needs a step-up.
-  rpc ClearUserBot(ClearUserBotRequest) returns (ClearUserBotResponse);
-  // Hands out a link code for a person: owner or helper. A new code replaces the person's pending one.
-  rpc BeginUserTelegramLink(BeginUserTelegramLinkRequest) returns (BeginUserTelegramLinkResponse);
-  // Withdraws the pending code of a person. Idempotent.
-  rpc CancelUserTelegramLink(CancelUserTelegramLinkRequest) returns (CancelUserTelegramLinkResponse);
-  // The chats of a person and the pending link, without chat ids.
-  rpc ListUserTelegramChats(ListUserTelegramChatsRequest) returns (ListUserTelegramChatsResponse);
-  // Forgets one chat of a person. Idempotent.
-  rpc UnlinkUserTelegramChat(UnlinkUserTelegramChatRequest) returns (UnlinkUserTelegramChatResponse);
-  // Switches the announcements of one chat off or on.
-  rpc SetUserTelegramChatMuted(SetUserTelegramChatMutedRequest) returns (SetUserTelegramChatMutedResponse);
-  // The chat limit: of everybody (user_id empty) or of one person. Owner only. 0 returns to the default.
-  rpc SetUserTelegramChatLimit(SetUserTelegramChatLimitRequest) returns (SetUserTelegramChatLimitResponse);
 }
 
 message TelegramBot {
@@ -121,95 +94,3 @@ message SetTelegramAlertsResponse { TelegramStatus status = 1; }
 
 message SendTelegramTestRequest {}
 message SendTelegramTestResponse {}
-
-// The state of the bot of the people, for the settings card.
-message UserBot {
-  bool configured = 1;
-  // The bot's @username without the "@".
-  string username = 2;
-  // "" (no bot), "ok", "unauthorized" (Telegram refuses the token), "unreachable" (no answer), "conflict" (another program
-  // polls this bot) or "same_as_owner" (it is the owner's own bot, which the panel refuses to use).
-  string state = 3;
-  // When the last message reached a chat; 0 = never.
-  int64 last_sent_unix = 4 [jstype = JS_NUMBER];
-  // People with at least one chat, and chats in all.
-  int32 linked_people = 5;
-  int32 linked_chats = 6;
-  // The chat limit of everybody; chat_limit_default is what it is without a setting.
-  int32 chat_limit = 7;
-  int32 chat_limit_default = 8;
-}
-
-message GetUserBotRequest {}
-message GetUserBotResponse { UserBot bot = 1; }
-
-message SetUserBotRequest {
-  // The token from @BotFather.
-  string token = 1;
-}
-message SetUserBotResponse {
-  UserBot bot = 1;
-  // Chats dropped because the bot is another one than before.
-  int32 dropped_chats = 2;
-}
-
-message ClearUserBotRequest {}
-message ClearUserBotResponse {
-  UserBot bot = 1;
-  int32 dropped_chats = 2;
-}
-
-message BeginUserTelegramLinkRequest { string user_id = 1; }
-message BeginUserTelegramLinkResponse {
-  // https://t.me/<bot>?start=<code>; the code is in it and is shown nowhere else.
-  string deep_link = 1;
-  int64 expires_unix = 2 [jstype = JS_NUMBER];
-}
-
-message CancelUserTelegramLinkRequest { string user_id = 1; }
-message CancelUserTelegramLinkResponse {}
-
-// One chat of a person. The row id is what the other calls take; the Telegram chat id is never sent.
-message UserTelegramChat {
-  string id = 1;
-  // ru, en, zh, tr or fa: the language of the messages to this chat.
-  string lang = 2;
-  // Announcements are off.
-  bool muted = 3;
-  int64 linked_unix = 4 [jstype = JS_NUMBER];
-  // When the last message reached the chat; 0 = never.
-  int64 last_sent_unix = 5 [jstype = JS_NUMBER];
-}
-
-message ListUserTelegramChatsRequest { string user_id = 1; }
-message ListUserTelegramChatsResponse {
-  repeated UserTelegramChat chats = 1;
-  // A link code is waiting (0 = none) and when it runs out.
-  int64 pending_expires_unix = 2 [jstype = JS_NUMBER];
-  // The limit that applies to this person, and the person's own setting (0 = none; the global limit applies).
-  int32 chat_limit = 3;
-  int32 chat_limit_override = 4;
-  // Whether the bot is set at all, so the tab can say "no bot" without a second call.
-  bool bot_configured = 5;
-}
-
-message UnlinkUserTelegramChatRequest {
-  string user_id = 1;
-  string chat_id = 2;
-}
-message UnlinkUserTelegramChatResponse {}
-
-message SetUserTelegramChatMutedRequest {
-  string user_id = 1;
-  string chat_id = 2;
-  bool muted = 3;
-}
-message SetUserTelegramChatMutedResponse {}
-
-message SetUserTelegramChatLimitRequest {
-  // Empty: the limit of everybody (1 to 10). Otherwise the person's own limit (1 to 10).
-  string user_id = 1;
-  // 0 removes the setting: the default for everybody, the global limit for a person.
-  int32 limit = 2;
-}
-message SetUserTelegramChatLimitResponse {}

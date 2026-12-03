@@ -7,5 +7,13 @@ lint:
     # AWG_PREPARE_STATE_NONE is already in the API; renaming it would change the JSON the clients send and read.
     ENUM_ZERO_VALUE_SUFFIX:
       - proto/mistgate/admin/v1/node.proto
+    # The messages of the people's bot are shared between calls on purpose: every message type is code and descriptor in each Worker
+    # that serves the service (scripts/check-edge-sizes.sh). See the header of the file.
+    RPC_REQUEST_STANDARD_NAME:
+      - proto/mistgate/usernotify/v1/usernotify.proto
+    RPC_RESPONSE_STANDARD_NAME:
+      - proto/mistgate/usernotify/v1/usernotify.proto
+    RPC_REQUEST_RESPONSE_UNIQUE:
+      - proto/mistgate/usernotify/v1/usernotify.proto
 breaking:
   use: [FILE]

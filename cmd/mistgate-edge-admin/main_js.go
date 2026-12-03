@@ -7,6 +7,7 @@ import (
 	"github.com/mistgate/mistgate/edge/bridge"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 )
 
 func main() {
@@ -19,5 +20,6 @@ func main() {
 // buildAdmin is app.BuildAdmin with the ProposalService plugged in (app.Config.ProposalAPI).
 func buildAdmin(c app.Config) (*app.Panel, error) {
 	c.ProposalAPI = proposalrpc.Handler
+	c.UserNotifyAPI = usernotifyrpc.Handler
 	return app.BuildAdmin(c)
 }
