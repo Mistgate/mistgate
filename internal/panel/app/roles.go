@@ -36,6 +36,20 @@ import (
 // a service that is silently absent from one edition.
 var errNoProposalAPI = errors.New("panel app: Config.ProposalAPI is required (proposalrpc.Handler)")
 
+// errNoUserNotifyAPI is the same for Config.UserNotifyAPI.
+var errNoUserNotifyAPI = errors.New("panel app: Config.UserNotifyAPI is required (usernotifyrpc.Handler)")
+
+// checkAPIs refuses a Config that lacks a service the roles with the admin API must serve.
+func checkAPIs(c Config) error {
+	if c.ProposalAPI == nil {
+		return errNoProposalAPI
+	}
+	if c.UserNotifyAPI == nil {
+		return errNoUserNotifyAPI
+	}
+	return nil
+}
+
 // addProposals mounts the ProposalService behind the session. The executor wakes on an accept where there is one (Build); the
 // admin Worker has none, and the next cron tick of the jobs Worker takes the accepted proposal up.
 func (k *core) addProposals(cfg *httpserver.Config) {
@@ -77,8 +91,8 @@ func surfaceOf(cfg httpserver.Config) Surface {
 
 // Build wires services into the HTTP handler shared by the VPS and edge editions: every role in one process.
 func Build(c Config) (*Panel, error) {
-	if c.ProposalAPI == nil {
-		return nil, errNoProposalAPI
+	if err := checkAPIs(c); err != nil {
+		return nil, err
 	}
 	k, err := wireCore(c)
 	if err != nil {
@@ -121,8 +135,8 @@ func Build(c Config) (*Panel, error) {
 // BuildAdmin is the admin Worker: Build without the public mounts, the agent link and the agent endpoint, which other
 // Workers serve (their prefixes are only checked), and with the install calls answered by the marker for the Provisioner.
 func BuildAdmin(c Config) (*Panel, error) {
-	if c.ProposalAPI == nil {
-		return nil, errNoProposalAPI
+	if err := checkAPIs(c); err != nil {
+		return nil, err
 	}
 	k, err := wireCore(c)
 	if err != nil {
@@ -301,6 +315,8 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	k.addDecoySite(&cfg)
 	k.addWarpReach(&cfg)
 	k.addProposals(&cfg)
+	path, handler := k.c.UserNotifyAPI(k.tg)
+	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	return cfg
 }
 

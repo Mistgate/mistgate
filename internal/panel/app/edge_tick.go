@@ -28,7 +28,7 @@ var edgeTickJobs = map[string]string{
 	"cheburcheck": "one due cheburcheck source and node per tick; off means no site request",
 	"bsbord":      "one previewed, capped mobile reachability request when a round is due; off means no site request",
 	"provision":   "wakes the Provisioner every tick while an install is queued, running or being cancelled",
-	"telegram":    "polls pending chat codes, checks the release and agent watcher every fifth tick, and delivers queued messages",
+	"telegram":    "polls pending chat codes (the admins' bot, and the bot of the people while a link code of a person is waiting), checks the release and agent watcher every fifth tick, and delivers queued messages",
 	"updates":     "advances the edge node rollout and scheduled update state machines",
 	"proposals":   "carries out the panel's accepted proposals (one read while none applies; the round lease is taken only when one does)",
 }
@@ -156,9 +156,11 @@ func (p *Panel) EdgeTick(ctx context.Context, now time.Time) error {
 		})
 	}
 	if p.Telegram != nil {
-		// The link poll is last: it may long-poll for up to 25 s, and it must not delay what is already queued.
-		runFor("telegram link poll", 40*time.Second, func(ctx context.Context) error {
-			return p.Telegram.PollPendingLinkCode(ctx)
+		// The link polls are last: each may long-poll for up to 25 s, and they must not delay what is already queued. One read says
+		// whether the owner's bot (an admin's code) or the bot of the people (a person's code) has anything to hear; with nothing
+		// waiting neither calls Telegram.
+		runFor("telegram link poll", 90*time.Second, func(ctx context.Context) error {
+			return p.Telegram.PollPendingLinkCodes(ctx)
 		})
 	}
 	return errors.Join(errs...)

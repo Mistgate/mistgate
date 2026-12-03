@@ -74,6 +74,7 @@ type Config struct {
 
 	// Test seams. The zero value is production.
 	APIBase     string       // https://api.telegram.org
+	UserAPIBase string       // the same for the bot of the people; default APIBase
 	HTTPClient  *http.Client // default: a client with no timeout of its own (every call has its context's)
 	Now         func() time.Time
 	Window      time.Duration // how long a burst is gathered into one message; default 30 s
@@ -93,6 +94,7 @@ type Service struct {
 	st    *store.Store
 	vault *vault.Vault
 	api   *apiClient
+	uapi  *apiClient // the bot of the people (user_bot.go); the same Bot API, another token
 	cfg   Config
 	log   *slog.Logger
 	now   func() time.Time
@@ -110,6 +112,10 @@ type Service struct {
 	pollFrom0 bool
 	notify    chan struct{} // an item was queued
 	wake      chan struct{} // the bot changed
+
+	userPollStop context.CancelFunc // ends the poll of the people's bot in flight when that bot changes
+	userWake     chan struct{}
+	chatKey      []byte // the key of the chat MACs
 }
 
 // item is a line of news waiting for the next message: who gets it and how it reads in a language.
@@ -169,10 +175,14 @@ func New(cfg Config) (*Service, error) {
 	if cfg.RetryMax <= 0 {
 		cfg.RetryMax = 6
 	}
+	if cfg.UserAPIBase == "" {
+		cfg.UserAPIBase = cfg.APIBase
+	}
 	return &Service{
 		st: cfg.Store, vault: cfg.Vault, api: &apiClient{base: strings.TrimRight(cfg.APIBase, "/"), hc: cfg.HTTPClient}, cfg: cfg, log: cfg.Log, now: cfg.Now,
+		uapi:       &apiClient{base: strings.TrimRight(cfg.UserAPIBase, "/"), hc: cfg.HTTPClient},
 		announcing: map[string]struct{}{}, open: map[string]time.Time{}, seenIP: map[string]time.Time{}, lastTest: map[string]time.Time{},
-		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1),
+		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1), userWake: make(chan struct{}, 1), chatKey: cfg.Vault.Derive("user_telegram_chat_mac"),
 	}, nil
 }
 
@@ -192,7 +202,7 @@ func (s *Service) SetSources(src Sources) {
 // outlives it; the edge runs bounded methods from EdgeTick instead.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop} {
+	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop} {
 		wg.Add(1)
 		go func() { defer wg.Done(); f(ctx) }()
 	}
@@ -334,12 +344,36 @@ func (s *Service) pollLoop(ctx context.Context) {
 // edge does not long-poll when there is no link code to hear.
 func (s *Service) PollPendingLinkCode(ctx context.Context) error {
 	pending, err := s.st.HasPendingTelegramLinkCode(ctx, s.now())
-	if err != nil {
+	if err != nil || !pending {
 		return err
 	}
-	if !pending {
-		return nil
+	return s.pollAdminLink(ctx)
+}
+
+// PollPendingLinkCodes is the edge tick's whole Telegram poll step: one read says whether an admin's or a person's link code
+// waits, and only a bot with a code waiting is polled, each within its own time budget.
+func (s *Service) PollPendingLinkCodes(ctx context.Context) error {
+	admin, people, err := s.st.PendingTelegramLinkCodes(ctx, s.now())
+	if err != nil || (!admin && !people) {
+		return err
 	}
+	var errs []error
+	for _, step := range []struct {
+		wanted bool
+		poll   func(context.Context) error
+	}{{admin, s.pollAdminLink}, {people, s.pollUserLink}} {
+		if !step.wanted {
+			continue
+		}
+		stepCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		errs = append(errs, step.poll(stepCtx))
+		cancel()
+	}
+	return errors.Join(errs...)
+}
+
+// pollAdminLink is one bounded poll of the owner's bot, under the lease telegram-poll.
+func (s *Service) pollAdminLink(ctx context.Context) error {
 	holder := store.NewID("lease_")
 	taken, err := s.st.TakeLease(ctx, "telegram-poll", holder, 45*time.Second, s.now())
 	if err != nil || !taken {

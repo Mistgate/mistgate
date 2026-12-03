@@ -348,6 +348,17 @@ var procedureLevels = map[string]level{
 	adminv1connect.TelegramServiceUnlinkTelegramProcedure:    levelRead,
 	adminv1connect.TelegramServiceSetTelegramAlertsProcedure: levelRead,
 	adminv1connect.TelegramServiceSendTelegramTestProcedure:  levelRead,
+	// The bot of the people (notifications to users): the bot and the chat limit are the owner's, setting or clearing the bot also
+	// needs a step-up; handing out a link and managing a person's chats is what a helper does for a user; reading is for everybody.
+	UserNotifyGetBotProcedure:       levelRead,
+	UserNotifySetBotProcedure:       levelOwner,
+	UserNotifyClearBotProcedure:     levelOwner,
+	UserNotifyBeginLinkProcedure:    levelWrite,
+	UserNotifyCancelLinkProcedure:   levelWrite,
+	UserNotifyListChatsProcedure:    levelRead,
+	UserNotifyUnlinkChatProcedure:   levelWrite,
+	UserNotifySetChatMutedProcedure: levelWrite,
+	UserNotifySetChatLimitProcedure: levelOwner,
 
 	adminv1connect.UserServiceListUsersProcedure:           levelRead,
 	adminv1connect.UserServiceGetUserProcedure:             levelRead,

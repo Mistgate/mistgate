@@ -14,6 +14,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
 
@@ -51,6 +52,7 @@ func TestCronProposalsWorkCost(t *testing.T) {
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
 		Remote: &cronTestRemote{}, AfterResponse: runner.Run, ProposalAPI: proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)

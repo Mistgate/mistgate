@@ -8,6 +8,7 @@ import (
 	"github.com/mistgate/mistgate/edge/bridge"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 )
 
 func main() {
@@ -21,5 +22,6 @@ func main() {
 // that the Workers that do not serve it never link it.
 func buildAll(c app.Config) (*app.Panel, error) {
 	c.ProposalAPI = proposalrpc.Handler
+	c.UserNotifyAPI = usernotifyrpc.Handler
 	return app.Build(c)
 }

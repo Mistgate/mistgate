@@ -19,6 +19,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
 
@@ -99,6 +100,7 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
 		Remote: remote, AfterResponse: runner.Run, ProposalAPI: proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -256,6 +258,7 @@ func TestCronConcurrentTicksShareOneCountryRound(t *testing.T) {
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: "/sub/",
 		},
 		Remote: &cronTestRemote{}, AfterResponse: afterResponse, ProposalAPI: proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)
