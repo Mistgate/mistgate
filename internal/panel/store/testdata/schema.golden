@@ -625,6 +625,18 @@
   },
   {
     "type": "index",
+    "name": "user_incident_open",
+    "tbl_name": "user_incident",
+    "sql": "CREATE UNIQUE INDEX user_incident_open ON user_incident (user_id) WHERE resolved_at = 0"
+  },
+  {
+    "type": "index",
+    "name": "user_incident_user",
+    "tbl_name": "user_incident",
+    "sql": "CREATE INDEX user_incident_user ON user_incident (user_id, opened_at)"
+  },
+  {
+    "type": "index",
     "name": "user_network_last_hour",
     "tbl_name": "user_network",
     "sql": "CREATE INDEX user_network_last_hour ON user_network (last_hour)"
@@ -643,6 +655,36 @@
   },
   {
     "type": "index",
+    "name": "user_notice_done",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_done ON user_notice (done_at) WHERE done_at \u003e 0"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_draft",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_draft ON user_notice (draft_id) WHERE draft_id IS NOT NULL"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_due",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_due ON user_notice (due_at, id) WHERE done_at = 0"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_pending",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_pending ON user_notice (created_at) WHERE approval = 'pending'"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_user",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_user ON user_notice (user_id, created_at)"
+  },
+  {
+    "type": "index",
     "name": "user_quota",
     "tbl_name": "user",
     "sql": "CREATE INDEX user_quota ON user (used_bytes) WHERE quota_bytes \u003e 0"
@@ -652,6 +694,18 @@
     "name": "user_status",
     "tbl_name": "user",
     "sql": "CREATE INDEX user_status ON user (status)"
+  },
+  {
+    "type": "index",
+    "name": "user_telegram_chat_user",
+    "tbl_name": "user_telegram_chat",
+    "sql": "CREATE INDEX user_telegram_chat_user ON user_telegram_chat (user_id, linked_at)"
+  },
+  {
+    "type": "index",
+    "name": "user_telegram_code_expiry",
+    "tbl_name": "user_telegram_code",
+    "sql": "CREATE INDEX user_telegram_code_expiry ON user_telegram_code (expires_at)"
   },
   {
     "type": "table",
@@ -1291,6 +1345,12 @@
   },
   {
     "type": "table",
+    "name": "user_incident",
+    "tbl_name": "user_incident",
+    "sql": "CREATE TABLE user_incident ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, opened_at INTEGER NOT NULL, resolved_at INTEGER NOT NULL DEFAULT 0, -- 0 = still open nodes_json TEXT NOT NULL, -- ids of the nodes that went down notice_id TEXT -- the notice that carries the incident message; NULL until it exists ) STRICT"
+  },
+  {
+    "type": "table",
     "name": "user_link_dns",
     "tbl_name": "user_link_dns",
     "sql": "CREATE TABLE user_link_dns ( user_id TEXT NOT NULL PRIMARY KEY REFERENCES user (id) ON DELETE CASCADE, preset_id TEXT NOT NULL REFERENCES dns_preset (id) ON DELETE CASCADE, updated_at INTEGER NOT NULL ) STRICT"
@@ -1312,6 +1372,42 @@
     "name": "user_node_dns",
     "tbl_name": "user_node_dns",
     "sql": "CREATE TABLE user_node_dns ( user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, node_id TEXT NOT NULL REFERENCES node (id) ON DELETE CASCADE, preset_id TEXT NOT NULL REFERENCES dns_preset (id) ON DELETE CASCADE, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, node_id) ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_notice",
+    "tbl_name": "user_notice",
+    "sql": "CREATE TABLE user_notice ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, kind TEXT NOT NULL, dedupe TEXT NOT NULL UNIQUE, params_json TEXT NOT NULL, loud INTEGER NOT NULL CHECK (loud IN (0, 1)), channels INTEGER NOT NULL CHECK (channels BETWEEN 1 AND 3), created_at INTEGER NOT NULL, due_at INTEGER NOT NULL, draft_id TEXT, approval TEXT NOT NULL DEFAULT '' CHECK (approval IN ('', 'pending', 'approved', 'dismissed', 'expired')), approval_text TEXT NOT NULL DEFAULT '', -- the owner's own text (\"edit\"), '' = the rendered one lease_id TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '' CHECK (result IN ('', 'sent', 'dropped', 'unlinked', 'skipped_stale', 'dismissed', 'expired')), tg_sent INTEGER NOT NULL DEFAULT 0, app_taken_count INTEGER NOT NULL DEFAULT 0, incident_id TEXT, tg_message_refs TEXT NOT NULL DEFAULT '{}', CHECK ((done_at = 0) = (result = '')) ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_notify_override",
+    "tbl_name": "user_notify_override",
+    "sql": "CREATE TABLE user_notify_override ( user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, key TEXT NOT NULL, value_json TEXT NOT NULL, PRIMARY KEY (user_id, key) ) STRICT, WITHOUT ROWID"
+  },
+  {
+    "type": "table",
+    "name": "user_notify_setting",
+    "tbl_name": "user_notify_setting",
+    "sql": "CREATE TABLE user_notify_setting ( key TEXT PRIMARY KEY, value_json TEXT NOT NULL ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_telegram_bot",
+    "tbl_name": "user_telegram_bot",
+    "sql": "CREATE TABLE user_telegram_bot ( id INTEGER PRIMARY KEY CHECK (id = 1), token BLOB NOT NULL, -- vault ciphertext, record \"user_telegram_bot.token\"; never returned by an RPC bot_id INTEGER NOT NULL, -- from getMe: tells a new bot from the same one pasted again username TEXT NOT NULL, updated_at INTEGER NOT NULL, poll_offset INTEGER NOT NULL DEFAULT 0, -- next getUpdates offset last_error TEXT NOT NULL DEFAULT '', -- code of the last failure, for the bot card; never a message text last_ok INTEGER NOT NULL DEFAULT 0 -- last successful call to the Bot API ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_telegram_chat",
+    "tbl_name": "user_telegram_chat",
+    "sql": "CREATE TABLE user_telegram_chat ( id TEXT PRIMARY KEY, -- utc_... user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, chat_mac BLOB NOT NULL UNIQUE, -- keyed MAC of the chat id: one chat belongs to one person chat_enc BLOB NOT NULL, -- vault ciphertext of the chat id, AAD user_telegram_chat:\u003chex of chat_mac\u003e lang TEXT NOT NULL, -- language of the messages to this chat muted INTEGER NOT NULL DEFAULT 0 CHECK (muted IN (0, 1)), -- announcements off linked_at INTEGER NOT NULL, last_sent_at INTEGER NOT NULL DEFAULT 0 ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_telegram_code",
+    "tbl_name": "user_telegram_code",
+    "sql": "CREATE TABLE user_telegram_code ( hash TEXT PRIMARY KEY CHECK (length(hash) = 64), -- sha256 of the code, hex user_id TEXT NOT NULL UNIQUE REFERENCES user (id) ON DELETE CASCADE, -- one pending code per person expires_at INTEGER NOT NULL ) STRICT"
   },
   {
     "type": "table",

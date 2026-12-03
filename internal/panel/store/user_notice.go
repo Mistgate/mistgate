@@ -1,0 +1,448 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"sort"
+	"time"
+)
+
+// The outbox of the notifications to people, their incidents and their settings. Tables: migration 00165, whose header holds the
+// rules a reader needs (dedupe, approval, drafts, leases, channels). A write that changes a row compares what it expects (the
+// approval, the lease id) in its WHERE clause, so two workers or two owner windows cannot both win; the loser gets false.
+
+// The channels of a notice, bits of UserNotice.Channels.
+const (
+	UserNoticeTelegram = 1
+	UserNoticeApp      = 2
+)
+
+// The approval of a notice, the values of user_notice.approval.
+const (
+	UserNoticeApprovalNone      = ""
+	UserNoticeApprovalPending   = "pending"
+	UserNoticeApprovalApproved  = "approved"
+	UserNoticeApprovalDismissed = "dismissed"
+	UserNoticeApprovalExpired   = "expired"
+)
+
+// The outcome of a finished notice, the values of user_notice.result. A dismissed or expired draft is finished with the result of
+// the same name.
+const (
+	UserNoticeSent         = "sent"
+	UserNoticeDropped      = "dropped"
+	UserNoticeUnlinked     = "unlinked"
+	UserNoticeSkippedStale = "skipped_stale"
+	UserNoticeDismissed    = "dismissed"
+	UserNoticeExpired      = "expired"
+)
+
+// ErrUserNoticeResult: a notice cannot finish without a result.
+var ErrUserNoticeResult = errors.New("store: a finished notice needs a result")
+
+// ErrUserNoticeApproval: an approval can be set to approved or dismissed only.
+var ErrUserNoticeApproval = errors.New("store: a notice is approved or dismissed")
+
+// UserNotice is one row of user_notice. IncidentID and DraftID are "" when the notice has none (NULL in the table).
+type UserNotice struct {
+	ID, UserID string
+	Kind       string // the kind of notice, "expiry_soon" ...
+	Dedupe     string // unique: the same event enqueued twice makes one row
+	ParamsJSON string // what the text is rendered from
+	Loud       bool
+	Channels   int // UserNoticeTelegram | UserNoticeApp
+	CreatedAt  time.Time
+	DueAt      time.Time // not sent before
+	DraftID    string    // the owner's draft this row belongs to (ask mode): one draft covers the rows of every person it reaches
+	Approval   string    // UserNoticeApproval*
+	// ApprovalText is the owner's own text of a draft ("edit the text"); "" sends the rendered one.
+	ApprovalText  string
+	LeaseID       string
+	LeaseUntil    time.Time
+	Attempts      int
+	DoneAt        time.Time // zero while unfinished
+	Result        string    // UserNotice*, "" while unfinished
+	TGSent        int       // chats that got it
+	AppTakenCount int       // devices that pulled it
+	IncidentID    string
+	TGMessageRefs string // JSON object, user_telegram_chat.id -> message id (never the Telegram chat id)
+}
+
+// userNoticeColumns is the column list scanUserNotice reads.
+const userNoticeColumns = `id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, draft_id, approval, approval_text,
+	lease_id, lease_until, attempts, done_at, result, tg_sent, app_taken_count, incident_id, tg_message_refs`
+
+func scanUserNotice(row rowScanner) (UserNotice, error) {
+	var n UserNotice
+	var created, due, leaseUntil, done int64
+	var draft, incident sql.NullString
+	err := row.Scan(&n.ID, &n.UserID, &n.Kind, &n.Dedupe, &n.ParamsJSON, &n.Loud, &n.Channels, &created, &due, &draft, &n.Approval,
+		&n.ApprovalText, &n.LeaseID, &leaseUntil, &n.Attempts, &done, &n.Result, &n.TGSent, &n.AppTakenCount, &incident, &n.TGMessageRefs)
+	if err != nil {
+		return UserNotice{}, err
+	}
+	n.CreatedAt, n.DueAt, n.LeaseUntil, n.DoneAt = fromUnix(created), fromUnix(due), unixTime(leaseUntil), unixTime(done)
+	n.DraftID, n.IncidentID = draft.String, incident.String
+	return n, nil
+}
+
+// nullableRef is s as a column value: "" is NULL, so a partial index covers only the rows that have a reference.
+func nullableRef(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}
+
+// messageRefs is refs, or the empty JSON object.
+func messageRefs(refs string) string {
+	if refs == "" {
+		return "{}"
+	}
+	return refs
+}
+
+// EnqueueUserNotice inserts the notice unless one with its dedupe key exists; it reports whether it was inserted. Lease, attempts
+// and result are the notice's own to keep: only the fields of a new notice are read.
+func (s *Store) EnqueueUserNotice(ctx context.Context, n UserNotice) (bool, error) {
+	r, err := s.W.ExecContext(ctx, `INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at,
+			draft_id, approval, approval_text, incident_id, tg_message_refs)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(dedupe) DO NOTHING`,
+		n.ID, n.UserID, n.Kind, n.Dedupe, n.ParamsJSON, n.Loud, n.Channels, unix(n.CreatedAt), unix(n.DueAt),
+		nullableRef(n.DraftID), n.Approval, n.ApprovalText, nullableRef(n.IncidentID), messageRefs(n.TGMessageRefs))
+	if err != nil {
+		return false, err
+	}
+	rows, err := r.RowsAffected()
+	return rows > 0, err
+}
+
+// LeaseDueUserNotices claims up to limit notices that are due (not finished, approved or needing no approval, due_at passed) for
+// leaseFor, the most overdue first. One statement picks and claims them, so two callers never get the same row; a row whose
+// lease ran out (a worker that stopped) is taken again. The rows come back as they were claimed.
+func (s *Store) LeaseDueUserNotices(ctx context.Context, now time.Time, leaseFor time.Duration, limit int) ([]UserNotice, error) {
+	if limit <= 0 || leaseFor <= 0 {
+		return nil, nil
+	}
+	// the batch form (not a plain query) is how the repo reads the rows of an UPDATE ... RETURNING on both editions
+	results, err := s.batch(ctx, Stmt{Query: `UPDATE user_notice SET lease_id = ?, lease_until = ?
+		WHERE id IN (SELECT id FROM user_notice WHERE done_at = 0 AND approval IN ('', 'approved') AND due_at <= ? AND lease_until <= ?
+			ORDER BY due_at, id LIMIT ?)
+		RETURNING ` + userNoticeColumns,
+		Args: []any{NewID("unl_"), unix(now.Add(leaseFor)), unix(now), unix(now), limit}, Returning: true})
+	if err != nil {
+		return nil, err
+	}
+	var out []UserNotice
+	for _, row := range results[0].Rows {
+		n, err := scanUserNotice(batchRow(row))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	// RETURNING has no order of its own
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].DueAt.Equal(out[j].DueAt) {
+			return out[i].DueAt.Before(out[j].DueAt)
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out, nil
+}
+
+// FinishUserNotice ends a notice the caller holds the lease of: result, the chats that got it and the message ids (JSON, chat id
+// -> message id). It reports false when the caller's lease is not the current one (it ran out and another worker took the row),
+// so a stale worker cannot overwrite its successor. The devices that pulled it (AppTakenCount) are not its to write: they pull
+// at any time.
+func (s *Store) FinishUserNotice(ctx context.Context, id, leaseID string, now time.Time, result string, tgSent int, refs string) (bool, error) {
+	if result == "" {
+		return false, ErrUserNoticeResult
+	}
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET done_at = ?, result = ?, tg_sent = ?, tg_message_refs = ?, lease_id = '', lease_until = 0
+		WHERE id = ? AND lease_id = ? AND lease_id <> '' AND done_at = 0`,
+		unix(now), result, tgSent, messageRefs(refs), id, leaseID)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}
+
+// RetryUserNotice gives the lease back to try again at due, with the attempts so far and the message ids of the chats that did get
+// the message (so the retry sends to the others only). It reports false when the caller's lease is not the current one.
+func (s *Store) RetryUserNotice(ctx context.Context, id, leaseID string, due time.Time, attempts int, refs string) (bool, error) {
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET due_at = ?, attempts = ?, tg_message_refs = ?, lease_id = '', lease_until = 0
+		WHERE id = ? AND lease_id = ? AND lease_id <> '' AND done_at = 0`,
+		unix(due), attempts, messageRefs(refs), id, leaseID)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}
+
+// decideUserNotices is the update behind SetUserNoticeApproval and SetUserNoticeApprovalByDraft: the pending rows that match
+// where (one argument) are approved with the owner's text, or dismissed, which also finishes them so that retention removes them.
+func (s *Store) decideUserNotices(ctx context.Context, where, arg, approval, text string, now time.Time) (int64, error) {
+	var r sql.Result
+	var err error
+	switch approval {
+	case UserNoticeApprovalApproved:
+		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved', approval_text = ? WHERE approval = 'pending' AND `+where, text, arg)
+	case UserNoticeApprovalDismissed:
+		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'dismissed', approval_text = ?, done_at = ?, result = 'dismissed'
+			WHERE approval = 'pending' AND `+where, text, unix(now), arg)
+	default:
+		return 0, ErrUserNoticeApproval
+	}
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+// SetUserNoticeApproval approves (with the owner's own text, or "" for the rendered one) or dismisses a notice that waits for the
+// owner; false when it does not (it was decided, or expired).
+func (s *Store) SetUserNoticeApproval(ctx context.Context, id, approval, text string, now time.Time) (bool, error) {
+	n, err := s.decideUserNotices(ctx, `id = ?`, id, approval, text, now)
+	return n > 0, err
+}
+
+// SetUserNoticeApprovalByDraft decides every row of a draft that still waits, in one statement: the owner answers one draft of an
+// incident, the rows are one per person. It returns how many rows it decided.
+func (s *Store) SetUserNoticeApprovalByDraft(ctx context.Context, draftID, approval, text string, now time.Time) (int64, error) {
+	return s.decideUserNotices(ctx, `draft_id = ?`, draftID, approval, text, now)
+}
+
+// ExpireUserNoticeApprovals burns the drafts the owner did not answer within ttl of their creation, finishing their rows with the
+// result "expired". A draft burns whole: when one of its rows is older than ttl, so are the others. It returns how many rows went.
+func (s *Store) ExpireUserNoticeApprovals(ctx context.Context, now time.Time, ttl time.Duration) (int64, error) {
+	before := unix(now.Add(-ttl))
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'expired', done_at = ?, result = 'expired'
+		WHERE approval = 'pending' AND (created_at <= ?
+			OR draft_id IN (SELECT draft_id FROM user_notice WHERE approval = 'pending' AND created_at <= ?))`,
+		unix(now), before, before)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+// UserAppNotices is what the app of a person pulls: its events (the notices that have the app channel, need no approval or have
+// it, are due and were not found stale) of the last seven days, newest first, at most 20.
+func (s *Store) UserAppNotices(ctx context.Context, user string, now time.Time) ([]UserNotice, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT `+userNoticeColumns+` FROM user_notice
+		WHERE user_id = ? AND (channels & 2) <> 0 AND approval IN ('', 'approved') AND due_at <= ? AND created_at >= ? AND result <> 'skipped_stale'
+		ORDER BY created_at DESC, id DESC LIMIT 20`, user, unix(now), unix(now.Add(-7*24*time.Hour)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UserNotice
+	for rows.Next() {
+		n, err := scanUserNotice(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// PurgeUserNotices deletes the notices that finished before olderThan (the retention of the journal); it returns how many went.
+func (s *Store) PurgeUserNotices(ctx context.Context, olderThan time.Time) (int64, error) {
+	r, err := s.W.ExecContext(ctx, `DELETE FROM user_notice WHERE done_at > 0 AND done_at < ?`, unix(olderThan))
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+// ErrUserIncidentOpen: the person already has an open incident. OpenUserIncident returns it with the open one.
+var ErrUserIncidentOpen = errors.New("store: the person has an open incident")
+
+// UserIncident is one row of user_incident: every server of a person's subscription was down. NoticeID is "" until the notice
+// that carries the incident message exists.
+type UserIncident struct {
+	ID, UserID           string
+	OpenedAt, ResolvedAt time.Time // ResolvedAt is zero while it is open
+	NodesJSON            string    // ids of the nodes that went down
+	NoticeID             string
+}
+
+const userIncidentColumns = `id, user_id, opened_at, resolved_at, nodes_json, notice_id`
+
+func scanUserIncident(row rowScanner) (UserIncident, error) {
+	var i UserIncident
+	var opened, resolved int64
+	var notice sql.NullString
+	if err := row.Scan(&i.ID, &i.UserID, &opened, &resolved, &i.NodesJSON, &notice); err != nil {
+		return UserIncident{}, err
+	}
+	i.OpenedAt, i.ResolvedAt, i.NoticeID = fromUnix(opened), unixTime(resolved), notice.String
+	return i, nil
+}
+
+// OpenUserIncident opens an incident (ResolvedAt is ignored: a new one is open). A person has one open incident at most: when
+// there is one already, nothing is written and the call returns it with ErrUserIncidentOpen. The insert and the read of the open
+// row are one batch, so what comes back is the row that holds the person's slot.
+func (s *Store) OpenUserIncident(ctx context.Context, i UserIncident) (UserIncident, error) {
+	results, err := s.batch(ctx,
+		Stmt{Query: `INSERT INTO user_incident (id, user_id, opened_at, resolved_at, nodes_json, notice_id) VALUES (?, ?, ?, 0, ?, ?)
+			ON CONFLICT(user_id) WHERE resolved_at = 0 DO NOTHING`,
+			Args: []any{i.ID, i.UserID, unix(i.OpenedAt), i.NodesJSON, nullableRef(i.NoticeID)}},
+		Stmt{Query: `SELECT ` + userIncidentColumns + ` FROM user_incident WHERE user_id = ? AND resolved_at = 0`, Args: []any{i.UserID}, Returning: true},
+	)
+	if err != nil {
+		return UserIncident{}, err
+	}
+	if len(results[1].Rows) != 1 {
+		return UserIncident{}, errors.New("store: opened incident not found")
+	}
+	open, err := scanUserIncident(batchRow(results[1].Rows[0]))
+	if err != nil {
+		return UserIncident{}, err
+	}
+	if results[0].RowsAffected == 0 {
+		return open, ErrUserIncidentOpen
+	}
+	return open, nil
+}
+
+// ResolveUserIncident closes an open incident; it reports false when there is none with this id.
+func (s *Store) ResolveUserIncident(ctx context.Context, id string, now time.Time) (bool, error) {
+	r, err := s.W.ExecContext(ctx, `UPDATE user_incident SET resolved_at = ? WHERE id = ? AND resolved_at = 0`, unix(now), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}
+
+// UserOpenIncident is the open incident of a person; ErrNotFound when there is none.
+func (s *Store) UserOpenIncident(ctx context.Context, user string) (UserIncident, error) {
+	i, err := scanUserIncident(s.R.QueryRowContext(ctx, `SELECT `+userIncidentColumns+` FROM user_incident WHERE user_id = ? AND resolved_at = 0`, user))
+	if errors.Is(err, sql.ErrNoRows) {
+		return UserIncident{}, ErrNotFound
+	}
+	return i, err
+}
+
+// PurgeUserIncidents deletes the incidents that were resolved before olderThan; it returns how many went.
+func (s *Store) PurgeUserIncidents(ctx context.Context, olderThan time.Time) (int64, error) {
+	r, err := s.W.ExecContext(ctx, `DELETE FROM user_incident WHERE resolved_at > 0 AND resolved_at < ?`, unix(olderThan))
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
+}
+
+// UserNotifySettings is every global setting of the notifications, key -> JSON value. A key that is not there has its default
+// (below).
+func (s *Store) UserNotifySettings(ctx context.Context) (map[string]string, error) {
+	return s.userNotifyValues(ctx, `SELECT key, value_json FROM user_notify_setting`)
+}
+
+// UserNotifyOverrides is the settings that apply to one person only (the chat limit, the kinds switched off), key -> JSON value.
+func (s *Store) UserNotifyOverrides(ctx context.Context, user string) (map[string]string, error) {
+	return s.userNotifyValues(ctx, `SELECT key, value_json FROM user_notify_override WHERE user_id = ?`, user)
+}
+
+func (s *Store) userNotifyValues(ctx context.Context, query string, args ...any) (map[string]string, error) {
+	rows, err := s.R.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, err
+		}
+		out[key] = value
+	}
+	return out, rows.Err()
+}
+
+// SetUserNotifySetting stores the JSON value of a global setting.
+func (s *Store) SetUserNotifySetting(ctx context.Context, key, value string) error {
+	_, err := s.W.ExecContext(ctx, `INSERT INTO user_notify_setting (key, value_json) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`, key, value)
+	return err
+}
+
+// DeleteUserNotifySetting returns a global setting to its default.
+func (s *Store) DeleteUserNotifySetting(ctx context.Context, key string) error {
+	_, err := s.W.ExecContext(ctx, `DELETE FROM user_notify_setting WHERE key = ?`, key)
+	return err
+}
+
+// SetUserNotifyOverride stores the JSON value of a setting for one person; ErrNotFound when there is no such person.
+func (s *Store) SetUserNotifyOverride(ctx context.Context, user, key, value string) error {
+	r, err := s.W.ExecContext(ctx, `INSERT INTO user_notify_override (user_id, key, value_json)
+		SELECT id, ?, ? FROM user WHERE id = ?
+		ON CONFLICT(user_id, key) DO UPDATE SET value_json = excluded.value_json`, key, value, user)
+	if err != nil {
+		return err
+	}
+	if n, err := r.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteUserNotifyOverride returns a setting of one person to the global one.
+func (s *Store) DeleteUserNotifyOverride(ctx context.Context, user, key string) error {
+	_, err := s.W.ExecContext(ctx, `DELETE FROM user_notify_override WHERE user_id = ? AND key = ?`, user, key)
+	return err
+}
+
+// The defaults of the settings. A key with no row in user_notify_setting means its default, so a default changes with the code.
+const (
+	DefaultUserTelegramChatLimit       = 3                // chats per person, 1 to 10 globally
+	DefaultUserNoticeRetentionDays     = 30               // how long the journal keeps finished notices
+	DefaultUserNoticeApprovalTTL       = 30 * time.Minute // how long a draft waits for the owner
+	DefaultUserIncidentThreshold       = 10 * time.Minute // every server down for this long opens an incident
+	DefaultUserIncidentCooldown        = time.Hour        // one incident per person per this time
+	DefaultUserIncidentMinimumDuration = 5 * time.Minute  // a shorter outage is not an incident
+	DefaultUserQuotaWarningPercent     = 80
+	DefaultUserExpiryFirstThreshold    = 72 * time.Hour
+	DefaultUserExpirySecondThreshold   = 24 * time.Hour
+)
+
+// UserNoticeKindDefault is the policy of a kind of notice when no setting changes it.
+type UserNoticeKindDefault struct {
+	Mode     string // "off", "ask" (a draft the owner approves) or "auto"
+	Loud     bool   // false sends it without a sound
+	Channels int    // UserNoticeTelegram | UserNoticeApp
+}
+
+// DefaultUserNoticeKinds is the default policy of every kind of notice but the owner's broadcast, which is sent by hand. The map
+// is new on every call, so a caller may change it.
+func DefaultUserNoticeKinds() map[string]UserNoticeKindDefault {
+	both := UserNoticeTelegram | UserNoticeApp
+	auto := func(loud bool) UserNoticeKindDefault {
+		return UserNoticeKindDefault{Mode: "auto", Loud: loud, Channels: both}
+	}
+	return map[string]UserNoticeKindDefault{
+		"expiry_soon":           auto(false),
+		"expired":               auto(true),
+		"quota_warn":            auto(false),
+		"quota_over":            auto(true),
+		"restored":              auto(false),
+		"link_rotated":          auto(true),
+		"device_removed":        auto(true),
+		"awg_reconfig":          auto(true),
+		"tg_key_changed":        auto(false),
+		"device_limit":          auto(false),
+		"incident_all_down":     {Mode: "ask", Loud: true, Channels: both},
+		"incident_primary_down": {Mode: "off", Loud: false, Channels: both},
+		"torrent":               {Mode: "off", Loud: true, Channels: both},
+	}
+}

@@ -80,6 +80,14 @@ var restoredSealedValueQueries = []sealedValueQuery{
 	// telegram_bot.token is sealed with tokenRecordID; see telegram.rpc.SetTelegramBot in telegram/rpc.go.
 	{description: "Telegram bot token", table: "telegram_bot", columns: []string{"token"},
 		query: "SELECT token, 'telegram_bot.token' FROM telegram_bot WHERE length(token) > 0"},
+	// user_telegram_bot.token is sealed with userTokenRecordID; see telegram.rpc.SetUserBot in telegram/user_rpc.go.
+	{description: "Telegram bot token of the people", table: "user_telegram_bot", columns: []string{"token"},
+		query: "SELECT token, 'user_telegram_bot.token' FROM user_telegram_bot WHERE length(token) > 0"},
+	// user_telegram_chat.chat_enc is sealed to the chat's own MAC (the row id is born inside the store insert); see
+	// telegram.Service.linkUserChat and chatRecordID in telegram/user_bot.go. The hex is lower case, as Go prints it.
+	{description: "Telegram chat of a person", table: "user_telegram_chat", columns: []string{"chat_enc", "chat_mac"}, aadParts: 1,
+		aadFrom: func(parts ...string) string { return "user_telegram_chat:" + parts[0] },
+		query:   "SELECT chat_enc, lower(hex(chat_mac)) FROM user_telegram_chat WHERE length(chat_enc) > 0"},
 	// auth_ceremony.totp_enc uses auth.AuthCeremonyTOTPRecordID; see auth.Service.ceremonyRow in auth/service.go.
 	{description: "auth ceremony TOTP", table: "auth_ceremony", columns: []string{"totp_enc", "id"}, aadParts: 1,
 		aadFrom: func(parts ...string) string { return auth.AuthCeremonyTOTPRecordID(parts[0]) },
