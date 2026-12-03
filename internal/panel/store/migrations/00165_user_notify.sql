@@ -18,7 +18,8 @@
 --     that ran out is taken again, so a crash costs a repeat, not a loss.
 --   * channels is a bit mask, Telegram = 1, app = 2; the app pulls its events, so it has no retries. tg_sent counts the chats that
 --     got the message, app_taken_count counts the devices that pulled it (written by the sync, never by the sender).
---   * tg_message_refs is a JSON object chat id -> message id, kept to edit an incident message and to not send twice on a retry.
+--   * tg_message_refs is a JSON object user_telegram_chat.id -> message id (the row id, never a Telegram chat id), kept to edit
+--     an incident message and to not send twice on a retry.
 --
 -- user_incident is a service failure of one person (every server of the subscription down). A person has at most one open
 -- incident, which the partial unique index enforces. No foreign key on notice_id: the notice is purged earlier than the incident.

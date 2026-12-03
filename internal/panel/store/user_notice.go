@@ -66,7 +66,7 @@ type UserNotice struct {
 	TGSent        int       // chats that got it
 	AppTakenCount int       // devices that pulled it
 	IncidentID    string
-	TGMessageRefs string // JSON object, chat id -> message id
+	TGMessageRefs string // JSON object, user_telegram_chat.id -> message id (never the Telegram chat id)
 }
 
 // userNoticeColumns is the column list scanUserNotice reads.
