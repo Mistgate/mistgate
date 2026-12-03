@@ -42,12 +42,15 @@ func NewUnaryHandler[Req, Res any](
 	unary func(context.Context, *Request[Req]) (*Response[Res], error),
 	options ...HandlerOption,
 ) *Handler {
-	// Mistgate: only what has to know Req and Res stays in this function (a type assertion, the call, the allocation of
-	// the message). The rest is newUnaryHandler, written once: upstream stenciled it for every pair of message structs,
-	// about 15 KB of wasm per procedure (third_party/connect/MISTGATE.md).
+	// Mistgate: only what has to know Req and Res stays in this function (the context check, a type assertion, the call,
+	// the allocation of the message). The rest is newUnaryHandler, written once: upstream stenciled it for every pair of
+	// message structs, about 15 KB of wasm per procedure (third_party/connect/MISTGATE.md).
 	return newUnaryHandler(
 		procedure,
 		func(ctx context.Context, request AnyRequest) (AnyResponse, error) {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			typed, ok := request.(*Request[Req])
 			if !ok {
 				return nil, errorf(CodeInternal, "unexpected handler request type %T", request)

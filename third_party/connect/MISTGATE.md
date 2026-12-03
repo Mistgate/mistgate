@@ -17,7 +17,7 @@ interceptors, the initializer and the codec run.
 
 ## What is patched
 
-- `handler.go`: `NewUnaryHandler` keeps only what has to know `Req` and `Res` (the type assertion on the request, the call of the
+- `handler.go`: `NewUnaryHandler` keeps only what has to know `Req` and `Res` (the context check and the type assertion on the request, the call of the
   procedure with its nil checks, and two small constructors) and hands everything else to the new `newUnaryHandler`, which is
   the old body with the typed parts passed in as functions and is compiled once.
 - `connect.go`: `receiveUnaryMessage` takes a constructor of the message (`func() any`) instead of a type parameter, with
