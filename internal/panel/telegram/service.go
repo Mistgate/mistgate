@@ -208,7 +208,7 @@ func (s *Service) SetSources(src Sources) {
 // outlives it; the edge runs bounded methods from EdgeTick instead.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop, s.userSendLoop} {
+	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop, s.userSendLoop, s.userStatusLoop} {
 		wg.Add(1)
 		go func() { defer wg.Done(); f(ctx) }()
 	}

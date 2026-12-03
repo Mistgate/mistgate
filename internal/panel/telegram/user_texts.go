@@ -139,7 +139,8 @@ type userKind struct {
 }
 
 // defaultUserKinds is the registry of a new Service: kind -> how it is rendered and checked. The kinds arrive with the steps that
-// produce them (status, owner's actions, incidents, broadcast); a notice of a kind that is not here is dropped, never sent raw.
+// produce them (the status kinds are in user_status.go; the owner's actions, incidents and broadcast follow); a notice of a kind
+// that is not here is dropped, never sent raw.
 func defaultUserKinds() map[string]userKind {
-	return map[string]userKind{}
+	return userStatusKinds()
 }
