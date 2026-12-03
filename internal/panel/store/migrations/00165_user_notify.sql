@@ -42,7 +42,7 @@ CREATE TABLE user_telegram_chat (
     id           TEXT PRIMARY KEY,               -- utc_...
     user_id      TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE,
     chat_mac     BLOB NOT NULL UNIQUE,           -- keyed MAC of the chat id: one chat belongs to one person
-    chat_enc     BLOB NOT NULL,                  -- vault ciphertext of the chat id, AAD = "user_telegram_chat:" + hex(chat_mac)
+    chat_enc     BLOB NOT NULL,                  -- vault ciphertext of the chat id, AAD user_telegram_chat:<hex of chat_mac>
     lang         TEXT NOT NULL,                  -- language of the messages to this chat
     muted        INTEGER NOT NULL DEFAULT 0 CHECK (muted IN (0, 1)),   -- announcements off
     linked_at    INTEGER NOT NULL,
