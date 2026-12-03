@@ -106,6 +106,10 @@ func (s *Service) sendUserNotices(ctx context.Context) (n int, err error) {
 	if err != nil || len(notices) == 0 {
 		return 0, err
 	}
+	// The pass ends well inside the lease: a slow Telegram must not let the next pass take the same notices and send them twice.
+	// What is not sent by then goes back to the queue with its attempts kept.
+	ctx, cancel := context.WithTimeout(ctx, userSendLease/2)
+	defer cancel()
 	var order []string
 	byUser := map[string][]store.UserNotice{}
 	for _, n := range notices {
