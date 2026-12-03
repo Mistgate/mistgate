@@ -66,6 +66,9 @@ type SubView struct {
 	// AppAmnezia is the user's AmneziaVPN toggle alone (AccessAmnezia also needs a live inbound and an active user): a person
 	// whose subscription ended still sees the keys they hold and can remove them.
 	AppAmnezia, AppTelegram, AppTrustTunnel bool
+	// NotifyBot is the username of the bot the person can link a Telegram chat to ("" = none: the page has no such block). Only the
+	// page's own view carries it.
+	NotifyBot string
 	// AppMistgateOff is the person's Mistgate app switch, off: a client API sync of one of their devices carries no servers.
 	AppMistgateOff bool
 	// Nodes are the servers of the person, one per node, in subscription order: the ones a link carries and the ones a key
@@ -441,6 +444,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	}
 	if hook := s.snapshotHookForTest; hook != nil {
 		hook()
+	}
+	if !opt.NoPageData {
+		v.NotifyBot, _ = s.st.UserTelegramBotUsername(ctx) // a bot that cannot be read is no block on the page, not a page that fails
 	}
 	made := make(map[string]int, len(data.Inbounds)) // the store returns creation order: SubServer.Made
 	for i, f := range data.Inbounds {

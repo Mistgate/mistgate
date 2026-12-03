@@ -28,6 +28,10 @@ const paths = {
   file: ["M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "M14 3v5h5", "M12 11.5v5.5M9.5 14.5 12 17l2.5-2.5"],
   eye: ["M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z", circle(12, 12, 3)],
   send: ["M20.5 4 3.5 10.6l5.6 2 2 5.9 3-3.6 4.3 3.1z", "m9.1 12.6 6.4-4.4"],
+  /** the block "Notifications in Telegram": the plane of its board, a clock, the arrow out of a box */
+  tg: ["M20.5 4 3.5 10.5l6 2.5M20.5 4 17 19.5 9.5 13M20.5 4 9.5 13v5.5l3.2-2.7"],
+  clock: [circle(12, 12, 8.5), "M12 7.5V12l3 2"],
+  openx: ["M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"],
   shield: ["M12 3 5 6v5.5c0 4.4 3 8.2 7 9.5 4-1.3 7-5.1 7-9.5V6z"],
   info: [circle(12, 12, 9), "M12 11v5.5M12 7.6v.01"],
   warn: ["M10.3 4.2 2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z", "M12 9.5v4M12 17v.01"],
@@ -53,7 +57,7 @@ const paths = {
 export type IconName = keyof typeof paths;
 
 /** The icons that point along the line: mirrored on a right-to-left page (sub.css .flip). */
-const flips: ReadonlySet<IconName> = new Set(["next", "back", "external", "send", "exit", "chat"]);
+const flips: ReadonlySet<IconName> = new Set(["next", "back", "external", "send", "exit", "chat", "tg", "openx"]);
 
 /** The icon at `size` px (the grid is 24; the board draws it at 16 with a 1.5 stroke, sub.css .i). */
 export function icon(name: IconName, size = 16): SVGSVGElement {

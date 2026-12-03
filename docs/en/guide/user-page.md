@@ -23,7 +23,7 @@ From top to bottom:
    - **With an app** (the names come from the apps list; only link apps are listed, never a key app): the app, then install it (with the store or download button and the card's description) and **Add to Happ**, the one-tap link from the app's template. "Won't open? Copy the link" sits right under it. "All your servers (4) appear in Happ — pick any". A QR code of the link, for connecting a phone, when **QR for a second device** is on. "Connected with the subscription" says when the apps on the link last fetched it. Opening the page does not update this time, and does not add a device; only an app fetch does.
    - **With a key**: install AmneziaVPN, **Add a device** (the key form opens), paste the key. When self-service is off the step says "Ask for a key".
 5. **Telegram proxy** and **TrustTunnel**, when the owner switched them on for the person, under the servers (see [Telegram proxy](#telegram-proxy)).
-6. **My devices**: one list with the apps on the link and the person's keys, and one **Add a device** button for both ways (see [My devices](#my-devices)).
+6. **My devices**: one list with the apps on the link and the person's keys, and one **Add a device** button for both ways (see [My devices](#my-devices)). Under the list, when the owner has set a bot for people, the block **Notifications in Telegram** (see [Notifications in Telegram](#notifications-in-telegram)).
 7. **Support**: "Something not working?" with a button to the support link, when **Support button** is on and a link is set.
 8. A line at the bottom: "This link is personal — don't share it. Works while the subscription is active."
 
@@ -137,6 +137,19 @@ When the owner turns on **Key "Russian services direct"** in **Subscriptions** �
 Limits: only an active person can add a device, show a key or replace one; the device limit applies ("All slots are used. Remove a device you no longer use, or message us"); and one client network may make 20 such requests an hour, with a total ceiling of 100 per link. Showing a key counts too. With the option off, the page lists the keys and says "Keys come from the admin — message us if you need a new one."
 
 A person whose subscription is not active still sees their AmneziaVPN keys, and can rename and remove them; adding new ones is not possible.
+
+## Notifications in Telegram
+
+When the owner has set the bot of the notifications for people (a bot of its own, never the one the admin uses), a person can connect their own Telegram to it from the page. The block sits on the devices tab under the list. It is not on the page when no such bot is set, when **Devices on the page** is off (the block follows that switch and its limits) or in the owner's preview.
+
+- **Not connected**: a short warning, "Telegram will know you use this service", the button **Connect Telegram**, and an example of what the bot writes (the term is ending, the traffic is running out, the servers do not work).
+- **Connect Telegram** makes a link `t.me/<bot>?start=<code>`: one-time, valid for 15 minutes, one pending link per person (a new one replaces the old). The page shows the time left and **Open Telegram**; the person presses **Start** in the chat. While the page is open it asks the panel every few seconds, so it notices the chat and changes to "Connected" by itself. **Cancel** withdraws the link. A link that ran out says "Link expired" and offers a **New link**. The panel keeps only a hash of the code, and the page has the link only in memory: after a reload a pending link is not shown, and the person asks for a new one.
+- **Connected**: "Connected 2 of 3" and a row for each chat with its language, since when, the switch **Announcements** and **Disconnect**. The switch is the same as `/mute` in the chat and concerns the owner's announcements only; the notices about the term, the traffic and failures keep coming. `/stop` in the chat disconnects it. The commands are told on the page.
+- **How many chats**: 3 by default for a person; the owner changes it for everybody (1 to 10) or for one person. At the limit **Connect another one** is not shown, and a link made earlier is refused by the bot with a reason. A new chat is told to the person's other chats ("another Telegram was connected, if it was not you, disconnect it").
+- A change (a link, cancel, disconnect, the switch) counts against the same hourly limit as the other actions of the page (20 per client network, 100 per link); reading the block, which the page does while it waits for Telegram, does not. The page needs the page password like every call under the link.
+- The page learns the bot's username, the row id of each chat, its language, the date and whether announcements are on. It never gets the Telegram chat id or the bot's token. The audit log has `user_telegram_link_begin`, `user_telegram_link_cancel`, `user_telegram_unlink` and `user_telegram_mute` with the person's id.
+
+**Privacy.** Connecting a chat ties the person to a Telegram account: the panel keeps that link (the chat id is encrypted) and Telegram sees that this account talks to a bot of the service. The bot has a neutral name and neutral words, never sends a link and asks for nothing. Do not offer it to people for whom it matters that a Telegram account is tied to their use of the service, and do not push it: the page asks first, and the person chooses.
 
 ## DNS
 

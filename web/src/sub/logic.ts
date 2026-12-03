@@ -24,6 +24,7 @@ import type {
   Status,
   Theme,
   Qr,
+  TgInfo,
   TrustTunnelLink,
 } from "./types";
 
@@ -181,6 +182,19 @@ function dnsInfo(raw: unknown): DnsInfo | null {
   return { enabled: x.enabled === true, endpoint: str(x.endpoint), refresh_hours: num(x.refresh_hours) || 12, link: linkDns(x.link) };
 }
 
+/** What the notifications endpoint answers (subs/notify_tg.go); a link is kept only when it is a t.me one. */
+export function tgInfo(raw: unknown): TgInfo {
+  const x = rec(raw);
+  const url = str(x.url);
+  return {
+    bot: str(x.bot),
+    limit: num(x.limit),
+    chats: list(x.chats).flatMap((c) => (str(c.id) ? [{ id: str(c.id), lang: str(c.lang), muted: c.muted === true, linked_unix: num(c.linked_unix) }] : [])),
+    expires_in: Math.floor(num(x.expires_in)),
+    url: /^https:\/\/t\.me\//.test(url) ? url : "",
+  };
+}
+
 /** Turns whatever the server embedded into a complete MgData: a missing or malformed field gets a safe default. */
 export function normalize(raw: unknown): MgData {
   const r = rec(raw);
@@ -243,6 +257,7 @@ export function normalize(raw: unknown): MgData {
     ),
     servers: list(r.servers).map(serverEntry).filter((s) => s.country_code !== "" || s.label !== ""),
     dns: dnsInfo(r.dns),
+    tg_notify: r.tg_notify && typeof r.tg_notify === "object" && str(rec(r.tg_notify).endpoint) ? { endpoint: str(rec(r.tg_notify).endpoint) } : null,
     dns_presets: list(r.dns_presets).map(dnsPreset).filter((p) => p.id !== "" && p.name !== ""),
     user: {
       name: str(u.name),

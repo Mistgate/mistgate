@@ -8,7 +8,7 @@ import { dnsActions } from "./dns-actions";
 import { dict } from "./i18n";
 import { awgConfig, awgDevice, asPlatform, mainProfile, normalize, safeUrl } from "./logic";
 import { lockView, type LockState } from "./lock";
-import { newAmzState, newDnsState, type Actions, type Ctx, type State, type Tab } from "./state";
+import { newAmzState, newDnsState, newTgState, type Actions, type Ctx, type State, type Tab } from "./state";
 import { actions, plain, text } from "./test-kit";
 import { annKey, openTab, view } from "./view";
 
@@ -178,6 +178,7 @@ async function open(q: string) {
     returning: !q.includes("case=first"),
     amz: newAmzState(here || "other", mainProfile(d.amnezia?.profiles ?? []), here),
     dns: newDnsState(),
+    tg: newTgState(),
   };
   const a: Actions = { ...actions(), amz: amzActions({ data: d, st, render: () => {}, api, reveal: () => {}, focus: () => {} }), dns: dnsActions({ data: d, st, render: () => {}, api: dnsApi }) };
   devScene(params, d, st, a);

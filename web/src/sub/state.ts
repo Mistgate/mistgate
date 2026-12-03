@@ -1,5 +1,5 @@
 import type { Dict } from "./i18n";
-import type { AwgConfig, Lang, MgData, Platform, Theme } from "./types";
+import type { AwgConfig, Lang, MgData, Platform, TgInfo, Theme } from "./types";
 
 // What the page remembers while it is open, and what its parts may do. The data (MgData) is the server's; this is the person's.
 
@@ -83,6 +83,42 @@ export type DnsState = {
 
 export const newDnsState = (): DnsState => ({ open: null, pick: "", all: false, busy: "", error: null, skipped: [], done: {} });
 
+/** What the block "Notifications in Telegram" holds while the page is open (notify.ts, notify-actions.ts). */
+export type TgState = {
+  /** What the panel last said; null until it was read (the block is not drawn then, nor when the read failed). */
+  info: TgInfo | null;
+  /** The link of the wait: kept in memory only, the panel never says it twice. "" = no wait. */
+  url: string;
+  /** When the link ends, on this clock (ms); 0 = none. */
+  until: number;
+  /** The chats the person had when the link was made: a chat that is not among them is the one that was linked. */
+  before: string[];
+  /** How many minutes a link works, as the panel said it. */
+  ttl: number;
+  /** The wait ran out without a new chat: "Link expired". */
+  expired: boolean;
+  /** "link", "cancel", "unlink:<id>" or "mute:<id>" while a call is in flight; "" otherwise. */
+  busy: string;
+  /** The last failure, as the panel's code. */
+  error: { code: string; retryMin: number } | null;
+};
+
+export const newTgState = (): TgState => ({ info: null, url: "", until: 0, before: [], ttl: 15, expired: false, busy: "", error: null });
+
+export type TgActions = {
+  /** Reads the block (the page does it once when it opens). */
+  read(): void;
+  /** A new link (the pending one stops working) and the wait for Telegram. */
+  link(): void;
+  cancel(): void;
+  unlink(id: string): void;
+  /** The announcements of a chat: `muted` true = off. */
+  mute(id: string, muted: boolean): void;
+  /** What the timers of the wait call: one look at the panel, one second of the countdown. */
+  poll(): Promise<void>;
+  tick(): void;
+};
+
 export type AmzActions = {
   /** Opens (true) the "add a device" dialog, at `pane` or where the person's ways say (the choice, or the only way), or closes (false) whichever dialog is open. */
   add(open: boolean, pane?: AddPane): void;
@@ -146,6 +182,7 @@ export type State = {
   returning: boolean;
   amz: AmzState;
   dns: DnsState;
+  tg: TgState;
 };
 
 /** What every section of the page draws from: the data, the person's state, what it may do, the words, and the support link ("" = none). */
@@ -163,4 +200,5 @@ export type Actions = {
   mark(): void;
   amz: AmzActions;
   dns: DnsActions;
+  tg: TgActions;
 } & Tools;

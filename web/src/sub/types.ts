@@ -117,6 +117,16 @@ export type AwgDevice = {
   route: "" | "ru-direct";
   min_clients: MinClient[];
 };
+/** The notifications block (subs/notify_tg.go): where it talks to. null when there is no bot to link to, self-service is off or the page cannot write. */
+export type TgNotifyData = { endpoint: string };
+/** One chat of the person, by its row id (never the Telegram chat id). */
+export type TgChat = { id: string; lang: string; muted: boolean; linked_unix: number };
+/**
+ * What the endpoint answers: the bot ("" = none, the block goes away), the chat limit, the person's chats, the seconds the pending link
+ * still works (counted by the panel; 0 = none) and, for a new link only, the t.me address.
+ */
+export type TgInfo = { bot: string; limit: number; chats: TgChat[]; expires_in: number; url: string };
+
 /** An AmneziaWG profile a device can be added on; the page names it by its countries and exit, never by `name`. */
 export type AwgProfile = { id: string; name: string; version: string; egress: "direct" | "warp"; countries: string[] };
 export type AmneziaData = {
@@ -172,6 +182,7 @@ export type MgData = {
   servers: ServerEntry[];
   /** The DNS choice; null on an older panel (no DNS part on the page at all). */
   dns: DnsInfo | null;
+  tg_notify: TgNotifyData | null;
   dns_presets: DnsPreset[];
   user: {
     name: string;

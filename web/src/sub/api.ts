@@ -1,5 +1,5 @@
-import { awgConfig, awgDevice, linkDns, serverEntry } from "./logic";
-import type { AwgConfig, AwgDevice, LinkDns, ServerEntry } from "./types";
+import { awgConfig, awgDevice, linkDns, serverEntry, tgInfo } from "./logic";
+import type { AwgConfig, AwgDevice, LinkDns, ServerEntry, TgInfo } from "./types";
 
 // The self-service calls of the Amnezia section (subs/devices.go): POST, JSON in and out, under the subscription link.
 // The page only ever talks to its own origin (CSP connect-src 'self'): the address in the page data is reduced to its
@@ -89,3 +89,13 @@ export const setDns = async (url: string, body: { server: string; preset: string
     stale_devices: Array.isArray(j.stale_devices) ? j.stale_devices.filter((x): x is string => typeof x === "string") : [],
   };
 };
+
+/**
+ * The notifications block (subs/notify_tg.go), under the page's ".../telegram" address. Every call answers the block as it is now;
+ * the link comes with `tgLink` only.
+ */
+export const tgState = async (url: string): Promise<TgInfo> => tgInfo(await post(url, "", {}));
+export const tgLink = async (url: string): Promise<TgInfo> => tgInfo(await post(url, "/link", {}));
+export const tgCancel = async (url: string): Promise<TgInfo> => tgInfo(await post(url, "/cancel", {}));
+export const tgUnlink = async (url: string, chat: string): Promise<TgInfo> => tgInfo(await post(url, `/${encodeURIComponent(chat)}/unlink`, {}));
+export const tgMute = async (url: string, chat: string, muted: boolean): Promise<TgInfo> => tgInfo(await post(url, `/${encodeURIComponent(chat)}/mute`, { muted }));
