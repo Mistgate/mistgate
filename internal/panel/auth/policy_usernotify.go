@@ -17,5 +17,6 @@ const (
 	UserNotifyListChatsProcedure    = "/mistgate.usernotify.v1.UserNotifyService/ListUserTelegramChats"
 	UserNotifyUnlinkChatProcedure   = "/mistgate.usernotify.v1.UserNotifyService/UnlinkUserTelegramChat"
 	UserNotifySetChatMutedProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserTelegramChatMuted"
+	UserNotifyTestChatProcedure     = "/mistgate.usernotify.v1.UserNotifyService/TestUserTelegramChat"
 	UserNotifySetChatLimitProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserTelegramChatLimit"
 )

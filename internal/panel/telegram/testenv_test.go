@@ -22,8 +22,10 @@ import (
 const testToken = "123456789:AAFakeFakeFakeFakeFakeFakeFakeFake_x"
 
 type sentMsg struct {
-	Chat int64
-	Text string
+	Chat   int64
+	Text   string
+	Silent bool  // disable_notification
+	ID     int64 // the message_id the fake answered with
 }
 
 // fakeTG is a stand-in for api.telegram.org: it records what the panel sends and serves the updates a test queues.
@@ -44,6 +46,7 @@ type fakeTG struct {
 	botID            int64
 	webhooks         int
 	badToken         bool // every call answers 401
+	msgSeq           int64
 }
 
 type planned struct {
@@ -103,6 +106,7 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 			ChatID    int64  `json:"chat_id"`
 			Text      string `json:"text"`
 			ParseMode string `json:"parse_mode"`
+			Silent    bool   `json:"disable_notification"`
 		}
 		_ = json.Unmarshal(raw, &m)
 		f.mu.Lock()
@@ -129,9 +133,11 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.mu.Lock()
-		f.sent = append(f.sent, sentMsg{m.ChatID, m.Text})
+		f.msgSeq++
+		id := 1000 + f.msgSeq
+		f.sent = append(f.sent, sentMsg{Chat: m.ChatID, Text: m.Text, Silent: m.Silent, ID: id})
 		f.mu.Unlock()
-		f.reply(w, 200, map[string]any{"ok": true, "result": map[string]any{"message_id": 1}})
+		f.reply(w, 200, map[string]any{"ok": true, "result": map[string]any{"message_id": id}})
 	case "getUpdates":
 		var p struct {
 			Offset int64 `json:"offset"`

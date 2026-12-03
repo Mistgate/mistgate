@@ -19,6 +19,7 @@ func TestUserNotifyPolicyLiteralsAreTheGeneratedNames(t *testing.T) {
 		UserNotifyListChatsProcedure:    usernotifyv1connect.UserNotifyServiceListUserTelegramChatsProcedure,
 		UserNotifyUnlinkChatProcedure:   usernotifyv1connect.UserNotifyServiceUnlinkUserTelegramChatProcedure,
 		UserNotifySetChatMutedProcedure: usernotifyv1connect.UserNotifyServiceSetUserTelegramChatMutedProcedure,
+		UserNotifyTestChatProcedure:     usernotifyv1connect.UserNotifyServiceTestUserTelegramChatProcedure,
 		UserNotifySetChatLimitProcedure: usernotifyv1connect.UserNotifyServiceSetUserTelegramChatLimitProcedure,
 	} {
 		if literal != generated {
@@ -44,6 +45,7 @@ func TestUserNotifyServicePolicy(t *testing.T) {
 		{"ListUserTelegramChats", UserNotifyListChatsProcedure, true, true, true, false},
 		{"UnlinkUserTelegramChat", UserNotifyUnlinkChatProcedure, true, true, false, false},
 		{"SetUserTelegramChatMuted", UserNotifySetChatMutedProcedure, true, true, false, false},
+		{"TestUserTelegramChat", UserNotifyTestChatProcedure, true, true, false, false},
 		{"SetUserTelegramChatLimit", UserNotifySetChatLimitProcedure, true, false, false, false},
 	} {
 		if _, listed := procedureLevels[tc.path]; !listed {

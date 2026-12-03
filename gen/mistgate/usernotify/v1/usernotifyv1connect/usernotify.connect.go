@@ -57,6 +57,9 @@ const (
 	// UserNotifyServiceSetUserTelegramChatMutedProcedure is the fully-qualified name of the
 	// UserNotifyService's SetUserTelegramChatMuted RPC.
 	UserNotifyServiceSetUserTelegramChatMutedProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserTelegramChatMuted"
+	// UserNotifyServiceTestUserTelegramChatProcedure is the fully-qualified name of the
+	// UserNotifyService's TestUserTelegramChat RPC.
+	UserNotifyServiceTestUserTelegramChatProcedure = "/mistgate.usernotify.v1.UserNotifyService/TestUserTelegramChat"
 	// UserNotifyServiceSetUserTelegramChatLimitProcedure is the fully-qualified name of the
 	// UserNotifyService's SetUserTelegramChatLimit RPC.
 	UserNotifyServiceSetUserTelegramChatLimitProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserTelegramChatLimit"
@@ -80,6 +83,10 @@ type UserNotifyServiceClient interface {
 	UnlinkUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// Switches the announcements of one chat off or on.
 	SetUserTelegramChatMuted(context.Context, *connect.Request[v1.SetChatMutedRequest]) (*connect.Response[v1.Empty], error)
+	// Sends the fixed test message to one chat at once (not through the outbox), in the language of the chat, and answers when
+	// Telegram took it. A chat that blocked the bot is forgotten. FAILED_PRECONDITION: "telegram_blocked", "telegram_unauthorized",
+	// "user_bot_not_configured". UNAVAILABLE: "telegram_unreachable". RESOURCE_EXHAUSTED: "telegram_test_too_soon" (one in 10 s).
+	TestUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// The chat limit: of everybody (user_id empty) or of one person, 1 to 10; 0 returns to the default. Owner only.
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
 }
@@ -143,6 +150,12 @@ func NewUserNotifyServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(userNotifyServiceMethods.ByName("SetUserTelegramChatMuted")),
 			connect.WithClientOptions(opts...),
 		),
+		testUserTelegramChat: connect.NewClient[v1.ChatRef, v1.Empty](
+			httpClient,
+			baseURL+UserNotifyServiceTestUserTelegramChatProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("TestUserTelegramChat")),
+			connect.WithClientOptions(opts...),
+		),
 		setUserTelegramChatLimit: connect.NewClient[v1.SetChatLimitRequest, v1.Empty](
 			httpClient,
 			baseURL+UserNotifyServiceSetUserTelegramChatLimitProcedure,
@@ -162,6 +175,7 @@ type userNotifyServiceClient struct {
 	listUserTelegramChats    *connect.Client[v1.UserRef, v1.ListUserTelegramChatsResponse]
 	unlinkUserTelegramChat   *connect.Client[v1.ChatRef, v1.Empty]
 	setUserTelegramChatMuted *connect.Client[v1.SetChatMutedRequest, v1.Empty]
+	testUserTelegramChat     *connect.Client[v1.ChatRef, v1.Empty]
 	setUserTelegramChatLimit *connect.Client[v1.SetChatLimitRequest, v1.Empty]
 }
 
@@ -205,6 +219,11 @@ func (c *userNotifyServiceClient) SetUserTelegramChatMuted(ctx context.Context, 
 	return c.setUserTelegramChatMuted.CallUnary(ctx, req)
 }
 
+// TestUserTelegramChat calls mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat.
+func (c *userNotifyServiceClient) TestUserTelegramChat(ctx context.Context, req *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error) {
+	return c.testUserTelegramChat.CallUnary(ctx, req)
+}
+
 // SetUserTelegramChatLimit calls mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit.
 func (c *userNotifyServiceClient) SetUserTelegramChatLimit(ctx context.Context, req *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error) {
 	return c.setUserTelegramChatLimit.CallUnary(ctx, req)
@@ -229,6 +248,10 @@ type UserNotifyServiceHandler interface {
 	UnlinkUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// Switches the announcements of one chat off or on.
 	SetUserTelegramChatMuted(context.Context, *connect.Request[v1.SetChatMutedRequest]) (*connect.Response[v1.Empty], error)
+	// Sends the fixed test message to one chat at once (not through the outbox), in the language of the chat, and answers when
+	// Telegram took it. A chat that blocked the bot is forgotten. FAILED_PRECONDITION: "telegram_blocked", "telegram_unauthorized",
+	// "user_bot_not_configured". UNAVAILABLE: "telegram_unreachable". RESOURCE_EXHAUSTED: "telegram_test_too_soon" (one in 10 s).
+	TestUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// The chat limit: of everybody (user_id empty) or of one person, 1 to 10; 0 returns to the default. Owner only.
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
 }
@@ -288,6 +311,12 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 		connect.WithSchema(userNotifyServiceMethods.ByName("SetUserTelegramChatMuted")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userNotifyServiceTestUserTelegramChatHandler := connect.NewUnaryHandler(
+		UserNotifyServiceTestUserTelegramChatProcedure,
+		svc.TestUserTelegramChat,
+		connect.WithSchema(userNotifyServiceMethods.ByName("TestUserTelegramChat")),
+		connect.WithHandlerOptions(opts...),
+	)
 	userNotifyServiceSetUserTelegramChatLimitHandler := connect.NewUnaryHandler(
 		UserNotifyServiceSetUserTelegramChatLimitProcedure,
 		svc.SetUserTelegramChatLimit,
@@ -312,6 +341,8 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 			userNotifyServiceUnlinkUserTelegramChatHandler.ServeHTTP(w, r)
 		case UserNotifyServiceSetUserTelegramChatMutedProcedure:
 			userNotifyServiceSetUserTelegramChatMutedHandler.ServeHTTP(w, r)
+		case UserNotifyServiceTestUserTelegramChatProcedure:
+			userNotifyServiceTestUserTelegramChatHandler.ServeHTTP(w, r)
 		case UserNotifyServiceSetUserTelegramChatLimitProcedure:
 			userNotifyServiceSetUserTelegramChatLimitHandler.ServeHTTP(w, r)
 		default:
@@ -353,6 +384,10 @@ func (UnimplementedUserNotifyServiceHandler) UnlinkUserTelegramChat(context.Cont
 
 func (UnimplementedUserNotifyServiceHandler) SetUserTelegramChatMuted(context.Context, *connect.Request[v1.SetChatMutedRequest]) (*connect.Response[v1.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) TestUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat is not implemented"))
 }
 
 func (UnimplementedUserNotifyServiceHandler) SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error) {

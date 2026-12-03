@@ -326,3 +326,79 @@ func (s *Service) SetUserChatLimit(ctx context.Context, user string, n int) erro
 	s.auditCtx(ctx, a, "user_telegram_chat_limit", map[string]any{"user_id": user, "limit": n})
 	return nil
 }
+
+// TestUserChat sends the fixed test message to one chat of a person at once, outside the outbox, in the language of the chat. It
+// answers nil when Telegram took it. A chat that blocked the bot is forgotten, and the answer says so ("telegram_blocked"); a
+// refused token is "telegram_unauthorized" and shows on the card of the bot; any other failure is "telegram_unreachable".
+func (s *Service) TestUserChat(ctx context.Context, user, chat string) error {
+	a, err := auth.SignedInSession(ctx)
+	if err != nil {
+		return err
+	}
+	chats, err := s.st.UserTelegramChats(ctx, user)
+	if err != nil {
+		s.log.Error("telegram: list people's chats", "code", "user_telegram_chat_list_failed", "err", err)
+		return errInternal
+	}
+	var c store.UserTelegramChat
+	for _, ch := range chats {
+		if ch.ID == chat {
+			c = ch
+		}
+	}
+	if c.ID == "" {
+		return fail(connect.CodeNotFound, "chat_not_found")
+	}
+	b, err := s.st.UserTelegramBot(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(connect.CodeFailedPrecondition, "user_bot_not_configured")
+	}
+	if err != nil {
+		s.log.Error("telegram: read people's bot", "code", "user_telegram_bot_read_failed", "err", err)
+		return errInternal
+	}
+	tok, ok := s.userToken(b)
+	if !ok {
+		return errInternal
+	}
+	id, err := s.openChatID(c)
+	if err != nil {
+		s.log.Error("telegram: open people's chat", "code", "user_telegram_chat_open_failed", "err", err)
+		return errInternal
+	}
+	s.mu.Lock()
+	tooSoon := s.now().Sub(s.lastTest[c.ID]) < testEvery
+	if !tooSoon {
+		s.lastTest[c.ID] = s.now()
+	}
+	s.mu.Unlock()
+	if tooSoon {
+		return fail(connect.CodeResourceExhausted, "telegram_test_too_soon")
+	}
+	panelLang, _ := s.panel(ctx)
+	sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := s.uapi.sendMessage(sctx, tok, id, userTest.in(userLang(c.Lang, string(panelLang)))); err != nil {
+		var ae *apiError
+		switch {
+		case errors.As(err, &ae) && ae.chatGone():
+			if _, err := s.st.UnlinkUserTelegramChatByMAC(ctx, c.ChatMAC); err != nil {
+				s.log.Warn("telegram: unlink people's chat", "code", "user_telegram_unlink_failed", "err", err)
+			}
+			s.auditCtx(ctx, a, "user_telegram_test", map[string]any{"user_id": user, "result": "blocked"})
+			return fail(connect.CodeFailedPrecondition, "telegram_blocked")
+		case errCode(err) == "unauthorized":
+			if _, err := s.st.SetUserTelegramBotSendState(ctx, "unauthorized", time.Time{}); err != nil {
+				s.log.Warn("telegram: save people's bot send state", "code", "user_telegram_state_store_failed", "err", err)
+			}
+			return fail(connect.CodeFailedPrecondition, "telegram_unauthorized")
+		}
+		s.log.Warn("telegram: people's chat test", "code", errCode(err))
+		return fail(connect.CodeUnavailable, "telegram_unreachable")
+	}
+	if _, err := s.st.SetUserTelegramBotSendState(ctx, "", s.now()); err != nil {
+		s.log.Warn("telegram: save people's bot send state", "code", "user_telegram_state_store_failed", "err", err)
+	}
+	s.auditCtx(ctx, a, "user_telegram_test", map[string]any{"user_id": user, "result": "ok"})
+	return nil
+}
