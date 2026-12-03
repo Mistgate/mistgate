@@ -28,7 +28,7 @@ var edgeTickJobs = map[string]string{
 	"cheburcheck": "one due cheburcheck source and node per tick; off means no site request",
 	"bsbord":      "one previewed, capped mobile reachability request when a round is due; off means no site request",
 	"provision":   "wakes the Provisioner every tick while an install is queued, running or being cancelled",
-	"telegram":    "polls pending chat codes (the admins' bot, and the bot of the people while a link code of a person is waiting), checks the release and agent watcher every fifth tick, delivers queued messages, and sends the notices to people (one read while none is due)",
+	"telegram":    "polls pending chat codes (the admins' bot, and the bot of the people while a link code of a person is waiting), checks the release and agent watcher every fifth tick, delivers queued messages, makes the status notices to people (one read while no person has a chat) and sends them (one read while none is due)",
 	"updates":     "advances the edge node rollout and scheduled update state machines",
 	"proposals":   "carries out the panel's accepted proposals (one read while none applies; the round lease is taken only when one does)",
 }
@@ -143,7 +143,11 @@ func (p *Panel) EdgeTick(ctx context.Context, now time.Time) error {
 			p.Telegram.FlushNow(ctx)
 			return nil
 		})
-		// The people's bot: a bounded pass over the notices that are due, after the owner's messages. With none due it is one read.
+		// The people's bot: the status notices (term, quota) are made first, then a bounded pass sends what is due, after the owner's
+		// messages. With no chat of a person the first is one read; with none due the second is one read.
+		run("telegram user status", func(ctx context.Context) error {
+			return p.Telegram.ProduceUserStatus(ctx)
+		})
 		run("telegram user notices", func(ctx context.Context) error {
 			return p.Telegram.SendUserNotices(ctx)
 		})
