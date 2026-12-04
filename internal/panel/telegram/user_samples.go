@@ -63,7 +63,7 @@ func userNoticeSamples(lang string) []userNoticeSample {
 		{"expiry_soon", expirySoonText, ends},
 		{"expired", expiredText, ends},
 		{"quota_warn", quotaWarnText, quota},
-		{"quota_over", quotaOverText, quota},
+		{"quota_over", quotaOverText, userParams{"quota": float64(100 << 30), "used": float64(100 << 30), "reset": access.ResetMonth, "period": float64(day(1))}},
 		{"restored", restoredText, nil},
 		{"link_rotated", linkRotatedText, nil},
 		{"device_removed", deviceRemovedText, gone},
