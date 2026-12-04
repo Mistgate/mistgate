@@ -235,6 +235,50 @@ func userDraftProof(t *testing.T, st *Store) {
 			t.Fatal(err)
 		}
 	}
+	userDraftInformedProof(t, st, row)
+}
+
+// userDraftInformedProof: the people of an incident draft whose row is a soft incident are counted apart (Informed, a part of
+// Pending), and the sample of the card is never the soft row, whichever is the oldest.
+func userDraftInformedProof(t *testing.T, st *Store, row func(id, user, kind, draft string, created time.Time)) {
+	ctx := context.Background()
+	at := time.Unix(1_800_100_000, 0).UTC()
+	soft := func(id, user, kind, draft string, approval string) {
+		t.Helper()
+		ok, err := st.EnqueueUserNotice(ctx, UserNotice{ID: id, UserID: user, Kind: kind, Dedupe: "d-" + id, ParamsJSON: UserIncidentSoftParams, Channels: UserNoticeTelegram,
+			CreatedAt: at.Add(-time.Hour), DueAt: at, DraftID: draft, Approval: approval})
+		if err != nil || !ok {
+			t.Fatalf("enqueue %s: %v %v", id, ok, err)
+		}
+	}
+	soft("s1", "usr_b", "incident_all_down", "dr_soft", UserNoticeApprovalPending) // the oldest row of the draft is a soft one
+	soft("s2", "usr_c", "incident_all_down", "dr_soft", UserNoticeApprovalPending)
+	row("h1", "usr_a", "incident_all_down", "dr_soft", at)
+	soft("s3", "usr_a", "incident_all_down", "dr_softonly", UserNoticeApprovalPending)
+	soft("s4", "usr_b", "expiry_soon", "dr_notincident", UserNoticeApprovalPending) // only the incident kind has soft rows
+	if err := st.GroupUserDrafts(ctx, at, at); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]struct {
+		pending, informed int
+		sample            string
+	}{
+		"dr_soft":        {3, 2, `{"k":"h1"}`},
+		"dr_softonly":    {1, 1, `{}`},
+		"dr_notincident": {1, 0, `{}`},
+	} {
+		d, err := st.UserDraft(ctx, id)
+		if err != nil || d.Pending != want.pending || d.Informed != want.informed || d.Sample != want.sample {
+			t.Fatalf("%s = %+v %v, want %+v", id, d, err, want)
+		}
+	}
+	// a decided row is no longer waiting, so it is not counted as informed either
+	if _, err := st.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved' WHERE id = 's1'`); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.UserDraft(ctx, "dr_soft"); err != nil || d.Pending != 2 || d.Informed != 1 || d.Approved != 1 {
+		t.Fatalf("after one is approved: %+v %v", d, err)
+	}
 }
 
 func noticeDraftOf(t *testing.T, st *Store, id string) string {

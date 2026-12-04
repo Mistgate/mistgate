@@ -26,6 +26,21 @@ func freshIncident(ctx context.Context, s *Service, n store.UserNotice) (bool, e
 	return s.st.UserIncidentOpen(ctx, n.IncidentID, n.UserID)
 }
 
+// incidentSoft is the notice to a person who is not hit but whose group or fleet is (store.UserIncidentSoftParams). It is the same
+// for every one of them: the owner's own text and "Изменить текст" reach only the people hit.
+var incidentSoft = userText{
+	ru: "Возможны перебои с доступом. Уже чиним, напишем, когда заработает",
+	en: "Access may be interrupted. We are fixing it and will write when it works again",
+	zh: "访问可能会出现中断。我们正在修复，恢复后会通知您",
+	tr: "Erişimde kesintiler olabilir. Düzeltiyoruz, çalışınca yazacağız",
+	fa: "ممکن است در دسترسی وقفه پیش بیاید. در حال رفع آن هستیم و وقتی کار کرد خبر می‌دهیم",
+}
+
+// isSoftIncident says whether a notice is the soft incident: it gets no words of the owner's and goes out silently.
+func isSoftIncident(n store.UserNotice) bool {
+	return n.Kind == userKindIncident && parseUserParams(n.ParamsJSON)["soft"] != nil
+}
+
 // incidentText is the alert, or for a row with "edit" the line that replaces it. The alert is the owner's own text when the sender
 // put one in params (incident_own), else the template. The templates 2 and 3 of the settings are not worded yet: they read as 1.
 func incidentText(lang string, p userParams) string {
@@ -38,6 +53,9 @@ func incidentText(lang string, p userParams) string {
 			tr: "Erişim " + at + " itibarıyla geri geldi. Cihazınız kendiliğinden bağlanmadıysa yeniden bağlayın",
 			fa: "دسترسی ساعت " + at + " برگشت. اگر دستگاه خودش وصل نشد، آن را دوباره وصل کنید",
 		}.in(lang)
+	}
+	if p["soft"] != nil { // the person is not hit, their group or fleet is: no words of the owner's, and no word of "problems"
+		return incidentSoft.in(lang)
 	}
 	if own := p.str("incident_own"); own != "" {
 		return own

@@ -110,22 +110,26 @@ type UserDraft struct {
 	People    int       // how many people the closed card told about
 	// Pending, Approved and Expired count people by the state of their rows; a draft with none of them was dismissed.
 	Pending, Approved, Expired int
-	Text                       string // the owner's own text of the rows, "" while there is none
-	Sample                     string // params_json of the first row: the text of the card is rendered from it
+	// Informed is how many of the Pending people hold a soft incident (UserIncidentSoftParams): they were not hit, their group or
+	// fleet was. The people hit are Pending - Informed.
+	Informed int
+	Text     string // the owner's own text of the rows, "" while there is none
+	Sample   string // params_json of the first row that is not a soft incident: the text of the card is rendered from it
 }
 
 const userDraftSelect = `SELECT d.id, d.kind, d.created_at, d.shown_at, d.decided_at, d.msgs, d.outcome, d.people,
 	COUNT(DISTINCT CASE WHEN n.approval = 'pending' THEN n.user_id END),
+	COUNT(DISTINCT CASE WHEN n.approval = 'pending' AND n.kind = 'incident_all_down' AND n.params_json = '` + UserIncidentSoftParams + `' THEN n.user_id END),
 	COUNT(DISTINCT CASE WHEN n.approval = 'approved' THEN n.user_id END),
 	COUNT(DISTINCT CASE WHEN n.approval = 'expired' THEN n.user_id END),
 	COALESCE((SELECT p.approval_text FROM user_notice p WHERE p.draft_id = d.id AND p.approval_text <> '' ORDER BY p.created_at, p.id LIMIT 1), ''),
-	COALESCE((SELECT p.params_json FROM user_notice p WHERE p.draft_id = d.id ORDER BY p.created_at, p.id LIMIT 1), '{}')
+	COALESCE((SELECT p.params_json FROM user_notice p WHERE p.draft_id = d.id AND p.params_json <> '` + UserIncidentSoftParams + `' ORDER BY p.created_at, p.id LIMIT 1), '{}')
 	FROM user_draft d LEFT JOIN user_notice n ON n.draft_id = d.id `
 
 func scanUserDraft(row rowScanner) (UserDraft, error) {
 	var d UserDraft
 	var created, shown, decided int64
-	err := row.Scan(&d.ID, &d.Kind, &created, &shown, &decided, &d.Msgs, &d.Outcome, &d.People, &d.Pending, &d.Approved, &d.Expired, &d.Text, &d.Sample)
+	err := row.Scan(&d.ID, &d.Kind, &created, &shown, &decided, &d.Msgs, &d.Outcome, &d.People, &d.Pending, &d.Informed, &d.Approved, &d.Expired, &d.Text, &d.Sample)
 	d.CreatedAt, d.ShownAt, d.DecidedAt = fromUnix(created), unixTime(shown), unixTime(decided)
 	return d, err
 }

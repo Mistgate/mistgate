@@ -222,7 +222,13 @@ func parseDraftMsgs(raw string) map[string]int64 {
 // burns while it is open, or how it ended). The label of a device is dropped from the example: it often holds a person's name, and
 // the card names nobody.
 func (s *Service) draftText(ctx context.Context, lang string, d store.UserDraft, people int, last string) string {
-	text := "<b>" + draftHead.in(lang) + ": " + escapeUserText(draftLabel(d.Kind, lang)) + "</b>\n" + draftPeople.in(lang) + ": " + strconv.Itoa(people)
+	text := "<b>" + draftHead.in(lang) + ": " + escapeUserText(draftLabel(d.Kind, lang)) + "</b>\n"
+	hit := people - d.Informed // the soft incident (not hit, warned) is told apart from the people hit only while it waits
+	if d.Informed > 0 {
+		text += draftAffected.in(lang) + ": " + strconv.Itoa(hit) + "\n" + draftInformed.in(lang) + ": " + strconv.Itoa(d.Informed)
+	} else {
+		text += draftPeople.in(lang) + ": " + strconv.Itoa(people)
+	}
 	sample := d.Text
 	if sample == "" && d.Kind == userKindIncident { // what the sender will say: the owner's own words of the incident, else the template
 		global, _ := s.st.UserNotifySettings(ctx)
@@ -235,8 +241,11 @@ func (s *Service) draftText(ctx context.Context, lang string, d store.UserDraft,
 			sample = k.text(lang, p)
 		}
 	}
-	if sample != "" {
+	if sample != "" && (d.Informed == 0 || hit > 0) { // a draft of the warned only has no text of the owner's to show
 		text += "\n\n" + draftExample.in(lang) + "\n" + escapeUserText(sample)
+	}
+	if d.Informed > 0 {
+		text += "\n\n" + draftOthers.in(lang) + "\n" + escapeUserText(incidentText(lang, userParams{"soft": 1}))
 	}
 	return text + "\n\n" + last
 }
@@ -582,6 +591,11 @@ var (
 		ru: "Черновик уведомления", en: "Notification draft", zh: "通知草稿", tr: "Bildirim taslağı", fa: "پیش‌نویس اعلان",
 	}
 	draftPeople = userText{ru: "Людей", en: "People", zh: "人数", tr: "Kişi", fa: "تعداد افراد"}
+	// draftAffected, draftInformed and draftOthers: the card of an incident with soft rows (store.UserDraft.Informed) counts the people
+	// hit and the people warned apart, and shows the second text under "to the others"
+	draftAffected = userText{ru: "Затронуты", en: "Affected", zh: "受影响", tr: "Etkilenen", fa: "تحت تأثیر"}
+	draftInformed = userText{ru: "Предупреждены", en: "Informed", zh: "已提醒", tr: "Bilgilendirilen", fa: "مطلع‌شده"}
+	draftOthers   = userText{ru: "Остальным:", en: "To the others:", zh: "其他人：", tr: "Diğerlerine:", fa: "به بقیه:"}
 	// draftExample: what follows is how one of them reads it (the others differ in dates and numbers)
 	draftExample = userText{ru: "Пример текста:", en: "Text example:", zh: "文本示例：", tr: "Metin örneği:", fa: "نمونهٔ متن:"}
 	draftBurns   = userText{
