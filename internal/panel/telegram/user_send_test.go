@@ -303,8 +303,8 @@ func TestUserSendLeavesAppOnlyNoticesAlone(t *testing.T) {
 		t.Errorf("both: %+v", st)
 	}
 	pulled, err := e.st.UserAppNotices(context.Background(), "usr_a", e.clk.now())
-	if err != nil || len(pulled) != 2 {
-		t.Errorf("the app pulls %d notices, %v; want both", len(pulled), err)
+	if err != nil || len(pulled) != 0 {
+		t.Errorf("the app pulls %d notices, %v; status notices are excluded", len(pulled), err)
 	}
 }
 

@@ -4,9 +4,9 @@ import (
 	"context"
 	"maps"
 	"strconv"
-	"strings"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/userapp"
 )
 
 // What the bot of the people says. Neutral words (access, device, service), no link and no question: the bot never sends a link
@@ -17,21 +17,7 @@ var userLanguages = map[string]bool{"ru": true, "en": true, "zh": true, "tr": tr
 
 // userLang picks the language of a chat from Telegram's language_code ("ru", "pt-BR", "zh-hans" ...): the part before the dash when
 // the panel speaks it, else fallback (the panel's language).
-func userLang(code, fallback string) string {
-	for i := 0; i < len(code); i++ {
-		if code[i] == '-' || code[i] == '_' {
-			code = code[:i]
-			break
-		}
-	}
-	if code = strings.ToLower(code); userLanguages[code] {
-		return code
-	}
-	if userLanguages[fallback] {
-		return fallback
-	}
-	return "en"
-}
+func userLang(code, fallback string) string { return userapp.Lang(code, fallback) }
 
 // userText is one message in the five languages; the language of a chat that is none of them gets English.
 type userText struct{ ru, en, zh, tr, fa string }

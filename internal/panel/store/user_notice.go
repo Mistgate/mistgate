@@ -292,6 +292,8 @@ func (s *Store) ExpireUserNoticeApprovals(ctx context.Context, now time.Time, tt
 func (s *Store) UserAppNotices(ctx context.Context, user string, now time.Time) ([]UserNotice, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT `+userNoticeColumns+` FROM user_notice
 		WHERE user_id = ? AND (channels & 2) <> 0 AND approval IN ('', 'approved') AND due_at <= ? AND created_at >= ? AND result <> 'skipped_stale'
+		AND kind IN ('broadcast', 'incident_all_down', 'incident_primary_down', 'torrent')
+		AND (NOT json_valid(params_json) OR json_extract(params_json, '$.edit') IS NULL)
 		ORDER BY created_at DESC, id DESC LIMIT 20`, user, unix(now), unix(now.Add(-7*24*time.Hour)))
 	if err != nil {
 		return nil, err
@@ -306,6 +308,60 @@ func (s *Store) UserAppNotices(ctx context.Context, user string, now time.Time) 
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+// UserIncidentsResolved is when each of the incidents (by id) ended; an incident still open, or unknown, is not in the map.
+func (s *Store) UserIncidentsResolved(ctx context.Context, ids []string) (map[string]int64, error) {
+	out := map[string]int64{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.R.QueryContext(ctx, `SELECT id, resolved_at FROM user_incident WHERE resolved_at > 0 AND id IN (SELECT value FROM json_each(?))`, accJSON(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			return nil, err
+		}
+		out[id] = at
+	}
+	return out, rows.Err()
+}
+
+// MarkUserNoticesTaken records each delivery once. The trigger increments the count only for inserted pairs.
+// The device and notices must belong to the same person. Existing receipts are read before writing.
+func (s *Store) MarkUserNoticesTaken(ctx context.Context, user, device string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	var missing int
+	if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM user_notice n
+		JOIN device d ON d.id = ? AND d.user_id = n.user_id AND d.revoked_at IS NULL
+		WHERE n.user_id = ? AND n.id IN (SELECT value FROM json_each(?))
+		AND NOT EXISTS (SELECT 1 FROM user_notice_taken t WHERE t.notice_id = n.id AND t.device_id = d.id)`, device, user, accJSON(ids)).Scan(&missing); err != nil {
+		return err
+	}
+	if missing == 0 {
+		return nil
+	}
+	_, err := s.W.ExecContext(ctx, `INSERT OR IGNORE INTO user_notice_taken (notice_id, device_id)
+		SELECT n.id, d.id FROM user_notice n JOIN device d ON d.id = ? AND d.user_id = n.user_id AND d.revoked_at IS NULL
+		WHERE n.user_id = ? AND n.id IN (SELECT value FROM json_each(?))`, device, user, accJSON(ids))
+	return err
+}
+
+// SetDeviceAppNotify records the switch of the app on a device ("on" or "off"). A device that holds the value already is not written
+// (the statement matches no row), and the caller, which read the device with it, does not ask.
+func (s *Store) SetDeviceAppNotify(ctx context.Context, user, device, value string) error {
+	if value != "on" && value != "off" {
+		return errors.New("store: invalid app notification preference")
+	}
+	_, err := s.W.ExecContext(ctx, `UPDATE device SET app_notify = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND app_notify <> ?`, value, device, user, value)
+	return err
 }
 
 // UserNoticeLogEntry is a row of the journal as an admin may see it: what was decided and what came of it, never the parameters

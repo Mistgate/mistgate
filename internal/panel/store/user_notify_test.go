@@ -687,6 +687,7 @@ func TestUserAppNotices(t *testing.T) {
 	now := userNotifyNow
 	add := func(id, user string, edit func(*UserNotice)) {
 		n := testNotice(id, user)
+		n.Kind = "broadcast"
 		edit(&n)
 		enqueue(t, s, n)
 	}
@@ -987,3 +988,31 @@ func TestUserTelegramBotSendState(t *testing.T) {
 }
 
 func TestUserNoticeWeekCountsSQLite(t *testing.T) { userNoticeWeekProof(t, openTemp(t)) }
+
+func TestAppNoticeReceiptsAndPreference(t *testing.T) {
+	ctx := context.Background()
+	s := openUserNotify(t, "usr_u", "usr_v")
+	execT(t, s, `INSERT INTO device (id, user_id, first_seen_at, last_seen_at, created_at) VALUES ('dev_u', 'usr_u', 1, 1, 1)`)
+	n := testNotice("event", "usr_u")
+	n.Kind = "broadcast"
+	enqueue(t, s, n)
+	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.MarkUserNoticesTaken(ctx, "usr_u", "dev_u", []string{"event"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := noticeRow(t, s, "event"); n.AppTakenCount != 1 {
+		t.Fatalf("receipt count = %d, want 1", n.AppTakenCount)
+	}
+	execT(t, s, `DELETE FROM device WHERE id = 'dev_u'`)
+	var count int
+	if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM user_notice_taken`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("device cascade: %d, %v", count, err)
+	}
+}
