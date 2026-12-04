@@ -172,7 +172,7 @@ func (s *Store) UserDraft(ctx context.Context, id string) (UserDraft, error) {
 // A draft that has waited ttl decides nothing (0 rows): what the deadline does (burn, or send) is what stands, whenever it is run.
 func (s *Store) DecideUserDraft(ctx context.Context, id, approval string, now time.Time, ttl time.Duration) (int64, error) {
 	before := unix(now.Add(-ttl))
-	return s.decideUserNotices(ctx, approval, "", now, `draft_id = ? AND NOT (`+overdueAge+`)`, id, before, before)
+	return s.decideUserNotices(ctx, approval, "", true, now, `draft_id = ? AND NOT (`+overdueAge+`)`, id, before, before)
 }
 
 // MarkUserDraftDecided notes when a decided card first could not be closed.

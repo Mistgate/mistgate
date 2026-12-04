@@ -295,6 +295,12 @@
   },
   {
     "type": "index",
+    "name": "health_alert_node",
+    "tbl_name": "health_alert",
+    "sql": "CREATE INDEX health_alert_node ON health_alert (node_id, kind, resolved_at)"
+  },
+  {
+    "type": "index",
     "name": "health_alert_resolved",
     "tbl_name": "health_alert",
     "sql": "CREATE INDEX health_alert_resolved ON health_alert (resolved_at) WHERE resolved_at \u003e 0"
@@ -640,6 +646,12 @@
     "name": "user_incident_open",
     "tbl_name": "user_incident",
     "sql": "CREATE UNIQUE INDEX user_incident_open ON user_incident (user_id) WHERE resolved_at = 0"
+  },
+  {
+    "type": "index",
+    "name": "user_incident_resolved",
+    "tbl_name": "user_incident",
+    "sql": "CREATE INDEX user_incident_resolved ON user_incident (resolved_at) WHERE resolved_at \u003e 0"
   },
   {
     "type": "index",
@@ -1365,7 +1377,7 @@
     "type": "table",
     "name": "user_incident",
     "tbl_name": "user_incident",
-    "sql": "CREATE TABLE user_incident ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, opened_at INTEGER NOT NULL, resolved_at INTEGER NOT NULL DEFAULT 0, -- 0 = still open nodes_json TEXT NOT NULL, -- ids of the nodes that went down notice_id TEXT -- the notice that carries the incident message; NULL until it exists ) STRICT"
+    "sql": "CREATE TABLE user_incident ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, opened_at INTEGER NOT NULL, resolved_at INTEGER NOT NULL DEFAULT 0, -- 0 = still open nodes_json TEXT NOT NULL, -- ids of the nodes that went down notice_id TEXT -- the notice that carries the incident message; NULL until it exists , closed_by TEXT NOT NULL DEFAULT '' CHECK (closed_by IN ('', 'recovered', 'inactive', 'retired', 'silent'))) STRICT"
   },
   {
     "type": "table",
