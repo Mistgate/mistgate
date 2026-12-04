@@ -135,7 +135,9 @@ func userIncidentProof(t *testing.T, st *Store) {
 	}
 	exec(`UPDATE user_notice SET tg_message_refs='{"x":1}' WHERE result='' AND kind='incident_all_down'`)
 	exec(`UPDATE health_alert SET resolved_at=? WHERE id='alert_b'`, n+2)
-	if _, b, c := run(now.Add(2*time.Second), kind, zero); b != 2 || c != 0 {
+	// The two new incidents close (zero recover); their originals are unsent, so no edit row. The one row made is the first incident
+	// of the person who was switched off and on again: its edit waited for the nodes to be up (the nodes were down again until now).
+	if _, b, c := run(now.Add(2*time.Second), kind, zero); b != 2 || c != 1 {
 		t.Fatal("zero recover or unsent edit", b, c)
 	}
 	userIncidentServersProof(t, st)
@@ -213,9 +215,9 @@ func userIncidentServersProof(t *testing.T, st *Store) {
 	}
 	kind := UserNoticeKindSettings{Mode: "auto", Channels: 1}
 	set := ResolveUserIncidentSettings(nil)
-	open := func() string {
+	open := func(at time.Time, set UserIncidentSettings) string {
 		t.Helper()
-		if _, _, _, err := st.ProduceUserIncidents(ctx, now, 100, kind, set); err != nil {
+		if _, _, _, err := st.ProduceUserIncidents(ctx, at, 100, kind, set); err != nil {
 			t.Fatal(err)
 		}
 		rows, err := st.R.QueryContext(ctx, `SELECT user_id FROM user_incident WHERE user_id LIKE 'usr_s%' AND resolved_at = 0 ORDER BY user_id`)
@@ -234,13 +236,45 @@ func userIncidentServersProof(t *testing.T, st *Store) {
 		return strings.Join(got, " ")
 	}
 	const want = "s1 s2 s3 s4 s5 s6"
-	if got := open(); got != want {
+	if got := open(now, set); got != want {
 		t.Fatalf("incidents of the people whose servers are down = %q, want %q", got, want)
+	}
+	edits := func() (c int) {
+		t.Helper()
+		if err := st.R.QueryRowContext(ctx, `SELECT count(*) FROM user_notice WHERE dedupe LIKE 'incident_all_down:%:resolved' AND user_id LIKE 'usr_s%'`).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c
 	}
 	// A retired node is no proof of recovery: sx2 leaves long ago, sx is still down, so nobody's incident closes.
 	exec(`UPDATE node SET state = 'retired' WHERE id = 'nod_sx2'`)
 	exec(`UPDATE health_alert SET resolved_at = ?, resolution = 'node_retired' WHERE id = 'alert_sx2'`, n-9000)
-	if got := open(); got != want {
+	if got := open(now, set); got != want {
 		t.Fatalf("incidents after a node retired = %q, want %q", got, want)
+	}
+	// An alert that ended as superseded (the panel is blind) is not the node coming back, however long ago it ended.
+	later := now.Add(1000 * time.Second)
+	exec(`UPDATE health_alert SET resolved_at = ?, resolution = 'superseded' WHERE id = 'alert_sx'`, n+100)
+	if got := open(later, set); got != want {
+		t.Fatalf("incidents after a superseded alert = %q, want %q", got, want)
+	}
+	exec(`UPDATE user_notice SET approval='', done_at=?, result='sent', tg_message_refs='{"x":1}' WHERE kind='incident_all_down' AND user_id LIKE 'usr_s%'`, n)
+	// The alert ending for real is: everyone's incident closes, and each person gets the edit row.
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,resolved_at,resolution,created_at) VALUES ('alert_sx_b','no_traffic',3,'nod_sx','t',?,?,?,'cleared',1)`, n+110, n+110, n+200)
+	if got := open(later, set); got != "" || edits() != 6 {
+		t.Fatalf("incidents after the node returned = %q, edit rows = %d", got, edits())
+	}
+	// The node is down again and then leaves the fleet: the incidents close without a word.
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_sx_c','node_down',3,'nod_sx','t',?,?,1)`, n+1100, n+1100)
+	noCooldown := set
+	noCooldown.Cooldown = 0
+	if got := open(now.Add(2000*time.Second), noCooldown); got != want {
+		t.Fatalf("incidents of the second outage = %q, want %q", got, want)
+	}
+	exec(`UPDATE user_notice SET approval='', done_at=?, result='sent', tg_message_refs='{"x":1}' WHERE kind='incident_all_down' AND user_id LIKE 'usr_s%' AND result = ''`, n+2000)
+	exec(`UPDATE node SET state = 'retired' WHERE id = 'nod_sx'`)
+	exec(`UPDATE health_alert SET resolved_at = ?, resolution = 'node_retired' WHERE id = 'alert_sx_c'`, n+2050)
+	if got := open(now.Add(2100*time.Second), noCooldown); got != "" || edits() != 6 {
+		t.Fatalf("incidents of a fleet that left = %q, edit rows = %d (want none open and 6, the first outage's)", got, edits())
 	}
 }
