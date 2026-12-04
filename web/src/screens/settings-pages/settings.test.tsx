@@ -159,11 +159,11 @@ const coded = (code: string, c = Code.InvalidArgument) => new ConnectError(code,
 
 describe("Settings: the frame", () => {
   const tabs = () => [...document.querySelectorAll<HTMLElement>("[role=tab]")];
-  it("says what the page is for and lists the eight tabs in the board's order, the open one chosen", async () => {
+  it("says what the page is for and lists the nine tabs in the board's order, the open one chosen", async () => {
     await mount(<SettingsLayout />);
     expect(document.querySelector("h1")?.textContent).toBe("Settings");
     expect(document.querySelector(".sb-h p")?.textContent).toBe(en["sx.sum"]);
-    expect(tabs().map((a) => a.textContent)).toEqual(["Interface", "System", "Security", "Sessions", "Audit", "Admins", "Domains", "Backups"]);
+    expect(tabs().map((a) => a.textContent)).toEqual(["Interface", "System", "Security", "Sessions", "Audit", "Admins", "People notifications", "Domains", "Backups"]);
     expect(tabs().find((a) => a.getAttribute("aria-selected") === "true")?.textContent).toBe("Interface");
     expect(document.querySelector("[role=tabpanel]")?.textContent).toContain("the page of the tab");
   });

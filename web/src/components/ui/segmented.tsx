@@ -33,6 +33,8 @@ type Props<V extends string> = {
   className?: string;
   /** Long labels wrap onto two lines instead of pushing the control wider than its box (a phone). */
   wrap?: boolean;
+  /** Read-only: the choice shows, a click does nothing (an admin who may only look). */
+  disabled?: boolean;
 };
 
 export function Segmented<V extends string>({ value, onValueChange, options, variant = "inset", className, wrap, ...rest }: Props<V>) {
@@ -57,7 +59,7 @@ export function Segmented<V extends string>({ value, onValueChange, options, var
           key={o.value}
           value={o.value}
           title={o.title}
-          className={cx("inline-flex cursor-pointer items-center justify-center", wrap ? "py-1 text-center leading-tight" : "whitespace-nowrap", look.item)}
+          className={cx("inline-flex cursor-pointer items-center justify-center data-disabled:cursor-default", wrap ? "py-1 text-center leading-tight" : "whitespace-nowrap", look.item)}
         >
           {o.label}
         </Radio.Root>

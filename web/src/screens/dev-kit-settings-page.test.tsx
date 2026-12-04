@@ -63,7 +63,7 @@ describe("the scenes of Settings", () => {
   it.each(scenes.map((s) => [s.id, s] as const))("%s draws", async (_id, s) => {
     await draw(addressOf(s));
     expect(document.querySelector("h1")?.textContent).toBeTruthy();
-    expect(document.querySelectorAll("[role=tab]")).toHaveLength(8);
+    expect(document.querySelectorAll("[role=tab]")).toHaveLength(9);
     expect(body()).not.toContain("undefined");
     expect(body()).not.toMatch(/\b(sx|settings|set|obs|pres)\.[a-z]/);
     if (s.state === "load") expect(document.querySelector("[aria-busy=true]")).not.toBeNull();

@@ -37,6 +37,7 @@ import { OwnProbeService } from "@/gen/mistgate/ownprobe/v1/own_probe_pb";
 import { ProbeService } from "@/gen/mistgate/probe/v1/probe_pb";
 import { TasksService } from "@/gen/mistgate/tasks/v1/tasks_pb";
 import { WarpReachService } from "@/gen/mistgate/warpreach/v1/warpreach_pb";
+import { UserNotifyService } from "@/gen/mistgate/usernotify/v1/usernotify_pb";
 import type { MessageKey } from "@/i18n/en";
 import { versionInterceptor } from "./stale";
 import type { QrBits } from "./qr-path";
@@ -101,6 +102,8 @@ export const tasks = createClient(TasksService, transport);
 export const warpReach = createClient(WarpReachService, transport);
 // CheckRelay and switching a relay on wait for probes and for the entry to install the forward (up to ~40 s): no deadline here either.
 export const relays = createClient(RelayService, transport);
+// The people's bot and what it tells people (a package of its own: only the admin API and the VPS panel serve it).
+export const userNotify = createClient(UserNotifyService, transport);
 
 export type RecoveryLoginResult = {
   adminDisplayName: string;
