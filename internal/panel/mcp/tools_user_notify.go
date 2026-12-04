@@ -45,6 +45,7 @@ func userNotifyTools() []toolDef {
 					return nil, err
 				}
 				d, i := draftsView(kinds.GetDrafts()), incidentsView(kinds.GetIncidents())
+				i.Own, i.Scope = clean(i.Own, 300), clean(i.Scope, 10)
 				v := &UserNotifySettingsV{Kinds: []noticeKindV{}, Drafts: &d, Incidents: &i}
 				for _, k := range kinds.GetKinds() {
 					v.Kinds = append(v.Kinds, noticeKindView(k))
@@ -129,8 +130,9 @@ func draftsView(d *usernotifyv1.UserDraftSettings) noticeDraftsV {
 	return noticeDraftsV{int(d.GetTtlMin()), d.GetAutoSend()}
 }
 
+// incidentsView keeps the raw text: a plan merges over it and writes it back, so only the copy that is shown is cleaned.
 func incidentsView(i *usernotifyv1.UserIncidentSettings) noticeIncidentsV {
-	return noticeIncidentsV{int(i.GetOpenAfterMin()), int(i.GetRecoverMin()), int(i.GetCooldownMin()), int(i.GetTemplate()), clean(i.GetOwn(), 300), clean(i.GetScope(), 10)}
+	return noticeIncidentsV{int(i.GetOpenAfterMin()), int(i.GetRecoverMin()), int(i.GetCooldownMin()), int(i.GetTemplate()), i.GetOwn(), i.GetScope()}
 }
 
 func (d noticeDraftsV) store() store.UserDraftSettings {

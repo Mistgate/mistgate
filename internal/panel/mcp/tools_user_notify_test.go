@@ -495,3 +495,24 @@ func TestUserNotifyDraftsAndIncidentsPlanAndApply(t *testing.T) {
 		t.Fatalf("a stale plan wrote something: %v", e.w.notify.global)
 	}
 }
+
+// A plan that changes one field writes the others back as they are stored: an own text with a line break is not cleaned on the way.
+func TestUserNotifyPlanKeepsStoredOwnText(t *testing.T) {
+	e := newTestEnv(t)
+	own := "first line\nsecond  line\t"
+	raw, _ := json.Marshal(map[string]any{"open_after_min": 10, "own": own})
+	e.w.notify.global = map[string]string{store.UserIncidentsSettingKey: string(raw)}
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	plan := planOf(t, s, "user_notify_settings_set", map[string]any{"incidents": map[string]any{"cooldown_min": 0}})
+	for _, f := range plan.Facts {
+		if strings.Contains(f.Value, "own ") {
+			t.Errorf("the card shows a change of the own text: %s", f.Value)
+		}
+	}
+	approvePlan(t, e, plan)
+	applyOf(t, s, "user_notify_settings_set", plan.ConfirmToken)
+	if got := store.ResolveUserIncidentSettings(e.w.notify.global); got.Own != own || got.Cooldown != 0 {
+		t.Fatalf("after the apply: own %q cooldown %v", got.Own, got.Cooldown)
+	}
+}
