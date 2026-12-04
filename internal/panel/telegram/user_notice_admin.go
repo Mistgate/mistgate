@@ -59,6 +59,18 @@ func (s *Service) UserNoticeSettings(ctx context.Context) ([]store.UserNoticeKin
 	return store.UserNoticeKindViews(global), nil
 }
 
+// UserNoticeGlobalSettings reads the effective settings and their stored values.
+func (s *Service) UserNoticeGlobalSettings(ctx context.Context) (map[string]string, error) {
+	if _, err := noticeActor(ctx); err != nil {
+		return nil, err
+	}
+	global, err := s.st.UserNotifySettings(ctx)
+	if err != nil {
+		return nil, s.noticeFailed("read notice settings", "user_notice_settings_read_failed", err)
+	}
+	return global, nil
+}
+
 func noticeKindView(global map[string]string, kind string) store.UserNoticeKindView {
 	for _, v := range store.UserNoticeKindViews(global) {
 		if v.Kind == kind {
@@ -142,12 +154,12 @@ func (s *Service) UserNoticeOff(ctx context.Context, user string) (off []string,
 }
 
 // ApplyUserNoticeChanges carries out an approved plan: every change or none (plan_stale when a setting is no longer what the plan saw).
-func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.UserNoticeChange, person *store.UserNoticeOffChange) error {
+func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.UserNoticeChange, person *store.UserNoticeOffChange, settings ...store.UserNoticeSettingsChange) error {
 	a, err := noticeOwner(ctx)
 	if err != nil {
 		return err
 	}
-	if len(kinds) == 0 && person == nil {
+	if len(kinds) == 0 && person == nil && (len(settings) == 0 || settings[0].Drafts == nil && settings[0].Incidents == nil) {
 		return fail(connect.CodeInvalidArgument, "nothing_to_change")
 	}
 	if person != nil {
@@ -155,7 +167,7 @@ func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.User
 			return err
 		}
 	}
-	err = s.st.ApplyUserNoticeChanges(ctx, kinds, person)
+	err = s.st.ApplyUserNoticeChanges(ctx, kinds, person, settings...)
 	var bad store.UserNoticeValueError
 	switch {
 	case errors.As(err, &bad):
@@ -174,6 +186,9 @@ func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.User
 	params := map[string]any{"kinds": names}
 	if person != nil {
 		params["user_id"], params["off"] = person.UserID, person.Off
+	}
+	if len(settings) == 1 {
+		params["drafts"], params["incidents"] = settings[0].Drafts != nil, settings[0].Incidents != nil
 	}
 	s.auditCtx(ctx, a, "user_notice_changes_apply", params)
 	return nil

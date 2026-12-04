@@ -314,3 +314,43 @@ func TestApplyUserNoticeChanges(t *testing.T) {
 		t.Errorf("%d audit rows", n)
 	}
 }
+
+// The drafts' and incidents' settings: read as effective values with the stored text, written whole by the owner's plan, a bad value
+// is InvalidArgument naming the field, a stale one FailedPrecondition, and a helper may neither read nor write them.
+func TestUserNoticeDraftsAndIncidentsSettings(t *testing.T) {
+	e := newUserEnv(t)
+	owner := e.ctxAs(e.addAdmin("adm_o", "Owner", store.RoleOwner))
+	helper := e.ctxAs(e.addAdmin("adm_h", "Helper", store.RoleHelper))
+
+	drafts := &store.UserDraftSettings{TTL: 20 * time.Minute, AutoSend: true}
+	incidents := &store.UserIncidentSettings{OpenAfter: 2 * time.Minute, Recover: time.Minute, Cooldown: time.Hour, Template: 2, Own: "hello", Scope: "all"}
+	if err := e.svc.ApplyUserNoticeChanges(helper, nil, nil, store.UserNoticeSettingsChange{Drafts: drafts}); connectCode(err) != connect.CodePermissionDenied {
+		t.Errorf("a helper writes: %v", err)
+	}
+	for name, bad := range map[string]store.UserNoticeSettingsChange{
+		"ttl_min_invalid":  {Drafts: &store.UserDraftSettings{TTL: 1441 * time.Minute}},
+		"scope_invalid":    {Incidents: &store.UserIncidentSettings{OpenAfter: time.Minute, Template: 1, Scope: "nobody"}},
+		"own_invalid":      {Incidents: &store.UserIncidentSettings{OpenAfter: time.Minute, Template: 1, Scope: "all", Own: "t.me/x"}},
+		"template_invalid": {Incidents: &store.UserIncidentSettings{OpenAfter: time.Minute, Template: 4, Scope: "all"}},
+	} {
+		if err := e.svc.ApplyUserNoticeChanges(owner, nil, nil, bad); connectCode(err) != connect.CodeInvalidArgument || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := e.svc.ApplyUserNoticeChanges(owner, nil, nil, store.UserNoticeSettingsChange{Drafts: drafts, DraftsWas: `{"ttl_min":5}`}); connectCode(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "plan_stale") {
+		t.Errorf("a stale plan: %v", err)
+	}
+	if global, _ := e.svc.UserNoticeGlobalSettings(owner); len(global) != 0 {
+		t.Fatalf("a refused apply wrote: %v", global)
+	}
+	if err := e.svc.ApplyUserNoticeChanges(owner, nil, nil, store.UserNoticeSettingsChange{Drafts: drafts, Incidents: incidents}); err != nil {
+		t.Fatal(err)
+	}
+	global, err := e.svc.UserNoticeGlobalSettings(owner)
+	if err != nil || store.ResolveUserDraftSettings(global) != *drafts || store.ResolveUserIncidentSettings(global) != *incidents {
+		t.Fatalf("stored: %v %v", global, err)
+	}
+	if n := strings.Count(strings.Join(e.auditActions(), "\n"), "user_notice_changes_apply"); n != 1 {
+		t.Errorf("%d audit rows", n)
+	}
+}

@@ -493,9 +493,16 @@ type UserNoticeOffChange struct {
 	Was    string
 }
 
+// UserNoticeSettingsChange is a complete setting and the stored value the plan saw.
+type UserNoticeSettingsChange struct {
+	Drafts                  *UserDraftSettings
+	Incidents               *UserIncidentSettings
+	DraftsWas, IncidentsWas string
+}
+
 // ApplyUserNoticeChanges writes the changes of a plan in one batch: all of them, or ErrUserNoticeStale and nothing when any
 // setting differs from its Was. A value that makes no sense is refused (ErrUserNoticeKind, UserNoticeValueError) before anything runs.
-func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeChange, person *UserNoticeOffChange) error {
+func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeChange, person *UserNoticeOffChange, settings ...UserNoticeSettingsChange) error {
 	var guards, writes []Stmt
 	seen := map[string]bool{}
 	for _, c := range kinds {
@@ -530,6 +537,39 @@ func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeCh
 			b, _ := json.Marshal(off)
 			writes = append(writes, Stmt{Query: `INSERT INTO user_notify_override (user_id, key, value_json) SELECT id, ?, ? FROM user WHERE id = ?
 				ON CONFLICT(user_id, key) DO UPDATE SET value_json = excluded.value_json`, Args: []any{UserNoticeOffKey, string(b), person.UserID}})
+		}
+	}
+	if len(settings) > 1 {
+		return UserNoticeValueError{"settings_twice"}
+	}
+	if len(settings) == 1 {
+		v := settings[0]
+		if v.Drafts != nil {
+			if err := ValidUserDraftSettings(*v.Drafts); err != nil {
+				return err
+			}
+			b, _ := json.Marshal(struct {
+				TTLMin   int  `json:"ttl_min"`
+				AutoSend bool `json:"auto_send"`
+			}{int(v.Drafts.TTL / time.Minute), v.Drafts.AutoSend})
+			g, w := noticeKindStmts(UserDraftsSettingKey, v.DraftsWas, string(b))
+			guards, writes = append(guards, g), append(writes, w)
+		}
+		if v.Incidents != nil {
+			if err := ValidUserIncidentSettings(*v.Incidents); err != nil {
+				return err
+			}
+			i := v.Incidents
+			b, _ := json.Marshal(struct {
+				Open     int    `json:"open_after_min"`
+				Recover  int    `json:"recover_min"`
+				Cooldown int    `json:"cooldown_min"`
+				Template int    `json:"template"`
+				Own      string `json:"own"`
+				Scope    string `json:"scope"`
+			}{int(i.OpenAfter / time.Minute), int(i.Recover / time.Minute), int(i.Cooldown / time.Minute), i.Template, i.Own, i.Scope})
+			g, w := noticeKindStmts(UserIncidentsSettingKey, v.IncidentsWas, string(b))
+			guards, writes = append(guards, g), append(writes, w)
 		}
 	}
 	if len(writes) == 0 {

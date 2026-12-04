@@ -48,6 +48,14 @@ func ResolveUserDraftSettings(global map[string]string) UserDraftSettings {
 	return out
 }
 
+// ValidUserDraftSettings checks the values before writing and names the invalid field.
+func ValidUserDraftSettings(v UserDraftSettings) error {
+	if v.TTL < time.Minute || v.TTL > 1440*time.Minute || v.TTL%time.Minute != 0 {
+		return UserNoticeValueError{"ttl_min_invalid"}
+	}
+	return nil
+}
+
 // UserDraftWork says in one read whether a draft waits for an answer (a pending row) or a card is still open: nothing else in the
 // drafts' pass has anything to do when both are false.
 func (s *Store) UserDraftWork(ctx context.Context) (pending, open bool, err error) {

@@ -17,23 +17,25 @@ type UserIncidentSettings struct {
 	OpenAfter, Recover, Cooldown time.Duration
 	Template                     int
 	Own                          string
+	Scope                        string // Stored here; the detector still notifies only affected people.
 }
 
 func ResolveUserIncidentSettings(global map[string]string) UserIncidentSettings {
-	out := UserIncidentSettings{OpenAfter: DefaultUserIncidentThreshold, Recover: DefaultUserIncidentMinimumDuration, Cooldown: DefaultUserIncidentCooldown, Template: 1}
+	out := UserIncidentSettings{OpenAfter: DefaultUserIncidentThreshold, Recover: DefaultUserIncidentMinimumDuration, Cooldown: DefaultUserIncidentCooldown, Template: 1, Scope: "affected"}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal([]byte(global[UserIncidentsSettingKey]), &fields) != nil {
 		return out
 	}
 	var v struct {
 		Open, Recover, Cooldown, Template *int
-		Own                               *string
+		Own, Scope                        *string
 	}
 	_ = json.Unmarshal(fields["open_after_min"], &v.Open)
 	_ = json.Unmarshal(fields["recover_min"], &v.Recover)
 	_ = json.Unmarshal(fields["cooldown_min"], &v.Cooldown)
 	_ = json.Unmarshal(fields["template"], &v.Template)
 	_ = json.Unmarshal(fields["own"], &v.Own)
+	_ = json.Unmarshal(fields["scope"], &v.Scope)
 	if v.Open != nil && *v.Open >= 1 && *v.Open <= 240 {
 		out.OpenAfter = time.Duration(*v.Open) * time.Minute
 	}
@@ -46,20 +48,56 @@ func ResolveUserIncidentSettings(global map[string]string) UserIncidentSettings 
 	if v.Template != nil && *v.Template >= 1 && *v.Template <= 3 {
 		out.Template = *v.Template
 	}
-	if v.Own != nil && utf8.RuneCountInString(*v.Own) <= 300 {
-		lower := strings.ToLower(*v.Own)
-		valid := true
-		for _, link := range []string{"http://", "https://", "www.", "t.me/", "tg://"} {
-			if strings.Contains(lower, link) {
-				valid = false
-				break
-			}
-		}
-		if valid {
-			out.Own = *v.Own
-		}
+	if v.Own != nil && validIncidentOwn(*v.Own) {
+		out.Own = *v.Own
+	}
+	if v.Scope != nil && validIncidentScope(*v.Scope) {
+		out.Scope = *v.Scope
 	}
 	return out
+}
+
+func validIncidentOwn(own string) bool {
+	if utf8.RuneCountInString(own) > 300 {
+		return false
+	}
+	lower := strings.ToLower(own)
+	for _, link := range []string{"http://", "https://", "www.", "t.me/", "tg://"} {
+		if strings.Contains(lower, link) {
+			return false
+		}
+	}
+	return true
+}
+
+func validIncidentScope(scope string) bool {
+	return scope == "affected" || scope == "group" || scope == "all"
+}
+
+// ValidUserIncidentSettings checks the values before writing and names the invalid field.
+func ValidUserIncidentSettings(v UserIncidentSettings) error {
+	for _, f := range []struct {
+		name            string
+		value, min, max time.Duration
+	}{
+		{"open_after_min", v.OpenAfter, time.Minute, 240 * time.Minute},
+		{"recover_min", v.Recover, 0, 60 * time.Minute},
+		{"cooldown_min", v.Cooldown, 0, 1440 * time.Minute},
+	} {
+		if f.value < f.min || f.value > f.max || f.value%time.Minute != 0 {
+			return UserNoticeValueError{f.name + "_invalid"}
+		}
+	}
+	if v.Template < 1 || v.Template > 3 {
+		return UserNoticeValueError{"template_invalid"}
+	}
+	if !validIncidentOwn(v.Own) {
+		return UserNoticeValueError{"own_invalid"}
+	}
+	if !validIncidentScope(v.Scope) {
+		return UserNoticeValueError{"scope_invalid"}
+	}
+	return nil
 }
 
 // UserIncidentWork is the early exit of the tick, one read: a person with a chat and a node that is down may get an incident, and

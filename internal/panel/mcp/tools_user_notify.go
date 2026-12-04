@@ -4,9 +4,11 @@ package mcp
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -42,7 +44,9 @@ func userNotifyTools() []toolDef {
 				if err != nil {
 					return nil, err
 				}
-				v := &UserNotifySettingsV{Kinds: []noticeKindV{}}
+				d, i := draftsView(kinds.GetDrafts()), incidentsView(kinds.GetIncidents())
+				i.Own, i.Scope = clean(i.Own, 300), clean(i.Scope, 10)
+				v := &UserNotifySettingsV{Kinds: []noticeKindV{}, Drafts: &d, Incidents: &i}
 				for _, k := range kinds.GetKinds() {
 					v.Kinds = append(v.Kinds, noticeKindView(k))
 				}
@@ -101,8 +105,50 @@ type userNotifyLogArg struct {
 
 // UserNotifySettingsV is the user_notify_settings_get result.
 type UserNotifySettingsV struct {
-	Kinds  []noticeKindV  `json:"kinds"`
-	Person *noticePersonV `json:"person,omitempty"`
+	Drafts    *noticeDraftsV    `json:"drafts"`
+	Incidents *noticeIncidentsV `json:"incidents"`
+	Kinds     []noticeKindV     `json:"kinds"`
+	Person    *noticePersonV    `json:"person,omitempty"`
+}
+
+// noticeDraftsV and noticeIncidentsV are the effective settings of the drafts and of the incident notices (also what a plan keeps).
+type noticeDraftsV struct {
+	TTLMin   int  `json:"ttl_min"`
+	AutoSend bool `json:"auto_send"`
+}
+
+type noticeIncidentsV struct {
+	OpenAfterMin int    `json:"open_after_min"`
+	RecoverMin   int    `json:"recover_min"`
+	CooldownMin  int    `json:"cooldown_min"`
+	Template     int    `json:"template"`
+	Own          string `json:"own"`
+	Scope        string `json:"scope"`
+}
+
+func draftsView(d *usernotifyv1.UserDraftSettings) noticeDraftsV {
+	return noticeDraftsV{int(d.GetTtlMin()), d.GetAutoSend()}
+}
+
+// incidentsView keeps the raw text: a plan merges over it and writes it back, so only the copy that is shown is cleaned.
+func incidentsView(i *usernotifyv1.UserIncidentSettings) noticeIncidentsV {
+	return noticeIncidentsV{int(i.GetOpenAfterMin()), int(i.GetRecoverMin()), int(i.GetCooldownMin()), int(i.GetTemplate()), i.GetOwn(), i.GetScope()}
+}
+
+func (d noticeDraftsV) store() store.UserDraftSettings {
+	return store.UserDraftSettings{TTL: time.Duration(d.TTLMin) * time.Minute, AutoSend: d.AutoSend}
+}
+
+func (i noticeIncidentsV) store() store.UserIncidentSettings {
+	return store.UserIncidentSettings{OpenAfter: time.Duration(i.OpenAfterMin) * time.Minute, Recover: time.Duration(i.RecoverMin) * time.Minute,
+		Cooldown: time.Duration(i.CooldownMin) * time.Minute, Template: i.Template, Own: i.Own, Scope: i.Scope}
+}
+
+// settingDiff adds "name was -> now" to out when the value changes.
+func settingDiff[T comparable](out *[]string, name string, was, now T) {
+	if was != now {
+		*out = append(*out, fmt.Sprintf("%s %v -> %v", name, was, now))
+	}
 }
 
 type noticePersonV struct {
@@ -211,10 +257,25 @@ type noticePersonArg struct {
 	Off    []string `json:"off" jsonschema:"the complete list of kinds switched off for this person alone (kind names as above); an empty list returns the person to the global settings"`
 }
 
+type noticeDraftArg struct {
+	TTLMin   *int  `json:"ttl_min,omitempty" jsonschema:"minutes a draft waits for the owner: 1 to 1440"`
+	AutoSend *bool `json:"auto_send,omitempty" jsonschema:"true: the draft goes out by itself when the time is up; false: it is dropped"`
+}
+type noticeIncidentArg struct {
+	OpenAfterMin *int    `json:"open_after_min,omitempty" jsonschema:"minutes every server must be down before an incident opens: 1 to 240"`
+	RecoverMin   *int    `json:"recover_min,omitempty" jsonschema:"minutes a server must work again before the incident closes: 0 to 60"`
+	CooldownMin  *int    `json:"cooldown_min,omitempty" jsonschema:"minutes before the same person may get another incident: 0 to 1440"`
+	Template     *int    `json:"template,omitempty" jsonschema:"built-in message variant: 1 to 3"`
+	Own          *string `json:"own,omitempty" jsonschema:"own wording added to the message, empty for none; at most 300 characters, no links"`
+	Scope        *string `json:"scope,omitempty" jsonschema:"who is told: affected = only people whose servers are all down; group = also everyone in their groups; all = everyone with a linked chat"`
+}
+
 type userNotifySetArgs struct {
 	ReasonField
-	Kinds  []noticeKindArg  `json:"kinds,omitempty" jsonschema:"the kinds to change, each once; give only the fields to change"`
-	Person *noticePersonArg `json:"person,omitempty" jsonschema:"the kinds switched off for one person; replaces that person's list"`
+	Drafts    *noticeDraftArg    `json:"drafts,omitempty" jsonschema:"how long a draft waits for the owner and what happens at the end; only the fields to change"`
+	Incidents *noticeIncidentArg `json:"incidents,omitempty" jsonschema:"when an incident opens and closes, the text and who is told; only the fields to change"`
+	Kinds     []noticeKindArg    `json:"kinds,omitempty" jsonschema:"the kinds to change, each once; give only the fields to change"`
+	Person    *noticePersonArg   `json:"person,omitempty" jsonschema:"the kinds switched off for one person; replaces that person's list"`
 }
 
 // noticeChannelMask is the bit mask of channel words; an empty list is 0 (not changed).
@@ -349,10 +410,11 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 		usernotifyv1connect.UserNotifyServiceApplyUserNoticeChangesProcedure, adminv1connect.UserServiceGetUserProcedure),
 	desc: "Change what the panel tells people: per kind of notice its mode (off, ask, auto), sound, channels (telegram, app) and, for three kinds, days (expiry_soon), percent (quota_warn) " +
 		"or device_name (device_removed); reset: true returns a kind to the defaults. person switches kinds off for one person alone (the complete list). " +
+		"drafts (ttl_min, auto_send) and incidents (open_after_min, recover_min, cooldown_min, template, own, scope) are merged over the current values; give only the fields to change. " +
 		"Give only the fields to change; read the current ones with user_notify_settings_get. A value out of range is refused. The plan shows each change as before -> after and needs the owner's approval in the admin panel.",
 	plan: func(c *call, a userNotifySetArgs) (*planned, error) {
-		if len(a.Kinds) == 0 && a.Person == nil {
-			return nil, errors.New("give kinds, person or both")
+		if len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil {
+			return nil, errors.New("give kinds, person, drafts or incidents")
 		}
 		if len(a.Kinds) > 13 {
 			return nil, errors.New("kinds: at most 13, each once")
@@ -417,6 +479,66 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			}
 		}
 		stored := userNotifyStored{Kinds: changed}
+		if a.Drafts != nil {
+			was := draftsView(cur.GetDrafts())
+			d, in := was, a.Drafts
+			if in.TTLMin != nil && (*in.TTLMin < -1 || *in.TTLMin > 1<<20) {
+				return nil, errors.New("drafts: ttl_min out of range")
+			}
+			if in.TTLMin != nil {
+				d.TTLMin = *in.TTLMin
+			}
+			if in.AutoSend != nil {
+				d.AutoSend = *in.AutoSend
+			}
+			if err := store.ValidUserDraftSettings(d.store()); err != nil {
+				return nil, errors.New("drafts: " + err.Error())
+			}
+			var diff []string
+			settingDiff(&diff, "ttl_min", was.TTLMin, d.TTLMin)
+			settingDiff(&diff, "auto_send", was.AutoSend, d.AutoSend)
+			if len(diff) > 0 {
+				facts = append(facts, Fact{Key: "drafts", Value: strings.Join(diff, "; ")})
+				stored.Drafts = &noticeDraftsStored{d, cur.GetDrafts().GetStoredJson()}
+			}
+		}
+		if a.Incidents != nil {
+			was := incidentsView(cur.GetIncidents())
+			v, in := was, a.Incidents
+			for _, f := range []struct {
+				name string
+				src  *int
+				dst  *int
+			}{{"open_after_min", in.OpenAfterMin, &v.OpenAfterMin}, {"recover_min", in.RecoverMin, &v.RecoverMin}, {"cooldown_min", in.CooldownMin, &v.CooldownMin}, {"template", in.Template, &v.Template}} {
+				if f.src == nil {
+					continue
+				}
+				if *f.src < -1 || *f.src > 1<<20 {
+					return nil, errors.New("incidents: " + f.name + " out of range")
+				}
+				*f.dst = *f.src
+			}
+			if in.Own != nil {
+				v.Own = *in.Own
+			}
+			if in.Scope != nil {
+				v.Scope = *in.Scope
+			}
+			if err := store.ValidUserIncidentSettings(v.store()); err != nil {
+				return nil, errors.New("incidents: " + err.Error())
+			}
+			var diff []string
+			settingDiff(&diff, "open_after_min", was.OpenAfterMin, v.OpenAfterMin)
+			settingDiff(&diff, "recover_min", was.RecoverMin, v.RecoverMin)
+			settingDiff(&diff, "cooldown_min", was.CooldownMin, v.CooldownMin)
+			settingDiff(&diff, "template", was.Template, v.Template)
+			settingDiff(&diff, "own", was.Own, v.Own)
+			settingDiff(&diff, "scope", was.Scope, v.Scope)
+			if len(diff) > 0 {
+				facts = append(facts, Fact{Key: "incidents", Value: strings.Join(diff, "; "), Untrusted: true})
+				stored.Incidents = &noticeIncidentsStored{v, cur.GetIncidents().GetStoredJson()}
+			}
+		}
 		if a.Person != nil {
 			p := a.Person
 			if err := validID("person.user_id", p.UserID); err != nil {
@@ -451,16 +573,23 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			shown = append(shown, k.Kind)
 		}
 		return &planned{Summary: "Change what the panel tells people: the settings of some kinds of notice, or the kinds switched off for one person. The owner must approve this change.",
-			Facts: facts, Danger: []string{dangerUserNotices}, Params: stored, AuditParams: map[string]any{"kinds": shown, "person": stored.Person != nil}}, nil
+			Facts: facts, Danger: []string{dangerUserNotices}, Params: stored, AuditParams: map[string]any{"kinds": shown, "person": stored.Person != nil, "drafts": stored.Drafts != nil, "incidents": stored.Incidents != nil}}, nil
 	},
 	// The apply writes exactly what the card showed (the stored plan holds only the fields that differ) and only if the settings are
 	// still what the plan saw: the panel checks every stored value and writes all the changes in one batch, or none.
 	applyStored: func(c *call, pl Plan) (done, error) {
 		var a userNotifyStored
-		if err := strictJSON([]byte(pl.ParamsJSON), &a); err != nil || len(a.Kinds) == 0 && a.Person == nil {
+		if err := strictJSON([]byte(pl.ParamsJSON), &a); err != nil || len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil {
 			return done{}, failure("plan_unreadable", "the stored plan is unreadable: make a new plan")
 		}
 		req := &usernotifyv1.ApplyUserNoticeChangesRequest{}
+		if d := a.Drafts; d != nil {
+			req.Drafts = &usernotifyv1.UserDraftSettingsChange{Value: &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTLMin), AutoSend: d.AutoSend}, StoredJson: d.Was}
+		}
+		if i := a.Incidents; i != nil {
+			req.Incidents = &usernotifyv1.UserIncidentSettingsChange{StoredJson: i.Was, Value: &usernotifyv1.UserIncidentSettings{OpenAfterMin: int32(i.OpenAfterMin),
+				RecoverMin: int32(i.RecoverMin), CooldownMin: int32(i.CooldownMin), Template: int32(i.Template), Own: i.Own, Scope: i.Scope}}
+		}
 		for _, k := range a.Kinds {
 			mask, _ := noticeChannelMask(k.Channels)
 			patch := &usernotifyv1.SetUserNoticeKindRequest{Kind: k.Kind, Mode: k.Mode, Loud: k.Loud, Channels: int32(mask), Percent: int32(k.Percent), DeviceName: k.DeviceName}
@@ -482,6 +611,12 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 		if a.Person != nil {
 			text += " and one person's switched-off kinds"
 		}
+		if a.Drafts != nil {
+			text += "; the drafts"
+		}
+		if a.Incidents != nil {
+			text += "; the incident notices"
+		}
 		return doneWith("user_notify_settings_changed", text+".", "kinds", strconv.Itoa(len(a.Kinds)), "person", strconv.FormatBool(a.Person != nil)), nil
 	},
 }
@@ -489,8 +624,21 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 // userNotifyStored is what a plan keeps: only the fields that change, and for each kind and person the setting as it was stored when
 // the plan was made ("" for none), which the apply checks.
 type userNotifyStored struct {
-	Kinds  []noticeKindStored  `json:"kinds,omitempty"`
-	Person *noticePersonStored `json:"person,omitempty"`
+	Drafts    *noticeDraftsStored    `json:"drafts,omitempty"`
+	Incidents *noticeIncidentsStored `json:"incidents,omitempty"`
+	Kinds     []noticeKindStored     `json:"kinds,omitempty"`
+	Person    *noticePersonStored    `json:"person,omitempty"`
+}
+
+// The drafts and incidents are kept whole (the plan merged them over the current values), with the stored value it saw.
+type noticeDraftsStored struct {
+	noticeDraftsV
+	Was string `json:"was"`
+}
+
+type noticeIncidentsStored struct {
+	noticeIncidentsV
+	Was string `json:"was"`
 }
 
 type noticeKindStored struct {
