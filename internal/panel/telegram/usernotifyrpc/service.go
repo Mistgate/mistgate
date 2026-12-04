@@ -9,6 +9,7 @@ package usernotifyrpc
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -177,6 +178,9 @@ func (r rpc) ApplyUserNoticeChanges(ctx context.Context, req *connect.Request[us
 	var kinds []store.UserNoticeChange
 	for _, c := range req.Msg.Kinds {
 		p := c.GetPatch()
+		if p == nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("patch_required"))
+		}
 		kinds = append(kinds, store.UserNoticeChange{Kind: p.GetKind(), Reset: c.ToDefault, Patch: noticePatch(&usernotifyv1.SetUserNoticeKindRequest{
 			Mode: p.GetMode(), Loud: p.Loud, Channels: p.GetChannels(), Days: p.GetDays(), Percent: p.GetPercent(), DeviceName: p.DeviceName}), Was: c.StoredJson})
 	}

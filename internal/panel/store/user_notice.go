@@ -516,6 +516,8 @@ func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeCh
 		if err != nil {
 			return err
 		}
+		// the person is still there: INSERT ... SELECT writes nothing for one who is gone, and the rest must not be written either
+		guards = append(guards, guard(`EXISTS (SELECT 1 FROM user WHERE id = ?)`, person.UserID))
 		guards = append(guards, guard(`coalesce((SELECT value_json FROM user_notify_override WHERE user_id = ? AND key = ?), '') = ?`, person.UserID, UserNoticeOffKey, person.Was))
 		if len(off) == 0 {
 			writes = append(writes, Stmt{Query: `DELETE FROM user_notify_override WHERE user_id = ? AND key = ?`, Args: []any{person.UserID, UserNoticeOffKey}})

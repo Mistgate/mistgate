@@ -63,6 +63,16 @@ func userNoticeApplyProof(t *testing.T, s *Store) {
 		t.Fatalf("a stale plan left a mark: %s, was %s", read(), before)
 	}
 
+	// a person who is gone (deleted after the service looked, before the batch) stops the plan: nothing else of it is written
+	for _, off := range [][]string{{"torrent"}, nil} {
+		if err := s.ApplyUserNoticeChanges(ctx, kinds, &UserNoticeOffChange{UserID: "usr_gone", Off: off}); !errors.Is(err, ErrUserNoticeStale) {
+			t.Fatalf("a person who is gone, off %v: %v", off, err)
+		}
+		if read() != before {
+			t.Fatalf("a person who is gone, and the plan wrote: %s", read())
+		}
+	}
+
 	// a value that makes no sense stops the plan before anything runs
 	bad := append([]UserNoticeChange{{Kind: "expiry_soon", Patch: UserNoticeKindPatch{Mode: noticePtr("ask")}}}, UserNoticeChange{Kind: "expired", Patch: UserNoticeKindPatch{Percent: noticePtr(5)}})
 	if err := s.ApplyUserNoticeChanges(ctx, bad, nil); !errors.As(err, new(UserNoticeValueError)) {
