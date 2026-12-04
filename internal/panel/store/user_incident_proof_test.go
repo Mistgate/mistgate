@@ -71,7 +71,7 @@ func userIncidentProof(t *testing.T, st *Store) {
 		exec(`INSERT INTO device_credential (id,device_id,user_id,protocol,profile_id,path,secret_enc,data_json,config_epoch,created_at) VALUES (?,?,?,'awg','prf_inc','',x'01','{}',0,1)`, "cred_"+u, "dev_"+u, u)
 	}
 	exec(`INSERT INTO user_notify_override (user_id,key,value_json) VALUES ('usr_ioff','notice_off','["incident_all_down"]')`)
-	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_a','node_down',3,'nod_ia','t',?,?,1)`, n-1200, n-1200)
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES ('alert_a','node_down',3,'nod_ia','t',?,?,1,?)`, n-1200, n-1200, n-1200)
 	kind := UserNoticeKindSettings{Mode: "ask", Channels: 1, Loud: true}
 	set := ResolveUserIncidentSettings(nil)
 	run := func(at time.Time, k UserNoticeKindSettings, s UserIncidentSettings) (int64, int64, int64) {
@@ -85,11 +85,17 @@ func userIncidentProof(t *testing.T, st *Store) {
 	if a, _, _ := run(now, kind, set); a != 0 {
 		t.Fatal("one node alive", a)
 	}
-	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_b','no_traffic',3,'nod_ib','t',?,?,1)`, n-300, n-300)
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES ('alert_b','no_traffic',3,'nod_ib','t',?,?,1,?)`, n-5000, n-300, n-300)
 	if a, _, _ := run(now, kind, set); a != 0 {
 		t.Fatal("too recent", a)
 	}
-	exec(`UPDATE health_alert SET first_seen = ? WHERE id = 'alert_b'`, n-900)
+	exec(`UPDATE health_alert SET opened_at = ? WHERE id = 'alert_b'`, n-900)
+	// A node that dropped long ago whose alert opened (again) a moment ago has been down for that moment only.
+	exec(`UPDATE health_alert SET opened_at = ? WHERE id = 'alert_a'`, n-300)
+	if a, _, _ := run(now, kind, set); a != 0 {
+		t.Fatal("node_down episode too recent", a)
+	}
+	exec(`UPDATE health_alert SET opened_at = ? WHERE id = 'alert_a'`, n-1200)
 	off := kind
 	off.Mode = "off"
 	if a, _, _ := run(now, off, set); a != 0 {
@@ -122,7 +128,7 @@ func userIncidentProof(t *testing.T, st *Store) {
 	if a, b, c := run(now, kind, set); a != 0 || b != 0 || c != 0 {
 		t.Fatal("repeat resolution", a, b, c)
 	}
-	exec(`UPDATE health_alert SET resolved_at=0, first_seen=? WHERE id='alert_b'`, n-900)
+	exec(`UPDATE health_alert SET resolved_at=0, opened_at=? WHERE id='alert_b'`, n-900)
 	if a, _, _ := run(now.Add(time.Minute), kind, set); a != 0 {
 		t.Fatal("cooldown", a)
 	}
@@ -135,12 +141,34 @@ func userIncidentProof(t *testing.T, st *Store) {
 	}
 	exec(`UPDATE user_notice SET tg_message_refs='{"x":1}' WHERE result='' AND kind='incident_all_down'`)
 	exec(`UPDATE health_alert SET resolved_at=? WHERE id='alert_b'`, n+2)
-	// The two new incidents close (zero recover); their originals are unsent, so no edit row. The one row made is the first incident
-	// of the person who was switched off and on again: its edit waited for the nodes to be up (the nodes were down again until now).
-	if _, b, c := run(now.Add(2*time.Second), kind, zero); b != 2 || c != 1 {
+	// The two new incidents close (zero recover); their originals are unsent, so no edit row, and the first incident of the person
+	// who was switched off and on again closed because they were off ("inactive"), which is never told as "restored".
+	if _, b, c := run(now.Add(2*time.Second), kind, zero); b != 2 || c != 0 {
 		t.Fatal("zero recover or unsent edit", b, c)
 	}
+	// The node falls again (the same alert row opens a new episode, first_seen stays old) and ends again, before the originals are
+	// sent: the incidents closed by a recovery, but the node was down since, so nobody is told "restored".
+	exec(`UPDATE health_alert SET resolved_at=0, resolution='', opened_at=? WHERE id='alert_b'`, n+10)
+	exec(`UPDATE health_alert SET resolved_at=?, resolution='cleared' WHERE id='alert_b'`, n+20)
+	exec(`UPDATE user_notice SET approval='', done_at=?, result='sent' WHERE result='' AND kind='incident_all_down'`, n+30)
+	if _, _, c := run(now.Add(time.Minute), kind, zero); c != 0 {
+		t.Fatal("edit after a new episode", c)
+	}
 	userIncidentServersProof(t, st)
+	// Open or just closed incidents are worked on without a chat in the system (the chats may all have gone); not for ever.
+	exec(`UPDATE user_incident SET resolved_at = 1`)
+	exec(`UPDATE user_incident SET resolved_at = 0 WHERE id = (SELECT id FROM user_incident LIMIT 1)`)
+	exec(`DELETE FROM user_telegram_chat`)
+	if work, err := st.UserIncidentWork(ctx, now); err != nil || !work {
+		t.Fatal("open incident without chats", work, err)
+	}
+	exec(`UPDATE user_incident SET resolved_at = ? WHERE resolved_at = 0`, n)
+	if work, err := st.UserIncidentWork(ctx, now.Add(30*time.Minute)); err != nil || !work {
+		t.Fatal("closed within the hour without chats", work, err)
+	}
+	if work, err := st.UserIncidentWork(ctx, now.Add(1000*time.Hour)); err != nil || work {
+		t.Fatal("nothing to do without chats", work, err)
+	}
 }
 
 // userIncidentServersProof: which servers are a person's, one condition of accHasCredentialSQL per person. Every person but s0 has
@@ -173,7 +201,7 @@ func userIncidentServersProof(t *testing.T, st *Store) {
 	}
 	exec(`INSERT INTO user_group_disabled_node (group_id,node_id) VALUES ('grp_h','nod_sy')`)
 	for _, nd := range []string{"sx", "sx2"} {
-		exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES (?,'node_down',3,?,'t',?,?,1)`, "alert_"+nd, "nod_"+nd, n-1200, n-1200)
+		exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES (?,'node_down',3,?,'t',?,?,1,?)`, "alert_"+nd, "nod_"+nd, n-1200, n-1200, n-1200)
 	}
 	// id, group, all_nodes, user_node list, then the keys: profile ("" = any), revoked key, revoked device
 	type key struct {
@@ -271,7 +299,7 @@ func userIncidentServersProof(t *testing.T, st *Store) {
 		t.Fatalf("incidents forgotten for an hour = %q, edit rows = %d (want none and 0)", got, edits())
 	}
 	// The next outage; its end is real: everyone's incident closes, and each person gets the edit row.
-	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_sx_c','node_down',3,'nod_sx','t',?,?,1)`, n+4100, n+4100)
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES ('alert_sx_c','node_down',3,'nod_sx','t',?,?,1,?)`, n+4100, n+4100, n+4100)
 	if got := open(at(5000), noCooldown); got != want {
 		t.Fatalf("incidents of the second outage = %q, want %q", got, want)
 	}
@@ -281,7 +309,7 @@ func userIncidentServersProof(t *testing.T, st *Store) {
 		t.Fatalf("incidents after the node returned = %q, edit rows = %d", got, edits())
 	}
 	// Down again, and then the node leaves the fleet: the incidents close without a word.
-	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_sx_d','node_down',3,'nod_sx','t',?,?,1)`, n+5600, n+5600)
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES ('alert_sx_d','node_down',3,'nod_sx','t',?,?,1,?)`, n+5600, n+5600, n+5600)
 	if got := open(at(7000), noCooldown); got != want {
 		t.Fatalf("incidents of the third outage = %q, want %q", got, want)
 	}

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -59,9 +60,11 @@ func ResolveUserIncidentSettings(global map[string]string) UserIncidentSettings 
 	return out
 }
 
+// UserIncidentWork is the early exit of the tick, one read: a person with a chat and a node that is down may get an incident, and
+// an incident that is open or closed within the hour has to be closed or edited, chats or not.
 func (s *Store) UserIncidentWork(ctx context.Context, now time.Time) (bool, error) {
 	var work bool
-	err := s.R.QueryRowContext(ctx, intArgs(`SELECT EXISTS(SELECT 1 FROM user_telegram_chat) AND (EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN ('node_down','no_traffic') AND resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0 OR resolved_at > ?1))`, "?1"), unix(now.Add(-time.Hour))).Scan(&work)
+	err := s.R.QueryRowContext(ctx, intArgs(`SELECT (EXISTS(SELECT 1 FROM user_telegram_chat) AND EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN `+incidentDownKinds+` AND resolved_at = 0)) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at > 0 AND resolved_at > ?1)`, "?1"), unix(now.Add(-time.Hour))).Scan(&work)
 	return work, err
 }
 
@@ -77,6 +80,65 @@ const (
 	// incident open after a superseded end. The incident closes without a word; the person is not told "restored".
 	incidentForgotten = `i.opened_at <= ?11 AND NOT EXISTS (SELECT 1 FROM json_each(i.nodes_json) j JOIN health_alert a ON a.node_id = j.value AND a.kind IN ` + incidentDownKinds + ` AND (a.resolved_at = 0 OR a.resolved_at > ?11))`
 )
+
+// The statements of ProduceUserIncidents, with their parameters (?1 now, ?2 the kind, ?3 loud, ?4 approval, ?5 the page, ?6 open
+// before, ?7 recovery cutoff, ?8 cooldown cutoff, ?9 enabled, ?10 an hour ago, ?11 the silence cutoff) and the number of them each
+// takes. The first four close an incident, each for one reason, in this order; a repeat of any statement changes nothing.
+var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
+	closeBy := func(reason, cond string) string {
+		return `UPDATE user_incident SET resolved_at = ?1, closed_by = '` + reason + `' WHERE resolved_at = 0 AND id IN (SELECT i.id FROM user_incident i JOIN user u ON u.id = i.user_id WHERE i.resolved_at = 0 AND (` + cond + `) LIMIT ?5)`
+	}
+	qs = []string{
+		closeBy("inactive", `u.status <> 'active' OR u.disabled <> 0`),
+		closeBy("retired", `NOT EXISTS (SELECT 1 `+incidentActiveNode+`)`),
+		closeBy("recovered", incidentNodeUp),
+		closeBy("silent", incidentForgotten),
+		// The start of the fall of a person is the latest of their servers' (the start of the current episode of its alert, and for a
+		// node that dropped, the time the node was last heard of when that is later). A tick costs what the outage touches, not the
+		// whole audience: gs is the groups that get a node whose alert is old enough, cands the people of them who can have an incident
+		// (a chat, not off for the kind, none open, out of the cooldown), fleet the servers the groups get (small, made once), and
+		// only the keys of cands are looked at. The CROSS JOINs keep that order.
+		`INSERT INTO user_incident (id, user_id, opened_at, nodes_json)
+ WITH gs AS (SELECT DISTINCT gp.group_id FROM health_alert a CROSS JOIN inbound i ON i.node_id = a.node_id AND i.enabled = 1
+ CROSS JOIN user_group_profile gp ON gp.profile_id = i.profile_id
+ WHERE a.kind IN ` + incidentDownKinds + ` AND a.resolved_at = 0 AND a.node_id <> '' AND a.opened_at <= ?6 AND ?9 = 1 AND ` + accGroupGetsNode + `),
+ ids AS (SELECT u.id FROM gs CROSS JOIN user u ON u.group_id = gs.group_id UNION SELECT x.user_id FROM gs CROSS JOIN user_extra_group x ON x.group_id = gs.group_id),
+ cands AS (SELECT u.id AS user_id FROM ids CROSS JOIN user u ON u.id = ids.id
+ WHERE u.status = 'active' AND u.disabled = 0 AND EXISTS (SELECT 1 FROM user_telegram_chat t WHERE t.user_id = u.id) AND ` + userStatusNotOff("u.id") + `
+ AND NOT EXISTS (SELECT 1 FROM user_incident x WHERE x.user_id = u.id AND (x.resolved_at = 0 OR x.opened_at > ?8))),
+ fleet AS MATERIALIZED (SELECT i.node_id, i.profile_id, p.protocol, gp.group_id, n.last_seen_at, n.last_disconnected_at, n.last_connected_at
+ FROM inbound i JOIN node n ON n.id = i.node_id AND n.state = 'active' JOIN profile p ON p.id = i.profile_id JOIN user_group_profile gp ON gp.profile_id = p.id
+ WHERE i.enabled = 1 AND ` + accGroupGetsNode + `),
+ servers AS (SELECT DISTINCT u.id AS user_id, gp.node_id, gp.last_seen_at, gp.last_disconnected_at, gp.last_connected_at,
+ (SELECT min(t.linked_at) FROM user_telegram_chat t WHERE t.user_id = u.id) AS first
+ FROM cands CROSS JOIN user u ON u.id = cands.user_id CROSS JOIN fleet gp ON ` + accUserInGroup + `
+ AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = gp.node_id))
+ CROSS JOIN device_credential c ON c.user_id = u.id AND c.protocol = gp.protocol AND c.revoked_at IS NULL AND (c.profile_id IS NULL OR c.profile_id = gp.profile_id)
+ CROSS JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL WHERE ` + accMistgateAppOn + `),
+ down AS (SELECT s.*, (SELECT max(CASE WHEN a.kind = 'node_down' THEN max(s.last_seen_at, s.last_disconnected_at, s.last_connected_at, a.opened_at) ELSE a.opened_at END) FROM health_alert a WHERE a.node_id = s.node_id AND a.kind IN ` + incidentDownKinds + ` AND a.resolved_at = 0) AS since FROM servers s)
+ SELECT 'ui_' || lower(hex(randomblob(16))), d.user_id, ?1, json_group_array(d.node_id) FROM down d
+ WHERE 1 GROUP BY d.user_id HAVING count(*) = count(d.since) AND max(d.since) <= ?6 AND max(d.since) >= max(d.first) LIMIT ?5 ON CONFLICT DO NOTHING`,
+		`INSERT INTO user_notice (id,user_id,kind,dedupe,params_json,loud,channels,created_at,due_at,approval,incident_id)
+ SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id, '{}', ?3, 1, ?1, ?1, ?4, i.id FROM user_incident i WHERE i.resolved_at = 0 AND i.notice_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || i.id) LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
+		`UPDATE user_incident SET notice_id = (SELECT n.id FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id) WHERE resolved_at = 0 AND notice_id IS NULL AND EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id)`,
+		// The edit row: only for an incident that closed by a recovery, whose original was sent, and whose nodes have not fallen
+		// again (a new episode of an alert of them began after it closed).
+		`INSERT INTO user_notice (id,user_id,kind,dedupe,params_json,loud,channels,created_at,due_at,approval,incident_id)
+ SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id || ':resolved', json_object('edit',json(n.tg_message_refs),'resolved',i.resolved_at,'tz',coalesce(CAST((SELECT v FROM setting WHERE k = '` + SettingPanelTimezone + `') AS INTEGER), 0)), ?3, 1, ?1, ?1, '', i.id FROM user_incident i CROSS JOIN user u ON u.id = i.user_id CROSS JOIN user_notice n ON n.id = i.notice_id WHERE i.resolved_at > 0 AND i.resolved_at > ?10 AND i.resolved_at <= ?1 AND i.closed_by = 'recovered' AND u.status = 'active' AND u.disabled = 0 AND ` + incidentNodeUp + ` AND NOT EXISTS (SELECT 1 FROM json_each(i.nodes_json) j JOIN health_alert a ON a.node_id = j.value AND a.kind IN ` + incidentDownKinds + ` AND a.opened_at >= i.resolved_at) AND n.result = 'sent' AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.tg_message_refs) THEN n.tg_message_refs ELSE '{}' END)) AND NOT EXISTS (SELECT 1 FROM user_notice x WHERE x.dedupe = 'incident_all_down:' || i.id || ':resolved') LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
+	}
+	for i, q := range qs {
+		for n := 11; n >= 0; n-- {
+			if n == 0 || strings.Contains(q, "?"+strconv.Itoa(n)) {
+				counts = append(counts, n)
+				break
+			}
+		}
+		qs[i] = intArgs(q, "?10", "?11", "?1", "?3", "?5", "?6", "?7", "?8", "?9")
+	}
+	return
+}()
+
+const userIncidentFirstOpen = 4 // the statements before it close incidents; then open, notice, link, edit row
 
 // Each statement is independently repeatable; the batch also repairs a missing notice or link.
 func (s *Store) ProduceUserIncidents(ctx context.Context, now time.Time, limit int, kind UserNoticeKindSettings, set UserIncidentSettings) (opened, resolved, edits int64, err error) {
@@ -96,35 +158,17 @@ func (s *Store) ProduceUserIncidents(ctx context.Context, now time.Time, limit i
 		approval = "pending"
 	}
 	args := []any{unix(now), "incident_all_down", loud, approval, limit, unix(now.Add(-set.OpenAfter)), unix(now.Add(-set.Recover)), unix(now.Add(-set.Cooldown)), enabled, unix(now.Add(-time.Hour)), unix(now.Add(-max(set.Recover, time.Hour)))}
-	queries := []string{
-		`UPDATE user_incident SET resolved_at = ?1 WHERE resolved_at = 0 AND id IN (SELECT i.id FROM user_incident i JOIN user u ON u.id = i.user_id WHERE i.resolved_at = 0 AND (u.status <> 'active' OR u.disabled <> 0 OR NOT EXISTS (SELECT 1 ` + incidentActiveNode + `) OR ` + incidentNodeUp + ` OR ` + incidentForgotten + `) LIMIT ?5)`,
-		`INSERT INTO user_incident (id, user_id, opened_at, nodes_json)
- WITH servers AS (SELECT DISTINCT u.id AS user_id, n.id AS node_id, n.last_seen_at, n.last_disconnected_at, n.last_connected_at
- FROM user u JOIN inbound i ON i.enabled = 1 JOIN node n ON n.id = i.node_id AND n.state = 'active'
- JOIN profile p ON p.id = i.profile_id JOIN user_group_profile gp ON gp.profile_id = p.id AND ` + accUserInGroup + `
- JOIN device_credential c ON c.user_id = u.id AND c.protocol = p.protocol AND c.revoked_at IS NULL AND (c.profile_id IS NULL OR c.profile_id = i.profile_id)
- JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL
- WHERE u.status = 'active' AND u.disabled = 0 AND EXISTS (SELECT 1 FROM user_telegram_chat t WHERE t.user_id = u.id) AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = i.node_id)) AND ` + accGroupGetsNode + ` AND ` + accMistgateAppOn + `),
- down AS (SELECT s.*, (SELECT max(CASE WHEN a.kind = 'node_down' THEN max(s.last_seen_at, s.last_disconnected_at, s.last_connected_at) ELSE a.first_seen END) FROM health_alert a WHERE a.node_id = s.node_id AND a.kind IN ('node_down','no_traffic') AND a.resolved_at = 0) AS since FROM servers s)
- SELECT 'ui_' || lower(hex(randomblob(16))), u.id, ?1, json_group_array(d.node_id) FROM user u ` + userStatusAudience + `u.id JOIN down d ON d.user_id = u.id
- WHERE ?9 = 1 AND ` + userStatusNotOff("u.id") + ` AND NOT EXISTS (SELECT 1 FROM user_incident x WHERE x.user_id = u.id AND (x.resolved_at = 0 OR x.opened_at > ?8))
- GROUP BY u.id HAVING count(*) = count(d.since) AND max(d.since) <= ?6 AND max(d.since) >= c.first LIMIT ?5 ON CONFLICT DO NOTHING`,
-		`INSERT INTO user_notice (id,user_id,kind,dedupe,params_json,loud,channels,created_at,due_at,approval,incident_id)
- SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id, '{}', ?3, 1, ?1, ?1, ?4, i.id FROM user_incident i WHERE i.resolved_at = 0 AND i.notice_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || i.id) LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
-		`UPDATE user_incident SET notice_id = (SELECT n.id FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id) WHERE resolved_at = 0 AND notice_id IS NULL AND EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id)`,
-		`INSERT INTO user_notice (id,user_id,kind,dedupe,params_json,loud,channels,created_at,due_at,approval,incident_id)
- SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id || ':resolved', json_object('edit',json(n.tg_message_refs),'resolved',i.resolved_at,'tz',coalesce(CAST((SELECT v FROM setting WHERE k = '` + SettingPanelTimezone + `') AS INTEGER), 0)), ?3, 1, ?1, ?1, '', i.id FROM user_incident i JOIN user u ON u.id = i.user_id JOIN user_notice n ON n.id = i.notice_id WHERE i.resolved_at > ?10 AND i.resolved_at <= ?1 AND u.status = 'active' AND u.disabled = 0 AND ` + incidentNodeUp + ` AND NOT EXISTS (SELECT 1 FROM json_each(i.nodes_json) j JOIN health_alert a ON a.node_id = j.value AND a.kind IN ` + incidentDownKinds + ` AND a.first_seen >= i.resolved_at) AND n.result = 'sent' AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.tg_message_refs) THEN n.tg_message_refs ELSE '{}' END)) AND NOT EXISTS (SELECT 1 FROM user_notice x WHERE x.dedupe = 'incident_all_down:' || i.id || ':resolved') LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
-	}
-	counts := []int{11, 9, 5, 0, 10}
-	stmts := make([]Stmt, len(queries))
-	for i, q := range queries {
-		stmts[i] = Stmt{Query: intArgs(q, "?10", "?11", "?1", "?3", "?5", "?6", "?7", "?8", "?9"), Args: args[:counts[i]]}
+	stmts := make([]Stmt, len(userIncidentSQL))
+	for i, q := range userIncidentSQL {
+		stmts[i] = Stmt{Query: q, Args: args[:userIncidentArgs[i]]}
 	}
 	results, e := s.batch(ctx, stmts...)
 	if e != nil {
 		err = e
 		return
 	}
-	resolved, opened, edits = results[0].RowsAffected, results[1].RowsAffected, results[4].RowsAffected
-	return
+	for _, r := range results[:userIncidentFirstOpen] {
+		resolved += r.RowsAffected
+	}
+	return results[userIncidentFirstOpen].RowsAffected, resolved, results[len(results)-1].RowsAffected, nil
 }
