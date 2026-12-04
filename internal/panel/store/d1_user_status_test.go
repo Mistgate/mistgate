@@ -5,3 +5,5 @@ package store
 import "testing"
 
 func TestD1UserStatus(t *testing.T) { userStatusProof(t, openD1Store(t)) }
+
+func TestD1UserOwner(t *testing.T) { userOwnerProof(t, openD1Store(t)) }

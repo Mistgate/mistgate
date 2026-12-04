@@ -9,8 +9,9 @@ import (
 // What a kind of notice does, from the code's defaults, the owner's global settings and one person's own. Two keys hold it:
 //
 //   - user_notify_setting "notice.<kind>": a JSON object whose every field is optional, a field that is missing or not valid
-//     means its default: {"mode":"off|ask|auto","loud":true,"channels":3,"days":[3,1],"percent":80}. "days" (the days before the
-//     end of the term, for expiry_soon) and "percent" (of the quota, for quota_warn) belong to those two kinds only.
+//     means its default: {"mode":"off|ask|auto","loud":true,"channels":3,"days":[3,1],"percent":80,"device_name":false}. "days" (the days before the
+//     end of the term, for expiry_soon), "percent" (of the quota, for quota_warn) and "device_name" (the name of the device in
+//     device_removed, off by default: it often holds a person's name) belong to those kinds only.
 //   - user_notify_override "notice_off": a JSON array of the kinds switched off for that person.
 
 const (
@@ -25,6 +26,8 @@ type UserNoticeKindSettings struct {
 	Channels int   // UserNoticeTelegram | UserNoticeApp
 	Days     []int // expiry_soon: how many days before the end of the term, largest first
 	Percent  int   // quota_warn: the share of the quota that has been used
+	// DeviceName: device_removed names the device (its label) as well as its type.
+	DeviceName bool
 }
 
 type userNoticeKindSetting struct {
@@ -33,6 +36,8 @@ type userNoticeKindSetting struct {
 	Channels *int    `json:"channels"`
 	Days     []int   `json:"days"`
 	Percent  *int    `json:"percent"`
+	// DeviceName is "device_name"
+	DeviceName *bool `json:"device_name"`
 }
 
 // ResolveUserNoticeKind is the policy of a kind: its default (DefaultUserNoticeKinds), changed by the global settings, then
@@ -67,6 +72,9 @@ func ResolveUserNoticeKind(kind string, global, own map[string]string) (UserNoti
 		}
 		if set.Percent != nil && *set.Percent >= 1 && *set.Percent <= 99 && kind == "quota_warn" {
 			out.Percent = *set.Percent
+		}
+		if set.DeviceName != nil && kind == "device_removed" {
+			out.DeviceName = *set.DeviceName
 		}
 	}
 	var off []string

@@ -1262,7 +1262,7 @@ func (f *Fleet) staleKeysOn(ctx context.Context, nodeID string) error {
 	for _, in := range ins {
 		if p, ok := f.reg.Get(in.Protocol); ok && protocols.IsPerDevice(p) && !done[in.ProfileID] {
 			done[in.ProfileID] = true
-			if err := f.st.Access().BumpProfileEpoch(ctx, in.ProfileID); err != nil {
+			if err := f.st.Access().BumpProfileEpoch(ctx, in.ProfileID, f.now()); err != nil {
 				return err
 			}
 		}

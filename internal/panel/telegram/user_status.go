@@ -18,9 +18,10 @@ import (
 // the kinds below say how a row reads and whether it is still true when its turn to be sent comes.
 
 const (
-	userStatusEvery  = time.Minute // the producers look at the state this often
-	userStatusPage   = 100         // rows of one kind made by one call: the rest waits for the next
-	userStatusRounds = 10          // calls in a row of the VPS loop while pages come back full
+	userStatusEvery     = time.Minute // the producers look at the state this often
+	userStatusPage      = 100         // rows of one kind made by one call: the rest waits for the next
+	userStatusRounds    = 10          // calls in a row of the VPS loop while pages come back full
+	userAWGEveryMinutes = 5           // awg_reconfig is looked for in every fifth minute
 )
 
 // userStatusLoop is the VPS producer: a pass a minute, and more at once while a pass finds a full page.
@@ -56,13 +57,19 @@ func (s *Service) produceUserStatus(ctx context.Context) (more bool, err error) 
 	if err != nil {
 		return false, err
 	}
+	now := s.now()
 	plan := map[string]store.UserNoticeKindSettings{}
 	for _, kind := range store.UserStatusKinds {
+		// the check of the AmneziaWG keys is every 5 minutes, fixed (spec 6): the minute of the wall clock, so the edge, which keeps
+		// no state between ticks, and the VPS loop agree. A pass that skips that minute waits for the next one; the 24 hours of look-back absorb it.
+		if kind == "awg_reconfig" && now.Unix()/60%userAWGEveryMinutes != 0 {
+			continue
+		}
 		if set, ok := store.ResolveUserNoticeKind(kind, global, nil); ok {
 			plan[kind] = set
 		}
 	}
-	made, err := s.st.ProduceUserStatusNotices(ctx, s.now(), userStatusPage, plan)
+	made, err := s.st.ProduceUserStatusNotices(ctx, now, userStatusPage, plan)
 	if err != nil {
 		return false, err
 	}

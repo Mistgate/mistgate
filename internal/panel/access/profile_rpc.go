@@ -1506,7 +1506,7 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 		}
 		if p, ok := s.reg.Get(f.Profile.Protocol); ok && specChangedByAdmin && protocols.IsPerDevice(p) {
 			// The endpoint port of every issued config of this profile changed.
-			if err := s.st.Access().BumpProfileEpoch(ctx, f.Profile.ID); err != nil {
+			if err := s.st.Access().BumpProfileEpoch(ctx, f.Profile.ID, s.now()); err != nil {
 				return nil, s.internal("mark devices stale", err)
 			}
 		}

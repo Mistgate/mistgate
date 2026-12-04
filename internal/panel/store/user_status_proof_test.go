@@ -61,7 +61,7 @@ func userStatusProof(t *testing.T, st *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]int64{"expiry_soon": 1, "expired": 1, "quota_warn": 1, "quota_over": 1, "restored": 1}; !reflect.DeepEqual(got, want) {
+	if want := map[string]int64{"expiry_soon": 1, "expired": 1, "quota_warn": 1, "quota_over": 1, "restored": 1, "awg_reconfig": 0}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("made %v, want %v", got, want)
 	}
 	period := n - 20*86400
@@ -116,7 +116,7 @@ func userStatusProof(t *testing.T, st *Store) {
 		t.Errorf("draft: %q %v", approval, err)
 	}
 	plan["expired"] = UserNoticeKindSettings{Mode: "off", Channels: 3}
-	if got, err := st.ProduceUserStatusNotices(ctx, now.Add(time.Minute), 100, plan); err != nil || len(got) != 4 {
+	if got, err := st.ProduceUserStatusNotices(ctx, now.Add(time.Minute), 100, plan); err != nil || len(got) != 5 {
 		t.Errorf("off: %v %v", got, err)
 	}
 }
