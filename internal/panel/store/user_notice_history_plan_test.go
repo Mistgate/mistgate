@@ -23,7 +23,7 @@ func TestUserNoticeHistoryPlans(t *testing.T) {
 	for name, c := range map[string]struct {
 		history, notDelivered bool
 		before                int64
-	}{"history": {true, false, 0}, "history after": {true, false, 5}, "history not delivered": {true, true, 5}, "journal": {false, false, 0}} {
+	}{"history": {true, false, 0}, "history after": {true, false, 5}, "history not delivered": {true, true, 5}, "history not delivered first": {true, true, 0}, "journal not delivered": {false, true, 0}, "journal": {false, false, 0}} {
 		q, args := page(c.history, c.notDelivered, c.before)
 		queries[name] = struct {
 			q    string
@@ -56,8 +56,15 @@ func TestUserNoticeHistoryPlans(t *testing.T) {
 			}
 		}
 		rows.Close()
-		if name != "names" && !strings.Contains(strings.Join(plan, "\n"), "user_notice_user") {
-			t.Errorf("%s does not use user_notice_user: %v", name, plan)
+		index := "user_notice_user"
+		if strings.Contains(name, "not delivered") || name == "count" {
+			index = "user_notice_undelivered" // the partial index of the never delivered: not the person's whole journal
+		}
+		if name != "names" && !strings.Contains(strings.Join(plan, "\n"), index) {
+			t.Errorf("%s does not use %s: %v", name, index, plan)
+		}
+		if strings.Contains(name, "not delivered") && strings.Contains(strings.Join(plan, "\n"), "TEMP B-TREE") {
+			t.Errorf("%s sorts: %v", name, plan)
 		}
 	}
 }

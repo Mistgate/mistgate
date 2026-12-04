@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // userNoticeHistoryProof runs a person's history on a store (SQLite and the D1 stand-in): the columns the text is made from and the
@@ -100,4 +102,21 @@ func userNoticeHistoryProof(t *testing.T, s *Store) {
 			t.Errorf("the journal entry has a field %s", f.Name)
 		}
 	}
+	// what the sender used is merged into the parameters by the write that gives the result, and nothing else changes
+	exec(`UPDATE user_notice SET lease_id = 'lease', lease_until = 99 WHERE id = 'h4'`)
+	if ok, err := s.FinishUserNoticeWith(ctx, "h4", "lease", time.Unix(5000, 0), "sent", 1, "{}", map[string]any{"incident_template": 2, "incident_own": ""}); err != nil || !ok {
+		t.Fatalf("finish: %v %v", ok, err)
+	}
+	if rows, _ := s.UserNoticeHistoryLog(ctx, "hu", false, 0, "", 50); rows[1].ID != "h4" || rows[1].Result != "sent" || !jsonEqual(rows[1].ParamsJSON, `{"incident_template":2,"incident_own":""}`) {
+		t.Errorf("h4: %+v", rows[1])
+	}
+	exec(`UPDATE user_notice SET lease_id = 'lease', lease_until = 99 WHERE id = 'h5'`) // h5 is finished already: the lease does not count
+	if ok, err := s.FinishUserNoticeWith(ctx, "h5", "lease", time.Unix(5000, 0), "sent", 1, "{}", map[string]any{"x": 1}); err != nil || ok {
+		t.Errorf("a finished notice was finished again: %v %v", ok, err)
+	}
+}
+
+func jsonEqual(a, b string) bool {
+	var x, y any
+	return json.Unmarshal([]byte(a), &x) == nil && json.Unmarshal([]byte(b), &y) == nil && reflect.DeepEqual(x, y)
 }

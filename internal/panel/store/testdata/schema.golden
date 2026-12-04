@@ -715,6 +715,12 @@
   },
   {
     "type": "index",
+    "name": "user_notice_undelivered",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_undelivered ON user_notice (user_id, created_at, id) WHERE result IN ('dropped', 'unlinked')"
+  },
+  {
+    "type": "index",
     "name": "user_notice_user",
     "tbl_name": "user_notice",
     "sql": "CREATE INDEX user_notice_user ON user_notice (user_id, created_at)"

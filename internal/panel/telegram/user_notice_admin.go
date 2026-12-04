@@ -369,7 +369,7 @@ func (s *Service) UserNoticeHistory(ctx context.Context, user, filter string, li
 			it.Text = r.ApprovalText
 		}
 		if it.Text == "" && kinds[r.Kind].text != nil { // a kind with no text, or none registered, reads as ""
-			if r.Kind == userKindIncident && !soft {
+			if r.Kind == userKindIncident && !soft && params["incident_template"] == nil { // an alert sent before the sender kept its words: the settings now
 				params["incident_own"], params["incident_template"] = inc.Own, float64(inc.Template)
 			}
 			it.Text = kinds[r.Kind].text(lang, params)

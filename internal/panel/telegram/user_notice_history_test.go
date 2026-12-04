@@ -96,7 +96,6 @@ func TestUserNoticeHistoryIncident(t *testing.T) {
 	e, ctx := historyEnv(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": `{"template":2}`})
 	e.fall()
 	e.produceIncidents()
-	e.pass() // the alert is sent: only then is there a message to edit
 	alert := e.noticeOf(false)
 	items, _ := e.history(ctx, "usr_a", "en")
 	got := itemOf(t, items, alert)
@@ -111,6 +110,10 @@ func TestUserNoticeHistoryIncident(t *testing.T) {
 	if got := itemOf(t, items, alert); got.Text != "Работаем над доступом" {
 		t.Errorf("own words: %q", got.Text)
 	}
+	if err := e.st.SetUserNotifySetting(context.Background(), "incidents", `{"template":2}`); err != nil {
+		t.Fatal(err)
+	}
+	e.pass() // the alert is sent (only then is there a message to edit)
 
 	e.recover()
 	e.produceIncidents()
@@ -284,5 +287,49 @@ func TestUserNoticeHistoryIsForSessionsOnly(t *testing.T) {
 	rows, _, err := e.svc.UserNotices(e.ctxAs(store.Admin{ID: "mcp:tok_1", Role: store.RoleHelper}), "usr_a", "", 0, "")
 	if err != nil || len(rows) != 1 {
 		t.Errorf("the journal for a token: %v %+v", err, rows)
+	}
+}
+
+// A sent alert reads as it was sent: the template and the owner's own words the sender used are kept with the result, and a change of
+// the settings afterwards does not rewrite what the person got. An alert that was not sent yet reads by the settings of the day.
+func TestUserNoticeHistoryKeepsTheWordsThatWereSent(t *testing.T) {
+	for name, c := range map[string]struct{ settings, was string }{
+		"template": {`{"template":2}`, incidentTemplates[1].in("en")},
+		"own":      {`{"template":2,"own":"Работаем над доступом"}`, "Работаем над доступом"},
+	} {
+		e, ctx := historyEnv(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": c.settings})
+		e.fall()
+		e.produceIncidents()
+		alert := e.noticeOf(false)
+		e.pass()
+		if st := e.state(alert); st.Result != store.UserNoticeSent {
+			t.Fatalf("%s: %+v", name, st)
+		}
+		for i, now := range []string{`{"template":3}`, `{"template":3,"own":"Новый текст"}`, `{"template":1}`} {
+			if err := e.st.SetUserNotifySetting(context.Background(), "incidents", now); err != nil {
+				t.Fatal(err)
+			}
+			for _, lang := range []string{"en", "ru"} {
+				items, _ := e.history(ctx, "usr_a", lang)
+				want := c.was
+				if name == "template" {
+					want = incidentTemplates[1].in(lang)
+				}
+				if got := itemOf(t, items, alert).Text; got != want {
+					t.Errorf("%s, settings %d, %s: %q, want %q", name, i, lang, got, want)
+				}
+			}
+		}
+	}
+	// the other person's alert that was not sent follows the settings
+	e, ctx := historyEnv(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": `{"template":2}`})
+	e.fall()
+	e.produceIncidents()
+	alert := e.noticeOf(false)
+	if err := e.st.SetUserNotifySetting(context.Background(), "incidents", `{"template":3}`); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ := e.history(ctx, "usr_a", "en"); itemOf(t, items, alert).Text != incidentTemplates[2].in("en") {
+		t.Errorf("an unsent alert: %q", itemOf(t, items, alert).Text)
 	}
 }

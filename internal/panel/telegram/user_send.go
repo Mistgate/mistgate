@@ -72,6 +72,9 @@ type userRow struct {
 	// skipped it. holdUntil: it was fine but cannot be sent now (a read failed); it goes back to the queue then, no attempt spent.
 	retry, dead, muted bool
 	holdUntil          time.Time
+	// snap: what the text of an incident alert was made from (the template and the owner's own words of the settings of this pass),
+	// written with the result so that the history shows what the person got. nil for any other text.
+	snap map[string]any
 }
 
 // sendable: the row still has a send in front of it in this pass.
@@ -303,6 +306,7 @@ func (p *userPass) sendChatLines(c store.UserTelegramChat, rows []*userRow) {
 				}
 				params["incident_own"] = inc.Own
 				params["incident_template"] = float64(inc.Template) // as parsed JSON numbers are
+				r.snap = map[string]any{"incident_template": inc.Template, "incident_own": inc.Own}
 			}
 			text = r.kind.text(userLang(c.Lang, p.panelLang()), params)
 		}
@@ -474,7 +478,7 @@ func (p *userPass) end(r *userRow, result string) {
 	r.done = true
 	wctx, cancel := s.writeCtx(p.ctx)
 	defer cancel()
-	ok, err := s.st.FinishUserNotice(wctx, r.n.ID, r.n.LeaseID, s.now(), result, len(r.refs), refsJSON(r.refs))
+	ok, err := s.st.FinishUserNoticeWith(wctx, r.n.ID, r.n.LeaseID, s.now(), result, len(r.refs), refsJSON(r.refs), r.snap)
 	s.logWrite(ok, err)
 }
 

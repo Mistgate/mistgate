@@ -200,12 +200,26 @@ func (s *Store) LeaseDueUserNotices(ctx context.Context, now time.Time, leaseFor
 // so a stale worker cannot overwrite its successor. The devices that pulled it (AppTakenCount) are not its to write: they pull
 // at any time.
 func (s *Store) FinishUserNotice(ctx context.Context, id, leaseID string, now time.Time, result string, tgSent int, refs string) (bool, error) {
+	return s.FinishUserNoticeWith(ctx, id, leaseID, now, result, tgSent, refs, nil)
+}
+
+// FinishUserNoticeWith is FinishUserNotice that also merges params (a JSON object of scalars) into the notice's params_json, in the
+// same write that gives the result: what the sender used to render the text, kept so that the history reads what the person got, not
+// what the settings say now. nil leaves the parameters as they are.
+func (s *Store) FinishUserNoticeWith(ctx context.Context, id, leaseID string, now time.Time, result string, tgSent int, refs string, params map[string]any) (bool, error) {
 	if result == "" {
 		return false, ErrUserNoticeResult
 	}
-	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET done_at = ?, result = ?, tg_sent = ?, tg_message_refs = ?, lease_id = '', lease_until = 0
-		WHERE id = ? AND lease_id = ? AND lease_id <> '' AND done_at = 0`,
-		unix(now), result, tgSent, messageRefs(refs), id, leaseID)
+	set, args := "", []any{unix(now), result, tgSent, messageRefs(refs)}
+	if len(params) > 0 {
+		b, err := json.Marshal(params)
+		if err != nil {
+			return false, err
+		}
+		set, args = `, params_json = json_patch(CASE WHEN json_valid(params_json) THEN params_json ELSE '{}' END, ?)`, append(args, string(b))
+	}
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET done_at = ?, result = ?, tg_sent = ?, tg_message_refs = ?, lease_id = '', lease_until = 0`+set+`
+		WHERE id = ? AND lease_id = ? AND lease_id <> '' AND done_at = 0`, append(args, id, leaseID)...)
 	if err != nil {
 		return false, err
 	}
@@ -346,7 +360,7 @@ func userNoticeRowsSQL(history bool, user string, notDelivered bool, beforeCreat
 		args = append(args, user)
 	}
 	if notDelivered {
-		q += ` AND n.result IN ('dropped', 'unlinked')`
+		q += ` AND n.result IN ` + userNoticeUndelivered
 	}
 	if beforeCreated > 0 {
 		q += ` AND (n.created_at < ? OR (n.created_at = ? AND n.id < ?))`
@@ -376,7 +390,11 @@ func (s *Store) userNoticeRows(ctx context.Context, history bool, user string, n
 	return out, rows.Err()
 }
 
-const userNoticeNotDeliveredSQL = `SELECT COUNT(*) FROM user_notice WHERE user_id = ? AND result IN ('dropped', 'unlinked')`
+// userNoticeUndelivered is the condition of the partial index user_notice_undelivered: a query must say it the same way to use it.
+const userNoticeUndelivered = `('dropped', 'unlinked')`
+
+// INDEXED BY: without statistics the planner prefers the person's whole journal (user_notice_user) for a count, whose plan is the same size.
+const userNoticeNotDeliveredSQL = `SELECT COUNT(*) FROM user_notice INDEXED BY user_notice_undelivered WHERE user_id = ? AND result IN ` + userNoticeUndelivered
 
 // UserNoticeNotDeliveredCount is how many notices of one person were given up or found no chat, by user_notice_user; the retention
 // of the journal bounds it.
