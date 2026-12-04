@@ -333,14 +333,21 @@ func (s *Service) pollLoop(ctx context.Context) {
 		}
 		backoff = time.Second
 		s.setBotErr("")
+		var failed error
 		for _, u := range ups {
+			if failed = s.handleUpdate(ctx, tok, u); failed != nil {
+				s.log.Warn("telegram: update failed, it is heard again", "code", "telegram_update_failed", "err", failed) // the offset stays before it
+				break
+			}
 			offset = max(offset, u.UpdateID+1)
-			s.handleUpdate(ctx, tok, u)
 		}
 		if len(ups) > 0 {
 			if err := s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)}); err != nil && ctx.Err() == nil {
 				s.log.Warn("telegram: save offset", "code", "telegram_offset_store_failed", "err", err)
 			}
+		}
+		if failed != nil {
+			s.sleep(ctx, 3*time.Second)
 		}
 	}
 }
@@ -379,6 +386,10 @@ func (s *Service) PollPendingLinkCodes(ctx context.Context) error {
 
 // pollAdminLink is one bounded poll of the owner's bot, under the lease telegram-poll.
 func (s *Service) pollAdminLink(ctx context.Context) error {
+	return s.pollAdminLinkTimeout(ctx, s.cfg.PollTimeout)
+}
+
+func (s *Service) pollAdminLinkTimeout(ctx context.Context, timeout int) error {
 	holder := store.NewID("lease_")
 	taken, err := s.st.TakeLease(ctx, "telegram-poll", holder, 45*time.Second, s.now())
 	if err != nil || !taken {
@@ -407,7 +418,7 @@ func (s *Service) pollAdminLink(ctx context.Context) error {
 	pctx, cancel := context.WithTimeout(ctx, time.Duration(s.cfg.PollTimeout+15)*time.Second)
 	s.pollStop = cancel
 	s.mu.Unlock()
-	updates, err := s.api.getUpdates(pctx, tok, offset, s.cfg.PollTimeout)
+	updates, err := s.api.getUpdates(pctx, tok, offset, timeout)
 	pollErr := pctx.Err()
 	cancel()
 	s.mu.Lock()
@@ -436,12 +447,15 @@ func (s *Service) pollAdminLink(ctx context.Context) error {
 		return err
 	}
 	s.setBotErr("")
+	var updateErr error
 	for _, update := range updates {
+		if updateErr = s.handleUpdate(ctx, tok, update); updateErr != nil {
+			break
+		}
 		offset = max(offset, update.UpdateID+1)
-		s.handleUpdate(ctx, tok, update)
 	}
 	if len(updates) > 0 {
-		return s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)})
+		return errors.Join(updateErr, s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)}))
 	}
 	return nil
 }
@@ -452,13 +466,14 @@ func (s *Service) resetOffset(ctx context.Context) {
 }
 
 // handleUpdate hears one update of the owner's bot: a message (a link code) or the press of a button of a draft's card.
-func (s *Service) handleUpdate(ctx context.Context, tok vault.Redacted, u tgUpdate) {
+func (s *Service) handleUpdate(ctx context.Context, tok vault.Redacted, u tgUpdate) error {
 	if u.Message != nil {
 		s.handleMessage(ctx, tok, *u.Message)
 	}
 	if u.CallbackQuery != nil {
-		s.handleCallback(ctx, tok, *u.CallbackQuery)
+		return s.handleCallback(ctx, tok, *u.CallbackQuery)
 	}
+	return nil
 }
 
 // handleMessage answers a private chat that sends a valid link code (and a linked chat that says /start); every other chat

@@ -109,10 +109,10 @@ func messageRefs(refs string) string {
 func (s *Store) EnqueueUserNotice(ctx context.Context, n UserNotice) (bool, error) {
 	r, err := s.W.ExecContext(ctx, `INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at,
 			draft_id, approval, approval_text, incident_id, tg_message_refs)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM user_draft WHERE id = ?) THEN NULL ELSE ? END, ?, ?, ?, ?)
 		ON CONFLICT(dedupe) DO NOTHING`,
 		n.ID, n.UserID, n.Kind, n.Dedupe, n.ParamsJSON, n.Loud, n.Channels, unix(n.CreatedAt), unix(n.DueAt),
-		nullableRef(n.DraftID), n.Approval, n.ApprovalText, nullableRef(n.IncidentID), messageRefs(n.TGMessageRefs))
+		nullableRef(n.DraftID), nullableRef(n.DraftID), n.Approval, n.ApprovalText, nullableRef(n.IncidentID), messageRefs(n.TGMessageRefs))
 	if err != nil {
 		return false, err
 	}
@@ -201,17 +201,17 @@ func (s *Store) RetryUserNotice(ctx context.Context, id, leaseID string, due tim
 	return n > 0, err
 }
 
-// decideUserNotices is the update behind SetUserNoticeApproval and SetUserNoticeApprovalByDraft: the pending rows that match
-// where (one argument) are approved with the owner's text, or dismissed, which also finishes them so that retention removes them.
-func (s *Store) decideUserNotices(ctx context.Context, where, arg, approval, text string, now time.Time) (int64, error) {
+// decideUserNotices is the update behind SetUserNoticeApproval and the by-draft decisions: the pending rows that match where (with
+// its arguments) are approved with the owner's text, or dismissed, which also finishes them so that retention removes them.
+func (s *Store) decideUserNotices(ctx context.Context, approval, text string, now time.Time, where string, args ...any) (int64, error) {
 	var r sql.Result
 	var err error
 	switch approval {
 	case UserNoticeApprovalApproved:
-		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved', approval_text = ? WHERE approval = 'pending' AND `+where, text, arg)
+		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved', approval_text = ? WHERE approval = 'pending' AND `+where, append([]any{text}, args...)...)
 	case UserNoticeApprovalDismissed:
 		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'dismissed', approval_text = ?, done_at = ?, result = 'dismissed'
-			WHERE approval = 'pending' AND `+where, text, unix(now), arg)
+			WHERE approval = 'pending' AND `+where, append([]any{text, unix(now)}, args...)...)
 	default:
 		return 0, ErrUserNoticeApproval
 	}
@@ -224,14 +224,14 @@ func (s *Store) decideUserNotices(ctx context.Context, where, arg, approval, tex
 // SetUserNoticeApproval approves (with the owner's own text, or "" for the rendered one) or dismisses a notice that waits for the
 // owner; false when it does not (it was decided, or expired).
 func (s *Store) SetUserNoticeApproval(ctx context.Context, id, approval, text string, now time.Time) (bool, error) {
-	n, err := s.decideUserNotices(ctx, `id = ?`, id, approval, text, now)
+	n, err := s.decideUserNotices(ctx, approval, text, now, `id = ?`, id)
 	return n > 0, err
 }
 
 // SetUserNoticeApprovalByDraft decides every row of a draft that still waits, in one statement: the owner answers one draft of an
 // incident, the rows are one per person. It returns how many rows it decided.
 func (s *Store) SetUserNoticeApprovalByDraft(ctx context.Context, draftID, approval, text string, now time.Time) (int64, error) {
-	return s.decideUserNotices(ctx, `draft_id = ?`, draftID, approval, text, now)
+	return s.decideUserNotices(ctx, approval, text, now, `draft_id = ?`, draftID)
 }
 
 // ExpireUserNoticeApprovals burns the drafts the owner did not answer within ttl of their creation, finishing their rows with the

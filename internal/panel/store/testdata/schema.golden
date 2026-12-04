@@ -1335,7 +1335,7 @@
     "type": "table",
     "name": "user_draft",
     "tbl_name": "user_draft",
-    "sql": "CREATE TABLE user_draft ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, created_at INTEGER NOT NULL, shown_at INTEGER NOT NULL DEFAULT 0, msgs TEXT NOT NULL DEFAULT '{}', closed_at INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL DEFAULT '' CHECK (outcome IN ('', 'sent', 'dismissed', 'expired')), people INTEGER NOT NULL DEFAULT 0, CHECK ((closed_at = 0) = (outcome = '')) ) STRICT"
+    "sql": "CREATE TABLE user_draft ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, created_at INTEGER NOT NULL, shown_at INTEGER NOT NULL DEFAULT 0, msgs TEXT NOT NULL DEFAULT '{}', closed_at INTEGER NOT NULL DEFAULT 0, decided_at INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL DEFAULT '' CHECK (outcome IN ('', 'sent', 'dismissed', 'expired')), people INTEGER NOT NULL DEFAULT 0, CHECK ((closed_at = 0) = (outcome = '')) ) STRICT"
   },
   {
     "type": "table",

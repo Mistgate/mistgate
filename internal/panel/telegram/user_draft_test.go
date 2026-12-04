@@ -31,10 +31,16 @@ func newDraftEnv(t *testing.T) *draftEnv {
 // pending writes a draft row (mode ask) of a kind for a person, made now.
 func (e *draftEnv) pending(id, user, kind, params string) {
 	e.t.Helper()
+	e.pendingIn(id, "", user, kind, params)
+}
+
+// pendingIn is pending for a row that carries the id of a draft (an incident's rows do).
+func (e *draftEnv) pendingIn(id, draft, user, kind, params string) {
+	e.t.Helper()
 	if params == "" {
 		params = "{}"
 	}
-	ok, err := e.st.EnqueueUserNotice(context.Background(), store.UserNotice{ID: id, UserID: user, Kind: kind, Dedupe: "d-" + id, ParamsJSON: params,
+	ok, err := e.st.EnqueueUserNotice(context.Background(), store.UserNotice{ID: id, UserID: user, Kind: kind, Dedupe: "d-" + id, ParamsJSON: params, DraftID: draft,
 		Loud: true, Channels: store.UserNoticeTelegram, CreatedAt: e.clk.now(), DueAt: e.clk.now(), Approval: store.UserNoticeApprovalPending})
 	if err != nil || !ok {
 		e.t.Fatalf("enqueue %s: %v %v", id, ok, err)
@@ -650,7 +656,8 @@ func TestDraftsOnTheVPSLoops(t *testing.T) {
 	waitFor(t, "the card", func() bool { return len(e.cards()) == 1 })
 	c := e.cards()[0]
 	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
-	waitFor(t, "the edit", func() bool { return len(e.edits()) == 1 })
+	// the press and a pass of the loop may both edit the card (Telegram answers the second "not modified"): at least one does
+	waitFor(t, "the edit", func() bool { return len(e.edits()) >= 1 })
 	waitFor(t, "the message to the person", func() bool { return len(e.sentMsgs()) == 1 })
 	if got := e.utg.allowedUpdates(); len(got) != 1 || got[0] != "message" {
 		t.Errorf("allowed_updates of the people's bot = %v", got)
@@ -678,5 +685,282 @@ func TestDraftSettingsDefaults(t *testing.T) {
 		if got.TTL != tc.ttl || got.AutoSend != tc.auto {
 			t.Errorf("%q: %+v", tc.raw, got)
 		}
+	}
+}
+
+// A press that is heard after the deadline of the draft is not a decision: the deadline is. The button is checked in the statement
+// that decides, so it does not matter that the pass that burns the draft has not run yet; the card says it burned, and with
+// auto_send what the deadline does is send, whichever button it was.
+func TestDraftPressAfterTheDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name, setting string
+		button        int
+		approval      string
+		audit         string
+	}{
+		{"burns", "", 0, "expired", "user_draft_expire"},
+		{"burns on a skip", "", 1, "expired", "user_draft_expire"},
+		{"auto send", `{"ttl_min":30,"auto_send":true}`, 0, "approved", "user_draft_auto_send"},
+		{"auto send on a skip", `{"ttl_min":30,"auto_send":true}`, 1, "approved", "user_draft_auto_send"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newDraftEnv(t)
+			e.people(2)
+			if tc.setting != "" {
+				if err := e.st.SetUserNotifySetting(context.Background(), store.UserDraftsSettingKey, tc.setting); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e.pending("n1", "usr_0", "expired", "")
+			e.pending("n2", "usr_1", "expired", "")
+			e.settle()
+			e.drafts()
+			c := e.card()
+			e.clk.advance(31 * time.Minute) // no pass ran: the rows still wait
+			if e.approvals()["pending"] != 2 {
+				t.Fatal("the draft was settled before the press")
+			}
+			e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[tc.button])
+			e.hear()
+			if got := e.approvals(); got[tc.approval] != 2 || len(got) != 1 {
+				t.Fatalf("approvals = %v, want both %s", got, tc.approval)
+			}
+			if e.auditCount("user_draft_send")+e.auditCount("user_draft_dismiss") != 0 || e.auditCount(tc.audit) != 1 {
+				t.Errorf("the audit has the press as a decision, or lacks %s", tc.audit)
+			}
+			outcome, people := draftResult(e.draftRow(draftID(c.Buttons[0])))
+			if want := draftStatus(e.lang, outcome, people); len(e.answers()) != 1 || e.answers()[0] != want || len(e.edits()) != 1 || !strings.HasSuffix(e.edits()[0].Text, want) {
+				t.Errorf("answers %q, edits %+v, want the card to say %q", e.answers(), e.edits(), want)
+			}
+		})
+	}
+}
+
+// The card fixes what the draft is: rows that come with the id of a draft after its card was made are a draft of their own, and the
+// buttons decide exactly the rows the card counted.
+func TestDraftCompositionIsFixed(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(3)
+	e.pendingIn("i1", "dr_inc", "usr_0", "expired", "")
+	e.pendingIn("i2", "dr_inc", "usr_1", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	if !strings.Contains(c.Text, fmt.Sprintf("%s: 2", draftPeople.in(e.lang))) || draftID(c.Buttons[0]) != "dr_inc" {
+		t.Fatalf("the card = %+v", c)
+	}
+	e.pendingIn("i3", "dr_inc", "usr_2", "expired", "") // the incident goes on after the owner saw the card
+	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
+	e.hear()
+	if got := e.approvals(); got["approved"] != 2 || got["pending"] != 1 || len(got) != 2 {
+		t.Fatalf("the press decided what the card did not count: %v", got)
+	}
+	var approved int
+	if err := e.st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE id = 'i3' AND approval = 'pending' AND draft_id IS NULL`).Scan(&approved); err != nil || approved != 1 {
+		t.Errorf("the late row is not a draft of its own: %d %v", approved, err)
+	}
+	e.settle()
+	e.drafts()
+	if cards := e.cards(); len(cards) != 2 || strings.Contains(cards[1].Buttons[0], "dr_inc") {
+		t.Errorf("the late row has no card of its own: %+v", cards)
+	}
+}
+
+// Cards that are shown and still wait do not crowd out a new one (a read of the oldest 20 would), nor do decided cards whose edit
+// keeps failing.
+func TestDraftsDoNotStarve(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	const shown = 24
+	for i := range shown {
+		e.pendingIn(fmt.Sprintf("n%d", i), fmt.Sprintf("dr_%02d", i), "usr_0", "expired", "")
+	}
+	e.settle()
+	for range shown/userDraftShowMax + 1 {
+		e.drafts()
+	}
+	if len(e.cards()) != shown {
+		t.Fatalf("%d cards, want %d", len(e.cards()), shown)
+	}
+	e.pending("new", "usr_0", "quota_warn", "")
+	e.settle()
+	e.drafts()
+	if cards := e.cards(); len(cards) != shown+1 || !strings.Contains(cards[shown].Text, draftLabel("quota_warn", e.lang)) {
+		t.Fatalf("the new draft is not shown among %d: %d cards", shown, len(e.cards()))
+	}
+	// 22 of them are decided and their edits fail: they stay open, 20 at a time, and the next new draft is still shown
+	e.tg.mu.Lock()
+	for range 200 {
+		e.tg.editPlan = append(e.tg.editPlan, planned{status: 500, desc: "boom"})
+	}
+	e.tg.mu.Unlock()
+	for _, c := range e.cards()[:22] {
+		e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[1])
+	}
+	e.hear()
+	e.pending("newer", "usr_0", "restored", "")
+	e.settle()
+	e.drafts()
+	if cards := e.cards(); len(cards) != shown+2 {
+		t.Fatalf("a new draft is crowded out by decided cards: %d cards", len(cards))
+	}
+}
+
+// The pass stops before its lease ends, and the id of a card that went out is on record even when the pass ran out of time right
+// after it: a press on that card is then believed.
+func TestDraftPassEndsInsideItsLease(t *testing.T) {
+	hold := userDraftHold
+	userDraftHold = userStoreTimeout + 500*time.Millisecond
+	defer func() { userDraftHold = hold }()
+	e := newDraftEnv(t)
+	e.people(1)
+	e.link(e.addAdmin("adm_owner2", "Second", store.RoleOwner), 5002)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	started := make(chan struct{})
+	e.tg.mu.Lock()
+	e.tg.blockSendCall = e.tg.calls["sendMessage"] + 2 // the first copy goes, the second hangs
+	e.tg.blockSendStarted = started
+	e.tg.mu.Unlock()
+	begin := time.Now()
+	if err := e.svc.userDraftPass(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(begin); took > 5*time.Second {
+		t.Fatalf("the pass took %v with a send that hangs: it outlives its lease of %v", took, userDraftHold)
+	}
+	<-started
+	d := e.draftRow(draftID(e.cards()[0].Buttons[0]))
+	if got := parseDraftMsgs(d.Msgs); len(got) != 1 || !d.ShownAt.IsZero() {
+		t.Fatalf("the id of the card that went out is not on record: %+v", d)
+	}
+	userDraftHold = hold
+	e.drafts() // the lease is free again: the missing copy goes, the first is not sent twice
+	if cards := e.cards(); len(cards) != 2 || e.draftRow(d.ID).ShownAt.IsZero() {
+		t.Fatalf("cards = %+v", cards)
+	}
+}
+
+// A press that cannot be carried out yet because the id of its card is not on record is not lost: the offset of the poll stays
+// before it and it is heard again. One that can never be carried out (the draft was shown and has no such card) is answered once.
+func TestDraftPressIsKeptUntilItCanBeHeard(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	id := draftID(c.Buttons[0])
+	d := e.draftRow(id)
+	// the card went out, and the write of its id has not happened (a crash, a slow database)
+	if err := e.st.SetUserDraftShown(context.Background(), id, "{}", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
+	if err := e.svc.pollAdminLink(context.Background()); err == nil {
+		t.Fatal("a press that could not be carried out was taken as heard")
+	}
+	if got := e.approvals(); got["pending"] != 1 || len(got) != 1 {
+		t.Fatalf("approvals = %v", got)
+	}
+	if err := e.st.SetUserDraftShown(context.Background(), id, d.Msgs, d.ShownAt); err != nil {
+		t.Fatal(err)
+	}
+	e.hear()
+	if got := e.approvals(); got["approved"] != 1 || len(got) != 1 {
+		t.Fatalf("the kept press was not carried out: %v", got)
+	}
+	e.tg.mu.Lock()
+	offsets := append([]int64(nil), e.tg.offsets...)
+	e.tg.mu.Unlock()
+	if n := len(offsets); n < 2 || offsets[n-1] != offsets[n-2] {
+		t.Errorf("the offset moved past a press that was not heard: %v", offsets)
+	}
+	// a draft that was shown and has no card for this admin: answered "gone", and the queue moves on
+	e.pending("n2", "usr_0", "quota_warn", "")
+	e.settle()
+	e.drafts()
+	c2 := e.cards()[1]
+	if err := e.st.SetUserDraftShown(context.Background(), draftID(c2.Buttons[0]), "{}", e.clk.now()); err != nil {
+		t.Fatal(err)
+	}
+	e.tg.press(ownerChat, ownerChat, c2.ID, c2.Buttons[0])
+	e.hear()
+	if got := e.answers(); got[len(got)-1] != draftGone.in(e.lang) || e.approvals()["pending"] != 1 {
+		t.Errorf("answers = %q, approvals = %v", got, e.approvals())
+	}
+}
+
+// On the edge the queue of the owner's bot is read, without waiting, before anything is burned or sent: the press of a card that is
+// in time is carried out, one on a draft past its time is answered by the deadline, and an idle tick does not call Telegram.
+func TestDraftsOnTheEdgeHearPressesFirst(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(2)
+	ctx := context.Background()
+	if err := e.svc.UserDrafts(ctx); err != nil || e.tg.total() != 0 {
+		t.Fatalf("an idle tick called Telegram: %v %d", err, e.tg.total())
+	}
+	e.pending("old", "usr_0", "expired", "")
+	e.settle()
+	e.drafts() // shown at once on the edge too: the tick below runs this pass
+	e.clk.advance(20 * time.Minute)
+	e.pending("young", "usr_1", "quota_warn", "")
+	e.settle()
+	e.drafts()
+	cards := e.cards()
+	if len(cards) != 2 {
+		t.Fatalf("cards = %+v", cards)
+	}
+	e.clk.advance(10 * time.Minute) // "old" is past its time, "young" is not
+	for _, c := range cards {
+		e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
+	}
+	if err := e.svc.UserDrafts(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.approvals(); got["approved"] != 1 || got["expired"] != 1 || len(got) != 2 {
+		t.Fatalf("approvals = %v", got)
+	}
+	e.tg.mu.Lock()
+	timeouts := append([]int(nil), e.tg.timeouts...)
+	e.tg.mu.Unlock()
+	if len(timeouts) != 1 || timeouts[0] != 0 {
+		t.Errorf("the queue was read with timeouts %v, want one without waiting", timeouts)
+	}
+	if first, edit := e.tg.firstCall("getUpdates"), e.tg.firstCall("editMessageText"); first < 0 || edit < first {
+		t.Errorf("a card was edited (call %d) before the queue was read (call %d)", edit, first)
+	}
+}
+
+// A decided card whose edit keeps failing is let go six hours after it was decided, not six hours after the draft was made.
+func TestDraftGivesUpFromTheDecision(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	if err := e.st.SetUserNotifySetting(context.Background(), store.UserDraftsSettingKey, `{"ttl_min":1440}`); err != nil {
+		t.Fatal(err)
+	}
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	id := draftID(c.Buttons[0])
+	e.tg.mu.Lock()
+	for range 20 {
+		e.tg.editPlan = append(e.tg.editPlan, planned{status: 500, desc: "boom"})
+	}
+	e.tg.mu.Unlock()
+	e.clk.advance(7 * time.Hour) // the draft is older than the time of giving up when the owner answers
+	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[1])
+	e.hear()
+	open := func(after time.Duration) bool {
+		e.clk.advance(after)
+		e.drafts()
+		return e.draftRow(id).Outcome == ""
+	}
+	if !open(0) || !open(5*time.Hour) {
+		t.Fatal("the card was let go before six hours had passed since the decision")
+	}
+	if open(61 * time.Minute) {
+		t.Fatal("the card was not let go six hours after the decision")
 	}
 }

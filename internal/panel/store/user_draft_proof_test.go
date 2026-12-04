@@ -101,6 +101,51 @@ func userDraftProof(t *testing.T, st *Store) {
 	if n, err := st.PurgeUserDrafts(ctx, later); err != nil || n != 1 {
 		t.Fatalf("purge: %d %v", n, err)
 	}
+
+	// The button is the check of the deadline, in one statement, and the card fixes what the draft is: a row that comes with the id
+	// of a draft that has its card is a draft of its own, so the button decides exactly the rows the card counted.
+	t0 := later
+	row("b1", "usr_a", "link_rotated", "dr_b", t0)
+	row("b2", "usr_b", "link_rotated", "dr_b", t0)
+	if err := st.GroupUserDrafts(ctx, t0, t0); err != nil {
+		t.Fatal(err)
+	}
+	row("b3", "usr_c", "link_rotated", "dr_b", t0)
+	if got := noticeDraftOf(t, st, "b3"); got != "" {
+		t.Fatalf("a row joined the draft that has its card: %q", got)
+	}
+	fresh, err := st.UnshownUserDrafts(ctx, 5)
+	if err != nil || len(fresh) != 1 || fresh[0].ID != "dr_b" || fresh[0].Pending != 2 {
+		t.Fatalf("unshown = %+v %v", fresh, err)
+	}
+	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(30*time.Minute), 30*time.Minute); err != nil || n != 0 {
+		t.Fatalf("a press at the deadline decided %d rows (%v)", n, err)
+	}
+	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(29*time.Minute), 30*time.Minute); err != nil || n != 2 {
+		t.Fatalf("a press in time decided %d rows (%v)", n, err)
+	}
+	if got := noticeApproval(t, st, "b3"); got != UserNoticeApprovalPending {
+		t.Fatalf("the row of the next draft was decided: %q", got)
+	}
+	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalDismissed, t0, time.Hour); err != nil || n != 0 {
+		t.Fatalf("a decided draft was decided again: %d %v", n, err)
+	}
+	decided, err := st.DecidedUserDrafts(ctx)
+	found := false
+	for _, d := range decided {
+		found = found || (d.ID == "dr_b" && d.Approved == 2 && d.DecidedAt.IsZero())
+	}
+	if err != nil || !found {
+		t.Fatalf("decided = %+v %v", decided, err)
+	}
+	for _, at := range []time.Time{t0.Add(time.Hour), t0.Add(2 * time.Hour)} { // the first mark stays
+		if err := st.MarkUserDraftDecided(ctx, "dr_b", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d, err := st.UserDraft(ctx, "dr_b"); err != nil || !d.DecidedAt.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("decided_at = %+v %v", d, err)
+	}
 }
 
 func noticeDraftOf(t *testing.T, st *Store, id string) string {

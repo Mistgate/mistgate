@@ -38,8 +38,7 @@ const (
 	userDraftSettle  = 20 * time.Second // rows made less than this ago may still be joined by more of the same kind: they wait
 	userDraftShowMax = 5                // cards sent by one pass: the rest waits for the next
 	userDraftLease   = "user-draft"
-	userDraftHold    = 45 * time.Second // how long a pass holds its lease: a crash frees it after this
-	userDraftGiveUp  = 6 * time.Hour    // a card whose edit keeps failing is closed after this
+	userDraftGiveUp  = 6 * time.Hour // a decided card whose edit keeps failing is closed this long after it was decided
 
 	draftData = "ud" // callback_data is "ud:<action code>:<draft id>", at most 64 bytes
 )
@@ -58,6 +57,10 @@ var draftActions = []draftAction{
 	{"n", draftSkip, store.UserNoticeApprovalDismissed, "user_draft_dismiss"},
 }
 
+// userDraftHold is how long a pass holds its lease (a crash frees it after this). The pass itself stops userStoreTimeout sooner, so
+// that the writes of what it did (the id of a card that went out) still end inside the lease. A variable for the tests.
+var userDraftHold = 45 * time.Second
+
 // userDraftLoop is the VPS pass: the drafts are looked at every few seconds (one read when there is nothing to do).
 func (s *Service) userDraftLoop(ctx context.Context) {
 	for ctx.Err() == nil {
@@ -68,18 +71,53 @@ func (s *Service) userDraftLoop(ctx context.Context) {
 	}
 }
 
-// UserDrafts is the edge tick's pass: with no draft waiting and no card open it is one read.
-func (s *Service) UserDrafts(ctx context.Context) error { return s.userDraftPass(ctx) }
+// UserDrafts is the edge tick's pass: with no draft waiting and no card open it is one read. While a card is open the queue of the
+// owner's bot is read first, without waiting, and the presses in it are carried out before anything is burned or sent, so a press
+// that came in time is not lost to the clock; the long poll of the tick stays last.
+func (s *Service) UserDrafts(ctx context.Context) error {
+	pending, open, err := s.st.UserDraftWork(ctx)
+	if err != nil {
+		return err
+	}
+	if open {
+		if err := s.pollAdminLinkTimeout(ctx, 0); err != nil {
+			s.draftWarn("user_draft_poll_failed", err)
+		}
+	}
+	return s.draftPass(ctx, pending, open)
+}
 
 func (s *Service) draftWarn(code string, err error) {
 	s.log.Warn("telegram: drafts of the notices to people", "code", code, "err", err)
 }
 
+// settleDrafts ends the drafts that waited ttl: they burn, or go out when auto_send is on.
+func (s *Service) settleDrafts(ctx context.Context, set store.UserDraftSettings, now time.Time) error {
+	action, n, err := "user_draft_expire", int64(0), error(nil)
+	if set.AutoSend {
+		action = "user_draft_auto_send"
+		n, err = s.st.ApproveOverdueUserNotices(ctx, now, set.TTL)
+	} else {
+		n, err = s.st.ExpireUserNoticeApprovals(ctx, now, set.TTL)
+	}
+	if err == nil && n > 0 {
+		s.auditAs(ctx, "system", action, map[string]any{"count": n}, "")
+	}
+	return err
+}
+
 // userDraftPass ends the drafts that waited too long, shows the new ones to the owner and closes the cards that are decided.
 func (s *Service) userDraftPass(ctx context.Context) error {
 	pending, open, err := s.st.UserDraftWork(ctx)
-	if err != nil || (!pending && !open) {
+	if err != nil {
 		return err
+	}
+	return s.draftPass(ctx, pending, open)
+}
+
+func (s *Service) draftPass(ctx context.Context, pending, open bool) error {
+	if !pending && !open {
+		return nil
 	}
 	global, err := s.st.UserNotifySettings(ctx)
 	if err != nil {
@@ -88,19 +126,8 @@ func (s *Service) userDraftPass(ctx context.Context) error {
 	set := store.ResolveUserDraftSettings(global)
 	now := s.now()
 	if pending { // the rows of a draft that nobody answered: a single guarded statement, safe without the lease
-		var n int64
-		action := "user_draft_expire"
-		if set.AutoSend {
-			n, err = s.st.ApproveOverdueUserNotices(ctx, now, set.TTL)
-			action = "user_draft_auto_send"
-		} else {
-			n, err = s.st.ExpireUserNoticeApprovals(ctx, now, set.TTL)
-		}
-		if err != nil {
+		if err := s.settleDrafts(ctx, set, now); err != nil {
 			return err
-		}
-		if n > 0 {
-			s.auditAs(ctx, "system", action, map[string]any{"count": n}, "")
 		}
 	}
 	holder := store.NewID("lease_")
@@ -108,6 +135,9 @@ func (s *Service) userDraftPass(ctx context.Context) error {
 		return err
 	}
 	defer s.releaseDraftLease(ctx, holder)
+	// The calls to Telegram take up to 20 seconds each: the pass is cut short while its lease is still its own.
+	ctx, cancel := context.WithTimeout(ctx, userDraftHold-userStoreTimeout)
+	defer cancel()
 
 	tok, haveTok := s.token(ctx)
 	var links []store.TelegramLinkRow
@@ -125,21 +155,27 @@ func (s *Service) userDraftPass(ctx context.Context) error {
 			return err
 		}
 	}
-	drafts, err := s.st.OpenUserDrafts(ctx)
-	if err != nil {
-		return err
+	// Two reads, each with its own limit: the cards that are shown and still wait are not read at all, and the decided ones that
+	// cannot be closed yet do not crowd out the new ones.
+	var work []store.UserDraft
+	if open {
+		if work, err = s.st.DecidedUserDrafts(ctx); err != nil {
+			return err
+		}
 	}
-	lang, shown := s.draftLang(ctx), 0
-	for _, d := range drafts {
+	if pending && owner {
+		fresh, err := s.st.UnshownUserDrafts(ctx, userDraftShowMax)
+		if err != nil {
+			return err
+		}
+		work = append(work, fresh...)
+	}
+	lang := s.draftLang(ctx)
+	for _, d := range work {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if d.Pending == 0 || (d.ShownAt.IsZero() && owner && shown < userDraftShowMax) {
-			if d.Pending > 0 {
-				shown++
-			}
-			s.syncDraft(ctx, tok, lang, set, d, links)
-		}
+		s.syncDraft(ctx, tok, lang, set, d, links)
 	}
 	return nil
 }
@@ -261,23 +297,41 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 			s.draftWarn("user_draft_card_failed", err)
 			done = false
 		}
+		if _, recorded := msgs[l.AdminID]; open && recorded {
+			// at once, not after the other owners: a press on this card is believed only when its id is on record
+			if err := s.saveDraftMsgs(ctx, d.ID, msgs, time.Time{}); err != nil {
+				s.draftWarn("user_draft_store_failed", err)
+				return
+			}
+		}
 	}
 	wctx, cancel := s.writeCtx(ctx)
 	defer cancel()
 	var err error
-	if open {
-		b, _ := json.Marshal(msgs)
-		shown := time.Time{}
+	switch {
+	case open:
 		if done {
-			shown = s.now()
+			err = s.saveDraftMsgs(ctx, d.ID, msgs, s.now())
 		}
-		err = s.st.SetUserDraftShown(wctx, d.ID, string(b), shown)
-	} else if done || s.now().Sub(d.CreatedAt) >= userDraftGiveUp {
+	case done:
+		_, err = s.st.CloseUserDraft(wctx, d.ID, outcome, people, s.now())
+	case d.DecidedAt.IsZero(): // the clock of giving up starts when the first try fails, not when the draft was made
+		err = s.st.MarkUserDraftDecided(wctx, d.ID, s.now())
+	case s.now().Sub(d.DecidedAt) >= userDraftGiveUp:
 		_, err = s.st.CloseUserDraft(wctx, d.ID, outcome, people, s.now())
 	}
 	if err != nil {
 		s.draftWarn("user_draft_store_failed", err)
 	}
+}
+
+// saveDraftMsgs records the ids of the card's messages (and, when every owner has one, that it is shown). It is written in a context
+// of its own: the pass may have run out of time just after Telegram took a card, and the id of that card must not be lost.
+func (s *Service) saveDraftMsgs(ctx context.Context, id string, msgs map[string]int64, shown time.Time) error {
+	wctx, cancel := s.writeCtx(ctx)
+	defer cancel()
+	b, _ := json.Marshal(msgs)
+	return s.st.SetUserDraftShown(wctx, id, string(b), shown)
 }
 
 // ---- the press of a button
@@ -299,34 +353,59 @@ func parseDraftData(data string) (a draftAction, id string, ok bool) {
 // handleCallback carries out the press of a button. Whatever is not a press of a draft's button from the private chat of the owner
 // of this panel is ignored without an answer: a stranger learns nothing, and the data of a button proves nothing by itself, so the
 // draft is looked up by its id and must have sent its card to this admin as this very message.
-func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCallback) {
+func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCallback) error {
 	act, id, ok := parseDraftData(q.Data)
 	m := q.Message
 	if !ok || m == nil || m.Chat.Type != "private" || q.From.ID != m.Chat.ID {
-		return
+		return nil
 	}
 	link, err := s.st.TelegramLinkByChat(ctx, m.Chat.ID)
-	if err != nil || link.Role != store.RoleOwner {
-		return
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if link.Role != store.RoleOwner {
+		return nil
 	}
 	lang := s.draftLang(ctx)
 	// Answering stops the spinner of the button. A press that waited long (the edge polls once a minute) may be too old for
 	// Telegram to take the answer, which changes nothing here.
 	answer := func(text string) { _ = s.api.answerCallback(ctx, tok, q.ID, text) }
 	d, err := s.st.UserDraft(ctx, id)
-	if err != nil || m.MessageID == 0 || parseDraftMsgs(d.Msgs)[link.AdminID] != m.MessageID {
+	if errors.Is(err, store.ErrNotFound) {
 		answer(draftGone.in(lang))
-		return
+		return nil
 	}
-	if d.Outcome == "" { // a draft that is closed keeps what it was closed with: a second press changes nothing
-		n, err := s.st.SetUserNoticeApprovalByDraft(ctx, id, act.approval, "", s.now())
+	if err != nil {
+		return err
+	}
+	msg, recorded := parseDraftMsgs(d.Msgs)[link.AdminID]
+	if !recorded && d.ShownAt.IsZero() && d.Outcome == "" {
+		// The card may have gone out a moment before its id was written: the press is kept in the queue and heard again.
+		return errors.New("the id of the card is not on record yet")
+	}
+	if m.MessageID == 0 || msg != m.MessageID {
+		answer(draftGone.in(lang))
+		return nil
+	}
+	if d.Outcome == "" && d.Pending > 0 { // a draft that is decided or closed keeps what it has: a second press changes nothing
+		global, err := s.st.UserNotifySettings(ctx)
+		if err != nil {
+			return err
+		}
+		set, now := store.ResolveUserDraftSettings(global), s.now()
+		n, err := s.st.DecideUserDraft(ctx, id, act.approval, now, set.TTL)
+		if err == nil && n == 0 { // too late, by the time the press was heard: what the deadline does stands, not the button
+			err = s.settleDrafts(ctx, set, now)
+		}
 		if err == nil {
 			d, err = s.st.UserDraft(ctx, id)
 		}
 		if err != nil {
 			s.draftWarn("user_draft_decide_failed", err)
-			answer("")
-			return
+			return err
 		}
 		if n > 0 {
 			s.auditAs(ctx, link.AdminID, act.audit, map[string]any{"kind": d.Kind, "count": n}, store.AuditBot)
@@ -338,6 +417,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 		links, _ := s.st.TelegramLinks(ctx)
 		s.syncDraft(ctx, tok, lang, store.UserDraftSettings{}, d, links)
 	}
+	return nil
 }
 
 // ---- the words, in the five languages of the panel

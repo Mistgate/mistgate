@@ -58,8 +58,8 @@ func (s *Store) UserDraftWork(ctx context.Context) (pending, open bool, err erro
 
 // overdueUserNotice is the condition of a draft that waited ttl (two arguments, both the instant it was made before): a draft burns
 // or goes out whole, so one old row takes the others of its draft with it.
-const overdueUserNotice = `approval = 'pending' AND (created_at <= ?
-	OR draft_id IN (SELECT draft_id FROM user_notice WHERE approval = 'pending' AND created_at <= ?))`
+const overdueAge = `created_at <= ? OR draft_id IN (SELECT draft_id FROM user_notice WHERE approval = 'pending' AND created_at <= ?)`
+const overdueUserNotice = `approval = 'pending' AND (` + overdueAge + `)`
 
 // ApproveOverdueUserNotices approves, with no text of the owner's, the drafts that waited ttl (the setting "auto_send": the
 // alternative of ExpireUserNoticeApprovals). It returns how many rows it approved.
@@ -96,6 +96,7 @@ type UserDraft struct {
 	ID, Kind  string
 	CreatedAt time.Time // when the oldest row of the draft was made: the draft burns a wait after it
 	ShownAt   time.Time // zero until every owner chat has its card
+	DecidedAt time.Time // zero until a decided card could not be closed: the panel gives up a while after
 	Msgs      string    // JSON object, admin id -> id of the card message
 	Outcome   string    // UserDraft*, "" while the card is open
 	People    int       // how many people the closed card told about
@@ -104,7 +105,7 @@ type UserDraft struct {
 	Sample                     string // params_json of the first row: the text of the card is rendered from it
 }
 
-const userDraftSelect = `SELECT d.id, d.kind, d.created_at, d.shown_at, d.msgs, d.outcome, d.people,
+const userDraftSelect = `SELECT d.id, d.kind, d.created_at, d.shown_at, d.decided_at, d.msgs, d.outcome, d.people,
 	COUNT(DISTINCT CASE WHEN n.approval = 'pending' THEN n.user_id END),
 	COUNT(DISTINCT CASE WHEN n.approval = 'approved' THEN n.user_id END),
 	COUNT(DISTINCT CASE WHEN n.approval = 'expired' THEN n.user_id END),
@@ -113,15 +114,15 @@ const userDraftSelect = `SELECT d.id, d.kind, d.created_at, d.shown_at, d.msgs, 
 
 func scanUserDraft(row rowScanner) (UserDraft, error) {
 	var d UserDraft
-	var created, shown int64
-	err := row.Scan(&d.ID, &d.Kind, &created, &shown, &d.Msgs, &d.Outcome, &d.People, &d.Pending, &d.Approved, &d.Expired, &d.Sample)
-	d.CreatedAt, d.ShownAt = fromUnix(created), unixTime(shown)
+	var created, shown, decided int64
+	err := row.Scan(&d.ID, &d.Kind, &created, &shown, &decided, &d.Msgs, &d.Outcome, &d.People, &d.Pending, &d.Approved, &d.Expired, &d.Sample)
+	d.CreatedAt, d.ShownAt, d.DecidedAt = fromUnix(created), unixTime(shown), unixTime(decided)
 	return d, err
 }
 
-// userDrafts reads the cards that match a WHERE clause of userDraftSelect (with its argument), oldest first.
-func (s *Store) userDrafts(ctx context.Context, where string, arg any) ([]UserDraft, error) {
-	rows, err := s.R.QueryContext(ctx, userDraftSelect+`WHERE `+where+` GROUP BY d.id ORDER BY d.created_at, d.id LIMIT 20`, arg)
+// userDrafts reads at most limit cards that match a WHERE clause of userDraftSelect (with its arguments), oldest first.
+func (s *Store) userDrafts(ctx context.Context, where string, limit int, args ...any) ([]UserDraft, error) {
+	rows, err := s.R.QueryContext(ctx, userDraftSelect+`WHERE `+where+` GROUP BY d.id ORDER BY d.created_at, d.id LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -137,14 +138,27 @@ func (s *Store) userDrafts(ctx context.Context, where string, arg any) ([]UserDr
 	return out, rows.Err()
 }
 
+const userDraftWaits = `EXISTS (SELECT 1 FROM user_notice w WHERE w.draft_id = d.id AND w.approval = 'pending')`
+
 // OpenUserDrafts is the cards that are not closed, oldest first, at most 20.
 func (s *Store) OpenUserDrafts(ctx context.Context) ([]UserDraft, error) {
-	return s.userDrafts(ctx, `d.closed_at = ?`, 0)
+	return s.userDrafts(ctx, `d.closed_at = 0`, 20)
+}
+
+// UnshownUserDrafts is the open cards that wait for an answer and are not on every owner's screen yet, oldest first. It is a read of
+// its own so that the cards that are shown and still wait (any number of them) never crowd out a new one.
+func (s *Store) UnshownUserDrafts(ctx context.Context, limit int) ([]UserDraft, error) {
+	return s.userDrafts(ctx, `d.closed_at = 0 AND d.shown_at = 0 AND `+userDraftWaits, limit)
+}
+
+// DecidedUserDrafts is the open cards none of whose rows waits any more: their copies are to be edited and the card closed.
+func (s *Store) DecidedUserDrafts(ctx context.Context) ([]UserDraft, error) {
+	return s.userDrafts(ctx, `d.closed_at = 0 AND NOT `+userDraftWaits, 20)
 }
 
 // UserDraft is one card, closed or not; ErrNotFound when there is none with this id.
 func (s *Store) UserDraft(ctx context.Context, id string) (UserDraft, error) {
-	drafts, err := s.userDrafts(ctx, `d.id = ?`, id)
+	drafts, err := s.userDrafts(ctx, `d.id = ?`, 1, id)
 	switch {
 	case err != nil:
 		return UserDraft{}, err
@@ -152,6 +166,19 @@ func (s *Store) UserDraft(ctx context.Context, id string) (UserDraft, error) {
 		return UserDraft{}, ErrNotFound
 	}
 	return drafts[0], nil
+}
+
+// DecideUserDraft is the owner's button: it decides the rows of the draft in one statement that is also the check of the deadline.
+// A draft that has waited ttl decides nothing (0 rows): what the deadline does (burn, or send) is what stands, whenever it is run.
+func (s *Store) DecideUserDraft(ctx context.Context, id, approval string, now time.Time, ttl time.Duration) (int64, error) {
+	before := unix(now.Add(-ttl))
+	return s.decideUserNotices(ctx, approval, "", now, `draft_id = ? AND NOT (`+overdueAge+`)`, id, before, before)
+}
+
+// MarkUserDraftDecided notes when a decided card first could not be closed.
+func (s *Store) MarkUserDraftDecided(ctx context.Context, id string, now time.Time) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE user_draft SET decided_at = ? WHERE id = ? AND decided_at = 0`, unix(now), id)
+	return err
 }
 
 // SetUserDraftShown stores the cards that were sent so far (msgs) and, when every owner has one, the moment it was done.

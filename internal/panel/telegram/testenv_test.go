@@ -60,6 +60,8 @@ type fakeTG struct {
 	answers          []string // the text of every answerCallbackQuery
 	allowed          []string // allowed_updates of the last getUpdates
 	editPlan         []planned
+	order            []string // every method called, in order
+	timeouts         []int    // the timeout of every getUpdates
 }
 
 type planned struct {
@@ -100,6 +102,7 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.calls[method]++
+	f.order = append(f.order, method)
 	bad := f.badToken || tok != testToken
 	f.mu.Unlock()
 	if bad {
@@ -202,11 +205,13 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 	case "getUpdates":
 		var p struct {
 			Offset  int64    `json:"offset"`
+			Timeout int      `json:"timeout"`
 			Allowed []string `json:"allowed_updates"`
 		}
 		_ = json.Unmarshal(raw, &p)
 		f.mu.Lock()
 		f.offsets = append(f.offsets, p.Offset)
+		f.timeouts = append(f.timeouts, p.Timeout)
 		f.allowed = p.Allowed
 		var plan *planned
 		if len(f.pollPlan) > 0 {
@@ -251,6 +256,18 @@ func (f *fakeTG) press(from, chat, msgID int64, data string) {
 	f.nextID++
 	f.updates = append(f.updates, tgUpdate{UpdateID: f.nextID, CallbackQuery: &tgCallback{ID: fmt.Sprintf("cq%d", f.nextID), From: tgFrom{ID: from}, Data: data,
 		Message: &tgMessage{MessageID: msgID, Chat: tgChat{ID: chat, Type: "private"}}}})
+}
+
+// firstCall is the place of the first call of a method in the order of all calls, -1 when there was none.
+func (f *fakeTG) firstCall(method string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, m := range f.order {
+		if m == method {
+			return i
+		}
+	}
+	return -1
 }
 
 func (f *fakeTG) allowedUpdates() []string {

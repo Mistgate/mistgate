@@ -1149,6 +1149,7 @@ CREATE TABLE user_draft (
     shown_at   INTEGER NOT NULL DEFAULT 0,
     msgs       TEXT NOT NULL DEFAULT '{}',
     closed_at  INTEGER NOT NULL DEFAULT 0,
+    decided_at INTEGER NOT NULL DEFAULT 0,
     outcome    TEXT NOT NULL DEFAULT '' CHECK (outcome IN ('', 'sent', 'dismissed', 'expired')),
     people     INTEGER NOT NULL DEFAULT 0,
     CHECK ((closed_at = 0) = (outcome = ''))
