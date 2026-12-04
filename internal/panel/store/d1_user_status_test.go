@@ -11,3 +11,7 @@ func TestD1UserOwner(t *testing.T) { userOwnerProof(t, openD1Store(t)) }
 func TestD1UserDraft(t *testing.T) { userDraftProof(t, openD1Store(t)) }
 
 func TestD1UserIncident(t *testing.T) { userIncidentProof(t, openD1Store(t)) }
+
+func TestD1UserIncidentScope(t *testing.T) { userIncidentScopeProof(t, openD1Store(t)) }
+
+func TestD1UserIncidentScopeFleet(t *testing.T) { userIncidentScopeFleetProof(t, openD1Store(t)) }

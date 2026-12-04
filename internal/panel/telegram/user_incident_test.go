@@ -327,3 +327,33 @@ func TestIncidentRetryAfterItClosedKeepsTheSentAlert(t *testing.T) {
 		t.Fatalf("edit %+v, edits %+v", e.state(edit), edits)
 	}
 }
+
+func TestIncidentGroupAudienceEndToEnd(t *testing.T) {
+	e := incidentEnv(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": `{"scope":"group"}`})
+	e.incidentUser("usr_affected", map[int64]string{700: "en"})
+	e.exec(`INSERT INTO user (id,name,group_id,all_nodes,period_start,sub_token_hash,sub_token_enc,created_at) VALUES ('usr_informed','informed','grp_inc',1,1,?,x'01',1)`, []byte("usr_informed"))
+	e.joinChat("usr_informed", 701, "en")
+	e.reset()
+	e.fall()
+	e.produceIncidents()
+	e.pass()
+	messages := e.sentMsgs()
+	if len(messages) != 2 {
+		t.Fatalf("messages: %+v", messages)
+	}
+	for _, m := range messages {
+		want := incidentText("en", nil)
+		if m.Chat == 701 {
+			want = incidentText("en", userParams{"soft": 1.0})
+		}
+		if m.Text != want {
+			t.Errorf("chat %d: got %q, want %q", m.Chat, m.Text, want)
+		}
+	}
+	e.recover()
+	e.produceIncidents()
+	e.pass()
+	if got := e.utg.count("editMessageText"); got != 2 {
+		t.Fatalf("edits: %d", got)
+	}
+}
