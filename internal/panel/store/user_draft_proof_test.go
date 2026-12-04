@@ -111,11 +111,19 @@ func userDraftProof(t *testing.T, st *Store) {
 		t.Fatal(err)
 	}
 	row("b3", "usr_c", "link_rotated", "dr_b", t0)
-	if got := noticeDraftOf(t, st, "b3"); got != "" {
-		t.Fatalf("a row joined the draft that has its card: %q", got)
+	if got := noticeDraftOf(t, st, "b3"); got != "dr_b~1" {
+		t.Fatalf("a row that comes after the card is not the next draft of its incident: %q", got)
+	}
+	if err := st.GroupUserDrafts(ctx, t0, t0); err != nil { // the card of that one, and then the next generation
+		t.Fatal(err)
+	}
+	row("b4", "usr_c", "link_rotated", "dr_b", t0)
+	row("b5", "usr_c", "link_rotated", "dr_other", t0) // another incident has its own chain
+	if a, o := noticeDraftOf(t, st, "b4"), noticeDraftOf(t, st, "b5"); a != "dr_b~2" || o != "dr_other" {
+		t.Fatalf("the chain of an incident: %q, another incident: %q", a, o)
 	}
 	fresh, err := st.UnshownUserDrafts(ctx, 5)
-	if err != nil || len(fresh) != 1 || fresh[0].ID != "dr_b" || fresh[0].Pending != 2 {
+	if err != nil || len(fresh) != 2 || fresh[0].ID != "dr_b" || fresh[0].Pending != 2 || fresh[1].ID != "dr_b~1" {
 		t.Fatalf("unshown = %+v %v", fresh, err)
 	}
 	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(30*time.Minute), 30*time.Minute); err != nil || n != 0 {

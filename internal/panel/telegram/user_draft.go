@@ -79,12 +79,16 @@ func (s *Service) UserDrafts(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	settle := true
 	if open {
 		if err := s.pollAdminLinkTimeout(ctx, 0); err != nil {
+			// The queue was not read (the poll is held by another isolate, Telegram or the database failed, a press has to be
+			// heard again): a press in it may be in time, so nothing is burned in this tick. What is overdue goes in the next.
 			s.draftWarn("user_draft_poll_failed", err)
+			settle = false
 		}
 	}
-	return s.draftPass(ctx, pending, open)
+	return s.draftPass(ctx, pending, open, settle)
 }
 
 func (s *Service) draftWarn(code string, err error) {
@@ -112,10 +116,10 @@ func (s *Service) userDraftPass(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return s.draftPass(ctx, pending, open)
+	return s.draftPass(ctx, pending, open, true)
 }
 
-func (s *Service) draftPass(ctx context.Context, pending, open bool) error {
+func (s *Service) draftPass(ctx context.Context, pending, open, settle bool) error {
 	if !pending && !open {
 		return nil
 	}
@@ -125,18 +129,23 @@ func (s *Service) draftPass(ctx context.Context, pending, open bool) error {
 	}
 	set := store.ResolveUserDraftSettings(global)
 	now := s.now()
-	if pending { // the rows of a draft that nobody answered: a single guarded statement, safe without the lease
+	if pending && settle { // the rows of a draft that nobody answered: a single guarded statement, safe without the lease
 		if err := s.settleDrafts(ctx, set, now); err != nil {
 			return err
 		}
 	}
-	holder := store.NewID("lease_")
-	if taken, err := s.st.TakeLease(ctx, userDraftLease, holder, userDraftHold, now); err != nil || !taken {
+	holder, leaseAt := store.NewID("lease_"), s.now()
+	if taken, err := s.st.TakeLease(ctx, userDraftLease, holder, userDraftHold, leaseAt); err != nil || !taken {
 		return err
 	}
 	defer s.releaseDraftLease(ctx, holder)
-	// The calls to Telegram take up to 20 seconds each: the pass is cut short while its lease is still its own.
-	ctx, cancel := context.WithTimeout(ctx, userDraftHold-userStoreTimeout)
+	// The lease runs out userDraftHold after leaseAt, whatever the calls above took. The calls to Telegram take up to 20 seconds
+	// each: the pass is cut short while the lease is still its own, with the time for the writes of what it did left.
+	budget := leaseAt.Add(userDraftHold - userStoreTimeout).Sub(s.now())
+	if budget <= 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 
 	tok, haveTok := s.token(ctx)
@@ -277,6 +286,21 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		links = nil
 	}
 	text, msgs, done := s.draftText(lang, d, people, last), parseDraftMsgs(d.Msgs), true
+	// The owner may press a button while this pass is busy with the copies of the other owners, and the press decides and closes the
+	// draft with the copies it knew. When that is so, no more are sent: the copies there are, this pass's own included, are edited.
+	decided := func() bool {
+		if !open {
+			return false
+		}
+		cur, err := s.st.UserDraft(ctx, d.ID)
+		if err != nil || cur.Pending > 0 {
+			return false
+		}
+		b, _ := json.Marshal(msgs)
+		cur.Msgs = string(b)
+		s.syncDraft(ctx, tok, lang, set, cur, links)
+		return true
+	}
 	for _, l := range links {
 		id, has := msgs[l.AdminID]
 		switch {
@@ -285,6 +309,9 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		case !open && has && id != 0:
 		default:
 			continue
+		}
+		if decided() {
+			return
 		}
 		sent, err := s.api.card(ctx, tok, l.ChatID, id, text, row)
 		var ae *apiError
@@ -304,6 +331,9 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 				return
 			}
 		}
+	}
+	if decided() {
+		return
 	}
 	wctx, cancel := s.writeCtx(ctx)
 	defer cancel()
@@ -382,8 +412,10 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 		return err
 	}
 	msg, recorded := parseDraftMsgs(d.Msgs)[link.AdminID]
-	if !recorded && d.ShownAt.IsZero() && d.Outcome == "" {
-		// The card may have gone out a moment before its id was written: the press is kept in the queue and heard again.
+	if !recorded && s.now().Sub(time.Unix(m.Date, 0)) < userDraftHold {
+		// The card may have gone out a moment before its id was written, which the pass that sent it does within its lease: the
+		// press is kept in the queue and heard again. After that the card is one that was never recorded (its write failed and
+		// the next pass sent another), and it is answered "gone" so that it does not hold up the queue.
 		return errors.New("the id of the card is not on record yet")
 	}
 	if m.MessageID == 0 || msg != m.MessageID {

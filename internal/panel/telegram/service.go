@@ -386,14 +386,24 @@ func (s *Service) PollPendingLinkCodes(ctx context.Context) error {
 
 // pollAdminLink is one bounded poll of the owner's bot, under the lease telegram-poll.
 func (s *Service) pollAdminLink(ctx context.Context) error {
-	return s.pollAdminLinkTimeout(ctx, s.cfg.PollTimeout)
+	if err := s.pollAdminLinkTimeout(ctx, s.cfg.PollTimeout); !errors.Is(err, errPollHeld) {
+		return err
+	}
+	return nil
 }
 
+var errPollHeld = errors.New("the poll of the owner's bot is held by another isolate")
+
+// pollAdminLinkTimeout is one poll that waits timeout seconds for updates (0: it only reads what is queued). errPollHeld says that
+// it did not read: another isolate holds the lease.
 func (s *Service) pollAdminLinkTimeout(ctx context.Context, timeout int) error {
 	holder := store.NewID("lease_")
 	taken, err := s.st.TakeLease(ctx, "telegram-poll", holder, 45*time.Second, s.now())
-	if err != nil || !taken {
+	if err != nil {
 		return err
+	}
+	if !taken {
+		return errPollHeld
 	}
 	defer func() {
 		if err := s.st.ReleaseLease(ctx, "telegram-poll", holder); err != nil && ctx.Err() == nil {

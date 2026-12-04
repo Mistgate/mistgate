@@ -168,6 +168,7 @@ type tgMessage struct {
 	Chat      tgChat  `json:"chat"`
 	From      *tgFrom `json:"from"`
 	Text      string  `json:"text"`
+	Date      int64   `json:"date"` // unix seconds the message was sent; 0 for one Telegram no longer keeps
 }
 
 // tgCallback is a press of an inline button: who pressed it, on which message, and the callback_data the button carries.

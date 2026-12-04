@@ -756,12 +756,12 @@ func TestDraftCompositionIsFixed(t *testing.T) {
 		t.Fatalf("the press decided what the card did not count: %v", got)
 	}
 	var approved int
-	if err := e.st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE id = 'i3' AND approval = 'pending' AND draft_id IS NULL`).Scan(&approved); err != nil || approved != 1 {
+	if err := e.st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE id = 'i3' AND approval = 'pending' AND draft_id = 'dr_inc~1'`).Scan(&approved); err != nil || approved != 1 {
 		t.Errorf("the late row is not a draft of its own: %d %v", approved, err)
 	}
 	e.settle()
 	e.drafts()
-	if cards := e.cards(); len(cards) != 2 || strings.Contains(cards[1].Buttons[0], "dr_inc") {
+	if cards := e.cards(); len(cards) != 2 || !strings.Contains(cards[1].Buttons[0], "dr_inc~1") {
 		t.Errorf("the late row has no card of its own: %+v", cards)
 	}
 }
@@ -842,7 +842,7 @@ func TestDraftPassEndsInsideItsLease(t *testing.T) {
 }
 
 // A press that cannot be carried out yet because the id of its card is not on record is not lost: the offset of the poll stays
-// before it and it is heard again. One that can never be carried out (the draft was shown and has no such card) is answered once.
+// before it and it is heard again. One that still has no card on record after the pass that sent it could write is answered once.
 func TestDraftPressIsKeptUntilItCanBeHeard(t *testing.T) {
 	e := newDraftEnv(t)
 	e.people(1)
@@ -856,6 +856,7 @@ func TestDraftPressIsKeptUntilItCanBeHeard(t *testing.T) {
 	if err := e.st.SetUserDraftShown(context.Background(), id, "{}", time.Time{}); err != nil {
 		t.Fatal(err)
 	}
+	e.tg.pressDate = e.clk.now().Unix()
 	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
 	if err := e.svc.pollAdminLink(context.Background()); err == nil {
 		t.Fatal("a press that could not be carried out was taken as heard")
@@ -884,6 +885,7 @@ func TestDraftPressIsKeptUntilItCanBeHeard(t *testing.T) {
 	if err := e.st.SetUserDraftShown(context.Background(), draftID(c2.Buttons[0]), "{}", e.clk.now()); err != nil {
 		t.Fatal(err)
 	}
+	e.clk.advance(userDraftHold + time.Second) // long enough for the pass that sent the card to have written its id
 	e.tg.press(ownerChat, ownerChat, c2.ID, c2.Buttons[0])
 	e.hear()
 	if got := e.answers(); got[len(got)-1] != draftGone.in(e.lang) || e.approvals()["pending"] != 1 {
@@ -962,5 +964,183 @@ func TestDraftGivesUpFromTheDecision(t *testing.T) {
 	}
 	if open(61 * time.Minute) {
 		t.Fatal("the card was not let go six hours after the decision")
+	}
+}
+
+// A press on a card whose id never got on record (the write failed and the next pass sent another card) is answered "gone" once the
+// pass that sent it could not be writing any more, and the queue behind it moves on.
+func TestDraftUnrecordedCardDoesNotStallTheQueue(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.pending("n1", "usr_0", "expired", "")
+	e.pending("n2", "usr_0", "quota_warn", "")
+	e.settle()
+	e.drafts()
+	cards := e.cards()
+	if len(cards) != 2 {
+		t.Fatalf("cards = %+v", cards)
+	}
+	if err := e.st.SetUserDraftShown(context.Background(), draftID(cards[0].Buttons[0]), "{}", e.clk.now()); err != nil { // never recorded
+		t.Fatal(err)
+	}
+	e.tg.pressDate = e.clk.now().Unix()
+	e.tg.press(ownerChat, ownerChat, cards[0].ID, cards[0].Buttons[0])
+	e.tg.press(ownerChat, ownerChat, cards[1].ID, cards[1].Buttons[0]) // behind it, on a card that is on record
+	if err := e.svc.pollAdminLink(context.Background()); err == nil || e.approvals()["approved"] != 0 {
+		t.Fatalf("a fresh press on an unrecorded card was not kept: %v %v", err, e.approvals())
+	}
+	e.clk.advance(userDraftHold + time.Second)
+	e.hear()
+	if got := e.approvals(); got["approved"] != 1 || got["pending"] != 1 {
+		t.Fatalf("the press behind it was not carried out: %v", got)
+	}
+	if got := e.answers(); got[0] != draftGone.in(e.lang) {
+		t.Errorf("answers = %q", got)
+	}
+	e.hear() // nothing is heard again
+	if len(e.answers()) != 2 {
+		t.Errorf("answers = %q", e.answers())
+	}
+}
+
+// On the edge a tick that did not read the queue (another isolate holds the poll, or Telegram failed) burns nothing: a press in
+// the queue may be in time. The next tick that did read it settles what is overdue.
+func TestDraftsAreNotBurnedWhenTheQueueWasNotRead(t *testing.T) {
+	for name, block := range map[string]func(e *draftEnv) func(){
+		"another isolate holds the poll": func(e *draftEnv) func() {
+			if ok, err := e.st.TakeLease(context.Background(), "telegram-poll", "other", time.Hour, e.clk.now()); err != nil || !ok {
+				e.t.Fatal(ok, err)
+			}
+			return func() {
+				if err := e.st.ReleaseLease(context.Background(), "telegram-poll", "other"); err != nil {
+					e.t.Fatal(err)
+				}
+			}
+		},
+		"Telegram failed": func(e *draftEnv) func() {
+			e.tg.mu.Lock()
+			e.tg.pollPlan = []planned{{status: 502, desc: "bad gateway"}}
+			e.tg.mu.Unlock()
+			return func() {}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newDraftEnv(t)
+			e.people(1)
+			e.pending("n1", "usr_0", "expired", "")
+			e.settle()
+			e.drafts()
+			e.card()
+			e.clk.advance(31 * time.Minute)
+			unblock := block(e)
+			if err := e.svc.UserDrafts(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.approvals(); got["pending"] != 1 || len(got) != 1 {
+				t.Fatalf("a draft was settled with the queue unread: %v", got)
+			}
+			unblock()
+			if err := e.svc.UserDrafts(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.approvals(); got["expired"] != 1 || len(got) != 1 {
+				t.Fatalf("the overdue draft was not settled by the next tick: %v", got)
+			}
+		})
+	}
+}
+
+// The owner presses a button while the pass is still sending the copies to the other owners: the pass sends no more cards with live
+// buttons, it edits the ones there are, this pass's own included, and the draft is closed.
+func TestDraftDecidedWhileTheCardsGo(t *testing.T) {
+	for _, after := range []int{1, 2} { // after the first copy, and after the last
+		t.Run(fmt.Sprint("after copy ", after), func(t *testing.T) {
+			e := newDraftEnv(t)
+			e.people(1)
+			e.link(e.addAdmin("adm_owner2", "Second", store.RoleOwner), 5002)
+			e.pending("n1", "usr_0", "expired", "")
+			e.settle()
+			e.tg.mu.Lock()
+			e.tg.afterSend = func(n int) {
+				if n == after {
+					if c, err := e.st.SetUserNoticeApprovalByDraft(context.Background(), "dg_expired_"+fmt.Sprint(e.clk.now().UnixMilli()), store.UserNoticeApprovalDismissed, "", e.clk.now()); err != nil || c != 1 {
+						t.Errorf("the press: %d %v", c, err)
+					}
+				}
+			}
+			e.tg.mu.Unlock()
+			e.drafts()
+			cards, edits := e.cards(), e.edits()
+			if len(cards) != after || len(edits) != after {
+				t.Fatalf("%d cards and %d edits, want %d of each", len(cards), len(edits), after)
+			}
+			for _, ed := range edits {
+				if ed.Buttons != 0 || !strings.HasSuffix(ed.Text, draftDismissed.in(e.lang)) {
+					t.Errorf("a card is left as it was: %+v", ed)
+				}
+			}
+			if d := e.draftRow(draftID(cards[0].Buttons[0])); d.Outcome != store.UserDraftDismissed {
+				t.Errorf("the draft is not closed: %+v", d)
+			}
+			e.drafts()
+			if len(e.cards()) != after {
+				t.Error("a decided draft was sent again")
+			}
+		})
+	}
+}
+
+// A pass whose lease is nearly spent by the time it has it does not start: the budget counts from when the lease was taken, not
+// from when the calls before it ended.
+func TestDraftPassBudgetCountsFromTheLease(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	base, step := e.svc.now, 40*time.Second
+	var calls int
+	e.svc.now = func() time.Time { calls++; return base().Add(time.Duration(calls) * step) } // every look at the clock costs 40 s
+	e.drafts()
+	if len(e.cards()) != 0 {
+		t.Fatalf("a pass with no time left sent %d cards", len(e.cards()))
+	}
+	e.svc.now = base
+	e.drafts()
+	e.card() // the lease was given back: the next pass is not held up by it
+}
+
+// The rows that come with the id of an incident after its card was made are the next draft of that incident, not rows of the draft
+// of their kind: two incidents of one kind never mix.
+func TestDraftLateRowsKeepTheirIncident(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(2)
+	e.pendingIn("a1", "dr_a", "usr_0", "expired", "")
+	e.pendingIn("b1", "dr_b", "usr_1", "expired", "")
+	e.settle()
+	e.drafts()
+	if len(e.cards()) != 2 {
+		t.Fatalf("cards = %+v", e.cards())
+	}
+	e.pendingIn("a2", "dr_a", "usr_1", "expired", "")
+	e.pendingIn("b2", "dr_b", "usr_0", "expired", "")
+	e.pendingIn("a3", "dr_a", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	got := map[string]string{}
+	for _, id := range []string{"a1", "a2", "a3", "b1", "b2"} {
+		var d string
+		if err := e.st.R.QueryRow(`SELECT draft_id FROM user_notice WHERE id = ?`, id).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = d
+	}
+	want := map[string]string{"a1": "dr_a", "a2": "dr_a~1", "a3": "dr_a~1", "b1": "dr_b", "b2": "dr_b~1"}
+	for id, d := range want {
+		if got[id] != d {
+			t.Errorf("%s is in %q, want %q", id, got[id], d)
+		}
+	}
+	if len(e.cards()) != 4 {
+		t.Errorf("%d cards, want one for each of the four drafts", len(e.cards()))
 	}
 }

@@ -60,8 +60,10 @@ type fakeTG struct {
 	answers          []string // the text of every answerCallbackQuery
 	allowed          []string // allowed_updates of the last getUpdates
 	editPlan         []planned
-	order            []string // every method called, in order
-	timeouts         []int    // the timeout of every getUpdates
+	order            []string    // every method called, in order
+	pressDate        int64       // the date of the message a press says it was made on
+	afterSend        func(n int) // called after the n-th message was taken, before Telegram answers
+	timeouts         []int       // the timeout of every getUpdates
 }
 
 type planned struct {
@@ -163,7 +165,11 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.sent = append(f.sent, sentMsg{Chat: m.ChatID, Text: m.Text, Silent: m.Silent, ID: id, Buttons: buttons})
+		after, n := f.afterSend, len(f.sent)
 		f.mu.Unlock()
+		if after != nil {
+			after(n)
+		}
 		f.reply(w, 200, map[string]any{"ok": true, "result": map[string]any{"message_id": id}})
 	case "editMessageText":
 		var m struct {
@@ -255,7 +261,7 @@ func (f *fakeTG) press(from, chat, msgID int64, data string) {
 	defer f.mu.Unlock()
 	f.nextID++
 	f.updates = append(f.updates, tgUpdate{UpdateID: f.nextID, CallbackQuery: &tgCallback{ID: fmt.Sprintf("cq%d", f.nextID), From: tgFrom{ID: from}, Data: data,
-		Message: &tgMessage{MessageID: msgID, Chat: tgChat{ID: chat, Type: "private"}}}})
+		Message: &tgMessage{MessageID: msgID, Date: f.pressDate, Chat: tgChat{ID: chat, Type: "private"}}}})
 }
 
 // firstCall is the place of the first call of a method in the order of all calls, -1 when there was none.
