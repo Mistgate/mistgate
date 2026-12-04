@@ -139,8 +139,8 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	// cheburcheck and bsbord each read their settings once while off. The proposals work adds one read (the proposals that apply: none) and, with none, no lease.
 	// The rest is the four sweeps, two country settings and eight evaluator calls on an empty fleet. The evaluator pass reads
 	// both external-source settings in one batched call, even while those sources are off.
-	if got := counts.Get("sequentialQueries").Int(); got != 24 {
-		t.Fatalf("cron used %d sequential D1 calls, want 24 (6 tick + updates read + Telegram code check + Telegram people's chat check + Telegram drafts check + Telegram people's notices check + empty-owner watcher + one cheburcheck and one bsbord settings read + 8 evaluator on an empty fleet + one batched external settings read per evaluator pass + the proposals read)", got)
+	if got := counts.Get("sequentialQueries").Int(); got != 25 {
+		t.Fatalf("cron used %d sequential D1 calls, want 25 (6 tick + updates read + Telegram code check + Telegram people's chat check + Telegram incident work check + Telegram drafts check + Telegram people's notices check + empty-owner watcher + one cheburcheck and one bsbord settings read + 8 evaluator on an empty fleet + one batched external settings read per evaluator pass + the proposals read)", got)
 	}
 	if got := remote.pokeCount(); got != 1 {
 		t.Fatalf("minute 10 remote fan-outs = %d, want 1", got)
@@ -170,8 +170,8 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	// code check adds one read on every tick, and so do the check for a chat of a person, the check for a draft that waits for the owner (or a card that is open) and the check for a notice to a person that is due. The updates job adds the active rollout read, and its history prune at minute 17.
 	// The evaluator pass reads both external-source settings in one batched call, even while those sources are off. The proposals
 	// work adds its read of the proposals that apply, and the retention one prune of the proposals that ended 90 days ago.
-	if got := retentionCounts.Get("sequentialQueries").Int(); got != 42 {
-		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 42 (5 tick + 2 updates + Telegram code check + people's chat check + drafts check + people's notices check + one cheburcheck and one bsbord settings read + 21 retention (the batched retention settings read, the two hourly traffic prunes, the orphan AWG path count and the proposals prune included) + 6 evaluator + one batched external settings read + the proposals read)", got)
+	if got := retentionCounts.Get("sequentialQueries").Int(); got != 43 {
+		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 43 (5 tick + 2 updates + Telegram code check + people's chat check + incident work check + drafts check + people's notices check + one cheburcheck and one bsbord settings read + 21 retention (the batched retention settings read, the two hourly traffic prunes, the orphan AWG path count and the proposals prune included) + 6 evaluator + one batched external settings read + the proposals read)", got)
 	}
 	// Three batches: the node-down sweep's live read (every tick), the evaluator's signal batch and the daily rollup; the
 	// prunes are single statements.

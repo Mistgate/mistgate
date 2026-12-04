@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -174,4 +176,14 @@ func (s *Store) ProduceUserIncidents(ctx context.Context, now time.Time, limit i
 		resolved += r.RowsAffected
 	}
 	return results[userIncidentFirstOpen].RowsAffected, resolved, results[len(results)-1].RowsAffected, nil
+}
+
+// UserIncidentOpen says whether the incident id of a person is still open: the alert about it is true only then.
+func (s *Store) UserIncidentOpen(ctx context.Context, id, userID string) (bool, error) {
+	var resolved int64
+	err := s.R.QueryRowContext(ctx, `SELECT resolved_at FROM user_incident WHERE id = ? AND user_id = ?`, id, userID).Scan(&resolved)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return resolved == 0, err
 }

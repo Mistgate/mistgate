@@ -149,5 +149,6 @@ type userKind struct {
 func defaultUserKinds() map[string]userKind {
 	kinds := userStatusKinds()
 	maps.Copy(kinds, userOwnerKinds())
+	maps.Copy(kinds, userIncidentKinds())
 	return kinds
 }

@@ -175,6 +175,7 @@ func (p *Panel) PeopleTick(ctx context.Context, now time.Time) error {
 		run("telegram user status", func(ctx context.Context) error {
 			return p.Telegram.ProduceUserStatus(ctx)
 		})
+		run("telegram user incidents", func(ctx context.Context) error { return p.Telegram.ProduceUserIncidents(ctx) })
 		// The drafts of ask mode: what waited too long burns (or goes out), new ones are shown to the owner, decided cards are closed.
 		// With no draft waiting and no card open it is one read. It goes before the pass that sends, so what it approves leaves now.
 		run("telegram user drafts", func(ctx context.Context) error {
