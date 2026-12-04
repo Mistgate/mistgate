@@ -76,7 +76,7 @@ An incident is the notice `incident_all_down`: **every server of a person is dow
 - their servers were retired from the fleet;
 - it went silent: the alerts of the servers ended with no real end (the panel itself was blind) and nothing has been down for an hour.
 
-**The text.** `template` is 1 to 3; templates 2 and 3 read as template 1 for now: more templates come later. `own` (up to 300 characters, no links) is your own text, sent instead of the template to the people hit; a reply to a card replaces it for that draft. The owner's text is never part of the soft message and the "restored" edit.
+**The text.** `template` is 1 to 3: 1 is the plain message, 2 is a short one, 3 is a calming one (it says the device is fine and nothing needs changing). `own` (up to 300 characters, no links) is your own text, sent instead of the template to the people hit; a reply to a card replaces it for that draft. The owner's text is never part of the soft message and the "restored" edit.
 
 **Who is told.** `scope`:
 
