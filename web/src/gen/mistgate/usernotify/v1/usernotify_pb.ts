@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/usernotify/v1/usernotify.proto.
  */
 export const file_mistgate_usernotify_v1_usernotify: GenFile = /*@__PURE__*/
-  fileDesc("CidtaXN0Z2F0ZS91c2Vybm90aWZ5L3YxL3VzZXJub3RpZnkucHJvdG8SFm1pc3RnYXRlLnVzZXJub3RpZnkudjEiBwoFRW1wdHkiiQIKB1VzZXJCb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVzdGF0ZRgDIAEoCRIaCg5sYXN0X3NlbnRfdW5peBgEIAEoA0ICMAISFQoNbGlua2VkX3Blb3BsZRgFIAEoBRIUCgxsaW5rZWRfY2hhdHMYBiABKAUSEgoKY2hhdF9saW1pdBgHIAEoBRIaChJjaGF0X2xpbWl0X2RlZmF1bHQYCCABKAUSGAoMbGFzdF9va191bml4GAkgASgDQgIwAhI2CgR3ZWVrGAogASgLMigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlQ291bnRzIlEKEFVzZXJOb3RpY2VDb3VudHMSDAoEc2VudBgBIAEoBRIOCgZmYWlsZWQYAiABKAUSDwoHYmxvY2tlZBgDIAEoBRIOCgZxdWV1ZWQYBCABKAUiIgoRU2V0VXNlckJvdFJlcXVlc3QSDQoFdG9rZW4YASABKAkiWQoSU2V0VXNlckJvdFJlc3BvbnNlEiwKA2JvdBgBIAEoCzIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIhoKB1VzZXJSZWYSDwoHdXNlcl9pZBgBIAEoCSI/ChBVc2VyVGVsZWdyYW1MaW5rEhEKCWRlZXBfbGluaxgBIAEoCRIYCgxleHBpcmVzX3VuaXgYAiABKANCAjACInAKEFVzZXJUZWxlZ3JhbUNoYXQSCgoCaWQYASABKAkSDAoEbGFuZxgCIAEoCRINCgVtdXRlZBgDIAEoCBIXCgtsaW5rZWRfdW5peBgEIAEoA0ICMAISGgoObGFzdF9zZW50X3VuaXgYBSABKANCAjACIsMBCh1MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRI3CgVjaGF0cxgBIAMoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclRlbGVncmFtQ2hhdBIgChRwZW5kaW5nX2V4cGlyZXNfdW5peBgCIAEoA0ICMAISEgoKY2hhdF9saW1pdBgDIAEoBRIbChNjaGF0X2xpbWl0X292ZXJyaWRlGAQgASgFEhYKDmJvdF9jb25maWd1cmVkGAUgASgIIisKB0NoYXRSZWYSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJIkYKE1NldENoYXRNdXRlZFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEg0KBW11dGVkGAMgASgIIjUKE1NldENoYXRMaW1pdFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVsaW1pdBgCIAEoBSJ0ChBVc2VyTm90aWNlVmFsdWVzEgwKBG1vZGUYASABKAkSDAoEbG91ZBgCIAEoCBIQCghjaGFubmVscxgDIAEoBRIMCgRkYXlzGAQgAygFEg8KB3BlcmNlbnQYBSABKAUSEwoLZGV2aWNlX25hbWUYBiABKAgixwEKDlVzZXJOb3RpY2VLaW5kEgwKBGtpbmQYASABKAkSDQoFZ3JvdXAYAiABKAkSNwoFdmFsdWUYAyABKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VWYWx1ZXMSOQoHZGVmYXVsdBgEIAEoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZVZhbHVlcxIPCgdjaGFuZ2VkGAUgASgIEhMKC3N0b3JlZF9qc29uGAYgASgJIkwKEVVzZXJEcmFmdFNldHRpbmdzEg8KB3R0bF9taW4YASABKAUSEQoJYXV0b19zZW5kGAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIpwBChRVc2VySW5jaWRlbnRTZXR0aW5ncxIWCg5vcGVuX2FmdGVyX21pbhgBIAEoBRITCgtyZWNvdmVyX21pbhgCIAEoBRIUCgxjb29sZG93bl9taW4YAyABKAUSEAoIdGVtcGxhdGUYBCABKAUSCwoDb3duGAUgASgJEg0KBXNjb3BlGAYgASgJEhMKC3N0b3JlZF9qc29uGAcgASgJIscBChJVc2VyTm90aWNlU2V0dGluZ3MSNQoFa2luZHMYASADKAsyJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEjkKBmRyYWZ0cxgCIAEoCzIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3MSPwoJaW5jaWRlbnRzGAMgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncyIhChFVc2VyTm90aWNlS2luZFJlZhIMCgRraW5kGAEgASgJIq0BChhTZXRVc2VyTm90aWNlS2luZFJlcXVlc3QSDAoEa2luZBgBIAEoCRIMCgRtb2RlGAIgASgJEhEKBGxvdWQYAyABKAhIAIgBARIQCghjaGFubmVscxgEIAEoBRIMCgRkYXlzGAUgAygFEg8KB3BlcmNlbnQYBiABKAUSGAoLZGV2aWNlX25hbWUYByABKAhIAYgBAUIHCgVfbG91ZEIOCgxfZGV2aWNlX25hbWUiNwoTVXNlck5vdGljZU92ZXJyaWRlcxILCgNvZmYYASADKAkSEwoLc3RvcmVkX2pzb24YAiABKAkiOQoXU2V0VXNlck5vdGljZU9mZlJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVraW5kcxgCIAMoCSJYChZMaXN0VXNlck5vdGljZXNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDgoGZmlsdGVyGAIgASgJEg0KBWxpbWl0GAMgASgFEg4KBmN1cnNvchgEIAEoCSLZAQoPVXNlck5vdGljZUVudHJ5EgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEa2luZBgDIAEoCRIYCgxjcmVhdGVkX3VuaXgYBCABKANCAjACEhUKCWRvbmVfdW5peBgFIAEoA0ICMAISDgoGcmVzdWx0GAYgASgJEhAKCGFwcHJvdmFsGAcgASgJEhAKCGNoYW5uZWxzGAggASgFEgwKBGxvdWQYCSABKAgSFQoNdGVsZWdyYW1fc2VudBgKIAEoBRIRCglhcHBfdGFrZW4YCyABKAUiaAoXTGlzdFVzZXJOb3RpY2VzUmVzcG9uc2USOAoHbm90aWNlcxgBIAMoCzInLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUVudHJ5EhMKC25leHRfY3Vyc29yGAIgASgJInwKEFVzZXJOb3RpY2VDaGFuZ2USPwoFcGF0Y2gYASABKAsyMC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VLaW5kUmVxdWVzdBISCgp0b19kZWZhdWx0GAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIksKFlVzZXJOb3RpY2VQZXJzb25DaGFuZ2USDwoHdXNlcl9pZBgBIAEoCRILCgNvZmYYAiADKAkSEwoLc3RvcmVkX2pzb24YAyABKAkiaAoXVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USOAoFdmFsdWUYASABKAsyKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJEcmFmdFNldHRpbmdzEhMKC3N0b3JlZF9qc29uGAIgASgJIm4KGlVzZXJJbmNpZGVudFNldHRpbmdzQ2hhbmdlEjsKBXZhbHVlGAEgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncxITCgtzdG9yZWRfanNvbhgCIAEoCSKgAgodQXBwbHlVc2VyTm90aWNlQ2hhbmdlc1JlcXVlc3QSNwoFa2luZHMYASADKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VDaGFuZ2USPgoGcGVyc29uGAIgASgLMi4ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlUGVyc29uQ2hhbmdlEj8KBmRyYWZ0cxgDIAEoCzIvLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USRQoJaW5jaWRlbnRzGAQgASgLMjIubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5nc0NoYW5nZTKaDgoRVXNlck5vdGlmeVNlcnZpY2USTAoKR2V0VXNlckJvdBIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJCb3QSSwoLVGVzdFVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJjCgpTZXRVc2VyQm90EikubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyQm90UmVxdWVzdBoqLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlckJvdFJlc3BvbnNlElkKDENsZWFyVXNlckJvdBIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJCb3RSZXNwb25zZRJiChVCZWdpblVzZXJUZWxlZ3JhbUxpbmsSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJUZWxlZ3JhbUxpbmsSWAoWQ2FuY2VsVXNlclRlbGVncmFtTGluaxIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSbwoVTGlzdFVzZXJUZWxlZ3JhbUNoYXRzEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGjUubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRJYChZVbmxpbmtVc2VyVGVsZWdyYW1DaGF0Eh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5DaGF0UmVmGh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJmChhTZXRVc2VyVGVsZWdyYW1DaGF0TXV0ZWQSKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldENoYXRNdXRlZFJlcXVlc3QaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5ElYKFFRlc3RVc2VyVGVsZWdyYW1DaGF0Eh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5DaGF0UmVmGh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJmChhTZXRVc2VyVGVsZWdyYW1DaGF0TGltaXQSKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldENoYXRMaW1pdFJlcXVlc3QaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5EmIKFUdldFVzZXJOb3RpY2VTZXR0aW5ncxIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTZXR0aW5ncxJtChFTZXRVc2VyTm90aWNlS2luZBIwLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlck5vdGljZUtpbmRSZXF1ZXN0GiYubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlS2luZBJoChNSZXNldFVzZXJOb3RpY2VLaW5kEikubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlS2luZFJlZhomLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUtpbmQSZgoWR2V0VXNlck5vdGljZU92ZXJyaWRlcxIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclJlZhorLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZU92ZXJyaWRlcxJwChBTZXRVc2VyTm90aWNlT2ZmEi8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyTm90aWNlT2ZmUmVxdWVzdBorLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZU92ZXJyaWRlcxJyCg9MaXN0VXNlck5vdGljZXMSLi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkxpc3RVc2VyTm90aWNlc1JlcXVlc3QaLy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkxpc3RVc2VyTm90aWNlc1Jlc3BvbnNlEm4KFkFwcGx5VXNlck5vdGljZUNoYW5nZXMSNS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkFwcGx5VXNlck5vdGljZUNoYW5nZXNSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eULtAQoaY29tLm1pc3RnYXRlLnVzZXJub3RpZnkudjFCD1VzZXJub3RpZnlQcm90b1ABWkRnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS91c2Vybm90aWZ5L3YxO3VzZXJub3RpZnl2MaICA01VWKoCFk1pc3RnYXRlLlVzZXJub3RpZnkuVjHKAhZNaXN0Z2F0ZVxVc2Vybm90aWZ5XFYx4gIiTWlzdGdhdGVcVXNlcm5vdGlmeVxWMVxHUEJNZXRhZGF0YeoCGE1pc3RnYXRlOjpVc2Vybm90aWZ5OjpWMWIGcHJvdG8z");
+  fileDesc("CidtaXN0Z2F0ZS91c2Vybm90aWZ5L3YxL3VzZXJub3RpZnkucHJvdG8SFm1pc3RnYXRlLnVzZXJub3RpZnkudjEiBwoFRW1wdHkiiQIKB1VzZXJCb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVzdGF0ZRgDIAEoCRIaCg5sYXN0X3NlbnRfdW5peBgEIAEoA0ICMAISFQoNbGlua2VkX3Blb3BsZRgFIAEoBRIUCgxsaW5rZWRfY2hhdHMYBiABKAUSEgoKY2hhdF9saW1pdBgHIAEoBRIaChJjaGF0X2xpbWl0X2RlZmF1bHQYCCABKAUSGAoMbGFzdF9va191bml4GAkgASgDQgIwAhI2CgR3ZWVrGAogASgLMigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlQ291bnRzIlEKEFVzZXJOb3RpY2VDb3VudHMSDAoEc2VudBgBIAEoBRIOCgZmYWlsZWQYAiABKAUSDwoHYmxvY2tlZBgDIAEoBRIOCgZxdWV1ZWQYBCABKAUiIgoRU2V0VXNlckJvdFJlcXVlc3QSDQoFdG9rZW4YASABKAkiWQoSU2V0VXNlckJvdFJlc3BvbnNlEiwKA2JvdBgBIAEoCzIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIhoKB1VzZXJSZWYSDwoHdXNlcl9pZBgBIAEoCSI/ChBVc2VyVGVsZWdyYW1MaW5rEhEKCWRlZXBfbGluaxgBIAEoCRIYCgxleHBpcmVzX3VuaXgYAiABKANCAjACInAKEFVzZXJUZWxlZ3JhbUNoYXQSCgoCaWQYASABKAkSDAoEbGFuZxgCIAEoCRINCgVtdXRlZBgDIAEoCBIXCgtsaW5rZWRfdW5peBgEIAEoA0ICMAISGgoObGFzdF9zZW50X3VuaXgYBSABKANCAjACIsMBCh1MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRI3CgVjaGF0cxgBIAMoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclRlbGVncmFtQ2hhdBIgChRwZW5kaW5nX2V4cGlyZXNfdW5peBgCIAEoA0ICMAISEgoKY2hhdF9saW1pdBgDIAEoBRIbChNjaGF0X2xpbWl0X292ZXJyaWRlGAQgASgFEhYKDmJvdF9jb25maWd1cmVkGAUgASgIIisKB0NoYXRSZWYSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJIkYKE1NldENoYXRNdXRlZFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEg0KBW11dGVkGAMgASgIIjUKE1NldENoYXRMaW1pdFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVsaW1pdBgCIAEoBSKFAQoQVXNlck5vdGljZVZhbHVlcxIMCgRtb2RlGAEgASgJEgwKBGxvdWQYAiABKAgSEAoIY2hhbm5lbHMYAyABKAUSDAoEZGF5cxgEIAMoBRIPCgdwZXJjZW50GAUgASgFEhMKC2RldmljZV9uYW1lGAYgASgIEg8KB3Blcl9kYXkYByABKAUixwEKDlVzZXJOb3RpY2VLaW5kEgwKBGtpbmQYASABKAkSDQoFZ3JvdXAYAiABKAkSNwoFdmFsdWUYAyABKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VWYWx1ZXMSOQoHZGVmYXVsdBgEIAEoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZVZhbHVlcxIPCgdjaGFuZ2VkGAUgASgIEhMKC3N0b3JlZF9qc29uGAYgASgJIkwKEVVzZXJEcmFmdFNldHRpbmdzEg8KB3R0bF9taW4YASABKAUSEQoJYXV0b19zZW5kGAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIpwBChRVc2VySW5jaWRlbnRTZXR0aW5ncxIWCg5vcGVuX2FmdGVyX21pbhgBIAEoBRITCgtyZWNvdmVyX21pbhgCIAEoBRIUCgxjb29sZG93bl9taW4YAyABKAUSEAoIdGVtcGxhdGUYBCABKAUSCwoDb3duGAUgASgJEg0KBXNjb3BlGAYgASgJEhMKC3N0b3JlZF9qc29uGAcgASgJIoUCChJVc2VyTm90aWNlU2V0dGluZ3MSNQoFa2luZHMYASADKAsyJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEjkKBmRyYWZ0cxgCIAEoCzIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3MSPwoJaW5jaWRlbnRzGAMgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncxI8Cgdqb3VybmFsGAQgASgLMisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySm91cm5hbFNldHRpbmdzIjgKE1VzZXJKb3VybmFsU2V0dGluZ3MSDAoEZGF5cxgBIAEoBRITCgtzdG9yZWRfanNvbhgCIAEoCSIoChhVc2VyTm90aWNlU2FtcGxlc1JlcXVlc3QSDAoEbGFuZxgBIAEoCSI8ChBVc2VyTm90aWNlU2FtcGxlEgwKBGtpbmQYASABKAkSDAoEdGV4dBgCIAEoCRIMCgRsYW5nGAMgASgJIk4KEVVzZXJOb3RpY2VTYW1wbGVzEjkKB3NhbXBsZXMYASADKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTYW1wbGUiIQoRVXNlck5vdGljZUtpbmRSZWYSDAoEa2luZBgBIAEoCSK+AQoYU2V0VXNlck5vdGljZUtpbmRSZXF1ZXN0EgwKBGtpbmQYASABKAkSDAoEbW9kZRgCIAEoCRIRCgRsb3VkGAMgASgISACIAQESEAoIY2hhbm5lbHMYBCABKAUSDAoEZGF5cxgFIAMoBRIPCgdwZXJjZW50GAYgASgFEhgKC2RldmljZV9uYW1lGAcgASgISAGIAQESDwoHcGVyX2RheRgIIAEoBUIHCgVfbG91ZEIOCgxfZGV2aWNlX25hbWUiNwoTVXNlck5vdGljZU92ZXJyaWRlcxILCgNvZmYYASADKAkSEwoLc3RvcmVkX2pzb24YAiABKAkiOQoXU2V0VXNlck5vdGljZU9mZlJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVraW5kcxgCIAMoCSJYChZMaXN0VXNlck5vdGljZXNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDgoGZmlsdGVyGAIgASgJEg0KBWxpbWl0GAMgASgFEg4KBmN1cnNvchgEIAEoCSLZAQoPVXNlck5vdGljZUVudHJ5EgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEa2luZBgDIAEoCRIYCgxjcmVhdGVkX3VuaXgYBCABKANCAjACEhUKCWRvbmVfdW5peBgFIAEoA0ICMAISDgoGcmVzdWx0GAYgASgJEhAKCGFwcHJvdmFsGAcgASgJEhAKCGNoYW5uZWxzGAggASgFEgwKBGxvdWQYCSABKAgSFQoNdGVsZWdyYW1fc2VudBgKIAEoBRIRCglhcHBfdGFrZW4YCyABKAUiaAoXTGlzdFVzZXJOb3RpY2VzUmVzcG9uc2USOAoHbm90aWNlcxgBIAMoCzInLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUVudHJ5EhMKC25leHRfY3Vyc29yGAIgASgJInwKEFVzZXJOb3RpY2VDaGFuZ2USPwoFcGF0Y2gYASABKAsyMC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VLaW5kUmVxdWVzdBISCgp0b19kZWZhdWx0GAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIksKFlVzZXJOb3RpY2VQZXJzb25DaGFuZ2USDwoHdXNlcl9pZBgBIAEoCRILCgNvZmYYAiADKAkSEwoLc3RvcmVkX2pzb24YAyABKAkiaAoXVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USOAoFdmFsdWUYASABKAsyKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJEcmFmdFNldHRpbmdzEhMKC3N0b3JlZF9qc29uGAIgASgJIm4KGlVzZXJJbmNpZGVudFNldHRpbmdzQ2hhbmdlEjsKBXZhbHVlGAEgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncxITCgtzdG9yZWRfanNvbhgCIAEoCSLkAgodQXBwbHlVc2VyTm90aWNlQ2hhbmdlc1JlcXVlc3QSNwoFa2luZHMYASADKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VDaGFuZ2USPgoGcGVyc29uGAIgASgLMi4ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlUGVyc29uQ2hhbmdlEj8KBmRyYWZ0cxgDIAEoCzIvLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USRQoJaW5jaWRlbnRzGAQgASgLMjIubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5nc0NoYW5nZRJCCgdqb3VybmFsGAUgASgLMjEubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySm91cm5hbFNldHRpbmdzQ2hhbmdlImwKGVVzZXJKb3VybmFsU2V0dGluZ3NDaGFuZ2USOgoFdmFsdWUYASABKAsyKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJKb3VybmFsU2V0dGluZ3MSEwoLc3RvcmVkX2pzb24YAiABKAkykA8KEVVzZXJOb3RpZnlTZXJ2aWNlEkwKCkdldFVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Gh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyQm90EksKC1Rlc3RVc2VyQm90Eh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSYwoKU2V0VXNlckJvdBIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlckJvdFJlcXVlc3QaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJCb3RSZXNwb25zZRJZCgxDbGVhclVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5GioubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyQm90UmVzcG9uc2USYgoVQmVnaW5Vc2VyVGVsZWdyYW1MaW5rEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyVGVsZWdyYW1MaW5rElgKFkNhbmNlbFVzZXJUZWxlZ3JhbUxpbmsSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Em8KFUxpc3RVc2VyVGVsZWdyYW1DaGF0cxIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclJlZho1Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJUZWxlZ3JhbUNoYXRzUmVzcG9uc2USWAoWVW5saW5rVXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdE11dGVkEisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TXV0ZWRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJWChRUZXN0VXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdExpbWl0EisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TGltaXRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJiChVHZXRVc2VyTm90aWNlU2V0dGluZ3MSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5GioubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlU2V0dGluZ3MSdAoVTGlzdFVzZXJOb3RpY2VTYW1wbGVzEjAubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlU2FtcGxlc1JlcXVlc3QaKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTYW1wbGVzEm0KEVNldFVzZXJOb3RpY2VLaW5kEjAubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyTm90aWNlS2luZFJlcXVlc3QaJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEmgKE1Jlc2V0VXNlck5vdGljZUtpbmQSKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kUmVmGiYubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlS2luZBJmChZHZXRVc2VyTm90aWNlT3ZlcnJpZGVzEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlT3ZlcnJpZGVzEnAKEFNldFVzZXJOb3RpY2VPZmYSLy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VPZmZSZXF1ZXN0GisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlT3ZlcnJpZGVzEnIKD0xpc3RVc2VyTm90aWNlcxIuLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJOb3RpY2VzUmVxdWVzdBovLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJOb3RpY2VzUmVzcG9uc2USbgoWQXBwbHlVc2VyTm90aWNlQ2hhbmdlcxI1Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQXBwbHlVc2VyTm90aWNlQ2hhbmdlc1JlcXVlc3QaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Qu0BChpjb20ubWlzdGdhdGUudXNlcm5vdGlmeS52MUIPVXNlcm5vdGlmeVByb3RvUAFaRGdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL3VzZXJub3RpZnkvdjE7dXNlcm5vdGlmeXYxogIDTVVYqgIWTWlzdGdhdGUuVXNlcm5vdGlmeS5WMcoCFk1pc3RnYXRlXFVzZXJub3RpZnlcVjHiAiJNaXN0Z2F0ZVxVc2Vybm90aWZ5XFYxXEdQQk1ldGFkYXRh6gIYTWlzdGdhdGU6OlVzZXJub3RpZnk6OlYxYgZwcm90bzM");
 
 /**
  * @generated from message mistgate.usernotify.v1.Empty
@@ -422,6 +422,13 @@ export type UserNoticeValues = Message<"mistgate.usernotify.v1.UserNoticeValues"
    * @generated from field: bool device_name = 6;
    */
   deviceName: boolean;
+
+  /**
+   * device_limit and torrent: at most this many notices to a person a day (1 to 24); 0 for the other kinds.
+   *
+   * @generated from field: int32 per_day = 7;
+   */
+  perDay: number;
 };
 
 /**
@@ -574,6 +581,11 @@ export type UserNoticeSettings = Message<"mistgate.usernotify.v1.UserNoticeSetti
    * @generated from field: mistgate.usernotify.v1.UserIncidentSettings incidents = 3;
    */
   incidents?: UserIncidentSettings | undefined;
+
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserJournalSettings journal = 4;
+   */
+  journal?: UserJournalSettings | undefined;
 };
 
 /**
@@ -582,6 +594,97 @@ export type UserNoticeSettings = Message<"mistgate.usernotify.v1.UserNoticeSetti
  */
 export const UserNoticeSettingsSchema: GenMessage<UserNoticeSettings> = /*@__PURE__*/
   messageDesc(file_mistgate_usernotify_v1_usernotify, 16);
+
+/**
+ * How long the journal keeps what is finished (7 to 365 days; the default of the panel is 30).
+ *
+ * @generated from message mistgate.usernotify.v1.UserJournalSettings
+ */
+export type UserJournalSettings = Message<"mistgate.usernotify.v1.UserJournalSettings"> & {
+  /**
+   * @generated from field: int32 days = 1;
+   */
+  days: number;
+
+  /**
+   * The stored JSON of the setting as read ("" = the default), checked by the change that follows from this read.
+   *
+   * @generated from field: string stored_json = 2;
+   */
+  storedJson: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserJournalSettings.
+ * Use `create(UserJournalSettingsSchema)` to create a new message.
+ */
+export const UserJournalSettingsSchema: GenMessage<UserJournalSettings> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 17);
+
+/**
+ * lang: en, ru, zh, tr or fa; "" = all five.
+ *
+ * @generated from message mistgate.usernotify.v1.UserNoticeSamplesRequest
+ */
+export type UserNoticeSamplesRequest = Message<"mistgate.usernotify.v1.UserNoticeSamplesRequest"> & {
+  /**
+   * @generated from field: string lang = 1;
+   */
+  lang: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeSamplesRequest.
+ * Use `create(UserNoticeSamplesRequestSchema)` to create a new message.
+ */
+export const UserNoticeSamplesRequestSchema: GenMessage<UserNoticeSamplesRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 18);
+
+/**
+ * @generated from message mistgate.usernotify.v1.UserNoticeSample
+ */
+export type UserNoticeSample = Message<"mistgate.usernotify.v1.UserNoticeSample"> & {
+  /**
+   * The kind, or the variant of its text (device_removed_name, incident_template_2, incident_fixed ...).
+   *
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string text = 2;
+   */
+  text: string;
+
+  /**
+   * @generated from field: string lang = 3;
+   */
+  lang: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeSample.
+ * Use `create(UserNoticeSampleSchema)` to create a new message.
+ */
+export const UserNoticeSampleSchema: GenMessage<UserNoticeSample> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 19);
+
+/**
+ * @generated from message mistgate.usernotify.v1.UserNoticeSamples
+ */
+export type UserNoticeSamples = Message<"mistgate.usernotify.v1.UserNoticeSamples"> & {
+  /**
+   * @generated from field: repeated mistgate.usernotify.v1.UserNoticeSample samples = 1;
+   */
+  samples: UserNoticeSample[];
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeSamples.
+ * Use `create(UserNoticeSamplesSchema)` to create a new message.
+ */
+export const UserNoticeSamplesSchema: GenMessage<UserNoticeSamples> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 20);
 
 /**
  * @generated from message mistgate.usernotify.v1.UserNoticeKindRef
@@ -598,7 +701,7 @@ export type UserNoticeKindRef = Message<"mistgate.usernotify.v1.UserNoticeKindRe
  * Use `create(UserNoticeKindRefSchema)` to create a new message.
  */
 export const UserNoticeKindRefSchema: GenMessage<UserNoticeKindRef> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 17);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 21);
 
 /**
  * @generated from message mistgate.usernotify.v1.SetUserNoticeKindRequest
@@ -648,6 +751,13 @@ export type SetUserNoticeKindRequest = Message<"mistgate.usernotify.v1.SetUserNo
    * @generated from field: optional bool device_name = 7;
    */
   deviceName?: boolean | undefined;
+
+  /**
+   * device_limit and torrent only: 1 to 24; 0 = do not change.
+   *
+   * @generated from field: int32 per_day = 8;
+   */
+  perDay: number;
 };
 
 /**
@@ -655,7 +765,7 @@ export type SetUserNoticeKindRequest = Message<"mistgate.usernotify.v1.SetUserNo
  * Use `create(SetUserNoticeKindRequestSchema)` to create a new message.
  */
 export const SetUserNoticeKindRequestSchema: GenMessage<SetUserNoticeKindRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 18);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 22);
 
 /**
  * The kinds switched off for one person alone, in the order of the table.
@@ -681,7 +791,7 @@ export type UserNoticeOverrides = Message<"mistgate.usernotify.v1.UserNoticeOver
  * Use `create(UserNoticeOverridesSchema)` to create a new message.
  */
 export const UserNoticeOverridesSchema: GenMessage<UserNoticeOverrides> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 19);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 23);
 
 /**
  * @generated from message mistgate.usernotify.v1.SetUserNoticeOffRequest
@@ -703,7 +813,7 @@ export type SetUserNoticeOffRequest = Message<"mistgate.usernotify.v1.SetUserNot
  * Use `create(SetUserNoticeOffRequestSchema)` to create a new message.
  */
 export const SetUserNoticeOffRequestSchema: GenMessage<SetUserNoticeOffRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 20);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 24);
 
 /**
  * @generated from message mistgate.usernotify.v1.ListUserNoticesRequest
@@ -743,7 +853,7 @@ export type ListUserNoticesRequest = Message<"mistgate.usernotify.v1.ListUserNot
  * Use `create(ListUserNoticesRequestSchema)` to create a new message.
  */
 export const ListUserNoticesRequestSchema: GenMessage<ListUserNoticesRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 21);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 25);
 
 /**
  * One notice of the journal: the fact that the panel decided to tell somebody, and what came of it.
@@ -820,7 +930,7 @@ export type UserNoticeEntry = Message<"mistgate.usernotify.v1.UserNoticeEntry"> 
  * Use `create(UserNoticeEntrySchema)` to create a new message.
  */
 export const UserNoticeEntrySchema: GenMessage<UserNoticeEntry> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 22);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 26);
 
 /**
  * @generated from message mistgate.usernotify.v1.ListUserNoticesResponse
@@ -844,7 +954,7 @@ export type ListUserNoticesResponse = Message<"mistgate.usernotify.v1.ListUserNo
  * Use `create(ListUserNoticesResponseSchema)` to create a new message.
  */
 export const ListUserNoticesResponseSchema: GenMessage<ListUserNoticesResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 23);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 27);
 
 /**
  * @generated from message mistgate.usernotify.v1.UserNoticeChange
@@ -875,7 +985,7 @@ export type UserNoticeChange = Message<"mistgate.usernotify.v1.UserNoticeChange"
  * Use `create(UserNoticeChangeSchema)` to create a new message.
  */
 export const UserNoticeChangeSchema: GenMessage<UserNoticeChange> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 24);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 28);
 
 /**
  * @generated from message mistgate.usernotify.v1.UserNoticePersonChange
@@ -904,7 +1014,7 @@ export type UserNoticePersonChange = Message<"mistgate.usernotify.v1.UserNoticeP
  * Use `create(UserNoticePersonChangeSchema)` to create a new message.
  */
 export const UserNoticePersonChangeSchema: GenMessage<UserNoticePersonChange> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 25);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 29);
 
 /**
  * @generated from message mistgate.usernotify.v1.UserDraftSettingsChange
@@ -926,7 +1036,7 @@ export type UserDraftSettingsChange = Message<"mistgate.usernotify.v1.UserDraftS
  * Use `create(UserDraftSettingsChangeSchema)` to create a new message.
  */
 export const UserDraftSettingsChangeSchema: GenMessage<UserDraftSettingsChange> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 26);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 30);
 
 /**
  * @generated from message mistgate.usernotify.v1.UserIncidentSettingsChange
@@ -948,7 +1058,7 @@ export type UserIncidentSettingsChange = Message<"mistgate.usernotify.v1.UserInc
  * Use `create(UserIncidentSettingsChangeSchema)` to create a new message.
  */
 export const UserIncidentSettingsChangeSchema: GenMessage<UserIncidentSettingsChange> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 27);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 31);
 
 /**
  * @generated from message mistgate.usernotify.v1.ApplyUserNoticeChangesRequest
@@ -973,6 +1083,11 @@ export type ApplyUserNoticeChangesRequest = Message<"mistgate.usernotify.v1.Appl
    * @generated from field: mistgate.usernotify.v1.UserIncidentSettingsChange incidents = 4;
    */
   incidents?: UserIncidentSettingsChange | undefined;
+
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserJournalSettingsChange journal = 5;
+   */
+  journal?: UserJournalSettingsChange | undefined;
 };
 
 /**
@@ -980,7 +1095,29 @@ export type ApplyUserNoticeChangesRequest = Message<"mistgate.usernotify.v1.Appl
  * Use `create(ApplyUserNoticeChangesRequestSchema)` to create a new message.
  */
 export const ApplyUserNoticeChangesRequestSchema: GenMessage<ApplyUserNoticeChangesRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_usernotify_v1_usernotify, 28);
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 32);
+
+/**
+ * @generated from message mistgate.usernotify.v1.UserJournalSettingsChange
+ */
+export type UserJournalSettingsChange = Message<"mistgate.usernotify.v1.UserJournalSettingsChange"> & {
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserJournalSettings value = 1;
+   */
+  value?: UserJournalSettings | undefined;
+
+  /**
+   * @generated from field: string stored_json = 2;
+   */
+  storedJson: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserJournalSettingsChange.
+ * Use `create(UserJournalSettingsChangeSchema)` to create a new message.
+ */
+export const UserJournalSettingsChangeSchema: GenMessage<UserJournalSettingsChange> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 33);
 
 /**
  * The bot of the people: the second Telegram bot of the panel, through which the panel tells the people who use it about their
@@ -1140,6 +1277,16 @@ export const UserNotifyService: GenService<{
     methodKind: "unary";
     input: typeof EmptySchema;
     output: typeof UserNoticeSettingsSchema;
+  },
+  /**
+   * The texts a person gets, one row per kind (13 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.ListUserNoticeSamples
+   */
+  listUserNoticeSamples: {
+    methodKind: "unary";
+    input: typeof UserNoticeSamplesRequestSchema;
+    output: typeof UserNoticeSamplesSchema;
   },
   /**
    * Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.

@@ -69,6 +69,9 @@ const (
 	// UserNotifyServiceGetUserNoticeSettingsProcedure is the fully-qualified name of the
 	// UserNotifyService's GetUserNoticeSettings RPC.
 	UserNotifyServiceGetUserNoticeSettingsProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserNoticeSettings"
+	// UserNotifyServiceListUserNoticeSamplesProcedure is the fully-qualified name of the
+	// UserNotifyService's ListUserNoticeSamples RPC.
+	UserNotifyServiceListUserNoticeSamplesProcedure = "/mistgate.usernotify.v1.UserNotifyService/ListUserNoticeSamples"
 	// UserNotifyServiceSetUserNoticeKindProcedure is the fully-qualified name of the
 	// UserNotifyService's SetUserNoticeKind RPC.
 	UserNotifyServiceSetUserNoticeKindProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserNoticeKind"
@@ -117,6 +120,8 @@ type UserNotifyServiceClient interface {
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
 	// The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
 	GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error)
+	// The texts a person gets, one row per kind (13 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
+	ListUserNoticeSamples(context.Context, *connect.Request[v1.UserNoticeSamplesRequest]) (*connect.Response[v1.UserNoticeSamples], error)
 	// Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
 	SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error)
 	// Returns one kind to the defaults of the code. Idempotent. Owner only.
@@ -217,6 +222,12 @@ func NewUserNotifyServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(userNotifyServiceMethods.ByName("GetUserNoticeSettings")),
 			connect.WithClientOptions(opts...),
 		),
+		listUserNoticeSamples: connect.NewClient[v1.UserNoticeSamplesRequest, v1.UserNoticeSamples](
+			httpClient,
+			baseURL+UserNotifyServiceListUserNoticeSamplesProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNoticeSamples")),
+			connect.WithClientOptions(opts...),
+		),
 		setUserNoticeKind: connect.NewClient[v1.SetUserNoticeKindRequest, v1.UserNoticeKind](
 			httpClient,
 			baseURL+UserNotifyServiceSetUserNoticeKindProcedure,
@@ -270,6 +281,7 @@ type userNotifyServiceClient struct {
 	testUserTelegramChat     *connect.Client[v1.ChatRef, v1.Empty]
 	setUserTelegramChatLimit *connect.Client[v1.SetChatLimitRequest, v1.Empty]
 	getUserNoticeSettings    *connect.Client[v1.Empty, v1.UserNoticeSettings]
+	listUserNoticeSamples    *connect.Client[v1.UserNoticeSamplesRequest, v1.UserNoticeSamples]
 	setUserNoticeKind        *connect.Client[v1.SetUserNoticeKindRequest, v1.UserNoticeKind]
 	resetUserNoticeKind      *connect.Client[v1.UserNoticeKindRef, v1.UserNoticeKind]
 	getUserNoticeOverrides   *connect.Client[v1.UserRef, v1.UserNoticeOverrides]
@@ -338,6 +350,11 @@ func (c *userNotifyServiceClient) GetUserNoticeSettings(ctx context.Context, req
 	return c.getUserNoticeSettings.CallUnary(ctx, req)
 }
 
+// ListUserNoticeSamples calls mistgate.usernotify.v1.UserNotifyService.ListUserNoticeSamples.
+func (c *userNotifyServiceClient) ListUserNoticeSamples(ctx context.Context, req *connect.Request[v1.UserNoticeSamplesRequest]) (*connect.Response[v1.UserNoticeSamples], error) {
+	return c.listUserNoticeSamples.CallUnary(ctx, req)
+}
+
 // SetUserNoticeKind calls mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind.
 func (c *userNotifyServiceClient) SetUserNoticeKind(ctx context.Context, req *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error) {
 	return c.setUserNoticeKind.CallUnary(ctx, req)
@@ -397,6 +414,8 @@ type UserNotifyServiceHandler interface {
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
 	// The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
 	GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error)
+	// The texts a person gets, one row per kind (13 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
+	ListUserNoticeSamples(context.Context, *connect.Request[v1.UserNoticeSamplesRequest]) (*connect.Response[v1.UserNoticeSamples], error)
 	// Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
 	SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error)
 	// Returns one kind to the defaults of the code. Idempotent. Owner only.
@@ -493,6 +512,12 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 		connect.WithSchema(userNotifyServiceMethods.ByName("GetUserNoticeSettings")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userNotifyServiceListUserNoticeSamplesHandler := connect.NewUnaryHandler(
+		UserNotifyServiceListUserNoticeSamplesProcedure,
+		svc.ListUserNoticeSamples,
+		connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNoticeSamples")),
+		connect.WithHandlerOptions(opts...),
+	)
 	userNotifyServiceSetUserNoticeKindHandler := connect.NewUnaryHandler(
 		UserNotifyServiceSetUserNoticeKindProcedure,
 		svc.SetUserNoticeKind,
@@ -555,6 +580,8 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 			userNotifyServiceSetUserTelegramChatLimitHandler.ServeHTTP(w, r)
 		case UserNotifyServiceGetUserNoticeSettingsProcedure:
 			userNotifyServiceGetUserNoticeSettingsHandler.ServeHTTP(w, r)
+		case UserNotifyServiceListUserNoticeSamplesProcedure:
+			userNotifyServiceListUserNoticeSamplesHandler.ServeHTTP(w, r)
 		case UserNotifyServiceSetUserNoticeKindProcedure:
 			userNotifyServiceSetUserNoticeKindHandler.ServeHTTP(w, r)
 		case UserNotifyServiceResetUserNoticeKindProcedure:
@@ -622,6 +649,10 @@ func (UnimplementedUserNotifyServiceHandler) SetUserTelegramChatLimit(context.Co
 
 func (UnimplementedUserNotifyServiceHandler) GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) ListUserNoticeSamples(context.Context, *connect.Request[v1.UserNoticeSamplesRequest]) (*connect.Response[v1.UserNoticeSamples], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.ListUserNoticeSamples is not implemented"))
 }
 
 func (UnimplementedUserNotifyServiceHandler) SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error) {

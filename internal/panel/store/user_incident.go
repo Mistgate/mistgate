@@ -13,6 +13,10 @@ import (
 
 const UserIncidentsSettingKey = "incidents"
 
+// userIncidentEditWindow is how long after an incident closed its message may still be edited to "restored": the detector looks at
+// the incidents closed within it, and the retention of the journal keeps their messages.
+const userIncidentEditWindow = time.Hour
+
 // UserIncidentSoftParams is the params_json of the notice of a soft incident: the warning to a person who is not hit but whose
 // group or fleet is. The sender reads it for the soft text, and the owner's card counts these people as informed.
 const UserIncidentSoftParams = `{"soft":1}`
@@ -108,7 +112,7 @@ func ValidUserIncidentSettings(v UserIncidentSettings) error {
 // an incident that is open or closed within the hour has to be closed or edited, chats or not.
 func (s *Store) UserIncidentWork(ctx context.Context, now time.Time) (bool, error) {
 	var work bool
-	err := s.R.QueryRowContext(ctx, intArgs(`SELECT (EXISTS(SELECT 1 FROM user_telegram_chat) AND EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN `+incidentDownKinds+` AND resolved_at = 0)) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at > 0 AND resolved_at > ?1)`, "?1"), unix(now.Add(-time.Hour))).Scan(&work)
+	err := s.R.QueryRowContext(ctx, intArgs(`SELECT (EXISTS(SELECT 1 FROM user_telegram_chat) AND EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN `+incidentDownKinds+` AND resolved_at = 0)) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at > 0 AND resolved_at > ?1)`, "?1"), unix(now.Add(-userIncidentEditWindow))).Scan(&work)
 	return work, err
 }
 
@@ -248,7 +252,7 @@ func (s *Store) ProduceUserIncidents(ctx context.Context, now time.Time, limit i
 	if kind.Mode == "ask" {
 		approval = "pending"
 	}
-	args := []any{unix(now), "incident_all_down", loud, approval, limit, unix(now.Add(-set.OpenAfter)), unix(now.Add(-set.Recover)), unix(now.Add(-set.Cooldown)), enabled, unix(now.Add(-time.Hour)), unix(now.Add(-max(set.Recover, time.Hour))), map[string]int{"group": 1, "all": 2}[set.Scope]}
+	args := []any{unix(now), "incident_all_down", loud, approval, limit, unix(now.Add(-set.OpenAfter)), unix(now.Add(-set.Recover)), unix(now.Add(-set.Cooldown)), enabled, unix(now.Add(-userIncidentEditWindow)), unix(now.Add(-max(set.Recover, time.Hour))), map[string]int{"group": 1, "all": 2}[set.Scope]}
 	stmts := make([]Stmt, len(userIncidentSQL))
 	for i, q := range userIncidentSQL {
 		stmts[i] = Stmt{Query: q, Args: args[:userIncidentArgs[i]]}

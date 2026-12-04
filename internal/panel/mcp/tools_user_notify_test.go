@@ -34,7 +34,7 @@ type fakeUserNotify struct {
 }
 
 func noticeProto(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues {
-	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName}
+	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName, PerDay: int32(v.PerDay)}
 	for _, d := range v.Days {
 		out.Days = append(out.Days, int32(d))
 	}
@@ -55,6 +55,7 @@ func (f *fakeUserNotify) GetUserNoticeSettings(context.Context, *connect.Request
 	defer f.mu.Unlock()
 	d, i := store.ResolveUserDraftSettings(f.global), store.ResolveUserIncidentSettings(f.global)
 	out := &usernotifyv1.UserNoticeSettings{
+		Journal:   &usernotifyv1.UserJournalSettings{Days: int32(store.ResolveUserJournalSettings(f.global).Days), StoredJson: f.global[store.UserJournalSettingKey]},
 		Drafts:    &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTL / time.Minute), AutoSend: d.AutoSend, StoredJson: f.global[store.UserDraftsSettingKey]},
 		Incidents: &usernotifyv1.UserIncidentSettings{OpenAfterMin: int32(i.OpenAfter / time.Minute), RecoverMin: int32(i.Recover / time.Minute), CooldownMin: int32(i.Cooldown / time.Minute), Template: int32(i.Template), Own: i.Own, Scope: i.Scope, StoredJson: f.global[store.UserIncidentsSettingKey]},
 	}
@@ -101,6 +102,10 @@ func (f *fakeUserNotify) ApplyUserNoticeChanges(_ context.Context, r *connect.Re
 				n := int(m.Channels)
 				p.Channels = &n
 			}
+			if m.GetPerDay() != 0 {
+				n := int(m.PerDay)
+				p.PerDay = &n
+			}
 			if m.GetPercent() != 0 {
 				n := int(m.Percent)
 				p.Percent = &n
@@ -146,8 +151,14 @@ func (f *fakeUserNotify) ApplyUserNoticeChanges(_ context.Context, r *connect.Re
 		b, _ := json.Marshal(map[string]any{"open_after_min": v.GetOpenAfterMin(), "recover_min": v.GetRecoverMin(), "cooldown_min": v.GetCooldownMin(), "template": v.GetTemplate(), "own": v.GetOwn(), "scope": v.GetScope()})
 		vals[store.UserIncidentsSettingKey] = string(b)
 	}
+	if c := r.Msg.GetJournal(); c != nil {
+		if f.global[store.UserJournalSettingKey] != c.GetStoredJson() {
+			return nil, stale
+		}
+		vals[store.UserJournalSettingKey] = fmt.Sprintf(`{"days":%d}`, c.GetValue().GetDays())
+	}
 	for key, val := range vals {
-		if key == store.UserDraftsSettingKey || key == store.UserIncidentsSettingKey {
+		if key == store.UserDraftsSettingKey || key == store.UserIncidentsSettingKey || key == store.UserJournalSettingKey {
 			f.global[key] = val
 			f.calls = append(f.calls, "set "+key)
 		}
@@ -514,5 +525,80 @@ func TestUserNotifyPlanKeepsStoredOwnText(t *testing.T) {
 	applyOf(t, s, "user_notify_settings_set", plan.ConfirmToken)
 	if got := store.ResolveUserIncidentSettings(e.w.notify.global); got.Own != own || got.Cooldown != 0 {
 		t.Fatalf("after the apply: own %q cooldown %v", got.Own, got.Cooldown)
+	}
+}
+
+func TestUserNotifyJournalAndPerDayPlan(t *testing.T) {
+	e := newTestEnv(t)
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	for _, args := range []map[string]any{
+		{"journal_days": 6}, {"journal_days": 366},
+		{"kinds": []map[string]any{{"kind": "torrent", "per_day": 25}}},
+		{"kinds": []map[string]any{{"kind": "expired", "per_day": 2}}},
+	} {
+		if out := mustFail(t, s, "user_notify_settings_set_plan", args); out == "" {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+	plan := planOf(t, s, "user_notify_settings_set", map[string]any{"journal_days": 45, "kinds": []map[string]any{{"kind": "torrent", "per_day": 3}}})
+	card := fmt.Sprint(plan.Facts)
+	if !strings.Contains(card, "30 -> 45") || !strings.Contains(card, "per_day 1 -> 3") {
+		t.Fatalf("facts: %s", card)
+	}
+	approvePlan(t, e, plan)
+	applyOf(t, s, "user_notify_settings_set", plan.ConfirmToken)
+	got := decode[UserNotifySettingsV](t, mustOK(t, s, "user_notify_settings_get", map[string]any{}))
+	if got.JournalDays != 45 || e.w.notify.kindView("torrent").GetValue().GetPerDay() != 3 {
+		t.Fatalf("settings: %+v", got)
+	}
+}
+
+// A refused value names its field: journal_days and per_day say what the range is, per_day names the two kinds it belongs to.
+func TestUserNotifyJournalAndPerDayErrorsNameTheField(t *testing.T) {
+	e := newTestEnv(t)
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	for _, tc := range []struct {
+		want string
+		args map[string]any
+	}{
+		{"journal_days must be from 7 to 365", map[string]any{"journal_days": 6}},
+		{"journal_days must be from 7 to 365", map[string]any{"journal_days": 366}},
+		{"per_day must be from 1 to 24", map[string]any{"kinds": []map[string]any{{"kind": "torrent", "per_day": 25}}}},
+		{"per_day to device_limit or torrent", map[string]any{"kinds": []map[string]any{{"kind": "expired", "per_day": 2}}}},
+	} {
+		if out := mustFail(t, s, "user_notify_settings_set_plan", tc.args); !strings.Contains(out, tc.want) {
+			t.Errorf("%v: %q does not say %q", tc.args, out, tc.want)
+		}
+	}
+	if out := mustFail(t, s, "user_notify_settings_set_plan", map[string]any{}); !strings.Contains(out, "journal_days") {
+		t.Errorf("an empty plan does not name journal_days: %s", out)
+	}
+}
+
+// A plan for the journal's days made before the days changed is refused whole: nothing is written, the kind of the same plan too.
+func TestUserNotifyStaleJournalPlanWritesNothing(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.notify.global = map[string]string{store.UserJournalSettingKey: `{"days":14}`}
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	plan := planOf(t, s, "user_notify_settings_set", map[string]any{"journal_days": 60, "kinds": []map[string]any{{"kind": "torrent", "per_day": 4}}})
+	if !strings.Contains(fmt.Sprint(plan.Facts), "14 -> 60") {
+		t.Fatalf("the card: %v", plan.Facts)
+	}
+	approvePlan(t, e, plan)
+	e.w.notify.global[store.UserJournalSettingKey] = `{"days":90}` // another change, after the plan
+	before := fmt.Sprint(e.w.notify.global)
+	if out := applyError(t, s, "user_notify_settings_set", plan.ConfirmToken); !strings.Contains(out, "plan_stale") && !strings.Contains(out, "changed after this plan") {
+		t.Fatalf("a stale plan: %s", out)
+	}
+	if fmt.Sprint(e.w.notify.global) != before || len(e.w.notify.calls) != 0 {
+		t.Fatalf("a stale plan wrote something: %v %v", e.w.notify.calls, e.w.notify.global)
+	}
+	// a new plan sees 90 and works; the plan that changes nothing is refused
+	again := planOf(t, s, "user_notify_settings_set", map[string]any{"journal_days": 60})
+	if !strings.Contains(fmt.Sprint(again.Facts), "90 -> 60") {
+		t.Fatalf("the new card: %v", again.Facts)
 	}
 }

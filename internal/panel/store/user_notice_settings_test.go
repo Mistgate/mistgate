@@ -252,3 +252,5 @@ func TestUpdateUserNoticeKindLosesNoEdit(t *testing.T) {
 }
 
 func TestApplyUserNoticeChanges(t *testing.T) { userNoticeApplyProof(t, openUserNotify(t)) }
+func TestUserJournalPurge(t *testing.T)       { userJournalPurgeProof(t, openUserNotify(t)) }
+func TestUserJournalEdit(t *testing.T)        { userJournalEditProof(t, openUserNotify(t)) }

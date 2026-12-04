@@ -643,6 +643,12 @@
   },
   {
     "type": "index",
+    "name": "user_incident_notice",
+    "tbl_name": "user_incident",
+    "sql": "CREATE INDEX user_incident_notice ON user_incident (notice_id) WHERE notice_id IS NOT NULL"
+  },
+  {
+    "type": "index",
     "name": "user_incident_open",
     "tbl_name": "user_incident",
     "sql": "CREATE UNIQUE INDEX user_incident_open ON user_incident (user_id, soft) WHERE resolved_at = 0"
@@ -676,6 +682,12 @@
     "name": "user_node_node",
     "tbl_name": "user_node",
     "sql": "CREATE INDEX user_node_node ON user_node (node_id)"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_app_old",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_app_old ON user_notice (created_at) WHERE done_at = 0 AND channels = 2"
   },
   {
     "type": "index",

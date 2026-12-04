@@ -33,6 +33,7 @@ func userNotifyTools() []toolDef {
 			"What the panel tells the people who use it, per kind of notice: 13 kinds in four groups (term_traffic, access_devices, failures, violations), in the order of the settings screen. "+
 				"Per kind: mode (off, ask = a draft the owner approves in the admin bot, auto), loud (false = no sound), channels (telegram, app), days (expiry_soon: days before the end of the term), "+
 				"percent (quota_warn: share of the quota), device_name (device_removed: names the device, not only its type), the same fields as defaults and changed (it differs from the defaults). "+
+				"journal_days is the journal retention; per_day is the daily cap for device_limit and torrent. "+
 				"With user_id it also lists the kinds switched off for that one person (off_for_person). Change with user_notify_settings_set_plan.",
 			func(c *call, in userNotifySettingsArg) (any, error) {
 				if in.UserID != "" {
@@ -46,7 +47,7 @@ func userNotifyTools() []toolDef {
 				}
 				d, i := draftsView(kinds.GetDrafts()), incidentsView(kinds.GetIncidents())
 				i.Own, i.Scope = clean(i.Own, 300), clean(i.Scope, 10)
-				v := &UserNotifySettingsV{Kinds: []noticeKindV{}, Drafts: &d, Incidents: &i}
+				v := &UserNotifySettingsV{Kinds: []noticeKindV{}, Drafts: &d, Incidents: &i, JournalDays: int(kinds.GetJournal().GetDays())}
 				for _, k := range kinds.GetKinds() {
 					v.Kinds = append(v.Kinds, noticeKindView(k))
 				}
@@ -105,10 +106,11 @@ type userNotifyLogArg struct {
 
 // UserNotifySettingsV is the user_notify_settings_get result.
 type UserNotifySettingsV struct {
-	Drafts    *noticeDraftsV    `json:"drafts"`
-	Incidents *noticeIncidentsV `json:"incidents"`
-	Kinds     []noticeKindV     `json:"kinds"`
-	Person    *noticePersonV    `json:"person,omitempty"`
+	JournalDays int               `json:"journal_days"`
+	Drafts      *noticeDraftsV    `json:"drafts"`
+	Incidents   *noticeIncidentsV `json:"incidents"`
+	Kinds       []noticeKindV     `json:"kinds"`
+	Person      *noticePersonV    `json:"person,omitempty"`
 }
 
 // noticeDraftsV and noticeIncidentsV are the effective settings of the drafts and of the incident notices (also what a plan keeps).
@@ -165,6 +167,7 @@ type noticeKindV struct {
 }
 
 type noticeValuesV struct {
+	PerDay     int32    `json:"per_day,omitempty"`
 	Mode       string   `json:"mode"`
 	Loud       bool     `json:"loud"`
 	Channels   []string `json:"channels"`
@@ -186,7 +189,7 @@ func channelNames(mask int32) []string {
 }
 
 func noticeValuesView(kind string, v *usernotifyv1.UserNoticeValues) noticeValuesV {
-	out := noticeValuesV{Mode: clean(v.GetMode(), 10), Loud: v.GetLoud(), Channels: channelNames(v.GetChannels()), Days: v.GetDays(), Percent: v.GetPercent()}
+	out := noticeValuesV{Mode: clean(v.GetMode(), 10), Loud: v.GetLoud(), Channels: channelNames(v.GetChannels()), Days: v.GetDays(), Percent: v.GetPercent(), PerDay: v.GetPerDay()}
 	if kind == "device_removed" {
 		out.DeviceName = ptr(v.GetDeviceName())
 	}
@@ -242,6 +245,7 @@ func (c *call) noticeOff(user string) ([]string, string, error) {
 // ---- the change
 
 type noticeKindArg struct {
+	PerDay     *int     `json:"per_day,omitempty" jsonschema:"device_limit and torrent only: 1 to 24 notices per day"`
 	Kind       string   `json:"kind" jsonschema:"expiry_soon, expired, quota_warn, quota_over, restored, link_rotated, device_removed, awg_reconfig, tg_key_changed, device_limit, incident_all_down, incident_primary_down or torrent"`
 	Reset      bool     `json:"reset,omitempty" jsonschema:"return the kind to the defaults of the panel; give no other field with it"`
 	Mode       string   `json:"mode,omitempty" jsonschema:"off, ask (a draft the owner approves in the admin bot) or auto"`
@@ -271,6 +275,7 @@ type noticeIncidentArg struct {
 }
 
 type userNotifySetArgs struct {
+	JournalDays *int `json:"journal_days,omitempty" jsonschema:"journal retention in days: 7 to 365"`
 	ReasonField
 	Drafts    *noticeDraftArg    `json:"drafts,omitempty" jsonschema:"how long a draft waits for the owner and what happens at the end; only the fields to change"`
 	Incidents *noticeIncidentArg `json:"incidents,omitempty" jsonschema:"when an incident opens and closes, the text and who is told; only the fields to change"`
@@ -300,7 +305,8 @@ var noticeValueMessages = map[string]string{
 	"channels_invalid":   "channels must be telegram, app or both",
 	"days_invalid":       "days must be one to five distinct values from 1 to 365",
 	"percent_invalid":    "percent must be from 1 to 99",
-	"param_not_for_kind": "days belong to expiry_soon, percent to quota_warn and device_name to device_removed only",
+	"param_not_for_kind": "days belong to expiry_soon, percent to quota_warn, device_name to device_removed and per_day to device_limit or torrent only",
+	"per_day_invalid":    "per_day must be from 1 to 24",
 }
 
 // patch is the change a kind's fields ask for; changes is false when none is set.
@@ -318,8 +324,8 @@ func (k *noticeKindArg) patch() (p store.UserNoticeKindPatch, changes bool, err 
 	if k.Percent != 0 {
 		p.Percent = &k.Percent
 	}
-	p.Loud, p.Days, p.DeviceName = k.Loud, k.Days, k.DeviceName
-	changes = p.Mode != nil || p.Loud != nil || p.Channels != nil || len(p.Days) > 0 || p.Percent != nil || p.DeviceName != nil
+	p.Loud, p.Days, p.DeviceName, p.PerDay = k.Loud, k.Days, k.DeviceName, k.PerDay
+	changes = p.Mode != nil || p.Loud != nil || p.Channels != nil || len(p.Days) > 0 || p.Percent != nil || p.DeviceName != nil || p.PerDay != nil
 	if _, err := store.PatchUserNoticeKind(k.Kind, "", p); err != nil {
 		var bad store.UserNoticeValueError
 		if errors.As(err, &bad) {
@@ -350,6 +356,8 @@ func noticeText(field string, v *usernotifyv1.UserNoticeValues) string {
 		return strings.Join(days, ",")
 	case "percent":
 		return strconv.Itoa(int(v.GetPercent())) + "%"
+	case "per_day":
+		return strconv.Itoa(int(v.GetPerDay()))
 	}
 	if v.GetDeviceName() { // device_name
 		return "device named"
@@ -362,7 +370,7 @@ func noticeAfter(cur, def *usernotifyv1.UserNoticeValues, k noticeKindArg) *user
 	if k.Reset {
 		return def
 	}
-	out := &usernotifyv1.UserNoticeValues{Mode: cur.GetMode(), Loud: cur.GetLoud(), Channels: cur.GetChannels(), Days: cur.GetDays(), Percent: cur.GetPercent(), DeviceName: cur.GetDeviceName()}
+	out := &usernotifyv1.UserNoticeValues{Mode: cur.GetMode(), Loud: cur.GetLoud(), Channels: cur.GetChannels(), Days: cur.GetDays(), Percent: cur.GetPercent(), DeviceName: cur.GetDeviceName(), PerDay: cur.GetPerDay()}
 	if k.Mode != "" {
 		out.Mode = k.Mode
 	}
@@ -382,19 +390,22 @@ func noticeAfter(cur, def *usernotifyv1.UserNoticeValues, k noticeKindArg) *user
 	if k.Percent != 0 {
 		out.Percent = int32(k.Percent)
 	}
+	if k.PerDay != nil {
+		out.PerDay = int32(*k.PerDay)
+	}
 	if k.DeviceName != nil {
 		out.DeviceName = *k.DeviceName
 	}
 	return out
 }
 
-var noticeFields = []string{"mode", "sound", "channels", "days", "percent", "device_name"}
+var noticeFields = []string{"mode", "sound", "channels", "days", "percent", "device_name", "per_day"}
 
 // noticeDiff says what differs between two values of a kind: "mode auto -> ask; days 3,1 -> 7,3,1"; "" when nothing does.
 func noticeDiff(kind string, before, after *usernotifyv1.UserNoticeValues) string {
 	var parts []string
 	for _, f := range noticeFields {
-		if f == "days" && kind != "expiry_soon" || f == "percent" && kind != "quota_warn" || f == "device_name" && kind != "device_removed" {
+		if f == "days" && kind != "expiry_soon" || f == "percent" && kind != "quota_warn" || f == "device_name" && kind != "device_removed" || f == "per_day" && kind != "device_limit" && kind != "torrent" {
 			continue
 		}
 		if a, b := noticeText(f, before), noticeText(f, after); a != b {
@@ -411,10 +422,11 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 	desc: "Change what the panel tells people: per kind of notice its mode (off, ask, auto), sound, channels (telegram, app) and, for three kinds, days (expiry_soon), percent (quota_warn) " +
 		"or device_name (device_removed); reset: true returns a kind to the defaults. person switches kinds off for one person alone (the complete list). " +
 		"drafts (ttl_min, auto_send) and incidents (open_after_min, recover_min, cooldown_min, template, own, scope) are merged over the current values; give only the fields to change. " +
+		"journal_days controls retention (7 to 365); per_day controls device_limit and torrent (1 to 24). " +
 		"Give only the fields to change; read the current ones with user_notify_settings_get. A value out of range is refused. The plan shows each change as before -> after and needs the owner's approval in the admin panel.",
 	plan: func(c *call, a userNotifySetArgs) (*planned, error) {
-		if len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil {
-			return nil, errors.New("give kinds, person, drafts or incidents")
+		if len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil && a.JournalDays == nil {
+			return nil, errors.New("give kinds, person, drafts, incidents or journal_days")
 		}
 		if len(a.Kinds) > 13 {
 			return nil, errors.New("kinds: at most 13, each once")
@@ -471,6 +483,9 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 					if before.GetPercent() == after.GetPercent() {
 						k.Percent = 0
 					}
+					if before.GetPerDay() == after.GetPerDay() {
+						k.PerDay = nil
+					}
 					if before.GetDeviceName() == after.GetDeviceName() {
 						k.DeviceName = nil
 					}
@@ -479,6 +494,16 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			}
 		}
 		stored := userNotifyStored{Kinds: changed}
+		if a.JournalDays != nil {
+			if *a.JournalDays < 7 || *a.JournalDays > 365 {
+				return nil, errors.New("journal_days must be from 7 to 365")
+			}
+			was := cur.GetJournal()
+			if int(was.GetDays()) != *a.JournalDays {
+				facts = append(facts, Fact{Key: "people_journal_days", Value: fmt.Sprintf("%d -> %d", was.GetDays(), *a.JournalDays)})
+				stored.Journal = &noticeJournalStored{Days: *a.JournalDays, Was: was.GetStoredJson()}
+			}
+		}
 		if a.Drafts != nil {
 			was := draftsView(cur.GetDrafts())
 			d, in := was, a.Drafts
@@ -573,16 +598,19 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			shown = append(shown, k.Kind)
 		}
 		return &planned{Summary: "Change what the panel tells people: the settings of some kinds of notice, or the kinds switched off for one person. The owner must approve this change.",
-			Facts: facts, Danger: []string{dangerUserNotices}, Params: stored, AuditParams: map[string]any{"kinds": shown, "person": stored.Person != nil, "drafts": stored.Drafts != nil, "incidents": stored.Incidents != nil}}, nil
+			Facts: facts, Danger: []string{dangerUserNotices}, Params: stored, AuditParams: map[string]any{"kinds": shown, "person": stored.Person != nil, "drafts": stored.Drafts != nil, "incidents": stored.Incidents != nil, "journal": stored.Journal != nil}}, nil
 	},
 	// The apply writes exactly what the card showed (the stored plan holds only the fields that differ) and only if the settings are
 	// still what the plan saw: the panel checks every stored value and writes all the changes in one batch, or none.
 	applyStored: func(c *call, pl Plan) (done, error) {
 		var a userNotifyStored
-		if err := strictJSON([]byte(pl.ParamsJSON), &a); err != nil || len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil {
+		if err := strictJSON([]byte(pl.ParamsJSON), &a); err != nil || len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil && a.Journal == nil {
 			return done{}, failure("plan_unreadable", "the stored plan is unreadable: make a new plan")
 		}
 		req := &usernotifyv1.ApplyUserNoticeChangesRequest{}
+		if j := a.Journal; j != nil {
+			req.Journal = &usernotifyv1.UserJournalSettingsChange{Value: &usernotifyv1.UserJournalSettings{Days: int32(j.Days)}, StoredJson: j.Was}
+		}
 		if d := a.Drafts; d != nil {
 			req.Drafts = &usernotifyv1.UserDraftSettingsChange{Value: &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTLMin), AutoSend: d.AutoSend}, StoredJson: d.Was}
 		}
@@ -593,6 +621,9 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 		for _, k := range a.Kinds {
 			mask, _ := noticeChannelMask(k.Channels)
 			patch := &usernotifyv1.SetUserNoticeKindRequest{Kind: k.Kind, Mode: k.Mode, Loud: k.Loud, Channels: int32(mask), Percent: int32(k.Percent), DeviceName: k.DeviceName}
+			if k.PerDay != nil {
+				patch.PerDay = int32(*k.PerDay)
+			}
 			for _, d := range k.Days {
 				patch.Days = append(patch.Days, int32(d))
 			}
@@ -624,6 +655,7 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 // userNotifyStored is what a plan keeps: only the fields that change, and for each kind and person the setting as it was stored when
 // the plan was made ("" for none), which the apply checks.
 type userNotifyStored struct {
+	Journal   *noticeJournalStored   `json:"journal,omitempty"`
 	Drafts    *noticeDraftsStored    `json:"drafts,omitempty"`
 	Incidents *noticeIncidentsStored `json:"incidents,omitempty"`
 	Kinds     []noticeKindStored     `json:"kinds,omitempty"`
@@ -631,6 +663,11 @@ type userNotifyStored struct {
 }
 
 // The drafts and incidents are kept whole (the plan merged them over the current values), with the stored value it saw.
+type noticeJournalStored struct {
+	Days int    `json:"days"`
+	Was  string `json:"was"`
+}
+
 type noticeDraftsStored struct {
 	noticeDraftsV
 	Was string `json:"was"`

@@ -28,6 +28,7 @@ type UserNoticeKindSettings struct {
 	Channels int   // UserNoticeTelegram | UserNoticeApp
 	Days     []int // expiry_soon: how many days before the end of the term, largest first
 	Percent  int   // quota_warn: the share of the quota that has been used
+	PerDay   int   // device_limit and torrent: maximum notices per day
 	// DeviceName: device_removed names the device (its label) as well as its type.
 	DeviceName bool
 }
@@ -38,6 +39,7 @@ type userNoticeKindSetting struct {
 	Channels *int    `json:"channels,omitempty"`
 	Days     []int   `json:"days,omitempty"`
 	Percent  *int    `json:"percent,omitempty"`
+	PerDay   *int    `json:"per_day,omitempty"`
 	// DeviceName is "device_name"
 	DeviceName *bool `json:"device_name,omitempty"`
 }
@@ -72,6 +74,8 @@ func ResolveUserNoticeKind(kind string, global, own map[string]string) (UserNoti
 		out.Days = []int{int(DefaultUserExpiryFirstThreshold.Hours() / 24), int(DefaultUserExpirySecondThreshold.Hours() / 24)}
 	case "quota_warn":
 		out.Percent = DefaultUserQuotaWarningPercent
+	case "device_limit", "torrent":
+		out.PerDay = 1
 	}
 	var set userNoticeKindSetting
 	if err := json.Unmarshal([]byte(global[UserNoticeSettingPrefix+kind]), &set); err == nil {
@@ -92,6 +96,9 @@ func ResolveUserNoticeKind(kind string, global, own map[string]string) (UserNoti
 		}
 		if set.DeviceName != nil && kind == "device_removed" {
 			out.DeviceName = *set.DeviceName
+		}
+		if set.PerDay != nil && *set.PerDay >= 1 && *set.PerDay <= 24 && (kind == "device_limit" || kind == "torrent") {
+			out.PerDay = *set.PerDay
 		}
 	}
 	var off []string
@@ -155,6 +162,7 @@ type UserNoticeKindPatch struct {
 	Days       []int // expiry_soon only
 	Percent    *int  // quota_warn only
 	DeviceName *bool // device_removed only
+	PerDay     *int  // device_limit and torrent only
 }
 
 // PatchUserNoticeKind is the JSON of the global setting of a kind (cur, "" for none) with the patch put on it: the stored value
@@ -208,6 +216,15 @@ func PatchUserNoticeKind(kind, cur string, p UserNoticeKindPatch) (string, error
 		}
 		set.DeviceName = p.DeviceName
 	}
+	if p.PerDay != nil {
+		if kind != "device_limit" && kind != "torrent" {
+			return "", bad("param_not_for_kind")
+		}
+		if *p.PerDay < 1 || *p.PerDay > 24 {
+			return "", bad("per_day_invalid")
+		}
+		set.PerDay = p.PerDay
+	}
 	b, _ := json.Marshal(set)
 	if got, _ := ResolveUserNoticeKind(kind, map[string]string{UserNoticeSettingPrefix + kind: string(b)}, nil); got.equal(defaultUserNoticeKind(kind)) {
 		return "", nil
@@ -221,7 +238,7 @@ func defaultUserNoticeKind(kind string) UserNoticeKindSettings {
 }
 
 func (a UserNoticeKindSettings) equal(b UserNoticeKindSettings) bool {
-	return a.Mode == b.Mode && a.Loud == b.Loud && a.Channels == b.Channels && a.Percent == b.Percent && a.DeviceName == b.DeviceName &&
+	return a.Mode == b.Mode && a.Loud == b.Loud && a.Channels == b.Channels && a.Percent == b.Percent && a.PerDay == b.PerDay && a.DeviceName == b.DeviceName &&
 		slices.Equal(a.Days, b.Days)
 }
 

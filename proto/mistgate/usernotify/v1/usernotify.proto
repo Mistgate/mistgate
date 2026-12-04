@@ -61,6 +61,8 @@ service UserNotifyService {
   rpc SetUserTelegramChatLimit(SetChatLimitRequest) returns (Empty);
   // The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
   rpc GetUserNoticeSettings(Empty) returns (UserNoticeSettings);
+  // The texts a person gets, one row per kind (13 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
+  rpc ListUserNoticeSamples(UserNoticeSamplesRequest) returns (UserNoticeSamples);
   // Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
   rpc SetUserNoticeKind(SetUserNoticeKindRequest) returns (UserNoticeKind);
   // Returns one kind to the defaults of the code. Idempotent. Owner only.
@@ -178,6 +180,8 @@ message UserNoticeValues {
   int32 percent = 5;
   // device_removed: the notice names the device as well as its type.
   bool device_name = 6;
+  // device_limit and torrent: at most this many notices to a person a day (1 to 24); 0 for the other kinds.
+  int32 per_day = 7;
 }
 
 message UserNoticeKind {
@@ -214,7 +218,25 @@ message UserNoticeSettings {
   repeated UserNoticeKind kinds = 1;
   UserDraftSettings drafts = 2;
   UserIncidentSettings incidents = 3;
+  UserJournalSettings journal = 4;
 }
+
+// How long the journal keeps what is finished (7 to 365 days; the default of the panel is 30).
+message UserJournalSettings {
+  int32 days = 1;
+  // The stored JSON of the setting as read ("" = the default), checked by the change that follows from this read.
+  string stored_json = 2;
+}
+
+// lang: en, ru, zh, tr or fa; "" = all five.
+message UserNoticeSamplesRequest { string lang = 1; }
+message UserNoticeSample {
+  // The kind, or the variant of its text (device_removed_name, incident_template_2, incident_fixed ...).
+  string kind = 1;
+  string text = 2;
+  string lang = 3;
+}
+message UserNoticeSamples { repeated UserNoticeSample samples = 1; }
 
 message UserNoticeKindRef { string kind = 1; }
 
@@ -231,6 +253,8 @@ message SetUserNoticeKindRequest {
   int32 percent = 6;
   // device_removed only.
   optional bool device_name = 7;
+  // device_limit and torrent only: 1 to 24; 0 = do not change.
+  int32 per_day = 8;
 }
 
 // The kinds switched off for one person alone, in the order of the table.
@@ -311,4 +335,10 @@ message ApplyUserNoticeChangesRequest {
   UserNoticePersonChange person = 2;
   UserDraftSettingsChange drafts = 3;
   UserIncidentSettingsChange incidents = 4;
+  UserJournalSettingsChange journal = 5;
+}
+
+message UserJournalSettingsChange {
+  UserJournalSettings value = 1;
+  string stored_json = 2;
 }

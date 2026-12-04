@@ -67,6 +67,27 @@ func userNoticeApplyProof(t *testing.T, s *Store) {
 	drafts := UserDraftSettings{TTL: 20 * time.Minute, AutoSend: true}
 	incidents := UserIncidentSettings{OpenAfter: 2 * time.Minute, Recover: time.Minute, Cooldown: time.Hour, Template: 2, Own: "hello", Scope: "group"}
 	settings := UserNoticeSettingsChange{Drafts: &drafts, Incidents: &incidents}
+	journal := UserJournalSettings{Days: 60}
+	journalChange := UserNoticeSettingsChange{Journal: &journal}
+	if err := s.ApplyUserNoticeChanges(ctx, nil, nil, journalChange); err != nil {
+		t.Fatal(err)
+	}
+	globalJournal, err := s.UserNotifySettings(ctx)
+	if err != nil || ResolveUserJournalSettings(globalJournal) != journal || globalJournal[UserJournalSettingKey] != `{"days":60}` {
+		t.Fatalf("journal: %v %v", globalJournal, err)
+	}
+	if err := s.ApplyUserNoticeChanges(ctx, kinds, nil, journalChange); !errors.Is(err, ErrUserNoticeStale) {
+		t.Fatalf("journal guard: %v", err)
+	}
+	for _, days := range []int{6, 366} {
+		bad := UserNoticeSettingsChange{Journal: &UserJournalSettings{Days: days}, JournalWas: globalJournal[UserJournalSettingKey]}
+		if err := s.ApplyUserNoticeChanges(ctx, nil, nil, bad); !errors.As(err, new(UserNoticeValueError)) {
+			t.Fatalf("journal days %d: %v", days, err)
+		}
+	}
+	if err := s.DeleteUserNotifySetting(ctx, UserJournalSettingKey); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.SetUserNotifySetting(ctx, UserIncidentsSettingKey, `{}`); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +167,7 @@ func userNoticeApplyProof(t *testing.T, s *Store) {
 	if err := s.ApplyUserNoticeChanges(ctx, kinds, person); !errors.Is(err, ErrUserNoticeStale) {
 		t.Errorf("a second apply: %v", err)
 	}
-	err := s.ApplyUserNoticeChanges(ctx, []UserNoticeChange{{Kind: "expiry_soon", Reset: true, Was: `{"mode":"ask"}`}}, &UserNoticeOffChange{UserID: "usr_a", Was: `["expired","restored"]`})
+	err = s.ApplyUserNoticeChanges(ctx, []UserNoticeChange{{Kind: "expiry_soon", Reset: true, Was: `{"mode":"ask"}`}}, &UserNoticeOffChange{UserID: "usr_a", Was: `["expired","restored"]`})
 	if global, _ = s.UserNotifySettings(ctx); err != nil || global[UserNoticeSettingPrefix+"expiry_soon"] != "" {
 		t.Errorf("reset: %v %v", err, global)
 	}
