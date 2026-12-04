@@ -128,16 +128,19 @@ func (a Access) UpdateProfile(ctx context.Context, p AccessProfile, expectedVers
 	return a.Profile(ctx, p.ID)
 }
 
-// DeleteProfile removes a profile that has no inbounds; ErrAccessInUse otherwise. The AWG credentials and peers
-// of the profile go with it (foreign keys); the explicit AWG devices that held them are revoked, so none stays
-// behind as an empty shell.
+// DeleteProfile removes a profile that has no inbounds on a node that can apply them; ErrAccessInUse otherwise. Inbounds
+// left on a retired node are not deployments: they are cleaned in the same transaction, with the tombstone DeleteInbound
+// writes, so an old row cannot keep the profile alive. The AWG credentials and peers of the profile go with it (foreign
+// keys); the explicit AWG devices that held them are revoked, so none stays behind as an empty shell.
 func (a Access) DeleteProfile(ctx context.Context, id string, now time.Time) error {
 	_, err := a.s.batch(ctx,
 		append([]Stmt{guard(`EXISTS (SELECT 1 FROM profile WHERE id = ?)
-			AND NOT EXISTS (SELECT 1 FROM inbound WHERE profile_id = ?)`, id, id)}, deleteProfileStmts(id, now)...)...)
+			AND NOT EXISTS (SELECT 1 FROM inbound i JOIN node n ON n.id = i.node_id
+				WHERE i.profile_id = ? AND n.state <> 'retired')`, id, id)}, deleteProfileStmts(id, now)...)...)
 	if errors.Is(err, errGuard) {
 		var inbounds int
-		if readErr := a.s.R.QueryRowContext(ctx, `SELECT count(*) FROM inbound WHERE profile_id = ?`, id).Scan(&inbounds); readErr != nil {
+		if readErr := a.s.R.QueryRowContext(ctx, `SELECT count(*) FROM inbound i JOIN node n ON n.id = i.node_id
+			WHERE i.profile_id = ? AND n.state <> 'retired'`, id).Scan(&inbounds); readErr != nil {
 			return readErr
 		}
 		if inbounds != 0 {
@@ -153,6 +156,11 @@ func deleteProfileStmts(id string, now time.Time) []Stmt {
 	return []Stmt{
 		{Query: `UPDATE device SET revoked_at = ? WHERE revoked_at IS NULL AND kind = 'key' AND id IN
 		   (SELECT device_id FROM device_credential WHERE profile_id = ?)`, Args: []any{unix(now), id}},
+		// An inbound on a retired node is not a deployment: the node cannot apply it, and it must not keep the profile alive.
+		{Query: `INSERT OR REPLACE INTO node_inbound_stats_tombstone (node_id, inbound_id, protocol)
+			SELECT i.node_id, i.id, p.protocol FROM inbound i JOIN profile p ON p.id = i.profile_id
+			JOIN node n ON n.id = i.node_id WHERE i.profile_id = ? AND n.state = 'retired'`, Args: []any{id}},
+		{Query: `DELETE FROM inbound WHERE profile_id = ? AND node_id IN (SELECT id FROM node WHERE state = 'retired')`, Args: []any{id}},
 		{Query: `DELETE FROM profile WHERE id = ?`, Args: []any{id}},
 	}
 }
