@@ -21,7 +21,7 @@ func TestUserIncidentProofOnSQLite(t *testing.T) { userIncidentProof(t, openTemp
 func TestUserIncidentPlans(t *testing.T) {
 	st := openTemp(t)
 	userIncidentProof(t, st)
-	args := []any{1800000000, "incident_all_down", 1, "", 100, 1799999400, 1799999700, 1799996400, 1, 1799996400, 1799996400, 1}
+	args := []any{1800000000, "incident_all_down", 1, "", 100, 1799999400, 1799999700, 1799996400, 1, 1799996400, 1799996400, 1, 1}
 	for _, scope := range []int{1, 2} {
 		args[11] = scope
 		for i, q := range userIncidentSQL {

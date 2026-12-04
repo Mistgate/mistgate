@@ -152,7 +152,7 @@ func incidentSoftAudience(at string) string {
 }
 
 // The statements of ProduceUserIncidents, with their parameters (?1 now, ?2 the kind, ?3 loud, ?4 approval, ?5 the page, ?6 open
-// before, ?7 recovery cutoff, ?8 cooldown cutoff, ?9 enabled, ?10 an hour ago, ?11 the silence cutoff, ?12 the scope) and the number of them each
+// before, ?7 recovery cutoff, ?8 cooldown cutoff, ?9 enabled, ?10 an hour ago, ?11 the silence cutoff, ?12 the scope, ?13 the app channel is on for the kind: the alert also has the app bit for a person with a device of the app that reports notify=on) and the number of them each
 // takes. The first four close an incident, each for one reason, in this order; a repeat of any statement changes nothing.
 var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
 	closeBy := func(reason, cond string) string {
@@ -216,7 +216,7 @@ var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
  AND ` + incidentSoftAudience("(SELECT max(h.opened_at) FROM user_incident h WHERE h.soft = 0 AND h.resolved_at = 0)") + `
  LIMIT ?5 ON CONFLICT DO NOTHING`,
 		`INSERT INTO user_notice (id,user_id,kind,dedupe,params_json,loud,channels,created_at,due_at,approval,incident_id)
- SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id, CASE i.soft WHEN 1 THEN '{"soft":1}' ELSE '{}' END, CASE i.soft WHEN 1 THEN 0 ELSE ?3 END, 1, ?1, ?1, ?4, i.id FROM user_incident i WHERE i.resolved_at = 0 AND i.notice_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || i.id) LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
+ SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id, CASE i.soft WHEN 1 THEN '{"soft":1}' ELSE '{}' END, CASE i.soft WHEN 1 THEN 0 ELSE ?3 END, 1 | CASE WHEN ?13 <> 0 AND EXISTS (SELECT 1 FROM device d WHERE d.user_id = i.user_id AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify = 'on') THEN 2 ELSE 0 END, ?1, ?1, ?4, i.id FROM user_incident i WHERE i.resolved_at = 0 AND i.notice_id IS NULL AND NOT EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || i.id) LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
 		`UPDATE user_incident SET notice_id = (SELECT n.id FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id) WHERE resolved_at = 0 AND notice_id IS NULL AND EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id)`,
 		// The edit row: only for an incident that closed by a recovery, whose original was sent, and whose nodes have not fallen
 		// again (a new episode of an alert of them began after it closed).
@@ -224,13 +224,13 @@ var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
  SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id || ':resolved', json_object('edit',json(n.tg_message_refs),'resolved',i.resolved_at,'tz',coalesce(CAST((SELECT v FROM setting WHERE k = '` + SettingPanelTimezone + `') AS INTEGER), 0)), ?3, 1, ?1, ?1, '', i.id FROM user_incident i CROSS JOIN user u ON u.id = i.user_id CROSS JOIN user_notice n ON n.id = i.notice_id WHERE i.resolved_at > 0 AND i.resolved_at > ?10 AND i.resolved_at <= ?1 AND i.closed_by = 'recovered' AND u.status = 'active' AND u.disabled = 0 AND (i.soft = 1 OR (` + incidentNodeUp + ` AND NOT EXISTS (SELECT 1 FROM json_each(i.nodes_json) j JOIN health_alert a ON a.node_id = j.value AND a.kind IN ` + incidentDownKinds + ` AND a.opened_at >= i.resolved_at))) AND n.result = 'sent' AND EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(n.tg_message_refs) THEN n.tg_message_refs ELSE '{}' END)) AND NOT EXISTS (SELECT 1 FROM user_notice x WHERE x.dedupe = 'incident_all_down:' || i.id || ':resolved') LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
 	}
 	for i, q := range qs {
-		for n := 12; n >= 0; n-- {
+		for n := 13; n >= 0; n-- {
 			if n == 0 || strings.Contains(q, "?"+strconv.Itoa(n)) {
 				counts = append(counts, n)
 				break
 			}
 		}
-		qs[i] = intArgs(q, "?12", "?10", "?11", "?1", "?3", "?5", "?6", "?7", "?8", "?9")
+		qs[i] = intArgs(q, "?13", "?12", "?10", "?11", "?1", "?3", "?5", "?6", "?7", "?8", "?9")
 	}
 	return
 }()
@@ -248,11 +248,15 @@ func (s *Store) ProduceUserIncidents(ctx context.Context, now time.Time, limit i
 	if kind.Loud {
 		loud = 1
 	}
+	app := 0
+	if kind.Channels&UserNoticeApp != 0 {
+		app = 1
+	}
 	approval := ""
 	if kind.Mode == "ask" {
 		approval = "pending"
 	}
-	args := []any{unix(now), "incident_all_down", loud, approval, limit, unix(now.Add(-set.OpenAfter)), unix(now.Add(-set.Recover)), unix(now.Add(-set.Cooldown)), enabled, unix(now.Add(-userIncidentEditWindow)), unix(now.Add(-max(set.Recover, time.Hour))), map[string]int{"group": 1, "all": 2}[set.Scope]}
+	args := []any{unix(now), "incident_all_down", loud, approval, limit, unix(now.Add(-set.OpenAfter)), unix(now.Add(-set.Recover)), unix(now.Add(-set.Cooldown)), enabled, unix(now.Add(-userIncidentEditWindow)), unix(now.Add(-max(set.Recover, time.Hour))), map[string]int{"group": 1, "all": 2}[set.Scope], app}
 	stmts := make([]Stmt, len(userIncidentSQL))
 	for i, q := range userIncidentSQL {
 		stmts[i] = Stmt{Query: q, Args: args[:userIncidentArgs[i]]}

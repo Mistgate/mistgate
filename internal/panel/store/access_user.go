@@ -90,6 +90,7 @@ type AccessDevice struct {
 	// Fingerprint is the first 6 hex characters of a link device's hash, to tell two phones of one model apart; empty for the
 	// shared device and for keys.
 	Fingerprint string
+	AppNotify   string
 	Implicit    bool // hwid_hash IS NULL
 	// HWIDHash is the hash of the device's HWID (HWIDHash): set for a link device that reported one, nil for the shared
 	// device. A request's device is looked up by it (EnsureLinkDevice, SubscriptionData).
@@ -1006,14 +1007,15 @@ func scanSpecialKeyCred(r rowScanner) (AccessCred, error) {
 
 func scanAccessDevice(r rowScanner) (AccessDevice, error) {
 	var d AccessDevice
-	var id, userID, kind, platform, model, osVersion, client, protocols, fingerprint sql.NullString
+	var id, userID, kind, platform, model, osVersion, client, protocols, fingerprint, appNotify sql.NullString
 	var implicit, first, last, created, used, idle, idleSince sql.NullInt64
 	var keyHash, enrolTokenHash []byte
-	if err := r.Scan(&id, &userID, &implicit, &kind, &platform, &model, &osVersion, &client, &first, &last, &created, &protocols, &used, &fingerprint, &keyHash, &enrolTokenHash, &idle, &idleSince); err != nil {
+	if err := r.Scan(&id, &userID, &implicit, &kind, &platform, &model, &osVersion, &client, &first, &last, &created, &protocols, &used, &fingerprint, &keyHash, &enrolTokenHash, &idle, &idleSince, &appNotify); err != nil {
 		return AccessDevice{}, err
 	}
 	d.ID, d.UserID, d.Platform, d.Model, d.OSVersion = id.String, userID.String, platform.String, model.String, osVersion.String
 	d.Kind, d.Client = kind.String, client.String
+	d.AppNotify = appNotify.String
 	d.UsedBytes, d.Fingerprint = uint64(max(used.Int64, 0)), fingerprint.String
 	d.KeyHash, d.EnrolTokenHash = keyHash, enrolTokenHash
 	d.Idle = idle.Int64 == 1
@@ -1331,7 +1333,7 @@ func (a Access) NodeTraffic(ctx context.Context, userID string, since time.Time)
 func accDeviceTail(now time.Time) string {
 	idle, since := deviceIdleSQL("d", now)
 	return `, d.used_bytes, CASE WHEN d.kind = 'link' THEN lower(hex(substr(d.hwid_hash, 1, 3))) ELSE '' END,
-		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since
+		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since + `, d.app_notify`
 }
 
 // accDeviceLive is the SQL condition "device d holds a live credential".

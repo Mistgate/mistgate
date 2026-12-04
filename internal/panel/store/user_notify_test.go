@@ -681,12 +681,13 @@ func TestPurgeUserNotices(t *testing.T) {
 	}
 }
 
-func TestUserAppNotices(t *testing.T) {
+func TestUserNoticesToRender(t *testing.T) {
 	ctx := context.Background()
 	s := openUserNotify(t, "usr_u", "usr_v")
 	now := userNotifyNow
 	add := func(id, user string, edit func(*UserNotice)) {
 		n := testNotice(id, user)
+		n.Kind = "broadcast"
 		edit(&n)
 		enqueue(t, s, n)
 	}
@@ -709,26 +710,18 @@ func TestUserAppNotices(t *testing.T) {
 		t.Fatalf("dismiss: %v %v", ok, err)
 	}
 	execT(t, s, `UPDATE user_notice SET done_at = 5, result = 'skipped_stale' WHERE id = 'stale'`)
-	got, err := s.UserAppNotices(ctx, "usr_u", now)
+	got, err := s.UserNoticesToRender(ctx, now, 100)
 	var ids []string
 	for _, n := range got {
 		ids = append(ids, n.ID)
 	}
-	if err != nil || !sameIDs(ids, "visible", "both channels", "approved") {
-		t.Fatalf("app notices: %v %v", ids, err)
+	if err != nil || !sameIDs(ids, "approved", "both channels", "visible", "someone else's") {
+		t.Fatalf("to render: %v %v", ids, err)
 	}
-	// at most 20, the newest first
-	for i := range 25 {
-		add(fmt.Sprintf("bulk-%02d", i), "usr_v", func(n *UserNotice) { app(n); n.CreatedAt = now.Add(-time.Duration(i) * time.Minute) })
-	}
-	got, err = s.UserAppNotices(ctx, "usr_v", now)
-	if err != nil || len(got) != 20 || got[0].ID != "someone else's" {
-		t.Fatalf("bulk: %d %v", len(got), err)
-	}
-	for i := 1; i < len(got); i++ {
-		if got[i].CreatedAt.After(got[i-1].CreatedAt) {
-			t.Fatalf("not newest first at %d", i)
-		}
+	// oldest first, at most the page
+	got, err = s.UserNoticesToRender(ctx, now, 2)
+	if err != nil || len(got) != 2 || got[0].ID != "approved" || got[1].ID != "both channels" {
+		t.Fatalf("page: %v %v", got, err)
 	}
 }
 
@@ -987,3 +980,34 @@ func TestUserTelegramBotSendState(t *testing.T) {
 }
 
 func TestUserNoticeWeekCountsSQLite(t *testing.T) { userNoticeWeekProof(t, openTemp(t)) }
+
+func TestAppNoticeReceiptsAndPreference(t *testing.T) {
+	ctx := context.Background()
+	s := openUserNotify(t, "usr_u", "usr_v")
+	execT(t, s, `INSERT INTO device (id, user_id, first_seen_at, last_seen_at, created_at) VALUES ('dev_u', 'usr_u', 1, 1, 1)`)
+	n := testNotice("event", "usr_u")
+	n.Kind = "broadcast"
+	enqueue(t, s, n)
+	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.SetUserNoticeAppText(ctx, "event", "text"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	for range 2 {
+		if _, err := s.TakeUserAppEvents(ctx, "usr_u", "dev_u", userNotifyNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := noticeRow(t, s, "event"); n.AppTakenCount != 1 {
+		t.Fatalf("receipt count = %d, want 1", n.AppTakenCount)
+	}
+	execT(t, s, `DELETE FROM device WHERE id = 'dev_u'`)
+	var count int
+	if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM user_notice_taken`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("device cascade: %d, %v", count, err)
+	}
+}

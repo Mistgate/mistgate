@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -11,6 +12,33 @@ import (
 
 // The client API enrols a device by its subscription link and gives it a key of its own (client-api.md). These are the calls the
 // public handler (subs) makes; the hashes are the only form in which a key and the link reach the store.
+
+// ClientNotify is what a client said about notifications in X-Mistgate-Caps: "events=1" (it wants the events in sync) and
+// "notify=on|off" (the switch of the person in the app; "" = it did not say).
+type ClientNotify struct {
+	Events bool
+	Notify string
+}
+
+// ParseClientNotify reads the notification entries of X-Mistgate-Caps (trimmed "key=value" items). notify takes on/1 and off/0.
+func ParseClientNotify(caps []string) ClientNotify {
+	var n ClientNotify
+	for _, c := range caps {
+		k, v, _ := strings.Cut(c, "=")
+		switch strings.ToLower(strings.TrimSpace(k)) {
+		case "events":
+			n.Events = strings.TrimSpace(v) == "1"
+		case "notify":
+			switch strings.ToLower(strings.TrimSpace(v)) {
+			case "on", "1":
+				n.Notify = "on"
+			case "off", "0":
+				n.Notify = "off"
+			}
+		}
+	}
+	return n
+}
 
 // ClientDeviceByKey finds the link device a device-key hash belongs to. store.ErrNotFound: nobody's key. A key of a removed or
 // blocked device comes back with store.ErrDeviceRevoked or store.ErrAccessBlocked and no device, only its owner.

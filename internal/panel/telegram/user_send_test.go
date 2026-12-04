@@ -302,9 +302,9 @@ func TestUserSendLeavesAppOnlyNoticesAlone(t *testing.T) {
 	if st := e.state("both"); st.Result != store.UserNoticeSent {
 		t.Errorf("both: %+v", st)
 	}
-	pulled, err := e.st.UserAppNotices(context.Background(), "usr_a", e.clk.now())
-	if err != nil || len(pulled) != 2 {
-		t.Errorf("the app pulls %d notices, %v; want both", len(pulled), err)
+	pulled, err := e.st.UserNoticesToRender(context.Background(), e.clk.now(), 10)
+	if err != nil || len(pulled) != 0 {
+		t.Errorf("the app channel has %d notices to render, %v; status notices are excluded", len(pulled), err)
 	}
 }
 

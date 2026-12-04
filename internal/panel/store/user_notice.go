@@ -146,7 +146,7 @@ func (s *Store) EnqueueUserNotice(ctx context.Context, n UserNotice) (bool, erro
 }
 
 // dueUserNoticeWhere selects the notices the Telegram sender takes: not finished, approved or needing no approval, due, not held,
-// and sent to Telegram at all. A notice for the app only is never leased: the app pulls it (UserAppNotices) and nothing here
+// and sent to Telegram at all. A notice for the app only is never leased: the app pulls it (UserAppEvents) and nothing here
 // finishes it.
 const dueUserNoticeWhere = `done_at = 0 AND approval IN ('', 'approved') AND due_at <= ? AND lease_until <= ? AND (channels & 1) <> 0`
 
@@ -287,12 +287,18 @@ func (s *Store) ExpireUserNoticeApprovals(ctx context.Context, now time.Time, tt
 	return r.RowsAffected()
 }
 
-// UserAppNotices is what the app of a person pulls: its events (the notices that have the app channel, need no approval or have
-// it, are due and were not found stale) of the last seven days, newest first, at most 20.
-func (s *Store) UserAppNotices(ctx context.Context, user string, now time.Time) ([]UserNotice, error) {
+// userAppKinds are the kinds the app shows as events: its own (the app sees the status ones itself). The same list is in the partial
+// index user_notice_app_render of migration 00171.
+const userAppKinds = `kind IN ('broadcast', 'incident_all_down', 'incident_primary_down', 'torrent')`
+
+// UserNoticesToRender are the notices with the app channel whose text for the app is not made yet (app_text NULL), oldest first, at
+// most limit: the kinds the app shows, needing no approval or having it, due, not found stale, of the last seven days. The people tick
+// reads them (telegram.RenderUserAppNotices) and gives each its text with SetUserNoticeAppText.
+func (s *Store) UserNoticesToRender(ctx context.Context, now time.Time, limit int) ([]UserNotice, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT `+userNoticeColumns+` FROM user_notice
-		WHERE user_id = ? AND (channels & 2) <> 0 AND approval IN ('', 'approved') AND due_at <= ? AND created_at >= ? AND result <> 'skipped_stale'
-		ORDER BY created_at DESC, id DESC LIMIT 20`, user, unix(now), unix(now.Add(-7*24*time.Hour)))
+		WHERE app_text IS NULL AND (channels & 2) <> 0 AND `+userAppKinds+` AND approval IN ('', 'approved') AND due_at <= ? AND created_at >= ?
+		AND result <> 'skipped_stale'
+		ORDER BY created_at, id LIMIT ?`, unix(now), unix(now.Add(-7*24*time.Hour)), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -306,6 +312,78 @@ func (s *Store) UserAppNotices(ctx context.Context, user string, now time.Time) 
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+// SetUserNoticeAppText gives a notice its text for the app, once; "" says there is nothing to show (the notice is not an event). It
+// reports false when the notice has a text already (another isolate was first).
+func (s *Store) SetUserNoticeAppText(ctx context.Context, id, text string) (bool, error) {
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET app_text = ? WHERE id = ? AND app_text IS NULL`, text, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := r.RowsAffected()
+	return n > 0, err
+}
+
+// UserAppEvent is an event of the app as sync tells it: the notice with its ready text, and when its incident ended (0: not an
+// incident, or still open).
+type UserAppEvent struct {
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	At         int64  `json:"at"`
+	Loud       bool   `json:"loud"`
+	Text       string `json:"text"`
+	ResolvedAt int64  `json:"resolved_at,omitempty"`
+}
+
+// TakeUserAppEvents is what the app of a person pulls on a device: the notices of the last seven days that have the app channel and
+// a text for it, newest first, at most 20, but not one that ended as no delivery (stale, dismissed, expired). It reads what the tick made (UserNoticesToRender) and, only when some of them are new
+// to the device, records them in one write; the trigger of user_notice_taken counts the devices in app_taken_count, once for each.
+// Nothing is written for a device that has them all, and the events are returned if the write fails.
+func (s *Store) TakeUserAppEvents(ctx context.Context, user, device string, now time.Time) (out []UserAppEvent, err error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.loud, n.app_text, coalesce(i.resolved_at, 0), t.device_id IS NULL
+		FROM user_notice n LEFT JOIN user_incident i ON i.id = n.incident_id
+		LEFT JOIN user_notice_taken t ON t.notice_id = n.id AND t.device_id = ?
+		WHERE n.user_id = ? AND n.app_text <> '' AND (n.channels & 2) <> 0 AND n.created_at >= ?
+			AND n.result NOT IN ('skipped_stale', 'dismissed', 'expired')
+		ORDER BY n.created_at DESC, n.id DESC LIMIT 20`, device, user, unix(now.Add(-7*24*time.Hour)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var fresh []string
+	for rows.Next() {
+		var e UserAppEvent
+		var isNew int
+		if err := rows.Scan(&e.ID, &e.Kind, &e.At, &e.Loud, &e.Text, &e.ResolvedAt, &isNew); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+		if isNew == 1 {
+			fresh = append(fresh, e.ID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(fresh) == 0 {
+		return out, nil
+	}
+	rows.Close() // the write below must not wait for the read
+	_, err = s.W.ExecContext(ctx, `INSERT OR IGNORE INTO user_notice_taken (notice_id, device_id)
+		SELECT n.id, d.id FROM user_notice n JOIN device d ON d.id = ? AND d.user_id = n.user_id AND d.revoked_at IS NULL
+		WHERE n.user_id = ? AND n.id IN (SELECT value FROM json_each(?))`, device, user, accJSON(fresh))
+	return out, err
+}
+
+// SetDeviceAppNotify records the switch of the app on a device ("on" or "off"). A device that holds the value already is not written
+// (the statement matches no row), and the caller, which read the device with it, does not ask.
+func (s *Store) SetDeviceAppNotify(ctx context.Context, user, device, value string) error {
+	if value != "on" && value != "off" {
+		return errors.New("store: invalid app notification preference")
+	}
+	_, err := s.W.ExecContext(ctx, `UPDATE device SET app_notify = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND app_notify <> ?`, value, device, user, value)
+	return err
 }
 
 // UserNoticeLogEntry is a row of the journal as an admin may see it: what was decided and what came of it, never the parameters

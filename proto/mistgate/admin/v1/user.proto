@@ -387,6 +387,8 @@ message Device {
   int64 last_online_unix = 25 [jstype = JS_NUMBER];
   // AmneziaWG key: "" = all through the VPN, "ru-direct" = the Russian services go around it (CreateAwgDeviceRequest.route).
   string awg_route = 26;
+  // App notification preference: "", "on", or "off".
+  string app_notify = 27;
 }
 
 enum DeviceKind {

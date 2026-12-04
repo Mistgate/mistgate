@@ -188,6 +188,11 @@ func (p *Panel) PeopleTick(ctx context.Context, now time.Time) error {
 		run("telegram user drafts", func(ctx context.Context) error {
 			return p.Telegram.UserDrafts(ctx)
 		})
+		// The text of what the app shows (broadcasts, incidents) is made here, not in sync, which runs in the public Worker. After the
+		// drafts, so that what the owner approved is rendered at once; one read when there is nothing to render.
+		run("telegram user app texts", func(ctx context.Context) error {
+			return p.Telegram.RenderUserAppNotices(ctx)
+		})
 		run("telegram user notices", func(ctx context.Context) error {
 			return p.Telegram.SendUserNotices(ctx)
 		})
