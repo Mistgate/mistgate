@@ -141,6 +141,8 @@ var transactionShape2 = map[string]string{
 	"relay.go:CreateRelay":                           "A guard on a server and an entry that are two enrolled nodes precedes the insert (which also stores the owner's mode); the unique keys refuse a duplicate or a taken port.",
 	"telegram.go:BindTelegramChat":                   "SQL checks the admin while replacing both unique link owners.",
 	"user_telegram.go:SetUserTelegramBot":            "SQL drops chats, pending link codes and the Telegram channel of the unfinished notices only when the stored bot differs, with the bot upsert in one batch.",
+	"user_notice.go:UpdateUserNoticeKind":            "A guard pins the stored value the patch was made from; a concurrent edit fails the guard and the patch is made again from the new value.",
+	"user_notice.go:ApplyUserNoticeChanges":          "A guard per setting pins the value the plan saw, then every write of the plan runs in the same batch: all of them, or ErrUserNoticeStale and none.",
 	"user_notice.go:OpenUserIncident":                "The insert is guarded by the one-open-incident unique index (a conflict writes nothing) and the open row is read back in the same batch.",
 	"telegram.go:SetTelegramBot":                     "SQL drops links and pending link codes only when the stored bot differs, with the bot upsert in one batch.",
 	"token.go:CreateAPIToken":                        "The insert guard enforces the live-token cap and unique active name in SQL.",

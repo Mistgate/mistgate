@@ -2,6 +2,8 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -31,14 +33,29 @@ type UserNoticeKindSettings struct {
 }
 
 type userNoticeKindSetting struct {
-	Mode     *string `json:"mode"`
-	Loud     *bool   `json:"loud"`
-	Channels *int    `json:"channels"`
-	Days     []int   `json:"days"`
-	Percent  *int    `json:"percent"`
+	Mode     *string `json:"mode,omitempty"`
+	Loud     *bool   `json:"loud,omitempty"`
+	Channels *int    `json:"channels,omitempty"`
+	Days     []int   `json:"days,omitempty"`
+	Percent  *int    `json:"percent,omitempty"`
 	// DeviceName is "device_name"
-	DeviceName *bool `json:"device_name"`
+	DeviceName *bool `json:"device_name,omitempty"`
 }
+
+// UserNoticeGroups are the kinds of the table of the settings in the order of the screen (the owner's broadcast is not in it).
+var UserNoticeGroups = []struct {
+	ID    string
+	Kinds []string
+}{
+	{"term_traffic", []string{"expiry_soon", "expired", "quota_warn", "quota_over", "restored"}},
+	{"access_devices", []string{"link_rotated", "device_removed", "awg_reconfig", "tg_key_changed", "device_limit"}},
+	{"failures", []string{"incident_all_down", "incident_primary_down"}},
+	{"violations", []string{"torrent"}},
+}
+
+func validNoticeMode(m string) bool  { return m == "off" || m == "ask" || m == "auto" }
+func validNoticeChannels(n int) bool { return n >= 1 && n <= (UserNoticeTelegram|UserNoticeApp) }
+func validNoticePercent(n int) bool  { return n >= 1 && n <= 99 }
 
 // ResolveUserNoticeKind is the policy of a kind: its default (DefaultUserNoticeKinds), changed by the global settings, then
 // switched off when the person's own settings say so. own may be nil. ok is false for a kind that does not exist. A value that does
@@ -58,19 +75,19 @@ func ResolveUserNoticeKind(kind string, global, own map[string]string) (UserNoti
 	}
 	var set userNoticeKindSetting
 	if err := json.Unmarshal([]byte(global[UserNoticeSettingPrefix+kind]), &set); err == nil {
-		if set.Mode != nil && (*set.Mode == "off" || *set.Mode == "ask" || *set.Mode == "auto") {
+		if set.Mode != nil && validNoticeMode(*set.Mode) {
 			out.Mode = *set.Mode
 		}
 		if set.Loud != nil {
 			out.Loud = *set.Loud
 		}
-		if set.Channels != nil && *set.Channels >= 1 && *set.Channels <= (UserNoticeTelegram|UserNoticeApp) {
+		if set.Channels != nil && validNoticeChannels(*set.Channels) {
 			out.Channels = *set.Channels
 		}
 		if days, ok := cleanNoticeDays(set.Days); ok && kind == "expiry_soon" {
 			out.Days = days
 		}
-		if set.Percent != nil && *set.Percent >= 1 && *set.Percent <= 99 && kind == "quota_warn" {
+		if set.Percent != nil && validNoticePercent(*set.Percent) && kind == "quota_warn" {
 			out.Percent = *set.Percent
 		}
 		if set.DeviceName != nil && kind == "device_removed" {
@@ -86,6 +103,147 @@ func ResolveUserNoticeKind(kind string, global, own map[string]string) (UserNoti
 		}
 	}
 	return out, true
+}
+
+// UserNoticeOff is the kinds switched off for one person (own is UserNotifyOverrides), in the order of the table; a name that
+// is not a kind is dropped.
+func UserNoticeOff(own map[string]string) []string {
+	var stored []string
+	if json.Unmarshal([]byte(own[UserNoticeOffKey]), &stored) != nil {
+		return nil
+	}
+	for i := range stored {
+		stored[i] = strings.TrimSpace(stored[i])
+	}
+	var out []string
+	for _, g := range UserNoticeGroups {
+		for _, k := range g.Kinds {
+			if slices.Contains(stored, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+// ErrUserNoticeKind: a name that is not a kind of notice of the table.
+var ErrUserNoticeKind = errors.New("store: unknown kind of notice")
+
+// UserNoticeValueError is a change of a kind that makes no sense. Code says why, in the words of the API: mode_invalid,
+// channels_invalid, days_invalid, percent_invalid (out of range), param_not_for_kind (days for a kind that has none ...).
+type UserNoticeValueError struct{ Code string }
+
+func (e UserNoticeValueError) Error() string { return "store: notice setting: " + e.Code }
+
+// NormalizeUserNoticeOff checks a list of kinds to switch off for one person and returns it in the order of the table, without
+// repeats. A name that is not a kind is ErrUserNoticeKind.
+func NormalizeUserNoticeOff(kinds []string) ([]string, error) {
+	for _, k := range kinds {
+		if _, ok := DefaultUserNoticeKinds()[strings.TrimSpace(k)]; !ok {
+			return nil, ErrUserNoticeKind
+		}
+	}
+	b, _ := json.Marshal(kinds)
+	return UserNoticeOff(map[string]string{UserNoticeOffKey: string(b)}), nil
+}
+
+// UserNoticeKindPatch is a change of some fields of one kind; a field left nil (Days: empty) stays as it is.
+type UserNoticeKindPatch struct {
+	Mode       *string
+	Loud       *bool
+	Channels   *int
+	Days       []int // expiry_soon only
+	Percent    *int  // quota_warn only
+	DeviceName *bool // device_removed only
+}
+
+// PatchUserNoticeKind is the JSON of the global setting of a kind (cur, "" for none) with the patch put on it: the stored value
+// of user_notify_setting "notice.<kind>", or "" when the result is the default and the key is to go. A value that ResolveUserNoticeKind
+// would ignore is an error here (ErrUserNoticeKind for a kind that does not exist, UserNoticeValueError for the rest), never
+// silently dropped.
+func PatchUserNoticeKind(kind, cur string, p UserNoticeKindPatch) (string, error) {
+	if _, ok := DefaultUserNoticeKinds()[kind]; !ok {
+		return "", ErrUserNoticeKind
+	}
+	var set userNoticeKindSetting
+	_ = json.Unmarshal([]byte(cur), &set) // a row that is not valid is as good as none
+	bad := func(code string) error { return UserNoticeValueError{code} }
+	if p.Mode != nil {
+		if !validNoticeMode(*p.Mode) {
+			return "", bad("mode_invalid")
+		}
+		set.Mode = p.Mode
+	}
+	if p.Loud != nil {
+		set.Loud = p.Loud
+	}
+	if p.Channels != nil {
+		if !validNoticeChannels(*p.Channels) {
+			return "", bad("channels_invalid")
+		}
+		set.Channels = p.Channels
+	}
+	if len(p.Days) > 0 {
+		days, ok := cleanNoticeDays(p.Days) // a repeat is not ok: a mistake, not something to merge
+		if kind != "expiry_soon" {
+			return "", bad("param_not_for_kind")
+		}
+		if !ok {
+			return "", bad("days_invalid")
+		}
+		set.Days = days
+	}
+	if p.Percent != nil {
+		if kind != "quota_warn" {
+			return "", bad("param_not_for_kind")
+		}
+		if !validNoticePercent(*p.Percent) {
+			return "", bad("percent_invalid")
+		}
+		set.Percent = p.Percent
+	}
+	if p.DeviceName != nil {
+		if kind != "device_removed" {
+			return "", bad("param_not_for_kind")
+		}
+		set.DeviceName = p.DeviceName
+	}
+	b, _ := json.Marshal(set)
+	if got, _ := ResolveUserNoticeKind(kind, map[string]string{UserNoticeSettingPrefix + kind: string(b)}, nil); got.equal(defaultUserNoticeKind(kind)) {
+		return "", nil
+	}
+	return string(b), nil
+}
+
+func defaultUserNoticeKind(kind string) UserNoticeKindSettings {
+	d, _ := ResolveUserNoticeKind(kind, nil, nil)
+	return d
+}
+
+func (a UserNoticeKindSettings) equal(b UserNoticeKindSettings) bool {
+	return a.Mode == b.Mode && a.Loud == b.Loud && a.Channels == b.Channels && a.Percent == b.Percent && a.DeviceName == b.DeviceName &&
+		slices.Equal(a.Days, b.Days)
+}
+
+// UserNoticeKindView is one row of the table of the settings: the kind, its group, what it does now, what it does by default.
+type UserNoticeKindView struct {
+	Kind, Group    string
+	Value, Default UserNoticeKindSettings
+	Changed        bool
+	Stored         string // the stored setting as it is, "" for none
+}
+
+// UserNoticeKindViews is the table of the settings in the order of the screen, from the global settings (UserNotifySettings).
+func UserNoticeKindViews(global map[string]string) []UserNoticeKindView {
+	var out []UserNoticeKindView
+	for _, g := range UserNoticeGroups {
+		for _, k := range g.Kinds {
+			v, _ := ResolveUserNoticeKind(k, global, nil)
+			d := defaultUserNoticeKind(k)
+			out = append(out, UserNoticeKindView{Kind: k, Group: g.ID, Value: v, Default: d, Changed: !v.equal(d), Stored: global[UserNoticeSettingPrefix+k]})
+		}
+	}
+	return out
 }
 
 // cleanNoticeDays is days sorted largest first without repeats; ok is false when there are none, more than five, or one outside

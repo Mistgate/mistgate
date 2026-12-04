@@ -652,6 +652,79 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Errorf("after the operator's text change: %d %s", code, body)
 	}
 
+	// -- the notices to people: the settings, the person's switched-off kinds and the journal, on the real UserNotifyService. Any token reads;
+	// an operator's token makes the plan, the owner's approval of that plan is what lets the apply change them (the owner's role, not the
+	// token's, is what the service asks for otherwise), and a token never changes them over /api.
+	notifyRPC := func(cookie, secret, method, body string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", admin.URL+"/api/mistgate.usernotify.v1.UserNotifyService/"+method, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: cookies[cookie]})
+		}
+		if secret != "" {
+			req.Header.Set("Authorization", "Bearer "+secret)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if out := ok(ro, "user_notify_settings_get", map[string]any{"user_id": ids[0]}); strings.Count(out, `"changed":false`) != 13 || !strings.Contains(out, `"off_for_person":[]`) {
+		t.Errorf("user_notify_settings_get on a fresh panel: %s", out)
+	}
+	for _, secret := range []string{opSecret, adSecret} {
+		if code, body := notifyRPC("", secret, "SetUserNoticeKind", `{"kind":"expiry_soon","mode":"ask"}`); code != 403 {
+			t.Errorf("SetUserNoticeKind over /api with a token: %d %s", code, body)
+		}
+	}
+	np := decodeJSON[mcp.PlanOut](t, ok(op2, "user_notify_settings_set_plan", map[string]any{
+		"kinds":  []map[string]any{{"kind": "expiry_soon", "mode": "ask", "days": []int{1, 7, 3}}, {"kind": "quota_warn", "percent": 90}},
+		"person": map[string]any{"user_id": ids[0], "off": []string{"torrent", "link_rotated"}},
+	}))
+	if !np.NeedsApproval || len(np.Danger) != 1 || np.Danger[0] != "user_notices" {
+		t.Fatalf("user_notify_settings_set_plan: %+v", np)
+	}
+	if out, isErr := tool(op2, "user_notify_settings_set_apply", map[string]any{"confirm_token": np.ConfirmToken}); !isErr || !strings.Contains(out, "waiting for the owner") {
+		t.Errorf("notice settings apply before the approval: %v %s", isErr, out)
+	}
+	if code, body := rpc("owner", "", "ApprovalService", "Approve", `{"id":"`+np.PlanID+`"}`); code != 200 {
+		t.Fatalf("Approve: %d %s", code, body)
+	}
+	if ap := decodeJSON[mcp.ApplyOut](t, ok(op2, "user_notify_settings_set_apply", map[string]any{"confirm_token": np.ConfirmToken})); ap.Status != "applied" {
+		t.Errorf("user_notify_settings_set_apply: %+v", ap)
+	}
+	if out := ok(ro, "user_notify_settings_get", map[string]any{"user_id": ids[0]}); strings.Count(out, `"changed":true`) != 2 || !strings.Contains(out, `"days":[7,3,1]`) ||
+		!strings.Contains(out, `"percent":90`) || !strings.Contains(out, `"off_for_person":["link_rotated","torrent"]`) {
+		t.Errorf("user_notify_settings_get after the apply: %s", out)
+	}
+	if code, body := notifyRPC("owner", "", "GetUserNoticeSettings", `{}`); code != 200 || strings.Count(body, `"changed":true`) != 2 {
+		t.Errorf("the owner reads the settings: %d %s", code, body)
+	}
+	if out := ok(ro, "user_notify_log", map[string]any{"not_delivered": true}); !strings.Contains(out, `"notices":[]`) {
+		t.Errorf("user_notify_log: %s", out)
+	}
+
+	// a plan the owner's own change has overtaken is refused whole, and its other kinds are not written either
+	sp := decodeJSON[mcp.PlanOut](t, ok(op2, "user_notify_settings_set_plan", map[string]any{
+		"kinds": []map[string]any{{"kind": "quota_warn", "percent": 85}, {"kind": "expired", "mode": "off"}},
+	}))
+	if code, body := notifyRPC("owner", "", "SetUserNoticeKind", `{"kind":"quota_warn","percent":70}`); code != 200 {
+		t.Fatalf("the owner's own change: %d %s", code, body)
+	}
+	if code, body := rpc("owner", "", "ApprovalService", "Approve", `{"id":"`+sp.PlanID+`"}`); code != 200 {
+		t.Fatalf("Approve: %d %s", code, body)
+	}
+	if out, isErr := tool(op2, "user_notify_settings_set_apply", map[string]any{"confirm_token": sp.ConfirmToken}); !isErr || !strings.Contains(out, "changed after this plan") {
+		t.Errorf("a stale notice plan: %v %s", isErr, out)
+	}
+	if out := ok(ro, "user_notify_settings_get", nil); !strings.Contains(out, `"percent":70`) || strings.Count(out, `"changed":true`) != 2 || strings.Contains(out, `"percent":85`) {
+		t.Errorf("a stale plan left a mark: %s", out)
+	}
+
 	// -- the audit trail: the plan, the apply and the module's own rows carry the token as mcp:<id>
 	rows, err := st.ListAudit(ctx, "", 0, 200)
 	if err != nil {
@@ -719,7 +792,7 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Fatalf("connect through mistgate mcp: %v (%s)", err, proxyErr.String())
 	}
 	defer ps.Close()
-	if n := count(ps); n != 53 {
+	if n := count(ps); n != 55 {
 		t.Errorf("tools through the proxy: %d", n)
 	}
 	// the two reads of the panel's proposals on the real service and the real token policy: a fresh panel has none

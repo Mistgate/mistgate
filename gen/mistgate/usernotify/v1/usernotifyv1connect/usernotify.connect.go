@@ -63,6 +63,27 @@ const (
 	// UserNotifyServiceSetUserTelegramChatLimitProcedure is the fully-qualified name of the
 	// UserNotifyService's SetUserTelegramChatLimit RPC.
 	UserNotifyServiceSetUserTelegramChatLimitProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserTelegramChatLimit"
+	// UserNotifyServiceGetUserNoticeSettingsProcedure is the fully-qualified name of the
+	// UserNotifyService's GetUserNoticeSettings RPC.
+	UserNotifyServiceGetUserNoticeSettingsProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserNoticeSettings"
+	// UserNotifyServiceSetUserNoticeKindProcedure is the fully-qualified name of the
+	// UserNotifyService's SetUserNoticeKind RPC.
+	UserNotifyServiceSetUserNoticeKindProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserNoticeKind"
+	// UserNotifyServiceResetUserNoticeKindProcedure is the fully-qualified name of the
+	// UserNotifyService's ResetUserNoticeKind RPC.
+	UserNotifyServiceResetUserNoticeKindProcedure = "/mistgate.usernotify.v1.UserNotifyService/ResetUserNoticeKind"
+	// UserNotifyServiceGetUserNoticeOverridesProcedure is the fully-qualified name of the
+	// UserNotifyService's GetUserNoticeOverrides RPC.
+	UserNotifyServiceGetUserNoticeOverridesProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserNoticeOverrides"
+	// UserNotifyServiceSetUserNoticeOffProcedure is the fully-qualified name of the UserNotifyService's
+	// SetUserNoticeOff RPC.
+	UserNotifyServiceSetUserNoticeOffProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserNoticeOff"
+	// UserNotifyServiceListUserNoticesProcedure is the fully-qualified name of the UserNotifyService's
+	// ListUserNotices RPC.
+	UserNotifyServiceListUserNoticesProcedure = "/mistgate.usernotify.v1.UserNotifyService/ListUserNotices"
+	// UserNotifyServiceApplyUserNoticeChangesProcedure is the fully-qualified name of the
+	// UserNotifyService's ApplyUserNoticeChanges RPC.
+	UserNotifyServiceApplyUserNoticeChangesProcedure = "/mistgate.usernotify.v1.UserNotifyService/ApplyUserNoticeChanges"
 )
 
 // UserNotifyServiceClient is a client for the mistgate.usernotify.v1.UserNotifyService service.
@@ -89,6 +110,23 @@ type UserNotifyServiceClient interface {
 	TestUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// The chat limit: of everybody (user_id empty) or of one person, 1 to 10; 0 returns to the default. Owner only.
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
+	// The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
+	GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error)
+	// Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
+	SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error)
+	// Returns one kind to the defaults of the code. Idempotent. Owner only.
+	ResetUserNoticeKind(context.Context, *connect.Request[v1.UserNoticeKindRef]) (*connect.Response[v1.UserNoticeKind], error)
+	// The kinds switched off for one person alone.
+	GetUserNoticeOverrides(context.Context, *connect.Request[v1.UserRef]) (*connect.Response[v1.UserNoticeOverrides], error)
+	// Replaces the kinds switched off for one person; an empty list removes the setting. Owner only.
+	SetUserNoticeOff(context.Context, *connect.Request[v1.SetUserNoticeOffRequest]) (*connect.Response[v1.UserNoticeOverrides], error)
+	// The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
+	// given up ("dropped") or found no chat ("unlinked").
+	ListUserNotices(context.Context, *connect.Request[v1.ListUserNoticesRequest]) (*connect.Response[v1.ListUserNoticesResponse], error)
+	// Applies the changes of an approved plan all together or not at all: each change names the stored value it was planned
+	// against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
+	// (FAILED_PRECONDITION, "plan_stale"). Owner only.
+	ApplyUserNoticeChanges(context.Context, *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error)
 }
 
 // NewUserNotifyServiceClient constructs a client for the mistgate.usernotify.v1.UserNotifyService
@@ -162,6 +200,48 @@ func NewUserNotifyServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(userNotifyServiceMethods.ByName("SetUserTelegramChatLimit")),
 			connect.WithClientOptions(opts...),
 		),
+		getUserNoticeSettings: connect.NewClient[v1.Empty, v1.UserNoticeSettings](
+			httpClient,
+			baseURL+UserNotifyServiceGetUserNoticeSettingsProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("GetUserNoticeSettings")),
+			connect.WithClientOptions(opts...),
+		),
+		setUserNoticeKind: connect.NewClient[v1.SetUserNoticeKindRequest, v1.UserNoticeKind](
+			httpClient,
+			baseURL+UserNotifyServiceSetUserNoticeKindProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("SetUserNoticeKind")),
+			connect.WithClientOptions(opts...),
+		),
+		resetUserNoticeKind: connect.NewClient[v1.UserNoticeKindRef, v1.UserNoticeKind](
+			httpClient,
+			baseURL+UserNotifyServiceResetUserNoticeKindProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("ResetUserNoticeKind")),
+			connect.WithClientOptions(opts...),
+		),
+		getUserNoticeOverrides: connect.NewClient[v1.UserRef, v1.UserNoticeOverrides](
+			httpClient,
+			baseURL+UserNotifyServiceGetUserNoticeOverridesProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("GetUserNoticeOverrides")),
+			connect.WithClientOptions(opts...),
+		),
+		setUserNoticeOff: connect.NewClient[v1.SetUserNoticeOffRequest, v1.UserNoticeOverrides](
+			httpClient,
+			baseURL+UserNotifyServiceSetUserNoticeOffProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("SetUserNoticeOff")),
+			connect.WithClientOptions(opts...),
+		),
+		listUserNotices: connect.NewClient[v1.ListUserNoticesRequest, v1.ListUserNoticesResponse](
+			httpClient,
+			baseURL+UserNotifyServiceListUserNoticesProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNotices")),
+			connect.WithClientOptions(opts...),
+		),
+		applyUserNoticeChanges: connect.NewClient[v1.ApplyUserNoticeChangesRequest, v1.Empty](
+			httpClient,
+			baseURL+UserNotifyServiceApplyUserNoticeChangesProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("ApplyUserNoticeChanges")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -177,6 +257,13 @@ type userNotifyServiceClient struct {
 	setUserTelegramChatMuted *connect.Client[v1.SetChatMutedRequest, v1.Empty]
 	testUserTelegramChat     *connect.Client[v1.ChatRef, v1.Empty]
 	setUserTelegramChatLimit *connect.Client[v1.SetChatLimitRequest, v1.Empty]
+	getUserNoticeSettings    *connect.Client[v1.Empty, v1.UserNoticeSettings]
+	setUserNoticeKind        *connect.Client[v1.SetUserNoticeKindRequest, v1.UserNoticeKind]
+	resetUserNoticeKind      *connect.Client[v1.UserNoticeKindRef, v1.UserNoticeKind]
+	getUserNoticeOverrides   *connect.Client[v1.UserRef, v1.UserNoticeOverrides]
+	setUserNoticeOff         *connect.Client[v1.SetUserNoticeOffRequest, v1.UserNoticeOverrides]
+	listUserNotices          *connect.Client[v1.ListUserNoticesRequest, v1.ListUserNoticesResponse]
+	applyUserNoticeChanges   *connect.Client[v1.ApplyUserNoticeChangesRequest, v1.Empty]
 }
 
 // GetUserBot calls mistgate.usernotify.v1.UserNotifyService.GetUserBot.
@@ -229,6 +316,41 @@ func (c *userNotifyServiceClient) SetUserTelegramChatLimit(ctx context.Context, 
 	return c.setUserTelegramChatLimit.CallUnary(ctx, req)
 }
 
+// GetUserNoticeSettings calls mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings.
+func (c *userNotifyServiceClient) GetUserNoticeSettings(ctx context.Context, req *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error) {
+	return c.getUserNoticeSettings.CallUnary(ctx, req)
+}
+
+// SetUserNoticeKind calls mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind.
+func (c *userNotifyServiceClient) SetUserNoticeKind(ctx context.Context, req *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error) {
+	return c.setUserNoticeKind.CallUnary(ctx, req)
+}
+
+// ResetUserNoticeKind calls mistgate.usernotify.v1.UserNotifyService.ResetUserNoticeKind.
+func (c *userNotifyServiceClient) ResetUserNoticeKind(ctx context.Context, req *connect.Request[v1.UserNoticeKindRef]) (*connect.Response[v1.UserNoticeKind], error) {
+	return c.resetUserNoticeKind.CallUnary(ctx, req)
+}
+
+// GetUserNoticeOverrides calls mistgate.usernotify.v1.UserNotifyService.GetUserNoticeOverrides.
+func (c *userNotifyServiceClient) GetUserNoticeOverrides(ctx context.Context, req *connect.Request[v1.UserRef]) (*connect.Response[v1.UserNoticeOverrides], error) {
+	return c.getUserNoticeOverrides.CallUnary(ctx, req)
+}
+
+// SetUserNoticeOff calls mistgate.usernotify.v1.UserNotifyService.SetUserNoticeOff.
+func (c *userNotifyServiceClient) SetUserNoticeOff(ctx context.Context, req *connect.Request[v1.SetUserNoticeOffRequest]) (*connect.Response[v1.UserNoticeOverrides], error) {
+	return c.setUserNoticeOff.CallUnary(ctx, req)
+}
+
+// ListUserNotices calls mistgate.usernotify.v1.UserNotifyService.ListUserNotices.
+func (c *userNotifyServiceClient) ListUserNotices(ctx context.Context, req *connect.Request[v1.ListUserNoticesRequest]) (*connect.Response[v1.ListUserNoticesResponse], error) {
+	return c.listUserNotices.CallUnary(ctx, req)
+}
+
+// ApplyUserNoticeChanges calls mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges.
+func (c *userNotifyServiceClient) ApplyUserNoticeChanges(ctx context.Context, req *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error) {
+	return c.applyUserNoticeChanges.CallUnary(ctx, req)
+}
+
 // UserNotifyServiceHandler is an implementation of the mistgate.usernotify.v1.UserNotifyService
 // service.
 type UserNotifyServiceHandler interface {
@@ -254,6 +376,23 @@ type UserNotifyServiceHandler interface {
 	TestUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// The chat limit: of everybody (user_id empty) or of one person, 1 to 10; 0 returns to the default. Owner only.
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
+	// The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
+	GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error)
+	// Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
+	SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error)
+	// Returns one kind to the defaults of the code. Idempotent. Owner only.
+	ResetUserNoticeKind(context.Context, *connect.Request[v1.UserNoticeKindRef]) (*connect.Response[v1.UserNoticeKind], error)
+	// The kinds switched off for one person alone.
+	GetUserNoticeOverrides(context.Context, *connect.Request[v1.UserRef]) (*connect.Response[v1.UserNoticeOverrides], error)
+	// Replaces the kinds switched off for one person; an empty list removes the setting. Owner only.
+	SetUserNoticeOff(context.Context, *connect.Request[v1.SetUserNoticeOffRequest]) (*connect.Response[v1.UserNoticeOverrides], error)
+	// The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
+	// given up ("dropped") or found no chat ("unlinked").
+	ListUserNotices(context.Context, *connect.Request[v1.ListUserNoticesRequest]) (*connect.Response[v1.ListUserNoticesResponse], error)
+	// Applies the changes of an approved plan all together or not at all: each change names the stored value it was planned
+	// against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
+	// (FAILED_PRECONDITION, "plan_stale"). Owner only.
+	ApplyUserNoticeChanges(context.Context, *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error)
 }
 
 // NewUserNotifyServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -323,6 +462,48 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 		connect.WithSchema(userNotifyServiceMethods.ByName("SetUserTelegramChatLimit")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userNotifyServiceGetUserNoticeSettingsHandler := connect.NewUnaryHandler(
+		UserNotifyServiceGetUserNoticeSettingsProcedure,
+		svc.GetUserNoticeSettings,
+		connect.WithSchema(userNotifyServiceMethods.ByName("GetUserNoticeSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceSetUserNoticeKindHandler := connect.NewUnaryHandler(
+		UserNotifyServiceSetUserNoticeKindProcedure,
+		svc.SetUserNoticeKind,
+		connect.WithSchema(userNotifyServiceMethods.ByName("SetUserNoticeKind")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceResetUserNoticeKindHandler := connect.NewUnaryHandler(
+		UserNotifyServiceResetUserNoticeKindProcedure,
+		svc.ResetUserNoticeKind,
+		connect.WithSchema(userNotifyServiceMethods.ByName("ResetUserNoticeKind")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceGetUserNoticeOverridesHandler := connect.NewUnaryHandler(
+		UserNotifyServiceGetUserNoticeOverridesProcedure,
+		svc.GetUserNoticeOverrides,
+		connect.WithSchema(userNotifyServiceMethods.ByName("GetUserNoticeOverrides")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceSetUserNoticeOffHandler := connect.NewUnaryHandler(
+		UserNotifyServiceSetUserNoticeOffProcedure,
+		svc.SetUserNoticeOff,
+		connect.WithSchema(userNotifyServiceMethods.ByName("SetUserNoticeOff")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceListUserNoticesHandler := connect.NewUnaryHandler(
+		UserNotifyServiceListUserNoticesProcedure,
+		svc.ListUserNotices,
+		connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNotices")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceApplyUserNoticeChangesHandler := connect.NewUnaryHandler(
+		UserNotifyServiceApplyUserNoticeChangesProcedure,
+		svc.ApplyUserNoticeChanges,
+		connect.WithSchema(userNotifyServiceMethods.ByName("ApplyUserNoticeChanges")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.usernotify.v1.UserNotifyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserNotifyServiceGetUserBotProcedure:
@@ -345,6 +526,20 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 			userNotifyServiceTestUserTelegramChatHandler.ServeHTTP(w, r)
 		case UserNotifyServiceSetUserTelegramChatLimitProcedure:
 			userNotifyServiceSetUserTelegramChatLimitHandler.ServeHTTP(w, r)
+		case UserNotifyServiceGetUserNoticeSettingsProcedure:
+			userNotifyServiceGetUserNoticeSettingsHandler.ServeHTTP(w, r)
+		case UserNotifyServiceSetUserNoticeKindProcedure:
+			userNotifyServiceSetUserNoticeKindHandler.ServeHTTP(w, r)
+		case UserNotifyServiceResetUserNoticeKindProcedure:
+			userNotifyServiceResetUserNoticeKindHandler.ServeHTTP(w, r)
+		case UserNotifyServiceGetUserNoticeOverridesProcedure:
+			userNotifyServiceGetUserNoticeOverridesHandler.ServeHTTP(w, r)
+		case UserNotifyServiceSetUserNoticeOffProcedure:
+			userNotifyServiceSetUserNoticeOffHandler.ServeHTTP(w, r)
+		case UserNotifyServiceListUserNoticesProcedure:
+			userNotifyServiceListUserNoticesHandler.ServeHTTP(w, r)
+		case UserNotifyServiceApplyUserNoticeChangesProcedure:
+			userNotifyServiceApplyUserNoticeChangesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -392,4 +587,32 @@ func (UnimplementedUserNotifyServiceHandler) TestUserTelegramChat(context.Contex
 
 func (UnimplementedUserNotifyServiceHandler) SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) ResetUserNoticeKind(context.Context, *connect.Request[v1.UserNoticeKindRef]) (*connect.Response[v1.UserNoticeKind], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.ResetUserNoticeKind is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) GetUserNoticeOverrides(context.Context, *connect.Request[v1.UserRef]) (*connect.Response[v1.UserNoticeOverrides], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.GetUserNoticeOverrides is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) SetUserNoticeOff(context.Context, *connect.Request[v1.SetUserNoticeOffRequest]) (*connect.Response[v1.UserNoticeOverrides], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.SetUserNoticeOff is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) ListUserNotices(context.Context, *connect.Request[v1.ListUserNoticesRequest]) (*connect.Response[v1.ListUserNoticesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.ListUserNotices is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) ApplyUserNoticeChanges(context.Context, *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges is not implemented"))
 }

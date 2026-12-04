@@ -21,6 +21,13 @@ func TestUserNotifyPolicyLiteralsAreTheGeneratedNames(t *testing.T) {
 		UserNotifySetChatMutedProcedure: usernotifyv1connect.UserNotifyServiceSetUserTelegramChatMutedProcedure,
 		UserNotifyTestChatProcedure:     usernotifyv1connect.UserNotifyServiceTestUserTelegramChatProcedure,
 		UserNotifySetChatLimitProcedure: usernotifyv1connect.UserNotifyServiceSetUserTelegramChatLimitProcedure,
+		UserNotifyGetKindsProcedure:     usernotifyv1connect.UserNotifyServiceGetUserNoticeSettingsProcedure,
+		UserNotifySetKindProcedure:      usernotifyv1connect.UserNotifyServiceSetUserNoticeKindProcedure,
+		UserNotifyResetKindProcedure:    usernotifyv1connect.UserNotifyServiceResetUserNoticeKindProcedure,
+		UserNotifyGetOverridesProcedure: usernotifyv1connect.UserNotifyServiceGetUserNoticeOverridesProcedure,
+		UserNotifySetOffProcedure:       usernotifyv1connect.UserNotifyServiceSetUserNoticeOffProcedure,
+		UserNotifyApplyProcedure:        usernotifyv1connect.UserNotifyServiceApplyUserNoticeChangesProcedure,
+		UserNotifyListNoticesProcedure:  usernotifyv1connect.UserNotifyServiceListUserNoticesProcedure,
 	} {
 		if literal != generated {
 			t.Errorf("policy names %q, the generated procedure is %q", literal, generated)
@@ -29,24 +36,33 @@ func TestUserNotifyPolicyLiteralsAreTheGeneratedNames(t *testing.T) {
 }
 
 // The bot and the chat limit are the owner's (the bot also needs a step-up); a helper hands out links and manages a person's chats;
-// reading is for every admin. No token or MCP agent may call any of it.
+// reading is for every admin. No token or MCP agent may call any of that. The settings of the kinds, the person's switched-off kinds and
+// the journal are read by every admin and every token, and changed by the owner, a token only inside the owner's approved plan.
 func TestUserNotifyServicePolicy(t *testing.T) {
 	for _, tc := range []struct {
 		name                  string
 		path                  string
 		owner, helper, readon bool
 		stepUp                bool
+		token                 int // TokenAccess*, 0 = closed to tokens
 	}{
-		{"GetUserBot", UserNotifyGetBotProcedure, true, true, true, false},
-		{"SetUserBot", UserNotifySetBotProcedure, true, false, false, true},
-		{"ClearUserBot", UserNotifyClearBotProcedure, true, false, false, true},
-		{"BeginUserTelegramLink", UserNotifyBeginLinkProcedure, true, true, false, false},
-		{"CancelUserTelegramLink", UserNotifyCancelLinkProcedure, true, true, false, false},
-		{"ListUserTelegramChats", UserNotifyListChatsProcedure, true, true, true, false},
-		{"UnlinkUserTelegramChat", UserNotifyUnlinkChatProcedure, true, true, false, false},
-		{"SetUserTelegramChatMuted", UserNotifySetChatMutedProcedure, true, true, false, false},
-		{"TestUserTelegramChat", UserNotifyTestChatProcedure, true, true, false, false},
-		{"SetUserTelegramChatLimit", UserNotifySetChatLimitProcedure, true, false, false, false},
+		{"GetUserBot", UserNotifyGetBotProcedure, true, true, true, false, 0},
+		{"SetUserBot", UserNotifySetBotProcedure, true, false, false, true, 0},
+		{"ClearUserBot", UserNotifyClearBotProcedure, true, false, false, true, 0},
+		{"BeginUserTelegramLink", UserNotifyBeginLinkProcedure, true, true, false, false, 0},
+		{"CancelUserTelegramLink", UserNotifyCancelLinkProcedure, true, true, false, false, 0},
+		{"ListUserTelegramChats", UserNotifyListChatsProcedure, true, true, true, false, 0},
+		{"UnlinkUserTelegramChat", UserNotifyUnlinkChatProcedure, true, true, false, false, 0},
+		{"SetUserTelegramChatMuted", UserNotifySetChatMutedProcedure, true, true, false, false, 0},
+		{"TestUserTelegramChat", UserNotifyTestChatProcedure, true, true, false, false, 0},
+		{"SetUserTelegramChatLimit", UserNotifySetChatLimitProcedure, true, false, false, false, 0},
+		{"GetUserNoticeSettings", UserNotifyGetKindsProcedure, true, true, true, false, TokenAccessDirect},
+		{"SetUserNoticeKind", UserNotifySetKindProcedure, true, false, false, false, 0},
+		{"ResetUserNoticeKind", UserNotifyResetKindProcedure, true, false, false, false, 0},
+		{"GetUserNoticeOverrides", UserNotifyGetOverridesProcedure, true, true, true, false, TokenAccessDirect},
+		{"SetUserNoticeOff", UserNotifySetOffProcedure, true, false, false, false, 0},
+		{"ApplyUserNoticeChanges", UserNotifyApplyProcedure, true, false, false, false, TokenAccessApproved},
+		{"ListUserNotices", UserNotifyListNoticesProcedure, true, true, true, false, TokenAccessDirect},
 	} {
 		if _, listed := procedureLevels[tc.path]; !listed {
 			t.Errorf("%s has no explicit level", tc.name)
@@ -59,8 +75,29 @@ func TestUserNotifyServicePolicy(t *testing.T) {
 		if got := NeedsStepUp(tc.path); got != tc.stepUp {
 			t.Errorf("%s needs step-up = %v, want %v", tc.name, got, tc.stepUp)
 		}
-		if _, allowed := TokenAccess(tc.path); allowed {
+		got, allowed := TokenAccess(tc.path)
+		if tc.token == 0 && allowed {
 			t.Errorf("%s must stay closed to API tokens and MCP", tc.name)
+		}
+		if tc.token != 0 && got != tc.token {
+			t.Errorf("%s token access = %d (listed: %v), want %d", tc.name, got, allowed, tc.token)
+		}
+	}
+}
+
+// Only the plan of user_notify_settings_set may open the apply of the changes, and nothing else it.
+func TestUserNotifySettingsGrant(t *testing.T) {
+	for _, p := range []string{UserNotifyApplyProcedure} {
+		if !GrantAllows("user_notify_settings_set", p) {
+			t.Errorf("the plan of user_notify_settings_set may not call %s", p)
+		}
+		if GrantAllows("retention", p) {
+			t.Errorf("another plan may call %s", p)
+		}
+	}
+	for _, p := range []string{UserNotifySetChatLimitProcedure, UserNotifySetKindProcedure, UserNotifyResetKindProcedure, UserNotifySetOffProcedure} {
+		if GrantAllows("user_notify_settings_set", p) {
+			t.Errorf("the settings plan may call %s", p)
 		}
 	}
 }

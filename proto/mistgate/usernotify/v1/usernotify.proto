@@ -15,14 +15,25 @@ package mistgate.usernotify.v1;
 // out a one-time link for a person (a code of 128 bits, kept as a hash, 15 minutes, one per person); the person sends
 // "/start <code>" to the bot. Chat ids never leave the panel: a chat is named by its row id.
 //
+// KINDS. Each kind of notice (expiry_soon, quota_warn ...) has a mode (off, ask, auto), a sound, the channels (a bit mask: 1 =
+// Telegram, 2 = the app) and, for three kinds, a parameter: days (expiry_soon), percent (quota_warn), device_name (device_removed).
+// The rows of the table of the settings are in four groups (term_traffic 5, access_devices 5, failures 2, violations 1); the owner's
+// broadcast is not a kind of the table. A setting that was never touched is the default of the code. A person may have kinds
+// switched off for them alone (GetUserNoticeOverrides). The journal (ListUserNotices) holds what the panel decided to tell people
+// in the retention period: never a chat id, the text or the parameters of a notice.
+//
 // WHO MAY CALL WHAT. SetUserBot, ClearUserBot and SetUserTelegramChatLimit are OWNER-ONLY (the first two need a step-up); the
-// links and the chats of a person are the owner's and a helper's; reading is for every admin. None of it is open to API tokens
-// or MCP.
+// links and the chats of a person are the owner's and a helper's; reading is for every admin. None of those is open to API tokens
+// or MCP. The settings of the kinds and the person's switched-off kinds are read by every admin (and by every API token, MCP
+// included: nothing in them is a secret) and changed by the owner only: a token changes them only inside a plan the owner
+// approved (the MCP tools user_notify_settings_set_plan / _apply).
 //
 // ERRORS. FAILED_PRECONDITION: "user_bot_not_configured", "user_bot_same_as_owner" (the token is the owner's own bot),
 // "telegram_unauthorized" (Telegram refused the token). INVALID_ARGUMENT: "token_invalid", "user_id_required",
 // "limit_out_of_range". NOT_FOUND: "user_not_found", "chat_not_found". RESOURCE_EXHAUSTED: "user_chat_limit". UNAVAILABLE:
-// "telegram_unreachable".
+// "telegram_unreachable". The kinds: INVALID_ARGUMENT "kind_unknown", "mode_invalid", "channels_invalid", "days_invalid",
+// "percent_invalid", "param_not_for_kind" (days for another kind than expiry_soon ...), "nothing_to_change", "filter_invalid",
+// "cursor_invalid"; a bad value is an error, never silently ignored.
 service UserNotifyService {
   // The bot for the card: state, counts, the chat limit. No secrets, no chat ids.
   rpc GetUserBot(Empty) returns (UserBot);
@@ -46,6 +57,23 @@ service UserNotifyService {
   rpc TestUserTelegramChat(ChatRef) returns (Empty);
   // The chat limit: of everybody (user_id empty) or of one person, 1 to 10; 0 returns to the default. Owner only.
   rpc SetUserTelegramChatLimit(SetChatLimitRequest) returns (Empty);
+  // The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
+  rpc GetUserNoticeSettings(Empty) returns (UserNoticeSettings);
+  // Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
+  rpc SetUserNoticeKind(SetUserNoticeKindRequest) returns (UserNoticeKind);
+  // Returns one kind to the defaults of the code. Idempotent. Owner only.
+  rpc ResetUserNoticeKind(UserNoticeKindRef) returns (UserNoticeKind);
+  // The kinds switched off for one person alone.
+  rpc GetUserNoticeOverrides(UserRef) returns (UserNoticeOverrides);
+  // Replaces the kinds switched off for one person; an empty list removes the setting. Owner only.
+  rpc SetUserNoticeOff(SetUserNoticeOffRequest) returns (UserNoticeOverrides);
+  // The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
+  // given up ("dropped") or found no chat ("unlinked").
+  rpc ListUserNotices(ListUserNoticesRequest) returns (ListUserNoticesResponse);
+  // Applies the changes of an approved plan all together or not at all: each change names the stored value it was planned
+  // against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
+  // (FAILED_PRECONDITION, "plan_stale"). Owner only.
+  rpc ApplyUserNoticeChanges(ApplyUserNoticeChangesRequest) returns (Empty);
 }
 
 message Empty {}
@@ -123,4 +151,123 @@ message SetChatMutedRequest {
 message SetChatLimitRequest {
   string user_id = 1;
   int32 limit = 2;
+}
+
+// What a kind of notice does. Fields that belong to one kind only are empty for the others.
+message UserNoticeValues {
+  // "off", "ask" (a draft the owner approves in the admin bot) or "auto".
+  string mode = 1;
+  // false sends it without a sound.
+  bool loud = 2;
+  // 1 = Telegram, 2 = the app, 3 = both.
+  int32 channels = 3;
+  // expiry_soon: how many days before the end of the term, largest first.
+  repeated int32 days = 4;
+  // quota_warn: the share of the quota that has been used, 1 to 99.
+  int32 percent = 5;
+  // device_removed: the notice names the device as well as its type.
+  bool device_name = 6;
+}
+
+message UserNoticeKind {
+  // expiry_soon, expired, quota_warn, quota_over, restored, link_rotated, device_removed, awg_reconfig, tg_key_changed,
+  // device_limit, incident_all_down, incident_primary_down or torrent.
+  string kind = 1;
+  // term_traffic, access_devices, failures or violations.
+  string group = 2;
+  UserNoticeValues value = 3;
+  UserNoticeValues default = 4;
+  // The value differs from the default.
+  bool changed = 5;
+  // The stored setting as it is, "" when the kind has none (the default): what ApplyUserNoticeChanges is checked against.
+  string stored_json = 6;
+}
+
+message UserNoticeSettings {
+  repeated UserNoticeKind kinds = 1;
+}
+
+message UserNoticeKindRef { string kind = 1; }
+
+message SetUserNoticeKindRequest {
+  string kind = 1;
+  // "" = not changed; else off, ask or auto.
+  string mode = 2;
+  optional bool loud = 3;
+  // 0 = not changed; else 1 to 3.
+  int32 channels = 4;
+  // Empty = not changed; else 1 to 5 distinct values of 1 to 365 (expiry_soon only).
+  repeated int32 days = 5;
+  // 0 = not changed; else 1 to 99 (quota_warn only).
+  int32 percent = 6;
+  // device_removed only.
+  optional bool device_name = 7;
+}
+
+// The kinds switched off for one person alone, in the order of the table.
+message UserNoticeOverrides {
+  repeated string off = 1;
+  // The stored list as it is, "" when the person has none.
+  string stored_json = 2;
+}
+
+message SetUserNoticeOffRequest {
+  string user_id = 1;
+  repeated string kinds = 2;
+}
+
+message ListUserNoticesRequest {
+  // Empty = everybody.
+  string user_id = 1;
+  // "" or "not_delivered".
+  string filter = 2;
+  // Default 50, at most 200.
+  int32 limit = 3;
+  // next_cursor of the previous page.
+  string cursor = 4;
+}
+
+// One notice of the journal: the fact that the panel decided to tell somebody, and what came of it.
+message UserNoticeEntry {
+  string id = 1;
+  string user_id = 2;
+  string kind = 3;
+  int64 created_unix = 4 [jstype = JS_NUMBER];
+  // 0 = not finished.
+  int64 done_unix = 5 [jstype = JS_NUMBER];
+  // "" (not finished), sent, dropped, unlinked, skipped_stale, dismissed or expired.
+  string result = 6;
+  // "" (no approval needed), pending, approved, dismissed or expired.
+  string approval = 7;
+  int32 channels = 8;
+  bool loud = 9;
+  // Chats that got it, and devices of the app that pulled it.
+  int32 telegram_sent = 10;
+  int32 app_taken = 11;
+}
+
+message ListUserNoticesResponse {
+  repeated UserNoticeEntry notices = 1;
+  // Empty at the end of the journal.
+  string next_cursor = 2;
+}
+
+message UserNoticeChange {
+  // The fields to change, as in SetUserNoticeKind; to_default returns the kind to the defaults instead.
+  SetUserNoticeKindRequest patch = 1;
+  bool to_default = 2;
+  // stored_json of the kind when the change was planned.
+  string stored_json = 3;
+}
+
+message UserNoticePersonChange {
+  string user_id = 1;
+  repeated string off = 2;
+  // stored_json of the person's overrides when the change was planned.
+  string stored_json = 3;
+}
+
+message ApplyUserNoticeChangesRequest {
+  repeated UserNoticeChange kinds = 1;
+  UserNoticePersonChange person = 2;
 }
