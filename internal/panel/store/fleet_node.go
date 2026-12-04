@@ -501,7 +501,9 @@ const nodeIsSubHost = `EXISTS (SELECT 1 FROM setting WHERE k IN ('` + SubHostNod
 
 // RetireNode marks the node retired, revokes every certificate and kills unused enrollment tokens.
 // The row, its traffic and its events stay, and so does its saved server access: the sealed password may be the only
-// copy (a generated one), so only the owner's ForgetNodeServerAccess deletes it. ErrNotFound / ErrNodeRetired as appropriate.
+// copy (a generated one), so only the owner's ForgetNodeServerAccess deletes it. The node's inbounds go: they cannot be
+// applied anywhere, and leaving them behind keeps their profiles from ever being deleted. ErrNotFound / ErrNodeRetired
+// as appropriate.
 func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error {
 	_, err := s.batch(ctx,
 		guard(`EXISTS (SELECT 1 FROM node WHERE id = ?1 AND state <> 'retired') AND NOT `+nodeIsSubHost, id),
@@ -520,6 +522,11 @@ func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error 
 		Stmt{Query: `DELETE FROM awg_retained_key WHERE node_id = ?`, Args: []any{id}},
 		// The node's relays go with it, as the entry and as the exit (the node row stays, so the foreign keys do not).
 		Stmt{Query: `DELETE FROM relay WHERE via_node_id = ?1 OR inbound_id IN (SELECT id FROM inbound WHERE node_id = ?1)`, Args: []any{id}},
+		// Its inbounds go too: a retired node applies nothing, and an inbound left behind would block the deletion of its
+		// profile. A tombstone keeps the stats identity a deleted inbound has (see DeleteInbound).
+		Stmt{Query: `INSERT OR REPLACE INTO node_inbound_stats_tombstone (node_id, inbound_id, protocol)
+			SELECT i.node_id, i.id, p.protocol FROM inbound i JOIN profile p ON p.id = i.profile_id WHERE i.node_id = ?1`, Args: []any{id}},
+		Stmt{Query: `DELETE FROM inbound WHERE node_id = ?1`, Args: []any{id}},
 	)
 	if errors.Is(err, errGuard) {
 		var nodeState string
