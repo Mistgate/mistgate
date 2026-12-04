@@ -1,0 +1,771 @@
+/*
+ * Settings -> People notifications (people-notify*.tsx): the nt- rules of the board (PnNt.dc.html, view "set"; pn-nt.css) that the page
+ * uses, under the one root .sx, the last rule of a selector folded in. The tokens are the project's: --hair is --border, --raise
+ * --surface-2, --crit --danger, --warn --warning, --acc --accent-mark, --lav/--rose/--sky the --tone- ones. The board's container query
+ * (the whole panel is its container) is a media query here, as in settings.css. The segments are the base Segmented (.seg us-seg).
+ */
+
+.sx .nt-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sx .nt-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sx .nt-lead p {
+  margin: 0;
+  max-width: 720px;
+  color: var(--sec);
+}
+.sx .nt-hint,
+.sx .nt-lead p.nt-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-inl {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--sec);
+}
+.sx .an-i.nt-num {
+  width: 56px;
+  height: 32px;
+  padding: 0 8px;
+  text-align: center;
+  color: var(--text);
+}
+.sx .an-i.nt-bad {
+  border-color: var(--danger);
+}
+.sx .an-i:disabled {
+  opacity: .6;
+}
+.sx .nt-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.sx .nt-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--danger-text);
+}
+.sx .nt-err svg {
+  margin-top: 2px;
+}
+.sx .nt-seg {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  justify-self: start;
+  align-self: flex-start;
+}
+.sx .nt-seg [role="radio"] {
+  flex: none;
+}
+
+/* the bot */
+.sx .nt-bot {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+}
+.sx .nt-bh {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+}
+.sx .pp-ic.nt-bic {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.sx .pp-ic.nt-bic svg {
+  width: 20px;
+  height: 20px;
+}
+.sx .nt-bn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.sx .nt-bn b {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.sx .nt-bn .pill {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 28px;
+  padding-block: 4px;
+}
+.sx .nt-bt p {
+  margin: 4px 0 0;
+  max-width: 720px;
+  color: var(--sec);
+}
+.sx .nt-ba {
+  display: flex;
+  gap: 8px;
+}
+.sx .pill.nt-pn {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--step);
+  color: var(--sec);
+  font-size: 13px;
+  font-weight: 500;
+}
+.sx .nt-own {
+  margin: 16px 0 0;
+  padding-inline-start: 56px;
+}
+.sx .nt-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 20px 0 0;
+  padding: 0;
+  padding-inline-start: 56px;
+  list-style: none;
+  counter-reset: s;
+}
+.sx .nt-steps li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  counter-increment: s;
+}
+.sx .nt-steps li::before {
+  content: counter(s);
+  position: absolute;
+  inset-inline-start: -40px;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--step);
+  font: 500 12px/1 var(--font-mono);
+  color: var(--sec);
+}
+.sx .nt-steps b {
+  font-weight: 500;
+}
+.sx .nt-steps span {
+  max-width: 640px;
+  color: var(--sec);
+}
+.sx .nt-tok {
+  display: flex;
+  gap: 8px;
+  max-width: 640px;
+  margin-top: 8px;
+}
+.sx .nt-tok .an-i {
+  flex: 1;
+}
+.sx .nt-cnt {
+  display: grid;
+  grid-template-columns: auto repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  align-items: end;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.sx .nt-cl {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-cnt div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sx .nt-cnt b {
+  font: 500 20px/28px var(--font-mono);
+}
+.sx .nt-cnt div > span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-cnt .warn b {
+  color: var(--warning-text);
+}
+
+/* the cards' heads */
+.sx .nt-sh {
+  align-items: flex-start;
+  padding: 20px 24px 12px;
+}
+.sx .nt-sht {
+  flex: 1;
+  min-width: 0;
+}
+.sx .nt-sht p {
+  margin: 4px 0 0;
+  max-width: 720px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sx .nt-sha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.sx .nt-rows {
+  padding: 0 24px 8px;
+}
+.sx .nt-rows .pp-ct {
+  justify-content: flex-start;
+  justify-items: start;
+  text-align: start;
+}
+.sx .nt-rows .pp-lb > span {
+  overflow-wrap: anywhere;
+}
+
+/* the table of the kinds */
+.sx .nt-kt {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) max-content max-content max-content minmax(88px, max-content) 32px;
+  column-gap: 16px;
+  padding: 0 24px 12px;
+}
+.sx .nt-kh,
+.sx .nt-kr {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+  padding-inline: 12px;
+}
+.sx .nt-kg,
+.sx .nt-kx {
+  grid-column: 1 / -1;
+}
+.sx .nt-kh {
+  margin-top: 4px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--step);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sec);
+}
+.sx .nt-kh span {
+  display: flex;
+  align-items: center;
+}
+.sx .nt-kg {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 24px 12px 8px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text);
+}
+.sx .nt-kh + .nt-kg {
+  padding-top: 16px;
+}
+.sx .nt-kgn {
+  font-size: 12px;
+  color: var(--muted);
+}
+.sx .nt-kr {
+  min-height: 56px;
+  padding-block: 8px;
+  box-shadow: inset 0 1px 0 var(--border);
+}
+.sx .nt-kg + .nt-kr {
+  box-shadow: none;
+}
+.sx .nt-kr:hover {
+  background: color-mix(in oklab, var(--step) 50%, transparent);
+  border-radius: 8px;
+}
+.sx .nt-kn {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  text-align: start;
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.sx .nt-kn b {
+  display: block;
+  font-weight: 500;
+}
+.sx .nt-kn em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-chg {
+  position: absolute;
+  inset-inline-start: -12px;
+  top: 0;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: transparent;
+}
+.sx .nt-chg.on {
+  background: var(--tone-lavender);
+}
+.sx .nt-mode [role="radio"],
+.sx .nt-pl [role="radio"] {
+  padding: 0 8px;
+  font-size: 12px;
+}
+.sx .nt-snd {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  background: none;
+  justify-self: start;
+  cursor: pointer;
+}
+.sx .nt-snd.loud {
+  color: var(--text);
+}
+.sx .nt-ch {
+  display: flex;
+  gap: 4px;
+}
+.sx .nt-ch.big {
+  flex-wrap: wrap;
+}
+.sx .nt-cb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sx .nt-cb.ico {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+.sx .nt-cb[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--text) 14%, transparent);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.sx .nt-ch.big .nt-cb {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.sx .nt-snd:hover:enabled,
+.sx .nt-cb:hover:enabled {
+  background: var(--step);
+}
+.sx .nt-snd:disabled,
+.sx .nt-cb:disabled {
+  cursor: default;
+}
+.sx .nt-par {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sec);
+}
+.sx .nt-kr.off .nt-snd,
+.sx .nt-kr.off .nt-ch,
+.sx .nt-kr.off .nt-par {
+  opacity: .6;
+}
+.sx .nt-ex {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: none;
+  color: var(--sec);
+  cursor: pointer;
+  transition: background-color .15s var(--e), color .15s var(--e);
+}
+.sx .nt-ex:hover {
+  background: var(--step);
+  color: var(--text);
+}
+.sx .nt-ex svg {
+  transition: transform .2s var(--e);
+}
+.sx .nt-ex[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* an opened row */
+.sx .nt-kx {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  margin: 0 -24px;
+  padding-block: 20px 24px;
+  padding-inline: 40px 24px;
+  background: var(--step);
+}
+.sx .nt-kxl {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sx .nt-f {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sx .nt-f > b {
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.sx .nt-f > span {
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sx .nt-sw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 360px;
+  margin-top: 4px;
+}
+.sx .nt-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-pvh {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-tgw {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.sx .nt-bub {
+  position: relative;
+  max-width: 440px;
+  padding: 8px 12px 24px;
+  border-radius: 12px;
+  border-end-start-radius: 4px;
+  background: var(--surface-2);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.sx .nt-bub.sm {
+  font-size: 13px;
+}
+.sx .nt-bf {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--tone-sky);
+}
+.sx .nt-bub em {
+  position: absolute;
+  inset-inline-end: 12px;
+  bottom: 4px;
+  font-style: normal;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-pvs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+/* the failures' text */
+.sx .nt-tpl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.sx .nt-tp {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: none;
+  text-align: start;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  cursor: pointer;
+}
+.sx .nt-tp:disabled {
+  cursor: default;
+}
+.sx .nt-tp i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--text) 30%, transparent);
+}
+.sx .nt-tp[aria-checked="true"] {
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+.sx .nt-tp[aria-checked="true"] i {
+  border: 4px solid var(--accent-mark);
+}
+.sx .nt-add {
+  width: 100%;
+  margin-top: 8px;
+}
+.sx .nt-edit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.sx .nt-edit .nt-arr {
+  color: var(--muted);
+}
+[dir="rtl"] .sx .nt-edit .nt-arr {
+  transform: scaleX(-1);
+}
+
+/* the switch-off */
+.sx .nt-dng {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 24px;
+  border-color: color-mix(in srgb, var(--tone-rose) 28%, transparent);
+}
+.sx .nt-dng b {
+  display: block;
+  font-weight: 500;
+}
+.sx .nt-dng span {
+  display: block;
+  max-width: 720px;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.sx .nt-dbtn {
+  border-color: color-mix(in srgb, var(--tone-rose) 40%, transparent);
+  background: transparent;
+  color: var(--tone-rose);
+}
+
+/* the light theme (pn-nt.css: .pn.light) */
+:root[data-theme="light"] .sx .nt-kx {
+  background: color-mix(in srgb, var(--text) 5%, var(--surface));
+  box-shadow: inset 0 1px 0 var(--border), inset 0 -1px 0 var(--border);
+}
+:root[data-theme="light"] .sx .nt-tgw,
+:root[data-theme="light"] .sx .nt-edit {
+  background: color-mix(in srgb, var(--tone-sky) 12%, var(--surface));
+}
+:root[data-theme="light"] .sx .nt-bub {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+}
+:root[data-theme="light"] .sx .nt-kx .nt-cb[aria-pressed="true"] {
+  background: var(--surface);
+}
+
+/* a phone (the board's @container (max-width: 720px)) */
+@media (max-width: 720px) {
+  .sx .nt-bot {
+    padding: 16px;
+  }
+  .sx .nt-bh {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .sx .nt-ba {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+  .sx .nt-steps {
+    padding-inline-start: 40px;
+  }
+  .sx .nt-own {
+    padding-inline-start: 0;
+  }
+  .sx .nt-tok {
+    flex-direction: column;
+  }
+  .sx .nt-cnt {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sx .nt-cl {
+    grid-column: 1 / -1;
+  }
+  .sx .nt-sh {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    column-gap: 12px;
+    row-gap: 8px;
+    align-items: center;
+    padding: 16px 16px 4px;
+  }
+  .sx .nt-sh .nt-sht {
+    display: contents;
+  }
+  .sx .nt-sh .nt-sht > p,
+  .sx .nt-sh > .nt-sha {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .sx .nt-rows {
+    padding: 0 16px 8px;
+  }
+  .sx .nt-rows .pp-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sx .nt-seg {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .sx .nt-kt {
+    display: block;
+    padding: 0 16px 8px;
+  }
+  .sx .nt-kh {
+    display: none;
+  }
+  .sx .nt-kg {
+    padding: 16px 0 8px;
+  }
+  .sx .nt-kr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 0;
+  }
+  .sx .nt-kr:hover {
+    background: none;
+  }
+  .sx .nt-kn {
+    flex: 1 1 calc(100% - 48px);
+    order: 0;
+  }
+  .sx .nt-chg {
+    inset-inline-start: -11px;
+  }
+  .sx .nt-ex {
+    order: 1;
+  }
+  .sx .nt-mode {
+    order: 2;
+  }
+  .sx .nt-snd {
+    order: 3;
+  }
+  .sx .nt-ch {
+    order: 4;
+  }
+  .sx .nt-par {
+    order: 5;
+    margin-inline-start: 4px;
+  }
+  .sx .nt-kx {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 -16px;
+    padding: 16px;
+  }
+  .sx .nt-edit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sx .nt-edit .nt-arr {
+    transform: rotate(90deg);
+  }
+  .sx .nt-dng {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
