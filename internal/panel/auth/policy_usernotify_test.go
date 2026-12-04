@@ -30,6 +30,7 @@ func TestUserNotifyPolicyLiteralsAreTheGeneratedNames(t *testing.T) {
 		UserNotifySetOffProcedure:       usernotifyv1connect.UserNotifyServiceSetUserNoticeOffProcedure,
 		UserNotifyApplyProcedure:        usernotifyv1connect.UserNotifyServiceApplyUserNoticeChangesProcedure,
 		UserNotifyListNoticesProcedure:  usernotifyv1connect.UserNotifyServiceListUserNoticesProcedure,
+		UserNotifyListHistoryProcedure:  usernotifyv1connect.UserNotifyServiceListUserNoticeHistoryProcedure,
 	} {
 		if literal != generated {
 			t.Errorf("policy names %q, the generated procedure is %q", literal, generated)
@@ -67,6 +68,7 @@ func TestUserNotifyServicePolicy(t *testing.T) {
 		{"SetUserNoticeOff", UserNotifySetOffProcedure, true, false, false, false, 0},
 		{"ApplyUserNoticeChanges", UserNotifyApplyProcedure, true, false, false, false, TokenAccessApproved},
 		{"ListUserNotices", UserNotifyListNoticesProcedure, true, true, true, false, TokenAccessDirect},
+		{"ListUserNoticeHistory", UserNotifyListHistoryProcedure, true, true, true, false, 0},
 	} {
 		if _, listed := procedureLevels[tc.path]; !listed {
 			t.Errorf("%s has no explicit level", tc.name)

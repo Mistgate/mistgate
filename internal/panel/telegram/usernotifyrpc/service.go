@@ -266,9 +266,29 @@ func (r rpc) ListUserNotices(ctx context.Context, req *connect.Request[usernotif
 	}
 	out := &usernotifyv1.ListUserNoticesResponse{NextCursor: next}
 	for _, n := range rows {
-		out.Notices = append(out.Notices, &usernotifyv1.UserNoticeEntry{
-			Id: n.ID, UserId: n.UserID, Kind: n.Kind, CreatedUnix: unix(n.CreatedAt), DoneUnix: unix(n.DoneAt), Result: n.Result, Approval: n.Approval,
-			Channels: int32(n.Channels), Loud: n.Loud, TelegramSent: int32(n.TGSent), AppTaken: int32(n.AppTaken),
+		out.Notices = append(out.Notices, noticeEntry(n))
+	}
+	return connect.NewResponse(out), nil
+}
+
+// noticeEntry is a row of the journal as the messages carry it: the facts of the notice, never its text.
+func noticeEntry(n store.UserNoticeLogEntry) *usernotifyv1.UserNoticeEntry {
+	return &usernotifyv1.UserNoticeEntry{
+		Id: n.ID, UserId: n.UserID, Kind: n.Kind, CreatedUnix: unix(n.CreatedAt), DoneUnix: unix(n.DoneAt), Result: n.Result, Approval: n.Approval,
+		Channels: int32(n.Channels), Loud: n.Loud, TelegramSent: int32(n.TGSent), AppTaken: int32(n.AppTaken), Attempts: int32(n.Attempts),
+	}
+}
+
+func (r rpc) ListUserNoticeHistory(ctx context.Context, req *connect.Request[usernotifyv1.ListUserNoticeHistoryRequest]) (*connect.Response[usernotifyv1.ListUserNoticeHistoryResponse], error) {
+	m := req.Msg
+	rows, next, notDelivered, err := r.tg.UserNoticeHistory(ctx, m.UserId, m.Filter, int(m.Limit), m.Cursor, m.Lang)
+	if err != nil {
+		return nil, err
+	}
+	out := &usernotifyv1.ListUserNoticeHistoryResponse{NextCursor: next, NotDelivered: int32(notDelivered)}
+	for _, it := range rows {
+		out.Items = append(out.Items, &usernotifyv1.UserNoticeHistoryItem{
+			Notice: noticeEntry(it.Notice), Text: it.Text, Nodes: it.Nodes, RestoredUnix: it.RestoredUnix, WantedChannels: int32(it.WantedChannels),
 		})
 	}
 	return connect.NewResponse(out), nil

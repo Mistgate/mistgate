@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -250,42 +251,142 @@ func (s *Service) SetUserNoticeOff(ctx context.Context, user string, kinds []str
 	return off, nil
 }
 
+// noticePage checks what a page of the journal asks for and returns the cursor's created time and id and the limit to use.
+func (s *Service) noticePage(ctx context.Context, user, filter string, limit int, cursor string) (created int64, id string, lim int, err error) {
+	if filter != "" && filter != "not_delivered" {
+		return 0, "", 0, fail(connect.CodeInvalidArgument, "filter_invalid")
+	}
+	if cursor != "" {
+		c, after, ok := strings.Cut(cursor, ":")
+		n, perr := strconv.ParseInt(c, 10, 64)
+		if !ok || perr != nil || n <= 0 || after == "" {
+			return 0, "", 0, fail(connect.CodeInvalidArgument, "cursor_invalid")
+		}
+		created, id = n, after
+	}
+	if user != "" {
+		if err := s.userOrNotFound(ctx, user); err != nil {
+			return 0, "", 0, err
+		}
+	}
+	if limit <= 0 {
+		limit = noticeLogDefault
+	}
+	return created, id, min(limit, noticeLogMax), nil
+}
+
+// noticeCursor is where the page after the one ending at this row begins.
+func noticeCursor(at time.Time, id string) string { return strconv.FormatInt(at.Unix(), 10) + ":" + id }
+
 // UserNotices is a page of the journal, newest first: of one person (user) or of everybody. filter is "" or "not_delivered". The
 // cursor is the one the previous page returned; next is "" at the end.
 func (s *Service) UserNotices(ctx context.Context, user, filter string, limit int, cursor string) (rows []store.UserNoticeLogEntry, next string, err error) {
 	if _, err := noticeActor(ctx); err != nil {
 		return nil, "", err
 	}
-	if filter != "" && filter != "not_delivered" {
-		return nil, "", fail(connect.CodeInvalidArgument, "filter_invalid")
+	created, id, lim, err := s.noticePage(ctx, user, filter, limit, cursor)
+	if err != nil {
+		return nil, "", err
 	}
-	var created int64
-	var id string
-	if cursor != "" {
-		c, after, ok := strings.Cut(cursor, ":")
-		n, perr := strconv.ParseInt(c, 10, 64)
-		if !ok || perr != nil || n <= 0 || after == "" {
-			return nil, "", fail(connect.CodeInvalidArgument, "cursor_invalid")
-		}
-		created, id = n, after
-	}
-	if user != "" {
-		if err := s.userOrNotFound(ctx, user); err != nil {
-			return nil, "", err
-		}
-	}
-	if limit <= 0 {
-		limit = noticeLogDefault
-	}
-	limit = min(limit, noticeLogMax)
-	rows, err = s.st.UserNoticeLog(ctx, user, filter != "", created, id, limit+1)
+	rows, err = s.st.UserNoticeLog(ctx, user, filter != "", created, id, lim+1)
 	if err != nil {
 		return nil, "", s.noticeFailed("read notice journal", "user_notice_log_read_failed", err)
 	}
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[limit-1]
-		next = strconv.FormatInt(last.CreatedAt.Unix(), 10) + ":" + last.ID
+	if len(rows) > lim {
+		rows = rows[:lim]
+		next = noticeCursor(rows[lim-1].CreatedAt, rows[lim-1].ID)
 	}
 	return rows, next, nil
+}
+
+// UserNoticeHistoryItem is a notice of one person's history as the owner's screen shows it: the notice, the text as it reads (or
+// would read) in the language asked for, the names of the nodes of its incident and when they came back, what the owner asked a
+// broadcast to reach.
+type UserNoticeHistoryItem struct {
+	Notice         store.UserNoticeLogEntry
+	Text           string
+	Nodes          []string
+	RestoredUnix   int64
+	WantedChannels int
+}
+
+// UserNoticeHistory is a page of one person's journal with the texts rendered the way the sender writes them, in lang (the panel's
+// language when ""), and how many of the person's notices were never delivered. A signed-in admin of any role, never a token: the
+// texts hold the owner's own words and node names, which a token (MCP, a script) must not read.
+func (s *Service) UserNoticeHistory(ctx context.Context, user, filter string, limit int, cursor, lang string) (items []UserNoticeHistoryItem, next string, notDelivered int, err error) {
+	if _, err := auth.SignedInSession(ctx); err != nil {
+		return nil, "", 0, err
+	}
+	if user == "" {
+		return nil, "", 0, fail(connect.CodeInvalidArgument, "user_id_required")
+	}
+	if lang == "" {
+		l, _ := s.panel(ctx)
+		lang = userLang(string(l), "en")
+	} else if !slices.Contains(userNoticeLangs, lang) {
+		return nil, "", 0, fail(connect.CodeInvalidArgument, "lang_invalid")
+	}
+	created, id, lim, err := s.noticePage(ctx, user, filter, limit, cursor)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	rows, err := s.st.UserNoticeHistoryLog(ctx, user, filter != "", created, id, lim+1)
+	if err != nil {
+		return nil, "", 0, s.noticeFailed("read notice history", "user_notice_history_read_failed", err)
+	}
+	if len(rows) > lim {
+		rows = rows[:lim]
+		next = noticeCursor(rows[lim-1].CreatedAt, rows[lim-1].ID)
+	}
+	if notDelivered, err = s.st.UserNoticeNotDeliveredCount(ctx, user); err != nil {
+		return nil, "", 0, s.noticeFailed("count undelivered notices", "user_notice_history_read_failed", err)
+	}
+	global, err := s.st.UserNotifySettings(ctx)
+	if err != nil {
+		return nil, "", 0, s.noticeFailed("read notice settings", "user_notice_history_read_failed", err)
+	}
+	inc := store.ResolveUserIncidentSettings(global)
+	var ids []string
+	for _, r := range rows {
+		var nodes []string
+		_ = json.Unmarshal([]byte(r.NodesJSON), &nodes)
+		ids = append(ids, nodes...)
+	}
+	names, err := s.st.NodeNames(ctx, ids)
+	if err != nil {
+		return nil, "", 0, s.noticeFailed("read node names", "user_notice_history_read_failed", err)
+	}
+	kinds := s.userKinds()
+	for _, r := range rows {
+		it := UserNoticeHistoryItem{Notice: r.UserNoticeLogEntry}
+		params := parseUserParams(r.ParamsJSON)
+		if params == nil {
+			params = userParams{}
+		}
+		it.WantedChannels = int(params.num("want"))
+		soft := r.Kind == userKindIncident && params["soft"] != nil // the owner's words are for the people hit, as in the sender
+		if !soft {
+			it.Text = r.ApprovalText
+		}
+		if it.Text == "" && kinds[r.Kind].text != nil { // a kind with no text, or none registered, reads as ""
+			if r.Kind == userKindIncident && !soft && params["incident_template"] == nil { // an alert sent before the sender kept its words: the settings now
+				params["incident_own"], params["incident_template"] = inc.Own, float64(inc.Template)
+			}
+			it.Text = kinds[r.Kind].text(lang, params)
+		}
+		var nodes []string
+		_ = json.Unmarshal([]byte(r.NodesJSON), &nodes)
+		for _, n := range nodes {
+			if name, ok := names[n]; ok {
+				it.Nodes = append(it.Nodes, name)
+			} else {
+				it.Nodes = append(it.Nodes, n) // the node is gone: its id still says which it was
+			}
+		}
+		if r.ClosedBy == "recovered" {
+			it.RestoredUnix = r.ResolvedAt
+		}
+		items = append(items, it)
+	}
+	return items, next, notDelivered, nil
 }

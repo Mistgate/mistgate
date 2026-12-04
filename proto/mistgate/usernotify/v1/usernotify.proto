@@ -74,6 +74,10 @@ service UserNotifyService {
   // The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
   // given up ("dropped") or found no chat ("unlinked").
   rpc ListUserNotices(ListUserNoticesRequest) returns (ListUserNoticesResponse);
+  // One person's history for the admin screen: the journal's pages with the text of each notice as it reads in lang (the panel's
+  // language when empty), the names of the nodes of its incident, and how many of the person's notices were never delivered.
+  // Only a signed-in admin of any role: the texts hold the owner's own words and node names, so no API token and no MCP.
+  rpc ListUserNoticeHistory(ListUserNoticeHistoryRequest) returns (ListUserNoticeHistoryResponse);
   // Applies the changes of an approved plan all together or not at all: each change names the stored value it was planned
   // against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
   // (FAILED_PRECONDITION, "plan_stale"). Owner only.
@@ -297,12 +301,44 @@ message UserNoticeEntry {
   // Chats that got it, and devices of the app that pulled it.
   int32 telegram_sent = 10;
   int32 app_taken = 11;
+  // How many times the sender tried (a count, never why).
+  int32 attempts = 12;
 }
 
 message ListUserNoticesResponse {
   repeated UserNoticeEntry notices = 1;
   // Empty at the end of the journal.
   string next_cursor = 2;
+}
+
+message ListUserNoticeHistoryRequest {
+  // Required.
+  string user_id = 1;
+  // "" or "not_delivered", as in ListUserNoticesRequest.
+  string filter = 2;
+  int32 limit = 3;
+  string cursor = 4;
+  // ru, en, zh, tr or fa; empty is the panel's language.
+  string lang = 5;
+}
+
+message UserNoticeHistoryItem {
+  UserNoticeEntry notice = 1;
+  // The notice as it reads in lang: the owner's own words when there are some, else what the sender would write. Empty for a kind
+  // with no text.
+  string text = 2;
+  // Names of the nodes of the incident (the id of one that was deleted).
+  repeated string nodes = 3;
+  // When access was back, for an incident that closed by itself; 0 otherwise.
+  int64 restored_unix = 4 [jstype = JS_NUMBER];
+  // The channels the owner asked a broadcast to reach (a UserNoticeEntry.channels bitmask); 0 for other notices.
+  int32 wanted_channels = 5;
+}
+
+message ListUserNoticeHistoryResponse {
+  repeated UserNoticeHistoryItem items = 1;
+  string next_cursor = 2;
+  int32 not_delivered = 3;
 }
 
 message UserNoticeChange {

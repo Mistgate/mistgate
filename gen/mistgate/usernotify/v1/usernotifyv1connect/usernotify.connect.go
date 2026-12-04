@@ -87,6 +87,9 @@ const (
 	// UserNotifyServiceListUserNoticesProcedure is the fully-qualified name of the UserNotifyService's
 	// ListUserNotices RPC.
 	UserNotifyServiceListUserNoticesProcedure = "/mistgate.usernotify.v1.UserNotifyService/ListUserNotices"
+	// UserNotifyServiceListUserNoticeHistoryProcedure is the fully-qualified name of the
+	// UserNotifyService's ListUserNoticeHistory RPC.
+	UserNotifyServiceListUserNoticeHistoryProcedure = "/mistgate.usernotify.v1.UserNotifyService/ListUserNoticeHistory"
 	// UserNotifyServiceApplyUserNoticeChangesProcedure is the fully-qualified name of the
 	// UserNotifyService's ApplyUserNoticeChanges RPC.
 	UserNotifyServiceApplyUserNoticeChangesProcedure = "/mistgate.usernotify.v1.UserNotifyService/ApplyUserNoticeChanges"
@@ -133,6 +136,10 @@ type UserNotifyServiceClient interface {
 	// The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
 	// given up ("dropped") or found no chat ("unlinked").
 	ListUserNotices(context.Context, *connect.Request[v1.ListUserNoticesRequest]) (*connect.Response[v1.ListUserNoticesResponse], error)
+	// One person's history for the admin screen: the journal's pages with the text of each notice as it reads in lang (the panel's
+	// language when empty), the names of the nodes of its incident, and how many of the person's notices were never delivered.
+	// Only a signed-in admin of any role: the texts hold the owner's own words and node names, so no API token and no MCP.
+	ListUserNoticeHistory(context.Context, *connect.Request[v1.ListUserNoticeHistoryRequest]) (*connect.Response[v1.ListUserNoticeHistoryResponse], error)
 	// Applies the changes of an approved plan all together or not at all: each change names the stored value it was planned
 	// against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
 	// (FAILED_PRECONDITION, "plan_stale"). Owner only.
@@ -258,6 +265,12 @@ func NewUserNotifyServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNotices")),
 			connect.WithClientOptions(opts...),
 		),
+		listUserNoticeHistory: connect.NewClient[v1.ListUserNoticeHistoryRequest, v1.ListUserNoticeHistoryResponse](
+			httpClient,
+			baseURL+UserNotifyServiceListUserNoticeHistoryProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNoticeHistory")),
+			connect.WithClientOptions(opts...),
+		),
 		applyUserNoticeChanges: connect.NewClient[v1.ApplyUserNoticeChangesRequest, v1.Empty](
 			httpClient,
 			baseURL+UserNotifyServiceApplyUserNoticeChangesProcedure,
@@ -287,6 +300,7 @@ type userNotifyServiceClient struct {
 	getUserNoticeOverrides   *connect.Client[v1.UserRef, v1.UserNoticeOverrides]
 	setUserNoticeOff         *connect.Client[v1.SetUserNoticeOffRequest, v1.UserNoticeOverrides]
 	listUserNotices          *connect.Client[v1.ListUserNoticesRequest, v1.ListUserNoticesResponse]
+	listUserNoticeHistory    *connect.Client[v1.ListUserNoticeHistoryRequest, v1.ListUserNoticeHistoryResponse]
 	applyUserNoticeChanges   *connect.Client[v1.ApplyUserNoticeChangesRequest, v1.Empty]
 }
 
@@ -380,6 +394,11 @@ func (c *userNotifyServiceClient) ListUserNotices(ctx context.Context, req *conn
 	return c.listUserNotices.CallUnary(ctx, req)
 }
 
+// ListUserNoticeHistory calls mistgate.usernotify.v1.UserNotifyService.ListUserNoticeHistory.
+func (c *userNotifyServiceClient) ListUserNoticeHistory(ctx context.Context, req *connect.Request[v1.ListUserNoticeHistoryRequest]) (*connect.Response[v1.ListUserNoticeHistoryResponse], error) {
+	return c.listUserNoticeHistory.CallUnary(ctx, req)
+}
+
 // ApplyUserNoticeChanges calls mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges.
 func (c *userNotifyServiceClient) ApplyUserNoticeChanges(ctx context.Context, req *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error) {
 	return c.applyUserNoticeChanges.CallUnary(ctx, req)
@@ -427,6 +446,10 @@ type UserNotifyServiceHandler interface {
 	// The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
 	// given up ("dropped") or found no chat ("unlinked").
 	ListUserNotices(context.Context, *connect.Request[v1.ListUserNoticesRequest]) (*connect.Response[v1.ListUserNoticesResponse], error)
+	// One person's history for the admin screen: the journal's pages with the text of each notice as it reads in lang (the panel's
+	// language when empty), the names of the nodes of its incident, and how many of the person's notices were never delivered.
+	// Only a signed-in admin of any role: the texts hold the owner's own words and node names, so no API token and no MCP.
+	ListUserNoticeHistory(context.Context, *connect.Request[v1.ListUserNoticeHistoryRequest]) (*connect.Response[v1.ListUserNoticeHistoryResponse], error)
 	// Applies the changes of an approved plan all together or not at all: each change names the stored value it was planned
 	// against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
 	// (FAILED_PRECONDITION, "plan_stale"). Owner only.
@@ -548,6 +571,12 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 		connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNotices")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userNotifyServiceListUserNoticeHistoryHandler := connect.NewUnaryHandler(
+		UserNotifyServiceListUserNoticeHistoryProcedure,
+		svc.ListUserNoticeHistory,
+		connect.WithSchema(userNotifyServiceMethods.ByName("ListUserNoticeHistory")),
+		connect.WithHandlerOptions(opts...),
+	)
 	userNotifyServiceApplyUserNoticeChangesHandler := connect.NewUnaryHandler(
 		UserNotifyServiceApplyUserNoticeChangesProcedure,
 		svc.ApplyUserNoticeChanges,
@@ -592,6 +621,8 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 			userNotifyServiceSetUserNoticeOffHandler.ServeHTTP(w, r)
 		case UserNotifyServiceListUserNoticesProcedure:
 			userNotifyServiceListUserNoticesHandler.ServeHTTP(w, r)
+		case UserNotifyServiceListUserNoticeHistoryProcedure:
+			userNotifyServiceListUserNoticeHistoryHandler.ServeHTTP(w, r)
 		case UserNotifyServiceApplyUserNoticeChangesProcedure:
 			userNotifyServiceApplyUserNoticeChangesHandler.ServeHTTP(w, r)
 		default:
@@ -673,6 +704,10 @@ func (UnimplementedUserNotifyServiceHandler) SetUserNoticeOff(context.Context, *
 
 func (UnimplementedUserNotifyServiceHandler) ListUserNotices(context.Context, *connect.Request[v1.ListUserNoticesRequest]) (*connect.Response[v1.ListUserNoticesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.ListUserNotices is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) ListUserNoticeHistory(context.Context, *connect.Request[v1.ListUserNoticeHistoryRequest]) (*connect.Response[v1.ListUserNoticeHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.ListUserNoticeHistory is not implemented"))
 }
 
 func (UnimplementedUserNotifyServiceHandler) ApplyUserNoticeChanges(context.Context, *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error) {

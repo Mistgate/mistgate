@@ -15,6 +15,9 @@ package auth
 // owner's. A token reaches only ApplyUserNoticeChanges (all the changes of a plan or none), and only inside the plan of that tool
 // which the owner approved (TokenAccessApproved and the grant of "user_notify_settings_set" in policy_tokens.go); the three
 // single changes stay the owner's screen.
+//
+// ListUserNoticeHistory is the exception to the exception: it carries the text of each notice (the owner's own words, node names), so it
+// is every admin session's and no token's (the service checks auth.SignedInSession as the second lock); the MCP log stays on ListUserNotices.
 const (
 	UserNotifyTestBotProcedure      = "/mistgate.usernotify.v1.UserNotifyService/TestUserBot"
 	UserNotifyGetBotProcedure       = "/mistgate.usernotify.v1.UserNotifyService/GetUserBot"
@@ -35,5 +38,6 @@ const (
 	UserNotifyGetOverridesProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserNoticeOverrides"
 	UserNotifySetOffProcedure       = "/mistgate.usernotify.v1.UserNotifyService/SetUserNoticeOff"
 	UserNotifyListNoticesProcedure  = "/mistgate.usernotify.v1.UserNotifyService/ListUserNotices"
+	UserNotifyListHistoryProcedure  = "/mistgate.usernotify.v1.UserNotifyService/ListUserNoticeHistory"
 	UserNotifyApplyProcedure        = "/mistgate.usernotify.v1.UserNotifyService/ApplyUserNoticeChanges"
 )
