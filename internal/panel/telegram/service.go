@@ -117,6 +117,7 @@ type Service struct {
 	userWake     chan struct{}
 	chatKey      []byte // the key of the chat MACs
 
+	kindsOnce    sync.Once
 	kinds        map[string]userKind // the notices to people the sender knows (user_texts.go)
 	userPaceMu   sync.Mutex
 	userBotNext  time.Time            // when the people's bot may send again
@@ -189,8 +190,18 @@ func New(cfg Config) (*Service, error) {
 		uapi:       &apiClient{base: strings.TrimRight(cfg.UserAPIBase, "/"), hc: cfg.HTTPClient, updates: []string{"message"}},
 		announcing: map[string]struct{}{}, open: map[string]time.Time{}, seenIP: map[string]time.Time{}, lastTest: map[string]time.Time{},
 		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1), userWake: make(chan struct{}, 1), chatKey: cfg.Vault.Derive("user_telegram_chat_mac"),
-		kinds: defaultUserKinds(), userChatNext: map[string]time.Time{},
+		userChatNext: map[string]time.Time{},
 	}, nil
+}
+
+// userKinds builds the people notice registry only when it is needed.
+func (s *Service) userKinds() map[string]userKind {
+	s.kindsOnce.Do(func() {
+		if s.kinds == nil { // a test may have set its own registry
+			s.kinds = defaultUserKinds()
+		}
+	})
+	return s.kinds
 }
 
 // Handler is the admin TelegramService (mounted behind the session like the others).

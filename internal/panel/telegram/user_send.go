@@ -198,7 +198,7 @@ func (p *userPass) sendUser(user string, notices []store.UserNotice) {
 
 	var live []*userRow
 	for _, r := range rows {
-		k, known := s.kinds[r.n.Kind]
+		k, known := s.userKinds()[r.n.Kind]
 		if !known {
 			s.log.Warn("telegram: a notice of a kind the sender does not know is dropped", "code", "user_telegram_kind_unknown", "kind", clip(r.n.Kind, 40))
 			p.end(r, store.UserNoticeDropped)
