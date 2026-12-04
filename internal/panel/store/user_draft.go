@@ -102,6 +102,7 @@ type UserDraft struct {
 	People    int       // how many people the closed card told about
 	// Pending, Approved and Expired count people by the state of their rows; a draft with none of them was dismissed.
 	Pending, Approved, Expired int
+	Text                       string // the owner's own text of the rows, "" while there is none
 	Sample                     string // params_json of the first row: the text of the card is rendered from it
 }
 
@@ -109,13 +110,14 @@ const userDraftSelect = `SELECT d.id, d.kind, d.created_at, d.shown_at, d.decide
 	COUNT(DISTINCT CASE WHEN n.approval = 'pending' THEN n.user_id END),
 	COUNT(DISTINCT CASE WHEN n.approval = 'approved' THEN n.user_id END),
 	COUNT(DISTINCT CASE WHEN n.approval = 'expired' THEN n.user_id END),
+	COALESCE((SELECT p.approval_text FROM user_notice p WHERE p.draft_id = d.id AND p.approval_text <> '' ORDER BY p.created_at, p.id LIMIT 1), ''),
 	COALESCE((SELECT p.params_json FROM user_notice p WHERE p.draft_id = d.id ORDER BY p.created_at, p.id LIMIT 1), '{}')
 	FROM user_draft d LEFT JOIN user_notice n ON n.draft_id = d.id `
 
 func scanUserDraft(row rowScanner) (UserDraft, error) {
 	var d UserDraft
 	var created, shown, decided int64
-	err := row.Scan(&d.ID, &d.Kind, &created, &shown, &decided, &d.Msgs, &d.Outcome, &d.People, &d.Pending, &d.Approved, &d.Expired, &d.Sample)
+	err := row.Scan(&d.ID, &d.Kind, &created, &shown, &decided, &d.Msgs, &d.Outcome, &d.People, &d.Pending, &d.Approved, &d.Expired, &d.Text, &d.Sample)
 	d.CreatedAt, d.ShownAt, d.DecidedAt = fromUnix(created), unixTime(shown), unixTime(decided)
 	return d, err
 }
@@ -166,6 +168,34 @@ func (s *Store) UserDraft(ctx context.Context, id string) (UserDraft, error) {
 		return UserDraft{}, ErrNotFound
 	}
 	return drafts[0], nil
+}
+
+// UserDraftByCard is the draft whose card for this admin is this message, open or not (a card of a closed draft stays in the chat);
+// ErrNotFound when the message is no card of theirs.
+func (s *Store) UserDraftByCard(ctx context.Context, adminID string, messageID int64) (UserDraft, error) {
+	if messageID == 0 { // 0 is "no copy" in msgs
+		return UserDraft{}, ErrNotFound
+	}
+	drafts, err := s.userDrafts(ctx, `EXISTS (SELECT 1 FROM json_each(d.msgs) m WHERE m.key = ? AND m.value = ?)`, 1, adminID, messageID)
+	if err != nil {
+		return UserDraft{}, err
+	}
+	if len(drafts) == 0 {
+		return UserDraft{}, ErrNotFound
+	}
+	return drafts[0], nil
+}
+
+// SetUserDraftText is the owner's own text for a draft: it goes to every row that still waits, in one statement that is also the
+// check that the draft is open. A draft that is decided, burnt or closed changes nothing (0 rows), so a text never lands after the
+// press that decided the draft, and the press that comes after it sends this text.
+func (s *Store) SetUserDraftText(ctx context.Context, draftID, text string) (int64, error) {
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET approval_text = ? WHERE draft_id = ? AND approval = 'pending'
+		AND EXISTS (SELECT 1 FROM user_draft d WHERE d.id = user_notice.draft_id AND d.closed_at = 0)`, text, draftID)
+	if err != nil {
+		return 0, err
+	}
+	return r.RowsAffected()
 }
 
 // DecideUserDraft is the owner's button: it decides the rows of the draft in one statement that is also the check of the deadline.

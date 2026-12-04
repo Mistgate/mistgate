@@ -164,11 +164,15 @@ type tgFrom struct {
 }
 
 type tgMessage struct {
-	MessageID int64   `json:"message_id,omitempty"`
-	Chat      tgChat  `json:"chat"`
-	From      *tgFrom `json:"from"`
-	Text      string  `json:"text"`
-	Date      int64   `json:"date"` // unix seconds the message was sent; 0 for one Telegram no longer keeps
+	MessageID int64      `json:"message_id,omitempty"`
+	Chat      tgChat     `json:"chat"`
+	From      *tgFrom    `json:"from"`
+	Text      string     `json:"text"`
+	ReplyTo   *tgMessage `json:"reply_to_message"`
+	Entities  []struct {
+		Type string `json:"type"` // "url" and "text_link" are links
+	} `json:"entities"`
+	Date int64 `json:"date"` // unix seconds the message was sent; 0 for one Telegram no longer keeps
 }
 
 // tgCallback is a press of an inline button: who pressed it, on which message, and the callback_data the button carries.
@@ -243,8 +247,8 @@ type cardRequest struct {
 	} `json:"reply_markup"`
 }
 
-// card sends a card (messageID 0: a new message with the buttons in row) or edits one (the text is replaced and the buttons go: row
-// is not sent). It says the id of the message. An edit that changes nothing is a success.
+// card sends a card (messageID 0: a new message) or edits one (the text is replaced), with the buttons in row; an edit with no row
+// takes the buttons away. It says the id of the message. An edit that changes nothing is a success.
 func (c *apiClient) card(ctx context.Context, token vault.Redacted, chatID, messageID int64, text string, row []tgButton) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, userSendTimeout)
 	defer cancel()
@@ -252,9 +256,11 @@ func (c *apiClient) card(ctx context.Context, token vault.Redacted, chatID, mess
 	r.Preview.Disabled = true
 	r.Markup.Rows = [][]tgButton{}
 	method := "editMessageText"
+	if len(row) > 0 {
+		r.Markup.Rows = [][]tgButton{row}
+	}
 	if messageID == 0 {
 		method = "sendMessage"
-		r.Markup.Rows = [][]tgButton{row}
 	}
 	var m struct {
 		MessageID int64 `json:"message_id"`
@@ -267,9 +273,10 @@ func (c *apiClient) card(ctx context.Context, token vault.Redacted, chatID, mess
 	return m.MessageID, err
 }
 
-// answerCallback ends the spinner of a pressed button, with a short line for the person who pressed it ("" for none).
-func (c *apiClient) answerCallback(ctx context.Context, token vault.Redacted, id, text string) error {
+// answerCallback ends the spinner of a pressed button, with a short line for the person who pressed it ("" for none); alert shows it
+// as a box to close instead of a toast.
+func (c *apiClient) answerCallback(ctx context.Context, token vault.Redacted, id, text string, alert bool) error {
 	ctx, cancel := context.WithTimeout(ctx, userSendTimeout)
 	defer cancel()
-	return c.call(ctx, token, "answerCallbackQuery", map[string]any{"callback_query_id": id, "text": text}, nil)
+	return c.call(ctx, token, "answerCallbackQuery", map[string]any{"callback_query_id": id, "text": text, "show_alert": alert}, nil)
 }

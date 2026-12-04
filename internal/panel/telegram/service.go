@@ -486,10 +486,15 @@ func (s *Service) resetOffset(ctx context.Context) {
 	_ = s.st.SetSettings(ctx, map[string]string{offsetKey: "0"})
 }
 
-// handleUpdate hears one update of the owner's bot: a message (a link code) or the press of a button of a draft's card.
+// handleUpdate hears one update of the owner's bot: a message (a link code, or an owner's reply to a draft's card) or the press of a button of a draft's card.
 func (s *Service) handleUpdate(ctx context.Context, tok vault.Redacted, u tgUpdate) error {
-	if u.Message != nil {
-		s.handleMessage(ctx, tok, *u.Message)
+	if m := u.Message; m != nil {
+		if m.ReplyTo != nil { // an owner's reply to the card of a draft is theirs; any other message goes on as it did
+			if heard, err := s.handleDraftReply(ctx, tok, *m); heard || err != nil {
+				return err
+			}
+		}
+		s.handleMessage(ctx, tok, *m)
 	}
 	if u.CallbackQuery != nil {
 		return s.handleCallback(ctx, tok, *u.CallbackQuery)

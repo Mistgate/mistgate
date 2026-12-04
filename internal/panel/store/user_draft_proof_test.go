@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -69,6 +70,23 @@ func userDraftProof(t *testing.T, st *Store) {
 	if err := st.SetUserDraftShown(ctx, e.ID, `{"adm_x":41}`, now); err != nil {
 		t.Fatal(err)
 	}
+	if d, err := st.UserDraftByCard(ctx, "adm_x", 41); err != nil || d.ID != e.ID || d.Text != "" {
+		t.Fatalf("card lookup: %+v %v", d, err)
+	}
+	for _, c := range []struct {
+		admin string
+		msg   int64
+	}{{"adm_x", 42}, {"adm_x", 0}, {"adm_y", 41}} {
+		if _, err := st.UserDraftByCard(ctx, c.admin, c.msg); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("not the card of %s: %v", c.admin, err)
+		}
+	}
+	if n, err := st.SetUserDraftText(ctx, e.ID, "owner text"); err != nil || n != 2 {
+		t.Fatalf("set text: %d %v", n, err)
+	}
+	if d, err := st.UserDraft(ctx, e.ID); err != nil || d.Text != "owner text" {
+		t.Fatalf("draft text: %+v %v", d, err)
+	}
 	if admin, _, err := st.PendingTelegramLinkCodes(ctx, now); err != nil || !admin {
 		t.Fatalf("a card is open: %v %v", admin, err)
 	}
@@ -76,6 +94,12 @@ func userDraftProof(t *testing.T, st *Store) {
 	// draft are just as old, so they burn too); a fresher row of the same kind stays
 	if n, err := st.ExpireUserNoticeApprovals(ctx, now, 30*time.Minute); err != nil || n != 4 {
 		t.Fatalf("expire: %d %v", n, err)
+	}
+	if n, err := st.SetUserDraftText(ctx, e.ID, "too late"); err != nil || n != 0 {
+		t.Fatalf("decided text: %d %v", n, err)
+	}
+	if d, err := st.UserDraftByCard(ctx, "adm_x", 41); err != nil || d.ID != e.ID || d.Text != "owner text" || d.Pending != 0 {
+		t.Fatalf("the card of a burnt draft: %+v %v", d, err)
 	}
 	got, err := st.UserDraft(ctx, e.ID)
 	if err != nil || got.Pending != 0 || got.Expired != 2 || got.Msgs != `{"adm_x":41}` || got.ShownAt.IsZero() {
