@@ -211,7 +211,7 @@ Mistgate is in **beta**; the current release is `v0.2.1`. It runs in production,
       text: "Candidates: TUIC, NaiveProxy and MASQUE. Each plugs into the same subscription link through the protocol contract."
     - title: A Telegram bot beyond alerts
       section: integrations
-      text: "Today the admin bot only sends alerts and links an admin's chat; a separate bot for people exists (see [Notifications to people](../guide/notifications.md)). Later: running the fleet from Telegram, and screens in the admin for the people's bot. See [Telegram alerts](../operations/telegram-alerts.md)."
+      text: "Today the admin bot sends alerts, links an admin's chat and shows the owner the cards of drafts of notices to people, with buttons; a separate bot for people exists (see [Notifications to people](../guide/notifications.md)). Later: running the fleet from Telegram, and screens in the admin for the people's bot. See [Telegram alerts](../operations/telegram-alerts.md)."
     - title: Subscription mirrors
       section: subscriptions
       text: "Copies of the subscription at other addresses, so that apps still get it when the panel's address is unreachable."

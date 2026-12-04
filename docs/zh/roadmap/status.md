@@ -211,7 +211,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
       text: "候选：TUIC、NaiveProxy 和 MASQUE。每个都通过协议接口接入同一个订阅链接。"
     - title: 提供更多功能的 Telegram 机器人
       section: integrations
-      text: "目前管理员机器人只发送告警并关联管理员聊天；面向用户的独立机器人已经有了（见[面向用户的通知](../guide/notifications.md)）。未来计划：通过 Telegram 管理集群，以及在管理后台为用户机器人提供页面。参见 [Telegram 告警](../operations/telegram-alerts.md)。"
+      text: "目前管理员机器人发送告警、关联管理员聊天，并向所有者展示面向用户通知的草稿卡片（带按钮）；面向用户的独立机器人已经有了（见[面向用户的通知](../guide/notifications.md)）。未来计划：通过 Telegram 管理集群，以及在管理后台为用户机器人提供页面。参见 [Telegram 告警](../operations/telegram-alerts.md)。"
     - title: 订阅镜像
       section: subscriptions
       text: "在其他地址保存订阅副本，以便面板地址无法连接时，应用仍能获取订阅。"

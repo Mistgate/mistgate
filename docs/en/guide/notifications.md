@@ -10,7 +10,7 @@ The panel can write to the people who use it, in a Telegram bot of its own: the 
 ## The bot and the chats
 
 - **The bot.** The owner makes a bot of its own with [@BotFather](https://t.me/BotFather) and gives its token to the panel (`SetUserBot`, owner only, with a fresh sign-in confirmation). A token of the admin alerts' bot is refused. The token is sealed like the other secrets and never returned. A different bot, or none, **unlinks every chat**. The bot only listens for the commands below (long polling, no webhook).
-- **Linking.** A person links a chat from their page, or the owner or a helper hands out a link for them (`BeginUserTelegramLink`): `t.me/<bot>?start=<code>`, one-time, valid for 15 minutes, one pending link per person. Only a private chat can be linked. A chat that is not linked gets no answer except to a good `/start <code>`.
+- **Linking.** A person links a chat from their page, or the owner or a helper hands out a link for them (`BeginUserTelegramLink`): `t.me/<bot>?start=<code>`, one-time, valid for 15 minutes, one pending link per person. Only a private chat can be linked. A chat that is not linked gets an answer only to `/start <code>`: a welcome, or a short reason when the code is bad or the person has as many chats as the limit allows; anything else gets no reply.
 - **The limit.** A person has up to 3 chats by default; the owner changes it for everybody (1 to 10) or for one person (`SetUserTelegramChatLimit`). A new chat is told to the person's other chats.
 - **Commands.** `/stop` unlinks the chat; `/mute` switches the owner's announcements off and on again (the announcements themselves are not sent yet, so today it changes nothing); the owner can send a chat one fixed test message (`TestUserTelegramChat`), at most every 10 seconds. The bot never sends a link.
 - **Language.** A message is in the language of the chat in Telegram (Russian, English, Simplified Chinese, Turkish or Persian), else in the panel's default language, else in English.
@@ -31,7 +31,7 @@ Every kind has a **mode**: `off` (nothing), `ask` (the panel makes a draft and w
 | `link_rotated` | The owner issued a new subscription link (the message does not hold it) | `auto`, loud |
 | `device_removed` | The owner removed or blocked a device: its type and when it was last online; its own name only when `device_name` is on, because it often holds a person's name | `auto`, loud |
 | `awg_reconfig` | An AmneziaWG key is out of date and has to be downloaded again | `auto`, loud |
-| `tg_key_changed` | The person's Telegram proxy key was changed or revoked | `auto`, silent |
+| `tg_key_changed` | The person's Telegram proxy key was changed (or revoked, only if the person has a key again by the time it is sent) | `auto`, silent |
 | `incident_all_down` | All of a person's servers are down, see [Incidents](#incidents) | `ask`, loud |
 
 Three more kinds are in the settings table (`incident_primary_down`, `torrent`, `device_limit`) with their modes, but nothing sends them yet.
@@ -41,10 +41,10 @@ Rules that hold for all of them:
 - **Only for a person with a chat, and only for what happened after the first chat was linked** (and, for the status kinds, in the last 24 hours): turning this on or linking a chat never sends the past.
 - **The notices of the owner's actions are for what the owner did**: what the person does on their own page tells them nothing.
 - **Checked again before sending.** A renewal cancels "the term ends soon"; an incident that is over is not announced.
-- **One message per chat.** What is due for one person at the same time is joined into one message.
-- **Never a secret.** No link, key, config, node address, person's name or traffic details.
+- **Few messages per chat.** What is due for one person at the same time is joined into as few messages as fit, but an incident message is always sent alone (it is edited later) and a long text is split.
+- **No secrets in the panel's own texts.** No link, key, config, node address, person's name or traffic details; a device is named only when `device_name` is on. The owner's own text (a draft's text, `own` of an incident) goes out as written: the panel checks only its length and that it has no link, so keep names and addresses out of it.
 - **Per-person switch-off.** The owner can switch kinds off for one person alone (`person` with the list `off` in `user_notify_settings_set`; `off_for_person` in `user_notify_settings_get`). They then get nothing of that kind, including an incident.
-- **Delivery.** At most 20 messages a second from the bot and one a second to a chat. A failed send is retried after 1, 2, 4 ... 64 minutes and given up after the eighth failure; a chat that blocked the bot is forgotten. The journal (`user_notify_log`, kept 30 days) shows what was decided and how it ended, never the text, a chat or an account. A crash can send a message twice, never lose one. On the Cloudflare edition all of this runs from the admin Worker's minute schedule, so a message can be up to a minute late.
+- **Delivery.** At most 20 messages a second from the bot and one a second to a chat. A failed send is retried after 1, 2, 4, 8, 16, 32 and 64 minutes and the notice is dropped when the eighth attempt fails; when Telegram says "too many requests" the panel waits as long as it asks and spends no attempt; a chat that blocked the bot is forgotten. The journal (`user_notify_log`, kept 30 days) shows what was decided and how it ended, never the text, a chat or an account. A crash can send a message twice, never lose one. On the Cloudflare edition all of this runs from the admin Worker's minute schedule, so the first send, and any retry, waits for the next minute.
 
 ## Drafts for the owner
 
@@ -64,7 +64,7 @@ An incident is the notice `incident_all_down`: **every server of a person is dow
 
 **When one opens.** For a person whose mode is not `off` (and is not switched off for them), who has a chat and an active account, all together:
 
-- every server they get (through their groups, main and extra, and their node limits, with a live key) has a "node is unreachable" or "no traffic" [alert](../operations/health.md) open, and the most recent of them has been open for at least `open_after_min` (10 by default). It is counted from when the alert opened: the alert itself waits for its own silence first;
+- every server they get (through their groups, main and extra, and their node limits, with a live key) has a "node is unreachable" or "no traffic" [alert](../operations/health.md) open, and the most recent of them has been open for at least `open_after_min` (10 by default). It is counted from the start of the fall: for "no traffic" the opening of the alert, for "node is unreachable" the latest of the alert's opening and the node's last contact (last seen, last disconnected, last connected). The alert itself waits for its own silence first;
 - the last of their servers fell after their first chat was linked;
 - they have no incident open and none opened in the last `cooldown_min` (60 by default). The incident takes in all the servers that fell: one person gets one, never one per node.
 
