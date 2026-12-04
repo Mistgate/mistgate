@@ -138,6 +138,13 @@ func userBroadcastProof(t *testing.T, st *Store) {
 
 	// the send: one batch, the rows of the people with a channel
 	text := "Works on Saturday\nback at noon"
+	// a send that reaches nobody writes no rows and does not start the pause: the next one, at once, passes
+	if _, n, err := st.SendUserBroadcast(ctx, UserBroadcast{Audience: "users", IDs: []string{"bc_none"}, Text: "nobody"}, now); err != nil || n != 0 {
+		t.Fatalf("an empty send: %d %v", n, err)
+	}
+	if last, _, _, err := st.UserBroadcastLast(ctx); err != nil || last != "" {
+		t.Fatalf("an empty send left a last broadcast: %q %v", last, err)
+	}
 	id, n, err := st.SendUserBroadcast(ctx, UserBroadcast{Audience: "group", IDs: []string{"bc_g1"}, Text: text, Loud: true}, now)
 	if err != nil || n != 6 {
 		t.Fatalf("send: %v %d", err, n)
@@ -174,10 +181,14 @@ func userBroadcastProof(t *testing.T, st *Store) {
 	}
 	second, n, err := st.SendUserBroadcast(ctx, UserBroadcast{Audience: "users", IDs: []string{"bc_tg", "bc_none"}, Channels: UserNoticeApp, Text: "second"}, now.Add(10*time.Minute))
 	if err != nil || n != 0 || second == id {
-		t.Fatalf("second: %v %d %q", err, n, second) // bc_tg has no app, bc_none nothing: nobody, though the pause started
+		t.Fatalf("second: %v %d %q", err, n, second) // bc_tg has no app, bc_none nothing: nobody
 	}
-	if last, at, _, err := st.UserBroadcastLast(ctx); err != nil || last != second || !at.Equal(now.Add(10*time.Minute)) {
+	// a send that wrote nothing does not start the pause: the last broadcast is still the first, and the next may go at once
+	if last, at, _, err := st.UserBroadcastLast(ctx); err != nil || last != id || !at.Equal(now) {
 		t.Fatalf("last: %q %v %v", last, at, err)
+	}
+	if next, err = st.UserBroadcastNext(ctx, now.Add(10*time.Minute)); err != nil || !next.IsZero() {
+		t.Fatalf("an empty send held the pause: %v %v", next, err)
 	}
 	// a pause of 0 never holds
 	if err := st.ApplyUserNoticeChanges(ctx, nil, nil, UserNoticeSettingsChange{Broadcast: &UserBroadcastSettings{GapMin: 0}}); err != nil {

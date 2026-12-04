@@ -152,8 +152,8 @@ func (s *Store) UserBroadcastNext(ctx context.Context, now time.Time) (time.Time
 
 // SendUserBroadcast writes one notice for each person the broadcast reaches and starts the pause, in one batch. It returns the id
 // of the broadcast and how many people it wrote for. ErrUserBroadcastTooSoon when the last broadcast was less than the pause ago,
-// and then nothing was written; a send that reaches nobody (the people lost their channels meanwhile) writes nothing but has
-// started the pause, which is the price of one statement.
+// and then nothing was written; a send that reaches nobody (the people lost their channels meanwhile) writes nothing and does not
+// start the pause: the stamp is written only when rows of this broadcast exist, in the same batch.
 func (s *Store) SendUserBroadcast(ctx context.Context, b UserBroadcast, now time.Time) (id string, reach int64, err error) {
 	q, args, err := b.people()
 	if err != nil {
@@ -176,10 +176,12 @@ func (s *Store) SendUserBroadcast(ctx context.Context, b UserBroadcast, now time
 	params := fmt.Sprintf(`{"want":%d}`, want)
 	results, err := s.batch(ctx,
 		guard(`NOT EXISTS (SELECT 1 FROM user_notify_setting WHERE key = ? AND coalesce(json_extract(value_json, '$.at'), 0) > ?)`, userBroadcastLastKey, now.Add(-gap).Unix()),
-		Stmt{Query: `INSERT INTO user_notify_setting (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`, Args: []any{userBroadcastLastKey, string(last)}},
 		Stmt{Query: `INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, approval_text)
 			SELECT 'ubn_' || lower(hex(randomblob(10))), p.id, 'broadcast', ? || p.id, ?, ?, p.ch, ?, ?, ? FROM (` + q + `) p WHERE p.ch <> 0`,
 			Args: append([]any{"broadcast:" + id + ":", params, b.Loud, now.Unix(), now.Unix(), b.Text}, args...)},
+		// the pause starts only when rows of this broadcast were written: a send that wrote none (everybody lost their channels) costs nothing
+		Stmt{Query: `INSERT INTO user_notify_setting (key, value_json) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM user_notice WHERE dedupe >= ? AND dedupe < ?)
+			ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`, Args: []any{userBroadcastLastKey, string(last), "broadcast:" + id + ":", "broadcast:" + id + ";"}},
 	)
 	if errors.Is(err, errGuard) {
 		return "", 0, ErrUserBroadcastTooSoon
@@ -187,7 +189,7 @@ func (s *Store) SendUserBroadcast(ctx context.Context, b UserBroadcast, now time
 	if err != nil {
 		return "", 0, err
 	}
-	return id, results[2].RowsAffected, nil
+	return id, results[1].RowsAffected, nil
 }
 
 // UserBroadcastStatus is how a broadcast fares: the people it was written for and, of those meant for Telegram, how it went (Pending

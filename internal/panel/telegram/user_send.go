@@ -71,10 +71,10 @@ type userRow struct {
 	kind userKind
 	refs map[string]int64 // row id of a chat -> id of the message it got
 	done bool             // finished in the store
-	// retry: a send failed in a way that may pass. dead: Telegram refuses it for good. muted: a chat that holds announcements
-	// skipped it. holdUntil: it was fine but cannot be sent now (a read failed); it goes back to the queue then, no attempt spent.
-	retry, dead, muted bool
-	holdUntil          time.Time
+	// retry: a send failed in a way that may pass. dead: Telegram refuses it for good. holdUntil: it was fine but cannot be sent now
+	// (a read failed); it goes back to the queue then, no attempt spent.
+	retry, dead bool
+	holdUntil   time.Time
 	// snap: what the text of an incident alert was made from (the template and the owner's own words of the settings of this pass),
 	// written with the result so that the history shows what the person got. nil for any other text.
 	snap map[string]any
@@ -290,8 +290,7 @@ func (p *userPass) sendChatLines(c store.UserTelegramChat, rows []*userRow) {
 			continue // a retry: this chat has it already
 		}
 		if c.Muted && r.n.Kind == userKindBroadcast {
-			r.muted = true
-			continue
+			continue // a chat that holds announcements: no message, and a row with no other chat ends as "unlinked", not "sent"
 		}
 		soft := isSoftIncident(r.n)
 		text := r.n.ApprovalText
@@ -467,7 +466,7 @@ func (p *userPass) settle(rows []*userRow) {
 				continue
 			}
 			p.requeue(r, attempts, s.now().Add(time.Duration(1<<(attempts-1))*time.Minute)) // 1, 2, 4 ... 64 minutes
-		case len(r.refs) > 0, r.muted:
+		case len(r.refs) > 0:
 			p.end(r, store.UserNoticeSent)
 		case r.dead:
 			p.end(r, store.UserNoticeDropped)

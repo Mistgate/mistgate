@@ -273,7 +273,7 @@ func TestUserSendMutedChatSkipsOnlyBroadcast(t *testing.T) {
 	if got := e.utg.sentTo(600); len(got) != 0 {
 		t.Errorf("a person whose only chat is muted got an announcement: %q", got)
 	}
-	if st := e.state("b3"); st.Result != store.UserNoticeSent || st.TGSent != 0 {
+	if st := e.state("b3"); st.Result != store.UserNoticeUnlinked || st.TGSent != 0 { // nothing went out: not "sent"
 		t.Errorf("an announcement nobody was to get: %+v", st)
 	}
 	if st := e.state("b1"); st.TGSent != 1 {

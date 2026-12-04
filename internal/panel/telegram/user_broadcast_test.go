@@ -27,6 +27,10 @@ func TestValidateUserBroadcast(t *testing.T) {
 		{"blank", " \n\t ", 0, "empty"},
 		{"a link, to both", "see https://example.com", 0, "link"},
 		{"a link, to Telegram", "write t.me/x", store.UserNoticeTelegram, "link"},
+		{"a bare domain", "Visit example.com", 0, "link"},
+		{"a bare domain, to Telegram", "Visit example.com", store.UserNoticeTelegram, "link"},
+		{"a bare domain, to the app only", "Visit example.com", store.UserNoticeApp, ""},
+		{"no domain: a version, a tool, a number", "Node.js v2.0 needs 5.5 GB, т.е. a lot", 0, ""},
 		{"a link, to the app only", "see https://example.com", store.UserNoticeApp, ""},
 		{"a link, to Telegram and the app", "WWW.example.com", 3, "link"},
 	}
@@ -143,6 +147,53 @@ func TestUserBroadcastEndToEnd(t *testing.T) {
 	}
 	if audit := strings.Join(e.auditActions(), "\n"); !strings.Contains(audit, "user_broadcast_send") || strings.Contains(audit, "Works tonight") {
 		t.Fatalf("audit:\n%s", audit)
+	}
+}
+
+// A person who muted their only chat after the audience was chosen got nothing by Telegram: the row does not end as "sent" and the
+// summary does not count it so; the app part of the same row is still counted.
+func TestUserBroadcastMutedAfterTheSelection(t *testing.T) {
+	e := newSendEnv(t)
+	e.svc.kinds = defaultUserKinds()
+	ctx := context.Background()
+	owner := e.ctxAs(e.addAdmin("adm_o", "Owner", store.RoleOwner))
+	for _, u := range []string{"usr_a", "usr_b"} {
+		e.addUser(u)
+	}
+	chatA := e.joinChat("usr_a", 500, "en")
+	e.joinChat("usr_b", 501, "en")
+	// usr_a has the app too, usr_b only the chat
+	if _, err := e.st.W.Exec(`INSERT INTO device (id,user_id,hwid_hash,kind,key_hash,first_seen_at,last_seen_at,created_at,app_notify) VALUES ('app_a','usr_a',x'aa','link',?,1,1,1,'on')`, []byte(strings.Repeat("a", 32))); err != nil {
+		t.Fatal(err)
+	}
+	e.reset()
+	id, reach, _, err := e.svc.SendUserBroadcast(owner, store.UserBroadcast{Audience: "all", Text: "Hello"})
+	if err != nil || reach != 2 {
+		t.Fatalf("send: %q %d %v", id, reach, err)
+	}
+	if err := e.st.SetUserTelegramChatMuted(ctx, "usr_a", chatA, true); err != nil { // muted after the choice
+		t.Fatal(err)
+	}
+	e.pass()
+	if got := e.utg.sentTo(500); len(got) != 0 {
+		t.Fatalf("a muted chat was written to: %q", got)
+	}
+	if got := e.utg.sentTo(501); len(got) != 1 {
+		t.Fatalf("the other chat: %q", got)
+	}
+	var result string
+	if err := e.st.R.QueryRow(`SELECT result FROM user_notice WHERE user_id = 'usr_a' AND kind = 'broadcast'`).Scan(&result); err != nil || result == store.UserNoticeSent || result == "" {
+		t.Fatalf("the row of the muted person ended as %q: %v", result, err)
+	}
+	if err := e.svc.RenderUserAppNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if ev, err := e.st.TakeUserAppEvents(ctx, "usr_a", "app_a", e.clk.now()); err != nil || len(ev) != 1 {
+		t.Fatalf("the app part: %+v %v", ev, err)
+	}
+	sum, _, err := e.svc.UserBroadcastSummary(owner, id)
+	if err != nil || sum.People != 2 || sum.Sent != 1 || sum.Blocked != 1 || sum.Pending != 0 || sum.AppTaken != 1 {
+		t.Fatalf("summary: %+v %v", sum, err)
 	}
 }
 

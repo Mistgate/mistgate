@@ -639,6 +639,54 @@ func TestDraftEditRetries(t *testing.T) {
 	}
 }
 
+// Who decided is on record with the decision: an edit that fails and is retried by a later pass (which was not at the press) still
+// tells the other owner's card where it was decided, and the card of the one who pressed never says it.
+func TestDraftElsewhereSurvivesARetriedEdit(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	second := e.addAdmin("adm_owner2", "Second", store.RoleOwner)
+	e.link(second, 5002)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	cards := e.cards()
+	if len(cards) != 2 {
+		t.Fatalf("%d cards", len(cards))
+	}
+	var press sentMsg
+	for _, c := range cards {
+		if c.Chat == 5002 {
+			press = c
+		}
+	}
+	e.tg.mu.Lock()
+	e.tg.editPlan = []planned{{status: 500, desc: "boom"}} // the first edit of the press fails: the draft stays decided but open
+	e.tg.mu.Unlock()
+	e.tg.press(5002, 5002, press.ID, press.Buttons[0])
+	e.hear()
+	id := draftID(press.Buttons[0])
+	if d := e.draftRow(id); d.Outcome != "" || !strings.Contains(d.Msgs, store.UserDraftDecidedByKey+"adm_owner2") {
+		t.Fatalf("decided, not closed, and the decider is on record: %+v", d)
+	}
+	e.drafts() // a later pass, with nothing of the press in hand
+	elsewhere := draftElsewhere.in(e.lang)
+	last := map[int64]editedMsg{}
+	for _, ed := range e.edits() {
+		last[ed.Chat] = ed
+	}
+	if len(last) != 2 {
+		t.Fatalf("both cards are edited: %+v", e.edits())
+	}
+	for chat, ed := range last {
+		if ed.Buttons != 0 || strings.Contains(ed.Text, elsewhere) != (chat == ownerChat) {
+			t.Errorf("the edit of chat %d: %d buttons, %q", chat, ed.Buttons, ed.Text)
+		}
+	}
+	if d := e.draftRow(id); d.Outcome == "" {
+		t.Error("the retried pass did not close the card")
+	}
+}
+
 // The card of a device's notice names the type and not the label the owner may have switched on in the person's own text.
 func TestDraftLeavesTheDeviceNameOut(t *testing.T) {
 	e := newDraftEnv(t)

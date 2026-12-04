@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -217,8 +218,36 @@ func (s *Store) SetUserDraftText(ctx context.Context, draftID, text string, now 
 // DecideUserDraft is the owner's button: it decides the rows of the draft in one statement that is also the check of the deadline.
 // A draft that has waited ttl decides nothing (0 rows): what the deadline does (burn, or send) is what stands, whenever it is run.
 func (s *Store) DecideUserDraft(ctx context.Context, id, approval string, now time.Time, ttl time.Duration) (int64, error) {
+	return s.DecideUserDraftBy(ctx, id, approval, now, ttl, "")
+}
+
+// UserDraftDecidedByKey is the key in a card's msgs that names the admin whose press decided the draft: "@by:" and the admin id, with
+// the value 0 like a copy that is not there. It is written in the batch that decides the rows, so whoever edits the copies later (a
+// retry, a second isolate) finds it; no admin id starts with "@", so it never stands for a copy.
+const UserDraftDecidedByKey = "@by:"
+
+// DecideUserDraftBy is DecideUserDraft that also records who decided (by, an admin id; "" for none). The record is made only when
+// there are rows this press decides: a guard of the same shape as the decision precedes it in the same batch, so a press that came
+// after the deadline records nothing.
+func (s *Store) DecideUserDraftBy(ctx context.Context, id, approval string, now time.Time, ttl time.Duration, by string) (int64, error) {
 	before := unix(now.Add(-ttl))
-	return s.decideUserNotices(ctx, approval, "", true, now, `draft_id = ? AND NOT (`+overdueAge+`)`, id, before, before)
+	where := `draft_id = ? AND NOT (` + overdueAge + `)`
+	decide, err := decideUserNoticesStmt(approval, "", true, now, where, id, before, before)
+	if err != nil {
+		return 0, err
+	}
+	var stmts []Stmt
+	if by != "" && !strings.ContainsAny(by, `"\`) {
+		stmts = append(stmts, Stmt{Query: `UPDATE user_draft SET msgs = json_set(msgs, ?, 0) WHERE id = ? AND closed_at = 0
+			AND EXISTS (SELECT 1 FROM user_notice WHERE approval = 'pending' AND ` + where + `)`,
+			Args: []any{`$."` + UserDraftDecidedByKey + by + `"`, id, id, before, before}})
+	}
+	stmts = append(stmts, decide)
+	res, err := s.batch(ctx, stmts...)
+	if err != nil {
+		return 0, err
+	}
+	return res[len(res)-1].RowsAffected, nil
 }
 
 // MarkUserDraftDecided notes when a decided card first could not be closed.
@@ -227,9 +256,10 @@ func (s *Store) MarkUserDraftDecided(ctx context.Context, id string, now time.Ti
 	return err
 }
 
-// SetUserDraftShown stores the cards that were sent so far (msgs) and, when every owner has one, the moment it was done.
+// SetUserDraftShown stores the cards that were sent so far (msgs; the record of who decided stays) and, when every owner has one, the moment it was done.
 func (s *Store) SetUserDraftShown(ctx context.Context, id, msgs string, shownAt time.Time) error {
-	_, err := s.W.ExecContext(ctx, `UPDATE user_draft SET msgs = ?, shown_at = ? WHERE id = ? AND closed_at = 0`, msgs, unixOrZero(shownAt), id)
+	_, err := s.W.ExecContext(ctx, `UPDATE user_draft SET msgs = json_patch(?, coalesce((SELECT json_group_object(key, 0) FROM json_each(user_draft.msgs) WHERE key LIKE '@by:%'), '{}')), shown_at = ?
+		WHERE id = ? AND closed_at = 0`, msgs, unixOrZero(shownAt), id)
 	return err
 }
 

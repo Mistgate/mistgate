@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -72,7 +73,12 @@ func validIncidentOwn(own string) bool {
 	return !UserTextHasLink(own)
 }
 
-// UserTextHasLink: the text holds a link. The bot of the people never sends one (the incident's own words and, to Telegram, a broadcast).
+// UserTextHasLink: the text holds a link, or something Telegram turns into one. The bot of the people never sends one (the incident's
+// own words and, to Telegram, a broadcast). Besides the schemes and www., a bare domain counts: an ASCII label, a dot and a top-level
+// domain of two or more ASCII letters, all lower case or all upper case, with a word boundary on both sides ("example.com",
+// "a.example.com/x", "mail me@example.org"). What looks like a domain and is not stays free: "v2.0", "5.5", "т.е.", "e.g.", "Mr.Smith",
+// and the names of files and of tools that no top-level domain bears (userTextNotTLD: "Node.js", "app.json"). Scanned by hand: no regexp
+// in the edge Workers.
 func UserTextHasLink(text string) bool {
 	lower := strings.ToLower(text)
 	for _, link := range []string{"http://", "https://", "www.", "t.me/", "tg://"} {
@@ -80,8 +86,37 @@ func UserTextHasLink(text string) bool {
 			return true
 		}
 	}
+	rs := []rune(text)
+	word := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	ascii := func(r rune) bool { return r < 0x80 && (r == '-' || unicode.IsLetter(r) || unicode.IsDigit(r)) }
+	for i, r := range rs {
+		if r != '.' {
+			continue
+		}
+		j := i // the label before the dot
+		for j > 0 && ascii(rs[j-1]) {
+			j--
+		}
+		if j == i || (j > 0 && word(rs[j-1])) || rs[j] == '-' { // none, glued to a letter of another script or to "_", or starts with a hyphen
+			continue
+		}
+		k := i + 1 // the top-level domain after it
+		for k < len(rs) && rs[k] < 0x80 && unicode.IsLetter(rs[k]) {
+			k++
+		}
+		tld := string(rs[i+1 : k])
+		if k-i-1 < 2 || (k < len(rs) && (word(rs[k]) || rs[k] == '-')) || (tld != strings.ToLower(tld) && tld != strings.ToUpper(tld)) {
+			continue
+		}
+		if !strings.Contains(userTextNotTLD, " "+strings.ToLower(tld)+" ") {
+			return true
+		}
+	}
 	return false
 }
+
+// userTextNotTLD are the endings of names that are not top-level domains, so that "Node.js" and "app.json" are not read as addresses.
+const userTextNotTLD = " js ts jsx tsx mjs cjs json txt yml yaml xml css html htm php exe dll log cfg conf ini png jpg jpeg gif svg pdf doc docx xls xlsx tar gz bat cpp "
 
 func validIncidentScope(scope string) bool {
 	return scope == "affected" || scope == "group" || scope == "all"
