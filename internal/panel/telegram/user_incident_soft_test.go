@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -214,6 +215,18 @@ func TestDraftCardOfIncidentWithSoftRowsOnlyAndWithNone(t *testing.T) {
 	if !strings.Contains(text, draftPeople.in(e.lang)+": 1") || !strings.Contains(text, draftExample.in(e.lang)+"\n"+incidentText(e.lang, nil)) ||
 		strings.Contains(text, draftAffected.in(e.lang)) || strings.Contains(text, draftInformed.in(e.lang)) || strings.Contains(text, draftOthers.in(e.lang)) {
 		t.Errorf("no soft rows: %q", text)
+	}
+}
+
+// The example on the card is the template of the settings, as the people hit will read it.
+func TestDraftCardShowsTheIncidentTemplate(t *testing.T) {
+	for tpl := 1; tpl <= 3; tpl++ {
+		e := incidentEnv(t, map[string]string{"incidents": `{"template":` + strconv.Itoa(tpl) + `}`})
+		e.incidentUser("usr_a", map[int64]string{500: "ru"})
+		e.incidentRow("hit_a", "usr_a", "{}", store.UserNoticeApprovalPending, "")
+		if want := draftExample.in(e.lang) + "\n" + incidentTemplates[tpl-1].in(e.lang); !strings.Contains(e.cardOf(), want) {
+			t.Errorf("template %d: no %q in the card", tpl, want)
+		}
 	}
 }
 

@@ -42,7 +42,7 @@ func isSoftIncident(n store.UserNotice) bool {
 }
 
 // incidentText is the alert, or for a row with "edit" the line that replaces it. The alert is the owner's own text when the sender
-// put one in params (incident_own), else the template. The templates 2 and 3 of the settings are not worded yet: they read as 1.
+// put one in params (incident_own), else the template of the settings (incident_template: 1 as is, 2 short, 3 calming; no template, or one out of range, reads as 1).
 func incidentText(lang string, p userParams) string {
 	if p["edit"] != nil {
 		at := time.Unix(p.num("resolved")+p.num("tz")*60, 0).UTC().Format("15:04") // tz: minutes east of UTC
@@ -60,13 +60,36 @@ func incidentText(lang string, p userParams) string {
 	if own := p.str("incident_own"); own != "" {
 		return own
 	}
-	return userText{
+	t := p.num("incident_template")
+	if t < 1 || t > int64(len(incidentTemplates)) {
+		t = 1
+	}
+	return incidentTemplates[t-1].in(lang)
+}
+
+// incidentTemplates are the three built-in alerts of the settings, in the order of "template". Neutral words: no link, no question, no command.
+var incidentTemplates = [3]userText{
+	{
 		ru: "Есть проблемы с доступом. Уже чиним, напишем, когда заработает",
 		en: "There are problems with access. We are fixing them and will write when it works again",
 		zh: "访问出现问题。我们正在修复，恢复后会通知您",
 		tr: "Erişimde sorun var. Düzeltiyoruz, çalışınca yazacağız",
 		fa: "در دسترسی مشکل وجود دارد. در حال رفع آن هستیم و وقتی کار کرد خبر می‌دهیم",
-	}.in(lang)
+	},
+	{
+		ru: "Доступ временно не работает. Чиним, скоро вернём",
+		en: "Access is temporarily down. We are fixing it and will bring it back soon",
+		zh: "访问暂时不可用。我们正在修复，很快恢复",
+		tr: "Erişim geçici olarak çalışmıyor. Düzeltiyoruz, yakında geri getireceğiz",
+		fa: "دسترسی موقتاً کار نمی‌کند. در حال رفع آن هستیم و به‌زودی برمی‌گردد",
+	},
+	{
+		ru: "Сбой на нашей стороне, с вашим устройством всё в порядке, ничего менять не нужно. Напишем, когда доступ вернётся",
+		en: "The failure is on our side. Your device is fine and you do not need to change anything. We will write when access is back",
+		zh: "故障出在我们这边，您的设备一切正常，无需做任何更改。访问恢复后我们会通知您",
+		tr: "Arıza bizim tarafımızda, cihazınız sorunsuz, hiçbir şeyi değiştirmeniz gerekmiyor. Erişim geri geldiğinde yazacağız",
+		fa: "مشکل از سمت ماست، دستگاه شما سالم است و لازم نیست چیزی را تغییر دهید. وقتی دسترسی برگشت خبر می‌دهیم",
+	},
 }
 
 // ProduceUserIncidents is the edge tick's pass: with no person who can be told and nothing open or lately closed it is one read.

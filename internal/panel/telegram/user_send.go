@@ -89,8 +89,8 @@ type userPass struct {
 	lang    string
 	hold    *userHold
 	sentAny bool
-	own     string // the owner's own text of the incident alert, read once per pass (ownRead)
-	ownRead bool
+	inc     store.UserIncidentSettings // the incident settings (the owner's own text and the template), read once per pass (incRead)
+	incRead bool
 }
 
 // sendUserNotices is one pass; n is how many notices it took (userSendBatch: there may be more).
@@ -296,12 +296,13 @@ func (p *userPass) sendChatLines(c store.UserTelegramChat, rows []*userRow) {
 				params = userParams{}
 			}
 			if r.n.Kind == userKindIncident && !soft {
-				own, ok := p.incidentOwn()
+				inc, ok := p.incidentSettings()
 				if !ok {
 					r.holdUntil = s.now().Add(userHoldPause)
 					continue
 				}
-				params["incident_own"] = own
+				params["incident_own"] = inc.Own
+				params["incident_template"] = float64(inc.Template) // as parsed JSON numbers are
 			}
 			text = r.kind.text(userLang(c.Lang, p.panelLang()), params)
 		}
@@ -498,17 +499,18 @@ func (s *Service) logWrite(ok bool, err error) {
 	}
 }
 
-// incidentOwn is the owner's own text of the incident alert ("" for the template), read once per pass; false when the read failed.
-func (p *userPass) incidentOwn() (string, bool) {
-	if !p.ownRead {
+// incidentSettings is the owner's own text of the incident alert ("" for the template) and the template, read once per pass; false when
+// the read failed.
+func (p *userPass) incidentSettings() (store.UserIncidentSettings, bool) {
+	if !p.incRead {
 		global, err := p.s.st.UserNotifySettings(p.ctx)
 		if err != nil {
 			p.s.log.Warn("telegram: read the settings of the incident alert", "code", "user_telegram_incident_settings_failed", "err", err)
-			return "", false
+			return store.UserIncidentSettings{}, false
 		}
-		p.own, p.ownRead = store.ResolveUserIncidentSettings(global).Own, true
+		p.inc, p.incRead = store.ResolveUserIncidentSettings(global), true
 	}
-	return p.own, true
+	return p.inc, true
 }
 
 // parseRefs reads the message ids a notice has so far.

@@ -230,14 +230,22 @@ func (s *Service) draftText(ctx context.Context, lang string, d store.UserDraft,
 		text += draftPeople.in(lang) + ": " + strconv.Itoa(people)
 	}
 	sample := d.Text
+	var inc store.UserIncidentSettings
 	if sample == "" && d.Kind == userKindIncident { // what the sender will say: the owner's own words of the incident, else the template
 		global, _ := s.st.UserNotifySettings(ctx)
-		sample = store.ResolveUserIncidentSettings(global).Own
+		inc = store.ResolveUserIncidentSettings(global)
+		sample = inc.Own
 	}
 	if sample == "" {
 		if k, known := s.userKinds()[d.Kind]; known && k.text != nil {
 			p := parseUserParams(d.Sample)
+			if p == nil {
+				p = userParams{}
+			}
 			delete(p, "name")
+			if d.Kind == userKindIncident {
+				p["incident_template"] = float64(inc.Template)
+			}
 			sample = k.text(lang, p)
 		}
 	}
