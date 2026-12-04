@@ -84,21 +84,37 @@ func userAppProof(t *testing.T, s *Store) {
 	// is not pulled, whatever its text.
 	exec(`UPDATE user_notice SET app_text = 'leaked' WHERE id IN ('x-stale', 'x-dismissed', 'x-expired-draft')`)
 	for _, id := range ids {
-		text := "text " + id
+		text, result := "text "+id, UserNoticeSent
 		if id == "x-edit-row" {
-			text = ""
+			text, result = "", UserNoticeDropped
 		}
-		if ok, err := s.SetUserNoticeAppText(ctx, id, text); err != nil || !ok {
+		if ok, err := s.SetUserNoticeAppText(ctx, id, text, result, now); err != nil || !ok {
 			t.Fatalf("text of %s: %v %v", id, ok, err)
 		}
 	}
-	if ok, err := s.SetUserNoticeAppText(ctx, "e-broadcast", "other"); err != nil || ok {
+	if ok, err := s.SetUserNoticeAppText(ctx, "e-broadcast", "other", "", time.Time{}); err != nil || ok {
 		t.Fatalf("a text is set once: %v %v", ok, err)
 	}
 	if again, err := s.UserNoticesToRender(ctx, now, 100); err != nil || len(again) != 0 {
 		t.Fatalf("rendered notices come again: %v %v", again, err)
 	}
-	got, err := s.TakeUserAppEvents(ctx, "au", "dev1", now) // the first device takes them
+	// The tick finishes what only the app carries, in the write that gives the text: sent (dropped when there is no text), at now. A
+	// notice that Telegram also carries is the sender's to finish, and one that waits for the owner is not rendered at all.
+	for id, want := range map[string]string{"e-app-only": "sent", "e-incident-closed": "sent", "e-torrent": "sent", "x-edit-row": "dropped", "e-broadcast": "", "e-incident-open": "", "x-pending": "", "x-other-person": ""} {
+		var result string
+		var done int64
+		if err := s.R.QueryRowContext(ctx, `SELECT result, done_at FROM user_notice WHERE id = ?`, id).Scan(&result, &done); err != nil {
+			t.Fatal(id, err)
+		}
+		if result != want || (want != "" && done != now.Unix()) || (want == "" && done != 0) {
+			t.Errorf("%s: result %q done_at %d, want result %q", id, result, done, want)
+		}
+	}
+	// An app-only notice that was made available is not "Не дошли": only the one with no text to give is.
+	if rows, err := s.UserNoticeLog(ctx, "au", true, 0, "", 50); err != nil || len(rows) != 1 || rows[0].ID != "x-edit-row" {
+		t.Errorf("not delivered: %+v %v", rows, err)
+	}
+	got, err := s.TakeUserAppEvents(ctx, "au", "dev1", now) // the first device takes them (finished or not)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,5 +192,12 @@ func userAppProof(t *testing.T, s *Store) {
 	}
 	if n := count(`SELECT count(*) FROM user_notice_taken`); n != 5 {
 		t.Errorf("%d receipts after the purge, want the 5 of the notices that stay", n)
+	}
+	// A finished app-only notice ages out like any finished one, by its done_at; the unfinished one of Telegram stays.
+	if _, err := s.PurgeUserJournal(ctx, now.Add(31*24*time.Hour), 30); err != nil {
+		t.Fatal(err)
+	}
+	if a, b := count(`SELECT count(*) FROM user_notice WHERE id = 'e-app-only'`), count(`SELECT count(*) FROM user_notice WHERE id = 'e-broadcast'`); a != 0 || b != 1 {
+		t.Errorf("after the retention: finished app-only %d (want 0), unfinished both-channel %d (want 1)", a, b)
 	}
 }

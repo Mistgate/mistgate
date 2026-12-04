@@ -44,7 +44,7 @@ type UserNoticeCounts struct {
 	Sent, Failed, Blocked, Queued int
 }
 
-// UserNoticeWeekCounts counts finished notices and blocked chats since seven days ago (the window is inclusive) and the notices
+// UserNoticeWeekCounts counts finished notices of Telegram (not the app-only ones, which the people tick finishes) and blocked chats since seven days ago (the window is inclusive) and the notices
 // waiting for Telegram now (app-only and unapproved ones are not waiting for it). It runs on every GetUserBot: the first two read
 // user_notice_done, the last user_notice_due, the audit one walks audit_ts for the week.
 // ponytail: the audit scan grows with the week's audit; a counter row if the audit gets large.
@@ -52,8 +52,8 @@ func (s *Store) UserNoticeWeekCounts(ctx context.Context, now time.Time) (UserNo
 	var c UserNoticeCounts
 	cutoff := now.Add(-7 * 24 * time.Hour).Unix()
 	err := s.R.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM user_notice WHERE done_at > 0 AND done_at >= ? AND result = 'sent'),
-		(SELECT count(*) FROM user_notice WHERE done_at > 0 AND done_at >= ? AND result IN ('dropped', 'unlinked')),
+		(SELECT count(*) FROM user_notice WHERE done_at > 0 AND done_at >= ? AND result = 'sent' AND (channels & 1) <> 0),
+		(SELECT count(*) FROM user_notice WHERE done_at > 0 AND done_at >= ? AND result IN ('dropped', 'unlinked') AND (channels & 1) <> 0),
 		(SELECT count(*) FROM audit WHERE ts >= ? AND action = 'user_telegram_unlink' AND json_extract(params, '$.by') = 'blocked'),
 		(SELECT count(*) FROM user_notice WHERE done_at = 0 AND approval IN ('', 'approved') AND (channels & 1) != 0)`, cutoff, cutoff, cutoff).Scan(&c.Sent, &c.Failed, &c.Blocked, &c.Queued)
 	return c, err
@@ -316,21 +316,21 @@ func (s *Store) UserNoticesToRender(ctx context.Context, now time.Time, limit in
 
 // SetUserNoticeAppText gives a notice its text for the app, once; "" says there is nothing to show (the notice is not an event). It
 // reports false when the notice has a text already (another isolate was first).
-func (s *Store) SetUserNoticeAppText(ctx context.Context, id, text string) (bool, error) {
-	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET app_text = ? WHERE id = ? AND app_text IS NULL`, text, id)
+//
+// A notice with no Telegram bit is never leased by the sender, so nothing else would finish it: with a non-empty result it is
+// finished here, in the same write (done_at = now, result), unless it is finished already or still waits for the owner. A notice that
+// Telegram also carries is the sender's to finish and keeps its result; "" leaves any notice open.
+func (s *Store) SetUserNoticeAppText(ctx context.Context, id, text, result string, now time.Time) (bool, error) {
+	const finish = `? <> '' AND (channels & 1) = 0 AND done_at = 0 AND approval IN ('', 'approved')`
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET app_text = ?,
+		done_at = CASE WHEN `+finish+` THEN ? ELSE done_at END,
+		result = CASE WHEN `+finish+` THEN ? ELSE result END
+		WHERE id = ? AND app_text IS NULL`, text, result, unix(now), result, result, id)
 	if err != nil {
 		return false, err
 	}
 	n, err := r.RowsAffected()
 	return n > 0, err
-}
-
-// SkipAppOnlyUserNotice ends, as stale, a notice that has no Telegram bit: the Telegram sender never leases it, so nothing else ever
-// would, and it would stay open (and be shown) after what it says stopped being true. A notice that Telegram also carries is the
-// sender's to end; it is left alone.
-func (s *Store) SkipAppOnlyUserNotice(ctx context.Context, id string, now time.Time) error {
-	_, err := s.W.ExecContext(ctx, `UPDATE user_notice SET done_at = ?, result = ? WHERE id = ? AND done_at = 0 AND (channels & 1) = 0`, unix(now), UserNoticeSkippedStale, id)
-	return err
 }
 
 // UserAppEvent is an event of the app as sync tells it: the notice with its ready text, and when its incident ended (0: not an

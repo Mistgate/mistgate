@@ -74,6 +74,8 @@ func userJournalPurgeProof(t *testing.T, s *Store) {
 		{"both-unfinished", 3, 1, 0, "", nil, nil, false},
 		{"tg-pending", 1, 1, 0, "pending", nil, "dr-open", false},
 		{"tg-of-closed-draft", 1, 1, 0, "approved", nil, "dr-busy", false},
+		{"app-done-old", 2, 1, 2, "", nil, nil, true}, // finished by the people tick: by done_at
+		{"app-done-new", 2, 1, 2000000, "", nil, nil, false},
 		{"app-old", 2, 1, 0, "", nil, nil, true},
 		{"app-new", 2, 2000000, 0, "", nil, nil, false},
 		{"app-pending", 2, 1, 0, "pending", nil, "dr-open", false},
