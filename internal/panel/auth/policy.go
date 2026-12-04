@@ -361,6 +361,7 @@ var procedureLevels = map[string]level{
 	UserNotifySetChatMutedProcedure: levelWrite,
 	UserNotifyTestChatProcedure:     levelWrite,
 	UserNotifySetChatLimitProcedure: levelOwner,
+	UserNotifyListSamplesProcedure:  levelRead,
 	UserNotifyGetKindsProcedure:     levelRead,
 	UserNotifySetKindProcedure:      levelOwner,
 	UserNotifyResetKindProcedure:    levelOwner,

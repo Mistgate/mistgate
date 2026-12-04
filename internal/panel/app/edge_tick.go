@@ -9,6 +9,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/panel/edition"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/telegram"
 )
 
 const (
@@ -28,7 +29,7 @@ var edgeTickJobs = map[string]string{
 	"cheburcheck": "one due cheburcheck source and node per tick; off means no site request",
 	"bsbord":      "one previewed, capped mobile reachability request when a round is due; off means no site request",
 	"provision":   "wakes the Provisioner every tick while an install is queued, running or being cancelled",
-	"telegram":    "checks the release and agent watcher every fifth tick and delivers queued owner messages; the admin Worker's people tick makes and sends people notices, handles drafts and polls both bots",
+	"telegram":    "checks the release and agent watcher every fifth tick and delivers queued owner messages; the admin Worker's people tick makes and sends people notices, handles drafts, polls both bots and, at minute 23, removes what the journal keeps past its retention",
 	"updates":     "advances the edge node rollout and scheduled update state machines",
 	"proposals":   "carries out the panel's accepted proposals (one read while none applies; the round lease is taken only when one does)",
 }
@@ -170,6 +171,12 @@ func (p *Panel) PeopleTick(ctx context.Context, now time.Time) error {
 	}
 	run := func(name string, work func(context.Context) error) { runFor(name, edgeTickJobTimeout, work) }
 	if p.Telegram != nil {
+		if now.UTC().Minute() == telegram.UserJournalMinute {
+			run("telegram user journal", func(ctx context.Context) error {
+				_, err := p.Telegram.PurgeUserJournal(ctx)
+				return err
+			})
+		}
 		// The status notices (term, quota) are made first, then a bounded pass sends what is due. With no chat of a person
 		// the first is one read; with none due the second is one read.
 		run("telegram user status", func(ctx context.Context) error {

@@ -132,7 +132,7 @@ func (r rpc) SetUserTelegramChatLimit(ctx context.Context, req *connect.Request[
 }
 
 func noticeValues(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues {
-	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName}
+	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName, PerDay: int32(v.PerDay)}
 	for _, d := range v.Days {
 		out.Days = append(out.Days, int32(d))
 	}
@@ -141,6 +141,18 @@ func noticeValues(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues
 
 func noticeKind(v store.UserNoticeKindView) *usernotifyv1.UserNoticeKind {
 	return &usernotifyv1.UserNoticeKind{Kind: v.Kind, Group: v.Group, Value: noticeValues(v.Value), Default: noticeValues(v.Default), Changed: v.Changed, StoredJson: v.Stored}
+}
+
+func (r rpc) ListUserNoticeSamples(ctx context.Context, req *connect.Request[usernotifyv1.UserNoticeSamplesRequest]) (*connect.Response[usernotifyv1.UserNoticeSamples], error) {
+	samples, err := r.tg.UserNoticeSamples(ctx, req.Msg.Lang)
+	if err != nil {
+		return nil, err
+	}
+	out := &usernotifyv1.UserNoticeSamples{}
+	for _, sample := range samples {
+		out.Samples = append(out.Samples, &usernotifyv1.UserNoticeSample{Lang: sample.Lang, Kind: sample.Kind, Text: sample.Text})
+	}
+	return connect.NewResponse(out), nil
 }
 
 func (r rpc) GetUserNoticeSettings(ctx context.Context, _ *connect.Request[usernotifyv1.Empty]) (*connect.Response[usernotifyv1.UserNoticeSettings], error) {
@@ -155,7 +167,9 @@ func (r rpc) GetUserNoticeSettings(ctx context.Context, _ *connect.Request[usern
 func noticeSettings(global map[string]string) *usernotifyv1.UserNoticeSettings {
 	d := store.ResolveUserDraftSettings(global)
 	i := store.ResolveUserIncidentSettings(global)
+	j := store.ResolveUserJournalSettings(global)
 	out := &usernotifyv1.UserNoticeSettings{
+		Journal:   &usernotifyv1.UserJournalSettings{Days: int32(j.Days), StoredJson: global[store.UserJournalSettingKey]},
 		Drafts:    &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTL / time.Minute), AutoSend: d.AutoSend, StoredJson: global[store.UserDraftsSettingKey]},
 		Incidents: &usernotifyv1.UserIncidentSettings{OpenAfterMin: int32(i.OpenAfter / time.Minute), RecoverMin: int32(i.Recover / time.Minute), CooldownMin: int32(i.Cooldown / time.Minute), Template: int32(i.Template), Own: i.Own, Scope: i.Scope, StoredJson: global[store.UserIncidentsSettingKey]},
 	}
@@ -173,6 +187,10 @@ func noticePatch(m *usernotifyv1.SetUserNoticeKindRequest) store.UserNoticeKindP
 	if m.Channels != 0 {
 		c := int(m.Channels)
 		p.Channels = &c
+	}
+	if m.PerDay != 0 {
+		c := int(m.PerDay)
+		p.PerDay = &c
 	}
 	if m.Percent != 0 {
 		c := int(m.Percent)
@@ -200,7 +218,7 @@ func (r rpc) ApplyUserNoticeChanges(ctx context.Context, req *connect.Request[us
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("patch_required"))
 		}
 		kinds = append(kinds, store.UserNoticeChange{Kind: p.GetKind(), Reset: c.ToDefault, Patch: noticePatch(&usernotifyv1.SetUserNoticeKindRequest{
-			Mode: p.GetMode(), Loud: p.Loud, Channels: p.GetChannels(), Days: p.GetDays(), Percent: p.GetPercent(), DeviceName: p.DeviceName}), Was: c.StoredJson})
+			Mode: p.GetMode(), Loud: p.Loud, Channels: p.GetChannels(), Days: p.GetDays(), Percent: p.GetPercent(), DeviceName: p.DeviceName, PerDay: p.GetPerDay()}), Was: c.StoredJson})
 	}
 	var person *store.UserNoticeOffChange
 	if p := req.Msg.Person; p != nil {
@@ -272,6 +290,12 @@ func settingsChange(m *usernotifyv1.ApplyUserNoticeChangesRequest) (store.UserNo
 		}
 		out.Incidents, out.IncidentsWas = &store.UserIncidentSettings{OpenAfter: time.Duration(v.OpenAfterMin) * time.Minute, Recover: time.Duration(v.RecoverMin) * time.Minute,
 			Cooldown: time.Duration(v.CooldownMin) * time.Minute, Template: int(v.Template), Own: v.Own, Scope: v.Scope}, c.StoredJson
+	}
+	if c := m.Journal; c != nil {
+		if c.Value == nil {
+			return out, connect.NewError(connect.CodeInvalidArgument, errors.New("journal_required"))
+		}
+		out.Journal, out.JournalWas = &store.UserJournalSettings{Days: int(c.Value.Days)}, c.StoredJson
 	}
 	return out, nil
 }

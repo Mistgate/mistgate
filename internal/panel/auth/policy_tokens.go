@@ -109,6 +109,7 @@ var tokenProcedures = map[string]int{
 	NodeSniScanProcedure: TokenAccessDirect,
 	// The settings of the kinds of notice to people, the kinds switched off for a person and the journal of the notices (policy_usernotify.go):
 	// a kind, a mode, counts, ids; no chat id, no text.
+	UserNotifyListSamplesProcedure:  TokenAccessDirect,
 	UserNotifyGetKindsProcedure:     TokenAccessDirect,
 	UserNotifyGetOverridesProcedure: TokenAccessDirect,
 	UserNotifyListNoticesProcedure:  TokenAccessDirect,

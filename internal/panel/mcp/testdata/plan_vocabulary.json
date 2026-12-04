@@ -163,6 +163,7 @@
     "incidents",
     "installation",
     "ipv4_only",
+    "journal_days",
     "kernel",
     "key_type",
     "kind",

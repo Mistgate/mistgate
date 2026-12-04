@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -71,6 +72,33 @@ func (s *Service) UserNoticeGlobalSettings(ctx context.Context) (map[string]stri
 	return global, nil
 }
 
+// UserNoticeSampleText is one text of the preview: the kind (or variant), the language and the rendered text.
+type UserNoticeSampleText struct{ Lang, Kind, Text string }
+
+var userNoticeLangs = []string{"en", "ru", "zh", "tr", "fa"}
+
+// UserNoticeSamples renders what a person would read, for one language or, with lang "", for all five. It reads nothing from the
+// store: the owner's days and percent are not in the samples yet (ponytail, user_samples.go).
+func (s *Service) UserNoticeSamples(ctx context.Context, lang string) ([]UserNoticeSampleText, error) {
+	if _, err := noticeActor(ctx); err != nil {
+		return nil, err
+	}
+	langs := userNoticeLangs
+	if lang != "" {
+		if !slices.Contains(langs, lang) {
+			return nil, fail(connect.CodeInvalidArgument, "lang_invalid")
+		}
+		langs = []string{lang}
+	}
+	var out []UserNoticeSampleText
+	for _, l := range langs {
+		for _, sample := range userNoticeSamples(l) {
+			out = append(out, UserNoticeSampleText{Lang: l, Kind: sample.key, Text: sample.text})
+		}
+	}
+	return out, nil
+}
+
 func noticeKindView(global map[string]string, kind string) store.UserNoticeKindView {
 	for _, v := range store.UserNoticeKindViews(global) {
 		if v.Kind == kind {
@@ -90,7 +118,7 @@ func (s *Service) SetUserNoticeKind(ctx context.Context, kind string, p store.Us
 	if _, ok := store.DefaultUserNoticeKinds()[kind]; !ok {
 		return store.UserNoticeKindView{}, fail(connect.CodeInvalidArgument, "kind_unknown")
 	}
-	if p.Mode == nil && p.Loud == nil && p.Channels == nil && len(p.Days) == 0 && p.Percent == nil && p.DeviceName == nil {
+	if p.Mode == nil && p.Loud == nil && p.Channels == nil && len(p.Days) == 0 && p.Percent == nil && p.DeviceName == nil && p.PerDay == nil {
 		return store.UserNoticeKindView{}, fail(connect.CodeInvalidArgument, "nothing_to_change")
 	}
 	key := store.UserNoticeSettingPrefix + kind
@@ -159,7 +187,7 @@ func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.User
 	if err != nil {
 		return err
 	}
-	if len(kinds) == 0 && person == nil && (len(settings) == 0 || settings[0].Drafts == nil && settings[0].Incidents == nil) {
+	if len(kinds) == 0 && person == nil && (len(settings) == 0 || settings[0].Drafts == nil && settings[0].Incidents == nil && settings[0].Journal == nil) {
 		return fail(connect.CodeInvalidArgument, "nothing_to_change")
 	}
 	if person != nil {
@@ -188,7 +216,7 @@ func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.User
 		params["user_id"], params["off"] = person.UserID, person.Off
 	}
 	if len(settings) == 1 {
-		params["drafts"], params["incidents"] = settings[0].Drafts != nil, settings[0].Incidents != nil
+		params["drafts"], params["incidents"], params["journal"] = settings[0].Drafts != nil, settings[0].Incidents != nil, settings[0].Journal != nil
 	}
 	s.auditCtx(ctx, a, "user_notice_changes_apply", params)
 	return nil

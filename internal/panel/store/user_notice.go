@@ -515,9 +515,10 @@ type UserNoticeOffChange struct {
 
 // UserNoticeSettingsChange is a complete setting and the stored value the plan saw.
 type UserNoticeSettingsChange struct {
-	Drafts                  *UserDraftSettings
-	Incidents               *UserIncidentSettings
-	DraftsWas, IncidentsWas string
+	Drafts                              *UserDraftSettings
+	Incidents                           *UserIncidentSettings
+	Journal                             *UserJournalSettings
+	DraftsWas, IncidentsWas, JournalWas string
 }
 
 // ApplyUserNoticeChanges writes the changes of a plan in one batch: all of them, or ErrUserNoticeStale and nothing when any
@@ -564,6 +565,14 @@ func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeCh
 	}
 	if len(settings) == 1 {
 		v := settings[0]
+		if v.Journal != nil {
+			if v.Journal.Days < MinUserJournalDays || v.Journal.Days > MaxUserJournalDays {
+				return UserNoticeValueError{"journal_days_invalid"}
+			}
+			b, _ := json.Marshal(v.Journal)
+			g, w := noticeKindStmts(UserJournalSettingKey, v.JournalWas, string(b))
+			guards, writes = append(guards, g), append(writes, w)
+		}
 		if v.Drafts != nil {
 			if err := ValidUserDraftSettings(*v.Drafts); err != nil {
 				return err

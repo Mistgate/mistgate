@@ -65,12 +65,41 @@ var userDraftHold = 45 * time.Second
 
 // userDraftLoop is the VPS pass: the drafts are looked at every few seconds (one read when there is nothing to do).
 func (s *Service) userDraftLoop(ctx context.Context) {
+	var purgeAt time.Time // the retention of the journal runs once an hour, again in a minute while a run left some to remove
 	for ctx.Err() == nil {
+		if now := s.now(); !now.Before(purgeAt) {
+			purgeAt = now.Add(userJournalEvery)
+			if more, err := s.PurgeUserJournal(ctx); err != nil && ctx.Err() == nil {
+				s.draftWarn("user_journal_purge_failed", err)
+			} else if more {
+				purgeAt = now.Add(time.Minute)
+			}
+		}
 		if err := s.userDraftPass(ctx); err != nil && ctx.Err() == nil {
 			s.draftWarn("user_draft_pass_failed", err)
 		}
 		s.wait(ctx, userDraftEvery, nil)
 	}
+}
+
+// The retention of the journal runs once an hour. The VPS loop keeps the time of its next run in itself; the edge tick calls it only
+// in minute UserJournalMinute of the hour (as the health retention does in minute 17), so a tick of any other minute costs nothing,
+// and a run is the read of the setting, one read of what is due (store.PurgeUserJournal) and the deletes when there is something.
+// A second isolate in the same minute only deletes what is gone already.
+const (
+	userJournalEvery  = time.Hour
+	UserJournalMinute = 23
+)
+
+// PurgeUserJournal removes what the journal keeps past its retention (the setting "journal", 30 days unless the owner set it); more
+// says a page limit stopped it.
+func (s *Service) PurgeUserJournal(ctx context.Context) (more bool, err error) {
+	settings, err := s.st.UserNotifySettings(ctx)
+	if err != nil {
+		return false, err
+	}
+	days := store.ResolveUserJournalSettings(settings).Days
+	return s.st.PurgeUserJournal(ctx, s.now().Add(-time.Duration(days)*24*time.Hour))
 }
 
 // UserDrafts is the edge tick's pass: with no draft waiting and no card open it is one read. While a card is open the queue of the
