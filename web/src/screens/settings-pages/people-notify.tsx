@@ -45,7 +45,7 @@ export function PeopleNotifyPage({ demo = {} }: { demo?: PeopleNotifyDemo }) {
   const b = bot.data;
   const s = settings.data;
   return (
-    <SxGate pending={bot.isPending || settings.isPending} error={bot.isError || settings.isError} onRetry={() => void Promise.all([bot.refetch(), settings.refetch()])}>
+    <SxGate pending={bot.isPending || settings.isPending} error={(bot.isError && !b) || (settings.isError && !s)} onRetry={() => void Promise.all([bot.refetch(), settings.refetch()])}>
       {b && s && (
         <div className="nt-page">
           <div className="nt-lead">
@@ -79,11 +79,13 @@ function TokenForm({ initialError, onCancel, onDone }: { initialError?: string; 
     if (!looksLikeBotToken(token)) return setError(t("pn.err.token_invalid"));
     setError("");
     setBot.mutate(token.trim(), {
-      onSuccess: () => {
-        setToken("");
-        onDone?.();
-      },
+      onSuccess: () => onDone?.(),
       onError: (err) => !isStepUpCancelled(err) && setError(peopleNotifyErrorText(err, t)),
+      // the token leaves the field and the mutation cache however the call ended (done, refused, step-up cancelled)
+      onSettled: () => {
+        setToken("");
+        setBot.reset();
+      },
     });
   }
   return (
@@ -353,10 +355,7 @@ function Incidents({ settings, owner }: { settings: NoticeSettings; owner: boole
   const dr = settings.drafts!;
   const [own, setOwn] = useState<string | null>(null);
   const [ownBad, setOwnBad] = useState(false);
-  const put = (p: Partial<IncidentSettings>) => {
-    const { storedJson, ...value } = inc;
-    setIncidents.mutate({ value: { ...value, ...p }, storedJson });
-  };
+  const put = (p: Partial<IncidentSettings>) => setIncidents.mutate(p);
   const templates = ["incident_all_down", "incident_template_2", "incident_template_3"].map((k) => samples[k] ?? "");
   const ownText = own ?? inc.own;
   const saveOwn = () => {
@@ -392,14 +391,14 @@ function Incidents({ settings, owner }: { settings: NoticeSettings; owner: boole
         <Row label={t("pn.inc.draft.l")}>
           <div className="nt-col">
             <span className="nt-inl">
-              {slots(t("pn.draft.phrase"), { n: <NumIn value={dr.ttlMin} min={1} max={1440} disabled={!owner} onCommit={(ttlMin) => setDrafts.mutate({ value: { ttlMin, autoSend: dr.autoSend }, storedJson: dr.storedJson })} /> })}
+              {slots(t("pn.draft.phrase"), { n: <NumIn value={dr.ttlMin} min={1} max={1440} disabled={!owner} onCommit={(ttlMin) => setDrafts.mutate({ ttlMin })} /> })}
             </span>
             <Segmented
               className="nt-seg"
               aria-label={t("pn.draft.aria")}
               value={dr.autoSend ? "send" : "burn"}
               disabled={!owner}
-              onValueChange={(v) => setDrafts.mutate({ value: { ttlMin: dr.ttlMin, autoSend: v === "send" }, storedJson: dr.storedJson })}
+              onValueChange={(v) => setDrafts.mutate({ autoSend: v === "send" })}
               options={[
                 { value: "burn", label: t("pn.draft.burn") },
                 { value: "send", label: t("pn.draft.send") },
@@ -467,7 +466,7 @@ function General({ settings, bot, owner }: { settings: NoticeSettings; bot: Peop
           <span className="nt-inl">{slots(t("pn.lim.phrase"), { n: <NumIn value={bot.chatLimit} min={1} max={10} disabled={!owner} onCommit={(n) => setLimit.mutate(n)} /> })}</span>
         </Row>
         <Row label={t("pn.jr.l")}>
-          <span className="nt-inl">{slots(t("pn.jr.phrase"), { n: <NumIn value={jr.days} min={7} max={365} disabled={!owner} onCommit={(days) => setJournal.mutate({ days, storedJson: jr.storedJson })} /> })}</span>
+          <span className="nt-inl">{slots(t("pn.jr.phrase"), { n: <NumIn value={jr.days} min={7} max={365} disabled={!owner} onCommit={(days) => setJournal.mutate({ days })} /> })}</span>
         </Row>
       </Rows>
     </NtSec>

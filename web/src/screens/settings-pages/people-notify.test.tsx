@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -8,7 +9,8 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang, type Lang } from "@/i18n";
 import { en } from "@/i18n/en";
 import { userNotify } from "@/lib/api";
-import { demoOf, frames, seeded } from "../dev-kit-people-notify";
+import { noticeSettingsQuery } from "@/lib/usernotify";
+import { demoOf, frames, seeded, settingsData } from "../dev-kit-people-notify";
 import { PeopleNotifyPage } from "./people-notify";
 
 // Settings -> People notifications on the scenes' data: the six bot states, the kinds table, the roles, right to left.
@@ -62,6 +64,7 @@ async function draw(state: string, role = Role.OWNER) {
     ),
   );
   await settle();
+  return qc;
 }
 async function clear() {
   await act(async () => root?.unmount());
@@ -188,4 +191,73 @@ describe("roles and languages", () => {
     setLang("fa");
     expect(document.documentElement.dir).toBe("rtl");
   }, 120_000);
+});
+
+// the calls of the panel a test answers itself
+const calls = () => userNotify as unknown as Record<string, unknown>;
+/** Types into a field the way a person does, then leaves it (a number field saves on blur). */
+async function typeIn(el: HTMLInputElement, text: string, leave = true) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, text);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    if (leave) el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+}
+
+describe("what the changes leave behind", () => {
+  it("the bot token leaves the field and the mutation cache, saved or refused", async () => {
+    const token = "123456789:AAH-abcdefghijklmnopqrstuvwxyz012345";
+    for (const refused of [false, true]) {
+      const qc = await draw("b0");
+      calls().setUserBot = vi.fn(async () => {
+        if (refused) throw new ConnectError("telegram_unauthorized", Code.FailedPrecondition);
+        return { bot: {}, droppedChats: 0 };
+      });
+      const input = $("input[type=password]") as HTMLInputElement;
+      await typeIn(input, token, false);
+      await act(async () => input.form!.requestSubmit());
+      await settle();
+      expect(calls().setUserBot, `refused ${refused}`).toHaveBeenCalledWith({ token });
+      expect(JSON.stringify(qc.getMutationCache().getAll().map((m) => m.state.variables))).not.toContain(token);
+      expect(($("input[type=password]") as HTMLInputElement | null)?.value ?? "").toBe("");
+      await clear();
+    }
+  });
+
+  it("two quick changes of the failures both save, each against the stored value the one before left", async () => {
+    const base = settingsData(new Set(["b1"]));
+    let { storedJson: stored, ...server } = base.incidents;
+    const apply = vi.fn(async ({ incidents }: { incidents: { value: typeof server; storedJson: string } }) => {
+      await new Promise((r) => setTimeout(r, 5));
+      if (incidents.storedJson !== stored) throw new ConnectError("plan_stale", Code.FailedPrecondition);
+      server = { ...incidents.value };
+      stored = JSON.stringify(server);
+      return {};
+    });
+    await draw("b1.closed");
+    calls().applyUserNoticeChanges = apply;
+    calls().getUserNoticeSettings = async () => ({ ...base, incidents: { ...server, storedJson: stored } });
+    const [open, recover] = all(".nt-num") as HTMLInputElement[];
+    await typeIn(open!, "15");
+    await typeIn(recover!, "7");
+    for (let i = 0; i < 6; i++) await settle();
+    expect(apply).toHaveBeenCalledTimes(2);
+    expect(await Promise.allSettled(apply.mock.results.map((r) => r.value))).toEqual([expect.objectContaining({ status: "fulfilled" }), expect.objectContaining({ status: "fulfilled" })]);
+    expect(server).toMatchObject({ openAfterMin: 15, recoverMin: 7 });
+  });
+
+  it("a refused change goes back to what was on screen even when the read after it fails too", async () => {
+    const qc = await draw("b1.closed");
+    calls().setUserNoticeKind = vi.fn(async () => {
+      throw new ConnectError("plan_stale", Code.FailedPrecondition);
+    });
+    calls().getUserNoticeSettings = vi.fn(async () => {
+      throw new ConnectError("unavailable", Code.Unavailable);
+    });
+    await click([...row("expiry_soon").querySelectorAll("[role=radio]")].find((r) => r.textContent === en["pn.mode.ask"]));
+    for (let i = 0; i < 4; i++) await settle();
+    expect(calls().setUserNoticeKind).toHaveBeenCalled();
+    expect(row("expiry_soon").querySelector("[role=radio][aria-checked=true]")?.textContent).toBe(en["pn.mode.auto"]);
+    expect(qc.getQueryData(noticeSettingsQuery.queryKey)?.kinds.find((k) => k.kind === "expiry_soon")?.value?.mode).toBe("auto");
+  });
 });

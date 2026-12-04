@@ -19,6 +19,8 @@ export type NoticeKind = Plain<UserNoticeKind>;
 export type NoticeValues = Plain<UserNoticeValues>;
 export type IncidentSettings = Omit<Plain<UserIncidentSettings>, "storedJson">;
 export type DraftSettings = Omit<Plain<UserDraftSettings>, "storedJson">;
+/** One of the settings saved whole against its stored value, without that value. */
+export type SettingValue<S extends "incidents" | "drafts" | "journal"> = Omit<NonNullable<NoticeSettings[S]>, "storedJson">;
 /** The fields of one kind to change; a field left out stays as it is. */
 export type KindPatch = Partial<Pick<NoticeValues, "mode" | "loud" | "channels" | "days" | "percent" | "deviceName" | "perDay">>;
 
@@ -74,14 +76,15 @@ export function usePeopleNotifyActions() {
   const qc = useQueryClient();
   const guard = useStepUp();
   const refreshBot = () => qc.invalidateQueries({ queryKey: peopleBotQuery.queryKey });
-  const refreshSettings = () => qc.invalidateQueries({ queryKey: noticeSettingsQuery.queryKey });
   const fail = (e: unknown) => {
     if (!isStepUpCancelled(e)) toast.error(peopleNotifyErrorText(e, t));
   };
 
-  // The token form says what went wrong under the field itself: no toast here.
+  // The token form says what went wrong under the field itself: no toast here. The variables are the token: with gcTime 0 the form's
+  // reset when the call settles drops the finished mutation, and the token with it, from the mutation cache at once.
   const setBot = useMutation({
     mutationFn: async (token: string) => plain(await guard(() => userNotify.setUserBot({ token }))),
+    gcTime: 0,
     onSuccess: (r) => {
       const was = qc.getQueryData<PeopleBot>(peopleBotQuery.queryKey)?.configured;
       if (r.bot) qc.setQueryData(peopleBotQuery.queryKey, r.bot);
@@ -104,63 +107,79 @@ export function usePeopleNotifyActions() {
     onError: (e) => errorCodeOf(e) !== "telegram_not_started" && fail(e),
   });
 
-  // A kind changes on the screen at once; the server's answer replaces it, a refusal brings the stored one back.
+  // Every change shows at once. The changes of one query go one at a time (a shared scope), so an older answer never lands after a
+  // newer one. A refusal puts back what the cache held before that change, with no read needed; the read comes after the last change
+  // of a burst (one in between would undo the changes still waiting).
+  function optimistic<D, V>(key: readonly string[], show: (d: D, v: V) => D) {
+    return {
+      mutationKey: key,
+      scope: { id: key.join("/") },
+      onMutate: async (v: V) => {
+        await qc.cancelQueries({ queryKey: key });
+        const was = qc.getQueryData<D>(key);
+        if (was !== undefined) qc.setQueryData<D>(key, show(was, v));
+        return { was };
+      },
+      onError: (e: unknown, _v: V, ctx?: { was?: D }) => {
+        fail(e);
+        if (ctx?.was !== undefined) qc.setQueryData<D>(key, ctx.was);
+      },
+      onSettled: () => (last(key) ? qc.invalidateQueries({ queryKey: key }) : undefined),
+    };
+  }
+  // the mutation asking is still pending while its own callbacks run
+  const last = (key: readonly string[]) => qc.isMutating({ mutationKey: key }) <= 1;
+  const SETTINGS = noticeSettingsQuery.queryKey;
+  const settingsNow = () => {
+    const s = qc.getQueryData<NoticeSettings>(SETTINGS);
+    if (!s) throw new Error("people notification settings are not loaded");
+    return s;
+  };
+
   const setKind = useMutation({
+    ...optimistic<NoticeSettings, { kind: string; patch: KindPatch }>(SETTINGS, (s, { kind, patch }) => ({
+      ...s,
+      kinds: s.kinds.map((k) => (k.kind === kind && k.value ? { ...k, value: { ...k.value, ...patch } } : k)),
+    })),
     mutationFn: async ({ kind, patch }: { kind: string; patch: KindPatch }) => plain(await userNotify.setUserNoticeKind({ kind, ...patch })),
-    onMutate: ({ kind, patch }) =>
-      qc.setQueryData<NoticeSettings>(noticeSettingsQuery.queryKey, (s) => s && { ...s, kinds: s.kinds.map((k) => (k.kind === kind && k.value ? { ...k, value: { ...k.value, ...patch } } : k)) }),
-    onSuccess: (k) => qc.setQueryData<NoticeSettings>(noticeSettingsQuery.queryKey, (s) => s && { ...s, kinds: s.kinds.map((o) => (o.kind === k.kind ? k : o)) }),
-    onError: (e) => {
-      fail(e);
-      void refreshSettings();
+    // the server's answer replaces the kind (its "changed" dot) unless more changes wait: they show their own values
+    onSuccess: (k: NoticeKind) => {
+      if (last(SETTINGS)) qc.setQueryData<NoticeSettings>(SETTINGS, (s) => s && { ...s, kinds: s.kinds.map((o) => (o.kind === k.kind ? k : o)) });
     },
   });
-  const settingsFail = (e: unknown) => {
-    fail(e);
-    void refreshSettings();
-  };
-  // "Restore defaults · N": every changed kind in one call, each against the stored value it was read with.
+  // "Restore defaults · N": every changed kind in one call, each against its stored value as the cache has it when the call goes.
   const resetKinds = useMutation({
+    ...optimistic<NoticeSettings, NoticeKind[]>(SETTINGS, (s) => s),
     mutationFn: async (kinds: NoticeKind[]) => {
-      await userNotify.applyUserNoticeChanges({ kinds: kinds.map((k) => ({ patch: { kind: k.kind }, toDefault: true, storedJson: k.storedJson })) });
+      const stored = new Map(settingsNow().kinds.map((k) => [k.kind, k.storedJson]));
+      await userNotify.applyUserNoticeChanges({ kinds: kinds.map((k) => ({ patch: { kind: k.kind }, toDefault: true, storedJson: stored.get(k.kind) ?? "" })) });
     },
     onSuccess: () => toast(t("pn.kinds.resetDone")),
-    onError: settingsFail,
-    onSettled: refreshSettings,
   });
-  // The failures, the drafts and the journal show the new value at once too; the read after the call brings the new stored_json.
-  const shown = (patch: Partial<NoticeSettings>) => qc.setQueryData<NoticeSettings>(noticeSettingsQuery.queryKey, (s) => s && { ...s, ...patch });
-  const setIncidents = useMutation({
-    mutationFn: async ({ value, storedJson }: { value: IncidentSettings; storedJson: string }) => {
-      await userNotify.applyUserNoticeChanges({ incidents: { value, storedJson } });
-    },
-    onMutate: ({ value, storedJson }) => shown({ incidents: { ...value, storedJson } }),
-    onError: settingsFail,
-    onSettled: refreshSettings,
+  // The failures, the drafts and the journal: the call takes the patch, and builds the setting and its stored value from the cache
+  // when it goes (after the change before it). The call answers nothing, so the new stored value is read back; it is taken only if
+  // the server holds what was just sent (another admin's change in between stays stale and the next save says plan_stale).
+  const section = <S extends "incidents" | "drafts" | "journal">(name: S) => ({
+      ...optimistic<NoticeSettings, Partial<SettingValue<S>>>(SETTINGS, (s, p) => ({ ...s, [name]: { ...s[name], ...p } })),
+      mutationFn: async (patch: Partial<SettingValue<S>>) => {
+        const cur = settingsNow()[name];
+        if (!cur) throw new Error(`people notification settings have no ${name}`);
+        const { storedJson, ...was } = cur;
+        const value = { ...was, ...patch };
+        await userNotify.applyUserNoticeChanges({ [name]: { value, storedJson } } as never);
+        const now = plain(await userNotify.getUserNoticeSettings({}))[name];
+        if (now && Object.entries(value).every(([f, v]) => (now as Record<string, unknown>)[f] === v))
+          qc.setQueryData<NoticeSettings>(SETTINGS, (s) => s && { ...s, [name]: { ...s[name], storedJson: now.storedJson } });
+      },
   });
-  const setDrafts = useMutation({
-    mutationFn: async ({ value, storedJson }: { value: DraftSettings; storedJson: string }) => {
-      await userNotify.applyUserNoticeChanges({ drafts: { value, storedJson } });
-    },
-    onMutate: ({ value, storedJson }) => shown({ drafts: { ...value, storedJson } }),
-    onError: settingsFail,
-    onSettled: refreshSettings,
-  });
-  const setJournal = useMutation({
-    mutationFn: async ({ days, storedJson }: { days: number; storedJson: string }) => {
-      await userNotify.applyUserNoticeChanges({ journal: { value: { days }, storedJson } });
-    },
-    onMutate: ({ days, storedJson }) => shown({ journal: { days, storedJson } }),
-    onError: settingsFail,
-    onSettled: refreshSettings,
-  });
+  const setIncidents = useMutation(section("incidents"));
+  const setDrafts = useMutation(section("drafts"));
+  const setJournal = useMutation(section("journal"));
   const setLimit = useMutation({
+    ...optimistic<PeopleBot, number>(peopleBotQuery.queryKey, (b, chatLimit) => ({ ...b, chatLimit })),
     mutationFn: async (limit: number) => {
       await userNotify.setUserTelegramChatLimit({ userId: "", limit });
     },
-    onMutate: (chatLimit) => qc.setQueryData<PeopleBot>(peopleBotQuery.queryKey, (b) => b && { ...b, chatLimit }),
-    onError: fail,
-    onSettled: refreshBot,
   });
   return { setBot, clearBot, testBot, setKind, resetKinds, setIncidents, setDrafts, setJournal, setLimit };
 }
