@@ -40,9 +40,13 @@ func (s *Service) RenderUserAppNotices(ctx context.Context) error {
 			text = "" // the owner's words are for the people hit
 		}
 		k, known := kinds[n.Kind]
+		// How a row with no Telegram bit ends (the store ignores it for the others: the sender ends those): it was made available to
+		// the app (sent); or it is stale, no longer true when its text came (skipped_stale); or it has no text at all, which the
+		// sender calls dropped (a kind with no renderer and no words of the owner's).
+		result := store.UserNoticeSent
 		// The sender's own rule, for every row, the owner's own text or not (an approval can come after the incident ended): what is
 		// no longer true (an incident that is over) is nothing to show, and "" says so for good. A failed check leaves the row
-		// unrendered, for the next tick. A row with no Telegram bit is never leased by the sender, so it is ended here.
+		// unrendered, for the next tick.
 		if known && k.fresh != nil {
 			fresh, err := k.fresh(ctx, s, n)
 			if err != nil {
@@ -50,16 +54,7 @@ func (s *Service) RenderUserAppNotices(ctx context.Context) error {
 				continue
 			}
 			if !fresh {
-				text, known = "", false
-				if n.Channels&store.UserNoticeTelegram == 0 {
-					wctx, cancel := s.writeCtx(ctx)
-					err := s.st.SkipAppOnlyUserNotice(wctx, n.ID, s.now())
-					cancel()
-					if err != nil {
-						errs = append(errs, err)
-						continue
-					}
-				}
+				text, known, result = "", false, store.UserNoticeSkippedStale
 			}
 		}
 		if known && text == "" && params["edit"] == nil { // the edit of an incident's message is not an event
@@ -97,8 +92,11 @@ func (s *Service) RenderUserAppNotices(ctx context.Context) error {
 		if r := []rune(text); len(r) > appTextMaxRunes {
 			text = string(r[:appTextMaxRunes])
 		}
+		if text == "" && result == store.UserNoticeSent {
+			result = store.UserNoticeDropped
+		}
 		wctx, cancel := s.writeCtx(ctx)
-		_, err := s.st.SetUserNoticeAppText(wctx, n.ID, text)
+		_, err := s.st.SetUserNoticeAppText(wctx, n.ID, text, result, s.now())
 		cancel()
 		if err != nil {
 			errs = append(errs, err)

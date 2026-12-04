@@ -40,7 +40,7 @@ func TestAppChannelWritesOnlyWhatChanged(t *testing.T) {
 	}
 	take := func() error { _, err := s.TakeUserAppEvents(ctx, "usr_u", "dev_u", userNotifyNow); return err }
 	step("a read of no events", 0, take)
-	if ok, err := s.SetUserNoticeAppText(ctx, "event", "text"); err != nil || !ok {
+	if ok, err := s.SetUserNoticeAppText(ctx, "event", "text", "", time.Time{}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	step("the first receipt: the receipt and the count", 2, take)

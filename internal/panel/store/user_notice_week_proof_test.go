@@ -32,6 +32,7 @@ func userNoticeWeekProof(t *testing.T, s *Store) {
 		{"dropped", "dropped", "", 1, cutoff}, {"unlinked", "unlinked", "", 1, cutoff},
 		{"queued", "", "", 1, 0}, {"approved", "", "approved", 3, 0},
 		{"pending", "", "pending", 1, 0}, {"app", "", "", 2, 0},
+		{"app-sent", "sent", "", 2, cutoff}, {"app-dropped", "dropped", "", 2, cutoff}, // the app's own: not in the bot's week
 	} {
 		_, err := s.W.ExecContext(ctx, `INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, approval, done_at, result) VALUES (?, 'week_user', 'expired', ?, '{}', 0, ?, 1, 1, ?, ?, ?)`, row.id, row.id, row.channels, row.approval, row.done, row.result)
 		if err != nil {

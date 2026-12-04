@@ -218,3 +218,38 @@ func TestUserAppOnlyApprovedAfterRecovery(t *testing.T) {
 		t.Fatalf("a stale approved alert is shown: %+v %v", got, err)
 	}
 }
+
+// The tick finishes a notice that only the app carries when it makes its text: sent with a text, dropped with none (as the sender
+// calls a notice with nothing to say), at once, and the app still gets the event. A notice that Telegram also carries is the sender's,
+// and one that waits for the owner is not rendered, so stays open.
+func TestUserAppOnlyNoticeIsFinalized(t *testing.T) {
+	e := newSendEnv(t)
+	e.addUser("usr_a")
+	ctx := context.Background()
+	for _, n := range []store.UserNotice{
+		{ID: "sent", Kind: "broadcast", ApprovalText: "Hello", Approval: store.UserNoticeApprovalApproved, Channels: store.UserNoticeApp},
+		{ID: "empty", Kind: "torrent", Channels: store.UserNoticeApp},
+		{ID: "both", Kind: "broadcast", ApprovalText: "Hello", Approval: store.UserNoticeApprovalApproved, Channels: store.UserNoticeApp | store.UserNoticeTelegram},
+		{ID: "waits", Kind: "broadcast", ApprovalText: "Hello", Approval: store.UserNoticeApprovalPending, Channels: store.UserNoticeApp},
+	} {
+		n.UserID, n.Dedupe, n.CreatedAt, n.DueAt, n.ParamsJSON = "usr_a", "d-"+n.ID, e.clk.now(), e.clk.now(), "{}"
+		if ok, err := e.st.EnqueueUserNotice(ctx, n); err != nil || !ok {
+			t.Fatal(n.ID, ok, err)
+		}
+	}
+	if err := e.svc.RenderUserAppNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"sent": store.UserNoticeSent, "empty": store.UserNoticeDropped, "both": "", "waits": ""} {
+		st := e.state(id)
+		if st.Result != want || st.Done.IsZero() != (want == "") {
+			t.Errorf("%s: result %q done %v, want result %q", id, st.Result, st.Done, want)
+		}
+	}
+	if got, err := e.st.TakeUserAppEvents(ctx, "usr_a", "dev_usr_a", e.clk.now()); err != nil || len(got) != 2 {
+		t.Fatalf("events after the notices were finished: %+v %v", got, err)
+	}
+	if n, err := e.st.UserNoticeNotDeliveredCount(ctx, "usr_a"); err != nil || n != 1 { // the empty one, as the sender would count it
+		t.Fatalf("not delivered: %d %v", n, err)
+	}
+}

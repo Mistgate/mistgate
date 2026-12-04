@@ -994,7 +994,7 @@ func TestAppNoticeReceiptsAndPreference(t *testing.T) {
 	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := s.SetUserNoticeAppText(ctx, "event", "text"); err != nil || !ok {
+	if ok, err := s.SetUserNoticeAppText(ctx, "event", "text", "", time.Time{}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	for range 2 {

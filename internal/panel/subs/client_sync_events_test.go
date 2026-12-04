@@ -66,7 +66,7 @@ func (x *eventsEnv) notice(id, kind, text string, edit func(*store.UserNotice)) 
 		x.t.Fatalf("enqueue %s: %v %v", id, ok, err)
 	}
 	if text != "-" {
-		if ok, err := x.st.SetUserNoticeAppText(context.Background(), id, text); err != nil || !ok {
+		if ok, err := x.st.SetUserNoticeAppText(context.Background(), id, text, "", time.Time{}); err != nil || !ok {
 			x.t.Fatalf("text of %s: %v %v", id, ok, err)
 		}
 	}

@@ -27,7 +27,7 @@ var userJournalPurges = []struct {
 	args         int
 }{
 	{"user_notice", `t.done_at > 0 AND t.done_at < ?1` + userJournalNoticeFree, 2},                                                                   // finished
-	{"user_notice", `t.done_at = 0 AND t.channels = 2 AND t.approval <> 'pending' AND t.created_at < ?1` + userJournalNoticeFree, 2},                 // app-only: nothing finishes them
+	{"user_notice", `t.done_at = 0 AND t.channels = 2 AND t.approval <> 'pending' AND t.created_at < ?1` + userJournalNoticeFree, 2},                 // app-only and not finished: the people tick finishes the ones it renders; these are older, or of a kind it does not render
 	{"user_incident", `t.resolved_at > 0 AND t.resolved_at < ?1`, 1},                                                                                 // closed incidents
 	{"user_draft", `t.closed_at > 0 AND t.closed_at < ?1 AND NOT EXISTS (SELECT 1 FROM user_notice r WHERE r.draft_id = t.id AND r.done_at = 0)`, 1}, // decided drafts
 }
