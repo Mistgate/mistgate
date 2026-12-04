@@ -155,6 +155,33 @@ func userIncidentProof(t *testing.T, st *Store) {
 		t.Fatal("edit after a new episode", c)
 	}
 	userIncidentServersProof(t, st)
+	// Two people who were switched off, whose node works: with a page of one, the first is closed as "inactive" and the second waits
+	// for the next call; it is not closed as "recovered" meanwhile (it would be told "restored" when switched on again).
+	exec(`INSERT INTO node (id,name,address,state,created_at,last_seen_at) VALUES ('nod_l','l','l.example.com','active',1,?)`, n)
+	for _, id := range []string{"ul1", "ul2"} {
+		exec(`INSERT INTO user (id,name,group_id,all_nodes,period_start,sub_token_hash,sub_token_enc,created_at,disabled) VALUES (?,?,'grp_inc',1,1,?,x'01',1,1)`, "usr_"+id, id, []byte(id))
+		exec(`INSERT INTO user_incident (id,user_id,opened_at,nodes_json) VALUES (?,?,?,'["nod_l"]')`, "ui_"+id, "usr_"+id, n-100)
+	}
+	closedBy := func() string {
+		t.Helper()
+		var got string
+		if err := st.R.QueryRowContext(ctx, `SELECT coalesce(group_concat(closed_by || '/' || (resolved_at > 0), ' '), '') FROM (SELECT closed_by, resolved_at FROM user_incident WHERE id IN ('ui_ul1','ui_ul2') ORDER BY closed_by DESC)`).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if _, _, _, err := st.ProduceUserIncidents(ctx, now, 1, kind, set); err != nil {
+		t.Fatal(err)
+	}
+	if got := closedBy(); got != "inactive/1 /0" {
+		t.Fatalf("a page of one closed %q, want one inactive and one open", got)
+	}
+	if _, _, _, err := st.ProduceUserIncidents(ctx, now, 1, kind, set); err != nil {
+		t.Fatal(err)
+	}
+	if got := closedBy(); got != "inactive/1 inactive/1" {
+		t.Fatalf("the next page closed %q, want both inactive", got)
+	}
 	// Open or just closed incidents are worked on without a chat in the system (the chats may all have gone); not for ever.
 	exec(`UPDATE user_incident SET resolved_at = 1`)
 	exec(`UPDATE user_incident SET resolved_at = 0 WHERE id = (SELECT id FROM user_incident LIMIT 1)`)

@@ -88,11 +88,14 @@ var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
 	closeBy := func(reason, cond string) string {
 		return `UPDATE user_incident SET resolved_at = ?1, closed_by = '` + reason + `' WHERE resolved_at = 0 AND id IN (SELECT i.id FROM user_incident i JOIN user u ON u.id = i.user_id WHERE i.resolved_at = 0 AND (` + cond + `) LIMIT ?5)`
 	}
+	inactive := `u.status <> 'active' OR u.disabled <> 0`
 	qs = []string{
-		closeBy("inactive", `u.status <> 'active' OR u.disabled <> 0`),
-		closeBy("retired", `NOT EXISTS (SELECT 1 `+incidentActiveNode+`)`),
-		closeBy("recovered", incidentNodeUp),
-		closeBy("silent", incidentForgotten),
+		// Each reason has its own page (LIMIT), so each one leaves out what a stronger reason takes: whatever the page sizes, an
+		// incident is closed for the first reason that holds, never for a later one while the first waits for its turn.
+		closeBy("inactive", inactive),
+		closeBy("retired", `NOT (`+inactive+`) AND NOT EXISTS (SELECT 1 `+incidentActiveNode+`)`),
+		closeBy("recovered", `NOT (`+inactive+`) AND `+incidentNodeUp),
+		closeBy("silent", `NOT (`+inactive+`) AND EXISTS (SELECT 1 `+incidentActiveNode+`) AND NOT `+incidentNodeUp+` AND `+incidentForgotten),
 		// The start of the fall of a person is the latest of their servers' (the start of the current episode of its alert, and for a
 		// node that dropped, the time the node was last heard of when that is later). A tick costs what the outage touches, not the
 		// whole audience: gs is the groups that get a node whose alert is old enough, cands the people of them who can have an incident
