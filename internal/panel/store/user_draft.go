@@ -187,11 +187,13 @@ func (s *Store) UserDraftByCard(ctx context.Context, adminID string, messageID i
 }
 
 // SetUserDraftText is the owner's own text for a draft: it goes to every row that still waits, in one statement that is also the
-// check that the draft is open. A draft that is decided, burnt or closed changes nothing (0 rows), so a text never lands after the
-// press that decided the draft, and the press that comes after it sends this text.
-func (s *Store) SetUserDraftText(ctx context.Context, draftID, text string) (int64, error) {
-	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET approval_text = ? WHERE draft_id = ? AND approval = 'pending'
-		AND EXISTS (SELECT 1 FROM user_draft d WHERE d.id = user_notice.draft_id AND d.closed_at = 0)`, text, draftID)
+// check of the deadline (as in DecideUserDraft). A draft that is decided, burnt, closed or has waited ttl changes nothing (0 rows), so
+// a text never lands after the press or the clock that decided the draft, nor ahead of the pass that burns or auto-sends it, and the
+// press that comes after it sends this text.
+func (s *Store) SetUserDraftText(ctx context.Context, draftID, text string, now time.Time, ttl time.Duration) (int64, error) {
+	before := unix(now.Add(-ttl))
+	r, err := s.W.ExecContext(ctx, `UPDATE user_notice SET approval_text = ? WHERE draft_id = ? AND approval = 'pending' AND NOT (`+overdueAge+`)
+		AND EXISTS (SELECT 1 FROM user_draft d WHERE d.id = user_notice.draft_id AND d.closed_at = 0)`, text, draftID, before, before)
 	if err != nil {
 		return 0, err
 	}

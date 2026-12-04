@@ -336,11 +336,10 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 			return err
 		}
 		sent, err := s.api.card(ctx, tok, l.ChatID, id, text, row)
-		var ae *apiError
 		switch {
 		case err == nil:
 			msgs[l.AdminID] = sent
-		case errors.As(err, &ae) && !ae.Transport && ae.Status >= 400 && ae.Status < 500 && ae.Status != http.StatusTooManyRequests && ae.Status != http.StatusUnauthorized:
+		case cardRefused(err):
 			msgs[l.AdminID] = 0 // Telegram will never take this: no copy there
 		default:
 			s.draftWarn("user_draft_card_failed", err)
@@ -375,6 +374,12 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		s.draftWarn("user_draft_store_failed", err)
 	}
 	return nil
+}
+
+// cardRefused says that Telegram will never take this card (the chat or the message is gone): trying again does not help.
+func cardRefused(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && !ae.Transport && ae.Status >= 400 && ae.Status < 500 && ae.Status != http.StatusTooManyRequests && ae.Status != http.StatusUnauthorized
 }
 
 // saveDraftMsgs records the ids of the card's messages (and, when every owner has one, that it is shown). It is written in a context
@@ -535,7 +540,7 @@ func (s *Service) handleDraftReply(ctx context.Context, tok vault.Redacted, m tg
 			return say(draftNoLink)
 		}
 	}
-	if n, err := s.st.SetUserDraftText(ctx, d.ID, text); err != nil || n == 0 { // 0: a press or the clock decided it first
+	if n, err := s.st.SetUserDraftText(ctx, d.ID, text, s.now(), set.TTL); err != nil || n == 0 { // 0: a press or the clock decided it first
 		if err != nil {
 			return true, err
 		}
@@ -554,8 +559,11 @@ func (s *Service) handleDraftReply(ctx context.Context, tok vault.Redacted, m tg
 		body, row, msgs := s.draftText(ctx, lang, d, d.Pending, draftEnds(lang, set, d)), draftButtons(lang, d.ID), parseDraftMsgs(d.Msgs)
 		for _, l := range links {
 			if id := msgs[l.AdminID]; id != 0 && l.Role == store.RoleOwner {
-				if _, err := s.api.card(ctx, tok, l.ChatID, id, body, row); err != nil {
+				if _, err := s.api.card(ctx, tok, l.ChatID, id, body, row); err != nil && !cardRefused(err) {
+					// The reply stays in the queue and is heard again (it sets the same text and edits the copies again; a copy
+					// that has it is "not modified", which is a success), so no owner is left with the old example under "Send".
 					s.draftWarn("user_draft_card_failed", err)
+					return true, err
 				}
 			}
 		}

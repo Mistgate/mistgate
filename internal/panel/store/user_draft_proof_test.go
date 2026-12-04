@@ -81,7 +81,16 @@ func userDraftProof(t *testing.T, st *Store) {
 			t.Fatalf("not the card of %s: %v", c.admin, err)
 		}
 	}
-	if n, err := st.SetUserDraftText(ctx, e.ID, "owner text"); err != nil || n != 2 {
+	// the deadline is part of the statement: a draft that has waited ttl (to the second) takes no text, though nobody has burnt it yet
+	for _, ttl := range []time.Duration{30 * time.Minute, time.Hour} {
+		if n, err := st.SetUserDraftText(ctx, e.ID, "overdue", now, ttl); err != nil || n != 0 {
+			t.Fatalf("text of a draft that waited %v: %d %v", ttl, n, err)
+		}
+	}
+	if d, err := st.UserDraft(ctx, e.ID); err != nil || d.Text != "" || d.Pending != 2 {
+		t.Fatalf("an overdue text was stored: %+v %v", d, err)
+	}
+	if n, err := st.SetUserDraftText(ctx, e.ID, "owner text", now, time.Hour+time.Second); err != nil || n != 2 {
 		t.Fatalf("set text: %d %v", n, err)
 	}
 	if d, err := st.UserDraft(ctx, e.ID); err != nil || d.Text != "owner text" {
@@ -95,7 +104,7 @@ func userDraftProof(t *testing.T, st *Store) {
 	if n, err := st.ExpireUserNoticeApprovals(ctx, now, 30*time.Minute); err != nil || n != 4 {
 		t.Fatalf("expire: %d %v", n, err)
 	}
-	if n, err := st.SetUserDraftText(ctx, e.ID, "too late"); err != nil || n != 0 {
+	if n, err := st.SetUserDraftText(ctx, e.ID, "too late", now, 30*time.Minute); err != nil || n != 0 {
 		t.Fatalf("decided text: %d %v", n, err)
 	}
 	if d, err := st.UserDraftByCard(ctx, "adm_x", 41); err != nil || d.ID != e.ID || d.Text != "owner text" || d.Pending != 0 {

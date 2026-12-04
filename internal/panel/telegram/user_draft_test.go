@@ -1312,6 +1312,49 @@ func TestDraftEditReply(t *testing.T) {
 	}
 }
 
+// A card that Telegram could not edit when the reply came (a 5xx) is edited when the reply is heard again, and the owner is told
+// "saved" once, when every copy is right. A copy that is gone for good (a 4xx) does not hold the reply.
+func TestDraftEditRedrawIsRetried(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	id := draftID(c.Buttons[0])
+	e.tg.editPlan = []planned{{status: 502, desc: "Bad Gateway"}}
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "the new text")
+	if err := e.svc.pollAdminLink(context.Background()); err == nil {
+		t.Fatal("a failed edit of the card was not reported, so the reply is not heard again")
+	}
+	if e.ownerSays() == draftSaved.in(e.lang) {
+		t.Fatal("saved was said with the old card on screen")
+	}
+	e.hear()
+	edits := e.edits()
+	if len(edits) == 0 || !strings.Contains(edits[len(edits)-1].Text, "the new text") || edits[len(edits)-1].Buttons != 3 {
+		t.Fatalf("the retry did not redraw the card: %+v", edits)
+	}
+	if got := e.ownerSays(); got != draftSaved.in(e.lang) {
+		t.Fatalf("after the retry: %q", got)
+	}
+	if d := e.draftRow(id); d.Text != "the new text" {
+		t.Fatalf("text = %q", d.Text)
+	}
+	e.hear() // and nothing is heard a third time
+	if n := len(e.tg.sentTo(ownerChat)); n != 2 {
+		t.Fatalf("the owner got %d messages (the card and one confirmation)", n)
+	}
+
+	// a card that is gone for good does not hold up the queue
+	e.tg.editPlan = []planned{{status: 400, desc: "Bad Request: message to edit not found"}}
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "again")
+	e.hear()
+	if got := e.ownerSays(); got != draftSaved.in(e.lang) || e.draftRow(id).Text != "again" {
+		t.Fatalf("a refused edit held the reply: %q", got)
+	}
+}
+
 // A reply that comes after "Send" or "Don't send" or the burning changes nothing and is told the draft is gone; a "Send" before any
 // reply gives the people the rendered text, which the late reply does not replace.
 func TestDraftEditTooLate(t *testing.T) {
@@ -1349,6 +1392,27 @@ func TestDraftEditTooLate(t *testing.T) {
 				t.Fatalf("Send before the reply did not send the template: %+v", e.sentMsgs())
 			}
 		})
+	}
+}
+
+// A reply heard just after the deadline, before the pass that burns or sends the draft has run, stores nothing: the clock decides.
+func TestDraftEditAtTheDeadline(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.joinChat("usr_0", 2000, "en")
+	e.reset()
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	e.clk.advance(30*time.Minute - e.clk.now().Sub(e.draftRow(draftID(c.Buttons[0])).CreatedAt))
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "exactly then")
+	e.hear()
+	if d := e.draftRow(draftID(c.Buttons[0])); d.Text != "" {
+		t.Fatalf("a text landed at the deadline: %q", d.Text)
+	}
+	if e.ownerSays() != draftGone.in(e.lang) {
+		t.Fatalf("answered %q", e.ownerSays())
 	}
 }
 
