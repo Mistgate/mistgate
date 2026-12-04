@@ -268,6 +268,50 @@ func (s *Store) UserAppNotices(ctx context.Context, user string, now time.Time) 
 	return out, rows.Err()
 }
 
+// UserNoticeLogEntry is a row of the journal as an admin may see it: what was decided and what came of it, never the parameters
+// or the text of the notice, nor the message refs (UserNoticeLog does not read them).
+type UserNoticeLogEntry struct {
+	ID, UserID, Kind, Approval, Result string
+	Loud                               bool
+	Channels, TGSent, AppTaken         int
+	CreatedAt, DoneAt                  time.Time
+}
+
+// UserNoticeLog is the journal, newest first: of one person, or of everybody when user is "". notDelivered keeps the notices that
+// were given up or found no chat. A page ends where the next begins: pass the created time (unix) and id of the last row you got
+// as beforeCreated and beforeID (0 and "" for the first page).
+func (s *Store) UserNoticeLog(ctx context.Context, user string, notDelivered bool, beforeCreated int64, beforeID string, limit int) ([]UserNoticeLogEntry, error) {
+	q := `SELECT id, user_id, kind, created_at, done_at, result, approval, channels, loud, tg_sent, app_taken_count FROM user_notice WHERE 1 = 1`
+	var args []any
+	if user != "" {
+		q += ` AND user_id = ?`
+		args = append(args, user)
+	}
+	if notDelivered {
+		q += ` AND result IN ('dropped', 'unlinked')`
+	}
+	if beforeCreated > 0 {
+		q += ` AND (created_at < ? OR (created_at = ? AND id < ?))`
+		args = append(args, beforeCreated, beforeCreated, beforeID)
+	}
+	rows, err := s.R.QueryContext(ctx, q+` ORDER BY created_at DESC, id DESC LIMIT ?`, append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UserNoticeLogEntry
+	for rows.Next() {
+		var e UserNoticeLogEntry
+		var created, done int64
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Kind, &created, &done, &e.Result, &e.Approval, &e.Channels, &e.Loud, &e.TGSent, &e.AppTaken); err != nil {
+			return nil, err
+		}
+		e.CreatedAt, e.DoneAt = fromUnix(created), unixTime(done)
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // PurgeUserNotices deletes the notices that finished before olderThan (the retention of the journal); it returns how many went.
 func (s *Store) PurgeUserNotices(ctx context.Context, olderThan time.Time) (int64, error) {
 	r, err := s.W.ExecContext(ctx, `DELETE FROM user_notice WHERE done_at > 0 AND done_at < ?`, unix(olderThan))

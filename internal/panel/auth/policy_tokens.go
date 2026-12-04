@@ -107,6 +107,11 @@ var tokenProcedures = map[string]int{
 	// the neighbour scan (node_neighbor_sites): reads the last result or has the node walk its /24; the owner's call, and a token of the
 	// admin profile (the owner's role) only; the names it returns are text of other servers' certificates, which the MCP tool marks as such
 	NodeSniScanProcedure: TokenAccessDirect,
+	// The settings of the kinds of notice to people, the kinds switched off for a person and the journal of the notices (policy_usernotify.go):
+	// a kind, a mode, counts, ids; no chat id, no text.
+	UserNotifyGetKindsProcedure:     TokenAccessDirect,
+	UserNotifyGetOverridesProcedure: TokenAccessDirect,
+	UserNotifyListNoticesProcedure:  TokenAccessDirect,
 	// Day-to-day changes (level write: the operator profile and up).
 	adminv1connect.UserServiceCreateUserProcedure:       TokenAccessDirect,
 	adminv1connect.UserServiceUpdateUserProcedure:       TokenAccessDirect,
@@ -166,6 +171,10 @@ var tokenProcedures = map[string]int{
 	adminv1connect.DnsServiceCreateDnsPresetProcedure: TokenAccessApproved,
 	adminv1connect.DnsServiceUpdateDnsPresetProcedure: TokenAccessApproved,
 	adminv1connect.DnsServiceDeleteDnsPresetProcedure: TokenAccessApproved,
+	// What people are told, set through user_notify_settings_set_plan / _apply (policy_usernotify.go).
+	UserNotifySetKindProcedure:   TokenAccessApproved,
+	UserNotifyResetKindProcedure: TokenAccessApproved,
+	UserNotifySetOffProcedure:    TokenAccessApproved,
 }
 
 // stepUpProcedures lists exactly the procedures whose handlers call RequireStepUp. A token cannot call them
@@ -314,7 +323,8 @@ var grantProcedures = map[string][]string{
 		adminv1connect.ProfileServiceDeleteInboundProcedure,
 		adminv1connect.GroupServiceUpdateGroupProcedure,
 	},
-	MihomoTemplateTool: {adminv1connect.SubscriptionServiceUpdateSubscriptionSettingsProcedure},
+	MihomoTemplateTool:     {adminv1connect.SubscriptionServiceUpdateSubscriptionSettingsProcedure},
+	UserNotifySettingsTool: {UserNotifySetKindProcedure, UserNotifyResetKindProcedure, UserNotifySetOffProcedure},
 }
 
 // tokenProcedureRoles is narrower than the signed-in admin policy: the MCP projection for GetWarp omits its node
@@ -325,6 +335,11 @@ var tokenProcedureRoles = map[string]string{
 	// The relay reads: the MCP views leave out the exit's address, so a readonly token may ask for them.
 	adminv1connect.RelayServiceListRelaysProcedure:          store.RoleReadonly,
 	adminv1connect.RelayServiceListRelayCandidatesProcedure: store.RoleReadonly,
+	// The settings of the notices to people are the owner's in the admin UI; a helper's token may make the plan (user_notify_settings_set_plan)
+	// and the owner's approval lets its apply through (TokenAccessApproved; the handler asks for the owner or that approved plan).
+	UserNotifySetKindProcedure:   store.RoleHelper,
+	UserNotifyResetKindProcedure: store.RoleHelper,
+	UserNotifySetOffProcedure:    store.RoleHelper,
 }
 
 // TokenProcedureRole is the minimum profile role for a token to call a procedure. It may be narrower than

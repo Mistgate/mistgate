@@ -3,7 +3,8 @@
 // checks who may call it. The roles that serve the admin API plug the handler in with app.Config.UserNotifyAPI; the Workers that
 // do not (link, public, jobs, provision) never link it with its generated code and descriptors.
 //
-// Who may call what is the table of internal/panel/auth (policy_usernotify.go): none of it is open to API tokens or MCP.
+// Who may call what is the table of internal/panel/auth (policy_usernotify.go): the bot and the chats are not open to API tokens or
+// MCP; the settings of the kinds, the person's switched-off kinds and the journal are (a change only inside a plan the owner approved).
 package usernotifyrpc
 
 import (
@@ -15,6 +16,7 @@ import (
 
 	usernotifyv1 "github.com/mistgate/mistgate/gen/mistgate/usernotify/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/usernotify/v1/usernotifyv1connect"
+	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
 )
 
@@ -118,4 +120,92 @@ func (r rpc) SetUserTelegramChatLimit(ctx context.Context, req *connect.Request[
 		return nil, err
 	}
 	return connect.NewResponse(&usernotifyv1.Empty{}), nil
+}
+
+func noticeValues(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues {
+	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName}
+	for _, d := range v.Days {
+		out.Days = append(out.Days, int32(d))
+	}
+	return out
+}
+
+func noticeKind(v store.UserNoticeKindView) *usernotifyv1.UserNoticeKind {
+	return &usernotifyv1.UserNoticeKind{Kind: v.Kind, Group: v.Group, Value: noticeValues(v.Value), Default: noticeValues(v.Default), Changed: v.Changed}
+}
+
+func (r rpc) GetUserNoticeSettings(ctx context.Context, _ *connect.Request[usernotifyv1.Empty]) (*connect.Response[usernotifyv1.UserNoticeSettings], error) {
+	kinds, err := r.tg.UserNoticeSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &usernotifyv1.UserNoticeSettings{}
+	for _, k := range kinds {
+		out.Kinds = append(out.Kinds, noticeKind(k))
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (r rpc) SetUserNoticeKind(ctx context.Context, req *connect.Request[usernotifyv1.SetUserNoticeKindRequest]) (*connect.Response[usernotifyv1.UserNoticeKind], error) {
+	m := req.Msg
+	p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName}
+	if m.Mode != "" {
+		p.Mode = &m.Mode
+	}
+	if m.Channels != 0 {
+		c := int(m.Channels)
+		p.Channels = &c
+	}
+	if m.Percent != 0 {
+		c := int(m.Percent)
+		p.Percent = &c
+	}
+	for _, d := range m.Days {
+		p.Days = append(p.Days, int(d))
+	}
+	v, err := r.tg.SetUserNoticeKind(ctx, m.Kind, p)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(noticeKind(v)), nil
+}
+
+func (r rpc) ResetUserNoticeKind(ctx context.Context, req *connect.Request[usernotifyv1.UserNoticeKindRef]) (*connect.Response[usernotifyv1.UserNoticeKind], error) {
+	v, err := r.tg.ResetUserNoticeKind(ctx, req.Msg.Kind)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(noticeKind(v)), nil
+}
+
+func (r rpc) GetUserNoticeOverrides(ctx context.Context, req *connect.Request[usernotifyv1.UserRef]) (*connect.Response[usernotifyv1.UserNoticeOverrides], error) {
+	off, err := r.tg.UserNoticeOff(ctx, req.Msg.UserId)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.UserNoticeOverrides{Off: off}), nil
+}
+
+func (r rpc) SetUserNoticeOff(ctx context.Context, req *connect.Request[usernotifyv1.SetUserNoticeOffRequest]) (*connect.Response[usernotifyv1.UserNoticeOverrides], error) {
+	off, err := r.tg.SetUserNoticeOff(ctx, req.Msg.UserId, req.Msg.Kinds)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.UserNoticeOverrides{Off: off}), nil
+}
+
+func (r rpc) ListUserNotices(ctx context.Context, req *connect.Request[usernotifyv1.ListUserNoticesRequest]) (*connect.Response[usernotifyv1.ListUserNoticesResponse], error) {
+	m := req.Msg
+	rows, next, err := r.tg.UserNotices(ctx, m.UserId, m.Filter, int(m.Limit), m.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	out := &usernotifyv1.ListUserNoticesResponse{NextCursor: next}
+	for _, n := range rows {
+		out.Notices = append(out.Notices, &usernotifyv1.UserNoticeEntry{
+			Id: n.ID, UserId: n.UserID, Kind: n.Kind, CreatedUnix: unix(n.CreatedAt), DoneUnix: unix(n.DoneAt), Result: n.Result, Approval: n.Approval,
+			Channels: int32(n.Channels), Loud: n.Loud, TelegramSent: int32(n.TGSent), AppTaken: int32(n.AppTaken),
+		})
+	}
+	return connect.NewResponse(out), nil
 }

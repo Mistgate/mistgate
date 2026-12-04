@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/usernotify/v1/usernotify.proto.
  */
 export const file_mistgate_usernotify_v1_usernotify: GenFile = /*@__PURE__*/
-  fileDesc("CidtaXN0Z2F0ZS91c2Vybm90aWZ5L3YxL3VzZXJub3RpZnkucHJvdG8SFm1pc3RnYXRlLnVzZXJub3RpZnkudjEiBwoFRW1wdHkitwEKB1VzZXJCb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVzdGF0ZRgDIAEoCRIaCg5sYXN0X3NlbnRfdW5peBgEIAEoA0ICMAISFQoNbGlua2VkX3Blb3BsZRgFIAEoBRIUCgxsaW5rZWRfY2hhdHMYBiABKAUSEgoKY2hhdF9saW1pdBgHIAEoBRIaChJjaGF0X2xpbWl0X2RlZmF1bHQYCCABKAUiIgoRU2V0VXNlckJvdFJlcXVlc3QSDQoFdG9rZW4YASABKAkiWQoSU2V0VXNlckJvdFJlc3BvbnNlEiwKA2JvdBgBIAEoCzIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIhoKB1VzZXJSZWYSDwoHdXNlcl9pZBgBIAEoCSI/ChBVc2VyVGVsZWdyYW1MaW5rEhEKCWRlZXBfbGluaxgBIAEoCRIYCgxleHBpcmVzX3VuaXgYAiABKANCAjACInAKEFVzZXJUZWxlZ3JhbUNoYXQSCgoCaWQYASABKAkSDAoEbGFuZxgCIAEoCRINCgVtdXRlZBgDIAEoCBIXCgtsaW5rZWRfdW5peBgEIAEoA0ICMAISGgoObGFzdF9zZW50X3VuaXgYBSABKANCAjACIsMBCh1MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRI3CgVjaGF0cxgBIAMoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclRlbGVncmFtQ2hhdBIgChRwZW5kaW5nX2V4cGlyZXNfdW5peBgCIAEoA0ICMAISEgoKY2hhdF9saW1pdBgDIAEoBRIbChNjaGF0X2xpbWl0X292ZXJyaWRlGAQgASgFEhYKDmJvdF9jb25maWd1cmVkGAUgASgIIisKB0NoYXRSZWYSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJIkYKE1NldENoYXRNdXRlZFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEg0KBW11dGVkGAMgASgIIjUKE1NldENoYXRMaW1pdFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVsaW1pdBgCIAEoBTLSBwoRVXNlck5vdGlmeVNlcnZpY2USTAoKR2V0VXNlckJvdBIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJCb3QSYwoKU2V0VXNlckJvdBIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlckJvdFJlcXVlc3QaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJCb3RSZXNwb25zZRJZCgxDbGVhclVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5GioubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyQm90UmVzcG9uc2USYgoVQmVnaW5Vc2VyVGVsZWdyYW1MaW5rEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyVGVsZWdyYW1MaW5rElgKFkNhbmNlbFVzZXJUZWxlZ3JhbUxpbmsSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Em8KFUxpc3RVc2VyVGVsZWdyYW1DaGF0cxIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclJlZho1Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJUZWxlZ3JhbUNoYXRzUmVzcG9uc2USWAoWVW5saW5rVXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdE11dGVkEisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TXV0ZWRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJWChRUZXN0VXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdExpbWl0EisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TGltaXRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eULtAQoaY29tLm1pc3RnYXRlLnVzZXJub3RpZnkudjFCD1VzZXJub3RpZnlQcm90b1ABWkRnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS91c2Vybm90aWZ5L3YxO3VzZXJub3RpZnl2MaICA01VWKoCFk1pc3RnYXRlLlVzZXJub3RpZnkuVjHKAhZNaXN0Z2F0ZVxVc2Vybm90aWZ5XFYx4gIiTWlzdGdhdGVcVXNlcm5vdGlmeVxWMVxHUEJNZXRhZGF0YeoCGE1pc3RnYXRlOjpVc2Vybm90aWZ5OjpWMWIGcHJvdG8z");
+  fileDesc("CidtaXN0Z2F0ZS91c2Vybm90aWZ5L3YxL3VzZXJub3RpZnkucHJvdG8SFm1pc3RnYXRlLnVzZXJub3RpZnkudjEiBwoFRW1wdHkitwEKB1VzZXJCb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVzdGF0ZRgDIAEoCRIaCg5sYXN0X3NlbnRfdW5peBgEIAEoA0ICMAISFQoNbGlua2VkX3Blb3BsZRgFIAEoBRIUCgxsaW5rZWRfY2hhdHMYBiABKAUSEgoKY2hhdF9saW1pdBgHIAEoBRIaChJjaGF0X2xpbWl0X2RlZmF1bHQYCCABKAUiIgoRU2V0VXNlckJvdFJlcXVlc3QSDQoFdG9rZW4YASABKAkiWQoSU2V0VXNlckJvdFJlc3BvbnNlEiwKA2JvdBgBIAEoCzIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIhoKB1VzZXJSZWYSDwoHdXNlcl9pZBgBIAEoCSI/ChBVc2VyVGVsZWdyYW1MaW5rEhEKCWRlZXBfbGluaxgBIAEoCRIYCgxleHBpcmVzX3VuaXgYAiABKANCAjACInAKEFVzZXJUZWxlZ3JhbUNoYXQSCgoCaWQYASABKAkSDAoEbGFuZxgCIAEoCRINCgVtdXRlZBgDIAEoCBIXCgtsaW5rZWRfdW5peBgEIAEoA0ICMAISGgoObGFzdF9zZW50X3VuaXgYBSABKANCAjACIsMBCh1MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRI3CgVjaGF0cxgBIAMoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclRlbGVncmFtQ2hhdBIgChRwZW5kaW5nX2V4cGlyZXNfdW5peBgCIAEoA0ICMAISEgoKY2hhdF9saW1pdBgDIAEoBRIbChNjaGF0X2xpbWl0X292ZXJyaWRlGAQgASgFEhYKDmJvdF9jb25maWd1cmVkGAUgASgIIisKB0NoYXRSZWYSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJIkYKE1NldENoYXRNdXRlZFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEg0KBW11dGVkGAMgASgIIjUKE1NldENoYXRMaW1pdFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVsaW1pdBgCIAEoBSJ0ChBVc2VyTm90aWNlVmFsdWVzEgwKBG1vZGUYASABKAkSDAoEbG91ZBgCIAEoCBIQCghjaGFubmVscxgDIAEoBRIMCgRkYXlzGAQgAygFEg8KB3BlcmNlbnQYBSABKAUSEwoLZGV2aWNlX25hbWUYBiABKAgisgEKDlVzZXJOb3RpY2VLaW5kEgwKBGtpbmQYASABKAkSDQoFZ3JvdXAYAiABKAkSNwoFdmFsdWUYAyABKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VWYWx1ZXMSOQoHZGVmYXVsdBgEIAEoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZVZhbHVlcxIPCgdjaGFuZ2VkGAUgASgIIksKElVzZXJOb3RpY2VTZXR0aW5ncxI1CgVraW5kcxgBIAMoCzImLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUtpbmQiIQoRVXNlck5vdGljZUtpbmRSZWYSDAoEa2luZBgBIAEoCSKtAQoYU2V0VXNlck5vdGljZUtpbmRSZXF1ZXN0EgwKBGtpbmQYASABKAkSDAoEbW9kZRgCIAEoCRIRCgRsb3VkGAMgASgISACIAQESEAoIY2hhbm5lbHMYBCABKAUSDAoEZGF5cxgFIAMoBRIPCgdwZXJjZW50GAYgASgFEhgKC2RldmljZV9uYW1lGAcgASgISAGIAQFCBwoFX2xvdWRCDgoMX2RldmljZV9uYW1lIiIKE1VzZXJOb3RpY2VPdmVycmlkZXMSCwoDb2ZmGAEgAygJIjkKF1NldFVzZXJOb3RpY2VPZmZSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDQoFa2luZHMYAiADKAkiWAoWTGlzdFVzZXJOb3RpY2VzUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJEg4KBmZpbHRlchgCIAEoCRINCgVsaW1pdBgDIAEoBRIOCgZjdXJzb3IYBCABKAki2QEKD1VzZXJOb3RpY2VFbnRyeRIKCgJpZBgBIAEoCRIPCgd1c2VyX2lkGAIgASgJEgwKBGtpbmQYAyABKAkSGAoMY3JlYXRlZF91bml4GAQgASgDQgIwAhIVCglkb25lX3VuaXgYBSABKANCAjACEg4KBnJlc3VsdBgGIAEoCRIQCghhcHByb3ZhbBgHIAEoCRIQCghjaGFubmVscxgIIAEoBRIMCgRsb3VkGAkgASgIEhUKDXRlbGVncmFtX3NlbnQYCiABKAUSEQoJYXBwX3Rha2VuGAsgASgFImgKF0xpc3RVc2VyTm90aWNlc1Jlc3BvbnNlEjgKB25vdGljZXMYASADKAsyJy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VFbnRyeRITCgtuZXh0X2N1cnNvchgCIAEoCTLdDAoRVXNlck5vdGlmeVNlcnZpY2USTAoKR2V0VXNlckJvdBIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJCb3QSYwoKU2V0VXNlckJvdBIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlckJvdFJlcXVlc3QaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJCb3RSZXNwb25zZRJZCgxDbGVhclVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5GioubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyQm90UmVzcG9uc2USYgoVQmVnaW5Vc2VyVGVsZWdyYW1MaW5rEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyVGVsZWdyYW1MaW5rElgKFkNhbmNlbFVzZXJUZWxlZ3JhbUxpbmsSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Em8KFUxpc3RVc2VyVGVsZWdyYW1DaGF0cxIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclJlZho1Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJUZWxlZ3JhbUNoYXRzUmVzcG9uc2USWAoWVW5saW5rVXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdE11dGVkEisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TXV0ZWRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJWChRUZXN0VXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdExpbWl0EisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TGltaXRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJiChVHZXRVc2VyTm90aWNlU2V0dGluZ3MSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5GioubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlU2V0dGluZ3MSbQoRU2V0VXNlck5vdGljZUtpbmQSMC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VLaW5kUmVxdWVzdBomLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUtpbmQSaAoTUmVzZXRVc2VyTm90aWNlS2luZBIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUtpbmRSZWYaJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEmYKFkdldFVzZXJOb3RpY2VPdmVycmlkZXMSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VPdmVycmlkZXMScAoQU2V0VXNlck5vdGljZU9mZhIvLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlck5vdGljZU9mZlJlcXVlc3QaKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VPdmVycmlkZXMScgoPTGlzdFVzZXJOb3RpY2VzEi4ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlck5vdGljZXNSZXF1ZXN0Gi8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlck5vdGljZXNSZXNwb25zZULtAQoaY29tLm1pc3RnYXRlLnVzZXJub3RpZnkudjFCD1VzZXJub3RpZnlQcm90b1ABWkRnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS91c2Vybm90aWZ5L3YxO3VzZXJub3RpZnl2MaICA01VWKoCFk1pc3RnYXRlLlVzZXJub3RpZnkuVjHKAhZNaXN0Z2F0ZVxVc2Vybm90aWZ5XFYx4gIiTWlzdGdhdGVcVXNlcm5vdGlmeVxWMVxHUEJNZXRhZGF0YeoCGE1pc3RnYXRlOjpVc2Vybm90aWZ5OjpWMWIGcHJvdG8z");
 
 /**
  * @generated from message mistgate.usernotify.v1.Empty
@@ -334,6 +334,379 @@ export const SetChatLimitRequestSchema: GenMessage<SetChatLimitRequest> = /*@__P
   messageDesc(file_mistgate_usernotify_v1_usernotify, 10);
 
 /**
+ * What a kind of notice does. Fields that belong to one kind only are empty for the others.
+ *
+ * @generated from message mistgate.usernotify.v1.UserNoticeValues
+ */
+export type UserNoticeValues = Message<"mistgate.usernotify.v1.UserNoticeValues"> & {
+  /**
+   * "off", "ask" (a draft the owner approves in the admin bot) or "auto".
+   *
+   * @generated from field: string mode = 1;
+   */
+  mode: string;
+
+  /**
+   * false sends it without a sound.
+   *
+   * @generated from field: bool loud = 2;
+   */
+  loud: boolean;
+
+  /**
+   * 1 = Telegram, 2 = the app, 3 = both.
+   *
+   * @generated from field: int32 channels = 3;
+   */
+  channels: number;
+
+  /**
+   * expiry_soon: how many days before the end of the term, largest first.
+   *
+   * @generated from field: repeated int32 days = 4;
+   */
+  days: number[];
+
+  /**
+   * quota_warn: the share of the quota that has been used, 1 to 99.
+   *
+   * @generated from field: int32 percent = 5;
+   */
+  percent: number;
+
+  /**
+   * device_removed: the notice names the device as well as its type.
+   *
+   * @generated from field: bool device_name = 6;
+   */
+  deviceName: boolean;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeValues.
+ * Use `create(UserNoticeValuesSchema)` to create a new message.
+ */
+export const UserNoticeValuesSchema: GenMessage<UserNoticeValues> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 11);
+
+/**
+ * @generated from message mistgate.usernotify.v1.UserNoticeKind
+ */
+export type UserNoticeKind = Message<"mistgate.usernotify.v1.UserNoticeKind"> & {
+  /**
+   * expiry_soon, expired, quota_warn, quota_over, restored, link_rotated, device_removed, awg_reconfig, tg_key_changed,
+   * device_limit, incident_all_down, incident_primary_down or torrent.
+   *
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * term_traffic, access_devices, failures or violations.
+   *
+   * @generated from field: string group = 2;
+   */
+  group: string;
+
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserNoticeValues value = 3;
+   */
+  value?: UserNoticeValues | undefined;
+
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserNoticeValues default = 4;
+   */
+  default?: UserNoticeValues | undefined;
+
+  /**
+   * The value differs from the default.
+   *
+   * @generated from field: bool changed = 5;
+   */
+  changed: boolean;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeKind.
+ * Use `create(UserNoticeKindSchema)` to create a new message.
+ */
+export const UserNoticeKindSchema: GenMessage<UserNoticeKind> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 12);
+
+/**
+ * @generated from message mistgate.usernotify.v1.UserNoticeSettings
+ */
+export type UserNoticeSettings = Message<"mistgate.usernotify.v1.UserNoticeSettings"> & {
+  /**
+   * @generated from field: repeated mistgate.usernotify.v1.UserNoticeKind kinds = 1;
+   */
+  kinds: UserNoticeKind[];
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeSettings.
+ * Use `create(UserNoticeSettingsSchema)` to create a new message.
+ */
+export const UserNoticeSettingsSchema: GenMessage<UserNoticeSettings> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 13);
+
+/**
+ * @generated from message mistgate.usernotify.v1.UserNoticeKindRef
+ */
+export type UserNoticeKindRef = Message<"mistgate.usernotify.v1.UserNoticeKindRef"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeKindRef.
+ * Use `create(UserNoticeKindRefSchema)` to create a new message.
+ */
+export const UserNoticeKindRefSchema: GenMessage<UserNoticeKindRef> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 14);
+
+/**
+ * @generated from message mistgate.usernotify.v1.SetUserNoticeKindRequest
+ */
+export type SetUserNoticeKindRequest = Message<"mistgate.usernotify.v1.SetUserNoticeKindRequest"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * "" = not changed; else off, ask or auto.
+   *
+   * @generated from field: string mode = 2;
+   */
+  mode: string;
+
+  /**
+   * @generated from field: optional bool loud = 3;
+   */
+  loud?: boolean | undefined;
+
+  /**
+   * 0 = not changed; else 1 to 3.
+   *
+   * @generated from field: int32 channels = 4;
+   */
+  channels: number;
+
+  /**
+   * Empty = not changed; else 1 to 5 distinct values of 1 to 365 (expiry_soon only).
+   *
+   * @generated from field: repeated int32 days = 5;
+   */
+  days: number[];
+
+  /**
+   * 0 = not changed; else 1 to 99 (quota_warn only).
+   *
+   * @generated from field: int32 percent = 6;
+   */
+  percent: number;
+
+  /**
+   * device_removed only.
+   *
+   * @generated from field: optional bool device_name = 7;
+   */
+  deviceName?: boolean | undefined;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.SetUserNoticeKindRequest.
+ * Use `create(SetUserNoticeKindRequestSchema)` to create a new message.
+ */
+export const SetUserNoticeKindRequestSchema: GenMessage<SetUserNoticeKindRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 15);
+
+/**
+ * The kinds switched off for one person alone, in the order of the table.
+ *
+ * @generated from message mistgate.usernotify.v1.UserNoticeOverrides
+ */
+export type UserNoticeOverrides = Message<"mistgate.usernotify.v1.UserNoticeOverrides"> & {
+  /**
+   * @generated from field: repeated string off = 1;
+   */
+  off: string[];
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeOverrides.
+ * Use `create(UserNoticeOverridesSchema)` to create a new message.
+ */
+export const UserNoticeOverridesSchema: GenMessage<UserNoticeOverrides> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 16);
+
+/**
+ * @generated from message mistgate.usernotify.v1.SetUserNoticeOffRequest
+ */
+export type SetUserNoticeOffRequest = Message<"mistgate.usernotify.v1.SetUserNoticeOffRequest"> & {
+  /**
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: repeated string kinds = 2;
+   */
+  kinds: string[];
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.SetUserNoticeOffRequest.
+ * Use `create(SetUserNoticeOffRequestSchema)` to create a new message.
+ */
+export const SetUserNoticeOffRequestSchema: GenMessage<SetUserNoticeOffRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 17);
+
+/**
+ * @generated from message mistgate.usernotify.v1.ListUserNoticesRequest
+ */
+export type ListUserNoticesRequest = Message<"mistgate.usernotify.v1.ListUserNoticesRequest"> & {
+  /**
+   * Empty = everybody.
+   *
+   * @generated from field: string user_id = 1;
+   */
+  userId: string;
+
+  /**
+   * "" or "not_delivered".
+   *
+   * @generated from field: string filter = 2;
+   */
+  filter: string;
+
+  /**
+   * Default 50, at most 200.
+   *
+   * @generated from field: int32 limit = 3;
+   */
+  limit: number;
+
+  /**
+   * next_cursor of the previous page.
+   *
+   * @generated from field: string cursor = 4;
+   */
+  cursor: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.ListUserNoticesRequest.
+ * Use `create(ListUserNoticesRequestSchema)` to create a new message.
+ */
+export const ListUserNoticesRequestSchema: GenMessage<ListUserNoticesRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 18);
+
+/**
+ * One notice of the journal: the fact that the panel decided to tell somebody, and what came of it.
+ *
+ * @generated from message mistgate.usernotify.v1.UserNoticeEntry
+ */
+export type UserNoticeEntry = Message<"mistgate.usernotify.v1.UserNoticeEntry"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string user_id = 2;
+   */
+  userId: string;
+
+  /**
+   * @generated from field: string kind = 3;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: int64 created_unix = 4 [jstype = JS_NUMBER];
+   */
+  createdUnix: bigint;
+
+  /**
+   * 0 = not finished.
+   *
+   * @generated from field: int64 done_unix = 5 [jstype = JS_NUMBER];
+   */
+  doneUnix: bigint;
+
+  /**
+   * "" (not finished), sent, dropped, unlinked, skipped_stale, dismissed or expired.
+   *
+   * @generated from field: string result = 6;
+   */
+  result: string;
+
+  /**
+   * "" (no approval needed), pending, approved, dismissed or expired.
+   *
+   * @generated from field: string approval = 7;
+   */
+  approval: string;
+
+  /**
+   * @generated from field: int32 channels = 8;
+   */
+  channels: number;
+
+  /**
+   * @generated from field: bool loud = 9;
+   */
+  loud: boolean;
+
+  /**
+   * Chats that got it, and devices of the app that pulled it.
+   *
+   * @generated from field: int32 telegram_sent = 10;
+   */
+  telegramSent: number;
+
+  /**
+   * @generated from field: int32 app_taken = 11;
+   */
+  appTaken: number;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserNoticeEntry.
+ * Use `create(UserNoticeEntrySchema)` to create a new message.
+ */
+export const UserNoticeEntrySchema: GenMessage<UserNoticeEntry> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 19);
+
+/**
+ * @generated from message mistgate.usernotify.v1.ListUserNoticesResponse
+ */
+export type ListUserNoticesResponse = Message<"mistgate.usernotify.v1.ListUserNoticesResponse"> & {
+  /**
+   * @generated from field: repeated mistgate.usernotify.v1.UserNoticeEntry notices = 1;
+   */
+  notices: UserNoticeEntry[];
+
+  /**
+   * Empty at the end of the journal.
+   *
+   * @generated from field: string next_cursor = 2;
+   */
+  nextCursor: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.ListUserNoticesResponse.
+ * Use `create(ListUserNoticesResponseSchema)` to create a new message.
+ */
+export const ListUserNoticesResponseSchema: GenMessage<ListUserNoticesResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 20);
+
+/**
  * The bot of the people: the second Telegram bot of the panel, through which the panel tells the people who use it about their
  * term, their traffic and failures. Conventions: admin/v1/common.proto.
  *
@@ -347,14 +720,25 @@ export const SetChatLimitRequestSchema: GenMessage<SetChatLimitRequest> = /*@__P
  * out a one-time link for a person (a code of 128 bits, kept as a hash, 15 minutes, one per person); the person sends
  * "/start <code>" to the bot. Chat ids never leave the panel: a chat is named by its row id.
  *
+ * KINDS. Each kind of notice (expiry_soon, quota_warn ...) has a mode (off, ask, auto), a sound, the channels (a bit mask: 1 =
+ * Telegram, 2 = the app) and, for three kinds, a parameter: days (expiry_soon), percent (quota_warn), device_name (device_removed).
+ * The rows of the table of the settings are in four groups (term_traffic 5, access_devices 5, failures 2, violations 1); the owner's
+ * broadcast is not a kind of the table. A setting that was never touched is the default of the code. A person may have kinds
+ * switched off for them alone (GetUserNoticeOverrides). The journal (ListUserNotices) holds what the panel decided to tell people
+ * in the retention period: never a chat id, the text or the parameters of a notice.
+ *
  * WHO MAY CALL WHAT. SetUserBot, ClearUserBot and SetUserTelegramChatLimit are OWNER-ONLY (the first two need a step-up); the
- * links and the chats of a person are the owner's and a helper's; reading is for every admin. None of it is open to API tokens
- * or MCP.
+ * links and the chats of a person are the owner's and a helper's; reading is for every admin. None of those is open to API tokens
+ * or MCP. The settings of the kinds and the person's switched-off kinds are read by every admin (and by every API token, MCP
+ * included: nothing in them is a secret) and changed by the owner only: a token changes them only inside a plan the owner
+ * approved (the MCP tools user_notify_settings_set_plan / _apply).
  *
  * ERRORS. FAILED_PRECONDITION: "user_bot_not_configured", "user_bot_same_as_owner" (the token is the owner's own bot),
  * "telegram_unauthorized" (Telegram refused the token). INVALID_ARGUMENT: "token_invalid", "user_id_required",
  * "limit_out_of_range". NOT_FOUND: "user_not_found", "chat_not_found". RESOURCE_EXHAUSTED: "user_chat_limit". UNAVAILABLE:
- * "telegram_unreachable".
+ * "telegram_unreachable". The kinds: INVALID_ARGUMENT "kind_unknown", "mode_invalid", "channels_invalid", "days_invalid",
+ * "percent_invalid", "param_not_for_kind" (days for another kind than expiry_soon ...), "nothing_to_change", "filter_invalid",
+ * "cursor_invalid"; a bad value is an error, never silently ignored.
  *
  * @generated from service mistgate.usernotify.v1.UserNotifyService
  */
@@ -460,6 +844,67 @@ export const UserNotifyService: GenService<{
     methodKind: "unary";
     input: typeof SetChatLimitRequestSchema;
     output: typeof EmptySchema;
+  },
+  /**
+   * The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings
+   */
+  getUserNoticeSettings: {
+    methodKind: "unary";
+    input: typeof EmptySchema;
+    output: typeof UserNoticeSettingsSchema;
+  },
+  /**
+   * Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind
+   */
+  setUserNoticeKind: {
+    methodKind: "unary";
+    input: typeof SetUserNoticeKindRequestSchema;
+    output: typeof UserNoticeKindSchema;
+  },
+  /**
+   * Returns one kind to the defaults of the code. Idempotent. Owner only.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.ResetUserNoticeKind
+   */
+  resetUserNoticeKind: {
+    methodKind: "unary";
+    input: typeof UserNoticeKindRefSchema;
+    output: typeof UserNoticeKindSchema;
+  },
+  /**
+   * The kinds switched off for one person alone.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.GetUserNoticeOverrides
+   */
+  getUserNoticeOverrides: {
+    methodKind: "unary";
+    input: typeof UserRefSchema;
+    output: typeof UserNoticeOverridesSchema;
+  },
+  /**
+   * Replaces the kinds switched off for one person; an empty list removes the setting. Owner only.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.SetUserNoticeOff
+   */
+  setUserNoticeOff: {
+    methodKind: "unary";
+    input: typeof SetUserNoticeOffRequestSchema;
+    output: typeof UserNoticeOverridesSchema;
+  },
+  /**
+   * The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
+   * given up ("dropped") or found no chat ("unlinked").
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.ListUserNotices
+   */
+  listUserNotices: {
+    methodKind: "unary";
+    input: typeof ListUserNoticesRequestSchema;
+    output: typeof ListUserNoticesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_mistgate_usernotify_v1_usernotify, 0);

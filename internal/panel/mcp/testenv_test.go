@@ -35,6 +35,7 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/proposal/v1/proposalv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/tasks/v1/tasksv1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/usernotify/v1/usernotifyv1connect"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/connectiondiag"
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
@@ -346,6 +347,7 @@ type world struct {
 	loadHours     []uint32       // GetFleetLoad windows (tools_capacity_test.go)
 	withResources bool           // GetNode of nodeA carries the resource fields of a current agent
 	subhost       fakeSubHost    // SubscriptionHostService (tools_subhost_test.go)
+	notify        fakeUserNotify // UserNotifyService (tools_user_notify_test.go)
 
 	rotateReq           []*adminv1.RotateNodeServerPasswordRequest
 	installReq          []*adminv1.StartNodeProvisionRequest
@@ -2043,6 +2045,7 @@ func (w *world) api(a *fakeAuth) http.Handler {
 		func() (string, http.Handler) { return decoysitev1connect.NewDecoySiteServiceHandler(w.lib) },
 		func() (string, http.Handler) { return subhostv1connect.NewSubscriptionHostServiceHandler(&w.subhost) },
 		func() (string, http.Handler) { return proposalv1connect.NewProposalServiceHandler(w.props) },
+		func() (string, http.Handler) { return usernotifyv1connect.NewUserNotifyServiceHandler(&w.notify) },
 	} {
 		p, hh := h()
 		mux.Handle(p, hh)

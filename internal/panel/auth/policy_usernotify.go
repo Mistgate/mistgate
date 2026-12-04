@@ -7,7 +7,13 @@ package auth
 // (policy_usernotify_test.go). The levels and step-ups are lines of the literal maps in policy.go and policy_tokens.go.
 //
 // The policy: the bot and the chat limit are the owner's (setting or clearing the bot also needs a step-up); handing out a link and
-// managing a person's chats is what a helper does for a user; reading is for every admin. None is open to API tokens or MCP.
+// managing a person's chats is what a helper does for a user; reading is for every admin. None of those is open to API tokens or MCP.
+//
+// The settings of the kinds of notice, the kinds switched off for a person and the journal are a different case, since the MCP
+// tools user_notify_settings_get, user_notify_log and user_notify_settings_set_plan / _apply work through them: the three reads are every
+// admin's and every token's (a kind, a mode, a count, a person's id: no chat id, no text, no secret), the three changes the
+// owner's, and a token reaches them only inside the plan of that tool which the owner approved (TokenAccessApproved and the
+// grant of "user_notify_settings_set" in policy_tokens.go).
 const (
 	UserNotifyGetBotProcedure       = "/mistgate.usernotify.v1.UserNotifyService/GetUserBot"
 	UserNotifySetBotProcedure       = "/mistgate.usernotify.v1.UserNotifyService/SetUserBot"
@@ -19,4 +25,11 @@ const (
 	UserNotifySetChatMutedProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserTelegramChatMuted"
 	UserNotifyTestChatProcedure     = "/mistgate.usernotify.v1.UserNotifyService/TestUserTelegramChat"
 	UserNotifySetChatLimitProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserTelegramChatLimit"
+
+	UserNotifyGetKindsProcedure     = "/mistgate.usernotify.v1.UserNotifyService/GetUserNoticeSettings"
+	UserNotifySetKindProcedure      = "/mistgate.usernotify.v1.UserNotifyService/SetUserNoticeKind"
+	UserNotifyResetKindProcedure    = "/mistgate.usernotify.v1.UserNotifyService/ResetUserNoticeKind"
+	UserNotifyGetOverridesProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserNoticeOverrides"
+	UserNotifySetOffProcedure       = "/mistgate.usernotify.v1.UserNotifyService/SetUserNoticeOff"
+	UserNotifyListNoticesProcedure  = "/mistgate.usernotify.v1.UserNotifyService/ListUserNotices"
 )

@@ -49,6 +49,8 @@ user_connection
 user_devices
 user_diagnose
 user_get
+user_notify_log
+user_notify_settings_get
 user_traffic
 users_search
 warp_status
@@ -154,6 +156,10 @@ user_disable_plan
 user_enable_apply
 user_enable_plan
 user_get
+user_notify_log
+user_notify_settings_get
+user_notify_settings_set_apply
+user_notify_settings_set_plan
 user_reset_traffic_apply
 user_reset_traffic_plan
 user_traffic
@@ -366,6 +372,10 @@ user_disable_plan
 user_enable_apply
 user_enable_plan
 user_get
+user_notify_log
+user_notify_settings_get
+user_notify_settings_set_apply
+user_notify_settings_set_plan
 user_reset_traffic_apply
 user_reset_traffic_plan
 user_traffic
