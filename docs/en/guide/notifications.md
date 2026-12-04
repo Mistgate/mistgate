@@ -68,9 +68,9 @@ An incident is the notice `incident_all_down`: **every server of a person is dow
 - the last of their servers fell after their first chat was linked;
 - they have no incident open and none opened in the last `cooldown_min` (60 by default). The incident takes in all the servers that fell: one person gets one, never one per node.
 
-**The message.** One message per incident: "There are problems with access. We are fixing them and will write when it works again", loud by default. It is later **edited, not followed by a second one**.
+**The message.** One message per incident: "There are problems with access. We’re fixing it and will let you know when it works", loud by default. It is later **edited, not followed by a second one**.
 
-**When it ends.** When a server of the incident has worked for `recover_min` minutes (5 by default, 0 = at once: no down alert is open on it or ended within that time), the incident closes and the message is edited to "Access was restored at 14:32. If your device did not reconnect by itself, reconnect it", in the panel's time zone. The edit is made within an hour of closing, only if the message was sent, the person is still active and the servers have not fallen again. An incident closes **without a word of "restored"** when:
+**When it ends.** When a server of the incident has worked for `recover_min` minutes (5 by default, 0 = at once: no down alert is open on it or ended within that time), the incident closes and the message is edited to "Access was restored at 14:32. If a device didn’t reconnect on its own, reconnect it", in the panel's time zone. The edit is made within an hour of closing, only if the message was sent, the person is still active and the servers have not fallen again. An incident closes **without a word of "restored"** when:
 
 - the person was disabled or their term ended;
 - their servers were retired from the fleet;

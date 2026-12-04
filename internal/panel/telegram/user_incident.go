@@ -48,8 +48,8 @@ func incidentText(lang string, p userParams) string {
 		at := time.Unix(p.num("resolved")+p.num("tz")*60, 0).UTC().Format("15:04") // tz: minutes east of UTC
 		return userText{
 			ru: "Доступ восстановлен в " + at + ". Если устройство не подключилось само, переподключите его",
-			en: "Access was restored at " + at + ". If your device did not reconnect by itself, reconnect it",
-			zh: "访问已于 " + at + " 恢复。如果设备没有自动连接，请重新连接",
+			en: "Access was restored at " + at + ". If a device didn’t reconnect on its own, reconnect it",
+			zh: "访问已于 " + at + " 恢复。如果设备没有自动重连，请手动重新连接",
 			tr: "Erişim " + at + " itibarıyla geri geldi. Cihazınız kendiliğinden bağlanmadıysa yeniden bağlayın",
 			fa: "دسترسی ساعت " + at + " برگشت. اگر دستگاه خودش وصل نشد، آن را دوباره وصل کنید",
 		}.in(lang)
@@ -71,8 +71,8 @@ func incidentText(lang string, p userParams) string {
 var incidentTemplates = [3]userText{
 	{
 		ru: "Есть проблемы с доступом. Уже чиним, напишем, когда заработает",
-		en: "There are problems with access. We are fixing them and will write when it works again",
-		zh: "访问出现问题。我们正在修复，恢复后会通知您",
+		en: "There are problems with access. We’re fixing it and will let you know when it works",
+		zh: "访问出现问题，正在修复，恢复后会通知您",
 		tr: "Erişimde sorun var. Düzeltiyoruz, çalışınca yazacağız",
 		fa: "در دسترسی مشکل وجود دارد. در حال رفع آن هستیم و وقتی کار کرد خبر می‌دهیم",
 	},
