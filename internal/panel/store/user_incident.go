@@ -191,7 +191,8 @@ var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
 		`UPDATE user_incident SET resolved_at = ?1, closed_by = CASE WHEN EXISTS (SELECT 1 FROM user_incident h WHERE h.soft = 0
  AND h.closed_by = 'recovered' AND h.resolved_at > 0 AND h.resolved_at >= user_incident.opened_at
  AND (?12 = 2 OR ` + incidentShares("h.user_id", "user_incident.user_id") + `)) THEN 'recovered' ELSE 'silent' END
- WHERE resolved_at = 0 AND soft = 1 AND id IN (SELECT i.id FROM user_incident i JOIN user u ON u.id = i.user_id
+ WHERE resolved_at = 0 AND soft = 1 AND (SELECT count(*) FROM user_incident n WHERE n.soft = 0 AND n.resolved_at = 0 AND n.opened_at = ?1) < ?5
+ AND id IN (SELECT i.id FROM user_incident i JOIN user u ON u.id = i.user_id
  WHERE i.soft = 1 AND i.resolved_at = 0 AND NOT (` + inactive + `) AND NOT ` + incidentCovered + ` LIMIT ?5)`,
 		`INSERT INTO user_incident (id, user_id, opened_at, nodes_json, soft)
  WITH hot AS (SELECT g.group_id, max(g.at) AS at FROM (
@@ -263,12 +264,14 @@ func (s *Store) ProduceUserIncidents(ctx context.Context, now time.Time, limit i
 	return results[4].RowsAffected + results[7].RowsAffected + results[8].RowsAffected, resolved, results[11].RowsAffected, nil
 }
 
-// UserIncidentOpen says whether the incident id of a person is still open: the alert about it is true only then.
+// UserIncidentOpen says whether the incident id of a person is still open: the alert about it is true only then. A soft incident
+// stops being true when the person has an incident of their own open: the upgrade closes it, but only a page of them per pass.
 func (s *Store) UserIncidentOpen(ctx context.Context, id, userID string) (bool, error) {
-	var resolved int64
-	err := s.R.QueryRowContext(ctx, `SELECT resolved_at FROM user_incident WHERE id = ? AND user_id = ?`, id, userID).Scan(&resolved)
+	var open int64
+	err := s.R.QueryRowContext(ctx, `SELECT i.resolved_at = 0 AND (i.soft = 0 OR NOT EXISTS (SELECT 1 FROM user_incident h WHERE h.user_id = i.user_id AND h.soft = 0 AND h.resolved_at = 0))
+ FROM user_incident i WHERE i.id = ? AND i.user_id = ?`, id, userID).Scan(&open)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	return resolved == 0, err
+	return open == 1, err
 }

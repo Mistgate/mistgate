@@ -12,6 +12,8 @@ func TestUserIncidentScopeProofOnSQLite(t *testing.T) { userIncidentScopeProof(t
 
 func TestUserIncidentScopeFleetOnSQLite(t *testing.T) { userIncidentScopeFleetProof(t, openTemp(t)) }
 
+func TestUserIncidentScopePageOnSQLite(t *testing.T) { userIncidentScopePageProof(t, openTemp(t)) }
+
 func TestUserIncidentProofOnSQLite(t *testing.T) { userIncidentProof(t, openTemp(t)) }
 
 // The tick must not scan the audience or the alerts: the plans of its statements search by index, whatever the number of people

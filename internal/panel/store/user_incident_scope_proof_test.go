@@ -136,109 +136,162 @@ func userIncidentScopeProof(t *testing.T, st *Store) {
 	}
 }
 
-// userIncidentScopeFleetProof runs the detector on a real fleet: b keeps a server (node h) of its own and is warned by the incidents
-// of a (group g), a3 (group g3) and a2 (group g2), whose servers differ.
+// scopeFleet is a real fleet for the detector: b keeps a server (node h) of its own and shares the groups g, g2 and g3 (extra) with
+// a, a2 and a3, whose servers differ; x (group g4) shares nothing with b.
+type scopeFleet struct {
+	t     *testing.T
+	st    *Store
+	now   time.Time
+	set   UserIncidentSettings
+	limit int
+}
+
+func newScopeFleet(t *testing.T, st *Store) *scopeFleet {
+	f := &scopeFleet{t: t, st: st, now: time.Unix(1800000000, 0), set: ResolveUserIncidentSettings(nil), limit: 100}
+	f.set.Scope = "group"
+	f.set.Recover = 0
+	n := f.now.Unix()
+	for _, s := range []string{"g", "g2", "g3", "g4", "h"} {
+		if err := st.Access().CreateProfile(context.Background(), AccessProfile{ID: "prf_f" + s, Protocol: "awg", Name: "f" + s, SettingsJSON: "{}", CreatedAt: f.now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Access().CreateGroup(context.Background(), AccessGroup{ID: "grp_f" + s, Name: "f" + s, ProfileIDs: []string{"prf_f" + s}, CreatedAt: f.now}); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(`INSERT INTO node (id,name,address,state,created_at,last_seen_at) VALUES (?, ?, ?, 'active', 1, ?)`, "nod_f"+s, s, s+".example.com", n-1200)
+		f.exec(`INSERT INTO inbound (id,profile_id,node_id,created_at,updated_at) VALUES (?, ?, ?, 1, 1)`, "inb_f"+s, "prf_f"+s, "nod_f"+s)
+	}
+	// "0x" sorts before the others: the detector inserts the people in the order of their ids.
+	for id, group := range map[string]string{"a": "grp_fg", "a2": "grp_fg2", "a3": "grp_fg3", "0x": "grp_fg4", "b": "grp_fh"} {
+		u := "usr_f" + id
+		f.exec(`INSERT INTO user (id,name,group_id,all_nodes,period_start,sub_token_hash,sub_token_enc,created_at) VALUES (?,?,?,1,1,?,x'01',1)`, u, u, group, []byte(u))
+		f.exec(`INSERT INTO user_telegram_chat (id,user_id,chat_mac,chat_enc,lang,linked_at) VALUES (?,?,?,x'01','en',?)`, "chat_"+u, u, []byte(u), n-2000)
+		f.exec(`INSERT INTO device (id,user_id,hwid_hash,kind,first_seen_at,last_seen_at,created_at) VALUES (?,?,?,'key',1,1,1)`, "dev_"+u, u, []byte(u))
+		f.exec(`INSERT INTO device_credential (id,device_id,user_id,protocol,profile_id,path,secret_enc,data_json,config_epoch,created_at) VALUES (?,?,?,'awg',NULL,'',x'01','{}',0,1)`, "cred_"+u, "dev_"+u, u)
+	}
+	f.exec(`INSERT INTO user_extra_group (user_id,group_id) VALUES ('usr_fb','grp_fg'), ('usr_fb','grp_fg2'), ('usr_fb','grp_fg3')`)
+	return f
+}
+
+func (f *scopeFleet) exec(q string, args ...any) {
+	f.t.Helper()
+	if _, err := f.st.W.ExecContext(context.Background(), q, args...); err != nil {
+		f.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+func (f *scopeFleet) count(q string, args ...any) int {
+	f.t.Helper()
+	var c int
+	if err := f.st.R.QueryRowContext(context.Background(), q, args...).Scan(&c); err != nil {
+		f.t.Fatal(err)
+	}
+	return c
+}
+
+// alert makes the node down for twenty minutes.
+func (f *scopeFleet) alert(id, node string) {
+	f.t.Helper()
+	n := f.now.Unix()
+	f.exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES (?,'node_down',3,?,'t',?,?,1,?)`, id, node, n-1200, n-1200, n-1200)
+}
+
+func (f *scopeFleet) resolve(id string, sec int64) {
+	f.t.Helper()
+	f.exec(`UPDATE health_alert SET resolved_at=? WHERE id=?`, f.now.Unix()+sec, id)
+}
+
+func (f *scopeFleet) run(sec int64) (int64, int64, int64) {
+	f.t.Helper()
+	kind := UserNoticeKindSettings{Mode: "auto", Channels: 1, Loud: true}
+	a, b, c, err := f.st.ProduceUserIncidents(context.Background(), f.now.Add(time.Duration(sec)*time.Second), f.limit, kind, f.set)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return a, b, c
+}
+
+// soft counts the soft incidents of b that match the condition.
+func (f *scopeFleet) soft(where string) int {
+	return f.count(`SELECT count(*) FROM user_incident WHERE user_id='usr_fb' AND soft=1 ` + where)
+}
+
 func userIncidentScopeFleetProof(t *testing.T, st *Store) {
 	t.Helper()
-	ctx := context.Background()
-	now := time.Unix(1800000000, 0)
-	n := now.Unix()
-	exec := func(q string, args ...any) {
-		t.Helper()
-		if _, err := st.W.ExecContext(ctx, q, args...); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-	}
-	count := func(q string, args ...any) int {
-		t.Helper()
-		var c int
-		if err := st.R.QueryRowContext(ctx, q, args...).Scan(&c); err != nil {
-			t.Fatal(err)
-		}
-		return c
-	}
-	for _, s := range []string{"g", "g2", "g3", "h"} {
-		if err := st.Access().CreateProfile(ctx, AccessProfile{ID: "prf_f" + s, Protocol: "awg", Name: "f" + s, SettingsJSON: "{}", CreatedAt: now}); err != nil {
-			t.Fatal(err)
-		}
-		if err := st.Access().CreateGroup(ctx, AccessGroup{ID: "grp_f" + s, Name: "f" + s, ProfileIDs: []string{"prf_f" + s}, CreatedAt: now}); err != nil {
-			t.Fatal(err)
-		}
-		exec(`INSERT INTO node (id,name,address,state,created_at,last_seen_at) VALUES (?, ?, ?, 'active', 1, ?)`, "nod_f"+s, s, s+".example.com", n-1200)
-		exec(`INSERT INTO inbound (id,profile_id,node_id,created_at,updated_at) VALUES (?, ?, ?, 1, 1)`, "inb_f"+s, "prf_f"+s, "nod_f"+s)
-	}
-	for id, group := range map[string]string{"a": "grp_fg", "a2": "grp_fg2", "a3": "grp_fg3", "b": "grp_fh"} {
-		u := "usr_f" + id
-		exec(`INSERT INTO user (id,name,group_id,all_nodes,period_start,sub_token_hash,sub_token_enc,created_at) VALUES (?,?,?,1,1,?,x'01',1)`, u, u, group, []byte(u))
-		exec(`INSERT INTO user_telegram_chat (id,user_id,chat_mac,chat_enc,lang,linked_at) VALUES (?,?,?,x'01','en',?)`, "chat_"+u, u, []byte(u), n-2000)
-		exec(`INSERT INTO device (id,user_id,hwid_hash,kind,first_seen_at,last_seen_at,created_at) VALUES (?,?,?,'key',1,1,1)`, "dev_"+u, u, []byte(u))
-		exec(`INSERT INTO device_credential (id,device_id,user_id,protocol,profile_id,path,secret_enc,data_json,config_epoch,created_at) VALUES (?,?,?,'awg',NULL,'',x'01','{}',0,1)`, "cred_"+u, "dev_"+u, u)
-	}
-	exec(`INSERT INTO user_extra_group (user_id,group_id) VALUES ('usr_fb','grp_fg'), ('usr_fb','grp_fg2'), ('usr_fb','grp_fg3')`)
-	alert := func(id, node string) {
-		t.Helper()
-		exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES (?,'node_down',3,?,'t',?,?,1,?)`, id, node, n-1200, n-1200, n-1200)
-	}
-	kind := UserNoticeKindSettings{Mode: "auto", Channels: 1, Loud: true}
-	set := ResolveUserIncidentSettings(nil)
-	set.Scope = "group"
-	set.Recover = 0
-	run := func(sec int64) (int64, int64, int64) {
-		t.Helper()
-		a, b, c, err := st.ProduceUserIncidents(ctx, now.Add(time.Duration(sec)*time.Second), 100, kind, set)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return a, b, c
-	}
-	soft := func(where string) int {
-		return count(`SELECT count(*) FROM user_incident WHERE user_id='usr_fb' AND soft=1 ` + where)
-	}
+	f := newScopeFleet(t, st)
+	n := f.now.Unix()
 	restored := func() int {
-		return count(`SELECT count(*) FROM user_notice WHERE dedupe LIKE 'incident_all_down:%:resolved' AND user_id='usr_fb'`)
+		return f.count(`SELECT count(*) FROM user_notice WHERE dedupe LIKE 'incident_all_down:%:resolved' AND user_id='usr_fb'`)
 	}
 
 	// a falls: a gets the incident, b a soft one, a2 and a3 nothing (their servers are up).
-	alert("alert_fg", "nod_fg")
-	if a, _, _ := run(0); a != 2 {
+	f.alert("alert_fg", "nod_fg")
+	if a, _, _ := f.run(0); a != 2 {
 		t.Fatal("first tick", a)
 	}
-	if soft("") != 1 || count(`SELECT count(*) FROM user_incident WHERE user_id IN ('usr_fa2','usr_fa3') OR (user_id='usr_fa' AND soft=1)`) != 0 {
+	if f.soft("") != 1 || f.count(`SELECT count(*) FROM user_incident WHERE user_id IN ('usr_fa2','usr_fa3') OR (user_id='usr_fa' AND soft=1)`) != 0 {
 		t.Fatal("soft rows")
 	}
 	// a recovers in the very tick a3 falls: b is still covered, so it is not told "restored" (the soft close runs after the hard
 	// opening).
-	exec(`UPDATE health_alert SET resolved_at=? WHERE id='alert_fg'`, n+30)
-	alert("alert_fg3", "nod_fg3")
-	if a, b, _ := run(60); a != 1 || b != 1 || soft("AND resolved_at=0") != 1 || soft("") != 1 {
+	f.resolve("alert_fg", 30)
+	f.alert("alert_fg3", "nod_fg3")
+	if a, b, _ := f.run(60); a != 1 || b != 1 || f.soft("AND resolved_at=0") != 1 || f.soft("") != 1 {
 		t.Fatal("a recovered as a3 fell", a, b)
 	}
 	// a2 falls a tick later: b is warned already and gets no second message.
-	alert("alert_fg2", "nod_fg2")
-	if a, _, _ := run(120); a != 1 {
+	f.alert("alert_fg2", "nod_fg2")
+	if a, _, _ := f.run(120); a != 1 {
 		t.Fatal("second affected person", a)
 	}
-	if soft("") != 1 || count(`SELECT count(*) FROM user_notice WHERE user_id='usr_fb'`) != 1 {
+	if f.soft("") != 1 || f.count(`SELECT count(*) FROM user_notice WHERE user_id='usr_fb'`) != 1 {
 		t.Fatal("second message for b")
 	}
-	exec(`UPDATE user_notice SET result='sent',done_at=?,tg_message_refs='{"chat":42}' WHERE result=''`, n)
+	f.exec(`UPDATE user_notice SET result='sent',done_at=?,tg_message_refs='{"chat":42}' WHERE result=''`, n)
 	// a3 recovers while a2 is still down: b stays warned. a2 recovers: b hears "restored".
-	exec(`UPDATE health_alert SET resolved_at=? WHERE id='alert_fg3'`, n+150)
-	if _, b, _ := run(200); b != 1 || soft("AND resolved_at=0") != 1 || restored() != 0 {
+	f.resolve("alert_fg3", 150)
+	if _, b, _ := f.run(200); b != 1 || f.soft("AND resolved_at=0") != 1 || restored() != 0 {
 		t.Fatal("a3 recovered", b)
 	}
-	exec(`UPDATE health_alert SET resolved_at=? WHERE id='alert_fg2'`, n+250)
-	if _, b, _ := run(300); b != 2 || soft("AND closed_by='recovered'") != 1 || restored() != 1 {
+	f.resolve("alert_fg2", 250)
+	if _, b, _ := f.run(300); b != 2 || f.soft("AND closed_by='recovered'") != 1 || restored() != 1 {
 		t.Fatal("a2 recovered", b)
 	}
 	// Within the soft cooldown every server of b falls: the hard incident of b opens all the same.
 	for _, node := range []string{"fh", "fg", "fg2", "fg3"} {
-		alert("alert_again_"+node, "nod_"+node)
+		f.alert("alert_again_"+node, "nod_"+node)
 	}
-	if a, _, _ := run(400); a != 1 {
+	if a, _, _ := f.run(400); a != 1 {
 		t.Fatal("hard in the soft cooldown", a)
 	}
-	if count(`SELECT count(*) FROM user_incident WHERE user_id='usr_fb' AND soft=0 AND resolved_at=0`) != 1 || soft("") != 1 {
+	if f.count(`SELECT count(*) FROM user_incident WHERE user_id='usr_fb' AND soft=0 AND resolved_at=0`) != 1 || f.soft("") != 1 {
 		t.Fatal("hard of b")
+	}
+}
+
+// The hard incidents open a page at a time: when the last covering incident recovers in a tick whose page is full, the person who
+// would cover b next is not inserted yet, and b must not be told "restored" before the next tick has looked.
+func userIncidentScopePageProof(t *testing.T, st *Store) {
+	t.Helper()
+	f := newScopeFleet(t, st)
+	f.alert("alert_fg", "nod_fg")
+	if a, _, _ := f.run(0); a != 2 {
+		t.Fatal("first tick", a)
+	}
+	f.resolve("alert_fg", 30)
+	f.alert("alert_fg2", "nod_fg2") // covers b
+	f.alert("alert_fg4", "nod_fg4") // does not; its person is inserted first
+	f.limit = 1
+	if a, _, _ := f.run(60); a != 1 || f.count(`SELECT count(*) FROM user_incident WHERE user_id='usr_f0x' AND soft=0`) != 1 {
+		t.Fatal("the page", a)
+	}
+	if f.soft("AND resolved_at=0") != 1 || f.soft("AND closed_by='recovered'") != 0 {
+		t.Fatal("b was closed while the page was full")
+	}
+	if a, _, _ := f.run(61); a != 1 || f.count(`SELECT count(*) FROM user_incident WHERE user_id='usr_fa2' AND soft=0 AND resolved_at=0`) != 1 {
+		t.Fatal("the rest", a)
+	}
+	if f.soft("AND resolved_at=0") != 1 || f.soft("") != 1 {
+		t.Fatal("b is covered by a2")
 	}
 }

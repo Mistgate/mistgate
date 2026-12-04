@@ -357,3 +357,27 @@ func TestIncidentGroupAudienceEndToEnd(t *testing.T) {
 		t.Fatalf("edits: %d", got)
 	}
 }
+
+// A soft incident is closed by the upgrade a page at a time: a notice of one whose person has an incident of their own open is
+// stale, whatever the pass of the producer got to.
+func TestIncidentSoftNoticeIsStaleWhileThePersonHasAnIncident(t *testing.T) {
+	e := incidentEnv(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": `{"scope":"group"}`})
+	e.incidentUser("usr_affected", map[int64]string{700: "en"})
+	e.exec(`INSERT INTO user (id,name,group_id,all_nodes,period_start,sub_token_hash,sub_token_enc,created_at) VALUES ('usr_informed','informed','grp_inc',1,1,?,x'01',1)`, []byte("usr_informed"))
+	e.joinChat("usr_informed", 701, "en")
+	e.reset()
+	e.fall()
+	e.produceIncidents()
+	e.exec(`INSERT INTO user_incident (id,user_id,opened_at,nodes_json) VALUES ('inc_own','usr_informed',?,'["nod_ia"]')`, e.clk.now().Unix())
+	var soft string
+	if err := e.st.R.QueryRow(`SELECT n.id FROM user_notice n JOIN user_incident i ON i.id = n.incident_id WHERE i.user_id = 'usr_informed' AND i.soft = 1`).Scan(&soft); err != nil {
+		t.Fatal(err)
+	}
+	e.pass()
+	if st := e.state(soft); st.Result != store.UserNoticeSkippedStale {
+		t.Fatalf("soft notice of a person with an incident of their own: %+v", st)
+	}
+	if messages := e.sentMsgs(); len(messages) != 1 || messages[0].Chat != 700 {
+		t.Fatalf("messages: %+v", messages)
+	}
+}

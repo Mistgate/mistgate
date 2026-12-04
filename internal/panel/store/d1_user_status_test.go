@@ -15,3 +15,5 @@ func TestD1UserIncident(t *testing.T) { userIncidentProof(t, openD1Store(t)) }
 func TestD1UserIncidentScope(t *testing.T) { userIncidentScopeProof(t, openD1Store(t)) }
 
 func TestD1UserIncidentScopeFleet(t *testing.T) { userIncidentScopeFleetProof(t, openD1Store(t)) }
+
+func TestD1UserIncidentScopePage(t *testing.T) { userIncidentScopePageProof(t, openD1Store(t)) }
