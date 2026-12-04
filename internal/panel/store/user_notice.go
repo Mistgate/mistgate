@@ -337,7 +337,7 @@ type UserAppEvent struct {
 }
 
 // TakeUserAppEvents is what the app of a person pulls on a device: the notices of the last seven days that have the app channel and
-// a text for it, newest first, at most 20. It reads what the tick made (UserNoticesToRender) and, only when some of them are new
+// a text for it, newest first, at most 20, but not one that ended as no delivery (stale, dismissed, expired). It reads what the tick made (UserNoticesToRender) and, only when some of them are new
 // to the device, records them in one write; the trigger of user_notice_taken counts the devices in app_taken_count, once for each.
 // Nothing is written for a device that has them all, and the events are returned if the write fails.
 func (s *Store) TakeUserAppEvents(ctx context.Context, user, device string, now time.Time) (out []UserAppEvent, err error) {
@@ -345,6 +345,7 @@ func (s *Store) TakeUserAppEvents(ctx context.Context, user, device string, now 
 		FROM user_notice n LEFT JOIN user_incident i ON i.id = n.incident_id
 		LEFT JOIN user_notice_taken t ON t.notice_id = n.id AND t.device_id = ?
 		WHERE n.user_id = ? AND n.app_text <> '' AND (n.channels & 2) <> 0 AND n.created_at >= ?
+			AND n.result NOT IN ('skipped_stale', 'dismissed', 'expired')
 		ORDER BY n.created_at DESC, n.id DESC LIMIT 20`, device, user, unix(now.Add(-7*24*time.Hour)))
 	if err != nil {
 		return nil, err

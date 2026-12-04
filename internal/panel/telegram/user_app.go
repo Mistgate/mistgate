@@ -40,14 +40,32 @@ func (s *Service) RenderUserAppNotices(ctx context.Context) error {
 			text = "" // the owner's words are for the people hit
 		}
 		if k, ok := kinds[n.Kind]; ok && text == "" && params["edit"] == nil { // the edit of an incident's message is not an event
+			// The sender's own rule: what is no longer true (an incident that is over) is nothing to show, and "" says so for good. A
+			// failed check leaves the row unrendered, for the next tick.
+			if k.fresh != nil {
+				fresh, err := k.fresh(ctx, s, n)
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				if !fresh {
+					k.text = func(string, userParams) string { return "" }
+				}
+			}
 			lang, known := langs[n.UserID]
 			if !known {
+				// A failed read of the chats is not "no chat": the language would be the panel's for good. Retry next tick.
+				chats, err := s.st.UserTelegramChats(ctx, n.UserID)
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
 				if panelLang == "" {
 					l, _ := s.panel(ctx)
 					panelLang = string(l)
 				}
 				lang = userLang("", panelLang)
-				if chats, err := s.st.UserTelegramChats(ctx, n.UserID); err == nil && len(chats) > 0 {
+				if len(chats) > 0 {
 					lang = userLang(chats[0].Lang, panelLang)
 				}
 				langs[n.UserID] = lang

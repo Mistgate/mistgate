@@ -80,6 +80,9 @@ func userAppProof(t *testing.T, s *Store) {
 	if got, err := s.TakeUserAppEvents(ctx, "au", "dev1", now); err != nil || len(got) != 0 {
 		t.Fatalf("events before any text: %v %v", got, err)
 	}
+	// A notice that was rendered and then ended as no delivery (the sender found it stale, the owner dismissed it, its draft expired)
+	// is not pulled, whatever its text.
+	exec(`UPDATE user_notice SET app_text = 'leaked' WHERE id IN ('x-stale', 'x-dismissed', 'x-expired-draft')`)
 	for _, id := range ids {
 		text := "text " + id
 		if id == "x-edit-row" {

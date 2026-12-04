@@ -92,3 +92,96 @@ func TestUserAppTextsOfOwnersWords(t *testing.T) {
 		t.Fatalf("left to render: %v %v", left, err)
 	}
 }
+
+// An alert whose incident ended while it waited is no event: the renderer gives it "" by the sender's own freshness rule. An alert
+// the sender finds stale after it was rendered stays out of sync too.
+func TestUserAppStaleIncidentIsNoEvent(t *testing.T) {
+	e := incidentEnv(t, incidentAuto)
+	ctx := context.Background()
+	e.incidentUser("usr_a", map[int64]string{500: "ru"})
+	e.exec(`INSERT INTO device (id,user_id,hwid_hash,kind,key_hash,first_seen_at,last_seen_at,created_at,app_notify) VALUES ('app_a','usr_a',x'aa','link',?,1,1,1,'on')`, []byte(strings.Repeat("a", 32)))
+	events := func() []store.UserAppEvent {
+		e.t.Helper()
+		got, err := e.st.TakeUserAppEvents(ctx, "usr_a", "dev_usr_a", e.clk.now())
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		return got
+	}
+	e.fall()
+	e.produceIncidents()
+	e.recover()
+	e.produceIncidents() // the incident is over before the alert was rendered
+	if err := e.svc.RenderUserAppNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := events(); len(got) != 0 {
+		t.Fatalf("an alert of an ended incident is an event: %+v", got)
+	}
+	var text *string
+	if err := e.st.R.QueryRow(`SELECT app_text FROM user_notice WHERE dedupe NOT LIKE '%:resolved'`).Scan(&text); err != nil || text == nil || *text != "" {
+		t.Fatalf("app_text of a stale alert = %v, %v; want the empty string (done, nothing to show)", text, err)
+	}
+}
+
+func TestUserAppAlertStaleAfterRender(t *testing.T) {
+	e := incidentEnv(t, incidentAuto)
+	ctx := context.Background()
+	e.incidentUser("usr_a", map[int64]string{500: "ru"})
+	e.exec(`INSERT INTO device (id,user_id,hwid_hash,kind,key_hash,first_seen_at,last_seen_at,created_at,app_notify) VALUES ('app_a','usr_a',x'aa','link',?,1,1,1,'on')`, []byte(strings.Repeat("a", 32)))
+	events := func() []store.UserAppEvent {
+		e.t.Helper()
+		got, err := e.st.TakeUserAppEvents(ctx, "usr_a", "dev_usr_a", e.clk.now())
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		return got
+	}
+	// Rendered while true, found stale by the sender later: the result keeps it out of sync.
+	e.fall()
+	e.produceIncidents()
+	if err := e.svc.RenderUserAppNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := events(); len(got) != 1 {
+		t.Fatalf("an open incident's alert: %+v", got)
+	}
+	e.recover()
+	e.produceIncidents()
+	if err := e.svc.SendUserNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var result string
+	if err := e.st.R.QueryRow(`SELECT result FROM user_notice WHERE app_text <> '' AND dedupe NOT LIKE '%:resolved'`).Scan(&result); err != nil || result != store.UserNoticeSkippedStale {
+		t.Fatalf("result = %q, %v; want skipped_stale", result, err)
+	}
+	if got := events(); len(got) != 0 {
+		t.Fatalf("an alert the sender skipped as stale is shown: %+v", got)
+	}
+}
+
+// A failed read of the person's chats is not "no chat": the row stays unrendered for the next tick, and is then made in the chat's
+// language, not the panel's.
+func TestUserAppChatReadErrorRetries(t *testing.T) {
+	e := incidentEnv(t, incidentAuto)
+	ctx := context.Background()
+	e.incidentUser("usr_a", map[int64]string{500: "en"})
+	e.exec(`INSERT INTO device (id,user_id,hwid_hash,kind,key_hash,first_seen_at,last_seen_at,created_at,app_notify) VALUES ('app_a','usr_a',x'aa','link',?,1,1,1,'on')`, []byte(strings.Repeat("a", 32)))
+	e.fall()
+	e.produceIncidents()
+	e.exec(`ALTER TABLE user_telegram_chat RENAME TO user_telegram_chat_gone`)
+	if err := e.svc.RenderUserAppNotices(ctx); err == nil {
+		t.Fatal("a failed read of the chats is not reported")
+	}
+	if left, err := e.st.UserNoticesToRender(ctx, e.clk.now(), 10); err != nil || len(left) != 1 {
+		t.Fatalf("left to render after the failure: %v %v", left, err)
+	}
+	e.exec(`ALTER TABLE user_telegram_chat_gone RENAME TO user_telegram_chat`)
+	if err := e.svc.RenderUserAppNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.st.TakeUserAppEvents(ctx, "usr_a", "dev_usr_a", e.clk.now())
+	if err != nil || len(got) != 1 || got[0].Text != incidentTemplates[0].en {
+		t.Fatalf("events: %+v %v; want the text in the chat's language", got, err)
+	}
+}
