@@ -500,7 +500,7 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			}
 			was := cur.GetJournal()
 			if int(was.GetDays()) != *a.JournalDays {
-				facts = append(facts, Fact{Key: "journal_days", Value: fmt.Sprintf("%d -> %d", was.GetDays(), *a.JournalDays)})
+				facts = append(facts, Fact{Key: "people_journal_days", Value: fmt.Sprintf("%d -> %d", was.GetDays(), *a.JournalDays)})
 				stored.Journal = &noticeJournalStored{Days: *a.JournalDays, Was: was.GetStoredJson()}
 			}
 		}
