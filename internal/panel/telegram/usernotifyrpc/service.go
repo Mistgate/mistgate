@@ -39,6 +39,7 @@ func card(b telegram.UserBotStatus) *usernotifyv1.UserBot {
 	return &usernotifyv1.UserBot{
 		Configured: b.Configured, Username: b.Username, State: b.State, LastSentUnix: unix(b.LastSent),
 		LinkedPeople: int32(b.People), LinkedChats: int32(b.Chats), ChatLimit: int32(b.ChatLimit), ChatLimitDefault: int32(b.DefaultLimit),
+		LastOkUnix: unix(b.LastOK), Week: &usernotifyv1.UserNoticeCounts{Sent: int32(b.Week.Sent), Failed: int32(b.Week.Failed), Blocked: int32(b.Week.Blocked), Queued: int32(b.Week.Queued)},
 	}
 }
 
@@ -48,6 +49,13 @@ func (r rpc) GetUserBot(ctx context.Context, _ *connect.Request[usernotifyv1.Emp
 		return nil, err
 	}
 	return connect.NewResponse(card(b)), nil
+}
+
+func (r rpc) TestUserBot(ctx context.Context, _ *connect.Request[usernotifyv1.Empty]) (*connect.Response[usernotifyv1.Empty], error) {
+	if err := r.tg.TestUserBot(ctx); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.Empty{}), nil
 }
 
 func (r rpc) SetUserBot(ctx context.Context, req *connect.Request[usernotifyv1.SetUserBotRequest]) (*connect.Response[usernotifyv1.SetUserBotResponse], error) {

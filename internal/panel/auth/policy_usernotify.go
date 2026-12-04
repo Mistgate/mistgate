@@ -16,6 +16,7 @@ package auth
 // which the owner approved (TokenAccessApproved and the grant of "user_notify_settings_set" in policy_tokens.go); the three
 // single changes stay the owner's screen.
 const (
+	UserNotifyTestBotProcedure      = "/mistgate.usernotify.v1.UserNotifyService/TestUserBot"
 	UserNotifyGetBotProcedure       = "/mistgate.usernotify.v1.UserNotifyService/GetUserBot"
 	UserNotifySetBotProcedure       = "/mistgate.usernotify.v1.UserNotifyService/SetUserBot"
 	UserNotifyClearBotProcedure     = "/mistgate.usernotify.v1.UserNotifyService/ClearUserBot"

@@ -566,6 +566,9 @@ func TestUserChatGoneIsUnlinked(t *testing.T) {
 	if n := len(e.chats("usr_b")); n != 0 {
 		t.Errorf("a chat that blocked the bot at once is still linked")
 	}
+	if counts, err := e.st.UserNoticeWeekCounts(context.Background(), e.clk.now()); err != nil || counts.Blocked != 3 {
+		t.Errorf("blocked audit: %+v %v", counts, err)
+	}
 	// any other failure keeps the chat
 	e.utg.mu.Lock()
 	e.utg.sendPlan = []planned{{status: 500, desc: "oops"}}

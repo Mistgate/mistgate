@@ -425,6 +425,9 @@ func TestUserSendForgetsChatsThatAreGone(t *testing.T) {
 	e.plan(planned{status: 403, desc: "Forbidden: bot was blocked by the user"}, planned{}, planned{status: 400, desc: "Bad Request: chat not found"})
 	e.pass()
 
+	if counts, err := e.st.UserNoticeWeekCounts(context.Background(), e.clk.now()); err != nil || counts.Blocked != 2 {
+		t.Errorf("blocked audit: %+v %v", counts, err)
+	}
 	if chats := e.chats("usr_a"); len(chats) != 1 {
 		t.Fatalf("usr_a has %d chats, the blocked one should be gone", len(chats))
 	} else if id, _ := e.svc.openChatID(chats[0]); id != 501 {
@@ -785,6 +788,9 @@ func TestTestUserChat(t *testing.T) {
 	if len(e.chats("usr_a")) != 0 {
 		t.Error("the chat that blocked the bot is still linked")
 	}
+	if counts, err := e.st.UserNoticeWeekCounts(ctx, e.clk.now()); err != nil || counts.Blocked != 1 {
+		t.Errorf("blocked audit: %+v %v", counts, err)
+	}
 
 	// no bot
 	if _, err := e.st.ClearUserTelegramBot(ctx); err != nil {
@@ -814,4 +820,44 @@ func countRows(t *testing.T, e *sendEnv, query string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+func TestUserBotOwnerTest(t *testing.T) {
+	e := newSendEnv(t)
+	owner := e.addAdmin("adm_owner_test", "Owner", store.RoleOwner)
+	helper := e.addAdmin("adm_helper_test", "Helper", store.RoleHelper)
+	ctx := e.ctxAs(owner)
+	e.addUser("usr_owner_test")
+	e.joinChat("usr_owner_test", 987, "en")
+	if err := e.svc.TestUserBot(e.ctxAs(helper)); connectCode(err) != connect.CodePermissionDenied {
+		t.Fatalf("helper: %v", err)
+	}
+	if err := e.svc.TestUserBot(ctx); connectCode(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "owner_chat_not_linked") {
+		t.Fatalf("missing link: %v", err)
+	}
+	if err := e.st.BindTelegramChat(ctx, owner.ID, 987, e.clk.now()); err != nil {
+		t.Fatal(err)
+	}
+	e.plan(planned{status: 403, desc: "Forbidden: bot was blocked by the user"})
+	if err := e.svc.TestUserBot(ctx); connectCode(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "telegram_not_started") {
+		t.Fatalf("not started: %v", err)
+	}
+	if len(e.chats("usr_owner_test")) != 1 {
+		t.Fatal("owner test removed a person's chat")
+	}
+	if c, err := e.st.UserNoticeWeekCounts(context.Background(), e.clk.now()); err != nil || c.Blocked != 0 {
+		t.Fatalf("the owner test audited a blocked person: %+v %v", c, err)
+	}
+	if err := e.svc.TestUserBot(ctx); connectCode(err) != connect.CodeResourceExhausted {
+		t.Fatalf("rate limit: %v", err)
+	}
+	e.clk.advance(11 * time.Second)
+	e.plan(planned{status: 400, desc: "Bad Request: chat not found"})
+	if err := e.svc.TestUserBot(ctx); connectCode(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "telegram_not_started") {
+		t.Fatalf("chat not found: %v", err)
+	}
+	e.clk.advance(11 * time.Second)
+	if err := e.svc.TestUserBot(ctx); err != nil {
+		t.Fatalf("test: %v", err)
+	}
 }

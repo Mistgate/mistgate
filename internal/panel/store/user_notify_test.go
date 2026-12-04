@@ -985,3 +985,5 @@ func TestUserTelegramBotSendState(t *testing.T) {
 		t.Fatalf("a send cleared the poller's conflict: %+v", b)
 	}
 }
+
+func TestUserNoticeWeekCountsSQLite(t *testing.T) { userNoticeWeekProof(t, openTemp(t)) }

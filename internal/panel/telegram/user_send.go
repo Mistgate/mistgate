@@ -416,9 +416,7 @@ func (p *userPass) sendFailed(err error, c store.UserTelegramChat, in, all []*us
 	case ae != nil && ae.chatGone():
 		s.log.Info("telegram: a people's chat cannot be written to, it is forgotten", "code", "user_telegram_chat_gone")
 		wctx, cancel := s.writeCtx(p.ctx)
-		if _, err := s.st.UnlinkUserTelegramChatByMAC(wctx, c.ChatMAC); err != nil {
-			s.log.Warn("telegram: unlink people's chat", "code", "user_telegram_unlink_failed", "err", err)
-		}
+		s.unlinkBlocked(wctx, c.ChatMAC)
 		cancel()
 		return false
 	case ae != nil && !ae.Transport && ae.Status >= 400 && ae.Status < 500:

@@ -39,6 +39,26 @@ const (
 	UserNoticeExpired      = "expired"
 )
 
+// UserNoticeCounts is the bot card's seven-day delivery summary and current queue.
+type UserNoticeCounts struct {
+	Sent, Failed, Blocked, Queued int
+}
+
+// UserNoticeWeekCounts counts finished notices and blocked chats since seven days ago (the window is inclusive) and the notices
+// waiting for Telegram now (app-only and unapproved ones are not waiting for it). It runs on every GetUserBot: the first two read
+// user_notice_done, the last user_notice_due, the audit one walks audit_ts for the week.
+// ponytail: the audit scan grows with the week's audit; a counter row if the audit gets large.
+func (s *Store) UserNoticeWeekCounts(ctx context.Context, now time.Time) (UserNoticeCounts, error) {
+	var c UserNoticeCounts
+	cutoff := now.Add(-7 * 24 * time.Hour).Unix()
+	err := s.R.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM user_notice WHERE done_at > 0 AND done_at >= ? AND result = 'sent'),
+		(SELECT count(*) FROM user_notice WHERE done_at > 0 AND done_at >= ? AND result IN ('dropped', 'unlinked')),
+		(SELECT count(*) FROM audit WHERE ts >= ? AND action = 'user_telegram_unlink' AND json_extract(params, '$.by') = 'blocked'),
+		(SELECT count(*) FROM user_notice WHERE done_at = 0 AND approval IN ('', 'approved') AND (channels & 1) != 0)`, cutoff, cutoff, cutoff).Scan(&c.Sent, &c.Failed, &c.Blocked, &c.Queued)
+	return c, err
+}
+
 // ErrUserNoticeResult: a notice cannot finish without a result.
 var ErrUserNoticeResult = errors.New("store: a finished notice needs a result")
 

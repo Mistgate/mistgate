@@ -36,6 +36,9 @@ const (
 	// UserNotifyServiceGetUserBotProcedure is the fully-qualified name of the UserNotifyService's
 	// GetUserBot RPC.
 	UserNotifyServiceGetUserBotProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserBot"
+	// UserNotifyServiceTestUserBotProcedure is the fully-qualified name of the UserNotifyService's
+	// TestUserBot RPC.
+	UserNotifyServiceTestUserBotProcedure = "/mistgate.usernotify.v1.UserNotifyService/TestUserBot"
 	// UserNotifyServiceSetUserBotProcedure is the fully-qualified name of the UserNotifyService's
 	// SetUserBot RPC.
 	UserNotifyServiceSetUserBotProcedure = "/mistgate.usernotify.v1.UserNotifyService/SetUserBot"
@@ -90,6 +93,8 @@ const (
 type UserNotifyServiceClient interface {
 	// The bot for the card: state, counts, the chat limit. No secrets, no chat ids.
 	GetUserBot(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserBot], error)
+	// Sends a test to the owner through the people's bot. Owner only.
+	TestUserBot(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.Empty], error)
 	// Sets the bot. Owner only; needs a step-up. Another bot than the stored one drops every chat.
 	SetUserBot(context.Context, *connect.Request[v1.SetUserBotRequest]) (*connect.Response[v1.SetUserBotResponse], error)
 	// Switches the bot off and forgets every chat, pending code and Telegram delivery. Owner only; needs a step-up.
@@ -144,6 +149,12 @@ func NewUserNotifyServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			httpClient,
 			baseURL+UserNotifyServiceGetUserBotProcedure,
 			connect.WithSchema(userNotifyServiceMethods.ByName("GetUserBot")),
+			connect.WithClientOptions(opts...),
+		),
+		testUserBot: connect.NewClient[v1.Empty, v1.Empty](
+			httpClient,
+			baseURL+UserNotifyServiceTestUserBotProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("TestUserBot")),
 			connect.WithClientOptions(opts...),
 		),
 		setUserBot: connect.NewClient[v1.SetUserBotRequest, v1.SetUserBotResponse](
@@ -248,6 +259,7 @@ func NewUserNotifyServiceClient(httpClient connect.HTTPClient, baseURL string, o
 // userNotifyServiceClient implements UserNotifyServiceClient.
 type userNotifyServiceClient struct {
 	getUserBot               *connect.Client[v1.Empty, v1.UserBot]
+	testUserBot              *connect.Client[v1.Empty, v1.Empty]
 	setUserBot               *connect.Client[v1.SetUserBotRequest, v1.SetUserBotResponse]
 	clearUserBot             *connect.Client[v1.Empty, v1.SetUserBotResponse]
 	beginUserTelegramLink    *connect.Client[v1.UserRef, v1.UserTelegramLink]
@@ -269,6 +281,11 @@ type userNotifyServiceClient struct {
 // GetUserBot calls mistgate.usernotify.v1.UserNotifyService.GetUserBot.
 func (c *userNotifyServiceClient) GetUserBot(ctx context.Context, req *connect.Request[v1.Empty]) (*connect.Response[v1.UserBot], error) {
 	return c.getUserBot.CallUnary(ctx, req)
+}
+
+// TestUserBot calls mistgate.usernotify.v1.UserNotifyService.TestUserBot.
+func (c *userNotifyServiceClient) TestUserBot(ctx context.Context, req *connect.Request[v1.Empty]) (*connect.Response[v1.Empty], error) {
+	return c.testUserBot.CallUnary(ctx, req)
 }
 
 // SetUserBot calls mistgate.usernotify.v1.UserNotifyService.SetUserBot.
@@ -356,6 +373,8 @@ func (c *userNotifyServiceClient) ApplyUserNoticeChanges(ctx context.Context, re
 type UserNotifyServiceHandler interface {
 	// The bot for the card: state, counts, the chat limit. No secrets, no chat ids.
 	GetUserBot(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserBot], error)
+	// Sends a test to the owner through the people's bot. Owner only.
+	TestUserBot(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.Empty], error)
 	// Sets the bot. Owner only; needs a step-up. Another bot than the stored one drops every chat.
 	SetUserBot(context.Context, *connect.Request[v1.SetUserBotRequest]) (*connect.Response[v1.SetUserBotResponse], error)
 	// Switches the bot off and forgets every chat, pending code and Telegram delivery. Owner only; needs a step-up.
@@ -406,6 +425,12 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 		UserNotifyServiceGetUserBotProcedure,
 		svc.GetUserBot,
 		connect.WithSchema(userNotifyServiceMethods.ByName("GetUserBot")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceTestUserBotHandler := connect.NewUnaryHandler(
+		UserNotifyServiceTestUserBotProcedure,
+		svc.TestUserBot,
+		connect.WithSchema(userNotifyServiceMethods.ByName("TestUserBot")),
 		connect.WithHandlerOptions(opts...),
 	)
 	userNotifyServiceSetUserBotHandler := connect.NewUnaryHandler(
@@ -508,6 +533,8 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 		switch r.URL.Path {
 		case UserNotifyServiceGetUserBotProcedure:
 			userNotifyServiceGetUserBotHandler.ServeHTTP(w, r)
+		case UserNotifyServiceTestUserBotProcedure:
+			userNotifyServiceTestUserBotHandler.ServeHTTP(w, r)
 		case UserNotifyServiceSetUserBotProcedure:
 			userNotifyServiceSetUserBotHandler.ServeHTTP(w, r)
 		case UserNotifyServiceClearUserBotProcedure:
@@ -551,6 +578,10 @@ type UnimplementedUserNotifyServiceHandler struct{}
 
 func (UnimplementedUserNotifyServiceHandler) GetUserBot(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserBot], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.GetUserBot is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) TestUserBot(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.Empty], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.TestUserBot is not implemented"))
 }
 
 func (UnimplementedUserNotifyServiceHandler) SetUserBot(context.Context, *connect.Request[v1.SetUserBotRequest]) (*connect.Response[v1.SetUserBotResponse], error) {
