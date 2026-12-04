@@ -258,23 +258,37 @@ func userIncidentServersProof(t *testing.T, st *Store) {
 	if got := open(later, set); got != want {
 		t.Fatalf("incidents after a superseded alert = %q, want %q", got, want)
 	}
-	exec(`UPDATE user_notice SET approval='', done_at=?, result='sent', tg_message_refs='{"x":1}' WHERE kind='incident_all_down' AND user_id LIKE 'usr_s%'`, n)
-	// The alert ending for real is: everyone's incident closes, and each person gets the edit row.
-	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,resolved_at,resolution,created_at) VALUES ('alert_sx_b','no_traffic',3,'nod_sx','t',?,?,?,'cleared',1)`, n+110, n+110, n+200)
-	if got := open(later, set); got != "" || edits() != 6 {
-		t.Fatalf("incidents after the node returned = %q, edit rows = %d", got, edits())
+	sent := func(done int64) {
+		t.Helper()
+		exec(`UPDATE user_notice SET approval='', done_at=?, result='sent', tg_message_refs='{"x":1}' WHERE kind='incident_all_down' AND user_id LIKE 'usr_s%' AND result = ''`, done)
 	}
-	// The node is down again and then leaves the fleet: the incidents close without a word.
-	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_sx_c','node_down',3,'nod_sx','t',?,?,1)`, n+1100, n+1100)
+	at := func(sec int64) time.Time { return now.Add(time.Duration(sec) * time.Second) }
 	noCooldown := set
 	noCooldown.Cooldown = 0
-	if got := open(now.Add(2000*time.Second), noCooldown); got != want {
+	// Nothing came to end it, for over an hour: the incident does not stay open for ever, and closes without a word.
+	sent(n)
+	if got := open(at(4000), set); got != "" || edits() != 0 {
+		t.Fatalf("incidents forgotten for an hour = %q, edit rows = %d (want none and 0)", got, edits())
+	}
+	// The next outage; its end is real: everyone's incident closes, and each person gets the edit row.
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_sx_c','node_down',3,'nod_sx','t',?,?,1)`, n+4100, n+4100)
+	if got := open(at(5000), noCooldown); got != want {
 		t.Fatalf("incidents of the second outage = %q, want %q", got, want)
 	}
-	exec(`UPDATE user_notice SET approval='', done_at=?, result='sent', tg_message_refs='{"x":1}' WHERE kind='incident_all_down' AND user_id LIKE 'usr_s%' AND result = ''`, n+2000)
+	sent(n + 5000)
+	exec(`UPDATE health_alert SET resolved_at = ?, resolution = 'cleared' WHERE id = 'alert_sx_c'`, n+5100)
+	if got := open(at(5500), set); got != "" || edits() != 6 {
+		t.Fatalf("incidents after the node returned = %q, edit rows = %d", got, edits())
+	}
+	// Down again, and then the node leaves the fleet: the incidents close without a word.
+	exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at) VALUES ('alert_sx_d','node_down',3,'nod_sx','t',?,?,1)`, n+5600, n+5600)
+	if got := open(at(7000), noCooldown); got != want {
+		t.Fatalf("incidents of the third outage = %q, want %q", got, want)
+	}
+	sent(n + 7000)
 	exec(`UPDATE node SET state = 'retired' WHERE id = 'nod_sx'`)
-	exec(`UPDATE health_alert SET resolved_at = ?, resolution = 'node_retired' WHERE id = 'alert_sx_c'`, n+2050)
-	if got := open(now.Add(2100*time.Second), noCooldown); got != "" || edits() != 6 {
-		t.Fatalf("incidents of a fleet that left = %q, edit rows = %d (want none open and 6, the first outage's)", got, edits())
+	exec(`UPDATE health_alert SET resolved_at = ?, resolution = 'node_retired' WHERE id = 'alert_sx_d'`, n+7050)
+	if got := open(at(7100), noCooldown); got != "" || edits() != 6 {
+		t.Fatalf("incidents of a fleet that left = %q, edit rows = %d (want none open and 6, the second outage's)", got, edits())
 	}
 }
