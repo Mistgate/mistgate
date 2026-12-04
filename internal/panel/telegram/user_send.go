@@ -285,13 +285,17 @@ func (p *userPass) sendChatLines(c store.UserTelegramChat, rows []*userRow) {
 			r.muted = true
 			continue
 		}
+		soft := isSoftIncident(r.n)
 		text := r.n.ApprovalText
+		if soft {
+			text = "" // the owner's words (approval_text, incident_own) are for the people hit
+		}
 		if text == "" {
 			params := parseUserParams(r.n.ParamsJSON)
 			if params == nil {
 				params = userParams{}
 			}
-			if r.n.Kind == userKindIncident {
+			if r.n.Kind == userKindIncident && !soft {
 				own, ok := p.incidentOwn()
 				if !ok {
 					r.holdUntil = s.now().Add(userHoldPause)
@@ -324,7 +328,7 @@ func (p *userPass) sendChatLines(c store.UserTelegramChat, rows []*userRow) {
 		loud := false
 		for _, i := range msg.lineIndexes {
 			in = append(in, lineRows[i])
-			loud = loud || lineRows[i].n.Loud
+			loud = loud || (lineRows[i].n.Loud && !isSoftIncident(lineRows[i].n)) // a soft incident never makes a sound
 		}
 		if !s.userPace(p.ctx, c.ID) {
 			p.halted()

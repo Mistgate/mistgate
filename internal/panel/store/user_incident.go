@@ -13,6 +13,10 @@ import (
 
 const UserIncidentsSettingKey = "incidents"
 
+// UserIncidentSoftParams is the params_json of the notice of a soft incident: the warning to a person who is not hit but whose
+// group or fleet is. The sender reads it for the soft text, and the owner's card counts these people as informed.
+const UserIncidentSoftParams = `{"soft":1}`
+
 type UserIncidentSettings struct {
 	OpenAfter, Recover, Cooldown time.Duration
 	Template                     int

@@ -222,7 +222,13 @@ func parseDraftMsgs(raw string) map[string]int64 {
 // burns while it is open, or how it ended). The label of a device is dropped from the example: it often holds a person's name, and
 // the card names nobody.
 func (s *Service) draftText(ctx context.Context, lang string, d store.UserDraft, people int, last string) string {
-	text := "<b>" + draftHead.in(lang) + ": " + escapeUserText(draftLabel(d.Kind, lang)) + "</b>\n" + draftPeople.in(lang) + ": " + strconv.Itoa(people)
+	text := "<b>" + draftHead.in(lang) + ": " + escapeUserText(draftLabel(d.Kind, lang)) + "</b>\n"
+	hit := people - d.Informed // the soft incident (not hit, warned) is told apart from the people hit only while it waits
+	if d.Informed > 0 {
+		text += draftAffected.in(lang) + ": " + strconv.Itoa(hit) + "\n" + draftInformed.in(lang) + ": " + strconv.Itoa(d.Informed)
+	} else {
+		text += draftPeople.in(lang) + ": " + strconv.Itoa(people)
+	}
 	sample := d.Text
 	if sample == "" && d.Kind == userKindIncident { // what the sender will say: the owner's own words of the incident, else the template
 		global, _ := s.st.UserNotifySettings(ctx)
@@ -235,8 +241,11 @@ func (s *Service) draftText(ctx context.Context, lang string, d store.UserDraft,
 			sample = k.text(lang, p)
 		}
 	}
-	if sample != "" {
+	if sample != "" && (d.Informed == 0 || hit > 0) { // a draft of the warned only has no text of the owner's to show
 		text += "\n\n" + draftExample.in(lang) + "\n" + escapeUserText(sample)
+	}
+	if d.Informed > 0 {
+		text += "\n\n" + draftOthers.in(lang) + "\n" + escapeUserText(incidentText(lang, userParams{"soft": 1}))
 	}
 	return text + "\n\n" + last
 }
@@ -514,6 +523,9 @@ func (s *Service) handleDraftReply(ctx context.Context, tok vault.Redacted, m tg
 	if d.Outcome != "" || d.Pending == 0 {
 		return say(draftGone)
 	}
+	if d.Pending == d.Informed { // only soft rows: they always read as their template, so there is nothing to save
+		return say(draftSoftOnly)
+	}
 	global, err := s.st.UserNotifySettings(ctx)
 	if err != nil {
 		return true, err
@@ -582,6 +594,11 @@ var (
 		ru: "Черновик уведомления", en: "Notification draft", zh: "通知草稿", tr: "Bildirim taslağı", fa: "پیش‌نویس اعلان",
 	}
 	draftPeople = userText{ru: "Людей", en: "People", zh: "人数", tr: "Kişi", fa: "تعداد افراد"}
+	// draftAffected, draftInformed and draftOthers: the card of an incident with soft rows (store.UserDraft.Informed) counts the people
+	// hit and the people warned apart, and shows the second text under "to the others"
+	draftAffected = userText{ru: "Затронуты", en: "Affected", zh: "受影响", tr: "Etkilenen", fa: "تحت تأثیر"}
+	draftInformed = userText{ru: "Предупреждены", en: "Informed", zh: "已提醒", tr: "Bilgilendirilen", fa: "مطلع‌شده"}
+	draftOthers   = userText{ru: "Остальным:", en: "To the others:", zh: "其他人：", tr: "Diğerlerine:", fa: "به بقیه:"}
 	// draftExample: what follows is how one of them reads it (the others differ in dates and numbers)
 	draftExample = userText{ru: "Пример текста:", en: "Text example:", zh: "文本示例：", tr: "Metin örneği:", fa: "نمونهٔ متن:"}
 	draftBurns   = userText{
@@ -607,7 +624,14 @@ var (
 		ru: "Текст должен быть от 1 до 1000 символов", en: "The text must be 1 to 1000 characters", zh: "文本须为 1 至 1000 个字符",
 		tr: "Metin 1 ile 1000 karakter arasında olmalı", fa: "متن باید بین 1 تا 1000 نویسه باشد",
 	}
-	draftNoLink    = userText{ru: "В тексте не должно быть ссылок", en: "The text must not contain links", zh: "文本中不能包含链接", tr: "Metin bağlantı içermemeli", fa: "متن نباید پیوند داشته باشد"}
+	draftNoLink   = userText{ru: "В тексте не должно быть ссылок", en: "The text must not contain links", zh: "文本中不能包含链接", tr: "Metin bağlantı içermemeli", fa: "متن نباید پیوند داشته باشد"}
+	draftSoftOnly = userText{
+		ru: "Этот текст не меняется: предупреждение всегда уходит шаблоном",
+		en: "This text cannot be changed: the warning always goes out as the template",
+		zh: "此文本无法修改：提醒始终使用模板发送",
+		tr: "Bu metin değiştirilemez: uyarı her zaman şablonla gönderilir",
+		fa: "این متن تغییر نمی‌کند: هشدار همیشه با الگو ارسال می‌شود",
+	}
 	draftSaved     = userText{ru: "Текст сохранён", en: "Text saved", zh: "文本已保存", tr: "Metin kaydedildi", fa: "متن ذخیره شد"}
 	draftSend      = userText{ru: "Отправить", en: "Send", zh: "发送", tr: "Gönder", fa: "ارسال"}
 	draftSkip      = userText{ru: "Не надо", en: "Don’t send", zh: "不发送", tr: "Gönderme", fa: "ارسال نکن"}
