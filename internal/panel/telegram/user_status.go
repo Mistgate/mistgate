@@ -36,6 +36,15 @@ func (s *Service) userStatusLoop(ctx context.Context) {
 				break
 			}
 		}
+		for range userStatusRounds {
+			more, err := s.produceUserIncidents(ctx)
+			if err != nil && ctx.Err() == nil {
+				s.log.Warn("telegram: people's incidents pass failed", "code", "user_telegram_incidents_pass_failed", "err", err)
+			}
+			if err != nil || !more {
+				break
+			}
+		}
 		s.wait(ctx, userStatusEvery, nil)
 	}
 }

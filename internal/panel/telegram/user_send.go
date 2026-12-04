@@ -89,6 +89,8 @@ type userPass struct {
 	lang    string
 	hold    *userHold
 	sentAny bool
+	own     string // the owner's own text of the incident alert, read once per pass (ownRead)
+	ownRead bool
 }
 
 // sendUserNotices is one pass; n is how many notices it took (userSendBatch: there may be more).
@@ -212,7 +214,13 @@ func (p *userPass) sendUser(user string, notices []store.UserNotice) {
 				s.log.Warn("telegram: check whether a notice is still true", "code", "user_telegram_fresh_check_failed", "kind", r.n.Kind, "err", err)
 				r.holdUntil = s.now().Add(userHoldPause)
 			case !fresh:
-				p.end(r, store.UserNoticeSkippedStale)
+				// A retry whose notice already reached a chat is not stale for the store: the message is out there, and "sent" is
+				// what lets an incident's edit row ("restored") rewrite it. Nothing went anywhere yet: it is skipped.
+				if len(r.refs) > 0 {
+					p.end(r, store.UserNoticeSent)
+				} else {
+					p.end(r, store.UserNoticeSkippedStale)
+				}
 				continue
 			}
 		}
@@ -240,8 +248,29 @@ func (p *userPass) sendUser(user string, notices []store.UserNotice) {
 	}
 }
 
-// sendChat sends one chat what is due to it from rows: one message (more when it is too long for one).
+// sendChat sends one chat what is due to it from rows: one message (more when it is too long for one). An incident alert is a
+// message of its own, so that its refs name nothing else and its edit ("restored") rewrites only it; the edit of one goes to the
+// message that was sent, not as a new one.
 func (p *userPass) sendChat(c store.UserTelegramChat, rows []*userRow) {
+	var rest []*userRow
+	for _, r := range rows {
+		switch {
+		case r.n.Kind != userKindIncident:
+			rest = append(rest, r)
+		case parseUserParams(r.n.ParamsJSON)["edit"] != nil:
+			p.editIncident(c, r)
+		default:
+			p.sendChatLines(c, []*userRow{r})
+		}
+		if p.halted() {
+			return
+		}
+	}
+	p.sendChatLines(c, rest)
+}
+
+// sendChatLines is the gluing: what rows holds for the chat goes in as few messages as fit.
+func (p *userPass) sendChatLines(c store.UserTelegramChat, rows []*userRow) {
 	s := p.s
 	var lines []string
 	var lineRows []*userRow
@@ -258,8 +287,18 @@ func (p *userPass) sendChat(c store.UserTelegramChat, rows []*userRow) {
 		}
 		text := r.n.ApprovalText
 		if text == "" {
-			var params userParams
-			_ = json.Unmarshal([]byte(r.n.ParamsJSON), &params)
+			params := parseUserParams(r.n.ParamsJSON)
+			if params == nil {
+				params = userParams{}
+			}
+			if r.n.Kind == userKindIncident {
+				own, ok := p.incidentOwn()
+				if !ok {
+					r.holdUntil = s.now().Add(userHoldPause)
+					continue
+				}
+				params["incident_own"] = own
+			}
 			text = r.kind.text(userLang(c.Lang, p.panelLang()), params)
 		}
 		if text == "" {
@@ -310,6 +349,40 @@ func (p *userPass) sendChat(c store.UserTelegramChat, rows []*userRow) {
 			return
 		}
 	}
+}
+
+// editIncident rewrites the alert in a chat that got it. Telegram refusing the edit (the message was deleted, is too old, did not
+// change) leaves nothing to do for that chat: it counts as done and the other chats go on. 429, a refused token, a gone chat and
+// 5xx take the way of every send.
+func (p *userPass) editIncident(c store.UserTelegramChat, r *userRow) {
+	params := parseUserParams(r.n.ParamsJSON)
+	edits, _ := params["edit"].(map[string]any)
+	id, _ := edits[c.ID].(float64) // only the chats that got the original
+	if _, done := r.refs[c.ID]; done || !r.sendable() || id <= 0 {
+		return
+	}
+	s := p.s
+	chat, err := s.openChatID(c)
+	if err != nil {
+		s.log.Warn("telegram: open people's chat", "code", "user_telegram_chat_open_failed", "err", err)
+		r.dead = true
+		return
+	}
+	if !s.userPace(p.ctx, c.ID) {
+		p.halted()
+		return
+	}
+	_, err = s.uapi.card(p.ctx, p.tok, chat, int64(id), escapeUserText(incidentText(userLang(c.Lang, p.panelLang()), params)), nil)
+	var ae *apiError
+	switch {
+	case err == nil:
+		p.sentAny = true
+	case errors.As(err, &ae) && !ae.Transport && ae.Status < 500 && ae.Status != http.StatusTooManyRequests && ae.code() != "unauthorized" && !ae.chatGone():
+	default:
+		p.sendFailed(err, c, []*userRow{r}, []*userRow{r})
+		return
+	}
+	r.refs[c.ID] = int64(id)
 }
 
 // sendFailed handles a failed send of one message (the rows in) to a chat and says whether the chat's next message may still be
@@ -419,6 +492,19 @@ func (s *Service) logWrite(ok bool, err error) {
 	case !ok:
 		s.log.Warn("telegram: a people's notice was taken by another worker while it was sent", "code", "user_telegram_lease_lost")
 	}
+}
+
+// incidentOwn is the owner's own text of the incident alert ("" for the template), read once per pass; false when the read failed.
+func (p *userPass) incidentOwn() (string, bool) {
+	if !p.ownRead {
+		global, err := p.s.st.UserNotifySettings(p.ctx)
+		if err != nil {
+			p.s.log.Warn("telegram: read the settings of the incident alert", "code", "user_telegram_incident_settings_failed", "err", err)
+			return "", false
+		}
+		p.own, p.ownRead = store.ResolveUserIncidentSettings(global).Own, true
+	}
+	return p.own, true
 }
 
 // parseRefs reads the message ids a notice has so far.
