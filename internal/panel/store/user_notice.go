@@ -358,9 +358,9 @@ func scanUserIncident(row rowScanner) (UserIncident, error) {
 func (s *Store) OpenUserIncident(ctx context.Context, i UserIncident) (UserIncident, error) {
 	results, err := s.batch(ctx,
 		Stmt{Query: `INSERT INTO user_incident (id, user_id, opened_at, resolved_at, nodes_json, notice_id) VALUES (?, ?, ?, 0, ?, ?)
-			ON CONFLICT(user_id) WHERE resolved_at = 0 DO NOTHING`,
+			ON CONFLICT(user_id, soft) WHERE resolved_at = 0 DO NOTHING`,
 			Args: []any{i.ID, i.UserID, unix(i.OpenedAt), i.NodesJSON, nullableRef(i.NoticeID)}},
-		Stmt{Query: `SELECT ` + userIncidentColumns + ` FROM user_incident WHERE user_id = ? AND resolved_at = 0`, Args: []any{i.UserID}, Returning: true},
+		Stmt{Query: `SELECT ` + userIncidentColumns + ` FROM user_incident WHERE user_id = ? AND resolved_at = 0 AND soft = 0`, Args: []any{i.UserID}, Returning: true},
 	)
 	if err != nil {
 		return UserIncident{}, err
@@ -390,7 +390,7 @@ func (s *Store) ResolveUserIncident(ctx context.Context, id string, now time.Tim
 
 // UserOpenIncident is the open incident of a person; ErrNotFound when there is none.
 func (s *Store) UserOpenIncident(ctx context.Context, user string) (UserIncident, error) {
-	i, err := scanUserIncident(s.R.QueryRowContext(ctx, `SELECT `+userIncidentColumns+` FROM user_incident WHERE user_id = ? AND resolved_at = 0`, user))
+	i, err := scanUserIncident(s.R.QueryRowContext(ctx, `SELECT `+userIncidentColumns+` FROM user_incident WHERE user_id = ? AND resolved_at = 0 AND soft = 0`, user))
 	if errors.Is(err, sql.ErrNoRows) {
 		return UserIncident{}, ErrNotFound
 	}
