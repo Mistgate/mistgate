@@ -64,7 +64,7 @@ func userNotifyTools() []toolDef {
 			"The journal of the notices to people, newest first, for as long as the panel keeps it (30 days by default): of everybody, or of one person with user_id. "+
 				"Per notice: kind, created and finished times (done_unix 0 = not finished), result (sent, dropped = Telegram gave up after the retries, unlinked = the person had no chat left, "+
 				"skipped_stale = no longer true when its time came, dismissed or expired = the owner refused the draft or did not answer), approval (a draft the owner decided, empty = none needed), "+
-				"channels, loud, and how many chats got it and how many devices of the app pulled it. Never the text, the chats or the accounts. "+
+				"channels, loud, how many chats got it, how many devices of the app pulled it, and attempts (how many times the sender tried). Never the text, the chats or the accounts. "+
 				"not_delivered keeps only the notices that were given up or found no chat. next_cursor continues the walk: pass it back as cursor.",
 			func(c *call, in userNotifyLogArg) (any, error) {
 				if in.UserID != "" {
@@ -85,7 +85,7 @@ func userNotifyTools() []toolDef {
 					v.Notices = append(v.Notices, noticeLogV{
 						ID: clean(n.GetId(), 80), UserID: clean(n.GetUserId(), 80), Kind: clean(n.GetKind(), 40), CreatedUnix: n.GetCreatedUnix(), DoneUnix: n.GetDoneUnix(),
 						Result: clean(n.GetResult(), 20), Approval: clean(n.GetApproval(), 20), Channels: channelNames(n.GetChannels()), Loud: n.GetLoud(),
-						TelegramSent: n.GetTelegramSent(), AppTaken: n.GetAppTaken(),
+						TelegramSent: n.GetTelegramSent(), AppTaken: n.GetAppTaken(), Attempts: n.GetAttempts(),
 					})
 				}
 				return v, nil
@@ -219,6 +219,7 @@ type noticeLogV struct {
 	Loud         bool     `json:"loud"`
 	TelegramSent int32    `json:"telegram_sent"`
 	AppTaken     int32    `json:"app_taken"`
+	Attempts     int32    `json:"attempts"`
 }
 
 func (c *call) noticeKinds() (*usernotifyv1.UserNoticeSettings, error) {

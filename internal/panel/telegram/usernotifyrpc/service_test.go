@@ -92,6 +92,12 @@ func TestJournalAndPerDayMapping(t *testing.T) {
 // A real service over a real store: what the screen reads and what the owner's plan writes.
 func newRoundTrip(t *testing.T) (rpc, context.Context) {
 	t.Helper()
+	r, ctx, _ := newRoundTripStore(t)
+	return r, ctx
+}
+
+func newRoundTripStore(t *testing.T) (rpc, context.Context, *store.Store) {
+	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "panel.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +111,7 @@ func newRoundTrip(t *testing.T) (rpc, context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rpc{svc}, auth.WithAdmin(context.Background(), store.Admin{ID: "adm_o", DisplayName: "Owner", Role: store.RoleOwner})
+	return rpc{svc}, auth.WithAdmin(context.Background(), store.Admin{ID: "adm_o", DisplayName: "Owner", Role: store.RoleOwner}), st
 }
 
 func (r rpc) settings(t *testing.T, ctx context.Context) *usernotifyv1.UserNoticeSettings {
@@ -246,5 +252,47 @@ func TestListUserNoticeSamples(t *testing.T) {
 	}
 	if _, err := list(context.Background(), "en"); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("no admin: %v", err)
+	}
+}
+
+// The history of a person is what the messages carry: the text in the language asked for, the attempts, the count of what was not
+// delivered; the journal (ListUserNotices, which MCP reads) has the attempts and no text; a token gets nothing of the history.
+func TestListUserNoticeHistory(t *testing.T) {
+	r, ctx, st := newRoundTripStore(t)
+	for _, q := range []string{
+		`INSERT INTO user_group (id, name, created_at) VALUES ('grp_a', 'a', 1)`,
+		`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_a', 'a', 'grp_a', 1, x'01', x'02', 1)`,
+		`INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, attempts, done_at, result)
+			VALUES ('n1', 'usr_a', 'expired', 'd1', '{"expires":1790000000}', 0, 1, 100, 100, 5, 200, 'dropped')`,
+		`INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, approval, approval_text)
+			VALUES ('n2', 'usr_a', 'expired', 'd2', '{}', 0, 1, 300, 300, 'approved', 'Продлим в понедельник')`,
+	} {
+		if _, err := st.W.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp, err := r.ListUserNoticeHistory(ctx, connect.NewRequest(&usernotifyv1.ListUserNoticeHistoryRequest{UserId: "usr_a", Lang: "ru"}))
+	if err != nil || len(resp.Msg.Items) != 2 || resp.Msg.NotDelivered != 1 || resp.Msg.NextCursor != "" {
+		t.Fatalf("history: %v %v", resp, err)
+	}
+	if it := resp.Msg.Items[0]; it.Notice.Id != "n2" || it.Text != "Продлим в понедельник" || it.Notice.Approval != "approved" {
+		t.Errorf("owner's words: %v", it)
+	}
+	if it := resp.Msg.Items[1]; it.Notice.Id != "n1" || it.Notice.Attempts != 5 || it.Notice.Result != "dropped" || !strings.Contains(it.Text, "Доступ закончился") {
+		t.Errorf("rendered: %v", it)
+	}
+	journal, err := r.ListUserNotices(ctx, connect.NewRequest(&usernotifyv1.ListUserNoticesRequest{UserId: "usr_a"}))
+	if err != nil || len(journal.Msg.Notices) != 2 || journal.Msg.Notices[1].Attempts != 5 {
+		t.Fatalf("journal: %v %v", journal, err)
+	}
+	if dump := journal.Msg.String(); strings.Contains(dump, "Продлим") || strings.Contains(dump, "1790000000") {
+		t.Errorf("the journal carries the text: %s", dump)
+	}
+	token := auth.WithAdmin(context.Background(), store.Admin{ID: "mcp:tok_1", Role: store.RoleOwner})
+	if _, err := r.ListUserNoticeHistory(token, connect.NewRequest(&usernotifyv1.ListUserNoticeHistoryRequest{UserId: "usr_a"})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a token reads the history: %v", err)
+	}
+	if _, err := r.ListUserNoticeHistory(ctx, connect.NewRequest(&usernotifyv1.ListUserNoticeHistoryRequest{})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("no person: %v", err)
 	}
 }

@@ -300,40 +300,110 @@ type UserNoticeLogEntry struct {
 	ID, UserID, Kind, Approval, Result string
 	Loud                               bool
 	Channels, TGSent, AppTaken         int
+	Attempts                           int
 	CreatedAt, DoneAt                  time.Time
+}
+
+// UserNoticeHistoryEntry is a row of the journal with what the text of the notice is made from, for a session-only screen
+// (UserNoticeHistory): the parameters, the owner's own words, and the incident the notice is about. Never a message ref or a chat.
+type UserNoticeHistoryEntry struct {
+	UserNoticeLogEntry
+	ParamsJSON, ApprovalText string
+	NodesJSON, ClosedBy      string // of the incident: the ids of its nodes, and how it closed ("recovered", ...); "[]" and "" without one
+	ResolvedAt               int64  // of the incident, unix; 0 without one or while it is open
 }
 
 // UserNoticeLog is the journal, newest first: of one person, or of everybody when user is "". notDelivered keeps the notices that
 // were given up or found no chat. A page ends where the next begins: pass the created time (unix) and id of the last row you got
 // as beforeCreated and beforeID (0 and "" for the first page).
 func (s *Store) UserNoticeLog(ctx context.Context, user string, notDelivered bool, beforeCreated int64, beforeID string, limit int) ([]UserNoticeLogEntry, error) {
-	q := `SELECT id, user_id, kind, created_at, done_at, result, approval, channels, loud, tg_sent, app_taken_count FROM user_notice WHERE 1 = 1`
+	rows, err := s.userNoticeRows(ctx, false, user, notDelivered, beforeCreated, beforeID, limit)
+	out := make([]UserNoticeLogEntry, len(rows))
+	for i, r := range rows {
+		out[i] = r.UserNoticeLogEntry
+	}
+	return out, err
+}
+
+// UserNoticeHistoryLog is UserNoticeLog with the parameters, the owner's words and the incident of each row. The same pages.
+func (s *Store) UserNoticeHistoryLog(ctx context.Context, user string, notDelivered bool, beforeCreated int64, beforeID string, limit int) ([]UserNoticeHistoryEntry, error) {
+	return s.userNoticeRows(ctx, true, user, notDelivered, beforeCreated, beforeID, limit)
+}
+
+// userNoticeRowsSQL is the page of the journal: by user_notice_user (user_id, created_at) for a person, the incident by its primary
+// key; with history false the columns of the text are not selected at all.
+func userNoticeRowsSQL(history bool, user string, notDelivered bool, beforeCreated int64, beforeID string, limit int) (string, []any) {
+	q := `SELECT n.id, n.user_id, n.kind, n.created_at, n.done_at, n.result, n.approval, n.channels, n.loud, n.tg_sent, n.app_taken_count, n.attempts`
+	if history {
+		q += `, n.params_json, n.approval_text, COALESCE(i.nodes_json, '[]'), COALESCE(i.closed_by, ''), COALESCE(i.resolved_at, 0) FROM user_notice n LEFT JOIN user_incident i ON i.id = n.incident_id`
+	} else {
+		q += `, '', '', '[]', '', 0 FROM user_notice n`
+	}
+	q += ` WHERE 1 = 1`
 	var args []any
 	if user != "" {
-		q += ` AND user_id = ?`
+		q += ` AND n.user_id = ?`
 		args = append(args, user)
 	}
 	if notDelivered {
-		q += ` AND result IN ('dropped', 'unlinked')`
+		q += ` AND n.result IN ('dropped', 'unlinked')`
 	}
 	if beforeCreated > 0 {
-		q += ` AND (created_at < ? OR (created_at = ? AND id < ?))`
+		q += ` AND (n.created_at < ? OR (n.created_at = ? AND n.id < ?))`
 		args = append(args, beforeCreated, beforeCreated, beforeID)
 	}
-	rows, err := s.R.QueryContext(ctx, q+` ORDER BY created_at DESC, id DESC LIMIT ?`, append(args, limit)...)
+	return q + ` ORDER BY n.created_at DESC, n.id DESC LIMIT ?`, append(args, limit)
+}
+
+func (s *Store) userNoticeRows(ctx context.Context, history bool, user string, notDelivered bool, beforeCreated int64, beforeID string, limit int) ([]UserNoticeHistoryEntry, error) {
+	q, args := userNoticeRowsSQL(history, user, notDelivered, beforeCreated, beforeID, limit)
+	rows, err := s.R.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []UserNoticeLogEntry
+	var out []UserNoticeHistoryEntry
 	for rows.Next() {
-		var e UserNoticeLogEntry
+		var e UserNoticeHistoryEntry
 		var created, done int64
-		if err := rows.Scan(&e.ID, &e.UserID, &e.Kind, &created, &done, &e.Result, &e.Approval, &e.Channels, &e.Loud, &e.TGSent, &e.AppTaken); err != nil {
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Kind, &created, &done, &e.Result, &e.Approval, &e.Channels, &e.Loud, &e.TGSent, &e.AppTaken, &e.Attempts,
+			&e.ParamsJSON, &e.ApprovalText, &e.NodesJSON, &e.ClosedBy, &e.ResolvedAt); err != nil {
 			return nil, err
 		}
 		e.CreatedAt, e.DoneAt = fromUnix(created), unixTime(done)
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+const userNoticeNotDeliveredSQL = `SELECT COUNT(*) FROM user_notice WHERE user_id = ? AND result IN ('dropped', 'unlinked')`
+
+// UserNoticeNotDeliveredCount is how many notices of one person were given up or found no chat, by user_notice_user; the retention
+// of the journal bounds it.
+func (s *Store) UserNoticeNotDeliveredCount(ctx context.Context, user string) (int, error) {
+	var n int
+	err := s.R.QueryRowContext(ctx, userNoticeNotDeliveredSQL, user).Scan(&n)
+	return n, err
+}
+
+// NodeNames maps the ids to the names of the nodes that exist, in one read; a retired node keeps its name, a deleted one is absent.
+func (s *Store) NodeNames(ctx context.Context, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	b, _ := json.Marshal(ids)
+	rows, err := s.R.QueryContext(ctx, `SELECT id, name FROM node WHERE id IN (SELECT value FROM json_each(?))`, string(b))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
 	}
 	return out, rows.Err()
 }
