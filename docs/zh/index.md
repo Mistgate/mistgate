@@ -55,6 +55,7 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 - [订阅](guide/subscriptions.md)：每人一个链接，以及每个应用会获得哪种格式。
 - [客户端应用](guide/client-apps.md)：各平台使用哪些应用、每个应用会收到什么、一键添加链接、kl!ck，以及如何在管理后台和通过 MCP 设置应用。
 - [用户页面](guide/user-page.md)：用户自己的页面，包含说明、二维码和流量信息。
+- [面向用户的通知](guide/notifications.md)：面向用户的 Telegram 机器人、通知类型及其模式、由所有者批准的草稿、访问中断时的事件，以及设置。
 - [DNS](guide/dns.md)：用户和分组的 DNS 预设，以及节点的 DNS。
 - [BT 下载拦截](guide/torrent-protection.md)：逐节点的 BitTorrent 拦截功能、拦截内容及事件显示的信息。
 - [自有伪装站点](guide/decoy-site.md)：用自己的小型站点替换内置伪装页面，并提供让 AI 智能体生成独特站点的现成提示词。

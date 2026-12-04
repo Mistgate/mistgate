@@ -161,6 +161,9 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
     - title: 在家中 NAT 后运行面板
       section: settings
       text: "新功能，尚未在生产环境中试用：一个节点作为订阅主机，在子域名上承载订阅地址和 agent 链接，面板主动向节点自有站点建立桥接，因此面板无需公网地址。仅限 VPS 版；所有 agent 都需要 `ws-link/1` 和 `panel-link/1`，要从这样的面板更新还需要 `link-fetch/1`。请先用一个备用节点试用。见[在家中 NAT 后运行面板](../guide/subscription-host.md)。"
+    - title: 面向用户的通知
+      section: integrations
+      text: "自 v0.2.2 系列起已在代码中，尚未进入正式版本，也尚未在生产环境中试用；管理后台还没有对应页面。专用的 Telegram 机器人会通知用户有效期、流量、访问变更和故障；所有者在管理员机器人里批准草稿，当某个用户的所有服务器都无法使用时，他会收到一条消息，之后被编辑为“已恢复”。设置通过 MCP 进行。请先用几个人试用。见[面向用户的通知](../guide/notifications.md)。"
 - status: next
   title: 下一步
   lead: 队列中的下一批计划。
@@ -208,7 +211,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
       text: "候选：TUIC、NaiveProxy 和 MASQUE。每个都通过协议接口接入同一个订阅链接。"
     - title: 提供更多功能的 Telegram 机器人
       section: integrations
-      text: "目前机器人只发送告警并关联管理员聊天。未来计划：通过 Telegram 管理集群，并为用户提供机器人。参见 [Telegram 告警](../operations/telegram-alerts.md)。"
+      text: "目前管理员机器人只发送告警并关联管理员聊天；面向用户的独立机器人已经有了（见[面向用户的通知](../guide/notifications.md)）。未来计划：通过 Telegram 管理集群，以及在管理后台为用户机器人提供页面。参见 [Telegram 告警](../operations/telegram-alerts.md)。"
     - title: 订阅镜像
       section: subscriptions
       text: "在其他地址保存订阅副本，以便面板地址无法连接时，应用仍能获取订阅。"
