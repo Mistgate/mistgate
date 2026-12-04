@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/usernotify/v1/usernotify.proto.
  */
 export const file_mistgate_usernotify_v1_usernotify: GenFile = /*@__PURE__*/
-  fileDesc("CidtaXN0Z2F0ZS91c2Vybm90aWZ5L3YxL3VzZXJub3RpZnkucHJvdG8SFm1pc3RnYXRlLnVzZXJub3RpZnkudjEiBwoFRW1wdHkiiQIKB1VzZXJCb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVzdGF0ZRgDIAEoCRIaCg5sYXN0X3NlbnRfdW5peBgEIAEoA0ICMAISFQoNbGlua2VkX3Blb3BsZRgFIAEoBRIUCgxsaW5rZWRfY2hhdHMYBiABKAUSEgoKY2hhdF9saW1pdBgHIAEoBRIaChJjaGF0X2xpbWl0X2RlZmF1bHQYCCABKAUSGAoMbGFzdF9va191bml4GAkgASgDQgIwAhI2CgR3ZWVrGAogASgLMigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlQ291bnRzIlEKEFVzZXJOb3RpY2VDb3VudHMSDAoEc2VudBgBIAEoBRIOCgZmYWlsZWQYAiABKAUSDwoHYmxvY2tlZBgDIAEoBRIOCgZxdWV1ZWQYBCABKAUiIgoRU2V0VXNlckJvdFJlcXVlc3QSDQoFdG9rZW4YASABKAkiWQoSU2V0VXNlckJvdFJlc3BvbnNlEiwKA2JvdBgBIAEoCzIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIhoKB1VzZXJSZWYSDwoHdXNlcl9pZBgBIAEoCSI/ChBVc2VyVGVsZWdyYW1MaW5rEhEKCWRlZXBfbGluaxgBIAEoCRIYCgxleHBpcmVzX3VuaXgYAiABKANCAjACInAKEFVzZXJUZWxlZ3JhbUNoYXQSCgoCaWQYASABKAkSDAoEbGFuZxgCIAEoCRINCgVtdXRlZBgDIAEoCBIXCgtsaW5rZWRfdW5peBgEIAEoA0ICMAISGgoObGFzdF9zZW50X3VuaXgYBSABKANCAjACIsMBCh1MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRI3CgVjaGF0cxgBIAMoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclRlbGVncmFtQ2hhdBIgChRwZW5kaW5nX2V4cGlyZXNfdW5peBgCIAEoA0ICMAISEgoKY2hhdF9saW1pdBgDIAEoBRIbChNjaGF0X2xpbWl0X292ZXJyaWRlGAQgASgFEhYKDmJvdF9jb25maWd1cmVkGAUgASgIIisKB0NoYXRSZWYSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJIkYKE1NldENoYXRNdXRlZFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEg0KBW11dGVkGAMgASgIIjUKE1NldENoYXRMaW1pdFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVsaW1pdBgCIAEoBSKFAQoQVXNlck5vdGljZVZhbHVlcxIMCgRtb2RlGAEgASgJEgwKBGxvdWQYAiABKAgSEAoIY2hhbm5lbHMYAyABKAUSDAoEZGF5cxgEIAMoBRIPCgdwZXJjZW50GAUgASgFEhMKC2RldmljZV9uYW1lGAYgASgIEg8KB3Blcl9kYXkYByABKAUixwEKDlVzZXJOb3RpY2VLaW5kEgwKBGtpbmQYASABKAkSDQoFZ3JvdXAYAiABKAkSNwoFdmFsdWUYAyABKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VWYWx1ZXMSOQoHZGVmYXVsdBgEIAEoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZVZhbHVlcxIPCgdjaGFuZ2VkGAUgASgIEhMKC3N0b3JlZF9qc29uGAYgASgJIkwKEVVzZXJEcmFmdFNldHRpbmdzEg8KB3R0bF9taW4YASABKAUSEQoJYXV0b19zZW5kGAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIpwBChRVc2VySW5jaWRlbnRTZXR0aW5ncxIWCg5vcGVuX2FmdGVyX21pbhgBIAEoBRITCgtyZWNvdmVyX21pbhgCIAEoBRIUCgxjb29sZG93bl9taW4YAyABKAUSEAoIdGVtcGxhdGUYBCABKAUSCwoDb3duGAUgASgJEg0KBXNjb3BlGAYgASgJEhMKC3N0b3JlZF9qc29uGAcgASgJIoUCChJVc2VyTm90aWNlU2V0dGluZ3MSNQoFa2luZHMYASADKAsyJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEjkKBmRyYWZ0cxgCIAEoCzIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3MSPwoJaW5jaWRlbnRzGAMgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncxI8Cgdqb3VybmFsGAQgASgLMisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySm91cm5hbFNldHRpbmdzIjgKE1VzZXJKb3VybmFsU2V0dGluZ3MSDAoEZGF5cxgBIAEoBRITCgtzdG9yZWRfanNvbhgCIAEoCSIoChhVc2VyTm90aWNlU2FtcGxlc1JlcXVlc3QSDAoEbGFuZxgBIAEoCSI8ChBVc2VyTm90aWNlU2FtcGxlEgwKBGtpbmQYASABKAkSDAoEdGV4dBgCIAEoCRIMCgRsYW5nGAMgASgJIk4KEVVzZXJOb3RpY2VTYW1wbGVzEjkKB3NhbXBsZXMYASADKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTYW1wbGUiIQoRVXNlck5vdGljZUtpbmRSZWYSDAoEa2luZBgBIAEoCSK+AQoYU2V0VXNlck5vdGljZUtpbmRSZXF1ZXN0EgwKBGtpbmQYASABKAkSDAoEbW9kZRgCIAEoCRIRCgRsb3VkGAMgASgISACIAQESEAoIY2hhbm5lbHMYBCABKAUSDAoEZGF5cxgFIAMoBRIPCgdwZXJjZW50GAYgASgFEhgKC2RldmljZV9uYW1lGAcgASgISAGIAQESDwoHcGVyX2RheRgIIAEoBUIHCgVfbG91ZEIOCgxfZGV2aWNlX25hbWUiNwoTVXNlck5vdGljZU92ZXJyaWRlcxILCgNvZmYYASADKAkSEwoLc3RvcmVkX2pzb24YAiABKAkiOQoXU2V0VXNlck5vdGljZU9mZlJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVraW5kcxgCIAMoCSJYChZMaXN0VXNlck5vdGljZXNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDgoGZmlsdGVyGAIgASgJEg0KBWxpbWl0GAMgASgFEg4KBmN1cnNvchgEIAEoCSLrAQoPVXNlck5vdGljZUVudHJ5EgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEa2luZBgDIAEoCRIYCgxjcmVhdGVkX3VuaXgYBCABKANCAjACEhUKCWRvbmVfdW5peBgFIAEoA0ICMAISDgoGcmVzdWx0GAYgASgJEhAKCGFwcHJvdmFsGAcgASgJEhAKCGNoYW5uZWxzGAggASgFEgwKBGxvdWQYCSABKAgSFQoNdGVsZWdyYW1fc2VudBgKIAEoBRIRCglhcHBfdGFrZW4YCyABKAUSEAoIYXR0ZW1wdHMYDCABKAUiaAoXTGlzdFVzZXJOb3RpY2VzUmVzcG9uc2USOAoHbm90aWNlcxgBIAMoCzInLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUVudHJ5EhMKC25leHRfY3Vyc29yGAIgASgJImwKHExpc3RVc2VyTm90aWNlSGlzdG9yeVJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIOCgZmaWx0ZXIYAiABKAkSDQoFbGltaXQYAyABKAUSDgoGY3Vyc29yGAQgASgJEgwKBGxhbmcYBSABKAkioQEKFVVzZXJOb3RpY2VIaXN0b3J5SXRlbRI3CgZub3RpY2UYASABKAsyJy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VFbnRyeRIMCgR0ZXh0GAIgASgJEg0KBW5vZGVzGAMgAygJEhkKDXJlc3RvcmVkX3VuaXgYBCABKANCAjACEhcKD3dhbnRlZF9jaGFubmVscxgFIAEoBSKJAQodTGlzdFVzZXJOb3RpY2VIaXN0b3J5UmVzcG9uc2USPAoFaXRlbXMYASADKAsyLS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VIaXN0b3J5SXRlbRITCgtuZXh0X2N1cnNvchgCIAEoCRIVCg1ub3RfZGVsaXZlcmVkGAMgASgFInwKEFVzZXJOb3RpY2VDaGFuZ2USPwoFcGF0Y2gYASABKAsyMC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VLaW5kUmVxdWVzdBISCgp0b19kZWZhdWx0GAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIksKFlVzZXJOb3RpY2VQZXJzb25DaGFuZ2USDwoHdXNlcl9pZBgBIAEoCRILCgNvZmYYAiADKAkSEwoLc3RvcmVkX2pzb24YAyABKAkiaAoXVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USOAoFdmFsdWUYASABKAsyKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJEcmFmdFNldHRpbmdzEhMKC3N0b3JlZF9qc29uGAIgASgJIm4KGlVzZXJJbmNpZGVudFNldHRpbmdzQ2hhbmdlEjsKBXZhbHVlGAEgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncxITCgtzdG9yZWRfanNvbhgCIAEoCSLkAgodQXBwbHlVc2VyTm90aWNlQ2hhbmdlc1JlcXVlc3QSNwoFa2luZHMYASADKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VDaGFuZ2USPgoGcGVyc29uGAIgASgLMi4ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlUGVyc29uQ2hhbmdlEj8KBmRyYWZ0cxgDIAEoCzIvLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USRQoJaW5jaWRlbnRzGAQgASgLMjIubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5nc0NoYW5nZRJCCgdqb3VybmFsGAUgASgLMjEubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySm91cm5hbFNldHRpbmdzQ2hhbmdlImwKGVVzZXJKb3VybmFsU2V0dGluZ3NDaGFuZ2USOgoFdmFsdWUYASABKAsyKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJKb3VybmFsU2V0dGluZ3MSEwoLc3RvcmVkX2pzb24YAiABKAkylxAKEVVzZXJOb3RpZnlTZXJ2aWNlEkwKCkdldFVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Gh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyQm90EksKC1Rlc3RVc2VyQm90Eh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSYwoKU2V0VXNlckJvdBIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlckJvdFJlcXVlc3QaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJCb3RSZXNwb25zZRJZCgxDbGVhclVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5GioubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyQm90UmVzcG9uc2USYgoVQmVnaW5Vc2VyVGVsZWdyYW1MaW5rEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyVGVsZWdyYW1MaW5rElgKFkNhbmNlbFVzZXJUZWxlZ3JhbUxpbmsSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Em8KFUxpc3RVc2VyVGVsZWdyYW1DaGF0cxIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclJlZho1Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJUZWxlZ3JhbUNoYXRzUmVzcG9uc2USWAoWVW5saW5rVXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdE11dGVkEisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TXV0ZWRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJWChRUZXN0VXNlclRlbGVncmFtQ2hhdBIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQ2hhdFJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSZgoYU2V0VXNlclRlbGVncmFtQ2hhdExpbWl0EisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRDaGF0TGltaXRSZXF1ZXN0Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJiChVHZXRVc2VyTm90aWNlU2V0dGluZ3MSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5GioubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlU2V0dGluZ3MSdAoVTGlzdFVzZXJOb3RpY2VTYW1wbGVzEjAubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlU2FtcGxlc1JlcXVlc3QaKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTYW1wbGVzEm0KEVNldFVzZXJOb3RpY2VLaW5kEjAubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyTm90aWNlS2luZFJlcXVlc3QaJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEmgKE1Jlc2V0VXNlck5vdGljZUtpbmQSKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kUmVmGiYubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlS2luZBJmChZHZXRVc2VyTm90aWNlT3ZlcnJpZGVzEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlT3ZlcnJpZGVzEnAKEFNldFVzZXJOb3RpY2VPZmYSLy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VPZmZSZXF1ZXN0GisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlT3ZlcnJpZGVzEnIKD0xpc3RVc2VyTm90aWNlcxIuLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJOb3RpY2VzUmVxdWVzdBovLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJOb3RpY2VzUmVzcG9uc2UShAEKFUxpc3RVc2VyTm90aWNlSGlzdG9yeRI0Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJOb3RpY2VIaXN0b3J5UmVxdWVzdBo1Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuTGlzdFVzZXJOb3RpY2VIaXN0b3J5UmVzcG9uc2USbgoWQXBwbHlVc2VyTm90aWNlQ2hhbmdlcxI1Lm1pc3RnYXRlLnVzZXJub3RpZnkudjEuQXBwbHlVc2VyTm90aWNlQ2hhbmdlc1JlcXVlc3QaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Qu0BChpjb20ubWlzdGdhdGUudXNlcm5vdGlmeS52MUIPVXNlcm5vdGlmeVByb3RvUAFaRGdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL3VzZXJub3RpZnkvdjE7dXNlcm5vdGlmeXYxogIDTVVYqgIWTWlzdGdhdGUuVXNlcm5vdGlmeS5WMcoCFk1pc3RnYXRlXFVzZXJub3RpZnlcVjHiAiJNaXN0Z2F0ZVxVc2Vybm90aWZ5XFYxXEdQQk1ldGFkYXRh6gIYTWlzdGdhdGU6OlVzZXJub3RpZnk6OlYxYgZwcm90bzM");
+  fileDesc("CidtaXN0Z2F0ZS91c2Vybm90aWZ5L3YxL3VzZXJub3RpZnkucHJvdG8SFm1pc3RnYXRlLnVzZXJub3RpZnkudjEiBwoFRW1wdHkiiQIKB1VzZXJCb3QSEgoKY29uZmlndXJlZBgBIAEoCBIQCgh1c2VybmFtZRgCIAEoCRINCgVzdGF0ZRgDIAEoCRIaCg5sYXN0X3NlbnRfdW5peBgEIAEoA0ICMAISFQoNbGlua2VkX3Blb3BsZRgFIAEoBRIUCgxsaW5rZWRfY2hhdHMYBiABKAUSEgoKY2hhdF9saW1pdBgHIAEoBRIaChJjaGF0X2xpbWl0X2RlZmF1bHQYCCABKAUSGAoMbGFzdF9va191bml4GAkgASgDQgIwAhI2CgR3ZWVrGAogASgLMigubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlQ291bnRzIlEKEFVzZXJOb3RpY2VDb3VudHMSDAoEc2VudBgBIAEoBRIOCgZmYWlsZWQYAiABKAUSDwoHYmxvY2tlZBgDIAEoBRIOCgZxdWV1ZWQYBCABKAUiIgoRU2V0VXNlckJvdFJlcXVlc3QSDQoFdG9rZW4YASABKAkiWQoSU2V0VXNlckJvdFJlc3BvbnNlEiwKA2JvdBgBIAEoCzIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJvdBIVCg1kcm9wcGVkX2NoYXRzGAIgASgFIhoKB1VzZXJSZWYSDwoHdXNlcl9pZBgBIAEoCSI/ChBVc2VyVGVsZWdyYW1MaW5rEhEKCWRlZXBfbGluaxgBIAEoCRIYCgxleHBpcmVzX3VuaXgYAiABKANCAjACInAKEFVzZXJUZWxlZ3JhbUNoYXQSCgoCaWQYASABKAkSDAoEbGFuZxgCIAEoCRINCgVtdXRlZBgDIAEoCBIXCgtsaW5rZWRfdW5peBgEIAEoA0ICMAISGgoObGFzdF9zZW50X3VuaXgYBSABKANCAjACIsMBCh1MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRI3CgVjaGF0cxgBIAMoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclRlbGVncmFtQ2hhdBIgChRwZW5kaW5nX2V4cGlyZXNfdW5peBgCIAEoA0ICMAISEgoKY2hhdF9saW1pdBgDIAEoBRIbChNjaGF0X2xpbWl0X292ZXJyaWRlGAQgASgFEhYKDmJvdF9jb25maWd1cmVkGAUgASgIIisKB0NoYXRSZWYSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJIkYKE1NldENoYXRNdXRlZFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIPCgdjaGF0X2lkGAIgASgJEg0KBW11dGVkGAMgASgIIjUKE1NldENoYXRMaW1pdFJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVsaW1pdBgCIAEoBSKFAQoQVXNlck5vdGljZVZhbHVlcxIMCgRtb2RlGAEgASgJEgwKBGxvdWQYAiABKAgSEAoIY2hhbm5lbHMYAyABKAUSDAoEZGF5cxgEIAMoBRIPCgdwZXJjZW50GAUgASgFEhMKC2RldmljZV9uYW1lGAYgASgIEg8KB3Blcl9kYXkYByABKAUixwEKDlVzZXJOb3RpY2VLaW5kEgwKBGtpbmQYASABKAkSDQoFZ3JvdXAYAiABKAkSNwoFdmFsdWUYAyABKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VWYWx1ZXMSOQoHZGVmYXVsdBgEIAEoCzIoLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZVZhbHVlcxIPCgdjaGFuZ2VkGAUgASgIEhMKC3N0b3JlZF9qc29uGAYgASgJIkwKEVVzZXJEcmFmdFNldHRpbmdzEg8KB3R0bF9taW4YASABKAUSEQoJYXV0b19zZW5kGAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIpwBChRVc2VySW5jaWRlbnRTZXR0aW5ncxIWCg5vcGVuX2FmdGVyX21pbhgBIAEoBRITCgtyZWNvdmVyX21pbhgCIAEoBRIUCgxjb29sZG93bl9taW4YAyABKAUSEAoIdGVtcGxhdGUYBCABKAUSCwoDb3duGAUgASgJEg0KBXNjb3BlGAYgASgJEhMKC3N0b3JlZF9qc29uGAcgASgJIscCChJVc2VyTm90aWNlU2V0dGluZ3MSNQoFa2luZHMYASADKAsyJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEjkKBmRyYWZ0cxgCIAEoCzIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3MSPwoJaW5jaWRlbnRzGAMgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncxI8Cgdqb3VybmFsGAQgASgLMisubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySm91cm5hbFNldHRpbmdzEkAKCWJyb2FkY2FzdBgFIAEoCzItLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJyb2FkY2FzdFNldHRpbmdzIjgKE1VzZXJKb3VybmFsU2V0dGluZ3MSDAoEZGF5cxgBIAEoBRITCgtzdG9yZWRfanNvbhgCIAEoCSIoChhVc2VyTm90aWNlU2FtcGxlc1JlcXVlc3QSDAoEbGFuZxgBIAEoCSI8ChBVc2VyTm90aWNlU2FtcGxlEgwKBGtpbmQYASABKAkSDAoEdGV4dBgCIAEoCRIMCgRsYW5nGAMgASgJIk4KEVVzZXJOb3RpY2VTYW1wbGVzEjkKB3NhbXBsZXMYASADKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTYW1wbGUiIQoRVXNlck5vdGljZUtpbmRSZWYSDAoEa2luZBgBIAEoCSK+AQoYU2V0VXNlck5vdGljZUtpbmRSZXF1ZXN0EgwKBGtpbmQYASABKAkSDAoEbW9kZRgCIAEoCRIRCgRsb3VkGAMgASgISACIAQESEAoIY2hhbm5lbHMYBCABKAUSDAoEZGF5cxgFIAMoBRIPCgdwZXJjZW50GAYgASgFEhgKC2RldmljZV9uYW1lGAcgASgISAGIAQESDwoHcGVyX2RheRgIIAEoBUIHCgVfbG91ZEIOCgxfZGV2aWNlX25hbWUiNwoTVXNlck5vdGljZU92ZXJyaWRlcxILCgNvZmYYASADKAkSEwoLc3RvcmVkX2pzb24YAiABKAkiOQoXU2V0VXNlck5vdGljZU9mZlJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRINCgVraW5kcxgCIAMoCSJYChZMaXN0VXNlck5vdGljZXNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkSDgoGZmlsdGVyGAIgASgJEg0KBWxpbWl0GAMgASgFEg4KBmN1cnNvchgEIAEoCSLrAQoPVXNlck5vdGljZUVudHJ5EgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEa2luZBgDIAEoCRIYCgxjcmVhdGVkX3VuaXgYBCABKANCAjACEhUKCWRvbmVfdW5peBgFIAEoA0ICMAISDgoGcmVzdWx0GAYgASgJEhAKCGFwcHJvdmFsGAcgASgJEhAKCGNoYW5uZWxzGAggASgFEgwKBGxvdWQYCSABKAgSFQoNdGVsZWdyYW1fc2VudBgKIAEoBRIRCglhcHBfdGFrZW4YCyABKAUSEAoIYXR0ZW1wdHMYDCABKAUiaAoXTGlzdFVzZXJOb3RpY2VzUmVzcG9uc2USOAoHbm90aWNlcxgBIAMoCzInLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUVudHJ5EhMKC25leHRfY3Vyc29yGAIgASgJImwKHExpc3RVc2VyTm90aWNlSGlzdG9yeVJlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCRIOCgZmaWx0ZXIYAiABKAkSDQoFbGltaXQYAyABKAUSDgoGY3Vyc29yGAQgASgJEgwKBGxhbmcYBSABKAkioQEKFVVzZXJOb3RpY2VIaXN0b3J5SXRlbRI3CgZub3RpY2UYASABKAsyJy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VFbnRyeRIMCgR0ZXh0GAIgASgJEg0KBW5vZGVzGAMgAygJEhkKDXJlc3RvcmVkX3VuaXgYBCABKANCAjACEhcKD3dhbnRlZF9jaGFubmVscxgFIAEoBSKJAQodTGlzdFVzZXJOb3RpY2VIaXN0b3J5UmVzcG9uc2USPAoFaXRlbXMYASADKAsyLS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VIaXN0b3J5SXRlbRITCgtuZXh0X2N1cnNvchgCIAEoCRIVCg1ub3RfZGVsaXZlcmVkGAMgASgFInwKEFVzZXJOb3RpY2VDaGFuZ2USPwoFcGF0Y2gYASABKAsyMC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VLaW5kUmVxdWVzdBISCgp0b19kZWZhdWx0GAIgASgIEhMKC3N0b3JlZF9qc29uGAMgASgJIksKFlVzZXJOb3RpY2VQZXJzb25DaGFuZ2USDwoHdXNlcl9pZBgBIAEoCRILCgNvZmYYAiADKAkSEwoLc3RvcmVkX2pzb24YAyABKAkiaAoXVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USOAoFdmFsdWUYASABKAsyKS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJEcmFmdFNldHRpbmdzEhMKC3N0b3JlZF9qc29uGAIgASgJIm4KGlVzZXJJbmNpZGVudFNldHRpbmdzQ2hhbmdlEjsKBXZhbHVlGAEgASgLMiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5ncxITCgtzdG9yZWRfanNvbhgCIAEoCSKsAwodQXBwbHlVc2VyTm90aWNlQ2hhbmdlc1JlcXVlc3QSNwoFa2luZHMYASADKAsyKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VDaGFuZ2USPgoGcGVyc29uGAIgASgLMi4ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyTm90aWNlUGVyc29uQ2hhbmdlEj8KBmRyYWZ0cxgDIAEoCzIvLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckRyYWZ0U2V0dGluZ3NDaGFuZ2USRQoJaW5jaWRlbnRzGAQgASgLMjIubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySW5jaWRlbnRTZXR0aW5nc0NoYW5nZRJCCgdqb3VybmFsGAUgASgLMjEubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VySm91cm5hbFNldHRpbmdzQ2hhbmdlEkYKCWJyb2FkY2FzdBgGIAEoCzIzLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJyb2FkY2FzdFNldHRpbmdzQ2hhbmdlImwKGVVzZXJKb3VybmFsU2V0dGluZ3NDaGFuZ2USOgoFdmFsdWUYASABKAsyKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJKb3VybmFsU2V0dGluZ3MSEwoLc3RvcmVkX2pzb24YAiABKAkicAobVXNlckJyb2FkY2FzdFNldHRpbmdzQ2hhbmdlEjwKBXZhbHVlGAEgASgLMi0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyQnJvYWRjYXN0U2V0dGluZ3MSEwoLc3RvcmVkX2pzb24YAiABKAkiPQoVVXNlckJyb2FkY2FzdFNldHRpbmdzEg8KB2dhcF9taW4YASABKAUSEwoLc3RvcmVkX2pzb24YAiABKAkiYwoUVXNlckJyb2FkY2FzdFJlcXVlc3QSDAoEdGV4dBgBIAEoCRIQCghhdWRpZW5jZRgCIAEoCRILCgNpZHMYAyADKAkSEAoIY2hhbm5lbHMYBCABKAUSDAoEbG91ZBgFIAEoCCKJAQoSVXNlckJyb2FkY2FzdFJlYWNoEg0KBXJlYWNoGAEgASgFEhIKCm5vX2NoYW5uZWwYAiABKAUSCgoCdGcYAyABKAUSCwoDYXBwGAQgASgFEhgKEHZhbGlkYXRpb25fZXJyb3IYBSABKAkSHQoRbmV4dF9hbGxvd2VkX3VuaXgYBiABKANCAjACIlUKGVNlbmRVc2VyQnJvYWRjYXN0UmVzcG9uc2USCgoCaWQYASABKAkSDQoFcmVhY2gYAiABKAUSHQoRbmV4dF9hbGxvd2VkX3VuaXgYAyABKANCAjACIiUKF0dldFVzZXJCcm9hZGNhc3RSZXF1ZXN0EgoKAmlkGAEgASgJIvEBChRVc2VyQnJvYWRjYXN0U3VtbWFyeRIKCgJpZBgBIAEoCRIPCgdwZW5kaW5nGAIgASgFEgwKBHNlbnQYAyABKAUSDwoHYmxvY2tlZBgEIAEoBRIPCgdkcm9wcGVkGAUgASgFEhEKCWFwcF90YWtlbhgGIAEoBRIdChFuZXh0X2FsbG93ZWRfdW5peBgHIAEoA0ICMAISFQoJc2VudF91bml4GAggASgDQgIwAhIMCgR0ZXh0GAkgASgJEg4KBnBlb3BsZRgKIAEoBRIRCgl0Z19wZW9wbGUYCyABKAUSEgoKYXBwX3Blb3BsZRgMIAEoBTLwEgoRVXNlck5vdGlmeVNlcnZpY2USTAoKR2V0VXNlckJvdBIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJCb3QSSwoLVGVzdFVzZXJCb3QSHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5Gh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJjCgpTZXRVc2VyQm90EikubWlzdGdhdGUudXNlcm5vdGlmeS52MS5TZXRVc2VyQm90UmVxdWVzdBoqLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlckJvdFJlc3BvbnNlElkKDENsZWFyVXNlckJvdBIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJCb3RSZXNwb25zZRJiChVCZWdpblVzZXJUZWxlZ3JhbUxpbmsSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaKC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJUZWxlZ3JhbUxpbmsSWAoWQ2FuY2VsVXNlclRlbGVncmFtTGluaxIfLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlclJlZhodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSbwoVTGlzdFVzZXJUZWxlZ3JhbUNoYXRzEh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyUmVmGjUubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlclRlbGVncmFtQ2hhdHNSZXNwb25zZRJYChZVbmxpbmtVc2VyVGVsZWdyYW1DaGF0Eh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5DaGF0UmVmGh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJmChhTZXRVc2VyVGVsZWdyYW1DaGF0TXV0ZWQSKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldENoYXRNdXRlZFJlcXVlc3QaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5ElYKFFRlc3RVc2VyVGVsZWdyYW1DaGF0Eh8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5DaGF0UmVmGh0ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5FbXB0eRJmChhTZXRVc2VyVGVsZWdyYW1DaGF0TGltaXQSKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldENoYXRMaW1pdFJlcXVlc3QaHS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLkVtcHR5EmIKFUdldFVzZXJOb3RpY2VTZXR0aW5ncxIdLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkaKi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTZXR0aW5ncxJ0ChVMaXN0VXNlck5vdGljZVNhbXBsZXMSMC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VTYW1wbGVzUmVxdWVzdBopLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZVNhbXBsZXMSbQoRU2V0VXNlck5vdGljZUtpbmQSMC5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlNldFVzZXJOb3RpY2VLaW5kUmVxdWVzdBomLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUtpbmQSaAoTUmVzZXRVc2VyTm90aWNlS2luZBIpLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlck5vdGljZUtpbmRSZWYaJi5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VLaW5kEmYKFkdldFVzZXJOb3RpY2VPdmVycmlkZXMSHy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJSZWYaKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VPdmVycmlkZXMScAoQU2V0VXNlck5vdGljZU9mZhIvLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2V0VXNlck5vdGljZU9mZlJlcXVlc3QaKy5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxLlVzZXJOb3RpY2VPdmVycmlkZXMScgoPTGlzdFVzZXJOb3RpY2VzEi4ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlck5vdGljZXNSZXF1ZXN0Gi8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlck5vdGljZXNSZXNwb25zZRKEAQoVTGlzdFVzZXJOb3RpY2VIaXN0b3J5EjQubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlck5vdGljZUhpc3RvcnlSZXF1ZXN0GjUubWlzdGdhdGUudXNlcm5vdGlmeS52MS5MaXN0VXNlck5vdGljZUhpc3RvcnlSZXNwb25zZRJuChZBcHBseVVzZXJOb3RpY2VDaGFuZ2VzEjUubWlzdGdhdGUudXNlcm5vdGlmeS52MS5BcHBseVVzZXJOb3RpY2VDaGFuZ2VzUmVxdWVzdBodLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuRW1wdHkSbgoSQ2hlY2tVc2VyQnJvYWRjYXN0EiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyQnJvYWRjYXN0UmVxdWVzdBoqLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJyb2FkY2FzdFJlYWNoEnQKEVNlbmRVc2VyQnJvYWRjYXN0EiwubWlzdGdhdGUudXNlcm5vdGlmeS52MS5Vc2VyQnJvYWRjYXN0UmVxdWVzdBoxLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuU2VuZFVzZXJCcm9hZGNhc3RSZXNwb25zZRJxChBHZXRVc2VyQnJvYWRjYXN0Ei8ubWlzdGdhdGUudXNlcm5vdGlmeS52MS5HZXRVc2VyQnJvYWRjYXN0UmVxdWVzdBosLm1pc3RnYXRlLnVzZXJub3RpZnkudjEuVXNlckJyb2FkY2FzdFN1bW1hcnlC7QEKGmNvbS5taXN0Z2F0ZS51c2Vybm90aWZ5LnYxQg9Vc2Vybm90aWZ5UHJvdG9QAVpEZ2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvdXNlcm5vdGlmeS92MTt1c2Vybm90aWZ5djGiAgNNVViqAhZNaXN0Z2F0ZS5Vc2Vybm90aWZ5LlYxygIWTWlzdGdhdGVcVXNlcm5vdGlmeVxWMeICIk1pc3RnYXRlXFVzZXJub3RpZnlcVjFcR1BCTWV0YWRhdGHqAhhNaXN0Z2F0ZTo6VXNlcm5vdGlmeTo6VjFiBnByb3RvMw");
 
 /**
  * @generated from message mistgate.usernotify.v1.Empty
@@ -586,6 +586,11 @@ export type UserNoticeSettings = Message<"mistgate.usernotify.v1.UserNoticeSetti
    * @generated from field: mistgate.usernotify.v1.UserJournalSettings journal = 4;
    */
   journal?: UserJournalSettings | undefined;
+
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserBroadcastSettings broadcast = 5;
+   */
+  broadcast?: UserBroadcastSettings | undefined;
 };
 
 /**
@@ -1211,6 +1216,11 @@ export type ApplyUserNoticeChangesRequest = Message<"mistgate.usernotify.v1.Appl
    * @generated from field: mistgate.usernotify.v1.UserJournalSettingsChange journal = 5;
    */
   journal?: UserJournalSettingsChange | undefined;
+
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserBroadcastSettingsChange broadcast = 6;
+   */
+  broadcast?: UserBroadcastSettingsChange | undefined;
 };
 
 /**
@@ -1243,32 +1253,317 @@ export const UserJournalSettingsChangeSchema: GenMessage<UserJournalSettingsChan
   messageDesc(file_mistgate_usernotify_v1_usernotify, 36);
 
 /**
+ * @generated from message mistgate.usernotify.v1.UserBroadcastSettingsChange
+ */
+export type UserBroadcastSettingsChange = Message<"mistgate.usernotify.v1.UserBroadcastSettingsChange"> & {
+  /**
+   * @generated from field: mistgate.usernotify.v1.UserBroadcastSettings value = 1;
+   */
+  value?: UserBroadcastSettings | undefined;
+
+  /**
+   * @generated from field: string stored_json = 2;
+   */
+  storedJson: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserBroadcastSettingsChange.
+ * Use `create(UserBroadcastSettingsChangeSchema)` to create a new message.
+ */
+export const UserBroadcastSettingsChangeSchema: GenMessage<UserBroadcastSettingsChange> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 37);
+
+/**
+ * How often the owner may broadcast: at least gap_min minutes between two broadcasts (0 to 1440; the default of the panel is 10).
+ *
+ * @generated from message mistgate.usernotify.v1.UserBroadcastSettings
+ */
+export type UserBroadcastSettings = Message<"mistgate.usernotify.v1.UserBroadcastSettings"> & {
+  /**
+   * @generated from field: int32 gap_min = 1;
+   */
+  gapMin: number;
+
+  /**
+   * The stored JSON of the setting as read ("" = the default), checked by the change that follows from this read.
+   *
+   * @generated from field: string stored_json = 2;
+   */
+  storedJson: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserBroadcastSettings.
+ * Use `create(UserBroadcastSettingsSchema)` to create a new message.
+ */
+export const UserBroadcastSettingsSchema: GenMessage<UserBroadcastSettings> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 38);
+
+/**
+ * What a broadcast is and to whom. The same message checks and sends, so what was checked is what goes.
+ *
+ * @generated from message mistgate.usernotify.v1.UserBroadcastRequest
+ */
+export type UserBroadcastRequest = Message<"mistgate.usernotify.v1.UserBroadcastRequest"> & {
+  /**
+   * 1 to 1000 characters after trimming. Sent as written. With Telegram among the channels it holds no link
+   * (http://, https://, www., t.me/, tg://).
+   *
+   * @generated from field: string text = 1;
+   */
+  text: string;
+
+  /**
+   * "all" (everybody with a channel, but the people the owner disabled), "group" (the people of the groups in ids, their extra
+   * groups included) or "users" (the people in ids).
+   *
+   * @generated from field: string audience = 2;
+   */
+  audience: string;
+
+  /**
+   * Group ids for "group", user ids for "users" (at most 5000); none for "all".
+   *
+   * @generated from field: repeated string ids = 3;
+   */
+  ids: string[];
+
+  /**
+   * The channels to use, a bit mask: 1 = Telegram, 2 = the app; 0 = both. A person gets the ones asked for that they have.
+   *
+   * @generated from field: int32 channels = 4;
+   */
+  channels: number;
+
+  /**
+   * true sends with a sound; the default is silent.
+   *
+   * @generated from field: bool loud = 5;
+   */
+  loud: boolean;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserBroadcastRequest.
+ * Use `create(UserBroadcastRequestSchema)` to create a new message.
+ */
+export const UserBroadcastRequestSchema: GenMessage<UserBroadcastRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 39);
+
+/**
+ * Who a broadcast would reach, and what stands in its way. Only numbers, never a person.
+ *
+ * @generated from message mistgate.usernotify.v1.UserBroadcastReach
+ */
+export type UserBroadcastReach = Message<"mistgate.usernotify.v1.UserBroadcastReach"> & {
+  /**
+   * People at least one asked-for channel reaches. These are the people a send writes a notice for.
+   *
+   * @generated from field: int32 reach = 1;
+   */
+  reach: number;
+
+  /**
+   * People of the audience that no asked-for channel reaches (no unmuted chat, no device with the notifications on).
+   *
+   * @generated from field: int32 no_channel = 2;
+   */
+  noChannel: number;
+
+  /**
+   * Of reach: those reached by Telegram, and by the app (a person may be in both).
+   *
+   * @generated from field: int32 tg = 3;
+   */
+  tg: number;
+
+  /**
+   * @generated from field: int32 app = 4;
+   */
+  app: number;
+
+  /**
+   * "" = nothing in the way. Else empty, too_long, link, audience_invalid, nobody (reach 0) or too_soon (the pause is not over).
+   *
+   * @generated from field: string validation_error = 5;
+   */
+  validationError: string;
+
+  /**
+   * When the next broadcast is allowed; 0 = now.
+   *
+   * @generated from field: int64 next_allowed_unix = 6 [jstype = JS_NUMBER];
+   */
+  nextAllowedUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserBroadcastReach.
+ * Use `create(UserBroadcastReachSchema)` to create a new message.
+ */
+export const UserBroadcastReachSchema: GenMessage<UserBroadcastReach> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 40);
+
+/**
+ * @generated from message mistgate.usernotify.v1.SendUserBroadcastResponse
+ */
+export type SendUserBroadcastResponse = Message<"mistgate.usernotify.v1.SendUserBroadcastResponse"> & {
+  /**
+   * The id to follow it by (GetUserBroadcast).
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * People it was written for.
+   *
+   * @generated from field: int32 reach = 2;
+   */
+  reach: number;
+
+  /**
+   * @generated from field: int64 next_allowed_unix = 3 [jstype = JS_NUMBER];
+   */
+  nextAllowedUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.SendUserBroadcastResponse.
+ * Use `create(SendUserBroadcastResponseSchema)` to create a new message.
+ */
+export const SendUserBroadcastResponseSchema: GenMessage<SendUserBroadcastResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 41);
+
+/**
+ * @generated from message mistgate.usernotify.v1.GetUserBroadcastRequest
+ */
+export type GetUserBroadcastRequest = Message<"mistgate.usernotify.v1.GetUserBroadcastRequest"> & {
+  /**
+   * "" = the last one.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.GetUserBroadcastRequest.
+ * Use `create(GetUserBroadcastRequestSchema)` to create a new message.
+ */
+export const GetUserBroadcastRequestSchema: GenMessage<GetUserBroadcastRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 42);
+
+/**
+ * How a broadcast fares. Telegram numbers count the people it was meant to reach by Telegram: pending (not done), sent, blocked
+ * (no chat left: the person blocked the bot) and dropped (Telegram refused, or gave up after the retries). The app has no
+ * delivery to follow: app_taken is the people with at least one device that pulled it.
+ *
+ * @generated from message mistgate.usernotify.v1.UserBroadcastSummary
+ */
+export type UserBroadcastSummary = Message<"mistgate.usernotify.v1.UserBroadcastSummary"> & {
+  /**
+   * "" and zeros when there was no broadcast yet.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: int32 pending = 2;
+   */
+  pending: number;
+
+  /**
+   * @generated from field: int32 sent = 3;
+   */
+  sent: number;
+
+  /**
+   * @generated from field: int32 blocked = 4;
+   */
+  blocked: number;
+
+  /**
+   * @generated from field: int32 dropped = 5;
+   */
+  dropped: number;
+
+  /**
+   * @generated from field: int32 app_taken = 6;
+   */
+  appTaken: number;
+
+  /**
+   * When the next broadcast is allowed; 0 = now.
+   *
+   * @generated from field: int64 next_allowed_unix = 7 [jstype = JS_NUMBER];
+   */
+  nextAllowedUnix: bigint;
+
+  /**
+   * @generated from field: int64 sent_unix = 8 [jstype = JS_NUMBER];
+   */
+  sentUnix: bigint;
+
+  /**
+   * @generated from field: string text = 9;
+   */
+  text: string;
+
+  /**
+   * People written for, of them by Telegram and by the app.
+   *
+   * @generated from field: int32 people = 10;
+   */
+  people: number;
+
+  /**
+   * @generated from field: int32 tg_people = 11;
+   */
+  tgPeople: number;
+
+  /**
+   * @generated from field: int32 app_people = 12;
+   */
+  appPeople: number;
+};
+
+/**
+ * Describes the message mistgate.usernotify.v1.UserBroadcastSummary.
+ * Use `create(UserBroadcastSummarySchema)` to create a new message.
+ */
+export const UserBroadcastSummarySchema: GenMessage<UserBroadcastSummary> = /*@__PURE__*/
+  messageDesc(file_mistgate_usernotify_v1_usernotify, 43);
+
+/**
  * The bot of the people: the second Telegram bot of the panel, through which the panel tells the people who use it about their
  * term, their traffic and failures. Conventions: admin/v1/common.proto.
- * 
+ *
  * A separate package on purpose: only the admin API and the VPS panel serve this service (internal/panel/telegram/usernotifyrpc,
  * plugged in through app.Config.UserNotifyAPI), and every other Worker would otherwise carry its generated code and descriptors
  * for nothing (scripts/check-edge-sizes.sh). Its procedures are named by path in internal/panel/auth/policy_usernotify.go.
  * The messages are shared on purpose too: each message type costs code in the Workers that link them.
- * 
+ *
  * THE BOT. The owner makes a bot of its own with @BotFather (never the one of the alerts) and pastes its token here. The token
  * is sealed in the panel vault and never comes back. A new or cleared bot drops every chat. LINKING. The owner or a helper hands
  * out a one-time link for a person (a code of 128 bits, kept as a hash, 15 minutes, one per person); the person sends
  * "/start <code>" to the bot. Chat ids never leave the panel: a chat is named by its row id.
- * 
+ *
  * KINDS. Each kind of notice (expiry_soon, quota_warn ...) has a mode (off, ask, auto), a sound, the channels (a bit mask: 1 =
  * Telegram, 2 = the app) and, for three kinds, a parameter: days (expiry_soon), percent (quota_warn), device_name (device_removed).
  * The rows of the table of the settings are in four groups (term_traffic 5, access_devices 5, failures 2, violations 1); the owner's
  * broadcast is not a kind of the table. A setting that was never touched is the default of the code. A person may have kinds
  * switched off for them alone (GetUserNoticeOverrides). The journal (ListUserNotices) holds what the panel decided to tell people
  * in the retention period: never a chat id, the text or the parameters of a notice.
- * 
+ *
  * WHO MAY CALL WHAT. SetUserBot, ClearUserBot and SetUserTelegramChatLimit are OWNER-ONLY (the first two need a step-up); the
  * links and the chats of a person are the owner's and a helper's; reading is for every admin. None of those is open to API tokens
  * or MCP. The settings of the kinds and the person's switched-off kinds are read by every admin (and by every API token, MCP
  * included: nothing in them is a secret) and changed by the owner only: a token changes them only inside a plan the owner
  * approved (the MCP tools user_notify_settings_set_plan / _apply).
- * 
+ *
  * ERRORS. FAILED_PRECONDITION: "user_bot_not_configured", "user_bot_same_as_owner" (the token is the owner's own bot),
  * "telegram_unauthorized" (Telegram refused the token). INVALID_ARGUMENT: "token_invalid", "user_id_required",
  * "limit_out_of_range". NOT_FOUND: "user_not_found", "chat_not_found". RESOURCE_EXHAUSTED: "user_chat_limit". UNAVAILABLE:
@@ -1485,6 +1780,40 @@ export const UserNotifyService: GenService<{
     methodKind: "unary";
     input: typeof ApplyUserNoticeChangesRequestSchema;
     output: typeof EmptySchema;
+  },
+  /**
+   * THE BROADCAST. Counts the people a broadcast would reach, per channel, and says what is in the way: only numbers. Every admin
+   * and every API token.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.CheckUserBroadcast
+   */
+  checkUserBroadcast: {
+    methodKind: "unary";
+    input: typeof UserBroadcastRequestSchema;
+    output: typeof UserBroadcastReachSchema;
+  },
+  /**
+   * Writes one notice for each person reached, in one batch, and starts the pause. Owner only; a token only inside the plan of
+   * user_broadcast that the owner approved. INVALID_ARGUMENT: "empty", "too_long", "link", "audience_invalid".
+   * FAILED_PRECONDITION: "nobody" (nobody is reached; nothing was written), "too_soon" (the pause is not over; the time of the next
+   * one is next_allowed_unix of CheckUserBroadcast and GetUserBroadcast).
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.SendUserBroadcast
+   */
+  sendUserBroadcast: {
+    methodKind: "unary";
+    input: typeof UserBroadcastRequestSchema;
+    output: typeof SendUserBroadcastResponseSchema;
+  },
+  /**
+   * How a broadcast fares: by id, or the last one with an empty id. Every admin and every API token.
+   *
+   * @generated from rpc mistgate.usernotify.v1.UserNotifyService.GetUserBroadcast
+   */
+  getUserBroadcast: {
+    methodKind: "unary";
+    input: typeof GetUserBroadcastRequestSchema;
+    output: typeof UserBroadcastSummarySchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_mistgate_usernotify_v1_usernotify, 0);

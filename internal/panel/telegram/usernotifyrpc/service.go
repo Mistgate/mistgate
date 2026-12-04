@@ -23,7 +23,7 @@ import (
 
 // Handler is app.Config.UserNotifyAPI: the UserNotifyService over tg.
 func Handler(tg *telegram.Service) (string, http.Handler) {
-	return usernotifyv1connect.NewUserNotifyServiceHandler(rpc{tg}, connect.WithReadMaxBytes(16<<10))
+	return usernotifyv1connect.NewUserNotifyServiceHandler(rpc{tg}, connect.WithReadMaxBytes(256<<10))
 }
 
 type rpc struct{ tg *telegram.Service }
@@ -168,8 +168,10 @@ func noticeSettings(global map[string]string) *usernotifyv1.UserNoticeSettings {
 	d := store.ResolveUserDraftSettings(global)
 	i := store.ResolveUserIncidentSettings(global)
 	j := store.ResolveUserJournalSettings(global)
+	b := store.ResolveUserBroadcastSettings(global)
 	out := &usernotifyv1.UserNoticeSettings{
 		Journal:   &usernotifyv1.UserJournalSettings{Days: int32(j.Days), StoredJson: global[store.UserJournalSettingKey]},
+		Broadcast: &usernotifyv1.UserBroadcastSettings{GapMin: int32(b.GapMin), StoredJson: global[store.UserBroadcastSettingKey]},
 		Drafts:    &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTL / time.Minute), AutoSend: d.AutoSend, StoredJson: global[store.UserDraftsSettingKey]},
 		Incidents: &usernotifyv1.UserIncidentSettings{OpenAfterMin: int32(i.OpenAfter / time.Minute), RecoverMin: int32(i.Recover / time.Minute), CooldownMin: int32(i.Cooldown / time.Minute), Template: int32(i.Template), Own: i.Own, Scope: i.Scope, StoredJson: global[store.UserIncidentsSettingKey]},
 	}
@@ -317,5 +319,41 @@ func settingsChange(m *usernotifyv1.ApplyUserNoticeChangesRequest) (store.UserNo
 		}
 		out.Journal, out.JournalWas = &store.UserJournalSettings{Days: int(c.Value.Days)}, c.StoredJson
 	}
+	if c := m.Broadcast; c != nil {
+		if c.Value == nil {
+			return out, connect.NewError(connect.CodeInvalidArgument, errors.New("broadcast_required"))
+		}
+		out.Broadcast, out.BroadcastWas = &store.UserBroadcastSettings{GapMin: int(c.Value.GapMin)}, c.StoredJson
+	}
 	return out, nil
+}
+
+func broadcastRequest(m *usernotifyv1.UserBroadcastRequest) store.UserBroadcast {
+	return store.UserBroadcast{Text: m.Text, Audience: m.Audience, IDs: m.Ids, Channels: int(m.Channels), Loud: m.Loud}
+}
+
+func (r rpc) CheckUserBroadcast(ctx context.Context, req *connect.Request[usernotifyv1.UserBroadcastRequest]) (*connect.Response[usernotifyv1.UserBroadcastReach], error) {
+	c, err := r.tg.CheckUserBroadcast(ctx, broadcastRequest(req.Msg))
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.UserBroadcastReach{Reach: int32(c.Reach), NoChannel: int32(c.NoChannel), Tg: int32(c.Telegram), App: int32(c.App),
+		ValidationError: c.Problem, NextAllowedUnix: unix(c.Next)}), nil
+}
+
+func (r rpc) SendUserBroadcast(ctx context.Context, req *connect.Request[usernotifyv1.UserBroadcastRequest]) (*connect.Response[usernotifyv1.SendUserBroadcastResponse], error) {
+	id, reach, next, err := r.tg.SendUserBroadcast(ctx, broadcastRequest(req.Msg))
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.SendUserBroadcastResponse{Id: id, Reach: int32(reach), NextAllowedUnix: unix(next)}), nil
+}
+
+func (r rpc) GetUserBroadcast(ctx context.Context, req *connect.Request[usernotifyv1.GetUserBroadcastRequest]) (*connect.Response[usernotifyv1.UserBroadcastSummary], error) {
+	s, next, err := r.tg.UserBroadcastSummary(ctx, req.Msg.Id)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.UserBroadcastSummary{Id: s.ID, Pending: int32(s.Pending), Sent: int32(s.Sent), Blocked: int32(s.Blocked), Dropped: int32(s.Dropped),
+		AppTaken: int32(s.AppTaken), NextAllowedUnix: unix(next), SentUnix: unix(s.SentAt), Text: s.Text, People: int32(s.People), TgPeople: int32(s.TGPeople), AppPeople: int32(s.AppPeople)}), nil
 }

@@ -905,6 +905,7 @@ var toolTitles = map[string]localizedText{
 	"update_download_timeout":          {en: "Change the update download timeout", ru: "Изменить тайм-аут загрузки обновлений", zh: "更改更新下载超时"},
 	"retention":                        {en: "Change how long the panel keeps its data", ru: "Изменить сроки хранения данных панели", zh: "更改面板的数据保留时间"},
 	"user_notify_settings_set":         {en: "Change what the panel tells people", ru: "Изменить, о чём панель сообщает людям", zh: "更改面板向用户发送的通知"},
+	"user_broadcast":                   {en: "Send a message to people", ru: "Разослать сообщение людям", zh: "向用户群发消息"},
 	"node_rollback":                    {en: "Roll a node back", ru: "Откатить ноду", zh: "回滚节点"},
 	"node_install":                     {en: "Install a node over SSH", ru: "Установить ноду по SSH", zh: "通过 SSH 安装节点"},
 	"node_server_password_rotate":      {en: "Change a node’s SSH password", ru: "Сменить SSH-пароль ноды", zh: "更改节点的 SSH 密码"},

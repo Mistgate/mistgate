@@ -93,6 +93,15 @@ const (
 	// UserNotifyServiceApplyUserNoticeChangesProcedure is the fully-qualified name of the
 	// UserNotifyService's ApplyUserNoticeChanges RPC.
 	UserNotifyServiceApplyUserNoticeChangesProcedure = "/mistgate.usernotify.v1.UserNotifyService/ApplyUserNoticeChanges"
+	// UserNotifyServiceCheckUserBroadcastProcedure is the fully-qualified name of the
+	// UserNotifyService's CheckUserBroadcast RPC.
+	UserNotifyServiceCheckUserBroadcastProcedure = "/mistgate.usernotify.v1.UserNotifyService/CheckUserBroadcast"
+	// UserNotifyServiceSendUserBroadcastProcedure is the fully-qualified name of the
+	// UserNotifyService's SendUserBroadcast RPC.
+	UserNotifyServiceSendUserBroadcastProcedure = "/mistgate.usernotify.v1.UserNotifyService/SendUserBroadcast"
+	// UserNotifyServiceGetUserBroadcastProcedure is the fully-qualified name of the UserNotifyService's
+	// GetUserBroadcast RPC.
+	UserNotifyServiceGetUserBroadcastProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserBroadcast"
 )
 
 // UserNotifyServiceClient is a client for the mistgate.usernotify.v1.UserNotifyService service.
@@ -144,6 +153,16 @@ type UserNotifyServiceClient interface {
 	// against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
 	// (FAILED_PRECONDITION, "plan_stale"). Owner only.
 	ApplyUserNoticeChanges(context.Context, *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error)
+	// THE BROADCAST. Counts the people a broadcast would reach, per channel, and says what is in the way: only numbers. Every admin
+	// and every API token.
+	CheckUserBroadcast(context.Context, *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.UserBroadcastReach], error)
+	// Writes one notice for each person reached, in one batch, and starts the pause. Owner only; a token only inside the plan of
+	// user_broadcast that the owner approved. INVALID_ARGUMENT: "empty", "too_long", "link", "audience_invalid".
+	// FAILED_PRECONDITION: "nobody" (nobody is reached; nothing was written), "too_soon" (the pause is not over; the time of the next
+	// one is next_allowed_unix of CheckUserBroadcast and GetUserBroadcast).
+	SendUserBroadcast(context.Context, *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.SendUserBroadcastResponse], error)
+	// How a broadcast fares: by id, or the last one with an empty id. Every admin and every API token.
+	GetUserBroadcast(context.Context, *connect.Request[v1.GetUserBroadcastRequest]) (*connect.Response[v1.UserBroadcastSummary], error)
 }
 
 // NewUserNotifyServiceClient constructs a client for the mistgate.usernotify.v1.UserNotifyService
@@ -277,6 +296,24 @@ func NewUserNotifyServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(userNotifyServiceMethods.ByName("ApplyUserNoticeChanges")),
 			connect.WithClientOptions(opts...),
 		),
+		checkUserBroadcast: connect.NewClient[v1.UserBroadcastRequest, v1.UserBroadcastReach](
+			httpClient,
+			baseURL+UserNotifyServiceCheckUserBroadcastProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("CheckUserBroadcast")),
+			connect.WithClientOptions(opts...),
+		),
+		sendUserBroadcast: connect.NewClient[v1.UserBroadcastRequest, v1.SendUserBroadcastResponse](
+			httpClient,
+			baseURL+UserNotifyServiceSendUserBroadcastProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("SendUserBroadcast")),
+			connect.WithClientOptions(opts...),
+		),
+		getUserBroadcast: connect.NewClient[v1.GetUserBroadcastRequest, v1.UserBroadcastSummary](
+			httpClient,
+			baseURL+UserNotifyServiceGetUserBroadcastProcedure,
+			connect.WithSchema(userNotifyServiceMethods.ByName("GetUserBroadcast")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -302,6 +339,9 @@ type userNotifyServiceClient struct {
 	listUserNotices          *connect.Client[v1.ListUserNoticesRequest, v1.ListUserNoticesResponse]
 	listUserNoticeHistory    *connect.Client[v1.ListUserNoticeHistoryRequest, v1.ListUserNoticeHistoryResponse]
 	applyUserNoticeChanges   *connect.Client[v1.ApplyUserNoticeChangesRequest, v1.Empty]
+	checkUserBroadcast       *connect.Client[v1.UserBroadcastRequest, v1.UserBroadcastReach]
+	sendUserBroadcast        *connect.Client[v1.UserBroadcastRequest, v1.SendUserBroadcastResponse]
+	getUserBroadcast         *connect.Client[v1.GetUserBroadcastRequest, v1.UserBroadcastSummary]
 }
 
 // GetUserBot calls mistgate.usernotify.v1.UserNotifyService.GetUserBot.
@@ -404,6 +444,21 @@ func (c *userNotifyServiceClient) ApplyUserNoticeChanges(ctx context.Context, re
 	return c.applyUserNoticeChanges.CallUnary(ctx, req)
 }
 
+// CheckUserBroadcast calls mistgate.usernotify.v1.UserNotifyService.CheckUserBroadcast.
+func (c *userNotifyServiceClient) CheckUserBroadcast(ctx context.Context, req *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.UserBroadcastReach], error) {
+	return c.checkUserBroadcast.CallUnary(ctx, req)
+}
+
+// SendUserBroadcast calls mistgate.usernotify.v1.UserNotifyService.SendUserBroadcast.
+func (c *userNotifyServiceClient) SendUserBroadcast(ctx context.Context, req *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.SendUserBroadcastResponse], error) {
+	return c.sendUserBroadcast.CallUnary(ctx, req)
+}
+
+// GetUserBroadcast calls mistgate.usernotify.v1.UserNotifyService.GetUserBroadcast.
+func (c *userNotifyServiceClient) GetUserBroadcast(ctx context.Context, req *connect.Request[v1.GetUserBroadcastRequest]) (*connect.Response[v1.UserBroadcastSummary], error) {
+	return c.getUserBroadcast.CallUnary(ctx, req)
+}
+
 // UserNotifyServiceHandler is an implementation of the mistgate.usernotify.v1.UserNotifyService
 // service.
 type UserNotifyServiceHandler interface {
@@ -454,6 +509,16 @@ type UserNotifyServiceHandler interface {
 	// against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
 	// (FAILED_PRECONDITION, "plan_stale"). Owner only.
 	ApplyUserNoticeChanges(context.Context, *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error)
+	// THE BROADCAST. Counts the people a broadcast would reach, per channel, and says what is in the way: only numbers. Every admin
+	// and every API token.
+	CheckUserBroadcast(context.Context, *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.UserBroadcastReach], error)
+	// Writes one notice for each person reached, in one batch, and starts the pause. Owner only; a token only inside the plan of
+	// user_broadcast that the owner approved. INVALID_ARGUMENT: "empty", "too_long", "link", "audience_invalid".
+	// FAILED_PRECONDITION: "nobody" (nobody is reached; nothing was written), "too_soon" (the pause is not over; the time of the next
+	// one is next_allowed_unix of CheckUserBroadcast and GetUserBroadcast).
+	SendUserBroadcast(context.Context, *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.SendUserBroadcastResponse], error)
+	// How a broadcast fares: by id, or the last one with an empty id. Every admin and every API token.
+	GetUserBroadcast(context.Context, *connect.Request[v1.GetUserBroadcastRequest]) (*connect.Response[v1.UserBroadcastSummary], error)
 }
 
 // NewUserNotifyServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -583,6 +648,24 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 		connect.WithSchema(userNotifyServiceMethods.ByName("ApplyUserNoticeChanges")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userNotifyServiceCheckUserBroadcastHandler := connect.NewUnaryHandler(
+		UserNotifyServiceCheckUserBroadcastProcedure,
+		svc.CheckUserBroadcast,
+		connect.WithSchema(userNotifyServiceMethods.ByName("CheckUserBroadcast")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceSendUserBroadcastHandler := connect.NewUnaryHandler(
+		UserNotifyServiceSendUserBroadcastProcedure,
+		svc.SendUserBroadcast,
+		connect.WithSchema(userNotifyServiceMethods.ByName("SendUserBroadcast")),
+		connect.WithHandlerOptions(opts...),
+	)
+	userNotifyServiceGetUserBroadcastHandler := connect.NewUnaryHandler(
+		UserNotifyServiceGetUserBroadcastProcedure,
+		svc.GetUserBroadcast,
+		connect.WithSchema(userNotifyServiceMethods.ByName("GetUserBroadcast")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.usernotify.v1.UserNotifyService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case UserNotifyServiceGetUserBotProcedure:
@@ -625,6 +708,12 @@ func NewUserNotifyServiceHandler(svc UserNotifyServiceHandler, opts ...connect.H
 			userNotifyServiceListUserNoticeHistoryHandler.ServeHTTP(w, r)
 		case UserNotifyServiceApplyUserNoticeChangesProcedure:
 			userNotifyServiceApplyUserNoticeChangesHandler.ServeHTTP(w, r)
+		case UserNotifyServiceCheckUserBroadcastProcedure:
+			userNotifyServiceCheckUserBroadcastHandler.ServeHTTP(w, r)
+		case UserNotifyServiceSendUserBroadcastProcedure:
+			userNotifyServiceSendUserBroadcastHandler.ServeHTTP(w, r)
+		case UserNotifyServiceGetUserBroadcastProcedure:
+			userNotifyServiceGetUserBroadcastHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -712,4 +801,16 @@ func (UnimplementedUserNotifyServiceHandler) ListUserNoticeHistory(context.Conte
 
 func (UnimplementedUserNotifyServiceHandler) ApplyUserNoticeChanges(context.Context, *connect.Request[v1.ApplyUserNoticeChangesRequest]) (*connect.Response[v1.Empty], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) CheckUserBroadcast(context.Context, *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.UserBroadcastReach], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.CheckUserBroadcast is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) SendUserBroadcast(context.Context, *connect.Request[v1.UserBroadcastRequest]) (*connect.Response[v1.SendUserBroadcastResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.SendUserBroadcast is not implemented"))
+}
+
+func (UnimplementedUserNotifyServiceHandler) GetUserBroadcast(context.Context, *connect.Request[v1.GetUserBroadcastRequest]) (*connect.Response[v1.UserBroadcastSummary], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.usernotify.v1.UserNotifyService.GetUserBroadcast is not implemented"))
 }

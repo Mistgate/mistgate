@@ -340,7 +340,7 @@ func draftStatus(lang, outcome string, people int) string {
 // syncDraft makes every owner's copy of a card what the draft is now. An open draft is sent to the owners that have no copy; the
 // draft counts as shown when each has one (or Telegram refused it for good), else the next pass sends the rest. A draft that is
 // decided (nothing of it waits: a button, the clock or a second owner did it) has every copy edited to say how it ended, and the card
-// is closed. A copy that cannot be reached now (Telegram is down) leaves the card as it is for the next pass; one that never can be
+// is closed; when an owner's press decided it (by is that owner, recorded with the decision), the copies of the other owners also say that it was decided in another chat. A copy that cannot be reached now (Telegram is down) leaves the card as it is for the next pass; one that never can be
 // (the chat or the message is gone) is let go. links is empty when there is no bot.
 func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string, set store.UserDraftSettings, d store.UserDraft, links []store.TelegramLinkRow) error {
 	open := d.Pending > 0
@@ -354,6 +354,7 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		links = nil
 	}
 	text, msgs, done := s.draftText(ctx, lang, d, people, last), parseDraftMsgs(d.Msgs), true
+	by := draftDecidedBy(msgs) // the admin whose press decided it, as the press recorded it in the same batch as the decision
 	// The owner may press a button while this pass is busy with the copies of the other owners, and the press decides and closes the
 	// draft with the copies it knew. When that is so, no more are sent: the copies there are, this pass's own included, are edited.
 	// A read that fails says nothing about it, so then nothing is sent: the pass stops and the next one looks again.
@@ -365,7 +366,11 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		if err != nil || cur.Pending > 0 {
 			return err != nil, err
 		}
-		b, _ := json.Marshal(msgs)
+		merged := parseDraftMsgs(cur.Msgs) // what the press recorded (who decided) stays; the copies this pass knows of are put over it
+		for k, v := range msgs {
+			merged[k] = v
+		}
+		b, _ := json.Marshal(merged)
 		cur.Msgs = string(b)
 		return true, s.syncDraft(ctx, tok, lang, set, cur, links)
 	}
@@ -381,7 +386,11 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		if stop, err := decided(); stop {
 			return err
 		}
-		sent, err := s.api.card(ctx, tok, l.ChatID, id, text, row)
+		copyText := text
+		if !open && by != "" && l.AdminID != by { // the card in the chat of another owner says where it was decided
+			copyText += "\n" + draftElsewhere.in(lang)
+		}
+		sent, err := s.api.card(ctx, tok, l.ChatID, id, copyText, row)
 		switch {
 		case err == nil:
 			msgs[l.AdminID] = sent
@@ -420,6 +429,16 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		s.draftWarn("user_draft_store_failed", err)
 	}
 	return nil
+}
+
+// draftDecidedBy is the admin id the press recorded in msgs (store.UserDraftDecidedByKey), "" when the clock or no press decided it.
+func draftDecidedBy(msgs map[string]int64) string {
+	for k := range msgs {
+		if id, ok := strings.CutPrefix(k, store.UserDraftDecidedByKey); ok {
+			return id
+		}
+	}
+	return ""
 }
 
 // cardRefused says that Telegram will never take this card (the chat or the message is gone): trying again does not help.
@@ -505,7 +524,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 			return err
 		}
 		set, now := store.ResolveUserDraftSettings(global), s.now()
-		n, err := s.st.DecideUserDraft(ctx, id, act.approval, now, set.TTL)
+		n, err := s.st.DecideUserDraftBy(ctx, id, act.approval, now, set.TTL, link.AdminID)
 		if err == nil && n == 0 { // too late, by the time the press was heard: what the deadline does stands, not the button
 			err = s.settleDrafts(ctx, set, now)
 		}
@@ -516,7 +535,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 			s.draftWarn("user_draft_decide_failed", err)
 			return err
 		}
-		if n > 0 {
+		if n > 0 { // this press decided it: the decision recorded who (DecideUserDraftBy), the copies of the other owners say so
 			s.auditAs(ctx, link.AdminID, act.audit, map[string]any{"kind": d.Kind, "count": n}, store.AuditBot)
 		}
 	}
@@ -675,6 +694,7 @@ var (
 	draftSent      = userText{ru: "Отправлено: %d", en: "Sent: %d", zh: "已发送：%d", tr: "Gönderildi: %d", fa: "ارسال شد: %d"}
 	draftDismissed = userText{ru: "Не отправлено", en: "Not sent", zh: "未发送", tr: "Gönderilmedi", fa: "ارسال نشد"}
 	draftExpired   = userText{ru: "Сгорело, не отправлено", en: "Expired, not sent", zh: "已过期，未发送", tr: "Süresi doldu, gönderilmedi", fa: "منقضی شد، ارسال نشد"}
+	draftElsewhere = userText{ru: "Решено в другом чате", en: "Decided in another chat", zh: "已在其他聊天中处理", tr: "Başka bir sohbette karara bağlandı", fa: "در گفتگوی دیگری تصمیم گرفته شد"}
 	draftGone      = userText{
 		ru: "Этого черновика больше нет", en: "This draft is no longer there", zh: "此草稿已不存在", tr: "Bu taslak artık yok", fa: "این پیش‌نویس دیگر وجود ندارد",
 	}

@@ -31,6 +31,10 @@ func TestUserNotifyPolicyLiteralsAreTheGeneratedNames(t *testing.T) {
 		UserNotifyApplyProcedure:        usernotifyv1connect.UserNotifyServiceApplyUserNoticeChangesProcedure,
 		UserNotifyListNoticesProcedure:  usernotifyv1connect.UserNotifyServiceListUserNoticesProcedure,
 		UserNotifyListHistoryProcedure:  usernotifyv1connect.UserNotifyServiceListUserNoticeHistoryProcedure,
+
+		UserNotifyCheckBroadcastProcedure: usernotifyv1connect.UserNotifyServiceCheckUserBroadcastProcedure,
+		UserNotifySendBroadcastProcedure:  usernotifyv1connect.UserNotifyServiceSendUserBroadcastProcedure,
+		UserNotifyGetBroadcastProcedure:   usernotifyv1connect.UserNotifyServiceGetUserBroadcastProcedure,
 	} {
 		if literal != generated {
 			t.Errorf("policy names %q, the generated procedure is %q", literal, generated)
@@ -69,6 +73,9 @@ func TestUserNotifyServicePolicy(t *testing.T) {
 		{"ApplyUserNoticeChanges", UserNotifyApplyProcedure, true, false, false, false, TokenAccessApproved},
 		{"ListUserNotices", UserNotifyListNoticesProcedure, true, true, true, false, TokenAccessDirect},
 		{"ListUserNoticeHistory", UserNotifyListHistoryProcedure, true, true, true, false, 0},
+		{"CheckUserBroadcast", UserNotifyCheckBroadcastProcedure, true, true, true, false, TokenAccessDirect},
+		{"SendUserBroadcast", UserNotifySendBroadcastProcedure, true, false, false, false, TokenAccessApproved},
+		{"GetUserBroadcast", UserNotifyGetBroadcastProcedure, true, true, true, false, TokenAccessDirect},
 	} {
 		if _, listed := procedureLevels[tc.path]; !listed {
 			t.Errorf("%s has no explicit level", tc.name)
@@ -105,5 +112,24 @@ func TestUserNotifySettingsGrant(t *testing.T) {
 		if GrantAllows("user_notify_settings_set", p) {
 			t.Errorf("the settings plan may call %s", p)
 		}
+	}
+}
+
+// Only the plan of user_broadcast may open the send, and the plan of the settings may not; a helper's token may make the plan (the
+// owner's approval is what lets the apply through), and no token may send without one (TokenAccessApproved above).
+func TestUserBroadcastGrant(t *testing.T) {
+	if !GrantAllows(UserBroadcastTool, UserNotifySendBroadcastProcedure) {
+		t.Error("the plan of user_broadcast may not send")
+	}
+	for _, tool := range []string{"user_notify_settings_set", "retention", "user_broadcast_x"} {
+		if GrantAllows(tool, UserNotifySendBroadcastProcedure) {
+			t.Errorf("the plan of %s may send a broadcast", tool)
+		}
+	}
+	if GrantAllows(UserBroadcastTool, UserNotifyApplyProcedure) || GrantAllows(UserBroadcastTool, UserNotifySetKindProcedure) {
+		t.Error("the plan of user_broadcast may change the settings")
+	}
+	if TokenProcedureRole(UserNotifySendBroadcastProcedure) != store.RoleHelper {
+		t.Error("a helper's token may not make the plan")
 	}
 }

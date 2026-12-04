@@ -166,12 +166,25 @@ func userDraftProof(t *testing.T, st *Store) {
 	if err != nil || len(fresh) == 0 || fresh[0].ID != "dr_b" || fresh[0].Pending != 2 {
 		t.Fatalf("unshown = %+v %v", fresh, err)
 	}
-	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(30*time.Minute), 30*time.Minute); err != nil || n != 0 {
+	if n, err := st.DecideUserDraftBy(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(30*time.Minute), 30*time.Minute, "adm_x"); err != nil || n != 0 {
 		t.Fatalf("a press at the deadline decided %d rows (%v)", n, err)
 	}
+	if d, err := st.UserDraft(ctx, "dr_b"); err != nil || strings.Contains(d.Msgs, UserDraftDecidedByKey) {
+		t.Fatalf("a press that decided nothing is on record: %+v %v", d, err)
+	}
 	exec(`UPDATE user_notice SET approval_text = ? WHERE id = ?`, "owner text", "b1")
-	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(29*time.Minute), 30*time.Minute); err != nil || n != 2 {
+	if n, err := st.DecideUserDraftBy(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(29*time.Minute), 30*time.Minute, "adm_x"); err != nil || n != 2 {
 		t.Fatalf("a press in time decided %d rows (%v)", n, err)
+	}
+	// the decider is on record with the decision, and saving the cards afterwards (a pass that did not see the press) keeps it
+	if d, err := st.UserDraft(ctx, "dr_b"); err != nil || !strings.Contains(d.Msgs, UserDraftDecidedByKey+"adm_x") {
+		t.Fatalf("the decider is not on record: %+v %v", d, err)
+	}
+	if err := st.SetUserDraftShown(ctx, "dr_b", `{"adm_x":41}`, t0); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.UserDraft(ctx, "dr_b"); err != nil || !strings.Contains(d.Msgs, UserDraftDecidedByKey+"adm_x") || !strings.Contains(d.Msgs, `"adm_x":41`) {
+		t.Fatalf("the cards were saved over the record: %+v %v", d, err)
 	}
 	var savedText string
 	if err := st.R.QueryRowContext(ctx, `SELECT approval_text FROM user_notice WHERE id = ?`, "b1").Scan(&savedText); err != nil || savedText != "owner text" {

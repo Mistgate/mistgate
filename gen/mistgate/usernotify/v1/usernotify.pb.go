@@ -1113,6 +1113,7 @@ type UserNoticeSettings struct {
 	Drafts        *UserDraftSettings     `protobuf:"bytes,2,opt,name=drafts,proto3" json:"drafts,omitempty"`
 	Incidents     *UserIncidentSettings  `protobuf:"bytes,3,opt,name=incidents,proto3" json:"incidents,omitempty"`
 	Journal       *UserJournalSettings   `protobuf:"bytes,4,opt,name=journal,proto3" json:"journal,omitempty"`
+	Broadcast     *UserBroadcastSettings `protobuf:"bytes,5,opt,name=broadcast,proto3" json:"broadcast,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1171,6 +1172,13 @@ func (x *UserNoticeSettings) GetIncidents() *UserIncidentSettings {
 func (x *UserNoticeSettings) GetJournal() *UserJournalSettings {
 	if x != nil {
 		return x.Journal
+	}
+	return nil
+}
+
+func (x *UserNoticeSettings) GetBroadcast() *UserBroadcastSettings {
+	if x != nil {
+		return x.Broadcast
 	}
 	return nil
 }
@@ -2346,12 +2354,13 @@ func (x *UserIncidentSettingsChange) GetStoredJson() string {
 }
 
 type ApplyUserNoticeChangesRequest struct {
-	state         protoimpl.MessageState      `protogen:"open.v1"`
-	Kinds         []*UserNoticeChange         `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
-	Person        *UserNoticePersonChange     `protobuf:"bytes,2,opt,name=person,proto3" json:"person,omitempty"`
-	Drafts        *UserDraftSettingsChange    `protobuf:"bytes,3,opt,name=drafts,proto3" json:"drafts,omitempty"`
-	Incidents     *UserIncidentSettingsChange `protobuf:"bytes,4,opt,name=incidents,proto3" json:"incidents,omitempty"`
-	Journal       *UserJournalSettingsChange  `protobuf:"bytes,5,opt,name=journal,proto3" json:"journal,omitempty"`
+	state         protoimpl.MessageState       `protogen:"open.v1"`
+	Kinds         []*UserNoticeChange          `protobuf:"bytes,1,rep,name=kinds,proto3" json:"kinds,omitempty"`
+	Person        *UserNoticePersonChange      `protobuf:"bytes,2,opt,name=person,proto3" json:"person,omitempty"`
+	Drafts        *UserDraftSettingsChange     `protobuf:"bytes,3,opt,name=drafts,proto3" json:"drafts,omitempty"`
+	Incidents     *UserIncidentSettingsChange  `protobuf:"bytes,4,opt,name=incidents,proto3" json:"incidents,omitempty"`
+	Journal       *UserJournalSettingsChange   `protobuf:"bytes,5,opt,name=journal,proto3" json:"journal,omitempty"`
+	Broadcast     *UserBroadcastSettingsChange `protobuf:"bytes,6,opt,name=broadcast,proto3" json:"broadcast,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2421,6 +2430,13 @@ func (x *ApplyUserNoticeChangesRequest) GetJournal() *UserJournalSettingsChange 
 	return nil
 }
 
+func (x *ApplyUserNoticeChangesRequest) GetBroadcast() *UserBroadcastSettingsChange {
+	if x != nil {
+		return x.Broadcast
+	}
+	return nil
+}
+
 type UserJournalSettingsChange struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Value         *UserJournalSettings   `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
@@ -2471,6 +2487,531 @@ func (x *UserJournalSettingsChange) GetStoredJson() string {
 		return x.StoredJson
 	}
 	return ""
+}
+
+type UserBroadcastSettingsChange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Value         *UserBroadcastSettings `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	StoredJson    string                 `protobuf:"bytes,2,opt,name=stored_json,json=storedJson,proto3" json:"stored_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserBroadcastSettingsChange) Reset() {
+	*x = UserBroadcastSettingsChange{}
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserBroadcastSettingsChange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserBroadcastSettingsChange) ProtoMessage() {}
+
+func (x *UserBroadcastSettingsChange) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserBroadcastSettingsChange.ProtoReflect.Descriptor instead.
+func (*UserBroadcastSettingsChange) Descriptor() ([]byte, []int) {
+	return file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *UserBroadcastSettingsChange) GetValue() *UserBroadcastSettings {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *UserBroadcastSettingsChange) GetStoredJson() string {
+	if x != nil {
+		return x.StoredJson
+	}
+	return ""
+}
+
+// How often the owner may broadcast: at least gap_min minutes between two broadcasts (0 to 1440; the default of the panel is 10).
+type UserBroadcastSettings struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	GapMin int32                  `protobuf:"varint,1,opt,name=gap_min,json=gapMin,proto3" json:"gap_min,omitempty"`
+	// The stored JSON of the setting as read ("" = the default), checked by the change that follows from this read.
+	StoredJson    string `protobuf:"bytes,2,opt,name=stored_json,json=storedJson,proto3" json:"stored_json,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserBroadcastSettings) Reset() {
+	*x = UserBroadcastSettings{}
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserBroadcastSettings) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserBroadcastSettings) ProtoMessage() {}
+
+func (x *UserBroadcastSettings) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserBroadcastSettings.ProtoReflect.Descriptor instead.
+func (*UserBroadcastSettings) Descriptor() ([]byte, []int) {
+	return file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *UserBroadcastSettings) GetGapMin() int32 {
+	if x != nil {
+		return x.GapMin
+	}
+	return 0
+}
+
+func (x *UserBroadcastSettings) GetStoredJson() string {
+	if x != nil {
+		return x.StoredJson
+	}
+	return ""
+}
+
+// What a broadcast is and to whom. The same message checks and sends, so what was checked is what goes.
+type UserBroadcastRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 1 to 1000 characters after trimming. Sent as written. With Telegram among the channels it holds no link
+	// (http://, https://, www., t.me/, tg://).
+	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// "all" (everybody with a channel, but the people the owner disabled), "group" (the people of the groups in ids, their extra
+	// groups included) or "users" (the people in ids).
+	Audience string `protobuf:"bytes,2,opt,name=audience,proto3" json:"audience,omitempty"`
+	// Group ids for "group", user ids for "users" (at most 5000); none for "all".
+	Ids []string `protobuf:"bytes,3,rep,name=ids,proto3" json:"ids,omitempty"`
+	// The channels to use, a bit mask: 1 = Telegram, 2 = the app; 0 = both. A person gets the ones asked for that they have.
+	Channels int32 `protobuf:"varint,4,opt,name=channels,proto3" json:"channels,omitempty"`
+	// true sends with a sound; the default is silent.
+	Loud          bool `protobuf:"varint,5,opt,name=loud,proto3" json:"loud,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserBroadcastRequest) Reset() {
+	*x = UserBroadcastRequest{}
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserBroadcastRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserBroadcastRequest) ProtoMessage() {}
+
+func (x *UserBroadcastRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserBroadcastRequest.ProtoReflect.Descriptor instead.
+func (*UserBroadcastRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *UserBroadcastRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *UserBroadcastRequest) GetAudience() string {
+	if x != nil {
+		return x.Audience
+	}
+	return ""
+}
+
+func (x *UserBroadcastRequest) GetIds() []string {
+	if x != nil {
+		return x.Ids
+	}
+	return nil
+}
+
+func (x *UserBroadcastRequest) GetChannels() int32 {
+	if x != nil {
+		return x.Channels
+	}
+	return 0
+}
+
+func (x *UserBroadcastRequest) GetLoud() bool {
+	if x != nil {
+		return x.Loud
+	}
+	return false
+}
+
+// Who a broadcast would reach, and what stands in its way. Only numbers, never a person.
+type UserBroadcastReach struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// People at least one asked-for channel reaches. These are the people a send writes a notice for.
+	Reach int32 `protobuf:"varint,1,opt,name=reach,proto3" json:"reach,omitempty"`
+	// People of the audience that no asked-for channel reaches (no unmuted chat, no device with the notifications on).
+	NoChannel int32 `protobuf:"varint,2,opt,name=no_channel,json=noChannel,proto3" json:"no_channel,omitempty"`
+	// Of reach: those reached by Telegram, and by the app (a person may be in both).
+	Tg  int32 `protobuf:"varint,3,opt,name=tg,proto3" json:"tg,omitempty"`
+	App int32 `protobuf:"varint,4,opt,name=app,proto3" json:"app,omitempty"`
+	// "" = nothing in the way. Else empty, too_long, link, audience_invalid, nobody (reach 0) or too_soon (the pause is not over).
+	ValidationError string `protobuf:"bytes,5,opt,name=validation_error,json=validationError,proto3" json:"validation_error,omitempty"`
+	// When the next broadcast is allowed; 0 = now.
+	NextAllowedUnix int64 `protobuf:"varint,6,opt,name=next_allowed_unix,json=nextAllowedUnix,proto3" json:"next_allowed_unix,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *UserBroadcastReach) Reset() {
+	*x = UserBroadcastReach{}
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserBroadcastReach) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserBroadcastReach) ProtoMessage() {}
+
+func (x *UserBroadcastReach) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserBroadcastReach.ProtoReflect.Descriptor instead.
+func (*UserBroadcastReach) Descriptor() ([]byte, []int) {
+	return file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *UserBroadcastReach) GetReach() int32 {
+	if x != nil {
+		return x.Reach
+	}
+	return 0
+}
+
+func (x *UserBroadcastReach) GetNoChannel() int32 {
+	if x != nil {
+		return x.NoChannel
+	}
+	return 0
+}
+
+func (x *UserBroadcastReach) GetTg() int32 {
+	if x != nil {
+		return x.Tg
+	}
+	return 0
+}
+
+func (x *UserBroadcastReach) GetApp() int32 {
+	if x != nil {
+		return x.App
+	}
+	return 0
+}
+
+func (x *UserBroadcastReach) GetValidationError() string {
+	if x != nil {
+		return x.ValidationError
+	}
+	return ""
+}
+
+func (x *UserBroadcastReach) GetNextAllowedUnix() int64 {
+	if x != nil {
+		return x.NextAllowedUnix
+	}
+	return 0
+}
+
+type SendUserBroadcastResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The id to follow it by (GetUserBroadcast).
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// People it was written for.
+	Reach           int32 `protobuf:"varint,2,opt,name=reach,proto3" json:"reach,omitempty"`
+	NextAllowedUnix int64 `protobuf:"varint,3,opt,name=next_allowed_unix,json=nextAllowedUnix,proto3" json:"next_allowed_unix,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SendUserBroadcastResponse) Reset() {
+	*x = SendUserBroadcastResponse{}
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SendUserBroadcastResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SendUserBroadcastResponse) ProtoMessage() {}
+
+func (x *SendUserBroadcastResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SendUserBroadcastResponse.ProtoReflect.Descriptor instead.
+func (*SendUserBroadcastResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *SendUserBroadcastResponse) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SendUserBroadcastResponse) GetReach() int32 {
+	if x != nil {
+		return x.Reach
+	}
+	return 0
+}
+
+func (x *SendUserBroadcastResponse) GetNextAllowedUnix() int64 {
+	if x != nil {
+		return x.NextAllowedUnix
+	}
+	return 0
+}
+
+type GetUserBroadcastRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "" = the last one.
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserBroadcastRequest) Reset() {
+	*x = GetUserBroadcastRequest{}
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserBroadcastRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserBroadcastRequest) ProtoMessage() {}
+
+func (x *GetUserBroadcastRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserBroadcastRequest.ProtoReflect.Descriptor instead.
+func (*GetUserBroadcastRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *GetUserBroadcastRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// How a broadcast fares. Telegram numbers count the people it was meant to reach by Telegram: pending (not done), sent, blocked
+// (no chat left: the person blocked the bot) and dropped (Telegram refused, or gave up after the retries). The app has no
+// delivery to follow: app_taken is the people with at least one device that pulled it.
+type UserBroadcastSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// "" and zeros when there was no broadcast yet.
+	Id       string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Pending  int32  `protobuf:"varint,2,opt,name=pending,proto3" json:"pending,omitempty"`
+	Sent     int32  `protobuf:"varint,3,opt,name=sent,proto3" json:"sent,omitempty"`
+	Blocked  int32  `protobuf:"varint,4,opt,name=blocked,proto3" json:"blocked,omitempty"`
+	Dropped  int32  `protobuf:"varint,5,opt,name=dropped,proto3" json:"dropped,omitempty"`
+	AppTaken int32  `protobuf:"varint,6,opt,name=app_taken,json=appTaken,proto3" json:"app_taken,omitempty"`
+	// When the next broadcast is allowed; 0 = now.
+	NextAllowedUnix int64  `protobuf:"varint,7,opt,name=next_allowed_unix,json=nextAllowedUnix,proto3" json:"next_allowed_unix,omitempty"`
+	SentUnix        int64  `protobuf:"varint,8,opt,name=sent_unix,json=sentUnix,proto3" json:"sent_unix,omitempty"`
+	Text            string `protobuf:"bytes,9,opt,name=text,proto3" json:"text,omitempty"`
+	// People written for, of them by Telegram and by the app.
+	People        int32 `protobuf:"varint,10,opt,name=people,proto3" json:"people,omitempty"`
+	TgPeople      int32 `protobuf:"varint,11,opt,name=tg_people,json=tgPeople,proto3" json:"tg_people,omitempty"`
+	AppPeople     int32 `protobuf:"varint,12,opt,name=app_people,json=appPeople,proto3" json:"app_people,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UserBroadcastSummary) Reset() {
+	*x = UserBroadcastSummary{}
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UserBroadcastSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UserBroadcastSummary) ProtoMessage() {}
+
+func (x *UserBroadcastSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_usernotify_v1_usernotify_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UserBroadcastSummary.ProtoReflect.Descriptor instead.
+func (*UserBroadcastSummary) Descriptor() ([]byte, []int) {
+	return file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *UserBroadcastSummary) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *UserBroadcastSummary) GetPending() int32 {
+	if x != nil {
+		return x.Pending
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetSent() int32 {
+	if x != nil {
+		return x.Sent
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetBlocked() int32 {
+	if x != nil {
+		return x.Blocked
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetDropped() int32 {
+	if x != nil {
+		return x.Dropped
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetAppTaken() int32 {
+	if x != nil {
+		return x.AppTaken
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetNextAllowedUnix() int64 {
+	if x != nil {
+		return x.NextAllowedUnix
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetSentUnix() int64 {
+	if x != nil {
+		return x.SentUnix
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *UserBroadcastSummary) GetPeople() int32 {
+	if x != nil {
+		return x.People
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetTgPeople() int32 {
+	if x != nil {
+		return x.TgPeople
+	}
+	return 0
+}
+
+func (x *UserBroadcastSummary) GetAppPeople() int32 {
+	if x != nil {
+		return x.AppPeople
+	}
+	return 0
 }
 
 var File_mistgate_usernotify_v1_usernotify_proto protoreflect.FileDescriptor
@@ -2565,12 +3106,13 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x03own\x18\x05 \x01(\tR\x03own\x12\x14\n" +
 	"\x05scope\x18\x06 \x01(\tR\x05scope\x12\x1f\n" +
 	"\vstored_json\x18\a \x01(\tR\n" +
-	"storedJson\"\xa8\x02\n" +
+	"storedJson\"\xf5\x02\n" +
 	"\x12UserNoticeSettings\x12<\n" +
 	"\x05kinds\x18\x01 \x03(\v2&.mistgate.usernotify.v1.UserNoticeKindR\x05kinds\x12A\n" +
 	"\x06drafts\x18\x02 \x01(\v2).mistgate.usernotify.v1.UserDraftSettingsR\x06drafts\x12J\n" +
 	"\tincidents\x18\x03 \x01(\v2,.mistgate.usernotify.v1.UserIncidentSettingsR\tincidents\x12E\n" +
-	"\ajournal\x18\x04 \x01(\v2+.mistgate.usernotify.v1.UserJournalSettingsR\ajournal\"J\n" +
+	"\ajournal\x18\x04 \x01(\v2+.mistgate.usernotify.v1.UserJournalSettingsR\ajournal\x12K\n" +
+	"\tbroadcast\x18\x05 \x01(\v2-.mistgate.usernotify.v1.UserBroadcastSettingsR\tbroadcast\"J\n" +
 	"\x13UserJournalSettings\x12\x12\n" +
 	"\x04days\x18\x01 \x01(\x05R\x04days\x12\x1f\n" +
 	"\vstored_json\x18\x02 \x01(\tR\n" +
@@ -2662,17 +3204,61 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x1aUserIncidentSettingsChange\x12B\n" +
 	"\x05value\x18\x01 \x01(\v2,.mistgate.usernotify.v1.UserIncidentSettingsR\x05value\x12\x1f\n" +
 	"\vstored_json\x18\x02 \x01(\tR\n" +
-	"storedJson\"\x8f\x03\n" +
+	"storedJson\"\xe2\x03\n" +
 	"\x1dApplyUserNoticeChangesRequest\x12>\n" +
 	"\x05kinds\x18\x01 \x03(\v2(.mistgate.usernotify.v1.UserNoticeChangeR\x05kinds\x12F\n" +
 	"\x06person\x18\x02 \x01(\v2..mistgate.usernotify.v1.UserNoticePersonChangeR\x06person\x12G\n" +
 	"\x06drafts\x18\x03 \x01(\v2/.mistgate.usernotify.v1.UserDraftSettingsChangeR\x06drafts\x12P\n" +
 	"\tincidents\x18\x04 \x01(\v22.mistgate.usernotify.v1.UserIncidentSettingsChangeR\tincidents\x12K\n" +
-	"\ajournal\x18\x05 \x01(\v21.mistgate.usernotify.v1.UserJournalSettingsChangeR\ajournal\"\x7f\n" +
+	"\ajournal\x18\x05 \x01(\v21.mistgate.usernotify.v1.UserJournalSettingsChangeR\ajournal\x12Q\n" +
+	"\tbroadcast\x18\x06 \x01(\v23.mistgate.usernotify.v1.UserBroadcastSettingsChangeR\tbroadcast\"\x7f\n" +
 	"\x19UserJournalSettingsChange\x12A\n" +
 	"\x05value\x18\x01 \x01(\v2+.mistgate.usernotify.v1.UserJournalSettingsR\x05value\x12\x1f\n" +
 	"\vstored_json\x18\x02 \x01(\tR\n" +
-	"storedJson2\x97\x10\n" +
+	"storedJson\"\x83\x01\n" +
+	"\x1bUserBroadcastSettingsChange\x12C\n" +
+	"\x05value\x18\x01 \x01(\v2-.mistgate.usernotify.v1.UserBroadcastSettingsR\x05value\x12\x1f\n" +
+	"\vstored_json\x18\x02 \x01(\tR\n" +
+	"storedJson\"Q\n" +
+	"\x15UserBroadcastSettings\x12\x17\n" +
+	"\agap_min\x18\x01 \x01(\x05R\x06gapMin\x12\x1f\n" +
+	"\vstored_json\x18\x02 \x01(\tR\n" +
+	"storedJson\"\x88\x01\n" +
+	"\x14UserBroadcastRequest\x12\x12\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n" +
+	"\baudience\x18\x02 \x01(\tR\baudience\x12\x10\n" +
+	"\x03ids\x18\x03 \x03(\tR\x03ids\x12\x1a\n" +
+	"\bchannels\x18\x04 \x01(\x05R\bchannels\x12\x12\n" +
+	"\x04loud\x18\x05 \x01(\bR\x04loud\"\xc6\x01\n" +
+	"\x12UserBroadcastReach\x12\x14\n" +
+	"\x05reach\x18\x01 \x01(\x05R\x05reach\x12\x1d\n" +
+	"\n" +
+	"no_channel\x18\x02 \x01(\x05R\tnoChannel\x12\x0e\n" +
+	"\x02tg\x18\x03 \x01(\x05R\x02tg\x12\x10\n" +
+	"\x03app\x18\x04 \x01(\x05R\x03app\x12)\n" +
+	"\x10validation_error\x18\x05 \x01(\tR\x0fvalidationError\x12.\n" +
+	"\x11next_allowed_unix\x18\x06 \x01(\x03B\x020\x02R\x0fnextAllowedUnix\"q\n" +
+	"\x19SendUserBroadcastResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05reach\x18\x02 \x01(\x05R\x05reach\x12.\n" +
+	"\x11next_allowed_unix\x18\x03 \x01(\x03B\x020\x02R\x0fnextAllowedUnix\")\n" +
+	"\x17GetUserBroadcastRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\xde\x02\n" +
+	"\x14UserBroadcastSummary\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
+	"\apending\x18\x02 \x01(\x05R\apending\x12\x12\n" +
+	"\x04sent\x18\x03 \x01(\x05R\x04sent\x12\x18\n" +
+	"\ablocked\x18\x04 \x01(\x05R\ablocked\x12\x18\n" +
+	"\adropped\x18\x05 \x01(\x05R\adropped\x12\x1b\n" +
+	"\tapp_taken\x18\x06 \x01(\x05R\bappTaken\x12.\n" +
+	"\x11next_allowed_unix\x18\a \x01(\x03B\x020\x02R\x0fnextAllowedUnix\x12\x1f\n" +
+	"\tsent_unix\x18\b \x01(\x03B\x020\x02R\bsentUnix\x12\x12\n" +
+	"\x04text\x18\t \x01(\tR\x04text\x12\x16\n" +
+	"\x06people\x18\n" +
+	" \x01(\x05R\x06people\x12\x1b\n" +
+	"\ttg_people\x18\v \x01(\x05R\btgPeople\x12\x1d\n" +
+	"\n" +
+	"app_people\x18\f \x01(\x05R\tappPeople2\xf0\x12\n" +
 	"\x11UserNotifyService\x12L\n" +
 	"\n" +
 	"GetUserBot\x12\x1d.mistgate.usernotify.v1.Empty\x1a\x1f.mistgate.usernotify.v1.UserBot\x12K\n" +
@@ -2695,7 +3281,10 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x10SetUserNoticeOff\x12/.mistgate.usernotify.v1.SetUserNoticeOffRequest\x1a+.mistgate.usernotify.v1.UserNoticeOverrides\x12r\n" +
 	"\x0fListUserNotices\x12..mistgate.usernotify.v1.ListUserNoticesRequest\x1a/.mistgate.usernotify.v1.ListUserNoticesResponse\x12\x84\x01\n" +
 	"\x15ListUserNoticeHistory\x124.mistgate.usernotify.v1.ListUserNoticeHistoryRequest\x1a5.mistgate.usernotify.v1.ListUserNoticeHistoryResponse\x12n\n" +
-	"\x16ApplyUserNoticeChanges\x125.mistgate.usernotify.v1.ApplyUserNoticeChangesRequest\x1a\x1d.mistgate.usernotify.v1.EmptyB\xed\x01\n" +
+	"\x16ApplyUserNoticeChanges\x125.mistgate.usernotify.v1.ApplyUserNoticeChangesRequest\x1a\x1d.mistgate.usernotify.v1.Empty\x12n\n" +
+	"\x12CheckUserBroadcast\x12,.mistgate.usernotify.v1.UserBroadcastRequest\x1a*.mistgate.usernotify.v1.UserBroadcastReach\x12t\n" +
+	"\x11SendUserBroadcast\x12,.mistgate.usernotify.v1.UserBroadcastRequest\x1a1.mistgate.usernotify.v1.SendUserBroadcastResponse\x12q\n" +
+	"\x10GetUserBroadcast\x12/.mistgate.usernotify.v1.GetUserBroadcastRequest\x1a,.mistgate.usernotify.v1.UserBroadcastSummaryB\xed\x01\n" +
 	"\x1acom.mistgate.usernotify.v1B\x0fUsernotifyProtoP\x01ZDgithub.com/mistgate/mistgate/gen/mistgate/usernotify/v1;usernotifyv1\xa2\x02\x03MUX\xaa\x02\x16Mistgate.Usernotify.V1\xca\x02\x16Mistgate\\Usernotify\\V1\xe2\x02\"Mistgate\\Usernotify\\V1\\GPBMetadata\xea\x02\x18Mistgate::Usernotify::V1b\x06proto3"
 
 var (
@@ -2710,7 +3299,7 @@ func file_mistgate_usernotify_v1_usernotify_proto_rawDescGZIP() []byte {
 	return file_mistgate_usernotify_v1_usernotify_proto_rawDescData
 }
 
-var file_mistgate_usernotify_v1_usernotify_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_mistgate_usernotify_v1_usernotify_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_mistgate_usernotify_v1_usernotify_proto_goTypes = []any{
 	(*Empty)(nil),                         // 0: mistgate.usernotify.v1.Empty
 	(*UserBot)(nil),                       // 1: mistgate.usernotify.v1.UserBot
@@ -2749,6 +3338,13 @@ var file_mistgate_usernotify_v1_usernotify_proto_goTypes = []any{
 	(*UserIncidentSettingsChange)(nil),    // 34: mistgate.usernotify.v1.UserIncidentSettingsChange
 	(*ApplyUserNoticeChangesRequest)(nil), // 35: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest
 	(*UserJournalSettingsChange)(nil),     // 36: mistgate.usernotify.v1.UserJournalSettingsChange
+	(*UserBroadcastSettingsChange)(nil),   // 37: mistgate.usernotify.v1.UserBroadcastSettingsChange
+	(*UserBroadcastSettings)(nil),         // 38: mistgate.usernotify.v1.UserBroadcastSettings
+	(*UserBroadcastRequest)(nil),          // 39: mistgate.usernotify.v1.UserBroadcastRequest
+	(*UserBroadcastReach)(nil),            // 40: mistgate.usernotify.v1.UserBroadcastReach
+	(*SendUserBroadcastResponse)(nil),     // 41: mistgate.usernotify.v1.SendUserBroadcastResponse
+	(*GetUserBroadcastRequest)(nil),       // 42: mistgate.usernotify.v1.GetUserBroadcastRequest
+	(*UserBroadcastSummary)(nil),          // 43: mistgate.usernotify.v1.UserBroadcastSummary
 }
 var file_mistgate_usernotify_v1_usernotify_proto_depIdxs = []int32{
 	2,  // 0: mistgate.usernotify.v1.UserBot.week:type_name -> mistgate.usernotify.v1.UserNoticeCounts
@@ -2760,64 +3356,73 @@ var file_mistgate_usernotify_v1_usernotify_proto_depIdxs = []int32{
 	14, // 6: mistgate.usernotify.v1.UserNoticeSettings.drafts:type_name -> mistgate.usernotify.v1.UserDraftSettings
 	15, // 7: mistgate.usernotify.v1.UserNoticeSettings.incidents:type_name -> mistgate.usernotify.v1.UserIncidentSettings
 	17, // 8: mistgate.usernotify.v1.UserNoticeSettings.journal:type_name -> mistgate.usernotify.v1.UserJournalSettings
-	19, // 9: mistgate.usernotify.v1.UserNoticeSamples.samples:type_name -> mistgate.usernotify.v1.UserNoticeSample
-	26, // 10: mistgate.usernotify.v1.ListUserNoticesResponse.notices:type_name -> mistgate.usernotify.v1.UserNoticeEntry
-	26, // 11: mistgate.usernotify.v1.UserNoticeHistoryItem.notice:type_name -> mistgate.usernotify.v1.UserNoticeEntry
-	29, // 12: mistgate.usernotify.v1.ListUserNoticeHistoryResponse.items:type_name -> mistgate.usernotify.v1.UserNoticeHistoryItem
-	22, // 13: mistgate.usernotify.v1.UserNoticeChange.patch:type_name -> mistgate.usernotify.v1.SetUserNoticeKindRequest
-	14, // 14: mistgate.usernotify.v1.UserDraftSettingsChange.value:type_name -> mistgate.usernotify.v1.UserDraftSettings
-	15, // 15: mistgate.usernotify.v1.UserIncidentSettingsChange.value:type_name -> mistgate.usernotify.v1.UserIncidentSettings
-	31, // 16: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.kinds:type_name -> mistgate.usernotify.v1.UserNoticeChange
-	32, // 17: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.person:type_name -> mistgate.usernotify.v1.UserNoticePersonChange
-	33, // 18: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.drafts:type_name -> mistgate.usernotify.v1.UserDraftSettingsChange
-	34, // 19: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.incidents:type_name -> mistgate.usernotify.v1.UserIncidentSettingsChange
-	36, // 20: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.journal:type_name -> mistgate.usernotify.v1.UserJournalSettingsChange
-	17, // 21: mistgate.usernotify.v1.UserJournalSettingsChange.value:type_name -> mistgate.usernotify.v1.UserJournalSettings
-	0,  // 22: mistgate.usernotify.v1.UserNotifyService.GetUserBot:input_type -> mistgate.usernotify.v1.Empty
-	0,  // 23: mistgate.usernotify.v1.UserNotifyService.TestUserBot:input_type -> mistgate.usernotify.v1.Empty
-	3,  // 24: mistgate.usernotify.v1.UserNotifyService.SetUserBot:input_type -> mistgate.usernotify.v1.SetUserBotRequest
-	0,  // 25: mistgate.usernotify.v1.UserNotifyService.ClearUserBot:input_type -> mistgate.usernotify.v1.Empty
-	5,  // 26: mistgate.usernotify.v1.UserNotifyService.BeginUserTelegramLink:input_type -> mistgate.usernotify.v1.UserRef
-	5,  // 27: mistgate.usernotify.v1.UserNotifyService.CancelUserTelegramLink:input_type -> mistgate.usernotify.v1.UserRef
-	5,  // 28: mistgate.usernotify.v1.UserNotifyService.ListUserTelegramChats:input_type -> mistgate.usernotify.v1.UserRef
-	9,  // 29: mistgate.usernotify.v1.UserNotifyService.UnlinkUserTelegramChat:input_type -> mistgate.usernotify.v1.ChatRef
-	10, // 30: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted:input_type -> mistgate.usernotify.v1.SetChatMutedRequest
-	9,  // 31: mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat:input_type -> mistgate.usernotify.v1.ChatRef
-	11, // 32: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:input_type -> mistgate.usernotify.v1.SetChatLimitRequest
-	0,  // 33: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings:input_type -> mistgate.usernotify.v1.Empty
-	18, // 34: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeSamples:input_type -> mistgate.usernotify.v1.UserNoticeSamplesRequest
-	22, // 35: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind:input_type -> mistgate.usernotify.v1.SetUserNoticeKindRequest
-	21, // 36: mistgate.usernotify.v1.UserNotifyService.ResetUserNoticeKind:input_type -> mistgate.usernotify.v1.UserNoticeKindRef
-	5,  // 37: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeOverrides:input_type -> mistgate.usernotify.v1.UserRef
-	24, // 38: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeOff:input_type -> mistgate.usernotify.v1.SetUserNoticeOffRequest
-	25, // 39: mistgate.usernotify.v1.UserNotifyService.ListUserNotices:input_type -> mistgate.usernotify.v1.ListUserNoticesRequest
-	28, // 40: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeHistory:input_type -> mistgate.usernotify.v1.ListUserNoticeHistoryRequest
-	35, // 41: mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges:input_type -> mistgate.usernotify.v1.ApplyUserNoticeChangesRequest
-	1,  // 42: mistgate.usernotify.v1.UserNotifyService.GetUserBot:output_type -> mistgate.usernotify.v1.UserBot
-	0,  // 43: mistgate.usernotify.v1.UserNotifyService.TestUserBot:output_type -> mistgate.usernotify.v1.Empty
-	4,  // 44: mistgate.usernotify.v1.UserNotifyService.SetUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
-	4,  // 45: mistgate.usernotify.v1.UserNotifyService.ClearUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
-	6,  // 46: mistgate.usernotify.v1.UserNotifyService.BeginUserTelegramLink:output_type -> mistgate.usernotify.v1.UserTelegramLink
-	0,  // 47: mistgate.usernotify.v1.UserNotifyService.CancelUserTelegramLink:output_type -> mistgate.usernotify.v1.Empty
-	8,  // 48: mistgate.usernotify.v1.UserNotifyService.ListUserTelegramChats:output_type -> mistgate.usernotify.v1.ListUserTelegramChatsResponse
-	0,  // 49: mistgate.usernotify.v1.UserNotifyService.UnlinkUserTelegramChat:output_type -> mistgate.usernotify.v1.Empty
-	0,  // 50: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted:output_type -> mistgate.usernotify.v1.Empty
-	0,  // 51: mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat:output_type -> mistgate.usernotify.v1.Empty
-	0,  // 52: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:output_type -> mistgate.usernotify.v1.Empty
-	16, // 53: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings:output_type -> mistgate.usernotify.v1.UserNoticeSettings
-	20, // 54: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeSamples:output_type -> mistgate.usernotify.v1.UserNoticeSamples
-	13, // 55: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind:output_type -> mistgate.usernotify.v1.UserNoticeKind
-	13, // 56: mistgate.usernotify.v1.UserNotifyService.ResetUserNoticeKind:output_type -> mistgate.usernotify.v1.UserNoticeKind
-	23, // 57: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeOverrides:output_type -> mistgate.usernotify.v1.UserNoticeOverrides
-	23, // 58: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeOff:output_type -> mistgate.usernotify.v1.UserNoticeOverrides
-	27, // 59: mistgate.usernotify.v1.UserNotifyService.ListUserNotices:output_type -> mistgate.usernotify.v1.ListUserNoticesResponse
-	30, // 60: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeHistory:output_type -> mistgate.usernotify.v1.ListUserNoticeHistoryResponse
-	0,  // 61: mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges:output_type -> mistgate.usernotify.v1.Empty
-	42, // [42:62] is the sub-list for method output_type
-	22, // [22:42] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	38, // 9: mistgate.usernotify.v1.UserNoticeSettings.broadcast:type_name -> mistgate.usernotify.v1.UserBroadcastSettings
+	19, // 10: mistgate.usernotify.v1.UserNoticeSamples.samples:type_name -> mistgate.usernotify.v1.UserNoticeSample
+	26, // 11: mistgate.usernotify.v1.ListUserNoticesResponse.notices:type_name -> mistgate.usernotify.v1.UserNoticeEntry
+	26, // 12: mistgate.usernotify.v1.UserNoticeHistoryItem.notice:type_name -> mistgate.usernotify.v1.UserNoticeEntry
+	29, // 13: mistgate.usernotify.v1.ListUserNoticeHistoryResponse.items:type_name -> mistgate.usernotify.v1.UserNoticeHistoryItem
+	22, // 14: mistgate.usernotify.v1.UserNoticeChange.patch:type_name -> mistgate.usernotify.v1.SetUserNoticeKindRequest
+	14, // 15: mistgate.usernotify.v1.UserDraftSettingsChange.value:type_name -> mistgate.usernotify.v1.UserDraftSettings
+	15, // 16: mistgate.usernotify.v1.UserIncidentSettingsChange.value:type_name -> mistgate.usernotify.v1.UserIncidentSettings
+	31, // 17: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.kinds:type_name -> mistgate.usernotify.v1.UserNoticeChange
+	32, // 18: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.person:type_name -> mistgate.usernotify.v1.UserNoticePersonChange
+	33, // 19: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.drafts:type_name -> mistgate.usernotify.v1.UserDraftSettingsChange
+	34, // 20: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.incidents:type_name -> mistgate.usernotify.v1.UserIncidentSettingsChange
+	36, // 21: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.journal:type_name -> mistgate.usernotify.v1.UserJournalSettingsChange
+	37, // 22: mistgate.usernotify.v1.ApplyUserNoticeChangesRequest.broadcast:type_name -> mistgate.usernotify.v1.UserBroadcastSettingsChange
+	17, // 23: mistgate.usernotify.v1.UserJournalSettingsChange.value:type_name -> mistgate.usernotify.v1.UserJournalSettings
+	38, // 24: mistgate.usernotify.v1.UserBroadcastSettingsChange.value:type_name -> mistgate.usernotify.v1.UserBroadcastSettings
+	0,  // 25: mistgate.usernotify.v1.UserNotifyService.GetUserBot:input_type -> mistgate.usernotify.v1.Empty
+	0,  // 26: mistgate.usernotify.v1.UserNotifyService.TestUserBot:input_type -> mistgate.usernotify.v1.Empty
+	3,  // 27: mistgate.usernotify.v1.UserNotifyService.SetUserBot:input_type -> mistgate.usernotify.v1.SetUserBotRequest
+	0,  // 28: mistgate.usernotify.v1.UserNotifyService.ClearUserBot:input_type -> mistgate.usernotify.v1.Empty
+	5,  // 29: mistgate.usernotify.v1.UserNotifyService.BeginUserTelegramLink:input_type -> mistgate.usernotify.v1.UserRef
+	5,  // 30: mistgate.usernotify.v1.UserNotifyService.CancelUserTelegramLink:input_type -> mistgate.usernotify.v1.UserRef
+	5,  // 31: mistgate.usernotify.v1.UserNotifyService.ListUserTelegramChats:input_type -> mistgate.usernotify.v1.UserRef
+	9,  // 32: mistgate.usernotify.v1.UserNotifyService.UnlinkUserTelegramChat:input_type -> mistgate.usernotify.v1.ChatRef
+	10, // 33: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted:input_type -> mistgate.usernotify.v1.SetChatMutedRequest
+	9,  // 34: mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat:input_type -> mistgate.usernotify.v1.ChatRef
+	11, // 35: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:input_type -> mistgate.usernotify.v1.SetChatLimitRequest
+	0,  // 36: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings:input_type -> mistgate.usernotify.v1.Empty
+	18, // 37: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeSamples:input_type -> mistgate.usernotify.v1.UserNoticeSamplesRequest
+	22, // 38: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind:input_type -> mistgate.usernotify.v1.SetUserNoticeKindRequest
+	21, // 39: mistgate.usernotify.v1.UserNotifyService.ResetUserNoticeKind:input_type -> mistgate.usernotify.v1.UserNoticeKindRef
+	5,  // 40: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeOverrides:input_type -> mistgate.usernotify.v1.UserRef
+	24, // 41: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeOff:input_type -> mistgate.usernotify.v1.SetUserNoticeOffRequest
+	25, // 42: mistgate.usernotify.v1.UserNotifyService.ListUserNotices:input_type -> mistgate.usernotify.v1.ListUserNoticesRequest
+	28, // 43: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeHistory:input_type -> mistgate.usernotify.v1.ListUserNoticeHistoryRequest
+	35, // 44: mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges:input_type -> mistgate.usernotify.v1.ApplyUserNoticeChangesRequest
+	39, // 45: mistgate.usernotify.v1.UserNotifyService.CheckUserBroadcast:input_type -> mistgate.usernotify.v1.UserBroadcastRequest
+	39, // 46: mistgate.usernotify.v1.UserNotifyService.SendUserBroadcast:input_type -> mistgate.usernotify.v1.UserBroadcastRequest
+	42, // 47: mistgate.usernotify.v1.UserNotifyService.GetUserBroadcast:input_type -> mistgate.usernotify.v1.GetUserBroadcastRequest
+	1,  // 48: mistgate.usernotify.v1.UserNotifyService.GetUserBot:output_type -> mistgate.usernotify.v1.UserBot
+	0,  // 49: mistgate.usernotify.v1.UserNotifyService.TestUserBot:output_type -> mistgate.usernotify.v1.Empty
+	4,  // 50: mistgate.usernotify.v1.UserNotifyService.SetUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
+	4,  // 51: mistgate.usernotify.v1.UserNotifyService.ClearUserBot:output_type -> mistgate.usernotify.v1.SetUserBotResponse
+	6,  // 52: mistgate.usernotify.v1.UserNotifyService.BeginUserTelegramLink:output_type -> mistgate.usernotify.v1.UserTelegramLink
+	0,  // 53: mistgate.usernotify.v1.UserNotifyService.CancelUserTelegramLink:output_type -> mistgate.usernotify.v1.Empty
+	8,  // 54: mistgate.usernotify.v1.UserNotifyService.ListUserTelegramChats:output_type -> mistgate.usernotify.v1.ListUserTelegramChatsResponse
+	0,  // 55: mistgate.usernotify.v1.UserNotifyService.UnlinkUserTelegramChat:output_type -> mistgate.usernotify.v1.Empty
+	0,  // 56: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatMuted:output_type -> mistgate.usernotify.v1.Empty
+	0,  // 57: mistgate.usernotify.v1.UserNotifyService.TestUserTelegramChat:output_type -> mistgate.usernotify.v1.Empty
+	0,  // 58: mistgate.usernotify.v1.UserNotifyService.SetUserTelegramChatLimit:output_type -> mistgate.usernotify.v1.Empty
+	16, // 59: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeSettings:output_type -> mistgate.usernotify.v1.UserNoticeSettings
+	20, // 60: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeSamples:output_type -> mistgate.usernotify.v1.UserNoticeSamples
+	13, // 61: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeKind:output_type -> mistgate.usernotify.v1.UserNoticeKind
+	13, // 62: mistgate.usernotify.v1.UserNotifyService.ResetUserNoticeKind:output_type -> mistgate.usernotify.v1.UserNoticeKind
+	23, // 63: mistgate.usernotify.v1.UserNotifyService.GetUserNoticeOverrides:output_type -> mistgate.usernotify.v1.UserNoticeOverrides
+	23, // 64: mistgate.usernotify.v1.UserNotifyService.SetUserNoticeOff:output_type -> mistgate.usernotify.v1.UserNoticeOverrides
+	27, // 65: mistgate.usernotify.v1.UserNotifyService.ListUserNotices:output_type -> mistgate.usernotify.v1.ListUserNoticesResponse
+	30, // 66: mistgate.usernotify.v1.UserNotifyService.ListUserNoticeHistory:output_type -> mistgate.usernotify.v1.ListUserNoticeHistoryResponse
+	0,  // 67: mistgate.usernotify.v1.UserNotifyService.ApplyUserNoticeChanges:output_type -> mistgate.usernotify.v1.Empty
+	40, // 68: mistgate.usernotify.v1.UserNotifyService.CheckUserBroadcast:output_type -> mistgate.usernotify.v1.UserBroadcastReach
+	41, // 69: mistgate.usernotify.v1.UserNotifyService.SendUserBroadcast:output_type -> mistgate.usernotify.v1.SendUserBroadcastResponse
+	43, // 70: mistgate.usernotify.v1.UserNotifyService.GetUserBroadcast:output_type -> mistgate.usernotify.v1.UserBroadcastSummary
+	48, // [48:71] is the sub-list for method output_type
+	25, // [25:48] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_usernotify_v1_usernotify_proto_init() }
@@ -2832,7 +3437,7 @@ func file_mistgate_usernotify_v1_usernotify_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_usernotify_v1_usernotify_proto_rawDesc), len(file_mistgate_usernotify_v1_usernotify_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   37,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

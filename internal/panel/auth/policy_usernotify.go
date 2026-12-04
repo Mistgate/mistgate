@@ -16,6 +16,11 @@ package auth
 // which the owner approved (TokenAccessApproved and the grant of "user_notify_settings_set" in policy_tokens.go); the three
 // single changes stay the owner's screen.
 //
+// The owner's broadcast: counting who it would reach and reading how it fares are every admin's and every token's (numbers, and the text
+// of the broadcast, which the owner or the token that planned it wrote); sending is the owner's, and a token reaches it only inside the
+// approved plan of "user_broadcast" (TokenAccessApproved and its grant in policy_tokens.go): a helper's token makes the plan, the
+// owner approves the text word for word, the apply carries it out.
+//
 // ListUserNoticeHistory is the exception to the exception: it carries the text of each notice (the owner's own words, node names), so it
 // is every admin session's and no token's (the service checks auth.SignedInSession as the second lock); the MCP log stays on ListUserNotices.
 const (
@@ -40,4 +45,8 @@ const (
 	UserNotifyListNoticesProcedure  = "/mistgate.usernotify.v1.UserNotifyService/ListUserNotices"
 	UserNotifyListHistoryProcedure  = "/mistgate.usernotify.v1.UserNotifyService/ListUserNoticeHistory"
 	UserNotifyApplyProcedure        = "/mistgate.usernotify.v1.UserNotifyService/ApplyUserNoticeChanges"
+
+	UserNotifyCheckBroadcastProcedure = "/mistgate.usernotify.v1.UserNotifyService/CheckUserBroadcast"
+	UserNotifySendBroadcastProcedure  = "/mistgate.usernotify.v1.UserNotifyService/SendUserBroadcast"
+	UserNotifyGetBroadcastProcedure   = "/mistgate.usernotify.v1.UserNotifyService/GetUserBroadcast"
 )

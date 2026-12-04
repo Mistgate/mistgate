@@ -31,6 +31,11 @@ type fakeUserNotify struct {
 	journal []*usernotifyv1.UserNoticeEntry
 	lastReq *usernotifyv1.ListUserNoticesRequest
 	applied []*usernotifyv1.ApplyUserNoticeChangesRequest // what the plans sent
+
+	// the owner's broadcast: what Check counts, the pause (a unix time; 0 = none) and what Send was given
+	reach     usernotifyv1.UserBroadcastReach
+	nextUnix  int64
+	broadcast []*usernotifyv1.UserBroadcastRequest
 }
 
 func noticeProto(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues {
@@ -59,6 +64,7 @@ func (f *fakeUserNotify) GetUserNoticeSettings(context.Context, *connect.Request
 		Drafts:    &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTL / time.Minute), AutoSend: d.AutoSend, StoredJson: f.global[store.UserDraftsSettingKey]},
 		Incidents: &usernotifyv1.UserIncidentSettings{OpenAfterMin: int32(i.OpenAfter / time.Minute), RecoverMin: int32(i.Recover / time.Minute), CooldownMin: int32(i.Cooldown / time.Minute), Template: int32(i.Template), Own: i.Own, Scope: i.Scope, StoredJson: f.global[store.UserIncidentsSettingKey]},
 	}
+	out.Broadcast = &usernotifyv1.UserBroadcastSettings{GapMin: int32(store.ResolveUserBroadcastSettings(f.global).GapMin), StoredJson: f.global[store.UserBroadcastSettingKey]}
 	for _, v := range store.UserNoticeKindViews(f.global) {
 		out.Kinds = append(out.Kinds, f.kindView(v.Kind))
 	}
@@ -157,8 +163,17 @@ func (f *fakeUserNotify) ApplyUserNoticeChanges(_ context.Context, r *connect.Re
 		}
 		vals[store.UserJournalSettingKey] = fmt.Sprintf(`{"days":%d}`, c.GetValue().GetDays())
 	}
+	if c := r.Msg.GetBroadcast(); c != nil {
+		if f.global[store.UserBroadcastSettingKey] != c.GetStoredJson() {
+			return nil, stale
+		}
+		if g := c.GetValue().GetGapMin(); g < 0 || g > store.MaxUserBroadcastGapMin {
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("broadcast_gap_invalid"))
+		}
+		vals[store.UserBroadcastSettingKey] = fmt.Sprintf(`{"gap_min":%d}`, c.GetValue().GetGapMin())
+	}
 	for key, val := range vals {
-		if key == store.UserDraftsSettingKey || key == store.UserIncidentsSettingKey || key == store.UserJournalSettingKey {
+		if key == store.UserBroadcastSettingKey || key == store.UserDraftsSettingKey || key == store.UserIncidentsSettingKey || key == store.UserJournalSettingKey {
 			f.global[key] = val
 			f.calls = append(f.calls, "set "+key)
 		}
@@ -200,6 +215,39 @@ func (f *fakeUserNotify) ListUserNotices(_ context.Context, r *connect.Request[u
 		}
 	}
 	return connect.NewResponse(out), nil
+}
+
+func (f *fakeUserNotify) CheckUserBroadcast(_ context.Context, r *connect.Request[usernotifyv1.UserBroadcastRequest]) (*connect.Response[usernotifyv1.UserBroadcastReach], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := &usernotifyv1.UserBroadcastReach{Reach: f.reach.Reach, NoChannel: f.reach.NoChannel, Tg: f.reach.Tg, App: f.reach.App, NextAllowedUnix: f.nextUnix}
+	switch {
+	case r.Msg.GetText() == "":
+		out.ValidationError = "empty"
+	case out.Reach == 0:
+		out.ValidationError = "nobody"
+	case f.nextUnix != 0:
+		out.ValidationError = "too_soon"
+	}
+	return connect.NewResponse(out), nil
+}
+
+func (f *fakeUserNotify) SendUserBroadcast(_ context.Context, r *connect.Request[usernotifyv1.UserBroadcastRequest]) (*connect.Response[usernotifyv1.SendUserBroadcastResponse], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.nextUnix != 0 {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("too_soon"))
+	}
+	f.broadcast = append(f.broadcast, r.Msg)
+	f.calls = append(f.calls, "broadcast")
+	f.nextUnix = 1790000000
+	return connect.NewResponse(&usernotifyv1.SendUserBroadcastResponse{Id: "ubc_1", Reach: f.reach.Reach, NextAllowedUnix: f.nextUnix}), nil
+}
+
+func (f *fakeUserNotify) GetUserBroadcast(context.Context, *connect.Request[usernotifyv1.GetUserBroadcastRequest]) (*connect.Response[usernotifyv1.UserBroadcastSummary], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return connect.NewResponse(&usernotifyv1.UserBroadcastSummary{NextAllowedUnix: f.nextUnix}), nil
 }
 
 func TestUserNotifyReads(t *testing.T) {
@@ -257,7 +305,7 @@ func TestUserNotifyReads(t *testing.T) {
 	}
 	for _, name := range toolNames(t, s) {
 		if strings.HasPrefix(name, "user_broadcast") {
-			t.Errorf("the broadcast is not part of this step: %s", name)
+			t.Errorf("a readonly token sees the broadcast: %s", name)
 		}
 	}
 }
@@ -601,4 +649,151 @@ func TestUserNotifyStaleJournalPlanWritesNothing(t *testing.T) {
 	if !strings.Contains(fmt.Sprint(again.Facts), "90 -> 60") {
 		t.Fatalf("the new card: %v", again.Facts)
 	}
+}
+
+// The owner”s broadcast: the plan counts the people and shows the text word for word, the owner approves it, and the apply sends what
+// the plan stored. The pause is the panel”s: an apply after another broadcast is refused with too_soon and sends nothing.
+func TestUserBroadcastPlanApproveApply(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.notify.reach = usernotifyv1.UserBroadcastReach{Reach: 3, NoChannel: 1, Tg: 2, App: 2}
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	for name, args := range map[string]map[string]any{
+		"no text":         {"audience": "all"},
+		"no audience":     {"text": "hi"},
+		"bad audience":    {"text": "hi", "audience": "everyone"},
+		"all with ids":    {"text": "hi", "audience": "all", "user_ids": []string{"usr_a"}},
+		"group no ids":    {"text": "hi", "audience": "group"},
+		"unknown group":   {"text": "hi", "audience": "group", "group_ids": []string{"grp_nope"}},
+		"users with grp":  {"text": "hi", "audience": "users", "user_ids": []string{"usr_a"}, "group_ids": []string{"grp_a"}},
+		"bad channel":     {"text": "hi", "audience": "all", "channels": []string{"sms"}},
+		"too many people": {"text": "hi", "audience": "users", "user_ids": manyIDs(51)},
+	} {
+		if out := mustFail(t, s, "user_broadcast_plan", args); out == "" {
+			t.Errorf("%s: planned", name)
+		}
+	}
+	if len(e.w.notify.broadcast) != 0 {
+		t.Fatalf("a plan sent: %v", e.w.notify.broadcast)
+	}
+
+	text := "  Works tonight: 00:00-02:00  "
+	plan := planOf(t, s, "user_broadcast", map[string]any{"text": text, "audience": "all", "loud": true, "reason": "maintenance"})
+	if !plan.NeedsApproval || !slices.Contains(plan.Danger, "user_broadcast") {
+		t.Fatalf("plan: %+v", plan)
+	}
+	card := fmt.Sprint(plan.Facts)
+	for _, want := range []string{"Works tonight: 00:00-02:00", "3 people", "Telegram 2, app 2"} {
+		if !strings.Contains(card, want) {
+			t.Errorf("the card lacks %q: %s", want, card)
+		}
+	}
+	applyError(t, s, "user_broadcast", plan.ConfirmToken) // not approved yet
+	if len(e.w.notify.broadcast) != 0 {
+		t.Fatal("sent before the approval")
+	}
+	approvePlan(t, e, plan)
+	if a := applyOf(t, s, "user_broadcast", plan.ConfirmToken); a.Status != "applied" {
+		t.Fatalf("apply: %+v", a)
+	}
+	got := e.w.notify.broadcast
+	if len(got) != 1 || got[0].GetText() != strings.TrimSpace(text) || got[0].GetAudience() != "all" || !got[0].GetLoud() || got[0].GetChannels() != 0 && got[0].GetChannels() != 3 {
+		t.Fatalf("what was sent: %v", got)
+	}
+	// the same plan a second time is a replay, not a second broadcast
+	applyOf(t, s, "user_broadcast", plan.ConfirmToken)
+	if len(e.w.notify.broadcast) != 1 {
+		t.Fatalf("a replay sent again: %d", len(e.w.notify.broadcast))
+	}
+}
+
+// Another broadcast came between the plan and the apply: the panel”s pause refuses, the apply says too_soon and nothing is sent.
+func TestUserBroadcastApplyAfterSomeoneElsesBroadcast(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.notify.reach = usernotifyv1.UserBroadcastReach{Reach: 1, Tg: 1}
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	plan := planOf(t, s, "user_broadcast", map[string]any{"text": "hello", "audience": "users", "user_ids": []string{"usr_a"}, "channels": []string{"telegram"}})
+	approvePlan(t, e, plan)
+	e.w.notify.nextUnix = 1790000000 // the owner sent one by hand
+	if out := applyError(t, s, "user_broadcast", plan.ConfirmToken); !strings.Contains(out, "too_soon") {
+		t.Fatalf("apply: %s", out)
+	}
+	if len(e.w.notify.broadcast) != 0 {
+		t.Fatalf("sent inside the pause: %v", e.w.notify.broadcast)
+	}
+	// a new plan inside the pause is made (the card shows when it is allowed) but it cannot be sent either
+	again := planOf(t, s, "user_broadcast", map[string]any{"text": "hello", "audience": "users", "user_ids": []string{"usr_a"}})
+	if !strings.Contains(fmt.Sprint(again.Facts), "broadcast_not_before") {
+		t.Errorf("the card does not say when: %v", again.Facts)
+	}
+}
+
+// A problem the panel names is the plan”s error, in the panel”s words; nobody reached is no plan.
+func TestUserBroadcastPlanRefusals(t *testing.T) {
+	e := newTestEnv(t)
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	if out := mustFail(t, s, "user_broadcast_plan", map[string]any{"text": "hi", "audience": "all"}); !strings.Contains(out, "nobody would get it") {
+		t.Errorf("nobody: %s", out)
+	}
+}
+
+// Only a token with a plan of its own may send: the procedure is closed to a token call without one, whatever the profile.
+func TestUserBroadcastNotWithoutPlan(t *testing.T) {
+	e := newTestEnv(t)
+	_, token := e.token(ProfileAdmin)
+	s := e.session(token)
+	for _, tool := range toolNames(t, s) {
+		if tool == "user_broadcast" {
+			t.Errorf("a bare tool: %s", tool)
+		}
+	}
+	if out := applyError(t, s, "user_broadcast", "no-such-plan"); out == "" {
+		t.Error("an apply without a plan went through")
+	}
+	if n := len(e.w.notify.broadcast); n != 0 {
+		t.Errorf("sent %d", n)
+	}
+}
+
+func TestUserBroadcastGapSetting(t *testing.T) {
+	e := newTestEnv(t)
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	if got := decode[UserNotifySettingsV](t, mustOK(t, s, "user_notify_settings_get", map[string]any{})); got.BroadcastGapMin != 10 {
+		t.Fatalf("default: %+v", got)
+	}
+	for _, v := range []int{-1, 1441} {
+		if out := mustFail(t, s, "user_notify_settings_set_plan", map[string]any{"broadcast_gap_min": v}); !strings.Contains(out, "broadcast_gap_min") {
+			t.Errorf("%d: %s", v, out)
+		}
+	}
+	if out := mustFail(t, s, "user_notify_settings_set_plan", map[string]any{"broadcast_gap_min": 10}); !strings.Contains(out, "nothing changes") {
+		t.Errorf("the same value: %s", out)
+	}
+	plan := planOf(t, s, "user_notify_settings_set", map[string]any{"broadcast_gap_min": 30})
+	if !strings.Contains(fmt.Sprint(plan.Facts), "10 -> 30") {
+		t.Fatalf("the card: %v", plan.Facts)
+	}
+	approvePlan(t, e, plan)
+	applyOf(t, s, "user_notify_settings_set", plan.ConfirmToken)
+	if got := decode[UserNotifySettingsV](t, mustOK(t, s, "user_notify_settings_get", map[string]any{})); got.BroadcastGapMin != 30 {
+		t.Fatalf("after: %+v", got)
+	}
+	// 0 is a value: no pause at all
+	zero := planOf(t, s, "user_notify_settings_set", map[string]any{"broadcast_gap_min": 0})
+	approvePlan(t, e, zero)
+	applyOf(t, s, "user_notify_settings_set", zero.ConfirmToken)
+	if got := decode[UserNotifySettingsV](t, mustOK(t, s, "user_notify_settings_get", map[string]any{})); got.BroadcastGapMin != 0 {
+		t.Fatalf("zero: %+v", got)
+	}
+}
+
+func manyIDs(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = fmt.Sprintf("usr_%d", i)
+	}
+	return out
 }

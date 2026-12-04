@@ -243,21 +243,27 @@ func (s *Store) RetryUserNotice(ctx context.Context, id, leaseID string, due tim
 // decideUserNotices is the update behind SetUserNoticeApproval and the by-draft decisions: the pending rows that match where (with
 // its arguments) are approved with the owner's text, or dismissed, which also finishes them so that retention removes them.
 func (s *Store) decideUserNotices(ctx context.Context, approval, text string, preserveText bool, now time.Time, where string, args ...any) (int64, error) {
-	var r sql.Result
-	var err error
-	switch approval {
-	case UserNoticeApprovalApproved:
-		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved', approval_text = CASE WHEN ? THEN approval_text ELSE ? END WHERE approval = 'pending' AND `+where, append([]any{preserveText, text}, args...)...)
-	case UserNoticeApprovalDismissed:
-		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'dismissed', approval_text = CASE WHEN ? THEN approval_text ELSE ? END, done_at = ?, result = 'dismissed'
-			WHERE approval = 'pending' AND `+where, append([]any{preserveText, text, unix(now)}, args...)...)
-	default:
-		return 0, ErrUserNoticeApproval
+	st, err := decideUserNoticesStmt(approval, text, preserveText, now, where, args...)
+	if err != nil {
+		return 0, err
 	}
+	r, err := s.W.ExecContext(ctx, st.Query, st.Args...)
 	if err != nil {
 		return 0, err
 	}
 	return r.RowsAffected()
+}
+
+// decideUserNoticesStmt is the statement of decideUserNotices, to run alone or in a batch.
+func decideUserNoticesStmt(approval, text string, preserveText bool, now time.Time, where string, args ...any) (Stmt, error) {
+	switch approval {
+	case UserNoticeApprovalApproved:
+		return Stmt{Query: `UPDATE user_notice SET approval = 'approved', approval_text = CASE WHEN ? THEN approval_text ELSE ? END WHERE approval = 'pending' AND ` + where, Args: append([]any{preserveText, text}, args...)}, nil
+	case UserNoticeApprovalDismissed:
+		return Stmt{Query: `UPDATE user_notice SET approval = 'dismissed', approval_text = CASE WHEN ? THEN approval_text ELSE ? END, done_at = ?, result = 'dismissed'
+			WHERE approval = 'pending' AND ` + where, Args: append([]any{preserveText, text, unix(now)}, args...)}, nil
+	}
+	return Stmt{}, ErrUserNoticeApproval
 }
 
 // SetUserNoticeApproval approves (with the owner's own text, or "" for the rendered one) or dismisses a notice that waits for the
@@ -694,7 +700,9 @@ type UserNoticeSettingsChange struct {
 	Drafts                              *UserDraftSettings
 	Incidents                           *UserIncidentSettings
 	Journal                             *UserJournalSettings
+	Broadcast                           *UserBroadcastSettings
 	DraftsWas, IncidentsWas, JournalWas string
+	BroadcastWas                        string
 }
 
 // ApplyUserNoticeChanges writes the changes of a plan in one batch: all of them, or ErrUserNoticeStale and nothing when any
@@ -747,6 +755,14 @@ func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeCh
 			}
 			b, _ := json.Marshal(v.Journal)
 			g, w := noticeKindStmts(UserJournalSettingKey, v.JournalWas, string(b))
+			guards, writes = append(guards, g), append(writes, w)
+		}
+		if v.Broadcast != nil {
+			if v.Broadcast.GapMin < 0 || v.Broadcast.GapMin > MaxUserBroadcastGapMin {
+				return UserNoticeValueError{"broadcast_gap_invalid"}
+			}
+			b, _ := json.Marshal(v.Broadcast)
+			g, w := noticeKindStmts(UserBroadcastSettingKey, v.BroadcastWas, string(b))
 			guards, writes = append(guards, g), append(writes, w)
 		}
 		if v.Drafts != nil {

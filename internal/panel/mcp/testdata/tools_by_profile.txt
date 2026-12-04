@@ -146,6 +146,8 @@ task_runs
 tasks_list
 timeline
 updates_status
+user_broadcast_apply
+user_broadcast_plan
 user_connection
 user_create_apply
 user_create_plan
@@ -362,6 +364,8 @@ update_download_timeout_plan
 update_timezone_apply
 update_timezone_plan
 updates_status
+user_broadcast_apply
+user_broadcast_plan
 user_connection
 user_create_apply
 user_create_plan

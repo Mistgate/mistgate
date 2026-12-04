@@ -37,8 +37,13 @@ func noticeActor(ctx context.Context) (store.Admin, error) {
 // noticeOwner is the owner, or a token carrying out the plan of user_notify_settings_set that the owner approved: a helper's token
 // makes that plan and the approval, not the token's role, is what lets its apply change the settings.
 func noticeOwner(ctx context.Context) (store.Admin, error) {
+	return noticeOwnerOf(ctx, auth.UserNotifySettingsTool)
+}
+
+// noticeOwnerOf is the owner, or a token carrying out the approved plan of tool.
+func noticeOwnerOf(ctx context.Context, tool string) (store.Admin, error) {
 	a, err := noticeActor(ctx)
-	if err == nil && a.Role != store.RoleOwner && auth.ApprovedPlanTool(ctx) != auth.UserNotifySettingsTool {
+	if err == nil && a.Role != store.RoleOwner && auth.ApprovedPlanTool(ctx) != tool {
 		return a, fail(connect.CodePermissionDenied, "owner access required")
 	}
 	return a, err
@@ -188,7 +193,7 @@ func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.User
 	if err != nil {
 		return err
 	}
-	if len(kinds) == 0 && person == nil && (len(settings) == 0 || settings[0].Drafts == nil && settings[0].Incidents == nil && settings[0].Journal == nil) {
+	if len(kinds) == 0 && person == nil && (len(settings) == 0 || settings[0].Drafts == nil && settings[0].Incidents == nil && settings[0].Journal == nil && settings[0].Broadcast == nil) {
 		return fail(connect.CodeInvalidArgument, "nothing_to_change")
 	}
 	if person != nil {
@@ -217,7 +222,7 @@ func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.User
 		params["user_id"], params["off"] = person.UserID, person.Off
 	}
 	if len(settings) == 1 {
-		params["drafts"], params["incidents"], params["journal"] = settings[0].Drafts != nil, settings[0].Incidents != nil, settings[0].Journal != nil
+		params["drafts"], params["incidents"], params["journal"], params["broadcast"] = settings[0].Drafts != nil, settings[0].Incidents != nil, settings[0].Journal != nil, settings[0].Broadcast != nil
 	}
 	s.auditCtx(ctx, a, "user_notice_changes_apply", params)
 	return nil
