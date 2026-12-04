@@ -419,15 +419,17 @@ func TestManyCommitsAreListedPageByPage(t *testing.T) {
 }
 
 func TestCommitterRules(t *testing.T) {
-	web := &user{Login: "web-flow", ID: 19864447, Type: "User"}
+	web := &user{Login: "web-flow", ID: webFlowID, Type: "User"}
 	bob := person1("bob", 12)
 	for _, tc := range []struct {
 		name      string
 		committer *user
 		ok        bool
 	}{
-		{"web-flow is skipped", web, true},
-		{"committer without an account is skipped", nil, true},
+		{"web-flow is skipped, by id", web, true},
+		{"a user named web-flow is not GitHub's", &user{Login: "web-flow", ID: 777, Type: "User"}, false},
+		{"committer without an account fails", nil, false},
+		{"committer with an empty object fails", &user{}, false},
 		{"same person", alice, true},
 		{"another linked committer has to sign too", bob, false},
 	} {
@@ -440,7 +442,123 @@ func TestCommitterRules(t *testing.T) {
 			if got := lastStatus(t, f).State == "success"; got != tc.ok {
 				t.Fatalf("success=%v", got)
 			}
+			if tc.committer == nil && !strings.Contains(f.comments[7][0].Body, "committer") {
+				t.Fatalf("the comment must say it is the committer: %s", f.comments[7][0].Body)
+			}
 		})
+	}
+}
+
+func TestNobodyToSignForIsAFailure(t *testing.T) {
+	web := &user{Login: "web-flow", ID: webFlowID, Type: "User"}
+	// the author is GitHub's web-flow and the committer is nobody: no participant at all must not mean success
+	f, k := setup(t, "", cmt(1, web, nil))
+	f.setSigs(entry(alice))
+	if err := recheck(t, k); err != nil {
+		t.Fatal(err)
+	}
+	if lastStatus(t, f).State != "failure" {
+		t.Fatal("a commit by web-flow with no committer passed")
+	}
+	// author is someone who signed, committer unlinked
+	f, k = setup(t, "", cmt(1, alice, nil))
+	f.setSigs(entry(alice))
+	if err := recheck(t, k); err != nil {
+		t.Fatal(err)
+	}
+	if lastStatus(t, f).State != "failure" {
+		t.Fatal("an unlinked committer passed")
+	}
+	// web-flow as both author and committer
+	f, k = setup(t, "", cmt(1, web, web))
+	f.setSigs(entry(alice))
+	if err := recheck(t, k); err != nil || lastStatus(t, f).State != "failure" {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestOpenerHasToSignToo(t *testing.T) {
+	bob := person1("bob", 12)
+	bot := &user{Login: "evil[bot]", ID: 5, Type: "Bot"}
+	for _, tc := range []struct {
+		name, allow string
+		opener      *user
+		signed      bool
+		ok          bool
+	}{
+		{"opener has not signed: posing as a signed author does not help", "", bob, false, false},
+		{"opener signed", "", bob, true, true},
+		{"opener allowlisted", "bob", bob, false, true},
+		{"bot opener is not allowlisted", "", bot, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, k := setup(t, tc.allow, cmt(1, alice, alice))
+			f.pulls[7].User = *tc.opener
+			f.setSigs(entry(alice))
+			if tc.signed {
+				f.setSigs(entry(alice), entry(bob))
+			}
+			if err := recheck(t, k); err != nil {
+				t.Fatal(err)
+			}
+			if got := lastStatus(t, f).State == "success"; got != tc.ok {
+				t.Fatalf("success=%v %+v", got, f.comments[7])
+			}
+		})
+	}
+}
+
+func TestOpenerSignsByComment(t *testing.T) {
+	bob := person1("bob", 12)
+	f, k := setup(t, "", cmt(1, alice, alice))
+	f.pulls[7].User = *bob
+	f.setSigs(entry(alice))
+	f.addComment(7, *bob, phrase)
+	if err := recheck(t, k); err != nil || lastStatus(t, f).State != "success" || len(f.sigs().SignedContributors) != 2 {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestHeadHasToBeTheLastCommit(t *testing.T) {
+	f, k := setup(t, "", cmt(1, alice, alice))
+	f.setSigs(entry(alice))
+	f.commits[7] = []commit{cmt(1, alice, alice), cmt(2, alice, alice)}
+	f.pulls[7].Commits = 2
+	if err := recheck(t, k); err != nil || len(f.statuses) != 0 {
+		t.Fatalf("err=%v: a list that does not end at the head is stale", err)
+	}
+}
+
+func TestPullRequestChangedBetweenReadsIsStale(t *testing.T) {
+	for name, change := range map[string]func(p *fpull){
+		"base":    func(p *fpull) { p.Base.SHA = "base1" },
+		"head":    func(p *fpull) { p.Head.SHA = sha(77) },
+		"commits": func(p *fpull) { p.Commits++ },
+		"closed":  func(p *fpull) { p.State = "closed" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, k := setup(t, "", cmt(1, alice, alice))
+			f.setSigs(entry(alice))
+			f.afterCommits = func() { change(f.pulls[7]) }
+			if err := recheck(t, k); err != nil {
+				t.Fatal(err)
+			}
+			if len(f.statuses) != 0 || len(f.comments[7]) != 0 || f.puts != 0 {
+				t.Fatalf("a stale run published something: %v", f.reqs)
+			}
+		})
+	}
+}
+
+func TestHeadMovedBeforeTheStatusIsNotOverwritten(t *testing.T) {
+	f, k := setup(t, "", cmt(1, alice, alice))
+	// unsigned: the comments are listed after the first re-read and before the status
+	f.onComments = func() { f.pulls[7].Head.SHA = sha(77) }
+	if err := recheck(t, k); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.statuses) != 0 || len(f.comments[7]) != 0 {
+		t.Fatalf("the verdict was about another head: %v", f.reqs)
 	}
 }
 

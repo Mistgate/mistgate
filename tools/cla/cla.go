@@ -21,7 +21,8 @@ const (
 	// GitHub lists at most 250 commits of a pull request, so 250 means "maybe more": fail closed.
 	maxCommits = 250
 	botLogin   = "github-actions[bot]"
-	webFlow    = "web-flow" // the account GitHub commits with when a change is made in the web interface
+	// webFlowID is GitHub's own account, the committer of whatever is changed in the web interface. By id, not by login.
+	webFlowID  = 19864447
 	writeTries = 5
 )
 
@@ -49,11 +50,13 @@ type pull struct {
 	Number  int    `json:"number"`
 	State   string `json:"state"`
 	Commits int    `json:"commits"`
+	User    user   `json:"user"` // who opened it
 	Head    struct {
 		SHA  string   `json:"sha"`
 		Repo *repoRef `json:"repo"`
 	} `json:"head"`
 	Base struct {
+		SHA  string  `json:"sha"`
 		Repo repoRef `json:"repo"`
 	} `json:"base"`
 }
@@ -236,7 +239,7 @@ func (k *checker) getPull(ctx context.Context, n int) (pull, error) {
 	if err := k.c.call(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d", k.cfg.repo, n), nil, &pr); err != nil {
 		return pr, err
 	}
-	if pr.Number != n || pr.Base.Repo.FullName != k.cfg.repo || !shaRe.MatchString(pr.Head.SHA) {
+	if pr.Number != n || pr.Base.Repo.FullName != k.cfg.repo || !shaRe.MatchString(pr.Head.SHA) || pr.User.ID == 0 {
 		return pr, fmt.Errorf("pull request #%d: unexpected answer", n)
 	}
 	return pr, nil
@@ -262,6 +265,10 @@ func (k *checker) process(ctx context.Context, pr pull) error {
 	if v.ok {
 		state = "success"
 	}
+	// The last look before the write: a run for another head must not be overwritten by a verdict about this one.
+	if fresh, err := k.unchanged(ctx, pr); err != nil || !fresh {
+		return err
+	}
 	err = k.c.call(ctx, http.MethodPost, fmt.Sprintf("/repos/%s/statuses/%s", k.cfg.repo, pr.Head.SHA), map[string]string{
 		"state": state, "context": statusContext, "description": v.desc, "target_url": link,
 	}, nil)
@@ -286,22 +293,22 @@ func (k *checker) decide(ctx context.Context, pr pull, link string) (*verdict, e
 	}); err != nil {
 		return nil, err
 	}
-	// A push between the two reads would leave the list of one head next to the status of another.
-	hasHead := false
-	for _, c := range commits {
-		hasHead = hasHead || c.SHA == pr.Head.SHA
-	}
-	if !hasHead {
+	// A push between the reads would leave the list of one head next to the status of another: the head has to be the
+	// last commit listed, and the pull request has to be what it was before the list.
+	if len(commits) == 0 || commits[len(commits)-1].SHA != pr.Head.SHA {
 		k.log("pull request #%d: the commit list does not end at the head: a stale run, nothing to do", pr.Number)
 		return nil, nil
+	}
+	if fresh, err := k.unchanged(ctx, pr); err != nil || !fresh {
+		return nil, err
 	}
 	if len(commits) != pr.Commits {
 		return nil, fmt.Errorf("pull request #%d: %d commits listed, %d expected", pr.Number, len(commits), pr.Commits)
 	}
 
-	people, unlinked := participants(commits)
+	who := participants(commits, pr.User)
 	var need, bots []person
-	for _, p := range people {
+	for _, p := range who.people {
 		switch {
 		case k.cfg.allowlist[asciiLower(p.login)]:
 		case p.bot():
@@ -340,33 +347,64 @@ func (k *checker) decide(ctx context.Context, pr pull, link string) (*verdict, e
 		need = still
 	}
 
-	if len(need) == 0 && len(bots) == 0 && len(unlinked) == 0 {
+	if len(need) == 0 && len(bots) == 0 && len(who.authors) == 0 && len(who.committers) == 0 {
 		return &verdict{true, "All contributors have signed the CLA",
 			fmt.Sprintf("All contributors of this pull request have signed the [Contributor License Agreement](%s) or are on the allowlist. Thank you!", link)}, nil
 	}
-	return &verdict{false, "The CLA is not signed by every contributor", failureBody(link, need, bots, unlinked)}, nil
+	return &verdict{false, "The CLA is not signed by every contributor", failureBody(link, need, bots, who)}, nil
 }
 
-// participants are the people the CLA covers: the author of every commit and, when it is somebody else on GitHub, its
-// committer. The committer counts because rebases and cherry-picks put the work of one person in the name of another;
-// GitHub's own web-flow account is skipped (it commits what the web interface edits), and so is a committer without a
-// GitHub account, whom nobody could ask to sign. An author without one blocks the pull request: nobody can sign for it.
-func participants(commits []commit) (people []person, unlinked []string) {
+// unchanged reads the pull request again and says whether head, base and commit count are still those of pr. A false
+// answer means a stale run: the caller must publish nothing.
+func (k *checker) unchanged(ctx context.Context, pr pull) (bool, error) {
+	now, err := k.getPull(ctx, pr.Number)
+	if err != nil {
+		return false, err
+	}
+	if now.State != "open" || now.Head.SHA != pr.Head.SHA || now.Base.SHA != pr.Base.SHA || now.Commits != pr.Commits {
+		k.log("pull request #%d changed while it was checked: a stale run, nothing to do", pr.Number)
+		return false, nil
+	}
+	return true, nil
+}
+
+// who is everyone the CLA covers, and the commits nobody can sign for.
+type who struct {
+	people     []person
+	authors    []string // short shas of commits whose author has no GitHub account (or is GitHub's web-flow)
+	committers []string // short shas of commits whose committer has no GitHub account
+}
+
+// participants are the people the CLA covers: whoever opened the pull request, the author of every commit and the
+// committer of every commit. Opening it counts because the author of a commit is only an email in the commit, and anyone
+// can write somebody else's; this way posing as a person who signed requires signing oneself. A commit whose author is
+// not a GitHub account (or is web-flow, which is never an author) or whose committer is not one fails the check: nobody
+// can sign for it. Only GitHub's web-flow as committer is skipped (it commits what the web interface edits).
+func participants(commits []commit, opener user) who {
+	var w who
 	seen := map[int64]bool{}
-	add := func(u *user) {
-		if u != nil && u.ID != 0 && u.Login != "" && u.Login != webFlow && !seen[u.ID] {
+	add := func(u user) {
+		if !seen[u.ID] {
 			seen[u.ID] = true
-			people = append(people, person{u.ID, u.Login, u.Type})
+			w.people = append(w.people, person{u.ID, u.Login, u.Type})
 		}
 	}
+	linked := func(u *user) bool { return u != nil && u.ID != 0 && u.Login != "" }
+	add(opener)
 	for _, c := range commits {
-		if c.Author == nil || c.Author.ID == 0 || c.Author.Login == "" {
-			unlinked = append(unlinked, short(c.SHA))
+		if !linked(c.Author) || c.Author.ID == webFlowID {
+			w.authors = append(w.authors, short(c.SHA))
+		} else {
+			add(*c.Author)
 		}
-		add(c.Author)
-		add(c.Committer)
+		switch {
+		case !linked(c.Committer):
+			w.committers = append(w.committers, short(c.SHA))
+		case c.Committer.ID != webFlowID:
+			add(*c.Committer)
+		}
 	}
-	return people, unlinked
+	return w
 }
 
 func (f sigFile) has(id int64) bool {
@@ -528,9 +566,9 @@ func (k *checker) upsertComment(ctx context.Context, n int, v *verdict) error {
 	return nil
 }
 
-func failureBody(link string, need, bots []person, unlinked []string) string {
+func failureBody(link string, need, bots []person, w who) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "Thank you for your pull request. Before it can be merged, everyone who wrote or committed its commits has to sign the [Contributor License Agreement](%s), once for all contributions.\n", link)
+	fmt.Fprintf(&b, "Thank you for your pull request. Before it can be merged, everyone who opened it or wrote or committed its commits has to sign the [Contributor License Agreement](%s), once for all contributions.\n", link)
 	if len(need) > 0 {
 		b.WriteString("\nTo sign, reply to this pull request with exactly this sentence and nothing else:\n\n```\n" + signPhrase + "\n```\n\nStill to sign:\n\n")
 		for _, p := range need {
@@ -543,14 +581,19 @@ func failureBody(link string, need, bots []person, unlinked []string) string {
 			fmt.Fprintf(&b, "- `%s`\n", p.login)
 		}
 	}
-	if len(unlinked) > 0 {
-		shown := unlinked
+	unlinked := func(shas []string, role, fix string) {
+		if len(shas) == 0 {
+			return
+		}
+		shown := shas
 		if len(shown) > 10 {
 			shown = shown[:10]
 		}
-		fmt.Fprintf(&b, "\n%d commit(s) (`%s`) have an author whose email is not linked to any GitHub account, so nobody can sign for them. "+
-			"Add the email to your GitHub account, or commit with an email that is linked, and push again.\n", len(unlinked), strings.Join(shown, "`, `"))
+		fmt.Fprintf(&b, "\n%d commit(s) (`%s`) have %s whose email is not linked to any GitHub account, so nobody can sign for them. %s and push again.\n",
+			len(shas), strings.Join(shown, "`, `"), role, fix)
 	}
+	unlinked(w.authors, "an author", "Add the email to your GitHub account, or commit with an email that is linked")
+	unlinked(w.committers, "a committer", "Add the committer email to your GitHub account, or set one that is linked (`git config user.email`, `git commit --amend --reset-author`)")
 	b.WriteString("\nReply `recheck` to run the check again.")
 	return b.String()
 }

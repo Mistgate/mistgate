@@ -1,8 +1,9 @@
 name: cla
-# The Contributor License Agreement (CLA.md). Everyone who wrote or committed a commit of a pull request has to have signed
-# it, or be on the allowlist. Without a signature the pull request gets the failing status "cla" and one comment of the bot
-# with the sentence to reply with; the reply is recorded in signatures/cla.json on the cla-signatures branch. The status
-# "cla" is what the branch rules require.
+# The Contributor License Agreement (CLA.md). Whoever opened a pull request and everyone who wrote or committed one of its
+# commits (author and committer; a commit email linked to no account fails) has to have signed it, or be on the allowlist.
+# Without a signature the pull request gets the failing status "cla" and one comment of the bot with the sentence to reply
+# with; the reply is recorded in signatures/cla.json on the cla-signatures branch. The status "cla" is what the branch
+# rules require.
 #
 # Why two workflows and no pull_request_target. The check needs a token that can write (comments, statuses, the signatures
 # branch), and a pull request from a fork must never get one. So cla-request.yml (a plain pull_request run: no secrets, no

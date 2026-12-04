@@ -32,9 +32,11 @@ type fakeGH struct {
 	conflicts    int
 	conflictWith sigEntry // what that other pull request wrote; the zero value means somebody with id 999
 
-	statuses   []status
-	reqs       []string
-	beforePost func() // runs before a comment is created
+	statuses     []status
+	reqs         []string
+	beforePost   func() // runs before a comment is created
+	afterCommits func() // runs when the commits are listed
+	onComments   func() // runs once, when the comments are first listed
 }
 
 type fpull struct {
@@ -59,6 +61,11 @@ func (f *fakeGH) addPR(n int, commits ...commit) *fpull {
 	p := &fpull{owner: "fork", branch: "feature"}
 	p.Number, p.State, p.Commits = n, "open", len(commits)
 	p.Head.SHA = commits[len(commits)-1].SHA
+	p.Base.SHA = "base0"
+	p.User = *alice // the opener; the author of the first commit when it is a person
+	if a := commits[0].Author; a != nil && a.ID != 0 && a.ID != webFlowID {
+		p.User = *a
+	}
 	p.Head.Repo = &repoRef{ID: 5, FullName: "fork/r"}
 	p.Base.Repo = repoRef{ID: 42, FullName: "o/r", DefaultBranch: "main"}
 	f.pulls[n], f.commits[n] = p, commits
@@ -164,9 +171,17 @@ func (f *fakeGH) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if len(all) > 250 {
 			all = all[:250] // GitHub's own limit
 		}
+		if f.afterCommits != nil {
+			f.afterCommits()
+		}
 		writeJSON(w, 200, pageOf(r, all))
 	case r.Method == "GET" && match(reComments, p, &m):
 		n, _ := strconv.Atoi(m[1])
+		if f.onComments != nil {
+			h := f.onComments
+			f.onComments = nil
+			h()
+		}
 		writeJSON(w, 200, pageOf(r, f.comments[n]))
 	case r.Method == "POST" && match(reComments, p, &m):
 		n, _ := strconv.Atoi(m[1])

@@ -148,12 +148,15 @@ sentence it gives, once for all your contributions.
 
 How the check works, for contributors and for maintainers:
 
-- The required status is `cla`. It covers the author of every commit of the pull request, and the committer when that is
-  another GitHub account (GitHub's own web-flow account is not counted). A commit whose author email is not linked to a
-  GitHub account cannot be signed for: add the email to your account or commit with a linked one, then push again.
+- The required status is `cla`. It covers whoever opened the pull request, the author of every commit and its committer
+  (GitHub's own web-flow account as committer is not counted). The opener is included because the author of a commit is
+  only an email anyone can write: posing as somebody who signed takes signing yourself. A commit whose author or committer
+  email is not linked to a GitHub account cannot be signed for: add the email to your account or commit with a linked
+  one, then push again.
 - To sign, reply on the pull request with exactly `I have read the CLA Document and I hereby sign the CLA` and nothing
   else (white space around it and a closing full stop do not matter). Only the comment of a person who wrote or committed
-  one of the commits counts; it is recorded by GitHub account id in `signatures/cla.json` on the `cla-signatures` branch.
+  one of the commits, or opened the pull request, counts; it is recorded by GitHub account id in `signatures/cla.json`
+  on the `cla-signatures` branch.
 - Reply `recheck` to run the check again, for example after you have fixed an email. A first-time contributor's check
   waits for a maintainer to approve the workflow run; `recheck` starts it without that.
 - The maintainers and bots who need not sign are the logins in the repository variable `CLA_ALLOWLIST` (comma-separated,
