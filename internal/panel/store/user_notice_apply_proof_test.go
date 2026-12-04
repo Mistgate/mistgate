@@ -1,0 +1,100 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func noticePtr[T any](v T) *T { return &v }
+
+// userNoticeApplyProof runs on SQLite and on D1:
+// the changes of a plan are written together, and only while every setting is what the plan saw.
+func userNoticeApplyProof(t *testing.T, s *Store) {
+	ctx := context.Background()
+	for _, q := range []string{`INSERT INTO user_group (id, name, created_at) VALUES ('grp_na', 'na', 1)`,
+		`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_a', 'a', 'grp_na', 1, x'01', x'02', 1)`} {
+		if _, err := s.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetUserNotifySetting(ctx, UserNoticeSettingPrefix+"quota_warn", `{"loud":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUserNotifyOverride(ctx, "usr_a", UserNoticeOffKey, `["torrent"]`); err != nil {
+		t.Fatal(err)
+	}
+	kinds := []UserNoticeChange{
+		{Kind: "expiry_soon", Patch: UserNoticeKindPatch{Mode: noticePtr("ask")}},
+		{Kind: "quota_warn", Patch: UserNoticeKindPatch{Percent: noticePtr(90)}, Was: `{"loud":true}`},
+	}
+	person := &UserNoticeOffChange{UserID: "usr_a", Off: []string{"restored", "expired"}, Was: `["torrent"]`}
+	read := func() string {
+		global, _ := s.UserNotifySettings(ctx)
+		own, _ := s.UserNotifyOverrides(ctx, "usr_a")
+		return fmt.Sprint(global, own)
+	}
+	before := read()
+
+	// each stored value that moved makes the whole plan stale and nothing is written
+	for name, move := range map[string]func(){
+		"a kind that had none": func() { _ = s.SetUserNotifySetting(ctx, UserNoticeSettingPrefix+"expiry_soon", `{"loud":true}`) },
+		"a kind that had one":  func() { _ = s.SetUserNotifySetting(ctx, UserNoticeSettingPrefix+"quota_warn", `{"loud":false}`) },
+		"the person's list":    func() { _ = s.DeleteUserNotifyOverride(ctx, "usr_a", UserNoticeOffKey) },
+	} {
+		move()
+		if err := s.ApplyUserNoticeChanges(ctx, kinds, person); !errors.Is(err, ErrUserNoticeStale) {
+			t.Fatalf("%s moved: %v", name, err)
+		}
+		// whatever the move left, the three writes of the plan are not there
+		global, _ := s.UserNotifySettings(ctx)
+		own, _ := s.UserNotifyOverrides(ctx, "usr_a")
+		if strings.Contains(global[UserNoticeSettingPrefix+"quota_warn"], "90") || strings.Contains(global[UserNoticeSettingPrefix+"expiry_soon"], "ask") || strings.Contains(own[UserNoticeOffKey], "restored") {
+			t.Fatalf("%s moved and the plan wrote: %v %v", name, global, own)
+		}
+		// put it back
+		_ = s.DeleteUserNotifySetting(ctx, UserNoticeSettingPrefix+"expiry_soon")
+		_ = s.SetUserNotifySetting(ctx, UserNoticeSettingPrefix+"quota_warn", `{"loud":true}`)
+		_ = s.SetUserNotifyOverride(ctx, "usr_a", UserNoticeOffKey, `["torrent"]`)
+	}
+	if read() != before {
+		t.Fatalf("a stale plan left a mark: %s, was %s", read(), before)
+	}
+
+	// a value that makes no sense stops the plan before anything runs
+	bad := append([]UserNoticeChange{{Kind: "expiry_soon", Patch: UserNoticeKindPatch{Mode: noticePtr("ask")}}}, UserNoticeChange{Kind: "expired", Patch: UserNoticeKindPatch{Percent: noticePtr(5)}})
+	if err := s.ApplyUserNoticeChanges(ctx, bad, nil); !errors.As(err, new(UserNoticeValueError)) {
+		t.Errorf("a bad value: %v", err)
+	}
+	if err := s.ApplyUserNoticeChanges(ctx, []UserNoticeChange{{Kind: "nonsense", Reset: true}}, nil); !errors.Is(err, ErrUserNoticeKind) {
+		t.Errorf("an unknown kind: %v", err)
+	}
+	if err := s.ApplyUserNoticeChanges(ctx, []UserNoticeChange{{Kind: "expired", Reset: true}, {Kind: "expired", Reset: true}}, nil); err == nil {
+		t.Error("a kind twice")
+	}
+	if read() != before {
+		t.Fatalf("a refused plan left a mark: %s", read())
+	}
+
+	if err := s.ApplyUserNoticeChanges(ctx, kinds, person); err != nil {
+		t.Fatal(err)
+	}
+	global, _ := s.UserNotifySettings(ctx)
+	own, _ := s.UserNotifyOverrides(ctx, "usr_a")
+	if global[UserNoticeSettingPrefix+"expiry_soon"] != `{"mode":"ask"}` || global[UserNoticeSettingPrefix+"quota_warn"] != `{"loud":true,"percent":90}` || own[UserNoticeOffKey] != `["expired","restored"]` {
+		t.Errorf("applied: %v %v", global, own)
+	}
+	// the same plan again is stale (it saw the old values); a reset and an empty list take the keys away
+	if err := s.ApplyUserNoticeChanges(ctx, kinds, person); !errors.Is(err, ErrUserNoticeStale) {
+		t.Errorf("a second apply: %v", err)
+	}
+	err := s.ApplyUserNoticeChanges(ctx, []UserNoticeChange{{Kind: "expiry_soon", Reset: true, Was: `{"mode":"ask"}`}}, &UserNoticeOffChange{UserID: "usr_a", Was: `["expired","restored"]`})
+	if global, _ = s.UserNotifySettings(ctx); err != nil || global[UserNoticeSettingPrefix+"expiry_soon"] != "" {
+		t.Errorf("reset: %v %v", err, global)
+	}
+	if own, _ = s.UserNotifyOverrides(ctx, "usr_a"); own[UserNoticeOffKey] != "" {
+		t.Errorf("the list stayed: %v", own)
+	}
+}

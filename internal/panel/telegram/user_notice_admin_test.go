@@ -125,7 +125,7 @@ func TestUserNoticeRoles(t *testing.T) {
 		if _, err := e.svc.UserNoticeSettings(ctx); err != nil {
 			t.Errorf("%s reads the settings: %v", name, err)
 		}
-		if _, err := e.svc.UserNoticeOff(ctx, "usr_a"); err != nil {
+		if _, _, err := e.svc.UserNoticeOff(ctx, "usr_a"); err != nil {
 			t.Errorf("%s reads the overrides: %v", name, err)
 		}
 		if _, _, err := e.svc.UserNotices(ctx, "", "", 0, ""); err != nil {
@@ -159,10 +159,10 @@ func TestUserNoticeOverrides(t *testing.T) {
 	if err != nil || !slices.Equal(off, []string{"expired", "link_rotated", "torrent"}) {
 		t.Fatalf("set: %v %v", off, err)
 	}
-	if got, err := e.svc.UserNoticeOff(ctx, "usr_a"); err != nil || !slices.Equal(got, off) {
+	if got, _, err := e.svc.UserNoticeOff(ctx, "usr_a"); err != nil || !slices.Equal(got, off) {
 		t.Errorf("read back: %v %v", got, err)
 	}
-	if got, _ := e.svc.UserNoticeOff(ctx, "usr_b"); len(got) != 0 {
+	if got, _, _ := e.svc.UserNoticeOff(ctx, "usr_b"); len(got) != 0 {
 		t.Errorf("the other person: %v", got)
 	}
 	own, _ := e.st.UserNotifyOverrides(ctx, "usr_a")
@@ -176,16 +176,16 @@ func TestUserNoticeOverrides(t *testing.T) {
 	if _, err := e.svc.SetUserNoticeOff(ctx, "usr_a", []string{"restored", "nonsense"}); connectCode(err) != connect.CodeInvalidArgument {
 		t.Errorf("an unknown kind: %v", err)
 	}
-	if got, _ := e.svc.UserNoticeOff(ctx, "usr_a"); !slices.Equal(got, []string{"restored"}) {
+	if got, _, _ := e.svc.UserNoticeOff(ctx, "usr_a"); !slices.Equal(got, []string{"restored"}) {
 		t.Errorf("after a refused change: %v", got)
 	}
 	if _, err := e.svc.SetUserNoticeOff(ctx, "usr_nobody", []string{"torrent"}); connectCode(err) != connect.CodeNotFound {
 		t.Errorf("a person who does not exist: %v", err)
 	}
-	if _, err := e.svc.UserNoticeOff(ctx, "usr_nobody"); connectCode(err) != connect.CodeNotFound {
+	if _, _, err := e.svc.UserNoticeOff(ctx, "usr_nobody"); connectCode(err) != connect.CodeNotFound {
 		t.Errorf("read of a person who does not exist: %v", err)
 	}
-	if _, err := e.svc.UserNoticeOff(ctx, ""); connectCode(err) != connect.CodeInvalidArgument {
+	if _, _, err := e.svc.UserNoticeOff(ctx, ""); connectCode(err) != connect.CodeInvalidArgument {
 		t.Errorf("read with no person: %v", err)
 	}
 	// an empty list removes the setting; the chat limit of the same person is not touched
@@ -269,5 +269,48 @@ func TestUserNoticeJournal(t *testing.T) {
 	}
 	if dump := fmt.Sprintf("%+v %+v", page1, page2); strings.Contains(dump, "777001") || strings.Contains(dump, "Masha") {
 		t.Errorf("the journal leaks a chat or a name: %s", dump)
+	}
+}
+
+// The changes of a plan come together: the owner's, refused when a stored value is no longer the one the plan saw (FailedPrecondition,
+// nothing written), and audited once.
+func TestApplyUserNoticeChanges(t *testing.T) {
+	e := newUserEnv(t)
+	e.addUser("usr_a")
+	owner := e.ctxAs(e.addAdmin("adm_o", "Owner", store.RoleOwner))
+	helper := e.ctxAs(e.addAdmin("adm_h", "Helper", store.RoleHelper))
+	kinds := []store.UserNoticeChange{{Kind: "expiry_soon", Patch: store.UserNoticeKindPatch{Mode: ptr("ask")}}, {Kind: "quota_warn", Patch: store.UserNoticeKindPatch{Percent: ptr(90)}}}
+	person := &store.UserNoticeOffChange{UserID: "usr_a", Off: []string{"torrent"}}
+
+	if err := e.svc.ApplyUserNoticeChanges(helper, kinds, person); connectCode(err) != connect.CodePermissionDenied {
+		t.Errorf("a helper: %v", err)
+	}
+	if err := e.svc.ApplyUserNoticeChanges(owner, nil, nil); connectCode(err) != connect.CodeInvalidArgument {
+		t.Errorf("nothing: %v", err)
+	}
+	if err := e.svc.ApplyUserNoticeChanges(owner, kinds, &store.UserNoticeOffChange{UserID: "usr_nobody"}); connectCode(err) != connect.CodeNotFound {
+		t.Errorf("no such person: %v", err)
+	}
+	if err := e.svc.ApplyUserNoticeChanges(owner, []store.UserNoticeChange{{Kind: "expiry_soon", Was: `{"loud":true}`, Patch: store.UserNoticeKindPatch{Mode: ptr("ask")}}}, nil); connectCode(err) != connect.CodeFailedPrecondition || !strings.Contains(err.Error(), "plan_stale") {
+		t.Errorf("a stale plan: %v", err)
+	}
+	if global, _ := e.st.UserNotifySettings(owner); len(global) != 0 {
+		t.Fatalf("a refused apply wrote: %v", global)
+	}
+	if err := e.svc.ApplyUserNoticeChanges(owner, []store.UserNoticeChange{{Kind: "expired", Patch: store.UserNoticeKindPatch{Mode: ptr("maybe")}}}, nil); connectCode(err) != connect.CodeInvalidArgument {
+		t.Errorf("a bad value: %v", err)
+	}
+	if err := e.svc.ApplyUserNoticeChanges(owner, kinds, person); err != nil {
+		t.Fatal(err)
+	}
+	views, _ := e.svc.UserNoticeSettings(owner)
+	if k := kindOf(t, views, "expiry_soon"); k.Value.Mode != "ask" || k.Stored != `{"mode":"ask"}` {
+		t.Errorf("expiry_soon: %+v", k)
+	}
+	if off, stored, _ := e.svc.UserNoticeOff(owner, "usr_a"); fmt.Sprint(off) != "[torrent]" || stored != `["torrent"]` {
+		t.Errorf("the person: %v %s", off, stored)
+	}
+	if n := strings.Count(strings.Join(e.auditActions(), "\n"), "user_notice_changes_apply"); n != 1 {
+		t.Errorf("%d audit rows", n)
 	}
 }

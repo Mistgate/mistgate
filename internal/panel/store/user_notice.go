@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"sort"
 	"time"
@@ -438,6 +439,99 @@ func (s *Store) SetUserNotifySetting(ctx context.Context, key, value string) err
 // DeleteUserNotifySetting returns a global setting to its default.
 func (s *Store) DeleteUserNotifySetting(ctx context.Context, key string) error {
 	_, err := s.W.ExecContext(ctx, `DELETE FROM user_notify_setting WHERE key = ?`, key)
+	return err
+}
+
+// noticeKindStmts are the guard and the write of one kind: the key must still hold was ("" for none), then val ("" deletes it).
+func noticeKindStmts(key, was, val string) (Stmt, Stmt) {
+	g := guard(`coalesce((SELECT value_json FROM user_notify_setting WHERE key = ?), '') = ?`, key, was)
+	if val == "" {
+		return g, Stmt{Query: `DELETE FROM user_notify_setting WHERE key = ?`, Args: []any{key}}
+	}
+	return g, Stmt{Query: `INSERT INTO user_notify_setting (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`, Args: []any{key, val}}
+}
+
+// UpdateUserNoticeKind applies a patch against the latest stored value, retrying concurrent edits (a compare-and-swap on the
+// stored value). It returns the value now stored, "" for the default.
+func (s *Store) UpdateUserNoticeKind(ctx context.Context, kind string, p UserNoticeKindPatch) (string, error) {
+	key := UserNoticeSettingPrefix + kind
+	var val string
+	_, err := s.retryGuarded(ctx, func() ([]Stmt, error) {
+		global, err := s.UserNotifySettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if val, err = PatchUserNoticeKind(kind, global[key], p); err != nil {
+			return nil, err
+		}
+		g, w := noticeKindStmts(key, global[key], val)
+		return []Stmt{g, w}, nil
+	})
+	return val, err
+}
+
+// ErrUserNoticeStale: a setting is no longer what a plan saw, so none of its changes was written.
+var ErrUserNoticeStale = errors.New("store: the notice settings changed since the plan")
+
+// UserNoticeChange is one kind of a plan: Reset, or Patch put on Was, the stored value ("" for none) the plan was made against.
+type UserNoticeChange struct {
+	Kind  string
+	Reset bool
+	Patch UserNoticeKindPatch
+	Was   string
+}
+
+// UserNoticeOffChange replaces the kinds switched off for a person (none: the setting goes); Was is the stored list the plan saw.
+type UserNoticeOffChange struct {
+	UserID string
+	Off    []string
+	Was    string
+}
+
+// ApplyUserNoticeChanges writes the changes of a plan in one batch: all of them, or ErrUserNoticeStale and nothing when any
+// setting differs from its Was. A value that makes no sense is refused (ErrUserNoticeKind, UserNoticeValueError) before anything runs.
+func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeChange, person *UserNoticeOffChange) error {
+	var guards, writes []Stmt
+	seen := map[string]bool{}
+	for _, c := range kinds {
+		if seen[c.Kind] {
+			return UserNoticeValueError{"kind_twice"}
+		}
+		seen[c.Kind] = true
+		val := ""
+		if _, ok := DefaultUserNoticeKinds()[c.Kind]; !ok {
+			return ErrUserNoticeKind
+		}
+		if !c.Reset {
+			var err error
+			if val, err = PatchUserNoticeKind(c.Kind, c.Was, c.Patch); err != nil {
+				return err
+			}
+		}
+		g, w := noticeKindStmts(UserNoticeSettingPrefix+c.Kind, c.Was, val)
+		guards, writes = append(guards, g), append(writes, w)
+	}
+	if person != nil {
+		off, err := NormalizeUserNoticeOff(person.Off)
+		if err != nil {
+			return err
+		}
+		guards = append(guards, guard(`coalesce((SELECT value_json FROM user_notify_override WHERE user_id = ? AND key = ?), '') = ?`, person.UserID, UserNoticeOffKey, person.Was))
+		if len(off) == 0 {
+			writes = append(writes, Stmt{Query: `DELETE FROM user_notify_override WHERE user_id = ? AND key = ?`, Args: []any{person.UserID, UserNoticeOffKey}})
+		} else {
+			b, _ := json.Marshal(off)
+			writes = append(writes, Stmt{Query: `INSERT INTO user_notify_override (user_id, key, value_json) SELECT id, ?, ? FROM user WHERE id = ?
+				ON CONFLICT(user_id, key) DO UPDATE SET value_json = excluded.value_json`, Args: []any{UserNoticeOffKey, string(b), person.UserID}})
+		}
+	}
+	if len(writes) == 0 {
+		return nil
+	}
+	_, err := s.batch(ctx, append(guards, writes...)...)
+	if errors.Is(err, errGuard) {
+		return ErrUserNoticeStale
+	}
 	return err
 }
 

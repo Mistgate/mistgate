@@ -4,6 +4,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -28,6 +29,7 @@ type fakeUserNotify struct {
 	calls   []string // the changing calls, in order
 	journal []*usernotifyv1.UserNoticeEntry
 	lastReq *usernotifyv1.ListUserNoticesRequest
+	applied []*usernotifyv1.ApplyUserNoticeChangesRequest // what the plans sent
 }
 
 func noticeProto(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues {
@@ -41,7 +43,7 @@ func noticeProto(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues 
 func (f *fakeUserNotify) kindView(kind string) *usernotifyv1.UserNoticeKind {
 	for _, v := range store.UserNoticeKindViews(f.global) {
 		if v.Kind == kind {
-			return &usernotifyv1.UserNoticeKind{Kind: v.Kind, Group: v.Group, Value: noticeProto(v.Value), Default: noticeProto(v.Default), Changed: v.Changed}
+			return &usernotifyv1.UserNoticeKind{Kind: v.Kind, Group: v.Group, Value: noticeProto(v.Value), Default: noticeProto(v.Default), Changed: v.Changed, StoredJson: v.Stored}
 		}
 	}
 	return nil
@@ -57,69 +59,91 @@ func (f *fakeUserNotify) GetUserNoticeSettings(context.Context, *connect.Request
 	return connect.NewResponse(out), nil
 }
 
-func (f *fakeUserNotify) SetUserNoticeKind(_ context.Context, r *connect.Request[usernotifyv1.SetUserNoticeKindRequest]) (*connect.Response[usernotifyv1.UserNoticeKind], error) {
+func (f *fakeUserNotify) GetUserNoticeOverrides(_ context.Context, r *connect.Request[usernotifyv1.UserRef]) (*connect.Response[usernotifyv1.UserNoticeOverrides], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	m := r.Msg
-	p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName}
-	if m.GetMode() != "" {
-		p.Mode = &m.Mode
+	return connect.NewResponse(&usernotifyv1.UserNoticeOverrides{Off: f.off[r.Msg.GetUserId()], StoredJson: f.offStored(r.Msg.GetUserId())}), nil
+}
+
+func (f *fakeUserNotify) offStored(user string) string {
+	if len(f.off[user]) == 0 {
+		return ""
 	}
-	if m.GetChannels() != 0 {
-		c := int(m.Channels)
-		p.Channels = &c
+	b, _ := json.Marshal(f.off[user])
+	return string(b)
+}
+
+// ApplyUserNoticeChanges is all or nothing, like the store's batch: every stored value must still be the one the plan saw.
+func (f *fakeUserNotify) ApplyUserNoticeChanges(_ context.Context, r *connect.Request[usernotifyv1.ApplyUserNoticeChangesRequest]) (*connect.Response[usernotifyv1.Empty], error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.applied = append(f.applied, r.Msg)
+	stale := connect.NewError(connect.CodeFailedPrecondition, errors.New("plan_stale"))
+	vals := map[string]string{}
+	for _, c := range r.Msg.GetKinds() {
+		key := store.UserNoticeSettingPrefix + c.GetPatch().GetKind()
+		if f.global[key] != c.GetStoredJson() {
+			return nil, stale
+		}
+		val := ""
+		if !c.GetToDefault() {
+			m := c.GetPatch()
+			p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName}
+			if m.GetMode() != "" {
+				p.Mode = &m.Mode
+			}
+			if m.GetChannels() != 0 {
+				n := int(m.Channels)
+				p.Channels = &n
+			}
+			if m.GetPercent() != 0 {
+				n := int(m.Percent)
+				p.Percent = &n
+			}
+			for _, d := range m.GetDays() {
+				p.Days = append(p.Days, int(d))
+			}
+			var err error
+			if val, err = store.PatchUserNoticeKind(m.GetKind(), c.GetStoredJson(), p); err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, err)
+			}
+		}
+		vals[key] = val
 	}
-	if m.GetPercent() != 0 {
-		c := int(m.Percent)
-		p.Percent = &c
-	}
-	for _, d := range m.GetDays() {
-		p.Days = append(p.Days, int(d))
-	}
-	key := store.UserNoticeSettingPrefix + m.GetKind()
-	val, err := store.PatchUserNoticeKind(m.GetKind(), f.global[key], p)
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	var off []string
+	if p := r.Msg.GetPerson(); p != nil {
+		if f.offStored(p.GetUserId()) != p.GetStoredJson() {
+			return nil, stale
+		}
+		var err error
+		if off, err = store.NormalizeUserNoticeOff(p.GetOff()); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
 	}
 	if f.global == nil {
 		f.global = map[string]string{}
 	}
-	if val == "" {
-		delete(f.global, key)
-	} else {
-		f.global[key] = val
+	for _, c := range r.Msg.GetKinds() {
+		key := store.UserNoticeSettingPrefix + c.GetPatch().GetKind()
+		if vals[key] == "" {
+			delete(f.global, key)
+		} else {
+			f.global[key] = vals[key]
+		}
+		if c.GetToDefault() {
+			f.calls = append(f.calls, "reset "+c.GetPatch().GetKind())
+		} else {
+			f.calls = append(f.calls, "set "+c.GetPatch().GetKind())
+		}
 	}
-	f.calls = append(f.calls, "set "+m.GetKind())
-	return connect.NewResponse(f.kindView(m.GetKind())), nil
-}
-
-func (f *fakeUserNotify) ResetUserNoticeKind(_ context.Context, r *connect.Request[usernotifyv1.UserNoticeKindRef]) (*connect.Response[usernotifyv1.UserNoticeKind], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	delete(f.global, store.UserNoticeSettingPrefix+r.Msg.GetKind())
-	f.calls = append(f.calls, "reset "+r.Msg.GetKind())
-	return connect.NewResponse(f.kindView(r.Msg.GetKind())), nil
-}
-
-func (f *fakeUserNotify) GetUserNoticeOverrides(_ context.Context, r *connect.Request[usernotifyv1.UserRef]) (*connect.Response[usernotifyv1.UserNoticeOverrides], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return connect.NewResponse(&usernotifyv1.UserNoticeOverrides{Off: f.off[r.Msg.GetUserId()]}), nil
-}
-
-func (f *fakeUserNotify) SetUserNoticeOff(_ context.Context, r *connect.Request[usernotifyv1.SetUserNoticeOffRequest]) (*connect.Response[usernotifyv1.UserNoticeOverrides], error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	off, err := store.NormalizeUserNoticeOff(r.Msg.GetKinds())
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	if p := r.Msg.GetPerson(); p != nil {
+		if f.off == nil {
+			f.off = map[string][]string{}
+		}
+		f.off[p.GetUserId()] = off
+		f.calls = append(f.calls, fmt.Sprintf("off %s %v", p.GetUserId(), off))
 	}
-	if f.off == nil {
-		f.off = map[string][]string{}
-	}
-	f.off[r.Msg.GetUserId()] = off
-	f.calls = append(f.calls, fmt.Sprintf("off %s %v", r.Msg.GetUserId(), off))
-	return connect.NewResponse(&usernotifyv1.UserNoticeOverrides{Off: off}), nil
+	return connect.NewResponse(&usernotifyv1.Empty{}), nil
 }
 
 func (f *fakeUserNotify) ListUserNotices(_ context.Context, r *connect.Request[usernotifyv1.ListUserNoticesRequest]) (*connect.Response[usernotifyv1.ListUserNoticesResponse], error) {
@@ -293,5 +317,75 @@ func TestUserNotifySettingsPlanAndApply(t *testing.T) {
 	// asking for what already is
 	if out := mustFail(t, s, "user_notify_settings_set_plan", map[string]any{"kinds": []map[string]any{{"kind": "expiry_soon", "reset": true}}}); !strings.Contains(out, "nothing changes") {
 		t.Errorf("a no-op plan: %s", out)
+	}
+}
+
+// The apply sends exactly what the card showed: a kind with nothing to change is left out, a field that does not differ is not
+// written (no echo of the defaults), and each change carries the stored value it was planned against.
+func TestUserNotifyPlanWritesOnlyShownChanges(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.notify.global = map[string]string{store.UserNoticeSettingPrefix + "quota_warn": `{"loud":true}`}
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+	plan := planOf(t, s, "user_notify_settings_set", map[string]any{
+		"kinds": []map[string]any{
+			{"kind": "expiry_soon", "mode": "ask", "days": []int{3, 1}},         // days are already so
+			{"kind": "expired", "reset": true},                                  // already the defaults
+			{"kind": "quota_over", "mode": "auto"},                              // already auto
+			{"kind": "quota_warn", "loud": true, "percent": 90, "mode": "auto"}, // only the percent differs
+		},
+		"person": map[string]any{"user_id": "usr_alice", "off": []string{}}, // none now, none asked
+	})
+	var shown []string
+	for _, f := range plan.Facts {
+		shown = append(shown, f.Value)
+	}
+	if fmt.Sprint(shown) != "[expiry_soon: mode auto -> ask quota_warn: percent 80% -> 90%]" {
+		t.Fatalf("the card: %q", shown)
+	}
+	approvePlan(t, e, plan)
+	applyOf(t, s, "user_notify_settings_set", plan.ConfirmToken)
+	if got := e.w.notify.global[store.UserNoticeSettingPrefix+"expiry_soon"]; got != `{"mode":"ask"}` {
+		t.Fatalf("stored expiry_soon: %s", got)
+	}
+	if got := e.w.notify.global[store.UserNoticeSettingPrefix+"quota_warn"]; got != `{"loud":true,"percent":90}` {
+		t.Fatalf("stored quota_warn: %s", got)
+	}
+	if got := fmt.Sprint(e.w.notify.calls); got != "[set expiry_soon set quota_warn]" {
+		t.Fatalf("writes: %s", got)
+	}
+	req := e.w.notify.applied[0]
+	if len(req.Kinds) != 2 || req.Person != nil || req.Kinds[0].StoredJson != "" || req.Kinds[1].StoredJson != `{"loud":true}` || len(req.Kinds[0].Patch.Days) != 0 || req.Kinds[1].Patch.Loud != nil {
+		t.Fatalf("the apply request: %v", req)
+	}
+}
+
+// A plan made against settings that have changed since is refused whole: nothing of it is written, and a new plan works.
+func TestUserNotifyStalePlanWritesNothing(t *testing.T) {
+	for name, change := range map[string]func(f *fakeUserNotify){
+		"a kind of the plan":    func(f *fakeUserNotify) { f.global[store.UserNoticeSettingPrefix+"expired"] = `{"loud":false}` },
+		"the person's list":     func(f *fakeUserNotify) { f.off["usr_alice"] = []string{"restored"} },
+		"a kind set to a value": func(f *fakeUserNotify) { f.global[store.UserNoticeSettingPrefix+"expiry_soon"] = `{"mode":"off"}` },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTestEnv(t)
+			e.w.notify.global, e.w.notify.off = map[string]string{}, map[string][]string{}
+			_, token := e.token(ProfileOperator)
+			s := e.session(token)
+			args := map[string]any{
+				"kinds":  []map[string]any{{"kind": "expiry_soon", "mode": "ask"}, {"kind": "expired", "mode": "off"}},
+				"person": map[string]any{"user_id": "usr_alice", "off": []string{"torrent"}},
+			}
+			plan := planOf(t, s, "user_notify_settings_set", args)
+			approvePlan(t, e, plan)
+			change(&e.w.notify)
+			before := fmt.Sprint(e.w.notify.global, e.w.notify.off)
+			if out := applyError(t, s, "user_notify_settings_set", plan.ConfirmToken); !strings.Contains(out, "plan_stale") && !strings.Contains(out, "changed after this plan") {
+				t.Fatalf("a stale plan: %s", out)
+			}
+			if fmt.Sprint(e.w.notify.global, e.w.notify.off) != before || len(e.w.notify.calls) != 0 {
+				t.Fatalf("a stale plan wrote something: %v %v", e.w.notify.calls, e.w.notify.global)
+			}
+		})
 	}
 }

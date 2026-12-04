@@ -230,6 +230,7 @@ type UserNoticeKindView struct {
 	Kind, Group    string
 	Value, Default UserNoticeKindSettings
 	Changed        bool
+	Stored         string // the stored setting as it is, "" for none
 }
 
 // UserNoticeKindViews is the table of the settings in the order of the screen, from the global settings (UserNotifySettings).
@@ -239,7 +240,7 @@ func UserNoticeKindViews(global map[string]string) []UserNoticeKindView {
 		for _, k := range g.Kinds {
 			v, _ := ResolveUserNoticeKind(k, global, nil)
 			d := defaultUserNoticeKind(k)
-			out = append(out, UserNoticeKindView{Kind: k, Group: g.ID, Value: v, Default: d, Changed: !v.equal(d)})
+			out = append(out, UserNoticeKindView{Kind: k, Group: g.ID, Value: v, Default: d, Changed: !v.equal(d), Stored: global[UserNoticeSettingPrefix+k]})
 		}
 	}
 	return out

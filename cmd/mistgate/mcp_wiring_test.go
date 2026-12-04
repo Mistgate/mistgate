@@ -708,6 +708,23 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Errorf("user_notify_log: %s", out)
 	}
 
+	// a plan the owner's own change has overtaken is refused whole, and its other kinds are not written either
+	sp := decodeJSON[mcp.PlanOut](t, ok(op2, "user_notify_settings_set_plan", map[string]any{
+		"kinds": []map[string]any{{"kind": "quota_warn", "percent": 85}, {"kind": "expired", "mode": "off"}},
+	}))
+	if code, body := notifyRPC("owner", "", "SetUserNoticeKind", `{"kind":"quota_warn","percent":70}`); code != 200 {
+		t.Fatalf("the owner's own change: %d %s", code, body)
+	}
+	if code, body := rpc("owner", "", "ApprovalService", "Approve", `{"id":"`+sp.PlanID+`"}`); code != 200 {
+		t.Fatalf("Approve: %d %s", code, body)
+	}
+	if out, isErr := tool(op2, "user_notify_settings_set_apply", map[string]any{"confirm_token": sp.ConfirmToken}); !isErr || !strings.Contains(out, "changed after this plan") {
+		t.Errorf("a stale notice plan: %v %s", isErr, out)
+	}
+	if out := ok(ro, "user_notify_settings_get", nil); !strings.Contains(out, `"percent":70`) || strings.Count(out, `"changed":true`) != 2 || strings.Contains(out, `"percent":85`) {
+		t.Errorf("a stale plan left a mark: %s", out)
+	}
+
 	// -- the audit trail: the plan, the apply and the module's own rows carry the token as mcp:<id>
 	rows, err := st.ListAudit(ctx, "", 0, 200)
 	if err != nil {

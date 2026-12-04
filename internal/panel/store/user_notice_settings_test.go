@@ -217,3 +217,38 @@ func TestUserNoticeLog(t *testing.T) {
 		t.Errorf("the journal leaks a column: %s", dump)
 	}
 }
+
+// Two edits of different fields of one kind, made at once, both survive: a patch is a compare-and-swap on the stored value.
+func TestUpdateUserNoticeKindLosesNoEdit(t *testing.T) {
+	ctx := context.Background()
+	s := openUserNotify(t)
+	patches := []UserNoticeKindPatch{{Mode: ptr("ask")}, {Loud: ptr(true)}, {Channels: ptr(UserNoticeTelegram)}, {Days: []int{7, 3}}}
+	errs := make(chan error, len(patches))
+	for _, p := range patches {
+		go func() { _, err := s.UpdateUserNoticeKind(ctx, "expiry_soon", p); errs <- err }()
+	}
+	for range patches {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	global, _ := s.UserNotifySettings(ctx)
+	got, _ := ResolveUserNoticeKind("expiry_soon", global, nil)
+	if got.Mode != "ask" || !got.Loud || got.Channels != UserNoticeTelegram || fmt.Sprint(got.Days) != "[7 3]" {
+		t.Errorf("an edit was lost: %+v from %s", got, global[UserNoticeSettingPrefix+"expiry_soon"])
+	}
+	// back to the defaults field by field: the key goes with the last
+	for _, p := range []UserNoticeKindPatch{{Mode: ptr("auto")}, {Loud: ptr(false)}, {Channels: ptr(UserNoticeTelegram | UserNoticeApp)}, {Days: []int{3, 1}}} {
+		if _, err := s.UpdateUserNoticeKind(ctx, "expiry_soon", p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if global, _ = s.UserNotifySettings(ctx); len(global) != 0 {
+		t.Errorf("the key stayed: %v", global)
+	}
+	if _, err := s.UpdateUserNoticeKind(ctx, "expiry_soon", UserNoticeKindPatch{Mode: ptr("maybe")}); !errors.As(err, new(UserNoticeValueError)) {
+		t.Errorf("a bad mode: %v", err)
+	}
+}
+
+func TestApplyUserNoticeChanges(t *testing.T) { userNoticeApplyProof(t, openUserNotify(t)) }

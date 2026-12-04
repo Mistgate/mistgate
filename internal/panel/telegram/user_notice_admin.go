@@ -81,19 +81,16 @@ func (s *Service) SetUserNoticeKind(ctx context.Context, kind string, p store.Us
 	if p.Mode == nil && p.Loud == nil && p.Channels == nil && len(p.Days) == 0 && p.Percent == nil && p.DeviceName == nil {
 		return store.UserNoticeKindView{}, fail(connect.CodeInvalidArgument, "nothing_to_change")
 	}
-	global, err := s.st.UserNotifySettings(ctx)
-	if err != nil {
-		return store.UserNoticeKindView{}, s.noticeFailed("read notice settings", "user_notice_settings_read_failed", err)
-	}
 	key := store.UserNoticeSettingPrefix + kind
-	val, err := store.PatchUserNoticeKind(kind, global[key], p)
+	val, err := s.st.UpdateUserNoticeKind(ctx, kind, p)
 	var bad store.UserNoticeValueError
 	if errors.As(err, &bad) {
 		return store.UserNoticeKindView{}, fail(connect.CodeInvalidArgument, bad.Code)
 	} else if err != nil {
 		return store.UserNoticeKindView{}, s.noticeFailed("patch notice setting", "user_notice_setting_failed", err)
 	}
-	return s.saveNoticeKind(ctx, a, "user_notice_kind_set", kind, key, val, global)
+	s.auditCtx(ctx, a, "user_notice_kind_set", map[string]any{"kind": kind, "setting": val})
+	return noticeKindView(map[string]string{key: val}, kind), nil
 }
 
 // ResetUserNoticeKind returns one kind to the defaults of the code. The owner's.
@@ -129,19 +126,57 @@ func (s *Service) saveNoticeKind(ctx context.Context, a store.Admin, action, kin
 	return noticeKindView(global, kind), nil
 }
 
-// UserNoticeOff is the kinds switched off for one person alone, in the order of the table.
-func (s *Service) UserNoticeOff(ctx context.Context, user string) ([]string, error) {
+// UserNoticeOff is the kinds switched off for one person alone, in the order of the table, and the setting as stored ("" for none).
+func (s *Service) UserNoticeOff(ctx context.Context, user string) (off []string, stored string, err error) {
 	if _, err := noticeActor(ctx); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := s.userOrNotFound(ctx, user); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	own, err := s.st.UserNotifyOverrides(ctx, user)
 	if err != nil {
-		return nil, s.noticeFailed("read notice overrides", "user_notice_override_read_failed", err)
+		return nil, "", s.noticeFailed("read notice overrides", "user_notice_override_read_failed", err)
 	}
-	return store.UserNoticeOff(own), nil
+	return store.UserNoticeOff(own), own[store.UserNoticeOffKey], nil
+}
+
+// ApplyUserNoticeChanges carries out an approved plan: every change or none (plan_stale when a setting is no longer what the plan saw).
+func (s *Service) ApplyUserNoticeChanges(ctx context.Context, kinds []store.UserNoticeChange, person *store.UserNoticeOffChange) error {
+	a, err := noticeOwner(ctx)
+	if err != nil {
+		return err
+	}
+	if len(kinds) == 0 && person == nil {
+		return fail(connect.CodeInvalidArgument, "nothing_to_change")
+	}
+	if person != nil {
+		if err := s.userOrNotFound(ctx, person.UserID); err != nil {
+			return err
+		}
+	}
+	err = s.st.ApplyUserNoticeChanges(ctx, kinds, person)
+	var bad store.UserNoticeValueError
+	switch {
+	case errors.As(err, &bad):
+		return fail(connect.CodeInvalidArgument, bad.Code)
+	case errors.Is(err, store.ErrUserNoticeKind):
+		return fail(connect.CodeInvalidArgument, "kind_unknown")
+	case errors.Is(err, store.ErrUserNoticeStale):
+		return fail(connect.CodeFailedPrecondition, "plan_stale")
+	case err != nil:
+		return s.noticeFailed("apply notice changes", "user_notice_apply_failed", err)
+	}
+	names := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		names = append(names, k.Kind)
+	}
+	params := map[string]any{"kinds": names}
+	if person != nil {
+		params["user_id"], params["off"] = person.UserID, person.Off
+	}
+	s.auditCtx(ctx, a, "user_notice_changes_apply", params)
+	return nil
 }
 
 // SetUserNoticeOff replaces the kinds switched off for one person; an empty list removes the setting. The owner's.

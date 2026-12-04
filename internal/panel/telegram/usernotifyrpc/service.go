@@ -131,7 +131,7 @@ func noticeValues(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues
 }
 
 func noticeKind(v store.UserNoticeKindView) *usernotifyv1.UserNoticeKind {
-	return &usernotifyv1.UserNoticeKind{Kind: v.Kind, Group: v.Group, Value: noticeValues(v.Value), Default: noticeValues(v.Default), Changed: v.Changed}
+	return &usernotifyv1.UserNoticeKind{Kind: v.Kind, Group: v.Group, Value: noticeValues(v.Value), Default: noticeValues(v.Default), Changed: v.Changed, StoredJson: v.Stored}
 }
 
 func (r rpc) GetUserNoticeSettings(ctx context.Context, _ *connect.Request[usernotifyv1.Empty]) (*connect.Response[usernotifyv1.UserNoticeSettings], error) {
@@ -146,8 +146,7 @@ func (r rpc) GetUserNoticeSettings(ctx context.Context, _ *connect.Request[usern
 	return connect.NewResponse(out), nil
 }
 
-func (r rpc) SetUserNoticeKind(ctx context.Context, req *connect.Request[usernotifyv1.SetUserNoticeKindRequest]) (*connect.Response[usernotifyv1.UserNoticeKind], error) {
-	m := req.Msg
+func noticePatch(m *usernotifyv1.SetUserNoticeKindRequest) store.UserNoticeKindPatch {
 	p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName}
 	if m.Mode != "" {
 		p.Mode = &m.Mode
@@ -163,11 +162,32 @@ func (r rpc) SetUserNoticeKind(ctx context.Context, req *connect.Request[usernot
 	for _, d := range m.Days {
 		p.Days = append(p.Days, int(d))
 	}
-	v, err := r.tg.SetUserNoticeKind(ctx, m.Kind, p)
+	return p
+}
+
+func (r rpc) SetUserNoticeKind(ctx context.Context, req *connect.Request[usernotifyv1.SetUserNoticeKindRequest]) (*connect.Response[usernotifyv1.UserNoticeKind], error) {
+	v, err := r.tg.SetUserNoticeKind(ctx, req.Msg.Kind, noticePatch(req.Msg))
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(noticeKind(v)), nil
+}
+
+func (r rpc) ApplyUserNoticeChanges(ctx context.Context, req *connect.Request[usernotifyv1.ApplyUserNoticeChangesRequest]) (*connect.Response[usernotifyv1.Empty], error) {
+	var kinds []store.UserNoticeChange
+	for _, c := range req.Msg.Kinds {
+		p := c.GetPatch()
+		kinds = append(kinds, store.UserNoticeChange{Kind: p.GetKind(), Reset: c.ToDefault, Patch: noticePatch(&usernotifyv1.SetUserNoticeKindRequest{
+			Mode: p.GetMode(), Loud: p.Loud, Channels: p.GetChannels(), Days: p.GetDays(), Percent: p.GetPercent(), DeviceName: p.DeviceName}), Was: c.StoredJson})
+	}
+	var person *store.UserNoticeOffChange
+	if p := req.Msg.Person; p != nil {
+		person = &store.UserNoticeOffChange{UserID: p.UserId, Off: p.Off, Was: p.StoredJson}
+	}
+	if err := r.tg.ApplyUserNoticeChanges(ctx, kinds, person); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&usernotifyv1.Empty{}), nil
 }
 
 func (r rpc) ResetUserNoticeKind(ctx context.Context, req *connect.Request[usernotifyv1.UserNoticeKindRef]) (*connect.Response[usernotifyv1.UserNoticeKind], error) {
@@ -179,11 +199,11 @@ func (r rpc) ResetUserNoticeKind(ctx context.Context, req *connect.Request[usern
 }
 
 func (r rpc) GetUserNoticeOverrides(ctx context.Context, req *connect.Request[usernotifyv1.UserRef]) (*connect.Response[usernotifyv1.UserNoticeOverrides], error) {
-	off, err := r.tg.UserNoticeOff(ctx, req.Msg.UserId)
+	off, stored, err := r.tg.UserNoticeOff(ctx, req.Msg.UserId)
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&usernotifyv1.UserNoticeOverrides{Off: off}), nil
+	return connect.NewResponse(&usernotifyv1.UserNoticeOverrides{Off: off, StoredJson: stored}), nil
 }
 
 func (r rpc) SetUserNoticeOff(ctx context.Context, req *connect.Request[usernotifyv1.SetUserNoticeOffRequest]) (*connect.Response[usernotifyv1.UserNoticeOverrides], error) {

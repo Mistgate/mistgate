@@ -366,6 +366,7 @@ var procedureLevels = map[string]level{
 	UserNotifyGetOverridesProcedure: levelRead,
 	UserNotifySetOffProcedure:       levelOwner,
 	UserNotifyListNoticesProcedure:  levelRead,
+	UserNotifyApplyProcedure:        levelOwner,
 
 	adminv1connect.UserServiceListUsersProcedure:           levelRead,
 	adminv1connect.UserServiceGetUserProcedure:             levelRead,

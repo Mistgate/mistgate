@@ -478,6 +478,7 @@
     "not_allowed",
     "panel_busy",
     "path_speed_not_run",
+    "plan_stale",
     "plan_unreadable",
     "rate_limited",
     "relay_check_failed",

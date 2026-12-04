@@ -12,8 +12,9 @@ package auth
 // The settings of the kinds of notice, the kinds switched off for a person and the journal are a different case, since the MCP
 // tools user_notify_settings_get, user_notify_log and user_notify_settings_set_plan / _apply work through them: the three reads are every
 // admin's and every token's (a kind, a mode, a count, a person's id: no chat id, no text, no secret), the three changes the
-// owner's, and a token reaches them only inside the plan of that tool which the owner approved (TokenAccessApproved and the
-// grant of "user_notify_settings_set" in policy_tokens.go).
+// owner's. A token reaches only ApplyUserNoticeChanges (all the changes of a plan or none), and only inside the plan of that tool
+// which the owner approved (TokenAccessApproved and the grant of "user_notify_settings_set" in policy_tokens.go); the three
+// single changes stay the owner's screen.
 const (
 	UserNotifyGetBotProcedure       = "/mistgate.usernotify.v1.UserNotifyService/GetUserBot"
 	UserNotifySetBotProcedure       = "/mistgate.usernotify.v1.UserNotifyService/SetUserBot"
@@ -32,4 +33,5 @@ const (
 	UserNotifyGetOverridesProcedure = "/mistgate.usernotify.v1.UserNotifyService/GetUserNoticeOverrides"
 	UserNotifySetOffProcedure       = "/mistgate.usernotify.v1.UserNotifyService/SetUserNoticeOff"
 	UserNotifyListNoticesProcedure  = "/mistgate.usernotify.v1.UserNotifyService/ListUserNotices"
+	UserNotifyApplyProcedure        = "/mistgate.usernotify.v1.UserNotifyService/ApplyUserNoticeChanges"
 )

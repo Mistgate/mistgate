@@ -26,6 +26,7 @@ func TestUserNotifyPolicyLiteralsAreTheGeneratedNames(t *testing.T) {
 		UserNotifyResetKindProcedure:    usernotifyv1connect.UserNotifyServiceResetUserNoticeKindProcedure,
 		UserNotifyGetOverridesProcedure: usernotifyv1connect.UserNotifyServiceGetUserNoticeOverridesProcedure,
 		UserNotifySetOffProcedure:       usernotifyv1connect.UserNotifyServiceSetUserNoticeOffProcedure,
+		UserNotifyApplyProcedure:        usernotifyv1connect.UserNotifyServiceApplyUserNoticeChangesProcedure,
 		UserNotifyListNoticesProcedure:  usernotifyv1connect.UserNotifyServiceListUserNoticesProcedure,
 	} {
 		if literal != generated {
@@ -56,10 +57,11 @@ func TestUserNotifyServicePolicy(t *testing.T) {
 		{"TestUserTelegramChat", UserNotifyTestChatProcedure, true, true, false, false, 0},
 		{"SetUserTelegramChatLimit", UserNotifySetChatLimitProcedure, true, false, false, false, 0},
 		{"GetUserNoticeSettings", UserNotifyGetKindsProcedure, true, true, true, false, TokenAccessDirect},
-		{"SetUserNoticeKind", UserNotifySetKindProcedure, true, false, false, false, TokenAccessApproved},
-		{"ResetUserNoticeKind", UserNotifyResetKindProcedure, true, false, false, false, TokenAccessApproved},
+		{"SetUserNoticeKind", UserNotifySetKindProcedure, true, false, false, false, 0},
+		{"ResetUserNoticeKind", UserNotifyResetKindProcedure, true, false, false, false, 0},
 		{"GetUserNoticeOverrides", UserNotifyGetOverridesProcedure, true, true, true, false, TokenAccessDirect},
-		{"SetUserNoticeOff", UserNotifySetOffProcedure, true, false, false, false, TokenAccessApproved},
+		{"SetUserNoticeOff", UserNotifySetOffProcedure, true, false, false, false, 0},
+		{"ApplyUserNoticeChanges", UserNotifyApplyProcedure, true, false, false, false, TokenAccessApproved},
 		{"ListUserNotices", UserNotifyListNoticesProcedure, true, true, true, false, TokenAccessDirect},
 	} {
 		if _, listed := procedureLevels[tc.path]; !listed {
@@ -83,9 +85,9 @@ func TestUserNotifyServicePolicy(t *testing.T) {
 	}
 }
 
-// Only the plan of user_notify_settings_set may open the three changes, and nothing else it.
+// Only the plan of user_notify_settings_set may open the apply of the changes, and nothing else it.
 func TestUserNotifySettingsGrant(t *testing.T) {
-	for _, p := range []string{UserNotifySetKindProcedure, UserNotifyResetKindProcedure, UserNotifySetOffProcedure} {
+	for _, p := range []string{UserNotifyApplyProcedure} {
 		if !GrantAllows("user_notify_settings_set", p) {
 			t.Errorf("the plan of user_notify_settings_set may not call %s", p)
 		}
@@ -93,7 +95,9 @@ func TestUserNotifySettingsGrant(t *testing.T) {
 			t.Errorf("another plan may call %s", p)
 		}
 	}
-	if GrantAllows("user_notify_settings_set", UserNotifySetChatLimitProcedure) {
-		t.Error("the settings plan may set the chat limit")
+	for _, p := range []string{UserNotifySetChatLimitProcedure, UserNotifySetKindProcedure, UserNotifyResetKindProcedure, UserNotifySetOffProcedure} {
+		if GrantAllows("user_notify_settings_set", p) {
+			t.Errorf("the settings plan may call %s", p)
+		}
 	}
 }

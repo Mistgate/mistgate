@@ -47,7 +47,7 @@ func userNotifyTools() []toolDef {
 					v.Kinds = append(v.Kinds, noticeKindView(k))
 				}
 				if in.UserID != "" {
-					off, err := c.noticeOff(in.UserID)
+					off, _, err := c.noticeOff(in.UserID)
 					if err != nil {
 						return nil, err
 					}
@@ -180,16 +180,17 @@ func (c *call) noticeKinds() (*usernotifyv1.UserNoticeSettings, error) {
 	return r.Msg, nil
 }
 
-func (c *call) noticeOff(user string) ([]string, error) {
+// noticeOff is the kinds switched off for a person and the setting as stored, which a plan keeps to see that it is still current.
+func (c *call) noticeOff(user string) ([]string, string, error) {
 	r, err := c.cl.UserNotify.GetUserNoticeOverrides(c.ctx, connect.NewRequest(&usernotifyv1.UserRef{UserId: user}))
 	if err != nil {
-		return nil, apiError(err)
+		return nil, "", apiError(err)
 	}
 	off := []string{}
 	for _, k := range r.Msg.GetOff() {
 		off = append(off, clean(k, 40))
 	}
-	return off, nil
+	return off, r.Msg.GetStoredJson(), nil
 }
 
 // ---- the change
@@ -345,8 +346,7 @@ func noticeDiff(kind string, before, after *usernotifyv1.UserNoticeValues) strin
 var userNotifySet = changeSpec[userNotifySetArgs]{
 	name: auth.UserNotifySettingsTool, min: ProfileOperator, danger: true,
 	procs: procs(usernotifyv1connect.UserNotifyServiceGetUserNoticeSettingsProcedure, usernotifyv1connect.UserNotifyServiceGetUserNoticeOverridesProcedure,
-		usernotifyv1connect.UserNotifyServiceSetUserNoticeKindProcedure, usernotifyv1connect.UserNotifyServiceResetUserNoticeKindProcedure,
-		usernotifyv1connect.UserNotifyServiceSetUserNoticeOffProcedure, adminv1connect.UserServiceGetUserProcedure),
+		usernotifyv1connect.UserNotifyServiceApplyUserNoticeChangesProcedure, adminv1connect.UserServiceGetUserProcedure),
 	desc: "Change what the panel tells people: per kind of notice its mode (off, ask, auto), sound, channels (telegram, app) and, for three kinds, days (expiry_soon), percent (quota_warn) " +
 		"or device_name (device_removed); reset: true returns a kind to the defaults. person switches kinds off for one person alone (the complete list). " +
 		"Give only the fields to change; read the current ones with user_notify_settings_get. A value out of range is refused. The plan shows each change as before -> after and needs the owner's approval in the admin panel.",
@@ -366,7 +366,8 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			byKind[k.GetKind()] = k
 		}
 		var facts []Fact
-		var names []string
+		var names []string // each kind once
+		var changed []noticeKindStored
 		for i := range a.Kinds {
 			k := &a.Kinds[i]
 			k.Kind, k.Mode = strings.ToLower(strings.TrimSpace(k.Kind)), strings.ToLower(strings.TrimSpace(k.Mode))
@@ -388,10 +389,34 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 				return nil, errors.New(k.Kind + ": give a field to change, or reset")
 			}
 			names = append(names, k.Kind)
-			if diff := noticeDiff(k.Kind, now.GetValue(), noticeAfter(now.GetValue(), now.GetDefault(), *k)); diff != "" {
+			after := noticeAfter(now.GetValue(), now.GetDefault(), *k)
+			if diff := noticeDiff(k.Kind, now.GetValue(), after); diff != "" {
 				facts = append(facts, Fact{Key: "notice", Value: k.Kind + ": " + diff})
+				if !k.Reset {
+					before := now.GetValue()
+					if before.GetMode() == after.GetMode() {
+						k.Mode = ""
+					}
+					if before.GetLoud() == after.GetLoud() {
+						k.Loud = nil
+					}
+					if before.GetChannels() == after.GetChannels() {
+						k.Channels = nil
+					}
+					if slices.Equal(before.GetDays(), after.GetDays()) {
+						k.Days = nil
+					}
+					if before.GetPercent() == after.GetPercent() {
+						k.Percent = 0
+					}
+					if before.GetDeviceName() == after.GetDeviceName() {
+						k.DeviceName = nil
+					}
+				}
+				changed = append(changed, noticeKindStored{*k, now.GetStoredJson()})
 			}
 		}
+		stored := userNotifyStored{Kinds: changed}
 		if a.Person != nil {
 			p := a.Person
 			if err := validID("person.user_id", p.UserID); err != nil {
@@ -401,7 +426,7 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			if err != nil {
 				return nil, err
 			}
-			off, err := c.noticeOff(p.UserID)
+			off, was, err := c.noticeOff(p.UserID)
 			if err != nil {
 				return nil, err
 			}
@@ -415,36 +440,43 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			if !slices.Equal(off, after) {
 				facts = append(facts, Fact{Key: "user", Value: nm(u.GetUser().GetName()), Untrusted: true},
 					Fact{Key: "notice_off", Value: noticeList(off) + " -> " + noticeList(after)})
+				stored.Person = &noticePersonStored{noticePersonArg{UserID: p.UserID, Off: after}, was}
 			}
-			p.Off = after
 		}
 		if len(facts) == 0 {
 			return nil, errors.New("nothing changes: the settings are already as asked")
 		}
-		return &planned{Summary: "Change what the panel tells people: the settings of some kinds of notice, or the kinds switched off for one person. The owner must approve this change.",
-			Facts: facts, Danger: []string{dangerUserNotices}, Params: a, AuditParams: map[string]any{"kinds": names, "person": a.Person != nil}}, nil
-	},
-	apply: func(c *call, a userNotifySetArgs, _ Plan) (done, error) {
-		for _, k := range a.Kinds {
-			var err error
-			if k.Reset {
-				_, err = c.cl.UserNotify.ResetUserNoticeKind(c.ctx, connect.NewRequest(&usernotifyv1.UserNoticeKindRef{Kind: k.Kind}))
-			} else {
-				mask, _ := noticeChannelMask(k.Channels)
-				req := &usernotifyv1.SetUserNoticeKindRequest{Kind: k.Kind, Mode: k.Mode, Loud: k.Loud, Channels: int32(mask), Percent: int32(k.Percent), DeviceName: k.DeviceName}
-				for _, d := range k.Days {
-					req.Days = append(req.Days, int32(d))
-				}
-				_, err = c.cl.UserNotify.SetUserNoticeKind(c.ctx, connect.NewRequest(req))
-			}
-			if err != nil {
-				return done{}, apiError(err)
-			}
+		shown := make([]string, 0, len(stored.Kinds))
+		for _, k := range stored.Kinds {
+			shown = append(shown, k.Kind)
 		}
-		if a.Person != nil {
-			if _, err := c.cl.UserNotify.SetUserNoticeOff(c.ctx, connect.NewRequest(&usernotifyv1.SetUserNoticeOffRequest{UserId: a.Person.UserID, Kinds: a.Person.Off})); err != nil {
-				return done{}, apiError(err)
+		return &planned{Summary: "Change what the panel tells people: the settings of some kinds of notice, or the kinds switched off for one person. The owner must approve this change.",
+			Facts: facts, Danger: []string{dangerUserNotices}, Params: stored, AuditParams: map[string]any{"kinds": shown, "person": stored.Person != nil}}, nil
+	},
+	// The apply writes exactly what the card showed (the stored plan holds only the fields that differ) and only if the settings are
+	// still what the plan saw: the panel checks every stored value and writes all the changes in one batch, or none.
+	applyStored: func(c *call, pl Plan) (done, error) {
+		var a userNotifyStored
+		if err := strictJSON([]byte(pl.ParamsJSON), &a); err != nil || len(a.Kinds) == 0 && a.Person == nil {
+			return done{}, failure("plan_unreadable", "the stored plan is unreadable: make a new plan")
+		}
+		req := &usernotifyv1.ApplyUserNoticeChangesRequest{}
+		for _, k := range a.Kinds {
+			mask, _ := noticeChannelMask(k.Channels)
+			patch := &usernotifyv1.SetUserNoticeKindRequest{Kind: k.Kind, Mode: k.Mode, Loud: k.Loud, Channels: int32(mask), Percent: int32(k.Percent), DeviceName: k.DeviceName}
+			for _, d := range k.Days {
+				patch.Days = append(patch.Days, int32(d))
 			}
+			req.Kinds = append(req.Kinds, &usernotifyv1.UserNoticeChange{Patch: patch, ToDefault: k.Reset, StoredJson: k.Was})
+		}
+		if p := a.Person; p != nil {
+			req.Person = &usernotifyv1.UserNoticePersonChange{UserId: p.UserID, Off: p.Off, StoredJson: p.Was}
+		}
+		if _, err := c.cl.UserNotify.ApplyUserNoticeChanges(c.ctx, connect.NewRequest(req)); err != nil {
+			if connect.CodeOf(err) == connect.CodeFailedPrecondition && strings.Contains(err.Error(), "plan_stale") {
+				return done{}, failure("plan_stale", "The settings changed after this plan was made, so nothing was written. Read them again with user_notify_settings_get and make a new plan.")
+			}
+			return done{}, apiError(err)
 		}
 		text := "Notice settings saved: " + plural(len(a.Kinds), "kind", "kinds")
 		if a.Person != nil {
@@ -452,6 +484,23 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 		}
 		return doneWith("user_notify_settings_changed", text+".", "kinds", strconv.Itoa(len(a.Kinds)), "person", strconv.FormatBool(a.Person != nil)), nil
 	},
+}
+
+// userNotifyStored is what a plan keeps: only the fields that change, and for each kind and person the setting as it was stored when
+// the plan was made ("" for none), which the apply checks.
+type userNotifyStored struct {
+	Kinds  []noticeKindStored  `json:"kinds,omitempty"`
+	Person *noticePersonStored `json:"person,omitempty"`
+}
+
+type noticeKindStored struct {
+	noticeKindArg
+	Was string `json:"was"`
+}
+
+type noticePersonStored struct {
+	noticePersonArg
+	Was string `json:"was"`
 }
 
 func noticeList(kinds []string) string {

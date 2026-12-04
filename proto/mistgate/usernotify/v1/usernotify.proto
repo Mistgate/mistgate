@@ -70,6 +70,10 @@ service UserNotifyService {
   // The journal of the notices, newest first: of everybody or of one person. filter "not_delivered" lists the notices that were
   // given up ("dropped") or found no chat ("unlinked").
   rpc ListUserNotices(ListUserNoticesRequest) returns (ListUserNoticesResponse);
+  // Applies the changes of an approved plan all together or not at all: each change names the stored value it was planned
+  // against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
+  // (FAILED_PRECONDITION, "plan_stale"). Owner only.
+  rpc ApplyUserNoticeChanges(ApplyUserNoticeChangesRequest) returns (Empty);
 }
 
 message Empty {}
@@ -175,6 +179,8 @@ message UserNoticeKind {
   UserNoticeValues default = 4;
   // The value differs from the default.
   bool changed = 5;
+  // The stored setting as it is, "" when the kind has none (the default): what ApplyUserNoticeChanges is checked against.
+  string stored_json = 6;
 }
 
 message UserNoticeSettings {
@@ -201,6 +207,8 @@ message SetUserNoticeKindRequest {
 // The kinds switched off for one person alone, in the order of the table.
 message UserNoticeOverrides {
   repeated string off = 1;
+  // The stored list as it is, "" when the person has none.
+  string stored_json = 2;
 }
 
 message SetUserNoticeOffRequest {
@@ -242,4 +250,24 @@ message ListUserNoticesResponse {
   repeated UserNoticeEntry notices = 1;
   // Empty at the end of the journal.
   string next_cursor = 2;
+}
+
+message UserNoticeChange {
+  // The fields to change, as in SetUserNoticeKind; to_default returns the kind to the defaults instead.
+  SetUserNoticeKindRequest patch = 1;
+  bool to_default = 2;
+  // stored_json of the kind when the change was planned.
+  string stored_json = 3;
+}
+
+message UserNoticePersonChange {
+  string user_id = 1;
+  repeated string off = 2;
+  // stored_json of the person's overrides when the change was planned.
+  string stored_json = 3;
+}
+
+message ApplyUserNoticeChangesRequest {
+  repeated UserNoticeChange kinds = 1;
+  UserNoticePersonChange person = 2;
 }

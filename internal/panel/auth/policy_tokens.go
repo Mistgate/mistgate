@@ -172,9 +172,7 @@ var tokenProcedures = map[string]int{
 	adminv1connect.DnsServiceUpdateDnsPresetProcedure: TokenAccessApproved,
 	adminv1connect.DnsServiceDeleteDnsPresetProcedure: TokenAccessApproved,
 	// What people are told, set through user_notify_settings_set_plan / _apply (policy_usernotify.go).
-	UserNotifySetKindProcedure:   TokenAccessApproved,
-	UserNotifyResetKindProcedure: TokenAccessApproved,
-	UserNotifySetOffProcedure:    TokenAccessApproved,
+	UserNotifyApplyProcedure: TokenAccessApproved,
 }
 
 // stepUpProcedures lists exactly the procedures whose handlers call RequireStepUp. A token cannot call them
@@ -324,7 +322,7 @@ var grantProcedures = map[string][]string{
 		adminv1connect.GroupServiceUpdateGroupProcedure,
 	},
 	MihomoTemplateTool:     {adminv1connect.SubscriptionServiceUpdateSubscriptionSettingsProcedure},
-	UserNotifySettingsTool: {UserNotifySetKindProcedure, UserNotifyResetKindProcedure, UserNotifySetOffProcedure},
+	UserNotifySettingsTool: {UserNotifyApplyProcedure},
 }
 
 // tokenProcedureRoles is narrower than the signed-in admin policy: the MCP projection for GetWarp omits its node
@@ -337,9 +335,7 @@ var tokenProcedureRoles = map[string]string{
 	adminv1connect.RelayServiceListRelayCandidatesProcedure: store.RoleReadonly,
 	// The settings of the notices to people are the owner's in the admin UI; a helper's token may make the plan (user_notify_settings_set_plan)
 	// and the owner's approval lets its apply through (TokenAccessApproved; the handler asks for the owner or that approved plan).
-	UserNotifySetKindProcedure:   store.RoleHelper,
-	UserNotifyResetKindProcedure: store.RoleHelper,
-	UserNotifySetOffProcedure:    store.RoleHelper,
+	UserNotifyApplyProcedure: store.RoleHelper,
 }
 
 // TokenProcedureRole is the minimum profile role for a token to call a procedure. It may be narrower than
