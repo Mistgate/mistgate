@@ -214,7 +214,13 @@ func (p *userPass) sendUser(user string, notices []store.UserNotice) {
 				s.log.Warn("telegram: check whether a notice is still true", "code", "user_telegram_fresh_check_failed", "kind", r.n.Kind, "err", err)
 				r.holdUntil = s.now().Add(userHoldPause)
 			case !fresh:
-				p.end(r, store.UserNoticeSkippedStale)
+				// A retry whose notice already reached a chat is not stale for the store: the message is out there, and "sent" is
+				// what lets an incident's edit row ("restored") rewrite it. Nothing went anywhere yet: it is skipped.
+				if len(r.refs) > 0 {
+					p.end(r, store.UserNoticeSent)
+				} else {
+					p.end(r, store.UserNoticeSkippedStale)
+				}
 				continue
 			}
 		}

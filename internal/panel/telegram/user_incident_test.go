@@ -2,7 +2,9 @@ package telegram
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,8 +49,8 @@ func (e *draftEnv) incidentUser(user string, chats map[int64]string) (rows map[i
 	e.exec(`INSERT INTO device (id,user_id,hwid_hash,kind,first_seen_at,last_seen_at,created_at) VALUES (?,?,?,'key',1,1,1)`, "dev_"+user, user, []byte(user))
 	e.exec(`INSERT INTO device_credential (id,device_id,user_id,protocol,profile_id,path,secret_enc,data_json,config_epoch,created_at) VALUES (?,?,?,'awg','prf_inc','',x'01','{}',0,1)`, "cred_"+user, "dev_"+user, user)
 	rows = map[int64]string{}
-	for chat, lang := range chats {
-		rows[chat] = e.joinChat(user, chat, lang)
+	for _, chat := range slices.Sorted(maps.Keys(chats)) { // linked in this order, which is the order they are sent to
+		rows[chat] = e.joinChat(user, chat, chats[chat])
 	}
 	e.reset()
 	return rows
@@ -287,5 +289,41 @@ func TestIncidentApprovedAfterItClosedIsSkipped(t *testing.T) {
 	var edits int
 	if err := e.st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE dedupe LIKE '%:resolved'`).Scan(&edits); err != nil || edits != 0 {
 		t.Fatalf("an edit row for an alert that was never sent: %d %v", edits, err)
+	}
+}
+
+// The alert reached chat A and failed in chat B (5xx), then the incident closed as recovered before the retry: the row ends sent
+// (not skipped_stale), B gets nothing new, and the producer can make the edit row that rewrites the message in A.
+func TestIncidentRetryAfterItClosedKeepsTheSentAlert(t *testing.T) {
+	e := incidentEnv(t, incidentAuto)
+	rows := e.incidentUser("usr_a", map[int64]string{500: "ru", 501: "en"})
+	e.fall()
+	e.produceIncidents()
+	alert := e.noticeOf(false)
+	e.utg.mu.Lock()
+	e.utg.sendPlan = []planned{{}, {status: http.StatusInternalServerError, desc: "temporary"}} // chat 500 is first, 501 fails
+	e.utg.mu.Unlock()
+	e.pass()
+	refs := e.refs(alert)
+	if st := e.state(alert); st.Result != "" || st.Attempts != 1 || len(refs) != 1 || refs[rows[500]] == 0 {
+		t.Fatalf("after the failure: %+v refs %v", st, refs)
+	}
+	e.recover() // also lets the retry come due
+	e.produceIncidents()
+	e.pass()
+	if st := e.state(alert); st.Result != store.UserNoticeSent || len(e.refs(alert)) != 1 {
+		t.Fatalf("the retry after the incident closed: %+v", st)
+	}
+	if got := e.utg.count("sendMessage"); got != 2 {
+		t.Fatalf("%d sendMessage calls, want the 2 of the first pass", got)
+	}
+	e.produceIncidents() // the alert is sent now, so the edit row can be made
+	edit := e.noticeOf(true)
+	e.pass()
+	e.utg.mu.Lock()
+	edits := append([]editedMsg(nil), e.utg.edits...)
+	e.utg.mu.Unlock()
+	if st := e.state(edit); st.Result != store.UserNoticeSent || len(edits) != 1 || edits[0].Chat != 500 || edits[0].ID != refs[rows[500]] {
+		t.Fatalf("edit %+v, edits %+v", e.state(edit), edits)
 	}
 }
