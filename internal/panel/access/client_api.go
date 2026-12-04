@@ -13,23 +13,11 @@ import (
 // The client API enrols a device by its subscription link and gives it a key of its own (client-api.md). These are the calls the
 // public handler (subs) makes; the hashes are the only form in which a key and the link reach the store.
 
-// ClientEvent is an item of "events" in the body of sync: a notice for the app (broadcast, incident, torrent), already rendered.
-// ResolvedAt is when an incident ended; 0 (absent) for the rest and for an incident that is still open.
-type ClientEvent struct {
-	ID         string `json:"id"`
-	Kind       string `json:"kind"`
-	At         int64  `json:"at"`
-	Loud       bool   `json:"loud"`
-	Text       string `json:"text"`
-	ResolvedAt int64  `json:"resolved_at,omitempty"`
-}
-
-// ClientNotify is what a client said about notifications in X-Mistgate-Caps: "events=1" (it wants Events), "notify=on|off" (the
-// switch of the person in the app; "" = it did not say) and "lang=ru". PanelLang is the language of the panel, for a client that did
-// not name one we speak.
+// ClientNotify is what a client said about notifications in X-Mistgate-Caps: "events=1" (it wants the events in sync) and
+// "notify=on|off" (the switch of the person in the app; "" = it did not say).
 type ClientNotify struct {
-	Events                  bool
-	Notify, Lang, PanelLang string
+	Events bool
+	Notify string
 }
 
 // ParseClientNotify reads the notification entries of X-Mistgate-Caps (trimmed "key=value" items). notify takes on/1 and off/0.
@@ -47,8 +35,6 @@ func ParseClientNotify(caps []string) ClientNotify {
 			case "off", "0":
 				n.Notify = "off"
 			}
-		case "lang":
-			n.Lang = strings.ToLower(strings.TrimSpace(v))
 		}
 	}
 	return n

@@ -20,7 +20,7 @@ func TestAppChannelWritesOnlyWhatChanged(t *testing.T) {
 	execT(t, s, `CREATE TABLE zz_writes (what TEXT NOT NULL)`)
 	execT(t, s, `CREATE TRIGGER zz_dev AFTER UPDATE ON device BEGIN INSERT INTO zz_writes VALUES ('device'); END`)
 	execT(t, s, `CREATE TRIGGER zz_taken AFTER INSERT ON user_notice_taken BEGIN INSERT INTO zz_writes VALUES ('taken'); END`)
-	execT(t, s, `CREATE TRIGGER zz_notice AFTER UPDATE ON user_notice BEGIN INSERT INTO zz_writes VALUES ('notice'); END`)
+	execT(t, s, `CREATE TRIGGER zz_notice AFTER UPDATE OF app_taken_count ON user_notice BEGIN INSERT INTO zz_writes VALUES ('notice'); END`)
 	writes := func() (n int) {
 		t.Helper()
 		if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM zz_writes`).Scan(&n); err != nil {
@@ -28,7 +28,6 @@ func TestAppChannelWritesOnlyWhatChanged(t *testing.T) {
 		}
 		return n
 	}
-	ids := []string{"event"}
 	step := func(what string, want int, f func() error) {
 		t.Helper()
 		if err := f(); err != nil {
@@ -38,9 +37,13 @@ func TestAppChannelWritesOnlyWhatChanged(t *testing.T) {
 			t.Fatalf("%s: %d writes in all, want %d", what, got, want)
 		}
 	}
-	step("a read of the events", 0, func() error { _, err := s.UserAppNotices(ctx, "usr_u", userNotifyNow); return err })
-	step("the first receipt: the receipt and the count", 2, func() error { return s.MarkUserNoticesTaken(ctx, "usr_u", "dev_u", ids) })
-	step("the same receipt again", 2, func() error { return s.MarkUserNoticesTaken(ctx, "usr_u", "dev_u", ids) })
+	take := func() error { _, err := s.TakeUserAppEvents(ctx, "usr_u", "dev_u", userNotifyNow); return err }
+	step("a read of no events", 0, take)
+	if ok, err := s.SetUserNoticeAppText(ctx, "event", "text"); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	step("the first receipt: the receipt and the count", 2, take)
+	step("the same receipt again", 2, take)
 	step("the switch set", 3, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on") })
 	step("the same switch again", 3, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on") })
 	step("the switch changed", 4, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "off") })

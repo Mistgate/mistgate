@@ -61,49 +61,72 @@ func userAppProof(t *testing.T, s *Store) {
 	add("x-other-person", "au2", "broadcast", 3, 2_999_950, "", "", "{}", nil)
 	add("old-app-only", "au", "broadcast", 2, 5, "", "", "{}", nil)
 
-	got, err := s.UserAppNotices(ctx, "au", now)
+	// What the tick renders: the kinds the app shows, with the app channel, approved or needing no approval, due, fresh, not stale;
+	// oldest first. The edit row of an incident is one of them, and is given no text; the rest are given one.
+	todo, err := s.UserNoticesToRender(ctx, now, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
-	for _, n := range got {
+	for _, n := range todo {
 		ids = append(ids, n.ID)
+	}
+	if want := []string{"e-torrent", "e-incident-closed", "e-incident-open", "e-app-only", "e-broadcast", "x-edit-row", "x-other-person"}; !slices.Equal(ids, want) {
+		t.Fatalf("to render %v, want %v", ids, want)
+	}
+	if few, err := s.UserNoticesToRender(ctx, now, 2); err != nil || len(few) != 2 || few[0].ID != "e-torrent" {
+		t.Fatalf("a page of two: %v %v", few, err)
+	}
+	if got, err := s.TakeUserAppEvents(ctx, "au", "dev1", now); err != nil || len(got) != 0 {
+		t.Fatalf("events before any text: %v %v", got, err)
+	}
+	for _, id := range ids {
+		text := "text " + id
+		if id == "x-edit-row" {
+			text = ""
+		}
+		if ok, err := s.SetUserNoticeAppText(ctx, id, text); err != nil || !ok {
+			t.Fatalf("text of %s: %v %v", id, ok, err)
+		}
+	}
+	if ok, err := s.SetUserNoticeAppText(ctx, "e-broadcast", "other"); err != nil || ok {
+		t.Fatalf("a text is set once: %v %v", ok, err)
+	}
+	if again, err := s.UserNoticesToRender(ctx, now, 100); err != nil || len(again) != 0 {
+		t.Fatalf("rendered notices come again: %v %v", again, err)
+	}
+	got, err := s.TakeUserAppEvents(ctx, "au", "dev1", now) // the first device takes them
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids = ids[:0]
+	for _, e := range got {
+		ids = append(ids, e.ID)
 	}
 	want := []string{"e-broadcast", "e-app-only", "e-incident-open", "e-incident-closed", "e-torrent"}
 	if !slices.Equal(ids, want) {
 		t.Fatalf("the app pulls %v, want %v", ids, want)
 	}
-	resolved, err := s.UserIncidentsResolved(ctx, []string{"inc-closed", "inc-open", "nope"})
-	if err != nil || len(resolved) != 1 || resolved["inc-closed"] != 2999500 {
-		t.Fatalf("resolved = %v, %v; want only the closed incident", resolved, err)
+	if got[0].Text != "text e-broadcast" || got[0].Kind != "broadcast" || got[0].At != 2_999_900 || got[0].ResolvedAt != 0 || got[3].ResolvedAt != 2999500 || got[2].ResolvedAt != 0 {
+		t.Fatalf("events = %+v", got)
 	}
 
 	// The receipts: once per device, whatever is repeated; a device of another person, and a gone one, take nothing.
 	taken := func(id string) int {
 		return count(`SELECT app_taken_count FROM user_notice WHERE id = ?`, id)
 	}
-	for range 2 {
-		if err := s.MarkUserNoticesTaken(ctx, "au", "dev1", ids); err != nil {
-			t.Fatal(err)
+	for _, d := range []string{"dev1", "dev1", "dev2", "dev3", "nobody"} {
+		if _, err := s.TakeUserAppEvents(ctx, "au", d, now); err != nil {
+			t.Fatal(d, err)
 		}
 	}
-	if err := s.MarkUserNoticesTaken(ctx, "au", "dev2", ids[:2]); err != nil {
-		t.Fatal(err)
+	for _, id := range want {
+		if n := taken(id); n != 2 {
+			t.Errorf("%s taken %d times by two devices, want 2", id, n)
+		}
 	}
-	if err := s.MarkUserNoticesTaken(ctx, "au", "dev3", ids); err != nil { // the device of another person
-		t.Fatal(err)
-	}
-	if err := s.MarkUserNoticesTaken(ctx, "au", "nobody", ids); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.MarkUserNoticesTaken(ctx, "au", "dev1", nil); err != nil {
-		t.Fatal(err)
-	}
-	if a, b, c := taken("e-broadcast"), taken("e-app-only"), taken("e-torrent"); a != 2 || b != 2 || c != 1 {
-		t.Errorf("taken counts = %d %d %d, want 2 2 1", a, b, c)
-	}
-	if n := count(`SELECT count(*) FROM user_notice_taken`); n != 7 {
-		t.Errorf("%d receipts, want 7", n)
+	if n := count(`SELECT count(*) FROM user_notice_taken`); n != 10 {
+		t.Errorf("%d receipts, want 10", n)
 	}
 	if n := taken("x-other-person"); n != 0 {
 		t.Errorf("a notice of another person was taken %d times", n)
@@ -135,9 +158,7 @@ func userAppProof(t *testing.T, s *Store) {
 	}
 
 	// The journal's purge removes an old app-only notice, and with it its receipts.
-	if err := s.MarkUserNoticesTaken(ctx, "au", "dev1", []string{"old-app-only"}); err != nil {
-		t.Fatal(err)
-	}
+	exec(`INSERT INTO user_notice_taken (notice_id, device_id) VALUES ('old-app-only', 'dev1')`)
 	if n := count(`SELECT count(*) FROM user_notice_taken WHERE notice_id = 'old-app-only'`); n != 1 {
 		t.Fatalf("the old notice was not taken (%d)", n)
 	}

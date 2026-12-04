@@ -42,6 +42,9 @@ const (
 // userSendLoop is the VPS sender: a pass, then another at once while the outbox is full, else after a short rest.
 func (s *Service) userSendLoop(ctx context.Context) {
 	for ctx.Err() == nil {
+		if err := s.RenderUserAppNotices(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("telegram: people's app texts failed", "code", "user_app_render_failed", "err", err)
+		}
 		n, err := s.sendUserNotices(ctx)
 		switch {
 		case ctx.Err() != nil:

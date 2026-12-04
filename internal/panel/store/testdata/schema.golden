@@ -691,6 +691,12 @@
   },
   {
     "type": "index",
+    "name": "user_notice_app_render",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_app_render ON user_notice (created_at) WHERE app_text IS NULL AND (channels \u0026 2) \u003c\u003e 0 AND kind IN ('broadcast', 'incident_all_down', 'incident_primary_down', 'torrent')"
+  },
+  {
+    "type": "index",
     "name": "user_notice_done",
     "tbl_name": "user_notice",
     "sql": "CREATE INDEX user_notice_done ON user_notice (done_at) WHERE done_at \u003e 0"
@@ -1425,7 +1431,7 @@
     "type": "table",
     "name": "user_notice",
     "tbl_name": "user_notice",
-    "sql": "CREATE TABLE user_notice ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, kind TEXT NOT NULL, dedupe TEXT NOT NULL UNIQUE, params_json TEXT NOT NULL, loud INTEGER NOT NULL CHECK (loud IN (0, 1)), channels INTEGER NOT NULL CHECK (channels BETWEEN 1 AND 3), created_at INTEGER NOT NULL, due_at INTEGER NOT NULL, draft_id TEXT, approval TEXT NOT NULL DEFAULT '' CHECK (approval IN ('', 'pending', 'approved', 'dismissed', 'expired')), approval_text TEXT NOT NULL DEFAULT '', -- the owner's own text (\"edit\"), '' = the rendered one lease_id TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '' CHECK (result IN ('', 'sent', 'dropped', 'unlinked', 'skipped_stale', 'dismissed', 'expired')), tg_sent INTEGER NOT NULL DEFAULT 0, app_taken_count INTEGER NOT NULL DEFAULT 0, incident_id TEXT, tg_message_refs TEXT NOT NULL DEFAULT '{}', CHECK ((done_at = 0) = (result = '')) ) STRICT"
+    "sql": "CREATE TABLE user_notice ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, kind TEXT NOT NULL, dedupe TEXT NOT NULL UNIQUE, params_json TEXT NOT NULL, loud INTEGER NOT NULL CHECK (loud IN (0, 1)), channels INTEGER NOT NULL CHECK (channels BETWEEN 1 AND 3), created_at INTEGER NOT NULL, due_at INTEGER NOT NULL, draft_id TEXT, approval TEXT NOT NULL DEFAULT '' CHECK (approval IN ('', 'pending', 'approved', 'dismissed', 'expired')), approval_text TEXT NOT NULL DEFAULT '', -- the owner's own text (\"edit\"), '' = the rendered one lease_id TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '' CHECK (result IN ('', 'sent', 'dropped', 'unlinked', 'skipped_stale', 'dismissed', 'expired')), tg_sent INTEGER NOT NULL DEFAULT 0, app_taken_count INTEGER NOT NULL DEFAULT 0, incident_id TEXT, tg_message_refs TEXT NOT NULL DEFAULT '{}', app_text TEXT, CHECK ((done_at = 0) = (result = '')) ) STRICT"
   },
   {
     "type": "table",

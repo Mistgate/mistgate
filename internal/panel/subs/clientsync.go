@@ -179,7 +179,6 @@ func (h *handler) serveClientSync(w http.ResponseWriter, r *http.Request, dev st
 	}
 	in := clientSyncInput{DeviceID: dev.ID, View: view, Brand: h.brand(ctx), Settings: set, ProbeOn: h.probeOn(ctx)}
 	if n := access.ParseClientNotify(caps); h.cfg.ClientEvents != nil && (n.Events || n.Notify != "") {
-		n.PanelLang = in.Brand.Language
 		events, err := h.cfg.ClientEvents(ctx, dev, h.cfg.Now(), n)
 		if err != nil { // the rest of the answer is still good: the events come with the next sync
 			h.cfg.Log.Warn("client API events failed", "code", "client_api_events_failed", "err", err)
@@ -472,7 +471,7 @@ type clientSyncAnswer struct {
 	Telegram []clientSyncTelegram `json:"telegram,omitempty"`
 	// Events are the notices for the app, only for a client that announced "events=1" and only when there are some (an old client's
 	// body, and so its ETag, is the same as before): newest first, 20 at most, 7 days; the app tells its own by id.
-	Events []access.ClientEvent `json:"events,omitempty"`
+	Events []store.UserAppEvent `json:"events,omitempty"`
 
 	// Reason is why an active person gets no servers although they have access: "app_disabled", the Mistgate app is switched off for
 	// them. Absent otherwise.
@@ -489,7 +488,7 @@ type clientSyncInput struct {
 	DebugOn      bool                    // the panel takes the logs of the app (the VPS edition)
 	DebugRequest *clientSyncDebugRequest // the device's open request for them
 	DNS          *dns.Preset             // the preset of the link apps; nil = none (the field is then absent)
-	Events       []access.ClientEvent    // the notices for the app of a client that asked for them
+	Events       []store.UserAppEvent    // the notices for the app of a client that asked for them
 }
 
 // buildClientSync makes the body of an answer. A person without access (disabled, expired, over the quota) gets the status, the

@@ -144,7 +144,7 @@ type Config struct {
 	// ClientEvents serves the notifications of the app in sync (telegram.UserAppSync): it records the device's "notify" switch and
 	// returns the events of a client that announced "events=1" in X-Mistgate-Caps. Called only when the client said either; nil = the
 	// panel has none, sync is the same as before. An error is logged and sync goes on without the events.
-	ClientEvents func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]access.ClientEvent, error)
+	ClientEvents func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error)
 	// ClientDebugSlotWait is how long a delivery of logs waits for the one slot of the process (it unpacks, cleans and stores one at a
 	// time); zero = 8 seconds. ClientDebugAttemptsPerHour is how many deliveries a person may bring to the reading of the body in an
 	// hour, broken ones too; zero = 6, negative = no limit.

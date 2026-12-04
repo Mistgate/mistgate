@@ -13,7 +13,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/userapp"
 )
 
-// The app channel in sync: "events=1; notify=on|off; lang=ru" in X-Mistgate-Caps. A client that did not announce events has the
+// The app channel in sync: "events=1; notify=on|off" in X-Mistgate-Caps. The texts are made by the people tick, not here: sync copies. A client that did not announce events has the
 // same body and ETag as before; one that did gets "events" and a stable ETag, and the panel writes only what is new.
 
 type eventsEnv struct {
@@ -26,7 +26,7 @@ type eventsEnv struct {
 func newEventsEnv(t *testing.T) *eventsEnv {
 	t.Helper()
 	e := newSyncEnvWith(t, func(c *subs.Config, st *store.Store) {
-		c.ClientEvents = func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]access.ClientEvent, error) {
+		c.ClientEvents = func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {
 			return userapp.Sync(ctx, st, now, dev, n)
 		}
 	})
@@ -36,7 +36,7 @@ func newEventsEnv(t *testing.T) *eventsEnv {
 		`CREATE TABLE zz_writes (what TEXT NOT NULL)`,
 		`CREATE TRIGGER zz_switch AFTER UPDATE OF app_notify ON device BEGIN INSERT INTO zz_writes VALUES ('switch'); END`,
 		`CREATE TRIGGER zz_taken AFTER INSERT ON user_notice_taken BEGIN INSERT INTO zz_writes VALUES ('taken'); END`,
-		`CREATE TRIGGER zz_notice AFTER UPDATE ON user_notice BEGIN INSERT INTO zz_writes VALUES ('notice'); END`,
+		`CREATE TRIGGER zz_notice AFTER UPDATE OF app_taken_count ON user_notice BEGIN INSERT INTO zz_writes VALUES ('notice'); END`,
 	} {
 		if _, err := e.st.W.Exec(q); err != nil {
 			t.Fatal(err)
@@ -53,8 +53,9 @@ func newEventsEnv(t *testing.T) *eventsEnv {
 	return x
 }
 
-// notice enqueues a notice of the person's that the app may pull, an hour ago.
-func (x *eventsEnv) notice(id, kind string, edit func(*store.UserNotice)) {
+// notice enqueues a notice of the person's that the app may pull, an hour ago, and gives it its text for the app as the tick would
+// ("" = nothing to show; text "-" leaves it unrendered).
+func (x *eventsEnv) notice(id, kind, text string, edit func(*store.UserNotice)) {
 	x.t.Helper()
 	at := time.Now().Add(-time.Hour)
 	n := store.UserNotice{ID: id, UserID: x.user, Kind: kind, Dedupe: id, ParamsJSON: "{}", Channels: store.UserNoticeApp, CreatedAt: at, DueAt: at}
@@ -63,6 +64,11 @@ func (x *eventsEnv) notice(id, kind string, edit func(*store.UserNotice)) {
 	}
 	if ok, err := x.st.EnqueueUserNotice(context.Background(), n); err != nil || !ok {
 		x.t.Fatalf("enqueue %s: %v %v", id, ok, err)
+	}
+	if text != "-" {
+		if ok, err := x.st.SetUserNoticeAppText(context.Background(), id, text); err != nil || !ok {
+			x.t.Fatalf("text of %s: %v %v", id, ok, err)
+		}
 	}
 }
 
@@ -82,7 +88,7 @@ func (x *eventsEnv) notify() (v string) {
 	return v
 }
 
-const eventsCaps = syncCaps + "; events=1; notify=on; lang=ru"
+const eventsCaps = syncCaps + "; events=1; notify=on"
 
 type syncEvents struct {
 	Events []struct {
@@ -108,9 +114,7 @@ func (x *eventsEnv) events(caps string, hdr ...string) (syncEvents, syncBody) {
 func TestSyncEventsOldClientIsUnchanged(t *testing.T) {
 	x := newEventsEnv(t)
 	before := x.sync(x.key)
-	x.notice("unn_b", "broadcast", func(n *store.UserNotice) {
-		n.ApprovalText, n.Approval = "Works on Saturday", store.UserNoticeApprovalApproved
-	})
+	x.notice("unn_b", "broadcast", "Works on Saturday", nil)
 	for _, caps := range []string{syncCaps, syncCaps + "; notify=on"} { // notify alone is not a request for events
 		after := x.sync(x.key, "X-Mistgate-Caps", caps)
 		if after.Code != 200 || after.Body.String() != before.Body.String() || after.Header().Get("ETag") != before.Header().Get("ETag") {
@@ -132,10 +136,8 @@ func TestSyncEventsNewClientGetsThemAndAStableETag(t *testing.T) {
 	if rec := x.sync(x.key, "X-Mistgate-Caps", eventsCaps); rec.Body.String() != plain.Body.String() || rec.Header().Get("ETag") != plain.Header().Get("ETag") {
 		t.Fatal("with no events the body or the ETag differs")
 	}
-	x.notice("unn_b", "broadcast", func(n *store.UserNotice) {
-		n.ApprovalText, n.Approval, n.Loud = "Работы в субботу", store.UserNoticeApprovalApproved, true
-	})
-	x.notice("unn_i", "incident_all_down", func(n *store.UserNotice) {
+	x.notice("unn_b", "broadcast", "Работы в субботу", func(n *store.UserNotice) { n.Loud = true })
+	x.notice("unn_i", "incident_all_down", "Есть проблемы с доступом. Уже чиним, напишем, когда заработает", func(n *store.UserNotice) {
 		n.IncidentID, n.Channels = "ui_1", store.UserNoticeApp|store.UserNoticeTelegram
 		n.CreatedAt = n.CreatedAt.Add(-time.Minute)
 	})
@@ -143,12 +145,12 @@ func TestSyncEventsNewClientGetsThemAndAStableETag(t *testing.T) {
 		x.user, time.Now().Add(-90*time.Minute).Unix(), time.Now().Add(-30*time.Minute).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	// What the app must not get: a status notice, a draft that waits, one the owner dropped, a notice for Telegram alone, the
-	// "restored" edit of an incident (its time is the incident's resolved_at), another person's.
-	x.notice("x_status", "expired", nil)
-	x.notice("x_pending", "broadcast", func(n *store.UserNotice) { n.Approval = store.UserNoticeApprovalPending })
-	x.notice("x_tg", "broadcast", func(n *store.UserNotice) { n.Channels = store.UserNoticeTelegram })
-	x.notice("x_edit", "incident_all_down", func(n *store.UserNotice) { n.ParamsJSON = `{"edit":{"c":1},"resolved":1}`; n.IncidentID = "ui_1" })
+	// What the app must not get: a notice the tick has not rendered yet, one it found nothing to say of (the "restored" edit of an
+	// incident, a status kind), one for Telegram alone, another person's.
+	x.notice("x_unrendered", "broadcast", "-", nil)
+	x.notice("x_edit", "incident_all_down", "", func(n *store.UserNotice) { n.ParamsJSON = `{"edit":{"c":1},"resolved":1}`; n.IncidentID = "ui_1" })
+	x.notice("x_status", "expired", "", nil)
+	x.notice("x_tg", "broadcast", "for Telegram", func(n *store.UserNotice) { n.Channels = store.UserNoticeTelegram })
 
 	ev, first := x.events(eventsCaps)
 	if len(ev.Events) != 2 || ev.Events[0].ID != "unn_b" || ev.Events[1].ID != "unn_i" {
@@ -182,27 +184,23 @@ func TestSyncEventsNewClientGetsThemAndAStableETag(t *testing.T) {
 			t.Errorf("%s was taken %d times by one device, want 1", id, n)
 		}
 	}
-	for _, id := range []string{"x_status", "x_pending", "x_tg", "x_edit"} {
+	for _, id := range []string{"x_unrendered", "x_status", "x_tg", "x_edit"} {
 		if n := x.taken(id); n != 0 {
 			t.Errorf("%s was taken", id)
 		}
 	}
-	// The language is the client's (a region is cut), else the panel's; text of the owner's is as it is.
-	en, _ := x.events(syncCaps + "; events=1; lang=en-GB")
-	if got := en.Events[1].Text; got != "There are problems with access. We’re fixing it and will let you know when it works" || en.Events[0].Text != "Работы в субботу" {
-		t.Errorf("en: %q", got)
-	}
-	if odd, _ := x.events(syncCaps + "; events=1; lang=xx"); odd.Events[1].Text == "" {
-		t.Error("an unknown language has no text")
+	// "lang" is not a request: the text is the person's, made when the notice was final.
+	if other, _ := x.events(syncCaps + "; events=1; lang=en-GB"); len(other.Events) != 2 || other.Events[1].Text != i.Text {
+		t.Errorf("a lang entry changed the text: %+v", other.Events)
 	}
 	if n := x.taken("unn_b"); n != 1 {
-		t.Errorf("the second language took the notice again (%d)", n)
+		t.Errorf("the second client entry took the notice again (%d)", n)
 	}
 }
 
 func TestSyncEventsAreTakenOnceByEachDeviceAndOnlyWhenNew(t *testing.T) {
 	x := newEventsEnv(t)
-	x.notice("unn_1", "broadcast", func(n *store.UserNotice) { n.ApprovalText, n.Approval = "one", store.UserNoticeApprovalApproved })
+	x.notice("unn_1", "broadcast", "one", nil)
 	x.events(eventsCaps)
 	x.events(eventsCaps)
 	if n, w := x.taken("unn_1"), x.writes(); n != 1 || w != 3 { // the switch, the receipt, the count
@@ -224,7 +222,7 @@ func TestSyncEventsAreTakenOnceByEachDeviceAndOnlyWhenNew(t *testing.T) {
 	if x.writes() != before {
 		t.Errorf("syncs with nothing new wrote %d times", x.writes()-before)
 	}
-	x.notice("unn_2", "broadcast", func(n *store.UserNotice) { n.ApprovalText, n.Approval = "two", store.UserNoticeApprovalApproved })
+	x.notice("unn_2", "broadcast", "two", nil)
 	x.events(eventsCaps)
 	if got := x.writes() - before; got != 2 { // the receipt and the count of the new notice only
 		t.Errorf("a new event cost %d writes, want 2", got)

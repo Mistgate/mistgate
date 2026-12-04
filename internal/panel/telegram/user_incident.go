@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
-	"github.com/mistgate/mistgate/internal/panel/userapp"
 )
 
 // The incident notice to people (spec 8): one message when every server of a person is down, and the edit of that same message
@@ -29,7 +28,13 @@ func freshIncident(ctx context.Context, s *Service, n store.UserNotice) (bool, e
 
 // incidentSoft is the notice to a person who is not hit but whose group or fleet is (store.UserIncidentSoftParams). It is the same
 // for every one of them: the owner's own text and "Изменить текст" reach only the people hit.
-var incidentSoft = textOf(userapp.IncidentSoft)
+var incidentSoft = userText{
+	ru: "Возможны перебои с доступом. Уже чиним, напишем, когда заработает",
+	en: "Access may be interrupted. We are fixing it and will write when it works again",
+	zh: "访问可能会出现中断。我们正在修复，恢复后会通知您",
+	tr: "Erişimde kesintiler olabilir. Düzeltiyoruz, çalışınca yazacağız",
+	fa: "ممکن است در دسترسی وقفه پیش بیاید. در حال رفع آن هستیم و وقتی کار کرد خبر می‌دهیم",
+}
 
 // isSoftIncident says whether a notice is the soft incident: it gets no words of the owner's and goes out silently.
 func isSoftIncident(n store.UserNotice) bool {
@@ -49,14 +54,43 @@ func incidentText(lang string, p userParams) string {
 			fa: "دسترسی ساعت " + at + " برگشت. اگر دستگاه خودش وصل نشد، آن را دوباره وصل کنید",
 		}.in(lang)
 	}
-	return userapp.IncidentAlert(lang, p["soft"] != nil, p.str("incident_own"), p.num("incident_template"))
+	if p["soft"] != nil { // the person is not hit, their group or fleet is: no words of the owner's, and no word of "problems"
+		return incidentSoft.in(lang)
+	}
+	if own := p.str("incident_own"); own != "" {
+		return own
+	}
+	t := p.num("incident_template")
+	if t < 1 || t > int64(len(incidentTemplates)) {
+		t = 1
+	}
+	return incidentTemplates[t-1].in(lang)
 }
 
 // incidentTemplates are the three built-in alerts of the settings, in the order of "template". Neutral words: no link, no question, no command.
-var incidentTemplates = [3]userText{textOf(userapp.IncidentTemplates[0]), textOf(userapp.IncidentTemplates[1]), textOf(userapp.IncidentTemplates[2])}
-
-// textOf is the five words of the userapp package (ru, en, zh, tr, fa) as the sender's userText.
-func textOf(a [5]string) userText { return userText{ru: a[0], en: a[1], zh: a[2], tr: a[3], fa: a[4]} }
+var incidentTemplates = [3]userText{
+	{
+		ru: "Есть проблемы с доступом. Уже чиним, напишем, когда заработает",
+		en: "There are problems with access. We’re fixing it and will let you know when it works",
+		zh: "访问出现问题，正在修复，恢复后会通知您",
+		tr: "Erişimde sorun var. Düzeltiyoruz, çalışınca yazacağız",
+		fa: "در دسترسی مشکل وجود دارد. در حال رفع آن هستیم و وقتی کار کرد خبر می‌دهیم",
+	},
+	{
+		ru: "Доступ временно не работает. Чиним, скоро вернём",
+		en: "Access is temporarily down. We are fixing it and will bring it back soon",
+		zh: "访问暂时不可用。我们正在修复，很快恢复",
+		tr: "Erişim geçici olarak çalışmıyor. Düzeltiyoruz, yakında geri getireceğiz",
+		fa: "دسترسی موقتاً کار نمی‌کند. در حال رفع آن هستیم و به‌زودی برمی‌گردد",
+	},
+	{
+		ru: "Сбой на нашей стороне, с вашим устройством всё в порядке, ничего менять не нужно. Напишем, когда доступ вернётся",
+		en: "The failure is on our side. Your device is fine and you do not need to change anything. We will write when access is back",
+		zh: "故障出在我们这边，您的设备一切正常，无需做任何更改。访问恢复后我们会通知您",
+		tr: "Arıza bizim tarafımızda, cihazınız sorunsuz, hiçbir şeyi değiştirmeniz gerekmiyor. Erişim geri geldiğinde yazacağız",
+		fa: "مشکل از سمت ماست، دستگاه شما سالم است و لازم نیست چیزی را تغییر دهید. وقتی دسترسی برگشت خبر می‌دهیم",
+	},
+}
 
 // ProduceUserIncidents is the edge tick's pass: with no person who can be told and nothing open or lately closed it is one read.
 func (s *Service) ProduceUserIncidents(ctx context.Context) error {

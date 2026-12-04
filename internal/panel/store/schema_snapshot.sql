@@ -1227,7 +1227,7 @@ CREATE TABLE user_notice (
     tg_sent         INTEGER NOT NULL DEFAULT 0,
     app_taken_count INTEGER NOT NULL DEFAULT 0,
     incident_id     TEXT,
-    tg_message_refs TEXT NOT NULL DEFAULT '{}',
+    tg_message_refs TEXT NOT NULL DEFAULT '{}', app_text TEXT,
     CHECK ((done_at = 0) = (result = ''))
 ) STRICT;
 CREATE TABLE user_notice_taken (
@@ -1415,6 +1415,7 @@ CREATE INDEX user_network_last_hour ON user_network (last_hour);
 CREATE INDEX user_node_dns_node ON user_node_dns (node_id);
 CREATE INDEX user_node_node ON user_node (node_id);
 CREATE INDEX user_notice_app_old ON user_notice (created_at) WHERE done_at = 0 AND channels = 2;
+CREATE INDEX user_notice_app_render ON user_notice (created_at) WHERE app_text IS NULL AND (channels & 2) <> 0 AND kind IN ('broadcast', 'incident_all_down', 'incident_primary_down', 'torrent');
 CREATE INDEX user_notice_done ON user_notice (done_at) WHERE done_at > 0;
 CREATE INDEX user_notice_draft ON user_notice (draft_id) WHERE draft_id IS NOT NULL;
 CREATE INDEX user_notice_due ON user_notice (due_at, id) WHERE done_at = 0;
