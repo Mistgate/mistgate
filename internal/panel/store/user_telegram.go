@@ -284,10 +284,11 @@ func (s *Store) HasPendingUserTelegramCode(ctx context.Context, now time.Time) (
 	return err == nil, err
 }
 
-// PendingTelegramLinkCodes says in one read whether an admin's link code waits (the owner's bot) and whether a person's does (the
-// bot of the people): what the edge tick asks before it long-polls either bot.
+// PendingTelegramLinkCodes says in one read whether the owner's bot has anything to hear (an admin's link code waits, or a card of a
+// draft is open and a button may be pressed) and whether a person's link code waits for the bot of the people: what the edge tick
+// asks before it long-polls either bot.
 func (s *Store) PendingTelegramLinkCodes(ctx context.Context, now time.Time) (admin, people bool, err error) {
-	err = s.R.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM telegram_link_code WHERE expires_at > ?),
+	err = s.R.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM telegram_link_code WHERE expires_at > ?) OR EXISTS (SELECT 1 FROM user_draft WHERE closed_at = 0),
 		EXISTS (SELECT 1 FROM user_telegram_code WHERE expires_at > ?)`, unix(now), unix(now)).Scan(&admin, &people)
 	return admin, people, err
 }

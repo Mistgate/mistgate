@@ -98,6 +98,8 @@ func errCode(err error) string {
 type apiClient struct {
 	base string
 	hc   *http.Client
+	// updates are the kinds of update getUpdates asks for: the owner's bot also hears the buttons of the drafts (callback_query).
+	updates []string
 }
 
 type envelope struct {
@@ -157,18 +159,30 @@ type tgChat struct {
 }
 
 type tgFrom struct {
+	ID           int64  `json:"id,omitempty"`
 	LanguageCode string `json:"language_code"`
 }
 
 type tgMessage struct {
-	Chat tgChat  `json:"chat"`
-	From *tgFrom `json:"from"`
-	Text string  `json:"text"`
+	MessageID int64   `json:"message_id,omitempty"`
+	Chat      tgChat  `json:"chat"`
+	From      *tgFrom `json:"from"`
+	Text      string  `json:"text"`
+	Date      int64   `json:"date"` // unix seconds the message was sent; 0 for one Telegram no longer keeps
+}
+
+// tgCallback is a press of an inline button: who pressed it, on which message, and the callback_data the button carries.
+type tgCallback struct {
+	ID      string     `json:"id"`
+	From    tgFrom     `json:"from"`
+	Message *tgMessage `json:"message"`
+	Data    string     `json:"data"`
 }
 
 type tgUpdate struct {
-	UpdateID int64      `json:"update_id"`
-	Message  *tgMessage `json:"message"`
+	UpdateID      int64       `json:"update_id"`
+	Message       *tgMessage  `json:"message"`
+	CallbackQuery *tgCallback `json:"callback_query,omitempty"`
 }
 
 func (c *apiClient) getMe(ctx context.Context, token vault.Redacted) (tgUser, error) {
@@ -181,10 +195,10 @@ func (c *apiClient) deleteWebhook(ctx context.Context, token vault.Redacted) err
 	return c.call(ctx, token, "deleteWebhook", map[string]any{"drop_pending_updates": false}, nil)
 }
 
-// getUpdates is a long poll: Telegram holds the request up to timeout seconds. Only messages are asked for.
+// getUpdates is a long poll: Telegram holds the request up to timeout seconds. Only the updates in c.updates are asked for.
 func (c *apiClient) getUpdates(ctx context.Context, token vault.Redacted, offset int64, timeout int) ([]tgUpdate, error) {
 	var ups []tgUpdate
-	err := c.call(ctx, token, "getUpdates", map[string]any{"offset": offset, "timeout": timeout, "limit": 20, "allowed_updates": []string{"message"}}, &ups)
+	err := c.call(ctx, token, "getUpdates", map[string]any{"offset": offset, "timeout": timeout, "limit": 20, "allowed_updates": c.updates}, &ups)
 	return ups, err
 }
 
@@ -207,4 +221,55 @@ func (c *apiClient) sendNotice(ctx context.Context, token vault.Redacted, chatID
 		"link_preview_options": map[string]any{"is_disabled": true},
 	}, &m)
 	return m.MessageID, err
+}
+
+// tgButton is one inline button: its words and the callback_data Telegram sends back when it is pressed (at most 64 bytes).
+type tgButton struct {
+	Text string `json:"text"`
+	Data string `json:"callback_data"`
+}
+
+// cardRequest is a sendMessage or an editMessageText of a card: HTML, no link preview, and the rows of inline buttons.
+type cardRequest struct {
+	ChatID    int64  `json:"chat_id"`
+	MessageID int64  `json:"message_id,omitempty"`
+	Text      string `json:"text"`
+	ParseMode string `json:"parse_mode"`
+	Preview   struct {
+		Disabled bool `json:"is_disabled"`
+	} `json:"link_preview_options"`
+	Markup struct {
+		Rows [][]tgButton `json:"inline_keyboard"`
+	} `json:"reply_markup"`
+}
+
+// card sends a card (messageID 0: a new message with the buttons in row) or edits one (the text is replaced and the buttons go: row
+// is not sent). It says the id of the message. An edit that changes nothing is a success.
+func (c *apiClient) card(ctx context.Context, token vault.Redacted, chatID, messageID int64, text string, row []tgButton) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, userSendTimeout)
+	defer cancel()
+	r := cardRequest{ChatID: chatID, MessageID: messageID, Text: text, ParseMode: "HTML"}
+	r.Preview.Disabled = true
+	r.Markup.Rows = [][]tgButton{}
+	method := "editMessageText"
+	if messageID == 0 {
+		method = "sendMessage"
+		r.Markup.Rows = [][]tgButton{row}
+	}
+	var m struct {
+		MessageID int64 `json:"message_id"`
+	}
+	err := c.call(ctx, token, method, r, &m)
+	var ae *apiError
+	if errors.As(err, &ae) && ae.Status == http.StatusBadRequest && strings.Contains(ae.Desc, "not modified") {
+		return messageID, nil
+	}
+	return m.MessageID, err
+}
+
+// answerCallback ends the spinner of a pressed button, with a short line for the person who pressed it ("" for none).
+func (c *apiClient) answerCallback(ctx context.Context, token vault.Redacted, id, text string) error {
+	ctx, cancel := context.WithTimeout(ctx, userSendTimeout)
+	defer cancel()
+	return c.call(ctx, token, "answerCallbackQuery", map[string]any{"callback_query_id": id, "text": text}, nil)
 }
