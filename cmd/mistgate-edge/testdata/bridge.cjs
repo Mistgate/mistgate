@@ -563,14 +563,14 @@ async function assertProvisioner(bytes, forwardPanel, adminCookie, initOptions, 
     return countedJob("cron tick with installs", () => Promise.race([forwardPanel.cron({ at: at.getTime() }), wasmFailure]));
   };
   await insertJob("prv_done", "failed");
-  // 6 for the sweeps and settings, one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for due notices to people, one
+  // 6 for the sweeps and settings, one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for a draft waiting for the owner or a card open, one check for due notices to people, one
   // cheburcheck and one bsbord settings read while off, one read of the proposals that apply and 12 for a warm evaluator pass (see "cron tick" below); nothing in an install wakes more.
-  assert.equal((await tick(3)).queries.sequentialQueries, 25);
+  assert.equal((await tick(3)).queries.sequentialQueries, 26);
   assert.equal(provisionKicks, 0, "a finished install wakes nothing");
   for (const [i, state] of ["queued", "running", "cancel_requested"].entries()) {
     await globalThis.__d1.prepare("DELETE FROM node_provision_job WHERE id = 'prv_open'").run();
     await insertJob("prv_open", state);
-    assert.equal((await tick(3)).queries.sequentialQueries, 25, "waking costs no query beyond the look");
+    assert.equal((await tick(3)).queries.sequentialQueries, 26, "waking costs no query beyond the look");
     assert.equal(provisionKicks, i + 1, `a ${state} install wakes the Provisioner`);
   }
   await globalThis.__d1.prepare("DELETE FROM node_provision_job").run();
@@ -1209,8 +1209,8 @@ async function run() {
     console.log(`D1 query count ${JSON.stringify(normalCronQueries)}`);
     assert.equal(
       normalCronQueries.sequentialQueries,
-      30,
-      "a normal cron tick costs 30 D1 calls: 6 for the sweeps and the country settings, one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for due notices to people, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), and 17 for the isolate's first evaluator pass: its lease, nodes, inbounds, live nodes, doctor results and acceptances, the signal batch, port checks, UDP path losses, active alerts, the interval setting (read with the silent-port result in one call), the update rollout, the country settings, the node-summary write and one batched external-source settings read, and the silent-port count of the hour (one batch of statistics and one write of the result: the fleet has servers to judge)",
+      31,
+      "a normal cron tick costs 31 D1 calls: 6 for the sweeps and the country settings, one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for a draft waiting for the owner or a card open, one check for due notices to people, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), and 17 for the isolate's first evaluator pass: its lease, nodes, inbounds, live nodes, doctor results and acceptances, the signal batch, port checks, UDP path losses, active alerts, the interval setting (read with the silent-port result in one call), the update rollout, the country settings, the node-summary write and one batched external-source settings read, and the silent-port count of the hour (one batch of statistics and one write of the result: the fleet has servers to judge)",
     );
 
     liveProjectionQueries = 0;
@@ -1225,8 +1225,8 @@ async function run() {
     console.log(`D1 query count ${JSON.stringify(cronQueries)}`);
     assert.equal(
       cronQueries.sequentialQueries,
-      27,
-      "one minute 10 cron tick costs 27 D1 calls: the 7 of the sweeps, the country settings and the fan-out live read, one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for due notices to people, one Telegram bot check for the watcher, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), plus 12 for a warm evaluator pass (no nodes or inbounds read again, no summary write, the UDP path losses, and one batched external-source settings read)",
+      28,
+      "one minute 10 cron tick costs 28 D1 calls: the 7 of the sweeps, the country settings and the fan-out live read, one read of the active rollout for the updates job, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for a draft waiting for the owner or a card open, one check for due notices to people, one Telegram bot check for the watcher, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), plus 12 for a warm evaluator pass (no nodes or inbounds read again, no summary write, the UDP path losses, and one batched external-source settings read)",
     );
     assert.equal(liveProjectionQueries, 3, "the node-down sweep, the evaluator and the ten-minute safety net each read live nodes once");
     assert.equal(nodePokeCalls, 1, "the ten-minute safety net performs one remote fan-out");
@@ -1241,8 +1241,8 @@ async function run() {
     console.log(`D1 query count ${JSON.stringify(retentionQueries)}`);
     assert.equal(
       retentionQueries.sequentialQueries,
-      47,
-      "a minute 17 cron tick costs 47 D1 calls: 6 for the sweeps and settings, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for due notices to people, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), 21 for retention (the batched retention settings read and thirteen prune statements, the prune of the proposals that ended 90 days ago among them, the one count read of orphan AWG path keys, the audit log, the hourly host load and the two hourly traffic tables among them), 12 for a warm evaluator pass (including the UDP path losses and one batched external-source settings read), and 2 for the updates job (the active rollout read and its history prune)",
+      48,
+      "a minute 17 cron tick costs 48 D1 calls: 6 for the sweeps and settings, one Telegram pending-code check, one check for a chat of a person (the status notices), one check for a draft waiting for the owner or a card open, one check for due notices to people, one cheburcheck and one bsbord settings read while off, one read of the proposals that apply (none: no lease), 21 for retention (the batched retention settings read and thirteen prune statements, the prune of the proposals that ended 90 days ago among them, the one count read of orphan AWG path keys, the audit log, the hourly host load and the two hourly traffic tables among them), 12 for a warm evaluator pass (including the UDP path losses and one batched external-source settings read), and 2 for the updates job (the active rollout read and its history prune)",
     );
 
     // The Overview is polled every 10 seconds. The health summary of every node is one settings row, read once: more connected

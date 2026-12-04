@@ -1,0 +1,122 @@
+package store
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+// userDraftProof runs on SQLite and on D1: the drafts of ask mode are joined into one draft per kind, each draft gets one card row,
+// the card follows what its rows say, and a draft that waited too long burns or goes out whole.
+func userDraftProof(t *testing.T, st *Store) {
+	ctx := context.Background()
+	now := time.Unix(1_800_000_000, 0).UTC()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := st.W.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO user_group (id, name, created_at) VALUES ('grp_ud', 'ud', 1)`)
+	for i, u := range []string{"usr_a", "usr_b", "usr_c"} {
+		exec(`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES (?, ?, 'grp_ud', 1, ?, x'02', 1)`,
+			u, "name-"+u, []byte{byte(i + 1), 7, 7, 7, 7, 7, 7, 7})
+	}
+	row := func(id, user, kind, draft string, created time.Time) {
+		t.Helper()
+		ok, err := st.EnqueueUserNotice(ctx, UserNotice{ID: id, UserID: user, Kind: kind, Dedupe: "d-" + id, ParamsJSON: `{"k":"` + id + `"}`, Channels: UserNoticeTelegram,
+			CreatedAt: created, DueAt: created, DraftID: draft, Approval: UserNoticeApprovalPending})
+		if err != nil || !ok {
+			t.Fatalf("enqueue %s: %v %v", id, ok, err)
+		}
+	}
+	if p, o, err := st.UserDraftWork(ctx); err != nil || p || o {
+		t.Fatalf("work with nothing: %v %v %v", p, o, err)
+	}
+	row("e1", "usr_a", "expiry_soon", "", now.Add(-time.Hour))
+	row("e2", "usr_b", "expiry_soon", "", now.Add(-time.Hour))
+	row("q1", "usr_a", "quota_warn", "", now.Add(-time.Hour))
+	row("late", "usr_c", "expiry_soon", "", now.Add(-time.Second))
+	row("i1", "usr_a", "incident_all_down", "dr_inc", now.Add(-time.Hour))
+	if p, _, err := st.UserDraftWork(ctx); err != nil || !p {
+		t.Fatalf("work with drafts: %v %v", p, err)
+	}
+	for range 2 { // twice: the second pass changes nothing
+		if err := st.GroupUserDrafts(ctx, now, now.Add(-10*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drafts, err := st.OpenUserDrafts(ctx)
+	if err != nil || len(drafts) != 3 {
+		t.Fatalf("open drafts = %+v %v", drafts, err)
+	}
+	byKind := map[string]UserDraft{}
+	for _, d := range drafts {
+		byKind[d.Kind] = d
+	}
+	e := byKind["expiry_soon"]
+	if e.Pending != 2 || !e.CreatedAt.Equal(now.Add(-time.Hour)) || e.Sample != `{"k":"e1"}` || byKind["quota_warn"].Pending != 1 || byKind["incident_all_down"].ID != "dr_inc" {
+		t.Fatalf("drafts = %+v", byKind)
+	}
+	if e.ID == byKind["quota_warn"].ID || e.ID == "" || len(e.ID) > 40 {
+		t.Fatalf("draft ids: %q %q", e.ID, byKind["quota_warn"].ID)
+	}
+	if got := noticeDraftOf(t, st, "late"); got != "" {
+		t.Fatalf("a row that has not settled joined %q", got)
+	}
+
+	if err := st.SetUserDraftShown(ctx, e.ID, `{"adm_x":41}`, now); err != nil {
+		t.Fatal(err)
+	}
+	if admin, _, err := st.PendingTelegramLinkCodes(ctx, now); err != nil || !admin {
+		t.Fatalf("a card is open: %v %v", admin, err)
+	}
+	// a quarter of an hour later the draft of expiry_soon has waited 61 minutes: it burns whole, the others (the incident and the quota
+	// draft are just as old, so they burn too); a fresher row of the same kind stays
+	if n, err := st.ExpireUserNoticeApprovals(ctx, now, 30*time.Minute); err != nil || n != 4 {
+		t.Fatalf("expire: %d %v", n, err)
+	}
+	got, err := st.UserDraft(ctx, e.ID)
+	if err != nil || got.Pending != 0 || got.Expired != 2 || got.Msgs != `{"adm_x":41}` || got.ShownAt.IsZero() {
+		t.Fatalf("after the burn = %+v %v", got, err)
+	}
+	if ok, err := st.CloseUserDraft(ctx, e.ID, UserDraftExpired, got.Expired, now); err != nil || !ok {
+		t.Fatalf("close: %v %v", ok, err)
+	}
+	if ok, _ := st.CloseUserDraft(ctx, e.ID, UserDraftExpired, 2, now); ok {
+		t.Fatal("closed twice")
+	}
+	if closed, err := st.UserDraft(ctx, e.ID); err != nil || closed.Outcome != UserDraftExpired || closed.People != 2 {
+		t.Fatalf("closed = %+v %v", closed, err)
+	}
+
+	// the other way: the same wait with "auto_send" approves them (what is still pending: the fresh row, once it has waited)
+	later := now.Add(2 * time.Hour)
+	if n, err := st.ApproveOverdueUserNotices(ctx, later, 30*time.Minute); err != nil || n != 1 {
+		t.Fatalf("approve: %d %v", n, err)
+	}
+	if got := noticeApproval(t, st, "late"); got != UserNoticeApprovalApproved {
+		t.Fatalf("late = %q", got)
+	}
+	if n, err := st.PurgeUserDrafts(ctx, later); err != nil || n != 1 {
+		t.Fatalf("purge: %d %v", n, err)
+	}
+}
+
+func noticeDraftOf(t *testing.T, st *Store, id string) string {
+	t.Helper()
+	n, err := scanUserNotice(st.R.QueryRowContext(context.Background(), `SELECT `+userNoticeColumns+` FROM user_notice WHERE id = ?`, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n.DraftID
+}
+
+func noticeApproval(t *testing.T, st *Store, id string) string {
+	t.Helper()
+	n, err := scanUserNotice(st.R.QueryRowContext(context.Background(), `SELECT `+userNoticeColumns+` FROM user_notice WHERE id = ?`, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n.Approval
+}

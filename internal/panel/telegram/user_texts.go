@@ -36,6 +36,10 @@ func userLang(code, fallback string) string {
 // userText is one message in the five languages; the language of a chat that is none of them gets English.
 type userText struct{ ru, en, zh, tr, fa string }
 
+// in is not inlined: the switch it holds is at every one of the hundreds of places the five-language texts are read (-12 KB in the
+// jobs Worker, which has to stay under its size limit).
+//
+//go:noinline
 func (t userText) in(lang string) string {
 	switch lang {
 	case "ru":

@@ -184,8 +184,9 @@ func New(cfg Config) (*Service, error) {
 		cfg.UserAPIBase = cfg.APIBase
 	}
 	return &Service{
-		st: cfg.Store, vault: cfg.Vault, api: &apiClient{base: strings.TrimRight(cfg.APIBase, "/"), hc: cfg.HTTPClient}, cfg: cfg, log: cfg.Log, now: cfg.Now,
-		uapi:       &apiClient{base: strings.TrimRight(cfg.UserAPIBase, "/"), hc: cfg.HTTPClient},
+		st: cfg.Store, vault: cfg.Vault, cfg: cfg, log: cfg.Log, now: cfg.Now,
+		api:        &apiClient{base: strings.TrimRight(cfg.APIBase, "/"), hc: cfg.HTTPClient, updates: []string{"message", "callback_query"}},
+		uapi:       &apiClient{base: strings.TrimRight(cfg.UserAPIBase, "/"), hc: cfg.HTTPClient, updates: []string{"message"}},
 		announcing: map[string]struct{}{}, open: map[string]time.Time{}, seenIP: map[string]time.Time{}, lastTest: map[string]time.Time{},
 		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1), userWake: make(chan struct{}, 1), chatKey: cfg.Vault.Derive("user_telegram_chat_mac"),
 		kinds: defaultUserKinds(), userChatNext: map[string]time.Time{},
@@ -208,7 +209,7 @@ func (s *Service) SetSources(src Sources) {
 // outlives it; the edge runs bounded methods from EdgeTick instead.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop, s.userSendLoop, s.userStatusLoop} {
+	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop, s.userSendLoop, s.userStatusLoop, s.userDraftLoop} {
 		wg.Add(1)
 		go func() { defer wg.Done(); f(ctx) }()
 	}
@@ -334,9 +335,7 @@ func (s *Service) pollLoop(ctx context.Context) {
 		s.setBotErr("")
 		for _, u := range ups {
 			offset = max(offset, u.UpdateID+1)
-			if u.Message != nil {
-				s.handleMessage(ctx, tok, *u.Message)
-			}
+			s.handleUpdate(ctx, tok, u)
 		}
 		if len(ups) > 0 {
 			if err := s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)}); err != nil && ctx.Err() == nil {
@@ -439,9 +438,7 @@ func (s *Service) pollAdminLink(ctx context.Context) error {
 	s.setBotErr("")
 	for _, update := range updates {
 		offset = max(offset, update.UpdateID+1)
-		if update.Message != nil {
-			s.handleMessage(ctx, tok, *update.Message)
-		}
+		s.handleUpdate(ctx, tok, update)
 	}
 	if len(updates) > 0 {
 		return s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)})
@@ -452,6 +449,16 @@ func (s *Service) pollAdminLink(ctx context.Context) error {
 // resetOffset forgets the position in the updates of the old bot.
 func (s *Service) resetOffset(ctx context.Context) {
 	_ = s.st.SetSettings(ctx, map[string]string{offsetKey: "0"})
+}
+
+// handleUpdate hears one update of the owner's bot: a message (a link code) or the press of a button of a draft's card.
+func (s *Service) handleUpdate(ctx context.Context, tok vault.Redacted, u tgUpdate) {
+	if u.Message != nil {
+		s.handleMessage(ctx, tok, *u.Message)
+	}
+	if u.CallbackQuery != nil {
+		s.handleCallback(ctx, tok, *u.CallbackQuery)
+	}
 }
 
 // handleMessage answers a private chat that sends a valid link code (and a linked chat that says /start); every other chat
