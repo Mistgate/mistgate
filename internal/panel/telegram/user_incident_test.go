@@ -5,6 +5,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -227,7 +228,7 @@ func TestIncidentEditWaitsWhenTokenRefused(t *testing.T) {
 	}
 }
 
-// The owner's own text wins over the template; template 2 is not worded yet and reads as template 1.
+// The owner's own text wins over the template; template 2 and 3 are their own texts, in every language, and an unknown one reads as 1.
 func TestIncidentOwnTextAndTemplates(t *testing.T) {
 	e, _, _ := sentAlert(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": `{"template":2,"own":"Работаем над доступом"}`})
 	for _, m := range e.sentMsgs() {
@@ -235,14 +236,39 @@ func TestIncidentOwnTextAndTemplates(t *testing.T) {
 			t.Errorf("own text lost: %+v", m)
 		}
 	}
-	e, _, _ = sentAlert(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": `{"template":2}`})
-	sent := e.sentMsgs()
-	if len(sent) != 2 {
-		t.Fatalf("sent %+v", sent)
+	for tpl := 1; tpl <= 3; tpl++ {
+		e, _, _ = sentAlert(t, map[string]string{"notice.incident_all_down": `{"mode":"auto"}`, "incidents": `{"template":` + strconv.Itoa(tpl) + `}`})
+		sent := e.sentMsgs()
+		if len(sent) != 2 {
+			t.Fatalf("template %d: sent %+v", tpl, sent)
+		}
+		for _, m := range sent {
+			want := map[int64]string{500: incidentText("ru", userParams{"incident_template": float64(tpl)}), 501: incidentText("en", userParams{"incident_template": float64(tpl)})}[m.Chat]
+			if m.Text != want || want != incidentTemplates[tpl-1].in(map[int64]string{500: "ru", 501: "en"}[m.Chat]) {
+				t.Errorf("template %d reads as %q, want %q", tpl, m.Text, want)
+			}
+		}
 	}
-	for _, m := range sent {
-		if m.Text != incidentText("ru", nil) && m.Text != incidentText("en", nil) {
-			t.Errorf("template 2 reads as %q", m.Text)
+}
+
+// The three templates differ in every language, and a number that is not one of them reads as 1.
+func TestIncidentTemplatesAreTheirOwn(t *testing.T) {
+	for _, lang := range []string{"ru", "en", "zh", "tr", "fa"} {
+		seen := map[string]int{}
+		for tpl := 1; tpl <= 3; tpl++ {
+			got := incidentText(lang, userParams{"incident_template": float64(tpl)})
+			if got == "" || strings.ContainsAny(got, "?/") || strings.Contains(got, "http") {
+				t.Errorf("%s template %d: %q", lang, tpl, got)
+			}
+			if was, dup := seen[got]; dup {
+				t.Errorf("%s: template %d reads as %d", lang, tpl, was)
+			}
+			seen[got] = tpl
+		}
+		for _, bad := range []any{nil, float64(0), float64(4), "2"} {
+			if got := incidentText(lang, userParams{"incident_template": bad}); got != incidentText(lang, nil) || got != incidentTemplates[0].in(lang) {
+				t.Errorf("%s: %v reads as %q", lang, bad, got)
+			}
 		}
 	}
 }
