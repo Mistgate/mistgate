@@ -125,7 +125,7 @@ var transactionShape2 = map[string]string{
 	"node_order.go:SetNodeOrder":                     "The saved-order and non-retired fleet membership guards precede the order upsert or reset in the same batch.",
 	"profile_order.go:SetProfileOrder":               "The saved-order guard and (for nonempty writes) exact profile membership guard precede the upsert or reset in the same batch.",
 	"fleet_node.go:NodeDisconnected":                 "The matching live session guards last-seen/disconnect time and row deletion in one fixed batch.",
-	"fleet_node.go:RetireNode":                       "A node-state guard precedes retirement, certificate/token changes, provisioning cancellation, and retained-key and relay deletion.",
+	"fleet_node.go:RetireNode":                       "A node-state guard precedes retirement, certificate/token changes, provisioning cancellation, retained-key, relay and inbound deletion, and the inbound tombstones.",
 	"fleet_stats.go:IngestEventBounded":              "One batch conditionally inserts an agent event under the daily budget of its class, records the class marker once per day, and advances the node sequence.",
 	"fleet_stats.go:IngestStats":                     "Credential and node lookups run in one read batch; an eleven-statement guarded write batch (with connection counters and the node journal) also updates the session-matched live projection.",
 	"health.go:InsertProbeCredIdx":                   "A guarded batch retries when the inbound credential or candidate peer allocation changed.",
