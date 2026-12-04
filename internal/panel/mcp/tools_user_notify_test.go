@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -52,7 +53,11 @@ func (f *fakeUserNotify) kindView(kind string) *usernotifyv1.UserNoticeKind {
 func (f *fakeUserNotify) GetUserNoticeSettings(context.Context, *connect.Request[usernotifyv1.Empty]) (*connect.Response[usernotifyv1.UserNoticeSettings], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := &usernotifyv1.UserNoticeSettings{}
+	d, i := store.ResolveUserDraftSettings(f.global), store.ResolveUserIncidentSettings(f.global)
+	out := &usernotifyv1.UserNoticeSettings{
+		Drafts:    &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTL / time.Minute), AutoSend: d.AutoSend, StoredJson: f.global[store.UserDraftsSettingKey]},
+		Incidents: &usernotifyv1.UserIncidentSettings{OpenAfterMin: int32(i.OpenAfter / time.Minute), RecoverMin: int32(i.Recover / time.Minute), CooldownMin: int32(i.Cooldown / time.Minute), Template: int32(i.Template), Own: i.Own, Scope: i.Scope, StoredJson: f.global[store.UserIncidentsSettingKey]},
+	}
 	for _, v := range store.UserNoticeKindViews(f.global) {
 		out.Kinds = append(out.Kinds, f.kindView(v.Kind))
 	}
@@ -122,6 +127,30 @@ func (f *fakeUserNotify) ApplyUserNoticeChanges(_ context.Context, r *connect.Re
 	}
 	if f.global == nil {
 		f.global = map[string]string{}
+	}
+	if c := r.Msg.GetDrafts(); c != nil {
+		v := c.GetValue()
+		if f.global[store.UserDraftsSettingKey] != c.GetStoredJson() {
+			return nil, stale
+		}
+		if err := store.ValidUserDraftSettings(store.UserDraftSettings{TTL: time.Duration(v.GetTtlMin()) * time.Minute}); err != nil {
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
+		vals[store.UserDraftsSettingKey] = fmt.Sprintf(`{"ttl_min":%d,"auto_send":%t}`, v.GetTtlMin(), v.GetAutoSend())
+	}
+	if c := r.Msg.GetIncidents(); c != nil {
+		v := c.GetValue()
+		if f.global[store.UserIncidentsSettingKey] != c.GetStoredJson() {
+			return nil, stale
+		}
+		b, _ := json.Marshal(map[string]any{"open_after_min": v.GetOpenAfterMin(), "recover_min": v.GetRecoverMin(), "cooldown_min": v.GetCooldownMin(), "template": v.GetTemplate(), "own": v.GetOwn(), "scope": v.GetScope()})
+		vals[store.UserIncidentsSettingKey] = string(b)
+	}
+	for key, val := range vals {
+		if key == store.UserDraftsSettingKey || key == store.UserIncidentsSettingKey {
+			f.global[key] = val
+			f.calls = append(f.calls, "set "+key)
+		}
 	}
 	for _, c := range r.Msg.GetKinds() {
 		key := store.UserNoticeSettingPrefix + c.GetPatch().GetKind()
@@ -387,5 +416,82 @@ func TestUserNotifyStalePlanWritesNothing(t *testing.T) {
 				t.Fatalf("a stale plan wrote something: %v %v", e.w.notify.calls, e.w.notify.global)
 			}
 		})
+	}
+}
+
+// The drafts and incidents merge over the current values: a field not given stays, the card shows before and after, and the apply
+// writes the whole value. A plan made before another change of the same setting is refused with nothing written.
+func TestUserNotifyDraftsAndIncidentsPlanAndApply(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.notify.global = map[string]string{store.UserIncidentsSettingKey: `{"open_after_min":20,"template":2}`}
+	_, token := e.token(ProfileOperator)
+	s := e.session(token)
+
+	for name, args := range map[string]map[string]any{
+		"ttl low":       {"drafts": map[string]any{"ttl_min": 0}},
+		"ttl high":      {"drafts": map[string]any{"ttl_min": 1441}},
+		"ttl huge":      {"drafts": map[string]any{"ttl_min": 1 << 40}},
+		"open low":      {"incidents": map[string]any{"open_after_min": 0}},
+		"recover high":  {"incidents": map[string]any{"recover_min": 61}},
+		"cooldown high": {"incidents": map[string]any{"cooldown_min": 1441}},
+		"template":      {"incidents": map[string]any{"template": 4}},
+		"link":          {"incidents": map[string]any{"own": "see https://example.com"}},
+		"scope":         {"incidents": map[string]any{"scope": "everyone"}},
+		"no change":     {"drafts": map[string]any{"ttl_min": 30}, "incidents": map[string]any{"open_after_min": 20}},
+	} {
+		if out := mustFail(t, s, "user_notify_settings_set_plan", args); out == "" {
+			t.Errorf("%s: planned", name)
+		}
+	}
+	if out := mustFail(t, s, "user_notify_settings_set_plan", map[string]any{"incidents": map[string]any{"scope": "everyone"}}); !strings.Contains(out, "scope_invalid") {
+		t.Errorf("the refusal does not name the field: %s", out)
+	}
+
+	plan := planOf(t, s, "user_notify_settings_set", map[string]any{
+		"drafts":    map[string]any{"auto_send": true},
+		"incidents": map[string]any{"cooldown_min": 0, "scope": "group", "own": "We are on it."},
+		"reason":    "tune",
+	})
+	card := plan.Summary
+	for _, f := range plan.Facts {
+		card += "\n" + f.Key + ": " + f.Value
+	}
+	for _, want := range []string{"drafts: auto_send false -> true", "incidents: cooldown_min 60 -> 0;", "-> We are on it.; scope affected -> group"} {
+		if !strings.Contains(card, want) {
+			t.Errorf("the card lacks %q:\n%s", want, card)
+		}
+	}
+	if strings.Contains(card, "ttl_min") || strings.Contains(card, "open_after_min") {
+		t.Errorf("the card names a field that does not change:\n%s", card)
+	}
+	approvePlan(t, e, plan)
+	applyOf(t, s, "user_notify_settings_set", plan.ConfirmToken)
+	d, i := store.ResolveUserDraftSettings(e.w.notify.global), store.ResolveUserIncidentSettings(e.w.notify.global)
+	if d.TTL != 30*time.Minute || !d.AutoSend || i.OpenAfter != 20*time.Minute || i.Template != 2 || i.Cooldown != 0 || i.Scope != "group" || i.Own != "We are on it." {
+		t.Fatalf("after the apply: %+v %+v", d, i)
+	}
+	if req := e.w.notify.applied[0]; len(req.Kinds) != 0 || req.Drafts.GetStoredJson() != "" || req.Incidents.GetStoredJson() != `{"open_after_min":20,"template":2}` || req.Incidents.GetValue().GetOpenAfterMin() != 20 {
+		t.Fatalf("the apply request: %v", req)
+	}
+
+	// read back: the effective values, a zero and a false shown as such
+	var got UserNotifySettingsV
+	if err := json.Unmarshal([]byte(mustOK(t, s, "user_notify_settings_get", map[string]any{})), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Drafts == nil || !got.Drafts.AutoSend || got.Incidents == nil || got.Incidents.Scope != "group" || got.Incidents.CooldownMin != 0 {
+		t.Errorf("get: %+v %+v", got.Drafts, got.Incidents)
+	}
+
+	// a plan made, then another change of the same setting: the apply is refused and writes nothing
+	stale := planOf(t, s, "user_notify_settings_set", map[string]any{"drafts": map[string]any{"ttl_min": 45}, "incidents": map[string]any{"template": 3}})
+	approvePlan(t, e, stale)
+	e.w.notify.global[store.UserDraftsSettingKey] = `{"ttl_min":10}`
+	before := fmt.Sprint(e.w.notify.global)
+	if out := applyError(t, s, "user_notify_settings_set", stale.ConfirmToken); !strings.Contains(out, "changed after this plan") {
+		t.Fatalf("a stale plan: %s", out)
+	}
+	if fmt.Sprint(e.w.notify.global) != before {
+		t.Fatalf("a stale plan wrote something: %v", e.w.notify.global)
 	}
 }

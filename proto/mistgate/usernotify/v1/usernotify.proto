@@ -183,8 +183,26 @@ message UserNoticeKind {
   string stored_json = 6;
 }
 
+message UserDraftSettings {
+  int32 ttl_min = 1;
+  bool auto_send = 2;
+  string stored_json = 3;
+}
+
+message UserIncidentSettings {
+  int32 open_after_min = 1;
+  int32 recover_min = 2;
+  int32 cooldown_min = 3;
+  int32 template = 4;
+  string own = 5;
+  string scope = 6;
+  string stored_json = 7;
+}
+
 message UserNoticeSettings {
   repeated UserNoticeKind kinds = 1;
+  UserDraftSettings drafts = 2;
+  UserIncidentSettings incidents = 3;
 }
 
 message UserNoticeKindRef { string kind = 1; }
@@ -267,7 +285,19 @@ message UserNoticePersonChange {
   string stored_json = 3;
 }
 
+message UserDraftSettingsChange {
+  UserDraftSettings value = 1;
+  string stored_json = 2;
+}
+
+message UserIncidentSettingsChange {
+  UserIncidentSettings value = 1;
+  string stored_json = 2;
+}
+
 message ApplyUserNoticeChangesRequest {
   repeated UserNoticeChange kinds = 1;
   UserNoticePersonChange person = 2;
+  UserDraftSettingsChange drafts = 3;
+  UserIncidentSettingsChange incidents = 4;
 }

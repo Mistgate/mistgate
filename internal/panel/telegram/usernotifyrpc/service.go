@@ -136,15 +136,25 @@ func noticeKind(v store.UserNoticeKindView) *usernotifyv1.UserNoticeKind {
 }
 
 func (r rpc) GetUserNoticeSettings(ctx context.Context, _ *connect.Request[usernotifyv1.Empty]) (*connect.Response[usernotifyv1.UserNoticeSettings], error) {
-	kinds, err := r.tg.UserNoticeSettings(ctx)
+	global, err := r.tg.UserNoticeGlobalSettings(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := &usernotifyv1.UserNoticeSettings{}
-	for _, k := range kinds {
+	return connect.NewResponse(noticeSettings(global)), nil
+}
+
+// noticeSettings is the effective settings of one read of the stored ones; stored_json is the compare-and-set guard of an apply.
+func noticeSettings(global map[string]string) *usernotifyv1.UserNoticeSettings {
+	d := store.ResolveUserDraftSettings(global)
+	i := store.ResolveUserIncidentSettings(global)
+	out := &usernotifyv1.UserNoticeSettings{
+		Drafts:    &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTL / time.Minute), AutoSend: d.AutoSend, StoredJson: global[store.UserDraftsSettingKey]},
+		Incidents: &usernotifyv1.UserIncidentSettings{OpenAfterMin: int32(i.OpenAfter / time.Minute), RecoverMin: int32(i.Recover / time.Minute), CooldownMin: int32(i.Cooldown / time.Minute), Template: int32(i.Template), Own: i.Own, Scope: i.Scope, StoredJson: global[store.UserIncidentsSettingKey]},
+	}
+	for _, k := range store.UserNoticeKindViews(global) {
 		out.Kinds = append(out.Kinds, noticeKind(k))
 	}
-	return connect.NewResponse(out), nil
+	return out
 }
 
 func noticePatch(m *usernotifyv1.SetUserNoticeKindRequest) store.UserNoticeKindPatch {
@@ -188,7 +198,11 @@ func (r rpc) ApplyUserNoticeChanges(ctx context.Context, req *connect.Request[us
 	if p := req.Msg.Person; p != nil {
 		person = &store.UserNoticeOffChange{UserID: p.UserId, Off: p.Off, Was: p.StoredJson}
 	}
-	if err := r.tg.ApplyUserNoticeChanges(ctx, kinds, person); err != nil {
+	settings, err := settingsChange(req.Msg)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.tg.ApplyUserNoticeChanges(ctx, kinds, person, settings); err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&usernotifyv1.Empty{}), nil
@@ -232,4 +246,24 @@ func (r rpc) ListUserNotices(ctx context.Context, req *connect.Request[usernotif
 		})
 	}
 	return connect.NewResponse(out), nil
+}
+
+// settingsChange maps the drafts and incidents of a plan; a change with no value is a bad request.
+func settingsChange(m *usernotifyv1.ApplyUserNoticeChangesRequest) (store.UserNoticeSettingsChange, error) {
+	var out store.UserNoticeSettingsChange
+	if c := m.Drafts; c != nil {
+		if c.Value == nil {
+			return out, connect.NewError(connect.CodeInvalidArgument, errors.New("drafts_required"))
+		}
+		out.Drafts, out.DraftsWas = &store.UserDraftSettings{TTL: time.Duration(c.Value.TtlMin) * time.Minute, AutoSend: c.Value.AutoSend}, c.StoredJson
+	}
+	if c := m.Incidents; c != nil {
+		v := c.Value
+		if v == nil {
+			return out, connect.NewError(connect.CodeInvalidArgument, errors.New("incidents_required"))
+		}
+		out.Incidents, out.IncidentsWas = &store.UserIncidentSettings{OpenAfter: time.Duration(v.OpenAfterMin) * time.Minute, Recover: time.Duration(v.RecoverMin) * time.Minute,
+			Cooldown: time.Duration(v.CooldownMin) * time.Minute, Template: int(v.Template), Own: v.Own, Scope: v.Scope}, c.StoredJson
+	}
+	return out, nil
 }
