@@ -145,3 +145,19 @@ Mistgate is published under the [GNU AGPL v3.0 only](LICENSE). Before your first
 [Contributor License Agreement](CLA.md): you keep the copyright in your work and give the project a licence to use it,
 including under other licences later. A bot comments on your pull request with the link; you sign by replying with the
 sentence it gives, once for all your contributions.
+
+How the check works, for contributors and for maintainers:
+
+- The required status is `cla`. It covers the author of every commit of the pull request, and the committer when that is
+  another GitHub account (GitHub's own web-flow account is not counted). A commit whose author email is not linked to a
+  GitHub account cannot be signed for: add the email to your account or commit with a linked one, then push again.
+- To sign, reply on the pull request with exactly `I have read the CLA Document and I hereby sign the CLA` and nothing
+  else (white space around it and a closing full stop do not matter). Only the comment of a person who wrote or committed
+  one of the commits counts; it is recorded by GitHub account id in `signatures/cla.json` on the `cla-signatures` branch.
+- Reply `recheck` to run the check again, for example after you have fixed an email. A first-time contributor's check
+  waits for a maintainer to approve the workflow run; `recheck` starts it without that.
+- The maintainers and bots who need not sign are the logins in the repository variable `CLA_ALLOWLIST` (comma-separated,
+  exact names, no wildcards). A bot that is not listed is blocked: a bot cannot sign.
+- The code is `tools/cla` (Go, standard library only); the workflows are `cla-request.yml` and `cla.yml`. The check runs
+  from the default branch on `workflow_run` and `issue_comment`, never checks out the pull request and does not use
+  `pull_request_target`.

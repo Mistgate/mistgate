@@ -1,0 +1,16 @@
+name: cla-request
+# Does nothing by itself: a pull request (a fork's too) starts this run, and its completion starts the cla workflow
+# (workflow_run), which always runs from the default branch with the token it needs. No secrets, no token, no checkout:
+# nothing here can be turned into anything by a pull request. The name is what cla.yml waits for; keep the two in step.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  request:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "The cla workflow checks this pull request once this run is complete."
