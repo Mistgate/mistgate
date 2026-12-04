@@ -83,7 +83,7 @@ func TestCronProposalsWorkCost(t *testing.T) {
 				binding.Call("__endQueryCount")
 			}
 		}()
-		out, err := cron([]js.Value{args})
+		out, err := cron([]js.Value{args}, testTicks...)
 		if err != nil {
 			t.Fatal(err)
 		}

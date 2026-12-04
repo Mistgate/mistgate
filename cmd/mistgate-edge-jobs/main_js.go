@@ -11,6 +11,6 @@ import (
 func main() {
 	bridge.Run(bridge.Role{
 		Name: "jobs", Build: app.BuildJobs, Auth: true,
-		Ops: []bridge.Op{bridge.OpCron},
+		Ops: []bridge.Op{bridge.CronOp((*app.Panel).EdgeTick)},
 	})
 }

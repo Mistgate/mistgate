@@ -59,11 +59,11 @@ func TestCronOpRejectsInvalidRequestAndArgs(t *testing.T) {
 		t.Fatalf("cron(null) error = %v, want %v", err, errCronRequest)
 	}
 	args := js.Global().Get("Object").New()
-	if _, err := cron([]js.Value{args}); err != errCronArgs {
+	if _, err := cron([]js.Value{args}, testTicks...); err != errCronArgs {
 		t.Fatalf("cron without an integer at error = %v, want %v", err, errCronArgs)
 	}
 	args.Set("at", "not a timestamp")
-	if _, err := cron([]js.Value{args}); err != errCronArgs {
+	if _, err := cron([]js.Value{args}, testTicks...); err != errCronArgs {
 		t.Fatalf("cron with a non-integer at error = %v, want %v", err, errCronArgs)
 	}
 }
@@ -124,7 +124,7 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 			binding.Call("__endQueryCount")
 		}
 	}()
-	out, err := cron([]js.Value{args})
+	out, err := cron([]js.Value{args}, testTicks...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 			binding.Call("__endQueryCount")
 		}
 	}()
-	retentionOut, err := cron([]js.Value{retentionArgs})
+	retentionOut, err := cron([]js.Value{retentionArgs}, testTicks...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	}
 	errorArgs := js.Global().Get("Object").New()
 	errorArgs.Set("at", time.Date(2026, 10, 9, 12, 3, 0, 0, time.UTC).UnixMilli())
-	errorOut, err := cron([]js.Value{errorArgs})
+	errorOut, err := cron([]js.Value{errorArgs}, testTicks...)
 	if err != nil {
 		t.Fatalf("cron returned EdgeTick's error: %v", err)
 	}

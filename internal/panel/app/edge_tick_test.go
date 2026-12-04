@@ -506,10 +506,20 @@ func TestConcurrentEdgeTicksSendOneTelegramNodeDown(t *testing.T) {
 	}
 }
 
-func TestEdgeTickRunsWatcherWhenTelegramPollFails(t *testing.T) {
+func TestEdgeTickDoesNotPollTelegram(t *testing.T) { testEdgeTelegramPolling(t, false) }
+
+func TestPeopleTickReportsTelegramPollFailure(t *testing.T) { testEdgeTelegramPolling(t, true) }
+
+func testEdgeTelegramPolling(t *testing.T, people bool) {
+	t.Helper()
 	ctx := context.Background()
 	const token = "123456789:AAFakeFakeFakeFakeFakeFakeFakeFake_x"
+	var polling atomic.Bool
+	polling.Store(people)
 	fakeTelegram := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !polling.Load() {
+			t.Errorf("EdgeTick made a Telegram request: %s", r.URL.Path)
+		}
 		if !strings.HasSuffix(r.URL.Path, "/getUpdates") {
 			t.Errorf("unexpected Telegram method %q", r.URL.Path)
 		}
@@ -544,12 +554,18 @@ func TestEdgeTickRunsWatcherWhenTelegramPollFails(t *testing.T) {
 		return "", false
 	}})
 
-	err = p.EdgeTick(ctx, time.Date(2026, 10, 9, 12, 10, 0, 0, time.UTC))
-	if err == nil {
-		t.Fatal("EdgeTick returned nil after Telegram's poll failed")
+	if people {
+		err = p.PeopleTick(ctx, time.Date(2026, 10, 9, 12, 10, 0, 0, time.UTC))
+		if err == nil {
+			t.Fatal("PeopleTick returned nil after Telegram's poll failed")
+		}
+		return
+	}
+	if err = p.EdgeTick(ctx, time.Date(2026, 10, 9, 12, 10, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("EdgeTick: %v", err)
 	}
 	if got := checks.Load(); got != 1 {
-		t.Fatalf("watcher checks after poll failure = %d, want one", got)
+		t.Fatalf("watcher checks = %d, want one", got)
 	}
 }
 
