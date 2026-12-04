@@ -221,7 +221,7 @@ func parseDraftMsgs(raw string) map[string]int64 {
 // the card names nobody.
 func (s *Service) draftText(lang string, d store.UserDraft, people int, last string) string {
 	text := "<b>" + draftHead.in(lang) + ": " + escapeUserText(draftLabel(d.Kind, lang)) + "</b>\n" + draftPeople.in(lang) + ": " + strconv.Itoa(people)
-	if k, known := s.kinds[d.Kind]; known && k.text != nil {
+	if k, known := s.userKinds()[d.Kind]; known && k.text != nil {
 		p := parseUserParams(d.Sample)
 		delete(p, "name")
 		if sample := k.text(lang, p); sample != "" {

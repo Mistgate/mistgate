@@ -635,7 +635,7 @@ func TestDraftEditRetries(t *testing.T) {
 func TestDraftLeavesTheDeviceNameOut(t *testing.T) {
 	e := newDraftEnv(t)
 	e.people(1)
-	e.svc.kinds["device_removed"] = userOwnerKinds()["device_removed"]
+	e.svc.userKinds()["device_removed"] = userOwnerKinds()["device_removed"]
 	e.pending("n1", "usr_0", "device_removed", `{"platform":"ios","name":"Masha iPhone"}`)
 	e.settle()
 	e.drafts()

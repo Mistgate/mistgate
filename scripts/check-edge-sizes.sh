@@ -61,8 +61,9 @@ entries=(
   # 28.1 MiB in November 2026 with the two-sender UDP port check (fleet, in wireCore: the periodic port recheck runs here).
   # 32 MiB with the silent-port detector (30.9 MiB before, 31.03 MiB measured, 35 KiB over 31): the hourly count over the connection
   # statistics, the stored findings and the alert conditions are evaluator code, and the evaluator's cron tick runs only here (only
-  # this Worker has OpCron). The admin Worker does not link it: app.Build and app.BuildJobs switch it on (EnableSilentPorts) and
+  # this Worker runs EdgeTick). The admin Worker does not link it: app.Build and app.BuildJobs switch it on (EnableSilentPorts) and
   # BuildAdmin does not, which left the admin 1 KiB smaller.
+  # People notices, drafts and both bot polls run on the admin cron (ADR 0019), leaving this Worker room.
   "mistgate-edge-jobs:32"
   # The admin API and the SPA: the largest role, every admin service. Measured 37.6 MiB; 40.1 MiB with the external reachability
   # sources (cheburcheck, bsbord), whose owner RPCs (settings, sealed keys, the paid-check preview) need the admin's step-up and
@@ -85,6 +86,7 @@ entries=(
   # 50 MiB with ordered Mihomo template groups (49.4 MiB measured): the admin Worker needs the same regexp2
   # matching as the public Worker to validate and preview unsaved templates. The public Worker serves saved profiles;
   # sending drafts there would add a new cross-Worker RPC for an owner-only operation.
+  # The light people and Telegram tick runs here; health evaluation and stats ingestion stay out (ADR 0019).
   "mistgate-edge-admin:50"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.

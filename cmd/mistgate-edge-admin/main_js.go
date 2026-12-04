@@ -13,7 +13,7 @@ import (
 func main() {
 	bridge.Run(bridge.Role{
 		Name: "admin", Build: buildAdmin, Auth: true, CreatesInstance: true,
-		Ops: []bridge.Op{bridge.OpFetch},
+		Ops: []bridge.Op{bridge.OpFetch, bridge.CronOp((*app.Panel).PeopleTick)},
 	})
 }
 

@@ -32,7 +32,7 @@ const members = {
   public: ["fetch"],
   link: ["fetch", "link"],
   jobs: ["cron"],
-  admin: ["fetch"],
+  admin: ["fetch", "cron"],
   provision: ["fetch", "provision"],
 };
 const everyMember = ["fetch", "cron", "link", "provision"];
@@ -92,6 +92,8 @@ async function main() {
   // 2. the admin creates the instance
   const admin = await start("admin");
   await admin.panel.init(options("admin"));
+  const adminTick = await admin.panel.cron({ at: Date.now() });
+  if (adminTick.waitUntil) await adminTick.waitUntil;
   const adminApi = await get(admin.panel, `${HOST}${ADMIN}api/mistgate.admin.v1.NodeService/ListNodes`);
   assert.equal(adminApi.status, 401, `admin: a call without a session = ${adminApi.status} ${adminApi.body.slice(0, 80)}`);
   assert.equal((await get(admin.panel, `${HOST}${SUB}any-token`)).status, 404, "admin: the subscription path is the decoy");

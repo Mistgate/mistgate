@@ -14,7 +14,7 @@ import (
 func main() {
 	bridge.Run(bridge.Role{
 		Name: "all", Build: buildAll, Auth: true, CreatesInstance: true,
-		Ops: []bridge.Op{bridge.OpFetch, bridge.OpCron, bridge.OpLink, bridge.OpProvision},
+		Ops: []bridge.Op{bridge.OpFetch, bridge.CronOp((*app.Panel).EdgeTick, (*app.Panel).PeopleTick), bridge.OpLink, bridge.OpProvision},
 	})
 }
 

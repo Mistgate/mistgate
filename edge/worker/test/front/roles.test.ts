@@ -18,6 +18,15 @@ const ctx = () => ({ waitUntil: vi.fn(), passThroughOnException: () => {}, props
 const env = (extra: Record<string, unknown> = {}) => ({ DB: {}, MASTER_KEY: "ab".repeat(32), ...extra }) as never;
 
 describe("public and admin roles", () => {
+  it("runs the admin cron tick and keeps its after-work alive", async () => {
+    const after = Promise.resolve();
+    const cron = vi.fn(async (_tick: { at: number }) => ({ waitUntil: after }));
+    const f = fake({ cron });
+    const c = ctx();
+    await adminRole(f.runtime).scheduled({ scheduledTime: 1_700_000_000_000 } as ScheduledController, env(), c);
+    expect(cron).toHaveBeenCalledWith({ at: 1_700_000_000_000 });
+    expect(c.waitUntil).toHaveBeenCalledWith(after);
+  });
   it.each([
     ["public", publicRole],
     ["admin", adminRole],
