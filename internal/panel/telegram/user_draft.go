@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -43,8 +44,8 @@ const (
 	draftData = "ud" // callback_data is "ud:<action code>:<draft id>", at most 64 bytes
 )
 
-// draftAction is a button of the card. A new button is one more line here and its words; one that does something other than decide
-// the rows (the owner's own text) will need a field for what it does.
+// draftAction is a button of the card. A new button is one more line here and its words. "e" decides nothing: it only tells the owner
+// to reply to the card with the text (handleDraftReply).
 type draftAction struct {
 	code     string   // the part of callback_data that names the button
 	label    userText // the words on the button
@@ -55,6 +56,7 @@ type draftAction struct {
 var draftActions = []draftAction{
 	{"s", draftSend, store.UserNoticeApprovalApproved, "user_draft_send"},
 	{"n", draftSkip, store.UserNoticeApprovalDismissed, "user_draft_dismiss"},
+	{"e", draftEdit, "", ""},
 }
 
 // userDraftHold is how long a pass holds its lease (a crash frees it after this). The pass itself stops userStoreTimeout sooner, so
@@ -219,16 +221,41 @@ func parseDraftMsgs(raw string) map[string]int64 {
 // draftText is the card: the kind, the number of people, one example of the text as a person reads it and a last line (the time it
 // burns while it is open, or how it ended). The label of a device is dropped from the example: it often holds a person's name, and
 // the card names nobody.
-func (s *Service) draftText(lang string, d store.UserDraft, people int, last string) string {
+func (s *Service) draftText(ctx context.Context, lang string, d store.UserDraft, people int, last string) string {
 	text := "<b>" + draftHead.in(lang) + ": " + escapeUserText(draftLabel(d.Kind, lang)) + "</b>\n" + draftPeople.in(lang) + ": " + strconv.Itoa(people)
-	if k, known := s.userKinds()[d.Kind]; known && k.text != nil {
-		p := parseUserParams(d.Sample)
-		delete(p, "name")
-		if sample := k.text(lang, p); sample != "" {
-			text += "\n\n" + draftExample.in(lang) + "\n" + escapeUserText(sample)
+	sample := d.Text
+	if sample == "" && d.Kind == userKindIncident { // what the sender will say: the owner's own words of the incident, else the template
+		global, _ := s.st.UserNotifySettings(ctx)
+		sample = store.ResolveUserIncidentSettings(global).Own
+	}
+	if sample == "" {
+		if k, known := s.userKinds()[d.Kind]; known && k.text != nil {
+			p := parseUserParams(d.Sample)
+			delete(p, "name")
+			sample = k.text(lang, p)
 		}
 	}
+	if sample != "" {
+		text += "\n\n" + draftExample.in(lang) + "\n" + escapeUserText(sample)
+	}
 	return text + "\n\n" + last
+}
+
+// draftEnds is the last line of an open card: when it burns, or goes out by itself.
+func draftEnds(lang string, set store.UserDraftSettings, d store.UserDraft) string {
+	t := draftBurns
+	if set.AutoSend {
+		t = draftAuto
+	}
+	return fmt.Sprintf(t.in(lang), d.CreatedAt.Add(set.TTL).UTC().Format("15:04"))
+}
+
+// draftButtons are the buttons of an open card.
+func draftButtons(lang, id string) (row []tgButton) {
+	for _, a := range draftActions {
+		row = append(row, tgButton{Text: a.label.in(lang), Data: draftData + ":" + a.code + ":" + id})
+	}
+	return row
 }
 
 // draftLabel names a kind for the owner: its words, or its own id when it has none.
@@ -275,19 +302,12 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 	last := draftStatus(lang, outcome, people)
 	var row []tgButton
 	if open {
-		t := draftBurns
-		if set.AutoSend {
-			t = draftAuto
-		}
-		people, last = d.Pending, fmt.Sprintf(t.in(lang), d.CreatedAt.Add(set.TTL).UTC().Format("15:04"))
-		for _, a := range draftActions {
-			row = append(row, tgButton{Text: a.label.in(lang), Data: draftData + ":" + a.code + ":" + d.ID})
-		}
+		people, last, row = d.Pending, draftEnds(lang, set, d), draftButtons(lang, d.ID)
 	}
 	if len(d.ID) > 40 { // callback_data is 64 bytes at most: a button that does not fit cannot be answered, so no card is sent
 		links = nil
 	}
-	text, msgs, done := s.draftText(lang, d, people, last), parseDraftMsgs(d.Msgs), true
+	text, msgs, done := s.draftText(ctx, lang, d, people, last), parseDraftMsgs(d.Msgs), true
 	// The owner may press a button while this pass is busy with the copies of the other owners, and the press decides and closes the
 	// draft with the copies it knew. When that is so, no more are sent: the copies there are, this pass's own included, are edited.
 	// A read that fails says nothing about it, so then nothing is sent: the pass stops and the next one looks again.
@@ -316,11 +336,10 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 			return err
 		}
 		sent, err := s.api.card(ctx, tok, l.ChatID, id, text, row)
-		var ae *apiError
 		switch {
 		case err == nil:
 			msgs[l.AdminID] = sent
-		case errors.As(err, &ae) && !ae.Transport && ae.Status >= 400 && ae.Status < 500 && ae.Status != http.StatusTooManyRequests && ae.Status != http.StatusUnauthorized:
+		case cardRefused(err):
 			msgs[l.AdminID] = 0 // Telegram will never take this: no copy there
 		default:
 			s.draftWarn("user_draft_card_failed", err)
@@ -355,6 +374,12 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		s.draftWarn("user_draft_store_failed", err)
 	}
 	return nil
+}
+
+// cardRefused says that Telegram will never take this card (the chat or the message is gone): trying again does not help.
+func cardRefused(err error) bool {
+	var ae *apiError
+	return errors.As(err, &ae) && !ae.Transport && ae.Status >= 400 && ae.Status < 500 && ae.Status != http.StatusTooManyRequests && ae.Status != http.StatusUnauthorized
 }
 
 // saveDraftMsgs records the ids of the card's messages (and, when every owner has one, that it is shown). It is written in a context
@@ -404,7 +429,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 	lang := s.draftLang(ctx)
 	// Answering stops the spinner of the button. A press that waited long (the edge polls once a minute) may be too old for
 	// Telegram to take the answer, which changes nothing here.
-	answer := func(text string) { _ = s.api.answerCallback(ctx, tok, q.ID, text) }
+	answer := func(text string) { _ = s.api.answerCallback(ctx, tok, q.ID, text, false) }
 	d, err := s.st.UserDraft(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		answer(draftGone.in(lang))
@@ -422,6 +447,10 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 	}
 	if m.MessageID == 0 || msg != m.MessageID {
 		answer(draftGone.in(lang))
+		return nil
+	}
+	if act.code == "e" && d.Outcome == "" && d.Pending > 0 { // changes nothing: the text comes in a reply to this card
+		_ = s.api.answerCallback(ctx, tok, q.ID, draftEditHint.in(lang), true)
 		return nil
 	}
 	if d.Outcome == "" && d.Pending > 0 { // a draft that is decided or closed keeps what it has: a second press changes nothing
@@ -454,6 +483,98 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 	return nil
 }
 
+// handleDraftReply carries out a reply to a card: the text of the reply becomes the text of the draft (the people read it instead of
+// the template, the card shows it), the last reply wins. It says true when the message was this, a reply of a linked owner's private
+// chat to a card of a draft, open or not; anything else (a stranger, another chat, a reply to a message that is no card) is false,
+// and handleMessage goes on with it. A reply that is refused (a draft that is gone, a text that is too long or has a link) is
+// answered with the reason and stores nothing.
+func (s *Service) handleDraftReply(ctx context.Context, tok vault.Redacted, m tgMessage) (bool, error) {
+	if m.Chat.Type != "private" || m.From == nil || m.From.ID != m.Chat.ID {
+		return false, nil
+	}
+	link, err := s.st.TelegramLinkByChat(ctx, m.Chat.ID)
+	if errors.Is(err, store.ErrNotFound) || err == nil && link.Role != store.RoleOwner {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	d, err := s.st.UserDraftByCard(ctx, link.AdminID, m.ReplyTo.MessageID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	lang := s.draftLang(ctx)
+	say := func(w userText) (bool, error) {
+		s.reply(ctx, tok, m.Chat.ID, w.in(lang))
+		return true, nil
+	}
+	if d.Outcome != "" || d.Pending == 0 {
+		return say(draftGone)
+	}
+	global, err := s.st.UserNotifySettings(ctx)
+	if err != nil {
+		return true, err
+	}
+	set := store.ResolveUserDraftSettings(global)
+	if !s.now().Before(d.CreatedAt.Add(set.TTL)) { // too late, by the time the reply was heard: what the deadline does stands
+		if err := s.settleDrafts(ctx, set, s.now()); err != nil {
+			return true, err
+		}
+		return say(draftGone)
+	}
+	text := strings.TrimSpace(m.Text)
+	if n := utf8.RuneCountInString(text); n < 1 || n > 1000 {
+		return say(draftLength)
+	}
+	lower := strings.ToLower(text)
+	for _, bad := range []string{"http://", "https://", "www.", "t.me/", "tg://"} {
+		if strings.Contains(lower, bad) {
+			return say(draftNoLink)
+		}
+	}
+	for _, e := range m.Entities {
+		if e.Type == "url" || e.Type == "text_link" {
+			return say(draftNoLink)
+		}
+	}
+	if n, err := s.st.SetUserDraftText(ctx, d.ID, text, s.now(), set.TTL); err != nil || n == 0 { // 0: a press or the clock decided it first
+		if err != nil {
+			return true, err
+		}
+		return say(draftGone)
+	}
+	// Every owner's copy shows the new text and keeps its buttons.
+	d, err = s.st.UserDraft(ctx, d.ID)
+	if err != nil {
+		return true, err
+	}
+	links, err := s.st.TelegramLinks(ctx)
+	if err != nil {
+		return true, err
+	}
+	if d.Pending > 0 {
+		body, row, msgs := s.draftText(ctx, lang, d, d.Pending, draftEnds(lang, set, d)), draftButtons(lang, d.ID), parseDraftMsgs(d.Msgs)
+		for _, l := range links {
+			if id := msgs[l.AdminID]; id != 0 && l.Role == store.RoleOwner {
+				if _, err := s.api.card(ctx, tok, l.ChatID, id, body, row); err != nil && !cardRefused(err) {
+					// The reply stays in the queue and is heard again (it sets the same text and edits the copies again; a copy
+					// that has it is "not modified", which is a success), so no owner is left with the old example under "Send".
+					s.draftWarn("user_draft_card_failed", err)
+					return true, err
+				}
+			}
+		}
+	}
+	// A press that decided the draft while the copies were edited has had its own edit overwritten: the card says how it ended.
+	if cur, err := s.st.UserDraft(ctx, d.ID); err == nil && cur.Pending == 0 {
+		_ = s.syncDraft(ctx, tok, lang, set, cur, links)
+	}
+	return say(draftSaved)
+}
+
 // ---- the words, in the five languages of the panel
 
 var (
@@ -477,6 +598,17 @@ var (
 		tr: "Yanıtlamazsanız %s UTC’de kendiliğinden gönderilir",
 		fa: "اگر پاسخ ندهید، ساعت %s UTC خودکار ارسال می‌شود",
 	}
+	draftEdit     = userText{ru: "Изменить текст", en: "Edit text", zh: "修改文本", tr: "Metni düzenle", fa: "ویرایش متن"}
+	draftEditHint = userText{
+		ru: "Ответьте на эту карточку своим текстом", en: "Reply to this card with your text", zh: "请回复此卡片，写上您的文本",
+		tr: "Bu karta kendi metninizle yanıt verin", fa: "با متن خودتان به این کارت پاسخ دهید",
+	}
+	draftLength = userText{
+		ru: "Текст должен быть от 1 до 1000 символов", en: "The text must be 1 to 1000 characters", zh: "文本须为 1 至 1000 个字符",
+		tr: "Metin 1 ile 1000 karakter arasında olmalı", fa: "متن باید بین 1 تا 1000 نویسه باشد",
+	}
+	draftNoLink    = userText{ru: "В тексте не должно быть ссылок", en: "The text must not contain links", zh: "文本中不能包含链接", tr: "Metin bağlantı içermemeli", fa: "متن نباید پیوند داشته باشد"}
+	draftSaved     = userText{ru: "Текст сохранён", en: "Text saved", zh: "文本已保存", tr: "Metin kaydedildi", fa: "متن ذخیره شد"}
 	draftSend      = userText{ru: "Отправить", en: "Send", zh: "发送", tr: "Gönder", fa: "ارسال"}
 	draftSkip      = userText{ru: "Не надо", en: "Don’t send", zh: "不发送", tr: "Gönderme", fa: "ارسال نکن"}
 	draftSent      = userText{ru: "Отправлено: %d", en: "Sent: %d", zh: "已发送：%d", tr: "Gönderildi: %d", fa: "ارسال شد: %d"}

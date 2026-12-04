@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -153,7 +154,7 @@ func draftID(data string) string {
 }
 
 // A new draft is shown to the owner once: one card with the kind, the number of people, the text as they read it and when it burns,
-// two buttons, and nothing that names a person, a chat or a link. Before the settle time the rows may still be joined by more, so
+// three buttons, and nothing that names a person, a chat or a link. Before the settle time the rows may still be joined by more, so
 // nothing is shown; a pass again, and a restart (another Service on the same store), show nothing twice.
 func TestDraftShownOnce(t *testing.T) {
 	e := newDraftEnv(t)
@@ -167,7 +168,7 @@ func TestDraftShownOnce(t *testing.T) {
 	e.settle()
 	e.drafts()
 	c := e.card()
-	if c.Chat != ownerChat || len(c.Buttons) != 2 || !strings.HasPrefix(c.Buttons[0], "ud:s:") || !strings.HasPrefix(c.Buttons[1], "ud:n:") || c.Silent {
+	if c.Chat != ownerChat || len(c.Buttons) != 3 || !strings.HasPrefix(c.Buttons[0], "ud:s:") || !strings.HasPrefix(c.Buttons[1], "ud:n:") || c.Silent {
 		t.Errorf("the card = %+v", c)
 	}
 	for _, b := range c.Buttons {
@@ -1168,5 +1169,264 @@ func TestDraftPassStopsWhenTheDraftCannotBeRead(t *testing.T) {
 	var shown int64
 	if err := e.st.W.QueryRow(`SELECT msgs, shown_at FROM user_draft`).Scan(&msgs, &shown); err != nil || shown != 0 || len(parseDraftMsgs(msgs)) != 1 {
 		t.Errorf("the card that went out is on record and the draft is not shown yet: %q %d %v", msgs, shown, err)
+	}
+}
+
+// replyTo queues a message that answers a card: by whom, in which chat, to which message, with what text and entities.
+func (f *fakeTG) replyTo(from, chat, card int64, text string, entities ...string) {
+	ents := []map[string]string{}
+	for _, t := range entities {
+		ents = append(ents, map[string]string{"type": t})
+	}
+	raw, _ := json.Marshal(map[string]any{"chat": map[string]any{"id": chat, "type": "private"}, "from": map[string]any{"id": from}, "text": text,
+		"reply_to_message": map[string]any{"message_id": card}, "entities": ents})
+	var m tgMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		panic(err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	f.updates = append(f.updates, tgUpdate{UpdateID: f.nextID, Message: &m})
+}
+
+// ownerSays is what the owner's chat last got from the bot.
+func (e *draftEnv) ownerSays() string {
+	e.t.Helper()
+	msgs := e.tg.sentTo(ownerChat)
+	if len(msgs) == 0 {
+		e.t.Fatal("the owner got nothing")
+	}
+	return msgs[len(msgs)-1]
+}
+
+// "Edit text" only tells the owner what to do (an alert) and changes nothing.
+func TestDraftEditButton(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	if len(c.Buttons) != 3 || !strings.HasPrefix(c.Buttons[2], "ud:e:") {
+		t.Fatalf("buttons = %v", c.Buttons)
+	}
+	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[2])
+	e.hear()
+	if got := e.answers(); len(got) != 1 || got[0] != draftEditHint.in(e.lang) {
+		t.Errorf("answers = %q", got)
+	}
+	if got := e.approvals(); got["pending"] != 1 || len(got) != 1 || len(e.edits()) != 0 || e.draftRow(draftID(c.Buttons[2])).Text != "" {
+		t.Errorf("the press changed something: %v %+v", got, e.edits())
+	}
+}
+
+// The owner's reply to a card sets the text of the draft: the card shows it with its three buttons, the last reply wins, and
+// "Send" then gives the people that text. What is not the owner's reply to a card is not heard, and a refused text stores nothing.
+func TestDraftEditReply(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(2)
+	e.joinChat("usr_0", 2000, "en")
+	e.joinChat("usr_1", 2001, "ru")
+	helper := e.addAdmin("adm_helper", "Helper", store.RoleHelper)
+	e.link(helper, 6001)
+	e.reset()
+	e.pending("n1", "usr_0", "expired", "")
+	e.pending("n2", "usr_1", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	id := draftID(c.Buttons[0])
+	nothing := func(name string) {
+		t.Helper()
+		e.hear()
+		if d := e.draftRow(id); d.Text != "" || len(e.edits()) != 0 {
+			t.Fatalf("%s: stored %q, edits %+v", name, d.Text, e.edits())
+		}
+	}
+	before := len(e.tg.sentTo(ownerChat))
+	e.tg.replyTo(7777, 7777, c.ID, "a stranger")
+	e.tg.replyTo(6001, 6001, c.ID, "a helper")
+	e.tg.replyTo(9999, ownerChat, c.ID, "another person in the chat")
+	e.tg.replyTo(ownerChat, ownerChat, c.ID+1, "a message that is no card")
+	nothing("not the owner's reply to a card")
+	if len(e.tg.sentTo(ownerChat)) != before || len(e.tg.sentTo(7777)) != 0 || len(e.tg.sentTo(6001)) != 0 {
+		t.Fatal("something that is not the owner's reply was answered")
+	}
+	// the owner's /start in a reply to a message that is no card is still the link code's business
+	e.tg.replyTo(ownerChat, ownerChat, c.ID+1, "/start")
+	e.hear()
+	if len(e.tg.sentTo(ownerChat)) != before+1 {
+		t.Fatal("a reply that is no draft's did not reach the link code handler")
+	}
+	for text, want := range map[string]userText{
+		"visit HTTPS://example.com":    draftNoLink,
+		"see www.example.com":          draftNoLink,
+		"write t.me/someone":           draftNoLink,
+		"open tg://resolve?domain=abc": draftNoLink,
+		"   ":                          draftLength,
+		strings.Repeat("я", 1001):      draftLength,
+	} {
+		e.tg.replyTo(ownerChat, ownerChat, c.ID, text)
+		nothing(text)
+		if got := e.ownerSays(); got != want.in(e.lang) {
+			t.Fatalf("%q was answered %q", text, got)
+		}
+	}
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "see example", "url")
+	nothing("a url entity")
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "click here", "bold", "text_link")
+	nothing("a text_link entity")
+	if e.ownerSays() != draftNoLink.in(e.lang) {
+		t.Fatal("the entity was not refused with the reason")
+	}
+
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "first text")
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "  Служба вернётся к вечеру  ")
+	e.hear()
+	if d := e.draftRow(id); d.Text != "Служба вернётся к вечеру" {
+		t.Fatalf("the last reply did not win: %q", d.Text)
+	}
+	edits := e.edits()
+	if len(edits) != 2 || edits[1].ID != c.ID || edits[1].Buttons != 3 || !strings.Contains(edits[1].Text, "Служба вернётся к вечеру") || strings.Contains(edits[1].Text, "first text") {
+		t.Fatalf("the card was not redrawn with the text and three buttons: %+v", edits)
+	}
+	if e.ownerSays() != draftSaved.in(e.lang) {
+		t.Fatalf("no confirmation: %q", e.ownerSays())
+	}
+	if got := e.approvals(); got["pending"] != 2 || len(got) != 1 {
+		t.Fatalf("a reply decided something: %v", got)
+	}
+
+	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
+	e.hear()
+	e.pass()
+	got := e.sentMsgs()
+	if len(got) != 2 {
+		t.Fatalf("sent %+v", got)
+	}
+	for _, m := range got {
+		if m.Text != "Служба вернётся к вечеру" {
+			t.Errorf("the people got %q, not the owner's text", m.Text)
+		}
+	}
+}
+
+// A card that Telegram could not edit when the reply came (a 5xx) is edited when the reply is heard again, and the owner is told
+// "saved" once, when every copy is right. A copy that is gone for good (a 4xx) does not hold the reply.
+func TestDraftEditRedrawIsRetried(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	id := draftID(c.Buttons[0])
+	e.tg.editPlan = []planned{{status: 502, desc: "Bad Gateway"}}
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "the new text")
+	if err := e.svc.pollAdminLink(context.Background()); err == nil {
+		t.Fatal("a failed edit of the card was not reported, so the reply is not heard again")
+	}
+	if e.ownerSays() == draftSaved.in(e.lang) {
+		t.Fatal("saved was said with the old card on screen")
+	}
+	e.hear()
+	edits := e.edits()
+	if len(edits) == 0 || !strings.Contains(edits[len(edits)-1].Text, "the new text") || edits[len(edits)-1].Buttons != 3 {
+		t.Fatalf("the retry did not redraw the card: %+v", edits)
+	}
+	if got := e.ownerSays(); got != draftSaved.in(e.lang) {
+		t.Fatalf("after the retry: %q", got)
+	}
+	if d := e.draftRow(id); d.Text != "the new text" {
+		t.Fatalf("text = %q", d.Text)
+	}
+	e.hear() // and nothing is heard a third time
+	if n := len(e.tg.sentTo(ownerChat)); n != 2 {
+		t.Fatalf("the owner got %d messages (the card and one confirmation)", n)
+	}
+
+	// a card that is gone for good does not hold up the queue
+	e.tg.editPlan = []planned{{status: 400, desc: "Bad Request: message to edit not found"}}
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "again")
+	e.hear()
+	if got := e.ownerSays(); got != draftSaved.in(e.lang) || e.draftRow(id).Text != "again" {
+		t.Fatalf("a refused edit held the reply: %q", got)
+	}
+}
+
+// A reply that comes after "Send" or "Don't send" or the burning changes nothing and is told the draft is gone; a "Send" before any
+// reply gives the people the rendered text, which the late reply does not replace.
+func TestDraftEditTooLate(t *testing.T) {
+	for name, finish := range map[string]func(e *draftEnv, c sentMsg){
+		"sent":                            func(e *draftEnv, c sentMsg) { e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0]); e.hear() },
+		"dismissed":                       func(e *draftEnv, c sentMsg) { e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[1]); e.hear() },
+		"burnt":                           func(e *draftEnv, c sentMsg) { e.clk.advance(time.Hour); e.drafts() },
+		"burnt, before the clock was run": func(e *draftEnv, c sentMsg) { e.clk.advance(time.Hour) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newDraftEnv(t)
+			e.people(1)
+			e.joinChat("usr_0", 2000, "en")
+			e.reset()
+			e.pending("n1", "usr_0", "expired", "")
+			e.settle()
+			e.drafts()
+			c := e.card()
+			finish(e, c)
+			e.tg.replyTo(ownerChat, ownerChat, c.ID, "too late")
+			e.hear()
+			if got := e.ownerSays(); got != draftGone.in(e.lang) {
+				t.Fatalf("answered %q", got)
+			}
+			if d := e.draftRow(draftID(c.Buttons[0])); d.Text != "" {
+				t.Fatalf("a late text was stored: %q", d.Text)
+			}
+			e.pass()
+			for _, m := range e.sentMsgs() {
+				if strings.Contains(m.Text, "too late") {
+					t.Fatalf("a late text went out: %q", m.Text)
+				}
+			}
+			if name == "sent" && len(e.sentMsgs()) != 1 {
+				t.Fatalf("Send before the reply did not send the template: %+v", e.sentMsgs())
+			}
+		})
+	}
+}
+
+// A reply heard just after the deadline, before the pass that burns or sends the draft has run, stores nothing: the clock decides.
+func TestDraftEditAtTheDeadline(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.joinChat("usr_0", 2000, "en")
+	e.reset()
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	e.clk.advance(30*time.Minute - e.clk.now().Sub(e.draftRow(draftID(c.Buttons[0])).CreatedAt))
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "exactly then")
+	e.hear()
+	if d := e.draftRow(draftID(c.Buttons[0])); d.Text != "" {
+		t.Fatalf("a text landed at the deadline: %q", d.Text)
+	}
+	if e.ownerSays() != draftGone.in(e.lang) {
+		t.Fatalf("answered %q", e.ownerSays())
+	}
+}
+
+// The card of an incident shows the owner's own words from the settings when there are any.
+func TestDraftCardShowsIncidentOwnText(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	if err := e.st.SetUserNotifySetting(context.Background(), "incidents", `{"own":"Мы знаем о сбое и чиним его"}`); err != nil {
+		t.Fatal(err)
+	}
+	e.pendingIn("incident", "dr_incident", "usr_0", userKindIncident, "")
+	e.settle()
+	e.drafts()
+	if c := e.card(); !strings.Contains(c.Text, "Мы знаем о сбое и чиним его") {
+		t.Fatalf("incident card: %+v", c)
 	}
 }
