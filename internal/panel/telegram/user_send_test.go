@@ -264,7 +264,7 @@ func TestUserSendMutedChatSkipsOnlyBroadcast(t *testing.T) {
 	e.notice("b3", "usr_b", "broadcast", false, `{"text":"Maintenance tonight"}`)
 	e.pass()
 
-	if got := e.utg.sentTo(500); len(got) != 1 || got[0] != "Maintenance tonight\n\nExpired.en" {
+	if got := e.utg.sentTo(500); len(got) != 2 || got[0] != "Maintenance tonight" || got[1] != "Expired.en" {
 		t.Errorf("the chat that listens: %q", got)
 	}
 	if got := e.utg.sentTo(501); len(got) != 1 || got[0] != "Expired.en" {

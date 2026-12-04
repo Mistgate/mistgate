@@ -113,6 +113,9 @@ var tokenProcedures = map[string]int{
 	UserNotifyGetKindsProcedure:     TokenAccessDirect,
 	UserNotifyGetOverridesProcedure: TokenAccessDirect,
 	UserNotifyListNoticesProcedure:  TokenAccessDirect,
+	// Who a broadcast would reach and how it fares: numbers, and the text the owner or this token wrote. The send is below.
+	UserNotifyCheckBroadcastProcedure: TokenAccessDirect,
+	UserNotifyGetBroadcastProcedure:   TokenAccessDirect,
 	// Day-to-day changes (level write: the operator profile and up).
 	adminv1connect.UserServiceCreateUserProcedure:       TokenAccessDirect,
 	adminv1connect.UserServiceUpdateUserProcedure:       TokenAccessDirect,
@@ -174,6 +177,8 @@ var tokenProcedures = map[string]int{
 	adminv1connect.DnsServiceDeleteDnsPresetProcedure: TokenAccessApproved,
 	// What people are told, set through user_notify_settings_set_plan / _apply (policy_usernotify.go).
 	UserNotifyApplyProcedure: TokenAccessApproved,
+	// The owner's broadcast to people, through user_broadcast_plan / _apply only, and only with the owner's approval of the text.
+	UserNotifySendBroadcastProcedure: TokenAccessApproved,
 }
 
 // stepUpProcedures lists exactly the procedures whose handlers call RequireStepUp. A token cannot call them
@@ -324,6 +329,7 @@ var grantProcedures = map[string][]string{
 	},
 	MihomoTemplateTool:     {adminv1connect.SubscriptionServiceUpdateSubscriptionSettingsProcedure},
 	UserNotifySettingsTool: {UserNotifyApplyProcedure},
+	UserBroadcastTool:      {UserNotifySendBroadcastProcedure},
 }
 
 // tokenProcedureRoles is narrower than the signed-in admin policy: the MCP projection for GetWarp omits its node
@@ -336,7 +342,8 @@ var tokenProcedureRoles = map[string]string{
 	adminv1connect.RelayServiceListRelayCandidatesProcedure: store.RoleReadonly,
 	// The settings of the notices to people are the owner's in the admin UI; a helper's token may make the plan (user_notify_settings_set_plan)
 	// and the owner's approval lets its apply through (TokenAccessApproved; the handler asks for the owner or that approved plan).
-	UserNotifyApplyProcedure: store.RoleHelper,
+	UserNotifyApplyProcedure:         store.RoleHelper,
+	UserNotifySendBroadcastProcedure: store.RoleHelper,
 }
 
 // TokenProcedureRole is the minimum profile role for a token to call a procedure. It may be narrower than

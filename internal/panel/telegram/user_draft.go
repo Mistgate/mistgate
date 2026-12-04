@@ -215,7 +215,7 @@ func (s *Service) draftPass(ctx context.Context, pending, open, settle bool) err
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err := s.syncDraft(ctx, tok, lang, set, d, links); err != nil {
+		if err := s.syncDraft(ctx, tok, lang, set, d, links, ""); err != nil {
 			return err
 		}
 	}
@@ -340,9 +340,9 @@ func draftStatus(lang, outcome string, people int) string {
 // syncDraft makes every owner's copy of a card what the draft is now. An open draft is sent to the owners that have no copy; the
 // draft counts as shown when each has one (or Telegram refused it for good), else the next pass sends the rest. A draft that is
 // decided (nothing of it waits: a button, the clock or a second owner did it) has every copy edited to say how it ended, and the card
-// is closed. A copy that cannot be reached now (Telegram is down) leaves the card as it is for the next pass; one that never can be
+// is closed; when an owner's press decided it (by is that owner), the copies of the other owners also say that it was decided in another chat. A copy that cannot be reached now (Telegram is down) leaves the card as it is for the next pass; one that never can be
 // (the chat or the message is gone) is let go. links is empty when there is no bot.
-func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string, set store.UserDraftSettings, d store.UserDraft, links []store.TelegramLinkRow) error {
+func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string, set store.UserDraftSettings, d store.UserDraft, links []store.TelegramLinkRow, by string) error {
 	open := d.Pending > 0
 	outcome, people := draftResult(d)
 	last := draftStatus(lang, outcome, people)
@@ -367,7 +367,7 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		}
 		b, _ := json.Marshal(msgs)
 		cur.Msgs = string(b)
-		return true, s.syncDraft(ctx, tok, lang, set, cur, links)
+		return true, s.syncDraft(ctx, tok, lang, set, cur, links, "")
 	}
 	for _, l := range links {
 		id, has := msgs[l.AdminID]
@@ -381,7 +381,11 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		if stop, err := decided(); stop {
 			return err
 		}
-		sent, err := s.api.card(ctx, tok, l.ChatID, id, text, row)
+		copyText := text
+		if !open && by != "" && l.AdminID != by { // the card in the chat of another owner says where it was decided
+			copyText += "\n" + draftElsewhere.in(lang)
+		}
+		sent, err := s.api.card(ctx, tok, l.ChatID, id, copyText, row)
 		switch {
 		case err == nil:
 			msgs[l.AdminID] = sent
@@ -499,6 +503,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 		_ = s.api.answerCallback(ctx, tok, q.ID, draftEditHint.in(lang), true)
 		return nil
 	}
+	by := ""                              // this admin, when this press is what decided the draft (not the clock, not another owner first)
 	if d.Outcome == "" && d.Pending > 0 { // a draft that is decided or closed keeps what it has: a second press changes nothing
 		global, err := s.st.UserNotifySettings(ctx)
 		if err != nil {
@@ -517,6 +522,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 			return err
 		}
 		if n > 0 {
+			by = link.AdminID
 			s.auditAs(ctx, link.AdminID, act.audit, map[string]any{"kind": d.Kind, "count": n}, store.AuditBot)
 		}
 	}
@@ -524,7 +530,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 	answer(draftStatus(lang, outcome, people))
 	if d.Outcome == "" && d.Pending == 0 {
 		links, _ := s.st.TelegramLinks(ctx)
-		_ = s.syncDraft(ctx, tok, lang, store.UserDraftSettings{}, d, links) // decided: it reads nothing, and edits what it can
+		_ = s.syncDraft(ctx, tok, lang, store.UserDraftSettings{}, d, links, by) // decided: it reads nothing, and edits what it can
 	}
 	return nil
 }
@@ -619,7 +625,7 @@ func (s *Service) handleDraftReply(ctx context.Context, tok vault.Redacted, m tg
 	}
 	// A press that decided the draft while the copies were edited has had its own edit overwritten: the card says how it ended.
 	if cur, err := s.st.UserDraft(ctx, d.ID); err == nil && cur.Pending == 0 {
-		_ = s.syncDraft(ctx, tok, lang, set, cur, links)
+		_ = s.syncDraft(ctx, tok, lang, set, cur, links, "")
 	}
 	return say(draftSaved)
 }
@@ -675,6 +681,7 @@ var (
 	draftSent      = userText{ru: "Отправлено: %d", en: "Sent: %d", zh: "已发送：%d", tr: "Gönderildi: %d", fa: "ارسال شد: %d"}
 	draftDismissed = userText{ru: "Не отправлено", en: "Not sent", zh: "未发送", tr: "Gönderilmedi", fa: "ارسال نشد"}
 	draftExpired   = userText{ru: "Сгорело, не отправлено", en: "Expired, not sent", zh: "已过期，未发送", tr: "Süresi doldu, gönderilmedi", fa: "منقضی شد، ارسال نشد"}
+	draftElsewhere = userText{ru: "Решено в другом чате", en: "Decided in another chat", zh: "已在其他聊天中处理", tr: "Başka bir sohbette karara bağlandı", fa: "در گفتگوی دیگری تصمیم گرفته شد"}
 	draftGone      = userText{
 		ru: "Этого черновика больше нет", en: "This draft is no longer there", zh: "此草稿已不存在", tr: "Bu taslak artık yok", fa: "این پیش‌نویس دیگر وجود ندارد",
 	}

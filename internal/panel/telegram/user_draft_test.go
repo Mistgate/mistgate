@@ -586,6 +586,13 @@ func TestDraftSendRetriesAndTwoOwners(t *testing.T) {
 	if len(edits) != 2 || edits[0].Chat == edits[1].Chat {
 		t.Errorf("both cards are edited once: %+v", edits)
 	}
+	// owner decision 7: the card of the other chat says where it was decided, the card that was pressed does not; neither has buttons
+	elsewhere := draftElsewhere.in(e.lang)
+	for _, ed := range edits {
+		if ed.Buttons != 0 || strings.Contains(ed.Text, elsewhere) != (ed.Chat == ownerChat) {
+			t.Errorf("the edit of chat %d: %d buttons, %q", ed.Chat, ed.Buttons, ed.Text)
+		}
+	}
 	if e.auditCount("user_draft_send") != 1 {
 		t.Error("audit")
 	}

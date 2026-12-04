@@ -69,13 +69,18 @@ func validIncidentOwn(own string) bool {
 	if utf8.RuneCountInString(own) > 300 {
 		return false
 	}
-	lower := strings.ToLower(own)
+	return !UserTextHasLink(own)
+}
+
+// UserTextHasLink: the text holds a link. The bot of the people never sends one (the incident's own words and, to Telegram, a broadcast).
+func UserTextHasLink(text string) bool {
+	lower := strings.ToLower(text)
 	for _, link := range []string{"http://", "https://", "www.", "t.me/", "tg://"} {
 		if strings.Contains(lower, link) {
-			return false
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 func validIncidentScope(scope string) bool {

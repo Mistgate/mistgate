@@ -261,6 +261,8 @@ func (p *userPass) sendChat(c store.UserTelegramChat, rows []*userRow) {
 	var rest []*userRow
 	for _, r := range rows {
 		switch {
+		case r.n.Kind == userKindBroadcast:
+			p.sendChatLines(c, []*userRow{r})
 		case r.n.Kind != userKindIncident:
 			rest = append(rest, r)
 		case parseUserParams(r.n.ParamsJSON)["edit"] != nil:

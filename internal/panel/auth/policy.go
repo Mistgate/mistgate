@@ -371,6 +371,10 @@ var procedureLevels = map[string]level{
 	UserNotifyListHistoryProcedure:  levelRead,
 	UserNotifyApplyProcedure:        levelOwner,
 
+	UserNotifyCheckBroadcastProcedure: levelRead,
+	UserNotifySendBroadcastProcedure:  levelOwner,
+	UserNotifyGetBroadcastProcedure:   levelRead,
+
 	adminv1connect.UserServiceListUsersProcedure:           levelRead,
 	adminv1connect.UserServiceGetUserProcedure:             levelRead,
 	adminv1connect.UserServiceGetUserConnectionProcedure:   levelRead, // counts only, no address

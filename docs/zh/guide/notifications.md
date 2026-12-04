@@ -88,6 +88,12 @@ description: 面板通过专用的 Telegram 机器人向使用者发送哪些通
 
 在 `ask` 模式下，一次处理中开启的所有事件合成一张卡片：**受影响**（实际受影响的人）和**已提醒**（柔性消息），前者显示文本，柔性文本显示在“其他人：”下方。只包含被提醒者的草稿不能编辑。
 
+## 所有者的群发
+
+所有者可以给使用面板的用户写信：发给所有人、某些分组的用户，或选定的用户。文本 1–1000 个字符，原文作为单独一条消息发出；发往 Telegram 时不得含链接（机器人从不发送链接）。每个人通过自己拥有的每个渠道收到：未静音的 Telegram 聊天，以及开启了应用通知的设备；两者都没有的人什么也收不到，统计会告诉你有多少这样的人。已停用的用户和管理员不在其中。
+
+发送前，面板会统计会触达多少人（`CheckUserBroadcast`）；群发一次性写入（`SendUserBroadcast`），`GetUserBroadcast` 显示进展：等待中、已发送、被屏蔽、已放弃。两次群发之间面板保持一个间隔（默认 10 分钟，可由设置更改）：间隔内的第二次会以 `too_soon` 被拒绝。在 Telegram 管理机器人里，在一个聊天中已处理的草稿，在其他聊天里会被改为「已在其他聊天中处理」，并去掉按钮。通过 MCP 使用工具 `user_broadcast`：计划显示文本和人数，只有所有者批准该计划后才会发送（[MCP](../reference/mcp.md)）。
+
 ## 设置
 
 各类型（模式、声音、渠道，以及参数 `days`、`percent`、`device_name`）、草稿和事件是同一组设置；从未改动过的设置沿用代码中的默认值。用 `user_notify_settings_get`（任何令牌）读取，用 `user_notify_settings_set` 修改：这是一份由所有者在管理后台批准的计划（[MCP](../reference/mcp.md)）；超出范围的值会在计划阶段被拒绝。其背后的 Connect API 方法是 `GetUserNoticeSettings`、`ApplyUserNoticeChanges` 以及 `UserNotifyService` 的其他方法。
@@ -104,3 +110,4 @@ description: 面板通过专用的 Telegram 机器人向使用者发送哪些通
 | `scope` | `affected` | `affected`、`group`、`all` | 通知谁（`incidents`） |
 | `journal_days` | 30 | 7–365 | 日志保留已完成记录的天数；每小时清理一次早于此期限的已完成通知、仅限应用的旧通知、已关闭的事件和已决定的草稿，但绝不清理尚未发出的 Telegram 通知、未结束的事件和未决定的草稿 |
 | `per_day` | 1 | 1–24 | `device_limit` 和 `torrent` 两种通知每人每天的条数（这两种类型自己的设置，不属于 `journal`） |
+| `broadcast_gap_min` | 10 | 0–1440 | 所有者两次群发之间的最短分钟数（`broadcast`） |

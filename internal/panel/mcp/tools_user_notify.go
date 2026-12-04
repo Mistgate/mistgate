@@ -33,7 +33,7 @@ func userNotifyTools() []toolDef {
 			"What the panel tells the people who use it, per kind of notice: 13 kinds in four groups (term_traffic, access_devices, failures, violations), in the order of the settings screen. "+
 				"Per kind: mode (off, ask = a draft the owner approves in the admin bot, auto), loud (false = no sound), channels (telegram, app), days (expiry_soon: days before the end of the term), "+
 				"percent (quota_warn: share of the quota), device_name (device_removed: names the device, not only its type), the same fields as defaults and changed (it differs from the defaults). "+
-				"journal_days is the journal retention; per_day is the daily cap for device_limit and torrent. "+
+				"journal_days is the journal retention; per_day is the daily cap for device_limit and torrent; broadcast_gap_min is the least pause, in minutes, between two broadcasts of the owner. "+
 				"With user_id it also lists the kinds switched off for that one person (off_for_person). Change with user_notify_settings_set_plan.",
 			func(c *call, in userNotifySettingsArg) (any, error) {
 				if in.UserID != "" {
@@ -47,7 +47,7 @@ func userNotifyTools() []toolDef {
 				}
 				d, i := draftsView(kinds.GetDrafts()), incidentsView(kinds.GetIncidents())
 				i.Own, i.Scope = clean(i.Own, 300), clean(i.Scope, 10)
-				v := &UserNotifySettingsV{Kinds: []noticeKindV{}, Drafts: &d, Incidents: &i, JournalDays: int(kinds.GetJournal().GetDays())}
+				v := &UserNotifySettingsV{Kinds: []noticeKindV{}, Drafts: &d, Incidents: &i, JournalDays: int(kinds.GetJournal().GetDays()), BroadcastGapMin: int(kinds.GetBroadcast().GetGapMin())}
 				for _, k := range kinds.GetKinds() {
 					v.Kinds = append(v.Kinds, noticeKindView(k))
 				}
@@ -90,7 +90,7 @@ func userNotifyTools() []toolDef {
 				}
 				return v, nil
 			}),
-	}, change(userNotifySet))
+	}, change(userNotifySet), change(userBroadcast))
 }
 
 type userNotifySettingsArg struct {
@@ -106,11 +106,12 @@ type userNotifyLogArg struct {
 
 // UserNotifySettingsV is the user_notify_settings_get result.
 type UserNotifySettingsV struct {
-	JournalDays int               `json:"journal_days"`
-	Drafts      *noticeDraftsV    `json:"drafts"`
-	Incidents   *noticeIncidentsV `json:"incidents"`
-	Kinds       []noticeKindV     `json:"kinds"`
-	Person      *noticePersonV    `json:"person,omitempty"`
+	JournalDays     int               `json:"journal_days"`
+	BroadcastGapMin int               `json:"broadcast_gap_min"`
+	Drafts          *noticeDraftsV    `json:"drafts"`
+	Incidents       *noticeIncidentsV `json:"incidents"`
+	Kinds           []noticeKindV     `json:"kinds"`
+	Person          *noticePersonV    `json:"person,omitempty"`
 }
 
 // noticeDraftsV and noticeIncidentsV are the effective settings of the drafts and of the incident notices (also what a plan keeps).
@@ -276,7 +277,8 @@ type noticeIncidentArg struct {
 }
 
 type userNotifySetArgs struct {
-	JournalDays *int `json:"journal_days,omitempty" jsonschema:"journal retention in days: 7 to 365"`
+	JournalDays     *int `json:"journal_days,omitempty" jsonschema:"journal retention in days: 7 to 365"`
+	BroadcastGapMin *int `json:"broadcast_gap_min,omitempty" jsonschema:"the least pause between two broadcasts of the owner, in minutes: 0 to 1440 (10 by default)"`
 	ReasonField
 	Drafts    *noticeDraftArg    `json:"drafts,omitempty" jsonschema:"how long a draft waits for the owner and what happens at the end; only the fields to change"`
 	Incidents *noticeIncidentArg `json:"incidents,omitempty" jsonschema:"when an incident opens and closes, the text and who is told; only the fields to change"`
@@ -423,11 +425,11 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 	desc: "Change what the panel tells people: per kind of notice its mode (off, ask, auto), sound, channels (telegram, app) and, for three kinds, days (expiry_soon), percent (quota_warn) " +
 		"or device_name (device_removed); reset: true returns a kind to the defaults. person switches kinds off for one person alone (the complete list). " +
 		"drafts (ttl_min, auto_send) and incidents (open_after_min, recover_min, cooldown_min, template, own, scope) are merged over the current values; give only the fields to change. " +
-		"journal_days controls retention (7 to 365); per_day controls device_limit and torrent (1 to 24). " +
+		"journal_days controls retention (7 to 365); broadcast_gap_min is the least pause between two broadcasts (0 to 1440); per_day controls device_limit and torrent (1 to 24). " +
 		"Give only the fields to change; read the current ones with user_notify_settings_get. A value out of range is refused. The plan shows each change as before -> after and needs the owner's approval in the admin panel.",
 	plan: func(c *call, a userNotifySetArgs) (*planned, error) {
-		if len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil && a.JournalDays == nil {
-			return nil, errors.New("give kinds, person, drafts, incidents or journal_days")
+		if len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil && a.JournalDays == nil && a.BroadcastGapMin == nil {
+			return nil, errors.New("give kinds, person, drafts, incidents, journal_days or broadcast_gap_min")
 		}
 		if len(a.Kinds) > 13 {
 			return nil, errors.New("kinds: at most 13, each once")
@@ -503,6 +505,16 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			if int(was.GetDays()) != *a.JournalDays {
 				facts = append(facts, Fact{Key: "people_journal_days", Value: fmt.Sprintf("%d -> %d", was.GetDays(), *a.JournalDays)})
 				stored.Journal = &noticeJournalStored{Days: *a.JournalDays, Was: was.GetStoredJson()}
+			}
+		}
+		if a.BroadcastGapMin != nil {
+			if *a.BroadcastGapMin < 0 || *a.BroadcastGapMin > store.MaxUserBroadcastGapMin {
+				return nil, errors.New("broadcast_gap_min must be from 0 to 1440")
+			}
+			was := cur.GetBroadcast()
+			if int(was.GetGapMin()) != *a.BroadcastGapMin {
+				facts = append(facts, Fact{Key: "people_broadcast_gap_min", Value: fmt.Sprintf("%d -> %d", was.GetGapMin(), *a.BroadcastGapMin)})
+				stored.Broadcast = &noticeBroadcastStored{GapMin: *a.BroadcastGapMin, Was: was.GetStoredJson()}
 			}
 		}
 		if a.Drafts != nil {
@@ -599,18 +611,21 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			shown = append(shown, k.Kind)
 		}
 		return &planned{Summary: "Change what the panel tells people: the settings of some kinds of notice, or the kinds switched off for one person. The owner must approve this change.",
-			Facts: facts, Danger: []string{dangerUserNotices}, Params: stored, AuditParams: map[string]any{"kinds": shown, "person": stored.Person != nil, "drafts": stored.Drafts != nil, "incidents": stored.Incidents != nil, "journal": stored.Journal != nil}}, nil
+			Facts: facts, Danger: []string{dangerUserNotices}, Params: stored, AuditParams: map[string]any{"kinds": shown, "person": stored.Person != nil, "drafts": stored.Drafts != nil, "incidents": stored.Incidents != nil, "journal": stored.Journal != nil, "broadcast": stored.Broadcast != nil}}, nil
 	},
 	// The apply writes exactly what the card showed (the stored plan holds only the fields that differ) and only if the settings are
 	// still what the plan saw: the panel checks every stored value and writes all the changes in one batch, or none.
 	applyStored: func(c *call, pl Plan) (done, error) {
 		var a userNotifyStored
-		if err := strictJSON([]byte(pl.ParamsJSON), &a); err != nil || len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil && a.Journal == nil {
+		if err := strictJSON([]byte(pl.ParamsJSON), &a); err != nil || len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil && a.Journal == nil && a.Broadcast == nil {
 			return done{}, failure("plan_unreadable", "the stored plan is unreadable: make a new plan")
 		}
 		req := &usernotifyv1.ApplyUserNoticeChangesRequest{}
 		if j := a.Journal; j != nil {
 			req.Journal = &usernotifyv1.UserJournalSettingsChange{Value: &usernotifyv1.UserJournalSettings{Days: int32(j.Days)}, StoredJson: j.Was}
+		}
+		if b := a.Broadcast; b != nil {
+			req.Broadcast = &usernotifyv1.UserBroadcastSettingsChange{Value: &usernotifyv1.UserBroadcastSettings{GapMin: int32(b.GapMin)}, StoredJson: b.Was}
 		}
 		if d := a.Drafts; d != nil {
 			req.Drafts = &usernotifyv1.UserDraftSettingsChange{Value: &usernotifyv1.UserDraftSettings{TtlMin: int32(d.TTLMin), AutoSend: d.AutoSend}, StoredJson: d.Was}
@@ -657,6 +672,7 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 // the plan was made ("" for none), which the apply checks.
 type userNotifyStored struct {
 	Journal   *noticeJournalStored   `json:"journal,omitempty"`
+	Broadcast *noticeBroadcastStored `json:"broadcast,omitempty"`
 	Drafts    *noticeDraftsStored    `json:"drafts,omitempty"`
 	Incidents *noticeIncidentsStored `json:"incidents,omitempty"`
 	Kinds     []noticeKindStored     `json:"kinds,omitempty"`
@@ -667,6 +683,11 @@ type userNotifyStored struct {
 type noticeJournalStored struct {
 	Days int    `json:"days"`
 	Was  string `json:"was"`
+}
+
+type noticeBroadcastStored struct {
+	GapMin int    `json:"gap_min"`
+	Was    string `json:"was"`
 }
 
 type noticeDraftsStored struct {

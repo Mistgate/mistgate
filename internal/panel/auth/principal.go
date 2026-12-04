@@ -140,6 +140,10 @@ const RoutingProfileTool = "subscription_routing_set"
 // approves it, and the apply, which carries the helper's role, is let in by that approval alone.
 const UserNotifySettingsTool = "user_notify_settings_set"
 
+// UserBroadcastTool is the MCP tool whose owner-approved plan sends the owner's broadcast to people (UserNotifyService.SendUserBroadcast):
+// a helper's token makes the plan, the owner approves it (the text word for word), and the apply is let in by that approval alone.
+const UserBroadcastTool = "user_broadcast"
+
 // ApprovedPlanTool is the MCP tool whose plan this call is applying, when the plan is one the owner approved and its tool may call
 // this procedure (the same test as the grant that let the call through); "" for any other call, a signed-in admin's included.
 func ApprovedPlanTool(ctx context.Context) string {

@@ -150,5 +150,6 @@ func defaultUserKinds() map[string]userKind {
 	kinds := userStatusKinds()
 	maps.Copy(kinds, userOwnerKinds())
 	maps.Copy(kinds, userIncidentKinds())
+	kinds[userKindBroadcast] = userKind{text: broadcastText}
 	return kinds
 }

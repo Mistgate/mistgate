@@ -88,6 +88,12 @@ The others, the **informed**, get a short **soft message** instead, always witho
 
 In mode `ask` it is one card for everybody opened in one pass: **Affected** (the people hit) and **Informed** (the soft ones), the text for the first and the soft text under "To the others". A draft of the informed only cannot be edited.
 
+## The owner's broadcast
+
+The owner can write to the people who use the panel: to all of them, to the people of some groups, or to chosen people. The text is 1 to 1000 characters, goes word for word as its own message, and holds no link when it goes to Telegram (the bot never sends one). A person gets it by each channel they have: a Telegram chat that is not muted, and a device with the notifications of the app on; a person with neither gets nothing, and the count says how many they are. Disabled people and the admins are not in it.
+
+Before sending, the panel counts who it reaches (`CheckUserBroadcast`); the broadcast is written in one go (`SendUserBroadcast`) and `GetUserBroadcast` shows how it fares: waiting, sent, blocked, dropped. The panel keeps a pause between two broadcasts (10 minutes unless the setting says otherwise): a second one inside it is refused with `too_soon`. In the Telegram admin bot a draft decided in one chat is edited in the others to «Decided in another chat», without buttons. Through MCP it is the tool `user_broadcast`: the plan shows the text and the count, and only the owner's approval of that plan sends it ([MCP](../reference/mcp.md)).
+
 ## Settings
 
 The kinds (mode, sound, channels and the parameters `days`, `percent`, `device_name`), the drafts and the incidents are one set of settings; one that was never touched follows the default of the code. They are read with `user_notify_settings_get` (any token) and changed with `user_notify_settings_set`: a plan the owner approves in the admin ([MCP](../reference/mcp.md)); a value out of its range is refused at the plan. The Connect API methods behind it are `GetUserNoticeSettings`, `ApplyUserNoticeChanges` and the others of `UserNotifyService`.
@@ -104,3 +110,4 @@ The kinds (mode, sound, channels and the parameters `days`, `percent`, `device_n
 | `scope` | `affected` | `affected`, `group`, `all` | Who is told (`incidents`) |
 | `journal_days` | 30 | 7 to 365 | Days the journal keeps what is finished; once an hour, finished notices, old notices of the app only, closed incidents and decided drafts older than that are removed, never an unfinished Telegram delivery, an open incident or an open draft |
 | `per_day` | 1 | 1 to 24 | Notices a day to one person of the kinds `device_limit` and `torrent` (a setting of those kinds, not of `journal`) |
+| `broadcast_gap_min` | 10 | 0 to 1440 | Least minutes between two broadcasts of the owner (`broadcast`) |

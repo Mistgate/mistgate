@@ -694,7 +694,9 @@ type UserNoticeSettingsChange struct {
 	Drafts                              *UserDraftSettings
 	Incidents                           *UserIncidentSettings
 	Journal                             *UserJournalSettings
+	Broadcast                           *UserBroadcastSettings
 	DraftsWas, IncidentsWas, JournalWas string
+	BroadcastWas                        string
 }
 
 // ApplyUserNoticeChanges writes the changes of a plan in one batch: all of them, or ErrUserNoticeStale and nothing when any
@@ -747,6 +749,14 @@ func (s *Store) ApplyUserNoticeChanges(ctx context.Context, kinds []UserNoticeCh
 			}
 			b, _ := json.Marshal(v.Journal)
 			g, w := noticeKindStmts(UserJournalSettingKey, v.JournalWas, string(b))
+			guards, writes = append(guards, g), append(writes, w)
+		}
+		if v.Broadcast != nil {
+			if v.Broadcast.GapMin < 0 || v.Broadcast.GapMin > MaxUserBroadcastGapMin {
+				return UserNoticeValueError{"broadcast_gap_invalid"}
+			}
+			b, _ := json.Marshal(v.Broadcast)
+			g, w := noticeKindStmts(UserBroadcastSettingKey, v.BroadcastWas, string(b))
 			guards, writes = append(guards, g), append(writes, w)
 		}
 		if v.Drafts != nil {

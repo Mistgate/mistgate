@@ -82,6 +82,16 @@ service UserNotifyService {
   // against (stored_json of the kind, of the person's overrides), and when any of them differs now nothing is written
   // (FAILED_PRECONDITION, "plan_stale"). Owner only.
   rpc ApplyUserNoticeChanges(ApplyUserNoticeChangesRequest) returns (Empty);
+  // THE BROADCAST. Counts the people a broadcast would reach, per channel, and says what is in the way: only numbers. Every admin
+  // and every API token.
+  rpc CheckUserBroadcast(UserBroadcastRequest) returns (UserBroadcastReach);
+  // Writes one notice for each person reached, in one batch, and starts the pause. Owner only; a token only inside the plan of
+  // user_broadcast that the owner approved. INVALID_ARGUMENT: "empty", "too_long", "link", "audience_invalid".
+  // FAILED_PRECONDITION: "nobody" (nobody is reached; nothing was written), "too_soon" (the pause is not over; the time of the next
+  // one is next_allowed_unix of CheckUserBroadcast and GetUserBroadcast).
+  rpc SendUserBroadcast(UserBroadcastRequest) returns (SendUserBroadcastResponse);
+  // How a broadcast fares: by id, or the last one with an empty id. Every admin and every API token.
+  rpc GetUserBroadcast(GetUserBroadcastRequest) returns (UserBroadcastSummary);
 }
 
 message Empty {}
@@ -223,6 +233,7 @@ message UserNoticeSettings {
   UserDraftSettings drafts = 2;
   UserIncidentSettings incidents = 3;
   UserJournalSettings journal = 4;
+  UserBroadcastSettings broadcast = 5;
 }
 
 // How long the journal keeps what is finished (7 to 365 days; the default of the panel is 30).
@@ -372,9 +383,87 @@ message ApplyUserNoticeChangesRequest {
   UserDraftSettingsChange drafts = 3;
   UserIncidentSettingsChange incidents = 4;
   UserJournalSettingsChange journal = 5;
+  UserBroadcastSettingsChange broadcast = 6;
 }
 
 message UserJournalSettingsChange {
   UserJournalSettings value = 1;
   string stored_json = 2;
+}
+
+message UserBroadcastSettingsChange {
+  UserBroadcastSettings value = 1;
+  string stored_json = 2;
+}
+
+// How often the owner may broadcast: at least gap_min minutes between two broadcasts (0 to 1440; the default of the panel is 10).
+message UserBroadcastSettings {
+  int32 gap_min = 1;
+  // The stored JSON of the setting as read ("" = the default), checked by the change that follows from this read.
+  string stored_json = 2;
+}
+
+// What a broadcast is and to whom. The same message checks and sends, so what was checked is what goes.
+message UserBroadcastRequest {
+  // 1 to 1000 characters after trimming. Sent as written. With Telegram among the channels it holds no link
+  // (http://, https://, www., t.me/, tg://).
+  string text = 1;
+  // "all" (everybody with a channel, but the people the owner disabled), "group" (the people of the groups in ids, their extra
+  // groups included) or "users" (the people in ids).
+  string audience = 2;
+  // Group ids for "group", user ids for "users" (at most 5000); none for "all".
+  repeated string ids = 3;
+  // The channels to use, a bit mask: 1 = Telegram, 2 = the app; 0 = both. A person gets the ones asked for that they have.
+  int32 channels = 4;
+  // true sends with a sound; the default is silent.
+  bool loud = 5;
+}
+
+// Who a broadcast would reach, and what stands in its way. Only numbers, never a person.
+message UserBroadcastReach {
+  // People at least one asked-for channel reaches. These are the people a send writes a notice for.
+  int32 reach = 1;
+  // People of the audience that no asked-for channel reaches (no unmuted chat, no device with the notifications on).
+  int32 no_channel = 2;
+  // Of reach: those reached by Telegram, and by the app (a person may be in both).
+  int32 tg = 3;
+  int32 app = 4;
+  // "" = nothing in the way. Else empty, too_long, link, audience_invalid, nobody (reach 0) or too_soon (the pause is not over).
+  string validation_error = 5;
+  // When the next broadcast is allowed; 0 = now.
+  int64 next_allowed_unix = 6 [jstype = JS_NUMBER];
+}
+
+message SendUserBroadcastResponse {
+  // The id to follow it by (GetUserBroadcast).
+  string id = 1;
+  // People it was written for.
+  int32 reach = 2;
+  int64 next_allowed_unix = 3 [jstype = JS_NUMBER];
+}
+
+message GetUserBroadcastRequest {
+  // "" = the last one.
+  string id = 1;
+}
+
+// How a broadcast fares. Telegram numbers count the people it was meant to reach by Telegram: pending (not done), sent, blocked
+// (no chat left: the person blocked the bot) and dropped (Telegram refused, or gave up after the retries). The app has no
+// delivery to follow: app_taken is the people with at least one device that pulled it.
+message UserBroadcastSummary {
+  // "" and zeros when there was no broadcast yet.
+  string id = 1;
+  int32 pending = 2;
+  int32 sent = 3;
+  int32 blocked = 4;
+  int32 dropped = 5;
+  int32 app_taken = 6;
+  // When the next broadcast is allowed; 0 = now.
+  int64 next_allowed_unix = 7 [jstype = JS_NUMBER];
+  int64 sent_unix = 8 [jstype = JS_NUMBER];
+  string text = 9;
+  // People written for, of them by Telegram and by the app.
+  int32 people = 10;
+  int32 tg_people = 11;
+  int32 app_people = 12;
 }

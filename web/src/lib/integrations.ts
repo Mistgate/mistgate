@@ -180,7 +180,7 @@ export const pieceText = (pieces: readonly Piece[]) => pieces.map((p) => (typeof
 /** The plan tools whose facts carry no name, so their title is the general one ("approval.tool.<tool>") only (plan-vocabulary.test.ts). */
 export const planTitleWithoutNames = [
   "dns_settings_set", "node_server_keys_add", "os_rollout_cancel", "os_rollout_pause", "os_rollout_resume", "os_rollout_start", "profile_deploy", "profile_update", "retention",
-  "subscription_link_limits_set", "subscription_page_set", "subscription_rules_set", "subscription_texts_set", "user_notify_settings_set",
+  "subscription_link_limits_set", "subscription_page_set", "subscription_rules_set", "subscription_texts_set", "user_broadcast", "user_notify_settings_set",
 ];
 /**
  * Every other plan tool has "approval.title.<tool>", with the facts' own keys as placeholders ("Close the alert on {node}"), and, where

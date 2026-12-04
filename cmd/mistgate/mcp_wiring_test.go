@@ -725,6 +725,45 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Errorf("a stale plan left a mark: %s", out)
 	}
 
+	// -- the owner's broadcast: a plan the owner approved sends the text to the people with a channel, one send per pause, and a token
+	// has no way to the send over /api (it has no plan there).
+	if _, err := st.W.Exec(`INSERT INTO device (id,user_id,hwid_hash,kind,key_hash,first_seen_at,last_seen_at,created_at,app_notify) VALUES ('app_bc',?,x'bc',?,?,1,1,1,'on')`, ids[0], "link", []byte(strings.Repeat("b", 32))); err != nil {
+		t.Fatal(err)
+	}
+	bc := map[string]any{"text": "Works tonight", "audience": "users", "user_ids": []string{ids[0]}, "channels": []string{"app"}}
+	bp := decodeJSON[mcp.PlanOut](t, ok(op2, "user_broadcast_plan", bc))
+	if !bp.NeedsApproval || len(bp.Danger) != 1 || bp.Danger[0] != "user_broadcast" {
+		t.Fatalf("user_broadcast_plan: %+v", bp)
+	}
+	if out, isErr := tool(op2, "user_broadcast_apply", map[string]any{"confirm_token": bp.ConfirmToken}); !isErr || !strings.Contains(out, "waiting for the owner") {
+		t.Errorf("broadcast apply before the approval: %v %s", isErr, out)
+	}
+	if code, body := rpc("owner", "", "ApprovalService", "Approve", `{"id":"`+bp.PlanID+`"}`); code != 200 {
+		t.Fatalf("Approve: %d %s", code, body)
+	}
+	if ap := decodeJSON[mcp.ApplyOut](t, ok(op2, "user_broadcast_apply", map[string]any{"confirm_token": bp.ConfirmToken})); ap.Status != "applied" {
+		t.Errorf("user_broadcast_apply: %+v", ap)
+	}
+	var queued int
+	if err := st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE kind = 'broadcast' AND user_id = ? AND approval_text = 'Works tonight'`, ids[0]).Scan(&queued); err != nil || queued != 1 {
+		t.Errorf("the broadcast wrote %d notices: %v", queued, err)
+	}
+	// the pause: a second plan is approved and its apply sends nothing
+	bp2 := decodeJSON[mcp.PlanOut](t, ok(op2, "user_broadcast_plan", bc))
+	if code, body := rpc("owner", "", "ApprovalService", "Approve", `{"id":"`+bp2.PlanID+`"}`); code != 200 {
+		t.Fatalf("Approve: %d %s", code, body)
+	}
+	if out, isErr := tool(op2, "user_broadcast_apply", map[string]any{"confirm_token": bp2.ConfirmToken}); !isErr || !strings.Contains(out, "too_soon") {
+		t.Errorf("a second broadcast inside the pause: %v %s", isErr, out)
+	}
+	if err := st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE kind = 'broadcast'`).Scan(&queued); err != nil || queued != 1 {
+		t.Errorf("the pause let %d notices in: %v", queued, err)
+	}
+	for _, secret := range []string{opSecret, adSecret} {
+		if code, body := notifyRPC("", secret, "SendUserBroadcast", `{"text":"hi","audience":"all"}`); code != 403 {
+			t.Errorf("SendUserBroadcast over /api with a token: %d %s", code, body)
+		}
+	}
 	// -- the audit trail: the plan, the apply and the module's own rows carry the token as mcp:<id>
 	rows, err := st.ListAudit(ctx, "", 0, 200)
 	if err != nil {
