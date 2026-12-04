@@ -216,3 +216,68 @@ func TestDraftCardOfIncidentWithSoftRowsOnlyAndWithNone(t *testing.T) {
 		t.Errorf("no soft rows: %q", text)
 	}
 }
+
+// The owner's reply on the card of an incident with soft rows sets the text of the people hit only: the soft rows keep none and
+// the warned still get the template.
+func TestDraftEditTextSkipsSoftRows(t *testing.T) {
+	e := incidentEnv(t, nil)
+	e.incidentUser("usr_a", map[int64]string{500: "ru"})
+	e.incidentUser("usr_b", map[int64]string{501: "ru"})
+	pending := store.UserNoticeApprovalPending
+	hit := e.incidentRow("hit_a", "usr_a", "{}", pending, "")
+	soft := e.incidentRow("soft_b", "usr_b", store.UserIncidentSoftParams, pending, "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "Службу вернём к вечеру")
+	e.hear()
+	if got := e.ownerSays(); got != draftSaved.in(e.lang) {
+		t.Fatalf("answered %q", got)
+	}
+	if got := e.noticeText(hit) + "|" + e.noticeText(soft); got != "Службу вернём к вечеру|" {
+		t.Fatalf("approval_text of the rows: %q", got)
+	}
+	e.tg.press(ownerChat, ownerChat, c.ID, c.Buttons[0])
+	e.hear()
+	e.pass()
+	for _, m := range e.sentMsgs() {
+		if want := map[int64]string{500: "Службу вернём к вечеру", 501: incidentText("ru", softParams)}[m.Chat]; m.Text != want {
+			t.Errorf("chat %d got %q, want %q", m.Chat, m.Text, want)
+		}
+	}
+}
+
+// On a card of the warned only there is no text to change: the owner is told so, and nothing is stored or redrawn.
+func TestDraftEditTextOfSoftRowsOnlyIsRefused(t *testing.T) {
+	e := incidentEnv(t, nil)
+	e.incidentUser("usr_a", map[int64]string{500: "ru"})
+	soft := e.incidentRow("soft_a", "usr_a", store.UserIncidentSoftParams, store.UserNoticeApprovalPending, "")
+	e.settle()
+	e.drafts()
+	c := e.card()
+	e.tg.replyTo(ownerChat, ownerChat, c.ID, "Службу вернём к вечеру")
+	e.hear()
+	if got := e.ownerSays(); got != draftSoftOnly.in(e.lang) {
+		t.Fatalf("answered %q", got)
+	}
+	if got := e.noticeText(soft); got != "" || len(e.edits()) != 0 {
+		t.Fatalf("stored %q, card edits %+v", got, e.edits())
+	}
+	if got := e.approvals(); got["pending"] != 1 || len(got) != 1 {
+		t.Fatalf("approvals %v", got)
+	}
+	for _, lang := range []string{"ru", "en", "zh", "tr", "fa"} {
+		if draftSoftOnly.in(lang) == "" {
+			t.Errorf("no text in %s", lang)
+		}
+	}
+}
+
+func (e *draftEnv) noticeText(id string) string {
+	e.t.Helper()
+	var text string
+	if err := e.st.R.QueryRow(`SELECT approval_text FROM user_notice WHERE id = ?`, id).Scan(&text); err != nil {
+		e.t.Fatal(err)
+	}
+	return text
+}

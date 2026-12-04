@@ -523,6 +523,9 @@ func (s *Service) handleDraftReply(ctx context.Context, tok vault.Redacted, m tg
 	if d.Outcome != "" || d.Pending == 0 {
 		return say(draftGone)
 	}
+	if d.Pending == d.Informed { // only soft rows: they always read as their template, so there is nothing to save
+		return say(draftSoftOnly)
+	}
 	global, err := s.st.UserNotifySettings(ctx)
 	if err != nil {
 		return true, err
@@ -621,7 +624,14 @@ var (
 		ru: "Текст должен быть от 1 до 1000 символов", en: "The text must be 1 to 1000 characters", zh: "文本须为 1 至 1000 个字符",
 		tr: "Metin 1 ile 1000 karakter arasında olmalı", fa: "متن باید بین 1 تا 1000 نویسه باشد",
 	}
-	draftNoLink    = userText{ru: "В тексте не должно быть ссылок", en: "The text must not contain links", zh: "文本中不能包含链接", tr: "Metin bağlantı içermemeli", fa: "متن نباید پیوند داشته باشد"}
+	draftNoLink   = userText{ru: "В тексте не должно быть ссылок", en: "The text must not contain links", zh: "文本中不能包含链接", tr: "Metin bağlantı içermemeli", fa: "متن نباید پیوند داشته باشد"}
+	draftSoftOnly = userText{
+		ru: "Этот текст не меняется: предупреждение всегда уходит шаблоном",
+		en: "This text cannot be changed: the warning always goes out as the template",
+		zh: "此文本无法修改：提醒始终使用模板发送",
+		tr: "Bu metin değiştirilemez: uyarı her zaman şablonla gönderilir",
+		fa: "این متن تغییر نمی‌کند: هشدار همیشه با الگو ارسال می‌شود",
+	}
 	draftSaved     = userText{ru: "Текст сохранён", en: "Text saved", zh: "文本已保存", tr: "Metin kaydedildi", fa: "متن ذخیره شد"}
 	draftSend      = userText{ru: "Отправить", en: "Send", zh: "发送", tr: "Gönder", fa: "ارسال"}
 	draftSkip      = userText{ru: "Не надо", en: "Don’t send", zh: "不发送", tr: "Gönderme", fa: "ارسال نکن"}

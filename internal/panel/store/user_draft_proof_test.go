@@ -272,6 +272,24 @@ func userDraftInformedProof(t *testing.T, st *Store, row func(id, user, kind, dr
 			t.Fatalf("%s = %+v %v, want %+v", id, d, err, want)
 		}
 	}
+	// the owner's own text goes to the rows of the people hit only; a draft of the warned only takes none
+	text := func(id string) string {
+		t.Helper()
+		var got string
+		if err := st.R.QueryRowContext(ctx, `SELECT approval_text FROM user_notice WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if n, err := st.SetUserDraftText(ctx, "dr_soft", "owner words", at, 2*time.Hour); err != nil || n != 1 {
+		t.Fatalf("text of a mixed draft: %d %v", n, err)
+	}
+	if text("h1") != "owner words" || text("s1") != "" || text("s2") != "" {
+		t.Fatalf("texts: %q %q %q", text("h1"), text("s1"), text("s2"))
+	}
+	if n, err := st.SetUserDraftText(ctx, "dr_softonly", "owner words", at, 2*time.Hour); err != nil || n != 0 || text("s3") != "" {
+		t.Fatalf("text of a draft of the warned only: %d %v %q", n, err, text("s3"))
+	}
 	// a decided row is no longer waiting, so it is not counted as informed either
 	if _, err := st.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved' WHERE id = 's1'`); err != nil {
 		t.Fatal(err)
