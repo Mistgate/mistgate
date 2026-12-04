@@ -21,7 +21,7 @@ func TestUserIncidentProofOnSQLite(t *testing.T) { userIncidentProof(t, openTemp
 func TestUserIncidentPlans(t *testing.T) {
 	st := openTemp(t)
 	userIncidentProof(t, st)
-	args := []any{1800000000, "incident_all_down", 1, "", 100, 1799999400, 1799999700, 1799996400, 1, 1799996400, 1799996400, 1, 1}
+	args := []any{1800000000, "incident_all_down", 1, "", 100, 1799999400, 1799999700, 1799996400, 1, 1799996400, 1799996400, 1, 1, 1}
 	for _, scope := range []int{1, 2} {
 		args[11] = scope
 		for i, q := range userIncidentSQL {
@@ -48,5 +48,76 @@ func TestUserIncidentPlans(t *testing.T) {
 			}
 			rows.Close()
 		}
+	}
+}
+
+func TestUserIncidentAppChannels(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		channels int
+		chat     bool
+		notify   string
+		revoked  bool
+		created  int64
+		want     int
+	}{
+		{"app only", UserNoticeApp, false, "on", false, 1, 2},
+		{"app channel off", UserNoticeTelegram, false, "on", false, 1, 0},
+		{"notify off", UserNoticeApp, false, "off", false, 1, 0},
+		{"revoked", UserNoticeApp, false, "on", true, 1, 0},
+		{"both", UserNoticeTelegram | UserNoticeApp, true, "on", false, 1, 3},
+		{"chat with telegram off", UserNoticeApp, true, "off", false, 1, 0},
+		{"device after outage", UserNoticeApp, false, "on", false, 1799999500, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := openTemp(t)
+			f := newScopeFleet(t, st)
+			f.exec(`DELETE FROM user_telegram_chat WHERE user_id <> 'usr_fa'`)
+			if !tc.chat {
+				f.exec(`DELETE FROM user_telegram_chat WHERE user_id = 'usr_fa'`)
+			}
+			var revoked any
+			if tc.revoked {
+				revoked = int64(1)
+			}
+			f.exec(`UPDATE device SET key_hash = ?, app_notify = ?, revoked_at = ?, created_at = ? WHERE id = 'dev_usr_fa'`, []byte(strings.Repeat("a", 32)), tc.notify, revoked, tc.created)
+			f.alert("alert_app", "nod_fg")
+			if tc.notify == "on" && !tc.revoked {
+				work, err := st.UserIncidentWork(context.Background(), f.now)
+				if err != nil || !work {
+					t.Fatal("app work", work, err)
+				}
+			}
+			kind := UserNoticeKindSettings{Mode: "auto", Channels: tc.channels}
+			if _, _, _, err := st.ProduceUserIncidents(context.Background(), f.now, 100, kind, f.set); err != nil {
+				t.Fatal(err)
+			}
+			var channels int
+			err := st.R.QueryRow(`SELECT coalesce((SELECT n.channels FROM user_incident i JOIN user_notice n ON n.id=i.notice_id WHERE i.user_id='usr_fa'), 0)`).Scan(&channels)
+			if err != nil || channels != tc.want {
+				t.Fatalf("channels = %d, want %d: %v", channels, tc.want, err)
+			}
+		})
+	}
+}
+
+func TestUserIncidentAppSoftScopes(t *testing.T) {
+	for _, scope := range []string{"group", "all"} {
+		t.Run(scope, func(t *testing.T) {
+			st := openTemp(t)
+			f := newScopeFleet(t, st)
+			f.exec(`DELETE FROM user_telegram_chat WHERE user_id = 'usr_fb'`)
+			f.exec(`UPDATE device SET key_hash = ?, app_notify = 'on' WHERE id = 'dev_usr_fb'`, []byte(strings.Repeat("b", 32)))
+			f.alert("alert_soft_app", "nod_fg")
+			f.exec(`INSERT INTO user_incident (id,user_id,opened_at,nodes_json) VALUES ('ui_app_hard','usr_fa',?,'["nod_fg"]')`, f.now.Unix())
+			f.set.Scope = scope
+			kind := UserNoticeKindSettings{Mode: "auto", Channels: UserNoticeApp}
+			if _, _, _, err := st.ProduceUserIncidents(context.Background(), f.now, 100, kind, f.set); err != nil {
+				t.Fatal(err)
+			}
+			if n := f.count(`SELECT count(*) FROM user_incident i JOIN user_notice n ON n.id=i.notice_id WHERE i.user_id='usr_fb' AND i.soft=1 AND n.channels=2`); n != 1 {
+				t.Fatal("soft app notice", n)
+			}
+		})
 	}
 }
