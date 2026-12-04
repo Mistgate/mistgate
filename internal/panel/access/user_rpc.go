@@ -1205,7 +1205,7 @@ func (s *Service) RevokeDevice(ctx context.Context, req *connect.Request[adminv1
 	if req.Msg.Block {
 		userID, err = s.st.Access().BlockDevice(ctx, req.Msg.DeviceId, s.now())
 	} else {
-		userID, err = s.st.Access().RevokeDevice(ctx, req.Msg.DeviceId, s.now())
+		userID, err = s.st.Access().RevokeDeviceByOwner(ctx, req.Msg.DeviceId, s.now())
 	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -1283,7 +1283,7 @@ func (s *Service) GetSubscriptionLink(ctx context.Context, req *connect.Request[
 	gen, open := u.PagePassGen, u.PageOpen
 	if req.Msg.Rotate {
 		tok, hash := newToken()
-		if err := a.SetSubToken(ctx, u.ID, hash, s.vault.Seal([]byte(tok), u.ID)); err != nil {
+		if err := a.SetSubToken(ctx, u.ID, hash, s.vault.Seal([]byte(tok), u.ID), s.now()); err != nil {
 			return nil, s.internal("rotate token", err)
 		}
 		s.tokens.remove([32]byte(u.SubTokenHash))

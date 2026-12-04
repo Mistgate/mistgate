@@ -25,8 +25,9 @@ import (
 // (the later of the first link and 24 hours ago, rounded down to the hour) must still be under the threshold. The hour is the
 // grain: a crossing in the hour of the cut counts as after it, and one after that hour is never missed.
 
-// UserStatusKinds are the kinds ProduceUserStatusNotices makes, in the order it makes them.
-var UserStatusKinds = []string{"expiry_soon", "expired", "quota_warn", "quota_over", "restored"}
+// UserStatusKinds are the kinds ProduceUserStatusNotices makes, in the order it makes them. awg_reconfig is the one that is not
+// about the term or the traffic: a key of AmneziaWG that the profile's last critical change left stale (below).
+var UserStatusKinds = []string{"expiry_soon", "expired", "quota_warn", "quota_over", "restored", "awg_reconfig"}
 
 // userStatusRestoredLookback is how far back the sent "expired" and "quota_over" notices are looked at for "restored": the default
 // retention of the journal, which removes them anyway.
@@ -114,6 +115,25 @@ var userStatusSQL = map[string]string{
 			AND u.used_bytes - ` + userStatusRecent + ` < u.quota_bytes
 			AND ` + userStatusNotOff("u.id") + `
 			AND NOT EXISTS (SELECT 1 FROM user_notice x WHERE x.dedupe = 'quota_over:' || u.id || ':' || u.period_start)
+		LIMIT ?5` + userStatusTail,
+
+	// A person's AmneziaWG key is stale when its config was made for an older critical_epoch of its profile than the profile has:
+	// the same test as the "needs a new key" badge and the health alert. One row per person, profile and epoch, whatever the number of
+	// their keys. The event is the bump of the epoch; its time is the profile's updated_at (UpdateProfile and BumpProfileEpoch set
+	// it), so a later edit of the profile makes a stale key of an older bump look new for 24 hours: it still is stale, and is told once.
+	"awg_reconfig": userStatusInsert + `
+		SELECT u.id AS user_id, 'awg_reconfig:' || u.id || ':' || p.id || ':' || p.critical_epoch AS dedupe,
+			json_object('profile', p.id, 'epoch', p.critical_epoch) AS params
+		FROM profile p
+		JOIN device_credential k ON k.profile_id = p.id AND k.protocol = 'awg' AND k.path = '' AND k.revoked_at IS NULL AND k.config_epoch < p.critical_epoch
+		JOIN device d ON d.id = k.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
+		JOIN awg_peer ap ON ap.credential_id = k.id AND ap.released_at = 0
+		JOIN user u ON u.id = d.user_id AND u.status = 'active' AND u.disabled = 0
+		` + userStatusAudience + `u.id
+		WHERE p.updated_at >= max(c.first, ?1 - 86400)
+			AND ` + userStatusNotOff("u.id") + `
+			AND NOT EXISTS (SELECT 1 FROM user_notice x WHERE x.dedupe = 'awg_reconfig:' || u.id || ':' || p.id || ':' || p.critical_epoch)
+		GROUP BY u.id, p.id
 		LIMIT ?5` + userStatusTail,
 
 	// ?6 is the earliest finish time looked at. Active is the stored status and also what the clock says (the sweep may lag a

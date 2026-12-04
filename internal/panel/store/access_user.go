@@ -844,13 +844,19 @@ func (a Access) ResetUserTraffic(ctx context.Context, id, status string) error {
 
 // SetSubToken replaces the subscription token of a user. The page password is computed from the token and the generation, so the
 // new token is already a new password; the generation starts again at 0 (it counts changes of one link), and page_open stays as the
-// owner left it: it is his decision about this person's page, not about this link.
-func (a Access) SetSubToken(ctx context.Context, id string, hash, enc []byte) error {
-	res, err := a.s.W.ExecContext(ctx, `UPDATE user SET sub_token_hash = ?, sub_token_enc = ?, page_pass_gen = 0 WHERE id = ?`, hash, enc, id)
+// owner left it: it is his decision about this person's page, not about this link. Only the owner changes a link, and this is the
+// one place that does: the notice "link_rotated" (user_owner.go) is written in the same batch.
+func (a Access) SetSubToken(ctx context.Context, id string, hash, enc []byte, now time.Time) error {
+	stmts := []Stmt{{Query: `UPDATE user SET sub_token_hash = ?, sub_token_enc = ?, page_pass_gen = 0 WHERE id = ?`, Args: []any{hash, enc, id}}}
+	notice, err := a.s.ownerPersonNotice(ctx, "link_rotated", id, linkRotatedDedupe(id, hash), now)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	results, err := a.s.batch(ctx, append(stmts, notice...)...)
+	if err != nil {
+		return err
+	}
+	if results[0].RowsAffected == 0 {
 		return ErrNotFound
 	}
 	return nil
@@ -1400,7 +1406,19 @@ func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, 
 // RevokeDevice soft-deletes a live device and its credentials and returns its user id; ErrNotFound when
 // the device does not exist or is already revoked.
 func (a Access) RevokeDevice(ctx context.Context, id string, now time.Time) (string, error) {
-	return a.revokeDevice(ctx, id, now, `EXISTS (SELECT 1 FROM device WHERE id = ? AND revoked_at IS NULL)`)
+	return a.revokeDevice(ctx, id, now, liveDeviceGuard)
+}
+
+const liveDeviceGuard = `EXISTS (SELECT 1 FROM device WHERE id = ? AND revoked_at IS NULL)`
+
+// RevokeDeviceByOwner is RevokeDevice for the owner's action (the admin panel, MCP): the notice "device_removed" is written in the
+// same batch. The person's own removal of a device, and what the panel does by itself, use RevokeDevice and tell no one.
+func (a Access) RevokeDeviceByOwner(ctx context.Context, id string, now time.Time) (string, error) {
+	notice, err := a.s.ownerDeviceNotice(ctx, id, now)
+	if err != nil {
+		return "", err
+	}
+	return a.revokeDevice(ctx, id, now, liveDeviceGuard, notice...)
 }
 
 // revokeDevice runs the revoke of id under the guard (a condition with one ?, the id). extra statements follow the revoke.

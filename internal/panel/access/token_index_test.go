@@ -58,7 +58,7 @@ func TestTokenIndexReloadsRarelyAndRetriesAfterAFailure(t *testing.T) {
 	}
 	r := e.userBare("outside", f.group, nil)
 	const outside = "outside-token-0000000000000000000000000"
-	if err := e.st.Access().SetSubToken(ctx, r.User.Id, hashOf(outside), []byte{0}); err != nil { // not through the service
+	if err := e.st.Access().SetSubToken(ctx, r.User.Id, hashOf(outside), []byte{0}, time.Now()); err != nil { // not through the service
 		t.Fatal(err)
 	}
 	for i := 0; i < 50; i++ {

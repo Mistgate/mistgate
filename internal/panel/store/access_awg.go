@@ -960,9 +960,10 @@ func (a Access) RenameDevice(ctx context.Context, deviceID, label string) error 
 }
 
 // BumpProfileEpoch marks every device of the profile that already received a config as stale (something on the
-// nodes changed that an issued config cannot survive).
-func (a Access) BumpProfileEpoch(ctx context.Context, profileID string) error {
-	_, err := a.s.W.ExecContext(ctx, `UPDATE profile SET critical_epoch = critical_epoch + 1 WHERE id = ?`, profileID)
+// nodes changed that an issued config cannot survive). The profile's updated_at says when: the producer of "awg_reconfig" takes
+// that as the time of the event (UpdateProfile, the other way to bump, sets it too).
+func (a Access) BumpProfileEpoch(ctx context.Context, profileID string, now time.Time) error {
+	_, err := a.s.W.ExecContext(ctx, `UPDATE profile SET critical_epoch = critical_epoch + 1, updated_at = ? WHERE id = ?`, unix(now), profileID)
 	return err
 }
 
