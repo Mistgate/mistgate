@@ -208,15 +208,15 @@ func (s *Store) RetryUserNotice(ctx context.Context, id, leaseID string, due tim
 
 // decideUserNotices is the update behind SetUserNoticeApproval and the by-draft decisions: the pending rows that match where (with
 // its arguments) are approved with the owner's text, or dismissed, which also finishes them so that retention removes them.
-func (s *Store) decideUserNotices(ctx context.Context, approval, text string, now time.Time, where string, args ...any) (int64, error) {
+func (s *Store) decideUserNotices(ctx context.Context, approval, text string, preserveText bool, now time.Time, where string, args ...any) (int64, error) {
 	var r sql.Result
 	var err error
 	switch approval {
 	case UserNoticeApprovalApproved:
-		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved', approval_text = ? WHERE approval = 'pending' AND `+where, append([]any{text}, args...)...)
+		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'approved', approval_text = CASE WHEN ? THEN approval_text ELSE ? END WHERE approval = 'pending' AND `+where, append([]any{preserveText, text}, args...)...)
 	case UserNoticeApprovalDismissed:
-		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'dismissed', approval_text = ?, done_at = ?, result = 'dismissed'
-			WHERE approval = 'pending' AND `+where, append([]any{text, unix(now)}, args...)...)
+		r, err = s.W.ExecContext(ctx, `UPDATE user_notice SET approval = 'dismissed', approval_text = CASE WHEN ? THEN approval_text ELSE ? END, done_at = ?, result = 'dismissed'
+			WHERE approval = 'pending' AND `+where, append([]any{preserveText, text, unix(now)}, args...)...)
 	default:
 		return 0, ErrUserNoticeApproval
 	}
@@ -229,14 +229,14 @@ func (s *Store) decideUserNotices(ctx context.Context, approval, text string, no
 // SetUserNoticeApproval approves (with the owner's own text, or "" for the rendered one) or dismisses a notice that waits for the
 // owner; false when it does not (it was decided, or expired).
 func (s *Store) SetUserNoticeApproval(ctx context.Context, id, approval, text string, now time.Time) (bool, error) {
-	n, err := s.decideUserNotices(ctx, approval, text, now, `id = ?`, id)
+	n, err := s.decideUserNotices(ctx, approval, text, false, now, `id = ?`, id)
 	return n > 0, err
 }
 
 // SetUserNoticeApprovalByDraft decides every row of a draft that still waits, in one statement: the owner answers one draft of an
 // incident, the rows are one per person. It returns how many rows it decided.
 func (s *Store) SetUserNoticeApprovalByDraft(ctx context.Context, draftID, approval, text string, now time.Time) (int64, error) {
-	return s.decideUserNotices(ctx, approval, text, now, `draft_id = ?`, draftID)
+	return s.decideUserNotices(ctx, approval, text, false, now, `draft_id = ?`, draftID)
 }
 
 // ExpireUserNoticeApprovals burns the drafts the owner did not answer within ttl of their creation, finishing their rows with the
@@ -571,7 +571,7 @@ const (
 	DefaultUserNoticeApprovalTTL       = 30 * time.Minute // how long a draft waits for the owner
 	DefaultUserIncidentThreshold       = 10 * time.Minute // every server down for this long opens an incident
 	DefaultUserIncidentCooldown        = time.Hour        // one incident per person per this time
-	DefaultUserIncidentMinimumDuration = 5 * time.Minute  // a shorter outage is not an incident
+	DefaultUserIncidentMinimumDuration = 5 * time.Minute  // a server must work this long, one after the outage, to close an incident
 	DefaultUserQuotaWarningPercent     = 80
 	DefaultUserExpiryFirstThreshold    = 72 * time.Hour
 	DefaultUserExpirySecondThreshold   = 24 * time.Hour

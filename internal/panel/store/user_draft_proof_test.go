@@ -136,8 +136,13 @@ func userDraftProof(t *testing.T, st *Store) {
 	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(30*time.Minute), 30*time.Minute); err != nil || n != 0 {
 		t.Fatalf("a press at the deadline decided %d rows (%v)", n, err)
 	}
+	exec(`UPDATE user_notice SET approval_text = ? WHERE id = ?`, "owner text", "b1")
 	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(29*time.Minute), 30*time.Minute); err != nil || n != 2 {
 		t.Fatalf("a press in time decided %d rows (%v)", n, err)
+	}
+	var savedText string
+	if err := st.R.QueryRowContext(ctx, `SELECT approval_text FROM user_notice WHERE id = ?`, "b1").Scan(&savedText); err != nil || savedText != "owner text" {
+		t.Fatalf("owner text = %q: %v", savedText, err)
 	}
 	if got := noticeApproval(t, st, "b3"); got != UserNoticeApprovalPending {
 		t.Fatalf("the row of the next draft was decided: %q", got)

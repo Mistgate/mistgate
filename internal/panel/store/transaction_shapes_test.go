@@ -69,6 +69,7 @@ var transactionShape1 = map[string]string{
 	"user_telegram.go:ClearUserTelegramBot":          "Deletes the chats, the pending link codes, the Telegram channel of the unfinished notices and the bot as one fixed batch.",
 	"user_notice.go:LeaseDueUserNotices":             "One UPDATE ... RETURNING picks the due rows and claims them, so two callers never get one row.",
 	"user_status.go:ProduceUserStatusNotices":        "One fixed batch of INSERT ... SELECT statements, one per kind; the dedupe key makes each row once, so a repeat or a second worker writes nothing twice.",
+	"user_incident.go:ProduceUserIncidents":          "One fixed batch of five repeatable statements (resolve, open, notice, link, edit row); the unique open index and the dedupe keys make a repeat or a second worker write nothing twice.",
 	"telegram.go:ClearTelegramBot":                   "Deletes links, pending link codes, and the bot as one fixed batch.",
 	"telegram.go:UnlinkTelegram":                     "Deletes the chat link and pending link code as one fixed batch.",
 	"token.go:RevokeAPIToken":                        "Revokes the token and cancels its open plans in one fixed batch.",
