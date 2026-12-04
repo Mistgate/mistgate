@@ -7,7 +7,7 @@ import (
 )
 
 // userJournalPurgeProof runs the retention on a store (SQLite and the D1 stand-in): what goes, what stays whatever its age, and the
-// page limit. The cutoff is second 1000; "old" rows are at second 2, "new" ones at 2000.
+// page limit. The retention is 30 days of now = second 3000000, so its cutoff is second 408000; "old" rows are at second 2, "new" ones at 2000000.
 func userJournalPurgeProof(t *testing.T, s *Store) {
 	t.Helper()
 	ctx := context.Background()
@@ -32,11 +32,13 @@ func userJournalPurgeProof(t *testing.T, s *Store) {
 	// one open incident (its message is an old finished notice) and one resolved long ago, one resolved lately
 	exec(`INSERT INTO user_incident (id, user_id, opened_at, nodes_json, notice_id) VALUES ('inc-open', 'ju', 1, '[]', 'msg-open')`)
 	exec(`INSERT INTO user_incident (id, user_id, opened_at, resolved_at, nodes_json) VALUES ('inc-old', 'ju2', 1, 2, '[]')`)
-	exec(`INSERT INTO user_incident (id, user_id, opened_at, resolved_at, nodes_json) VALUES ('inc-new', 'ju2', 1, 2000, '[]')`)
+	exec(`INSERT INTO user_incident (id, user_id, opened_at, resolved_at, nodes_json) VALUES ('inc-new', 'ju2', 1, 2000000, '[]')`)
+	exec(`INSERT INTO user_incident (id, user_id, opened_at, resolved_at, nodes_json, notice_id) VALUES ('inc-recent', 'ju2', 1, 2999400, '[]', 'msg-recent-link')`)
+	exec(`INSERT INTO user_incident (id, user_id, opened_at, resolved_at, nodes_json) VALUES ('inc-late', 'ju2', 1, 2992800, '[]')`)
 	// a card still open, one closed long ago, one closed lately, one closed long ago whose rows still wait
 	exec(`INSERT INTO user_draft (id, kind, created_at) VALUES ('dr-open', 'expired', 1)`)
 	exec(`INSERT INTO user_draft (id, kind, created_at, closed_at, outcome) VALUES ('dr-old', 'expired', 1, 2, 'sent')`)
-	exec(`INSERT INTO user_draft (id, kind, created_at, closed_at, outcome) VALUES ('dr-new', 'expired', 1, 2000, 'sent')`)
+	exec(`INSERT INTO user_draft (id, kind, created_at, closed_at, outcome) VALUES ('dr-new', 'expired', 1, 2000000, 'sent')`)
 	exec(`INSERT INTO user_draft (id, kind, created_at, closed_at, outcome) VALUES ('dr-busy', 'expired', 1, 2, 'sent')`)
 	notice := func(id string, channels int, created, done int64, approval, incident, draft any) {
 		t.Helper()
@@ -58,11 +60,14 @@ func userJournalPurgeProof(t *testing.T, s *Store) {
 	}{
 		{"fin-old", 1, 1, 2, "", nil, nil, true},
 		{"fin-old-both", 3, 1, 2, "", nil, nil, true},
-		{"fin-edge", 1, 1, 1000, "", nil, nil, false}, // done_at = the cutoff: not older
-		{"fin-new", 1, 1, 2000, "", nil, nil, false},
+		{"fin-edge", 1, 1, 408000, "", nil, nil, false}, // done_at = the cutoff: not older
+		{"fin-new", 1, 1, 2000000, "", nil, nil, false},
 		{"fin-of-open-incident", 1, 1, 2, "", "inc-open", nil, false},
 		{"msg-open", 1, 1, 2, "", nil, nil, false}, // the message of the open incident
 		{"fin-of-old-incident", 1, 1, 2, "", "inc-old", nil, true},
+		{"msg-recent", 1, 1, 2, "", "inc-recent", nil, false}, // closed ten minutes ago: its message is edited from the detector
+		{"msg-recent-link", 1, 1, 2, "", nil, nil, false},     // the same, found by notice_id of the incident
+		{"msg-late", 1, 1, 2, "", "inc-late", nil, true},      // closed two hours ago: out of the edit window
 		{"fin-of-open-draft", 1, 1, 2, "", nil, "dr-open", false},
 		{"fin-of-old-draft", 1, 1, 2, "", nil, "dr-old", true},
 		{"tg-unfinished", 1, 1, 0, "", nil, nil, false},
@@ -70,7 +75,7 @@ func userJournalPurgeProof(t *testing.T, s *Store) {
 		{"tg-pending", 1, 1, 0, "pending", nil, "dr-open", false},
 		{"tg-of-closed-draft", 1, 1, 0, "approved", nil, "dr-busy", false},
 		{"app-old", 2, 1, 0, "", nil, nil, true},
-		{"app-new", 2, 1500, 0, "", nil, nil, false},
+		{"app-new", 2, 2000000, 0, "", nil, nil, false},
 		{"app-pending", 2, 1, 0, "pending", nil, "dr-open", false},
 		{"app-pending-own", 2, 1, 0, "pending", nil, nil, false},
 		{"app-of-open-draft", 2, 1, 0, "", nil, "dr-open", false},
@@ -83,8 +88,8 @@ func userJournalPurgeProof(t *testing.T, s *Store) {
 			kept = append(kept, n.id)
 		}
 	}
-	cutoff := time.Unix(1000, 0)
-	more, err := s.PurgeUserJournal(ctx, cutoff)
+	now := time.Unix(3000000, 0) // 30 days back is second 408000
+	more, err := s.PurgeUserJournal(ctx, now, 30)
 	if err != nil || more {
 		t.Fatalf("purge: more %v, %v", more, err)
 	}
@@ -98,7 +103,7 @@ func userJournalPurgeProof(t *testing.T, s *Store) {
 			t.Errorf("notice %s was removed", id)
 		}
 	}
-	if more, err = s.PurgeUserJournal(ctx, cutoff); err != nil || more { // nothing due: one read
+	if more, err = s.PurgeUserJournal(ctx, now, 30); err != nil || more { // nothing due: one read
 		t.Fatalf("second purge: more %v, %v", more, err)
 	}
 	for q, want := range map[string]int{
@@ -120,13 +125,13 @@ func userJournalPurgeProof(t *testing.T, s *Store) {
 	exec(`WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < ?)
 		INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, done_at, result)
 		SELECT 'bulk-' || i, 'ju', 'expired', 'bulk-' || i, '{}', 0, 1, 1, 1, 2, 'sent' FROM c`, total)
-	if more, err = s.PurgeUserJournal(ctx, cutoff); err != nil || !more {
+	if more, err = s.PurgeUserJournal(ctx, now, 30); err != nil || !more {
 		t.Fatalf("a long journal: more %v, %v", more, err)
 	}
 	if got := count(`SELECT count(*) FROM user_notice WHERE id LIKE 'bulk-%'`); got != 20 {
 		t.Fatalf("after one run %d bulk rows are left, want 20", got)
 	}
-	if more, err = s.PurgeUserJournal(ctx, cutoff); err != nil || more {
+	if more, err = s.PurgeUserJournal(ctx, now, 30); err != nil || more {
 		t.Fatalf("the rest: more %v, %v", more, err)
 	}
 	if got := count(`SELECT count(*) FROM user_notice WHERE id LIKE 'bulk-%'`); got != 0 {
@@ -177,5 +182,52 @@ func TestUserJournalSettings(t *testing.T) {
 		if got := ResolveUserJournalSettings(map[string]string{UserJournalSettingKey: stored}).Days; got != want {
 			t.Errorf("%q: %d, want %d", stored, got, want)
 		}
+	}
+}
+
+// An incident that was open longer than the retention has an old, sent message. The incident closes, and before the detector makes the
+// edit row ("restored") from that message the retention runs: it must not take the message, or the edit is lost. Two hours after the
+// close the edit window is over and the message goes like any other.
+func userJournalEditProof(t *testing.T, s *Store) {
+	t.Helper()
+	ctx := context.Background()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.W.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	count := func(q string) (n int) {
+		t.Helper()
+		if err := s.R.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return n
+	}
+	now := time.Unix(3000000, 0)
+	exec(`INSERT INTO user_group (id, name, created_at) VALUES ('eg', 'eg', 1)`)
+	exec(`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('eu', 'eu', 'eg', 1, x'0a', x'02', 1)`)
+	exec(`INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, done_at, result, tg_message_refs, incident_id)
+		VALUES ('emsg', 'eu', 'incident_all_down', 'incident_all_down:einc', '{"soft":1}', 0, 1, 1, 1, 2, 'sent', '{"utc_1":7}', 'einc')`)
+	exec(`INSERT INTO user_incident (id, user_id, opened_at, resolved_at, closed_by, soft, nodes_json, notice_id) VALUES ('einc', 'eu', 1, ?, 'recovered', 1, '[]', 'emsg')`, now.Unix()-30)
+	if _, err := s.PurgeUserJournal(ctx, now, 30); err != nil {
+		t.Fatal(err)
+	}
+	if count(`SELECT count(*) FROM user_notice WHERE id = 'emsg'`) != 1 {
+		t.Fatal("the message of an incident that closed a moment ago was removed")
+	}
+	_, _, edits, err := s.ProduceUserIncidents(ctx, now, 100, UserNoticeKindSettings{Mode: "auto", Channels: 1}, ResolveUserIncidentSettings(nil))
+	if err != nil || edits != 1 {
+		t.Fatalf("the edit of the message: %d, %v", edits, err)
+	}
+	if count(`SELECT count(*) FROM user_notice WHERE dedupe = 'incident_all_down:einc:resolved'`) != 1 {
+		t.Fatal("no edit row")
+	}
+	// past the window nothing waits for the message
+	if _, err := s.PurgeUserJournal(ctx, now.Add(2*time.Hour), 30); err != nil {
+		t.Fatal(err)
+	}
+	if count(`SELECT count(*) FROM user_notice WHERE id = 'emsg'`) != 0 {
+		t.Fatal("the message stayed past the edit window")
 	}
 }

@@ -6,3 +6,4 @@ import "testing"
 
 func TestD1ApplyUserNoticeChanges(t *testing.T) { userNoticeApplyProof(t, openD1Store(t)) }
 func TestD1UserJournalPurge(t *testing.T)       { userJournalPurgeProof(t, openD1Store(t)) }
+func TestD1UserJournalEdit(t *testing.T)        { userJournalEditProof(t, openD1Store(t)) }

@@ -99,7 +99,7 @@ func (s *Service) PurgeUserJournal(ctx context.Context) (more bool, err error) {
 		return false, err
 	}
 	days := store.ResolveUserJournalSettings(settings).Days
-	return s.st.PurgeUserJournal(ctx, s.now().Add(-time.Duration(days)*24*time.Hour))
+	return s.st.PurgeUserJournal(ctx, s.now(), days)
 }
 
 // UserDrafts is the edge tick's pass: with no draft waiting and no card open it is one read. While a card is open the queue of the
