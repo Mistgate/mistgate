@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -111,19 +112,25 @@ func userDraftProof(t *testing.T, st *Store) {
 		t.Fatal(err)
 	}
 	row("b3", "usr_c", "link_rotated", "dr_b", t0)
-	if got := noticeDraftOf(t, st, "b3"); got != "dr_b~1" {
-		t.Fatalf("a row that comes after the card is not the next draft of its incident: %q", got)
+	next := noticeDraftOf(t, st, "b3")
+	if !strings.HasPrefix(next, "dr_b~") || len(next) > 40 {
+		t.Fatalf("a row that comes after the card is not the next draft of its incident: %q", next)
+	}
+	row("b3x", "usr_a", "link_rotated", "dr_b", t0) // before that draft has its card, the late rows are one draft
+	if got := noticeDraftOf(t, st, "b3x"); got != next {
+		t.Fatalf("late rows of one incident are two drafts: %q %q", got, next)
 	}
 	if err := st.GroupUserDrafts(ctx, t0, t0); err != nil { // the card of that one, and then the next generation
 		t.Fatal(err)
 	}
 	row("b4", "usr_c", "link_rotated", "dr_b", t0)
 	row("b5", "usr_c", "link_rotated", "dr_other", t0) // another incident has its own chain
-	if a, o := noticeDraftOf(t, st, "b4"), noticeDraftOf(t, st, "b5"); a != "dr_b~2" || o != "dr_other" {
-		t.Fatalf("the chain of an incident: %q, another incident: %q", a, o)
+	third, other := noticeDraftOf(t, st, "b4"), noticeDraftOf(t, st, "b5")
+	if !strings.HasPrefix(third, "dr_b~") || third == next || other != "dr_other" {
+		t.Fatalf("the chain of an incident: %q after %q, another incident: %q", third, next, other)
 	}
 	fresh, err := st.UnshownUserDrafts(ctx, 5)
-	if err != nil || len(fresh) != 2 || fresh[0].ID != "dr_b" || fresh[0].Pending != 2 || fresh[1].ID != "dr_b~1" {
+	if err != nil || len(fresh) == 0 || fresh[0].ID != "dr_b" || fresh[0].Pending != 2 {
 		t.Fatalf("unshown = %+v %v", fresh, err)
 	}
 	if n, err := st.DecideUserDraft(ctx, "dr_b", UserNoticeApprovalApproved, t0.Add(30*time.Minute), 30*time.Minute); err != nil || n != 0 {
@@ -153,6 +160,42 @@ func userDraftProof(t *testing.T, st *Store) {
 	}
 	if d, err := st.UserDraft(ctx, "dr_b"); err != nil || !d.DecidedAt.Equal(t0.Add(time.Hour)) {
 		t.Fatalf("decided_at = %+v %v", d, err)
+	}
+
+	// Retention takes cards away, in any order: a late row never gets the id of a card that exists, whatever is left of the chain.
+	live := func(id string) string {
+		t.Helper()
+		var n int
+		if err := st.R.QueryRowContext(ctx, `SELECT count(*) FROM user_draft WHERE id = ?`, noticeDraftOf(t, st, id)).Scan(&n); err != nil || n != 0 {
+			t.Fatalf("%s was given the id %q of a card that exists (%d %v)", id, noticeDraftOf(t, st, id), n, err)
+		}
+		return noticeDraftOf(t, st, id)
+	}
+	row("c1", "usr_a", "link_rotated", "dr_c", t0)
+	if err := st.GroupUserDrafts(ctx, t0, t0); err != nil {
+		t.Fatal(err)
+	}
+	var gens []string
+	for _, id := range []string{"c2", "c3", "c4"} {
+		row(id, "usr_a", "link_rotated", "dr_c", t0)
+		gens = append(gens, live(id))
+		if err := st.GroupUserDrafts(ctx, t0, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gens[0] == gens[1] || gens[1] == gens[2] || gens[0] == gens[2] {
+		t.Fatalf("generations repeat: %v", gens)
+	}
+	for i, gone := range []string{gens[0], "dr_c"} { // the middle of the chain, then its base
+		if _, err := st.W.ExecContext(ctx, `DELETE FROM user_draft WHERE id = ?`, gone); err != nil {
+			t.Fatal(err)
+		}
+		id := "c" + string(rune('5'+i))
+		row(id, "usr_a", "link_rotated", "dr_c", t0)
+		live(id)
+		if err := st.GroupUserDrafts(ctx, t0, t0); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

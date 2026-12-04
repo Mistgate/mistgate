@@ -184,7 +184,9 @@ func (s *Service) draftPass(ctx context.Context, pending, open, settle bool) err
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		s.syncDraft(ctx, tok, lang, set, d, links)
+		if err := s.syncDraft(ctx, tok, lang, set, d, links); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -267,7 +269,7 @@ func draftStatus(lang, outcome string, people int) string {
 // decided (nothing of it waits: a button, the clock or a second owner did it) has every copy edited to say how it ended, and the card
 // is closed. A copy that cannot be reached now (Telegram is down) leaves the card as it is for the next pass; one that never can be
 // (the chat or the message is gone) is let go. links is empty when there is no bot.
-func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string, set store.UserDraftSettings, d store.UserDraft, links []store.TelegramLinkRow) {
+func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string, set store.UserDraftSettings, d store.UserDraft, links []store.TelegramLinkRow) error {
 	open := d.Pending > 0
 	outcome, people := draftResult(d)
 	last := draftStatus(lang, outcome, people)
@@ -288,18 +290,18 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 	text, msgs, done := s.draftText(lang, d, people, last), parseDraftMsgs(d.Msgs), true
 	// The owner may press a button while this pass is busy with the copies of the other owners, and the press decides and closes the
 	// draft with the copies it knew. When that is so, no more are sent: the copies there are, this pass's own included, are edited.
-	decided := func() bool {
+	// A read that fails says nothing about it, so then nothing is sent: the pass stops and the next one looks again.
+	decided := func() (stop bool, err error) {
 		if !open {
-			return false
+			return false, nil
 		}
 		cur, err := s.st.UserDraft(ctx, d.ID)
 		if err != nil || cur.Pending > 0 {
-			return false
+			return err != nil, err
 		}
 		b, _ := json.Marshal(msgs)
 		cur.Msgs = string(b)
-		s.syncDraft(ctx, tok, lang, set, cur, links)
-		return true
+		return true, s.syncDraft(ctx, tok, lang, set, cur, links)
 	}
 	for _, l := range links {
 		id, has := msgs[l.AdminID]
@@ -310,8 +312,8 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		default:
 			continue
 		}
-		if decided() {
-			return
+		if stop, err := decided(); stop {
+			return err
 		}
 		sent, err := s.api.card(ctx, tok, l.ChatID, id, text, row)
 		var ae *apiError
@@ -327,13 +329,12 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 		if _, recorded := msgs[l.AdminID]; open && recorded {
 			// at once, not after the other owners: a press on this card is believed only when its id is on record
 			if err := s.saveDraftMsgs(ctx, d.ID, msgs, time.Time{}); err != nil {
-				s.draftWarn("user_draft_store_failed", err)
-				return
+				return err
 			}
 		}
 	}
-	if decided() {
-		return
+	if stop, err := decided(); stop {
+		return err
 	}
 	wctx, cancel := s.writeCtx(ctx)
 	defer cancel()
@@ -353,6 +354,7 @@ func (s *Service) syncDraft(ctx context.Context, tok vault.Redacted, lang string
 	if err != nil {
 		s.draftWarn("user_draft_store_failed", err)
 	}
+	return nil
 }
 
 // saveDraftMsgs records the ids of the card's messages (and, when every owner has one, that it is shown). It is written in a context
@@ -447,7 +449,7 @@ func (s *Service) handleCallback(ctx context.Context, tok vault.Redacted, q tgCa
 	answer(draftStatus(lang, outcome, people))
 	if d.Outcome == "" && d.Pending == 0 {
 		links, _ := s.st.TelegramLinks(ctx)
-		s.syncDraft(ctx, tok, lang, store.UserDraftSettings{}, d, links)
+		_ = s.syncDraft(ctx, tok, lang, store.UserDraftSettings{}, d, links) // decided: it reads nothing, and edits what it can
 	}
 	return nil
 }

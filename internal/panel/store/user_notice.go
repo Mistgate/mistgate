@@ -109,11 +109,15 @@ func messageRefs(refs string) string {
 func (s *Store) EnqueueUserNotice(ctx context.Context, n UserNotice) (bool, error) {
 	r, err := s.W.ExecContext(ctx, `INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at,
 			draft_id, approval, approval_text, incident_id, tg_message_refs)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ? || (SELECT CASE WHEN COUNT(*) = 0 THEN '' ELSE '~' || COUNT(*) END FROM user_draft
-			WHERE id = ? OR substr(id, 1, length(?) + 1) = ? || '~'), ?, ?, ?, ?)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+			CASE WHEN NOT EXISTS (SELECT 1 FROM user_draft WHERE id = ?10) THEN ?10
+			ELSE COALESCE((SELECT MIN(draft_id) FROM user_notice WHERE approval = 'pending' AND substr(draft_id, 1, length(?10) + 1) = ?10 || '~'
+					AND draft_id NOT IN (SELECT id FROM user_draft)),
+				?10 || '~' || lower(hex(randomblob(3)))) END,
+			?11, ?12, ?13, ?14)
 		ON CONFLICT(dedupe) DO NOTHING`,
 		n.ID, n.UserID, n.Kind, n.Dedupe, n.ParamsJSON, n.Loud, n.Channels, unix(n.CreatedAt), unix(n.DueAt),
-		nullableRef(n.DraftID), nullableRef(n.DraftID), nullableRef(n.DraftID), nullableRef(n.DraftID), n.Approval, n.ApprovalText, nullableRef(n.IncidentID), messageRefs(n.TGMessageRefs))
+		nullableRef(n.DraftID), n.Approval, n.ApprovalText, nullableRef(n.IncidentID), messageRefs(n.TGMessageRefs))
 	if err != nil {
 		return false, err
 	}

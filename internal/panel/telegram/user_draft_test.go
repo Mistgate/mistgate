@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -756,12 +757,12 @@ func TestDraftCompositionIsFixed(t *testing.T) {
 		t.Fatalf("the press decided what the card did not count: %v", got)
 	}
 	var approved int
-	if err := e.st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE id = 'i3' AND approval = 'pending' AND draft_id = 'dr_inc~1'`).Scan(&approved); err != nil || approved != 1 {
+	if err := e.st.R.QueryRow(`SELECT count(*) FROM user_notice WHERE id = 'i3' AND approval = 'pending' AND draft_id LIKE 'dr!_inc~%' ESCAPE '!'`).Scan(&approved); err != nil || approved != 1 {
 		t.Errorf("the late row is not a draft of its own: %d %v", approved, err)
 	}
 	e.settle()
 	e.drafts()
-	if cards := e.cards(); len(cards) != 2 || !strings.Contains(cards[1].Buttons[0], "dr_inc~1") {
+	if cards := e.cards(); len(cards) != 2 || !strings.Contains(cards[1].Buttons[0], "dr_inc~") {
 		t.Errorf("the late row has no card of its own: %+v", cards)
 	}
 }
@@ -823,7 +824,7 @@ func TestDraftPassEndsInsideItsLease(t *testing.T) {
 	e.tg.blockSendStarted = started
 	e.tg.mu.Unlock()
 	begin := time.Now()
-	if err := e.svc.userDraftPass(context.Background()); err != nil {
+	if err := e.svc.userDraftPass(context.Background()); err != nil && !errors.Is(err, context.DeadlineExceeded) { // out of time, and says so
 		t.Fatal(err)
 	}
 	if took := time.Since(begin); took > 5*time.Second {
@@ -1134,13 +1135,38 @@ func TestDraftLateRowsKeepTheirIncident(t *testing.T) {
 		}
 		got[id] = d
 	}
-	want := map[string]string{"a1": "dr_a", "a2": "dr_a~1", "a3": "dr_a~1", "b1": "dr_b", "b2": "dr_b~1"}
-	for id, d := range want {
-		if got[id] != d {
-			t.Errorf("%s is in %q, want %q", id, got[id], d)
-		}
+	if got["a1"] != "dr_a" || got["b1"] != "dr_b" || !strings.HasPrefix(got["a2"], "dr_a~") || !strings.HasPrefix(got["b2"], "dr_b~") ||
+		got["a2"] != got["a3"] || got["a2"] == got["b2"] {
+		t.Errorf("draft ids = %v: the late rows of an incident are one draft of that incident", got)
 	}
 	if len(e.cards()) != 4 {
 		t.Errorf("%d cards, want one for each of the four drafts", len(e.cards()))
+	}
+}
+
+// A read of the draft that fails does not say it is still open: the pass sends no more cards and stops, and the next pass looks again.
+func TestDraftPassStopsWhenTheDraftCannotBeRead(t *testing.T) {
+	e := newDraftEnv(t)
+	e.people(1)
+	e.link(e.addAdmin("adm_owner2", "Second", store.RoleOwner), 5002)
+	e.pending("n1", "usr_0", "expired", "")
+	e.settle()
+	e.tg.mu.Lock()
+	e.tg.afterSend = func(n int) {
+		if n == 1 {
+			_ = e.st.R.Close() // the reads fail from here on, the writes do not
+		}
+	}
+	e.tg.mu.Unlock()
+	if err := e.svc.userDraftPass(context.Background()); err == nil {
+		t.Fatal("a pass that could not read the draft went on")
+	}
+	if len(e.cards()) != 1 {
+		t.Fatalf("%d cards, want only the one that was out before the read failed", len(e.cards()))
+	}
+	var msgs string
+	var shown int64
+	if err := e.st.W.QueryRow(`SELECT msgs, shown_at FROM user_draft`).Scan(&msgs, &shown); err != nil || shown != 0 || len(parseDraftMsgs(msgs)) != 1 {
+		t.Errorf("the card that went out is on record and the draft is not shown yet: %q %d %v", msgs, shown, err)
 	}
 }
