@@ -39,19 +39,30 @@ func (s *Service) RenderUserAppNotices(ctx context.Context) error {
 		if soft {
 			text = "" // the owner's words are for the people hit
 		}
-		if k, ok := kinds[n.Kind]; ok && text == "" && params["edit"] == nil { // the edit of an incident's message is not an event
-			// The sender's own rule: what is no longer true (an incident that is over) is nothing to show, and "" says so for good. A
-			// failed check leaves the row unrendered, for the next tick.
-			if k.fresh != nil {
-				fresh, err := k.fresh(ctx, s, n)
-				if err != nil {
-					errs = append(errs, err)
-					continue
-				}
-				if !fresh {
-					k.text = func(string, userParams) string { return "" }
+		k, known := kinds[n.Kind]
+		// The sender's own rule, for every row, the owner's own text or not (an approval can come after the incident ended): what is
+		// no longer true (an incident that is over) is nothing to show, and "" says so for good. A failed check leaves the row
+		// unrendered, for the next tick. A row with no Telegram bit is never leased by the sender, so it is ended here.
+		if known && k.fresh != nil {
+			fresh, err := k.fresh(ctx, s, n)
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if !fresh {
+				text, known = "", false
+				if n.Channels&store.UserNoticeTelegram == 0 {
+					wctx, cancel := s.writeCtx(ctx)
+					err := s.st.SkipAppOnlyUserNotice(wctx, n.ID, s.now())
+					cancel()
+					if err != nil {
+						errs = append(errs, err)
+						continue
+					}
 				}
 			}
+		}
+		if known && text == "" && params["edit"] == nil { // the edit of an incident's message is not an event
 			lang, known := langs[n.UserID]
 			if !known {
 				// A failed read of the chats is not "no chat": the language would be the panel's for good. Retry next tick.

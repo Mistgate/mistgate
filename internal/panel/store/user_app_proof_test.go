@@ -137,14 +137,14 @@ func userAppProof(t *testing.T, s *Store) {
 
 	// The switch of the device: on, off, nothing else; the same value again changes nothing.
 	for _, v := range []string{"on", "on", "off"} {
-		if err := s.SetDeviceAppNotify(ctx, "au", "dev1", v); err != nil {
+		if err := s.SetDeviceAppNotify(ctx, "au", "dev1", v, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.SetDeviceAppNotify(ctx, "au", "dev1", "maybe"); err == nil {
+	if err := s.SetDeviceAppNotify(ctx, "au", "dev1", "maybe", time.Now()); err == nil {
 		t.Error("an unknown value was accepted")
 	}
-	if err := s.SetDeviceAppNotify(ctx, "au2", "dev1", "on"); err != nil { // not the device's person: nothing matches
+	if err := s.SetDeviceAppNotify(ctx, "au2", "dev1", "on", time.Now()); err != nil { // not the device's person: nothing matches
 		t.Fatal(err)
 	}
 	if n := count(`SELECT count(*) FROM device WHERE id = 'dev1' AND app_notify = 'off'`); n != 1 {

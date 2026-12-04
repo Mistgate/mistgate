@@ -861,3 +861,16 @@ func TestUserBotOwnerTest(t *testing.T) {
 		t.Fatalf("test: %v", err)
 	}
 }
+
+func TestUserSendSkipsAppOnlyNotice(t *testing.T) {
+	e := newSendEnv(t)
+	e.addUser("usr_a")
+	e.noticeFor("app_only", "usr_a", "expired", false, "", store.UserNoticeApp)
+	if n := e.pass(); n != 0 {
+		t.Fatal("sent app-only notice", n)
+	}
+	state := e.state("app_only")
+	if !state.Done.IsZero() || state.Result != "" || state.Attempts != 0 || state.TGSent != 0 {
+		t.Fatal("app-only notice changed by Telegram sender", state)
+	}
+}

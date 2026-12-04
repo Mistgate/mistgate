@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 func TestUserAppSQLite(t *testing.T) { userAppProof(t, openTemp(t)) }
@@ -44,7 +45,7 @@ func TestAppChannelWritesOnlyWhatChanged(t *testing.T) {
 	}
 	step("the first receipt: the receipt and the count", 2, take)
 	step("the same receipt again", 2, take)
-	step("the switch set", 3, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on") })
-	step("the same switch again", 3, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on") })
-	step("the switch changed", 4, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "off") })
+	step("the switch set", 3, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on", time.Now()) })
+	step("the same switch again", 3, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on", time.Now()) })
+	step("the switch changed", 4, func() error { return s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "off", time.Now()) })
 }

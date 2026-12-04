@@ -325,6 +325,14 @@ func (s *Store) SetUserNoticeAppText(ctx context.Context, id, text string) (bool
 	return n > 0, err
 }
 
+// SkipAppOnlyUserNotice ends, as stale, a notice that has no Telegram bit: the Telegram sender never leases it, so nothing else ever
+// would, and it would stay open (and be shown) after what it says stopped being true. A notice that Telegram also carries is the
+// sender's to end; it is left alone.
+func (s *Store) SkipAppOnlyUserNotice(ctx context.Context, id string, now time.Time) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE user_notice SET done_at = ?, result = ? WHERE id = ? AND done_at = 0 AND (channels & 1) = 0`, unix(now), UserNoticeSkippedStale, id)
+	return err
+}
+
 // UserAppEvent is an event of the app as sync tells it: the notice with its ready text, and when its incident ended (0: not an
 // incident, or still open).
 type UserAppEvent struct {
@@ -377,12 +385,14 @@ func (s *Store) TakeUserAppEvents(ctx context.Context, user, device string, now 
 }
 
 // SetDeviceAppNotify records the switch of the app on a device ("on" or "off"). A device that holds the value already is not written
-// (the statement matches no row), and the caller, which read the device with it, does not ask.
-func (s *Store) SetDeviceAppNotify(ctx context.Context, user, device, value string) error {
+// (the statement matches no row), and the caller, which read the device with it, does not ask. A switch to "on" records when (app_notify_at):
+// an incident that began before it is not told to the person.
+func (s *Store) SetDeviceAppNotify(ctx context.Context, user, device, value string, now time.Time) error {
 	if value != "on" && value != "off" {
 		return errors.New("store: invalid app notification preference")
 	}
-	_, err := s.W.ExecContext(ctx, `UPDATE device SET app_notify = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND app_notify <> ?`, value, device, user, value)
+	_, err := s.W.ExecContext(ctx, `UPDATE device SET app_notify = ?, app_notify_at = CASE WHEN ? = 'on' THEN ? ELSE app_notify_at END
+		WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND app_notify <> ?`, value, value, unix(now), device, user, value)
 	return err
 }
 
