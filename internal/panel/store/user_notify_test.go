@@ -988,10 +988,10 @@ func TestAppNoticeReceiptsAndPreference(t *testing.T) {
 	n := testNotice("event", "usr_u")
 	n.Kind = "broadcast"
 	enqueue(t, s, n)
-	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on"); err != nil {
+	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on"); err != nil {
+	if err := s.SetDeviceAppNotify(ctx, "usr_u", "dev_u", "on", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := s.SetUserNoticeAppText(ctx, "event", "text"); err != nil || !ok {

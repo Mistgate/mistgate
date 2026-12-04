@@ -16,7 +16,7 @@ import (
 // events and marks the new ones taken (store.TakeUserAppEvents). A failed switch write is the error; the events are then not read.
 func Sync(ctx context.Context, st *store.Store, now time.Time, dev store.AccessDevice, n access.ClientNotify) ([]store.UserAppEvent, error) {
 	if n.Notify != "" && n.Notify != dev.AppNotify {
-		if err := st.SetDeviceAppNotify(ctx, dev.UserID, dev.ID, n.Notify); err != nil {
+		if err := st.SetDeviceAppNotify(ctx, dev.UserID, dev.ID, n.Notify, now); err != nil {
 			return nil, err
 		}
 	}

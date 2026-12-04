@@ -185,3 +185,36 @@ func TestUserAppChatReadErrorRetries(t *testing.T) {
 		t.Fatalf("events: %+v %v; want the text in the chat's language", got, err)
 	}
 }
+
+// An incident that only the app tells (no Telegram bit) and that ended before the owner approved it, with the owner's own words, is no
+// event: the renderer checks it is still true whatever the text, and ends the row itself, as no sender will lease it.
+func TestUserAppOnlyApprovedAfterRecovery(t *testing.T) {
+	e := incidentEnv(t, map[string]string{"notice.incident_all_down": `{"mode":"ask","channels":2}`})
+	ctx := context.Background()
+	e.incidentUser("usr_a", nil)
+	e.exec(`INSERT INTO device (id,user_id,hwid_hash,kind,key_hash,first_seen_at,last_seen_at,created_at,app_notify) VALUES ('app_a','usr_a',x'aa','link',?,1,1,1,'on')`, []byte(strings.Repeat("a", 32)))
+	e.fall()
+	e.produceIncidents()
+	id := e.noticeOf(false)
+	e.recover()
+	e.produceIncidents() // the incident is over; the owner answers late
+	if ok, err := e.st.SetUserNoticeApproval(ctx, id, store.UserNoticeApprovalApproved, "We are fixing it", e.clk.now()); err != nil || !ok {
+		t.Fatal("approve", ok, err)
+	}
+	if err := e.svc.RenderUserAppNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var channels int
+	var text *string
+	var result string
+	var done int64
+	if err := e.st.R.QueryRow(`SELECT channels, app_text, result, done_at FROM user_notice WHERE id = ?`, id).Scan(&channels, &text, &result, &done); err != nil {
+		t.Fatal(err)
+	}
+	if channels != store.UserNoticeApp || text == nil || *text != "" || result != store.UserNoticeSkippedStale || done == 0 {
+		t.Fatalf("channels %d, app_text %v, result %q, done_at %d; want 2, empty, skipped_stale, set", channels, text, result, done)
+	}
+	if got, err := e.st.TakeUserAppEvents(ctx, "usr_a", "dev_usr_a", e.clk.now()); err != nil || len(got) != 0 {
+		t.Fatalf("a stale approved alert is shown: %+v %v", got, err)
+	}
+}

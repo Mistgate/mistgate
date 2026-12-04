@@ -112,7 +112,7 @@ func ValidUserIncidentSettings(v UserIncidentSettings) error {
 // an incident that is open or closed within the hour has to be closed or edited, chats or not.
 func (s *Store) UserIncidentWork(ctx context.Context, now time.Time) (bool, error) {
 	var work bool
-	err := s.R.QueryRowContext(ctx, intArgs(`SELECT (EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN `+incidentDownKinds+` AND resolved_at = 0) AND (EXISTS(SELECT 1 FROM user_telegram_chat) OR EXISTS(SELECT 1 FROM device WHERE key_hash IS NOT NULL AND revoked_at IS NULL AND app_notify = 'on'))) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at > 0 AND resolved_at > ?1)`, "?1"), unix(now.Add(-userIncidentEditWindow))).Scan(&work)
+	err := s.R.QueryRowContext(ctx, intArgs(`SELECT (EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN `+incidentDownKinds+` AND resolved_at = 0) AND (EXISTS(SELECT 1 FROM user_telegram_chat) OR EXISTS(SELECT 1 FROM device INDEXED BY device_app_notify WHERE key_hash IS NOT NULL AND revoked_at IS NULL AND app_notify = 'on'))) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at > 0 AND resolved_at > ?1)`, "?1"), unix(now.Add(-userIncidentEditWindow))).Scan(&work)
 	return work, err
 }
 
@@ -144,10 +144,10 @@ func incidentShares(a, b string) string {
 	return `(EXISTS (SELECT 1 FROM user ga WHERE ga.id = ` + a + ` AND ga.group_id IN ` + g + `) OR EXISTS (SELECT 1 FROM user_extra_group gx WHERE gx.user_id = ` + a + ` AND gx.group_id IN ` + g + `))`
 }
 
-// incidentFirst is the earliest available time of an enabled channel. Devices do not store
-// when notifications were enabled, so their creation time is the closest available time.
+// incidentFirst is the earliest time an enabled channel could tell the person: the link of a chat, or the moment a device switched the
+// notifications of the app on (device.app_notify_at). device_app_notify is the partial index of the devices an incident can be told to.
 const incidentFirst = `(SELECT min(reachable_at) FROM (SELECT t.linked_at AS reachable_at FROM user_telegram_chat t WHERE t.user_id = u.id AND ?14 <> 0
- UNION ALL SELECT d.created_at FROM device d WHERE d.user_id = u.id AND ?13 <> 0 AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify = 'on'))`
+ UNION ALL SELECT d.app_notify_at FROM device d INDEXED BY device_app_notify WHERE d.user_id = u.id AND ?13 <> 0 AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify = 'on'))`
 
 // incidentSoftAudience checks whether u can receive a soft incident opened at at.
 func incidentSoftAudience(at string) string {
@@ -216,12 +216,12 @@ var userIncidentSQL, userIncidentArgs = func() (qs []string, counts []int) {
 		// ponytail: scope all scans O(chats and devices) per tick while an incident is open.
 		`INSERT INTO user_incident (id, user_id, opened_at, nodes_json, soft)
  SELECT 'ui_' || lower(hex(randomblob(16))), u.id, ?1, '[]', 1
- FROM (SELECT user_id FROM user_telegram_chat UNION SELECT user_id FROM device WHERE key_hash IS NOT NULL AND revoked_at IS NULL AND app_notify = 'on') c CROSS JOIN user u ON u.id = c.user_id
+ FROM (SELECT user_id FROM user_telegram_chat UNION SELECT user_id FROM device INDEXED BY device_app_notify WHERE key_hash IS NOT NULL AND revoked_at IS NULL AND app_notify = 'on') c CROSS JOIN user u ON u.id = c.user_id
  WHERE ?12 = 2 AND ?9 = 1 AND EXISTS (SELECT 1 FROM user_incident h WHERE h.soft = 0 AND h.resolved_at = 0)
  AND ` + incidentSoftAudience("(SELECT max(h.opened_at) FROM user_incident h WHERE h.soft = 0 AND h.resolved_at = 0)") + `
  LIMIT ?5 ON CONFLICT DO NOTHING`,
 		`INSERT INTO user_notice (id,user_id,kind,dedupe,params_json,loud,channels,created_at,due_at,approval,incident_id)
- SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id, CASE i.soft WHEN 1 THEN '{"soft":1}' ELSE '{}' END, CASE i.soft WHEN 1 THEN 0 ELSE ?3 END, CASE WHEN ?14 <> 0 AND EXISTS (SELECT 1 FROM user_telegram_chat t WHERE t.user_id = i.user_id) THEN 1 ELSE 0 END | CASE WHEN ?13 <> 0 AND EXISTS (SELECT 1 FROM device d WHERE d.user_id = i.user_id AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify = 'on') THEN 2 ELSE 0 END, ?1, ?1, ?4, i.id FROM user_incident i WHERE i.resolved_at = 0 AND i.notice_id IS NULL AND ((?14 <> 0 AND EXISTS (SELECT 1 FROM user_telegram_chat t WHERE t.user_id = i.user_id)) OR (?13 <> 0 AND EXISTS (SELECT 1 FROM device d WHERE d.user_id = i.user_id AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify = 'on'))) AND NOT EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || i.id) LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
+ SELECT 'unn_' || lower(hex(randomblob(16))), i.user_id, ?2, 'incident_all_down:' || i.id, CASE i.soft WHEN 1 THEN '{"soft":1}' ELSE '{}' END, CASE i.soft WHEN 1 THEN 0 ELSE ?3 END, CASE WHEN ?14 <> 0 AND EXISTS (SELECT 1 FROM user_telegram_chat t WHERE t.user_id = i.user_id) THEN 1 ELSE 0 END | CASE WHEN ?13 <> 0 AND EXISTS (SELECT 1 FROM device d INDEXED BY device_app_notify WHERE d.user_id = i.user_id AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify = 'on') THEN 2 ELSE 0 END, ?1, ?1, ?4, i.id FROM user_incident i WHERE i.resolved_at = 0 AND i.notice_id IS NULL AND ((?14 <> 0 AND EXISTS (SELECT 1 FROM user_telegram_chat t WHERE t.user_id = i.user_id)) OR (?13 <> 0 AND EXISTS (SELECT 1 FROM device d INDEXED BY device_app_notify WHERE d.user_id = i.user_id AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify = 'on'))) AND NOT EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || i.id) LIMIT ?5 ON CONFLICT(dedupe) DO NOTHING`,
 		`UPDATE user_incident SET notice_id = (SELECT n.id FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id) WHERE resolved_at = 0 AND notice_id IS NULL AND EXISTS (SELECT 1 FROM user_notice n WHERE n.dedupe = 'incident_all_down:' || user_incident.id)`,
 		// The edit row: only for an incident that closed by a recovery, whose original was sent, and whose nodes have not fallen
 		// again (a new episode of an alert of them began after it closed).
