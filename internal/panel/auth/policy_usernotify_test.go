@@ -11,6 +11,7 @@ import (
 // be the generated names.
 func TestUserNotifyPolicyLiteralsAreTheGeneratedNames(t *testing.T) {
 	for literal, generated := range map[string]string{
+		UserNotifyTestBotProcedure:      usernotifyv1connect.UserNotifyServiceTestUserBotProcedure,
 		UserNotifyGetBotProcedure:       usernotifyv1connect.UserNotifyServiceGetUserBotProcedure,
 		UserNotifySetBotProcedure:       usernotifyv1connect.UserNotifyServiceSetUserBotProcedure,
 		UserNotifyClearBotProcedure:     usernotifyv1connect.UserNotifyServiceClearUserBotProcedure,
@@ -46,6 +47,7 @@ func TestUserNotifyServicePolicy(t *testing.T) {
 		stepUp                bool
 		token                 int // TokenAccess*, 0 = closed to tokens
 	}{
+		{"TestUserBot", UserNotifyTestBotProcedure, true, false, false, false, 0},
 		{"GetUserBot", UserNotifyGetBotProcedure, true, true, true, false, 0},
 		{"SetUserBot", UserNotifySetBotProcedure, true, false, false, true, 0},
 		{"ClearUserBot", UserNotifyClearBotProcedure, true, false, false, true, 0},

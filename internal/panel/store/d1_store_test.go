@@ -2836,3 +2836,5 @@ func TestD1RelayTargetChange(t *testing.T) { relayTargetChangeProof(t, openD1Sto
 
 func TestD1InboundTraffic(t *testing.T) { inboundTrafficProof(t, openD1Store(t)) }
 func TestD1InboundKey(t *testing.T)     { inboundKeyProof(t, openD1Store(t)) }
+
+func TestD1UserNoticeWeekCounts(t *testing.T) { userNoticeWeekProof(t, openD1Store(t)) }

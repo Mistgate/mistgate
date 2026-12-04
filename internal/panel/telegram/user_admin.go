@@ -28,6 +28,8 @@ type UserBotStatus struct {
 	Username     string
 	State        string // "", "ok", "unauthorized", "unreachable", "conflict" or "same_as_owner"
 	LastSent     time.Time
+	LastOK       time.Time
+	Week         store.UserNoticeCounts
 	People       int // people with at least one chat
 	Chats        int
 	ChatLimit    int // of everybody
@@ -53,6 +55,11 @@ type UserChats struct {
 func (s *Service) userBotStatus(ctx context.Context) (UserBotStatus, error) {
 	global, _ := s.userChatLimits(ctx, "")
 	out := UserBotStatus{ChatLimit: global, DefaultLimit: store.DefaultUserTelegramChatLimit}
+	counts, err := s.st.UserNoticeWeekCounts(ctx, s.now())
+	if err != nil {
+		return out, err
+	}
+	out.Week = counts
 	b, err := s.st.UserTelegramBot(ctx)
 	if errors.Is(err, store.ErrNotFound) {
 		return out, nil
@@ -61,6 +68,7 @@ func (s *Service) userBotStatus(ctx context.Context) (UserBotStatus, error) {
 		return out, err
 	}
 	out.Configured, out.Username, out.State = true, b.Username, userBotOK
+	out.LastOK = b.LastOK
 	switch {
 	case s.userBotIsOwners(ctx, b.BotID):
 		out.State = userBotSameAsOwner
@@ -327,6 +335,74 @@ func (s *Service) SetUserChatLimit(ctx context.Context, user string, n int) erro
 	return nil
 }
 
+// TestUserBot sends the test to the owner's admin-linked chat using the people's bot.
+func (s *Service) TestUserBot(ctx context.Context) error {
+	a, err := owner(ctx)
+	if err != nil {
+		return err
+	}
+	link, err := s.st.TelegramLink(ctx, a.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(connect.CodeFailedPrecondition, "owner_chat_not_linked")
+	}
+	if err != nil {
+		return errInternal
+	}
+	b, err := s.st.UserTelegramBot(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return fail(connect.CodeFailedPrecondition, "user_bot_not_configured")
+	}
+	if err != nil {
+		return errInternal
+	}
+	tok, ok := s.userToken(b)
+	if !ok {
+		return errInternal
+	}
+	s.mu.Lock()
+	key := "user_bot:" + a.ID
+	last, exists := s.lastTest[key]
+	tooSoon := exists && s.now().Sub(last) < s.cfg.UserBotTestEvery
+	if !tooSoon {
+		s.lastTest[key] = s.now()
+	}
+	s.mu.Unlock()
+	if tooSoon {
+		return fail(connect.CodeResourceExhausted, "telegram_test_too_soon")
+	}
+	lang, _ := s.panel(ctx)
+	sctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := s.uapi.sendMessage(sctx, tok, link.ChatID, userTest.in(string(lang))); err != nil {
+		// 403 or "chat not found": the owner never pressed Start in the people's bot. Their own chat only; no person's chat is touched.
+		var ae *apiError
+		if errors.As(err, &ae) && ae.chatGone() {
+			return fail(connect.CodeFailedPrecondition, "telegram_not_started")
+		}
+		if errCode(err) == "unauthorized" {
+			_, _ = s.st.SetUserTelegramBotSendState(ctx, "unauthorized", time.Time{})
+			return fail(connect.CodeFailedPrecondition, "telegram_unauthorized")
+		}
+		return fail(connect.CodeUnavailable, "telegram_unreachable")
+	}
+	_, _ = s.st.SetUserTelegramBotSendState(ctx, "", s.now())
+	return nil
+}
+
+// unlinkBlocked forgets a chat that cannot be written to and records it as by:"blocked" (the card's weekly count) only when this
+// call actually removed the chat. The audit carries the person's id, never the chat id or any text.
+func (s *Service) unlinkBlocked(ctx context.Context, mac []byte) {
+	c, rerr := s.st.UserTelegramChatByMAC(ctx, mac) // a failed read must not keep a dead chat linked
+	removed, err := s.st.UnlinkUserTelegramChatByMAC(ctx, mac)
+	if err != nil {
+		s.log.Warn("telegram: unlink people's chat", "code", "user_telegram_unlink_failed", "err", err)
+		return
+	}
+	if removed && rerr == nil {
+		s.auditAs(ctx, "user:"+c.UserID, "user_telegram_unlink", map[string]any{"user_id": c.UserID, "by": "blocked"}, store.AuditBot)
+	}
+}
+
 // TestUserChat sends the fixed test message to one chat of a person at once, outside the outbox, in the language of the chat. It
 // answers nil when Telegram took it. A chat that blocked the bot is forgotten, and the answer says so ("telegram_blocked"); a
 // refused token is "telegram_unauthorized" and shows on the card of the bot; any other failure is "telegram_unreachable".
@@ -382,9 +458,7 @@ func (s *Service) TestUserChat(ctx context.Context, user, chat string) error {
 		var ae *apiError
 		switch {
 		case errors.As(err, &ae) && ae.chatGone():
-			if _, err := s.st.UnlinkUserTelegramChatByMAC(ctx, c.ChatMAC); err != nil {
-				s.log.Warn("telegram: unlink people's chat", "code", "user_telegram_unlink_failed", "err", err)
-			}
+			s.unlinkBlocked(ctx, c.ChatMAC)
 			s.auditCtx(ctx, a, "user_telegram_test", map[string]any{"user_id": user, "result": "blocked"})
 			return fail(connect.CodeFailedPrecondition, "telegram_blocked")
 		case errCode(err) == "unauthorized":

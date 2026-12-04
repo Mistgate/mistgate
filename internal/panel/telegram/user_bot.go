@@ -327,9 +327,7 @@ func (s *Service) userReply(ctx context.Context, tok vault.Redacted, chat int64,
 	}
 	var ae *apiError
 	if errors.As(err, &ae) && ae.chatGone() && mac != nil {
-		if _, err := s.st.UnlinkUserTelegramChatByMAC(ctx, mac); err != nil {
-			s.log.Warn("telegram: unlink people's chat", "code", "user_telegram_unlink_failed", "err", err)
-		}
+		s.unlinkBlocked(ctx, mac)
 		return
 	}
 	s.log.Warn("telegram: people's reply", "code", errCode(err))

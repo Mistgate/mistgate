@@ -83,6 +83,9 @@ type Config struct {
 	RetryMax    int           // sends tried before a message is dropped; default 6
 	WatchEvery  time.Duration // release / agent check period; default 5 min
 	WatchFirst  time.Duration // first check after Run starts; default 1 min
+	// UserBotTestEvery is the minimum interval between the owner's tests of the people's bot; default 10 s. It stays a Go default,
+	// not a setting: it only keeps a double click from sending two messages.
+	UserBotTestEvery time.Duration
 
 	// Wait replaces the timers in tests: it waits d, or until ctx ends (false) or wake fires (wake is nil where a bot
 	// change must not cut the wait short).
@@ -168,6 +171,9 @@ func New(cfg Config) (*Service, error) {
 		if *p <= 0 {
 			*p = d
 		}
+	}
+	if cfg.UserBotTestEvery <= 0 {
+		cfg.UserBotTestEvery = 10 * time.Second
 	}
 	if cfg.PollTimeout <= 0 {
 		cfg.PollTimeout = 30
