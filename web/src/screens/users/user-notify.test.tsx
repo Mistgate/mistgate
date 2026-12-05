@@ -1,10 +1,12 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { langs, setLang } from "@/i18n";
+import { userNotify } from "@/lib/api";
+import { personChatsQuery, personOffQuery, type PersonChats } from "@/lib/usernotify";
 import { cacheOf, sceneDetail } from "../dev-kit-user";
 import { notifyDemoOf } from "../dev-kit-user-notify";
 import { UserDetail } from "./user-detail";
@@ -38,11 +40,12 @@ afterEach(() => {
   setLang("en");
 });
 
-async function draw(nt: string, role = Role.OWNER) {
+async function draw(nt: string, role = Role.OWNER, prep?: (qc: QueryClient) => void) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   const qc = cacheOf({ state: "ok", tab: "notify", role, ui: "", nt });
+  prep?.(qc);
   await act(async () =>
     root!.render(
       <QueryClientProvider client={qc}>
@@ -52,8 +55,16 @@ async function draw(nt: string, role = Role.OWNER) {
       </QueryClientProvider>,
     ),
   );
-  for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  await settle();
+  return qc;
 }
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+};
+const click = async (el: Element | null | undefined) => {
+  await act(async () => (el as HTMLElement).click());
+  await settle();
+};
 const text = () => document.body.textContent ?? "";
 const buttons = () => [...host!.querySelectorAll("button")].map((b) => b.textContent?.trim());
 const chips = () => [...host!.querySelectorAll(".nt-och")].map((c) => c.textContent);
@@ -198,5 +209,54 @@ describe("the person's tab Notifications", () => {
     const row = (result: string, appTaken: number) => ({ notice: { id: "n", userId: "u", kind: "incident_all_down", createdUnix: 1, doneUnix: 2, result, approval: "", channels: 2, loud: false, telegramSent: 0, appTaken, attempts: 0 }, text: "", nodes: [], restoredUnix: 0, wantedChannels: 2 });
     expect(outcomeOf(row("dropped", 2), t, fmt, 3)).toEqual({ tone: "", chips: [{ tone: "ok", text: "App: 2 devices of 3 took it" }] });
     expect(outcomeOf(row("dropped", 0), t, fmt, 3)).toEqual({ tone: "", chips: [{ tone: "mut", text: "App: no device has taken it yet" }] });
+  });
+
+  it("the code of a link is kept only for the server's own pending link, and nowhere else", async () => {
+    const CHATS = personChatsQuery("usr_alice").queryKey;
+    const pending = async (qc: QueryClient, unix: number) => {
+      act(() => void qc.setQueryData<PersonChats>(CHATS, (c) => c && { ...c, pendingExpiresUnix: unix }));
+      await settle();
+    };
+    // made here: the code shows, and the mutation no longer holds it
+    let qc = await draw("u1");
+    await click([...host!.querySelectorAll("button")].find((b) => b.textContent === "Create a link for alice"));
+    expect(host!.querySelector(".nt-url code")?.textContent).toContain("t.me/example_people_bot?start=");
+    expect(qc.getMutationCache().getAll().some((m) => JSON.stringify(m.state.data ?? null).includes("start="))).toBe(false);
+    // another admin made a new link: this tab's old code is gone for good, even when the old expiry comes back
+    const mine = qc.getQueryData<PersonChats>(CHATS)!.pendingExpiresUnix;
+    await pending(qc, mine + 7);
+    expect(host!.querySelector(".nt-url")).toBeNull();
+    expect(text()).toContain("A link was created and is valid until");
+    await pending(qc, mine);
+    expect(host!.querySelector(".nt-url")).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    // the person opened it (or it was withdrawn): the server says nothing is pending, the code is dropped
+    qc = await draw("u2");
+    expect(host!.querySelector(".nt-url")).not.toBeNull();
+    await pending(qc, 0);
+    expect(host!.querySelector(".nt-url")).toBeNull();
+    expect(text()).toContain("Create a link for alice");
+  });
+
+  it("what is off for alice changes only once it is read, and a save keeps what was off", async () => {
+    const OFF = personOffQuery("usr_alice").queryKey;
+    await draw("u3", Role.OWNER, (qc) => {
+      qc.removeQueries({ queryKey: OFF });
+      (userNotify as unknown as Record<string, unknown>).getUserNoticeOverrides = () => new Promise(() => {}); // a slow read
+    });
+    expect(text()).toContain("Loading");
+    expect(buttons()).not.toContain("Add");
+    expect(host!.querySelector(".nt-ov .up-tag button")).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    document.body.innerHTML = "";
+
+    await draw("u3.add");
+    const save = vi.fn(async ({ kinds }: { kinds: string[] }) => ({ off: kinds, storedJson: "" }));
+    (userNotify as unknown as Record<string, unknown>).setUserNoticeOff = save;
+    await click([...document.body.querySelectorAll(".nt-kl > div")].find((r) => r.textContent?.includes("Term ends soon")));
+    await click([...document.body.querySelectorAll("button")].find((b) => b.textContent === "Turn off"));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ userId: "usr_alice", kinds: ["expiry_soon", "torrent"] }));
   });
 });

@@ -125,10 +125,15 @@ function TelegramCard({ user, q, owner, canLink, demo }: { user: UserN; q: { dat
   const t = useTx();
   const fmt = useFmt();
   const act = usePersonNotifyActions(user.id);
-  const [link, setLink] = useState<PersonLink | null>(demo.link ?? null);
+  const [link, setLink] = useState<(PersonLink & { seen?: boolean }) | null>(demo.link ?? null);
   const [asking, setAsking] = useState<string | null>(demo.dialog === "unlink" ? (q.data?.chats[0]?.id ?? null) : null);
   const c = q.data;
   const name = user.name;
+  // The code lives in this card alone, and only for the server's own pending link (the same expiry). Once the list has shown that link
+  // (it may lag the answer by a render), any other answer drops the code for good: used, withdrawn, run out or another admin's new link.
+  const ours = !!link && !!c && c.pendingExpiresUnix === link.expiresUnix;
+  if (link && ours && !link.seen) setLink({ ...link, seen: true });
+  if (link?.seen && c && !ours) setLink(null);
 
   if (!c) {
     return (
@@ -156,10 +161,17 @@ function TelegramCard({ user, q, owner, canLink, demo }: { user: UserN; q: { dat
 
   const n = c.chats.length;
   const limit = c.chatLimit;
-  // the code was used, withdrawn or ran out on the server (which then says no pending link): the link in memory is gone with it
-  const shown = c.pendingExpiresUnix > 0 ? link : null;
+  const shown = ours ? link : null;
   const waiting = shown ? "live" : c.pendingExpiresUnix > 0 ? "made" : null;
-  const begin = () => act.beginLink.mutate(undefined, { onSuccess: (l) => setLink(l) });
+  // the answer is taken out of the mutation at once, so the code is kept nowhere else; a failure is told by the toast
+  const begin = () =>
+    act.beginLink.mutateAsync().then(
+      (l) => {
+        setLink(l);
+        act.beginLink.reset();
+      },
+      () => {},
+    );
   const cancel = () => act.cancelLink.mutate(undefined, { onSuccess: () => setLink(null) });
   const busy = act.beginLink.isPending || act.cancelLink.isPending;
   const pill = n > 0 ? <Pill tone="ok">{t("un.tg.count", { n, limit })}</Pill> : waiting ? <Pill tone="warn">{t("un.tg.waiting")}</Pill> : <Pill>{t("un.tg.off")}</Pill>;
@@ -506,7 +518,9 @@ function Overrides({ user, chats, owner, demo }: { user: UserN; chats?: PersonCh
   const t = useTx();
   const name = user.name;
   const act = usePersonNotifyActions(user.id);
-  const off = useQuery(personOffQuery(user.id)).data?.off ?? [];
+  // until the list is read, nothing changes it: a save sends the whole list, and an unread one would wipe what is off
+  const offQ = useQuery(personOffQuery(user.id));
+  const off = offQ.data?.off;
   const global = useQuery({ ...peopleBotQuery, refetchInterval: false }).data?.chatLimit ?? chats?.chatLimit ?? 3;
   const [dialog, setDialog] = useState<"limit" | "add" | null>(demo.dialog === "limit" || demo.dialog === "add" ? demo.dialog : null);
   const own = chats?.chatLimitOverride ?? 0;
@@ -530,12 +544,14 @@ function Overrides({ user, chats, owner, demo }: { user: UserN; chats?: PersonCh
         <div>
           <b>{t("un.ov.off", { name })}</b>
           <span className="nt-chips">
-            {off.length === 0 && <span className="text-muted">{t("un.ov.offNone")}</span>}
-            {off.map((k) => (
+            {offQ.isError && <QueryError error={offQ.error} onRetry={() => void offQ.refetch()} compact />}
+            {!off && !offQ.isError && <span className="text-muted">{t("common.loading")}</span>}
+            {off?.length === 0 && <span className="text-muted">{t("un.ov.offNone")}</span>}
+            {off?.map((k) => (
               <span key={k} className="up-tag" data-kind={k}>
                 {kindTitle(t, k)}
                 {owner && (
-                  <button type="button" aria-label={t("un.ov.back")} title={t("un.ov.back")} disabled={act.setOff.isPending} onClick={() => act.setOff.mutate(off.filter((x) => x !== k))}>
+                  <button type="button" aria-label={t("un.ov.back")} title={t("un.ov.back")} disabled={act.setOff.isPending || !offQ.isSuccess} onClick={() => act.setOff.mutate(off!.filter((x) => x !== k))}>
                     ×
                   </button>
                 )}
@@ -543,15 +559,15 @@ function Overrides({ user, chats, owner, demo }: { user: UserN; chats?: PersonCh
             ))}
           </span>
         </div>
-        {owner && off.length < KINDS.length && (
-          <button type="button" className="nt-lk" onClick={() => setDialog("add")}>
+        {owner && off && off.length < KINDS.length && (
+          <button type="button" className="nt-lk" disabled={!offQ.isSuccess} onClick={() => setDialog("add")}>
             {t("un.ov.add")}
           </button>
         )}
       </div>
       <p className="nt-chn">{t("un.ov.note")}</p>
       {dialog === "limit" && <LimitDialog name={name} value={own || global} own={own} global={global} onClose={() => setDialog(null)} onSave={(n) => act.setLimit.mutateAsync(n)} />}
-      {dialog === "add" && <AddOffDialog name={name} off={off} onClose={() => setDialog(null)} onSave={(kinds) => act.setOff.mutateAsync(kinds)} />}
+      {dialog === "add" && off && <AddOffDialog name={name} off={off} onClose={() => setDialog(null)} onSave={(picked) => act.setOff.mutateAsync(KINDS.filter((k) => off.includes(k) || picked.includes(k)))} />}
     </section>
   );
 }
@@ -614,7 +630,7 @@ function LimitDialog({ name, value, own, global, onClose, onSave }: { name: stri
   );
 }
 
-/** "Add": the kinds not yet off for this person, to tick and switch off for them alone. */
+/** "Add": the kinds not yet off for this person, to tick and switch off for them alone; onSave gets the ticked ones. */
 function AddOffDialog({ name, off, onClose, onSave }: { name: string; off: string[]; onClose: () => void; onSave: (kinds: string[]) => Promise<unknown> }) {
   const t = useTx();
   const [picked, setPicked] = useState<string[]>([]);
@@ -623,8 +639,7 @@ function AddOffDialog({ name, off, onClose, onSave }: { name: string; off: strin
   const save = async () => {
     setBusy(true);
     try {
-      // the person's list in the order of the table
-      await onSave(KINDS.filter((k) => off.includes(k) || picked.includes(k)));
+      await onSave(picked);
       onClose();
     } catch {
       // the toast says why; the window stays
