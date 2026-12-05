@@ -25,17 +25,18 @@ import { AccessTab } from "./user-access";
 import { G, GroupTag, P } from "./user-bits";
 import { DevicesPanel } from "./user-devices";
 import { LogsTab } from "./user-logs";
+import { UserNotifyTab, type UserNotifyDemo } from "./user-notify";
 import { OverviewTab } from "./user-overview";
 import { DeleteModal, ResetTrafficModal, SettingsTab } from "./user-settings";
 import { users } from "@/lib/api";
 import "./user.css";
 
-export const userTabs = ["overview", "devices", "access", "logs", "settings"] as const;
+export const userTabs = ["overview", "devices", "access", "logs", "notify", "settings"] as const;
 export type UserTab = (typeof userTabs)[number];
 
 /**
  * The page of one person (the board's PnUser): the head (avatar, name and state, group, term, places, online, the two quick actions), a
- * banner when something stops them, and five tabs: Overview, Devices, Access and limits, Logs, Settings. The tab is in the address
+ * banner when something stops them, and six tabs: Overview, Devices, Access and limits, Logs, Notifications, Settings. The tab is in the address
  * (`?tab=devices`; the Overview has none); the old `#client-logs` and `?add=device` still lead where they led.
  */
 export function UserScreen() {
@@ -133,7 +134,7 @@ function bannerOf(data: DetailN, t: Tx, now: number, tracked: boolean, a: { acti
  * One person's page on data it is given. `scene` (the dev kit) fixes the tab in the page's own state, so a scene's address names it and
  * a click on a tab does not leave the scene.
  */
-export function UserDetail({ data, scene, onDeleted }: { data: DetailN; scene?: { tab: UserTab }; onDeleted?: () => void }) {
+export function UserDetail({ data, scene, onDeleted }: { data: DetailN; scene?: { tab: UserTab; notify?: UserNotifyDemo }; onDeleted?: () => void }) {
   const user = data.user!;
   const t = useTx();
   const navigate = useNavigate();
@@ -230,6 +231,7 @@ export function UserDetail({ data, scene, onDeleted }: { data: DetailN; scene?: 
     },
     { value: "access", label: t("up.tab.access"), content: body(<AccessTab data={data} actions={actions} />) },
     { value: "logs", label: t("up.tab.logs"), content: body(<LogsTab user={user} devices={data.devices} />) },
+    { value: "notify", label: t("up.tab.notify"), content: body(<UserNotifyTab user={user} devices={data.devices} demo={scene?.notify} />) },
     { value: "settings", label: t("up.tab.settings"), content: body(<SettingsTab user={user} actions={actions} onAskReset={() => setResetOpen(true)} onAskDelete={() => setDeleteOpen(true)} />) },
   ];
 

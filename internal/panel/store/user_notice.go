@@ -454,7 +454,7 @@ func userNoticeRowsSQL(history bool, user string, notDelivered bool, beforeCreat
 		args = append(args, user)
 	}
 	if notDelivered {
-		q += ` AND n.result IN ` + userNoticeUndelivered
+		q += ` AND n.result IN ` + userNoticeUndelivered + ` AND (n.channels & 1) <> 0` // an app-only row is never «not delivered»
 	}
 	if beforeCreated > 0 {
 		q += ` AND (n.created_at < ? OR (n.created_at = ? AND n.id < ?))`
@@ -488,7 +488,7 @@ func (s *Store) userNoticeRows(ctx context.Context, history bool, user string, n
 const userNoticeUndelivered = `('dropped', 'unlinked')`
 
 // INDEXED BY: without statistics the planner prefers the person's whole journal (user_notice_user) for a count, whose plan is the same size.
-const userNoticeNotDeliveredSQL = `SELECT COUNT(*) FROM user_notice INDEXED BY user_notice_undelivered WHERE user_id = ? AND result IN ` + userNoticeUndelivered
+const userNoticeNotDeliveredSQL = `SELECT COUNT(*) FROM user_notice INDEXED BY user_notice_undelivered WHERE user_id = ? AND result IN ` + userNoticeUndelivered + ` AND (channels & 1) <> 0`
 
 // UserNoticeNotDeliveredCount is how many notices of one person were given up or found no chat, by user_notice_user; the retention
 // of the journal bounds it.

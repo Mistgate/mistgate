@@ -5,15 +5,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
-import { cacheOf, changeDemoOf, detailOf, frames } from "./dev-kit-user";
+import { cacheOf, changeDemoOf, frames, sceneDetail } from "./dev-kit-user";
 import { changeDemo } from "./users/group-membership";
-import { GoneCard } from "./users/user-detail";
-import { userTabs, UserDetail, type UserTab } from "./users/user-detail";
+import { GoneCard, userTabs, UserDetail, type UserTab } from "./users/user-detail";
 
 // The scenes of /dev-kit?only=pn-user draw the real page on made-up data: every state a frame names must draw, in every language and
 // for every role, and each tab shows its own cards.
 
-vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, users: {} }));
+vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, users: {}, userNotify: {} }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, className }: { children?: ReactNode; className?: string }) => <a className={className}>{children}</a>,
   useBlocker: () => ({ status: "idle" }),
@@ -40,11 +39,11 @@ const sceneOf = (f: (typeof frames)[number]) => {
   const q = new URLSearchParams(f.params ?? "");
   const tab = (userTabs.includes(q.get("tab") as UserTab) ? q.get("tab") : "overview") as UserTab;
   const role = q.get("role") === "helper" ? Role.HELPER : q.get("role") === "readonly" ? Role.READONLY : Role.OWNER;
-  return { state: f.state, tab, role, ui: q.get("ui") ?? "" };
+  return { state: f.state, tab, role, ui: q.get("ui") ?? "", nt: q.get("nt") ?? "" };
 };
-const marker: Record<UserTab, string> = { overview: ".up-tr", devices: ".up-sum", access: ".up-lim", logs: "#client-logs", settings: ".up-dz" };
+const marker: Record<UserTab, string> = { overview: ".up-tr", devices: ".up-sum", access: ".up-lim", logs: "#client-logs", notify: ".nt-tab", settings: ".up-dz" };
 
-async function draw(scene: ReturnType<typeof sceneOf>) {
+async function draw(scene: Omit<ReturnType<typeof sceneOf>, "nt"> & { nt?: string }) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -54,7 +53,7 @@ async function draw(scene: ReturnType<typeof sceneOf>) {
     root!.render(
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <UserDetail data={detailOf(scene.state)} scene={{ tab: scene.tab }} />
+          <UserDetail data={sceneDetail(scene.state, scene.nt)} scene={{ tab: scene.tab }} />
         </ToastProvider>
       </QueryClientProvider>,
     ),
@@ -69,7 +68,7 @@ describe("the scenes of the person's page", () => {
     expect(host!.querySelector("h1")?.textContent).toBe("alice");
     expect(host!.textContent).not.toContain("undefined");
     expect(host!.querySelector(marker[scene.tab])).not.toBeNull();
-    expect(host!.querySelectorAll("[role=tab]")).toHaveLength(5);
+    expect(host!.querySelectorAll("[role=tab]")).toHaveLength(6);
   });
 
   it("draws the page password in each of its states: with a password, removed, and off for the whole instance", async () => {

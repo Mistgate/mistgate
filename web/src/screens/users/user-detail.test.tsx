@@ -953,7 +953,7 @@ describe("the tabs and the head of the page", () => {
 
   it("has five tabs, the Devices one with the places taken, and puts the chosen one in the address (the Overview has none)", async () => {
     await mount();
-    expect(tabs()).toEqual(["Overview", "Devices2", "Access and limits", "Logs", "Settings"]);
+    expect(tabs()).toEqual(["Overview", "Devices2", "Access and limits", "Logs", "Notifications", "Settings"]);
     expect(document.querySelector("[role=tab][aria-selected=true]")?.textContent).toBe("Overview");
     await click([...document.querySelectorAll("[role=tab]")].find((t) => t.textContent === "Logs"));
     expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ to: "/users/$id", params: { id: "usr_1" }, search: { tab: "logs" }, replace: true }));

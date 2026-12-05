@@ -167,7 +167,7 @@ const group = createRoute({
 });
 // "?add=device" opens "Add device" (the link window sends the owner here when self-service is off); "?tab=" is the tab of the page
 // (the Overview has none), and "#client-logs" lands on the Logs tab.
-const userTabs = ["devices", "access", "logs", "settings"] as const;
+const userTabs = ["devices", "access", "logs", "notify", "settings"] as const;
 const user = createRoute({
   getParentRoute: () => app,
   path: "/users/$id",
