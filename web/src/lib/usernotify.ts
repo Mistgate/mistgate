@@ -1,8 +1,19 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
 import { useToast } from "@/components/ui/toast";
-import type { UserBot, UserDraftSettings, UserIncidentSettings, UserNoticeKind, UserNoticeSettings, UserNoticeValues } from "@/gen/mistgate/usernotify/v1/usernotify_pb";
+import type {
+  ListUserNoticeHistoryResponse,
+  ListUserTelegramChatsResponse,
+  UserBot,
+  UserDraftSettings,
+  UserIncidentSettings,
+  UserNoticeHistoryItem,
+  UserNoticeKind,
+  UserNoticeOverrides,
+  UserNoticeSettings,
+  UserNoticeValues,
+} from "@/gen/mistgate/usernotify/v1/usernotify_pb";
 import { useT, type T } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { userNotify } from "./api";
@@ -58,6 +69,9 @@ const codes = [
   "plan_stale",
   "own_invalid",
   "limit_out_of_range",
+  "telegram_blocked",
+  "user_chat_limit",
+  "chat_not_found",
 ] as const;
 
 /** The server's code of a failed call ("" for anything else). */
@@ -70,15 +84,22 @@ export function peopleNotifyErrorText(e: unknown, t: T): string {
   return errorText(e, t);
 }
 
+/** A refusal as a toast in the words of this service; a step-up the admin cancelled says nothing. */
+function useFail() {
+  const t = useT();
+  const toast = useToast();
+  return (e: unknown) => {
+    if (!isStepUpCancelled(e)) toast.error(peopleNotifyErrorText(e, t));
+  };
+}
+
 export function usePeopleNotifyActions() {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const guard = useStepUp();
   const refreshBot = () => qc.invalidateQueries({ queryKey: peopleBotQuery.queryKey });
-  const fail = (e: unknown) => {
-    if (!isStepUpCancelled(e)) toast.error(peopleNotifyErrorText(e, t));
-  };
+  const fail = useFail();
 
   // The token form says what went wrong under the field itself: no toast here. The variables are the token: with gcTime 0 the form's
   // reset when the call settles drops the finished mutation, and the token with it, from the mutation cache at once.
@@ -182,4 +203,97 @@ export function usePeopleNotifyActions() {
     },
   });
   return { setBot, clearBot, testBot, setKind, resetKinds, setIncidents, setDrafts, setJournal, setLimit };
+}
+
+// One person's tab "Notifications" (users/user-notify.tsx): the chats and the pending link, the kinds off for them alone, their history.
+
+export type PersonChats = Plain<ListUserTelegramChatsResponse>;
+export type PersonOff = Plain<UserNoticeOverrides>;
+export type HistoryItem = Plain<UserNoticeHistoryItem>;
+export type HistoryPage = Plain<ListUserNoticeHistoryResponse>;
+export type HistoryFilter = "" | "not_delivered";
+/** A link handed out: it lives only here, in memory, because the panel keeps only a hash of its code. */
+export type PersonLink = { deepLink: string; expiresUnix: number };
+
+export const personChatsQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["usernotify", "person", userId, "chats"],
+    queryFn: async ({ signal }) => plain(await userNotify.listUserTelegramChats({ userId }, { signal })),
+  });
+
+export const personOffQuery = (userId: string) =>
+  queryOptions({
+    queryKey: ["usernotify", "person", userId, "off"],
+    queryFn: async ({ signal }) => plain(await userNotify.getUserNoticeOverrides({ userId }, { signal })),
+  });
+
+export const personHistoryQuery = (userId: string, filter: HistoryFilter, lang: string) =>
+  infiniteQueryOptions({
+    queryKey: ["usernotify", "person", userId, "history", filter, lang],
+    queryFn: async ({ pageParam, signal }) => plain(await userNotify.listUserNoticeHistory({ userId, filter, lang, cursor: pageParam, limit: 30 }, { signal })),
+    initialPageParam: "",
+    getNextPageParam: (p: HistoryPage) => p.nextCursor || undefined,
+  });
+
+export function usePersonNotifyActions(userId: string) {
+  const t = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const fail = useFail();
+  const CHATS = personChatsQuery(userId).queryKey;
+  const refresh = () => qc.invalidateQueries({ queryKey: CHATS });
+  const pending = (unix: number) => qc.setQueryData<PersonChats>(CHATS, (c) => c && { ...c, pendingExpiresUnix: unix });
+
+  // The answer holds the code: with gcTime 0 the finished mutation, and the link with it, leaves the mutation cache at once. The caller
+  // keeps the link in its own state for as long as it shows it.
+  const beginLink = useMutation({
+    mutationFn: async (): Promise<PersonLink> => {
+      const l = plain(await userNotify.beginUserTelegramLink({ userId }));
+      return { deepLink: l.deepLink, expiresUnix: l.expiresUnix };
+    },
+    gcTime: 0,
+    onSuccess: (l) => pending(l.expiresUnix),
+    onError: fail,
+  });
+  const cancelLink = useMutation({
+    mutationFn: async () => {
+      await userNotify.cancelUserTelegramLink({ userId });
+    },
+    onSuccess: () => pending(0),
+    onError: fail,
+    onSettled: refresh,
+  });
+  const unlink = useMutation({
+    mutationFn: async (chatId: string) => {
+      await userNotify.unlinkUserTelegramChat({ userId, chatId });
+    },
+    onSuccess: () => toast(t("un.tg.unlinked")),
+    onError: fail,
+    onSettled: refresh,
+  });
+  // a chat that blocked the bot is forgotten by the test itself: the list is read again
+  const testChat = useMutation({
+    mutationFn: async (chatId: string) => {
+      await userNotify.testUserTelegramChat({ userId, chatId });
+    },
+    onSuccess: () => toast(t("un.tg.tested")),
+    onError: (e) => {
+      fail(e);
+      if (errorCodeOf(e) === "telegram_blocked") void refresh();
+    },
+  });
+  const setLimit = useMutation({
+    mutationFn: async (limit: number) => {
+      await userNotify.setUserTelegramChatLimit({ userId, limit });
+    },
+    onSuccess: () => toast(t("un.saved")),
+    onError: fail,
+    onSettled: refresh,
+  });
+  const setOff = useMutation({
+    mutationFn: async (kinds: string[]) => plain(await userNotify.setUserNoticeOff({ userId, kinds })),
+    onSuccess: (o) => qc.setQueryData(personOffQuery(userId).queryKey, o),
+    onError: fail,
+  });
+  return { beginLink, cancelLink, unlink, testChat, setLimit, setOff };
 }

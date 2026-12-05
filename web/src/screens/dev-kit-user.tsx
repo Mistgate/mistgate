@@ -22,6 +22,7 @@ import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { dnsPresetsQuery, settingsQuery } from "@/screens/subscriptions/queries";
 import { seeded } from "./dev-kit-nodes";
+import { notifyDemoOf, seedNotify, withAppStates } from "./dev-kit-user-notify";
 import { Shot } from "./dev-kit-redesign";
 import { ShellLayout } from "./shell";
 import type { DetailN } from "./users/model";
@@ -30,7 +31,7 @@ import { GoneCard, UserDetail, userTabs, type UserTab } from "./users/user-detai
 
 // Development only. /dev-kit?only=pn-user: the person's page of the redesign in every state of the board, each in a frame of its own width (an
 // iframe, so the window's breakpoints answer to the frame); each frame is a page of its own, for the screenshot script and for the side-by-side:
-//   /dev-kit?only=user-page&state=<state>[&tab=overview|devices|access|logs|settings][&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1][&ui=<what is open>]
+//   /dev-kit?only=user-page&state=<state>[&tab=overview|devices|access|logs|notify|settings][&nt=<the scene of Notifications, dev-kit-user-notify.ts>][&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1][&ui=<what is open>]
 // state: ok (alice: active, 38 GB of 100) | over (the quota is used up) | exp (the term ended) | off (disabled) | new (never connected) | full (every place
 //   is taken) | groups (ten groups) | tt-off | tt-none | tt-nol (a key and no link) | tt-paused (a key on hold) | track (over the limit, only counted) |
 //   pw-removed (alice's page password was removed) | pw-off (the instance asks for no page password) | alert (an open alert about alice) | logs (devices of the Mistgate app and what came of their logs) | gone (the person was just deleted)
@@ -127,7 +128,10 @@ const row = (over: object) => ({
   unsupported: [], viaCountry: "", viaNodeId: "", viaNodeName: "", ...over,
 });
 
-export type Scene = { state: string; tab: UserTab; role: Role; ui: string };
+export type Scene = { state: string; tab: UserTab; role: Role; ui: string; nt?: string };
+
+/** The detail a scene draws: on the tab Notifications (`nt`) alice's devices carry the app's states of the board. */
+export const sceneDetail = (state: string, nt = "") => (nt ? withAppStates(detailOf(state)) : detailOf(state));
 
 /** What a `ui=extra-confirm-*` scene opens the window of a change of groups with: the kind, the group and the impact the panel's dry run would say. */
 export function changeDemoOf(ui: string): ChangeDemo | null {
@@ -283,6 +287,7 @@ export function cacheOf(s: Scene) {
           ]
         : [],
   } as never);
+  seedNotify(c, s.nt || "u3");
   void d;
   return c;
 }
@@ -335,6 +340,7 @@ export function UserPage() {
   const state = params.get("state") ?? "ok";
   const tab = (userTabs.includes(params.get("tab") as UserTab) ? params.get("tab") : "overview") as UserTab;
   const ui = params.get("ui") ?? "";
+  const nt = params.get("nt") ?? "";
   const role = params.get("role") === "helper" ? Role.HELPER : params.get("role") === "readonly" ? Role.READONLY : Role.OWNER;
   const [qc] = useState(() => {
     const lang = params.get("lang");
@@ -343,7 +349,7 @@ export function UserPage() {
     if (theme === "light" || theme === "dark") setTheme(theme);
     setEffectsEnabled(params.get("fx") === "1", false);
     changeDemo.current = changeDemoOf(ui);
-    return cacheOf({ state, tab, role, ui });
+    return cacheOf({ state, tab, role, ui, nt });
   });
   useUi(ui);
   return (
@@ -351,7 +357,7 @@ export function UserPage() {
       <ToastProvider>
         <AddNodeProvider>
           <ShellLayout current="users" fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
-            {state === "gone" ? <GoneCard name="alice" /> : <UserDetail data={detailOf(state)} scene={{ tab }} />}
+            {state === "gone" ? <GoneCard name="alice" /> : <UserDetail data={sceneDetail(state, nt)} scene={{ tab, notify: nt ? notifyDemoOf(nt) : undefined }} />}
           </ShellLayout>
         </AddNodeProvider>
       </ToastProvider>
@@ -431,6 +437,27 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "user-lg-phone", state: "logs", title: "Logs on a phone", w: 400, h: 1200, params: "&tab=logs" },
   { id: "user-lg-none", state: "ok", title: "Logs: no device of the app yet", w: 1440, h: 700, params: "&tab=logs" },
   { id: "user-lg-helper", state: "logs", title: "Logs for a helper: the owner reads them", w: 1440, h: 700, params: "&tab=logs&role=helper" },
+  { id: "user-nt-u0", state: "ok", title: "Notifications u0: no bot for people, the app alone", w: 1440, h: 1000, params: "&tab=notify&nt=u0" },
+  { id: "user-nt-u1", state: "ok", title: "Notifications u1: Telegram not linked, nothing sent yet", w: 1440, h: 1000, params: "&tab=notify&nt=u1" },
+  { id: "user-nt-u2", state: "ok", title: "Notifications u2: the link handed out, the countdown", w: 1440, h: 1000, params: "&tab=notify&nt=u2" },
+  { id: "user-nt-u2-reload", state: "ok", title: "Notifications u2 after a reload: the link is gone, until when it works", w: 1440, h: 1000, params: "&tab=notify&nt=u2.reload" },
+  { id: "user-nt-u3", state: "ok", title: "Notifications u3: two chats, the history (1440)", w: 1440, h: 1200, params: "&tab=notify&nt=u3" },
+  { id: "user-nt-u3-nd", state: "ok", title: "The history: Not delivered", w: 1440, h: 1000, params: "&tab=notify&nt=u3.nd" },
+  { id: "user-nt-u4", state: "ok", title: "Notifications u4: every place taken", w: 1440, h: 1200, params: "&tab=notify&nt=u4" },
+  { id: "user-nt-fine-nd", state: "ok", title: "Not delivered with nothing failed: everything was delivered", w: 1440, h: 1000, params: "&tab=notify&nt=u3.nd.fine" },
+  { id: "user-nt-own", state: "ok", title: "alice's own chat limit: 5, everywhere 3", w: 1440, h: 1200, params: "&tab=notify&nt=u3.own" },
+  { id: "user-nt-limit", state: "ok", title: "The window of the chat limit", w: 1440, h: 1000, params: "&tab=notify&nt=u3.own.limit" },
+  { id: "user-nt-add", state: "ok", title: "The window: switch off for alice alone", w: 1440, h: 1000, params: "&tab=notify&nt=u3.add" },
+  { id: "user-nt-unlink", state: "ok", title: "Unlink a chat: the question", w: 1440, h: 1000, params: "&tab=notify&nt=u3.unlink" },
+  { id: "user-nt-helper", state: "ok", title: "A helper: links and chats, not alice's settings", w: 1440, h: 1200, params: "&tab=notify&nt=u3&role=helper" },
+  { id: "user-nt-readonly", state: "ok", title: "An observer: reads only", w: 1440, h: 1200, params: "&tab=notify&nt=u3&role=readonly" },
+  { id: "user-nt-u1-readonly", state: "ok", title: "An observer, not linked: no link to make", w: 1440, h: 1000, params: "&tab=notify&nt=u1&role=readonly" },
+  { id: "user-nt-light", state: "ok", title: "Notifications on the light theme", w: 1440, h: 1200, params: "&tab=notify&nt=u3&theme=light" },
+  { id: "user-nt-u2-light", state: "ok", title: "The link handed out, light theme", w: 1440, h: 1000, params: "&tab=notify&nt=u2&theme=light" },
+  { id: "user-nt-phone", state: "ok", title: "Notifications on a phone, 400 wide", w: 400, h: 2400, params: "&tab=notify&nt=u3" },
+  { id: "user-nt-u2-phone", state: "ok", title: "The link handed out on a phone", w: 400, h: 2000, params: "&tab=notify&nt=u2" },
+  { id: "user-nt-fa", state: "ok", title: "Notifications right to left (fa)", w: 1440, h: 1200, params: "&tab=notify&nt=u3&lang=fa" },
+  { id: "user-nt-u2-fa", state: "ok", title: "The link handed out, right to left (fa)", w: 1440, h: 1000, params: "&tab=notify&nt=u2&lang=fa" },
   { id: "user-st", state: "ok", title: "Settings (1440)", w: 1440, h: 1000, params: "&tab=settings" },
   { id: "user-st-light", state: "ok", title: "Settings on the light theme", w: 1440, h: 1000, params: "&tab=settings&theme=light" },
   { id: "user-st-phone", state: "ok", title: "Settings on a phone", w: 400, h: 1500, params: "&tab=settings" },
