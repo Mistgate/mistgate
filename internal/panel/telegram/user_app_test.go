@@ -249,7 +249,7 @@ func TestUserAppOnlyNoticeIsFinalized(t *testing.T) {
 	if got, err := e.st.TakeUserAppEvents(ctx, "usr_a", "dev_usr_a", e.clk.now()); err != nil || len(got) != 2 {
 		t.Fatalf("events after the notices were finished: %+v %v", got, err)
 	}
-	if n, err := e.st.UserNoticeNotDeliveredCount(ctx, "usr_a"); err != nil || n != 1 { // the empty one, as the sender would count it
+	if n, err := e.st.UserNoticeNotDeliveredCount(ctx, "usr_a"); err != nil || n != 0 { // app-only rows are never counted as not delivered
 		t.Fatalf("not delivered: %d %v", n, err)
 	}
 }

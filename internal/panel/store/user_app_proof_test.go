@@ -110,8 +110,8 @@ func userAppProof(t *testing.T, s *Store) {
 			t.Errorf("%s: result %q done_at %d, want result %q", id, result, done, want)
 		}
 	}
-	// An app-only notice that was made available is not "Не дошли": only the one with no text to give is.
-	if rows, err := s.UserNoticeLog(ctx, "au", true, 0, "", 50); err != nil || len(rows) != 1 || rows[0].ID != "x-edit-row" {
+	// An app-only notice is never "Не дошли", not even one with no text to give: the filter is about Telegram.
+	if rows, err := s.UserNoticeLog(ctx, "au", true, 0, "", 50); err != nil || len(rows) != 0 {
 		t.Errorf("not delivered: %+v %v", rows, err)
 	}
 	got, err := s.TakeUserAppEvents(ctx, "au", "dev1", now) // the first device takes them (finished or not)
