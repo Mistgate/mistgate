@@ -391,6 +391,7 @@ export const en = {
 
   // a broadcast an agent prepared, waiting for the owner (AI -> Waiting for you)
   "bc.ap.title": "Broadcast to people: {who}",
+  "bc.ap.kind": "Proposed broadcast",
   "bc.ap.lead": "Check the text: people get it exactly as it is",
   "bc.ap.warn": "It goes to people, so it needs the owner",
   "bc.ap.gap": "The next broadcast no sooner than in {n} minute|The next broadcast no sooner than in {n} minutes",
@@ -796,6 +797,7 @@ export const ru: typeof en = {
   "pn.err.too_soon": "Пауза между рассылками ещё не прошла: ничего не отправлено",
 
   "bc.ap.title": "Рассылка людям: {who}",
+  "bc.ap.kind": "Предлагаемая рассылка",
   "bc.ap.lead": "Проверь текст: люди получат его как есть",
   "bc.ap.warn": "Уйдёт людям, поэтому нужен владелец",
   "bc.ap.gap": "Следующая рассылка — не раньше чем через {n} минуту|Следующая рассылка — не раньше чем через {n} минуты|Следующая рассылка — не раньше чем через {n} минут",
@@ -1200,6 +1202,7 @@ export const zh: typeof en = {
   "pn.err.too_soon": "群发间隔尚未结束：未发送任何内容",
 
   "bc.ap.title": "向用户群发：{who}",
+  "bc.ap.kind": "建议的群发",
   "bc.ap.lead": "请检查文本：用户将原样收到",
   "bc.ap.warn": "会发给用户，因此需要所有者批准",
   "bc.ap.gap": "下一次群发至少要等 {n} 分钟",
@@ -1604,6 +1607,7 @@ export const fa: typeof en = {
   "pn.err.too_soon": "فاصلهٔ میان پیام‌های همگانی هنوز تمام نشده است: چیزی فرستاده نشد",
 
   "bc.ap.title": "پیام همگانی به کاربران: {who}",
+  "bc.ap.kind": "پیام همگانی پیشنهادی",
   "bc.ap.lead": "متن را بررسی کن: کاربران آن را همان‌طور که هست دریافت می‌کنند",
   "bc.ap.warn": "به کاربران می‌رسد، پس تأیید مالک لازم است",
   "bc.ap.gap": "پیام همگانی بعدی زودتر از {n} دقیقهٔ دیگر نیست",
@@ -2008,6 +2012,7 @@ export const tr: typeof en = {
   "pn.err.too_soon": "Toplu mesajlar arasındaki ara henüz bitmedi: hiçbir şey gönderilmedi",
 
   "bc.ap.title": "Kişilere toplu mesaj: {who}",
+  "bc.ap.kind": "Önerilen toplu mesaj",
   "bc.ap.lead": "Metni kontrol et: kişiler onu olduğu gibi alacak",
   "bc.ap.warn": "Kişilere gidecek, bu yüzden sahibin onayı gerekiyor",
   "bc.ap.gap": "Sonraki toplu mesaj en erken {n} dakika sonra",

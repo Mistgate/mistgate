@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { BroadcastWarn } from "@/components/broadcast-warn";
 import { Button } from "@/components/ui/button";
 import { PlanState } from "@/gen/mistgate/admin/v1/assistant_pb";
 import { ApprovalState } from "@/gen/mistgate/admin/v1/integrations_pb";
@@ -35,7 +36,7 @@ export function PlanCardView({ plan, owner, busy, onApply, onDismiss, onOpenAppr
   return (
     <div data-slot="plan" className={cx("as-pl", decided && (plan.state === PlanState.APPLIED ? "ok" : "no"))}>
       <div className="as-plh">
-        <span>{t("ai.plan.title")}</span>
+        <span>{t(bp ? "bc.ap.kind" : "ai.plan.title")}</span>
         {open && left > 0 && (
           <span className="as-mn" title={t("ai.plan.expires", { time: fmt.clock(plan.expiresUnix) })}>
             {t("as.plan.expires", { time: fmt.duration(left) })}
@@ -67,7 +68,7 @@ export function PlanCardView({ plan, owner, busy, onApply, onDismiss, onOpenAppr
           </ul>
           <p className="as-w">
             <I g="warn" />
-            <span>{bp.notBefore > now ? `${t("bc.ap.warn")}. ${t("bc.ap.pause", { time: fmt.clock(bp.notBefore) })}` : t("bc.ap.warn")}</span>
+            <BroadcastWarn notBefore={bp.notBefore} nowMs={now * 1000} />
           </p>
         </>
       )}

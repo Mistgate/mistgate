@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { Fragment, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
+import { BroadcastWarn } from "@/components/broadcast-warn";
 import { PlanTitle } from "@/components/plan-title";
 import { Pagination } from "@/components/ui/pagination";
 import { ApprovalState, TokenProfile } from "@/gen/mistgate/admin/v1/integrations_pb";
@@ -29,7 +29,6 @@ import {
   type Approvals,
   type Piece,
 } from "@/lib/integrations";
-import { noticeSettingsQuery } from "@/lib/usernotify";
 import { ApprovalCard as InstallCard } from "@/screens/integrations/approvals";
 import { Empty, Gl, ICONS, Pill, Sec, useFresh, useScene, type Kind } from "./bits";
 
@@ -129,7 +128,7 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
           <ul className="ai-risk">
             <li>
               <Gl d={ICONS.warn} />
-              <BcWarn notBefore={bp.notBefore} nowMs={nowMs} />
+              <BroadcastWarn notBefore={bp.notBefore} nowMs={nowMs} />
             </li>
           </ul>
         </>
@@ -234,15 +233,6 @@ function words(pieces: readonly Piece[], note: string) {
       </span>
     ),
   );
-}
-
-/** "It goes to people, so it needs the owner", and when the next one can go: the pause still on, or the pause the settings keep. */
-function BcWarn({ notBefore, nowMs }: { notBefore: number; nowMs: number }) {
-  const t = useT();
-  const fmt = useFmt();
-  const gap = useQuery(noticeSettingsQuery).data?.broadcast?.gapMin ?? 0;
-  const next = notBefore * 1000 > nowMs ? t("bc.ap.pause", { time: fmt.clock(notBefore) }) : gap > 0 ? t.n("bc.ap.gap", gap) : "";
-  return <span>{next ? `${t("bc.ap.warn")}. ${next}` : t("bc.ap.warn")}</span>;
 }
 
 const pageSize = 10;

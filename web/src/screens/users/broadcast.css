@@ -54,6 +54,8 @@
   line-height: 20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* grows with the text as the board's does; where field-sizing is unknown it stays 136px and can be pulled taller */
+  field-sizing: content;
   resize: vertical;
 }
 .sx .nt-ta.bad .an-i.nt-tx {

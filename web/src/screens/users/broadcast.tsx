@@ -215,7 +215,7 @@ export function BroadcastScreen({ demo = {} }: { demo?: BroadcastDemo }) {
                     }}
                   />
                   <div className="nt-tab">
-                    <span className={cx("nt-cnt2 mono", runes > BROADCAST_MAX && "bad")}>
+                    <span className={cx("nt-cnt2 mono", runes > BROADCAST_MAX && "bad")} dir="ltr">
                       {runes} / {BROADCAST_MAX}
                     </span>
                   </div>
@@ -328,9 +328,10 @@ function Preview({ text, channels, loud, botName, t }: { text: string; channels:
         <>
           <p className="nt-pvl">{t("bc.pv.tg")}</p>
           <div className="nt-tgw big">
-            <div className={cx("nt-bub", !text && "bc-ph")} dir="auto" data-testid="bc-tg">
+            <div className={cx("nt-bub", !text && "bc-ph")} data-testid="bc-tg">
               <span className="nt-bf">{botName}</span>
-              {shown}
+              {/* the text takes its own direction: on the whole bubble the bot's Latin name would decide it, and a Persian text would run left to right */}
+              <div dir="auto">{shown}</div>
               <em>{fmt.clock(now)}</em>
             </div>
             <p className="nt-pvs">

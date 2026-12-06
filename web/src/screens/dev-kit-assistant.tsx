@@ -18,10 +18,12 @@ import { setEffectsEnabled } from "@/lib/effects";
 import { nodesQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
+import { noticeSettingsQuery } from "@/lib/usernotify";
 import { navKey } from "@/components/nav";
 import { Shot } from "./dev-kit-redesign";
 import { seeded as overviewSeeded } from "./dev-kit-overview";
 import { seeded as nodesSeeded } from "./dev-kit-nodes";
+import { settingsData } from "./dev-kit-people-notify";
 import { NodesScreen } from "./nodes";
 import { OverviewScreen } from "./overview";
 import { ShellLayout } from "./shell";
@@ -54,7 +56,7 @@ const NOW = Math.floor(Date.now() / 1000);
 const MIN = 60;
 const H = 3600;
 const D = 86_400;
-const fact = (key: string, value: string) => ({ key, value, untrusted: false, code: "", params: {}, untrustedParams: [] });
+const fact = (key: string, value: string, over: Record<string, unknown> = {}) => ({ key, value, untrusted: false, code: "", params: {}, untrustedParams: [], ...over });
 /** A fact whose value is a name from data (a node, a person, a group): the panel marks it untrusted, the card puts it on a plate of its own. */
 const named = (key: string, value: string) => ({ ...fact(key, value), untrusted: true });
 const at = (minutesAgo: number) => NOW - minutesAgo * MIN;
@@ -115,6 +117,30 @@ const relayPlan = (say: Say, state: PlanState, over: Record<string, unknown> = {
   ...over,
 });
 
+/** The agent's broadcast to people (PnNt "Предлагаемая рассылка"): the text word for word, the group, quiet, both channels; "pause" while the last one's pause is on. */
+const castPlan = (say: Say, mods: ReadonlySet<string>) => ({
+  planId: "pln_bc",
+  tool: "user_broadcast",
+  summary: "Send a message to people. The owner must approve the text word for word.",
+  facts: [
+    fact("broadcast_text", say("On Saturday from 02:00 to 04:00 the de1 server will be down. The other servers work, the app switches by itself", "В субботу с 02:00 до 04:00 сервер de1 будет недоступен. Остальные серверы работают, приложение переключится само"), { untrusted: true }),
+    fact("broadcast_audience", "the people of: Family", { code: "broadcast_group", params: { names: say("Family", "Семья") }, untrustedParams: ["names"] }),
+    fact("broadcast_reach", "42 people (Telegram 12, app 30)", { code: "broadcast_reach", params: { n: "42", tg: "12", app: "30" } }),
+    fact("broadcast_no_channel", "4"),
+    fact("broadcast_channels", "Telegram + Mistgate app"),
+    fact("broadcast_loud", "false", { code: "boolean", params: { value: "false" } }),
+    ...(mods.has("pause") ? [fact("broadcast_not_before", "", { code: "time", params: { unix: String(NOW + 6 * MIN) } })] : []),
+  ],
+  danger: ["user_broadcast"],
+  needsApproval: true,
+  inboxOnly: false,
+  expiresUnix: NOW + 10 * MIN,
+  state: PlanState.PROPOSED,
+  result: "",
+  error: "",
+  outcomeCode: "",
+});
+
 /** The other plans the board's scripts prepare, each with the names of its facts (a group, a site on a node, a template, three people): the title of the card says them. */
 const plain = (id: string, kind: string, summary: string, facts: unknown[], over: Record<string, unknown> = {}) => ({ planId: id, tool: kind, summary, facts, danger: [], needsApproval: false, inboxOnly: false, expiresUnix: NOW + 10 * MIN, state: PlanState.PROPOSED, result: "", error: "", outcomeCode: "", ...over });
 const morePlans = (say: Say) => [
@@ -151,7 +177,8 @@ export function messagesOf(view: View, mods: ReadonlySet<string>, say: Say, page
   const interim = mods.has("think-open") ? say("Let me look at the fleet digest first.", "Сначала посмотрю сводку по флоту.") : "";
   const text = (body: string) => (interim ? `${interim}\n\n${body}` : body);
   const interimEnd = interim ? interim.length + 2 : undefined;
-  const plan = (s: PlanState, over: Record<string, unknown> = {}) => [relayPlan(say, s, over), ...(mods.has("plans") ? morePlans(say) : [])] as never;
+  const plan = (s: PlanState, over: Record<string, unknown> = {}) =>
+    (mods.has("cast") ? [{ ...castPlan(say, mods), state: s }] : [relayPlan(say, s, over), ...(mods.has("plans") ? morePlans(say) : [])]) as never;
   const long = mods.has("long")
     ? say(
         "## In short\n\nIn the last 24 hours **three nodes** had notes, nothing is down.\n\n| Node | What happened | Until |\n|---|---|--:|\n| **fi1** | Reachability from Russia: `blocked` for part of the networks | now |\n| **nl1** | Gone for 2 minutes at 11:20 | now |\n| **de1** | The journal took 3.8 GB | 4 days |\n\n1. Turn on the relay for fi1.\n2. Renew the certificate of nl1: the plan is below.\n3. Clean the journal of de1:\n   - `journalctl --vacuum-size=500M`\n   - then look again in a day\n\n```\nnl1  cert  expires in 9 days\n```\n\n> The relay changes what runs on fi1, so it waits for you.",
@@ -162,6 +189,11 @@ export function messagesOf(view: View, mods: ReadonlySet<string>, say: Say, page
     case "think":
       return [q, msg({ ...base, text: "", tools: [{ ...digest, count: 4 }] as never, end: "", workedMs: undefined, t0: NOW * 1000 - 3000 } as never)];
     case "answer":
+      if (mods.has("cast"))
+        return [
+          msg({ role: ChatRole.USER, createdUnix: at(2), text: say("Tell the family the de1 server will be down for a couple of hours on Saturday night", "Напиши семье, что в субботу ночью de1 будет недоступен пару часов"), context: q.context } as never),
+          msg({ ...base, text: say("I prepared a broadcast. Check the text: people get it as it is", "Подготовил рассылку. Проверь текст: люди получат его как есть"), plans: plan(PlanState.PROPOSED), end: "end" } as never),
+        ];
       return [q, msg({ ...base, text: text(long || answerText(say)), interimEnd, plans: plan(mods.has("rej") ? PlanState.DISMISSED : PlanState.PROPOSED), end: "end" } as never)];
     case "done":
       return [q, msg({ ...base, text: text(long || answerText(say)), interimEnd, plans: plan(PlanState.APPLIED), end: "end" } as never)];
@@ -247,6 +279,8 @@ export function seeded(state: string, role: Role, say: Say, behind = "overview")
   qc.setQueryData(conversationsQuery("").queryKey, list as never);
   qc.setQueryData(conversationsQuery("zz").queryKey, [] as never);
   qc.setQueryData(recentQuestionsQuery.queryKey, [] as never);
+  // a proposed broadcast says the pause after it, from the settings of people notifications (10 minutes on the board)
+  if (mods.has("cast")) qc.setQueryData(noticeSettingsQuery.queryKey, settingsData(new Set(["b1"])));
   qc.setQueryData(meQuery.queryKey, (old: unknown) => ({ ...(old as object), admin: { ...((old as { admin?: object })?.admin ?? {}), id: "adm_1", displayName: "owner", role } }) as never);
   // the nodes the answer names wear the colours of the board's chips: fi1, nl1 and de1 have notes, msk1 has none
   qc.setQueryData(nodesQuery.queryKey, (old: unknown) => {
@@ -376,6 +410,8 @@ export const frames: Frame[] = [
   f("think-open", "answer.think-open", "What the model said between its calls"),
   f("long", "answer.long", "A long answer: a heading, a table, a list, code and a quote"),
   f("busy", "answer.busy", "The plan waits for the confirmation"),
+  f("cast", "answer.cast", "A broadcast the agent proposes: the text whole, who, the sound, the channels, the pause after it"),
+  f("cast-pause", "answer.cast.pause", "A broadcast while the last one's pause is on: when it can go"),
   f("rej", "answer.rej", "Отклонено: the card quiets down, the line says nothing was changed"),
   f("fu", "empty.fu", "Follow-ups: one answered, one missed, one waits"),
   f("cards", "empty.cards", "A page to open, a secure field, a remembered note"),
