@@ -39,6 +39,12 @@ describe("textProblem", () => {
     expect(textProblem("ж".repeat(BROADCAST_MAX + 1), TG | APP)).toBe("too_long");
   });
 
+  it("trims what Go's strings.TrimSpace trims, no more and no less", () => {
+    expect(textProblem("ж".repeat(BROADCAST_MAX) + "\u0085", TG | APP)).toBe("");
+    expect(textProblem("ж".repeat(BROADCAST_MAX) + "﻿", TG | APP)).toBe("too_long");
+    expect(textProblem("　  ", TG | APP)).toBe("empty");
+  });
+
   it("a link stops a broadcast that goes to Telegram, and is allowed to the app alone", () => {
     const text = "status at status.example.com";
     expect(textProblem(text, TG)).toBe("link");

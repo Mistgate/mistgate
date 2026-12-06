@@ -319,9 +319,14 @@ export type BroadcastSummary = Plain<UserBroadcastSummary>;
 /** The longest text, in characters (the server's UserBroadcastTextMax). */
 export const BROADCAST_MAX = 1000;
 
+// Go's strings.TrimSpace (Unicode White_Space), as the server trims before it counts: JS \s and trim() also take U+FEFF and leave U+0085
+const goSpace = /^(?:(?!\uFEFF)[\s\u0085])+|(?:(?!\uFEFF)[\s\u0085])+$/g;
+/** A text trimmed as the server trims it before it counts and sends it. */
+export const trimText = (text: string) => text.replace(goSpace, "");
+
 /** What the client finds wrong with a text, as the server words it (telegram/user_broadcast.go): "" for nothing. A link counts only when Telegram is asked for. */
 export function textProblem(text: string, channels: number): "" | "empty" | "too_long" | "link" {
-  const t = text.trim();
+  const t = trimText(text);
   const n = [...t].length;
   if (n === 0) return "empty";
   if (n > BROADCAST_MAX) return "too_long";
@@ -368,10 +373,14 @@ export const broadcastCheckQuery = (d: BroadcastDraft) => {
   const req = { text, audience: d.audience, ids: d.audience === "all" ? [] : d.ids, channels: d.channels, loud: d.loud };
   return queryOptions({
     queryKey: ["usernotify", "broadcast", "check", req],
-    queryFn: async ({ signal }) => plain(await userNotify.checkUserBroadcast(req, { signal })),
+    // the answer says whom it counted: the previous one stays on screen while the next is asked, and must not be sent as this one's
+    queryFn: async ({ signal }) => ({ ...plain(await userNotify.checkUserBroadcast(req, { signal })), counted: countedOf(req) }),
     placeholderData: keepPreviousData,
   });
 };
+
+/** What a broadcast's count depends on: who and by which channels (not the words, not the sound). */
+export const countedOf = (d: Pick<BroadcastDraft, "audience" | "ids" | "channels">) => `${d.audience}|${d.audience === "all" ? "" : d.ids.join(",")}|${d.channels}`;
 
 /** How a broadcast fares ("" = the last one: the pause and how the last one ended). While Telegram still has some to send, read every 2 s. */
 export const broadcastQuery = (id: string) =>

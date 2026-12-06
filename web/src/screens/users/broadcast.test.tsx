@@ -111,6 +111,22 @@ describe("the broadcast to people", () => {
     expect(send.mock.calls[0]![0]).toMatchObject({ channels: APP });
   });
 
+  it("a count of other people is not sent: switched to Everybody, the button waits for the new count", async () => {
+    const send = await draw("c0");
+    const all = [...host!.querySelectorAll<HTMLElement>("[role=radio]")].find((b) => b.textContent === en["bc.to.all"])!;
+    await click(all);
+    expect(sendButton().textContent).toBe(en["bc.send.any"]);
+    await click(sendButton());
+    expect(send).not.toHaveBeenCalled();
+
+    await debounced();
+    expect(sendButton().textContent).not.toBe(tn("bc.send", 42));
+    expect(sendButton().textContent).toMatch(/^Send to \d+ people$/);
+    await click(sendButton());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![0]).toMatchObject({ audience: "all" });
+  });
+
   it("during the pause the button says when the next one can go, and does not send", async () => {
     const send = await draw("c3");
     expect(status()).toMatch(/^The next one can go at /);

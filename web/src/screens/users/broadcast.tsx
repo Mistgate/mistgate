@@ -16,11 +16,13 @@ import {
   APP,
   BROADCAST_MAX,
   broadcastCheckQuery,
+  countedOf,
   broadcastQuery,
   errorCodeOf,
   noticeSettingsQuery,
   peopleBotQuery,
   textProblem,
+  trimText,
   TG,
   useSendBroadcast,
   type Audience,
@@ -78,7 +80,8 @@ export function BroadcastScreen({ demo = {} }: { demo?: BroadcastDemo }) {
   const asked = useDebounced(draft, 300);
   const ready = audience === "all" || ids.length > 0;
   const check = useQuery({ ...broadcastCheckQuery(asked), enabled: ready });
-  const reach = ready ? check.data : undefined;
+  // only an answer for the people and channels on screen now: switching "Chosen" (2) to "Everybody" must not send to all on the 2's count
+  const reach = ready && check.data?.counted === countedOf(draft) ? check.data : undefined;
   // the last broadcast gives the pause (and how far it got); one just sent is followed by its own id
   const last = useQuery(broadcastQuery("")).data;
   const live: Sent | null = sent ?? (last?.pending ? { id: last.id, who: "" } : null);
@@ -126,7 +129,7 @@ export function BroadcastScreen({ demo = {} }: { demo?: BroadcastDemo }) {
       onError: (e) => errorCodeOf(e) === "link" && setServerLink(true),
     });
   };
-  const runes = [...text.trim()].length;
+  const runes = [...trimText(text)].length;
   const toggle = (bit: number) => setChannels((c) => (c & bit && c !== bit ? c & ~bit : c | bit));
 
   return (
@@ -239,14 +242,14 @@ export function BroadcastScreen({ demo = {} }: { demo?: BroadcastDemo }) {
                 {why}
               </div>
               <Button size="lg" variant="primary" aria-disabled={!(can || done) || send.isPending || undefined} className={cx(!(can || done) && "bc-off")} onClick={go}>
-                {going ? t("bc.sending") : done ? t("bc.new") : t.n("bc.send", n)}
+                {going ? t("bc.sending") : done ? t("bc.new") : reach ? t.n("bc.send", n) : t("bc.send.any")}
               </Button>
             </div>
           </section>
           {live && followed && (going ? <Progress s={followed} t={t} /> : sent && <Result s={followed} who={sent.who || who} t={t} />)}
         </div>
         <div className="nt-col2">
-          <Preview text={text.trim()} channels={channels} loud={loud} botName={botName} t={t} />
+          <Preview text={trimText(text)} channels={channels} loud={loud} botName={botName} t={t} />
         </div>
       </div>
       {picking && (
