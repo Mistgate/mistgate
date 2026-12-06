@@ -2232,3 +2232,6 @@ button.as-rs[aria-expanded="true"] .as-i {
     animation: none !important;
   }
 }
+
+/* A broadcast to people the assistant prepared (PnNt): its text whole, apart from the facts. */
+.as-pl .nt-apq { margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--step); font-size: 13px; line-height: 20px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }

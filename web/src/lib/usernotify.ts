@@ -1,11 +1,13 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { infiniteQueryOptions, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
 import { useToast } from "@/components/ui/toast";
 import type {
   ListUserNoticeHistoryResponse,
   ListUserTelegramChatsResponse,
   UserBot,
+  UserBroadcastReach,
+  UserBroadcastSummary,
   UserDraftSettings,
   UserIncidentSettings,
   UserNoticeHistoryItem,
@@ -31,7 +33,8 @@ export type NoticeValues = Plain<UserNoticeValues>;
 export type IncidentSettings = Omit<Plain<UserIncidentSettings>, "storedJson">;
 export type DraftSettings = Omit<Plain<UserDraftSettings>, "storedJson">;
 /** One of the settings saved whole against its stored value, without that value. */
-export type SettingValue<S extends "incidents" | "drafts" | "journal"> = Omit<NonNullable<NoticeSettings[S]>, "storedJson">;
+export type SettingValue<S extends Whole> = Omit<NonNullable<NoticeSettings[S]>, "storedJson">;
+type Whole = "incidents" | "drafts" | "journal" | "broadcast";
 /** The fields of one kind to change; a field left out stays as it is. */
 export type KindPatch = Partial<Pick<NoticeValues, "mode" | "loud" | "channels" | "days" | "percent" | "deviceName" | "perDay">>;
 
@@ -72,6 +75,13 @@ const codes = [
   "telegram_blocked",
   "user_chat_limit",
   "chat_not_found",
+  // a broadcast's refusals (SendUserBroadcast)
+  "empty",
+  "too_long",
+  "link",
+  "audience_invalid",
+  "nobody",
+  "too_soon",
 ] as const;
 
 /** The server's code of a failed call ("" for anything else). */
@@ -180,7 +190,7 @@ export function usePeopleNotifyActions() {
   // The failures, the drafts and the journal: the call takes the patch, and builds the setting and its stored value from the cache
   // when it goes (after the change before it). The call answers nothing, so the new stored value is read back; it is taken only if
   // the server holds what was just sent (another admin's change in between stays stale and the next save says plan_stale).
-  const section = <S extends "incidents" | "drafts" | "journal">(name: S) => ({
+  const section = <S extends Whole>(name: S) => ({
       ...optimistic<NoticeSettings, Partial<SettingValue<S>>>(SETTINGS, (s, p) => ({ ...s, [name]: { ...s[name], ...p } })),
       mutationFn: async (patch: Partial<SettingValue<S>>) => {
         const cur = settingsNow()[name];
@@ -196,13 +206,14 @@ export function usePeopleNotifyActions() {
   const setIncidents = useMutation(section("incidents"));
   const setDrafts = useMutation(section("drafts"));
   const setJournal = useMutation(section("journal"));
+  const setGap = useMutation(section("broadcast"));
   const setLimit = useMutation({
     ...optimistic<PeopleBot, number>(peopleBotQuery.queryKey, (b, chatLimit) => ({ ...b, chatLimit })),
     mutationFn: async (limit: number) => {
       await userNotify.setUserTelegramChatLimit({ userId: "", limit });
     },
   });
-  return { setBot, clearBot, testBot, setKind, resetKinds, setIncidents, setDrafts, setJournal, setLimit };
+  return { setBot, clearBot, testBot, setKind, resetKinds, setIncidents, setDrafts, setJournal, setGap, setLimit };
 }
 
 // One person's tab "Notifications" (users/user-notify.tsx): the chats and the pending link, the kinds off for them alone, their history.
@@ -296,4 +307,87 @@ export function usePersonNotifyActions(userId: string) {
     onError: fail,
   });
   return { beginLink, cancelLink, unlink, testChat, setLimit, setOff };
+}
+
+// Users -> Broadcast to people (users/broadcast.tsx): what a broadcast would reach, sending it, and how it fares.
+
+export type Audience = "all" | "group" | "users";
+/** A broadcast as the owner composes it: the same fields check it and send it. */
+export type BroadcastDraft = { text: string; audience: Audience; ids: string[]; channels: number; loud: boolean };
+export type BroadcastReach = Plain<UserBroadcastReach>;
+export type BroadcastSummary = Plain<UserBroadcastSummary>;
+/** The longest text, in characters (the server's UserBroadcastTextMax). */
+export const BROADCAST_MAX = 1000;
+
+/** What the client finds wrong with a text, as the server words it (telegram/user_broadcast.go): "" for nothing. A link counts only when Telegram is asked for. */
+export function textProblem(text: string, channels: number): "" | "empty" | "too_long" | "link" {
+  const t = text.trim();
+  const n = [...t].length;
+  if (n === 0) return "empty";
+  if (n > BROADCAST_MAX) return "too_long";
+  if ((channels === 0 || (channels & TG) !== 0) && textHasLink(t)) return "link";
+  return "";
+}
+
+// the endings of names that are not top-level domains (store/user_incident.go, userTextNotTLD)
+const notTLD = new Set("js ts jsx tsx mjs cjs json txt yml yaml xml css html htm php exe dll log cfg conf ini png jpg jpeg gif svg pdf doc docx xls xlsx tar gz bat cpp".split(" "));
+const isWord = (r: string) => r === "_" || /[\p{L}\p{Nd}]/u.test(r);
+const isAsciiLabel = (r: string) => r < "\x80" && (r === "-" || /[A-Za-z0-9]/.test(r));
+
+/**
+ * The text holds a link, or something Telegram turns into one: the server's UserTextHasLink (store/user_incident.go) to the letter, so the
+ * screen says it before the server does (the server stays the judge). Besides the schemes and www., a bare domain: an ASCII label, a dot and
+ * two or more ASCII letters all of one case, a word boundary on both sides ("example.com", "mail me@example.org"). "v2.0", "т.е.", "e.g.",
+ * "Mr.Smith", "Node.js" and "app.json" stay free.
+ */
+export function textHasLink(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (["http://", "https://", "www.", "t.me/", "tg://"].some((l) => lower.includes(l))) return true;
+  const rs = [...text];
+  for (let i = 0; i < rs.length; i++) {
+    if (rs[i] !== ".") continue;
+    let j = i; // the label before the dot
+    while (j > 0 && isAsciiLabel(rs[j - 1]!)) j--;
+    if (j === i || (j > 0 && isWord(rs[j - 1]!)) || rs[j] === "-") continue;
+    let k = i + 1; // the top-level domain after it
+    while (k < rs.length && /[A-Za-z]/.test(rs[k]!)) k++;
+    const tld = rs.slice(i + 1, k).join("");
+    if (k - i - 1 < 2 || (k < rs.length && (isWord(rs[k]!) || rs[k] === "-")) || (tld !== tld.toLowerCase() && tld !== tld.toUpperCase())) continue;
+    if (!notTLD.has(tld.toLowerCase())) return true;
+  }
+  return false;
+}
+
+/**
+ * Who a broadcast would reach and what stands in its way. The server counts only for a text it accepts, so an empty or too long text is
+ * asked about with a stand-in letter (the numbers do not depend on the words); any other text goes as it is, and the server judges its link.
+ */
+export const broadcastCheckQuery = (d: BroadcastDraft) => {
+  const p = textProblem(d.text, d.channels);
+  const text = p === "empty" || p === "too_long" ? "·" : d.text;
+  const req = { text, audience: d.audience, ids: d.audience === "all" ? [] : d.ids, channels: d.channels, loud: d.loud };
+  return queryOptions({
+    queryKey: ["usernotify", "broadcast", "check", req],
+    queryFn: async ({ signal }) => plain(await userNotify.checkUserBroadcast(req, { signal })),
+    placeholderData: keepPreviousData,
+  });
+};
+
+/** How a broadcast fares ("" = the last one: the pause and how the last one ended). While Telegram still has some to send, read every 2 s. */
+export const broadcastQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["usernotify", "broadcast", "summary", id],
+    queryFn: async ({ signal }) => plain(await userNotify.getUserBroadcast({ id }, { signal })),
+    refetchInterval: (q) => (q.state.data?.pending ? 2000 : false),
+  });
+
+/** Sends a broadcast. The refusals are the screen's to say (a link under the text, the pause on the button); the rest is a toast. */
+export function useSendBroadcast() {
+  const qc = useQueryClient();
+  const fail = useFail();
+  return useMutation({
+    mutationFn: async (d: BroadcastDraft) => plain(await userNotify.sendUserBroadcast({ ...d, ids: d.audience === "all" ? [] : d.ids })),
+    onError: (e) => errorCodeOf(e) !== "link" && fail(e),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["usernotify", "broadcast"] }),
+  });
 }

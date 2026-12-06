@@ -79,6 +79,7 @@ import { PnReachKit, ReachScenePage } from "./dev-kit-reach";
 import { SettingsKit, SettingsScenePage } from "./dev-kit-settings-page";
 import { AiScenePage, PnAiKit } from "./dev-kit-ai-page";
 import { IntegrationsScenePage, PnIntegrationsKit } from "./dev-kit-integrations-page";
+import { BroadcastScenePage, PnBroadcastKit } from "./dev-kit-broadcast";
 import { PeopleNotifyScenePage, PnPeopleNotifyKit } from "./dev-kit-people-notify";
 import { AssistantScenePage, PnAssistantKit } from "./dev-kit-assistant";
 import { PnUpdatesKit, UpdatesScenePage } from "./dev-kit-updates";
@@ -226,7 +227,7 @@ export default function DevKit() {
   const turnstile = useRef<TurnstileHandle>(null);
   const [replay, setReplay] = useState(0);
   const [linkDemo, setLinkDemo] = useState<"pw" | "plain" | "awg" | "nothing" | null>(null);
-  // ?only=profile-delete|dns|ads|edge|node|health|users|subs|approvals|ipv6|ports|share|ssh|os|os-fleet|os-page|client-logs|bulk|bulk-users|graph|awg-relay|qr|probes|trusttunnel|bridge|foundation|shell|overview|nodes|windows|nodepage|node-share|pn-group|decoys|pn-profiles|pn-health|pn-reach|pn-settings|pn-updates|pn-ai|pn-assistant|pn-integrations|pn-people-notify: one kit alone, for its screenshots;
+  // ?only=profile-delete|dns|ads|edge|node|health|users|subs|approvals|ipv6|ports|share|ssh|os|os-fleet|os-page|client-logs|bulk|bulk-users|graph|awg-relay|qr|probes|trusttunnel|bridge|foundation|shell|overview|nodes|windows|nodepage|node-share|pn-group|decoys|pn-profiles|pn-health|pn-reach|pn-settings|pn-updates|pn-ai|pn-assistant|pn-integrations|pn-people-notify|pn-broadcast: one kit alone, for its screenshots;
   // ?only=bulk-page and bulk-users-page are whole pages (the Nodes screen, the People tab, in the shell's frame), drawn without the kit's column
   const which = new URLSearchParams(location.search).get("only") ?? "";
   if (which === "shell-page") return <ShellPage />;
@@ -243,6 +244,7 @@ export default function DevKit() {
   if (which === "pn-ai-page") return <AiScenePage />;
   if (which === "pn-integrations-page") return <IntegrationsScenePage />;
   if (which === "pn-people-notify-page") return <PeopleNotifyScenePage />;
+  if (which === "pn-broadcast-page") return <BroadcastScenePage />;
   if (which === "pn-assistant-page") return <AssistantScenePage />;
   if (which === "user-page") return <UserPage />;
   if (which === "group-page") return <GroupScenePage />;
@@ -254,7 +256,7 @@ export default function DevKit() {
   if (which === "node-add-page") return <NodeAddPage />;
   if (which === "bulk-page") return <BulkPage />;
   if (which === "bulk-users-page") return <UsersBulkPage />;
-  const only = { dns: DnsLinkKit, ads: DnsAdsKit, edge: EdgeKit, node: NodeDemos, health: HealthWarpKit, users: UsersKit, approvals: ProfileApprovalsKit, fleet: FleetKit, ipv6: Ipv6Kit, ports: PortsKit, share: ShareKit, ssh: SSHKit, os: OsKit, "os-fleet": OsFleetKit, "os-page": OsPageKit, "client-logs": ClientLogsKit, bulk: BulkKit, "bulk-users": UsersBulkKit, release: ReleaseKit, restore: RestoreKit, ai: AiKit, graph: GraphKit, "awg-relay": AwgRelayKit, qr: QrKit, probes: ProbesKit, bridge: BridgeKit, foundation: FoundationKit, shell: ShellKit, overview: OverviewKit, nodes: NodesKit, windows: WindowsKit, nodepage: NodePageKit, "node-share": NodeShareKit, "pn-users": PnUsersKit, "pn-user": UserKit, "pn-group": GroupKit, decoys: DecoysKit, "pn-profiles": PnProfilesKit, "pn-profile": PnProfileKit, "pn-profile-new": PnProfileNewKit, "pn-health": PnHealthKit, "pn-reach": PnReachKit, subs: SubsScenesKit, "subs-scenes": SubsScenesKit, "pn-settings": SettingsKit, "pn-updates": PnUpdatesKit, "pn-ai": PnAiKit, "pn-assistant": PnAssistantKit, "pn-integrations": PnIntegrationsKit, "pn-people-notify": PnPeopleNotifyKit }[which];
+  const only = { dns: DnsLinkKit, ads: DnsAdsKit, edge: EdgeKit, node: NodeDemos, health: HealthWarpKit, users: UsersKit, approvals: ProfileApprovalsKit, fleet: FleetKit, ipv6: Ipv6Kit, ports: PortsKit, share: ShareKit, ssh: SSHKit, os: OsKit, "os-fleet": OsFleetKit, "os-page": OsPageKit, "client-logs": ClientLogsKit, bulk: BulkKit, "bulk-users": UsersBulkKit, release: ReleaseKit, restore: RestoreKit, ai: AiKit, graph: GraphKit, "awg-relay": AwgRelayKit, qr: QrKit, probes: ProbesKit, bridge: BridgeKit, foundation: FoundationKit, shell: ShellKit, overview: OverviewKit, nodes: NodesKit, windows: WindowsKit, nodepage: NodePageKit, "node-share": NodeShareKit, "pn-users": PnUsersKit, "pn-user": UserKit, "pn-group": GroupKit, decoys: DecoysKit, "pn-profiles": PnProfilesKit, "pn-profile": PnProfileKit, "pn-profile-new": PnProfileNewKit, "pn-health": PnHealthKit, "pn-reach": PnReachKit, subs: SubsScenesKit, "subs-scenes": SubsScenesKit, "pn-settings": SettingsKit, "pn-updates": PnUpdatesKit, "pn-ai": PnAiKit, "pn-assistant": PnAssistantKit, "pn-integrations": PnIntegrationsKit, "pn-people-notify": PnPeopleNotifyKit, "pn-broadcast": PnBroadcastKit }[which];
   if (only) {
     const Kit = only;
     return (

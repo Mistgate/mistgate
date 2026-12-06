@@ -186,9 +186,29 @@ export function approvalsData(mods: ReadonlySet<string>) {
   const expiresUnix = mods.has("soon") ? NOW + 48 : mods.has("exp") ? NOW - 1 : NOW + 417;
   const waiting = !mods.has("none") && !mods.has("empty") && !mods.has("done") && !mods.has("denied");
   const list = [
-    ...(waiting && mods.has("install")
+    // "cast": the agent's broadcast to people (PnNt i4): the text word for word, the group, quiet, both channels
+    ...(waiting && mods.has("cast")
+      ? [
+          plan("pln_bc", "user_broadcast", ApprovalState.AWAITING, {
+            facts: [
+              fact("broadcast_text", "В субботу с 02:00 до 04:00 сервер de1 будет недоступен. Остальные серверы работают, приложение переключится само", { untrusted: true }),
+              fact("broadcast_audience", "the people of: Семья", { code: "broadcast_group", params: { names: "Семья" }, untrustedParams: ["names"] }),
+              fact("broadcast_reach", "42 people (Telegram 12, app 30)", { code: "broadcast_reach", params: { n: "42", tg: "12", app: "30" } }),
+              fact("broadcast_no_channel", "4"),
+              fact("broadcast_channels", "Telegram + Mistgate app"),
+              fact("broadcast_loud", "false", { code: "boolean", params: { value: "false" } }),
+              ...(mods.has("pause") ? [fact("broadcast_not_before", "", { code: "time", params: { unix: String(NOW + 6 * 60) } })] : []),
+            ],
+            danger: ["user_broadcast"],
+            reason: "The owner asked to tell the family about Saturday's work on de1.",
+            expiresUnix,
+            createdUnix: expiresUnix - 420,
+          }),
+        ]
+      : []),
+    ...(waiting && !mods.has("cast") && mods.has("install")
       ? [plan("pln_in", "node_install", ApprovalState.AWAITING, { facts: [fact("host", "203.0.113.9"), fact("host_key", "SHA256:Qm9y3xk2Jv0eVwUQxk1v2Tn8sY4GmR7pL5dXc1aF0hE"), fact("host_key_algorithm", "ssh-ed25519")], expiresUnix, createdUnix: expiresUnix - 420 })]
-      : waiting
+      : waiting && !mods.has("cast")
         ? [
             plan("pln_1", "node_fix", ApprovalState.AWAITING, {
               facts: [fact("node", "de1", { untrusted: true }), fact("fix", "journald_vacuum"), fact("effect", "journal 3870 MB to 500 MB")],
@@ -439,6 +459,10 @@ export const frames: Frame[] = [
   f("tk-edge", "tk.edge", "The Cloudflare edition", 1440, 700),
   // tokens and MCP ("Раздел: 4")
   f("mcp-has", "mcp", "MCP and tokens: an operator, a read-only token, the address and the snippet", 1440, 1500),
+  f("mcp-aia", "mcp", "The agent and people notifications: the card under MCP", 1440, 2300, "&lang=ru"),
+  f("mcp-aia-light", "mcp", "The agent card on the light theme", 1440, 2300, "&lang=ru&theme=light"),
+  f("mcp-aia-fa", "mcp", "The agent card right to left (fa)", 1440, 2300, "&lang=fa"),
+  f("mcp-aia-phone", "mcp", "The agent card on a phone", 400, 3800, "&lang=ru"),
   f("mcp-light", "mcp", "The same on the light theme", 1440, 1500, "&theme=light"),
   f("mcp-phone", "mcp", "A phone", 400, 2800),
   f("mcp-fa", "mcp", "Right to left (fa)", 1440, 1500, "&lang=fa"),
@@ -461,6 +485,12 @@ export const frames: Frame[] = [
   f("ap-wait-light", "ap", "The same on the light theme", 1440, 1300, "&theme=light"),
   f("ap-wait-phone", "ap", "A phone", 400, 2200),
   f("ap-wait-fa", "ap", "Right to left (fa)", 1440, 1300, "&lang=fa"),
+  f("ap-cast", "ap.cast", "A broadcast to people: the text whole, who, the sound, the channels, Approve and send", 1440, 1500),
+  f("ap-cast-pause", "ap.cast.pause", "A broadcast while the pause is on: when it can go", 1440, 1500),
+  f("ap-cast-light", "ap.cast", "The broadcast on the light theme", 1440, 1500, "&theme=light"),
+  f("ap-cast-phone", "ap.cast", "The broadcast on a phone", 400, 2400),
+  f("ap-cast-fa", "ap.cast", "The broadcast right to left (fa)", 1440, 1500, "&lang=fa"),
+  f("ap-cast-ru", "ap.cast", "The broadcast in Russian, as the board", 1440, 1500, "&lang=ru"),
   f("ap-named", "ap.named", "Plans with names in the title: the relay of fi1 through msk1", 1440, 1500),
   f("ap-soon", "ap.soon", "Under a minute left: amber", 1440, 1300),
   f("ap-exp", "ap.exp", "The request ran out", 1440, 800),

@@ -88,6 +88,7 @@ export function settingsData(m: ReadonlySet<string>) {
     drafts: { ttlMin: 30, autoSend: m.has("send"), storedJson: "" },
     incidents: { openAfterMin: 10, recoverMin: 5, cooldownMin: 60, template: 1, own: m.has("own") ? "Чиним вместе с хостером, к вечеру всё заработает" : "", scope: "affected", storedJson: "" },
     journal: { days: 30, storedJson: "" },
+    broadcast: { gapMin: 10, storedJson: "" },
   };
 }
 
@@ -204,6 +205,7 @@ export const frames: Frame[] = [
   f("nostart", "b1.nostart", "The test found no chat of the owner's: the hint with the bot"),
   f("dlg-rep", "b1.dlg-rep", "Change the token: the window", 1440, 1000),
   f("dlg-clear", "b1.dlg-clear", "Turn off and forget: the window", 1440, 1000),
+  f("gap", "b1.closed", "«General»: the pause between broadcasts (10 min), with the chats limit and the journal", 1440, 2600, "&lang=ru"),
   f("helper", "b1", "A helper: everything read-only", 1440, 3400, "&role=helper"),
   f("readonly-b0", "b0", "An observer, no bot: the owner connects it", 1440, 3000, "&role=readonly"),
   f("load", "load", "Loading", 1440, 700),

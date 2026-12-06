@@ -68,6 +68,7 @@ export function TokensTab() {
     <div className="sb-tab">
       <TokensCard />
       <McpCard />
+      <PeopleNotifyAgentCard />
     </div>
   );
 }
@@ -414,5 +415,54 @@ function McpCard() {
         </div>
       </div>
     </Sec>
+  );
+}
+
+// The board's glyphs of the agent card (PnNt "ИИ-агент и уведомления"): a spark, an eye for what it reads, a tick for what it prepares,
+// a speaker for the broadcast, a clock for the wait, a cross for what it never gets.
+const AIA = {
+  spark: "M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8z",
+  eye: "M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5",
+  tick: "M5 12.5l4.5 4.5L19 7.5",
+  speak: "M4 10v4h3l6 4V6l-6 4zM17 9a4 4 0 0 1 0 6",
+  clock: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 7v5l3 2",
+  x: "M7 7l10 10M17 7 7 17",
+};
+
+/** What an agent may do with people notifications by its token's rights, and what it is never given (the bot's token, people's chats). */
+export function PeopleNotifyAgentCard() {
+  const t = useT();
+  const li = (d: string, text: string) => (
+    <li key={text}>
+      <Gl d={d} className="i" />
+      {text}
+    </li>
+  );
+  return (
+    <section className="card nt-aic">
+      <div className="nt-chh">
+        <span className="pp-ic lav" aria-hidden="true">
+          <Gl d={AIA.spark} />
+        </span>
+        <h3>{t("aia.title")}</h3>
+      </div>
+      <p className="nt-aip">{t("aia.lead")}</p>
+      <div className="nt-role">
+        <span className="nt-chp0">{t(profileInfo(TokenProfile.READONLY).key)}</span>
+        <ul>{[li(AIA.eye, t("aia.ro.1")), li(AIA.eye, t("aia.ro.2"))]}</ul>
+      </div>
+      <div className="nt-role">
+        <span className="nt-chp0 warn">{t(profileInfo(TokenProfile.OPERATOR).key)}</span>
+        <ul>{[li(AIA.eye, t("aia.op.1")), li(AIA.tick, t("aia.op.2")), li(AIA.speak, t("aia.op.3")), li(AIA.clock, t("aia.op.4", { tab: t("aip.tab.approvals") }))]}</ul>
+      </div>
+      <div className="nt-role no">
+        <b>{t("aia.no")}</b>
+        <ul>{[li(AIA.x, t("aia.no.1")), li(AIA.x, t("aia.no.2"))]}</ul>
+      </div>
+      <p className="nt-q">
+        <Gl d={AIA.tick} className="i" />
+        {t("aia.q")}
+      </p>
+    </section>
   );
 }

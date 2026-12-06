@@ -1,0 +1,285 @@
+/*
+ * Users -> Broadcast to people (broadcast.tsx): the board's rules of the view "cast" (PnNt.dc.html, pn-nt.css "рассылка"), under the root
+ * .sx that the page shares with Settings -> People notifications (settings.css, people-notify.css give the cards, the rows, the channel
+ * buttons, the bubble). The tokens are the project's, as there: --hair is --border, --raise --surface-2, --crit --danger, --acc
+ * --accent-mark. The board's container query is a media query here; the preview column falls under the form where the person's tab does.
+ */
+
+.sx .nt-cg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 440px;
+  gap: 16px;
+  align-items: start;
+}
+.sx .nt-cg .nt-col1,
+.sx .nt-cg .nt-col2 {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* the rows: a choice and what goes with it on one line, the note under them */
+.sx .nt-cast .pp-ct {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.sx .nt-cast .pp-ct > .nt-hint,
+.sx .nt-cast .pp-ct > .nt-err {
+  flex-basis: 100%;
+  order: 2;
+}
+.sx .nt-dd {
+  width: 160px;
+}
+.sx .nt-ch.big em {
+  margin-inline-start: 4px;
+  font-style: normal;
+  color: var(--muted);
+}
+
+/* the text, its count and what is wrong with it */
+.sx .nt-ta {
+  width: 100%;
+}
+.sx .an-i.nt-tx {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 136px;
+  padding: 12px;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.sx .nt-ta.bad .an-i.nt-tx {
+  border-color: var(--danger);
+}
+.sx .nt-tab {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.sx .nt-cnt2 {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sx .nt-cnt2.bad {
+  color: var(--danger);
+}
+
+/* the button and why it does not send */
+.sx .nt-send {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid var(--border);
+}
+.sx .nt-sl {
+  font-size: 13px;
+  color: var(--sec);
+}
+.sx .bc-off {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* c4: on its way */
+.sx .nt-go {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px;
+}
+.sx .nt-gh {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sx .nt-gh b {
+  font-weight: 500;
+}
+.sx .nt-gh span {
+  color: var(--sec);
+}
+.sx .nt-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.sx .nt-bar::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: var(--w);
+  border-radius: 2px;
+  background: var(--accent-mark);
+  transition: width 0.4s var(--e);
+}
+
+/* c5: what came of it, by channel */
+.sx .nt-sht h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+  color: var(--text);
+}
+.sx .nt-res {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding: 0 24px 20px;
+}
+.sx .nt-res div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sx .nt-res b {
+  font: 500 20px/28px var(--font-mono);
+}
+.sx .nt-res span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sec);
+}
+
+/* the preview beside the form */
+.sx .nt-pvc {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sx .nt-pvl {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sx .nt-tgw.big {
+  padding: 20px;
+}
+.sx .nt-appn {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.sx .nt-ai svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+.sx .nt-appn b {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+.sx .nt-appn span {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  overflow-wrap: anywhere;
+}
+.sx .nt-appn em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.sx .bc-ph,
+.sx .nt-appn .bc-ph {
+  color: var(--muted);
+}
+
+/* "Chosen": the people to tick */
+.bc-find {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  outline: none;
+}
+.bc-find:focus {
+  border-color: var(--accent-line);
+}
+.bc-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.bc-pp {
+  display: grid;
+  grid-template-columns: 18px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  cursor: pointer;
+}
+.bc-pp b {
+  font-weight: 500;
+}
+.bc-pp span {
+  overflow: hidden;
+  color: var(--muted);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the preview falls under the form before the phone width, as on the person's tab */
+@media (width <= 1040px) {
+  .sx .nt-cg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sx .nt-pvc {
+    position: static;
+  }
+}
+
+/* a phone (the board's @container (max-width: 720px)) */
+@media (width <= 720px) {
+  .sx .nt-res {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 16px 16px;
+  }
+  .sx .nt-send {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+  }
+  .sx .nt-go {
+    padding: 16px;
+  }
+  .sx .nt-cast .pp-ct > * {
+    max-width: 100%;
+  }
+}

@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import type { Plan } from "@/lib/assistant";
 import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
-import { dangerText, factLabel, factWords, outcomeText, planTitle, planTitleWords, toolTitle, type Fact, type Piece } from "@/lib/integrations";
+import { broadcastPlan, dangerText, factLabel, factWords, outcomeText, planTitle, planTitleWords, toolTitle, type Fact, type Piece } from "@/lib/integrations";
 import { I, type Glyph } from "./as-icons";
 
 /**
@@ -20,7 +20,9 @@ export function PlanCardView({ plan, owner, busy, onApply, onDismiss, onOpenAppr
   const t = useT();
   const fmt = useFmt();
   const open = plan.state === PlanState.PROPOSED;
-  const title: Piece[] = planTitleWords(t, fmt, plan.tool, plan.facts as unknown as Fact[]) ?? [planTitle(t, plan.tool) ?? (plan.summary || toolTitle(t, plan.tool))];
+  // a broadcast to people (PnNt "Предлагаемая рассылка"): who in the title, the text whole and apart, who, the sound and the channels
+  const bp = plan.tool === "user_broadcast" ? broadcastPlan(t, plan.facts as unknown as Fact[]) : null;
+  const title: Piece[] = bp?.title ?? planTitleWords(t, fmt, plan.tool, plan.facts as unknown as Fact[]) ?? [planTitle(t, plan.tool) ?? (plan.summary || toolTitle(t, plan.tool))];
   const status = statusLine(t, fmt, plan);
   // a plan that waits for the owner is decided on the approval screen (for an install, where the host key is compared and the
   // password typed: never in the chat): this button opens that screen at this plan
@@ -44,7 +46,32 @@ export function PlanCardView({ plan, owner, busy, onApply, onDismiss, onOpenAppr
       <b>
         <PlanTitle pieces={title} />
       </b>
-      {plan.facts.length > 0 && (
+      {bp && (
+        <>
+          <blockquote className="nt-apq" dir="auto" title={t("int.ap.untrusted")}>
+            {bp.text}
+          </blockquote>
+          <ul>
+            <li>
+              <span className="as-mn">{t("bc.to")}</span>
+              <span>{bp.who.map((p, j) => (typeof p === "string" ? <span key={j}>{p}</span> : <span key={j} title={t("int.ap.untrusted")} className="as-un">{p.data}</span>))}</span>
+            </li>
+            <li>
+              <span className="as-mn">{t("bc.sound")}</span>
+              <span>{t(bp.loud ? "pn.loud" : "pn.quiet")}</span>
+            </li>
+            <li>
+              <span className="as-mn">{t("bc.where")}</span>
+              <span>{t(bp.where === "tg" ? "pn.chw.tg" : bp.where === "app" ? "pn.chw.app" : "pn.chw.both")}</span>
+            </li>
+          </ul>
+          <p className="as-w">
+            <I g="warn" />
+            <span>{bp.notBefore > now ? `${t("bc.ap.warn")}. ${t("bc.ap.pause", { time: fmt.clock(bp.notBefore) })}` : t("bc.ap.warn")}</span>
+          </p>
+        </>
+      )}
+      {!bp && plan.facts.length > 0 && (
         <ul>
           {plan.facts.map((f, i) => {
             const fact = f as unknown as Fact;
@@ -69,13 +96,13 @@ export function PlanCardView({ plan, owner, busy, onApply, onDismiss, onOpenAppr
         </ul>
       )}
       {/* the owner's own button says "Approve and apply"; the line is for the one who cannot approve */}
-      {plan.needsApproval && !owner && (
+      {!bp && plan.needsApproval && !owner && (
         <p className="as-w">
           <I g="warn" />
           {t("ai.plan.needsOwner")}
         </p>
       )}
-      {plan.danger.map((d) => (
+      {!bp && plan.danger.map((d) => (
         <p key={d} className="as-w">
           <I g="warn" />
           {dangerText(t, d)}
@@ -101,7 +128,7 @@ export function PlanCardView({ plan, owner, busy, onApply, onDismiss, onOpenAppr
           </Button>
           <Button type="button" size="md" variant="primary" disabled={busy} onClick={onApply}>
             {busy && <span className="as-sp" aria-hidden />}
-            {busy ? t("as.plan.busy") : plan.needsApproval && owner ? t("ai.plan.approveApply") : t("ai.plan.apply")}
+            {busy ? t("as.plan.busy") : bp && owner ? t("bc.ap.approve") : plan.needsApproval && owner ? t("ai.plan.approveApply") : t("ai.plan.apply")}
           </Button>
         </div>
       )}

@@ -246,6 +246,24 @@ describe("what the changes leave behind", () => {
     expect(server).toMatchObject({ openAfterMin: 15, recoverMin: 7 });
   });
 
+  it("the pause between broadcasts saves whole against its stored value, within 0..1440, and only for the owner", async () => {
+    const gapField = () => all(".pp-row").find((r) => r.querySelector(".pp-lb b")?.textContent === en["pn.gap.l"])!.querySelector<HTMLInputElement>(".nt-num")!;
+    await draw("b1.closed");
+    const apply = vi.fn(async () => ({}));
+    calls().applyUserNoticeChanges = apply;
+    expect(gapField().value).toBe("10");
+    await typeIn(gapField(), "1441");
+    await settle();
+    expect(apply).not.toHaveBeenCalled();
+    await typeIn(gapField(), "0");
+    for (let i = 0; i < 4; i++) await settle();
+    expect(apply).toHaveBeenCalledWith({ broadcast: { value: { gapMin: 0 }, storedJson: "" } });
+    await clear();
+
+    await draw("b1.closed", Role.HELPER);
+    expect(gapField().disabled).toBe(true);
+  });
+
   it("a refused change goes back to what was on screen even when the read after it fails too", async () => {
     const qc = await draw("b1.closed");
     calls().setUserNoticeKind = vi.fn(async () => {
