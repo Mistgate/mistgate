@@ -5,21 +5,21 @@ description: "What the panel tells the people who use it in a Telegram bot of it
 
 The panel can write to the people who use it, in a Telegram bot of its own: the term is ending, the traffic is running out, the owner changed their access, the servers do not work. It is **off until the owner sets a bot up and a person connects their own chat**. The bot only talks: it never sends a link or a key and never asks for anything, and its words are neutral ("access", "device", "service"). The alerts for admins are another bot, see [Telegram alerts](../operations/telegram-alerts.md).
 
-**Where it stands.** The behaviour below is in the code and tested; the admin has no screens for it yet. The person connects a chat on [their page](user-page.md#notifications-in-telegram). The owner sets the bot, hands out links and changes the chat limit through the Connect API (`UserNotifyService`, see [API](../reference/api.md)); the kinds and their settings are read and changed through the [MCP](../reference/mcp.md) tools `user_notify_settings_get` and `user_notify_settings_set`.
+**Where it stands.** The behaviour below is in the code and tested, in development builds of the v0.2.2 line. In the admin it is three places: **Settings → People notifications** (the bot, the kinds, incidents, drafts, the pause between broadcasts), the person's **Notifications** tab (their chats and a link to connect one, their app devices, the history of what they were told, what is switched off for them) and **Users → Broadcast**. The person connects a chat on [their page](user-page.md#notifications-in-telegram). The same is in the Connect API (`UserNotifyService`, see [API](../reference/api.md)) and in the [MCP](../reference/mcp.md) tools `user_notify_settings_get`, `user_notify_settings_set` and `user_broadcast`.
 
 ## The bot and the chats
 
 - **The bot.** The owner makes a bot of its own with [@BotFather](https://t.me/BotFather) and gives its token to the panel (`SetUserBot`, owner only, with a fresh sign-in confirmation). A token of the admin alerts' bot is refused. The token is sealed like the other secrets and never returned. A different bot, or none, **unlinks every chat**. The bot only listens for the commands below (long polling, no webhook).
 - **Linking.** A person links a chat from their page, or the owner or a helper hands out a link for them (`BeginUserTelegramLink`): `t.me/<bot>?start=<code>`, one-time, valid for 15 minutes, one pending link per person. Only a private chat can be linked. A chat that is not linked gets an answer only to `/start <code>`: a welcome, or a short reason when the code is bad or the person has as many chats as the limit allows; anything else gets no reply.
 - **The limit.** A person has up to 3 chats by default; the owner changes it for everybody (1 to 10) or for one person (`SetUserTelegramChatLimit`). A new chat is told to the person's other chats.
-- **Commands.** `/stop` unlinks the chat; `/mute` switches the owner's announcements off and on again (the announcements themselves are not sent yet, so today it changes nothing); the owner can send a chat one fixed test message (`TestUserTelegramChat`), at most every 10 seconds. The bot never sends a link.
+- **Commands.** `/stop` unlinks the chat; `/mute` switches the owner's broadcasts to that chat off and on again; the owner can send a chat one fixed test message (`TestUserTelegramChat`), at most every 10 seconds. The bot never sends a link.
 - **Language.** A message is in the language of the chat in Telegram (Russian, English, Simplified Chinese, Turkish or Persian), else in the panel's default language, else in English.
 
 A person's chat ties them to a Telegram account: read the privacy note on [the user page](user-page.md#notifications-in-telegram) before you offer it.
 
 ## What people are told
 
-Every kind has a **mode**: `off` (nothing), `ask` (the panel makes a draft and waits for the owner, see [Drafts](#drafts-for-the-owner)) or `auto` (it goes out at once), and a **sound**: loud, or silent (Telegram's "no sound"). Each kind also has the channel switch `telegram` / `app`; Telegram is the only channel that sends today.
+Every kind has a **mode**: `off` (nothing), `ask` (the panel makes a draft and waits for the owner, see [Drafts](#drafts-for-the-owner)) or `auto` (it goes out at once), and a **sound**: loud, or silent (Telegram's "no sound"). Each kind also has the channel switch `telegram` / `app`. The app channel reaches the Mistgate app on a device whose notifications are on, when the app syncs with the panel. An incident and the owner's broadcast reach a person who has only the app; the other kinds still go only to a person with a Telegram chat (and to their app as well).
 
 | Kind | When | Default |
 |:--|:--|:--|
@@ -38,7 +38,7 @@ Three more kinds are in the settings table (`incident_primary_down`, `torrent`, 
 
 Rules that hold for all of them:
 
-- **Only for a person with a chat, and only for what happened after the first chat was linked** (and, for the status kinds, in the last 24 hours): turning this on or linking a chat never sends the past.
+- **Only for a person who can be reached, and only for what happened after that** (counted from their first Telegram chat; for an incident also from when an app device with notifications on was added; for the status kinds, only the last 24 hours): turning this on or linking a chat never sends the past.
 - **The notices of the owner's actions are for what the owner did**: what the person does on their own page tells them nothing.
 - **Checked again before sending.** A renewal cancels "the term ends soon"; an incident that is over is not announced.
 - **Few messages per chat.** What is due for one person at the same time is joined into as few messages as fit, but an incident message is always sent alone (it is edited later) and a long text is split.
@@ -62,10 +62,10 @@ A press is believed only from the private chat of a linked owner, on the card se
 
 An incident is the notice `incident_all_down`: **every server of a person is down**. The people hit by a failure of one server of several are not told: they still have a way in.
 
-**When one opens.** For a person whose mode is not `off` (and is not switched off for them), who has a chat and an active account, all together:
+**When one opens.** For a person whose mode is not `off` (and is not switched off for them), who has an active account and a chat or an app device with notifications on (the channel of that kind switched on), all together:
 
 - every server they get (through their groups, main and extra, and their node limits, with a live key) has a "node is unreachable" or "no traffic" [alert](../operations/health.md) open, and the most recent of them has been open for at least `open_after_min` (10 by default). It is counted from the start of the fall: for "no traffic" the opening of the alert, for "node is unreachable" the latest of the alert's opening and the node's last contact (last seen, last disconnected, last connected). The alert itself waits for its own silence first;
-- the last of their servers fell after their first chat was linked;
+- the last of their servers fell after they could first be reached: their first chat, or their app device if that came earlier;
 - they have no incident open and none opened in the last `cooldown_min` (60 by default). The incident takes in all the servers that fell: one person gets one, never one per node.
 
 **The message.** One message per incident: "There are problems with access. We’re fixing it and will let you know when it works", loud by default. It is later **edited, not followed by a second one**.
