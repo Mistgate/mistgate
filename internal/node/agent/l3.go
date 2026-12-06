@@ -167,6 +167,9 @@ func (a *Agent) capabilities() []string {
 	if _, ok := a.host.(hostctl.UDPCounter); ok {
 		caps = append(caps, agentcap.UDPCheck)
 	}
+	if _, ok := a.firewallManager(); ok {
+		caps = append(caps, agentcap.Firewall)
+	}
 	if a.country.canProbe() {
 		caps = append(caps, agentcap.CountryProbe)
 	}

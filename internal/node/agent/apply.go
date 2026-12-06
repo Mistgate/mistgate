@@ -678,6 +678,22 @@ func (a *Agent) syncInboundPorts(ctx context.Context, next *model, active map[st
 	if err := a.host.SyncInboundPorts(ctx, udp, tcp); err != nil {
 		errs = append(errs, err)
 	}
+	if fm, ok := a.firewallManager(); ok {
+		// after the inbound rules, and even when they failed (a rollback after a reboot must not wait on an unrelated
+		// rule): a managed UFW keeps its SSH, 80 and exception rules in step. Its failure does not hold the relays; it is
+		// said once per distinct error.
+		err := fm.SyncFirewallGuard(ctx, a.web80())
+		msg := ""
+		if err != nil {
+			msg = err.Error()
+		}
+		if msg != a.firewallGuardErr {
+			a.firewallGuardErr = msg
+			if err != nil {
+				a.log.Warn("managed UFW guard rules were not reconciled", "code", "firewall_guard_sync_failed", "err", err)
+			}
+		}
+	}
 	if err := errors.Join(errs...); err != nil {
 		a.markHostFirewallSyncFailure(err, udp, tcp)
 		return false

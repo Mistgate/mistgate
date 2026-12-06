@@ -74,6 +74,8 @@ type Env struct {
 	AgentCertNotAfter func() time.Time
 	// OwnIface says an interface was created by the agent (nil = none is).
 	OwnIface func(name string) bool
+	// Firewall is the state of Mistgate's UFW management (host_firewall check); nil = this host cannot manage UFW.
+	Firewall func() hostctl.FirewallState
 	// AwgBackend is the choice of the AmneziaWG backend (awg_backend check); nil = this build has no awg engine.
 	AwgBackend func() AwgBackend
 	// UnderSystemd says the agent was started by systemd, including an older unit without UnitGen.

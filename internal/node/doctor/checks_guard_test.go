@@ -4,6 +4,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"testing"
+
+	"github.com/mistgate/mistgate/internal/node/hostctl"
 )
 
 const sshChain = "nft list chain inet mistgate_node ssh"
@@ -104,6 +106,39 @@ func TestHostFirewallFirewalldAndOff(t *testing.T) {
 	})
 	t.Run("nothing", func(t *testing.T) {
 		if r := run(t, newFake(t).doctor(guardInbounds), CheckHostFirewall); r.Status != OK || r.Code != CodeFirewallOff {
+			t.Fatalf("result = %+v", r)
+		}
+	})
+}
+
+func TestHostFirewallTellsAManagedUFWAndARollbackApart(t *testing.T) {
+	t.Run("managed", func(t *testing.T) {
+		f := ufwHost(t, "DROP",
+			ufwTuple("allow", "tcp", "443", "0.0.0.0/0", "mistgate-node-managed-tcp-v1-443"),
+			ufwTuple("allow", "udp", "8443", "0.0.0.0/0", "mistgate-node-managed-udp-v1-8443"),
+			ufwTuple("allow", "udp", "20000:30000", "0.0.0.0/0", "mistgate-node-managed-udp-v1-20000:30000"),
+			ufwTuple("allow", "tcp", "2222", "0.0.0.0/0", "mistgate-node-guard-v1-tcp-2222"), // the SSH rule is ours too
+		)
+		st := hostctl.FirewallState{Managed: true, ArmedUntil: 1700000180,
+			Exceptions: []hostctl.FirewallException{{Protocol: "tcp", From: 8080, To: 8080, Note: "grafana"}}}
+		r := run(t, f.doctor(guardInbounds, func(e *Env) { e.Firewall = func() hostctl.FirewallState { return st } }), CheckHostFirewall)
+		want := map[string]string{"managed": "1", "ours": "4", "foreign": "0", "armed_until": "1700000180",
+			"exceptions_json": `[{"protocol":"tcp","from":8080,"to":8080,"note":"grafana"}]`}
+		if r.Status != OK || r.Code != CodeFirewallManaged {
+			t.Fatalf("result = %+v", r)
+		}
+		for k, v := range want {
+			if r.Params[k] != v {
+				t.Errorf("params[%s] = %q, want %q", k, r.Params[k], v)
+			}
+		}
+	})
+	t.Run("rolled back to off", func(t *testing.T) {
+		f := newFake(t)
+		f.put("/etc/ufw/ufw.conf", "ENABLED=no\n")
+		st := hostctl.FirewallState{RolledBack: 1700000200}
+		r := run(t, f.doctor(guardInbounds, func(e *Env) { e.Firewall = func() hostctl.FirewallState { return st } }), CheckHostFirewall)
+		if r.Code != CodeFirewallOff || r.Params["ufw"] != "1" || r.Params["rolled_back"] != "1700000200" || r.Params["managed"] != "" {
 			t.Fatalf("result = %+v", r)
 		}
 	})

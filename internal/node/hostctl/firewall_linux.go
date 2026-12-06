@@ -48,6 +48,7 @@ func (h *linuxHost) SyncInboundPorts(ctx context.Context, udp []UDPInboundPort, 
 	}
 	h.fw.Lock()
 	defer h.fw.Unlock()
+	h.inboundUDP, h.inboundTCP = desiredUDP, desiredTCP
 
 	ufwOn := ufwEnabled(h.ufwConf)
 	key := fmt.Sprint(ufwOn, desiredUDP, desiredTCP)
@@ -56,6 +57,7 @@ func (h *linuxHost) SyncInboundPorts(ctx context.Context, udp []UDPInboundPort, 
 	}
 	var errs []error
 	if ufwOn {
+		h.guardKey = "" // the inbound rules move: the guard set of a managed UFW is looked at again right after
 		if err := h.syncUFWInboundPorts(ctx, desiredUDP, desiredTCP); err != nil {
 			errs = append(errs, err)
 		}
@@ -184,6 +186,9 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 	if err != nil {
 		return err
 	}
+	// a port firewall management already holds open: adding ours would make UFW retag that rule as an inbound one, and a
+	// later inbound delete would then close SSH
+	guard := guardKeysIn(string(added))
 	desired := make([]ufwInboundRule, 0, len(desiredUDP)+len(desiredTCP))
 	for _, expr := range desiredUDP {
 		desired = append(desired, ufwInboundRule{protocol: "udp", expr: expr})
@@ -219,6 +224,13 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 		return stale[i].expr < stale[j].expr
 	})
 	for _, rule := range stale {
+		if _, held := h.guardHold[ufwInboundRuleKey(rule.protocol, rule.expr)]; held {
+			// a port a managed UFW keeps open (SSH): UFW retags the same rule in place, so the port never closes
+			if err := h.runGuardRule(ctx, "allow", guardRule{protocol: rule.protocol, expr: rule.expr}); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := h.runUFWRule(ctx, "delete", rule.protocol, rule.expr); err != nil {
 			return err
 		}
@@ -227,6 +239,9 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 	for _, rule := range desired {
 		key := ufwInboundRuleKey(rule.protocol, rule.expr)
 		if _, ok := owned[key]; ok {
+			continue
+		}
+		if _, ok := guard[key]; ok {
 			continue
 		}
 		if action, ok := foreign[key]; ok {
@@ -285,6 +300,9 @@ func parseUFWRules(output string) (owned map[string]struct{}, foreign map[string
 	owned, foreign = map[string]struct{}{}, map[string]string{}
 	for _, raw := range strings.Split(output, "\n") {
 		line := strings.TrimSpace(raw)
+		if strings.Contains(line, ufwGuardCommentPrefix) {
+			continue // firewall management's own rule (firewall_manage_linux.go): neither ours here nor the owner's
+		}
 		markedUDP := strings.Contains(line, ufwInboundCommentPrefix)
 		markedTCP := strings.Contains(line, ufwInboundTCPCommentPrefix)
 		if !markedUDP && !markedTCP {

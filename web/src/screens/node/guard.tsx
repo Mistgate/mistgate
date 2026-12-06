@@ -80,7 +80,7 @@ function useVerdict(nd: Plain<NodeDoctor> | undefined, fw: DoctorItem | undefine
   if (fw && isIssue(fw)) return { tone: "warn", d: glyphs.warn, title: "gd.v.blocked", sub: t("gd.v.blockedSub", { ports: portsText(fw.params.blocked) }) };
   if (ssh && isIssue(ssh)) return { tone: "warn", d: glyphs.warn, title: "gd.v.ssh", sub: itemDetail(t, ssh, itemParams(t, fmt, ssh)) ?? ssh.detail };
   if (fwCode === "off" && sshCode === "on") return { tone: "idle", d: shieldPlain, title: "gd.v.open", sub: t("gd.v.openSub") };
-  if (sshCode === "on" && (fwCode === "ufw" || fwCode === "ufw_blocks"))
+  if (sshCode === "on" && (fwCode === "ufw" || fwCode === "managed" || fwCode === "ufw_blocks"))
     return { tone: "ok", d: shieldCheck, title: "gd.v.ok", sub: t("gd.v.okUfw") };
   if (sshCode === "on" && fwCode === "firewalld") return { tone: "ok", d: shieldCheck, title: "gd.v.ok", sub: t("gd.v.okFirewalld") };
   const facts = [fw, ssh].filter((i): i is DoctorItem => !!i).map((i) => itemDetail(t, i, itemParams(t, fmt, i)) ?? i.detail);
@@ -152,6 +152,7 @@ const policyFact: Record<Policy, MessageKey> = { deny: "gd.f.policy.deny", rejec
 
 const fwPill: Record<string, { kind: StatusKind; label: MessageKey }> = {
   ufw: { kind: "ok", label: "gd.fw.state.ufw" },
+  managed: { kind: "ok", label: "gd.fw.state.ufw" },
   firewalld: { kind: "ok", label: "gd.fw.state.firewalld" },
   off: { kind: "off", label: "gd.fw.state.off" },
   ufw_blocks: { kind: "warn", label: "gd.fw.state.blocks" },
@@ -164,7 +165,7 @@ function FirewallPart({ item }: { item: DoctorItem }) {
   const p = item.params;
   const policy: Policy = p.policy === "allow" || p.policy === "reject" ? p.policy : "deny";
   const pill = fwPill[code] ?? { kind: "off" as const, label: "gd.fw.state.unreadable" as const };
-  const ufw = code === "ufw" || code === "ufw_blocks";
+  const ufw = code === "ufw" || code === "managed" || code === "ufw_blocks";
   const hint =
     code === "ufw_blocks" && isIssue(item)
       ? itemWhy(t, item, itemParams(t, fmt, item)) || t("gd.fw.ufw", { policy: t(policyWord[policy]) })
