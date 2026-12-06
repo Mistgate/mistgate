@@ -17,6 +17,7 @@ import (
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/tcpcheck"
+	"github.com/mistgate/mistgate/internal/udpcheck"
 )
 
 // The server firewall of a node (issue #82; admin firewall.proto, agent.proto "FIREWALL MANAGEMENT").
@@ -32,6 +33,14 @@ const (
 	maxFirewallNote    = 60
 	maxFirewallExcepts = 32
 )
+
+// stepUp asks for the fresh sign-in factor of a change that closes or opens the server (Config.StepUp; nil denies).
+func (f *Fleet) stepUp(ctx context.Context) error {
+	if f.cfg.StepUp == nil {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("step-up is not available here"))
+	}
+	return f.cfg.StepUp(ctx)
+}
 
 // firewallNode is a live node whose agent can manage its firewall.
 func (f *Fleet) firewallNode(ctx context.Context, nodeID string) (store.NodeRow, store.NodeLiveRow, error) {
@@ -66,7 +75,7 @@ func (f *Fleet) manageFirewall(ctx context.Context, n store.NodeRow, live store.
 func firewallFailure(r *agentv1.CommandResult) error {
 	e := r.GetError()
 	switch {
-	case strings.HasPrefix(e, "refused: "), e == "not_managed", e == "rolled_back", e == "unsupported":
+	case strings.HasPrefix(e, "refused: "), e == "not_managed", e == "rolled_back", e == "stale", e == "unsupported":
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New(clip(e, 64)))
 	case e == "bad_params":
 		return connect.NewError(connect.CodeInvalidArgument, errors.New("the node did not accept the request: "+clip(r.GetDetail(), 200)))
@@ -169,24 +178,48 @@ func (f *Fleet) sshKeep(ctx context.Context, n store.NodeRow) (host string, port
 	return a.SSHHost, a.SSHPort
 }
 
-// sshProbeAddr is what the panel checks: the saved server access, else the node's address and the first SSH port of the plan.
-func (f *Fleet) sshProbeAddr(ctx context.Context, n store.NodeRow, ssh []uint32) (host string, port uint16) {
-	if h, p := f.sshKeep(ctx, n); p != 0 {
-		if h == "" {
-			h = n.Address
-		}
-		return h, p
-	}
-	if len(ssh) == 0 || n.Address == "" {
-		return "", 0
-	}
-	return n.Address, uint16(ssh[0])
+// sshTarget is one host and the SSH ports that must answer there.
+type sshTarget struct {
+	host  string
+	ports []uint16
 }
 
-// sshReachable checks host:port from outside the node: another node with "tcpcheck/1" (a plain connect), else a VPS panel
-// itself. code is "" when it was checked, else no_checker or the checker's error.
-func (f *Fleet) sshReachable(ctx context.Context, target store.NodeRow, host string, port uint16) (ok bool, code string) {
-	if host == "" || port == 0 {
+// sshTargets is what the panel checks before confirming: every SSH port of the plan at the node's address, and the saved
+// server access when it names another host. All of it has to answer: one open port or one address is not the owner's way in.
+func (f *Fleet) sshTargets(ctx context.Context, n store.NodeRow, ssh []uint32) []sshTarget {
+	var out []sshTarget
+	if n.Address != "" && len(ssh) > 0 {
+		t := sshTarget{host: n.Address}
+		for _, p := range ssh {
+			if len(t.ports) < tcpcheck.MaxTargets {
+				t.ports = append(t.ports, uint16(p))
+			}
+		}
+		out = append(out, t)
+	}
+	if h, p := f.sshKeep(ctx, n); p != 0 && h != "" && h != n.Address {
+		out = append(out, sshTarget{host: h, ports: []uint16{p}})
+	}
+	return out
+}
+
+func sshProbeText(ts []sshTarget) string {
+	parts := make([]string, len(ts))
+	for i, t := range ts {
+		ports := make([]string, len(t.ports))
+		for j, p := range t.ports {
+			ports[j] = strconv.Itoa(int(p))
+		}
+		parts[i] = net.JoinHostPort(t.host, strings.Join(ports, ","))
+	}
+	return strings.Join(parts, " ")
+}
+
+// sshReachable says every target answers a plain TCP connect from outside the node: other nodes with "tcpcheck/1", and a
+// VPS panel itself unless it runs on the node's own host (that connect would not cross the node's firewall from outside).
+// code is "" when it was checked, else no_address, no_checker or the checker's error.
+func (f *Fleet) sshReachable(ctx context.Context, target store.NodeRow, ts []sshTarget) (ok bool, code string) {
+	if len(ts) == 0 {
 		return false, "no_address"
 	}
 	liveRows, err := f.Live(ctx)
@@ -201,23 +234,55 @@ func (f *Fleet) sshReachable(ctx context.Context, target store.NodeRow, host str
 	if len(senders) > 2 {
 		senders = senders[:2]
 	}
-	if panelSendsUDP {
+	if panelSendsUDP && !f.panelOnHost(ctx, ts) {
 		senders = append(senders, portSender{panel: true})
 	}
 	if len(senders) == 0 {
 		return false, "no_checker"
 	}
-	code = "failed"
+	for _, t := range ts {
+		answered, c := f.sshAnswers(ctx, t, senders)
+		if c != "" {
+			return false, c
+		}
+		if !answered {
+			return false, ""
+		}
+	}
+	return true, ""
+}
+
+// panelOnHost: the panel holds one of the targets' addresses itself.
+func (f *Fleet) panelOnHost(ctx context.Context, ts []sshTarget) bool {
+	for _, t := range ts {
+		if a, err := udpcheck.Resolve(ctx, t.host); err != nil || panelHasAddress(a) {
+			return true // unresolved: do not count the panel as outside either
+		}
+	}
+	return false
+}
+
+// sshAnswers: one sender reached every port of the target.
+func (f *Fleet) sshAnswers(ctx context.Context, t sshTarget, senders []portSender) (bool, string) {
+	probes := make([]tcpTarget, len(t.ports))
+	for i, p := range t.ports {
+		probes[i] = tcpTarget{Port: p, Kind: tcpcheck.KindConnect}
+	}
+	code := "failed"
 	for _, s := range senders {
-		verdicts, c := f.probeTCPTargets(ctx, host, s, []tcpTarget{{Port: port, Kind: tcpcheck.KindConnect}}, nil, nil)
+		verdicts, c := f.probeTCPTargets(ctx, t.host, s, probes, nil, nil)
 		if c != "" {
 			code = c
 			continue
 		}
-		if verdicts[port] == tcpcheck.VerdictOurs {
+		code = ""
+		all := true
+		for _, p := range t.ports {
+			all = all && verdicts[p] == tcpcheck.VerdictOurs
+		}
+		if all {
 			return true, ""
 		}
-		code = "" // checked, and it did not answer
 	}
 	return false, code
 }
@@ -245,11 +310,9 @@ func (s nodeService) PlanFirewall(ctx context.Context, req *connect.Request[admi
 	}
 	plan := firewallPlanMsg(r.Params)
 	if plan.Refusal == "" {
-		host, port := f.sshProbeAddr(ctx, n, plan.Ssh)
-		if port != 0 {
-			plan.SshProbe = net.JoinHostPort(host, strconv.Itoa(int(port)))
-			plan.SshReachable, _ = f.sshReachable(ctx, n, host, port)
-		}
+		ts := f.sshTargets(ctx, n, plan.Ssh)
+		plan.SshProbe = sshProbeText(ts)
+		plan.SshReachable, _ = f.sshReachable(ctx, n, ts)
 	}
 	return connect.NewResponse(&adminv1.PlanFirewallResponse{Plan: plan}), nil
 }
@@ -262,6 +325,9 @@ func (s nodeService) EnableFirewall(ctx context.Context, req *connect.Request[ad
 	}
 	if rs := req.Msg.RollbackS; rs != 0 && (rs < 60 || rs > 600) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("rollback_s must be 60-600"))
+	}
+	if err := f.stepUp(ctx); err != nil {
+		return nil, err
 	}
 	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
 	if err != nil {
@@ -283,11 +349,8 @@ func (s nodeService) EnableFirewall(ctx context.Context, req *connect.Request[ad
 	}
 	plan := firewallPlanMsg(r.Params)
 	status := firewallStatusOf(map[string]string{"managed": "1", "armed_until": r.Params["armed_until"]}, f.now())
-	host, port := f.sshProbeAddr(ctx, n, plan.Ssh)
-	if port != 0 {
-		plan.SshProbe = net.JoinHostPort(host, strconv.Itoa(int(port)))
-		status.SshProbe = plan.SshProbe
-	}
+	plan.SshProbe = sshProbeText(f.sshTargets(ctx, n, plan.Ssh))
+	status.SshProbe = plan.SshProbe
 	return connect.NewResponse(&adminv1.EnableFirewallResponse{Plan: plan, Status: status}), nil
 }
 
@@ -313,18 +376,19 @@ func (s nodeService) CheckFirewall(ctx context.Context, req *connect.Request[adm
 	if err != nil {
 		return nil, err
 	}
-	if !req.Msg.ConfirmIfReachable || st.State != adminv1.FirewallState_FIREWALL_STATE_WAITING {
+	// ROLLING_BACK too: the deadline is the node's clock, the panel's may run ahead; the node says whether it is too late
+	waiting := st.State == adminv1.FirewallState_FIREWALL_STATE_WAITING || st.State == adminv1.FirewallState_FIREWALL_STATE_ROLLING_BACK
+	if !req.Msg.ConfirmIfReachable || !waiting {
 		return connect.NewResponse(&adminv1.CheckFirewallResponse{Status: st}), nil
 	}
-	host, port := f.sshProbeAddr(ctx, n, ssh)
-	if port != 0 {
-		st.SshProbe = net.JoinHostPort(host, strconv.Itoa(int(port)))
-	}
-	st.SshReachable, st.SshError = f.sshReachable(ctx, n, host, port)
+	ts := f.sshTargets(ctx, n, ssh)
+	st.SshProbe = sshProbeText(ts)
+	st.SshReachable, st.SshError = f.sshReachable(ctx, n, ts)
 	if !st.SshReachable {
 		return connect.NewResponse(&adminv1.CheckFirewallResponse{Status: st}), nil
 	}
-	next, err := f.confirmFirewall(ctx, n, live, "ssh_reached")
+	// the confirm names the enable that was waiting when the check began: a newer one is not kept on this check's result
+	next, err := f.confirmFirewall(ctx, n, live, "ssh_reached", st.ArmedUntilUnix)
 	if err != nil {
 		return nil, err
 	}
@@ -333,8 +397,8 @@ func (s nodeService) CheckFirewall(ctx context.Context, req *connect.Request[adm
 }
 
 // confirmFirewall stops the rollback and returns the status after it: MANAGED, or ROLLED_BACK when it had already run.
-func (f *Fleet) confirmFirewall(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, by string) (*adminv1.FirewallStatus, error) {
-	r, err := f.manageFirewall(ctx, n, live, &agentv1.ManageFirewall{Action: "confirm"})
+func (f *Fleet) confirmFirewall(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, by string, armedUntil int64) (*adminv1.FirewallStatus, error) {
+	r, err := f.manageFirewall(ctx, n, live, &agentv1.ManageFirewall{Action: "confirm", ArmedUntil: armedUntil})
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +420,7 @@ func (s nodeService) ConfirmFirewall(ctx context.Context, req *connect.Request[a
 	if err != nil {
 		return nil, err
 	}
-	st, err := f.confirmFirewall(ctx, n, live, "owner")
+	st, err := f.confirmFirewall(ctx, n, live, "owner", req.Msg.ArmedUntilUnix)
 	if err != nil {
 		return nil, err
 	}
@@ -367,6 +431,9 @@ func (s nodeService) SetFirewallExceptions(ctx context.Context, req *connect.Req
 	f := s.f
 	exceptions, err := firewallExceptions(req.Msg.Exceptions)
 	if err != nil {
+		return nil, err
+	}
+	if err := f.stepUp(ctx); err != nil {
 		return nil, err
 	}
 	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
@@ -386,6 +453,9 @@ func (s nodeService) SetFirewallExceptions(ctx context.Context, req *connect.Req
 
 func (s nodeService) DisableFirewall(ctx context.Context, req *connect.Request[adminv1.DisableFirewallRequest]) (*connect.Response[adminv1.DisableFirewallResponse], error) {
 	f := s.f
+	if err := f.stepUp(ctx); err != nil {
+		return nil, err
+	}
 	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
 	if err != nil {
 		return nil, err

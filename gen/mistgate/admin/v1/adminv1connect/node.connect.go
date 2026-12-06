@@ -208,7 +208,7 @@ type NodeServiceClient interface {
 	EnableFirewall(context.Context, *connect.Request[v1.EnableFirewallRequest]) (*connect.Response[v1.EnableFirewallResponse], error)
 	// "I can reach SSH, keep it": stops the rollback of the last enable.
 	ConfirmFirewall(context.Context, *connect.Request[v1.ConfirmFirewallRequest]) (*connect.Response[v1.ConfirmFirewallResponse], error)
-	// Replace the owner's exceptions of a managed firewall.
+	// Replace the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
 	SetFirewallExceptions(context.Context, *connect.Request[v1.SetFirewallExceptionsRequest]) (*connect.Response[v1.SetFirewallExceptionsResponse], error)
 	// Stop managing (step-up): UFW gets back the policy and on/off it had before; the owner's rules stay.
 	DisableFirewall(context.Context, *connect.Request[v1.DisableFirewallRequest]) (*connect.Response[v1.DisableFirewallResponse], error)
@@ -678,7 +678,7 @@ type NodeServiceHandler interface {
 	EnableFirewall(context.Context, *connect.Request[v1.EnableFirewallRequest]) (*connect.Response[v1.EnableFirewallResponse], error)
 	// "I can reach SSH, keep it": stops the rollback of the last enable.
 	ConfirmFirewall(context.Context, *connect.Request[v1.ConfirmFirewallRequest]) (*connect.Response[v1.ConfirmFirewallResponse], error)
-	// Replace the owner's exceptions of a managed firewall.
+	// Replace the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
 	SetFirewallExceptions(context.Context, *connect.Request[v1.SetFirewallExceptionsRequest]) (*connect.Response[v1.SetFirewallExceptionsResponse], error)
 	// Stop managing (step-up): UFW gets back the policy and on/off it had before; the owner's rules stay.
 	DisableFirewall(context.Context, *connect.Request[v1.DisableFirewallRequest]) (*connect.Response[v1.DisableFirewallResponse], error)

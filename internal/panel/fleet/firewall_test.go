@@ -58,18 +58,23 @@ func newFirewallEnv(t *testing.T, n int, reply func(*agentv1.ManageFirewall) *ag
 	t.Helper()
 	x, a := newL3Env(t)
 	x.exec(`UPDATE node SET address = '203.0.113.10' WHERE id = ?`, a.nodeID)
+	x.f.cfg.StepUp = func(context.Context) error { return nil }
 	sshUp := new(bool)
 	var mu sync.Mutex
 	x.f.probeTCP = func(_ context.Context, host string, ts []tcpcheck.Target) (string, map[uint16]string, error) {
 		mu.Lock()
 		defer mu.Unlock()
-		if host != "203.0.113.10" || len(ts) != 1 || ts[0].Port != 2222 || ts[0].Kind != tcpcheck.KindConnect {
-			t.Errorf("probe %s %+v", host, ts)
+		v := map[uint16]string{}
+		for _, tg := range ts {
+			if host != "203.0.113.10" || tg.Kind != tcpcheck.KindConnect {
+				t.Errorf("probe %s %+v", host, tg)
+			}
+			v[tg.Port] = tcpcheck.VerdictTimeout
+			if *sshUp && tg.Port == 2222 { // 22 never answers: it is not enough that one SSH port does
+				v[tg.Port] = tcpcheck.VerdictOurs
+			}
 		}
-		if *sshUp {
-			return "4", map[uint16]string{2222: tcpcheck.VerdictOurs}, nil
-		}
-		return "4", map[uint16]string{2222: tcpcheck.VerdictTimeout}, nil
+		return "4", v, nil
 	}
 	g := &fwAgent{reply: reply}
 	c, _, _ := connectCaps(a, "new", fwCaps...)
@@ -83,6 +88,10 @@ func TestFirewallNeedsAConnectedAgentThatListsTheCapability(t *testing.T) {
 	if _, err := ns.PlanFirewall(x.ctx, connect.NewRequest(&adminv1.PlanFirewallRequest{NodeId: a.nodeID})); code(err) != connect.CodeFailedPrecondition || err.Error() != "failed_precondition: node_offline" {
 		t.Errorf("offline: %v", err)
 	}
+	if _, err := ns.DisableFirewall(x.ctx, connect.NewRequest(&adminv1.DisableFirewallRequest{NodeId: a.nodeID})); code(err) != connect.CodePermissionDenied {
+		t.Errorf("no step-up: %v", err)
+	}
+	x.f.cfg.StepUp = func(context.Context) error { return nil }
 	connectCaps(a, "old", "doctor/1")
 	if _, err := ns.EnableFirewall(x.ctx, connect.NewRequest(&adminv1.EnableFirewallRequest{NodeId: a.nodeID})); err == nil || err.Error() != "failed_precondition: agent too old" {
 		t.Errorf("old agent: %v", err)
@@ -152,6 +161,29 @@ func TestFirewallConfirmsOnlyWhenSSHAnswersFromOutside(t *testing.T) {
 	g.mu.Unlock()
 	if enable.RollbackS != 180 || len(enable.Exceptions) != 1 || enable.Exceptions[0].To != 8080 {
 		t.Errorf("enable sent %+v", enable)
+	}
+}
+
+func TestFirewallWaitsForEverySSHPortAndNamesTheEnable(t *testing.T) {
+	const armed = int64(4_000_000_000)
+	var confirms []int64
+	x, a, _, sshUp := newFirewallEnv(t, 2, func(m *agentv1.ManageFirewall) *agentv1.CommandResult {
+		if m.Action == "confirm" {
+			confirms = append(confirms, m.ArmedUntil)
+			return &agentv1.CommandResult{Error: "stale"}
+		}
+		return &agentv1.CommandResult{Error: "refused: managed", Params: map[string]string{"ssh": "22,2222", "managed": "1", "armed_until": strconv.FormatInt(armed, 10)}}
+	})
+	*sshUp = true // 2222 answers, 22 does not
+	ns := nodeService{x.f}
+	r, err := ns.CheckFirewall(x.ctx, connect.NewRequest(&adminv1.CheckFirewallRequest{NodeId: a.nodeID, ConfirmIfReachable: true}))
+	if err != nil || r.Msg.Status.SshReachable || r.Msg.Status.SshProbe != "203.0.113.10:22,2222" || len(confirms) != 0 {
+		t.Fatalf("one of two SSH ports answered: %+v %v confirms=%v", r, err, confirms)
+	}
+	// the owner's confirm names the enable it saw; the node says another one waits
+	_, err = ns.ConfirmFirewall(x.ctx, connect.NewRequest(&adminv1.ConfirmFirewallRequest{NodeId: a.nodeID, ArmedUntilUnix: armed - 60}))
+	if err == nil || err.Error() != "failed_precondition: stale" || len(confirms) != 1 || confirms[0] != armed-60 {
+		t.Fatalf("stale confirm: %v %v", err, confirms)
 	}
 }
 

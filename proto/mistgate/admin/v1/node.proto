@@ -103,7 +103,7 @@ service NodeService {
   rpc EnableFirewall(EnableFirewallRequest) returns (EnableFirewallResponse);
   // "I can reach SSH, keep it": stops the rollback of the last enable.
   rpc ConfirmFirewall(ConfirmFirewallRequest) returns (ConfirmFirewallResponse);
-  // Replace the owner's exceptions of a managed firewall.
+  // Replace the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
   rpc SetFirewallExceptions(SetFirewallExceptionsRequest) returns (SetFirewallExceptionsResponse);
   // Stop managing (step-up): UFW gets back the policy and on/off it had before; the owner's rules stay.
   rpc DisableFirewall(DisableFirewallRequest) returns (DisableFirewallResponse);

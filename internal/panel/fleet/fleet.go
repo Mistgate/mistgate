@@ -95,6 +95,9 @@ type Config struct {
 	// OnAwgPrepareFailed is called once when a panel-requested AmneziaWG build transitions from running to failed. at is
 	// the panel time. Must not block.
 	OnAwgPrepareFailed func(nodeID, code string, at int64)
+	// StepUp is auth.Service.RequireStepUp: the firewall changes that close or open the server ask for a fresh sign-in
+	// factor. Nil denies them.
+	StepUp func(context.Context) error
 	// GlobalpingTCP6 asks Globalping for a TCP ping of port on an IPv6 address from probes around the world, and says how many
 	// probes answered and how many of them connected. It is the last resort of CheckIPv6, when no node can send over IPv6. Nil means
 	// there is no Globalping source; ErrGlobalpingOff distinguishes an explicitly disabled source from a failed check.

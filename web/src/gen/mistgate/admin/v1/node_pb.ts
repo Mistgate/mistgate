@@ -4593,7 +4593,7 @@ export const NodeService: GenService<{
     output: typeof ConfirmFirewallResponseSchema;
   },
   /**
-   * Replace the owner's exceptions of a managed firewall.
+   * Replace the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
    *
    * @generated from rpc mistgate.admin.v1.NodeService.SetFirewallExceptions
    */

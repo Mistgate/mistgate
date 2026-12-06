@@ -30,8 +30,9 @@ message FirewallPlan {
   repeated string foreign = 8; // the owner's own rules, left as they are: "deny 8443/udp"
   repeated string conflicts = 9; // the ones among them that deny a port kept open
   repeated FirewallException exceptions = 10;
-  // The SSH address the panel checks after enabling ("host:port"), and whether it reached it just now. false: the panel
-  // cannot confirm by itself, the owner has to before the rollback runs.
+  // What the panel checks after enabling: every SSH port at the node's address, and the saved server access if it differs
+  // ("203.0.113.10:22,2222 198.51.100.4:2222"); ssh_reachable: all of them answered from outside just now. false: the
+  // panel cannot confirm by itself, the owner has to before the rollback runs.
   string ssh_probe = 11;
   bool ssh_reachable = 12;
 }
@@ -56,7 +57,7 @@ message FirewallStatus {
   FirewallState state = 1;
   int64 armed_until_unix = 2 [jstype = JS_NUMBER];
   int64 rolled_back_unix = 3 [jstype = JS_NUMBER];
-  // CheckFirewall: the SSH address it checked ("host:port"), whether it answered, and whether this call confirmed.
+  // CheckFirewall: what it checked (FirewallPlan.ssh_probe), whether all of it answered, and whether this call confirmed.
   string ssh_probe = 4;
   bool ssh_reachable = 5;
   bool confirmed = 6;
@@ -86,6 +87,9 @@ message EnableFirewallResponse {
 
 message ConfirmFirewallRequest {
   string node_id = 1;
+  // The armed_until_unix of the enable the owner saw (0 = whichever waits). Another one waiting now: FAILED_PRECONDITION
+  // "stale".
+  int64 armed_until_unix = 2 [jstype = JS_NUMBER];
 }
 message ConfirmFirewallResponse {
   FirewallStatus status = 1;

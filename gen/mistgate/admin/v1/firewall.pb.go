@@ -167,8 +167,9 @@ type FirewallPlan struct {
 	Foreign    []string             `protobuf:"bytes,8,rep,name=foreign,proto3" json:"foreign,omitempty"`     // the owner's own rules, left as they are: "deny 8443/udp"
 	Conflicts  []string             `protobuf:"bytes,9,rep,name=conflicts,proto3" json:"conflicts,omitempty"` // the ones among them that deny a port kept open
 	Exceptions []*FirewallException `protobuf:"bytes,10,rep,name=exceptions,proto3" json:"exceptions,omitempty"`
-	// The SSH address the panel checks after enabling ("host:port"), and whether it reached it just now. false: the panel
-	// cannot confirm by itself, the owner has to before the rollback runs.
+	// What the panel checks after enabling: every SSH port at the node's address, and the saved server access if it differs
+	// ("203.0.113.10:22,2222 198.51.100.4:2222"); ssh_reachable: all of them answered from outside just now. false: the
+	// panel cannot confirm by itself, the owner has to before the rollback runs.
 	SshProbe      string `protobuf:"bytes,11,opt,name=ssh_probe,json=sshProbe,proto3" json:"ssh_probe,omitempty"`
 	SshReachable  bool   `protobuf:"varint,12,opt,name=ssh_reachable,json=sshReachable,proto3" json:"ssh_reachable,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -296,7 +297,7 @@ type FirewallStatus struct {
 	State          FirewallState          `protobuf:"varint,1,opt,name=state,proto3,enum=mistgate.admin.v1.FirewallState" json:"state,omitempty"`
 	ArmedUntilUnix int64                  `protobuf:"varint,2,opt,name=armed_until_unix,json=armedUntilUnix,proto3" json:"armed_until_unix,omitempty"`
 	RolledBackUnix int64                  `protobuf:"varint,3,opt,name=rolled_back_unix,json=rolledBackUnix,proto3" json:"rolled_back_unix,omitempty"`
-	// CheckFirewall: the SSH address it checked ("host:port"), whether it answered, and whether this call confirmed.
+	// CheckFirewall: what it checked (FirewallPlan.ssh_probe), whether all of it answered, and whether this call confirmed.
 	SshProbe     string `protobuf:"bytes,4,opt,name=ssh_probe,json=sshProbe,proto3" json:"ssh_probe,omitempty"`
 	SshReachable bool   `protobuf:"varint,5,opt,name=ssh_reachable,json=sshReachable,proto3" json:"ssh_reachable,omitempty"`
 	Confirmed    bool   `protobuf:"varint,6,opt,name=confirmed,proto3" json:"confirmed,omitempty"`
@@ -603,10 +604,13 @@ func (x *EnableFirewallResponse) GetStatus() *FirewallStatus {
 }
 
 type ConfirmFirewallRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	NodeId string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	// The armed_until_unix of the enable the owner saw (0 = whichever waits). Another one waiting now: FAILED_PRECONDITION
+	// "stale".
+	ArmedUntilUnix int64 `protobuf:"varint,2,opt,name=armed_until_unix,json=armedUntilUnix,proto3" json:"armed_until_unix,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ConfirmFirewallRequest) Reset() {
@@ -644,6 +648,13 @@ func (x *ConfirmFirewallRequest) GetNodeId() string {
 		return x.NodeId
 	}
 	return ""
+}
+
+func (x *ConfirmFirewallRequest) GetArmedUntilUnix() int64 {
+	if x != nil {
+		return x.ArmedUntilUnix
+	}
+	return 0
 }
 
 type ConfirmFirewallResponse struct {
@@ -1009,9 +1020,10 @@ const file_mistgate_admin_v1_firewall_proto_rawDesc = "" +
 	"rollback_s\x18\x03 \x01(\rR\trollbackS\"\x88\x01\n" +
 	"\x16EnableFirewallResponse\x123\n" +
 	"\x04plan\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.FirewallPlanR\x04plan\x129\n" +
-	"\x06status\x18\x02 \x01(\v2!.mistgate.admin.v1.FirewallStatusR\x06status\"1\n" +
+	"\x06status\x18\x02 \x01(\v2!.mistgate.admin.v1.FirewallStatusR\x06status\"_\n" +
 	"\x16ConfirmFirewallRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"T\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12,\n" +
+	"\x10armed_until_unix\x18\x02 \x01(\x03B\x020\x02R\x0earmedUntilUnix\"T\n" +
 	"\x17ConfirmFirewallResponse\x129\n" +
 	"\x06status\x18\x01 \x01(\v2!.mistgate.admin.v1.FirewallStatusR\x06status\"}\n" +
 	"\x1cSetFirewallExceptionsRequest\x12\x17\n" +
