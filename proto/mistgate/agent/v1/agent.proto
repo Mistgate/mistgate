@@ -222,6 +222,12 @@ package mistgate.agent.v1;
 //                       trusted and has 7 days or more left (WARN: name_mismatch | untrusted | expired | expiring). A failed handshake is
 //                       retried once. SKIP while no inbound shows another site. No fix. Params: hint (= the code's tail), inbound_id (the
 //                       worst one), inbounds (all with a bad target), target (host:port), server_name, checked, days_left
+//     host_firewall     what filters people on their way in, read only (the Server tab's Protection card): UFW from its files
+//                       (on, incoming policy, Mistgate's and other rules), else whether firewalld runs (never edited), else off.
+//                       WARN (ufw_blocks) when UFW denies one of our ports or the policy drops and nothing opens it; otherwise OK
+//                       (off | ufw | firewalld | unreadable). No fix. Params: ports; with UFW policy, ours, foreign, denied, closed
+//     ssh_guard         the agent's rate limit on new SSH connections (table inet mistgate_node, chain ssh) and the ports it
+//                       limits. WARN: off (fix apply_baseline) | no_nft; OK: on | unreadable. Params: ports
 //   FIX IDS (stable; all avoid data loss; only enable_security_updates and install_nftables install a package, after
 //   owner confirmation). allow_forwarding is the only fix that edits
 //   a host-owned FORWARD chain: after owner confirmation, it inserts tagged ACCEPT rules only for new traffic from

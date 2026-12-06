@@ -9,7 +9,7 @@ export const historyViews = ["events", "journal", "logs"] as const;
 export type HistoryView = (typeof historyViews)[number];
 
 /** The sections of the Server tab, the menu on its left; the bare `?tab=server` is the first. */
-export const serverSections = ["node", "ch", "ag", "ssh", "site", "awg", "sys", "dbg", "del"] as const;
+export const serverSections = ["node", "ch", "ag", "ssh", "guard", "site", "awg", "sys", "dbg", "del"] as const;
 export type ServerSection = (typeof serverSections)[number];
 
 /** The Ways in tab's view: the list or the graph (ADR 0016); the graph is the board's schematic, `map=1` its whole route map. */

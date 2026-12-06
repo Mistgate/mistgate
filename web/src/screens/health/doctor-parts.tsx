@@ -48,6 +48,8 @@ export const checkMarks: Record<string, { icon: IconName; tone: Tone }> = {
   ipv6: { icon: "globe", tone: "sky" },
   foreign_vpn: { icon: "shieldOff", tone: "sky" },
   foreign_nft: { icon: "shieldOff", tone: "sky" },
+  host_firewall: { icon: "shield", tone: "sky" },
+  ssh_guard: { icon: "lock", tone: "sky" },
   port_conflicts: { icon: "plug", tone: "sky" },
   net_baseline: { icon: "network", tone: "sky" },
   conntrack_fill: { icon: "network", tone: "sky" },

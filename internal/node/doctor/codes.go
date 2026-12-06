@@ -140,6 +140,19 @@ const (
 	CodeRealityUntrusted    = "reality_target.untrusted"
 	CodeRealityExpired      = "reality_target.expired"
 	CodeRealityExpiring     = "reality_target.expiring"
+	// host_firewall: ports (ours, "443/tcp,20000-30000/udp", at most 16); with UFW also policy (deny | reject | allow, incoming),
+	// ours and foreign (rule counts), and on blocks denied (our ports another rule denies) and/or closed (nothing opens them),
+	// blocked (both together)
+	CodeFirewallOff        = "host_firewall.off"
+	CodeFirewallUFW        = "host_firewall.ufw"
+	CodeFirewallBlocks     = "host_firewall.ufw_blocks"
+	CodeFirewallFirewalld  = "host_firewall.firewalld"
+	CodeFirewallUnreadable = "host_firewall.unreadable"
+	// ssh_guard: ports (on: the SSH ports it limits, comma separated); hint (no_nft)
+	CodeSSHGuardOn         = "ssh_guard.on"
+	CodeSSHGuardOff        = "ssh_guard.off"
+	CodeSSHGuardNoNft      = "ssh_guard.no_nft"
+	CodeSSHGuardUnreadable = "ssh_guard.unreadable"
 	// Any check: why it did not run. skip.unsupported has reason (English, from the host probe).
 	CodeSkipUnsupported = "skip.unsupported"
 	CodeSkipTimeout     = "skip.timeout"
@@ -170,5 +183,7 @@ var Codes = []string{
 	CodeStealLoad, CodeStealCollecting, CodeConntrackFill, CodeConntrackNotLoaded, CodeFDsUsage, CodeFDsUnknown,
 	CodeRealityOK, CodeRealityNone, CodeRealityUnreachable, CodeRealityNoTLS13, CodeRealityNoMLKEM, CodeRealityNameMismatch,
 	CodeRealityUntrusted, CodeRealityExpired, CodeRealityExpiring,
+	CodeFirewallOff, CodeFirewallUFW, CodeFirewallBlocks, CodeFirewallFirewalld, CodeFirewallUnreadable,
+	CodeSSHGuardOn, CodeSSHGuardOff, CodeSSHGuardNoNft, CodeSSHGuardUnreadable,
 	CodeSkipUnsupported, CodeSkipTimeout, CodeSkipInternal, CodeSkipUnknown,
 }

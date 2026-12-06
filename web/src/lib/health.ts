@@ -1082,6 +1082,8 @@ export function manualSteps(i: DoctorItem): ManualStep[] {
       return [{ text: "hl.manual.foreign_nft", command: "nft list ruleset" }];
     case "nftables":
       return [{ text: "hl.manual.nftables", command: "apt-get install -y nftables" }];
+    case "ssh_guard":
+      return p.hint === "no_nft" ? [{ text: "hl.manual.nftables", command: "apt-get install -y nftables" }] : [];
     case "dstate_tasks":
       return [{ text: "hl.manual.reboot" }];
     case "cert_expiry":

@@ -16,7 +16,7 @@ func TestFullRunListsEveryCheckInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := CheckIDs()
-	if len(ids) != 23 || rep.Partial || len(rep.Results) != len(ids) {
+	if len(ids) != 25 || rep.Partial || len(rep.Results) != len(ids) {
 		t.Fatalf("partial=%v results=%d ids=%d", rep.Partial, len(rep.Results), len(ids))
 	}
 	for i, r := range rep.Results {
@@ -34,7 +34,7 @@ func TestFullRunListsEveryCheckInOrder(t *testing.T) {
 		}
 	}
 	// The id list is the contract in agent.proto: pin it.
-	want := "disk_space,journald_size,dstate_tasks,time_sync,resolver,ipv6,foreign_vpn,foreign_nft,port_conflicts,net_baseline,cert_expiry,memory_pressure,cpu_softirq,kernel_headers,awg_backend,warp_path,unit_generation,security_updates,nftables,cpu_steal,conntrack_fill,agent_fds,reality_target"
+	want := "disk_space,journald_size,dstate_tasks,time_sync,resolver,ipv6,foreign_vpn,foreign_nft,port_conflicts,net_baseline,cert_expiry,memory_pressure,cpu_softirq,kernel_headers,awg_backend,warp_path,unit_generation,security_updates,nftables,cpu_steal,conntrack_fill,agent_fds,reality_target,host_firewall,ssh_guard"
 	if got := strings.Join(ids, ","); got != want {
 		t.Errorf("check ids changed:\n got %s\nwant %s", got, want)
 	}
@@ -161,7 +161,7 @@ func TestRunIsReadOnly(t *testing.T) {
 	}
 	for _, c := range f.calls {
 		ok := false
-		for _, allowed := range []string{"systemctl list-", "nft -j list", "timedatectl show", "journalctl -k", "dmesg "} {
+		for _, allowed := range []string{"systemctl list-", "systemctl is-active", "nft -j list", "nft list chain", "timedatectl show", "journalctl -k", "dmesg "} {
 			ok = ok || strings.HasPrefix(c, allowed)
 		}
 		if !ok {

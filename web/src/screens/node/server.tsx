@@ -23,6 +23,7 @@ import { useEdition } from "@/lib/edition";
 import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { osRows, useOsUpdates } from "@/lib/os-updates";
+import { doctorQuery } from "@/lib/health";
 import { meQuery } from "@/lib/session";
 import { useIsOwner, useOlderNodes } from "@/lib/updates";
 import { CodeBlock } from "@/screens/integrations/parts";
@@ -32,6 +33,7 @@ import { MeasureButton, MeasureResult, useBandwidthMeasure } from "./bandwidth-m
 import { ChannelLastLine, ChannelMeasureButton, ChannelMeasureDialog, useChannelMeasure } from "./channel-measure";
 import { DebugCaptureCard } from "./debug-capture";
 import { DecoyCard } from "./decoy";
+import { GuardCard, guardNeedsLook } from "./guard";
 import { useNodeForm, useSaveSection } from "./node-form";
 import { OsCard } from "./os-card";
 import { useRelaysOf } from "./relays";
@@ -72,6 +74,7 @@ const navIcon: Record<ServerSection, string> = {
   ch: "M4 17l5-5 4 3 7-8M15 7h5v5",
   ag: "M12 4v10M8 10l4 4 4-4M5 19h14",
   ssh: "M8 15a4 4 0 1 1 3.9-5H21v3h-2v2h-3v-2h-4.1A4 4 0 0 1 8 15z",
+  guard: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4",
   site: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18",
   awg: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z",
   sys: "M5 5h14v10H5zM9 19h6M12 15v4",
@@ -81,7 +84,7 @@ const navIcon: Record<ServerSection, string> = {
 
 /**
  * Server: what this machine is. The sections of the board's left menu, one at a time: the node's passport, its channel, the agent
- * and the link to it, SSH access with its keys, the decoy site, the AmneziaWG backend, the operating system with the host, the
+ * and the link to it, SSH access with its keys, what protects the server (its firewall and the SSH guard), the decoy site, the AmneziaWG backend, the operating system with the host, the
  * debug recording, and the end of the node's life. A retired node keeps what is still true of it: the passport (locked), the agent,
  * SSH access (to forget it) and the host. Below 1000 px the menu is a row of pills above the card.
  */
@@ -104,11 +107,14 @@ function ServerBody({ data, section, onSection }: { data: Plain<GetNodeResponse>
   const os = useOsUpdates(!lacking && !retired);
   const osRow = os.data ? osRows(os.data).find((r) => r.nodeId === node.id) : undefined;
   const recording = useQuery({ ...debugListQuery(node.id), enabled: owner && !retired }).data?.captures.some(isLive) ?? false;
+  // the same report the Doctor tab and the page's header read
+  const guardLook = guardNeedsLook(useQuery({ ...doctorQuery(node.id), enabled: !retired }).data?.nodes.find((n) => n.nodeId === node.id));
   const sys = osRow?.status && !osRow.status.error ? (osRow.status.rebootRequired ? { b: "!", warn: true } : osRow.status.security > 0 ? { b: String(osRow.status.security), warn: true } : null) : null;
 
   const shown = serverSections.filter((s) => (retired ? s === "node" || s === "ag" || s === "ssh" || s === "sys" : true));
   const open = shown.includes(section) ? section : "node";
-  const badge = (s: ServerSection) => (s === "sys" && sys ? { text: sys.b, cls: "" } : s === "dbg" && recording ? { text: "●", cls: "rec" } : null);
+  const badge = (s: ServerSection) =>
+    s === "sys" && sys ? { text: sys.b, cls: "" } : s === "guard" && guardLook ? { text: "!", cls: "" } : s === "dbg" && recording ? { text: "●", cls: "rec" } : null;
 
   return (
     <div className="sv">
@@ -130,6 +136,7 @@ function ServerBody({ data, section, onSection }: { data: Plain<GetNodeResponse>
         {open === "ch" && <ChannelSection data={data} form={form} />}
         {open === "ag" && <AgentSections data={data} owner={owner} form={form} />}
         {open === "ssh" && <SSHAccessCard nodeId={node.id} attach={retired ? undefined : { name: node.name, address: node.address }} />}
+        {open === "guard" && !retired && <GuardCard nodeId={node.id} nodeName={node.name} />}
         {open === "site" && !retired && <DecoyCard node={node} />}
         {open === "awg" && !retired && <AwgBackendCard data={data} />}
         {open === "sys" && (

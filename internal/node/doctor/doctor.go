@@ -78,6 +78,8 @@ const (
 	CheckConntrackFill   = "conntrack_fill"
 	CheckAgentFDs        = "agent_fds"
 	CheckRealityTarget   = "reality_target"
+	CheckHostFirewall    = "host_firewall"
+	CheckSSHGuard        = "ssh_guard"
 )
 
 // Fix ids (agent.proto "FIX IDS").
@@ -152,6 +154,8 @@ var checks = []check{
 	{CheckConntrackFill, checkConntrackFill},
 	{CheckAgentFDs, checkAgentFDs},
 	{CheckRealityTarget, checkRealityTarget},
+	{CheckHostFirewall, checkHostFirewall},
+	{CheckSSHGuard, checkSSHGuard},
 }
 
 // CheckIDs returns every check id in report order.
