@@ -191,6 +191,15 @@ describe("roles and languages", () => {
     setLang("fa");
     expect(document.documentElement.dir).toBe("rtl");
   }, 120_000);
+
+  it("the preview's text takes its own direction, not the one the bot's Latin name would give the bubble", async () => {
+    await draw("b1.open-expiry_soon");
+    const bubble = $("[data-testid=pn-preview]")!;
+    expect(bubble.hasAttribute("dir")).toBe(false);
+    const text = bubble.querySelector("[dir=auto]");
+    expect(text?.textContent).not.toBe("");
+    expect(text?.closest("[data-testid=pn-preview]")).toBe(bubble);
+  });
 });
 
 // the calls of the panel a test answers itself
