@@ -277,9 +277,10 @@ function KindDetail({ k, owner, botName, patch }: { k: NoticeKind; owner: boolea
           <Segmented className="nt-seg nt-pl" aria-label={t("pn.pv.lang")} value={pl} onValueChange={setPl} options={PREVIEW_LANGS.map((l) => ({ value: l, label: langShort[l] }))} />
         </div>
         <div className="nt-tgw">
-          <div className="nt-bub" dir="auto" lang={pl} data-testid="pn-preview">
+          <div className="nt-bub" lang={pl} data-testid="pn-preview">
             <span className="nt-bf">{botName}</span>
-            {sample}
+            {/* the text takes its own direction: on the whole bubble the bot's Latin name would decide it, and a Persian text would run left to right */}
+            <div dir="auto">{sample}</div>
             <em>{fmt.clock(Math.floor(now / 1000))}</em>
           </div>
           <p className="nt-pvs">

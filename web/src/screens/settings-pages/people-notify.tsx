@@ -438,14 +438,14 @@ function Incidents({ settings, owner }: { settings: NoticeSettings; owner: boole
             )}
           </div>
           <div className="nt-edit">
-            <div className="nt-bub sm" dir="auto">
+            <div className="nt-bub sm">
               <span className="nt-bf">{t("pn.edit.first")}</span>
-              {ownText.trim() || templates[inc.template - 1]}
+              <div dir="auto">{ownText.trim() || templates[inc.template - 1]}</div>
             </div>
             <G d={NT.arrow} size={16} className="nt-arr" />
-            <div className="nt-bub sm" dir="auto">
+            <div className="nt-bub sm">
               <span className="nt-bf">{t("pn.edit.after")}</span>
-              {samples.incident_fixed}
+              <div dir="auto">{samples.incident_fixed}</div>
             </div>
           </div>
         </Row>
