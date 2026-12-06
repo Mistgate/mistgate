@@ -715,6 +715,10 @@
   background: var(--danger-soft);
   color: var(--danger);
 }
+.sv-os .dr-ic.idle {
+  background: var(--step);
+  color: var(--sec);
+}
 .sv-os .dr-ic.run {
   background: var(--tone-sky-bg);
   color: var(--tone-sky);

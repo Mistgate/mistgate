@@ -12,11 +12,11 @@ const MiB = 1024 * 1024;
 /** Params that hold a size in MiB, and the formatted size added next to them. */
 const sizes: Record<string, string> = { free_mb: "free", journal_mb: "journal", cap_mb: "cap", btmp_mb: "btmp" };
 /** Params that are counts: written with the language's digit grouping. */
-const counts = new Set(["count", "max", "fds", "limit"]);
+const counts = new Set(["count", "max", "fds", "limit", "ours", "foreign"]);
 /** Params that are single machine tokens. */
 const tokens = new Set(["missing", "differs", "notes", "reason", "ntp_synced", "mode", "backend", "state", "connect", "ipv6", "oom_kills", "hint", "error"]);
 /** Params that are comma separated lists; the ones in `tokens` are worded item by item. */
-const lists = new Set(["missing", "differs", "notes", "failed", "tasks", "names", "tables", "nat_tables", "ports", "hop_holders", "process", "on_our_ports", "inbounds", "warp_inbounds", "oom_victims"]);
+const lists = new Set(["missing", "differs", "notes", "failed", "tasks", "names", "tables", "nat_tables", "ports", "hop_holders", "process", "on_our_ports", "inbounds", "warp_inbounds", "oom_victims", "denied", "closed", "blocked"]);
 
 type Params = Record<string, string | number>;
 

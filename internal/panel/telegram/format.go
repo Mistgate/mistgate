@@ -149,6 +149,8 @@ var checkTitles = map[string]localizedText{
 	"conntrack_fill":  {en: "Connection tracking", ru: "Таблица соединений", zh: "连接跟踪表"},
 	"agent_fds":       {en: "Agent's open files", ru: "Открытые файлы агента", zh: "Agent 打开的文件"},
 	"reality_target":  {en: "REALITY target site", ru: "Сайт-цель REALITY", zh: "REALITY 目标站点"},
+	"host_firewall":   {en: "Server firewall", ru: "Firewall сервера", zh: "服务器防火墙"},
+	"ssh_guard":       {en: "SSH guard", ru: "SSH Guard", zh: "SSH 防护"},
 	"kernel_headers":  {en: "Kernel headers", ru: "Заголовки ядра", zh: "内核头文件"},
 	"awg_backend":     {en: "AmneziaWG module", ru: "Модуль AmneziaWG", zh: "AmneziaWG 模块"},
 	"warp_path":       {en: "WARP is down", ru: "WARP не работает", zh: "WARP 异常"},
