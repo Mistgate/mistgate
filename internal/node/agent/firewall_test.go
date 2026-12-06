@@ -101,6 +101,14 @@ func TestManageFirewallPassesTheRequestOnAndMapsTheAnswers(t *testing.T) {
 		t.Fatalf("host was asked %+v", req)
 	}
 
+	fw.plan = hostctl.FirewallPlan{Refusal: "managed", Managed: true, ArmedUntil: 1700000180}
+	if r := askFirewall(h, &pb.ManageFirewall{RequestId: "fw_s", Action: "plan"}); r.Error != "refused: managed" || r.Params["managed"] != "1" || r.Params["armed_until"] != "1700000180" {
+		t.Fatalf("state of a waiting enable: %+v", r)
+	}
+	fw.plan = hostctl.FirewallPlan{RolledBack: 1700000190}
+	if r := askFirewall(h, &pb.ManageFirewall{RequestId: "fw_r", Action: "plan"}); r.Params["rolled_back"] != "1700000190" || r.Params["managed"] != "" {
+		t.Fatalf("state after a rollback: %+v", r)
+	}
 	fw.plan, fw.enable = hostctl.FirewallPlan{Refusal: "firewalld"}, hostctl.ErrFirewallRefused
 	if r := askFirewall(h, &pb.ManageFirewall{RequestId: "fw_2", Action: "enable"}); r.Ok || r.Error != "refused: firewalld" || r.Params["refusal"] != "firewalld" {
 		t.Fatalf("refused enable: %+v", r)

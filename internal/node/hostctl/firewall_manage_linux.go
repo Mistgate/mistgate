@@ -375,7 +375,7 @@ func (h *linuxHost) runGuardRule(ctx context.Context, action string, r guardRule
 // planFirewallLocked looks at the host. The plan is filled even with a refusal, so the panel can still show the facts.
 func (h *linuxHost) planFirewallLocked(ctx context.Context, req FirewallRequest) (FirewallPlan, error) {
 	st := h.loadFirewallState()
-	p := FirewallPlan{Web80: req.Web80, Exceptions: req.Exceptions, ArmedUntil: st.ArmedUntil}
+	p := FirewallPlan{Web80: req.Web80, Exceptions: req.Exceptions, ArmedUntil: st.ArmedUntil, Managed: st.Managed, RolledBack: st.RolledBack}
 	if !h.ufwInstalled() {
 		p.Refusal = "no_ufw"
 		return p, nil

@@ -3085,7 +3085,9 @@ export const ConnectResponseSchema: GenMessage<ConnectResponse> = /*@__PURE__*/
  *   exceptions  replaces the exceptions of a managed UFW. Error: not_managed.
  *   disable     puts back the policy and ENABLED from before and removes the guard rules. Error: not_managed.
  * Params (plan and enable): enabled ("1"/"0"), policy, ssh ("22,2222"), tcp and udp ("443,20000:30000"), web80, foreign
- * and conflicts ("deny 8443/udp,..."), exceptions_json, armed_until (unix).
+ * and conflicts ("deny 8443/udp,..."), exceptions_json, armed_until (unix), managed ("1" while Mistgate manages UFW: plan
+ * then refuses with "managed"), rolled_back (unix of the last rollback, when it is not managed any more). The panel reads
+ * the state of an enable from a plan: the node is the only one that keeps it.
  *
  * @generated from message mistgate.agent.v1.ManageFirewall
  */

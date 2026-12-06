@@ -154,6 +154,12 @@ func firewallPlanParams(p hostctl.FirewallPlan) map[string]string {
 	if p.ArmedUntil > 0 {
 		m["armed_until"] = strconv.FormatInt(p.ArmedUntil, 10)
 	}
+	if p.Managed {
+		m["managed"] = "1"
+	}
+	if p.RolledBack > 0 && !p.Managed {
+		m["rolled_back"] = strconv.FormatInt(p.RolledBack, 10)
+	}
 	return m
 }
 

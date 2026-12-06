@@ -79,6 +79,8 @@ type FirewallPlan struct {
 	Foreign    []string // the owner's own rules ("deny 8443/udp"), left as they are
 	Conflicts  []string // the ones among them that deny a port we keep open
 	ArmedUntil int64
+	Managed    bool  // Mistgate manages UFW now (Refusal is "managed")
+	RolledBack int64 // unix of the last rollback, when it is not managed any more
 }
 
 var (
