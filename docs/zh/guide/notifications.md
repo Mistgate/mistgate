@@ -5,7 +5,7 @@ description: 面板通过专用的 Telegram 机器人向使用者发送哪些通
 
 面板可以通过专用的 Telegram 机器人向使用它的人发消息：有效期临近、流量即将用完、所有者更改了他们的访问、服务器无法使用。**在所有者设置机器人、且用户连接了自己的聊天之前，此功能处于关闭状态**。机器人只发消息：从不发送链接或密钥，也从不索取任何信息，用语中性（“访问”“设备”“服务”）。管理员的告警使用另一个机器人，见 [Telegram 告警](../operations/telegram-alerts.md)。
 
-**目前的状态**。下面描述的行为已在代码中实现并经过测试，包含在 v0.2.2 系列的开发版中。管理后台中有三个位置：**设置 → 用户通知**（机器人、通知类型、故障、草稿、群发间隔）、用户的**通知**标签页（其聊天和连接链接、装有应用的设备、发给他的通知历史、为他关闭的类型）以及**用户 → 群发**。用户在[自己的页面](user-page.md#telegram-通知)上连接聊天。同样的功能也可通过 Connect API（`UserNotifyService`，见 [API](../reference/api.md)）和 [MCP](../reference/mcp.md) 工具 `user_notify_settings_get`、`user_notify_settings_set` 与 `user_broadcast` 使用。
+**位置**。自 v0.2.2 起提供。管理后台中有三个位置：**设置 → 用户通知**（机器人、通知类型、故障、草稿、群发间隔）、用户的**通知**标签页（其聊天和连接链接、装有应用的设备、发给他的通知历史、为他关闭的类型）以及**用户 → 群发**。用户在[自己的页面](user-page.md#telegram-通知)上连接聊天。同样的功能也可通过 Connect API（`UserNotifyService`，见 [API](../reference/api.md)）和 [MCP](../reference/mcp.md) 工具 `user_notify_settings_get`、`user_notify_settings_set` 与 `user_broadcast` 使用。
 
 ## 机器人与聊天
 
