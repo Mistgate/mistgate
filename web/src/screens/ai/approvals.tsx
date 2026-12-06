@@ -1,6 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
+import { BroadcastWarn } from "@/components/broadcast-warn";
 import { PlanTitle } from "@/components/plan-title";
 import { Pagination } from "@/components/ui/pagination";
 import { ApprovalState, TokenProfile } from "@/gen/mistgate/admin/v1/integrations_pb";
@@ -13,6 +14,7 @@ import { safeHttpUrl } from "@/lib/warp";
 import {
   approvalStateInfo,
   approvalTitle,
+  broadcastPlan,
   clockText,
   dangerText,
   factLabel,
@@ -25,6 +27,7 @@ import {
   useTick,
   type Approval,
   type Approvals,
+  type Piece,
 } from "@/lib/integrations";
 import { ApprovalCard as InstallCard } from "@/screens/integrations/approvals";
 import { Empty, Gl, ICONS, Pill, Sec, useFresh, useScene, type Kind } from "./bits";
@@ -73,7 +76,9 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
   const span = Math.max(1, a.expiresUnix - a.createdUnix);
   const soon = left < 60;
   // with the names of the plan ("Turn on the relay of fi1 through msk1"), as the assistant's card says it
-  const title = approvalTitle(t, fmt, a);
+  // a broadcast is drawn as the board draws it: the text whole and apart, who, the sound and the channels in the broadcast screen's words
+  const bp = a.tool === "user_broadcast" ? broadcastPlan(t, a.facts) : null;
+  const title = bp?.title ?? approvalTitle(t, fmt, a);
   const tool = pieceText(title);
   const [done, setDone] = useState(false);
   // a node of the panel is drawn with its flag, as the board does; a name the panel does not know stays on its plate of "data"
@@ -108,8 +113,27 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
         </span>
       </div>
       <i className={cx("rw-pg ai-apg", soon && "soon")} style={{ ["--w" as string]: `${Math.round((left / span) * 100)}%` }} aria-hidden="true" />
-      <p className="ai-apl">{t("aip.ap.lead")}</p>
-      {a.facts.length > 0 && (
+      <p className="ai-apl">{t(bp ? "bc.ap.lead" : "aip.ap.lead")}</p>
+      {bp && (
+        <>
+          <blockquote className="nt-apq" dir="auto" title={t("int.ap.untrusted")}>
+            {bp.text}
+          </blockquote>
+          <dl className="uq-dl ai-dl ai-apd">
+            <BcRow label={t("bc.to")}>{words(bp.who, t("int.ap.untrusted"))}</BcRow>
+            <BcRow label={t("bc.sound")}>{t(bp.loud ? "pn.loud" : "pn.quiet")}</BcRow>
+            <BcRow label={t("bc.where")}>{t(bp.where === "tg" ? "pn.chw.tg" : bp.where === "app" ? "pn.chw.app" : "pn.chw.both")}</BcRow>
+            {bp.reach && <BcRow label={factLabel(t, "broadcast_reach")}>{words(factWords(t, fmt, bp.reach), t("int.ap.untrusted"))}</BcRow>}
+          </dl>
+          <ul className="ai-risk">
+            <li>
+              <Gl d={ICONS.warn} />
+              <BroadcastWarn notBefore={bp.notBefore} nowMs={nowMs} />
+            </li>
+          </ul>
+        </>
+      )}
+      {!bp && a.facts.length > 0 && (
         <dl className="uq-dl ai-dl ai-apd">
           {a.facts.map((f, i) => {
             const termsUrl = f.key === "terms_url" ? safeHttpUrl(f.value) : "";
@@ -143,7 +167,7 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
           })}
         </dl>
       )}
-      {a.danger.length > 0 && (
+      {!bp && a.danger.length > 0 && (
         <ul className="ai-risk">
           {a.danger.map((code) => (
             <li key={code}>
@@ -182,10 +206,32 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
           }
         >
           {approve.isPending && <span className="an-sp" aria-hidden="true" />}
-          {approve.isPending ? t("aip.ap.waitKey") : t("int.ap.approve")}
+          {approve.isPending ? t("aip.ap.waitKey") : t(bp ? "bc.ap.approve" : "int.ap.approve")}
         </Button>
       </div>
     </section>
+  );
+}
+
+function BcRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+/** Pieces of the panel's words with names from data on a plate, as the generic facts draw them. */
+function words(pieces: readonly Piece[], note: string) {
+  return pieces.map((p, j) =>
+    typeof p === "string" ? (
+      <Fragment key={j}>{p}</Fragment>
+    ) : (
+      <span key={j} className="ai-fv" title={note}>
+        {p.data}
+      </span>
+    ),
   );
 }
 

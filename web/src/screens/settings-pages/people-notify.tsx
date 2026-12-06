@@ -454,11 +454,12 @@ function Incidents({ settings, owner }: { settings: NoticeSettings; owner: boole
   );
 }
 
-/** The limit of chats of everybody and the journal's retention. */
+/** The limit of chats of everybody, the journal's retention and the pause between the owner's broadcasts (0 is none). */
 function General({ settings, bot, owner }: { settings: NoticeSettings; bot: PeopleBot; owner: boolean }) {
   const t = useT();
-  const { setLimit, setJournal } = usePeopleNotifyActions();
+  const { setLimit, setJournal, setGap } = usePeopleNotifyActions();
   const jr = settings.journal!;
+  const bc = settings.broadcast;
   return (
     <NtSec tone="none" d={NT.lines} title={t("pn.gen.title")}>
       <Rows className="nt-rows">
@@ -468,6 +469,11 @@ function General({ settings, bot, owner }: { settings: NoticeSettings; bot: Peop
         <Row label={t("pn.jr.l")}>
           <span className="nt-inl">{slots(t("pn.jr.phrase"), { n: <NumIn value={jr.days} min={7} max={365} disabled={!owner} onCommit={(days) => setJournal.mutate({ days })} /> })}</span>
         </Row>
+        {bc && (
+          <Row label={t("pn.gap.l")}>
+            <span className="nt-inl">{slots(t("pn.gap.phrase"), { n: <NumIn value={bc.gapMin} min={0} max={1440} disabled={!owner} onCommit={(gapMin) => setGap.mutate({ gapMin })} /> })}</span>
+          </Row>
+        )}
       </Rows>
     </NtSec>
   );
