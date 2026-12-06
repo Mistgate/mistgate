@@ -3,6 +3,7 @@ syntax = "proto3";
 package mistgate.admin.v1;
 
 import "mistgate/admin/v1/common.proto";
+import "mistgate/admin/v1/firewall.proto";
 import "mistgate/admin/v1/fleet.proto";
 
 // Nodes screen, node detail screen, and adding a node by running an install command.
@@ -91,6 +92,24 @@ service NodeService {
   // The paths the UDP port check found lossy: from one node to another, with the loss and the other sender's result, and a
   // summary per target. Node names only, never an address. A read: every role and API tokens (the MCP tool path_loss_matrix).
   rpc GetPathLoss(GetPathLossRequest) returns (GetPathLossResponse);
+
+  // FIREWALL (issue #82, firewall.proto). Owner only, closed to API tokens and MCP: they change who reaches the server.
+  // Each fails with FAILED_PRECONDITION "node_offline" / "agent too old" (no "firewall/1"); an answer of the node is
+  // FAILED_PRECONDITION "refused: <why>" (see FirewallPlan.refusal), "not_managed" or "rolled_back".
+  // What enabling would keep open and close. Changes nothing.
+  rpc PlanFirewall(PlanFirewallRequest) returns (PlanFirewallResponse);
+  // Close incoming connections with UFW (step-up). The node arms its rollback first; then CheckFirewall or ConfirmFirewall
+  // has to keep it before armed_until.
+  rpc EnableFirewall(EnableFirewallRequest) returns (EnableFirewallResponse);
+  // "I can reach SSH, keep it": stops the rollback of the last enable.
+  rpc ConfirmFirewall(ConfirmFirewallRequest) returns (ConfirmFirewallResponse);
+  // Replace the owner's exceptions of a managed firewall.
+  rpc SetFirewallExceptions(SetFirewallExceptionsRequest) returns (SetFirewallExceptionsResponse);
+  // Stop managing (step-up): UFW gets back the policy and on/off it had before; the owner's rules stay.
+  rpc DisableFirewall(DisableFirewallRequest) returns (DisableFirewallResponse);
+  // Where the node's firewall stands; with confirm_if_reachable, while an enable waits, check SSH from outside and confirm
+  // when it answers. The waiting screen calls it every 10 s.
+  rpc CheckFirewall(CheckFirewallRequest) returns (CheckFirewallResponse);
 }
 
 // One row of the nodes table / one card.

@@ -101,21 +101,27 @@ var procedureLevels = map[string]level{
 	// read as a port scan. Starting it is the owner's, like the profile it serves; a token of the admin profile reads the last result
 	// and starts a scan directly (the MCP tool node_neighbor_sites says so), the same call.
 	NodeSniScanProcedure: levelOwner,
-	adminv1connect.NodeServiceGetFleetConnectionsProcedure: levelRead,  // counts only, no address
-	adminv1connect.NodeServiceGetNetworksProcedure:         levelRead,  // ASNs and counts only, no address
-	adminv1connect.NodeServiceUpdateNodeProcedure:          levelWrite, // the handler refuses a helper that sets client_ipv6 (where people seem to come from) or moves the address: owner only
-	adminv1connect.NodeServiceSetNodeDecoyModeProcedure:    levelOwner,
-	adminv1connect.NodeServiceUploadNodeDecoyProcedure:     levelOwner,
-	adminv1connect.NodeServiceSetNodesDecoyModeProcedure:   levelOwner,
-	adminv1connect.NodeServiceRestartInboundsProcedure:     levelWrite,
-	adminv1connect.NodeServiceCheckPortsProcedure:          levelWrite,
-	adminv1connect.NodeServiceCheckIpv6Procedure:           levelOwner, // sends test packets to an address of the node; MCP only for tokens (policy_tokens.go)
-	adminv1connect.NodeServiceUpdateIpv6EntryProcedure:     levelOwner, // changes what every subscription of the node holds; only through the owner's approval for tokens
-	adminv1connect.NodeServicePrepareAwgKernelProcedure:    levelOwner, // installs packages on the node as root, like ApplyFix; closed to tokens (policy_tokens.go)
-	adminv1connect.NodeServiceMeasureBandwidthProcedure:    levelOwner, // makes the node push up to 1 GB through a public server; closed to tokens (policy_tokens.go)
-	adminv1connect.NodeServiceCreateEnrollmentProcedure:    levelOwner, // hands out the means to run an agent as a node
-	adminv1connect.NodeServiceRetireNodeProcedure:          levelOwner,
-	adminv1connect.NodeServiceStreamLogsProcedure:          levelOwner, // node logs carry client addresses
+	adminv1connect.NodeServiceGetFleetConnectionsProcedure:   levelRead,  // counts only, no address
+	adminv1connect.NodeServiceGetNetworksProcedure:           levelRead,  // ASNs and counts only, no address
+	adminv1connect.NodeServiceUpdateNodeProcedure:            levelWrite, // the handler refuses a helper that sets client_ipv6 (where people seem to come from) or moves the address: owner only
+	adminv1connect.NodeServiceSetNodeDecoyModeProcedure:      levelOwner,
+	adminv1connect.NodeServiceUploadNodeDecoyProcedure:       levelOwner,
+	adminv1connect.NodeServiceSetNodesDecoyModeProcedure:     levelOwner,
+	adminv1connect.NodeServiceRestartInboundsProcedure:       levelWrite,
+	adminv1connect.NodeServiceCheckPortsProcedure:            levelWrite,
+	adminv1connect.NodeServiceCheckIpv6Procedure:             levelOwner, // sends test packets to an address of the node; MCP only for tokens (policy_tokens.go)
+	adminv1connect.NodeServiceUpdateIpv6EntryProcedure:       levelOwner, // changes what every subscription of the node holds; only through the owner's approval for tokens
+	adminv1connect.NodeServicePlanFirewallProcedure:          levelOwner, // the firewall changes who reaches the server: owner only, closed to tokens
+	adminv1connect.NodeServiceEnableFirewallProcedure:        levelOwner, // step-up (policy_tokens.go)
+	adminv1connect.NodeServiceConfirmFirewallProcedure:       levelOwner,
+	adminv1connect.NodeServiceCheckFirewallProcedure:         levelOwner, // confirms while an enable waits
+	adminv1connect.NodeServiceSetFirewallExceptionsProcedure: levelOwner,
+	adminv1connect.NodeServiceDisableFirewallProcedure:       levelOwner, // step-up
+	adminv1connect.NodeServicePrepareAwgKernelProcedure:      levelOwner, // installs packages on the node as root, like ApplyFix; closed to tokens (policy_tokens.go)
+	adminv1connect.NodeServiceMeasureBandwidthProcedure:      levelOwner, // makes the node push up to 1 GB through a public server; closed to tokens (policy_tokens.go)
+	adminv1connect.NodeServiceCreateEnrollmentProcedure:      levelOwner, // hands out the means to run an agent as a node
+	adminv1connect.NodeServiceRetireNodeProcedure:            levelOwner,
+	adminv1connect.NodeServiceStreamLogsProcedure:            levelOwner, // node logs carry client addresses
 
 	// ProvisioningService can install a root agent over SSH or change server SSH keys; every operation is owner-only.
 	adminv1connect.ProvisioningServiceGetSSHFingerprintProcedure:        levelOwner,

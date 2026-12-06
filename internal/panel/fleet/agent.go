@@ -949,6 +949,8 @@ func requestCapability(frame *agentv1.ConnectResponse, linkOnly bool) (capabilit
 		return agentcap.Bandwidth, "agent too old"
 	case frame.GetPrepareAwgKernel() != nil:
 		return agentcap.AWGPrepare, "agent too old"
+	case frame.GetManageFirewall() != nil:
+		return agentcap.Firewall, "agent too old"
 	case frame.GetUpdateOs() != nil:
 		return agentcap.OSUpdate, "agent too old"
 	case frame.GetUdpCount() != nil, frame.GetUdpSend() != nil:
