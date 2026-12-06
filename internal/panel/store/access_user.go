@@ -90,6 +90,7 @@ type AccessDevice struct {
 	// Fingerprint is the first 6 hex characters of a link device's hash, to tell two phones of one model apart; empty for the
 	// shared device and for keys.
 	Fingerprint string
+	AppNotify   string
 	Implicit    bool // hwid_hash IS NULL
 	// HWIDHash is the hash of the device's HWID (HWIDHash): set for a link device that reported one, nil for the shared
 	// device. A request's device is looked up by it (EnsureLinkDevice, SubscriptionData).
@@ -844,13 +845,19 @@ func (a Access) ResetUserTraffic(ctx context.Context, id, status string) error {
 
 // SetSubToken replaces the subscription token of a user. The page password is computed from the token and the generation, so the
 // new token is already a new password; the generation starts again at 0 (it counts changes of one link), and page_open stays as the
-// owner left it: it is his decision about this person's page, not about this link.
-func (a Access) SetSubToken(ctx context.Context, id string, hash, enc []byte) error {
-	res, err := a.s.W.ExecContext(ctx, `UPDATE user SET sub_token_hash = ?, sub_token_enc = ?, page_pass_gen = 0 WHERE id = ?`, hash, enc, id)
+// owner left it: it is his decision about this person's page, not about this link. Only the owner changes a link, and this is the
+// one place that does: the notice "link_rotated" (user_owner.go) is written in the same batch.
+func (a Access) SetSubToken(ctx context.Context, id string, hash, enc []byte, now time.Time) error {
+	stmts := []Stmt{{Query: `UPDATE user SET sub_token_hash = ?, sub_token_enc = ?, page_pass_gen = 0 WHERE id = ?`, Args: []any{hash, enc, id}}}
+	notice, err := a.s.ownerPersonNotice(ctx, "link_rotated", id, linkRotatedDedupe(id, hash), now)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	results, err := a.s.batch(ctx, append(stmts, notice...)...)
+	if err != nil {
+		return err
+	}
+	if results[0].RowsAffected == 0 {
 		return ErrNotFound
 	}
 	return nil
@@ -936,9 +943,11 @@ type SubscriptionData struct {
 	LinkMode string
 	Blocked  bool
 	// Groups are the person's groups, the main one first; read for an active user only.
-	Groups    AccessGroups
-	Inbounds  []AccessInboundFull
-	LiveNodes []NodeLiveRow
+	Groups       AccessGroups
+	Inbounds     []AccessInboundFull
+	NodeOrder    []string // saved fleet order; empty means automatic ordering
+	ProfileOrder []string // saved order within each node; empty means automatic ordering
+	LiveNodes    []NodeLiveRow
 	// Relays are the relays that are switched on, with both ends (a person's twin servers follow them, access.relayUsable); read
 	// for an active user only.
 	Relays []RelayLink
@@ -947,6 +956,14 @@ type SubscriptionData struct {
 }
 
 type subscriptionTraffic struct{ Up, Down uint64 }
+
+type subscriptionSettings struct{ mode, nodeOrder, profileOrder string }
+
+func scanSubscriptionSettings(r rowScanner) (subscriptionSettings, error) {
+	var s subscriptionSettings
+	err := r.Scan(&s.mode, &s.nodeOrder, &s.profileOrder)
+	return s, err
+}
 
 func scanSubscriptionNodeLive(r rowScanner) (NodeLiveRow, error) {
 	var row NodeLiveRow
@@ -990,14 +1007,15 @@ func scanSpecialKeyCred(r rowScanner) (AccessCred, error) {
 
 func scanAccessDevice(r rowScanner) (AccessDevice, error) {
 	var d AccessDevice
-	var id, userID, kind, platform, model, osVersion, client, protocols, fingerprint sql.NullString
+	var id, userID, kind, platform, model, osVersion, client, protocols, fingerprint, appNotify sql.NullString
 	var implicit, first, last, created, used, idle, idleSince sql.NullInt64
 	var keyHash, enrolTokenHash []byte
-	if err := r.Scan(&id, &userID, &implicit, &kind, &platform, &model, &osVersion, &client, &first, &last, &created, &protocols, &used, &fingerprint, &keyHash, &enrolTokenHash, &idle, &idleSince); err != nil {
+	if err := r.Scan(&id, &userID, &implicit, &kind, &platform, &model, &osVersion, &client, &first, &last, &created, &protocols, &used, &fingerprint, &keyHash, &enrolTokenHash, &idle, &idleSince, &appNotify); err != nil {
 		return AccessDevice{}, err
 	}
 	d.ID, d.UserID, d.Platform, d.Model, d.OSVersion = id.String, userID.String, platform.String, model.String, osVersion.String
 	d.Kind, d.Client = kind.String, client.String
+	d.AppNotify = appNotify.String
 	d.UsedBytes, d.Fingerprint = uint64(max(used.Int64, 0)), fingerprint.String
 	d.KeyHash, d.EnrolTokenHash = keyHash, enrolTokenHash
 	d.Idle = idle.Int64 == 1
@@ -1124,7 +1142,7 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	var awgDevices []AccessAWGDevice
 	var deviceRows []linkDeviceCredRow
 	var specialKeys []AccessCred
-	var mode string
+	var settings subscriptionSettings
 	var blocked int
 	var groups []AccessGroup
 	var groupProfileIDs, groupDisabledNodeIDs []groupItem
@@ -1150,7 +1168,9 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	r.add(appendRows(&specialKeys, scanSpecialKeyCred), `SELECT c.protocol, c.id AS credential_id, c.device_id AS device_id, c.user_id AS user_id, c.secret_enc AS secret_enc, c.data_json AS data_json, c.created_at AS credential_created_at
 			FROM device_credential c JOIN device d ON d.id = c.device_id AND d.revoked_at IS NULL AND d.kind = 'key'
 			WHERE c.user_id = ? AND c.protocol IN ('mtproto', 'trusttunnel') AND c.revoked_at IS NULL`, userID)
-	r.add(oneRow(&mode, scanString), `SELECT coalesce((SELECT v FROM setting WHERE k = ?), '') AS mode`, SettingLinkDeviceLimit)
+	r.add(oneRow(&settings, scanSubscriptionSettings), `SELECT coalesce((SELECT v FROM setting WHERE k = ?), '') AS mode,
+		coalesce((SELECT v FROM setting WHERE k = ?), '') AS node_order,
+		coalesce((SELECT v FROM setting WHERE k = ?), '') AS profile_order`, SettingLinkDeviceLimit, nodeOrderKey, profileOrderKey)
 	if len(hwidHash) > 0 {
 		r.add(oneRow(&blocked, scanCount), `SELECT count(*) AS n FROM device WHERE user_id = ? AND hwid_hash = ? AND blocked_at IS NOT NULL`, userID, hwidHash)
 	}
@@ -1179,6 +1199,14 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	if err := r.run(ctx, a.s); err != nil {
 		return SubscriptionData{}, err
 	}
+	nodeOrder, err := decodeIDOrder(settings.nodeOrder)
+	if err != nil {
+		return SubscriptionData{}, err
+	}
+	profileOrder, err := decodeIDOrder(settings.profileOrder)
+	if err != nil {
+		return SubscriptionData{}, err
+	}
 	snapshot := linkDeviceSnapshotOf(deviceRows)
 	var telegram, trustTunnel AccessCred
 	for _, key := range specialKeys {
@@ -1190,9 +1218,9 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 		}
 	}
 	out := SubscriptionData{Up: traffic.Up, Down: traffic.Down, Devices: devices, AWG: awgDevices,
-		Inbounds: inbounds, LiveNodes: liveNodes, Relays: relays, Device: snapshot.Device, DeviceCreds: snapshot.Creds,
+		Inbounds: inbounds, NodeOrder: nodeOrder, ProfileOrder: profileOrder, LiveNodes: liveNodes, Relays: relays, Device: snapshot.Device, DeviceCreds: snapshot.Creds,
 		TelegramCred: telegram, TrustTunnelCred: trustTunnel,
-		LinkMode: LinkModeOf(mode), Blocked: blocked > 0}
+		LinkMode: LinkModeOf(settings.mode), Blocked: blocked > 0}
 	if len(online) > 0 {
 		out.OnlineDevices = make(map[string][]string, len(online))
 		for _, o := range online {
@@ -1305,7 +1333,7 @@ func (a Access) NodeTraffic(ctx context.Context, userID string, since time.Time)
 func accDeviceTail(now time.Time) string {
 	idle, since := deviceIdleSQL("d", now)
 	return `, d.used_bytes, CASE WHEN d.kind = 'link' THEN lower(hex(substr(d.hwid_hash, 1, 3))) ELSE '' END,
-		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since
+		d.key_hash, d.enrol_token_hash, ` + idle + `, ` + since + `, d.app_notify`
 }
 
 // accDeviceLive is the SQL condition "device d holds a live credential".
@@ -1380,7 +1408,19 @@ func (a Access) TouchDevice(ctx context.Context, id string, now, not time.Time, 
 // RevokeDevice soft-deletes a live device and its credentials and returns its user id; ErrNotFound when
 // the device does not exist or is already revoked.
 func (a Access) RevokeDevice(ctx context.Context, id string, now time.Time) (string, error) {
-	return a.revokeDevice(ctx, id, now, `EXISTS (SELECT 1 FROM device WHERE id = ? AND revoked_at IS NULL)`)
+	return a.revokeDevice(ctx, id, now, liveDeviceGuard)
+}
+
+const liveDeviceGuard = `EXISTS (SELECT 1 FROM device WHERE id = ? AND revoked_at IS NULL)`
+
+// RevokeDeviceByOwner is RevokeDevice for the owner's action (the admin panel, MCP): the notice "device_removed" is written in the
+// same batch. The person's own removal of a device, and what the panel does by itself, use RevokeDevice and tell no one.
+func (a Access) RevokeDeviceByOwner(ctx context.Context, id string, now time.Time) (string, error) {
+	notice, err := a.s.ownerDeviceNotice(ctx, id, now)
+	if err != nil {
+		return "", err
+	}
+	return a.revokeDevice(ctx, id, now, liveDeviceGuard, notice...)
 }
 
 // revokeDevice runs the revoke of id under the guard (a condition with one ?, the id). extra statements follow the revoke.

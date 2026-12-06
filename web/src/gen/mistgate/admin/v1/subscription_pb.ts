@@ -371,9 +371,9 @@ export const RoutingInfoSchema: GenMessage<RoutingInfo> = /*@__PURE__*/
 /**
  * One Mihomo YAML profile of the owner. The panel puts the servers of the person at the start of its `proxies` and, while
  * link_auto_select is on and the template has no group of that name, adds a url-test group `Auto` over them at the end of its
- * `proxy-groups`; groups take the servers with `include-all-proxies` or `filter`. `dns` is added (resolvers of the person's preset,
- * respect-rules on) only when the template has none. Everything else is left as written, comments included. The panel never
- * fetches a URL of a template.
+ * `proxy-groups`. Groups can opt in to panel order with `mistgate-ordered-proxies: true`, or let Mihomo include and sort
+ * servers with `include-all-proxies` or `include-all`. `dns` is added (preset resolvers, respect-rules on) only when the
+ * template has none. The panel never fetches a URL of a template.
  *
  * A save is refused (INVALID_ARGUMENT, the text names the line) unless the text is one valid YAML document that parses in full (no
  * alias bomb, no repeated key), has a mapping at its root, `proxies` and `proxy-groups` that are lists (or absent) with named
@@ -1095,9 +1095,9 @@ export const PreviewMihomoTemplateRequestSchema: GenMessage<PreviewMihomoTemplat
 
 /**
  * One finding that does not stop a save (SubscriptionService words them by code). code is one of: no_server_group (no group takes the
- * servers of the person: include-all-proxies, or Auto), own_dns (the person's DNS preset is not applied to this template),
- * preset_rules_skipped (the preset has ad, split or country rules that a template does not get), own_auto (the template has its own
- * Auto, so the panel adds none), unknown_rule_target (arg: the last field of a rule that names no proxy or group), unused (no group).
+ * servers of the person: `mistgate-ordered-proxies`, `include-all-proxies`, `include-all`, or `Auto`), own_dns (the person's
+ * DNS preset is not applied), preset_rules_skipped (the preset's ad, split or country rules are not applied), own_auto (the
+ * template has its own Auto), unknown_rule_target (arg: the last field of a rule that names no proxy or group), unused (no group).
  *
  * @generated from message mistgate.admin.v1.MihomoWarning
  */

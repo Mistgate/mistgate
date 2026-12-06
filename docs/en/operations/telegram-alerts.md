@@ -5,7 +5,7 @@ description: Send the panel's alerts to Telegram. Set up the bot with BotFather,
 
 ![The Integrations page: the bot, the chat that waits for Start, then linked, and a test message sent](../../images/readme/telegram-dark-en.webp)
 
-The panel can write to your Telegram when something needs a human: a node goes down or comes back, a check fails, a backup fails, a new release is out, an agent's plan waits for your approval. It is **off until the owner sets a bot up**, and it only sends alerts: there are no commands, nothing to approve or change from the chat. An approval stays in the admin, behind a passkey or an authenticator code.
+The panel can write to your Telegram when something needs a human: a node goes down or comes back, a check fails, a backup fails, a new release is out, an agent's plan waits for your approval. It is **off until the owner sets a bot up**, and it sends alerts: there are no commands, nothing to approve or change from the chat. The one thing it also does is show the owner the cards of drafts of notices to people, with the buttons **Send**, **Don't send** and **Edit text** (see [Notifications to people](../guide/notifications.md#drafts-for-the-owner)); that sends or drops a notice, it approves no plan. An approval stays in the admin, behind a passkey or an authenticator code. What the panel tells the people who use it goes through another bot.
 
 ## Set up the bot (owner)
 
@@ -33,7 +33,7 @@ Once linked you can set **Alerts** to **Off** without unlinking (the switch read
 
 | What | Who gets it | When |
 |:--|:--|:--|
-| A [health alert](health.md): node unreachable, alive but no traffic, a failing check, the node doctor's failures (a full disk, WARP down, the AmneziaWG module and so on), a certificate about to expire, a paused update, a person refused at the device limit (once, when it opens) | Every linked admin, whatever the role (every role can read them in the admin) | When it opens, and again when it resolves, with how long it lasted |
+| A [health alert](health.md): node unreachable, alive but no traffic, a silent port, a failing check, the node doctor's failures (a full disk, WARP down, the AmneziaWG module and so on), a certificate about to expire, a paused update, a person refused at the device limit (once, when it opens) | Every linked admin, whatever the role (every role can read them in the admin) | When it opens, and again when it resolves, with how long it lasted |
 | An AmneziaWG kernel module that failed to build on a node | Owner | Once per failure |
 | A new signed panel release | Owner | Once per version |
 | Node agents behind the release | Owner | Once per version, with the names of the nodes |

@@ -1014,6 +1014,17 @@ func TestRetire(t *testing.T) {
 		t.Errorf("wrong name: %v", err)
 	}
 
+	// A persisted assignment also protects it before the panel publishes the route to the agent.
+	if err := e.st.SetSubscriptionHostSettings(e.ctx, map[string]string{store.SubHostNextSetting: a.nodeID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (nodeService{e.f}).RetireNode(e.ctx, connect.NewRequest(&adminv1.RetireNodeRequest{NodeId: a.nodeID, ConfirmName: "nodea"})); !errors.Is(err, errSubHostInUse) {
+		t.Fatalf("retire the successor: %v", err)
+	}
+	if err := e.st.SetSubscriptionHostSettings(e.ctx, nil, store.SubHostNextSetting); err != nil {
+		t.Fatal(err)
+	}
+
 	type result struct {
 		resp *connect.Response[adminv1.RetireNodeResponse]
 		err  error

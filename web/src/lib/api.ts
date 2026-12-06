@@ -26,6 +26,7 @@ import { RelayService } from "@/gen/mistgate/admin/v1/relay_pb";
 import { SubscriptionService } from "@/gen/mistgate/admin/v1/subscription_pb";
 import { TelegramService } from "@/gen/mistgate/admin/v1/telegram_pb";
 import { DecoySiteService } from "@/gen/mistgate/decoysite/v1/decoysite_pb";
+import { SubscriptionHostService } from "@/gen/mistgate/subhost/v1/subhost_pb";
 import { TrustTunnelService } from "@/gen/mistgate/trusttunnel/v1/trusttunnel_pb";
 import { TspuProbeService } from "@/gen/mistgate/admin/v1/tspu_probe_pb";
 import { UpdateService } from "@/gen/mistgate/admin/v1/update_pb";
@@ -36,6 +37,7 @@ import { OwnProbeService } from "@/gen/mistgate/ownprobe/v1/own_probe_pb";
 import { ProbeService } from "@/gen/mistgate/probe/v1/probe_pb";
 import { TasksService } from "@/gen/mistgate/tasks/v1/tasks_pb";
 import { WarpReachService } from "@/gen/mistgate/warpreach/v1/warpreach_pb";
+import { UserNotifyService } from "@/gen/mistgate/usernotify/v1/usernotify_pb";
 import type { MessageKey } from "@/i18n/en";
 import { versionInterceptor } from "./stale";
 import type { QrBits } from "./qr-path";
@@ -60,6 +62,8 @@ export const provisioning = createClient(ProvisioningService, transport);
 export const users = createClient(UserService, transport);
 export const groups = createClient(GroupService, transport);
 export const subscriptions = createClient(SubscriptionService, transport);
+// The panel's public address on a node subdomain (subhost.proto, design/adr/0018-panel-behind-nat.md); the VPS edition only.
+export const subHost = createClient(SubscriptionHostService, transport);
 export const dns = createClient(DnsService, transport);
 export const health = createClient(HealthService, transport);
 export const updates = createClient(UpdateService, transport);
@@ -98,6 +102,8 @@ export const tasks = createClient(TasksService, transport);
 export const warpReach = createClient(WarpReachService, transport);
 // CheckRelay and switching a relay on wait for probes and for the entry to install the forward (up to ~40 s): no deadline here either.
 export const relays = createClient(RelayService, transport);
+// The people's bot and what it tells people (a package of its own: only the admin API and the VPS panel serve it).
+export const userNotify = createClient(UserNotifyService, transport);
 
 export type RecoveryLoginResult = {
   adminDisplayName: string;

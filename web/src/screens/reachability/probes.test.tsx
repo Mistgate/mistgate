@@ -50,8 +50,8 @@ const office = probe({ id: "prb_89abcdef0123456789abcdef", name: "office", city:
 const waiting = probe({ id: "prb_aaaaaaaaaaaaaaaaaaaaaaaa", state: "pending", operator: "", pinnedOperator: "", asn: 0, version: "", lastSeenUnix: 0, lastResultUnix: 0, checksDay: 0, tokenExpiresUnix: NOW + 22 * 3600 });
 const COMMAND = "opkg update && cd /tmp && sh mgp.sh install 'https://panel.example.com/mgp-q2w3e4r5t6y7u8i9o0p1a2s3d4' 'mgp_q2w3e4r5t6y7u8i9o0p1a2s3d4f5g6h7j8k9l0z1x2c3v4b5'";
 const SERVER_COMMAND = "f=$(mktemp) && sudo sh \"$f\" install 'https://panel.example.com/mgp-q2w3e4r5t6y7u8i9o0p1a2s3d4' 'mgp_q2w3e4r5t6y7u8i9o0p1a2s3d4f5g6h7j8k9l0z1x2c3v4b5'";
-const UPDATE = "cd /tmp && echo '0a1b2c3d4e5f  mgp.sh' | sha256sum -c - && sh mgp.sh upgrade";
-const SERVER_UPDATE = "f=$(mktemp) && echo \"0a1b2c3d4e5f  $f\" | sha256sum -c - && sudo sh \"$f\" upgrade";
+const UPDATE = "cd /tmp && echo '0a1b2c3d4e5f  mgp.sh' | sha256sum -c - && sh mgp.sh upgrade 'https://panel.example.com/abcdefghijklmnopqrstuvwx'";
+const SERVER_UPDATE = "f=$(mktemp) && echo \"0a1b2c3d4e5f  $f\" | sha256sum -c - && sudo sh \"$f\" upgrade 'https://panel.example.com/abcdefghijklmnopqrstuvwx'";
 const VERSION = "0a1b2c3d4e5f";
 
 let root: Root | null = null;
@@ -483,6 +483,30 @@ describe("the update command", () => {
     await click(button("Close", dialog()!));
     await click(button("Update command", row("office")));
     expect(command()).toBe(SERVER_UPDATE);
+  });
+
+  it("does not offer the previous address while fetching a fresh command on reopen", async () => {
+    await mount({ probes: [probe()] });
+    await click(button("Update command", row("kitchen")));
+    expect(command()).toBe(UPDATE);
+    await click(button("Close", dialog()!));
+
+    const replacement = {
+      command: UPDATE.replace("panel.example.com", "sub.example.com"),
+      serverCommand: SERVER_UPDATE.replace("panel.example.com", "sub.example.com"),
+      scriptVersion: VERSION,
+    };
+    let finish!: (data: typeof replacement) => void;
+    // This project targets ES2023, before Promise.withResolvers.
+    const pending = new Promise<typeof replacement>((resolve) => {
+      finish = resolve;
+    });
+    updateCommand.mockReturnValueOnce(pending);
+    await click(button("Update command", row("kitchen")));
+    expect(command()).toBe("");
+    await act(async () => finish(replacement));
+    await settle();
+    expect(command()).toBe(replacement.command);
   });
 
   it("says why when the panel cannot build it, and tries again on a click", async () => {

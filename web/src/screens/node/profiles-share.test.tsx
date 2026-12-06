@@ -278,6 +278,7 @@ describe("the card of a shared port", () => {
     defaultBadHello: 0,
     defaultHelloTooLarge: 0,
     defaultRouteDown: 0,
+    diverted: 0,
     timeouts: 4,
     evicted: 0,
     refused: 0,
@@ -288,7 +289,7 @@ describe("the card of a shared port", () => {
   });
 
   it("lists who shares the port, who is the default, and what the node counted", async () => {
-    await mount(data({ inbounds, sharedPorts: [snap()], sharedPortsUnix: Math.floor(Date.now() / 1000) - 120 }));
+    await mount(data({ inbounds, sharedPorts: [snap({ diverted: 5 })], sharedPortsUnix: Math.floor(Date.now() / 1000) - 120 }));
     const card = document.querySelector("[data-testid=shared-port-443]")!;
     expect(card.textContent).toContain("TCP 443 is shared");
     expect(card.textContent).toContain("3 services answer on this port");
@@ -297,13 +298,13 @@ describe("the card of a shared port", () => {
     expect(card.textContent).toContain("Default");
     expect(card.textContent).toContain("www.example.org");
     expect(card.textContent).toContain("2 min ago");
-    // counters: accepted, to the default (7 + 3), refused, down, silent, dropped
-    // (the figures shuffle into place; the value is the label of each)
-    const shown = [...card.querySelectorAll("[role=img]")].map((e) => e.getAttribute("aria-label"));
-    expect(shown).toEqual(["600", "300", "90", "1,000", "10", "0", "0", "4", "0"]);
-    expect(card.textContent).toContain("Accepted");
-    expect(card.textContent).toContain("To the default");
-    expect(card.textContent).toContain("Silent 10 s");
+    // The figures shuffle into place; each value is exposed as an accessible label.
+    const count = (label: string) =>
+      [...card.querySelectorAll("[title]")].find((e) => e.textContent?.includes(label))?.querySelector("[role=img]")?.getAttribute("aria-label");
+    expect(count("Accepted")).toBe("1,000");
+    expect(count("To the default")).toBe("15"); // 7 with no SNI, 3 unknown names, 5 diverted
+    expect(count("Diverted")).toBe("5");
+    expect(count("Silent 10 s")).toBe("4");
     expect(card.textContent).not.toContain("cannot share a port yet");
   });
 

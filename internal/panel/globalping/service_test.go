@@ -868,6 +868,9 @@ func (liveFleet) ApplyFix(context.Context, string, string, bool, map[string]stri
 func (liveFleet) CheckRelay(context.Context, string, ...string) (store.RelayCheck, error) {
 	return store.RelayCheck{}, errors.New("not used")
 }
+func (liveFleet) ProbeRelayOtherLeg(context.Context, string) (store.RelayOtherLeg, error) {
+	return store.RelayOtherLeg{}, errors.New("not used")
+}
 func (liveFleet) OnlineByInbound(context.Context) map[string]int { return nil }
 func (liveFleet) StateChanged()                                  {}
 

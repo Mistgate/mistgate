@@ -13,6 +13,7 @@ import (
 	nodebridge "github.com/mistgate/mistgate/internal/node/bridge"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
+	"github.com/mistgate/mistgate/internal/node/relayfwd"
 )
 
 var updateHelloCaps = flag.Bool("update-hello-caps", false, "rewrite testdata/hello_caps.golden")
@@ -51,7 +52,7 @@ func helloCapsAgent(t *testing.T) *Agent {
 	for _, p := range []string{"vless", "trusttunnel", "mtproto", "hysteria2"} {
 		engines[p] = capsEngine{newFakeEngine(p), shares}
 	}
-	a := &Agent{cfg: cfg, host: allCapsHost{&fakeHost{}}, upd: cfg.Updater, engines: engines, bridgeEntry: nodebridge.NewEntry()}
+	a := &Agent{cfg: cfg, host: allCapsHost{&fakeHost{}}, upd: cfg.Updater, engines: engines, bridgeEntry: nodebridge.NewEntry(), relayFwd: relayfwd.New()}
 	a.country.supported = func() bool { return true }
 	return a
 }

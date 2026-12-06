@@ -21,7 +21,7 @@ import (
 
 // previewService is the admin service over the rig's database with the DNS module, whose instance default preset is the built-in one
 // named (the people of the rig have no other).
-func (r *templateRig) previewService(t *testing.T, preset string) *subs.Service {
+func (r *rig) previewService(t *testing.T, preset string) *subs.Service {
 	t.Helper()
 	d := dns.New(r.st)
 	if err := d.SetDefaultPresetID(r.ctx, preset); err != nil {
@@ -35,7 +35,7 @@ func (r *templateRig) previewService(t *testing.T, preset string) *subs.Service 
 
 const plainPreset, splitPreset = "dns_builtin_standard", "dns_builtin_ru_split"
 
-func (r *templateRig) preview(t *testing.T, svc *subs.Service, user, text string, groups ...string) (*adminv1.PreviewMihomoTemplateResponse, error) {
+func (r *rig) preview(t *testing.T, svc *subs.Service, user, text string, groups ...string) (*adminv1.PreviewMihomoTemplateResponse, error) {
 	t.Helper()
 	resp, err := svc.PreviewMihomoTemplate(r.ctx, connect.NewRequest(&adminv1.PreviewMihomoTemplateRequest{UserId: user, Yaml: text, GroupIds: groups}))
 	if err != nil {
@@ -113,7 +113,7 @@ func TestPreviewMihomoTemplate(t *testing.T) {
 
 func TestPreviewMihomoShowsEmojiInNames(t *testing.T) {
 	r := newTemplateRig(t, nil)
-	const draft = "mode: rule\nproxy-groups:\n  - name: 🌍 VPN\n    type: select\n    include-all-proxies: true\nrules:\n  - MATCH,🌍 VPN\n"
+	const draft = "mode: rule\nproxy-groups:\n  - name: 🌍 VPN\n    type: select\n    mistgate-ordered-proxies: true\nrules:\n  - MATCH,🌍 VPN\n"
 	r.save(t, func(s *adminv1.SubscriptionSettings) { s.ServerNameTemplate = "🇫🇮 {profile}" }, routerTemplate(r, r.group2))
 	alice, _ := r.newUser("alice", nil)
 	resp, err := r.preview(t, r.previewService(t, plainPreset), alice, draft, r.group2)
@@ -127,6 +127,9 @@ func TestPreviewMihomoShowsEmojiInNames(t *testing.T) {
 	if len(a.Proxies) == 0 || !strings.HasPrefix(a.Proxies[0]["name"].(string), "🇫🇮 ") ||
 		len(a.Groups) == 0 || a.Groups[0].Name != "🌍 VPN" || len(a.Rules) == 0 || a.Rules[0] != "MATCH,🌍 VPN" {
 		t.Fatal("the Unicode preview did not preserve the names and rule")
+	}
+	if got, want := a.Groups[0].Proxies, a.Proxies[0]["name"].(string); len(got) == 0 || got[0] != want {
+		t.Errorf("the Unicode proxy name was not preserved in the group: got %q, first member should be %q", got, want)
 	}
 }
 

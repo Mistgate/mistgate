@@ -971,7 +971,7 @@ func TestDeployFreshInstall(t *testing.T) {
 		reqPut(link), reqSub(link),
 		reqPut(provision), reqSub(provision),
 		reqSession(public), reqUpload, reqUpload, reqPut(public), reqSub(public),
-		reqSession(admin), reqPut(admin), reqSub(admin),
+		reqSession(admin), reqPut(admin), reqSub(admin), reqCron(admin),
 		reqPut(jobs), reqSub(jobs), reqCron(jobs),
 		reqPut(front), reqSub(front),
 		reqDomain, reqDecoy,
@@ -1031,11 +1031,11 @@ func TestDeployFreshInstall(t *testing.T) {
 		}
 	}
 
-	// assets on public and admin only, each with a token issued for that script; cron on jobs only; workers.dev off on all six
+	// assets on public and admin only, each with a token issued for that script; cron on jobs and admin; workers.dev off on all six
 	if len(fake.putJWTs) != 2 || len(fake.putJWTs[public]) != 1 || len(fake.putJWTs[admin]) != 1 || fake.assetUploads != 2 {
 		t.Errorf("assets: tokens %v, bucket uploads %d", fake.putJWTs, fake.assetUploads)
 	}
-	if want := map[string][]string{jobs: {"* * * * *"}}; !reflect.DeepEqual(fake.crons, want) {
+	if want := map[string][]string{jobs: {"* * * * *"}, admin: {"* * * * *"}}; !reflect.DeepEqual(fake.crons, want) {
 		t.Errorf("crons %v, want %v", fake.crons, want)
 	}
 	if len(fake.subdomainOff) != 6 {
@@ -1160,7 +1160,7 @@ func TestDeployUpdateSkipsTheScriptsThatDidNotChange(t *testing.T) {
 		reqPut(link), reqSub(link),
 		reqSub(provision),
 		reqSub(public),
-		reqSession(admin), reqPut(admin), reqSub(admin),
+		reqSession(admin), reqPut(admin), reqSub(admin), reqCron(admin),
 		reqSub(jobs), reqCron(jobs),
 		reqSub(front),
 		reqDomain, reqDecoy,
@@ -1680,6 +1680,7 @@ func TestDeployDryRunSendsOnlyGET(t *testing.T) {
 		"PUT scripts/mistgate-edge-public: public.js, public.wasm; d1 DB, do LIMITER (Limiter of mistgate-edge), do NODELINK (NodeLink of mistgate-edge), assets ASSETS, secret MASTER_KEY",
 		"POST scripts/mistgate-edge-admin/assets-upload-session",
 		"secret SETUP_TOKEN_SHA256, var PUBLIC_URL",
+		"PUT scripts/mistgate-edge-admin/schedules: * * * * *",
 		"PUT scripts/mistgate-edge-jobs: jobs.js, jobs.wasm; d1 DB, do NODELINK (NodeLink of mistgate-edge), do PROVISIONER (Provisioner of mistgate-edge-provision), secret MASTER_KEY",
 		"PUT scripts/mistgate-edge-jobs/schedules: * * * * *",
 		"PUT scripts/mistgate-edge: front.js; d1 DB, do LIMITER (own Limiter), do NODELINK (own NodeLink), service PUBLIC -> mistgate-edge-public, service ADMIN -> mistgate-edge-admin, service LINK -> mistgate-edge-link, service PANEL_LINK -> mistgate-edge-link#PanelLink",
@@ -1858,6 +1859,7 @@ func TestDeployBadTokenSaysSo(t *testing.T) {
 func TestRollback(t *testing.T) {
 	fake, opts, priv := setupDeploy(t, "v1.2.3")
 	mustDeploy(t, opts)
+	fake.crons[admin] = nil                    // the prior admin deployment had no schedule
 	fake.crons[jobs] = []string{"*/5 * * * *"} // the schedule before the update is not the one the bundle sets
 	activeBefore := map[string]string{}
 	for _, name := range []string{link, provision, public, admin, jobs, front} {
@@ -1903,14 +1905,17 @@ func TestRollback(t *testing.T) {
 	if !reflect.DeepEqual(fake.crons[jobs], []string{"*/5 * * * *"}) {
 		t.Errorf("the schedule of jobs is %v, want the one before the update", fake.crons[jobs])
 	}
-	// jobs: the schedule is restored right after its version; the others had none and still have none
+	if len(fake.crons[admin]) != 0 {
+		t.Errorf("admin schedule was not cleared: %v", fake.crons[admin])
+	}
+	// The schedules are restored right after their versions, including the empty admin schedule.
 	var schedulePuts []string
 	for _, req := range fake.requests {
 		if strings.HasPrefix(req, "PUT ") && strings.HasSuffix(req, "/schedules") {
 			schedulePuts = append(schedulePuts, req)
 		}
 	}
-	requireList(t, "schedule restores", schedulePuts, []string{reqCron(jobs)})
+	requireList(t, "schedule restores", schedulePuts, []string{reqCron(jobs), reqCron(admin)})
 	for _, req := range fake.requests {
 		if (strings.HasPrefix(req, "PUT "+apiPrefix+acct+"/workers/scripts/") && !strings.HasSuffix(req, "/schedules")) || strings.Contains(req, "/d1/") {
 			t.Errorf("a rollback uploads nothing and leaves D1 alone: %s", req)

@@ -400,7 +400,7 @@ var wantBindings = map[string]string{
 		"svc=- assets=ASSETS=assets/ secrets=MASTER_KEY vars=- cron=- routes=false",
 	RoleAdmin: "name=mistgate-edge-admin modules=admin.js:esm,admin.wasm:compiled_wasm do=- " +
 		"ext=LIMITER=front.Limiter,NODELINK=front.NodeLink,PROVISIONER=provision.Provisioner mig=- d1=DB svc=- assets=ASSETS=assets/ " +
-		"secrets=MASTER_KEY,ADMIN_PREFIX,SUB_PREFIX,SETUP_TOKEN_SHA256 vars=PUBLIC_URL,ADMIN_HOST cron=- routes=false",
+		"secrets=MASTER_KEY,ADMIN_PREFIX,SUB_PREFIX,SETUP_TOKEN_SHA256 vars=PUBLIC_URL,ADMIN_HOST cron=* * * * * routes=false",
 	RoleJobs: "name=mistgate-edge-jobs modules=jobs.js:esm,jobs.wasm:compiled_wasm do=- ext=NODELINK=front.NodeLink,PROVISIONER=provision.Provisioner mig=- d1=DB " +
 		"svc=- assets=- secrets=MASTER_KEY vars=- cron=* * * * * routes=false",
 	RoleProvision: "name=mistgate-edge-provision modules=provision.js:esm,provision.wasm:compiled_wasm do=PROVISIONER=Provisioner " +
@@ -435,9 +435,9 @@ func TestEdgeConfigBindings(t *testing.T) {
 	if cfg.CompatibilityDate != "2026-10-01" || len(cfg.CompatibilityFlags) != 0 {
 		t.Errorf("compatibility %q %v", cfg.CompatibilityDate, cfg.CompatibilityFlags)
 	}
-	// the cron and the routes are each in one script
+	// the cron runs on jobs and admin; the routes belong to front
 	for _, s := range cfg.Scripts {
-		if (len(s.Cron) > 0) != (s.Role == RoleJobs) || s.Routes != (s.Role == RoleFront) {
+		if (len(s.Cron) > 0) != (s.Role == RoleJobs || s.Role == RoleAdmin) || s.Routes != (s.Role == RoleFront) {
 			t.Errorf("%s: cron %v, routes %v", s.Role, s.Cron, s.Routes)
 		}
 	}
@@ -650,7 +650,7 @@ func TestWranglerConfigsPointAtTheirNeighbours(t *testing.T) {
 				t.Errorf("%s: service %s", s.Role, v.Binding)
 			}
 		}
-		if (s.Role == RoleFront) == strings.Contains(body, "CompiledWasm") || strings.Contains(body, "[triggers]") != (s.Role == RoleJobs) {
+		if (s.Role == RoleFront) == strings.Contains(body, "CompiledWasm") || strings.Contains(body, "[triggers]") != (s.Role == RoleJobs || s.Role == RoleAdmin) {
 			t.Errorf("%s: rules or triggers", s.Role)
 		}
 	}

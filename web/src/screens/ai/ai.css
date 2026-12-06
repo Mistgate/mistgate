@@ -577,3 +577,24 @@
   .aip .ai-note.fresh, .aip .ai-task.fresh, .aip .ai-tok.fresh, .aip .ai-rec.fresh, .aip .ai-ap.done, .aip .ai-ta .done, .ai-dlg .ai-made > .g { animation: none; }
   .aip .ai-body, .aip .ai-task, .aip .ai-ap .rw-pg.ai-apg { transition: none; }
 }
+
+/* The agent and people notifications (PnNt "ИИ-агент и уведомления"): what each token may do with them, and what it is never given. */
+.aip .nt-aic { display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; }
+.aip .nt-chh { display: flex; align-items: center; gap: 12px; }
+.aip .nt-chh h3 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 500; }
+.aip .nt-aip { margin: 0; color: var(--sec); }
+.aip .nt-role { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+.aip .nt-role ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.aip .nt-role li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 20px; color: var(--sec); }
+.aip .nt-role li .i { flex: none; width: 14px; height: 14px; margin-top: 3px; color: var(--muted); }
+.aip .nt-role.no b { display: flex; align-items: center; font-weight: 500; }
+.aip .nt-role.no li .i { color: var(--danger); }
+.aip .nt-chp0 { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 16px; background: var(--step); color: var(--sec); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.aip .nt-chp0.warn { background: var(--warning-soft); color: var(--warning-text); }
+.aip .nt-q { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px; border-radius: 12px; background: var(--step); font-size: 13px; line-height: 20px; color: var(--sec); }
+.aip .nt-q .i { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--accent-mark); }
+/* a broadcast waiting for the owner: its text whole, apart from the facts */
+.aip .nt-apq { margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--step); font-size: 13px; line-height: 20px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (width <= 720px) {
+  .aip .nt-aic { padding: 16px; }
+}

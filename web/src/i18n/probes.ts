@@ -72,7 +72,7 @@ export const en = {
 
   // the update window
   "pr.update.title": "Update “{name}”",
-  "pr.update.body": "Run it on the device where the probe is installed. It takes the current script from your panel, checks its hash and restarts the probe; the secret and the settings stay.",
+  "pr.update.body": "Run it where the probe is installed. It verifies the script, sets the panel's current address and restarts the probe without changing its credentials or other settings.",
   "pr.update.on": "Where it runs",
   "pr.update.keenetic": "Keenetic (Entware)",
   "pr.update.server": "Server (VPS)",
@@ -220,7 +220,7 @@ export const ru: Record<keyof typeof en, string> = {
   "pr.revoked": "Зонд отозван",
 
   "pr.update.title": "Обновить «{name}»",
-  "pr.update.body": "Выполни на устройстве, где стоит зонд. Команда возьмёт актуальный скрипт с твоей панели, проверит его хеш и перезапустит зонд; секрет и настройки останутся.",
+  "pr.update.body": "Выполни на устройстве, где стоит зонд. Команда проверит скрипт, задаст текущий адрес панели и перезапустит зонд, сохранив его ключ и остальные настройки.",
   "pr.update.on": "Где выполнять",
   "pr.update.keenetic": "Keenetic (Entware)",
   "pr.update.server": "Сервер (VPS)",
@@ -363,7 +363,7 @@ export const zh: Record<keyof typeof en, string> = {
   "pr.revoked": "探测点已吊销",
 
   "pr.update.title": "更新「{name}」",
-  "pr.update.body": "在安装了探测点的设备上执行。它会从你的面板取当前脚本，校验其哈希并重启探测点；密钥和设置保持不变。",
+  "pr.update.body": "在安装了探测点的设备上执行。命令会校验脚本，设置面板的当前地址并重启探测点，同时保留凭据和其他设置。",
   "pr.update.on": "在哪里执行",
   "pr.update.keenetic": "Keenetic (Entware)",
   "pr.update.server": "服务器（VPS）",
@@ -506,7 +506,7 @@ export const fa: Record<keyof typeof en, string> = {
   "pr.revoked": "نقطهٔ سنجش ابطال شد",
 
   "pr.update.title": "به‌روزرسانی «{name}»",
-  "pr.update.body": "روی دستگاهی اجرا کن که نقطهٔ سنجش روی آن نصب است. اسکریپت فعلی را از پنل تو می‌گیرد، هش آن را بررسی می‌کند و نقطهٔ سنجش را دوباره راه می‌اندازد؛ کلید و تنظیمات می‌مانند.",
+  "pr.update.body": "روی دستگاهی اجرا کن که نقطهٔ سنجش روی آن نصب است. دستور اسکریپت را بررسی می‌کند، نشانی فعلی پنل را تنظیم می‌کند و نقطهٔ سنجش را بدون تغییر کلید یا دیگر تنظیمات دوباره راه می‌اندازد.",
   "pr.update.on": "کجا اجرا شود",
   "pr.update.keenetic": "Keenetic (Entware)",
   "pr.update.server": "سرور (VPS)",
@@ -649,7 +649,7 @@ export const tr: Record<keyof typeof en, string> = {
   "pr.revoked": "Ölçüm noktası iptal edildi",
 
   "pr.update.title": "“{name}” güncellensin",
-  "pr.update.body": "Ölçüm noktasının kurulu olduğu cihazda çalıştır. Güncel betiği panelinden alır, özetini doğrular ve ölçüm noktasını yeniden başlatır; sır ve ayarlar kalır.",
+  "pr.update.body": "Ölçüm noktasının kurulu olduğu cihazda çalıştır. Komut betiği doğrular, panelin güncel adresini ayarlar ve ölçüm noktasını yeniden başlatır; kimlik bilgileri ve diğer ayarlar değişmez.",
   "pr.update.on": "Nerede çalışacak",
   "pr.update.keenetic": "Keenetic (Entware)",
   "pr.update.server": "Sunucu (VPS)",

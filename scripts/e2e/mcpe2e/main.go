@@ -441,7 +441,8 @@ func externalReadArgs() map[string]map[string]any {
 		"tasks_list": {}, "task_get": {"task_id": "tsk_missing"}, "task_runs": {"task_id": "tsk_missing"}, "task_run_now": {"task_id": "tsk_missing"},
 		"os_updates_status": {}, "client_api_settings": {}, "outdated_devices": {},
 		"decoy_sites_list": {}, "decoy_site_get": {"site_id": "dsi_missing"}, "decoy_site_file": {"site_id": "dsi_missing", "path": "index.html"},
-		"path_speed_results": {}, "subscription_mihomo_template_get": {"name": "missing"},
+		"path_speed_results": {}, "subscription_mihomo_template_get": {"name": "missing"}, "proposals_list": {}, "automation_get": {},
+		"user_notify_settings_get": {}, "user_notify_log": {},
 	}
 }
 
@@ -593,7 +594,7 @@ func (e *env) rpc(cookie, bearer, svc, method string, body any) (int, map[string
 	req, _ := http.NewRequest("POST", e.admin+"api/mistgate.admin.v1."+svc+"/"+method, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	if cookie != "" {
-		req.Header.Set("Cookie", "__Host-sid="+cookie)
+		req.Header.Set("Cookie", cookieName(e.admin)+"="+cookie)
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
@@ -650,7 +651,7 @@ func (e *env) signup(setupToken string) error {
 		return fmt.Errorf("FinishSetup %d", resp.StatusCode)
 	}
 	for _, c := range resp.Cookies() {
-		if c.Name == "__Host-sid" {
+		if c.Name == cookieName(e.admin) {
 			e.cookie = c.Value
 		}
 	}
@@ -1047,6 +1048,7 @@ func (e *env) scenario() {
 		"path_probe": {"from": "de1", "to": "nl1", "kind": "udp"}, "node_trace": {"from": "de1", "to": "nl1"}, "node_dns_check": {"node": "de1"}, "node_neighbor_sites": {"node": "de1", "stored_only": true},
 		"panel_logs": {"min_level": "debug"}, "retention_status": {}, "access_report": {}, "block_diagnosis": {}, "node_debug_logs": {}, "capacity_report": {"hours": 24}, "panel_resources": {},
 		"tasks_list": {}, "os_updates_status": {}, "client_api_settings": {}, "outdated_devices": {},
+		"user_notify_settings_get": {}, "user_notify_log": {},
 	}
 	// These need a fixture the throwaway panel does not have (a connected node, a profile, a relay): a clean tool error is
 	// an answer; a protocol error never is.
@@ -1305,4 +1307,12 @@ func (e *env) leaks() {
 		}
 	}
 	e.check(fmt.Sprintf("no secret in the panel log (%d bytes)", len(log)), len(lhit) == 0, "leaked: %v", lhit)
+}
+
+// cookieName is the session cookie of the admin listener: __Host-sid over HTTPS, sid on the plain-HTTP admin listener.
+func cookieName(admin string) string {
+	if strings.HasPrefix(admin, "http://") {
+		return "sid"
+	}
+	return "__Host-sid"
 }

@@ -338,7 +338,7 @@ func TestSetTunnelsRetriesRejectOnceBeforeFallingBack(t *testing.T) {
 	base := h.run
 	failed := false
 	h.run = func(ctx context.Context, stdin, name string, args ...string) ([]byte, error) {
-		if name == "nft" && len(args) > 0 && args[0] == "-f" && strings.Contains(stdin, "meta nfproto ipv6 reject") && !failed {
+		if name == "nft" && len(args) > 0 && args[0] == "-f" && strings.Contains(stdin, "meta nfproto ipv6 jump nov6rej") && !failed {
 			failed = true
 			*calls = append(*calls, call{stdin, name, strings.Join(args, " ")})
 			return []byte("temporary nft failure"), errors.New("exit status 1")
@@ -351,14 +351,14 @@ func TestSetTunnelsRetriesRejectOnceBeforeFallingBack(t *testing.T) {
 	}
 	var rejected []string
 	for _, script := range nftApplyScripts(*calls) {
-		if strings.Contains(script, "meta nfproto ipv6 reject") {
+		if strings.Contains(script, "meta nfproto ipv6 jump nov6rej") {
 			rejected = append(rejected, script)
 		}
 	}
 	if len(rejected) != 2 || rejected[0] != rejected[1] {
 		t.Fatalf("reject scripts = %d, want one failed attempt followed by an identical retry: %#v", len(rejected), rejected)
 	}
-	if !strings.Contains(lastNft(*calls), "meta nfproto ipv6 reject") || h.TunnelV6Fallback() != "" {
+	if !strings.Contains(lastNft(*calls), "meta nfproto ipv6 jump nov6rej") || h.TunnelV6Fallback() != "" {
 		t.Fatalf("transient failure fell back: script=\n%s\nfallback=%q", lastNft(*calls), h.TunnelV6Fallback())
 	}
 }
@@ -373,7 +373,7 @@ func TestSetTunnelsRetriesRejectOnSlowCadence(t *testing.T) {
 	base := h.run
 	h.run = func(ctx context.Context, stdin, name string, args ...string) ([]byte, error) {
 		if name == "nft" && len(args) > 0 && args[0] == "-f" &&
-			strings.Contains(stdin, "meta nfproto ipv6 reject") && !acceptReject {
+			strings.Contains(stdin, "meta nfproto ipv6 jump nov6rej") && !acceptReject {
 			*calls = append(*calls, call{stdin, name, strings.Join(args, " ")})
 			return []byte("Error: reject is not supported"), errors.New("exit status 1")
 		}
@@ -401,7 +401,7 @@ func TestSetTunnelsRetriesRejectOnSlowCadence(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := len(nftApplyScripts(*calls)); got != initialScripts+1 || h.TunnelV6Fallback() != "" ||
-		!strings.Contains(lastNft(*calls), "meta nfproto ipv6 reject") {
+		!strings.Contains(lastNft(*calls), "meta nfproto ipv6 jump nov6rej") {
 		t.Fatalf("retry at cadence: nft scripts %d->%d, fallback=%q, last=\n%s", initialScripts, got, h.TunnelV6Fallback(), lastNft(*calls))
 	}
 }

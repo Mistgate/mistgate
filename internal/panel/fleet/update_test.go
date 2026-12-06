@@ -16,6 +16,7 @@ import (
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/agent/v1/agentv1connect"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/agentlink"
 )
 
 // fakeUpdates is the updates module as the stream sees it.
@@ -294,6 +295,79 @@ func TestUpdateAgentAnswerSurvivesTheStreamEnding(t *testing.T) {
 	got := <-done
 	if got.err != nil || !got.res.Ok || got.res.Params["to_version"] != "0.2.0" {
 		t.Fatalf("answer: %+v %v", got.res, got.err)
+	}
+}
+
+func TestHostedMTLSUpdateResultSurvivesReconnect(t *testing.T) {
+	e := newEnv(t)
+	node := e.enroll("hosted-update")
+	open := func(instance, host string) (*manualAgentSessionStream, func()) {
+		t.Helper()
+		ctx := e.ctx
+		if host != "" {
+			ctx = agentlink.WithTunnelHost(ctx, host)
+		}
+		owner, ownerCtx := e.f.claimOwner(node.nodeID, ctx)
+		stream := &manualAgentSessionStream{ctx: ownerCtx, in: make(chan *agentv1.ConnectRequest, 4), out: make(chan *agentv1.ConnectResponse, 16)}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			pc := peerCert{serial: node.leaf.SerialNumber.Text(16), notAfter: node.leaf.NotAfter}
+			_ = (agentService{e.f}).runSession(ownerCtx, node.nodeID, pc, owner, stream)
+		}()
+		stop := sync.OnceFunc(func() {
+			close(stream.in)
+			select {
+			case <-done:
+			case <-time.After(3 * time.Second):
+				t.Error("the session did not close")
+			}
+		})
+		t.Cleanup(stop)
+		stream.in <- helloWithUpdate(instance, 100, agentcap.Update)
+		waitSessionAck(t, stream.out, 0)
+		return stream, stop
+	}
+
+	first, stop := open("first-process", "nod_host")
+	type answer struct {
+		result *agentv1.CommandResult
+		err    error
+	}
+	replies := make(chan answer, 1)
+	go func() {
+		r, err := e.f.UpdateAgent(e.ctx, node.nodeID, []byte("manifest"), []byte("signature"), 5*time.Second, time.Minute)
+		replies <- answer{r, err}
+	}()
+	deadline := time.After(5 * time.Second)
+	var requestID string
+	for requestID == "" {
+		select {
+		case m := <-first.out:
+			requestID = m.GetUpdateAgent().GetRequestId()
+		case r := <-replies:
+			t.Fatalf("update returned before it was delivered: %+v %v", r.result, r.err)
+		case <-deadline:
+			t.Fatal("hosted update was not sent")
+		}
+	}
+	stop()
+
+	reply := func(stream *manualAgentSessionStream, detail string) {
+		stream.in <- &agentv1.ConnectRequest{Message: &agentv1.ConnectRequest_CommandResult{CommandResult: &agentv1.CommandResult{
+			RequestId: requestID, Ok: true, Detail: detail,
+		}}}
+	}
+	wrong, stopWrong := open("replacement-process", "")
+	reply(wrong, "wrong process")
+	stopWrong()
+	current, stopCurrent := open("first-process", "")
+	reply(current, "resumed on direct mTLS")
+	stopCurrent()
+
+	r := <-replies
+	if r.err != nil || !r.result.GetOk() || r.result.GetDetail() != "resumed on direct mTLS" {
+		t.Fatalf("update result: %+v %v", r.result, r.err)
 	}
 }
 

@@ -44,6 +44,9 @@ type SubView struct {
 	// They belong to no subscription: they are never in Lines, Servers or a node's Conns, because an app of the link would
 	// list a tg:// line as a server. Only the user page and GetTelegramLinks read them.
 	Telegram []SubServer
+	// DNSTunnelResolvers are the resolvers the Mistgate app sends the DNS tunnel's queries to ("system" or an IPv4 address), best
+	// first: those of the DNS tunnel profiles that have a server in Servers, each once. Only the client API's answer reads them.
+	DNSTunnelResolvers []string
 	// TrustTunnel are the key-owned links for the official app. They never enter Lines, Servers or a node's Conns.
 	TrustTunnel []SubServer
 	QuotaReset  string // none | day | week | month | rolling_month
@@ -63,6 +66,9 @@ type SubView struct {
 	// AppAmnezia is the user's AmneziaVPN toggle alone (AccessAmnezia also needs a live inbound and an active user): a person
 	// whose subscription ended still sees the keys they hold and can remove them.
 	AppAmnezia, AppTelegram, AppTrustTunnel bool
+	// NotifyBot is the username of the bot the person can link a Telegram chat to ("" = none: the page has no such block). Only the
+	// page's own view carries it.
+	NotifyBot string
 	// AppMistgateOff is the person's Mistgate app switch, off: a client API sync of one of their devices carries no servers.
 	AppMistgateOff bool
 	// Nodes are the servers of the person, one per node, in subscription order: the ones a link carries and the ones a key
@@ -382,6 +388,39 @@ func compareSubscriptionInbounds(a, b store.AccessInboundFull) int {
 	return strings.Compare(a.Inbound.ID, b.Inbound.ID)
 }
 
+// subscriptionRanks puts unlisted IDs (rank zero) after every saved ID.
+func subscriptionRanks(order []string) map[string]int {
+	if len(order) == 0 {
+		return nil
+	}
+	ranks := make(map[string]int, len(order))
+	for i, id := range order {
+		ranks[id] = i - len(order)
+	}
+	return ranks
+}
+
+func sortSubscriptionInbounds(inbounds []store.AccessInboundFull, nodeOrder, profileOrder []string) {
+	if len(inbounds) < 2 {
+		return
+	}
+	compare := compareSubscriptionInbounds
+	if len(nodeOrder) > 0 || len(profileOrder) > 0 {
+		nodes, profiles := subscriptionRanks(nodeOrder), subscriptionRanks(profileOrder)
+		compare = func(a, b store.AccessInboundFull) int {
+			if a.Node.ID != b.Node.ID {
+				if c := cmp.Compare(nodes[a.Node.ID], nodes[b.Node.ID]); c != 0 {
+					return c
+				}
+			} else if c := cmp.Compare(profiles[a.Profile.ID], profiles[b.Profile.ID]); c != 0 {
+				return c
+			}
+			return compareSubscriptionInbounds(a, b)
+		}
+	}
+	slices.SortStableFunc(inbounds, compare)
+}
+
 // subView builds the view of one user; touch is an app's fetch: it makes the request's device and its credentials and
 // records the fetch on the device. The page and the preview (touch false) write nothing.
 func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, opt SubOptions) (SubView, error) {
@@ -408,11 +447,14 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	if hook := s.snapshotHookForTest; hook != nil {
 		hook()
 	}
+	if !opt.NoPageData {
+		v.NotifyBot, _ = s.st.UserTelegramBotUsername(ctx) // a bot that cannot be read is no block on the page, not a page that fails
+	}
 	made := make(map[string]int, len(data.Inbounds)) // the store returns creation order: SubServer.Made
 	for i, f := range data.Inbounds {
 		made[f.Inbound.ID] = i
 	}
-	slices.SortStableFunc(data.Inbounds, compareSubscriptionInbounds)
+	sortSubscriptionInbounds(data.Inbounds, data.NodeOrder, data.ProfileOrder)
 	liveByNode := make(map[string]store.NodeLiveRow, len(data.LiveNodes))
 	for _, live := range data.LiveNodes {
 		liveByNode[live.NodeID] = live
@@ -715,6 +757,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			}
 			v.Lines = append(v.Lines, srv.URI)
 			v.Servers = append(v.Servers, srv)
+			if srv.Protocol == protocols.DNSTunnelID {
+				v.addDNSTunnelResolvers(merged)
+			}
 			if conn != nil {
 				conn.Server = len(v.Servers) - 1
 				n := nodeOf(f)
@@ -1121,7 +1166,7 @@ func (s *Service) enrolledDeviceComplete(u store.AccessUser, dev store.AccessDev
 	if len(s.missingProtocols(u.AppHapp, u.AppAmnezia, u.AppTelegram, have)) != 0 {
 		return false
 	}
-	if s.mistgateTrustTunnelWanted(caps, mistgateEnabled) && !have["trusttunnel"] {
+	if len(s.mistgateWanted(caps, mistgateEnabled, have)) != 0 {
 		return false
 	}
 	for _, w := range want {
@@ -1130,13 +1175,6 @@ func (s *Service) enrolledDeviceComplete(u store.AccessUser, dev store.AccessDev
 		}
 	}
 	return true
-}
-
-func (s *Service) mistgateTrustTunnelWanted(caps []string, enabled bool) bool {
-	if !enabled || !protocols.HasCapability(caps, "trusttunnel", "1") {
-		return false
-	}
-	return s.mistgateConsumes("trusttunnel")
 }
 
 // awgWants lists the AmneziaWG profiles the user can use, each with the way to issue its credential to deviceID. keep, when set,

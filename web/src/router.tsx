@@ -165,9 +165,15 @@ const group = createRoute({
   }),
   component: lazyRouteComponent(() => import("@/screens/users"), "GroupScreen"),
 });
+// The owner's broadcast to people (Telegram and the app); a static path, so it wins over /users/$id.
+const broadcast = createRoute({
+  getParentRoute: () => app,
+  path: "/users/broadcast",
+  component: lazyRouteComponent(() => import("@/screens/users"), "BroadcastScreen"),
+});
 // "?add=device" opens "Add device" (the link window sends the owner here when self-service is off); "?tab=" is the tab of the page
 // (the Overview has none), and "#client-logs" lands on the Logs tab.
-const userTabs = ["devices", "access", "logs", "settings"] as const;
+const userTabs = ["devices", "access", "logs", "notify", "settings"] as const;
 const user = createRoute({
   getParentRoute: () => app,
   path: "/users/$id",
@@ -301,6 +307,7 @@ const routeTree = root.addChildren([
     node,
     users,
     group,
+    broadcast,
     user,
     telegramProxy,
     profiles,

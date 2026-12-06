@@ -11,6 +11,8 @@ service NodeService {
   // All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
   // protocol is done in the SPA.
   rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+  // Saves the order of all non-retired nodes for the Nodes list, subscriptions, and the Mistgate app.
+  rpc SetNodeOrder(SetNodeOrderRequest) returns (SetNodeOrderResponse);
   rpc GetNode(GetNodeRequest) returns (GetNodeResponse);
   // Creates the node row (PENDING) and a one-time enrollment token; returns the command to run on the
   // server. Passing node_id re-enrolls an existing node (lost certificate, reinstall).
@@ -261,7 +263,18 @@ message ListNodesResponse {
   repeated Node nodes = 1;
   // Newest agent version this panel ships; the UI marks older agents "outdated agent".
   string expected_agent_version = 2;
+  // The saved order, including IDs that have since retired. Empty means automatic ordering.
+  repeated string saved_node_order = 3;
 }
+
+message SetNodeOrderRequest {
+  // Every non-retired node exactly once, or empty to restore automatic ordering.
+  repeated string node_ids = 1;
+  // The exact saved order observed in ListNodes. A stale snapshot is rejected.
+  repeated string previous_node_ids = 2;
+}
+
+message SetNodeOrderResponse {}
 
 message GetNodeRequest {
   string node_id = 1;
@@ -382,6 +395,72 @@ message GetNodeResponse {
   // counters are as of shared_ports_unix (0 = none).
   repeated SharedPort shared_ports = 15;
   int64 shared_ports_unix = 16 [jstype = JS_NUMBER];
+  // Servers of this node that people stopped reaching (the silent-port detector, see SilentPort), as of the last hourly count.
+  // Only findings that are not "ok"; empty when everything is fine or nothing could be judged. No address is in it.
+  repeated SilentPort silent_ports = 17;
+}
+
+// One finding of the silent-port detector: devices that used this server in the last three days now connect through other
+// servers of the fleet, while this one serves nobody. Counted from the hourly link statistics; nothing here is probed. No
+// node address, IPv6 entry or client address is in it.
+message SilentPort {
+  // The server (inbound) id; empty = the node's whole address (every judged port is silent at once).
+  string inbound_id = 1;
+  string profile_name = 2;
+  string protocol = 3;
+  uint32 port = 4;
+  // "tcp" or "udp".
+  string network = 5;
+  // "not_judged", "suspect" or "silent".
+  string state = 6;
+  // Why: for not_judged agent_old, agent_reconnected, stats_gap, warming_up, few_devices; for suspect few_moved, one_person,
+  // partial, one_hour, node_quiet, profile_everywhere.
+  string reason = 7;
+  // "nothing_arrives" (no connection attempt reached the server), "handshakes_fail" (attempts start and do not finish) or
+  // empty (the engine does not show attempts).
+  string variant = 8;
+  // The hour the server went quiet, to the hour.
+  int64 since_unix = 9 [jstype = JS_NUMBER];
+  // Devices that used this server before.
+  uint32 baseline_devices = 10;
+  // Of them, devices now served by something else.
+  uint32 moved_devices = 11;
+  uint32 moved_people = 12;
+  // Of them, devices this server still serves.
+  uint32 stayed_devices = 13;
+  // "confirmed" (a probe or a check between nodes says closed), "refuted" (it says open) or empty (no such check).
+  string confirm = 14;
+  repeated SilentEvidence evidence = 15;
+  // When the finding was last counted.
+  int64 judged_unix = 16 [jstype = JS_NUMBER];
+  // The silent ports when this is the whole-address finding.
+  repeated uint32 ports = 17;
+  // The node has an IPv6 entry (the address itself is never given).
+  bool ipv6_entry = 18;
+  // The last country-check verdict for IPv6, when such checks run.
+  string ipv6_verdict = 19;
+  // Names of the entry nodes of relays that exit here (whole-address finding).
+  repeated string relay_entries = 20;
+  // Networks of the people who moved. Filled only with network statistics on (a later step); empty until then.
+  repeated SilentNetwork networks = 21;
+}
+
+// A second source for a SilentPort: a stored check or report, not something the detector ran.
+message SilentEvidence {
+  // "panel_check", "port_check", "tcp_check", "path_probe", "own_probe", "client_report" or "country_check".
+  string source = 1;
+  // "open", "closed" or "other"; for client_report "no_answer", "tcp_blocked", "handshake_failed" or "ok".
+  string verdict = 2;
+  // The sending node or probe name.
+  string by = 3;
+  int64 at_unix = 4 [jstype = JS_NUMBER];
+  uint32 count = 5;
+}
+
+message SilentNetwork {
+  string name = 1;
+  uint32 asn = 2;
+  uint32 people = 3;
 }
 
 // One shared TCP port: counters since the agent started (StatsBatch.shared_ports of agent.proto, which says what each one counts).
@@ -408,6 +487,8 @@ message SharedPort {
   repeated SharedUnknownName unknown_names = 15;
   // Why the front is not up (the bind error of the port); empty when it is.
   string bind_error = 16;
+  // The named service sent the connection back to the default route instead of serving it.
+  uint64 diverted = 17;
 }
 
 message SharedRoute {

@@ -321,7 +321,7 @@ tproxy-port: 1181
 | 键 | 面板的处理 |
 |:--|:--|
 | `proxies` | 把用户的服务器放在**最前面**，排在你写的代理之前。没有该键（或为 `null`）时会创建。 |
-| `proxy-groups` | 只要**自动选择服务器**已开启且模板里没有同名分组，就在末尾加入 `Auto` 分组，即使用户只有一台服务器，这样你的分组才能引用它。它是针对用户服务器（而不是你自己的 `proxies`）的 `url-test`。 |
+| `proxy-groups` | 为启用了面板顺序的代理组生成成员列表（见下文）。只要**自动选择服务器**已开启且模板里没有同名分组，就在末尾加入 `Auto` 分组，即使用户只有一台服务器，这样你的分组也能引用它。它是针对用户服务器（而不是你自己的 `proxies`）的 `url-test`。 |
 | `dns` | 仅当模板里没有时：使用该用户 DNS 预设的解析器，并带 `respect-rules: true`。预设的其他内容都不会加入（见下）。 |
 
 其余一切由你决定：`rules`、`rule-providers`、`proxy-providers`、`tun`、端口。用户 DNS 预设的规则（屏蔽广告、分流、国家）**不会**加入模板，因为规则的顺序和 `MATCH` 由你决定；需要的话请自己写进模板。模板里有自己的 `dns` 时，用户的 DNS 预设及其在页面上的选择不会作用于 Mihomo 类应用（其他应用仍然使用）。
@@ -330,12 +330,19 @@ tproxy-port: 1181
 
 ### 让服务器进入你的分组
 
-不要在分组里写服务器名称：每个人的服务器不同，用户没有的名称会让 Mihomo 拒绝整个文件，保存时也会被拒绝。请让 Mihomo 自己取服务器：
+不要在分组里写用户的服务器名称：每个人的服务器不同，用户没有的名称会让 Mihomo 拒绝整个文件，保存时也会被拒绝。如果面板会添加 `Auto`，可以引用该分组，按速度选择用户的服务器。
 
-- `include-all-proxies: true` 取用户的服务器和你模板里的代理；
-- `filter` 和 `exclude-filter`（正则表达式）按名称筛选，例如 `filter: "Germany"`；
-- `include-all: true` 还会取你的 `proxy-providers` 里的分组；
-- `Auto` 分组是按速度选择的用户服务器。
+要使用面板顺序，请在每个需要的代理组中设置 `mistgate-ordered-proxies: true`。新模板的 `Proxy` 组默认带有此标记。生成订阅或预览时，Mistgate 保留组内 `proxies` 中明确列出的成员，再按面板顺序加入匹配的用户服务器，最后按声明顺序加入模板中匹配的代理，不重复添加已有名称。该标记保留在已保存的模板中，不会出现在生成的 YAML 中。如果没有匹配项、没有显式成员，也没有启用任何提供者，面板会使用 `empty-fallback`，未设置时则使用 `COMPATIBLE`。
+
+已保存的模板不会自动迁移。未启用新标记时，`include-all-proxies` 和 `include-all` 保持 Mihomo 的原有行为：自动加入的本地代理按名称排序。要将现有代理组改为使用面板顺序：
+
+- 将 `include-all-proxies: true` 替换为 `mistgate-ordered-proxies: true`。保留已有的 `include-all-providers` 和 `use`。
+- 将 `include-all: true` 替换为 `mistgate-ordered-proxies: true` 和 `include-all-providers: true`，以保留所有提供者。如果只想按指定顺序使用选定的提供者，请不要开启 `include-all-providers`，而是在 `use` 中列出它们。启用全部提供者时，Mihomo 会忽略 `use`。
+- 移除两个原生的本地代理自动加入选项，或将它们设为 `false`，包括通过 `<<` 继承的选项。启用新标记时，这两个选项中任意一个为 `true` 都会被面板拒绝。检查预览并保存，然后在应用中刷新订阅。
+
+启用新标记后，面板会用 `filter` 匹配自动加入的代理的最终名称，不筛选你明确列出的成员。提供者仍由 Mihomo 动态更新，面板会在输出中保留 `filter`、`exclude-filter` 和 `exclude-type`。例如，`filter: "Germany"` 匹配的是名称，而不是 IP 或实际位置。如果分组使用了提供者，且 `filter` 包含多个用反引号分隔的表达式，Mihomo 会按表达式的顺序收集所有来源的匹配项，包括明确列出的成员：`Auto` 可能不再是 `select` 组的第一项。应用按名称或延迟显示的顺序可能不同于内核使用的顺序，`fallback` 组也是如此。
+
+**降级前：** 将依赖新标记的分组改用 `include-all-proxies: true`。旧版面板不会根据新标记添加成员，Mihomo 可能拒绝包含空分组的配置。
 
 下面是用虚构名称写的 `ROUTER` 分组模板：
 
@@ -349,11 +356,11 @@ mode: rule
 proxy-groups:
   - name: Proxy
     type: select
-    include-all-proxies: true
+    mistgate-ordered-proxies: true
     proxies: [Auto, DIRECT]   # Auto is the group the panel adds
   - name: Germany
     type: url-test
-    include-all-proxies: true
+    mistgate-ordered-proxies: true
     filter: "Germany"
     url: https://www.gstatic.com/generate_204
     interval: 300
@@ -374,21 +381,25 @@ rules:
   - MATCH,Proxy
 ```
 
-`ROUTER` 中的用户会得到这段文本：其服务器位于 `proxies` 开头，`Auto` 在 `proxy-groups` 末尾，并多出一个 `dns` 段，其余不变。
+`ROUTER` 中的用户会在 `proxies` 开头收到自己的服务器，得到已填入成员的 `Proxy` 和 `Germany` 组、位于 `proxy-groups` 末尾的 `Auto` 组，以及 `dns` 段。
 
 ### 保存时会检查什么
 
 限制：最多 20 个模板，每个最多 64 KiB，合计最多 256 KiB；名称 1 至 60 个字符（同名但大小写不同视为同一个名称）；一个模板最多 100 个分组；一个分组只能在一个模板中。你删除的分组会在下次保存时从模板中去掉。
 
-出现以下情况时，保存会拒绝该模板，并在提示中给出行号：
+出现以下情况时，保存会拒绝该模板：
 
 - 文本不是有效的 UTF-8 或 YAML，含有第二个文档（`---`）、重复的键，或展开后远大于文本本身的别名；
 - 根不是映射或含有 `<<`，或 `proxies`、`proxy-groups` 不是普通列表（那里用别名会让面板连锚点一起改掉）；
 - 代理没有 `name`，分组没有 `name` 或 `type`，名称重复，或与内核名称相同；
 - 分组的 `proxies` 里引用了既不是模板中的代理或分组、也不是内核名称、更不是 `Auto`（只要面板会添加该分组）的名称，或 `use` 里引用了你没有定义的 provider；
-- 面板无法用两台示例服务器据此生成配置。
+- `mistgate-ordered-proxies` 不是 YAML 布尔值，或分组启用该标记时也启用了 `include-all-proxies` 或 `include-all`，或与代理提供者重名；
+- 启用了新标记的分组含有无效的 `filter` 正则表达式，或匹配超出时间限制；
+- 面板无法用三个示例服务器（其中一个名称较长）生成配置。
 
-其他发现不会阻止保存，会在预览中显示为**值得一看**：没有分组取用户的服务器（请加 `include-all-proxies` 或引用 `Auto`）；模板有自己的 `dns`；用户的 DNS 预设含有模板得不到的广告、分流或国家规则；模板有自己的 `Auto`，所以面板不再添加；某条规则指向模板里不存在的名称；没有选择任何分组。面板不检查 Mihomo 的其余键：请用 Mihomo 自己运行一遍该文件。
+匹配超时后，预览会报告错误，订阅更新也会失败，而不是返回面板自带的配置。Cloudflare Workers 的时钟在匹配期间不会推进，因此最终由 Worker 的 CPU 时间限制中止执行。
+
+其他发现不会阻止保存，会在预览中显示为**值得一看**：没有分组取用户的服务器（请加 `mistgate-ordered-proxies: true` 或引用 `Auto`）；模板有自己的 `dns`；用户的 DNS 预设含有模板得不到的广告、分流或国家规则；模板有自己的 `Auto`，所以面板不再添加；某条规则指向模板里不存在的名称；没有选择任何分组。面板不检查 Mihomo 的其余键：请用 Mihomo 自己运行一遍该文件。
 
 ### 预览
 

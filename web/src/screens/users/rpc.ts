@@ -2,6 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { queryOptions } from "@tanstack/react-query";
 import { FieldErrorSchema, type FieldError } from "@/gen/mistgate/admin/v1/profile_pb";
 import { groups, profiles } from "@/lib/api";
+import { pollMs } from "@/lib/queries";
 
 // Query keys: "users" and "nodes" are shared with the shell (sidebar counts, palette search), so invalidating
 // ["users"] after a change refreshes them too. Everything of ours sits under a second key to stay apart from them.
@@ -14,7 +15,7 @@ export const groupsQuery = queryOptions({
 export const profileListQuery = queryOptions({
   queryKey: ["profiles", "list"],
   queryFn: async ({ signal }) => (await profiles.listProfiles({}, { signal })).profiles,
-  refetchInterval: 10_000,
+  refetchInterval: pollMs,
 });
 
 // Plugins and their schema only change with a panel upgrade.

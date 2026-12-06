@@ -10,7 +10,8 @@ import { icon } from "./icons";
 import { lockActions, lockView, type LockState } from "./lock";
 import { addPlatforms, asPlatform, asTheme, detectPlatform, isHex, isReturning, mainProfile, normalize, pickPlatform, safeUrl } from "./logic";
 import { createModal } from "./modal";
-import { newAmzState, newDnsState, type Actions, type Ctx, type State } from "./state";
+import { tgActions } from "./notify-actions";
+import { newAmzState, newDnsState, newTgState, type Actions, type Ctx, type State } from "./state";
 import { placeToast } from "./ui";
 import type { Lang, Theme } from "./types";
 import { annKey, brandName, logoSrc, view } from "./view";
@@ -163,6 +164,7 @@ if (data.locked) {
     returning: isReturning(data, stored("setup") === "1"),
     amz: newAmzState(here || "other", mainProfile(data.amnezia?.profiles ?? []), here),
     dns: newDnsState(),
+    tg: newTgState(),
   };
   // the first of the controls (a|b) that is on screen: a row has one for a phone and one for a computer
   const focusKey = (keys: string) =>
@@ -231,6 +233,7 @@ if (data.locked) {
       marked: () => actions.mark(),
     }),
     dns: dnsActions({ data, st, render: () => render(), api: import.meta.env.DEV && data.dns?.endpoint === "dev:" ? devApi : api, focus: focusKey, locked: lockedPage }),
+    tg: tgActions({ data, st, render: () => render(), api, locked: lockedPage }),
   };
 
   // the control used last (a tap does not focus a button in Safari): where the dialog gives the focus back
@@ -277,6 +280,7 @@ if (data.locked) {
   // `vite -c vite.sub.config.ts` only: the scenes (every state of the page and every window opens on a page of its own; dev-scene.ts)
   if (import.meta.env.DEV) (await import("./dev-scene")).devScene(devQuery, data, st, actions);
   render("all");
+  actions.tg.read();
 }
 // the static favicon in sub.html is a placeholder (so the browser never asks for /favicon.ico); show the brand
 document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", logoSrc(data));

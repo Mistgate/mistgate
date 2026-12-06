@@ -181,8 +181,16 @@ func (s *Service) resolveNodes(ctx context.Context, sel *adminv1.NodeSelection) 
 	return false, ids, nil
 }
 
+// subscriptionBase is the public subscription address of the moment.
+func (s *Service) subscriptionBase() string {
+	if s.cfg.SubscriptionBase != nil {
+		return s.cfg.SubscriptionBase()
+	}
+	return s.cfg.SubscriptionBaseURL
+}
+
 func (s *Service) subscriptionURL(token string) (string, error) {
-	base := strings.TrimRight(s.cfg.SubscriptionBaseURL, "/")
+	base := strings.TrimRight(s.subscriptionBase(), "/")
 	if base == "" {
 		return "", coded(connect.CodeFailedPrecondition, "sub_address_missing")
 	}
@@ -235,23 +243,41 @@ func (s *Service) newCreds(userID, deviceID string, happ, amnezia, telegram bool
 	return out, nil
 }
 
-// newEnrolledClientCreds adds the capability-gated Mistgate-only protocol credential to the link-app credentials. This method
+// newEnrolledClientCreds adds the capability-gated Mistgate-only protocols' credentials to the link-app credentials. This method
 // is called only for a device already authenticated by its client API key; a basic subscription fetch never reaches it.
 func (s *Service) newEnrolledClientCreds(userID, deviceID string, happ, amnezia, telegram bool, have map[string]bool,
 	caps []string, mistgateEnabled bool) ([]store.AccessCred, error) {
 	out, err := s.newCreds(userID, deviceID, happ, amnezia, telegram, have)
-	if err != nil || !mistgateEnabled || !protocols.HasCapability(caps, "trusttunnel", "1") || have["trusttunnel"] {
+	if err != nil {
 		return out, err
 	}
-	if !s.mistgateConsumes("trusttunnel") {
-		return out, nil
+	for _, id := range s.mistgateWanted(caps, mistgateEnabled, have) {
+		p, _ := s.reg.Get(id)
+		cred, err := s.deviceCred(p, userID, deviceID, s.now())
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, cred)
 	}
-	p, _ := s.reg.Get("trusttunnel")
-	cred, err := s.deviceCred(p, userID, deviceID, s.now())
-	if err != nil {
-		return nil, err
+	return out, nil
+}
+
+// mistgateOnly are the protocols that only the first-party app takes, each given to an enrolled device that announced "<id>=1" (and
+// only while the person's Mistgate switch is on).
+var mistgateOnly = []string{"trusttunnel", protocols.DNSTunnelID}
+
+// mistgateWanted lists the Mistgate-only protocols this panel has, the app announced, and the device holds no credential of yet.
+func (s *Service) mistgateWanted(caps []string, enabled bool, have map[string]bool) []string {
+	if !enabled {
+		return nil
 	}
-	return append(out, cred), nil
+	var out []string
+	for _, id := range mistgateOnly {
+		if protocols.HasCapability(caps, id, "1") && !have[id] && s.mistgateConsumes(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (s *Service) CreateUser(ctx context.Context, req *connect.Request[adminv1.CreateUserRequest]) (*connect.Response[adminv1.CreateUserResponse], error) {
@@ -492,7 +518,7 @@ func (s *Service) GetUser(ctx context.Context, req *connect.Request[adminv1.GetU
 			Id: d.ID, Platform: d.Platform, Model: d.Model, FirstSeenUnix: unixOrZero(d.FirstSeenAt), LastSeenUnix: unixOrZero(d.LastSeenAt),
 			Online: len(nodes) > 0, Protocols: d.Protocols, Kind: kind, OsVersion: d.OSVersion, Client: d.Client, UsedBytes: d.UsedBytes,
 			OnlineNodeIds: nodes, Fingerprint: d.Fingerprint, Idle: d.Idle, IdleSinceUnix: unixOrZero(d.IdleSinceAt), LastOnlineUnix: unixOrZero(lastOnline[d.ID]),
-			Enrolled: len(d.KeyHash) > 0, EnrolLinkStale: len(d.KeyHash) > 0 && !bytes.Equal(d.EnrolTokenHash, u.SubTokenHash),
+			AppNotify: d.AppNotify, Enrolled: len(d.KeyHash) > 0, EnrolLinkStale: len(d.KeyHash) > 0 && !bytes.Equal(d.EnrolTokenHash, u.SubTokenHash),
 		})
 	}
 
@@ -1179,7 +1205,7 @@ func (s *Service) RevokeDevice(ctx context.Context, req *connect.Request[adminv1
 	if req.Msg.Block {
 		userID, err = s.st.Access().BlockDevice(ctx, req.Msg.DeviceId, s.now())
 	} else {
-		userID, err = s.st.Access().RevokeDevice(ctx, req.Msg.DeviceId, s.now())
+		userID, err = s.st.Access().RevokeDeviceByOwner(ctx, req.Msg.DeviceId, s.now())
 	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
@@ -1257,7 +1283,7 @@ func (s *Service) GetSubscriptionLink(ctx context.Context, req *connect.Request[
 	gen, open := u.PagePassGen, u.PageOpen
 	if req.Msg.Rotate {
 		tok, hash := newToken()
-		if err := a.SetSubToken(ctx, u.ID, hash, s.vault.Seal([]byte(tok), u.ID)); err != nil {
+		if err := a.SetSubToken(ctx, u.ID, hash, s.vault.Seal([]byte(tok), u.ID), s.now()); err != nil {
 			return nil, s.internal("rotate token", err)
 		}
 		s.tokens.remove([32]byte(u.SubTokenHash))

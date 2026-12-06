@@ -136,6 +136,10 @@ func (r rpc) SetTelegramBot(ctx context.Context, req *connect.Request[adminv1.Se
 	if !me.IsBot || me.Username == "" {
 		return nil, fail(connect.CodeInvalidArgument, "token_invalid")
 	}
+	// The bot of the people must be another one: both would take the same updates.
+	if ub, err := s.st.UserTelegramBot(ctx); err == nil && ub.BotID == me.ID {
+		return nil, fail(connect.CodeFailedPrecondition, "telegram_bot_is_users_bot")
+	}
 	// Long polling and a webhook exclude each other; the panel takes no webhook, so one left on this bot is removed.
 	if err := s.api.deleteWebhook(cctx, token); err != nil {
 		s.log.Warn("telegram: deleteWebhook", "code", errCode(err))

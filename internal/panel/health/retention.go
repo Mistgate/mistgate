@@ -10,7 +10,7 @@ import (
 
 // Retention (see also the 00002 schema comments): raw check rounds live 25 h after the finished days
 // were rolled up, daily aggregates 90 days, resolved alerts 90 days, events 90 days (info) or 400 days
-// (warning, error), audit rows 400 days (audit_ts serves the scan), the journal 7 days, host load 90 days, the hourly traffic
+// (warning, error), proposals that have ended 90 days, audit rows 400 days (audit_ts serves the scan), the journal 7 days, host load 90 days, the hourly traffic
 // tables 400 days. These are the defaults: the owner's retention.* settings (internal/panel/retention) replace them, read in one
 // batched call per sweep. The sweep runs at start, after a minute, and hourly. traffic_bucket is pruned through
 // traffic_bucket_hour (migration 00106), node_traffic_hour through its own hour index.
@@ -20,6 +20,7 @@ const (
 	eventBatch     = 2000
 	deviceKeep     = 90 * 24 * time.Hour                            // how long a revoked device (not a blocked one) stays as a row
 	linkKeep       = time.Duration(store.LinkKeepHours) * time.Hour // connection counters and their longest RPC window
+	proposalKeep   = 90 * 24 * time.Hour                            // how long a proposal that has ended stays (the limits' window is 48 h)
 )
 
 func (s *Service) runRetention(ctx context.Context) {
@@ -96,6 +97,11 @@ func (s *Service) sweep(ctx context.Context) {
 		s.log.Warn("health: prune devices", "code", "prune_devices_failed", "err", err)
 	} else if n > 0 {
 		s.log.Info("health: pruned revoked devices", "count", n)
+	}
+	if n, err := s.st.PruneProposals(ctx, now.Add(-proposalKeep)); err != nil && ctx.Err() == nil {
+		s.log.Warn("health: prune proposals", "code", "prune_proposals_failed", "err", err)
+	} else if n > 0 {
+		s.log.Info("health: pruned proposals", "count", n)
 	}
 	if n, err := s.st.RevokeOrphanPathCreds(ctx, now); err != nil && ctx.Err() == nil {
 		s.log.Warn("health: revoke orphan AWG paths", "code", "revoke_orphan_awg_paths_failed", "err", err)

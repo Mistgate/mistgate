@@ -106,17 +106,24 @@ generated files by hand. Changes to the agent protocol are additive: old agents 
 
 ## Patched cores
 
-Three protocol cores are built with a patch, each through a `replace` in `go.mod` whose comment says what and why:
+Four protocol cores and the RPC library are built with a patch, each through a `replace` in `go.mod` whose comment says what and why:
 
+- `third_party/connect` is Connect (`connectrpc.com/connect`) with `NewUnaryHandler` cut to what has to know the message types: upstream
+  compiled the whole handler again for every request and response struct, 15 KB of wasm for each of the panel's procedures (3.4 MB
+  in the admin Worker). The copy holds the root package only, and its `MISTGATE.md` says what is patched and how to check it.
 - `third_party/reality` and `third_party/hysteria-core` are copies of the upstream module in the repository (small trees), each
   with a `MISTGATE.md`: the version it copies, the changes, how to move it to a new upstream version. They are also published as
   branches `mistgate` of `github.com/Mistgate/REALITY` and `github.com/Mistgate/hysteria`; Mistgate builds from the copy.
 - Xray-core is not copied: it is 8 MB in about 1200 files, which would bury every diff and every search. Mistgate builds from
   the public fork `github.com/Mistgate/Xray-core` (branch `mistgate`: upstream plus one commit), pinned by commit in the
   `replace`. The fork's README says what changed and how to move it to a new upstream version.
+- MasterDnsVPN (the DNS tunnel of the node's `dnstunnel` engine, experimental) is not copied either: Mistgate builds from the public
+  fork `github.com/Mistgate/MasterDnsVPN` (branch `mistgate`: upstream plus our commits; its `MISTGATE.md` says what changed and how to
+  merge upstream), pinned by commit in the `replace`. The module is called `masterdnsvpn-go`, without a dot, as upstream names it. It
+  is imported by `internal/node/dnstunnel` (and the vendorcheck test) only, so it stays out of the panel and the Workers.
 
-`internal/vendorcheck` fails when a copy no longer matches the version `go.mod` requires, or when the Xray-core `replace` names a
-base other than the required version. After any bump of one of these cores, run `go test ./internal/vendorcheck/` and, for Xray,
+`internal/vendorcheck` fails when a copy no longer matches the version `go.mod` requires, or when the Xray-core or MasterDnsVPN `replace`
+names a base other than the required version. After any bump of one of these cores, run `go test ./internal/vendorcheck/` and, for Xray,
 `go test -race ./internal/node/vless/` (the Vision race the fork fixes is what kept that package out of CI's race job).
 
 ## Conventions
@@ -138,3 +145,22 @@ Mistgate is published under the [GNU AGPL v3.0 only](LICENSE). Before your first
 [Contributor License Agreement](CLA.md): you keep the copyright in your work and give the project a licence to use it,
 including under other licences later. A bot comments on your pull request with the link; you sign by replying with the
 sentence it gives, once for all your contributions.
+
+How the check works, for contributors and for maintainers:
+
+- The required status is `cla`. It covers whoever opened the pull request, the author of every commit and its committer
+  (GitHub's own web-flow account as committer is not counted). The opener is included because the author of a commit is
+  only an email anyone can write: posing as somebody who signed takes signing yourself. A commit whose author or committer
+  email is not linked to a GitHub account cannot be signed for: add the email to your account or commit with a linked
+  one, then push again.
+- To sign, reply on the pull request with exactly `I have read the CLA Document and I hereby sign the CLA` and nothing
+  else (white space around it and a closing full stop do not matter). Only the comment of a person who wrote or committed
+  one of the commits, or opened the pull request, counts; it is recorded by GitHub account id in `signatures/cla.json`
+  on the `cla-signatures` branch.
+- Reply `recheck` to run the check again, for example after you have fixed an email. A first-time contributor's check
+  waits for a maintainer to approve the workflow run; `recheck` starts it without that.
+- The maintainers and bots who need not sign are the logins in the repository variable `CLA_ALLOWLIST` (comma-separated,
+  exact names, no wildcards). A bot that is not listed is blocked: a bot cannot sign.
+- The code is `tools/cla` (Go, standard library only); the workflows are `cla-request.yml` and `cla.yml`. The check runs
+  from the default branch on `workflow_run` and `issue_comment`, never checks out the pull request and does not use
+  `pull_request_target`.

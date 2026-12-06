@@ -62,7 +62,7 @@ func (a *Agent) syncBridgeServe(ctx context.Context, next *model) {
 		}
 		return
 	}
-	if !bridgeSitePortAvailable(next, serve.Port, a.host.SSHPorts()) {
+	if a.subHostOwnsTCPPort(serve.Port) || !bridgeSitePortAvailable(next, serve.Port, a.host.SSHPorts()) {
 		if a.bridgeSite != nil {
 			a.bridgeSite.Close()
 			a.bridgeSite = nil

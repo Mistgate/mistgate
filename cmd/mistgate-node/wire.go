@@ -9,6 +9,7 @@ import (
 	"github.com/mistgate/mistgate/internal/node/agent"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/certs"
+	"github.com/mistgate/mistgate/internal/node/dnstunnel"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/hysteria2"
@@ -79,6 +80,8 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 			"vless":           vless.Factory,
 			ttengine.Protocol: ttengine.Factory,
 			mtproto.Protocol:  mtproto.Factory,
+			// Experimental. Listens on nothing until the panel sends an enabled dnstunnel inbound; its static key is made then.
+			dnstunnel.Protocol: dnstunnel.FactoryAt(filepath.Join(stateDir, "dnstunnel", "server.key")),
 			awg.Protocol: func(env engine.Env) (engine.Engine, error) {
 				mode := func() string {
 					if hooks.awgMode == nil {

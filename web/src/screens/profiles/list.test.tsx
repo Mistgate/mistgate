@@ -19,6 +19,7 @@ vi.mock("@/lib/api", async (orig) => ({
   profiles: {
     listProfiles: () =>
       Promise.resolve({
+        savedProfileOrder: [],
         profiles: [
           // the server's order: the list sorts by protocol (Hysteria2, VLESS, AmneziaWG, MTProto) and keeps it within one
           { id: "p_tg", name: "tg", protocol: "mtproto", nodeCount: 1, userCount: 3, summary: "TCP 443 · Fake TLS · www.example.com", warnings: [], formats: all.map((format) => ({ format, ok: false, note: "unsupported" })) },

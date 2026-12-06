@@ -312,7 +312,7 @@ func TestMihomoTemplateDNS(t *testing.T) {
 func TestMihomoTemplateKeepsTheText(t *testing.T) {
 	out, _ := templated(t, templateText(t, "mihomo_template_router.yaml"), twoServers(t))
 	for _, want := range []string{
-		"# Router: transparent proxy for the LAN.", "x-check: &check", "<<: *check", "bind-address: \"*\"", "proxies: [Auto, DIRECT] # the panel's Auto group",
+		"# Router: transparent proxy for the LAN.", "x-check: &check", "<<: *check", "bind-address: \"*\"", "# the panel's Auto group",
 		"filter: \"(?i)de|nl\"", "- GEOIP,LAN,DIRECT,no-resolve",
 	} {
 		if !strings.Contains(out, want) {
@@ -328,7 +328,7 @@ func TestMihomoTemplateKeepsTheText(t *testing.T) {
 func TestMihomoTemplateDoesNotFoldLongLines(t *testing.T) {
 	long := "DOMAIN-SUFFIX," + strings.Repeat("a", 280) + ".example.com,Proxy"
 	regex := "(?i)" + strings.Repeat("alpha|", 60) + "omega"
-	tpl := "proxy-groups:\n  - name: Proxy\n    type: select\n    include-all-proxies: true\n    filter: \"" + regex + "\"\nrules:\n  - " + long + "\n  - MATCH,Proxy\n"
+	tpl := "proxy-groups:\n  - name: Proxy\n    type: select\n    mistgate-ordered-proxies: true\n    filter: \"" + regex + "\"\nrules:\n  - " + long + "\n  - MATCH,Proxy\n"
 	out, _ := templated(t, tpl, mihomoProfile{title: "T", lines: []string{fixture(t, hy2Line)}, autoSelect: true})
 	if !strings.Contains(out, "\n  - "+long+"\n") || !strings.Contains(out, "filter: \""+regex+"\"\n") {
 		t.Errorf("a long line was folded:\n%s", out)

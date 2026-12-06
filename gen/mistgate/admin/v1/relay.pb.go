@@ -86,10 +86,11 @@ type Relay struct {
 	ReverseBlocked string `protobuf:"bytes,32,opt,name=reverse_blocked,json=reverseBlocked,proto3" json:"reverse_blocked,omitempty"`
 	// The state of the bridge as the agents last reported it; absent while there is no report (a DNAT relay never has one).
 	Bridge *RelayBridge `protobuf:"bytes,33,opt,name=bridge,proto3" json:"bridge,omitempty"`
-	// The address family of the leg between the entry and the exit: "auto" (the owner's default, IPv4 for now), "ipv4" or "ipv6".
+	// The address family of the leg between the entry and the exit: "auto" (the owner's default: the panel proposes moving the leg;
+	// it moves by itself only in automation mode auto), "ipv4" or "ipv6".
 	// People always reach the entry as they did; only this hop changes.
 	Leg string `protobuf:"bytes,34,opt,name=leg,proto3" json:"leg,omitempty"`
-	// The family the leg uses now: "4" or "6". Only the owner changes it (leg "ipv4" or "ipv6").
+	// The family the leg uses now: "4" or "6". The owner changes it with leg "ipv4" or "ipv6"; on "auto" the panel moves it.
 	ActiveLeg string `protobuf:"bytes,35,opt,name=active_leg,json=activeLeg,proto3" json:"active_leg,omitempty"`
 	// The entry's agent can carry an IPv6 leg (it lists "relay-forward/2"). False for an older agent: ipv6 is refused.
 	Ipv6LegSupported bool `protobuf:"varint,36,opt,name=ipv6_leg_supported,json=ipv6LegSupported,proto3" json:"ipv6_leg_supported,omitempty"`
@@ -99,8 +100,12 @@ type Relay struct {
 	OtherLeg *RelayStage `protobuf:"bytes,37,opt,name=other_leg,json=otherLeg,proto3" json:"other_leg,omitempty"`
 	// The reverse-reach probe over the other family. Only for relays that can go over the bridge (a TCP server); absent otherwise.
 	OtherReverseReach *RelayStage `protobuf:"bytes,38,opt,name=other_reverse_reach,json=otherReverseReach,proto3" json:"other_reverse_reach,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The owner's option for a relay on leg "auto" that the panel moved to IPv6: let the panel move it back to IPv4 once IPv4 has
+	// been alive for long enough (held on IPv6 for 6 hours, three passing probes of IPv4 30 minutes apart, IPv6 itself healthy). Off by
+	// default. Whether the panel moves a relay by itself is the automation mode of the "relay_leg" proposals.
+	LegReturn     bool `protobuf:"varint,39,opt,name=leg_return,json=legReturn,proto3" json:"leg_return,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Relay) Reset() {
@@ -397,6 +402,13 @@ func (x *Relay) GetOtherReverseReach() *RelayStage {
 		return x.OtherReverseReach
 	}
 	return nil
+}
+
+func (x *Relay) GetLegReturn() bool {
+	if x != nil {
+		return x.LegReturn
+	}
+	return false
 }
 
 // The bridge of a reverse relay (agent.proto BridgeState), as the panel last had it from the two agents.
@@ -1653,7 +1665,9 @@ type CreateRelayRequest struct {
 	// "auto", "dnat" or "reverse"; empty = "auto".
 	Mode string `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
 	// "auto", "ipv4" or "ipv6"; empty = "auto".
-	Leg           string `protobuf:"bytes,5,opt,name=leg,proto3" json:"leg,omitempty"`
+	Leg string `protobuf:"bytes,5,opt,name=leg,proto3" json:"leg,omitempty"`
+	// Let the panel move an "auto" relay back to IPv4 (Relay.leg_return); false = off.
+	LegReturn     bool `protobuf:"varint,6,opt,name=leg_return,json=legReturn,proto3" json:"leg_return,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1723,6 +1737,13 @@ func (x *CreateRelayRequest) GetLeg() string {
 	return ""
 }
 
+func (x *CreateRelayRequest) GetLegReturn() bool {
+	if x != nil {
+		return x.LegReturn
+	}
+	return false
+}
+
 type CreateRelayResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Relay         *Relay                 `protobuf:"bytes,1,opt,name=relay,proto3" json:"relay,omitempty"`
@@ -1775,7 +1796,9 @@ type UpdateRelayRequest struct {
 	// "auto", "dnat" or "reverse"; unset = unchanged.
 	Mode *string `protobuf:"bytes,4,opt,name=mode,proto3,oneof" json:"mode,omitempty"`
 	// "auto", "ipv4" or "ipv6"; unset = unchanged.
-	Leg           *string `protobuf:"bytes,5,opt,name=leg,proto3,oneof" json:"leg,omitempty"`
+	Leg *string `protobuf:"bytes,5,opt,name=leg,proto3,oneof" json:"leg,omitempty"`
+	// Relay.leg_return; unset = unchanged. Owner only.
+	LegReturn     *bool `protobuf:"varint,6,opt,name=leg_return,json=legReturn,proto3,oneof" json:"leg_return,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1843,6 +1866,13 @@ func (x *UpdateRelayRequest) GetLeg() string {
 		return *x.Leg
 	}
 	return ""
+}
+
+func (x *UpdateRelayRequest) GetLegReturn() bool {
+	if x != nil && x.LegReturn != nil {
+		return *x.LegReturn
+	}
+	return false
 }
 
 type UpdateRelayResponse struct {
@@ -1973,7 +2003,7 @@ var File_mistgate_admin_v1_relay_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmistgate/admin/v1/relay.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\"\xc3\n" +
+	"\x1dmistgate/admin/v1/relay.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\"\xe2\n" +
 	"\n" +
 	"\x05Relay\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
@@ -2021,7 +2051,9 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"active_leg\x18# \x01(\tR\tactiveLeg\x12,\n" +
 	"\x12ipv6_leg_supported\x18$ \x01(\bR\x10ipv6LegSupported\x12:\n" +
 	"\tother_leg\x18% \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\botherLeg\x12M\n" +
-	"\x13other_reverse_reach\x18& \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\x11otherReverseReach\"\xf4\x01\n" +
+	"\x13other_reverse_reach\x18& \x01(\v2\x1d.mistgate.admin.v1.RelayStageR\x11otherReverseReach\x12\x1d\n" +
+	"\n" +
+	"leg_return\x18' \x01(\bR\tlegReturn\"\xf4\x01\n" +
 	"\vRelayBridge\x12\x1c\n" +
 	"\tconnected\x18\x01 \x01(\bR\tconnected\x12\x14\n" +
 	"\x05conns\x18\x02 \x01(\rR\x05conns\x12\x15\n" +
@@ -2131,27 +2163,32 @@ const file_mistgate_admin_v1_relay_proto_rawDesc = "" +
 	"\x11ListRelaysRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"F\n" +
 	"\x12ListRelaysResponse\x120\n" +
-	"\x06relays\x18\x01 \x03(\v2\x18.mistgate.admin.v1.RelayR\x06relays\"\x8d\x01\n" +
+	"\x06relays\x18\x01 \x03(\v2\x18.mistgate.admin.v1.RelayR\x06relays\"\xac\x01\n" +
 	"\x12CreateRelayRequest\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x1e\n" +
 	"\vvia_node_id\x18\x02 \x01(\tR\tviaNodeId\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\rR\x04port\x12\x12\n" +
 	"\x04mode\x18\x04 \x01(\tR\x04mode\x12\x10\n" +
-	"\x03leg\x18\x05 \x01(\tR\x03leg\"E\n" +
+	"\x03leg\x18\x05 \x01(\tR\x03leg\x12\x1d\n" +
+	"\n" +
+	"leg_return\x18\x06 \x01(\bR\tlegReturn\"E\n" +
 	"\x13CreateRelayResponse\x12.\n" +
-	"\x05relay\x18\x01 \x01(\v2\x18.mistgate.admin.v1.RelayR\x05relay\"\xb2\x01\n" +
+	"\x05relay\x18\x01 \x01(\v2\x18.mistgate.admin.v1.RelayR\x05relay\"\xe5\x01\n" +
 	"\x12UpdateRelayRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\aenabled\x18\x02 \x01(\bH\x00R\aenabled\x88\x01\x01\x12\x17\n" +
 	"\x04port\x18\x03 \x01(\rH\x01R\x04port\x88\x01\x01\x12\x17\n" +
 	"\x04mode\x18\x04 \x01(\tH\x02R\x04mode\x88\x01\x01\x12\x15\n" +
-	"\x03leg\x18\x05 \x01(\tH\x03R\x03leg\x88\x01\x01B\n" +
+	"\x03leg\x18\x05 \x01(\tH\x03R\x03leg\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"leg_return\x18\x06 \x01(\bH\x04R\tlegReturn\x88\x01\x01B\n" +
 	"\n" +
 	"\b_enabledB\a\n" +
 	"\x05_portB\a\n" +
 	"\x05_modeB\x06\n" +
-	"\x04_leg\"E\n" +
+	"\x04_legB\r\n" +
+	"\v_leg_return\"E\n" +
 	"\x13UpdateRelayResponse\x12.\n" +
 	"\x05relay\x18\x01 \x01(\v2\x18.mistgate.admin.v1.RelayR\x05relay\"$\n" +
 	"\x12DeleteRelayRequest\x12\x0e\n" +

@@ -60,7 +60,7 @@ migration tags; behind it, through service bindings, are the Go roles. A role ha
 | `<name>` FRONT | `src/front.ts` | none | the route (custom domain) | `DB`; services `PUBLIC`, `ADMIN`, `LINK`, `PANEL_LINK` (the link script, entrypoint `PanelLink`); own DOs `LIMITER`, `NODELINK` |
 | `<name>-public` | `src/roles/public.ts` | `dist/public.wasm` | FRONT (`PUBLIC`) | `DB`, `ASSETS` (sub.html), `LIMITER` and `NODELINK` (FRONT's classes), `MASTER_KEY` |
 | `<name>-link` | `src/roles/link.ts` | `dist/link.wasm` | FRONT (`LINK`, and `PANEL_LINK` from the `NodeLink` objects) | `DB`, `LIMITER`, `NODELINK` (FRONT's class), `MASTER_KEY`; exports the `PanelLink` entrypoint |
-| `<name>-admin` | `src/roles/admin.ts` | `dist/admin.wasm` | FRONT (`ADMIN`) | `DB`, `ASSETS` (SPA), `LIMITER`, `NODELINK`, `PROVISIONER` (from `<name>-provision`), `MASTER_KEY`, first-run vars and `SETUP_TOKEN_SHA256` |
+| `<name>-admin` | `src/roles/admin.ts` | `dist/admin.wasm` | FRONT (`ADMIN`) and the cron trigger | `DB`, `ASSETS` (SPA), `LIMITER`, `NODELINK`, `PROVISIONER` (from `<name>-provision`), `MASTER_KEY`, first-run vars and `SETUP_TOKEN_SHA256` |
 | `<name>-jobs` | `src/roles/jobs.ts` | `dist/jobs.wasm` | the cron trigger | `DB`, `NODELINK`, `PROVISIONER`, `MASTER_KEY` |
 | `<name>-provision` | `src/roles/provision.ts` | `dist/provision.wasm` | the `PROVISIONER` binding of ADMIN and JOBS | `DB`, `LIMITER` and `NODELINK` (FRONT's classes), its own `PROVISIONER` object, `MASTER_KEY`; exports the `Provisioner` class |
 
@@ -193,7 +193,7 @@ printf %s "$TOKEN" | sha256sum | cut -d' ' -f1 | wrangler secret put SETUP_TOKEN
 
 ## Scheduled background work
 
-The jobs Worker (`wrangler.jobs.example.toml`) is the only one with a cron trigger, once a minute. In `wrangler dev` the other scripts are reached by service binding only, and the tick is fired through the local explorer API (`POST /cdn-cgi/local/explorer/api/local/scheduled?worker=<name>-jobs`, body `{"cron":"* * * * *"}`; `/cdn-cgi/handler/scheduled` reaches only the listening script). Each tick sweeps user status and silent nodes and moves node update rollouts along (`NodeLink.send`, above); at UTC minute 17
+The jobs and admin Workers (`wrangler.jobs.example.toml` and `wrangler.admin.example.toml`) each have a cron trigger once a minute. Admin handles people notices, drafts and both Telegram bot polls; jobs handles the remaining background work. In `wrangler dev` the other scripts are reached by service binding only, and the tick is fired through the local explorer API (`POST /cdn-cgi/local/explorer/api/local/scheduled?worker=<name>-jobs`, body `{"cron":"* * * * *"}`; `/cdn-cgi/handler/scheduled` reaches only the listening script). Each tick sweeps user status and silent nodes and moves node update rollouts along (`NodeLink.send`, above); at UTC minute 17
 it also runs health retention, and at minutes divisible by 10 it runs the desired-state safety net.
 
 With `PUBLIC_URL` set, the first cron tick after deployment (within about 60 seconds) may initialize a fresh database; with

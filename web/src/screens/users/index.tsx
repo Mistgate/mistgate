@@ -2,3 +2,4 @@
 export { UsersScreen } from "./list";
 export { UserScreen } from "./user-detail";
 export { GroupScreen } from "./group-page";
+export { BroadcastScreen } from "./broadcast";

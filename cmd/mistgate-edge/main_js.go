@@ -7,11 +7,21 @@ package main
 import (
 	"github.com/mistgate/mistgate/edge/bridge"
 	"github.com/mistgate/mistgate/internal/panel/app"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 )
 
 func main() {
 	bridge.Run(bridge.Role{
-		Name: "all", Build: app.Build, Auth: true, CreatesInstance: true,
-		Ops: []bridge.Op{bridge.OpFetch, bridge.OpCron, bridge.OpLink, bridge.OpProvision},
+		Name: "all", Build: buildAll, Auth: true, CreatesInstance: true,
+		Ops: []bridge.Op{bridge.OpFetch, bridge.CronOp((*app.Panel).EdgeTick, (*app.Panel).PeopleTick), bridge.OpLink, bridge.OpProvision},
 	})
+}
+
+// buildAll is app.Build with the ProposalService plugged in: the roles that serve the admin API take it from the Config, so
+// that the Workers that do not serve it never link it.
+func buildAll(c app.Config) (*app.Panel, error) {
+	c.ProposalAPI = proposalrpc.Handler
+	c.UserNotifyAPI = usernotifyrpc.Handler
+	return app.Build(c)
 }

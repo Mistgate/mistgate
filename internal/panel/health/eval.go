@@ -12,6 +12,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/node/unit"
+	"github.com/mistgate/mistgate/internal/panel/proposal"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -42,6 +43,7 @@ const (
 	kDeviceLimit    = "device_limit"
 	kRelayDown      = "relay_down"
 	kAgentCrashLoop = "agent_crash_loop"
+	kSilentPort     = "silent_port"
 )
 
 var kindProto = map[string]adminv1.AlertKind{
@@ -65,6 +67,7 @@ var kindProto = map[string]adminv1.AlertKind{
 	kAgentCrashLoop:   adminv1.AlertKind_ALERT_KIND_AGENT_CRASH_LOOP,
 	kScheduledCheck:   adminv1.AlertKind_ALERT_KIND_SCHEDULED_CHECK,
 	kScheduledFailing: adminv1.AlertKind_ALERT_KIND_SCHEDULED_TASK_FAILING,
+	kSilentPort:       adminv1.AlertKind_ALERT_KIND_SILENT_PORT,
 }
 
 const (
@@ -197,6 +200,20 @@ func (s *Service) evaluate(ctx context.Context) {
 // evaluateLocked is one pass; the caller holds evalMu.
 func (s *Service) evaluateLocked(ctx context.Context) {
 	now := s.now()
+	if s.silent != nil || s.relayLeg != nil {
+		// The detector's stored result and the relay_leg automaton's status are read together with the check interval, which the pass
+		// reads anyway: their read costs no call of its own. A failed read leaves each of them to be read where it is used.
+		keys := []string{intervalSetting}
+		if s.silent != nil {
+			keys = append(keys, store.SettingSilentPorts)
+		}
+		if s.relayLeg != nil {
+			keys = append(keys, proposal.StatusKey(proposal.KindRelayLeg))
+		}
+		if vals, err := s.st.SettingValues(ctx, keys); err == nil {
+			ctx = context.WithValue(ctx, passSettingsKey{}, vals)
+		}
+	}
 	sn, err := s.snapshot(ctx)
 	if err != nil {
 		s.log.Warn("health: evaluate", "err", err)
@@ -257,10 +274,24 @@ func (s *Service) evaluateLocked(ctx context.Context) {
 		s.log.Warn("health: evaluate", "err", err)
 		return
 	}
-	d := s.derive(ctx, now, sn, indexLiveRows(liveRows), rows, acceptsByNode(accepts), signals, portChecks, probeSamples, active)
+	liveByNode := indexLiveRows(liveRows)
+	d := s.derive(ctx, now, sn, liveByNode, rows, acceptsByNode(accepts), signals, portChecks, probeSamples, active)
 	s.recheckUDPPorts(ctx, now, d.recheck)
 	addPathLossyConds(now, pathLosses, func(c cond) { d.conds[c.key] = c })
 	s.addRelayDownConds(ctx, now, sn, signals.RelayLinks, active, d)
+	if s.relayLeg != nil {
+		s.relayLeg(ctx, now, sn, signals.RelayLinks, d) // after relay_down: what it superseded or held says nothing of the leg
+	}
+	if s.silent != nil {
+		s.silent(ctx, now, sn, liveByNode, active, d, portChecks)
+	} else {
+		// A process without the detector (the admin Worker) judges nothing and must not close what another one opened.
+		for _, a := range active {
+			if a.Kind == kSilentPort {
+				d.holdKeys[key{a.Kind, a.NodeID, a.Subject}] = true
+			}
+		}
+	}
 	s.nhMu.Lock()
 	s.nodeHealth = d.health
 	s.nhMu.Unlock()
@@ -1112,15 +1143,25 @@ func (s *Service) reconcile(ctx context.Context, now time.Time, d *derived, acti
 
 // alertEvent puts a traffic alert on the node's history: when the traffic stopped and when it came back, with how
 // long it lasted, so the node's Events tab answers "what happened last night". node_down has its own events from the
-// fleet; an alert that a bigger one replaced ended nothing for the people on the node.
+// fleet; an alert that a bigger one replaced ended nothing for the people on the node. A silent port is told the same way:
+// port_silent when its alert opens, port_resumed when people came back (cleared); the ports of a whole silent address are
+// one event with the list. The events carry the profile and the ports, never an address.
 func (s *Service) alertEvent(ctx context.Context, a store.HealthAlert, now time.Time) {
 	resolved := !a.ResolvedAt.IsZero()
-	if a.NodeID == "" || (a.Kind != kNoTraffic && a.Kind != kCheckFailed) || (resolved && a.Resolution != "cleared" && a.Resolution != "fix_applied") {
+	if a.NodeID == "" || (a.Kind != kNoTraffic && a.Kind != kCheckFailed && a.Kind != kSilentPort) || (resolved && a.Resolution != "cleared" && a.Resolution != "fix_applied") {
 		return
 	}
 	minutes := strconv.Itoa(int(now.Sub(a.OpenedAt).Minutes()))
 	e := store.EventRow{Time: now, Source: "panel", NodeID: a.NodeID}
+	profile, port, scope := a.Params["profile"], a.Params["port"], "port"
+	if a.Subject == silentAddress {
+		profile, port, scope = "", a.Params["ports"], silentAddress
+	}
 	switch {
+	case a.Kind == kSilentPort && !resolved:
+		e.Code, e.Severity, e.Params = "port_silent", 2, map[string]string{"profile": profile, "port": port, "scope": scope}
+	case a.Kind == kSilentPort:
+		e.Code, e.Severity, e.Params = "port_resumed", 1, map[string]string{"profile": profile, "port": port, "minutes": minutes}
 	case a.Kind == kNoTraffic && !resolved:
 		e.Code, e.Severity, e.Params = "traffic_stopped", 3, map[string]string{"failed": a.Params["failed"], "total": a.Params["total"]}
 	case a.Kind == kNoTraffic:
@@ -1130,7 +1171,7 @@ func (s *Service) alertEvent(ctx context.Context, a store.HealthAlert, now time.
 	default:
 		e.Code, e.Severity, e.Params = "check_recovered", 1, map[string]string{"profile": a.Params["profile"], "minutes": minutes}
 	}
-	if a.Kind == kCheckFailed {
+	if a.Kind == kCheckFailed || (a.Kind == kSilentPort && a.Subject != silentAddress) {
 		e.InboundID = a.Subject
 	}
 	if err := s.st.InsertEvent(ctx, e); err != nil {

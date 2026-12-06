@@ -1,0 +1,588 @@
+/*
+ * The person's tab "Notifications" (user-notify.tsx): the board's rules of the tab (PnNt.dc.html, view "user"; pn-nt.css "страница
+ * человека" and "вкладка человека"), under the page's root .up, the last rule of a selector folded in. The tokens are the project's, as in
+ * people-notify.css: --hair is --up-hair, --crit --danger, --warn --warning, --acc --accent-mark, --sky/--lav the --tone- ones. The board's
+ * .card, .pill and .tag are the page's own .up-card, .up-pill and .up-tag; the board's container query is a media query here.
+ */
+
+.up .nt-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.up .nt-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--step);
+  color: var(--sec);
+}
+.up .nt-ic.sky {
+  background: var(--tone-sky-bg);
+  color: var(--tone-sky);
+}
+.up .nt-ic.lav {
+  background: var(--tone-lavender-bg);
+  color: var(--tone-lavender);
+}
+.up .nt-lk {
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  background: none;
+  text-decoration: underline;
+  text-decoration-color: var(--up-hair);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.up .nt-lk:hover {
+  text-decoration-color: currentColor;
+}
+.up .nt-lk:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.up .nt-ghost {
+  background: transparent;
+}
+
+/* the two channels side by side */
+.up .nt-chg2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.up .nt-chc {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.up .nt-chh {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.up .nt-chh h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.up .nt-chp {
+  margin-inline-start: auto;
+}
+.up .nt-chn {
+  margin: auto 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+
+/* Telegram: none, the link, the chats */
+.up .nt-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.up .nt-empty p {
+  margin: 0;
+  max-width: 560px;
+  color: var(--sec);
+}
+.up .nt-empty .nt-priv {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.up .nt-wait {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.up .nt-wait.bare {
+  grid-template-columns: minmax(0, 1fr);
+}
+.up .nt-chats + .nt-wait {
+  padding-top: 12px;
+  border-top: 1px solid var(--up-hair);
+}
+.up .nt-wt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.up .nt-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 500;
+}
+.up .nt-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+  animation: nt-pulse 1.6s var(--e) infinite;
+}
+@keyframes nt-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .up .nt-live i {
+    animation: none;
+  }
+}
+.up .nt-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+}
+.up .nt-url code {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--up-hair);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 30px;
+  color: var(--sec);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.up .nt-tm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--sec);
+}
+.up .nt-tm b {
+  font-weight: 500;
+  color: var(--text);
+}
+.up .nt-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.up .nt-chats {
+  display: flex;
+  flex-direction: column;
+}
+.up .nt-cr {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--up-hair);
+}
+.up .nt-cr:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.up .nt-lc2 {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--tone-sky-bg);
+  color: var(--tone-sky);
+  font-size: 11px;
+  font-weight: 500;
+}
+.up .nt-crt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+.up .nt-crt b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.up .nt-crt > span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.up .up-tag.nt-mtag {
+  height: 20px;
+}
+.up .nt-cra {
+  display: flex;
+  gap: 8px;
+}
+.up .nt-cf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--up-hair);
+  font-size: 13px;
+  color: var(--sec);
+}
+
+/* the app: the devices */
+.up .nt-dv {
+  display: grid;
+  grid-template-columns: 28px minmax(0, auto) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--up-hair);
+  font-size: 13px;
+}
+.up .nt-dv:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.up .nt-dvi {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--step);
+  color: var(--sec);
+}
+.up .nt-dv b {
+  font-weight: 500;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.up .nt-dvs {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  text-align: end;
+  color: var(--sec);
+}
+.up .nt-dvs i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.up .nt-dv.ok .nt-dvs i {
+  background: var(--accent-mark);
+}
+.up .nt-dv.warn .nt-dvs {
+  color: var(--text);
+}
+.up .nt-dv.warn .nt-dvs i {
+  background: var(--warning);
+}
+.up .nt-dv.none .nt-dvs,
+.up .nt-dv.none b {
+  color: var(--muted);
+}
+.up .nt-dv.none .nt-dvs i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+/* the history and the person's own settings */
+.up .nt-ug {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: 16px;
+  align-items: start;
+}
+.up .nt-col1,
+.up .nt-col2 {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.up .nt-hist {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 24px 12px;
+}
+.up .nt-hh {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.up .nt-hh h3,
+.up .nt-ovc h3 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.up .nt-hh p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.up .nt-seg {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  flex: none;
+}
+.up .nt-seg [role="radio"] {
+  flex: none;
+}
+.up .nt-tl {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.up .nt-day {
+  margin: 0;
+  padding: 16px 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--sec);
+}
+.up .nt-ev {
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px 16px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 8px 0 16px;
+}
+.up .nt-ev::before {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  inset-inline-start: 67px;
+  width: 1px;
+  background: var(--up-hair);
+}
+.up .nt-ev:last-child::before {
+  display: none;
+}
+.up .nt-evt {
+  padding-top: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.up .nt-evd {
+  position: relative;
+  z-index: 1;
+  width: 8px;
+  height: 8px;
+  margin-top: 4px;
+  margin-inline: 4px 0;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--text) 40%, transparent);
+}
+.up .nt-ev.bad .nt-evd {
+  background: var(--danger);
+  box-shadow: none;
+}
+.up .nt-ev.mut .nt-evd {
+  box-shadow: 0 0 0 1.5px var(--muted);
+}
+.up .nt-evb {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.up .nt-evb b {
+  display: flex;
+  align-items: center;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.up .nt-ev.mut .nt-evb b {
+  color: var(--sec);
+}
+.up .nt-evb p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  overflow-wrap: anywhere;
+}
+.up .nt-evc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.up .nt-och {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--step);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sec);
+}
+.up .nt-och.ok svg {
+  color: var(--accent-mark);
+}
+.up .nt-och.bad {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+.up .nt-och.mut {
+  background: transparent;
+  padding-inline: 0;
+  color: var(--muted);
+}
+.up .nt-more {
+  align-self: flex-start;
+  margin: 4px 0 8px;
+}
+.up .nt-ovc {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 24px;
+}
+.up .nt-ov {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--up-hair);
+  font-size: 13px;
+}
+.up .nt-ovc h3 + .nt-ov {
+  border-top: 0;
+}
+.up .nt-ov b {
+  display: block;
+  font-weight: 500;
+}
+.up .nt-ov > div > span {
+  display: block;
+  margin-top: 4px;
+  color: var(--sec);
+}
+.up .nt-ov > div > .nt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.up .nt-chips .up-tag button {
+  margin-inline-start: 4px;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+.up .nt-chips .up-tag button:hover {
+  color: var(--text);
+}
+.up .nt-ovc .nt-chn {
+  margin-top: 4px;
+}
+
+/* the windows: the limit and the kinds to switch off */
+.nt-dlg {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.nt-dlg p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.nt-dlg .nt-num {
+  width: 88px;
+}
+.nt-kl {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* the right column falls under the history before the board's phone width: it is 400 px of its own */
+@media (width <= 1040px) {
+  .up .nt-ug {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* a phone (the board's @container (max-width: 720px)) */
+@media (width <= 720px) {
+  .up .nt-chg2,
+  .up .nt-wait {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .up .nt-hh {
+    flex-direction: column;
+  }
+  .up .nt-seg {
+    flex-wrap: wrap;
+  }
+  .up .nt-ev {
+    grid-template-columns: 40px 16px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .up .nt-ev::before {
+    inset-inline-start: 51px;
+  }
+  .up .nt-chc,
+  .up .nt-hist,
+  .up .nt-ovc {
+    padding: 16px;
+  }
+  .up .nt-cr {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .up .nt-cra {
+    grid-column: 2;
+  }
+  .up .nt-cf {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

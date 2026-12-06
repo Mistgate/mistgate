@@ -84,6 +84,12 @@ func (s *Service) PreviewMihomoTemplate(ctx context.Context, req *connect.Reques
 	}
 	body, selected, templated, err := p.render("draft", m.Yaml)
 	if err != nil {
+		if errors.Is(err, subsettings.ErrMihomoFilterBudget) {
+			if canceled := contextError(err); canceled != nil {
+				return nil, canceled
+			}
+			return nil, connect.NewError(connect.CodeInvalidArgument, err)
+		}
 		return nil, internal("preview render", err)
 	}
 	if p.note {

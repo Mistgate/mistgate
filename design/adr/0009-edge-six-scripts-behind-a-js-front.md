@@ -1,6 +1,6 @@
 # 0009. Edge: six scripts behind a JS front
 
-Status: accepted, 2026-10-14. Supplements [0008](0008-ssh-installs-in-a-second-worker.md): the second script stays, the
+Status: accepted, 2026-10-14; extended by [0019](0019-people-tick-in-admin.md). Supplements [0008](0008-ssh-installs-in-a-second-worker.md): the second script stays, the
 split goes on from it.
 
 ## Context

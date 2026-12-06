@@ -18,14 +18,14 @@ proxies:
 proxy-groups:
   - name: Servers
     type: select
-    include-all-proxies: true
+    mistgate-ordered-proxies: true
   - name: Work
     type: select
     use: [office]
     proxies: [office-socks, DIRECT]
   - name: Nobody
     type: url-test
-    include-all-proxies: true
+    mistgate-ordered-proxies: true
     filter: "no-such-server"
 
 dns:

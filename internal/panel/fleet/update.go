@@ -107,6 +107,78 @@ func updateAgentFrame(requestID string, manifest, signature []byte, downloadTime
 	return &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_UpdateAgent{UpdateAgent: r}}
 }
 
+type hostedUpdateKey struct {
+	nodeID, requestID string
+}
+
+type hostedUpdateWait struct {
+	instanceID string
+	reply      chan *agentv1.ConnectRequest
+}
+
+// Only the authenticated node process that received the command may complete it, possibly on a
+// replacement mTLS stream. Never resend the command: the original run retains the partial file.
+func (f *Fleet) askHostedUpdate(ctx context.Context, s *session, id string, wait time.Duration, frame *agentv1.ConnectResponse) (*agentv1.ConnectRequest, error) {
+	if id == "" {
+		return nil, errNoAnswer
+	}
+	key := hostedUpdateKey{s.nodeID, id}
+	answer := hostedUpdateWait{s.instanceID, make(chan *agentv1.ConnectRequest, 1)}
+	f.mu.Lock()
+	if f.owners[s.nodeID].generation != s.owner || s.ctx.Err() != nil {
+		f.mu.Unlock()
+		return nil, errLinkLost
+	}
+	if _, ok := f.hostedUpdates[key]; ok {
+		f.mu.Unlock()
+		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("update request already pending"))
+	}
+	if f.hostedUpdates == nil {
+		f.hostedUpdates = make(map[hostedUpdateKey]hostedUpdateWait)
+	}
+	f.hostedUpdates[key] = answer
+	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		delete(f.hostedUpdates, key)
+		f.mu.Unlock()
+	}()
+	at := f.now()
+	tr, err := s.stepCore(ctx, SessionEvent{Kind: EventAdminCommand, At: at, Request: &AdminRequest{
+		RequestID: id, Deadline: at.Add(wait), Frame: frame,
+	}})
+	if err != nil {
+		return nil, errLinkLost
+	}
+	if tr.Close != nil {
+		return nil, sessionCloseError(tr.Close)
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case reply := <-answer.reply:
+		return reply, nil
+	case <-timer.C:
+		return nil, errNoAnswer
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (f *Fleet) deliverHostedUpdateResult(s *session, m *agentv1.ConnectRequest) {
+	key := hostedUpdateKey{s.nodeID, m.GetCommandResult().GetRequestId()}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	wait, ok := f.hostedUpdates[key]
+	if !ok || wait.instanceID != s.instanceID || f.owners[s.nodeID].generation != s.owner {
+		return
+	}
+	select {
+	case wait.reply <- m:
+	default:
+	}
+}
+
 // UpdateOs sends one OS job to a connected node that listed "os-update/1" (FAILED_PRECONDITION "agent too old" otherwise,
 // "node is offline" when it is not connected: nothing was sent) and waits up to wait for the CommandResult. The result is ok
 // whatever the node decided; params.state says what happened (started, running, finished, unsupported; agent.proto "OS UPDATES").

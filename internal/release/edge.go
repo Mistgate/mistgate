@@ -299,6 +299,7 @@ func NewEdgeConfig(version string) EdgeConfig {
 	// is empty, and only this role creates the instance.
 	admin.Secrets = []string{"MASTER_KEY", "ADMIN_PREFIX", "SUB_PREFIX", "SETUP_TOKEN_SHA256"}
 	admin.Vars = []string{"PUBLIC_URL", "ADMIN_HOST"}
+	admin.Cron = []string{"* * * * *"}
 
 	jobs := script(RoleJobs, true)
 	jobs.ExternalObjects = []EdgeDO{front("NODELINK", "NodeLink"), provisioner}

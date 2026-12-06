@@ -16,7 +16,10 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/decoysite/v1/decoysitev1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/ops/v1/opsv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/probe/v1/probev1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/proposal/v1/proposalv1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/tasks/v1/tasksv1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/usernotify/v1/usernotifyv1connect"
 )
 
 // forwardedHeaders are the request headers of the agent's MCP call that an in-process API call carries: the credential
@@ -72,6 +75,9 @@ type clients struct {
 	Ops          opsv1connect.OpsServiceClient
 	Tasks        tasksv1connect.TasksServiceClient
 	DecoySite    decoysitev1connect.DecoySiteServiceClient
+	SubHost      subhostv1connect.SubscriptionHostServiceClient
+	Proposal     proposalv1connect.ProposalServiceClient
+	UserNotify   usernotifyv1connect.UserNotifyServiceClient
 }
 
 func newClients(h http.Handler, header http.Header, remote string) *clients {
@@ -100,6 +106,9 @@ func newClients(h http.Handler, header http.Header, remote string) *clients {
 		Ops:          opsv1connect.NewOpsServiceClient(hc, base),
 		Tasks:        tasksv1connect.NewTasksServiceClient(hc, base),
 		DecoySite:    decoysitev1connect.NewDecoySiteServiceClient(hc, base),
+		SubHost:      subhostv1connect.NewSubscriptionHostServiceClient(hc, base),
+		Proposal:     proposalv1connect.NewProposalServiceClient(hc, base),
+		UserNotify:   usernotifyv1connect.NewUserNotifyServiceClient(hc, base),
 	}
 }
 

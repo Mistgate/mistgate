@@ -173,6 +173,7 @@ const base: MgData = {
   servers: [fra, ams, hel],
   dns: dnsOn,
   dns_presets: presets,
+  tg_notify: null,
   user: {
     name: "Alice",
     status: "active",

@@ -180,7 +180,7 @@ export const pieceText = (pieces: readonly Piece[]) => pieces.map((p) => (typeof
 /** The plan tools whose facts carry no name, so their title is the general one ("approval.tool.<tool>") only (plan-vocabulary.test.ts). */
 export const planTitleWithoutNames = [
   "dns_settings_set", "node_server_keys_add", "os_rollout_cancel", "os_rollout_pause", "os_rollout_resume", "os_rollout_start", "profile_deploy", "profile_update", "retention",
-  "subscription_link_limits_set", "subscription_page_set", "subscription_rules_set", "subscription_texts_set",
+  "subscription_link_limits_set", "subscription_page_set", "subscription_rules_set", "subscription_texts_set", "user_broadcast", "user_notify_settings_set",
 ];
 /**
  * Every other plan tool has "approval.title.<tool>", with the facts' own keys as placeholders ("Close the alert on {node}"), and, where
@@ -708,4 +708,36 @@ export function useApprovalActions() {
     onSettled: settled,
   });
   return { approve, reject, busy: approve.isPending || reject.isPending };
+}
+
+/**
+ * A broadcast plan (`user_broadcast`) as the board draws it: who gets it in the broadcast screen's words, the text whole (a long text comes in
+ * "(i/n) " pieces), the sound and the channels; the facts the view does not show itself stay for the generic list.
+ */
+export type BroadcastPlan = { title: Piece[]; who: Piece[]; text: string; loud: boolean; where: "both" | "tg" | "app"; reach?: Fact; notBefore: number };
+export function broadcastPlan(t: T, facts: readonly Pick<Fact, "key" | "value" | "untrusted" | "code" | "params" | "untrustedParams">[]): BroadcastPlan {
+  const texts = facts.filter((f) => f.key === "broadcast_text").map((f) => f.value);
+  const text = texts.length > 1 ? texts.map((v) => v.replace(/^\(\d+\/\d+\) /, "")).join("") : (texts[0] ?? "");
+  const aud = facts.find((f) => f.key === "broadcast_audience");
+  const p = aud?.params ?? {};
+  const who: Piece[] =
+    aud?.code === "broadcast_group"
+      ? withPlates(t("bc.who.group", { name: "{name}" }), { name: p.names ?? "" }, ["name"])
+      : aud?.code === "broadcast_users"
+        ? [t.n("bc.who.users", Number(p.n ?? 0))]
+        : [t("bc.who.all")];
+  const ch = facts.find((f) => f.key === "broadcast_channels")?.value ?? "";
+  const loud = facts.find((f) => f.key === "broadcast_loud");
+  const next = facts.find((f) => f.key === "broadcast_not_before");
+  // the title with who in it ("Broadcast to people: group Family"), the group's name on its plate
+  const [before = "", after = ""] = t("bc.ap.title", { who: "\u0000" }).split("\u0000");
+  return {
+    title: [before, ...who, after].filter((x) => x !== ""),
+    who,
+    text,
+    loud: (loud?.params?.value ?? loud?.value) === "true",
+    where: ch === "Telegram" ? "tg" : ch === "Mistgate app" ? "app" : "both",
+    reach: facts.find((f) => f.key === "broadcast_reach") as Fact | undefined,
+    notBefore: Number(next?.params?.unix ?? 0),
+  };
 }

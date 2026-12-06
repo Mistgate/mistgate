@@ -8,12 +8,14 @@ import { AuditPage } from "./settings-pages/audit";
 import { BackupsPage } from "./settings-pages/backups";
 import { DomainsPage } from "./settings-pages/domains";
 import { InterfacePage } from "./settings-pages/interface";
+import { PeopleNotifyPage } from "./settings-pages/people-notify";
 import { SecurityPage } from "./settings-pages/security";
 import { SessionsPage } from "./settings-pages/sessions";
 import { SxRoot } from "./settings-pages/sx-bits";
 import { SystemPage } from "./settings-pages/system";
 
-// Interface first: it is where /settings lands, and it works for every role. The order is the board's (PnSettings: if sys sec ses aud adm dom bk).
+// Interface first: it is where /settings lands, and it works for every role. The order is the board's (PnSettings: if sys sec ses aud adm dom bk;
+// PnNt puts People notifications between Admins and Domains).
 export const pages = [
   { id: "interface", label: "settings.interface" },
   { id: "system", label: "settings.system" },
@@ -21,6 +23,7 @@ export const pages = [
   { id: "sessions", label: "settings.sessions" },
   { id: "audit", label: "settings.audit" },
   { id: "admins", label: "settings.admins" },
+  { id: "notify", label: "settings.notify" },
   { id: "domains", label: "settings.domains" },
   { id: "backups", label: "settings.backups" },
 ] as const satisfies readonly { id: string; label: MessageKey }[];
@@ -29,7 +32,7 @@ export type PageId = (typeof pages)[number]["id"];
 export const isPage = (v: string): v is PageId => pages.some((p) => p.id === v);
 
 /**
- * The frame of Settings (the board's sb-h and nd-tabs): the title and its line, the eight tabs, and under the strip whatever `children`
+ * The frame of Settings (the board's sb-h and nd-tabs): the title and its line, the nine tabs, and under the strip whatever `children`
  * is (the page of the tab). The route carries the tab (/settings/$section); a scene that has no route hands `onPick` of its own.
  * Each tab states its own load and failure under the strip (SxGate), so the frame stays put while a tab waits.
  */
@@ -82,6 +85,8 @@ export function SettingsTab({ id }: { id: PageId }) {
       return <AuditPage />;
     case "admins":
       return <AdminsPage />;
+    case "notify":
+      return <PeopleNotifyPage />;
     case "domains":
       return <DomainsPage />;
     case "backups":

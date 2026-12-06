@@ -32,6 +32,35 @@ import (
 // Every one of them is made of wireCore (or, for the public Worker, of the fleet and access it needs) and the pieces Build
 // also uses, so a service or a handler is wired in one place. TestEdgeRolesCoverBuild fails when a role and Build drift apart.
 
+// errNoProposalAPI: the roles that serve the admin API need Config.ProposalAPI, and a missing one is a build error rather than
+// a service that is silently absent from one edition.
+var errNoProposalAPI = errors.New("panel app: Config.ProposalAPI is required (proposalrpc.Handler)")
+
+// errNoUserNotifyAPI is the same for Config.UserNotifyAPI.
+var errNoUserNotifyAPI = errors.New("panel app: Config.UserNotifyAPI is required (usernotifyrpc.Handler)")
+
+// checkAPIs refuses a Config that lacks a service the roles with the admin API must serve.
+func checkAPIs(c Config) error {
+	if c.ProposalAPI == nil {
+		return errNoProposalAPI
+	}
+	if c.UserNotifyAPI == nil {
+		return errNoUserNotifyAPI
+	}
+	return nil
+}
+
+// addProposals mounts the ProposalService behind the session. The executor wakes on an accept where there is one (Build); the
+// admin Worker has none, and the next cron tick of the jobs Worker takes the accepted proposal up.
+func (k *core) addProposals(cfg *httpserver.Config) {
+	kick := func() {}
+	if k.proposals != nil {
+		kick = k.proposals.Kick
+	}
+	path, handler := k.c.ProposalAPI(k.st, k.authSvc, kick)
+	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
+}
+
 // Surface lists what a Panel serves over HTTP.
 type Surface struct {
 	AdminAPI     []string // the Connect services behind the session, as AdminHandler.Path (without the built-in auth and instance services)
@@ -62,12 +91,18 @@ func surfaceOf(cfg httpserver.Config) Surface {
 
 // Build wires services into the HTTP handler shared by the VPS and edge editions: every role in one process.
 func Build(c Config) (*Panel, error) {
+	if err := checkAPIs(c); err != nil {
+		return nil, err
+	}
 	k, err := wireCore(c)
 	if err != nil {
 		return nil, err
 	}
 	k.newAssistantService()
 	k.newTasksService()
+	k.hl.EnableSilentPorts()          // this process evaluates alerts
+	k.proposals = k.newProposalWork() // and carries out the panel's proposals
+	k.hl.EnableRelayLegProposals(proposalNotify(k.tg))
 	c = k.c
 	parts := k.base.newSubParts(true)
 	parts.cfg.ClientDebug = k.base.clientDebug(k.tg) // the VPS edition only; the edge edition and the Workers take no logs
@@ -100,6 +135,9 @@ func Build(c Config) (*Panel, error) {
 // BuildAdmin is the admin Worker: Build without the public mounts, the agent link and the agent endpoint, which other
 // Workers serve (their prefixes are only checked), and with the install calls answered by the marker for the Provisioner.
 func BuildAdmin(c Config) (*Panel, error) {
+	if err := checkAPIs(c); err != nil {
+		return nil, err
+	}
 	k, err := wireCore(c)
 	if err != nil {
 		return nil, err
@@ -168,7 +206,12 @@ func BuildJobs(c Config) (*Panel, error) {
 	if err != nil {
 		return nil, err
 	}
-	return k.panel(), nil
+	k.hl.EnableSilentPorts()          // the evaluator's cron tick runs here
+	k.proposals = k.newProposalWork() // and so does the executor of the panel's proposals
+	k.hl.EnableRelayLegProposals(proposalNotify(k.tg))
+	p := k.panel()
+	p.proposals = k.proposals
+	return p, nil
 }
 
 // BuildPublic is the public Worker: the subscriptions, the person's page, the brand logo and the decoy, under the secret
@@ -214,7 +257,7 @@ func (k *core) baseHTTP() httpserver.Config {
 		TrustedOrigins: k.in.RPOrigins,
 		Log:            k.log,
 		// Settings -> Domains shows the owner both addresses, read-only.
-		AdminURL: k.in.AdminURL(), SubscriptionBase: k.subBase,
+		AdminURL: k.in.AdminURL(), SubscriptionBase: k.subBase, SubscriptionBaseNow: k.subBaseNow,
 	}
 }
 
@@ -268,8 +311,12 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	k.addOps(&cfg)
 	k.addTasks(&cfg)
 	k.addTrustTunnel(&cfg)
+	k.addSubHost(&cfg, prov)
 	k.addDecoySite(&cfg)
 	k.addWarpReach(&cfg)
+	k.addProposals(&cfg)
+	path, handler := k.c.UserNotifyAPI(k.tg)
+	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	return cfg
 }
 
@@ -307,6 +354,10 @@ func (k *core) newProvision() (*nodeprovision.Service, error) {
 		StepUp: k.authSvc.RequireStepUp, Nodes: k.fl, Binaries: binaries, SSH: c.SSHClient,
 		PanelAddr: c.PanelAddr, LinkURL: provisionLinkURL(k.edge, k.in), AgentSNI: k.in.AgentSNI, Log: k.log,
 	}
+	if !k.edge {
+		provCfg.EnrollmentEndpoint = k.fl.EnrollmentEndpoint
+	}
+	k.subHostProvision(&provCfg)
 	if c.ProvisionKick != nil {
 		provCfg.Kick = func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -330,8 +381,9 @@ func (k *core) finish(cfg httpserver.Config, prov *nodeprovision.Service, bkp *b
 	p := k.panel()
 	p.Handler, p.Server, p.Provision, p.Backup, p.Surface = srv.Public(), srv, prov, bkp, surfaceOf(cfg)
 	if jobs {
+		p.proposals = k.proposals
 		p.BackgroundJobs = backgroundJobs(k.c, jobServices{fleet: k.fl, access: k.acc, health: k.hl, blocklist: k.bl, probe: k.cp,
-			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, store: k.st, log: k.log})
+			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, store: k.st, log: k.log})
 	}
 	return p, nil
 }

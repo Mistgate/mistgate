@@ -33,6 +33,7 @@ func relayTools() []toolDef {
 				"Per relay: the entry and exit nodes, the exit's server (profile, protocol, network), the port on the entry and on the exit, whether it is switched on, the owner's mode, active mode and reason, the bridge status, "+
 				"what the entry's agent reported (state pending, active or failed, with the first word of its error), whether the exit's server is usable and the entry's agent can take the forward, "+
 				"and the last check: the leg, reverse_reach, bridge and path stages, each ok, fail or skipped with its code, the node that sent the probe and, for UDP, the packets sent and counted. "+
+				"leg and active_leg are the owner's choice of the address family of the hop between the entry and the exit and the family in use now (4 or 6); on auto the panel proposes the move (proposals_list kind relay_leg), and leg_return says the owner lets the panel propose the move back to IPv4 once IPv4 has been alive for long enough (read only here). "+
 				"other_leg (and other_reverse_reach for a relay that can use the bridge) is the last probe of the leg over the address family the relay is not on, made by relay_check with other_leg=true; it is absent when never probed or when the exit's address or port changed since. "+
 				"Every protocol and switch state is included. Optional node (id or exact name) keeps the relays that have it at either end. Pages are oldest first: limit defaults to 10 (at most 100), offset starts at 0; continue at next_offset until it is absent. "+
 				"Never an address of a node. Stored data only: it contacts no node.",
@@ -132,7 +133,7 @@ type relayArgs struct {
 	ReasonField
 	Action    string `json:"action" jsonschema:"create, enable, disable, port, leg or delete"`
 	Mode      string `json:"mode,omitempty" jsonschema:"auto, dnat or reverse; for create or enable, empty means auto or unchanged"`
-	Leg       string `json:"leg,omitempty" jsonschema:"auto, ipv4 or ipv6: the address family of the hop between the entry and the exit (people always reach the entry as they do); auto is IPv4 for now; for create, empty means auto; for the leg action"`
+	Leg       string `json:"leg,omitempty" jsonschema:"auto, ipv4 or ipv6: the address family of the hop between the entry and the exit (people always reach the entry as they do); auto: the panel proposes moving the leg to the other family when the leg in use is dead and the other passes (proposals_list kind relay_leg); it moves by itself only in automation mode auto; for create, empty means auto; for the leg action"`
 	RelayID   string `json:"relay_id,omitempty" jsonschema:"the relay (relays_list): for enable, disable, port, leg and delete"`
 	Node      string `json:"node,omitempty" jsonschema:"the entry node, id or exact name: for create"`
 	InboundID string `json:"inbound_id,omitempty" jsonschema:"the exit's server, an inbound_id from relay_candidates: for create"`
@@ -157,7 +158,7 @@ var relayChange = changeSpec[relayArgs]{
 	desc: "Make, switch on, switch off, move, change the leg family of or delete a relay (action create, enable, disable, port, leg or delete). A relay is a port on an entry node that passes one server of an exit node on, unchanged. An unverifiable check does not block enabling; a failed check does. " +
 		"Always needs the owner's approval in the admin panel: it changes what the entry node forwards and what people's subscriptions hold. " +
 		"create makes the relay and switches it on after the leg from the entry to the exit and the path from a third node through the entry pass or are unverifiable; a relay that fails stays switched off and the apply reports the stage. " +
-		"leg ipv6 makes the hop between the entry and the exit use IPv6 while people keep connecting to the entry over IPv4 (auto is IPv4 for now and never moves by itself); the direct way needs the entry's agent to list relay-forward/2, the bridge only needs the entry's IPv6 address, and the relays of one entry and exit that may use the bridge share one family (leg_conflict). " +
+		"leg ipv6 makes the hop between the entry and the exit use IPv6 while people keep connecting to the entry over IPv4 (auto: the panel proposes moving the leg to the other family when the leg in use is dead and the other passes (proposals_list kind relay_leg); it moves by itself only in automation mode auto; it never moves a leg the owner pinned); the direct way needs the entry's agent to list relay-forward/2, the bridge only needs the entry's IPv6 address, and the relays of one entry and exit that may use the bridge share one family (leg_conflict). " +
 		"enable runs the same checks. Look at relay_candidates first; check with relay_check; the plan never shows an address.",
 	plan: func(c *call, a relayArgs) (*planned, error) {
 		if err := relayArgsShape(a); err != nil {
@@ -544,7 +545,7 @@ func (c *call) relayChangePlan(a relayArgs) (*planned, error) {
 			Fact{Key: "other_leg", Value: relayOtherLegText(r)},
 			Fact{Key: "exit_has_ipv6", Value: "an IPv6 leg needs the other node's IPv6 address, proved by a check from this side: the exit's for the direct way, the entry's for the bridge"})
 		summary = "Change the address family of the hop between the entry and the exit. People keep connecting to the entry as they do; only the entry-to-exit leg moves. The owner has to approve it first."
-		effect = "A relay that is on and moves to the other family installs the new forward and the path is checked from outside; if that fails the relay is switched off. Auto is IPv4 for now: it does not move to IPv6 by itself."
+		effect = "A relay that is on and moves to the other family installs the new forward and the path is checked from outside; if that fails the relay is switched off. On auto the panel proposes the other family when the leg in use is dead and the other passes (proposals_list kind relay_leg) and moves it by itself only in automation mode auto; a family chosen here is pinned and the panel never moves it."
 	default: // relayDelete
 		summary = "Delete one relay: the entry node stops forwarding its port. The owner has to approve it first."
 		effect = relayOffNote

@@ -341,7 +341,7 @@ inpanel curl -skS -m 30 -D "$WORK/setup.hdr" -o /dev/null -X POST "$ADMIN/api/mi
   -H 'Content-Type: application/json' -d "$(jq -nc --arg t "$SETUP_TOKEN" --arg c "$CEREMONY" --arg code "$(totp_code)" \
   '{setupToken:$t,ceremonyId:$c,totpCode:$code}')"
 grep -q '^HTTP/[0-9.]* 200' "$WORK/setup.hdr" || die "first-admin setup failed"
-COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(__Host-sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
+COOKIE=$(sed -n 's/^[Ss]et-[Cc]ookie: \(\(__Host-\)\{0,1\}sid=[^;]*\).*/\1/p' "$WORK/setup.hdr" | tr -d '\r')
 [ -n "$COOKIE" ] || die "first-admin setup did not set a session cookie"
 ME=$(api AuthService/Me)
 jq -e '.admin.id' <<<"$ME" >/dev/null || die "the owner session does not work"

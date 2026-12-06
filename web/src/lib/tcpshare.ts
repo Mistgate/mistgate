@@ -71,6 +71,7 @@ export type PortSnapshot = {
   defaultBadHello: number;
   defaultHelloTooLarge: number;
   defaultRouteDown: number;
+  diverted: number;
   timeouts: number;
   evicted: number;
   refused: number;

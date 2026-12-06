@@ -73,7 +73,8 @@ The panel is six Workers. Only the first has the domain; the others have no addr
 - `<name>-public`: subscriptions, the user page and the decoy site.
 - `<name>-link`: the panel's side of the agent link.
 - `<name>-admin`: the admin and its API. It is the only one that creates the panel on an empty database.
-- `<name>-jobs`: the job that the cron trigger starts every minute.
+- `<name>-jobs`: the background job that cron starts every minute.
+- The admin Worker also runs a minute cron for people notices, drafts and Telegram polling.
 - `<name>-provision`: SSH installs of nodes.
 
 All six use the one D1 database.
@@ -86,7 +87,7 @@ A run does these steps, in this order, and stops at the first failure:
 4. Writes the key file (see below), **before** it creates anything.
 5. Creates the D1 database.
 6. Uploads the six scripts in this order: link, provision, public, admin, jobs, and the front Worker last, so that a script is there before the one that binds it. The very first time the front Worker goes up before all of them, with no bindings to the others, because the link Worker binds its Durable Objects; it goes up again at the end with them. The admin's static files go up with public and admin. The secrets go up with each script: `MASTER_KEY` in the five scripts that run the panel, and the secret admin path, the subscription path and the hash of the setup token in admin only. A script whose content is the same as at the last run is not uploaded again.
-7. Turns off the `workers.dev` name and the preview URLs of each script right after its upload, sets a cron trigger that runs every minute on the jobs script, and attaches `panel.example.com` to the front Worker as a custom domain. Cloudflare creates the DNS record and the certificate.
+7. Turns off the `workers.dev` name and the preview URLs of each script right after its upload, sets a cron trigger that runs every minute on the jobs and admin scripts, and attaches `panel.example.com` to the front Worker as a custom domain. Cloudflare creates the DNS record and the certificate.
 8. Waits up to five minutes for the decoy page at `https://panel.example.com/` to answer, then prints the links.
 
 Workers Logs are switched off on all six scripts.

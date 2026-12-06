@@ -110,7 +110,7 @@ func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Rela
 		ViaNodeId: l.ViaNodeID, ViaNodeName: l.ViaNodeName, Network: l.Network, Port: uint32(l.Port),
 		Enabled: l.Enabled, State: inboundStates[l.State], LastError: l.LastError, ToIp: l.ToIP, ExitLive: l.Live(),
 		AgentSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForward), CreatedUnix: l.CreatedAt.Unix(),
-		Check: s.relayCheckOf(ctx, l), Leg: l.Leg, ActiveLeg: l.ActiveFamily(),
+		Check: s.relayCheckOf(ctx, l), Leg: l.Leg, ActiveLeg: l.ActiveFamily(), LegReturn: l.LegReturn,
 		Ipv6LegSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForwardV6),
 	}
 	if !l.AppliedAt.IsZero() {
@@ -232,8 +232,16 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		return nil, err
 	}
 	port := uint16(m.Port)
+	hostPortReserved := s.hostReservesRelayPort(entry.ID, network, plugin.SubHostPort)
+	if hostPortReserved && port == plugin.SubHostPort {
+		return nil, hostRelayRefusal(entry.Name)
+	}
 	if port == 0 {
 		others = reservePublicPorts(others)
+	}
+	portFree := func(p uint16) bool {
+		return relayPortOK(uint32(p)) && (!hostPortReserved || p != plugin.SubHostPort) &&
+			clashOf(plugin.Listen{Network: network, Port: p}, others) == nil
 	}
 	var naturalPort uint16
 	if f.Profile.Protocol == "awg" {
@@ -245,7 +253,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		if json.Unmarshal(merged, &settings) == nil {
 			for _, candidate := range mimicry.NaturalPorts(settings.Obfuscation.Preset) {
 				p := uint16(candidate)
-				if relayPortOK(uint32(p)) && clashOf(plugin.Listen{Network: network, Port: p}, others) == nil {
+				if portFree(p) {
 					naturalPort = p
 					break
 				}
@@ -259,18 +267,16 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 	case naturalPort != 0:
 		port = naturalPort
-	case relayPortOK(uint32(exitPort)) && clashOf(plugin.Listen{Network: network, Port: exitPort}, others) == nil:
+	case portFree(exitPort):
 		port = exitPort // the same port as on the exit, when it is free here
 	default:
-		free := freePorts(f.Profile.Protocol, 1, func(p uint16) bool {
-			return relayPortOK(uint32(p)) && clashOf(plugin.Listen{Network: network, Port: p}, others) == nil
-		})
+		free := freePorts(f.Profile.Protocol, 1, portFree)
 		if len(free) == 0 {
 			return nil, coded(connect.CodeFailedPrecondition, "no_clean_port")
 		}
 		port = free[0]
 	}
-	r := store.Relay{ID: store.NewID("rly_"), InboundID: f.Inbound.ID, ViaNodeID: entry.ID, Network: network, Port: port, Leg: leg}
+	r := store.Relay{ID: store.NewID("rly_"), InboundID: f.Inbound.ID, ViaNodeID: entry.ID, Network: network, Port: port, Leg: leg, LegReturn: m.LegReturn}
 	r.Mode = mode
 	if mode == store.RelayModeReverse {
 		candidate := store.RelayLink{Relay: r, ViaNodeCaps: entry.AgentCaps, ExitNodeCaps: f.Node.AgentCaps}
@@ -304,7 +310,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		}
 	}
 	s.audit(ctx, actor(ctx), "relay.create", map[string]any{"relay": r.ID, "via": entry.Name, "exit": f.Node.Name,
-		"inbound": f.Inbound.ID, "network": network, "port": port, "leg": leg})
+		"inbound": f.Inbound.ID, "network": network, "port": port, "leg": leg, "leg_return": m.LegReturn})
 	link, err := s.st.RelayLink(ctx, r.ID)
 	if err != nil {
 		return nil, s.internal("read relay", err)
@@ -382,6 +388,24 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			params["leg"] = *m.Leg
 		}
 	}
+	if m.LegReturn != nil && *m.LegReturn != link.LegReturn {
+		patch.LegReturn = m.LegReturn
+		params["leg_return"] = *m.LegReturn
+	}
+	port := link.Port
+	if m.Port != nil && uint16(*m.Port) != port {
+		port = uint16(*m.Port)
+		patch.Port = &port
+		params["port"] = port
+	}
+	enabled := link.Enabled
+	if m.Enabled != nil {
+		enabled = *m.Enabled
+	}
+	claimsPort := patch.Port != nil || enabled && (!link.Enabled || patch.Mode != nil || patch.Leg != nil)
+	if claimsPort && s.hostReservesRelayPort(link.ViaNodeID, link.Network, port) {
+		return nil, hostRelayRefusal(link.ViaNodeName)
+	}
 	legMoved := false
 	if patch.Mode != nil || patch.Leg != nil {
 		legged := link
@@ -395,11 +419,6 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			return nil, err
 		}
 		legMoved = legged.ActiveFamily() != link.ActiveFamily()
-	}
-	if m.Port != nil && uint16(*m.Port) != link.Port {
-		p := uint16(*m.Port)
-		patch.Port = &p
-		params["port"] = p
 	}
 	if m.Enabled != nil && *m.Enabled != link.Enabled {
 		on := *m.Enabled
@@ -432,7 +451,7 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 			return nil, err
 		}
 	}
-	if patch.Enabled == nil && patch.Port == nil && patch.Mode == nil && patch.Leg == nil {
+	if patch.Enabled == nil && patch.Port == nil && patch.Mode == nil && patch.Leg == nil && patch.LegReturn == nil {
 		return connect.NewResponse(&adminv1.UpdateRelayResponse{Relay: s.relayMsg(ctx, link)}), nil
 	}
 
@@ -445,6 +464,25 @@ func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.
 				return err
 			}
 			if err := portRefusal(plugin.InboundSpec{Protocol: link.Protocol, Listen: plugin.Listen{Network: link.Network, Port: *patch.Port}}, link.ViaNodeName, others, nil, s.now(), portSubject{}); err != nil {
+				return err
+			}
+		}
+		// The node may have become a subscription host while the relay's proof was running.
+		if claimsPort && s.hostReservesRelayPort(link.ViaNodeID, link.Network, port) {
+			return hostRelayRefusal(link.ViaNodeName)
+		}
+		next := link
+		if patch.Mode != nil {
+			next.Mode = *patch.Mode
+		}
+		// A DNAT-only relay can leave a dormant bridge on the subscription port. Recheck the
+		// endpoint before publishing a mode that serves it, even when the forward is disabled.
+		if next.BridgeServed() && (!link.BridgeServed() || patch.Enabled != nil && *patch.Enabled) && reverseBlocked(next) == "" {
+			var extra *plugin.Listen
+			if patch.Port != nil {
+				extra = &plugin.Listen{Network: link.Network, Port: port}
+			}
+			if _, err := s.ensureBridgeEndpoint(ctx, link.ViaNodeID, extra); err != nil {
 				return err
 			}
 		}

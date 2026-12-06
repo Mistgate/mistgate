@@ -103,6 +103,9 @@ type Config struct {
 	// BaseURL is the public subscription address up to and including the prefix ("https://sub.example.com/k3xq8");
 	// the user's link is BaseURL + "/" + token. Empty: derived from the request (Host, TLS), good enough for tests.
 	BaseURL string
+	// BaseURLFunc, when set, is BaseURL of the moment and wins over it: a panel whose public address changes while it runs
+	// (a subscription host, design/adr/0018-panel-behind-nat.md).
+	BaseURLFunc func() string
 
 	// Settings is the subscription settings cache (what the admin edits); nil = the built-in defaults.
 	Settings *subsettings.Cache
@@ -138,6 +141,10 @@ type Config struct {
 	// ClientDebug keeps the logs people send for support (POST <prefix>/client/debug, internal/panel/clientdebug); sync tells the app
 	// about it. Nil in the Cloudflare edition: sync says debug.intake false and the route answers 403 debug_off.
 	ClientDebug ClientDebug
+	// ClientEvents serves the notifications of the app in sync (telegram.UserAppSync): it records the device's "notify" switch and
+	// returns the events of a client that announced "events=1" in X-Mistgate-Caps. Called only when the client said either; nil = the
+	// panel has none, sync is the same as before. An error is logged and sync goes on without the events.
+	ClientEvents func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error)
 	// ClientDebugSlotWait is how long a delivery of logs waits for the one slot of the process (it unpacks, cleans and stores one at a
 	// time); zero = 8 seconds. ClientDebugAttemptsPerHour is how many deliveries a person may bring to the reading of the body in an
 	// hour, broken ones too; zero = 6, negative = no limit.
@@ -285,6 +292,7 @@ type handler struct {
 	fsrc   FormatSource // src when it can render a format, else nil
 	dev    Devices      // src when it manages devices, else nil
 	pdns   PageDNS      // src when it takes the DNS pick of the page, else nil
+	ptg    PageTelegram // src when it serves the Telegram notifications block of the page, else nil
 	enrol  ClientEnrol  // src when it enrols client API devices, else nil
 	client ClientAPI    // src when it serves client API sync and leave, else nil
 	cop    *http.CrossOriginProtection
@@ -312,6 +320,7 @@ func Handler(src Source, decoy http.Handler, cfg Config) http.Handler {
 	h.fsrc, _ = src.(FormatSource)
 	h.dev, _ = src.(Devices)
 	h.pdns, _ = src.(PageDNS)
+	h.ptg, _ = src.(PageTelegram)
 	h.enrol, _ = src.(ClientEnrol)
 	h.client, _ = src.(ClientAPI)
 	readers := cfg.ClientDebugReaders
@@ -319,13 +328,16 @@ func Handler(src Source, decoy http.Handler, cfg Config) http.Handler {
 		readers = 8
 	}
 	h.debugReaders = make(chan struct{}, readers)
-	if o := originOf(cfg.BaseURL); o != "" {
-		// Behind a proxy that rewrites Host the Origin of a browser is still the public address.
-		if err := h.cop.AddTrustedOrigin(o); err != nil {
-			cfg.Log.Warn("subscription base URL is not a usable origin", "code", "subscription_base_origin_invalid", "err", err)
-		}
-	}
 	return h
+}
+
+// checkOrigin is the cross-origin check of a request that changes something. Behind a proxy that rewrites Host the Origin of
+// a browser is still the public address, which is trusted: the one of the moment, which can change while the panel runs.
+func (h *handler) checkOrigin(r *http.Request) error {
+	if o := r.Header.Get("Origin"); o != "" && o == originOf(h.baseURL()) {
+		return nil
+	}
+	return h.cop.Check(r)
 }
 
 // originOf is "scheme://host[:port]" of a base URL, "" when it has none.
@@ -396,6 +408,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case sub == "probe":
 		h.serveProbe(w, r, token, client, now)
+		return
+	case sub == "telegram" || strings.HasPrefix(sub, "telegram/"):
+		h.serveTelegram(w, r, token, sub, client, now)
 		return
 	case sub == "client/enrol":
 		h.serveEnrol(w, r, token, client, now)
@@ -778,7 +793,11 @@ func (h *handler) writeMihomo(w http.ResponseWriter, r *http.Request, token stri
 	}
 	body, _, _, err := p.render(tplName, tplText)
 	if err != nil {
-		h.cfg.Log.Error("mihomo profile", "code", "subscription_mihomo_render_failed", "err", err)
+		code := "subscription_mihomo_render_failed"
+		if errors.Is(err, subsettings.ErrMihomoFilterBudget) {
+			code = "mihomo_template_filter_budget"
+		}
+		h.cfg.Log.Error("mihomo profile", "code", code, "err", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
@@ -1015,7 +1034,7 @@ func (h *handler) suspect(user string) {
 }
 
 // routeOf splits a request under the prefix into the token and what follows it: GET/HEAD <prefix>/<token> is the
-// subscription itself (sub ""), POST <prefix>/<token>/devices[/<id>/<action>] a self-service call (sub "devices..."), POST <prefix>/<token>/dns the pick of a DNS (sub "dns"), POST <prefix>/<token>/unlock the page password,
+// subscription itself (sub ""), POST <prefix>/<token>/devices[/<id>/<action>] a self-service call (sub "devices..."), POST <prefix>/<token>/dns the pick of a DNS (sub "dns"), POST <prefix>/<token>/telegram[/...] the notifications block (sub "telegram..."), POST <prefix>/<token>/unlock the page password,
 // POST <prefix>/<token>/probe a report of the kl!ck probe.
 // Anything else is not ours (ok false).
 func routeOf(r *http.Request, prefix string) (token, sub string, ok bool) {
@@ -1040,7 +1059,7 @@ func routeOf(r *http.Request, prefix string) (token, sub string, ok bool) {
 	switch {
 	case sub == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		return token, "", true
-	case r.Method == http.MethodPost && (sub == "unlock" || sub == "dns" || sub == "probe" || sub == "client/enrol" || sub == "devices" || strings.HasPrefix(sub, "devices/")):
+	case r.Method == http.MethodPost && (sub == "unlock" || sub == "dns" || sub == "probe" || sub == "client/enrol" || sub == "devices" || sub == "telegram" || strings.HasPrefix(sub, "telegram/") || strings.HasPrefix(sub, "devices/")):
 		return token, sub, true
 	}
 	return "", "", false

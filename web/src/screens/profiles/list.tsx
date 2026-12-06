@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ProfileSummary, ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
 import { Fresh } from "@/components/fx/fresh";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icons";
 import { Segmented } from "@/components/ui/segmented";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
@@ -11,12 +12,14 @@ import { userCountQuery } from "@/lib/queries";
 import { useMove } from "@/lib/paging";
 import { useIsOwner } from "@/lib/updates";
 import { G } from "@/screens/users/user-bits";
-import { groupsQuery, profileListQuery, protocolsQuery } from "@/screens/users/rpc";
+import { groupsQuery, protocolsQuery } from "@/screens/users/rpc";
 import { useTx, type Tx } from "@/screens/users/t";
+import type { OrderList } from "../inline-order";
 import { dropsOf, dropWords, keysOnly } from "./formats";
 import { ProfilesMatrix } from "./list-matrix";
 import { D, Gl, kindOf, Mark, PK, type Kind } from "./pf-bits";
-import { useServers, type Servers } from "./profiles-data";
+import { sortProfiles, useProfileOrder } from "./profile-order";
+import { profileSnapshotQuery, useServers, type Servers } from "./profiles-data";
 import { worstOf, type Gk, type PCell } from "./profiles-model";
 import { byProtocol, viaWarp } from "./protocol-meta";
 import { facetIds, validateProfilesSearch, type FacetId } from "./search";
@@ -41,11 +44,22 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
   const navigate = useNavigate();
   const fx = useEffectsEnabled();
   const search = validateProfilesSearch(useSearch({ strict: false }) as Record<string, unknown>);
-  const list = useQuery(profileListQuery);
+  const list = useQuery(profileSnapshotQuery);
   const protocols = useQuery(protocolsQuery);
   const groups = useQuery(groupsQuery);
   const people = useQuery(userCountQuery);
-  const servers = useServers(list.data);
+  const orderButton = useRef<HTMLButtonElement>(null);
+  const returnToOrderButton = useRef(false);
+  const order = useProfileOrder(() => { returnToOrderButton.current = true; });
+  const orderEdit = owner ? order.edit : null;
+  const orderOpen = !!orderEdit;
+  useLayoutEffect(() => {
+    if (!orderOpen && returnToOrderButton.current) {
+      returnToOrderButton.current = false;
+      orderButton.current?.focus();
+    }
+  }, [orderOpen]);
+  const servers = useServers(orderEdit?.rows ?? list.data?.profiles);
   // the box is the reader's own; the URL mirrors it (replace: no history entry per letter)
   const [q, setQ] = useState(search.q ?? "");
   const [open, setOpen] = useState(demo?.open ?? "");
@@ -58,7 +72,7 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
       <h1>{t("profiles.title")}</h1>
       {/* looking at one protocol, a new profile is most likely one more of it: its wizard opens at once on that protocol */}
       {owner && (
-        <Button variant="primary" size="lg" onClick={() => navigate({ to: "/profiles/new", search: protocol ? { protocol } : {} } as never)}>
+        <Button variant="primary" size="lg" disabled={orderOpen} onClick={() => navigate({ to: "/profiles/new", search: protocol ? { protocol } : {} } as never)}>
           <G d={D.plus} size={16} stroke={1.5} />
           {t("profiles.create")}
         </Button>
@@ -73,11 +87,12 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
   );
 
   // the groups and the protocol names decide the filters and the rows: the screen waits for them, so nothing jumps in later
-  if (list.isError) return page(<LoadError t={t} onRetry={() => void list.refetch()} />);
-  if (list.isPending || groups.isPending || protocols.isPending) return page(<Loading t={t} where={view === "where"} />);
-  if (list.data.length === 0) return page(<Empty t={t} owner={owner} />);
+  const snapshot = list.data;
+  if (!orderOpen && !snapshot && list.isError) return page(<LoadError t={t} onRetry={() => void list.refetch()} />);
+  if (!orderOpen && (!snapshot || groups.isPending || protocols.isPending)) return page(<Loading t={t} where={view === "where"} />);
+  const all = snapshot?.profiles ?? [];
+  if (!orderOpen && all.length === 0) return page(<Empty t={t} owner={owner} />);
 
-  const all = list.data;
   const protoOf = (id: string) => protocols.data?.find((x) => x.id === id);
   const protoName = (id: string) => protoOf(id)?.displayName ?? id;
   const groupsOf = (id: string) => groups.data?.filter((g) => g.profileIds.includes(id)) ?? [];
@@ -90,12 +105,12 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
   const needle = q.trim().toLocaleLowerCase();
   const fits = (p: ProfileSummary, proto: string, st: FacetId | undefined) => (!needle || p.name.toLocaleLowerCase().includes(needle)) && (!proto || p.protocol === proto) && (!st || has[st](p));
   const countOf = (proto: string, st: FacetId | undefined) => all.filter((p) => fits(p, proto, st)).length;
-  const shown = all.filter((p) => fits(p, protocol, view === "list" ? state : undefined)).sort((a, b) => byProtocol(a.protocol, b.protocol));
+  const shown = orderEdit?.rows ?? sortProfiles(all.filter((p) => fits(p, protocol, view === "list" ? state : undefined)), snapshot?.savedProfileOrder);
 
   // only the protocols there are profiles of (and the one in the URL, so it can be left); a state only when something is in it
-  const present = [...new Set([...all.map((p) => p.protocol), ...(protocol ? [protocol] : [])])].sort(byProtocol);
-  const states = facetIds.filter((f) => f === state || all.some(has[f]));
-  const nowhere = all.filter(has.idle).length;
+  const present = orderOpen ? [] : [...new Set([...all.map((p) => p.protocol), ...(protocol ? [protocol] : [])])].sort(byProtocol);
+  const states = orderOpen ? [] : facetIds.filter((f) => f === state || all.some(has[f]));
+  const nowhere = orderOpen ? 0 : all.filter(has.idle).length;
   const reset = () => {
     setQ("");
     move({ protocol: undefined, q: undefined, state: undefined }, { replace: true });
@@ -105,7 +120,7 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
     { value: "where", label: t("pf.view.where") },
   ] as const;
 
-  return page(
+  const filters = !orderOpen && (
     <>
       <div className="pv-top">
         <p className="pv-sum">
@@ -138,6 +153,12 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
             className="pv-seg"
             options={views}
           />
+          {owner && snapshot && (
+            <Button ref={orderButton} size="md" onClick={() => order.start(snapshot)}>
+              <Icon name="grip" size={16} />
+              {t("pf.order.edit")}
+            </Button>
+          )}
         </div>
       </div>
       <div className="pv-fl">
@@ -159,9 +180,16 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
             ))}
         </div>
       </div>
+    </>
+  );
 
-      {view === "list" ? (
-        <section className="card pv-tb">
+  return page(
+    <>
+      {filters}
+
+      {orderEdit || view === "list" ? (
+        <section className={cx("card pv-tb", orderEdit && "pv-order border-accent-line ring-1 ring-accent-line")} aria-describedby={orderEdit?.titleId}>
+          {orderEdit?.toolbar}
           <div className="pv-r pv-hd" aria-hidden>
             <span>{t("pf.col.profile")}</span>
             <span>{t("pf.col.where")}</span>
@@ -169,12 +197,12 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
             <span>{t("pf.col.remarks")}</span>
             <span />
           </div>
-          <div role="list" aria-label={t("profiles.title")} className="pv-rows">
-            {shown.map((p) => (
-              <Row key={p.id} p={p} t={t} protocol={protoOf(p.protocol)} groups={groupsOf(p.id)} servers={servers} owner={owner} />
+          <div ref={orderEdit?.list} role="list" aria-label={t("profiles.title")} className="pv-rows">
+            {shown.map((p, index) => (
+              <Row key={p.id} p={p} t={t} protocol={protoOf(p.protocol)} groups={groupsOf(p.id)} servers={servers} owner={owner && !orderOpen} order={orderEdit} index={index} />
             ))}
           </div>
-          {shown.length === 0 && <NoFind t={t} onReset={reset} />}
+          {!orderOpen && shown.length === 0 && <NoFind t={t} onReset={reset} />}
         </section>
       ) : (
         <>
@@ -371,7 +399,7 @@ function Where({ p, cells, servers, owner, t }: { p: ProfileSummary; cells: PCel
  * the count of remarks (the words in a tooltip, on hover and on focus) and a chevron. The name is the row's link; its ::after
  * covers the row, the remarks cell stays over it so its tooltip can be reached.
  */
-function Row({ p, t, protocol, groups, servers, owner }: { p: ProfileSummary; t: Tx; protocol?: ProtocolInfo; groups: readonly { id: string; name: string }[]; servers: Servers; owner: boolean }) {
+function Row({ p, t, protocol, groups, servers, owner, order, index }: { p: ProfileSummary; t: Tx; protocol?: ProtocolInfo; groups: readonly { id: string; name: string }[]; servers: Servers; owner: boolean; order: OrderList<ProfileSummary> | null; index: number }) {
   const kind = kindOf(p.protocol);
   const cells = servers.cells(p.id);
   const { w, title } = words(p, protocol, t);
@@ -379,15 +407,28 @@ function Row({ p, t, protocol, groups, servers, owner }: { p: ProfileSummary; t:
   const ppl = peopleOf(p, kind, groups, t);
   const worst = worstOf(remarks.map((r) => r.g));
   const tip = useId();
+  const earlier = order?.previousPosition(p, index);
   return (
-    <Fresh kind="profile" id={p.id} role="listitem" className="pv-r">
+    <Fresh kind="profile" id={p.id} role="listitem" data-order-row={order ? p.id : undefined} className={cx("pv-r", order?.rowClass(index))}>
       <span className="pv-n">
+        {order && (
+          <span className="flex flex-col items-center gap-0.5">
+            {order.grip(p, index)}
+            <span className={cx("font-mono text-xs tabular-nums", earlier === undefined ? "text-muted" : "font-semibold text-accent-text")}>
+              <span className="sr-only">{t("nv.order.position", { n: index + 1 })}</span>
+              <span aria-hidden>{index + 1}</span>
+            </span>
+          </span>
+        )}
         <Mark k={kind} />
         <span>
-          <Lnk to="/profiles/$id" params={{ id: p.id }} aria-label={t("pf.row.open", { name: p.name })} aria-describedby={remarks.length ? tip : undefined} className="pv-lnk">
-            <b>{p.name}</b>
-          </Lnk>
+          {order ? <b>{p.name}</b> : (
+            <Lnk to="/profiles/$id" params={{ id: p.id }} aria-label={t("pf.row.open", { name: p.name })} aria-describedby={remarks.length ? tip : undefined} className="pv-lnk">
+              <b>{p.name}</b>
+            </Lnk>
+          )}
           <span title={title}>{w}</span>
+          {earlier !== undefined && <small className="mt-0.5 w-fit rounded-chip border border-accent-line bg-accent-soft px-1.5 text-xs whitespace-nowrap text-accent-text">{t("nv.order.was", { n: earlier })}</small>}
         </span>
       </span>
       <Where p={p} cells={cells} servers={servers} owner={owner} t={t} />
@@ -410,7 +451,7 @@ function Row({ p, t, protocol, groups, servers, owner }: { p: ProfileSummary; t:
           </>
         )}
       </span>
-      <G d={D.chev} size={16} stroke={1.5} className="pr-go" />
+      {order ? order.arrows(p, index, "pv-order-arrows") : <G d={D.chev} size={16} stroke={1.5} className="pr-go" />}
     </Fresh>
   );
 }

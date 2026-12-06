@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ProtocolTag } from "@/components/ui/protocol-tag";
 import { Switch } from "@/components/ui/switch";
 import { useIsOwner } from "@/lib/updates";
+import { SilentCard, SilentLine, SilentWord, notJudgedText, silentOf } from "./silent-port";
 import { useInSubscriptions } from "./subs-switches";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
@@ -373,6 +374,8 @@ export function Ports({
       port: i.publicPort || i.port,
       inbound: i,
     });
+  // the silent-port detector's findings: a server's own, the whole address's, and the one reason shared by every server
+  const silent = silentOf(data.silentPorts, table.flatMap((r) => (r.inbound ? [r.inbound.id] : [])));
   const udpRows = table.filter((r) => r.net === "udp");
   const tcpRows = table.filter((r) => r.net === "tcp");
   // the answer of a run read out row by row (with the effects on): `reveal` is the row being "checked"
@@ -442,109 +445,121 @@ export function Ports({
         ? profiles.join(", ")
         : owned || t("ports.row.noProfile"));
     const tone = tones[pill.kind];
+    // people do not reach the server: its own finding, or the whole address's when the port is one of its ports (the card is above then)
+    const whole = i && silent.address?.ports.includes(r.port) ? silent.address : undefined;
+    const mine = i && !whole ? silent.by.get(i.id) : undefined;
+    const quiet = phase === "now" ? undefined : (whole ?? (mine?.state === "silent" ? mine : undefined));
     return (
-      <li
-        key={r.key}
-        className={cx("wy-po", i && !i.directInSubscriptions && "off", phase)}
-        data-testid="port-row"
-      >
-        <span className="tg">
-          {i ? (
-            <ProtocolTag protocol={i.protocol} compact />
-          ) : (
-            <span className="inline-grid h-7 w-7 place-items-center rounded-ctl bg-step text-sec">
-              <Icon name="lock" size={14} />
-            </span>
-          )}
-        </span>
-        <div className="nm">
-          <b>
-            {!i && profiles.length > 0 ? (
-              <Link
-                to="/nodes/$id"
-                params={{ id: node.id }}
-                search={{ tab: "profiles" }}
-                className="hover:text-accent-text hover:underline"
-              >
-                {name}
-              </Link>
+      <Fragment key={r.key}>
+        <li
+          className={cx("wy-po", i && !i.directInSubscriptions && "off", phase)}
+          data-testid="port-row"
+        >
+          <span className="tg">
+            {i ? (
+              <ProtocolTag protocol={i.protocol} compact />
             ) : (
-              name
+              <span className="inline-grid h-7 w-7 place-items-center rounded-ctl bg-step text-sec">
+                <Icon name="lock" size={14} />
+              </span>
             )}
-          </b>
-          <span className="mono">
-            {r.net}/{r.port}
           </span>
-        </div>
-        <div className="ck">
-          {lead && (
-            <>
-              <span className={cx("wy-gs", tone)}>
-                <i
-                  className={cx(
-                    "wy-dot",
-                    tone === "warn" || tone === "crit" || tone === "idle"
-                      ? tone
-                      : "",
-                  )}
-                  aria-hidden
-                />
-                {pill.label}
-              </span>
-              <span className={cx("dt", phase === "now" && "hidden")}>
-                {runs && (
-                  <Runs runs={runs} filtered={filtered} quiet={blocked} />
-                )}
-                {runs && detail && " · "}
-                {/* beside the runs, the age is one unbroken piece too: the line wraps only at a " · " */}
-                {runs ? (
-                  <span className="whitespace-nowrap">{detail}</span>
-                ) : (
-                  detail
-                )}
-                {/* a port that lost packets once and is clean now is still avoided for 30 days: say when */}
-                {c && c.verdict === "ok" && c.badUnix > 0 && (
-                  <span className="block text-warn-text">
-                    {t("ports.row.cleanNow", { when: fmt.ago(c.badUnix) })}
-                  </span>
-                )}
-                {c && blocked ? (
-                  <VerdictLine
-                    id="blocked"
-                    kind="ok"
-                    text={t("ports.blame.blocked", {
-                      protocols: protocolsOn(c.port),
-                    })}
+          <div className="nm">
+            <b>
+              {!i && profiles.length > 0 ? (
+                <Link
+                  to="/nodes/$id"
+                  params={{ id: node.id }}
+                  search={{ tab: "profiles" }}
+                  className="hover:text-accent-text hover:underline"
+                >
+                  {name}
+                </Link>
+              ) : (
+                name
+              )}
+            </b>
+            <span className="mono">
+              {r.net}/{r.port}
+            </span>
+          </div>
+          <div className="ck">
+            {quiet ? (
+              <SilentWord f={quiet} />
+            ) : lead && (
+              <>
+                <span className={cx("wy-gs", tone)}>
+                  <i
+                    className={cx(
+                      "wy-dot",
+                      tone === "warn" || tone === "crit" || tone === "idle"
+                        ? tone
+                        : "",
+                    )}
+                    aria-hidden
                   />
-                ) : (
-                  c &&
-                  runs && (
-                    <Blame
-                      blame={c.blame}
-                      runs={runs}
-                      kind={pill.kind}
-                      regionOf={regionOf}
-                      filtered={filtered}
+                  {pill.label}
+                </span>
+                <span className={cx("dt", phase === "now" && "hidden")}>
+                  {runs && (
+                    <Runs runs={runs} filtered={filtered} quiet={blocked} />
+                  )}
+                  {runs && detail && " · "}
+                  {/* beside the runs, the age is one unbroken piece too: the line wraps only at a " · " */}
+                  {runs ? (
+                    <span className="whitespace-nowrap">{detail}</span>
+                  ) : (
+                    detail
+                  )}
+                  {/* a port that lost packets once and is clean now is still avoided for 30 days: say when */}
+                  {c && c.verdict === "ok" && c.badUnix > 0 && (
+                    <span className="block text-warn-text">
+                      {t("ports.row.cleanNow", { when: fmt.ago(c.badUnix) })}
+                    </span>
+                  )}
+                  {c && blocked ? (
+                    <VerdictLine
+                      id="blocked"
+                      kind="ok"
+                      text={t("ports.blame.blocked", {
+                        protocols: protocolsOn(c.port),
+                      })}
                     />
-                  )
-                )}
-              </span>
-            </>
+                  ) : (
+                    c &&
+                    runs && (
+                      <Blame
+                        blame={c.blame}
+                        runs={runs}
+                        kind={pill.kind}
+                        regionOf={regionOf}
+                        filtered={filtered}
+                      />
+                    )
+                  )}
+                </span>
+              </>
+            )}
+          </div>
+          {subs && i ? (
+            <span className="sw">
+              <Switch
+                checked={i.directInSubscriptions}
+                disabled={!owner || inSubs.busy}
+                onCheckedChange={(on) => void inSubs.toggle(i, on)}
+                aria-label={t("ways.subs.switch", { name: i.profileName })}
+              />
+            </span>
+          ) : (
+            <span className="na">—</span>
           )}
-        </div>
-        {subs && i ? (
-          <span className="sw">
-            <Switch
-              checked={i.directInSubscriptions}
-              disabled={!owner || inSubs.busy}
-              onCheckedChange={(on) => void inSubs.toggle(i, on)}
-              aria-label={t("ways.subs.switch", { name: i.profileName })}
-            />
-          </span>
+        </li>
+        {mine?.state === "silent" ? (
+          <SilentCard f={mine} action={<CheckPortsButton data={data} run={run} />} />
         ) : (
-          <span className="na">—</span>
+          mine && !silent.shared && <SilentLine f={mine} />
         )}
-      </li>
+      </Fragment>
     );
   };
 
@@ -592,6 +607,11 @@ export function Ports({
             {tcpRows.map(line)}
           </ul>
         </div>
+      )}
+      {silent.shared && notJudgedText(t, silent.shared) && (
+        <p className="wy-hint !mb-0" data-testid="silent-note">
+          {notJudgedText(t, silent.shared)}
+        </p>
       )}
       <p className="wy-hint">
         {run.isPending

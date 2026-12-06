@@ -77,6 +77,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.FleetServiceListEventsProcedure: levelRead,
 
 	adminv1connect.NodeServiceListNodesProcedure:          levelRead,
+	adminv1connect.NodeServiceSetNodeOrderProcedure:       levelOwner,
 	adminv1connect.NodeServiceGetNodeProcedure:            levelRead,
 	adminv1connect.NodeServiceGetNodeConnectionsProcedure: levelRead, // counts only, no address
 	adminv1connect.NodeServiceGetNodeJournalProcedure:     levelRead, // addresses cut on the node and in the panel
@@ -136,6 +137,7 @@ var procedureLevels = map[string]level{
 
 	adminv1connect.ProfileServiceListProtocolsProcedure:          levelRead,
 	adminv1connect.ProfileServiceListProfilesProcedure:           levelRead,
+	adminv1connect.ProfileServiceSetProfileOrderProcedure:        levelOwner,
 	adminv1connect.ProfileServiceGetProfileProcedure:             levelRead, // secrets come back masked
 	adminv1connect.ProfileServicePreviewProfileProcedure:         levelRead, // masked too
 	adminv1connect.ProfileServiceCreateProfileProcedure:          levelOwner,
@@ -146,6 +148,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.ProfileServiceDeleteInboundProcedure:          levelOwner,
 	adminv1connect.ProfileServiceRemoveProfileFromNodesProcedure: levelOwner, // DeleteInbound for a list, and DeleteProfile after it
 	adminv1connect.ProfileServiceTwinProfileProcedure:            levelOwner, // CreateProfile + CreateInbound + UpdateGroup in one
+	adminv1connect.ProfileServiceGetDnsTunnelRecordsProcedure:    levelRead,  // the records of a zone, and with check the public DNS's answers about them: no secret, no change
 
 	adminv1connect.GroupServiceListGroupsProcedure:  levelRead,
 	adminv1connect.GroupServiceCreateGroupProcedure: levelWrite,
@@ -317,6 +320,14 @@ var procedureLevels = map[string]level{
 	adminv1connect.ApprovalServiceApproveProcedure:         levelOwner, // also needs a step-up
 	adminv1connect.ApprovalServiceRejectProcedure:          levelOwner,
 
+	// ProposalService (policy_proposal.go): the reads are any admin's, the four decisions the owner's.
+	ProposalListProcedure:          levelRead,
+	ProposalGetAutomationProcedure: levelRead,
+	ProposalAcceptProcedure:        levelOwner,
+	ProposalRejectProcedure:        levelOwner,
+	ProposalRevertProcedure:        levelOwner,
+	ProposalSetAutomationProcedure: levelOwner, // also needs a step-up, only to choose AUTO
+
 	// Backups hold the panel database and encrypted server credentials. Only the owner can manage them.
 	adminv1connect.BackupServiceGetBackupSettingsProcedure:    levelOwner,
 	adminv1connect.BackupServiceUpdateBackupSettingsProcedure: levelOwner, // also needs a step-up
@@ -337,6 +348,32 @@ var procedureLevels = map[string]level{
 	adminv1connect.TelegramServiceUnlinkTelegramProcedure:    levelRead,
 	adminv1connect.TelegramServiceSetTelegramAlertsProcedure: levelRead,
 	adminv1connect.TelegramServiceSendTelegramTestProcedure:  levelRead,
+	// The bot of the people (notifications to users): the bot and the chat limit are the owner's, setting or clearing the bot also
+	// needs a step-up; handing out a link and managing a person's chats is what a helper does for a user; reading is for everybody.
+	UserNotifyTestBotProcedure:      levelOwner,
+	UserNotifyGetBotProcedure:       levelRead,
+	UserNotifySetBotProcedure:       levelOwner,
+	UserNotifyClearBotProcedure:     levelOwner,
+	UserNotifyBeginLinkProcedure:    levelWrite,
+	UserNotifyCancelLinkProcedure:   levelWrite,
+	UserNotifyListChatsProcedure:    levelRead,
+	UserNotifyUnlinkChatProcedure:   levelWrite,
+	UserNotifySetChatMutedProcedure: levelWrite,
+	UserNotifyTestChatProcedure:     levelWrite,
+	UserNotifySetChatLimitProcedure: levelOwner,
+	UserNotifyListSamplesProcedure:  levelRead,
+	UserNotifyGetKindsProcedure:     levelRead,
+	UserNotifySetKindProcedure:      levelOwner,
+	UserNotifyResetKindProcedure:    levelOwner,
+	UserNotifyGetOverridesProcedure: levelRead,
+	UserNotifySetOffProcedure:       levelOwner,
+	UserNotifyListNoticesProcedure:  levelRead,
+	UserNotifyListHistoryProcedure:  levelRead,
+	UserNotifyApplyProcedure:        levelOwner,
+
+	UserNotifyCheckBroadcastProcedure: levelRead,
+	UserNotifySendBroadcastProcedure:  levelOwner,
+	UserNotifyGetBroadcastProcedure:   levelRead,
 
 	adminv1connect.UserServiceListUsersProcedure:           levelRead,
 	adminv1connect.UserServiceGetUserProcedure:             levelRead,

@@ -21,7 +21,7 @@ Yukarıdan aşağıya:
    - **Uygulamayla** (adlar uygulama listesinden gelir; yalnızca bağlantı uygulamaları listelenir, anahtar uygulamaları asla): uygulama, sonra onu kurmak (mağaza ya da indirme düğmesi ve kartın açıklamasıyla) ve **Happ'e ekle**, uygulamanın şablonundan gelen tek dokunuşluk bağlantı. Hemen altında “Açılmıyor mu? Bağlantıyı kopyalayın”. “Tüm sunucularınız (4) zaten orada — istediğinizi seçin”. **İkinci cihaz için QR** açıksa bir telefonu bağlamak için bağlantının QR kodu. “Uygulama aboneliği en son aldı” bağlantıdaki uygulamaların onu en son ne zaman çektiğini söyler. Sayfayı açmak bu zamanı güncellemez ve cihaz eklemez; yalnızca bir uygulamanın çekmesi güncelleme yapar.
    - **Anahtarla**: AmneziaVPN'i kurun, **Cihaz ekle** (anahtar formu açılır), anahtarı yapıştırın. Kendi kendine yönetim kapalıysa adım “Anahtar isteyin” der.
 5. **Telegram proxy'si**, sahip Telegram'ı kişi için açtıysa, sunucuların altında ([Telegram proxy'si](#telegram-proxysi) bölümüne bakın).
-6. **Cihazlarım**: bağlantıdaki uygulamaların ve kişinin anahtarlarının tek listesi ve her iki yol için tek bir **Cihaz ekle** düğmesi ([Cihazlarım](#cihazlarım) bölümüne bakın).
+6. **Cihazlarım**: bağlantıdaki uygulamaların ve kişinin anahtarlarının tek listesi ve her iki yol için tek bir **Cihaz ekle** düğmesi ([Cihazlarım](#cihazlarım) bölümüne bakın). Listenin altında, sahip kişiler için bir bot kurduysa, **Telegram bildirimleri** bloğu ([Telegram bildirimleri](#telegram-bildirimleri) bölümüne bakın).
 7. **Destek**: “Bir şey çalışmıyor mu?” ve, **Destek düğmesi** açıksa ve bir bağlantı ayarlıysa, destek bağlantısına giden bir düğme.
 8. Altta bir satır: “Bu bağlantı size özel — kimseyle paylaşmayın. Abonelik etkin olduğu sürece çalışır.”
 
@@ -121,6 +121,19 @@ Kişinin kullanamadığı bir yol, nedeniyle birlikte sayfada sakin bir kart ola
 Sınırlar: yalnızca etkin bir kişi cihaz ekleyebilir, anahtar gösterebilir ya da değiştirebilir; cihaz sınırı geçerlidir (“Tüm yerler dolu. Artık kullanmadığınız bir cihazı kaldırın ya da bize yazın — yer ekleyelim.”); ve bir bağlantı saatte 20 böyle istek yapabilir, anahtar göstermek dahil. Seçenek kapalıyken sayfa anahtarları listeler ve “Anahtarları yönetici verir — yenisi gerekirse bize yazın.” der.
 
 Aboneliği etkin olmayan bir kişi AmneziaVPN anahtarlarını yine görür ve onları yeniden adlandırıp kaldırabilir; yeni anahtar eklemek mümkün değildir.
+
+## Telegram bildirimleri
+
+Sahip, kişiler için bildirim botunu kurduğunda (kendine ait bir bot, yönetimin kullandığı bot asla değil) kişi kendi Telegram'ını sayfadan bu bota bağlayabilir. Blok, cihazlar sekmesinde listenin altında durur. Böyle bir bot yoksa, **Sayfada cihazlar** kapalıysa (blok bu anahtarı ve sınırlarını izler) ya da sahibin önizlemesinde sayfada görünmez.
+
+- **Bağlı değil**: kısa bir uyarı, "Telegram bu hizmeti kullandığınızı bilecek", **Telegram'ı bağla** düğmesi ve botun neler yazdığına bir örnek (süre bitiyor, trafik azalıyor, sunucular çalışmıyor).
+- **Telegram'ı bağla** bir `t.me/<bot>?start=<kod>` bağlantısı oluşturur: tek kullanımlık, 15 dakika geçerli, kişi başına bekleyen tek bağlantı (yenisi eskisinin yerini alır). Sayfa kalan süreyi ve **Telegram'ı aç** düğmesini gösterir; kişi sohbette **Başlat**'a basar. Sayfa açıkken birkaç saniyede bir panele sorar, böylece sohbeti fark eder ve kendiliğinden "Bağlandı" durumuna geçer. **İptal** bağlantıyı geri çeker. Süresi dolan bağlantı "Bağlantının süresi doldu" der ve **Yeni bağlantı** önerir. Panel kodun yalnızca özetini (hash) tutar, sayfa da bağlantıyı yalnızca bellekte tutar: sayfa yenilenince bekleyen bağlantı gösterilmez ve kişi yenisini ister.
+- **Bağlandı**: "3 sohbetten 2'si bağlı" ve her sohbet için dili, ne zamandan beri bağlı olduğu, **Duyurular** anahtarı ve **Bağlantıyı kes** içeren bir satır. Anahtar, sohbetteki `/mute` ile aynıdır ve yalnızca sahibin duyurularını etkiler; süre, trafik ve arızalarla ilgili bildirimler gelmeye devam eder. Sohbette `/stop` o sohbetin bağlantısını keser. Komutlar sayfada yazılıdır.
+- **Kaç sohbet**: kişi başına varsayılan 3; sahip bunu herkes için (1 ile 10 arası) ya da tek bir kişi için değiştirir. Sınıra ulaşıldığında **Bir tane daha bağla** gösterilmez ve daha önce oluşturulmuş bir bağlantıyı bot gerekçesiyle reddeder. Yeni bir sohbet, kişinin diğer sohbetlerine bildirilir ("başka bir Telegram bağlandı, siz değilseniz bağlantısını kesin").
+- Bir değişiklik (bağlantı, iptal, bağlantı kesme, anahtar) sayfanın diğer işlemleriyle aynı saatlik sınırdan düşer (istemci ağı başına 20, bağlantı başına 100); sayfanın Telegram'ı beklerken yaptığı blok okuması düşmez. Bağlantının altındaki her çağrı gibi sayfa parolası gerekir.
+- Sayfa botun kullanıcı adını, her sohbetin satır kimliğini, dilini, tarihini ve duyuruların açık olup olmadığını öğrenir. Telegram sohbet kimliğini ya da botun token'ını asla almaz. Denetim günlüğünde kişinin kimliğiyle `user_telegram_link_begin`, `user_telegram_link_cancel`, `user_telegram_unlink` ve `user_telegram_mute` bulunur.
+
+**Gizlilik.** Bir sohbeti bağlamak kişiyi bir Telegram hesabına bağlar: panel bu bağı tutar (sohbet kimliği şifrelidir) ve Telegram bu hesabın hizmetin bir botuyla konuştuğunu görür. Botun adı ve sözcükleri nötrdür, asla bağlantı göndermez ve hiçbir şey sormaz. Bir Telegram hesabının hizmeti kullanmalarına bağlanması kendileri için önemli olan kişilere bunu önermeyin ve dayatmayın: sayfa önce sorar, kişi seçer.
 
 ## DNS
 

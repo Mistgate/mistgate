@@ -2,13 +2,14 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PageTitle } from "@/components/ui/bits";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { FilterChips } from "@/components/ui/chips";
 import { Icon } from "@/components/ui/icons";
 import { Notice } from "@/components/ui/notice";
 import { Pending, QueryError } from "@/components/ui/query-error";
 import { Segmented } from "@/components/ui/segmented";
 import { useToast } from "@/components/ui/toast";
+import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { UserFilter, UserSort } from "@/gen/mistgate/admin/v1/user_pb";
 import { plainText } from "@/i18n";
 import { users } from "@/lib/api";
@@ -24,7 +25,7 @@ import { reachOf } from "./format";
 import { canManage, GroupsTab } from "./groups";
 import { LinkModal, linkTargetOf, type LinkTarget } from "./link-modal";
 import { usersPageN, type UserN as User } from "./model";
-import { useGo } from "./nav";
+import { AppLink, useGo } from "./nav";
 import { groupsQuery } from "./rpc";
 import { clickSort, sortOf, type SortId, type SortSearch } from "./sort";
 import { useTx, type Tx } from "./t";
@@ -96,7 +97,9 @@ export function UsersScreen({ demo }: { demo?: UsersDemo } = {}) {
   const [groupFind, setGroupFind] = useState(demo?.groupFind ?? "");
   const groups = useQuery(groupsQuery);
   const counts = useQuery(userCountQuery).data?.counts;
-  const manage = canManage(useQuery(meQuery).data?.admin?.role);
+  const role = useQuery(meQuery).data?.admin?.role;
+  const manage = canManage(role);
+  const owner = role === Role.OWNER;
 
   const go = (next: "people" | "groups") => (demo ? setDemoTab(next === "groups" ? "groups" : undefined) : void navigate({ to: "/users", search: next === "groups" ? { tab: "groups" } : {}, replace: true } as never));
   const sub = onGroups ? (groups.data ? t.n("users.groupsCount", groups.data.length) : "") : counts && counts.all > 0 ? summary(counts, t) : counts ? t("ul.sub.none") : "";
@@ -109,6 +112,12 @@ export function UsersScreen({ demo }: { demo?: UsersDemo } = {}) {
           <i aria-hidden className="fz-live-dot size-2 flex-none rounded-full bg-accent-mark" />
           {sub}
         </span>
+        {owner && !onGroups && (
+          <AppLink to="/users/broadcast" className={cx(buttonClass("secondary", "lg"), "max-md:flex-none")}>
+            <Icon name="bell" size={16} />
+            {t("bc.open")}
+          </AppLink>
+        )}
         {manage &&
           (onGroups ? (
             <Button variant="primary" size="lg" className="max-md:flex-none" onClick={() => setNewGroup(true)}>

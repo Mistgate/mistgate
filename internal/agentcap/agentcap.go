@@ -45,6 +45,9 @@ const (
 	// MTProtoWeb: the MTProto engine also serves the Telegram Web Proxy (settings.mode "web"). An agent without it ignores the mode and
 	// would start a Fake TLS proxy under the name of the web one, so such an inbound is withheld from it.
 	MTProtoWeb = "mtproto-web/1"
+	// DNSTunnel: the agent has the DNS tunnel engine (experimental; a MasterDnsVPN fork that answers a zone on UDP and TCP port 53 and
+	// carries a device's connections inside the DNS queries). The panel sends a dnstunnel inbound only to an agent that listed it.
+	DNSTunnel = "dnstunnel/1"
 	// Warp: the agent can run WARP; the panel registers or imports an account only for a node that listed it.
 	Warp = "warp/1"
 	// WarpReach: the agent answers WarpReach (agent.proto "WARP REACH").
@@ -129,6 +132,12 @@ const (
 	// PanelLink: a link node follows NodeSettings.panel_link_url to a new panel link address. Only a link node lists it: an mTLS
 	// node ignores the address.
 	PanelLink = "panel-link/1"
+	// LinkFetch: a link-only agent fetches updates and the network table over its authenticated link session.
+	LinkFetch = "link-fetch/1"
+	// SubHost: the agent can route a subscription domain to the panel over the bridge.
+	SubHost = "sub-host/1"
+	// SubHostControl: the agent can use the subscription host's certificate-authenticated control route.
+	SubHostControl = "sub-host-control/1"
 	// OSStatus advertises the read-only OS snapshot stream. It is deliberately not os-update/1: an agent that reads the system can
 	// be unable to run a job. OSUpdate: the agent runs OS jobs on request (agent.proto "OS UPDATES").
 	OSStatus = "os-status/1"

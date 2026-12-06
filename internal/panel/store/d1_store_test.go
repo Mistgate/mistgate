@@ -723,6 +723,15 @@ func TestD1FleetBatchSmoke(t *testing.T) {
 	if err := st.R.QueryRowContext(ctx, `SELECT count(*) FROM node_cert WHERE serial = 'serial-refused'`).Scan(&written); err != nil || written != 0 {
 		t.Fatalf("refused certificate rows = %d, %v, want 0", written, err)
 	}
+	if err := st.SetSubscriptionHostSettings(ctx, map[string]string{SubHostNextSetting: enrolled.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RetireNode(ctx, enrolled.ID, now); !errors.Is(err, ErrSubHostInUse) {
+		t.Fatalf("RetireNode on assigned successor = %v, want ErrSubHostInUse", err)
+	}
+	if err := st.SetSubscriptionHostSettings(ctx, nil, SubHostNextSetting); err != nil {
+		t.Fatal(err)
+	}
 	calls = countD1Queries(t, binding, "RetireNode", func() { err = st.RetireNode(ctx, enrolled.ID, now) })
 	if err != nil {
 		t.Fatalf("RetireNode() = %v", err)
@@ -955,6 +964,14 @@ func countD1Queries(t *testing.T, binding js.Value, label string, run func()) d1
 	run()
 	counts := binding.Call("__endQueryCount")
 	return d1CallCount{queries: counts.Get("sequentialQueries").Int(), batches: counts.Get("batchCalls").Int()}
+}
+
+func TestD1NodeOrder(t *testing.T) {
+	exerciseNodeOrder(t, openD1Store(t))
+}
+
+func TestD1ProfileOrder(t *testing.T) {
+	exerciseProfileOrder(t, openD1Store(t))
 }
 
 func openD1Store(t *testing.T) *Store {
@@ -2318,10 +2335,10 @@ func TestD1RewrittenHealthProvisionUpdateMethods(t *testing.T) {
 		st := newStore(t)
 		seedJob(t, st, "job_running", "node_run", "node-run", "running", now)
 		seedJob(t, st, "job_cancel", "node_cancel", "node-cancel", "cancel_requested", now)
-		if err := st.RequeueNodeProvisionJobs(ctx, now.Add(time.Minute)); err != nil {
+		if err := st.RequeueNodeProvisionJobs(ctx, now.Add(time.Minute), nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.RequeueNodeProvisionJobs(ctx, now.Add(2*time.Minute)); err != nil {
+		if err := st.RequeueNodeProvisionJobs(ctx, now.Add(2*time.Minute), nil); err != nil {
 			t.Fatal(err)
 		}
 		state1, _ := st.NodeProvisionJobState(ctx, "job_running")
@@ -2333,16 +2350,16 @@ func TestD1RewrittenHealthProvisionUpdateMethods(t *testing.T) {
 	t.Run("RequestCancelNodeProvisionJob", func(t *testing.T) {
 		st := newStore(t)
 		seedJob(t, st, "job_cancel", "node_cancel", "node-cancel", "queued", now)
-		state, changed, err := st.RequestCancelNodeProvisionJob(ctx, "job_cancel", now.Add(time.Minute))
+		state, changed, err := st.RequestCancelNodeProvisionJob(ctx, "job_cancel", now.Add(time.Minute), nil)
 		if err != nil || !changed || state != "cancelled" {
 			t.Fatalf("cancel queued: %q %v %v", state, changed, err)
 		}
-		state, changed, err = st.RequestCancelNodeProvisionJob(ctx, "job_cancel", now.Add(2*time.Minute))
+		state, changed, err = st.RequestCancelNodeProvisionJob(ctx, "job_cancel", now.Add(2*time.Minute), nil)
 		if err != nil || changed || state != "cancelled" || countEvents(t, st, "job_cancel") != 1 {
 			t.Fatalf("cancel again: %q %v %v events=%d", state, changed, err, countEvents(t, st, "job_cancel"))
 		}
 		seedJob(t, st, "job_cancel_running", "node_cancel_running", "node-cancel-running", "running", now)
-		state, changed, err = st.RequestCancelNodeProvisionJob(ctx, "job_cancel_running", now.Add(time.Minute))
+		state, changed, err = st.RequestCancelNodeProvisionJob(ctx, "job_cancel_running", now.Add(time.Minute), nil)
 		if err != nil || !changed || state != "cancel_requested" || countEvents(t, st, "job_cancel_running") != 1 {
 			t.Fatalf("cancel running: %q %v %v events=%d", state, changed, err, countEvents(t, st, "job_cancel_running"))
 		}
@@ -2350,11 +2367,11 @@ func TestD1RewrittenHealthProvisionUpdateMethods(t *testing.T) {
 	t.Run("FinishCancelledNodeProvisionJob", func(t *testing.T) {
 		st := newStore(t)
 		seedJob(t, st, "job_finish", "node_finish", "node-finish", "cancel_requested", now)
-		finished, err := st.FinishCancelledNodeProvisionJob(ctx, "job_finish", now.Add(time.Minute))
+		finished, err := st.FinishCancelledNodeProvisionJob(ctx, "job_finish", now.Add(time.Minute), nil)
 		if err != nil || !finished {
 			t.Fatalf("finish cancellation: %v %v", finished, err)
 		}
-		finished, err = st.FinishCancelledNodeProvisionJob(ctx, "job_finish", now.Add(2*time.Minute))
+		finished, err = st.FinishCancelledNodeProvisionJob(ctx, "job_finish", now.Add(2*time.Minute), nil)
 		if err != nil || finished || countEvents(t, st, "job_finish") != 1 {
 			t.Fatalf("finish twice: %v %v events=%d", finished, err, countEvents(t, st, "job_finish"))
 		}
@@ -2517,6 +2534,24 @@ func TestD1ExtChecksStorage(t *testing.T) {
 	extCheckStoreProof(t, openD1Store(t))
 }
 
+func TestD1SilentPorts(t *testing.T) {
+	silentPortStoreProof(t, openD1Store(t))
+}
+
+func TestD1SilentPortInputIsOneBatch(t *testing.T) {
+	st := openD1Store(t)
+	var err error
+	calls := countD1Queries(t, js.Global().Get("__d1"), "SilentPortInput", func() {
+		_, err = st.SilentPortInput(context.Background(), 0, 3600, 7200)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.queries != 1 || calls.batches != 1 {
+		t.Fatalf("SilentPortInput used %d D1 calls in %d batches, want 1 call in 1 read batch", calls.queries, calls.batches)
+	}
+}
+
 func TestD1OwnProbeStorage(t *testing.T) {
 	ownProbeStoreProof(t, openD1Store(t))
 }
@@ -2562,6 +2597,10 @@ func TestD1RelayModeStorage(t *testing.T) {
 
 func TestD1RelayLegStorage(t *testing.T) {
 	relayLegStoreProof(t, openD1Store(t))
+}
+
+func TestD1RelayActiveLegStorage(t *testing.T) {
+	relayActiveLegProof(t, openD1Store(t))
 }
 
 func TestD1RelayCountersStorage(t *testing.T) {
@@ -2796,3 +2835,6 @@ func TestD1NodeShare(t *testing.T) {
 func TestD1RelayTargetChange(t *testing.T) { relayTargetChangeProof(t, openD1Store(t)) }
 
 func TestD1InboundTraffic(t *testing.T) { inboundTrafficProof(t, openD1Store(t)) }
+func TestD1InboundKey(t *testing.T)     { inboundKeyProof(t, openD1Store(t)) }
+
+func TestD1UserNoticeWeekCounts(t *testing.T) { userNoticeWeekProof(t, openD1Store(t)) }

@@ -385,7 +385,7 @@ func (a Access) ensureLinkDevice(ctx context.Context, dev AccessDevice, limit in
 // "IS NOT NULL"), then the owner by primary key. TestLinkDeviceByKeyHashUsesTheKeyIndex holds the plan.
 const linkDeviceByKeyHashSQL = `SELECT d.id, d.user_id, d.hwid_hash, d.key_hash, d.enrol_token_hash, d.kind,
 	coalesce(d.platform, ''), coalesce(d.model, ''), coalesce(d.os_version, ''), coalesce(d.client, ''),
-	coalesce(d.first_seen_at, 0), coalesce(d.last_seen_at, 0), d.created_at, d.revoked_at, d.blocked_at, u.id, u.sub_token_hash
+	coalesce(d.first_seen_at, 0), coalesce(d.last_seen_at, 0), d.created_at, d.revoked_at, d.blocked_at, u.id, u.sub_token_hash, d.app_notify
 	FROM device d JOIN user u ON u.id = d.user_id
 	WHERE d.key_hash = ? AND d.kind = 'link'`
 
@@ -405,7 +405,7 @@ func (a Access) LinkDeviceByKeyHash(ctx context.Context, keyHash []byte) (Access
 	err := a.s.R.QueryRowContext(ctx, linkDeviceByKeyHashSQL, keyHash).Scan(
 		&d.ID, &d.UserID, &d.HWIDHash, &d.KeyHash, &d.EnrolTokenHash, &d.Kind,
 		&d.Platform, &d.Model, &d.OSVersion, &d.Client, &first, &last, &created,
-		&revoked, &blocked, &user.UserID, &user.SubTokenHash)
+		&revoked, &blocked, &user.UserID, &user.SubTokenHash, &d.AppNotify)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AccessDevice{}, LinkDeviceKeyOwner{}, ErrNotFound
 	}

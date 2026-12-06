@@ -36,11 +36,14 @@ var panelEventCodes = map[string]struct{}{
 	"awg_kernel_switched": {}, "bandwidth_upload_missing": {}, "bandwidth_measured": {}, "front_overloaded": {},
 	"stats_stale": {}, "stats_rejected": {}, "apply_rejected": {}, "state_drift": {}, "node_event_daily_limit": {},
 	"port_lossy": {}, "path_lossy": {}, "panel_path_lossy": {}, "user_change_limit": {}, "device_limit_reached": {},
+	"port_silent": {}, "port_resumed": {},
 	"traffic_stopped": {}, "traffic_resumed": {}, "check_failing": {}, "check_recovered": {},
 	"update_step_passed": {}, "update_step_failed": {}, "update_step_rolled_back": {}, "update_download_source": {},
 	"os_step_passed": {}, "os_step_failed": {}, "client_logs_declined": {}, "client_logs_received": {},
 	"subscription_shared_suspect": {},
 	"relay_mode_changed":          {},
+	"sub_host_ready":              {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
+	"proposal_created": {}, "proposal_applied": {}, "proposal_failed": {},
 }
 
 const deviceLimitEventWindow = time.Hour

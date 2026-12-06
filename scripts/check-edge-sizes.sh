@@ -34,7 +34,10 @@ entries=(
   # 51 MiB with group blocks in a Mihomo template (50.002 MiB measured, 1.7 KiB over 50): cutting a template down to a
   # person's group is the subscription's code (the public Worker, 18 KiB under its limit), checking the template on save is
   # the admin Worker's (73 KiB under its limit); this entry is their sum and ships nowhere.
-  "mistgate-edge:51"
+  # 52 MiB with the panel's proposals, a saved node order and the DNS tunnel records (51.048 MiB measured, 49 KiB over 51):
+  # the API descriptions and handlers of the admin Worker and the wider agent messages; each deployed Worker is within its
+  # own limit below, and this entry is their sum and ships nowhere.
+  "mistgate-edge:52"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
@@ -42,6 +45,8 @@ entries=(
   # 30 MiB in November 2026 (29.01 MiB measured with group blocks in a Mihomo template also in, 13 KiB over 29): the relay
   # leg's address family (Relay.leg, NodeAddrs.LegHost, the check's family) is subscription code — the relay twin's usability
   # and its target are built in this Worker, so it cannot move to another role.
+  # Ordered Mihomo template groups bring the public Worker to 29.8 MiB (228 KiB left): it matches filters against each
+  # person's proxy names while serving their subscription.
   "mistgate-edge-public:30"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its
@@ -54,7 +59,12 @@ entries=(
   "mistgate-edge-link:31"
   # Scheduled work: wireCore, so Telegram, updates and WARP are in it for the work that will move here. Measured 25.1 MiB;
   # 28.1 MiB in November 2026 with the two-sender UDP port check (fleet, in wireCore: the periodic port recheck runs here).
-  "mistgate-edge-jobs:31"
+  # 32 MiB with the silent-port detector (30.9 MiB before, 31.03 MiB measured, 35 KiB over 31): the hourly count over the connection
+  # statistics, the stored findings and the alert conditions are evaluator code, and the evaluator's cron tick runs only here (only
+  # this Worker runs EdgeTick). The admin Worker does not link it: app.Build and app.BuildJobs switch it on (EnableSilentPorts) and
+  # BuildAdmin does not, which left the admin 1 KiB smaller.
+  # People notices, drafts and both bot polls run on the admin cron (ADR 0019), leaving this Worker room.
+  "mistgate-edge-jobs:32"
   # The admin API and the SPA: the largest role, every admin service. Measured 37.6 MiB; 40.1 MiB with the external reachability
   # sources (cheburcheck, bsbord), whose owner RPCs (settings, sealed keys, the paid-check preview) need the admin's step-up and
   # cannot live in jobs, where their ticks run.
@@ -73,7 +83,11 @@ entries=(
   # 49 MiB with the probe of a relay leg over the other address family (48.02 MiB measured, 18 KiB over 48): CheckRelay
   # with other_leg, the leg hints of ListRelayCandidates and the other-leg fields of a relay are admin calls, and the
   # fleet code that runs the probe is what they call.
-  "mistgate-edge-admin:49"
+  # 50 MiB with ordered Mihomo template groups (49.4 MiB measured): the admin Worker needs the same regexp2
+  # matching as the public Worker to validate and preview unsaved templates. The public Worker serves saved profiles;
+  # sending drafts there would add a new cross-Worker RPC for an owner-only operation.
+  # The light people and Telegram tick runs here; health evaluation and stats ingestion stay out (ADR 0019).
+  "mistgate-edge-admin:50"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   "mistgate-edge-provision:35"
@@ -96,6 +110,12 @@ for entry in "${entries[@]}"; do
   # wasm). The install page is Go code (internal/panel/provision/ui_page.go) for that reason.
   if GOOS=js GOARCH=wasm go list -deps "./cmd/$name" | grep -Ex 'text/template|html/template'; then
     echo "::error::cmd/$name imports a template engine; see the comment above this check"
+    status=1
+  fi
+  # The subscription host's bridge (and the uTLS it dials with) is the VPS edition's only: the panel imports it from //go:build
+  # !js files (internal/panel/subhost), and a Worker that linked it would carry a TLS stack it can never use.
+  if GOOS=js GOARCH=wasm go list -deps "./cmd/$name" | grep -Ex 'github.com/refraction-networking/utls|github.com/mistgate/mistgate/internal/node/(bridge|subhost)'; then
+    echo "::error::cmd/$name links the node bridge or uTLS; see the comment above this check"
     status=1
   fi
 done

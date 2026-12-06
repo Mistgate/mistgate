@@ -3,6 +3,7 @@ import { h, type Kid } from "./dom";
 import { icon, type IconName } from "./icons";
 import { countryName, deviceAbout, fmtAgo, isShared, keyAppName, linkFull, otherDevices, platformWord, selfServe } from "./logic";
 import type { Ctx } from "./state";
+import { notifySection } from "./notify";
 import { connectNeeded } from "./status";
 import { copyButton, gap } from "./ui";
 import type { AwgDevice, Device } from "./types";
@@ -224,7 +225,8 @@ export function devicesSection(c: Ctx): Kid[] {
   const list: Kid[][] = own.map((x) => (x.kind === "telegram" ? telegramRow(c, x) : x.kind === "trusttunnel" ? trustTunnelRow(c, x) : linkRow(c, x)));
   if (shared || (d.access.happ && (strict || own.length === 0))) list.push(sharedRow(c, shared, strict));
   if (keys) list.push(...keys.devices.map((x) => keyRow(c, x, serve)));
-  if (inactive && list.length === 0) return [];
+  const notify = notifySection(c);
+  if (inactive && list.length === 0) return notify ? [notify] : [];
   // a long list folds to three rows, so the page stays short
   const fold = list.length > 3;
   const shown = fold && !s.devicesOpen ? list.slice(0, 3) : list;
@@ -242,5 +244,6 @@ export function devicesSection(c: Ctx): Kid[] {
           h("button", { class: "u-btn quiet", type: "button", "data-k": "dev-fold", "aria-expanded": s.devicesOpen, on: { click: () => a.devicesOpen(!s.devicesOpen) } }, s.devicesOpen ? t.lessDevices : t.moreDevices(list.length - 3), icon("chev")),
         ),
     ),
+    notify,
   ];
 }

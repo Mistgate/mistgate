@@ -72,7 +72,7 @@ mistgate edge deploy --host panel.example.com
 - `<name>`，前端 Worker：不含 WebAssembly 的小型路由。它按路径把每个请求转给其他 Worker，并拥有节点 Agent 所连接的 Durable Objects。
 - `<name>-public`：订阅、用户页面和伪装站点。
 - `<name>-link`：面板一侧的 Agent 连接处理。
-- `<name>-admin`：管理后台及其 API。只有它会在空数据库上创建面板。
+- `<name>-admin`：管理后台及其 API。只有它会在空数据库上创建面板。 Cron 处理用户通知、草稿和 Telegram 轮询。
 - `<name>-jobs`：由 cron 触发器每分钟启动的任务。
 - `<name>-provision`：通过 SSH 安装节点。
 
@@ -86,7 +86,7 @@ mistgate edge deploy --host panel.example.com
 4. 写入密钥文件（见下文），**然后**才创建任何内容。
 5. 创建 D1 数据库。
 6. 按以下顺序上传六个脚本：link、provision、public、admin、jobs，最后上传前端 Worker，这样被绑定的脚本总是先于绑定它的脚本存在。第一次部署时，前端 Worker 会先于所有脚本上传，并且不绑定其他脚本，因为 link Worker 要绑定它的 Durable Objects；最后它会带着这些绑定再上传一次。管理后台静态文件随 public 和 admin 一起上传。密钥随各个脚本一并上传：运行面板的五个脚本都使用 `MASTER_KEY`；管理后台私密路径、订阅私密路径和设置令牌的哈希值只给 admin。内容与上次运行相同的脚本不会再次上传。
-7. 每个脚本上传后立即关闭它的 `workers.dev` 名称和预览 URL，在 jobs 脚本上设置每分钟运行一次的 cron 触发器，并将 `panel.example.com` 作为自定义域名绑定到前端 Worker。Cloudflare 会创建 DNS 记录和证书。
+7. 每个脚本上传后立即关闭它的 `workers.dev` 名称和预览 URL，在 jobs / admin 脚本上设置每分钟运行一次的 cron 触发器，并将 `panel.example.com` 作为自定义域名绑定到前端 Worker。Cloudflare 会创建 DNS 记录和证书。
 8. 最多等待五分钟，直到 `https://panel.example.com/` 上的伪装页面响应，然后输出链接。
 
 六个脚本的 Workers Logs 都会关闭。

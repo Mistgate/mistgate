@@ -39,6 +39,9 @@ const (
 	// ProfileServiceListProfilesProcedure is the fully-qualified name of the ProfileService's
 	// ListProfiles RPC.
 	ProfileServiceListProfilesProcedure = "/mistgate.admin.v1.ProfileService/ListProfiles"
+	// ProfileServiceSetProfileOrderProcedure is the fully-qualified name of the ProfileService's
+	// SetProfileOrder RPC.
+	ProfileServiceSetProfileOrderProcedure = "/mistgate.admin.v1.ProfileService/SetProfileOrder"
 	// ProfileServiceGetProfileProcedure is the fully-qualified name of the ProfileService's GetProfile
 	// RPC.
 	ProfileServiceGetProfileProcedure = "/mistgate.admin.v1.ProfileService/GetProfile"
@@ -69,6 +72,9 @@ const (
 	// ProfileServiceTwinProfileProcedure is the fully-qualified name of the ProfileService's
 	// TwinProfile RPC.
 	ProfileServiceTwinProfileProcedure = "/mistgate.admin.v1.ProfileService/TwinProfile"
+	// ProfileServiceGetDnsTunnelRecordsProcedure is the fully-qualified name of the ProfileService's
+	// GetDnsTunnelRecords RPC.
+	ProfileServiceGetDnsTunnelRecordsProcedure = "/mistgate.admin.v1.ProfileService/GetDnsTunnelRecords"
 )
 
 // ProfileServiceClient is a client for the mistgate.admin.v1.ProfileService service.
@@ -77,6 +83,7 @@ type ProfileServiceClient interface {
 	// caches it.
 	ListProtocols(context.Context, *connect.Request[v1.ListProtocolsRequest]) (*connect.Response[v1.ListProtocolsResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	SetProfileOrder(context.Context, *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error)
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
 	// Validates, stores, returns the profile. Settings missing from settings_json take the plugin default
 	// (including generated secrets).
@@ -107,6 +114,12 @@ type ProfileServiceClient interface {
 	// profile is in; one failing step undoes the others. With dry_run nothing changes: the answer is the plan the
 	// confirmation window shows. Owner only, like the CreateProfile / CreateInbound it stands for.
 	TwinProfile(context.Context, *connect.Request[v1.TwinProfileRequest]) (*connect.Response[v1.TwinProfileResponse], error)
+	// The two DNS records the owner adds at the registrar so that the zone of a DNS tunnel inbound (protocol "dnstunnel", experimental)
+	// is answered by its node: the zone's NS record and the A record of the name server. With check = true the public DNS is asked
+	// what it holds now, and each record gets a state (see DnsTunnelRecord) and the answer a verdict; the lookups are made by the
+	// panel, from the panel, through public resolvers, and change nothing. A read: any signed-in admin. INVALID_ARGUMENT
+	// "not_dnstunnel" for an inbound of another protocol; NOT_FOUND for an unknown inbound.
+	GetDnsTunnelRecords(context.Context, *connect.Request[v1.GetDnsTunnelRecordsRequest]) (*connect.Response[v1.GetDnsTunnelRecordsResponse], error)
 }
 
 // NewProfileServiceClient constructs a client for the mistgate.admin.v1.ProfileService service. By
@@ -130,6 +143,12 @@ func NewProfileServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			httpClient,
 			baseURL+ProfileServiceListProfilesProcedure,
 			connect.WithSchema(profileServiceMethods.ByName("ListProfiles")),
+			connect.WithClientOptions(opts...),
+		),
+		setProfileOrder: connect.NewClient[v1.SetProfileOrderRequest, v1.SetProfileOrderResponse](
+			httpClient,
+			baseURL+ProfileServiceSetProfileOrderProcedure,
+			connect.WithSchema(profileServiceMethods.ByName("SetProfileOrder")),
 			connect.WithClientOptions(opts...),
 		),
 		getProfile: connect.NewClient[v1.GetProfileRequest, v1.GetProfileResponse](
@@ -192,6 +211,12 @@ func NewProfileServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(profileServiceMethods.ByName("TwinProfile")),
 			connect.WithClientOptions(opts...),
 		),
+		getDnsTunnelRecords: connect.NewClient[v1.GetDnsTunnelRecordsRequest, v1.GetDnsTunnelRecordsResponse](
+			httpClient,
+			baseURL+ProfileServiceGetDnsTunnelRecordsProcedure,
+			connect.WithSchema(profileServiceMethods.ByName("GetDnsTunnelRecords")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -199,6 +224,7 @@ func NewProfileServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 type profileServiceClient struct {
 	listProtocols          *connect.Client[v1.ListProtocolsRequest, v1.ListProtocolsResponse]
 	listProfiles           *connect.Client[v1.ListProfilesRequest, v1.ListProfilesResponse]
+	setProfileOrder        *connect.Client[v1.SetProfileOrderRequest, v1.SetProfileOrderResponse]
 	getProfile             *connect.Client[v1.GetProfileRequest, v1.GetProfileResponse]
 	createProfile          *connect.Client[v1.CreateProfileRequest, v1.CreateProfileResponse]
 	updateProfile          *connect.Client[v1.UpdateProfileRequest, v1.UpdateProfileResponse]
@@ -209,6 +235,7 @@ type profileServiceClient struct {
 	deleteInbound          *connect.Client[v1.DeleteInboundRequest, v1.DeleteInboundResponse]
 	removeProfileFromNodes *connect.Client[v1.RemoveProfileFromNodesRequest, v1.RemoveProfileFromNodesResponse]
 	twinProfile            *connect.Client[v1.TwinProfileRequest, v1.TwinProfileResponse]
+	getDnsTunnelRecords    *connect.Client[v1.GetDnsTunnelRecordsRequest, v1.GetDnsTunnelRecordsResponse]
 }
 
 // ListProtocols calls mistgate.admin.v1.ProfileService.ListProtocols.
@@ -219,6 +246,11 @@ func (c *profileServiceClient) ListProtocols(ctx context.Context, req *connect.R
 // ListProfiles calls mistgate.admin.v1.ProfileService.ListProfiles.
 func (c *profileServiceClient) ListProfiles(ctx context.Context, req *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
 	return c.listProfiles.CallUnary(ctx, req)
+}
+
+// SetProfileOrder calls mistgate.admin.v1.ProfileService.SetProfileOrder.
+func (c *profileServiceClient) SetProfileOrder(ctx context.Context, req *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error) {
+	return c.setProfileOrder.CallUnary(ctx, req)
 }
 
 // GetProfile calls mistgate.admin.v1.ProfileService.GetProfile.
@@ -271,12 +303,18 @@ func (c *profileServiceClient) TwinProfile(ctx context.Context, req *connect.Req
 	return c.twinProfile.CallUnary(ctx, req)
 }
 
+// GetDnsTunnelRecords calls mistgate.admin.v1.ProfileService.GetDnsTunnelRecords.
+func (c *profileServiceClient) GetDnsTunnelRecords(ctx context.Context, req *connect.Request[v1.GetDnsTunnelRecordsRequest]) (*connect.Response[v1.GetDnsTunnelRecordsResponse], error) {
+	return c.getDnsTunnelRecords.CallUnary(ctx, req)
+}
+
 // ProfileServiceHandler is an implementation of the mistgate.admin.v1.ProfileService service.
 type ProfileServiceHandler interface {
 	// Protocol plugins registered in this panel, with their schema and defaults. Small and static, the SPA
 	// caches it.
 	ListProtocols(context.Context, *connect.Request[v1.ListProtocolsRequest]) (*connect.Response[v1.ListProtocolsResponse], error)
 	ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error)
+	SetProfileOrder(context.Context, *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error)
 	GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error)
 	// Validates, stores, returns the profile. Settings missing from settings_json take the plugin default
 	// (including generated secrets).
@@ -307,6 +345,12 @@ type ProfileServiceHandler interface {
 	// profile is in; one failing step undoes the others. With dry_run nothing changes: the answer is the plan the
 	// confirmation window shows. Owner only, like the CreateProfile / CreateInbound it stands for.
 	TwinProfile(context.Context, *connect.Request[v1.TwinProfileRequest]) (*connect.Response[v1.TwinProfileResponse], error)
+	// The two DNS records the owner adds at the registrar so that the zone of a DNS tunnel inbound (protocol "dnstunnel", experimental)
+	// is answered by its node: the zone's NS record and the A record of the name server. With check = true the public DNS is asked
+	// what it holds now, and each record gets a state (see DnsTunnelRecord) and the answer a verdict; the lookups are made by the
+	// panel, from the panel, through public resolvers, and change nothing. A read: any signed-in admin. INVALID_ARGUMENT
+	// "not_dnstunnel" for an inbound of another protocol; NOT_FOUND for an unknown inbound.
+	GetDnsTunnelRecords(context.Context, *connect.Request[v1.GetDnsTunnelRecordsRequest]) (*connect.Response[v1.GetDnsTunnelRecordsResponse], error)
 }
 
 // NewProfileServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -326,6 +370,12 @@ func NewProfileServiceHandler(svc ProfileServiceHandler, opts ...connect.Handler
 		ProfileServiceListProfilesProcedure,
 		svc.ListProfiles,
 		connect.WithSchema(profileServiceMethods.ByName("ListProfiles")),
+		connect.WithHandlerOptions(opts...),
+	)
+	profileServiceSetProfileOrderHandler := connect.NewUnaryHandler(
+		ProfileServiceSetProfileOrderProcedure,
+		svc.SetProfileOrder,
+		connect.WithSchema(profileServiceMethods.ByName("SetProfileOrder")),
 		connect.WithHandlerOptions(opts...),
 	)
 	profileServiceGetProfileHandler := connect.NewUnaryHandler(
@@ -388,12 +438,20 @@ func NewProfileServiceHandler(svc ProfileServiceHandler, opts ...connect.Handler
 		connect.WithSchema(profileServiceMethods.ByName("TwinProfile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	profileServiceGetDnsTunnelRecordsHandler := connect.NewUnaryHandler(
+		ProfileServiceGetDnsTunnelRecordsProcedure,
+		svc.GetDnsTunnelRecords,
+		connect.WithSchema(profileServiceMethods.ByName("GetDnsTunnelRecords")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.ProfileService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ProfileServiceListProtocolsProcedure:
 			profileServiceListProtocolsHandler.ServeHTTP(w, r)
 		case ProfileServiceListProfilesProcedure:
 			profileServiceListProfilesHandler.ServeHTTP(w, r)
+		case ProfileServiceSetProfileOrderProcedure:
+			profileServiceSetProfileOrderHandler.ServeHTTP(w, r)
 		case ProfileServiceGetProfileProcedure:
 			profileServiceGetProfileHandler.ServeHTTP(w, r)
 		case ProfileServiceCreateProfileProcedure:
@@ -414,6 +472,8 @@ func NewProfileServiceHandler(svc ProfileServiceHandler, opts ...connect.Handler
 			profileServiceRemoveProfileFromNodesHandler.ServeHTTP(w, r)
 		case ProfileServiceTwinProfileProcedure:
 			profileServiceTwinProfileHandler.ServeHTTP(w, r)
+		case ProfileServiceGetDnsTunnelRecordsProcedure:
+			profileServiceGetDnsTunnelRecordsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -429,6 +489,10 @@ func (UnimplementedProfileServiceHandler) ListProtocols(context.Context, *connec
 
 func (UnimplementedProfileServiceHandler) ListProfiles(context.Context, *connect.Request[v1.ListProfilesRequest]) (*connect.Response[v1.ListProfilesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProfileService.ListProfiles is not implemented"))
+}
+
+func (UnimplementedProfileServiceHandler) SetProfileOrder(context.Context, *connect.Request[v1.SetProfileOrderRequest]) (*connect.Response[v1.SetProfileOrderResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProfileService.SetProfileOrder is not implemented"))
 }
 
 func (UnimplementedProfileServiceHandler) GetProfile(context.Context, *connect.Request[v1.GetProfileRequest]) (*connect.Response[v1.GetProfileResponse], error) {
@@ -469,4 +533,8 @@ func (UnimplementedProfileServiceHandler) RemoveProfileFromNodes(context.Context
 
 func (UnimplementedProfileServiceHandler) TwinProfile(context.Context, *connect.Request[v1.TwinProfileRequest]) (*connect.Response[v1.TwinProfileResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProfileService.TwinProfile is not implemented"))
+}
+
+func (UnimplementedProfileServiceHandler) GetDnsTunnelRecords(context.Context, *connect.Request[v1.GetDnsTunnelRecordsRequest]) (*connect.Response[v1.GetDnsTunnelRecordsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ProfileService.GetDnsTunnelRecords is not implemented"))
 }

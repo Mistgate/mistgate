@@ -929,8 +929,8 @@ func TestInstallRunUpgradeUninstall(t *testing.T) {
 		if got, _ := os.ReadFile(l.script); string(got) != string(newer) {
 			t.Error("upgrade did not replace the script")
 		}
-		if got, _ := os.ReadFile(l.conf); !strings.Contains(string(got), labID) {
-			t.Error("upgrade lost the registration")
+		if got, _ := os.ReadFile(l.conf); string(got) != "url="+labBase+"\nfallback=\nid="+labID+"\nsecret="+labSecret+"\n" {
+			t.Error("manual upgrade without an address changed the configuration")
 		}
 		waitFor(t, "the worker of the new script", 5*time.Second, func() bool { w := l.pidOf("worker.pid"); return w > 0 && procAlive(w) })
 		sup, work = l.pidOf("supervisor.pid"), l.pidOf("worker.pid")
@@ -953,6 +953,118 @@ func TestInstallRunUpgradeUninstall(t *testing.T) {
 			if strings.Contains(p, "mistgate") {
 				t.Errorf("left after uninstall: %s", p)
 			}
+		}
+	})
+}
+
+func TestUpdateCommandMovesInstalledProbe(t *testing.T) {
+	forShells(t, func(t *testing.T, sh shellSpec) {
+		for name, build := range map[string]func(string, string, string) (string, error){
+			"router": BuildUpdateCommand,
+			"server": BuildServerUpdateCommand,
+		} {
+			t.Run(name, func(t *testing.T) {
+				// Stub systemctl so the test controls when the newly installed probe sends its first sync.
+				l := newLab(t, sh, labOptions{mode: "systemd"})
+				must(t, writeExe(filepath.Join(l.root, "bin/sudo"), []byte("#!/bin/sh\nexec \"$@\"\n")))
+				const publicURL = "https://sub.example.com:8443"
+				const prefix = "/abcdefghijklmnopqrstuvwx/"
+				newBase := publicURL + strings.TrimSuffix(prefix, "/")
+				conf := "url=" + labBase + "\nfallback=https://backup.example.com/abcdefghijklmnopqrstuvwx\n" +
+					"id=" + labID + "\nsecret=" + labSecret + "\n# reference is restricted here\nref=off\n"
+				l.writeConf(conf)
+				old := append(append([]byte{}, probeScript...), []byte("# old build\n")...)
+				must(t, writeExe(l.script, old))
+				down := filepath.Join(l.fake, "probe.sh")
+				must(t, writeExe(down, probeScript))
+
+				assertUnchanged := func() {
+					t.Helper()
+					if got, _ := os.ReadFile(l.conf); string(got) != conf {
+						t.Fatal("failed update altered the configuration")
+					}
+					if got, _ := os.ReadFile(l.script); string(got) != string(old) {
+						t.Fatal("failed update altered the installed script")
+					}
+					if l.exists("fake/tools.log") || l.exists("injected") {
+						t.Fatal("failed update ran a service or injected command")
+					}
+				}
+				for _, args := range [][]string{
+					{"upgrade", ""}, {"upgrade", "http://sub.example.com" + prefix},
+					{"upgrade", newBase, "extra"}, {"upgrade", newBase + "; touch injected"},
+					{"upgrade", newBase + "\nurl=" + labBase},
+				} {
+					if out, code := l.runAt(down, args...); code == 0 {
+						t.Fatalf("accepted %q: %s", args, out)
+					}
+					assertUnchanged()
+				}
+				// A failed rewrite must not replace the file or stop the running service.
+				must(t, os.Mkdir(l.conf+".new", 0o700))
+				if out, code := l.runAt(down, "upgrade", newBase); code == 0 {
+					t.Fatalf("accepted a blocked configuration write: %s", out)
+				}
+				assertUnchanged()
+				must(t, os.Remove(l.conf+".new"))
+
+				// If the script cannot be installed, discard the staged address rather than publishing it.
+				must(t, os.Mkdir(l.script+".new", 0o700))
+				if out, code := l.runAt(down, "upgrade", newBase); code == 0 {
+					t.Fatalf("accepted a blocked script write: %s", out)
+				}
+				assertUnchanged()
+				must(t, os.RemoveAll(l.script+".new"))
+
+				cmd, err := build(publicURL, prefix, ScriptHash())
+				must(t, err)
+				// Make the actual pasteable commands use the lab instead of the real /tmp and sudo.
+				program := `export TMPDIR="$MGP_ROOT/tmp"; cd() { command cd "$TMPDIR"; }; ` + cmd
+				must(t, writeExe(down, old))
+				if out, code := l.shellScript(program); code == 0 {
+					t.Fatalf("accepted a download with the wrong hash: %s", out)
+				}
+				assertUnchanged()
+				must(t, writeExe(down, probeScript))
+
+				must(t, os.MkdirAll(l.state, 0o700))
+				for _, f := range []string{"mute", "via"} {
+					must(t, os.WriteFile(filepath.Join(l.state, f), []byte("1700003600\n"), 0o600))
+				}
+				must(t, os.WriteFile(filepath.Join(l.state, "last_exec"), []byte("1700000000\n"), 0o600))
+				if out, code := l.shellScript(program); code != 0 || !strings.Contains(out, "OK: upgraded to "+ScriptVersion()) {
+					t.Fatalf("update: %d %s", code, out)
+				}
+				wantConf := strings.Replace(conf, "url="+labBase, "url="+newBase, 1)
+				if got, _ := os.ReadFile(l.conf); string(got) != wantConf {
+					t.Fatal("update did not change only the panel address")
+				}
+				info, err := os.Stat(l.conf)
+				must(t, err)
+				if info.Mode().Perm() != 0o600 {
+					t.Fatalf("configuration is not private: %v", info.Mode())
+				}
+				if out, code := l.run("run"); code != 0 || !strings.Contains(out, "http 200") {
+					t.Fatalf("sync after update: %d %s", code, out)
+				}
+				var syncs []fakeCall
+				for _, c := range l.calls() {
+					if c.isEnroll() {
+						t.Fatal("update attempted to enroll the probe again")
+					}
+					if c.isSync() {
+						syncs = append(syncs, c)
+					}
+				}
+				if len(syncs) != 1 || syncs[0].url() != newBase+"/sync" {
+					t.Fatalf("sync did not go directly to the new address: %v", syncs)
+				}
+				auth, err := os.ReadFile(filepath.Join(l.fake, fmt.Sprintf("auth.%d", syncs[0].N)))
+				must(t, err)
+				if string(auth) != "header = \"Authorization: Bearer "+labSecret+"\"\n" {
+					t.Fatal("sync did not use the existing credential")
+				}
+			})
 		}
 	})
 }

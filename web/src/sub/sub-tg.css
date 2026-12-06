@@ -1,0 +1,74 @@
+/* The block "Notifications in Telegram" (notify.ts): the board's mg-tg.css, read after sub.css. A card in two columns, the person's side
+   and an example of the chat; one column on a phone. */
+.u-tgn { display: grid; grid-template-columns: minmax(0, 1fr) 400px; overflow: hidden; }
+.u-tgn-m { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; min-width: 0; padding: 24px; }
+.u-tgn-hd { display: flex; align-items: center; gap: 12px; align-self: stretch; }
+.u-tgn-hd .tl { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--step); color: var(--sec); }
+.u-tgn-hd b { font-size: 16px; line-height: 24px; font-weight: 500; }
+.u-tgn-st { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; font-size: 13px; line-height: 20px; color: var(--sec); white-space: nowrap; }
+.u-tgn-st i { width: 8px; height: 8px; border-radius: 50%; background: var(--mint); }
+.u-tgn-st.w i { background: var(--warning); }
+.u-tgn-st.x i { background: var(--muted); }
+.u-tgn-st .u-tgn-n { color: var(--muted); }
+.u-tgn-p { max-width: 52ch; font-size: 14px; line-height: 22px; color: var(--sec); }
+.u-tgn-w { display: flex; align-items: flex-start; gap: 8px; max-width: 52ch; font-size: 13px; line-height: 20px; color: var(--sec); }
+.u-tgn-w .i { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+.u-tgn-t { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; color: var(--muted); }
+.u-tgn-t .i { width: 16px; height: 16px; }
+.u-tgn-t b { font-weight: 500; color: var(--text); }
+.u-tgn-a { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; align-self: stretch; margin-top: auto; padding-top: 8px; }
+.u-tgn-a .u-btn { flex: 0 0 auto; }
+.u-tgn-a .u-btn.pri .i { order: 2; width: 14px; height: 14px; }
+.u-tgn .u-btn .spin { width: 14px; height: 14px; }
+.u-tgn-err { align-self: stretch; }
+.u-tgn-cmd { font-size: 12px; line-height: 16px; color: var(--muted); }
+.u-btn.sm { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 8px; }
+/* the chats */
+.u-tgn-ls { display: flex; flex-direction: column; align-self: stretch; border-top: 1px solid var(--hair); }
+.u-tgn-r { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.u-tgn-lc { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--step); font-size: 11px; color: var(--sec); }
+.u-tgn-rn { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.u-tgn-rn b { font-size: 14px; line-height: 20px; font-weight: 500; }
+.u-tgn-rn em { font-style: normal; font-size: 13px; line-height: 20px; color: var(--muted); }
+.u-tgn-sw { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; color: var(--sec); cursor: pointer; }
+.u-tgn-sw button { position: relative; flex: none; width: 36px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: var(--hair); cursor: pointer; transition: background 0.2s; }
+.u-tgn-sw button:disabled { opacity: 0.45; cursor: default; }
+.u-tgn-sw button i { position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.u-tgn-sw button[aria-checked="true"] { background: var(--accent); }
+.u-tgn-sw button[aria-checked="true"] i { transform: translateX(16px); background: var(--ink); }
+:root[dir="rtl"] .u-tgn-sw button[aria-checked="true"] i { transform: translateX(-16px); }
+/* the example of the chat */
+.u-tgn-chat { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; min-height: 232px; padding: 20px 24px; border-inline-start: 1px solid var(--hair); background: var(--bg); }
+.u-tgn-chat .who { display: flex; align-items: center; gap: 8px; margin-bottom: auto; padding-bottom: 8px; font: 400 12px/16px var(--mono); color: var(--sec); }
+.u-tgn-chat .who i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; border: 1px solid var(--hair); color: var(--sec); }
+.u-tgn-chat .who i .i { width: 12px; height: 12px; }
+.u-tgn-chat .who em { margin-inline-start: auto; font: 400 12px/16px var(--sans); font-style: normal; color: var(--muted); }
+.u-tgn-chat .bb { align-self: flex-start; max-width: 88%; padding: 8px 12px; border-radius: 14px; border-end-start-radius: 4px; background: var(--step); font-size: 13px; line-height: 20px; animation: tgn-in 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.u-tgn-chat .bb:nth-of-type(2) { animation-delay: 0.12s; }
+.u-tgn-chat .bb:nth-of-type(3) { animation-delay: 0.24s; }
+.u-tgn-chat .bb span { color: var(--sec); }
+.u-tgn-chat .bb.me { align-self: flex-end; border-radius: 14px; border-end-end-radius: 4px; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.u-tgn-chat .bb.mono { font: 500 14px/20px var(--mono); letter-spacing: 0; }
+.u-tgn-chat .bb.ty { display: inline-flex; gap: 4px; padding: 14px 12px; }
+.u-tgn-chat .bb.ty i { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); animation: tgn-ty 1.2s ease-in-out infinite; }
+.u-tgn-chat .bb.ty i:nth-child(2) { animation-delay: 0.15s; }
+.u-tgn-chat .bb.ty i:nth-child(3) { animation-delay: 0.3s; }
+.u-tgn-sil { align-self: center; padding: 4px 12px; border-radius: 999px; background: var(--step); font-size: 12px; line-height: 16px; color: var(--muted); }
+@keyframes tgn-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes tgn-ty { 0%, 60%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .u-tgn-chat .bb, .u-tgn-chat .bb.ty i, .u-tgn-sw button, .u-tgn-sw button i { animation: none; transition: none; } }
+/* a phone: one column, the example under the block, each chat's switch on a line of its own */
+@media (max-width: 719.98px) {
+  .u-tgn { grid-template-columns: minmax(0, 1fr); }
+  .u-tgn-m { padding: 20px; }
+  .u-tgn-chat { min-height: 0; padding: 16px 20px; border-inline-start: 0; border-top: 1px solid var(--hair); }
+  .u-tgn-chat .who { margin-bottom: 0; }
+  .u-tgn-chat .bb { max-width: 100%; }
+  .u-tgn-hd { flex-wrap: wrap; row-gap: 0; }
+  .u-tgn-hd b { flex: 1; min-width: 0; }
+  .u-tgn-st { flex-basis: 100%; margin-inline-start: 48px; margin-top: -4px; }
+  .u-tgn-r { flex-wrap: wrap; row-gap: 8px; }
+  .u-tgn-sw { order: 3; flex-basis: calc(100% - 44px); margin-inline-start: 44px; justify-content: space-between; }
+  .u-tgn-r .u-btn { order: 2; }
+  .u-tgn-a .u-btn { height: 44px; }
+}

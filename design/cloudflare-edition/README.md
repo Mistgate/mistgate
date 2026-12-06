@@ -224,7 +224,7 @@ choice" above).
   the same release key). The bundle holds six Worker scripts and the SPA, listed by `edge.json` schema 2 in upload order:
   `link`, `provision`, `public`, `admin`, `jobs` (each `<role>.js` with its own `<role>.wasm`, built from `cmd/mistgate-edge-<role>`)
   and `front` (`front.js`, no wasm: the router, the hostname, the `Limiter` and `NodeLink` objects, a service binding to each role),
-  plus `assets/` (`web/dist`, uploaded to `public` and `admin`). The bindings, secrets, vars, the cron of `jobs` and the routes of
+  plus `assets/` (`web/dist`, uploaded to `public` and `admin`). The bindings, secrets, vars, the crons of `jobs` and `admin` and the routes of
   `front` are in `edge.json`; the Wrangler configs of the dev and hand-made deployments are generated from the same description
   (`edge/worker/wrangler.<role>.example.toml`, `go generate ./internal/release`). The all-roles `cmd/mistgate-edge` is not in the
   bundle: it is the build of the Node tests. Deploy order and the first-create cycle: `link`, `provision`, `public`, `admin`, `jobs`,

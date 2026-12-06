@@ -15,12 +15,12 @@ import (
 
 const (
 	maxUploadBufferPerConn = 16 << 20
-	// maxAnonymousConnections bounds the TLS connections of a site that have not (yet) proven to belong to a client: a
-	// scanner or slow client. A connection that does prove it leaves this set for good, so no number of anonymous visitors
-	// can take the place of a client's connections.
+	// Anonymous visitors cannot displace an authenticated connection while it is protected.
 	maxAnonymousConnections = 32
 	// maxAnonymousPerSource keeps one address from holding the whole set; unix-socket sources (REALITY) all share "".
 	maxAnonymousPerSource = 8
+	// Leave room for all bridge listener pools, including their draining connections and control links.
+	maxAuthenticatedConnections = 1024
 )
 
 type connKey struct{}
@@ -29,8 +29,7 @@ type connKey struct{}
 // anonymous connections of the site: past the limit the oldest connection of the busiest source is closed to make room, so
 // a new connection (a client's, for one) is always taken in and a flood only evicts itself first.
 //
-// It must run before the server serves. Handlers reach the connection of a request with Conn, and call MarkAuthenticated
-// once the peer has proven itself.
+// It must run before the server serves. Handlers reach the connection of a request with Conn.
 func ConfigureSiteHTTP2(server *http.Server) error {
 	if server == nil {
 		return errors.New("sitehttp: nil HTTP server")
@@ -72,8 +71,8 @@ func Conn(ctx context.Context) net.Conn {
 	return ref.conn
 }
 
-// MarkAuthenticated takes the connection of a request out of the anonymous set for good (it never returns) and gives it
-// back; calling it again is harmless. It returns nil outside a configured server.
+// MarkAuthenticated protects the connection for its lifetime if the authenticated budget has room.
+// It returns the connection (nil outside a configured server).
 func MarkAuthenticated(ctx context.Context) net.Conn {
 	ref, ok := ctx.Value(connKey{}).(connRef)
 	if !ok {
@@ -83,25 +82,45 @@ func MarkAuthenticated(ctx context.Context) net.Conn {
 	return ref.conn
 }
 
+// AcquireAuthenticated protects the request's connection until the matching ReleaseAuthenticated.
+// It refuses connections already evicted or over the authenticated budget. Without a configured server it is a no-op.
+func AcquireAuthenticated(ctx context.Context) bool {
+	ref, ok := ctx.Value(connKey{}).(connRef)
+	return !ok || ref.limiter.protect(ref.conn, false)
+}
+
+// ReleaseAuthenticated releases one successful AcquireAuthenticated. A connection with no protection returns to the
+// anonymous budget.
+func ReleaseAuthenticated(ctx context.Context) {
+	if ref, ok := ctx.Value(connKey{}).(connRef); ok {
+		ref.limiter.release(ref.conn)
+	}
+}
+
 type siteConn struct {
 	seq    uint64
 	source string
 	close  func()
 }
 
-// AnonymousLimiter bounds connections that have not yet authenticated. Keys must be comparable and stable for the life of
-// a connection. An authenticated key is removed from the set permanently until Remove is called when the connection ends.
-// Add closes evicted connections after releasing the limiter lock.
+type protectedConn struct {
+	siteConn
+	refs      int
+	permanent bool
+}
+
+// AnonymousLimiter bounds both anonymous and protected connections. Keys must be comparable and stable for the life
+// of a connection. Evicted connections are closed outside the limiter lock.
 type AnonymousLimiter struct {
 	mu        sync.Mutex
 	seq       uint64
 	anonymous map[any]siteConn
-	proven    map[any]struct{}
+	proven    map[any]protectedConn
 }
 
 // NewAnonymousLimiter creates an empty limiter with the site-wide limits and eviction order.
 func NewAnonymousLimiter() *AnonymousLimiter {
-	return &AnonymousLimiter{anonymous: map[any]siteConn{}, proven: map[any]struct{}{}}
+	return &AnonymousLimiter{anonymous: map[any]siteConn{}, proven: map[any]protectedConn{}}
 }
 
 // Add records a new anonymous connection. It closes the oldest connection of the busiest source when the total limit is
@@ -113,7 +132,7 @@ func (l *AnonymousLimiter) Add(key any, addr net.Addr, closeConn func()) {
 	if closeConn == nil {
 		closeConn = func() {}
 	}
-	source := connSource(addr)
+	c := siteConn{source: connSource(addr), close: closeConn}
 	l.mu.Lock()
 	if _, ok := l.proven[key]; ok {
 		l.mu.Unlock()
@@ -123,25 +142,25 @@ func (l *AnonymousLimiter) Add(key any, addr net.Addr, closeConn func()) {
 		l.mu.Unlock()
 		return
 	}
-	var victims []func()
-	if source != "" {
-		for l.count(source) >= maxAnonymousPerSource {
-			if closeVictim := l.evictOldest(source); closeVictim != nil {
-				victims = append(victims, closeVictim)
-			}
-		}
-	}
-	for len(l.anonymous) >= maxAnonymousConnections {
-		if closeVictim := l.evictOldest(l.busiestSource()); closeVictim != nil {
-			victims = append(victims, closeVictim)
-		}
-	}
-	l.seq++
-	l.anonymous[key] = siteConn{seq: l.seq, source: source, close: closeConn}
+	closeVictim := l.addAnonymous(key, c)
 	l.mu.Unlock()
-	for _, closeVictim := range victims {
+	if closeVictim != nil {
 		closeVictim()
 	}
+}
+
+// addAnonymous runs under mu. Inserting one connection can displace at most one other connection.
+func (l *AnonymousLimiter) addAnonymous(key any, c siteConn) func() {
+	var closeVictim func()
+	if c.source != "" && l.count(c.source) >= maxAnonymousPerSource {
+		closeVictim = l.evictOldest(c.source)
+	} else if len(l.anonymous) >= maxAnonymousConnections {
+		closeVictim = l.evictOldest(l.busiestSource())
+	}
+	l.seq++
+	c.seq = l.seq
+	l.anonymous[key] = c
+	return closeVictim
 }
 
 // Crowded reports that the anonymous set is at least half full: the site is being scanned or flooded.
@@ -151,14 +170,51 @@ func (l *AnonymousLimiter) Crowded() bool {
 	return len(l.anonymous) >= maxAnonymousConnections/2
 }
 
-// MarkAuthenticated removes key from the anonymous set and keeps it out until Remove observes the connection closing.
+// MarkAuthenticated protects key until Remove observes the connection closing, if the authenticated budget has room.
 func (l *AnonymousLimiter) MarkAuthenticated(key any) {
+	l.protect(key, true)
+}
+
+func (l *AnonymousLimiter) protect(key any, permanent bool) bool {
 	l.mu.Lock()
-	if _, tracked := l.anonymous[key]; tracked {
+	defer l.mu.Unlock()
+	p, protected := l.proven[key]
+	if !protected {
+		c, tracked := l.anonymous[key]
+		if !tracked || len(l.proven) >= maxAuthenticatedConnections {
+			return false
+		}
 		delete(l.anonymous, key)
-		l.proven[key] = struct{}{}
+		p.siteConn = c
 	}
+	if permanent {
+		p.permanent = true
+	} else {
+		p.refs++
+	}
+	l.proven[key] = p
+	return true
+}
+
+func (l *AnonymousLimiter) release(key any) {
+	l.mu.Lock()
+	p, ok := l.proven[key]
+	if !ok {
+		l.mu.Unlock()
+		return // the connection closed before its request ended
+	}
+	p.refs--
+	if p.refs > 0 || p.permanent {
+		l.proven[key] = p
+		l.mu.Unlock()
+		return
+	}
+	delete(l.proven, key)
+	closeVictim := l.addAnonymous(key, p.siteConn)
 	l.mu.Unlock()
+	if closeVictim != nil {
+		closeVictim()
+	}
 }
 
 // Remove forgets a connection after it closes.

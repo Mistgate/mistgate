@@ -21,8 +21,10 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/fleet"
 	"github.com/mistgate/mistgate/internal/panel/health"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 	"github.com/mistgate/mistgate/internal/release"
 )
@@ -123,6 +125,8 @@ func buildPanelOnWithVault(t *testing.T, st *store.Store, remote fleet.Remote, t
 		},
 		DataDir: t.TempDir(), MasterKey: key, Remote: remote,
 		AfterResponse: func(work func()) { work() },
+		ProposalAPI:   proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	}
 	if tweak != nil {
 		tweak(&cfg)
@@ -502,10 +506,20 @@ func TestConcurrentEdgeTicksSendOneTelegramNodeDown(t *testing.T) {
 	}
 }
 
-func TestEdgeTickRunsWatcherWhenTelegramPollFails(t *testing.T) {
+func TestEdgeTickDoesNotPollTelegram(t *testing.T) { testEdgeTelegramPolling(t, false) }
+
+func TestPeopleTickReportsTelegramPollFailure(t *testing.T) { testEdgeTelegramPolling(t, true) }
+
+func testEdgeTelegramPolling(t *testing.T, people bool) {
+	t.Helper()
 	ctx := context.Background()
 	const token = "123456789:AAFakeFakeFakeFakeFakeFakeFakeFake_x"
+	var polling atomic.Bool
+	polling.Store(people)
 	fakeTelegram := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !polling.Load() {
+			t.Errorf("EdgeTick made a Telegram request: %s", r.URL.Path)
+		}
 		if !strings.HasSuffix(r.URL.Path, "/getUpdates") {
 			t.Errorf("unexpected Telegram method %q", r.URL.Path)
 		}
@@ -540,12 +554,18 @@ func TestEdgeTickRunsWatcherWhenTelegramPollFails(t *testing.T) {
 		return "", false
 	}})
 
-	err = p.EdgeTick(ctx, time.Date(2026, 10, 9, 12, 10, 0, 0, time.UTC))
-	if err == nil {
-		t.Fatal("EdgeTick returned nil after Telegram's poll failed")
+	if people {
+		err = p.PeopleTick(ctx, time.Date(2026, 10, 9, 12, 10, 0, 0, time.UTC))
+		if err == nil {
+			t.Fatal("PeopleTick returned nil after Telegram's poll failed")
+		}
+		return
+	}
+	if err = p.EdgeTick(ctx, time.Date(2026, 10, 9, 12, 10, 0, 0, time.UTC)); err != nil {
+		t.Fatalf("EdgeTick: %v", err)
 	}
 	if got := checks.Load(); got != 1 {
-		t.Fatalf("watcher checks after poll failure = %d, want one", got)
+		t.Fatalf("watcher checks = %d, want one", got)
 	}
 }
 
@@ -673,5 +693,51 @@ func assertNodeDownCount(t *testing.T, st *store.Store, nodeID string, want int)
 	}
 	if got != want {
 		t.Fatalf("node_down event count = %d, want %d", got, want)
+	}
+}
+
+// The people tick removes what the journal keeps past its retention in minute 23 only, so the other 59 ticks of the hour cost nothing
+// for it; what is unfinished stays.
+func TestPeopleTickPurgesTheJournalAtMinute23(t *testing.T) {
+	p := buildEdgeTickPanel(t, &edgeTickRemote{})
+	ctx := context.Background()
+	old := time.Now().AddDate(0, 0, -40).Unix()
+	for _, q := range []string{
+		`INSERT INTO user_group (id, name, created_at) VALUES ('pg', 'pg', 1)`,
+		`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('pu', 'pu', 'pg', 1, x'01', x'02', 1)`,
+	} {
+		if _, err := p.Store.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, row := range map[string]struct{ channels, done int64 }{"finished": {1, old}, "unfinished": {1, 0}} {
+		result := ""
+		if row.done > 0 {
+			result = "sent"
+		}
+		if _, err := p.Store.W.ExecContext(ctx, `INSERT INTO user_notice (id, user_id, kind, dedupe, params_json, loud, channels, created_at, due_at, done_at, result)
+			VALUES (?, 'pu', 'expired', ?, '{}', 0, ?, ?, ?, ?, ?)`, id, id, row.channels, old, old, row.done, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func() (n int) {
+		t.Helper()
+		if err := p.Store.R.QueryRowContext(ctx, `SELECT count(*) FROM user_notice`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	tickAt := time.Date(2026, 10, 9, 12, 22, 0, 0, time.UTC)
+	if err := p.PeopleTick(ctx, tickAt); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(); got != 2 {
+		t.Fatalf("notices before minute 23 = %d, want 2", got)
+	}
+	if err := p.PeopleTick(ctx, tickAt.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(); got != 1 {
+		t.Fatalf("notices after minute 23 = %d, want the unfinished one", got)
 	}
 }

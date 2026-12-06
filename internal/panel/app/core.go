@@ -33,12 +33,14 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/pagepass"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/builtin"
+	"github.com/mistgate/mistgate/internal/panel/pubaddr"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 	"github.com/mistgate/mistgate/internal/panel/telegram"
 	"github.com/mistgate/mistgate/internal/panel/update"
+	"github.com/mistgate/mistgate/internal/panel/userapp"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 	"github.com/mistgate/mistgate/internal/panel/warp"
 	"github.com/mistgate/mistgate/internal/release"
@@ -95,7 +97,25 @@ type base struct {
 	edge    bool // the edge edition: the node link is set
 	limiter securitylimit.Limiter
 	reg     *protocols.Registry
-	subBase string // the subscription links start with this
+	subBase string // the subscription links start with this, at start
+	// addr is the panel's public address of the moment: a subscription host moves it while the panel runs (subBaseNow,
+	// linkURLNow follow it).
+	addr *pubaddr.Holder
+}
+
+// subBaseNow is the start of the subscription links of the moment.
+func (b base) subBaseNow() string {
+	if u := b.addr.PublicURL(); u != "" {
+		return strings.TrimRight(u, "/") + strings.TrimRight(b.in.SubPrefix, "/")
+	}
+	return ""
+}
+
+// linkURLNow is the base of the agent link of the moment.
+func (b base) linkURLNow() string {
+	in := b.in
+	in.PublicURL = b.addr.PublicURL()
+	return linkURL(in)
 }
 
 func newBase(c Config) (base, error) {
@@ -108,7 +128,8 @@ func newBase(c Config) (base, error) {
 	if c.Clock == nil {
 		c.Clock = time.Now
 	}
-	b := base{c: c, st: c.Store, vlt: c.Vault, log: c.Logger, in: c.Instance, edge: c.Remote != nil, limiter: c.Limiter, reg: builtin.Registry()}
+	b := base{c: c, st: c.Store, vlt: c.Vault, log: c.Logger, in: c.Instance, edge: c.Remote != nil, limiter: c.Limiter, reg: builtin.Registry(),
+		addr: pubaddr.New(c.Instance.PublicURL)}
 	if b.limiter == nil {
 		b.limiter = securitylimit.NewMemory(c.Clock, 0)
 	}
@@ -132,6 +153,8 @@ func (b base) fleetConfig(desired func(ctx context.Context, nodeID string) ([]st
 		ExpectedAgentVersion: buildinfo.Version,
 		DecoyDir:             b.c.DecoyDir,
 		PublicURL:            b.in.PublicURL,
+		PublicURLNow:         b.addr.PublicURL,
+		LinkURLNow:           b.linkURLNow,
 		Desired:              desired,
 		OnUsage:              onUsage,
 		Log:                  b.log,
@@ -140,7 +163,7 @@ func (b base) fleetConfig(desired func(ctx context.Context, nodeID string) ([]st
 
 // accessConfig is the access service's configuration, the same in every role.
 func (b base) accessConfig(fl *fleet.Fleet, stepUp func(context.Context) error) access.Config {
-	return access.Config{SubscriptionBaseURL: b.subBase, StepUp: stepUp, Log: b.log, AfterResponse: b.c.AfterResponse, CheckPorts: fl.CheckPorts,
+	return access.Config{SubscriptionBaseURL: b.subBase, SubscriptionBase: b.subBaseNow, StepUp: stepUp, Log: b.log, AfterResponse: b.c.AfterResponse, CheckPorts: fl.CheckPorts,
 		CheckRelay: fl.CheckRelay, Limiter: b.limiter,
 		OwnHosts: []string{b.in.PublicURL, b.in.AdminHost, b.in.AgentSNI, b.c.PanelAddr, linkURL(b.in)}}
 }
@@ -175,10 +198,13 @@ func (b base) newSubParts(migrate bool) subParts {
 	}
 	p.brand = func(ctx context.Context) (settings.Settings, error) { return settings.Load(ctx, b.st) }
 	p.cfg = subs.Config{
-		Title: b.c.Title, BaseURL: b.subBase, Settings: p.cache, Brand: p.brand,
+		Title: b.c.Title, BaseURL: b.subBase, BaseURLFunc: b.subBaseNow, Settings: p.cache, Brand: p.brand,
 		Routing: subs.HappRouting(p.dns), Events: b.st, Log: b.log,
 		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st,
 		PageKey: b.vlt.Derive(pagepass.KeyLabel), // the page password of every user: computed from the token, nothing stored
+		ClientEvents: func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {
+			return userapp.Sync(ctx, b.st, now, dev, n)
+		},
 	}
 	return p
 }
@@ -208,6 +234,7 @@ type core struct {
 	bl                 *blocklist.Service
 	cp                 *countryprobe.Service
 	own                ownProbeService // nil on the Cloudflare edition (ownprobe_wiring_js.go)
+	sub                subHostService  // nil on the Cloudflare edition (subhost_wiring_js.go)
 	hl                 *health.Service
 	upd                *update.Service
 	wsv                *warp.Service
@@ -216,6 +243,7 @@ type core struct {
 	assistantRetention assistantRetention
 	sched              scheduledTasks // the scheduled tasks (VPS only; nil on the edge)
 	desired            func(ctx context.Context, nodeID string) ([]statehash.Inbound, error)
+	proposals          *proposalWork // the executor of the panel's proposals; set by Build and BuildJobs only
 }
 
 // wireCore builds the telegram alerts, the fleet, access, Globalping and the health module, the node-agent updates and WARP,
@@ -443,6 +471,7 @@ func wireCore(c Config) (*core, error) {
 	fl.SetWarp(warpForFleet{k.wsv})
 	k.addWarpReachConditions(hl) // WARP_REACH: a site that shows a block page through a node's WARP
 	k.own = newOwnProbes(k)
+	k.sub = newSubHost(k)
 	return k, nil
 }
 

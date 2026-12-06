@@ -181,6 +181,12 @@
   },
   {
     "type": "index",
+    "name": "device_app_notify",
+    "tbl_name": "device",
+    "sql": "CREATE INDEX device_app_notify ON device (user_id, app_notify_at) WHERE app_notify = 'on' AND key_hash IS NOT NULL AND revoked_at IS NULL"
+  },
+  {
+    "type": "index",
     "name": "device_credential_live",
     "tbl_name": "device_credential",
     "sql": "CREATE UNIQUE INDEX device_credential_live ON device_credential (device_id, protocol, COALESCE(profile_id, ''), path) WHERE revoked_at IS NULL"
@@ -292,6 +298,12 @@
     "name": "health_alert_active",
     "tbl_name": "health_alert",
     "sql": "CREATE UNIQUE INDEX health_alert_active ON health_alert (kind, node_id, subject) WHERE resolved_at = 0"
+  },
+  {
+    "type": "index",
+    "name": "health_alert_node",
+    "tbl_name": "health_alert",
+    "sql": "CREATE INDEX health_alert_node ON health_alert (node_id, kind, resolved_at)"
   },
   {
     "type": "index",
@@ -517,6 +529,24 @@
   },
   {
     "type": "index",
+    "name": "proposal_node",
+    "tbl_name": "proposal",
+    "sql": "CREATE INDEX proposal_node ON proposal (node_id, created_at)"
+  },
+  {
+    "type": "index",
+    "name": "proposal_open",
+    "tbl_name": "proposal",
+    "sql": "CREATE UNIQUE INDEX proposal_open ON proposal (kind, subject) WHERE status IN ('awaiting', 'applying')"
+  },
+  {
+    "type": "index",
+    "name": "proposal_status",
+    "tbl_name": "proposal",
+    "sql": "CREATE INDEX proposal_status ON proposal (status, created_at)"
+  },
+  {
+    "type": "index",
     "name": "relay_via",
     "tbl_name": "relay",
     "sql": "CREATE INDEX relay_via ON relay (via_node_id)"
@@ -589,6 +619,18 @@
   },
   {
     "type": "index",
+    "name": "user_draft_closed",
+    "tbl_name": "user_draft",
+    "sql": "CREATE INDEX user_draft_closed ON user_draft (closed_at) WHERE closed_at \u003e 0"
+  },
+  {
+    "type": "index",
+    "name": "user_draft_open",
+    "tbl_name": "user_draft",
+    "sql": "CREATE INDEX user_draft_open ON user_draft (created_at) WHERE closed_at = 0"
+  },
+  {
+    "type": "index",
     "name": "user_expires",
     "tbl_name": "user",
     "sql": "CREATE INDEX user_expires ON user (expires_at) WHERE expires_at IS NOT NULL"
@@ -604,6 +646,30 @@
     "name": "user_group_profile_profile",
     "tbl_name": "user_group_profile",
     "sql": "CREATE INDEX user_group_profile_profile ON user_group_profile (profile_id)"
+  },
+  {
+    "type": "index",
+    "name": "user_incident_notice",
+    "tbl_name": "user_incident",
+    "sql": "CREATE INDEX user_incident_notice ON user_incident (notice_id) WHERE notice_id IS NOT NULL"
+  },
+  {
+    "type": "index",
+    "name": "user_incident_open",
+    "tbl_name": "user_incident",
+    "sql": "CREATE UNIQUE INDEX user_incident_open ON user_incident (user_id, soft) WHERE resolved_at = 0"
+  },
+  {
+    "type": "index",
+    "name": "user_incident_resolved",
+    "tbl_name": "user_incident",
+    "sql": "CREATE INDEX user_incident_resolved ON user_incident (resolved_at) WHERE resolved_at \u003e 0"
+  },
+  {
+    "type": "index",
+    "name": "user_incident_user",
+    "tbl_name": "user_incident",
+    "sql": "CREATE INDEX user_incident_user ON user_incident (user_id, opened_at)"
   },
   {
     "type": "index",
@@ -625,6 +691,54 @@
   },
   {
     "type": "index",
+    "name": "user_notice_app_old",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_app_old ON user_notice (created_at) WHERE done_at = 0 AND channels = 2"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_app_render",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_app_render ON user_notice (created_at) WHERE app_text IS NULL AND (channels \u0026 2) \u003c\u003e 0 AND kind IN ('broadcast', 'incident_all_down', 'incident_primary_down', 'torrent')"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_done",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_done ON user_notice (done_at) WHERE done_at \u003e 0"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_draft",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_draft ON user_notice (draft_id) WHERE draft_id IS NOT NULL"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_due",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_due ON user_notice (due_at, id) WHERE done_at = 0"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_pending",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_pending ON user_notice (created_at) WHERE approval = 'pending'"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_undelivered",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_undelivered ON user_notice (user_id, created_at, id) WHERE result IN ('dropped', 'unlinked')"
+  },
+  {
+    "type": "index",
+    "name": "user_notice_user",
+    "tbl_name": "user_notice",
+    "sql": "CREATE INDEX user_notice_user ON user_notice (user_id, created_at)"
+  },
+  {
+    "type": "index",
     "name": "user_quota",
     "tbl_name": "user",
     "sql": "CREATE INDEX user_quota ON user (used_bytes) WHERE quota_bytes \u003e 0"
@@ -634,6 +748,18 @@
     "name": "user_status",
     "tbl_name": "user",
     "sql": "CREATE INDEX user_status ON user (status)"
+  },
+  {
+    "type": "index",
+    "name": "user_telegram_chat_user",
+    "tbl_name": "user_telegram_chat",
+    "sql": "CREATE INDEX user_telegram_chat_user ON user_telegram_chat (user_id, linked_at)"
+  },
+  {
+    "type": "index",
+    "name": "user_telegram_code_expiry",
+    "tbl_name": "user_telegram_code",
+    "sql": "CREATE INDEX user_telegram_code_expiry ON user_telegram_code (expires_at)"
   },
   {
     "type": "table",
@@ -733,6 +859,12 @@
   },
   {
     "type": "table",
+    "name": "automation_mode",
+    "tbl_name": "automation_mode",
+    "sql": "CREATE TABLE automation_mode ( kind TEXT NOT NULL, scope TEXT NOT NULL CHECK (scope IN ('panel', 'node', 'profile', 'server')), scope_id TEXT NOT NULL, mode TEXT NOT NULL CHECK (mode IN ('off', 'suggest', 'auto')), set_by TEXT NOT NULL, set_at INTEGER NOT NULL, PRIMARY KEY (kind, scope, scope_id) ) STRICT"
+  },
+  {
+    "type": "table",
     "name": "awg_peer",
     "tbl_name": "awg_peer",
     "sql": "CREATE TABLE awg_peer ( credential_id TEXT PRIMARY KEY REFERENCES device_credential (id) ON DELETE CASCADE, profile_id TEXT NOT NULL REFERENCES profile (id) ON DELETE CASCADE, idx INTEGER NOT NULL CHECK (idx \u003e= 2), public_key TEXT NOT NULL, released_at INTEGER NOT NULL DEFAULT 0, -- 0 = live; \u003e 0 = start of the quarantine created_at INTEGER NOT NULL ) STRICT"
@@ -813,7 +945,7 @@
     "type": "table",
     "name": "device",
     "tbl_name": "device",
-    "sql": "CREATE TABLE device ( id TEXT PRIMARY KEY, -- dev_... user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, -- sha256 of the client HWID header (Happ etc.). NULL = the implicit per-user device used -- for subscription fetches without a HWID (one shared token, counted as 1 device). hwid_hash BLOB, platform TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', os_version TEXT NOT NULL DEFAULT '', first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, created_at INTEGER NOT NULL, revoked_at INTEGER -- soft delete: stats of a revoked device must still resolve , kind TEXT NOT NULL DEFAULT 'link' CHECK (kind IN ('link', 'key')), client TEXT NOT NULL DEFAULT '', blocked_at INTEGER, used_bytes INTEGER NOT NULL DEFAULT 0, key_hash BLOB CHECK (key_hash IS NULL OR length(key_hash) = 32), enrol_token_hash BLOB CHECK (enrol_token_hash IS NULL OR length(enrol_token_hash) = 32), last_connected_at INTEGER NOT NULL DEFAULT 0, awg_route TEXT NOT NULL DEFAULT '' CHECK (awg_route IN ('', 'ru-direct'))) STRICT"
+    "sql": "CREATE TABLE device ( id TEXT PRIMARY KEY, -- dev_... user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, -- sha256 of the client HWID header (Happ etc.). NULL = the implicit per-user device used -- for subscription fetches without a HWID (one shared token, counted as 1 device). hwid_hash BLOB, platform TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', os_version TEXT NOT NULL DEFAULT '', first_seen_at INTEGER NOT NULL, last_seen_at INTEGER NOT NULL, created_at INTEGER NOT NULL, revoked_at INTEGER -- soft delete: stats of a revoked device must still resolve , kind TEXT NOT NULL DEFAULT 'link' CHECK (kind IN ('link', 'key')), client TEXT NOT NULL DEFAULT '', blocked_at INTEGER, used_bytes INTEGER NOT NULL DEFAULT 0, key_hash BLOB CHECK (key_hash IS NULL OR length(key_hash) = 32), enrol_token_hash BLOB CHECK (enrol_token_hash IS NULL OR length(enrol_token_hash) = 32), last_connected_at INTEGER NOT NULL DEFAULT 0, awg_route TEXT NOT NULL DEFAULT '' CHECK (awg_route IN ('', 'ru-direct')), app_notify TEXT NOT NULL DEFAULT '' CHECK (app_notify IN ('', 'on', 'off')), app_notify_at INTEGER NOT NULL DEFAULT 0) STRICT"
   },
   {
     "type": "table",
@@ -1147,6 +1279,12 @@
   },
   {
     "type": "table",
+    "name": "proposal",
+    "tbl_name": "proposal",
+    "sql": "CREATE TABLE proposal ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, node_id TEXT NOT NULL, subject TEXT NOT NULL, reason TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('awaiting', 'applying', 'applied', 'rejected', 'stale', 'failed')), change_json TEXT NOT NULL, facts_json TEXT NOT NULL DEFAULT '[]', why_json TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, decided_by TEXT NOT NULL DEFAULT '', decided_at INTEGER NOT NULL DEFAULT 0, retry_after INTEGER NOT NULL DEFAULT 0, applied_at INTEGER NOT NULL DEFAULT 0, outcome_code TEXT NOT NULL DEFAULT '', outcome_params TEXT NOT NULL DEFAULT '{}', reverts TEXT NOT NULL DEFAULT '' ) STRICT"
+  },
+  {
+    "type": "table",
     "name": "recovery_token",
     "tbl_name": "recovery_token",
     "sql": "CREATE TABLE recovery_token ( hash BLOB PRIMARY KEY, expires_at INTEGER NOT NULL, used_at INTEGER ) STRICT, WITHOUT ROWID"
@@ -1155,7 +1293,7 @@
     "type": "table",
     "name": "relay",
     "tbl_name": "relay",
-    "sql": "CREATE TABLE relay ( id TEXT PRIMARY KEY, inbound_id TEXT NOT NULL REFERENCES inbound (id) ON DELETE CASCADE, via_node_id TEXT NOT NULL REFERENCES node (id) ON DELETE CASCADE, network TEXT NOT NULL CHECK (network IN ('tcp', 'udp')), port INTEGER NOT NULL CHECK (port = 443 OR port BETWEEN 1024 AND 65535), enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)), state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'active', 'failed')), last_error TEXT NOT NULL DEFAULT '', to_ip TEXT NOT NULL DEFAULT '', applied_at INTEGER NOT NULL DEFAULT 0, check_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(check_json)), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, mode TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto', 'dnat', 'reverse')), active_mode TEXT NOT NULL DEFAULT 'dnat' CHECK (active_mode IN ('dnat', 'reverse')), mode_changed_at INTEGER NOT NULL DEFAULT 0, mode_reason TEXT NOT NULL DEFAULT '', leg TEXT NOT NULL DEFAULT 'auto' CHECK (leg IN ('auto', 'ipv4', 'ipv6')), UNIQUE (inbound_id, via_node_id), UNIQUE (via_node_id, network, port) ) STRICT"
+    "sql": "CREATE TABLE relay ( id TEXT PRIMARY KEY, inbound_id TEXT NOT NULL REFERENCES inbound (id) ON DELETE CASCADE, via_node_id TEXT NOT NULL REFERENCES node (id) ON DELETE CASCADE, network TEXT NOT NULL CHECK (network IN ('tcp', 'udp')), port INTEGER NOT NULL CHECK (port = 443 OR port BETWEEN 1024 AND 65535), enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)), state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'active', 'failed')), last_error TEXT NOT NULL DEFAULT '', to_ip TEXT NOT NULL DEFAULT '', applied_at INTEGER NOT NULL DEFAULT 0, check_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(check_json)), created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, mode TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto', 'dnat', 'reverse')), active_mode TEXT NOT NULL DEFAULT 'dnat' CHECK (active_mode IN ('dnat', 'reverse')), mode_changed_at INTEGER NOT NULL DEFAULT 0, mode_reason TEXT NOT NULL DEFAULT '', leg TEXT NOT NULL DEFAULT 'auto' CHECK (leg IN ('auto', 'ipv4', 'ipv6')), active_leg TEXT NOT NULL DEFAULT '4' CHECK (active_leg IN ('4', '6')), leg_return INTEGER NOT NULL DEFAULT 0 CHECK (leg_return IN (0, 1)), leg_moved_at INTEGER NOT NULL DEFAULT 0, UNIQUE (inbound_id, via_node_id), UNIQUE (via_node_id, network, port) ) STRICT"
   },
   {
     "type": "table",
@@ -1237,6 +1375,12 @@
   },
   {
     "type": "table",
+    "name": "user_draft",
+    "tbl_name": "user_draft",
+    "sql": "CREATE TABLE user_draft ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, created_at INTEGER NOT NULL, shown_at INTEGER NOT NULL DEFAULT 0, msgs TEXT NOT NULL DEFAULT '{}', closed_at INTEGER NOT NULL DEFAULT 0, decided_at INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL DEFAULT '' CHECK (outcome IN ('', 'sent', 'dismissed', 'expired')), people INTEGER NOT NULL DEFAULT 0, CHECK ((closed_at = 0) = (outcome = '')) ) STRICT"
+  },
+  {
+    "type": "table",
     "name": "user_extra_group",
     "tbl_name": "user_extra_group",
     "sql": "CREATE TABLE user_extra_group ( user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, group_id TEXT NOT NULL REFERENCES user_group (id) ON DELETE CASCADE, PRIMARY KEY (user_id, group_id) ) STRICT, WITHOUT ROWID"
@@ -1261,6 +1405,12 @@
   },
   {
     "type": "table",
+    "name": "user_incident",
+    "tbl_name": "user_incident",
+    "sql": "CREATE TABLE user_incident ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, opened_at INTEGER NOT NULL, resolved_at INTEGER NOT NULL DEFAULT 0, -- 0 = still open nodes_json TEXT NOT NULL, -- ids of the nodes that went down notice_id TEXT -- the notice that carries the incident message; NULL until it exists , closed_by TEXT NOT NULL DEFAULT '' CHECK (closed_by IN ('', 'recovered', 'inactive', 'retired', 'silent')), soft INTEGER NOT NULL DEFAULT 0 CHECK (soft IN (0, 1))) STRICT"
+  },
+  {
+    "type": "table",
     "name": "user_link_dns",
     "tbl_name": "user_link_dns",
     "sql": "CREATE TABLE user_link_dns ( user_id TEXT NOT NULL PRIMARY KEY REFERENCES user (id) ON DELETE CASCADE, preset_id TEXT NOT NULL REFERENCES dns_preset (id) ON DELETE CASCADE, updated_at INTEGER NOT NULL ) STRICT"
@@ -1282,6 +1432,48 @@
     "name": "user_node_dns",
     "tbl_name": "user_node_dns",
     "sql": "CREATE TABLE user_node_dns ( user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, node_id TEXT NOT NULL REFERENCES node (id) ON DELETE CASCADE, preset_id TEXT NOT NULL REFERENCES dns_preset (id) ON DELETE CASCADE, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, node_id) ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_notice",
+    "tbl_name": "user_notice",
+    "sql": "CREATE TABLE user_notice ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, kind TEXT NOT NULL, dedupe TEXT NOT NULL UNIQUE, params_json TEXT NOT NULL, loud INTEGER NOT NULL CHECK (loud IN (0, 1)), channels INTEGER NOT NULL CHECK (channels BETWEEN 1 AND 3), created_at INTEGER NOT NULL, due_at INTEGER NOT NULL, draft_id TEXT, approval TEXT NOT NULL DEFAULT '' CHECK (approval IN ('', 'pending', 'approved', 'dismissed', 'expired')), approval_text TEXT NOT NULL DEFAULT '', -- the owner's own text (\"edit\"), '' = the rendered one lease_id TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '' CHECK (result IN ('', 'sent', 'dropped', 'unlinked', 'skipped_stale', 'dismissed', 'expired')), tg_sent INTEGER NOT NULL DEFAULT 0, app_taken_count INTEGER NOT NULL DEFAULT 0, incident_id TEXT, tg_message_refs TEXT NOT NULL DEFAULT '{}', app_text TEXT, CHECK ((done_at = 0) = (result = '')) ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_notice_taken",
+    "tbl_name": "user_notice_taken",
+    "sql": "CREATE TABLE user_notice_taken ( notice_id TEXT NOT NULL REFERENCES user_notice (id) ON DELETE CASCADE, device_id TEXT NOT NULL REFERENCES device (id) ON DELETE CASCADE, PRIMARY KEY (notice_id, device_id) ) STRICT, WITHOUT ROWID"
+  },
+  {
+    "type": "table",
+    "name": "user_notify_override",
+    "tbl_name": "user_notify_override",
+    "sql": "CREATE TABLE user_notify_override ( user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, key TEXT NOT NULL, value_json TEXT NOT NULL, PRIMARY KEY (user_id, key) ) STRICT, WITHOUT ROWID"
+  },
+  {
+    "type": "table",
+    "name": "user_notify_setting",
+    "tbl_name": "user_notify_setting",
+    "sql": "CREATE TABLE user_notify_setting ( key TEXT PRIMARY KEY, value_json TEXT NOT NULL ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_telegram_bot",
+    "tbl_name": "user_telegram_bot",
+    "sql": "CREATE TABLE user_telegram_bot ( id INTEGER PRIMARY KEY CHECK (id = 1), token BLOB NOT NULL, -- vault ciphertext, record \"user_telegram_bot.token\"; never returned by an RPC bot_id INTEGER NOT NULL, -- from getMe: tells a new bot from the same one pasted again username TEXT NOT NULL, updated_at INTEGER NOT NULL, poll_offset INTEGER NOT NULL DEFAULT 0, -- next getUpdates offset last_error TEXT NOT NULL DEFAULT '', -- code of the last failure, for the bot card; never a message text last_ok INTEGER NOT NULL DEFAULT 0 -- last successful call to the Bot API ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_telegram_chat",
+    "tbl_name": "user_telegram_chat",
+    "sql": "CREATE TABLE user_telegram_chat ( id TEXT PRIMARY KEY, -- utc_... user_id TEXT NOT NULL REFERENCES user (id) ON DELETE CASCADE, chat_mac BLOB NOT NULL UNIQUE, -- keyed MAC of the chat id: one chat belongs to one person chat_enc BLOB NOT NULL, -- vault ciphertext of the chat id, AAD user_telegram_chat:\u003chex of chat_mac\u003e lang TEXT NOT NULL, -- language of the messages to this chat muted INTEGER NOT NULL DEFAULT 0 CHECK (muted IN (0, 1)), -- announcements off linked_at INTEGER NOT NULL, last_sent_at INTEGER NOT NULL DEFAULT 0 ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "user_telegram_code",
+    "tbl_name": "user_telegram_code",
+    "sql": "CREATE TABLE user_telegram_code ( hash TEXT PRIMARY KEY CHECK (length(hash) = 64), -- sha256 of the code, hex user_id TEXT NOT NULL UNIQUE REFERENCES user (id) ON DELETE CASCADE, -- one pending code per person expires_at INTEGER NOT NULL ) STRICT"
   },
   {
     "type": "table",
@@ -1312,5 +1504,11 @@
     "name": "node_name_job_update",
     "tbl_name": "node",
     "sql": "CREATE TRIGGER node_name_job_update BEFORE UPDATE OF name, state ON node WHEN NEW.state \u003c\u003e 'retired' BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed: node.name') WHERE EXISTS ( SELECT 1 FROM node_provision_job WHERE name = NEW.name COLLATE NOCASE AND node_id \u003c\u003e NEW.id AND state IN ('queued', 'running', 'cancel_requested') ); END"
+  },
+  {
+    "type": "trigger",
+    "name": "user_notice_taken_insert",
+    "tbl_name": "user_notice_taken",
+    "sql": "CREATE TRIGGER user_notice_taken_insert AFTER INSERT ON user_notice_taken BEGIN UPDATE user_notice SET app_taken_count = app_taken_count + 1 WHERE id = NEW.notice_id; END"
   }
 ]

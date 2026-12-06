@@ -40,7 +40,12 @@ export function useNarrow(): boolean {
  * The window: a scrim, and under it the window 880 wide at most, 56 from the top (a sheet from the bottom edge on a phone).
  * The wrapper is the window's container: its rules for "narrow" answer to the window's width, not the screen's.
  */
-export function AddNodeShell({ open, onOpenChange, children }: { open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+export function AddNodeShell({ open, onOpenChange, children, initialFocus }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+  initialFocus?: (popup: HTMLDivElement) => HTMLElement | null;
+}) {
   const popup = useRef<HTMLDivElement>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -48,12 +53,15 @@ export function AddNodeShell({ open, onOpenChange, children }: { open: boolean; 
         <Dialog.Backdrop className="fixed inset-0 z-50 animate-[wn-fade_0.25s_var(--e)_backwards] bg-(--scrim) transition-opacity duration-200 data-ending-style:opacity-0" />
         {/* the board hangs the window 56 px from the top; on a tall screen that reads as stuck to the top, so it hangs where the
             tallest step (about 720 px) would sit in the middle: near the middle, and the steps still do not make it jump */}
-        <Dialog.Viewport className="fixed inset-0 z-50 flex justify-center overflow-y-auto px-6 pt-[max(56px,calc((100dvh-720px)/2))] pb-6 max-[760px]:p-3 max-[720px]:items-end max-[720px]:p-0">
+        <Dialog.Viewport className="an-viewport fixed inset-0 z-50 flex justify-center overflow-y-auto px-6 pt-[max(56px,calc((100dvh-720px)/2))] pb-6 max-[760px]:p-3 max-[720px]:items-end max-[720px]:p-0">
           <div className="an-host h-fit max-[720px]:max-w-none">
             <Dialog.Popup
               ref={popup}
               // the first field of the page takes the focus (a touch screen keeps its keyboard down: the window itself does)
-              initialFocus={(type) => (type === "touch" ? true : (popup.current?.querySelector<HTMLElement>(".an-b input, .an-b textarea") ?? true))}
+              initialFocus={(type) => {
+                if (type === "touch" || !popup.current) return true;
+                return (initialFocus ? initialFocus(popup.current) : popup.current.querySelector<HTMLElement>(".an-b input, .an-b textarea")) ?? true;
+              }}
               className="an animate-[wn-dlg_0.35s_var(--e)_backwards] shadow-(--shadow-dlg) outline-none transition-[opacity,transform] duration-200 ease-out max-[720px]:animate-[wn-sheet_0.4s_var(--e)_backwards] data-ending-style:translate-y-2 data-ending-style:opacity-0 max-[720px]:data-ending-style:translate-y-full"
             >
               {children}
@@ -81,6 +89,7 @@ export function Rail({
   onMode,
   modeLocked,
   steps,
+  stepsLabel,
   note,
 }: {
   title: ReactNode;
@@ -88,7 +97,8 @@ export function Rail({
   onMode?: (mode: "ssh" | "cmd") => void;
   modeLocked?: boolean;
   steps: RailStep[];
-  note: string;
+  stepsLabel?: string;
+  note?: string;
 }) {
   const t = useT();
   return (
@@ -106,10 +116,11 @@ export function Rail({
           </Radio.Root>
         </RadioGroup>
       )}
-      <ol className="an-st" aria-label={t("node.ssh.steps")}>
+      <ol className="an-st" aria-label={stepsLabel ?? t("node.ssh.steps")}>
         {steps.map((s, i) => (
           <li key={s.label} className={s.state}>
-            <button type="button" onClick={s.onGo} disabled={!s.onGo} aria-current={s.state === "now" || s.state === "err" ? "step" : undefined}>
+            <button type="button" onClick={s.onGo} disabled={!s.onGo} aria-label={s.sum ? `${s.label}: ${s.sum}` : s.label}
+              aria-current={s.state === "now" || s.state === "err" ? "step" : undefined}>
               <span className="an-g" aria-hidden>
                 {s.state === "done" ? <Icon name="check" /> : <span className="an-mono">{i + 1}</span>}
               </span>
@@ -121,19 +132,21 @@ export function Rail({
           </li>
         ))}
       </ol>
-      <p className="an-n">
-        <Glyph d={glyphs.shield} />
-        {note}
-      </p>
+      {note && (
+        <p className="an-n">
+          <Glyph d={glyphs.shield} />
+          {note}
+        </p>
+      )}
     </aside>
   );
 }
 
 /** The window's own close, in the corner of the main part. */
-export function CloseX({ onClose }: { onClose: () => void }) {
+export function CloseX({ onClose, disabled }: { onClose: () => void; disabled?: boolean }) {
   const t = useT();
   return (
-    <IconButton aria-label={t("common.close")} onClick={onClose} className="an-x">
+    <IconButton aria-label={t("common.close")} onClick={onClose} disabled={disabled} className="an-x">
       <Icon name="x" />
     </IconButton>
   );

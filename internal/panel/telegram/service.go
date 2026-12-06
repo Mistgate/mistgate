@@ -74,6 +74,7 @@ type Config struct {
 
 	// Test seams. The zero value is production.
 	APIBase     string       // https://api.telegram.org
+	UserAPIBase string       // the same for the bot of the people; default APIBase
 	HTTPClient  *http.Client // default: a client with no timeout of its own (every call has its context's)
 	Now         func() time.Time
 	Window      time.Duration // how long a burst is gathered into one message; default 30 s
@@ -82,6 +83,9 @@ type Config struct {
 	RetryMax    int           // sends tried before a message is dropped; default 6
 	WatchEvery  time.Duration // release / agent check period; default 5 min
 	WatchFirst  time.Duration // first check after Run starts; default 1 min
+	// UserBotTestEvery is the minimum interval between the owner's tests of the people's bot; default 10 s. It stays a Go default,
+	// not a setting: it only keeps a double click from sending two messages.
+	UserBotTestEvery time.Duration
 
 	// Wait replaces the timers in tests: it waits d, or until ctx ends (false) or wake fires (wake is nil where a bot
 	// change must not cut the wait short).
@@ -93,6 +97,7 @@ type Service struct {
 	st    *store.Store
 	vault *vault.Vault
 	api   *apiClient
+	uapi  *apiClient // the bot of the people (user_bot.go); the same Bot API, another token
 	cfg   Config
 	log   *slog.Logger
 	now   func() time.Time
@@ -110,6 +115,16 @@ type Service struct {
 	pollFrom0 bool
 	notify    chan struct{} // an item was queued
 	wake      chan struct{} // the bot changed
+
+	userPollStop context.CancelFunc // ends the poll of the people's bot in flight when that bot changes
+	userWake     chan struct{}
+	chatKey      []byte // the key of the chat MACs
+
+	kindsOnce    sync.Once
+	kinds        map[string]userKind // the notices to people the sender knows (user_texts.go)
+	userPaceMu   sync.Mutex
+	userBotNext  time.Time            // when the people's bot may send again
+	userChatNext map[string]time.Time // chat row id -> when it may be sent to again
 }
 
 // item is a line of news waiting for the next message: who gets it and how it reads in a language.
@@ -157,6 +172,9 @@ func New(cfg Config) (*Service, error) {
 			*p = d
 		}
 	}
+	if cfg.UserBotTestEvery <= 0 {
+		cfg.UserBotTestEvery = 10 * time.Second
+	}
 	if cfg.PollTimeout <= 0 {
 		cfg.PollTimeout = 30
 		if cfg.Edge {
@@ -169,11 +187,27 @@ func New(cfg Config) (*Service, error) {
 	if cfg.RetryMax <= 0 {
 		cfg.RetryMax = 6
 	}
+	if cfg.UserAPIBase == "" {
+		cfg.UserAPIBase = cfg.APIBase
+	}
 	return &Service{
-		st: cfg.Store, vault: cfg.Vault, api: &apiClient{base: strings.TrimRight(cfg.APIBase, "/"), hc: cfg.HTTPClient}, cfg: cfg, log: cfg.Log, now: cfg.Now,
+		st: cfg.Store, vault: cfg.Vault, cfg: cfg, log: cfg.Log, now: cfg.Now,
+		api:        &apiClient{base: strings.TrimRight(cfg.APIBase, "/"), hc: cfg.HTTPClient, updates: []string{"message", "callback_query"}},
+		uapi:       &apiClient{base: strings.TrimRight(cfg.UserAPIBase, "/"), hc: cfg.HTTPClient, updates: []string{"message"}},
 		announcing: map[string]struct{}{}, open: map[string]time.Time{}, seenIP: map[string]time.Time{}, lastTest: map[string]time.Time{},
-		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1),
+		notify: make(chan struct{}, 1), wake: make(chan struct{}, 1), userWake: make(chan struct{}, 1), chatKey: cfg.Vault.Derive("user_telegram_chat_mac"),
+		userChatNext: map[string]time.Time{},
 	}, nil
+}
+
+// userKinds builds the people notice registry only when it is needed.
+func (s *Service) userKinds() map[string]userKind {
+	s.kindsOnce.Do(func() {
+		if s.kinds == nil { // a test may have set its own registry
+			s.kinds = defaultUserKinds()
+		}
+	})
+	return s.kinds
 }
 
 // Handler is the admin TelegramService (mounted behind the session like the others).
@@ -192,7 +226,7 @@ func (s *Service) SetSources(src Sources) {
 // outlives it; the edge runs bounded methods from EdgeTick instead.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop} {
+	for _, f := range []func(context.Context){s.pollLoop, s.sendLoop, s.watchLoop, s.userPollLoop, s.userSendLoop, s.userStatusLoop, s.userDraftLoop} {
 		wg.Add(1)
 		go func() { defer wg.Done(); f(ctx) }()
 	}
@@ -316,16 +350,21 @@ func (s *Service) pollLoop(ctx context.Context) {
 		}
 		backoff = time.Second
 		s.setBotErr("")
+		var failed error
 		for _, u := range ups {
-			offset = max(offset, u.UpdateID+1)
-			if u.Message != nil {
-				s.handleMessage(ctx, tok, *u.Message)
+			if failed = s.handleUpdate(ctx, tok, u); failed != nil {
+				s.log.Warn("telegram: update failed, it is heard again", "code", "telegram_update_failed", "err", failed) // the offset stays before it
+				break
 			}
+			offset = max(offset, u.UpdateID+1)
 		}
 		if len(ups) > 0 {
 			if err := s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)}); err != nil && ctx.Err() == nil {
 				s.log.Warn("telegram: save offset", "code", "telegram_offset_store_failed", "err", err)
 			}
+		}
+		if failed != nil {
+			s.sleep(ctx, 3*time.Second)
 		}
 	}
 }
@@ -334,16 +373,54 @@ func (s *Service) pollLoop(ctx context.Context) {
 // edge does not long-poll when there is no link code to hear.
 func (s *Service) PollPendingLinkCode(ctx context.Context) error {
 	pending, err := s.st.HasPendingTelegramLinkCode(ctx, s.now())
+	if err != nil || !pending {
+		return err
+	}
+	return s.pollAdminLink(ctx)
+}
+
+// PollPendingLinkCodes is the edge tick's whole Telegram poll step: one read says whether an admin's or a person's link code
+// waits, and only a bot with a code waiting is polled, each within its own time budget.
+func (s *Service) PollPendingLinkCodes(ctx context.Context) error {
+	admin, people, err := s.st.PendingTelegramLinkCodes(ctx, s.now())
+	if err != nil || (!admin && !people) {
+		return err
+	}
+	var errs []error
+	for _, step := range []struct {
+		wanted bool
+		poll   func(context.Context) error
+	}{{admin, s.pollAdminLink}, {people, s.pollUserLink}} {
+		if !step.wanted {
+			continue
+		}
+		stepCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		errs = append(errs, step.poll(stepCtx))
+		cancel()
+	}
+	return errors.Join(errs...)
+}
+
+// pollAdminLink is one bounded poll of the owner's bot, under the lease telegram-poll.
+func (s *Service) pollAdminLink(ctx context.Context) error {
+	if err := s.pollAdminLinkTimeout(ctx, s.cfg.PollTimeout); !errors.Is(err, errPollHeld) {
+		return err
+	}
+	return nil
+}
+
+var errPollHeld = errors.New("the poll of the owner's bot is held by another isolate")
+
+// pollAdminLinkTimeout is one poll that waits timeout seconds for updates (0: it only reads what is queued). errPollHeld says that
+// it did not read: another isolate holds the lease.
+func (s *Service) pollAdminLinkTimeout(ctx context.Context, timeout int) error {
+	holder := store.NewID("lease_")
+	taken, err := s.st.TakeLease(ctx, "telegram-poll", holder, 45*time.Second, s.now())
 	if err != nil {
 		return err
 	}
-	if !pending {
-		return nil
-	}
-	holder := store.NewID("lease_")
-	taken, err := s.st.TakeLease(ctx, "telegram-poll", holder, 45*time.Second, s.now())
-	if err != nil || !taken {
-		return err
+	if !taken {
+		return errPollHeld
 	}
 	defer func() {
 		if err := s.st.ReleaseLease(ctx, "telegram-poll", holder); err != nil && ctx.Err() == nil {
@@ -368,7 +445,7 @@ func (s *Service) PollPendingLinkCode(ctx context.Context) error {
 	pctx, cancel := context.WithTimeout(ctx, time.Duration(s.cfg.PollTimeout+15)*time.Second)
 	s.pollStop = cancel
 	s.mu.Unlock()
-	updates, err := s.api.getUpdates(pctx, tok, offset, s.cfg.PollTimeout)
+	updates, err := s.api.getUpdates(pctx, tok, offset, timeout)
 	pollErr := pctx.Err()
 	cancel()
 	s.mu.Lock()
@@ -397,14 +474,15 @@ func (s *Service) PollPendingLinkCode(ctx context.Context) error {
 		return err
 	}
 	s.setBotErr("")
+	var updateErr error
 	for _, update := range updates {
-		offset = max(offset, update.UpdateID+1)
-		if update.Message != nil {
-			s.handleMessage(ctx, tok, *update.Message)
+		if updateErr = s.handleUpdate(ctx, tok, update); updateErr != nil {
+			break
 		}
+		offset = max(offset, update.UpdateID+1)
 	}
 	if len(updates) > 0 {
-		return s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)})
+		return errors.Join(updateErr, s.st.SetSettings(ctx, map[string]string{offsetKey: strconv.FormatInt(offset, 10)}))
 	}
 	return nil
 }
@@ -412,6 +490,22 @@ func (s *Service) PollPendingLinkCode(ctx context.Context) error {
 // resetOffset forgets the position in the updates of the old bot.
 func (s *Service) resetOffset(ctx context.Context) {
 	_ = s.st.SetSettings(ctx, map[string]string{offsetKey: "0"})
+}
+
+// handleUpdate hears one update of the owner's bot: a message (a link code, or an owner's reply to a draft's card) or the press of a button of a draft's card.
+func (s *Service) handleUpdate(ctx context.Context, tok vault.Redacted, u tgUpdate) error {
+	if m := u.Message; m != nil {
+		if m.ReplyTo != nil { // an owner's reply to the card of a draft is theirs; any other message goes on as it did
+			if heard, err := s.handleDraftReply(ctx, tok, *m); heard || err != nil {
+				return err
+			}
+		}
+		s.handleMessage(ctx, tok, *m)
+	}
+	if u.CallbackQuery != nil {
+		return s.handleCallback(ctx, tok, *u.CallbackQuery)
+	}
+	return nil
 }
 
 // handleMessage answers a private chat that sends a valid link code (and a linked chat that says /start); every other chat
@@ -659,6 +753,36 @@ func (s *Service) BackupOK() {
 func (s *Service) PlanWaiting(tool, tokenName string) {
 	adminURL := s.cfg.AdminURL
 	s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return planWaitingText(l, tool, tokenName, adminURL) }})
+}
+
+// ProposalWaiting announces a proposal that waits for the owner's decision: the owner only, with a link to the screen where it
+// is decided (never an answer from the chat, so no buttons).
+func (s *Service) ProposalWaiting(n ProposalNews) { s.proposalMessage(n, proposalWaitingText) }
+
+// ProposalApplied announces a change the panel made itself.
+func (s *Service) ProposalApplied(n ProposalNews) { s.proposalMessage(n, proposalAppliedText) }
+
+// ProposalFailed announces a change that did not happen.
+func (s *Service) ProposalFailed(n ProposalNews) { s.proposalMessage(n, proposalFailedText) }
+
+func (s *Service) proposalMessage(n ProposalNews, text func(L, ProposalNews, string, string, string) string) {
+	node := s.nodeName(context.Background(), n.NodeID)
+	profile := s.profileOfInbound(context.Background(), n.SubjectID)
+	adminURL := s.cfg.AdminURL
+	s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return text(l, n, node, profile, adminURL) }})
+}
+
+// profileOfInbound is the name of the profile of an inbound, "" when it is gone or cannot be read in time.
+func (s *Service) profileOfInbound(ctx context.Context, inboundID string) string {
+	if inboundID == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, nodeNameTimeout)
+	defer cancel()
+	if m, err := s.st.InboundBriefs(ctx, []string{inboundID}); err == nil {
+		return m[inboundID].ProfileName
+	}
+	return ""
 }
 
 // FollowUpProblem tells an admin that a follow-up of their assistant found a problem: only that admin's chat, and only when

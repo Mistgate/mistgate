@@ -134,7 +134,11 @@ func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.L
 	if err != nil {
 		return nil, s.internal("list profiles", err)
 	}
-	resp := &adminv1.ListProfilesResponse{}
+	order, err := s.st.ProfileOrder(ctx)
+	if err != nil {
+		return nil, s.internal("read profile order", err)
+	}
+	resp := &adminv1.ListProfilesResponse{SavedProfileOrder: order}
 	for _, p := range ps {
 		ins, err := a.InboundsOfProfile(ctx, p.ID)
 		if err != nil {
@@ -147,6 +151,22 @@ func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.L
 		resp.Profiles = append(resp.Profiles, sum)
 	}
 	return connect.NewResponse(resp), nil
+}
+
+func (s *Service) SetProfileOrder(ctx context.Context, req *connect.Request[adminv1.SetProfileOrderRequest]) (*connect.Response[adminv1.SetProfileOrderResponse], error) {
+	previous, ordered := req.Msg.PreviousProfileIds, req.Msg.ProfileIds
+	switch err := s.st.SetProfileOrder(ctx, previous, ordered); {
+	case errors.Is(err, store.ErrInvalidProfileOrder):
+		return nil, invalid("profile order must contain distinct, nonempty IDs")
+	case errors.Is(err, store.ErrConflict):
+		return nil, connect.NewError(connect.CodeAborted, errors.New("profile order or membership changed"))
+	case err != nil:
+		return nil, s.internal("set profile order", err)
+	}
+	if !slices.Equal(previous, ordered) {
+		s.audit(ctx, actor(ctx), "profile.order", map[string]any{"profile_count": len(ordered)})
+	}
+	return connect.NewResponse(&adminv1.SetProfileOrderResponse{}), nil
 }
 
 func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.GetProfileRequest]) (*connect.Response[adminv1.GetProfileResponse], error) {
@@ -210,7 +230,11 @@ func (s *Service) resolveSettings(proto protocols.Protocol, input string, base j
 			return nil, nil, s.internal("normalize settings", err)
 		}
 	}
-	return merged, proto.Validate(merged), nil
+	errs := proto.Validate(merged)
+	if proto.ID() == protocols.DNSTunnelID && len(errs) == 0 {
+		errs = s.dnsTunnelDomainErrors(merged)
+	}
+	return merged, errs, nil
 }
 
 // sealSettings splits secrets out of merged settings and encrypts them for the profile row.
@@ -451,6 +475,9 @@ func (s *Service) UpdateProfile(ctx context.Context, req *connect.Request[adminv
 			if err != nil {
 				return nil, err
 			}
+			if err := s.hostRefusalOf(ctx, changed.node.ID, changed.node.Name, changed.spec, true); err != nil {
+				return nil, err
+			}
 			portWarnings = append(portWarnings, warnings...)
 			if override {
 				lossyOverrides = append(lossyOverrides, changed)
@@ -616,6 +643,9 @@ func (s *Service) RemoveProfileFromNodes(ctx context.Context, req *connect.Reque
 		if !slices.Contains(m.NodeIds, in.NodeID) {
 			continue
 		}
+		if err := s.hostRefusalOfDelete(ctx, in.NodeID, in.ID); err != nil {
+			return nil, err
+		}
 		inboundOf[in.NodeID] = in.ID
 		links, err := s.st.RelayLinks(ctx, store.RelayFilter{InboundID: in.ID})
 		if err != nil {
@@ -762,6 +792,9 @@ func specHasUDPListen(spec plugin.InboundSpec) bool {
 }
 
 func specUDPListens(spec plugin.InboundSpec) []plugin.Listen {
+	if spec.Protocol == protocols.DNSTunnelID {
+		return nil // no UDP delivery check for the DNS tunnel: port 53 is not the path (the resolvers are), and the zone's check proves the way
+	}
 	var out []plugin.Listen
 	for _, listen := range inboundListens(spec) {
 		if listen.Network == "udp" {
@@ -1308,6 +1341,9 @@ func (s *Service) CreateInbound(ctx context.Context, req *connect.Request[adminv
 			return nil, s.internal("read UDP port checks", err)
 		}
 	}
+	if err := s.hostRefusalOf(ctx, f.Node.ID, f.Node.Name, spec, true); err != nil {
+		return nil, err
+	}
 	warnings, lossyOverride, err := s.admitInbound(ctx, inboundAdmission{node: f.Node, profile: f.Profile.Name, spec: spec, publicPort: f.Inbound.PublicPort, others: others,
 		checks: portChecks[f.Node.ID], moved: true, check: m.ValidateOnly, allowLossy: m.AllowLossyPort})
 	if err != nil {
@@ -1425,6 +1461,9 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 			return nil, s.internal("read UDP port checks", err)
 		}
 	}
+	if err := s.hostRefusalOf(ctx, f.Node.ID, f.Node.Name, spec, in.Enabled); err != nil {
+		return nil, err
+	}
 	wasSite443 := oldEnabled && oldErr == nil && vlessSite443(oldSpec, was.PublicPort)
 	if in.Enabled {
 		adm := inboundAdmission{wasSite443: wasSite443, node: f.Node, profile: f.Profile.Name, spec: spec, publicPort: f.Inbound.PublicPort, others: others, checks: portChecks[f.Node.ID],
@@ -1467,7 +1506,7 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 		}
 		if p, ok := s.reg.Get(f.Profile.Protocol); ok && specChangedByAdmin && protocols.IsPerDevice(p) {
 			// The endpoint port of every issued config of this profile changed.
-			if err := s.st.Access().BumpProfileEpoch(ctx, f.Profile.ID); err != nil {
+			if err := s.st.Access().BumpProfileEpoch(ctx, f.Profile.ID, s.now()); err != nil {
 				return nil, s.internal("mark devices stale", err)
 			}
 		}
@@ -1545,6 +1584,11 @@ func (s *Service) DeleteInbound(ctx context.Context, req *connect.Request[adminv
 	// node keeps it (see CreateInbound); re-sealed here under the pair's AAD, in the delete's own transaction.
 	retain := func(enc []byte, profileID, nodeID string) ([]byte, error) {
 		return s.retainKey(enc, req.Msg.InboundId, profileID, nodeID)
+	}
+	if ierr == nil {
+		if err := s.hostRefusalOfDelete(ctx, in.NodeID, in.ID); err != nil {
+			return nil, err
+		}
 	}
 	relays, err := s.st.RelayLinks(ctx, store.RelayFilter{InboundID: req.Msg.InboundId}) // they go with the server (foreign key)
 	if err != nil {

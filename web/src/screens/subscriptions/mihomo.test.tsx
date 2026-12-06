@@ -680,10 +680,10 @@ describe("the pieces the form says early", () => {
     expect(templateRefusal("invalid subscription settings: mihomo_templates[2].group_ids: the group \"g\" is already in the template \"A\"")).toMatchObject({ index: 2 });
     expect(templateRefusal("invalid subscription settings: mihomo_templates: 300000 bytes of text in all")).toEqual({ text: "mihomo_templates: 300000 bytes of text in all" });
   });
-  it("starts a new template with a group over every server, and Auto only while the panel adds it", () => {
+  it("starts a new template with a group in panel order, and Auto only while the panel adds it", () => {
     expect(starterTemplate(true)).toContain("proxies: [Auto, DIRECT]");
     expect(starterTemplate(false)).toContain("proxies: [DIRECT]");
-    expect(starterTemplate(false)).toContain("include-all-proxies: true");
+    expect(starterTemplate(false)).toMatch(/^    mistgate-ordered-proxies: true$/m);
   });
   it("ships an inert group example that can be enabled for an assigned group", () => {
     const starter = starterTemplate(true);

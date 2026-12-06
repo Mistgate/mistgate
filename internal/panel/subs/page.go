@@ -115,8 +115,11 @@ type pageData struct {
 	DevicesEndpoint string `json:"devices_endpoint"`
 	// LinkDeviceLimit is the mode of the device limit for the apps on the link: "track" (counted, nobody refused), "enforce" or
 	// "strict" (the apps that report no device ID are refused). The page words the shared place and the full limit by it.
-	LinkDeviceLimit string       `json:"link_device_limit"`
-	Amnezia         *pageAmnezia `json:"amnezia"` // null unless the user has the Amnezia app and a usable AWG profile (or keys to remove)
+	LinkDeviceLimit string `json:"link_device_limit"`
+	// TGNotify switches on the block "Notifications in Telegram": null when there is no bot to link to, self-service is off or the page
+	// cannot write (see notify_tg.go).
+	TGNotify *pageTGNotify `json:"tg_notify"`
+	Amnezia  *pageAmnezia  `json:"amnezia"` // null unless the user has the Amnezia app and a usable AWG profile (or keys to remove)
 	// Servers are the person's servers, one per node; DNS and DNSPresets are the choice of DNS for each of them.
 	Servers    []pageNode      `json:"servers"`
 	DNS        pageDNS         `json:"dns"`
@@ -287,6 +290,9 @@ func buildPageData(v access.SubView, link, title, lang string, set *adminv1.Subs
 	}
 	if opt.GetShowQr() {
 		d.QR = pageQROf(link)
+	}
+	if v.NotifyBot != "" && subsettings.SelfService(set) && !preview && link != "" {
+		d.TGNotify = &pageTGNotify{Endpoint: link + "/telegram"}
 	}
 	d.Amnezia = amneziaData(v, link, subsettings.SelfService(set), subsettings.RUDirect(set), preview, now)
 	if v.AppTelegram {

@@ -111,6 +111,7 @@ func (a *Agent) collectLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+		a.retrySubHost()
 		end := a.now()
 		a.push(&pb.ConnectRequest{Message: &pb.ConnectRequest_Stats{Stats: a.buildBatch(ctx, last, end)}})
 		last = end
@@ -126,7 +127,8 @@ func (a *Agent) buildBatch(ctx context.Context, start, end time.Time) *pb.StatsB
 	if a.nets != nil {
 		networksSHA = a.nets.LoadedSHA()
 	}
-	b := &pb.StatsBatch{IntervalStartUnix: start.Unix(), IntervalEndUnix: end.Unix(), NetworksDbSha256: networksSHA, Bridges: a.bridgeResults(), SharedPorts: a.sharedPortStats()}
+	b := &pb.StatsBatch{IntervalStartUnix: start.Unix(), IntervalEndUnix: end.Unix(), NetworksDbSha256: networksSHA, Bridges: a.bridgeResults(), SharedPorts: a.sharedPortStats(), SubHost: a.subHostStatus()}
+	b.SubHostMoveReceipt = a.subHostAccess().GetMoveReceipt()
 	off := time.Duration(a.offset.Load()) * time.Second
 	var links []plugin.LinkStat
 	for _, p := range a.protocols {
@@ -152,6 +154,7 @@ func (a *Agent) buildBatch(ctx context.Context, start, end time.Time) *pb.StatsB
 				ih.StartedAtUnix = h.Since.Add(off).Unix()
 			}
 			ih.CertPinSha256 = h.CertPinSHA256
+			ih.ServerPublicKey = h.ServerPublicKey
 			if !h.CertNotAfter.IsZero() {
 				ih.CertNotAfterUnix = h.CertNotAfter.Unix()
 			}

@@ -12,8 +12,8 @@ import (
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
-// ensureBridgeEndpoint picks a listener that does not overlap an inbound, hop range, or relay on the entry. The path is stable
-// for the life of the node because an exit may be dialing it while another relay is added.
+// ensureBridgeEndpoint picks a listener that does not overlap an inbound, hop range, relay or subscription host on the entry.
+// The path is stable for the life of the node because an exit may be dialing it while another relay is added.
 func (s *Service) ensureBridgeEndpoint(ctx context.Context, entryID string, extra *plugin.Listen) (store.NodeRow, error) {
 	n, err := s.st.Node(ctx, entryID)
 	if err != nil {
@@ -38,18 +38,20 @@ func (s *Service) ensureBridgeEndpoint(ctx context.Context, entryID string, extr
 		base = append(base, nodeListen{profile: "relay being created", protocol: relayProtocol, enabled: true, l: *extra})
 	}
 
+	reserved443 := s.hostReservesRelayPort(entryID, "tcp", plugin.SubHostPort)
+	portFree := func(p uint16) bool {
+		return relayPortOK(uint32(p)) && (!reserved443 || p != plugin.SubHostPort) &&
+			clashOf(plugin.Listen{Network: "tcp", Port: p}, base) == nil
+	}
+
 	port := uint16(0)
 	if owns443 {
 		port = 0
-	} else if n.BridgePort == 443 && clashOf(plugin.Listen{Network: "tcp", Port: 443}, base) == nil {
-		port = 443
-	} else if n.BridgePort >= 1024 && clashOf(plugin.Listen{Network: "tcp", Port: n.BridgePort}, base) == nil {
+	} else if portFree(n.BridgePort) {
 		port = n.BridgePort
-	} else if clashOf(plugin.Listen{Network: "tcp", Port: 443}, base) == nil {
-		port = 443
-	} else if free := freePorts(relayProtocol, 1, func(p uint16) bool {
-		return relayPortOK(uint32(p)) && clashOf(plugin.Listen{Network: "tcp", Port: p}, base) == nil
-	}); len(free) > 0 {
+	} else if portFree(plugin.SubHostPort) {
+		port = plugin.SubHostPort
+	} else if free := freePorts(relayProtocol, 1, portFree); len(free) > 0 {
 		port = free[0]
 	} else {
 		return store.NodeRow{}, coded(connect.CodeFailedPrecondition, "no_clean_port")

@@ -64,7 +64,7 @@ func probeFixture(t *testing.T, mutate ...func(*Config)) *fixture {
 	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return f.now }
 	cfg := Config{
 		Store: st, Now: clock, Limiter: securitylimit.NewMemory(clock, 256),
-		PublicURL: "https://panel.example.test", ProbePrefix: "/aaaaaaaaaaaaaaaaaaaaaaaa/",
+		PublicURL: func() string { return "https://panel.example.test" }, ProbePrefix: "/aaaaaaaaaaaaaaaaaaaaaaaa/",
 		Country: func(context.Context) string { return "test" },
 		ASN: func(ip netip.Addr) uint32 {
 			if ip.String() == otherIP {

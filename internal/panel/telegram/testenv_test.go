@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -22,8 +23,18 @@ import (
 const testToken = "123456789:AAFakeFakeFakeFakeFakeFakeFakeFake_x"
 
 type sentMsg struct {
-	Chat int64
-	Text string
+	Chat    int64
+	Text    string
+	Silent  bool     // disable_notification
+	ID      int64    // the message_id the fake answered with
+	Buttons []string // callback_data of the inline buttons
+}
+
+// editedMsg is an editMessageText the fake took.
+type editedMsg struct {
+	Chat, ID int64
+	Text     string
+	Buttons  int // buttons left on the message
 }
 
 // fakeTG is a stand-in for api.telegram.org: it records what the panel sends and serves the updates a test queues.
@@ -44,6 +55,15 @@ type fakeTG struct {
 	botID            int64
 	webhooks         int
 	badToken         bool // every call answers 401
+	msgSeq           int64
+	edits            []editedMsg
+	answers          []string // the text of every answerCallbackQuery
+	allowed          []string // allowed_updates of the last getUpdates
+	editPlan         []planned
+	order            []string    // every method called, in order
+	pressDate        int64       // the date of the message a press says it was made on
+	afterSend        func(n int) // called after the n-th message was taken, before Telegram answers
+	timeouts         []int       // the timeout of every getUpdates
 }
 
 type planned struct {
@@ -84,6 +104,7 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	f.calls[method]++
+	f.order = append(f.order, method)
 	bad := f.badToken || tok != testToken
 	f.mu.Unlock()
 	if bad {
@@ -100,9 +121,15 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 		f.reply(w, 200, map[string]any{"ok": true, "result": true})
 	case "sendMessage":
 		var m struct {
-			ChatID    int64  `json:"chat_id"`
-			Text      string `json:"text"`
-			ParseMode string `json:"parse_mode"`
+			ChatID      int64  `json:"chat_id"`
+			Text        string `json:"text"`
+			ParseMode   string `json:"parse_mode"`
+			Silent      bool   `json:"disable_notification"`
+			ReplyMarkup struct {
+				Keyboard [][]struct {
+					Data string `json:"callback_data"`
+				} `json:"inline_keyboard"`
+			} `json:"reply_markup"`
 		}
 		_ = json.Unmarshal(raw, &m)
 		f.mu.Lock()
@@ -129,16 +156,69 @@ func (f *fakeTG) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.mu.Lock()
-		f.sent = append(f.sent, sentMsg{m.ChatID, m.Text})
+		f.msgSeq++
+		id := 1000 + f.msgSeq
+		var buttons []string
+		for _, row := range m.ReplyMarkup.Keyboard {
+			for _, b := range row {
+				buttons = append(buttons, b.Data)
+			}
+		}
+		f.sent = append(f.sent, sentMsg{Chat: m.ChatID, Text: m.Text, Silent: m.Silent, ID: id, Buttons: buttons})
+		after, n := f.afterSend, len(f.sent)
 		f.mu.Unlock()
-		f.reply(w, 200, map[string]any{"ok": true, "result": map[string]any{"message_id": 1}})
+		if after != nil {
+			after(n)
+		}
+		f.reply(w, 200, map[string]any{"ok": true, "result": map[string]any{"message_id": id}})
+	case "editMessageText":
+		var m struct {
+			ChatID      int64  `json:"chat_id"`
+			MessageID   int64  `json:"message_id"`
+			Text        string `json:"text"`
+			ReplyMarkup struct {
+				Keyboard [][]struct{} `json:"inline_keyboard"`
+			} `json:"reply_markup"`
+		}
+		_ = json.Unmarshal(raw, &m)
+		f.mu.Lock()
+		var plan *planned
+		if len(f.editPlan) > 0 {
+			plan, f.editPlan = &f.editPlan[0], f.editPlan[1:]
+		}
+		if plan == nil || plan.status == 0 || plan.status == 200 {
+			left := 0
+			for _, row := range m.ReplyMarkup.Keyboard {
+				left += len(row)
+			}
+			f.edits = append(f.edits, editedMsg{Chat: m.ChatID, ID: m.MessageID, Text: m.Text, Buttons: left})
+		}
+		f.mu.Unlock()
+		if plan != nil && plan.status != 0 && plan.status != 200 {
+			f.fail(w, *plan)
+			return
+		}
+		f.reply(w, 200, map[string]any{"ok": true, "result": map[string]any{"message_id": m.MessageID}})
+	case "answerCallbackQuery":
+		var m struct {
+			Text string `json:"text"`
+		}
+		_ = json.Unmarshal(raw, &m)
+		f.mu.Lock()
+		f.answers = append(f.answers, m.Text)
+		f.mu.Unlock()
+		f.reply(w, 200, map[string]any{"ok": true, "result": true})
 	case "getUpdates":
 		var p struct {
-			Offset int64 `json:"offset"`
+			Offset  int64    `json:"offset"`
+			Timeout int      `json:"timeout"`
+			Allowed []string `json:"allowed_updates"`
 		}
 		_ = json.Unmarshal(raw, &p)
 		f.mu.Lock()
 		f.offsets = append(f.offsets, p.Offset)
+		f.timeouts = append(f.timeouts, p.Timeout)
+		f.allowed = p.Allowed
 		var plan *planned
 		if len(f.pollPlan) > 0 {
 			plan, f.pollPlan = &f.pollPlan[0], f.pollPlan[1:]
@@ -173,6 +253,33 @@ func (f *fakeTG) say(chat int64, text string) {
 	defer f.mu.Unlock()
 	f.nextID++
 	f.updates = append(f.updates, tgUpdate{UpdateID: f.nextID, Message: &tgMessage{Chat: tgChat{ID: chat, Type: "private"}, Text: text}})
+}
+
+// press queues the press of a button: by whom, on which message of which chat, with what data.
+func (f *fakeTG) press(from, chat, msgID int64, data string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	f.updates = append(f.updates, tgUpdate{UpdateID: f.nextID, CallbackQuery: &tgCallback{ID: fmt.Sprintf("cq%d", f.nextID), From: tgFrom{ID: from}, Data: data,
+		Message: &tgMessage{MessageID: msgID, Date: f.pressDate, Chat: tgChat{ID: chat, Type: "private"}}}})
+}
+
+// firstCall is the place of the first call of a method in the order of all calls, -1 when there was none.
+func (f *fakeTG) firstCall(method string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, m := range f.order {
+		if m == method {
+			return i
+		}
+	}
+	return -1
+}
+
+func (f *fakeTG) allowedUpdates() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.allowed...)
 }
 
 func (f *fakeTG) sentTo(chat int64) []string {

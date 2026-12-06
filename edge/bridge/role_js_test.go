@@ -2,11 +2,25 @@
 
 package bridge
 
-import "github.com/mistgate/mistgate/internal/panel/app"
+import (
+	"context"
+	"github.com/mistgate/mistgate/internal/panel/app"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
+	"time"
+)
 
-// The tests run the role with every operation, as cmd/mistgate-edge does: the whole panel, creating the instance, with the SSH
-// client of the Provisioner. (Run sets the role in a real wasm; a test has no Run.)
+var testTicks []func(*app.Panel, context.Context, time.Time) error
+
+// The tests run the role with every operation, as cmd/mistgate-edge does: the whole panel (with the ProposalService plugged in,
+// as that command does), creating the instance, with the SSH client of the Provisioner. (Run sets the role in a real wasm; a
+// test has no Run.)
 func init() {
-	active = Role{Name: "all", Build: app.Build, Auth: true, CreatesInstance: true}
+	active = Role{Name: "all", Build: func(c app.Config) (*app.Panel, error) {
+		c.ProposalAPI = proposalrpc.Handler
+		c.UserNotifyAPI = usernotifyrpc.Handler
+		return app.Build(c)
+	}, Auth: true, CreatesInstance: true}
+	testTicks = []func(*app.Panel, context.Context, time.Time) error{(*app.Panel).EdgeTick, (*app.Panel).PeopleTick}
 	provisioner = sshProvisioner
 }

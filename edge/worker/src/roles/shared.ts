@@ -15,7 +15,7 @@ export function publicRole(runtime: Runtime) {
 
 /** `<name>-admin`: every request to the panel. The admin surface, the sign-in and the first-run setup are in its wasm. */
 export function adminRole(runtime: Runtime) {
-  return { fetch: fetchWith(runtime.getPanel) } satisfies ExportedHandler<AdminEnv>;
+  return { fetch: fetchWith(runtime.getPanel), scheduled: scheduledWith(runtime.getPanel) } satisfies ExportedHandler<AdminEnv>;
 }
 
 /**

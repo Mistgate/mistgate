@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,9 +19,14 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
+	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
 
@@ -60,6 +66,8 @@ func roleConfig(t *testing.T, remote *edgeTickRemote) Config {
 		DataDir: t.TempDir(), MasterKey: key, Remote: remote,
 		AfterResponse: func(work func()) { work() },
 		SSHClient:     nodeprovision.NewClient(),
+		ProposalAPI:   proposalrpc.Handler,
+		UserNotifyAPI: usernotifyrpc.Handler,
 	}
 }
 
@@ -140,6 +148,28 @@ func TestEdgeRolesCoverBuild(t *testing.T) {
 	}
 	if got, want := union(pages, r.admin, r.provision), union(pages, r.whole); !slices.Equal(got, want) {
 		t.Errorf("admin pages of the admin and the Provisioner = %v, Build = %v", got, want)
+	}
+	// The ProposalService is plugged in through Config.ProposalAPI: the roles that serve the admin API have it, the others never.
+	for name, p := range map[string]*Panel{"Build": r.whole, "admin": r.admin} {
+		if !slices.Contains(p.Surface.AdminAPI, "/mistgate.proposal.v1.ProposalService/") {
+			t.Errorf("%s does not serve the ProposalService: %v", name, p.Surface.AdminAPI)
+		}
+	}
+	for name, p := range roles {
+		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.proposal.v1.ProposalService/") {
+			t.Errorf("role %s serves the ProposalService", name)
+		}
+	}
+	// The UserNotifyService is plugged in the same way (Config.UserNotifyAPI).
+	for name, p := range map[string]*Panel{"Build": r.whole, "admin": r.admin} {
+		if !slices.Contains(p.Surface.AdminAPI, "/mistgate.usernotify.v1.UserNotifyService/") {
+			t.Errorf("%s does not serve the UserNotifyService: %v", name, p.Surface.AdminAPI)
+		}
+	}
+	for name, p := range roles {
+		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.usernotify.v1.UserNotifyService/") {
+			t.Errorf("role %s serves the UserNotifyService", name)
+		}
 	}
 	if got := union(api, r.provision); len(got) != 1 || got[0] != "/mistgate.admin.v1.ProvisioningService/" {
 		t.Errorf("the Provisioner serves %v, want the ProvisioningService alone", got)
@@ -245,6 +275,131 @@ func TestEdgeSubscriptionIsServedByThePublicRoleAlone(t *testing.T) {
 	for name, p := range map[string]*Panel{"admin": r.admin, "link": r.link, "provision": r.provision} {
 		if c, _ := get(p); c != http.StatusNotFound {
 			t.Errorf("%s role answers the person's link with %d", name, c)
+		}
+	}
+}
+
+// Build and BuildAdmin refuse a Config without the ProposalService (Config.ProposalAPI) or the UserNotifyService
+// (Config.UserNotifyAPI), so that no role can be built that lacks one; the roles that serve no admin API do not need it.
+func TestAdminAPIsAreRequired(t *testing.T) {
+	c := roleConfig(t, &edgeTickRemote{})
+	c.ProposalAPI = nil
+	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
+		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "ProposalAPI") {
+			t.Errorf("%s without ProposalAPI: %v", name, err)
+		}
+	}
+	for name, build := range map[string]func(Config) (*Panel, error){"BuildJobs": BuildJobs, "BuildLink": BuildLink, "BuildProvision": BuildProvision} {
+		if _, err := build(c); err != nil {
+			t.Errorf("%s needs no ProposalAPI: %v", name, err)
+		}
+	}
+	c = roleConfig(t, &edgeTickRemote{})
+	c.UserNotifyAPI = nil
+	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
+		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "UserNotifyAPI") {
+			t.Errorf("%s without UserNotifyAPI: %v", name, err)
+		}
+	}
+	c = roleConfig(t, &edgeTickRemote{})
+	public := c
+	public.Auth = nil
+	if _, err := BuildPublic(public); err != nil {
+		t.Errorf("BuildPublic needs no ProposalAPI: %v", err)
+	}
+}
+
+func TestVPSEnrollmentWhileReturningFromSubscriptionHost(t *testing.T) {
+	const home = "https://home.example.com:8443"
+	for _, tc := range []struct{ name, override, leaving, finished string }{
+		{"return link", "", "--link-url wss://home.example.com:8443" + roleLinkPrefix, "--panel home.example.com:8443 --sni agent.example.com"},
+		{"direct override", "agent-entry.example.com:9443", "--panel agent-entry.example.com:9443 --sni agent.example.com",
+			"--panel agent-entry.example.com:9443 --sni agent.example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			c := roleConfig(t, &edgeTickRemote{})
+			c.Remote, c.PanelAddr = nil, tc.override
+			c.Instance.PublicURL, c.Instance.AdminPrefix, c.Instance.AdminListen = "", "/", "127.0.0.1:8081"
+			// A home panel restarts mid-return with no original public address.
+			if err := c.Store.SetSettings(ctx, map[string]string{
+				"sub_host_state": "leaving", "sub_host_domain": "subscriptions.example.com",
+				"sub_host_node": "nod_host", "sub_host_path": "host-bridge-path", "sub_host_ready_at": "1790812800",
+				"sub_host_public_url": home,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			const session = "test-return-enrollment-owner-session"
+			now := time.Now()
+			if _, err := c.Store.W.ExecContext(ctx, `INSERT INTO admin (id, display_name, role, user_handle, created_at)
+				VALUES ('adm_return', 'owner', 'owner', x'0102030405', ?)`, now.Unix()); err != nil {
+				t.Fatal(err)
+			}
+			hash := sha256.Sum256([]byte(session))
+			if err := c.Store.CreateSession(ctx, store.Session{TokenHash: hash[:], AdminID: "adm_return",
+				CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+				t.Fatal(err)
+			}
+			p, err := Build(c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewServer(p.Server.AdminListener())
+			t.Cleanup(srv.Close)
+			nodes := adminv1connect.NewNodeServiceClient(srv.Client(), srv.URL+"/api")
+			ssh := adminv1connect.NewProvisioningServiceClient(srv.Client(), srv.URL+"/api")
+			host := subhostv1connect.NewSubscriptionHostServiceClient(srv.Client(), srv.URL+"/api")
+			signIn := func(h http.Header) { h.Set("Cookie", auth.CookieName+"="+session) }
+			assertEnroll := func(stage, want string) {
+				t.Helper()
+				manual := connect.NewRequest(&adminv1.CreateEnrollmentRequest{Name: "manual-" + stage, Address: "node.example.com"})
+				signIn(manual.Header())
+				resp, err := nodes.CreateEnrollment(ctx, manual)
+				if err != nil {
+					t.Fatalf("%s manual enrolment: %v", stage, err)
+				}
+				cmd := strings.TrimPrefix(resp.Msg.InstallCommand, "chmod +x /root/mistgate-node && /root/mistgate-node enroll ")
+				if !strings.HasPrefix(cmd, want+" --ca-sha256 ") {
+					t.Fatalf("%s manual transport = %q, want %q", stage, strings.SplitN(cmd, " --ca-sha256 ", 2)[0], want)
+				}
+				install := connect.NewRequest(&adminv1.StartNodeProvisionRequest{
+					Name: "ssh-" + stage, Address: "ssh-node.example.com", ConfirmInstall: true,
+					SshHost: "ssh-node.example.com", SshPort: 22, SshUsername: "root", Password: "test-ssh-password",
+					Fingerprint: "SHA256:" + strings.Repeat("A", 43),
+				})
+				signIn(install.Header())
+				if _, err := ssh.StartNodeProvision(ctx, install); err != nil {
+					t.Fatalf("%s SSH enrolment did not queue: %v", stage, err)
+				}
+			}
+			assertEnroll("leaving", tc.leaving)
+			finish := connect.NewRequest(&subhostv1.FinishSubscriptionHostChangeRequest{})
+			signIn(finish.Header())
+			if _, err := host.FinishSubscriptionHostChange(ctx, finish); err != nil {
+				t.Fatal(err)
+			}
+			assertEnroll("finished", tc.finished)
+		})
+	}
+}
+
+// The relay_leg automaton is code of the roles that run the evaluator: the whole panel and the jobs Worker. The admin, the link, the
+// public and the provisioning Workers never evaluate and must not link it.
+func TestRelayLegAutomatonIsOnlyInTheRolesThatEvaluate(t *testing.T) {
+	r, _ := buildEdgeRoles(t)
+	for name, tc := range map[string]struct {
+		p    *Panel
+		want bool
+	}{"Build": {r.whole, true}, "BuildJobs": {r.jobs, true}, "BuildAdmin": {r.admin, false}, "BuildLink": {r.link, false},
+		"BuildPublic": {r.public, false}, "BuildProvision": {r.provision, false}} {
+		if tc.p.Health == nil {
+			if tc.want {
+				t.Errorf("%s has no health service", name)
+			}
+			continue
+		}
+		if got := tc.p.Health.RelayLegProposals(); got != tc.want {
+			t.Errorf("%s: relay leg automaton on = %v, want %v", name, got, tc.want)
 		}
 	}
 }

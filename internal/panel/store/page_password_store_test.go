@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 )
 
 // The state of a person's page password (a generation and "removed") on a store: one statement for each change, the one-row read that
@@ -73,7 +74,7 @@ func pagePasswordStoreProof(t *testing.T, open func(*testing.T) *Store) {
 
 	// a new link starts the generation again and leaves "removed" as it was
 	do(PagePassRemove, true, PageState{Gen: 5, Open: true})
-	if err := w.a.SetSubToken(ctx, alice.ID, []byte("tok-alice-2"), []byte("sealed2")); err != nil {
+	if err := w.a.SetSubToken(ctx, alice.ID, []byte("tok-alice-2"), []byte("sealed2"), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	hash = []byte("tok-alice-2")

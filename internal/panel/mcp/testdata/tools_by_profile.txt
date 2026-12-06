@@ -1,6 +1,7 @@
 [readonly]
 access_report
 alerts_list
+automation_get
 block_diagnosis
 capacity_report
 checks_results
@@ -10,6 +11,7 @@ decoy_site_get
 decoy_sites_list
 dns_preset_get
 dns_presets_list
+dnstunnel_records
 events_search
 fleet_connections
 fleet_digest
@@ -33,6 +35,7 @@ path_loss_matrix
 path_speed_results
 profile_get
 profiles_list
+proposals_list
 protocols_list
 reachability_history
 relay_candidates
@@ -46,6 +49,8 @@ user_connection
 user_devices
 user_diagnose
 user_get
+user_notify_log
+user_notify_settings_get
 user_traffic
 users_search
 warp_status
@@ -56,6 +61,7 @@ alert_close_plan
 alert_mute_apply
 alert_mute_plan
 alerts_list
+automation_get
 block_diagnosis
 capacity_report
 checks_results
@@ -73,6 +79,7 @@ dns_preset_get
 dns_presets_list
 dns_settings_set_apply
 dns_settings_set_plan
+dnstunnel_records
 events_search
 fleet_connections
 fleet_digest
@@ -109,6 +116,7 @@ path_probe
 path_speed_results
 profile_get
 profiles_list
+proposals_list
 protocols_list
 reachability_history
 relay_candidates
@@ -138,6 +146,8 @@ task_runs
 tasks_list
 timeline
 updates_status
+user_broadcast_apply
+user_broadcast_plan
 user_connection
 user_create_apply
 user_create_plan
@@ -148,6 +158,10 @@ user_disable_plan
 user_enable_apply
 user_enable_plan
 user_get
+user_notify_log
+user_notify_settings_get
+user_notify_settings_set_apply
+user_notify_settings_set_plan
 user_reset_traffic_apply
 user_reset_traffic_plan
 user_traffic
@@ -163,6 +177,7 @@ alert_mute_apply
 alert_mute_plan
 alerts_list
 audit_search
+automation_get
 backup_status
 block_diagnosis
 capacity_report
@@ -199,6 +214,7 @@ dns_preset_update_plan
 dns_presets_list
 dns_settings_set_apply
 dns_settings_set_plan
+dnstunnel_records
 events_search
 fleet_connections
 fleet_digest
@@ -285,6 +301,7 @@ profile_get
 profile_update_apply
 profile_update_plan
 profiles_list
+proposals_list
 protocols_list
 reachability_history
 relay_apply
@@ -307,6 +324,15 @@ subscription_app_remove_apply
 subscription_app_remove_plan
 subscription_app_upsert_apply
 subscription_app_upsert_plan
+subscription_host_caa_waive_apply
+subscription_host_caa_waive_plan
+subscription_host_disable_apply
+subscription_host_disable_plan
+subscription_host_get
+subscription_host_move_apply
+subscription_host_move_plan
+subscription_host_set_apply
+subscription_host_set_plan
 subscription_link_limits_set_apply
 subscription_link_limits_set_plan
 subscription_mihomo_template_get
@@ -338,6 +364,8 @@ update_download_timeout_plan
 update_timezone_apply
 update_timezone_plan
 updates_status
+user_broadcast_apply
+user_broadcast_plan
 user_connection
 user_create_apply
 user_create_plan
@@ -348,6 +376,10 @@ user_disable_plan
 user_enable_apply
 user_enable_plan
 user_get
+user_notify_log
+user_notify_settings_get
+user_notify_settings_set_apply
+user_notify_settings_set_plan
 user_reset_traffic_apply
 user_reset_traffic_plan
 user_traffic

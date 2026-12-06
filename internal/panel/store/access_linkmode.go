@@ -89,7 +89,7 @@ func (d SubscriptionData) IdleCount() int {
 	return n
 }
 
-// BlockDevice revokes a live link device that reported a HWID, like RevokeDevice, and marks it blocked: the hash is not born
+// BlockDevice revokes a live link device that reported a HWID, like RevokeDeviceByOwner (the notice included), and marks it blocked: the hash is not born
 // again (ErrAccessBlocked from EnsureLinkDevice) until UnblockDevice. It returns the device's user. ErrNotFound when there is
 // no live device, ErrCannotBlock for the shared device and for a key.
 func (a Access) BlockDevice(ctx context.Context, id string, now time.Time) (string, error) {
@@ -105,9 +105,13 @@ func (a Access) BlockDevice(ctx context.Context, id string, now time.Time) (stri
 	if kind != DeviceKindLink || shared {
 		return "", ErrCannotBlock
 	}
+	notice, err := a.s.ownerDeviceNotice(ctx, id, now) // only the owner blocks a device
+	if err != nil {
+		return "", err
+	}
 	return a.revokeDevice(ctx, id, now,
 		`EXISTS (SELECT 1 FROM device WHERE id = ? AND revoked_at IS NULL AND kind = 'link' AND NOT (hwid_hash IS NULL))`,
-		Stmt{Query: `UPDATE device SET blocked_at = ? WHERE id = ?`, Args: []any{unix(now), id}})
+		append([]Stmt{{Query: `UPDATE device SET blocked_at = ? WHERE id = ?`, Args: []any{unix(now), id}}}, notice...)...)
 }
 
 // UnblockDevice lets the hash of a blocked device register again and returns its user; ErrNotFound when the device is not

@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/clientprobe"
 	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/instance"
+	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
@@ -142,7 +145,7 @@ func (h *handler) crossOrigin(r *http.Request) bool {
 		unsafe.Method = http.MethodPost
 		r = unsafe
 	}
-	return h.cop.Check(r) != nil
+	return h.checkOrigin(r) != nil
 }
 
 func (h *handler) serveClientLeave(w http.ResponseWriter, r *http.Request, dev store.AccessDevice, keyHash []byte, client string, locked bool) {
@@ -163,7 +166,8 @@ func (h *handler) serveClientSync(w http.ResponseWriter, r *http.Request, dev st
 	ctx := r.Context()
 	set := h.settings(ctx)
 	hint := access.DeviceHint{OSVersion: firstHeader(r, "X-Ver-Os"), Agent: r.UserAgent()}
-	view, err := h.client.ClientSubscription(ctx, dev, hint, clientCapabilities(r))
+	caps := clientCapabilities(r)
+	view, err := h.client.ClientSubscription(ctx, dev, hint, caps)
 	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrAccessExists) || errors.Is(err, access.ErrUnknownToken) {
 		// Something the snapshot of the request counted on is gone: the device, its key, its link, a profile, the person.
 		h.staleKey(w, r, "sync", keyHash, client, locked, err)
@@ -174,6 +178,13 @@ func (h *handler) serveClientSync(w http.ResponseWriter, r *http.Request, dev st
 		return
 	}
 	in := clientSyncInput{DeviceID: dev.ID, View: view, Brand: h.brand(ctx), Settings: set, ProbeOn: h.probeOn(ctx)}
+	if n := access.ParseClientNotify(caps); h.cfg.ClientEvents != nil && (n.Events || n.Notify != "") {
+		events, err := h.cfg.ClientEvents(ctx, dev, h.cfg.Now(), n)
+		if err != nil { // the rest of the answer is still good: the events come with the next sync
+			h.cfg.Log.Warn("client API events failed", "code", "client_api_events_failed", "err", err)
+		}
+		in.Events = events
+	}
 	if cd := h.cfg.ClientDebug; cd != nil {
 		in.DebugOn = true
 		req, open, err := cd.Open(ctx, dev.ID, h.cfg.Now())
@@ -362,6 +373,24 @@ type clientSyncDNS struct {
 	IPv4Only    bool                 `json:"ipv4_only"`
 }
 
+// clientSyncDNSTunnel: ttl is how long the app may keep the list without asking (seconds). A resolver is "system" (the DNS servers
+// of the physical interface, which the app reads itself) or an IPv4 address with the port and "proto": "udp", the only transport.
+type clientSyncDNSTunnel struct {
+	TTL       int                       `json:"ttl"`
+	Resolvers []clientDNSTunnelResolver `json:"resolvers"`
+}
+
+type clientDNSTunnelResolver struct {
+	Addr  string `json:"addr"`
+	Proto string `json:"proto,omitempty"`
+}
+
+// dnsTunnelResolverTTL is the ttl of clientSyncDNSTunnel: a day, as the plan has it (the list changes when the owner edits a profile).
+const dnsTunnelResolverTTL = 86400
+
+// purposeWhitelist is clientSyncPath.Purpose of the DNS tunnel.
+const purposeWhitelist = "whitelist"
+
 type clientDNSEndpoint struct {
 	Transport string   `json:"transport"`
 	Address   string   `json:"address"`
@@ -379,11 +408,14 @@ type clientDNSSplitRule struct {
 // country of the entry node of a relay path and is there only on one that has it. "ipv6" says the path goes to the server's IPv6
 // address, nothing about the egress. "ipv6_egress" is that, and is always there: true only when the panel knows the exit hands the
 // client IPv6 (access.ipv6Egress), so false also where it is not known. For a relay it is the exit's, not the relay's. An AmneziaWG path
-// with false has no address_v6.
+// with false has no address_v6. Purpose is there only on a path that is not for ordinary use: "whitelist" is the DNS tunnel, slow, for
+// a network where only DNS gets out; the app keeps it out of its automatic choice and shows it apart. An app that does not know
+// the value reads the path as an ordinary one, but it announces dnstunnel=1 before the panel sends such a path at all.
 type clientSyncPath struct {
 	ID         string          `json:"id"`
 	Protocol   string          `json:"protocol"`
 	Label      string          `json:"label,omitempty"`
+	Purpose    string          `json:"purpose,omitempty"`
 	Via        string          `json:"via"`
 	ViaCountry string          `json:"via_country,omitempty"`
 	IPv6       bool            `json:"ipv6"`
@@ -432,9 +464,15 @@ type clientSyncAnswer struct {
 	ASN        uint32             `json:"asn,omitempty"`
 	DNS        *clientSyncDNS     `json:"dns,omitempty"`
 	Servers    []clientSyncServer `json:"servers"`
+	// DNSTunnel is where the app sends the DNS tunnel's queries: a property of the person's network, not of a node, so it is
+	// not in a path. Present only with a path of the "dnstunnel" protocol.
+	DNSTunnel *clientSyncDNSTunnel `json:"dns_tunnel,omitempty"`
 	// Telegram are the person's Telegram proxy links, as the page of the subscription renders them (the node's IPv6 and relay twins
 	// too). Absent when the person has none: Telegram switched off for them, no MTProto server in their group, or no access.
 	Telegram []clientSyncTelegram `json:"telegram,omitempty"`
+	// Events are the notices for the app, only for a client that announced "events=1" and only when there are some (an old client's
+	// body, and so its ETag, is the same as before): newest first, 20 at most, 7 days; the app tells its own by id.
+	Events []store.UserAppEvent `json:"events,omitempty"`
 
 	// Reason is why an active person gets no servers although they have access: "app_disabled", the Mistgate app is switched off for
 	// them. Absent otherwise.
@@ -451,6 +489,7 @@ type clientSyncInput struct {
 	DebugOn      bool                    // the panel takes the logs of the app (the VPS edition)
 	DebugRequest *clientSyncDebugRequest // the device's open request for them
 	DNS          *dns.Preset             // the preset of the link apps; nil = none (the field is then absent)
+	Events       []store.UserAppEvent    // the notices for the app of a client that asked for them
 }
 
 // buildClientSync makes the body of an answer. A person without access (disabled, expired, over the quota) gets the status, the
@@ -487,8 +526,10 @@ func buildClientSync(in clientSyncInput) clientSyncAnswer {
 			answer.DNS = clientDNSOf(*in.DNS)
 		}
 		answer.Servers = clientServersOf(v.Servers)
+		answer.DNSTunnel = clientDNSTunnelOf(v)
 		answer.Telegram = clientTelegramOf(v)
 	}
+	answer.Events = in.Events
 	return answer
 }
 
@@ -514,6 +555,30 @@ func dnsEndpoints(endpoints []dns.Endpoint) []clientDNSEndpoint {
 		out = append(out, clientDNSEndpoint{Transport: string(endpoint.Kind), Address: endpoint.Address, IPs: endpoint.IPs})
 	}
 	return out
+}
+
+// clientDNSTunnelOf is the resolver list of the DNS tunnel; nil when the person has no DNS tunnel path.
+func clientDNSTunnelOf(v access.SubView) *clientSyncDNSTunnel {
+	if len(v.DNSTunnelResolvers) == 0 || !slices.ContainsFunc(v.Servers, func(s access.SubServer) bool { return s.Protocol == protocols.DNSTunnelID }) {
+		return nil
+	}
+	out := &clientSyncDNSTunnel{TTL: dnsTunnelResolverTTL, Resolvers: make([]clientDNSTunnelResolver, 0, len(v.DNSTunnelResolvers))}
+	for _, r := range v.DNSTunnelResolvers {
+		if r == "system" {
+			out.Resolvers = append(out.Resolvers, clientDNSTunnelResolver{Addr: r})
+			continue
+		}
+		out.Resolvers = append(out.Resolvers, clientDNSTunnelResolver{Addr: net.JoinHostPort(r, "53"), Proto: "udp"})
+	}
+	return out
+}
+
+// pathPurpose is clientSyncPath.Purpose of a protocol: "" for the ordinary ones.
+func pathPurpose(protocol string) string {
+	if protocol == protocols.DNSTunnelID {
+		return purposeWhitelist
+	}
+	return ""
 }
 
 // viaOf is how a path reaches its server, "relay" or "direct" (WARP is the caller's to add: a Telegram link has none), and for a
@@ -572,7 +637,7 @@ func clientServersOf(servers []access.SubServer) []clientSyncServer {
 			via = "warp"
 		}
 		out[idx].Paths = append(out[idx].Paths, clientSyncPath{ID: clientOpaqueID("pth", server.NodeID, server.InboundID, server.ProfileID, server.PathKey),
-			Protocol: server.Protocol, Label: clean(server.Profile), Via: via, ViaCountry: viaCountry, IPv6: server.PathKey == store.PathIPv6, IPv6Egress: server.IPv6Egress, Settings: settings})
+			Protocol: server.Protocol, Label: clean(server.Profile), Purpose: pathPurpose(server.Protocol), Via: via, ViaCountry: viaCountry, IPv6: server.PathKey == store.PathIPv6, IPv6Egress: server.IPv6Egress, Settings: settings})
 	}
 	for i, load := range loads {
 		if load >= 0 {

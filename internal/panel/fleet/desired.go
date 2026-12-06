@@ -36,6 +36,9 @@ func requiredCap(s plugin.InboundSpec) string {
 		}
 		return agentcap.MTProto
 	}
+	if s.Protocol == protocols.DNSTunnelID {
+		return agentcap.DNSTunnel
+	}
 	if s.Protocol == "trusttunnel" {
 		if plugin.TrustTunnelH3(s) {
 			return agentcap.TrustTunnelH3

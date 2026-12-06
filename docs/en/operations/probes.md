@@ -52,7 +52,7 @@ After a reboot of the router Entware and OPKG stay, and the probe starts on its 
 
 ## Update
 
-When **Outdated** shows, press **Update command**. The panel makes the command: the same download and sha256 check as the install command, then `upgrade`, with no token in it. Pick **Keenetic** or **Server**, run it on the device. The secret and the settings stay, and the probe restarts.
+Press **Update command** when **Outdated** shows or when the panel address has changed. Pick **Keenetic** or **Server**, then run the command on the device. It downloads and verifies the script, sets the panel's current address, and restarts the probe. The probe keeps its registration and other settings; no enrollment token is needed.
 
 ## Remove
 
