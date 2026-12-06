@@ -39,7 +39,7 @@ func (f *firewallHost) EnableFirewall(_ context.Context, req hostctl.FirewallReq
 	return f.plan, f.enable
 }
 
-func (f *firewallHost) ConfirmFirewall(context.Context) error {
+func (f *firewallHost) ConfirmFirewall(_ context.Context, _ int64) error {
 	f.note("confirm", hostctl.FirewallRequest{})
 	return f.confirm
 }

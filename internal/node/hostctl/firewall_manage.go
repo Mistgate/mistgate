@@ -24,8 +24,9 @@ type FirewallManager interface {
 	PlanFirewall(ctx context.Context, req FirewallRequest) (FirewallPlan, error)
 	// EnableFirewall arms the rollback, adds the allow rules and closes incoming connections. Any failure undoes it.
 	EnableFirewall(ctx context.Context, req FirewallRequest) (FirewallPlan, error)
-	// ConfirmFirewall stops the rollback of the last enable. ErrFirewallRolledBack when it already ran.
-	ConfirmFirewall(ctx context.Context) error
+	// ConfirmFirewall stops the rollback of the enable whose deadline is armedUntil (0 = whichever waits).
+	// ErrFirewallRolledBack when it already ran, ErrFirewallStale when another enable waits now.
+	ConfirmFirewall(ctx context.Context, armedUntil int64) error
 	// SetFirewallExceptions replaces the owner's exceptions of a managed UFW.
 	SetFirewallExceptions(ctx context.Context, exceptions []FirewallException) error
 	// DisableFirewall puts back the policy and ENABLED UFW had before Mistgate took it over and removes our guard rules.
@@ -87,6 +88,7 @@ var (
 	ErrFirewallRefused    = errors.New("firewall cannot be managed here")
 	ErrFirewallNotManaged = errors.New("firewall is not managed by Mistgate")
 	ErrFirewallRolledBack = errors.New("the firewall rollback already ran")
+	ErrFirewallStale      = errors.New("the confirm is for another enable")
 )
 
 const (

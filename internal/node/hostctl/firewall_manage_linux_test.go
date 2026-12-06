@@ -204,7 +204,10 @@ func TestEnableFirewallArmsTheRollbackFirstThenOpensWhatIsNeededAndCloses(t *tes
 	if !slices.Equal(p.SSH, []uint16{22, 2222}) {
 		t.Errorf("ssh %v", p.SSH)
 	}
-	if err := f.h.ConfirmFirewall(ctx); err != nil || f.timer || f.h.FirewallState().ArmedUntil != 0 {
+	if err := f.h.ConfirmFirewall(ctx, p.ArmedUntil+1); !errors.Is(err, ErrFirewallStale) || !f.timer {
+		t.Fatalf("a confirm for another enable: %v timer=%v", err, f.timer)
+	}
+	if err := f.h.ConfirmFirewall(ctx, p.ArmedUntil); err != nil || f.timer || f.h.FirewallState().ArmedUntil != 0 {
 		t.Fatalf("confirm: %v timer=%v state=%+v", err, f.timer, f.h.FirewallState())
 	}
 }
@@ -258,7 +261,7 @@ func TestConfirmThatMeetsTheFiringTimerReportsTheRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.fireOnStop = true
-	if err := f.h.ConfirmFirewall(ctx); !errors.Is(err, ErrFirewallRolledBack) {
+	if err := f.h.ConfirmFirewall(ctx, 0); !errors.Is(err, ErrFirewallRolledBack) {
 		t.Fatalf("confirm: %v", err)
 	}
 	if f.enabled || f.policy != "ACCEPT" || f.h.FirewallState().Managed || f.h.FirewallState().RolledBack != 1800000000 {
@@ -396,7 +399,7 @@ func TestARollbackThatRanOrALostTimerEndsManagement(t *testing.T) {
 		if st := f.h.FirewallState(); st.Managed || st.RolledBack != 1800000000 {
 			t.Fatalf("state %+v", st)
 		}
-		if err := f.h.ConfirmFirewall(ctx); !errors.Is(err, ErrFirewallRolledBack) {
+		if err := f.h.ConfirmFirewall(ctx, 0); !errors.Is(err, ErrFirewallRolledBack) {
 			t.Fatalf("confirm after the rollback: %v", err)
 		}
 	})
@@ -426,7 +429,7 @@ func TestDisableFirewallPutsBackWhatWasThereAndKeepsTheOwnersRules(t *testing.T)
 	if _, err := f.h.EnableFirewall(ctx, FirewallRequest{Exceptions: []FirewallException{{Protocol: "udp", From: 51820, To: 51820}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.h.ConfirmFirewall(ctx); err != nil {
+	if err := f.h.ConfirmFirewall(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
 	// a restore that fails keeps SSH open and the state, for another try
@@ -455,7 +458,7 @@ func TestFirewallExceptionsFollowTheOwnerAndTheSSHPort(t *testing.T) {
 	if _, err := f.h.EnableFirewall(ctx, FirewallRequest{Exceptions: []FirewallException{{Protocol: "tcp", From: 9000, To: 9000}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.h.ConfirmFirewall(ctx); err != nil {
+	if err := f.h.ConfirmFirewall(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
 	f.failOn = "allow 51820/udp comment mistgate-node-guard-v1-udp-51820"

@@ -5679,7 +5679,8 @@ func (*ConnectResponse_ManageFirewall) isConnectResponse_Message() {}
 //	plan        nothing changes. ok=false with error "refused: <why>" when the host cannot be managed (no_ufw, firewalld,
 //	            already_closed, managed, no_ssh_port, ssh_denied); the params are filled either way.
 //	enable      exceptions, keep_tcp, rollback_s (60-600, 0 = 180). A failed step undoes everything before answering.
-//	confirm     stops the rollback. Errors: not_managed, rolled_back (the timer already ran).
+//	confirm     stops the rollback. Errors: not_managed, rolled_back (the timer already ran), stale (armed_until names
+//	            another enable than the one waiting).
 //	exceptions  replaces the exceptions of a managed UFW. Error: not_managed.
 //	disable     puts back the policy and ENABLED from before and removes the guard rules. Error: not_managed.
 //
@@ -5694,7 +5695,9 @@ type ManageFirewall struct {
 	Exceptions []*FirewallException   `protobuf:"bytes,3,rep,name=exceptions,proto3" json:"exceptions,omitempty"`
 	RollbackS  uint32                 `protobuf:"varint,4,opt,name=rollback_s,json=rollbackS,proto3" json:"rollback_s,omitempty"`
 	// TCP ports kept open besides the ones sshd reports: the panel's own SSH access port.
-	KeepTcp       []uint32 `protobuf:"varint,5,rep,packed,name=keep_tcp,json=keepTcp,proto3" json:"keep_tcp,omitempty"`
+	KeepTcp []uint32 `protobuf:"varint,5,rep,packed,name=keep_tcp,json=keepTcp,proto3" json:"keep_tcp,omitempty"`
+	// confirm: the armed_until of the enable this confirm is for (0 = whichever waits). Another one waiting: "stale".
+	ArmedUntil    int64 `protobuf:"varint,6,opt,name=armed_until,json=armedUntil,proto3" json:"armed_until,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5762,6 +5765,13 @@ func (x *ManageFirewall) GetKeepTcp() []uint32 {
 		return x.KeepTcp
 	}
 	return nil
+}
+
+func (x *ManageFirewall) GetArmedUntil() int64 {
+	if x != nil {
+		return x.ArmedUntil
+	}
+	return 0
 }
 
 // One port or range the owner keeps open by hand (at most 32).
@@ -10647,7 +10657,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"warp_reach\x18* \x01(\v2\x1c.mistgate.agent.v1.WarpReachH\x00R\twarpReach\x127\n" +
 	"\bsni_scan\x18# \x01(\v2\x1a.mistgate.agent.v1.SniScanH\x00R\asniScan\x12L\n" +
 	"\x0fmanage_firewall\x18+ \x01(\v2!.mistgate.agent.v1.ManageFirewallH\x00R\x0emanageFirewallB\t\n" +
-	"\amessage\"\xc7\x01\n" +
+	"\amessage\"\xe8\x01\n" +
 	"\x0eManageFirewall\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x16\n" +
@@ -10657,7 +10667,9 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"exceptions\x12\x1d\n" +
 	"\n" +
 	"rollback_s\x18\x04 \x01(\rR\trollbackS\x12\x19\n" +
-	"\bkeep_tcp\x18\x05 \x03(\rR\akeepTcp\"g\n" +
+	"\bkeep_tcp\x18\x05 \x03(\rR\akeepTcp\x12\x1f\n" +
+	"\varmed_until\x18\x06 \x01(\x03R\n" +
+	"armedUntil\"g\n" +
 	"\x11FirewallException\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\rR\x04from\x12\x0e\n" +

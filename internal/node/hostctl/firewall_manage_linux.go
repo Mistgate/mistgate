@@ -626,7 +626,7 @@ func (h *linuxHost) addInboundRulesLocked(ctx context.Context) error {
 	return add("tcp", h.inboundTCP)
 }
 
-func (h *linuxHost) ConfirmFirewall(ctx context.Context) error {
+func (h *linuxHost) ConfirmFirewall(ctx context.Context, armedUntil int64) error {
 	h.fw.Lock()
 	defer h.fw.Unlock()
 	st := h.loadFirewallState()
@@ -635,6 +635,12 @@ func (h *linuxHost) ConfirmFirewall(ctx context.Context) error {
 			return ErrFirewallRolledBack
 		}
 		return ErrFirewallNotManaged
+	}
+	if armedUntil != 0 && st.ArmedUntil != armedUntil {
+		if st.ArmedUntil == 0 {
+			return nil // that enable was confirmed already
+		}
+		return ErrFirewallStale // a check that began before another enable must not keep it
 	}
 	if st.ArmedUntil == 0 {
 		return nil // already confirmed

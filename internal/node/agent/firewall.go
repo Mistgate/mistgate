@@ -69,7 +69,7 @@ func (a *Agent) firewallAction(r *pb.ManageFirewall) *pb.CommandResult {
 		}
 		return &pb.CommandResult{Ok: true, Affected: 1, Params: firewallPlanParams(plan)}
 	case "confirm":
-		err = fm.ConfirmFirewall(ctx)
+		err = fm.ConfirmFirewall(ctx, r.ArmedUntil)
 	case "exceptions":
 		err = fm.SetFirewallExceptions(ctx, req.Exceptions)
 	case "disable":
@@ -117,6 +117,8 @@ func firewallError(err error) *pb.CommandResult {
 		return &pb.CommandResult{Error: "not_managed"}
 	case errors.Is(err, hostctl.ErrFirewallRolledBack):
 		return &pb.CommandResult{Error: "rolled_back"}
+	case errors.Is(err, hostctl.ErrFirewallStale):
+		return &pb.CommandResult{Error: "stale"}
 	}
 	return &pb.CommandResult{Error: "failed", Detail: clipDetail(err.Error())}
 }
