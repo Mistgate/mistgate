@@ -1,0 +1,142 @@
+syntax = "proto3";
+
+package mistgate.firewall.v1;
+
+// The server firewall of a node, managed by Mistgate (issue #82; the agent side is agent.proto "FIREWALL MANAGEMENT").
+// Conventions: admin/v1/common.proto.
+//
+// A separate package on purpose: only the admin API and the VPS panel serve this service (internal/panel/fleet/firewallrpc,
+// plugged in through app.Config.FirewallAPI), and every other Worker would otherwise carry its generated code and descriptors
+// for nothing (scripts/check-edge-sizes.sh). Its procedures are named by path in internal/panel/auth/policy_firewall.go.
+//
+// Only an installed UFW that is off or lets everything in can be taken over. Before UFW closes
+// anything the node arms a rollback that puts the old state back by itself after rollback_s unless it is confirmed. The
+// waiting screen calls CheckFirewall every 10 s: the panel checks the node's SSH port from outside (another node, or a
+// VPS panel itself) and confirms when it answers. Nobody watching means no confirm, so the rollback runs: the safe side.
+// The owner can always confirm by hand.
+
+// One port or range the owner keeps open by hand. to == from (or 0) for one port; note at most 60 bytes.
+message FirewallException {
+  string protocol = 1; // tcp | udp
+  uint32 from = 2;
+  uint32 to = 3;
+  string note = 4;
+}
+
+// What enabling would keep open and close, as the node sees it now.
+message FirewallPlan {
+  // "" when the node can be managed, else: no_ufw, firewalld, already_closed, managed, no_ssh_port, ssh_denied.
+  string refusal = 1;
+  bool ufw_enabled = 2;
+  string policy = 3; // allow | deny | reject: incoming connections no rule allows
+  repeated uint32 ssh = 4; // the SSH ports kept open
+  repeated string tcp = 5; // the node's own listeners: "443", "20000:30000"
+  repeated string udp = 6;
+  bool web80 = 7; // 80/tcp stays open for the certificate check (ACME HTTP-01)
+  repeated string foreign = 8; // the owner's own rules, left as they are: "deny 8443/udp"
+  repeated string conflicts = 9; // the ones among them that deny a port kept open
+  repeated FirewallException exceptions = 10;
+  // What the panel checks after enabling: every SSH port at the node's address, and the saved server access if it differs
+  // ("203.0.113.10:22,2222 198.51.100.4:2222"); ssh_reachable: all of them answered from outside just now. false: the
+  // panel cannot confirm by itself, the owner has to before the rollback runs.
+  string ssh_probe = 11;
+  bool ssh_reachable = 12;
+}
+
+enum FirewallState {
+  FIREWALL_STATE_UNSPECIFIED = 0;
+  // Mistgate does not manage UFW on this node.
+  FIREWALL_STATE_OFF = 1;
+  // UFW closed and the rollback is armed until armed_until_unix: waiting for a confirm.
+  FIREWALL_STATE_WAITING = 2;
+  // The deadline has passed and the node has not reported back yet: the rollback is running or just ran.
+  FIREWALL_STATE_ROLLING_BACK = 3;
+  // Confirmed: Mistgate manages UFW.
+  FIREWALL_STATE_MANAGED = 4;
+  // Not managed, and the last enable was rolled back at rolled_back_unix.
+  FIREWALL_STATE_ROLLED_BACK = 5;
+}
+
+// Where an enable stands. The node is the only one that keeps it (the panel holds nothing between calls), so it is the
+// same after a panel restart and on every edition.
+message FirewallStatus {
+  FirewallState state = 1;
+  int64 armed_until_unix = 2 [jstype = JS_NUMBER];
+  int64 rolled_back_unix = 3 [jstype = JS_NUMBER];
+  // CheckFirewall: what it checked (FirewallPlan.ssh_probe), whether all of it answered, and whether this call confirmed.
+  string ssh_probe = 4;
+  bool ssh_reachable = 5;
+  bool confirmed = 6;
+  // Why SSH could not be checked at all ("" when it was): no_checker (no other node can check and this panel cannot
+  // itself), or the checker's error code.
+  string ssh_error = 7;
+  repeated FirewallException exceptions = 8; // of a managed firewall
+}
+
+message PlanFirewallRequest {
+  string node_id = 1;
+  repeated FirewallException exceptions = 2;
+}
+message PlanFirewallResponse {
+  FirewallPlan plan = 1;
+}
+
+message EnableFirewallRequest {
+  string node_id = 1;
+  repeated FirewallException exceptions = 2;
+  uint32 rollback_s = 3; // 60-600, 0 = 180
+}
+message EnableFirewallResponse {
+  FirewallPlan plan = 1;
+  FirewallStatus status = 2;
+}
+
+message ConfirmFirewallRequest {
+  string node_id = 1;
+  // The armed_until_unix of the enable the owner saw (0 = whichever waits). Another one waiting now: FAILED_PRECONDITION
+  // "stale".
+  int64 armed_until_unix = 2 [jstype = JS_NUMBER];
+}
+message ConfirmFirewallResponse {
+  FirewallStatus status = 1;
+}
+
+message SetFirewallExceptionsRequest {
+  string node_id = 1;
+  repeated FirewallException exceptions = 2;
+}
+message SetFirewallExceptionsResponse {}
+
+message DisableFirewallRequest {
+  string node_id = 1;
+}
+message DisableFirewallResponse {}
+
+message CheckFirewallRequest {
+  string node_id = 1;
+  // While WAITING: check the node's SSH from outside and confirm when it answers.
+  bool confirm_if_reachable = 2;
+}
+message CheckFirewallResponse {
+  FirewallStatus status = 1;
+}
+
+service FirewallService {
+  // Owner only, closed to API tokens and MCP: they change who reaches the server.
+  // Each fails with FAILED_PRECONDITION "node_offline" / "agent too old" (no "firewall/1"); an answer of the node is
+  // FAILED_PRECONDITION "refused: <why>" (see FirewallPlan.refusal), "not_managed" or "rolled_back".
+  // What enabling would keep open and close. Changes nothing.
+  rpc PlanFirewall(PlanFirewallRequest) returns (PlanFirewallResponse);
+  // Close incoming connections with UFW (step-up). The node arms its rollback first; then CheckFirewall or ConfirmFirewall
+  // has to keep it before armed_until.
+  rpc EnableFirewall(EnableFirewallRequest) returns (EnableFirewallResponse);
+  // "I can reach SSH, keep it": stops the rollback of the last enable.
+  rpc ConfirmFirewall(ConfirmFirewallRequest) returns (ConfirmFirewallResponse);
+  // Replace the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
+  rpc SetFirewallExceptions(SetFirewallExceptionsRequest) returns (SetFirewallExceptionsResponse);
+  // Stop managing (step-up): UFW gets back the policy and on/off it had before; the owner's rules stay.
+  rpc DisableFirewall(DisableFirewallRequest) returns (DisableFirewallResponse);
+  // Where the node's firewall stands; with confirm_if_reachable, while an enable waits, check SSH from outside and confirm
+  // when it answers. The waiting screen calls it every 10 s.
+  rpc CheckFirewall(CheckFirewallRequest) returns (CheckFirewallResponse);
+}

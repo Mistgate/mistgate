@@ -14,6 +14,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/backup"
 	"github.com/mistgate/mistgate/internal/panel/fleet"
+	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
@@ -81,6 +82,7 @@ func newPanel(st *store.Store, vlt *vault.Vault, authSvc *auth.Service, o panelO
 		UpdateService: o.updateService, Title: o.title, HealthBlipWindow: healthBlipWindow, Ops: o.ops,
 		ProposalAPI:   proposalrpc.Handler,
 		UserNotifyAPI: usernotifyrpc.Handler,
+		FirewallAPI:   firewallrpc.Handler,
 	})
 	if err != nil {
 		return nil, err

@@ -209,6 +209,9 @@ var stepUpProcedures = map[string]bool{
 	adminv1connect.ProvisioningServiceStartNodeProvisionProcedure:       true,
 	adminv1connect.ProvisioningServiceRetryNodeProvisionProcedure:       true,
 	adminv1connect.ProvisioningServiceRotateNodeServerPasswordProcedure: true,
+	FirewallEnableProcedure:                                             true, // closes the server's incoming connections
+	FirewallDisableProcedure:                                            true,
+	FirewallSetExceptionsProcedure:                                      true, // removing one closes a port at once
 	adminv1connect.ProvisioningServiceRevealNodeServerPasswordProcedure: true,
 	adminv1connect.ProvisioningServiceForgetNodeServerAccessProcedure:   true,
 	adminv1connect.ProvisioningServiceAddNodeServerKeyProcedure:         true,

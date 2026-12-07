@@ -57,6 +57,7 @@ func TestWireCapabilitiesThePanelRequires(t *testing.T) {
 			{"rollback", &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_RollbackAgent{RollbackAgent: &agentv1.RollbackAgent{}}}, false, "update/1", "node cannot update itself"},
 			{"bandwidth", &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_MeasureBandwidth{MeasureBandwidth: &agentv1.MeasureBandwidth{}}}, false, "bandwidth/1", "agent too old"},
 			{"awg prepare", &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_PrepareAwgKernel{PrepareAwgKernel: &agentv1.PrepareAwgKernel{}}}, false, "awg-prepare/1", "agent too old"},
+			{"firewall", &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_ManageFirewall{ManageFirewall: &agentv1.ManageFirewall{}}}, false, "firewall/1", "agent too old"},
 			{"os update", &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_UpdateOs{UpdateOs: &agentv1.UpdateOs{}}}, false, "os-update/1", "agent too old"},
 			{"udp count", &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_UdpCount{UdpCount: &agentv1.UdpCount{}}}, false, "udpcheck/1", "agent too old"},
 			{"udp send", &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_UdpSend{UdpSend: &agentv1.UdpSend{}}}, false, "udpcheck/1", "agent too old"},

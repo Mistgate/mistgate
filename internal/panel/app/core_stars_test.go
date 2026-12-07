@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
@@ -62,6 +63,7 @@ func TestRepoStarsBackgroundJobIsVPSOnly(t *testing.T) {
 				AfterResponse: func(work func()) { work() },
 				ProposalAPI:   proposalrpc.Handler,
 				UserNotifyAPI: usernotifyrpc.Handler,
+				FirewallAPI:   firewallrpc.Handler,
 			}
 			if tc.remote != nil {
 				cfg.Remote = tc.remote

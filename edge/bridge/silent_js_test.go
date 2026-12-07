@@ -15,6 +15,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/protocols/builtin"
@@ -64,6 +65,7 @@ func silentCalls(t *testing.T, detector bool, setup func(ctx context.Context, t 
 		},
 		Remote: &cronTestRemote{}, AfterResponse: newEdgeTaskRunner().Run, ProposalAPI: proposalrpc.Handler,
 		UserNotifyAPI: usernotifyrpc.Handler,
+		FirewallAPI:   firewallrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)
