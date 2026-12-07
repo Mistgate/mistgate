@@ -504,7 +504,9 @@ func countryBlockedReason(l L, p map[string]string) string {
 	case p["verdict"] == "tcp_blocked":
 		line = l.pick("TCP is being cut"+where+".", "TCP режут"+where+".", "TCP 被阻断"+where+"。")
 	default:
-		line = l.pick("Neither ICMP nor TCP gets through"+where+".", "Не проходят ни ICMP, ни TCP"+where+".", "ICMP 和 TCP 都无法通过"+where+"。")
+		line = l.pick("Neither ICMP nor TCP gets through"+where+". This looks like a ban of the node’s address: it is usually lifted within 4 days to 2 weeks. Move people to other nodes or a relay and leave the address without traffic; if you cannot wait, change the IP at your host.",
+			"Не проходят ни ICMP, ни TCP"+where+". Похоже на бан адреса ноды: обычно его снимают через 4 дня – 2 недели. Переведите людей на другие ноды или через реле и оставьте адрес без трафика; если ждать нельзя, смените IP у хостера.",
+			"ICMP 和 TCP 都无法通过"+where+"。这看起来像是节点地址被封：通常会在 4 天到 2 周内解除。请把用户转到其他节点或中继，让该地址保持无流量；如果等不了，请在主机商处更换 IP。")
 	}
 	return countrySeenBy(l, p, line)
 }

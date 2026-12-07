@@ -1065,12 +1065,14 @@ describe("reachability from a country", () => {
     );
     // a node with nothing but UDP profiles has no TCP port to name
     expect(alertWhy(tPlural, fmt, blocked)).toBe(
-      "Probes inside Russia (MTS) cannot reach the node at all: no answer to ping, no TCP connection. Two checks in a row saw it. It closes after two clean checks.",
+      "Probes inside Russia (MTS) cannot reach the node at all: no answer to ping, no TCP connection. Two checks in a row saw it. It closes after two clean checks. This looks like a ban of the node’s address: such bans are usually lifted on their own within 4 days to 2 weeks. Move people to other nodes or through a relay and leave this address without traffic: reports say a ban without traffic is lifted sooner. If you cannot wait, change the IP at your host.",
     );
     expect(alertWhy(tRuPlural, fmtRu, blocked)).toBe(
-      "Зонды внутри России (MTS) совсем не достают до ноды: нет ответа ни на ping, ни по TCP. Так показали две проверки подряд. Алерт закроется после двух чистых проверок.",
+      "Зонды внутри России (MTS) совсем не достают до ноды: нет ответа ни на ping, ни по TCP. Так показали две проверки подряд. Алерт закроется после двух чистых проверок. Похоже на бан адреса ноды: обычно его снимают сами через 4 дня – 2 недели. Переведи людей на другие ноды или через реле, а этот адрес оставь без трафика: судя по отчётам, без трафика бан снимают быстрее. Если ждать нельзя, смени IP у хостера.",
     );
-    expect(alertWhy(tZhPlural, fmtZh, blocked)).toBe("俄罗斯境内的探测点（MTS）完全无法到达节点：ping 和 TCP 都没有响应。连续两次检测都是如此。连续两次正常后，告警会关闭。");
+    expect(alertWhy(tZhPlural, fmtZh, blocked)).toBe(
+      "俄罗斯境内的探测点（MTS）完全无法到达节点：ping 和 TCP 都没有响应。连续两次检测都是如此。连续两次正常后，告警会关闭。这看起来像是节点地址被封：这类封锁通常会在 4 天到 2 周内自行解除。请把用户转到其他节点或通过中继连接，让这个地址保持无流量：据报告，无流量时解封更快。如果等不了，请在主机商处更换 IP。",
+    );
   });
 
   it("words the partial alert by its subject: some networks in the title, the dark networks as the server named them", () => {
