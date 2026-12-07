@@ -43,6 +43,7 @@ API описан в `proto/mistgate/admin/v1/`. Сгенерированный �
 | `TrustTunnelService` | `trusttunnel.proto` | Ключ TrustTunnel человека и ссылки `tt://` (пакет `mistgate.trusttunnel.v1`; уровень записи админа, закрыт для токенов API и MCP) |
 | `TelegramService` | `telegram.proto` | Telegram-бот и чат каждого админа (только владелец и вошедшие админы; закрыт для токенов API и MCP) |
 | `UserNotifyService` | `usernotify.proto` (пакет `mistgate.usernotify.v1`) | Отдельный Telegram-бот, который пишет людям об их доступе, и чаты каждого человека: коды привязки, отключение уведомлений, отвязка, лимит чатов (вошедшие админы; бот и лимит — только у владельца, смена и сброс бота требуют повторного подтверждения; закрыт для токенов API и MCP) |
+| `FirewallService` | `firewall.proto` (пакет `mistgate.firewall.v1`) | Firewall сервера узла через UFW: план, включение с взведённым откатом, подтверждение, исключения, выключение, проверка (только владелец, закрыт для токенов API и MCP; включение, выключение и смена исключений требуют повторного подтверждения) |
 | `ApiTokenService`, `ApprovalService` | `integrations.proto` | API-токены и одобрения владельца |
 | `CheburcheckService`, `BsbordService` | `cheburcheck.proto`, `bsbord.proto` | Источники cheburcheck и bsbord [проверки из страны](../operations/reachability.md): настройки, статус и проверка, а у bsbord ещё список единиц и запрос цены (только владелец; изменение и отключение источника и запрос цены требуют повторного подтверждения; закрыт для токенов API и MCP) |
 

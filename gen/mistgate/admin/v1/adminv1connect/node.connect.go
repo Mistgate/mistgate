@@ -93,24 +93,6 @@ const (
 	NodeServiceGetNodeHostHistoryProcedure = "/mistgate.admin.v1.NodeService/GetNodeHostHistory"
 	// NodeServiceGetPathLossProcedure is the fully-qualified name of the NodeService's GetPathLoss RPC.
 	NodeServiceGetPathLossProcedure = "/mistgate.admin.v1.NodeService/GetPathLoss"
-	// NodeServicePlanFirewallProcedure is the fully-qualified name of the NodeService's PlanFirewall
-	// RPC.
-	NodeServicePlanFirewallProcedure = "/mistgate.admin.v1.NodeService/PlanFirewall"
-	// NodeServiceEnableFirewallProcedure is the fully-qualified name of the NodeService's
-	// EnableFirewall RPC.
-	NodeServiceEnableFirewallProcedure = "/mistgate.admin.v1.NodeService/EnableFirewall"
-	// NodeServiceConfirmFirewallProcedure is the fully-qualified name of the NodeService's
-	// ConfirmFirewall RPC.
-	NodeServiceConfirmFirewallProcedure = "/mistgate.admin.v1.NodeService/ConfirmFirewall"
-	// NodeServiceSetFirewallExceptionsProcedure is the fully-qualified name of the NodeService's
-	// SetFirewallExceptions RPC.
-	NodeServiceSetFirewallExceptionsProcedure = "/mistgate.admin.v1.NodeService/SetFirewallExceptions"
-	// NodeServiceDisableFirewallProcedure is the fully-qualified name of the NodeService's
-	// DisableFirewall RPC.
-	NodeServiceDisableFirewallProcedure = "/mistgate.admin.v1.NodeService/DisableFirewall"
-	// NodeServiceCheckFirewallProcedure is the fully-qualified name of the NodeService's CheckFirewall
-	// RPC.
-	NodeServiceCheckFirewallProcedure = "/mistgate.admin.v1.NodeService/CheckFirewall"
 )
 
 // NodeServiceClient is a client for the mistgate.admin.v1.NodeService service.
@@ -198,23 +180,6 @@ type NodeServiceClient interface {
 	// The paths the UDP port check found lossy: from one node to another, with the loss and the other sender's result, and a
 	// summary per target. Node names only, never an address. A read: every role and API tokens (the MCP tool path_loss_matrix).
 	GetPathLoss(context.Context, *connect.Request[v1.GetPathLossRequest]) (*connect.Response[v1.GetPathLossResponse], error)
-	// FIREWALL (issue #82, firewall.proto). Owner only, closed to API tokens and MCP: they change who reaches the server.
-	// Each fails with FAILED_PRECONDITION "node_offline" / "agent too old" (no "firewall/1"); an answer of the node is
-	// FAILED_PRECONDITION "refused: <why>" (see FirewallPlan.refusal), "not_managed" or "rolled_back".
-	// What enabling would keep open and close. Changes nothing.
-	PlanFirewall(context.Context, *connect.Request[v1.PlanFirewallRequest]) (*connect.Response[v1.PlanFirewallResponse], error)
-	// Close incoming connections with UFW (step-up). The node arms its rollback first; then CheckFirewall or ConfirmFirewall
-	// has to keep it before armed_until.
-	EnableFirewall(context.Context, *connect.Request[v1.EnableFirewallRequest]) (*connect.Response[v1.EnableFirewallResponse], error)
-	// "I can reach SSH, keep it": stops the rollback of the last enable.
-	ConfirmFirewall(context.Context, *connect.Request[v1.ConfirmFirewallRequest]) (*connect.Response[v1.ConfirmFirewallResponse], error)
-	// Replace the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
-	SetFirewallExceptions(context.Context, *connect.Request[v1.SetFirewallExceptionsRequest]) (*connect.Response[v1.SetFirewallExceptionsResponse], error)
-	// Stop managing (step-up): UFW gets back the policy and on/off it had before; the owner's rules stay.
-	DisableFirewall(context.Context, *connect.Request[v1.DisableFirewallRequest]) (*connect.Response[v1.DisableFirewallResponse], error)
-	// Where the node's firewall stands; with confirm_if_reachable, while an enable waits, check SSH from outside and confirm
-	// when it answers. The waiting screen calls it every 10 s.
-	CheckFirewall(context.Context, *connect.Request[v1.CheckFirewallRequest]) (*connect.Response[v1.CheckFirewallResponse], error)
 }
 
 // NewNodeServiceClient constructs a client for the mistgate.admin.v1.NodeService service. By
@@ -366,76 +331,34 @@ func NewNodeServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(nodeServiceMethods.ByName("GetPathLoss")),
 			connect.WithClientOptions(opts...),
 		),
-		planFirewall: connect.NewClient[v1.PlanFirewallRequest, v1.PlanFirewallResponse](
-			httpClient,
-			baseURL+NodeServicePlanFirewallProcedure,
-			connect.WithSchema(nodeServiceMethods.ByName("PlanFirewall")),
-			connect.WithClientOptions(opts...),
-		),
-		enableFirewall: connect.NewClient[v1.EnableFirewallRequest, v1.EnableFirewallResponse](
-			httpClient,
-			baseURL+NodeServiceEnableFirewallProcedure,
-			connect.WithSchema(nodeServiceMethods.ByName("EnableFirewall")),
-			connect.WithClientOptions(opts...),
-		),
-		confirmFirewall: connect.NewClient[v1.ConfirmFirewallRequest, v1.ConfirmFirewallResponse](
-			httpClient,
-			baseURL+NodeServiceConfirmFirewallProcedure,
-			connect.WithSchema(nodeServiceMethods.ByName("ConfirmFirewall")),
-			connect.WithClientOptions(opts...),
-		),
-		setFirewallExceptions: connect.NewClient[v1.SetFirewallExceptionsRequest, v1.SetFirewallExceptionsResponse](
-			httpClient,
-			baseURL+NodeServiceSetFirewallExceptionsProcedure,
-			connect.WithSchema(nodeServiceMethods.ByName("SetFirewallExceptions")),
-			connect.WithClientOptions(opts...),
-		),
-		disableFirewall: connect.NewClient[v1.DisableFirewallRequest, v1.DisableFirewallResponse](
-			httpClient,
-			baseURL+NodeServiceDisableFirewallProcedure,
-			connect.WithSchema(nodeServiceMethods.ByName("DisableFirewall")),
-			connect.WithClientOptions(opts...),
-		),
-		checkFirewall: connect.NewClient[v1.CheckFirewallRequest, v1.CheckFirewallResponse](
-			httpClient,
-			baseURL+NodeServiceCheckFirewallProcedure,
-			connect.WithSchema(nodeServiceMethods.ByName("CheckFirewall")),
-			connect.WithClientOptions(opts...),
-		),
 	}
 }
 
 // nodeServiceClient implements NodeServiceClient.
 type nodeServiceClient struct {
-	listNodes             *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
-	setNodeOrder          *connect.Client[v1.SetNodeOrderRequest, v1.SetNodeOrderResponse]
-	getNode               *connect.Client[v1.GetNodeRequest, v1.GetNodeResponse]
-	createEnrollment      *connect.Client[v1.CreateEnrollmentRequest, v1.CreateEnrollmentResponse]
-	updateNode            *connect.Client[v1.UpdateNodeRequest, v1.UpdateNodeResponse]
-	setNodeDecoyMode      *connect.Client[v1.SetNodeDecoyModeRequest, v1.SetNodeDecoyModeResponse]
-	uploadNodeDecoy       *connect.Client[v1.UploadNodeDecoyRequest, v1.UploadNodeDecoyResponse]
-	setNodesDecoyMode     *connect.Client[v1.SetNodesDecoyModeRequest, v1.SetNodesDecoyModeResponse]
-	restartInbounds       *connect.Client[v1.RestartInboundsRequest, v1.RestartInboundsResponse]
-	prepareAwgKernel      *connect.Client[v1.PrepareAwgKernelRequest, v1.PrepareAwgKernelResponse]
-	measureBandwidth      *connect.Client[v1.MeasureBandwidthRequest, v1.MeasureBandwidthResponse]
-	checkPorts            *connect.Client[v1.CheckPortsRequest, v1.CheckPortsResponse]
-	checkIpv6             *connect.Client[v1.CheckIpv6Request, v1.CheckIpv6Response]
-	updateIpv6Entry       *connect.Client[v1.UpdateIpv6EntryRequest, v1.UpdateIpv6EntryResponse]
-	retireNode            *connect.Client[v1.RetireNodeRequest, v1.RetireNodeResponse]
-	streamLogs            *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
-	getNodeConnections    *connect.Client[v1.GetNodeConnectionsRequest, v1.GetNodeConnectionsResponse]
-	getNodeJournal        *connect.Client[v1.GetNodeJournalRequest, v1.GetNodeJournalResponse]
-	getFleetConnections   *connect.Client[v1.GetFleetConnectionsRequest, v1.GetFleetConnectionsResponse]
-	getNetworks           *connect.Client[v1.GetNetworksRequest, v1.GetNetworksResponse]
-	getNodeRuntime        *connect.Client[v1.GetNodeRuntimeRequest, v1.GetNodeRuntimeResponse]
-	getNodeHostHistory    *connect.Client[v1.GetNodeHostHistoryRequest, v1.GetNodeHostHistoryResponse]
-	getPathLoss           *connect.Client[v1.GetPathLossRequest, v1.GetPathLossResponse]
-	planFirewall          *connect.Client[v1.PlanFirewallRequest, v1.PlanFirewallResponse]
-	enableFirewall        *connect.Client[v1.EnableFirewallRequest, v1.EnableFirewallResponse]
-	confirmFirewall       *connect.Client[v1.ConfirmFirewallRequest, v1.ConfirmFirewallResponse]
-	setFirewallExceptions *connect.Client[v1.SetFirewallExceptionsRequest, v1.SetFirewallExceptionsResponse]
-	disableFirewall       *connect.Client[v1.DisableFirewallRequest, v1.DisableFirewallResponse]
-	checkFirewall         *connect.Client[v1.CheckFirewallRequest, v1.CheckFirewallResponse]
+	listNodes           *connect.Client[v1.ListNodesRequest, v1.ListNodesResponse]
+	setNodeOrder        *connect.Client[v1.SetNodeOrderRequest, v1.SetNodeOrderResponse]
+	getNode             *connect.Client[v1.GetNodeRequest, v1.GetNodeResponse]
+	createEnrollment    *connect.Client[v1.CreateEnrollmentRequest, v1.CreateEnrollmentResponse]
+	updateNode          *connect.Client[v1.UpdateNodeRequest, v1.UpdateNodeResponse]
+	setNodeDecoyMode    *connect.Client[v1.SetNodeDecoyModeRequest, v1.SetNodeDecoyModeResponse]
+	uploadNodeDecoy     *connect.Client[v1.UploadNodeDecoyRequest, v1.UploadNodeDecoyResponse]
+	setNodesDecoyMode   *connect.Client[v1.SetNodesDecoyModeRequest, v1.SetNodesDecoyModeResponse]
+	restartInbounds     *connect.Client[v1.RestartInboundsRequest, v1.RestartInboundsResponse]
+	prepareAwgKernel    *connect.Client[v1.PrepareAwgKernelRequest, v1.PrepareAwgKernelResponse]
+	measureBandwidth    *connect.Client[v1.MeasureBandwidthRequest, v1.MeasureBandwidthResponse]
+	checkPorts          *connect.Client[v1.CheckPortsRequest, v1.CheckPortsResponse]
+	checkIpv6           *connect.Client[v1.CheckIpv6Request, v1.CheckIpv6Response]
+	updateIpv6Entry     *connect.Client[v1.UpdateIpv6EntryRequest, v1.UpdateIpv6EntryResponse]
+	retireNode          *connect.Client[v1.RetireNodeRequest, v1.RetireNodeResponse]
+	streamLogs          *connect.Client[v1.StreamLogsRequest, v1.StreamLogsResponse]
+	getNodeConnections  *connect.Client[v1.GetNodeConnectionsRequest, v1.GetNodeConnectionsResponse]
+	getNodeJournal      *connect.Client[v1.GetNodeJournalRequest, v1.GetNodeJournalResponse]
+	getFleetConnections *connect.Client[v1.GetFleetConnectionsRequest, v1.GetFleetConnectionsResponse]
+	getNetworks         *connect.Client[v1.GetNetworksRequest, v1.GetNetworksResponse]
+	getNodeRuntime      *connect.Client[v1.GetNodeRuntimeRequest, v1.GetNodeRuntimeResponse]
+	getNodeHostHistory  *connect.Client[v1.GetNodeHostHistoryRequest, v1.GetNodeHostHistoryResponse]
+	getPathLoss         *connect.Client[v1.GetPathLossRequest, v1.GetPathLossResponse]
 }
 
 // ListNodes calls mistgate.admin.v1.NodeService.ListNodes.
@@ -553,36 +476,6 @@ func (c *nodeServiceClient) GetPathLoss(ctx context.Context, req *connect.Reques
 	return c.getPathLoss.CallUnary(ctx, req)
 }
 
-// PlanFirewall calls mistgate.admin.v1.NodeService.PlanFirewall.
-func (c *nodeServiceClient) PlanFirewall(ctx context.Context, req *connect.Request[v1.PlanFirewallRequest]) (*connect.Response[v1.PlanFirewallResponse], error) {
-	return c.planFirewall.CallUnary(ctx, req)
-}
-
-// EnableFirewall calls mistgate.admin.v1.NodeService.EnableFirewall.
-func (c *nodeServiceClient) EnableFirewall(ctx context.Context, req *connect.Request[v1.EnableFirewallRequest]) (*connect.Response[v1.EnableFirewallResponse], error) {
-	return c.enableFirewall.CallUnary(ctx, req)
-}
-
-// ConfirmFirewall calls mistgate.admin.v1.NodeService.ConfirmFirewall.
-func (c *nodeServiceClient) ConfirmFirewall(ctx context.Context, req *connect.Request[v1.ConfirmFirewallRequest]) (*connect.Response[v1.ConfirmFirewallResponse], error) {
-	return c.confirmFirewall.CallUnary(ctx, req)
-}
-
-// SetFirewallExceptions calls mistgate.admin.v1.NodeService.SetFirewallExceptions.
-func (c *nodeServiceClient) SetFirewallExceptions(ctx context.Context, req *connect.Request[v1.SetFirewallExceptionsRequest]) (*connect.Response[v1.SetFirewallExceptionsResponse], error) {
-	return c.setFirewallExceptions.CallUnary(ctx, req)
-}
-
-// DisableFirewall calls mistgate.admin.v1.NodeService.DisableFirewall.
-func (c *nodeServiceClient) DisableFirewall(ctx context.Context, req *connect.Request[v1.DisableFirewallRequest]) (*connect.Response[v1.DisableFirewallResponse], error) {
-	return c.disableFirewall.CallUnary(ctx, req)
-}
-
-// CheckFirewall calls mistgate.admin.v1.NodeService.CheckFirewall.
-func (c *nodeServiceClient) CheckFirewall(ctx context.Context, req *connect.Request[v1.CheckFirewallRequest]) (*connect.Response[v1.CheckFirewallResponse], error) {
-	return c.checkFirewall.CallUnary(ctx, req)
-}
-
 // NodeServiceHandler is an implementation of the mistgate.admin.v1.NodeService service.
 type NodeServiceHandler interface {
 	// All nodes. The fleet is at most ~50 nodes, so no pagination; filtering by country, status and
@@ -668,23 +561,6 @@ type NodeServiceHandler interface {
 	// The paths the UDP port check found lossy: from one node to another, with the loss and the other sender's result, and a
 	// summary per target. Node names only, never an address. A read: every role and API tokens (the MCP tool path_loss_matrix).
 	GetPathLoss(context.Context, *connect.Request[v1.GetPathLossRequest]) (*connect.Response[v1.GetPathLossResponse], error)
-	// FIREWALL (issue #82, firewall.proto). Owner only, closed to API tokens and MCP: they change who reaches the server.
-	// Each fails with FAILED_PRECONDITION "node_offline" / "agent too old" (no "firewall/1"); an answer of the node is
-	// FAILED_PRECONDITION "refused: <why>" (see FirewallPlan.refusal), "not_managed" or "rolled_back".
-	// What enabling would keep open and close. Changes nothing.
-	PlanFirewall(context.Context, *connect.Request[v1.PlanFirewallRequest]) (*connect.Response[v1.PlanFirewallResponse], error)
-	// Close incoming connections with UFW (step-up). The node arms its rollback first; then CheckFirewall or ConfirmFirewall
-	// has to keep it before armed_until.
-	EnableFirewall(context.Context, *connect.Request[v1.EnableFirewallRequest]) (*connect.Response[v1.EnableFirewallResponse], error)
-	// "I can reach SSH, keep it": stops the rollback of the last enable.
-	ConfirmFirewall(context.Context, *connect.Request[v1.ConfirmFirewallRequest]) (*connect.Response[v1.ConfirmFirewallResponse], error)
-	// Replace the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
-	SetFirewallExceptions(context.Context, *connect.Request[v1.SetFirewallExceptionsRequest]) (*connect.Response[v1.SetFirewallExceptionsResponse], error)
-	// Stop managing (step-up): UFW gets back the policy and on/off it had before; the owner's rules stay.
-	DisableFirewall(context.Context, *connect.Request[v1.DisableFirewallRequest]) (*connect.Response[v1.DisableFirewallResponse], error)
-	// Where the node's firewall stands; with confirm_if_reachable, while an enable waits, check SSH from outside and confirm
-	// when it answers. The waiting screen calls it every 10 s.
-	CheckFirewall(context.Context, *connect.Request[v1.CheckFirewallRequest]) (*connect.Response[v1.CheckFirewallResponse], error)
 }
 
 // NewNodeServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -832,42 +708,6 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(nodeServiceMethods.ByName("GetPathLoss")),
 		connect.WithHandlerOptions(opts...),
 	)
-	nodeServicePlanFirewallHandler := connect.NewUnaryHandler(
-		NodeServicePlanFirewallProcedure,
-		svc.PlanFirewall,
-		connect.WithSchema(nodeServiceMethods.ByName("PlanFirewall")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeServiceEnableFirewallHandler := connect.NewUnaryHandler(
-		NodeServiceEnableFirewallProcedure,
-		svc.EnableFirewall,
-		connect.WithSchema(nodeServiceMethods.ByName("EnableFirewall")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeServiceConfirmFirewallHandler := connect.NewUnaryHandler(
-		NodeServiceConfirmFirewallProcedure,
-		svc.ConfirmFirewall,
-		connect.WithSchema(nodeServiceMethods.ByName("ConfirmFirewall")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeServiceSetFirewallExceptionsHandler := connect.NewUnaryHandler(
-		NodeServiceSetFirewallExceptionsProcedure,
-		svc.SetFirewallExceptions,
-		connect.WithSchema(nodeServiceMethods.ByName("SetFirewallExceptions")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeServiceDisableFirewallHandler := connect.NewUnaryHandler(
-		NodeServiceDisableFirewallProcedure,
-		svc.DisableFirewall,
-		connect.WithSchema(nodeServiceMethods.ByName("DisableFirewall")),
-		connect.WithHandlerOptions(opts...),
-	)
-	nodeServiceCheckFirewallHandler := connect.NewUnaryHandler(
-		NodeServiceCheckFirewallProcedure,
-		svc.CheckFirewall,
-		connect.WithSchema(nodeServiceMethods.ByName("CheckFirewall")),
-		connect.WithHandlerOptions(opts...),
-	)
 	return "/mistgate.admin.v1.NodeService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NodeServiceListNodesProcedure:
@@ -916,18 +756,6 @@ func NewNodeServiceHandler(svc NodeServiceHandler, opts ...connect.HandlerOption
 			nodeServiceGetNodeHostHistoryHandler.ServeHTTP(w, r)
 		case NodeServiceGetPathLossProcedure:
 			nodeServiceGetPathLossHandler.ServeHTTP(w, r)
-		case NodeServicePlanFirewallProcedure:
-			nodeServicePlanFirewallHandler.ServeHTTP(w, r)
-		case NodeServiceEnableFirewallProcedure:
-			nodeServiceEnableFirewallHandler.ServeHTTP(w, r)
-		case NodeServiceConfirmFirewallProcedure:
-			nodeServiceConfirmFirewallHandler.ServeHTTP(w, r)
-		case NodeServiceSetFirewallExceptionsProcedure:
-			nodeServiceSetFirewallExceptionsHandler.ServeHTTP(w, r)
-		case NodeServiceDisableFirewallProcedure:
-			nodeServiceDisableFirewallHandler.ServeHTTP(w, r)
-		case NodeServiceCheckFirewallProcedure:
-			nodeServiceCheckFirewallHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1027,28 +855,4 @@ func (UnimplementedNodeServiceHandler) GetNodeHostHistory(context.Context, *conn
 
 func (UnimplementedNodeServiceHandler) GetPathLoss(context.Context, *connect.Request[v1.GetPathLossRequest]) (*connect.Response[v1.GetPathLossResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.GetPathLoss is not implemented"))
-}
-
-func (UnimplementedNodeServiceHandler) PlanFirewall(context.Context, *connect.Request[v1.PlanFirewallRequest]) (*connect.Response[v1.PlanFirewallResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.PlanFirewall is not implemented"))
-}
-
-func (UnimplementedNodeServiceHandler) EnableFirewall(context.Context, *connect.Request[v1.EnableFirewallRequest]) (*connect.Response[v1.EnableFirewallResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.EnableFirewall is not implemented"))
-}
-
-func (UnimplementedNodeServiceHandler) ConfirmFirewall(context.Context, *connect.Request[v1.ConfirmFirewallRequest]) (*connect.Response[v1.ConfirmFirewallResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.ConfirmFirewall is not implemented"))
-}
-
-func (UnimplementedNodeServiceHandler) SetFirewallExceptions(context.Context, *connect.Request[v1.SetFirewallExceptionsRequest]) (*connect.Response[v1.SetFirewallExceptionsResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.SetFirewallExceptions is not implemented"))
-}
-
-func (UnimplementedNodeServiceHandler) DisableFirewall(context.Context, *connect.Request[v1.DisableFirewallRequest]) (*connect.Response[v1.DisableFirewallResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.DisableFirewall is not implemented"))
-}
-
-func (UnimplementedNodeServiceHandler) CheckFirewall(context.Context, *connect.Request[v1.CheckFirewallRequest]) (*connect.Response[v1.CheckFirewallResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.NodeService.CheckFirewall is not implemented"))
 }

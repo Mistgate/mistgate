@@ -23,6 +23,7 @@ import (
 	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -68,6 +69,7 @@ func roleConfig(t *testing.T, remote *edgeTickRemote) Config {
 		SSHClient:     nodeprovision.NewClient(),
 		ProposalAPI:   proposalrpc.Handler,
 		UserNotifyAPI: usernotifyrpc.Handler,
+		FirewallAPI:   firewallrpc.Handler,
 	}
 }
 
@@ -169,6 +171,17 @@ func TestEdgeRolesCoverBuild(t *testing.T) {
 	for name, p := range roles {
 		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.usernotify.v1.UserNotifyService/") {
 			t.Errorf("role %s serves the UserNotifyService", name)
+		}
+	}
+	// The FirewallService too (Config.FirewallAPI): the admin API alone, so the public Worker does not link its messages.
+	for name, p := range map[string]*Panel{"Build": r.whole, "admin": r.admin} {
+		if !slices.Contains(p.Surface.AdminAPI, "/mistgate.firewall.v1.FirewallService/") {
+			t.Errorf("%s does not serve the FirewallService: %v", name, p.Surface.AdminAPI)
+		}
+	}
+	for name, p := range roles {
+		if name != "admin" && slices.Contains(p.Surface.AdminAPI, "/mistgate.firewall.v1.FirewallService/") {
+			t.Errorf("role %s serves the FirewallService", name)
 		}
 	}
 	if got := union(api, r.provision); len(got) != 1 || got[0] != "/mistgate.admin.v1.ProvisioningService/" {
@@ -279,8 +292,8 @@ func TestEdgeSubscriptionIsServedByThePublicRoleAlone(t *testing.T) {
 	}
 }
 
-// Build and BuildAdmin refuse a Config without the ProposalService (Config.ProposalAPI) or the UserNotifyService
-// (Config.UserNotifyAPI), so that no role can be built that lacks one; the roles that serve no admin API do not need it.
+// Build and BuildAdmin refuse a Config without the ProposalService (Config.ProposalAPI) the UserNotifyService
+// (Config.UserNotifyAPI) or the FirewallService (Config.FirewallAPI), so that no role can be built that lacks one; the roles that serve no admin API do not need it.
 func TestAdminAPIsAreRequired(t *testing.T) {
 	c := roleConfig(t, &edgeTickRemote{})
 	c.ProposalAPI = nil
@@ -299,6 +312,13 @@ func TestAdminAPIsAreRequired(t *testing.T) {
 	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
 		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "UserNotifyAPI") {
 			t.Errorf("%s without UserNotifyAPI: %v", name, err)
+		}
+	}
+	c = roleConfig(t, &edgeTickRemote{})
+	c.FirewallAPI = nil
+	for name, build := range map[string]func(Config) (*Panel, error){"Build": Build, "BuildAdmin": BuildAdmin} {
+		if _, err := build(c); err == nil || !strings.Contains(err.Error(), "FirewallAPI") {
+			t.Errorf("%s without FirewallAPI: %v", name, err)
 		}
 	}
 	c = roleConfig(t, &edgeTickRemote{})

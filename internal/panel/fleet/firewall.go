@@ -12,7 +12,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -20,12 +19,61 @@ import (
 	"github.com/mistgate/mistgate/internal/udpcheck"
 )
 
-// The server firewall of a node (issue #82; admin firewall.proto, agent.proto "FIREWALL MANAGEMENT").
+// The server firewall of a node (issue #82; firewall/v1 firewall.proto, agent.proto "FIREWALL MANAGEMENT").
 //
 // The panel keeps nothing between calls: the node holds the state of an enable (managed, armed_until, rolled_back) and a
 // plan reports it, so the waiting screen's CheckFirewall reads the truth every time, on the edge edition (no process that
 // outlives a request) as on a VPS, and after a panel restart. Confirming needs someone to ask: with nobody watching the
 // node rolls back, which is the safe side.
+//
+// The messages of the API are not imported here: the Fleet methods below take and return the plain types of this file, and
+// internal/panel/fleet/firewallrpc turns them into the generated ones. That package alone links the firewall messages, so the
+// Workers that do not serve the firewall do not carry them (scripts/check-edge-sizes.sh).
+
+// FirewallException is one port or range the owner keeps open by hand (FirewallException of firewall.proto).
+type FirewallException struct {
+	Protocol string // tcp | udp
+	From, To uint32
+	Note     string
+}
+
+// FirewallPlan is what enabling would keep open and close, as the node sees it now (FirewallPlan of firewall.proto).
+type FirewallPlan struct {
+	Refusal      string
+	UfwEnabled   bool
+	Policy       string
+	Ssh          []uint32
+	Tcp, Udp     []string
+	Web80        bool
+	Foreign      []string
+	Conflicts    []string
+	Exceptions   []FirewallException
+	SshProbe     string
+	SshReachable bool
+}
+
+// FirewallState is where an enable stands. The values are those of FirewallState in firewall.proto.
+type FirewallState int32
+
+const (
+	FirewallStateOff         FirewallState = 1
+	FirewallStateWaiting     FirewallState = 2
+	FirewallStateRollingBack FirewallState = 3
+	FirewallStateManaged     FirewallState = 4
+	FirewallStateRolledBack  FirewallState = 5
+)
+
+// FirewallStatus is FirewallStatus of firewall.proto.
+type FirewallStatus struct {
+	State        FirewallState
+	ArmedUntil   int64 // unix seconds
+	RolledBack   int64 // unix seconds
+	SshProbe     string
+	SshReachable bool
+	Confirmed    bool
+	SshError     string
+	Exceptions   []FirewallException
+}
 
 const (
 	// firewallWait bounds one ManageFirewall: an enable runs a dozen ufw commands on the node.
@@ -84,7 +132,7 @@ func firewallFailure(r *agentv1.CommandResult) error {
 }
 
 // firewallExceptions checks the owner's exceptions before anything goes to the node (the node checks them again).
-func firewallExceptions(in []*adminv1.FirewallException) ([]*agentv1.FirewallException, error) {
+func firewallExceptions(in []FirewallException) ([]*agentv1.FirewallException, error) {
 	if len(in) > maxFirewallExcepts {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("at most 32 exceptions"))
 	}
@@ -115,8 +163,8 @@ func splitList(s string) []string {
 }
 
 // firewallPlanMsg reads the plan params of agent.proto.
-func firewallPlanMsg(p map[string]string) *adminv1.FirewallPlan {
-	out := &adminv1.FirewallPlan{
+func firewallPlanOf(p map[string]string) *FirewallPlan {
+	out := &FirewallPlan{
 		Refusal: clip(p["refusal"], 32), UfwEnabled: p["enabled"] == "1", Policy: clip(p["policy"], 8), Web80: p["web80"] == "1",
 		Tcp: splitList(p["tcp"]), Udp: splitList(p["udp"]), Foreign: splitList(p["foreign"]), Conflicts: splitList(p["conflicts"]),
 		Exceptions: exceptionsOf(p["exceptions_json"]),
@@ -129,7 +177,7 @@ func firewallPlanMsg(p map[string]string) *adminv1.FirewallPlan {
 	return out
 }
 
-func exceptionsOf(js string) []*adminv1.FirewallException {
+func exceptionsOf(js string) []FirewallException {
 	if js == "" {
 		return nil
 	}
@@ -142,28 +190,28 @@ func exceptionsOf(js string) []*adminv1.FirewallException {
 	if json.Unmarshal([]byte(js), &in) != nil {
 		return nil
 	}
-	out := make([]*adminv1.FirewallException, 0, len(in))
+	out := make([]FirewallException, 0, len(in))
 	for _, e := range in {
-		out = append(out, &adminv1.FirewallException{Protocol: e.Protocol, From: e.From, To: e.To, Note: clip(e.Note, maxFirewallNote)})
+		out = append(out, FirewallException{Protocol: e.Protocol, From: e.From, To: e.To, Note: clip(e.Note, maxFirewallNote)})
 	}
 	return out
 }
 
 // firewallStatusOf is where an enable stands, from the params of a plan.
-func firewallStatusOf(p map[string]string, now time.Time) *adminv1.FirewallStatus {
+func firewallStatusOf(p map[string]string, now time.Time) *FirewallStatus {
 	armed, _ := strconv.ParseInt(p["armed_until"], 10, 64)
 	rolled, _ := strconv.ParseInt(p["rolled_back"], 10, 64)
-	st := &adminv1.FirewallStatus{State: adminv1.FirewallState_FIREWALL_STATE_OFF}
+	st := &FirewallStatus{State: FirewallStateOff}
 	switch {
 	case p["managed"] == "1" && armed > 0 && now.Unix() > armed:
-		st.State, st.ArmedUntilUnix = adminv1.FirewallState_FIREWALL_STATE_ROLLING_BACK, armed
+		st.State, st.ArmedUntil = FirewallStateRollingBack, armed
 	case p["managed"] == "1" && armed > 0:
-		st.State, st.ArmedUntilUnix = adminv1.FirewallState_FIREWALL_STATE_WAITING, armed
+		st.State, st.ArmedUntil = FirewallStateWaiting, armed
 	case p["managed"] == "1":
-		st.State = adminv1.FirewallState_FIREWALL_STATE_MANAGED
+		st.State = FirewallStateManaged
 		st.Exceptions = exceptionsOf(p["exceptions_json"])
 	case rolled > 0:
-		st.State, st.RolledBackUnix = adminv1.FirewallState_FIREWALL_STATE_ROLLED_BACK, rolled
+		st.State, st.RolledBack = FirewallStateRolledBack, rolled
 	}
 	return st
 }
@@ -287,13 +335,13 @@ func (f *Fleet) sshAnswers(ctx context.Context, t sshTarget, senders []portSende
 	return false, code
 }
 
-func (s nodeService) PlanFirewall(ctx context.Context, req *connect.Request[adminv1.PlanFirewallRequest]) (*connect.Response[adminv1.PlanFirewallResponse], error) {
-	f := s.f
-	exceptions, err := firewallExceptions(req.Msg.Exceptions)
+// PlanFirewall is what enabling would keep open and close. It changes nothing.
+func (f *Fleet) PlanFirewall(ctx context.Context, nodeID string, owned []FirewallException) (*FirewallPlan, error) {
+	exceptions, err := firewallExceptions(owned)
 	if err != nil {
 		return nil, err
 	}
-	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
+	n, live, err := f.firewallNode(ctx, nodeID)
 	if err != nil {
 		return nil, err
 	}
@@ -308,54 +356,54 @@ func (s nodeService) PlanFirewall(ctx context.Context, req *connect.Request[admi
 	if !r.Ok && !strings.HasPrefix(r.Error, "refused: ") { // a refusal still has the facts
 		return nil, firewallFailure(r)
 	}
-	plan := firewallPlanMsg(r.Params)
+	plan := firewallPlanOf(r.Params)
 	if plan.Refusal == "" {
 		ts := f.sshTargets(ctx, n, plan.Ssh)
 		plan.SshProbe = sshProbeText(ts)
 		plan.SshReachable, _ = f.sshReachable(ctx, n, ts)
 	}
-	return connect.NewResponse(&adminv1.PlanFirewallResponse{Plan: plan}), nil
+	return plan, nil
 }
 
-func (s nodeService) EnableFirewall(ctx context.Context, req *connect.Request[adminv1.EnableFirewallRequest]) (*connect.Response[adminv1.EnableFirewallResponse], error) {
-	f := s.f
-	exceptions, err := firewallExceptions(req.Msg.Exceptions)
+// EnableFirewall closes incoming connections with UFW (step-up). rollbackS is 60-600, 0 = the node's default (180).
+func (f *Fleet) EnableFirewall(ctx context.Context, nodeID string, owned []FirewallException, rollbackS uint32) (*FirewallPlan, *FirewallStatus, error) {
+	exceptions, err := firewallExceptions(owned)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if rs := req.Msg.RollbackS; rs != 0 && (rs < 60 || rs > 600) {
-		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("rollback_s must be 60-600"))
+	if rs := rollbackS; rs != 0 && (rs < 60 || rs > 600) {
+		return nil, nil, connect.NewError(connect.CodeInvalidArgument, errors.New("rollback_s must be 60-600"))
 	}
 	if err := f.stepUp(ctx); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
+	n, live, err := f.firewallNode(ctx, nodeID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	m := &agentv1.ManageFirewall{Action: "enable", Exceptions: exceptions, RollbackS: req.Msg.RollbackS}
+	m := &agentv1.ManageFirewall{Action: "enable", Exceptions: exceptions, RollbackS: rollbackS}
 	if _, p := f.sshKeep(ctx, n); p != 0 {
 		m.KeepTcp = []uint32{uint32(p)}
 	}
 	r, err := f.manageFirewall(ctx, n, live, m)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	audit := map[string]string{"node_id": n.ID, "node": n.Name, "exceptions": strconv.Itoa(len(exceptions)),
-		"rollback_s": strconv.Itoa(int(req.Msg.RollbackS)), "ok": strconv.FormatBool(r.Ok), "error": clip(r.Error, 64)}
+		"rollback_s": strconv.Itoa(int(rollbackS)), "ok": strconv.FormatBool(r.Ok), "error": clip(r.Error, 64)}
 	f.audit(ctx, "node.firewall_enable", audit)
 	if !r.Ok {
-		return nil, firewallFailure(r)
+		return nil, nil, firewallFailure(r)
 	}
-	plan := firewallPlanMsg(r.Params)
+	plan := firewallPlanOf(r.Params)
 	status := firewallStatusOf(map[string]string{"managed": "1", "armed_until": r.Params["armed_until"]}, f.now())
 	plan.SshProbe = sshProbeText(f.sshTargets(ctx, n, plan.Ssh))
 	status.SshProbe = plan.SshProbe
-	return connect.NewResponse(&adminv1.EnableFirewallResponse{Plan: plan, Status: status}), nil
+	return plan, status, nil
 }
 
 // firewallStatus asks the node where an enable stands (a plan: it changes nothing).
-func (f *Fleet) firewallStatus(ctx context.Context, n store.NodeRow, live store.NodeLiveRow) (*adminv1.FirewallStatus, []uint32, error) {
+func (f *Fleet) firewallStatus(ctx context.Context, n store.NodeRow, live store.NodeLiveRow) (*FirewallStatus, []uint32, error) {
 	r, err := f.manageFirewall(ctx, n, live, &agentv1.ManageFirewall{Action: "plan"})
 	if err != nil {
 		return nil, nil, err
@@ -363,12 +411,13 @@ func (f *Fleet) firewallStatus(ctx context.Context, n store.NodeRow, live store.
 	if !r.Ok && !strings.HasPrefix(r.Error, "refused: ") {
 		return nil, nil, firewallFailure(r)
 	}
-	return firewallStatusOf(r.Params, f.now()), firewallPlanMsg(r.Params).Ssh, nil
+	return firewallStatusOf(r.Params, f.now()), firewallPlanOf(r.Params).Ssh, nil
 }
 
-func (s nodeService) CheckFirewall(ctx context.Context, req *connect.Request[adminv1.CheckFirewallRequest]) (*connect.Response[adminv1.CheckFirewallResponse], error) {
-	f := s.f
-	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
+// CheckFirewall is where the node's firewall stands; with confirmIfReachable, while an enable waits, it checks SSH from outside
+// and confirms when it answers.
+func (f *Fleet) CheckFirewall(ctx context.Context, nodeID string, confirmIfReachable bool) (*FirewallStatus, error) {
+	n, live, err := f.firewallNode(ctx, nodeID)
 	if err != nil {
 		return nil, err
 	}
@@ -377,27 +426,27 @@ func (s nodeService) CheckFirewall(ctx context.Context, req *connect.Request[adm
 		return nil, err
 	}
 	// ROLLING_BACK too: the deadline is the node's clock, the panel's may run ahead; the node says whether it is too late
-	waiting := st.State == adminv1.FirewallState_FIREWALL_STATE_WAITING || st.State == adminv1.FirewallState_FIREWALL_STATE_ROLLING_BACK
-	if !req.Msg.ConfirmIfReachable || !waiting {
-		return connect.NewResponse(&adminv1.CheckFirewallResponse{Status: st}), nil
+	waiting := st.State == FirewallStateWaiting || st.State == FirewallStateRollingBack
+	if !confirmIfReachable || !waiting {
+		return st, nil
 	}
 	ts := f.sshTargets(ctx, n, ssh)
 	st.SshProbe = sshProbeText(ts)
 	st.SshReachable, st.SshError = f.sshReachable(ctx, n, ts)
 	if !st.SshReachable {
-		return connect.NewResponse(&adminv1.CheckFirewallResponse{Status: st}), nil
+		return st, nil
 	}
 	// the confirm names the enable that was waiting when the check began: a newer one is not kept on this check's result
-	next, err := f.confirmFirewall(ctx, n, live, "ssh_reached", st.ArmedUntilUnix)
+	next, err := f.confirmFirewall(ctx, n, live, "ssh_reached", st.ArmedUntil)
 	if err != nil {
 		return nil, err
 	}
 	next.SshProbe, next.SshReachable = st.SshProbe, true
-	return connect.NewResponse(&adminv1.CheckFirewallResponse{Status: next}), nil
+	return next, nil
 }
 
 // confirmFirewall stops the rollback and returns the status after it: MANAGED, or ROLLED_BACK when it had already run.
-func (f *Fleet) confirmFirewall(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, by string, armedUntil int64) (*adminv1.FirewallStatus, error) {
+func (f *Fleet) confirmFirewall(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, by string, armedUntil int64) (*FirewallStatus, error) {
 	r, err := f.manageFirewall(ctx, n, live, &agentv1.ManageFirewall{Action: "confirm", ArmedUntil: armedUntil})
 	if err != nil {
 		return nil, err
@@ -414,59 +463,56 @@ func (f *Fleet) confirmFirewall(ctx context.Context, n store.NodeRow, live store
 	return st, nil
 }
 
-func (s nodeService) ConfirmFirewall(ctx context.Context, req *connect.Request[adminv1.ConfirmFirewallRequest]) (*connect.Response[adminv1.ConfirmFirewallResponse], error) {
-	f := s.f
-	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
+// ConfirmFirewall is "I can reach SSH, keep it": it stops the rollback of the last enable. armedUntil names the enable the owner saw
+// (0 = whichever waits); another one waiting now is FAILED_PRECONDITION "stale".
+func (f *Fleet) ConfirmFirewall(ctx context.Context, nodeID string, armedUntil int64) (*FirewallStatus, error) {
+	n, live, err := f.firewallNode(ctx, nodeID)
 	if err != nil {
 		return nil, err
 	}
-	st, err := f.confirmFirewall(ctx, n, live, "owner", req.Msg.ArmedUntilUnix)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewResponse(&adminv1.ConfirmFirewallResponse{Status: st}), nil
+	return f.confirmFirewall(ctx, n, live, "owner", armedUntil)
 }
 
-func (s nodeService) SetFirewallExceptions(ctx context.Context, req *connect.Request[adminv1.SetFirewallExceptionsRequest]) (*connect.Response[adminv1.SetFirewallExceptionsResponse], error) {
-	f := s.f
-	exceptions, err := firewallExceptions(req.Msg.Exceptions)
+// SetFirewallExceptions replaces the owner's exceptions of a managed firewall (step-up: removing one closes a port at once).
+func (f *Fleet) SetFirewallExceptions(ctx context.Context, nodeID string, owned []FirewallException) error {
+	exceptions, err := firewallExceptions(owned)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := f.stepUp(ctx); err != nil {
-		return nil, err
+		return err
 	}
-	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
+	n, live, err := f.firewallNode(ctx, nodeID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	r, err := f.manageFirewall(ctx, n, live, &agentv1.ManageFirewall{Action: "exceptions", Exceptions: exceptions})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	f.audit(ctx, "node.firewall_exceptions", map[string]string{"node_id": n.ID, "node": n.Name, "exceptions": strconv.Itoa(len(exceptions)), "ok": strconv.FormatBool(r.Ok), "error": clip(r.Error, 64)})
 	if !r.Ok {
-		return nil, firewallFailure(r)
+		return firewallFailure(r)
 	}
-	return connect.NewResponse(&adminv1.SetFirewallExceptionsResponse{}), nil
+	return nil
 }
 
-func (s nodeService) DisableFirewall(ctx context.Context, req *connect.Request[adminv1.DisableFirewallRequest]) (*connect.Response[adminv1.DisableFirewallResponse], error) {
-	f := s.f
+// DisableFirewall stops managing the firewall (step-up): UFW gets back the policy and on/off it had before.
+func (f *Fleet) DisableFirewall(ctx context.Context, nodeID string) error {
 	if err := f.stepUp(ctx); err != nil {
-		return nil, err
+		return err
 	}
-	n, live, err := f.firewallNode(ctx, req.Msg.NodeId)
+	n, live, err := f.firewallNode(ctx, nodeID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	r, err := f.manageFirewall(ctx, n, live, &agentv1.ManageFirewall{Action: "disable"})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	f.audit(ctx, "node.firewall_disable", map[string]string{"node_id": n.ID, "node": n.Name, "ok": strconv.FormatBool(r.Ok), "error": clip(r.Error, 64)})
 	if !r.Ok {
-		return nil, firewallFailure(r)
+		return firewallFailure(r)
 	}
-	return connect.NewResponse(&adminv1.DisableFirewallResponse{}), nil
+	return nil
 }

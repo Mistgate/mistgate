@@ -7,6 +7,7 @@ package main
 import (
 	"github.com/mistgate/mistgate/edge/bridge"
 	"github.com/mistgate/mistgate/internal/panel/app"
+	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 )
@@ -23,5 +24,6 @@ func main() {
 func buildAll(c app.Config) (*app.Panel, error) {
 	c.ProposalAPI = proposalrpc.Handler
 	c.UserNotifyAPI = usernotifyrpc.Handler
+	c.FirewallAPI = firewallrpc.Handler
 	return app.Build(c)
 }

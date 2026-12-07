@@ -2,9 +2,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: mistgate/admin/v1/firewall.proto
+// source: mistgate/firewall/v1/firewall.proto
 
-package adminv1
+package firewallv1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -68,11 +68,11 @@ func (x FirewallState) String() string {
 }
 
 func (FirewallState) Descriptor() protoreflect.EnumDescriptor {
-	return file_mistgate_admin_v1_firewall_proto_enumTypes[0].Descriptor()
+	return file_mistgate_firewall_v1_firewall_proto_enumTypes[0].Descriptor()
 }
 
 func (FirewallState) Type() protoreflect.EnumType {
-	return &file_mistgate_admin_v1_firewall_proto_enumTypes[0]
+	return &file_mistgate_firewall_v1_firewall_proto_enumTypes[0]
 }
 
 func (x FirewallState) Number() protoreflect.EnumNumber {
@@ -81,7 +81,7 @@ func (x FirewallState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FirewallState.Descriptor instead.
 func (FirewallState) EnumDescriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{0}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{0}
 }
 
 // One port or range the owner keeps open by hand. to == from (or 0) for one port; note at most 60 bytes.
@@ -97,7 +97,7 @@ type FirewallException struct {
 
 func (x *FirewallException) Reset() {
 	*x = FirewallException{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[0]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -109,7 +109,7 @@ func (x *FirewallException) String() string {
 func (*FirewallException) ProtoMessage() {}
 
 func (x *FirewallException) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[0]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -122,7 +122,7 @@ func (x *FirewallException) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FirewallException.ProtoReflect.Descriptor instead.
 func (*FirewallException) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{0}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *FirewallException) GetProtocol() string {
@@ -178,7 +178,7 @@ type FirewallPlan struct {
 
 func (x *FirewallPlan) Reset() {
 	*x = FirewallPlan{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[1]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -190,7 +190,7 @@ func (x *FirewallPlan) String() string {
 func (*FirewallPlan) ProtoMessage() {}
 
 func (x *FirewallPlan) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[1]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -203,7 +203,7 @@ func (x *FirewallPlan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FirewallPlan.ProtoReflect.Descriptor instead.
 func (*FirewallPlan) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{1}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *FirewallPlan) GetRefusal() string {
@@ -294,7 +294,7 @@ func (x *FirewallPlan) GetSshReachable() bool {
 // same after a panel restart and on every edition.
 type FirewallStatus struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
-	State          FirewallState          `protobuf:"varint,1,opt,name=state,proto3,enum=mistgate.admin.v1.FirewallState" json:"state,omitempty"`
+	State          FirewallState          `protobuf:"varint,1,opt,name=state,proto3,enum=mistgate.firewall.v1.FirewallState" json:"state,omitempty"`
 	ArmedUntilUnix int64                  `protobuf:"varint,2,opt,name=armed_until_unix,json=armedUntilUnix,proto3" json:"armed_until_unix,omitempty"`
 	RolledBackUnix int64                  `protobuf:"varint,3,opt,name=rolled_back_unix,json=rolledBackUnix,proto3" json:"rolled_back_unix,omitempty"`
 	// CheckFirewall: what it checked (FirewallPlan.ssh_probe), whether all of it answered, and whether this call confirmed.
@@ -311,7 +311,7 @@ type FirewallStatus struct {
 
 func (x *FirewallStatus) Reset() {
 	*x = FirewallStatus{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[2]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -323,7 +323,7 @@ func (x *FirewallStatus) String() string {
 func (*FirewallStatus) ProtoMessage() {}
 
 func (x *FirewallStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[2]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -336,7 +336,7 @@ func (x *FirewallStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FirewallStatus.ProtoReflect.Descriptor instead.
 func (*FirewallStatus) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{2}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *FirewallStatus) GetState() FirewallState {
@@ -405,7 +405,7 @@ type PlanFirewallRequest struct {
 
 func (x *PlanFirewallRequest) Reset() {
 	*x = PlanFirewallRequest{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[3]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -417,7 +417,7 @@ func (x *PlanFirewallRequest) String() string {
 func (*PlanFirewallRequest) ProtoMessage() {}
 
 func (x *PlanFirewallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[3]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -430,7 +430,7 @@ func (x *PlanFirewallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanFirewallRequest.ProtoReflect.Descriptor instead.
 func (*PlanFirewallRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{3}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *PlanFirewallRequest) GetNodeId() string {
@@ -456,7 +456,7 @@ type PlanFirewallResponse struct {
 
 func (x *PlanFirewallResponse) Reset() {
 	*x = PlanFirewallResponse{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[4]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -468,7 +468,7 @@ func (x *PlanFirewallResponse) String() string {
 func (*PlanFirewallResponse) ProtoMessage() {}
 
 func (x *PlanFirewallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[4]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -481,7 +481,7 @@ func (x *PlanFirewallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanFirewallResponse.ProtoReflect.Descriptor instead.
 func (*PlanFirewallResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{4}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *PlanFirewallResponse) GetPlan() *FirewallPlan {
@@ -502,7 +502,7 @@ type EnableFirewallRequest struct {
 
 func (x *EnableFirewallRequest) Reset() {
 	*x = EnableFirewallRequest{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[5]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -514,7 +514,7 @@ func (x *EnableFirewallRequest) String() string {
 func (*EnableFirewallRequest) ProtoMessage() {}
 
 func (x *EnableFirewallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[5]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -527,7 +527,7 @@ func (x *EnableFirewallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableFirewallRequest.ProtoReflect.Descriptor instead.
 func (*EnableFirewallRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{5}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *EnableFirewallRequest) GetNodeId() string {
@@ -561,7 +561,7 @@ type EnableFirewallResponse struct {
 
 func (x *EnableFirewallResponse) Reset() {
 	*x = EnableFirewallResponse{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[6]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -573,7 +573,7 @@ func (x *EnableFirewallResponse) String() string {
 func (*EnableFirewallResponse) ProtoMessage() {}
 
 func (x *EnableFirewallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[6]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -586,7 +586,7 @@ func (x *EnableFirewallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableFirewallResponse.ProtoReflect.Descriptor instead.
 func (*EnableFirewallResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{6}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *EnableFirewallResponse) GetPlan() *FirewallPlan {
@@ -615,7 +615,7 @@ type ConfirmFirewallRequest struct {
 
 func (x *ConfirmFirewallRequest) Reset() {
 	*x = ConfirmFirewallRequest{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[7]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -627,7 +627,7 @@ func (x *ConfirmFirewallRequest) String() string {
 func (*ConfirmFirewallRequest) ProtoMessage() {}
 
 func (x *ConfirmFirewallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[7]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -640,7 +640,7 @@ func (x *ConfirmFirewallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmFirewallRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmFirewallRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{7}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ConfirmFirewallRequest) GetNodeId() string {
@@ -666,7 +666,7 @@ type ConfirmFirewallResponse struct {
 
 func (x *ConfirmFirewallResponse) Reset() {
 	*x = ConfirmFirewallResponse{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[8]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -678,7 +678,7 @@ func (x *ConfirmFirewallResponse) String() string {
 func (*ConfirmFirewallResponse) ProtoMessage() {}
 
 func (x *ConfirmFirewallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[8]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -691,7 +691,7 @@ func (x *ConfirmFirewallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmFirewallResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmFirewallResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{8}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ConfirmFirewallResponse) GetStatus() *FirewallStatus {
@@ -711,7 +711,7 @@ type SetFirewallExceptionsRequest struct {
 
 func (x *SetFirewallExceptionsRequest) Reset() {
 	*x = SetFirewallExceptionsRequest{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[9]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -723,7 +723,7 @@ func (x *SetFirewallExceptionsRequest) String() string {
 func (*SetFirewallExceptionsRequest) ProtoMessage() {}
 
 func (x *SetFirewallExceptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[9]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -736,7 +736,7 @@ func (x *SetFirewallExceptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetFirewallExceptionsRequest.ProtoReflect.Descriptor instead.
 func (*SetFirewallExceptionsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{9}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *SetFirewallExceptionsRequest) GetNodeId() string {
@@ -761,7 +761,7 @@ type SetFirewallExceptionsResponse struct {
 
 func (x *SetFirewallExceptionsResponse) Reset() {
 	*x = SetFirewallExceptionsResponse{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[10]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -773,7 +773,7 @@ func (x *SetFirewallExceptionsResponse) String() string {
 func (*SetFirewallExceptionsResponse) ProtoMessage() {}
 
 func (x *SetFirewallExceptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[10]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -786,7 +786,7 @@ func (x *SetFirewallExceptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetFirewallExceptionsResponse.ProtoReflect.Descriptor instead.
 func (*SetFirewallExceptionsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{10}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{10}
 }
 
 type DisableFirewallRequest struct {
@@ -798,7 +798,7 @@ type DisableFirewallRequest struct {
 
 func (x *DisableFirewallRequest) Reset() {
 	*x = DisableFirewallRequest{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[11]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -810,7 +810,7 @@ func (x *DisableFirewallRequest) String() string {
 func (*DisableFirewallRequest) ProtoMessage() {}
 
 func (x *DisableFirewallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[11]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -823,7 +823,7 @@ func (x *DisableFirewallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableFirewallRequest.ProtoReflect.Descriptor instead.
 func (*DisableFirewallRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{11}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DisableFirewallRequest) GetNodeId() string {
@@ -841,7 +841,7 @@ type DisableFirewallResponse struct {
 
 func (x *DisableFirewallResponse) Reset() {
 	*x = DisableFirewallResponse{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[12]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -853,7 +853,7 @@ func (x *DisableFirewallResponse) String() string {
 func (*DisableFirewallResponse) ProtoMessage() {}
 
 func (x *DisableFirewallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[12]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -866,7 +866,7 @@ func (x *DisableFirewallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableFirewallResponse.ProtoReflect.Descriptor instead.
 func (*DisableFirewallResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{12}
 }
 
 type CheckFirewallRequest struct {
@@ -880,7 +880,7 @@ type CheckFirewallRequest struct {
 
 func (x *CheckFirewallRequest) Reset() {
 	*x = CheckFirewallRequest{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[13]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -892,7 +892,7 @@ func (x *CheckFirewallRequest) String() string {
 func (*CheckFirewallRequest) ProtoMessage() {}
 
 func (x *CheckFirewallRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[13]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -905,7 +905,7 @@ func (x *CheckFirewallRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckFirewallRequest.ProtoReflect.Descriptor instead.
 func (*CheckFirewallRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CheckFirewallRequest) GetNodeId() string {
@@ -931,7 +931,7 @@ type CheckFirewallResponse struct {
 
 func (x *CheckFirewallResponse) Reset() {
 	*x = CheckFirewallResponse{}
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[14]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -943,7 +943,7 @@ func (x *CheckFirewallResponse) String() string {
 func (*CheckFirewallResponse) ProtoMessage() {}
 
 func (x *CheckFirewallResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_firewall_proto_msgTypes[14]
+	mi := &file_mistgate_firewall_v1_firewall_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -956,7 +956,7 @@ func (x *CheckFirewallResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckFirewallResponse.ProtoReflect.Descriptor instead.
 func (*CheckFirewallResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_firewall_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_firewall_v1_firewall_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CheckFirewallResponse) GetStatus() *FirewallStatus {
@@ -966,16 +966,16 @@ func (x *CheckFirewallResponse) GetStatus() *FirewallStatus {
 	return nil
 }
 
-var File_mistgate_admin_v1_firewall_proto protoreflect.FileDescriptor
+var File_mistgate_firewall_v1_firewall_proto protoreflect.FileDescriptor
 
-const file_mistgate_admin_v1_firewall_proto_rawDesc = "" +
+const file_mistgate_firewall_v1_firewall_proto_rawDesc = "" +
 	"\n" +
-	" mistgate/admin/v1/firewall.proto\x12\x11mistgate.admin.v1\"g\n" +
+	"#mistgate/firewall/v1/firewall.proto\x12\x14mistgate.firewall.v1\"g\n" +
 	"\x11FirewallException\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\rR\x04from\x12\x0e\n" +
 	"\x02to\x18\x03 \x01(\rR\x02to\x12\x12\n" +
-	"\x04note\x18\x04 \x01(\tR\x04note\"\xed\x02\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\xf0\x02\n" +
 	"\fFirewallPlan\x12\x18\n" +
 	"\arefusal\x18\x01 \x01(\tR\arefusal\x12\x1f\n" +
 	"\vufw_enabled\x18\x02 \x01(\bR\n" +
@@ -986,50 +986,50 @@ const file_mistgate_admin_v1_firewall_proto_rawDesc = "" +
 	"\x03udp\x18\x06 \x03(\tR\x03udp\x12\x14\n" +
 	"\x05web80\x18\a \x01(\bR\x05web80\x12\x18\n" +
 	"\aforeign\x18\b \x03(\tR\aforeign\x12\x1c\n" +
-	"\tconflicts\x18\t \x03(\tR\tconflicts\x12D\n" +
+	"\tconflicts\x18\t \x03(\tR\tconflicts\x12G\n" +
 	"\n" +
 	"exceptions\x18\n" +
-	" \x03(\v2$.mistgate.admin.v1.FirewallExceptionR\n" +
+	" \x03(\v2'.mistgate.firewall.v1.FirewallExceptionR\n" +
 	"exceptions\x12\x1b\n" +
 	"\tssh_probe\x18\v \x01(\tR\bsshProbe\x12#\n" +
-	"\rssh_reachable\x18\f \x01(\bR\fsshReachable\"\xe7\x02\n" +
-	"\x0eFirewallStatus\x126\n" +
-	"\x05state\x18\x01 \x01(\x0e2 .mistgate.admin.v1.FirewallStateR\x05state\x12,\n" +
+	"\rssh_reachable\x18\f \x01(\bR\fsshReachable\"\xed\x02\n" +
+	"\x0eFirewallStatus\x129\n" +
+	"\x05state\x18\x01 \x01(\x0e2#.mistgate.firewall.v1.FirewallStateR\x05state\x12,\n" +
 	"\x10armed_until_unix\x18\x02 \x01(\x03B\x020\x02R\x0earmedUntilUnix\x12,\n" +
 	"\x10rolled_back_unix\x18\x03 \x01(\x03B\x020\x02R\x0erolledBackUnix\x12\x1b\n" +
 	"\tssh_probe\x18\x04 \x01(\tR\bsshProbe\x12#\n" +
 	"\rssh_reachable\x18\x05 \x01(\bR\fsshReachable\x12\x1c\n" +
 	"\tconfirmed\x18\x06 \x01(\bR\tconfirmed\x12\x1b\n" +
-	"\tssh_error\x18\a \x01(\tR\bsshError\x12D\n" +
+	"\tssh_error\x18\a \x01(\tR\bsshError\x12G\n" +
 	"\n" +
-	"exceptions\x18\b \x03(\v2$.mistgate.admin.v1.FirewallExceptionR\n" +
-	"exceptions\"t\n" +
+	"exceptions\x18\b \x03(\v2'.mistgate.firewall.v1.FirewallExceptionR\n" +
+	"exceptions\"w\n" +
 	"\x13PlanFirewallRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12D\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12G\n" +
 	"\n" +
-	"exceptions\x18\x02 \x03(\v2$.mistgate.admin.v1.FirewallExceptionR\n" +
-	"exceptions\"K\n" +
-	"\x14PlanFirewallResponse\x123\n" +
-	"\x04plan\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.FirewallPlanR\x04plan\"\x95\x01\n" +
+	"exceptions\x18\x02 \x03(\v2'.mistgate.firewall.v1.FirewallExceptionR\n" +
+	"exceptions\"N\n" +
+	"\x14PlanFirewallResponse\x126\n" +
+	"\x04plan\x18\x01 \x01(\v2\".mistgate.firewall.v1.FirewallPlanR\x04plan\"\x98\x01\n" +
 	"\x15EnableFirewallRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12D\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12G\n" +
 	"\n" +
-	"exceptions\x18\x02 \x03(\v2$.mistgate.admin.v1.FirewallExceptionR\n" +
+	"exceptions\x18\x02 \x03(\v2'.mistgate.firewall.v1.FirewallExceptionR\n" +
 	"exceptions\x12\x1d\n" +
 	"\n" +
-	"rollback_s\x18\x03 \x01(\rR\trollbackS\"\x88\x01\n" +
-	"\x16EnableFirewallResponse\x123\n" +
-	"\x04plan\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.FirewallPlanR\x04plan\x129\n" +
-	"\x06status\x18\x02 \x01(\v2!.mistgate.admin.v1.FirewallStatusR\x06status\"_\n" +
+	"rollback_s\x18\x03 \x01(\rR\trollbackS\"\x8e\x01\n" +
+	"\x16EnableFirewallResponse\x126\n" +
+	"\x04plan\x18\x01 \x01(\v2\".mistgate.firewall.v1.FirewallPlanR\x04plan\x12<\n" +
+	"\x06status\x18\x02 \x01(\v2$.mistgate.firewall.v1.FirewallStatusR\x06status\"_\n" +
 	"\x16ConfirmFirewallRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12,\n" +
-	"\x10armed_until_unix\x18\x02 \x01(\x03B\x020\x02R\x0earmedUntilUnix\"T\n" +
-	"\x17ConfirmFirewallResponse\x129\n" +
-	"\x06status\x18\x01 \x01(\v2!.mistgate.admin.v1.FirewallStatusR\x06status\"}\n" +
+	"\x10armed_until_unix\x18\x02 \x01(\x03B\x020\x02R\x0earmedUntilUnix\"W\n" +
+	"\x17ConfirmFirewallResponse\x12<\n" +
+	"\x06status\x18\x01 \x01(\v2$.mistgate.firewall.v1.FirewallStatusR\x06status\"\x80\x01\n" +
 	"\x1cSetFirewallExceptionsRequest\x12\x17\n" +
-	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12D\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12G\n" +
 	"\n" +
-	"exceptions\x18\x02 \x03(\v2$.mistgate.admin.v1.FirewallExceptionR\n" +
+	"exceptions\x18\x02 \x03(\v2'.mistgate.firewall.v1.FirewallExceptionR\n" +
 	"exceptions\"\x1f\n" +
 	"\x1dSetFirewallExceptionsResponse\"1\n" +
 	"\x16DisableFirewallRequest\x12\x17\n" +
@@ -1037,90 +1037,109 @@ const file_mistgate_admin_v1_firewall_proto_rawDesc = "" +
 	"\x17DisableFirewallResponse\"a\n" +
 	"\x14CheckFirewallRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x120\n" +
-	"\x14confirm_if_reachable\x18\x02 \x01(\bR\x12confirmIfReachable\"R\n" +
-	"\x15CheckFirewallResponse\x129\n" +
-	"\x06status\x18\x01 \x01(\v2!.mistgate.admin.v1.FirewallStatusR\x06status*\xc0\x01\n" +
+	"\x14confirm_if_reachable\x18\x02 \x01(\bR\x12confirmIfReachable\"U\n" +
+	"\x15CheckFirewallResponse\x12<\n" +
+	"\x06status\x18\x01 \x01(\v2$.mistgate.firewall.v1.FirewallStatusR\x06status*\xc0\x01\n" +
 	"\rFirewallState\x12\x1e\n" +
 	"\x1aFIREWALL_STATE_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12FIREWALL_STATE_OFF\x10\x01\x12\x1a\n" +
 	"\x16FIREWALL_STATE_WAITING\x10\x02\x12\x1f\n" +
 	"\x1bFIREWALL_STATE_ROLLING_BACK\x10\x03\x12\x1a\n" +
 	"\x16FIREWALL_STATE_MANAGED\x10\x04\x12\x1e\n" +
-	"\x1aFIREWALL_STATE_ROLLED_BACK\x10\x05B\xc8\x01\n" +
-	"\x15com.mistgate.admin.v1B\rFirewallProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
+	"\x1aFIREWALL_STATE_ROLLED_BACK\x10\x052\xb2\x05\n" +
+	"\x0fFirewallService\x12e\n" +
+	"\fPlanFirewall\x12).mistgate.firewall.v1.PlanFirewallRequest\x1a*.mistgate.firewall.v1.PlanFirewallResponse\x12k\n" +
+	"\x0eEnableFirewall\x12+.mistgate.firewall.v1.EnableFirewallRequest\x1a,.mistgate.firewall.v1.EnableFirewallResponse\x12n\n" +
+	"\x0fConfirmFirewall\x12,.mistgate.firewall.v1.ConfirmFirewallRequest\x1a-.mistgate.firewall.v1.ConfirmFirewallResponse\x12\x80\x01\n" +
+	"\x15SetFirewallExceptions\x122.mistgate.firewall.v1.SetFirewallExceptionsRequest\x1a3.mistgate.firewall.v1.SetFirewallExceptionsResponse\x12n\n" +
+	"\x0fDisableFirewall\x12,.mistgate.firewall.v1.DisableFirewallRequest\x1a-.mistgate.firewall.v1.DisableFirewallResponse\x12h\n" +
+	"\rCheckFirewall\x12*.mistgate.firewall.v1.CheckFirewallRequest\x1a+.mistgate.firewall.v1.CheckFirewallResponseB\xdd\x01\n" +
+	"\x18com.mistgate.firewall.v1B\rFirewallProtoP\x01Z@github.com/mistgate/mistgate/gen/mistgate/firewall/v1;firewallv1\xa2\x02\x03MFX\xaa\x02\x14Mistgate.Firewall.V1\xca\x02\x14Mistgate\\Firewall\\V1\xe2\x02 Mistgate\\Firewall\\V1\\GPBMetadata\xea\x02\x16Mistgate::Firewall::V1b\x06proto3"
 
 var (
-	file_mistgate_admin_v1_firewall_proto_rawDescOnce sync.Once
-	file_mistgate_admin_v1_firewall_proto_rawDescData []byte
+	file_mistgate_firewall_v1_firewall_proto_rawDescOnce sync.Once
+	file_mistgate_firewall_v1_firewall_proto_rawDescData []byte
 )
 
-func file_mistgate_admin_v1_firewall_proto_rawDescGZIP() []byte {
-	file_mistgate_admin_v1_firewall_proto_rawDescOnce.Do(func() {
-		file_mistgate_admin_v1_firewall_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_firewall_proto_rawDesc), len(file_mistgate_admin_v1_firewall_proto_rawDesc)))
+func file_mistgate_firewall_v1_firewall_proto_rawDescGZIP() []byte {
+	file_mistgate_firewall_v1_firewall_proto_rawDescOnce.Do(func() {
+		file_mistgate_firewall_v1_firewall_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_mistgate_firewall_v1_firewall_proto_rawDesc), len(file_mistgate_firewall_v1_firewall_proto_rawDesc)))
 	})
-	return file_mistgate_admin_v1_firewall_proto_rawDescData
+	return file_mistgate_firewall_v1_firewall_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_firewall_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_mistgate_admin_v1_firewall_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
-var file_mistgate_admin_v1_firewall_proto_goTypes = []any{
-	(FirewallState)(0),                    // 0: mistgate.admin.v1.FirewallState
-	(*FirewallException)(nil),             // 1: mistgate.admin.v1.FirewallException
-	(*FirewallPlan)(nil),                  // 2: mistgate.admin.v1.FirewallPlan
-	(*FirewallStatus)(nil),                // 3: mistgate.admin.v1.FirewallStatus
-	(*PlanFirewallRequest)(nil),           // 4: mistgate.admin.v1.PlanFirewallRequest
-	(*PlanFirewallResponse)(nil),          // 5: mistgate.admin.v1.PlanFirewallResponse
-	(*EnableFirewallRequest)(nil),         // 6: mistgate.admin.v1.EnableFirewallRequest
-	(*EnableFirewallResponse)(nil),        // 7: mistgate.admin.v1.EnableFirewallResponse
-	(*ConfirmFirewallRequest)(nil),        // 8: mistgate.admin.v1.ConfirmFirewallRequest
-	(*ConfirmFirewallResponse)(nil),       // 9: mistgate.admin.v1.ConfirmFirewallResponse
-	(*SetFirewallExceptionsRequest)(nil),  // 10: mistgate.admin.v1.SetFirewallExceptionsRequest
-	(*SetFirewallExceptionsResponse)(nil), // 11: mistgate.admin.v1.SetFirewallExceptionsResponse
-	(*DisableFirewallRequest)(nil),        // 12: mistgate.admin.v1.DisableFirewallRequest
-	(*DisableFirewallResponse)(nil),       // 13: mistgate.admin.v1.DisableFirewallResponse
-	(*CheckFirewallRequest)(nil),          // 14: mistgate.admin.v1.CheckFirewallRequest
-	(*CheckFirewallResponse)(nil),         // 15: mistgate.admin.v1.CheckFirewallResponse
+var file_mistgate_firewall_v1_firewall_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_mistgate_firewall_v1_firewall_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_mistgate_firewall_v1_firewall_proto_goTypes = []any{
+	(FirewallState)(0),                    // 0: mistgate.firewall.v1.FirewallState
+	(*FirewallException)(nil),             // 1: mistgate.firewall.v1.FirewallException
+	(*FirewallPlan)(nil),                  // 2: mistgate.firewall.v1.FirewallPlan
+	(*FirewallStatus)(nil),                // 3: mistgate.firewall.v1.FirewallStatus
+	(*PlanFirewallRequest)(nil),           // 4: mistgate.firewall.v1.PlanFirewallRequest
+	(*PlanFirewallResponse)(nil),          // 5: mistgate.firewall.v1.PlanFirewallResponse
+	(*EnableFirewallRequest)(nil),         // 6: mistgate.firewall.v1.EnableFirewallRequest
+	(*EnableFirewallResponse)(nil),        // 7: mistgate.firewall.v1.EnableFirewallResponse
+	(*ConfirmFirewallRequest)(nil),        // 8: mistgate.firewall.v1.ConfirmFirewallRequest
+	(*ConfirmFirewallResponse)(nil),       // 9: mistgate.firewall.v1.ConfirmFirewallResponse
+	(*SetFirewallExceptionsRequest)(nil),  // 10: mistgate.firewall.v1.SetFirewallExceptionsRequest
+	(*SetFirewallExceptionsResponse)(nil), // 11: mistgate.firewall.v1.SetFirewallExceptionsResponse
+	(*DisableFirewallRequest)(nil),        // 12: mistgate.firewall.v1.DisableFirewallRequest
+	(*DisableFirewallResponse)(nil),       // 13: mistgate.firewall.v1.DisableFirewallResponse
+	(*CheckFirewallRequest)(nil),          // 14: mistgate.firewall.v1.CheckFirewallRequest
+	(*CheckFirewallResponse)(nil),         // 15: mistgate.firewall.v1.CheckFirewallResponse
 }
-var file_mistgate_admin_v1_firewall_proto_depIdxs = []int32{
-	1,  // 0: mistgate.admin.v1.FirewallPlan.exceptions:type_name -> mistgate.admin.v1.FirewallException
-	0,  // 1: mistgate.admin.v1.FirewallStatus.state:type_name -> mistgate.admin.v1.FirewallState
-	1,  // 2: mistgate.admin.v1.FirewallStatus.exceptions:type_name -> mistgate.admin.v1.FirewallException
-	1,  // 3: mistgate.admin.v1.PlanFirewallRequest.exceptions:type_name -> mistgate.admin.v1.FirewallException
-	2,  // 4: mistgate.admin.v1.PlanFirewallResponse.plan:type_name -> mistgate.admin.v1.FirewallPlan
-	1,  // 5: mistgate.admin.v1.EnableFirewallRequest.exceptions:type_name -> mistgate.admin.v1.FirewallException
-	2,  // 6: mistgate.admin.v1.EnableFirewallResponse.plan:type_name -> mistgate.admin.v1.FirewallPlan
-	3,  // 7: mistgate.admin.v1.EnableFirewallResponse.status:type_name -> mistgate.admin.v1.FirewallStatus
-	3,  // 8: mistgate.admin.v1.ConfirmFirewallResponse.status:type_name -> mistgate.admin.v1.FirewallStatus
-	1,  // 9: mistgate.admin.v1.SetFirewallExceptionsRequest.exceptions:type_name -> mistgate.admin.v1.FirewallException
-	3,  // 10: mistgate.admin.v1.CheckFirewallResponse.status:type_name -> mistgate.admin.v1.FirewallStatus
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
+var file_mistgate_firewall_v1_firewall_proto_depIdxs = []int32{
+	1,  // 0: mistgate.firewall.v1.FirewallPlan.exceptions:type_name -> mistgate.firewall.v1.FirewallException
+	0,  // 1: mistgate.firewall.v1.FirewallStatus.state:type_name -> mistgate.firewall.v1.FirewallState
+	1,  // 2: mistgate.firewall.v1.FirewallStatus.exceptions:type_name -> mistgate.firewall.v1.FirewallException
+	1,  // 3: mistgate.firewall.v1.PlanFirewallRequest.exceptions:type_name -> mistgate.firewall.v1.FirewallException
+	2,  // 4: mistgate.firewall.v1.PlanFirewallResponse.plan:type_name -> mistgate.firewall.v1.FirewallPlan
+	1,  // 5: mistgate.firewall.v1.EnableFirewallRequest.exceptions:type_name -> mistgate.firewall.v1.FirewallException
+	2,  // 6: mistgate.firewall.v1.EnableFirewallResponse.plan:type_name -> mistgate.firewall.v1.FirewallPlan
+	3,  // 7: mistgate.firewall.v1.EnableFirewallResponse.status:type_name -> mistgate.firewall.v1.FirewallStatus
+	3,  // 8: mistgate.firewall.v1.ConfirmFirewallResponse.status:type_name -> mistgate.firewall.v1.FirewallStatus
+	1,  // 9: mistgate.firewall.v1.SetFirewallExceptionsRequest.exceptions:type_name -> mistgate.firewall.v1.FirewallException
+	3,  // 10: mistgate.firewall.v1.CheckFirewallResponse.status:type_name -> mistgate.firewall.v1.FirewallStatus
+	4,  // 11: mistgate.firewall.v1.FirewallService.PlanFirewall:input_type -> mistgate.firewall.v1.PlanFirewallRequest
+	6,  // 12: mistgate.firewall.v1.FirewallService.EnableFirewall:input_type -> mistgate.firewall.v1.EnableFirewallRequest
+	8,  // 13: mistgate.firewall.v1.FirewallService.ConfirmFirewall:input_type -> mistgate.firewall.v1.ConfirmFirewallRequest
+	10, // 14: mistgate.firewall.v1.FirewallService.SetFirewallExceptions:input_type -> mistgate.firewall.v1.SetFirewallExceptionsRequest
+	12, // 15: mistgate.firewall.v1.FirewallService.DisableFirewall:input_type -> mistgate.firewall.v1.DisableFirewallRequest
+	14, // 16: mistgate.firewall.v1.FirewallService.CheckFirewall:input_type -> mistgate.firewall.v1.CheckFirewallRequest
+	5,  // 17: mistgate.firewall.v1.FirewallService.PlanFirewall:output_type -> mistgate.firewall.v1.PlanFirewallResponse
+	7,  // 18: mistgate.firewall.v1.FirewallService.EnableFirewall:output_type -> mistgate.firewall.v1.EnableFirewallResponse
+	9,  // 19: mistgate.firewall.v1.FirewallService.ConfirmFirewall:output_type -> mistgate.firewall.v1.ConfirmFirewallResponse
+	11, // 20: mistgate.firewall.v1.FirewallService.SetFirewallExceptions:output_type -> mistgate.firewall.v1.SetFirewallExceptionsResponse
+	13, // 21: mistgate.firewall.v1.FirewallService.DisableFirewall:output_type -> mistgate.firewall.v1.DisableFirewallResponse
+	15, // 22: mistgate.firewall.v1.FirewallService.CheckFirewall:output_type -> mistgate.firewall.v1.CheckFirewallResponse
+	17, // [17:23] is the sub-list for method output_type
+	11, // [11:17] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name
 }
 
-func init() { file_mistgate_admin_v1_firewall_proto_init() }
-func file_mistgate_admin_v1_firewall_proto_init() {
-	if File_mistgate_admin_v1_firewall_proto != nil {
+func init() { file_mistgate_firewall_v1_firewall_proto_init() }
+func file_mistgate_firewall_v1_firewall_proto_init() {
+	if File_mistgate_firewall_v1_firewall_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_firewall_proto_rawDesc), len(file_mistgate_admin_v1_firewall_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_firewall_v1_firewall_proto_rawDesc), len(file_mistgate_firewall_v1_firewall_proto_rawDesc)),
 			NumEnums:      1,
 			NumMessages:   15,
 			NumExtensions: 0,
-			NumServices:   0,
+			NumServices:   1,
 		},
-		GoTypes:           file_mistgate_admin_v1_firewall_proto_goTypes,
-		DependencyIndexes: file_mistgate_admin_v1_firewall_proto_depIdxs,
-		EnumInfos:         file_mistgate_admin_v1_firewall_proto_enumTypes,
-		MessageInfos:      file_mistgate_admin_v1_firewall_proto_msgTypes,
+		GoTypes:           file_mistgate_firewall_v1_firewall_proto_goTypes,
+		DependencyIndexes: file_mistgate_firewall_v1_firewall_proto_depIdxs,
+		EnumInfos:         file_mistgate_firewall_v1_firewall_proto_enumTypes,
+		MessageInfos:      file_mistgate_firewall_v1_firewall_proto_msgTypes,
 	}.Build()
-	File_mistgate_admin_v1_firewall_proto = out.File
-	file_mistgate_admin_v1_firewall_proto_goTypes = nil
-	file_mistgate_admin_v1_firewall_proto_depIdxs = nil
+	File_mistgate_firewall_v1_firewall_proto = out.File
+	file_mistgate_firewall_v1_firewall_proto_goTypes = nil
+	file_mistgate_firewall_v1_firewall_proto_depIdxs = nil
 }

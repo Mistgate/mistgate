@@ -36,6 +36,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/backup"
 	"github.com/mistgate/mistgate/internal/panel/bsbord"
 	"github.com/mistgate/mistgate/internal/panel/cheburcheck"
+	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/globalping"
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
@@ -77,6 +78,7 @@ func TestRestoreValidatesProductionSealedValues(t *testing.T) {
 		},
 		DataDir: dataDir, MasterKey: key, AfterResponse: func(work func()) { work() }, ProposalAPI: proposalrpc.Handler,
 		UserNotifyAPI: usernotifyrpc.Handler,
+		FirewallAPI:   firewallrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)

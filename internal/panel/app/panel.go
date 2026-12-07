@@ -172,6 +172,10 @@ type Config struct {
 	// person's Telegram chats. The roles that serve it take it from here, so that the Workers that do not (public, link, jobs,
 	// provision) never link its generated code and descriptors. Build and BuildAdmin refuse a Config without it.
 	UserNotifyAPI func(tg *telegram.Service) (string, http.Handler)
+	// FirewallAPI is the FirewallService of the admin API (internal/panel/fleet/firewallrpc.Handler): the server firewall of a node.
+	// The roles that serve it take it from here, so that the Workers that do not (public, link, jobs, provision) never link the
+	// firewall messages. Build and BuildAdmin refuse a Config without it.
+	FirewallAPI func(f *fleet.Fleet) (string, http.Handler)
 }
 
 // Panel is the assembled panel: its public HTTP handler, VPS listener adapter and services.

@@ -39,6 +39,9 @@ var errNoProposalAPI = errors.New("panel app: Config.ProposalAPI is required (pr
 // errNoUserNotifyAPI is the same for Config.UserNotifyAPI.
 var errNoUserNotifyAPI = errors.New("panel app: Config.UserNotifyAPI is required (usernotifyrpc.Handler)")
 
+// errNoFirewallAPI is the same for Config.FirewallAPI.
+var errNoFirewallAPI = errors.New("panel app: Config.FirewallAPI is required (firewallrpc.Handler)")
+
 // checkAPIs refuses a Config that lacks a service the roles with the admin API must serve.
 func checkAPIs(c Config) error {
 	if c.ProposalAPI == nil {
@@ -46,6 +49,9 @@ func checkAPIs(c Config) error {
 	}
 	if c.UserNotifyAPI == nil {
 		return errNoUserNotifyAPI
+	}
+	if c.FirewallAPI == nil {
+		return errNoFirewallAPI
 	}
 	return nil
 }
@@ -316,6 +322,8 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	k.addWarpReach(&cfg)
 	k.addProposals(&cfg)
 	path, handler := k.c.UserNotifyAPI(k.tg)
+	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
+	path, handler = k.c.FirewallAPI(k.fl) // the owner's firewall of a node: the admin role alone, StepUp is the fleet's (Config.StepUp)
 	cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	return cfg
 }

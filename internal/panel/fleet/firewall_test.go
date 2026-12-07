@@ -9,7 +9,6 @@ import (
 
 	"connectrpc.com/connect"
 
-	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/tcpcheck"
 )
@@ -84,20 +83,19 @@ func newFirewallEnv(t *testing.T, n int, reply func(*agentv1.ManageFirewall) *ag
 
 func TestFirewallNeedsAConnectedAgentThatListsTheCapability(t *testing.T) {
 	x, a := newL3Env(t)
-	ns := nodeService{x.f}
-	if _, err := ns.PlanFirewall(x.ctx, connect.NewRequest(&adminv1.PlanFirewallRequest{NodeId: a.nodeID})); code(err) != connect.CodeFailedPrecondition || err.Error() != "failed_precondition: node_offline" {
+	if _, err := x.f.PlanFirewall(x.ctx, a.nodeID, nil); code(err) != connect.CodeFailedPrecondition || err.Error() != "failed_precondition: node_offline" {
 		t.Errorf("offline: %v", err)
 	}
-	if _, err := ns.DisableFirewall(x.ctx, connect.NewRequest(&adminv1.DisableFirewallRequest{NodeId: a.nodeID})); code(err) != connect.CodePermissionDenied {
+	if err := x.f.DisableFirewall(x.ctx, a.nodeID); code(err) != connect.CodePermissionDenied {
 		t.Errorf("no step-up: %v", err)
 	}
 	x.f.cfg.StepUp = func(context.Context) error { return nil }
 	connectCaps(a, "old", "doctor/1")
-	if _, err := ns.EnableFirewall(x.ctx, connect.NewRequest(&adminv1.EnableFirewallRequest{NodeId: a.nodeID})); err == nil || err.Error() != "failed_precondition: agent too old" {
+	if _, _, err := x.f.EnableFirewall(x.ctx, a.nodeID, nil, 0); err == nil || err.Error() != "failed_precondition: agent too old" {
 		t.Errorf("old agent: %v", err)
 	}
-	bad := []*adminv1.FirewallException{{Protocol: "icmp", From: 1}}
-	if _, err := ns.EnableFirewall(x.ctx, connect.NewRequest(&adminv1.EnableFirewallRequest{NodeId: a.nodeID, Exceptions: bad})); code(err) != connect.CodeInvalidArgument {
+	bad := []FirewallException{{Protocol: "icmp", From: 1}}
+	if _, _, err := x.f.EnableFirewall(x.ctx, a.nodeID, bad, 0); code(err) != connect.CodeInvalidArgument {
 		t.Errorf("bad exception: %v", err)
 	}
 }
@@ -126,30 +124,28 @@ func TestFirewallConfirmsOnlyWhenSSHAnswersFromOutside(t *testing.T) {
 		}
 		return &agentv1.CommandResult{Ok: true, Params: p}
 	})
-	ns := nodeService{x.f}
-	plan, err := ns.PlanFirewall(x.ctx, connect.NewRequest(&adminv1.PlanFirewallRequest{NodeId: a.nodeID}))
-	if err != nil || plan.Msg.Plan.Refusal != "" || plan.Msg.Plan.SshProbe != "203.0.113.10:2222" || plan.Msg.Plan.SshReachable {
+	plan, err := x.f.PlanFirewall(x.ctx, a.nodeID, nil)
+	if err != nil || plan.Refusal != "" || plan.SshProbe != "203.0.113.10:2222" || plan.SshReachable {
 		t.Fatalf("plan %+v %v", plan, err)
 	}
-	en, err := ns.EnableFirewall(x.ctx, connect.NewRequest(&adminv1.EnableFirewallRequest{NodeId: a.nodeID, RollbackS: 180,
-		Exceptions: []*adminv1.FirewallException{{Protocol: "tcp", From: 8080, Note: "grafana"}}}))
-	if err != nil || en.Msg.Status.State != adminv1.FirewallState_FIREWALL_STATE_WAITING || en.Msg.Status.ArmedUntilUnix != armed {
+	_, en, err := x.f.EnableFirewall(x.ctx, a.nodeID, []FirewallException{{Protocol: "tcp", From: 8080, Note: "grafana"}}, 180)
+	if err != nil || en.State != FirewallStateWaiting || en.ArmedUntil != armed {
 		t.Fatalf("enable %+v %v", en, err)
 	}
 
-	check := func() *adminv1.FirewallStatus {
+	check := func() *FirewallStatus {
 		t.Helper()
-		r, err := ns.CheckFirewall(x.ctx, connect.NewRequest(&adminv1.CheckFirewallRequest{NodeId: a.nodeID, ConfirmIfReachable: true}))
+		st, err := x.f.CheckFirewall(x.ctx, a.nodeID, true)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return r.Msg.Status
+		return st
 	}
-	if st := check(); st.State != adminv1.FirewallState_FIREWALL_STATE_WAITING || st.SshReachable || st.Confirmed || confirmed {
+	if st := check(); st.State != FirewallStateWaiting || st.SshReachable || st.Confirmed || confirmed {
 		t.Fatalf("SSH silent, yet: %+v (confirmed=%v)", st, confirmed)
 	}
 	*sshUp = true
-	if st := check(); st.State != adminv1.FirewallState_FIREWALL_STATE_MANAGED || !st.Confirmed || !st.SshReachable {
+	if st := check(); st.State != FirewallStateManaged || !st.Confirmed || !st.SshReachable {
 		t.Fatalf("SSH answers: %+v", st)
 	}
 	want := []string{"plan", "enable", "plan", "plan", "confirm", "plan"}
@@ -175,13 +171,12 @@ func TestFirewallWaitsForEverySSHPortAndNamesTheEnable(t *testing.T) {
 		return &agentv1.CommandResult{Error: "refused: managed", Params: map[string]string{"ssh": "22,2222", "managed": "1", "armed_until": strconv.FormatInt(armed, 10)}}
 	})
 	*sshUp = true // 2222 answers, 22 does not
-	ns := nodeService{x.f}
-	r, err := ns.CheckFirewall(x.ctx, connect.NewRequest(&adminv1.CheckFirewallRequest{NodeId: a.nodeID, ConfirmIfReachable: true}))
-	if err != nil || r.Msg.Status.SshReachable || r.Msg.Status.SshProbe != "203.0.113.10:22,2222" || len(confirms) != 0 {
+	r, err := x.f.CheckFirewall(x.ctx, a.nodeID, true)
+	if err != nil || r.SshReachable || r.SshProbe != "203.0.113.10:22,2222" || len(confirms) != 0 {
 		t.Fatalf("one of two SSH ports answered: %+v %v confirms=%v", r, err, confirms)
 	}
 	// the owner's confirm names the enable it saw; the node says another one waits
-	_, err = ns.ConfirmFirewall(x.ctx, connect.NewRequest(&adminv1.ConfirmFirewallRequest{NodeId: a.nodeID, ArmedUntilUnix: armed - 60}))
+	_, err = x.f.ConfirmFirewall(x.ctx, a.nodeID, armed-60)
 	if err == nil || err.Error() != "failed_precondition: stale" || len(confirms) != 1 || confirms[0] != armed-60 {
 		t.Fatalf("stale confirm: %v %v", err, confirms)
 	}
@@ -191,13 +186,13 @@ func TestFirewallStatusFollowsTheNode(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	for name, c := range map[string]struct {
 		p    map[string]string
-		want adminv1.FirewallState
+		want FirewallState
 	}{
-		"off":          {map[string]string{}, adminv1.FirewallState_FIREWALL_STATE_OFF},
-		"waiting":      {map[string]string{"managed": "1", "armed_until": "1800000100"}, adminv1.FirewallState_FIREWALL_STATE_WAITING},
-		"past the end": {map[string]string{"managed": "1", "armed_until": "1799999990"}, adminv1.FirewallState_FIREWALL_STATE_ROLLING_BACK},
-		"managed":      {map[string]string{"managed": "1"}, adminv1.FirewallState_FIREWALL_STATE_MANAGED},
-		"rolled back":  {map[string]string{"rolled_back": "1799999995"}, adminv1.FirewallState_FIREWALL_STATE_ROLLED_BACK},
+		"off":          {map[string]string{}, FirewallStateOff},
+		"waiting":      {map[string]string{"managed": "1", "armed_until": "1800000100"}, FirewallStateWaiting},
+		"past the end": {map[string]string{"managed": "1", "armed_until": "1799999990"}, FirewallStateRollingBack},
+		"managed":      {map[string]string{"managed": "1"}, FirewallStateManaged},
+		"rolled back":  {map[string]string{"rolled_back": "1799999995"}, FirewallStateRolledBack},
 	} {
 		if got := firewallStatusOf(c.p, now).State; got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)

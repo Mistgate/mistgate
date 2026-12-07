@@ -5,6 +5,7 @@ package bridge
 import (
 	"context"
 	"github.com/mistgate/mistgate/internal/panel/app"
+	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
 	"time"
@@ -19,6 +20,7 @@ func init() {
 	active = Role{Name: "all", Build: func(c app.Config) (*app.Panel, error) {
 		c.ProposalAPI = proposalrpc.Handler
 		c.UserNotifyAPI = usernotifyrpc.Handler
+		c.FirewallAPI = firewallrpc.Handler
 		return app.Build(c)
 	}, Auth: true, CreatesInstance: true}
 	testTicks = []func(*app.Panel, context.Context, time.Time) error{(*app.Panel).EdgeTick, (*app.Panel).PeopleTick}

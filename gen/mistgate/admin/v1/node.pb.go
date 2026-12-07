@@ -7561,7 +7561,7 @@ var File_mistgate_admin_v1_node_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a mistgate/admin/v1/firewall.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xc7\x0e\n" +
+	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xc7\x0e\n" +
 	"\x04Node\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
@@ -8292,7 +8292,7 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\x15LOG_LEVEL_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eLOG_LEVEL_INFO\x10\x01\x12\x15\n" +
 	"\x11LOG_LEVEL_WARNING\x10\x02\x12\x13\n" +
-	"\x0fLOG_LEVEL_ERROR\x10\x032\xa2\x17\n" +
+	"\x0fLOG_LEVEL_ERROR\x10\x032\xa6\x12\n" +
 	"\vNodeService\x12V\n" +
 	"\tListNodes\x12#.mistgate.admin.v1.ListNodesRequest\x1a$.mistgate.admin.v1.ListNodesResponse\x12_\n" +
 	"\fSetNodeOrder\x12&.mistgate.admin.v1.SetNodeOrderRequest\x1a'.mistgate.admin.v1.SetNodeOrderResponse\x12P\n" +
@@ -8320,13 +8320,7 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\vGetNetworks\x12%.mistgate.admin.v1.GetNetworksRequest\x1a&.mistgate.admin.v1.GetNetworksResponse\x12e\n" +
 	"\x0eGetNodeRuntime\x12(.mistgate.admin.v1.GetNodeRuntimeRequest\x1a).mistgate.admin.v1.GetNodeRuntimeResponse\x12q\n" +
 	"\x12GetNodeHostHistory\x12,.mistgate.admin.v1.GetNodeHostHistoryRequest\x1a-.mistgate.admin.v1.GetNodeHostHistoryResponse\x12\\\n" +
-	"\vGetPathLoss\x12%.mistgate.admin.v1.GetPathLossRequest\x1a&.mistgate.admin.v1.GetPathLossResponse\x12_\n" +
-	"\fPlanFirewall\x12&.mistgate.admin.v1.PlanFirewallRequest\x1a'.mistgate.admin.v1.PlanFirewallResponse\x12e\n" +
-	"\x0eEnableFirewall\x12(.mistgate.admin.v1.EnableFirewallRequest\x1a).mistgate.admin.v1.EnableFirewallResponse\x12h\n" +
-	"\x0fConfirmFirewall\x12).mistgate.admin.v1.ConfirmFirewallRequest\x1a*.mistgate.admin.v1.ConfirmFirewallResponse\x12z\n" +
-	"\x15SetFirewallExceptions\x12/.mistgate.admin.v1.SetFirewallExceptionsRequest\x1a0.mistgate.admin.v1.SetFirewallExceptionsResponse\x12h\n" +
-	"\x0fDisableFirewall\x12).mistgate.admin.v1.DisableFirewallRequest\x1a*.mistgate.admin.v1.DisableFirewallResponse\x12b\n" +
-	"\rCheckFirewall\x12'.mistgate.admin.v1.CheckFirewallRequest\x1a(.mistgate.admin.v1.CheckFirewallResponseB\xc4\x01\n" +
+	"\vGetPathLoss\x12%.mistgate.admin.v1.GetPathLossRequest\x1a&.mistgate.admin.v1.GetPathLossResponseB\xc4\x01\n" +
 	"\x15com.mistgate.admin.v1B\tNodeProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
 
 var (
@@ -8344,244 +8338,220 @@ func file_mistgate_admin_v1_node_proto_rawDescGZIP() []byte {
 var file_mistgate_admin_v1_node_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_mistgate_admin_v1_node_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
 var file_mistgate_admin_v1_node_proto_goTypes = []any{
-	(AwgPrepareState)(0),                  // 0: mistgate.admin.v1.AwgPrepareState
-	(PrepareAwgOutcome)(0),                // 1: mistgate.admin.v1.PrepareAwgOutcome
-	(Ipv6EntryAction)(0),                  // 2: mistgate.admin.v1.Ipv6EntryAction
-	(LogLevel)(0),                         // 3: mistgate.admin.v1.LogLevel
-	(*Node)(nil),                          // 4: mistgate.admin.v1.Node
-	(*NodeShareSummary)(nil),              // 5: mistgate.admin.v1.NodeShareSummary
-	(*NodeIpv6)(nil),                      // 6: mistgate.admin.v1.NodeIpv6
-	(*Ipv6Address)(nil),                   // 7: mistgate.admin.v1.Ipv6Address
-	(*AwgPrepare)(nil),                    // 8: mistgate.admin.v1.AwgPrepare
-	(*ListNodesRequest)(nil),              // 9: mistgate.admin.v1.ListNodesRequest
-	(*ListNodesResponse)(nil),             // 10: mistgate.admin.v1.ListNodesResponse
-	(*SetNodeOrderRequest)(nil),           // 11: mistgate.admin.v1.SetNodeOrderRequest
-	(*SetNodeOrderResponse)(nil),          // 12: mistgate.admin.v1.SetNodeOrderResponse
-	(*GetNodeRequest)(nil),                // 13: mistgate.admin.v1.GetNodeRequest
-	(*NodeMetrics)(nil),                   // 14: mistgate.admin.v1.NodeMetrics
-	(*ProcessUsage)(nil),                  // 15: mistgate.admin.v1.ProcessUsage
-	(*NodeFacts)(nil),                     // 16: mistgate.admin.v1.NodeFacts
-	(*NodeTimeouts)(nil),                  // 17: mistgate.admin.v1.NodeTimeouts
-	(*OnlineUser)(nil),                    // 18: mistgate.admin.v1.OnlineUser
-	(*TopUser)(nil),                       // 19: mistgate.admin.v1.TopUser
-	(*GetNodeResponse)(nil),               // 20: mistgate.admin.v1.GetNodeResponse
-	(*SilentPort)(nil),                    // 21: mistgate.admin.v1.SilentPort
-	(*SilentEvidence)(nil),                // 22: mistgate.admin.v1.SilentEvidence
-	(*SilentNetwork)(nil),                 // 23: mistgate.admin.v1.SilentNetwork
-	(*SharedPort)(nil),                    // 24: mistgate.admin.v1.SharedPort
-	(*SharedRoute)(nil),                   // 25: mistgate.admin.v1.SharedRoute
-	(*SharedUnknownName)(nil),             // 26: mistgate.admin.v1.SharedUnknownName
-	(*CreateEnrollmentRequest)(nil),       // 27: mistgate.admin.v1.CreateEnrollmentRequest
-	(*CreateEnrollmentResponse)(nil),      // 28: mistgate.admin.v1.CreateEnrollmentResponse
-	(*UpdateNodeRequest)(nil),             // 29: mistgate.admin.v1.UpdateNodeRequest
-	(*DnsResolvers)(nil),                  // 30: mistgate.admin.v1.DnsResolvers
-	(*UpdateNodeResponse)(nil),            // 31: mistgate.admin.v1.UpdateNodeResponse
-	(*SetNodeDecoyModeRequest)(nil),       // 32: mistgate.admin.v1.SetNodeDecoyModeRequest
-	(*SetNodeDecoyModeResponse)(nil),      // 33: mistgate.admin.v1.SetNodeDecoyModeResponse
-	(*UploadNodeDecoyRequest)(nil),        // 34: mistgate.admin.v1.UploadNodeDecoyRequest
-	(*UploadNodeDecoyResponse)(nil),       // 35: mistgate.admin.v1.UploadNodeDecoyResponse
-	(*SetNodesDecoyModeRequest)(nil),      // 36: mistgate.admin.v1.SetNodesDecoyModeRequest
-	(*SetNodesDecoyModeResponse)(nil),     // 37: mistgate.admin.v1.SetNodesDecoyModeResponse
-	(*RestartInboundsRequest)(nil),        // 38: mistgate.admin.v1.RestartInboundsRequest
-	(*RestartInboundsResponse)(nil),       // 39: mistgate.admin.v1.RestartInboundsResponse
-	(*PrepareAwgKernelRequest)(nil),       // 40: mistgate.admin.v1.PrepareAwgKernelRequest
-	(*PrepareAwgKernelResponse)(nil),      // 41: mistgate.admin.v1.PrepareAwgKernelResponse
-	(*MeasureBandwidthRequest)(nil),       // 42: mistgate.admin.v1.MeasureBandwidthRequest
-	(*MeasureBandwidthResponse)(nil),      // 43: mistgate.admin.v1.MeasureBandwidthResponse
-	(*CheckPortsRequest)(nil),             // 44: mistgate.admin.v1.CheckPortsRequest
-	(*CheckPortsResponse)(nil),            // 45: mistgate.admin.v1.CheckPortsResponse
-	(*CheckIpv6Request)(nil),              // 46: mistgate.admin.v1.CheckIpv6Request
-	(*Ipv6PortVerdict)(nil),               // 47: mistgate.admin.v1.Ipv6PortVerdict
-	(*CheckIpv6Response)(nil),             // 48: mistgate.admin.v1.CheckIpv6Response
-	(*UpdateIpv6EntryRequest)(nil),        // 49: mistgate.admin.v1.UpdateIpv6EntryRequest
-	(*UpdateIpv6EntryResponse)(nil),       // 50: mistgate.admin.v1.UpdateIpv6EntryResponse
-	(*RetireNodeRequest)(nil),             // 51: mistgate.admin.v1.RetireNodeRequest
-	(*RetireNodeResponse)(nil),            // 52: mistgate.admin.v1.RetireNodeResponse
-	(*GetNodeConnectionsRequest)(nil),     // 53: mistgate.admin.v1.GetNodeConnectionsRequest
-	(*GetFleetConnectionsRequest)(nil),    // 54: mistgate.admin.v1.GetFleetConnectionsRequest
-	(*NodeConnections)(nil),               // 55: mistgate.admin.v1.NodeConnections
-	(*GetFleetConnectionsResponse)(nil),   // 56: mistgate.admin.v1.GetFleetConnectionsResponse
-	(*GetNetworksRequest)(nil),            // 57: mistgate.admin.v1.GetNetworksRequest
-	(*NetworkNodeRef)(nil),                // 58: mistgate.admin.v1.NetworkNodeRef
-	(*NetworkHourRow)(nil),                // 59: mistgate.admin.v1.NetworkHourRow
-	(*GetNetworksResponse)(nil),           // 60: mistgate.admin.v1.GetNetworksResponse
-	(*GetNodeJournalRequest)(nil),         // 61: mistgate.admin.v1.GetNodeJournalRequest
-	(*NodeJournalEntry)(nil),              // 62: mistgate.admin.v1.NodeJournalEntry
-	(*GetNodeJournalResponse)(nil),        // 63: mistgate.admin.v1.GetNodeJournalResponse
-	(*InboundConnections)(nil),            // 64: mistgate.admin.v1.InboundConnections
-	(*ClientConnections)(nil),             // 65: mistgate.admin.v1.ClientConnections
-	(*AwgPackets)(nil),                    // 66: mistgate.admin.v1.AwgPackets
-	(*GetNodeConnectionsResponse)(nil),    // 67: mistgate.admin.v1.GetNodeConnectionsResponse
-	(*StreamLogsRequest)(nil),             // 68: mistgate.admin.v1.StreamLogsRequest
-	(*LogLine)(nil),                       // 69: mistgate.admin.v1.LogLine
-	(*StreamLogsResponse)(nil),            // 70: mistgate.admin.v1.StreamLogsResponse
-	(*GetNodeRuntimeRequest)(nil),         // 71: mistgate.admin.v1.GetNodeRuntimeRequest
-	(*InboundRuntime)(nil),                // 72: mistgate.admin.v1.InboundRuntime
-	(*NodeRuntime)(nil),                   // 73: mistgate.admin.v1.NodeRuntime
-	(*GetNodeRuntimeResponse)(nil),        // 74: mistgate.admin.v1.GetNodeRuntimeResponse
-	(*GetNodeHostHistoryRequest)(nil),     // 75: mistgate.admin.v1.GetNodeHostHistoryRequest
-	(*HostHour)(nil),                      // 76: mistgate.admin.v1.HostHour
-	(*GetNodeHostHistoryResponse)(nil),    // 77: mistgate.admin.v1.GetNodeHostHistoryResponse
-	(*GetPathLossRequest)(nil),            // 78: mistgate.admin.v1.GetPathLossRequest
-	(*PathLossRow)(nil),                   // 79: mistgate.admin.v1.PathLossRow
-	(*PathLossTarget)(nil),                // 80: mistgate.admin.v1.PathLossTarget
-	(*GetPathLossResponse)(nil),           // 81: mistgate.admin.v1.GetPathLossResponse
-	nil,                                   // 82: mistgate.admin.v1.NodeJournalEntry.AttrsEntry
-	(NodeStatus)(0),                       // 83: mistgate.admin.v1.NodeStatus
-	(*StatusReason)(nil),                  // 84: mistgate.admin.v1.StatusReason
-	(*ProtocolCount)(nil),                 // 85: mistgate.admin.v1.ProtocolCount
-	(*WarpSummary)(nil),                   // 86: mistgate.admin.v1.WarpSummary
-	(NodeShareMode)(0),                    // 87: mistgate.admin.v1.NodeShareMode
-	(*Inbound)(nil),                       // 88: mistgate.admin.v1.Inbound
-	(*PortCheck)(nil),                     // 89: mistgate.admin.v1.PortCheck
-	(*TcpCheck)(nil),                      // 90: mistgate.admin.v1.TcpCheck
-	(*NodeSharing)(nil),                   // 91: mistgate.admin.v1.NodeSharing
-	(*HelloKexDevice)(nil),                // 92: mistgate.admin.v1.HelloKexDevice
-	(EventSeverity)(0),                    // 93: mistgate.admin.v1.EventSeverity
-	(*LinkHour)(nil),                      // 94: mistgate.admin.v1.LinkHour
-	(*PlanFirewallRequest)(nil),           // 95: mistgate.admin.v1.PlanFirewallRequest
-	(*EnableFirewallRequest)(nil),         // 96: mistgate.admin.v1.EnableFirewallRequest
-	(*ConfirmFirewallRequest)(nil),        // 97: mistgate.admin.v1.ConfirmFirewallRequest
-	(*SetFirewallExceptionsRequest)(nil),  // 98: mistgate.admin.v1.SetFirewallExceptionsRequest
-	(*DisableFirewallRequest)(nil),        // 99: mistgate.admin.v1.DisableFirewallRequest
-	(*CheckFirewallRequest)(nil),          // 100: mistgate.admin.v1.CheckFirewallRequest
-	(*PlanFirewallResponse)(nil),          // 101: mistgate.admin.v1.PlanFirewallResponse
-	(*EnableFirewallResponse)(nil),        // 102: mistgate.admin.v1.EnableFirewallResponse
-	(*ConfirmFirewallResponse)(nil),       // 103: mistgate.admin.v1.ConfirmFirewallResponse
-	(*SetFirewallExceptionsResponse)(nil), // 104: mistgate.admin.v1.SetFirewallExceptionsResponse
-	(*DisableFirewallResponse)(nil),       // 105: mistgate.admin.v1.DisableFirewallResponse
-	(*CheckFirewallResponse)(nil),         // 106: mistgate.admin.v1.CheckFirewallResponse
+	(AwgPrepareState)(0),                // 0: mistgate.admin.v1.AwgPrepareState
+	(PrepareAwgOutcome)(0),              // 1: mistgate.admin.v1.PrepareAwgOutcome
+	(Ipv6EntryAction)(0),                // 2: mistgate.admin.v1.Ipv6EntryAction
+	(LogLevel)(0),                       // 3: mistgate.admin.v1.LogLevel
+	(*Node)(nil),                        // 4: mistgate.admin.v1.Node
+	(*NodeShareSummary)(nil),            // 5: mistgate.admin.v1.NodeShareSummary
+	(*NodeIpv6)(nil),                    // 6: mistgate.admin.v1.NodeIpv6
+	(*Ipv6Address)(nil),                 // 7: mistgate.admin.v1.Ipv6Address
+	(*AwgPrepare)(nil),                  // 8: mistgate.admin.v1.AwgPrepare
+	(*ListNodesRequest)(nil),            // 9: mistgate.admin.v1.ListNodesRequest
+	(*ListNodesResponse)(nil),           // 10: mistgate.admin.v1.ListNodesResponse
+	(*SetNodeOrderRequest)(nil),         // 11: mistgate.admin.v1.SetNodeOrderRequest
+	(*SetNodeOrderResponse)(nil),        // 12: mistgate.admin.v1.SetNodeOrderResponse
+	(*GetNodeRequest)(nil),              // 13: mistgate.admin.v1.GetNodeRequest
+	(*NodeMetrics)(nil),                 // 14: mistgate.admin.v1.NodeMetrics
+	(*ProcessUsage)(nil),                // 15: mistgate.admin.v1.ProcessUsage
+	(*NodeFacts)(nil),                   // 16: mistgate.admin.v1.NodeFacts
+	(*NodeTimeouts)(nil),                // 17: mistgate.admin.v1.NodeTimeouts
+	(*OnlineUser)(nil),                  // 18: mistgate.admin.v1.OnlineUser
+	(*TopUser)(nil),                     // 19: mistgate.admin.v1.TopUser
+	(*GetNodeResponse)(nil),             // 20: mistgate.admin.v1.GetNodeResponse
+	(*SilentPort)(nil),                  // 21: mistgate.admin.v1.SilentPort
+	(*SilentEvidence)(nil),              // 22: mistgate.admin.v1.SilentEvidence
+	(*SilentNetwork)(nil),               // 23: mistgate.admin.v1.SilentNetwork
+	(*SharedPort)(nil),                  // 24: mistgate.admin.v1.SharedPort
+	(*SharedRoute)(nil),                 // 25: mistgate.admin.v1.SharedRoute
+	(*SharedUnknownName)(nil),           // 26: mistgate.admin.v1.SharedUnknownName
+	(*CreateEnrollmentRequest)(nil),     // 27: mistgate.admin.v1.CreateEnrollmentRequest
+	(*CreateEnrollmentResponse)(nil),    // 28: mistgate.admin.v1.CreateEnrollmentResponse
+	(*UpdateNodeRequest)(nil),           // 29: mistgate.admin.v1.UpdateNodeRequest
+	(*DnsResolvers)(nil),                // 30: mistgate.admin.v1.DnsResolvers
+	(*UpdateNodeResponse)(nil),          // 31: mistgate.admin.v1.UpdateNodeResponse
+	(*SetNodeDecoyModeRequest)(nil),     // 32: mistgate.admin.v1.SetNodeDecoyModeRequest
+	(*SetNodeDecoyModeResponse)(nil),    // 33: mistgate.admin.v1.SetNodeDecoyModeResponse
+	(*UploadNodeDecoyRequest)(nil),      // 34: mistgate.admin.v1.UploadNodeDecoyRequest
+	(*UploadNodeDecoyResponse)(nil),     // 35: mistgate.admin.v1.UploadNodeDecoyResponse
+	(*SetNodesDecoyModeRequest)(nil),    // 36: mistgate.admin.v1.SetNodesDecoyModeRequest
+	(*SetNodesDecoyModeResponse)(nil),   // 37: mistgate.admin.v1.SetNodesDecoyModeResponse
+	(*RestartInboundsRequest)(nil),      // 38: mistgate.admin.v1.RestartInboundsRequest
+	(*RestartInboundsResponse)(nil),     // 39: mistgate.admin.v1.RestartInboundsResponse
+	(*PrepareAwgKernelRequest)(nil),     // 40: mistgate.admin.v1.PrepareAwgKernelRequest
+	(*PrepareAwgKernelResponse)(nil),    // 41: mistgate.admin.v1.PrepareAwgKernelResponse
+	(*MeasureBandwidthRequest)(nil),     // 42: mistgate.admin.v1.MeasureBandwidthRequest
+	(*MeasureBandwidthResponse)(nil),    // 43: mistgate.admin.v1.MeasureBandwidthResponse
+	(*CheckPortsRequest)(nil),           // 44: mistgate.admin.v1.CheckPortsRequest
+	(*CheckPortsResponse)(nil),          // 45: mistgate.admin.v1.CheckPortsResponse
+	(*CheckIpv6Request)(nil),            // 46: mistgate.admin.v1.CheckIpv6Request
+	(*Ipv6PortVerdict)(nil),             // 47: mistgate.admin.v1.Ipv6PortVerdict
+	(*CheckIpv6Response)(nil),           // 48: mistgate.admin.v1.CheckIpv6Response
+	(*UpdateIpv6EntryRequest)(nil),      // 49: mistgate.admin.v1.UpdateIpv6EntryRequest
+	(*UpdateIpv6EntryResponse)(nil),     // 50: mistgate.admin.v1.UpdateIpv6EntryResponse
+	(*RetireNodeRequest)(nil),           // 51: mistgate.admin.v1.RetireNodeRequest
+	(*RetireNodeResponse)(nil),          // 52: mistgate.admin.v1.RetireNodeResponse
+	(*GetNodeConnectionsRequest)(nil),   // 53: mistgate.admin.v1.GetNodeConnectionsRequest
+	(*GetFleetConnectionsRequest)(nil),  // 54: mistgate.admin.v1.GetFleetConnectionsRequest
+	(*NodeConnections)(nil),             // 55: mistgate.admin.v1.NodeConnections
+	(*GetFleetConnectionsResponse)(nil), // 56: mistgate.admin.v1.GetFleetConnectionsResponse
+	(*GetNetworksRequest)(nil),          // 57: mistgate.admin.v1.GetNetworksRequest
+	(*NetworkNodeRef)(nil),              // 58: mistgate.admin.v1.NetworkNodeRef
+	(*NetworkHourRow)(nil),              // 59: mistgate.admin.v1.NetworkHourRow
+	(*GetNetworksResponse)(nil),         // 60: mistgate.admin.v1.GetNetworksResponse
+	(*GetNodeJournalRequest)(nil),       // 61: mistgate.admin.v1.GetNodeJournalRequest
+	(*NodeJournalEntry)(nil),            // 62: mistgate.admin.v1.NodeJournalEntry
+	(*GetNodeJournalResponse)(nil),      // 63: mistgate.admin.v1.GetNodeJournalResponse
+	(*InboundConnections)(nil),          // 64: mistgate.admin.v1.InboundConnections
+	(*ClientConnections)(nil),           // 65: mistgate.admin.v1.ClientConnections
+	(*AwgPackets)(nil),                  // 66: mistgate.admin.v1.AwgPackets
+	(*GetNodeConnectionsResponse)(nil),  // 67: mistgate.admin.v1.GetNodeConnectionsResponse
+	(*StreamLogsRequest)(nil),           // 68: mistgate.admin.v1.StreamLogsRequest
+	(*LogLine)(nil),                     // 69: mistgate.admin.v1.LogLine
+	(*StreamLogsResponse)(nil),          // 70: mistgate.admin.v1.StreamLogsResponse
+	(*GetNodeRuntimeRequest)(nil),       // 71: mistgate.admin.v1.GetNodeRuntimeRequest
+	(*InboundRuntime)(nil),              // 72: mistgate.admin.v1.InboundRuntime
+	(*NodeRuntime)(nil),                 // 73: mistgate.admin.v1.NodeRuntime
+	(*GetNodeRuntimeResponse)(nil),      // 74: mistgate.admin.v1.GetNodeRuntimeResponse
+	(*GetNodeHostHistoryRequest)(nil),   // 75: mistgate.admin.v1.GetNodeHostHistoryRequest
+	(*HostHour)(nil),                    // 76: mistgate.admin.v1.HostHour
+	(*GetNodeHostHistoryResponse)(nil),  // 77: mistgate.admin.v1.GetNodeHostHistoryResponse
+	(*GetPathLossRequest)(nil),          // 78: mistgate.admin.v1.GetPathLossRequest
+	(*PathLossRow)(nil),                 // 79: mistgate.admin.v1.PathLossRow
+	(*PathLossTarget)(nil),              // 80: mistgate.admin.v1.PathLossTarget
+	(*GetPathLossResponse)(nil),         // 81: mistgate.admin.v1.GetPathLossResponse
+	nil,                                 // 82: mistgate.admin.v1.NodeJournalEntry.AttrsEntry
+	(NodeStatus)(0),                     // 83: mistgate.admin.v1.NodeStatus
+	(*StatusReason)(nil),                // 84: mistgate.admin.v1.StatusReason
+	(*ProtocolCount)(nil),               // 85: mistgate.admin.v1.ProtocolCount
+	(*WarpSummary)(nil),                 // 86: mistgate.admin.v1.WarpSummary
+	(NodeShareMode)(0),                  // 87: mistgate.admin.v1.NodeShareMode
+	(*Inbound)(nil),                     // 88: mistgate.admin.v1.Inbound
+	(*PortCheck)(nil),                   // 89: mistgate.admin.v1.PortCheck
+	(*TcpCheck)(nil),                    // 90: mistgate.admin.v1.TcpCheck
+	(*NodeSharing)(nil),                 // 91: mistgate.admin.v1.NodeSharing
+	(*HelloKexDevice)(nil),              // 92: mistgate.admin.v1.HelloKexDevice
+	(EventSeverity)(0),                  // 93: mistgate.admin.v1.EventSeverity
+	(*LinkHour)(nil),                    // 94: mistgate.admin.v1.LinkHour
 }
 var file_mistgate_admin_v1_node_proto_depIdxs = []int32{
-	83,  // 0: mistgate.admin.v1.Node.status:type_name -> mistgate.admin.v1.NodeStatus
-	84,  // 1: mistgate.admin.v1.Node.reason:type_name -> mistgate.admin.v1.StatusReason
-	85,  // 2: mistgate.admin.v1.Node.online:type_name -> mistgate.admin.v1.ProtocolCount
-	86,  // 3: mistgate.admin.v1.Node.warp:type_name -> mistgate.admin.v1.WarpSummary
-	8,   // 4: mistgate.admin.v1.Node.awg_prepare:type_name -> mistgate.admin.v1.AwgPrepare
-	6,   // 5: mistgate.admin.v1.Node.ipv6:type_name -> mistgate.admin.v1.NodeIpv6
-	5,   // 6: mistgate.admin.v1.Node.sharing:type_name -> mistgate.admin.v1.NodeShareSummary
-	87,  // 7: mistgate.admin.v1.NodeShareSummary.mode:type_name -> mistgate.admin.v1.NodeShareMode
-	7,   // 8: mistgate.admin.v1.NodeIpv6.addresses:type_name -> mistgate.admin.v1.Ipv6Address
-	48,  // 9: mistgate.admin.v1.NodeIpv6.last_check:type_name -> mistgate.admin.v1.CheckIpv6Response
-	0,   // 10: mistgate.admin.v1.AwgPrepare.state:type_name -> mistgate.admin.v1.AwgPrepareState
-	4,   // 11: mistgate.admin.v1.ListNodesResponse.nodes:type_name -> mistgate.admin.v1.Node
-	15,  // 12: mistgate.admin.v1.NodeMetrics.agent:type_name -> mistgate.admin.v1.ProcessUsage
-	4,   // 13: mistgate.admin.v1.GetNodeResponse.node:type_name -> mistgate.admin.v1.Node
-	14,  // 14: mistgate.admin.v1.GetNodeResponse.metrics:type_name -> mistgate.admin.v1.NodeMetrics
-	16,  // 15: mistgate.admin.v1.GetNodeResponse.facts:type_name -> mistgate.admin.v1.NodeFacts
-	88,  // 16: mistgate.admin.v1.GetNodeResponse.inbounds:type_name -> mistgate.admin.v1.Inbound
-	18,  // 17: mistgate.admin.v1.GetNodeResponse.online_users:type_name -> mistgate.admin.v1.OnlineUser
-	19,  // 18: mistgate.admin.v1.GetNodeResponse.top_today:type_name -> mistgate.admin.v1.TopUser
-	17,  // 19: mistgate.admin.v1.GetNodeResponse.timeouts:type_name -> mistgate.admin.v1.NodeTimeouts
-	89,  // 20: mistgate.admin.v1.GetNodeResponse.port_checks:type_name -> mistgate.admin.v1.PortCheck
-	90,  // 21: mistgate.admin.v1.GetNodeResponse.tcp_checks:type_name -> mistgate.admin.v1.TcpCheck
-	24,  // 22: mistgate.admin.v1.GetNodeResponse.shared_ports:type_name -> mistgate.admin.v1.SharedPort
-	21,  // 23: mistgate.admin.v1.GetNodeResponse.silent_ports:type_name -> mistgate.admin.v1.SilentPort
-	22,  // 24: mistgate.admin.v1.SilentPort.evidence:type_name -> mistgate.admin.v1.SilentEvidence
-	23,  // 25: mistgate.admin.v1.SilentPort.networks:type_name -> mistgate.admin.v1.SilentNetwork
-	25,  // 26: mistgate.admin.v1.SharedPort.routes:type_name -> mistgate.admin.v1.SharedRoute
-	26,  // 27: mistgate.admin.v1.SharedPort.unknown_names:type_name -> mistgate.admin.v1.SharedUnknownName
-	91,  // 28: mistgate.admin.v1.CreateEnrollmentRequest.sharing:type_name -> mistgate.admin.v1.NodeSharing
-	4,   // 29: mistgate.admin.v1.CreateEnrollmentResponse.node:type_name -> mistgate.admin.v1.Node
-	30,  // 30: mistgate.admin.v1.UpdateNodeRequest.dns_resolvers:type_name -> mistgate.admin.v1.DnsResolvers
-	17,  // 31: mistgate.admin.v1.UpdateNodeRequest.timeouts:type_name -> mistgate.admin.v1.NodeTimeouts
-	4,   // 32: mistgate.admin.v1.UpdateNodeResponse.node:type_name -> mistgate.admin.v1.Node
-	4,   // 33: mistgate.admin.v1.SetNodeDecoyModeResponse.node:type_name -> mistgate.admin.v1.Node
-	4,   // 34: mistgate.admin.v1.UploadNodeDecoyResponse.node:type_name -> mistgate.admin.v1.Node
-	4,   // 35: mistgate.admin.v1.SetNodesDecoyModeResponse.nodes:type_name -> mistgate.admin.v1.Node
-	1,   // 36: mistgate.admin.v1.PrepareAwgKernelResponse.outcome:type_name -> mistgate.admin.v1.PrepareAwgOutcome
-	4,   // 37: mistgate.admin.v1.PrepareAwgKernelResponse.node:type_name -> mistgate.admin.v1.Node
-	89,  // 38: mistgate.admin.v1.CheckPortsResponse.ports:type_name -> mistgate.admin.v1.PortCheck
-	90,  // 39: mistgate.admin.v1.CheckPortsResponse.tcp:type_name -> mistgate.admin.v1.TcpCheck
-	47,  // 40: mistgate.admin.v1.CheckIpv6Response.verdicts:type_name -> mistgate.admin.v1.Ipv6PortVerdict
-	2,   // 41: mistgate.admin.v1.UpdateIpv6EntryRequest.action:type_name -> mistgate.admin.v1.Ipv6EntryAction
-	4,   // 42: mistgate.admin.v1.UpdateIpv6EntryResponse.node:type_name -> mistgate.admin.v1.Node
-	48,  // 43: mistgate.admin.v1.UpdateIpv6EntryResponse.check:type_name -> mistgate.admin.v1.CheckIpv6Response
-	64,  // 44: mistgate.admin.v1.NodeConnections.inbounds:type_name -> mistgate.admin.v1.InboundConnections
-	55,  // 45: mistgate.admin.v1.GetFleetConnectionsResponse.nodes:type_name -> mistgate.admin.v1.NodeConnections
-	92,  // 46: mistgate.admin.v1.GetFleetConnectionsResponse.hello_kex_classic:type_name -> mistgate.admin.v1.HelloKexDevice
-	59,  // 47: mistgate.admin.v1.GetNetworksResponse.rows:type_name -> mistgate.admin.v1.NetworkHourRow
-	58,  // 48: mistgate.admin.v1.GetNetworksResponse.nodes_without_nets:type_name -> mistgate.admin.v1.NetworkNodeRef
-	58,  // 49: mistgate.admin.v1.GetNetworksResponse.nodes_without_table:type_name -> mistgate.admin.v1.NetworkNodeRef
-	93,  // 50: mistgate.admin.v1.GetNodeJournalRequest.min_level:type_name -> mistgate.admin.v1.EventSeverity
-	93,  // 51: mistgate.admin.v1.NodeJournalEntry.level:type_name -> mistgate.admin.v1.EventSeverity
-	82,  // 52: mistgate.admin.v1.NodeJournalEntry.attrs:type_name -> mistgate.admin.v1.NodeJournalEntry.AttrsEntry
-	62,  // 53: mistgate.admin.v1.GetNodeJournalResponse.entries:type_name -> mistgate.admin.v1.NodeJournalEntry
-	94,  // 54: mistgate.admin.v1.InboundConnections.hours:type_name -> mistgate.admin.v1.LinkHour
-	65,  // 55: mistgate.admin.v1.InboundConnections.clients:type_name -> mistgate.admin.v1.ClientConnections
-	66,  // 56: mistgate.admin.v1.InboundConnections.awg:type_name -> mistgate.admin.v1.AwgPackets
-	64,  // 57: mistgate.admin.v1.GetNodeConnectionsResponse.inbounds:type_name -> mistgate.admin.v1.InboundConnections
-	3,   // 58: mistgate.admin.v1.StreamLogsRequest.min_level:type_name -> mistgate.admin.v1.LogLevel
-	3,   // 59: mistgate.admin.v1.LogLine.level:type_name -> mistgate.admin.v1.LogLevel
-	69,  // 60: mistgate.admin.v1.StreamLogsResponse.lines:type_name -> mistgate.admin.v1.LogLine
-	72,  // 61: mistgate.admin.v1.NodeRuntime.inbounds:type_name -> mistgate.admin.v1.InboundRuntime
-	73,  // 62: mistgate.admin.v1.GetNodeRuntimeResponse.nodes:type_name -> mistgate.admin.v1.NodeRuntime
-	76,  // 63: mistgate.admin.v1.GetNodeHostHistoryResponse.hours:type_name -> mistgate.admin.v1.HostHour
-	79,  // 64: mistgate.admin.v1.GetPathLossResponse.rows:type_name -> mistgate.admin.v1.PathLossRow
-	80,  // 65: mistgate.admin.v1.GetPathLossResponse.targets:type_name -> mistgate.admin.v1.PathLossTarget
-	9,   // 66: mistgate.admin.v1.NodeService.ListNodes:input_type -> mistgate.admin.v1.ListNodesRequest
-	11,  // 67: mistgate.admin.v1.NodeService.SetNodeOrder:input_type -> mistgate.admin.v1.SetNodeOrderRequest
-	13,  // 68: mistgate.admin.v1.NodeService.GetNode:input_type -> mistgate.admin.v1.GetNodeRequest
-	27,  // 69: mistgate.admin.v1.NodeService.CreateEnrollment:input_type -> mistgate.admin.v1.CreateEnrollmentRequest
-	29,  // 70: mistgate.admin.v1.NodeService.UpdateNode:input_type -> mistgate.admin.v1.UpdateNodeRequest
-	32,  // 71: mistgate.admin.v1.NodeService.SetNodeDecoyMode:input_type -> mistgate.admin.v1.SetNodeDecoyModeRequest
-	34,  // 72: mistgate.admin.v1.NodeService.UploadNodeDecoy:input_type -> mistgate.admin.v1.UploadNodeDecoyRequest
-	36,  // 73: mistgate.admin.v1.NodeService.SetNodesDecoyMode:input_type -> mistgate.admin.v1.SetNodesDecoyModeRequest
-	38,  // 74: mistgate.admin.v1.NodeService.RestartInbounds:input_type -> mistgate.admin.v1.RestartInboundsRequest
-	40,  // 75: mistgate.admin.v1.NodeService.PrepareAwgKernel:input_type -> mistgate.admin.v1.PrepareAwgKernelRequest
-	42,  // 76: mistgate.admin.v1.NodeService.MeasureBandwidth:input_type -> mistgate.admin.v1.MeasureBandwidthRequest
-	44,  // 77: mistgate.admin.v1.NodeService.CheckPorts:input_type -> mistgate.admin.v1.CheckPortsRequest
-	46,  // 78: mistgate.admin.v1.NodeService.CheckIpv6:input_type -> mistgate.admin.v1.CheckIpv6Request
-	49,  // 79: mistgate.admin.v1.NodeService.UpdateIpv6Entry:input_type -> mistgate.admin.v1.UpdateIpv6EntryRequest
-	51,  // 80: mistgate.admin.v1.NodeService.RetireNode:input_type -> mistgate.admin.v1.RetireNodeRequest
-	68,  // 81: mistgate.admin.v1.NodeService.StreamLogs:input_type -> mistgate.admin.v1.StreamLogsRequest
-	53,  // 82: mistgate.admin.v1.NodeService.GetNodeConnections:input_type -> mistgate.admin.v1.GetNodeConnectionsRequest
-	61,  // 83: mistgate.admin.v1.NodeService.GetNodeJournal:input_type -> mistgate.admin.v1.GetNodeJournalRequest
-	54,  // 84: mistgate.admin.v1.NodeService.GetFleetConnections:input_type -> mistgate.admin.v1.GetFleetConnectionsRequest
-	57,  // 85: mistgate.admin.v1.NodeService.GetNetworks:input_type -> mistgate.admin.v1.GetNetworksRequest
-	71,  // 86: mistgate.admin.v1.NodeService.GetNodeRuntime:input_type -> mistgate.admin.v1.GetNodeRuntimeRequest
-	75,  // 87: mistgate.admin.v1.NodeService.GetNodeHostHistory:input_type -> mistgate.admin.v1.GetNodeHostHistoryRequest
-	78,  // 88: mistgate.admin.v1.NodeService.GetPathLoss:input_type -> mistgate.admin.v1.GetPathLossRequest
-	95,  // 89: mistgate.admin.v1.NodeService.PlanFirewall:input_type -> mistgate.admin.v1.PlanFirewallRequest
-	96,  // 90: mistgate.admin.v1.NodeService.EnableFirewall:input_type -> mistgate.admin.v1.EnableFirewallRequest
-	97,  // 91: mistgate.admin.v1.NodeService.ConfirmFirewall:input_type -> mistgate.admin.v1.ConfirmFirewallRequest
-	98,  // 92: mistgate.admin.v1.NodeService.SetFirewallExceptions:input_type -> mistgate.admin.v1.SetFirewallExceptionsRequest
-	99,  // 93: mistgate.admin.v1.NodeService.DisableFirewall:input_type -> mistgate.admin.v1.DisableFirewallRequest
-	100, // 94: mistgate.admin.v1.NodeService.CheckFirewall:input_type -> mistgate.admin.v1.CheckFirewallRequest
-	10,  // 95: mistgate.admin.v1.NodeService.ListNodes:output_type -> mistgate.admin.v1.ListNodesResponse
-	12,  // 96: mistgate.admin.v1.NodeService.SetNodeOrder:output_type -> mistgate.admin.v1.SetNodeOrderResponse
-	20,  // 97: mistgate.admin.v1.NodeService.GetNode:output_type -> mistgate.admin.v1.GetNodeResponse
-	28,  // 98: mistgate.admin.v1.NodeService.CreateEnrollment:output_type -> mistgate.admin.v1.CreateEnrollmentResponse
-	31,  // 99: mistgate.admin.v1.NodeService.UpdateNode:output_type -> mistgate.admin.v1.UpdateNodeResponse
-	33,  // 100: mistgate.admin.v1.NodeService.SetNodeDecoyMode:output_type -> mistgate.admin.v1.SetNodeDecoyModeResponse
-	35,  // 101: mistgate.admin.v1.NodeService.UploadNodeDecoy:output_type -> mistgate.admin.v1.UploadNodeDecoyResponse
-	37,  // 102: mistgate.admin.v1.NodeService.SetNodesDecoyMode:output_type -> mistgate.admin.v1.SetNodesDecoyModeResponse
-	39,  // 103: mistgate.admin.v1.NodeService.RestartInbounds:output_type -> mistgate.admin.v1.RestartInboundsResponse
-	41,  // 104: mistgate.admin.v1.NodeService.PrepareAwgKernel:output_type -> mistgate.admin.v1.PrepareAwgKernelResponse
-	43,  // 105: mistgate.admin.v1.NodeService.MeasureBandwidth:output_type -> mistgate.admin.v1.MeasureBandwidthResponse
-	45,  // 106: mistgate.admin.v1.NodeService.CheckPorts:output_type -> mistgate.admin.v1.CheckPortsResponse
-	48,  // 107: mistgate.admin.v1.NodeService.CheckIpv6:output_type -> mistgate.admin.v1.CheckIpv6Response
-	50,  // 108: mistgate.admin.v1.NodeService.UpdateIpv6Entry:output_type -> mistgate.admin.v1.UpdateIpv6EntryResponse
-	52,  // 109: mistgate.admin.v1.NodeService.RetireNode:output_type -> mistgate.admin.v1.RetireNodeResponse
-	70,  // 110: mistgate.admin.v1.NodeService.StreamLogs:output_type -> mistgate.admin.v1.StreamLogsResponse
-	67,  // 111: mistgate.admin.v1.NodeService.GetNodeConnections:output_type -> mistgate.admin.v1.GetNodeConnectionsResponse
-	63,  // 112: mistgate.admin.v1.NodeService.GetNodeJournal:output_type -> mistgate.admin.v1.GetNodeJournalResponse
-	56,  // 113: mistgate.admin.v1.NodeService.GetFleetConnections:output_type -> mistgate.admin.v1.GetFleetConnectionsResponse
-	60,  // 114: mistgate.admin.v1.NodeService.GetNetworks:output_type -> mistgate.admin.v1.GetNetworksResponse
-	74,  // 115: mistgate.admin.v1.NodeService.GetNodeRuntime:output_type -> mistgate.admin.v1.GetNodeRuntimeResponse
-	77,  // 116: mistgate.admin.v1.NodeService.GetNodeHostHistory:output_type -> mistgate.admin.v1.GetNodeHostHistoryResponse
-	81,  // 117: mistgate.admin.v1.NodeService.GetPathLoss:output_type -> mistgate.admin.v1.GetPathLossResponse
-	101, // 118: mistgate.admin.v1.NodeService.PlanFirewall:output_type -> mistgate.admin.v1.PlanFirewallResponse
-	102, // 119: mistgate.admin.v1.NodeService.EnableFirewall:output_type -> mistgate.admin.v1.EnableFirewallResponse
-	103, // 120: mistgate.admin.v1.NodeService.ConfirmFirewall:output_type -> mistgate.admin.v1.ConfirmFirewallResponse
-	104, // 121: mistgate.admin.v1.NodeService.SetFirewallExceptions:output_type -> mistgate.admin.v1.SetFirewallExceptionsResponse
-	105, // 122: mistgate.admin.v1.NodeService.DisableFirewall:output_type -> mistgate.admin.v1.DisableFirewallResponse
-	106, // 123: mistgate.admin.v1.NodeService.CheckFirewall:output_type -> mistgate.admin.v1.CheckFirewallResponse
-	95,  // [95:124] is the sub-list for method output_type
-	66,  // [66:95] is the sub-list for method input_type
-	66,  // [66:66] is the sub-list for extension type_name
-	66,  // [66:66] is the sub-list for extension extendee
-	0,   // [0:66] is the sub-list for field type_name
+	83, // 0: mistgate.admin.v1.Node.status:type_name -> mistgate.admin.v1.NodeStatus
+	84, // 1: mistgate.admin.v1.Node.reason:type_name -> mistgate.admin.v1.StatusReason
+	85, // 2: mistgate.admin.v1.Node.online:type_name -> mistgate.admin.v1.ProtocolCount
+	86, // 3: mistgate.admin.v1.Node.warp:type_name -> mistgate.admin.v1.WarpSummary
+	8,  // 4: mistgate.admin.v1.Node.awg_prepare:type_name -> mistgate.admin.v1.AwgPrepare
+	6,  // 5: mistgate.admin.v1.Node.ipv6:type_name -> mistgate.admin.v1.NodeIpv6
+	5,  // 6: mistgate.admin.v1.Node.sharing:type_name -> mistgate.admin.v1.NodeShareSummary
+	87, // 7: mistgate.admin.v1.NodeShareSummary.mode:type_name -> mistgate.admin.v1.NodeShareMode
+	7,  // 8: mistgate.admin.v1.NodeIpv6.addresses:type_name -> mistgate.admin.v1.Ipv6Address
+	48, // 9: mistgate.admin.v1.NodeIpv6.last_check:type_name -> mistgate.admin.v1.CheckIpv6Response
+	0,  // 10: mistgate.admin.v1.AwgPrepare.state:type_name -> mistgate.admin.v1.AwgPrepareState
+	4,  // 11: mistgate.admin.v1.ListNodesResponse.nodes:type_name -> mistgate.admin.v1.Node
+	15, // 12: mistgate.admin.v1.NodeMetrics.agent:type_name -> mistgate.admin.v1.ProcessUsage
+	4,  // 13: mistgate.admin.v1.GetNodeResponse.node:type_name -> mistgate.admin.v1.Node
+	14, // 14: mistgate.admin.v1.GetNodeResponse.metrics:type_name -> mistgate.admin.v1.NodeMetrics
+	16, // 15: mistgate.admin.v1.GetNodeResponse.facts:type_name -> mistgate.admin.v1.NodeFacts
+	88, // 16: mistgate.admin.v1.GetNodeResponse.inbounds:type_name -> mistgate.admin.v1.Inbound
+	18, // 17: mistgate.admin.v1.GetNodeResponse.online_users:type_name -> mistgate.admin.v1.OnlineUser
+	19, // 18: mistgate.admin.v1.GetNodeResponse.top_today:type_name -> mistgate.admin.v1.TopUser
+	17, // 19: mistgate.admin.v1.GetNodeResponse.timeouts:type_name -> mistgate.admin.v1.NodeTimeouts
+	89, // 20: mistgate.admin.v1.GetNodeResponse.port_checks:type_name -> mistgate.admin.v1.PortCheck
+	90, // 21: mistgate.admin.v1.GetNodeResponse.tcp_checks:type_name -> mistgate.admin.v1.TcpCheck
+	24, // 22: mistgate.admin.v1.GetNodeResponse.shared_ports:type_name -> mistgate.admin.v1.SharedPort
+	21, // 23: mistgate.admin.v1.GetNodeResponse.silent_ports:type_name -> mistgate.admin.v1.SilentPort
+	22, // 24: mistgate.admin.v1.SilentPort.evidence:type_name -> mistgate.admin.v1.SilentEvidence
+	23, // 25: mistgate.admin.v1.SilentPort.networks:type_name -> mistgate.admin.v1.SilentNetwork
+	25, // 26: mistgate.admin.v1.SharedPort.routes:type_name -> mistgate.admin.v1.SharedRoute
+	26, // 27: mistgate.admin.v1.SharedPort.unknown_names:type_name -> mistgate.admin.v1.SharedUnknownName
+	91, // 28: mistgate.admin.v1.CreateEnrollmentRequest.sharing:type_name -> mistgate.admin.v1.NodeSharing
+	4,  // 29: mistgate.admin.v1.CreateEnrollmentResponse.node:type_name -> mistgate.admin.v1.Node
+	30, // 30: mistgate.admin.v1.UpdateNodeRequest.dns_resolvers:type_name -> mistgate.admin.v1.DnsResolvers
+	17, // 31: mistgate.admin.v1.UpdateNodeRequest.timeouts:type_name -> mistgate.admin.v1.NodeTimeouts
+	4,  // 32: mistgate.admin.v1.UpdateNodeResponse.node:type_name -> mistgate.admin.v1.Node
+	4,  // 33: mistgate.admin.v1.SetNodeDecoyModeResponse.node:type_name -> mistgate.admin.v1.Node
+	4,  // 34: mistgate.admin.v1.UploadNodeDecoyResponse.node:type_name -> mistgate.admin.v1.Node
+	4,  // 35: mistgate.admin.v1.SetNodesDecoyModeResponse.nodes:type_name -> mistgate.admin.v1.Node
+	1,  // 36: mistgate.admin.v1.PrepareAwgKernelResponse.outcome:type_name -> mistgate.admin.v1.PrepareAwgOutcome
+	4,  // 37: mistgate.admin.v1.PrepareAwgKernelResponse.node:type_name -> mistgate.admin.v1.Node
+	89, // 38: mistgate.admin.v1.CheckPortsResponse.ports:type_name -> mistgate.admin.v1.PortCheck
+	90, // 39: mistgate.admin.v1.CheckPortsResponse.tcp:type_name -> mistgate.admin.v1.TcpCheck
+	47, // 40: mistgate.admin.v1.CheckIpv6Response.verdicts:type_name -> mistgate.admin.v1.Ipv6PortVerdict
+	2,  // 41: mistgate.admin.v1.UpdateIpv6EntryRequest.action:type_name -> mistgate.admin.v1.Ipv6EntryAction
+	4,  // 42: mistgate.admin.v1.UpdateIpv6EntryResponse.node:type_name -> mistgate.admin.v1.Node
+	48, // 43: mistgate.admin.v1.UpdateIpv6EntryResponse.check:type_name -> mistgate.admin.v1.CheckIpv6Response
+	64, // 44: mistgate.admin.v1.NodeConnections.inbounds:type_name -> mistgate.admin.v1.InboundConnections
+	55, // 45: mistgate.admin.v1.GetFleetConnectionsResponse.nodes:type_name -> mistgate.admin.v1.NodeConnections
+	92, // 46: mistgate.admin.v1.GetFleetConnectionsResponse.hello_kex_classic:type_name -> mistgate.admin.v1.HelloKexDevice
+	59, // 47: mistgate.admin.v1.GetNetworksResponse.rows:type_name -> mistgate.admin.v1.NetworkHourRow
+	58, // 48: mistgate.admin.v1.GetNetworksResponse.nodes_without_nets:type_name -> mistgate.admin.v1.NetworkNodeRef
+	58, // 49: mistgate.admin.v1.GetNetworksResponse.nodes_without_table:type_name -> mistgate.admin.v1.NetworkNodeRef
+	93, // 50: mistgate.admin.v1.GetNodeJournalRequest.min_level:type_name -> mistgate.admin.v1.EventSeverity
+	93, // 51: mistgate.admin.v1.NodeJournalEntry.level:type_name -> mistgate.admin.v1.EventSeverity
+	82, // 52: mistgate.admin.v1.NodeJournalEntry.attrs:type_name -> mistgate.admin.v1.NodeJournalEntry.AttrsEntry
+	62, // 53: mistgate.admin.v1.GetNodeJournalResponse.entries:type_name -> mistgate.admin.v1.NodeJournalEntry
+	94, // 54: mistgate.admin.v1.InboundConnections.hours:type_name -> mistgate.admin.v1.LinkHour
+	65, // 55: mistgate.admin.v1.InboundConnections.clients:type_name -> mistgate.admin.v1.ClientConnections
+	66, // 56: mistgate.admin.v1.InboundConnections.awg:type_name -> mistgate.admin.v1.AwgPackets
+	64, // 57: mistgate.admin.v1.GetNodeConnectionsResponse.inbounds:type_name -> mistgate.admin.v1.InboundConnections
+	3,  // 58: mistgate.admin.v1.StreamLogsRequest.min_level:type_name -> mistgate.admin.v1.LogLevel
+	3,  // 59: mistgate.admin.v1.LogLine.level:type_name -> mistgate.admin.v1.LogLevel
+	69, // 60: mistgate.admin.v1.StreamLogsResponse.lines:type_name -> mistgate.admin.v1.LogLine
+	72, // 61: mistgate.admin.v1.NodeRuntime.inbounds:type_name -> mistgate.admin.v1.InboundRuntime
+	73, // 62: mistgate.admin.v1.GetNodeRuntimeResponse.nodes:type_name -> mistgate.admin.v1.NodeRuntime
+	76, // 63: mistgate.admin.v1.GetNodeHostHistoryResponse.hours:type_name -> mistgate.admin.v1.HostHour
+	79, // 64: mistgate.admin.v1.GetPathLossResponse.rows:type_name -> mistgate.admin.v1.PathLossRow
+	80, // 65: mistgate.admin.v1.GetPathLossResponse.targets:type_name -> mistgate.admin.v1.PathLossTarget
+	9,  // 66: mistgate.admin.v1.NodeService.ListNodes:input_type -> mistgate.admin.v1.ListNodesRequest
+	11, // 67: mistgate.admin.v1.NodeService.SetNodeOrder:input_type -> mistgate.admin.v1.SetNodeOrderRequest
+	13, // 68: mistgate.admin.v1.NodeService.GetNode:input_type -> mistgate.admin.v1.GetNodeRequest
+	27, // 69: mistgate.admin.v1.NodeService.CreateEnrollment:input_type -> mistgate.admin.v1.CreateEnrollmentRequest
+	29, // 70: mistgate.admin.v1.NodeService.UpdateNode:input_type -> mistgate.admin.v1.UpdateNodeRequest
+	32, // 71: mistgate.admin.v1.NodeService.SetNodeDecoyMode:input_type -> mistgate.admin.v1.SetNodeDecoyModeRequest
+	34, // 72: mistgate.admin.v1.NodeService.UploadNodeDecoy:input_type -> mistgate.admin.v1.UploadNodeDecoyRequest
+	36, // 73: mistgate.admin.v1.NodeService.SetNodesDecoyMode:input_type -> mistgate.admin.v1.SetNodesDecoyModeRequest
+	38, // 74: mistgate.admin.v1.NodeService.RestartInbounds:input_type -> mistgate.admin.v1.RestartInboundsRequest
+	40, // 75: mistgate.admin.v1.NodeService.PrepareAwgKernel:input_type -> mistgate.admin.v1.PrepareAwgKernelRequest
+	42, // 76: mistgate.admin.v1.NodeService.MeasureBandwidth:input_type -> mistgate.admin.v1.MeasureBandwidthRequest
+	44, // 77: mistgate.admin.v1.NodeService.CheckPorts:input_type -> mistgate.admin.v1.CheckPortsRequest
+	46, // 78: mistgate.admin.v1.NodeService.CheckIpv6:input_type -> mistgate.admin.v1.CheckIpv6Request
+	49, // 79: mistgate.admin.v1.NodeService.UpdateIpv6Entry:input_type -> mistgate.admin.v1.UpdateIpv6EntryRequest
+	51, // 80: mistgate.admin.v1.NodeService.RetireNode:input_type -> mistgate.admin.v1.RetireNodeRequest
+	68, // 81: mistgate.admin.v1.NodeService.StreamLogs:input_type -> mistgate.admin.v1.StreamLogsRequest
+	53, // 82: mistgate.admin.v1.NodeService.GetNodeConnections:input_type -> mistgate.admin.v1.GetNodeConnectionsRequest
+	61, // 83: mistgate.admin.v1.NodeService.GetNodeJournal:input_type -> mistgate.admin.v1.GetNodeJournalRequest
+	54, // 84: mistgate.admin.v1.NodeService.GetFleetConnections:input_type -> mistgate.admin.v1.GetFleetConnectionsRequest
+	57, // 85: mistgate.admin.v1.NodeService.GetNetworks:input_type -> mistgate.admin.v1.GetNetworksRequest
+	71, // 86: mistgate.admin.v1.NodeService.GetNodeRuntime:input_type -> mistgate.admin.v1.GetNodeRuntimeRequest
+	75, // 87: mistgate.admin.v1.NodeService.GetNodeHostHistory:input_type -> mistgate.admin.v1.GetNodeHostHistoryRequest
+	78, // 88: mistgate.admin.v1.NodeService.GetPathLoss:input_type -> mistgate.admin.v1.GetPathLossRequest
+	10, // 89: mistgate.admin.v1.NodeService.ListNodes:output_type -> mistgate.admin.v1.ListNodesResponse
+	12, // 90: mistgate.admin.v1.NodeService.SetNodeOrder:output_type -> mistgate.admin.v1.SetNodeOrderResponse
+	20, // 91: mistgate.admin.v1.NodeService.GetNode:output_type -> mistgate.admin.v1.GetNodeResponse
+	28, // 92: mistgate.admin.v1.NodeService.CreateEnrollment:output_type -> mistgate.admin.v1.CreateEnrollmentResponse
+	31, // 93: mistgate.admin.v1.NodeService.UpdateNode:output_type -> mistgate.admin.v1.UpdateNodeResponse
+	33, // 94: mistgate.admin.v1.NodeService.SetNodeDecoyMode:output_type -> mistgate.admin.v1.SetNodeDecoyModeResponse
+	35, // 95: mistgate.admin.v1.NodeService.UploadNodeDecoy:output_type -> mistgate.admin.v1.UploadNodeDecoyResponse
+	37, // 96: mistgate.admin.v1.NodeService.SetNodesDecoyMode:output_type -> mistgate.admin.v1.SetNodesDecoyModeResponse
+	39, // 97: mistgate.admin.v1.NodeService.RestartInbounds:output_type -> mistgate.admin.v1.RestartInboundsResponse
+	41, // 98: mistgate.admin.v1.NodeService.PrepareAwgKernel:output_type -> mistgate.admin.v1.PrepareAwgKernelResponse
+	43, // 99: mistgate.admin.v1.NodeService.MeasureBandwidth:output_type -> mistgate.admin.v1.MeasureBandwidthResponse
+	45, // 100: mistgate.admin.v1.NodeService.CheckPorts:output_type -> mistgate.admin.v1.CheckPortsResponse
+	48, // 101: mistgate.admin.v1.NodeService.CheckIpv6:output_type -> mistgate.admin.v1.CheckIpv6Response
+	50, // 102: mistgate.admin.v1.NodeService.UpdateIpv6Entry:output_type -> mistgate.admin.v1.UpdateIpv6EntryResponse
+	52, // 103: mistgate.admin.v1.NodeService.RetireNode:output_type -> mistgate.admin.v1.RetireNodeResponse
+	70, // 104: mistgate.admin.v1.NodeService.StreamLogs:output_type -> mistgate.admin.v1.StreamLogsResponse
+	67, // 105: mistgate.admin.v1.NodeService.GetNodeConnections:output_type -> mistgate.admin.v1.GetNodeConnectionsResponse
+	63, // 106: mistgate.admin.v1.NodeService.GetNodeJournal:output_type -> mistgate.admin.v1.GetNodeJournalResponse
+	56, // 107: mistgate.admin.v1.NodeService.GetFleetConnections:output_type -> mistgate.admin.v1.GetFleetConnectionsResponse
+	60, // 108: mistgate.admin.v1.NodeService.GetNetworks:output_type -> mistgate.admin.v1.GetNetworksResponse
+	74, // 109: mistgate.admin.v1.NodeService.GetNodeRuntime:output_type -> mistgate.admin.v1.GetNodeRuntimeResponse
+	77, // 110: mistgate.admin.v1.NodeService.GetNodeHostHistory:output_type -> mistgate.admin.v1.GetNodeHostHistoryResponse
+	81, // 111: mistgate.admin.v1.NodeService.GetPathLoss:output_type -> mistgate.admin.v1.GetPathLossResponse
+	89, // [89:112] is the sub-list for method output_type
+	66, // [66:89] is the sub-list for method input_type
+	66, // [66:66] is the sub-list for extension type_name
+	66, // [66:66] is the sub-list for extension extendee
+	0,  // [0:66] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_node_proto_init() }
@@ -8590,7 +8560,6 @@ func file_mistgate_admin_v1_node_proto_init() {
 		return
 	}
 	file_mistgate_admin_v1_common_proto_init()
-	file_mistgate_admin_v1_firewall_proto_init()
 	file_mistgate_admin_v1_fleet_proto_init()
 	file_mistgate_admin_v1_node_proto_msgTypes[25].OneofWrappers = []any{}
 	type x struct{}
