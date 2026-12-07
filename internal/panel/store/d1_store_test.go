@@ -2838,3 +2838,7 @@ func TestD1InboundTraffic(t *testing.T) { inboundTrafficProof(t, openD1Store(t))
 func TestD1InboundKey(t *testing.T)     { inboundKeyProof(t, openD1Store(t)) }
 
 func TestD1UserNoticeWeekCounts(t *testing.T) { userNoticeWeekProof(t, openD1Store(t)) }
+
+func TestD1RetiredInboundProof(t *testing.T) {
+	retiredInboundProof(t, openD1Store(t))
+}

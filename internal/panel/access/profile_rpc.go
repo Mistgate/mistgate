@@ -605,13 +605,16 @@ func (s *Service) DeleteProfile(ctx context.Context, req *connect.Request[adminv
 
 // profileDeployed is the refusal "the profile is still on these nodes": FAILED_PRECONDITION profile_deployed, naming them.
 func (s *Service) profileDeployed(ctx context.Context, ins []store.AccessInbound) error {
-	var nodes []string // a retired node keeps its inbounds, so it is named too
+	var nodes []string // only a node that can still apply the profile blocks it: a retired node's inbounds are cleaned by the store
 	for _, in := range ins {
-		if n, err := s.st.Access().Node(ctx, in.NodeID); err == nil {
+		if n, err := s.st.Access().Node(ctx, in.NodeID); err == nil && n.State != "retired" {
 			nodes = append(nodes, n.Name)
 		}
 	}
 	slices.Sort(nodes)
+	if len(nodes) == 0 {
+		return coded(connect.CodeFailedPrecondition, "profile_deployed")
+	}
 	return coded(connect.CodeFailedPrecondition, "profile_deployed", "nodes", strings.Join(nodes, ", "))
 }
 
@@ -1356,6 +1359,8 @@ func (s *Service) CreateInbound(ctx context.Context, req *connect.Request[adminv
 	switch err := a.CreateInbound(ctx, f.Inbound); {
 	case errors.Is(err, store.ErrAccessExists):
 		return nil, coded(connect.CodeAlreadyExists, "already_on_node")
+	case errors.Is(err, store.ErrNodeRetired):
+		return nil, coded(connect.CodeFailedPrecondition, "node_retired")
 	case errors.Is(err, store.ErrNotFound):
 		return nil, notFound("profile or node")
 	case err != nil:
