@@ -510,7 +510,7 @@ function RetireModal({ nodeId, name, onClose, onUnreached }: { nodeId: string; n
       }
     >
       <ul className="flex flex-col gap-2">
-        {[...(["node.retireList1", "node.retireList2", "node.retireList3"] as const).map((k) => t(k)), ...(relays > 0 ? [t.n("relay.retireAlso", relays)] : [])].map((text) => (
+        {[...(["node.retireList1", "node.retireList2", "node.retireList3", "node.retireList4"] as const).map((k) => t(k)), ...(relays > 0 ? [t.n("relay.retireAlso", relays)] : [])].map((text) => (
           <li key={text} className="flex gap-2 text-[13px] leading-snug">
             <span aria-hidden className="font-extrabold text-danger">
               ·
