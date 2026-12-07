@@ -263,6 +263,9 @@ func accNullPort(p uint16) any {
 // deleted in the same transaction, so the key is never on both sides.
 func (a Access) CreateInbound(ctx context.Context, i AccessInbound) error {
 	_, err := a.s.batch(ctx,
+		// A deploy can pass its checks and then lose the node to retirement before it writes. The guard is in the same
+		// transaction as the insert, so a retired node never receives an inbound after RetireNode deleted its rows.
+		guard(`EXISTS (SELECT 1 FROM node WHERE id = ? AND state <> 'retired')`, i.NodeID),
 		Stmt{Query: `INSERT INTO inbound (id, profile_id, node_id, port_override, tls_server_name_override, public_port, reality_target_override, enabled, spec_version, state,
 		   plugin_state_enc, plugin_public_json, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'pending', ?, ?, ?, ?)`,
@@ -271,6 +274,8 @@ func (a Access) CreateInbound(ctx context.Context, i AccessInbound) error {
 		Stmt{Query: `DELETE FROM awg_retained_key WHERE profile_id = ? AND node_id = ?`, Args: []any{i.ProfileID, i.NodeID}},
 	)
 	switch {
+	case errors.Is(err, errGuard):
+		return ErrNodeRetired
 	case accIsUnique(err):
 		return ErrAccessExists
 	case accIsFK(err):
@@ -429,10 +434,10 @@ func (a Access) DeleteInbound(ctx context.Context, id string, now time.Time, ret
 }
 
 // RemoveProfileInbounds removes the inbounds of a profile on the given nodes in one transaction and returns them; a node
-// that does not carry the profile is skipped. With deleteProfile the profile goes in the same transaction (its inbounds
-// must all be among the removed ones, else ErrAccessInUse and nothing changes). Without it retain parks the server key of
-// a per-device (AWG) inbound for the pair, as DeleteInbound does. ErrNotFound: no such profile; ErrConflict: the inbounds
-// of the profile kept changing while this ran.
+// that does not carry the profile is skipped. With deleteProfile the profile goes in the same transaction: every inbound on a
+// live node must be among the removed ones, while inbounds left on retired nodes are not deployments and are cleaned with it,
+// else ErrAccessInUse and nothing changes. Without it retain parks the server key of a per-device (AWG) inbound for the pair,
+// as DeleteInbound does. ErrNotFound: no such profile; ErrConflict: the inbounds of the profile kept changing while this ran.
 func (a Access) RemoveProfileInbounds(ctx context.Context, profileID string, nodeIDs []string, deleteProfile bool, now time.Time,
 	retain func(stateEnc []byte, profileID, nodeID string) ([]byte, error)) ([]AccessInbound, error) {
 	for range 8 { // the guards pin what was read; a change in between starts over
@@ -446,18 +451,39 @@ func (a Access) RemoveProfileInbounds(ctx context.Context, profileID string, nod
 		if err != nil {
 			return nil, err
 		}
-		var victims []AccessInbound
+		retired, err := a.retiredNodeIDs(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var selected, extras []AccessInbound
+		var liveAll, liveSelected int
 		for _, in := range all {
-			if slices.Contains(nodeIDs, in.NodeID) {
-				victims = append(victims, in)
+			chosen := slices.Contains(nodeIDs, in.NodeID)
+			if retired[in.NodeID] {
+				switch {
+				case chosen:
+					selected = append(selected, in)
+				case deleteProfile:
+					extras = append(extras, in) // cleaned with the profile, never counted as removed from a chosen node
+				}
+				continue
+			}
+			liveAll++
+			if chosen {
+				selected = append(selected, in)
+				liveSelected++
 			}
 		}
-		if deleteProfile && len(victims) != len(all) {
+		if deleteProfile && liveSelected != liveAll {
 			return nil, ErrAccessInUse
+		}
+		removed := selected
+		if deleteProfile {
+			removed = append(append([]AccessInbound(nil), selected...), extras...)
 		}
 		stmts := []Stmt{guard(`EXISTS (SELECT 1 FROM profile WHERE id = ? AND protocol = ?)
 			AND (SELECT count(*) FROM inbound WHERE profile_id = ?) = ?`, profileID, protocol, profileID, len(all))}
-		for _, in := range victims {
+		for _, in := range removed {
 			var enc []byte
 			var public string
 			if err := a.s.W.QueryRowContext(ctx, `SELECT plugin_state_enc, plugin_public_json FROM inbound WHERE id = ?`, in.ID).Scan(&enc, &public); errors.Is(err, sql.ErrNoRows) {
@@ -488,7 +514,7 @@ func (a Access) RemoveProfileInbounds(ctx context.Context, profileID string, nod
 		if deleteProfile {
 			stmts = append(stmts, deleteProfileStmts(profileID, now)...)
 		}
-		if len(victims) == 0 && !deleteProfile {
+		if len(selected) == 0 && !deleteProfile {
 			return nil, nil // nothing to do: a repeated call
 		}
 		if _, err := a.s.batch(ctx, stmts...); errors.Is(err, errGuard) {
@@ -496,9 +522,27 @@ func (a Access) RemoveProfileInbounds(ctx context.Context, profileID string, nod
 		} else if err != nil {
 			return nil, err
 		}
-		return victims, nil
+		return selected, nil
 	}
 	return nil, ErrConflict
+}
+
+// retiredNodeIDs is the set of nodes a profile cannot be applied to any more.
+func (a Access) retiredNodeIDs(ctx context.Context) (map[string]bool, error) {
+	rows, err := a.s.R.QueryContext(ctx, `SELECT id FROM node WHERE state = 'retired'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // AccessInboundFull is an inbound with its profile and node.

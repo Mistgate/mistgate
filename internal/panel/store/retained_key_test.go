@@ -115,9 +115,9 @@ func TestRetainedKeyStoreFlow(t *testing.T) {
 	if _, err := a.RetainedKey(ctx, "prf_a", nodeID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the row survived retiring the node: %v", err)
 	}
-	if err := a.CreateInbound(ctx, in); err != nil {
-		t.Fatal(err)
-	}
+	// A row an older retirement left behind: CreateInbound now refuses a retired node, so write it as the old panel did.
+	execT(t, s, `INSERT INTO inbound (id, profile_id, node_id, plugin_state_enc, plugin_public_json, created_at, updated_at)
+		VALUES (?, ?, ?, ?, '{}', 1, 1)`, "inb_b", "prf_a", nodeID, []byte{9})
 	if err := a.DeleteInbound(ctx, "inb_b", now, reseal); err != nil {
 		t.Fatal(err)
 	}

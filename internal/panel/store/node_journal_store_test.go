@@ -31,6 +31,10 @@ func nodeJournalStoreProof(t *testing.T, st *Store) {
 		{ID: "inb_journal_b", ProfileID: "prf_journal", NodeID: "nod_journal_b", Enabled: true, CreatedAt: base},
 		{ID: "inb_journal_old", ProfileID: "prf_journal", NodeID: "nod_journal_retired", Enabled: true, CreatedAt: base},
 	} {
+		if in.NodeID == "nod_journal_retired" {
+			createLegacyInbound(t, st, in)
+			continue
+		}
 		if err := st.Access().CreateInbound(ctx, in); err != nil {
 			t.Fatal(err)
 		}

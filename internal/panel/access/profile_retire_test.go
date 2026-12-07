@@ -68,3 +68,39 @@ func TestProfileDeployedNamesOnlyLiveNodes(t *testing.T) {
 	_, err := e.s.DeleteProfile(e.ctx, req(&adminv1.DeleteProfileRequest{ProfileId: p.Id}))
 	wantMsg(t, err, "failed_precondition: profile_deployed: nodes=live")
 }
+
+// Removing a profile from its live nodes and deleting it takes a stale inbound on a retired node with it, and a partial
+// selection is still refused, naming only the live node it left out (the stale row is not a deployment).
+func TestRemoveProfileFromNodesCleansARetiredRow(t *testing.T) {
+	e := newEnv(t)
+	for _, n := range []string{"l1", "l2", "stale"} {
+		e.node("nod_"+n, n, n+".example.com", "active")
+	}
+	p := e.profile("main", "")
+	for _, n := range []string{"l1", "l2", "stale"} {
+		e.inbound(p.Id, "nod_"+n)
+	}
+	e.sql(`UPDATE node SET state = 'retired' WHERE id = 'nod_stale'`)
+
+	_, err := e.removeFrom(p.Id, true, "main", "nod_l1")
+	wantMsg(t, err, "failed_precondition: profile_deployed: nodes=l2")
+	if got := e.nodeIDsOf(p.Id); len(got) != 3 {
+		t.Fatalf("a refused delete removed inbounds: %v", got)
+	}
+
+	r, err := e.removeFrom(p.Id, true, "main", "nod_l1", "nod_l2")
+	if err != nil || r.Removed != 2 || !r.ProfileDeleted {
+		t.Fatalf("delete with a retired row = %+v, %v", r, err)
+	}
+	var inbound, profile, tombstone int
+	if err := e.st.R.QueryRow(`SELECT
+		(SELECT count(*) FROM inbound WHERE profile_id = ?),
+		(SELECT count(*) FROM profile WHERE id = ?),
+		(SELECT count(*) FROM node_inbound_stats_tombstone WHERE node_id IN ('nod_l1', 'nod_l2', 'nod_stale'))`, p.Id, p.Id).
+		Scan(&inbound, &profile, &tombstone); err != nil {
+		t.Fatal(err)
+	}
+	if inbound != 0 || profile != 0 || tombstone != 3 {
+		t.Fatalf("after the delete: inbound %d, profile %d, tombstones %d; want 0, 0, 3", inbound, profile, tombstone)
+	}
+}

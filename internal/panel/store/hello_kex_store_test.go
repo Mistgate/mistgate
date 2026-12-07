@@ -29,6 +29,10 @@ func helloKexStoreProof(t *testing.T, st *Store) {
 	}
 	for _, in := range []AccessInbound{{ID: "inb_hk", ProfileID: "prf_hk", NodeID: "nod_hk"}, {ID: "inb_hk_old", ProfileID: "prf_hk", NodeID: "nod_hk_old"}} {
 		in.Enabled, in.CreatedAt = true, base
+		if in.NodeID == "nod_hk_old" {
+			createLegacyInbound(t, st, in)
+			continue
+		}
 		if err := st.Access().CreateInbound(ctx, in); err != nil {
 			t.Fatal(err)
 		}

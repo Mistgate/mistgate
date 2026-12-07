@@ -29,6 +29,10 @@ func nodeRuntimeStoreProof(t *testing.T, st *Store) {
 		{ID: "inb_rt_a", ProfileID: "prf_rt", NodeID: "nod_rt_a", Enabled: true, CreatedAt: base},
 		{ID: "inb_rt_gone", ProfileID: "prf_rt", NodeID: "nod_rt_gone", Enabled: true, CreatedAt: base},
 	} {
+		if in.NodeID == "nod_rt_gone" {
+			createLegacyInbound(t, st, in)
+			continue
+		}
 		if err := st.Access().CreateInbound(ctx, in); err != nil {
 			t.Fatal(err)
 		}

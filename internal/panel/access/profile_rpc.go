@@ -1359,6 +1359,8 @@ func (s *Service) CreateInbound(ctx context.Context, req *connect.Request[adminv
 	switch err := a.CreateInbound(ctx, f.Inbound); {
 	case errors.Is(err, store.ErrAccessExists):
 		return nil, coded(connect.CodeAlreadyExists, "already_on_node")
+	case errors.Is(err, store.ErrNodeRetired):
+		return nil, coded(connect.CodeFailedPrecondition, "node_retired")
 	case errors.Is(err, store.ErrNotFound):
 		return nil, notFound("profile or node")
 	case err != nil:

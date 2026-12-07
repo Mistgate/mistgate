@@ -47,3 +47,7 @@ func TestDeleteProfileCleansAnInboundLeftOnARetiredNode(t *testing.T) {
 		t.Fatalf("tombstones = %d, want 1", n)
 	}
 }
+
+func TestRetiredInboundProofSQLite(t *testing.T) {
+	retiredInboundProof(t, openTemp(t))
+}
