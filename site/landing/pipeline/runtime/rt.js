@@ -146,7 +146,28 @@ export async function boot(name, Page, eager = {}) {
   if (/[?&]prerender\b/.test(location.search)) window.__PRE = host.innerHTML; // build time: the markup of the first render, before any timer
   host.dispatchEvent(new CustomEvent('dc:mounted', { bubbles: true }));
   startLive();
+  if (!window.__PRE) window.mgLive(freshStars);
   return host;
+}
+
+// ---- the star count on the GitHub button ----
+// The build bakes in the number of its day, and the site is deployed by hand, so on its own the number stays where the last deploy left it.
+// Once the page is live, ask GitHub at most once an hour (the docs' app.js keeps the same "mg-stars" entry) and draw the page again;
+// on any error the baked number stays. Only over https: the stand (check.mjs) serves http on localhost, offline, with a CSP without GitHub.
+const STARS_API = 'https://api.github.com/repos/Mistgate/mistgate';
+function freshStars() {
+  if (location.protocol !== 'https:') return;
+  const show = (n) => {
+    if (!Number.isInteger(n) || n <= 0 || n === window.MG_STARS) return;
+    window.MG_STARS = n;
+    if (window.__dcPage && window.__dcPage.forceUpdate) window.__dcPage.forceUpdate();
+  };
+  try { const c = JSON.parse(localStorage.getItem('mg-stars')); if (c && Date.now() - c.t < 36e5 && Number.isInteger(c.n)) return show(c.n); } catch (e) { /* no storage or no entry */ }
+  fetch(STARS_API).then((r) => (r.ok ? r.json() : {})).then(({ stargazers_count: n }) => {
+    if (!Number.isInteger(n)) return;
+    show(n);
+    try { localStorage.setItem('mg-stars', JSON.stringify({ n, t: Date.now() })); } catch (e) { /* storage is blocked */ }
+  }).catch(() => {});
 }
 
 export const DC = {
