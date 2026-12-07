@@ -620,7 +620,7 @@ describe("the server's vocabulary is covered", () => {
       conntrack_fill: ["count", "max", "fill_pct"],
       agent_fds: ["fds", "limit", "used_pct"],
       reality_target: ["hint", "inbound_id", "inbounds", "target", "server_name", "days_left", "checked"],
-      host_firewall: ["policy", "ours", "foreign", "ports", "denied", "closed", "blocked"],
+      host_firewall: ["policy", "ours", "foreign", "ports", "denied", "closed", "blocked", "ufw", "managed", "exceptions_json", "armed_until", "rolled_back"],
       ssh_guard: ["ports", "hint"],
     };
     // what itemParams makes from them (doctor-detail.ts): the profile names and the optional pieces of a sentence

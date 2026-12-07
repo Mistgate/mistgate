@@ -62,6 +62,16 @@ type linuxHost struct {
 	inboundKey    string
 	inboundErr    error
 	inboundAt     time.Time
+	// The last inbound sync's desired rules (normalized), which firewall management keeps open too.
+	inboundUDP, inboundTCP []string
+	// Firewall management (firewall_manage_linux.go): /etc/default/ufw, the state directory, and the guard sync's key.
+	ufwDefaults string
+	stateDir    string
+	guardKey    string
+	guardAt     time.Time
+	guardErr    error
+	guardWeb80  bool
+	guardHold   map[string]struct{} // the guard rules of the last guard sync (firewall_manage_linux.go)
 
 	// The tunnel table of the L3 protocols (tunnel_linux.go) and the deletion of our links; nil links = none (tests).
 	tun   tunnelState
@@ -110,6 +120,7 @@ func New(log *slog.Logger) Host {
 		procRoot:     "/proc",
 		sshdConfDir:  "/etc/ssh",
 		ufwConf:      defaultUFWConf,
+		ufwDefaults:  defaultUFWDefaults,
 		links:        deleteOwnLinks,
 		v6:           newIPv6Owner(rtnetlinkV6{}, ""),
 
@@ -128,6 +139,7 @@ func (h *linuxHost) SetStateDir(dir string) {
 		}
 		h.forwardMu.Lock()
 		h.forwardStateFile = filepath.Join(dir, forwardStateFileName)
+		h.stateDir = dir
 		h.forwardMu.Unlock()
 	}
 }
@@ -353,6 +365,15 @@ func (h *linuxHost) applyConntrackBaseline() error {
 // sshd_config.d; plus the ListenStream ports of a socket-activated ssh (Ubuntu 22.10+ ignores Port
 // there). 22 when nothing is found: a guard on the default port beats no guard.
 func (h *linuxHost) detectSSHPorts(ctx context.Context) []uint16 {
+	if ports, found := h.detectSSHPortsFound(ctx); found {
+		return ports
+	}
+	return []uint16{22}
+}
+
+// detectSSHPortsFound is detectSSHPorts without the fallback: found is false when nothing said where sshd listens. The
+// firewall must not guess (closing the real port would lock the owner out); the guard may.
+func (h *linuxHost) detectSSHPortsFound(ctx context.Context) ([]uint16, bool) {
 	var ports []uint16
 	for _, bin := range []string{"sshd", "/usr/sbin/sshd"} {
 		out, err := h.run(ctx, "", bin, "-T")
@@ -376,10 +397,8 @@ func (h *linuxHost) detectSSHPorts(ctx context.Context) []uint16 {
 	if out, err := h.run(ctx, "", "systemctl", "show", "-p", "Listen", "ssh.socket", "sshd.socket"); err == nil {
 		ports = append(ports, portsFrom(socketListenRe, string(out))...)
 	}
-	if ports = normalizePorts(ports); len(ports) == 0 {
-		return []uint16{22}
-	}
-	return ports
+	ports = normalizePorts(ports)
+	return ports, len(ports) > 0
 }
 
 // nft applies a script. When quiet (cleanup) a missing nft binary is fine: nothing could have been installed.

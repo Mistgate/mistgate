@@ -142,9 +142,12 @@ const (
 	CodeRealityExpiring     = "reality_target.expiring"
 	// host_firewall: ports (ours, "443/tcp,20000-30000/udp", at most 16); with UFW also policy (deny | reject | allow, incoming),
 	// ours and foreign (rule counts), and on blocks denied (our ports another rule denies) and/or closed (nothing opens them),
-	// blocked (both together)
+	// blocked (both together). off also has ufw=1 when UFW is installed (it can be managed). When Mistgate manages UFW
+	// (issue #82): managed=1, exceptions_json (the owner's exceptions), armed_until (unix, the rollback is waiting for a
+	// confirm); after a rollback ran: rolled_back (unix), on whatever code then fits.
 	CodeFirewallOff        = "host_firewall.off"
 	CodeFirewallUFW        = "host_firewall.ufw"
+	CodeFirewallManaged    = "host_firewall.managed"
 	CodeFirewallBlocks     = "host_firewall.ufw_blocks"
 	CodeFirewallFirewalld  = "host_firewall.firewalld"
 	CodeFirewallUnreadable = "host_firewall.unreadable"
@@ -183,7 +186,7 @@ var Codes = []string{
 	CodeStealLoad, CodeStealCollecting, CodeConntrackFill, CodeConntrackNotLoaded, CodeFDsUsage, CodeFDsUnknown,
 	CodeRealityOK, CodeRealityNone, CodeRealityUnreachable, CodeRealityNoTLS13, CodeRealityNoMLKEM, CodeRealityNameMismatch,
 	CodeRealityUntrusted, CodeRealityExpired, CodeRealityExpiring,
-	CodeFirewallOff, CodeFirewallUFW, CodeFirewallBlocks, CodeFirewallFirewalld, CodeFirewallUnreadable,
+	CodeFirewallOff, CodeFirewallUFW, CodeFirewallManaged, CodeFirewallBlocks, CodeFirewallFirewalld, CodeFirewallUnreadable,
 	CodeSSHGuardOn, CodeSSHGuardOff, CodeSSHGuardNoNft, CodeSSHGuardUnreadable,
 	CodeSkipUnsupported, CodeSkipTimeout, CodeSkipInternal, CodeSkipUnknown,
 }

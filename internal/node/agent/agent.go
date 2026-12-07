@@ -279,6 +279,7 @@ type Agent struct {
 	torrentGuardErr     string
 	torrentGuardActive  bool
 	hostFirewallErr     string           // Last reported host-firewall sync failure; worker-owned.
+	firewallGuardErr    string           // Last reported managed-UFW guard sync failure; worker-owned.
 	relay               relayRuntime     // relay forwards (relay.go); worker-owned
 	relayFwd            *relayfwd.Server // forwards whose exit is on another address family
 	bridgeEntry         *nodebridge.Entry
@@ -1857,6 +1858,8 @@ func (a *Agent) dispatch(s *session, msg *pb.ConnectResponse) {
 		a.goBusy(func() { a.runPathTrace(s, m.PathTrace) })
 	case *pb.ConnectResponse_SniScan:
 		a.goBusy(func() { a.runSniScan(s, m.SniScan) })
+	case *pb.ConnectResponse_ManageFirewall:
+		a.goBusy(func() { a.manageFirewall(s, m.ManageFirewall) })
 	case *pb.ConnectResponse_CountryProbe:
 		a.goBusy(func() { a.countryProbe(s, m.CountryProbe) })
 	case *pb.ConnectResponse_SetDecoy:

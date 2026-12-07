@@ -106,6 +106,8 @@ const (
 	Debug2 = "debug/2"
 	// SNIScan: the agent answers SniScan (agent.proto "NEIGHBOR SITES").
 	SNIScan = "sni-scan/1"
+	// Firewall: the agent answers ManageFirewall (agent.proto "FIREWALL MANAGEMENT").
+	Firewall = "firewall/1"
 )
 
 // The agent's own unit and the updates of the node and its system.

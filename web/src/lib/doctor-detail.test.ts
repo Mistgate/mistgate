@@ -40,6 +40,7 @@ const samples: Record<string, Record<string, string>> = {
   "host_firewall.firewalld": { ports: "443/tcp" },
   "host_firewall.off": { ports: "443/tcp" },
   "host_firewall.ufw": { policy: "deny", ours: "2", foreign: "1", ports: "443/tcp" },
+  "host_firewall.managed": { policy: "deny", ours: "4", foreign: "1", ports: "443/tcp", managed: "1" },
   "host_firewall.ufw_blocks": { policy: "deny", ours: "0", foreign: "1", ports: "443/tcp", denied: "443/tcp", blocked: "443/tcp" },
   "host_firewall.unreadable": {},
   "foreign_vpn.found": { names: "unit:x-ui,docker:amnezia", count: "2" },

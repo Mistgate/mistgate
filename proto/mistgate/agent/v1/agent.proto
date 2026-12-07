@@ -1813,7 +1813,47 @@ message ConnectResponse {
     WarpReach warp_reach = 42;
     // Only sent to agents with "sni-scan/1" in Hello.capabilities (see "NEIGHBOR SITES").
     SniScan sni_scan = 35;
+    // Only sent to agents with "firewall/1" in Hello.capabilities (see "FIREWALL MANAGEMENT").
+    ManageFirewall manage_firewall = 43;
   }
+}
+
+// FIREWALL MANAGEMENT (issue #82). The owner has Mistgate close the server's incoming connections with an installed UFW
+// that is off or lets everything in; firewalld and a UFW that already closes are never touched. Kept open: the SSH ports
+// sshd really listens on (no guess: no_ssh_port when none is found) and keep_tcp, every rule the agent already keeps in UFW
+// for its listeners, 80/tcp while ACME answers HTTP-01, and the owner's exceptions. Before UFW closes anything a transient
+// systemd timer is armed that puts the old policy and ENABLED back after rollback_s whatever happens to the agent; only
+// "confirm" stops it. An armed state whose timer vanished (a reboot) is rolled back by the agent itself.
+//
+// Actions, each answered with one CommandResult:
+//   plan        nothing changes. ok=false with error "refused: <why>" when the host cannot be managed (no_ufw, firewalld,
+//               already_closed, managed, no_ssh_port, ssh_denied); the params are filled either way.
+//   enable      exceptions, keep_tcp, rollback_s (60-600, 0 = 180). A failed step undoes everything before answering.
+//   confirm     stops the rollback. Errors: not_managed, rolled_back (the timer already ran), stale (armed_until names
+//               another enable than the one waiting).
+//   exceptions  replaces the exceptions of a managed UFW. Error: not_managed.
+//   disable     puts back the policy and ENABLED from before and removes the guard rules. Error: not_managed.
+// Params (plan and enable): enabled ("1"/"0"), policy, ssh ("22,2222"), tcp and udp ("443,20000:30000"), web80, foreign
+// and conflicts ("deny 8443/udp,..."), exceptions_json, armed_until (unix), managed ("1" while Mistgate manages UFW: plan
+// then refuses with "managed"), rolled_back (unix of the last rollback, when it is not managed any more). The panel reads
+// the state of an enable from a plan: the node is the only one that keeps it.
+message ManageFirewall {
+  string request_id = 1;
+  string action = 2; // plan | enable | confirm | exceptions | disable
+  repeated FirewallException exceptions = 3;
+  uint32 rollback_s = 4;
+  // TCP ports kept open besides the ones sshd reports: the panel's own SSH access port.
+  repeated uint32 keep_tcp = 5;
+  // confirm: the armed_until of the enable this confirm is for (0 = whichever waits). Another one waiting: "stale".
+  int64 armed_until = 6;
+}
+
+// One port or range the owner keeps open by hand (at most 32).
+message FirewallException {
+  string protocol = 1; // tcp | udp
+  uint32 from = 2;
+  uint32 to = 3; // == from for one port
+  string note = 4; // at most 60 bytes, no control characters
 }
 
 // Look for REALITY targets among the neighbours of the node's own address (see "NEIGHBOR SITES"). Answered with one CommandResult.

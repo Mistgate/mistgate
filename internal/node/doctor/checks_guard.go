@@ -3,6 +3,7 @@ package doctor
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"regexp"
 	"sort"
 	"strconv"
@@ -28,6 +29,7 @@ const (
 	guardMaxList = 16 // ports in one list param
 	ufwOurUDP    = "mistgate-node-managed-udp-v1-"
 	ufwOurTCP    = "mistgate-node-managed-tcp-v1-"
+	ufwOurGuard  = "mistgate-node-guard-v1-" // SSH, 80 and the owner's exceptions of a managed UFW (hostctl)
 )
 
 // ufwRule is one inbound rule of user.rules as UFW stores it.
@@ -81,7 +83,7 @@ func parseUFWTuples(text string) []ufwRule {
 		if len(r.ports) == 0 {
 			continue
 		}
-		r.ours = strings.HasPrefix(comment, ufwOurUDP) || strings.HasPrefix(comment, ufwOurTCP)
+		r.ours = strings.HasPrefix(comment, ufwOurUDP) || strings.HasPrefix(comment, ufwOurTCP) || strings.HasPrefix(comment, ufwOurGuard)
 		src := "any"
 		if !r.anySrc {
 			src = f[5]
@@ -176,6 +178,36 @@ func ufwPolicy(defaults string) string {
 }
 
 func checkHostFirewall(ctx context.Context, e *Env) Result {
+	var st hostctl.FirewallState
+	if e.Firewall != nil {
+		st = e.Firewall()
+	}
+	r := hostFirewall(ctx, e, st)
+	if st.Managed {
+		r.Params = withParam(r.Params, "managed", "1")
+		if len(st.Exceptions) > 0 {
+			if b, err := json.Marshal(st.Exceptions); err == nil {
+				r.Params["exceptions_json"] = string(b)
+			}
+		}
+		if st.ArmedUntil > 0 {
+			r.Params["armed_until"] = strconv.FormatInt(st.ArmedUntil, 10)
+		}
+	} else if st.RolledBack > 0 {
+		r.Params = withParam(r.Params, "rolled_back", strconv.FormatInt(st.RolledBack, 10))
+	}
+	return r
+}
+
+func withParam(m map[string]string, k, v string) map[string]string {
+	if m == nil {
+		m = map[string]string{}
+	}
+	m[k] = v
+	return m
+}
+
+func hostFirewall(ctx context.Context, e *Env, st hostctl.FirewallState) Result {
 	ports := guardPorts(e.Inbounds())
 	conf, confErr := e.read("/etc/ufw/ufw.conf")
 	if confErr == nil && ufwOn(conf) {
@@ -185,7 +217,12 @@ func checkHostFirewall(ctx context.Context, e *Env) Result {
 		if err4 != nil {
 			return Result{Status: OK, Code: CodeFirewallUnreadable, Detail: "UFW is on, its rules could not be read"}
 		}
-		return ufwResult(ufwPolicy(defaults), append(parseUFWTuples(v4), parseUFWTuples(v6)...), ports)
+		r := ufwResult(ufwPolicy(defaults), append(parseUFWTuples(v4), parseUFWTuples(v6)...), ports)
+		if st.Managed && r.Code == CodeFirewallUFW {
+			r.Code = CodeFirewallManaged
+			r.Detail = "Mistgate manages UFW (incoming " + r.Params["policy"] + "): " + r.Params["ours"] + " Mistgate rules, " + r.Params["foreign"] + " others"
+		}
+		return r
 	}
 	if e.has("firewall-cmd") {
 		// systemctl, not firewall-cmd --state: the sandbox may keep the latter from D-Bus, and a running firewalld must not read as off
@@ -194,7 +231,11 @@ func checkHostFirewall(ctx context.Context, e *Env) Result {
 				Params: p("ports", specList(ports))}
 		}
 	}
-	return Result{Status: OK, Code: CodeFirewallOff, Detail: "neither UFW nor firewalld is on", Params: p("ports", specList(ports))}
+	params := p("ports", specList(ports))
+	if confErr == nil {
+		params["ufw"] = "1" // installed and off: it can be managed
+	}
+	return Result{Status: OK, Code: CodeFirewallOff, Detail: "neither UFW nor firewalld is on", Params: params}
 }
 
 // ufwOn reads ENABLED= of ufw.conf, as hostctl does.

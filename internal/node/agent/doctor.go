@@ -129,6 +129,9 @@ func (a *Agent) doctorEnv() doctor.Env {
 	if fx, ok := a.host.(hostctl.ForwardExceptionFixer); ok {
 		e.ForwardFixer = fx
 	}
+	if fm, ok := a.firewallManager(); ok {
+		e.Firewall = fm.FirewallState
+	}
 	if a.cfg.DoctorEnv != nil {
 		e = a.cfg.DoctorEnv(e)
 	}
