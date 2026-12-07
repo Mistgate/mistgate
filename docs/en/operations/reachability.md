@@ -166,6 +166,23 @@ The alert `country_blocked` has two forms, a full one and a partial one, each wi
 - **A full block supersedes it.** When the full alert opens, or is held open, the partial one ends as `superseded`, with no Telegram message. When the full alert closes, the partial one opens again if the rules above hold.
 - **Telegram.** The title is *Node is unreachable from some networks in Russia*, the text *Probes on MTS (AS8359, Novosibirsk) get nothing from it while they reach your other nodes.*, then *Seen by: …*. One message when it opens and one when it closes. A change in the list of networks updates the open alert without a new message; muting works as for any other alert.
 
+## When the node's address is banned
+
+A full alert where *Neither ICMP nor TCP gets through* usually means the node's IP address itself is banned, not its protocol. What owners in Russia reported in late 2026:
+
+- **Temporary.** Such a ban is usually lifted on its own within 4 days to 2 weeks (some saw up to two months, and repeat bans happen).
+- **What triggers it.** It seems to depend on how many connections and checks reach the address, not on the protocol's signature: a test server on its own domain was banned after three days at about 70 connections a day.
+- **Without traffic it is lifted sooner.** In the same test, the ban was lifted about four days after all traffic to the address stopped.
+- **A cascade does not save the entry.** With a separate entry and exit, it is the entry address that gets banned.
+
+What to do:
+
+1. Move people to other nodes, or put a [relay](../guide/relays.md) in front of this node, and leave the banned address without traffic. While every server of the node has a healthy relay, the alert drops to Info.
+2. If you cannot wait, ask your host for a new IP address and update the node.
+3. Keep a spare node or address ready, and put the entry and the exit on different addresses.
+
+These are reports from owners, not a confirmed rule of the blocking system; this section will be refined as more is known.
+
 ## IPv6
 
 Globalping is the only source that checks IPv6. The block lists, the TSPU probe, cheburcheck and bsbord look at the IPv4 address alone, and the kl!ck reports do not tell the two apart.
