@@ -253,22 +253,28 @@ export function createRenderer(lang, t, highlight) {
   return (src, env) => { md.__env = env; return md.render(src, env); };
 }
 
-/** Plain parse used for index.md: returns [{title, links:[href]}] for each H3 with a bullet list below it. */
+/** Plain parse used for index.md: [{title, links: [{href, text, sub, depth}]}] for each H3 with a bullet list below it.
+ *  sub: the "**Subhead**" paragraph above the list a link stands in (the sidebar's subheading). depth 2: a link in the
+ *  list nested under a bullet, a child page of that bullet's page (a hub). The links stay in reading order. */
 export function parseNav(src) {
   const md = new MarkdownIt();
   const tk = md.parse(src, {});
   const groups = [];
-  let cur = null, inBullets = 0;
+  let cur = null, inBullets = 0, sub = "";
   for (let i = 0; i < tk.length; i++) {
     const x = tk[i];
     if (x.type === "heading_open") {
       cur = x.tag === "h3" ? { title: tk[i + 1].content, links: [] } : null;
       if (cur) groups.push(cur);
+      sub = "";
     } else if (x.type === "bullet_list_open") inBullets++;
     else if (x.type === "bullet_list_close") inBullets--;
-    else if (x.type === "inline" && cur && inBullets === 1 && tk[i - 1].type === "paragraph_open") {
-      const a = x.children.find((c) => c.type === "link_open");
-      if (a) cur.links.push({ href: a.attrGet("href"), text: x.children.filter((c) => c !== a).find((c) => c.type === "text")?.content ?? "" });
+    else if (x.type === "inline" && cur && tk[i - 1].type === "paragraph_open") {
+      const c = x.children.filter((k) => k.type !== "text" || k.content); // markdown-it leaves empty text tokens around emphasis
+      if (inBullets === 0) { if (c.length === 3 && c[0].type === "strong_open" && c[2].type === "strong_close") sub = c[1].content; continue; }
+      if (inBullets > 2) continue;
+      const a = c.find((k) => k.type === "link_open");
+      if (a) cur.links.push({ href: a.attrGet("href"), text: c.filter((k) => k !== a).find((k) => k.type === "text")?.content ?? "", sub, depth: inBullets });
     }
   }
   return groups.filter((g) => g.links.length);

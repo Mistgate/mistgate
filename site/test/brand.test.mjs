@@ -29,9 +29,11 @@ const panelStrings = (lang) => {
   return readFileSync(join(root, `web/src/i18n/${lang}.ts`), "utf8") + aiFile.slice(at, aiFile.indexOf("\n};", at));
 };
 
-test("the accent is the panel's lavender", () => {
-  assert.equal(value(block(panelCss, ":root"), "accent-lavender"), "#b8acf2");
-  assert.equal(value(docsCss, "accent"), "#b8acf2");
+// the docs wear the landing's accent, not the panel's lavender: mint, and a darker green on a light page (owner, 2026-12-08)
+test("the accent is the landing's mint in both themes", () => {
+  assert.equal(value(docsCss, "accent"), "light-dark(#1c7a4c, #7dd3a0)");
+  assert.equal(value(block(panelCss, ":root"), "accent-mint"), "#7dd3a0", "the same mint as the panel's");
+  assert.ok(!/#b8acf2/i.test(docsCss.replace(/--tone-lavender[^;]*;/g, "")), "lavender is left only as a section tone");
 });
 
 test("section names match the panel's sidebar in both languages", () => {

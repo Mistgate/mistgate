@@ -11,6 +11,7 @@ export const T = {
     onPage: "On this page", prev: "Previous", next: "Next", edit: "Edit this page on GitHub", theme: "Switch theme", github: "Mistgate on GitHub", stars: "Mistgate on GitHub, {n} stars",
     language: "Language", copy: "Copy", copied: "Copied", table: "Table", plain: "Text", diagram: "Diagram", permalink: "Link to the section", pending: "This page is not written yet", roadmap: "Roadmap phases",
     license: "Released under AGPL-3.0", other: "Other",
+    install: "Install", sectionsNav: "Sections", keySelect: "select", keyOpen: "open", keyClose: "close", llms: "Documentation map for AI agents",
     inAdmin: "In the admin", sections: { overview: "Overview", nodes: "Nodes", users: "Users", profiles: "Profiles", subscriptions: "Subscriptions", health: "Health", reachability: "Reachability", updates: "Updates", ai: "AI", integrations: "Integrations", settings: "Settings" },
     notFound: "Page not found", notFoundText: "There is no such page. It may have moved or not been written yet.", toHome: "Go to the documentation",
   },
@@ -21,6 +22,7 @@ export const T = {
     onPage: "На этой странице", prev: "Назад", next: "Дальше", edit: "Править страницу на GitHub", theme: "Сменить тему", github: "Mistgate на GitHub", stars: "Mistgate на GitHub, звёзд: {n}",
     language: "Язык", copy: "Копировать", copied: "Скопировано", table: "Таблица", plain: "Текст", diagram: "Схема", permalink: "Ссылка на раздел", pending: "Эта страница ещё не написана", roadmap: "Этапы плана",
     license: "Лицензия AGPL-3.0", other: "Прочее",
+    install: "Установить", sectionsNav: "Разделы", keySelect: "выбрать", keyOpen: "открыть", keyClose: "закрыть", llms: "Карта документации для ИИ-агентов",
     inAdmin: "В админке", sections: { overview: "Обзор", nodes: "Ноды", users: "Пользователи", profiles: "Профили", subscriptions: "Подписки", health: "Здоровье", reachability: "Доступность", updates: "Обновления", ai: "ИИ", integrations: "Интеграции", settings: "Настройки" },
     notFound: "Страница не найдена", notFoundText: "Такой страницы нет. Возможно, она переехала или ещё не написана.", toHome: "К документации",
   },
@@ -31,6 +33,7 @@ export const T = {
     onPage: "本页内容", prev: "上一页", next: "下一页", edit: "在 GitHub 上编辑此页", theme: "切换主题", github: "GitHub 上的 Mistgate", stars: "GitHub 上的 Mistgate，{n} 个星标",
     language: "语言", copy: "复制", copied: "已复制", table: "表格", plain: "文本", diagram: "示意图", permalink: "链接到此小节", pending: "此页尚未撰写", roadmap: "路线图阶段",
     license: "基于 AGPL-3.0 发布", other: "其他",
+    install: "安装", sectionsNav: "栏目", keySelect: "选择", keyOpen: "打开", keyClose: "关闭", llms: "面向 AI 智能体的文档地图",
     inAdmin: "在管理后台", inAdminSep: "：", sections: { overview: "概览", nodes: "节点", users: "用户", profiles: "协议配置", subscriptions: "订阅", health: "运行状况", reachability: "可达性", updates: "更新", ai: "AI", integrations: "集成", settings: "设置" },
     notFound: "页面不存在", notFoundText: "没有这个页面。它可能已移动，或尚未撰写。", toHome: "前往文档",
   },
@@ -41,7 +44,8 @@ export const T = {
     search: "جستجو در مستندات", searchLabel: "جستجو در مستندات", searchEmpty: "چیزی پیدا نشد. واژهٔ دیگری را امتحان کنید.", searchClose: "بستن جستجو", searchIn: "در صفحهٔ",
     onPage: "در این صفحه", prev: "قبلی", next: "بعدی", edit: "ویرایش این صفحه در GitHub", theme: "تغییر تم", github: "Mistgate در GitHub", stars: "Mistgate در GitHub، {n} ستاره",
     language: "زبان", copy: "کپی", copied: "کپی شد", table: "جدول", plain: "متن", diagram: "نمودار", permalink: "پیوند به این بخش", pending: "این صفحه هنوز نوشته نشده است", roadmap: "مرحله‌های نقشهٔ راه",
-    license: "منتشرشده با مجوز AGPL-3.0", other: "سایر صفحه‌ها", inEnglish: "این صفحه هنوز ترجمه نشده است و به انگلیسی باز می‌شود",
+    license: "منتشرشده با مجوز AGPL-3.0", other: "سایر صفحه‌ها",
+    install: "نصب", sectionsNav: "بخش‌ها", keySelect: "انتخاب", keyOpen: "باز کردن", keyClose: "بستن", llms: "نقشهٔ مستندات برای عامل‌های هوش مصنوعی", inEnglish: "این صفحه هنوز ترجمه نشده است و به انگلیسی باز می‌شود",
     callouts: { note: "نکته", tip: "توصیه", warning: "هشدار", danger: "خطر" },
     inAdmin: "در پنل مدیریت", sections: { overview: "نمای کلی", nodes: "نودها", users: "کاربران", profiles: "پروفایل‌ها", subscriptions: "اشتراک‌ها", health: "سلامت", reachability: "دسترس‌پذیری", updates: "به‌روزرسانی‌ها", ai: "هوش مصنوعی", integrations: "یکپارچه‌سازی‌ها", settings: "تنظیمات" },
     notFound: "صفحه پیدا نشد", notFoundText: "چنین صفحه‌ای وجود ندارد. شاید جابه‌جا شده یا هنوز نوشته نشده باشد.", toHome: "رفتن به مستندات",
@@ -53,7 +57,8 @@ export const T = {
     search: "Belgelerde ara", searchLabel: "Belgelerde ara", searchEmpty: "Hiçbir şey bulunamadı. Başka bir sözcük deneyin.", searchClose: "Aramayı kapat", searchIn: "Sayfa:",
     onPage: "Bu sayfada", prev: "Önceki", next: "Sonraki", edit: "Bu sayfayı GitHub'da düzenleyin", theme: "Temayı değiştir", github: "GitHub'da Mistgate", stars: "GitHub'da Mistgate, {n} yıldız",
     language: "Dil", copy: "Kopyala", copied: "Kopyalandı", table: "Tablo", plain: "Metin", diagram: "Şema", permalink: "Bu bölümün bağlantısı", pending: "Bu sayfa henüz yazılmadı", roadmap: "Yol haritasının aşamaları",
-    license: "AGPL-3.0 lisansıyla yayımlanır", other: "Diğer sayfalar", inEnglish: "Bu sayfa henüz çevrilmedi, İngilizce açılır",
+    license: "AGPL-3.0 lisansıyla yayımlanır", other: "Diğer sayfalar",
+    install: "Kur", sectionsNav: "Bölümler", keySelect: "seç", keyOpen: "aç", keyClose: "kapat", llms: "Yapay zekâ ajanları için belge haritası", inEnglish: "Bu sayfa henüz çevrilmedi, İngilizce açılır",
     callouts: { note: "Not", tip: "İpucu", warning: "Uyarı", danger: "Tehlike" },
     inAdmin: "Yönetim panelinde", sections: { overview: "Genel bakış", nodes: "Düğümler", users: "Kullanıcılar", profiles: "Profiller", subscriptions: "Abonelikler", health: "Sağlık", reachability: "Erişilebilirlik", updates: "Güncellemeler", ai: "Yapay zekâ", integrations: "Entegrasyonlar", settings: "Ayarlar" },
     notFound: "Sayfa bulunamadı", notFoundText: "Böyle bir sayfa yok. Taşınmış ya da henüz yazılmamış olabilir.", toHome: "Belgelere git",
@@ -93,8 +98,10 @@ const NOT_IN_ADMIN = new Set(["getting-started/overview", "getting-started/requi
 const PAGE_ICON = { index: "map", "reference/cli": "terminal", "reference/configuration": "sliders", "reference/architecture": "network", "reference/faq": "info", "roadmap/status": "list", "reference/comparison": "layers", "reference/benchmarks": "gauge" };
 /** {section, tone, icon, inAdmin} of a page; section and tone are null for a page about no single admin section. */
 export function pageStyle(key) {
-  const section = PAGE_SECTION[key] ?? null;
-  return section ? { section, tone: NAV[section].tone, icon: `nav-${section}`, inAdmin: !NOT_IN_ADMIN.has(key) } : { section: null, tone: null, icon: PAGE_ICON[key] ?? "text", inAdmin: false };
+  // a child of a hub (guide/nodes/list) that names no section of its own wears its parent's (guide/nodes)
+  const hub = key.split("/").length > 2 ? key.replace(/\/[^/]+$/, "") : key;
+  const section = PAGE_SECTION[key] ?? PAGE_SECTION[hub] ?? null;
+  return section ? { section, tone: NAV[section].tone, icon: `nav-${section}`, inAdmin: !NOT_IN_ADMIN.has(key) } : { section: null, tone: null, icon: PAGE_ICON[key] ?? PAGE_ICON[hub] ?? "text", inAdmin: false };
 }
 
 const wordmark = '<span class="wordmark">mist<span>gate</span></span>';
@@ -152,46 +159,75 @@ export function langMenu({ lang, t, langLinks }) {
 <ul class="lang__panel">${langLinks.map(item).join("")}</ul></details>`;
 }
 
-function header({ lang, t, langLinks, stars }) {
+// the five groups of the sidebar wear the icon of their folder
+const GROUP_ICON = { "getting-started": "g-start", guide: "g-guide", operations: "g-ops", roadmap: "g-roadmap", reference: "g-ref" };
+const groupIcon = (g) => GROUP_ICON[g.items[0]?.key.split("/")[0]] ?? "text";
+/** The pages of a sidebar group, children after their hub. */
+const flat = (g) => g.items.flatMap((x) => [x, ...(x.kids ?? [])]);
+/** A link per group, to its first page: the header's row (1280 px and wider) and the footer. */
+const groupLinks = (nav, current) => nav.map((g) => `<a href="${g.items[0].url}"${g.items[0].en ? ' hreflang="en"' : ""}${flat(g).some((x) => x.key === current) ? ' aria-current="true"' : ""}>${esc(g.title)}</a>`).join("");
+const themeToggle = (t, cls = "") => `<button class="ib js-only${cls}" type="button" data-theme-toggle aria-label="${esc(t.theme)}"><span class="theme-ico theme-ico--sun">${icon("sun", 18)}</span><span class="theme-ico theme-ico--moon">${icon("moon", 18)}</span></button>`;
+
+/** The header scrolls away with the page. Wide: the group links in the middle, the search field is in the sidebar. At
+ *  1100 px and below: a search button and the button of the slide-out panel (the sidebar with the whole menu). */
+function header({ lang, t, langLinks, stars, nav, current }) {
+  const inst = nav.flatMap(flat).find((x) => x.key === "getting-started/install-panel");
   return `<header class="top"><div class="top__in">
-<a class="ib menu-btn" href="#nav" data-menu aria-controls="nav" aria-label="${esc(t.menu)}">${icon("menu", 18)}</a>
 <a class="brand" href="${landingUrl(lang)}" aria-label="Mistgate — ${esc(t.docs)}"><img src="/mistgate-badge.svg" width="32" height="32" alt="">${wordmark}</a>
-<span class="chip tag">${esc(t.docs)}</span>
+<a class="chip tag" href="${pageUrl(lang, "index")}" lang="en" aria-label="${esc(t.docs)}">Docs</a>
+<nav class="top__nav" aria-label="${esc(t.sectionsNav)}">${groupLinks(nav, current)}</nav>
 <span class="grow"></span>
-<button class="search-btn js-only" type="button" data-search-open aria-label="${esc(t.search)}" aria-keyshortcuts="Control+K Meta+K /">${icon("search", 16)}<span class="search-btn__t">${esc(t.search)}</span><span class="kbds"><kbd data-mod>Ctrl</kbd><kbd>K</kbd></span></button>
-${langMenu({ lang, t, langLinks })}
-<button class="ib js-only hide-xs" type="button" data-theme-toggle aria-label="${esc(t.theme)}"><span class="theme-ico theme-ico--sun">${icon("sun", 18)}</span><span class="theme-ico theme-ico--moon">${icon("moon", 18)}</span></button>
+<button class="ib js-only top__search" type="button" data-search-open aria-label="${esc(t.search)}" aria-keyshortcuts="Control+K Meta+K /">${icon("search", 18)}</button>
 ${githubButton(t, stars)}
+${langMenu({ lang, t, langLinks })}
+${themeToggle(t, " hide-xs")}
+${inst ? `<a class="btn btn--primary btn--sm top__install" href="${inst.url}"${inst.en ? ' hreflang="en"' : ""} aria-label="${esc(t.install)}">${icon("install", 16)}<span>${esc(t.install)}</span></a>` : ""}
+<a class="ib menu-btn" href="#nav" data-menu aria-controls="nav" aria-label="${esc(t.menu)}">${icon("menu", 18)}</a>
 </div></header>`;
 }
 
-function sidebar({ lang, t, nav, current }) {
-  const link = (p) => {
-    const st = pageStyle(p.key);
-    return `<a class="nav-link" href="${p.url}"${p.en ? ' hreflang="en"' : ""}${p.key === current ? ' aria-current="page"' : ""}><span class="nav-ico"${st.tone ? ` data-tone="${st.tone}"` : ""}>${icon(st.icon, 16)}</span>${pageName(t, p)}</a>`;
+const tocLinks = (items) => items.map((h) => `<a${h.level === 3 ? ' class="l3"' : ""} href="#${esc(h.id)}">${esc(h.title)}</a>`).join("");
+
+/** The sidebar: the search field (a button that opens the dialog), Home, then a <details> per group (open at the page's
+ *  group, the first one on the home page) with the subheadings of index.md. The page being read has its table of
+ *  contents under it; a hub that is open, or whose child is, lists its children. At 1100 px and below this whole
+ *  element is the slide-out panel. No <nav> inside: tests cut the sidebar at its first closing tag. */
+function sidebar({ lang, t, nav, current, toc }) {
+  const tocBox = toc.length ? `<div class="toc" role="group" aria-label="${esc(t.onPage)}">${tocLinks(toc)}</div>` : "";
+  const link = (p, kid) => {
+    const st = pageStyle(p.key), cur = p.key === current;
+    const a = `<a class="nav-link" href="${p.url}"${p.en ? ' hreflang="en"' : ""}${cur ? ' aria-current="page"' : ""}>${kid ? "" : `<span class="nav-ico"${st.tone ? ` data-tone="${st.tone}"` : ""}>${icon(st.icon, 18)}</span>`}${pageName(t, p)}</a>`;
+    const kids = p.kids && (cur || p.kids.some((k) => k.key === current)) ? `<div class="nav-kids">${p.kids.map((k) => link(k, true)).join("")}</div>` : "";
+    return a + (cur ? tocBox : "") + kids;
   };
-  const groups = nav.map((g) => `<div class="grp"><div class="grp__label">${esc(g.title)}</div>${g.items.map(link).join("")}</div>`).join("");
+  const group = (g, n) => {
+    let sub;
+    const rows = g.items.map((p) => { const head = p.sub && p.sub !== sub ? `<p class="grp__sub">${esc(p.sub)}</p>` : ""; sub = p.sub ?? sub; return head + link(p); }).join("");
+    const open = current === "index" ? n === 0 : flat(g).some((x) => x.key === current);
+    return `<details class="grp"${open ? " open" : ""}><summary class="grp__sum">${icon(groupIcon(g), 18)}<span class="grp__label">${esc(g.title)}</span><span class="grp__n">${g.items.length}</span>${icon("chevronDown", 16, "grp__chev")}</summary><div class="grp__list">${rows}</div></details>`;
+  };
   return `<nav class="side" id="nav" aria-label="${esc(t.navLabel)}">
 <div class="side__head"><a class="brand" href="${landingUrl(lang)}" aria-label="Mistgate — ${esc(t.docs)}"><img src="/mistgate-badge.svg" width="28" height="28" alt="">${wordmark}</a><a class="ib" href="#content" data-menu-close aria-label="${esc(t.closeMenu)}">${icon("x", 18)}</a></div>
-<div class="side__scroll"><div class="grp">${link({ url: pageUrl(lang, "index"), title: t.home, key: "index" })}</div>${groups}
-<div class="side__tools"><button class="ib js-only" type="button" data-theme-toggle aria-label="${esc(t.theme)}"><span class="theme-ico theme-ico--sun">${icon("sun", 18)}</span><span class="theme-ico theme-ico--moon">${icon("moon", 18)}</span></button><a class="ib" href="${GITHUB}" aria-label="${esc(t.github)}" rel="noopener">${GH}</a></div></div>
+<div class="side__scroll"><button class="side-q js-only" type="button" data-search-open aria-keyshortcuts="Control+K Meta+K /">${icon("search", 16)}<span>${esc(t.search)}</span><span class="kbds"><kbd data-mod>Ctrl</kbd><kbd>K</kbd></span></button>
+<div class="grp grp--home">${link({ url: pageUrl(lang, "index"), title: t.home, key: "index" })}</div>${nav.map(group).join("")}
+<a class="side-ai" href="/llms.txt"><b>llms.txt${icon("upRight", 14)}</b><span>${esc(t.llms)}</span></a>
+<div class="side__tools">${themeToggle(t)}<a class="ib" href="${GITHUB}" aria-label="${esc(t.github)}" rel="noopener">${GH}</a></div></div>
 </nav><a class="backdrop" href="#content" data-menu-close tabindex="-1" aria-hidden="true"></a>`;
 }
 
-function tocHtml(items) {
-  return `<ul>${items.map((h) => `<li class="l${h.level}"><a href="#${esc(h.id)}">${esc(h.title)}</a></li>`).join("")}</ul>`;
-}
-
-function footer({ lang, t }) {
-  return `<footer class="foot"><div class="foot__in"><div class="foot__brand"><img src="/mistgate-badge.svg" width="24" height="24" alt="">${wordmark}<span class="muted">· ${esc(t.docs.toLowerCase())}</span></div>
-<div class="foot__links"><a href="${GITHUB}/blob/main/LICENSE" rel="noopener">${esc(t.license)}</a><span aria-hidden="true">·</span><a href="${GITHUB}" rel="noopener">GitHub</a></div></div></footer>`;
+/** The footer: the name, the groups (none on the 404 page, which has no sidebar order), the licence and the code. */
+function footer({ t, nav, current }) {
+  return `<footer class="foot"><div class="foot__in"><div class="foot__card"><div class="foot__top"><div class="foot__brand"><img src="/mistgate-badge.svg" width="24" height="24" alt="">${wordmark}<span class="muted">· ${esc(t.docs.toLowerCase())}</span></div>${nav ? `<nav class="foot__nav" aria-label="${esc(t.sectionsNav)}">${groupLinks(nav, current)}</nav>` : ""}</div>
+<div class="foot__links"><a href="${GITHUB}/blob/main/LICENSE" rel="noopener">${esc(t.license)}</a><a href="${GITHUB}" rel="noopener">GitHub</a></div></div></div></footer>`;
 }
 
 function searchDialog(t, lang) {
+  const key = (keys, what) => `<span>${keys.map((k) => `<kbd>${k}</kbd>`).join("")}${esc(what)}</span>`;
   return `<dialog class="search" id="search" aria-label="${esc(t.searchLabel)}" data-index="${pageUrl(lang, "search-index.json").replace(/\/$/, "")}">
 <div class="search__field">${icon("search", 18)}<input type="search" id="search-q" placeholder="${esc(t.search)}" aria-label="${esc(t.searchLabel)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="search-list"><button type="button" class="ib" data-search-close aria-label="${esc(t.searchClose)}">${icon("x", 18)}</button></div>
 <ul class="search__list" id="search-list" role="listbox" aria-label="${esc(t.search)}"></ul>
 <p class="search__empty" hidden>${esc(t.searchEmpty)}</p>
+<div class="search__keys" aria-hidden="true">${key(["↑", "↓"], t.keySelect)}${key(["Enter"], t.keyOpen)}${key(["Esc"], t.keyClose)}</div>
 </dialog>`;
 }
 
@@ -208,14 +244,18 @@ function docLd({ lang, t, page, nav, crumbGroup, isHome }) {
 }
 
 export function renderDoc(ctx) {
-  const { lang, t, page, nav, assets, langLinks, alternates, prev, next, crumbGroup, stars } = ctx;
+  const { lang, t, page, nav, assets, langLinks, alternates, prev, next, crumbGroup, parent, moved = {}, stars } = ctx;
   const isHome = page.key === "index";
   const st = pageStyle(page.key);
-  const toc = page.headings.filter((h) => h.level <= 3 && h.toc !== false);
-  const showToc = toc.length >= 2;
-  const crumbs = isHome ? "" : `<nav class="crumbs" aria-label="${esc(t.crumbs)}"><a href="${pageUrl(lang, "index")}">${esc(t.docs)}</a>${crumbGroup ? `<span aria-hidden="true">/</span><span>${esc(crumbGroup)}</span>` : ""}<span aria-hidden="true">/</span><span aria-current="page">${esc(page.title)}</span></nav>`;
-  const hero = `<header class="doc-head">${crumbs}${st.inAdmin ? `<p class="eyebrow"><span class="id-chip" data-tone="${st.tone}">${icon(st.icon, 14)}</span><span>${esc(t.inAdmin)}${t.inAdminSep ?? ": "}${esc(t.sections[st.section])}</span></p>` : ""}<h1 class="doc-h1">${esc(page.title)}</h1><p class="doc-lead">${esc(page.description)}</p></header>`;
-  const inlineToc = showToc ? `<details class="toc-inline"><summary>${esc(t.onPage)}</summary>${tocHtml(toc)}</details>` : "";
+  // the table of contents is the page's chapters (h2); a page with fewer than two of them lists its h3 as well
+  const h2 = page.headings.filter((h) => h.level === 2 && h.toc !== false);
+  const all = h2.length >= 2 ? h2 : page.headings.filter((h) => h.level <= 3 && h.toc !== false);
+  const toc = all.length >= 2 ? all : [];
+  const crumbs = isHome ? "" : `<nav class="crumbs" aria-label="${esc(t.crumbs)}"><a href="${pageUrl(lang, "index")}">${esc(t.docs)}</a>${crumbGroup ? `<span aria-hidden="true">/</span><span>${esc(crumbGroup)}</span>` : ""}${parent ? `<span aria-hidden="true">/</span><a href="${parent.url}"${parent.en ? ' hreflang="en"' : ""}>${esc(parent.title)}</a>` : ""}<span aria-hidden="true">/</span><span aria-current="page">${esc(page.title)}</span></nav>`;
+  // the chips under the lead: the section of the admin the page is about (from PAGE_SECTION), then the front matter's meta
+  const chips = [...(st.inAdmin ? [[t.inAdmin, t.sections[st.section]]] : []), ...(page.meta ?? [])];
+  const hero = `<header class="doc-head"><div class="doc-top">${crumbs}<a class="llm" href="/llms.txt" title="${esc(t.llms)}">${icon("spark", 16)}<span>llms.txt</span>${icon("upRight", 14)}</a></div><h1 class="doc-h1">${esc(page.title)}</h1><p class="doc-lead">${esc(page.description)}</p>${chips.length ? `<p class="meta">${chips.map(([k, v]) => `<span><em>${esc(k)}</em> ${esc(v)}</span>`).join("")}</p>` : ""}</header>`;
+  const movedAttr = Object.keys(moved).length ? ` data-moved="${esc(JSON.stringify(moved))}"` : "";
   const pn = (x, dir) => x ? `<a class="pn pn--${dir}" href="${x.url}" rel="${dir}"><span class="label">${dir === "prev" ? icon("back", 12) : ""}${esc(t[dir])}${dir === "next" ? icon("chevronRight", 12) : ""}</span><span class="pn__t">${pageName(t, x)}</span></a>` : "<span></span>";
   const edit = `<p class="edit"><a href="${editUrl(lang, page.key)}" rel="noopener">${icon("externalLink", 14)}${esc(t.edit)}</a></p>`;
   return `<!doctype html>
@@ -225,13 +265,13 @@ ${head({ lang, t, title: page.title, seoTitle: page.seoTitle, description: page.
 </head>
 <body class="mg" data-t="${bodyData(t)}"${st.tone ? ` data-tone="${st.tone}"` : ""}>
 <a class="skip" href="#content">${esc(t.skip)}</a>
-${header({ lang, t, langLinks, stars })}
+${header({ lang, t, langLinks, stars, nav, current: page.key })}
 <div class="shell">
-${sidebar({ lang, t, nav, current: page.key })}
-<main class="main" id="content" tabindex="-1">
+${sidebar({ lang, t, nav, current: page.key, toc })}
+<main class="main" id="content" tabindex="-1"${movedAttr}>
+${toc.length ? `<nav class="tocm" aria-label="${esc(t.onPage)}">${tocLinks(toc)}</nav>` : ""}
 <article class="doc">
 ${hero}
-${inlineToc}
 <div class="prose">
 ${page.html}
 </div>
@@ -239,9 +279,8 @@ ${edit}
 ${isHome ? "" : `<nav class="pns" aria-label="${esc(t.docs)}">${pn(prev, "prev")}${pn(next, "next")}</nav>`}
 </article>
 </main>
-${showToc ? `<aside class="toc" aria-label="${esc(t.onPage)}"><div class="label">${esc(t.onPage)}</div>${tocHtml(toc)}</aside>` : ""}
 </div>
-${footer({ lang, t })}
+${footer({ t, nav, current: page.key })}
 ${searchDialog(t, lang)}
 </body>
 </html>
@@ -259,7 +298,7 @@ ${head({ lang: "en", t, title: t.notFound, description: t.notFoundText, canonica
 </head>
 <body class="mg" data-t="${bodyData(t)}">
 <a class="skip" href="#content">${esc(t.skip)}</a>
-<header class="top"><div class="top__in"><a class="brand" href="/" aria-label="Mistgate"><img src="/mistgate-badge.svg" width="32" height="32" alt="">${wordmark}</a><span class="grow"></span><button class="ib js-only" type="button" data-theme-toggle aria-label="${esc(t.theme)}"><span class="theme-ico theme-ico--sun">${icon("sun", 18)}</span><span class="theme-ico theme-ico--moon">${icon("moon", 18)}</span></button><a class="ib" href="${GITHUB}" aria-label="${esc(t.github)}" rel="noopener">${GH}</a></div></header>
+<header class="top"><div class="top__in"><a class="brand" href="/" aria-label="Mistgate"><img src="/mistgate-badge.svg" width="32" height="32" alt="">${wordmark}</a><span class="grow"></span>${themeToggle(t)}<a class="ib" href="${GITHUB}" aria-label="${esc(t.github)}" rel="noopener">${GH}</a></div></header>
 <main class="nf" id="content" tabindex="-1">
 <p class="nf__code">404</p>
 <h1 class="doc-h1">${esc(t.notFound)}</h1>
@@ -267,7 +306,7 @@ ${head({ lang: "en", t, title: t.notFound, description: t.notFoundText, canonica
 ${others.map((l) => `<p class="doc-lead" lang="${T[l].htmlLang}"${T[l].dir ? ` dir="${T[l].dir}"` : ""}>${esc(T[l].notFoundText)}</p>`).join("")}
 <div class="hero__cta"><a class="btn btn--primary" href="${pageUrl("en", "index")}">${esc(t.toHome)}${icon("chevronRight", 14)}</a>${others.map((l) => `<a class="btn btn--secondary" href="${pageUrl(l, "index")}" lang="${T[l].htmlLang}"${T[l].dir ? ` dir="${T[l].dir}"` : ""}>${esc(T[l].toHome)}</a>`).join("")}</div>
 </main>
-${footer({ lang: "en", t })}
+${footer({ t })}
 </body>
 </html>
 `;

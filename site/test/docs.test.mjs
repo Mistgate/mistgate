@@ -63,8 +63,10 @@ test("the status page draws its roadmap block as phases with cards, listed and s
     const h2 = [...html.matchAll(/<h2 id="([^"]+)"[^>]*>([^<]+)/g)].map((m) => [m[1], m[2]]);
     assert.deepEqual(h2.slice(0, 5).map((x) => x[1]), phases);
     for (const [id] of h2.slice(0, 5)) assert.ok(html.includes(`<a href="#${id}">`), `${lang}: the phase strip links to #${id}`);
-    const toc = /<aside class="toc"[\s\S]*?<\/aside>/.exec(html)[0];
-    assert.ok(toc.includes(phases[2]) && !toc.includes(card), `${lang}: the table of contents lists phases, not cards`);
+    // the table of contents: under the page in the sidebar, and the strip that sticks to the top at 1100 px and below
+    for (const toc of [/<div class="toc"[\s\S]*?<\/div>/.exec(html)[0], /<nav class="tocm"[\s\S]*?<\/nav>/.exec(html)[0]]) {
+      assert.ok(toc.includes(phases[2]) && !toc.includes(card), `${lang}: the table of contents lists phases, not cards`);
+    }
     assert.ok(html.includes(`<h3 id=`) && html.includes(card));
     assert.ok(html.includes(`href="${base}/getting-started/install-edge/"`), `${lang}: card links point to site pages`);
     assert.ok(/<span class="rm-ver">v0\.\d+\.\d+<\/span>/.test(html), `${lang}: the current release card carries a version badge`);

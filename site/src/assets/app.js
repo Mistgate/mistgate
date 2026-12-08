@@ -5,6 +5,23 @@
   const $ = (s, el = d) => el.querySelector(s);
   const $$ = (s, el = d) => [...el.querySelectorAll(s)];
 
+  // the address in the hash: a section that moved from this hub to a child page (the map in <main data-moved>) opens
+  // there; a section inside a closed <details> opens it
+  const target = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } };
+  const reveal = () => {
+    const id = target(), el = id && d.getElementById(id);
+    if (!el) return;
+    let scroll = false;
+    for (let p = el.closest("details"); p; p = p.parentElement.closest("details")) if (!p.open) { p.open = true; scroll = true; }
+    if (scroll) el.scrollIntoView();
+  };
+  let moved = {};
+  try { moved = JSON.parse($("main")?.dataset.moved || "{}"); } catch {}
+  const id0 = target();
+  if (id0 && !d.getElementById(id0) && Object.hasOwn(moved, id0)) { location.replace(moved[id0] + "#" + encodeURIComponent(id0)); return; }
+  reveal();
+  addEventListener("hashchange", reveal);
+
   // theme: no saved choice = follow the system; the toggle pins light or dark
   const dark = () => (root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
   $$("[data-theme-toggle]").forEach((b) => b.addEventListener("click", () => {
@@ -20,18 +37,24 @@
   d.addEventListener("keydown", (e) => { if (e.key === "Escape") menus.forEach((m) => { if (m.open) { m.open = false; $("summary", m).focus(); } }); });
   d.addEventListener("toggle", (e) => { if (e.target.open) menus.forEach((m) => { if (m !== e.target) m.open = false; }); }, true);
 
-  // drawer (below 900 px): without JS the same links work through :target
+  // the slide-out panel (1100 px and below): without JS the same links work through :target
   const nav = $("#nav");
   const setNav = (open) => {
     root.classList.toggle("nav-open", open);
     if (!open && location.hash === "#nav") history.replaceState(null, "", location.pathname + location.search);
-    if (open) $("a, button", nav)?.focus(); else $("[data-menu]")?.focus({ preventScroll: true });
+    if (open) $("a", nav)?.focus(); else $("[data-menu]")?.focus({ preventScroll: true });
   };
   $$("[data-menu]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); setNav(true); }));
   $$("[data-menu-close]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); setNav(false); }));
   d.addEventListener("keydown", (e) => { if (e.key === "Escape" && root.classList.contains("nav-open")) setNav(false); });
   $$("a", nav || d.body).forEach((a) => a.addEventListener("click", () => root.classList.remove("nav-open")));
-  matchMedia("(min-width: 900px)").addEventListener("change", (e) => e.matches && root.classList.remove("nav-open"));
+  // the open page's row is in view in the menu (the sidebar scrolls by itself, in the panel its list does)
+  const here = nav && $("[aria-current]", nav);
+  if (here) for (const box of [nav, $(".side__scroll", nav)]) {
+    const r = here.getBoundingClientRect(), b = box.getBoundingClientRect();
+    if (r.top > b.top + box.clientHeight * 0.6 || r.top < b.top) box.scrollTop += r.top - b.top - box.clientHeight / 3;
+  }
+  matchMedia("(min-width: 1101px)").addEventListener("change", (e) => e.matches && root.classList.remove("nav-open"));
 
   // copy buttons on code blocks
   $$(".code").forEach((box) => {
@@ -45,14 +68,16 @@
     $(".code__bar", box).append(b);
   });
 
-  // table of contents: highlight the section being read
-  const links = $$(".toc a");
+  // table of contents (under the page in the sidebar, and the sticky strip at 1100 px and below): highlight the section
+  // being read; the strip scrolls sideways to keep it in view
+  const links = $$(".toc a, .tocm a"), strip = $(".tocm");
   if (links.length && "IntersectionObserver" in window) {
-    const byId = new Map(links.map((a) => [decodeURIComponent(a.hash.slice(1)), a]));
+    const byId = new Map();
+    links.forEach((a) => { const id = decodeURIComponent(a.hash.slice(1)); byId.set(id, [...(byId.get(id) ?? []), a]); });
     const io = new IntersectionObserver((es) => es.forEach((e) => {
       if (!e.isIntersecting) return;
       links.forEach((a) => a.classList.remove("is-active"));
-      byId.get(e.target.id)?.classList.add("is-active");
+      byId.get(e.target.id)?.forEach((a) => { a.classList.add("is-active"); if (a.parentElement === strip) strip.scrollTo({ left: a.offsetLeft - strip.offsetWidth / 3 }); });
     }), { rootMargin: "-80px 0px -70% 0px" });
     byId.forEach((_, id) => { const h = d.getElementById(id); if (h) io.observe(h); });
   }
@@ -88,12 +113,12 @@
   };
   const draw = async () => {
     shown = find(await load(), q.value);
-    list.innerHTML = shown.map((h, n) => `<li role="option" id="sr-${n}" aria-selected="false"><a href="${h.url}"><span class="t">${h.code ? `<code>${esc(h.label)}</code>` : esc(h.label)}${h.sub ? `<small>${esc(T.inn)} ${esc(h.sub)}</small>` : ""}</span>${h.group ? `<span class="chip">${esc(h.group)}</span>` : ""}</a></li>`).join("");
+    list.innerHTML = shown.map((h, n) => `<li role="option" id="sr-${n}" aria-selected="false"><a href="${h.url}"><span class="t">${h.code ? `<code>${esc(h.label)}</code>` : esc(h.label)}</span>${h.sub || h.group ? `<small>${h.sub ? `${esc(T.inn)} ${esc(h.sub)}` : esc(h.group)}</small>` : ""}</a></li>`).join("");
     none.hidden = shown.length > 0 || !q.value.trim();
     q.setAttribute("aria-expanded", shown.length > 0);
     mark(shown.length ? 0 : -1);
   };
-  const open = () => { dlg.showModal(); q.select(); load(); };
+  const open = () => { root.classList.remove("nav-open"); dlg.showModal(); q.select(); load(); };
   $$("[data-search-open]").forEach((b) => b.addEventListener("click", open));
   $$("[data-search-close]").forEach((b) => b.addEventListener("click", () => dlg.close()));
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });

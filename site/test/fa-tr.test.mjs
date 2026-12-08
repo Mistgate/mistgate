@@ -98,7 +98,7 @@ test("the fa sidebar lists every English page; an untranslated one opens the Eng
   assert.match(nav, /href="\/getting-started\/add-node\/" hreflang="en"><span class="nav-ico"[^>]*>[\s\S]*?<\/span><span>افزودن نود<\/span><span class="en-mark" title="[^"]+"><span aria-hidden="true">EN<\/span>/);
   // not listed there: the English title, marked as English, in the group English puts it in
   assert.match(nav, /href="\/guide\/nodes\/" hreflang="en">[\s\S]*?<span lang="en" dir="ltr">Nodes<\/span><span class="en-mark"/);
-  assert.match(nav, /<div class="grp__label">شروع کار<\/div>[\s\S]*?href="\/getting-started\/ssh-install\/"/, "a getting-started page joins the fa group");
+  assert.match(nav, /<span class="grp__label">شروع کار<\/span>[\s\S]*?href="\/getting-started\/ssh-install\/"/, "a getting-started page joins the fa group");
   assert.doesNotMatch(side(read("tr/docs/index.html")), /href="\/tr\/getting-started\/add-node\/"/);
 });
 
