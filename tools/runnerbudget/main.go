@@ -200,8 +200,27 @@ func (a *api) scan(repo string, s *state, now time.Time, avrea float64) error {
 			delete(s.Jobs, k)
 		}
 	}
-	path := "/repos/" + repo + "/actions/runs?status=completed&created=" + url.QueryEscape(">="+from.Format(time.RFC3339))
-	for page := 1; page <= 100; page++ {
+	// The window is listed in slices of a few hours: a long one (the first check of a month, or after an outage) would
+	// pass GitHub's 1000-run cap and could never be checked off.
+	for lo := from; lo.Before(now); lo = lo.Add(sliceLen) {
+		hi := lo.Add(sliceLen)
+		if hi.After(now) {
+			hi = now
+		}
+		if e := a.scanSlice(repo, s, lo, hi, start, now, avrea); e != nil {
+			return e
+		}
+	}
+	s.Checked[repo] = now
+	return nil
+}
+
+// sliceLen is the span of creation times listed at once; a slice must hold fewer than 1000 runs.
+const sliceLen = 6 * time.Hour
+
+func (a *api) scanSlice(repo string, s *state, lo, hi, start, now time.Time, avrea float64) error {
+	path := "/repos/" + repo + "/actions/runs?status=completed&created=" + url.QueryEscape(lo.Format(time.RFC3339)+".."+hi.Format(time.RFC3339))
+	for page := 1; page <= 10; page++ {
 		var result struct {
 			Total int   `json:"total_count"`
 			Runs  []run `json:"workflow_runs"`
@@ -210,7 +229,7 @@ func (a *api) scan(repo string, s *state, now time.Time, avrea float64) error {
 			return e
 		}
 		if result.Total > 1000 {
-			return fmt.Errorf("%s has over 1000 runs in scan window; cannot safely paginate", repo)
+			return fmt.Errorf("%s has over 1000 runs between %s and %s; shorten sliceLen", repo, lo.Format(time.RFC3339), hi.Format(time.RFC3339))
 		}
 		for _, r := range result.Runs {
 			if r.Updated.Before(s.Checked[repo].Add(-5 * time.Minute)) {
@@ -246,7 +265,6 @@ func (a *api) scan(repo string, s *state, now time.Time, avrea float64) error {
 			}
 		}
 		if len(result.Runs) < 100 {
-			s.Checked[repo] = now
 			return nil
 		}
 	}

@@ -37,9 +37,9 @@ func TestNeverRanIsFree(t *testing.T) {
 // can no longer be listed are dropped, so the state stays small all month.
 func TestWindowAndPruning(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-	var created string
+	var slices []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		created = r.URL.Query().Get("created")
+		slices = append(slices, r.URL.Query().Get("created"))
 		fmt.Fprint(w, `{"total_count":0,"workflow_runs":[]}`)
 	}))
 	defer server.Close()
@@ -52,8 +52,12 @@ func TestWindowAndPruning(t *testing.T) {
 	if e := a.scan("x/y", &s, now, 1); e != nil {
 		t.Fatal(e)
 	}
-	if want := ">=" + now.Add(-time.Hour-scanBack).Format(time.RFC3339); created != want {
-		t.Fatalf("created %q, want %q", created, want)
+	from := now.Add(-time.Hour - scanBack)
+	if want := from.Format(time.RFC3339) + ".." + from.Add(sliceLen).Format(time.RFC3339); slices[0] != want {
+		t.Fatalf("first slice %q, want %q", slices[0], want)
+	}
+	if last := slices[len(slices)-1]; !strings.HasSuffix(last, ".."+now.Format(time.RFC3339)) {
+		t.Fatalf("last slice %q does not end now", last)
 	}
 	if _, ok := s.Jobs["x/y:1"]; ok {
 		t.Fatal("old job kept")
@@ -64,12 +68,13 @@ func TestWindowAndPruning(t *testing.T) {
 	if _, ok := s.Jobs["a/b:3"]; !ok {
 		t.Fatal("another repository's job dropped")
 	}
-	first := reset(state{}, now) // never checked: from the day before the month
+	slices = nil
+	first := reset(state{}, now) // never checked: from the day before the month, in slices
 	if e := a.scan("x/y", &first, now, 1); e != nil {
 		t.Fatal(e)
 	}
-	if created != ">=2026-11-30T00:00:00Z" {
-		t.Fatal(created)
+	if !strings.HasPrefix(slices[0], "2026-11-30T00:00:00Z..") || len(slices) != 82 || first.Checked["x/y"] != now {
+		t.Fatal(len(slices), slices[0], first.Checked)
 	}
 }
 
@@ -115,7 +120,9 @@ func TestAPIIncrementalAndWrites(t *testing.T) {
 			if r.URL.Query().Get("status") != "completed" || r.URL.Query().Get("created") == "" {
 				t.Error("missing filter")
 			}
-			if r.URL.Query().Get("page") == "1" {
+			lo, hi, _ := strings.Cut(r.URL.Query().Get("created"), "..")
+			at := "2026-12-02T11:00:00Z" // when the runs below were created
+			if r.URL.Query().Get("page") == "1" && lo <= at && at < hi {
 				fmt.Fprint(w, `{"total_count":100,"workflow_runs":[`)
 				for i := 0; i < 100; i++ {
 					if i > 0 {

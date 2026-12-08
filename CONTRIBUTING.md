@@ -177,7 +177,9 @@ The settings are repository variables on this repository: `RUNNER_BUDGET_REPOS` 
 `RUNNER_MULTIPLIER_AVREA` (default 1), `RUNNER_ORDER_RACE` (default `avrea,blacksmith,github`) and
 `RUNNER_ORDER_GO` (default `blacksmith,github`). `RUNNER_LABEL_<JOB>_<PROVIDER>` overrides a label. Monthly state
 is stored in `RUNNER_BUDGET_STATE`; do not edit it unless intentionally resetting accounting. Blacksmith uses
-whole minutes per job multiplied by vCPUs / 2. The calculation is an estimate, not the provider billing statement.
+whole minutes per job multiplied by vCPUs / 2. The calculation is an estimate, not the provider billing statement:
+runs are listed by creation time from 48 hours before the last check, so a re-run of an older run is not counted (the
+90% threshold leaves room for that).
 
 To force a runner temporarily, set `RUNNER_RACE` or `RUNNER_GO` in each repository's Actions variables. The next
 hourly run replaces it; to make the choice persist, change the corresponding `RUNNER_ORDER_*` (and label if needed).
