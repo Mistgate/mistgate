@@ -1,11 +1,21 @@
 ---
 title: Own probes
 description: A router or a server you control inside a country checks your nodes from its own network; what a Keenetic needs, one-line install, check, update, remove and revoke, what the probe does and does not do on a router, and what its provider sees.
+meta:
+  By default: "off"
+  Available to: "the owner only"
+  Cloudflare edition: "none"
 ---
+
+- **From inside the country.** A small script on a router or a server checks your nodes from that network.
+- **Part of the verdict.** Its points add up with the other sources into each node's verdict.
+- **Owner only.** Creating, revoking, switching and disconnecting ask for a fresh confirmation. API tokens and MCP cannot reach it.
 
 The public checks of [Reachability](reachability.md) look at your nodes through other people's probes. An **own probe** is a small script that you (or a friend) run on a router or a server inside the country: it checks your nodes from that network, which is the view of a real home or mobile connection. Its points join the other sources in each node's verdict. One probe is one narrow point, so on its own it can only raise a *partial* alert, as a hint.
 
 It is **off by default**, and the Cloudflare edition has none. It is the owner's: the list, the install commands and every change are the owner's, and creating, revoking, switching and disconnecting ask for a fresh confirmation. API tokens and the MCP cannot reach it.
+
+*In the admin*
 
 ## In the admin
 
@@ -21,6 +31,8 @@ It is **off by default**, and the Cloudflare edition has none. It is the owner's
 
 **Check now** asks the probe for a round at its next contact, within about 15 minutes. **Revoke** is permanent; **Pause** at the bottom switches the source off at once (the toast offers Undo); **Disconnect** asks first and does the same. Neither deletes a probe: they wake up when you switch the source on again.
 
+*Requirements*
+
 ## What it needs
 
 A **Keenetic** router needs:
@@ -33,6 +45,8 @@ A **server** needs a systemd Linux with `curl`, `sha256sum` and `sudo`.
 
 The panel needs its public HTTPS address (**Settings**): the command is built from it, and the panel refuses to make one without.
 
+*One command*
+
 ## Install
 
 1. **Add a probe**: its name (how you will know it in the list), the city (typed by you: the panel keeps no address of the device) and where it stands: *Home*, *Mobile* or *Data centre*.
@@ -43,6 +57,8 @@ The command downloads the script from your panel, **checks its sha256** against 
 
 The script registers itself with the token (the token is sent in the request body, never in a command line), keeps its secret in a file closed to other users, and starts. On a Keenetic it becomes `/opt/etc/init.d/S99mistgate-probe`, so it starts with Entware; on a server it is a systemd service `mistgate-probe`.
 
+*After the install*
+
 ## Check
 
 - On the device: `/opt/etc/init.d/S99mistgate-probe status` (Keenetic) or `systemctl status mistgate-probe` (server).
@@ -50,15 +66,21 @@ The script registers itself with the token (the token is sent in the request bod
 
 After a reboot of the router Entware and OPKG stay, and the probe starts on its own. `/tmp` is empty after a reboot, which is normal. Pull the flash drive out and the probe says nothing (the panel shows *Not heard from*); put it back and it wakes up.
 
+*Versions*
+
 ## Update
 
 Press **Update command** when **Outdated** shows or when the panel address has changed. Pick **Keenetic** or **Server**, then run the command on the device. It downloads and verifies the script, sets the panel's current address, and restarts the probe. The probe keeps its registration and other settings; no enrollment token is needed.
+
+*Revoking*
 
 ## Remove
 
 On the device: `sh /opt/sbin/mistgate-probe uninstall` (Keenetic) or `sh /usr/local/sbin/mistgate-probe uninstall` (server). It removes the program, the service, the configuration and the state.
 
 **Revoke** in the panel works without the device: both of the probe's credentials stop working at once, its points leave the node rows, and a probe that is still running is answered with the decoy page and goes silent. Revoke it before you remove it, or when you cannot reach the device.
+
+*On the router*
 
 ## What the probe does, and does not, on a router
 
@@ -88,6 +110,8 @@ On the device: `sh /opt/sbin/mistgate-probe uninstall` (Keenetic) or `sh /usr/lo
 | Writes outside memory | none | none |
 | Listening ports | none | none |
 
+*From outside*
+
 ## What the provider sees
 
 For the person who agrees to host a probe, in plain words:
@@ -97,6 +121,14 @@ For the person who agrees to host a probe, in plain words:
 - To the provider it looks like someone using a VPN. If it ever acts against VPN users, this connection may count too.
 - One command removes it. Ask the person first, and do not install it for someone who cannot afford any attention.
 
+*Data*
+
 ## What the panel keeps
 
 The probe's name and city (yours), its operator and ASN (found from the address of a request, which is then dropped), the version of its script and the time of its contacts. Never the address of the device, and the panel stores only a hash of the token and of the secret.
+
+*Next steps*
+
+- [Reachability](reachability.md): The shared checks and a node's verdict.
+- [Health](health.md): Checks through a client's eyes.
+- [Security](security.md): Roles and step-up.

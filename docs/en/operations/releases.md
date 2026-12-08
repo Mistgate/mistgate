@@ -1,11 +1,21 @@
 ---
 title: Releases and signing
 description: For maintainers and for anyone who builds Mistgate with a key of their own; the release key, reproducible builds, signing and publishing a release, a bundle of your own, and rotating the key.
+meta:
+  Key: "Ed25519"
+  For whom: "maintainers and own builds"
+  Official release: "this page is not needed"
 ---
+
+- **One release key.** Whoever holds the private half of the Ed25519 key decides what node agents and panels may install.
+- **The project key is built in.** The official binaries carry the project's key, and the maintainers sign every GitHub release with it.
+- **Your own build.** This page is for maintainers and for anyone who builds Mistgate with a key of their own.
 
 Mistgate trusts one Ed25519 release key: whoever holds its private half decides what node agents and panels may install. The official binaries carry the project's key, and the maintainers sign every GitHub release with it. If you install the official release, you need nothing on this page; [Updates](updates.md) covers running the fleet. This page is for the maintainers, and for anyone who builds the binaries with a key of their own.
 
 ![What an update is trusted for](../diagrams/update-trust.svg)
+
+*Basis of trust*
 
 ## The release key
 
@@ -31,6 +41,8 @@ RELEASE_KEY=<public key> VERSION=v0.1.4 make build
 ```
 
 This builds `bin/mistgate-linux-{amd64,arm64}` and `bin/mistgate-node-linux-{amd64,arm64}` with `mistgate release build`. The panel and agents receive the same version, build time (the commit time of the checkout) and release public key; `mistgate version` and `mistgate-node version` print the key's fingerprint.
+
+*For maintainers*
 
 ## Publish an official release
 
@@ -93,6 +105,8 @@ The tarball is deterministic (entries sorted, fixed modes, owner and times, a gz
 
 `--expires` (default `30d`) is how long both manifests can be installed; a captured old manifest stops working when it runs out. Use a short lifetime such as `90d` and renew it before it ends: run the same `release sign` command for the same tag with a new `--expires` and upload the seven files again with `--clobber`. Panels refresh the node bundle of the same build without updating nodes again, and they read the panel manifest anew at every check. A panel that finds an expired panel manifest says so and does not install the release; an expired node bundle can no longer be rolled out or used by the SSH installation.
 
+*Your own build*
+
 ## Use a bundle of your own
 
 A panel built with your own key ignores the official GitHub releases: their signatures do not verify with its key. It gets node updates from the bundle you sign and copy into its data directory, and you replace the panel binary by hand (see "Early builds and manual updates" in [Updates](updates.md)).
@@ -118,6 +132,8 @@ scp dist/* panel.example.com:/var/lib/mistgate/dist/
 
 The panel reads `<data-dir>/dist` and notices a change within a minute; **Read the folder again** on the Updates page reads it at once. Only regular files count (a symbolic link is not followed). Replace the whole bundle at once; changing it while a rollout runs pauses the rollout. The **Release bundle** line of the Updates page shows whether the signature verified: see [Updates](updates.md).
 
+*Rotation*
+
 ## Rotate the release key
 
 1. Make a new key with `mistgate release keygen` and set `MISTGATE_RELEASE_PUBLIC_KEY` (or your own `RELEASE_KEY`) to its public half.
@@ -126,3 +142,9 @@ The panel reads `<data-dir>/dist` and notices a change within a minute; **Read t
 4. The new panel logs `release key mismatch` and trusts no bundle. On the panel server run `mistgate release trust-key` (as root or the panel's service user, with `--data-dir` if yours is not `/var/lib/mistgate`); it writes the new key to `release.pub` and prints the old and new fingerprints. Restart the panel.
 
 A key swapped into `release.pub` by someone else never makes the panel trust another signer: only the binary's compiled-in key can become the installation's key, and only through `trust-key`.
+
+*Next steps*
+
+- [Updates](updates.md): Running the fleet.
+- [Security](security.md): The data directory and access.
+- [CLI](../reference/cli.md): Panel and node commands.

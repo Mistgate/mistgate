@@ -1,11 +1,22 @@
 ---
 title: Encrypted panel backups
 description: Configure Cloudflare R2 backups, keep the recovery identity offline, and restore a panel into a fresh data directory.
+meta:
+  Storage: "Cloudflare R2"
+  Encryption: "age"
+  By default: "off"
 ---
+
 
 ![The Restore from a backup window: the file is checked, the summary compared with now, the restore, the panel is back](../../images/readme/backups-dark-en.webp)
 
+- **Off until configured.** Until the owner sets backups up, nothing is uploaded.
+- **Encrypted before sending.** The archive is encrypted with age: Cloudflare stores ciphertext, not the database contents.
+- **On a schedule or by hand.** Copies go to your Cloudflare R2 bucket.
+
 Mistgate can upload scheduled or on-demand panel backups to your Cloudflare R2 bucket. Backups are **off until the owner configures them**. Each archive is encrypted with age before it leaves the panel; Cloudflare stores ciphertext, not the database contents.
+
+*Preparation*
 
 ## Before enabling backups
 
@@ -22,6 +33,8 @@ The command creates a private age identity without overwriting an existing file,
 ### Create the R2 bucket and token
 
 Create a bucket in Cloudflare R2 and an S3 API token limited to that bucket. Mistgate needs object **read, write and delete** access: the storage test lists the backups, writes a temporary object, reads it back (a restore downloads) and deletes it, and configured retention deletes expired backups. Use a dedicated token rather than an account-wide API key.
+
+*In the panel*
 
 ## Configure the panel
 
@@ -47,9 +60,13 @@ flowchart TD
   restore --> panel["New panel: nodes keep working"]
 ```
 
+*Offline*
+
 ## A copy on this computer
 
 **File on this computer** in the window before a panel update (see [Updates](updates/panel.md#update-the-panel)) and **Download to this computer** on this page save the same encrypted archive to the computer the browser runs on, named `mistgate-backup-<panel>-<version>-<UTC date>.tar.gz.age`; it does not need R2. When this page has a recovery recipient the file is encrypted to it; otherwise you make up a passphrase for that file (at least 12 characters), which is not stored anywhere: without it the file cannot be opened. Only the owner can download, with a fresh step-up; the panel keeps no copy of the archive, and the audit log records `backup.download`. Restore it as below; for a file with a passphrase use `--passphrase` (asked on the terminal) or `--passphrase-file FILE` instead of `--identity-file`.
+
+*From the admin*
 
 ## Restore in the panel
 
@@ -63,6 +80,8 @@ flowchart TD
 Everything changed after the backup was made is gone, the sessions too: sign in with the password and passkeys of the backup. The section then shows the result, "Restored from a backup" or "The restore failed; the panel runs on its previous data"; the audit log has `backup.restore_started` in the old data and `backup.restored` in the restored. **Data from before a restore** lists the directories moved aside, with their size; each stays until **Delete** (the owner, with a step-up). To go back by hand, stop the service and swap the directories.
 
 One restore runs at a time, and never during a backup, a panel update or a node rollout. A panel that cannot update itself cannot restore itself either (the same helper does both): the window says so, and the way below works.
+
+*From scratch*
 
 ## Restore on a new panel
 
@@ -93,6 +112,14 @@ If systemd supplies `master.key` through `CREDENTIALS_DIRECTORY`, replace that c
 
 Keep the old data directory until the restored panel starts and you verify sign-in, nodes and subscriptions. Never restore an archive over a live data directory. Losing the recovery identity makes the R2 archives unusable; losing the restored master key makes the panel's encrypted secrets unreadable.
 
+*If it failed*
+
 ## Failures
 
 A backup that fails leaves its error code on the settings page. If the owner linked Telegram, the owner is also told once (however often the schedule retries) and again when the next backup works: see [Telegram alerts](telegram-alerts.md).
+
+*Next steps*
+
+- [Security](security.md): The data directory and getting access back.
+- [Telegram alerts](telegram-alerts.md): A message when a backup fails.
+- [Install the panel](../getting-started/install-panel.md): A clean panel to restore into.

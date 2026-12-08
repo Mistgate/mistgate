@@ -2,9 +2,19 @@
 title: Сравнение с другими панелями
 seoTitle: "Mistgate или 3x-ui, Marzban, Remnawave: сравнение"
 description: Чем Mistgate отличается от 3x-ui, Marzban, PasarGuard, Remnawave, Hiddify Manager и s-ui, в чём другие впереди и откуда данные; проверено 9 октября 2026 года и частично 24 ноября 2026 года.
+meta:
+  Проверено: "9 октября 2026"
+  Перепроверено: "24 ноября 2026, частично"
+  Источники: "README, документация, релизы"
 ---
 
+- **По первоисточникам.** Каждая клетка проверена по README, документации и заметкам к релизам самого проекта.
+- **Знак вопроса.** «?» значит, что там об этом не сказано.
+- **В обе стороны.** Чем Mistgate отличается и в чём другие впереди.
+
 Здесь Mistgate сравнивается с панелями, которые чаще всего ставят для той же задачи. Каждая клетка проверена 9 октября 2026 года по README, документации и заметкам к релизам самого проекта; «?» значит, что там об этом не сказано. 24 ноября 2026 года заново проверены клетки, где в таблице README стояло «?» или «частично», и добавленные в неё строки. Проекты быстро меняются: перед выбором загляните в источники, а если клетка устарела, откройте issue.
+
+*Отличия*
 
 ## Чем Mistgate отличается
 
@@ -16,6 +26,8 @@ description: Чем Mistgate отличается от 3x-ui, Marzban, PasarGuar
 - **Скрыта по умолчанию.** На публичном адресе сайт-ширма, админка за секретным путём, хостом или на отдельном адресе.
 - **Встроенный MCP-сервер** для ИИ-агентов со схемой «план → применить» и одобрениями владельца.
 
+*Честно*
+
 ## В чём другие впереди
 
 - **Протоколы.** VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard есть в большинстве других панелей. В Mistgate есть Hysteria2, VLESS (REALITY по XHTTP или TCP с Vision; TLS по XHTTP или WebSocket, напрямую или за CDN), AmneziaWG и, экспериментально, MTProto только для приложения Telegram и TrustTunnel (VPN поверх HTTPS с официальными приложениями).
@@ -25,6 +37,8 @@ description: Чем Mistgate отличается от 3x-ui, Marzban, PasarGuar
 - **Роли админов.** У PasarGuard и Hiddify Manager несколько админов с ролями; в документации Remnawave сказано, что нескольких админов там нет. В Mistgate сегодня один админ; три роли (владелец, помощник, только чтение) действуют для API-токенов, см. [Безопасность](../operations/security.md#роли-админов).
 - **Telegram.** У 3x-ui, Marzban, PasarGuard и Hiddify Manager полноценные Telegram-боты. Mistgate отправляет алерты. **Планируется**: полноценный бот.
 - **Установка.** Установщик Mistgate одной командой проверяет подписанный манифест панели, прежде чем её ставить.
+
+*Все клетки*
 
 ## Полная таблица
 
@@ -70,6 +84,8 @@ description: Чем Mistgate отличается от 3x-ui, Marzban, PasarGuar
 
 Marzban только поддерживается (последний релиз вышел в январе 2025 года), и его пользователи переходят на PasarGuard, преемника, которого развивают в отдельном репозитории, а не в форке на GitHub. Marzneshin заброшен.
 
+*Откуда данные*
+
 ## Источники
 
 Проверено 9 октября 2026 года. README, документация и заметки к релизам каждого проекта; звёзды и последние релизы взяты из GitHub API в тот же день. 24 ноября 2026 года заново проверены последние релизы Mistgate, 3x-ui, PasarGuard и Remnawave (релизы на GitHub, для [бенчмарка](benchmarks.md)), а также клетки, где в таблице README стояло «?» или «частично», и добавленные в неё строки (TrustTunnel, прокси для Telegram, WireGuard, TUIC, ретрансляция, сайт-ширма, лимит устройств, админы) по страницам из раздела [ответы от 24 ноября 2026 года](#ответы-от-24-ноября-2026-года); остальное в таблице заново не проверялось.
@@ -84,6 +100,8 @@ Marzban только поддерживается (последний релиз
 | Hiddify Manager | [hiddify/Hiddify-Manager](https://github.com/hiddify/Hiddify-Manager) | [hiddify.com](https://hiddify.com) |
 | s-ui | [alireza0/s-ui](https://github.com/alireza0/s-ui) | [вики](https://github.com/alireza0/s-ui/wiki) |
 
+*Перепроверка*
+
 ## Ответы от 24 ноября 2026 года
 
 Страницы, на которых держатся ответы от 24 ноября 2026 года. Клетка говорит «да», «нет» или «частично», если об этом сказано на одной из них. «нет (в исходниках нет)» и «да (в исходниках)» получены поиском по исходному коду проекта (ниже). Всё остальное — «?».
@@ -96,3 +114,9 @@ Marzban только поддерживается (последний релиз
 - **s-ui:** [README](https://github.com/alireza0/s-ui#readme) (список протоколов, «Client & Traffic & System Status», Telegram-бот от третьей стороны) и страница вики [Configuration objects](https://github.com/alireza0/s-ui/wiki/Configuration-Objects) (`reality` в объекте TLS).
 
 **Как проверялось «в исходниках нет».** 24 ноября 2026 года в исходном коде [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui), [remnawave/panel](https://github.com/remnawave/panel), [remnawave/node](https://github.com/remnawave/node), [hiddify/Hiddify-Manager](https://github.com/hiddify/Hiddify-Manager), [hiddify/HiddifyPanel](https://github.com/hiddify/HiddifyPanel), [PasarGuard/panel](https://github.com/PasarGuard/panel), [PasarGuard/node](https://github.com/PasarGuard/node) и [alireza0/s-ui](https://github.com/alireza0/s-ui) искали слова `trusttunnel`, `mtproto`, `amnezia`, `tuic`, `wireguard` и, для 3x-ui, `modelcontextprotocol`. Нет совпадений — «нет (в исходниках нет)», есть — «да (в исходниках)» или «частично». Поиск может пропустить возможность под другим названием, поэтому он слабее, чем утверждение в документации. Marzban не искали. Три находки: в панели PasarGuard есть тип ядра `mtproto` (`app/db/models.py`) и TUIC в коде подписки sing-box (`app/subscription/singbox.py`), хотя ни README, ни документация о них не говорят; клиентские приложения Hiddify (hiddify-core, hiddify-app) упоминают TrustTunnel, а панель Hiddify Manager — нет; единственное совпадение `modelcontextprotocol` в 3x-ui — зависимость сайта документации, а не панели.
+
+*Следующие шаги*
+
+- [Бенчмарки](benchmarks.md): Память и нагрузка в цифрах.
+- [FAQ](faq.md): Переезд с другой панели.
+- [Обзор](../getting-started/overview.md): Что такое Mistgate.
