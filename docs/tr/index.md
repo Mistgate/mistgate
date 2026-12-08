@@ -10,13 +10,17 @@ Mistgate, kendi VPN düğümleriniz için kendi sunucunuzda çalışan bir panel
 
 | Bölüm | Ne için |
 |:--|:--|
-| Başlarken | Kavramlar, nelere ihtiyacınız olduğu ve boş bir sunucudan çalışan aboneliği olan ilk kullanıcıya giden yol. |
-| Kılavuz | Yönetim panelinde günlük iş: düğümler, profiller, protokoller, WARP, kullanıcılar, abonelikler, istemci uygulamaları, kullanıcı sayfası, DNS. |
-| İşletim | Düğümleri sağlıklı, güncel ve güvenli tutmak ve bir şey bozulduğunda ne yapılacağı. |
-| Yol haritası | Nelerin bittiği, nelerin denendiği, sırada ne olduğu ve bilinen sınırlar. |
-| Başvuru | Tam komutlar, bayraklar, ortam değişkenleri, API, MCP sunucusu ve parçaların nasıl birbirine bağlandığı. |
+| [Başlarken](getting-started/overview.md) | Kavramlar, nelere ihtiyacınız olduğu ve boş bir sunucudan çalışan aboneliği olan ilk kullanıcıya giden yol. |
+| [Kılavuz](guide/nodes.md) | Yönetim panelinde günlük iş: düğümler, profiller, protokoller, WARP, kullanıcılar, abonelikler, istemci uygulamaları, kullanıcı sayfası, DNS. |
+| [İşletim](operations/health.md) | Düğümleri sağlıklı, güncel ve güvenli tutmak ve bir şey bozulduğunda ne yapılacağı. |
+| [Yol haritası](roadmap/status.md) | Nelerin bittiği, nelerin denendiği, sırada ne olduğu ve bilinen sınırlar. |
+| [Başvuru](reference/cli.md) | Tam komutlar, bayraklar, ortam değişkenleri, API, MCP sunucusu ve parçaların nasıl birbirine bağlandığı. |
 
-## Yeni yönetici için okuma sırası
+*Nereden başlamalı*
+
+## Boş bir sunucudan ilk kişiye
+
+Dört adım: panel, bir düğüm, kullanıcılı bir profil ve bir bağlantı. Aşağıdaki bölümler her adımda ne yapılacağını söyler; gerisi bağlantı verilen sayfalardadır. Okuma sırasıyla:
 
 1. [Genel bakış](getting-started/overview.md) ve [Gereksinimler](getting-started/requirements.md): panel, düğüm ve profilin ne olduğu ve hangi sunuculara ihtiyacınız olduğu.
 2. [Paneli kurma](getting-started/install-panel.md): resmî sürümden, elle ya da [yapay zekâ ajanı kılavuzundaki](getting-started/ai-agents.md) kurulum istemiyle. Ya da önizleme olarak, kendi sunucunuz olmadan [Cloudflare Workers üzerinde](getting-started/install-edge.md).
@@ -24,6 +28,82 @@ Mistgate, kendi VPN düğümleriniz için kendi sunucunuzda çalışan bir panel
 4. [İlk kullanıcılar](getting-started/first-users.md): düğümde bir profil, bir grup, bir kullanıcı, bir abonelik bağlantısı.
 5. Bağlantıları başkalarına vermeden önce [Sağlık](operations/health.md), [Güvenlik](operations/security.md) ve [şifreli yedekler](operations/backups.md).
 6. Kılavuz sayfaları ihtiyaç duydukça; betik yazarken ya da otomasyon kurarken Başvuru.
+
+*Başlamadan önce*
+
+## Nelere ihtiyacınız var
+
+Panel için bir Linux sunucusu, düğümler için bir ya da daha fazla Linux sunucusu ve bir alan adı. Tam liste [Gereksinimler](getting-started/requirements.md) sayfasındadır.
+
+- **Panel sunucusu.** amd64 ya da arm64 üzerinde systemd'li Linux ve root erişimi. Alan adının A kaydı doğrudan ona işaret eder, TCP 80 ve 443 boştur. Paneli kendi sunucusunda tutun: aynı ana makinedeki bir düğüm bu portlar için onunla yarışırdı.
+- **Düğüm sunucusu.** Ubuntu 22.04 ya da daha yenisi veya Debian 12 ya da daha yenisi, amd64 ya da arm64, systemd, en az 256 MiB bellek ve genel bir IPv4 adresi. SSH kurulum aracı panel sunucusundan root olarak ya da parolasız `sudo -n` kullanabilen bir kullanıcıyla girer.
+- **Düğüm portları.** Gelen: Hysteria2 için UDP 443, her AmneziaWG profili için 10000 ile 60000 arasında rastgele bir UDP portu, VLESS için ve Hysteria2'nin istemci olmayan herkese gösterdiği HTTPS sitesi için TCP 443, port boşsa Let's Encrypt için TCP 80. Giden: panele TCP 443. Yönetim portu yoktur: ajan panele kendisi bağlanır.
+- **`nft` komutu.** Debian 13 bulut imajlarında yoktur. SSH ile kurulum `nftables` paketini kendisi kurar; elle kurulumda root olarak `apt-get install -y nftables` çalıştırın.
+
+*Şema*
+
+## Parçalar nasıl birbirine oturur
+
+Uygulama panelle yalnızca bağlantısını alırken konuşur. VPN trafiği doğrudan uygulamadan düğüme, oradan internete gider; panelden geçmez.
+
+![Mistgate'in parçaları nasıl birbirine oturur: siz yönetim panelini kullanırsınız, kişinin uygulaması bağlantısını panelden çeker, VPN trafiği uygulamadan düğüme ve oradan internete gider, düğüm panele tek bir bağlantı açık tutar](diagrams/how-it-fits.svg)
+
+- **Panel.** Kurulum başına bir tane. İnsanları, protokol ayarlarını ve sunucuları tutar; yönetim panelini, abonelikleri ve kullanıcı sayfalarını sunar.
+- **Düğüm ve ajan.** Trafiğin geçtiği Linux sunucusu ve üzerindeki `mistgate-node` hizmeti.
+- **Profil.** Bir protokolün hazır ayar kümesi. Bir düğüme konmadıkça hiçbir şey yapmaz.
+- **Grup.** Profil kümesi. Her kullanıcı bir gruptadır ve onun profillerini alır.
+- **Kullanıcı.** Erişimi olan kişi: bir grup, trafik kotası, süre ve cihaz sınırı.
+- **Abonelik bağlantısı.** Kişi başına tek gizli bağlantı: uygulama sunucuları, tarayıcı kişinin sayfasını alır.
+
+Kavramların tamamı [Genel bakış](getting-started/overview.md) sayfasında anlatılır.
+
+*Birinci adım*
+
+## Paneli kurun
+
+Alan adı doğrudan sunucuyu gösteren ve TCP 80 ile 443 boş olan temiz bir Linux sunucusunda (amd64 ya da arm64, systemd) root olarak çalıştırın:
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
+```
+
+Kurulum aracı son sürümü indirir, imzasını doğrular, `mistgate setup` komutunu çalıştırır ve systemd hizmetini kurar. Sonunda 30 dakika geçerli tek kullanımlık bir bağlantı yazdırır: onu açın ve sahibi oluşturun (geçiş anahtarı önerilir; ya da parola ve doğrulayıcı kodu). İlk yönetici sahiptir ve sihirbaz ilk kullanıcılarınız için boş bir "Herkes" grubu oluşturur.
+
+Yönetim paneline ulaşma yolu bir kez, kurulumda seçilir: varsayılan panel adresinde gizli bir yoldur, diğer ikisi gizli ana bilgisayar adı ve ayrı bir yerel porttur. Sonradan değiştirilemez: baştan başlamak yeni bir veri dizini ve her düğümün yeniden kaydedilmesi demektir. Hemen veri dizininin (`/var/lib/mistgate`) bir kopyasını alın: ana anahtar içindedir ve o olmadan tüm düğümlerin yeniden kaydedilmesi gerekir. Hepsi [Paneli kurma](getting-started/install-panel.md) sayfasındadır; Cloudflare sürümünün (önizleme) [kendi sayfası](getting-started/install-edge.md) vardır.
+
+*İkinci adım*
+
+## Düğüm ekleyin
+
+Olağan yol SSH ile otomatik kurulumdur: **Düğümler → Düğüm ekle**, **SSH ile** yolu. Panel sunucuya kendisi bağlanır, onu denetler, ajanı kurar ve bağlanmasını bekler. Ana bilgisayar anahtarını onaylamadan önce SHA-256 parmak izini barındırma sağlayıcınızın konsolunda gösterilenle karşılaştırın. Sunucuda Ubuntu 22.04 ya da daha yenisi veya Debian 12 ya da daha yenisi, en az 256 MiB bellek, root olarak ya da `sudo -n` kullanabilen bir kullanıcıyla SSH girişi ve genel bir adres olmalıdır. Panel SSH ile bağlanamıyorsa ya da komutları kendiniz çalıştırmak istiyorsanız [düğümü elle ekleyin](getting-started/add-node.md): root olarak çalıştırılan tek kullanımlık bir komut. Ayrıntılar [SSH ile düğüm kurma](getting-started/ssh-install.md) sayfasındadır.
+
+*Üçüncü adım*
+
+## Profil, grup, kullanıcı
+
+Bir kişinin bağlantısı dört şey olunca çalışır: bağlı bir düğüm, üzerinde bir profil, o profili içeren bir grup ve gruptaki bir kullanıcı. Genel bakışta aynı adımları gösteren bir **İlk adımlar** kartı vardır ve her birini kendisi işaretler.
+
+- **Profil.** **Profiller → Yeni profil**. Hysteria2 abonelik uygulamaları içindir (Happ ya da mihomo çekirdekli kl!ck, Clash Verge ve FlClash gibi uygulamalar): tek bağlantı tüm sunucuları taşır. AmneziaWG, AmneziaVPN içindir: her cihaz kendi anahtarını alır. Varsayılanlar başlangıç için yeterlidir. Hysteria2'de yalnızca bir alana bakın, sertifikaya: Let's Encrypt, A kaydı düğümü gösteren bir alan adı ve üzerinde açık TCP 80 ile 443 ister; kendinden imzalı (sabitlenmiş) sertifika çıplak bir IP ile de çalışır.
+- **Grup.** Kurulum sihirbazı "Herkes" grubunu oluşturdu. Profil formunun altındaki **Oluşturulur oluşturulmaz** bloğu profili tek geçişte düğümünüze koyar ve bu gruba ekler. Profili olmayan grup hiçbir erişim vermez.
+- **Kullanıcı.** **Kullanıcılar → Yeni kullanıcı**: bir ad ve bir grup. Varsayılanlar 100 GB kota, aylık sıfırlama, 30 gün, 5 cihaz ve tüm düğümlerdir. Abonelik bağlantısı hemen panonuza kopyalanır.
+
+Ayrıntılar [İlk kullanıcılar](getting-started/first-users.md) sayfasındadır.
+
+*Dördüncü adım*
+
+## Bağlantıyı gönderin
+
+Kullanıcı sayfasındaki **Abonelik bağlantısı** düğmesi bağlantıyı, QR kodunu ve **Göndermek için kopyala** düğmesini gösterir. Bağlantıyı özel mesajla gönderin: kişinin platformu için yönergeleri, kurulacak uygulamaları ve aboneliği ekleyen bir düğmeyi olan bir sayfa açılır. **Abonelikler → Kullanıcı sayfası** altında **Sayfada cihazlar** açıksa, AmneziaVPN kullanan kişi cihazı için anahtarı aynı sayfada oluşturur. Sayfa parolaları açıksa **Göndermek için kopyala** bağlantıyı ve parolayı tek mesaja koyar. **Yeni bağlantı** eskisinin yerini hemen alır: bir bağlantı istediğinizden fazla yayıldıysa bunu yapın ve tanımadığınız cihazları silin.
+
+Çalıştığını şöyle anlarsınız: kullanıcının **Cihazlar** listesinde bir cihaz görünür, kişi düğümün sayfasında ve Genel bakışta çevrimiçi görünür ve trafik saymaya başlar. Fazlası [Kullanıcı sayfası](guide/user-page.md) sayfasındadır.
+
+*Sırada*
+
+## Bağlantıları dağıtmadan önce
+
+- [Sağlık](operations/health.md): istemci gözüyle denetimler, düğüm doktoru ve uyarılar.
+- [Güvenlik](operations/security.md): yönetici girişi, roller, oturumlar, kamuflaj sitesi ve gizli yönetim paneli.
+- [Şifreli yedekler](operations/backups.md): R2'yi kurma, çevrim dışı kurtarma anahtarı ve bir paneli geri yükleme.
 
 ## Tüm sayfalar
 

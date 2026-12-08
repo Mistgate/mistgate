@@ -44,6 +44,7 @@ const DRESSED = new Set([
   "operations/backups", "operations/security", "operations/telegram-alerts", "operations/panel-watcher", "operations/probes", "operations/releases",
   "reference/configuration", "reference/api", "reference/architecture", "reference/comparison",
   "operations/troubleshooting", "operations/reachability", "reference/faq",
+  "index", "getting-started/overview", "getting-started/requirements", "getting-started/first-users", "getting-started/install-panel",
 ]);
 
 test("no page of docs/en trips a kicker, key points or cards by accident; every H4 is a spoiler", () => {

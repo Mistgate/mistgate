@@ -2,11 +2,22 @@
 title: Paneli kurma
 seoTitle: "Linux’ta kendi sunucunuzda VPN paneli kurulumu — Mistgate"
 description: Mistgate'i indirin ya da derleyin, paneli mistgate setup ile hazırlayın, systemd altında çalıştırın ve ilk kez giriş yapın.
+meta:
+  Sunucu: "systemd'li Linux amd64 veya arm64, root"
+  Alan adı: "doğrudan sunucuyu gösterir"
+  Portlar: "TCP 80 ve 443 boş"
 ---
+
+- **Tek komut.** Son sürümü indirir, imzayı doğrular, paneli kurar ve systemd hizmetini yükler.
+- **Yönetim paneline ulaşma yolu bir kez seçilir.** Kurulumda belirlenir, sonradan değiştirilemez.
+- **30 dakikalık bağlantı.** Tek kullanımlıktır; süresi dolarsa `mistgate setup` yenisini yazdırır.
+- **Hemen yedek.** Panelin bildiği her şey veri dizinindedir; o olmadan tüm düğümlerin yeniden kaydedilmesi gerekir.
 
 Bu sayfa, temiz bir Linux sunucusunu sahip hesabıyla çalışan bir panele götürür. Örneklerde `panel.example.com` kullanılır; önce [Gereksinimler](requirements.md) sayfasına bakın. Panel sunucusundaki komutlar root olarak çalıştırılır. Sunucuya SSH erişimi olan bir yapay zekâ ajanı aynı adımları sizin yerinize yapabilir: [Yapay zekâ ajanı kılavuzundaki](ai-agents.md) kurulum istemine bakın.
 
 > **Not:** bu sayfa kendi sunucunuzdaki bir panel içindir. Paneli sunucu olmadan Cloudflare Workers üzerinde çalıştırmak için (önizleme) [Cloudflare sürümünü kurma](install-edge.md) sayfasına bakın.
+
+*Olağan yol*
 
 ## Tek satırda kurulum
 
@@ -20,13 +31,33 @@ Yükleyici varsayılan olarak URL'nin ana bilgisayarı için bir Let's Encrypt s
 
 Bittiğinde tek kullanımlık kurulum bağlantısını bir tarayıcıda açın ve sahip hesabını oluşturun. Bağlantı 30 dakika sonra geçerliliğini yitirir. Ardından **Düğümler → Düğüm ekle** bölümünden bir düğüm ekleyin.
 
+*Kurulumdan sonra*
+
+## İlk kez giriş yapın
+
+Kurulum aracının ya da `mistgate setup` komutunun yazdırdığı tek kullanımlık kurulum bağlantısını bir tarayıcıda açın; `#` işaretinden sonraki kısım dahil bağlantının tamamını.
+
+1. **Dil.** İngilizce, Rusça, Basitleştirilmiş Çince, Farsça ya da Türkçeyi seçin. Sonra değiştirebilirsiniz.
+2. **Yöneticiyi oluştur.** KULLANICI ADI alanı (başlangıçta `admin` yazar) giriş adınız ve panelin gösterdiği addır. Sonra:
+   - **Geçiş anahtarı oluştur**: tarayıcı parmak izi, yüz, PIN ya da güvenlik anahtarı ister. Anahtar cihazınızda kalır. Önerilen yol budur.
+   - **parola + doğrulayıcı kodu**: en az 12 karakterli bir parola, ardından QR kodunu bir doğrulayıcı uygulamayla (Google Authenticator, 1Password, Aegis ve benzerleri) tarayın, 6 haneli kodu yazın ve **Yöneticiyi oluştur** düğmesine basın.
+3. **Tamam.** **İlk düğümünü ekle** ya da **Sonra, önce bir göz atayım** seçeneğini seçin.
+
+İlk yönetici sahiptir. Kurulum sihirbazı ayrıca ilk kullanıcılarınız için boş bir “Herkes” grubu oluşturur.
+
+- Kullanıcı adı 3 ile 64 karakter arasındadır: a–z, 0–9 ve `. _ @ -`.
+- Bağlantı yalnızca yönetici oluşturulduğunda harcanır. Süresi dolduysa ya da bir şey ters gittiyse yeni bir bağlantı için `mistgate setup` komutunu yeniden çalıştırın.
+- Geçiş anahtarı yalnızca setup'ın sakladığı yönetim adresinde çalışır. “Tarayıcı bu adres için geçiş anahtarını reddetti” hatası, sayfanın başka bir adresle açıldığı anlamına gelir.
+
+Sonraki girişlerde yönetim adresinde **Geçiş anahtarıyla giriş yap** ile ya da **başka bir yolla**: kullanıcı adı, parola ve kodla giriş yaparsınız. Bir saat içinde beş yanlış parola o kullanıcı adını 15 dakika kilitler. Telefonunuzu ya da geçiş anahtarınızı kaybettiyseniz: [Güvenlik](../operations/security.md) sayfası `mistgate auth reset-login` komutunu anlatır.
+
+*Başka bir yol*
+
 ## Elle kurulum
 
-### 1. İkili dosyayı edinin
+#### 1. İkili dosyayı edinin
 
 Panel, yönetim web uygulaması içine gömülü, amd64 ya da arm64 için tek bir statik Linux ikili dosyasıdır. Kendinizinkini derlemek için bir nedeniniz yoksa resmî sürümü kullanın.
-
-#### GitHub Releases'tan (önerilen)
 
 [GitHub Releases](https://github.com/Mistgate/mistgate/releases/latest) üzerindeki her sürüm şunları taşır: paneli (`mistgate-linux-amd64`, `mistgate-linux-arm64`), düğüm ajanını (`mistgate-node-linux-amd64`, `mistgate-node-linux-arm64`), `SHA256SUMS` ve `BUILDINFO` dosyalarını ve iki imzalı manifesti: düğüm ajanları için `manifest.sig` ile `manifest.json`, panel için `panel-manifest.sig` ve `panel-manifest.sshsig` ile `panel-manifest.json`. Resmî ikili dosyalar projenin sürüm anahtarını taşır; bu yüzden onlardan kurulan bir panel imzalı düğüm ajanlarını kendisi indirir ve sonraki sürümlerden kendini güncelleyebilir ([Güncellemeler](../operations/updates.md) sayfasına bakın).
 
@@ -50,7 +81,7 @@ Bu kontrollerin neyi kanıtladığı ve neyi kanıtlamadığı:
 - Aynı SHA-256, bakımcının her ikili dosyayı etiketten yeniden derledikten sonra sürüm anahtarıyla çevrimdışı imzaladığı `panel-manifest.json` içinde de listelenir. Tek satırlık yükleyici `ssh-keygen -Y verify` ile `panel-manifest.sshsig` dosyasını tercih eder; OpenSSL 3.2 veya daha yenisiyle `panel-manifest.sig` dosyasına döner. Bu elle yolda `grep` yalnızca bir tutarlılık kontrolüdür.
 - Bundan sonra imzaları panelin kendisi kontrol eder: bir panel sürümünü kurar ve düğüm paketini ajanlara yalnızca imza, içine derlenmiş sürüm anahtarıyla doğrulanıyorsa verir. `mistgate version`, sürümü ve o anahtarın parmak izini yazdırır.
 
-#### Kaynaktan
+#### Ya da kaynaktan derleyin
 
 [Gereksinimler](requirements.md) sayfasında listelenen araçları taşıyan bir derleme makinesinde:
 
@@ -66,7 +97,7 @@ ssh root@panel.example.com 'install -m 0755 /root/mistgate-linux-amd64 /usr/loca
 
 > **Uyarı:** `RELEASE_KEY` olmadan yapılan bir derlemenin sürüm anahtarı yoktur: düğüm ajanları kendilerini asla güncellemez, panel panel sürümlerini kuramaz ve SSH kurulumunun kuracağı güvenilir bir ajan paketi olmaz. Kendi anahtarınızla yapılan bir derleme yalnızca sizin imzaladığınız sürümlere güvenir. Anahtarı ilk derlemeden önce oluşturun: bkz. [Sürümler ve imzalama](../operations/releases.md).
 
-### 2. Yönetim paneline nasıl ulaşılacağını seçin
+#### 2. Yönetim paneline nasıl ulaşılacağını seçin
 
 Herkese açık adres herkese bir kamuflaj sitesi gösterir. Yönetim paneline üç yoldan biriyle ulaşılır; seçim `mistgate setup` çalıştırılırken bir kez yapılır:
 
@@ -90,7 +121,7 @@ Herkese açık adres herkese bir kamuflaj sitesi gösterir. Yönetim paneline ü
 
 > **Uyarı:** setup bu adresleri bir kez saklar. Yeniden çalıştırmak onları olduğu gibi bırakır ve Mistgate'te sonradan değiştirecek bir komut yoktur. Devam etmeden önce seçin; baştan başlamak yeni bir veri dizini ve her düğümü yeniden kaydetmek demektir.
 
-### 3. Setup'ı çalıştırın
+#### 3. Setup'ı çalıştırın
 
 ```sh
 mistgate setup --public-url https://panel.example.com
@@ -115,7 +146,7 @@ Setup'ın yaptıkları:
 
 Yönetim adresini kendinize saklayın. Setup'ı yeniden çalıştırmak güvenlidir: mevcut yapılandırmayı korur ve hiç yönetici yokken yeni bir kurulum bağlantısı yazdırır.
 
-### 4. Sertifikayı seçin
+#### 4. Sertifikayı seçin
 
 | Seçenek | `serve` bayrakları | Ne olur |
 |:--|:--|:--|
@@ -127,7 +158,7 @@ Yönetim adresini kendinize saklayın. Setup'ı yeniden çalıştırmak güvenli
 
 > **Not:** gizli bir yönetim ana bilgisayarı için Let's Encrypt sertifikası, o adı herkese açık Certificate Transparency günlüklerine koyar. Gizli kalması için onu kendi joker (wildcard) sertifikanızla kapsayın.
 
-### 5. Kamuflaj sitesi
+#### 5. Kamuflaj sitesi
 
 Başka hiçbir şey yapmazsanız panel yerleşik bir “Coming soon” sayfası gösterir. Her kurulum aynı sayfayı taşır, bu yüzden tanınabilir; kendi siteniz daha iyidir. Statik dosyaları bir dizine koyun ve `--decoy-dir` verin:
 
@@ -138,7 +169,7 @@ Başka hiçbir şey yapmazsanız panel yerleşik bir “Coming soon” sayfası 
 
 Panel bu dizini yalnızca okur. Aşağıdaki systemd birimiyle onu `/home` ve `/root` dışında tutun (örneğin `/srv/mistgate-decoy`). [Kendi kamuflaj siteniz](../guide/decoy-site.md) sayfası iyi bir sitenin neye benzediğini anlatır ve bir yapay zekâ ajanına benzersiz bir site uyduran bir istem içerir.
 
-### 6. Ön planda deneyin
+#### 6. Ön planda deneyin
 
 ```sh
 mistgate serve --listen :443 --acme-domain panel.example.com
@@ -146,7 +177,7 @@ mistgate serve --listen :443 --acme-domain panel.example.com
 
 `--listen` varsayılan olarak `127.0.0.1:8080` olur; bu yüzden gerçek bir sunucuda `--listen :443` verin. Günlük stderr'e gider; herkese açık dinleyici için `listening` satırlarına (80 portu için `acme-http`) bakın. Çalıştığında Ctrl+C ile durdurun.
 
-### 7. systemd altında çalıştırın
+#### 7. systemd altında çalıştırın
 
 Bunu `/etc/systemd/system/mistgate.service` olarak kaydedin ve `ExecStart` satırını seçtiğiniz bayraklarla değiştirin:
 
@@ -213,25 +244,9 @@ Başka bir web sunucusunun bu ana bilgisayarda 443 portuna sahip olması gerekiy
 
 Ajan portu o zaman yalnızca gizli TLS adına yanıt veren ayrı bir porttur; paylaşılan 443 portunda ise kamuflaj sitesinin arkasına saklanır. Mümkünse yukarıdaki düz kurulumu tercih edin.
 
-### 8. İlk kez giriş yapın
+*Giriş yaptıktan hemen sonra*
 
-3. adımdaki kurulum bağlantısını bir tarayıcıda açın; `#` işaretinden sonraki kısım dahil bağlantının tamamını.
-
-1. **Dil.** İngilizce, Rusça, Basitleştirilmiş Çince, Farsça ya da Türkçeyi seçin. Sonra değiştirebilirsiniz.
-2. **Yöneticiyi oluştur.** KULLANICI ADI alanı (başlangıçta `admin` yazar) giriş adınız ve panelin gösterdiği addır. Sonra:
-   - **Geçiş anahtarı oluştur**: tarayıcı parmak izi, yüz, PIN ya da güvenlik anahtarı ister. Anahtar cihazınızda kalır. Önerilen yol budur.
-   - **parola + doğrulayıcı kodu**: en az 12 karakterli bir parola, ardından QR kodunu bir doğrulayıcı uygulamayla (Google Authenticator, 1Password, Aegis ve benzerleri) tarayın, 6 haneli kodu yazın ve **Yöneticiyi oluştur** düğmesine basın.
-3. **Tamam.** **İlk düğümünü ekle** ya da **Sonra, önce bir göz atayım** seçeneğini seçin.
-
-İlk yönetici sahiptir. Kurulum sihirbazı ayrıca ilk kullanıcılarınız için boş bir “Herkes” grubu oluşturur.
-
-- Kullanıcı adı 3 ile 64 karakter arasındadır: a–z, 0–9 ve `. _ @ -`.
-- Bağlantı yalnızca yönetici oluşturulduğunda harcanır. Süresi dolduysa ya da bir şey ters gittiyse yeni bir bağlantı için `mistgate setup` komutunu yeniden çalıştırın.
-- Geçiş anahtarı yalnızca setup'ın sakladığı yönetim adresinde çalışır. “Tarayıcı bu adres için geçiş anahtarını reddetti” hatası, sayfanın başka bir adresle açıldığı anlamına gelir.
-
-Sonraki girişlerde yönetim adresinde **Geçiş anahtarıyla giriş yap** ile ya da **başka bir yolla**: kullanıcı adı, parola ve kodla giriş yaparsınız. Bir saat içinde beş yanlış parola o kullanıcı adını 15 dakika kilitler. Telefonunuzu ya da geçiş anahtarınızı kaybettiyseniz: [Güvenlik](../operations/security.md) sayfası `mistgate auth reset-login` komutunu anlatır.
-
-### 9. Hemen yedek alın
+## Yedek alın
 
 Panelin bildiği her şey veri dizinindedir:
 
@@ -253,6 +268,11 @@ systemctl start mistgate
 
 Düzenli kopyalar için **Ayarlar → Yedekler** bölümünde [şifreli yedekleri](../operations/backups.md) açın: panel tutarlı bir anlık görüntüyü çevrimdışı kurtarma anahtarınıza şifreler ve zamanlanmış olarak Cloudflare R2 kovanıza yükler. Paneli kendi sürüm anahtarınızla derlediyseniz o anahtar dosyasını da çevrimdışı tutun ve yedekleyin.
 
+*Sırada*
+
 ## Sırada
 
-[Düğüm ekleme](add-node.md): SSH ile otomatik olarak ya da kendi çalıştırdığınız bir komutla.
+- [SSH ile düğüm kurma](ssh-install.md): panel sunucuya kendisi bağlanır, onu denetler ve ajanı kurar.
+- [Düğüm ekleme](add-node.md): elle yol, kendi çalıştırdığınız bir komutla.
+- [Şifreli panel yedekleri](../operations/backups.md): Cloudflare R2 kovanıza zamanlanmış kopyalar.
+- [Güvenlik](../operations/security.md): giriş, roller, oturumlar ve erişimi geri alma.
