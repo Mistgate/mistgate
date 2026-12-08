@@ -125,6 +125,10 @@ func reset(s state, now time.Time) state {
 	return s
 }
 
+// routed are the jobs whose runner is chosen here, each written to every configured repository as RUNNER_<JOB>:
+// race and go in Mistgate/mistgate, macos (service-macos) in Mistgate/mistgate-client.
+var routed = []string{"race", "go", "macos"}
+
 // scanBack is how far before the last check runs are listed again: a run can wait and be re-run for up to two days.
 const scanBack = 48 * time.Hour
 
@@ -133,7 +137,7 @@ var cpuRE = regexp.MustCompile(`blacksmith-(\d+)vcpu`)
 func bill(j job, avrea float64) (string, float64, error) {
 	names := append(append([]string{}, j.Labels...), j.Runner)
 	provider := ""
-	cpus := 0
+	cpus, macos := 0, false
 	for _, n := range names {
 		n = strings.ToLower(n)
 		if strings.HasPrefix(n, "avrea-") {
@@ -141,6 +145,7 @@ func bill(j job, avrea float64) (string, float64, error) {
 		}
 		if strings.HasPrefix(n, "blacksmith-") {
 			provider = "blacksmith"
+			macos = macos || strings.Contains(n, "macos")
 			if m := cpuRE.FindStringSubmatch(n); m != nil {
 				cpus, _ = strconv.Atoi(m[1])
 			}
@@ -156,6 +161,9 @@ func bill(j job, avrea float64) (string, float64, error) {
 	case "blacksmith":
 		if cpus <= 0 {
 			return "", 0, fmt.Errorf("job %d: blacksmith vCPU count unavailable", j.ID)
+		}
+		if macos {
+			return provider, minutes * 20, nil // Blacksmith bills a macOS minute as 20 Linux 2-vCPU minutes
 		}
 		return provider, minutes * float64(cpus) / 2, nil
 	}
@@ -356,7 +364,9 @@ func execute() error {
 			return e
 		}
 	}
-	labels := map[string]string{"race_avrea": "avrea-ubuntu-24.04-8-vcpu-16gb", "race_blacksmith": "blacksmith-8vcpu-ubuntu-2404", "race_github": "ubuntu-24.04", "go_blacksmith": "blacksmith-4vcpu-ubuntu-2404", "go_github": "ubuntu-24.04"}
+	labels := map[string]string{"race_avrea": "avrea-ubuntu-24.04-8-vcpu-16gb", "race_blacksmith": "blacksmith-8vcpu-ubuntu-2404", "race_github": "ubuntu-24.04", "go_blacksmith": "blacksmith-4vcpu-ubuntu-2404", "go_github": "ubuntu-24.04",
+		// the client's macOS job (Apple Silicon); Blacksmith's macOS minute costs 20 of its budget, so it is not in the default order
+		"macos_avrea": "avrea-macos-26-8-vcpu", "macos_blacksmith": "blacksmith-6vcpu-macos-latest", "macos_github": "macos-latest"}
 	for k, v := range labels {
 		labels[k], e = get("RUNNER_LABEL_"+strings.ToUpper(k), v)
 		if e != nil {
@@ -364,10 +374,13 @@ func execute() error {
 		}
 	}
 	chosen := map[string]string{}
-	for _, j := range []string{"race", "go"} {
+	for _, j := range routed {
 		def := "avrea,blacksmith,github"
-		if j == "go" {
+		switch j {
+		case "go":
 			def = "blacksmith,github"
+		case "macos":
+			def = "avrea,github"
 		}
 		order, err := get("RUNNER_ORDER_"+strings.ToUpper(j), def)
 		if err != nil {
@@ -390,13 +403,13 @@ func execute() error {
 		return e
 	}
 	for _, r := range repos {
-		for _, j := range []string{"race", "go"} {
+		for _, j := range routed {
 			if e = a.setVariable(r, "RUNNER_"+strings.ToUpper(j), chosen[j]); e != nil {
 				return e
 			}
 		}
 	}
-	summary := fmt.Sprintf("Runner budget %s UTC: Avrea %.0f/%.0f, Blacksmith %.0f/%.0f minutes; race %s; go %s\n", s.Month, s.Minutes["avrea"], limits["avrea"], s.Minutes["blacksmith"], limits["blacksmith"], chosen["race"], chosen["go"])
+	summary := fmt.Sprintf("Runner budget %s UTC: Avrea %.0f/%.0f, Blacksmith %.0f/%.0f minutes; race %s; go %s; macos %s\n", s.Month, s.Minutes["avrea"], limits["avrea"], s.Minutes["blacksmith"], limits["blacksmith"], chosen["race"], chosen["go"], chosen["macos"])
 	fmt.Print(summary)
 	if p := os.Getenv("GITHUB_STEP_SUMMARY"); p != "" {
 		f, e := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0600)
