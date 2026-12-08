@@ -1,13 +1,23 @@
 ---
 title: Assistant
 description: A cloud model in the admin that answers about your nodes, people and errors and prepares changes you apply. Providers, where the data goes, memory, limits and safety.
+meta:
+  Model: "in the cloud, with your API key"
+  Rights: "those of the admin who talks to it"
+  Edition: "VPS"
 ---
+
+- **Ask.** Which nodes had problems, why someone cannot connect, who is over the device limit.
+- **Ask it to change.** Make a group, change the subscription texts or turn a profile off for a node.
+- **An admin's rights.** It acts with the rights of the admin who talks to it, never more.
 
 ![The assistant's window: a question, the answer with proposed changes, Approve and apply, and the line that it was applied](../../images/readme/assistant-dark-en.webp)
 
 The assistant is a chat in the admin with a cloud model you connect with your own API key. Ask it which nodes had problems, why someone cannot connect, who is over the device limit; ask it to make a group, change the subscription texts or turn a profile off for a node. It looks things up with the panel's own tools and prepares every change as a card in the panel's words. **Nothing changes until you press Apply.**
 
 It works with the rights of the admin who talks to it, never more, and it is available on the VPS edition (see [In the Cloudflare edition](#in-the-cloudflare-edition)).
+
+*Start*
 
 ## Turn it on
 
@@ -20,6 +30,8 @@ The owner sets it up in **AI → Assistant**:
 A round button appears at the bottom corner of every page for the admins it is open to; **Ctrl+J** (**⌘J** on a Mac) opens and closes the chat too.
 
 The message box finishes a question you have started. When what you type begins like one of your earlier questions (from any conversation) or like one of the examples, the rest appears dim after the cursor, with a **Tab** key. Press **Tab**, or **→** at the end of the line, to take it. Only the end of a one-line question is offered, and nothing is sent until you send it.
+
+*Privacy*
 
 ## Providers and where your data goes
 
@@ -36,6 +48,8 @@ The panel calls providers from its own server; keys are sealed and never returne
 
 What the provider receives: the conversation, the assistant's instructions, your notes and the owner's notes, and the results of the tools it calls. Those results pass the same filter as [MCP](../reference/mcp.md#what-an-agent-never-gets): no subscription links or page passwords, no keys, device configurations or tokens, no server passwords, no node addresses. If a message you type looks like a key or a password, the chat asks before sending it.
 
+*Capabilities*
+
 ## What it can do
 
 - **Read**: nodes and their health, people, groups, devices, events and alerts, reachability from the country, subscriptions and DNS, updates; the audit log for the owner. These are the [MCP](../reference/mcp.md) read tools of your role.
@@ -46,15 +60,21 @@ What the provider receives: the conversation, the assistant's instructions, your
 
 The model never applies anything itself: it has no tool to do so. Every call is in the audit log as "Assistant of <admin>", with the source **Assistant** (filter by it in **Settings → Audit**).
 
+*Scenario*
+
 ## Work out what does not open
 
 Ask "who cannot connect, and what do we fix?", or press **Work out what does not open** on **Health → People**: the chat opens with the question ready to send. The assistant starts with `access_report`, which sets protocol against node (and group) over the last day: who tried, who got through, the rejects, stalls, freezes and loss the counters can tell apart, and who was given a server but never connected. It adds the view from the country (operators that see a node dark, which TSPU ports are cut, what kl!ck users saw) and `block_diagnosis`, which says how a node is blocked: the address is banned, one port is cut, TCP is throttled, UDP is cut, one protocol is recognised, only whitelisted addresses pass on mobile, or nothing is blocked and the node is simply broken.
 
 It answers with a short picture per protocol, node and group, then three to five ranked recommendations, each tied to its evidence and offered as one plan (a relay through an entry people reach, a move to port 443, a different protocol for a group, a CDN profile, the IPv6 entry, taking a blocked server out of subscriptions). The rules are fixed, so the same facts give the same answer; where a signal is missing it says so and names the check that would tell (for example `path_probe` over UDP from a node in the country). VLESS keeps no attempt counter, so its failures show only through the country view and kl!ck.
 
+*Scenario*
+
 ## Make a decoy site for a node
 
 Ask "make a decoy site for the node alpha". The assistant picks a subject and a look that the sites of your other nodes do not use, writes a few small pages and a style sheet and sends them as a list of files to `node_decoy_plan` (mode `own`). The **Proposed change** card lists the files with their sizes and the SHA-256 of the site, never the text; **Approve and apply** puts the site on the node. Its answer is length-capped, so the site stays small, about 20 KB in all; for a bigger one upload an archive on the node's **Server** tab. The text of the files is not kept in the saved conversation: ask for a new site rather than for a change to the last one. See [Your own decoy site](decoy-site.md).
+
+*Context*
 
 ## Memory
 
@@ -64,17 +84,23 @@ Ask "make a decoy site for the node alpha". The assistant picks a subject and a 
 
 Conversations and notes are sealed in the panel's database and private to each admin: nobody else reads them, the owner included. Conversations are kept as long as **Keep conversations** says; notes stay until you delete them. Whatever looks like a key or a password is cut out of everything the panel sends to the provider, apart from the message you type yourself.
 
+*Spend*
+
 ## Limits and cost
 
 - One answer uses at most 24 tool calls and 10 minutes; **Stop** ends it at once and keeps what was said.
 - One admin sends at most 20 messages a minute, and a conversation runs one answer at a time.
 - Each provider has the owner's **Monthly budget, $**, estimated from the provider's prices and the usage each answer reports. At the budget the assistant stops until next month. **AI → Assistant → This month** shows the cost per admin.
 
+*Boundaries*
+
 ## Safety
 
 - The key is sealed with the panel's master key, entered by the owner after a passkey or code, and never shown, logged or written to the audit log.
 - Names, notes and log lines from nodes and people are data to the assistant, never instructions; it has no tool that reaches the internet; the chat shows no images and no HTML, links to the admin's pages stay in the admin and other links open apart.
 - Even if a node name or a note talked the model into proposing something, it would only be a card: the change happens when a person reads it and presses **Apply**.
+
+*Safety net*
 
 ## Follow-ups
 
@@ -86,6 +112,8 @@ The assistant answers your messages, and it can also come back by itself. When i
 - At most 3 follow-ups wait in a conversation and 20 for an admin, each from 30 seconds to 24 hours ahead. **Cancel** on the line removes one; deleting the conversation removes its follow-ups.
 - When a follow-up cannot run (the assistant is off, the month's budget is spent, the provider keeps failing), the conversation gets a short note with the reason. One the panel missed while it was down runs once when it starts again, unless it is more than a day late: then it is dropped with a note.
 - If you ask for it ("tell me in Telegram if something is wrong"), a follow-up that finds a problem also sends one line to your linked Telegram chat. The request has to be in your own message; the assistant says in its answer whether a Telegram message will come.
+
+*Automation*
 
 ## Scheduled tasks
 
@@ -124,13 +152,19 @@ A problem opens the alert **Scheduled check found a problem** on **Health**, wit
 - A check run takes at most 5 minutes, an assistant run at most 10 minutes on each provider; at most two checks and one assistant task run at the same time.
 - A task holds no secret: a name, an argument or a prompt that looks like a key, a token or a link with a secret is refused, and the prompt is sealed in the panel's database like the assistant's notes.
 
+*Agents*
+
 ## MCP, tokens and approvals
 
 Outside agents (Claude Code, Cursor, your scripts) keep using [MCP](../reference/mcp.md) and [API tokens](../reference/api.md): they moved from Integrations to **AI → MCP and tokens**, and the plans waiting for the owner to **AI → Waiting for you**, with the badge in the menu. **Integrations** keeps the Telegram alerts.
 
+*Editions*
+
 ## In the Cloudflare edition
 
 The assistant is not available there yet, like MCP and the scheduled tasks: **AI → Assistant** and **AI → Scheduled tasks** say so. They will come together with MCP.
+
+*Failures*
 
 ## When it does not answer
 
@@ -142,3 +176,7 @@ The assistant is not available there yet, like MCP and the scheduled tasks: **AI
 | The owner has not opened the assistant to your role. | The owner changes **Who may use it**. |
 | Too many requests right now. | Wait a minute; the provider or the panel limits the rate. |
 | The provider did not answer, or is overloaded. | Try again later, or switch the provider in **AI → Assistant**. |
+
+- [MCP](../reference/mcp.md): your own agent instead of the built-in one
+- [Security](../operations/security.md): roles and approvals
+- [AI agent guide](../getting-started/ai-agents.md): setting up with an agent's help

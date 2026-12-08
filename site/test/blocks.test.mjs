@@ -40,6 +40,7 @@ const DRESSED = new Set([
   "operations/updates/os",
   "reference/mcp", "reference/mcp/read", "reference/mcp/write", "reference/mcp/plan", "reference/cli", "reference/cli/panel", "reference/cli/node",
   "reference/benchmarks", "reference/benchmarks/results", "reference/benchmarks/method",
+  "guide/hysteria2", "guide/vless", "guide/vless-and-hysteria2", "guide/trusttunnel", "guide/client-apps", "guide/assistant", "guide/subscription-host",
 ]);
 
 test("no page of docs/en trips a kicker, key points or cards by accident; every H4 is a spoiler", () => {
