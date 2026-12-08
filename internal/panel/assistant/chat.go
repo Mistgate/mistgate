@@ -352,6 +352,7 @@ func (s *Service) runTurn(ctx context.Context, admin store.Admin, in turnInput, 
 	turnCtx, cancel := context.WithTimeout(ctx, maxTurnDuration)
 	defer cancel()
 	turnCtx = withFollowUpTelegramPermission(turnCtx, in.followUpTelegramPermission)
+	turnCtx = withFollowUpProvider(turnCtx, in.providers[0])
 	var manuallyStopped atomic.Bool
 	var accessRevoked atomic.Bool
 	s.mu.Lock()

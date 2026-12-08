@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -68,6 +69,30 @@ func withFollowUpTelegramPermission(ctx context.Context, allowed bool) context.C
 func followUpTelegramPermission(ctx context.Context) bool {
 	allowed, _ := ctx.Value(followUpTelegramPermissionKey{}).(bool)
 	return allowed
+}
+
+type followUpProviderKey struct{}
+
+// withFollowUpProvider carries the provider a turn runs on, so a follow-up it sets comes back on the same one.
+func withFollowUpProvider(ctx context.Context, p adminv1.AssistantProvider) context.Context {
+	return context.WithValue(ctx, followUpProviderKey{}, p)
+}
+
+func followUpProvider(ctx context.Context) adminv1.AssistantProvider {
+	p, _ := ctx.Value(followUpProviderKey{}).(adminv1.AssistantProvider)
+	return p
+}
+
+// followUpProviders is the providers a follow-up's turn tries: the one its conversation ran on when it was set, then the
+// panel's default and fallback (so a provider the person has since disconnected or spent does not strand it).
+func followUpProviders(f store.AssistantFollowUp, settings settingsRow) []adminv1.AssistantProvider {
+	var out []adminv1.AssistantProvider
+	for _, p := range []adminv1.AssistantProvider{adminv1.AssistantProvider(f.Provider), settings.provider, settings.fallback} {
+		if p != adminv1.AssistantProvider_ASSISTANT_PROVIDER_UNSPECIFIED && validProvider(p) && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // requestsFollowUpTelegram records only an explicit notification request from the person's own message.
@@ -364,7 +389,7 @@ func (s *Service) followUpTool(ctx context.Context, admin store.Admin, conversat
 		return fail("you came back " + strconv.Itoa(chain) + " times in a row without the person writing: answer with what you have and let them ask again")
 	}
 	now := s.now()
-	f := store.AssistantFollowUp{ID: newFollowUpID(), ConversationID: conversationID, AdminID: admin.ID, NotifyTelegram: followUpTelegramPermission(ctx), CreatedAt: now}
+	f := store.AssistantFollowUp{ID: newFollowUpID(), ConversationID: conversationID, AdminID: admin.ID, NotifyTelegram: followUpTelegramPermission(ctx), Provider: int(followUpProvider(ctx)), CreatedAt: now}
 	if planID := strings.TrimSpace(args.PlanID); planID != "" {
 		var tool string
 		err := s.st.R.QueryRowContext(ctx, `SELECT tool FROM assistant_plan WHERE id=? AND conversation_id=? AND admin_id=?`, planID, conversationID, admin.ID).Scan(&tool)
@@ -628,17 +653,14 @@ func (s *Service) RunFollowUp(ctx context.Context, f store.AssistantFollowUp) Fo
 	if err != nil {
 		return deferred(followUpStoreWait, true, "internal")
 	}
+	providers := followUpProviders(f, settings)
 	switch {
 	case !settings.enabled:
 		return s.followUpNoteOutcome(ctx, admin, f, note, "failed", "assistant_off")
 	case !auth.AssistantAudienceAllows(settings.audience, admin.Role):
 		return s.followUpNoteOutcome(ctx, admin, f, note, "failed", "not_allowed")
-	case settings.provider == adminv1.AssistantProvider_ASSISTANT_PROVIDER_UNSPECIFIED:
+	case len(providers) == 0:
 		return s.followUpNoteOutcome(ctx, admin, f, note, "failed", "no_provider")
-	}
-	providers := []adminv1.AssistantProvider{settings.provider}
-	if fb := settings.fallback; fb != adminv1.AssistantProvider_ASSISTANT_PROVIDER_UNSPECIFIED && fb != settings.provider && validProvider(fb) {
-		providers = append(providers, fb)
 	}
 	accepted, err := s.takeTurnRate(ctx, admin.ID)
 	if err != nil {

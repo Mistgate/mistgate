@@ -374,6 +374,53 @@ func TestFollowUpRetriesFallsBackOrFails(t *testing.T) {
 	}
 }
 
+// A follow-up comes back on the provider its conversation ran on, not on the panel's default: the person picks a provider per
+// turn, and a default that cannot be reached used to fail every follow-up with provider_unreachable.
+func TestFollowUpRunsOnTheProviderOfItsConversation(t *testing.T) {
+	f := newAssistantFixture(t)
+	ctx := context.Background()
+	f.service.retryWaits = []time.Duration{0}
+	chosen := adminv1.AssistantProvider_ASSISTANT_PROVIDER_OLLAMA_CLOUD
+	note := "read the speed test of de1"
+	picked := &scriptedAdapter{queue: []modelResponse{
+		{Tools: []modelToolCall{scriptedTool(followUpTool, "call_fu", string(followUpArgs(600, note)))}},
+		{Text: "I will come back."},
+		{Text: `{"title":"Speed","summary":"A speed test."}`},
+		{Text: "The speed test finished: 90 Mbit/s."},
+	}}
+	f.service.providers[chosen] = picked
+	sealed := f.vault.Seal([]byte("chosen-key-never-return"), ProviderKeyAAD(chosen))
+	if _, err := f.st.W.ExecContext(ctx, `UPDATE assistant_provider SET key_enc=?,budget_usd=5 WHERE provider=?`, sealed, int32(chosen)); err != nil {
+		t.Fatal(err)
+	}
+	stream, err := f.client.Chat(ctx, connect.NewRequest(&adminv1.ChatRequest{Text: "Run a speed test on de1.", Provider: chosen}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var conv string
+	for _, ev := range drainChat(t, stream) {
+		if s := ev.GetStarted(); s != nil {
+			conv = s.ConversationId
+		}
+	}
+	fu := onlyFollowUp(t, f, conv)
+	if fu.Provider != int(chosen) {
+		t.Fatalf("the follow-up kept provider %d, want %d", fu.Provider, chosen)
+	}
+
+	down := &flakyAdapter{scriptedAdapter: &scriptedAdapter{}, fails: 100, code: "provider_unreachable"}
+	f.service.providers[adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK] = down
+	if out := f.service.RunFollowUp(ctx, fu); out.Status != "ran" {
+		t.Fatalf("the follow-up on its conversation's provider: %+v", out)
+	}
+	if down.calls != 0 {
+		t.Fatalf("the default provider was called %d times", down.calls)
+	}
+	if m := followUpNoteOf(t, f, conv); !strings.Contains(m.Text, "90 Mbit/s") || m.FollowUp.GetOutcome() != "" {
+		t.Fatalf("the answer: %+v", m)
+	}
+}
+
 // A conversation in a turn makes the follow-up wait (it runs after); one interrupted by a stop of the panel runs again
 // without a second line.
 func TestFollowUpWaitsForABusyConversationAndResumes(t *testing.T) {

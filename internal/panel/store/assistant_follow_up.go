@@ -34,6 +34,7 @@ type AssistantFollowUp struct {
 	PlanID         string // the plan whose apply starts the clock; "" = it counts from CreatedAt
 	DelayS         int
 	NotifyTelegram bool
+	Provider       int // the assistant provider (proto number) of the turn that set it; 0 = the panel's default
 	CreatedAt      time.Time
 	DueAt          time.Time // zero while it waits for its plan
 	LeaseID        string
@@ -46,12 +47,12 @@ func (f AssistantFollowUp) Running(now time.Time) bool {
 	return f.LeaseID != "" && f.LeaseUntil.After(now)
 }
 
-const followUpColumns = `id, conversation_id, admin_id, note_enc, plan_id, delay_s, notify_telegram, created_at, due_at, lease_id, lease_until, attempts`
+const followUpColumns = `id, conversation_id, admin_id, note_enc, plan_id, delay_s, notify_telegram, created_at, due_at, lease_id, lease_until, attempts, provider`
 
 func scanFollowUp(row interface{ Scan(...any) error }) (AssistantFollowUp, error) {
 	var f AssistantFollowUp
 	var created, due, leaseUntil int64
-	err := row.Scan(&f.ID, &f.ConversationID, &f.AdminID, &f.NoteEnc, &f.PlanID, &f.DelayS, &f.NotifyTelegram, &created, &due, &f.LeaseID, &leaseUntil, &f.Attempts)
+	err := row.Scan(&f.ID, &f.ConversationID, &f.AdminID, &f.NoteEnc, &f.PlanID, &f.DelayS, &f.NotifyTelegram, &created, &due, &f.LeaseID, &leaseUntil, &f.Attempts, &f.Provider)
 	if err != nil {
 		return f, err
 	}
@@ -80,11 +81,11 @@ func (s *Store) followUpsWhere(ctx context.Context, where string, args ...any) (
 // (ErrAssistantConversationGone) or a limit is reached (ErrFollowUpConversationLimit, ErrFollowUpAdminLimit). The limits are
 // part of the insert itself, so two calls at once cannot pass them.
 func (s *Store) InsertAssistantFollowUp(ctx context.Context, f AssistantFollowUp) error {
-	r, err := s.W.ExecContext(ctx, `INSERT INTO assistant_follow_up (id, conversation_id, admin_id, note_enc, plan_id, delay_s, notify_telegram, created_at, due_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM assistant_conversation WHERE id = ? AND admin_id = ?)
+	r, err := s.W.ExecContext(ctx, `INSERT INTO assistant_follow_up (id, conversation_id, admin_id, note_enc, plan_id, delay_s, notify_telegram, created_at, due_at, provider)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM assistant_conversation WHERE id = ? AND admin_id = ?)
 			AND (SELECT count(*) FROM assistant_follow_up WHERE conversation_id = ?) < ?
 			AND (SELECT count(*) FROM assistant_follow_up WHERE admin_id = ?) < ?`,
-		f.ID, f.ConversationID, f.AdminID, nonNilBlob(f.NoteEnc), f.PlanID, f.DelayS, scheduledBool(f.NotifyTelegram), unix(f.CreatedAt), unixOrZero(f.DueAt),
+		f.ID, f.ConversationID, f.AdminID, nonNilBlob(f.NoteEnc), f.PlanID, f.DelayS, scheduledBool(f.NotifyTelegram), unix(f.CreatedAt), unixOrZero(f.DueAt), f.Provider,
 		f.ConversationID, f.AdminID, f.ConversationID, FollowUpsPerConversation, f.AdminID, FollowUpsPerAdmin)
 	if err != nil {
 		return err
