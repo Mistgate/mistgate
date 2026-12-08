@@ -1,0 +1,111 @@
+/* The walks through the admin and the flows (tours.mjs writes the markup). Loaded only by the pages that have one
+   (build.mjs LAZY). No script: a step or a variant is a radio, and :has() shows what belongs to the chosen one. A walk
+   hides nothing: the steps keep all their text, the sketch all its marks. */
+
+/* ---------- a walk: the steps beside the sketch of the screen; a step marks its part of the sketch ---------- */
+.tour { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; align-items: start; margin: 0 0 24px; }
+.tour--long { grid-template-columns: minmax(0, 1fr) 320px; }
+.tour--still { display: block; max-width: 560px; }
+.prose .tour__steps { display: flex; flex-direction: column; gap: 4px; max-width: none; margin: 0; padding: 0; list-style: none; }
+.prose .tour__steps > li { margin: 0; padding: 0; }
+.prose .tour__steps > li::before { content: none; }
+.tour__steps label { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; padding: 12px 16px 14px; border: 1px solid transparent; border-radius: var(--r-card); cursor: pointer; transition: background 0.3s ease, border-color 0.3s ease; }
+.tour__steps label:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+/* the radio is there for the keyboard and for :has(); the row itself is what is pressed (a link in its text stays a link) */
+.tour__steps input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.tour__steps label:has(input:checked) { border-color: var(--hair); background: var(--surface); }
+.tour__steps label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tour__n { font: 500 12px/24px var(--font-mono); color: var(--muted); transition: color 0.3s ease; }
+.tour__steps input:checked ~ .tour__n { color: var(--acc); }
+.tour__t { display: block; min-width: 0; font-size: 14px; line-height: 20px; color: var(--muted); overflow-wrap: anywhere; }
+.tour__t > b { display: block; margin-bottom: 4px; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--sec); transition: color 0.3s ease; }
+.tour__steps input:checked ~ .tour__t { color: var(--sec); }
+.tour__steps input:checked ~ .tour__t > b { color: var(--text); }
+.tour__t > span { display: block; }
+
+/* the sketch: a window with the screen's title, blocks of rows, buttons, fields and the numbers of the steps */
+.tw { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--hair); border-radius: var(--r-card); background: radial-gradient(circle, color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1.5px) 0 0 / 14px 14px, var(--bg); color: var(--sec); font-size: 13px; line-height: 20px; user-select: none; }
+.tour--still .tw { position: static; }
+.tw__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 28px; color: var(--text); font-size: 15px; font-weight: 500; }
+.tw__bar > .tw__text:first-child { margin-inline-end: auto; }
+.tw__b { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--hair); border-radius: 12px; background: var(--surface); }
+.tw__r, .tw__c { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; min-height: 28px; }
+.tw__r { flex-wrap: nowrap; } /* a row's number stays beside its cell; what is in the cell wraps */
+.tw__r > .tw__c { flex: 1 1 0; }
+.tw__r--cells { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.tw__r--cells + .tw__r--cells { border-top: 1px solid var(--hair); padding-top: 6px; }
+.tw__text { overflow-wrap: anywhere; }
+.tw__btn, .tw__field { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 1px solid var(--hair); border-radius: 9px; background: var(--surface); font-size: 13px; font-weight: 400; color: var(--sec); }
+.tw__btn.on { border-color: var(--border-hover); background: var(--step); color: var(--text); }
+.tw__field { min-width: 88px; background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: 12px; }
+.tw--term { font-family: var(--font-mono); font-size: 12px; }
+.tw--term .tw__bar { font-size: 12px; }
+.tw--term .tw__b { background: var(--bg); }
+/* a marked part: its number, and a ring when its step is the chosen one */
+.tw [data-s] { display: inline-flex; align-items: center; gap: 6px; border-radius: 9px; outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 0.3s ease; }
+.tw .tw__r[data-s] { display: flex; } .tw .tw__r--cells[data-s] { display: grid; }
+.tw .tw__c[data-s] { display: flex; }
+.tw__n { display: grid; place-items: center; flex: none; width: 16px; height: 16px; border: 1px solid var(--border-hover); border-radius: 50%; background: var(--surface); color: var(--muted); font: normal 500 10px/1 var(--font-mono); transition: background 0.3s ease, color 0.3s ease, border-color 0.3s ease; }
+.tour:has(li:nth-child(1) input:checked) [data-s="1"], .tour:has(li:nth-child(2) input:checked) [data-s="2"], .tour:has(li:nth-child(3) input:checked) [data-s="3"],
+.tour:has(li:nth-child(4) input:checked) [data-s="4"], .tour:has(li:nth-child(5) input:checked) [data-s="5"], .tour:has(li:nth-child(6) input:checked) [data-s="6"],
+.tour:has(li:nth-child(7) input:checked) [data-s="7"], .tour:has(li:nth-child(8) input:checked) [data-s="8"], .tour:has(li:nth-child(9) input:checked) [data-s="9"] { outline-color: var(--acc); }
+.tour:has(li:nth-child(1) input:checked) [data-s="1"] > .tw__n, .tour:has(li:nth-child(2) input:checked) [data-s="2"] > .tw__n, .tour:has(li:nth-child(3) input:checked) [data-s="3"] > .tw__n,
+.tour:has(li:nth-child(4) input:checked) [data-s="4"] > .tw__n, .tour:has(li:nth-child(5) input:checked) [data-s="5"] > .tw__n, .tour:has(li:nth-child(6) input:checked) [data-s="6"] > .tw__n,
+.tour:has(li:nth-child(7) input:checked) [data-s="7"] > .tw__n, .tour:has(li:nth-child(8) input:checked) [data-s="8"] > .tw__n, .tour:has(li:nth-child(9) input:checked) [data-s="9"] > .tw__n { border-color: var(--acc); background: var(--acc); color: var(--bg); }
+@media (max-width: 1100px) { .tw { top: 60px; } } /* under the strip of the contents */
+@media (max-width: 860px) {
+  .tour { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .tw { position: static; order: -1; padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .tour__steps label, .tour__n, .tour__t > b, .tw [data-s], .tw__n { transition: none; } }
+@media print { .tour { display: block; } .tw { position: static; margin-bottom: 16px; } }
+
+/* ---------- a flow: two ends, a wire and what goes over it; one variant at a time. Without :has() and in print every
+   variant stands under its name ---------- */
+.flow { margin: 0 0 24px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.flow__opts { display: none; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--hair); }
+.flow__opts label { position: relative; cursor: pointer; }
+.flow__opts input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.flow__opts span { display: block; height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; line-height: 32px; color: var(--sec); transition: background 0.2s var(--ease), color 0.2s var(--ease); }
+.flow__opts label:hover span { background: var(--step); }
+.flow__opts input:checked + span { background: var(--step); color: var(--text); box-shadow: inset 0 0 0 1px var(--hair); }
+.flow__opts input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.flow__v { display: flex; flex-direction: column; gap: 14px; padding: 16px 20px 20px; }
+.flow__v + .flow__v { border-top: 1px solid var(--hair); }
+.prose .flow__t { max-width: none; margin: 0; font-size: 14px; line-height: 22px; color: var(--sec); }
+.flow__t b { display: block; font-weight: 500; color: var(--text); }
+.flow__w { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.flow__e { max-width: 132px; padding: 5px 12px; border: 1px solid var(--hair); border-radius: 10px; background: var(--bg); color: var(--text); font-size: 13px; line-height: 18px; font-weight: 500; text-align: center; overflow-wrap: anywhere; }
+/* the wire: four trains of packets, each a third of it wide, the first one waiting before its start; a run moves every
+   train one place on, so the picture after it is the picture before it */
+.flow__l { position: relative; display: flex; height: 32px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent); }
+.flow__l::before { content: ""; position: absolute; inset-inline: 0; top: 50%; height: 1px; background: var(--hair); }
+.flow__p { position: relative; display: flex; flex: 0 0 33.334%; justify-content: center; gap: 3px; min-width: 0; }
+.flow__p:first-child { margin-inline-start: -33.334%; }
+.flow__p span { display: grid; place-items: center; height: 30px; min-width: 0; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--acc) 36%, var(--hair)); border-radius: 7px; background: var(--surface); color: var(--text); font: 500 11px/1 var(--font-mono); white-space: nowrap; overflow: hidden; }
+@keyframes flow-go { to { transform: translateX(calc(100% * var(--x-dir))); } }
+/* one variant at a time only behind .js, like the other widgets: a page without scripts shows every variant */
+@supports selector(:has(*)) {
+  .js .flow__opts { display: flex; }
+  .js .flow__t b { display: none; }
+  /* every variant in one cell: the figure is as tall as its tallest variant, so choosing another moves nothing */
+  .js .flow__body { display: grid; }
+  .js .flow__v { grid-area: 1 / 1; visibility: hidden; }
+  .js .flow__v + .flow__v { border-top: 0; }
+  .js .flow:has(.flow__opts label:nth-child(1) input:checked) .flow__v:nth-child(1), .js .flow:has(.flow__opts label:nth-child(2) input:checked) .flow__v:nth-child(2),
+  .js .flow:has(.flow__opts label:nth-child(3) input:checked) .flow__v:nth-child(3), .js .flow:has(.flow__opts label:nth-child(4) input:checked) .flow__v:nth-child(4),
+  .js .flow:has(.flow__opts label:nth-child(5) input:checked) .flow__v:nth-child(5), .js .flow:has(.flow__opts label:nth-child(6) input:checked) .flow__v:nth-child(6) { visibility: visible; --go: flow-go; }
+  /* the packets of the variant that was just chosen cross the wire three times and stop; under the pointer they keep going */
+  @media (prefers-reduced-motion: no-preference) {
+    .js .flow__p { animation: var(--go, none) 1.5s linear 3; }
+    .js .flow:hover .flow__p { animation-iteration-count: infinite; }
+  }
+}
+@media (max-width: 700px) {
+  .flow__v { padding: 16px; } .flow__w { gap: 8px; } .flow__e { max-width: 88px; padding-inline: 8px; font-size: 12px; } .flow__p span { padding: 0 5px; }
+  .flow__p { flex-basis: 50%; } .flow__p:first-child { margin-inline-start: -50%; } /* two trains on a narrow wire */
+}
+@media print {
+  .flow__opts { display: none !important; } .flow__body { display: block !important; } .flow__v { visibility: visible !important; } .flow__t b { display: inline !important; }
+  .flow__v + .flow__v { border-top: 1px solid var(--hair) !important; }
+}

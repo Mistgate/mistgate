@@ -76,6 +76,20 @@ The check uses a hidden system account on each profile of each node: it belongs 
 
 ## Reading the matrix
 
+```tour
+Health [Check now] (4)
+[Alerts] [People] [Checks]* (1) [Doctor]
+
+Node | Hysteria2 | VLESS | From Russia
+(3) de1 | 84 ms (2) | 91 ms | ✓
+nl1 | 77 ms | 102 ms | ✓
+```
+
+1. **The Checks tab.** Rows are nodes, columns are profiles. The last column is the verdict from the country.
+2. **A cell.** The response time in milliseconds, median of the last hour, or a state.
+3. **A node's row.** One row per node, its profiles side by side.
+4. **Check now.** Starts a round at once for the whole fleet. One round per profile per 30 seconds.
+
 **Health → Checks** is a table of nodes (rows) by profiles (columns). A cell shows the response time in milliseconds or a state:
 
 | Cell | Meaning |

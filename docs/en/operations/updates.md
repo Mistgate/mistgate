@@ -25,6 +25,17 @@ The page has three tabs under its title: **This panel**, **Node agents** and **S
 
 What the tabs hold (the fleet card, the rollout and the nodes are under **Node agents**; **Server systems** is described in [Server operating system](updates/os.md#server-operating-system)):
 
+```tour
+Updates
+[This panel] (1) [Node agents]* [Server systems]
+
+(2) 2 of 4 nodes on v0.1.24 [Update 2 nodes]*
+(3) Canary · nl1
+
+(4) de1 · v0.1.24 · Up to date
+nl1 · v0.1.23 · Update available
+```
+
 - **This panel**: one line with its version, build date, state and **Check GitHub**. When a signed release is out, the card stands out and carries **Update panel**. The release key fingerprint, the SHA-256 and the explanation are behind **Details**; a panel that cannot update itself opens its steps on its own.
 - **The fleet card**: where the fleet stands ("2 of 4 nodes on v0.1.24"), a bar with one segment per node, the count of each state under it, and the one main button. With something to update that is **Update N nodes** (see [Updating nodes](updates/nodes.md)); while a rollout runs, **Pause** / **Resume** / **Cancel rollout**. Its last line is the **Release bundle**: the bundle in `<data-dir>/dist`, the verdict of the signature check, its version and dates, **Read the folder again**, and the folded details (files, the reason for a refusal, the steps to make a bundle yourself).
 - **The rollout**: a running one sits right under the fleet card, by stage (the canary, the batches) with the nodes of each; while a compatible agent downloads its file, its phase, progress, downloaded size and recent transfer speed are shown; the last finished one comes after the node list, folded to one line (**Show stages**) when it ended well.

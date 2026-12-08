@@ -21,6 +21,21 @@ Hysteria2 is a QUIC-based protocol over UDP. In Mistgate it is the protocol of t
 
 The editor groups the settings into **Basics**, **Obfuscation** and **Advanced**. Critical settings break the servers people already have until their app updates the subscription; the editor asks before it saves them (see [Profiles](profiles.md)).
 
+```tour
+Profiles · Hysteria2 (1) [Save]* (4)
+
+Basics
+(2) Certificate [Let's Encrypt]* [Self-signed (pinned)]
+
+Obfuscation
+(3) Obfuscation [None] [Salamander]* [Gecko (experimental)]
+```
+
+1. **Open the profile.** Profiles → the profile. Its settings are grouped.
+2. **Choose the certificate.** Let's Encrypt needs a domain and ports 80 and 443 reachable. A self-signed certificate works on an IP too.
+3. **Change the obfuscation.** Critical fields are marked: they break the servers people already have until their app updates the subscription.
+4. **Save.** The editor asks before it saves critical settings.
+
 | Setting | Default | Critical | What it does |
 |:--|:--|:--|:--|
 | **Port** | 443 | yes | The UDP port the node listens on. A node can use another one for itself. |
@@ -44,6 +59,13 @@ A new profile always starts with a generated Salamander password and with the cl
 ## Obfuscation
 
 Salamander wraps every packet so that the QUIC handshake does not look like QUIC; the node and the app share the password. Gecko is another obfuscation of the same Hysteria2 core, which fragments long handshakes; it is marked experimental. With **None** the traffic is plain QUIC. The field's hint says that Happ supports only Salamander so far.
+
+```flow
+App → Node
+None: [QUIC] Plain QUIC
+Salamander: [x9$k] The QUIC handshake does not look like QUIC
+Gecko (experimental): [x9] [$k] [2f] A long handshake goes in fragments
+```
 
 Changing the type or the password breaks the server for everyone until their app updates the subscription. **Generate** makes a new password.
 

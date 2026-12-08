@@ -71,6 +71,18 @@ Kurulum aracının ya da `mistgate setup` komutunun yazdırdığı tek kullanım
 
 Sonraki girişlerde yönetim adresinde **Geçiş anahtarıyla giriş yap** ile ya da **başka bir yolla**: kullanıcı adı, parola ve kodla giriş yaparsınız. Bir saat içinde beş yanlış parola o kullanıcı adını 15 dakika kilitler. Telefonunuzu ya da geçiş anahtarınızı kaybettiyseniz: [Güvenlik](../operations/security.md) sayfası `mistgate auth reset-login` komutunu anlatır.
 
+```tour
+Panele giriş yap
+
+admin · panel.example.com (3)
+[Geçiş anahtarıyla giriş yap]* (1)
+[başka bir yolla] (2)
+```
+
+1. **Geçiş anahtarıyla giriş yap.** Parmak izi, yüz, PIN veya güvenlik anahtarı. Anahtar cihazınızda kalır.
+2. **Başka bir yolla.** Kullanıcı adı, parola ve kimlik doğrulama uygulamasındaki kod.
+3. **Geçiş anahtarı uymadıysa.** Geçiş anahtarı yalnızca kurulumun kaydettiği yönetim adresinde çalışır.
+
 *Başka bir yol*
 
 ## Elle kurulum

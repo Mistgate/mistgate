@@ -34,6 +34,14 @@ With an SSH installation the panel itself connects to a new server, checks it, i
 
 ## The four steps
 
+```tour
+Add node
+[Server]* (1) [Login] (2) [Check] (3) [Install] (4)
+
+SSH server address {203.0.113.10} | SSH port {22}
+[Check server]*
+```
+
 1. **Server.** Enter the **SSH server address** and the **SSH port** (usually 22) and press **Check server**. The panel reads the server's SSH host key from its own server. No login or password is sent yet.
 2. **Login.** Under "Confirm the server key", compare the SHA-256 fingerprint and its key type with a trusted copy: one your provider's console shows, or the output of `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` run on the server through that console. Do not confirm a key you cannot check. Tick the confirmation, then fill in the node: **Name**, **Address** (the public domain or IP clients connect to), **Country**, **Region or city** and **Provider**. Under **Log in with** choose **Panel key** or **Password** and enter the **SSH login** (`root` by default), and for a password the **SSH password**. **Panel key** is chosen for you once the panel key logs in to some node. **Continue** may ask you to confirm your sign-in again (see "Step-up re-authentication" in [Security](../operations/security.md)), then logs in, accepting exactly the confirmed host key, and runs the checks. **Own key**, the last option, takes your own private key for this install only: see "Log in with your own key" below. With a password, **Also add the panel key to the server** stays ticked unless you untick it.
 3. **Check.** Review **System**, **Architecture**, **Kernel**, **Processors**, **Memory**, **Free disk**, **systemd**, **nftables** and **Panel connection**. A server without the `nft` command (cloud images of Debian 13 come without it) shows "No, the install adds it" under **nftables**. With a password, enter it again; with the panel key there is nothing to enter. Tick "Install the Mistgate agent and create this node" and press **Start installation**. From the second node on the window also asks **Who gets this node** (the first node goes to every group): see [Who gets a node](../guide/nodes/list.md#the-nodes-list). The server is unchanged until this point.

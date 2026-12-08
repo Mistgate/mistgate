@@ -93,6 +93,19 @@ mistgate edge deploy --host panel.example.com
 
 命令会按以下顺序执行这些步骤，并在首次失败时停止：
 
+```tour
+$ mistgate edge deploy --host panel.example.com
+(1) mistgate-edge.tar.gz · edge-manifest.json · edge-manifest.sig
+(2) CLOUDFLARE_API_TOKEN
+(4) mistgate-edge-mistgate-edge.json
+
+(5) D1 · mistgate-edge
+(6) mistgate-edge · -link · -provision · -public · -admin · -jobs
+(7) panel.example.com → mistgate-edge
+
+(8) Admin URL: https://panel.example.com/<secret path>/
+```
+
 1. 下载发布包并验证签名。
 2. 检查令牌，并查找主机所属的账户和区域。
 3. 如果已有同名 Worker 脚本或 D1 数据库，但缺少密钥文件，则拒绝继续：命令不会接管或替换无法使用自身密钥打开的内容。

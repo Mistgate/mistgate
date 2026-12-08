@@ -71,6 +71,18 @@ The first admin is the owner. The setup wizard also creates an empty group "Ever
 
 Later you sign in at the admin URL with **Sign in with passkey**, or with **another way**: login, password and code. Five wrong passwords within an hour lock that login for 15 minutes. Lost your phone or your passkey: [Security](../operations/security.md) explains `mistgate auth reset-login`.
 
+```tour
+Sign in to the panel
+
+admin · panel.example.com (3)
+[Sign in with passkey]* (1)
+[another way] (2)
+```
+
+1. **Sign in with passkey.** A fingerprint, a face, a PIN or a security key. The key stays on your device.
+2. **Another way.** Login, password and the code from the authenticator app.
+3. **If the passkey did not fit.** A passkey works only on the admin address that setup stored.
+
 *Another way*
 
 ## Manual install

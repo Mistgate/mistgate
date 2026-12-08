@@ -63,6 +63,19 @@ A group without profiles gives no access at all. More: [Users and groups](../gui
 
 ## 3. Create the user
 
+```tour
+Users [New user]* (1)
+
+Name {Alice} (2) | Group {Everyone} (2)
+Quota {100} (3) | Term {30} (3) | Devices {5} (3)
+[Create]* (4)
+```
+
+1. **New user.** Users → New user.
+2. **Name and group.** The group decides which profiles the person gets.
+3. **Limits.** Quota, term and the number of devices. The defaults work for a start.
+4. **Create.** The subscription link is copied to your clipboard at once.
+
 Open **Users → New user**:
 
 | Field | Default | Meaning |

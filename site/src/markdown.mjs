@@ -9,6 +9,7 @@ import { icon } from "./icons.mjs";
 import { inlineSvg, mermaidSvg } from "./diagrams.mjs";
 import { parseRoadmap, roadmapTokens } from "./roadmap.mjs";
 import { STAGED, stagesHtml } from "./stages.mjs";
+import { tourHtml, flowHtml } from "./tours.mjs";
 
 const LANGS = ["sh", "yaml", "json", "ini", "toml", "javascript", "typescript", "go", "sql", "diff"];
 const ALIAS = { bash: "sh", shell: "sh", shellscript: "sh", zsh: "sh", console: "sh", yml: "yaml", js: "javascript", ts: "typescript", conf: "ini", text: "text", txt: "text", plain: "text", plaintext: "text", "": "text" };
@@ -62,8 +63,10 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 // spoiler: "#### Question" and what follows it, up to the next heading            -> <details>
 // tabs: two or more "##### Name" sections in a row; each runs to the next heading, and a "---" closes the last -> a tablist
 // checklist: a bullet list where every item is "**Question**" over a nested list of "Option: **Verdict.** text" -> radios
-// Two more are fences (see the fence rule): ```domain (a field that fills the page's commands) and a ```mermaid
-// sequenceDiagram with "%% stage: Name" comment lines (stages.mjs). A QR picture is an image from images/qr/.
+// Four more are fences (see the fence rule): ```domain (a field that fills the page's commands), a ```mermaid
+// sequenceDiagram with "%% stage: Name" comment lines (stages.mjs), and ```tour and ```flow (tours.mjs): the sketch of
+// an admin screen, walked through by the list that follows it, and a wire with its variants. A QR picture is an image
+// from images/qr/.
 const SEP = /^\s*(?:(?:[:：.]|[—–](?=\s))\s*)?/;
 const solid = (inline) => inline.children.filter((c) => c.type !== "text" || c.content.trim());
 /** Where the section that a heading at `i` opens stops: the next heading or kicker, for tabs a "---" too. */
@@ -81,7 +84,7 @@ function checklist(tk, i) {
   }
   return groups.length && tk[j].type === "bullet_list_close" ? { groups, end: j } : null;
 }
-// the inline tokens of a list's items when each item is one paragraph and there are at least two; else null
+// the inline tokens of a list's items (bulleted or numbered) when each item is one paragraph and there are at least two; else null
 function plainItems(tk, i) {
   const out = [];
   let j = i + 1;
@@ -89,7 +92,7 @@ function plainItems(tk, i) {
     if (tk[j + 1].type !== "paragraph_open" || tk[j + 2].type !== "inline" || tk[j + 3].type !== "paragraph_close" || tk[j + 4].type !== "list_item_close") return null;
     out.push(tk[j + 2]);
   }
-  return tk[j].type === "bullet_list_close" && out.length >= 2 ? out : null;
+  return /_list_close$/.test(tk[j].type) && out.length >= 2 ? out : null;
 }
 const isPoint = (inline) => { const c = solid(inline), end = c.findIndex((x) => x.type === "strong_close"); return c[0].type === "strong_open" && end > 1 && end < c.length - 1; };
 const isCard = (inline) => {
@@ -156,6 +159,9 @@ export function createRenderer(lang, t, highlight) {
     if (raw === "mermaid" && STAGED.test(tok.content)) return stagesHtml(tok.content, { n: (env.widgets = (env.widgets ?? 0) + 1), warn: (m) => env.warn(m) });
     if (raw === "mermaid") return `<figure class="diagram diagram--mermaid" tabindex="0">${mermaidSvg(tok.content, t.diagram, (m) => env.warn(m))}</figure>\n`;
     // ```domain "Your panel domain: panel.example.com": a field; page.js puts what is typed wherever the page's code has that name
+    const own = () => { (env.scripts ??= new Set()).add("tours"); return (env.widgets = (env.widgets ?? 0) + 1); };
+    if (raw === "tour") return tourHtml(tok.content, { n: own() }); // one with a list under it is a walk: see mg_tours
+    if (raw === "flow") return flowHtml(tok.content, { n: own(), label: t.tabs ?? "", warn: (m) => env.warn(m) });
     if (raw === "domain") {
       const m = /^(.*?)[:：\s]\s*([^\s:：]+)$/s.exec(tok.content.trim());
       if (!m) { env.warn("a domain block is one line: a label, then the example domain"); return ""; }
@@ -410,6 +416,27 @@ export function createRenderer(lang, t, highlight) {
         return `<fieldset class="ck__q"><legend>${esc(q)}</legend><div class="ck__g">${o.map((x, j) => `<label><input type="radio" name="ck${n}-${k}"${j ? "" : " checked"}><span>${esc(x.name)}</span></label>`).join("")}</div><ul class="ck__r" aria-live="polite">${o.map((x) => `<li><span class="ck__o">${esc(x.name)}</span>${x.rest}</li>`).join("")}</ul></fieldset>`;
       };
       tk.splice(i, list.end - i + 1, Object.assign(new state.Token("html_block", "", 0), { content: `<div class="ck">${list.groups.map(group).join("")}</div>\n` }));
+    }
+  });
+
+  // a ```tour block with a list right under it (tours.mjs): the list's items become the steps of the walk, the bold
+  // words an item starts with are the step's name. After the links, like the checklist
+  md.core.ruler.push("mg_tours", (state) => {
+    const tk = state.tokens, inl = (ch) => md.renderer.renderInline(ch, md.options, state.env);
+    for (let i = tk.length - 1; i >= 0; i--) {
+      const items = tk[i].type === "fence" && tk[i].level === 0 && tk[i].info.trim() === "tour" && /^(bullet|ordered)_list_open$/.test(tk[i + 1]?.type) && plainItems(tk, i + 1);
+      if (!items) continue;
+      const steps = items.map(({ children: ch }) => {
+        const end = solid({ children: ch })[0].type === "strong_open" ? ch.findIndex((c) => c.type === "strong_close") : -1;
+        if (end < 0) return { title: "", name: "", body: inl(ch) };
+        const lead = ch.slice(ch.findIndex((c) => c.type === "strong_open") + 1, end), rest = ch.slice(end + 1);
+        if (lead.at(-1)?.type === "text") lead.at(-1).content = lead.at(-1).content.replace(/[.:：。]$/, "");
+        if (rest[0]?.type === "text") rest[0].content = rest[0].content.replace(SEP, "").replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase(lang));
+        return { title: inl(lead), name: lead.map((c) => c.content).join(""), body: inl(rest) };
+      });
+      (state.env.scripts ??= new Set()).add("tours");
+      const content = tourHtml(tk[i].content, { n: (state.env.widgets = (state.env.widgets ?? 0) + 1), tag: tk[i + 1].tag, steps });
+      tk.splice(i, 3 + 5 * items.length, Object.assign(new state.Token("html_block", "", 0), { content }));
     }
   });
 

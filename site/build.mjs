@@ -37,7 +37,7 @@ out(assets.css, css);
 out(assets.js, js);
 // a page's own assets: src/assets/<name>.js and/or <name>.css, hashed like the others and loaded only by the pages whose
 // rendering asked for them (a rule of markdown.mjs adds the name to env.scripts; layout.mjs writes the tags)
-const LAZY = ["page"];
+const LAZY = ["page", "tours"]; // tours: a stylesheet alone (the walks through the admin and the flows need no script)
 assets.lazy = {};
 for (const n of LAZY) {
   assets.lazy[n] = {};

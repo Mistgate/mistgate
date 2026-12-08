@@ -17,6 +17,19 @@ meta:
 
 A node is a server that runs the Mistgate agent, `mistgate-node`. The panel tells the agent which profiles to run, and the agent reports back its state, its traffic and what it sees on the host. The pages below walk through the **Nodes** section and a node's page tab by tab. To connect a new server, see [Add a node](../getting-started/add-node.md).
 
+```tour
+Nodes [Add node]
+[All]* (1) [With issues] (1) [Healthy] (1)
+[List]* [Map] (2) [Load] (3)
+
+de1 · Healthy
+nl1 · Healthy
+```
+
+1. **Filters.** All, With issues and Healthy, each with its count.
+2. **Map.** The same nodes on a map.
+3. **Load.** How loaded each node was, what runs out first and how many more people it can take. The browser remembers the last view.
+
 *Statuses*
 
 ## Node statuses

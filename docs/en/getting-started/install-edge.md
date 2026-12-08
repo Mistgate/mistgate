@@ -94,6 +94,19 @@ All six use the one D1 database.
 
 A run does these steps, in this order, and stops at the first failure:
 
+```tour
+$ mistgate edge deploy --host panel.example.com
+(1) mistgate-edge.tar.gz · edge-manifest.json · edge-manifest.sig
+(2) CLOUDFLARE_API_TOKEN
+(4) mistgate-edge-mistgate-edge.json
+
+(5) D1 · mistgate-edge
+(6) mistgate-edge · -link · -provision · -public · -admin · -jobs
+(7) panel.example.com → mistgate-edge
+
+(8) Admin URL: https://panel.example.com/<secret path>/
+```
+
 1. Downloads the bundle and verifies its signature.
 2. Checks the token and finds the account and the zone of the host.
 3. Refuses to go on if a Worker script or a D1 database with that name already exists while the key file is missing: it never adopts or replaces what it cannot open with its own keys.

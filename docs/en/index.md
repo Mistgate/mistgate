@@ -81,6 +81,19 @@ How the admin is reached is chosen once, at install: by default a secret path on
 
 The usual way is the automatic install over SSH: **Nodes → Add node**, the **Over SSH** way. The panel connects to the server, checks it, installs the agent and waits until it reports in. Before you confirm the host key, compare its SHA-256 fingerprint with the one your hoster's console shows. The server needs Ubuntu 22.04 or newer, or Debian 12 or newer, at least 256 MiB of memory, an SSH login as root or as a user with `sudo -n`, and a public address. When the panel cannot reach the server over SSH, or you want to run the commands yourself, [add the node by hand](getting-started/add-node.md): a one-time command run as root. The details are on [Install a node over SSH](getting-started/ssh-install.md).
 
+```tour
+Add node
+[Server]* (1) [Login] (2) [Check] (3) [Install] (4)
+
+SSH server address {203.0.113.10} | SSH port {22}
+[Check server]*
+```
+
+1. **Server.** The SSH address and port. The panel reads the server's host key; no login or password is sent yet.
+2. **Login.** Compare the key's fingerprint with your hoster's console, fill in the node and choose how to log in.
+3. **Check.** System, memory, nftables and the link to the panel. Nothing on the server changes before you start.
+4. **Install.** The job runs phase by phase. You can close the window; the install goes on in the background.
+
 *Step three*
 
 ## Profile, group, user
@@ -92,6 +105,19 @@ A person gets a working connection when four things exist: a connected node, a p
 - **User.** **Users → New user**: a name and a group. The defaults are a 100 GB quota, a monthly reset, 30 days, 5 devices and all nodes. The subscription link is copied to your clipboard at once.
 
 The details are on [First users](getting-started/first-users.md).
+
+```tour
+Users [New user]* (1)
+
+Name {Alice} (2) | Group {Everyone} (2)
+Quota {100} (3) | Term {30} (3) | Devices {5} (3)
+[Create]* (4)
+```
+
+1. **New user.** Users → New user.
+2. **Name and group.** The group decides which profiles the person gets.
+3. **Limits.** Quota, term and the number of devices. The defaults work for a start.
+4. **Create.** The subscription link is copied to your clipboard at once.
 
 *Step four*
 

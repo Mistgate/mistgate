@@ -81,6 +81,19 @@ Yönetim paneline ulaşma yolu bir kez, kurulumda seçilir: varsayılan panel ad
 
 Olağan yol SSH ile otomatik kurulumdur: **Düğümler → Düğüm ekle**, **SSH ile** yolu. Panel sunucuya kendisi bağlanır, onu denetler, ajanı kurar ve bağlanmasını bekler. Ana bilgisayar anahtarını onaylamadan önce SHA-256 parmak izini barındırma sağlayıcınızın konsolunda gösterilenle karşılaştırın. Sunucuda Ubuntu 22.04 ya da daha yenisi veya Debian 12 ya da daha yenisi, en az 256 MiB bellek, root olarak ya da `sudo -n` kullanabilen bir kullanıcıyla SSH girişi ve genel bir adres olmalıdır. Panel SSH ile bağlanamıyorsa ya da komutları kendiniz çalıştırmak istiyorsanız [düğümü elle ekleyin](getting-started/add-node.md): root olarak çalıştırılan tek kullanımlık bir komut. Ayrıntılar [SSH ile düğüm kurma](getting-started/ssh-install.md) sayfasındadır.
 
+```tour
+Düğüm ekle
+[Sunucu]* (1) [Giriş] (2) [Kontrol] (3) [Kurulum] (4)
+
+SSH sunucu adresi {203.0.113.10} | SSH portu {22}
+[Sunucuyu kontrol et]*
+```
+
+1. **Sunucu.** SSH adresi ve portu. Panel sunucunun ana makine anahtarını okur; henüz kullanıcı adı veya parola gönderilmez.
+2. **Giriş.** Anahtarın parmak izini barındırma sağlayıcınızın konsoluyla karşılaştırın, düğüm bilgilerini doldurun ve giriş yöntemini seçin.
+3. **Kontrol.** Sistem, bellek, nftables ve panelle bağlantı. Siz başlatana kadar sunucuda hiçbir şey değişmez.
+4. **Kurulum.** İş aşama aşama ilerler. Pencereyi kapatabilirsiniz; kurulum arka planda sürer.
+
 *Üçüncü adım*
 
 ## Profil, grup, kullanıcı
@@ -92,6 +105,19 @@ Bir kişinin bağlantısı dört şey olunca çalışır: bağlı bir düğüm, 
 - **Kullanıcı.** **Kullanıcılar → Yeni kullanıcı**: bir ad ve bir grup. Varsayılanlar 100 GB kota, aylık sıfırlama, 30 gün, 5 cihaz ve tüm düğümlerdir. Abonelik bağlantısı hemen panonuza kopyalanır.
 
 Ayrıntılar [İlk kullanıcılar](getting-started/first-users.md) sayfasındadır.
+
+```tour
+Kullanıcılar [Yeni kullanıcı]* (1)
+
+Ad {Alice} (2) | Grup {Herkes} (2)
+Kota {100} (3) | Süre {30} (3) | Cihazlar {5} (3)
+[Oluştur]* (4)
+```
+
+1. **Yeni kullanıcı.** Kullanıcılar → Yeni kullanıcı.
+2. **Ad ve grup.** Kişinin hangi profilleri alacağını grup belirler.
+3. **Sınırlar.** Kota, süre ve cihaz sayısı. Varsayılan değerler başlangıç için yeterlidir.
+4. **Oluştur.** Abonelik bağlantısı hemen panoya kopyalanır.
 
 *Dördüncü adım*
 

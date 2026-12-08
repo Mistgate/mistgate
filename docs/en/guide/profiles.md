@@ -21,6 +21,13 @@ A person gets a server when all of these hold: the profile is in their group, it
 
 You make a profile once and put it on as many nodes as you like. The page of a saved profile has three tabs:
 
+```tour
+Profiles · Hysteria2
+[Settings]* (1) [Servers on nodes] (2) [People] (3)
+
+Basics · Obfuscation · Advanced | What the client sees
+```
+
 - **Settings**: the fields are grouped and the critical ones are marked; on the right, **What the client sees** shows what the app will get.
 - **Servers on nodes**: every node with the port and the state of the profile on it. This is where you put the profile on new nodes.
 - **People**: who gets the profile and through which groups.
