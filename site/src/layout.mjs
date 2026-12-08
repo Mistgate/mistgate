@@ -8,8 +8,8 @@ export const T = {
     hreflang: "en", htmlLang: "en", ogLocale: "en_US", name: "English", short: "EN", docs: "Docs", home: "Home", siteTitle: "Mistgate docs",
     skip: "Skip to content", menu: "Menu", closeMenu: "Close menu", navLabel: "Documentation", crumbs: "Breadcrumb",
     search: "Search docs", searchLabel: "Search the documentation", searchEmpty: "Nothing found. Try another word.", searchClose: "Close search", searchIn: "in",
-    onPage: "On this page", prev: "Previous", next: "Next", edit: "Edit this page on GitHub", theme: "Switch theme", github: "Mistgate on GitHub", stars: "Mistgate on GitHub, {n} stars",
-    language: "Language", copy: "Copy", copied: "Copied", table: "Table", plain: "Text", diagram: "Diagram", permalink: "Link to the section", pending: "This page is not written yet", roadmap: "Roadmap phases",
+    onPage: "On this page", inShort: "In short", prev: "Previous", next: "Next", edit: "Edit this page on GitHub", theme: "Switch theme", github: "Mistgate on GitHub", stars: "Mistgate on GitHub, {n} stars",
+    language: "Language", copy: "Copy", copied: "Copied", table: "Table", plain: "Text", diagram: "Diagram", permalink: "Link to the section", pending: "This page is not written yet", roadmap: { label: "Roadmap phases", stage: "Phase {n}", goal: "Conditions", filter: "Admin section", section: "Section", all: "All", hint: "The filter by admin section keeps only its items below.", more: "{n} more", items: { one: "{n} item", other: "{n} items" }, released: "in the docs", now: "{items} in testing", next: "{items} queued", later: "{items} planned", goalCount: "{items} for 1.0" },
     license: "Released under AGPL-3.0", other: "Other",
     install: "Install", sectionsNav: "Sections", keySelect: "select", keyOpen: "open", keyClose: "close", llms: "Documentation map for AI agents",
     inAdmin: "In the admin", sections: { overview: "Overview", nodes: "Nodes", users: "Users", profiles: "Profiles", subscriptions: "Subscriptions", health: "Health", reachability: "Reachability", updates: "Updates", ai: "AI", integrations: "Integrations", settings: "Settings" },
@@ -19,8 +19,8 @@ export const T = {
     hreflang: "ru", htmlLang: "ru", ogLocale: "ru_RU", name: "Русский", short: "RU", docs: "Документация", home: "Главная", siteTitle: "Документация Mistgate",
     skip: "К содержимому", menu: "Меню", closeMenu: "Закрыть меню", navLabel: "Документация", crumbs: "Навигация по разделам",
     search: "Поиск по документации", searchLabel: "Поиск по документации", searchEmpty: "Ничего не нашлось. Попробуйте другое слово.", searchClose: "Закрыть поиск", searchIn: "в",
-    onPage: "На этой странице", prev: "Назад", next: "Дальше", edit: "Править страницу на GitHub", theme: "Сменить тему", github: "Mistgate на GitHub", stars: "Mistgate на GitHub, звёзд: {n}",
-    language: "Язык", copy: "Копировать", copied: "Скопировано", table: "Таблица", plain: "Текст", diagram: "Схема", permalink: "Ссылка на раздел", pending: "Эта страница ещё не написана", roadmap: "Этапы плана",
+    onPage: "На этой странице", inShort: "Коротко", prev: "Назад", next: "Дальше", edit: "Править страницу на GitHub", theme: "Сменить тему", github: "Mistgate на GitHub", stars: "Mistgate на GitHub, звёзд: {n}",
+    language: "Язык", copy: "Копировать", copied: "Скопировано", table: "Таблица", plain: "Текст", diagram: "Схема", permalink: "Ссылка на раздел", pending: "Эта страница ещё не написана", roadmap: { label: "Этапы плана", stage: "Этап {n}", goal: "Условия", filter: "Раздел админки", section: "Раздел", all: "Все", hint: "Фильтр по разделу админки оставляет ниже только его пункты.", more: "Ещё {n}", items: { one: "{n} пункт", few: "{n} пункта", many: "{n} пунктов", other: "{n} пункта" }, released: "описано в документации", now: "{items} проверяется", next: "{items} на очереди", later: "{items} в плане", goalCount: "{items}, условия выхода" },
     license: "Лицензия AGPL-3.0", other: "Прочее",
     install: "Установить", sectionsNav: "Разделы", keySelect: "выбрать", keyOpen: "открыть", keyClose: "закрыть", llms: "Карта документации для ИИ-агентов",
     inAdmin: "В админке", sections: { overview: "Обзор", nodes: "Ноды", users: "Пользователи", profiles: "Профили", subscriptions: "Подписки", health: "Здоровье", reachability: "Доступность", updates: "Обновления", ai: "ИИ", integrations: "Интеграции", settings: "Настройки" },
@@ -30,8 +30,8 @@ export const T = {
     hreflang: "zh-Hans", htmlLang: "zh-Hans", ogLocale: "zh_CN", name: "简体中文", short: "中文", docs: "文档", home: "首页", siteTitle: "Mistgate 文档",
     skip: "跳到正文", menu: "菜单", closeMenu: "关闭菜单", navLabel: "文档", crumbs: "面包屑导航",
     search: "搜索文档", searchLabel: "搜索文档", searchEmpty: "没有找到结果。换个词试试。", searchClose: "关闭搜索", searchIn: "位于",
-    onPage: "本页内容", prev: "上一页", next: "下一页", edit: "在 GitHub 上编辑此页", theme: "切换主题", github: "GitHub 上的 Mistgate", stars: "GitHub 上的 Mistgate，{n} 个星标",
-    language: "语言", copy: "复制", copied: "已复制", table: "表格", plain: "文本", diagram: "示意图", permalink: "链接到此小节", pending: "此页尚未撰写", roadmap: "路线图阶段",
+    onPage: "本页内容", inShort: "要点", prev: "上一页", next: "下一页", edit: "在 GitHub 上编辑此页", theme: "切换主题", github: "GitHub 上的 Mistgate", stars: "GitHub 上的 Mistgate，{n} 个星标",
+    language: "语言", copy: "复制", copied: "已复制", table: "表格", plain: "文本", diagram: "示意图", permalink: "链接到此小节", pending: "此页尚未撰写", roadmap: { label: "路线图阶段", stage: "阶段 {n}", goal: "条件", filter: "管理后台栏目", section: "栏目", all: "全部", hint: "按管理后台栏目筛选后，下方只保留该栏目的条目。", more: "还有 {n} 项", items: { other: "{n} 项" }, released: "已写入文档", now: "{items}正在验证", next: "{items}排队中", later: "{items}在计划中", goalCount: "{items}，发布条件" },
     license: "基于 AGPL-3.0 发布", other: "其他",
     install: "安装", sectionsNav: "栏目", keySelect: "选择", keyOpen: "打开", keyClose: "关闭", llms: "面向 AI 智能体的文档地图",
     inAdmin: "在管理后台", inAdminSep: "：", sections: { overview: "概览", nodes: "节点", users: "用户", profiles: "协议配置", subscriptions: "订阅", health: "运行状况", reachability: "可达性", updates: "更新", ai: "AI", integrations: "集成", settings: "设置" },
@@ -42,8 +42,8 @@ export const T = {
     hreflang: "fa", htmlLang: "fa", dir: "rtl", ogLocale: "fa_IR", name: "فارسی", short: "FA", docs: "مستندات", home: "صفحهٔ اصلی", siteTitle: "مستندات Mistgate",
     skip: "رفتن به محتوا", menu: "منو", closeMenu: "بستن منو", navLabel: "مستندات", crumbs: "مسیر صفحه",
     search: "جستجو در مستندات", searchLabel: "جستجو در مستندات", searchEmpty: "چیزی پیدا نشد. واژهٔ دیگری را امتحان کنید.", searchClose: "بستن جستجو", searchIn: "در صفحهٔ",
-    onPage: "در این صفحه", prev: "قبلی", next: "بعدی", edit: "ویرایش این صفحه در GitHub", theme: "تغییر تم", github: "Mistgate در GitHub", stars: "Mistgate در GitHub، {n} ستاره",
-    language: "زبان", copy: "کپی", copied: "کپی شد", table: "جدول", plain: "متن", diagram: "نمودار", permalink: "پیوند به این بخش", pending: "این صفحه هنوز نوشته نشده است", roadmap: "مرحله‌های نقشهٔ راه",
+    onPage: "در این صفحه", inShort: "خلاصه", prev: "قبلی", next: "بعدی", edit: "ویرایش این صفحه در GitHub", theme: "تغییر تم", github: "Mistgate در GitHub", stars: "Mistgate در GitHub، {n} ستاره",
+    language: "زبان", copy: "کپی", copied: "کپی شد", table: "جدول", plain: "متن", diagram: "نمودار", permalink: "پیوند به این بخش", pending: "این صفحه هنوز نوشته نشده است", roadmap: { label: "مرحله‌های نقشهٔ راه", stage: "مرحلهٔ {n}", goal: "شرط‌ها", filter: "بخش پنل مدیریت", section: "بخش", all: "همه", hint: "فیلتر بخش پنل مدیریت فقط موردهای همان بخش را در پایین نگه می‌دارد.", more: "{n} مورد دیگر", items: { one: "{n} مورد", other: "{n} مورد" }, released: "در مستندات آمده است", now: "{items} در حال آزمایش", next: "{items} در صف", later: "{items} در برنامه", goalCount: "{items}، شرط‌های 1.0" },
     license: "منتشرشده با مجوز AGPL-3.0", other: "سایر صفحه‌ها",
     install: "نصب", sectionsNav: "بخش‌ها", keySelect: "انتخاب", keyOpen: "باز کردن", keyClose: "بستن", llms: "نقشهٔ مستندات برای عامل‌های هوش مصنوعی", inEnglish: "این صفحه هنوز ترجمه نشده است و به انگلیسی باز می‌شود",
     callouts: { note: "نکته", tip: "توصیه", warning: "هشدار", danger: "خطر" },
@@ -55,8 +55,8 @@ export const T = {
     hreflang: "tr", htmlLang: "tr", ogLocale: "tr_TR", name: "Türkçe", short: "TR", docs: "Belgeler", home: "Ana sayfa", siteTitle: "Mistgate belgeleri",
     skip: "İçeriğe geç", menu: "Menü", closeMenu: "Menüyü kapat", navLabel: "Belgeler", crumbs: "Sayfa yolu",
     search: "Belgelerde ara", searchLabel: "Belgelerde ara", searchEmpty: "Hiçbir şey bulunamadı. Başka bir sözcük deneyin.", searchClose: "Aramayı kapat", searchIn: "Sayfa:",
-    onPage: "Bu sayfada", prev: "Önceki", next: "Sonraki", edit: "Bu sayfayı GitHub'da düzenleyin", theme: "Temayı değiştir", github: "GitHub'da Mistgate", stars: "GitHub'da Mistgate, {n} yıldız",
-    language: "Dil", copy: "Kopyala", copied: "Kopyalandı", table: "Tablo", plain: "Metin", diagram: "Şema", permalink: "Bu bölümün bağlantısı", pending: "Bu sayfa henüz yazılmadı", roadmap: "Yol haritasının aşamaları",
+    onPage: "Bu sayfada", inShort: "Kısaca", prev: "Önceki", next: "Sonraki", edit: "Bu sayfayı GitHub'da düzenleyin", theme: "Temayı değiştir", github: "GitHub'da Mistgate", stars: "GitHub'da Mistgate, {n} yıldız",
+    language: "Dil", copy: "Kopyala", copied: "Kopyalandı", table: "Tablo", plain: "Metin", diagram: "Şema", permalink: "Bu bölümün bağlantısı", pending: "Bu sayfa henüz yazılmadı", roadmap: { label: "Yol haritasının aşamaları", stage: "Aşama {n}", goal: "Koşullar", filter: "Yönetim paneli bölümü", section: "Bölüm", all: "Tümü", hint: "Yönetim paneli bölümüne göre filtre, aşağıda yalnızca o bölümün maddelerini bırakır.", more: "{n} madde daha", items: { one: "{n} madde", other: "{n} madde" }, released: "belgelerde anlatılıyor", now: "{items} sınanıyor", next: "{items} sırada", later: "{items} planda", goalCount: "{items}, 1.0 koşulları" },
     license: "AGPL-3.0 lisansıyla yayımlanır", other: "Diğer sayfalar",
     install: "Kur", sectionsNav: "Bölümler", keySelect: "seç", keyOpen: "aç", keyClose: "kapat", llms: "Yapay zekâ ajanları için belge haritası", inEnglish: "Bu sayfa henüz çevrilmedi, İngilizce açılır",
     callouts: { note: "Not", tip: "İpucu", warning: "Uyarı", danger: "Tehlike" },
@@ -64,6 +64,10 @@ export const T = {
     notFound: "Sayfa bulunamadı", notFoundText: "Böyle bir sayfa yok. Taşınmış ya da henüz yazılmamış olabilir.", toHome: "Belgelere git",
   },
 };
+
+// The status page's strings reach roadmap.mjs as this one object (markdown.mjs passes t.roadmap): it also needs the
+// language, for the plural of the counts, and the names of the admin sections, for the filter.
+for (const [lang, t] of Object.entries(T)) Object.assign(t.roadmap, { lang, sections: t.sections });
 
 /** The quiet mark after the name of a page a language has not translated yet: the link opens the English page. */
 export const enMark = (t) => `<span class="en-mark" title="${esc(t.inEnglish)}"><span aria-hidden="true">EN</span><span class="sr">${esc(t.inEnglish)}</span></span>`;
@@ -250,7 +254,7 @@ export function renderDoc(ctx) {
   // the table of contents is the page's chapters (h2); a page with fewer than two of them lists its h3 as well
   const h2 = page.headings.filter((h) => h.level === 2 && h.toc !== false);
   const all = h2.length >= 2 ? h2 : page.headings.filter((h) => h.level <= 3 && h.toc !== false);
-  const toc = all.length >= 2 ? all : [];
+  const toc = all.length >= 2 ? [...(page.kp ? [{ level: 2, title: t.inShort, id: "short" }] : []), ...all] : [];
   const crumbs = isHome ? "" : `<nav class="crumbs" aria-label="${esc(t.crumbs)}"><a href="${pageUrl(lang, "index")}">${esc(t.docs)}</a>${crumbGroup ? `<span aria-hidden="true">/</span><span>${esc(crumbGroup)}</span>` : ""}${parent ? `<span aria-hidden="true">/</span><a href="${parent.url}"${parent.en ? ' hreflang="en"' : ""}>${esc(parent.title)}</a>` : ""}<span aria-hidden="true">/</span><span aria-current="page">${esc(page.title)}</span></nav>`;
   // the chips under the lead: the section of the admin the page is about (from PAGE_SECTION), then the front matter's meta
   const chips = [...(st.inAdmin ? [[t.inAdmin, t.sections[st.section]]] : []), ...(page.meta ?? [])];

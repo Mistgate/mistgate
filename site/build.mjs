@@ -161,6 +161,7 @@ for (const lang of Object.keys(site)) {
       english: !COMPLETE[lang] && lang !== "en" ? (key) => (site.en?.pages.has(key) ? written.get(pageUrl("en", key)) : null) : null };
     page.html = render(page.body, env);
     page.answers = env.answers;
+    page.kp = env.kp; // the page opens with key points: "In short" leads its contents
     const i = seq.findIndex((s) => s.key === page.key);
     const others = LANGS.filter((l) => l !== lang && site[l]?.pages.has(page.key));
     // the language menu: every language that has docs; the same page where it exists there, else that language's home
@@ -178,7 +179,7 @@ for (const lang of Object.keys(site)) {
     out(page.url.slice(1) + "index.html", html);
     written.set(page.url, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
     page.alternates = alternates;
-    searchIdx[lang].push({ t: page.title, d: page.description, g: crumbGroup ?? "", u: page.url, h: page.key === "index" ? [] : page.headings.filter((h) => h.level <= 3).map((h) => [h.title, h.id]), k: page.key === "index" ? [] : [...page.codes].map(([c, x]) => (x.def ? [c, x.id, 1] : [c, x.id])) });
+    searchIdx[lang].push({ t: page.title, d: page.description, g: crumbGroup ?? "", u: page.url, h: page.key === "index" ? [] : page.headings.filter((h) => h.level <= 4).map((h) => [h.title, h.id]), k: page.key === "index" ? [] : [...page.codes].map(([c, x]) => (x.def ? [c, x.id, 1] : [c, x.id])) });
   }
   // the English pages its sidebar lists are found by the name the sidebar gives them, under its group
   for (const g of nav) for (const x of flat(g)) {

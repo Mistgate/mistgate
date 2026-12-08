@@ -62,11 +62,19 @@
     b.type = "button"; b.className = "copy"; b.textContent = T.copy;
     b.addEventListener("click", async () => {
       try { await navigator.clipboard.writeText($("pre", box).innerText.replace(/\n$/, "")); } catch { return; }
-      b.textContent = T.copied; b.classList.add("is-done");
-      setTimeout(() => { b.textContent = T.copy; b.classList.remove("is-done"); }, 1600);
+      b.textContent = T.copied; b.classList.add("ok"); // .ok also runs the wave through the block (blocks.css)
+      setTimeout(() => { b.textContent = T.copy; b.classList.remove("ok"); }, 1800);
     });
     $(".code__bar", box).append(b);
+    box.insertAdjacentHTML("beforeend", '<div class="wave" aria-hidden="true"><i></i></div>');
   });
+
+  // a diagram gets .in the first time it comes into view (its rings, blocks.css); with less motion asked for, never
+  const figs = $$(".diagram");
+  if (figs.length && "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); } }), { threshold: 0.25 });
+    figs.forEach((f) => seen.observe(f));
+  }
 
   // table of contents (under the page in the sidebar, and the sticky strip at 1100 px and below): highlight the section
   // being read; the strip scrolls sideways to keep it in view
