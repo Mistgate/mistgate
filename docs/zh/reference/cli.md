@@ -358,7 +358,7 @@ next: mistgate-node install   (or, in the foreground: mistgate-node run)
 
 移除 Agent 的隧道接口、隧道 nftables 表，以及 WARP 设备、路由、规则和表（如果存在）。不需要状态目录或面板。服务单元每次停止后都会运行此命令；Agent 启动时会重新创建这些内容。
 
-Agent 为 [IPv6 入口](../guide/nodes.md#ipv6-入口)保留的 IPv6 地址在停止、重启和更新后仍会保留。`--ipv6-addresses` 会一并移除它们，但只限 Agent 自己添加的地址（记录在状态目录的 `ipv6-owned.json` 中，`--state-dir`），绝不动主机自带的地址；用于手动清理服务器。
+Agent 为 [IPv6 入口](../guide/nodes/entries.md#ipv6-入口)保留的 IPv6 地址在停止、重启和更新后仍会保留。`--ipv6-addresses` 会一并移除它们，但只限 Agent 自己添加的地址（记录在状态目录的 `ipv6-owned.json` 中，`--state-dir`），绝不动主机自带的地址；用于手动清理服务器。
 
 ### mistgate-node awg prepare-kernel
 

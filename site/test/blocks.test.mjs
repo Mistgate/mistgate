@@ -24,7 +24,10 @@ function html(src, key = "guide/a") {
 
 // The pages that use the conventions on purpose. Add a page here in the change that dresses it (steps 5 and 6 of the
 // redesign); a page outside the list that starts matching one was caught by accident: reword it or tighten the rule.
-const DRESSED = new Set([]);
+const DRESSED = new Set([
+  "guide/nodes", "guide/nodes/list", "guide/nodes/page", "guide/nodes/entries", "guide/nodes/server", "guide/nodes/agent",
+  "guide/subscriptions", "guide/subscriptions/link", "guide/subscriptions/apps", "guide/subscriptions/templates",
+]);
 
 test("no page of docs/en trips a kicker, key points or cards by accident; every H4 is a spoiler", () => {
   const hits = [];

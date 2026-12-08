@@ -153,7 +153,7 @@ Hysteria2، VLESS و AmneziaWG. دو فایل اجرایی Go، به‌علاو�
 | [TrustTunnel](docs/en/guide/trusttunnel.md) | موتور خود Mistgate در عامل نود | آزمایشی. یک VPN درون HTTPS معمولی (HTTP/2 و در صورت دلخواه HTTP/3) با گواهی واقعی؛ کلیدهای <code dir="ltr">tt://</code> برای برنامه‌های رسمی TrustTunnel. |
 | [MTProto](docs/en/guide/mtproto.md) | هستهٔ MTProto خودِ Mistgate | آزمایشی. پروکسی فقط برای برنامهٔ Telegram: Fake TLS با دامنهٔ خود نود یا سایتی دیگر به‌عنوان نام، یک کلید برای هر نفر، و سایت پوششی برای بقیه. |
 
-پروتکل‌های Hysteria2 و VLESS می‌توانند روی یک نود کنار هم کار کنند، حتی روی TCP 443. هر قالب برنامه همهٔ پروفایل‌ها را پشتیبانی نمی‌کند: [چه چیزی کجا کار می‌کند](docs/en/guide/subscriptions.md#what-works-where) را ببینید.
+پروتکل‌های Hysteria2 و VLESS می‌توانند روی یک نود کنار هم کار کنند، حتی روی TCP 443. هر قالب برنامه همهٔ پروفایل‌ها را پشتیبانی نمی‌کند: [چه چیزی کجا کار می‌کند](docs/en/guide/subscriptions/link.md#what-works-where) را ببینید.
 
 هنوز پشتیبانی نمی‌شوند: VMess، Trojan، Shadowsocks، TUIC و WireGuard ساده. پروتکل‌های بیشتری در برنامه است؛ هر پروتکل تازه از راه قراردادی که در ادامه آمده به همان لینک اشتراک وصل می‌شود.
 

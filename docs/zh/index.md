@@ -57,6 +57,11 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **节点与协议配置**
 
 - [节点](guide/nodes.md)：节点页面、状态以及 Agent 在主机上的工作。
+  - [列表与批量操作](guide/nodes/list.md)：列表的列和筛选、节点分发给谁、同时对多个节点操作、「负载」视图。
+  - [节点页面](guide/nodes/page.md)：页眉和横幅，以及「概览」「协议配置」「出口」「历史」「诊断」标签页。
+  - [入口](guide/nodes/entries.md)：用户如何到达节点、端口检查、IPv6 入口。
+  - [服务器与测量](guide/nodes/server.md)：节点的字段、测量带宽和通道、退役节点。
+  - [Agent 版本与状态漂移](guide/nodes/agent.md)：过时的 Agent、Agent 能力、状态漂移、时钟。
 - [协议配置](guide/profiles.md)：协议配置是什么，以及它如何成为节点上的服务器。
 
 **协议**
@@ -75,6 +80,9 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 
 - [用户和分组](guide/users-and-groups.md)：用户、分组、设备、流量限制和有效期。
 - [订阅](guide/subscriptions.md)：每人一个链接，以及每个应用会获得哪种格式。
+  - [链接与格式](guide/subscriptions/link.md)：链接、六种格式、哪种协议配置在哪里可用、按 User-Agent 匹配的规则、链接保护。
+  - [应用会收到什么](guide/subscriptions/apps.md)：响应头、服务器名称、设备上限、应用版本、被拒绝的设备会看到什么。
+  - [模板与响应头](guide/subscriptions/templates.md)：自定义响应头、Mihomo 模板、Happ 和 INCY 的路由。
 - [客户端应用](guide/client-apps.md)：各平台使用哪些应用、每个应用会收到什么、一键添加链接、kl!ck，以及如何在管理后台和通过 MCP 设置应用。
 - [用户页面](guide/user-page.md)：用户自己的页面，包含说明、二维码和流量信息。
 - [面向用户的通知](guide/notifications.md)：面向用户的 Telegram 机器人、通知类型及其模式、由所有者批准的草稿、访问中断时的事件，以及设置。

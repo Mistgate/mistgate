@@ -38,7 +38,7 @@ The owner can choose **Edit order** on the Profiles page, move the rows, and sav
 
 ## Subscription formats of a profile
 
-Not every subscription format can carry every profile: sing-box has no XHTTP, only Mihomo has Gecko and AmneziaWG. Each card of the list, and the editor under **What the client sees** → **Subscription formats**, shows where the profile works. The table of profile kinds is on [Subscriptions](subscriptions.md#what-works-where).
+Not every subscription format can carry every profile: sing-box has no XHTTP, only Mihomo has Gecko and AmneziaWG. Each card of the list, and the editor under **What the client sees** → **Subscription formats**, shows where the profile works. The table of profile kinds is on [Subscriptions](subscriptions/link.md#what-works-where).
 
 - The line lists the formats that carry the profile: "Link list · Mihomo · Xray JSON · sing-box". A profile that works everywhere has only this line.
 - A yellow chip marks a real loss: "not in sing-box: XHTTP". Formats that lose the profile for the same reason share one chip: "not in Link list, Xray JSON, sing-box: Gecko". Hover or focus a chip for the full sentence.

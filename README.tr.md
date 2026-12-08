@@ -151,7 +151,7 @@ Henüz olmayanlar: uyarılar dışında bir Telegram botu; Cloudflare Workers s�
 | [TrustTunnel](docs/en/guide/trusttunnel.md) | Düğüm ajanının içindeki Mistgate'in kendi motoru | Deneysel. Sıradan HTTPS içinde bir VPN (HTTP/2, isteğe bağlı HTTP/3), gerçek sertifikayla; resmî TrustTunnel uygulamaları için `tt://` anahtarları. |
 | [MTProto](docs/en/guide/mtproto.md) | Mistgate'in kendi MTProto çekirdeği | Deneysel. Yalnızca Telegram uygulaması için bir proxy: ad olarak düğümün kendi alan adını ya da başka bir siteyi kullanan Fake TLS, kişi başına bir anahtar, geri kalan herkese kamuflaj sitesi. |
 
-Hysteria2 ve VLESS, TCP 443 dahil, aynı düğümü paylaşabilir. Her uygulama biçimi her profili taşımaz: [ne nerede çalışır](docs/en/guide/subscriptions.md#what-works-where).
+Hysteria2 ve VLESS, TCP 443 dahil, aynı düğümü paylaşabilir. Her uygulama biçimi her profili taşımaz: [ne nerede çalışır](docs/en/guide/subscriptions/link.md#what-works-where).
 
 Henüz desteklenmeyenler: VMess, Trojan, Shadowsocks, TUIC ve düz WireGuard. Başka protokoller de planlanıyor; her yenisi aşağıdaki sözleşme aracılığıyla aynı abonelik bağlantısına eklenir.
 

@@ -19,7 +19,7 @@ description: Mistgate 与 3x-ui、Marzban、PasarGuard、Remnawave、Hiddify Man
 ## 其他项目领先之处
 
 - **协议。** 大多数其他面板支持 VMess、Trojan、Shadowsocks、TUIC 和普通 WireGuard。Mistgate 支持 Hysteria2、VLESS（REALITY 通过 XHTTP 或带 Vision 的 TCP 传输；TLS 通过 XHTTP 或 WebSocket 传输，可直连或位于 CDN 之后）、AmneziaWG，以及实验性的 MTProto（仅供 Telegram 应用使用）和 TrustTunnel（运行在 HTTPS 之上、带官方应用的 VPN）。
-- **订阅格式。** 其他面板提供 Xray JSON、sing-box、Clash、Stash 或 Outline。Mistgate 提供 URI 列表、Mihomo YAML、Xray JSON、sing-box JSON 和 AmneziaVPN 密钥；并非每个协议配置都适用于每种格式，参见[各格式支持哪些协议配置](../guide/subscriptions.md#各格式支持哪些协议配置)。
+- **订阅格式。** 其他面板提供 Xray JSON、sing-box、Clash、Stash 或 Outline。Mistgate 提供 URI 列表、Mihomo YAML、Xray JSON、sing-box JSON 和 AmneziaVPN 密钥；并非每个协议配置都适用于每种格式，参见[各格式支持哪些协议配置](../guide/subscriptions/link.md#各格式支持哪些协议配置)。
 - **社群与成熟度。** 3x-ui 约有 47.7k 个 GitHub 星标，s-ui 约有 10.0k 个，Hiddify Manager 约有 9.3k 个。Mistgate 是处于早期发布阶段的新项目。
 - **设备限制。** 3x-ui、PasarGuard 和 Remnawave 根据 HWID 限制设备数量。Mistgate 也是如此，并且给每台设备单独的密钥、在线状态和流量，因此可以删除或拉黑一台设备而不影响其他设备。
 - **管理员角色。** PasarGuard 和 Hiddify Manager 有多个带角色的管理员；Remnawave 的文档说明它不支持多管理员。Mistgate 目前只有一个管理员；三种角色（所有者、助手、只读）用于 API 令牌，参见[安全](../operations/security.md#管理员角色)。

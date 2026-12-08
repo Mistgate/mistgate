@@ -358,7 +358,7 @@ It exits with 78 when the state directory holds no identity, and with 0 when the
 
 Removes the tunnel interfaces of the agent, its tunnel nftables table and, when present, the WARP device, routes, rules and table. It needs no state and no panel. The unit runs it after every stop; the agent creates everything again when it starts.
 
-The IPv6 addresses the agent holds for the [IPv6 entry](../guide/nodes.md#ipv6-entry) stay through a stop, a restart and an update. `--ipv6-addresses` also removes them, only those the agent added (named in `ipv6-owned.json` in the state directory, `--state-dir`), never the host's own; use it for a hand clean of the server.
+The IPv6 addresses the agent holds for the [IPv6 entry](../guide/nodes/entries.md#ipv6-entry) stay through a stop, a restart and an update. `--ipv6-addresses` also removes them, only those the agent added (named in `ipv6-owned.json` in the state directory, `--state-dir`), never the host's own; use it for a hand clean of the server.
 
 ### mistgate-node awg prepare-kernel
 

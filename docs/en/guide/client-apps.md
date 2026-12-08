@@ -38,7 +38,7 @@ The apps are not in the apps list of **Subscriptions → User page**. The person
 
 ## Which apps send a device ID
 
-The [device limit](subscriptions.md#device-limit-for-apps-on-the-link) counts an app by the device ID it sends in the `X-HWID` header. An app with an ID gets a place and keys of its own; an app without one shares a place with the other such apps. The last column is what a person sees when the panel refuses the device ([what the app shows](subscriptions.md#what-the-app-shows-when-a-device-is-refused)).
+The [device limit](subscriptions/apps.md#device-limit-for-apps-on-the-link) counts an app by the device ID it sends in the `X-HWID` header. An app with an ID gets a place and keys of its own; an app without one shares a place with the other such apps. The last column is what a person sees when the panel refuses the device ([what the app shows](subscriptions/apps.md#what-the-app-shows-when-a-device-is-refused)).
 
 | App | Sends a device ID | What it shows on a refusal |
 |:--|:--|:--|
@@ -53,7 +53,7 @@ The [device limit](subscriptions.md#device-limit-for-apps-on-the-link) counts an
 - A person on an app without an ID is not left out in the default mode: those apps share one place. In **Strict** they cannot connect, and the message sends them to Happ or kl!ck.
 - The panel reads an ID in capitals (INCY sends one) or without dashes (the alternative ID of Happ on a desktop) as the same device as its ordinary form.
 
-Xray JSON reaches an app only by a rule (**Subscriptions → Who gets what**). v2rayNG reads it, and v2rayN is documented to from version 6.40; for v2RayTun, Streisand and the like it is not confirmed. Happ is listed as able to read it too, but stays on the link list. Before you write a rule, try the app with `?format=xray-json` added to a subscription link (see [Subscriptions](subscriptions.md#who-gets-what)).
+Xray JSON reaches an app only by a rule (**Subscriptions → Who gets what**). v2rayNG reads it, and v2rayN is documented to from version 6.40; for v2RayTun, Streisand and the like it is not confirmed. Happ is listed as able to read it too, but stays on the link list. Before you write a rule, try the app with `?format=xray-json` added to a subscription link (see [Subscriptions](subscriptions/link.md#who-gets-what)).
 
 ## One-tap add links
 
@@ -99,9 +99,9 @@ The Telegram app is not in the apps list of **Subscriptions → User page**: the
 
 The official apps are SFA (Android), SFI (iOS) and SFM (macOS), from the sing-box project. Windows and Linux have no official sing-box app, so the picker has none there. Mistgate's profile needs sing-box 1.12 or newer.
 
-**What the panel needs.** Nothing: the apps send a User-Agent of the form `SFA (sing-box 1.14.3; language en_US)`, and the default rule `sing-box` serves them the sing-box JSON (see [Subscriptions](subscriptions.md#who-gets-what)). They are not on the user page of a fresh panel; add them with **Known app** → sing-box.
+**What the panel needs.** Nothing: the apps send a User-Agent of the form `SFA (sing-box 1.14.3; language en_US)`, and the default rule `sing-box` serves them the sing-box JSON (see [Subscriptions](subscriptions/link.md#who-gets-what)). They are not on the user page of a fresh panel; add them with **Known app** → sing-box.
 
-**What they get.** One switch with every server they can carry, the first one chosen, and the person's DNS preset. Hysteria2 only with a Let's Encrypt certificate and without Gecko; VLESS over TCP (RAW + Vision) or WebSocket. No AmneziaWG, no VLESS over XHTTP and no self-signed Hysteria2: [what works where](subscriptions.md#what-works-where).
+**What they get.** One switch with every server they can carry, the first one chosen, and the person's DNS preset. Hysteria2 only with a Let's Encrypt certificate and without Gecko; VLESS over TCP (RAW + Vision) or WebSocket. No AmneziaWG, no VLESS over XHTTP and no self-signed Hysteria2: [what works where](subscriptions/link.md#what-works-where).
 
 **Device ID.** SFA and SFI send no device ID. With the device limit on **Strict** they are refused and see "This app does not report a device ID".
 

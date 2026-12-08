@@ -19,7 +19,7 @@ This page compares Mistgate with the self-hosted panels people most often run fo
 ## Where the others are ahead
 
 - **Protocols.** VMess, Trojan, Shadowsocks, TUIC and plain WireGuard are in most other panels. Mistgate has Hysteria2, VLESS (REALITY over XHTTP or TCP with Vision; TLS over XHTTP or WebSocket, direct or behind a CDN), AmneziaWG and, experimental, MTProto for the Telegram app only and TrustTunnel (a VPN over HTTPS with official apps).
-- **Subscription formats.** Others serve Xray JSON, sing-box, Clash, Stash or Outline. Mistgate serves a URI list, Mihomo YAML, Xray JSON, sing-box JSON and AmneziaVPN keys; not every profile fits every format, see [what works where](../guide/subscriptions.md#what-works-where).
+- **Subscription formats.** Others serve Xray JSON, sing-box, Clash, Stash or Outline. Mistgate serves a URI list, Mihomo YAML, Xray JSON, sing-box JSON and AmneziaVPN keys; not every profile fits every format, see [what works where](../guide/subscriptions/link.md#what-works-where).
 - **Community and maturity.** 3x-ui has about 47.7k GitHub stars, s-ui about 10.0k, Hiddify Manager about 9.3k. Mistgate is a new project in early releases.
 - **Device limits.** 3x-ui, PasarGuard and Remnawave limit devices by HWID. Mistgate does too, and gives each device its own keys, online status and traffic, so one device can be removed or blocked without touching the others.
 - **Admin roles.** PasarGuard and Hiddify Manager have several admins with roles; the Remnawave documentation says it has no multi-admin support. Mistgate has one admin today; the three roles (owner, helper, read-only) apply to API tokens, see [Security](../operations/security.md#admin-roles).

@@ -57,6 +57,11 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 **Nodes and profiles**
 
 - [Nodes](guide/nodes.md): the node page, its status and what the agent does on the host.
+  - [List and bulk actions](guide/nodes/list.md): the columns and filters of the list, who gets a node, actions on several nodes at once, the Load view.
+  - [A node's page](guide/nodes/page.md): the header and banner, Overview, Profiles, Exit, History and Doctor.
+  - [Ways in](guide/nodes/entries.md): how people reach a node, the port check, the IPv6 entry.
+  - [Server and measuring](guide/nodes/server.md): the node's fields, measuring the capacity and the channel, retiring a node.
+  - [Agent version and drift](guide/nodes/agent.md): an outdated agent, capabilities, state drift, the clock.
 - [Profiles](guide/profiles.md): what a profile is and how it becomes a server on a node.
 
 **Protocols**
@@ -75,6 +80,9 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 
 - [Users and groups](guide/users-and-groups.md): users, groups, devices, traffic limits and terms.
 - [Subscriptions](guide/subscriptions.md): one link per person and which format each app gets.
+  - [The link and formats](guide/subscriptions/link.md): the link, the six formats, which profile works where, the rules by User-Agent, the protection of links.
+  - [What the apps receive](guide/subscriptions/apps.md): headers, server names, the device limit, app versions, what a refused device sees.
+  - [Templates and headers](guide/subscriptions/templates.md): your own response headers, Mihomo templates, routing for Happ and INCY.
 - [Client apps](guide/client-apps.md): which app on which platform, what each receives, one-tap add links, kl!ck, and setting the apps up in the admin and through MCP.
 - [User page](guide/user-page.md): the person's own page with instructions, a QR code and traffic.
 - [Notifications to people](guide/notifications.md): the people's Telegram bot, the kinds of notice and their modes, drafts the owner approves, incidents when access is down, and the settings.
