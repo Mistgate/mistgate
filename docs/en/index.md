@@ -63,6 +63,10 @@ Every concept is explained in the [Overview](getting-started/overview.md).
 
 On a clean Linux server (amd64 or arm64, systemd) with the domain pointing straight at it and TCP 80 and 443 free, run this as root:
 
+```domain
+Your panel domain: panel.example.com
+```
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```

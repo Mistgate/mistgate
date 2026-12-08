@@ -23,9 +23,29 @@ meta:
 
 在一台使用 systemd 的全新 amd64 或 arm64 Linux 服务器上，以 root 身份运行以下命令。域名必须直接指向服务器，TCP 80 和 443 端口必须空闲。验证签名需要支持 `ssh-keygen -Y verify` 的 `openssh-client`，或 OpenSSL 3.2 及更高版本。安装器会下载最新发布版本，根据 `SHA256SUMS` 和已签名的面板清单检查二进制文件，然后运行 setup 并安装 systemd 服务。它不会更改防火墙规则；如果 UFW 或 firewalld 已启用，安装器会显示需要添加的规则。
 
+```domain
+面板域名: panel.example.com
+```
+
+##### 私密路径前缀（默认）
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```
+
+##### 私密主机名
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-host <secret host>
+```
+
+##### 单独的监听器
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-listen 127.0.0.1:8081
+```
+
+---
 
 默认情况下，安装器会为 URL 中的主机名申请 Let’s Encrypt 证书。它会在更改前询问；非交互式运行时添加 `--yes`。使用 `--dry-run` 下载并验证发布版本，但不更改主机；使用 `--version vX.Y.Z` 安装指定版本，或使用 `--channel testing`、`--channel dev` 安装更早[发布渠道](../operations/updates/channels.md#发布渠道)的最新版本，此后面板会跟随该渠道。`--restore FILE` 配合 `--identity-file KEY` 或 `--passphrase-file FILE` 会恢复备份，而不是设置新面板：参见[备份](../operations/backups.md#在新面板上恢复)。`--admin-host`、`--admin-listen`、`--acme-domain` 和 `--data-dir` 用于选择下文介绍的 setup 和服务选项。
 

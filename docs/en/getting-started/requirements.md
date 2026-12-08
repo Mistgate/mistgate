@@ -47,6 +47,20 @@ Mistgate needs one Linux server for the panel, one or more Linux servers for the
 | Outbound | TCP to the panel (usually 443). TCP to the REALITY target of each VLESS server (usually 443): the node connects to it for every visitor who is not a client. Let's Encrypt, DNS, and Cloudflare's WARP endpoints when the node uses WARP. HTTPS to `www.speedtest.net` and the nearest Ookla speed servers (port 8080), or, as fallbacks, `speed.cloudflare.com`, `proof.ovh.net` and `cachefly.net`, only while the owner measures the node's network capacity, and once for a new node: see [Nodes](../guide/nodes.md). |
 | No management port | The agent dials the panel. Nothing on the node has to accept connections from the panel. |
 
+**Will your server do?** Pick what you have:
+
+- **System**
+  - Ubuntu 22.04+: **The system fits.** Ubuntu 22.04 and newer usually have the `nft` command already.
+  - Debian 12: **The system fits.** Debian 12 usually has the `nft` command already.
+  - Debian 13: **It fits, but check nft.** Cloud images of Debian 13 come without the `nft` command. The SSH install adds the package itself; for a manual install run `apt-get install -y nftables`.
+  - Another: **Not supported.** It takes Ubuntu 22.04 or newer, or Debian 12 or newer, with systemd, on amd64 or arm64.
+- **Server type**
+  - An ordinary VPS: **No container limits.** The agent sets its sysctl values. The AmneziaWG kernel module can be built on request when Secure Boot is off.
+  - OpenVZ or LXC: **Enable TUN in the hoster's control panel.** The userspace AmneziaWG backend and WARP need it. The agent cannot set its sysctl values, and the AmneziaWG kernel module cannot be installed there.
+- **Address**
+  - A domain: **Hysteria2 can get a Let's Encrypt certificate.** It needs an A record that points at the node.
+  - An IP only: **Hysteria2 runs with a self-signed (pinned) certificate.** Let's Encrypt does not work without a domain. AmneziaWG needs no certificate.
+
 ![The ports of a node: inbound UDP for Hysteria2, its hop range and AmneziaWG, TCP 443 for the HTTPS site, TCP 80 for Let's Encrypt and rate-limited SSH; outbound the agent's connection to the panel, Let's Encrypt and DNS, WARP and the speed test; no management port](../diagrams/node-ports.svg)
 
 Good to know:

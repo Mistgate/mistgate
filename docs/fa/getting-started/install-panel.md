@@ -23,9 +23,29 @@ meta:
 
 برای یک سرور Linux تازه روی amd64 یا arm64 با systemd، این را با root اجرا کنید. دامنه باید مستقیم به سرور اشاره کند و پورت‌های TCP 80 و 443 باید آزاد باشند. راستی‌آزمایی امضا یا `openssh-client` با پشتیبانی از `ssh-keygen -Y verify` لازم دارد یا OpenSSL نسخهٔ 3.2 یا جدیدتر. نصب‌کننده آخرین ریلیز را دانلود می‌کند، فایل اجرایی را با `SHA256SUMS` و مانیفست امضاشدهٔ پنل می‌سنجد، سپس setup را اجرا می‌کند و سرویس systemd را نصب می‌کند. قانون‌های فایروال را تغییر نمی‌دهد؛ اگر UFW یا firewalld فعال باشد قانون‌هایی را که باید اضافه کنید چاپ می‌کند.
 
+```domain
+دامنهٔ پنل شما: panel.example.com
+```
+
+##### پیشوند مسیر مخفی (پیش‌فرض)
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```
+
+##### میزبان مخفی
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-host <secret host>
+```
+
+##### listener جداگانه
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-listen 127.0.0.1:8081
+```
+
+---
 
 نصب‌کننده به‌طور پیش‌فرض برای میزبانِ آن URL از Let's Encrypt گواهی می‌گیرد. پیش از هر تغییر می‌پرسد؛ برای اجرای بدون پرسش `--yes` را اضافه کنید. با `--dry-run` ریلیز را بدون تغییر میزبان دانلود و راستی‌آزمایی می‌کند، و با `--version vX.Y.Z` یک ریلیز مشخص نصب می‌شود. `--admin-host`، `--admin-listen`، `--acme-domain` و `--data-dir` گزینه‌های setup و سرویس را که در ادامه آمده‌اند انتخاب می‌کنند.
 

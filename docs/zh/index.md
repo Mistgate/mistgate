@@ -63,6 +63,10 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 
 在干净的 Linux 服务器上（amd64 或 arm64，带 systemd），域名直接指向服务器，TCP 80 和 443 空闲，以 root 运行：
 
+```domain
+面板域名: panel.example.com
+```
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```

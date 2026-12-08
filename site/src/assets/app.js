@@ -70,10 +70,17 @@
   });
 
   // a diagram gets .in the first time it comes into view (its rings, blocks.css); with less motion asked for, never
-  const figs = $$(".diagram");
-  if (figs.length && "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const figs = $$(".diagram"), still = !("IntersectionObserver" in window) || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (figs.length && !still) {
     const seen = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); } }), { threshold: 0.25 });
     figs.forEach((f) => seen.observe(f));
+  }
+
+  // the blocks of an article appear as they scroll in (.rv, widgets.css). Only what is below the screen when this
+  // runs is hidden, so nothing the reader sees disappears, and without this script nothing is hidden at all
+  if (!still) {
+    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("seen"); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+    $$(".prose > *").forEach((el) => { if (el.getBoundingClientRect().top > innerHeight) { el.classList.add("rv"); io.observe(el); } });
   }
 
   // table of contents (under the page in the sidebar, and the sticky strip at 1100 px and below): highlight the section

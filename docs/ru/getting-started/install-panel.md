@@ -23,9 +23,29 @@ meta:
 
 Для чистого Linux-сервера amd64 или arm64 с systemd выполните команду от root. Домен должен указывать прямо на сервер, TCP-порты 80 и 443 должны быть свободны. Для проверки подписи нужен `openssh-client` с поддержкой `ssh-keygen -Y verify` либо OpenSSL версии 3.2 или новее. Установщик скачивает последний релиз, сверяет бинарник с SHA256SUMS и подписанным манифестом панели, запускает настройку и устанавливает службу systemd. Правила firewall он не меняет: если активен UFW или firewalld, он напечатает команды, которые нужно выполнить.
 
+```domain
+Ваш домен панели: panel.example.com
+```
+
+##### Секретный путь (по умолчанию)
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```
+
+##### Секретный хост
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-host <секретный хост>
+```
+
+##### Отдельный порт
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-listen 127.0.0.1:8081
+```
+
+---
 
 По умолчанию установщик запрашивает сертификат Let's Encrypt для домена из URL. Перед изменениями он спрашивает подтверждение; для запуска без вопросов добавьте --yes. С --dry-run установщик скачает и проверит релиз, но не изменит сервер. Флаг --version vX.Y.Z задаёт конкретный релиз, а `--channel testing` или `--channel dev` ставит новейший релиз более раннего [канала обновлений](../operations/updates/channels.md#каналы-обновлений), которому панель потом и следует. `--restore FILE` вместе с `--identity-file KEY` или `--passphrase-file FILE` восстанавливает бэкап вместо настройки новой панели: см. [Бэкапы](../operations/backups.md#восстановите-новую-панель). Параметры --admin-host, --admin-listen, --acme-domain и --data-dir задают режимы настройки и службы, описанные ниже.
 

@@ -63,6 +63,10 @@ Kavramların tamamı [Genel bakış](getting-started/overview.md) sayfasında an
 
 Alan adı doğrudan sunucuyu gösteren ve TCP 80 ile 443 boş olan temiz bir Linux sunucusunda (amd64 ya da arm64, systemd) root olarak çalıştırın:
 
+```domain
+Panel alan adınız: panel.example.com
+```
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```

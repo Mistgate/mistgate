@@ -28,13 +28,24 @@ rmSync(DIST, { recursive: true, force: true });
 mkdirSync(DIST, { recursive: true });
 
 // ---- static assets ----
-// one stylesheet: the shell and the tokens, the blocks of an article, the status page
-const css = ["style", "blocks", "status"].map((n) => readFileSync(join(SRC, "assets", `${n}.css`), "utf8")).join("\n");
+// one stylesheet: the shell and the tokens, the blocks of an article, the status page, the widgets
+const css = ["style", "blocks", "status", "widgets"].map((n) => readFileSync(join(SRC, "assets", `${n}.css`), "utf8")).join("\n");
 const find = readFileSync(join(SRC, "assets", "find.js"), "utf8").replace(/^\/\/.*\n/gm, "").trimEnd(); // the matcher, without its comments
 const js = readFileSync(join(SRC, "assets", "app.js"), "utf8").replace("/*@find*/", () => find).replace("/*@formatStars*/", () => `const formatStars = ${formatStars};`);
 const assets = { css: hashed("style", "css", css), js: hashed("app", "js", js) };
 out(assets.css, css);
 out(assets.js, js);
+// a page's own assets: src/assets/<name>.js and/or <name>.css, hashed like the others and loaded only by the pages whose
+// rendering asked for them (a rule of markdown.mjs adds the name to env.scripts; layout.mjs writes the tags)
+const LAZY = ["page"];
+assets.lazy = {};
+for (const n of LAZY) {
+  assets.lazy[n] = {};
+  for (const ext of ["js", "css"]) {
+    const p = join(SRC, "assets", `${n}.${ext}`);
+    if (existsSync(p)) { const data = readFileSync(p, "utf8"); out((assets.lazy[n][ext] = hashed(n, ext, data)), data); }
+  }
+}
 for (const f of readdirSync(join(BRAND, "fonts"))) if (/\.(woff2|txt)$/.test(f)) { mkdirSync(join(DIST, "fonts"), { recursive: true }); copyFileSync(join(BRAND, "fonts", f), join(DIST, "fonts", f)); }
 // the product videos (docs/images/video): the MP4s and their posters, played by the docs pages
 const VIDEOS = join(ROOT, "..", "docs", "images", "video");
@@ -43,6 +54,9 @@ out("install.sh", readFileSync(INSTALLER));
 // the loops of the admin (docs/images/readme): shown on the docs pages in the reader's theme
 const CLIPS = join(ROOT, "..", "docs", "images", "readme");
 for (const f of readdirSync(CLIPS)) if (/^[a-z0-9-]+-(dark|light)-[a-z]+\.webp$/.test(f)) { mkdirSync(join(DIST, "img", "readme"), { recursive: true }); copyFileSync(join(CLIPS, f), join(DIST, "img", "readme", f)); }
+// the QR pictures (docs/images/qr), the same file for every language
+const QRS = join(ROOT, "..", "docs", "images", "qr");
+for (const f of readdirSync(QRS)) if (/^[a-z0-9-]+\.svg$/.test(f)) { mkdirSync(join(DIST, "img", "qr"), { recursive: true }); copyFileSync(join(QRS, f), join(DIST, "img", "qr", f)); }
 const badge = readFileSync(join(BRAND, "assets", "mistgate-badge.svg"));
 out("mistgate-badge.svg", badge);
 out("favicon.svg", badge);
@@ -160,6 +174,7 @@ for (const lang of Object.keys(site)) {
       // English is written first: the ids of an English page this language links to but has not translated
       english: !COMPLETE[lang] && lang !== "en" ? (key) => (site.en?.pages.has(key) ? written.get(pageUrl("en", key)) : null) : null };
     page.html = render(page.body, env);
+    page.scripts = [...(env.scripts ?? [])].filter((n) => assets.lazy[n] || w(`no page asset "${n}" (build.mjs LAZY)`));
     page.answers = env.answers;
     page.kp = env.kp; // the page opens with key points: "In short" leads its contents
     const i = seq.findIndex((s) => s.key === page.key);

@@ -66,6 +66,8 @@ Profili olmayan bir grup hiç erişim vermez. Daha fazlası: [Kullanıcılar ve 
 
 Kullanıcının sayfasında bir **Abonelik bağlantısı** düğmesi vardır. Bağlantıyı ve QR kodunu **Bağlantıyı kopyala**, **Göndermek için kopyala**, **Paylaş**, **Sayfayı aç** ve **Yeni bağlantı** düğmeleriyle birlikte gösterir. Bağlantıyı özel bir mesajla gönderin: basit talimatlı bir sayfa açar.
 
+![Örnek: https://sub.example.com/s/alice-7f3k9q bağlantısının QR kodu. Aynı bağlantıya götürür; sayfayı başka bir cihazda açmak için kullanışlıdır](../../images/qr/subscription-link.svg)
+
 Kişinin yaptığı:
 
 1. Bağlantıyı bağlanmak istediği telefonda ya da bilgisayarda bir tarayıcıda açar. Sayfası o platform için talimatları, kurulacak uygulamaları, aboneliği uygulamaya ekleyen bir düğmeyi, başka bir cihaz için QR kodunu, trafiğini ve süresini gösterir. Ağ bant genişliğini düğümün **Sunucu** sekmesinde belirlediğiniz sunucular için sayfa ayrıca her sunucunun kanalının ne kadar meşgul olduğunu (Düşük, Orta, Yüksek) gösterir.

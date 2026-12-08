@@ -146,13 +146,15 @@ In the admin open **AI → MCP and tokens → New token**. Give it a name you wi
 
 **AI → MCP and tokens** shows the address and a ready snippet for each client, with your admin URL filled in. The address is the admin URL plus `mcp`.
 
-Claude Code (Streamable HTTP; the token ends up in Claude Code's configuration file):
+##### Claude Code
+
+Streamable HTTP; the token ends up in Claude Code's configuration file:
 
 ```sh
 claude mcp add --transport http mistgate https://panel.example.com/<prefix>/mcp --header "Authorization: Bearer <token>"
 ```
 
-Any client that speaks Streamable HTTP:
+##### Any client that speaks Streamable HTTP
 
 ```json
 {
@@ -168,6 +170,8 @@ Any client that speaks Streamable HTTP:
 }
 ```
 
+##### Claude Desktop
+
 Clients that can only start a command, such as Claude Desktop, use the stdio proxy `mistgate mcp` on your computer. The release binaries are for Linux; on macOS or Windows build it with Go from a clone of the repository: `go build -o mistgate ./cmd/mistgate`. Save the token as the first line of a file only you can read, then add to Claude Desktop (**Settings → Developer → Edit Config**):
 
 ```json
@@ -181,6 +185,8 @@ Clients that can only start a command, such as Claude Desktop, use the stdio pro
 }
 ```
 
+##### Codex CLI
+
 Codex CLI takes the same proxy in `~/.codex/config.toml`:
 
 ```toml ~/.codex/config.toml
@@ -188,6 +194,8 @@ Codex CLI takes the same proxy in `~/.codex/config.toml`:
 command = "/path/to/mistgate"
 args = ["mcp", "--url", "https://panel.example.com/<prefix>/", "--token-file", "/path/to/token"]
 ```
+
+---
 
 The proxy reads the token only from the file, never prints it, refuses plain `http` except for localhost, and stops when the panel refuses the token.
 

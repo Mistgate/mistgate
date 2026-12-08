@@ -46,12 +46,16 @@ sequenceDiagram
   participant Y as You
   participant P as Panel
   participant S as Server de1
+  %% stage: 服务器
   Y->>P: server address
   P->>S: read the SSH host key
   P-->>Y: fingerprint to compare
+  %% stage: 登录
   Y->>P: confirm, node details, login
+  %% stage: 检查
   P->>S: log in with that key only, run checks
   P-->>Y: system, memory, link to the panel
+  %% stage: 安装
   Y->>P: Start installation
   P->>S: open ports in an active firewall
   P->>S: send the signed agent

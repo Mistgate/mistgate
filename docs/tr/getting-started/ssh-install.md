@@ -46,12 +46,16 @@ sequenceDiagram
   participant Y as Siz
   participant P as Panel
   participant S as Sunucu de1
+  %% stage: Sunucu
   Y->>P: sunucu adresi
   P->>S: SSH ana bilgisayar anahtarını oku
   P-->>Y: karşılaştırılacak parmak izi
+  %% stage: Giriş
   Y->>P: onay, düğüm bilgileri, giriş
+  %% stage: Kontrol
   P->>S: yalnızca o anahtarla giriş yap, kontrolleri çalıştır
   P-->>Y: sistem, bellek, panele bağlantı
+  %% stage: Kurulum
   Y->>P: Kurulumu başlat
   P->>S: etkin güvenlik duvarında portları aç
   P->>S: imzalı ajanı gönder

@@ -85,6 +85,8 @@ Press **Create**. The panel says "Alice created · link copied": the subscriptio
 
 The user's page has a **Subscription link** button. It shows the link and its QR code, with **Copy the link**, **Copy to send**, **Share**, **Open the page** and **New link**. Send the link in a private message: it opens a page with simple instructions.
 
+![An example: the QR code of the link https://sub.example.com/s/alice-7f3k9q. It leads to the same link: handy for opening the page on another device](../../images/qr/subscription-link.svg)
+
 What the person does:
 
 1. Opens the link in a browser on the phone or computer they want to connect. Their page shows instructions for that platform, the apps to install, a button that adds the subscription to the app, a QR code for another device, and their traffic and term. For servers whose network capacity you set on the node's **Server** tab, the page also shows how busy each server's channel is (Low, Medium, High).

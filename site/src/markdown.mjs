@@ -8,6 +8,7 @@ import { pageUrl } from "./urls.mjs";
 import { icon } from "./icons.mjs";
 import { inlineSvg, mermaidSvg } from "./diagrams.mjs";
 import { parseRoadmap, roadmapTokens } from "./roadmap.mjs";
+import { STAGED, stagesHtml } from "./stages.mjs";
 
 const LANGS = ["sh", "yaml", "json", "ini", "toml", "javascript", "typescript", "go", "sql", "diff"];
 const ALIAS = { bash: "sh", shell: "sh", shellscript: "sh", zsh: "sh", console: "sh", yml: "yaml", js: "javascript", ts: "typescript", conf: "ini", text: "text", txt: "text", plain: "text", plaintext: "text", "": "text" };
@@ -16,6 +17,8 @@ const ALIAS = { bash: "sh", shell: "sh", shellscript: "sh", zsh: "sh", console: 
 const VIDEO_POSTER = /images\/video\/([a-z]+)-poster-([a-z]+)\.webp$/;
 // a loop of the admin (docs/images/readme/<name>-dark-en.webp, and its -light- twin): shown in the theme the reader has
 const CLIP = /images\/readme\/([a-z0-9]+(?:-[a-z0-9]+)*)-dark-([a-z]+)\.webp$/;
+// a QR code drawn once (docs/images/qr/<name>.svg): a small picture on its light tile, the alt text is its caption
+const QR = /images\/qr\/([a-z0-9]+(?:-[a-z0-9]+)*)\.svg$/;
 
 export async function createHl() {
   const hl = await createHighlighter({ themes: ["github-light", "github-dark"], langs: LANGS });
@@ -57,8 +60,27 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 // key points: the first bullet list before the first H2, every item "**Name** text"   -> cards, "In short" in the contents
 // cards: a bullet list where every item is "[Page](x.md): text" (or "：", "—") and has no other link -> next / hub cards
 // spoiler: "#### Question" and what follows it, up to the next heading            -> <details>
+// tabs: two or more "##### Name" sections in a row; each runs to the next heading, and a "---" closes the last -> a tablist
+// checklist: a bullet list where every item is "**Question**" over a nested list of "Option: **Verdict.** text" -> radios
+// Two more are fences (see the fence rule): ```domain (a field that fills the page's commands) and a ```mermaid
+// sequenceDiagram with "%% stage: Name" comment lines (stages.mjs). A QR picture is an image from images/qr/.
 const SEP = /^\s*(?:(?:[:：.]|[—–](?=\s))\s*)?/;
 const solid = (inline) => inline.children.filter((c) => c.type !== "text" || c.content.trim());
+/** Where the section that a heading at `i` opens stops: the next heading or kicker, for tabs a "---" too. */
+const sectionEnd = (tk, i, kickers, hr) => { const j = tk.findIndex((t, n) => n > i + 2 && t.level === 0 && (t.type === "heading_open" || kickers.includes(n) || (hr && t.type === "hr"))); return j < 0 ? tk.length : j; };
+/** The checklist that the bullet list at `i` spells, or null: {groups: [{q, opts: inline[]}], end: index of its closing token}. */
+function checklist(tk, i) {
+  const groups = [];
+  let j = i + 1;
+  while (tk[j].type === "list_item_open") {
+    const c = tk[j + 2]?.type === "inline" ? solid(tk[j + 2]) : [], opts = tk[j + 4]?.type === "bullet_list_open" && plainItems(tk, j + 4);
+    if (c.length !== 3 || c[0].type !== "strong_open" || c[2].type !== "strong_close" || !opts) return null;
+    if (!opts.every((o) => { const x = solid(o); return x[0].type === "text" && /^[^:：]+[:：]\s*$/.test(x[0].content) && x[1]?.type === "strong_open"; })) return null;
+    groups.push({ q: c[1].content, opts });
+    j += 4 + 5 * opts.length + 3; // the nested list, its closing token and the item's
+  }
+  return groups.length && tk[j].type === "bullet_list_close" ? { groups, end: j } : null;
+}
 // the inline tokens of a list's items when each item is one paragraph and there are at least two; else null
 function plainItems(tk, i) {
   const out = [];
@@ -77,9 +99,10 @@ const isCard = (inline) => {
 };
 /** Where the conventions above stand in a parsed page: the indices of the opening tokens. Top level only (not inside a
  *  callout or a list). The renderer applies them; the tests count them (a translation has none or as many as English).
- *  @returns {{kickers: number[], kp: number, cards: number[], spoilers: number[]}} kp is -1 when there is none */
+ *  @returns {{kickers: number[], kp: number, cards: number[], spoilers: number[], tabs: number[][], checks: number[]}} kp is
+ *  -1 when there is none; tabs holds, per group, the indices of its h5 */
 export function findBlocks(tk, { cards = true } = {}) {
-  const out = { kickers: [], kp: -1, cards: [], spoilers: [] };
+  const out = { kickers: [], kp: -1, cards: [], spoilers: [], tabs: [], checks: [] };
   const h2 = tk.findIndex((t) => t.type === "heading_open" && t.tag === "h2");
   let lists = 0;
   tk.forEach((t, i) => {
@@ -92,8 +115,18 @@ export function findBlocks(tk, { cards = true } = {}) {
       const items = plainItems(tk, i);
       if (!lists++ && (h2 < 0 || i < h2) && items?.every(isPoint)) out.kp = i;
       else if (cards && items?.every(isCard)) out.cards.push(i);
+      else if (checklist(tk, i)) out.checks.push(i);
     }
   });
+  // h5 sections that touch are one group of tabs; an h5 on its own stays a heading
+  let run = [];
+  const close = () => { if (run.length > 1) out.tabs.push(run); run = []; };
+  tk.forEach((t, i) => {
+    if (t.level !== 0 || t.type !== "heading_open" || t.tag !== "h5") return;
+    if (run.length && sectionEnd(tk, run.at(-1), out.kickers, true) !== i) close();
+    run.push(i);
+  });
+  close();
   return out;
 }
 
@@ -103,7 +136,7 @@ export function createRenderer(lang, t, highlight) {
   const md = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
   md.use(anchor, {
-    level: 2,
+    level: [2, 3, 4], // an h5 names a tab (findBlocks): no address, so "##### VLESS" never takes the id of a chapter "## VLESS"
     slugify,
     permalink: anchor.permalink.linkInsideHeader({ placement: "after", symbol: "#", class: "anchor", ariaHidden: false, assistiveText: (title) => `${t.permalink}: ${title}`, visuallyHiddenClass: "sr", space: false }),
     callback: (token, info) => { (md.__env ?? { headings: [] }).headings.push({ level: Number(token.tag.slice(1)), title: info.title, id: info.slug, toc: token.meta?.toc !== false }); },
@@ -120,7 +153,16 @@ export function createRenderer(lang, t, highlight) {
   md.renderer.rules.fence = (tokens, idx, _o, env) => {
     const tok = tokens[idx];
     const [raw = "", ...name] = tok.info.trim().split(/\s+/);
+    if (raw === "mermaid" && STAGED.test(tok.content)) return stagesHtml(tok.content, { n: (env.widgets = (env.widgets ?? 0) + 1), warn: (m) => env.warn(m) });
     if (raw === "mermaid") return `<figure class="diagram diagram--mermaid" tabindex="0">${mermaidSvg(tok.content, t.diagram, (m) => env.warn(m))}</figure>\n`;
+    // ```domain "Your panel domain: panel.example.com": a field; page.js puts what is typed wherever the page's code has that name
+    if (raw === "domain") {
+      const m = /^(.*?)[:：\s]\s*([^\s:：]+)$/s.exec(tok.content.trim());
+      if (!m) { env.warn("a domain block is one line: a label, then the example domain"); return ""; }
+      const id = `dom${(env.widgets = (env.widgets ?? 0) + 1)}`;
+      (env.scripts ??= new Set()).add("page");
+      return `<p class="domf"><label for="${id}">${esc(m[1].trim())}</label><span class="domf__in"><span aria-hidden="true">https://</span><input id="${id}" type="text" data-domain value="${esc(m[2])}" placeholder="${esc(m[2])}" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr"></span></p>\n`;
+    }
     const { html, lang } = highlight(tok.content, raw, (m) => env.warn(m));
     const label = name.length ? name.join(" ") : CODE_NAME[lang] ?? t.plain;
     const ico = lang === "sh" ? "terminal" : lang === "text" ? "text" : "code";
@@ -135,6 +177,11 @@ export function createRenderer(lang, t, highlight) {
   const image = md.renderer.rules.image;
   md.renderer.rules.image = (tokens, idx, o, env, self) => {
     const tok = tokens[idx], src = tok.attrGet("src") ?? "";
+    const qr = QR.exec(src);
+    if (qr) {
+      const alt = self.renderInlineAsText(tok.children, o, env);
+      return `<figure class="qr"><img src="/img/qr/${qr[1]}.svg" alt="${esc(alt)}" width="132" height="132" loading="lazy">${alt ? `<figcaption aria-hidden="true">${esc(alt)}</figcaption>` : ""}</figure>`;
+    }
     const clip = CLIP.exec(src);
     if (clip) {
       const alt = self.renderInlineAsText(tok.children, o, env);
@@ -198,15 +245,30 @@ export function createRenderer(lang, t, highlight) {
     // a spoiler runs to the next heading; spoilers that follow one another share a card. From the end: the splices move
     // only what is after them
     // (the kicker of the next H2 is not part of the spoiler above it)
-    const ends = found.spoilers.map((i) => { const j = tk.findIndex((t, n) => n > i + 2 && t.level === 0 && (t.type === "heading_open" || found.kickers.includes(n))); return j < 0 ? tk.length : j; });
-    for (let n = found.spoilers.length - 1; n >= 0; n--) {
+    const anchorAt = (ch) => ch.findIndex((c) => c.type === "link_open" && c.attrGet("class") === "anchor");
+    const ends = found.spoilers.map((i) => sectionEnd(tk, i, found.kickers));
+    const spoiler = (n) => {
       const i = found.spoilers[n], end = ends[n], ch = tk[i + 1].children;
-      const link = ch.findIndex((c) => c.type === "link_open" && c.attrGet("class") === "anchor");
+      const link = anchorAt(ch);
       if (link >= 0) ch.length = link; // no link inside <summary>: the row itself is the control (the id stays on the h4)
       tk.splice(end, 0, html(`</div></details>${found.spoilers[n + 1] === end ? "" : "</div>"}\n`));
       tk.splice(i + 3, 0, html(`${icon("chevronDown", 18, "dx-chv")}</summary><div class="dx-da">\n`));
       tk.splice(i, 0, html(`${ends[n - 1] === i ? "" : '<div class="dx-ds">'}<details class="dx-d"><summary>`));
-    }
+    };
+    // tabs: the buttons are written here and shown only with JS (page.js runs them); without it the sections stand one
+    // under another, each under its own h5. The first one is open, so the page does not move when the script arrives
+    const tabs = (group, last) => {
+      if (tk[last]?.type === "hr") tk.splice(last, 1); // the "---" only closed the last tab
+      const g = (state.env.widgets = (state.env.widgets ?? 0) + 1), title = (i) => tk[i + 1].children.map((c) => c.content).join("").trim();
+      const list = `<div class="tabs__list" role="tablist" aria-label="${esc(t.tabs ?? "")}">${group.map((i, n) => `<button type="button" role="tab" id="tab${g}-${n}" aria-controls="tabp${g}-${n}" aria-selected="${n === 0}"${n ? ' tabindex="-1"' : ""}>${esc(title(i))}</button>`).join("")}</div>`;
+      for (let n = group.length - 1; n >= 0; n--) {
+        tk.splice(group[n + 1] ?? last, 0, html(`</div>${n === group.length - 1 ? "</div>" : ""}\n`));
+        tk.splice(group[n], 0, html(`${n ? "" : `<div class="tabs">${list}`}<div class="tabs__p${n ? "" : " on"}" role="tabpanel" id="tabp${g}-${n}" aria-labelledby="tab${g}-${n}">\n`));
+      }
+      (state.env.scripts ??= new Set()).add("page");
+    };
+    // from the end: a splice moves only what is after it (a spoiler and a group of tabs never overlap: both stop at a heading)
+    [...found.spoilers.map((i, n) => [i, () => spoiler(n)]), ...found.tabs.map((g) => { const last = sectionEnd(tk, g.at(-1), found.kickers, true); return [g[0], () => tabs(g, last)]; })].sort((a, b) => b[0] - a[0]).forEach(([, run]) => run());
   });
 
   // blockquotes starting with a bold Note/Warning (en) or Важно/Внимание (ru) become callouts
@@ -332,6 +394,22 @@ export function createRenderer(lang, t, highlight) {
           tok.attrJoin("class", "planned");
         }
       });
+    }
+  });
+
+  // a checklist (findBlocks): per question a row of radios and the verdict of the one that is chosen, with no script
+  // (widgets.css picks the verdict with :has()). Last of all the rules, so its text has its links and marks already
+  md.core.ruler.push("mg_checks", (state) => {
+    const tk = state.tokens, inl = (ch) => md.renderer.renderInline(ch, md.options, state.env);
+    for (let i = tk.length - 1; i >= 0; i--) {
+      const list = tk[i].level === 0 && tk[i].type === "bullet_list_open" && checklist(tk, i);
+      if (!list) continue;
+      const n = (state.env.widgets = (state.env.widgets ?? 0) + 1);
+      const group = ({ q, opts }, k) => {
+        const o = opts.map((x) => { const lead = solid(x)[0]; return { name: lead.content.replace(/[:：]\s*$/, "").trim(), rest: inl(x.children.slice(x.children.indexOf(lead) + 1)) }; });
+        return `<fieldset class="ck__q"><legend>${esc(q)}</legend><div class="ck__g">${o.map((x, j) => `<label><input type="radio" name="ck${n}-${k}"${j ? "" : " checked"}><span>${esc(x.name)}</span></label>`).join("")}</div><ul class="ck__r" aria-live="polite">${o.map((x) => `<li><span class="ck__o">${esc(x.name)}</span>${x.rest}</li>`).join("")}</ul></fieldset>`;
+      };
+      tk.splice(i, list.end - i + 1, Object.assign(new state.Token("html_block", "", 0), { content: `<div class="ck">${list.groups.map(group).join("")}</div>\n` }));
     }
   });
 

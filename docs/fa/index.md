@@ -63,6 +63,10 @@ Mistgate پنلی خودمیزبان برای مجموعهٔ سرورهای VPN 
 
 روی یک سرور Linux تمیز (amd64 یا arm64، با systemd)، وقتی دامنه مستقیم به سرور اشاره می‌کند و TCP 80 و 443 آزادند، با root اجرا کنید:
 
+```domain
+دامنهٔ پنل شما: panel.example.com
+```
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```

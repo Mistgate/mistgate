@@ -63,6 +63,10 @@ Mistgate — панель для собственного VPN-флота: оди
 
 На чистом Linux-сервере (amd64 или arm64, systemd), когда домен указывает прямо на сервер, а TCP 80 и 443 свободны, выполните от root:
 
+```domain
+Ваш домен панели: panel.example.com
+```
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```
