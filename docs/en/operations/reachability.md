@@ -21,6 +21,21 @@ meta:
 
 **Reachability** is a section of its own in the menu, right after **Health** (on a phone, under **More**).
 
+```tour
+Reachability
+[Nodes]* [Events] (3) [Sources] (4)
+
+(1) 3 reachable · 1 TCP blocked · 0 unreachable · 0 listed · 0 no data
+
+(2) de1 · reachable · ▮▮▮▮▮▮▮
+nl1 · TCP blocked · ▮▮▮▯▯▮▮
+```
+
+1. **Summary.** How many nodes are reachable, TCP blocked, unreachable, listed or without data.
+2. **A node and its week.** The verdict now, then a line per source: what it says now and a lane of its verdicts over 7 days.
+3. **Events.** The `country_blocked` alerts of the last 7 days, open and closed. Each leads to the alert on Health → Alerts.
+4. **Sources.** Each with what it is, where it looks from and its state in a word.
+
 *On the page*
 
 ## Blocks of the section

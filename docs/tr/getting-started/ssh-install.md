@@ -34,6 +34,14 @@ SSH kurulumunda panelin kendisi yeni sunucuya bağlanır, onu kontrol eder, dü�
 
 ## Dört adım
 
+```tour
+Düğüm ekle
+[Sunucu]* (1) [Giriş] (2) [Kontrol] (3) [Kurulum] (4)
+
+SSH sunucu adresi {203.0.113.10} | SSH portu {22}
+[Sunucuyu kontrol et]*
+```
+
 1. **Sunucu.** **SSH sunucu adresi** ve **SSH portunu** (genellikle 22) girin ve **Sunucuyu kontrol et** düğmesine basın. Panel sunucunun SSH ana bilgisayar anahtarını kendi sunucusundan okur. Henüz hiçbir kullanıcı adı ya da parola gönderilmez.
 2. **Giriş.** “Sunucu anahtarını onayla” altında SHA-256 parmak izini ve anahtar türünü güvenilir bir kopyayla karşılaştırın: sağlayıcınızın konsolunun gösterdiği ya da o konsol üzerinden sunucuda çalıştırılan `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` çıktısı. Kontrol edemediğiniz bir anahtarı onaylamayın. Onay kutusunu işaretleyin, sonra düğümü doldurun: **Ad**, **Adres** (istemcilerin bağlandığı herkese açık alan adı ya da IP), **Ülke**, **Bölge veya şehir** ve **Sağlayıcı**. **Giriş yöntemi** altında **Panel anahtarı** ya da **Parola** seçin ve **SSH kullanıcı adını** (varsayılan `root`) girin; parola için ayrıca **SSH parolasını**. Panel anahtarı herhangi bir düğümde girişi başardığında **Panel anahtarı** sizin için önceden seçilir. **Devam** sizden oturum açışınızı yeniden doğrulamanızı isteyebilir ([Güvenlik](../operations/security.md) sayfasındaki “Yeniden doğrulama (step-up)” bölümüne bakın), sonra giriş yapar, yalnızca onaylanan ana bilgisayar anahtarını kabul eder, ve kontrolleri çalıştırır. Son seçenek olan **Kendi anahtarım**, kendi özel anahtarınızı yalnızca bu kurulum için alır: aşağıdaki "Kendi anahtarınızla giriş" bölümüne bakın. Parolayla **Panel anahtarını da sunucuya ekle** siz işareti kaldırmadıkça işaretli kalır.
 3. **Kontrol.** **Sistem**, **Mimari**, **Çekirdek**, **İşlemciler**, **Bellek**, **Boş disk alanı**, **systemd**, **nftables** ve **Panel bağlantısı** satırlarına göz atın. `nft` komutu olmayan bir sunucu (Debian 13 bulut görüntüleri onsuz gelir) **nftables** altında “Yok, kurulum ekler” gösterir. Parolayla giriyorsanız yeniden girin; panel anahtarıyla girilecek bir şey yok. “Mistgate ajanı kurulur ve bu düğüm oluşturulur” kutusunu işaretleyin ve **Kurulumu başlat** düğmesine basın. Bu noktaya kadar sunucu değişmemiştir.
@@ -46,12 +54,16 @@ sequenceDiagram
   participant Y as Siz
   participant P as Panel
   participant S as Sunucu de1
+  %% stage: Sunucu
   Y->>P: sunucu adresi
   P->>S: SSH ana bilgisayar anahtarını oku
   P-->>Y: karşılaştırılacak parmak izi
+  %% stage: Giriş
   Y->>P: onay, düğüm bilgileri, giriş
+  %% stage: Kontrol
   P->>S: yalnızca o anahtarla giriş yap, kontrolleri çalıştır
   P-->>Y: sistem, bellek, panele bağlantı
+  %% stage: Kurulum
   Y->>P: Kurulumu başlat
   P->>S: etkin güvenlik duvarında portları aç
   P->>S: imzalı ajanı gönder

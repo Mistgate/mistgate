@@ -1,0 +1,122 @@
+/* The widgets of an article: blocks that appear on scroll, tabs, the domain field, a checklist, a sequence shown stage
+   by stage, a QR picture. markdown.mjs and stages.mjs write the markup. Each reads whole without a script: what hides
+   a part is behind .js (set by the inline script in <head>, before the first paint, so nothing moves afterwards), and
+   print shows everything again. Tabs and the domain field are run by page.js; the rest is CSS alone. */
+
+/* ---------- appearing on scroll: app.js marks what is below the screen (.rv), then what has come into view (.seen) ---------- */
+.rv { opacity: 0; transform: translateY(20px) scale(0.985); }
+.rv.seen { opacity: 1; transform: none; transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
+@media print, (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; } }
+
+/* ---------- tabs: "##### Name" sections in a row. Without a script they stand one under another ---------- */
+.tabs { margin: 0 0 24px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.tabs__list { display: none; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--hair); }
+.tabs__list button { height: 32px; padding: 0 12px; border: 0; border-radius: 9px; background: none; color: var(--sec); font: inherit; font-size: 13px; line-height: 32px; cursor: pointer; transition: background 0.2s var(--ease), color 0.2s var(--ease); }
+.tabs__list button:hover { background: var(--step); }
+.tabs__list button[aria-selected="true"] { background: var(--step); color: var(--text); box-shadow: inset 0 0 0 1px var(--hair); }
+.tabs__p { padding: 16px 20px; font-size: 14px; line-height: 22px; color: var(--sec); }
+.tabs__p + .tabs__p { border-top: 1px solid var(--hair); }
+.tabs__p > p { margin-bottom: 12px; }
+.tabs__p > .code { margin-bottom: 12px; }
+.tabs__p > :last-child { margin-bottom: 0; }
+.prose .tabs__p > h5 { margin: 0 0 8px; font-size: 15px; line-height: 22px; font-weight: 500; color: var(--text); }
+.js .tabs__list { display: flex; }
+.js .tabs__p:not(.on), .js .tabs__p > h5 { display: none; }
+@media (max-width: 700px) { .tabs__p { padding: 16px; } }
+@media print { .tabs__list { display: none !important; } .tabs__p, .tabs__p > h5 { display: block !important; } }
+
+/* ---------- the domain field: only with a script (it has nothing to say without one) ---------- */
+.domf { display: none; }
+.js .domf { display: flex; flex-direction: column; gap: 8px; max-width: 420px; margin: 0 0 16px; }
+.domf label { font-size: 13px; line-height: 18px; color: var(--muted); }
+.domf__in { display: flex; align-items: center; height: 44px; padding: 0 14px; border: 1px solid var(--hair); border-radius: 12px; background: var(--bg); direction: ltr; font: 500 14px var(--font-mono); transition: border-color 0.2s ease; }
+.domf__in:focus-within { border-color: var(--acc); }
+.domf__in:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.domf__in > span { color: var(--muted); }
+.domf__in input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; }
+@media print { .domf { display: none !important; } }
+
+/* ---------- a checklist: per question a row of radios and the verdict of the chosen one. Without .js, without :has()
+   and in print: every option with its verdict, as a list ---------- */
+.ck { margin: 0 0 24px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.ck__q { display: flex; flex-direction: column; gap: 10px; min-width: 0; margin: 0; padding: 16px 20px; border: 0; }
+.ck__q + .ck__q { border-top: 1px solid var(--hair); }
+.ck__q legend { float: inline-start; width: 100%; padding: 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.ck__g { display: none; flex-wrap: wrap; gap: 6px; }
+.ck__g label { position: relative; cursor: pointer; }
+.ck__g input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ck__g span { display: block; height: 32px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 10px; font-size: 13px; line-height: 30px; color: var(--sec); transition: border-color 0.2s var(--ease), color 0.2s var(--ease), background 0.2s var(--ease); }
+.ck__g label:hover span { border-color: var(--border-hover); }
+.ck__g input:checked + span { border-color: color-mix(in srgb, var(--acc) 45%, var(--hair)); background: var(--step); color: var(--text); }
+.ck__g input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.prose .ck__r { margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 22px; color: var(--sec); }
+.ck__r li { margin: 0; }
+.ck__r li + li { margin-top: 6px; }
+.ck__o { font-weight: 500; color: var(--text); }
+.ck__o::after { content: ": "; }
+@supports selector(:has(*)) {
+  .js .ck__g { display: flex; }
+  .js .ck__r li, .js .ck__o { display: none; }
+  .js .ck__r li + li { margin-top: 0; }
+  .js .ck__q:has(label:nth-child(1) input:checked) li:nth-child(1), .js .ck__q:has(label:nth-child(2) input:checked) li:nth-child(2),
+  .js .ck__q:has(label:nth-child(3) input:checked) li:nth-child(3), .js .ck__q:has(label:nth-child(4) input:checked) li:nth-child(4),
+  .js .ck__q:has(label:nth-child(5) input:checked) li:nth-child(5), .js .ck__q:has(label:nth-child(6) input:checked) li:nth-child(6) { display: block; }
+}
+@media (max-width: 700px) { .ck__q { padding: 16px; } }
+@media print { .ck__g { display: none !important; } .ck__r li { display: block !important; } .ck__o { display: inline !important; } }
+
+/* ---------- a sequence, stage by stage: the lanes of the participants, an arrow per message from the middle of the
+   sender's lane to the receiver's (--s and --e: the lanes left free before and after it, --w: how many it crosses) ---------- */
+.sx { margin: 0 0 24px; padding: 16px 20px 20px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); }
+.sx__steps { display: none; flex-wrap: wrap; gap: 4px; margin-bottom: 16px; }
+.sx__steps label { position: relative; cursor: pointer; }
+.sx__steps input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.sx__steps span { display: flex; align-items: center; gap: 8px; height: 32px; padding-inline: 6px 12px; border-radius: 9px; font-size: 13px; color: var(--sec); transition: background 0.2s var(--ease), color 0.2s var(--ease); }
+.sx__steps label:hover span { background: var(--step); }
+.sx__steps input:checked + span { background: var(--step); color: var(--text); box-shadow: inset 0 0 0 1px var(--hair); }
+.sx__steps input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sx b { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: 1px solid var(--hair); border-radius: 6px; background: var(--bg); color: var(--sec); font: 500 11px var(--font-mono); }
+.sx__who { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.sx__who span { justify-self: center; max-width: calc(100% - 8px); padding: 5px 12px; border: 1px solid var(--hair); border-radius: 10px; background: var(--bg); color: var(--text); font-size: 13px; line-height: 18px; font-weight: 500; text-align: center; overflow-wrap: anywhere; }
+/* the lifelines: one hairline down the middle of every lane */
+.sx__body { padding-block: 4px 8px; background: linear-gradient(to right, transparent calc(50% - 0.5px), var(--hair) calc(50% - 0.5px), var(--hair) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 0 0 / calc(100% / var(--n)) 100% repeat-x; }
+.prose .sx__t { display: flex; align-items: center; gap: 8px; width: fit-content; margin: 16px 0 0; padding-inline-end: 10px; background: var(--surface); color: var(--text); font-size: 13px; line-height: 20px; font-weight: 500; }
+.prose .sx ol { margin: 0; padding: 0; list-style: none; }
+.prose .sx__m { margin-block: 0; margin-inline: calc((var(--s) + 0.5) * 100% / var(--n)) calc((var(--e) + 0.5) * 100% / var(--n)); padding: 12px 0 0; color: var(--sec); font-size: 12px; line-height: 16px; text-align: center; }
+.prose .sx__m::before { content: none; }
+/* the arrowhead and the side an arrow grows from: to the receiver, which in a right-to-left page is the other way round */
+.sx__m { --r: 45deg; --o: left; }
+.sx__m--back, [dir="rtl"] .sx__m { --r: -45deg; --o: right; }
+[dir="rtl"] .sx__m--back { --r: 45deg; --o: left; }
+/* a label may be wider than its arrow: up to the middle of the lanes on both sides */
+.sx__l { display: block; margin-inline: calc(-46% / var(--w)); text-wrap: balance; }
+.sx__m i { display: block; position: relative; margin-top: 5px; border-top: 1px solid color-mix(in srgb, var(--acc) 60%, transparent); transform-origin: var(--o) center; }
+.sx__m--reply i { border-top-style: dashed; }
+.sx__m i::after { content: ""; position: absolute; inset-inline-end: 0; top: -4px; width: 6px; height: 6px; border-top: 1px solid var(--acc); border-inline-end: 1px solid var(--acc); transform: rotate(var(--r)); }
+.sx__m--back i::after { inset-inline: 0 auto; border-inline-end: 0; border-inline-start: 1px solid var(--acc); }
+@supports selector(:has(*)) {
+  .js .sx__steps { display: flex; }
+  .js .sx__t { display: none; }
+  /* every stage in one cell: the figure is as tall as its longest stage, so choosing another moves nothing below it */
+  .js .sx__body { display: grid; }
+  .js .sx__st { grid-area: 1 / 1; visibility: hidden; }
+  .js .sx:has(.sx__steps label:nth-child(1) input:checked) .sx__st:nth-child(1), .js .sx:has(.sx__steps label:nth-child(2) input:checked) .sx__st:nth-child(2),
+  .js .sx:has(.sx__steps label:nth-child(3) input:checked) .sx__st:nth-child(3), .js .sx:has(.sx__steps label:nth-child(4) input:checked) .sx__st:nth-child(4),
+  .js .sx:has(.sx__steps label:nth-child(5) input:checked) .sx__st:nth-child(5), .js .sx:has(.sx__steps label:nth-child(6) input:checked) .sx__st:nth-child(6),
+  .js .sx:has(.sx__steps label:nth-child(7) input:checked) .sx__st:nth-child(7), .js .sx:has(.sx__steps label:nth-child(8) input:checked) .sx__st:nth-child(8) { visibility: visible; --play: sx-in; --draw: sx-draw; }
+  /* the arrows of the stage that was just chosen come one after another (--i: the place of a message in its stage) */
+  @media (prefers-reduced-motion: no-preference) {
+    .js .sx__m { animation: var(--play, none) 0.45s var(--ease) calc(var(--i) * 0.3s) both; }
+    .js .sx__m i { animation: var(--draw, none) 0.5s var(--ease) calc(var(--i) * 0.3s + 0.1s) both; }
+  }
+}
+@keyframes sx-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes sx-draw { from { transform: scaleX(0); } }
+@media (max-width: 700px) { .sx { padding: 12px 12px 16px; } .sx__who span { padding-inline: 6px; font-size: 12px; } }
+@media print { .sx__steps { display: none !important; } .sx__body { display: block !important; } .sx__st { visibility: visible !important; } .prose .sx__t { display: flex !important; } }
+
+/* ---------- a QR picture: dark on its own light tile in both themes (a scanner needs that), its caption beside it ---------- */
+.qr { display: flex; align-items: center; gap: 16px; margin: 0 0 24px; }
+.qr img { flex: none; width: 132px; height: 132px; border-radius: 14px; }
+.qr figcaption { max-width: 44ch; font-size: 13px; line-height: 20px; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 700px) { .qr img { width: 104px; height: 104px; } }

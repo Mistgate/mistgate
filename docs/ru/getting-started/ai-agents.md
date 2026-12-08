@@ -150,13 +150,15 @@ LANGUAGE:    русский             # язык, на котором ты с�
 
 **ИИ → MCP и токены** показывает адрес и готовый фрагмент настройки для каждого клиента — уже с вашим адресом админки. Адрес — это адрес админки плюс `mcp`.
 
-Claude Code (Streamable HTTP; токен попадёт в файл настроек Claude Code):
+##### Claude Code
+
+Streamable HTTP; токен попадёт в файл настроек Claude Code:
 
 ```sh
 claude mcp add --transport http mistgate https://panel.example.com/<prefix>/mcp --header "Authorization: Bearer <token>"
 ```
 
-Любой клиент, который умеет Streamable HTTP:
+##### Любой клиент, который умеет Streamable HTTP
 
 ```json
 {
@@ -172,6 +174,8 @@ claude mcp add --transport http mistgate https://panel.example.com/<prefix>/mcp 
 }
 ```
 
+##### Claude Desktop
+
 Клиенты, которые умеют только запускать команду, например Claude Desktop, используют stdio-прокси `mistgate mcp` на вашем компьютере. Бинарники в релизах — для Linux; на macOS или Windows соберите прокси через Go из копии репозитория: `go build -o mistgate ./cmd/mistgate`. Сохраните токен первой строкой файла, который можете читать только вы, и добавьте в Claude Desktop (**Settings → Developer → Edit Config**):
 
 ```json
@@ -185,6 +189,8 @@ claude mcp add --transport http mistgate https://panel.example.com/<prefix>/mcp 
 }
 ```
 
+##### Codex CLI
+
 Codex CLI берёт тот же прокси в `~/.codex/config.toml`:
 
 ```toml ~/.codex/config.toml
@@ -192,6 +198,8 @@ Codex CLI берёт тот же прокси в `~/.codex/config.toml`:
 command = "/path/to/mistgate"
 args = ["mcp", "--url", "https://panel.example.com/<prefix>/", "--token-file", "/path/to/token"]
 ```
+
+---
 
 Прокси читает токен только из файла, никогда его не печатает, отказывается от обычного `http` везде, кроме localhost, и останавливается, когда панель отвергает токен.
 

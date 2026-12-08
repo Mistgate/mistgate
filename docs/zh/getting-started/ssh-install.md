@@ -34,6 +34,14 @@ meta:
 
 ## 四个步骤
 
+```tour
+添加节点
+[服务器]* (1) [登录] (2) [检查] (3) [安装] (4)
+
+SSH 服务器地址 {203.0.113.10} | SSH 端口 {22}
+[检查服务器]*
+```
+
 1. **服务器。** 输入**SSH 服务器地址**和**SSH 端口**（通常为 22），然后点击**检查服务器**。面板会从自己的服务器读取目标 SSH 主机密钥。此时尚未发送用户名或密码。
 2. **登录。** 在「确认服务器密钥」下，将 SHA-256 指纹和密钥类型与可信副本比较：可以查看服务商控制台上的信息，或通过控制台在服务器上运行 `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` 并比较其输出。无法核对的密钥不要确认。勾选确认框，然后填写节点信息：**名称**、**地址**（客户端连接的公网域名或 IP）、**国家/地区**、**地区或城市**和**服务商**。在**登录方式**下选择**面板密钥**或**密码**，并填写**SSH 用户名**（默认为 `root`）；使用密码时还要填写**SSH 密码**。面板密钥在某个节点上登录成功后，会默认选中**面板密钥**。点击**继续**后，系统可能会要求你再次确认登录身份（见[安全](../operations/security.md)中的「再次验证」），然后会登录（只接受你确认的主机密钥）并运行检查。 最后一个选项**自己的密钥**只为本次安装使用你自己的私钥：见下文「使用自己的密钥登录」。使用密码时，**同时把面板密钥添加到服务器**默认勾选，除非你取消。
 3. **检查。** 检查**系统**、**架构**、**内核**、**处理器**、**内存**、**可用磁盘**、**systemd**、**nftables**和**面板连接**。没有 `nft` 命令的服务器（Debian 13 云镜像不带它）会在 **nftables** 一项显示「没有，安装时会装上」。使用密码时重新输入密码；使用面板密钥则无需输入。勾选「安装 Mistgate Agent 并创建此节点」，然后点击**开始安装**。从第二个节点起，窗口还会询问**节点分发给谁**（第一个节点分发给所有分组）：见[节点分发给谁](../guide/nodes/list.md#节点列表)。到这一步之前，服务器不会发生更改。
@@ -46,12 +54,16 @@ sequenceDiagram
   participant Y as You
   participant P as Panel
   participant S as Server de1
+  %% stage: 服务器
   Y->>P: server address
   P->>S: read the SSH host key
   P-->>Y: fingerprint to compare
+  %% stage: 登录
   Y->>P: confirm, node details, login
+  %% stage: 检查
   P->>S: log in with that key only, run checks
   P-->>Y: system, memory, link to the panel
+  %% stage: 安装
   Y->>P: Start installation
   P->>S: open ports in an active firewall
   P->>S: send the signed agent

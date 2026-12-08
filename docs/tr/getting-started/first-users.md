@@ -46,6 +46,19 @@ Profili olmayan bir grup hiç erişim vermez. Daha fazlası: [Kullanıcılar ve 
 
 ## 3. Kullanıcıyı oluşturun
 
+```tour
+Kullanıcılar [Yeni kullanıcı]* (1)
+
+Ad {Alice} (2) | Grup {Herkes} (2)
+Kota {100} (3) | Süre {30} (3) | Cihazlar {5} (3)
+[Oluştur]* (4)
+```
+
+1. **Yeni kullanıcı.** Kullanıcılar → Yeni kullanıcı.
+2. **Ad ve grup.** Kişinin hangi profilleri alacağını grup belirler.
+3. **Sınırlar.** Kota, süre ve cihaz sayısı. Varsayılan değerler başlangıç için yeterlidir.
+4. **Oluştur.** Abonelik bağlantısı hemen panoya kopyalanır.
+
 **Kullanıcılar → Yeni kullanıcı** yolunu açın:
 
 | Alan | Varsayılan | Anlamı |
@@ -65,6 +78,8 @@ Profili olmayan bir grup hiç erişim vermez. Daha fazlası: [Kullanıcılar ve 
 ## 4. Bağlantıyı gönderin
 
 Kullanıcının sayfasında bir **Abonelik bağlantısı** düğmesi vardır. Bağlantıyı ve QR kodunu **Bağlantıyı kopyala**, **Göndermek için kopyala**, **Paylaş**, **Sayfayı aç** ve **Yeni bağlantı** düğmeleriyle birlikte gösterir. Bağlantıyı özel bir mesajla gönderin: basit talimatlı bir sayfa açar.
+
+![Örnek: https://sub.example.com/s/alice-7f3k9q bağlantısının QR kodu. Aynı bağlantıya götürür; sayfayı başka bir cihazda açmak için kullanışlıdır](../../images/qr/subscription-link.svg)
 
 Kişinin yaptığı:
 

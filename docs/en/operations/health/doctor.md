@@ -67,6 +67,23 @@ A warning or problem opens an alert (see [Kinds of alerts](alerts.md#kinds-of-al
 
 There are exactly ten fixes. They are compiled into the agent: the panel sends only the fix id, and the agent checks the parameters (a profile must be one the node runs). `enable_security_updates` and `install_nftables` are the only fixes that can install a package, and both require owner confirmation. No fix deletes data.
 
+```tour
+Health
+[Alerts] [People] [Checks] [Doctor]* (1)
+
+de1 [Run again] (2)
+OK · Clock
+Attention · System journal size [Trim the journal] (3)
+
+journalctl --vacuum-size=200M --vacuum-time=7d
+[Apply]* (4)
+```
+
+1. **The Doctor tab.** The reports of every node. Each item has one of four states.
+2. **Run again.** Asks the node to run the checks now and waits up to 30 seconds for the report.
+3. **The fix button.** The node answers with a dry run that changes nothing; the dialog shows the plan.
+4. **Apply.** Performs exactly that plan. Only the owner can apply a fix.
+
 | Button | What it does | Offered by |
 |---|---|---|
 | Trim the journal | `journalctl --vacuum-size=200M --vacuum-time=7d` | System journal size, Disk space |

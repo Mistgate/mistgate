@@ -19,6 +19,13 @@ A user is a person who gets access. Each user has one **main group** and can be 
 
 The section has two tabs:
 
+```tour
+Users [New user]
+[People]* (1) [Groups] (2)
+
+Alice · Everyone
+```
+
 - **People**: the header shows how many people there are and how many of them are online. The filters above the list narrow it, each with its own count.
 - **Groups**: every group is a card: how many people it has, its profiles and how many nodes are open to it.
 

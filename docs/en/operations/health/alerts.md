@@ -107,6 +107,21 @@ Closed alerts are kept for 90 days. The API returns up to 30 days of history, at
 
 An alert folds to one line: its severity, the node, what is wrong, the key number (the worst loss, the number of networks) and how long it has lasted; a click opens it. Critical alerts start open. The UDP-loss and client-check alerts of one node share one card, with a table of their ports, profiles and losses and one **Mute** for all of them. A long list of networks reads as a short line, with every network, grouped by operator, behind **Show all**.
 
+```tour
+Health
+[Alerts]* [People] [Checks] [Doctor]
+
+(1) ● de1 · Node is unreachable
+[Mute] (2) [Close] (3)
+
+History · 7 days (4)
+```
+
+1. **Alert row.** Severity, node, what is wrong, the key number and how long it has lasted. A click opens it.
+2. **Mute.** The alert stays in the list and is quiet for a while. The longest mute is 7 days.
+3. **Close.** Takes the alert out of the list. It stays closed while the same problem lasts.
+4. **History · 7 days.** Shows how each alert ended.
+
 A card has at most one primary button, and only when it is the fix. Depending on what the alert says, its card offers:
 
 - the doctor's fix (only while the doctor still offers it and the node is connected);

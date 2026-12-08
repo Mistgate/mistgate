@@ -11,7 +11,7 @@ export const T = {
     onPage: "On this page", inShort: "In short", prev: "Previous", next: "Next", edit: "Edit this page on GitHub", theme: "Switch theme", github: "Mistgate on GitHub", stars: "Mistgate on GitHub, {n} stars",
     language: "Language", copy: "Copy", copied: "Copied", table: "Table", plain: "Text", diagram: "Diagram", permalink: "Link to the section", pending: "This page is not written yet", roadmap: { label: "Roadmap phases", stage: "Phase {n}", goal: "Conditions", filter: "Admin section", section: "Section", all: "All", hint: "The filter by admin section keeps only its items below.", more: "{n} more", items: { one: "{n} item", other: "{n} items" }, released: "in the docs", now: "{items} in testing", next: "{items} queued", later: "{items} planned", goalCount: "{items} for 1.0" },
     license: "Released under AGPL-3.0", other: "Other",
-    install: "Install", sectionsNav: "Sections", keySelect: "select", keyOpen: "open", keyClose: "close", llms: "Documentation map for AI agents",
+    install: "Install", tabs: "Options", sectionsNav: "Sections", keySelect: "select", keyOpen: "open", keyClose: "close", llms: "Documentation map for AI agents",
     inAdmin: "In the admin", sections: { overview: "Overview", nodes: "Nodes", users: "Users", profiles: "Profiles", subscriptions: "Subscriptions", health: "Health", reachability: "Reachability", updates: "Updates", ai: "AI", integrations: "Integrations", settings: "Settings" },
     notFound: "Page not found", notFoundText: "There is no such page. It may have moved or not been written yet.", toHome: "Go to the documentation",
   },
@@ -22,7 +22,7 @@ export const T = {
     onPage: "На этой странице", inShort: "Коротко", prev: "Назад", next: "Дальше", edit: "Править страницу на GitHub", theme: "Сменить тему", github: "Mistgate на GitHub", stars: "Mistgate на GitHub, звёзд: {n}",
     language: "Язык", copy: "Копировать", copied: "Скопировано", table: "Таблица", plain: "Текст", diagram: "Схема", permalink: "Ссылка на раздел", pending: "Эта страница ещё не написана", roadmap: { label: "Этапы плана", stage: "Этап {n}", goal: "Условия", filter: "Раздел админки", section: "Раздел", all: "Все", hint: "Фильтр по разделу админки оставляет ниже только его пункты.", more: "Ещё {n}", items: { one: "{n} пункт", few: "{n} пункта", many: "{n} пунктов", other: "{n} пункта" }, released: "описано в документации", now: "{items} проверяется", next: "{items} на очереди", later: "{items} в плане", goalCount: "{items}, условия выхода" },
     license: "Лицензия AGPL-3.0", other: "Прочее",
-    install: "Установить", sectionsNav: "Разделы", keySelect: "выбрать", keyOpen: "открыть", keyClose: "закрыть", llms: "Карта документации для ИИ-агентов",
+    install: "Установить", tabs: "Варианты", sectionsNav: "Разделы", keySelect: "выбрать", keyOpen: "открыть", keyClose: "закрыть", llms: "Карта документации для ИИ-агентов",
     inAdmin: "В админке", sections: { overview: "Обзор", nodes: "Ноды", users: "Пользователи", profiles: "Профили", subscriptions: "Подписки", health: "Здоровье", reachability: "Доступность", updates: "Обновления", ai: "ИИ", integrations: "Интеграции", settings: "Настройки" },
     notFound: "Страница не найдена", notFoundText: "Такой страницы нет. Возможно, она переехала или ещё не написана.", toHome: "К документации",
   },
@@ -33,7 +33,7 @@ export const T = {
     onPage: "本页内容", inShort: "要点", prev: "上一页", next: "下一页", edit: "在 GitHub 上编辑此页", theme: "切换主题", github: "GitHub 上的 Mistgate", stars: "GitHub 上的 Mistgate，{n} 个星标",
     language: "语言", copy: "复制", copied: "已复制", table: "表格", plain: "文本", diagram: "示意图", permalink: "链接到此小节", pending: "此页尚未撰写", roadmap: { label: "路线图阶段", stage: "阶段 {n}", goal: "条件", filter: "管理后台栏目", section: "栏目", all: "全部", hint: "按管理后台栏目筛选后，下方只保留该栏目的条目。", more: "还有 {n} 项", items: { other: "{n} 项" }, released: "已写入文档", now: "{items}正在验证", next: "{items}排队中", later: "{items}在计划中", goalCount: "{items}，发布条件" },
     license: "基于 AGPL-3.0 发布", other: "其他",
-    install: "安装", sectionsNav: "栏目", keySelect: "选择", keyOpen: "打开", keyClose: "关闭", llms: "面向 AI 智能体的文档地图",
+    install: "安装", tabs: "选项", sectionsNav: "栏目", keySelect: "选择", keyOpen: "打开", keyClose: "关闭", llms: "面向 AI 智能体的文档地图",
     inAdmin: "在管理后台", inAdminSep: "：", sections: { overview: "概览", nodes: "节点", users: "用户", profiles: "协议配置", subscriptions: "订阅", health: "运行状况", reachability: "可达性", updates: "更新", ai: "AI", integrations: "集成", settings: "设置" },
     notFound: "页面不存在", notFoundText: "没有这个页面。它可能已移动，或尚未撰写。", toHome: "前往文档",
   },
@@ -45,7 +45,7 @@ export const T = {
     onPage: "در این صفحه", inShort: "خلاصه", prev: "قبلی", next: "بعدی", edit: "ویرایش این صفحه در GitHub", theme: "تغییر تم", github: "Mistgate در GitHub", stars: "Mistgate در GitHub، {n} ستاره",
     language: "زبان", copy: "کپی", copied: "کپی شد", table: "جدول", plain: "متن", diagram: "نمودار", permalink: "پیوند به این بخش", pending: "این صفحه هنوز نوشته نشده است", roadmap: { label: "مرحله‌های نقشهٔ راه", stage: "مرحلهٔ {n}", goal: "شرط‌ها", filter: "بخش پنل مدیریت", section: "بخش", all: "همه", hint: "فیلتر بخش پنل مدیریت فقط موردهای همان بخش را در پایین نگه می‌دارد.", more: "{n} مورد دیگر", items: { one: "{n} مورد", other: "{n} مورد" }, released: "در مستندات آمده است", now: "{items} در حال آزمایش", next: "{items} در صف", later: "{items} در برنامه", goalCount: "{items}، شرط‌های 1.0" },
     license: "منتشرشده با مجوز AGPL-3.0", other: "سایر صفحه‌ها",
-    install: "نصب", sectionsNav: "بخش‌ها", keySelect: "انتخاب", keyOpen: "باز کردن", keyClose: "بستن", llms: "نقشهٔ مستندات برای عامل‌های هوش مصنوعی", inEnglish: "این صفحه هنوز ترجمه نشده است و به انگلیسی باز می‌شود",
+    install: "نصب", tabs: "گزینه‌ها", sectionsNav: "بخش‌ها", keySelect: "انتخاب", keyOpen: "باز کردن", keyClose: "بستن", llms: "نقشهٔ مستندات برای عامل‌های هوش مصنوعی", inEnglish: "این صفحه هنوز ترجمه نشده است و به انگلیسی باز می‌شود",
     callouts: { note: "نکته", tip: "توصیه", warning: "هشدار", danger: "خطر" },
     inAdmin: "در پنل مدیریت", sections: { overview: "نمای کلی", nodes: "نودها", users: "کاربران", profiles: "پروفایل‌ها", subscriptions: "اشتراک‌ها", health: "سلامت", reachability: "دسترس‌پذیری", updates: "به‌روزرسانی‌ها", ai: "هوش مصنوعی", integrations: "یکپارچه‌سازی‌ها", settings: "تنظیمات" },
     notFound: "صفحه پیدا نشد", notFoundText: "چنین صفحه‌ای وجود ندارد. شاید جابه‌جا شده یا هنوز نوشته نشده باشد.", toHome: "رفتن به مستندات",
@@ -58,7 +58,7 @@ export const T = {
     onPage: "Bu sayfada", inShort: "Kısaca", prev: "Önceki", next: "Sonraki", edit: "Bu sayfayı GitHub'da düzenleyin", theme: "Temayı değiştir", github: "GitHub'da Mistgate", stars: "GitHub'da Mistgate, {n} yıldız",
     language: "Dil", copy: "Kopyala", copied: "Kopyalandı", table: "Tablo", plain: "Metin", diagram: "Şema", permalink: "Bu bölümün bağlantısı", pending: "Bu sayfa henüz yazılmadı", roadmap: { label: "Yol haritasının aşamaları", stage: "Aşama {n}", goal: "Koşullar", filter: "Yönetim paneli bölümü", section: "Bölüm", all: "Tümü", hint: "Yönetim paneli bölümüne göre filtre, aşağıda yalnızca o bölümün maddelerini bırakır.", more: "{n} madde daha", items: { one: "{n} madde", other: "{n} madde" }, released: "belgelerde anlatılıyor", now: "{items} sınanıyor", next: "{items} sırada", later: "{items} planda", goalCount: "{items}, 1.0 koşulları" },
     license: "AGPL-3.0 lisansıyla yayımlanır", other: "Diğer sayfalar",
-    install: "Kur", sectionsNav: "Bölümler", keySelect: "seç", keyOpen: "aç", keyClose: "kapat", llms: "Yapay zekâ ajanları için belge haritası", inEnglish: "Bu sayfa henüz çevrilmedi, İngilizce açılır",
+    install: "Kur", tabs: "Seçenekler", sectionsNav: "Bölümler", keySelect: "seç", keyOpen: "aç", keyClose: "kapat", llms: "Yapay zekâ ajanları için belge haritası", inEnglish: "Bu sayfa henüz çevrilmedi, İngilizce açılır",
     callouts: { note: "Not", tip: "İpucu", warning: "Uyarı", danger: "Tehlike" },
     inAdmin: "Yönetim panelinde", sections: { overview: "Genel bakış", nodes: "Düğümler", users: "Kullanıcılar", profiles: "Profiller", subscriptions: "Abonelikler", health: "Sağlık", reachability: "Erişilebilirlik", updates: "Güncellemeler", ai: "Yapay zekâ", integrations: "Entegrasyonlar", settings: "Ayarlar" },
     notFound: "Sayfa bulunamadı", notFoundText: "Böyle bir sayfa yok. Taşınmış ya da henüz yazılmamış olabilir.", toHome: "Belgelere git",
@@ -121,7 +121,10 @@ function githubButton(t, stars) {
 // the font files a page needs at once: Turkish letters (ş ğ İ) are in latin-ext, Persian ones in Vazirmatn
 const PRELOAD = { ru: ["onest-cyrillic", "onest-latin"], fa: ["vazirmatn-arabic", "onest-latin"], tr: ["onest-latin", "onest-latin-ext"] };
 
-function head({ lang, t, title, seoTitle, description, canonical, alternates, assets, noindex, home, ld }) {
+/** `scripts`: the names of the page's own assets (build.mjs LAZY: "page" for the widgets of markdown.mjs), loaded only
+ *  where the renderer asked for them (env.scripts); each is a hashed script, a stylesheet or both. */
+function head({ lang, t, title, seoTitle, description, canonical, alternates, assets, noindex, home, ld, scripts = [] }) {
+  const own = scripts.map((n) => assets.lazy[n]).map((a) => (a.css ? `\n<link rel="stylesheet" href="${a.css}">` : "") + (a.js ? `\n<script src="${a.js}" defer></script>` : "")).join("");
   const fonts = (PRELOAD[lang] ?? ["onest-latin"]).map((f) => `<link rel="preload" href="/fonts/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join("\n");
   const alts = alternates.map((a) => `<link rel="alternate" hreflang="${a.lang}" href="${SITE}${a.url}">`).join("\n");
   // seoTitle (front matter): the whole <title>, worded for the search result; the page keeps its own title in the sidebar, the crumbs and the h1
@@ -147,7 +150,7 @@ ${assets.favicon32 ? '<link rel="icon" href="/favicon-32.png" sizes="32x32" type
 ${fonts}
 ${ld ? ldScript(ld) + "\n" : ""}<script>${THEME_INIT}</script>
 <link rel="stylesheet" href="${assets.css}">
-<script src="${assets.js}" defer></script>`;
+<script src="${assets.js}" defer></script>${own}`;
 }
 
 /** The language menu: a native <details> (works without JS; app.js closes it on outside click and Esc). One entry per language
@@ -265,7 +268,7 @@ export function renderDoc(ctx) {
   return `<!doctype html>
 <html lang="${t.htmlLang}"${t.dir ? ` dir="${t.dir}"` : ""}>
 <head>
-${head({ lang, t, title: page.title, seoTitle: page.seoTitle, description: page.description, canonical: page.url, alternates, assets, home: isHome, ld: docLd({ lang, t, page, nav, crumbGroup, isHome }) })}
+${head({ lang, t, title: page.title, seoTitle: page.seoTitle, description: page.description, canonical: page.url, alternates, assets, home: isHome, ld: docLd({ lang, t, page, nav, crumbGroup, isHome }), scripts: page.scripts })}
 </head>
 <body class="mg" data-t="${bodyData(t)}"${st.tone ? ` data-tone="${st.tone}"` : ""}>
 <a class="skip" href="#content">${esc(t.skip)}</a>

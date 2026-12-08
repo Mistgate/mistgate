@@ -23,9 +23,29 @@ Bu sayfa, temiz bir Linux sunucusunu sahip hesabıyla çalışan bir panele göt
 
 amd64 ya da arm64 üzerinde, systemd'li temiz bir Linux sunucusunda şunu root olarak çalıştırın. Alan adı doğrudan sunucuyu göstermeli ve TCP 80 ile 443 portları boş olmalıdır. İmza doğrulaması için ya `ssh-keygen -Y verify` destekli `openssh-client` ya da OpenSSL 3.2 veya daha yenisi gerekir. Yükleyici son sürümü indirir, ikili dosyayı `SHA256SUMS` ve imzalı panel manifestiyle karşılaştırır, sonra setup'ı çalıştırır ve systemd hizmetini kurar. Güvenlik duvarı kurallarına dokunmaz; UFW ya da firewalld etkinse eklenecek kuralları yazdırır.
 
+```domain
+Panel alan adınız: panel.example.com
+```
+
+##### Gizli yol öneki (varsayılan)
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```
+
+##### Gizli ana bilgisayar
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-host <secret host>
+```
+
+##### Ayrı dinleyici
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-listen 127.0.0.1:8081
+```
+
+---
 
 Yükleyici varsayılan olarak URL'nin ana bilgisayarı için bir Let's Encrypt sertifikası ister. Değişiklik yapmadan önce sorar; etkileşimsiz çalıştırmak için `--yes` ekleyin. Ana bilgisayarı değiştirmeden bir sürümü indirip doğrulamak için `--dry-run`, sabitlenmiş bir sürümü kurmak için `--version vX.Y.Z` kullanın. `--admin-host`, `--admin-listen`, `--acme-domain` ve `--data-dir`, aşağıda anlatılan setup ve hizmet seçeneklerini belirler.
 
@@ -50,6 +70,18 @@ Kurulum aracının ya da `mistgate setup` komutunun yazdırdığı tek kullanım
 - Geçiş anahtarı yalnızca setup'ın sakladığı yönetim adresinde çalışır. “Tarayıcı bu adres için geçiş anahtarını reddetti” hatası, sayfanın başka bir adresle açıldığı anlamına gelir.
 
 Sonraki girişlerde yönetim adresinde **Geçiş anahtarıyla giriş yap** ile ya da **başka bir yolla**: kullanıcı adı, parola ve kodla giriş yaparsınız. Bir saat içinde beş yanlış parola o kullanıcı adını 15 dakika kilitler. Telefonunuzu ya da geçiş anahtarınızı kaybettiyseniz: [Güvenlik](../operations/security.md) sayfası `mistgate auth reset-login` komutunu anlatır.
+
+```tour
+Panele giriş yap
+
+admin · panel.example.com (3)
+[Geçiş anahtarıyla giriş yap]* (1)
+[başka bir yolla] (2)
+```
+
+1. **Geçiş anahtarıyla giriş yap.** Parmak izi, yüz, PIN veya güvenlik anahtarı. Anahtar cihazınızda kalır.
+2. **Başka bir yolla.** Kullanıcı adı, parola ve kimlik doğrulama uygulamasındaki kod.
+3. **Geçiş anahtarı uymadıysa.** Geçiş anahtarı yalnızca kurulumun kaydettiği yönetim adresinde çalışır.
 
 *Başka bir yol*
 

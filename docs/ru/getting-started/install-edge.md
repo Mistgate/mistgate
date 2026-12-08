@@ -93,6 +93,19 @@ mistgate edge deploy --host panel.example.com
 
 Запуск выполняет такие шаги по порядку и останавливается на первой ошибке:
 
+```tour
+$ mistgate edge deploy --host panel.example.com
+(1) mistgate-edge.tar.gz · edge-manifest.json · edge-manifest.sig
+(2) CLOUDFLARE_API_TOKEN
+(4) mistgate-edge-mistgate-edge.json
+
+(5) D1 · mistgate-edge
+(6) mistgate-edge · -link · -provision · -public · -admin · -jobs
+(7) panel.example.com → mistgate-edge
+
+(8) Admin URL: https://panel.example.com/<secret path>/
+```
+
 1. Скачивает пакет и проверяет его подпись.
 2. Проверяет токен и находит аккаунт и зону хоста.
 3. Отказывается продолжать, если Worker-скрипт или база D1 с таким именем уже есть, а файла с ключами нет: он не присваивает и не заменяет то, что не может открыть своими ключами.

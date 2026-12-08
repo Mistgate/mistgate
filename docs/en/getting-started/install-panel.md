@@ -23,9 +23,29 @@ This page takes a fresh Linux server to a running panel with an owner account. T
 
 For a fresh Linux server on amd64 or arm64 with systemd, run this as root. The domain must point directly at the server and TCP ports 80 and 443 must be free. Signature verification needs either `openssh-client` with `ssh-keygen -Y verify` support or OpenSSL 3.2 or newer. The installer downloads the latest release, checks the binary against `SHA256SUMS` and the signed panel manifest, then runs setup and installs the systemd service. It does not change firewall rules; if UFW or firewalld is active, it prints the rules to add.
 
+```domain
+Your panel domain: panel.example.com
+```
+
+##### Secret path prefix (default)
+
 ```sh
 curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
 ```
+
+##### Secret host
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-host <secret host>
+```
+
+##### Separate listener
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com --admin-listen 127.0.0.1:8081
+```
+
+---
 
 The installer requests a Let's Encrypt certificate for the URL host by default. It asks before making changes; add `--yes` for a non-interactive run. Use `--dry-run` to download and verify a release without changing the host, `--version vX.Y.Z` to install a pinned release, or `--channel testing` or `--channel dev` to install the newest release of an earlier [release channel](../operations/updates/channels.md#release-channels), which the panel then follows. `--restore FILE` with `--identity-file KEY` or `--passphrase-file FILE` restores a backup instead of setting up a new panel: see [Backups](../operations/backups.md#restore-on-a-new-panel). `--admin-host`, `--admin-listen`, `--acme-domain` and `--data-dir` select the setup and service options described below.
 
@@ -50,6 +70,18 @@ The first admin is the owner. The setup wizard also creates an empty group "Ever
 - A passkey works only on the admin address that setup stored. "The browser refused the passkey for this address" means the page was opened under another address.
 
 Later you sign in at the admin URL with **Sign in with passkey**, or with **another way**: login, password and code. Five wrong passwords within an hour lock that login for 15 minutes. Lost your phone or your passkey: [Security](../operations/security.md) explains `mistgate auth reset-login`.
+
+```tour
+Sign in to the panel
+
+admin · panel.example.com (3)
+[Sign in with passkey]* (1)
+[another way] (2)
+```
+
+1. **Sign in with passkey.** A fingerprint, a face, a PIN or a security key. The key stays on your device.
+2. **Another way.** Login, password and the code from the authenticator app.
+3. **If the passkey did not fit.** A passkey works only on the admin address that setup stored.
 
 *Another way*
 

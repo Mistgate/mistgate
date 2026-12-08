@@ -146,13 +146,15 @@ LANGUAGE:    English             # 与我交流时使用的语言
 
 **AI → MCP 与令牌**会显示连接地址，以及填入管理后台 URL 的各客户端配置片段。连接地址是在管理后台 URL 后添加 `mcp`。
 
-Claude Code（Streamable HTTP；令牌会保存在 Claude Code 配置文件中）：
+##### Claude Code
+
+Streamable HTTP；令牌会保存在 Claude Code 配置文件中：
 
 ```sh
 claude mcp add --transport http mistgate https://panel.example.com/<prefix>/mcp --header "Authorization: Bearer <token>"
 ```
 
-任何支持 Streamable HTTP 的客户端：
+##### 任何支持 Streamable HTTP 的客户端
 
 ```json
 {
@@ -168,6 +170,8 @@ claude mcp add --transport http mistgate https://panel.example.com/<prefix>/mcp 
 }
 ```
 
+##### Claude Desktop
+
 只能启动命令的客户端（例如 Claude Desktop）需要在你的计算机上运行 stdio 代理 `mistgate mcp`。发布二进制文件适用于 Linux；在 macOS 或 Windows 上，从代码仓库克隆并使用 Go 构建：`go build -o mistgate ./cmd/mistgate`。将令牌保存为只有你可读取的文件中的第一行，然后在 Claude Desktop 中打开「**Settings → Developer → Edit Config**」：
 
 ```json
@@ -181,6 +185,8 @@ claude mcp add --transport http mistgate https://panel.example.com/<prefix>/mcp 
 }
 ```
 
+##### Codex CLI
+
 Codex CLI 在 `~/.codex/config.toml` 中使用相同代理：
 
 ```toml ~/.codex/config.toml
@@ -188,6 +194,8 @@ Codex CLI 在 `~/.codex/config.toml` 中使用相同代理：
 command = "/path/to/mistgate"
 args = ["mcp", "--url", "https://panel.example.com/<prefix>/", "--token-file", "/path/to/token"]
 ```
+
+---
 
 代理只会从文件中读取令牌，不会输出令牌；除 localhost 外，会拒绝普通 `http`；面板拒绝令牌时，代理会停止运行。
 

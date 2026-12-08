@@ -63,6 +63,19 @@ A group without profiles gives no access at all. More: [Users and groups](../gui
 
 ## 3. Create the user
 
+```tour
+Users [New user]* (1)
+
+Name {Alice} (2) | Group {Everyone} (2)
+Quota {100} (3) | Term {30} (3) | Devices {5} (3)
+[Create]* (4)
+```
+
+1. **New user.** Users → New user.
+2. **Name and group.** The group decides which profiles the person gets.
+3. **Limits.** Quota, term and the number of devices. The defaults work for a start.
+4. **Create.** The subscription link is copied to your clipboard at once.
+
 Open **Users → New user**:
 
 | Field | Default | Meaning |
@@ -84,6 +97,8 @@ Press **Create**. The panel says "Alice created · link copied": the subscriptio
 ## 4. Send the link
 
 The user's page has a **Subscription link** button. It shows the link and its QR code, with **Copy the link**, **Copy to send**, **Share**, **Open the page** and **New link**. Send the link in a private message: it opens a page with simple instructions.
+
+![An example: the QR code of the link https://sub.example.com/s/alice-7f3k9q. It leads to the same link: handy for opening the page on another device](../../images/qr/subscription-link.svg)
 
 What the person does:
 
