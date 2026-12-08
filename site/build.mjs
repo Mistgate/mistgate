@@ -28,7 +28,8 @@ rmSync(DIST, { recursive: true, force: true });
 mkdirSync(DIST, { recursive: true });
 
 // ---- static assets ----
-const css = readFileSync(join(SRC, "assets", "style.css"), "utf8");
+// one stylesheet: the shell and the tokens, the blocks of an article, the status page
+const css = ["style", "blocks", "status"].map((n) => readFileSync(join(SRC, "assets", `${n}.css`), "utf8")).join("\n");
 const find = readFileSync(join(SRC, "assets", "find.js"), "utf8").replace(/^\/\/.*\n/gm, "").trimEnd(); // the matcher, without its comments
 const js = readFileSync(join(SRC, "assets", "app.js"), "utf8").replace("/*@find*/", () => find).replace("/*@formatStars*/", () => `const formatStars = ${formatStars};`);
 const assets = { css: hashed("style", "css", css), js: hashed("app", "js", js) };
@@ -81,7 +82,9 @@ function readPage(lang, file) {
   }
   if (!fm.title) warn(`${lang}/${key}.md: no title in front matter`);
   if (!fm.description) warn(`${lang}/${key}.md: no description in front matter`);
-  return { lang, key, url: pageUrl(lang, key), date: dates.get(`${lang}/${key}.md`), title: String(fm.title ?? key), seoTitle: fm.seoTitle ? String(fm.seoTitle) : undefined, description: String(fm.description ?? ""), body: m ? raw.slice(m[0].length) : raw };
+  return { lang, key, url: pageUrl(lang, key), date: dates.get(`${lang}/${key}.md`), title: String(fm.title ?? key), seoTitle: fm.seoTitle ? String(fm.seoTitle) : undefined, description: String(fm.description ?? ""),
+    // meta: a map in the front matter, the chips under the lead ("Who: the owner")
+    meta: fm.meta && typeof fm.meta === "object" && !Array.isArray(fm.meta) ? Object.entries(fm.meta).map(([k, v]) => [k, String(v)]) : [], body: m ? raw.slice(m[0].length) : raw };
 }
 
 // the star count on the GitHub button, if GitHub answers within 5 s (an offline build has none; app.js refreshes it anyway).
@@ -92,6 +95,7 @@ const stars = "MG_STARS" in process.env ? Number(process.env.MG_STARS) || null
 
 const highlight = await createHl();
 const site = {}; // lang -> {pages: Map, nav: [...], seq: [...]}
+const flat = (g) => g.items.flatMap((x) => [x, ...(x.kids ?? [])]); // the pages of a sidebar group, children after their hub
 
 for (const lang of LANGS) {
   const dir = join(DOCS, lang);
@@ -115,23 +119,26 @@ for (const lang of LANGS) {
       if (!pages.has(key) && !english?.has(key)) { warn(`${lang}/index.md lists ${key}.md, which does not exist yet (left out of the sidebar)`); continue; }
       if (listed.has(key)) continue;
       listed.add(key);
-      items.push(item(key, l.text));
+      const it = { ...item(key, l.text), sub: l.sub };
+      // a link nested under a bullet is a child of that bullet's page (a hub)
+      if (l.depth === 2 && items.length) (items.at(-1).kids ??= []).push(it); else items.push(it);
     }
     if (items.length) nav.push({ title: g.title, items });
   });
   // English pages its index.md does not list (yet) join the group in the same place as in English
   if (english) site.en.nav.forEach((g, n) => {
-    const missing = g.items.filter((x) => !listed.has(x.key));
-    if (!missing.length) return;
-    missing.forEach((x) => listed.add(x.key));
-    (nav[n] ?? nav[nav.push({ title: g.title, items: [] }) - 1]).items.push(...missing.map((x) => item(x.key)));
+    for (const x of g.items) {
+      if (!listed.has(x.key)) { listed.add(x.key); (nav[n] ?? nav[nav.push({ title: g.title, items: [] }) - 1]).items.push(item(x.key)); }
+      const hub = x.kids && nav.flatMap((y) => y.items).find((y) => y.key === x.key);
+      for (const k of x.kids ?? []) if (!listed.has(k.key)) { listed.add(k.key); (hub ? (hub.kids ??= []) : nav[n].items).push(item(k.key)); }
+    }
   });
   const orphans = [...pages.keys()].filter((k) => !listed.has(k));
   if (orphans.length) {
     orphans.forEach((k) => warn(`${lang}/${k}.md exists but is not listed in ${lang}/index.md (put into "${T[lang].other}")`));
     nav.push({ title: T[lang].other, items: orphans.map((key) => ({ key, title: pages.get(key).title, url: pageUrl(lang, key) })) });
   }
-  const seq = [{ key: "index", title: pages.get("index").title, url: pageUrl(lang, "index") }, ...nav.flatMap((g) => g.items)];
+  const seq = [{ key: "index", title: pages.get("index").title, url: pageUrl(lang, "index") }, ...nav.flatMap(flat)];
   site[lang] = { pages, nav, seq };
 }
 
@@ -143,7 +150,9 @@ for (const lang of Object.keys(site)) {
   const t = T[lang];
   const render = createRenderer(lang, t, highlight);
   searchIdx[lang] = [];
-  for (const page of pages.values()) {
+  // a hub is rendered after its children: it needs their headings (the sections that moved out of it)
+  const hubs = new Map(nav.flatMap((g) => g.items).filter((x) => x.kids).map((x) => [x.key, x]));
+  for (const page of [...pages.values()].sort((a, b) => hubs.has(a.key) - hubs.has(b.key))) {
     page.headings = [];
     page.codes = new Map();
     const w = (m) => warn(`${lang}/${page.key}.md: ${m}`);
@@ -158,9 +167,13 @@ for (const lang of Object.keys(site)) {
     const langLinks = LANGS.filter((l) => site[l]).map((l) => ({ lang: l, url: pageUrl(l, site[l].pages.has(page.key) ? page.key : "index") }));
     const alternates = [lang, ...others].map((l) => ({ lang: T[l].hreflang, url: pageUrl(l, page.key) }));
     if (site.en?.pages.has(page.key)) alternates.push({ lang: "x-default", url: pageUrl("en", page.key) });
-    const crumbGroup = nav.find((g) => g.items.some((x) => x.key === page.key))?.title;
+    const crumbGroup = nav.find((g) => flat(g).some((x) => x.key === page.key))?.title;
+    const parent = [...hubs.values()].find((x) => x.kids.some((k) => k.key === page.key));
+    // a section that moved from a hub to a child keeps its address: id -> the child's url, app.js sends the reader on
+    const own = new Set(page.headings.map((h) => h.id)), moved = {};
+    for (const k of hubs.get(page.key)?.kids ?? []) for (const h of (k.en ? site.en.pages.get(k.key) : pages.get(k.key)).headings) if (!own.has(h.id)) moved[h.id] ??= k.url;
     const html = renderDoc({
-      lang, t, page, nav, assets, prev: seq[i - 1], next: seq[i + 1], crumbGroup, alternates, langLinks, stars,
+      lang, t, page, nav, assets, prev: seq[i - 1], next: seq[i + 1], crumbGroup, parent, moved, alternates, langLinks, stars,
     });
     out(page.url.slice(1) + "index.html", html);
     written.set(page.url, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])));
@@ -168,7 +181,7 @@ for (const lang of Object.keys(site)) {
     searchIdx[lang].push({ t: page.title, d: page.description, g: crumbGroup ?? "", u: page.url, h: page.key === "index" ? [] : page.headings.filter((h) => h.level <= 3).map((h) => [h.title, h.id]), k: page.key === "index" ? [] : [...page.codes].map(([c, x]) => (x.def ? [c, x.id, 1] : [c, x.id])) });
   }
   // the English pages its sidebar lists are found by the name the sidebar gives them, under its group
-  for (const g of nav) for (const x of g.items) {
+  for (const g of nav) for (const x of flat(g)) {
     const en = x.en && searchIdx.en?.find((p) => p.u === x.url);
     if (en) searchIdx[lang].push({ ...en, t: x.title, g: g.title });
   }

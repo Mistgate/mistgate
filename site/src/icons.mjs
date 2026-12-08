@@ -28,6 +28,16 @@ const EXTRA = {
   menu: "M4 7h16M4 12h16M4 17h16",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
   moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z",
+  // the docs shell: the home row, the five groups of the sidebar, the llms.txt link, the Install button
+  docHome: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
+  "g-start": "M5 21V4M5 5h12l-2 4 2 4H5",
+  "g-guide": "M6 3h9l4 4v14H6zM14 3v5h5",
+  "g-ops": "M3 12h4l2.5-6 4 12 2.5-6h5",
+  "g-roadmap": "M9 4 3 6.5v13.5L9 17.5l6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20",
+  "g-ref": "M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14",
+  spark: "M12 4l1.8 4.7 4.7 1.8-4.7 1.8L12 17l-1.8-4.7-4.7-1.8 4.7-1.8zM18.5 16l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z",
+  upRight: "M8 16L16 8M9 8h7v7",
+  install: "M12 4v11M7 11l5 5 5-5M5 20h14",
 };
 const P = { ...panel.paths, ...EXTRA, ...Object.fromEntries(Object.entries(NAV).map(([k, v]) => [`nav-${k}`, v.d])) };
 
