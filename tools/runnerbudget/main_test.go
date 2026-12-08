@@ -16,7 +16,7 @@ func TestBilling(t *testing.T) {
 		label            string
 		duration         time.Duration
 		multiplier, want float64
-	}{{"blacksmith-8vcpu-ubuntu-2404", time.Minute + time.Second, 1, 8}, {"blacksmith-4vcpu-ubuntu-2404", time.Minute, 1, 2}, {"avrea-ubuntu-24.04-8-vcpu-16gb", time.Minute + time.Second, 1.5, 3}}
+	}{{"blacksmith-8vcpu-ubuntu-2404", time.Minute + time.Second, 1, 8}, {"blacksmith-4vcpu-ubuntu-2404", time.Minute, 1, 2}, {"avrea-ubuntu-24.04-8-vcpu-16gb", time.Minute + time.Second, 1.5, 3}, {"avrea-macos-26-8-vcpu", time.Minute, 1, 1}, {"blacksmith-6vcpu-macos-latest", time.Minute, 1, 20}}
 	for _, tt := range tests {
 		_, got, e := bill(job{ID: 1, Started: start, Completed: start.Add(tt.duration), Labels: []string{tt.label}}, tt.multiplier)
 		if e != nil || got != tt.want {
@@ -100,6 +100,13 @@ func TestStateAndChoice(t *testing.T) {
 	}
 	if len(reset(copy, now.AddDate(0, 1, 0)).Jobs) != 0 {
 		t.Fatal("month did not reset")
+	}
+	macos := map[string]string{"macos_avrea": "avrea-macos-26-8-vcpu", "macos_github": "macos-latest"}
+	if got, e := choose("macos", "avrea,github", map[string]float64{"avrea": 2000}, map[string]float64{"avrea": 3000}, .9, macos); e != nil || got != "avrea-macos-26-8-vcpu" {
+		t.Fatal(got, e)
+	}
+	if got, e := choose("macos", "avrea,github", map[string]float64{"avrea": 2700}, map[string]float64{"avrea": 3000}, .9, macos); e != nil || got != "macos-latest" {
+		t.Fatal(got, e)
 	}
 	if _, e = choose("go", "avrea", nil, nil, .9, nil); e == nil {
 		t.Fatal("go used avrea")

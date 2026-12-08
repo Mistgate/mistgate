@@ -168,7 +168,8 @@ How the check works, for contributors and for maintainers:
 ## CI runner budget
 
 The hourly runner-budget workflow counts completed jobs across both repositories and routes `race` and `go` using
-`RUNNER_RACE` and `RUNNER_GO`. Add a fine-grained PAT as the `RUNNER_BUDGET_TOKEN` secret in this repository with
+`RUNNER_RACE` and `RUNNER_GO`, and the client's `service-macos` job using `RUNNER_MACOS` (Avrea, then GitHub's `macos-latest`;
+Blacksmith bills a macOS minute as 20, so it is left out of that order). Add a fine-grained PAT as the `RUNNER_BUDGET_TOKEN` secret in this repository with
 Actions read and Variables read/write on both repositories. Until then the budget workflow skips. `go` never uses
 Avrea because its kernel lacks modules required by the tests. GitHub-hosted runners are the fallback.
 
