@@ -1,1 +1,85 @@
-/* The status and roadmap page (step 3 of the redesign). */
+/* The status and roadmap page (roadmap.mjs): the rail of phases, the filter by admin section, a row per card. */
+.st { margin-top: 32px; }
+.st p { margin: 0; max-width: none; }
+
+/* the rail: one link per phase on a hairline, a dot at its start; what is released is drawn in the accent */
+.st-rail { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.st a.st-st { position: relative; display: flex; flex-direction: column; gap: 4px; padding-block: 20px 0; padding-inline: 0 16px; border-top: 1px solid var(--hair); color: inherit; text-decoration: none; }
+.st-st i { position: absolute; top: -5px; inset-inline-start: 0; box-sizing: border-box; width: 9px; height: 9px; border: 1px solid var(--muted); border-radius: 50%; background: var(--bg); }
+.st a.st-st[data-status="released"] { border-top-color: var(--acc); }
+.st-st[data-status="released"] i { border-color: var(--acc); background: var(--acc); }
+.st-st b { font-size: 16px; line-height: 24px; font-weight: 500; color: var(--text); transition: color 0.2s var(--ease); }
+.st-st span { font: 500 12px/16px var(--font-mono); color: var(--sec); }
+.st-st em { font-style: normal; font-size: 13px; line-height: 20px; color: var(--muted); }
+.st-st:hover b { color: var(--acc); }
+
+/* the filter: radio buttons drawn as chips; the choice hides the other sections' rows with :has(), no script */
+.st-f { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 24px; }
+.st-f em { margin-inline-end: 8px; font-style: normal; font-size: 13px; line-height: 20px; color: var(--muted); }
+.st-f label { position: relative; }
+.st-f input { position: absolute; opacity: 0; pointer-events: none; }
+.st-f span { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 10px; font-size: 14px; line-height: 20px; color: var(--sec); cursor: pointer; transition: background-color 0.2s var(--ease), color 0.2s var(--ease); }
+.st-f span:hover { color: var(--text); }
+.st-f input:checked + span { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.st-f input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+.st p.st-hint { margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--muted); }
+@supports not selector(:has(a)) { .st-f, .st p.st-hint { display: none; } }
+.st:has(input[value="overview"]:checked) .st-row[data-s]:not([data-s="overview"]),
+.st:has(input[value="nodes"]:checked) .st-row[data-s]:not([data-s="nodes"]),
+.st:has(input[value="users"]:checked) .st-row[data-s]:not([data-s="users"]),
+.st:has(input[value="profiles"]:checked) .st-row[data-s]:not([data-s="profiles"]),
+.st:has(input[value="subscriptions"]:checked) .st-row[data-s]:not([data-s="subscriptions"]),
+.st:has(input[value="health"]:checked) .st-row[data-s]:not([data-s="health"]),
+.st:has(input[value="reachability"]:checked) .st-row[data-s]:not([data-s="reachability"]),
+.st:has(input[value="updates"]:checked) .st-row[data-s]:not([data-s="updates"]),
+.st:has(input[value="ai"]:checked) .st-row[data-s]:not([data-s="ai"]),
+.st:has(input[value="integrations"]:checked) .st-row[data-s]:not([data-s="integrations"]),
+.st:has(input[value="settings"]:checked) .st-row[data-s]:not([data-s="settings"]) { display: none; }
+
+/* a phase: "Phase N", its h2 and lead, then the rows: the card's name and section on the left, its text on the right */
+.st-ph { padding-top: 56px; }
+.st p.st-k { margin-bottom: 8px; font-size: 14px; line-height: 20px; color: var(--sec); }
+.st-ph h2 { margin: 0; }
+.st p.st-lead { max-width: 720px; margin-top: 8px; font-size: 16px; line-height: 26px; color: var(--sec); text-wrap: pretty; }
+.st-df { margin-top: 16px; }
+.st-row { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; padding-block: 16px; border-top: 1px solid var(--hair); font-size: 15px; line-height: 24px; color: var(--sec); }
+.st-rh { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.st-rh h3 { margin: 0; font-size: 15px; line-height: 24px; font-weight: 500; color: var(--text); text-wrap: pretty; }
+.st-ts { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.st-t { font-size: 12px; line-height: 16px; color: var(--muted); }
+.st-now { font-family: var(--font-mono); font-weight: 500; color: var(--acc); }
+.st-rb { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.st-rb ul { display: flex; flex-direction: column; gap: 6px; max-width: none; margin: 0; padding-inline-start: 20px; }
+.st-rb li { margin: 0; padding: 0; }
+.st-rb strong { font-weight: 500; color: var(--text); }
+
+/* a long text folded to its first line, and the points after the first five */
+.st-i summary, .st-more summary { display: flex; align-items: flex-start; gap: 12px; border-radius: 6px; list-style: none; cursor: pointer; }
+.st-i summary::-webkit-details-marker, .st-more summary::-webkit-details-marker { display: none; }
+.st-i summary > span { flex: 1; min-width: 0; }
+.st-i:not([open]) summary > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.st-chv { flex: none; margin-top: 3px; color: var(--muted); transition: rotate 0.2s var(--ease), color 0.2s var(--ease); }
+.st summary:hover .st-chv { color: var(--text); }
+.st-i[open] .st-chv, .st-more[open] > summary .st-chv { rotate: 180deg; }
+.st summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.st-more > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; line-height: 20px; color: var(--sec); transition: color 0.2s var(--ease); }
+.st-more > summary .st-chv { margin-top: 0; }
+.st-more > summary:hover { color: var(--text); }
+.st-more > ul { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .st-chv, .st-st b, .st-f span { transition: none; } }
+
+/* without the sidebar: the rail is a list of rows, the filter scrolls sideways, a card's name goes above its text */
+@media (max-width: 1100px) {
+  .st-rail { grid-auto-flow: row; border-top: 1px solid var(--hair); }
+  .st a.st-st { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; min-height: 48px; padding: 0; border-top: 0; border-bottom: 1px solid var(--hair); }
+  .st-st i { position: static; }
+  .st-st span { display: none; }
+  .st-st em { text-align: end; }
+  .st-f { flex-wrap: nowrap; margin-inline: calc(-1 * var(--pad)); padding-inline: var(--pad); overflow-x: auto; scrollbar-width: none; }
+  .st-f::-webkit-scrollbar { display: none; }
+  .st-f label { flex: none; }
+  .st-f em { display: none; }
+  .st-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .st-i:not([open]) summary > span { -webkit-line-clamp: 2; }
+}
+@media (max-width: 700px) { .st-ph { padding-top: 40px; } }

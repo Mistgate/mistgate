@@ -1,26 +1,26 @@
 // The roadmap of roadmap/status: a ```roadmap block of YAML inside the page, so the English and Russian pages stay ordinary
-// Markdown pages and the parity test can compare their roadmaps (roadmapShape). The site turns the block into a timeline
-// of phases with cards (roadmapTokens, a core rule of markdown.mjs); the wiki and anything else that reads Markdown get
-// the same content as plain headings and lists (expandRoadmap).
+// Markdown pages and the parity test can compare their roadmaps (roadmapShape). The site turns the block into a rail of
+// phases, a filter by admin section and a row per card (roadmapTokens, a core rule of markdown.mjs); the wiki and
+// anything else that reads Markdown get the same content as plain headings and lists (expandRoadmap).
 //
 // - status: released | now | next | later | goal     one per phase, in order; the phase's h2 is its title
 //   title: Next
-//   meta: v0.1.0 – v0.1.36                            optional, a short chip next to the title
+//   meta: v0.1.0 – v0.1.36                            optional, a short line under the title in the rail
 //   lead: One paragraph.                              optional, inline Markdown
 //   cards:
 //     - title: Card title                             an h3 (in search, not in the table of contents)
-//       section: nodes                                the admin section it belongs to (its icon and pastel), or
-//       icon: globe                                   a panel icon on a neutral chip
-//       release: v0.1.36                              optional version chip
-//       tag: Preview                                  optional word chip
-//       current: true                                 optional, the highlighted card across the whole row
+//       section: nodes                                the admin section it belongs to (named in the row, what the filter reads), or
+//       icon: globe                                   a card of no section (the site draws no icon; any filter hides the row)
+//       release: v0.1.36                              optional version, in the accent
+//       tag: Preview                                  optional word
+//       current: true                                 optional, the card of the current release
 //       text: One paragraph.                          optional, inline Markdown
 //       points: [Inline Markdown, ...]                optional bullet list
 import YAML from "yaml";
 import { icon, NAV } from "./icons.mjs";
 
-// the glyph of each status, on the timeline and in the phase strip; the h2 says the status in words
-const MARK = { released: "check", now: "pulse", next: "chevronRight", later: "clock", goal: "lock" };
+// the statuses a phase may have
+const MARK = { released: 1, now: 1, next: 1, later: 1, goal: 1 };
 const FENCE = /^(`{3,})roadmap[ \t]*\n([\s\S]*?)\n\1[ \t]*$/gm;
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -77,57 +77,80 @@ export function roadmapMarkdown(phases) {
 /** A page body with every roadmap block replaced by its Markdown. */
 export const expandRoadmap = (body) => body.replace(/\r\n?/g, "\n").replace(FENCE, (_m, _f, src) => roadmapMarkdown(parseRoadmap(src)));
 
+// a point or a text longer than about one line of the row is folded to that line (details.st-i); a CJK glyph counts as two
+const LONG = 84;
+const width = (md) => [...md.replace(/\]\([^)]*\)/g, "").replace(/[*`[\]]/g, "")].reduce((n, ch) => n + (ch.codePointAt(0) > 0x2e7f ? 2 : 1), 0);
+// a list shows this many points, the rest wait under "N more" (unless only one would be left there)
+const FIRST = 5;
+
 /** Block tokens for markdown-it, inserted where the fence was (before the inline rule, so titles, text and points are
- *  parsed like any other Markdown: links rewritten, names indexed, headings anchored and listed). */
-export function roadmapTokens(phases, { Token, slugify, label }) {
+ *  parsed like any other Markdown: links rewritten, names indexed, headings anchored and listed). The wrappers are
+ *  html tokens, not list tokens, so no other rule of the renderer takes a list of points for something else.
+ *  `label` is the language's T.roadmap (layout.mjs): the strings, the language and the names of the admin sections. */
+export function roadmapTokens(phases, { Token, slugify, label: t }) {
   const out = [];
   const html = (content) => { const x = new Token("html_block", "", 0); x.content = content; x.block = true; out.push(x); };
   const inline = (content) => { const x = new Token("inline", "", 0); x.content = String(content); x.children = []; out.push(x); };
-  const block = (type, tag, nesting, cls) => { const x = new Token(type, tag, nesting); x.block = true; if (cls) x.attrSet("class", cls); out.push(x); return x; };
   const heading = (tag, text, attrs = {}) => {
-    const h = block("heading_open", tag, 1);
+    const h = new Token("heading_open", tag, 1);
+    h.block = true;
     for (const [k, v] of Object.entries(attrs)) h.attrSet(k, v);
+    out.push(h);
     inline(text);
-    block("heading_close", tag, -1);
+    const c = new Token("heading_close", tag, -1);
+    c.block = true;
+    out.push(c);
     return h;
   };
-  const para = (text, cls) => { block("paragraph_open", "p", 1, cls); inline(text); block("paragraph_close", "p", -1); };
-  const list = (items, cls) => {
-    block("bullet_list_open", "ul", 1, cls);
-    for (const it of items) {
-      block("list_item_open", "li", 1);
-      block("paragraph_open", "p", 1).hidden = true;
-      inline(it);
-      block("paragraph_close", "p", -1).hidden = true;
-      block("list_item_close", "li", -1);
-    }
-    block("bullet_list_close", "ul", -1);
+  const chev = icon("chevronDown", 18, "st-chv");
+  // one text: as it is, or folded to its first line when it is long
+  const item = (text) => {
+    if (width(text) <= LONG) return inline(text);
+    html(`<details class="st-i"><summary><span>`);
+    inline(text);
+    html(`</span>${chev}</summary></details>`);
+  };
+  const list = (items) => {
+    html(`<ul>\n`);
+    for (const it of items) { html(`<li>`); item(it); html(`</li>\n`); }
+    html(`</ul>\n`);
   };
   const ids = phases.map((p) => slugify(p.title));
-  const mark = (status, size) => `<span class="rm-mark" data-status="${status}" aria-hidden="true">${icon(MARK[status], size)}</span>`;
-  const chip = (c) => c.section
-    ? `<span class="id-chip" data-tone="${NAV[c.section].tone}" aria-hidden="true">${icon(`nav-${c.section}`, 16)}</span>`
-    : `<span class="id-chip id-chip--plain" aria-hidden="true">${icon(c.icon ?? "list", 16)}</span>`;
+  const plural = new Intl.PluralRules(t.lang);
+  const count = (p) => t[p.status === "goal" ? "goalCount" : p.status].replace("{items}", (t.items[plural.select(p.cards.length)] ?? t.items.other).replace("{n}", p.cards.length));
+  // the filter offers the sections the cards name, in the order of the admin's sidebar
+  const used = new Set(phases.flatMap((p) => p.cards.map((c) => c.section)));
+  const radio = (value, text, on) => `<label><input type="radio" name="stf" value="${value}"${on ? " checked" : ""}><span>${esc(text)}</span></label>`;
 
-  html(`<div class="rm">\n<nav class="rm-nav" aria-label="${esc(label)}"><ol>${phases.map((p, i) => `<li data-status="${p.status}"><a href="#${esc(ids[i])}">${mark(p.status, 12)}<span class="rm-nav__t">${esc(p.title)}</span>${p.meta ? `<span class="rm-nav__m">${esc(p.meta)}</span>` : ""}</a></li>`).join("")}</ol></nav>\n<ol class="rm-phases">\n`);
-  phases.forEach((p, i) => {
-    html(`<li class="rm-phase" data-status="${p.status}">${mark(p.status, 16)}<div class="rm-phase__head">\n`);
+  html(`<div class="st">\n<nav class="st-rail" aria-label="${esc(t.label)}">${phases.map((p, i) => `<a class="st-st" data-status="${p.status}" href="#${esc(ids[i])}"><i aria-hidden="true"></i><b>${esc(p.title)}</b>${p.meta ? `<span>${esc(p.meta)}</span>` : ""}<em>${esc(count(p))}</em></a>`).join("")}</nav>
+<div class="st-f" role="radiogroup" aria-label="${esc(t.filter)}"><em aria-hidden="true">${esc(t.section)}</em>${radio("all", t.all, true)}${Object.keys(NAV).filter((s) => used.has(s)).map((s) => radio(s, t.sections[s])).join("")}</div>
+<p class="st-hint">${esc(t.hint)}</p>\n`);
+  let n = 0;
+  for (const [i, p] of phases.entries()) {
+    html(`<section class="st-ph" data-status="${p.status}">\n<p class="st-k">${esc(p.status === "goal" ? t.goal : t.stage.replace("{n}", ++n))}</p>\n`);
     heading("h2", p.title, { id: ids[i] });
-    html(`${p.meta ? `<span class="rm-meta">${esc(p.meta)}</span>` : ""}</div>\n`);
-    if (p.lead) para(p.lead, "rm-lead");
-    html(`<ul class="rm-cards">\n`);
+    if (p.lead) { html(`<p class="st-lead">`); inline(p.lead); html(`</p>\n`); }
+    html(`<div class="st-df">\n`);
     for (const c of p.cards) {
-      // the chips follow the title and drop below it when the line is full
-      html(`<li class="rm-card${c.current ? " rm-card--current" : ""}"><div class="rm-card__head">${chip(c)}<div class="rm-card__t">\n`);
+      // data-s is what the filter reads: a section, "-" for a card of no section (hidden by any filter); the conditions
+      // of the goal carry none and stay under every filter
+      html(`<div class="st-row"${p.status === "goal" ? "" : ` data-s="${c.section ?? "-"}"`}><div class="st-rh">\n`);
       heading("h3", c.title).meta = { toc: false };
-      const chips = [c.release && `<span class="rm-ver">${esc(c.release)}</span>`, c.tag && `<span class="rm-tag">${esc(c.tag)}</span>`].filter(Boolean).join("");
-      html(`${chips ? `<span class="rm-chips">${chips}</span>` : ""}</div></div>\n`);
-      if (c.text) para(c.text);
-      if (c.points?.length) list(c.points, "rm-points");
-      html(`</li>\n`);
+      // under the name: the version, the section (unless the card is named after it), the tag
+      const marks = [c.release && `<span class="st-t st-now">${esc(c.release)}</span>`, c.section && t.sections[c.section] !== c.title && `<span class="st-t">${esc(t.sections[c.section])}</span>`, c.tag && `<span class="st-t">${esc(c.tag)}</span>`].filter(Boolean).join("");
+      html(`${marks ? `<p class="st-ts">${marks}</p>` : ""}</div><div class="st-rb">\n`);
+      if (c.text) { html(`<div class="st-p">`); item(c.text); html(`</div>\n`); }
+      const pts = c.points ?? [], cut = pts.length > FIRST + 1 ? FIRST : pts.length;
+      if (pts.length) list(pts.slice(0, cut));
+      if (cut < pts.length) {
+        html(`<details class="st-more"><summary><span>${esc(t.more.replace("{n}", pts.length - cut))}</span>${chev}</summary>\n`);
+        list(pts.slice(cut));
+        html(`</details>\n`);
+      }
+      html(`</div></div>\n`);
     }
-    html(`</ul>\n</li>\n`);
-  });
-  html(`</ol>\n</div>\n`);
+    html(`</div>\n</section>\n`);
+  }
+  html(`</div>\n`);
   return out;
 }
