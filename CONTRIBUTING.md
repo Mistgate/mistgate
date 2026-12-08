@@ -164,3 +164,22 @@ How the check works, for contributors and for maintainers:
 - The code is `tools/cla` (Go, standard library only); the workflows are `cla-request.yml` and `cla.yml`. The check runs
   from the default branch on `workflow_run` and `issue_comment`, never checks out the pull request and does not use
   `pull_request_target`.
+
+## CI runner budget
+
+The hourly runner-budget workflow counts completed jobs across both repositories and routes `race` and `go` using
+`RUNNER_RACE` and `RUNNER_GO`. Add a fine-grained PAT as the `RUNNER_BUDGET_TOKEN` secret in this repository with
+Actions read and Variables read/write on both repositories. Until then the budget workflow skips. `go` never uses
+Avrea because its kernel lacks modules required by the tests. GitHub-hosted runners are the fallback.
+
+The settings are repository variables on this repository: `RUNNER_BUDGET_REPOS` (comma-separated owner/repo list),
+`RUNNER_LIMIT_AVREA`, `RUNNER_LIMIT_BLACKSMITH` (both default 3000), `RUNNER_THRESHOLD` (default 0.9),
+`RUNNER_MULTIPLIER_AVREA` (default 1), `RUNNER_ORDER_RACE` (default `avrea,blacksmith,github`) and
+`RUNNER_ORDER_GO` (default `blacksmith,github`). `RUNNER_LABEL_<JOB>_<PROVIDER>` overrides a label. Monthly state
+is stored in `RUNNER_BUDGET_STATE`; do not edit it unless intentionally resetting accounting. Blacksmith uses
+whole minutes per job multiplied by vCPUs / 2. The calculation is an estimate, not the provider billing statement:
+runs are listed by creation time from 48 hours before the last check, so a re-run of an older run is not counted (the
+90% threshold leaves room for that).
+
+To force a runner temporarily, set `RUNNER_RACE` or `RUNNER_GO` in each repository's Actions variables. The next
+hourly run replaces it; to make the choice persist, change the corresponding `RUNNER_ORDER_*` (and label if needed).
