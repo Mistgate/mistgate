@@ -121,6 +121,7 @@ var tokenProcedures = map[string]int{
 	adminv1connect.UserServiceUpdateUserProcedure:       TokenAccessDirect,
 	adminv1connect.UserServiceSetUsersEnabledProcedure:  TokenAccessDirect,
 	adminv1connect.UserServiceExtendUsersProcedure:      TokenAccessDirect,
+	adminv1connect.UserServiceSetUsersNodesProcedure:    TokenAccessDirect, // counted per changed person against the hourly user-change budget
 	adminv1connect.UserServiceResetUserTrafficProcedure: TokenAccessDirect,
 	adminv1connect.UserServiceRevokeDeviceProcedure:     TokenAccessDirect,
 	adminv1connect.HealthServiceMuteAlertProcedure:      TokenAccessDirect,
@@ -265,6 +266,7 @@ var stepUpProcedures = map[string]bool{
 var userChangePlanProcedures = map[string][]string{
 	"user_update":        {adminv1connect.UserServiceUpdateUserProcedure},
 	"user_disable":       {adminv1connect.UserServiceSetUsersEnabledProcedure},
+	"users_nodes_set":    {adminv1connect.UserServiceSetUsersNodesProcedure},
 	"user_reset_traffic": {adminv1connect.UserServiceResetUserTrafficProcedure},
 	"device_revoke":      {adminv1connect.UserServiceRevokeDeviceProcedure},
 }

@@ -24,6 +24,8 @@ type NodeShare struct {
 	Retired   bool      // the node left the fleet; its share is no longer in force
 	Receiving int       // groups that receive it
 	Groups    int       // every group
+	People    int       // active people who really get it: a group of theirs receives it and (they use every node or picked it)
+	Held      int       // active people in a receiving group whose own list lacks it (they do not use every node)
 	ChangedAt time.Time // when the owner last set it (the node's creation until then); zero when unknown
 }
 
@@ -102,11 +104,21 @@ func (a Access) SetNodeShare(ctx context.Context, nodeID string, c NodeShareChoi
 	return nil
 }
 
+// The two halves of "a person gets a node" (n is the node row, u the person): one of their groups, the main one or an extra one,
+// receives it; and they use every node or have it in their own list.
+const (
+	nodeGroupGives = `(NOT EXISTS (SELECT 1 FROM user_group_disabled_node d WHERE d.group_id = u.group_id AND d.node_id = n.id)
+		OR EXISTS (SELECT 1 FROM user_extra_group x WHERE x.user_id = u.id AND NOT EXISTS (SELECT 1 FROM user_group_disabled_node d WHERE d.group_id = x.group_id AND d.node_id = n.id)))`
+	nodePicked = `(u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = n.id))`
+)
+
 // NodeShares reads how every node is handed out, in one query.
 func (s *Store) NodeShares(ctx context.Context) (map[string]NodeShare, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT n.id, n.hold_new_groups, n.share_changed_at, n.created_at, n.state = 'retired',
 			(SELECT count(*) FROM user_group),
-			(SELECT count(*) FROM user_group g WHERE NOT EXISTS (SELECT 1 FROM user_group_disabled_node d WHERE d.group_id = g.id AND d.node_id = n.id))
+			(SELECT count(*) FROM user_group g WHERE NOT EXISTS (SELECT 1 FROM user_group_disabled_node d WHERE d.group_id = g.id AND d.node_id = n.id)),
+			(SELECT count(*) FROM user u WHERE n.state <> 'retired' AND u.status = 'active' AND `+nodeGroupGives+` AND `+nodePicked+`),
+			(SELECT count(*) FROM user u WHERE n.state <> 'retired' AND u.status = 'active' AND `+nodeGroupGives+` AND NOT `+nodePicked+`)
 		FROM node n`)
 	if err != nil {
 		return nil, err
@@ -118,7 +130,7 @@ func (s *Store) NodeShares(ctx context.Context) (map[string]NodeShare, error) {
 		var hold bool
 		var changed, created int64
 		var n NodeShare
-		if err := rows.Scan(&id, &hold, &changed, &created, &n.Retired, &n.Groups, &n.Receiving); err != nil {
+		if err := rows.Scan(&id, &hold, &changed, &created, &n.Retired, &n.Groups, &n.Receiving, &n.People, &n.Held); err != nil {
 			return nil, err
 		}
 		n.Hold = hold
@@ -132,11 +144,20 @@ func (s *Store) NodeShares(ctx context.Context) (map[string]NodeShare, error) {
 // those who use every node or picked this one. A person is one entry whatever the number of their groups (the main one
 // first). The panel's own cache of what a share change does to people.
 func (a Access) NodeAudience(ctx context.Context, nodeID string) (map[string][]string, error) {
-	rows, err := a.s.R.QueryContext(ctx, `SELECT u.id, u.group_id, 0 AS extra FROM user u WHERE u.status = 'active'
-		AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = ?1))
+	return a.nodePeopleGroups(ctx, nodeID, "")
+}
+
+// NodeHeldAudience is NodeAudience for the active people the node's list holds back: they do not use every node and did not pick this
+// one, so a group that receives the node still does not give it to them.
+func (a Access) NodeHeldAudience(ctx context.Context, nodeID string) (map[string][]string, error) {
+	return a.nodePeopleGroups(ctx, nodeID, "NOT")
+}
+
+func (a Access) nodePeopleGroups(ctx context.Context, nodeID, not string) (map[string][]string, error) {
+	picks := not + ` (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = ?1))`
+	rows, err := a.s.R.QueryContext(ctx, `SELECT u.id, u.group_id, 0 AS extra FROM user u WHERE u.status = 'active' AND `+picks+`
 		UNION ALL
-		SELECT x.user_id, x.group_id, 1 FROM user_extra_group x JOIN user u ON u.id = x.user_id WHERE u.status = 'active'
-		AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = ?1))
+		SELECT x.user_id, x.group_id, 1 FROM user_extra_group x JOIN user u ON u.id = x.user_id WHERE u.status = 'active' AND `+picks+`
 		ORDER BY 1, 3, 2`, nodeID)
 	if err != nil {
 		return nil, err

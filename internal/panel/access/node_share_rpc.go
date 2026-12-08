@@ -75,6 +75,16 @@ func (s *Service) SetNodeSharing(ctx context.Context, req *connect.Request[admin
 			resp.PeopleLose++
 		}
 	}
+	// people in a group that will receive the node whose own list lacks it: they do not get it until SetUsersNodes adds it
+	held, err := a.NodeHeldAudience(ctx, m.NodeId)
+	if err != nil {
+		return nil, s.internal("node held audience", err)
+	}
+	for _, ids := range held {
+		if slices.ContainsFunc(ids, func(id string) bool { g, ok := byID[id]; return ok && willGet(g) }) {
+			resp.PeopleHeldByList++
+		}
+	}
 	if m.DryRun {
 		return connect.NewResponse(resp), nil
 	}

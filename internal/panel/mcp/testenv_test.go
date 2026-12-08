@@ -390,6 +390,7 @@ type world struct {
 	userDryReq          []*adminv1.UpdateUserRequest // the dry runs a plan makes of an UpdateUser (they change nobody)
 	userImpact          *adminv1.AccessImpact        // what a dry run of UpdateUser says the groups do
 	disableReq          []*adminv1.SetUsersEnabledRequest
+	usersNodesReq       []*adminv1.SetUsersNodesRequest
 	startReq            []*adminv1.StartRolloutRequest
 	updateNodes         []*adminv1.NodeUpdate
 	osStartReq          []*adminv1.StartOsRolloutRequest
@@ -925,6 +926,9 @@ func (w *world) ListUsers(ctx context.Context, r *connect.Request[adminv1.ListUs
 	}
 	var us []*adminv1.User
 	for _, u := range w.users {
+		if g := r.Msg.GetGroupId(); g != "" && u.User.GetGroupId() != g && !slices.Contains(u.User.GetExtraGroupIds(), g) {
+			continue
+		}
 		if r.Msg.GetQuery() == "" || strings.Contains(strings.ToLower(u.User.GetName()), strings.ToLower(r.Msg.GetQuery())) {
 			us = append(us, u.User)
 		}
@@ -1006,6 +1010,50 @@ func (w *world) SetUsersEnabled(ctx context.Context, r *connect.Request[adminv1.
 		us = append(us, &adminv1.User{Id: id})
 	}
 	return connect.NewResponse(&adminv1.SetUsersEnabledResponse{Users: us}), nil
+}
+
+// SetUsersNodes is the panel's rule on the fake people: all keeps the list, add and remove touch the lists of people who do not use all nodes.
+func (w *world) SetUsersNodes(ctx context.Context, r *connect.Request[adminv1.SetUsersNodesRequest]) (*connect.Response[adminv1.SetUsersNodesResponse], error) {
+	w.mu.Lock()
+	w.usersNodesReq = append(w.usersNodesReq, r.Msg)
+	out := &adminv1.SetUsersNodesResponse{}
+	changed := 0
+	for _, id := range r.Msg.GetUserIds() {
+		u := w.users[id]
+		if u == nil {
+			w.mu.Unlock()
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("user"))
+		}
+		sel := u.User.GetNodes()
+		switch {
+		case r.Msg.GetAll() && sel.GetAll():
+			out.Skipped = append(out.Skipped, &adminv1.SetUsersNodesSkipped{UserId: id, Reason: "unchanged"})
+		case r.Msg.GetAll():
+			sel.All = true
+			changed++
+		case sel.GetAll():
+			out.Skipped = append(out.Skipped, &adminv1.SetUsersNodesSkipped{UserId: id, Reason: "all_nodes"})
+		default:
+			was := slices.Clone(sel.NodeIds)
+			for _, n := range r.Msg.GetAddNodeIds() {
+				if !slices.Contains(sel.NodeIds, n) {
+					sel.NodeIds = append(sel.NodeIds, n)
+				}
+			}
+			sel.NodeIds = slices.DeleteFunc(sel.NodeIds, func(n string) bool { return slices.Contains(r.Msg.GetRemoveNodeIds(), n) })
+			if slices.Equal(was, sel.NodeIds) {
+				out.Skipped = append(out.Skipped, &adminv1.SetUsersNodesSkipped{UserId: id, Reason: "unchanged"})
+			} else {
+				changed++
+			}
+		}
+		out.Users = append(out.Users, u.User)
+	}
+	w.mu.Unlock()
+	if w.recordUserChange != nil {
+		w.recordUserChange(ctx, changed)
+	}
+	return connect.NewResponse(out), nil
 }
 
 func (w *world) RevokeDevice(ctx context.Context, r *connect.Request[adminv1.RevokeDeviceRequest]) (*connect.Response[adminv1.RevokeDeviceResponse], error) {

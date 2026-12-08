@@ -470,8 +470,8 @@ type NodeGetV struct {
 	// IPv6 is the node's IPv6 entry (an extra "· IPv6" server in the subscriptions): whether it is on, whether the node can take
 	// one, and the latest check of the address. Never the address.
 	IPv6 *ipv6EntryV `json:"ipv6,omitempty"`
-	// Sharing is who the node is handed out to: its mode (all, listed or none), the groups that receive it with their people, and
-	// idle when nobody has received a node with a running server for more than a day.
+	// Sharing is who the node is handed out to: its mode (all, listed or none), the groups that receive it with their members, how many active people really get it (people_receiving) and how many
+	// are held back by their own list (people_held_by_list), and idle when nobody has received a node with a running server for more than a day.
 	Sharing *nodeSharingV `json:"sharing,omitempty"`
 	// SilentPorts are the ports people stopped reaching while the same devices still connect through other servers of the fleet (the
 	// silent-port detector, counted hourly from the connection statistics), with the second source: checks and reports by name. No address.

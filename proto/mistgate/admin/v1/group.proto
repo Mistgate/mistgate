@@ -137,4 +137,7 @@ message SetNodeSharingResponse {
   // confirmation window. A person in a group that receives it before and after is in neither.
   uint32 people_gain = 4;
   uint32 people_lose = 5;
+  // Active people of the groups that receive the node after the change whose own list lacks it (they do not use all nodes). They do not
+  // get the node; UserService.SetUsersNodes adds it to their lists.
+  uint32 people_held_by_list = 6;
 }

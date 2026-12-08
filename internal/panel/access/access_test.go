@@ -190,6 +190,30 @@ func (f *fixture) desiredCreds() map[string]bool {
 	return out
 }
 
+func TestUpdateUserAllNodesKeepsSelection(t *testing.T) {
+	f := newFixture(t)
+	e := f.e
+	u := e.user("alice", f.group, func(m *adminv1.CreateUserRequest) {
+		m.Nodes = &adminv1.NodeSelection{NodeIds: []string{f.nodeID}}
+	}).User
+	updated := must(e.s.UpdateUser(e.ctx, req(&adminv1.UpdateUserRequest{
+		UserId: u.Id, Nodes: &adminv1.NodeSelection{All: true, NodeIds: []string{}},
+	}))).Msg.User
+	if !updated.Nodes.All || !slices.Equal(updated.Nodes.NodeIds, []string{f.nodeID}) {
+		t.Fatalf("selection after enabling all: %v", updated.Nodes)
+	}
+	stored, err := e.st.Access().User(e.ctx, u.Id)
+	if err != nil || !slices.Equal(stored.NodeIDs, []string{f.nodeID}) {
+		t.Fatalf("stored selection: %v, %v", stored.NodeIDs, err)
+	}
+	restored := must(e.s.UpdateUser(e.ctx, req(&adminv1.UpdateUserRequest{
+		UserId: u.Id, Nodes: &adminv1.NodeSelection{NodeIds: updated.Nodes.NodeIds},
+	}))).Msg.User
+	if restored.Nodes.All || !slices.Equal(restored.Nodes.NodeIds, []string{f.nodeID}) {
+		t.Fatalf("selection after disabling all: %v", restored.Nodes)
+	}
+}
+
 func TestEffectiveAccess(t *testing.T) {
 	f := newFixture(t)
 	e := f.e

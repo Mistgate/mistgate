@@ -31,8 +31,10 @@ func shareMsg(n store.NodeRow, enabled map[string]string, share store.NodeShare,
 	mode := share.Mode()
 	return &adminv1.NodeShareSummary{
 		Mode: nodeshare.Mode(mode), GroupsReceiving: uint32(share.Receiving), GroupsTotal: uint32(share.Groups),
-		ChangedUnix: fleetUnix(share.ChangedAt),
-		Idle:        mode == store.ShareNone && n.State == "active" && len(enabled) > 0 && !share.ChangedAt.IsZero() && now.Sub(share.ChangedAt) > idleAfter,
+		ChangedUnix:      fleetUnix(share.ChangedAt),
+		PeopleReceiving:  uint32(share.People),
+		PeopleHeldByList: uint32(share.Held),
+		Idle:             mode == store.ShareNone && n.State == "active" && len(enabled) > 0 && !share.ChangedAt.IsZero() && now.Sub(share.ChangedAt) > idleAfter,
 	}
 }
 

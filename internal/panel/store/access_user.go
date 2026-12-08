@@ -823,6 +823,37 @@ func (a Access) SetUsersDisabled(ctx context.Context, ids []string, disabled boo
 	return err
 }
 
+// SetUsersNodes changes the node choice of many people in one batch: all switches all_nodes on and leaves the own list as it is
+// (switching it off later gives the list back); add puts the nodes into the own list of every person who does not use all
+// nodes, remove takes them out of it; people who use all nodes are left alone by add and remove. Which people the call really
+// changed is for the caller to work out from what it read before. ErrNotFound when a node is gone or (for add) retired.
+func (a Access) SetUsersNodes(ctx context.Context, userIDs []string, all bool, add, remove []string) error {
+	ids := accJSON(userIDs)
+	var stmts []Stmt
+	switch {
+	case all:
+		stmts = append(stmts, Stmt{Query: `UPDATE user SET all_nodes = 1 WHERE all_nodes = 0 AND id IN (SELECT value FROM json_each(?))`, Args: []any{ids}})
+	case len(add) > 0:
+		nodes := accJSON(add)
+		stmts = append(stmts,
+			guard(`(SELECT count(*) FROM node WHERE state <> 'retired' AND id IN (SELECT value FROM json_each(?1))) = json_array_length(?1)`, nodes),
+			Stmt{Query: `INSERT OR IGNORE INTO user_node (user_id, node_id)
+				SELECT u.id, n.value FROM user u, json_each(?2) n WHERE u.all_nodes = 0 AND u.id IN (SELECT value FROM json_each(?1))`, Args: []any{ids, nodes}})
+	case len(remove) > 0: // a list the removal would empty stays as it is, checked in the same write so two removals cannot empty it together
+		stmts = append(stmts, Stmt{Query: `DELETE FROM user_node WHERE node_id IN (SELECT value FROM json_each(?2))
+			AND user_id IN (SELECT u.id FROM user u WHERE u.all_nodes = 0 AND u.id IN (SELECT value FROM json_each(?1))
+				AND EXISTS (SELECT 1 FROM user_node k WHERE k.user_id = u.id AND k.node_id NOT IN (SELECT value FROM json_each(?2))))`, Args: []any{ids, accJSON(remove)}})
+	default:
+		return nil
+	}
+	_, err := a.s.batch(ctx, stmts...)
+	switch {
+	case errors.Is(err, errGuard), accIsFK(err):
+		return ErrNotFound
+	}
+	return err
+}
+
 // SetUserStatus stores a recomputed status.
 func (a Access) SetUserStatus(ctx context.Context, id, status string) error {
 	_, err := a.s.W.ExecContext(ctx, `UPDATE user SET status = CASE WHEN disabled = 1 THEN 'disabled' ELSE ? END WHERE id = ?`, status, id)

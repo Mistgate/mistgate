@@ -30,6 +30,7 @@ var transactionShape1 = map[string]string{
 	"access_user.go:CreateUserWithKeys":              "Inserts the user, selected nodes, and optional initial key devices with credentials in one fixed batch.",
 	"access_trusttunnel.go:AddTrustTunnelKey":        "A held-key and device-limit read precede a guarded counted-key insert in one retried batch.",
 	"access_user.go:SetSubToken":                     "The token update and the insert of the notice link_rotated (a row only for a person with a chat, once per new token) run in one fixed batch.",
+	"access_user.go:SetUsersNodes":                   "A live-node guard (for add) precedes the all_nodes switch, the own-list insert or the own-list delete in one fixed batch.",
 	"access_user.go:DeleteUsers":                     "Deletes the user's network rows and the user in one fixed batch.",
 	"access_linkdevice.go:SetLinkDeviceKeyHash":      "One UPDATE compare-and-swap changes key and enrol-token hashes only for the expected live link device.",
 	"access_linkdevice.go:RevokeEnrolledLinkDevice":  "A live-device-by-key guard precedes the device, credential and AWG peer revocation in one atomic batch.",

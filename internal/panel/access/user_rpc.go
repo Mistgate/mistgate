@@ -691,10 +691,14 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 		}
 	}
 	if m.Nodes != nil {
-		if u.AllNodes, u.NodeIDs, err = s.resolveNodes(ctx, m.Nodes); err != nil {
+		var nodeIDs []string
+		if u.AllNodes, nodeIDs, err = s.resolveNodes(ctx, m.Nodes); err != nil {
 			return nil, err
 		}
-		setNodes = true
+		if !u.AllNodes {
+			u.NodeIDs = nodeIDs
+			setNodes = true
+		}
 	}
 	if m.SpeedLimitBps != nil {
 		u.SpeedLimitBps = *m.SpeedLimitBps
@@ -1033,6 +1037,109 @@ func (s *Service) ExtendUsers(ctx context.Context, req *connect.Request[adminv1.
 	p["days"] = m.Days
 	s.audit(ctx, actor(ctx), "users_extend", p)
 	return connect.NewResponse(&adminv1.ExtendUsersResponse{Users: users}), nil
+}
+
+// maxUsersNodes is how many people one SetUsersNodes call changes, and maxNodesAsked how many nodes it names.
+const (
+	maxUsersNodes = 500
+	maxNodesAsked = 200
+)
+
+// SetUsersNodes chooses nodes for many people at once. all keeps the own list (switching all off later gives it back); add and remove
+// change the own list of people who do not use all nodes and report the others as skipped. The whole call is one write, and the
+// nodes hear the new desired state through the same notice UpdateUser sends. The people it really changes count against a token's
+// hourly limit of user changes.
+func (s *Service) SetUsersNodes(ctx context.Context, req *connect.Request[adminv1.SetUsersNodesRequest]) (*connect.Response[adminv1.SetUsersNodesResponse], error) {
+	m := req.Msg
+	ids := slices.Compact(slices.Sorted(slices.Values(m.UserIds)))
+	if len(ids) == 0 || len(ids) > maxUsersNodes {
+		return nil, invalid("give 1 to %d people", maxUsersNodes)
+	}
+	add, remove := slices.Compact(slices.Sorted(slices.Values(m.AddNodeIds))), slices.Compact(slices.Sorted(slices.Values(m.RemoveNodeIds)))
+	asks := 0
+	for _, on := range []bool{m.All, len(add) > 0, len(remove) > 0} {
+		if on {
+			asks++
+		}
+	}
+	if asks != 1 || len(add) > 0 && add[0] == "" || len(remove) > 0 && remove[0] == "" || len(add)+len(remove) > maxNodesAsked {
+		return nil, invalid("give exactly one of all, add_node_ids and remove_node_ids (at most %d nodes)", maxNodesAsked)
+	}
+	for i, list := range [][]string{add, remove} {
+		for _, id := range list {
+			switch n, err := s.st.Node(ctx, id); {
+			case errors.Is(err, store.ErrNotFound):
+				return nil, notFound("node " + id)
+			case err != nil:
+				return nil, s.internal("node", err)
+			case i == 0 && n.State == "retired": // a retired node can still be taken out of lists, never put into one
+				return nil, coded(connect.CodeFailedPrecondition, "node_retired")
+			}
+		}
+	}
+	a := s.st.Access()
+	before, err := a.UsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, s.internal("load users", err)
+	}
+	if len(before) != len(ids) {
+		return nil, notFound("user")
+	}
+	var changeIDs []string // the people the call writes: the others are skipped, with the reason
+	var skipped []*adminv1.SetUsersNodesSkipped
+	for _, u := range before {
+		reason := ""
+		switch {
+		case m.All && u.AllNodes:
+			reason = "unchanged"
+		case !m.All && u.AllNodes:
+			reason = "all_nodes"
+		case len(add) > 0 && !slices.ContainsFunc(add, func(id string) bool { return !slices.Contains(u.NodeIDs, id) }),
+			len(remove) > 0 && !slices.ContainsFunc(remove, func(id string) bool { return slices.Contains(u.NodeIDs, id) }):
+			reason = "unchanged"
+		case len(remove) > 0 && !slices.ContainsFunc(u.NodeIDs, func(id string) bool { return !slices.Contains(remove, id) }):
+			reason = "last_node" // the list would be empty, and a person with no node gets nothing: UpdateUser refuses an empty list too
+		}
+		if reason != "" {
+			skipped = append(skipped, &adminv1.SetUsersNodesSkipped{UserId: u.ID, Reason: reason})
+		} else {
+			changeIDs = append(changeIDs, u.ID)
+		}
+	}
+	changed := len(changeIDs)
+	reservation, err := s.reserveTokenUserChanges(ctx, adminv1connect.UserServiceSetUsersNodesProcedure, changed)
+	if err != nil {
+		return nil, err
+	}
+	defer reservation.finish()
+	if changed > 0 {
+		switch err := a.SetUsersNodes(ctx, changeIDs, m.All, add, remove); {
+		case errors.Is(err, store.ErrNotFound):
+			return nil, notFound("node")
+		case err != nil:
+			return nil, s.internal("set users nodes", err)
+		}
+	}
+	reservation.markTouched(changed)
+	if changed > 0 {
+		s.notify.StateChanged()
+	}
+	users, err := s.loadUsers(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+	p := usersParams(users)
+	p["changed"] = changed
+	switch {
+	case m.All:
+		p["mode"] = "all"
+	case len(add) > 0:
+		p["mode"], p["nodes"] = "add", strings.Join(add, ",")
+	default:
+		p["mode"], p["nodes"] = "remove", strings.Join(remove, ",")
+	}
+	s.audit(ctx, actor(ctx), "users_nodes_set", p)
+	return connect.NewResponse(&adminv1.SetUsersNodesResponse{Users: users, Skipped: skipped}), nil
 }
 
 // extendUser moves u's term end days further. A term end that changed since u was read (an edit, another extension) is read

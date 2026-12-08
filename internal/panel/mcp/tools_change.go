@@ -101,7 +101,7 @@ func mergeDanger(dst []string, add ...string) []string {
 func changeTools() []toolDef {
 	var out []toolDef
 	for _, g := range [][]toolDef{
-		change(userCreate), change(userUpdate), change(userDisable), change(userEnable), change(userResetTraffic), change(deviceRevoke), change(alertMute), change(alertClose),
+		change(userCreate), change(userUpdate), change(usersNodesSet), change(userDisable), change(userEnable), change(userResetTraffic), change(deviceRevoke), change(alertMute), change(alertClose),
 		change(warpRestart), change(warpReregister),
 		change(nodeFix), change(rolloutStart), change(nodeUpdateSchedule), change(nodeUpdateScheduleCancel), change(updateTimezone), change(updateDownloadTimeout),
 		change(rolloutPause), change(rolloutResume), change(rolloutCancel), change(nodeRollback),

@@ -388,6 +388,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.UserServiceUpdateUserProcedure:          levelWrite,
 	adminv1connect.UserServiceSetUsersEnabledProcedure:     levelWrite,
 	adminv1connect.UserServiceExtendUsersProcedure:         levelWrite,
+	adminv1connect.UserServiceSetUsersNodesProcedure:       levelWrite,
 	adminv1connect.UserServiceResetUserTrafficProcedure:    levelWrite,
 	adminv1connect.UserServiceRevokeDeviceProcedure:        levelWrite,
 	adminv1connect.UserServiceUnblockDeviceProcedure:       levelWrite,

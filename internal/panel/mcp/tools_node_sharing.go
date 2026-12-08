@@ -16,13 +16,17 @@ import (
 )
 
 // nodeSharingV is who a node is handed out to: node_get and nodes_get carry it. The groups are those whose disabled list lacks the
-// node; people are the people of a group (every one of them, whatever app or nodes they picked).
+// node. people_receiving counts the active people who REALLY get it (a group of theirs receives it and they use all nodes or have it in
+// their own list, each once); people_held_by_list the active people in a receiving group whose own list lacks it. The members of a group
+// (groups[].people) are everyone in it, whatever nodes they picked.
 type nodeSharingV struct {
 	Mode            string `json:"mode"` // all, listed or none
 	GroupsReceiving uint32 `json:"groups_receiving"`
 	GroupsTotal     uint32 `json:"groups_total"`
 	PeopleReceiving uint32 `json:"people_receiving"`
-	ChangedUnix     int64  `json:"changed_unix,omitempty"`
+	// PeopleHeldByList: people the node is not handed to because their own list lacks it; users_nodes_set_plan with add_node_ids puts it in.
+	PeopleHeldByList uint32 `json:"people_held_by_list"`
+	ChangedUnix      int64  `json:"changed_unix,omitempty"`
 	// Idle: nobody receives a node that has a running server, for more than a day. A label, not an alert.
 	Idle   bool             `json:"idle,omitempty"`
 	Groups []nodeSharingGrV `json:"groups,omitempty"`
@@ -38,12 +42,9 @@ type nodeSharingGrV struct {
 func nodeSharingView(n *adminv1.Node, groups []*adminv1.Group) *nodeSharingV {
 	sum := n.GetSharing()
 	v := &nodeSharingV{Mode: enumName("NODE_SHARE_MODE_", sum.GetMode().String()), GroupsReceiving: sum.GetGroupsReceiving(), GroupsTotal: sum.GetGroupsTotal(),
-		ChangedUnix: sum.GetChangedUnix(), Idle: sum.GetIdle()}
+		PeopleReceiving: sum.GetPeopleReceiving(), PeopleHeldByList: sum.GetPeopleHeldByList(), ChangedUnix: sum.GetChangedUnix(), Idle: sum.GetIdle()}
 	for i, g := range groups {
 		on := !slices.Contains(g.GetDisabledNodeIds(), n.GetId())
-		if on {
-			v.PeopleReceiving += g.GetUserCount() + g.GetExtraUserCount() // a person in two groups that receive the node is counted twice here
-		}
 		if i < maxIDs {
 			v.Groups = append(v.Groups, nodeSharingGrV{GroupID: clean(g.GetId(), 60), Group: nm(g.GetName()), Receives: on, People: g.GetUserCount() + g.GetExtraUserCount()})
 		}
@@ -101,7 +102,7 @@ var nodeSharingSet = changeSpec[nodeSharingSetArgs]{
 	procs: procs(adminv1connect.GroupServiceSetNodeSharingProcedure, adminv1connect.GroupServiceListGroupsProcedure,
 		adminv1connect.NodeServiceListNodesProcedure),
 	desc: "Choose which groups a node is handed out to: all (every group, groups made later too), listed (only group_ids; groups made later do not get it) or none (no group, until the owner gives it to one). " +
-		"It changes what people receive: the plan says how many people gain and lose the node. The first node of a panel goes to every group and each later one to none; this changes that later. Always waits for the owner.",
+		"It changes what people receive: the plan says how many people gain and lose the node, how many really get it afterwards (people_receiving) and how many are in the receiving groups but held back by their own node list (people_held_by_list: users_nodes_set_plan with add_node_ids fixes that; a node shared to a group reaches only the people whose list has it or who use all nodes). The first node of a panel goes to every group and each later one to none; this changes that later. Always waits for the owner.",
 	plan: func(c *call, a nodeSharingSetArgs) (*planned, error) {
 		id, name, err := c.nodeRef(a.Node)
 		if err != nil {
@@ -149,6 +150,10 @@ var nodeSharingSet = changeSpec[nodeSharingSetArgs]{
 			{Key: "groups_receiving", Value: listOrNone(names), Untrusted: true},
 			codedFact("people", fmt.Sprintf("%d people gain the node, %d lose it", r.Msg.GetPeopleGain(), r.Msg.GetPeopleLose()), "node_sharing_people",
 				"gain", strconv.FormatUint(uint64(r.Msg.GetPeopleGain()), 10), "lose", strconv.FormatUint(uint64(r.Msg.GetPeopleLose()), 10)),
+			{Key: "people_receiving", Value: fmt.Sprintf("%d people really get the node after the change", r.Msg.GetPeopleReceiving())},
+		}
+		if held := r.Msg.GetPeopleHeldByList(); held > 0 {
+			facts = append(facts, Fact{Key: "people_held_by_list", Value: fmt.Sprintf("%d people in the receiving groups do not get it: their own list lacks the node (users_nodes_set_plan with add_node_ids adds it)", held)})
 		}
 		a.BeforeHash = sharingHash(was, receiving)
 		return &planned{Summary: "Change which groups the node is handed out to. The owner must approve this change before it is applied.", Facts: facts,
