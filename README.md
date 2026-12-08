@@ -151,7 +151,7 @@ Not there yet: a Telegram bot beyond alerts, and the Cloudflare Workers edition 
 | [TrustTunnel](docs/en/guide/trusttunnel.md) | Mistgate's own engine in the node agent | Experimental. A VPN inside ordinary HTTPS (HTTP/2, HTTP/3 optional) with a real certificate; `tt://` keys for the official TrustTunnel apps. |
 | [MTProto](docs/en/guide/mtproto.md) | Mistgate's own MTProto core | Experimental. A proxy for the Telegram app only: Fake TLS with the node's own domain or another site as the name, a key per person, the decoy site for everyone else. |
 
-Hysteria2 and VLESS can share a node, TCP 443 included. Not every app format carries every profile: see [what works where](docs/en/guide/subscriptions.md#what-works-where).
+Hysteria2 and VLESS can share a node, TCP 443 included. Not every app format carries every profile: see [what works where](docs/en/guide/subscriptions/link.md#what-works-where).
 
 Not supported yet: VMess, Trojan, Shadowsocks, TUIC and plain WireGuard. More protocols are planned; each new one plugs into the same subscription link through the contract below.
 

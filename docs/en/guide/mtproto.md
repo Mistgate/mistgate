@@ -100,14 +100,14 @@ One key holds up to 64 connections at once. Telegram opens about 10 to 15 per ac
 
 ## Relays and IPv6 twins
 
-A person's Telegram links follow the same rules as other servers (see [Subscriptions](subscriptions.md#extra-servers-over-ipv6-and-through-a-relay)), with the same labels:
+A person's Telegram links follow the same rules as other servers (see [Subscriptions](subscriptions/apps.md#extra-servers-over-ipv6-and-through-a-relay)), with the same labels:
 
-- if the node has an [IPv6 entry](nodes.md#ipv6-entry), there is a second link at its IPv6 address, marked **IPv6**;
+- if the node has an [IPv6 entry](nodes/entries.md#ipv6-entry), there is a second link at its IPv6 address, marked **IPv6**;
 - for each working [relay](relays.md) of the node there is another link through the entry node, marked **via RU** (the entry's country). The relay passes the connection on unchanged, so the key and the name in the handshake stay those of the exit.
 
 ## What the health check proves
 
-The panel checks every MTProto profile as Telegram would use it, with a hidden key of its own that belongs to no person ([Health](../operations/health.md#mtproto)):
+The panel checks every MTProto profile as Telegram would use it, with a hidden key of its own that belongs to no person ([Health](../operations/health/checks.md#mtproto)):
 
 1. it opens a TCP connection to the profile's port;
 2. it completes the Fake TLS handshake with the name and a key;

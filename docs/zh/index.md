@@ -57,6 +57,11 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **节点与协议配置**
 
 - [节点](guide/nodes.md)：节点页面、状态以及 Agent 在主机上的工作。
+  - [列表与批量操作](guide/nodes/list.md)：列表的列和筛选、节点分发给谁、同时对多个节点操作、「负载」视图。
+  - [节点页面](guide/nodes/page.md)：页眉和横幅，以及「概览」「协议配置」「出口」「历史」「诊断」标签页。
+  - [入口](guide/nodes/entries.md)：用户如何到达节点、端口检查、IPv6 入口。
+  - [服务器与测量](guide/nodes/server.md)：节点的字段、测量带宽和通道、退役节点。
+  - [Agent 版本与状态漂移](guide/nodes/agent.md)：过时的 Agent、Agent 能力、状态漂移、时钟。
 - [协议配置](guide/profiles.md)：协议配置是什么，以及它如何成为节点上的服务器。
 
 **协议**
@@ -75,6 +80,9 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 
 - [用户和分组](guide/users-and-groups.md)：用户、分组、设备、流量限制和有效期。
 - [订阅](guide/subscriptions.md)：每人一个链接，以及每个应用会获得哪种格式。
+  - [链接与格式](guide/subscriptions/link.md)：链接、六种格式、哪种协议配置在哪里可用、按 User-Agent 匹配的规则、链接保护。
+  - [应用会收到什么](guide/subscriptions/apps.md)：响应头、服务器名称、设备上限、应用版本、被拒绝的设备会看到什么。
+  - [模板与响应头](guide/subscriptions/templates.md)：自定义响应头、Mihomo 模板、Happ 和 INCY 的路由。
 - [客户端应用](guide/client-apps.md)：各平台使用哪些应用、每个应用会收到什么、一键添加链接、kl!ck，以及如何在管理后台和通过 MCP 设置应用。
 - [用户页面](guide/user-page.md)：用户自己的页面，包含说明、二维码和流量信息。
 - [面向用户的通知](guide/notifications.md)：面向用户的 Telegram 机器人、通知类型及其模式、由所有者批准的草稿、访问中断时的事件，以及设置。
@@ -95,6 +103,9 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **监控**
 
 - [运行状况](operations/health.md)：客户端视角检测、节点诊断和告警。
+  - [客户端视角检测](operations/health/checks.md)：面板如何像真实客户端一样检查每个协议配置：检测矩阵、数字、MTProto 和 UDP 提示。
+  - [节点诊断](operations/health/doctor.md)：对主机的 23 项检查、十项一键修复，以及将警告标记为正常。
+  - [告警](operations/health/alerts.md)：告警如何打开和关闭、类型、角标、按钮和静默。
 - [可达性](operations/reachability.md)：能否从某个国家境内访问节点：Globalping、封锁名单、TSPU 探测、每个节点的最近一周和告警。
 - [自有探测点](operations/probes.md)：国境内由你控制的路由器或服务器从它自己的网络检查节点；Keenetic、安装、更新、删除、探测点做什么以及网络服务商能看到什么。
 - [Telegram 告警](operations/telegram-alerts.md)：机器人、绑定聊天、发送内容和对象，以及面板监视器。
@@ -103,6 +114,11 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **更新**
 
 - [更新](operations/updates.md)：节点自更新、立即或定时更新节点、回滚以及更新面板。
+  - [信任与发布包](operations/updates/trust.md)：发布密钥、已签名的清单、节点发布包的来源和下载来源。
+  - [更新节点](operations/updates/nodes.md)：带金丝雀节点的滚动更新、立即或稍后更新单个节点、安全保护、暂停、取消和回滚。
+  - [更新面板](operations/updates/panel.md)：「更新面板」按钮、备份、自动回退、非 root 服务和手动更新。
+  - [渠道与旧 Agent](operations/updates/channels.md)：稳定、测试和开发渠道，以及需要手动更新一次的 Agent。
+  - [服务器操作系统](operations/updates/os.md)：在面板中管理服务器的内核、安全更新和重启，以及任务代码。
 - [发布版本和签名](operations/releases.md)：发布密钥、可重现构建、签名和发布，以及自建发布包。
 
 **防护**
@@ -123,12 +139,17 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **命令与设置**
 
 - [命令行](reference/cli.md)：所有 `mistgate` 和 `mistgate-node` 命令及标志。
+  - [面板命令](reference/cli/panel.md)：`mistgate` 的全部命令：serve、setup、backup、auth、admin-address、mcp、release、edge 和 version。
+  - [节点 Agent 命令](reference/cli/node.md)：`mistgate-node` 的全部命令及其标志和环境变量。
 - [配置](reference/configuration.md)：所有 `serve` 和 `setup` 标志、每个 `MISTGATE_*` 环境变量以及数据目录布局。
 
 **自动化**
 
 - [API](reference/api.md)：Connect API、API 令牌及其权限级别。
 - [MCP](reference/mcp.md)：MCP 服务器、stdio 代理、工具、计划 / 执行和审批。
+  - [读取工具](reference/mcp/read.md)：不做任何修改的工具：各自返回什么，哪个权限级别能看到。
+  - [变更工具](reference/mcp/write.md)：成对的 plan 和 apply：每个工具的参数，以及何处需要所有者。
+  - [制定计划并执行](reference/mcp/plan.md)：“计划 → 执行”流程如何运作，哪些变更需要等待所有者。
 
 **工作原理**
 
@@ -139,3 +160,5 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 
 - [与其他面板的比较](reference/comparison.md)：Mistgate 与 3x-ui、Marzban、PasarGuard、Remnawave、Hiddify Manager 和 s-ui 的比较及来源。
 - [基准测试](reference/benchmarks.md)：在同一台小型服务器上比较 Mistgate、3x-ui、Remnawave 和 PasarGuard 的内存、CPU、启动时间和负载，并说明方法和限制。
+  - [结果](reference/benchmarks/results.md)：自 10 月以来的变化，以及单面板和带 Hysteria2 的单服务器的数据表。
+  - [方法与性能剖析](reference/benchmarks/method.md)：Mistgate 的性能剖析、测量方法和引擎基准测试套件。

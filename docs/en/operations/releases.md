@@ -63,7 +63,7 @@ If signing refuses because a binary does not match its rebuild, do not sign: fin
 
 ### Release channels
 
-A tag also says the release's channel (see [Release channels](updates.md#release-channels)): `vX.Y.Z` is stable, `vX.Y.Z-testing.N` testing and `vX.Y.Z-dev.N` development, where `X.Y.Z` is the stable version the work is heading for and `N` counts from 1. The release workflow accepts only these forms. A testing or development tag makes a *prerelease* that is never GitHub's *latest*, so the default installer and older panels keep getting stable releases. A stable or testing tag must point at a commit on `main` or on a `release/*` branch, or the workflow stops; a development tag may point at any commit.
+A tag also says the release's channel (see [Release channels](updates/channels.md#release-channels)): `vX.Y.Z` is stable, `vX.Y.Z-testing.N` testing and `vX.Y.Z-dev.N` development, where `X.Y.Z` is the stable version the work is heading for and `N` counts from 1. The release workflow accepts only these forms. A testing or development tag makes a *prerelease* that is never GitHub's *latest*, so the default installer and older panels keep getting stable releases. A stable or testing tag must point at a commit on `main` or on a `release/*` branch, or the workflow stops; a development tag may point at any commit.
 
 - **Promote a commit, not `main`.** Tag the commit that was tested: the commit of `v0.1.80-testing.2` becomes `v0.1.80`, even when `main` has moved on with unfinished work.
 - **A fix for stable while `main` is not ready**: branch `release/0.1.80` from the stable tag, cherry-pick the fix there, tag `v0.1.81` on that branch, and bring the fix back to `main`.

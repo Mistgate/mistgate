@@ -44,12 +44,12 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
         - "[用命令注册节点](../operations/troubleshooting.md#注册失败)：`mistgate-node enroll` 会解释 TLS 握手被拒绝的原因（面板前有 CDN 或反向代理）并指出解决问题的参数。"
         - "加密保存 SSH 凭据，并验证密码更改；面板自己的 SSH 密钥，在节点卡片中管理服务器的 `authorized_keys`，并为通过命令安装的节点连接访问。"
         - "[WARP 出口](../guide/warp.md)在 WARP 连接中断时会停止转发；所有节点都支持[BT 下载拦截](../guide/torrent-protection.md)。"
-        - "[检测端口](../guide/nodes.md#端口)：从集群中的另一节点检测节点每个端口的 UDP 可达性和 TCP 连接。"
-        - "[测量节点网络带宽](../guide/nodes.md#测量网络带宽)。"
+        - "[检测端口](../guide/nodes/entries.md#端口)：从集群中的另一节点检测节点每个端口的 UDP 可达性和 TCP 连接。"
+        - "[测量节点网络带宽](../guide/nodes/server.md#测量网络带宽)。"
         - "[每个节点的伪装站点](../guide/decoy-site.md#节点三种选项)：使用内置站点、面板站点或自己的站点压缩包。"
         - "[通过入口节点中转](../guide/relays.md)：启用前检查，每 5 分钟监测一次，订阅中提供该服务器的副本；AmneziaWG 服务器也可以，经入口的路径使用单独的密钥。"
-        - "[IPv6 入口](../guide/nodes.md#ipv6-入口)：节点的服务器使用其某个 IPv6 地址，开启前从外部检测。"
-        - "[资源与负载](../guide/nodes.md#负载)：节点和 Mistgate 自身占用多少服务器资源、显示还能容纳多少人的**负载**视图、单个节点的[调试抓取](../operations/troubleshooting.md#单个节点的调试抓取)，以及集群地图和图形化的入口。"
+        - "[IPv6 入口](../guide/nodes/entries.md#ipv6-入口)：节点的服务器使用其某个 IPv6 地址，开启前从外部检测。"
+        - "[资源与负载](../guide/nodes/list.md#负载)：节点和 Mistgate 自身占用多少服务器资源、显示还能容纳多少人的**负载**视图、单个节点的[调试抓取](../operations/troubleshooting.md#单个节点的调试抓取)，以及集群地图和图形化的入口。"
     - title: 用户
       section: users
       points:
@@ -59,34 +59,34 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
     - title: 订阅
       section: subscriptions
       points:
-        - "每人一个[订阅链接](../guide/subscriptions.md)：为 Happ 等应用提供链接列表，为使用 mihomo 内核的应用提供 Mihomo YAML，为使用 Xray 和 sing-box 内核的应用提供 [Xray JSON 与 sing-box JSON](../guide/subscriptions.md#xray-json-与-sing-box-json)。"
-        - "[订阅类应用的设备上限](../guide/subscriptions.md#订阅类应用的设备上限)有三种模式：**仅计数**、**限制**和**严格**。"
+        - "每人一个[订阅链接](../guide/subscriptions.md)：为 Happ 等应用提供链接列表，为使用 mihomo 内核的应用提供 Mihomo YAML，为使用 Xray 和 sing-box 内核的应用提供 [Xray JSON 与 sing-box JSON](../guide/subscriptions/link.md#xray-json-与-sing-box-json)。"
+        - "[订阅类应用的设备上限](../guide/subscriptions/apps.md#订阅类应用的设备上限)有三种模式：**仅计数**、**限制**和**严格**。"
         - "[用户页面](../guide/user-page.md)：按平台提供说明、二维码、供 AmneziaVPN 使用的 `vpn://` 密钥，以及用户自己的设备；用户可以[重命名和删除](../guide/user-page.md#自助管理设备)这些设备，页面上还有复制链接的按钮。"
         - "提供 [DNS 预设](../guide/dns.md)，可用国家列表设置「直连」（中国：国内网站直连），以及[在应用中拦截广告](../guide/dns.md#广告和跟踪器)；用户可以在用户页面中为订阅类应用选择 DNS，并为密钥按服务器选择 DNS。"
-        - "[自动选择服务器](../guide/subscriptions.md#自动选择服务器)：Mihomo 和 sing-box 配置中的 **Auto** 组以及 Xray JSON 中的 `Auto` 配置，让应用自动切换到可用的服务器。"
+        - "[自动选择服务器](../guide/subscriptions/link.md#自动选择服务器)：Mihomo 和 sing-box 配置中的 **Auto** 组以及 Xray JSON 中的 `Auto` 配置，让应用自动切换到可用的服务器。"
     - title: 运行状况
       section: health
       points:
-        - "[客户端视角检测](../operations/health.md#客户端视角检测)：面板每 5 分钟像应用一样连接到服务器，包括 VLESS（REALITY 和 TLS，直连或通过 CDN）。"
-        - "来自节点的[连接计数](../guide/nodes.md#协议配置)：连接次数、连接后立即断开、被拒绝的密钥、未完成的握手、在线时长和未知密钥，在用户页面按可归属的设备显示，在节点上按协议配置显示。统计 Hysteria2 和 AmneziaWG 的事件计数，并统计 VLESS 会话时长以及（v0.1.79 及以上版本 Agent 的）未知密钥；Hysteria2 还会记录连接如何结束（路径**冻结**、客户端**静默**或主动关闭）以及延迟和丢包；只有计数，保留 7 天（168 小时）。"
-        - "[节点运行记录](../guide/nodes.md#运行记录)：每个节点 Agent 及其引擎 7 天内的警告和错误，不含客户端地址，所有管理员均可查看，也可通过 MCP 获取。"
-        - "[节点诊断](../operations/health.md#节点诊断)：检查主机并安全修复问题，其中[**刷新服务单元**](../operations/health.md#修复)可在管理后台中重写 Agent 的 systemd 单元；服务器关闭自动安全更新时的警告，以及 Debian 和 Ubuntu 上的修复**开启安全更新**。"
+        - "[客户端视角检测](../operations/health/checks.md)：面板每 5 分钟像应用一样连接到服务器，包括 VLESS（REALITY 和 TLS，直连或通过 CDN）。"
+        - "来自节点的[连接计数](../guide/nodes/page.md#协议配置)：连接次数、连接后立即断开、被拒绝的密钥、未完成的握手、在线时长和未知密钥，在用户页面按可归属的设备显示，在节点上按协议配置显示。统计 Hysteria2 和 AmneziaWG 的事件计数，并统计 VLESS 会话时长以及（v0.1.79 及以上版本 Agent 的）未知密钥；Hysteria2 还会记录连接如何结束（路径**冻结**、客户端**静默**或主动关闭）以及延迟和丢包；只有计数，保留 7 天（168 小时）。"
+        - "[节点运行记录](../guide/nodes/page.md#运行记录)：每个节点 Agent 及其引擎 7 天内的警告和错误，不含客户端地址，所有管理员均可查看，也可通过 MCP 获取。"
+        - "[节点诊断](../operations/health/doctor.md)：检查主机并安全修复问题，其中[**刷新服务单元**](../operations/health/doctor.md#修复)可在管理后台中重写 Agent 的 systemd 单元；服务器关闭自动安全更新时的警告，以及 Debian 和 Ubuntu 上的修复**开启安全更新**。"
         - "[可达性](../operations/reachability.md)：独立的部分，显示每个节点最近一周的情况；通过 Globalping 使用俄罗斯境内的探测点，使用 cheburcheck 的志愿者探测点和 bsbord 的移动 SIM 探测点（包括克里米亚，设有每月上限），比对 antifilter 封锁名单，从你在俄罗斯的节点运行 TSPU 探测，并接收 kl!ck 用户从自己网络发来的报告；每个来源单独开启，默认关闭；节点从该国无法连接时会打开告警；节点的 IPv6 可用时，也会按其 IPv6 地址检测。"
-        - "[通过已建立隧道的响应时间与单独显示的连接时间](../operations/health.md#数字的含义)，以及[面板主机丢失 UDP 时的提示](../operations/health.md#面板服务器丢失-udp-时)。"
-        - "在管理后台和 Telegram 中接收[告警](../operations/health.md#告警)。"
+        - "[通过已建立隧道的响应时间与单独显示的连接时间](../operations/health/checks.md#数字的含义)，以及[面板主机丢失 UDP 时的提示](../operations/health/checks.md#面板服务器丢失-udp-时)。"
+        - "在管理后台和 Telegram 中接收[告警](../operations/health/alerts.md)。"
         - "[面板监视器](../operations/panel-watcher.md)：Cloudflare Worker 每分钟检查一次面板，并在其无响应时向 Telegram 发送消息。"
-        - "[关闭告警](../operations/health.md#关闭)直到问题消失，以及节点诊断的 [23 项检查](../operations/health.md#检查项目)，其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
+        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [23 项检查](../operations/health/doctor.md#检查项目)，其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
     - title: 更新
       section: updates
       points:
         - "[更新内容](../operations/updates.md#更新内容)：显示你当前版本与可用版本之间的发布说明，语言与界面一致。"
         - "[签名的节点 Agent 更新](../operations/updates.md)：一次更新一个节点，可立即更新或定时更新；更新后检查失败时会自动回滚。"
-        - "[服务器系统更新](../operations/updates.md#服务器操作系统)：从面板为单个节点安装安全更新并重启，面板会等节点回来，检查内核和节点的配置，之后才显示完成，节点会拒绝不安全的重启并说明原因（v0.1.86）；也可以一次运行更新整个节点群（v0.1.88）：最空闲的节点先作为金丝雀，其余的逐台或分批跟上，回答“稍后再试”的节点会等待并重试，真正的失败会让运行停下，并给出“重试”“跳过并继续”“关闭”的选择。除安全更新外，也可以安装普通软件包。"
+        - "[服务器系统更新](../operations/updates/os.md#服务器操作系统)：从面板为单个节点安装安全更新并重启，面板会等节点回来，检查内核和节点的配置，之后才显示完成，节点会拒绝不安全的重启并说明原因（v0.1.86）；也可以一次运行更新整个节点群（v0.1.88）：最空闲的节点先作为金丝雀，其余的逐台或分批跟上，回答“稍后再试”的节点会等待并重试，真正的失败会让运行停下，并给出“重试”“跳过并继续”“关闭”的选择。除安全更新外，也可以安装普通软件包。"
         - "面板可从已签名的 GitHub 发布版本自我更新；新面板无法持续运行时会自动回滚。"
-        - "面板及其节点的[发布渠道](../operations/updates.md#发布渠道)（稳定版、测试版、开发版），以及面板自我更新前提供的备份。"
+        - "面板及其节点的[发布渠道](../operations/updates/channels.md#发布渠道)（稳定版、测试版、开发版），以及面板自我更新前提供的备份。"
         - "[单行命令安装面板](../getting-started/install-panel.md#一行安装)，并验证发布签名。"
         - "[可复现发布版本](../operations/releases.md)，使用标签离线签名。"
-        - "[适用于慢速链路的下载窗口](../operations/updates.md#单节点更新过程)，默认 30 分钟，并在滚动更新中显示每个节点的下载进度。"
+        - "[适用于慢速链路的下载窗口](../operations/updates/nodes.md#单节点更新过程)，默认 30 分钟，并在滚动更新中显示每个节点的下载进度。"
     - title: 集成
       section: integrations
       points:
@@ -128,10 +128,10 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
       text: "v0.1.34 起支持 REALITY，v0.1.35 起支持以节点自己的站点为目标，v0.1.36 起支持 TLS 和 CDN。尚未通过真实 CDN 测试 VLESS：端到端测试中由节点自身模拟 CDN。参见 [VLESS 通过 CDN 接入](../guide/vless.md#vless-经-cdn-连接)。"
     - title: 在生产环境中测试按设备 ID 区分的设备
       section: subscriptions
-      text: "现有面板运行在**仅计数**模式，因此你可以在切换到**限制**之前先看到谁超出了上限。参见[如何从「仅计数」切换到「限制」](../guide/subscriptions.md#如何从仅计数切换到限制)。"
+      text: "现有面板运行在**仅计数**模式，因此你可以在切换到**限制**之前先看到谁超出了上限。参见[如何从「仅计数」切换到「限制」](../guide/subscriptions/apps.md#如何从仅计数切换到限制)。"
     - title: 在生产环境中测试 Xray JSON 与 sing-box JSON
       section: subscriptions
-      text: "默认没有规则下发 Xray JSON：请为需要的应用添加规则，或先在其链接末尾加上 `?format=xray-json` 试用。参见[下发规则](../guide/subscriptions.md#下发规则)。"
+      text: "默认没有规则下发 Xray JSON：请为需要的应用添加规则，或先在其链接末尾加上 `?format=xray-json` 试用。参见[下发规则](../guide/subscriptions/link.md#下发规则)。"
     - title: 在每个节点上使用伪装站点
       section: nodes
       text: "每个节点都可以使用内置站点、面板站点或自己的站点压缩包。v0.1.36 之前创建的节点会继续使用内置页面，直到你选择其他选项。参见[自己的伪装站点](../guide/decoy-site.md#节点三种选项)。"
@@ -143,13 +143,13 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
       text: "v0.1.65 新增。面板从境外检测中转，因此只有境内用户才会遇到的卡顿会出现在 kl!ck 报告和 bsbord 中，而不是面板自己的检测里。参见 [中转](../guide/relays.md)。"
     - title: 在生产环境中使用 IPv6 入口
       section: nodes
-      text: "v0.1.66 新增，管理后台中的卡片自 v0.1.67 起提供。只适用于主机商那边 IPv6 正常的节点。境内用户能否经由它连接，会最先体现在 kl!ck 报告中。参见 [IPv6 入口](../guide/nodes.md#ipv6-入口)。"
+      text: "v0.1.66 新增，管理后台中的卡片自 v0.1.67 起提供。只适用于主机商那边 IPv6 正常的节点。境内用户能否经由它连接，会最先体现在 kl!ck 报告中。参见 [IPv6 入口](../guide/nodes/entries.md#ipv6-入口)。"
     - title: 在生产环境中使用设备端广告拦截
       section: subscriptions
       text: "v0.1.67 新增。Happ 使用它自带 geo 文件中的列表，默认来自 Loyalsoldier，其中约有 195,000 个域名：在 iPhone 上确认 Happ 使用该预设能正常运行后，再把它给更多人。参见 [广告和跟踪器](../guide/dns.md#广告和跟踪器)。"
     - title: 在生产环境中使用安全更新修复
       section: health
-      text: "v0.1.67 新增。它会在服务器上安装软件包：先在一个节点上使用，查看那里的诊断结果，再用于其他节点。参见 [修复](../operations/health.md#修复)。"
+      text: "v0.1.67 新增。它会在服务器上安装软件包：先在一个节点上使用，查看那里的诊断结果，再用于其他节点。参见 [修复](../operations/health/doctor.md#修复)。"
     - title: 在生产环境中使用分组可用节点
       section: users
       text: "v0.1.68 新增。为分组关闭某个节点会立即对组内所有人生效，即使某人的用户卡片上也勾选了该节点，该节点上的协议配置也不再提供给他。参见 [用户与分组](../guide/users-and-groups.md#分组标签页)。"
@@ -174,13 +174,13 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
   cards:
     - title: 从另一个节点分发更新
       section: updates
-      text: "与面板连接较差的节点，从舰队中已下载好更新文件的相邻节点获取该文件。目前备用来源只有 GitHub。参见[下载来源](../operations/updates.md#下载来源)。"
+      text: "与面板连接较差的节点，从舰队中已下载好更新文件的相邻节点获取该文件。目前备用来源只有 GitHub。参见[下载来源](../operations/updates/trust.md#下载来源)。"
     - title: 连接来自哪个运营商
       section: reachability
       text: "按小时统计每个连接所属的网络（ASN），绝不记录地址：按运营商汇总（默认开启）和按人记录的模式（默认关闭），都保留 7 天。这样诊断能区分不同运营商。目前面板只能从国家检测的探测点和 kl!ck 用户的报告中得知运营商。参见[助手](../guide/assistant.md#排查哪些连不上)。"
     - title: 一键更换 IPv6 地址
       section: nodes
-      text: "IPv6 入口和通过 IPv6 的可达性检测自 v0.1.65 起已在发布版本中。节点 Agent 已能在服务器的出口网卡上保留一个额外地址；缺少的是面板这一半：一键用服务器自己 /64 网段中的新地址替换入口地址。参见 [IPv6 入口](../guide/nodes.md#ipv6-入口)。"
+      text: "IPv6 入口和通过 IPv6 的可达性检测自 v0.1.65 起已在发布版本中。节点 Agent 已能在服务器的出口网卡上保留一个额外地址；缺少的是面板这一半：一键用服务器自己 /64 网段中的新地址替换入口地址。参见 [IPv6 入口](../guide/nodes/entries.md#ipv6-入口)。"
     - title: 一个入口，多个出口
       section: nodes
       text: "目前一个中转只转发到一台出口服务器，由应用通过 Auto 分组在整条路径（直连或经由各个中转）之间选择。从同一个入口到不同出口的多个中转现在就是这样工作的，每个中转占用入口的一个端口。之后，可以在入口页面一步创建它们：选好出口，应用里的 Auto 分组照常选择最快的路径，面板离线时也一样。面板自己不会切换中转的出口：经由中转的路径带着其出口的密钥，切换后应用要等到下次更新订阅才能再用这条路径。参见[中转](../guide/relays.md)。来自 [#47](https://github.com/Mistgate/mistgate/issues/47)。"
@@ -252,7 +252,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
 - 设备 ID 由应用自己报告。拉黑会拒绝该 ID；报告其他 ID 的应用算作新设备，并占用一个空闲名额。要让被转给他人的链接失效，还需要重新签发一个新链接。
 - **每用户限速**按节点计算，因此同时连接两个节点的用户最多可获得上限的 2 倍。v0.1.39 之前的节点 Agent 会把每台设备限制在两个限速中较小的一个。
 - 在 Cloudflare 版中，面板记录的已发送到节点的内容摘要必须放进 D1 的一行（2 MB），约合每个节点 38,000 个凭据。参见[此版本的限制](../getting-started/install-edge.md#此版本中尚不可用的功能)。
-- sing-box JSON 没有 XHTTP，也无法按指纹校验自签名的 Hysteria2 证书；Gecko 和 AmneziaWG 只通过 Mihomo YAML 下发。格式无法承载的服务器不会出现在该格式中。参见[各格式支持哪些协议配置](../guide/subscriptions.md#各格式支持哪些协议配置)。
+- sing-box JSON 没有 XHTTP，也无法按指纹校验自签名的 Hysteria2 证书；Gecko 和 AmneziaWG 只通过 Mihomo YAML 下发。格式无法承载的服务器不会出现在该格式中。参见[各格式支持哪些协议配置](../guide/subscriptions/link.md#各格式支持哪些协议配置)。
 - 国家视角检测只从少数探测点观察，而不是从每个网络观察，封锁名单也只覆盖俄罗斯。`listed`（在名录中）表示地址在名录里，不表示它的流量被丢弃。
 - 部分默认值因国家而异（俄罗斯使用 Yandex DNS，中国使用 AliDNS 和 DNSPod，诊断使用各国对应的检测域名，DNS 分流预设）；这些都可以在设置中修改。
 - 助手会把对话、它的指令、你的备注和工具读取的内容发给你连接的云端提供商，因此适用该提供商的数据政策。你填写的价格只是估算，月度预算按它计算。参见[提供商与数据去向](../guide/assistant.md#提供商与数据去向)。

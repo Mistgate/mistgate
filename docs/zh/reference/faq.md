@@ -22,7 +22,7 @@ Mistgate 由两个静态 Go 二进制文件组成：内嵌 SQLite 数据库和�
 - **MTProto**（实验性）：Telegram 应用，使用用户页面中的 `tg://proxy` 链接；没有任何订阅包含它。
 - **TrustTunnel**（实验性）：官方 TrustTunnel 应用（所有平台和路由器），使用用户页面中的 `tt://` 链接或二维码；没有任何订阅包含它。Mistgate 应用直接获取它。
 
-带有自签名证书的 Hysteria2 协议配置已使用官方 Hysteria2 客户端和 Mihomo 验证；尚未使用 Happ 验证。Xray JSON 和 sing-box JSON 格式也已提供；sing-box 不支持自签名的 Hysteria2 证书和 XHTTP（参见[各格式支持哪些协议配置](../guide/subscriptions.md#各格式支持哪些协议配置)）。参见[订阅](../guide/subscriptions.md)和[客户端应用](../guide/client-apps.md)：Mistgate 推荐在 Windows 和 macOS 上使用 kl!ck。
+带有自签名证书的 Hysteria2 协议配置已使用官方 Hysteria2 客户端和 Mihomo 验证；尚未使用 Happ 验证。Xray JSON 和 sing-box JSON 格式也已提供；sing-box 不支持自签名的 Hysteria2 证书和 XHTTP（参见[各格式支持哪些协议配置](../guide/subscriptions/link.md#各格式支持哪些协议配置)）。参见[订阅](../guide/subscriptions.md)和[客户端应用](../guide/client-apps.md)：Mistgate 推荐在 Windows 和 macOS 上使用 kl!ck。
 
 ## Mistgate 可以作为 Telegram 的代理吗？
 
@@ -46,7 +46,7 @@ Mistgate 由两个静态 Go 二进制文件组成：内嵌 SQLite 数据库和�
 - WARP 使用 IPv4 端点，因此没有 IPv6 的节点也可以使用 WARP。
 - 面板会监听 `--listen` 指定的地址；`:443` 同时覆盖 IPv4 和 IPv6。
 - 速率限制和登录锁定会将一个 IPv6 /64 视为一个客户端。
-- IPv6 可用的节点还可以提供 [IPv6 入口](../guide/nodes.md#ipv6-入口)：在它的 IPv6 地址上多一个服务器，供所在网络封锁了该节点 IPv4 地址的用户使用。
+- IPv6 可用的节点还可以提供 [IPv6 入口](../guide/nodes/entries.md#ipv6-入口)：在它的 IPv6 地址上多一个服务器，供所在网络封锁了该节点 IPv4 地址的用户使用。
 
 ## 面板可以运行在 Cloudflare 代理之后吗？
 

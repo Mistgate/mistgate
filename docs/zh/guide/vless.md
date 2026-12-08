@@ -200,7 +200,7 @@ vless://<uuid>@de1.example.com:443?encryption=none&fp=chrome&mode=auto&path=%2Fq
 
 ## 内核与旧版应用
 
-节点运行 Xray 26.11.9 内核。它的 REALITY 库按原样发布时，会把所有不提供后量子密钥共享（X25519MLKEM768）的应用当作陌生人转到伪装站点：sing-box 及基于它的应用、未开启后量子选项的 Mihomo、早于 25.5.16 的 Xray 内核，以及任何应用中的 `ios`、`edge` 和 `random` 指纹。Mistgate 节点带有对该库的一处小改动，仍会接受这些应用：更新前能连接的应用，更新后照样能连接，无需任何人更新。仅接受后量子握手的严格模式将在以后推出，按协议配置单独选择；[订阅](subscriptions.md#应用版本)中的**应用版本**标签页会显示哪些设备需要先更新。
+节点运行 Xray 26.11.9 内核。它的 REALITY 库按原样发布时，会把所有不提供后量子密钥共享（X25519MLKEM768）的应用当作陌生人转到伪装站点：sing-box 及基于它的应用、未开启后量子选项的 Mihomo、早于 25.5.16 的 Xray 内核，以及任何应用中的 `ios`、`edge` 和 `random` 指纹。Mistgate 节点带有对该库的一处小改动，仍会接受这些应用：更新前能连接的应用，更新后照样能连接，无需任何人更新。仅接受后量子握手的严格模式将在以后推出，按协议配置单独选择；[订阅](subscriptions/apps.md#应用版本)中的**应用版本**标签页会显示哪些设备需要先更新。
 
 **如果 VLESS 在移动网络上连不上。** 使用 `chrome` 指纹的新版应用会在第一个数据包中带上后量子密钥共享，握手因此不再能放进一个数据包。据 2026 年 11 月的报告，俄罗斯部分运营商会切断这样的连接，而放行不带该共享的握手。如果使用 REALITY 的 VLESS 在某个网络上连不上、在其他网络上正常，请把配置中的**客户端指纹**改为 `ios` 或 `edge`：应用随后发送经典握手，而 Mistgate 节点两种都接受。新指纹会在应用刷新订阅时生效。一切正常时无需提前更改。
 
@@ -208,5 +208,5 @@ vless://<uuid>@de1.example.com:443?encryption=none&fp=chrome&mode=auto&path=%2Fq
 
 - 面板的客户端视角检测会使用与订阅相同的解析后客户端设置测试 VLESS，包括握手和隧道。请参阅[运行状况](../operations/health.md)。
 - 节点**入口**标签页（**直连**）中的**检测端口**会从另一台节点检查 TCP 连接能否抵达 Mistgate，详见[节点](nodes.md)。这只是一个观测点，不会执行完整的 REALITY 握手。要查看客户端实际能看到的内容，请从其他网络测试（`nc -vz de1.example.com 8443`），或使用手机连接。
-- sing-box JSON 只承载基于 TCP（RAW + Vision）和 WebSocket 的 VLESS，不支持 XHTTP；Xray JSON 和 Mihomo YAML 支持所有类型。参见[各格式支持哪些协议配置](subscriptions.md#各格式支持哪些协议配置)。
+- sing-box JSON 只承载基于 TCP（RAW + Vision）和 WebSocket 的 VLESS，不支持 XHTTP；Xray JSON 和 Mihomo YAML 支持所有类型。参见[各格式支持哪些协议配置](subscriptions/link.md#各格式支持哪些协议配置)。
 - 尚未使用真实 CDN 测试经 CDN 连接的 VLESS，详见[VLESS 经 CDN 连接](#vless-经-cdn-连接)。

@@ -100,14 +100,14 @@ tg://proxy?server=de1.example.com&port=443&secret=ee<key><name>
 
 ## 中转与 IPv6 副本
 
-用户的 Telegram 链接遵循与其他服务器相同的规则（参见[订阅](subscriptions.md#额外服务器经-ipv6-与经中转)），标签也相同：
+用户的 Telegram 链接遵循与其他服务器相同的规则（参见[订阅](subscriptions/apps.md#额外服务器经-ipv6-与经中转)），标签也相同：
 
-- 如果节点有 [IPv6 入口](nodes.md#ipv6-入口)，就会多一条位于其 IPv6 地址上的链接，标记为 **IPv6**；
+- 如果节点有 [IPv6 入口](nodes/entries.md#ipv6-入口)，就会多一条位于其 IPv6 地址上的链接，标记为 **IPv6**；
 - 节点每有一条正常工作的[中转](relays.md)，就会多一条经入口节点的链接，标记为 **经 RU**（入口所在的国家）。中转原样转发连接，因此密钥和握手中的名称仍是出口的。
 
 ## 运行状况检测能证明什么
 
-面板会以 Telegram 实际使用的方式检测每个 MTProto 协议配置，使用的是面板自己的、不属于任何用户的隐藏密钥（[运行状况](../operations/health.md#mtproto)）：
+面板会以 Telegram 实际使用的方式检测每个 MTProto 协议配置，使用的是面板自己的、不属于任何用户的隐藏密钥（[运行状况](../operations/health/checks.md#mtproto)）：
 
 1. 通过 TCP 连接协议配置的端口；
 2. 使用名称和密钥完成 Fake TLS 握手；

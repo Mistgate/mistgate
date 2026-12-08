@@ -313,7 +313,7 @@ Start-up errors of `mistgate serve` and what they mean:
 | ``master key: … (run `mistgate setup`)`` | `master.key` is missing and there is no database yet: run `mistgate setup`. |
 | `master key: … is missing but the database exists: restore master.key from your backup …` | The installation lost its key. Put `master.key` back from a backup. `setup` refuses here: a new key cannot read the stored secrets. |
 | `vault: … is accessible to group or others …; run chmod 600 on it` | Run `chmod 600` on the key file. |
-| `--admin-listen or MISTGATE_ADMIN_LISTEN conflicts with the stored admin address …` | A nonempty override differs from the stored address. Remove `--admin-listen` from the service command and `MISTGATE_ADMIN_LISTEN` from its environment, reload the service configuration if required, then restart the panel. Flags take precedence over the environment. To change the stored address, use [`mistgate admin-address`](../reference/cli.md#mistgate-admin-address); that command sees only its own environment, not another process's service flags or environment. |
+| `--admin-listen or MISTGATE_ADMIN_LISTEN conflicts with the stored admin address …` | A nonempty override differs from the stored address. Remove `--admin-listen` from the service command and `MISTGATE_ADMIN_LISTEN` from its environment, reload the service configuration if required, then restart the panel. Flags take precedence over the environment. To change the stored address, use [`mistgate admin-address`](../reference/cli/panel.md#mistgate-admin-address); that command sees only its own environment, not another process's service flags or environment. |
 | `--tls-cert and --tls-key go together` | Give both or neither. |
 
 ## Panel logs, retention, export and metrics
@@ -354,7 +354,7 @@ A server that did boot but is on another kernel than the one installed shows "st
 
 ## The panel does not reboot a node after installing updates
 
-The update ends with **Reboot not done** and one of the sentences of the table in [Update one server's system](updates.md#update-one-servers-system) (`reboot_held`). The updates are installed. The node checks that a reboot is safe and refuses when it cannot be sure: the AmneziaWG module is not built for the new kernel (`awg_module_missing`, `awg_module_build_failed`), the boot menu is set to a chosen entry (`boot_default_custom`), the files for the new kernel are incomplete (`initramfs_missing`), the server restarted a few minutes ago (`too_soon`) or the panel has rebooted it already within the hour or three times in the day (`reboot_limit`). Fix the cause that the sentence names, or reboot the server yourself from the hoster's panel; the panel has no "reboot anyway" for this.
+The update ends with **Reboot not done** and one of the sentences of the table in [Update one server's system](updates/os.md#update-one-servers-system) (`reboot_held`). The updates are installed. The node checks that a reboot is safe and refuses when it cannot be sure: the AmneziaWG module is not built for the new kernel (`awg_module_missing`, `awg_module_build_failed`), the boot menu is set to a chosen entry (`boot_default_custom`), the files for the new kernel are incomplete (`initramfs_missing`), the server restarted a few minutes ago (`too_soon`) or the panel has rebooted it already within the hour or three times in the day (`reboot_limit`). Fix the cause that the sentence names, or reboot the server yourself from the hoster's panel; the panel has no "reboot anyway" for this.
 
 ## Multipath TCP and CVE-2026-98432
 

@@ -151,7 +151,7 @@
 | [TrustTunnel](docs/zh/guide/trusttunnel.md) | Mistgate 在节点 agent 中自带的引擎 | 实验性。普通 HTTPS 之内的 VPN（HTTP/2，可选 HTTP/3），使用真实证书；`tt://` 密钥供官方 TrustTunnel 应用使用。 |
 | [MTProto](docs/zh/guide/mtproto.md) | Mistgate 自带的 MTProto 内核 | 实验性。只供 Telegram 应用使用的代理：Fake TLS，握手中使用节点自己的域名或另一个网站，每人一个密钥，其他人看到伪装站点。 |
 
-Hysteria2 和 VLESS 可以共用一个节点，包括 TCP 443。并非每种订阅格式都能承载每种协议配置：见[各格式支持哪些协议配置](docs/zh/guide/subscriptions.md#各格式支持哪些协议配置)。
+Hysteria2 和 VLESS 可以共用一个节点，包括 TCP 443。并非每种订阅格式都能承载每种协议配置：见[各格式支持哪些协议配置](docs/zh/guide/subscriptions/link.md#各格式支持哪些协议配置)。
 
 暂不支持：VMess、Trojan、Shadowsocks、TUIC 和普通 WireGuard。我们计划加入更多协议，每个新协议都通过下面的统一接口接入同一个订阅链接。
 

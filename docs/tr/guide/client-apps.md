@@ -34,7 +34,7 @@ AmneziaWG sunucuları mihomo çekirdekli bir uygulamaya yalnızca kişinin Amnez
 
 ## Hangi uygulamalar cihaz kimliği gönderir
 
-[Cihaz sınırı](subscriptions.md#device-limit-for-apps-on-the-link) bir uygulamayı `X-HWID` başlığında gönderdiği cihaz kimliğine göre sayar. Kimliği olan uygulama kendi yerini ve anahtarlarını alır; kimliği olmayan bir uygulama, böyle olan diğer uygulamalarla bir yeri paylaşır. Son sütun, panel cihazı reddettiğinde kişinin gördüğüdür ([uygulamanın gösterdiği](subscriptions.md#what-the-app-shows-when-a-device-is-refused)).
+[Cihaz sınırı](subscriptions/apps.md#device-limit-for-apps-on-the-link) bir uygulamayı `X-HWID` başlığında gönderdiği cihaz kimliğine göre sayar. Kimliği olan uygulama kendi yerini ve anahtarlarını alır; kimliği olmayan bir uygulama, böyle olan diğer uygulamalarla bir yeri paylaşır. Son sütun, panel cihazı reddettiğinde kişinin gördüğüdür ([uygulamanın gösterdiği](subscriptions/apps.md#what-the-app-shows-when-a-device-is-refused)).
 
 | Uygulama | Cihaz kimliği gönderir | Reddedildiğinde ne gösterir |
 |:--|:--|:--|
@@ -49,7 +49,7 @@ AmneziaWG sunucuları mihomo çekirdekli bir uygulamaya yalnızca kişinin Amnez
 - Kimliği olmayan bir uygulamadaki kişi varsayılan kipte dışarıda kalmaz: bu uygulamalar tek bir yeri paylaşır. **Katı** kipte bağlanamazlar ve mesaj onları Happ'e ya da kl!ck'e yönlendirir.
 - Panel, büyük harfli bir kimliği (INCY gönderir) ya da tiresiz bir kimliği (Happ'in masaüstündeki alternatif kimliği) olağan biçimiyle aynı cihaz olarak okur.
 
-Xray JSON bir uygulamaya yalnızca bir kuralla ulaşır (**Abonelikler → Kime ne verilir**). v2rayNG onu okur, v2rayN'nin de 6.40 sürümünden itibaren okuduğu belgelenmiştir; v2RayTun, Streisand ve benzerleri için doğrulanmamıştır. Happ da onu okuyabilen olarak listelenir ama bağlantı listesinde kalır. Bir kural yazmadan önce uygulamayı bir abonelik bağlantısına `?format=xray-json` ekleyerek deneyin ([Abonelikler](subscriptions.md#who-gets-what) sayfasına bakın).
+Xray JSON bir uygulamaya yalnızca bir kuralla ulaşır (**Abonelikler → Kime ne verilir**). v2rayNG onu okur, v2rayN'nin de 6.40 sürümünden itibaren okuduğu belgelenmiştir; v2RayTun, Streisand ve benzerleri için doğrulanmamıştır. Happ da onu okuyabilen olarak listelenir ama bağlantı listesinde kalır. Bir kural yazmadan önce uygulamayı bir abonelik bağlantısına `?format=xray-json` ekleyerek deneyin ([Abonelikler](subscriptions/link.md#who-gets-what) sayfasına bakın).
 
 ## Tek dokunuşla ekleme bağlantıları
 
@@ -95,9 +95,9 @@ Telegram uygulaması **Abonelikler → Kullanıcı sayfası** uygulama listesind
 
 Resmî uygulamalar, sing-box projesinden SFA (Android), SFI (iOS) ve SFM'dir (macOS). Windows ve Linux için resmî bir sing-box uygulaması yoktur; bu yüzden seçicide orada yoktur. Mistgate'in profili sing-box 1.12 ya da daha yenisini gerektirir.
 
-**Panelin ihtiyacı.** Hiçbir şey: uygulamalar `SFA (sing-box 1.14.3; language en_US)` biçiminde bir User-Agent gönderir ve varsayılan `sing-box` kuralı onlara sing-box JSON'unu verir ([Abonelikler](subscriptions.md#who-gets-what) sayfasına bakın). Yeni bir panelin kullanıcı sayfasında yoktur; **Bilinen uygulama** → sing-box ile ekleyin.
+**Panelin ihtiyacı.** Hiçbir şey: uygulamalar `SFA (sing-box 1.14.3; language en_US)` biçiminde bir User-Agent gönderir ve varsayılan `sing-box` kuralı onlara sing-box JSON'unu verir ([Abonelikler](subscriptions/link.md#who-gets-what) sayfasına bakın). Yeni bir panelin kullanıcı sayfasında yoktur; **Bilinen uygulama** → sing-box ile ekleyin.
 
-**Ne alırlar.** Taşıyabildikleri her sunucuyla tek bir anahtar, ilki seçili olarak ve kişinin DNS hazır ayarı. Hysteria2 yalnızca Let's Encrypt sertifikasıyla ve Gecko olmadan; VLESS TCP (RAW + Vision) ya da WebSocket üzerinden. AmneziaWG yok, XHTTP üzerinden VLESS yok ve kendinden imzalı Hysteria2 yok: [ne nerede çalışır](subscriptions.md#what-works-where).
+**Ne alırlar.** Taşıyabildikleri her sunucuyla tek bir anahtar, ilki seçili olarak ve kişinin DNS hazır ayarı. Hysteria2 yalnızca Let's Encrypt sertifikasıyla ve Gecko olmadan; VLESS TCP (RAW + Vision) ya da WebSocket üzerinden. AmneziaWG yok, XHTTP üzerinden VLESS yok ve kendinden imzalı Hysteria2 yok: [ne nerede çalışır](subscriptions/link.md#what-works-where).
 
 **Cihaz kimliği.** SFA ve SFI cihaz kimliği göndermez. Cihaz sınırı **Katı** olduğunda reddedilirler ve “This app does not report a device ID” görürler.
 
@@ -129,4 +129,4 @@ Varsayılanlar, kaydedilmemiş bir panelin gösterdiğinden ibarettir. Ayarları
 
 ## MCP üzerinden
 
-Operatör ya da daha yüksek erişimi olan bir ajan aynı listeyi `subscription_settings_get`, `subscription_app_upsert_plan` / `subscription_app_upsert_apply` ve `subscription_app_remove_plan` / `subscription_app_remove_apply` ile yönetir. Sayfadaki her değişiklik sahibi bekler: sahip onu **Entegrasyonlar → Seni bekleyenler** bölümünde onaylar ve kart her alanı eksiksiz gösterir. kl!ck'i Windows ve macOS için ekleyen çalışılmış bir örnek [MCP](../reference/mcp.md#example-add-klck-for-windows-and-macos) sayfasındadır. [Yapay zekâ ajanı kılavuzunun](../getting-started/ai-agents.md) istemi bu adımı içerir.
+Operatör ya da daha yüksek erişimi olan bir ajan aynı listeyi `subscription_settings_get`, `subscription_app_upsert_plan` / `subscription_app_upsert_apply` ve `subscription_app_remove_plan` / `subscription_app_remove_apply` ile yönetir. Sayfadaki her değişiklik sahibi bekler: sahip onu **Entegrasyonlar → Seni bekleyenler** bölümünde onaylar ve kart her alanı eksiksiz gösterir. kl!ck'i Windows ve macOS için ekleyen çalışılmış bir örnek [MCP](../reference/mcp/plan.md#example-add-klck-for-windows-and-macos) sayfasındadır. [Yapay zekâ ajanı kılavuzunun](../getting-started/ai-agents.md) istemi bu adımı içerir.

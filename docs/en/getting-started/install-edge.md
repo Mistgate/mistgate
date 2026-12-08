@@ -144,7 +144,7 @@ The admin shows "Not available in the Cloudflare edition yet" in the places belo
 | MCP and API tokens | The MCP server is not served. Tokens you already have are listed and can be revoked; new ones cannot be created. |
 | The assistant | Not served; it will come together with MCP. See [Assistant](../guide/assistant.md#in-the-cloudflare-edition). |
 | Tunnel checks | The panel does not run client-eye checks of the servers' tunnels. |
-| Node logs | The live log of a node's agent is not shown; its warnings and errors are in the node's [Journal](../guide/nodes.md#journal). |
+| Node logs | The live log of a node's agent is not shown; its warnings and errors are in the node's [Journal](../guide/nodes/page.md#journal). |
 | Updating the panel | There is no self-update: update by running the command again (below). |
 | Own decoy site | A node cannot get the **Own site** decoy: this edition does not store uploaded bundles. |
 | TSPU probe | The [TSPU probe](../operations/reachability.md#tspu-probe) of the country check does not run: a run takes minutes and the scheduled jobs of this edition have seconds. The card says it is unavailable. Globalping and the block lists work. |
@@ -166,7 +166,7 @@ mistgate edge deploy --host panel.example.com
 
 It reads the key file, so the keys, the database and the secret paths stay. It uploads the scripts whose content changed (a release that leaves the front Worker alone does not restart the agents' connections), applies the new Durable Object migrations and makes a new setup token, which you can ignore (it is why admin is uploaded every time). A bundle that is older than what is deployed is refused before anything is uploaded. While the front Worker is replaced, connected agents reconnect on their own and an SSH install in progress is retried (its third interruption fails it). The key file is rewritten with the new bundle version; the master key stays, so your earlier backup of the file still opens everything. Read the release notes first: there is no backup of the database to go back to, and a rollback does not touch it.
 
-Nodes are updated from the **Updates** page of the admin, not by this command. They follow the panel's release: the panel offers the version it was deployed from, so run `mistgate edge deploy --version vX.Y.Z` first and the page then offers that release to the nodes. An agent of v0.1.49 or older cannot download an update through the panel yet; the page gives it two commands to run on the node once. See [On the Cloudflare edition](../operations/updates.md#on-the-cloudflare-edition).
+Nodes are updated from the **Updates** page of the admin, not by this command. They follow the panel's release: the panel offers the version it was deployed from, so run `mistgate edge deploy --version vX.Y.Z` first and the page then offers that release to the nodes. An agent of v0.1.49 or older cannot download an update through the panel yet; the page gives it two commands to run on the node once. See [On the Cloudflare edition](../operations/updates/nodes.md#on-the-cloudflare-edition).
 
 ## Roll back
 

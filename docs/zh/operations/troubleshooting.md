@@ -313,7 +313,7 @@ timedatectl
 | ``master key: … (run `mistgate setup`)`` | `master.key` 不存在，数据库也不存在：请运行 `mistgate setup`。 |
 | `master key: … is missing but the database exists: restore master.key from your backup …` | 安装丢失了密钥。请从备份中恢复 `master.key`。此时 `setup` 会拒绝运行：新的主密钥无法解密已存储的机密数据。 |
 | `vault: … is accessible to group or others …; run chmod 600 on it` | 对密钥文件运行 `chmod 600`。 |
-| `--admin-listen or MISTGATE_ADMIN_LISTEN conflicts with the stored admin address …` | 非空覆盖值与保存的地址不同。请从服务命令中移除 `--admin-listen`，从服务环境中移除 `MISTGATE_ADMIN_LISTEN`，必要时重新加载服务配置，然后重启面板。命令行参数优先于环境变量。请通过 [`mistgate admin-address`](../reference/cli.md#mistgate-admin-address) 更改保存的地址；此命令只能看到自身环境，无法查看其他服务进程的参数或环境。 |
+| `--admin-listen or MISTGATE_ADMIN_LISTEN conflicts with the stored admin address …` | 非空覆盖值与保存的地址不同。请从服务命令中移除 `--admin-listen`，从服务环境中移除 `MISTGATE_ADMIN_LISTEN`，必要时重新加载服务配置，然后重启面板。命令行参数优先于环境变量。请通过 [`mistgate admin-address`](../reference/cli/panel.md#mistgate-admin-address) 更改保存的地址；此命令只能看到自身环境，无法查看其他服务进程的参数或环境。 |
 | `--tls-cert and --tls-key go together` | 必须同时提供两个参数，或都不提供。 |
 
 ## 面板日志、保留时间、导出和指标
@@ -354,7 +354,7 @@ timedatectl
 
 ## 安装更新后面板没有重启节点
 
-更新以**未执行重启**以及[更新单个服务器的系统](updates.md#更新单个服务器的系统)表格中的某一句话结束（`reboot_held`）。更新已经安装。节点会检查重启是否安全，没有把握就拒绝：AmneziaWG 模块尚未为新内核构建（`awg_module_missing`、`awg_module_build_failed`），启动菜单被设为指定条目（`boot_default_custom`），新内核的文件不完整（`initramfs_missing`），服务器几分钟前刚重启过（`too_soon`），或面板在一小时内已重启过它或一天内已重启三次（`reboot_limit`）。请消除那句话指出的原因，或自己在服务商的面板里重启服务器；面板对此没有“仍然重启”。
+更新以**未执行重启**以及[更新单个服务器的系统](updates/os.md#更新单个服务器的系统)表格中的某一句话结束（`reboot_held`）。更新已经安装。节点会检查重启是否安全，没有把握就拒绝：AmneziaWG 模块尚未为新内核构建（`awg_module_missing`、`awg_module_build_failed`），启动菜单被设为指定条目（`boot_default_custom`），新内核的文件不完整（`initramfs_missing`），服务器几分钟前刚重启过（`too_soon`），或面板在一小时内已重启过它或一天内已重启三次（`reboot_limit`）。请消除那句话指出的原因，或自己在服务商的面板里重启服务器；面板对此没有“仍然重启”。
 
 ## Multipath TCP 与 CVE-2026-98432
 

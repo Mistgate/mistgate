@@ -14,12 +14,20 @@ import (
 // documents say what it does.
 func TestEveryToolIsInTheReference(t *testing.T) {
 	for _, lang := range []string{"en", "ru", "zh"} {
+		// the hub and its parts (reference/mcp/*.md) together
 		path := filepath.Join("..", "..", "..", "docs", lang, "reference", "mcp.md")
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+		parts, _ := filepath.Glob(filepath.Join("..", "..", "..", "docs", lang, "reference", "mcp", "*.md"))
+		if len(parts) == 0 {
+			t.Fatalf("no parts of %s", path)
 		}
-		doc := string(b)
+		var doc string
+		for _, f := range append([]string{path}, parts...) {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc += string(b)
+		}
 		for _, in := range Tools() {
 			name := in.Name
 			switch in.Kind {

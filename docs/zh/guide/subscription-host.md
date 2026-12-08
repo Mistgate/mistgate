@@ -111,7 +111,7 @@ description: "无需公网地址运行面板：由一个节点在子域名上提
 2. 等到没有节点再使用面板自己的地址。
 3. 创建一份[加密备份](../operations/backups.md)。
 4. 在家中用 `mistgate backup restore` 将其恢复到新的数据目录（[在新面板上恢复](../operations/backups.md#在新面板上恢复)）。
-5. 使用 [`mistgate admin-address`](../reference/cli.md#mistgate-admin-address) 把管理页面移到本地监听地址，然后启动面板：
+5. 使用 [`mistgate admin-address`](../reference/cli/panel.md#mistgate-admin-address) 把管理页面移到本地监听地址，然后启动面板：
 
    ```sh
    mistgate admin-address --admin-listen 127.0.0.1:8081 --data-dir NEW-DIR
@@ -130,7 +130,7 @@ mistgate-node set-panel --link-url wss://sub.example.com/<secret-prefix>/
 systemctl restart mistgate-node
 ```
 
-agent 会轮流尝试新地址和当前地址，并在经由新地址的会话成功后保留新地址（[CLI](../reference/cli.md#mistgate-node-set-panel)）。
+agent 会轮流尝试新地址和当前地址，并在经由新地址的会话成功后保留新地址（[CLI](../reference/cli/node.md#mistgate-node-set-panel)）。
 
 ## 只能通过链接连到面板的 agent
 

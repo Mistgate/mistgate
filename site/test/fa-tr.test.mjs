@@ -26,6 +26,8 @@ const read = (p) => readFileSync(join(out, p), "utf8");
 const menu = (html) => /<details class="lang">[\s\S]*?<\/details>/.exec(html)?.[0] ?? "";
 const side = (html) => /<nav class="side"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
 const enPages = () => (read("search-index.json").match(/"u":"/g) ?? []).length;
+// the children of hubs (nested in index.md): the sidebar of a page that is not theirs keeps them folded
+const folded = () => (readFileSync(join(docs, "en", "index.md"), "utf8").match(/^ +- \[/gm) ?? []).length;
 
 before(() => {
   const own = [join(docs, "fa"), join(docs, "tr")];
@@ -35,7 +37,7 @@ before(() => {
   put("fa/getting-started/overview.md", [
     "---\ntitle: نمای کلی\ndescription: Mistgate چیست و اجزایش چطور کنار هم کار می‌کنند.\n---\n",
     "## دو برنامه\n",
-    "نود را با [افزودن نود](add-node.md) اضافه کنید، [بررسی از دید کلاینت](../operations/health.md#client-eye-checks) را ببینید و [این پیوند](../operations/health.md#نیست) را.\n",
+    "نود را با [افزودن نود](add-node.md) اضافه کنید، [بررسی از دید کلاینت](../operations/health.md#country-check) را ببینید و [این پیوند](../operations/health.md#نیست) را.\n",
     "> **نکته:** یادداشت.\n", "> **توصیه:** پیشنهاد.\n", "> **هشدار:** اخطار.\n", "> **خطر:** خطرناک.\n",
     "![اجزای Mistgate](../diagrams/how-it-fits.svg)\n",
     "![نمایش سلامت](../../images/video/health-poster-fa.webp)\n",
@@ -91,8 +93,8 @@ test("a Persian page is right to left in Vazirmatn; a Turkish one preloads the l
 
 test("the fa sidebar lists every English page; an untranslated one opens the English page with an EN mark", () => {
   const nav = side(read("fa/getting-started/overview/index.html"));
-  assert.equal((nav.match(/class="nav-link"/g) ?? []).length, enPages(), "home + every English page");
-  assert.equal((nav.match(/class="en-mark"/g) ?? []).length, enPages() - 2, "all but the two fa pages are marked");
+  assert.equal((nav.match(/class="nav-link"/g) ?? []).length, enPages() - folded(), "home + every English page, but the children of hubs");
+  assert.equal((nav.match(/class="en-mark"/g) ?? []).length, enPages() - folded() - 2, "all but the two fa pages are marked");
   assert.match(nav, /href="\/fa\/getting-started\/overview\/" aria-current="page">/);
   // listed in fa/index.md: the name it gives there
   assert.match(nav, /href="\/getting-started\/add-node\/" hreflang="en"><span class="nav-ico"[^>]*>[\s\S]*?<\/span><span>افزودن نود<\/span><span class="en-mark" title="[^"]+"><span aria-hidden="true">EN<\/span>/);
@@ -105,7 +107,7 @@ test("the fa sidebar lists every English page; an untranslated one opens the Eng
 test("links from a fa page to an untranslated page go to English, with the anchor only when the English page has it", () => {
   const fa = read("fa/getting-started/overview/index.html");
   assert.match(fa, /<a href="\/getting-started\/add-node\/" hreflang="en">افزودن نود<\/a>/);
-  assert.match(fa, /<a href="\/operations\/health\/#client-eye-checks" hreflang="en">/);
+  assert.match(fa, /<a href="\/operations\/health\/#country-check" hreflang="en">/);
   assert.match(fa, /<a href="\/operations\/health\/" hreflang="en">این پیوند<\/a>/);
   assert.match(build.stdout, /the English page has no #نیست, linked without it/);
   assert.doesNotMatch(fa, /class="pending"/);

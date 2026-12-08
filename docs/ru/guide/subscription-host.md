@@ -111,7 +111,7 @@ TCP 443 на хосте также нельзя занять реле, в том
 2. Дождись, пока ни одна нода не пользуется собственным адресом панели.
 3. Сделай [зашифрованную резервную копию](../operations/backups.md).
 4. Дома восстанови её в новый каталог данных командой `mistgate backup restore` ([Восстановите новую панель](../operations/backups.md#восстановите-новую-панель)).
-5. Перенеси админку на локальный адрес командой [`mistgate admin-address`](../reference/cli.md#mistgate-admin-address) и запусти панель:
+5. Перенеси админку на локальный адрес командой [`mistgate admin-address`](../reference/cli/panel.md#mistgate-admin-address) и запусти панель:
 
    ```sh
    mistgate admin-address --admin-listen 127.0.0.1:8081 --data-dir NEW-DIR
@@ -130,7 +130,7 @@ mistgate-node set-panel --link-url wss://sub.example.com/<secret-prefix>/
 systemctl restart mistgate-node
 ```
 
-Агент пробует новый адрес и текущий по очереди и оставляет новый, как только сессия через него удалась ([CLI](../reference/cli.md#mistgate-node-set-panel)).
+Агент пробует новый адрес и текущий по очереди и оставляет новый, как только сессия через него удалась ([CLI](../reference/cli/node.md#mistgate-node-set-panel)).
 
 ## Агенты, которые достают до панели только по ссылке
 

@@ -22,7 +22,7 @@ Each person gets one subscription link, and each app gets the format it reads:
 - **MTProto** (experimental): the Telegram app, with a `tg://proxy` link from the person's page; no subscription carries it.
 - **TrustTunnel** (experimental): the official TrustTunnel apps (all platforms and routers), with a `tt://` link or a QR code from the person's page; no subscription carries it. The Mistgate app takes it directly.
 
-A Hysteria2 profile with a self-signed certificate is verified with the official Hysteria2 client and with Mihomo; Happ is not verified with it yet. Xray JSON and sing-box JSON are served too; sing-box cannot carry a self-signed Hysteria2 certificate or XHTTP ([what works where](../guide/subscriptions.md#what-works-where)). See [Subscriptions](../guide/subscriptions.md) and [Client apps](../guide/client-apps.md): kl!ck is the app Mistgate recommends on Windows and macOS.
+A Hysteria2 profile with a self-signed certificate is verified with the official Hysteria2 client and with Mihomo; Happ is not verified with it yet. Xray JSON and sing-box JSON are served too; sing-box cannot carry a self-signed Hysteria2 certificate or XHTTP ([what works where](../guide/subscriptions/link.md#what-works-where)). See [Subscriptions](../guide/subscriptions.md) and [Client apps](../guide/client-apps.md): kl!ck is the app Mistgate recommends on Windows and macOS.
 
 ## Can Mistgate be a proxy for Telegram?
 
@@ -46,7 +46,7 @@ There is no built-in limit on users or nodes. Mistgate is built for a small flee
 - WARP uses its IPv4 endpoint, so a node without IPv6 is fine for WARP.
 - The panel listens on whatever `--listen` names; `:443` covers IPv4 and IPv6.
 - Rate limits and sign-in lockouts treat one IPv6 /64 as one client.
-- A node whose IPv6 works can also offer an [IPv6 entry](../guide/nodes.md#ipv6-entry): one more server at its IPv6 address, for people whose network blocks the node's IPv4 address.
+- A node whose IPv6 works can also offer an [IPv6 entry](../guide/nodes/entries.md#ipv6-entry): one more server at its IPv6 address, for people whose network blocks the node's IPv4 address.
 
 ## Can the panel run behind Cloudflare?
 

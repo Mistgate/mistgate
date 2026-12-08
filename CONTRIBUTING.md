@@ -67,7 +67,7 @@ End-to-end tests:
 - `scripts/bench.sh [--engines ...] [--variants ...] [--repeat 3] [--update]`: the engine benchmark suite (Hysteria2, VLESS,
   AmneziaWG; throughput, CPU per GB, latency under load, memory, handshakes; netem variants) against
   `internal/node/bench/baseline.json`, as root in WSL. Not run on pull requests; see
-  [Benchmarks](docs/en/reference/benchmarks.md#engine-benchmark-suite).
+  [Benchmarks](docs/en/reference/benchmarks/method.md#engine-benchmark-suite).
 
 Every stable tag builds a draft release in GitHub Actions; a maintainer rebuilds it from the tag on a machine with the
 offline release key and signs only binaries that rebuild byte for byte. The whole procedure:
