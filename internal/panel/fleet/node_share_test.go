@@ -150,3 +150,11 @@ func TestIdleNodeLabel(t *testing.T) {
 		t.Errorf("message: %v", m)
 	}
 }
+
+// The nodes list says how many people really get a node and how many a receiving group does not reach because of their own list.
+func TestShareMsgCarriesTheCountsOfPeople(t *testing.T) {
+	m := shareMsg(store.NodeRow{State: "active"}, nil, store.NodeShare{People: 3, Held: 2}, time.Now())
+	if m.PeopleReceiving != 3 || m.PeopleHeldByList != 2 {
+		t.Fatalf("sharing: %v", m)
+	}
+}

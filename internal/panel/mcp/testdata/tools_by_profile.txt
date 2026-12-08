@@ -167,6 +167,8 @@ user_reset_traffic_plan
 user_traffic
 user_update_apply
 user_update_plan
+users_nodes_set_apply
+users_nodes_set_plan
 users_search
 warp_status
 [admin]
@@ -385,6 +387,8 @@ user_reset_traffic_plan
 user_traffic
 user_update_apply
 user_update_plan
+users_nodes_set_apply
+users_nodes_set_plan
 users_search
 warp_reregister_apply
 warp_reregister_plan

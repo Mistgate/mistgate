@@ -46,6 +46,21 @@ func (w *world) shareSummaryLocked(node string) *adminv1.NodeShareSummary {
 			out.GroupsReceiving++
 		}
 	}
+	// people the panel counts: a group of theirs receives the node, and they use all nodes or have it in their own list
+	for _, u := range w.users {
+		receives := false
+		for _, gid := range append([]string{u.User.GetGroupId()}, u.User.GetExtraGroupIds()...) {
+			if g := w.groups[gid]; g != nil && !slices.Contains(g.GetDisabledNodeIds(), node) {
+				receives = true
+			}
+		}
+		switch picks := u.User.GetNodes().GetAll() || slices.Contains(u.User.GetNodes().GetNodeIds(), node); {
+		case receives && picks:
+			out.PeopleReceiving++
+		case receives:
+			out.PeopleHeldByList++
+		}
+	}
 	return out
 }
 
@@ -63,7 +78,6 @@ func (w *world) SetNodeSharing(_ context.Context, r *connect.Request[adminv1.Set
 		will := r.Msg.GetMode() == adminv1.NodeShareMode_NODE_SHARE_MODE_ALL || slices.Contains(r.Msg.GetGroupIds(), g.GetId())
 		if will {
 			out.GroupIds = append(out.GroupIds, g.GetId())
-			out.PeopleReceiving += g.GetUserCount()
 		}
 		switch {
 		case will && !was:
@@ -80,6 +94,15 @@ func (w *world) SetNodeSharing(_ context.Context, r *connect.Request[adminv1.Set
 		}
 	}
 	slices.Sort(out.GroupIds)
+	for _, u := range w.users { // as the panel counts: the person's own list decides whether a receiving group reaches them
+		in := slices.ContainsFunc(append([]string{u.User.GetGroupId()}, u.User.GetExtraGroupIds()...), func(id string) bool { return slices.Contains(out.GroupIds, id) })
+		switch picks := u.User.GetNodes().GetAll() || slices.Contains(u.User.GetNodes().GetNodeIds(), node); {
+		case in && picks:
+			out.PeopleReceiving++
+		case in:
+			out.PeopleHeldByList++
+		}
+	}
 	if !r.Msg.GetDryRun() {
 		w.shareLocked(node).mode = r.Msg.GetMode()
 	}
@@ -96,10 +119,16 @@ func TestNodeGetAndNodesGetShowWhoGetsTheNode(t *testing.T) {
 	for _, g := range e.w.groups { // a held node is on every group's disabled list
 		g.DisabledNodeIds = append(g.DisabledNodeIds, nodeB)
 	}
+	// who is in which group and what they picked: alice and the second group's person use all nodes, n0 listed nodeA, n1 only nodeB (held back)
+	for id, g := range map[string]string{"usr_alice": "grp_1", "usr_n0": "grp_1", "usr_n1": "grp_1", "usr_evil": "grp_2"} {
+		e.w.users[id].User.GroupId = g
+	}
+	e.w.users["usr_n0"].User.Nodes = &adminv1.NodeSelection{NodeIds: []string{nodeA}}
+	e.w.users["usr_n1"].User.Nodes = &adminv1.NodeSelection{NodeIds: []string{nodeB}}
 	e.w.mu.Unlock()
 
 	a := decode[NodeGetV](t, mustOK(t, s, "node_get", map[string]any{"node": nodeA}))
-	if a.Sharing == nil || a.Sharing.Mode != "all" || a.Sharing.GroupsReceiving != 2 || a.Sharing.GroupsTotal != 2 || a.Sharing.PeopleReceiving != 4 || a.Sharing.Idle || len(a.Sharing.Groups) != 2 {
+	if a.Sharing == nil || a.Sharing.Mode != "all" || a.Sharing.GroupsReceiving != 2 || a.Sharing.GroupsTotal != 2 || a.Sharing.PeopleReceiving != 3 || a.Sharing.PeopleHeldByList != 1 || a.Sharing.Idle || len(a.Sharing.Groups) != 2 {
 		t.Fatalf("node_get of a node handed to everyone: %+v", a.Sharing)
 	}
 	all := decode[NodesGetV](t, mustOK(t, s, "nodes_get", map[string]any{}))
@@ -109,7 +138,7 @@ func TestNodeGetAndNodesGetShowWhoGetsTheNode(t *testing.T) {
 			b = n
 		}
 	}
-	if b == nil || b.Sharing == nil || b.Sharing.Mode != "none" || b.Sharing.GroupsReceiving != 0 || !b.Sharing.Idle || b.Sharing.PeopleReceiving != 0 {
+	if b == nil || b.Sharing == nil || b.Sharing.Mode != "none" || b.Sharing.GroupsReceiving != 0 || !b.Sharing.Idle || b.Sharing.PeopleReceiving != 0 || b.Sharing.PeopleHeldByList != 0 {
 		t.Fatalf("nodes_get of a held node: %+v", b)
 	}
 	for _, g := range b.Sharing.Groups {

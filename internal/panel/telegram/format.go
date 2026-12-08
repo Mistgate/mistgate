@@ -890,6 +890,7 @@ func backupRecoveredText(l L) string {
 var toolTitles = map[string]localizedText{
 	"user_create":                      {en: "Create a user", ru: "Создать пользователя", zh: "创建用户"},
 	"user_update":                      {en: "Change a user", ru: "Изменить пользователя", zh: "更改用户"},
+	"users_nodes_set":                  {en: "Choose nodes for people", ru: "Выбрать ноды людям", zh: "为用户选择节点"},
 	"user_disable":                     {en: "Disable users", ru: "Отключить пользователей", zh: "停用用户"},
 	"user_enable":                      {en: "Enable users", ru: "Включить пользователей", zh: "启用用户"},
 	"user_reset_traffic":               {en: "Reset users’ traffic", ru: "Сбросить трафик пользователей", zh: "重置用户流量"},

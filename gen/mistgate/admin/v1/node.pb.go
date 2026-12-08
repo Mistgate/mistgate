@@ -696,9 +696,13 @@ type NodeShareSummary struct {
 	ChangedUnix int64 `protobuf:"varint,4,opt,name=changed_unix,json=changedUnix,proto3" json:"changed_unix,omitempty"`
 	// NONE for more than a day on a node that is enrolled and has an enabled server: the label "nobody gets this node". Only a
 	// field, never an alert: handing a node to nobody is a state the owner may want.
-	Idle          bool `protobuf:"varint,5,opt,name=idle,proto3" json:"idle,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Idle bool `protobuf:"varint,5,opt,name=idle,proto3" json:"idle,omitempty"`
+	// Active people who really get the node: one of their groups receives it AND (they use all nodes OR it is in their own list).
+	PeopleReceiving uint32 `protobuf:"varint,6,opt,name=people_receiving,json=peopleReceiving,proto3" json:"people_receiving,omitempty"`
+	// Active people in a group that receives the node whose own list lacks it (they do not use all nodes): held back by their list.
+	PeopleHeldByList uint32 `protobuf:"varint,7,opt,name=people_held_by_list,json=peopleHeldByList,proto3" json:"people_held_by_list,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *NodeShareSummary) Reset() {
@@ -764,6 +768,20 @@ func (x *NodeShareSummary) GetIdle() bool {
 		return x.Idle
 	}
 	return false
+}
+
+func (x *NodeShareSummary) GetPeopleReceiving() uint32 {
+	if x != nil {
+		return x.PeopleReceiving
+	}
+	return 0
+}
+
+func (x *NodeShareSummary) GetPeopleHeldByList() uint32 {
+	if x != nil {
+		return x.PeopleHeldByList
+	}
+	return 0
 }
 
 // The IPv6 entry: an extra way in for people whose network blocks this node's IPv4 address. It adds one server, "<node> · IPv6",
@@ -7615,13 +7633,15 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\x16bridge_port_profile_id\x18* \x01(\tR\x13bridgePortProfileId\x12'\n" +
 	"\x10link_via_node_id\x18+ \x01(\tR\rlinkViaNodeId\x12\"\n" +
 	"\rdecoy_site_id\x18, \x01(\tR\vdecoySiteId\x12=\n" +
-	"\asharing\x18- \x01(\v2#.mistgate.admin.v1.NodeShareSummaryR\asharing\"\xd1\x01\n" +
+	"\asharing\x18- \x01(\v2#.mistgate.admin.v1.NodeShareSummaryR\asharing\"\xab\x02\n" +
 	"\x10NodeShareSummary\x124\n" +
 	"\x04mode\x18\x01 \x01(\x0e2 .mistgate.admin.v1.NodeShareModeR\x04mode\x12)\n" +
 	"\x10groups_receiving\x18\x02 \x01(\rR\x0fgroupsReceiving\x12!\n" +
 	"\fgroups_total\x18\x03 \x01(\rR\vgroupsTotal\x12%\n" +
 	"\fchanged_unix\x18\x04 \x01(\x03B\x020\x02R\vchangedUnix\x12\x12\n" +
-	"\x04idle\x18\x05 \x01(\bR\x04idle\"\x8d\x02\n" +
+	"\x04idle\x18\x05 \x01(\bR\x04idle\x12)\n" +
+	"\x10people_receiving\x18\x06 \x01(\rR\x0fpeopleReceiving\x12-\n" +
+	"\x13people_held_by_list\x18\a \x01(\rR\x10peopleHeldByList\"\x8d\x02\n" +
 	"\bNodeIpv6\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x12'\n" +
 	"\x0fentry_supported\x18\x02 \x01(\bR\x0eentrySupported\x12-\n" +

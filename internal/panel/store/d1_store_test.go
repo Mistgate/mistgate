@@ -2582,6 +2582,11 @@ func TestD1ExtraGroups(t *testing.T) {
 	extraGroupStoreProof(t, openD1Store)
 }
 
+// The node choice of many people and the counts of who really gets a node on D1: the same proof as on SQLite (users_nodes_store_test.go).
+func TestD1UsersNodes(t *testing.T) {
+	usersNodesStoreProof(t, openD1Store)
+}
+
 // The state of a person's page password on D1: the same proof as on SQLite (page_password_store_test.go).
 func TestD1PagePassword(t *testing.T) {
 	pagePasswordStoreProof(t, openD1Store)

@@ -108,7 +108,7 @@ The API takes many users in one call too. See [API](../reference/api.md).
 | **Term** | 30 days | Ready values 30 days, 90 days, a year and **no expiry**, or **Other** with steps of 5 days. Access pauses afterwards. |
 | **Devices** | 5 | 1–100: how many devices can connect. |
 | **Apps in the subscription** | what the group gives | The link-app switch and **AmneziaVPN**. Until you touch them, they follow the group: a way the group gives nothing for starts off, with the reason under it. **Telegram proxy** is off by default and is not part of this choice: it is an addition, see [Telegram proxy](#telegram-proxy). |
-| **All nodes** | on | New nodes are added by themselves. Off: tick nodes; new nodes will not be added. |
+| **All nodes** | on | New nodes are added by themselves. Off: tick nodes; new nodes will not be added. Switching it on keeps the nodes you ticked, so switching it off again brings them back. |
 | **More** | folded | **DNS**: a preset of the user's own, inherited when empty (see [DNS](dns.md)). **Speed limits**: **Speed per person** and **Speed per device**, both without a limit by default (see [Limits](#limits)). **Resets**, see above. |
 
 When there is no group yet, the form shows the group form inline. **Create** makes the user and opens the link window; the link (and the page password, when pages ask for one) is copied for you to send. If the person would get nothing yet, the window says why before the link goes out.
@@ -208,7 +208,7 @@ The speed limits apply to Hysteria2 and VLESS. AmneziaWG applies neither.
 - The profiles of all the person's groups, in the two ways, each a link to its page.
 - **DNS**: the user's own preset, or empty for the group's or the default. The line under it says which applies and where it comes from.
 - The app switches, with **Telegram proxy** and **TrustTunnel**.
-- **All nodes**, or per-node checkboxes. A node where nothing fits the person is greyed out; "Hysteria2 only" marks a node with one protocol. A node's name opens its **Profiles** tab, where its own port and domain are set.
+- **All nodes**, or per-node checkboxes. A node where nothing fits the person is greyed out; "Hysteria2 only" marks a node with one protocol. A node's name opens its **Profiles** tab, where its own port and domain are set. A node given to a group reaches a person only when they use **All nodes** or have the node ticked: people with their own list do not get a new node by themselves. To fix many people at once use the MCP tools `users_nodes_set_plan` and `users_nodes_set_apply`, or the API call `SetUsersNodes`.
 
 ### Danger zone
 

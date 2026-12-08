@@ -189,6 +189,7 @@ func main() {
 - `UpdateUserResponse.impact`（`dry_run` 时也有）说明新的分组组合会造成什么：用户获得和失去的协议配置，以及 `AccessImpact.gained_node_ids` 和 `lost_node_ids`——用户开始获得内容的节点和不再获得任何内容的节点。一次更改计为令牌[限制](#限制)中对该用户的一次更改。
 - `ListUsersRequest.group_id` 会找到以该分组为主分组或附加分组的用户，每人只出现一次。
 - `Group.user_count` 是以其为主分组的用户数，`Group.extra_user_count` 是以其为附加分组的用户数。只有仍有人以该分组为主分组时，`DeleteGroup` 才会被拒绝（`group_not_empty`）；附加成员只是离开。审计记录 `user_update` 带有 `groups_added` 和 `groups_removed`，`group_delete` 带有离开的附加成员数（`extra_left`）。
+- `SetUsersNodes` 用一次调用、一个事务为 1 到 500 人选择节点：且仅 `all`（这些人使用所有节点）、`add_node_ids`（把节点加入不使用所有节点的人的自己列表）或 `remove_node_ids`（移除）之一。添加和移除不会改动使用所有节点的人，也不会写入已经满足要求的人；两类人都会连同原因（`all_nodes`、`unchanged`，移除时还有 `last_node`：会让该用户一个节点都不剩）出现在 `skipped` 中。未知的节点或用户为 `NOT_FOUND`；已退役的节点不能被添加（`FAILED_PRECONDITION` `node_retired`）。只有真正被更改的人才计入令牌的[限制](#限制)；审计记录为 `users_nodes_set`。无论在这里还是在 `UpdateUser` 中打开 `all`，都会保留用户自己的节点列表，因此再次关闭时列表会恢复。用户在其某个分组提供该节点、且（使用所有节点或该节点在其列表中）时获得该节点；`Node.sharing.people_receiving` 和 `SetNodeSharingResponse.people_receiving` 只统计这样的人，`people_held_by_list` 统计获得该节点的分组中自己列表没有它的人。
 - 旧客户端仍可使用：只认识 `group_id` 的客户端像以前一样更改主分组。遍历 `ListUsers(group_id=X)` 并给所有人设置 `group_id=Y` 的脚本，现在也会移动附加成员并使 Y 成为他们的主分组：这类脚本应按 `User.group_id` 过滤。
 
 ## TrustTunnel
@@ -245,7 +246,7 @@ func main() {
 ## 限制
 
 - **每个令牌的每分钟请求数**：按令牌设置（1 到 600，默认 120），突发上限为 30。超出限制时返回 429 和 `Retry-After`。
-- **每个令牌的用户更改次数**：从该令牌第一次此类更改起算的一小时内，令牌最多可收回或改写 10 人的访问：停用、重置流量、撤销或封禁设备、修改用户、迁移分组成员，或修改分组而改变其成员所得内容。每次调用中的每个人都会计数；没有实际改动的调用不计入，创建、延期和启用用户也不计入。超出限额的调用会被整体拒绝：返回 429 和代码 `token_user_change_limit`，以及 `limit`、`used`、`asked` 和 `retry_after_seconds`（单次调用请求的人数超过整个限额时为 0，消息中还带有 `reason=over_hourly_limit`：请拆分调用或联系所有者）。所有者可以在 **AI → MCP 与令牌**中为单个令牌解除限额（令牌行中的**限额**，或创建时的开关）；需要重新验证。通过 MCP 时，超出限额的计划不会被拒绝，而是等待所有者批准。更新后，已有的令牌都受此限额约束。
+- **每个令牌的用户更改次数**：从该令牌第一次此类更改起算的一小时内，令牌最多可收回或改写 10 人的访问：停用、重置流量、撤销或封禁设备、修改用户或为其选择节点、迁移分组成员，或修改分组而改变其成员所得内容。每次调用中的每个人都会计数；没有实际改动的调用不计入，创建、延期和启用用户也不计入。超出限额的调用会被整体拒绝：返回 429 和代码 `token_user_change_limit`，以及 `limit`、`used`、`asked` 和 `retry_after_seconds`（单次调用请求的人数超过整个限额时为 0，消息中还带有 `reason=over_hourly_limit`：请拆分调用或联系所有者）。所有者可以在 **AI → MCP 与令牌**中为单个令牌解除限额（令牌行中的**限额**，或创建时的开关）；需要重新验证。通过 MCP 时，超出限额的计划不会被拒绝，而是等待所有者批准。更新后，已有的令牌都受此限额约束。
 - **管理后台每个客户端网络**：每秒 30 次请求，突发上限为 200；Cookie 和令牌使用相同限制。
 - **请求大小**：根据服务不同，为 64 KiB 到 1 MiB。
 - **有效期**：每个令牌都会过期（最长 365 天）。

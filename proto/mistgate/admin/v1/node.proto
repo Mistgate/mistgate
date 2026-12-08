@@ -199,6 +199,10 @@ message NodeShareSummary {
   // NONE for more than a day on a node that is enrolled and has an enabled server: the label "nobody gets this node". Only a
   // field, never an alert: handing a node to nobody is a state the owner may want.
   bool idle = 5;
+  // Active people who really get the node: one of their groups receives it AND (they use all nodes OR it is in their own list).
+  uint32 people_receiving = 6;
+  // Active people in a group that receives the node whose own list lacks it (they do not use all nodes): held back by their list.
+  uint32 people_held_by_list = 7;
 }
 
 // The IPv6 entry: an extra way in for people whose network blocks this node's IPv4 address. It adds one server, "<node> · IPv6",

@@ -118,7 +118,7 @@ func TestSetNodeSharingCountsPeople(t *testing.T) {
 	e.resetNotify()
 
 	dry := must(e.s.SetNodeSharing(e.ctx, req(&adminv1.SetNodeSharingRequest{NodeId: "nod_nl1", Mode: shareListed, GroupIds: []string{family, friends}, DryRun: true}))).Msg
-	if dry.PeopleGain != 3 || dry.PeopleLose != 0 || dry.Mode != shareListed || dry.PeopleReceiving != 3 || len(dry.GroupIds) != 2 {
+	if dry.PeopleGain != 3 || dry.PeopleLose != 0 || dry.Mode != shareListed || dry.PeopleReceiving != 3 || dry.PeopleHeldByList != 1 || len(dry.GroupIds) != 2 { // dave picked other nodes: held back by his list, not counted as receiving
 		t.Fatalf("dry run: %+v", dry)
 	}
 	if mode, got := e.shareOf("nod_nl1"); mode != shareNone || len(got) != 0 || e.notify.n.Load() != 0 {

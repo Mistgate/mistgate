@@ -46,6 +46,9 @@ const (
 	UserServiceSetUsersEnabledProcedure = "/mistgate.admin.v1.UserService/SetUsersEnabled"
 	// UserServiceExtendUsersProcedure is the fully-qualified name of the UserService's ExtendUsers RPC.
 	UserServiceExtendUsersProcedure = "/mistgate.admin.v1.UserService/ExtendUsers"
+	// UserServiceSetUsersNodesProcedure is the fully-qualified name of the UserService's SetUsersNodes
+	// RPC.
+	UserServiceSetUsersNodesProcedure = "/mistgate.admin.v1.UserService/SetUsersNodes"
 	// UserServiceResetUserTrafficProcedure is the fully-qualified name of the UserService's
 	// ResetUserTraffic RPC.
 	UserServiceResetUserTrafficProcedure = "/mistgate.admin.v1.UserService/ResetUserTraffic"
@@ -88,6 +91,9 @@ type UserServiceClient interface {
 	SetUsersEnabled(context.Context, *connect.Request[v1.SetUsersEnabledRequest]) (*connect.Response[v1.SetUsersEnabledResponse], error)
 	// New expiry = max(now, current expiry) + days. Also lifts EXPIRED.
 	ExtendUsers(context.Context, *connect.Request[v1.ExtendUsersRequest]) (*connect.Response[v1.ExtendUsersResponse], error)
+	// Chooses nodes for many people at once: all nodes, or add or remove nodes in their own lists. One transaction; the nodes hear the new
+	// desired state. A person who uses all nodes keeps the own list as it is and is reported as skipped for add and remove.
+	SetUsersNodes(context.Context, *connect.Request[v1.SetUsersNodesRequest]) (*connect.Response[v1.SetUsersNodesResponse], error)
 	// Zeroes the traffic counter of the current quota period (used_bytes). The period and its end stay, history
 	// (daily and per-node traffic) is kept, and LIMITED is lifted when the quota was the only reason. Audited.
 	ResetUserTraffic(context.Context, *connect.Request[v1.ResetUserTrafficRequest]) (*connect.Response[v1.ResetUserTrafficResponse], error)
@@ -169,6 +175,12 @@ func NewUserServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(userServiceMethods.ByName("ExtendUsers")),
 			connect.WithClientOptions(opts...),
 		),
+		setUsersNodes: connect.NewClient[v1.SetUsersNodesRequest, v1.SetUsersNodesResponse](
+			httpClient,
+			baseURL+UserServiceSetUsersNodesProcedure,
+			connect.WithSchema(userServiceMethods.ByName("SetUsersNodes")),
+			connect.WithClientOptions(opts...),
+		),
 		resetUserTraffic: connect.NewClient[v1.ResetUserTrafficRequest, v1.ResetUserTrafficResponse](
 			httpClient,
 			baseURL+UserServiceResetUserTrafficProcedure,
@@ -240,6 +252,7 @@ type userServiceClient struct {
 	updateUser          *connect.Client[v1.UpdateUserRequest, v1.UpdateUserResponse]
 	setUsersEnabled     *connect.Client[v1.SetUsersEnabledRequest, v1.SetUsersEnabledResponse]
 	extendUsers         *connect.Client[v1.ExtendUsersRequest, v1.ExtendUsersResponse]
+	setUsersNodes       *connect.Client[v1.SetUsersNodesRequest, v1.SetUsersNodesResponse]
 	resetUserTraffic    *connect.Client[v1.ResetUserTrafficRequest, v1.ResetUserTrafficResponse]
 	revokeDevice        *connect.Client[v1.RevokeDeviceRequest, v1.RevokeDeviceResponse]
 	unblockDevice       *connect.Client[v1.UnblockDeviceRequest, v1.UnblockDeviceResponse]
@@ -280,6 +293,11 @@ func (c *userServiceClient) SetUsersEnabled(ctx context.Context, req *connect.Re
 // ExtendUsers calls mistgate.admin.v1.UserService.ExtendUsers.
 func (c *userServiceClient) ExtendUsers(ctx context.Context, req *connect.Request[v1.ExtendUsersRequest]) (*connect.Response[v1.ExtendUsersResponse], error) {
 	return c.extendUsers.CallUnary(ctx, req)
+}
+
+// SetUsersNodes calls mistgate.admin.v1.UserService.SetUsersNodes.
+func (c *userServiceClient) SetUsersNodes(ctx context.Context, req *connect.Request[v1.SetUsersNodesRequest]) (*connect.Response[v1.SetUsersNodesResponse], error) {
+	return c.setUsersNodes.CallUnary(ctx, req)
 }
 
 // ResetUserTraffic calls mistgate.admin.v1.UserService.ResetUserTraffic.
@@ -343,6 +361,9 @@ type UserServiceHandler interface {
 	SetUsersEnabled(context.Context, *connect.Request[v1.SetUsersEnabledRequest]) (*connect.Response[v1.SetUsersEnabledResponse], error)
 	// New expiry = max(now, current expiry) + days. Also lifts EXPIRED.
 	ExtendUsers(context.Context, *connect.Request[v1.ExtendUsersRequest]) (*connect.Response[v1.ExtendUsersResponse], error)
+	// Chooses nodes for many people at once: all nodes, or add or remove nodes in their own lists. One transaction; the nodes hear the new
+	// desired state. A person who uses all nodes keeps the own list as it is and is reported as skipped for add and remove.
+	SetUsersNodes(context.Context, *connect.Request[v1.SetUsersNodesRequest]) (*connect.Response[v1.SetUsersNodesResponse], error)
 	// Zeroes the traffic counter of the current quota period (used_bytes). The period and its end stay, history
 	// (daily and per-node traffic) is kept, and LIMITED is lifted when the quota was the only reason. Audited.
 	ResetUserTraffic(context.Context, *connect.Request[v1.ResetUserTrafficRequest]) (*connect.Response[v1.ResetUserTrafficResponse], error)
@@ -420,6 +441,12 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(userServiceMethods.ByName("ExtendUsers")),
 		connect.WithHandlerOptions(opts...),
 	)
+	userServiceSetUsersNodesHandler := connect.NewUnaryHandler(
+		UserServiceSetUsersNodesProcedure,
+		svc.SetUsersNodes,
+		connect.WithSchema(userServiceMethods.ByName("SetUsersNodes")),
+		connect.WithHandlerOptions(opts...),
+	)
 	userServiceResetUserTrafficHandler := connect.NewUnaryHandler(
 		UserServiceResetUserTrafficProcedure,
 		svc.ResetUserTraffic,
@@ -494,6 +521,8 @@ func NewUserServiceHandler(svc UserServiceHandler, opts ...connect.HandlerOption
 			userServiceSetUsersEnabledHandler.ServeHTTP(w, r)
 		case UserServiceExtendUsersProcedure:
 			userServiceExtendUsersHandler.ServeHTTP(w, r)
+		case UserServiceSetUsersNodesProcedure:
+			userServiceSetUsersNodesHandler.ServeHTTP(w, r)
 		case UserServiceResetUserTrafficProcedure:
 			userServiceResetUserTrafficHandler.ServeHTTP(w, r)
 		case UserServiceRevokeDeviceProcedure:
@@ -545,6 +574,10 @@ func (UnimplementedUserServiceHandler) SetUsersEnabled(context.Context, *connect
 
 func (UnimplementedUserServiceHandler) ExtendUsers(context.Context, *connect.Request[v1.ExtendUsersRequest]) (*connect.Response[v1.ExtendUsersResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.UserService.ExtendUsers is not implemented"))
+}
+
+func (UnimplementedUserServiceHandler) SetUsersNodes(context.Context, *connect.Request[v1.SetUsersNodesRequest]) (*connect.Response[v1.SetUsersNodesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.UserService.SetUsersNodes is not implemented"))
 }
 
 func (UnimplementedUserServiceHandler) ResetUserTraffic(context.Context, *connect.Request[v1.ResetUserTrafficRequest]) (*connect.Response[v1.ResetUserTrafficResponse], error) {

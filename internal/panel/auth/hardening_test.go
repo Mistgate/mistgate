@@ -496,6 +496,7 @@ func TestRolePolicyIsEnforcedBySessionMiddleware(t *testing.T) {
 		{adminv1connect.AuthServiceMeProcedure, 200, 200, 200},
 		{adminv1connect.UserServiceCreateUserProcedure, 200, 200, 403},
 		{adminv1connect.UserServiceDeleteUsersProcedure, 200, 200, 403},
+		{adminv1connect.UserServiceSetUsersNodesProcedure, 200, 200, 403}, // the same roles as UpdateUser's node change
 		{adminv1connect.UserServiceGetSubscriptionLinkProcedure, 200, 200, 403},
 		{adminv1connect.GroupServiceUpdateGroupProcedure, 200, 200, 403},
 		{adminv1connect.GroupServiceSetNodeSharingProcedure, 200, 200, 403},

@@ -38,6 +38,9 @@ service UserService {
   rpc SetUsersEnabled(SetUsersEnabledRequest) returns (SetUsersEnabledResponse);
   // New expiry = max(now, current expiry) + days. Also lifts EXPIRED.
   rpc ExtendUsers(ExtendUsersRequest) returns (ExtendUsersResponse);
+  // Chooses nodes for many people at once: all nodes, or add or remove nodes in their own lists. One transaction; the nodes hear the new
+  // desired state. A person who uses all nodes keeps the own list as it is and is reported as skipped for add and remove.
+  rpc SetUsersNodes(SetUsersNodesRequest) returns (SetUsersNodesResponse);
   // Zeroes the traffic counter of the current quota period (used_bytes). The period and its end stay, history
   // (daily and per-node traffic) is kept, and LIMITED is lifted when the quota was the only reason. Audited.
   rpc ResetUserTraffic(ResetUserTrafficRequest) returns (ResetUserTrafficResponse);
@@ -207,7 +210,7 @@ message AppToggles {
 }
 
 message NodeSelection {
-  // true: every node, including future ones ("new nodes are added automatically"). node_ids is ignored.
+  // true: every node, including future ones. node_ids is ignored on update and the saved explicit list is retained.
   bool all = 1;
   repeated string node_ids = 2;
 }
@@ -597,6 +600,33 @@ message ExtendUsersResponse {
   repeated User users = 1;
 }
 
+message SetUsersNodesRequest {
+  // 1 to 500 people.
+  repeated string user_ids = 1;
+  // Exactly one of the three: all = true, a non-empty add_node_ids or a non-empty remove_node_ids (INVALID_ARGUMENT otherwise).
+  // all: every person gets all_nodes = 1; their own list stays as it is (switching all off later gives it back). A person who
+  // already has all_nodes is skipped as "unchanged".
+  bool all = 2;
+  // Nodes to add to the own list of every person who does not use all nodes. NOT_FOUND for an unknown node and FAILED_PRECONDITION
+  // for a retired one.
+  repeated string add_node_ids = 3;
+  // Nodes to take out of the own list. People who use all nodes are skipped as "all_nodes".
+  repeated string remove_node_ids = 4;
+}
+
+message SetUsersNodesSkipped {
+  string user_id = 1;
+  // "all_nodes": the person uses all nodes, so an own list is not asked for (add and remove); "unchanged": the person has what was asked;
+  // "last_node" (remove): it would leave the own list empty, and a person with no node gets nothing.
+  string reason = 2;
+}
+
+message SetUsersNodesResponse {
+  // Every person asked for, as they are now (same shape SetUsersEnabled returns).
+  repeated User users = 1;
+  // The people the call changed nothing for, with the reason.
+  repeated SetUsersNodesSkipped skipped = 2;
+}
 message ResetUserTrafficRequest {
   repeated string user_ids = 1;
 }

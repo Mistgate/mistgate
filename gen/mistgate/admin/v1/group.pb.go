@@ -774,10 +774,13 @@ type SetNodeSharingResponse struct {
 	PeopleReceiving uint32 `protobuf:"varint,3,opt,name=people_receiving,json=peopleReceiving,proto3" json:"people_receiving,omitempty"`
 	// People who start to receive the node and people who stop (active people, counted as people_receiving), for the
 	// confirmation window. A person in a group that receives it before and after is in neither.
-	PeopleGain    uint32 `protobuf:"varint,4,opt,name=people_gain,json=peopleGain,proto3" json:"people_gain,omitempty"`
-	PeopleLose    uint32 `protobuf:"varint,5,opt,name=people_lose,json=peopleLose,proto3" json:"people_lose,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PeopleGain uint32 `protobuf:"varint,4,opt,name=people_gain,json=peopleGain,proto3" json:"people_gain,omitempty"`
+	PeopleLose uint32 `protobuf:"varint,5,opt,name=people_lose,json=peopleLose,proto3" json:"people_lose,omitempty"`
+	// Active people of the groups that receive the node after the change whose own list lacks it (they do not use all nodes). They do not
+	// get the node; UserService.SetUsersNodes adds it to their lists.
+	PeopleHeldByList uint32 `protobuf:"varint,6,opt,name=people_held_by_list,json=peopleHeldByList,proto3" json:"people_held_by_list,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SetNodeSharingResponse) Reset() {
@@ -845,6 +848,13 @@ func (x *SetNodeSharingResponse) GetPeopleLose() uint32 {
 	return 0
 }
 
+func (x *SetNodeSharingResponse) GetPeopleHeldByList() uint32 {
+	if x != nil {
+		return x.PeopleHeldByList
+	}
+	return 0
+}
+
 var File_mistgate_admin_v1_group_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_group_proto_rawDesc = "" +
@@ -908,7 +918,7 @@ const file_mistgate_admin_v1_group_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x124\n" +
 	"\x04mode\x18\x02 \x01(\x0e2 .mistgate.admin.v1.NodeShareModeR\x04mode\x12\x1b\n" +
 	"\tgroup_ids\x18\x03 \x03(\tR\bgroupIds\x12\x17\n" +
-	"\adry_run\x18\x04 \x01(\bR\x06dryRun\"\xd8\x01\n" +
+	"\adry_run\x18\x04 \x01(\bR\x06dryRun\"\x87\x02\n" +
 	"\x16SetNodeSharingResponse\x124\n" +
 	"\x04mode\x18\x01 \x01(\x0e2 .mistgate.admin.v1.NodeShareModeR\x04mode\x12\x1b\n" +
 	"\tgroup_ids\x18\x02 \x03(\tR\bgroupIds\x12)\n" +
@@ -916,7 +926,8 @@ const file_mistgate_admin_v1_group_proto_rawDesc = "" +
 	"\vpeople_gain\x18\x04 \x01(\rR\n" +
 	"peopleGain\x12\x1f\n" +
 	"\vpeople_lose\x18\x05 \x01(\rR\n" +
-	"peopleLose2\xea\x03\n" +
+	"peopleLose\x12-\n" +
+	"\x13people_held_by_list\x18\x06 \x01(\rR\x10peopleHeldByList2\xea\x03\n" +
 	"\fGroupService\x12Y\n" +
 	"\n" +
 	"ListGroups\x12$.mistgate.admin.v1.ListGroupsRequest\x1a%.mistgate.admin.v1.ListGroupsResponse\x12\\\n" +
