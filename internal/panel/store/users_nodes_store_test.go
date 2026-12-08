@@ -115,6 +115,18 @@ func usersNodesStoreProof(t *testing.T, open func(*testing.T) *Store) {
 	if all, _ := state(bob.ID); !all {
 		t.Error("bob lost all nodes by a remove")
 	}
+	// a retired node is nobody's, whoever still has it in a list
+	if got, held := people("nod_own1"); got != 0 || held != 0 {
+		t.Errorf("retired own1: %d get it and %d are held back, want 0 and 0", got, held)
+	}
+	// a removal that would empty a list leaves it, checked in the write itself: the handler's earlier read may be stale when two
+	// removals (de1 and nl1 from [de1, nl1]) run at once
+	if err := a.SetUsersNodes(ctx, ids, false, nil, []string{"nod_nl1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, list := state(ann.ID); !slices.Equal(list, []string{"nod_nl1"}) {
+		t.Errorf("ann's last node was removed: %v", list)
+	}
 
 	// all: switched on, the list stays; a second time changes nothing
 	for range 2 {

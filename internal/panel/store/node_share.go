@@ -117,8 +117,8 @@ func (s *Store) NodeShares(ctx context.Context) (map[string]NodeShare, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT n.id, n.hold_new_groups, n.share_changed_at, n.created_at, n.state = 'retired',
 			(SELECT count(*) FROM user_group),
 			(SELECT count(*) FROM user_group g WHERE NOT EXISTS (SELECT 1 FROM user_group_disabled_node d WHERE d.group_id = g.id AND d.node_id = n.id)),
-			(SELECT count(*) FROM user u WHERE u.status = 'active' AND `+nodeGroupGives+` AND `+nodePicked+`),
-			(SELECT count(*) FROM user u WHERE u.status = 'active' AND `+nodeGroupGives+` AND NOT `+nodePicked+`)
+			(SELECT count(*) FROM user u WHERE n.state <> 'retired' AND u.status = 'active' AND `+nodeGroupGives+` AND `+nodePicked+`),
+			(SELECT count(*) FROM user u WHERE n.state <> 'retired' AND u.status = 'active' AND `+nodeGroupGives+` AND NOT `+nodePicked+`)
 		FROM node n`)
 	if err != nil {
 		return nil, err

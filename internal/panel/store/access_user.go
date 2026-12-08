@@ -839,9 +839,10 @@ func (a Access) SetUsersNodes(ctx context.Context, userIDs []string, all bool, a
 			guard(`(SELECT count(*) FROM node WHERE state <> 'retired' AND id IN (SELECT value FROM json_each(?1))) = json_array_length(?1)`, nodes),
 			Stmt{Query: `INSERT OR IGNORE INTO user_node (user_id, node_id)
 				SELECT u.id, n.value FROM user u, json_each(?2) n WHERE u.all_nodes = 0 AND u.id IN (SELECT value FROM json_each(?1))`, Args: []any{ids, nodes}})
-	case len(remove) > 0:
+	case len(remove) > 0: // a list the removal would empty stays as it is, checked in the same write so two removals cannot empty it together
 		stmts = append(stmts, Stmt{Query: `DELETE FROM user_node WHERE node_id IN (SELECT value FROM json_each(?2))
-			AND user_id IN (SELECT u.id FROM user u WHERE u.all_nodes = 0 AND u.id IN (SELECT value FROM json_each(?1)))`, Args: []any{ids, accJSON(remove)}})
+			AND user_id IN (SELECT u.id FROM user u WHERE u.all_nodes = 0 AND u.id IN (SELECT value FROM json_each(?1))
+				AND EXISTS (SELECT 1 FROM user_node k WHERE k.user_id = u.id AND k.node_id NOT IN (SELECT value FROM json_each(?2))))`, Args: []any{ids, accJSON(remove)}})
 	default:
 		return nil
 	}
