@@ -1,0 +1,639 @@
+/*
+ * Node -> Server -> Protection: the firewall the owner manages from the card (issue #82, the board's PnFw / pn-fw.css). The card
+ * itself is the Server tab's (.sv-os, .sv-row, .sv-facts in server.css); here are only the blocks the flow adds: the offer, the
+ * plan, the editor of the owner's own ports, the countdown, the notes of a rollback and the reasons of a refusal. The board's
+ * tokens are the panel's: --hair is --border, --acc --accent-mark, --mint-bg --tone-mint-bg, --warn --warning, --sky --tone-sky,
+ * --crit --danger. Logical properties only, so right-to-left mirrors; a port never does (it is written left to right).
+ */
+.sv-guard {
+  container: fw / inline-size;
+}
+.fw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 24px 20px;
+}
+.fw-body.top {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.fw-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-inline-start: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--tone-mint-bg);
+  color: var(--accent-mark);
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* a port: one unbreakable plate, always left to right */
+.fw-pt {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--step);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.fw-pts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sv-facts dd.warn .fw-pt {
+  color: var(--warning);
+}
+
+/* the offer */
+.fw-offer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.fw-offer > div {
+  flex: 1;
+  min-width: 0;
+}
+.fw-offer b {
+  display: block;
+  font-weight: 500;
+  line-height: 20px;
+}
+.fw-offer p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-offer > button,
+.fw-offer > a {
+  flex: none;
+}
+.fw-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-why svg {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.fw-why.warn svg {
+  color: var(--warning);
+}
+
+/* the plan */
+.fw-plan {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  animation: mg-up 0.3s var(--e) both;
+}
+.fw-ph {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 12px;
+}
+.fw-ph b {
+  font-weight: 500;
+  line-height: 20px;
+}
+.fw-ph > span {
+  margin-inline-start: auto;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-ph > span.mono {
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.fw-pg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 1px solid var(--border);
+}
+.fw-pg > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fw-pg > div + div {
+  border-inline-start: 1px solid var(--border);
+}
+.fw-li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 16px;
+}
+.fw-li + .fw-li {
+  border-top: 1px solid var(--border);
+}
+.fw-li.bare {
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 0;
+}
+.fw-li > .g,
+.fw-note > .g {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--step);
+  color: var(--sec);
+}
+.fw-li > .g.ok {
+  background: var(--tone-mint-bg);
+  color: var(--accent-mark);
+}
+.fw-li > .g.warn,
+.fw-note.warn > .g {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.fw-note.sky > .g {
+  background: var(--tone-sky-bg);
+  color: var(--tone-sky);
+}
+.fw-li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.fw-li > div > b {
+  font-weight: 500;
+  line-height: 20px;
+}
+.fw-li > div > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-lk {
+  align-self: flex-start;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.fw-lk:hover {
+  text-decoration-color: currentColor;
+}
+.fw-fr {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-fr code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--text);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.fw-fr li.cf code {
+  color: var(--warning);
+}
+
+/* the owner's own ports */
+.fw-ex {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fw-exr {
+  display: grid;
+  grid-template-columns: auto 132px minmax(0, 1fr) 40px;
+  gap: 8px;
+  align-items: start;
+}
+.fw-exr > [role="radiogroup"] {
+  height: 40px;
+  align-items: center;
+  font-family: var(--font-mono);
+}
+.fw-exr.del {
+  opacity: 0.55;
+}
+.fw-exr.del input {
+  text-decoration: line-through;
+}
+.fw-err {
+  grid-column: 2 / -1;
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--danger);
+}
+.fw-exf {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-exf > button {
+  margin-inline-end: auto;
+  font-family: var(--font-sans);
+}
+.fw-exl {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fw-exl li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--sec);
+}
+.fw-exl li + li {
+  border-top: 1px solid var(--border);
+}
+.fw-exl li > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fw-dl {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--warning-soft);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text);
+}
+.fw-dl svg {
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+/* the rollback time and the foot of a form */
+.fw-adv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-adv > svg {
+  color: var(--muted);
+}
+.fw-adv b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text);
+}
+.fw-adv p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-pf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+.fw-pf > span {
+  margin-inline-end: auto;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-wa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* waiting for a confirm */
+.fw-wait {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px 32px;
+  align-items: center;
+}
+.fw-tm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fw-tm > b {
+  font-family: var(--font-mono);
+  font-size: 56px;
+  line-height: 56px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  direction: ltr;
+  color: var(--text);
+}
+.fw-wait.warn .fw-tm > b {
+  color: var(--warning);
+}
+.fw-tm > span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-ws {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fw-ws > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-ws > p > b {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.fw-ws > p > span:first-child {
+  color: var(--tone-sky);
+}
+.fw-ws > p > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.fw-ws > span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-bar {
+  grid-column: 1 / -1;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--step);
+  overflow: hidden;
+}
+.fw-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--tone-sky);
+  transition: width 1s linear;
+}
+.fw-wait.warn .fw-bar > i {
+  background: var(--warning);
+}
+.fw-leave {
+  margin: -4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-donel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-ok {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--tone-mint-bg);
+  color: var(--accent-mark);
+}
+
+/* a rollback, a stale screen */
+.fw-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.fw-note.warn {
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+  background: color-mix(in srgb, var(--warning) 5%, var(--bg));
+}
+.fw-note.sky {
+  border-color: var(--tone-sky-bg);
+  background: color-mix(in srgb, var(--tone-sky) 5%, var(--bg));
+}
+.fw-note > .g {
+  width: 32px;
+  height: 32px;
+}
+.fw-note > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.fw-note b {
+  font-weight: 500;
+  line-height: 20px;
+}
+.fw-note p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-note .fw-wa {
+  margin-top: 8px;
+}
+
+/* the "stop managing" window: now and after */
+.fw-dlg-p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.fw-cmp {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.fw-cmp > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.fw-cmp span {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.fw-cmp b {
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@container fw (max-width: 760px) {
+  .fw-pg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-pg > div + div {
+    border-inline-start: 0;
+    border-top: 1px solid var(--border);
+  }
+  .fw-wait {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px 24px;
+  }
+  .fw-wait > button {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+@container fw (max-width: 520px) {
+  .fw-body {
+    padding-inline: 16px;
+  }
+  .fw-offer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* a row of the editor in two lines: the note under the protocol and the port */
+  .fw-exr {
+    grid-template-columns: auto minmax(0, 1fr) 40px;
+  }
+  .fw-exr > input:nth-of-type(2) {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .fw-exr > button {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .fw-err {
+    grid-column: 1 / -1;
+  }
+  .fw-ph > span:not(.mono) {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .fw-wa > button {
+    flex: 1 1 100%;
+  }
+  .fw-pf > button {
+    flex: 1 1 auto;
+  }
+  .fw-wait {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fw-wait > button {
+    grid-row: auto;
+  }
+  .fw-cmp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* the same two lines in the plan's half-width column, until the card is wide enough for a note beside the port */
+@container fw (min-width: 761px) and (max-width: 1100px) {
+  .fw-pg .fw-exr {
+    grid-template-columns: auto minmax(0, 1fr) 40px;
+  }
+  .fw-pg .fw-exr > input:nth-of-type(2) {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+  .fw-pg .fw-exr > button {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .fw-pg .fw-err {
+    grid-column: 1 / -1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fw-plan {
+    animation: none;
+  }
+  .fw-bar > i {
+    transition: none;
+  }
+}
