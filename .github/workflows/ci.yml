@@ -17,7 +17,7 @@ jobs:
     # directions), is fixed in our fork of xray-core that go.mod's replace points to (github.com/Mistgate/Xray-core; upstream
     # declined the fix). The XHTTP races and the checkptr reports of earlier cores are gone too.
     # Avrea runner (8 vCPU, 16 GB; December 2026 trial): the longest job, to measure the speed-up against the hosted one.
-    runs-on: avrea-ubuntu-24.04-8-vcpu-16gb
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
@@ -45,7 +45,7 @@ jobs:
 
   go:
     # Not on Avrea: its kernel (7.3.7-avrea) has no nft_redir, nft_queue or nft_limit, which the hostctl tests load.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
