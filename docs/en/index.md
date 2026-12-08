@@ -139,12 +139,17 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 **Commands and settings**
 
 - [CLI](reference/cli.md): every `mistgate` and `mistgate-node` command and flag.
+  - [Panel commands](reference/cli/panel.md): the commands of `mistgate`: serve, setup, backup, auth, admin-address, mcp, release, edge and version.
+  - [Node agent commands](reference/cli/node.md): the commands of `mistgate-node` with their flags and environment variables.
 - [Configuration](reference/configuration.md): every `serve` and `setup` flag, every `MISTGATE_*` environment variable, and the data directory layout.
 
 **Automation**
 
 - [API](reference/api.md): the Connect API, API tokens and their profiles.
 - [MCP](reference/mcp.md): the MCP server, the stdio proxy, the tools, plan / apply and approvals.
+  - [Read tools](reference/mcp/read.md): the tools that change nothing, what each returns and which profile sees it.
+  - [Change tools](reference/mcp/write.md): the plan and apply pairs, the arguments of each tool and where the owner is needed.
+  - [Plan and apply](reference/mcp/plan.md): how plan, then apply works and which changes wait for the owner.
 
 **How it works**
 
@@ -155,3 +160,5 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 
 - [Comparison with other panels](reference/comparison.md): Mistgate next to 3x-ui, Marzban, PasarGuard, Remnawave, Hiddify Manager and s-ui, with sources.
 - [Benchmarks](reference/benchmarks.md): memory, CPU, start time and load of Mistgate next to 3x-ui, Remnawave and PasarGuard on the same small server, with the method and the limits.
+  - [Results](reference/benchmarks/results.md): what changed since October, the tables for one panel and for one server with Hysteria2.
+  - [Method and profiling](reference/benchmarks/method.md): the profiling of Mistgate, the method of the measurements and the engine benchmark suite.

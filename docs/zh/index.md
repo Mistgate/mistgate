@@ -139,12 +139,17 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **命令与设置**
 
 - [命令行](reference/cli.md)：所有 `mistgate` 和 `mistgate-node` 命令及标志。
+  - [面板命令](reference/cli/panel.md)：`mistgate` 的全部命令：serve、setup、backup、auth、admin-address、mcp、release、edge 和 version。
+  - [节点 Agent 命令](reference/cli/node.md)：`mistgate-node` 的全部命令及其标志和环境变量。
 - [配置](reference/configuration.md)：所有 `serve` 和 `setup` 标志、每个 `MISTGATE_*` 环境变量以及数据目录布局。
 
 **自动化**
 
 - [API](reference/api.md)：Connect API、API 令牌及其权限级别。
 - [MCP](reference/mcp.md)：MCP 服务器、stdio 代理、工具、计划 / 执行和审批。
+  - [读取工具](reference/mcp/read.md)：不做任何修改的工具：各自返回什么，哪个权限级别能看到。
+  - [变更工具](reference/mcp/write.md)：成对的 plan 和 apply：每个工具的参数，以及何处需要所有者。
+  - [制定计划并执行](reference/mcp/plan.md)：“计划 → 执行”流程如何运作，哪些变更需要等待所有者。
 
 **工作原理**
 
@@ -155,3 +160,5 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 
 - [与其他面板的比较](reference/comparison.md)：Mistgate 与 3x-ui、Marzban、PasarGuard、Remnawave、Hiddify Manager 和 s-ui 的比较及来源。
 - [基准测试](reference/benchmarks.md)：在同一台小型服务器上比较 Mistgate、3x-ui、Remnawave 和 PasarGuard 的内存、CPU、启动时间和负载，并说明方法和限制。
+  - [结果](reference/benchmarks/results.md)：自 10 月以来的变化，以及单面板和带 Hysteria2 的单服务器的数据表。
+  - [方法与性能剖析](reference/benchmarks/method.md)：Mistgate 的性能剖析、测量方法和引擎基准测试套件。

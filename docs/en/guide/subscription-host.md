@@ -111,7 +111,7 @@ A host that never became ready turns off at once: nothing moved to it, so the pa
 2. Wait until no node uses the panel's own address any more.
 3. Take an [encrypted backup](../operations/backups.md).
 4. At home, restore it into a new data directory with `mistgate backup restore` ([Restore on a new panel](../operations/backups.md#restore-on-a-new-panel)).
-5. Move the admin to a local listener with [`mistgate admin-address`](../reference/cli.md#mistgate-admin-address), then start the panel:
+5. Move the admin to a local listener with [`mistgate admin-address`](../reference/cli/panel.md#mistgate-admin-address), then start the panel:
 
    ```sh
    mistgate admin-address --admin-listen 127.0.0.1:8081 --data-dir NEW-DIR
@@ -130,7 +130,7 @@ mistgate-node set-panel --link-url wss://sub.example.com/<secret-prefix>/
 systemctl restart mistgate-node
 ```
 
-The agent tries the new address and its current one in turn, and keeps the new one once a session over it succeeds ([CLI](../reference/cli.md#mistgate-node-set-panel)).
+The agent tries the new address and its current one in turn, and keeps the new one once a session over it succeeds ([CLI](../reference/cli/node.md#mistgate-node-set-panel)).
 
 ## Agents that reach the panel only by the link
 

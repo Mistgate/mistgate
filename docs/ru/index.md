@@ -139,12 +139,17 @@ Mistgate — панель для собственного VPN-флота: оди
 **Команды и настройки**
 
 - [CLI](reference/cli.md): все команды и флаги `mistgate` и `mistgate-node`.
+  - [Команды панели](reference/cli/panel.md): команды `mistgate`: serve, setup, backup, auth, admin-address, mcp, release, edge и version.
+  - [Команды агента ноды](reference/cli/node.md): команды `mistgate-node` с флагами и переменными окружения.
 - [Конфигурация](reference/configuration.md): все флаги `serve` и `setup`, все переменные окружения `MISTGATE_*` и устройство каталога данных.
 
 **Автоматизация**
 
 - [API](reference/api.md): Connect API, API-токены и их профили.
 - [MCP](reference/mcp.md): MCP-сервер, stdio-прокси, инструменты, «план → применить» и одобрения.
+  - [Инструменты чтения](reference/mcp/read.md): инструменты, которые ничего не меняют: что возвращает каждый и какому профилю он виден.
+  - [Инструменты изменений](reference/mcp/write.md): пары plan и apply, аргументы каждого инструмента и где нужен владелец.
+  - [План и применение](reference/mcp/plan.md): как устроена схема «план → применить» и какие изменения ждут владельца.
 
 **Устройство**
 
@@ -155,3 +160,5 @@ Mistgate — панель для собственного VPN-флота: оди
 
 - [Сравнение с другими панелями](reference/comparison.md): Mistgate рядом с 3x-ui, Marzban, PasarGuard, Remnawave, Hiddify Manager и s-ui, с источниками.
 - [Бенчмарки](reference/benchmarks.md): память, процессор, время старта и нагрузка Mistgate рядом с 3x-ui, Remnawave и PasarGuard на одном небольшом сервере, с методикой и ограничениями.
+  - [Результаты](reference/benchmarks/results.md): что изменилось с октября, таблицы для одной панели и для одного сервера с Hysteria2.
+  - [Методика и профилирование](reference/benchmarks/method.md): профилирование Mistgate, методика замеров и набор бенчмарков движков.
