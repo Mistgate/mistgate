@@ -1,1 +1,202 @@
-/* The blocks of an article: summary cards, kickers, next-page cards, spoilers, clip captions (step 2 of the redesign). */
+/* The blocks of an article, in the landing's language on the tokens of style.css: text, steps, kickers, key points, cards
+   of pages, spoilers, callouts, tables, diagrams, code, clips and videos. markdown.mjs writes the markup. */
+
+/* ---------- text ---------- */
+.prose > :is(p, ul, ol) { max-width: 76ch; font-size: 15px; line-height: 24px; color: var(--sec); }
+.prose strong:not(.planned) { font-weight: 500; color: var(--text); }
+.prose a:not(.anchor) { color: var(--acc); }
+.prose h2 { margin: 64px 0 16px; font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.015em; }
+.prose h3 { margin: 40px 0 12px; font-size: 18px; line-height: 24px; font-weight: 500; letter-spacing: -0.01em; }
+.prose h2 + h3 { margin-top: 24px; }
+.prose :not(pre) > code { padding: 1px 6px; border-radius: 6px; background: var(--raise); color: var(--text); font-size: 0.867em; font-weight: 400; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.prose li::marker { color: var(--faint); }
+@media (max-width: 700px) { .prose h2 { margin-top: 48px; font-size: 26px; line-height: 32px; } }
+
+/* steps: a numbered list, the number in a quiet square */
+.prose ol { counter-reset: step; list-style: none; margin: 0 0 24px; padding: 0; }
+.prose ol > li { counter-increment: step; position: relative; margin: 0; padding-block: 0 12px; padding-inline: 40px 0; }
+.prose ol > li:last-child { padding-bottom: 0; }
+.prose ol ol, .prose ul ol { margin-top: 8px; }
+.prose ol > li::before { content: counter(step); position: absolute; inset-inline-start: 0; top: 0; display: grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box; border: 1px solid var(--hair); border-radius: 8px; background: var(--step); color: var(--sec); font: 500 12px var(--font-mono); }
+
+/* a kicker: the quiet line over a chapter's heading */
+.prose .dx-k { margin: 64px 0 8px; font-size: 14px; line-height: 20px; color: var(--sec); }
+.prose .dx-k + h2 { margin-top: 0; }
+@media (max-width: 700px) { .prose .dx-k { margin-top: 48px; } }
+
+/* key points: what the page says, in up to four cards under the lead */
+.prose .da-kp { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; max-width: none; margin: 0 0 24px; padding: 0; list-style: none; }
+.prose .da-kp > li { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 16px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); }
+.da-kp > li > strong { font-size: 15px; line-height: 22px; }
+.da-kp > li > span { font-size: 13px; line-height: 20px; color: var(--muted); text-wrap: pretty; }
+
+/* cards of pages: where to go next, the parts of a hub. The whole card is its link */
+.prose .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; max-width: none; margin: 0 0 24px; padding: 0; list-style: none; }
+.prose .cards > li { position: relative; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 20px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); transition: border-color 0.2s var(--ease), transform 0.2s var(--ease); }
+.cards > li:hover { border-color: var(--accent-line); transform: translateY(-2px); }
+.cards > li:has(> a:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.prose .cards > li > :is(a, .pending) { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; line-height: 24px; font-weight: 500; color: var(--text); text-decoration: none; outline: 0; }
+.cards > li > a::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.cards > li > a::after { content: ""; flex: none; width: 18px; height: 18px; background: var(--muted); -webkit-mask: var(--arrow) center / contain no-repeat; mask: var(--arrow) center / contain no-repeat; --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E"); }
+[dir="rtl"] .cards > li > a::after { scale: -1 1; }
+.cards > li > span { font-size: 13px; line-height: 20px; color: var(--muted); }
+
+/* spoilers: an H4 is the row that opens, what follows it is inside; neighbours share one card */
+.dx-ds { margin: 0 0 24px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+.dx-d + .dx-d { border-top: 1px solid var(--hair); }
+.dx-d > summary { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 20px; cursor: pointer; list-style: none; }
+.dx-d > summary::-webkit-details-marker { display: none; }
+.dx-d > summary:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.dx-d > summary:focus-visible { outline-offset: -2px; border-radius: var(--r-card); }
+.prose .dx-d h4 { flex: 1; min-width: 0; margin: 0; font-size: 15px; line-height: 22px; font-weight: 400; letter-spacing: 0; color: var(--text); }
+.dx-chv { color: var(--muted); transition: transform 0.25s var(--ease); }
+.dx-d[open] .dx-chv { transform: rotate(180deg); }
+.dx-da { padding: 0 20px 16px; padding-inline-end: 52px; font-size: 14px; line-height: 22px; color: var(--sec); animation: dx-in 0.3s ease both; }
+.dx-da > :last-child { margin-bottom: 0; }
+.dx-da > p { margin-bottom: 12px; }
+@keyframes dx-in { from { opacity: 0; transform: translateY(-4px); } }
+@media (max-width: 700px) { .dx-da { padding-inline-end: 20px; } }
+@media print { .dx-d > .dx-da { display: block; } }
+
+/* ---------- callouts: Note / Tip / Warning / Danger ---------- */
+.callout { --c: var(--acc); margin: 0 0 24px; padding: 14px 16px; border: 1px solid var(--hair); border-radius: var(--r-field); background: var(--surface); }
+.callout--tip { border-color: var(--accent-line); background: color-mix(in srgb, var(--acc) 7%, var(--surface)); }
+.callout--warning { --c: var(--warning-text); border-color: var(--warning-line); background: color-mix(in srgb, var(--warn) 7%, var(--surface)); }
+.callout--danger { --c: var(--danger-text); border-color: var(--danger-line); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+.callout__label { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; font-size: 14px; line-height: 22px; font-weight: 500; color: var(--text); }
+.callout__label .id-chip { width: 20px; background: none; color: var(--c); }
+.callout__label .id-chip .ico { width: 18px; height: 18px; }
+.callout__body { padding-inline-start: 30px; font-size: 14px; line-height: 22px; color: var(--sec); }
+.callout__body > :last-child { margin-bottom: 0; }
+.callout__body :is(p, ul, ol) { max-width: none; }
+.callout__body p { margin-bottom: 8px; }
+.callout .code { margin: 12px 0; }
+
+/* ---------- tables ---------- */
+/* a table scrolls inside its own box; an edge darkens only while there is more to scroll in that direction */
+.table-wrap { margin: 0 0 24px; overflow-x: auto; border: 1px solid var(--hair); border-radius: var(--r-card); scrollbar-width: thin; -webkit-overflow-scrolling: touch; background: linear-gradient(to right, var(--surface) 30%, transparent) left center / 40px 100% no-repeat local, linear-gradient(to left, var(--surface) 30%, transparent) right center / 40px 100% no-repeat local, radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--text) 22%, transparent), transparent) left center / 12px 100% no-repeat scroll, radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--text) 22%, transparent), transparent) right center / 12px 100% no-repeat scroll, var(--surface); }
+.table-wrap:focus-visible { outline-offset: 0; border-radius: var(--r-card); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 22px; font-variant-numeric: tabular-nums; }
+/* three columns and more: a quiet row of column names, then rows on hairlines; the first cell names the row */
+th { padding: 10px 8px; text-align: start; vertical-align: bottom; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+td { padding: 14px 8px; vertical-align: top; border-top: 1px solid var(--hair); color: var(--sec); }
+td:first-child { font-weight: 500; color: var(--text); }
+:is(th, td):first-child { padding-inline-start: 20px; }
+:is(th, td):last-child { padding-inline-end: 20px; }
+td code:not(.nw) { word-break: break-word; }
+.nw { white-space: nowrap; }
+/* two columns: a key and its value. The column names say nothing a reader needs, so only a screen reader gets them */
+table.cols-2 thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+table.cols-2 tbody tr:first-child td { border-top: 0; }
+@media (min-width: 701px) {
+  table.cols-2 td { padding-block: 16px; font-size: 15px; line-height: 24px; }
+  table.cols-2 td:first-child { width: 220px; }
+}
+
+/* yes / no / partial in a cell: the panel's status pill (colour + glyph + word) */
+.yn { --c: var(--ok); display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0; padding-inline: 4px 8px; border-radius: 11px; border: 1px solid color-mix(in oklab, var(--c) 40%, var(--border)); background: light-dark(color-mix(in oklab, var(--c) 24%, #f8f8f6), color-mix(in oklab, var(--c) 14%, #0c0c0e)); color: light-dark(color-mix(in oklab, var(--c) 50%, #000), var(--c)); font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; vertical-align: 1px; }
+.yn--no { --c: var(--muted); }
+.yn--part { --c: var(--warn); }
+.yn__g { display: grid; place-items: center; width: 14px; height: 14px; flex: none; border-radius: 50%; background: var(--c); color: var(--ink-on-accent); font-size: 10px; font-weight: 800; line-height: 1; }
+.yn--yes .yn__g::before { content: ""; width: 3px; height: 6px; margin-top: -2px; border: solid var(--ink-on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.yn--no .yn__g::before { content: "\2013"; }
+.yn--part .yn__g::before { content: "~"; }
+
+/* 700 px and below: a row of a wide table is a card (the first cell is its title, the rest carry their column's name);
+   a key -> value table stays one card, each key over its value */
+@media (max-width: 700px) {
+  .table-wrap { overflow: visible; border: 0; border-radius: 0; background: none; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: auto; }
+  .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .table-wrap tr { margin: 0 0 12px; padding: 4px 16px 8px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); }
+  .table-wrap tbody td { padding: 8px 0; border: 0; }
+  .table-wrap tbody td + td { border-top: 1px solid var(--hair); }
+  .table-wrap tbody td:first-child { padding: 12px 0 8px; font-size: 15px; }
+  .table-wrap td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
+  .table-wrap td:empty { display: none; }
+  .table-wrap td .nw { white-space: normal; overflow-wrap: anywhere; }
+  .table-wrap:has(> .cols-2) { border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); overflow: hidden; }
+  .table-wrap > .cols-2 tr { margin: 0; padding: 12px 16px; border: 0; border-radius: 0; background: none; }
+  .table-wrap > .cols-2 tr + tr { border-top: 1px solid var(--hair); }
+  .table-wrap > .cols-2 tbody td { padding: 0; border: 0; font-size: 14px; }
+  .table-wrap > .cols-2 tbody td + td { margin-top: 4px; }
+  .table-wrap > .cols-2 td::before { content: none !important; }
+}
+
+/* ---------- diagrams: hand-drawn SVG (.mgd, docs/<lang>/diagrams) and Mermaid rendered at build time (.mgm); both read these ---------- */
+:root {
+  --mgd-bg: var(--surface); --mgd-box: var(--bg); --mgd-line: var(--border); --mgd-text: var(--text); --mgd-muted: var(--muted);
+  --mgd-lav: var(--tone-lavender); --mgd-lav-bg: var(--tone-lavender-bg); --mgd-sky: var(--tone-sky); --mgd-sky-bg: var(--tone-sky-bg);
+  --mgd-mint: var(--tone-mint); --mgd-mint-bg: var(--tone-mint-bg); --mgd-sage: var(--tone-sage); --mgd-sage-bg: var(--tone-sage-bg);
+  --mgd-sand: var(--tone-sand); --mgd-sand-bg: var(--tone-sand-bg); --mgd-rose: var(--tone-rose); --mgd-rose-bg: var(--tone-rose-bg);
+  --dg-bg: var(--surface); --dg-fg: var(--text); --dg-line: var(--muted); --dg-accent: var(--accent-text); --dg-muted: var(--muted); --dg-surface: var(--surface-2); --dg-border: var(--border);
+}
+.diagram { direction: ltr; margin: 0 0 24px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; border-radius: var(--r-card); }
+.diagram svg { display: block; width: 100%; height: auto; margin: 0 auto; }
+.diagram--mermaid { padding: 24px; border: 1px solid var(--hair); background: var(--surface); }
+.diagram:focus-visible { outline-offset: 2px; }
+.mgm .message text, .mgm .edge-label text { paint-order: stroke; stroke: var(--dg-bg); stroke-width: 4px; stroke-linejoin: round; }
+/* two rings leave a diagram the first time it comes into view (app.js sets .in once) */
+.diagram.in { animation: dg-ring 1.6s var(--ease) 1; }
+@keyframes dg-ring {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 50%, transparent), 0 0 0 0 color-mix(in srgb, var(--acc) 28%, transparent); }
+  to { box-shadow: 0 0 0 10px transparent, 0 0 0 24px transparent; }
+}
+/* a phone scrolls a wide diagram sideways instead of shrinking its text below reading size */
+@media (max-width: 700px) {
+  .diagram--svg svg { min-width: 600px; }
+  .diagram--mermaid { padding: 12px; }
+  .diagram--mermaid svg { min-width: min(100%, 420px); }
+}
+
+/* ---------- code ---------- */
+.code { position: relative; direction: ltr; text-align: left; margin: 0 0 24px; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--bg); overflow: hidden; }
+.code__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding-inline: 16px 8px; border-bottom: 1px solid var(--hair); }
+.code__lang { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.code__lang--file { font: 500 12px var(--font-mono); color: var(--text); }
+.code__lang--file > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code__kind { padding: 2px 6px; border-radius: var(--r-chip); background: var(--step); color: var(--muted); font: 500 12px var(--font-sans); }
+.copy { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--step); color: var(--sec); font-size: 13px; cursor: pointer; transition: background-color 0.2s var(--ease), color 0.2s var(--ease); }
+.copy:hover { color: var(--text); }
+.copy.ok { background: var(--accent-soft); color: var(--acc); }
+@media (pointer: coarse) { .copy { height: 36px; padding: 0 14px; } }
+.code pre { margin: 0; padding: 16px; overflow-x: auto; font: 400 13px/22px var(--font-mono); tab-size: 2; scrollbar-width: thin; -webkit-text-size-adjust: 100%; }
+.code pre:focus-visible { outline-offset: -2px; }
+.code code { font: inherit; }
+.code .line span { color: light-dark(var(--shiki-light), var(--shiki-dark)); }
+.code .line { min-height: 22px; }
+
+/* the wave of a copy: rings run through the block from the button and fade on the way (app.js adds .wave and sets .ok) */
+@property --wave-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.wave { --w1: light-dark(rgb(28 122 76 / 0.16), rgb(80 220 175 / 0.3)); --w2: light-dark(rgb(20 120 150 / 0.13), rgb(70 195 225 / 0.26)); --w3: light-dark(rgb(90 150 40 / 0.11), rgb(180 240 150 / 0.22)); --w4: light-dark(rgb(28 122 76 / 0.06), rgb(235 255 245 / 0.14));
+  display: none; position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.code:has(.copy.ok) .wave { display: block; }
+.wave i { position: absolute; inset: 0; animation: wave-r 1.8s cubic-bezier(0.3, 0.62, 0.35, 1) both, wave-a 1.8s linear both;
+  background: radial-gradient(circle at calc(100% - 48px) 22px, transparent calc(var(--wave-r) - 260px), var(--w1) calc(var(--wave-r) - 150px), var(--w2) calc(var(--wave-r) - 50px), var(--w3) calc(var(--wave-r) + 50px), var(--w4) calc(var(--wave-r) + 150px), transparent calc(var(--wave-r) + 260px)); }
+@keyframes wave-r { from { --wave-r: 30px; } to { --wave-r: 1500px; } }
+@keyframes wave-a { 0% { opacity: 0; } 5% { opacity: 1; } 30% { opacity: 0.82; } 55% { opacity: 0.5; } 78% { opacity: 0.18; } 92% { opacity: 0.04; } 100% { opacity: 0; } }
+
+/* ---------- a product video, a clip of the admin ---------- */
+.shot { width: 100%; margin: 0 0 24px; }
+.shot figcaption { margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--muted); }
+/* a video with no poster yet is a 16:9 frame with a spinner, not an empty box (the video covers it once it draws) */
+.shot--video { position: relative; aspect-ratio: 16 / 9; border: 1px solid var(--hair); border-radius: var(--r-card); overflow: hidden; background: #0d0d10; }
+.shot--video::before { content: ""; position: absolute; inset: calc(50% - 12px); border: 2px solid rgb(255 255 255 / 0.12); border-top-color: #7dd3a0; border-radius: 50%; animation: spin 1s linear infinite; }
+.shot--video video { position: relative; display: block; width: 100%; height: auto; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* A clip stands in a hairline frame, its caption under it. It comes in both themes: only the one of the page's theme
+   shows (the system's, or html[data-theme] once the reader has toggled it). */
+.shot--clip img { display: block; width: 100%; height: auto; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); }
+.shot--clip .shot__light, :root[data-theme="light"] .shot--clip .shot__dark { display: none; }
+:root[data-theme="light"] .shot--clip .shot__light { display: block; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .shot--clip .shot__dark { display: none; }
+  :root:not([data-theme]) .shot--clip .shot__light { display: block; }
+}
+
+/* ---------- less motion: no wave, no rings, a spoiler opens at once, the spinner stands ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .code:has(.copy.ok) .wave { display: none; }
+  .diagram.in, .dx-da, .shot--video::before { animation: none; }
+  .cards > li:hover { transform: none; }
+}

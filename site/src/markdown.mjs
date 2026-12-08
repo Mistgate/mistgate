@@ -52,6 +52,51 @@ const NOISE = new Set(["true", "false", "yes", "no", "on", "off", "http", "https
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// ---- the blocks of an article that plain Markdown spells by convention (no HTML, no plugins) ----
+// kicker: a paragraph that is one run of italics, right above an H2             *No leaks*\n\n## Fail closed
+// key points: the first bullet list before the first H2, every item "**Name** text"   -> cards, "In short" in the contents
+// cards: a bullet list where every item is "[Page](x.md): text" (or "：", "—") and has no other link -> next / hub cards
+// spoiler: "#### Question" and what follows it, up to the next heading            -> <details>
+const SEP = /^\s*(?:(?:[:：.]|[—–](?=\s))\s*)?/;
+const solid = (inline) => inline.children.filter((c) => c.type !== "text" || c.content.trim());
+// the inline tokens of a list's items when each item is one paragraph and there are at least two; else null
+function plainItems(tk, i) {
+  const out = [];
+  let j = i + 1;
+  for (; tk[j].type === "list_item_open"; j += 5) {
+    if (tk[j + 1].type !== "paragraph_open" || tk[j + 2].type !== "inline" || tk[j + 3].type !== "paragraph_close" || tk[j + 4].type !== "list_item_close") return null;
+    out.push(tk[j + 2]);
+  }
+  return tk[j].type === "bullet_list_close" && out.length >= 2 ? out : null;
+}
+const isPoint = (inline) => { const c = solid(inline), end = c.findIndex((x) => x.type === "strong_close"); return c[0].type === "strong_open" && end > 1 && end < c.length - 1; };
+const isCard = (inline) => {
+  const c = solid(inline), end = c.findIndex((x) => x.type === "link_close"), after = c[end + 1];
+  return c[0].type === "link_open" && /^[^:#?]+\.md(#.*)?$/.test(c[0].attrGet("href") ?? "") && c.filter((x) => x.type === "link_open").length === 1
+    && after?.type === "text" && /^\s*(?:[:：]|[—–]\s)\s*\S/.test(after.content);
+};
+/** Where the conventions above stand in a parsed page: the indices of the opening tokens. Top level only (not inside a
+ *  callout or a list). The renderer applies them; the tests count them (a translation has none or as many as English).
+ *  @returns {{kickers: number[], kp: number, cards: number[], spoilers: number[]}} kp is -1 when there is none */
+export function findBlocks(tk, { cards = true } = {}) {
+  const out = { kickers: [], kp: -1, cards: [], spoilers: [] };
+  const h2 = tk.findIndex((t) => t.type === "heading_open" && t.tag === "h2");
+  let lists = 0;
+  tk.forEach((t, i) => {
+    if (t.level !== 0) return;
+    if (t.type === "heading_open" && t.tag === "h4") out.spoilers.push(i);
+    else if (t.type === "paragraph_open" && tk[i + 3]?.type === "heading_open" && tk[i + 3].tag === "h2") {
+      const c = solid(tk[i + 1]);
+      if (c.length >= 3 && c[0].type === "em_open" && c.at(-1).type === "em_close" && c.filter((x) => x.type === "em_close" && x.level === c[0].level).length === 1) out.kickers.push(i);
+    } else if (t.type === "bullet_list_open") {
+      const items = plainItems(tk, i);
+      if (!lists++ && (h2 < 0 || i < h2) && items?.every(isPoint)) out.kp = i;
+      else if (cards && items?.every(isCard)) out.cards.push(i);
+    }
+  });
+  return out;
+}
+
 /** env.english(key), for a language still being translated: the ids of the English page `key` (a page this language lacks), or null.
  *  @returns {(src: string, env: {lang: string, key: string, dirEn: string, pages: Map<string, object>, english?: Function, warn: Function, headings: object[]}) => string} */
 export function createRenderer(lang, t, highlight) {
@@ -94,7 +139,7 @@ export function createRenderer(lang, t, highlight) {
     if (clip) {
       const alt = self.renderInlineAsText(tok.children, o, env);
       const [, name, l] = clip;
-      return `<figure class="shot shot--clip"><img class="shot__dark" src="/img/readme/${name}-dark-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy"><img class="shot__light" src="/img/readme/${name}-light-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy"></figure>`;
+      return `<figure class="shot shot--clip"><img class="shot__dark" src="/img/readme/${name}-dark-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy"><img class="shot__light" src="/img/readme/${name}-light-${l}.webp" alt="${esc(alt)}" width="840" loading="lazy">${alt ? `<figcaption aria-hidden="true">${esc(alt)}</figcaption>` : ""}</figure>`;
     }
     const video = VIDEO_POSTER.exec(src);
     if (video) {
@@ -122,6 +167,45 @@ export function createRenderer(lang, t, highlight) {
         state.tokens[i - 1].hidden = state.tokens[i + 1].hidden = true;
       }
     });
+  });
+
+  // the conventions of findBlocks: kickers, key points, cards, spoilers (the home page's lists stay lists: they are the sidebar)
+  md.core.ruler.push("mg_blocks", (state) => {
+    const tk = state.tokens, found = findBlocks(tk, { cards: state.env.key !== "index" });
+    const html = (content) => Object.assign(new state.Token("html_block", "", 0), { content });
+    const inline = (content) => Object.assign(new state.Token("html_inline", "", 0), { content });
+    // "<lead> rest" -> "<lead> <span>rest</span>", the separator after the lead dropped; the list is tight either way
+    const split = (list, cls, close) => {
+      tk[list].attrSet("class", cls);
+      for (const item of plainItems(tk, list)) {
+        const ch = item.children, end = ch.findIndex((c) => c.type === close), rest = ch[end + 1];
+        if (rest?.type === "text") rest.content = rest.content.replace(SEP, "").replace(/^\p{Ll}/u, (c) => c.toLocaleUpperCase(lang)); // it starts a line of its own now
+        if (ch[end - 1].type === "text") ch[end - 1].content = ch[end - 1].content.replace(/[.:：]$/, "");
+        ch.splice(end + 1, 0, inline("<span>"));
+        ch.push(inline("</span>"));
+        const at = tk.indexOf(item);
+        tk[at - 1].hidden = tk[at + 1].hidden = true;
+      }
+    };
+    for (const i of found.kickers) {
+      tk[i].attrSet("class", "dx-k");
+      const ch = tk[i + 1].children;
+      ch.splice(ch.findLastIndex((c) => c.type === "em_close"), 1);
+      ch.splice(ch.findIndex((c) => c.type === "em_open"), 1);
+    }
+    if (found.kp >= 0) { split(found.kp, "da-kp", "strong_close"); tk[found.kp].attrSet("id", "short"); state.env.kp = true; }
+    for (const i of found.cards) split(i, "cards", "link_close");
+    // a spoiler runs to the next heading; spoilers that follow one another share a card. From the end: the splices move
+    // only what is after them
+    const ends = found.spoilers.map((i) => { const j = tk.findIndex((t, n) => n > i + 2 && t.level === 0 && t.type === "heading_open"); return j < 0 ? tk.length : j; });
+    for (let n = found.spoilers.length - 1; n >= 0; n--) {
+      const i = found.spoilers[n], end = ends[n], ch = tk[i + 1].children;
+      const link = ch.findIndex((c) => c.type === "link_open" && c.attrGet("class") === "anchor");
+      if (link >= 0) ch.length = link; // no link inside <summary>: the row itself is the control (the id stays on the h4)
+      tk.splice(end, 0, html(`</div></details>${found.spoilers[n + 1] === end ? "" : "</div>"}\n`));
+      tk.splice(i + 3, 0, html(`${icon("chevronDown", 18, "dx-chv")}</summary><div class="dx-da">\n`));
+      tk.splice(i, 0, html(`${ends[n - 1] === i ? "" : '<div class="dx-ds">'}<details class="dx-d"><summary>`));
+    }
   });
 
   // blockquotes starting with a bold Note/Warning (en) or Важно/Внимание (ru) become callouts
