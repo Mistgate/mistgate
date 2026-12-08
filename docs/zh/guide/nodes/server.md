@@ -19,7 +19,7 @@ meta:
 
 - **Agent**：版本；版本落后时显示 **Agent 版本过旧**并链接到[更新](../../operations/updates.md)；旧版 Agent 不支持的功能（参见 [Agent 版本和状态漂移](agent.md#agent-版本和状态漂移)）；以及仅所有者可见的**新安装命令**，适用于证书丢失或服务器重装的情况：请参阅[添加节点](../../getting-started/add-node.md)。
 - **SSH 访问**卡片显示已保存的 SSH 服务器和用户名；重新登录确认后，**显示密码**会显示密码。密码的保存和更改方式见[通过 SSH 安装节点](../../getting-started/ssh-install.md)。
-- **防护**：根据诊断的 `host_firewall` 和 `ssh_guard` 检查显示服务器的防护：防火墙（UFW 及其入站策略、Mistgate 规则与其他规则和配置端口；firewalld 及在其中开放配置端口的命令；或都没有）以及 SSH 防护和它限制的端口。UFW 挡住配置端口或防护不工作时，该菜单项显示 **!**，卡片说明原因；所有者可以使用重新设置防护的修复。卡片只读；见[节点诊断](../../operations/health.md#节点诊断)。
+- **防护**：根据诊断的 `host_firewall` 和 `ssh_guard` 检查显示服务器的防护：防火墙（UFW 及其入站策略、Mistgate 规则与其他规则和配置端口；firewalld 及在其中开放配置端口的命令；或都没有）以及 SSH 防护和它限制的端口。UFW 挡住配置端口或防护不工作时，该菜单项显示 **!**，卡片说明原因；所有者可以使用重新设置防护的修复。卡片只读；见[节点诊断](../../operations/health/doctor.md)。
 - **伪装站点**：节点向非客户端显示的内容；请参阅[自有伪装站点](../decoy-site.md)。
 - **AmneziaWG 后端**：节点运行 AmneziaWG 的方式；请参阅 [AmneziaWG](../amneziawg.md)。
 - **主机**：Agent 报告的主机名、操作系统、内核、架构、CPU、RAM、磁盘、虚拟化、IPv6、启动时间和引擎版本。
