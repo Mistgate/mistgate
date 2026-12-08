@@ -63,7 +63,7 @@ const text = () => document.body.textContent ?? "";
 const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label || b.getAttribute("aria-label") === label);
 const click = (b: Element | undefined | null) => act(async () => void b?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
 const settle = async () => {
-  for (let i = 0; i < 8; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+  for (let i = 0; i < 8; i++) await act(async () => void (await (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(0) : new Promise((r) => setTimeout(r, 0)))));
 };
 const msg = (role: ChatRole, body: string, extra: Record<string, unknown> = {}) => ({ id: `m-${Math.random()}`, role, text: body, createdUnix: BigInt(nowS() - 600), tools: [], plans: [], remembered: [], end: "", ...extra });
 
@@ -178,6 +178,31 @@ describe("the assistant's follow-ups", () => {
     await click(button("Send"));
     await settle();
     expect(document.querySelector("[data-role=follow-up-pending]")?.textContent).toContain("(in 30 min)");
+  });
+
+  it("keeps looking at a conversation whose follow-up is due until its answer or its note comes", async () => {
+    vi.useFakeTimers();
+    try {
+      const mark = { id: "afu_1", setUnix: BigInt(nowS() - 300), dueUnix: BigInt(nowS() - 60), outcome: "failed", reason: "provider_unreachable", note: "read the speed test" };
+      const base = { conversation: { id: "cnv_1", title: "Speed", unread: false }, running: false };
+      const asked = [msg(ChatRole.USER, "Run a speed test"), msg(ChatRole.ASSISTANT, "Started; I will come back.")];
+      const waiting = { ...base, messages: asked, followUps: [{ id: "afu_1", note: "read the speed test", dueUnix: BigInt(nowS() - 60), createdUnix: BigInt(nowS() - 300), planId: "", delayS: 0, running: false }] };
+      // the window opens on it; the next two looks find it as it was (the scheduler has not taken it, then its turn runs), the third its note
+      getConversation
+        .mockResolvedValueOnce(waiting)
+        .mockResolvedValueOnce(waiting)
+        .mockResolvedValueOnce({ ...waiting, running: true, followUps: [{ ...waiting.followUps[0]!, running: true }] })
+        .mockResolvedValue({ ...base, messages: [...asked, msg(ChatRole.ASSISTANT, "", { followUp: mark })], followUps: [] });
+      await mount(<Harness open="cnv_1" />);
+      expect(document.querySelector("[data-role=follow-up-pending]")).not.toBeNull();
+      for (let i = 0; i < 4; i++) {
+        await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      }
+      expect(document.querySelector("[data-role=follow-up-pending]")).toBeNull();
+      expect(document.querySelector("[data-role=follow-up-note]")?.textContent).toContain("did not run");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("marks an answer that came while the admin was away: a dot on the button and in the list", async () => {

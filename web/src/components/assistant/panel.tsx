@@ -25,20 +25,26 @@ import { Thread } from "./thread";
 // streams at a time: the answer's Markdown, a line per tool call, plan cards the admin applies or dismisses, "Remembered" notes.
 
 /** While the window is open the conversation follows what the server does without this chat: a turn running there (a follow-up's, another tab's)
- * is looked at every 4 s until it ends, and a follow-up is looked for just after its time. */
+ * is looked at every 4 s until it ends, and a follow-up is looked for just after its time, then every 5 s (every 30 s when long overdue) until
+ * it has answered. Each look arms the next one: a look that finds the same state (the scheduler has not taken the follow-up yet, its turn is
+ * still running) changes nothing the effect depends on, so one timer per change would stop there and leave "Coming back with the result…" forever. */
 function useServerTurns(chat: ChatApi) {
   const { conversationId, running, live, refresh } = chat;
   const followUps = chat.followUps ?? [];
   const next = followUps.reduce((min, f) => (Number(f.dueUnix) > 0 ? Math.min(min, Number(f.dueUnix)) : min), Infinity);
   useEffect(() => {
-    if (!conversationId || live || !refresh) return;
-    let delay: number;
-    const ahead = next * 1000 - Date.now();
-    if (running) delay = 4_000;
-    else if (!Number.isFinite(next)) return;
-    // due: the scheduler takes it within a tick; long overdue (the assistant was off), looked at now and then
-    else delay = ahead > 0 ? Math.min(ahead + 3_000, 10 * 60_000) : ahead > -120_000 ? 5_000 : 30_000;
-    const id = setTimeout(refresh, delay);
+    if (!conversationId || live || !refresh || (!running && !Number.isFinite(next))) return;
+    let id: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      const ahead = next * 1000 - Date.now();
+      // due: the scheduler takes it within a tick; long overdue (the assistant was off), looked at now and then
+      const delay = running ? 4_000 : ahead > 0 ? Math.min(ahead + 3_000, 10 * 60_000) : ahead > -120_000 ? 5_000 : 30_000;
+      id = setTimeout(() => {
+        refresh();
+        arm();
+      }, delay);
+    };
+    arm();
     return () => clearTimeout(id);
   }, [conversationId, running, live, next, refresh]);
 }
