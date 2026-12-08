@@ -2,11 +2,21 @@
 title: VLESS REALITY
 seoTitle: "VLESS REALITY panel: profiles, users, targets — Mistgate"
 description: "The VLESS profile: REALITY on TCP and XHTTP, or TLS with XHTTP and WebSocket, direct or behind a CDN. When to choose it over Hysteria2, every setting, the REALITY target, ports, and what the apps receive and need."
+meta:
+  Default transport: "XHTTP"
+  Default security: "REALITY"
+  Default port: "TCP 443"
 ---
+
+- **Everyone else sees a site.** The node passes everyone who is not a client to a real site, the target, so a probe sees that site's genuine TLS handshake.
+- **A client goes into the tunnel.** A person with the right keys is recognised inside the same handshake and gets the tunnel.
+- **Not only REALITY.** REALITY over TCP and XHTTP, and XHTTP+TLS and WebSocket+TLS. TLS connects directly with an ACME domain certificate or through a CDN.
 
 VLESS is a TCP protocol. With REALITY the node answers anyone who is not a client with a real web site, the **target**: by default the node's own site, or another site you name, so a probe sees a genuine TLS handshake of a site that exists. A person with the right keys is recognised inside the same handshake and gets the tunnel. This page lists the settings of a VLESS profile and what they do; how a profile is made and put on nodes is on [Profiles](profiles.md), and how it shares a node with Hysteria2 is on [VLESS and Hysteria2 on one node](vless-and-hysteria2.md).
 
 > **Note:** VLESS supports REALITY over TCP and XHTTP, plus XHTTP+TLS and WebSocket+TLS. TLS can connect directly with an ACME domain certificate or through a CDN.
+
+*Hysteria2 or VLESS*
 
 ## When to pick it
 
@@ -21,6 +31,8 @@ Hysteria2 and VLESS can sit in one subscription, and the app (or the person) use
 | Cost on the node | Low | Higher: the node copies every byte in user space; TCP with Vision is the cheaper of the two VLESS transports |
 
 Start with Hysteria2 and add VLESS for the people whose network gives them trouble, or try it with a few people first: see [Trying VLESS with a few people](vless-and-hysteria2.md#trying-vless-with-a-few-people).
+
+*Reference*
 
 ## Settings
 
@@ -48,6 +60,8 @@ The editor groups the settings into **Basics**, **Obfuscation** and **Advanced**
 
 The XHTTP settings apply to the XHTTP transport only. Which server name and which short ID a device gets is fixed by the device, so its link does not change from one update of the subscription to the next.
 
+*Security: TLS*
+
 ## TLS and a CDN
 
 Choose TLS with XHTTP or WebSocket for a direct connection or a CDN. A direct connection needs an ACME domain certificate. The node can answer ACME TLS-ALPN-01 on TCP 443 and HTTP-01 on TCP 80 when that port is available. The certificate is issued on demand and renews without restarting the inbound.
@@ -57,6 +71,8 @@ For a CDN, set its host and port. The client connects to that endpoint and sends
 A self-signed origin certificate is only for a CDN configured to accept an unverified origin certificate. It is not suitable for clients connecting directly to the node.
 
 Each device has one VLESS identity, a UUID, used for every VLESS server of that device. It is made at the device's next update of the subscription. The node keeps the UUIDs as they are, because VLESS compares them itself; Hysteria2 is different, its node holds only a hash.
+
+*When the node's address is blocked*
 
 ## VLESS behind a CDN
 
@@ -79,6 +95,8 @@ If XHTTP stalls, the CDN may be holding whole request bodies: keep **Packet up**
 
 > **Note:** real CDNs are not tested yet. The whole path, from a client through the node's TLS front to the internet, is tested in the project's end-to-end run, with the node itself standing in for the CDN. How a particular CDN treats long downloads, request sizes and idle connections is not known until someone tries it.
 
+*Default*
+
 ## The node's own site
 
 This is the default. The node serves its own web site, the same one its Hysteria2 profile shows (see [Decoy site](decoy-site.md)), behind REALITY. A visitor of the node's domain on TCP 443 sees that site with the node's own Let's Encrypt certificate, and so does anyone who connects over QUIC, so nothing in the node points to a borrowed site. There is no third-party site to pick, to probe or to pass strangers on to.
@@ -92,6 +110,8 @@ What it needs:
 The certificate. Until Let's Encrypt has issued one, the site shows a self-signed certificate of the same name, so clients and visitors are never held up by the issuance; then it switches to the Let's Encrypt one. Renewal does not need TCP 80: Let's Encrypt asks over TCP 443 (TLS-ALPN-01), REALITY passes that request to the node's own site, and the site answers it. TCP 80 still works when it is free. The node page shows the certificate's expiry once it exists, and the **Certificate is about to expire** alert watches it.
 
 The node does not probe a target for this kind (there is nothing external to probe), and the first client after a start does not wait.
+
+*Another site*
 
 ## Choosing another site as the REALITY target
 
@@ -108,6 +128,8 @@ A target that points at this inbound itself (`localhost`, `127.0.0.1`, `[::1]` o
 When a server starts, the node tries the target once with a TLS 1.3 handshake that offers X25519MLKEM768 and notes what it finds in the server's health detail: the target does not answer, does not speak TLS 1.3, or does not offer the exchange. A bad target is a warning and never stops the server.
 
 > **Note:** after the agent starts, or when a new target or server name appears for the first time, the first client can wait 5 to 10 seconds to connect. The node measures how the target answers once, then every later connection is quick.
+
+*A card on the node's page*
 
 ## Finding a site near the node
 
@@ -133,6 +155,8 @@ Older agents do not know a site set on a node: the panel withholds that server f
 
 **Hysteria2 and TrustTunnel get no such pick.** With obfuscation (the default) Hysteria2 does not show a name in its packets at all; without it, a stranger's name works only with a self-signed certificate, which gives the node away. TrustTunnel's apps check the certificate against the name, and Let's Encrypt issues it only for your own domain. Use your own domain there, see [Hysteria2](hysteria2.md) and [TrustTunnel](trusttunnel.md).
 
+*TCP*
+
 ## Ports
 
 The default is TCP 443. The node opens the port in UFW itself, with the comment `mistgate-node-managed-tcp-v1-<port>`; on firewalld, or in your provider's firewall, you open it. Port 80 is refused: it is kept for Let's Encrypt.
@@ -149,9 +173,13 @@ The panel advertises and checks the external port; it does not create the forwar
 
 A forward takes the whole public TCP port. A different TCP listener, a Hysteria2 website or a relay entry on that port conflicts with it; UDP traffic on the same number does not.
 
+*IPs and domains*
+
 ## How the node handles destinations
 
 VLESS does not sniff HTTP, TLS or QUIC: it can hold the first datagram of a flow for up to 200 ms and nothing here routes by a sniffed name. If the app asks for a literal IP, the node keeps that IP as the destination whatever name the traffic carries. If the app asks for a domain, the node resolves that name with this node's DNS resolvers; WARP egress uses the same node-side DNS. See [DNS](dns.md) and [WARP](warp.md).
+
+*Formats*
 
 ## What the apps receive
 
@@ -192,11 +220,15 @@ With TCP, `network: tcp` and `flow: xtls-rprx-vision` take the place of `xhttp-o
 
 A server whose node address is not a plain host name or IP address gets no link at all.
 
+*Requirements*
+
 ## What the apps need
 
 - An app that reads VLESS REALITY links (Happ and most apps of the Xray family) or an app on the mihomo core. Mistgate checks its Mihomo output against Mihomo 1.19.33.
 - XHTTP is newer than TCP with Vision. If an older app does not connect to an XHTTP server, make a second profile with the TCP transport; people then see both.
 - The TCP port must reach the node. If the provider filters it, the app times out.
+
+*Xray*
 
 ## The core and older apps
 
@@ -204,9 +236,17 @@ Nodes run the Xray 26.11.9 core. Its REALITY library, as released, sends every a
 
 **If VLESS does not connect on a mobile network.** A current app with the `chrome` fingerprint puts the post-quantum key share into its first packet, and the handshake no longer fits into one packet. By reports from November 2026 some Russian carriers cut such connections and let a handshake without the share through. If VLESS with REALITY fails for people on one network and works on others, set **Client fingerprint** in the profile to `ios` or `edge`: the app then sends a classical handshake, and Mistgate nodes accept both kinds. The new fingerprint reaches the apps when they refresh the subscription. There is no need to change it in advance while everything works.
 
+*Worth knowing*
+
 ## Limits today
 
 - The panel's client-eye check tests VLESS with the same resolved client settings used by subscriptions, including the handshake and tunnel. See [Health](../operations/health.md).
 - **Check ports** on the node's **Ways in** tab (**Direct**) shows whether a TCP connection reaches Mistgate from one other node, see [Nodes](nodes.md). It is one vantage point and does not run a full REALITY handshake. To see what a client sees, test from another network (`nc -vz de1.example.com 8443`), or by connecting from a phone.
 - sing-box JSON carries VLESS over TCP (RAW + Vision) and WebSocket only, not XHTTP; Xray JSON and Mihomo YAML carry all of them. See [what works where](subscriptions/link.md#what-works-where).
 - VLESS behind a CDN is not tested against a real CDN yet, see [VLESS behind a CDN](#vless-behind-a-cdn).
+
+Where to go next:
+
+- [VLESS and Hysteria2 on one node](vless-and-hysteria2.md): how they share TCP 443
+- [Profiles](profiles.md): how a profile is made and put on nodes
+- [One 443 for everyone](shared-port.md): VLESS, TrustTunnel and MTProto on one port

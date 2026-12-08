@@ -1,7 +1,15 @@
 ---
 title: Panel watcher
 description: Use a Cloudflare Worker to check the panel once a minute and send Telegram alerts when it stops answering and recovers.
+meta:
+  Check: "once a minute"
+  Failure: "three in a row"
+  Runs on: "a Cloudflare Worker"
 ---
+
+- **Once a minute.** The Worker checks the panel's public address.
+- **One message.** After three failed checks in a row, one message to Telegram; after recovery, another with how long it was down.
+- **Touches nothing.** It does not proxy traffic, change DNS or add a route on the panel's domain.
 
 The panel watcher is a small Cloudflare Worker that probes the panel's public listener once a minute. After three consecutive failures it sends one Telegram message; when the panel answers again, it sends one recovery message with the downtime.
 
@@ -9,9 +17,13 @@ If either Telegram secret is missing, the Worker does nothing.
 
 Any HTTP status below 500 counts as healthy, including the panel's decoy 404 page. A timeout, connection or TLS error, or any 5xx response counts as a failure. The Worker does not proxy traffic, change DNS, or add a route on the panel's domain. Its own public `fetch` handler returns 404, and `workers_dev` is disabled.
 
+*Limits*
+
 ## Usage and cost
 
 The schedule runs once a minute: 1,440 checks a day, each with one panel request and one KV read. KV is written only when the failure count changes or the down/up state changes; healthy checks and continued downtime after the alert threshold do not write KV.
+
+*Step by step*
 
 ## Set it up
 
@@ -49,6 +61,14 @@ From `deploy/cloudflare-watcher`:
 
 The Worker only calls Telegram's `sendMessage` method. It never polls the bot or configures a webhook, so the panel can continue polling for chat-linking messages.
 
+*Check*
+
 ## Test the alert
 
 Temporarily point `HEALTH_URL` at a closed port on the panel's public host for three minutes, or stop the panel. After three scheduled failures, the Worker should send a down alert. Restore the URL or start the panel again; the next healthy check should send the recovery message. Restore your original `HEALTH_URL` after the test.
+
+Where to go next:
+
+- [Telegram alerts](telegram-alerts.md): The bot and linking a chat.
+- [Health](health.md): Node checks from inside the panel.
+- [Troubleshooting](troubleshooting.md): If the panel does not answer.

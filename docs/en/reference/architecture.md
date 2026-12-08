@@ -1,9 +1,19 @@
 ---
 title: Architecture
 description: The components of Mistgate, how the panel and the node agents talk, where the data lives, and what each part can and cannot do if it falls into the wrong hands.
+meta:
+  Programs: "mistgate and mistgate-node"
+  Language: "Go"
+  At the end: "the security model"
 ---
 
+- **Two Go programs.** The panel `mistgate` and the node agent `mistgate-node`.
+- **Parts and boundaries.** The protocol between them, the panel's HTTP surface, storage and the protocol plugin contract.
+- **If it falls into the wrong hands.** What each part can and cannot do.
+
 Mistgate is two Go programs: the panel (`mistgate`) and the node agent (`mistgate-node`). This page describes their parts and boundaries, the protocol between them, the panel's HTTP surface and storage, the protocol plugin contract, and the security model in brief. For the concepts themselves start with the [Overview](../getting-started/overview.md).
+
+*Parts*
 
 ## Components
 
@@ -46,6 +56,8 @@ The panel is one process. `cmd/mistgate` wires the modules together; they know e
 
 Engines never touch nftables, sysctl, the resolver or certificates themselves: they get what they need from the agent.
 
+*Trust*
+
 ## Enrollment and the panel CA
 
 The panel has its own certificate authority: an ECDSA P-256 CA valid for 10 years, created on first start, its key sealed in the database with the master key. It signs two kinds of certificates:
@@ -62,6 +74,8 @@ Enrollment:
 5. The agent renews its certificate with a new key when less than 10 days are left. The old certificate stays valid for 3 hours after a renewal, so an agent whose answer was lost can renew again (it retries every hour). Re-enrolling or retiring a node revokes its certificates at once. A node gets at most 4 certificates an hour.
 
 Agents reach the endpoint on the panel's public port: a TLS handshake with the secret name gets the agent endpoint, every other name gets the normal public site. `serve --agent-listen` gives agents a listener of their own instead.
+
+*Channel*
 
 ## The agent stream
 
@@ -98,6 +112,8 @@ A relay passes traffic on in one of two ways. In the direct way the entry's agen
 - **Control session.** An exit that cannot reach the panel opens its control stream through the same bridge; the entry dials only its own panel address, and the session stays encrypted from the exit to the panel.
 - **Who decides.** The way is set per relay (`auto`, `dnat` or `reverse`). In `auto` the panel moves a relay to the bridge after two failed rounds and back after three direct passes at least 30 minutes apart plus a flow test, so returning takes an hour at the least. The decision is one pure function over stored checks, `store.EvaluateRelayMode`; the agents only do what the desired state says.
 
+*Processes*
+
 ## Updates, SSH installs and backups
 
 - **Node agents** update from the signed bundle in `<data-dir>/dist`. You copy it there, or the panel downloads a newer one from the latest stable GitHub release every 10 minutes when the installation's key (`release.pub`) verifies it. A rollout, an update of one node or a scheduled update sends the agent the signed manifest; the agent fetches the binary from the panel over its own mutual-TLS connection, verifies it with the key compiled into it, puts it next to itself and restarts. The panel's health gate decides, and a failed update rolls back; the systemd unit also puts the previous binary back after a crash loop. See [Updates](../operations/updates.md).
@@ -106,6 +122,8 @@ A relay passes traffic on in one of two ways. In the direct way the entry's agen
 - **Backups** run on a schedule (every 1 to 168 hours) or on demand: the panel snapshots the database, packs it with the other data files and the master key, encrypts the archive with age to the owner's public recipient and uploads it to Cloudflare R2. The private identity never reaches the panel; `mistgate backup restore` decrypts offline. See [Backups](../operations/backups.md).
 
 The **edge edition** stores panel data in D1 and is installed with `mistgate edge deploy` (see [Install the Cloudflare edition](../getting-started/install-edge.md)). Tunnel checks are not available on it yet: moving them to the nodes is planned (ADR 0004). SSH installs of nodes run in a second Worker script with one Durable Object that holds the sockets (ADR 0008); the manual install command remains the way for servers the Worker cannot reach. File-backed panel backup and panel update operations are unavailable in the Worker; off-site backup support for this edition requires the R2 binding (phase 2). `mistgate edge deploy` sets the `SETUP_TOKEN_SHA256` secret (the SHA-256 of a setup token it chose), so the Worker logs only the expiry of that token and never a setup link; a deployment made by hand must set it too: without it the Worker creates no setup token and logs only how to set the secret, because a link in the log would let anyone who can read that log create the owner (see `edge/worker/README.md`).
+
+*From outside*
 
 ## The panel's HTTP surface
 
@@ -122,12 +140,16 @@ The admin is the single-page app plus the Connect API under `<admin>/api/`, the 
 
 Each client (an IPv4 address or an IPv6 /64) has a request budget per side: public, admin and agent. Over the budget it gets a 429 in the style of the decoy. The subscription endpoint has its own limits on top: a client network that tries 20 unknown tokens within a minute is blocked for 15 minutes, and its unknown tokens cost at most 30 database lookups at once and one every two seconds after that, while links the panel knows to exist are still served. A token can be fetched 60 times an hour from each network and 600 times an hour in total. Self-service writes allow 20 per network and 100 per token per hour. One link used from more than 8 networks in a day raises a "link shared" event.
 
+*Data*
+
 ## Storage
 
 - **SQLite** through `modernc.org/sqlite` (pure Go, no cgo), in WAL mode, with one writer connection and a pool of four read-only ones. Tables are STRICT; ids are 128-bit random strings with a kind prefix (`nod_`, `usr_`, ...); times are Unix seconds.
 - **Migrations** are goose SQL files embedded in the binary (`internal/panel/store/migrations`) and applied on every open. An applied migration is never edited; changes come as new files.
 - **Secrets** are sealed with XChaCha20-Poly1305 under the master key, with the row id as associated data, so a sealed value cannot be moved to another row. Passwords are argon2id hashes; API, enrollment and subscription tokens are looked up by their SHA-256. User page passwords are derived from the master key and the link, never stored.
 - **Files**: see the data directory layout in [Configuration](configuration.md).
+
+*Extension*
 
 ## The protocol plugin contract
 
@@ -149,6 +171,8 @@ Optional interfaces cover what only some protocols need: per-server key material
 The **node half** (`internal/node/engine`) runs it. An engine applies a spec with its credentials (idempotent; credentials swap without a restart), removes a server, collects traffic deltas and sessions, kicks sessions, reports what it holds (for the state hash) and its health. From the agent it gets certificates, the exits (direct or WARP), the node's DNS and the decoy handler for unauthenticated requests.
 
 Both registries are built into the binaries (`internal/panel/protocols/builtin` and `cmd/mistgate-node/wire.go`); there is no loading of plugins at run time. External protocol plugins are **Planned**.
+
+*Summary*
 
 ## Security model in brief
 
@@ -178,3 +202,9 @@ The longer version, with sign-in, roles, step-up, sessions and the audit log, is
 - Is the keys to everything: the master key decrypts every stored secret, and the panel decides what every node runs.
 - Holds the saved SSH access of the nodes installed over SSH, sealed with the master key: whoever has both can log in to those servers with their passwords, signature or not. Nodes installed with the install command have no saved access.
 - Still cannot make a node agent run code you did not sign: agents accept updates only with a signature that verifies under the release public key compiled into them, and the private release key lives offline, never on the panel. Nor can a changed data directory make the root update helper install a panel you did not sign: it verifies with the key compiled into the binary, never with `release.pub`. Commands to nodes are a fixed list; doctor fixes are a fixed list of ten operations, including a unit refresh that runs only the installed binary and its compiled template; nodes refuse port-hopping ranges below port 1024 or over their sshd port.
+
+Where to go next:
+
+- [Overview](../getting-started/overview.md): The concepts themselves.
+- [Security](../operations/security.md): Protection of the admin.
+- [API](api.md): The HTTP surface for scripts.

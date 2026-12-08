@@ -1,7 +1,15 @@
 ---
 title: One 443 for everyone
 description: How VLESS, TrustTunnel and MTProto share TCP 443 of one node by the name the client asks for, what the others cannot share, what a stranger sees, the DNS records and the setup in the admin and through MCP, the card of the shared port, and the limits.
+meta:
+  Port: "TCP 443"
+  Shared by: "VLESS, TrustTunnel, MTProto"
+  Agent: "tcp-share/1"
 ---
+
+- **By the name in the first bytes.** The node's agent reads the name the client asks for (the SNI) and hands the connection to the service that holds that name.
+- **Nothing is decrypted.** Nothing is decrypted on the way, and the front answers nothing itself.
+- **One service, as before.** The agent starts the extra listener only when two or more services stand on the same TCP port.
 
 ![The offer to put a profile beside another on port 443, then the card of the shared port with its counters](../../images/readme/shared-dark-en.webp)
 
@@ -10,6 +18,8 @@ Many networks let through only TCP 443. A node can run several TCP services on i
 ![One TCP 443, several services](../diagrams/shared-443.svg)
 
 A node with one service on a port works as before: the agent starts the extra listener only when two or more services stand on the same TCP port.
+
+*Shared port*
 
 ## Who can share the port
 
@@ -31,6 +41,8 @@ The rules the panel checks when you save:
 - **Only VLESS, TrustTunnel and MTProto take part.** A relay's entry and a bridge are not services of the port: the panel treats their ports as before.
 - **The agent must list `tcp-share/1`.** What an old agent does is described under "What happens on the node" below.
 
+*Shared port*
+
 ## What a visitor sees
 
 | What the visitor sends | Who answers |
@@ -44,6 +56,8 @@ The rules the panel checks when you save:
 The services see the visitor's real address, not `127.0.0.1`: the connection is passed on inside the agent, with no proxy protocol.
 
 For your own services, with names of your own, the port looks like an ordinary host with several sites. A service that shows another site makes two faces: a visitor with its name sees that site, one without a name sees the default service's site, and someone who tries many names can tell the two apart. The panel warns about it (`share_two_faces`).
+
+*Shared port*
 
 ## Names, DNS records and certificates
 
@@ -61,6 +75,8 @@ The panel does not look the record up and does not wait for it: you add it, and 
 
 Every new name costs a certificate. Let's Encrypt limits new certificates per registered domain (about 50 a week) and lists every one of them in public certificate logs, so keep the names neutral and few.
 
+*Shared port*
+
 ## Put a service beside another
 
 ### In the admin
@@ -75,6 +91,8 @@ The warnings you may see before the click: `tcp_port_shared` (the port is shared
 ### With MCP
 
 `profile_create` and `profile_deploy` take `sni_overrides`, a map of node id to the name the new server gets on that node, next to `port_overrides`. Only selected nodes may be named, and the name must be a host name with a dot, not an IP address. The plan shows the port, the `sni` and the warnings, the same check as the dialog's; a refusal comes as `sni_taken: name=de1.example.com&node=de1&port=443&profile=Main&share=1&suggest=cdn.de1.example.com`, with `suggest` when the node has a domain. The plan does not name the DNS record and does not check it: tell the owner which record to add. The apply needs the owner's approval, as every profile change. MCP has no tool that sets the port or the **Domain (SNI)** of one server that already stands on a node; do it in the admin. See [MCP](../reference/mcp.md).
+
+*Shared port*
 
 ## The card of the shared port
 
@@ -93,6 +111,8 @@ Refused, service down and dropped turn yellow when above zero. Under the counter
 
 A flood of unfinished handshakes is also an event, `front_overloaded`, at most once an hour per node. The services of the port keep running; the agent drops the oldest unfinished connections.
 
+*Shared port*
+
 ## What happens on the node
 
 - **Restarts.** A port becomes shared, or stops being shared, by restarting the services that stood on it alone: their open connections reconnect. When a service joins a port that already has two or more, only the new one starts. When a service leaves and one remains, that one restarts. A restart of the agent restarts every service, shared or not. Visitors of a service that restarts wait up to 5 seconds, then go to the default service.
@@ -101,6 +121,8 @@ A flood of unfinished handshakes is also an event, `front_overloaded`, at most o
 - **Two names collide later.** For example you changed the node's address, and a name built from it now equals another service's. One keeps the name; the other does not start and says `sni_shadowed`. Give it a name of its own.
 - **A service that fails.** Its name is sent to the default service until it runs again, and the others are not touched.
 
+*Shared port*
+
 ## Limits
 
 - Names match exactly. There are no wildcards, and one name cannot lead to two services: a chain such as REALITY, then MTProto, then a site is not built.
@@ -108,3 +130,9 @@ A flood of unfinished handshakes is also an event, `front_overloaded`, at most o
 - A node known only by an IP address cannot share the port: a name of its own needs a domain.
 - UDP is not shared. Hysteria2 and AmneziaWG keep their UDP ports; TrustTunnel's HTTP/3 needs its own UDP port.
 - The counters start from zero when the agent restarts.
+
+Where to go next:
+
+- [VLESS and Hysteria2 on one node](vless-and-hysteria2.md): how TCP and UDP are shared
+- [TrustTunnel](trusttunnel.md): a VPN inside ordinary HTTPS
+- [MTProto](mtproto.md): a Telegram proxy with Fake TLS

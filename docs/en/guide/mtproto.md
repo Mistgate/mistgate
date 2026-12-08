@@ -1,13 +1,23 @@
 ---
 title: MTProto (Telegram proxy)
 description: "The MTProto profile: a proxy for the Telegram app only, behind Fake TLS. When it helps and where it does not, the two choices of the name in the handshake, adding a profile, giving a person the link, re-issuing and revoking the key, relays, what the health check proves, and what is not built yet."
+meta:
+  Status: "experimental"
+  Default port: "TCP 443"
+  Node agent: "v0.1.69 or newer"
 ---
+
+- **Telegram only.** A person taps a link and Telegram adds the proxy to its settings. No other app uses it; it is not a VPN.
+- **Fake TLS.** The connection starts like an ordinary TLS 1.3 handshake with a site, and the node answers everyone who is not a client with a real site.
+- **One key per person.** The same on every MTProto profile and every node they may use, and it takes no place in the device limit.
 
 MTProto is Telegram's own proxy protocol. A Mistgate MTProto profile makes every node it runs on a proxy server for the **Telegram app and nothing else**: the person taps a link, Telegram adds the proxy to its settings, and Telegram's traffic goes through the node. It is not a VPN: other apps do not use it, and no VPN app reads it. This page lists the settings of an MTProto profile and how a person gets the link; how a profile is made and put on nodes is on [Profiles](profiles.md).
 
 ![The Telegram proxy: a new MTProto profile, its form and a person's Telegram links](../../images/video/telegram-poster-en.webp)
 
 > **Note:** MTProto is **experimental**. It is the first version of the protocol in Mistgate and has not been proven in the field yet; the panel marks it as experimental where you pick the protocol. Settings and behaviour may still change.
+
+*Honest about the limits*
 
 ## When it helps, and its limits
 
@@ -20,6 +30,8 @@ What it cannot do:
 - **A careful prober can still tell the fake from a real site.** The node's answer to a Fake TLS hello is built to look like a TLS 1.3 server, but a scan that compares it with the real flight of a real site can see the difference. This is why strangers are sent to a real site, and why no setting makes the proxy invisible.
 - **Telegram only.** A tap on a link changes only Telegram's proxy setting. No other app goes through it.
 - **No middle proxy.** The node connects straight to Telegram's data centres. Telegram's promoted channel (the sponsor tag) is not available; see [What is not built yet](#what-is-not-built-yet).
+
+*Fake TLS*
 
 ## The name in the handshake
 
@@ -40,6 +52,8 @@ How to choose:
 - With **Another site** on TCP 443, keep port 80 of the node reachable, or its certificate cannot renew. The profile editor warns about this, and about the IP mismatch.
 - A site you name must be a plain host name (`www.example.org`): no IP address, no port, no path.
 
+*Reference*
+
 ## Settings
 
 The editor shows the settings under **Basics**. Critical settings change the links people already have, so people must add the new link again; the editor asks before it saves them (see [Profiles](profiles.md)).
@@ -56,6 +70,8 @@ MTProto is a TCP profile. On a TCP port that another TCP profile of the node alr
 
 The node's clock matters here. The handshake carries the client's time, and the node accepts it within about five minutes of its own clock. A node whose clock is off refuses every client; the doctor's **Clock** check warns about it (see [Health](../operations/health.md)).
 
+*Four steps*
+
 ## Add a profile
 
 1. Open **Profiles** and press **New profile**. The first step is the choice of a protocol: pick the **MTProto** card. The second step is the form.
@@ -67,6 +83,8 @@ If a node has only an IP address and the profile uses **This node's name**, the 
 
 A node runs MTProto with the node agent v0.1.69 or newer. The panel does not send the profile to an older agent: there the server shows as not started because the node's agent is too old, and everything else on the node keeps updating. Update the agent on the **Updates** page.
 
+*A switch*
+
 ## Give Telegram to a person
 
 Telegram is a switch on the person, next to the subscription link and AmneziaVPN keys, in the user form and on the user card. It is off by default.
@@ -76,6 +94,8 @@ Telegram is a switch on the person, next to the subscription link and AmneziaVPN
 - The key is listed among the person's devices as **Telegram proxy**, but it takes no place in the device limit, so it never fails for want of room. Turning the switch off, or deleting the person, revokes it.
 - A person gets links only while they are active, and the group has an MTProto profile on a node they may use. A disabled, expired or over-quota person loses the proxy with the rest of their access.
 - **No link goes into a subscription.** VPN apps would show a `tg://` line as a broken server, and the Telegram app reads no subscription. The link comes only from the person's page or from the admin.
+
+*Two places*
 
 ## Where the person finds the link
 
@@ -90,6 +110,8 @@ tg://proxy?server=de1.example.com&port=443&secret=ee<key><name>
 
 The link is the key: anyone who has it can use the proxy. Treat it like a password. Telegram asks the person to confirm before it uses the proxy.
 
+*If a link leaked*
+
 ## Re-issue and revoke
 
 - **Re-issue** gives the person a new key. Every link made before stops working at once, on all nodes, and open connections on the old key are closed. The new links appear in the block; the person adds them in Telegram. Use it when a link leaked.
@@ -98,12 +120,16 @@ The link is the key: anyone who has it can use the proxy. Treat it like a passwo
 
 One key holds up to 64 connections at once. Telegram opens about 10 to 15 per account at the busiest, so a leaked key cannot carry more than a handful of people. A connection with no data for 10 minutes is closed.
 
+*Extra links*
+
 ## Relays and IPv6 twins
 
 A person's Telegram links follow the same rules as other servers (see [Subscriptions](subscriptions/apps.md#extra-servers-over-ipv6-and-through-a-relay)), with the same labels:
 
 - if the node has an [IPv6 entry](nodes/entries.md#ipv6-entry), there is a second link at its IPv6 address, marked **IPv6**;
 - for each working [relay](relays.md) of the node there is another link through the entry node, marked **via RU** (the entry's country). The relay passes the connection on unchanged, so the key and the name in the handshake stay those of the exit.
+
+*Three steps*
 
 ## What the health check proves
 
@@ -115,9 +141,17 @@ The panel checks every MTProto profile as Telegram would use it, with a hidden k
 
 A green cell therefore proves that the node accepts a client, can reach Telegram, and that Telegram answers through it. It does not prove that a network inside a country that blocks MTProto lets the traffic through. When it fails, the cell says at which step.
 
+*Planned*
+
 ## What is not built yet
 
 - **A middle proxy and the promoted channel.** The node talks to Telegram's data centres directly. Telegram's own proxy configuration, and with it the sponsor tag that proxies can show, are not supported.
 - **Speed limits per person and per device.** The limits on the user card apply to Hysteria2 and VLESS, not to the Telegram proxy.
 - **People with Telegram only.** Telegram goes together with Happ or AmneziaVPN; a person cannot have the proxy and nothing else.
 - **Shaping the fake answer after the real site.** The node does not yet measure the real handshake of the site and copy its shape.
+
+Where to go next:
+
+- [One 443 for everyone](shared-port.md): MTProto beside VLESS and TrustTunnel on one port
+- [Profiles](profiles.md): how a profile is made and put on nodes
+- [User page](user-page.md): the Telegram proxy block a person sees

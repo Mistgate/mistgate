@@ -1,11 +1,21 @@
 ---
 title: Notifications to people
 description: "What the panel tells the people who use it in a Telegram bot of its own: linking a chat, the kinds of notice and their modes (off, ask, auto), drafts the owner approves, incidents when access is down, and the settings."
+meta:
+  Since: "v0.2.2"
+  By default: "off"
+  Modes: "off, ask, auto"
 ---
+
+- **Off until set up.** The panel writes to nobody until the owner sets a bot up and a person connects their own chat.
+- **The bot only talks.** It never sends a link or a key and never asks for anything, and its words are neutral.
+- **Apart from the alerts for admins.** The alerts for admins are another bot.
 
 The panel can write to the people who use it, in a Telegram bot of its own: the term is ending, the traffic is running out, the owner changed their access, the servers do not work. It is **off until the owner sets a bot up and a person connects their own chat**. The bot only talks: it never sends a link or a key and never asks for anything, and its words are neutral ("access", "device", "service"). The alerts for admins are another bot, see [Telegram alerts](../operations/telegram-alerts.md).
 
 **Where it is.** Since v0.2.2. In the admin it is three places: **Settings → People notifications** (the bot, the kinds, incidents, drafts, the pause between broadcasts), the person's **Notifications** tab (their chats and a link to connect one, their app devices, the history of what they were told, what is switched off for them) and **Users → Broadcast**. The person connects a chat on [their page](user-page.md#notifications-in-telegram). The same is in the Connect API (`UserNotifyService`, see [API](../reference/api.md)) and in the [MCP](../reference/mcp.md) tools `user_notify_settings_get`, `user_notify_settings_set` and `user_broadcast`.
+
+*Notifications*
 
 ## The bot and the chats
 
@@ -16,6 +26,8 @@ The panel can write to the people who use it, in a Telegram bot of its own: the 
 - **Language.** A message is in the language of the chat in Telegram (Russian, English, Simplified Chinese, Turkish or Persian), else in the panel's default language, else in English.
 
 A person's chat ties them to a Telegram account: read the privacy note on [the user page](user-page.md#notifications-in-telegram) before you offer it.
+
+*Notifications*
 
 ## What people are told
 
@@ -46,6 +58,8 @@ Rules that hold for all of them:
 - **Per-person switch-off.** The owner can switch kinds off for one person alone (`person` with the list `off` in `user_notify_settings_set`; `off_for_person` in `user_notify_settings_get`). They then get nothing of that kind, including an incident.
 - **Delivery.** At most 20 messages a second from the bot and one a second to a chat. A failed send is retried after 1, 2, 4, 8, 16, 32 and 64 minutes and the notice is dropped when the eighth attempt fails; when Telegram says "too many requests" the panel waits as long as it asks and spends no attempt; a chat that blocked the bot is forgotten. The journal (`user_notify_log`, kept 30 days unless `journal_days` says otherwise) shows what was decided and how it ended, never the text, a chat or an account. A crash can send a message twice, never lose one. On the Cloudflare edition all of this runs from the admin Worker's minute schedule, so the first send, and any retry, waits for the next minute.
 
+*Notifications*
+
 ## Drafts for the owner
 
 A kind in mode `ask` makes a **draft**. The owner gets a **card** in the admin bot (the [Telegram alerts](../operations/telegram-alerts.md#link-your-chat-every-admin) chat of an admin with the owner role): the kind, how many people it is about, the text as one of them would read it, and the time it ends. It names nobody. Rows made together are one card: 40 people whose term ends are one card. The card has three buttons:
@@ -57,6 +71,8 @@ A kind in mode `ask` makes a **draft**. The owner gets a **card** in the admin b
 A press is believed only from the private chat of a linked owner, on the card sent to them; a second press changes nothing. Each press and each end is in the audit log (`user_draft_send`, `user_draft_dismiss`, `user_draft_expire`, `user_draft_auto_send`).
 
 **The deadline.** A draft waits `ttl_min` minutes (30 by default, 1 to 1440). After that it **burns**: it is not sent, and the card says "Expired, not sent". With `auto_send` on, it **goes out by itself** instead, with your text if you gave one. With no owner chat linked there is nobody to show the card to, and the draft waits out the deadline the same way. On the Cloudflare edition a press is heard within a minute.
+
+*Notifications*
 
 ## Incidents
 
@@ -88,11 +104,15 @@ The others, the **informed**, get a short **soft message** instead, always witho
 
 In mode `ask` it is one card for everybody opened in one pass: **Affected** (the people hit) and **Informed** (the soft ones), the text for the first and the soft text under "To the others". A draft of the informed only cannot be edited.
 
+*Notifications*
+
 ## The owner's broadcast
 
 The owner can write to the people who use the panel: to all of them, to the people of some groups, or to chosen people. The text is 1 to 1000 characters, goes word for word as its own message, and holds no link when it goes to Telegram (the bot never sends one). A person gets it by each channel they have: a Telegram chat that is not muted, and a device with the notifications of the app on; a person with neither gets nothing, and the count says how many they are. Disabled people and the admins are not in it.
 
 Before sending, the panel counts who it reaches (`CheckUserBroadcast`); the broadcast is written in one go (`SendUserBroadcast`) and `GetUserBroadcast` shows how it fares: waiting, sent, blocked, dropped. The panel keeps a pause between two broadcasts (10 minutes unless the setting says otherwise): a second one inside it is refused with `too_soon`. In the Telegram admin bot a draft decided in one chat is edited in the others to «Decided in another chat», without buttons. Through MCP it is the tool `user_broadcast`: the plan shows the text and the count, and only the owner's approval of that plan sends it ([MCP](../reference/mcp.md)).
+
+*Notifications*
 
 ## Settings
 
@@ -111,3 +131,9 @@ The kinds (mode, sound, channels and the parameters `days`, `percent`, `device_n
 | `journal_days` | 30 | 7 to 365 | Days the journal keeps what is finished; once an hour, finished notices, old notices of the app only, closed incidents and decided drafts older than that are removed, never an unfinished Telegram delivery, an open incident or an open draft |
 | `per_day` | 1 | 1 to 24 | Notices a day to one person of the kinds `device_limit` and `torrent` (a setting of those kinds, not of `journal`) |
 | `broadcast_gap_min` | 10 | 0 to 1440 | Least minutes between two broadcasts of the owner (`broadcast`) |
+
+Where to go next:
+
+- [User page](user-page.md): where a person connects a chat
+- [Telegram alerts](../operations/telegram-alerts.md): the bot for admins
+- [API](../reference/api.md): `UserNotifyService`

@@ -3,24 +3,28 @@ title: Status and roadmap
 description: What Mistgate releases already do, what is being tested now, what comes next and what 1.0 needs, and the known limits of the current release.
 meta:
   Stage: beta
-  Current release: v0.2.1
+  Current release: v0.2.2
   Before 1.0: the API and the node protocol may change
 ---
 
-Mistgate is in **beta**; the current release is `v0.2.1`. It runs in production, but the API, the stored settings and the node protocol may still change before 1.0. The rest of these docs describe only what the code does today; the plans are on this page. The plans have no dates: "Next" and "Later" give the order, not a schedule.
+Mistgate is in **beta**; the current release is `v0.2.2`. It runs in production, but the API, the stored settings and the node protocol may still change before 1.0. The rest of these docs describe only what the code does today; the plans are on this page. The plans have no dates: "Next" and "Later" give the order, not a schedule.
 
 ```roadmap
 - status: released
   title: Released
-  meta: v0.1.0 – v0.2.1
+  meta: v0.1.0 – v0.2.2
   lead: Everything below is in a release and in the docs. First what the current release brought, then the rest by admin section.
   cards:
     - title: New in the current release
       icon: tag
-      release: v0.2.1
+      release: v0.2.2
       tag: 0.2.x
       current: true
       points:
+        - "**New in v0.2.2: notifications to people.** The panel writes to people through its own Telegram bot and in the Mistgate app: the term or the traffic running out, a new link, a removed device; one message when every server of a person is down, and broadcasts from **Users → Broadcast**. See [Notifications](../guide/notifications.md)."
+        - "**A panel at home behind NAT.** One node can be the subscription host: it serves the subscription address and the agents' link on a subdomain. See [Subscription host](../guide/subscription-host.md)."
+        - "**Relays over IPv6 and your order of servers.** The leg between a relay's entry and its exit can go over IPv6, and an Auto relay moves between IPv4 and IPv6 by itself; **Order** on **Nodes** and **Profiles → Edit order** set the order in every subscription format. See [Relays](../guide/relays.md)."
+        - "**Updating from v0.2.1.** Remove `--admin-listen` and `MISTGATE_ADMIN_LISTEN` from the panel service before you update; the three built-in Russian DNS presets start blocking the Max messenger; an IPv6 relay leg, the subscription host and the DNS tunnel need the new agent."
         - "**The whole interface redrawn.** Every screen, the windows, the phone layout and the person's own page; in **Users → People**, **QR and send** opens one window with the link, the QR code and the page password. See [Client apps](../guide/client-apps.md)."
         - "**Decoy sites: a library and sites from a template.** A library of sites with drafts and versions, put on nodes or on the panel's address; **From a template** builds a site of one of ten kinds for one of seventeen countries, in that country's language; with your own free Pexels or Pixabay key it gets real photographs, served from the node. See [A site from a template](../guide/decoy-site.md#a-site-from-a-template)."
         - "**One TCP 443 for several services.** VLESS (REALITY and TLS), TrustTunnel and MTProto can share one TCP port of a node, told apart by the name the client asks for; when a port is taken, the profile window offers **Put beside on 443**, with a name and the DNS record to add. See [One 443 for everyone](../guide/shared-port.md)."

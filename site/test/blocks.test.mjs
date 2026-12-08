@@ -27,6 +27,7 @@ function html(src, key = "guide/a") {
 const DRESSED = new Set([
   "guide/nodes", "guide/nodes/list", "guide/nodes/page", "guide/nodes/entries", "guide/nodes/server", "guide/nodes/agent",
   "guide/subscriptions", "guide/subscriptions/link", "guide/subscriptions/apps", "guide/subscriptions/templates",
+  "guide/mtproto", "guide/warp", "guide/relays", "guide/dns", "guide/torrent-protection", "guide/decoy-site", "guide/shared-port", "guide/notifications",
   "operations/health",
   "operations/health/checks",
   "operations/health/doctor",
@@ -39,6 +40,9 @@ const DRESSED = new Set([
   "operations/updates/os",
   "reference/mcp", "reference/mcp/read", "reference/mcp/write", "reference/mcp/plan", "reference/cli", "reference/cli/panel", "reference/cli/node",
   "reference/benchmarks", "reference/benchmarks/results", "reference/benchmarks/method",
+  "guide/hysteria2", "guide/vless", "guide/vless-and-hysteria2", "guide/trusttunnel", "guide/client-apps", "guide/assistant", "guide/subscription-host",
+  "operations/backups", "operations/security", "operations/telegram-alerts", "operations/panel-watcher", "operations/probes", "operations/releases",
+  "reference/configuration", "reference/api", "reference/architecture", "reference/comparison",
 ]);
 
 test("no page of docs/en trips a kicker, key points or cards by accident; every H4 is a spoiler", () => {

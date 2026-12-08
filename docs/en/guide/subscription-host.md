@@ -1,13 +1,23 @@
 ---
 title: Panel at home behind NAT (subscription host)
 description: "Run the panel without a public address: one node serves the subscription address and the agents' link on a subdomain, over a bridge the panel opens to it."
+meta:
+  Edition: "VPS only"
+  Host port: "443"
+  Agents: "sub-host-control/1"
 ---
+
+- **The panel opens the connection.** It calls the host's own site on port 443 like a browser, so nothing from outside has to reach your home network.
+- **TLS ends in the panel.** The node only passes the encrypted bytes along; it stores no subscription, token or key.
+- **The admin does not go through the host.** It stays on the panel's own address or a local listener.
 
 A panel needs a public address for two things: people fetch their subscriptions from it, and every agent dials it for its link. A panel at home, behind the router's NAT or the provider's CGNAT, has no such address. The **subscription host** solves this: one of your nodes serves a subdomain, for example `sub.example.com`, and hands its connections to the panel.
 
 The panel opens the connection itself: it calls the host's own site on port 443 like a browser and keeps a few HTTP/2 connections open, so nothing has to reach your home network. TLS of the subdomain ends in the panel, which holds its certificate and key. The node only passes the encrypted bytes along; it stores no subscription, token or key. The admin page never goes through the host: it stays on the panel's own address or a local listener. The design is in `design/adr/0018-panel-behind-nat.md`.
 
 This is the VPS edition only. The Cloudflare edition already has a public address and does not show the card.
+
+*Subscription host*
 
 ## Requirements
 
@@ -19,6 +29,8 @@ This is the VPS edition only. The Cloudflare edition already has a public addres
 - **Every agent supports authenticated control through the host.** Update nodes without `sub-host-control/1` before enabling the host ([Updates](../operations/updates.md)). Existing mTLS nodes keep mTLS.
 - **DNS records.** An A record for the subdomain pointing at the node's address, an AAAA record if the node has IPv6, and the same for the site name if you give one. The panel checks them before it enables the host; **Check records** shows what they resolve to.
 - The host node must be online and not retired.
+
+*Subscription host*
 
 ## A fresh panel at home
 
@@ -36,6 +48,8 @@ This is the VPS edition only. The Cloudflare edition already has a public addres
 
 4. Once the node is connected, open **Settings → Domains** from the last step of the wizard. Add the [CAA record](#caa-record) using the displayed value and wait until the host is ready before creating subscription links.
 
+*Subscription host*
+
 ## Enabling on an existing panel
 
 Open **Settings → Domains → Subscription host → Set up subscription host**:
@@ -43,6 +57,8 @@ Open **Settings → Domains → Subscription host → Set up subscription host**
 1. Choose the **Node** and enter the **Subdomain**, and the **Site name** if no profile on the node's 443 serves its own site. When the node's address is a host name, it is filled in as the site name; change it if you like.
 2. **Check records** shows the addresses the names resolve to now and the addresses expected.
 3. **Enable**. If a record does not point at the node, the panel refuses and offers **Enable anyway**. Use it only when you know the record is right, for example behind a DNS proxy.
+
+*Subscription host*
 
 ## Ready
 
@@ -61,6 +77,8 @@ While the host is on, the card shows the domain, the site name, the node, the br
 
 What a visitor sees: a connection the panel cannot take goes to the node's own site. The host admits up to 400 connections and reserves capacity for agents based on fleet size (up to 256). Public connections cannot use that reserve, even from a node's address. At about three quarters of public capacity, the limits are 16 per address (IPv6 by /64) and 64 per network (IPv4 /24 or IPv6 /48). A public connection above a limit waits up to two seconds.
 
+*Subscription host*
+
 ## CAA record
 
 The subdomain points at the host, so whoever takes over the node could get a certificate of their own for it and read the subscriptions it carries. Only a CAA record that names this panel's certificate account stops that. The card shows the record once the panel has its account (it gets one when it first asks for the subdomain's certificate); publish it in your DNS. The line below it says whether the panel found a matching record, is waiting for its certificate account, or couldn't check DNS. The host is not ready until the record is published.
@@ -71,6 +89,8 @@ If your DNS provider cannot publish CAA records, **Proceed without CAA** lets th
 
 The record names the panel's certificate account. A panel restored or moved without its `acme` directory gets a new account: Let's Encrypt then refuses to renew the subdomain's certificate until you replace the record with the one the card shows.
 
+*Subscription host*
+
 ## Profiles on the host
 
 While a node is the host, the panel refuses a change to its profiles that would leave it unfit (`sub_host_inbound_unfit`): a REALITY profile on 443 that borrows another site, a Hysteria2 site on 443, a profile that takes the subdomain, or switching off or deleting the only site on 443 when there is no site name. Keep the port for the node's own site, or move the host first.
@@ -78,6 +98,8 @@ While a node is the host, the panel refuses a change to its profiles that would 
 TCP 443 also cannot be used by a relay on the host, including a standalone reverse relay bridge. Move the relay or use another node as the host.
 
 If you configured a **Site name**, the agent keeps its own site available for the bridge even when a profile on 443 fails to start. A working profile using that same name still receives matching connections.
+
+*Subscription host*
 
 ## Moving to another node
 
@@ -97,6 +119,8 @@ If the previous host is permanently lost, confirm **Finish without the previous 
 
 Cancelling withdraws the new host's role. If SSH cleanup fails, open **Continue move** to retry. If you can't restore SSH access, choose **Cancel without SSH** and confirm. Recovery settings can remain on the new node until its agent reconnects. Neither option restores the previous bridge or undoes DNS changes.
 
+*Subscription host*
+
 ## Turning it off
 
 A host that never became ready turns off at once: nothing moved to it, so the panel keeps its address.
@@ -104,6 +128,8 @@ A host that never became ready turns off at once: nothing moved to it, so the pa
 1. Open **Turn off**. Under **Address the panel goes back to**, enter `https://host[:port]`. Leave it empty only if the panel will have no public address: the panel asks first, since it then hands out no subscription links and nodes cannot reach it.
 2. Press **Turn off**. The panel goes back to that address. On reconnect, link agents try the new address and mTLS agents try their original endpoint first.
 3. The wizard lists the nodes **Not yet on the new address**, including offline nodes and the subscription host itself. Once the list is empty, press **Finish**. Forcing completion can disconnect nodes that have not returned (see [Offline nodes](#offline-nodes)). **Cancel turning off** keeps the host on. If you close the wizard instead, reopen it with **Continue turning off**.
+
+*Subscription host*
 
 ## Moving a public panel home
 
@@ -121,6 +147,8 @@ A host that never became ready turns off at once: nothing moved to it, so the pa
 
 Passkeys are bound to the admin's address, so they stop working at the new address. Sign in with your password and authenticator code, then add your passkeys again ([Security](../operations/security.md)).
 
+*Subscription host*
+
 ## Offline nodes
 
 A node that was offline while the address changed did not receive the new link address. On that node, run:
@@ -132,13 +160,19 @@ systemctl restart mistgate-node
 
 The agent tries the new address and its current one in turn, and keeps the new one once a session over it succeeds ([CLI](../reference/cli/node.md#mistgate-node-set-panel)).
 
+*Subscription host*
+
 ## Agents that reach the panel only by the link
 
 Link-only agents still use the signed WebSocket link. An agent with `link-fetch/1` downloads update files and the network table with its link session token.
 
+*Subscription host*
+
 ## MCP
 
 An Admin-profile token reads the state with `subscription_host_get`. It changes the host through `subscription_host_set`, `subscription_host_move` (`start`, `finish`, `cancel`) and `subscription_host_disable`. Every change is a plan that the owner approves with a fresh sign-in, and no tool shows the bridge path or the link prefix. `node_install` takes `subscription_host_domain`, `site_name` and `skip_dns_check` for a first host. See [MCP](../reference/mcp.md).
+
+*Subscription host*
 
 ## Known limits
 
@@ -146,3 +180,9 @@ An Admin-profile token reads the state with `subscription_host_get`. It changes 
 - The bridge keeps separate long-lived connections for public traffic and agent control. A visitor of the subdomain during an outage sees the node's certificate for another name.
 - The panel's certificate for the subdomain is renewed through the host: a host that stays down long enough lets it expire.
 - A Hysteria2 site cannot share TCP 443 with the host yet.
+
+Where to go next:
+
+- [Install the panel](../getting-started/install-panel.md): setup and its flags
+- [Install a node over SSH](../getting-started/ssh-install.md): the server step with the subscription host
+- [Updates](../operations/updates.md): update the nodes before you enable the host

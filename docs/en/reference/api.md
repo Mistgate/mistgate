@@ -1,9 +1,19 @@
 ---
 title: Admin API
 description: The Connect-RPC API behind the admin, how to call it with curl or a generated client, API tokens and their profiles, and what a token may and may not do.
+meta:
+  Protocol: "Connect-RPC"
+  Access: "API token"
+  Checks: "roles, validation, audit"
 ---
 
+- **The same API.** Scripts use the same API as the admin, with the same role checks, validation and audit log.
+- **A token instead of a cookie.** A script sends an API token instead of the session cookie.
+- **Agents through MCP.** AI agents use the same tokens through the MCP server.
+
 The admin UI talks to the panel through a Connect-RPC API. Scripts use the same API, with the same role checks, validation and audit log, by sending an API token instead of a session cookie. AI agents use the same tokens through the [MCP server](mcp.md).
+
+*Address*
 
 ## Where the API lives
 
@@ -17,6 +27,8 @@ https://panel.example.com/<prefix>/api/mistgate.admin.v1.UserService/ListUsers
 The admin URL is the one `mistgate setup` printed (Settings → Domains shows it to the owner): with a secret prefix, a secret host or a separate listener. The API is only reachable there; on the public side the same path gets the decoy site.
 
 The handlers are connect-go handlers, so the Connect protocol (JSON or binary protobuf), gRPC and gRPC-Web all work. The examples here use Connect with JSON.
+
+*Contents*
 
 ## Services
 
@@ -55,6 +67,8 @@ The comments in the proto files are the reference for every field. Conventions (
 - Updates use optional fields: a field that is absent stays unchanged.
 - Errors are Connect codes with short messages: `not_found`, `already_exists`, `invalid_argument`, `failed_precondition`, `aborted` (somebody changed it first), `permission_denied`, `unauthenticated`, `resource_exhausted`.
 
+*Access*
+
 ## API tokens
 
 The owner creates tokens in **AI → MCP and tokens → New token** (a fresh step-up is needed):
@@ -85,6 +99,8 @@ A request with a Bearer header is judged by the token alone; a cookie is never l
 | 401 | `unauthenticated` | `not signed in` (missing, malformed or unknown token), `token revoked`, `token expired` |
 | 403 | `permission_denied` | `this call is not available to API tokens`, `this token's profile cannot do this`, `this needs the owner's approval; it is not available over the API`, `this is used only while the MCP server makes a plan; it is not available over the API` |
 | 429 | `resource_exhausted` | `too many requests for this token, slow down`, with `Retry-After` |
+
+*Examples*
 
 ## Calling the API
 
@@ -169,6 +185,8 @@ func main() {
 
 For another language, generate a client from `proto/` with `buf generate` and the Connect or gRPC plugin of that language.
 
+*Example*
+
 ## The Telegram proxy
 
 The [MTProto](../guide/mtproto.md) profiles and a person's Telegram key use these parts of `ProfileService` and `UserService`:
@@ -181,6 +199,8 @@ The [MTProto](../guide/mtproto.md) profiles and a person's Telegram key use thes
 
 All four calls are for the owner and helpers, and closed to API tokens, like the other calls that return a credential.
 
+*Example*
+
 ## A person in several groups
 
 A person has one main group (`User.group_id`, with `group_name` and `group_color`) and any number of extra groups: `User.extra_group_ids`, with `extra_group_names` and `extra_group_colors` in step with them (ordered by name). The main group alone decides the DNS preset, the Mihomo template, the response headers and the colour; an extra group only adds access, by the rule of [A person in several groups](../guide/users-and-groups.md#a-person-in-several-groups).
@@ -192,6 +212,8 @@ A person has one main group (`User.group_id`, with `group_name` and `group_color
 - `SetUsersNodes` chooses nodes for 1 to 500 people in one call and one transaction: exactly one of `all` (the people use all nodes), `add_node_ids` (put the nodes into the own list of everyone who does not use all nodes) or `remove_node_ids` (take them out). Add and remove leave people who use all nodes alone, and nobody is written who already has what was asked; both come back in `skipped` with the reason (`all_nodes`, `unchanged`, and for a removal `last_node`: it would leave the person with no node). An unknown node or person is `NOT_FOUND`; a retired node cannot be added (`FAILED_PRECONDITION` `node_retired`). Only the people really changed count against a token's [limit](#limits); the audit row is `users_nodes_set`. Switching `all` on, here or in `UpdateUser`, keeps the person's own node list, so switching it off again brings the list back. A person gets a node when a group of theirs gives it and (they use all nodes or the node is in their list); `Node.sharing.people_receiving` and `SetNodeSharingResponse.people_receiving` count only those people, and `people_held_by_list` the people of the receiving groups whose own list lacks the node.
 - Old clients keep working: a client that only knows `group_id` changes the main group, as before. A script that walks `ListUsers(group_id=X)` and sets `group_id=Y` on everybody now moves the extra members as well and makes Y their main group: filter on `User.group_id` in such a script.
 
+*Example*
+
 ## TrustTunnel
 
 The [TrustTunnel](../guide/trusttunnel.md) profiles and a person's key use `ProfileService`, `UserService` and a service of their own, `mistgate.trusttunnel.v1.TrustTunnelService`:
@@ -202,6 +224,8 @@ The [TrustTunnel](../guide/trusttunnel.md) profiles and a person's key use `Prof
 - `IssueTrustTunnelKey` makes the key when the person has none (the switch must be on and the person active; the key takes a place in the device limit, and at the limit the call fails with `device_limit`), and `RevokeTrustTunnelKey` revokes it and leaves the switch on. Each answers as `GetTrustTunnelLinks` does.
 
 A `tt://` link carries the person's secret, so all three calls are the admin's write level and closed to API tokens and MCP, like the other calls that return a credential. In the Cloudflare edition they answer `unavailable_in_edition`.
+
+*Rights*
 
 ## Token profiles
 
@@ -237,11 +261,15 @@ A profile acts as an admin role: **Read only** as read-only, **Operator** as hel
 
 Closed to every token: deleting users, the subscription link, the Telegram proxy and TrustTunnel keys and links, devices and their keys, unblocking a device (`UserService.UnblockDevice`; a token can block one with `RevokeDevice` and `block`, but only an admin lifts the block), node enrollment, settings, restarts, logs and retirement, preparing the AmneziaWG kernel module, taking a profile off several nodes at once with or without deleting it (`ProfileService.RemoveProfileFromNodes`), the admin's own SSH install steps (checking a server, retrying a job, revealing or forgetting saved access), creating groups, DNS presets and subscription settings (except the user page's app list through an approved plan), WARP, backups, panel updates and bundle rescans, brand settings, tokens, approvals, the admins' own account (passkeys, password, sessions, step-up) and the captcha settings.
 
+*Approval*
+
 ## Changes that need the owner
 
 A token never passes step-up. Procedures that need a step-up, or that change what runs on the nodes, are never callable with a token directly; over the plain API they answer 403 "this needs the owner's approval; it is not available over the API".
 
 They are reachable only through the [MCP server](mcp.md) with an Admin token (the user page's app list from the Operator profile up): the agent plans the change, the owner reads the plan in **AI → Waiting for you** and approves it (with a step-up of their own), and only then does the agent's apply carry out the approved plan. The approval is checked in the database on every call, and the grant allows only the procedures listed on that plan. A plan expires 10 minutes after it was made.
+
+*Limits*
 
 ## Limits
 
@@ -251,9 +279,13 @@ They are reachable only through the [MCP server](mcp.md) with an Admin token (th
 - **Request size**: 64 KiB to 1 MiB depending on the service.
 - **Lifetime**: every token expires (at most 365 days).
 
+*Traces*
+
 ## Audit
 
 Every token call writes a row to the audit log: "called <procedure>", the HTTP status, the client address, and the actor "API token <name>" (or "MCP token <name>" through MCP). Successful reads are written at most once a minute per procedure; changes and refusals every time. The rows of the procedure itself (for example "created the user …") are written as for an admin.
+
+*Secrets*
 
 ## What responses never contain
 
@@ -263,3 +295,9 @@ Every token call writes a row to the audit log: "called <procedure>", the HTTP s
 - A device's ID (HWID) is never stored or returned: `Device.fingerprint` is the first six characters of its hash, enough to tell two identical phones apart.
 - Token secrets are never returned after creation, not even to the owner.
 - Audit parameters never contain secrets.
+
+Where to go next:
+
+- [MCP](mcp.md): The same tokens for AI agents.
+- [Security](../operations/security.md): Roles and the audit log.
+- [CLI](cli.md): Panel commands.

@@ -1,15 +1,27 @@
 ---
 title: Your own decoy site
 description: Why to replace the built-in decoy page with a small site of your own, what a good one looks like, how to install it with --decoy-dir, and a ready prompt that has an AI agent invent a unique site.
+meta:
+  Built-in page: "\"Coming soon\""
+  Panel flag: "--decoy-dir"
+  Site: "from a template or your own"
 ---
+
+- **Who sees the decoy.** The public address of the panel shows it to everyone who is not the admin, a subscription client or a node agent.
+- **Why change it.** The built-in page is the same in every installation, so a prober can tell that the address belongs to a Mistgate panel.
+- **How to install it.** A site of your own is plugged in with the `--decoy-dir` flag; the panel can also make a site from a template.
 
 ![The From a template window: a country, a kind, the preview of the new site and the Another variant button](../../images/readme/decoys-dark-en.webp)
 
 The public address of the panel shows a decoy site to everyone who is not the admin, a subscription client or a node agent. This page is about replacing the built-in page with a small site of your own, so that the address looks like any other small site. The flag and the serving rules are in [Install the panel](../getting-started/install-panel.md#5-the-decoy-site); [Security](../operations/security.md#the-decoy-site-and-the-hidden-admin) explains how the decoy hides the admin.
 
+*The reason*
+
 ## Why your own
 
 Without `--decoy-dir` the panel shows a built-in "Coming soon" page. Every installation ships the same page, so anyone who has seen it once can recognise it, and a prober can tell that the address belongs to a Mistgate panel. A site of your own, with its own text and look, makes the address look like an ordinary small site that nobody has a reason to look at twice.
+
+*On nodes*
 
 ## Nodes: three options
 
@@ -44,6 +56,8 @@ An AI agent connected over [MCP](../reference/mcp.md) can set a node's site with
 The plan lists every file with its size, the total and the SHA-256 of the bundle; it never shows the contents, and they reach neither the audit log nor the saved chat history. The agent prompt in [AI agents](../getting-started/ai-agents.md) tells it never to repeat the subject or look of the sites made for other nodes.
 
 The built-in [assistant](assistant.md) can make the site itself: ask it in the chat ("make a decoy site for the node alpha"). It writes a few small pages and a style sheet, and shows a **Proposed change** card with the list of files; you approve it as any other change. A model's answer is length-capped, so a site made this way stays small, about 20 KB in all, which is enough for the three to five pages described below.
+
+*The generator*
 
 ## A site from a template
 
@@ -82,6 +96,8 @@ What to know:
 - **The forms send nothing.** The sign-in form always answers "wrong username or password", the file transfer page refuses once a file is picked, and the "Write to us" form says that the message was not sent; what is typed and the file that is chosen stay in the visitor's browser and go nowhere: no form has an address to send to, and the small script of the page makes no request. The library's check *There are scripts or forms* looks only for a `<script>` or `<form>` tag in a page and for `.js` files, not at what they do, so it fires on these sites: always on the sign-in and file transfer pages, and on a small business, a portfolio and a club where the site has no telephone number and shows the "Write to us" form. For a template that is by design, not a fault.
 - **Templates grow with the releases.** New kinds appear in the list after the panel is updated; sites that already exist do not change.
 
+*Requirements*
+
 ## What a good decoy looks like
 
 - **A few static pages**, three to five, on a plausible and boring topic that fits the domain name: a small local business or a hobby project. A home page, an "about" page, a page with services or prices, a contact page with an address and opening hours.
@@ -96,6 +112,8 @@ What to know:
 - **Plausible but invented contact details.** Use a made-up business, street and name. Never use a real person's data or a real phone number: leave the phone out, or use a number from a range reserved for fiction.
 
 A site copied from a free template, or one that matches the sites of other installations, defeats the purpose. The easiest way to get a unique one is to ask an AI agent, as shown below.
+
+*Installing*
 
 ## Install it
 
@@ -123,6 +141,8 @@ The files only need to be readable by the user the panel runs as; with the docum
    The first answers `200` with your home page, the second `404` with your `404.html`, and the third `200` with the admin page (use your own admin URL; in the secret host and separate listener modes open it the way you normally do). Open the home page in a browser too: the pages, the style sheet and the images must all load.
 
 To update the site, replace the files. The panel reads the directory on every request, so a change shows at once and needs no restart; a restart is only needed when you add or change the `--decoy-dir` flag itself.
+
+*A prompt*
 
 ## Let an AI agent make it
 
@@ -204,3 +224,9 @@ country that DOMAIN belongs to.
 ```
 
 When the agent is done, [install](#install-it) the directory. If an agent installs the panel for you, the [AI agent guide](../getting-started/ai-agents.md) already has this as an optional step.
+
+Where to go next:
+
+- [Install the panel](../getting-started/install-panel.md): the flag and the serving rules of the decoy
+- [Security](../operations/security.md): how the decoy hides the admin
+- [One 443 for everyone](shared-port.md): a node's site beside the protocols
