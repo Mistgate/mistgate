@@ -1,6 +1,10 @@
 ---
 title: AI 智能体指南
 description: 三段现成提示词：使用可运行 shell 命令的智能体安装面板，通过 MCP 添加节点并管理集群，以及使用编码智能体参与代码开发。
+meta:
+  提示词: "三段"
+  语言: "智能体同样理解英语和俄语"
+  更改: "有风险的更改需你批准"
 ---
 
 Mistgate 支持手动操作，也支持使用 AI 智能体。本页提供三段可复制到智能体中的提示词；网站和 GitHub 上的每个代码块都有复制按钮。发送前填写下方提示词中的「Fill in」部分。智能体同样能理解英语和俄语；俄语页面提供了相同的俄语提示词。
@@ -11,11 +15,23 @@ Mistgate 支持手动操作，也支持使用 AI 智能体。本页提供三段�
 | [添加节点并管理集群](#通过-mcp-添加节点并管理集群) | 任意 MCP 客户端：Claude Code、Claude Desktop、Codex CLI | 正在运行的面板和 API 令牌 | 在你批准后通过 SSH 安装节点，检查节点上的协议配置，创建用户并报告运行状况。 |
 | [参与开发](#使用编码智能体参与开发) | 代码仓库克隆中的编码智能体 | Go、Node.js、pnpm | 按照项目要求更改并运行检查。 |
 
+*能使用命令行的智能体*
+
 ## 使用 AI 智能体安装 Mistgate
 
-适用于能在你的计算机上运行并通过 `ssh` 访问一台全新 Linux 服务器的智能体（以 root 身份登录，或使用有 `sudo` 权限的用户）。你需要一个 A 记录（如果存在 AAAA 记录，也需要该记录）指向服务器的域名，并且 TCP 80 和 443 端口空闲。智能体会依照[安装面板](install-panel.md)操作：检查服务器，从 GitHub 下载最新发布版本并验证，安装二进制文件，运行 `mistgate setup`，写入 systemd 服务单元、启动面板、检查伪装站点和管理后台是否能正常响应；还可以为你生成自有伪装站点（见[自有伪装站点](../guide/decoy-site.md)），最后提供管理后台地址和一次性设置链接。整个过程约需 10 分钟。
+适用于能在你的计算机上运行并通过 `ssh` 访问一台全新 Linux 服务器的智能体（以 root 身份登录，或使用有 `sudo` 权限的用户）。整个过程约需 10 分钟。
+
+> **注意：** 你需要一个 A 记录（如果存在 AAAA 记录，也需要该记录）指向服务器的域名，并且 TCP 80 和 443 端口空闲。
+
+### 智能体会做什么
+
+智能体会依照[安装面板](install-panel.md)操作：检查服务器，从 GitHub 下载最新发布版本并验证，安装二进制文件，运行 `mistgate setup`，写入 systemd 服务单元、启动面板、检查伪装站点和管理后台是否能正常响应；还可以为你生成自有伪装站点（见[自有伪装站点](../guide/decoy-site.md)），最后提供管理后台地址和一次性设置链接。
+
+### 由你负责的部分
 
 你需要在浏览器中自行创建所有者账户；智能体不会创建账户。智能体会在每次更改服务器前征求同意，不会更改 SSH 配置，并会记录所做的更改。设置链接会经过智能体会话，因此尽快打开：该链接只能使用一次，30 分钟后过期；尚未创建所有者时，`mistgate setup` 可以输出新链接。
+
+### 提示词
 
 ```text
 You are installing the Mistgate VPN panel (https://github.com/Mistgate/mistgate) on a fresh
@@ -110,6 +126,8 @@ LANGUAGE:    English             # 与我交流时使用的语言
      (https://mistgate.app/getting-started/add-node/).
 ```
 
+*内置 MCP 服务器*
+
 ## 通过 MCP 添加节点并管理集群
 
 面板内置 MCP 服务器。连接后的智能体会通过两次调用读取集群并更改：计划和执行；风险较高的更改需要等待你在管理后台审批。完整说明见 [MCP](../reference/mcp.md)。
@@ -187,7 +205,7 @@ args = ["mcp", "--url", "https://panel.example.com/<prefix>/", "--token-file", "
 
 智能体不会获得订阅链接、设备密钥或配置、页面密码或任何服务器密码；它也无法看到节点地址，但管理员令牌可访问的 SSH 端点和用户名除外。通过 MCP 更改密码时（先调用 `node_server_password_rotate_plan`，再调用 `node_server_password_rotate_apply`），由面板生成新密码；你可以在节点的**服务器 → SSH 访问**中查看。
 
-### 在测试面板上试用
+#### 在测试面板上试用
 
 若想让编码智能体操作一次性的面板而不是你自己的，请启动端到端测试面板并保持运行，然后在其上创建令牌（WSL 或 Linux 虚拟机，见 [Contributing](https://github.com/mistgate/mistgate/blob/main/CONTRIBUTING.md)）：
 
@@ -198,7 +216,7 @@ bash scripts/e2e/mcp-token.sh /tmp/mg-e2e.XXXXXX/owner.env --profile operator
 
 第二条命令会为该面板打印 `claude mcp add --transport http mistgate <管理地址>mcp --header "Authorization: Bearer <令牌>"` 一行；在智能体所在的环境中运行它（面板监听在本次运行的网络命名空间内，脚本会提示如何访问）。令牌有效期一天（`--ttl-days`），权限为你选择的档位（`readonly`、`operator`、`admin`）。仅限测试面板：该工具以测试面板所有者身份登录。
 
-### 用于测试的智能体集群
+#### 用于测试的智能体集群
 
 探测、路由追踪和测速需要真实的节点代理。`scripts/dev-fleet.sh` 会在同一台 Linux 主机上（以 root 运行的 WSL 或一次性虚拟机；在 Windows 上脚本会自行转入 WSL）用独立的网络命名空间启动一个面板和三个节点代理（`de1`、`nl1`、`fi1`），用网桥相连，节点之间可选加 netem：
 
@@ -291,6 +309,8 @@ LANGUAGE:      English            # 与我交流时使用的语言
 8. Final report: what you changed, what is still waiting for me, what failed.
 ```
 
+*仓库副本中的编码智能体*
+
 ## 使用编码智能体参与开发
 
 适用于代码仓库克隆中的编码智能体。[`AGENTS.md`](https://github.com/Mistgate/mistgate/blob/main/AGENTS.md)介绍代码结构、生成文件和安全规则；[`CONTRIBUTING.md`](https://github.com/Mistgate/mistgate/blob/main/CONTRIBUTING.md)说明检查和惯例。大多数编码智能体会自行读取 `AGENTS.md`；此提示词也会确保它读取。
@@ -320,3 +340,9 @@ and CONTRIBUTING.md and follow them.
   and for docs changes: pnpm --dir site install --frozen-lockfile && pnpm --dir site build && pnpm --dir site test
 - Show me the diff. Do not push or open a pull request until I say so.
 ```
+
+接下来读什么：
+
+- [MCP 服务器](../reference/mcp.md)：完整约定：工具、计划、审批
+- [安装面板](install-panel.md)：智能体所依照的指南
+- [自有伪装站点](../guide/decoy-site.md)：用于在面板地址上生成独特站点的提示词

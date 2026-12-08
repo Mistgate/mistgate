@@ -1,6 +1,10 @@
 ---
 title: AI agent guide
 description: Three ready prompts; install the panel with a shell-capable agent, add nodes and run the fleet through MCP, and contribute to the code with a coding agent.
+meta:
+  Prompts: "three"
+  Language: "agents understand English and Russian alike"
+  Changes: "risky ones wait for your approval"
 ---
 
 Mistgate is built to be run with AI agents as well as by hand. This page gives three prompts to copy into an agent; each code block has a copy button on the site and on GitHub. Fill in the lines under "Fill in" before you send it. Agents understand English and Russian equally well; the Russian page has the same prompts in Russian.
@@ -11,11 +15,23 @@ Mistgate is built to be run with AI agents as well as by hand. This page gives t
 | [Add nodes and run the fleet](#add-nodes-and-run-the-fleet-through-mcp) | Any MCP client: Claude Code, Claude Desktop, Codex CLI | A running panel, an API token | Installs a node over SSH with your approval, checks your profile on it, creates users, reports health. |
 | [Contribute](#contribute-with-a-coding-agent) | A coding agent in a clone of the repository | Go, Node.js, pnpm | Makes a change the way the project expects and runs the checks. |
 
+*An agent with a command line*
+
 ## Install Mistgate with an AI agent
 
-For an agent that runs on your computer and can reach a fresh Linux server with `ssh` (as root, or as a user with `sudo`). You need a domain whose A record (and AAAA record, if it has one) points at the server, and TCP ports 80 and 443 free on it. The agent follows [Install the panel](install-panel.md): it checks the server, downloads the latest release from GitHub and verifies it, installs the binary, runs `mistgate setup`, writes the systemd unit, starts the panel, checks that the decoy site and the admin answer, optionally makes a decoy site of your own for you (see [Your own decoy site](../guide/decoy-site.md)), and gives you the admin address and the one-time setup link. It takes about ten minutes.
+For an agent that runs on your computer and can reach a fresh Linux server with `ssh` (as root, or as a user with `sudo`). It takes about ten minutes.
+
+> **Note:** You need a domain whose A record (and AAAA record, if it has one) points at the server, and TCP ports 80 and 443 free on it.
+
+### What the agent does
+
+The agent follows [Install the panel](install-panel.md): it checks the server, downloads the latest release from GitHub and verifies it, installs the binary, runs `mistgate setup`, writes the systemd unit, starts the panel, checks that the decoy site and the admin answer, optionally makes a decoy site of your own for you (see [Your own decoy site](../guide/decoy-site.md)), and gives you the admin address and the one-time setup link.
+
+### What stays with you
 
 You create the owner account yourself, in your browser; the agent never does. It asks before every change on the server, never touches the SSH configuration and keeps a log of what it changed. The setup link passes through the agent's session, so open it soon: it works once and expires after 30 minutes, and `mistgate setup` prints a new one while no owner exists.
+
+### The prompt
 
 ```text
 You are installing the Mistgate VPN panel (https://github.com/Mistgate/mistgate) on a fresh
@@ -110,6 +126,8 @@ LANGUAGE:    English             # the language you talk to me in
      (https://mistgate.app/getting-started/add-node/).
 ```
 
+*The built-in MCP server*
+
 ## Add nodes and run the fleet through MCP
 
 The panel has a built-in MCP server. An agent connected to it reads the fleet and makes changes in two calls, a plan and an apply; the risky ones wait until you approve them in the admin. The full contract is in [MCP](../reference/mcp.md).
@@ -187,7 +205,7 @@ An Admin token can read protocol schemas and profile state, then create, update 
 
 The agent never gets subscription links, device keys or configurations, page passwords or any server password; node addresses are hidden from it too, except the SSH endpoint and login an Admin token works with. A password change through MCP (`node_server_password_rotate_plan`, then `node_server_password_rotate_apply`) makes the panel generate the new password; you reveal it in the node's **Server → SSH access**.
 
-### Try it on a test panel
+#### Try it on a test panel
 
 To let a coding agent drive a throwaway panel instead of your own, start the end-to-end panel and keep it running, then make a token on it (WSL or a Linux VM, see [Contributing](https://github.com/mistgate/mistgate/blob/main/CONTRIBUTING.md)):
 
@@ -198,7 +216,7 @@ bash scripts/e2e/mcp-token.sh /tmp/mg-e2e.XXXXXX/owner.env --profile operator
 
 The second command prints the `claude mcp add --transport http mistgate <admin URL>mcp --header "Authorization: Bearer <token>"` line for that panel; run it where the agent runs (the panel listens inside the run's network namespace, and the script says how to reach it). The token lives one day (`--ttl-days`) and has the profile you chose (`readonly`, `operator`, `admin`). Use it on test panels only: the helper signs in as the test panel's owner.
 
-### A fleet of agents to test against
+#### A fleet of agents to test against
 
 Probes, traces and speed tests need real agents. `scripts/dev-fleet.sh` starts one panel and three node agents (`de1`, `nl1`, `fi1`) in separate network namespaces on one Linux host (WSL as root or a throwaway VM; from Windows the script runs itself in WSL), joined by a bridge, with an optional netem between them:
 
@@ -291,6 +309,8 @@ LANGUAGE:      English            # the language you talk to me in
 8. Final report: what you changed, what is still waiting for me, what failed.
 ```
 
+*A coding agent in a clone of the repository*
+
 ## Contribute with a coding agent
 
 For a coding agent in a clone of the repository. [`AGENTS.md`](https://github.com/Mistgate/mistgate/blob/main/AGENTS.md) maps the code, the generated parts and the security rules; [`CONTRIBUTING.md`](https://github.com/Mistgate/mistgate/blob/main/CONTRIBUTING.md) has the checks and conventions. Most coding agents read `AGENTS.md` by themselves; the prompt makes sure.
@@ -320,3 +340,9 @@ and CONTRIBUTING.md and follow them.
   and for docs changes: pnpm --dir site install --frozen-lockfile && pnpm --dir site build && pnpm --dir site test
 - Show me the diff. Do not push or open a pull request until I say so.
 ```
+
+Where to go next:
+
+- [MCP server](../reference/mcp.md): The full contract: tools, plans, approvals
+- [Install the panel](install-panel.md): The guide the agent follows
+- [Your own decoy site](../guide/decoy-site.md): A prompt for a unique site on the panel's address
