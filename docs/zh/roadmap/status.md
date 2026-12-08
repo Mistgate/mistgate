@@ -67,26 +67,26 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
     - title: 运行状况
       section: health
       points:
-        - "[客户端视角检测](../operations/health.md#客户端视角检测)：面板每 5 分钟像应用一样连接到服务器，包括 VLESS（REALITY 和 TLS，直连或通过 CDN）。"
+        - "[客户端视角检测](../operations/health/checks.md)：面板每 5 分钟像应用一样连接到服务器，包括 VLESS（REALITY 和 TLS，直连或通过 CDN）。"
         - "来自节点的[连接计数](../guide/nodes/page.md#协议配置)：连接次数、连接后立即断开、被拒绝的密钥、未完成的握手、在线时长和未知密钥，在用户页面按可归属的设备显示，在节点上按协议配置显示。统计 Hysteria2 和 AmneziaWG 的事件计数，并统计 VLESS 会话时长以及（v0.1.79 及以上版本 Agent 的）未知密钥；Hysteria2 还会记录连接如何结束（路径**冻结**、客户端**静默**或主动关闭）以及延迟和丢包；只有计数，保留 7 天（168 小时）。"
         - "[节点运行记录](../guide/nodes/page.md#运行记录)：每个节点 Agent 及其引擎 7 天内的警告和错误，不含客户端地址，所有管理员均可查看，也可通过 MCP 获取。"
-        - "[节点诊断](../operations/health.md#节点诊断)：检查主机并安全修复问题，其中[**刷新服务单元**](../operations/health.md#修复)可在管理后台中重写 Agent 的 systemd 单元；服务器关闭自动安全更新时的警告，以及 Debian 和 Ubuntu 上的修复**开启安全更新**。"
+        - "[节点诊断](../operations/health/doctor.md)：检查主机并安全修复问题，其中[**刷新服务单元**](../operations/health/doctor.md#修复)可在管理后台中重写 Agent 的 systemd 单元；服务器关闭自动安全更新时的警告，以及 Debian 和 Ubuntu 上的修复**开启安全更新**。"
         - "[可达性](../operations/reachability.md)：独立的部分，显示每个节点最近一周的情况；通过 Globalping 使用俄罗斯境内的探测点，使用 cheburcheck 的志愿者探测点和 bsbord 的移动 SIM 探测点（包括克里米亚，设有每月上限），比对 antifilter 封锁名单，从你在俄罗斯的节点运行 TSPU 探测，并接收 kl!ck 用户从自己网络发来的报告；每个来源单独开启，默认关闭；节点从该国无法连接时会打开告警；节点的 IPv6 可用时，也会按其 IPv6 地址检测。"
-        - "[通过已建立隧道的响应时间与单独显示的连接时间](../operations/health.md#数字的含义)，以及[面板主机丢失 UDP 时的提示](../operations/health.md#面板服务器丢失-udp-时)。"
-        - "在管理后台和 Telegram 中接收[告警](../operations/health.md#告警)。"
+        - "[通过已建立隧道的响应时间与单独显示的连接时间](../operations/health/checks.md#数字的含义)，以及[面板主机丢失 UDP 时的提示](../operations/health/checks.md#面板服务器丢失-udp-时)。"
+        - "在管理后台和 Telegram 中接收[告警](../operations/health/alerts.md)。"
         - "[面板监视器](../operations/panel-watcher.md)：Cloudflare Worker 每分钟检查一次面板，并在其无响应时向 Telegram 发送消息。"
-        - "[关闭告警](../operations/health.md#关闭)直到问题消失，以及节点诊断的 [23 项检查](../operations/health.md#检查项目)，其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
+        - "[关闭告警](../operations/health/alerts.md#关闭)直到问题消失，以及节点诊断的 [23 项检查](../operations/health/doctor.md#检查项目)，其中包括 CPU steal、连接跟踪和 Agent 打开的文件。"
     - title: 更新
       section: updates
       points:
         - "[更新内容](../operations/updates.md#更新内容)：显示你当前版本与可用版本之间的发布说明，语言与界面一致。"
         - "[签名的节点 Agent 更新](../operations/updates.md)：一次更新一个节点，可立即更新或定时更新；更新后检查失败时会自动回滚。"
-        - "[服务器系统更新](../operations/updates.md#服务器操作系统)：从面板为单个节点安装安全更新并重启，面板会等节点回来，检查内核和节点的配置，之后才显示完成，节点会拒绝不安全的重启并说明原因（v0.1.86）；也可以一次运行更新整个节点群（v0.1.88）：最空闲的节点先作为金丝雀，其余的逐台或分批跟上，回答“稍后再试”的节点会等待并重试，真正的失败会让运行停下，并给出“重试”“跳过并继续”“关闭”的选择。除安全更新外，也可以安装普通软件包。"
+        - "[服务器系统更新](../operations/updates/os.md#服务器操作系统)：从面板为单个节点安装安全更新并重启，面板会等节点回来，检查内核和节点的配置，之后才显示完成，节点会拒绝不安全的重启并说明原因（v0.1.86）；也可以一次运行更新整个节点群（v0.1.88）：最空闲的节点先作为金丝雀，其余的逐台或分批跟上，回答“稍后再试”的节点会等待并重试，真正的失败会让运行停下，并给出“重试”“跳过并继续”“关闭”的选择。除安全更新外，也可以安装普通软件包。"
         - "面板可从已签名的 GitHub 发布版本自我更新；新面板无法持续运行时会自动回滚。"
-        - "面板及其节点的[发布渠道](../operations/updates.md#发布渠道)（稳定版、测试版、开发版），以及面板自我更新前提供的备份。"
+        - "面板及其节点的[发布渠道](../operations/updates/channels.md#发布渠道)（稳定版、测试版、开发版），以及面板自我更新前提供的备份。"
         - "[单行命令安装面板](../getting-started/install-panel.md#一行安装)，并验证发布签名。"
         - "[可复现发布版本](../operations/releases.md)，使用标签离线签名。"
-        - "[适用于慢速链路的下载窗口](../operations/updates.md#单节点更新过程)，默认 30 分钟，并在滚动更新中显示每个节点的下载进度。"
+        - "[适用于慢速链路的下载窗口](../operations/updates/nodes.md#单节点更新过程)，默认 30 分钟，并在滚动更新中显示每个节点的下载进度。"
     - title: 集成
       section: integrations
       points:
@@ -149,7 +149,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
       text: "v0.1.67 新增。Happ 使用它自带 geo 文件中的列表，默认来自 Loyalsoldier，其中约有 195,000 个域名：在 iPhone 上确认 Happ 使用该预设能正常运行后，再把它给更多人。参见 [广告和跟踪器](../guide/dns.md#广告和跟踪器)。"
     - title: 在生产环境中使用安全更新修复
       section: health
-      text: "v0.1.67 新增。它会在服务器上安装软件包：先在一个节点上使用，查看那里的诊断结果，再用于其他节点。参见 [修复](../operations/health.md#修复)。"
+      text: "v0.1.67 新增。它会在服务器上安装软件包：先在一个节点上使用，查看那里的诊断结果，再用于其他节点。参见 [修复](../operations/health/doctor.md#修复)。"
     - title: 在生产环境中使用分组可用节点
       section: users
       text: "v0.1.68 新增。为分组关闭某个节点会立即对组内所有人生效，即使某人的用户卡片上也勾选了该节点，该节点上的协议配置也不再提供给他。参见 [用户与分组](../guide/users-and-groups.md#分组标签页)。"
@@ -174,7 +174,7 @@ Mistgate 目前处于**测试版（Beta）**；当前发布版本为 `v0.2.1`。
   cards:
     - title: 从另一个节点分发更新
       section: updates
-      text: "与面板连接较差的节点，从舰队中已下载好更新文件的相邻节点获取该文件。目前备用来源只有 GitHub。参见[下载来源](../operations/updates.md#下载来源)。"
+      text: "与面板连接较差的节点，从舰队中已下载好更新文件的相邻节点获取该文件。目前备用来源只有 GitHub。参见[下载来源](../operations/updates/trust.md#下载来源)。"
     - title: 连接来自哪个运营商
       section: reachability
       text: "按小时统计每个连接所属的网络（ASN），绝不记录地址：按运营商汇总（默认开启）和按人记录的模式（默认关闭），都保留 7 天。这样诊断能区分不同运营商。目前面板只能从国家检测的探测点和 kl!ck 用户的报告中得知运营商。参见[助手](../guide/assistant.md#排查哪些连不上)。"

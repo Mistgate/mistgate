@@ -67,26 +67,26 @@ Mistgate is in **beta**; the current release is `v0.2.1`. It runs in production,
     - title: Health
       section: health
       points:
-        - "[Client-eye checks](../operations/health.md#client-eye-checks): every 5 minutes the panel connects to the servers the way an app does, VLESS included (REALITY and TLS, directly or through the CDN)."
+        - "[Client-eye checks](../operations/health/checks.md): every 5 minutes the panel connects to the servers the way an app does, VLESS included (REALITY and TLS, directly or through the CDN)."
         - "[Connection counters](../guide/nodes/page.md#profiles) from the nodes: connections, drops right after connecting, refused keys, handshakes that never complete, time online and unknown keys, per device on a person's page when attribution is available and per profile on the node. Hysteria2 and AmneziaWG event counters, plus VLESS session time and, with an agent from v0.1.79, unknown keys; for Hysteria2 also how connections end (a **frozen** path, a **quiet** client, a close), RTT and loss; counts only, kept 7 days (168 hours)."
         - "The [node journal](../guide/nodes/page.md#journal): the warnings and errors of each node's agent and engines for 7 days, without client addresses, for every admin and in MCP."
-        - "The [node doctor](../operations/health.md#node-doctor): host checks and safe fixes, among them [**Refresh the service**](../operations/health.md#fixes), which rewrites the agent's systemd unit from the admin, a warning when the server's automatic security updates are off, and the fix **Turn on security updates** on Debian and Ubuntu."
+        - "The [node doctor](../operations/health/doctor.md): host checks and safe fixes, among them [**Refresh the service**](../operations/health/doctor.md#fixes), which rewrites the agent's systemd unit from the admin, a warning when the server's automatic security updates are off, and the fix **Turn on security updates** on Debian and Ubuntu."
         - "[Reachability](../operations/reachability.md), a section of its own with each node's week: probes inside Russia through Globalping, cheburcheck's volunteer probes and bsbord's mobile SIM probes (Crimea included, with a monthly cap), the antifilter block lists, a TSPU probe from your own node in Russia and the reports of kl!ck users from their own networks, each switched on separately and off by default, with an alert when a node is unreachable from the country; each node is also measured over its IPv6 address when its IPv6 works."
-        - "[Response time through an open tunnel and connect time apart from it](../operations/health.md#what-the-numbers-mean), and a [notice when the panel's host loses UDP](../operations/health.md#when-the-panels-server-loses-udp)."
-        - "[Alerts](../operations/health.md#alerts) in the admin and in Telegram."
+        - "[Response time through an open tunnel and connect time apart from it](../operations/health/checks.md#what-the-numbers-mean), and a [notice when the panel's host loses UDP](../operations/health/checks.md#when-the-panels-server-loses-udp)."
+        - "[Alerts](../operations/health/alerts.md) in the admin and in Telegram."
         - "The [panel watcher](../operations/panel-watcher.md): a Cloudflare Worker checks the panel every minute and writes to Telegram when it does not answer."
-        - "[Closing an alert](../operations/health.md#closing) until its problem goes away, and the doctor's [23 checks](../operations/health.md#the-checks), among them CPU steal, connection tracking and the agent's open files."
+        - "[Closing an alert](../operations/health/alerts.md#closing) until its problem goes away, and the doctor's [23 checks](../operations/health/doctor.md#the-checks), among them CPU steal, connection tracking and the agent's open files."
     - title: Updates
       section: updates
       points:
         - "[What's new](../operations/updates.md#whats-new): the release notes between your version and the available one, in the interface language."
         - "[Signed node agent updates](../operations/updates.md), one node at a time, now or on a schedule, with a health gate and automatic rollback."
-        - "[System updates of the servers](../operations/updates.md#server-operating-system): security updates and a reboot of one node from the panel, which waits for the node to come back and checks its kernel and profiles before it says done, while the node refuses a reboot that is not safe and says why (v0.1.86); or one run for the whole fleet (v0.1.88): the quietest node goes first as a canary, the rest follow one at a time or in batches, a node that says \"try later\" is retried, and a real failure stops the run with the choices Retry, Skip and continue, Close. Ordinary packages can be installed as well as security updates."
+        - "[System updates of the servers](../operations/updates/os.md#server-operating-system): security updates and a reboot of one node from the panel, which waits for the node to come back and checks its kernel and profiles before it says done, while the node refuses a reboot that is not safe and says why (v0.1.86); or one run for the whole fleet (v0.1.88): the quietest node goes first as a canary, the rest follow one at a time or in batches, a node that says \"try later\" is retried, and a real failure stops the run with the choices Retry, Skip and continue, Close. Ordinary packages can be installed as well as security updates."
         - "Panel self-update from signed GitHub releases, with a rollback when the new panel does not stay up."
-        - "[Release channels](../operations/updates.md#release-channels) (stable, testing, development) for the panel and its nodes, and a backup offered before the panel updates itself."
+        - "[Release channels](../operations/updates/channels.md#release-channels) (stable, testing, development) for the panel and its nodes, and a backup offered before the panel updates itself."
         - "[A one-line panel install](../getting-started/install-panel.md#one-line-install) that verifies the release signature."
         - "[Reproducible releases](../operations/releases.md) signed offline from the tag."
-        - "[A download window for slow links](../operations/updates.md#one-nodes-update), 30 minutes by default, and each node's download progress in the rollout."
+        - "[A download window for slow links](../operations/updates/nodes.md#one-nodes-update), 30 minutes by default, and each node's download progress in the rollout."
     - title: Integrations
       section: integrations
       points:
@@ -149,7 +149,7 @@ Mistgate is in **beta**; the current release is `v0.2.1`. It runs in production,
       text: "New in v0.1.67. Happ takes the list from its own geo files, by default Loyalsoldier's, which adds about 195,000 domains: on an iPhone, check that Happ keeps running with the preset before you give it to many people. See [Ads and trackers](../guide/dns.md#ads-and-trackers)."
     - title: The security updates fix in production
       section: health
-      text: "New in v0.1.67. It installs a package on the server: try it on one node first and read the doctor's result there before you run it on the others. See [Fixes](../operations/health.md#fixes)."
+      text: "New in v0.1.67. It installs a package on the server: try it on one node first and read the doctor's result there before you run it on the others. See [Fixes](../operations/health/doctor.md#fixes)."
     - title: Nodes per group in production
       section: users
       text: "New in v0.1.68. Turning a node off for a group takes it away from everyone in it at once, even from a person who has that node ticked on their own card: a profile on it stops reaching them. See [Users and groups](../guide/users-and-groups.md#the-groups-tab)."
@@ -174,7 +174,7 @@ Mistgate is in **beta**; the current release is `v0.2.1`. It runs in production,
   cards:
     - title: Update from another node
       section: updates
-      text: "A node with a poor link to the panel gets the update file from a neighbouring node of the fleet that already has it. For now there is one fallback source, GitHub. See [Download sources](../operations/updates.md#download-sources)."
+      text: "A node with a poor link to the panel gets the update file from a neighbouring node of the fleet that already has it. For now there is one fallback source, GitHub. See [Download sources](../operations/updates/trust.md#download-sources)."
     - title: Which operator a connection comes from
       section: reachability
       text: "The network (ASN) of each connection, counted per hour, never the address: an aggregate per operator, on by default, and a mode per person, off by default, both kept 7 days. It lets the diagnosis tell operators apart. Today the panel learns operators only from the country check's probes and the reports of kl!ck users. See [Assistant](../guide/assistant.md#work-out-what-does-not-open)."

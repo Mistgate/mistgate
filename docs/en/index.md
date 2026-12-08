@@ -103,6 +103,9 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 **Monitoring**
 
 - [Health](operations/health.md): client-eye checks, the node doctor and alerts.
+  - [Client-eye checks](operations/health/checks.md): how the panel tests every profile as a real client: the matrix, the numbers, MTProto and the UDP notice.
+  - [Node doctor](operations/health/doctor.md): the 23 checks of the host, the ten one-click fixes and accepting a warning.
+  - [Alerts](operations/health/alerts.md): how alerts open and close, their kinds, badges, buttons and muting.
 - [Reachability](operations/reachability.md): whether the nodes open from inside a country: Globalping, the block lists, the TSPU probe, each node's week and the alert.
 - [Own probes](operations/probes.md): a router or a server of yours inside a country checks the nodes from its own network; Keenetic, install, update, remove, what it does and what the provider sees.
 - [Telegram alerts](operations/telegram-alerts.md): the bot, linking your chat, what is sent and to whom, and the panel watcher.
@@ -111,6 +114,11 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 **Updates**
 
 - [Updates](operations/updates.md): node self-update, updating a node now or on a schedule, rollbacks, and updating the panel.
+  - [Trust and the bundle](operations/updates/trust.md): the release key, the signed manifests, where the node bundle comes from and the download sources.
+  - [Updating nodes](operations/updates/nodes.md): a rollout with a canary, one node now or later, the safety net, pause, cancel and rollback.
+  - [Updating the panel](operations/updates/panel.md): the Update panel button, the backup, the self-return, a non-root service and manual updates.
+  - [Channels and old agents](operations/updates/channels.md): Stable, Testing and Development, and the agents that are updated by hand once.
+  - [Server operating system](operations/updates/os.md): kernels, security updates and reboots of the servers from the panel, and the job codes.
 - [Releases and signing](operations/releases.md): the release key, reproducible builds, signing and publishing, a bundle of your own.
 
 **Protection**

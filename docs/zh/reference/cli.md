@@ -391,7 +391,7 @@ mistgate-node awg fix-source            # 修复
 
 ### mistgate-node host enable-security-updates
 
-开启自动安全更新。仅限 Linux，以 root 身份运行。需要时安装 `unattended-upgrades`，并启用 APT 的周期性设置和 apt-daily 定时器；不会安装升级，也不会重启。不带 `--yes` 时只说明将做的更改。`--status-file` 把进度写入文件（诊断的修复**开启安全更新**运行此命令时，Agent 用它跟踪进度），`--timeout` 限制运行时间（默认 `20m`）。参见[修复](../operations/health.md#修复)。
+开启自动安全更新。仅限 Linux，以 root 身份运行。需要时安装 `unattended-upgrades`，并启用 APT 的周期性设置和 apt-daily 定时器；不会安装升级，也不会重启。不带 `--yes` 时只说明将做的更改。`--status-file` 把进度写入文件（诊断的修复**开启安全更新**运行此命令时，Agent 用它跟踪进度），`--timeout` 限制运行时间（默认 `20m`）。参见[修复](../operations/health/doctor.md#修复)。
 
 ### mistgate-node version
 

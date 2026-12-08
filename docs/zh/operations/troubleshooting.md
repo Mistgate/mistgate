@@ -354,7 +354,7 @@ timedatectl
 
 ## 安装更新后面板没有重启节点
 
-更新以**未执行重启**以及[更新单个服务器的系统](updates.md#更新单个服务器的系统)表格中的某一句话结束（`reboot_held`）。更新已经安装。节点会检查重启是否安全，没有把握就拒绝：AmneziaWG 模块尚未为新内核构建（`awg_module_missing`、`awg_module_build_failed`），启动菜单被设为指定条目（`boot_default_custom`），新内核的文件不完整（`initramfs_missing`），服务器几分钟前刚重启过（`too_soon`），或面板在一小时内已重启过它或一天内已重启三次（`reboot_limit`）。请消除那句话指出的原因，或自己在服务商的面板里重启服务器；面板对此没有“仍然重启”。
+更新以**未执行重启**以及[更新单个服务器的系统](updates/os.md#更新单个服务器的系统)表格中的某一句话结束（`reboot_held`）。更新已经安装。节点会检查重启是否安全，没有把握就拒绝：AmneziaWG 模块尚未为新内核构建（`awg_module_missing`、`awg_module_build_failed`），启动菜单被设为指定条目（`boot_default_custom`），新内核的文件不完整（`initramfs_missing`），服务器几分钟前刚重启过（`too_soon`），或面板在一小时内已重启过它或一天内已重启三次（`reboot_limit`）。请消除那句话指出的原因，或自己在服务商的面板里重启服务器；面板对此没有“仍然重启”。
 
 ## Multipath TCP 与 CVE-2026-98432
 

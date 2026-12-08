@@ -107,7 +107,7 @@ tg://proxy?server=de1.example.com&port=443&secret=ee<key><name>
 
 ## 运行状况检测能证明什么
 
-面板会以 Telegram 实际使用的方式检测每个 MTProto 协议配置，使用的是面板自己的、不属于任何用户的隐藏密钥（[运行状况](../operations/health.md#mtproto)）：
+面板会以 Telegram 实际使用的方式检测每个 MTProto 协议配置，使用的是面板自己的、不属于任何用户的隐藏密钥（[运行状况](../operations/health/checks.md#mtproto)）：
 
 1. 通过 TCP 连接协议配置的端口；
 2. 使用名称和密钥完成 Fake TLS 握手；

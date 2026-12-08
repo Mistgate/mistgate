@@ -103,6 +103,9 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **监控**
 
 - [运行状况](operations/health.md)：客户端视角检测、节点诊断和告警。
+  - [客户端视角检测](operations/health/checks.md)：面板如何像真实客户端一样检查每个协议配置：检测矩阵、数字、MTProto 和 UDP 提示。
+  - [节点诊断](operations/health/doctor.md)：对主机的 23 项检查、十项一键修复，以及将警告标记为正常。
+  - [告警](operations/health/alerts.md)：告警如何打开和关闭、类型、角标、按钮和静默。
 - [可达性](operations/reachability.md)：能否从某个国家境内访问节点：Globalping、封锁名单、TSPU 探测、每个节点的最近一周和告警。
 - [自有探测点](operations/probes.md)：国境内由你控制的路由器或服务器从它自己的网络检查节点；Keenetic、安装、更新、删除、探测点做什么以及网络服务商能看到什么。
 - [Telegram 告警](operations/telegram-alerts.md)：机器人、绑定聊天、发送内容和对象，以及面板监视器。
@@ -111,6 +114,11 @@ Mistgate 是供你管理自己的 VPN 集群的自托管面板：一个二进制
 **更新**
 
 - [更新](operations/updates.md)：节点自更新、立即或定时更新节点、回滚以及更新面板。
+  - [信任与发布包](operations/updates/trust.md)：发布密钥、已签名的清单、节点发布包的来源和下载来源。
+  - [更新节点](operations/updates/nodes.md)：带金丝雀节点的滚动更新、立即或稍后更新单个节点、安全保护、暂停、取消和回滚。
+  - [更新面板](operations/updates/panel.md)：「更新面板」按钮、备份、自动回退、非 root 服务和手动更新。
+  - [渠道与旧 Agent](operations/updates/channels.md)：稳定、测试和开发渠道，以及需要手动更新一次的 Agent。
+  - [服务器操作系统](operations/updates/os.md)：在面板中管理服务器的内核、安全更新和重启，以及任务代码。
 - [发布版本和签名](operations/releases.md)：发布密钥、可重现构建、签名和发布，以及自建发布包。
 
 **防护**

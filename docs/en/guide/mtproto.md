@@ -107,7 +107,7 @@ A person's Telegram links follow the same rules as other servers (see [Subscript
 
 ## What the health check proves
 
-The panel checks every MTProto profile as Telegram would use it, with a hidden key of its own that belongs to no person ([Health](../operations/health.md#mtproto)):
+The panel checks every MTProto profile as Telegram would use it, with a hidden key of its own that belongs to no person ([Health](../operations/health/checks.md#mtproto)):
 
 1. it opens a TCP connection to the profile's port;
 2. it completes the Fake TLS handshake with the name and a key;

@@ -87,6 +87,9 @@ Mistgate, kendi VPN düğümleriniz için kendi sunucunuzda çalışan bir panel
 **İzleme**
 
 - [Sağlık](operations/health.md): istemci gözüyle kontroller, düğüm Teşhisi ve uyarılar.
+  - [İstemci gözüyle kontroller](operations/health/checks.md): panel yerleşik istemciyle her profile bir tünel açar ve tünelden iki sayfa ister.
+  - [Düğüm Teşhisi](operations/health/doctor.md): her düğümün ajanı kendi ana makinesinde 23 kontrol çalıştırır; yalnızca okur, her değişiklik ayrı ve onaylı bir adımdır.
+  - [Uyarılar](operations/health/alerts.md): uyarı mevcut durumun bir işlevidir: yeni koşul için açılır, koşul kalkınca kapanır.
 - [Erişilebilirlik](operations/reachability.md): düğümlerin bir ülkenin içinden açılıp açılmadığı: Globalping, engelleme listeleri, TSPU ölçümü, her düğümün haftası ve uyarı.
 - [Telegram uyarıları](operations/telegram-alerts.md): bot, sohbetinizi bağlama, ne kime gönderilir ve panel gözcüsü.
 - [Panel gözcüsü](operations/panel-watcher.md): Cloudflare paneli dakikada bir kontrol eder ve kesintileri Telegram'da bildirir.
@@ -94,6 +97,11 @@ Mistgate, kendi VPN düğümleriniz için kendi sunucunuzda çalışan bir panel
 **Güncellemeler**
 
 - [Güncellemeler](operations/updates.md): düğümün kendi kendini güncellemesi, bir düğümü hemen ya da zamanlanmış güncelleme, geri almalar ve paneli güncelleme.
+  - [Güven ve paket](operations/updates/trust.md): sürüm anahtarı, imzalı manifestolar ve düğüm paketinin nereden geldiği.
+  - [Düğümleri güncelleme](operations/updates/nodes.md): kanarya ile kademeli dağıtım, tek düğümü güncelleme, zamanlama, duraklatma ve geri alma.
+  - [Paneli güncelleme](operations/updates/panel.md): Paneli güncelle düğmesi, öncesinde yedek, kendiliğinden geri dönüş ve elle güncelleme.
+  - [Kanallar ve eski ajanlar](operations/updates/channels.md): kararlı, test ve geliştirme kanalları; bir kez elle güncellenmesi gereken düğümler.
+  - [Sunucu işletim sistemi](operations/updates/os.md): çekirdek, güvenlik güncellemeleri ve sunucuların panelden yeniden başlatılması.
 - [Sürümler ve imzalama](operations/releases.md): sürüm anahtarı, tekrarlanabilir derlemeler, imzalama ve yayımlama, kendi paketiniz.
 
 **Koruma**

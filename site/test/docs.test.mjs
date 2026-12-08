@@ -159,8 +159,8 @@ test("node guides show the SSH install choice, and updates show the published pa
   const addRu = page("ru", "getting-started/add-node");
   const sshEn = page("en", "getting-started/ssh-install");
   const sshRu = page("ru", "getting-started/ssh-install");
-  const updatesEn = page("en", "operations/updates");
-  const updatesRu = page("ru", "operations/updates");
+  const updatesEn = page("en", "operations/updates/panel");
+  const updatesRu = page("ru", "operations/updates/panel");
 
   assert.ok(addEn.includes("Over SSH"));
   assert.ok(addEn.includes('href="/getting-started/ssh-install/"'));

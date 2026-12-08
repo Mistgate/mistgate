@@ -37,7 +37,7 @@ before(() => {
   put("fa/getting-started/overview.md", [
     "---\ntitle: نمای کلی\ndescription: Mistgate چیست و اجزایش چطور کنار هم کار می‌کنند.\n---\n",
     "## دو برنامه\n",
-    "نود را با [افزودن نود](add-node.md) اضافه کنید، [بررسی از دید کلاینت](../operations/health.md#client-eye-checks) را ببینید و [این پیوند](../operations/health.md#نیست) را.\n",
+    "نود را با [افزودن نود](add-node.md) اضافه کنید، [بررسی از دید کلاینت](../operations/health.md#country-check) را ببینید و [این پیوند](../operations/health.md#نیست) را.\n",
     "> **نکته:** یادداشت.\n", "> **توصیه:** پیشنهاد.\n", "> **هشدار:** اخطار.\n", "> **خطر:** خطرناک.\n",
     "![اجزای Mistgate](../diagrams/how-it-fits.svg)\n",
     "![نمایش سلامت](../../images/video/health-poster-fa.webp)\n",
@@ -107,7 +107,7 @@ test("the fa sidebar lists every English page; an untranslated one opens the Eng
 test("links from a fa page to an untranslated page go to English, with the anchor only when the English page has it", () => {
   const fa = read("fa/getting-started/overview/index.html");
   assert.match(fa, /<a href="\/getting-started\/add-node\/" hreflang="en">افزودن نود<\/a>/);
-  assert.match(fa, /<a href="\/operations\/health\/#client-eye-checks" hreflang="en">/);
+  assert.match(fa, /<a href="\/operations\/health\/#country-check" hreflang="en">/);
   assert.match(fa, /<a href="\/operations\/health\/" hreflang="en">این پیوند<\/a>/);
   assert.match(build.stdout, /the English page has no #نیست, linked without it/);
   assert.doesNotMatch(fa, /class="pending"/);

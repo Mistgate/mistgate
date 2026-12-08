@@ -27,6 +27,16 @@ function html(src, key = "guide/a") {
 const DRESSED = new Set([
   "guide/nodes", "guide/nodes/list", "guide/nodes/page", "guide/nodes/entries", "guide/nodes/server", "guide/nodes/agent",
   "guide/subscriptions", "guide/subscriptions/link", "guide/subscriptions/apps", "guide/subscriptions/templates",
+  "operations/health",
+  "operations/health/checks",
+  "operations/health/doctor",
+  "operations/health/alerts",
+  "operations/updates",
+  "operations/updates/trust",
+  "operations/updates/nodes",
+  "operations/updates/panel",
+  "operations/updates/channels",
+  "operations/updates/os",
 ]);
 
 test("no page of docs/en trips a kicker, key points or cards by accident; every H4 is a spoiler", () => {

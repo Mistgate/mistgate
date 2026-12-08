@@ -354,7 +354,7 @@ A server that did boot but is on another kernel than the one installed shows "st
 
 ## The panel does not reboot a node after installing updates
 
-The update ends with **Reboot not done** and one of the sentences of the table in [Update one server's system](updates.md#update-one-servers-system) (`reboot_held`). The updates are installed. The node checks that a reboot is safe and refuses when it cannot be sure: the AmneziaWG module is not built for the new kernel (`awg_module_missing`, `awg_module_build_failed`), the boot menu is set to a chosen entry (`boot_default_custom`), the files for the new kernel are incomplete (`initramfs_missing`), the server restarted a few minutes ago (`too_soon`) or the panel has rebooted it already within the hour or three times in the day (`reboot_limit`). Fix the cause that the sentence names, or reboot the server yourself from the hoster's panel; the panel has no "reboot anyway" for this.
+The update ends with **Reboot not done** and one of the sentences of the table in [Update one server's system](updates/os.md#update-one-servers-system) (`reboot_held`). The updates are installed. The node checks that a reboot is safe and refuses when it cannot be sure: the AmneziaWG module is not built for the new kernel (`awg_module_missing`, `awg_module_build_failed`), the boot menu is set to a chosen entry (`boot_default_custom`), the files for the new kernel are incomplete (`initramfs_missing`), the server restarted a few minutes ago (`too_soon`) or the panel has rebooted it already within the hour or three times in the day (`reboot_limit`). Fix the cause that the sentence names, or reboot the server yourself from the hoster's panel; the panel has no "reboot anyway" for this.
 
 ## Multipath TCP and CVE-2026-98432
 

@@ -391,7 +391,7 @@ It looks at `/usr/src/amneziawg-*/compat/compat.h`. A known-bad file is replaced
 
 ### mistgate-node host enable-security-updates
 
-Turns on automatic security updates. Linux only, as root. It installs `unattended-upgrades` if needed and enables the APT periodic settings and the apt-daily timers; it installs no upgrades and does not reboot. Without `--yes` it only describes the changes. `--status-file` writes progress to a file (the agent uses it when the doctor's fix **Turn on security updates** runs the command) and `--timeout` limits the run (default `20m`). See [Fixes](../operations/health.md#fixes).
+Turns on automatic security updates. Linux only, as root. It installs `unattended-upgrades` if needed and enables the APT periodic settings and the apt-daily timers; it installs no upgrades and does not reboot. Without `--yes` it only describes the changes. `--status-file` writes progress to a file (the agent uses it when the doctor's fix **Turn on security updates** runs the command) and `--timeout` limits the run (default `20m`). See [Fixes](../operations/health/doctor.md#fixes).
 
 ### mistgate-node version
 
