@@ -197,7 +197,8 @@ export function createRenderer(lang, t, highlight) {
     for (const i of found.cards) split(i, "cards", "link_close");
     // a spoiler runs to the next heading; spoilers that follow one another share a card. From the end: the splices move
     // only what is after them
-    const ends = found.spoilers.map((i) => { const j = tk.findIndex((t, n) => n > i + 2 && t.level === 0 && t.type === "heading_open"); return j < 0 ? tk.length : j; });
+    // (the kicker of the next H2 is not part of the spoiler above it)
+    const ends = found.spoilers.map((i) => { const j = tk.findIndex((t, n) => n > i + 2 && t.level === 0 && (t.type === "heading_open" || found.kickers.includes(n))); return j < 0 ? tk.length : j; });
     for (let n = found.spoilers.length - 1; n >= 0; n--) {
       const i = found.spoilers[n], end = ends[n], ch = tk[i + 1].children;
       const link = ch.findIndex((c) => c.type === "link_open" && c.attrGet("class") === "anchor");

@@ -2,11 +2,22 @@
 title: Install the panel
 seoTitle: "Install a self-hosted VPN panel on Linux — Mistgate"
 description: Download or build Mistgate, prepare the panel with mistgate setup, run it under systemd and sign in for the first time.
+meta:
+  Server: "Linux amd64 or arm64 with systemd, root"
+  Domain: "points straight at the server"
+  Ports: "TCP 80 and 443 free"
 ---
+
+- **One command.** It downloads the latest release, checks the signature, sets up the panel and installs the systemd service.
+- **One choice, made once.** How the admin is reached is set at install and cannot be changed later.
+- **A link for 30 minutes.** It works once; if it expires, `mistgate setup` prints a new one.
+- **A copy right away.** Everything the panel knows is in the data directory; without it every node is enrolled again.
 
 This page takes a fresh Linux server to a running panel with an owner account. The examples use `panel.example.com`; check [Requirements](requirements.md) first. Commands on the panel server run as root. An AI agent with SSH access to the server can do the same steps for you: see the install prompt in the [AI agent guide](ai-agents.md).
 
 > **Note:** this page is for a panel on a server of your own. To run the panel on Cloudflare Workers instead, with no server (a preview), see [Install the Cloudflare edition](install-edge.md).
+
+*The usual way*
 
 ## One-line install
 
@@ -20,13 +31,33 @@ The installer requests a Let's Encrypt certificate for the URL host by default. 
 
 When it finishes, open the one-time setup link in a browser and create the owner account. The link expires in 30 minutes. Then add a node from **Nodes → Add node**.
 
+*After the install*
+
+## Sign in for the first time
+
+Open the one-time setup link that the installer or `mistgate setup` printed in a browser, the whole link including the part after `#`.
+
+1. **Language.** Pick English, Russian, Simplified Chinese, Persian or Turkish. You can change it later.
+2. **Create the admin.** The LOGIN field (it starts as `admin`) is your login and the name the panel shows. Then:
+   - **Create passkey**: the browser asks for a fingerprint, a face, a PIN or a security key. The key stays on your device. This is the recommended way.
+   - **password + authenticator code**: a password of at least 12 characters, then scan the QR code with an authenticator app (Google Authenticator, 1Password, Aegis and the like), type the 6-digit code and press **Create admin**.
+3. **Done.** Choose **Add your first node** or **Later, let me look around first**.
+
+The first admin is the owner. The setup wizard also creates an empty group "Everyone" for your first users.
+
+- A login is 3 to 64 characters: a–z, 0–9 and `. _ @ -`.
+- The link is spent only when the admin is created. If it expired or something went wrong, run `mistgate setup` again for a new link.
+- A passkey works only on the admin address that setup stored. "The browser refused the passkey for this address" means the page was opened under another address.
+
+Later you sign in at the admin URL with **Sign in with passkey**, or with **another way**: login, password and code. Five wrong passwords within an hour lock that login for 15 minutes. Lost your phone or your passkey: [Security](../operations/security.md) explains `mistgate auth reset-login`.
+
+*Another way*
+
 ## Manual install
 
-### 1. Get the binary
+#### 1. Get the binary
 
 The panel is one static Linux binary for amd64 or arm64, with the admin web app built in. Use the official release unless you have a reason to build your own.
-
-#### From GitHub Releases (recommended)
 
 Every release on [GitHub Releases](https://github.com/Mistgate/mistgate/releases/latest) carries the panel (`mistgate-linux-amd64`, `mistgate-linux-arm64`), the node agent (`mistgate-node-linux-amd64`, `mistgate-node-linux-arm64`), `SHA256SUMS`, `BUILDINFO` and two signed manifests: `manifest.json` with `manifest.sig` for the node agents and `panel-manifest.json` with `panel-manifest.sig` and `panel-manifest.sshsig` for the panel. The official binaries carry the project's release key, so a panel installed from them downloads the signed node agents by itself and can update itself from later releases (see [Updates](../operations/updates.md)).
 
@@ -50,7 +81,7 @@ What these checks prove, and what they do not:
 - The same SHA-256 is listed in `panel-manifest.json`, which the maintainer signs offline with the release key after rebuilding every binary from the tag. The one-line installer prefers `panel-manifest.sshsig` with `ssh-keygen -Y verify`, and falls back to `panel-manifest.sig` with OpenSSL 3.2 or newer. For this manual path, the `grep` is a consistency check only.
 - From then on the panel checks signatures itself: it installs a panel release, and hands a node bundle to the agents, only when the signature verifies with the release key compiled into it. `mistgate version` prints the version and that key's fingerprint.
 
-#### From source
+#### Or build from source
 
 On a build machine with the tools listed in [Requirements](requirements.md):
 
@@ -66,7 +97,7 @@ ssh root@panel.example.com 'install -m 0755 /root/mistgate-linux-amd64 /usr/loca
 
 > **Warning:** a build without `RELEASE_KEY` has no release key: its node agents never update themselves, the panel cannot install panel releases, and the SSH installation has no trusted agent bundle to install. A build with your own key trusts only releases you sign. Make the key before the first build: see [Releases and signing](../operations/releases.md).
 
-### 2. Choose how the admin is reached
+#### 2. Choose how the admin is reached
 
 The public address shows a decoy site to everyone. The admin is reached in one of three ways, chosen once, when you run `mistgate setup`:
 
@@ -90,7 +121,7 @@ The public address shows a decoy site to everyone. The admin is reached in one o
 
 > **Warning:** setup stores these addresses once. Running it again keeps them, and Mistgate has no command to change them later. Choose before you go on; starting over means a new data directory and enrolling every node again.
 
-### 3. Run setup
+#### 3. Run setup
 
 ```sh
 mistgate setup --public-url https://panel.example.com
@@ -115,7 +146,7 @@ What setup does:
 
 Keep the admin URL to yourself. Setup is safe to run again: it keeps the existing configuration and, as long as no admin exists, prints a fresh setup link.
 
-### 4. Choose the certificate
+#### 4. Choose the certificate
 
 | Option | Flags of `serve` | What happens |
 |:--|:--|:--|
@@ -127,7 +158,7 @@ Keep the admin URL to yourself. Setup is safe to run again: it keeps the existin
 
 > **Note:** a Let's Encrypt certificate for a secret admin host puts that name into public Certificate Transparency logs. To keep it secret, cover it with a wildcard certificate of your own.
 
-### 5. The decoy site
+#### 5. The decoy site
 
 Without anything else the panel shows a built-in "Coming soon" page. Every installation ships the same page, so it is recognisable; your own site is better. Put static files in a directory and pass `--decoy-dir`:
 
@@ -138,7 +169,7 @@ Without anything else the panel shows a built-in "Coming soon" page. Every insta
 
 The panel only reads this directory. With the systemd unit below, keep it outside `/home` and `/root` (for example in `/srv/mistgate-decoy`). [Your own decoy site](../guide/decoy-site.md) says what a good one looks like and has a prompt that has an AI agent invent a unique site.
 
-### 6. Try it in the foreground
+#### 6. Try it in the foreground
 
 ```sh
 mistgate serve --listen :443 --acme-domain panel.example.com
@@ -146,7 +177,7 @@ mistgate serve --listen :443 --acme-domain panel.example.com
 
 `--listen` defaults to `127.0.0.1:8080`, so pass `--listen :443` on a real server. The log goes to stderr; look for `listening` lines for the public listener (and `acme-http` for port 80). Stop it with Ctrl+C once it works.
 
-### 7. Run it under systemd
+#### 7. Run it under systemd
 
 Save this as `/etc/systemd/system/mistgate.service` and change `ExecStart` to the flags you chose:
 
@@ -213,25 +244,9 @@ If another web server must own port 443 on this host, Mistgate can run behind it
 
 The agent port is then a port of its own that answers only the secret TLS name; on the shared port 443 it hides behind the decoy site. Prefer the plain setup above when you can.
 
-### 8. Sign in for the first time
+*Right after you sign in*
 
-Open the setup link from step 3 in a browser, the whole link including the part after `#`.
-
-1. **Language.** Pick English, Russian, Simplified Chinese, Persian or Turkish. You can change it later.
-2. **Create the admin.** The LOGIN field (it starts as `admin`) is your login and the name the panel shows. Then:
-   - **Create passkey**: the browser asks for a fingerprint, a face, a PIN or a security key. The key stays on your device. This is the recommended way.
-   - **password + authenticator code**: a password of at least 12 characters, then scan the QR code with an authenticator app (Google Authenticator, 1Password, Aegis and the like), type the 6-digit code and press **Create admin**.
-3. **Done.** Choose **Add your first node** or **Later, let me look around first**.
-
-The first admin is the owner. The setup wizard also creates an empty group "Everyone" for your first users.
-
-- A login is 3 to 64 characters: a–z, 0–9 and `. _ @ -`.
-- The link is spent only when the admin is created. If it expired or something went wrong, run `mistgate setup` again for a new link.
-- A passkey works only on the admin address that setup stored. "The browser refused the passkey for this address" means the page was opened under another address.
-
-Later you sign in at the admin URL with **Sign in with passkey**, or with **another way**: login, password and code. Five wrong passwords within an hour lock that login for 15 minutes. Lost your phone or your passkey: [Security](../operations/security.md) explains `mistgate auth reset-login`.
-
-### 9. Back up right away
+## Make a backup
 
 Everything the panel knows lives in the data directory:
 
@@ -253,6 +268,11 @@ systemctl start mistgate
 
 For regular copies, turn on [encrypted backups](../operations/backups.md) in **Settings → Backups**: the panel encrypts a consistent snapshot to your offline recovery key and uploads it to your Cloudflare R2 bucket on a schedule. If you built the panel with your own release key, keep that key file offline and backed up as well.
 
+*Next*
+
 ## Next
 
-[Add a node](add-node.md): automatically over SSH or with a command you run yourself.
+- [Install a node over SSH](ssh-install.md): the panel connects to the server, checks it and installs the agent itself.
+- [Add a node](add-node.md): the manual way, with a command you run yourself.
+- [Encrypted panel backups](../operations/backups.md): copies on a schedule to your Cloudflare R2 bucket.
+- [Security](../operations/security.md): sign-in, roles, sessions and getting access back.

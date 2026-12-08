@@ -99,7 +99,7 @@ Telegram is a switch on the person, next to the subscription link and AmneziaVPN
 
 ## Where the person finds the link
 
-- **Their own page.** A block **Telegram proxy**, under the servers, when Telegram is on for them. Each link is named by the server's country and place, never by the node's name in the panel, and has **Open in Telegram** and **Copy link**. Until the proxy is ready the block says so. See [User page](user-page.md#telegram-proxy).
+- **Their own page.** A block **Telegram proxy**, under the servers, when Telegram is on for them. Each link is named by the server's country and place, never by the node's name in the panel, and has **Open in Telegram** and **Copy link**. Until the proxy is ready the block says so. See [User page](user-page.md#telegram-proxy-and-trusttunnel).
 - **The admin.** On the person's page in **Users**, the block **Telegram proxy** lists the links with **Open in Telegram**, copy and a QR code, and the buttons **Re-issue** and **Revoke**. Send the link, or show the QR code, over any channel you trust.
 
 A link looks like this, with the key and the name in hex:

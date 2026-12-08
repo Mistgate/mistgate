@@ -1,19 +1,31 @@
 ---
 title: Profiles
 description: What a profile is, how the editor works, how a profile is put on nodes with its port and certificate, and which changes break existing users.
+meta:
+  Creates and edits: "the owner"
+  Adds to a group: "the owner and helpers"
+  Can view: "every admin"
 ---
+
+- **Profile.** The protocol and its settings: port, certificate, obfuscation, exit.
+- **Profile on a node.** Where it runs. A node can change the port and the domain (SNI) of a profile for itself.
+- **Group.** Who gets it. A group is a set of profiles; every user is in one group.
 
 A profile is a protocol setup with a name: "Hysteria2 · 443 with Salamander and Let's Encrypt", "AmneziaWG 3.1 that looks like DNS". You make it once and put it on as many nodes as you like; each placement is a server on a node. People get a profile through their group. This page covers the **Profiles** section, the profile editor and placing profiles on nodes; the settings of each protocol are on [Hysteria2](hysteria2.md), [VLESS REALITY](vless.md), [AmneziaWG](amneziawg.md) and [MTProto](mtproto.md).
 
-## Profiles, nodes and groups
-
-| Thing | What it decides |
-|:--|:--|
-| Profile | The protocol and its settings: port, certificate, obfuscation, exit. |
-| Profile on a node | Where it runs. A node can change the port and the domain (SNI) of a profile for itself. |
-| Group | Who gets it. A group is a set of profiles; every user is in one group. |
-
 A person gets a server when all of these hold: the profile is in their group, it is on a node they may use, that profile on the node is switched on and running or starting, the person is active, and an app that the person has switched on can use the protocol. Users and groups are on [Users and groups](users-and-groups.md).
+
+*Menu section*
+
+## The profile page
+
+You make a profile once and put it on as many nodes as you like. The page of a saved profile has three tabs:
+
+- **Settings**: the fields are grouped and the critical ones are marked; on the right, **What the client sees** shows what the app will get.
+- **Servers on nodes**: every node with the port and the state of the profile on it. This is where you put the profile on new nodes.
+- **People**: who gets the profile and through which groups.
+
+*Editor*
 
 ## Protocols are plugins
 
@@ -23,6 +35,8 @@ Each protocol is a plugin of the panel: today Hysteria2, VLESS, AmneziaWG, MTPro
 - numbers carry their unit (Mbit/s, s, bytes);
 - secrets (the Hysteria2 obfuscation password, the AmneziaWG header protection key) have a **Generate** button. A secret is stored encrypted and never shown again: the field says "Saved on the server, it cannot be shown. Generate a new one to replace it.";
 - some fields are critical: changing them breaks the configs people already have. The editor asks before it saves them, see below.
+
+*The Profiles section*
 
 ## The Profiles list
 
@@ -35,6 +49,8 @@ Each card carries a quiet line that says in which subscription formats the profi
 ### Profile order in subscriptions
 
 The owner can choose **Edit order** on the Profiles page, move the rows, and save. The order applies within every node in a subscription; it doesn't move the nodes or decide which profiles a person gets. New profiles appear after the ones in the saved order. To restore automatic sorting, choose **Reset to default** and save; **Cancel** leaves the saved order alone.
+
+*Where a profile works*
 
 ## Subscription formats of a profile
 
@@ -59,6 +75,8 @@ The reasons are stable codes. The panel's API and [MCP](../reference/mcp.md) ret
 | `unsupported` | unsupported | The format renders nothing for this profile and gives no reason of its own, for example a bad address. |
 | `hop_single_port` | one port | The format carries the profile with the port-hopping range written as one port. Not a loss. |
 
+*Step by step*
+
 ## Creating a profile
 
 1. **New profile** has two steps. First choose the protocol: a card for each (**Hysteria2**, **VLESS**, **AmneziaWG**, **MTProto**, **TrustTunnel**; the experimental ones say so). Then the form opens, starting from the plugin's defaults, with every secret already generated. The settings of the protocol you chose are on its page, for example [MTProto](mtproto.md).
@@ -71,6 +89,8 @@ The reasons are stable codes. The panel's API and [MCP](../reference/mcp.md) ret
 
 The panel on the right, **What the client sees**, shows what a client would get for this profile, with secrets hidden: the share link for Hysteria2 ("Subscription link · URI list"), the `.conf` for AmneziaWG ("AmneziaVPN · .conf"). Under it, **Subscription formats** shows where the profile works.
 
+*The profile page*
+
 ## Where it runs
 
 An existing profile's page starts with **Where it runs**: one line that says whether the profile works ("Working: 2 nodes, 1 group, 14 users") or what is missing, with the button that fixes it, then three columns:
@@ -78,6 +98,8 @@ An existing profile's page starts with **Where it runs**: one line that says whe
 - **Nodes**: each node with the port and the state of the profile there, and the agent's error when it failed. **Put on nodes** adds more. The tick button in the card's header (**Choose nodes to take the profile off**) puts a box on every row: tick the nodes, press **Take off N nodes** and confirm. The nodes lose the profile in one step, and the people connected through it on them lose the connection.
 - **Groups**: the groups that carry it; **Edit** opens a group, **Add to a group** adds it to one more.
 - **Users**: how many people get it, per group. Only active users whose app switch allows the protocol are counted.
+
+*On nodes*
 
 ## Putting a profile on nodes
 
@@ -95,13 +117,17 @@ On a node, a profile can have its own:
 
 The first AmneziaWG profile on a node also asks which AmneziaWG backend the node uses, see [AmneziaWG](amneziawg.md).
 
-### Ports and the free-port suggestion
+*Port*
+
+## Ports and the free-port suggestion
 
 Two profiles cannot listen on the same port of one node, except VLESS, TrustTunnel and MTProto on a TCP port, which can share it by name ([One 443 for everyone](shared-port.md)). A port cannot sit inside another profile's port-hopping range either. When the port is taken, the dialog puts in a free one at once and says so ("Port 443 is taken by "Main": the free port 8443 is filled in. You can type your own."), and **Take 8443** brings it back if you typed something else. For Hysteria2 the panel tries 8443, 4443, 2053, 2083, 2087 and 2096 first, then random ports between 10000 and 60000; for AmneziaWG only random ones. Hop ranges count as taken.
 
 A port can also be held by a program outside Mistgate. The panel cannot see that before the profile starts: the profile then fails with "Port 443 is taken by another program", the doctor names the process when it can, and **Change port** opens the dialog on a free port.
 
-### Certificates
+*Hysteria2*
+
+## Certificates
 
 AmneziaWG has no certificate, and neither has VLESS REALITY: it borrows the one of its target site. MTProto has none of its own either: with the node's own name, strangers on its port see the node's site with the node's certificate ([MTProto](mtproto.md#the-name-in-the-handshake)). A Hysteria2 profile has one of two:
 
@@ -120,6 +146,8 @@ A Let's Encrypt profile on a node whose address is an IP, with no domain set, ca
 - switch to a self-signed certificate: **Switch "…" to self-signed** when the profile runs nowhere yet, or **Create a self-signed profile for …** when it already runs elsewhere with Let's Encrypt (that profile stays as it is).
 
 > **Note:** the panel says a self-signed certificate is verified with the official Hysteria2 client and with Mihomo, and not yet with Happ. Check it on your phone before you rely on it.
+
+*In advance*
 
 ## The check before the click
 
@@ -148,11 +176,15 @@ A warning does not stop the button. These are the ones:
 
 The same codes come back from the API and the MCP server, as "code: key=value&key=value", so scripts can read them too. See [API](../reference/api.md).
 
+*TCP*
+
 ## Two services on one TCP port
 
 A node can run several TCP services on the same port, TCP 443 for example: VLESS REALITY, VLESS over TLS, TrustTunnel and MTProto at once. The agent tells them apart by the **name** the client asks for in the first bytes of the connection (the SNI), so every service needs a name of its own, with a DNS record, and one of them must show the node's own site: it answers everyone who names nothing or a name nobody holds. A Hysteria2 site is not one of them: it still gives its TCP port up. UDP is not shared.
 
 When the port is taken, the dialog offers **Put beside on 443** with a name you can edit (a subdomain of the node's address), shows the DNS record to add and says who restarts; **Take 8443** is the old way out. The **TCP 443 is shared** card on the node's Profiles tab shows who shares the port, the names and the counters. Everything about it, from what a stranger sees to the limits, is on one page: [One 443 for everyone](shared-port.md).
+
+*Editor*
 
 ## Errors the editor explains
 
@@ -168,6 +200,8 @@ A field the server refuses gets a sentence next to it. The editor has its own wo
 | Domain (SNI) | `invalid` | This doesn't look like a domain |
 
 AmneziaWG client networks get the server's text: a network that overlaps another AmneziaWG profile ("overlaps the network of profile …"), or one that cannot change any more ("the client network cannot change once the profile is on a node or has devices").
+
+*Careful*
 
 ## Saving changes, and what breaks existing users
 
@@ -187,6 +221,8 @@ Changing the port of an AmneziaWG profile on one node (in the node's **Profiles*
 
 If someone else saved the profile while you were editing, saving says "This profile was changed somewhere else" with **Reload**: the panel never overwrites a newer version silently.
 
+*Twin*
+
 ## The same server with and without WARP
 
 On the profile page, under **Where it runs**, **WARP copy** (or **Copy without WARP** for a profile that already exits through WARP) makes a twin of the profile with the other exit. The window lists exactly what will be made:
@@ -199,10 +235,20 @@ On the profile page, under **Where it runs**, **WARP copy** (or **Copy without W
 
 Save your changes first: the copy is made from the saved profile. People of those groups then see each node twice in the app. The server names follow the template in **Subscriptions** → **Names & texts**: by default the country, then the profile name, so the twin reads "🇩🇪 DE · Main · WARP" next to "🇩🇪 DE · Main". With a template without `{profile}` the two differ only by a number; see [Subscriptions](subscriptions.md). For AmneziaWG every person who wants the twin needs a separate device (key) for it. WARP itself is on [WARP](warp.md).
 
+*Danger zone*
+
 ## Deleting a profile
 
 **Danger zone** → **Delete profile** removes the profile for good, and groups lose it. For a profile that is on nodes the window lists them with a box each, all ticked. With all of them ticked the red button reads **Take off all nodes and delete**: type the profile name and the panel takes the profile off every node and deletes it in one step. Untick some nodes and the button takes the profile off only the ticked ones and keeps the profile; the window stays with the nodes that are left. People connected through the profile on those nodes lose the connection, and relays through them go too; this cannot be undone. A node that is not connected does not hold anything up: it drops the profile as soon as it connects. If the profile got another node while the window was open, nothing is changed and the window names that node. Groups lose a deleted profile. A row left on a retired node does not hold it up: the panel removes that row with the profile. Removing it from a single node is still on the node's **Profiles** tab (**Remove**).
 
+*Roles*
+
 ## Who can do what
 
 Creating, changing and deleting profiles, putting them on nodes, removing them and making twins are for the owner. The owner and helpers can add a profile to a group. Every admin can read profiles. See [Security](../operations/security.md).
+
+Where to go next:
+
+- [Hysteria2](hysteria2.md): the protocol's settings and when to change them
+- [Users and groups](users-and-groups.md): who gets a profile
+- [A node's page](nodes/page.md): the Profiles tab on a node

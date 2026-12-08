@@ -88,7 +88,7 @@ With **Self-signed (pinned)** the node makes its own certificate, and the Mistga
 
 ## Where the person finds it
 
-- **Their own page.** A block **TrustTunnel** with one `tt://` link for each server that fits, a QR code and **Copy link**. The person installs the TrustTunnel app, scans the QR code or opens the link, and the server appears in the app. See [User page](user-page.md#telegram-proxy).
+- **Their own page.** A block **TrustTunnel** with one `tt://` link for each server that fits, a QR code and **Copy link**. The person installs the TrustTunnel app, scans the QR code or opens the link, and the server appears in the app. See [User page](user-page.md#telegram-proxy-and-trusttunnel).
 - **The admin.** On the person's card, the block **TrustTunnel** lists the same links with a QR code, **Copy** and the buttons **Issue key** and **Revoke key**.
 
 The link carries the person's name and password for the node, so it is the key: anyone who has it can use the VPN. Treat it like a password. A link is always HTTP/2.

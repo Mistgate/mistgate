@@ -1,9 +1,28 @@
 ---
 title: Users and groups
 description: How to create and manage users (limits, term, traffic, devices, access), what a group gives, and how to move people between groups.
+meta:
+  Create and edit: "the owner and helpers"
+  Can view: "every admin"
+  Groups per person: "up to 16"
 ---
 
-A user is a person who gets access. Each user has one **main group** and can be in more groups as **extra groups**; the groups decide which profiles they get, and where. On top of that, every user has their own limits (traffic quota, term, device limit), their own app switches and their own choice of nodes. The **Users** section has two tabs: **People** and **Groups**.
+- **User.** A person who gets access. They have their own limits, their own app switches and their own choice of nodes.
+- **Group.** Decides which profiles a person gets, and on which nodes. One main group and any number of extra ones.
+- **Device.** One place in the limit: an app with a device ID, an AmneziaVPN key or a TrustTunnel key.
+
+A user is a person who gets access. Each user has one **main group** and can be in more groups as **extra groups**; the groups decide which profiles they get, and where. On top of that, every user has their own limits (traffic quota, term, device limit), their own app switches and their own choice of nodes.
+
+*Menu section*
+
+## The Users section
+
+The section has two tabs:
+
+- **People**: the header shows how many people there are and how many of them are online. The filters above the list narrow it, each with its own count.
+- **Groups**: every group is a card: how many people it has, its profiles and how many nodes are open to it.
+
+*Conditions*
 
 ## What a person gets
 
@@ -19,6 +38,8 @@ Any change to these is pushed to the nodes at once.
 
 ![An example: Alice is active, in the group Family with the profiles Hysteria2 and AmneziaWG, with the Happ switch on and AmneziaVPN off; she gets Hysteria2 on de1, not Hysteria2 on nl1, which is switched off there, and not AmneziaWG, which none of her apps reads](../diagrams/who-gets-what.svg)
 
+*Main and extra*
+
 ## A person in several groups
 
 A person has one **main group** and any number of **extra groups** (16 groups in all at most). The main group decides everything that is not access: the DNS preset, the Mihomo template, the response headers and the colour of the person's tag. An extra group only adds access: the person also gets what it gives.
@@ -31,6 +52,8 @@ On the person's page, **Access and limits** → **What they get**:
 - **Also in** lists the extra groups as chips (the chip's menu: **Make main**, **Open the group**, **Remove from the group**) and has **Add to a group**.
 
 Every change first asks the server what it does and shows the answer: the profiles the person gains and loses (with the AmneziaVPN keys that stop working) and the nodes that come and go. Only then does **Add**, **Remove** or **Make main** change anything. In the list of people the group column shows the main group and "+2" for two extra ones (the names in the hint); the group filter finds people by the main group and by the extra ones. The new-person form has no extra groups: add them on the person's page.
+
+*A link or a key*
 
 ## Two ways to connect
 
@@ -45,6 +68,8 @@ Every change first asks the server what it does and shows the answer: the profil
 Both are offered on the person's page side by side. At least one of the two switches stays on. A third switch, **Telegram proxy**, is separate: it adds a Telegram key and links on top of them (see [Telegram proxy](#telegram-proxy)). See [Subscriptions](subscriptions.md), [AmneziaWG](amneziawg.md), [MTProto](mtproto.md) and [User page](user-page.md).
 
 A fourth row, **Mistgate app**, is the panel's own desktop app, which is not released publicly yet. It takes a key of its own on each device, and the servers (Hysteria2, VLESS and AmneziaWG) come straight into the app, each with the profile's name so that two profiles of one protocol can be told apart, and, when the person's **Telegram** row is on, their Telegram proxy links too. Each path also says whether the exit node gives the person IPv6 (`ipv6_egress`): true only when the panel knows it does (the node's **IPv6 exit** is on and its doctor reported that IPv6 works, or, through WARP, the WARP account has an IPv6 address), so a node that has no IPv6, whose IPv6 at the hoster does not work or that has not been checked yet says false, and an AmneziaWG path of such a node carries no IPv6 address of the tunnel. For a relay it is the exit's answer. The answer also carries `devices` (`used` and `limit`): how many of the person's devices fill their device limit, the count a new device is refused by, and the limit. Numbers only, nothing of any device. It rides on the subscription link, so it works only while the link switch is on: with the link off, the row is locked and says why. The AmneziaWG in it does not follow the owner's switch **AmneziaWG in apps on the link** (see [Subscriptions](subscriptions/link.md#amneziawg-in-apps-on-the-link)): the app gets AmneziaWG as long as its own row is on. The switch is on for everybody by default, so an update changes nothing for people who already connected the app. Switched off for a person, a new device of theirs cannot connect (the app is told "turned off for you"), and the devices already connected get no servers; their keys are kept and work again when the switch goes on. The owner has one more switch for the whole panel in **Subscriptions → Who gets what → Mistgate app**: off there, the app cannot find the panel and no new device connects, whatever the person's switch says, and the person's row shows "Off for the whole panel" with a link to that setting. The same card sums up how many people have the app on and how many devices are connected with a key.
+
+*Tab*
 
 ## The People tab
 
@@ -95,6 +120,8 @@ Subscription links, page passwords and Telegram or AmneziaVPN keys are never fet
 
 The API takes many users in one call too. See [API](../reference/api.md).
 
+*The form*
+
 ## Creating a user
 
 **Add a person** (or **New person** on an empty list) opens the window **New person**:
@@ -114,6 +141,8 @@ The API takes many users in one call too. See [API](../reference/api.md).
 When there is no group yet, the form shows the group form inline. **Create** makes the user and opens the link window; the link (and the page password, when pages ask for one) is copied for you to send. If the person would get nothing yet, the window says why before the link goes out.
 
 Gigabytes are decimal: 100 GB is 100,000,000,000 bytes.
+
+*One person*
 
 ## The user card
 
@@ -163,7 +192,7 @@ The switch **Telegram proxy** gives the person the [MTProto](mtproto.md) servers
 - Turning it on makes the person's **Telegram key** at once, in the user form or on the card; turning it off revokes the key and its links. It cannot stand alone: at least one of the link apps and **AmneziaVPN** stays on.
 - The key is one secret for every MTProto server of the person. It appears among the devices as **Telegram proxy**, and it does **not** count against the device limit: it never takes a place and never fails for want of room.
 - The block **Telegram proxy** on the card shows the links (**Open in Telegram**, copy, a QR code) and has **Re-issue** and **Revoke**. Their effect is on [MTProto](mtproto.md#re-issue-and-revoke).
-- The links are not part of the subscription. The person finds them on their page ([User page](user-page.md#telegram-proxy)).
+- The links are not part of the subscription. The person finds them on their page ([User page](user-page.md#telegram-proxy-and-trusttunnel)).
 
 ### TrustTunnel
 
@@ -172,7 +201,7 @@ The switch **TrustTunnel** gives the person the [TrustTunnel](trusttunnel.md) se
 - Turning it on makes the person's key at once when the person is active; otherwise the card has **Issue key**. Turning it off revokes the key and its links. It cannot stand alone: at least one of the link apps and **AmneziaVPN** stays on.
 - The key is a device of kind key and **counts against the device limit**, like an AmneziaVPN key. At the limit **Issue key** is refused with the device-limit error; a disabled person gets no key. For a disabled or expired person the key is suspended and the links stop working until the access is back.
 - The block **TrustTunnel** on the card shows the links (a QR code, **Copy**) and has **Issue key** and **Revoke key**. A server with a self-signed certificate has no link.
-- The links are not part of the subscription. The person finds them on their page ([User page](user-page.md#telegram-proxy)).
+- The links are not part of the subscription. The person finds them on their page ([User page](user-page.md#telegram-proxy-and-trusttunnel)).
 
 ### Subscription page
 
@@ -215,9 +244,13 @@ The speed limits apply to Hysteria2 and VLESS. AmneziaWG applies neither.
 - **Reset traffic** sets the used traffic of the current period to zero. The period and its end stay, the history stays, and a person stopped by the quota can connect again. The counter cannot be restored.
 - **Delete user** removes the person for good: their keys are dropped from every node, their connections are cut, the link stops working and their traffic history is deleted. Type the name to confirm; the panel then asks you to confirm your sign-in (see [Security](../operations/security.md)).
 
+*Quota*
+
 ## Quota periods
 
 The quota starts again at 00:00 UTC: every day, every Monday or on the 1st of every month. **Never** keeps counting for the whole term; only **Reset traffic** sets it to zero. A new user resets every month unless you pick another period; the API and MCP can also set a rolling 30-day period. The card shows the period and the next reset. When the period ends, the used traffic starts again from zero and a person stopped by the quota gets access back by themselves.
+
+*Places in the limit*
 
 ## Devices and the device limit
 
@@ -246,6 +279,8 @@ What happens when the limit is full depends on the mode in **Subscriptions → W
 - The refused app is told why: see [What the app shows when a device is refused](subscriptions/apps.md#what-the-app-shows-when-a-device-is-refused).
 
 A person can also delete and rename their own devices on their page, when **Devices on the page** is on; see [User page](user-page.md#my-devices). Blocking is for the owner and helpers.
+
+*Tab*
 
 ## The Groups tab
 
@@ -276,6 +311,14 @@ Profiles can also be added to a group from the profile's page (**Add to a group*
 - A group that is the main group of somebody asks where they go ("3 people are in the group. Where to move them?"), with "Everyone" preselected when it exists. **Move 3 people and delete** moves them and deletes the group in one step.
 - With no other group, there is nowhere to move them: make another group first.
 
+*Roles*
+
 ## Who can do what
 
 Every admin sees users and groups. The owner and helpers create, change and delete users and groups, issue links and keys, pick DNS presets for users and groups and reset the DNS a person picked on their page. Only the owner chooses which presets a node offers to people. See [Security](../operations/security.md).
+
+Where to go next:
+
+- [Subscriptions](subscriptions.md): the link, the formats and the device limit mode
+- [User page](user-page.md): what a person sees and does on their own
+- [Profiles](profiles.md): what a group gives its people

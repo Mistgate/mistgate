@@ -79,7 +79,7 @@ Xray JSON 只会按规则（**订阅 → 下发规则**）提供给应用。v2ra
 
 ## Telegram
 
-Telegram 应用是 [MTProto 协议配置](mtproto.md)的客户端，也是唯一使用它的应用。它不读取订阅：每台服务器对应用户的一条 `tg://proxy` 链接，Telegram 会提示将其添加为代理。这些链接来自用户页面上的 **Telegram 代理**区块（[用户页面](user-page.md#telegram-代理)），以及管理后台中该用户的同名区块。它们绝不会写入订阅，所以 Happ、kl!ck 和其他应用都看不到它们。
+Telegram 应用是 [MTProto 协议配置](mtproto.md)的客户端，也是唯一使用它的应用。它不读取订阅：每台服务器对应用户的一条 `tg://proxy` 链接，Telegram 会提示将其添加为代理。这些链接来自用户页面上的 **Telegram 代理**区块（[用户页面](user-page.md#telegram-代理和-trusttunnel)），以及管理后台中该用户的同名区块。它们绝不会写入订阅，所以 Happ、kl!ck 和其他应用都看不到它们。
 
 Telegram 应用不在**订阅 → 用户页面**的应用列表中：没有可下载的内容，也无需用模板添加。用户只需开启 **Telegram 代理**开关，它是链接类应用或 AmneziaVPN 之外的补充（[用户与分组](users-and-groups.md#telegram-代理)）。该协议是实验性的。
 

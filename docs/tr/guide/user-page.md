@@ -1,9 +1,25 @@
 ---
 title: Kullanıcı sayfası
 description: Bir kişi bağlantısını tarayıcıda açtığında ne gördüğü, sayfa parolasının nasıl çalıştığı ve yöneticinin sayfayı nasıl önizlediği.
+meta:
+  Sayfa dilleri: "beş"
+  Sayfa parolası: "varsayılan olarak açık"
+  Sayfada cihazlar: "varsayılan olarak açık"
 ---
 
+- **Nedir.** Bir tarayıcının kişinin abonelik bağlantısında aldığı şey: durumunu, trafiğini ve bağlanmak için basit adımları gösteren bir sayfa.
+- **Kimin için.** İnsanları ona gönderirsiniz. Hesaba ya da yönetim paneline ihtiyaçları yoktur.
+- **Nerede ayarlanır.** Sayfanın seçenekleri ve önerdiği uygulamalar **Abonelikler** bölümünün **Kullanıcı sayfası** sekmesinde ayarlanır.
+
 Kullanıcı sayfası, bir tarayıcının kişinin abonelik bağlantısında aldığı şeydir: o kişi için hazırlanmış, durumunu, trafiğini ve bağlanmak için basit adımları gösteren bir sayfa. İnsanları gönderdiğiniz sayfa budur; bir hesaba ya da yönetim paneline ihtiyaçları yoktur. Seçenekleri ve önerdiği uygulamalar **Abonelikler** bölümünün **Kullanıcı sayfası** sekmesinde ayarlanır ([Abonelikler](subscriptions.md) sayfasına bakın).
+
+*Sayfanın tamamı*
+
+## Sayfa kişiye nasıl görünür
+
+Aynı sayfa telefonda da bilgisayarda da açılır. Durum kartının altında sekmeler vardır: **Sunucular**, **Telegram proxy**, **TrustTunnel** ve **Cihazlar**; proxy ve TrustTunnel sekmeleri yalnızca bunları açık olan kişide bulunur. Sayfanın geri kalanı bunu yukarıdan aşağıya anlatır.
+
+*Yukarıdan aşağı*
 
 ## Kişinin gördükleri
 
@@ -27,7 +43,9 @@ Yukarıdan aşağıya:
 
 Uygulaması olmayan bir platform “… için henüz uygulama yok” iletisini ve bağlantıyı kopyalama ya da başka bir cihaz seçme önerisini alır. Henüz hiçbir şey almayan bir kişi “Sunucu hâlâ kuruluyor — yöneticiye yazın.” iletisini görür.
 
-### Abonelik çalışmadığında
+*Adımlar yerine neden*
+
+## Abonelik çalışmadığında
 
 Süresi geçmiş, kotayı aşmış ya da devre dışı bırakılmış bir kişi adımlar yerine nedeni görür; bir bağlantı varsa destek düğmesiyle birlikte:
 
@@ -39,6 +57,8 @@ Süresi geçmiş, kotayı aşmış ya da devre dışı bırakılmış bir kişi 
 | Devre dışı | “Yönetici erişimi durdurdu. Bir yanlışlık varsa bize yazın.” |
 
 Uygulamalar aynı nedeni aboneliğin tek girdisi olarak gösterir: bkz. [Abonelikler](subscriptions.md).
+
+*Sayfaya giriş*
 
 ## Sayfa parolası
 
@@ -59,11 +79,15 @@ Uygulamalar aynı nedeni aboneliğin tek girdisi olarak gösterir: bkz. [Aboneli
 
 Bağlantıları yalnızca onlara güvendiğiniz kişilere gönderiyorsanız seçeneği **Kullanıcı sayfası** sekmesinde kapatın; o zaman bağlantıya sahip olan herkes sayfayı görür.
 
+*Üç yer*
+
 ## QR kodları
 
 - **Yönetim panelinde**: kullanıcı kartındaki **Abonelik bağlantısı**, bağlantının QR kodunu gösterir. Bir telefon kamerasıyla taranınca sayfayı açar.
 - **Sayfada**: **İkinci cihaz için QR** açıkken sayfa, başka bir cihaz için bağlantının QR kodunu gösterir: bilgisayarda adımların yanında, telefonda “Başka bir cihaz bağlayın” altında katlanmış olarak.
 - **Anahtar için**: anahtar penceresi, AmneziaVPN ya da AmneziaWG uygulamalarında taranacak `.conf` dosyasının QR kodunu gösterir. QUIC görünümlü bir yapılandırma QR kodu için çok uzundur: “Anahtar QR kodu için çok uzun. Dosyayı indirin ya da anahtarı kopyalayın.”
+
+*Bağlanma adımları*
 
 ## Platforma göre talimatlar
 
@@ -76,6 +100,8 @@ Adımlar **Kullanıcı sayfası** sekmesindeki uygulama listesinden gelir. Seçi
 
 Anahtarlar için sayfa AmneziaVPN adımlarını verir: telefonda “AmneziaVPN uygulamasını açın”, ““+” düğmesine dokunun ve anahtarı yapıştırın”, ““Devam” düğmesine dokunun”; bilgisayarda “AmneziaVPN → “+” → “Bağlantı ayarları dosyası” → indirilen dosyayı seçin”, anahtarı değil dosyayı ekleme uyarısıyla. “Gerekli: AmneziaVPN 5.0.1.5 veya daha yenisi”, anahtarın protokol sürümü için en eski istemciyi adlandırır.
 
+*Ayrı bloklar*
+
 ## Telegram proxy'si
 
 Sahip **Telegram proxy'si** seçeneğini kişi için açtığında ([Kullanıcılar ve gruplar](users-and-groups.md#telegram-proxy) sayfasına bakın), sayfada “VPN uygulaması olmadan, proxy üzerinden Telegram'a bağlanın” satırıyla bir **Telegram proxy'si** bloğu bulunur. Yalnızca Telegram uygulaması içindir ve yukarıdaki adımlardan bağımsızdır.
@@ -86,6 +112,8 @@ Sahip **Telegram proxy'si** seçeneğini kişi için açtığında ([Kullanıcı
 - Kişi anahtarı sayfada yeniden veremez ya da kaldıramaz. Sahip bunu yönetim panelinde yapar.
 
 Bağlantılar kişinin anahtarını taşır; bu yüzden abonelik bağlantısı kadar özeldir.
+
+*Sınırdaki yerler*
 
 ## Cihazlarım
 
@@ -109,6 +137,8 @@ Listenin altında tek bir **Cihaz ekle** düğmesi vardır (kartın altında dur
 
 Kişinin kullanamadığı bir yol, nedeniyle birlikte sayfada sakin bir kart olarak kalır: tüm yerler kullanılmış (ve bir destek bağlantısı varsa **Yazın**), anahtarlar sahip tarafından veriliyor, henüz bağlantı seçeneği yok ya da sahibin önizlemesi (çağrılar için adresi yoktur). Bağlantı yolu bunların hepsinde çalışmaya devam eder. Tek yol varsa soru atlanır: yalnızca bağlantısı olan kişi doğrudan adımlarına, yalnızca anahtarları olan anahtar formuna gider.
 
+*AmneziaVPN anahtarları*
+
 ## Kendi kendine cihaz yönetimi
 
 **Sayfada cihazlar** açıkken (varsayılan) kişi kendi cihazlarını yönetir: bağlantıdaki uygulamalar yeniden adlandırılabilir ve kaldırılabilir ([Cihazlarım](#cihazlarım) bölümüne bakın), AmneziaVPN anahtarları ise şöyle yönetilir. Tüm değişiklikler birlikte bağlantı başına saatte 20 ile sınırlıdır; ötesinde sayfa kaç dakika sonra yeniden deneneceğini söyler.
@@ -122,7 +152,7 @@ Sınırlar: yalnızca etkin bir kişi cihaz ekleyebilir, anahtar gösterebilir y
 
 Aboneliği etkin olmayan bir kişi AmneziaVPN anahtarlarını yine görür ve onları yeniden adlandırıp kaldırabilir; yeni anahtar eklemek mümkün değildir.
 
-## Telegram bildirimleri
+### Telegram bildirimleri
 
 Sahip, kişiler için bildirim botunu kurduğunda (kendine ait bir bot, yönetimin kullandığı bot asla değil) kişi kendi Telegram'ını sayfadan bu bota bağlayabilir. Blok, cihazlar sekmesinde listenin altında durur. Böyle bir bot yoksa, **Sayfada cihazlar** kapalıysa (blok bu anahtarı ve sınırlarını izler) ya da sahibin önizlemesinde sayfada görünmez.
 
@@ -134,6 +164,8 @@ Sahip, kişiler için bildirim botunu kurduğunda (kendine ait bir bot, yönetim
 - Sayfa botun kullanıcı adını, her sohbetin satır kimliğini, dilini, tarihini ve duyuruların açık olup olmadığını öğrenir. Telegram sohbet kimliğini ya da botun token'ını asla almaz. Denetim günlüğünde kişinin kimliğiyle `user_telegram_link_begin`, `user_telegram_link_cancel`, `user_telegram_unlink` ve `user_telegram_mute` bulunur.
 
 **Gizlilik.** Bir sohbeti bağlamak kişiyi bir Telegram hesabına bağlar: panel bu bağı tutar (sohbet kimliği şifrelidir) ve Telegram bu hesabın hizmetin bir botuyla konuştuğunu görür. Botun adı ve sözcükleri nötrdür, asla bağlantı göndermez ve hiçbir şey sormaz. Bir Telegram hesabının hizmeti kullanmalarına bağlanması kendileri için önemli olan kişilere bunu önermeyin ve dayatmayın: sayfa önce sorar, kişi seçer.
+
+*Kişinin seçimi*
 
 ## DNS
 
@@ -170,6 +202,8 @@ Sayfa, kişinin her sunucusu için şunları alır:
 
 **Abonelikler** → **Kullanıcı sayfası** → **Sayfada DNS seçimi** (varsayılan olarak kapalı; seçenek var olmadan önce kurulmuş bir panel kapalı sayılır). Açıkken anahtarın altındaki **Bağlantıdaki uygulamalar için DNS**, bir kişinin onlar için seçebileceği hazır ayarları ve varsayılanı listeler; her düğümün anahtarları için sunduğu hazır ayarlar düğümde ayarlanır. Seçeneği kapatmak insanların zaten yaptığı seçimleri silmez: siz onları kullanıcı kartında sıfırlayana kadar çalışmaya devam ederler ([Kullanıcılar ve gruplar](users-and-groups.md) sayfasına bakın).
 
+*Yönetici için*
+
 ## Yönetim panelindeki önizleme
 
 **Abonelikler** → **Kullanıcı sayfası**, sayfayı ayarların yanında bir telefon çerçevesinde gösterir. **Şu kullanıcı olarak önizle** kullanıcıyı seçer (ilk 50'den); yenile düğmesi onu tazeler.
@@ -179,6 +213,14 @@ Sayfa, kişinin her sunucusu için şunları alır:
 - Üzerinde hiçbir şey yazamaz: kendi kendine yönetim düğmelerinin çağıracağı bir şey yoktur.
 - Onu yalnızca kullanıcıların bağlantılarını görebilen yöneticiler açabilir: sahip ve yardımcılar.
 
+*Erişim*
+
 ## Sayfayı kimler açabilir
 
 Bağlantıya sahip olan herkes ve sayfa istiyorsa parola. Sayfa arama motorlarının dizinlememesi için işaretlenmiştir, başka bir sitenin çerçevesinde gösterilemez ve başka hiçbir yerden bir şey yüklemez. Bir bağlantıya bir anahtar gibi davranın: sızarsa kullanıcı kartından yeni bir tane verin.
+
+Sırada ne var:
+
+- [Abonelikler](subscriptions.md): sayfanın seçenekleri ve uygulama listesi
+- [İstemci uygulamaları](client-apps.md): hangi platform için hangi uygulama
+- [Kullanıcılar ve gruplar](users-and-groups.md): cihaz sınırı ve kişinin kartı

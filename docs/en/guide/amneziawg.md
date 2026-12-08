@@ -2,9 +2,19 @@
 title: AmneziaWG
 seoTitle: "AmneziaWG server panel: 2.0 and 3.1, a key per device — Mistgate"
 description: AmneziaWG 3.1 and 2.0 profiles, their parameters and mimicry looks, the userspace and kernel backends of a node, and the per-device keys people import into AmneziaVPN.
+meta:
+  Default version: "3.1"
+  First packets look like: "DNS"
+  Default MTU: "1280"
 ---
 
+- **WireGuard with obfuscation.** The same fast tunnel, with packets that do not look like WireGuard on the wire.
+- **A key per device.** A person gets a key for each phone or computer and imports it into AmneziaVPN or another AmneziaWG app.
+- **On this page.** The AmneziaWG profile, the node's backend and the devices. How a profile is made and put on nodes is on [Profiles](profiles.md).
+
 AmneziaWG is WireGuard with obfuscation: the same fast tunnel, with packets that do not look like WireGuard on the wire. Unlike Hysteria2, every device holds its own key: a person gets a key per phone or computer and imports it into AmneziaVPN (or another AmneziaWG app). This page covers the AmneziaWG profile, the node's backend and the devices; how a profile is made and put on nodes is on [Profiles](profiles.md).
+
+*How it works*
 
 ## One profile, one version, one port
 
@@ -12,6 +22,8 @@ AmneziaWG is WireGuard with obfuscation: the same fast tunnel, with packets that
 - A device (a key) belongs to one profile and works on every node that runs it. Its config differs between those nodes only in the address and the node's public key.
 - Every node has its own server key for the profile: a compromised node does not give away the others.
 - A person who needs both versions, or a profile with WARP and one without, gets one device per profile.
+
+*3.1 and 2.0*
 
 ## Protocol versions
 
@@ -32,6 +44,8 @@ The editor shows the **Oldest client that works** for the chosen version. An old
 The same list is shown next to every config a person gets.
 
 This list follows a community compatibility matrix dated 2026-11-05 and will age. Throne 1.3.x strips padding; ZedSecure versions before 3.1.8 do not understand the header protection key. Stable Keenetic 5.1 and GL.iNet firmware 4.9 support only 2.0; Keenetic 3.1 support starts at 5.2 alpha 11. Hiddify does not read the header protection key or content padding, so use 2.0. sing-box-extended fails when ContentPaddingAddition is above 16.
+
+*Three cards*
 
 ## The profile editor
 
@@ -64,6 +78,8 @@ A look on a port where that traffic is not normal stands out, and the editor say
 - **New values for the whole block** replaces junk, S, H, timers and the header protection key with fresh random values. Clients then need new parameters, so saving reissues the configs of the devices.
 - **Disguise N/100**, a pill in the head of the card, rates the settings, not a censor: a high number means no known tell is left in them. A click opens the card **What the score is made of** over the form: the starting point of the version and each reason it lost or gained points, each with a way to its field.
 - **Advanced: junk, S, H, I1–I5, key, timers**: the whole block of the node and the clients in cards of three, in the groups junk, sizes, headers, signature and timers. The values are dots until **Show values**, so they stay out of a screen share. A remark of the editor can bring a button: **Set 25** for a keepalive over the NAT timeout, **Port 53** for the DNS look on another port.
+
+*Reference*
 
 ## Settings
 
@@ -104,11 +120,15 @@ Critical settings must match on the node and in every client; changing them make
 
 While you edit, the editor warns about legal but risky values: too many junk packets, Jmax not below the MTU, S4 that does not fit 1500 at this MTU (with the MTU that would fit), an MTU below the 1280 minimum of IPv6, S4 = 16 in 2.0, H values of plain WireGuard, a narrow H range, cookie replies turned off, a keepalive longer than a NAT timeout, a look on an unusual port.
 
+*Panel slots*
+
 ## Client networks and addresses
 
 Each AmneziaWG profile has its own client networks, and the networks of two AmneziaWG profiles must not overlap. The panel's slots are `10.66.4.0/22` with `fd66:66:0:1::/64`, then `10.66.8.0/22` with `fd66:66:0:2::/64`, and so on: `10.66.0.0/16` holds 63 of them. A profile created without naming its networks (in the editor, through the API, or as a twin) takes the first free slot. In the editor the network fields of a new profile start empty ("Leave blank to assign a free client network automatically."): left empty, the new profile gets the first free slot, which its page then shows. A network you type is kept; if another profile already has it, the field says "overlaps the network of profile …".
 
 The node takes `.1`; every device gets the next free address of the profile. When the network is full, a new device is refused ("The profile's client network is full"); remove unused devices or use another profile. Once the profile is on a node or has a device, its networks are fixed: every issued config holds an address from them.
+
+*A node's Server tab*
 
 ## The node's backend: userspace or kernel module
 
@@ -124,7 +144,9 @@ On Ubuntu with `amneziawg-dkms`, the agent repairs a missing running-kernel modu
 
 A change applies at once; connected devices reconnect. **Running now** shows what the node reports, for example "userspace · amneziawg-go v3.1…".
 
-### When the module does not load
+*The fallback*
+
+## When the module does not load
 
 An up-to-date agent does not leave a node set to **Kernel module** without AmneziaWG. When the module does not load for the running kernel, it serves the profiles in userspace, raises the event "AmneziaWG runs in userspace for now" and the doctor's **AmneziaWG backend** check shows a warning, not a failure. Devices stay connected; the node uses more memory per device (about 26 KiB each). A node with so many devices that userspace would not fit in a third of the agent's memory limit (about 8,000 on a 1 GiB server) does not fall back: the profiles stay down and the check says "too many devices for userspace on this RAM".
 
@@ -132,7 +154,9 @@ The node does not move back to the module by itself while people are connected. 
 
 An agent that predates this behaviour stays strict: with the module missing its AmneziaWG profiles do not start, and the doctor card offers **Switch this node to auto** (module when it loads, else userspace). The same setting can be changed through the MCP tool `node_awg_backend`, always with the owner's approval.
 
-### Preparing the kernel module
+*Built on the node*
+
+## Preparing the kernel module
 
 The module is built from source on the node, which installs packages as root. There are two ways.
 
@@ -160,7 +184,9 @@ The build needs Ubuntu or Debian, a kernel version the node can tell, systemd, a
 
 Only the owner can start a module build.
 
-### The status line of a profile on a node
+*A node's Profiles tab*
+
+## The status line of a profile on a node
 
 In the node's **Profiles** tab, each AmneziaWG profile shows what the node last reported: the backend, the number of devices, how many are online (a handshake in the last 190 s), how many never connected, and the last handshake. Two hints point at the cause when nobody gets through:
 
@@ -168,6 +194,8 @@ In the node's **Profiles** tab, each AmneziaWG profile shows what the node last 
 - "Packets arrive but no handshake completes": the obfuscation parameters on the node and in the config differ, usually an outdated config.
 
 The doctor's **AmneziaWG backend** check covers the rest: no working backend, `/dev/net/tun` hidden by an old service unit, the kernel module missing, or a host firewall (often Docker's FORWARD policy) that drops what clients send to the internet. When it reports `unit_outdated`, apply **Refresh the service** from Health → Doctor; for an agent too old to offer that fix, run `mistgate-node install` once with the current binary. See [Health](../operations/health.md).
+
+*The user's card*
 
 ## Devices and keys
 
@@ -197,6 +225,8 @@ A device also gets a separate key for each entry that passes the server on throu
 
 > **Warning:** a config holds the device's private key. Send it only to its owner, and never paste it into a shared chat.
 
+*Two formats*
+
 ## vpn:// keys and .conf files
 
 | | `.conf` file | `vpn://` key |
@@ -210,6 +240,8 @@ On a computer, import the file, not the key: with the key the MTU can be wrong a
 Both keep the node address they were issued with, and only that: the node's [IPv6 entry](nodes/entries.md#ipv6-entry) never changes them, because a key does not update itself and a new address would break it silently.
 
 The config carries `AllowedIPs = 0.0.0.0/0, ::/0` (everything through the tunnel) and two DNS servers. They are the first two plain IPv4 servers of the DNS that applies to the person on that node (their per-server choice when the owner allows it, else the DNS preset); when it has none, the built-in 1.1.1.1 and 8.8.8.8 are written and the window says so. AmneziaWG cannot split DNS: the main servers are used for every domain. The DNS is written into the key: after the person picks another DNS for a server on their page, the key itself stays the same, but they have to press **Get a new key** to get the new DNS (until then the device says "new key needed"). See [DNS](dns.md).
+
+*A second kind of key*
 
 ## Key "Russian services direct"
 
@@ -226,10 +258,20 @@ The usual key sends all traffic through the node, so Russian services (Yandex, V
 - The key was tried on an iPhone with AmneziaVPN 5.1.1.11; Android and Windows have not been checked yet.
 - **The whole country, by domain**, is what AmneziaWG inside a Mihomo profile gives (see [AmneziaWG through the subscription](#amneziawg-through-the-subscription)): there the DNS preset with a country list works, which a key cannot do.
 
+*Import*
+
 ## The AmneziaVPN app
 
 On a phone: open AmneziaVPN, tap "+", paste the key (or scan the QR code), tap "Continue". On a computer: AmneziaVPN → "+" → "Connection settings file" → pick the downloaded `.conf`. The person's page gives these steps in their language, for their platform.
 
+*The mihomo core*
+
 ## AmneziaWG through the subscription
 
 Apps on the mihomo core can carry AmneziaWG too. When a person has AmneziaVPN switched on and their app gets the Mihomo format, the subscription includes their AmneziaWG servers. A Mihomo app has no device identity, so all Mihomo apps of one person share one key per profile, made at the first fetch, and they count as the one subscription device in the limit. When the node has an [IPv6 entry](nodes/entries.md#ipv6-entry), the Mihomo subscription also carries an IPv6 proxy of each AmneziaWG server, listed right after it. It has a key and a tunnel address of its own: with one key on both servers the node's record of the peer's address jumps between them, and apps that held both at once lost packets. People get the new key when their app refreshes the subscription. When a [relay](relays.md#amneziawg-through-a-relay) passes the server on, the server through the entry has a key of its own too. See [Subscriptions](subscriptions.md).
+
+Where to go next:
+
+- [Profiles](profiles.md): how a profile is made and put on nodes
+- [User page](user-page.md): self-service for devices
+- [Relays through an entry node](relays.md): AmneziaWG through a relay

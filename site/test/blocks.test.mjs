@@ -43,6 +43,10 @@ const DRESSED = new Set([
   "guide/hysteria2", "guide/vless", "guide/vless-and-hysteria2", "guide/trusttunnel", "guide/client-apps", "guide/assistant", "guide/subscription-host",
   "operations/backups", "operations/security", "operations/telegram-alerts", "operations/panel-watcher", "operations/probes", "operations/releases",
   "reference/configuration", "reference/api", "reference/architecture", "reference/comparison",
+  "operations/troubleshooting", "operations/reachability", "reference/faq",
+  "index", "getting-started/overview", "getting-started/requirements", "getting-started/first-users", "getting-started/install-panel",
+  "guide/profiles", "guide/users-and-groups", "guide/amneziawg", "guide/user-page",
+  "getting-started/ssh-install", "getting-started/add-node", "getting-started/install-edge", "getting-started/ai-agents",
 ]);
 
 test("no page of docs/en trips a kicker, key points or cards by accident; every H4 is a spoiler", () => {
@@ -117,6 +121,11 @@ test("an H4 and what follows it, up to the next heading, is a spoiler; neighbour
   assert.ok(out.match(/<summary>[\s\S]*?<\/summary>/g).every((s) => !/<a[\s>]/.test(s)), "no link inside a summary: the row is the control");
   assert.deepEqual(env.headings.filter((h) => h.level === 4).map((h) => h.id), ["why-no-docker", "how-much-memory", "alone"]);
   assert.ok(!html("> #### Quoted\n>\n> Text.\n").html.includes("<details"), "only at the top level");
+});
+
+test("the kicker of the next H2 is not swallowed by the spoiler above it", () => {
+  const out = html("## A\n\n#### Q\n\nText.\n\n*Next part*\n\n## B\n").html;
+  assert.match(out, /<p>Text\.<\/p>\s*<\/div><\/details><\/div>\s*<p class="dx-k">Next part<\/p>\s*<h2 id="b"/);
 });
 
 test("the search finds a spoiler by its question, and its address opens it", () => {

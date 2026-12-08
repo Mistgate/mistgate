@@ -10,13 +10,17 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 
 | Section | For |
 |:--|:--|
-| Getting started | The concepts, what you need, and the path from an empty server to the first user with a working subscription. |
-| Guide | Day-to-day work in the admin: nodes, profiles, protocols, WARP, users, subscriptions, client apps, the user page, DNS. |
-| Operations | Keeping the fleet healthy, updated and safe, and what to do when something breaks. |
-| Roadmap | What is done, what is being tested, what comes next, and the known limits. |
-| Reference | Exact commands, flags, environment variables, the API, the MCP server and how the parts fit together. |
+| [Getting started](getting-started/overview.md) | The concepts, what you need, and the path from an empty server to the first user with a working subscription. |
+| [Guide](guide/nodes.md) | Day-to-day work in the admin: nodes, profiles, protocols, WARP, users, subscriptions, client apps, the user page, DNS. |
+| [Operations](operations/health.md) | Keeping the fleet healthy, updated and safe, and what to do when something breaks. |
+| [Roadmap](roadmap/status.md) | What is done, what is being tested, what comes next, and the known limits. |
+| [Reference](reference/cli.md) | Exact commands, flags, environment variables, the API, the MCP server and how the parts fit together. |
 
-## Reading order for a new admin
+*Where to start*
+
+## From an empty server to the first person
+
+Four steps: the panel, a node, a profile with a user, and a link. The sections below say what to do at each step; the pages they link to have the rest. In reading order:
 
 1. [Overview](getting-started/overview.md) and [Requirements](getting-started/requirements.md): what a panel, a node and a profile are, and what servers you need.
 2. [Install the panel](getting-started/install-panel.md) from the official release, by hand or with the install prompt of the [AI agent guide](getting-started/ai-agents.md). Or, as a preview, [on Cloudflare Workers](getting-started/install-edge.md) with no server of your own.
@@ -24,6 +28,82 @@ Mistgate is a self-hosted panel for your own VPN fleet: one binary for the panel
 4. [First users](getting-started/first-users.md): a profile on the node, a group, a user, a subscription link.
 5. [Health](operations/health.md), [Security](operations/security.md) and [encrypted backups](operations/backups.md) before you give links to other people.
 6. The Guide pages as you need them; the Reference when you script or automate.
+
+*Before you start*
+
+## What you need
+
+One Linux server for the panel, one or more for the nodes, and a domain name. The full list is in [Requirements](getting-started/requirements.md).
+
+- **The panel server.** Linux on amd64 or arm64 with systemd and root access. The domain's A record points straight at it, and TCP 80 and 443 are free. Keep the panel on a server of its own: a node on the same host would compete with it for those ports.
+- **A node server.** Ubuntu 22.04 or newer, or Debian 12 or newer, on amd64 or arm64 with systemd, at least 256 MiB of memory and a public IPv4 address. The SSH installer logs in from the panel's server as root, or as a user with passwordless `sudo -n`.
+- **Ports on a node.** Inbound: UDP 443 for Hysteria2, a random UDP port between 10000 and 60000 for each AmneziaWG profile, TCP 443 for VLESS and for the HTTPS site that Hysteria2 shows to everyone who is not a client, TCP 80 for Let's Encrypt when the port is free. Outbound: TCP 443 to the panel. There is no management port: the agent dials the panel.
+- **The `nft` command.** Debian 13 cloud images do not have it. The SSH install adds the `nftables` package itself; for a manual install run `apt-get install -y nftables` as root.
+
+*The scheme*
+
+## How it fits together
+
+The app talks to the panel only when it fetches its link. VPN traffic goes straight from the app to the node and out to the internet; it never passes through the panel.
+
+![How Mistgate fits together: you use the admin, a person's app fetches its link from the panel, VPN traffic goes from the app to the node and out to the internet, and the node keeps one connection to the panel](diagrams/how-it-fits.svg)
+
+- **Panel.** One per installation. It holds the people, the protocol settings and the servers, and serves the admin, the subscriptions and the user pages.
+- **Node and agent.** A Linux server that carries the traffic, and the `mistgate-node` service on it.
+- **Profile.** A ready set of settings of a protocol. It does nothing until it is put on a node.
+- **Group.** A set of profiles. Every user is in one group and gets its profiles.
+- **User.** A person with access: a group, a traffic quota, a term and a device limit.
+- **Subscription link.** One secret link per person: an app gets its servers, a browser gets the person's page.
+
+Every concept is explained in the [Overview](getting-started/overview.md).
+
+*Step one*
+
+## Install the panel
+
+On a clean Linux server (amd64 or arm64, systemd) with the domain pointing straight at it and TCP 80 and 443 free, run this as root:
+
+```sh
+curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https://panel.example.com
+```
+
+The installer downloads the latest release, checks its signature, runs `mistgate setup` and installs the systemd service. At the end it prints a one-time link that works for 30 minutes: open it and create the owner (a passkey is recommended; or a password with an authenticator code). The first admin is the owner, and the wizard creates an empty group "Everyone" for your first users.
+
+How the admin is reached is chosen once, at install: by default a secret path on the panel's address; a secret host and a separate local port are the other two. It cannot be changed later: starting over means a new data directory and enrolling every node again. Make a copy of the data directory (`/var/lib/mistgate`) right away: the master key is in it, and without it every node has to be enrolled again. All of it is on [Install the panel](getting-started/install-panel.md); the Cloudflare edition (a preview) has [its own page](getting-started/install-edge.md).
+
+*Step two*
+
+## Add a node
+
+The usual way is the automatic install over SSH: **Nodes → Add node**, the **Over SSH** way. The panel connects to the server, checks it, installs the agent and waits until it reports in. Before you confirm the host key, compare its SHA-256 fingerprint with the one your hoster's console shows. The server needs Ubuntu 22.04 or newer, or Debian 12 or newer, at least 256 MiB of memory, an SSH login as root or as a user with `sudo -n`, and a public address. When the panel cannot reach the server over SSH, or you want to run the commands yourself, [add the node by hand](getting-started/add-node.md): a one-time command run as root. The details are on [Install a node over SSH](getting-started/ssh-install.md).
+
+*Step three*
+
+## Profile, group, user
+
+A person gets a working connection when four things exist: a connected node, a profile on it, a group that has the profile and a user in the group. The Overview shows a **First run** card with the same steps and ticks each one itself.
+
+- **Profile.** **Profiles → New profile**. Hysteria2 is for the subscription apps (Happ, or apps on the mihomo core such as kl!ck, Clash Verge and FlClash): one link carries every server. AmneziaWG is for AmneziaVPN: every device gets a key of its own. The defaults work for a start. For Hysteria2 look at one field, the certificate: Let's Encrypt needs a domain whose A record points at the node, with TCP 80 and 443 open on it; a self-signed (pinned) certificate works with a bare IP.
+- **Group.** The setup wizard created the group "Everyone". The **Right after it is created** block at the bottom of the profile form puts the profile on your node and into that group in one pass. A group without profiles gives no access.
+- **User.** **Users → New user**: a name and a group. The defaults are a 100 GB quota, a monthly reset, 30 days, 5 devices and all nodes. The subscription link is copied to your clipboard at once.
+
+The details are on [First users](getting-started/first-users.md).
+
+*Step four*
+
+## Send the link
+
+On the user's page, the **Subscription link** button shows the link, its QR code and **Copy to send**. Send the link in a private message: it opens a page with instructions for the person's platform, the apps to install and a button that adds the subscription. A person with AmneziaVPN makes a key for the device on the same page when **Devices on the page** is on in **Subscriptions → User page**. If page passwords are on, **Copy to send** puts the link and the password into one message. **New link** replaces the old link at once: use it when a link went further than you wanted, and delete the devices you do not recognise.
+
+You know it works when a device appears in the user's **Devices** list, the person shows online on the node's page and the Overview, and traffic starts to count. More on [User page](guide/user-page.md).
+
+*Next*
+
+## Before you hand out links
+
+- [Health](operations/health.md): client-eye checks, the node doctor and alerts.
+- [Security](operations/security.md): admin sign-in, roles, sessions, the decoy site and the hidden admin.
+- [Encrypted backups](operations/backups.md): set up R2, keep the offline recovery key and restore a panel.
 
 ## All pages
 

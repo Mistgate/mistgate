@@ -1,9 +1,19 @@
 ---
 title: Requirements
 description: What the panel server, the node servers and the build machine need, and what the agent changes on a node.
+meta:
+  Panel: "one Linux server"
+  Nodes: "one or more Linux servers"
+  Also: "a domain name"
 ---
 
+- **The panel server.** Linux on amd64 or arm64 with systemd, TCP 443 and 80 open. Nothing else to install: the panel is one static binary.
+- **The node servers.** Ubuntu 22.04 or newer, or Debian 12 or newer, a public IPv4 address and the `nft` command. No management port: the agent dials the panel.
+- **A domain.** A name whose A record points straight at the panel server, for example `panel.example.com`: no CDN, no proxy.
+
 Mistgate needs one Linux server for the panel, one or more Linux servers for the nodes and a domain name. The binaries come from a GitHub release, or you build them from source on a machine of your own.
+
+*One server*
 
 ## The panel server
 
@@ -20,6 +30,8 @@ Mistgate needs one Linux server for the panel, one or more Linux servers for the
 > **Note:** the Cloudflare edition (a preview) needs no panel server; its own requirements, Workers Paid and a domain on Cloudflare DNS, are in [Install the Cloudflare edition](install-edge.md).
 
 > **Tip:** keep the panel on a server of its own. A node on the same host would compete with the panel for TCP 443 (Hysteria2 runs an HTTPS site there by default) and TCP 80.
+
+*One or more*
 
 ## Node servers
 
@@ -44,9 +56,13 @@ Good to know:
 - **AmneziaWG kernel module.** Optional. By default AmneziaWG runs in userspace and needs no module. On request, the agent (or `mistgate-node awg prepare-kernel`) builds the module on Ubuntu from the Amnezia PPA and on Debian from source. That needs apt, systemd, no container and no Secure Boot.
 - **A clean host works best.** The doctor reports what can get in the way: other VPN panels and their containers, Xray, old WireGuard interfaces, nftables NAT rules that are not Mistgate's, and Docker's FORWARD drop policy (it breaks AmneziaWG forwarding).
 
+*A GitHub release*
+
 ## Release binaries
 
 Every [GitHub release](https://github.com/Mistgate/mistgate/releases/latest) carries static Linux binaries of both programs for amd64 and arm64 (`mistgate-linux-amd64`, `mistgate-linux-arm64`, `mistgate-node-linux-amd64`, `mistgate-node-linux-arm64`), with `SHA256SUMS`, and the signed manifests the panel and the nodes update from. The binaries carry the project's release key, so a panel installed from them fetches signed node bundles from GitHub and, on a systemd installation, can update itself (see [Updates](../operations/updates.md)). No build machine is needed then.
+
+*Another way*
 
 ## Building from source
 
@@ -69,6 +85,8 @@ make build
 
 > **Warning:** binaries you build update themselves only when they were built with your own release key (`RELEASE_KEY=<public key> make build`), and then only from bundles you sign. A node installed from a build without a key has to be updated by hand once. If you plan to use signed updates, make the key before the first build: see [Releases and signing](../operations/releases.md).
 
+*Names and trust*
+
 ## DNS and certificates
 
 - **Panel.** Point the panel's host name straight at the server, without a CDN or proxy in front of it. Node agents pin the panel's own CA and Let's Encrypt validates on the server itself; neither works through a proxy that terminates TLS.
@@ -76,6 +94,8 @@ make build
 - **Secret admin host.** If the admin lives on a secret host name, that name needs its own DNS record and must be covered by a certificate. A Let's Encrypt certificate publishes its names in public Certificate Transparency logs; a wildcard certificate of your own keeps the secret name out of them.
 - **Agent endpoint.** It needs no DNS record and no public certificate. Agents reach it at the panel's address with a secret TLS name (a random label under the panel's domain), and the panel answers that name with a certificate from its own CA.
 - **Nodes.** A Hysteria2 server with a Let's Encrypt certificate needs a domain whose A record points at the node: the node's address, or the profile's Domain (SNI). A node known only by its IP uses the self-signed (pinned) certificate instead. AmneziaWG needs no certificate.
+
+*What will appear on the server*
 
 ## What the agent changes on a node
 
@@ -117,3 +137,9 @@ The agent changes only what is listed here, and only its own objects: it never e
 | Other | `ProtectHome`, `PrivateTmp`, `SystemCallFilter=@system-service`, `UMask=0077` and the rest of the usual systemd sandboxing |
 
 What retiring a node removes, and how to clean a host by hand, is under "Remove a node" in [Add a node](add-node.md).
+
+Where to go next:
+
+- [Install the panel](install-panel.md): in one command or by hand, and the first sign-in.
+- [Install a node over SSH](ssh-install.md): the panel installs the agent itself.
+- [Add a node](add-node.md): the manual install, and what removes a node from the fleet.
