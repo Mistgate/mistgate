@@ -45,6 +45,7 @@ const DRESSED = new Set([
   "reference/configuration", "reference/api", "reference/architecture", "reference/comparison",
   "operations/troubleshooting", "operations/reachability", "reference/faq",
   "index", "getting-started/overview", "getting-started/requirements", "getting-started/first-users", "getting-started/install-panel",
+  "guide/profiles", "guide/users-and-groups", "guide/amneziawg", "guide/user-page",
 ]);
 
 test("no page of docs/en trips a kicker, key points or cards by accident; every H4 is a spoiler", () => {
