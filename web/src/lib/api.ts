@@ -3,6 +3,7 @@ import { createConnectTransport } from "@connectrpc/connect-web";
 import { AuthService } from "@/gen/mistgate/admin/v1/auth_pb";
 import { BackupService } from "@/gen/mistgate/admin/v1/backup_pb";
 import { BlocklistService } from "@/gen/mistgate/admin/v1/blocklist_pb";
+import { FirewallService } from "@/gen/mistgate/firewall/v1/firewall_pb";
 import { BsbordService } from "@/gen/mistgate/admin/v1/bsbord_pb";
 import { CheburcheckService } from "@/gen/mistgate/admin/v1/cheburcheck_pb";
 import { ClientApiService } from "@/gen/mistgate/admin/v1/client_api_pb";
@@ -81,6 +82,8 @@ export const decoySites = createClient(DecoySiteService, transport);
 export const globalping = createClient(GlobalpingService, transport);
 export const countryReach = createClient(CountryReachabilityService, transport);
 export const blocklist = createClient(BlocklistService, transport);
+// the server firewall of a node (firewall/v1): the owner only
+export const firewall = createClient(FirewallService, transport);
 // TestTspuProbe runs for minutes: no call here sets a deadline (timeoutMs), and the transport has none of its own.
 export const tspuProbe = createClient(TspuProbeService, transport);
 export const clientProbe = createClient(ClientProbeService, transport);
