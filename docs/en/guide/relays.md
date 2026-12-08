@@ -1,11 +1,21 @@
 ---
 title: Relays through an entry node
 description: When a relay helps people whose network blocks a node abroad, what it does not solve, what the entry node can see, how to add and check one, the second server it adds to subscriptions, and its limits.
+meta:
+  Against: "a block by address or by network"
+  Decrypted at the entry: "no"
+  Forwarding: "kernel, nftables"
 ---
+
+- **Entry and exit.** The entry passes people's bytes on to the exit, and the exit does everything else.
+- **Nothing is decrypted.** The session still runs from the person's phone to the exit. The entry holds no keys of the relayed server.
+- **By the kernel.** One `nftables` table with a DNAT rule per relay, so the entry costs almost no CPU or memory. A relay with an IPv6 leg is the exception: the entry carries it in userspace.
 
 A **relay** is a port on one node, the **entry**, that passes the encrypted traffic of a server on another node, the **exit**, on to it unchanged. People whose network blocks the exit's address connect to the entry instead; the entry hands their bytes to the exit, and the exit does everything else. Nothing is decrypted on the way: the session still runs from the person's phone to the exit.
 
 The entry node forwards with the kernel (one `nftables` table of its own, `mistgate_relay`, with a DNAT rule per relay), so it costs almost no CPU or memory. It holds no keys of the relayed server. The exception is a relay whose leg is set to IPv6 (see “Address family of the leg” below): the kernel cannot rewrite a packet from one family into the other, so the entry carries it in userspace, like the bridge.
+
+*Honest about the limits*
 
 ## When it helps
 
@@ -20,6 +30,8 @@ The entry node forwards with the kernel (one `nftables` table of its own, `mistg
 
 So a relay is a tool for a block that is **by address or by network, not by country**, and for an entry that people can reach. The dialog shows three hints before you pick: how the country check sees the exit, whether the entry reaches the exit (known when the [TSPU probe](../operations/reachability.md#tspu-probe) runs from that entry), and whether people reach the entry. "No data" means unknown, not fine.
 
+*Privacy*
+
 ## What the entry's country sees
 
 - **It sees:** the addresses of the people who connect (home and mobile lines are tied to a person there), the time, the amounts, and the address of the exit.
@@ -27,6 +39,8 @@ So a relay is a tool for a block that is **by address or by network, not by coun
 - **A seized entry** yields the table "port → exit address" and whatever the node stores for its own servers. It holds nothing about where people go.
 
 A relay in a country with censorship is under that country's law: its hoster may have to identify you and give access to the server. A relay sees addresses and amounts, not contents. The hoster can also close the server; a relay goes with one click, and nothing on the entry says where people go. This is not legal advice: decide for yourself whether the entry's country is acceptable for you and your users.
+
+*The scheme*
 
 ## How it works
 
@@ -39,6 +53,8 @@ A relay in a country with censorship is under that country's law: its hoster may
 People then have both the node's own server and the one through the entry. To give them only the one through the entry, turn the server off under **In subscriptions** in **Direct** on the exit node's **Ways in** tab (see [Nodes](nodes/entries.md#direct)): it keeps running for the relay.
 
 Accounting stays on the exit: traffic, quotas, speed limits, devices and [torrent protection](torrent-protection.md) work per person as before. The exit sees the entry's address instead of the person's. The traffic crosses the entry twice (from people and to the exit), so the entry's own traffic limit and load count both, and the latency is the person to the entry plus the entry to the exit. MTU does not change for a kernel forward; an IPv6 leg carried in userspace re-sends each UDP datagram over the other family, so a smaller MTU on that hop shows up as loss until the client's QUIC adapts.
+
+*Step by step*
 
 ## Add a relay
 
@@ -56,6 +72,8 @@ You can start from the entry as well: the entry node → **Ways in** → **Whom 
 
 On the exit node, each relay is a lane **Through msk1** on the **Ways in** tab; on the entry node it is a row for the exit in **Whom it carries**. Removing a profile from a node, or retiring a node, also removes the relays that depend on it; the dialog says how many.
 
+*Once it is on*
+
 ## Supervision
 
 Every relay that is on joins the client-eye check rounds as a target of its own: the panel connects through the entry's forwarded port with the exit's profile and credentials, as an app would, and reads 64 KB through it, so a transfer that starts and then stops counts as a freeze.
@@ -66,6 +84,8 @@ Every relay that is on joins the client-eye check rounds as a target of its own:
 - The alert gives way while the exit's own check alert or a `node_down` of either node is open, and closes when the relay works again. Telegram sends it too.
 
 The panel's own checks run from the panel's server, outside the entry's country, so they catch a broken leg or a stall on the panel's path, not a freeze that the TSPU applies to people inside the country; for that, look at the bsbord and kl!ck reports on [Reachability](../operations/reachability.md).
+
+*A fallback path*
 
 ## Bridge: when the entry cannot reach the exit
 
@@ -116,6 +136,8 @@ Agent updates do not go through the bridge. An exit on the bridge updates from G
 - **Both nodes need the new agent.** If one is older, the panel names the node to update, and the relay stays direct.
 - **Tested in a lab, not on live networks.** The lab simulates a filter. It shows the logic works, not how a real filter treats the bridge. Not yet tested: a session longer than a day; real Mihomo and Telegram clients; older agent versions; VLESS on the node's own site and VLESS with TLS (both need a Let's Encrypt certificate); a second entry at four connections; an exit and an entry that reach the panel in different ways.
 
+*For people*
+
 ## The second server in subscriptions
 
 For each relay that works, a person gets a **twin** of the exit's server right after it in their subscription: the same keys, SNI and certificate pin, with the entry's address and the relay's port. Its name ends with the entry's country code: `🇩🇪 DE · VLESS · via RU` (in a Russian subscription `через RU`, in a Chinese one `经 RU`), cut to fit Happ's 30-character limit. It appears in every format (link list, Mihomo YAML, Xray JSON, sing-box JSON); in a Mihomo group it is one more entry of the same selector.
@@ -126,6 +148,8 @@ For each relay that works, a person gets a **twin** of the exit's server right a
 - **MTProto:** a relay passes an [MTProto](mtproto.md) server on as well. The twin is not in the subscription: it is one more link in the person's **Telegram proxy** block, marked **via RU**, with the same key and the same name in the handshake as the exit's.
 
 - **TrustTunnel:** a relay passes a [TrustTunnel](trusttunnel.md) server on over HTTP/2 only: the twin is TCP only and goes to the Mistgate app, not into a `tt://` link.
+
+*A separate case*
 
 ## AmneziaWG through a relay
 
@@ -141,6 +165,8 @@ A relay passes an [AmneziaWG](amneziawg.md) server on like any other: the entry 
 
 An AmneziaWG server is not in link lists (URI): that format cannot carry it.
 
+*Limits*
+
 ## What it cannot pass on
 
 | Server | Why | What to do |
@@ -148,6 +174,8 @@ An AmneziaWG server is not in link lists (URI): that format cannot carry it.
 | VLESS behind a CDN | People connect to the CDN, not to the node. | Nothing: it does not need a relay. |
 | A server whose Let's Encrypt certificate is issued for the node's IP address | Apps would reject that address on the entry. | Use a certificate for a name, or a self-signed one with a pin. |
 | A server with a port-hopping range | A relay passes one port. | The twin uses that one port: port hopping does not work through a relay. |
+
+*IPv4 and IPv6*
 
 ## Address family of the leg
 
@@ -185,6 +213,14 @@ In the **reverse** way the same setting is the family of the hop the other way r
 
 IPv6 is filtered too, and its block lists change: an IPv6 leg is not a way around every block, check it before people depend on it. The relay row shows the family in use (“leg over IPv6”), and the row's chain shows whether the hop passes.
 
+*Automation*
+
 ## With MCP
 
 Admin tokens read and manage relays: `relays_list`, `relay_candidates` and `relay_check` read and test, `relay_plan` / `relay_apply` make, switch, move and delete (always with the owner's approval). Nothing shows a node's address. See [MCP](../reference/mcp.md).
+
+Where to go next:
+
+- [Reachability](../operations/reachability.md): the country check and the TSPU probe
+- [Subscriptions](subscriptions.md): extra servers through a relay
+- [Nodes](nodes.md): the entries of a node and the IPv6 entry

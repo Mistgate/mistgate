@@ -27,6 +27,7 @@ function html(src, key = "guide/a") {
 const DRESSED = new Set([
   "guide/nodes", "guide/nodes/list", "guide/nodes/page", "guide/nodes/entries", "guide/nodes/server", "guide/nodes/agent",
   "guide/subscriptions", "guide/subscriptions/link", "guide/subscriptions/apps", "guide/subscriptions/templates",
+  "guide/mtproto", "guide/warp", "guide/relays", "guide/dns", "guide/torrent-protection", "guide/decoy-site", "guide/shared-port", "guide/notifications",
   "operations/health",
   "operations/health/checks",
   "operations/health/doctor",

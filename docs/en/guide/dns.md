@@ -1,13 +1,23 @@
 ---
 title: DNS
 description: What a DNS preset is, how split DNS works, which preset applies to a person, the DNS a person picks for the apps on the link and per server, how each app receives it, and when a change reaches people.
+meta:
+  Where: "Subscriptions, the DNS tab"
+  For: "a user or a group"
+  Transport: "plain, DoT or DoH"
 ---
+
+- **Inside the tunnel.** The queries travel inside the tunnel, so the person's provider does not see them.
+- **Ready and your own presets.** The panel ships ready presets, one of them the default for everyone, and you can make your own.
+- **For a user or a group.** A preset is given to a user or a group on the **DNS** tab of **Subscriptions**.
 
 ![The DNS tab of Subscriptions: the presets, then one opened with its servers and what each app gets, then its split rules](../../images/readme/dns-dark-en.webp)
 
 A DNS preset decides which DNS servers a person's app asks, and how. The queries travel inside the tunnel, so the person's provider does not see them. The panel ships ready presets (one is the default for everyone), and you can make your own and give one to a user or a group. Presets live on the **DNS** tab of **Subscriptions**.
 
 This is the DNS of the apps. The node has DNS settings of its own: see "Node DNS is something else" below.
+
+*What it is made of*
 
 ## What a preset holds
 
@@ -128,6 +138,8 @@ In the editor, **What each app gets** says the same per app: "by program" (Mihom
 
 **Next to the node's torrent blocker.** [Torrent protection](torrent-protection.md) of a node blocks the BitTorrent traffic that reaches the node. Torrents that the preset sends direct never reach it, so the blocker has nothing to catch there; it stays as a safety net for what the rules miss: a client that is not in the list, an unrecognised or encrypted torrent in Xray, an app with no such rules (Happ, AmneziaWG keys). Keep it on where the hoster punishes complaints.
 
+*Ready-made*
+
 ## The built-in presets
 
 Built-in presets exist on every install. They can be edited, not deleted.
@@ -155,6 +167,8 @@ The five country presets are not tested from inside the countries: the panel che
 
 **How to choose?** on the tab gives the short answer: people in Russia: **Russia: .ru direct**; people abroad: **Russia: all through VPN**; no ads: **AdGuard: no ads**. People inside China: **China: Chinese sites direct**. People in another country: the preset of their country (Iran, Turkey, Kazakhstan, Belarus, Uzbekistan). People inside Russia who want the list of known services instead of the suffixes alone: **Russia: Russian sites direct (community list)**. No ads in the apps themselves, whatever the DNS servers: **No ads on the device**. **AdGuard: no ads** filters at the DNS server, so it works in AmneziaWG keys too; **No ads on the device** works with any servers and next to a split, but only in Mihomo, sing-box, Xray JSON and Happ.
 
+*In the panel*
+
 ## The DNS tab
 
 - **Default for everyone**: the preset of everyone who has no preset of their own, on the user or on the group.
@@ -162,6 +176,8 @@ The five country presets are not tested from inside the countries: the panel che
 - **New preset** opens the editor; a card opens its preset.
 
 In the editor, **Use as the default** → **Make default** makes the preset the default. **Danger zone** → **Delete preset** removes it: the people who used it switch to the default preset with their next subscription update. The default preset and the built-ins cannot be deleted. Leaving with unsaved changes asks first.
+
+*Priority*
 
 ## Which preset applies
 
@@ -175,6 +191,8 @@ The first that is set wins:
 The user card says which preset applies and where it comes from: "set on the user", "from the group" or "the default preset". In the selects, the empty choice names what it inherits: "Default — Russia: .ru direct", "Like the group — AdGuard: no ads".
 
 This is the rule when the person has picked nothing. The owner can let people pick on their page, in two places that never mix: one DNS for the apps on the link (see "DNS for the apps on the link" below) and a DNS for the AmneziaWG keys of each server (see "DNS per server").
+
+*The person's choice*
 
 ## DNS for the apps on the link
 
@@ -201,6 +219,8 @@ A preset you set on a user or a group goes before the default of the list: the p
 At the top of **Servers** the person sees a card named by their apps: **DNS in Happ and other apps that use the link** (the app is the one the page recommends on that device). It shows what applies and **Change**, which opens the same list as the DNS of a server; the default is listed first under its name. The apps get the new DNS with their next subscription update, within the refresh interval (12 hours by default); the page says so. A person who also uses AmneziaVPN keys reads one line under the card: the keys are not affected, their DNS is on each server's card.
 
 The pick is written to the audit log as `page_link_dns_choice`: the person's name and the preset, never the link or an address. It counts against the limit shared by all actions on the page: 20 changes an hour per client network, up to 100 per link in total. Turning **DNS choice on the page** off hides the card and keeps the picks made.
+
+*The person's choice*
 
 ## DNS per server
 
@@ -241,6 +261,8 @@ The node's block says so: "Happ, the Mihomo apps, Xray JSON and sing-box have on
 - On the user card, **DNS picked on the page** lists the person's pick for the apps on the link and their choices per node (read only). **Reset** removes all of them (the owner and helpers may); it is written to the audit log as `user_dns_choices_reset`. See [Users and groups](users-and-groups.md).
 - Turning the switch off does not reset the choices already made: they keep working until you reset them on the user card.
 
+*By app*
+
 ## How each app receives DNS
 
 This table is about the preset that applies to the person: for the apps on the link, the DNS of the apps on the link. A per-server choice reaches only some formats: see "DNS per server".
@@ -257,12 +279,16 @@ Without a split, Happ's direct resolver is set to the main one too, so a site a 
 
 Routing by country or by suffix never reaches an AmneziaVPN key: a key holds addresses, not domains. Keeping Russian services off the node's address in such a key is a separate kind of key, **Russian services direct** ([AmneziaWG](amneziawg.md#key-russian-services-direct)): it works by IP ranges of the big services, not by domain, and the DNS preset has no part in it. The whole country by domain is what AmneziaWG inside a Mihomo profile does.
 
+*Timing*
+
 ## When a change reaches people
 
 - **Apps on the link** (Happ, apps on the mihomo core, Xray JSON and sing-box apps) get it with their next subscription update: within the refresh interval, 12 hours by default. A person can refresh the subscription by hand.
 - **AmneziaVPN** only in new keys: the DNS is written into the key, so a person gets the new servers when they import their key again (or a new one).
 
 Every DNS select (the default, a group's, a user's) says the same under it: "When it arrives: the apps on the link (Happ) with the next subscription update; AmneziaVPN only in new keys." The brackets name the link apps of the **User page** tab.
+
+*Not the same thing*
 
 ## Node DNS is something else
 
@@ -273,6 +299,14 @@ Two things on the node side also involve DNS, and neither is a preset (the **DNS
 
 A preset, on the other hand, goes to the apps in the subscription and is the same on every node the person can use, unless the person chose a DNS for the keys of a server (see "DNS per server"): switching servers does not change it. For example, **Russia: .ru direct** sends Russian domains to Yandex DNS directly and everything else to Cloudflare and Google through the VPN, whichever node the person is on.
 
+*Rights*
+
 ## Who can do what
 
 Creating, editing and deleting presets are for the owner: a preset decides which resolvers people's traffic trusts. The owner and helpers choose the default for everyone and the presets offered for the apps on the link (both are subscription settings) and pick a preset for a user or a group. Every admin can see the presets. Choosing the presets a node offers is for the owner; resetting a person's choices on the page is for the owner and helpers; every admin can read them. MCP tokens cannot do any of this.
+
+Where to go next:
+
+- [Subscriptions](subscriptions.md): the link, formats and templates
+- [Client apps](client-apps.md): what each app can do
+- [User page](user-page.md): where a person picks their DNS
