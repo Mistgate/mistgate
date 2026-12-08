@@ -115,7 +115,7 @@ Pages the answers of 2026-11-24 rest on. A cell says "yes", "no" or "partial" wh
 
 **How "not in the source" was checked.** On 2026-11-24 the words `trusttunnel`, `mtproto`, `amnezia`, `tuic`, `wireguard` and, for 3x-ui, `modelcontextprotocol` were searched for in the source code of [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui), [remnawave/panel](https://github.com/remnawave/panel), [remnawave/node](https://github.com/remnawave/node), [hiddify/Hiddify-Manager](https://github.com/hiddify/Hiddify-Manager), [hiddify/HiddifyPanel](https://github.com/hiddify/HiddifyPanel), [PasarGuard/panel](https://github.com/PasarGuard/panel), [PasarGuard/node](https://github.com/PasarGuard/node) and [alireza0/s-ui](https://github.com/alireza0/s-ui). No hit gives "no (not in the source)", a hit gives "yes (in the source)" or "partial". A search can miss a feature that goes under another name, so this is weaker than a statement in the documentation. Marzban was not searched. Three findings: the PasarGuard panel has a core type `mtproto` (`app/db/models.py`) and TUIC in its sing-box subscription code (`app/subscription/singbox.py`), neither of which its README or documentation mentions; the Hiddify client apps (hiddify-core, hiddify-app) mention TrustTunnel, the Hiddify Manager panel does not; the only `modelcontextprotocol` hit in 3x-ui is a dependency of its documentation site, not of the panel.
 
-*Next steps*
+Where to go next:
 
 - [Benchmarks](benchmarks.md): Memory and load in numbers.
 - [FAQ](faq.md): Moving from another panel.

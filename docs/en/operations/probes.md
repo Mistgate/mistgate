@@ -127,7 +127,7 @@ For the person who agrees to host a probe, in plain words:
 
 The probe's name and city (yours), its operator and ASN (found from the address of a request, which is then dropped), the version of its script and the time of its contacts. Never the address of the device, and the panel stores only a hash of the token and of the secret.
 
-*Next steps*
+Where to go next:
 
 - [Reachability](reachability.md): The shared checks and a node's verdict.
 - [Health](health.md): Checks through a client's eyes.

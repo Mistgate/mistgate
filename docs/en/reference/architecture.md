@@ -203,7 +203,7 @@ The longer version, with sign-in, roles, step-up, sessions and the audit log, is
 - Holds the saved SSH access of the nodes installed over SSH, sealed with the master key: whoever has both can log in to those servers with their passwords, signature or not. Nodes installed with the install command have no saved access.
 - Still cannot make a node agent run code you did not sign: agents accept updates only with a signature that verifies under the release public key compiled into them, and the private release key lives offline, never on the panel. Nor can a changed data directory make the root update helper install a panel you did not sign: it verifies with the key compiled into the binary, never with `release.pub`. Commands to nodes are a fixed list; doctor fixes are a fixed list of ten operations, including a unit refresh that runs only the installed binary and its compiled template; nodes refuse port-hopping ranges below port 1024 or over their sshd port.
 
-*Next steps*
+Where to go next:
 
 - [Overview](../getting-started/overview.md): The concepts themselves.
 - [Security](../operations/security.md): Protection of the admin.

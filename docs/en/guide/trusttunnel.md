@@ -123,6 +123,8 @@ The port answers like an ordinary HTTPS site: a `GET` returns the node's decoy s
 - **A self-signed certificate in a `tt://` link.** It needs a domain and a public certificate.
 - **The Cloudflare edition.** TrustTunnel is not offered there.
 
-* [One 443 for everyone](shared-port.md): TrustTunnel, VLESS and MTProto on one port
-* [Profiles](profiles.md): how a profile is made and put on nodes
-* [User page](user-page.md): the TrustTunnel block of a person
+Where to go next:
+
+- [One 443 for everyone](shared-port.md): TrustTunnel, VLESS and MTProto on one port
+- [Profiles](profiles.md): how a profile is made and put on nodes
+- [User page](user-page.md): the TrustTunnel block of a person

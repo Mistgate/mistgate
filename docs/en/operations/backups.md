@@ -118,7 +118,7 @@ Keep the old data directory until the restored panel starts and you verify sign-
 
 A backup that fails leaves its error code on the settings page. If the owner linked Telegram, the owner is also told once (however often the schedule retries) and again when the next backup works: see [Telegram alerts](telegram-alerts.md).
 
-*Next steps*
+Where to go next:
 
 - [Security](security.md): The data directory and getting access back.
 - [Telegram alerts](telegram-alerts.md): A message when a backup fails.

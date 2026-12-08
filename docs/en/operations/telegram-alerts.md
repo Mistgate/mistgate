@@ -98,7 +98,7 @@ The [panel watcher](panel-watcher.md) is a separate Cloudflare Worker that check
 
 Nothing in this feature is open to API tokens or MCP.
 
-*Next steps*
+Where to go next:
 
 - [Panel watcher](panel-watcher.md): A message when the panel itself is down.
 - [Health](health.md): Where alerts come from.

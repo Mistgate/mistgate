@@ -189,7 +189,7 @@ The database is migrated forward automatically whenever `serve`, `setup`, an `au
 | `last_version` | The version that started last. |
 | `update.*`, `awg-prepare.json` | Markers of a self-update in progress and the status of a kernel-module build, present only while they matter. |
 
-*Next steps*
+Where to go next:
 
 - [CLI](cli.md): The commands themselves and examples.
 - [Security](../operations/security.md): What lives in the data directory.

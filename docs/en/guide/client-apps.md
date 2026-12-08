@@ -163,6 +163,8 @@ The defaults are only what an unsaved panel shows. Once you have saved the setti
 
 An agent with Operator access or higher manages the same list with `subscription_settings_get`, `subscription_app_upsert_plan` / `subscription_app_upsert_apply` and `subscription_app_remove_plan` / `subscription_app_remove_apply`. Every change to the page waits for the owner: the owner approves it in **AI → Waiting for you**, and the card shows each field in full. A worked example that adds kl!ck for Windows and macOS is in [MCP](../reference/mcp/plan.md#example-add-klck-for-windows-and-macos). The prompt of the [AI agent guide](../getting-started/ai-agents.md) includes the step.
 
+Where to go next:
+
 - [Subscriptions](subscriptions.md): rules by User-Agent and the list of apps
 - [User page](user-page.md): where a person sees these apps
 - [AmneziaWG](amneziawg.md): keys for AmneziaVPN

@@ -115,7 +115,7 @@ Marzban только поддерживается (последний релиз
 
 **Как проверялось «в исходниках нет».** 24 ноября 2026 года в исходном коде [MHSanaei/3x-ui](https://github.com/MHSanaei/3x-ui), [remnawave/panel](https://github.com/remnawave/panel), [remnawave/node](https://github.com/remnawave/node), [hiddify/Hiddify-Manager](https://github.com/hiddify/Hiddify-Manager), [hiddify/HiddifyPanel](https://github.com/hiddify/HiddifyPanel), [PasarGuard/panel](https://github.com/PasarGuard/panel), [PasarGuard/node](https://github.com/PasarGuard/node) и [alireza0/s-ui](https://github.com/alireza0/s-ui) искали слова `trusttunnel`, `mtproto`, `amnezia`, `tuic`, `wireguard` и, для 3x-ui, `modelcontextprotocol`. Нет совпадений — «нет (в исходниках нет)», есть — «да (в исходниках)» или «частично». Поиск может пропустить возможность под другим названием, поэтому он слабее, чем утверждение в документации. Marzban не искали. Три находки: в панели PasarGuard есть тип ядра `mtproto` (`app/db/models.py`) и TUIC в коде подписки sing-box (`app/subscription/singbox.py`), хотя ни README, ни документация о них не говорят; клиентские приложения Hiddify (hiddify-core, hiddify-app) упоминают TrustTunnel, а панель Hiddify Manager — нет; единственное совпадение `modelcontextprotocol` в 3x-ui — зависимость сайта документации, а не панели.
 
-*Следующие шаги*
+Что читать дальше:
 
 - [Бенчмарки](benchmarks.md): Память и нагрузка в цифрах.
 - [FAQ](faq.md): Переезд с другой панели.

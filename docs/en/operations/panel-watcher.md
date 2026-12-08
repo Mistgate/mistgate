@@ -67,7 +67,7 @@ The Worker only calls Telegram's `sendMessage` method. It never polls the bot or
 
 Temporarily point `HEALTH_URL` at a closed port on the panel's public host for three minutes, or stop the panel. After three scheduled failures, the Worker should send a down alert. Restore the URL or start the panel again; the next healthy check should send the recovery message. Restore your original `HEALTH_URL` after the test.
 
-*Next steps*
+Where to go next:
 
 - [Telegram alerts](telegram-alerts.md): The bot and linking a chat.
 - [Health](health.md): Node checks from inside the panel.

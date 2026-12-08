@@ -163,6 +163,8 @@ Telegram не входит в список приложений в **Подпи�
 
 Агент с доступом «Оператор» и выше ведёт тот же список через `subscription_settings_get`, `subscription_app_upsert_plan` / `subscription_app_upsert_apply` и `subscription_app_remove_plan` / `subscription_app_remove_apply`. Каждое изменение страницы ждёт владельца: он одобряет его в **ИИ → Ждут тебя**, а карточка показывает каждое поле полностью. Разобранный пример, как добавить kl!ck для Windows и macOS, есть в [MCP](../reference/mcp/plan.md#пример-добавить-klck-для-windows-и-macos). Шаг есть и в промпте [руководства для ИИ-агентов](../getting-started/ai-agents.md).
 
+Что читать дальше:
+
 - [Подписки](subscriptions.md): правила по User-Agent и список приложений
 - [Страница пользователя](user-page.md): где человек видит эти приложения
 - [AmneziaWG](amneziawg.md): ключи для AmneziaVPN

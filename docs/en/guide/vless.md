@@ -245,6 +245,8 @@ Nodes run the Xray 26.11.9 core. Its REALITY library, as released, sends every a
 - sing-box JSON carries VLESS over TCP (RAW + Vision) and WebSocket only, not XHTTP; Xray JSON and Mihomo YAML carry all of them. See [what works where](subscriptions/link.md#what-works-where).
 - VLESS behind a CDN is not tested against a real CDN yet, see [VLESS behind a CDN](#vless-behind-a-cdn).
 
-* [VLESS and Hysteria2 on one node](vless-and-hysteria2.md): how they share TCP 443
-* [Profiles](profiles.md): how a profile is made and put on nodes
-* [One 443 for everyone](shared-port.md): VLESS, TrustTunnel and MTProto on one port
+Where to go next:
+
+- [VLESS and Hysteria2 on one node](vless-and-hysteria2.md): how they share TCP 443
+- [Profiles](profiles.md): how a profile is made and put on nodes
+- [One 443 for everyone](shared-port.md): VLESS, TrustTunnel and MTProto on one port

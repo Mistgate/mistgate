@@ -143,7 +143,7 @@ The panel reads `<data-dir>/dist` and notices a change within a minute; **Read t
 
 A key swapped into `release.pub` by someone else never makes the panel trust another signer: only the binary's compiled-in key can become the installation's key, and only through `trust-key`.
 
-*Next steps*
+Where to go next:
 
 - [Updates](updates.md): Running the fleet.
 - [Security](security.md): The data directory and access.

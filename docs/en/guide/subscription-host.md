@@ -181,6 +181,8 @@ An Admin-profile token reads the state with `subscription_host_get`. It changes 
 - The panel's certificate for the subdomain is renewed through the host: a host that stays down long enough lets it expire.
 - A Hysteria2 site cannot share TCP 443 with the host yet.
 
-* [Install the panel](../getting-started/install-panel.md): setup and its flags
-* [Install a node over SSH](../getting-started/ssh-install.md): the server step with the subscription host
-* [Updates](../operations/updates.md): update the nodes before you enable the host
+Where to go next:
+
+- [Install the panel](../getting-started/install-panel.md): setup and its flags
+- [Install a node over SSH](../getting-started/ssh-install.md): the server step with the subscription host
+- [Updates](../operations/updates.md): update the nodes before you enable the host

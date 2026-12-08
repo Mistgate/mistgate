@@ -296,7 +296,7 @@ Every token call writes a row to the audit log: "called <procedure>", the HTTP s
 - Token secrets are never returned after creation, not even to the owner.
 - Audit parameters never contain secrets.
 
-*Next steps*
+Where to go next:
 
 - [MCP](mcp.md): The same tokens for AI agents.
 - [Security](../operations/security.md): Roles and the audit log.

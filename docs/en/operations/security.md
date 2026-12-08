@@ -238,7 +238,7 @@ A token never passes step-up, so procedures that need it are closed to tokens, e
 
 Report it privately through GitHub: open the repository's **Security** tab and choose **Report a vulnerability**. Do not open a public issue for it. `SECURITY.md` in the repository lists what counts and what is out of scope.
 
-*Next steps*
+Where to go next:
 
 - [Your own decoy site](../guide/decoy-site.md): Replace the built-in page.
 - [Encrypted backups](backups.md): A copy of the data directory.

@@ -245,6 +245,8 @@ vless://<uuid>@de1.example.com:443?encryption=none&fp=chrome&mode=auto&path=%2Fq
 - sing-box JSON несёт VLESS только по TCP (RAW + Vision) и WebSocket, без XHTTP; Xray JSON и Mihomo YAML несут все варианты. См. [что где работает](subscriptions/link.md#что-где-работает).
 - VLESS за CDN пока не проверен на настоящем CDN, см. [VLESS за CDN](#vless-за-cdn).
 
-* [VLESS и Hysteria2 на одной ноде](vless-and-hysteria2.md): как они делят TCP 443
-* [Профили](profiles.md): как профиль создаётся и ставится на ноды
-* [Один 443 для всех](shared-port.md): VLESS, TrustTunnel и MTProto на одном порту
+Что читать дальше:
+
+- [VLESS и Hysteria2 на одной ноде](vless-and-hysteria2.md): как они делят TCP 443
+- [Профили](profiles.md): как профиль создаётся и ставится на ноды
+- [Один 443 для всех](shared-port.md): VLESS, TrustTunnel и MTProto на одном порту

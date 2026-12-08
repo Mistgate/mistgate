@@ -140,6 +140,8 @@ hysteria2://<token>@de1.example.com:443/?obfs=salamander&obfs-password=<password
 
 > **Note:** the panel says a self-signed certificate is verified with the official Hysteria2 client and with Mihomo, and not yet with Happ. Check it on your phone first.
 
+Where to go next:
+
 - [Profiles](profiles.md): how a profile is made, put on nodes, and what breaks the servers already handed out
 - [Subscriptions](subscriptions.md): which format each app gets
 - [VLESS and Hysteria2 on one node](vless-and-hysteria2.md): what listens where and how to share the ports

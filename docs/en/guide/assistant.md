@@ -177,6 +177,8 @@ The assistant is not available there yet, like MCP and the scheduled tasks: **AI
 | Too many requests right now. | Wait a minute; the provider or the panel limits the rate. |
 | The provider did not answer, or is overloaded. | Try again later, or switch the provider in **AI → Assistant**. |
 
+Where to go next:
+
 - [MCP](../reference/mcp.md): your own agent instead of the built-in one
 - [Security](../operations/security.md): roles and approvals
 - [AI agent guide](../getting-started/ai-agents.md): setting up with an agent's help
