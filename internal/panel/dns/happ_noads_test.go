@@ -78,3 +78,19 @@ func TestPresetOfProto(t *testing.T) {
 		t.Errorf("profile of a proto preset: %s", got)
 	}
 }
+
+func TestXrayDNSNoAdList(t *testing.T) {
+	p := adsPresets()["china_ads"]
+	p.BlockMax = true
+	full, err := p.XrayDNS()
+	if err != nil || !slices.Equal(full.Block, []string{"geosite:category-ads-all", "domain:max.ru", "domain:oneme.ru"}) {
+		t.Fatalf("normal: %v %v", full.Block, err)
+	}
+	limited, err := p.XrayDNS(NoAdList)
+	if err != nil || !slices.Equal(limited.Block, []string{"domain:max.ru", "domain:oneme.ru"}) {
+		t.Errorf("limited: %v %v", limited.Block, err)
+	}
+	if !slices.Equal(limited.DirectGeo, full.DirectGeo) || !slices.Equal(limited.Direct, full.Direct) {
+		t.Error("NoAdList changed the split")
+	}
+}

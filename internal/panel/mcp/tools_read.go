@@ -357,11 +357,12 @@ func readTools() []toolDef {
 			}),
 
 		readTool("subscription_preview", ProfileReadonly,
-			procs(adminv1connect.UserServiceGetUserProcedure, adminv1connect.SubscriptionServiceListClientsProcedure, adminv1connect.SubscriptionServiceTestUserAgentProcedure, adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure, adminv1connect.DnsServiceListDnsPresetsProcedure),
+			procs(adminv1connect.UserServiceGetUserProcedure, adminv1connect.SubscriptionServiceListClientsProcedure, adminv1connect.SubscriptionServiceTestUserAgentProcedure, adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure, adminv1connect.DnsServiceListDnsPresetsProcedure, adminv1connect.DnsServiceGetUserDnsChoicesProcedure, adminv1connect.GroupServiceListGroupsProcedure),
 			"What a user's subscription would look like to a client: which format a client (a client id, or a User-Agent) is served and which profiles and nodes the user's access gives, "+
 				"and mihomo_yaml: the name of the own Mihomo template the user gets in the Mihomo YAML answer (empty for the panel's own profile, with the reason: no_template_for_group, no_access or no_servers). "+
 				"routing_profile is the routing profile Happ and INCY get in the link answer: the owner's profile of the user's group, or, when the group has none, the profile the panel generates from the user's DNS preset "+
-				"(name DNS, source dns_preset; with client happ or a Happ or INCY User-Agent and an active user it also carries the preset's name and the counts and geo list names of its rules, and ad_list says that the ad list is left out for iOS, iPadOS, tvOS and devices that do not report their OS). "+
+				"(name DNS, source dns_preset; the preset is the one of the link apps: the person's pick on their page while it is offered, else the user's own, the group's, the offer's default, the instance default; "+
+				"with client happ or a Happ or INCY User-Agent that the rules serve the link list, and an active user, it also carries the preset's name and the counts and geo list names of its rules, and ad_list says that the ad list is left out for iOS, iPadOS, tvOS and devices that do not report their OS). "+
 				"It is not the rendered subscription and carries no link: the link is a credential and is never shown.",
 			func(c *call, in subPreviewArg) (any, error) { return c.subscriptionPreview(in) }),
 
@@ -848,11 +849,6 @@ func (c *call) subscriptionPreview(in subPreviewArg) (any, error) {
 	}
 	v.Mihomo = mihomoUseOf(set, u.GetUser(), len(v.Nodes))
 	v.Routing = routingUseOf(set, u.GetUser())
-	if v.Routing.Reason == "no_profile_for_group" && isRoutingApp(in.Client) && u.GetUser().GetStatus() == adminv1.UserStatus_USER_STATUS_ACTIVE {
-		if err := c.generatedRouting(v.Routing, u.GetUser()); err != nil {
-			return nil, err
-		}
-	}
 	ua := in.Client
 	known := false
 	for _, ci := range cl.Msg.GetClients() {
@@ -870,6 +866,25 @@ func (c *call) subscriptionPreview(in subPreviewArg) (any, error) {
 		}
 		v.UserAgent = clean(ua, 200)
 		v.Serve = &serveV{RuleIndex: t.Msg.GetRuleIndex(), Format: subFormat(t.Msg.GetFormat()), Browser: t.Msg.GetBrowser()}
+	}
+	// The generated DNS profile is the `routing` header of the link-list answer only: when the rules serve this client another format
+	// (Xray JSON, a page), it gets no such header, and the preview does not say it does.
+	if v.Routing.Reason == "no_profile_for_group" && isRoutingApp(in.Client) && u.GetUser().GetStatus() == adminv1.UserStatus_USER_STATUS_ACTIVE {
+		format := ""
+		if v.Serve != nil {
+			format = v.Serve.Format
+		} else { // a client id (happ): the format its User-Agent is served
+			t, err := c.cl.Subs.TestUserAgent(c.ctx, connect.NewRequest(&adminv1.TestUserAgentRequest{UserAgent: "Happ"}))
+			if err != nil {
+				return nil, apiError(err)
+			}
+			format = subFormat(t.Msg.GetFormat())
+		}
+		if format != "base64_uris" {
+			v.Routing.Note += " The rules serve this client the " + format + " format, which carries no routing header."
+		} else if err := c.generatedRouting(v.Routing, u.GetUser(), set); err != nil {
+			return nil, err
+		}
 	}
 	return v, nil
 }

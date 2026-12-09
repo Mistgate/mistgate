@@ -120,7 +120,8 @@ func (h *handler) routing(r *http.Request, v access.SubView, set *adminv1.Subscr
 
 // adListOpts is dns.NoAdList for a device whose app runs under the iOS memory limit of a VPN extension (about 50 MB): iOS, iPadOS
 // and tvOS, and a request that does not say its OS (or says one we do not know), because a tunnel that dies on the geosite:category-ads-all
-// list is worse than a missing ad block. Android, Windows, macOS and Linux keep the list.
+// list is worse than a missing ad block. Android, Windows, macOS and Linux keep the list. It is used for the routing profile of Happ and
+// INCY and for the Xray JSON answer (Happ, v2RayTun, Streisand and others read it on iOS too).
 func adListOpts(d access.DeviceHint) []dns.RoutingOption {
 	switch d.Platform() {
 	case "android", "windows", "macos", "linux":

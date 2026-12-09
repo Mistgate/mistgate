@@ -3,7 +3,6 @@
 package mcp
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -122,19 +121,53 @@ func isRoutingApp(client string) bool {
 }
 
 // generatedRouting fills v with what Happ and INCY get from a group without an owner profile: the DNS profile of the person's preset.
-// The preset is the effective one the panel reports for the user (own, else the group's, else the instance default), else the default
-// preset. It leaves v as it is when no preset can be read.
-func (c *call) generatedRouting(v *routingUseV, u *adminv1.User) error {
+// The preset is the one of the link apps (dns.LinkEffective): the person's pick on their page while the owner offers it, else the user's
+// own, else the group's, else the default of the offer, else the instance default. It leaves v as it is when no preset can be read.
+func (c *call) generatedRouting(v *routingUseV, u *adminv1.User, set *adminv1.SubscriptionSettings) error {
 	r, err := c.cl.DNS.ListDnsPresets(c.ctx, connect.NewRequest(&adminv1.ListDnsPresetsRequest{}))
 	if err != nil {
 		return apiError(err)
 	}
-	id := cmp.Or(u.GetEffectiveDnsPresetId(), u.GetDnsPresetId())
-	var pre *adminv1.DnsPreset
+	presets := map[string]*adminv1.DnsPreset{}
 	for _, p := range r.Msg.GetPresets() {
-		if id != "" && p.GetId() == id || id == "" && p.GetIsDefault() {
-			pre = p
+		presets[p.GetId()] = p
+	}
+	ch, err := c.cl.DNS.GetUserDnsChoices(c.ctx, connect.NewRequest(&adminv1.GetUserDnsChoicesRequest{UserId: u.GetId()}))
+	if err != nil {
+		return apiError(err)
+	}
+	groups, err := c.groups()
+	if err != nil {
+		return err
+	}
+	groupPreset := ""
+	for _, g := range groups {
+		if g.GetId() == u.GetGroupId() {
+			groupPreset = g.GetDnsPresetId()
+		}
+	}
+	offer := set.GetLinkDns()
+	offerDefault := offer.GetDefaultPresetId()
+	if !slices.Contains(offer.GetPresetIds(), offerDefault) {
+		offerDefault = ""
+	}
+	pick := ""
+	if l := ch.Msg.GetLink(); l.GetOffered() { // a pick the owner no longer offers does nothing
+		pick = l.GetPresetId()
+	}
+	var pre *adminv1.DnsPreset
+	for _, id := range []string{pick, u.GetDnsPresetId(), groupPreset, offerDefault, set.GetDefaultDnsPresetId()} { // a preset that cannot be read counts as unset
+		if id != "" && presets[id] != nil {
+			pre = presets[id]
 			break
+		}
+	}
+	if pre == nil {
+		for _, p := range r.Msg.GetPresets() {
+			if p.GetIsDefault() {
+				pre = p
+				break
+			}
 		}
 	}
 	if pre == nil {

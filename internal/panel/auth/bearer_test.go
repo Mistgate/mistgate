@@ -1053,7 +1053,8 @@ func TestTokenAllowList(t *testing.T) {
 		if strings.Contains(path, ".DnsService/") {
 			switch path {
 			case adminv1connect.DnsServiceListDnsPresetsProcedure, adminv1connect.DnsServiceCreateDnsPresetProcedure,
-				adminv1connect.DnsServiceUpdateDnsPresetProcedure, adminv1connect.DnsServiceDeleteDnsPresetProcedure:
+				adminv1connect.DnsServiceUpdateDnsPresetProcedure, adminv1connect.DnsServiceDeleteDnsPresetProcedure,
+				adminv1connect.DnsServiceGetUserDnsChoicesProcedure: // read by subscription_preview
 			default:
 				t.Errorf("%s: DNS is open only for DNS preset tools", path)
 			}

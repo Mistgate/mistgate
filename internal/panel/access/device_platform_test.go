@@ -8,7 +8,7 @@ func TestDeviceHintPlatform(t *testing.T) {
 	for os, want := range map[string]string{
 		"iOS": "ios", "iPadOS": "ios", "iPhone OS": "ios", "iPad": "ios",
 		"tvOS": "other", "AppleTV": "other", "visionOS": "other", "": "", "Plan9": "other",
-		"Android": "android", "Windows": "windows", "macOS": "macos", "Linux": "linux",
+		"Android": "android", "Windows": "windows", "macOS": "macos", "Linux": "linux", "Darwin": "macos", "Mac Catalyst": "macos",
 	} {
 		if got := NewDeviceHint("", os, "", "", "").Platform(); got != want {
 			t.Errorf("X-Device-OS %q: platform %q, want %q", os, got, want)

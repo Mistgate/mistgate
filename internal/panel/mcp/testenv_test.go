@@ -441,6 +441,7 @@ type world struct {
 	shareReqs     []*adminv1.SetNodeSharingRequest
 	shares        map[string]*worldShare // who a node is handed out to (node_sharing_tools_test.go)
 	dnsPresets    map[string]*adminv1.DnsPreset
+	linkPick      *adminv1.UserDnsChoice // the pick of the link apps GetUserDnsChoices reports
 	nodePatches   map[string]*adminv1.UpdateNodeRequest
 	inboundDirect map[string]bool
 	// reality: node_get lists a VLESS REALITY server "inb_vl" (the profile Files, its own site until a target is set on the node);
@@ -1595,8 +1596,19 @@ func (w *world) TestUserAgent(_ context.Context, r *connect.Request[adminv1.Test
 		return connect.NewResponse(&adminv1.TestUserAgentResponse{RuleIndex: 3, Format: adminv1.SubFormat_SUB_FORMAT_SINGBOX_JSON}), nil
 	case strings.Contains(ua, "v2rayng"):
 		return connect.NewResponse(&adminv1.TestUserAgentResponse{RuleIndex: 4, Format: adminv1.SubFormat_SUB_FORMAT_XRAY_JSON}), nil
+	case strings.Contains(ua, "mozilla"):
+		return connect.NewResponse(&adminv1.TestUserAgentResponse{RuleIndex: 5, Format: adminv1.SubFormat_SUB_FORMAT_USER_PAGE, Browser: true}), nil
+	case strings.Contains(ua, "happ") || strings.HasPrefix(ua, "incy"):
+		return connect.NewResponse(&adminv1.TestUserAgentResponse{RuleIndex: 1, Format: adminv1.SubFormat_SUB_FORMAT_BASE64_URIS}), nil
 	}
 	return connect.NewResponse(&adminv1.TestUserAgentResponse{RuleIndex: 2, Format: adminv1.SubFormat_SUB_FORMAT_MIHOMO_YAML}), nil
+}
+
+// GetUserDnsChoices answers with the pick of the link apps the test set in linkPick (nil = the person picked nothing).
+func (w *world) GetUserDnsChoices(context.Context, *connect.Request[adminv1.GetUserDnsChoicesRequest]) (*connect.Response[adminv1.GetUserDnsChoicesResponse], error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return connect.NewResponse(&adminv1.GetUserDnsChoicesResponse{Link: w.linkPick}), nil
 }
 
 func (w *world) ListDnsPresets(context.Context, *connect.Request[adminv1.ListDnsPresetsRequest]) (*connect.Response[adminv1.ListDnsPresetsResponse], error) {

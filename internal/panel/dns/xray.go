@@ -63,8 +63,8 @@ type XrayServer struct {
 }
 
 // XrayDNS renders the preset for an Xray config. An error means no main server can be expressed; the caller leaves
-// the dns block out.
-func (p Preset) XrayDNS() (XrayDNS, error) {
+// the dns block out. NoAdList leaves the ad list out of Block (a device under the iOS memory limit, see NoAdList).
+func (p Preset) XrayDNS(opts ...RoutingOption) (XrayDNS, error) {
 	main, split, notes, err := p.ClientPlan(ClientXray)
 	if err != nil {
 		return XrayDNS{}, err
@@ -96,7 +96,9 @@ func (p Preset) XrayDNS() (XrayDNS, error) {
 		}
 		out.Direct = append(out.Direct, sp.Suffixes...)
 	}
-	if p.BlockAds {
+	if p.BlockAds && slices.Contains(opts, NoAdList) {
+		out.Notes = append(out.Notes, "ad list ("+adsSite+") left out: the app of an iOS, iPadOS, tvOS or unknown-OS device has a 50 MB memory limit")
+	} else if p.BlockAds {
 		out.Block = []string{"geosite:" + adsSite}
 	}
 	if p.BlockMax {

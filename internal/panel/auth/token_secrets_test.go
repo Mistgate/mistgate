@@ -48,6 +48,7 @@ func TestTokenReachableResponsesCarryNoSecret(t *testing.T) {
 		"mistgate.admin.v1.UserPageOptions.require_page_password":             "a bool: whether the pages ask for a password",
 		"mistgate.admin.v1.SubscriptionSettings.link_device_limit":            "an enum: how the device limit applies to the apps that take the link",
 		"mistgate.admin.v1.SubscriptionSettings.link_dns":                     "the DNS presets offered for the apps that take the link: preset ids",
+		"mistgate.admin.v1.GetUserDnsChoicesResponse.link":                    "the person's pick of a DNS preset for the link apps (subscription_preview): preset ids and names, no link",
 		"mistgate.admin.v1.GetSubscriptionSettingsResponse.shared_link_users": "a count of people, not a link",
 		"mistgate.admin.v1.GetSubscriptionSettingsResponse.link_awg_keys":     "a count of link AWG credentials, not their keys",
 		"mistgate.admin.v1.WarpAccount.peer_public_key":                       "a public key; private keys are never returned",
