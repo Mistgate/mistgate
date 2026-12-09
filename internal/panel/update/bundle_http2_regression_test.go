@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -27,6 +28,9 @@ type rb2Svc struct {
 	ret       chan error
 	returned  chan rb2Return
 	firstSend chan rb2FirstSend
+	// inSend: a first download (offset 0) is inside a send. A resume that meets it between chunks cancels it there,
+	// so the hand-over regression waits for this before resuming.
+	inSend *atomic.Bool
 }
 
 type rb2Return struct {
@@ -53,6 +57,10 @@ func (a rb2Svc) FetchUpdate(ctx context.Context, req *connect.Request[agentv1.Fe
 			a.s.bmu.Unlock()
 			a.firstSend <- rb2FirstSend{offset: req.Msg.Offset, zombie: zombie}
 		}
+		if req.Msg.Offset == 0 {
+			a.inSend.Store(true)
+			defer a.inSend.Store(false)
+		}
 		return stream.Send(&agentv1.FetchUpdateResponse{Data: chunk, TotalSize: total})
 	})
 	select {
@@ -77,6 +85,7 @@ type rb2Server struct {
 func newRB2Server(t *testing.T, s *Service, h2 bool, ln net.Listener, h2conf *http.HTTP2Config) *rb2Server {
 	r := &rb2Server{svc: rb2Svc{
 		s: s, node: "nod_de1", ret: make(chan error, 64), returned: make(chan rb2Return, 64), firstSend: make(chan rb2FirstSend, 64),
+		inSend: new(atomic.Bool),
 	}}
 	path, rpc := agentv1connect.NewAgentServiceHandler(r.svc)
 	mux := http.NewServeMux()
@@ -216,6 +225,13 @@ func TestBundleHTTP2StallThenResetRepeated(t *testing.T) {
 				if !live {
 					t.Fatalf("round %d: blackholed Serve returned before the resume", round)
 				}
+				// The connection blocks in its writer goroutine; the handler may still be between two chunks, where the
+				// resume's cancel would end it at once instead of leaving it blocked in the write.
+				for waitSend := time.Now().Add(5 * time.Second); !r.svc.inSend.Load(); time.Sleep(5 * time.Millisecond) {
+					if time.Now().After(waitSend) {
+						t.Fatalf("round %d: the blackholed handler did not enter a send", round)
+					}
+				}
 
 				beforeResume := r.newConns.Load()
 				resumeOffset := uint64(len(prefix))
@@ -231,7 +247,13 @@ func TestBundleHTTP2StallThenResetRepeated(t *testing.T) {
 				}
 				firstSend := <-r.svc.firstSend
 				if firstSend.offset != resumeOffset || !firstSend.zombie {
-					t.Fatalf("round %d: resumed first send offset=%d, old zombie=%v", round, firstSend.offset, firstSend.zombie)
+					old := "still running"
+					select {
+					case ret := <-r.svc.returned:
+						old = fmt.Sprintf("offset %d returned %s after the hand-over: %v", ret.offset, ret.returnedAt.Sub(handoverAt), ret.err)
+					default:
+					}
+					t.Fatalf("round %d: resumed first send offset=%d, old zombie=%v; old handler: %s", round, firstSend.offset, firstSend.zombie, old)
 				}
 				// The overlap is recorded: the old connection's write timeout may land now.
 				close(blocked.timeout)
