@@ -243,6 +243,8 @@ Everything is at [mistgate.app](https://mistgate.app/docs/) and in [`docs/`](doc
 
 Bug reports, fixes and documentation are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the build, the code map, the checks CI runs and the conventions. Coding agents start with [`AGENTS.md`](AGENTS.md); the [AI agent guide](docs/en/getting-started/ai-agents.md#contribute-with-a-coding-agent) has a ready prompt for contributing.
 
+CI runs on [Blacksmith](https://www.blacksmith.sh/) runners, thanks to their startup program.
+
 ## Security
 
 Report vulnerabilities privately: see [SECURITY.md](SECURITY.md). Back up the panel's data directory (`/var/lib/mistgate`): it holds the database, the master key and the CA your nodes trust.
