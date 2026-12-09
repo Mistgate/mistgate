@@ -19,6 +19,10 @@ func NewDeviceHint(hwid, osName, osVersion, model, userAgent string) DeviceHint 
 	return DeviceHint{HWID: CanonHWID(hwid), OS: osName, OSVersion: osVersion, Model: model, Agent: userAgent}
 }
 
+// Platform is the platform the X-Device-OS header names: ios (iPhone, iPad, iPadOS), android, windows, macos, linux, other (tvOS,
+// visionOS, anything else), "" when the request says nothing.
+func (h DeviceHint) Platform() string { return platformOf(h.OS) }
+
 // CanonHWID is the identity of a device in an X-HWID header: [A-Za-z0-9=-]{10,64} after trimming (the rule of Remnawave, so
 // the same apps work), lower-cased and without dashes, so the alternative HWID of Happ on a desktop and the upper-case UUID
 // of INCY name the same device. "" for anything else, and for a value that is nothing but dashes. A byte loop, no regexp:

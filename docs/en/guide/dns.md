@@ -93,7 +93,7 @@ Ask for A records only, for tunnels where IPv6 does not work. Happ ignores this 
 | Apps on the mihomo core | A rule provider with the list (an `mrs` file from the MetaCubeX rule lists), refreshed once a day and downloaded **through the VPN group**; the first rule of the profile rejects its domains. |
 | sing-box JSON | A remote rule set (an `.srs` file from the SagerNet lists), downloaded through the VPN. Its domains get an empty DNS answer and their connections are refused. |
 | Xray JSON | `geosite:category-ads-all` from the `geosite.dat` file the app carries; connections to its domains go nowhere. An app without the file, or without that code in it, cannot start the config at all, even when the preset has no split. |
-| Happ | `geosite:category-ads-all` among the blocked sites, from the app's own geo files. Happ applies the routing profile to the whole device, so the block also covers the person's other subscriptions in Happ. |
+| Happ | `geosite:category-ads-all` among the blocked sites, from the app's own geo files. Happ applies the routing profile to the whole device, so the block also covers the person's other subscriptions in Happ. iOS lets a VPN extension use about 50 MB (tvOS the same) and the list does not fit, so the panel leaves it out of the profile for iOS, iPadOS and tvOS, and for a device that does not report its OS (`X-Device-OS`); Android, Windows, macOS and Linux get it. The small blocks of the preset (the messenger Max) stay. |
 | AmneziaVPN and AmneziaWG keys | Nothing: a key holds only the addresses of the resolvers. |
 | Other base64 apps (v2rayNG, Hiddify, Streisand, Shadowrocket) | Nothing: they get no rules from the panel. |
 

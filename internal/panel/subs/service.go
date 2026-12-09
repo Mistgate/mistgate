@@ -476,7 +476,7 @@ func (s *Service) PreviewResponseHeaders(ctx context.Context, req *connect.Reque
 		}
 		// The saved routing profile goes with the link list to Happ and INCY, as the handler does it.
 		if app := routingApp(m.UserAgent); app != "" && format == adminv1.SubFormat_SUB_FORMAT_BASE64_URIS {
-			rt := routingFor(ctx, s.settings.Get(ctx), u.GroupID, u.ID, app, s.routing, s.previewPreset(ctx, u.ID), s.log)
+			rt := routingFor(ctx, s.settings.Get(ctx), u.GroupID, u.ID, app, s.routing, s.previewPreset(ctx, u.ID), s.log, dns.NoAdList) // no X-Device-OS here: like an unknown OS, no ad list (adListOpts)
 			if rt.Header != "" {
 				resp.Headers = append(resp.Headers, &adminv1.SentHeader{Name: "routing", Value: rt.Header})
 			}

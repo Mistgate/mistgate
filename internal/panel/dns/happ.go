@@ -7,6 +7,9 @@ import (
 	"net/netip"
 	"net/url"
 	"slices"
+	"strings"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 )
 
 // Happ routing profile: what a preset can and cannot become.
@@ -105,8 +108,16 @@ func happPick(eps []Endpoint, hosts map[string]string) (happResolver, bool) {
 	return happResolver{"DoU", "", addr}, true
 }
 
+// RoutingOption changes what the Happ/INCY routing profile carries.
+type RoutingOption uint8
+
+// NoAdList leaves the category-ads-all list (BlockAds) out of the profile. iOS caps a VPN Network Extension at about 50 MB (tvOS the
+// same), the app loads the whole list into that memory, and Happ 6 on iOS 27 then stops the tunnel with "tunnel memory limit exceeded";
+// a lost ad block is better than a dead tunnel. The small domain blocks (BlockMax) and everything else stay.
+const NoAdList RoutingOption = 1
+
 // happBuild maps a preset to a profile and lists what was lost.
-func happBuild(p Preset) (happProfile, []string, error) {
+func happBuild(p Preset, opts ...RoutingOption) (happProfile, []string, error) {
 	hosts := map[string]string{}
 	eps, notes := p.EndpointsFor(ClientHapp)
 	remote, ok := happPick(eps, hosts)
@@ -162,7 +173,9 @@ func happBuild(p Preset) (happProfile, []string, error) {
 		notes = append(notes, "ipv4_only ignored: Happ has no such setting")
 	}
 	block := []string{}
-	if p.BlockAds {
+	if p.BlockAds && slices.Contains(opts, NoAdList) {
+		notes = append(notes, "ad list ("+adsSite+") left out: the app of an iOS, iPadOS, tvOS or unknown-OS device has a 50 MB memory limit")
+	} else if p.BlockAds {
 		block = []string{"geosite:" + adsSite} // the app ships the geo files, like for DirectSites
 	}
 	if p.BlockMax {
@@ -187,13 +200,13 @@ func happBuild(p Preset) (happProfile, []string, error) {
 
 // happRender returns the value of the `routing` subscription header for a preset, and what of the
 // preset Happ could not take.
-func happRender(p Preset) (header string, notes []string, err error) {
-	return appRender(p, "happ")
+func happRender(p Preset, opts ...RoutingOption) (header string, notes []string, err error) {
+	return appRender(p, "happ", opts...)
 }
 
 // appRender is happRender for the app whose link scheme is scheme ("happ", "incy"): both read the same profile JSON.
-func appRender(p Preset, scheme string) (header string, notes []string, err error) {
-	prof, notes, err := happBuild(p)
+func appRender(p Preset, scheme string, opts ...RoutingOption) (header string, notes []string, err error) {
+	prof, notes, err := happBuild(p, opts...)
 	if err != nil {
 		return "", nil, err
 	}
@@ -206,23 +219,63 @@ func appRender(p Preset, scheme string) (header string, notes []string, err erro
 
 // HappRouting returns the value of the `routing` header for a preset; its split becomes direct domains only
 // when the preset's SplitDirect is on. An error means Happ cannot express any main server of the preset: the
-// caller leaves the header out.
-func HappRouting(p Preset) (string, error) {
-	h, _, err := happRender(p)
+// caller leaves the header out. NoAdList is for a device under the iOS memory limit (see NoAdList).
+func HappRouting(p Preset, opts ...RoutingOption) (string, error) {
+	h, _, err := happRender(p, opts...)
 	return h, err
 }
 
 // AppRouting is HappRouting for another app that reads the same profile under its own link scheme (INCY: "incy"): the
 // profile is the same JSON, only the scheme of the link differs.
-func AppRouting(p Preset, scheme string) (string, error) {
-	h, _, err := appRender(p, scheme)
+func AppRouting(p Preset, scheme string, opts ...RoutingOption) (string, error) {
+	h, _, err := appRender(p, scheme, opts...)
 	return h, err
 }
 
 // HappRoutingNotes lists, in English, which parts of the preset the Happ profile drops or changes.
-func HappRoutingNotes(p Preset) []string {
-	_, notes, _ := happRender(p)
+func HappRoutingNotes(p Preset, opts ...RoutingOption) []string {
+	_, notes, _ := happRender(p, opts...)
 	return notes
+}
+
+// HappRules is what the Happ profile of a preset says about domains, for a read-only summary (no list entries beyond the geo list
+// names). The counts are those of the profile without the ad list; AdList says the preset has BlockAds on, i.e. that a device which
+// can hold the list gets one more block entry, geosite:category-ads-all.
+type HappRules struct {
+	DirectSites, DirectIP, BlockSites int
+	GeoSites, GeoIP                   []string // names of the geosite:/geoip: lists the profile uses
+	AdList                            bool
+}
+
+// HappRulesOf summarizes the profile Happ and INCY get from the preset. An error means Happ cannot express any main server.
+func HappRulesOf(p Preset) (HappRules, error) {
+	prof, _, err := happBuild(p, NoAdList)
+	if err != nil {
+		return HappRules{}, err
+	}
+	r := HappRules{DirectSites: len(prof.DirectSites), DirectIP: len(prof.DirectIp), BlockSites: len(prof.BlockSites), AdList: p.BlockAds}
+	for _, e := range prof.DirectSites {
+		if n, ok := strings.CutPrefix(e, "geosite:"); ok {
+			r.GeoSites = append(r.GeoSites, n)
+		}
+	}
+	for _, e := range prof.DirectIp {
+		if n, ok := strings.CutPrefix(e, "geoip:"); ok {
+			r.GeoIP = append(r.GeoIP, n)
+		}
+	}
+	return r, nil
+}
+
+// PresetOf reads a preset as the admin API shows it (what a client of the API, such as MCP, has) into a Preset.
+func PresetOf(p *adminv1.DnsPreset) Preset {
+	out := Preset{ID: p.GetId(), Name: p.GetName(), Description: p.GetDescription(), Builtin: p.GetBuiltin(), IPv4Only: p.GetIpv4Only(), SplitDirect: p.GetSplitDirect(),
+		BlockAds: p.GetBlockAds(), BlockMax: p.GetBlockMax(), TorrentDirect: p.GetTorrentDirect(), Transport: transportFromProto(p.GetPreferredTransport()),
+		Servers: serversFromProto(p.GetServers()), Split: splitFromProto(p.GetSplit())}
+	if out.Transport == "" {
+		out.Transport = KindPlain
+	}
+	return out
 }
 
 // ProfileDNS is the DNS part of a routing profile of a preset: the two resolvers (type, DoH address, IP) and the host pins of

@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -10,10 +11,12 @@ import (
 	"strconv"
 	"strings"
 
+	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
+	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
 
@@ -93,9 +96,64 @@ func dnsWord(kind, addr string) string {
 
 // routingUseV says which profile the person's Happ and INCY answers carry.
 type routingUseV struct {
-	Profile string `json:"profile"` // the name; "" = none of the owner's: the apps get the person's DNS preset as a profile
-	Reason  string `json:"reason,omitempty"`
-	Note    string `json:"note"`
+	Profile string         `json:"profile"` // the name; "" = none of the owner's: the apps get the person's DNS preset as a profile
+	Reason  string         `json:"reason,omitempty"`
+	Source  string         `json:"source,omitempty"` // dns_preset: the profile the panel generates from the person's DNS preset
+	Preset  string         `json:"preset,omitempty"`
+	Rules   *routingRulesV `json:"rules,omitempty"`
+	AdList  string         `json:"ad_list,omitempty"`
+	Note    string         `json:"note"`
+}
+
+// routingRulesV is the summary of a generated profile: counts and the names of the geo lists, never the rules themselves.
+type routingRulesV struct {
+	DirectSites int      `json:"direct_sites"`
+	DirectIP    int      `json:"direct_ip"`
+	BlockSites  int      `json:"block_sites"` // the explicit blocks; the ad list (ad_list) is not counted
+	GeoSites    []string `json:"geosite_lists,omitempty"`
+	GeoIP       []string `json:"geoip_lists,omitempty"`
+}
+
+// isRoutingApp: a client id or a User-Agent of Happ or INCY, the two apps that carry a routing profile (as the link handler tells them).
+func isRoutingApp(client string) bool {
+	c := strings.ToLower(strings.TrimSpace(client))
+	name, _, _ := strings.Cut(c, "/")
+	return strings.Contains(c, "happ") || name == "incy"
+}
+
+// generatedRouting fills v with what Happ and INCY get from a group without an owner profile: the DNS profile of the person's preset.
+// The preset is the effective one the panel reports for the user (own, else the group's, else the instance default), else the default
+// preset. It leaves v as it is when no preset can be read.
+func (c *call) generatedRouting(v *routingUseV, u *adminv1.User) error {
+	r, err := c.cl.DNS.ListDnsPresets(c.ctx, connect.NewRequest(&adminv1.ListDnsPresetsRequest{}))
+	if err != nil {
+		return apiError(err)
+	}
+	id := cmp.Or(u.GetEffectiveDnsPresetId(), u.GetDnsPresetId())
+	var pre *adminv1.DnsPreset
+	for _, p := range r.Msg.GetPresets() {
+		if id != "" && p.GetId() == id || id == "" && p.GetIsDefault() {
+			pre = p
+			break
+		}
+	}
+	if pre == nil {
+		return nil
+	}
+	v.Profile, v.Reason, v.Source, v.Preset = dns.HappProfileName, "", "dns_preset", nm(pre.GetName())
+	rules, err := dns.HappRulesOf(dns.PresetOf(pre))
+	if err != nil { // Happ takes plain IP and DoH only: the header is left out
+		v.Profile, v.Reason = "", "preset_not_expressible"
+		return nil
+	}
+	v.Rules = &routingRulesV{DirectSites: rules.DirectSites, DirectIP: rules.DirectIP, BlockSites: rules.BlockSites, GeoSites: cleanIDs(rules.GeoSites), GeoIP: cleanIDs(rules.GeoIP)}
+	if rules.AdList {
+		v.AdList = "The preset blocks ads (geosite:category-ads-all). That list is left out of the profile for iOS, iPadOS, tvOS and for devices that do not report their OS, " +
+			"because iOS caps a VPN extension at about 50 MB and the app stops the tunnel above it; Android, Windows, macOS and Linux get it."
+	} else {
+		v.AdList = "The preset does not block ads: no ad list in the profile on any platform."
+	}
+	return nil
 }
 
 func routingUseOf(s *adminv1.SubscriptionSettings, u *adminv1.User) *routingUseV {

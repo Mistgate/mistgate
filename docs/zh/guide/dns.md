@@ -83,7 +83,7 @@ DNS 预设决定用户的应用会向哪些 DNS 服务器发送查询，以及�
 | 基于 mihomo 内核的应用 | 一个包含该列表的规则提供者（来自 MetaCubeX 规则列表的 `mrs` 文件），每天更新一次，并**通过 VPN 分组**下载；配置的第一条规则拒绝其中的域名。 |
 | sing-box JSON | 一个远程规则集（来自 SagerNet 列表的 `.srs` 文件），通过 VPN 下载。其中的域名会得到空的 DNS 应答，连接会被拒绝。 |
 | Xray JSON | 应用自带的 `geosite.dat` 文件中的 `geosite:category-ads-all`；到这些域名的连接会被丢弃。没有该文件或文件中没有该代码的应用完全无法启动配置，即使预设没有分流也是如此。 |
-| Happ | `geosite:category-ads-all` 放在拦截网站中，使用应用自带的 geo 文件。Happ 会把路由配置应用到整台设备，因此拦截也会作用于该用户在 Happ 中的其他订阅。 |
+| Happ | `geosite:category-ads-all` 放在拦截网站中，使用应用自带的 geo 文件。Happ 会把路由配置应用到整台设备，因此拦截也会作用于该用户在 Happ 中的其他订阅。iOS 只允许 VPN 扩展使用约 50 MB 内存（tvOS 相同），该列表放不下，因此面板不会把它放进 iOS、iPadOS、tvOS 以及未报告系统（`X-Device-OS`）的设备的配置中；Android、Windows、macOS 和 Linux 仍会得到它。预设中的少量拦截（Max 即时通讯）保持不变。 |
 | AmneziaVPN 和 AmneziaWG 密钥 | 不拦截：密钥中只有解析服务器的地址。 |
 | 其他 base64 应用（v2rayNG、Hiddify、Streisand、Shadowrocket） | 不拦截：它们不会从面板获得任何规则。 |
 
