@@ -333,6 +333,14 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 func (h *harness) newAgent() *Agent {
 	h.t.Helper()
 	cfg := Config{StateDir: h.dir, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), DoctorEnv: h.doctorEnv}
+	// A capture with no sources includes the kernel log: keep it off the host, where a root CI runner would
+	// read the real journal and write /proc/sys/net/core/message_cost.
+	cfg.kernelDebugOpts = kernelDebugOptions{
+		dynamicDebugPaths: []string{h.dir + "-dynamic_debug"}, messageCostPath: h.dir + "-message_cost",
+		startJournal: func(context.Context, string, ...string) (kernelJournalProcess, error) {
+			return nil, errors.New("no journal in tests")
+		},
+	}
 	if h.cfgMut != nil {
 		h.cfgMut(&cfg)
 	}
