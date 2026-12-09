@@ -20,6 +20,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/subs"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
@@ -41,7 +42,7 @@ var pageDist = fstest.MapFS{"sub.html": {Data: []byte(pageHTML)}}
 // fakeRouting counts calls and returns a recognisable header value.
 type fakeRouting struct{ calls atomic.Int32 }
 
-func (f *fakeRouting) HappRouting(_ context.Context, userID string) (string, error) {
+func (f *fakeRouting) HappRouting(_ context.Context, userID string, _ ...dns.RoutingOption) (string, error) {
 	f.calls.Add(1)
 	return "happ://routing/onadd/" + base64.StdEncoding.EncodeToString([]byte(userID)), nil
 }

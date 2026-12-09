@@ -84,9 +84,9 @@ type Events interface {
 }
 
 // Routing supplies the Happ `routing` header value for a user (the effective DNS preset rendered as a Happ
-// routing profile); the DNS module implements it. "" = send no header.
+// routing profile); the DNS module implements it. "" = send no header. opts (dns.NoAdList) change what the profile carries.
 type Routing interface {
-	HappRouting(ctx context.Context, userID string) (string, error)
+	HappRouting(ctx context.Context, userID string, opts ...dns.RoutingOption) (string, error)
 }
 
 // EventSharedSuspect is the event code written when one link is used from many networks.

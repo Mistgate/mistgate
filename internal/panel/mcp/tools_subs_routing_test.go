@@ -5,10 +5,12 @@ package mcp
 import (
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
 
@@ -86,6 +88,115 @@ func TestSubscriptionPreviewNamesTheRoutingProfile(t *testing.T) {
 	alice.Status = adminv1.UserStatus_USER_STATUS_EXPIRED
 	if u := use(); u.Profile != "" || u.Reason != "no_access" {
 		t.Errorf("an expired person: %+v", u)
+	}
+}
+
+// A group without an owner profile still gets a profile in Happ and INCY: the DNS one the panel builds from the person's preset. The
+// preview says so, and that the ad list is left out for iOS, tvOS and unknown devices; it never carries a rule, a link or an address.
+func TestSubscriptionPreviewReportsTheGeneratedDNSProfile(t *testing.T) {
+	e := routingEnv(t)
+	pre := e.w.dnsPresets["dns_1"]
+	pre.BlockAds, pre.SplitDirect = true, true
+	pre.Split = []*adminv1.DnsSplitRule{{Suffixes: []string{".ru"}, Geo: []string{"ru"}, Servers: []*adminv1.DnsServer{{Kind: adminv1.DnsServerKind_DNS_SERVER_KIND_PLAIN, Address: "77.88.8.8"}}}}
+	_, secret := e.token(ProfileReadonly)
+	s := e.session(secret)
+	alice := e.w.users["usr_alice"].User
+	use := func(client string) (*routingUseV, string) {
+		out := mustOK(t, s, "subscription_preview", map[string]any{"user_id": "usr_alice", "client": client})
+		return decode[SubscriptionPreviewV](t, out).Routing, out
+	}
+	for _, client := range []string{"happ", "Happ/6.0.0/ios/2609301456616", "INCY/1.4.0/ios"} {
+		u, out := use(client)
+		if u == nil || u.Profile != dns.HappProfileName || u.Source != "dns_preset" || u.Preset != "Default DNS" || u.Reason != "" || u.Rules == nil {
+			t.Fatalf("%s: %+v", client, u)
+		}
+		if r := u.Rules; r.DirectSites != 1+len(r.GeoSites) || r.DirectIP != 1 || r.BlockSites != 0 || len(r.GeoSites) != 1 || !slices.Equal(r.GeoIP, []string{"ru"}) {
+			t.Errorf("%s rules: %+v", client, r)
+		}
+		if !strings.Contains(u.AdList, "category-ads-all") || !strings.Contains(u.AdList, "tvOS") || !strings.Contains(u.AdList, "do not report their OS") {
+			t.Errorf("%s ad list line: %q", client, u.AdList)
+		}
+		for _, secretish := range []string{"happ://", "incy://", "77.88.8.8", "1.1.1.1"} {
+			if strings.Contains(out, secretish) {
+				t.Errorf("%s: the answer carries %q", client, secretish)
+			}
+		}
+	}
+	// the preset does not block ads: nothing to leave out
+	pre.BlockAds = false
+	if u, _ := use("happ"); u.Profile != dns.HappProfileName || !strings.Contains(u.AdList, "does not block ads") {
+		t.Errorf("no ads: %+v", u)
+	}
+	// the old answers are kept where the report does not apply: another client, no client, an inactive person
+	if u, _ := use("Mihomo/1.19"); u.Profile != "" || u.Reason != "no_profile_for_group" || u.Rules != nil {
+		t.Errorf("mihomo: %+v", u)
+	}
+	if u, _ := use(""); u.Profile != "" || u.Reason != "no_profile_for_group" || u.Rules != nil {
+		t.Errorf("no client: %+v", u)
+	}
+	alice.Status = adminv1.UserStatus_USER_STATUS_EXPIRED
+	if u, _ := use("happ"); u.Profile != "" || u.Reason != "no_profile_for_group" || u.Rules != nil {
+		t.Errorf("an expired person: %+v", u)
+	}
+}
+
+// The preset in the report is the one of the link apps (dns.LinkEffective): the person's offered pick, else their own, the group's, the
+// default of the offer, the instance default.
+func TestSubscriptionPreviewTakesThePresetOfTheLinkApps(t *testing.T) {
+	e := routingEnv(t)
+	e.w.dnsPresets["dns_dot"] = &adminv1.DnsPreset{Id: "dns_dot", Name: "Only DoT", Servers: []*adminv1.DnsServer{{Kind: adminv1.DnsServerKind_DNS_SERVER_KIND_DOT, Address: "dns.example.com"}}}
+	_, secret := e.token(ProfileReadonly)
+	s := e.session(secret)
+	alice := e.w.users["usr_alice"].User
+	alice.GroupId = "grp_1" // its preset is dns_1
+	use := func() *routingUseV {
+		return decode[SubscriptionPreviewV](t, mustOK(t, s, "subscription_preview", map[string]any{"user_id": "usr_alice", "client": "happ"})).Routing
+	}
+	want := func(step, preset string) {
+		t.Helper()
+		if u := use(); u == nil || u.Preset != preset {
+			t.Errorf("%s: %+v, want preset %q", step, u, preset)
+		}
+	}
+	want("the group's", "Default DNS")
+	alice.DnsPresetId = "dns_custom"
+	want("the user's own over the group's", "Custom DNS")
+	alice.DnsPresetId = ""
+	e.w.groups["grp_1"].DnsPresetId = ""
+	e.w.subs.DefaultDnsPresetId = "dns_custom"
+	want("the instance default", "Custom DNS")
+	e.w.subs.DefaultDnsPresetId = ""
+	want("the default preset", "Default DNS")
+	e.w.subs.LinkDns = &adminv1.LinkDnsOptions{PresetIds: []string{"dns_custom", "dns_1"}, DefaultPresetId: "dns_custom"}
+	e.w.subs.DefaultDnsPresetId = "dns_1"
+	want("the default of the offer over the instance default", "Custom DNS")
+	e.w.subs.LinkDns.DefaultPresetId = "dns_dot" // not in the offer: it counts as none
+	want("a default that is not offered", "Default DNS")
+	e.w.subs.LinkDns.DefaultPresetId = "dns_custom"
+	e.w.groups["grp_1"].DnsPresetId = "dns_1"
+	want("the group's over the offer's default", "Default DNS")
+	e.w.linkPick = &adminv1.UserDnsChoice{PresetId: "dns_custom", Offered: true}
+	want("the person's pick over the group's", "Custom DNS")
+	e.w.linkPick = &adminv1.UserDnsChoice{PresetId: "dns_custom", Offered: false} // no longer offered: it does nothing
+	want("a pick that is no longer offered", "Default DNS")
+	// a preset Happ cannot take (DoT only): no profile is sent, and the preview says so
+	alice.DnsPresetId = "dns_dot"
+	if u := use(); u.Profile != "" || u.Reason != "preset_not_expressible" || u.Preset != "Only DoT" || u.Rules != nil {
+		t.Errorf("a preset the profile cannot carry: %+v", u)
+	}
+}
+
+// The `routing` header is part of the link-list answer only: a client the rules serve another format gets none, and the preview does not
+// say it gets the DNS profile.
+func TestSubscriptionPreviewSaysNothingOfAProfileForOtherFormats(t *testing.T) {
+	e := routingEnv(t)
+	_, secret := e.token(ProfileReadonly)
+	s := e.session(secret)
+	for ua, format := range map[string]string{"Happ/6.0.0 v2rayNG": "xray_json", "Mozilla/5.0 Happ/6": "user_page"} {
+		u := decode[SubscriptionPreviewV](t, mustOK(t, s, "subscription_preview", map[string]any{"user_id": "usr_alice", "client": ua})).Routing
+		if u == nil || u.Profile != "" || u.Rules != nil || u.Source != "" || u.Reason != "no_profile_for_group" || !strings.Contains(u.Note, format) {
+			t.Errorf("%s: %+v", ua, u)
+		}
 	}
 }
 
