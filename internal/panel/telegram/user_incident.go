@@ -12,10 +12,19 @@ import (
 // is still true, and the pass that asks the store for them.
 
 const userKindIncident = "incident_all_down"
+const userKindKeyDown = "incident_key_down"
 
+// Key-down alert parameters are {"device": id, "since": unix, "nodes": [node IDs],
+// "alt": bool, "name": label}. Recovery rows add "edit", "resolved", and "tz".
 func userIncidentKinds() map[string]userKind {
-	return map[string]userKind{userKindIncident: {text: incidentText, fresh: freshIncident}}
+	return map[string]userKind{
+		userKindIncident: {text: incidentText, fresh: freshIncident},
+		userKindKeyDown:  {text: incidentKeyDownText, fresh: freshKeyDown},
+	}
 }
+
+// ponytail: always fresh until the producer (step 2b) adds KeyDownStill
+func freshKeyDown(context.Context, *Service, store.UserNotice) (bool, error) { return true, nil }
 
 // freshIncident: the alert goes only while its incident is open ("we are fixing it" after the fix is a lie; ask mode can approve it
 // late). The edit is what says it is over, so it is always fresh.

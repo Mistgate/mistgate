@@ -156,7 +156,7 @@ func defaultUserKinds() map[string]userKind {
 	return kinds
 }
 
-// incidentKeyDownText is kept for the settings preview until a producer is added.
+// incidentKeyDownText renders the alert and its recovery edit.
 func incidentKeyDownText(lang string, p userParams) string {
 	if p["edit"] != nil {
 		at := time.Unix(p.num("resolved")+p.num("tz")*60, 0).UTC().Format("15:04")
