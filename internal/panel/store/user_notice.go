@@ -864,6 +864,7 @@ func DefaultUserNoticeKinds() map[string]UserNoticeKindDefault {
 		"tg_key_changed":        auto(false),
 		"device_limit":          auto(false),
 		"incident_all_down":     {Mode: "ask", Loud: true, Channels: both},
+		"incident_key_down":     {Mode: "auto", Loud: false, Channels: both},
 		"incident_primary_down": {Mode: "off", Loud: false, Channels: both},
 		"torrent":               {Mode: "off", Loud: true, Channels: both},
 	}

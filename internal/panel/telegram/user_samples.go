@@ -75,6 +75,10 @@ func userNoticeSamples(lang string) []userNoticeSample {
 		{"incident_template_2", incidentText, userParams{"incident_template": float64(2)}},
 		{"incident_template_3", incidentText, userParams{"incident_template": float64(3)}},
 		{"incident_fixed", incidentText, fixed},
+		{"incident_key_down", incidentKeyDownText, userParams{"alt": true}},
+		{"incident_key_down_no_alt", incidentKeyDownText, nil},
+		{"incident_key_down_name", incidentKeyDownText, userParams{"alt": true, "name": "Keenetic"}},
+		{"incident_key_down_fixed", incidentKeyDownText, fixed},
 		{"incident_primary_down", incidentPrimaryDownText, nil},
 		{"torrent", torrentText, nil},
 	}

@@ -116,10 +116,10 @@ describe("the bot card", () => {
 });
 
 describe("the kinds table", () => {
-  it("lists the 13 kinds in their four groups", async () => {
+  it("lists the 14 kinds in their four groups", async () => {
     await draw("b1");
-    expect(all(".nt-kr")).toHaveLength(13);
-    expect(all(".nt-kgn").map((n) => n.textContent)).toEqual(["5", "5", "2", "1"]);
+    expect(all(".nt-kr")).toHaveLength(14);
+    expect(all(".nt-kgn").map((n) => n.textContent)).toEqual(["5", "5", "3", "1"]);
   });
 
   it("a row sends its own patch: the mode, the sound, a channel", async () => {

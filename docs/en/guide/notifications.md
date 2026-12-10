@@ -46,7 +46,7 @@ Every kind has a **mode**: `off` (nothing), `ask` (the panel makes a draft and w
 | `tg_key_changed` | The person's Telegram proxy key was changed (or revoked, only if the person has a key again by the time it is sent) | `auto`, silent |
 | `incident_all_down` | All of a person's servers are down, see [Incidents](#incidents) | `ask`, loud |
 
-Three more kinds are in the settings table (`incident_primary_down`, `torrent`, `device_limit`) with their modes, but nothing sends them yet.
+Four more kinds are in the settings table (`incident_key_down`, `incident_primary_down`, `torrent`, `device_limit`) with their modes, but nothing sends them yet.
 
 Rules that hold for all of them:
 

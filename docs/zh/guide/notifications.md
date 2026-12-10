@@ -34,7 +34,7 @@ description: 面板通过专用的 Telegram 机器人向使用者发送哪些通
 | `tg_key_changed` | 用户的 Telegram 代理密钥已更换（或已撤销，但仅当发送时该用户又有了密钥） | `auto`，静音 |
 | `incident_all_down` | 用户的所有服务器都无法使用，见[事件](#事件) | `ask`，响铃 |
 
-设置表中还有另外三种类型（`incident_primary_down`、`torrent`、`device_limit`）及其模式，但目前没有任何东西会发送它们。
+设置表中还有另外四种类型（`incident_key_down`、`incident_primary_down`、`torrent`、`device_limit`）及其模式，但目前没有任何东西会发送它们。
 
 适用于所有类型的规则：
 

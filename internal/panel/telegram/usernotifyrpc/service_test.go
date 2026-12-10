@@ -36,7 +36,7 @@ func TestApplyUserNoticeChangesNeedsAPatchInEveryChange(t *testing.T) {
 func TestNoticeSettingsShowDefaultsThenStored(t *testing.T) {
 	got := noticeSettings(map[string]string{})
 	d, i := got.Drafts, got.Incidents
-	if d.TtlMin != 30 || d.AutoSend || d.StoredJson != "" || i.OpenAfterMin != 10 || i.RecoverMin != 5 || i.CooldownMin != 60 || i.Template != 1 || i.Own != "" || i.Scope != "affected" || i.StoredJson != "" || len(got.Kinds) != 13 {
+	if d.TtlMin != 30 || d.AutoSend || d.StoredJson != "" || i.OpenAfterMin != 10 || i.RecoverMin != 5 || i.CooldownMin != 60 || i.Template != 1 || i.Own != "" || i.Scope != "affected" || i.StoredJson != "" || len(got.Kinds) != 14 {
 		t.Fatalf("defaults: %v", got)
 	}
 	drafts, incidents := `{"ttl_min":20,"auto_send":true}`, `{"open_after_min":3,"recover_min":0,"cooldown_min":0,"template":3,"own":"hi","scope":"all"}`
@@ -222,7 +222,7 @@ func TestListUserNoticeSamples(t *testing.T) {
 		return resp.Msg.Samples, nil
 	}
 	ru, err := list(ctx, "ru")
-	if err != nil || len(ru) != 17 {
+	if err != nil || len(ru) != 21 {
 		t.Fatalf("ru: %d samples, %v", len(ru), err)
 	}
 	for _, s := range ru {
@@ -231,7 +231,7 @@ func TestListUserNoticeSamples(t *testing.T) {
 		}
 	}
 	all, err := list(auth.WithAdmin(context.Background(), store.Admin{ID: "adm_v", Role: store.RoleHelper}), "")
-	if err != nil || len(all) != 5*17 {
+	if err != nil || len(all) != 5*21 {
 		t.Fatalf("all: %d samples, %v", len(all), err)
 	}
 	seen := map[string]bool{}

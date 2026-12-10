@@ -44,7 +44,7 @@ import "./user-notify.css";
 export type UserNotifyDemo = { link?: PersonLink; filter?: HistoryFilter; dialog?: "limit" | "add" | "unlink" };
 
 /** The kinds in the order of the table of the settings (the server's order). */
-const KINDS = ["expiry_soon", "expired", "quota_warn", "quota_over", "restored", "link_rotated", "device_removed", "awg_reconfig", "tg_key_changed", "device_limit", "incident_all_down", "incident_primary_down", "torrent"];
+const KINDS = ["expiry_soon", "expired", "quota_warn", "quota_over", "restored", "link_rotated", "device_removed", "awg_reconfig", "tg_key_changed", "device_limit", "incident_all_down", "incident_key_down", "incident_primary_down", "torrent"];
 /** What the app shows by itself (spec §6a), so the panel does not send it there: the noun of the line that says so. */
 const APP_KNOWS: Record<string, Key> = { expiry_soon: "un.o.appTerm", expired: "un.o.appTerm", quota_warn: "un.o.appTraffic", quota_over: "un.o.appTraffic", restored: "un.o.appSelf", link_rotated: "un.o.appSelf", device_removed: "un.o.appSelf", awg_reconfig: "un.o.appSelf", tg_key_changed: "un.o.appSelf", device_limit: "un.o.appSelf" };
 

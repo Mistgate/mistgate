@@ -704,6 +704,7 @@ var (
 		kind  string
 		label userText
 	}{
+		{"incident_key_down", userText{ru: "Сервер ключа недоступен", en: "Key server unavailable", zh: "密钥服务器不可用", tr: "Anahtar sunucusu kullanılamıyor", fa: "سرور کلید در دسترس نیست"}},
 		{"incident_all_down", userText{ru: "Проблемы с доступом", en: "Access problems", zh: "访问出现问题", tr: "Erişim sorunu", fa: "مشکل دسترسی"}},
 		{"expiry_soon", userText{ru: "Скоро конец срока", en: "Term ends soon", zh: "即将到期", tr: "Süre yakında bitiyor", fa: "پایان نزدیک مدت"}},
 		{"expired", userText{ru: "Срок вышел", en: "Term ended", zh: "已到期", tr: "Süre bitti", fa: "مدت تمام شد"}},

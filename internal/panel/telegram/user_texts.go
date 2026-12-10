@@ -2,9 +2,11 @@ package telegram
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
@@ -152,4 +154,21 @@ func defaultUserKinds() map[string]userKind {
 	maps.Copy(kinds, userIncidentKinds())
 	kinds[userKindBroadcast] = userKind{text: broadcastText}
 	return kinds
+}
+
+// incidentKeyDownText is kept for the settings preview until a producer is added.
+func incidentKeyDownText(lang string, p userParams) string {
+	if p["edit"] != nil {
+		at := time.Unix(p.num("resolved")+p.num("tz")*60, 0).UTC().Format("15:04")
+		return fmt.Sprintf(userText{ru: "Устройство с ключом AmneziaWG снова подключилось в %s", en: "The device with the AmneziaWG key reconnected at %s", zh: "使用 AmneziaWG 密钥的设备已于 %s 重新连接", tr: "AmneziaWG anahtarlı cihaz %s saatinde yeniden bağlandı", fa: "دستگاه با کلید AmneziaWG در ساعت %s دوباره وصل شد"}.in(lang), at)
+	}
+	subject := userText{ru: "Устройство с ключом AmneziaWG", en: "A device with an AmneziaWG key", zh: "使用 AmneziaWG 密钥的设备", tr: "AmneziaWG anahtarlı bir cihaz", fa: "دستگاهی با کلید AmneziaWG"}.in(lang)
+	if name := p.str("name"); name != "" {
+		subject = fmt.Sprintf(userText{ru: "Устройство «%s» (AmneziaWG)", en: "Device “%s” (AmneziaWG)", zh: "设备“%s”（AmneziaWG）", tr: "«%s» cihazı (AmneziaWG)", fa: "دستگاه «%s» (AmneziaWG)"}.in(lang), name)
+	}
+	base := userText{ru: " не может подключиться: его сервер сейчас недоступен. Остальной доступ работает. ", en: " can’t connect: its server is unavailable right now. The rest of your access works. ", zh: "无法连接：它的服务器目前不可用。您的其他访问正常。", tr: " bağlanamıyor: sunucusu şu anda kullanılamıyor. Diğer erişiminiz çalışıyor. ", fa: " نمی‌تواند وصل شود: سرور آن اکنون در دسترس نیست. بقیهٔ دسترسی شما کار می‌کند. "}.in(lang)
+	if p["alt"] == true {
+		return subject + base + userText{ru: "Скачайте на своей странице ключ для другого сервера и замените его на устройстве", en: "Download a key for another server on your page and replace it on the device", zh: "请在您的页面上下载另一台服务器的密钥，并在设备上替换它", tr: "Sayfanızdan başka bir sunucu için anahtar indirin ve cihazdaki anahtarı değiştirin", fa: "در صفحهٔ خود کلید یک سرور دیگر را دانلود کنید و آن را در دستگاه جایگزین کنید"}.in(lang)
+	}
+	return subject + base + userText{ru: "Чтобы получить ключ на другом сервере, напишите тому, кто вас подключил", en: "To get a key on another server, write to the person who set you up", zh: "如需另一台服务器的密钥，请联系为您开通的人", tr: "Başka bir sunucuda anahtar almak için sizi bağlayan kişiye yazın", fa: "برای گرفتن کلید روی سرور دیگر، به کسی که شما را وصل کرده پیام دهید"}.in(lang)
 }

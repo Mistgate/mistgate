@@ -57,8 +57,24 @@ export function botData(m: ReadonlySet<string>, raw = false) {
   };
 }
 
-const value = (v: Partial<NoticeValues>): NoticeValues => ({ mode: "auto", loud: false, channels: 3, days: [], percent: 0, deviceName: false, perDay: 0, ...v });
-// The 13 kinds with the code's defaults (store/user_notice_kinds.go), in the order of the table.
+const value = (v: Partial<NoticeValues>): NoticeValues => ({
+  mode: "auto",
+  loud: false,
+  channels: 3,
+  days: [],
+  percent: 0,
+  deviceName: false,
+  perDay: 0,
+  quietMin: 0,
+  usualHours: 0,
+  cooldownMin: 0,
+  causeBeforeMin: 0,
+  causeAfterMin: 0,
+  quietMaxHours: 0,
+  requireCause: false,
+  ...v,
+});
+// The 14 kinds with the code's defaults (store/user_notice_kinds.go), in the order of the table.
 const KINDS: [string, string, Partial<NoticeValues>][] = [
   ["expiry_soon", "term_traffic", { days: [3, 1] }],
   ["expired", "term_traffic", { loud: true }],
@@ -71,6 +87,11 @@ const KINDS: [string, string, Partial<NoticeValues>][] = [
   ["tg_key_changed", "access_devices", {}],
   ["device_limit", "access_devices", { perDay: 1 }],
   ["incident_all_down", "failures", { mode: "ask", loud: true }],
+  [
+    "incident_key_down",
+    "failures",
+    { quietMin: 15, usualHours: 12, cooldownMin: 360, causeBeforeMin: 180, causeAfterMin: 60, quietMaxHours: 24, requireCause: true },
+  ],
   ["incident_primary_down", "failures", { mode: "off" }],
   ["torrent", "violations", { mode: "off", loud: true, perDay: 1 }],
 ];

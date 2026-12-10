@@ -12,7 +12,7 @@ import (
 
 // Every language has the same 17 texts in the same order, none empty.
 func TestUserNoticeSamplesAllLanguages(t *testing.T) {
-	keys := []string{"expiry_soon", "expired", "quota_warn", "quota_over", "restored", "link_rotated", "device_removed", "device_removed_name", "awg_reconfig", "tg_key_changed", "device_limit", "incident_all_down", "incident_template_2", "incident_template_3", "incident_fixed", "incident_primary_down", "torrent"}
+	keys := []string{"expiry_soon", "expired", "quota_warn", "quota_over", "restored", "link_rotated", "device_removed", "device_removed_name", "awg_reconfig", "tg_key_changed", "device_limit", "incident_all_down", "incident_template_2", "incident_template_3", "incident_fixed", "incident_key_down", "incident_key_down_no_alt", "incident_key_down_name", "incident_key_down_fixed", "incident_primary_down", "torrent"}
 	e := newUserEnv(t)
 	ctx := e.ctxAs(e.addAdmin("adm_h", "Helper", store.RoleHelper))
 	all, err := e.svc.UserNoticeSamples(ctx, "")
