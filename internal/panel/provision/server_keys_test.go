@@ -71,7 +71,7 @@ func TestCanonicalPublicKeyCleansCommentsAndRejectsUnsafeKeys(t *testing.T) {
 		t.Fatalf("weak RSA key error = %v", err)
 	}
 
-	cert := &ssh.Certificate{Key: mustSigner(t, private).PublicKey(), CertType: ssh.UserCert}
+	cert := &ssh.Certificate{Key: mustSigner(t, private).PublicKey(), CertType: ssh.UserCert, ValidPrincipals: []string{"alice"}}
 	if err := cert.SignCert(rand.Reader, mustSigner(t, private)); err != nil { // an unsigned one cannot be marshalled
 		t.Fatal(err)
 	}
