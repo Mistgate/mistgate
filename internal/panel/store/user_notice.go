@@ -294,8 +294,8 @@ func (s *Store) ExpireUserNoticeApprovals(ctx context.Context, now time.Time, tt
 }
 
 // userAppKinds are the kinds the app shows as events: its own (the app sees the status ones itself). The same list is in the partial
-// index user_notice_app_render of migration 00171.
-const userAppKinds = `kind IN ('broadcast', 'incident_all_down', 'incident_primary_down', 'torrent')`
+// index user_notice_app_render of migration 00175.
+const userAppKinds = `kind IN ('broadcast', 'incident_all_down', 'incident_key_down', 'incident_primary_down', 'torrent')`
 
 // UserNoticesToRender are the notices with the app channel whose text for the app is not made yet (app_text NULL), oldest first, at
 // most limit: the kinds the app shows, needing no approval or having it, due, not found stale, of the last seven days. The people tick
@@ -355,8 +355,9 @@ type UserAppEvent struct {
 // to the device, records them in one write; the trigger of user_notice_taken counts the devices in app_taken_count, once for each.
 // Nothing is written for a device that has them all, and the events are returned if the write fails.
 func (s *Store) TakeUserAppEvents(ctx context.Context, user, device string, now time.Time) (out []UserAppEvent, err error) {
-	rows, err := s.R.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.loud, n.app_text, coalesce(i.resolved_at, 0), t.device_id IS NULL
+	rows, err := s.R.QueryContext(ctx, `SELECT n.id, n.kind, n.created_at, n.loud, n.app_text, COALESCE(i.resolved_at, json_extract(res.params_json, '$.resolved'), 0), t.device_id IS NULL
 		FROM user_notice n LEFT JOIN user_incident i ON i.id = n.incident_id
+		LEFT JOIN user_notice res ON n.kind = 'incident_key_down' AND res.dedupe = n.dedupe || ':resolved' AND res.user_id = n.user_id AND res.kind = n.kind
 		LEFT JOIN user_notice_taken t ON t.notice_id = n.id AND t.device_id = ?
 		WHERE n.user_id = ? AND n.app_text <> '' AND (n.channels & 2) <> 0 AND n.created_at >= ?
 			AND n.result NOT IN ('skipped_stale', 'dismissed', 'expired')
@@ -443,7 +444,13 @@ func (s *Store) UserNoticeHistoryLog(ctx context.Context, user string, notDelive
 func userNoticeRowsSQL(history bool, user string, notDelivered bool, beforeCreated int64, beforeID string, limit int) (string, []any) {
 	q := `SELECT n.id, n.user_id, n.kind, n.created_at, n.done_at, n.result, n.approval, n.channels, n.loud, n.tg_sent, n.app_taken_count, n.attempts`
 	if history {
-		q += `, n.params_json, n.approval_text, COALESCE(i.nodes_json, '[]'), COALESCE(i.closed_by, ''), COALESCE(i.resolved_at, 0) FROM user_notice n LEFT JOIN user_incident i ON i.id = n.incident_id`
+		q += `, n.params_json, n.approval_text,
+			COALESCE(i.nodes_json, CASE WHEN n.kind = 'incident_key_down' THEN json_extract(n.params_json, '$.nodes') END, json_extract(orig.params_json, '$.nodes'), '[]'),
+			COALESCE(i.closed_by, CASE WHEN n.kind = 'incident_key_down' AND json_extract(res.params_json, '$.resolved') > 0 THEN 'recovered' END, ''),
+			COALESCE(i.resolved_at, json_extract(res.params_json, '$.resolved'), 0)
+			FROM user_notice n LEFT JOIN user_incident i ON i.id = n.incident_id
+			LEFT JOIN user_notice orig ON n.kind = 'incident_key_down' AND substr(n.dedupe, -9) = ':resolved' AND orig.dedupe = substr(n.dedupe, 1, length(n.dedupe) - 9) AND orig.user_id = n.user_id AND orig.kind = n.kind
+			LEFT JOIN user_notice res ON n.kind = 'incident_key_down' AND res.dedupe = COALESCE(orig.dedupe, n.dedupe) || ':resolved' AND res.user_id = n.user_id AND res.kind = n.kind`
 	} else {
 		q += `, '', '', '[]', '', 0 FROM user_notice n`
 	}
@@ -864,6 +871,7 @@ func DefaultUserNoticeKinds() map[string]UserNoticeKindDefault {
 		"tg_key_changed":        auto(false),
 		"device_limit":          auto(false),
 		"incident_all_down":     {Mode: "ask", Loud: true, Channels: both},
+		"incident_key_down":     {Mode: "auto", Loud: false, Channels: both},
 		"incident_primary_down": {Mode: "off", Loud: false, Channels: both},
 		"torrent":               {Mode: "off", Loud: true, Channels: both},
 	}

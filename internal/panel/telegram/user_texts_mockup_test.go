@@ -46,7 +46,7 @@ func TestUserTextsAreTheMockups(t *testing.T) {
 // Every key reads on all five languages, with no link in it: the bot never sends one.
 func TestUserTextsAllLanguagesNoLinks(t *testing.T) {
 	first := userNoticeSamples("en")
-	if len(first) != 17 { // the 13 kinds, device_removed_name, incident_template_2 and _3, incident_fixed
+	if len(first) != 21 { // the kinds and their text variants
 		t.Fatalf("%d samples", len(first))
 	}
 	for _, lang := range []string{"ru", "en", "zh", "tr", "fa"} {

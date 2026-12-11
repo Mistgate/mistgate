@@ -34,7 +34,7 @@ func TestUserNoticeKindSettings(t *testing.T) {
 	ctx := e.ctxAs(owner)
 
 	views, err := e.svc.UserNoticeSettings(ctx)
-	if err != nil || len(views) != 13 {
+	if err != nil || len(views) != 14 {
 		t.Fatalf("the table: %d kinds, %v", len(views), err)
 	}
 	for _, v := range views {

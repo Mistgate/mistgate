@@ -132,7 +132,7 @@ func (r rpc) SetUserTelegramChatLimit(ctx context.Context, req *connect.Request[
 }
 
 func noticeValues(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues {
-	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName, PerDay: int32(v.PerDay)}
+	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName, PerDay: int32(v.PerDay), QuietMin: int32(v.QuietMin), UsualHours: int32(v.UsualHours), CooldownMin: int32(v.CooldownMin), CauseBeforeMin: int32(v.CauseBeforeMin), CauseAfterMin: int32(v.CauseAfterMin), QuietMaxHours: int32(v.QuietMaxHours), RequireCause: v.RequireCause}
 	for _, d := range v.Days {
 		out.Days = append(out.Days, int32(d))
 	}
@@ -182,7 +182,32 @@ func noticeSettings(global map[string]string) *usernotifyv1.UserNoticeSettings {
 }
 
 func noticePatch(m *usernotifyv1.SetUserNoticeKindRequest) store.UserNoticeKindPatch {
-	p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName}
+	p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName, RequireCause: m.RequireCause}
+	if m.QuietMin != 0 {
+		c := int(m.QuietMin)
+		p.QuietMin = &c
+	}
+	if m.UsualHours != 0 {
+		c := int(m.UsualHours)
+		p.UsualHours = &c
+	}
+	if m.CooldownMin != 0 {
+		c := int(m.CooldownMin)
+		p.CooldownMin = &c
+	}
+	if m.CauseBeforeMin != 0 {
+		c := int(m.CauseBeforeMin)
+		p.CauseBeforeMin = &c
+	}
+	if m.CauseAfterMin != 0 {
+		c := int(m.CauseAfterMin)
+		p.CauseAfterMin = &c
+	}
+	if m.QuietMaxHours != 0 {
+		c := int(m.QuietMaxHours)
+		p.QuietMaxHours = &c
+	}
+
 	if m.Mode != "" {
 		p.Mode = &m.Mode
 	}
@@ -219,8 +244,20 @@ func (r rpc) ApplyUserNoticeChanges(ctx context.Context, req *connect.Request[us
 		if p == nil {
 			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("patch_required"))
 		}
-		kinds = append(kinds, store.UserNoticeChange{Kind: p.GetKind(), Reset: c.ToDefault, Patch: noticePatch(&usernotifyv1.SetUserNoticeKindRequest{
-			Mode: p.GetMode(), Loud: p.Loud, Channels: p.GetChannels(), Days: p.GetDays(), Percent: p.GetPercent(), DeviceName: p.DeviceName, PerDay: p.GetPerDay()}), Was: c.StoredJson})
+		patch := noticePatch(p)
+		if c.CooldownMin != nil {
+			v := int(*c.CooldownMin)
+			patch.CooldownMin = &v
+		}
+		if c.CauseBeforeMin != nil {
+			v := int(*c.CauseBeforeMin)
+			patch.CauseBeforeMin = &v
+		}
+		if c.CauseAfterMin != nil {
+			v := int(*c.CauseAfterMin)
+			patch.CauseAfterMin = &v
+		}
+		kinds = append(kinds, store.UserNoticeChange{Kind: p.GetKind(), Reset: c.ToDefault, Patch: patch, Was: c.StoredJson})
 	}
 	var person *store.UserNoticeOffChange
 	if p := req.Msg.Person; p != nil {

@@ -127,7 +127,7 @@ func TestTelegramBlockOfThePage(t *testing.T) {
 	g.chat(t, uid, "bb")
 	g.chat(t, other, "cc")
 	rec = c.post("/telegram", "{}", "Cookie", cookie)
-	if strings.Contains(rec.Body.String(), "SEALED") || strings.Contains(rec.Body.String(), "mac") {
+	if strings.Contains(rec.Body.String(), "SEALED") || strings.Contains(rec.Body.String(), `"mac"`) {
 		t.Errorf("the answer carries chat material: %s", rec.Body)
 	}
 	st = tgBody(t, rec)

@@ -29,8 +29,18 @@ type UserNoticeKindSettings struct {
 	Days     []int // expiry_soon: how many days before the end of the term, largest first
 	Percent  int   // quota_warn: the share of the quota that has been used
 	PerDay   int   // device_limit and torrent: maximum notices per day
-	// DeviceName: device_removed names the device (its label) as well as its type.
+	// DeviceName: device_removed and incident_key_down name the device (its label) as well as its type.
 	DeviceName bool
+	// incident_key_down: a key falls silent quiet_min after its last handshake, having been served in usual_hours of
+	// the 24 hours before; its node's cause opened within cause_before_min before or cause_after_min after; at most one
+	// notice per device per cooldown_min; silences older than quiet_max_hours are not told.
+	QuietMin       int
+	UsualHours     int
+	CooldownMin    int
+	CauseBeforeMin int
+	CauseAfterMin  int
+	QuietMaxHours  int
+	RequireCause   bool
 }
 
 type userNoticeKindSetting struct {
@@ -41,7 +51,14 @@ type userNoticeKindSetting struct {
 	Percent  *int    `json:"percent,omitempty"`
 	PerDay   *int    `json:"per_day,omitempty"`
 	// DeviceName is "device_name"
-	DeviceName *bool `json:"device_name,omitempty"`
+	DeviceName     *bool `json:"device_name,omitempty"`
+	QuietMin       *int  `json:"quiet_min,omitempty"`
+	UsualHours     *int  `json:"usual_hours,omitempty"`
+	CooldownMin    *int  `json:"cooldown_min,omitempty"`
+	CauseBeforeMin *int  `json:"cause_before_min,omitempty"`
+	CauseAfterMin  *int  `json:"cause_after_min,omitempty"`
+	QuietMaxHours  *int  `json:"quiet_max_hours,omitempty"`
+	RequireCause   *bool `json:"require_cause,omitempty"`
 }
 
 // UserNoticeGroups are the kinds of the table of the settings in the order of the screen (the owner's broadcast is not in it).
@@ -51,7 +68,7 @@ var UserNoticeGroups = []struct {
 }{
 	{"term_traffic", []string{"expiry_soon", "expired", "quota_warn", "quota_over", "restored"}},
 	{"access_devices", []string{"link_rotated", "device_removed", "awg_reconfig", "tg_key_changed", "device_limit"}},
-	{"failures", []string{"incident_all_down", "incident_primary_down"}},
+	{"failures", []string{"incident_all_down", "incident_key_down", "incident_primary_down"}},
 	{"violations", []string{"torrent"}},
 }
 
@@ -70,6 +87,14 @@ func ResolveUserNoticeKind(kind string, global, own map[string]string) (UserNoti
 	}
 	out := UserNoticeKindSettings{Mode: def.Mode, Loud: def.Loud, Channels: def.Channels}
 	switch kind {
+	case "incident_key_down":
+		out.QuietMin = 15
+		out.UsualHours = 12
+		out.CooldownMin = 360
+		out.CauseBeforeMin = 180
+		out.CauseAfterMin = 60
+		out.QuietMaxHours = 24
+		out.RequireCause = true
 	case "expiry_soon":
 		out.Days = []int{int(DefaultUserExpiryFirstThreshold.Hours() / 24), int(DefaultUserExpirySecondThreshold.Hours() / 24)}
 	case "quota_warn":
@@ -94,8 +119,29 @@ func ResolveUserNoticeKind(kind string, global, own map[string]string) (UserNoti
 		if set.Percent != nil && validNoticePercent(*set.Percent) && kind == "quota_warn" {
 			out.Percent = *set.Percent
 		}
-		if set.DeviceName != nil && kind == "device_removed" {
+		if set.DeviceName != nil && (kind == "device_removed" || kind == "incident_key_down") {
 			out.DeviceName = *set.DeviceName
+		}
+		if kind == "incident_key_down" && set.QuietMin != nil && *set.QuietMin >= 5 && *set.QuietMin <= 240 {
+			out.QuietMin = *set.QuietMin
+		}
+		if kind == "incident_key_down" && set.UsualHours != nil && *set.UsualHours >= 1 && *set.UsualHours <= 24 {
+			out.UsualHours = *set.UsualHours
+		}
+		if kind == "incident_key_down" && set.CooldownMin != nil && *set.CooldownMin >= 0 && *set.CooldownMin <= 1440 {
+			out.CooldownMin = *set.CooldownMin
+		}
+		if kind == "incident_key_down" && set.CauseBeforeMin != nil && *set.CauseBeforeMin >= 0 && *set.CauseBeforeMin <= 1440 {
+			out.CauseBeforeMin = *set.CauseBeforeMin
+		}
+		if kind == "incident_key_down" && set.CauseAfterMin != nil && *set.CauseAfterMin >= 0 && *set.CauseAfterMin <= 1440 {
+			out.CauseAfterMin = *set.CauseAfterMin
+		}
+		if kind == "incident_key_down" && set.QuietMaxHours != nil && *set.QuietMaxHours >= 1 && *set.QuietMaxHours <= 168 {
+			out.QuietMaxHours = *set.QuietMaxHours
+		}
+		if kind == "incident_key_down" && set.RequireCause != nil {
+			out.RequireCause = *set.RequireCause
 		}
 		if set.PerDay != nil && *set.PerDay >= 1 && *set.PerDay <= 24 && (kind == "device_limit" || kind == "torrent") {
 			out.PerDay = *set.PerDay
@@ -161,8 +207,16 @@ type UserNoticeKindPatch struct {
 	Channels   *int
 	Days       []int // expiry_soon only
 	Percent    *int  // quota_warn only
-	DeviceName *bool // device_removed only
+	DeviceName *bool // device_removed and incident_key_down only
 	PerDay     *int  // device_limit and torrent only
+	// The rest are incident_key_down only.
+	QuietMin       *int
+	UsualHours     *int
+	CooldownMin    *int
+	CauseBeforeMin *int
+	CauseAfterMin  *int
+	QuietMaxHours  *int
+	RequireCause   *bool
 }
 
 // PatchUserNoticeKind is the JSON of the global setting of a kind (cur, "" for none) with the patch put on it: the stored value
@@ -211,7 +265,7 @@ func PatchUserNoticeKind(kind, cur string, p UserNoticeKindPatch) (string, error
 		set.Percent = p.Percent
 	}
 	if p.DeviceName != nil {
-		if kind != "device_removed" {
+		if kind != "device_removed" && kind != "incident_key_down" {
 			return "", bad("param_not_for_kind")
 		}
 		set.DeviceName = p.DeviceName
@@ -224,6 +278,66 @@ func PatchUserNoticeKind(kind, cur string, p UserNoticeKindPatch) (string, error
 			return "", bad("per_day_invalid")
 		}
 		set.PerDay = p.PerDay
+	}
+	if p.QuietMin != nil {
+		if kind != "incident_key_down" {
+			return "", bad("param_not_for_kind")
+		}
+		if *p.QuietMin < 5 || *p.QuietMin > 240 {
+			return "", bad("quiet_min_invalid")
+		}
+		set.QuietMin = p.QuietMin
+	}
+	if p.UsualHours != nil {
+		if kind != "incident_key_down" {
+			return "", bad("param_not_for_kind")
+		}
+		if *p.UsualHours < 1 || *p.UsualHours > 24 {
+			return "", bad("usual_hours_invalid")
+		}
+		set.UsualHours = p.UsualHours
+	}
+	if p.CooldownMin != nil {
+		if kind != "incident_key_down" {
+			return "", bad("param_not_for_kind")
+		}
+		if *p.CooldownMin < 0 || *p.CooldownMin > 1440 {
+			return "", bad("cooldown_min_invalid")
+		}
+		set.CooldownMin = p.CooldownMin
+	}
+	if p.CauseBeforeMin != nil {
+		if kind != "incident_key_down" {
+			return "", bad("param_not_for_kind")
+		}
+		if *p.CauseBeforeMin < 0 || *p.CauseBeforeMin > 1440 {
+			return "", bad("cause_before_min_invalid")
+		}
+		set.CauseBeforeMin = p.CauseBeforeMin
+	}
+	if p.CauseAfterMin != nil {
+		if kind != "incident_key_down" {
+			return "", bad("param_not_for_kind")
+		}
+		if *p.CauseAfterMin < 0 || *p.CauseAfterMin > 1440 {
+			return "", bad("cause_after_min_invalid")
+		}
+		set.CauseAfterMin = p.CauseAfterMin
+	}
+	if p.QuietMaxHours != nil {
+		if kind != "incident_key_down" {
+			return "", bad("param_not_for_kind")
+		}
+		if *p.QuietMaxHours < 1 || *p.QuietMaxHours > 168 {
+			return "", bad("quiet_max_hours_invalid")
+		}
+		set.QuietMaxHours = p.QuietMaxHours
+	}
+	if p.RequireCause != nil {
+		if kind != "incident_key_down" {
+			return "", bad("param_not_for_kind")
+		}
+		set.RequireCause = p.RequireCause
 	}
 	b, _ := json.Marshal(set)
 	if got, _ := ResolveUserNoticeKind(kind, map[string]string{UserNoticeSettingPrefix + kind: string(b)}, nil); got.equal(defaultUserNoticeKind(kind)) {
@@ -239,7 +353,7 @@ func defaultUserNoticeKind(kind string) UserNoticeKindSettings {
 
 func (a UserNoticeKindSettings) equal(b UserNoticeKindSettings) bool {
 	return a.Mode == b.Mode && a.Loud == b.Loud && a.Channels == b.Channels && a.Percent == b.Percent && a.PerDay == b.PerDay && a.DeviceName == b.DeviceName &&
-		slices.Equal(a.Days, b.Days)
+		a.QuietMin == b.QuietMin && a.UsualHours == b.UsualHours && a.CooldownMin == b.CooldownMin && a.CauseBeforeMin == b.CauseBeforeMin && a.CauseAfterMin == b.CauseAfterMin && a.QuietMaxHours == b.QuietMaxHours && a.RequireCause == b.RequireCause && slices.Equal(a.Days, b.Days)
 }
 
 // UserNoticeKindView is one row of the table of the settings: the kind, its group, what it does now, what it does by default.

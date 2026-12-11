@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// The table of the settings: 13 kinds in four groups, in the order of the screen, each kind the default of the code.
+// The table of the settings: 14 kinds in four groups, in the order of the screen, each kind the default of the code.
 func TestUserNoticeKindViewsAreTheTableOfTheScreen(t *testing.T) {
 	views := UserNoticeKindViews(nil)
 	var groups []string
@@ -30,11 +30,11 @@ func TestUserNoticeKindViewsAreTheTableOfTheScreen(t *testing.T) {
 			t.Errorf("%s is not a kind", v.Kind)
 		}
 	}
-	if len(views) != 13 || fmt.Sprint(groups) != "[term_traffic access_devices failures violations]" ||
-		count["term_traffic"] != 5 || count["access_devices"] != 5 || count["failures"] != 2 || count["violations"] != 1 {
+	if len(views) != 14 || fmt.Sprint(groups) != "[term_traffic access_devices failures violations]" ||
+		count["term_traffic"] != 5 || count["access_devices"] != 5 || count["failures"] != 3 || count["violations"] != 1 {
 		t.Errorf("the table: %d kinds, groups %v, counts %v", len(views), groups, count)
 	}
-	if views[0].Kind != "expiry_soon" || fmt.Sprint(views[0].Value.Days) != "[3 1]" || views[2].Value.Percent != 80 || views[12].Kind != "torrent" {
+	if views[0].Kind != "expiry_soon" || fmt.Sprint(views[0].Value.Days) != "[3 1]" || views[2].Value.Percent != 80 || views[13].Kind != "torrent" {
 		t.Errorf("the first kinds: %+v %+v", views[0], views[2])
 	}
 }
@@ -255,3 +255,58 @@ func TestApplyUserNoticeChanges(t *testing.T) { userNoticeApplyProof(t, openUser
 func TestUserJournalPurge(t *testing.T)       { userJournalPurgeProof(t, openUserNotify(t)) }
 func TestUserJournalEdit(t *testing.T)        { userJournalEditProof(t, openUserNotify(t)) }
 func TestUserNoticeHistory(t *testing.T)      { userNoticeHistoryProof(t, openUserNotify(t)) }
+
+func TestKeyDownParameters(t *testing.T) {
+	d, ok := ResolveUserNoticeKind("incident_key_down", nil, nil)
+	if !ok || d.Mode != "auto" || d.Loud || d.Channels != 3 || d.QuietMin != 15 || d.UsualHours != 12 || d.CooldownMin != 360 || !d.RequireCause || d.CauseBeforeMin != 180 || d.CauseAfterMin != 60 || d.QuietMaxHours != 24 {
+		t.Fatalf("defaults: %+v", d)
+	}
+	cases := []struct {
+		name   string
+		lo, hi int
+		patch  func(*int) UserNoticeKindPatch
+	}{
+		{"quiet_min", 5, 240, func(v *int) UserNoticeKindPatch { return UserNoticeKindPatch{QuietMin: v} }},
+		{"usual_hours", 1, 24, func(v *int) UserNoticeKindPatch { return UserNoticeKindPatch{UsualHours: v} }},
+		{"cooldown_min", 0, 1440, func(v *int) UserNoticeKindPatch { return UserNoticeKindPatch{CooldownMin: v} }},
+		{"cause_before_min", 0, 1440, func(v *int) UserNoticeKindPatch { return UserNoticeKindPatch{CauseBeforeMin: v} }},
+		{"cause_after_min", 0, 1440, func(v *int) UserNoticeKindPatch { return UserNoticeKindPatch{CauseAfterMin: v} }},
+		{"quiet_max_hours", 1, 168, func(v *int) UserNoticeKindPatch { return UserNoticeKindPatch{QuietMaxHours: v} }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, v := range []int{tc.lo, tc.hi} {
+				if _, err := PatchUserNoticeKind("incident_key_down", "", tc.patch(&v)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, v := range []int{tc.lo - 1, tc.hi + 1} {
+				_, err := PatchUserNoticeKind("incident_key_down", "", tc.patch(&v))
+				var e UserNoticeValueError
+				if !errors.As(err, &e) || e.Code != tc.name+"_invalid" {
+					t.Fatalf("%d: %v", v, err)
+				}
+			}
+			v := tc.lo
+			_, err := PatchUserNoticeKind("expired", "", tc.patch(&v))
+			var e UserNoticeValueError
+			if !errors.As(err, &e) || e.Code != "param_not_for_kind" {
+				t.Fatal(err)
+			}
+		})
+	}
+	p := UserNoticeKindPatch{QuietMin: ptrTo(20), UsualHours: ptrTo(3), CooldownMin: ptrTo(0), RequireCause: ptrTo(false), CauseBeforeMin: ptrTo(0), CauseAfterMin: ptrTo(0), QuietMaxHours: ptrTo(2), DeviceName: ptrTo(true)}
+	raw, err := PatchUserNoticeKind("incident_key_down", "", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := ResolveUserNoticeKind("incident_key_down", map[string]string{"notice.incident_key_down": raw}, nil)
+	if got.QuietMin != 20 || got.UsualHours != 3 || got.CooldownMin != 0 || got.RequireCause || got.CauseBeforeMin != 0 || got.CauseAfterMin != 0 || got.QuietMaxHours != 2 || !got.DeviceName {
+		t.Fatalf("round trip: %+v", got)
+	}
+	_, err = PatchUserNoticeKind("expired", "", UserNoticeKindPatch{RequireCause: ptrTo(false)})
+	var e UserNoticeValueError
+	if !errors.As(err, &e) || e.Code != "param_not_for_kind" {
+		t.Fatal(err)
+	}
+}

@@ -45,6 +45,7 @@ Every kind has a **mode**: `off` (nothing), `ask` (the panel makes a draft and w
 | `awg_reconfig` | An AmneziaWG key is out of date and has to be downloaded again | `auto`, loud |
 | `tg_key_changed` | The person's Telegram proxy key was changed (or revoked, only if the person has a key again by the time it is sent) | `auto`, silent |
 | `incident_all_down` | All of a person's servers are down, see [Incidents](#incidents) | `ask`, loud |
+| `incident_key_down` | A person's AmneziaWG key device cannot connect because its server is down or blocked, while their other servers work, see [A key's server is down](#a-keys-server-is-down) | `auto`, silent |
 
 Three more kinds are in the settings table (`incident_primary_down`, `torrent`, `device_limit`) with their modes, but nothing sends them yet.
 
@@ -105,6 +106,23 @@ The others, the **informed**, get a short **soft message** instead, always witho
 In mode `ask` it is one card for everybody opened in one pass: **Affected** (the people hit) and **Informed** (the soft ones), the text for the first and the soft text under "To the others". A draft of the informed only cannot be edited.
 
 *Notifications*
+
+## A key's server is down
+
+`incident_key_down` is about one device: a router or another device with an **AmneziaWG key**. A key is a config file tied to one server, so the person's other servers do not help it, and `incident_all_down` does not cover it.
+
+**When it is sent.** For a key device of an active person who can be reached (as for incidents: the kind is not `off` or switched off for them, and the channel is on), all together:
+
+- the key is live, not revoked and not out of date (an out-of-date key is `awg_reconfig`'s job);
+- the device is used regularly: it was online in at least `usual_hours` (12) of the 24 hours before it went quiet;
+- it has been quiet (no handshake) for at least `quiet_min` (15) minutes and at most `quiet_max_hours` (24) hours, and went quiet after the person could first be reached;
+- with `require_cause` on (the default), every server that served the key last has an open [alert](../operations/health.md) "node is unreachable", "no traffic", "blocked in a country" (not only TCP) or "silent port", opened between `cause_after_min` (60) minutes before the device went quiet and `cause_before_min` (180) minutes after. For alerts other than "node is unreachable" the panel must still hear the node. A brief host blip is never a cause;
+- the person still has a server that works, and no incident is open for them (then `incident_all_down` speaks);
+- no notice of this kind went to this device in the last `cooldown_min` (360) minutes.
+
+**The message.** "The device with the AmneziaWG key can’t connect: its server is down right now. The rest of your access works." If the key's profile has another working server, it adds that the person can download a key for it on their page; otherwise, that they should write to whoever connected them. Silent by default. The device's name is added only with `device_name`. Before it goes, the panel checks again that the device is still quiet and the cause is still open.
+
+**When it ends.** When the device handshakes again, a sent message is edited to "The device with the AmneziaWG key reconnected at 14:32", within `quiet_max_hours` of sending.
 
 ## The owner's broadcast
 

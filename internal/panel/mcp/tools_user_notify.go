@@ -30,7 +30,7 @@ func userNotifyTools() []toolDef {
 	return slices.Concat([]toolDef{
 		readTool("user_notify_settings_get", ProfileReadonly,
 			procs(usernotifyv1connect.UserNotifyServiceGetUserNoticeSettingsProcedure, usernotifyv1connect.UserNotifyServiceGetUserNoticeOverridesProcedure),
-			"What the panel tells the people who use it, per kind of notice: 13 kinds in four groups (term_traffic, access_devices, failures, violations), in the order of the settings screen. "+
+			"What the panel tells the people who use it, per kind of notice: 14 kinds in four groups (term_traffic, access_devices, failures, violations), in the order of the settings screen. "+
 				"Per kind: mode (off, ask = a draft the owner approves in the admin bot, auto), loud (false = no sound), channels (telegram, app), days (expiry_soon: days before the end of the term), "+
 				"percent (quota_warn: share of the quota), device_name (device_removed: names the device, not only its type), the same fields as defaults and changed (it differs from the defaults). "+
 				"journal_days is the journal retention; per_day is the daily cap for device_limit and torrent; broadcast_gap_min is the least pause, in minutes, between two broadcasts of the owner. "+
@@ -168,13 +168,20 @@ type noticeKindV struct {
 }
 
 type noticeValuesV struct {
-	PerDay     int32    `json:"per_day,omitempty"`
-	Mode       string   `json:"mode"`
-	Loud       bool     `json:"loud"`
-	Channels   []string `json:"channels"`
-	Days       []int32  `json:"days,omitempty"`
-	Percent    int32    `json:"percent,omitempty"`
-	DeviceName *bool    `json:"device_name,omitempty"` // device_removed only
+	QuietMin       *int32   `json:"quiet_min,omitempty"`
+	UsualHours     *int32   `json:"usual_hours,omitempty"`
+	CooldownMin    *int32   `json:"cooldown_min,omitempty"`
+	CauseBeforeMin *int32   `json:"cause_before_min,omitempty"`
+	CauseAfterMin  *int32   `json:"cause_after_min,omitempty"`
+	QuietMaxHours  *int32   `json:"quiet_max_hours,omitempty"`
+	RequireCause   *bool    `json:"require_cause,omitempty"`
+	PerDay         int32    `json:"per_day,omitempty"`
+	Mode           string   `json:"mode"`
+	Loud           bool     `json:"loud"`
+	Channels       []string `json:"channels"`
+	Days           []int32  `json:"days,omitempty"`
+	Percent        int32    `json:"percent,omitempty"`
+	DeviceName     *bool    `json:"device_name,omitempty"` // device_removed and incident_key_down only
 }
 
 // channelNames is a channels bit mask as words.
@@ -191,8 +198,17 @@ func channelNames(mask int32) []string {
 
 func noticeValuesView(kind string, v *usernotifyv1.UserNoticeValues) noticeValuesV {
 	out := noticeValuesV{Mode: clean(v.GetMode(), 10), Loud: v.GetLoud(), Channels: channelNames(v.GetChannels()), Days: v.GetDays(), Percent: v.GetPercent(), PerDay: v.GetPerDay()}
-	if kind == "device_removed" {
+	if kind == "device_removed" || kind == "incident_key_down" {
 		out.DeviceName = ptr(v.GetDeviceName())
+	}
+	if kind == "incident_key_down" {
+		out.QuietMin = ptr(v.GetQuietMin())
+		out.UsualHours = ptr(v.GetUsualHours())
+		out.CooldownMin = ptr(v.GetCooldownMin())
+		out.CauseBeforeMin = ptr(v.GetCauseBeforeMin())
+		out.CauseAfterMin = ptr(v.GetCauseAfterMin())
+		out.QuietMaxHours = ptr(v.GetQuietMaxHours())
+		out.RequireCause = ptr(v.GetRequireCause())
 	}
 	return out
 }
@@ -247,15 +263,22 @@ func (c *call) noticeOff(user string) ([]string, string, error) {
 // ---- the change
 
 type noticeKindArg struct {
-	PerDay     *int     `json:"per_day,omitempty" jsonschema:"device_limit and torrent only: 1 to 24 notices per day"`
-	Kind       string   `json:"kind" jsonschema:"expiry_soon, expired, quota_warn, quota_over, restored, link_rotated, device_removed, awg_reconfig, tg_key_changed, device_limit, incident_all_down, incident_primary_down or torrent"`
-	Reset      bool     `json:"reset,omitempty" jsonschema:"return the kind to the defaults of the panel; give no other field with it"`
-	Mode       string   `json:"mode,omitempty" jsonschema:"off, ask (a draft the owner approves in the admin bot) or auto"`
-	Loud       *bool    `json:"loud,omitempty" jsonschema:"true sends with a sound, false without"`
-	Channels   []string `json:"channels,omitempty" jsonschema:"telegram, app or both"`
-	Days       []int    `json:"days,omitempty" jsonschema:"expiry_soon only: one to five distinct days before the end of the term, 1 to 365"`
-	Percent    int      `json:"percent,omitempty" jsonschema:"quota_warn only: the share of the quota that has been used, 1 to 99"`
-	DeviceName *bool    `json:"device_name,omitempty" jsonschema:"device_removed only: name the device as well as its type (the name often holds a person's name)"`
+	QuietMin       *int     `json:"quiet_min,omitempty" jsonschema:"incident_key_down only: 5 to 240"`
+	UsualHours     *int     `json:"usual_hours,omitempty" jsonschema:"incident_key_down only: 1 to 24"`
+	CooldownMin    *int     `json:"cooldown_min,omitempty" jsonschema:"incident_key_down only: 0 to 1440"`
+	CauseBeforeMin *int     `json:"cause_before_min,omitempty" jsonschema:"incident_key_down only: 0 to 1440"`
+	CauseAfterMin  *int     `json:"cause_after_min,omitempty" jsonschema:"incident_key_down only: 0 to 1440"`
+	QuietMaxHours  *int     `json:"quiet_max_hours,omitempty" jsonschema:"incident_key_down only: 1 to 168"`
+	RequireCause   *bool    `json:"require_cause,omitempty" jsonschema:"incident_key_down only"`
+	PerDay         *int     `json:"per_day,omitempty" jsonschema:"device_limit and torrent only: 1 to 24 notices per day"`
+	Kind           string   `json:"kind" jsonschema:"expiry_soon, expired, quota_warn, quota_over, restored, link_rotated, device_removed, awg_reconfig, tg_key_changed, device_limit, incident_all_down, incident_key_down, incident_primary_down or torrent"`
+	Reset          bool     `json:"reset,omitempty" jsonschema:"return the kind to the defaults of the panel; give no other field with it"`
+	Mode           string   `json:"mode,omitempty" jsonschema:"off, ask (a draft the owner approves in the admin bot) or auto"`
+	Loud           *bool    `json:"loud,omitempty" jsonschema:"true sends with a sound, false without"`
+	Channels       []string `json:"channels,omitempty" jsonschema:"telegram, app or both"`
+	Days           []int    `json:"days,omitempty" jsonschema:"expiry_soon only: one to five distinct days before the end of the term, 1 to 365"`
+	Percent        int      `json:"percent,omitempty" jsonschema:"quota_warn only: the share of the quota that has been used, 1 to 99"`
+	DeviceName     *bool    `json:"device_name,omitempty" jsonschema:"device_removed or incident_key_down only: name the device as well as its type (the name often holds a person's name)"`
 }
 
 type noticePersonArg struct {
@@ -304,12 +327,18 @@ func noticeChannelMask(words []string) (int, error) {
 
 // noticeValueMessages are the words of a refusal of the store's own rules (store.PatchUserNoticeKind), so the plan says it before the apply does.
 var noticeValueMessages = map[string]string{
-	"mode_invalid":       "mode must be off, ask or auto",
-	"channels_invalid":   "channels must be telegram, app or both",
-	"days_invalid":       "days must be one to five distinct values from 1 to 365",
-	"percent_invalid":    "percent must be from 1 to 99",
-	"param_not_for_kind": "days belong to expiry_soon, percent to quota_warn, device_name to device_removed and per_day to device_limit or torrent only",
-	"per_day_invalid":    "per_day must be from 1 to 24",
+	"mode_invalid":             "mode must be off, ask or auto",
+	"channels_invalid":         "channels must be telegram, app or both",
+	"days_invalid":             "days must be one to five distinct values from 1 to 365",
+	"percent_invalid":          "percent must be from 1 to 99",
+	"param_not_for_kind":       "days belong to expiry_soon, percent to quota_warn, device_name to device_removed or incident_key_down, per_day to device_limit or torrent, and key-down parameters to incident_key_down only",
+	"quiet_min_invalid":        "quiet_min must be from 5 to 240",
+	"usual_hours_invalid":      "usual_hours must be from 1 to 24",
+	"cooldown_min_invalid":     "cooldown_min must be from 0 to 1440",
+	"cause_before_min_invalid": "cause_before_min must be from 0 to 1440",
+	"cause_after_min_invalid":  "cause_after_min must be from 0 to 1440",
+	"quiet_max_hours_invalid":  "quiet_max_hours must be from 1 to 168",
+	"per_day_invalid":          "per_day must be from 1 to 24",
 }
 
 // patch is the change a kind's fields ask for; changes is false when none is set.
@@ -327,8 +356,15 @@ func (k *noticeKindArg) patch() (p store.UserNoticeKindPatch, changes bool, err 
 	if k.Percent != 0 {
 		p.Percent = &k.Percent
 	}
+	p.QuietMin = k.QuietMin
+	p.UsualHours = k.UsualHours
+	p.CooldownMin = k.CooldownMin
+	p.CauseBeforeMin = k.CauseBeforeMin
+	p.CauseAfterMin = k.CauseAfterMin
+	p.QuietMaxHours = k.QuietMaxHours
+	p.RequireCause = k.RequireCause
 	p.Loud, p.Days, p.DeviceName, p.PerDay = k.Loud, k.Days, k.DeviceName, k.PerDay
-	changes = p.Mode != nil || p.Loud != nil || p.Channels != nil || len(p.Days) > 0 || p.Percent != nil || p.DeviceName != nil || p.PerDay != nil
+	changes = p.Mode != nil || p.Loud != nil || p.Channels != nil || len(p.Days) > 0 || p.Percent != nil || p.DeviceName != nil || p.PerDay != nil || p.QuietMin != nil || p.UsualHours != nil || p.CooldownMin != nil || p.CauseBeforeMin != nil || p.CauseAfterMin != nil || p.QuietMaxHours != nil || p.RequireCause != nil
 	if _, err := store.PatchUserNoticeKind(k.Kind, "", p); err != nil {
 		var bad store.UserNoticeValueError
 		if errors.As(err, &bad) {
@@ -359,6 +395,20 @@ func noticeText(field string, v *usernotifyv1.UserNoticeValues) string {
 		return strings.Join(days, ",")
 	case "percent":
 		return strconv.Itoa(int(v.GetPercent())) + "%"
+	case "quiet_min":
+		return strconv.Itoa(int(v.GetQuietMin()))
+	case "usual_hours":
+		return strconv.Itoa(int(v.GetUsualHours()))
+	case "cooldown_min":
+		return strconv.Itoa(int(v.GetCooldownMin()))
+	case "cause_before_min":
+		return strconv.Itoa(int(v.GetCauseBeforeMin()))
+	case "cause_after_min":
+		return strconv.Itoa(int(v.GetCauseAfterMin()))
+	case "quiet_max_hours":
+		return strconv.Itoa(int(v.GetQuietMaxHours()))
+	case "require_cause":
+		return strconv.FormatBool(v.GetRequireCause())
 	case "per_day":
 		return strconv.Itoa(int(v.GetPerDay()))
 	}
@@ -373,7 +423,7 @@ func noticeAfter(cur, def *usernotifyv1.UserNoticeValues, k noticeKindArg) *user
 	if k.Reset {
 		return def
 	}
-	out := &usernotifyv1.UserNoticeValues{Mode: cur.GetMode(), Loud: cur.GetLoud(), Channels: cur.GetChannels(), Days: cur.GetDays(), Percent: cur.GetPercent(), DeviceName: cur.GetDeviceName(), PerDay: cur.GetPerDay()}
+	out := &usernotifyv1.UserNoticeValues{Mode: cur.GetMode(), Loud: cur.GetLoud(), Channels: cur.GetChannels(), Days: cur.GetDays(), Percent: cur.GetPercent(), DeviceName: cur.GetDeviceName(), PerDay: cur.GetPerDay(), QuietMin: cur.GetQuietMin(), UsualHours: cur.GetUsualHours(), CooldownMin: cur.GetCooldownMin(), CauseBeforeMin: cur.GetCauseBeforeMin(), CauseAfterMin: cur.GetCauseAfterMin(), QuietMaxHours: cur.GetQuietMaxHours(), RequireCause: cur.GetRequireCause()}
 	if k.Mode != "" {
 		out.Mode = k.Mode
 	}
@@ -399,16 +449,40 @@ func noticeAfter(cur, def *usernotifyv1.UserNoticeValues, k noticeKindArg) *user
 	if k.DeviceName != nil {
 		out.DeviceName = *k.DeviceName
 	}
+	if k.QuietMin != nil {
+		out.QuietMin = int32(*k.QuietMin)
+	}
+	if k.UsualHours != nil {
+		out.UsualHours = int32(*k.UsualHours)
+	}
+	if k.CooldownMin != nil {
+		out.CooldownMin = int32(*k.CooldownMin)
+	}
+	if k.CauseBeforeMin != nil {
+		out.CauseBeforeMin = int32(*k.CauseBeforeMin)
+	}
+	if k.CauseAfterMin != nil {
+		out.CauseAfterMin = int32(*k.CauseAfterMin)
+	}
+	if k.QuietMaxHours != nil {
+		out.QuietMaxHours = int32(*k.QuietMaxHours)
+	}
+	if k.RequireCause != nil {
+		out.RequireCause = *k.RequireCause
+	}
 	return out
 }
 
-var noticeFields = []string{"mode", "sound", "channels", "days", "percent", "device_name", "per_day"}
+var noticeFields = []string{"mode", "sound", "channels", "days", "percent", "device_name", "per_day", "quiet_min", "usual_hours", "cooldown_min", "cause_before_min", "cause_after_min", "quiet_max_hours", "require_cause"}
 
 // noticeDiff says what differs between two values of a kind: "mode auto -> ask; days 3,1 -> 7,3,1"; "" when nothing does.
 func noticeDiff(kind string, before, after *usernotifyv1.UserNoticeValues) string {
 	var parts []string
 	for _, f := range noticeFields {
-		if f == "days" && kind != "expiry_soon" || f == "percent" && kind != "quota_warn" || f == "device_name" && kind != "device_removed" || f == "per_day" && kind != "device_limit" && kind != "torrent" {
+		if f == "days" && kind != "expiry_soon" || f == "percent" && kind != "quota_warn" || f == "device_name" && kind != "device_removed" && kind != "incident_key_down" || f == "per_day" && kind != "device_limit" && kind != "torrent" {
+			continue
+		}
+		if kind != "incident_key_down" && slices.Contains([]string{"quiet_min", "usual_hours", "cooldown_min", "cause_before_min", "cause_after_min", "quiet_max_hours", "require_cause"}, f) {
 			continue
 		}
 		if a, b := noticeText(f, before), noticeText(f, after); a != b {
@@ -431,8 +505,8 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 		if len(a.Kinds) == 0 && a.Person == nil && a.Drafts == nil && a.Incidents == nil && a.JournalDays == nil && a.BroadcastGapMin == nil {
 			return nil, errors.New("give kinds, person, drafts, incidents, journal_days or broadcast_gap_min")
 		}
-		if len(a.Kinds) > 13 {
-			return nil, errors.New("kinds: at most 13, each once")
+		if len(a.Kinds) > len(store.DefaultUserNoticeKinds()) {
+			return nil, fmt.Errorf("kinds: at most %d, each once", len(store.DefaultUserNoticeKinds()))
 		}
 		cur, err := c.noticeKinds()
 		if err != nil {
@@ -488,6 +562,27 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 					}
 					if before.GetPerDay() == after.GetPerDay() {
 						k.PerDay = nil
+					}
+					if before.GetQuietMin() == after.GetQuietMin() {
+						k.QuietMin = nil
+					}
+					if before.GetUsualHours() == after.GetUsualHours() {
+						k.UsualHours = nil
+					}
+					if before.GetCooldownMin() == after.GetCooldownMin() {
+						k.CooldownMin = nil
+					}
+					if before.GetCauseBeforeMin() == after.GetCauseBeforeMin() {
+						k.CauseBeforeMin = nil
+					}
+					if before.GetCauseAfterMin() == after.GetCauseAfterMin() {
+						k.CauseAfterMin = nil
+					}
+					if before.GetQuietMaxHours() == after.GetQuietMaxHours() {
+						k.QuietMaxHours = nil
+					}
+					if before.GetRequireCause() == after.GetRequireCause() {
+						k.RequireCause = nil
 					}
 					if before.GetDeviceName() == after.GetDeviceName() {
 						k.DeviceName = nil
@@ -640,10 +735,42 @@ var userNotifySet = changeSpec[userNotifySetArgs]{
 			if k.PerDay != nil {
 				patch.PerDay = int32(*k.PerDay)
 			}
+			if k.QuietMin != nil {
+				patch.QuietMin = int32(*k.QuietMin)
+			}
+			if k.UsualHours != nil {
+				patch.UsualHours = int32(*k.UsualHours)
+			}
+			if k.CooldownMin != nil {
+				patch.CooldownMin = int32(*k.CooldownMin)
+			}
+			if k.CauseBeforeMin != nil {
+				patch.CauseBeforeMin = int32(*k.CauseBeforeMin)
+			}
+			if k.CauseAfterMin != nil {
+				patch.CauseAfterMin = int32(*k.CauseAfterMin)
+			}
+			if k.QuietMaxHours != nil {
+				patch.QuietMaxHours = int32(*k.QuietMaxHours)
+			}
+			patch.RequireCause = k.RequireCause
 			for _, d := range k.Days {
 				patch.Days = append(patch.Days, int32(d))
 			}
-			req.Kinds = append(req.Kinds, &usernotifyv1.UserNoticeChange{Patch: patch, ToDefault: k.Reset, StoredJson: k.Was})
+			change := &usernotifyv1.UserNoticeChange{Patch: patch, ToDefault: k.Reset, StoredJson: k.Was}
+			if k.CooldownMin != nil {
+				v := int32(*k.CooldownMin)
+				change.CooldownMin = &v
+			}
+			if k.CauseBeforeMin != nil {
+				v := int32(*k.CauseBeforeMin)
+				change.CauseBeforeMin = &v
+			}
+			if k.CauseAfterMin != nil {
+				v := int32(*k.CauseAfterMin)
+				change.CauseAfterMin = &v
+			}
+			req.Kinds = append(req.Kinds, change)
 		}
 		if p := a.Person; p != nil {
 			req.Person = &usernotifyv1.UserNoticePersonChange{UserId: p.UserID, Off: p.Off, StoredJson: p.Was}

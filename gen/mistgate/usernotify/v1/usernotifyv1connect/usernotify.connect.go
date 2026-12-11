@@ -130,9 +130,9 @@ type UserNotifyServiceClient interface {
 	TestUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// The chat limit: of everybody (user_id empty) or of one person, 1 to 10; 0 returns to the default. Owner only.
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
-	// The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
+	// The 14 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
 	GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error)
-	// The texts a person gets, one row per kind (13 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
+	// The texts a person gets, one row per kind (14 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
 	ListUserNoticeSamples(context.Context, *connect.Request[v1.UserNoticeSamplesRequest]) (*connect.Response[v1.UserNoticeSamples], error)
 	// Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
 	SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error)
@@ -486,9 +486,9 @@ type UserNotifyServiceHandler interface {
 	TestUserTelegramChat(context.Context, *connect.Request[v1.ChatRef]) (*connect.Response[v1.Empty], error)
 	// The chat limit: of everybody (user_id empty) or of one person, 1 to 10; 0 returns to the default. Owner only.
 	SetUserTelegramChatLimit(context.Context, *connect.Request[v1.SetChatLimitRequest]) (*connect.Response[v1.Empty], error)
-	// The 13 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
+	// The 14 kinds of the table of the settings in the order of the screen, each with its value, the default and whether it differs.
 	GetUserNoticeSettings(context.Context, *connect.Request[v1.Empty]) (*connect.Response[v1.UserNoticeSettings], error)
-	// The texts a person gets, one row per kind (13 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
+	// The texts a person gets, one row per kind (14 kinds and the variants of the incident and device texts), rendered with sample values. lang "" = every language of the panel.
 	ListUserNoticeSamples(context.Context, *connect.Request[v1.UserNoticeSamplesRequest]) (*connect.Response[v1.UserNoticeSamples], error)
 	// Changes some fields of one kind (a field that is not set stays as it is) and answers with the kind as it is now. Owner only.
 	SetUserNoticeKind(context.Context, *connect.Request[v1.SetUserNoticeKindRequest]) (*connect.Response[v1.UserNoticeKind], error)

@@ -263,7 +263,7 @@ func (p *userPass) sendChat(c store.UserTelegramChat, rows []*userRow) {
 		switch {
 		case r.n.Kind == userKindBroadcast:
 			p.sendChatLines(c, []*userRow{r})
-		case r.n.Kind != userKindIncident:
+		case r.n.Kind != userKindIncident && r.n.Kind != userKindKeyDown:
 			rest = append(rest, r)
 		case parseUserParams(r.n.ParamsJSON)["edit"] != nil:
 			p.editIncident(c, r)
@@ -385,7 +385,7 @@ func (p *userPass) editIncident(c store.UserTelegramChat, r *userRow) {
 		p.halted()
 		return
 	}
-	_, err = s.uapi.card(p.ctx, p.tok, chat, int64(id), escapeUserText(incidentText(userLang(c.Lang, p.panelLang()), params)), nil)
+	_, err = s.uapi.card(p.ctx, p.tok, chat, int64(id), escapeUserText(r.kind.text(userLang(c.Lang, p.panelLang()), params)), nil)
 	var ae *apiError
 	switch {
 	case err == nil:

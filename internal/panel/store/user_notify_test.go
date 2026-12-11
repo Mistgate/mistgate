@@ -813,7 +813,7 @@ func TestUserNotifySettings(t *testing.T) {
 		t.Fatalf("overrides of the other person: %v %v", got, err)
 	}
 	// the defaults live in the code
-	if kinds := DefaultUserNoticeKinds(); len(kinds) != 13 || kinds["incident_all_down"].Mode != "ask" || kinds["expired"].Mode != "auto" || !kinds["expired"].Loud {
+	if kinds := DefaultUserNoticeKinds(); len(kinds) != 14 || kinds["incident_all_down"].Mode != "ask" || kinds["expired"].Mode != "auto" || !kinds["expired"].Loud {
 		t.Fatalf("default kinds: %+v", kinds)
 	}
 }

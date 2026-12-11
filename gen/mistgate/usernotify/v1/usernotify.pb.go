@@ -782,9 +782,16 @@ type UserNoticeValues struct {
 	// device_removed: the notice names the device as well as its type.
 	DeviceName bool `protobuf:"varint,6,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// device_limit and torrent: at most this many notices to a person a day (1 to 24); 0 for the other kinds.
-	PerDay        int32 `protobuf:"varint,7,opt,name=per_day,json=perDay,proto3" json:"per_day,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PerDay         int32 `protobuf:"varint,7,opt,name=per_day,json=perDay,proto3" json:"per_day,omitempty"`
+	QuietMin       int32 `protobuf:"varint,8,opt,name=quiet_min,json=quietMin,proto3" json:"quiet_min,omitempty"`
+	UsualHours     int32 `protobuf:"varint,9,opt,name=usual_hours,json=usualHours,proto3" json:"usual_hours,omitempty"`
+	CooldownMin    int32 `protobuf:"varint,10,opt,name=cooldown_min,json=cooldownMin,proto3" json:"cooldown_min,omitempty"`
+	CauseBeforeMin int32 `protobuf:"varint,11,opt,name=cause_before_min,json=causeBeforeMin,proto3" json:"cause_before_min,omitempty"`
+	CauseAfterMin  int32 `protobuf:"varint,12,opt,name=cause_after_min,json=causeAfterMin,proto3" json:"cause_after_min,omitempty"`
+	QuietMaxHours  int32 `protobuf:"varint,13,opt,name=quiet_max_hours,json=quietMaxHours,proto3" json:"quiet_max_hours,omitempty"`
+	RequireCause   bool  `protobuf:"varint,14,opt,name=require_cause,json=requireCause,proto3" json:"require_cause,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UserNoticeValues) Reset() {
@@ -866,10 +873,59 @@ func (x *UserNoticeValues) GetPerDay() int32 {
 	return 0
 }
 
+func (x *UserNoticeValues) GetQuietMin() int32 {
+	if x != nil {
+		return x.QuietMin
+	}
+	return 0
+}
+
+func (x *UserNoticeValues) GetUsualHours() int32 {
+	if x != nil {
+		return x.UsualHours
+	}
+	return 0
+}
+
+func (x *UserNoticeValues) GetCooldownMin() int32 {
+	if x != nil {
+		return x.CooldownMin
+	}
+	return 0
+}
+
+func (x *UserNoticeValues) GetCauseBeforeMin() int32 {
+	if x != nil {
+		return x.CauseBeforeMin
+	}
+	return 0
+}
+
+func (x *UserNoticeValues) GetCauseAfterMin() int32 {
+	if x != nil {
+		return x.CauseAfterMin
+	}
+	return 0
+}
+
+func (x *UserNoticeValues) GetQuietMaxHours() int32 {
+	if x != nil {
+		return x.QuietMaxHours
+	}
+	return 0
+}
+
+func (x *UserNoticeValues) GetRequireCause() bool {
+	if x != nil {
+		return x.RequireCause
+	}
+	return false
+}
+
 type UserNoticeKind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// expiry_soon, expired, quota_warn, quota_over, restored, link_rotated, device_removed, awg_reconfig, tg_key_changed,
-	// device_limit, incident_all_down, incident_primary_down or torrent.
+	// device_limit, incident_all_down, incident_key_down, incident_primary_down or torrent.
 	Kind string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	// term_traffic, access_devices, failures or violations.
 	Group   string            `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"`
@@ -1446,9 +1502,16 @@ type SetUserNoticeKindRequest struct {
 	// device_removed only.
 	DeviceName *bool `protobuf:"varint,7,opt,name=device_name,json=deviceName,proto3,oneof" json:"device_name,omitempty"`
 	// device_limit and torrent only: 1 to 24; 0 = do not change.
-	PerDay        int32 `protobuf:"varint,8,opt,name=per_day,json=perDay,proto3" json:"per_day,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PerDay         int32 `protobuf:"varint,8,opt,name=per_day,json=perDay,proto3" json:"per_day,omitempty"`
+	QuietMin       int32 `protobuf:"varint,9,opt,name=quiet_min,json=quietMin,proto3" json:"quiet_min,omitempty"`
+	UsualHours     int32 `protobuf:"varint,10,opt,name=usual_hours,json=usualHours,proto3" json:"usual_hours,omitempty"`
+	CooldownMin    int32 `protobuf:"varint,11,opt,name=cooldown_min,json=cooldownMin,proto3" json:"cooldown_min,omitempty"`
+	CauseBeforeMin int32 `protobuf:"varint,12,opt,name=cause_before_min,json=causeBeforeMin,proto3" json:"cause_before_min,omitempty"`
+	CauseAfterMin  int32 `protobuf:"varint,13,opt,name=cause_after_min,json=causeAfterMin,proto3" json:"cause_after_min,omitempty"`
+	QuietMaxHours  int32 `protobuf:"varint,14,opt,name=quiet_max_hours,json=quietMaxHours,proto3" json:"quiet_max_hours,omitempty"`
+	RequireCause   *bool `protobuf:"varint,15,opt,name=require_cause,json=requireCause,proto3,oneof" json:"require_cause,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SetUserNoticeKindRequest) Reset() {
@@ -1535,6 +1598,55 @@ func (x *SetUserNoticeKindRequest) GetPerDay() int32 {
 		return x.PerDay
 	}
 	return 0
+}
+
+func (x *SetUserNoticeKindRequest) GetQuietMin() int32 {
+	if x != nil {
+		return x.QuietMin
+	}
+	return 0
+}
+
+func (x *SetUserNoticeKindRequest) GetUsualHours() int32 {
+	if x != nil {
+		return x.UsualHours
+	}
+	return 0
+}
+
+func (x *SetUserNoticeKindRequest) GetCooldownMin() int32 {
+	if x != nil {
+		return x.CooldownMin
+	}
+	return 0
+}
+
+func (x *SetUserNoticeKindRequest) GetCauseBeforeMin() int32 {
+	if x != nil {
+		return x.CauseBeforeMin
+	}
+	return 0
+}
+
+func (x *SetUserNoticeKindRequest) GetCauseAfterMin() int32 {
+	if x != nil {
+		return x.CauseAfterMin
+	}
+	return 0
+}
+
+func (x *SetUserNoticeKindRequest) GetQuietMaxHours() int32 {
+	if x != nil {
+		return x.QuietMaxHours
+	}
+	return 0
+}
+
+func (x *SetUserNoticeKindRequest) GetRequireCause() bool {
+	if x != nil && x.RequireCause != nil {
+		return *x.RequireCause
+	}
+	return false
 }
 
 // The kinds switched off for one person alone, in the order of the table.
@@ -2132,9 +2244,13 @@ type UserNoticeChange struct {
 	Patch     *SetUserNoticeKindRequest `protobuf:"bytes,1,opt,name=patch,proto3" json:"patch,omitempty"`
 	ToDefault bool                      `protobuf:"varint,2,opt,name=to_default,json=toDefault,proto3" json:"to_default,omitempty"`
 	// stored_json of the kind when the change was planned.
-	StoredJson    string `protobuf:"bytes,3,opt,name=stored_json,json=storedJson,proto3" json:"stored_json,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	StoredJson string `protobuf:"bytes,3,opt,name=stored_json,json=storedJson,proto3" json:"stored_json,omitempty"`
+	// Presence preserves zero-valued changes in approved plans.
+	CooldownMin    *int32 `protobuf:"varint,4,opt,name=cooldown_min,json=cooldownMin,proto3,oneof" json:"cooldown_min,omitempty"`
+	CauseBeforeMin *int32 `protobuf:"varint,5,opt,name=cause_before_min,json=causeBeforeMin,proto3,oneof" json:"cause_before_min,omitempty"`
+	CauseAfterMin  *int32 `protobuf:"varint,6,opt,name=cause_after_min,json=causeAfterMin,proto3,oneof" json:"cause_after_min,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UserNoticeChange) Reset() {
@@ -2186,6 +2302,27 @@ func (x *UserNoticeChange) GetStoredJson() string {
 		return x.StoredJson
 	}
 	return ""
+}
+
+func (x *UserNoticeChange) GetCooldownMin() int32 {
+	if x != nil && x.CooldownMin != nil {
+		return *x.CooldownMin
+	}
+	return 0
+}
+
+func (x *UserNoticeChange) GetCauseBeforeMin() int32 {
+	if x != nil && x.CauseBeforeMin != nil {
+		return *x.CauseBeforeMin
+	}
+	return 0
+}
+
+func (x *UserNoticeChange) GetCauseAfterMin() int32 {
+	if x != nil && x.CauseAfterMin != nil {
+		return *x.CauseAfterMin
+	}
+	return 0
 }
 
 type UserNoticePersonChange struct {
@@ -3074,7 +3211,7 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x05muted\x18\x03 \x01(\bR\x05muted\"D\n" +
 	"\x13SetChatLimitRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
-	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\xbe\x01\n" +
+	"\x05limit\x18\x02 \x01(\x05R\x05limit\"\xbe\x03\n" +
 	"\x10UserNoticeValues\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x12\n" +
 	"\x04loud\x18\x02 \x01(\bR\x04loud\x12\x1a\n" +
@@ -3083,7 +3220,16 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\apercent\x18\x05 \x01(\x05R\apercent\x12\x1f\n" +
 	"\vdevice_name\x18\x06 \x01(\bR\n" +
 	"deviceName\x12\x17\n" +
-	"\aper_day\x18\a \x01(\x05R\x06perDay\"\xf9\x01\n" +
+	"\aper_day\x18\a \x01(\x05R\x06perDay\x12\x1b\n" +
+	"\tquiet_min\x18\b \x01(\x05R\bquietMin\x12\x1f\n" +
+	"\vusual_hours\x18\t \x01(\x05R\n" +
+	"usualHours\x12!\n" +
+	"\fcooldown_min\x18\n" +
+	" \x01(\x05R\vcooldownMin\x12(\n" +
+	"\x10cause_before_min\x18\v \x01(\x05R\x0ecauseBeforeMin\x12&\n" +
+	"\x0fcause_after_min\x18\f \x01(\x05R\rcauseAfterMin\x12&\n" +
+	"\x0fquiet_max_hours\x18\r \x01(\x05R\rquietMaxHours\x12#\n" +
+	"\rrequire_cause\x18\x0e \x01(\bR\frequireCause\"\xf9\x01\n" +
 	"\x0eUserNoticeKind\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x14\n" +
 	"\x05group\x18\x02 \x01(\tR\x05group\x12>\n" +
@@ -3126,7 +3272,7 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x11UserNoticeSamples\x12B\n" +
 	"\asamples\x18\x01 \x03(\v2(.mistgate.usernotify.v1.UserNoticeSampleR\asamples\"'\n" +
 	"\x11UserNoticeKindRef\x12\x12\n" +
-	"\x04kind\x18\x01 \x01(\tR\x04kind\"\xfd\x01\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\"\x94\x04\n" +
 	"\x18SetUserNoticeKindRequest\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04mode\x18\x02 \x01(\tR\x04mode\x12\x17\n" +
@@ -3136,9 +3282,19 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\apercent\x18\x06 \x01(\x05R\apercent\x12$\n" +
 	"\vdevice_name\x18\a \x01(\bH\x01R\n" +
 	"deviceName\x88\x01\x01\x12\x17\n" +
-	"\aper_day\x18\b \x01(\x05R\x06perDayB\a\n" +
+	"\aper_day\x18\b \x01(\x05R\x06perDay\x12\x1b\n" +
+	"\tquiet_min\x18\t \x01(\x05R\bquietMin\x12\x1f\n" +
+	"\vusual_hours\x18\n" +
+	" \x01(\x05R\n" +
+	"usualHours\x12!\n" +
+	"\fcooldown_min\x18\v \x01(\x05R\vcooldownMin\x12(\n" +
+	"\x10cause_before_min\x18\f \x01(\x05R\x0ecauseBeforeMin\x12&\n" +
+	"\x0fcause_after_min\x18\r \x01(\x05R\rcauseAfterMin\x12&\n" +
+	"\x0fquiet_max_hours\x18\x0e \x01(\x05R\rquietMaxHours\x12(\n" +
+	"\rrequire_cause\x18\x0f \x01(\bH\x02R\frequireCause\x88\x01\x01B\a\n" +
 	"\x05_loudB\x0e\n" +
-	"\f_device_name\"H\n" +
+	"\f_device_nameB\x10\n" +
+	"\x0e_require_cause\"H\n" +
 	"\x13UserNoticeOverrides\x12\x10\n" +
 	"\x03off\x18\x01 \x03(\tR\x03off\x12\x1f\n" +
 	"\vstored_json\x18\x02 \x01(\tR\n" +
@@ -3185,13 +3341,19 @@ const file_mistgate_usernotify_v1_usernotify_proto_rawDesc = "" +
 	"\x05items\x18\x01 \x03(\v2-.mistgate.usernotify.v1.UserNoticeHistoryItemR\x05items\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
 	"nextCursor\x12#\n" +
-	"\rnot_delivered\x18\x03 \x01(\x05R\fnotDelivered\"\x9a\x01\n" +
+	"\rnot_delivered\x18\x03 \x01(\x05R\fnotDelivered\"\xd8\x02\n" +
 	"\x10UserNoticeChange\x12F\n" +
 	"\x05patch\x18\x01 \x01(\v20.mistgate.usernotify.v1.SetUserNoticeKindRequestR\x05patch\x12\x1d\n" +
 	"\n" +
 	"to_default\x18\x02 \x01(\bR\ttoDefault\x12\x1f\n" +
 	"\vstored_json\x18\x03 \x01(\tR\n" +
-	"storedJson\"d\n" +
+	"storedJson\x12&\n" +
+	"\fcooldown_min\x18\x04 \x01(\x05H\x00R\vcooldownMin\x88\x01\x01\x12-\n" +
+	"\x10cause_before_min\x18\x05 \x01(\x05H\x01R\x0ecauseBeforeMin\x88\x01\x01\x12+\n" +
+	"\x0fcause_after_min\x18\x06 \x01(\x05H\x02R\rcauseAfterMin\x88\x01\x01B\x0f\n" +
+	"\r_cooldown_minB\x13\n" +
+	"\x11_cause_before_minB\x12\n" +
+	"\x10_cause_after_min\"d\n" +
 	"\x16UserNoticePersonChange\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x10\n" +
 	"\x03off\x18\x02 \x03(\tR\x03off\x12\x1f\n" +
@@ -3431,6 +3593,7 @@ func file_mistgate_usernotify_v1_usernotify_proto_init() {
 		return
 	}
 	file_mistgate_usernotify_v1_usernotify_proto_msgTypes[22].OneofWrappers = []any{}
+	file_mistgate_usernotify_v1_usernotify_proto_msgTypes[31].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

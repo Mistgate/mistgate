@@ -186,7 +186,7 @@ describe("the person's tab Notifications", () => {
     host?.remove();
     await draw("u3.add");
     expect(text()).toContain("Turn off for alice");
-    expect(document.body.querySelectorAll(".nt-kl > div")).toHaveLength(12); // the torrents are off already
+    expect(document.body.querySelectorAll(".nt-kl > div")).toHaveLength(13); // the torrents are off already
   });
 
   it.each(langs)("%s: every string is there", async (lang) => {

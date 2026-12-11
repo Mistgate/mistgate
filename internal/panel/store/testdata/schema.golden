@@ -699,7 +699,7 @@
     "type": "index",
     "name": "user_notice_app_render",
     "tbl_name": "user_notice",
-    "sql": "CREATE INDEX user_notice_app_render ON user_notice (created_at) WHERE app_text IS NULL AND (channels \u0026 2) \u003c\u003e 0 AND kind IN ('broadcast', 'incident_all_down', 'incident_primary_down', 'torrent')"
+    "sql": "CREATE INDEX user_notice_app_render ON user_notice (created_at) WHERE app_text IS NULL AND (channels \u0026 2) \u003c\u003e 0 AND kind IN ('broadcast', 'incident_all_down', 'incident_key_down', 'incident_primary_down', 'torrent')"
   },
   {
     "type": "index",

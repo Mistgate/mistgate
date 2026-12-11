@@ -673,7 +673,7 @@ func TestMCPEndToEnd(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
-	if out := ok(ro, "user_notify_settings_get", map[string]any{"user_id": ids[0]}); strings.Count(out, `"changed":false`) != 13 || !strings.Contains(out, `"off_for_person":[]`) {
+	if out := ok(ro, "user_notify_settings_get", map[string]any{"user_id": ids[0]}); strings.Count(out, `"changed":false`) != 14 || !strings.Contains(out, `"off_for_person":[]`) {
 		t.Errorf("user_notify_settings_get on a fresh panel: %s", out)
 	}
 	for _, secret := range []string{opSecret, adSecret} {

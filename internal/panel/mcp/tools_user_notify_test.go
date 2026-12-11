@@ -39,7 +39,7 @@ type fakeUserNotify struct {
 }
 
 func noticeProto(v store.UserNoticeKindSettings) *usernotifyv1.UserNoticeValues {
-	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName, PerDay: int32(v.PerDay)}
+	out := &usernotifyv1.UserNoticeValues{Mode: v.Mode, Loud: v.Loud, Channels: int32(v.Channels), Percent: int32(v.Percent), DeviceName: v.DeviceName, PerDay: int32(v.PerDay), QuietMin: int32(v.QuietMin), UsualHours: int32(v.UsualHours), CooldownMin: int32(v.CooldownMin), CauseBeforeMin: int32(v.CauseBeforeMin), CauseAfterMin: int32(v.CauseAfterMin), QuietMaxHours: int32(v.QuietMaxHours), RequireCause: v.RequireCause}
 	for _, d := range v.Days {
 		out.Days = append(out.Days, int32(d))
 	}
@@ -100,7 +100,44 @@ func (f *fakeUserNotify) ApplyUserNoticeChanges(_ context.Context, r *connect.Re
 		val := ""
 		if !c.GetToDefault() {
 			m := c.GetPatch()
-			p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName}
+			p := store.UserNoticeKindPatch{Loud: m.Loud, DeviceName: m.DeviceName, RequireCause: m.RequireCause}
+			if m.QuietMin != 0 {
+				v := int(m.QuietMin)
+				p.QuietMin = &v
+			}
+			if m.UsualHours != 0 {
+				v := int(m.UsualHours)
+				p.UsualHours = &v
+			}
+			if m.CooldownMin != 0 {
+				v := int(m.CooldownMin)
+				p.CooldownMin = &v
+			}
+			if m.CauseBeforeMin != 0 {
+				v := int(m.CauseBeforeMin)
+				p.CauseBeforeMin = &v
+			}
+			if m.CauseAfterMin != 0 {
+				v := int(m.CauseAfterMin)
+				p.CauseAfterMin = &v
+			}
+			if m.QuietMaxHours != 0 {
+				v := int(m.QuietMaxHours)
+				p.QuietMaxHours = &v
+			}
+			if c.CooldownMin != nil {
+				v := int(*c.CooldownMin)
+				p.CooldownMin = &v
+			}
+			if c.CauseBeforeMin != nil {
+				v := int(*c.CauseBeforeMin)
+				p.CauseBeforeMin = &v
+			}
+			if c.CauseAfterMin != nil {
+				v := int(*c.CauseAfterMin)
+				p.CauseAfterMin = &v
+			}
+
 			if m.GetMode() != "" {
 				p.Mode = &m.Mode
 			}
@@ -262,14 +299,14 @@ func TestUserNotifyReads(t *testing.T) {
 
 	out := mustOK(t, s, "user_notify_settings_get", map[string]any{})
 	got := decode[UserNotifySettingsV](t, out)
-	if len(got.Kinds) != 13 || got.Person != nil || got.Kinds[0].Kind != "expiry_soon" || got.Kinds[0].Group != "term_traffic" || got.Kinds[0].Changed {
+	if len(got.Kinds) != 14 || got.Person != nil || got.Kinds[0].Kind != "expiry_soon" || got.Kinds[0].Group != "term_traffic" || got.Kinds[0].Changed {
 		t.Fatalf("settings: %s", out)
 	}
 	if k := got.Kinds[0]; k.Value.Mode != "auto" || fmt.Sprint(k.Value.Days) != "[3 1]" || fmt.Sprint(k.Value.Channels) != "[telegram app]" || k.Value.DeviceName != nil {
 		t.Errorf("expiry_soon: %+v", k)
 	}
 	for _, k := range got.Kinds {
-		if (k.Kind == "device_removed") != (k.Value.DeviceName != nil) {
+		if (k.Kind == "device_removed" || k.Kind == "incident_key_down") != (k.Value.DeviceName != nil) {
 			t.Errorf("device_name on %s", k.Kind)
 		}
 	}
@@ -796,4 +833,23 @@ func manyIDs(n int) []string {
 		out[i] = fmt.Sprintf("usr_%d", i)
 	}
 	return out
+}
+
+func TestKeyDownPlanAndApply(t *testing.T) {
+	e := newTestEnv(t)
+	_, token := e.token(ProfileOperator)
+	session := e.session(token)
+	plan := planOf(t, session, "user_notify_settings_set", map[string]any{"kinds": []map[string]any{{"kind": "incident_key_down", "quiet_min": 30, "usual_hours": 4, "cooldown_min": 0, "require_cause": false, "cause_before_min": 0, "cause_after_min": 0, "quiet_max_hours": 48, "device_name": true}}})
+	card := fmt.Sprint(plan.Facts)
+	for _, want := range []string{"quiet_min 15 -> 30", "usual_hours 12 -> 4", "cooldown_min 360 -> 0", "require_cause true -> false", "cause_before_min 180 -> 0", "cause_after_min 60 -> 0", "quiet_max_hours 24 -> 48"} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("missing %s: %s", want, card)
+		}
+	}
+	approvePlan(t, e, plan)
+	applyOf(t, session, "user_notify_settings_set", plan.ConfirmToken)
+	v := e.w.notify.kindView("incident_key_down").GetValue()
+	if v.GetQuietMin() != 30 || v.GetUsualHours() != 4 || v.GetCooldownMin() != 0 || v.GetRequireCause() || v.GetCauseBeforeMin() != 0 || v.GetCauseAfterMin() != 0 || v.GetQuietMaxHours() != 48 || !v.GetDeviceName() {
+		t.Fatalf("applied: %+v", v)
+	}
 }
