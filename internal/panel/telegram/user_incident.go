@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -23,8 +24,12 @@ func userIncidentKinds() map[string]userKind {
 	}
 }
 
-// ponytail: always fresh until the producer (step 2b) adds KeyDownStill
-func freshKeyDown(context.Context, *Service, store.UserNotice) (bool, error) { return true, nil }
+func freshKeyDown(ctx context.Context, s *Service, n store.UserNotice) (bool, error) {
+	if strings.HasSuffix(n.Dedupe, ":resolved") {
+		return true, nil
+	}
+	return s.st.KeyDownStill(ctx, n)
+}
 
 // freshIncident: the alert goes only while its incident is open ("we are fixing it" after the fix is a lie; ask mode can approve it
 // late). The edit is what says it is over, so it is always fresh.
@@ -110,8 +115,8 @@ func (s *Service) ProduceUserIncidents(ctx context.Context) error {
 // produceUserIncidents is one pass; more says a page came back full.
 func (s *Service) produceUserIncidents(ctx context.Context) (more bool, err error) {
 	now := s.now()
-	work, err := s.st.UserIncidentWork(ctx, now)
-	if err != nil || !work {
+	work, keyWork, err := s.st.UserNoticeWork(ctx, now)
+	if err != nil || !work && !keyWork {
 		return false, err
 	}
 	global, err := s.st.UserNotifySettings(ctx)
@@ -119,12 +124,25 @@ func (s *Service) produceUserIncidents(ctx context.Context) (more bool, err erro
 		return false, err
 	}
 	kind, _ := store.ResolveUserNoticeKind(userKindIncident, global, nil)
-	opened, resolved, edits, err := s.st.ProduceUserIncidents(ctx, now, userStatusPage, kind, store.ResolveUserIncidentSettings(global))
-	if err != nil {
-		return false, err
+	if work {
+		opened, resolved, edits, e := s.st.ProduceUserIncidents(ctx, now, userStatusPage, kind, store.ResolveUserIncidentSettings(global))
+		if e != nil {
+			return false, e
+		}
+		if opened+resolved+edits > 0 {
+			s.log.Info("telegram: people's incidents processed", "code", "user_telegram_incidents_processed", "opened", opened, "resolved", resolved, "edits", edits)
+		}
+		more = opened >= userStatusPage || resolved >= userStatusPage || edits >= userStatusPage
 	}
-	if opened+resolved+edits > 0 {
-		s.log.Info("telegram: people's incidents processed", "code", "user_telegram_incidents_processed", "opened", opened, "resolved", resolved, "edits", edits)
+	keyKind, _ := store.ResolveUserNoticeKind(userKindKeyDown, global, nil)
+	if keyWork && keyKind.Mode != "off" {
+		opened, resolved, e := s.st.ProduceUserKeyDown(ctx, now, keyKind)
+		if e != nil {
+			return more, e
+		}
+		if opened+resolved > 0 {
+			s.log.Info("telegram: people's key incidents processed", "code", "user_telegram_key_incidents_processed", "opened", opened, "resolved", resolved)
+		}
 	}
-	return opened >= userStatusPage || resolved >= userStatusPage || edits >= userStatusPage, nil
+	return more, nil
 }

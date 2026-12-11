@@ -152,9 +152,12 @@ func ValidUserIncidentSettings(v UserIncidentSettings) error {
 // an incident that is open or closed within the hour has to be closed or edited, chats or not.
 func (s *Store) UserIncidentWork(ctx context.Context, now time.Time) (bool, error) {
 	var work bool
-	err := s.R.QueryRowContext(ctx, intArgs(`SELECT (EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN `+incidentDownKinds+` AND resolved_at = 0) AND (EXISTS(SELECT 1 FROM user_telegram_chat) OR EXISTS(SELECT 1 FROM device INDEXED BY device_app_notify WHERE key_hash IS NOT NULL AND revoked_at IS NULL AND app_notify = 'on'))) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at > 0 AND resolved_at > ?1)`, "?1"), unix(now.Add(-userIncidentEditWindow))).Scan(&work)
+	err := s.R.QueryRowContext(ctx, intArgs(`SELECT `+userIncidentWorkSQL, "?1"), unix(now.Add(-userIncidentEditWindow))).Scan(&work)
 	return work, err
 }
+
+// userIncidentWorkSQL is the condition of UserIncidentWork; ?1 is the start of the edit window.
+const userIncidentWorkSQL = `(EXISTS(SELECT 1 FROM health_alert WHERE node_id <> '' AND kind IN ` + incidentDownKinds + ` AND resolved_at = 0) AND (EXISTS(SELECT 1 FROM user_telegram_chat) OR EXISTS(SELECT 1 FROM device INDEXED BY device_app_notify WHERE key_hash IS NOT NULL AND revoked_at IS NULL AND app_notify = 'on'))) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at = 0) OR EXISTS(SELECT 1 FROM user_incident WHERE resolved_at > 0 AND resolved_at > ?1)`
 
 // incidentActiveNode is the nodes of the incident i that are still in the fleet; incidentDownKinds the alerts that mean a node is down.
 const (

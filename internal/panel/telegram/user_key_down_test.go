@@ -14,6 +14,12 @@ func TestKeyDownDeliveryAppAndHistory(t *testing.T) {
 	e, ctx := historyEnv(t, nil)
 	e.svc.kinds = defaultUserKinds()
 	now := e.clk.now()
+	if _, err := e.st.W.ExecContext(ctx, `UPDATE device SET last_seen_at=123 WHERE id='dev_usr_a'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.W.ExecContext(ctx, `INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES ('key_alert_cause','node_down',3,'nod_ia','t',123,123,123,123)`); err != nil {
+		t.Fatal(err)
+	}
 	params := `{"device":"dev_usr_a","since":123,"nodes":["nod_ia","nod_gone"],"alt":true,"name":""}`
 	add := func(id, dedupe, data string, channels int) {
 		t.Helper()
