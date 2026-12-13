@@ -130,6 +130,61 @@ func TestUnlinkedAuthor(t *testing.T) {
 	}
 }
 
+func TestOutsideEmails(t *testing.T) {
+	bot := user{Login: "Sync-Bot", ID: 50, Type: "Bot"}
+	other := user{Login: "other", ID: 51, Type: "User"}
+	for _, tc := range []struct {
+		name, emails, emailBot, email string
+		opener                        user
+		author, committer             *user
+		ok                            bool
+		want                          string
+	}{
+		{"listed", " Signed@Example.com ", "sync-bot", "signed@example.com", bot, nil, &user{}, true, ""},
+		{"unlisted", "else@example.com", "sync-bot", "signed@example.com", bot, nil, nil, false, "not linked"},
+		{"other opener", "signed@example.com", "sync-bot", "signed@example.com", other, nil, nil, false, "not linked"},
+		{"linked author", "signed@example.com", "sync-bot", "signed@example.com", bot, alice, nil, false, "`alice`"},
+		{"disabled", "signed@example.com", "", "signed@example.com", bot, nil, nil, false, "not linked"},
+		{"missing email", "signed@example.com", "sync-bot", "", bot, nil, nil, false, "not linked"},
+		{"web author", "signed@example.com", "sync-bot", "signed@example.com", bot, &user{Login: "web-flow", ID: webFlowID}, nil, false, "not linked"},
+		{"linked committer", "signed@example.com", "sync-bot", "signed@example.com", bot, nil, alice, false, "`alice`"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := cmt(1, tc.author, tc.committer)
+			c.Commit.Author.Email, c.Commit.Committer.Email = tc.email, tc.email
+			f, k := setup(t, "sync-bot,other", c)
+			f.pulls[7].User = tc.opener
+			k.cfg.emails = parseEmails(tc.emails, func(string) {})
+			k.cfg.emailBot = tc.emailBot
+			if err := recheck(t, k); err != nil {
+				t.Fatal(err)
+			}
+			if got := lastStatus(t, f).State == "success"; got != tc.ok {
+				t.Fatalf("success=%v", got)
+			}
+			if !tc.ok && (len(f.comments[7]) != 1 || !strings.Contains(f.comments[7][0].Body, tc.want)) {
+				t.Fatalf("comments: %+v", f.comments[7])
+			}
+			if !tc.ok && tc.want == "not linked" && !strings.Contains(f.comments[7][0].Body, sha(1)[:7]) {
+				t.Fatal("missing commit sha")
+			}
+		})
+	}
+}
+
+func TestParseEmails(t *testing.T) {
+	var warnings []string
+	m := parseEmails(" A@Example.com, , invalid, x@@example.com, B@example.com ", func(s string) { warnings = append(warnings, s) })
+	if len(m) != 2 || !m["a@example.com"] || !m["b@example.com"] || len(warnings) != 2 {
+		t.Fatalf("emails=%v warnings=%v", m, warnings)
+	}
+	for _, warning := range warnings {
+		if strings.Contains(warning, "invalid") || strings.Contains(warning, "example.com") {
+			t.Fatal("warning contains an email")
+		}
+	}
+}
+
 func TestSignatureByNonAuthorDoesNothing(t *testing.T) {
 	f, k := setup(t, "", cmt(1, alice, alice))
 	f.addComment(7, user{Login: "mallory", ID: 66, Type: "User"}, phrase)

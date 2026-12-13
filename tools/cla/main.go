@@ -9,7 +9,9 @@
 //   - the result is the commit status "cla" on the head commit and one comment of the bot, found by a hidden marker.
 //
 // Environment: GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_EVENT_NAME, GITHUB_EVENT_PATH (all set by Actions), CLA_ALLOWLIST
-// (comma-separated logins), and optionally GITHUB_API_URL and GITHUB_SERVER_URL.
+// (comma-separated logins), CLA_EMAILS (comma-separated emails signed outside GitHub), CLA_EMAIL_BOT (the one opener
+// whose pull requests may use those emails: anyone can write an email into a commit), and optionally GITHUB_API_URL and
+// GITHUB_SERVER_URL.
 package main
 
 import (
@@ -52,6 +54,8 @@ func runMain() error {
 			repo:      repo,
 			server:    strings.TrimRight(envOr("GITHUB_SERVER_URL", "https://github.com"), "/"),
 			allowlist: parseAllowlist(os.Getenv("CLA_ALLOWLIST"), func(m string) { logf("%s", m) }),
+			emails:    parseEmails(os.Getenv("CLA_EMAILS"), func(m string) { logf("%s", m) }),
+			emailBot:  strings.TrimSpace(os.Getenv("CLA_EMAIL_BOT")),
 		},
 		log: logf,
 	}

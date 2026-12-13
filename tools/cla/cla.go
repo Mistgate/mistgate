@@ -32,6 +32,8 @@ type config struct {
 	repo      string          // owner/name
 	server    string          // https://github.com, for the link to CLA.md
 	allowlist map[string]bool // lower-case logins; exact names only
+	emails    map[string]bool // lower-case emails signed outside GitHub
+	emailBot  string          // pull request opener allowed to use emails
 }
 
 type user struct {
@@ -65,6 +67,30 @@ type commit struct {
 	SHA       string `json:"sha"`
 	Author    *user  `json:"author"`
 	Committer *user  `json:"committer"`
+	Commit    struct {
+		Author struct {
+			Email string `json:"email"`
+		} `json:"author"`
+		Committer struct {
+			Email string `json:"email"`
+		} `json:"committer"`
+	} `json:"commit"`
+}
+
+func parseEmails(s string, warn func(string)) map[string]bool {
+	m := map[string]bool{}
+	for _, e := range strings.Split(s, ",") {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		if strings.Count(e, "@") != 1 {
+			warn("email entry without exactly one @ is ignored")
+			continue
+		}
+		m[asciiLower(e)] = true
+	}
+	return m
 }
 
 type comment struct {
@@ -306,7 +332,11 @@ func (k *checker) decide(ctx context.Context, pr pull, link string) (*verdict, e
 		return nil, fmt.Errorf("pull request #%d: %d commits listed, %d expected", pr.Number, len(commits), pr.Commits)
 	}
 
-	who := participants(commits, pr.User)
+	var emails map[string]bool
+	if k.cfg.emailBot != "" && asciiLower(pr.User.Login) == asciiLower(k.cfg.emailBot) {
+		emails = k.cfg.emails
+	}
+	who := participants(commits, pr.User, emails)
 	var need, bots []person
 	for _, p := range who.people {
 		switch {
@@ -380,7 +410,7 @@ type who struct {
 // can write somebody else's; this way posing as a person who signed requires signing oneself. A commit whose author is
 // not a GitHub account (or is web-flow, which is never an author) or whose committer is not one fails the check: nobody
 // can sign for it. Only GitHub's web-flow as committer is skipped (it commits what the web interface edits).
-func participants(commits []commit, opener user) who {
+func participants(commits []commit, opener user, emails map[string]bool) who {
 	var w who
 	seen := map[int64]bool{}
 	add := func(u user) {
@@ -392,14 +422,20 @@ func participants(commits []commit, opener user) who {
 	linked := func(u *user) bool { return u != nil && u.ID != 0 && u.Login != "" }
 	add(opener)
 	for _, c := range commits {
-		if !linked(c.Author) || c.Author.ID == webFlowID {
+		if !linked(c.Author) {
+			if !emails[asciiLower(c.Commit.Author.Email)] {
+				w.authors = append(w.authors, short(c.SHA))
+			}
+		} else if c.Author.ID == webFlowID {
 			w.authors = append(w.authors, short(c.SHA))
 		} else {
 			add(*c.Author)
 		}
 		switch {
 		case !linked(c.Committer):
-			w.committers = append(w.committers, short(c.SHA))
+			if !emails[asciiLower(c.Commit.Committer.Email)] {
+				w.committers = append(w.committers, short(c.SHA))
+			}
 		case c.Committer.ID != webFlowID:
 			add(*c.Committer)
 		}

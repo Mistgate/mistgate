@@ -11,7 +11,7 @@ name: cla
 # Both events always run the file on the default branch. The job checks out the default branch only, never the pull
 # request, and the program (tools/cla, standard library only) reads the event and then everything else from the API: which
 # pull request, its head, its commits, the comments. Nothing from the event is put into a shell command; the only values
-# that reach the program are the token and the allowlist, as environment variables.
+# that reach the program are the token and repository variables, as environment variables.
 #
 # The job starts for a finished cla-request run, and for a comment on a pull request that mentions "recheck" or the
 # sentence (a loose match here, the program decides what is a signature and ignores every other comment without calling
@@ -20,6 +20,8 @@ name: cla
 #
 # The repository variable CLA_ALLOWLIST names the maintainers and bots who need not sign: exact logins, comma-separated
 # (no wildcards: anyone can register a login that matches one).
+# CLA_EMAILS lists comma-separated emails signed outside GitHub. CLA_EMAIL_BOT is the one pull request opener whose
+# unlinked commit emails may use that list: anyone can write an email into a commit. An empty CLA_EMAIL_BOT disables it.
 on:
   workflow_run:
     workflows: [cla-request]
@@ -64,3 +66,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CLA_ALLOWLIST: ${{ vars.CLA_ALLOWLIST }}
+          CLA_EMAILS: ${{ vars.CLA_EMAILS }}
+          CLA_EMAIL_BOT: ${{ vars.CLA_EMAIL_BOT }}
