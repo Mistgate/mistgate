@@ -92,3 +92,17 @@ describe("what a row offers under its node", () => {
     expect(host.textContent).toContain("Not a host name");
   });
 });
+
+describe.each([
+  ["Put on nodes", (a: Asked, protocol: string) => putRow(a, n, { t, protocol, fix: {} })],
+  ["the wizard", (a: Asked, protocol: string) => wizardRow(a, n, { t, protocol, fix: {}, alt: "" })],
+])("a taken port in %s", (_, rowOf) => {
+  const taken = refused("port_taken: port=53&node=de1&profile=&free=8053");
+  it("is a port to pick for the others, and only a reason for the DNS tunnel, which answers on 53 alone", () => {
+    expect(rowOf(taken, "hysteria2").port).toEqual({ free: "8053", lossy: "" });
+    const dns = rowOf(taken, "dnstunnel");
+    expect(dns.port).toBeUndefined();
+    expect(dns).toMatchObject({ verdict: "bad", need: true, on: false });
+    expect(dns.text).toContain("53");
+  });
+});

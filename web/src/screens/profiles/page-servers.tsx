@@ -23,6 +23,8 @@ import { usePortHolders } from "@/screens/node/profiles";
 import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { networkOf } from "@/lib/ways-graph";
+import { DnsRecordsCard } from "./dnstunnel";
+import { isDnsTunnel } from "./dnstunnel-model";
 import { WarpMissing, warpGaps } from "./egress-note";
 import { PfMenu, PfMenuItem, PfMenuLink } from "./pf-frame";
 import { D, Gl } from "./pf-bits";
@@ -351,6 +353,8 @@ export function ServersTab(ctx: TabCtx) {
           </p>
         )}
       </section>
+      {/* the DNS tunnel: every server answers a zone of its own, handed to its node by two records the owner adds at the registrar */}
+      {isDnsTunnel(profile.protocol) && rows.map((r) => <DnsRecordsCard key={r.inbound.id} inboundId={r.inbound.id} nodeName={r.nodeName} className="card" />)}
       {owner && (
         <section className="card pp-sec">
           <div className="pp-sh">
@@ -479,7 +483,8 @@ function RowMenu({ row, owner, canRestart, node, ask, setAsk, open, onEdit, onRe
       }
       defaultOpen={open}
     >
-      {owner && <PfMenuItem onClick={onEdit}>{t("ps.sv.editPort")}</PfMenuItem>}
+      {/* the DNS tunnel has one port (53) and no domain of a server's own: nothing to change here */}
+      {owner && !isDnsTunnel(i.protocol) && <PfMenuItem onClick={onEdit}>{t("ps.sv.editPort")}</PfMenuItem>}
       {canRestart && linked && !off && <PfMenuItem onClick={() => restart.mutate()}>{t("ps.sv.restart")}</PfMenuItem>}
       {owner && <PfMenuItem onClick={() => update.mutate({ enabled: off })}>{off ? t("ps.sv.on") : t("ps.sv.off")}</PfMenuItem>}
       {owner && <PfMenuItem onClick={() => update.mutate({ directInSubscriptions: hidden })}>{hidden ? t("ps.sv.unhide") : t("ps.sv.hide")}</PfMenuItem>}

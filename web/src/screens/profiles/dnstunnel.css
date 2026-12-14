@@ -1,0 +1,552 @@
+/*
+ * The DNS tunnel's own pieces (screens/profiles/dnstunnel.tsx; the board's PnNxDns in pn-nx.css: nv-sil, nv-rs, nv-rec, nv-ts, nv-row,
+ * tag). They stand in three places with different roots (the wizard .pw, the profile page .pf, a node's page with utilities only), so
+ * nothing here leans on a root: every rule starts at a dt- class and reads the theme's own variables.
+ */
+
+/* ---- the tags: "experimental", what it is for, and the small one of a table ---- */
+.dt-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  vertical-align: middle;
+}
+.dt-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--step);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  font-style: normal;
+  color: var(--sec);
+  white-space: nowrap;
+}
+.dt-tag.warn {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+.dt-tag.mono {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text);
+}
+.dt-tags.fold .dt-short {
+  display: none;
+}
+/* the table of the profile list is a container (profiles.css pvt): under 980 the row keeps the small tag only */
+@container pvt (max-width: 980px) {
+  .dt-tags.fold .dt-full {
+    display: none;
+  }
+  .dt-tags.fold .dt-short {
+    display: inline-flex;
+  }
+}
+@media (max-width: 720px) {
+  .dt-tags.fold .dt-full {
+    display: none;
+  }
+  .dt-tags.fold .dt-short {
+    display: inline-flex;
+  }
+}
+
+/* ---- the dot of a state: a shape as well as a colour ---- */
+.dt-dot {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+  font-size: 0;
+  line-height: 0;
+}
+.dt-dot.ok {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.dt-dot.part {
+  border-color: var(--warning);
+  background: linear-gradient(90deg, var(--warning) 50%, transparent 50%);
+}
+[dir="rtl"] .dt-dot.part {
+  background: linear-gradient(270deg, var(--warning) 50%, transparent 50%);
+}
+.dt-dot.bad {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--danger) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--danger) 42% 58%, transparent 58%);
+}
+.dt-dot.busy {
+  border-color: var(--tone-sky);
+  border-inline-end-color: transparent;
+  animation: dt-spin 1s linear infinite;
+}
+@keyframes dt-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dt-dot.busy {
+    animation-duration: 3s;
+  }
+}
+
+/* ---- the warning (nv-sil nv-dnsw) ---- */
+.dt-warn {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text);
+}
+.dt-warn-g {
+  padding-top: 2px;
+  color: var(--warning-text);
+}
+.dt-warn b {
+  display: block;
+  font-weight: 500;
+}
+.dt-warn ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.dt-warn li {
+  position: relative;
+  padding-inline-start: 16px;
+}
+.dt-warn li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ---- who gets it (nv-rows) ---- */
+.dt-apps {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.dt-apps ul {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dt-apps li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.dt-apps li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dt-apps li b {
+  font-weight: 500;
+}
+.dt-apps li > div > span,
+.dt-fine {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+/* padding, not a margin: the wizard's root takes the margins of every paragraph away */
+.dt-apps .dt-lead {
+  margin: 0;
+  padding-bottom: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.dt-fine {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  text-wrap: pretty;
+}
+.dt-lg {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 500;
+  color: var(--sec);
+}
+.dt-gs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--sec);
+}
+.dt-gs.ok {
+  color: var(--text);
+}
+
+/* ---- the records of one server (nv-dnsc, nv-rec, nv-dnsf) ---- */
+.dt-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 20px 16px;
+  font-size: 14px;
+  line-height: 20px;
+}
+/* the head of a card as the pages around it draw theirs (pp-sh): a toned glyph and a small capital title */
+.dt-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 12px 0 8px;
+}
+.dt-h h3 {
+  margin: 0;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--sec);
+  overflow-wrap: anywhere;
+}
+.dt-h h3 .dt-node {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.dt-ic {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--tone-sand-bg);
+  color: var(--tone-sand);
+}
+.dt-key {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--step);
+}
+.dt-key .dt-dot {
+  margin-top: 6px;
+}
+.dt-key b {
+  display: block;
+  font-weight: 500;
+}
+.dt-key span {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.dt-recs {
+  display: flex;
+  flex-direction: column;
+}
+.dt-rec {
+  display: grid;
+  /* the state has a column of its own width, so the names and the values of the rows stand under each other */
+  grid-template-columns: 48px minmax(0, 1fr) minmax(0, 1.2fr) 148px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.dt-rec.hd {
+  padding: 0 0 8px;
+  border-top: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.dt-rec .dt-tag {
+  justify-self: start;
+}
+.dt-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dt-cell code,
+.dt-val small bdi {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.dt-cell code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  /* a name read left to right sits at the start of its cell in a right-to-left page too */
+  text-align: start;
+}
+.dt-cell > code,
+.dt-val {
+  flex: 0 1 auto;
+}
+.dt-val {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.dt-val small {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--warning-text);
+  overflow-wrap: anywhere;
+}
+.dt-cell em {
+  font-style: normal;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.dt-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  color: var(--sec);
+}
+.dt-st.ok {
+  color: var(--text);
+}
+.dt-st.part {
+  color: var(--warning-text);
+}
+.dt-st.bad {
+  color: var(--danger-text);
+}
+.dt-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.dt-ft > button {
+  flex: none;
+}
+.dt-ts {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.dt-ts .dt-dot {
+  /* the dot rides the first line of a text that wraps */
+  transform: translateY(-1px);
+}
+.dt-ts .dt-dot.busy {
+  transform: none;
+}
+.dt-ts.ok {
+  color: var(--text);
+}
+.dt-ts.warn {
+  color: var(--warning-text);
+}
+.dt-ts.bad {
+  color: var(--danger-text);
+}
+.dt-sk {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0 8px;
+}
+.dt-sk i {
+  display: block;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--step);
+}
+.dt-sk i:last-child {
+  width: 72%;
+}
+
+/* a phone: a record is a block of its own, the type beside its state, the name and the value under their words */
+@media (max-width: 720px) {
+  .dt-card {
+    padding: 0 16px 16px;
+  }
+  .dt-rec .dt-st {
+    white-space: nowrap;
+  }
+  .dt-rec.hd {
+    display: none;
+  }
+  .dt-rec {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 12px 0;
+  }
+  .dt-recs > .dt-rec:nth-child(2) {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .dt-rec .dt-st {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+  .dt-cell {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 8px;
+  }
+  .dt-cell::before {
+    content: attr(data-l);
+    grid-column: 1 / -1;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--muted);
+  }
+  .dt-ft {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ---- where the pieces sit ---- */
+/* the wizard: the tags and the warning under the card's head (profile-new.css gives the card no padding of its own) */
+.pw .dt-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 8px;
+}
+/* the profile page: the card over the form, with the protocol's mark, its name and the two tags */
+.pf .dt-wcard {
+  display: flex;
+  flex-direction: column;
+  padding: 0 20px 20px;
+}
+.pf .dt-wcard .dt-h {
+  flex-wrap: wrap;
+}
+.pf .dt-wcard .dt-h {
+  gap: 12px;
+  padding-bottom: 12px;
+}
+/* here the title is the protocol's own name, not the label of a card */
+.pf .dt-wcard .dt-h h3 {
+  margin-inline-end: auto;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+}
+/* the Servers tab is a plain column (its cards have no gap of their own): a server's records stand 16 off what is around them */
+.pf .pp-col > .dt-card,
+.pf .pp-col > .dt-card + .pp-sec {
+  margin-top: 16px;
+}
+.pf .dt-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+@media (max-width: 720px) {
+  .pw .dt-top {
+    padding: 0 16px 16px;
+  }
+  .pf .dt-wcard {
+    padding: 0 16px 16px;
+  }
+}
+/* the protocol's mark in the lists and the wizard: sand, as the tag of the protocol (components/ui/protocol-tag.tsx) */
+.pv-g.dn,
+.pv-t.dn,
+.pw-g.dn {
+  color: var(--tone-sand);
+}
+.pv-g.dn,
+.pw-g.dn {
+  background: var(--tone-sand-bg);
+}
+/* a row of the profile list: the tags ride the name's line, over the row's link */
+.pv-n > span:last-child > span.dt-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin-bottom: 2px;
+  /* the line under the name is small and quiet (profiles.css); this one is the name's own */
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  white-space: normal;
+  overflow: visible;
+}
+/* the tags sit over the row's link (its ::after covers the row), so the small one's tooltip can be reached */
+.dt-name .dt-tags {
+  position: relative;
+}

@@ -5,10 +5,11 @@
 import type { ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
 import type { Tx } from "@/screens/users/t";
 import { allFields, getAt, makeSecret, parseSchema, parseSettings, setAt, withGeneratedSecrets, type Field, type Settings } from "./schema";
+import { dnsGlyph } from "./dnstunnel-model";
 import { vlessEdited } from "./vless-form";
 
-export type TaskId = "fast" | "phone" | "router" | "cdn" | "tg" | "tt" | "own";
-export type Tone = "hy" | "vl" | "aw" | "tg" | "tt" | "";
+export type TaskId = "fast" | "phone" | "router" | "cdn" | "tg" | "tt" | "dns" | "own";
+export type Tone = "hy" | "vl" | "aw" | "tg" | "tt" | "dn" | "";
 
 /** The board's 24-grid glyphs of the protocols (the same paths the board draws). */
 export const glyphs = {
@@ -17,6 +18,7 @@ export const glyphs = {
   aw: "M4 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM11 15.5h9M17 15.5v-3",
   tg: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z",
   tt: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6",
+  dn: dnsGlyph,
   own: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5",
 } as const;
 
@@ -42,6 +44,8 @@ export const tasks: Task[] = [
   { id: "cdn", protocol: "vless", tone: "vl", glyph: glyphs.vl, apps: "HKMV", mark: { tone: "", key: "wiz.mark.cdn" } },
   { id: "tg", protocol: "mtproto", tone: "tg", glyph: glyphs.tg, apps: "T", mark: { tone: "part", key: "wiz.mark.exp" } },
   { id: "tt", protocol: "trusttunnel", tone: "tt", glyph: glyphs.tt, apps: "RG", mark: { tone: "part", key: "wiz.mark.exp" } },
+  // the emergency channel comes last: it is for the day nothing else opens, and only the first-party app carries it
+  { id: "dns", protocol: "dnstunnel", tone: "dn", glyph: glyphs.dn, apps: "G", mark: { tone: "part", key: "wiz.mark.exp" } },
   { id: "own", protocol: "", tone: "", glyph: glyphs.own, apps: "" },
 ];
 
@@ -55,7 +59,7 @@ export const toneOf = (protocol: string): Tone => (tasks.find((x) => x.protocol 
 export const glyphOf = (protocol: string): string => tasks.find((x) => x.protocol === protocol)?.glyph ?? glyphs.own;
 
 /** The network of a protocol's port, for "UDP port" / "TCP port" (the schema's own title says it, the board says it in capitals). */
-export const netOf = (protocol: string): "udp" | "tcp" => (protocol === "hysteria2" || protocol === "awg" ? "udp" : "tcp");
+export const netOf = (protocol: string): "udp" | "tcp" => (protocol === "hysteria2" || protocol === "awg" || protocol === "dnstunnel" ? "udp" : "tcp");
 
 /** A new profile starts from the plugin defaults with every secret made here; AmneziaWG leaves its client networks to the server (a free pair). */
 export function freshSettings(info: Pick<ProtocolInfo, "id" | "settingsSchemaJson" | "defaultSettingsJson">): Settings {
@@ -100,6 +104,7 @@ const summaryIds: Record<string, string[]> = {
   awg: ["version", "obfuscation.preset", "obfuscation.per_device_signature", "mtu"],
   mtproto: ["fake_tls.kind", "egress"],
   trusttunnel: ["tls_mode", "h3", "sni", "egress"],
+  dnstunnel: ["egress", "max_sessions", "client_resolvers"],
 };
 
 /** One value of a field as a short word: the choice's label, "on"/"off", the number or text, a range, "generated" for a secret. */

@@ -9,6 +9,7 @@ import { lossyRefusal } from "@/screens/node/port-lossy";
 import { fieldErrors, isCode } from "@/screens/users/rpc";
 import { useTx } from "@/screens/users/t";
 import { useDebounced } from "@/screens/users/ui";
+import { withDnsDomain } from "./dnstunnel-model";
 import type { PageData } from "./page-types";
 import { allFields, changedFields, parseSchema, parseSettings, type Field, type Settings } from "./schema";
 import type { Problem } from "./schema-form";
@@ -52,7 +53,7 @@ export function useProfileForm(data: PageData, readOnly: boolean, onStale: () =>
     gcTime: 0,
     staleTime: 0,
   });
-  const problems: Problem[] = saveProblems.length > 0 ? saveProblems : (preview.data?.errors ?? []);
+  const problems: Problem[] = withDnsDomain(info.id, settings, saveProblems.length > 0 ? saveProblems : (preview.data?.errors ?? []));
 
   const changed = changedFields(fields, settings, base);
   const nameChanged = name !== initial.name;

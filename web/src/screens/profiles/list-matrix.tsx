@@ -118,7 +118,8 @@ export function ProfilesMatrix({ profiles, servers, owner, open, onOpen }: { pro
                 <Mark k={kind} />
                 <span>
                   <b>{p.name}</b>
-                  <span>{p.protocol}</span>
+                  {/* the DNS tunnel is marked in the narrow column too: its name and the short tag, as one line */}
+                  <span>{kind === "dn" ? `${t("dnst.name")} · ${t("dnst.tag.expShort")}` : p.protocol}</span>
                 </span>
               </Lnk>
               {cols.map((n) => {

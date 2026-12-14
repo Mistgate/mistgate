@@ -5,11 +5,14 @@ import { randomPort } from "@/lib/awg";
 import { VlessHy2Docs } from "@/screens/node/inbound-check";
 import { useTx } from "@/screens/users/t";
 import { AwgPanel, awgHidden, handTyped, type AwgAdvice } from "./awg-panel";
+import { isDnsTunnel } from "./dnstunnel-model";
 import { EgressNote } from "./egress-note";
 import { mtprotoHidden, mtprotoOn443 } from "./mtproto-form";
 import { allFields, getAt, parseSchema, setAt, type Field, type Settings } from "./schema";
 import { SchemaForm, type Problem } from "./schema-form";
 import { vlessEdited, vlessHidden, vlessOffers } from "./vless-form";
+
+const dnsHidden: ReadonlySet<string> = new Set(["base_domain"]);
 
 /**
  * "All settings" of the wizard: the protocol's whole form, the one the profile's page has (the schema's groups, and AmneziaWG's own
@@ -25,7 +28,8 @@ export function FullForm({ info, settings, base, problems, advice, onChange }: {
   const isMtproto = info.id === "mtproto";
   const vlessHiddenIds = useMemo<ReadonlySet<string>>(() => (isVless ? vlessHidden(fields, settings) : new Set()), [isVless, fields, settings]);
   const mtprotoHiddenIds = useMemo<ReadonlySet<string>>(() => (isMtproto ? mtprotoHidden(fields, settings) : new Set()), [isMtproto, fields, settings]);
-  const hidden = isAwg ? awgHidden : isVless && vlessHiddenIds.size > 0 ? vlessHiddenIds : isMtproto && mtprotoHiddenIds.size > 0 ? mtprotoHiddenIds : undefined;
+  // the DNS tunnel's domain is the task's own field, over this form: it is not asked twice
+  const hidden = isDnsTunnel(info.id) ? dnsHidden : isAwg ? awgHidden : isVless && vlessHiddenIds.size > 0 ? vlessHiddenIds : isMtproto && mtprotoHiddenIds.size > 0 ? mtprotoHiddenIds : undefined;
 
   const extra = (f: Field): ReactNode => {
     if (isMtproto && f.id === "fake_tls.domain") {

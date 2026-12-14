@@ -23,7 +23,7 @@ const settingsSchema = `{
       "x-group": "advanced", "x-order": 30
     },
     "client_resolvers": {
-      "type": "array", "maxItems": 24, "uniqueItems": true,
+      "type": "array", "items": {"type": "string"}, "maxItems": 24, "uniqueItems": true,
       "default": ["system", "77.88.8.8", "77.88.8.1"],
       "title": "Resolvers for the app",
       "description": "Where the app sends the queries, best first: system (the resolver of the person's network) or an IPv4 address of a public resolver.",

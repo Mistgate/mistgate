@@ -7,7 +7,7 @@ import { AddNodeProvider } from "@/components/add-node";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App, InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
-import { hy2, vless } from "./schema.fixtures";
+import { dnstunnel, hy2, vless } from "./schema.fixtures";
 import { validateNewProfileSearch } from "./search";
 import { ProfileNewScreen } from "./wizard";
 
@@ -22,6 +22,7 @@ const getProfile = vi.fn();
 let role = Role.OWNER;
 let nodeList: unknown[] = [];
 let groupList: unknown[] = [];
+let previewErrors: unknown[] = [];
 
 const awgSchema = JSON.stringify({ type: "object", properties: { version: { type: "string", enum: ["3.1", "2.0"], title: "Protocol version", "x-group": "basics", "x-order": 10 }, port: { type: "integer", title: "UDP port", "x-group": "basics", "x-order": 20 } } });
 const generateObfuscation = vi.fn();
@@ -36,10 +37,12 @@ vi.mock("@/lib/api", async (orig) => ({
           { id: "mtproto", displayName: "MTProto", settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 443 }), apps: [App.TELEGRAM] },
           { id: "hysteria2", displayName: "Hysteria2", settingsSchemaJson: hy2, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", obfs: { type: "salamander", password: "demo-secret" } }), apps: [App.HAPP] },
           { id: "vless", displayName: "VLESS", settingsSchemaJson: vless, defaultSettingsJson: JSON.stringify({ port: 443, transport: "xhttp", security: "reality", reality: { target_kind: "self", server_names: [], short_ids: [], fingerprint: "chrome" }, xhttp: { mode: "auto", x_padding_bytes: "100-1000" }, egress: "direct" }), apps: [App.HAPP] },
+          // no app of the subscription takes it (the first-party app alone), no domain until the owner names one
+          { id: "dnstunnel", displayName: "DNS tunnel", settingsSchemaJson: dnstunnel, defaultSettingsJson: JSON.stringify({ egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] }), apps: [], experimental: true },
         ],
       }),
     listProfiles: () => Promise.resolve({ profiles: [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }] }),
-    previewProfile: () => Promise.resolve({ errors: [], warnings: [], clientPreview: "hysteria2://••••@node.example.org:443/", clientLabel: "", formats: [] }),
+    previewProfile: () => Promise.resolve({ errors: previewErrors, warnings: [], clientPreview: "hysteria2://••••@node.example.org:443/", clientLabel: "", formats: [] }),
     createProfile: (...a: unknown[]) => createProfile(...a),
     createInbound: (...a: unknown[]) => createInbound(...a),
     getProfile: (...a: unknown[]) => getProfile(...a),
@@ -87,6 +90,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 beforeEach(() => {
   search = {};
+  previewErrors = [];
   role = Role.OWNER;
   nodeList = [node(1), node(2)];
   groupList = [group("grp_f", "friends", 14), group("grp_h", "family", 9, ["prf_old"])];
@@ -150,12 +154,17 @@ describe("step 1, the task", () => {
     search = { node: "nod_1" };
     await mount();
     expect(document.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("Task");
-    // the tasks that have a protocol here (the DNS tunnel has no backend: no card); step 2 lists every protocol, so there is no "pick it myself" card
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN"]);
-    expect(text()).not.toContain("DNS tunnel");
+    // the tasks that have a protocol here (TrustTunnel has none in this panel: no card), the DNS tunnel last; step 2 lists every protocol, so there is no "pick it myself" card
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", "When only the whitelist opens"]);
+    expect(text()).not.toContain("TrustTunnel");
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("true");
     expect(card("Fast, for most people").textContent).toContain("Start with this one");
     expect(card("Telegram without a VPN").textContent).toContain("Experimental");
+    // the emergency channel says what it is on its card: experimental, slow, the first-party app alone
+    expect(card("When only the whitelist opens").textContent).toContain("DNS tunnel");
+    expect(card("When only the whitelist opens").textContent).toContain("Experimental");
+    expect(card("When only the whitelist opens").textContent).toContain("the Mistgate app only");
+    expect(card("When only the whitelist opens").querySelector(".pw-apps i")?.getAttribute("title")).toBe("Mistgate");
     await click(card("Telegram without a VPN"));
     expect(card("Telegram without a VPN").getAttribute("aria-checked")).toBe("true");
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("false");
@@ -176,7 +185,7 @@ describe("step 1, the task", () => {
     await click(button("Change"));
     await settle();
     expect(search).toEqual({});
-    expect(cards()).toHaveLength(5);
+    expect(cards()).toHaveLength(6);
     expect(card("For phones in Russia").getAttribute("aria-checked")).toBe("true");
   });
 
@@ -196,7 +205,7 @@ describe("step 1, the task", () => {
   it("opens on the tasks when the URL names a protocol there is none of", async () => {
     search = { protocol: "nope" };
     await mount();
-    expect(cards()).toHaveLength(5);
+    expect(cards()).toHaveLength(6);
   });
 
   it("is the owner's: the others get the reason and the way back", async () => {
@@ -458,6 +467,73 @@ describe("step 4 and 5, the people and the run", () => {
     expect(createInbound.mock.calls.filter((c) => !(c[0] as { validateOnly?: boolean }).validateOnly)).toHaveLength(0);
     await click(button("Fix"));
     expect(document.querySelectorAll(".pw-steps li.pw-cur")[0]?.textContent).toContain("Settings");
+  });
+});
+
+describe("the DNS tunnel", () => {
+  const domainBox = () => document.querySelector<HTMLInputElement>("input[data-w=domain]");
+  const toSettings = async () => {
+    await mount();
+    await click(card("When only the whitelist opens"));
+    await next();
+  };
+
+  it("asks for a domain where the others ask for a port, under a warning of what the channel is", async () => {
+    await toSettings();
+    expect(search).toEqual({ protocol: "dnstunnel" });
+    expect(text()).toContain("When only the whitelist opens · DNS tunnel");
+    expect(nameBox()!.value).toBe("DNS tunnel");
+    expect(portBox()).toBeNull();
+    const warn = document.querySelector("[role=note]")!;
+    for (const line of ["An emergency channel, not a replacement for regular servers", "Slow: traffic travels inside DNS queries", "Only the Mistgate app on Windows and macOS", "Not measured inside Russia yet", "Needs a separate domain"]) expect(warn.textContent).toContain(line);
+    expect(text()).toContain("experimental");
+    expect(text()).toContain("for getting past whitelists");
+    // who gets it: the first-party app, and none of the apps a subscription link feeds
+    const apps = [...document.querySelectorAll(".dt-apps li")].map((li) => li.textContent);
+    expect(apps).toEqual(["MMistgateWindows and macOSgets it", "HHappXray corenot supported", "KKlickMihomo corenot supported", "AAmneziaVPNkey linksnot supported"]);
+    // the domain is the task's own field: "All settings" does not ask for it again, and its problem does not open the fold
+    expect(domainBox()!.getAttribute("dir")).toBe("ltr");
+    expect(document.querySelector(".pw-all")!.getAttribute("aria-expanded")).toBe("false");
+    await click(document.querySelector(".pw-all"));
+    expect(document.querySelectorAll("input[aria-label='Domain']")).toHaveLength(1);
+    expect(text()).toContain("Sessions per node");
+  });
+
+  it("does not go on without a domain of its own: empty, an address, the panel's own (the server's word)", async () => {
+    await toSettings();
+    expect(domainBox()!.getAttribute("aria-invalid")).toBe("true");
+    expect(text()).toContain("Write a domain: the channel does not work without one");
+    expect(button("Next")!.getAttribute("aria-disabled")).toBe("true");
+    await type(domainBox(), "203.0.113.7");
+    expect(text()).toContain("A domain name like t.example.net: not an IP address, no port");
+    expect(button("Next")!.getAttribute("aria-disabled")).toBe("true");
+    await type(domainBox(), " t.example.net ");
+    expect(domainBox()!.value).toBe("t.example.net");
+    expect(domainBox()!.getAttribute("aria-invalid")).toBe("false");
+    expect(button("Next")!.getAttribute("aria-disabled")).toBe("false");
+    // the panel knows more of its own hosts than this page does: its refusal is worded at the field too
+    previewErrors = [{ pointer: "/base_domain", code: "panel_domain", message: "the panel's own domain must not hold the zones of the nodes: use a domain of its own", params: {} }];
+    await type(domainBox(), "example.com");
+    await act(async () => void (await new Promise((r) => setTimeout(r, 400))));
+    await settle();
+    expect(text()).toContain("This is the panel’s own domain, or the one above it.");
+    expect(button("Next")!.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("makes the profile with the domain and says what is next: the two DNS records", async () => {
+    createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "DNS tunnel", protocol: "dnstunnel" } });
+    await toSettings();
+    await type(domainBox(), "t.example.net");
+    await next();
+    await next();
+    expect(text()).toContain("“friends”, “family”: no DNS tunnel profile yet. Without one their people get nothing in the Mistgate app, so they are ticked.");
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+    const sent = createProfile.mock.calls[0]![0] as { protocol: string; name: string; settingsJson: string };
+    expect(sent.protocol).toBe("dnstunnel");
+    expect(sent.name).toBe("DNS tunnel");
+    expect(JSON.parse(sent.settingsJson)).toEqual({ base_domain: "t.example.net", egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] });
+    expect(text()).toContain("Now add the two DNS records: open the profile, the Servers tab");
   });
 });
 

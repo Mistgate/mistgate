@@ -15,6 +15,8 @@ import { G } from "@/screens/users/user-bits";
 import { groupsQuery, protocolsQuery } from "@/screens/users/rpc";
 import { useTx, type Tx } from "@/screens/users/t";
 import type { OrderList } from "../inline-order";
+import { DnsTunnelTags, protocolLabel } from "./dnstunnel";
+import { isDnsTunnel } from "./dnstunnel-model";
 import { dropsOf, dropWords, keysOnly } from "./formats";
 import { ProfilesMatrix } from "./list-matrix";
 import { D, Gl, kindOf, Mark, PK, type Kind } from "./pf-bits";
@@ -94,7 +96,7 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
   if (!orderOpen && all.length === 0) return page(<Empty t={t} owner={owner} />);
 
   const protoOf = (id: string) => protocols.data?.find((x) => x.id === id);
-  const protoName = (id: string) => protoOf(id)?.displayName ?? id;
+  const protoName = (id: string) => protocolLabel(id, protoOf(id)?.displayName, t);
   const groupsOf = (id: string) => groups.data?.filter((g) => g.profileIds.includes(id)) ?? [];
   const has: Record<FacetId, (p: ProfileSummary) => boolean> = {
     warn: (p) => p.warnings.length > 0,
@@ -329,10 +331,13 @@ function Loading({ t, where }: { t: Tx; where: boolean }) {
   );
 }
 
+/** The formats that leave a profile out, where that is news: not AmneziaWG's keys, and not the DNS tunnel, which no format carries by design (its tag says so). */
+const formatDrops = (p: ProfileSummary) => (isDnsTunnel(p.protocol) ? [] : dropsOf(p.formats).filter((d) => !keysOnly([d])));
+
 /** What the profile's own words say under its name ("Hysteria2 · UDP 443 · Salamander"), and in its tooltip what the formats leave out. */
 export function words(p: ProfileSummary, protocol: ProtocolInfo | undefined, t: Tx) {
-  const w = `${protocol?.displayName ?? p.protocol} · ${p.summary}`;
-  const drops = dropsOf(p.formats).filter((d) => !keysOnly([d]));
+  const w = `${protocolLabel(p.protocol, protocol?.displayName, t)} · ${p.summary}`;
+  const drops = formatDrops(p);
   return { w, title: drops.length ? `${w} · ${drops.map((d) => dropWords(d, t).text).join(" · ")}` : w };
 }
 
@@ -341,16 +346,14 @@ type Remark = { g: Gk; text: string };
 /** The remarks of a profile: the servers' own warnings (red when a server did not start), then the formats that leave it out. */
 function remarksOf(p: ProfileSummary, t: Tx): Remark[] {
   const warn: Remark[] = p.warnings.map((w) => ({ g: w.code === "inbound_failed" ? "bad" : "part", text: warnText(w, t) }));
-  const drops: Remark[] = dropsOf(p.formats)
-    .filter((d) => !keysOnly([d]))
-    .map((d) => ({ g: "part" as const, text: dropWords(d, t).full }));
+  const drops: Remark[] = formatDrops(p).map((d) => ({ g: "part" as const, text: dropWords(d, t).full }));
   return [...warn, ...drops];
 }
 
 /** The people cell: the count (with what the protocol reaches them by, where that is not the subscription) and the groups' names. */
 function peopleOf(p: ProfileSummary, kind: Kind, groups: readonly { name: string }[], t: Tx) {
   const n = String(p.userCount);
-  const head = groups.length === 0 ? "—" : kind === "tg" ? t("pf.row.tg", { n }) : kind === "tt" ? t("pf.row.tt", { n }) : n;
+  const head = groups.length === 0 ? "—" : kind === "tg" ? t("pf.row.tg", { n }) : kind === "tt" ? t("pf.row.tt", { n }) : kind === "dn" ? t("dnst.row.people", { n }) : n;
   return { head, line: groups.length ? groups.map((g) => g.name).join(", ") : t("pf.row.noGroup"), warn: groups.length === 0 };
 }
 
@@ -408,6 +411,11 @@ function Row({ p, t, protocol, groups, servers, owner, order, index }: { p: Prof
   const worst = worstOf(remarks.map((r) => r.g));
   const tip = useId();
   const earlier = order?.previousPosition(p, index);
+  const name = order ? <b>{p.name}</b> : (
+    <Lnk to="/profiles/$id" params={{ id: p.id }} aria-label={t("pf.row.open", { name: p.name })} aria-describedby={remarks.length ? tip : undefined} className="pv-lnk">
+      <b>{p.name}</b>
+    </Lnk>
+  );
   return (
     <Fresh kind="profile" id={p.id} role="listitem" data-order-row={order ? p.id : undefined} className={cx("pv-r", order?.rowClass(index))}>
       <span className="pv-n">
@@ -422,10 +430,14 @@ function Row({ p, t, protocol, groups, servers, owner, order, index }: { p: Prof
         )}
         <Mark k={kind} />
         <span>
-          {order ? <b>{p.name}</b> : (
-            <Lnk to="/profiles/$id" params={{ id: p.id }} aria-label={t("pf.row.open", { name: p.name })} aria-describedby={remarks.length ? tip : undefined} className="pv-lnk">
-              <b>{p.name}</b>
-            </Lnk>
+          {kind === "dn" ? (
+            // the DNS tunnel is marked at once: its tags ride the name's line (one small tag where the table is narrow)
+            <span className="dt-name">
+              {name}
+              <DnsTunnelTags fold />
+            </span>
+          ) : (
+            name
           )}
           <span title={title}>{w}</span>
           {earlier !== undefined && <small className="mt-0.5 w-fit rounded-chip border border-accent-line bg-accent-soft px-1.5 text-xs whitespace-nowrap text-accent-text">{t("nv.order.was", { n: earlier })}</small>}

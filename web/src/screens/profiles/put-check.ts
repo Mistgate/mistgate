@@ -8,6 +8,7 @@ import { errorCode } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
 import type { Tx } from "@/screens/users/t";
 import { refusalOf, type Refusal } from "./deploy";
+import { isDnsTunnel } from "./dnstunnel-model";
 import { heldHead, sharedHead, sharedOf, shareOfRefusal, type RowShare, type RowShared } from "./share-row";
 
 /** What a node needs typed or chosen before it can take the profile (the board's `.pp-pnf`). */
@@ -81,7 +82,8 @@ export function rowOf(a: Asked, n: NodeIn, o: { t: Tx; protocol: string; fix: Fi
   if (a.state === "refused") {
     const msg = ConnectError.from(a.error).rawMessage;
     const ref: Refusal = refusalOf(a.error, t, n, protocol);
-    if (ref.kind === "port") {
+    // the DNS tunnel answers on port 53 alone: a taken port is a reason, not a field to fill (the panel refuses another port)
+    if (ref.kind === "port" && !isDnsTunnel(protocol)) {
       const free = ref.free && Number(ref.free) > 0 ? ref.free : "";
       // a port the server proved free is taken at once (the field below holds it); without one the node waits for a port
       return { ...base, verdict: free ? "part" : "bad", need: !free && !fix.port, on: !n.entry && !!free, text: ref.text, port: { free, lossy: ref.lossy ?? "" } };
