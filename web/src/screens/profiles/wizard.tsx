@@ -26,6 +26,8 @@ import { AppLink, useGo } from "@/screens/users/nav";
 import { groupsQuery, profileListQuery, protocolsQuery } from "@/screens/users/rpc";
 import { useTx } from "@/screens/users/t";
 import { ConfirmModal, useDebounced } from "@/screens/users/ui";
+import { protocolLabel } from "./dnstunnel";
+import { isDnsTunnel, withDnsDomain } from "./dnstunnel-model";
 import { byProtocol, telegramOnly, trustTunnelOnly } from "./protocol-meta";
 import { changedFields, allFields, getAt, parseSchema, setAt, type Settings } from "./schema";
 import type { Problem } from "./schema-form";
@@ -143,9 +145,11 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const task = cfg ? taskById(cfg.task) : taskById(pick);
   const settings = cfg?.settings ?? {};
   const old = info?.id === "awg" && asVersion(settings.version) === "2.0";
-  const name = cfg && info ? (cfg.typed ?? autoNameOf(cfg.task, info, settings, old)) : "";
+  // the DNS tunnel has no port to choose (53 is the only one a resolver asks) and is named in the reader's language
+  const dns = isDnsTunnel(info?.id);
+  const name = cfg && info ? (cfg.typed ?? (dns ? t("dnst.name") : autoNameOf(cfg.task, info, settings, old))) : "";
   const portText = cfg ? (cfg.portEdit ?? String(getAt(settings, ["port"]) ?? "")) : "";
-  const portErr = !portValid(portText);
+  const portErr = !dns && !portValid(portText);
   const cdnErr = cfg?.task === "cdn" && cdn.trim() === "";
   const settingsJson = JSON.stringify(settings);
   const debounced = useDebounced(settingsJson, 350);
@@ -157,7 +161,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
     gcTime: 0,
     staleTime: 0,
   });
-  const problems: Problem[] = saveProblems.length > 0 ? saveProblems : (preview.data?.errors ?? []);
+  const problems: Problem[] = withDnsDomain(info?.id, settings, saveProblems.length > 0 ? saveProblems : (preview.data?.errors ?? []));
   const taken = (useQuery(profileListQuery).data ?? []).some((p) => p.name === name.trim());
   const nameError: "" | "empty" | "taken" = !name.trim() ? "empty" : taken ? "taken" : "";
   const errs2 = portErr || nameError !== "" || !!cdnErr || problems.length > 0;
@@ -285,9 +289,9 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const everyone = gs.length === 0 && groupOn("");
   const people = chosenGroups.reduce((a, g) => a + g.userCount + g.extraUserCount, 0);
   const way = info ? wayOf(info.id, [{ id: info.id, apps: info.apps }]) : "sub";
-  const deliv = !info ? "" : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
+  const deliv = !info ? "" : dns ? t("wiz.deliv.dns") : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
   const touchedGroups = Object.keys(groupPick).length > 0;
-  const appWords = !info ? "" : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
+  const appWords = !info ? "" : dns ? t("dnst.appIn") : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
   const quoted = (list: typeof gs) => list.map((g) => t("common.quoted", { name: g.name })).join(", ");
   const notes = touchedGroups || !info ? [] : [...(lacking.length > 0 && gs.length > 0 ? [t.n("profiles.afterFirst", lacking.length, { groups: quoted(lacking), proto: info.displayName, app: appWords })] : []), ...(having.length > 0 ? [t.n("profiles.afterSecond", having.length, { groups: quoted(having), proto: info.displayName })] : [])];
 
@@ -351,7 +355,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
     } else setStep((step - 1) as 1 | 2 | 3 | 4);
   };
 
-  const sumTitle = step === 1 ? "" : `${t(`wiz.t.${task.id}.t`)} · ${task.id === "own" ? (info?.displayName ?? "") : t(`wiz.t.${task.id}.p`)}`;
+  const sumTitle = step === 1 ? "" : `${t(`wiz.t.${task.id}.t`)} · ${task.id === "own" ? (info ? protocolLabel(info.id, info.displayName, t) : "") : t(`wiz.t.${task.id}.p`)}`;
   const nodesN = chosen.length;
   const bar =
     step === 1

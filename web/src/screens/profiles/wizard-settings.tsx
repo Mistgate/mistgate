@@ -5,8 +5,11 @@ import { cx } from "@/lib/cx";
 import { asVersion, minClients } from "@/lib/awg";
 import { useTx, type Tx } from "@/screens/users/t";
 import { FormatsLine } from "./formats";
-import { allFields, changedFields, parseSchema, type Settings } from "./schema";
+import { allFields, changedFields, getAt, parseSchema, setAt, type Settings } from "./schema";
 import type { AwgAdvice } from "./awg-panel";
+import { DnsTunnelApps, DnsTunnelTags, DnsTunnelWarning, protocolLabel } from "./dnstunnel";
+import { isDnsTunnel, prettyPath } from "./dnstunnel-model";
+import { problemText } from "./problem-text";
 import type { Problem } from "./schema-form";
 import { TrustTunnelLink } from "./tt-link";
 import { Gl, P } from "./wizard-bits";
@@ -59,6 +62,7 @@ function AppsText({ info, settings, t, formats }: { info: ProtocolInfo; settings
   }
   if (info.id === "mtproto") return <p className="pw-q1">{t("wiz.apps.tg")}</p>;
   if (info.id === "trusttunnel") return <p className="pw-q1">{t("wiz.apps.tt")}</p>;
+  if (isDnsTunnel(info.id)) return <DnsTunnelApps />;
   return (
     <>
       {formats.length > 0 && !ownLinkOnly(info.apps) ? <FormatsLine formats={formats} t={t} className="pw-fmt" /> : <p className="pw-q1">{t("profiles.previewHint")}</p>}
@@ -73,13 +77,18 @@ export function SettingsStep(p: SettingsProps) {
   const { task, info } = p;
   const own = task.id === "own";
   const fields = useMemo(() => allFields(parseSchema(info.settingsSchemaJson)), [info.settingsSchemaJson]);
-  const changed = changedFields(fields, p.settings, p.base).length;
-  const errors = p.problems.length;
+  const changed = changedFields(fields, p.settings, p.base).filter((f) => !(isDnsTunnel(info.id) && f.id === "base_domain")).length;
+  // a problem of the DNS tunnel's domain is said at its own field, above the fold
+  const errors = p.problems.filter((x) => !(isDnsTunnel(info.id) && x.pointer === "/base_domain")).length;
   const rows = summaryRows(info, p.settings, t);
   const awg = info.id === "awg";
   const old = awg && asVersion(p.settings.version) === "2.0";
   const net = netOf(info.id);
-  const title = `${t(`wiz.t.${task.id}.t`)}${own ? ` · ${info.displayName}` : ` · ${t(`wiz.t.${task.id}.p`)}`}`;
+  // the DNS tunnel: its warning under the head, and the domain where the others have a port (53 is fixed)
+  const dns = isDnsTunnel(info.id);
+  const domain = String(getAt(p.settings, ["base_domain"]) ?? "");
+  const domainErrs = dns ? p.problems.filter((x) => x.pointer === "/base_domain") : [];
+  const title = `${t(`wiz.t.${task.id}.t`)}${own ? ` · ${protocolLabel(info.id, info.displayName, t)}` : ` · ${t(`wiz.t.${task.id}.p`)}`}`;
   const open = p.all || errors > 0;
   const quick = awg ? [] : ["443", "8443"];
   return (
@@ -95,6 +104,12 @@ export function SettingsStep(p: SettingsProps) {
               {t("wiz.change")}
             </button>
           </div>
+          {dns && (
+            <div className="dt-top">
+              <DnsTunnelTags />
+              <DnsTunnelWarning />
+            </div>
+          )}
           <div className="pw-rows">
             {own && p.choose && (
               <div className="pw-row">
@@ -106,7 +121,7 @@ export function SettingsStep(p: SettingsProps) {
                   <div className="pw-seg wrap" role="radiogroup" aria-label={t("wiz.protocol")}>
                     {p.choose.map((x) => (
                       <button key={x.id} type="button" role="radio" aria-checked={x.id === info.id} onClick={() => p.onProtocol(x.id)}>
-                        {x.displayName}
+                        {protocolLabel(x.id, x.displayName, t)}
                       </button>
                     ))}
                   </div>
@@ -123,6 +138,39 @@ export function SettingsStep(p: SettingsProps) {
                 {p.nameError !== "" && <p className="pw-q1 bad">{t(p.nameError === "taken" ? "wiz.nameTaken" : "profiles.nameRequired")}</p>}
               </div>
             </div>
+            {dns && (
+              <div className="pw-row">
+                <div className="pw-lb">
+                  <b>{t("dnst.domain")}</b>
+                  <span>{t("dnst.domain.sub")}</span>
+                </div>
+                <div className="pw-ct">
+                  <input
+                    className="pw-i-field mono"
+                    type="text"
+                    dir="ltr"
+                    data-w="domain"
+                    placeholder="t.example.net"
+                    value={domain}
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    maxLength={253}
+                    aria-label={t("dnst.domain")}
+                    aria-invalid={domainErrs.length > 0}
+                    onChange={(e) => p.onSettings(setAt(p.settings, ["base_domain"], e.target.value.trim()))}
+                  />
+                  {domainErrs.map((x) => (
+                    <p key={x.code ?? x.message} className="pw-q1 bad" role="alert">
+                      {problemText(t, info.id, x) ?? x.message}
+                    </p>
+                  ))}
+                  <p className="pw-q1">{t("dnst.domain.hint")}</p>
+                  <p className="pw-q1">{t("dnst.domain.zones")}</p>
+                </div>
+              </div>
+            )}
+            {!dns && (
             <div className="pw-row">
               <div className="pw-lb">
                 <b>{t(net === "udp" ? "wiz.portUdp" : "wiz.portTcp")}</b>
@@ -144,6 +192,7 @@ export function SettingsStep(p: SettingsProps) {
                 {p.portErr && <p className="pw-q1 bad">{t("wiz.portErr")}</p>}
               </div>
             </div>
+            )}
             {task.id === "cdn" && (
               <div className="pw-row">
                 <div className="pw-lb">
@@ -204,7 +253,7 @@ export function SettingsStep(p: SettingsProps) {
             <h3>{t("wiz.preview")}</h3>
           </div>
           <div className="pw-asb">
-            {p.preview.failed ? <Notice tone="danger">{p.preview.failed}</Notice> : p.preview.errors ? <Notice>{t("profiles.previewErrors")}</Notice> : <pre className="pw-pre mono">{p.preview.text || (p.preview.busy ? t("profiles.previewBusy") : "")}</pre>}
+            {p.preview.failed ? <Notice tone="danger">{p.preview.failed}</Notice> : p.preview.errors ? <Notice>{t("profiles.previewErrors")}</Notice> : <pre className="pw-pre mono">{(dns ? prettyPath(p.preview.text) : p.preview.text) || (p.preview.busy ? t("profiles.previewBusy") : "")}</pre>}
             {trustTunnelOnly(info.apps) && !p.preview.failed && !p.preview.errors && <TrustTunnelLink settings={p.settings} />}
           </div>
         </section>

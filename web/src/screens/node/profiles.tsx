@@ -1,5 +1,5 @@
 import { Scramble } from "@/components/fx/scramble-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -34,6 +34,8 @@ import { useNow } from "@/lib/time";
 import { meQuery } from "@/lib/session";
 import { useIsOwner } from "@/lib/updates";
 import { networkOf } from "@/lib/ways-graph";
+import { DnsRecordsCard, DnsTunnelTags, dnsRecordsQuery } from "@/screens/profiles/dnstunnel";
+import { isDnsTunnel } from "@/screens/profiles/dnstunnel-model";
 import { profileListQuery } from "@/screens/users/rpc";
 import { PartsLine } from "@/screens/users/user-connection";
 import { AddInbound } from "./add-inbound";
@@ -83,9 +85,11 @@ function inboundPortLabel(i: Plain<Inbound>): string {
  * WireGuard-family one's devices and backend (the backend's version is its tooltip). Always four, so the columns of
  * every row line up. Anything that is not AmneziaWG reads as TLS.
  */
-function cells(t: T, fmt: Fmt, i: Plain<Inbound>, now: number, dot?: Cell["dot"]): Cell[] {
+function cells(t: T, fmt: Fmt, i: Plain<Inbound>, now: number, dot?: Cell["dot"], zone = ""): Cell[] {
   const port: Cell = { label: t("node.profiles.port"), value: inboundPortLabel(i), mono: true, dot };
   const egress: Cell = { label: t("node.profiles.egress"), value: i.egress ? t(i.egress === "warp" ? "node.profiles.egress.warp" : "node.profiles.egress.direct") : "" };
+  // the DNS tunnel has no certificate and no domain of its own: its zone, and the one app that gets it
+  if (isDnsTunnel(i.protocol)) return [port, egress, { label: t("dnst.cell.zone"), value: zone, mono: true, title: zone }, { label: t("dnst.cell.for"), value: t("dnst.cell.forValue"), title: t("dnst.onlyFull") }];
   if (i.protocol === "awg") {
     const a = i.awg;
     return [
@@ -170,6 +174,9 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
   const checkRow = checks.data?.rows.find((r) => r.nodeId === node.id);
   const dead = node.status === NodeStatus.DOWN;
   // "Sites near the node": the node scans its own subnet (ProbeService, the VPS panel only) for the target of a REALITY server, the owner's call
+  // a DNS tunnel server's zone, from the records its card shows below (the same cache entry)
+  const dnsIds = data.inbounds.filter((i) => isDnsTunnel(i.protocol)).map((i) => i.id);
+  const zones = useQueries({ queries: dnsIds.map((id) => dnsRecordsQuery(id)) });
   const sniCard = owner && !edition.off("sni_scan") && node.status !== NodeStatus.RETIRED && data.inbounds.some((i) => i.protocol === "vless");
 
   const add = owner ? (
@@ -214,7 +221,8 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
           // the last port check of this profile's port: a dot that leads to it in the ways in
           const tcp = networkOf(i.protocol) === "tcp";
           const checked = tcp ? data.tcpChecks?.find((c) => c.port === (i.publicPort || i.port) && c.verdict) : data.portChecks?.find((c) => c.port === i.port && c.verdict);
-          const cs = cells(t, fmt, i, now, checked && (tcp ? tcpPill(t, checked.verdict) : verdictPill(t, checked as never)));
+          const dns = isDnsTunnel(i.protocol);
+          const cs = cells(t, fmt, i, now, checked && (tcp ? tcpPill(t, checked.verdict) : verdictPill(t, checked as never)), dns ? zones[dnsIds.indexOf(i.id)]?.data?.zone : "");
           const kind = i.lastError ? inboundErrorKind(i.lastError) : null;
           const cell = checkRow?.cells.find((c) => c.deployed && c.inboundId === i.id);
           const look = cell && checkRow ? cellLook(t, fmt, cell, checkRow.nodeStatus) : undefined;
@@ -230,11 +238,12 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
                 ...(st && st.connectP50Ms > 0 ? [{ v: `${st.connectP50Ms} ${t("hl.ms")}`, k: t("np.pf.connect") }] : []),
               ]
             : [];
-          const fix: ReactNode = !owner ? null : kind === "port" ? (
+          // the DNS tunnel has one port and no name to change: its error says what holds the port
+          const fix: ReactNode = !owner ? null : kind === "port" && !dns ? (
               <Button variant="primary" size="md" onClick={() => setEditing({ inbound: i, focus: "port" })}>
                 {t("node.profiles.changePort")}
               </Button>
-            ) : nameFixes(kind) && i.protocol !== "awg" ? (
+            ) : nameFixes(kind) && i.protocol !== "awg" && !dns ? (
               <Button variant="primary" size="md" onClick={() => setEditing({ inbound: i, focus: "sni" })}>
                 {t("node.profiles.setDomain")}
               </Button>
@@ -252,9 +261,12 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
               <div className="grid grid-cols-[28px_minmax(160px,220px)_minmax(120px,170px)_minmax(0,1fr)_88px_auto] items-center gap-4 py-4 ps-6 pe-4 max-[1200px]:grid-cols-[28px_minmax(0,1fr)_auto_auto] max-[1200px]:gap-y-3 max-[720px]:gap-3 max-[720px]:px-4 max-[720px]:py-3.5">
                 <ProtocolTag protocol={i.protocol} compact className="w-7 justify-center px-0" />
                 <div className="flex min-w-0 flex-col">
-                  <Link to="/profiles/$id" params={{ id: i.profileId }} className="truncate font-medium hover:text-accent-text hover:underline">
-                    {i.profileName}
-                  </Link>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Link to="/profiles/$id" params={{ id: i.profileId }} className="truncate font-medium hover:text-accent-text hover:underline">
+                      {i.profileName}
+                    </Link>
+                    {dns && <DnsTunnelTags short />}
+                  </span>
                   <span dir="ltr" className="font-mono text-[11px] font-normal text-muted">{inboundPortLabel(i) || protocolName(i.protocol)}</span>
                 </div>
                 <span className={cx("inline-flex items-center gap-2 text-[13px] whitespace-nowrap", kindTextClass[s.kind])}>
@@ -309,6 +321,7 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
                   </div>
                 ))}
               </dl>
+              {dns && <DnsRecordsCard inboundId={i.id} className="border-t border-line px-6! max-[720px]:px-4!" />}
               {stats.length > 0 && (
                 <div className={cx("flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-b-[15px] border-t border-line bg-step px-6 pt-3 pb-3.5 max-[720px]:px-4", dead && "opacity-40")}>
                   <span className="text-[13px] text-muted">{t("np.pf.day")}</span>
@@ -344,6 +357,7 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
   const toast = useToast();
   const refresh = useInboundRefresh(nodeId);
   const isAwg = inbound.protocol === "awg";
+  const isDns = isDnsTunnel(inbound.protocol);
   // the site this node shows instead of its profile's target (REALITY): its field, and its name is no domain of the node
   const target = useRealityTargetEdit(inbound, onClose);
   // VLESS has a name of its own to set only where it has a certificate: the node's own site behind REALITY, or TLS (the
@@ -416,7 +430,8 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
         }}
         className="flex flex-col gap-3.5"
       >
-        <TextField
+        {/* the DNS tunnel answers on port 53 alone and has no TLS name: the panel refuses another of either, so neither is asked */}
+        {!isDns && <TextField
           label={t("node.profiles.portOverride")}
           value={port}
           onChange={(e) => {
@@ -435,7 +450,7 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
           }
           mono
           error={portError}
-        />
+        />}
         {refused?.code === "port_taken" && Number(refused.vars.free) > 0 && (
           <div className="-mt-2 flex">
             <Button variant="secondary" size="sm" onClick={() => setPort(refused.vars.free!)}>
@@ -471,7 +486,7 @@ function EditInbound({ inbound, focus, nodeId, nodeAddress, onClose }: { inbound
             onAnyway={() => save.mutate(true)}
           />
         )}
-        {!isAwg && named && (
+        {!isAwg && !isDns && named && (
           <TextField
             id={sniId}
             label={t("node.profiles.tlsOverride")}

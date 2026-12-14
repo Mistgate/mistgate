@@ -1,3 +1,4 @@
+import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { protocolName } from "@/lib/series";
 import { toneTagClass } from "./bits";
@@ -22,18 +23,21 @@ export type ProtocolKind = keyof typeof kinds;
 type Look = { tone: Tone; quiet?: boolean; d: string };
 
 // the ids a profile carries, and the short ones that are written by hand
-const alias: Record<string, ProtocolKind> = { hy2: "hysteria2", amneziawg: "awg", awg2: "awg" };
+const alias: Record<string, ProtocolKind> = { hy2: "hysteria2", amneziawg: "awg", awg2: "awg", dnstunnel: "dns" };
 
 /**
  * A protocol as a tag. In a list or a card it is the board's plain tag: the name in the protocol's tone (24px, 6px radius,
  * regular weight), no glyph. `compact` is the board's .tag.pf for dense lists: the 28px glyph alone that opens into the name
  * when the pointer or focus is on it (the name stays in the tag for screen readers). `label` replaces the name (a translated
- * one: the relay, the DNS tunnel). `expanded` keeps a compact tag open (a phone has no pointer).
+ * one: the relay). The DNS tunnel's own tag reads "DNS tunnel · exp.". `expanded` keeps a compact tag open (a phone has no pointer).
  */
 export function ProtocolTag({ protocol, label, compact, expanded, className }: { protocol: string; label?: string; compact?: boolean; expanded?: boolean; className?: string }) {
   const kind = protocol in kinds ? (protocol as ProtocolKind) : alias[protocol];
   const look: Look | undefined = kind ? kinds[kind] : undefined;
-  const name = label ?? (kind === "trusttunnel" ? "TrustTunnel" : protocolName(protocol));
+  const t = useT();
+  // the DNS tunnel (experimental) says so wherever it is a tag: "DNS tunnel · exp.", in the reader's language (the glyph of a dense
+  // list opens into the name alone: there is no room for more)
+  const name = label ?? (protocol === "dnstunnel" ? (compact ? t("dnst.name") : `${t("dnst.name")} · ${t("dnst.tag.expShort")}`) : kind === "trusttunnel" ? "TrustTunnel" : protocolName(protocol));
   return (
     <span
       title={compact ? name : undefined}

@@ -43,6 +43,7 @@ type Node = {
   enum?: unknown[];
   properties?: Record<string, Node>;
   items?: Node;
+  default?: unknown;
   maxItems?: number;
   pattern?: string;
   "x-unit"?: string;
@@ -97,10 +98,16 @@ function collect(node: Node, path: string[], ctx: Ctx, out: Array<Field & { grou
   else if (node.type === "boolean") kind = "toggle";
   else if (node.type === "integer" || node.type === "number") kind = "number";
   else if (node.type === "string") kind = node["x-secret"] ? (widget === "generate" ? "generate" : "secret") : "text";
-  else if (node.type === "array" && node.items?.type === "string") kind = "list";
+  else if (node.type === "array" && (node.items ? node.items.type === "string" : stringsBy(node.default))) kind = "list";
   else return; // other arrays, null, untyped: not something this form can edit
   out.push({ ...leaf(node, path, ctx, kind), critical, group: group ?? "advanced" });
 }
+
+/**
+ * An array whose schema does not say what it holds is a list of strings when its default is one (the DNS tunnel's resolvers:
+ * ["system", "77.88.8.8", ...]); an array with no such hint is not something this form can edit.
+ */
+const stringsBy = (def: unknown) => Array.isArray(def) && def.length > 0 && def.every((x) => typeof x === "string");
 
 function leaf(node: Node, path: string[], ctx: Ctx, kind: FieldKind): Field {
   const labels = node["x-enum-labels"] ?? {};

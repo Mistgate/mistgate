@@ -15,6 +15,8 @@ import { handTyped, warnText } from "./awg-panel";
 import { AwgSettings } from "./awg-settings";
 import { asVersion, minClients, type AwgVersion } from "@/lib/awg";
 import { ConfLine } from "./conf-preview";
+import { DnsTunnelApps, DnsTunnelTags, DnsTunnelWarning } from "./dnstunnel";
+import { isDnsTunnel, prettyPath } from "./dnstunnel-model";
 import { EgressNote } from "./egress-note";
 import { dropsOf, dropWords, nameOf } from "./formats";
 import { mtprotoHidden, mtprotoOn443 } from "./mtproto-form";
@@ -22,7 +24,7 @@ import type { ProfileForm } from "./page-form";
 import { PageFields } from "./page-fields";
 import { DlgFrame } from "./pf-frame";
 import type { TabCtx } from "./page-types";
-import { Gl } from "./pf-bits";
+import { Gl, Mark } from "./pf-bits";
 import { ownLinkOnly, trustTunnelOnly, telegramOnly } from "./protocol-meta";
 import { MASK, getAt, setAt, type Field, type Settings } from "./schema";
 import type { Problem } from "./schema-form";
@@ -76,6 +78,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
   const locked = isAwg && ctx.data.inbounds.length > 0;
   const isVless = info.id === "vless";
   const vlessHiddenIds = useMemo<ReadonlySet<string>>(() => (isVless ? vlessHidden(fields, settings) : new Set()), [isVless, fields, settings]);
+  const isDns = isDnsTunnel(info.id);
   const isMtproto = info.id === "mtproto";
   const mtprotoHiddenIds = useMemo<ReadonlySet<string>>(() => (isMtproto ? mtprotoHidden(fields, settings) : new Set()), [isMtproto, fields, settings]);
   const hidden = isVless && vlessHiddenIds.size > 0 ? vlessHiddenIds : isMtproto && mtprotoHiddenIds.size > 0 ? mtprotoHiddenIds : undefined;
@@ -105,6 +108,20 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
       );
     }
     if (info.id === "hysteria2" && f.id === "masquerade.type") return <VlessHy2Docs />;
+    // the DNS tunnel's domain: a new one moves every server to a new zone; the records to add are with the servers
+    if (isDns && f.id === "base_domain") {
+      const moved = ctx.servers.length > 0 && getAt(settings, f.path) !== getAt(form.base, f.path);
+      return (
+        <span className="dt-note">
+          {moved && note(t("dnst.domain.changed"), "warn")}
+          {ctx.servers.length > 0 && (
+            <button type="button" className="an-lk" onClick={() => ctx.goTab("servers")}>
+              {t("dnst.domain.toRecords")}
+            </button>
+          )}
+        </span>
+      );
+    }
     return null;
   };
   const onChange = isAwg ? (n: typeof settings) => form.edit(handTyped(settings, n)) : isVless ? (n: typeof settings) => form.edit(vlessEdited(settings, n)) : form.edit;
@@ -218,6 +235,16 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
             ))}
           </section>
         )}
+        {isDns && (
+          <section className="card dt-wcard">
+            <div className="dt-h">
+              <Mark k="dn" />
+              <h3>{t("dnst.name")}</h3>
+              <DnsTunnelTags />
+            </div>
+            <DnsTunnelWarning />
+          </section>
+        )}
         <div className={cx("pp-form", readOnly && "ro")} inert={readOnly}>
           {isAwg ? (
             <AwgSettings
@@ -296,9 +323,10 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
             ) : (view?.errors.length ?? 0) > 0 ? (
               <small className="pf-dn">{t("pf.st.previewErrors")}</small>
             ) : (
-              <pre className="pp-pre mono">{view ? view.clientPreview.split("\n").map((line, i) => <ConfLine key={i} text={line} />) : <span className="pp-q1">{t("profiles.previewBusy")}</span>}</pre>
+              <pre className="pp-pre mono">{view ? (isDns ? prettyPath(view.clientPreview) : view.clientPreview).split("\n").map((line, i) => <ConfLine key={i} text={line} />) : <span className="pp-q1">{t("profiles.previewBusy")}</span>}</pre>
             )}
             {trustTunnelOnly(info.apps) && !preview.isError && (view?.errors.length ?? 0) === 0 && <TrustTunnelLink settings={settings} />}
+            {isDns && <p className="pp-q1">{t("dnst.previewHint")}</p>}
           </div>
         </section>
         <section className="card pp-sec">
@@ -309,7 +337,8 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
             <h3>{t("pf.st.apps")}</h3>
           </div>
           <div className="pp-asb">
-            {!preview.isError && !ownLinkOnly(info.apps) && fmts.length > 0 && (
+            {isDns && <DnsTunnelApps />}
+            {!isDns && !preview.isError && !ownLinkOnly(info.apps) && fmts.length > 0 && (
               <div className="pr-fm" role="group" aria-label={t("profiles.fmt.title")}>
                 {fmts.map((f) => {
                   const d = drops.find((x) => x.formats.includes(f.format));
@@ -329,7 +358,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
                 )}
               </div>
             )}
-            {(isAwg ? [] : noteLines).map((l, i) => (
+            {(isAwg || isDns ? [] : noteLines).map((l, i) => (
               <p key={i} className={cx("pp-q1", l.c)}>
                 {l.text}
               </p>
