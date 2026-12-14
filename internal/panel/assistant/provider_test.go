@@ -348,3 +348,27 @@ func TestProviderModelsAndResponseSizeLimit(t *testing.T) {
 		t.Fatal("provider response larger than 4 MiB was accepted")
 	}
 }
+
+// OpenCode Go answers 400 to a request without x-opencode-session, a bad key included: the panel's own adapter sends one.
+func TestOpenCodeGoSendsSessionHeader(t *testing.T) {
+	var sessions []string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sessions = append(sessions, r.Header.Get("x-opencode-session"))
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	op := adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO
+	s := New(Config{ProviderBases: map[adminv1.AssistantProvider]string{op: server.URL}, HTTPClients: map[adminv1.AssistantProvider]*http.Client{op: server.Client()}})
+	if _, err := s.providers[op].Check(context.Background(), "bad"); providerCode(err) != "bad_key" {
+		t.Fatalf("check: %v (%s)", err, providerCode(err))
+	}
+	if len(sessions) != 1 || !strings.HasPrefix(sessions[0], "ses_") || len(sessions[0]) < 20 {
+		t.Fatalf("sessions: %q", sessions)
+	}
+	deepseek := adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK
+	s = New(Config{ProviderBases: map[adminv1.AssistantProvider]string{deepseek: server.URL}, HTTPClients: map[adminv1.AssistantProvider]*http.Client{deepseek: server.Client()}})
+	_, _ = s.providers[deepseek].Check(context.Background(), "bad")
+	if sessions[1] != "" {
+		t.Fatalf("another provider got the OpenCode session header: %q", sessions[1])
+	}
+}
