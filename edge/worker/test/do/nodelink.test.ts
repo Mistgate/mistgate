@@ -577,8 +577,9 @@ describe("NodeLink failures", () => {
   it("never sets the session's alarm closer than a second, whatever Go answers", async () => {
     script({ step: ({ event }) => ({ state: event.kind, frames: [], alarmAt: Date.now() }) });
     const id = newNode();
+    const before = Date.now(); // the step runs after this, so its alarm is at least a second past it
     await login(id);
-    expect((await alarmOf(id)) ?? 0).toBeGreaterThan(Date.now() + 800);
+    expect((await alarmOf(id)) ?? 0).toBeGreaterThanOrEqual(before + 1000);
   });
 
   it("closes only the other authenticated sockets with 4000: a handshake in progress stays", async () => {
