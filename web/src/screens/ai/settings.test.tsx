@@ -55,7 +55,7 @@ async function mount(includeCustom = false) {
   // what a panel answers before the owner ever picked a provider: none stored, only Ollama Cloud connected
   getAssistantSettings.mockResolvedValue({
     settings: { enabled: true, provider: AssistantProvider.UNSPECIFIED, effort: AssistantEffort.UNSPECIFIED, audience: AssistantAudience.UNSPECIFIED, panelNotes: "", retentionDays: 90 },
-    providers: [status(AssistantProvider.ANTHROPIC, false), status(AssistantProvider.DEEPSEEK, false), status(AssistantProvider.ZAI, false), status(AssistantProvider.OLLAMA_CLOUD, true), ...(includeCustom ? [status(AssistantProvider.CUSTOM_1, false)] : [])],
+    providers: [status(AssistantProvider.ANTHROPIC, false), status(AssistantProvider.DEEPSEEK, false), status(AssistantProvider.ZAI, false), status(AssistantProvider.OLLAMA_CLOUD, true), status(AssistantProvider.OPENCODE_GO, false), ...(includeCustom ? [status(AssistantProvider.CUSTOM_1, false)] : [])],
     usage: [],
   });
   updateAssistantSettings.mockResolvedValue({ settings: {}, providers: [] });
@@ -116,7 +116,7 @@ describe("the assistant's settings", () => {
     expect(texts).toEqual(["Replace key", "Delete key"]);
     // a provider with no key says so and offers to connect it
     const off = [...document.querySelectorAll(".ai-prov.off")];
-    expect(off.length).toBe(3);
+    expect(off.length).toBe(4);
     expect(off[0]!.textContent).toContain("Not connected");
     expect([...off[0]!.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Connect")).toBe(true);
   });

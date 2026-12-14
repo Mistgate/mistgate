@@ -18,8 +18,8 @@ import { SecureField } from "./secure-field";
 // only the kind and its context; it never sees the value, and the card forgets it the moment it is sent. All that is kept is
 // this browser's note that it was entered, with the hint the panel itself shows ("…Q7wA").
 
-const providerIds: Record<string, AssistantProvider> = { anthropic: AssistantProvider.ANTHROPIC, deepseek: AssistantProvider.DEEPSEEK, zai: AssistantProvider.ZAI, ollama_cloud: AssistantProvider.OLLAMA_CLOUD };
-const providerKeys: Record<string, MessageKey> = { anthropic: "ai.prov.anthropic", deepseek: "ai.prov.deepseek", zai: "ai.prov.zai", ollama_cloud: "ai.prov.ollama" };
+const providerIds: Record<string, AssistantProvider> = { anthropic: AssistantProvider.ANTHROPIC, deepseek: AssistantProvider.DEEPSEEK, zai: AssistantProvider.ZAI, ollama_cloud: AssistantProvider.OLLAMA_CLOUD, opencode_go: AssistantProvider.OPENCODE_GO };
+const providerKeys: Record<string, MessageKey> = { anthropic: "ai.prov.anthropic", deepseek: "ai.prov.deepseek", zai: "ai.prov.zai", ollama_cloud: "ai.prov.ollama", opencode_go: "ai.prov.opencode" };
 
 const HINTS_KEY = "assistant-ui-hints";
 const readHints = (): Record<string, string> => {

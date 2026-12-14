@@ -22,6 +22,7 @@ const settings = {
     { provider: AssistantProvider.DEEPSEEK, connected: false, keyHint: "", addedUnix: 0, choice: { provider: AssistantProvider.DEEPSEEK, model: "", budgetUsdMonth: 20 }, spentUsdMonth: 0, lastErrorCode: "", lastErrorUnix: 0 },
     { provider: AssistantProvider.ZAI, connected: false, keyHint: "", addedUnix: 0, choice: { provider: AssistantProvider.ZAI, model: "", budgetUsdMonth: 20 }, spentUsdMonth: 0, lastErrorCode: "", lastErrorUnix: 0 },
     { provider: AssistantProvider.OLLAMA_CLOUD, connected: true, keyHint: "x9Lk", addedUnix: NOW - 86400, choice: { provider: AssistantProvider.OLLAMA_CLOUD, model: "", budgetUsdMonth: 10 }, spentUsdMonth: 0.42, lastErrorCode: "rate_limited", lastErrorUnix: NOW - 3600 },
+    { provider: AssistantProvider.OPENCODE_GO, connected: false, keyHint: "", addedUnix: 0, choice: { provider: AssistantProvider.OPENCODE_GO, model: "", budgetUsdMonth: 20 }, spentUsdMonth: 0, lastErrorCode: "", lastErrorUnix: 0 },
   ],
   usage: [
     { adminId: "adm_1", adminName: "Owner", usd: 3.71, turns: 48 },

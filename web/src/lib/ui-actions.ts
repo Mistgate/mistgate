@@ -60,7 +60,7 @@ export function parseOpen(args: unknown): OpenAction | null {
 export type SecretKind = "provider_key" | "telegram_token" | "warp_license";
 export type SecretAction = { kind: "secret"; secret: SecretKind; provider: string; node: string };
 
-const secretProviders = ["anthropic", "deepseek", "zai", "ollama_cloud"];
+const secretProviders = ["anthropic", "deepseek", "zai", "ollama_cloud", "opencode_go"];
 
 /** A ui_secret_form call as a card: the kind of secret and its context (which provider, which node), never a value. */
 export function parseSecret(args: unknown): SecretAction | null {

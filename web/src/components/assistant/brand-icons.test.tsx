@@ -4,7 +4,7 @@ import { customProviderBrand, providerBrand } from "./brand-icons";
 
 describe("brand marks", () => {
   it("has a mark for every built-in provider", () => {
-    for (const p of [AssistantProvider.ANTHROPIC, AssistantProvider.DEEPSEEK, AssistantProvider.ZAI, AssistantProvider.OLLAMA_CLOUD]) expect(providerBrand[p]).toBeTruthy();
+    for (const p of [AssistantProvider.ANTHROPIC, AssistantProvider.DEEPSEEK, AssistantProvider.ZAI, AssistantProvider.OLLAMA_CLOUD, AssistantProvider.OPENCODE_GO]) expect(providerBrand[p]).toBeTruthy();
   });
   it("recognizes custom provider addresses without trusting a hostname suffix", () => {
     expect(customProviderBrand("https://openrouter.ai/api/v1")).toBe("openrouter");

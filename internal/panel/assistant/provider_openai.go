@@ -29,6 +29,9 @@ func (a *openAIAdapter) Check(ctx context.Context, key string) ([]modelInfo, err
 	if isCustomProvider(a.kind) {
 		return a.checkCustom(ctx, key)
 	}
+	if a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO {
+		return a.checkOpenCodeGo(ctx, key)
+	}
 	if a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_ZAI {
 		body, _ := json.Marshal(map[string]any{
 			"model": a.defaultModel, "messages": []any{map[string]any{"role": "user", "content": "ok"}},
@@ -87,6 +90,84 @@ func (a *openAIAdapter) Check(ctx context.Context, key string) ([]modelInfo, err
 	}
 	if a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK && len(models) == 0 {
 		return nil, apiError("provider_unreachable")
+	}
+	return models, nil
+}
+
+func (a *openAIAdapter) checkOpenCodeGo(ctx context.Context, key string) ([]modelInfo, error) {
+	body, _ := json.Marshal(map[string]any{"model": a.defaultModel, "messages": []any{map[string]any{"role": "user", "content": "ok"}}, "max_tokens": 1})
+	resp, err := a.http.request(ctx, http.MethodPost, "chat/completions", key, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		err = statusError(resp.StatusCode, resp.Body)
+		resp.Body.Close()
+		return nil, err
+	}
+	_, err = io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		return nil, apiError("provider_unreachable")
+	}
+	fallback := func() ([]modelInfo, error) { return append([]modelInfo(nil), a.models...), nil }
+	resp, err = a.http.request(ctx, http.MethodGet, "models", key, "", nil)
+	if err != nil {
+		return fallback()
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fallback()
+	}
+	var payload struct {
+		Data []struct {
+			ID           string                     `json:"id"`
+			Name         string                     `json:"name"`
+			API          map[string]json.RawMessage `json:"api"`
+			Capabilities struct {
+				Tools struct {
+					Supported bool `json:"supported"`
+				} `json:"tools"`
+			} `json:"capabilities"`
+			Go struct {
+				Training bool `json:"training"`
+			} `json:"go"`
+			Limit struct {
+				Context int64 `json:"context"`
+			} `json:"limit"`
+			Cost struct {
+				Text struct {
+					Input struct {
+						Price float64 `json:"price"`
+					} `json:"input"`
+					Output struct {
+						Price float64 `json:"price"`
+					} `json:"output"`
+				} `json:"text"`
+			} `json:"cost"`
+		} `json:"data"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&payload) != nil {
+		return fallback()
+	}
+	var models []modelInfo
+	for _, row := range payload.Data {
+		id := strings.TrimSpace(row.ID)
+		_, chat := row.API["chat-completions"]
+		if id == "" || len(id) > 256 || !chat || !row.Capabilities.Tools.Supported || row.Go.Training {
+			continue
+		}
+		name := strings.TrimSpace(row.Name)
+		if name == "" {
+			name = id
+		}
+		models = append(models, modelInfo{id: id, name: name, context: row.Limit.Context, inputPrice: row.Cost.Text.Input.Price, outputPrice: row.Cost.Text.Output.Price, recommended: id == a.defaultModel})
+		if len(models) == 500 {
+			break
+		}
+	}
+	if len(models) == 0 {
+		return fallback()
 	}
 	return models, nil
 }
@@ -215,7 +296,7 @@ func (a *openAIAdapter) Stream(ctx context.Context, key string, req modelRequest
 	if a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK || a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_ZAI {
 		bodyMap["reasoning_effort"] = openAIReasoningEffort(a.kind, req.Effort)
 	}
-	if a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK || a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_ZAI || a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_OLLAMA_CLOUD || isCustomProvider(a.kind) {
+	if a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_DEEPSEEK || a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_ZAI || a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_OLLAMA_CLOUD || a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO || isCustomProvider(a.kind) {
 		bodyMap["stream_options"] = map[string]any{"include_usage": true}
 	}
 	if a.kind == adminv1.AssistantProvider_ASSISTANT_PROVIDER_ZAI {
