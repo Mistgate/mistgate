@@ -182,6 +182,7 @@ SSH 服务器地址 {203.0.113.10} | SSH 端口 {22}
 - [一个 443，多个服务共用](guide/shared-port.md)：VLESS、TrustTunnel 和 MTProto 如何按名称共用同一节点的 TCP 443、哪些不能共用、陌生访问者会看到什么、DNS 记录、在管理后台和通过 MCP 的设置方法、端口卡片及其限制。
 - [MTProto（Telegram 代理）](guide/mtproto.md)：仅供 Telegram 应用使用的代理（实验性）：握手中名称的两种选择、用户的密钥和链接、中转，以及它的局限。
 - [TrustTunnel](guide/trusttunnel.md)：运行在普通 HTTPS 之上、各平台都有官方应用的 VPN（实验性）：它需要什么、各项设置、用户的 `tt://` 密钥，以及它的局限。
+- [DNS 隧道](guide/dns-tunnel.md)：在只有 DNS 能出网的网络中，藏在 DNS 查询里的应急通道（实验性）：需要什么样的域名、在注册商处添加的两条记录及其检查、各项设置，以及谁会收到它。
 - [AmneziaWG](guide/amneziawg.md)：AmneziaWG 2.0 和 3.1 协议配置、用户态或内核模块、设备和密钥。
 - [WARP](guide/warp.md)：通过 Cloudflare WARP 转发协议配置的流量。
 - [经入口节点中转](guide/relays.md)：中转何时能帮到网络封锁了节点的用户、它解决不了什么、入口能看到什么，以及如何添加。

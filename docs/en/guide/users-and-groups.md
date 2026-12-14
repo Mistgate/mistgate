@@ -205,6 +205,8 @@ The switch **Telegram proxy** gives the person the [MTProto](mtproto.md) servers
 
 The switch **TrustTunnel** gives the person the [TrustTunnel](trusttunnel.md) servers of their group, for the official TrustTunnel apps (experimental). The Mistgate app has its own switch and gets TrustTunnel servers directly.
 
+The [DNS tunnel](dns-tunnel.md) has no switch of its own: it rides on the **Mistgate app** row, because no other app can use it.
+
 - Turning it on makes the person's key at once when the person is active; otherwise the card has **Issue key**. Turning it off revokes the key and its links. It cannot stand alone: at least one of the link apps and **AmneziaVPN** stays on.
 - The key is a device of kind key and **counts against the device limit**, like an AmneziaVPN key. At the limit **Issue key** is refused with the device-limit error; a disabled person gets no key. For a disabled or expired person the key is suspended and the links stop working until the access is back.
 - The block **TrustTunnel** on the card shows the links (a QR code, **Copy**) and has **Issue key** and **Revoke key**. A server with a self-signed certificate has no link.
