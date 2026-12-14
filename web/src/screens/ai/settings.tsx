@@ -27,7 +27,7 @@ type Choice = Plain<ProviderChoice>;
 
 const retentions = [7, 30, 90, 180, 365, 0] as const;
 /** What a scene calls a provider. */
-const providerSlug: Partial<Record<AssistantProvider, string>> = { [AssistantProvider.ANTHROPIC]: "anthropic", [AssistantProvider.DEEPSEEK]: "deepseek", [AssistantProvider.ZAI]: "zai", [AssistantProvider.OLLAMA_CLOUD]: "ollama" };
+const providerSlug: Partial<Record<AssistantProvider, string>> = { [AssistantProvider.ANTHROPIC]: "anthropic", [AssistantProvider.DEEPSEEK]: "deepseek", [AssistantProvider.ZAI]: "zai", [AssistantProvider.OLLAMA_CLOUD]: "ollama", [AssistantProvider.OPENCODE_GO]: "opencode" };
 const isCustom = (p: AssistantProvider) => p >= AssistantProvider.CUSTOM_1 && p <= AssistantProvider.CUSTOM_5;
 
 export function AssistantTab() {

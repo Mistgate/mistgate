@@ -42,6 +42,8 @@ func providerSlug(p adminv1.AssistantProvider) string {
 		return "zai"
 	case adminv1.AssistantProvider_ASSISTANT_PROVIDER_OLLAMA_CLOUD:
 		return "ollama_cloud"
+	case adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO:
+		return "opencode_go"
 	default:
 		return "unknown"
 	}

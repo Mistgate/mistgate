@@ -62,6 +62,7 @@ export const providers = [
   { id: AssistantProvider.DEEPSEEK, name: "ai.prov.deepseek", data: "ai.prov.deepseek.data" },
   { id: AssistantProvider.ZAI, name: "ai.prov.zai", data: "ai.prov.zai.data" },
   { id: AssistantProvider.OLLAMA_CLOUD, name: "ai.prov.ollama", data: "ai.prov.ollama.data" },
+  { id: AssistantProvider.OPENCODE_GO, name: "ai.prov.opencode", data: "ai.prov.opencode.data" },
 ] as const satisfies readonly { id: AssistantProvider; name: MessageKey; data: MessageKey }[];
 
 export const providerName = (p: AssistantProvider): MessageKey => providers.find((x) => x.id === p)?.name ?? "ai.prov.anthropic";

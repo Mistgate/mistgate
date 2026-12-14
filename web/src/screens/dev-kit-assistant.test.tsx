@@ -240,7 +240,7 @@ describe("what a scene shows", () => {
     await draw("empty.md");
     expect($(".as-md")?.getAttribute("aria-expanded")).toBe("true");
     const tabs = all("[role=tab]");
-    expect(tabs.map((x) => x.textContent)).toEqual(["Anthropic", "Z.ai", "Ollama Cloud", "DeepSeek"]);
+    expect(tabs.map((x) => x.textContent)).toEqual(["Anthropic", "Z.ai", "Ollama Cloud", "DeepSeek", "OpenCode Go"]);
     expect($("[role=tab][aria-selected=true]")?.textContent).toBe("Anthropic");
     expect($("[role=tab].as-cur")?.textContent).toBe("Anthropic");
     expect($("[role=option]")?.getAttribute("aria-selected")).toBe("true");

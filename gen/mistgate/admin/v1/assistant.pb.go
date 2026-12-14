@@ -39,21 +39,24 @@ const (
 	AssistantProvider_ASSISTANT_PROVIDER_CUSTOM_3 AssistantProvider = 7
 	AssistantProvider_ASSISTANT_PROVIDER_CUSTOM_4 AssistantProvider = 8
 	AssistantProvider_ASSISTANT_PROVIDER_CUSTOM_5 AssistantProvider = 9
+	// OpenAI-compatible Chat Completions, https://opencode.ai/inference/go/openai/v1.
+	AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO AssistantProvider = 10
 )
 
 // Enum value maps for AssistantProvider.
 var (
 	AssistantProvider_name = map[int32]string{
-		0: "ASSISTANT_PROVIDER_UNSPECIFIED",
-		1: "ASSISTANT_PROVIDER_ANTHROPIC",
-		2: "ASSISTANT_PROVIDER_DEEPSEEK",
-		3: "ASSISTANT_PROVIDER_ZAI",
-		4: "ASSISTANT_PROVIDER_OLLAMA_CLOUD",
-		5: "ASSISTANT_PROVIDER_CUSTOM_1",
-		6: "ASSISTANT_PROVIDER_CUSTOM_2",
-		7: "ASSISTANT_PROVIDER_CUSTOM_3",
-		8: "ASSISTANT_PROVIDER_CUSTOM_4",
-		9: "ASSISTANT_PROVIDER_CUSTOM_5",
+		0:  "ASSISTANT_PROVIDER_UNSPECIFIED",
+		1:  "ASSISTANT_PROVIDER_ANTHROPIC",
+		2:  "ASSISTANT_PROVIDER_DEEPSEEK",
+		3:  "ASSISTANT_PROVIDER_ZAI",
+		4:  "ASSISTANT_PROVIDER_OLLAMA_CLOUD",
+		5:  "ASSISTANT_PROVIDER_CUSTOM_1",
+		6:  "ASSISTANT_PROVIDER_CUSTOM_2",
+		7:  "ASSISTANT_PROVIDER_CUSTOM_3",
+		8:  "ASSISTANT_PROVIDER_CUSTOM_4",
+		9:  "ASSISTANT_PROVIDER_CUSTOM_5",
+		10: "ASSISTANT_PROVIDER_OPENCODE_GO",
 	}
 	AssistantProvider_value = map[string]int32{
 		"ASSISTANT_PROVIDER_UNSPECIFIED":  0,
@@ -66,6 +69,7 @@ var (
 		"ASSISTANT_PROVIDER_CUSTOM_3":     7,
 		"ASSISTANT_PROVIDER_CUSTOM_4":     8,
 		"ASSISTANT_PROVIDER_CUSTOM_5":     9,
+		"ASSISTANT_PROVIDER_OPENCODE_GO":  10,
 	}
 )
 
@@ -4372,7 +4376,7 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\x14DeleteMemoryResponse\"\x12\n" +
 	"\x10ForgetAllRequest\"-\n" +
 	"\x11ForgetAllResponse\x12\x18\n" +
-	"\adeleted\x18\x01 \x01(\rR\adeleted*\xe0\x02\n" +
+	"\adeleted\x18\x01 \x01(\rR\adeleted*\x84\x03\n" +
 	"\x11AssistantProvider\x12\"\n" +
 	"\x1eASSISTANT_PROVIDER_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cASSISTANT_PROVIDER_ANTHROPIC\x10\x01\x12\x1f\n" +
@@ -4383,7 +4387,9 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\x1bASSISTANT_PROVIDER_CUSTOM_2\x10\x06\x12\x1f\n" +
 	"\x1bASSISTANT_PROVIDER_CUSTOM_3\x10\a\x12\x1f\n" +
 	"\x1bASSISTANT_PROVIDER_CUSTOM_4\x10\b\x12\x1f\n" +
-	"\x1bASSISTANT_PROVIDER_CUSTOM_5\x10\t*\x8b\x01\n" +
+	"\x1bASSISTANT_PROVIDER_CUSTOM_5\x10\t\x12\"\n" +
+	"\x1eASSISTANT_PROVIDER_OPENCODE_GO\x10\n" +
+	"*\x8b\x01\n" +
 	"\x0fAssistantEffort\x12 \n" +
 	"\x1cASSISTANT_EFFORT_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16ASSISTANT_EFFORT_QUICK\x10\x01\x12\x1b\n" +

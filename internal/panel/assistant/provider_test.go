@@ -29,6 +29,84 @@ func testHTTP(t *testing.T, base string, roots *x509.CertPool) providerHTTP {
 	return httpClient
 }
 
+func TestOpenCodeGoCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		status       int
+		list         string
+		wantFallback bool
+	}{
+		{"bad key", http.StatusUnauthorized, "", false},
+		{"filtered", http.StatusOK, `{"data":[{"id":"deepseek-v4.1-flash","name":"Flash","api":{"chat-completions":{}},"capabilities":{"tools":{"supported":true}},"limit":{"context":123},"cost":{"text":{"input":{"price":0.15},"output":{"price":0.6}}}},{"id":"responses","api":{"responses":{}},"capabilities":{"tools":{"supported":true}}},{"id":"training","api":{"chat-completions":{}},"capabilities":{"tools":{"supported":true}},"go":{"training":true}},{"id":"no-tools","api":{"chat-completions":{}},"capabilities":{"tools":{"supported":false}}}]}`, false},
+		{"list failure", http.StatusOK, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/chat/completions" {
+					var body map[string]any
+					_ = json.NewDecoder(r.Body).Decode(&body)
+					if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer key" || body["max_tokens"] != float64(1) || body["model"] != "deepseek-v4.1-flash" {
+						t.Errorf("invalid probe: %#v", body)
+					}
+					w.WriteHeader(tc.status)
+					return
+				}
+				if tc.list == "" {
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				fmt.Fprint(w, tc.list)
+			}))
+			defer server.Close()
+			spec, _ := specFor(adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO)
+			a := &openAIAdapter{kind: spec.provider, http: testHTTP(t, server.URL, server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs), models: spec.curated, defaultModel: spec.defaultModel}
+			models, err := a.Check(context.Background(), "key")
+			if tc.status == http.StatusUnauthorized {
+				if providerCode(err) != "bad_key" {
+					t.Fatalf("expected bad_key: %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantFallback {
+				if len(models) != len(spec.curated) {
+					t.Fatalf("fallback: %+v", models)
+				}
+				return
+			}
+			if len(models) != 1 || models[0].name != "Flash" || models[0].context != 123 || models[0].inputPrice != .15 || models[0].outputPrice != .6 || !models[0].recommended {
+				t.Fatalf("models: %+v", models)
+			}
+		})
+	}
+}
+
+func TestOpenCodeGoStreamOptions(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		options, _ := body["stream_options"].(map[string]any)
+		if options["include_usage"] != true || body["tool_choice"] != "auto" {
+			t.Errorf("options: %#v", body)
+		}
+		if _, ok := body["reasoning_effort"]; ok {
+			t.Errorf("unexpected reasoning_effort: %#v", body)
+		}
+		if _, ok := body["thinking"]; ok {
+			t.Errorf("unexpected thinking: %#v", body)
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer server.Close()
+	a := &openAIAdapter{kind: adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO, http: testHTTP(t, server.URL, server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs)}
+	_, err := a.Stream(context.Background(), "key", modelRequest{Model: "m", Tools: []mcp.AssistantTool{{Name: "lookup", InputSchema: json.RawMessage(`{"type":"object"}`)}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOpenAIStreamToolFragmentsReasoningAndHistory(t *testing.T) {
 	var calls atomic.Int32
 	var secondMessages []map[string]any

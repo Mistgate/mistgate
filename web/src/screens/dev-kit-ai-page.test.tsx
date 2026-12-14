@@ -110,7 +110,7 @@ describe("what a scene shows", () => {
   it("the assistant: the provider in use is open, the others are rows with their state", async () => {
     await draw("as");
     expect(all(".pp-sh h3").map((h) => h.textContent)).toEqual(["Assistant", "Access and history", "Providers", "This month"]);
-    expect(all(".ai-prov")).toHaveLength(5);
+    expect(all(".ai-prov")).toHaveLength(6);
     expect($(".ai-prov.on.open")?.textContent).toContain("Anthropic");
     expect($(".ai-prov.on.open")?.textContent).toContain("$3.41 of $20");
     expect($(".ai-prov.off")?.textContent).toContain("Not connected");

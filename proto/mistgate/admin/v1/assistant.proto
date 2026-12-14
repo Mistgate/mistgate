@@ -106,6 +106,8 @@ enum AssistantProvider {
   ASSISTANT_PROVIDER_CUSTOM_3 = 7;
   ASSISTANT_PROVIDER_CUSTOM_4 = 8;
   ASSISTANT_PROVIDER_CUSTOM_5 = 9;
+  // OpenAI-compatible Chat Completions, https://opencode.ai/inference/go/openai/v1.
+  ASSISTANT_PROVIDER_OPENCODE_GO = 10;
 }
 
 // How hard the model thinks: Anthropic effort low / medium / high, reasoning_effort where a provider takes one.

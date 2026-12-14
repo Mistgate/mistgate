@@ -83,6 +83,7 @@ export function settingsData(mods: ReadonlySet<string>) {
       on(AssistantProvider.DEEPSEEK, "k3Rt"),
       status(AssistantProvider.ZAI),
       status(AssistantProvider.OLLAMA_CLOUD),
+      status(AssistantProvider.OPENCODE_GO),
       status(AssistantProvider.CUSTOM_1),
     ],
     usage: [{ adminId: "adm_1", adminName: "owner", usd: bud ? 20 : 4.03, turns: bud ? 612 : 118 }],

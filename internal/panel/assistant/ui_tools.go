@@ -106,14 +106,14 @@ func (s *Service) uiTarget(ctx context.Context, kind, ref string) (id, name stri
 // chooses only the kind and the context, and never receives the value. Owner only, like the calls behind them.
 var uiSecretKinds = map[string]string{"provider_key": "provider", "telegram_token": "", "warp_license": "node"}
 
-var uiSecretProviders = map[string]bool{"anthropic": true, "deepseek": true, "zai": true, "ollama_cloud": true}
+var uiSecretProviders = map[string]bool{"anthropic": true, "deepseek": true, "zai": true, "ollama_cloud": true, "opencode_go": true}
 
 // uiSecretToolSchema is offered to the owner only.
 func uiSecretToolSchema() mcp.AssistantTool {
 	return mcp.AssistantTool{
 		Name:        "ui_secret_form",
 		Description: "Offer a secure field in the chat for a secret the owner must enter: an AI provider's API key (kind provider_key, with provider), the Telegram bot token (telegram_token), the WARP account of a node (warp_license, with node). The value goes straight to the panel; you never see it and cannot pass it on. Use it instead of asking the person to type a key or token to you. A node install's password is typed on its plan's approval card, not here.",
-		InputSchema: json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["provider_key","telegram_token","warp_license"]},"provider":{"type":"string","enum":["anthropic","deepseek","zai","ollama_cloud"]},"node":{"type":"string","maxLength":64}},"required":["kind"],"additionalProperties":false}`),
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"kind":{"type":"string","enum":["provider_key","telegram_token","warp_license"]},"provider":{"type":"string","enum":["anthropic","deepseek","zai","ollama_cloud","opencode_go"]},"node":{"type":"string","maxLength":64}},"required":["kind"],"additionalProperties":false}`),
 	}
 }
 
@@ -135,7 +135,7 @@ func uiSecretTool(raw []byte) toolExecution {
 	switch context {
 	case "provider":
 		if !uiSecretProviders[args.Provider] || args.Node != "" {
-			return toolExecution{output: toolOutput{err: true, text: "provider_key needs the provider (anthropic, deepseek, zai or ollama_cloud)"}}
+			return toolExecution{output: toolOutput{err: true, text: "provider_key needs the provider (anthropic, deepseek, zai, ollama_cloud or opencode_go)"}}
 		}
 		canonical["provider"] = args.Provider
 	case "node":

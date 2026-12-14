@@ -100,6 +100,7 @@ const shortNote: Partial<Record<AssistantProvider, MessageKey>> = {
   [AssistantProvider.ANTHROPIC]: "as.pick.note.an",
   [AssistantProvider.ZAI]: "as.pick.note.za",
   [AssistantProvider.OLLAMA_CLOUD]: "as.pick.note.ol",
+  [AssistantProvider.OPENCODE_GO]: "as.pick.note.oc",
   [AssistantProvider.DEEPSEEK]: "as.pick.note.ds",
 };
 

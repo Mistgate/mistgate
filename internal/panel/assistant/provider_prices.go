@@ -40,6 +40,15 @@ var providerSpecs = []providerSpec{
 			{id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", context: 1000000, inputPrice: 2, outputPrice: 10},
 			{id: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash", context: 976000, inputPrice: .15, outputPrice: .60},
 			{id: "gemma4", name: "Gemma 4", context: 256000, inputPrice: .14, outputPrice: .40}}},
+	{provider: adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO,
+		base: "https://opencode.ai/inference/go/openai/v1", defaultModel: "deepseek-v4.1-flash",
+		curated: []modelInfo{{id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", context: 1000000, inputPrice: .15, outputPrice: .60, recommended: true},
+			{id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", context: 1000000, inputPrice: .66, outputPrice: 1.98},
+			{id: "glm-5.3", name: "GLM-5.3", context: 1000000, inputPrice: 1.40, outputPrice: 4.40},
+			{id: "glm-5.3-flash", name: "GLM-5.3 Flash", context: 1000000, inputPrice: .15, outputPrice: .50},
+			{id: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", context: 1048576, inputPrice: 2, outputPrice: 10},
+			{id: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash", context: 1000000, inputPrice: .15, outputPrice: .60},
+			{id: "step-5", name: "Step 5", context: 1000000, inputPrice: 1, outputPrice: 2.70}}},
 }
 
 func init() {
