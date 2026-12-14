@@ -39,13 +39,13 @@ func B64(k [32]byte) string { return base64.StdEncoding.EncodeToString(k[:]) }
 
 // Flavor names a client implementation: which AmneziaWG generation it speaks.
 const (
-	Flavor31 = "3.1" // amneziawg-go v3.1.20260828 (the pin)
+	Flavor31 = "3.1" // amneziawg-go v3.1.20261116 (the pin)
 	Flavor30 = "3.0" // amneziawg-go v3.0.20260805: no RandomTrailers / DisableCookies
 	Flavor20 = "2.0" // amneziawg-go v0.2.17, the last of the 2.0 line
 )
 
 var flavors = map[string]struct{ module, version string }{
-	Flavor31: {"github.com/amnezia-vpn/amneziawg-go/v3", "v3.1.20260828"},
+	Flavor31: {"github.com/amnezia-vpn/amneziawg-go/v3", "v3.1.20261116"},
 	Flavor30: {"github.com/amnezia-vpn/amneziawg-go/v3", "v3.0.20260805"},
 	Flavor20: {"github.com/amnezia-vpn/amneziawg-go", "v0.2.17"},
 }

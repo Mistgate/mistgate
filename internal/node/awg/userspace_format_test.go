@@ -11,7 +11,7 @@ import (
 func TestUnknownInitiationLogFormatMatchesPinnedAmneziawg(t *testing.T) {
 	const (
 		modulePath    = "github.com/amnezia-vpn/amneziawg-go/v3"
-		moduleVersion = "v3.1.20260828"
+		moduleVersion = "v3.1.20261116"
 	)
 	if !isUnknownInitiationLog(unknownInitiationLogFormat) || isUnknownInitiationLog(unknownInitiationLogFormat+" extra") {
 		t.Fatal("unknown initiation matcher must compare the complete format string")
