@@ -68,6 +68,7 @@ meta:
 - AmneziaWG 不算缺失，这是它的工作方式：这一行以「Mihomo · AmneziaVPN 密钥」结尾，没有标签。
 - MTProto 不在任何订阅格式中，这也不算缺失：它的 `tg://` 链接来自用户的页面，而**客户端看到的内容**下的预览会显示该链接（「Telegram · tg://proxy 链接」）。参见 [MTProto](mtproto.md)。
 - TrustTunnel 同样不在任何订阅格式中：它的 `tt://` 链接来自用户的页面，Mistgate 应用则直接获得它的路径。参见 [TrustTunnel](trusttunnel.md)。
+- DNS 隧道不在任何订阅格式中，也不出现在任何页面上：只有 Mistgate 应用会收到它。参见 [DNS 隧道](dns-tunnel.md)。
 - Hysteria2 的端口跳跃范围同样不算缺失。链接列表和 Xray JSON 把它写成单个端口，因此它们的名称带有点状下划线和提示：「跳跃范围写为单个端口。」
 - 在编辑器中，这一行会随你的修改实时变化；草稿有错误时会隐藏。在用户卡片上，订阅类协议配置如果被某个格式排除，旁边只显示黄色标签。
 

@@ -182,6 +182,7 @@ You know it works when a device appears in the user's **Devices** list, the pers
 - [One 443 for everyone](guide/shared-port.md): how VLESS, TrustTunnel and MTProto share TCP 443 of one node by name, what cannot be shared, what a stranger sees, the DNS records, setting it up in the admin and through MCP, the card of the port and its limits.
 - [MTProto (Telegram proxy)](guide/mtproto.md): a proxy for the Telegram app only (experimental): the two choices of the name in the handshake, the person's key and link, relays, and its limits.
 - [TrustTunnel](guide/trusttunnel.md): a VPN over ordinary HTTPS with official apps on every platform (experimental): what it needs, the settings, the person's `tt://` key, and its limits.
+- [DNS tunnel](guide/dns-tunnel.md): an emergency channel inside DNS queries for networks where only DNS gets out (experimental): the domain it needs, the two records at the registrar and their check, the settings, and who receives it.
 - [AmneziaWG](guide/amneziawg.md): AmneziaWG 2.0 and 3.1 profiles, userspace or the kernel module, devices and keys.
 - [WARP](guide/warp.md): sending a profile's traffic out through Cloudflare WARP.
 - [Relays through an entry node](guide/relays.md): when a relay helps people whose network blocks a node, what it cannot solve, what the entry sees, and how to add one.

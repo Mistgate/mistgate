@@ -68,6 +68,7 @@ Not every subscription format can carry every profile: sing-box has no XHTTP, on
 - AmneziaWG is not a loss, it is how it works: the line ends "Mihomo · AmneziaVPN keys", with no chip.
 - MTProto is in no subscription format and is not a loss either: its `tg://` links come from the person's page, and the preview under **What the client sees** shows the link ("Telegram · tg://proxy link"). See [MTProto](mtproto.md).
 - TrustTunnel is in no subscription format either: its `tt://` links come from the person's page, and the Mistgate app gets its path directly. See [TrustTunnel](trusttunnel.md).
+- The DNS tunnel is in no subscription format and on no page: only the Mistgate app gets it. See [DNS tunnel](dns-tunnel.md).
 - A Hysteria2 port-hopping range is not a loss either. The link list and Xray JSON write it as one port, so their names carry a dotted underline and a tip: "The port range is written as one port."
 - In the editor the line follows your settings as you type, and it is hidden while the draft has errors. On the user card, next to a subscription profile that some format leaves out, only the yellow chip shows.
 

@@ -48,6 +48,8 @@ The AmneziaWG servers reach an app on the mihomo core only when the person has t
 
 The apps are not in the apps list of **Subscriptions → User page**. The person needs the switch **TrustTunnel** on ([Users and groups](users-and-groups.md#trusttunnel)). The protocol is experimental.
 
+**DNS tunnel.** The [DNS tunnel profile](dns-tunnel.md) is read by the Mistgate app only, and no released version uses it yet. No link, subscription format or page carries it; the app gets the server and the resolvers to send its queries to straight from the panel. The protocol is experimental.
+
 *Device limit*
 
 ## Which apps send a device ID
