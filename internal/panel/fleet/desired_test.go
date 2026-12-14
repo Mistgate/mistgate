@@ -38,6 +38,7 @@ func TestRequiredProtocolCapability(t *testing.T) {
 		{name: "TrustTunnel HTTP/2", spec: plugin.InboundSpec{Protocol: "trusttunnel", Settings: []byte(`{"h3":false}`)}, want: agentcap.TrustTunnel},
 		{name: "TrustTunnel HTTP/3", spec: plugin.InboundSpec{Protocol: "trusttunnel", Settings: []byte(`{"h3":true}`)}, want: agentcap.TrustTunnelH3},
 		{name: "DNS tunnel", spec: plugin.InboundSpec{Protocol: "dnstunnel"}, want: agentcap.DNSTunnel},
+		{name: "Mist", spec: plugin.InboundSpec{Protocol: "mist"}, want: agentcap.Mist},
 		{name: "Hysteria2", spec: plugin.InboundSpec{Protocol: "hysteria2"}},
 	}
 	for _, tt := range tests {
@@ -46,6 +47,25 @@ func TestRequiredProtocolCapability(t *testing.T) {
 				t.Errorf("requiredCap() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestMistWithheldUntilAgentAnnouncesSupport(t *testing.T) {
+	spec := plugin.InboundSpec{ID: "in_mist", Protocol: "mist", Enabled: true, Listen: plugin.Listen{Network: "tcp", Port: 8443}}
+	e := newEnv(t)
+	e.f.cfg.Desired = func(context.Context, string) ([]statehash.Inbound, error) {
+		return []statehash.Inbound{{Spec: spec}}, nil
+	}
+	node := store.NodeRow{ID: "nod_1", State: "active"}
+	for _, caps := range [][]string{nil, {agentcap.TrustTunnel}, {agentcap.Mist}} {
+		st, err := e.f.buildState(context.Background(), node, caps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := slices.Contains(caps, agentcap.Mist)
+		if _, ok := st.in[spec.ID]; ok != want || slices.Contains(st.withheld, spec.ID) == want {
+			t.Fatalf("Mist eligibility mismatch for %v", caps)
+		}
 	}
 }
 

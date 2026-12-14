@@ -181,16 +181,22 @@ type InboundView struct {
 	CertPinSHA256  string // reported by the node after apply; empty until then
 }
 
+// MistID names the experimental session protocol. The Workers build has no engine or plugin.
+const MistID = "mist"
+
 type RenderInput struct {
 	Format       plugin.ClientFormat
 	Capabilities []string        // name=value entries from X-Mistgate-Caps; used by FormatMistgate only
 	Settings     json.RawMessage // merged, secrets in place
 	Inbound      InboundView
-	UserID       string
-	UserName     string
-	DeviceID     string
-	Secret       string // decrypted credential secret
-	MaskSecrets  bool   // profile preview: render secrets as "••••"
+	// MistAlternates are paths to this same inbound visible to this device.
+	// Each uses the exit's certificate name, even when dialing a relay.
+	MistAlternates []InboundView
+	UserID         string
+	UserName       string
+	DeviceID       string
+	Secret         string // decrypted credential secret
+	MaskSecrets    bool   // profile preview: render secrets as "••••"
 	// NoIPv6Egress: the client gets no IPv6 out of the exit node, so no format of an AmneziaWG server carries an IPv6 address of the tunnel (AllowedIPs keep ::/0).
 	// The other formats ignore it; false (the zero value) changes nothing.
 	NoIPv6Egress bool

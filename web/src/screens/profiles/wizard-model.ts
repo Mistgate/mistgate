@@ -104,6 +104,7 @@ const summaryIds: Record<string, string[]> = {
   awg: ["version", "obfuscation.preset", "obfuscation.per_device_signature", "mtu"],
   mtproto: ["fake_tls.kind", "egress"],
   trusttunnel: ["tls_mode", "h3", "sni", "egress"],
+  mist: ["sni"],
   dnstunnel: ["egress", "max_sessions", "client_resolvers"],
 };
 

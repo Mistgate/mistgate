@@ -264,7 +264,7 @@ func (s *Service) newEnrolledClientCreds(userID, deviceID string, happ, amnezia,
 
 // mistgateOnly are the protocols that only the first-party app takes, each given to an enrolled device that announced "<id>=1" (and
 // only while the person's Mistgate switch is on).
-var mistgateOnly = []string{"trusttunnel", protocols.DNSTunnelID}
+var mistgateOnly = []string{"trusttunnel", protocols.DNSTunnelID, protocols.MistID}
 
 // mistgateWanted lists the Mistgate-only protocols this panel has, the app announced, and the device holds no credential of yet.
 func (s *Service) mistgateWanted(caps []string, enabled bool, have map[string]bool) []string {

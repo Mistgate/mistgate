@@ -59,6 +59,21 @@ func TestCapabilitiesAdvertiseDNSTunnelOnlyWithEngine(t *testing.T) {
 	}
 }
 
+func TestCapabilitiesAdvertiseMistOnlyWithEngineAndCerts(t *testing.T) {
+	a := &Agent{engines: map[string]engine.Engine{"mist": newFakeEngine("mist")}}
+	if slices.Contains(a.capabilities(), agentcap.Mist) {
+		t.Fatal("Mist advertised without a certificate source")
+	}
+	a.cfg.Certs = &markCerts{}
+	if !slices.Contains(a.capabilities(), agentcap.Mist) {
+		t.Fatal("Mist missing with engine and certificate source")
+	}
+	delete(a.engines, "mist")
+	if slices.Contains(a.capabilities(), agentcap.Mist) {
+		t.Fatal("Mist advertised without the experimental engine")
+	}
+}
+
 func TestCapabilitiesAdvertiseVLESSWhenEngineIsRegistered(t *testing.T) {
 	a := &Agent{engines: map[string]engine.Engine{"vless": newFakeEngine("vless")}}
 	caps := a.capabilities()

@@ -871,6 +871,18 @@ func clashOfExcept(l plugin.Listen, others []nodeListen, skip func(o nodeListen,
 	return nil
 }
 
+// A Hysteria2 site normally yields its TCP port. Mist has no site fallback,
+// so reserve a dedicated port in either deployment order.
+func mistSiteCollision(a, b plugin.InboundSpec) uint16 {
+	if a.Protocol == protocols.MistID && plugin.Hy2SitePort(b) == a.Listen.Port {
+		return a.Listen.Port
+	}
+	if b.Protocol == protocols.MistID && plugin.Hy2SitePort(a) == b.Listen.Port {
+		return b.Listen.Port
+	}
+	return 0
+}
+
 // A forward takes its whole public TCP port. Identical forwards to a shared local
 // listener are one route; UDP on the same number is independent of that route.
 func forwardCollision(a, b nodeListen) uint16 {
@@ -910,6 +922,9 @@ func portRefusal(spec plugin.InboundSpec, node string, others []nodeListen, chec
 			continue
 		}
 		if port := forwardCollision(candidate, peer); port != 0 {
+			return coded(connect.CodeAlreadyExists, "public_port_taken", "node", node, "port", strconv.Itoa(int(port)), "profile", peer.profile)
+		}
+		if port := mistSiteCollision(spec, peer.spec); port != 0 {
 			return coded(connect.CodeAlreadyExists, "public_port_taken", "node", node, "port", strconv.Itoa(int(port)), "profile", peer.profile)
 		}
 	}

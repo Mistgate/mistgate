@@ -140,6 +140,9 @@ func (a *Agent) capabilities() []string {
 	if _, ok := a.engines["dnstunnel"]; ok {
 		caps = append(caps, agentcap.DNSTunnel)
 	}
+	if _, ok := a.engines["mist"]; ok && a.cfg.Certs != nil {
+		caps = append(caps, agentcap.Mist)
+	}
 	if a.sharesTCP() {
 		caps = append(caps, agentcap.TCPShare)
 		if a.cfg.Certs != nil { // the host's own site needs the certificate source
