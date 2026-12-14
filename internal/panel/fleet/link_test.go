@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -254,6 +255,8 @@ func TestLinkHandshakeRefusals(t *testing.T) {
 
 func TestLinkAcceptsOldAndNewCertificatesDuringRenewalGrace(t *testing.T) {
 	e := newEnv(t)
+	var skew atomic.Int64 // the clock is set before any link goroutine reads it; the test only moves it forward
+	e.f.now = func() time.Time { return time.Now().Add(time.Duration(skew.Load())) }
 	e.f.cfg.LinkServed = true
 	a := e.enroll("link-renewal")
 	key, csr := newCSR(t)
@@ -274,8 +277,7 @@ func TestLinkAcceptsOldAndNewCertificatesDuringRenewalGrace(t *testing.T) {
 		t.Fatalf("old certificate link was not accepted during renewal grace: close=%v err=%v", status, err)
 	}
 
-	base := e.f.now().UTC()
-	e.f.now = func() time.Time { return base.Add(oldCertGrace + time.Second) }
+	skew.Store(int64(oldCertGrace + time.Second))
 	ws, challenge := dialPanelLink(t, server.URL, a.nodeID)
 	defer ws.Close(websocket.StatusNormalClosure, "")
 	var nonce [32]byte
