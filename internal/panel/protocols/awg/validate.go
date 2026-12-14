@@ -23,20 +23,21 @@ import (
 // (agent: awg_module_too_old).
 
 const (
-	maxJc         = 128
-	maxJunk       = 1280
-	minSWithKey   = 12  // S1..S4 with a header protection key: the packet sizes go into a ChaCha20 nonce
-	maxS12        = 150 // Amnezia UI limits
-	maxS34        = 64
-	minMTU        = 1200
-	maxMTU        = 1420
-	defaultMTU    = 1280
-	maxUint16     = 1<<16 - 1
-	maxUint32     = 1<<32 - 1
-	hpkBytes      = 32
-	jcWarnAbove   = 12
-	maxChainTotal = mimicry.MaxChainChars
-	maxSeedLen    = 64
+	maxJc          = 128
+	maxJunk        = 1280
+	minSWithKey    = 12  // S1..S4 with a header protection key: the packet sizes go into a ChaCha20 nonce
+	maxS12         = 150 // Amnezia UI limits
+	maxS34         = 64
+	minMTU         = 1200
+	maxMTU         = 1420
+	defaultMTU     = 1280
+	maxUint16      = 1<<16 - 1
+	maxUint32      = 1<<32 - 1
+	hpkBytes       = 32
+	jcWarnAbove    = 12
+	minJunkPackets = 7 // generated Jc plus non-empty signature packets
+	maxChainTotal  = mimicry.MaxChainChars
+	maxSeedLen     = 64
 
 	// The outer packet of a data message is MTU + 32 (WG header and tag) + S4 + 8 (UDP) + 40 (IPv6, the larger
 	// outer header) and must fit the 1500 of an Ethernet path. maxS4 and the mtu_headroom warning hold to it.

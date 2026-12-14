@@ -159,6 +159,9 @@ func generate(version, preset string, mtu int, domain string, rng *mrand.Rand, k
 		return Obfuscation{}, err
 	}
 	o := sig
+	// Owners in Russia report (ntc.party, December 2026) that AWG through WARP passes only with at least seven
+	// junk packets before the handshake, Jc and the signature packets together: never generate fewer.
+	jc = max(jc, minJunkPackets-nonEmptySignaturePackets(sig.I()))
 	// Keep the junk count within amneziawg-go's handshake packet budget even if the preset
 	// chain or the generated Jc range changes later.
 	jc = min(jc, maxJc-nonEmptySignaturePackets(sig.I())-1)

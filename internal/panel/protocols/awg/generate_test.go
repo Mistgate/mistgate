@@ -30,6 +30,9 @@ func TestGeneratedObfuscationIsAlwaysValid(t *testing.T) {
 					if o.Jc+nonEmptySignaturePackets(o.I())+1 > maxJc {
 						t.Fatalf("%s %s mtu %d seed %d exceeds the handshake packet budget: %+v", version, p.ID, mtu, seed, o)
 					}
+					if o.Jc+nonEmptySignaturePackets(o.I()) < minJunkPackets {
+						t.Fatalf("%s %s mtu %d seed %d: Jc %d plus %d signature packets is below %d", version, p.ID, mtu, seed, o.Jc, nonEmptySignaturePackets(o.I()), minJunkPackets)
+					}
 					if o.Jmax >= mtu {
 						t.Fatalf("jmax %d not below mtu %d", o.Jmax, mtu)
 					}
