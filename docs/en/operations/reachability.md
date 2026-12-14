@@ -494,9 +494,11 @@ The title is *Node is unreachable from some networks in Russia*, the text *Probe
 A full alert where *Neither ICMP nor TCP gets through* usually means the node's IP address itself is banned, not its protocol. What owners in Russia reported in late 2026:
 
 - **Temporary.** Such a ban is usually lifted on its own within 4 days to 2 weeks (some saw up to two months, and repeat bans happen).
-- **What triggers it.** It seems to depend on how many connections and checks reach the address, not on the protocol's signature: a test server on its own domain was banned after three days at about 70 connections a day.
+- **What triggers it.** It seems to depend on how many connections and checks reach the address, not on the protocol's signature: a test server on its own domain was banned after three days at about 70 connections a day. Later reports point to the number of parallel connections to the address.
 - **Without traffic it is lifted sooner.** In the same test, the ban was lifted about four days after all traffic to the address stopped.
 - **A cascade does not save the entry.** With a separate entry and exit, it is the entry address that gets banned.
+- **An allow list and an extra hop do not help.** Letting only known home addresses reach the entry, or putting one more server in front of it, did not stop the entry address from being banned.
+- **IPv6 is banned too.** Separate IPv6 addresses of a node get banned the same way, so moving people to IPv6 is no way out.
 
 What to do:
 
