@@ -122,6 +122,8 @@ func codeConnect(code string) error {
 type providerHTTP struct {
 	base   *url.URL
 	client *http.Client
+	// session goes out as x-opencode-session: OpenCode Go answers 400 to any request without it, a bad key included.
+	session string
 }
 
 func newProviderHTTP(base string, client *http.Client) (providerHTTP, error) {
@@ -173,6 +175,9 @@ func (p providerHTTP) request(ctx context.Context, method, path, key, contentTyp
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("Accept", "application/json")
+	if p.session != "" {
+		req.Header.Set("x-opencode-session", p.session)
+	}
 	return p.do(req)
 }
 

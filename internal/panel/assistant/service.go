@@ -4,12 +4,14 @@ package assistant
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -85,6 +87,10 @@ func New(c Config) *Service {
 		if err != nil {
 			c.Log.Error("assistant provider configuration", "provider", spec.provider.String(), "err", err)
 			continue
+		}
+		if spec.provider == adminv1.AssistantProvider_ASSISTANT_PROVIDER_OPENCODE_GO {
+			// ponytail: one session per panel process; per conversation would help OpenCode's prompt cache.
+			transport.session = "ses_" + strings.ToLower(rand.Text())
 		}
 		if spec.provider == adminv1.AssistantProvider_ASSISTANT_PROVIDER_ANTHROPIC {
 			s.providers[spec.provider] = &anthropicAdapter{http: transport}
