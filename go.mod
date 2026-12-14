@@ -15,7 +15,7 @@ tool github.com/bufbuild/buf/cmd/buf
 require (
 	connectrpc.com/connect v1.21.1
 	filippo.io/age v1.3.2
-	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260828
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261116
 	github.com/anthropics/anthropic-sdk-go/v2 v2.7.0
 	github.com/apernet/hysteria/core/v2 v2.14.0
 	github.com/apernet/hysteria/extras/v2 v2.14.0
@@ -35,7 +35,7 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/pressly/goose/v3 v3.28.0
-	github.com/refraction-networking/utls v1.8.3-0.20261108164504-a13c59ffe98b
+	github.com/refraction-networking/utls v1.8.3-0.20261118233537-360383f893fb
 	github.com/vishvananda/netlink v1.3.1
 	github.com/xtls/reality v0.0.0-20261108101329-4bb46b2afd8b
 	github.com/xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0

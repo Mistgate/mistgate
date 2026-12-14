@@ -84,7 +84,7 @@ func (u *userspace) Is31() bool   { return true }
 
 // Version reads the module version from the build info (the constant in version.go of amneziawg-go is stale).
 func (u *userspace) Version() string {
-	v := "v3.1.20260828"
+	v := "v3.1.20261116"
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, d := range bi.Deps {
 			if d.Path == "github.com/amnezia-vpn/amneziawg-go/v3" && d.Version != "" {
