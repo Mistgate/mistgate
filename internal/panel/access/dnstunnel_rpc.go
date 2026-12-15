@@ -104,7 +104,7 @@ func (s *Service) saveDNSCheck(ctx context.Context, resp *adminv1.GetDnsTunnelRe
 		err = s.st.Access().SetInboundDNSCheck(ctx, resp.InboundId, string(b))
 	}
 	if err != nil {
-		s.log.Warn("access: cannot save DNS check", "inbound", resp.InboundId, "err", err)
+		s.log.Warn("access: cannot save DNS check", "code", "dnstunnel_check_save_failed", "inbound", resp.InboundId, "err", err)
 	}
 }
 
