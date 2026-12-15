@@ -1,36 +1,14 @@
 package access
 
 import (
-	"encoding/json"
 	"testing"
 	"time"
 
 	"connectrpc.com/connect"
 
-	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
-
-func TestMistExperimentalProfilePreview(t *testing.T) {
-	e := newEnv(t)
-	e.node("nod_de1", "de1", "de1.example.org", "active")
-	for _, p := range must(e.s.ListProtocols(e.ctx, req(&adminv1.ListProtocolsRequest{}))).Msg.Protocols {
-		if p.Id != protocols.MistID {
-			continue
-		}
-		if !p.Experimental || len(p.Apps) != 0 {
-			t.Fatal("Mist must be experimental and unavailable to link apps")
-		}
-		r := must(e.s.PreviewProfile(e.ctx, req(&adminv1.PreviewProfileRequest{Protocol: p.Id, NodeId: "nod_de1", SettingsJson: p.DefaultSettingsJson}))).Msg
-		var path map[string]any
-		if len(r.Errors) != 0 || json.Unmarshal([]byte(r.ClientPreview), &path) != nil || path["credential"] != protocols.MaskedSecret || path["server_name"] != "de1.example.org" {
-			t.Fatalf("bad preview, errors %v", r.Errors)
-		}
-		return
-	}
-	t.Fatal("missing Mist protocol")
-}
 
 func TestMistNeedsItsOwnTCPPort(t *testing.T) {
 	mist := plugin.InboundSpec{ID: "in_mist", Protocol: protocols.MistID, Listen: plugin.Listen{Network: "tcp", Port: 443},

@@ -1,6 +1,6 @@
 # Experimental Mist v1
 
-The VPS panel provides a Mist profile for managed devices with capability `mist=1`. A node must advertise `mist/1` before the panel can assign that profile. The default node build excludes the engine. A client or agent without the capability must stay on its existing protocols.
+A VPS panel built with `-tags mistv1` provides a Mist profile for managed devices with capability `mist=1`. A node must advertise `mist/1` before the panel can assign that profile. The default builds of both the panel and the node exclude Mist: the default panel offers no Mist profile, and the default node has no engine. A client or agent without the capability must stay on its existing protocols.
 
 ## Local build
 
@@ -8,15 +8,15 @@ Use trusted sibling checkouts named `mistgate`, `mist` and `mistgate-client`. Ea
 
 ```sh
 go work init . ../mist
-go test -tags mistv1 ./internal/node/mist ./internal/agentcap ./internal/panel/protocols/mist
-go build -tags mistv1 ./cmd/mistgate-node
+go test -tags mistv1 ./internal/node/mist ./internal/agentcap ./internal/panel/...
+go build -tags mistv1 ./cmd/mistgate ./cmd/mistgate-node
 ```
 
 Build the Windows client with the same tag and Mist revision. See `results/issue4-interop.md` in the Mist checkout for the three-repository test. For a production release, pin a reviewed version of the private module and configure private module access first.
 
 ## Scope
 
-- Enable only on a test node. Reserve a dedicated TCP port (default 8443), a valid certificate name and the node certificate source. Never share the port with another inbound.
+- Enable only on a test node. Reserve a dedicated TCP port (default 9443; 8443 is where the panel suggests VLESS), a valid certificate name and the node certificate source. Never share the port with another inbound.
 - The panel issues a distinct key for each device. Only the device receives its secret. Treat settings and rendered subscription bodies as private. Keep secrets out of logs.
 - Direct and relay addresses for one profile must reach the same live inbound. Any relay must preserve end-to-end TLS to the node. Paths terminating on different owners cannot resume.
 - The node handles access expiry, revocation, per-device and per-user limits, byte accounting and routing through the normal egress policy. Connected UDP requires an IP destination to check reply sources.

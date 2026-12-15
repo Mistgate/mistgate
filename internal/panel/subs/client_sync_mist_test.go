@@ -1,4 +1,4 @@
-//go:build !js
+//go:build mistv1 && !js
 
 package subs_test
 

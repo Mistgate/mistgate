@@ -44,7 +44,7 @@ func (*Protocol) SettingsSchema() []byte {
       "$schema":"https://json-schema.org/draft/2020-12/schema",
       "title":"Mist","type":"object","additionalProperties":false,
       "properties":{
-        "port":{"type":"integer","minimum":1,"maximum":65535,"default":8443,
+        "port":{"type":"integer","minimum":1,"maximum":65535,"default":9443,
                 "title":"Dedicated TCP port","description":"HTTP/2 over TLS. Reserve this port for Mist.",
                 "x-group":"basics","x-order":10,"x-critical":true},
         "sni":{"type":"string","maxLength":253,"default":"",
@@ -55,7 +55,7 @@ func (*Protocol) SettingsSchema() []byte {
 }
 
 func (*Protocol) DefaultSettings() (json.RawMessage, error) {
-	return json.Marshal(Settings{Port: 8443})
+	return json.Marshal(Settings{Port: 9443})
 }
 
 func parse(raw json.RawMessage) (Settings, []protocols.FieldError) {

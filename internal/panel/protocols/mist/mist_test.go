@@ -27,7 +27,7 @@ func TestSettingsAndDedicatedTLSListener(t *testing.T) {
 		SpecVersion: 9, Enabled: true,
 	}
 	spec, err := p.BuildInbound(input)
-	if err != nil || spec.Listen.Network != "tcp" || spec.Listen.Port != 8443 || spec.Protocol != ID || spec.Egress != "direct" ||
+	if err != nil || spec.Listen.Network != "tcp" || spec.Listen.Port != 9443 || spec.Protocol != ID || spec.Egress != "direct" ||
 		spec.TLS.Mode != plugin.TLSAcmeDomain || spec.TLS.ServerName != input.Node.Address ||
 		spec.ProfileID != "test" || spec.Version != 9 || !spec.Enabled || string(spec.Settings) != "{}" {
 		t.Fatalf("spec %#v, error %v", spec, err)
