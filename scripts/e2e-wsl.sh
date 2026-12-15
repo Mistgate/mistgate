@@ -87,6 +87,11 @@
 # reference node; the flood, the transitions between one service and a shared port, and the relay and the bridge through an entry. Plan
 # plans/tcp443-sni-plan.md, "Стенд"; isolated like --bridge (`unshare -n -m`, documentation addresses, nothing leaves).
 #
+# --dnstunnel [options] runs the DNS tunnel lab alone (scripts/e2e/dnstunnel.sh, which takes the rest of the arguments: --only,
+# --quick, --keep): a real panel, two real agents serving the tunnel on port 53, a fake public resolver that is also the registrar, and a
+# device built from the tunnel client of the engine's fork: every verdict of the records check, the sync the app gets, and traffic
+# through the resolver chain. Isolated like --sni443.
+#
 # ISOLATION. A node agent owns things that exist once per host: TCP 443 (masquerade), the nft table
 # mistgate_node, /etc/sysctl.d/90-mistgate.conf and the journald drop-in. So the whole run happens in a private
 # network namespace (an ipvlan slave of the default interface gives it internet access without forwarding, which
@@ -99,6 +104,11 @@ set -Eeuo pipefail
 if [ "${1:-}" = --bridge ]; then
   shift
   exec bash "$(cd "$(dirname "$0")" && pwd)/e2e/bridge.sh" "$@"
+fi
+
+if [ "${1:-}" = --dnstunnel ]; then
+  shift
+  exec bash "$(cd "$(dirname "$0")" && pwd)/e2e/dnstunnel.sh" "$@"
 fi
 
 if [ "${1:-}" = --sni443 ] || [ "${1:-}" = --sni443-only ]; then
