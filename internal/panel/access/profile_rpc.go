@@ -19,6 +19,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/awg"
+	"github.com/mistgate/mistgate/internal/panel/protocols/dnstunnel"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
@@ -730,6 +731,13 @@ func (s *Service) inboundProto(f store.AccessInboundFull, settings json.RawMessa
 		out.CertNotAfterUnix = f.Inbound.CertNotAfter.Unix()
 	}
 	out.PublicPort = uint32(f.Inbound.PublicPort)
+	if f.Profile.Protocol == protocols.DNSTunnelID {
+		var dnsSettings dnstunnel.Settings
+		pub, err := dnstunnel.ParsePublic(json.RawMessage(f.Inbound.PluginPublicJSON))
+		if json.Unmarshal(settings, &dnsSettings) == nil && err == nil {
+			out.DnsZone = dnstunnel.Zone(dnsSettings.BaseDomain, pub.Label)
+		}
+	}
 	if spec, err := s.buildSpec(f, settings); err == nil {
 		out.Port, out.TlsServerName, out.Egress = uint32(spec.Listen.Port), spec.TLS.ServerName, spec.Egress
 		out.Cdn = plugin.ServerCDN(spec)

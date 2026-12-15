@@ -546,7 +546,9 @@ type Inbound struct {
 	// inbound that is not VLESS REALITY. The edit window and the neighbour card say what strangers see now and after a change.
 	RealityTarget string `protobuf:"bytes,21,opt,name=reality_target,json=realityTarget,proto3" json:"reality_target,omitempty"`
 	// Public VLESS entry port on this node; 0 uses the effective listener.
-	PublicPort    uint32 `protobuf:"varint,22,opt,name=public_port,json=publicPort,proto3" json:"public_port,omitempty"`
+	PublicPort uint32 `protobuf:"varint,22,opt,name=public_port,json=publicPort,proto3" json:"public_port,omitempty"`
+	// Protocol "dnstunnel" only: the zone this server answers (<label>.<base domain>); empty for other protocols.
+	DnsZone       string `protobuf:"bytes,23,opt,name=dns_zone,json=dnsZone,proto3" json:"dns_zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -733,6 +735,13 @@ func (x *Inbound) GetPublicPort() uint32 {
 		return x.PublicPort
 	}
 	return 0
+}
+
+func (x *Inbound) GetDnsZone() string {
+	if x != nil {
+		return x.DnsZone
+	}
+	return ""
 }
 
 // AmneziaWG interface state of one inbound (agent.v1.AwgHealth).
@@ -1849,7 +1858,7 @@ const file_mistgate_admin_v1_common_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"A\n" +
 	"\rProtocolCount\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x14\n" +
-	"\x05users\x18\x02 \x01(\rR\x05users\"\xab\x06\n" +
+	"\x05users\x18\x02 \x01(\rR\x05users\"\xc6\x06\n" +
 	"\aInbound\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1876,7 +1885,8 @@ const file_mistgate_admin_v1_common_proto_rawDesc = "" +
 	"\x17reality_target_override\x18\x14 \x01(\tR\x15realityTargetOverride\x12%\n" +
 	"\x0ereality_target\x18\x15 \x01(\tR\rrealityTarget\x12\x1f\n" +
 	"\vpublic_port\x18\x16 \x01(\rR\n" +
-	"publicPort\"\x8f\x03\n" +
+	"publicPort\x12\x19\n" +
+	"\bdns_zone\x18\x17 \x01(\tR\adnsZone\"\x8f\x03\n" +
 	"\x10AwgInboundStatus\x12\x18\n" +
 	"\abackend\x18\x01 \x01(\tR\abackend\x12'\n" +
 	"\x0fbackend_version\x18\x02 \x01(\tR\x0ebackendVersion\x12\x19\n" +

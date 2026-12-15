@@ -216,6 +216,7 @@ type AccessInbound struct {
 	// The last agent.v1.AwgHealth the node reported, as protojson ("" = never), and when.
 	AwgHealthJSON string
 	AwgHealthAt   time.Time
+	DNSCheckJSON  string
 }
 
 const accInboundCols = `i.id AS inbound_id, i.profile_id AS inbound_profile_id, i.node_id AS inbound_node_id,
@@ -224,21 +225,22 @@ const accInboundCols = `i.id AS inbound_id, i.profile_id AS inbound_profile_id, 
 	i.spec_version AS inbound_spec_version, i.state AS inbound_state, i.last_error AS inbound_last_error,
 	i.cert_pin_sha256 AS inbound_cert_pin_sha256, i.cert_not_after AS inbound_cert_not_after, i.created_at AS inbound_created_at,
 	i.updated_at AS inbound_updated_at, i.plugin_state_enc AS inbound_plugin_state_enc, i.plugin_public_json AS inbound_plugin_public_json,
-	i.awg_health_json AS inbound_awg_health_json, i.awg_health_at AS inbound_awg_health_at`
+	i.awg_health_json AS inbound_awg_health_json, i.awg_health_at AS inbound_awg_health_at, i.dns_check_json AS inbound_dns_check_json`
 
 func scanAccessInbound(r rowScanner) (AccessInbound, error) {
 	var i AccessInbound
-	var id, profileID, nodeID, tlsName, realityTarget, state, lastError, certPin, pluginPublic, healthJSON sql.NullString
+	var id, profileID, nodeID, tlsName, realityTarget, state, lastError, certPin, pluginPublic, healthJSON, dnsCheckJSON sql.NullString
 	var port, publicPort, enabled, directInSubscriptions, specVersion, notAfter, created, updated, healthAt sql.NullInt64
 	err := r.Scan(&id, &profileID, &nodeID, &port, &tlsName, &realityTarget, &publicPort, &enabled, &directInSubscriptions, &specVersion,
 		&state, &lastError, &certPin, &notAfter, &created, &updated,
-		&i.PluginStateEnc, &pluginPublic, &healthJSON, &healthAt)
+		&i.PluginStateEnc, &pluginPublic, &healthJSON, &healthAt, &dnsCheckJSON)
 	i.PublicPort = uint16(publicPort.Int64)
 	i.ID, i.ProfileID, i.NodeID = id.String, profileID.String, nodeID.String
 	i.PortOverride, i.TLSServerNameOverride, i.RealityTargetOverride = uint16(port.Int64), tlsName.String, realityTarget.String
 	i.Enabled, i.DirectInSubscriptions, i.SpecVersion = enabled.Int64 == 1, directInSubscriptions.Int64 == 1, uint64(specVersion.Int64)
 	i.State, i.LastError, i.CertPinSHA256 = state.String, lastError.String, certPin.String
 	i.PluginPublicJSON, i.AwgHealthJSON = pluginPublic.String, healthJSON.String
+	i.DNSCheckJSON = dnsCheckJSON.String
 	i.CreatedAt, i.UpdatedAt = accTimeFromUnix(created), accTimeFromUnix(updated)
 	if notAfter.Int64 != 0 {
 		i.CertNotAfter = fromUnix(notAfter.Int64)
@@ -247,6 +249,13 @@ func scanAccessInbound(r rowScanner) (AccessInbound, error) {
 		i.AwgHealthAt = fromUnix(healthAt.Int64)
 	}
 	return i, err
+}
+
+// SetInboundDNSCheck keeps the last check of a DNS tunnel inbound's records (JSON, read back by GetDnsTunnelRecords), so a reload
+// shows it again. An inbound that is gone changes nothing.
+func (a Access) SetInboundDNSCheck(ctx context.Context, inboundID, checkJSON string) error {
+	_, err := a.s.W.ExecContext(ctx, `UPDATE inbound SET dns_check_json = ? WHERE id = ?`, checkJSON, inboundID)
+	return err
 }
 
 func accNullPort(p uint16) any {
@@ -578,19 +587,19 @@ func (a Access) InboundsFull(ctx context.Context, nodeID string) ([]AccessInboun
 }
 
 func scanAccessInboundFull(r rowScanner) (AccessInboundFull, error) {
-	values, err := scanRowValues(r, 43)
+	values, err := scanRowValues(r, 44)
 	if err != nil {
 		return AccessInboundFull{}, err
 	}
-	inbound, err := scanAccessInbound(batchRow(values[:20]))
+	inbound, err := scanAccessInbound(batchRow(values[:21]))
 	if err != nil {
 		return AccessInboundFull{}, err
 	}
-	profile, err := scanAccessProfile(batchRow(values[20:28]))
+	profile, err := scanAccessProfile(batchRow(values[21:29]))
 	if err != nil {
 		return AccessInboundFull{}, err
 	}
-	node, err := scanAccessNode(batchRow(values[28:]))
+	node, err := scanAccessNode(batchRow(values[29:]))
 	if err != nil {
 		return AccessInboundFull{}, err
 	}

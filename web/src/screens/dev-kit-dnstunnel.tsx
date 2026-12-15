@@ -65,7 +65,7 @@ const summary = {
 };
 const inbound = (node: string) => ({
   id: iid(node), profileId: PID, profileName: summary.name, protocol: "dnstunnel", nodeId: nid(node), nodeName: node, port: 53, tlsServerName: "", state: InboundState.ACTIVE, lastError: "", certPinSha256: "", certNotAfterUnix: 0,
-  egress: "direct", portOverride: 0, tlsServerNameOverride: "", enabled: true, directInSubscriptions: true, cdn: false,
+  egress: "direct", portOverride: 0, tlsServerNameOverride: "", enabled: true, directInSubscriptions: true, cdn: false, dnsZone: `${LABEL[node] ?? "k3x9ab"}.${DOMAIN}`,
 });
 
 // ---- the records of a server, as GetDnsTunnelRecords answers
