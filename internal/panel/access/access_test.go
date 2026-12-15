@@ -1049,12 +1049,16 @@ func TestPreviewProfile(t *testing.T) {
 
 	all := must(e.s.ListProtocols(ctx, req(&adminv1.ListProtocolsRequest{}))).Msg.Protocols
 	var ps []*adminv1.ProtocolInfo
+	builtins := 0
 	for _, p := range all {
 		if p.Id == "hysteria2" {
 			ps = append(ps, p)
 		}
+		if p.Id != "mist" { // Mist is listed only in a -tags mistv1 build
+			builtins++
+		}
 	}
-	if len(all) != 6 || len(ps) != 1 || len(ps[0].Apps) != 1 || ps[0].Apps[0] != adminv1.App_APP_HAPP ||
+	if builtins != 6 || len(ps) != 1 || len(ps[0].Apps) != 1 || ps[0].Apps[0] != adminv1.App_APP_HAPP ||
 		!strings.Contains(ps[0].DefaultSettingsJson, `"password":"••••"`) || !json.Valid([]byte(ps[0].SettingsSchemaJson)) {
 		t.Errorf("protocols = %+v", ps)
 	}

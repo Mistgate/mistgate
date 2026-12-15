@@ -70,6 +70,13 @@ jobs:
       - run: go test -timeout 20m ./...
         env:
           MGP_REQUIRE_BUSYBOX: "1"
+      # Mist is in the panel only with -tags mistv1. Its node engine also needs the private Mist module, so CI checks
+      # the panel side alone: vet with the tag, the Mist tests (named TestMist<Upper>...) and the protocol package.
+      - name: panel with -tags mistv1
+        run: |
+          go vet -tags mistv1 ./internal/panel/... ./cmd/mistgate
+          go test -tags mistv1 -count=1 -run 'Mist[A-Z]' ./internal/panel/...
+          go test -tags mistv1 -count=1 ./internal/panel/protocols/mist ./internal/panel/protocols/builtin
       - run: shellcheck scripts/install.sh
       - run: shellcheck -s sh -o all internal/panel/ownprobe/mistgate-probe.sh
       - run: shellcheck internal/panel/ownprobe/testdata/fakecurl.sh scripts/e2e/probe.sh

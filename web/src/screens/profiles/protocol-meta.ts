@@ -4,7 +4,7 @@
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
 
 // The guide's advice: start with Hysteria2, add VLESS, then the keys, then Telegram, then the newest.
-const order = ["hysteria2", "vless", "awg", "mtproto", "trusttunnel", "dnstunnel"];
+const order = ["hysteria2", "vless", "awg", "mtproto", "trusttunnel", "dnstunnel", "mist"];
 
 /** Sort protocol ids: the known ones in their order, the others after them by id. */
 export function byProtocol(a: string, b: string): number {

@@ -10,3 +10,5 @@ web/dist/*
 .env
 /mistgate-edge
 /bench-report.json
+/go.work
+/go.work.sum

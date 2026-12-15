@@ -766,8 +766,11 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if telegram {
 			in.Format = plugin.FormatTelegramLink
 		}
-		frag, ok := proto.Render(in)
 		paths := serverPaths(f.Node, spec, relaysOf[f.Inbound.ID])
+		if f.Profile.Protocol == protocols.MistID && in.Format == plugin.FormatMistgate {
+			in.MistAlternates = mistAlternates(in, f, spec, paths)
+		}
+		frag, ok := proto.Render(in)
 		if ok {
 			// The server, then its IPv6 twin, then the twins through its relays (copies of the server itself, never of the IPv6 twin).
 			for _, p := range paths {

@@ -206,6 +206,11 @@ func portAllowed(spec plugin.InboundSpec, port uint16, others []nodeListen) bool
 	}
 	moved := spec
 	moved.Listen.Port = port
+	for _, peer := range others {
+		if peer.enabled && mistSiteCollision(moved, peer.spec) != 0 {
+			return false
+		}
+	}
 	for _, candidate := range inboundListens(moved) {
 		if clashOf(candidate, others) != nil {
 			return false

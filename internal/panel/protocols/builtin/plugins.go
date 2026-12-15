@@ -13,5 +13,5 @@ import (
 )
 
 func plugins() []protocols.Protocol {
-	return []protocols.Protocol{hysteria2.New(), vless.New(), awg.New(), mtproto.New(), trusttunnel.New(), dnstunnel.New()}
+	return append([]protocols.Protocol{hysteria2.New(), vless.New(), awg.New(), mtproto.New(), trusttunnel.New(), dnstunnel.New()}, tagged...)
 }

@@ -43,6 +43,23 @@ func serverPaths(n store.AccessNode, spec plugin.InboundSpec, relays []store.Rel
 	return paths
 }
 
+// mistAlternates shares the same visibility rules as the subscription.
+// The IPv6 entry is separately enabled and the caller has filtered relays by
+// user access, health and inbound. Never pool paths from another exit.
+func mistAlternates(in protocols.RenderInput, f store.AccessInboundFull, spec plugin.InboundSpec, paths []serverPath) []protocols.InboundView {
+	var out []protocols.InboundView
+	for _, p := range paths {
+		if p.Kind == pathDirect && !f.Inbound.DirectInSubscriptions {
+			continue
+		}
+		if p.Kind == pathRelay && p.Relay.InboundID != f.Inbound.ID {
+			continue
+		}
+		out = append(out, p.input(in, f, spec).Inbound)
+	}
+	return out
+}
+
 // server is srv, the direct server, as it is on this path.
 func (p serverPath) server(srv SubServer) SubServer {
 	if p.Kind != pathDirect {

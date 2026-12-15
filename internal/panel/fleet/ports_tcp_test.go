@@ -45,6 +45,14 @@ func TestTCPTargets(t *testing.T) {
 		want  []tcpTarget
 	}{
 		"no inbounds": {},
+		"Mist has a dedicated TLS listener and ACME": {
+			specs: []tcpSpec{{Profile: "mist", Spec: plugin.InboundSpec{ID: "mist", Protocol: protocols.MistID,
+				Listen: plugin.Listen{Network: "tcp", Port: 8443}, TLS: plugin.TLS{Mode: plugin.TLSAcmeDomain, ServerName: "exit.example.com"}}}},
+			want: []tcpTarget{
+				{Port: 80, Role: "acme", Kind: "http_mark"},
+				{Port: 8443, Role: "site", Profile: "mist", Kind: "tls", SNI: "exit.example.com", PublicCert: true},
+			},
+		},
 		"no ACME gives no port 80": {
 			specs: []tcpSpec{hy2Spec("a", plugin.TLSSelfSigned, "203.0.113.10", ""), vlessSpec("b", 8443, realityOther, plugin.TLS{})},
 			want: []tcpTarget{

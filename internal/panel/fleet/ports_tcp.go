@@ -125,9 +125,8 @@ func tcpTargets(specs []tcpSpec, pins map[string]string) []tcpTarget {
 				t.Inbound = spec.ID
 			}
 			add(t)
-		case spec.Protocol == "trusttunnel" && spec.Listen.Network == "tcp":
-			// An HTTPS site of its own: the TLS handshake with the node's name proves the port reaches this node (TLS-ALPN-01
-			// is answered on 443 with an ACME certificate, as for a Hysteria2 site).
+		case (spec.Protocol == protocols.MistID || spec.Protocol == "trusttunnel") && spec.Listen.Network == "tcp":
+			// These HTTPS listeners use the node certificate and answer TLS-ALPN-01 on 443.
 			add(tcpTarget{Port: spec.Listen.Port, Role: tcpRoleSite, ALPN: alpn(spec.Listen.Port, spec.TLS), Profile: s.Profile,
 				Kind: tcpcheck.KindTLS, SNI: spec.TLS.ServerName, Pin: pin, PublicCert: hasPublicCertificate(spec.TLS)})
 		case spec.Protocol == "mtproto" && spec.Listen.Network == "tcp":

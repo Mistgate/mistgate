@@ -13,6 +13,7 @@ import (
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/hysteria2"
+	"github.com/mistgate/mistgate/internal/node/mist"
 	"github.com/mistgate/mistgate/internal/node/mtproto"
 	ttengine "github.com/mistgate/mistgate/internal/node/trusttunnel"
 	"github.com/mistgate/mistgate/internal/node/vless"
@@ -57,46 +58,51 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 	if err != nil {
 		return agent.Config{}, nil, fmt.Errorf("warp: %w", err)
 	}
-	return agent.Config{
-			StateDir: stateDir,
-			Certs:    cs,
-			Warp:     wm,
-			Egress: func(name string) (engine.Egress, error) {
-				switch name {
-				case "", "direct":
-					return direct, nil
-				case "warp":
-					// The agent does not start an inbound with egress warp on a node without WARP; this is the second
-					// line: an engine that asks anyway gets an error, never the direct egress.
-					if !wm.Configured() {
-						return nil, errors.New("egress warp: not configured on this node")
-					}
-					return wm.Egress(), nil
+	cfg := agent.Config{
+		StateDir: stateDir,
+		Certs:    cs,
+		Warp:     wm,
+		Egress: func(name string) (engine.Egress, error) {
+			switch name {
+			case "", "direct":
+				return direct, nil
+			case "warp":
+				// The agent does not start an inbound with egress warp on a node without WARP; this is the second
+				// line: an engine that asks anyway gets an error, never the direct egress.
+				if !wm.Configured() {
+					return nil, errors.New("egress warp: not configured on this node")
 				}
-				return nil, fmt.Errorf("egress %q is not available on this node", name)
-			},
-		}, map[string]engine.Factory{
-			"hysteria2":       hysteria2.Factory,
-			"vless":           vless.Factory,
-			ttengine.Protocol: ttengine.Factory,
-			mtproto.Protocol:  mtproto.Factory,
-			// Experimental. Listens on nothing until the panel sends an enabled dnstunnel inbound; its static key is made then.
-			dnstunnel.Protocol: dnstunnel.FactoryAt(filepath.Join(stateDir, "dnstunnel", "server.key")),
-			awg.Protocol: func(env engine.Env) (engine.Engine, error) {
-				mode := func() string {
-					if hooks.awgMode == nil {
-						return ""
-					}
-					return hooks.awgMode()
+				return wm.Egress(), nil
+			}
+			return nil, fmt.Errorf("egress %q is not available on this node", name)
+		},
+	}
+	factories := map[string]engine.Factory{
+		"hysteria2":       hysteria2.Factory,
+		"vless":           vless.Factory,
+		ttengine.Protocol: ttengine.Factory,
+		mtproto.Protocol:  mtproto.Factory,
+		// Experimental. Listens on nothing until the panel sends an enabled dnstunnel inbound; its static key is made then.
+		dnstunnel.Protocol: dnstunnel.FactoryAt(filepath.Join(stateDir, "dnstunnel", "server.key")),
+		awg.Protocol: func(env engine.Env) (engine.Engine, error) {
+			mode := func() string {
+				if hooks.awgMode == nil {
+					return ""
 				}
-				w := newAwgEngine(env, mode)
-				w.peers = func() int {
-					if hooks.awgPeers == nil {
-						return 0
-					}
-					return hooks.awgPeers()
+				return hooks.awgMode()
+			}
+			w := newAwgEngine(env, mode)
+			w.peers = func() int {
+				if hooks.awgPeers == nil {
+					return 0
 				}
-				return w, nil
-			},
-		}, nil
+				return hooks.awgPeers()
+			}
+			return w, nil
+		},
+	}
+	if mist.Factory != nil {
+		factories[mist.Protocol] = mist.Factory
+	}
+	return cfg, factories, nil
 }

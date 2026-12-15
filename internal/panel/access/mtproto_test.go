@@ -613,14 +613,16 @@ func TestMTProtoOnANodeWithoutADomain(t *testing.T) {
 	}
 }
 
-// The protocol list marks MTProto, TrustTunnel and the DNS tunnel as experimental and nothing else.
+// The protocol list marks MTProto, TrustTunnel, the DNS tunnel and Mist (only in a -tags mistv1 build) as experimental.
 func TestProtocolListMarksMTProtoExperimental(t *testing.T) {
 	e := newEnv(t)
 	got := map[string]bool{}
 	for _, p := range must(e.s.ListProtocols(e.ctx, req(&adminv1.ListProtocolsRequest{}))).Msg.Protocols {
 		got[p.Id] = p.Experimental
 	}
-	if len(got) != 6 || !got["mtproto"] || !got["trusttunnel"] || !got["dnstunnel"] || got["hysteria2"] || got["vless"] || got["awg"] {
+	mist, tagged := got["mist"]
+	delete(got, "mist")
+	if tagged && !mist || len(got) != 6 || !got["mtproto"] || !got["trusttunnel"] || !got["dnstunnel"] || got["hysteria2"] || got["vless"] || got["awg"] {
 		t.Errorf("experimental by protocol: %v", got)
 	}
 }

@@ -45,6 +45,8 @@ const (
 	// DNSTunnel: the agent has the DNS tunnel engine (experimental; a MasterDnsVPN fork that answers a zone on UDP and TCP port 53 and
 	// carries a device's connections inside the DNS queries). The panel sends a dnstunnel inbound only to an agent that listed it.
 	DNSTunnel = "dnstunnel/1"
+	// Mist: the agent has the experimental HTTP/2 session engine and a certificate source.
+	Mist = "mist/1"
 	// Warp: the agent can run WARP; the panel registers or imports an account only for a node that listed it.
 	Warp = "warp/1"
 	// WarpReach: the agent answers WarpReach (agent.proto "WARP REACH").
