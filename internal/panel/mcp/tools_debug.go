@@ -36,6 +36,7 @@ func debugTools() []toolDef {
 				"Filters: min_level (debug, info, warn, error), source (one log source such as hysteria2, xray or agent), query (substring of the message or attribute values, at most 100 characters) and limit (100 by default, at most 500). "+
 				"next_cursor continues the walk: pass it back as cursor. Every record is cleaned on the node and again in the panel: no client address (<ip>), no secret name, no key, only a short list of attributes.",
 			func(c *call, in debugLogsArg) (any, error) { return c.debugLogs(in) }),
+		clientLogsTool(),
 	}
 	return append(out, change(debugCapture)...)
 }

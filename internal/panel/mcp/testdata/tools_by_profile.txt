@@ -188,6 +188,7 @@ channel_measure_plan
 checks_results
 checks_run_now
 client_api_settings
+client_logs
 decoy_site_assign_apply
 decoy_site_assign_plan
 decoy_site_delete_apply
