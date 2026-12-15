@@ -186,20 +186,24 @@ func TestTakeMCPPlanOwnerSecretRaceReturnsOnce(t *testing.T) {
 	}
 	const callers = 16
 	start := make(chan struct{})
-	results := make(chan []byte, callers)
-	errorsOut := make(chan error, callers)
+	// one channel of pairs: two channels let a reader match one caller's secret with another caller's error
+	type taken struct {
+		secret []byte
+		err    error
+	}
+	results := make(chan taken, callers)
 	for range callers {
 		go func() {
 			<-start
 			secret, err := s.TakeMCPPlanOwnerSecret(ctx, p.ID, token.ID, p.Tool)
-			results <- secret
-			errorsOut <- err
+			results <- taken{secret, err}
 		}()
 	}
 	close(start)
 	var got int
 	for range callers {
-		secret, err := <-results, <-errorsOut
+		r := <-results
+		secret, err := r.secret, r.err
 		if err == nil && string(secret) == "sealed" {
 			got++
 		} else if !errors.Is(err, ErrNotFound) {
