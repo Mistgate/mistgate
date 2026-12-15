@@ -421,6 +421,11 @@ func runExternalSweep(e *env, s *sdk.ClientSession) {
 			detail = ": " + text[:min(len(text), 200)]
 		}
 		e.check(name, ok, "tool error=%v protocol error=%v%s", isErr, err != nil, detail)
+		for secretName, secret := range e.secrets { // name the tool, so the summary's leak check points somewhere
+			if strings.HasPrefix(secretName, "node address ") && strings.Contains(text, secret) {
+				e.check(name+": no node address", false, "%s", secretName)
+			}
+		}
 		time.Sleep(500 * time.Millisecond) // the token allows 120 MCP requests per minute
 	}
 }
@@ -443,6 +448,7 @@ func externalReadArgs() map[string]map[string]any {
 		"decoy_sites_list": {}, "decoy_site_get": {"site_id": "dsi_missing"}, "decoy_site_file": {"site_id": "dsi_missing", "path": "index.html"},
 		"path_speed_results": {}, "subscription_mihomo_template_get": {"name": "missing"}, "proposals_list": {}, "automation_get": {},
 		"user_notify_settings_get": {}, "user_notify_log": {},
+		"client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {},
 	}
 }
 
@@ -456,6 +462,7 @@ func externalFixtureTools() map[string]bool {
 		"node_debug_logs":     true, // a capture is created only by the mutating node_debug_capture tool
 		"node_neighbor_sites": true, // the sweep reads the stored result only; a node that was never scanned is a clean answer
 		"decoy_site_get":      true, "decoy_site_file": true, "subscription_mihomo_template_get": true,
+		"dnstunnel_records": true, // the fleet runs no DNS tunnel server: "no such server" is a clean answer
 	}
 }
 

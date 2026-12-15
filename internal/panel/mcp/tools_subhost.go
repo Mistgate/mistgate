@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"net/url"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -66,6 +67,11 @@ func subHostState(s subhostv1.SubscriptionHostState) string {
 func subHostViewOf(h *subhostv1.SubscriptionHost) subHostView {
 	v := subHostView{State: subHostState(h.GetState()), Domain: clean(h.GetDomain(), 253), NodeID: clean(h.GetNodeId(), 64),
 		NextNodeID: clean(h.GetNextNodeId(), 64), PublicURL: clean(h.GetPublicUrl(), 300), CAARecord: clean(h.GetCaaRecord(), 300), CAAStatus: clean(h.GetCaaStatus(), 64)}
+	if u, err := url.Parse(h.GetPublicUrl()); err != nil || u.Hostname() == "" {
+		v.PublicURL = ""
+	} else if _, err := netip.ParseAddr(u.Hostname()); err == nil {
+		v.PublicURL = "" // a bare IP is an address, which no tool returns; a domain is the owner's name for the panel
+	}
 	v.SiteName, v.Ready, v.CAAWaived = clean(h.GetSiteName(), 253), h.GetReady(), h.GetCaaWaived()
 	for _, r := range h.GetNotReady() {
 		v.NotReady = append(v.NotReady, clean(r, 32))
