@@ -188,10 +188,17 @@ func TestBundleHTTP2StallThenResetRepeated(t *testing.T) {
 					cancelFirst()
 					t.Fatal(err)
 				}
-				t.Cleanup(func() {
+				// drained is closed when the reader of the first stream (below) is done: Close must not race its Receive.
+				drained := make(chan struct{})
+				reading := false
+				closeFirst := func() {
 					cancelFirst()
+					if reading {
+						<-drained
+					}
 					_ = first.Close()
-				})
+				}
+				t.Cleanup(closeFirst)
 				if !first.Receive() {
 					cancelFirst()
 					_ = first.Close()
@@ -203,6 +210,16 @@ func TestBundleHTTP2StallThenResetRepeated(t *testing.T) {
 					_ = first.Close()
 					t.Fatalf("round %d: first chunk length %d, want a non-empty prefix of %d bytes", round, len(prefix), len(want))
 				}
+				// The client keeps reading the first stream, as an agent does until its connection dies. Without it the
+				// server fills the stream's flow-control window (HTTP/2) or the socket buffer (HTTP/1) before the hole
+				// opens, writes nothing more, and the first write that meets the hole is the one its own deadline makes,
+				// after the handler is gone: the resume then never overlaps it.
+				reading = true
+				go func() {
+					defer close(drained)
+					for first.Receive() {
+					}
+				}()
 				blocked := ln.hole()
 				if blocked == nil {
 					cancelFirst()
@@ -211,8 +228,7 @@ func TestBundleHTTP2StallThenResetRepeated(t *testing.T) {
 				select {
 				case <-blocked.blocked:
 				case <-time.After(5 * time.Second):
-					cancelFirst()
-					_ = first.Close()
+					closeFirst()
 					t.Fatalf("round %d: the first connection did not block in a write", round)
 				}
 				if deadline := blocked.deadline.Load(); deadline == 0 {
@@ -292,8 +308,7 @@ func TestBundleHTTP2StallThenResetRepeated(t *testing.T) {
 						t.Fatalf("round %d: both Serve calls did not return within %s", round, e.s.sendTimeout+stallSlack)
 					}
 				}
-				cancelFirst()
-				_ = first.Close()
+				closeFirst()
 				assertServeSlotsZero(t, e.s)
 			}
 			t.Logf("6 blackhole hand-overs: live slots and zombies cleared, handlers entered=%d returned=%d, conns=%d", r.in.Load(), r.out.Load(), r.newConns.Load())
