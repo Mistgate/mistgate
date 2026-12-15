@@ -47,6 +47,7 @@ func (s *Service) GetDnsTunnelRecords(ctx context.Context, req *connect.Request[
 		PublicReported: protocols.ValidDNSTunnelKey(pub.ServerPublicKey),
 	}
 	var resolver dnstunnel.Resolver
+	saveCtx := ctx
 	if req.Msg.Check {
 		resolver = s.lookupResolver()
 		var cancel context.CancelFunc
@@ -73,7 +74,52 @@ func (s *Service) GetDnsTunnelRecords(ctx context.Context, req *connect.Request[
 	for _, r := range records {
 		resp.Records = append(resp.Records, &adminv1.DnsTunnelRecord{Type: r.Type, Name: r.Name, Value: r.Value, State: r.State, Seen: r.Seen, TakenBy: r.TakenBy})
 	}
+	if req.Msg.Check {
+		var nodeIPv4 string
+		if nodeIP.IsValid() {
+			nodeIPv4 = nodeIP.String()
+		}
+		s.saveDNSCheck(saveCtx, resp, nodeIPv4)
+	} else {
+		loadDNSCheck(f.Inbound.DNSCheckJSON, resp, records)
+	}
 	return connect.NewResponse(resp), nil
+}
+
+// savedDNSCheck is the last check of an inbound's records (inbound.dns_check_json): a read without check answers it while the
+// zone, the name server and the A record's address are still the ones that were checked.
+type savedDNSCheck struct {
+	Zone        string                     `json:"zone"`
+	NSName      string                     `json:"ns_name"`
+	NodeIPv4    string                     `json:"node_ipv4"`
+	Records     []*adminv1.DnsTunnelRecord `json:"records"`
+	Verdict     string                     `json:"verdict"`
+	Reached     string                     `json:"reached"`
+	CheckedUnix int64                      `json:"checked_unix"`
+}
+
+func (s *Service) saveDNSCheck(ctx context.Context, resp *adminv1.GetDnsTunnelRecordsResponse, nodeIP string) {
+	b, err := json.Marshal(savedDNSCheck{resp.Zone, resp.NsName, nodeIP, resp.Records, resp.Verdict, resp.Reached, resp.CheckedUnix})
+	if err == nil {
+		err = s.st.Access().SetInboundDNSCheck(ctx, resp.InboundId, string(b))
+	}
+	if err != nil {
+		s.log.Warn("access: cannot save DNS check", "inbound", resp.InboundId, "err", err)
+	}
+}
+
+func loadDNSCheck(raw string, resp *adminv1.GetDnsTunnelRecordsResponse, expected []dnstunnel.Record) {
+	var saved savedDNSCheck
+	if raw == "" || json.Unmarshal([]byte(raw), &saved) != nil || saved.Zone != resp.Zone || saved.NSName != resp.NsName {
+		return
+	}
+	// the node's address, when it is written as one, must still be what the A record was checked against
+	for _, r := range expected {
+		if r.Type == "A" && r.Value != "" && r.Value != saved.NodeIPv4 {
+			return
+		}
+	}
+	resp.Records, resp.Verdict, resp.Reached, resp.CheckedUnix = saved.Records, saved.Verdict, saved.Reached, saved.CheckedUnix
 }
 
 // otherDNSTunnelServers lists the zones and name servers of the DNS tunnel inbounds of the panel but the one being checked.

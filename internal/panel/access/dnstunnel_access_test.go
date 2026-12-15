@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
@@ -361,6 +362,10 @@ func TestDNSTunnelRecords(t *testing.T) {
 	if r = recordsOf(t, e, f.inbound, true); r.Verdict != "wrong_a" || r.Records[1].State != "other_value" || len(r.Records[1].Seen) != 1 || r.Records[1].Seen[0] != "198.51.100.9" {
 		t.Fatalf("wrong A: %+v", r)
 	}
+	saved := recordsOf(t, e, f.inbound, false)
+	if !proto.Equal(r, saved) {
+		t.Fatalf("saved check = %v, want %v", saved, r)
+	}
 
 	// the node answers the delegation check name: the proof that a query came to this very node
 	res.ips[ns] = []string{"203.0.113.10"}
@@ -383,6 +388,33 @@ func TestDNSTunnelRecords(t *testing.T) {
 	f.reportKey(dnsTestKey)
 	if r = recordsOf(t, e, f.inbound, false); !r.PublicReported {
 		t.Error("the reported key is not told")
+	}
+}
+
+func TestDNSTunnelSavedCheckAfterDomainChange(t *testing.T) {
+	f := newDNSFix(t)
+	f.e.s.resolver = &fakeResolver{}
+	checked := recordsOf(t, f.e, f.inbound, true)
+	if checked.CheckedUnix == 0 {
+		t.Fatal("check has no timestamp")
+	}
+	f.e.sql(`UPDATE profile SET settings_json = json_set(settings_json, '$.base_domain', 'new.example.com') WHERE id = ?`, f.profile)
+	r := recordsOf(t, f.e, f.inbound, false)
+	if r.Zone != f.label()+".new.example.com" || r.Verdict != "unchecked" || r.Reached != "unchecked" || r.CheckedUnix != 0 || r.Records[0].State != "unchecked" || r.Records[1].State != "unchecked" {
+		t.Fatalf("records after domain change: %v", r)
+	}
+}
+
+func TestDNSTunnelSavedCheckAfterNodeAddressChange(t *testing.T) {
+	f := newDNSFix(t)
+	f.e.s.resolver = &fakeResolver{}
+	if r := recordsOf(t, f.e, f.inbound, true); r.CheckedUnix == 0 {
+		t.Fatal("check has no timestamp")
+	}
+	f.e.sql(`UPDATE node SET address = '198.51.100.20' WHERE id = 'nod_de1'`)
+	r := recordsOf(t, f.e, f.inbound, false)
+	if r.Verdict != "unchecked" || r.CheckedUnix != 0 || r.Records[1].Value != "198.51.100.20" {
+		t.Fatalf("records after the node's address changed: %v", r)
 	}
 }
 

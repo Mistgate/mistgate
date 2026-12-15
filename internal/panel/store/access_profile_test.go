@@ -27,6 +27,28 @@ func TestInboundsFullIncludesNodeBandwidth(t *testing.T) {
 	}
 }
 
+func TestInboundDNSCheckRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	s := openTemp(t)
+	nodeID, inboundID := fixtureInbound(t, s, "dns_check")
+	a := s.Access()
+	in, err := a.Inbound(ctx, inboundID)
+	if err != nil || in.DNSCheckJSON != "" {
+		t.Fatalf("initial check: %+v, %v", in, err)
+	}
+	const check = `{"verdict":"ok"}`
+	if err := a.SetInboundDNSCheck(ctx, inboundID, check); err != nil {
+		t.Fatal(err)
+	}
+	full, err := a.InboundsFull(ctx, nodeID)
+	if err != nil || len(full) != 1 || full[0].Inbound.DNSCheckJSON != check {
+		t.Fatalf("saved check: %+v, %v", full, err)
+	}
+	if err := a.SetInboundDNSCheck(ctx, "missing", check); err != nil {
+		t.Fatalf("missing inbound: %v", err)
+	}
+}
+
 func TestInboundDirectInSubscriptionsRoundTripsAndDefaultsTrue(t *testing.T) {
 	ctx := context.Background()
 	s := openTemp(t)

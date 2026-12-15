@@ -1,5 +1,5 @@
 import { Scramble } from "@/components/fx/scramble-react";
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId, useState, type ReactNode } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
@@ -34,7 +34,7 @@ import { useNow } from "@/lib/time";
 import { meQuery } from "@/lib/session";
 import { useIsOwner } from "@/lib/updates";
 import { networkOf } from "@/lib/ways-graph";
-import { DnsRecordsCard, DnsTunnelTags, dnsRecordsQuery } from "@/screens/profiles/dnstunnel";
+import { DnsRecordsCard, DnsTunnelTags } from "@/screens/profiles/dnstunnel";
 import { isDnsTunnel } from "@/screens/profiles/dnstunnel-model";
 import { profileListQuery } from "@/screens/users/rpc";
 import { PartsLine } from "@/screens/users/user-connection";
@@ -174,9 +174,6 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
   const checkRow = checks.data?.rows.find((r) => r.nodeId === node.id);
   const dead = node.status === NodeStatus.DOWN;
   // "Sites near the node": the node scans its own subnet (ProbeService, the VPS panel only) for the target of a REALITY server, the owner's call
-  // a DNS tunnel server's zone, from the records its card shows below (the same cache entry)
-  const dnsIds = data.inbounds.filter((i) => isDnsTunnel(i.protocol)).map((i) => i.id);
-  const zones = useQueries({ queries: dnsIds.map((id) => dnsRecordsQuery(id)) });
   const sniCard = owner && !edition.off("sni_scan") && node.status !== NodeStatus.RETIRED && data.inbounds.some((i) => i.protocol === "vless");
 
   const add = owner ? (
@@ -222,7 +219,7 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
           const tcp = networkOf(i.protocol) === "tcp";
           const checked = tcp ? data.tcpChecks?.find((c) => c.port === (i.publicPort || i.port) && c.verdict) : data.portChecks?.find((c) => c.port === i.port && c.verdict);
           const dns = isDnsTunnel(i.protocol);
-          const cs = cells(t, fmt, i, now, checked && (tcp ? tcpPill(t, checked.verdict) : verdictPill(t, checked as never)), dns ? zones[dnsIds.indexOf(i.id)]?.data?.zone : "");
+          const cs = cells(t, fmt, i, now, checked && (tcp ? tcpPill(t, checked.verdict) : verdictPill(t, checked as never)), dns ? i.dnsZone : "");
           const kind = i.lastError ? inboundErrorKind(i.lastError) : null;
           const cell = checkRow?.cells.find((c) => c.deployed && c.inboundId === i.id);
           const look = cell && checkRow ? cellLook(t, fmt, cell, checkRow.nodeStatus) : undefined;
