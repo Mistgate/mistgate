@@ -10,8 +10,9 @@ import (
 )
 
 // The logs people send for support: asking for them, withdrawing the request, the list, reading the records, the download and the
-// delete are the owner's. A helper, a readonly admin and every token profile are refused, over the API too: what a person's log says
-// is never the assistant's or the MCP's. Only the download asks for a fresh sign-in.
+// delete are the owner's. A helper and a readonly admin are refused. Tokens may only list and read (an admin-profile token: MCP client_logs,
+// opened at the owner's word on 2026-12-15); asking, withdrawing, the download and the delete stay closed to every token. Only the
+// download asks for a fresh sign-in.
 func TestClientDebugProceduresAreOwnerOnlyAndClosedToTokens(t *testing.T) {
 	for got, want := range map[string]string{
 		OpsRequestClientDebugProcedure: opsv1connect.OpsServiceRequestClientDebugProcedure,
@@ -35,8 +36,9 @@ func TestClientDebugProceduresAreOwnerOnlyAndClosedToTokens(t *testing.T) {
 		if !roleAllows(store.RoleOwner, levelOf(want)) {
 			t.Errorf("the owner may not call %s", want)
 		}
-		if _, ok := TokenAccess(want); ok {
-			t.Errorf("%s is open to tokens", want)
+		readable := want == opsv1connect.OpsServiceListClientDebugProcedure || want == opsv1connect.OpsServiceGetClientDebugProcedure
+		if access, ok := TokenAccess(want); ok != readable || ok && access != TokenAccessDirect {
+			t.Errorf("%s: token access %d, %v; want direct only for the list and the read", want, access, ok)
 		}
 		if got, wantStepUp := stepUpProcedures[want], want == opsv1connect.OpsServiceExportClientDebugProcedure; got != wantStepUp {
 			t.Errorf("%s needs a step-up: %v, want %v", want, got, wantStepUp)
@@ -52,7 +54,11 @@ func TestClientDebugProceduresOverTheWire(t *testing.T) {
 	for _, path := range []string{OpsRequestClientDebugProcedure, OpsCancelClientDebugProcedure, OpsListClientDebugProcedure,
 		OpsGetClientDebugProcedure, OpsExportClientDebugProcedure, OpsDeleteClientDebugProcedure} {
 		for _, secret := range []string{ro, op, ad} {
-			if got := e.code(path, secret); got != 403 {
+			want := 403
+			if secret == ad && (path == OpsListClientDebugProcedure || path == OpsGetClientDebugProcedure) {
+				want = 0 // past the policy: the handler answers (200 for the list, 404 for a made-up id)
+			}
+			if got := e.code(path, secret); want == 403 && got != 403 || want == 0 && (got == 401 || got == 403) {
 				t.Errorf("%s over the API: %d", path, got)
 			}
 		}

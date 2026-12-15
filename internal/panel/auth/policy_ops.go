@@ -61,6 +61,10 @@ func init() {
 	tokenProcedures[OpsStartDebugCaptureProcedure] = TokenAccessDirect
 	tokenProcedures[OpsListDebugCapturesProcedure] = TokenAccessDirect
 	tokenProcedures[OpsGetDebugCaptureProcedure] = TokenAccessDirect
+	// The logs people's apps sent, read only (MCP client_logs; the owner asked for it on 2026-12-15). Asking, downloading and
+	// deleting stay with a signed-in owner.
+	tokenProcedures[OpsListClientDebugProcedure] = TokenAccessDirect
+	tokenProcedures[OpsGetClientDebugProcedure] = TokenAccessDirect
 	for _, p := range []string{OpsGetPanelResourcesProcedure, OpsGetFleetLoadProcedure} {
 		procedureLevels[p] = levelRead
 		tokenProcedures[p] = TokenAccessDirect
