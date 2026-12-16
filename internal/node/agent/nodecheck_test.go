@@ -42,10 +42,9 @@ func TestNodeCheckCapabilityIsAdvertised(t *testing.T) {
 }
 
 func TestNodeCheckAnswersWithTheResultJSON(t *testing.T) {
-	h := newHarness(t, harnessOpts{})
-	h.waitConnected()
 	logs := &lockedLogBuffer{}
-	h.a.log = slog.New(slog.NewTextHandler(logs, nil))
+	h := newHarness(t, harnessOpts{cfg: func(c *Config) { c.Log = slog.New(slog.NewTextHandler(logs, nil)) }})
+	h.waitConnected()
 	var got nodecheck.Options
 	h.a.nodeCheck.ipRegion = func(_ context.Context, o nodecheck.Options) (nodecheck.Result, error) {
 		got = o
