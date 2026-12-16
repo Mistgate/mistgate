@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/nodecheck/v1/nodecheck.proto.
  */
 export const file_mistgate_nodecheck_v1_nodecheck: GenFile = /*@__PURE__*/
-  fileDesc("CiVtaXN0Z2F0ZS9ub2RlY2hlY2svdjEvbm9kZWNoZWNrLnByb3RvEhVtaXN0Z2F0ZS5ub2RlY2hlY2sudjEi9QEKCkNoZWNrU3RhdGUSDQoFY2hlY2sYASABKAkSDgoGZmFtaWx5GAIgASgNEg0KBXN0YXRlGAMgASgJEg0KBWVycm9yGAQgASgJEhQKDHN0YXJ0ZWRfdW5peBgFIAEoAxIVCg1maW5pc2hlZF91bml4GAYgASgDEhMKC2R1cmF0aW9uX21zGAcgASgNEg8KB3RyaWdnZXIYCCABKAkSEQoJYWdlbnRfY2FwGAkgASgJEhUKDXJldHJ5X2FmdGVyX3MYCiABKA0SFQoNcHJvZ3Jlc3NfZG9uZRgLIAEoDRIWCg5wcm9ncmVzc190b3RhbBgMIAEoDSIlChJHZXRJcFJlZ2lvblJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCSLXAQoTR2V0SXBSZWdpb25SZXNwb25zZRIPCgdub2RlX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCRIYChBkZWNsYXJlZF9jb3VudHJ5GAMgASgJEjYKB3Jlc3VsdHMYBCADKAsyJS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuSXBSZWdpb25SZXN1bHQSEwoLdjRfdjZfc3BsaXQYBSABKA0SNQoHY2hhbmdlcxgGIAMoCzIkLm1pc3RnYXRlLm5vZGVjaGVjay52MS5Db3VudHJ5Q2hhbmdlIt0CCg5JcFJlZ2lvblJlc3VsdBIvCgRoZWFkGAEgASgLMiEubWlzdGdhdGUubm9kZWNoZWNrLnYxLkNoZWNrU3RhdGUSHgoWZWdyZXNzX2lzX25vZGVfYWRkcmVzcxgCIAEoCBIrCgNhc24YAyABKAsyHi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuQXNuSW5mbxIwCgZnZW9fZGIYBCABKAsyIC5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuVm90ZUdyb3VwEjIKCHNlcnZpY2VzGAUgASgLMiAubWlzdGdhdGUubm9kZWNoZWNrLnYxLlZvdGVHcm91cBIwCgVmbGFncxgGIAMoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SZWdpb25GbGFnEjUKCnJlcHV0YXRpb24YByABKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuUmVwdXRhdGlvbiI3CgdBc25JbmZvEg4KBm51bWJlchgBIAEoDRILCgNvcmcYAiABKAkSDwoHaXBfdHlwZRgDIAEoCSK5AgoJVm90ZUdyb3VwEhEKCWNvbnNlbnN1cxgBIAEoCRINCgV2b3RlcxgCIAEoDRIQCghhbnN3ZXJlZBgDIAEoDRINCgV0b3RhbBgEIAEoDRI+CgdkaXNzZW50GAUgAygLMi0ubWlzdGdhdGUubm9kZWNoZWNrLnYxLlZvdGVHcm91cC5EaXNzZW50RW50cnkSFgoObWF0Y2hfZGVjbGFyZWQYBiABKAkSNAoHc291cmNlcxgHIAMoCzIjLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SZWdpb25Tb3VyY2USFwoPbWlzbWF0Y2hfc3RyZWFrGAggASgNEhIKCmFsZXJ0X29wZW4YCSABKAgaLgoMRGlzc2VudEVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoDToCOAEiXQoMUmVnaW9uU291cmNlEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDwoHY291bnRyeRgDIAEoCRIOCgZyZWFzb24YBCABKAkSEgoKbGF0ZW5jeV9tcxgFIAEoDSJFCgpSZWdpb25GbGFnEgoKAmlkGAEgASgJEg0KBXZhbHVlGAIgASgJEgwKBGdvb2QYAyABKAkSDgoGcmVhc29uGAQgASgJImUKClJlcHV0YXRpb24SEgoKYW5vbnltaXplchgBIAEoCRIVCg1saXN0c19tYXRjaGVkGAIgASgNEhIKCmxpc3RfbmFtZXMYAyADKAkSGAoQaW5fcnVfYmxvY2tsaXN0cxgEIAEoCSJaCg1Db3VudHJ5Q2hhbmdlEg4KBmZhbWlseRgBIAEoDRIPCgdhdF91bml4GAIgASgDEhMKC29sZF9jb3VudHJ5GAMgASgJEhMKC25ld19jb3VudHJ5GAQgASgJIicKFEdldFNpdGVBY2Nlc3NSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkidAoVR2V0U2l0ZUFjY2Vzc1Jlc3BvbnNlEg8KB25vZGVfaWQYASABKAkSEQoJbm9kZV9uYW1lGAIgASgJEjcKB3Jlc3VsdHMYAyADKAsyJi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuU2l0ZVJlYWNoUmVzdWx0IogBCg9TaXRlUmVhY2hSZXN1bHQSLwoEaGVhZBgBIAEoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5DaGVja1N0YXRlEhIKCmNvbnRyb2xfb2sYAiABKAgSMAoGZ3JvdXBzGAMgAygLMiAubWlzdGdhdGUubm9kZWNoZWNrLnYxLlNpdGVHcm91cCKrAQoJU2l0ZUdyb3VwEgoKAmlkGAEgASgJEhEKCWF2YWlsYWJsZRgCIAEoDRIQCghhbnN3ZXJlZBgDIAEoDRINCgV0b3RhbBgEIAEoDRITCgtnZW9fYmxvY2tlZBgFIAEoDRIXCg9ibG9ja2VkX25ldHdvcmsYBiABKA0SMAoFc2l0ZXMYByADKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuU2l0ZVJlc3VsdCJSCgpTaXRlUmVzdWx0EgoKAmlkGAEgASgJEg8KB3ZlcmRpY3QYAiABKAkSDQoFbGF5ZXIYAyABKAkSDAoEaHR0cBgEIAEoDRIKCgJtcxgFIAEoDSI3ChRHZXRUc3B1TWF0cml4UmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEg4KBmZhbWlseRgCIAEoDSLQAgoVR2V0VHNwdU1hdHJpeFJlc3BvbnNlEg8KB25vZGVfaWQYASABKAkSEQoJbm9kZV9uYW1lGAIgASgJEi8KBGhlYWQYAyABKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuQ2hlY2tTdGF0ZRIUCgx1cGRhdGVkX3VuaXgYBCABKAMSMwoHc3VtbWFyeRgFIAMoCzIiLm1pc3RnYXRlLm5vZGVjaGVjay52MS5Qb3J0U3VtbWFyeRItCgVzaXRlcxgGIAMoCzIeLm1pc3RnYXRlLm5vZGVjaGVjay52MS5WYW50YWdlEjIKB3NvdXJjZXMYByADKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuU291cmNlSW5mbxI0CghvdXRib3VuZBgIIAEoCzIiLm1pc3RnYXRlLm5vZGVjaGVjay52MS5EcGlGcm9tTm9kZSLaAQoLUG9ydFN1bW1hcnkSDAoEcG9ydBgBIAEoDRINCgVwcm90bxgCIAEoCRIMCgRyb2xlGAMgASgJEgwKBG9wZW4YBCABKA0SEAoIYW5zd2VyZWQYBSABKA0SDQoFdG90YWwYBiABKA0SCwoDcGN0GAcgASgNEg8KB2RwaV9jdXQYCCABKA0SDwoHcmVmdXNlZBgJIAEoDRIPCgd0aW1lb3V0GAogASgNEg8KB3ZlcmRpY3QYCyABKAkSEgoKY29uZmlkZW5jZRgMIAEoCRIMCgRub3RlGA0gASgJIrcBCgdWYW50YWdlEgwKBGNpdHkYASABKAkSDgoGcmVnaW9uGAIgASgJEgsKA2FzbhgDIAEoDRILCgNvcmcYBCABKAkSDAoEa2luZBgFIAEoCRIOCgZzb3VyY2UYBiABKAkSEgoKY29udHJvbF9vaxgHIAEoCBIPCgdhdF91bml4GAggASgDEjEKBXBvcnRzGAkgAygLMiIubWlzdGdhdGUubm9kZWNoZWNrLnYxLlZhbnRhZ2VQb3J0IlkKC1ZhbnRhZ2VQb3J0EgwKBHBvcnQYASABKA0SDQoFcHJvdG8YAiABKAkSDQoFc3RhdGUYAyABKAkSDgoGcnR0X21zGAQgASgNEg4KBmRldGFpbBgFIAEoCSJnCgpTb3VyY2VJbmZvEgoKAmlkGAEgASgJEg8KB2VuYWJsZWQYAiABKAgSFgoOYWRkcmVzc19zaGFyZWQYAyABKAgSFQoNbGFzdF9ydW5fdW5peBgEIAEoAxINCgVzdGF0ZRgFIAEoCSKkAQoLRHBpRnJvbU5vZGUSLwoEaGVhZBgBIAEoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5DaGVja1N0YXRlEhkKEXJlZmVyZW5jZV9ibG9ja2VkGAIgASgJEhYKDnJlZmVyZW5jZV9vcGVuGAMgASgJEjEKB3RhcmdldHMYBCADKAsyIC5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuRHBpVGFyZ2V0InsKCURwaVRhcmdldBIRCglub2RlX25hbWUYASABKAkSDAoEcG9ydBgCIAEoDRINCgVwcm90bxgDIAEoCRIPCgd2ZXJkaWN0GAQgASgJEg8KB2RwaV9ob3AYBSABKA0SDgoGcnR0X21zGAYgASgNEgwKBG5vdGUYByABKAkiRgoUR2V0TGF0ZW5jeU1hcFJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRINCgVob3VycxgCIAEoDRIOCgZmYW1pbHkYAyABKA0itwEKFUdldExhdGVuY3lNYXBSZXNwb25zZRIPCgdub2RlX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCRIvCgRoZWFkGAMgASgLMiEubWlzdGdhdGUubm9kZWNoZWNrLnYxLkNoZWNrU3RhdGUSFAoMd2luZG93X2hvdXJzGAQgASgNEjMKBmdyb3VwcxgFIAMoCzIjLm1pc3RnYXRlLm5vZGVjaGVjay52MS5MYXRlbmN5R3JvdXAiiQIKDExhdGVuY3lHcm91cBIKCgJpZBgBIAEoCRIOCgZwb2ludHMYAiABKA0SEQoJbm9fcG9pbnRzGAMgASgIEhIKCnJ0dF9taW5fbXMYBCABKA0SEgoKcnR0X2F2Z19tcxgFIAEoDRISCgpydHRfbWF4X21zGAYgASgNEhAKCGxvc3NfcGN0GAcgASgCEhQKDGxvc3N5X3BvaW50cxgIIAEoDRIyCgV3b3JzdBgJIAEoCzIjLm1pc3RnYXRlLm5vZGVjaGVjay52MS5MYXRlbmN5UG9pbnQSMgoFaXRlbXMYCiADKAsyIy5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuTGF0ZW5jeVBvaW50In4KDExhdGVuY3lQb2ludBIMCgRuYW1lGAEgASgJEg8KB2NvdW50cnkYAiABKAkSDAoEa2luZBgDIAEoCRIOCgZtZXRyaWMYBCABKAkSDgoGcnR0X21zGAUgASgNEhAKCGxvc3NfcGN0GAYgASgCEg8KB3NhbXBsZXMYByABKA0iFwoVR2V0RmxlZXRDaGVja3NSZXF1ZXN0IkwKFkdldEZsZWV0Q2hlY2tzUmVzcG9uc2USMgoEcm93cxgBIAMoCzIkLm1pc3RnYXRlLm5vZGVjaGVjay52MS5GbGVldENoZWNrUm93Iv8DCg1GbGVldENoZWNrUm93Eg8KB25vZGVfaWQYASABKAkSEQoJbm9kZV9uYW1lGAIgASgJEhgKEGRlY2xhcmVkX2NvdW50cnkYAyABKAkSGQoRY29uc2Vuc3VzX2NvdW50cnkYBCABKAkSEQoJZ2VvX3ZvdGVzGAUgASgNEhQKDGdlb19hbnN3ZXJlZBgGIAEoDRITCgt2NF92Nl9zcGxpdBgHIAEoDRIwCgVmbGFncxgIIAMoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SZWdpb25GbGFnEhsKE2dlb19zaXRlc19hdmFpbGFibGUYCSABKA0SGgoSZ2VvX3NpdGVzX2Fuc3dlcmVkGAogASgNEhoKEnJ1X3NpdGVzX2F2YWlsYWJsZRgLIAEoDRIZChFydV9zaXRlc19hbnN3ZXJlZBgMIAEoDRIRCgl0c3B1X29wZW4YDSABKA0SFQoNdHNwdV9hbnN3ZXJlZBgOIAEoDRIUCgx0c3B1X3ZlcmRpY3QYDyABKAkSEAoIZHBpX2N1dHMYECABKA0SGAoQd29yc3RfbG9zc19ncm91cBgRIAEoCRIWCg53b3JzdF9sb3NzX3BjdBgSIAEoAhIxCgZzdGF0ZXMYEyADKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuQ2hlY2tTdGF0ZSI1ChNSdW5Ob2RlQ2hlY2tSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSDQoFY2hlY2sYAiABKAkiSwoUUnVuTm9kZUNoZWNrUmVzcG9uc2USDQoFc3RhdGUYASABKAkSDQoFZXJyb3IYAiABKAkSFQoNcmV0cnlfYWZ0ZXJfcxgDIAEoDTKUBQoQTm9kZUNoZWNrU2VydmljZRJkCgtHZXRJcFJlZ2lvbhIpLm1pc3RnYXRlLm5vZGVjaGVjay52MS5HZXRJcFJlZ2lvblJlcXVlc3QaKi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuR2V0SXBSZWdpb25SZXNwb25zZRJqCg1HZXRTaXRlQWNjZXNzEisubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFNpdGVBY2Nlc3NSZXF1ZXN0GiwubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFNpdGVBY2Nlc3NSZXNwb25zZRJqCg1HZXRUc3B1TWF0cml4EisubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFRzcHVNYXRyaXhSZXF1ZXN0GiwubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFRzcHVNYXRyaXhSZXNwb25zZRJqCg1HZXRMYXRlbmN5TWFwEisubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldExhdGVuY3lNYXBSZXF1ZXN0GiwubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldExhdGVuY3lNYXBSZXNwb25zZRJtCg5HZXRGbGVldENoZWNrcxIsLm1pc3RnYXRlLm5vZGVjaGVjay52MS5HZXRGbGVldENoZWNrc1JlcXVlc3QaLS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuR2V0RmxlZXRDaGVja3NSZXNwb25zZRJnCgxSdW5Ob2RlQ2hlY2sSKi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuUnVuTm9kZUNoZWNrUmVxdWVzdBorLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SdW5Ob2RlQ2hlY2tSZXNwb25zZULlAQoZY29tLm1pc3RnYXRlLm5vZGVjaGVjay52MUIOTm9kZWNoZWNrUHJvdG9QAVpCZ2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvbm9kZWNoZWNrL3YxO25vZGVjaGVja3YxogIDTU5YqgIVTWlzdGdhdGUuTm9kZWNoZWNrLlYxygIVTWlzdGdhdGVcTm9kZWNoZWNrXFYx4gIhTWlzdGdhdGVcTm9kZWNoZWNrXFYxXEdQQk1ldGFkYXRh6gIXTWlzdGdhdGU6Ok5vZGVjaGVjazo6VjFiBnByb3RvMw");
+  fileDesc("CiVtaXN0Z2F0ZS9ub2RlY2hlY2svdjEvbm9kZWNoZWNrLnByb3RvEhVtaXN0Z2F0ZS5ub2RlY2hlY2sudjEi9QEKCkNoZWNrU3RhdGUSDQoFY2hlY2sYASABKAkSDgoGZmFtaWx5GAIgASgNEg0KBXN0YXRlGAMgASgJEg0KBWVycm9yGAQgASgJEhQKDHN0YXJ0ZWRfdW5peBgFIAEoAxIVCg1maW5pc2hlZF91bml4GAYgASgDEhMKC2R1cmF0aW9uX21zGAcgASgNEg8KB3RyaWdnZXIYCCABKAkSEQoJYWdlbnRfY2FwGAkgASgJEhUKDXJldHJ5X2FmdGVyX3MYCiABKA0SFQoNcHJvZ3Jlc3NfZG9uZRgLIAEoDRIWCg5wcm9ncmVzc190b3RhbBgMIAEoDSIlChJHZXRJcFJlZ2lvblJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCSLXAQoTR2V0SXBSZWdpb25SZXNwb25zZRIPCgdub2RlX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCRIYChBkZWNsYXJlZF9jb3VudHJ5GAMgASgJEjYKB3Jlc3VsdHMYBCADKAsyJS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuSXBSZWdpb25SZXN1bHQSEwoLdjRfdjZfc3BsaXQYBSABKA0SNQoHY2hhbmdlcxgGIAMoCzIkLm1pc3RnYXRlLm5vZGVjaGVjay52MS5Db3VudHJ5Q2hhbmdlIt0CCg5JcFJlZ2lvblJlc3VsdBIvCgRoZWFkGAEgASgLMiEubWlzdGdhdGUubm9kZWNoZWNrLnYxLkNoZWNrU3RhdGUSHgoWZWdyZXNzX2lzX25vZGVfYWRkcmVzcxgCIAEoCBIrCgNhc24YAyABKAsyHi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuQXNuSW5mbxIwCgZnZW9fZGIYBCABKAsyIC5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuVm90ZUdyb3VwEjIKCHNlcnZpY2VzGAUgASgLMiAubWlzdGdhdGUubm9kZWNoZWNrLnYxLlZvdGVHcm91cBIwCgVmbGFncxgGIAMoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SZWdpb25GbGFnEjUKCnJlcHV0YXRpb24YByABKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuUmVwdXRhdGlvbiI3CgdBc25JbmZvEg4KBm51bWJlchgBIAEoDRILCgNvcmcYAiABKAkSDwoHaXBfdHlwZRgDIAEoCSK5AgoJVm90ZUdyb3VwEhEKCWNvbnNlbnN1cxgBIAEoCRINCgV2b3RlcxgCIAEoDRIQCghhbnN3ZXJlZBgDIAEoDRINCgV0b3RhbBgEIAEoDRI+CgdkaXNzZW50GAUgAygLMi0ubWlzdGdhdGUubm9kZWNoZWNrLnYxLlZvdGVHcm91cC5EaXNzZW50RW50cnkSFgoObWF0Y2hfZGVjbGFyZWQYBiABKAkSNAoHc291cmNlcxgHIAMoCzIjLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SZWdpb25Tb3VyY2USFwoPbWlzbWF0Y2hfc3RyZWFrGAggASgNEhIKCmFsZXJ0X29wZW4YCSABKAgaLgoMRGlzc2VudEVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoDToCOAEiXQoMUmVnaW9uU291cmNlEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDwoHY291bnRyeRgDIAEoCRIOCgZyZWFzb24YBCABKAkSEgoKbGF0ZW5jeV9tcxgFIAEoDSJFCgpSZWdpb25GbGFnEgoKAmlkGAEgASgJEg0KBXZhbHVlGAIgASgJEgwKBGdvb2QYAyABKAkSDgoGcmVhc29uGAQgASgJImUKClJlcHV0YXRpb24SEgoKYW5vbnltaXplchgBIAEoCRIVCg1saXN0c19tYXRjaGVkGAIgASgNEhIKCmxpc3RfbmFtZXMYAyADKAkSGAoQaW5fcnVfYmxvY2tsaXN0cxgEIAEoCSJaCg1Db3VudHJ5Q2hhbmdlEg4KBmZhbWlseRgBIAEoDRIPCgdhdF91bml4GAIgASgDEhMKC29sZF9jb3VudHJ5GAMgASgJEhMKC25ld19jb3VudHJ5GAQgASgJIicKFEdldFNpdGVBY2Nlc3NSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkidAoVR2V0U2l0ZUFjY2Vzc1Jlc3BvbnNlEg8KB25vZGVfaWQYASABKAkSEQoJbm9kZV9uYW1lGAIgASgJEjcKB3Jlc3VsdHMYAyADKAsyJi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuU2l0ZVJlYWNoUmVzdWx0IogBCg9TaXRlUmVhY2hSZXN1bHQSLwoEaGVhZBgBIAEoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5DaGVja1N0YXRlEhIKCmNvbnRyb2xfb2sYAiABKAgSMAoGZ3JvdXBzGAMgAygLMiAubWlzdGdhdGUubm9kZWNoZWNrLnYxLlNpdGVHcm91cCKrAQoJU2l0ZUdyb3VwEgoKAmlkGAEgASgJEhEKCWF2YWlsYWJsZRgCIAEoDRIQCghhbnN3ZXJlZBgDIAEoDRINCgV0b3RhbBgEIAEoDRITCgtnZW9fYmxvY2tlZBgFIAEoDRIXCg9ibG9ja2VkX25ldHdvcmsYBiABKA0SMAoFc2l0ZXMYByADKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuU2l0ZVJlc3VsdCJSCgpTaXRlUmVzdWx0EgoKAmlkGAEgASgJEg8KB3ZlcmRpY3QYAiABKAkSDQoFbGF5ZXIYAyABKAkSDAoEaHR0cBgEIAEoDRIKCgJtcxgFIAEoDSI3ChRHZXRUc3B1TWF0cml4UmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEg4KBmZhbWlseRgCIAEoDSLQAgoVR2V0VHNwdU1hdHJpeFJlc3BvbnNlEg8KB25vZGVfaWQYASABKAkSEQoJbm9kZV9uYW1lGAIgASgJEi8KBGhlYWQYAyABKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuQ2hlY2tTdGF0ZRIUCgx1cGRhdGVkX3VuaXgYBCABKAMSMwoHc3VtbWFyeRgFIAMoCzIiLm1pc3RnYXRlLm5vZGVjaGVjay52MS5Qb3J0U3VtbWFyeRItCgVzaXRlcxgGIAMoCzIeLm1pc3RnYXRlLm5vZGVjaGVjay52MS5WYW50YWdlEjIKB3NvdXJjZXMYByADKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuU291cmNlSW5mbxI0CghvdXRib3VuZBgIIAEoCzIiLm1pc3RnYXRlLm5vZGVjaGVjay52MS5EcGlGcm9tTm9kZSLaAQoLUG9ydFN1bW1hcnkSDAoEcG9ydBgBIAEoDRINCgVwcm90bxgCIAEoCRIMCgRyb2xlGAMgASgJEgwKBG9wZW4YBCABKA0SEAoIYW5zd2VyZWQYBSABKA0SDQoFdG90YWwYBiABKA0SCwoDcGN0GAcgASgNEg8KB2RwaV9jdXQYCCABKA0SDwoHcmVmdXNlZBgJIAEoDRIPCgd0aW1lb3V0GAogASgNEg8KB3ZlcmRpY3QYCyABKAkSEgoKY29uZmlkZW5jZRgMIAEoCRIMCgRub3RlGA0gASgJIrcBCgdWYW50YWdlEgwKBGNpdHkYASABKAkSDgoGcmVnaW9uGAIgASgJEgsKA2FzbhgDIAEoDRILCgNvcmcYBCABKAkSDAoEa2luZBgFIAEoCRIOCgZzb3VyY2UYBiABKAkSEgoKY29udHJvbF9vaxgHIAEoCBIPCgdhdF91bml4GAggASgDEjEKBXBvcnRzGAkgAygLMiIubWlzdGdhdGUubm9kZWNoZWNrLnYxLlZhbnRhZ2VQb3J0IlkKC1ZhbnRhZ2VQb3J0EgwKBHBvcnQYASABKA0SDQoFcHJvdG8YAiABKAkSDQoFc3RhdGUYAyABKAkSDgoGcnR0X21zGAQgASgNEg4KBmRldGFpbBgFIAEoCSJnCgpTb3VyY2VJbmZvEgoKAmlkGAEgASgJEg8KB2VuYWJsZWQYAiABKAgSFgoOYWRkcmVzc19zaGFyZWQYAyABKAgSFQoNbGFzdF9ydW5fdW5peBgEIAEoAxINCgVzdGF0ZRgFIAEoCSKkAQoLRHBpRnJvbU5vZGUSLwoEaGVhZBgBIAEoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5DaGVja1N0YXRlEhkKEXJlZmVyZW5jZV9ibG9ja2VkGAIgASgJEhYKDnJlZmVyZW5jZV9vcGVuGAMgASgJEjEKB3RhcmdldHMYBCADKAsyIC5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuRHBpVGFyZ2V0InsKCURwaVRhcmdldBIRCglub2RlX25hbWUYASABKAkSDAoEcG9ydBgCIAEoDRINCgVwcm90bxgDIAEoCRIPCgd2ZXJkaWN0GAQgASgJEg8KB2RwaV9ob3AYBSABKA0SDgoGcnR0X21zGAYgASgNEgwKBG5vdGUYByABKAkiRgoUR2V0TGF0ZW5jeU1hcFJlcXVlc3QSDwoHbm9kZV9pZBgBIAEoCRINCgVob3VycxgCIAEoDRIOCgZmYW1pbHkYAyABKA0itwEKFUdldExhdGVuY3lNYXBSZXNwb25zZRIPCgdub2RlX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCRIvCgRoZWFkGAMgASgLMiEubWlzdGdhdGUubm9kZWNoZWNrLnYxLkNoZWNrU3RhdGUSFAoMd2luZG93X2hvdXJzGAQgASgNEjMKBmdyb3VwcxgFIAMoCzIjLm1pc3RnYXRlLm5vZGVjaGVjay52MS5MYXRlbmN5R3JvdXAiiQIKDExhdGVuY3lHcm91cBIKCgJpZBgBIAEoCRIOCgZwb2ludHMYAiABKA0SEQoJbm9fcG9pbnRzGAMgASgIEhIKCnJ0dF9taW5fbXMYBCABKA0SEgoKcnR0X2F2Z19tcxgFIAEoDRISCgpydHRfbWF4X21zGAYgASgNEhAKCGxvc3NfcGN0GAcgASgCEhQKDGxvc3N5X3BvaW50cxgIIAEoDRIyCgV3b3JzdBgJIAEoCzIjLm1pc3RnYXRlLm5vZGVjaGVjay52MS5MYXRlbmN5UG9pbnQSMgoFaXRlbXMYCiADKAsyIy5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuTGF0ZW5jeVBvaW50In4KDExhdGVuY3lQb2ludBIMCgRuYW1lGAEgASgJEg8KB2NvdW50cnkYAiABKAkSDAoEa2luZBgDIAEoCRIOCgZtZXRyaWMYBCABKAkSDgoGcnR0X21zGAUgASgNEhAKCGxvc3NfcGN0GAYgASgCEg8KB3NhbXBsZXMYByABKA0iFwoVR2V0RmxlZXRDaGVja3NSZXF1ZXN0IkwKFkdldEZsZWV0Q2hlY2tzUmVzcG9uc2USMgoEcm93cxgBIAMoCzIkLm1pc3RnYXRlLm5vZGVjaGVjay52MS5GbGVldENoZWNrUm93IvcECg1GbGVldENoZWNrUm93Eg8KB25vZGVfaWQYASABKAkSEQoJbm9kZV9uYW1lGAIgASgJEhgKEGRlY2xhcmVkX2NvdW50cnkYAyABKAkSGQoRY29uc2Vuc3VzX2NvdW50cnkYBCABKAkSEQoJZ2VvX3ZvdGVzGAUgASgNEhQKDGdlb19hbnN3ZXJlZBgGIAEoDRITCgt2NF92Nl9zcGxpdBgHIAEoDRIwCgVmbGFncxgIIAMoCzIhLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SZWdpb25GbGFnEhsKE2dlb19zaXRlc19hdmFpbGFibGUYCSABKA0SGgoSZ2VvX3NpdGVzX2Fuc3dlcmVkGAogASgNEhoKEnJ1X3NpdGVzX2F2YWlsYWJsZRgLIAEoDRIZChFydV9zaXRlc19hbnN3ZXJlZBgMIAEoDRIRCgl0c3B1X29wZW4YDSABKA0SFQoNdHNwdV9hbnN3ZXJlZBgOIAEoDRIUCgx0c3B1X3ZlcmRpY3QYDyABKAkSEAoIZHBpX2N1dHMYECABKA0SGAoQd29yc3RfbG9zc19ncm91cBgRIAEoCRIWCg53b3JzdF9sb3NzX3BjdBgSIAEoAhIxCgZzdGF0ZXMYEyADKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuQ2hlY2tTdGF0ZRIZChFzcGVlZF9kb3duX21iaXRfcxgUIAEoAhIXCg9zcGVlZF91cF9tYml0X3MYFSABKAISFQoNc3BlZWRfcGluZ19tcxgWIAEoAhIVCg1zcGVlZF9hdF91bml4GBcgASgDEhQKDHNwZWVkX3RhcmdldBgYIAEoCSI1ChNHZXROb2RlU3BlZWRSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSDQoFd2Vla3MYAiABKA0i9wEKFEdldE5vZGVTcGVlZFJlc3BvbnNlEg8KB25vZGVfaWQYASABKAkSEQoJbm9kZV9uYW1lGAIgASgJEi8KBGhlYWQYAyABKAsyIS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuQ2hlY2tTdGF0ZRIOCgZ0YXJnZXQYBCABKAkSEwoLdGFyZ2V0X25hbWUYBSABKAkSMAoEbGFzdBgGIAEoCzIiLm1pc3RnYXRlLm5vZGVjaGVjay52MS5TcGVlZFJlc3VsdBIzCgdoaXN0b3J5GAcgAygLMiIubWlzdGdhdGUubm9kZWNoZWNrLnYxLlNwZWVkUmVzdWx0ItYBCgtTcGVlZFJlc3VsdBIPCgdhdF91bml4GAEgASgDEg0KBXN0YXRlGAIgASgJEg0KBWVycm9yGAMgASgJEg8KB3RyaWdnZXIYBCABKAkSEwoLdGFyZ2V0X25hbWUYBSABKAkSEwoLZG93bl9tYml0X3MYBiABKAISEQoJdXBfbWJpdF9zGAcgASgCEg8KB3BpbmdfbXMYCCABKAISEQoJaml0dGVyX21zGAkgASgCEhEKCXZvbHVtZV9tYhgKIAEoDRITCgtkdXJhdGlvbl9tcxgLIAEoDSI1ChNSdW5Ob2RlQ2hlY2tSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSDQoFY2hlY2sYAiABKAkiSwoUUnVuTm9kZUNoZWNrUmVzcG9uc2USDQoFc3RhdGUYASABKAkSDQoFZXJyb3IYAiABKAkSFQoNcmV0cnlfYWZ0ZXJfcxgDIAEoDTL9BQoQTm9kZUNoZWNrU2VydmljZRJkCgtHZXRJcFJlZ2lvbhIpLm1pc3RnYXRlLm5vZGVjaGVjay52MS5HZXRJcFJlZ2lvblJlcXVlc3QaKi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuR2V0SXBSZWdpb25SZXNwb25zZRJqCg1HZXRTaXRlQWNjZXNzEisubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFNpdGVBY2Nlc3NSZXF1ZXN0GiwubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFNpdGVBY2Nlc3NSZXNwb25zZRJqCg1HZXRUc3B1TWF0cml4EisubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFRzcHVNYXRyaXhSZXF1ZXN0GiwubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldFRzcHVNYXRyaXhSZXNwb25zZRJqCg1HZXRMYXRlbmN5TWFwEisubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldExhdGVuY3lNYXBSZXF1ZXN0GiwubWlzdGdhdGUubm9kZWNoZWNrLnYxLkdldExhdGVuY3lNYXBSZXNwb25zZRJtCg5HZXRGbGVldENoZWNrcxIsLm1pc3RnYXRlLm5vZGVjaGVjay52MS5HZXRGbGVldENoZWNrc1JlcXVlc3QaLS5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuR2V0RmxlZXRDaGVja3NSZXNwb25zZRJnCgxHZXROb2RlU3BlZWQSKi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuR2V0Tm9kZVNwZWVkUmVxdWVzdBorLm1pc3RnYXRlLm5vZGVjaGVjay52MS5HZXROb2RlU3BlZWRSZXNwb25zZRJnCgxSdW5Ob2RlQ2hlY2sSKi5taXN0Z2F0ZS5ub2RlY2hlY2sudjEuUnVuTm9kZUNoZWNrUmVxdWVzdBorLm1pc3RnYXRlLm5vZGVjaGVjay52MS5SdW5Ob2RlQ2hlY2tSZXNwb25zZULlAQoZY29tLm1pc3RnYXRlLm5vZGVjaGVjay52MUIOTm9kZWNoZWNrUHJvdG9QAVpCZ2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvbm9kZWNoZWNrL3YxO25vZGVjaGVja3YxogIDTU5YqgIVTWlzdGdhdGUuTm9kZWNoZWNrLlYxygIVTWlzdGdhdGVcTm9kZWNoZWNrXFYx4gIhTWlzdGdhdGVcTm9kZWNoZWNrXFYxXEdQQk1ldGFkYXRh6gIXTWlzdGdhdGU6Ok5vZGVjaGVjazo6VjFiBnByb3RvMw");
 
 /**
  * Common state of a check result.
@@ -19,7 +19,7 @@ export const file_mistgate_nodecheck_v1_nodecheck: GenFile = /*@__PURE__*/
  */
 export type CheckState = Message<"mistgate.nodecheck.v1.CheckState"> & {
   /**
-   * ip_region | site_reach | tspu_reach | dpi_from_node | ping_map
+   * ip_region | site_reach | tspu_reach | dpi_from_node | ping_map | node_speed
    *
    * @generated from field: string check = 1;
    */
@@ -33,7 +33,7 @@ export type CheckState = Message<"mistgate.nodecheck.v1.CheckState"> & {
   family: number;
 
   /**
-   * never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6
+   * never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | no_target (node_speed: the fleet has no node of country RU to measure against)
    *
    * @generated from field: string state = 3;
    */
@@ -1289,6 +1289,35 @@ export type FleetCheckRow = Message<"mistgate.nodecheck.v1.FleetCheckRow"> & {
    * @generated from field: repeated mistgate.nodecheck.v1.CheckState states = 19;
    */
   states: CheckState[];
+
+  /**
+   * The newest finished speed measurement to the node in Russia (0 and empty before the first one).
+   *
+   * @generated from field: float speed_down_mbit_s = 20;
+   */
+  speedDownMbitS: number;
+
+  /**
+   * @generated from field: float speed_up_mbit_s = 21;
+   */
+  speedUpMbitS: number;
+
+  /**
+   * @generated from field: float speed_ping_ms = 22;
+   */
+  speedPingMs: number;
+
+  /**
+   * @generated from field: int64 speed_at_unix = 23;
+   */
+  speedAtUnix: bigint;
+
+  /**
+   * the name of the node in Russia it was measured against
+   *
+   * @generated from field: string speed_target = 24;
+   */
+  speedTarget: string;
 };
 
 /**
@@ -1297,6 +1326,166 @@ export type FleetCheckRow = Message<"mistgate.nodecheck.v1.FleetCheckRow"> & {
  */
 export const FleetCheckRowSchema: GenMessage<FleetCheckRow> = /*@__PURE__*/
   messageDesc(file_mistgate_nodecheck_v1_nodecheck, 29);
+
+/**
+ * @generated from message mistgate.nodecheck.v1.GetNodeSpeedRequest
+ */
+export type GetNodeSpeedRequest = Message<"mistgate.nodecheck.v1.GetNodeSpeedRequest"> & {
+  /**
+   * @generated from field: string node_id = 1;
+   */
+  nodeId: string;
+
+  /**
+   * how many weeks of history: 1..26, 0 = 12
+   *
+   * @generated from field: uint32 weeks = 2;
+   */
+  weeks: number;
+};
+
+/**
+ * Describes the message mistgate.nodecheck.v1.GetNodeSpeedRequest.
+ * Use `create(GetNodeSpeedRequestSchema)` to create a new message.
+ */
+export const GetNodeSpeedRequestSchema: GenMessage<GetNodeSpeedRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_nodecheck_v1_nodecheck, 30);
+
+/**
+ * @generated from message mistgate.nodecheck.v1.GetNodeSpeedResponse
+ */
+export type GetNodeSpeedResponse = Message<"mistgate.nodecheck.v1.GetNodeSpeedResponse"> & {
+  /**
+   * @generated from field: string node_id = 1;
+   */
+  nodeId: string;
+
+  /**
+   * @generated from field: string node_name = 2;
+   */
+  nodeName: string;
+
+  /**
+   * check = node_speed, family 0
+   *
+   * @generated from field: mistgate.nodecheck.v1.CheckState head = 3;
+   */
+  head?: CheckState | undefined;
+
+  /**
+   * what the fleet offers now as the measuring point: ok | no_target (no node of country RU) | target_offline (none of them is connected with an agent that can serve)
+   *
+   * @generated from field: string target = 4;
+   */
+  target: string;
+
+  /**
+   * the node in Russia the next run would use, else the one of the last run; empty = none
+   *
+   * @generated from field: string target_name = 5;
+   */
+  targetName: string;
+
+  /**
+   * the newest run that finished well; unset before the first one
+   *
+   * @generated from field: mistgate.nodecheck.v1.SpeedResult last = 6;
+   */
+  last?: SpeedResult | undefined;
+
+  /**
+   * every run of the last weeks, newest first, failed ones included
+   *
+   * @generated from field: repeated mistgate.nodecheck.v1.SpeedResult history = 7;
+   */
+  history: SpeedResult[];
+};
+
+/**
+ * Describes the message mistgate.nodecheck.v1.GetNodeSpeedResponse.
+ * Use `create(GetNodeSpeedResponseSchema)` to create a new message.
+ */
+export const GetNodeSpeedResponseSchema: GenMessage<GetNodeSpeedResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_nodecheck_v1_nodecheck, 31);
+
+/**
+ * @generated from message mistgate.nodecheck.v1.SpeedResult
+ */
+export type SpeedResult = Message<"mistgate.nodecheck.v1.SpeedResult"> & {
+  /**
+   * @generated from field: int64 at_unix = 1;
+   */
+  atUnix: bigint;
+
+  /**
+   * done | error
+   *
+   * @generated from field: string state = 2;
+   */
+  state: string;
+
+  /**
+   * timeout | unreachable | no_route | failed when state is error
+   *
+   * @generated from field: string error = 3;
+   */
+  error: string;
+
+  /**
+   * schedule | button
+   *
+   * @generated from field: string trigger = 4;
+   */
+  trigger: string;
+
+  /**
+   * @generated from field: string target_name = 5;
+   */
+  targetName: string;
+
+  /**
+   * @generated from field: float down_mbit_s = 6;
+   */
+  downMbitS: number;
+
+  /**
+   * @generated from field: float up_mbit_s = 7;
+   */
+  upMbitS: number;
+
+  /**
+   * the median of 10 round trips
+   *
+   * @generated from field: float ping_ms = 8;
+   */
+  pingMs: number;
+
+  /**
+   * the mean difference of consecutive round trips
+   *
+   * @generated from field: float jitter_ms = 9;
+   */
+  jitterMs: number;
+
+  /**
+   * what the run moved in both directions, MiB
+   *
+   * @generated from field: uint32 volume_mb = 10;
+   */
+  volumeMb: number;
+
+  /**
+   * @generated from field: uint32 duration_ms = 11;
+   */
+  durationMs: number;
+};
+
+/**
+ * Describes the message mistgate.nodecheck.v1.SpeedResult.
+ * Use `create(SpeedResultSchema)` to create a new message.
+ */
+export const SpeedResultSchema: GenMessage<SpeedResult> = /*@__PURE__*/
+  messageDesc(file_mistgate_nodecheck_v1_nodecheck, 32);
 
 /**
  * @generated from message mistgate.nodecheck.v1.RunNodeCheckRequest
@@ -1318,7 +1507,7 @@ export type RunNodeCheckRequest = Message<"mistgate.nodecheck.v1.RunNodeCheckReq
  * Use `create(RunNodeCheckRequestSchema)` to create a new message.
  */
 export const RunNodeCheckRequestSchema: GenMessage<RunNodeCheckRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_nodecheck_v1_nodecheck, 30);
+  messageDesc(file_mistgate_nodecheck_v1_nodecheck, 33);
 
 /**
  * @generated from message mistgate.nodecheck.v1.RunNodeCheckResponse
@@ -1332,7 +1521,7 @@ export type RunNodeCheckResponse = Message<"mistgate.nodecheck.v1.RunNodeCheckRe
   state: string;
 
   /**
-   * too_soon | busy | node_offline | agent_too_old | unsupported_check
+   * too_soon | busy | node_offline | agent_too_old | unsupported_check | no_target | target_offline (node_speed)
    *
    * @generated from field: string error = 2;
    */
@@ -1349,7 +1538,7 @@ export type RunNodeCheckResponse = Message<"mistgate.nodecheck.v1.RunNodeCheckRe
  * Use `create(RunNodeCheckResponseSchema)` to create a new message.
  */
 export const RunNodeCheckResponseSchema: GenMessage<RunNodeCheckResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_nodecheck_v1_nodecheck, 31);
+  messageDesc(file_mistgate_nodecheck_v1_nodecheck, 34);
 
 /**
  * Node checks are served only by the VPS panel and are not compiled for the Cloudflare edition.
@@ -1397,6 +1586,16 @@ export const NodeCheckService: GenService<{
     methodKind: "unary";
     input: typeof GetFleetChecksRequestSchema;
     output: typeof GetFleetChecksResponseSchema;
+  },
+  /**
+   * The weekly speed from a node to the fleet's own node in Russia, with its history.
+   *
+   * @generated from rpc mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed
+   */
+  getNodeSpeed: {
+    methodKind: "unary";
+    input: typeof GetNodeSpeedRequestSchema;
+    output: typeof GetNodeSpeedResponseSchema;
   },
   /**
    * Owner only; not available to API tokens.

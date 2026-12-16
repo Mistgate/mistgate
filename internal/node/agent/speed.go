@@ -42,6 +42,8 @@ type speedState struct {
 	steps []time.Time
 	// testLimits replaces the channel limits in tests only
 	testLimits *channelLimits
+	// testMeter replaces the window of the meter (speed_meter.go) in tests only
+	testMeter *time.Duration
 	// resolve is nil in production (tcpcheck.ResolveDestination).
 	resolve func(ctx context.Context, host string) (netip.Addr, error)
 }
@@ -82,6 +84,10 @@ func speedCommand(u *pb.UdpSend) *speedCmd {
 		role = "serve-channel"
 	case speedStepRunChannel:
 		role = "run-channel"
+	case speedStepServeMeter:
+		role = "serve-meter"
+	case speedStepRunMeter:
+		role = "run-meter"
 	}
 	c := &speedCmd{RequestId: u.RequestId, Role: role, Direction: "down", Host: u.Host, Mb: u.Count, MaxS: u.Pps, Token: u.Tag}
 	if u.Df {
@@ -107,6 +113,10 @@ func (a *Agent) speedTest(s *session, u *pb.UdpSend) {
 	}
 	if r.Role == "serve-channel" || r.Role == "run-channel" {
 		a.speedChannel(s, r, reply)
+		return
+	}
+	if r.Role == "serve-meter" || r.Role == "run-meter" {
+		a.speedMeter(s, r, reply)
 		return
 	}
 	if (r.Role != "serve" && r.Role != "run") || (r.Direction != "down" && r.Direction != "up") ||

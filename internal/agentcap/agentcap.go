@@ -106,6 +106,9 @@ const (
 	Speed = "speed/1"
 	// SpeedChannel: the 8-stream timed mode of SpeedTest (steps 4 and 5 of its size; agent.proto "CHANNEL MEASURE").
 	SpeedChannel = "speed-channel/1"
+	// SpeedMeter: the one-connection meter of SpeedTest (steps 6 and 7 of its size; agent.proto "SPEED METER"): ping, jitter, upload and
+	// download of a node against another, the weekly speed check of the node checks.
+	SpeedMeter = "speed-meter/1"
 	// Debug: the agent captures its debug log on request (agent.proto "DEBUG CAPTURE"), and the panel sends DebugCapture only to an
 	// agent that listed it; Debug2 adds the kernel source.
 	Debug  = "debug/1"

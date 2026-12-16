@@ -45,7 +45,7 @@ func tspuTools() []toolDef {
 		readTool("fleet_checks_summary", ProfileReadonly, procs(nodecheckv1connect.NodeCheckServiceGetFleetChecksProcedure),
 			"One row per active node, to see which node differs from the rest: the declared country and the country the databases agree on (geo_votes of geo_answered, v4_v6_split), the service flags, "+
 				"the sites it reaches (geo_sites and ru_sites: available of answered), how many sites see its main port from Russia (tspu_open of tspu_answered, tspu_verdict, dpi_cuts), the worst loss group of the last 24 h, and the state of every check with the time it finished. "+
-				"A check that was never run, or is not built yet, says never_run. There is no speed column. Node names only, never addresses.",
+				"A check that was never run, or is not built yet, says never_run. speed_down_mbit_s, speed_up_mbit_s, speed_ping_ms, speed_at_unix and speed_target (a node name) are the last good speed run to the fleet's node in Russia; the node_speed tool has the history. Node names only, never addresses.",
 			func(c *call, _ noArgs) (any, error) { return c.fleetChecks() }),
 	}
 }
@@ -313,6 +313,11 @@ type reachFleetRowV struct {
 	DPICuts           uint32        `json:"dpi_cuts"`
 	WorstLossGroup    string        `json:"worst_loss_group,omitempty"`
 	WorstLossPct      float32       `json:"worst_loss_pct,omitempty"`
+	SpeedDownMbitS    float64       `json:"speed_down_mbit_s,omitempty"`
+	SpeedUpMbitS      float64       `json:"speed_up_mbit_s,omitempty"`
+	SpeedPingMS       float64       `json:"speed_ping_ms,omitempty"`
+	SpeedAtUnix       int64         `json:"speed_at_unix,omitempty"`
+	SpeedTarget       string        `json:"speed_target,omitempty"`
 	States            []reachStateV `json:"states"`
 }
 
@@ -338,7 +343,9 @@ func (c *call) fleetChecks() (any, error) {
 			ConsensusCountry: reachClean(row.GetConsensusCountry(), 2), GeoVotes: row.GetGeoVotes(), GeoAnswered: row.GetGeoAnswered(), V4V6Split: row.GetV4V6Split(),
 			Flags: []reachFlagV{}, GeoSitesAvailable: row.GetGeoSitesAvailable(), GeoSitesAnswered: row.GetGeoSitesAnswered(), RuSitesAvailable: row.GetRuSitesAvailable(),
 			RuSitesAnswered: row.GetRuSitesAnswered(), TspuOpen: row.GetTspuOpen(), TspuAnswered: row.GetTspuAnswered(), TspuVerdict: reachClean(row.GetTspuVerdict(), 12),
-			DPICuts: row.GetDpiCuts(), WorstLossGroup: reachClean(row.GetWorstLossGroup(), 12), WorstLossPct: row.GetWorstLossPct(), States: []reachStateV{}}
+			DPICuts: row.GetDpiCuts(), WorstLossGroup: reachClean(row.GetWorstLossGroup(), 12), WorstLossPct: row.GetWorstLossPct(), States: []reachStateV{},
+			SpeedDownMbitS: tenth(row.GetSpeedDownMbitS()), SpeedUpMbitS: tenth(row.GetSpeedUpMbitS()), SpeedPingMS: tenth(row.GetSpeedPingMs()),
+			SpeedAtUnix: row.GetSpeedAtUnix(), SpeedTarget: reachName(row.GetSpeedTarget())}
 		for _, f := range row.GetFlags() {
 			rv.Flags = append(rv.Flags, reachFlagV{ID: reachClean(f.GetId(), 32), Value: reachClean(f.GetValue(), 16), Good: reachClean(f.GetGood(), 8)})
 		}

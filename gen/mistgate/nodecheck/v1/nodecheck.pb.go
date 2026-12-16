@@ -24,9 +24,9 @@ const (
 // Common state of a check result.
 type CheckState struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Check         string                 `protobuf:"bytes,1,opt,name=check,proto3" json:"check,omitempty"`    // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map
+	Check         string                 `protobuf:"bytes,1,opt,name=check,proto3" json:"check,omitempty"`    // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map | node_speed
 	Family        uint32                 `protobuf:"varint,2,opt,name=family,proto3" json:"family,omitempty"` // 4 | 6; 0 when the check has no family
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`    // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`    // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | no_target (node_speed: the fleet has no node of country RU to measure against)
 	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`    // no_network | control_failed | failed when state=error; otherwise empty
 	StartedUnix   int64                  `protobuf:"varint,5,opt,name=started_unix,json=startedUnix,proto3" json:"started_unix,omitempty"`
 	FinishedUnix  int64                  `protobuf:"varint,6,opt,name=finished_unix,json=finishedUnix,proto3" json:"finished_unix,omitempty"` // 0 when never finished
@@ -2314,8 +2314,14 @@ type FleetCheckRow struct {
 	WorstLossGroup    string                 `protobuf:"bytes,17,opt,name=worst_loss_group,json=worstLossGroup,proto3" json:"worst_loss_group,omitempty"`
 	WorstLossPct      float32                `protobuf:"fixed32,18,opt,name=worst_loss_pct,json=worstLossPct,proto3" json:"worst_loss_pct,omitempty"`
 	States            []*CheckState          `protobuf:"bytes,19,rep,name=states,proto3" json:"states,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The newest finished speed measurement to the node in Russia (0 and empty before the first one).
+	SpeedDownMbitS float32 `protobuf:"fixed32,20,opt,name=speed_down_mbit_s,json=speedDownMbitS,proto3" json:"speed_down_mbit_s,omitempty"`
+	SpeedUpMbitS   float32 `protobuf:"fixed32,21,opt,name=speed_up_mbit_s,json=speedUpMbitS,proto3" json:"speed_up_mbit_s,omitempty"`
+	SpeedPingMs    float32 `protobuf:"fixed32,22,opt,name=speed_ping_ms,json=speedPingMs,proto3" json:"speed_ping_ms,omitempty"`
+	SpeedAtUnix    int64   `protobuf:"varint,23,opt,name=speed_at_unix,json=speedAtUnix,proto3" json:"speed_at_unix,omitempty"`
+	SpeedTarget    string  `protobuf:"bytes,24,opt,name=speed_target,json=speedTarget,proto3" json:"speed_target,omitempty"` // the name of the node in Russia it was measured against
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *FleetCheckRow) Reset() {
@@ -2481,6 +2487,309 @@ func (x *FleetCheckRow) GetStates() []*CheckState {
 	return nil
 }
 
+func (x *FleetCheckRow) GetSpeedDownMbitS() float32 {
+	if x != nil {
+		return x.SpeedDownMbitS
+	}
+	return 0
+}
+
+func (x *FleetCheckRow) GetSpeedUpMbitS() float32 {
+	if x != nil {
+		return x.SpeedUpMbitS
+	}
+	return 0
+}
+
+func (x *FleetCheckRow) GetSpeedPingMs() float32 {
+	if x != nil {
+		return x.SpeedPingMs
+	}
+	return 0
+}
+
+func (x *FleetCheckRow) GetSpeedAtUnix() int64 {
+	if x != nil {
+		return x.SpeedAtUnix
+	}
+	return 0
+}
+
+func (x *FleetCheckRow) GetSpeedTarget() string {
+	if x != nil {
+		return x.SpeedTarget
+	}
+	return ""
+}
+
+type GetNodeSpeedRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Weeks         uint32                 `protobuf:"varint,2,opt,name=weeks,proto3" json:"weeks,omitempty"` // how many weeks of history: 1..26, 0 = 12
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNodeSpeedRequest) Reset() {
+	*x = GetNodeSpeedRequest{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNodeSpeedRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNodeSpeedRequest) ProtoMessage() {}
+
+func (x *GetNodeSpeedRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNodeSpeedRequest.ProtoReflect.Descriptor instead.
+func (*GetNodeSpeedRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *GetNodeSpeedRequest) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *GetNodeSpeedRequest) GetWeeks() uint32 {
+	if x != nil {
+		return x.Weeks
+	}
+	return 0
+}
+
+type GetNodeSpeedResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	NodeName      string                 `protobuf:"bytes,2,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
+	Head          *CheckState            `protobuf:"bytes,3,opt,name=head,proto3" json:"head,omitempty"`                               // check = node_speed, family 0
+	Target        string                 `protobuf:"bytes,4,opt,name=target,proto3" json:"target,omitempty"`                           // what the fleet offers now as the measuring point: ok | no_target (no node of country RU) | target_offline (none of them is connected with an agent that can serve)
+	TargetName    string                 `protobuf:"bytes,5,opt,name=target_name,json=targetName,proto3" json:"target_name,omitempty"` // the node in Russia the next run would use, else the one of the last run; empty = none
+	Last          *SpeedResult           `protobuf:"bytes,6,opt,name=last,proto3" json:"last,omitempty"`                               // the newest run that finished well; unset before the first one
+	History       []*SpeedResult         `protobuf:"bytes,7,rep,name=history,proto3" json:"history,omitempty"`                         // every run of the last weeks, newest first, failed ones included
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetNodeSpeedResponse) Reset() {
+	*x = GetNodeSpeedResponse{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetNodeSpeedResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetNodeSpeedResponse) ProtoMessage() {}
+
+func (x *GetNodeSpeedResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetNodeSpeedResponse.ProtoReflect.Descriptor instead.
+func (*GetNodeSpeedResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *GetNodeSpeedResponse) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *GetNodeSpeedResponse) GetNodeName() string {
+	if x != nil {
+		return x.NodeName
+	}
+	return ""
+}
+
+func (x *GetNodeSpeedResponse) GetHead() *CheckState {
+	if x != nil {
+		return x.Head
+	}
+	return nil
+}
+
+func (x *GetNodeSpeedResponse) GetTarget() string {
+	if x != nil {
+		return x.Target
+	}
+	return ""
+}
+
+func (x *GetNodeSpeedResponse) GetTargetName() string {
+	if x != nil {
+		return x.TargetName
+	}
+	return ""
+}
+
+func (x *GetNodeSpeedResponse) GetLast() *SpeedResult {
+	if x != nil {
+		return x.Last
+	}
+	return nil
+}
+
+func (x *GetNodeSpeedResponse) GetHistory() []*SpeedResult {
+	if x != nil {
+		return x.History
+	}
+	return nil
+}
+
+type SpeedResult struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AtUnix        int64                  `protobuf:"varint,1,opt,name=at_unix,json=atUnix,proto3" json:"at_unix,omitempty"`
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`     // done | error
+	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`     // timeout | unreachable | no_route | failed when state is error
+	Trigger       string                 `protobuf:"bytes,4,opt,name=trigger,proto3" json:"trigger,omitempty"` // schedule | button
+	TargetName    string                 `protobuf:"bytes,5,opt,name=target_name,json=targetName,proto3" json:"target_name,omitempty"`
+	DownMbitS     float32                `protobuf:"fixed32,6,opt,name=down_mbit_s,json=downMbitS,proto3" json:"down_mbit_s,omitempty"`
+	UpMbitS       float32                `protobuf:"fixed32,7,opt,name=up_mbit_s,json=upMbitS,proto3" json:"up_mbit_s,omitempty"`
+	PingMs        float32                `protobuf:"fixed32,8,opt,name=ping_ms,json=pingMs,proto3" json:"ping_ms,omitempty"`       // the median of 10 round trips
+	JitterMs      float32                `protobuf:"fixed32,9,opt,name=jitter_ms,json=jitterMs,proto3" json:"jitter_ms,omitempty"` // the mean difference of consecutive round trips
+	VolumeMb      uint32                 `protobuf:"varint,10,opt,name=volume_mb,json=volumeMb,proto3" json:"volume_mb,omitempty"` // what the run moved in both directions, MiB
+	DurationMs    uint32                 `protobuf:"varint,11,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SpeedResult) Reset() {
+	*x = SpeedResult{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SpeedResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SpeedResult) ProtoMessage() {}
+
+func (x *SpeedResult) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SpeedResult.ProtoReflect.Descriptor instead.
+func (*SpeedResult) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *SpeedResult) GetAtUnix() int64 {
+	if x != nil {
+		return x.AtUnix
+	}
+	return 0
+}
+
+func (x *SpeedResult) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *SpeedResult) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *SpeedResult) GetTrigger() string {
+	if x != nil {
+		return x.Trigger
+	}
+	return ""
+}
+
+func (x *SpeedResult) GetTargetName() string {
+	if x != nil {
+		return x.TargetName
+	}
+	return ""
+}
+
+func (x *SpeedResult) GetDownMbitS() float32 {
+	if x != nil {
+		return x.DownMbitS
+	}
+	return 0
+}
+
+func (x *SpeedResult) GetUpMbitS() float32 {
+	if x != nil {
+		return x.UpMbitS
+	}
+	return 0
+}
+
+func (x *SpeedResult) GetPingMs() float32 {
+	if x != nil {
+		return x.PingMs
+	}
+	return 0
+}
+
+func (x *SpeedResult) GetJitterMs() float32 {
+	if x != nil {
+		return x.JitterMs
+	}
+	return 0
+}
+
+func (x *SpeedResult) GetVolumeMb() uint32 {
+	if x != nil {
+		return x.VolumeMb
+	}
+	return 0
+}
+
+func (x *SpeedResult) GetDurationMs() uint32 {
+	if x != nil {
+		return x.DurationMs
+	}
+	return 0
+}
+
 type RunNodeCheckRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -2491,7 +2800,7 @@ type RunNodeCheckRequest struct {
 
 func (x *RunNodeCheckRequest) Reset() {
 	*x = RunNodeCheckRequest{}
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[30]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2503,7 +2812,7 @@ func (x *RunNodeCheckRequest) String() string {
 func (*RunNodeCheckRequest) ProtoMessage() {}
 
 func (x *RunNodeCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[30]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2516,7 +2825,7 @@ func (x *RunNodeCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunNodeCheckRequest.ProtoReflect.Descriptor instead.
 func (*RunNodeCheckRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{30}
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RunNodeCheckRequest) GetNodeId() string {
@@ -2536,7 +2845,7 @@ func (x *RunNodeCheckRequest) GetCheck() string {
 type RunNodeCheckResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"` // queued | running; empty with an error
-	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // too_soon | busy | node_offline | agent_too_old | unsupported_check
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // too_soon | busy | node_offline | agent_too_old | unsupported_check | no_target | target_offline (node_speed)
 	RetryAfterS   uint32                 `protobuf:"varint,3,opt,name=retry_after_s,json=retryAfterS,proto3" json:"retry_after_s,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2544,7 +2853,7 @@ type RunNodeCheckResponse struct {
 
 func (x *RunNodeCheckResponse) Reset() {
 	*x = RunNodeCheckResponse{}
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[31]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2556,7 +2865,7 @@ func (x *RunNodeCheckResponse) String() string {
 func (*RunNodeCheckResponse) ProtoMessage() {}
 
 func (x *RunNodeCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[31]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2569,7 +2878,7 @@ func (x *RunNodeCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunNodeCheckResponse.ProtoReflect.Descriptor instead.
 func (*RunNodeCheckResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{31}
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RunNodeCheckResponse) GetState() string {
@@ -2808,7 +3117,7 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\asamples\x18\a \x01(\rR\asamples\"\x17\n" +
 	"\x15GetFleetChecksRequest\"R\n" +
 	"\x16GetFleetChecksResponse\x128\n" +
-	"\x04rows\x18\x01 \x03(\v2$.mistgate.nodecheck.v1.FleetCheckRowR\x04rows\"\xf9\x05\n" +
+	"\x04rows\x18\x01 \x03(\v2$.mistgate.nodecheck.v1.FleetCheckRowR\x04rows\"\xb6\a\n" +
 	"\rFleetCheckRow\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12)\n" +
@@ -2829,20 +3138,53 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\bdpi_cuts\x18\x10 \x01(\rR\adpiCuts\x12(\n" +
 	"\x10worst_loss_group\x18\x11 \x01(\tR\x0eworstLossGroup\x12$\n" +
 	"\x0eworst_loss_pct\x18\x12 \x01(\x02R\fworstLossPct\x129\n" +
-	"\x06states\x18\x13 \x03(\v2!.mistgate.nodecheck.v1.CheckStateR\x06states\"D\n" +
+	"\x06states\x18\x13 \x03(\v2!.mistgate.nodecheck.v1.CheckStateR\x06states\x12)\n" +
+	"\x11speed_down_mbit_s\x18\x14 \x01(\x02R\x0espeedDownMbitS\x12%\n" +
+	"\x0fspeed_up_mbit_s\x18\x15 \x01(\x02R\fspeedUpMbitS\x12\"\n" +
+	"\rspeed_ping_ms\x18\x16 \x01(\x02R\vspeedPingMs\x12\"\n" +
+	"\rspeed_at_unix\x18\x17 \x01(\x03R\vspeedAtUnix\x12!\n" +
+	"\fspeed_target\x18\x18 \x01(\tR\vspeedTarget\"D\n" +
+	"\x13GetNodeSpeedRequest\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x14\n" +
+	"\x05weeks\x18\x02 \x01(\rR\x05weeks\"\xb2\x02\n" +
+	"\x14GetNodeSpeedResponse\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
+	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x125\n" +
+	"\x04head\x18\x03 \x01(\v2!.mistgate.nodecheck.v1.CheckStateR\x04head\x12\x16\n" +
+	"\x06target\x18\x04 \x01(\tR\x06target\x12\x1f\n" +
+	"\vtarget_name\x18\x05 \x01(\tR\n" +
+	"targetName\x126\n" +
+	"\x04last\x18\x06 \x01(\v2\".mistgate.nodecheck.v1.SpeedResultR\x04last\x12<\n" +
+	"\ahistory\x18\a \x03(\v2\".mistgate.nodecheck.v1.SpeedResultR\ahistory\"\xbd\x02\n" +
+	"\vSpeedResult\x12\x17\n" +
+	"\aat_unix\x18\x01 \x01(\x03R\x06atUnix\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x14\n" +
+	"\x05error\x18\x03 \x01(\tR\x05error\x12\x18\n" +
+	"\atrigger\x18\x04 \x01(\tR\atrigger\x12\x1f\n" +
+	"\vtarget_name\x18\x05 \x01(\tR\n" +
+	"targetName\x12\x1e\n" +
+	"\vdown_mbit_s\x18\x06 \x01(\x02R\tdownMbitS\x12\x1a\n" +
+	"\tup_mbit_s\x18\a \x01(\x02R\aupMbitS\x12\x17\n" +
+	"\aping_ms\x18\b \x01(\x02R\x06pingMs\x12\x1b\n" +
+	"\tjitter_ms\x18\t \x01(\x02R\bjitterMs\x12\x1b\n" +
+	"\tvolume_mb\x18\n" +
+	" \x01(\rR\bvolumeMb\x12\x1f\n" +
+	"\vduration_ms\x18\v \x01(\rR\n" +
+	"durationMs\"D\n" +
 	"\x13RunNodeCheckRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x14\n" +
 	"\x05check\x18\x02 \x01(\tR\x05check\"f\n" +
 	"\x14RunNodeCheckResponse\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\"\n" +
-	"\rretry_after_s\x18\x03 \x01(\rR\vretryAfterS2\x94\x05\n" +
+	"\rretry_after_s\x18\x03 \x01(\rR\vretryAfterS2\xfd\x05\n" +
 	"\x10NodeCheckService\x12d\n" +
 	"\vGetIpRegion\x12).mistgate.nodecheck.v1.GetIpRegionRequest\x1a*.mistgate.nodecheck.v1.GetIpRegionResponse\x12j\n" +
 	"\rGetSiteAccess\x12+.mistgate.nodecheck.v1.GetSiteAccessRequest\x1a,.mistgate.nodecheck.v1.GetSiteAccessResponse\x12j\n" +
 	"\rGetTspuMatrix\x12+.mistgate.nodecheck.v1.GetTspuMatrixRequest\x1a,.mistgate.nodecheck.v1.GetTspuMatrixResponse\x12j\n" +
 	"\rGetLatencyMap\x12+.mistgate.nodecheck.v1.GetLatencyMapRequest\x1a,.mistgate.nodecheck.v1.GetLatencyMapResponse\x12m\n" +
 	"\x0eGetFleetChecks\x12,.mistgate.nodecheck.v1.GetFleetChecksRequest\x1a-.mistgate.nodecheck.v1.GetFleetChecksResponse\x12g\n" +
+	"\fGetNodeSpeed\x12*.mistgate.nodecheck.v1.GetNodeSpeedRequest\x1a+.mistgate.nodecheck.v1.GetNodeSpeedResponse\x12g\n" +
 	"\fRunNodeCheck\x12*.mistgate.nodecheck.v1.RunNodeCheckRequest\x1a+.mistgate.nodecheck.v1.RunNodeCheckResponseB\xe5\x01\n" +
 	"\x19com.mistgate.nodecheck.v1B\x0eNodecheckProtoP\x01ZBgithub.com/mistgate/mistgate/gen/mistgate/nodecheck/v1;nodecheckv1\xa2\x02\x03MNX\xaa\x02\x15Mistgate.Nodecheck.V1\xca\x02\x15Mistgate\\Nodecheck\\V1\xe2\x02!Mistgate\\Nodecheck\\V1\\GPBMetadata\xea\x02\x17Mistgate::Nodecheck::V1b\x06proto3"
 
@@ -2858,7 +3200,7 @@ func file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP() []byte {
 	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescData
 }
 
-var file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_mistgate_nodecheck_v1_nodecheck_proto_goTypes = []any{
 	(*CheckState)(nil),             // 0: mistgate.nodecheck.v1.CheckState
 	(*GetIpRegionRequest)(nil),     // 1: mistgate.nodecheck.v1.GetIpRegionRequest
@@ -2890,9 +3232,12 @@ var file_mistgate_nodecheck_v1_nodecheck_proto_goTypes = []any{
 	(*GetFleetChecksRequest)(nil),  // 27: mistgate.nodecheck.v1.GetFleetChecksRequest
 	(*GetFleetChecksResponse)(nil), // 28: mistgate.nodecheck.v1.GetFleetChecksResponse
 	(*FleetCheckRow)(nil),          // 29: mistgate.nodecheck.v1.FleetCheckRow
-	(*RunNodeCheckRequest)(nil),    // 30: mistgate.nodecheck.v1.RunNodeCheckRequest
-	(*RunNodeCheckResponse)(nil),   // 31: mistgate.nodecheck.v1.RunNodeCheckResponse
-	nil,                            // 32: mistgate.nodecheck.v1.VoteGroup.DissentEntry
+	(*GetNodeSpeedRequest)(nil),    // 30: mistgate.nodecheck.v1.GetNodeSpeedRequest
+	(*GetNodeSpeedResponse)(nil),   // 31: mistgate.nodecheck.v1.GetNodeSpeedResponse
+	(*SpeedResult)(nil),            // 32: mistgate.nodecheck.v1.SpeedResult
+	(*RunNodeCheckRequest)(nil),    // 33: mistgate.nodecheck.v1.RunNodeCheckRequest
+	(*RunNodeCheckResponse)(nil),   // 34: mistgate.nodecheck.v1.RunNodeCheckResponse
+	nil,                            // 35: mistgate.nodecheck.v1.VoteGroup.DissentEntry
 }
 var file_mistgate_nodecheck_v1_nodecheck_proto_depIdxs = []int32{
 	3,  // 0: mistgate.nodecheck.v1.GetIpRegionResponse.results:type_name -> mistgate.nodecheck.v1.IpRegionResult
@@ -2903,7 +3248,7 @@ var file_mistgate_nodecheck_v1_nodecheck_proto_depIdxs = []int32{
 	5,  // 5: mistgate.nodecheck.v1.IpRegionResult.services:type_name -> mistgate.nodecheck.v1.VoteGroup
 	7,  // 6: mistgate.nodecheck.v1.IpRegionResult.flags:type_name -> mistgate.nodecheck.v1.RegionFlag
 	8,  // 7: mistgate.nodecheck.v1.IpRegionResult.reputation:type_name -> mistgate.nodecheck.v1.Reputation
-	32, // 8: mistgate.nodecheck.v1.VoteGroup.dissent:type_name -> mistgate.nodecheck.v1.VoteGroup.DissentEntry
+	35, // 8: mistgate.nodecheck.v1.VoteGroup.dissent:type_name -> mistgate.nodecheck.v1.VoteGroup.DissentEntry
 	6,  // 9: mistgate.nodecheck.v1.VoteGroup.sources:type_name -> mistgate.nodecheck.v1.RegionSource
 	12, // 10: mistgate.nodecheck.v1.GetSiteAccessResponse.results:type_name -> mistgate.nodecheck.v1.SiteReachResult
 	0,  // 11: mistgate.nodecheck.v1.SiteReachResult.head:type_name -> mistgate.nodecheck.v1.CheckState
@@ -2924,23 +3269,28 @@ var file_mistgate_nodecheck_v1_nodecheck_proto_depIdxs = []int32{
 	29, // 26: mistgate.nodecheck.v1.GetFleetChecksResponse.rows:type_name -> mistgate.nodecheck.v1.FleetCheckRow
 	7,  // 27: mistgate.nodecheck.v1.FleetCheckRow.flags:type_name -> mistgate.nodecheck.v1.RegionFlag
 	0,  // 28: mistgate.nodecheck.v1.FleetCheckRow.states:type_name -> mistgate.nodecheck.v1.CheckState
-	1,  // 29: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:input_type -> mistgate.nodecheck.v1.GetIpRegionRequest
-	10, // 30: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:input_type -> mistgate.nodecheck.v1.GetSiteAccessRequest
-	15, // 31: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:input_type -> mistgate.nodecheck.v1.GetTspuMatrixRequest
-	23, // 32: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:input_type -> mistgate.nodecheck.v1.GetLatencyMapRequest
-	27, // 33: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:input_type -> mistgate.nodecheck.v1.GetFleetChecksRequest
-	30, // 34: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:input_type -> mistgate.nodecheck.v1.RunNodeCheckRequest
-	2,  // 35: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:output_type -> mistgate.nodecheck.v1.GetIpRegionResponse
-	11, // 36: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:output_type -> mistgate.nodecheck.v1.GetSiteAccessResponse
-	16, // 37: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:output_type -> mistgate.nodecheck.v1.GetTspuMatrixResponse
-	24, // 38: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:output_type -> mistgate.nodecheck.v1.GetLatencyMapResponse
-	28, // 39: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:output_type -> mistgate.nodecheck.v1.GetFleetChecksResponse
-	31, // 40: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:output_type -> mistgate.nodecheck.v1.RunNodeCheckResponse
-	35, // [35:41] is the sub-list for method output_type
-	29, // [29:35] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	0,  // 29: mistgate.nodecheck.v1.GetNodeSpeedResponse.head:type_name -> mistgate.nodecheck.v1.CheckState
+	32, // 30: mistgate.nodecheck.v1.GetNodeSpeedResponse.last:type_name -> mistgate.nodecheck.v1.SpeedResult
+	32, // 31: mistgate.nodecheck.v1.GetNodeSpeedResponse.history:type_name -> mistgate.nodecheck.v1.SpeedResult
+	1,  // 32: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:input_type -> mistgate.nodecheck.v1.GetIpRegionRequest
+	10, // 33: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:input_type -> mistgate.nodecheck.v1.GetSiteAccessRequest
+	15, // 34: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:input_type -> mistgate.nodecheck.v1.GetTspuMatrixRequest
+	23, // 35: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:input_type -> mistgate.nodecheck.v1.GetLatencyMapRequest
+	27, // 36: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:input_type -> mistgate.nodecheck.v1.GetFleetChecksRequest
+	30, // 37: mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed:input_type -> mistgate.nodecheck.v1.GetNodeSpeedRequest
+	33, // 38: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:input_type -> mistgate.nodecheck.v1.RunNodeCheckRequest
+	2,  // 39: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:output_type -> mistgate.nodecheck.v1.GetIpRegionResponse
+	11, // 40: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:output_type -> mistgate.nodecheck.v1.GetSiteAccessResponse
+	16, // 41: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:output_type -> mistgate.nodecheck.v1.GetTspuMatrixResponse
+	24, // 42: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:output_type -> mistgate.nodecheck.v1.GetLatencyMapResponse
+	28, // 43: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:output_type -> mistgate.nodecheck.v1.GetFleetChecksResponse
+	31, // 44: mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed:output_type -> mistgate.nodecheck.v1.GetNodeSpeedResponse
+	34, // 45: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:output_type -> mistgate.nodecheck.v1.RunNodeCheckResponse
+	39, // [39:46] is the sub-list for method output_type
+	32, // [32:39] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_nodecheck_v1_nodecheck_proto_init() }
@@ -2954,7 +3304,7 @@ func file_mistgate_nodecheck_v1_nodecheck_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc), len(file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   33,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

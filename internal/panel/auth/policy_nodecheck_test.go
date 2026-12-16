@@ -9,7 +9,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// The strings of policy_nodecheck.go are the generated names; the five reads are open to a read-only role and to a token directly,
+// The strings of policy_nodecheck.go are the generated names; the six reads are open to a read-only role and to a token directly,
 // and starting a check is the owner's: no helper, no read-only admin and no token profile reaches it.
 func TestNodeCheckProcedurePolicy(t *testing.T) {
 	for got, want := range map[string]string{
@@ -18,6 +18,7 @@ func TestNodeCheckProcedurePolicy(t *testing.T) {
 		NodeCheckGetTSPUMatrixProcedure:  nodecheckv1connect.NodeCheckServiceGetTspuMatrixProcedure,
 		NodeCheckGetLatencyMapProcedure:  nodecheckv1connect.NodeCheckServiceGetLatencyMapProcedure,
 		NodeCheckGetFleetChecksProcedure: nodecheckv1connect.NodeCheckServiceGetFleetChecksProcedure,
+		NodeCheckGetNodeSpeedProcedure:   nodecheckv1connect.NodeCheckServiceGetNodeSpeedProcedure,
 		NodeCheckRunProcedure:            nodecheckv1connect.NodeCheckServiceRunNodeCheckProcedure,
 	} {
 		if got != want {
@@ -30,6 +31,7 @@ func TestNodeCheckProcedurePolicy(t *testing.T) {
 		nodecheckv1connect.NodeCheckServiceGetTspuMatrixProcedure,
 		nodecheckv1connect.NodeCheckServiceGetLatencyMapProcedure,
 		nodecheckv1connect.NodeCheckServiceGetFleetChecksProcedure,
+		nodecheckv1connect.NodeCheckServiceGetNodeSpeedProcedure,
 	} {
 		if got := ProcedureRole(path); got != store.RoleReadonly {
 			t.Errorf("%s: ProcedureRole = %q, want readonly", path, got)

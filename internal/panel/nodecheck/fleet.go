@@ -12,7 +12,7 @@ import (
 	nodecheckv1 "github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1"
 )
 
-// checkReader is what the fleet summary reads of a node: the four read methods of the service itself, so the checks that are
+// checkReader is what the fleet summary reads of a node: the five read methods of the service itself, so the checks that are
 // built later (IP region, sites) show in the summary the day their method answers, with no change here, and a method that still
 // answers Unimplemented reads as never_run.
 type checkReader interface {
@@ -20,12 +20,13 @@ type checkReader interface {
 	GetSiteAccess(context.Context, *connect.Request[nodecheckv1.GetSiteAccessRequest]) (*connect.Response[nodecheckv1.GetSiteAccessResponse], error)
 	GetTspuMatrix(context.Context, *connect.Request[nodecheckv1.GetTspuMatrixRequest]) (*connect.Response[nodecheckv1.GetTspuMatrixResponse], error)
 	GetLatencyMap(context.Context, *connect.Request[nodecheckv1.GetLatencyMapRequest]) (*connect.Response[nodecheckv1.GetLatencyMapResponse], error)
+	GetNodeSpeed(context.Context, *connect.Request[nodecheckv1.GetNodeSpeedRequest]) (*connect.Response[nodecheckv1.GetNodeSpeedResponse], error)
 }
 
 // The flags of the IP region check that the summary shows (spec 7), in this order.
 var fleetFlags = []string{"youtube_premium", "netflix", "chatgpt", "search_captcha"}
 
-// GetFleetChecks is spec 7: one row per active node, from the other read methods. There is no speed (not built).
+// GetFleetChecks is spec 7: one row per active node, from the other read methods, with the newest speed to the node in Russia.
 func (s *Service) GetFleetChecks(ctx context.Context, _ *connect.Request[nodecheckv1.GetFleetChecksRequest]) (*connect.Response[nodecheckv1.GetFleetChecksResponse], error) {
 	out, err := s.fleetChecks(ctx, s)
 	if err != nil {
@@ -135,6 +136,17 @@ func (s *Service) fleetRow(ctx context.Context, r checkReader, row *nodecheckv1.
 			if !g.GetNoPoints() && g.GetLossPct() > row.WorstLossPct {
 				row.WorstLossGroup, row.WorstLossPct = g.GetId(), g.GetLossPct()
 			}
+		}
+	}
+
+	if speed, err := r.GetNodeSpeed(ctx, connect.NewRequest(&nodecheckv1.GetNodeSpeedRequest{NodeId: id, Weeks: 1})); err != nil {
+		if err := s.fleetRead(ctx, row, kindNodeSpeed, 0, err); err != nil {
+			return err
+		}
+	} else {
+		row.States = append(row.States, speed.Msg.GetHead())
+		if last := speed.Msg.GetLast(); last != nil {
+			row.SpeedDownMbitS, row.SpeedUpMbitS, row.SpeedPingMs, row.SpeedAtUnix, row.SpeedTarget = last.GetDownMbitS(), last.GetUpMbitS(), last.GetPingMs(), last.GetAtUnix(), last.GetTargetName()
 		}
 	}
 	return nil
