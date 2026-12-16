@@ -28,11 +28,12 @@ type agentLink interface {
 const maxFleetRuns = 2
 
 type Service struct {
-	st   *store.Store
-	fl   *fleet.Fleet
-	link agentLink
-	log  *slog.Logger
-	now  func() time.Time
+	st    *store.Store
+	fl    *fleet.Fleet
+	link  agentLink
+	speed speedLink // nil without a fleet
+	log   *slog.Logger
+	now   func() time.Time
 
 	ip      IPRegionConfig
 	geo     *geoData
@@ -53,7 +54,7 @@ func New(st *store.Store, fl *fleet.Fleet, log *slog.Logger, now func() time.Tim
 	s := &Service{st: st, fl: fl, log: log, now: now, life: context.Background(),
 		active: map[string]*activeRun{}, retryAt: map[string]time.Time{}, startedAt: map[string]time.Time{}, sem: make(chan struct{}, maxFleetRuns)}
 	if fl != nil {
-		s.link = fl
+		s.link, s.speed = fl, fl
 	}
 	s.resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
 		return net.DefaultResolver.LookupNetIP(ctx, "ip", host)

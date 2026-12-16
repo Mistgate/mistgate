@@ -13,6 +13,7 @@ probe/1
 sni-scan/1
 speed/1
 speed-channel/1
+speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
@@ -36,6 +37,7 @@ probe/1
 sni-scan/1
 speed/1
 speed-channel/1
+speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
@@ -91,6 +93,7 @@ probe/1
 sni-scan/1
 speed/1
 speed-channel/1
+speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
@@ -135,6 +138,7 @@ probe/1
 sni-scan/1
 speed/1
 speed-channel/1
+speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
@@ -185,6 +189,7 @@ probe/1
 sni-scan/1
 speed/1
 speed-channel/1
+speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1

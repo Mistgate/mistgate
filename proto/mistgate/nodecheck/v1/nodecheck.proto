@@ -10,15 +10,17 @@ service NodeCheckService {
   rpc GetTspuMatrix(GetTspuMatrixRequest) returns (GetTspuMatrixResponse);
   rpc GetLatencyMap(GetLatencyMapRequest) returns (GetLatencyMapResponse);
   rpc GetFleetChecks(GetFleetChecksRequest) returns (GetFleetChecksResponse);
+  // The weekly speed from a node to the fleet's own node in Russia, with its history.
+  rpc GetNodeSpeed(GetNodeSpeedRequest) returns (GetNodeSpeedResponse);
   // Owner only; not available to API tokens.
   rpc RunNodeCheck(RunNodeCheckRequest) returns (RunNodeCheckResponse);
 }
 
 // Common state of a check result.
 message CheckState {
-  string check = 1; // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map
+  string check = 1; // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map | node_speed
   uint32 family = 2; // 4 | 6; 0 when the check has no family
-  string state = 3; // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6
+  string state = 3; // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | no_target (node_speed: the fleet has no node of country RU to measure against)
   string error = 4; // no_network | control_failed | failed when state=error; otherwise empty
   int64 started_unix = 5;
   int64 finished_unix = 6; // 0 when never finished
@@ -175,11 +177,44 @@ message FleetCheckRow {
   string worst_loss_group = 17;
   float worst_loss_pct = 18;
   repeated CheckState states = 19;
+  // The newest finished speed measurement to the node in Russia (0 and empty before the first one).
+  float speed_down_mbit_s = 20;
+  float speed_up_mbit_s = 21;
+  float speed_ping_ms = 22;
+  int64 speed_at_unix = 23;
+  string speed_target = 24; // the name of the node in Russia it was measured against
 }
 
-message RunNodeCheckRequest { string node_id = 1; string check = 2; } // ip_region | site_reach
+message GetNodeSpeedRequest {
+  string node_id = 1;
+  uint32 weeks = 2; // how many weeks of history: 1..26, 0 = 12
+}
+message GetNodeSpeedResponse {
+  string node_id = 1;
+  string node_name = 2;
+  CheckState head = 3; // check = node_speed, family 0
+  string target = 4; // what the fleet offers now as the measuring point: ok | no_target (no node of country RU) | target_offline (none of them is connected with an agent that can serve)
+  string target_name = 5; // the node in Russia the next run would use, else the one of the last run; empty = none
+  SpeedResult last = 6; // the newest run that finished well; unset before the first one
+  repeated SpeedResult history = 7; // every run of the last weeks, newest first, failed ones included
+}
+message SpeedResult {
+  int64 at_unix = 1;
+  string state = 2; // done | error
+  string error = 3; // timeout | unreachable | no_route | failed when state is error
+  string trigger = 4; // schedule | button
+  string target_name = 5;
+  float down_mbit_s = 6;
+  float up_mbit_s = 7;
+  float ping_ms = 8; // the median of 10 round trips
+  float jitter_ms = 9; // the mean difference of consecutive round trips
+  uint32 volume_mb = 10; // what the run moved in both directions, MiB
+  uint32 duration_ms = 11;
+}
+
+message RunNodeCheckRequest { string node_id = 1; string check = 2; } // ip_region | site_reach | node_speed
 message RunNodeCheckResponse {
   string state = 1; // queued | running; empty with an error
-  string error = 2; // too_soon | busy | node_offline | agent_too_old | unsupported_check
+  string error = 2; // too_soon | busy | node_offline | agent_too_old | unsupported_check | no_target | target_offline (node_speed)
   uint32 retry_after_s = 3;
 }

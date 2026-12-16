@@ -722,6 +722,31 @@ package mistgate.agent.v1;
 //   - ERRORS (CommandResult.error): bad_params, busy, too_soon, unsupported_host, no_route, timeout, refused, "failed: <short
 //     message>".
 
+// SPEED METER (additive, protocol api_version stays 1)
+//   The weekly speed check of the node checks: how a node reaches the fleet's own node in Russia (ping, jitter, upload and download),
+//   with no public speed server. The panel runs it on a schedule (about every 7 days per node, the nodes one after the other, one
+//   run per target at a time) and on the owner's button, with a pause; both ends are fleet nodes by id.
+//   - WIRE SHAPE. The same speed_test command and the same UdpSend fields as PATH SPEED, with two more steps in size: 6 = serve (the
+//     target), 7 = run (the node under test). Step 3 (stop) is shared. count = the volume cap of one direction in MiB (8-64), pps =
+//     the longest the whole meter may take in seconds (20-40; for the target this is also how long the listener may wait), tag = the
+//     16-byte one-time token, host and ports[0] as in run of PATH SPEED. df is not used (both directions run in one meter).
+//   - CAPABILITY GATE. An agent lists "speed-meter/1" in Hello.capabilities. The panel sends steps 6 and 7 ONLY to a stream that
+//     listed it, to both ends; an older agent is told to update, never sent a step it would refuse.
+//   - SERVE. Opens a TCP listener on an ephemeral port and answers CommandResult{ok, params{"port"}}. It accepts connections one after
+//     the other; only one that starts with the token is served, the others are closed, and the listener closes after the served
+//     one, at its time, on a stop with the token, or when the panel's session ends. Over the served connection: it echoes 10 one-byte
+//     pings, reads the upload (until the sender closes its side, or count MiB) and answers with 8 bytes (big endian) of what it
+//     received, then sends random bytes for 8 s or count MiB and closes.
+//   - RUN. Resolves host as for TcpProbe (unspecified, multicast, link-local refused), dials (5 s), shows the token, sends 10 one-byte
+//     pings and times each echo (2 s each), then uploads for 8 s or count MiB, closes its side and reads the target's count, then
+//     downloads. Answer CommandResult{ok, params{"down_mbit_s", "up_mbit_s", "down_bytes", "up_bytes" (as the target counted it, so
+//     what is still in flight is not counted as sent), "down_ms", "up_ms", "connect_ms", "rtt_us" (the median ping), "jitter_us"
+//     (the mean difference of consecutive pings), "pings"}}.
+//   - CAPS, held by each end alone: a direction moves at most count MiB and lives at most 8 s from its start, so a run moves at most
+//     2 x 64 MiB; the whole meter lives at most pps seconds; one test per agent at a time, also while a bandwidth test or another
+//     speed test runs ("busy"). A stop with the token, or the end of the session, closes the connection at once.
+//   - ERRORS (CommandResult.error): bad_params, busy, unsupported_host, no_route, timeout, refused, "failed: <short message>".
+
 // COUNTRY PROBE (additive, protocol api_version stays 1)
 //   Does a TCP SYN to a fleet node survive the national DPI (the Russian TSPU)? Run on a node INSIDE that country, so the
 //   answer is for the network of that node's datacenter. The method needs no raw socket and no capability: a plain TCP

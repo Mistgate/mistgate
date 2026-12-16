@@ -32,11 +32,11 @@ func TestFleetChecksReadEveryCheckOfARealService(t *testing.T) {
 		t.Fatalf("rows = %v", r.Msg.Rows)
 	}
 	row := r.Msg.Rows[0]
-	if row.NodeName != "de1" || row.DeclaredCountry != "DE" || len(row.States) != 6 {
+	if row.NodeName != "de1" || row.DeclaredCountry != "DE" || len(row.States) != 7 {
 		t.Fatalf("row = %v", row)
 	}
 	// the IP region and the site checks are built: their two families are read (the agent of this node lists no capability, so "unsupported")
-	want := []string{"ip_region/unsupported", "ip_region/unsupported", "site_reach/unsupported", "site_reach/unsupported", "tspu_reach/done", "ping_map/partial"}
+	want := []string{"ip_region/unsupported", "ip_region/unsupported", "site_reach/unsupported", "site_reach/unsupported", "tspu_reach/done", "ping_map/partial", "node_speed/unsupported"}
 	for i, s := range row.States {
 		if got := s.Check + "/" + s.State; got != want[i] {
 			t.Errorf("state %d = %s, want %s", i, got, want[i])
@@ -108,7 +108,7 @@ func TestFleetChecksRowFromTheOtherChecks(t *testing.T) {
 	if row.WorstLossGroup != "ru" || row.WorstLossPct != 50 {
 		t.Errorf("loss = %s %v", row.WorstLossGroup, row.WorstLossPct)
 	}
-	if len(row.States) != 5 || row.States[0].State != "done" { // the IP region answers for both families, then the sites, the TSPU matrix and the map
+	if len(row.States) != 6 || row.States[0].State != "done" { // the IP region answers for both families, then the sites, the TSPU matrix, the map and the speed
 		t.Errorf("states = %v", row.States)
 	}
 }

@@ -33,6 +33,7 @@ node_metrics
 node_ports
 node_runtime
 node_site_access
+node_speed
 node_tspu_matrix
 nodes_get
 os_updates_status
@@ -119,6 +120,7 @@ node_runtime
 node_sharing_set_apply
 node_sharing_set_plan
 node_site_access
+node_speed
 node_trace
 node_tspu_matrix
 nodes_get
@@ -291,6 +293,7 @@ node_server_password_rotate_plan
 node_sharing_set_apply
 node_sharing_set_plan
 node_site_access
+node_speed
 node_trace
 node_tspu_matrix
 node_update_apply

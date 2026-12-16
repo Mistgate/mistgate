@@ -48,6 +48,9 @@ const (
 	// NodeCheckServiceGetFleetChecksProcedure is the fully-qualified name of the NodeCheckService's
 	// GetFleetChecks RPC.
 	NodeCheckServiceGetFleetChecksProcedure = "/mistgate.nodecheck.v1.NodeCheckService/GetFleetChecks"
+	// NodeCheckServiceGetNodeSpeedProcedure is the fully-qualified name of the NodeCheckService's
+	// GetNodeSpeed RPC.
+	NodeCheckServiceGetNodeSpeedProcedure = "/mistgate.nodecheck.v1.NodeCheckService/GetNodeSpeed"
 	// NodeCheckServiceRunNodeCheckProcedure is the fully-qualified name of the NodeCheckService's
 	// RunNodeCheck RPC.
 	NodeCheckServiceRunNodeCheckProcedure = "/mistgate.nodecheck.v1.NodeCheckService/RunNodeCheck"
@@ -60,6 +63,8 @@ type NodeCheckServiceClient interface {
 	GetTspuMatrix(context.Context, *connect.Request[v1.GetTspuMatrixRequest]) (*connect.Response[v1.GetTspuMatrixResponse], error)
 	GetLatencyMap(context.Context, *connect.Request[v1.GetLatencyMapRequest]) (*connect.Response[v1.GetLatencyMapResponse], error)
 	GetFleetChecks(context.Context, *connect.Request[v1.GetFleetChecksRequest]) (*connect.Response[v1.GetFleetChecksResponse], error)
+	// The weekly speed from a node to the fleet's own node in Russia, with its history.
+	GetNodeSpeed(context.Context, *connect.Request[v1.GetNodeSpeedRequest]) (*connect.Response[v1.GetNodeSpeedResponse], error)
 	// Owner only; not available to API tokens.
 	RunNodeCheck(context.Context, *connect.Request[v1.RunNodeCheckRequest]) (*connect.Response[v1.RunNodeCheckResponse], error)
 }
@@ -105,6 +110,12 @@ func NewNodeCheckServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(nodeCheckServiceMethods.ByName("GetFleetChecks")),
 			connect.WithClientOptions(opts...),
 		),
+		getNodeSpeed: connect.NewClient[v1.GetNodeSpeedRequest, v1.GetNodeSpeedResponse](
+			httpClient,
+			baseURL+NodeCheckServiceGetNodeSpeedProcedure,
+			connect.WithSchema(nodeCheckServiceMethods.ByName("GetNodeSpeed")),
+			connect.WithClientOptions(opts...),
+		),
 		runNodeCheck: connect.NewClient[v1.RunNodeCheckRequest, v1.RunNodeCheckResponse](
 			httpClient,
 			baseURL+NodeCheckServiceRunNodeCheckProcedure,
@@ -121,6 +132,7 @@ type nodeCheckServiceClient struct {
 	getTspuMatrix  *connect.Client[v1.GetTspuMatrixRequest, v1.GetTspuMatrixResponse]
 	getLatencyMap  *connect.Client[v1.GetLatencyMapRequest, v1.GetLatencyMapResponse]
 	getFleetChecks *connect.Client[v1.GetFleetChecksRequest, v1.GetFleetChecksResponse]
+	getNodeSpeed   *connect.Client[v1.GetNodeSpeedRequest, v1.GetNodeSpeedResponse]
 	runNodeCheck   *connect.Client[v1.RunNodeCheckRequest, v1.RunNodeCheckResponse]
 }
 
@@ -149,6 +161,11 @@ func (c *nodeCheckServiceClient) GetFleetChecks(ctx context.Context, req *connec
 	return c.getFleetChecks.CallUnary(ctx, req)
 }
 
+// GetNodeSpeed calls mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed.
+func (c *nodeCheckServiceClient) GetNodeSpeed(ctx context.Context, req *connect.Request[v1.GetNodeSpeedRequest]) (*connect.Response[v1.GetNodeSpeedResponse], error) {
+	return c.getNodeSpeed.CallUnary(ctx, req)
+}
+
 // RunNodeCheck calls mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck.
 func (c *nodeCheckServiceClient) RunNodeCheck(ctx context.Context, req *connect.Request[v1.RunNodeCheckRequest]) (*connect.Response[v1.RunNodeCheckResponse], error) {
 	return c.runNodeCheck.CallUnary(ctx, req)
@@ -162,6 +179,8 @@ type NodeCheckServiceHandler interface {
 	GetTspuMatrix(context.Context, *connect.Request[v1.GetTspuMatrixRequest]) (*connect.Response[v1.GetTspuMatrixResponse], error)
 	GetLatencyMap(context.Context, *connect.Request[v1.GetLatencyMapRequest]) (*connect.Response[v1.GetLatencyMapResponse], error)
 	GetFleetChecks(context.Context, *connect.Request[v1.GetFleetChecksRequest]) (*connect.Response[v1.GetFleetChecksResponse], error)
+	// The weekly speed from a node to the fleet's own node in Russia, with its history.
+	GetNodeSpeed(context.Context, *connect.Request[v1.GetNodeSpeedRequest]) (*connect.Response[v1.GetNodeSpeedResponse], error)
 	// Owner only; not available to API tokens.
 	RunNodeCheck(context.Context, *connect.Request[v1.RunNodeCheckRequest]) (*connect.Response[v1.RunNodeCheckResponse], error)
 }
@@ -203,6 +222,12 @@ func NewNodeCheckServiceHandler(svc NodeCheckServiceHandler, opts ...connect.Han
 		connect.WithSchema(nodeCheckServiceMethods.ByName("GetFleetChecks")),
 		connect.WithHandlerOptions(opts...),
 	)
+	nodeCheckServiceGetNodeSpeedHandler := connect.NewUnaryHandler(
+		NodeCheckServiceGetNodeSpeedProcedure,
+		svc.GetNodeSpeed,
+		connect.WithSchema(nodeCheckServiceMethods.ByName("GetNodeSpeed")),
+		connect.WithHandlerOptions(opts...),
+	)
 	nodeCheckServiceRunNodeCheckHandler := connect.NewUnaryHandler(
 		NodeCheckServiceRunNodeCheckProcedure,
 		svc.RunNodeCheck,
@@ -221,6 +246,8 @@ func NewNodeCheckServiceHandler(svc NodeCheckServiceHandler, opts ...connect.Han
 			nodeCheckServiceGetLatencyMapHandler.ServeHTTP(w, r)
 		case NodeCheckServiceGetFleetChecksProcedure:
 			nodeCheckServiceGetFleetChecksHandler.ServeHTTP(w, r)
+		case NodeCheckServiceGetNodeSpeedProcedure:
+			nodeCheckServiceGetNodeSpeedHandler.ServeHTTP(w, r)
 		case NodeCheckServiceRunNodeCheckProcedure:
 			nodeCheckServiceRunNodeCheckHandler.ServeHTTP(w, r)
 		default:
@@ -250,6 +277,10 @@ func (UnimplementedNodeCheckServiceHandler) GetLatencyMap(context.Context, *conn
 
 func (UnimplementedNodeCheckServiceHandler) GetFleetChecks(context.Context, *connect.Request[v1.GetFleetChecksRequest]) (*connect.Response[v1.GetFleetChecksResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks is not implemented"))
+}
+
+func (UnimplementedNodeCheckServiceHandler) GetNodeSpeed(context.Context, *connect.Request[v1.GetNodeSpeedRequest]) (*connect.Response[v1.GetNodeSpeedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed is not implemented"))
 }
 
 func (UnimplementedNodeCheckServiceHandler) RunNodeCheck(context.Context, *connect.Request[v1.RunNodeCheckRequest]) (*connect.Response[v1.RunNodeCheckResponse], error) {

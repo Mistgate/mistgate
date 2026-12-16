@@ -26,6 +26,9 @@ const (
 	// the size of a SpeedTest that is a channel step
 	speedStepServeChannel = 4
 	speedStepRunChannel   = 5
+	// the size of a SpeedTest that is a meter step (node_speed.go)
+	speedStepServeMeter = 6
+	speedStepRunMeter   = 7
 	// Six seconds at 25 packets per second keeps the sample duration while reducing eight-port UDP payload from
 	// 2.88 MB to 300 KiB. At 150 packets, the 4% relative-loss floor is six packets.
 	udpCheckSendCount = 150

@@ -960,6 +960,9 @@ func requestCapability(frame *agentv1.ConnectResponse, linkOnly bool) (capabilit
 	case frame.GetPathTrace() != nil:
 		return agentcap.Probe, "agent too old"
 	case frame.GetSpeedTest() != nil:
+		if frame.GetSpeedTest().GetSize() >= speedStepServeMeter {
+			return agentcap.SpeedMeter, "agent too old"
+		}
 		if frame.GetSpeedTest().GetSize() >= speedStepServeChannel {
 			return agentcap.SpeedChannel, "agent too old"
 		}

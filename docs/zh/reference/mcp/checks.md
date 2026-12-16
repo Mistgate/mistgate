@@ -49,7 +49,10 @@ IP Geolocation by DB-IP (<https://db-ip.com>)。DB-IP Lite Country 数据库采�
 |---|---|---|
 | `node_tspu_matrix` | 只读 | `node`、`family`（4 或 6，默认 4）。根据各数据源（Globalping、TSPU 探测、自有探测点、cheburcheck）的最新一轮，给出节点端口从面板所观察国家看起来如何：每个端口和协议有多少站点能看到（`open` / `answered`、`pct`）、握手后被切断的（`dpi_cut`）、被拒绝的和无响应的、结论（80% 起 `ok`，50% 起 `partial`，`bad`，`unknown`）及其可信度（`eyeball`、`dc_only`、`uncertain`）；最多 30 个站点，含网络、类型和每个端口的状态；带 `address_shared` 标记的数据源（Globalping 和 cheburcheck 会拿到节点地址）及其状态。UDP 端口始终为 `unknown`。对位于该国家的节点还有 `outbound`：它自己的 TSPU 探测看到的其他节点。调用本身不做任何测量。只显示节点名称。 |
 | `node_latency_map` | 只读 | `node`、`hours`（1 到 720，默认 24）。按分组（`ru`、`neighbors`、`europe`、`world`）给出到节点的往返时间和丢包：点数、最小、平均和最大值、`loss_pct`、有丢包或偏慢的点（`lossy_points`）以及最差的点。`no_points` 的分组没有被测量。数据来自 Globalping、自有探测点和集群中的其他节点。只显示节点名称。 |
-| `fleet_checks_summary` | 只读 | 无参数。每个活动节点一行：声明的国家与数据库得出的国家、服务标志、能访问的网站、从俄罗斯有多少站点能看到其主端口（`tspu_open` / `tspu_answered`、`dpi_cuts`）、近 24 小时丢包最严重的分组，以及每项检测的状态。从未运行过的检测显示 `never_run`。没有速度列。只显示节点名称。 |
+| `fleet_checks_summary` | 只读 | 无参数。每个活动节点一行：声明的国家与数据库得出的国家、服务标志、能访问的网站、从俄罗斯有多少站点能看到其主端口（`tspu_open` / `tspu_answered`、`dpi_cuts`）、近 24 小时丢包最严重的分组，以及每项检测的状态。从未运行过的检测显示 `never_run`。包含到舰队中俄罗斯节点的最近一次成功测速：`speed_down_mbit_s`、`speed_up_mbit_s`、`speed_ping_ms`、`speed_at_unix`、`speed_target`（节点名称）。只显示节点名称。 |
+| `node_speed` | 只读 | `node`、`weeks`（1 到 26，默认 12）。面板保存的该节点到舰队自有俄罗斯节点的每周速度：单个 TCP 连接的 `down_mbit_s` 和 `up_mbit_s`，`ping_ms`（中位数）和 `jitter_ms`，时间（`at_unix`），测速对端（`target_name`，名称），流量（MB），以及此前各周的 `history`（最新在前）。`state` 为 `done`、`stale`（超过 10 天）、`error`（带简短的 `error` 代码，如 `timeout` 或 `unreachable`；`last` 保留此前的一次）、`never_run`、`queued`、`running`、`unsupported`（代理尚不支持测速）、`node_offline` 或 `no_target`。`target` 表示测速点是否可用：`ok`、`no_target`（舰队中没有国家为 RU 的节点，因此不测速，也不会显示为慢）或 `target_offline`。它只读取已保存的结果，不会启动任何测速。只显示节点名称，从不显示地址。 |
+
+每周从每个节点向舰队中国家为 RU 的节点测速一次，使用单个 TCP 连接（十次 ping，然后每个方向最多 64 MiB 或 8 秒，每次约 100 到 130 MiB），绝不会有两个节点同时测向同一个俄罗斯节点。所有者可在管理后台手动启动，同一节点每小时最多一次。不使用任何公共测速服务。
 
 ## 集成
 

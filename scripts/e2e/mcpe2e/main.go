@@ -449,7 +449,7 @@ func externalReadArgs() map[string]map[string]any {
 		"path_speed_results": {}, "subscription_mihomo_template_get": {"name": "missing"}, "proposals_list": {}, "automation_get": {},
 		"user_notify_settings_get": {}, "user_notify_log": {},
 		"client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {},
-		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
+		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
 		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {},
 	}
 }
@@ -466,7 +466,7 @@ func externalFixtureTools() map[string]bool {
 		"decoy_site_get":      true, "decoy_site_file": true, "subscription_mihomo_template_get": true,
 		"dnstunnel_records": true, // the fleet runs no DNS tunnel server: "no such server" is a clean answer
 		// the node checks read a node the throwaway panel does not have connected
-		"node_ip_region": true, "node_ip_reputation": true, "node_site_access": true, "node_tspu_matrix": true, "node_latency_map": true,
+		"node_ip_region": true, "node_ip_reputation": true, "node_site_access": true, "node_speed": true, "node_tspu_matrix": true, "node_latency_map": true,
 	}
 }
 
@@ -1060,7 +1060,7 @@ func (e *env) scenario() {
 		"panel_logs": {"min_level": "debug"}, "retention_status": {}, "access_report": {}, "block_diagnosis": {}, "node_debug_logs": {}, "capacity_report": {"hours": 24}, "panel_resources": {},
 		"tasks_list": {}, "os_updates_status": {}, "client_api_settings": {}, "outdated_devices": {},
 		"user_notify_settings_get": {}, "user_notify_log": {},
-		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
+		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
 		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {},
 	}
 	// These need a fixture the throwaway panel does not have (a connected node, a profile, a relay): a clean tool error is
@@ -1069,7 +1069,7 @@ func (e *env) scenario() {
 		"node_metrics": true, "node_doctor": true, "checks_results": true, "checks_run_now": true, "node_ipv6_check": true, "relay_candidates": true,
 		"node_connections": true, "node_server_keys_list": true, "dns_preset_get": true, "profile_get": true, "relay_check": true, "node_ports": true,
 		"warp_status": true, "nodes_get": true, "path_probe": true, "node_trace": true, "node_dns_check": true, "node_neighbor_sites": true,
-		"node_ip_region": true, "node_ip_reputation": true, "node_site_access": true, "node_tspu_matrix": true, "node_latency_map": true,
+		"node_ip_region": true, "node_ip_reputation": true, "node_site_access": true, "node_speed": true, "node_tspu_matrix": true, "node_latency_map": true,
 		// the throwaway panel has no scheduled task: task_not_found is a clean answer
 		"task_get": true, "task_runs": true, "task_run_now": true,
 		// the throwaway panel has no Mihomo template of its own: the owner makes one through an approved plan, so the name is

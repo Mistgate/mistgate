@@ -421,6 +421,12 @@
   },
   {
     "type": "index",
+    "name": "node_speed_at",
+    "tbl_name": "node_speed",
+    "sql": "CREATE INDEX node_speed_at ON node_speed (at_unix)"
+  },
+  {
+    "type": "index",
     "name": "node_state",
     "tbl_name": "node",
     "sql": "CREATE INDEX node_state ON node (state)"
@@ -1198,6 +1204,12 @@
     "name": "node_sni_scan",
     "tbl_name": "node_sni_scan",
     "sql": "CREATE TABLE node_sni_scan ( node_id TEXT PRIMARY KEY REFERENCES node (id) ON DELETE CASCADE, at_unix INTEGER NOT NULL, result_json TEXT NOT NULL )"
+  },
+  {
+    "type": "table",
+    "name": "node_speed",
+    "tbl_name": "node_speed",
+    "sql": "CREATE TABLE node_speed ( node_id TEXT NOT NULL REFERENCES node (id) ON DELETE CASCADE, at_unix INTEGER NOT NULL, started_unix INTEGER NOT NULL, trigger TEXT NOT NULL CHECK (trigger IN ('schedule', 'button')), state TEXT NOT NULL CHECK (state IN ('done', 'error')), error TEXT NOT NULL DEFAULT '', target_id TEXT NOT NULL DEFAULT '', target_name TEXT NOT NULL DEFAULT '', down_kbit INTEGER NOT NULL DEFAULT 0, up_kbit INTEGER NOT NULL DEFAULT 0, ping_us INTEGER NOT NULL DEFAULT 0, jitter_us INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (node_id, at_unix) ) STRICT"
   },
   {
     "type": "table",

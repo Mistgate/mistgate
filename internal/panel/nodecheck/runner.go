@@ -96,7 +96,7 @@ func (s *Service) tick(ctx context.Context) {
 			s.geo.refresh(ctx)
 		}()
 	}
-	if s.link == nil {
+	if s.link == nil && s.speed == nil {
 		return
 	}
 	nodes, err := s.st.Nodes(ctx, false)
@@ -115,6 +115,9 @@ func (s *Service) tick(ctx context.Context) {
 	}
 	now := s.now()
 	for _, kind := range slices.Sorted(mapsKeys(kinds)) {
+		if s.link == nil {
+			break
+		}
 		spec := kinds[kind]
 		rows, err := s.st.AllNodeChecks(ctx, kind)
 		if err != nil {
@@ -134,6 +137,7 @@ func (s *Service) tick(ctx context.Context) {
 			}
 		}
 	}
+	s.tickSpeed(ctx, nodes, liveBy, now) // after the others: the daily checks have the first pick of the nodes
 }
 
 func mapsKeys[M ~map[K]V, K comparable, V any](m M) func(func(K) bool) {
@@ -363,6 +367,9 @@ func (s *Service) prune(ctx context.Context) {
 	}
 	if err := s.st.PruneNodeCheckChanges(ctx, now.Add(-changesWindow).Unix()); err != nil {
 		s.warn(ctx, "prune node check changes", "node_check_store_failed", err)
+	}
+	if err := s.st.PruneNodeSpeeds(ctx, now.Add(-speedKeep).Unix()); err != nil {
+		s.warn(ctx, "prune node speeds", "node_check_store_failed", err)
 	}
 }
 
