@@ -130,6 +130,8 @@ fontsCss = fontsCss.replace(/url\("\.\/([\w-]+\.woff2)"\)/g, (_, f) => { fontFil
 const leadCss = (await esbuild.transform('body{margin:0;background:#0c0c0e}[data-board]{display:contents}' + fontsCss, { loader: 'css', minify: true })).code;
 // land.css is the page's own (its h1 is the real heading); the stylesheets of the boards inside a page speak of <mg-h1> (compile.mjs)
 const designCss = Object.fromEntries(['land.css', 'pn.css', 'sub-s.css', 'app-s.css', 'app-zh-s.css', 'app-fa-s.css'].map((f) => [f, f === 'land.css' ? read(f) : renameH1(read(f))]));
+// the rules a page board keeps in its own <helmet><style> (the canvas applies them; compile.mjs drops the helmet) go to the end of land.css, pruned like the rest
+for (const b of new Set(PAGES.map((pg) => PAGE_BOARD[pg]))) for (const m of /<helmet>([\s\S]*?)<\/helmet>/.exec(sources[b])?.[1].matchAll(/<style>([\s\S]*?)<\/style>/g) ?? []) designCss['land.css'] += '\n' + m[1];
 const tokensOf = (bs) => usage(bs.map((n) => sources[n]));
 const cssStats = {}, prunedClasses = {};
 const cssOut = {}; // page -> {land, sub, pn, app: {file group -> path}}
