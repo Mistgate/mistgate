@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import type { GetNodeResponse } from "@/gen/mistgate/admin/v1/node_pb";
 import { useT } from "@/i18n";
+import { useEdition } from "@/lib/edition";
 import type { Plain } from "@/lib/plain";
 import { nodes as nodesApi } from "@/lib/api";
 import { errorText } from "@/lib/errors";
@@ -20,6 +21,7 @@ import "./node.css";
 import { StateBanner } from "./banner";
 import { NodeDoctorTab } from "./doctor";
 import { ExitTab } from "./exit";
+import { ChecksTab, useChecksBadge } from "../nodecheck/tab";
 import { HistoryTab } from "./history";
 import { NodeHeader } from "./header";
 import { OverviewTab } from "./overview";
@@ -77,6 +79,9 @@ export function NodeDetail({ data }: { data: Plain<GetNodeResponse> }) {
   const failed = data.inbounds.filter((i) => i.state === InboundState.FAILED).length;
   const issues = doctor.data?.nodes.find((n) => n.nodeId === node.id)?.items.filter(isIssue).length ?? 0;
   const ways = useWays(data);
+  // what the node looks like from outside is the VPS edition's (NodeCheckService); a retired node has nothing to look at
+  const checksOn = !useEdition().off("node_checks") && !retired;
+  const remarks = useChecksBadge(node, checksOn && search.tab !== "checks");
 
   const all: TabItem[] = [
     { value: "overview", label: t("node.tab.overview"), content: <OverviewTab data={data} ways={ways} /> },
@@ -89,6 +94,8 @@ export function NodeDetail({ data }: { data: Plain<GetNodeResponse> }) {
       content: <ProfilesTab data={data} addProfile={search.add} onAddClosed={() => search.add && setTab("profiles")} />,
     },
     { value: "exit", label: t("node.tab.exit"), content: <ExitTab data={data} /> },
+    // the badge counts the remarks of the five checks (IPv4), and goes while the tab itself says them
+    ...(checksOn ? [{ value: "checks", label: t("node.tab.checks"), badge: remarks, content: search.tab === "checks" ? <ChecksTab data={data} /> : null }] : []),
     {
       value: "history",
       label: t("node.tab.history"),

@@ -21,6 +21,7 @@ vi.mock("@/lib/api", () => ({
   isUnauthenticated: () => false,
   webauthnSupported: () => false,
   countryReach: {},
+  nodeCheck: {},
   health: {},
   nodes: {},
   globalping: {},

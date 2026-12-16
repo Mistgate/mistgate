@@ -211,10 +211,10 @@ describe("the Reachability page with every source on", () => {
     expect(getHistory).toHaveBeenCalledWith({ days: 7 }, expect.anything());
   });
 
-  it("has three tabs, Nodes first, with the count of the events and of the sources that are on", async () => {
+  it("has four tabs, Nodes first, then the Sites of the checks, with the count of the events and of the sources that are on", async () => {
     await mount();
     expect(document.querySelector("[role=tablist][aria-label='Reachability sections']")).not.toBeNull();
-    expect([...document.querySelectorAll("[role=tab]")].map((t) => t.textContent).slice(0, 3)).toEqual(["Nodes", "Events2", "Sources5"]);
+    expect([...document.querySelectorAll("[role=tab]")].map((t) => t.textContent).slice(0, 4)).toEqual(["Nodes", "Sites", "Events2", "Sources5"]);
     expect(tab("Nodes")?.getAttribute("aria-selected")).toBe("true");
     expect(tab("Events")?.querySelector(".bdg")?.textContent).toBe("2");
   });

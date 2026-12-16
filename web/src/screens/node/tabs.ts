@@ -1,8 +1,12 @@
 import { validatePaging } from "@/lib/paging";
 import { isWayId, type WayId } from "@/lib/ways";
 
-export const nodeTabs = ["overview", "ways", "profiles", "exit", "history", "doctor", "server"] as const;
+export const nodeTabs = ["overview", "ways", "profiles", "exit", "checks", "history", "doctor", "server"] as const;
 export type NodeTab = (typeof nodeTabs)[number];
+
+/** The questions of the Checks tab, the five tiles in the board's order; the bare `?tab=checks` opens the one with something to say. */
+export const checkSections = ["country", "sites", "port", "speed", "loss"] as const;
+export type CheckSection = (typeof checkSections)[number];
 
 /** The parts of the History tab; the events are its first, the bare `?tab=history`. */
 export const historyViews = ["events", "journal", "logs"] as const;
@@ -14,7 +18,7 @@ export type ServerSection = (typeof serverSections)[number];
 
 /** The Ways in tab's view: the list or the graph (ADR 0016); the graph is the board's schematic, `map=1` its whole route map. */
 export type WaysView = "list" | "graph";
-export type NodeSearch = { tab?: NodeTab; sv?: Exclude<ServerSection, "node">; way?: WayId; add?: string; view?: Exclude<HistoryView, "events"> | WaysView; before?: number; size?: number; /** The graph of the Ways in tab, full screen. */ full?: "1"; /** The route map (the graph's canvas with drag and drop) in place of the schematic. */ map?: "1"; /** Came from the fleet map: the page shows its breadcrumb back. */ from?: "map" };
+export type NodeSearch = { tab?: NodeTab; sv?: Exclude<ServerSection, "node">; way?: WayId; add?: string; view?: Exclude<HistoryView, "events"> | WaysView; before?: number; size?: number; /** The Checks tab: the open question, and the IPv6 read (`ip=6`; IPv4 is the bare one). */ ck?: CheckSection; ip?: "6"; /** The graph of the Ways in tab, full screen. */ full?: "1"; /** The route map (the graph's canvas with drag and drop) in place of the schematic. */ map?: "1"; /** Came from the fleet map: the page shows its breadcrumb back. */ from?: "map" };
 
 /**
  * Search-param validation of /nodes/$id: only a known tab other than the first is kept in the URL. `add` (a profile id,
@@ -40,6 +44,7 @@ const validateTab = (s: Record<string, unknown>): NodeSearch => {
     const add = s.add === "1" || s.add === 1 ? "1" : typeof s.add === "string" && (s.add === "ipv6" || /^via:[\w-]+(\/[\w-]+)?$/.test(s.add)) ? s.add : undefined;
     return { tab, ...(isWayId(s.way) ? { way: s.way } : {}), ...(add ? { add } : {}), ...(s.view === "graph" || s.view === "list" ? { view: s.view } : {}), ...(s.map === "1" || s.map === 1 ? { map: "1" as const } : {}), ...(s.full === "1" || s.full === 1 ? { full: "1" as const } : {}) };
   }
+  if (tab === "checks") return { tab, ...(checkSections.includes(s.ck as CheckSection) ? { ck: s.ck as CheckSection } : {}), ...(s.ip === "6" || s.ip === 6 ? { ip: "6" as const } : {}) };
   if (tab === "server") return serverSections.includes(s.sv as ServerSection) && s.sv !== "node" ? { tab, sv: s.sv as Exclude<ServerSection, "node"> } : { tab };
   return tab === "profiles" && typeof s.add === "string" && s.add !== "" ? { tab, add: s.add } : { tab };
 };

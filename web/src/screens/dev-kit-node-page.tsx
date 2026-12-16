@@ -11,7 +11,7 @@ import { AlertKind, AlertSeverity, CheckStatus, DoctorStatus } from "@/gen/mistg
 import { useLang } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
 import { applyScene, SceneKeep } from "./dev-kit-scene";
-import { checksQuery, doctorQuery } from "@/lib/health";
+import { alertsQuery, checksQuery, doctorQuery } from "@/lib/health";
 import { nodeQuery, nodesQuery, overviewQuery } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
 import { meQuery } from "@/lib/session";
@@ -33,6 +33,7 @@ import { fleet as fleetApi, health, nodes as nodesApi, warp as warpApi } from "@
 import { sitesQuery } from "@/lib/decoysites";
 import { cardDemo } from "./node/decoy";
 import { installLibrary } from "./dev-kit-decoys";
+import { checkKindOf, installChecks, type CheckKind } from "./dev-kit-checks";
 import { channelScene, channelStateOf, channelStates } from "./dev-kit-channel";
 import { sniScene, sniStateOf, sniStates } from "./dev-kit-sni";
 import { channelDemo } from "./node/channel-measure";
@@ -504,6 +505,16 @@ export function NodePageFrame() {
     }
     // "Check now" of the sites card: the panel answers that the node was asked, and the check is running
     if (rc) (warpApi as unknown as Record<string, unknown>).getWarp = async () => warpOf(kind ?? "ok", "running");
+    // the Checks tab (tab=checks&cq=<kind>): the panel's answers for it (dev-kit-checks.ts); a node in Russia is msk1, one without IPv6 says so
+    const cq = checkKindOf(params.get("cq")) ?? "now";
+    installChecks(cq);
+    // the databases name another country than the node is declared in (every scene but the quiet ones): the alert is open, "This is normal" closes it
+    if (cq !== "ok" && cq !== "fleet" && cq !== "ru") {
+      made.qc.setQueryData(alertsQuery.queryKey, { nowUnix: NOW, active: [alertOf({ kind: AlertKind.IP_COUNTRY_MISMATCH, subject: "v4", titleKey: "health.alert.ip_country_mismatch.title", params: { family: "IPv4" } })], history: [] } as never);
+      (health as unknown as Record<string, unknown>).dismissAlert = async () => ({ alert: {} });
+    }
+    if (cq === "ru") Object.assign(made.data.node, { id: "nod_msk1", name: "msk1", countryCode: "RU", location: "Moscow", address: "203.0.113.21" });
+    if (cq === "noip") Object.assign(made.data.node, { ipv6: { entry: "", entrySupported: false, unavailableReason: "no_ipv6", addresses: [], src: "" } });
     // the decoy site card: its library, and the state of the node it opens with
     const decoy = decoyScene(params.get("ds") ?? "");
     const library = installLibrary();
@@ -672,6 +683,36 @@ frames.push(
   { id: "node-overview-ru-down", state: "down", tab: "overview", title: "Overview, from Russia: the node is silent", w: 1440, h: 1800, q: "ru=ok" },
   { id: "node-overview-ru-long-phone", state: "calm", tab: "overview", title: "Overview, from Russia: the long data on a phone, 400 wide", w: 400, h: 3600, q: "ru=long" },
   { id: "node-overview-ru-points-phone", state: "calm", tab: "overview", title: "Overview, from Russia: own probes on a phone, 400 wide", w: 400, h: 3400, q: "ru=points" },
+);
+const checkTitles: Record<string, string> = {
+  now: "Checks as the panel serves them today: the country and the sites are not built, the port is partly cut, losses in Russia (two remarks)",
+  full: "Checks with everything built: the databases disagree on the country (three remarks)",
+  ok: "Checks, every answer good (no remarks)",
+  never: "Checks that have never run",
+  queued: "Checks queued",
+  running: "Checks running, with progress",
+  partial: "Checks done partly",
+  stale: "Checks out of date",
+  error: "Checks with errors (the control did not pass, no network)",
+  unsupported: "Checks: the agent is too old",
+  retry: "Checks: asked too early, the next in 9 minutes",
+  dc: "Checks: only data centres answered",
+};
+const checkFrames = (kinds: CheckKind[]) => kinds.map((k) => ({ id: `node-checks-${k}`, state: "calm" as NState, tab: "checks", title: `Checks: ${checkTitles[k] ?? k}`, w: 1440, h: 1500, q: `cq=${k}${k === "never" || k === "retry" ? "&ck=port" : ""}` }));
+frames.push(...checkFrames(["now", "full", "ok", "never", "queued", "running", "partial", "stale", "error", "unsupported", "retry", "dc"]));
+frames.push(
+  { id: "node-checks-port-ok", state: "calm", tab: "checks", title: "Checks: the port from Russia, the strip, the sites table", w: 1440, h: 1700, q: "cq=ok&ck=port" },
+  { id: "node-checks-country", state: "calm", tab: "checks", title: "Checks: the country of the address, the databases disagree", w: 1440, h: 1500, q: "cq=full&ck=country" },
+  { id: "node-checks-sites", state: "calm", tab: "checks", title: "Checks: the sites that open", w: 1440, h: 1500, q: "cq=full&ck=sites" },
+  { id: "node-checks-speed", state: "calm", tab: "checks", title: "Checks: the speed, not built yet", w: 1440, h: 1300, q: "cq=now&ck=speed" },
+  { id: "node-checks-loss", state: "calm", tab: "checks", title: "Checks: latency and loss, every group", w: 1440, h: 1500, q: "cq=now&ck=loss" },
+  { id: "node-checks-ru", state: "calm", tab: "checks", title: "Checks of a node in Russia: what is cut on the way out", w: 1440, h: 1700, q: "cq=ru" },
+  { id: "node-checks-ipv6", state: "calm", tab: "checks", title: "Checks: IPv6 of a node that has none", w: 1440, h: 1300, q: "cq=noip&ip=6" },
+  { id: "node-checks-offline", state: "down", tab: "checks", title: "Checks: the node is offline", w: 1440, h: 1500, q: "cq=now" },
+  { id: "node-checks-viewer", state: "viewer", tab: "checks", title: "Checks: an observer, no Check button", w: 1440, h: 1500, q: "cq=full&ck=country" },
+  { id: "node-checks-phone", state: "calm", tab: "checks", title: "Checks on a phone, 390 wide", w: 390, h: 2600, q: "cq=now" },
+  { id: "node-checks-phone-port", state: "calm", tab: "checks", title: "Checks, the port, on a phone, 390 wide", w: 390, h: 2800, q: "cq=ok&ck=port" },
+  { id: "node-checks-fa", state: "calm", tab: "checks", title: "Checks right to left (fa)", w: 1440, h: 1500, q: "cq=now&lang=fa" },
 );
 frames.push(...waysFrames.map((f) => ({ id: f.id, state: (f.state ?? "calm") as NState, tab: "ways", title: f.title, w: f.w, h: f.h, q: f.q })));
 

@@ -34,6 +34,7 @@ import { UpdateService } from "@/gen/mistgate/admin/v1/update_pb";
 import { UserService } from "@/gen/mistgate/admin/v1/user_pb";
 import { WarpService } from "@/gen/mistgate/admin/v1/warp_pb";
 import { OpsService } from "@/gen/mistgate/ops/v1/ops_pb";
+import { NodeCheckService } from "@/gen/mistgate/nodecheck/v1/nodecheck_pb";
 import { OwnProbeService } from "@/gen/mistgate/ownprobe/v1/own_probe_pb";
 import { ProbeService } from "@/gen/mistgate/probe/v1/probe_pb";
 import { TasksService } from "@/gen/mistgate/tasks/v1/tasks_pb";
@@ -88,6 +89,8 @@ export const firewall = createClient(FirewallService, transport);
 // TestTspuProbe runs for minutes: no call here sets a deadline (timeoutMs), and the transport has none of its own.
 export const tspuProbe = createClient(TspuProbeService, transport);
 export const clientProbe = createClient(ClientProbeService, transport);
+// What a node looks like from outside: its IP region, the sites it opens, the port from Russia, the latencies, the fleet table (nodecheck.proto). The VPS edition only.
+export const nodeCheck = createClient(NodeCheckService, transport);
 // The owner's own probes (routers and servers in a country that check the nodes); a package of its own, the edge edition has none.
 export const ownProbe = createClient(OwnProbeService, transport);
 // The owner's switch for the Mistgate desktop app's direct connection (client_api.proto); both editions.
