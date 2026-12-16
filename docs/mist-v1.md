@@ -1,18 +1,17 @@
 # Experimental Mist v1
 
-A VPS panel built with `-tags mistv1` provides a Mist profile for managed devices with capability `mist=1`. A node must advertise `mist/1` before the panel can assign that profile. The default builds of both the panel and the node exclude Mist: the default panel offers no Mist profile, and the default node has no engine. A client or agent without the capability must stay on its existing protocols.
+The VPS panel offers an experimental Mist profile for managed devices with capability `mist=1`. A node must advertise `mist/1` before the panel can assign that profile; every node built from this repository has the engine. A client or agent without the capability stays on its existing protocols. The protocol lives in the public module [`github.com/mistgate/mist`](https://github.com/Mistgate/mist); the edge (Cloudflare) panel does not offer it.
 
-## Local build
+## Build
 
-Use trusted sibling checkouts named `mistgate`, `mist` and `mistgate-client`. Each application has its own local Go workspace. Keep go.work and go.work.sum out of the commits. From a fresh panel root with Go 1.27.5 and dependencies available, run
+Mist is part of the ordinary build:
 
 ```sh
-go work init . ../mist
-go test -tags mistv1 ./internal/node/mist ./internal/agentcap ./internal/panel/...
-go build -tags mistv1 ./cmd/mistgate ./cmd/mistgate-node
+go test ./internal/node/mist ./internal/agentcap ./internal/panel/...
+go build ./cmd/mistgate ./cmd/mistgate-node
 ```
 
-Build the Windows client with the same tag and Mist revision. See `results/issue4-interop.md` in the Mist checkout for the three-repository test. For a production release, pin a reviewed version of the private module and configure private module access first.
+To test against a local Mist checkout, use a Go workspace (`go work init . ../mist`) and keep go.work and go.work.sum out of the commits. See `results/issue4-interop.md` in the Mist repository for the three-repository test.
 
 ## Scope
 

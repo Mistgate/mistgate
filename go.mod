@@ -1,8 +1,7 @@
 module github.com/mistgate/mistgate
 
-go 1.27
+go 1.27.5
 
-toolchain go1.27.4
 
 // Go opens every listener with Multipath TCP by default since 1.24. CVE-2026-98432 (a use-after-free in the kernel's
 // IPv4 TCP, remote root shown through an MPTCP listener) makes that the way in, and nothing here needs MPTCP: the
@@ -32,6 +31,7 @@ require (
 	github.com/mdlayher/genetlink v1.4.0
 	github.com/mdlayher/netlink v1.11.2
 	github.com/miekg/dns v1.1.73
+	github.com/mistgate/mist v0.0.0-20261216141022-8ec550b1bc6f
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/pressly/goose/v3 v3.28.0

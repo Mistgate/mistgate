@@ -1,5 +1,3 @@
-//go:build mistv1
-
 package mist
 
 import (
@@ -19,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"git.mistgate.app/mistgate/mist/pipe"
-	"git.mistgate.app/mistgate/mist/session"
+	"github.com/mistgate/mist/pipe"
+	"github.com/mistgate/mist/session"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	panel "github.com/mistgate/mistgate/internal/panel/protocols/mist"
