@@ -1,0 +1,4 @@
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"status":"success","countryCode":"TR","mobile":false,"proxy":false,"hosting":false}

@@ -23,6 +23,8 @@ klick_reports
 node_connections
 node_doctor
 node_get
+node_ip_region
+node_ip_reputation
 node_journal
 node_metrics
 node_ports
@@ -100,6 +102,8 @@ node_connections
 node_dns_check
 node_doctor
 node_get
+node_ip_region
+node_ip_reputation
 node_journal
 node_metrics
 node_ports
@@ -249,6 +253,8 @@ node_fix_plan
 node_get
 node_install_apply
 node_install_plan
+node_ip_region
+node_ip_reputation
 node_ipv6_apply
 node_ipv6_check
 node_ipv6_plan

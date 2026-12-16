@@ -1,0 +1,20 @@
+HTTP 200
+Content-Type: text/plain
+
+fl=0f0
+h=www.cloudflare.com
+ip=203.0.113.77
+ts=1797439991.000
+visit_scheme=https
+uag=mistgate-nodecheck/1
+colo=XXX
+sliver=none
+http=http/1.1
+loc=TR
+tls=TLSv1.3
+sni=plaintext
+warp=off
+gateway=off
+rbi=off
+bext=off
+kex=X25519

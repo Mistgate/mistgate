@@ -1,0 +1,14 @@
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{
+  "ip": "203.0.113.77",
+  "city":"x",
+  "region":"x",
+  "country": "TR",
+  "loc":"0.0000,0.0000",
+  "org":"x",
+  "postal":"x",
+  "timezone":"UTC",
+  "readme": "https://ipinfo.io/missingauth"
+}

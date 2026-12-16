@@ -1,0 +1,6 @@
+HTTP 200
+Content-Type: application/json
+
+{
+  "cookie_consent_required": false
+}

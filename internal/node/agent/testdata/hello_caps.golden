@@ -16,6 +16,7 @@ speed-channel/1
 debug/1
 link-fetch/1
 sub-host-control/1
+ip-region/1
 nets/1
 debug/2
 torrentguard/1
@@ -37,6 +38,7 @@ speed-channel/1
 debug/1
 link-fetch/1
 sub-host-control/1
+ip-region/1
 os-status/1
 os-update/1
 nets/1
@@ -90,6 +92,7 @@ speed-channel/1
 debug/1
 link-fetch/1
 sub-host-control/1
+ip-region/1
 nets/1
 debug/2
 awg/1
@@ -132,6 +135,7 @@ speed-channel/1
 debug/1
 link-fetch/1
 sub-host-control/1
+ip-region/1
 os-status/1
 os-update/1
 nets/1
@@ -180,6 +184,7 @@ speed-channel/1
 debug/1
 link-fetch/1
 sub-host-control/1
+ip-region/1
 os-status/1
 os-update/1
 panel-link/1

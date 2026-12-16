@@ -241,7 +241,9 @@ type core struct {
 	asst               assistantRPC
 	mcpServers         mcpServerSet // the MCP servers of the profiles, shared by the endpoint and the assistant (VPS only)
 	assistantRetention assistantRetention
-	sched              scheduledTasks // the scheduled tasks (VPS only; nil on the edge)
+	sched              scheduledTasks                // the scheduled tasks (VPS only; nil on the edge)
+	ncHandler          func() (string, http.Handler) // the node checks' RPC handler (VPS only; nil on the edge)
+	ncRun              func(ctx context.Context)     // the node checks' scheduler (VPS only; nil on the edge)
 	desired            func(ctx context.Context, nodeID string) ([]statehash.Inbound, error)
 	proposals          *proposalWork // the executor of the panel's proposals; set by Build and BuildJobs only
 }

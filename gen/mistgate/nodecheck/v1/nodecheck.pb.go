@@ -203,9 +203,9 @@ type GetIpRegionResponse struct {
 	NodeId          string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
 	NodeName        string                 `protobuf:"bytes,2,opt,name=node_name,json=nodeName,proto3" json:"node_name,omitempty"`
 	DeclaredCountry string                 `protobuf:"bytes,3,opt,name=declared_country,json=declaredCountry,proto3" json:"declared_country,omitempty"`
-	Results         []*IpRegionResult      `protobuf:"bytes,4,rep,name=results,proto3" json:"results,omitempty"` // v4 first, then v6
-	V4V6Split       uint32                 `protobuf:"varint,5,opt,name=v4_v6_split,json=v4V6Split,proto3" json:"v4_v6_split,omitempty"`
-	Changes         []*CountryChange       `protobuf:"bytes,6,rep,name=changes,proto3" json:"changes,omitempty"` // last 30 days, newest first
+	Results         []*IpRegionResult      `protobuf:"bytes,4,rep,name=results,proto3" json:"results,omitempty"`                         // v4 first, then v6
+	V4V6Split       uint32                 `protobuf:"varint,5,opt,name=v4_v6_split,json=v4V6Split,proto3" json:"v4_v6_split,omitempty"` // 0 = both families name the same country; otherwise how many sources (geo_db and services) that answered on both families name another country on IPv6 than on IPv4 (at least 1)
+	Changes         []*CountryChange       `protobuf:"bytes,6,rep,name=changes,proto3" json:"changes,omitempty"`                         // last 30 days, newest first
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -435,16 +435,18 @@ func (x *AsnInfo) GetIpType() string {
 }
 
 type VoteGroup struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Consensus     string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"` // ISO 3166-1 alpha-2; empty for a tie or no answers
-	Votes         uint32                 `protobuf:"varint,2,opt,name=votes,proto3" json:"votes,omitempty"`
-	Answered      uint32                 `protobuf:"varint,3,opt,name=answered,proto3" json:"answered,omitempty"`
-	Total         uint32                 `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
-	Dissent       map[string]uint32      `protobuf:"bytes,5,rep,name=dissent,proto3" json:"dissent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	MatchDeclared string                 `protobuf:"bytes,6,opt,name=match_declared,json=matchDeclared,proto3" json:"match_declared,omitempty"` // match | mismatch | unknown; geo_db only
-	Sources       []*RegionSource        `protobuf:"bytes,7,rep,name=sources,proto3" json:"sources,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Consensus      string                 `protobuf:"bytes,1,opt,name=consensus,proto3" json:"consensus,omitempty"` // ISO 3166-1 alpha-2; empty for a tie or no answers
+	Votes          uint32                 `protobuf:"varint,2,opt,name=votes,proto3" json:"votes,omitempty"`
+	Answered       uint32                 `protobuf:"varint,3,opt,name=answered,proto3" json:"answered,omitempty"`
+	Total          uint32                 `protobuf:"varint,4,opt,name=total,proto3" json:"total,omitempty"`
+	Dissent        map[string]uint32      `protobuf:"bytes,5,rep,name=dissent,proto3" json:"dissent,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	MatchDeclared  string                 `protobuf:"bytes,6,opt,name=match_declared,json=matchDeclared,proto3" json:"match_declared,omitempty"` // match | mismatch | unknown; geo_db only
+	Sources        []*RegionSource        `protobuf:"bytes,7,rep,name=sources,proto3" json:"sources,omitempty"`
+	MismatchStreak uint32                 `protobuf:"varint,8,opt,name=mismatch_streak,json=mismatchStreak,proto3" json:"mismatch_streak,omitempty"` // geo_db only: how many runs in a row the consensus differed from the declared country (0 when it matches or there is none)
+	AlertOpen      bool                   `protobuf:"varint,9,opt,name=alert_open,json=alertOpen,proto3" json:"alert_open,omitempty"`                // geo_db only: the ip_country_mismatch alert is open (two runs in a row; it closes after two runs that match)
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *VoteGroup) Reset() {
@@ -524,6 +526,20 @@ func (x *VoteGroup) GetSources() []*RegionSource {
 		return x.Sources
 	}
 	return nil
+}
+
+func (x *VoteGroup) GetMismatchStreak() uint32 {
+	if x != nil {
+		return x.MismatchStreak
+	}
+	return 0
+}
+
+func (x *VoteGroup) GetAlertOpen() bool {
+	if x != nil {
+		return x.AlertOpen
+	}
+	return false
 }
 
 type RegionSource struct {
@@ -2620,7 +2636,7 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\aAsnInfo\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\rR\x06number\x12\x10\n" +
 	"\x03org\x18\x02 \x01(\tR\x03org\x12\x17\n" +
-	"\aip_type\x18\x03 \x01(\tR\x06ipType\"\xdc\x02\n" +
+	"\aip_type\x18\x03 \x01(\tR\x06ipType\"\xa4\x03\n" +
 	"\tVoteGroup\x12\x1c\n" +
 	"\tconsensus\x18\x01 \x01(\tR\tconsensus\x12\x14\n" +
 	"\x05votes\x18\x02 \x01(\rR\x05votes\x12\x1a\n" +
@@ -2628,7 +2644,10 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\x05total\x18\x04 \x01(\rR\x05total\x12G\n" +
 	"\adissent\x18\x05 \x03(\v2-.mistgate.nodecheck.v1.VoteGroup.DissentEntryR\adissent\x12%\n" +
 	"\x0ematch_declared\x18\x06 \x01(\tR\rmatchDeclared\x12=\n" +
-	"\asources\x18\a \x03(\v2#.mistgate.nodecheck.v1.RegionSourceR\asources\x1a:\n" +
+	"\asources\x18\a \x03(\v2#.mistgate.nodecheck.v1.RegionSourceR\asources\x12'\n" +
+	"\x0fmismatch_streak\x18\b \x01(\rR\x0emismatchStreak\x12\x1d\n" +
+	"\n" +
+	"alert_open\x18\t \x01(\bR\talertOpen\x1a:\n" +
 	"\fDissentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value:\x028\x01\"\x83\x01\n" +

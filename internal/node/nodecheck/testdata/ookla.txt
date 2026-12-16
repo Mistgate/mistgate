@@ -1,0 +1,4 @@
+HTTP 200
+Content-Type: application/json
+
+{"ipAddress":"203.0.113.77","ispName":"x","ispId":0,"location":{"latitude":0,"longitude":0,"cityName":"x","countryCode":"TR","countryName":"T\u00fcrkiye","regionCode":"07","regionName":"x"},"servers":[]}

@@ -1,0 +1,4 @@
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"ip":"203.0.113.77","country":"TR"}
