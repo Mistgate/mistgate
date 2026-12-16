@@ -112,6 +112,7 @@ func Build(c Config) (*Panel, error) {
 	c = k.c
 	parts := k.base.newSubParts(true)
 	parts.cfg.ClientDebug = k.base.clientDebug(k.tg) // the VPS edition only; the edge edition and the Workers take no logs
+	k.pageFeeds(&parts.cfg)
 	if !k.base.edge && k.upd != nil {
 		parts.cfg.ClientASN = func(ip netip.Addr) uint32 {
 			if table := k.upd.NetworksTable(); table != nil {
@@ -151,6 +152,7 @@ func BuildAdmin(c Config) (*Panel, error) {
 	k.newAssistantService()
 	k.newTasksService()
 	parts := k.base.newSubParts(true)
+	k.pageFeeds(&parts.cfg)
 	prov, bkp, err := k.provisionAndBackup()
 	if err != nil {
 		return nil, err

@@ -1,6 +1,7 @@
 [readonly]
 access_report
 alerts_list
+announcements_list
 automation_get
 block_diagnosis
 capacity_report
@@ -69,6 +70,7 @@ alert_close_plan
 alert_mute_apply
 alert_mute_plan
 alerts_list
+announcements_list
 automation_get
 block_diagnosis
 capacity_report
@@ -194,6 +196,11 @@ alert_close_plan
 alert_mute_apply
 alert_mute_plan
 alerts_list
+announcement_delete_apply
+announcement_delete_plan
+announcement_upsert_apply
+announcement_upsert_plan
+announcements_list
 audit_search
 automation_get
 backup_status

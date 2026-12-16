@@ -361,6 +361,12 @@ func notesBetween(all []ReleaseNote, after, upTo string) []ReleaseNote {
 	return out
 }
 
+// NotesUpTo picks the notes of the releases the panel at version has already reached (not newer than it), newest first. A version that is not
+// one (a dev build) yields nothing: a panel that does not know where it stands cannot say what is new.
+func NotesUpTo(all []ReleaseNote, version string) []ReleaseNote {
+	return notesBetween(all, "v0.0.0", version)
+}
+
 // oldestVersion is the lowest version among the given ones that are versions; "" when none is.
 func oldestVersion(versions []string) string {
 	oldest := ""

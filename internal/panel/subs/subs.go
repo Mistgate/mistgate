@@ -40,6 +40,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/httpserver/ratelimit"
 	"github.com/mistgate/mistgate/internal/panel/instance"
+	"github.com/mistgate/mistgate/internal/panel/pagereach"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
@@ -153,6 +154,12 @@ type Config struct {
 	// ClientDebugReaders is how many bodies of deliveries of logs are read at once (each is held in memory up to ClientDebugMaxWire, from
 	// one device at a time); one more is refused with 503 retry before its body is read. Zero = 8.
 	ClientDebugReaders int
+	// Announcements lists the owner's announcements for the user page (the store's); nil = none. Releases lists the releases the running panel has
+	// reached, newest first, for "What's new" (the Updates screen's notes); nil = none. Reach reads what the node checks know of nodes, for
+	// "what opens on this server"; nil = no checks on the page (the Cloudflare edition). A failing source shows nothing and is logged.
+	Announcements func(ctx context.Context) ([]store.Announcement, error)
+	Releases      func() []Release
+	Reach         pagereach.Source
 	// Now is the clock (tests); default time.Now.
 	Now func() time.Time
 

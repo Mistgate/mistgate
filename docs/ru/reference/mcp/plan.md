@@ -50,7 +50,7 @@ meta:
 | `user_change_limit` | С этим планом токен превысит часовой лимит изменений пользователей (10, см. [«Ограничения»](../api.md#ограничения)), поэтому план не отклоняется, а ждёт владельца. В карточке видно, сколько лимита использовано. | `user_disable`, `user_reset_traffic`, `user_update`, `users_nodes_set`, `device_revoke` |
 | `traffic` | Гонит объёмный тестовый трафик между нодами. | `path_speed` |
 | `channel_traffic` | Гонит до 2 ГиБ в каждую сторону через ноду и каждую из трёх нод-напарников. | `channel_measure` |
-| `user_page` | Меняет общую настройку подписки или данные, которые видят или получают пользователи. | `subscription_app_upsert`, `subscription_app_remove`, `subscription_rules_set`, `subscription_texts_set`, `subscription_link_limits_set`, `subscription_page_set`, `subscription_mihomo_template_set`, `subscription_routing_set`, `dns_settings_set`, `dns_preset_create`, `dns_preset_update`, `dns_preset_delete`, `node_update` |
+| `user_page` | Меняет общую настройку подписки или данные, которые видят или получают пользователи. | `subscription_app_upsert`, `subscription_app_remove`, `subscription_rules_set`, `subscription_texts_set`, `subscription_link_limits_set`, `subscription_page_set`, `subscription_mihomo_template_set`, `subscription_routing_set`, `dns_settings_set`, `dns_preset_create`, `dns_preset_update`, `dns_preset_delete`, `announcement_upsert`, `announcement_delete`, `node_update` |
 | `user_notices` | Меняет то, о чём панель сообщает людям, которые ею пользуются. | `user_notify_settings_set` |
 | `user_broadcast` | Отправляет сообщение людям. | `user_broadcast` |
 | `schedule` | Панель будет сама, раз за разом, запускать инструменты или ассистента. | `task_create`, `task_update`, `task_delete` |

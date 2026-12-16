@@ -32,6 +32,7 @@ import (
 	settings "github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/integrations"
 	"github.com/mistgate/mistgate/internal/panel/pagepass"
+	"github.com/mistgate/mistgate/internal/panel/pagereach"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/builtin"
 	"github.com/mistgate/mistgate/internal/panel/pubaddr"
@@ -202,7 +203,8 @@ func (b base) newSubParts(migrate bool) subParts {
 		Title: b.c.Title, BaseURL: b.subBase, BaseURLFunc: b.subBaseNow, Settings: p.cache, Brand: p.brand,
 		Routing: subs.HappRouting(p.dns), Events: b.st, Log: b.log,
 		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st,
-		PageKey: b.vlt.Derive(pagepass.KeyLabel), // the page password of every user: computed from the token, nothing stored
+		PageKey:       b.vlt.Derive(pagepass.KeyLabel), // the page password of every user: computed from the token, nothing stored
+		Announcements: b.st.Announcements,
 		ClientEvents: func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {
 			return userapp.Sync(ctx, b.st, now, dev, n)
 		},
@@ -249,6 +251,8 @@ type core struct {
 	proposals          *proposalWork                   // the executor of the panel's proposals; set by Build and BuildJobs only
 	integ              *integrations.Service           // the status of the integrations and its alerts (addIntegrationsWiring)
 	panelStatus        func() update.PanelUpdateStatus // the last check for a new panel release
+	panelNotes         func() []update.ReleaseNote     // the release notes the last check read
+	ncReach            pagereach.Source                // what the node checks tell the user page (VPS only; nil on the edge)
 }
 
 // wireCore builds the telegram alerts, the fleet, access, Globalping and the health module, the node-agent updates and WARP,
@@ -434,6 +438,7 @@ func wireCore(c Config) (*core, error) {
 		UseRootHelperService: update.PanelUpdateUsesRootHelperService(), Log: log,
 	})
 	k.panelStatus = panelUpdater.Status
+	k.panelNotes = panelUpdater.ReleaseNotes
 	if !onEdge {
 		stars := update.NewRepoStars(authSvc.SourceURL(), log)
 		if stars != nil {

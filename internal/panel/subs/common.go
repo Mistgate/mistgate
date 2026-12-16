@@ -28,6 +28,9 @@ type common struct {
 	pageErr error
 	noPage  sync.Once // the "page unavailable" line is logged once
 
+	feed   feedCache  // announcements and "What's new", the same for every person
+	reachC reachCache // the node checks, by node id
+
 	brandMu sync.Mutex
 	brandV  instance.Settings
 	brandAt time.Time
@@ -138,7 +141,8 @@ func pageLang(r *http.Request, def string) string {
 func (c *common) writePage(w http.ResponseWriter, r *http.Request, v access.SubView, link, ancestors string, preview bool) {
 	ctx := r.Context()
 	set, b := c.settings(ctx), c.brand(ctx)
-	c.writeData(w, r, buildPageData(v, link, c.title(set, b), pageLang(r, b.Language), set, b, c.cfg.Now(), preview), ancestors)
+	lang, now := pageLang(r, b.Language), c.cfg.Now()
+	c.writeData(w, r, buildPageData(v, link, c.title(set, b), lang, set, b, now, preview, c.extras(ctx, v, lang, now)), ancestors)
 }
 
 // writeLocked answers with the page of a token whose password was not entered yet: the brand and the form, nothing

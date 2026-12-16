@@ -933,6 +933,8 @@ var toolTitles = map[string]localizedText{
 	"decoy_site_version":               {en: "Save a new version of a decoy site", ru: "Сохранить новую версию сайта-ширмы", zh: "保存伪装站点的新版本"},
 	"dns_preset_create":                {en: "Create a DNS preset", ru: "Создать набор DNS", zh: "创建 DNS 预设"},
 	"dns_preset_delete":                {en: "Delete a DNS preset", ru: "Удалить набор DNS", zh: "删除 DNS 预设"},
+	"announcement_upsert":              {en: "Add or replace an announcement", ru: "Добавить или заменить объявление", zh: "添加或替换公告"},
+	"announcement_delete":              {en: "Delete an announcement", ru: "Удалить объявление", zh: "删除公告"},
 	"dns_preset_update":                {en: "Change a DNS preset", ru: "Изменить набор DNS", zh: "更改 DNS 预设"},
 	"dns_settings_set":                 {en: "Change the DNS settings", ru: "Изменить настройки DNS", zh: "更改 DNS 设置"},
 	"group_create":                     {en: "Create a group", ru: "Создать группу", zh: "创建分组"},

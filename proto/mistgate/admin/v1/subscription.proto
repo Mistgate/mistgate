@@ -25,6 +25,12 @@ service SubscriptionService {
   // "Routing" tab: reads what the owner pasted (link, base64 or JSON) as a save does and returns the entry it would store, with its
   // info and the mode of a link. INVALID_ARGUMENT with the reason for a text that a save would refuse. Nothing is written.
   rpc PreviewRoutingProfile(PreviewRoutingProfileRequest) returns (PreviewRoutingProfileResponse);
+  // The announcements of the user page: a list with a date, a tag, a title and a text in each language of the panel, a pin and an end date.
+  // Reading is open to every admin; create, update and delete are the owner's (the MCP plans them and the owner approves).
+  rpc ListAnnouncements(ListAnnouncementsRequest) returns (ListAnnouncementsResponse);
+  rpc CreateAnnouncement(CreateAnnouncementRequest) returns (CreateAnnouncementResponse);
+  rpc UpdateAnnouncement(UpdateAnnouncementRequest) returns (UpdateAnnouncementResponse);
+  rpc DeleteAnnouncement(DeleteAnnouncementRequest) returns (DeleteAnnouncementResponse);
 }
 
 message SubscriptionSettings {
@@ -409,3 +415,35 @@ message PreviewMihomoTemplateResponse {
   // or "no_servers" (none of their servers can be in a Mihomo profile). "" = the template.
   string not_served = 4;
 }
+
+// One announcement of the user page. titles and texts are by language code (en, ru, zh, fa, tr): at least one language has a title, and a
+// person gets their own language, else English, else Russian, else the first one that has a text.
+message Announcement {
+  string id = 1;
+  // The date shown with it (unix seconds); on create 0 = now.
+  int64 date_unix = 2;
+  // new | work | important | servers | update
+  string tag = 3;
+  // A pinned announcement is listed before the others, whatever its date.
+  bool pinned = 4;
+  // From this time on the page no longer shows it (unix seconds); 0 = it stays until it is deleted.
+  int64 ends_unix = 5;
+  map<string, string> titles = 6; // at most 120 characters
+  map<string, string> texts = 7; // at most 1000 characters
+  int64 created_unix = 8;
+  int64 updated_unix = 9;
+  // Read only: the page shows it now (it has not ended).
+  bool active = 10;
+}
+
+message ListAnnouncementsRequest {}
+message ListAnnouncementsResponse {
+  // As the page lists them: pinned first, then the newest date first; the ended ones follow in the same order.
+  repeated Announcement announcements = 1;
+}
+message CreateAnnouncementRequest { Announcement announcement = 1; } // id is ignored
+message CreateAnnouncementResponse { Announcement announcement = 1; }
+message UpdateAnnouncementRequest { Announcement announcement = 1; } // replaces the whole announcement of that id
+message UpdateAnnouncementResponse { Announcement announcement = 1; }
+message DeleteAnnouncementRequest { string id = 1; }
+message DeleteAnnouncementResponse {}

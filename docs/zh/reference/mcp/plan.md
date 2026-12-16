@@ -50,7 +50,7 @@ meta:
 | `user_change_limit` | 加上此计划，令牌将超出每小时用户更改限额（10 次，见[限制](../api.md#限制)），因此计划不会被拒绝，而是等待所有者批准。卡片会显示限额已用多少。 | `user_disable`、`user_reset_traffic`、`user_update`、`users_nodes_set`、`device_revoke` |
 | `traffic` | 它会在节点之间发送大量测试流量。 | `path_speed` |
 | `channel_traffic` | 每个方向最多有 2 GiB 经过该节点和最多三个对端节点。 | `channel_measure` |
-| `user_page` | 会更改用户能看到或收到的共享订阅设置或数据。 | `subscription_app_upsert`、`subscription_app_remove`、`subscription_rules_set`、`subscription_texts_set`、`subscription_link_limits_set`、`subscription_page_set`、`subscription_mihomo_template_set`、`subscription_routing_set`、`dns_settings_set`、`dns_preset_create`、`dns_preset_update`、`dns_preset_delete`、`node_update` |
+| `user_page` | 会更改用户能看到或收到的共享订阅设置或数据。 | `subscription_app_upsert`、`subscription_app_remove`、`subscription_rules_set`、`subscription_texts_set`、`subscription_link_limits_set`、`subscription_page_set`、`subscription_mihomo_template_set`、`subscription_routing_set`、`dns_settings_set`、`dns_preset_create`、`dns_preset_update`、`dns_preset_delete`、`announcement_upsert`、`announcement_delete`、`node_update` |
 | `user_notices` | 会更改面板向用户发送哪些通知。 | `user_notify_settings_set` |
 | `user_broadcast` | 会向用户发送消息。 | `user_broadcast` |
 | `schedule` | 会让面板自动地一次又一次运行工具或助手。 | `task_create`、`task_update`、`task_delete` |
