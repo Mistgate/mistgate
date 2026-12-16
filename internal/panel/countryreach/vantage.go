@@ -32,6 +32,9 @@ type Vantage struct {
 	// ProbeName and Port are an own probe's: the name the owner gave it, and the port of the node's target the reason (Why) comes from.
 	ProbeName string `json:"probe_name,omitempty"`
 	Port      uint16 `json:"port,omitempty"`
+	// MS is an own probe's TCP handshake time to the node in milliseconds (the shortest of its targets that connected); 0 = not
+	// measured. Rows stored before the field existed read as 0.
+	MS uint32 `json:"ms,omitempty"`
 }
 
 // ExtDetail is the source-neutral JSON stored with an external check.
