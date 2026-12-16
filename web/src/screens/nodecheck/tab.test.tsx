@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   getSiteAccess: vi.fn(),
   getTspuMatrix: vi.fn(),
   getLatencyMap: vi.fn(),
+  getNodeSpeed: vi.fn(),
   runNodeCheck: vi.fn(),
   listAlerts: vi.fn(),
   dismissAlert: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("@/lib/api", () => ({
     getSiteAccess: (...a: unknown[]) => api.getSiteAccess(...a),
     getTspuMatrix: (...a: unknown[]) => api.getTspuMatrix(...a),
     getLatencyMap: (...a: unknown[]) => api.getLatencyMap(...a),
+    getNodeSpeed: (...a: unknown[]) => api.getNodeSpeed(...a),
     runNodeCheck: (...a: unknown[]) => api.runNodeCheck(...a),
   },
 }));
@@ -60,6 +62,7 @@ const unimplemented = () => Promise.reject(new ConnectError("not built", Code.Un
 beforeEach(() => {
   setLang("en");
   api.getIpRegion.mockImplementation(unimplemented);
+  api.getNodeSpeed.mockImplementation(unimplemented);
   api.getSiteAccess.mockImplementation(unimplemented);
   api.getTspuMatrix.mockResolvedValue(matrix());
   api.getLatencyMap.mockResolvedValue(latency());
@@ -69,7 +72,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.runNodeCheck, api.navigate, api.listAlerts, api.dismissAlert, api.updateNode]) m.mockReset();
+  for (const m of [api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.getNodeSpeed, api.runNodeCheck, api.navigate, api.listAlerts, api.dismissAlert, api.updateNode]) m.mockReset();
   api.search = {};
 });
 
@@ -170,8 +173,8 @@ describe("the tab as the panel serves it today", () => {
     host?.remove();
     await mount({ search: { ck: "speed" } });
     expect(stateRow()).toBe("never_run");
-    expect(text()).toContain("The speed test is not built yet");
-    expect(buttons().some((b) => b.textContent === "Check")).toBe(false);
+    expect(text()).toContain("Speed to our node in Russia");
+    expect(text()).toContain("Has not run yet");
   });
 
   it("draws the port: the numbers, the strip of sites and the table of those that did not open", async () => {
@@ -281,6 +284,7 @@ describe("the owner's Check button", () => {
   it("says when it may be asked again after a 'too soon' answer", async () => {
     api.runNodeCheck.mockResolvedValue({ state: "", error: "too_soon", retryAfterS: 540 });
     api.getIpRegion.mockImplementation(unimplemented);
+  api.getNodeSpeed.mockImplementation(unimplemented);
     await mount({ search: { ck: "country" } });
     await click(button("Check"));
     expect(stateRow()).toBe("retry_after");
@@ -290,6 +294,7 @@ describe("the owner's Check button", () => {
   it("reports a panel that cannot run the check yet", async () => {
     api.runNodeCheck.mockRejectedValue(new ConnectError("no", Code.Unimplemented));
     api.getIpRegion.mockImplementation(unimplemented);
+  api.getNodeSpeed.mockImplementation(unimplemented);
     await mount({ search: { ck: "country" } });
     await click(button("Check"));
     await act(async () => void (await new Promise((r) => setTimeout(r, 0))));

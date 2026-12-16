@@ -3,7 +3,7 @@ import { seen, type Ctx, type Dot } from "./model";
 
 // One check in its states (the board's "Состояния" view): what a card says in place of its body, or above it, when the check is not simply done.
 
-export type StateCode = "never_run" | "queued" | "running" | "partial" | "stale" | "error" | "unsupported" | "node_offline" | "retry_after" | "no_ipv6";
+export type StateCode = "never_run" | "queued" | "running" | "partial" | "stale" | "error" | "unsupported" | "node_offline" | "retry_after" | "no_ipv6" | "no_target" | "target_offline";
 
 export type StateView = {
   code: StateCode;
@@ -13,7 +13,7 @@ export type StateView = {
   /** The share of a running check that is done, 0 to 100. */
   progress?: number;
   /** The one thing to do: start the check (the owner's), open the Doctor, update the agent. */
-  action?: "run" | "doctor" | "agent";
+  action?: "run" | "doctor" | "agent" | "addNode";
   /** The button is there and cannot be pressed (the node is offline, the check was asked a moment ago). */
   actionOff?: boolean;
   /** The result under it stays on the page, dimmed: it is old, or the node is away. */
@@ -23,13 +23,20 @@ export type StateView = {
 /**
  * The state of a check as a row; null for a check that is done (nothing to say beside its result).
  * `runnable`: the owner may start this check by hand (RunNodeCheck takes it); `retryS`: seconds until it may be asked again.
+ * The speed check also gives `target` (what the fleet offers as the measuring point now: ok | no_target | target_offline) and its `targetName`.
  */
-export function stateOf(c: Ctx, head0: Head, o: { owner: boolean; runnable: boolean; retryS?: number }): StateView | null {
+export function stateOf(c: Ctx, head0: Head, o: { owner: boolean; runnable: boolean; retryS?: number; target?: string; targetName?: string }): StateView | null {
   const { t, fmt } = c;
   const head = seen(c, head0);
   const retryS = Math.max(o.retryS ?? 0, head.retryAfterS);
   const run = o.owner && o.runnable ? ("run" as const) : undefined;
   const ago = head.finishedUnix > 0 ? fmt.ago(head.finishedUnix, c.nowS * 1000) : "";
+  const idle = head.state !== "queued" && head.state !== "running";
+  // nothing to measure against: there is no node in Russia (the owner can add one), or none of them is connected now
+  if (idle && (head.state === "no_target" || o.target === "no_target"))
+    return { code: "no_target", dot: "off", title: t("ck.st.notarget.t"), sub: t("ck.st.notarget.s"), action: o.owner ? "addNode" : undefined };
+  if (o.target === "target_offline" && ["never_run", "stale", "done"].includes(head.state))
+    return { code: "target_offline", dot: "warn", title: t("ck.st.targetoff.t"), sub: o.targetName ? t("ck.st.targetoff.s", { name: o.targetName }) : t("ck.st.targetoff.s0") };
   switch (head.state) {
     case "never_run":
       return retryS > 0
@@ -69,7 +76,8 @@ export function stateOf(c: Ctx, head0: Head, o: { owner: boolean; runnable: bool
     case "no_ipv6":
       return { code: "no_ipv6", dot: "off", title: t("ck.st.noip.t"), sub: t("ck.st.noip.s") };
     default:
-      return null;
+      // a result that is fine says nothing, unless the owner has just pressed the button too early: that gets its answer
+      return (o.retryS ?? 0) > 0 ? { code: "retry_after", dot: "off", title: t("ck.st.retry.t", { n: Math.max(1, Math.ceil(retryS / 60)) }), sub: t("ck.st.retry.s") } : null;
   }
 }
 

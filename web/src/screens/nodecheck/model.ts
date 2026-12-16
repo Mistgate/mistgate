@@ -3,7 +3,7 @@ import type { MessageKey } from "@/i18n/en";
 import { countryIn } from "@/lib/health";
 import type { CheckSection } from "@/screens/node/tabs";
 import type { Fmt } from "@/lib/format";
-import type { Family, Head, IpRegion, Latency, LatencyGroup, Matrix, PortSummary, SiteAccess, Vantage } from "@/lib/nodecheck";
+import type { Family, Head, IpRegion, Latency, LatencyGroup, Matrix, PortSummary, SiteAccess, Speed, Vantage } from "@/lib/nodecheck";
 
 // What the node's Checks tab says, as plain data (the board's PnChk, its five tiles and the answer in words above them). Every function takes the
 // words it needs (`t`, `fmt`) and the reads of the panel; a read that is null is a check the panel does not answer yet, and reads as "never run".
@@ -32,7 +32,7 @@ export type Ctx = {
   linked: boolean;
 };
 
-export const neverRun = (check: string, family: Family): Head => ({
+export const neverRun = (check: string, family: Family | 0): Head => ({
   check,
   family,
   state: "never_run",
@@ -285,7 +285,7 @@ function aged(c: Ctx, head: Head, look: Look): Look {
   return { ...look, dot: look.dot === "ok" || look.dot === "off" ? "warn" : look.dot, subTone: look.subTone || "warn", sub: [look.sub, c.t("ck.ts.stale", { ago })].filter(Boolean).join(", ") };
 }
 
-export type Reads = { ip?: IpRegion | null; sites?: SiteAccess | null; matrix?: Matrix | null; latency?: Latency | null };
+export type Reads = { ip?: IpRegion | null; sites?: SiteAccess | null; matrix?: Matrix | null; latency?: Latency | null; speed?: Speed | null };
 
 export function countryTile(c: Ctx, ip: IpRegion | null | undefined): Tile {
   const { t, fmt } = c;
@@ -378,10 +378,35 @@ export function portTile(c: Ctx, m: Matrix | null | undefined): Tile {
   return { id: "port", label: t("ck.tile.port", { country: countryIn(t, c.country) }), ...look };
 }
 
-/** Speed has no read yet (the speed check is not built): the tile is "not checked". PR5 puts the result here. */
-export function speedTile(c: Ctx): Tile {
-  const look = bare(c, neverRun("speed", c.family), false)!;
-  return { id: "speed", label: c.t("ck.tile.speed"), ...look };
+/** The speed of a node is one number for the node, not one for each address family: the head says family 0, and IPv6 does not change it. */
+export const speedHead = (s: Speed | null | undefined): Head => s?.head ?? neverRun("node_speed", 0);
+
+/** "412 Mbit/s": the rate of a run, whole above 10 Mbit/s. */
+export const mbitText = (c: Ctx, mbit: number) => c.fmt.mbit(mbit * 1e6);
+
+/** The measuring point: the node of ours in Russia, by the name the panel gives (never its address). */
+export const speedTargetName = (s: Speed | null | undefined) => s?.last?.targetName || s?.targetName || "";
+
+/** The speed to the fleet's node in Russia: the rate of the newest run that finished well, and where to. The panel's own read of it is GetNodeSpeed. */
+export function speedTile(c: Ctx, s: Speed | null | undefined): Tile {
+  const { t } = c;
+  const head = speedHead(s);
+  const last = s?.last;
+  const c4 = { ...c, family: 4 as const };
+  const to = speedTargetName(s);
+  let look: Look | null;
+  if (!last && (head.state === "no_target" || s?.target === "no_target")) look = { word: t("ck.tv.notarget"), sub: t("ck.ts.notarget"), dot: "off", tone: quiet, subTone: "" };
+  else if (!last && s?.target === "target_offline" && head.state === "never_run") look = { word: t("ck.tv.targetoff"), sub: t("ck.ts.targetoff"), dot: "warn", tone: "warn", subTone: "warn" };
+  else look = bare(c4, head, !!last);
+  if (!look) {
+    if (!last) look = { word: t("ck.tv.nodata"), sub: "", dot: "off", tone: quiet, subTone: "" };
+    else {
+      const off = s?.target === "target_offline" || s?.target === "no_target";
+      look = { word: mbitText(c, last.downMbitS), sub: off ? t("ck.ts.speedOff") : to ? t("ck.ts.speed", { name: to }) : "", dot: "ok", tone: "", subTone: off ? "warn" : "" };
+    }
+    look = aged(c, head, look);
+  }
+  return { id: "speed", label: t("ck.tile.speed"), ...look };
 }
 
 export function lossTile(c: Ctx, l: Latency | null | undefined): Tile {
@@ -419,7 +444,7 @@ export function lossTile(c: Ctx, l: Latency | null | undefined): Tile {
 const LOT = 10;
 
 export function tilesOf(c: Ctx, r: Reads): Tile[] {
-  return [countryTile(c, r.ip), sitesTile(c, r.sites), portTile(c, r.matrix), speedTile(c), lossTile(c, r.latency)];
+  return [countryTile(c, r.ip), sitesTile(c, r.sites), portTile(c, r.matrix), speedTile(c, r.speed), lossTile(c, r.latency)];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -481,6 +506,9 @@ export function answerOf(c: Ctx, r: Reads, tiles: readonly Tile[]): Answer {
       } else if (main.verdict === "ok") ok.push(t("ck.ok.port", { country: countryIn(t, c.country) }));
     }
   }
+
+  // the speed: a good one is a line of the answer, a slow one is not judged (the panel gives no threshold)
+  if (r.speed?.last && r.speed.head?.state === "done") ok.push(t("ck.ok.speed", { speed: mbitText(c, r.speed.last.downMbitS), name: speedTargetName(r.speed) }));
 
   // the losses
   const l = r.latency;

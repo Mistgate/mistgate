@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
 import { fill, pickForm, type T } from "@/i18n";
 import { makeFmt } from "@/lib/format";
-import type { Head, Latency, Matrix } from "@/lib/nodecheck";
+import type { Head, Latency, Matrix, Speed, SpeedRun } from "@/lib/nodecheck";
 import { answerOf, cellOf, firstSection, lossTile, mainPort, portTile, scaleOf, speedTile, strip, tilesOf, udpLosses, verdictOf, type Ctx } from "./model";
 
 const t = Object.assign((k: keyof typeof en, v?: Record<string, string | number>) => fill(en[k], v), {
@@ -16,6 +16,8 @@ const head = (state: string, o: Partial<Head> = {}): Head => ({ check: "tspu_rea
 const sum = (port: number, open: number, answered: number, verdict: string, extra = {}) => ({ port, proto: "tcp", role: "reality", open, answered, total: 30, pct: Math.round((open / answered) * 100), dpiCut: answered - open, refused: 0, timeout: 0, verdict, confidence: "eyeball", note: "", ...extra });
 const matrix = (summary: Matrix["summary"], h: Head = head("done")): Matrix => ({ nodeId: "nod_de1", nodeName: "de1", head: h, updatedUnix: NOW, summary, sites: [], sources: [] });
 const group = (id: string, o = {}) => ({ id, points: 10, noPoints: false, rttMinMs: 20, rttAvgMs: 40, rttMaxMs: 90, lossPct: 0, lossyPoints: 0, items: [], ...o });
+const run = (o: Partial<SpeedRun> = {}): SpeedRun => ({ atUnix: NOW - 5 * 86400, state: "done", error: "", trigger: "schedule", targetName: "msk1", downMbitS: 412.4, upMbitS: 380.1, pingMs: 38, jitterMs: 2.4, volumeMb: 904, durationMs: 142_000, ...o });
+const speed = (state: string, o: Partial<Speed> = {}, h: Partial<Head> = {}): Speed => ({ nodeId: "nod_de1", nodeName: "de1", head: head(state, { check: "node_speed", family: 0, ...h }), target: "ok", targetName: "msk1", history: [], ...o });
 const latency = (groups: Latency["groups"], h: Head = head("done")): Latency => ({ nodeId: "nod_de1", nodeName: "de1", head: h, windowHours: 24, groups });
 
 describe("the verdict of a port", () => {
@@ -68,8 +70,31 @@ describe("the tiles", () => {
     expect(portTile(ctx({ family: 4, noIpv6: true }), matrix([], head("never_run"))).word).toBe("Not run");
   });
 
-  it("always leaves the speed not run: there is no read of it yet", () => {
-    expect(speedTile(ctx())).toMatchObject({ id: "speed", word: "Not run", dot: "off" });
+  it("leaves the speed not run when the panel has no read of it (null) or the node never measured", () => {
+    expect(speedTile(ctx(), null)).toMatchObject({ id: "speed", word: "Not run", dot: "off" });
+    expect(speedTile(ctx(), speed("never_run"))).toMatchObject({ word: "Not run", dot: "off" });
+  });
+
+  it("reads the speed by the newest good run: the rate, and where to by name", () => {
+    expect(speedTile(ctx(), speed("done", { last: run() }))).toMatchObject({ word: "412 Mbit/s", sub: "to msk1", dot: "ok" });
+    expect(speedTile(ctx({ family: 6 }), speed("done", { last: run() })).word).toBe("412 Mbit/s");
+    expect(speedTile(ctx(), speed("done", { last: run({ downMbitS: 8.46 }) })).word).toBe("8.5 Mbit/s");
+  });
+
+  it("turns an old speed amber, a failed run red, and says why there is no point", () => {
+    expect(speedTile(ctx(), speed("stale", { last: run() }, { finishedUnix: NOW - 11 * 86400 }))).toMatchObject({ dot: "warn" });
+    expect(speedTile(ctx(), speed("error", { last: run() }, { error: "timeout" }))).toMatchObject({ word: "Error", dot: "crit" });
+    expect(speedTile(ctx(), speed("no_target", { target: "no_target", targetName: "" }))).toMatchObject({ word: "No point", sub: "no node in Russia", dot: "off" });
+    expect(speedTile(ctx(), speed("never_run", { target: "target_offline" }))).toMatchObject({ word: "Point offline", dot: "warn" });
+    expect(speedTile(ctx(), speed("done", { last: run(), target: "target_offline" }))).toMatchObject({ word: "412 Mbit/s", sub: "the measuring point is not available now", subTone: "warn" });
+    expect(speedTile(ctx(), speed("running")).dot).toBe("run");
+    expect(speedTile(ctx(), speed("queued")).dot).toBe("sky");
+  });
+
+  it("puts a good speed in the line of the answer, and leaves a stale or failed one out of it", () => {
+    const tiles = (s: Speed) => tilesOf(ctx(), { speed: s });
+    expect(answerOf(ctx(), { speed: speed("done", { last: run() }) }, tiles(speed("done", { last: run() }))).ok).toContain("Speed 412 Mbit/s to msk1");
+    expect(answerOf(ctx(), { speed: speed("stale", { last: run() }) }, tiles(speed("stale", { last: run() }))).ok).not.toContain("Speed");
   });
 
   it("reads the losses: none, some, a lot", () => {
