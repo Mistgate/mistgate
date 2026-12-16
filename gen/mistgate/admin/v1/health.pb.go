@@ -187,7 +187,14 @@ const (
 	// baseline, people, since_unix, variant, confirm}, for the address{ports, moved, baseline, ipv6_entry, relays}. Open while
 	// the server stays empty; closes when people return, or is superseded by a more precise alert or a port change. No
 	// address is in any param.
-	AlertKind_ALERT_KIND_SILENT_PORT AlertKind = 26
+	AlertKind_ALERT_KIND_SILENT_PORT          AlertKind = 26
+	AlertKind_ALERT_KIND_IP_COUNTRY_MISMATCH  AlertKind = 27
+	AlertKind_ALERT_KIND_IP_SERVICE_FLAG_LOST AlertKind = 28
+	AlertKind_ALERT_KIND_BACKUP_FAILED        AlertKind = 29
+	AlertKind_ALERT_KIND_ADMIN_BOT_DOWN       AlertKind = 30
+	AlertKind_ALERT_KIND_PEOPLE_BOT_DOWN      AlertKind = 31
+	AlertKind_ALERT_KIND_SUB_HOST_DOWN        AlertKind = 32
+	AlertKind_ALERT_KIND_REACH_SOURCE_DOWN    AlertKind = 33
 )
 
 // Enum value maps for AlertKind.
@@ -220,6 +227,13 @@ var (
 		24: "ALERT_KIND_OS_UPDATE_FAILED",
 		25: "ALERT_KIND_WARP_REACH",
 		26: "ALERT_KIND_SILENT_PORT",
+		27: "ALERT_KIND_IP_COUNTRY_MISMATCH",
+		28: "ALERT_KIND_IP_SERVICE_FLAG_LOST",
+		29: "ALERT_KIND_BACKUP_FAILED",
+		30: "ALERT_KIND_ADMIN_BOT_DOWN",
+		31: "ALERT_KIND_PEOPLE_BOT_DOWN",
+		32: "ALERT_KIND_SUB_HOST_DOWN",
+		33: "ALERT_KIND_REACH_SOURCE_DOWN",
 	}
 	AlertKind_value = map[string]int32{
 		"ALERT_KIND_UNSPECIFIED":                 0,
@@ -249,6 +263,13 @@ var (
 		"ALERT_KIND_OS_UPDATE_FAILED":            24,
 		"ALERT_KIND_WARP_REACH":                  25,
 		"ALERT_KIND_SILENT_PORT":                 26,
+		"ALERT_KIND_IP_COUNTRY_MISMATCH":         27,
+		"ALERT_KIND_IP_SERVICE_FLAG_LOST":        28,
+		"ALERT_KIND_BACKUP_FAILED":               29,
+		"ALERT_KIND_ADMIN_BOT_DOWN":              30,
+		"ALERT_KIND_PEOPLE_BOT_DOWN":             31,
+		"ALERT_KIND_SUB_HOST_DOWN":               32,
+		"ALERT_KIND_REACH_SOURCE_DOWN":           33,
 	}
 )
 
@@ -4156,7 +4177,7 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"\x1aALERT_SEVERITY_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ALERT_SEVERITY_INFO\x10\x01\x12\x1a\n" +
 	"\x16ALERT_SEVERITY_WARNING\x10\x02\x12\x1b\n" +
-	"\x17ALERT_SEVERITY_CRITICAL\x10\x03*\xa5\x06\n" +
+	"\x17ALERT_SEVERITY_CRITICAL\x10\x03*\x8b\b\n" +
 	"\tAlertKind\x12\x1a\n" +
 	"\x16ALERT_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14ALERT_KIND_NODE_DOWN\x10\x01\x12\x18\n" +
@@ -4185,7 +4206,14 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"!ALERT_KIND_SCHEDULED_TASK_FAILING\x10\x17\x12\x1f\n" +
 	"\x1bALERT_KIND_OS_UPDATE_FAILED\x10\x18\x12\x19\n" +
 	"\x15ALERT_KIND_WARP_REACH\x10\x19\x12\x1a\n" +
-	"\x16ALERT_KIND_SILENT_PORT\x10\x1a*\x8e\x01\n" +
+	"\x16ALERT_KIND_SILENT_PORT\x10\x1a\x12\"\n" +
+	"\x1eALERT_KIND_IP_COUNTRY_MISMATCH\x10\x1b\x12#\n" +
+	"\x1fALERT_KIND_IP_SERVICE_FLAG_LOST\x10\x1c\x12\x1c\n" +
+	"\x18ALERT_KIND_BACKUP_FAILED\x10\x1d\x12\x1d\n" +
+	"\x19ALERT_KIND_ADMIN_BOT_DOWN\x10\x1e\x12\x1e\n" +
+	"\x1aALERT_KIND_PEOPLE_BOT_DOWN\x10\x1f\x12\x1c\n" +
+	"\x18ALERT_KIND_SUB_HOST_DOWN\x10 \x12 \n" +
+	"\x1cALERT_KIND_REACH_SOURCE_DOWN\x10!*\x8e\x01\n" +
 	"\vCheckStatus\x12\x1c\n" +
 	"\x18CHECK_STATUS_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fCHECK_STATUS_OK\x10\x01\x12\x19\n" +
