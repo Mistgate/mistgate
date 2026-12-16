@@ -184,6 +184,12 @@ func (f *Fleet) photosState(ctx context.Context) (hasPexels, hasPixabay bool, so
 	return f.photoKey(ctx, decoyphotos.SourcePexels) != "", f.photoKey(ctx, decoyphotos.SourcePixabay) != "", f.photoSource(ctx)
 }
 
+// DecoyPhotosKeySet says whether the owner stored a key for either photo source (the status of the integrations; no key is returned).
+func (f *Fleet) DecoyPhotosKeySet(ctx context.Context) bool {
+	px, pb, _ := f.photosState(ctx)
+	return px || pb
+}
+
 func (s decoySiteService) GetDecoyPhotos(ctx context.Context, _ *connect.Request[decoysitev1.GetDecoyPhotosRequest]) (*connect.Response[decoysitev1.GetDecoyPhotosResponse], error) {
 	px, pb, src := s.f.photosState(ctx)
 	return connect.NewResponse(&decoysitev1.GetDecoyPhotosResponse{HasKey: px, HasPixabayKey: pb, Source: src}), nil

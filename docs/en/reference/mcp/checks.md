@@ -29,3 +29,7 @@ How the node's ports look from inside Russia, the DPI cut on the way to the node
 ## Integrations
 
 The state of what the panel is connected to: the admin and the people's Telegram bots, the backup, the subscription host and the sources of the node checks.
+
+| Tool | Profile | What it returns |
+|---|---|---|
+| `integrations_status` | Read only | `problems_only` (optional). The state of what the panel is connected to: the rows that need attention first (`needs_action`, `degraded`, `broken`), each with a short reason code, the page that fixes it, what it depends on and what it affects, and every other row only as a count per state. Nothing is checked on the spot: it is what the panel already knows. A row only the owner may see is `needs_owner` for a token of a lower role, and a feature the Cloudflare edition lacks is `edition_unavailable`. No token, chat id, bucket or address is returned. |

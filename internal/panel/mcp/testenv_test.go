@@ -340,6 +340,7 @@ type world struct {
 	adminv1connect.UnimplementedClientApiServiceHandler
 	adminv1connect.UnimplementedClientCompatServiceHandler
 	adminv1connect.UnimplementedRelayServiceHandler
+	adminv1connect.UnimplementedIntegrationStatusServiceHandler // GetIntegrationStatus (tools_integrations_test.go)
 	opsv1connect.UnimplementedOpsServiceHandler
 
 	lib           *fakeLibrary   // the decoy library (decoy_site_tools_test.go)
@@ -2106,6 +2107,7 @@ func (w *world) api(a *fakeAuth) http.Handler {
 		func() (string, http.Handler) { return adminv1connect.NewClientApiServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewClientCompatServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewRelayServiceHandler(w) },
+		func() (string, http.Handler) { return adminv1connect.NewIntegrationStatusServiceHandler(w) },
 		func() (string, http.Handler) { return probev1connect.NewProbeServiceHandler(w) },
 		func() (string, http.Handler) { return opsv1connect.NewOpsServiceHandler(w) },
 		func() (string, http.Handler) { return tasksv1connect.NewTasksServiceHandler(w.tasks) },

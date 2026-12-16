@@ -23,6 +23,7 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	opsv1 "github.com/mistgate/mistgate/gen/mistgate/ops/v1"
 	"github.com/mistgate/mistgate/internal/buildinfo"
+	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/sysstat"
 )
 
@@ -116,6 +117,16 @@ func (s *Service) metricsConfig(ctx context.Context) (enabled bool, hash string,
 		return false, "", err
 	}
 	return kv[metricsEnabledKey] == "1", kv[metricsTokenHashKey], nil
+}
+
+// MetricsState is what the status of the integrations reads of the endpoint: whether it is on and whether the owner made its
+// secret. Settings only; the hash itself is not returned.
+func MetricsState(ctx context.Context, st *store.Store) (enabled, hasToken bool, err error) {
+	kv, err := st.SettingValues(ctx, []string{metricsEnabledKey, metricsTokenHashKey})
+	if err != nil {
+		return false, false, err
+	}
+	return kv[metricsEnabledKey] == "1", kv[metricsTokenHashKey] != "", nil
 }
 
 func (s *Service) cachedMetricsConfig(ctx context.Context) (enabled bool, hash string, err error) {

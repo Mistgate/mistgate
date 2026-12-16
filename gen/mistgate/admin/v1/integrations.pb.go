@@ -201,6 +201,231 @@ func (ApprovalState) EnumDescriptor() ([]byte, []int) {
 	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{2}
 }
 
+type GetIntegrationStatusRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Leave out the rows that work, are off, are not set up, are unavailable in the edition or are the owner's to see.
+	ProblemsOnly  bool `protobuf:"varint,1,opt,name=problems_only,json=problemsOnly,proto3" json:"problems_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetIntegrationStatusRequest) Reset() {
+	*x = GetIntegrationStatusRequest{}
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetIntegrationStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetIntegrationStatusRequest) ProtoMessage() {}
+
+func (x *GetIntegrationStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetIntegrationStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetIntegrationStatusRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *GetIntegrationStatusRequest) GetProblemsOnly() bool {
+	if x != nil {
+		return x.ProblemsOnly
+	}
+	return false
+}
+
+type GetIntegrationStatusResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Rows  []*IntegrationRow      `protobuf:"bytes,1,rep,name=rows,proto3" json:"rows,omitempty"`
+	// When the rows were read.
+	CheckedUnix   int64 `protobuf:"varint,2,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetIntegrationStatusResponse) Reset() {
+	*x = GetIntegrationStatusResponse{}
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetIntegrationStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetIntegrationStatusResponse) ProtoMessage() {}
+
+func (x *GetIntegrationStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetIntegrationStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetIntegrationStatusResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *GetIntegrationStatusResponse) GetRows() []*IntegrationRow {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+func (x *GetIntegrationStatusResponse) GetCheckedUnix() int64 {
+	if x != nil {
+		return x.CheckedUnix
+	}
+	return 0
+}
+
+type IntegrationRow struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// telegram_admin_bot, telegram_people_bot, panel_watcher, assistant, mcp_tokens, approvals, scheduled_tasks, turnstile,
+	// backups, warp, domains, subscription_host, client_api, decoy_photos, updates, metrics, reach_globalping,
+	// reach_blocklists, reach_tspuprobe, reach_cheburcheck, reach_bsbord, reach_klick, reach_ownprobe, edge_edition.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// notify | ai | cloudflare | addresses | reach | clients | updates | ops
+	Group string `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"`
+	// not_configured | off | needs_action | ok | degraded | broken | edition_unavailable | needs_owner
+	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
+	// A short code that says why (revoked, unreachable, conflict, last_backup_failed, caa_lost, not_seen, ...); "" when there is
+	// nothing to say. Never free text from outside.
+	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
+	// When the row was read, and when the integration last worked as far as the panel knows (0 = unknown).
+	CheckedUnix int64 `protobuf:"varint,5,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
+	LastOkUnix  int64 `protobuf:"varint,6,opt,name=last_ok_unix,json=lastOkUnix,proto3" json:"last_ok_unix,omitempty"`
+	// Approvals waiting, tasks failing, nodes with WARP down, tokens alive ...; 0 = not applicable or none.
+	Count uint32 `protobuf:"varint,7,opt,name=count,proto3" json:"count,omitempty"`
+	// The admin route that fixes it ("/settings/backups", "/ai?tab=approvals").
+	Page string `protobuf:"bytes,8,opt,name=page,proto3" json:"page,omitempty"`
+	// The rows this one needs and the rows that stop working without it: constants of the inventory graph.
+	DependsOn     []string `protobuf:"bytes,9,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
+	Affects       []string `protobuf:"bytes,10,rep,name=affects,proto3" json:"affects,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IntegrationRow) Reset() {
+	*x = IntegrationRow{}
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IntegrationRow) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IntegrationRow) ProtoMessage() {}
+
+func (x *IntegrationRow) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IntegrationRow.ProtoReflect.Descriptor instead.
+func (*IntegrationRow) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *IntegrationRow) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *IntegrationRow) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *IntegrationRow) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *IntegrationRow) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *IntegrationRow) GetCheckedUnix() int64 {
+	if x != nil {
+		return x.CheckedUnix
+	}
+	return 0
+}
+
+func (x *IntegrationRow) GetLastOkUnix() int64 {
+	if x != nil {
+		return x.LastOkUnix
+	}
+	return 0
+}
+
+func (x *IntegrationRow) GetCount() uint32 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+func (x *IntegrationRow) GetPage() string {
+	if x != nil {
+		return x.Page
+	}
+	return ""
+}
+
+func (x *IntegrationRow) GetDependsOn() []string {
+	if x != nil {
+		return x.DependsOn
+	}
+	return nil
+}
+
+func (x *IntegrationRow) GetAffects() []string {
+	if x != nil {
+		return x.Affects
+	}
+	return nil
+}
+
 type ApiToken struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "tok_..." opaque. Also what the audit log shows: "token:<id>" and "mcp:<id>".
@@ -231,7 +456,7 @@ type ApiToken struct {
 
 func (x *ApiToken) Reset() {
 	*x = ApiToken{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[0]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -243,7 +468,7 @@ func (x *ApiToken) String() string {
 func (*ApiToken) ProtoMessage() {}
 
 func (x *ApiToken) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[0]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -256,7 +481,7 @@ func (x *ApiToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApiToken.ProtoReflect.Descriptor instead.
 func (*ApiToken) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{0}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ApiToken) GetId() string {
@@ -368,7 +593,7 @@ type CreateApiTokenRequest struct {
 
 func (x *CreateApiTokenRequest) Reset() {
 	*x = CreateApiTokenRequest{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[1]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -380,7 +605,7 @@ func (x *CreateApiTokenRequest) String() string {
 func (*CreateApiTokenRequest) ProtoMessage() {}
 
 func (x *CreateApiTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[1]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -393,7 +618,7 @@ func (x *CreateApiTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApiTokenRequest.ProtoReflect.Descriptor instead.
 func (*CreateApiTokenRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{1}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CreateApiTokenRequest) GetName() string {
@@ -442,7 +667,7 @@ type CreateApiTokenResponse struct {
 
 func (x *CreateApiTokenResponse) Reset() {
 	*x = CreateApiTokenResponse{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[2]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -454,7 +679,7 @@ func (x *CreateApiTokenResponse) String() string {
 func (*CreateApiTokenResponse) ProtoMessage() {}
 
 func (x *CreateApiTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[2]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -467,7 +692,7 @@ func (x *CreateApiTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateApiTokenResponse.ProtoReflect.Descriptor instead.
 func (*CreateApiTokenResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{2}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CreateApiTokenResponse) GetToken() *ApiToken {
@@ -494,7 +719,7 @@ type SetApiTokenBulkRequest struct {
 
 func (x *SetApiTokenBulkRequest) Reset() {
 	*x = SetApiTokenBulkRequest{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[3]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -506,7 +731,7 @@ func (x *SetApiTokenBulkRequest) String() string {
 func (*SetApiTokenBulkRequest) ProtoMessage() {}
 
 func (x *SetApiTokenBulkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[3]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -519,7 +744,7 @@ func (x *SetApiTokenBulkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetApiTokenBulkRequest.ProtoReflect.Descriptor instead.
 func (*SetApiTokenBulkRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{3}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SetApiTokenBulkRequest) GetId() string {
@@ -545,7 +770,7 @@ type SetApiTokenBulkResponse struct {
 
 func (x *SetApiTokenBulkResponse) Reset() {
 	*x = SetApiTokenBulkResponse{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -557,7 +782,7 @@ func (x *SetApiTokenBulkResponse) String() string {
 func (*SetApiTokenBulkResponse) ProtoMessage() {}
 
 func (x *SetApiTokenBulkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -570,7 +795,7 @@ func (x *SetApiTokenBulkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetApiTokenBulkResponse.ProtoReflect.Descriptor instead.
 func (*SetApiTokenBulkResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{4}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SetApiTokenBulkResponse) GetToken() *ApiToken {
@@ -588,7 +813,7 @@ type ListApiTokensRequest struct {
 
 func (x *ListApiTokensRequest) Reset() {
 	*x = ListApiTokensRequest{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -600,7 +825,7 @@ func (x *ListApiTokensRequest) String() string {
 func (*ListApiTokensRequest) ProtoMessage() {}
 
 func (x *ListApiTokensRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -613,7 +838,7 @@ func (x *ListApiTokensRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApiTokensRequest.ProtoReflect.Descriptor instead.
 func (*ListApiTokensRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{5}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{8}
 }
 
 type ListApiTokensResponse struct {
@@ -627,7 +852,7 @@ type ListApiTokensResponse struct {
 
 func (x *ListApiTokensResponse) Reset() {
 	*x = ListApiTokensResponse{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -639,7 +864,7 @@ func (x *ListApiTokensResponse) String() string {
 func (*ListApiTokensResponse) ProtoMessage() {}
 
 func (x *ListApiTokensResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -652,7 +877,7 @@ func (x *ListApiTokensResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApiTokensResponse.ProtoReflect.Descriptor instead.
 func (*ListApiTokensResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{6}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListApiTokensResponse) GetTokens() []*ApiToken {
@@ -678,7 +903,7 @@ type RevokeApiTokenRequest struct {
 
 func (x *RevokeApiTokenRequest) Reset() {
 	*x = RevokeApiTokenRequest{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -690,7 +915,7 @@ func (x *RevokeApiTokenRequest) String() string {
 func (*RevokeApiTokenRequest) ProtoMessage() {}
 
 func (x *RevokeApiTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -703,7 +928,7 @@ func (x *RevokeApiTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeApiTokenRequest.ProtoReflect.Descriptor instead.
 func (*RevokeApiTokenRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{7}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RevokeApiTokenRequest) GetId() string {
@@ -722,7 +947,7 @@ type RevokeApiTokenResponse struct {
 
 func (x *RevokeApiTokenResponse) Reset() {
 	*x = RevokeApiTokenResponse{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -734,7 +959,7 @@ func (x *RevokeApiTokenResponse) String() string {
 func (*RevokeApiTokenResponse) ProtoMessage() {}
 
 func (x *RevokeApiTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -747,7 +972,7 @@ func (x *RevokeApiTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeApiTokenResponse.ProtoReflect.Descriptor instead.
 func (*RevokeApiTokenResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{8}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RevokeApiTokenResponse) GetToken() *ApiToken {
@@ -782,7 +1007,7 @@ type ApprovalFact struct {
 
 func (x *ApprovalFact) Reset() {
 	*x = ApprovalFact{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +1019,7 @@ func (x *ApprovalFact) String() string {
 func (*ApprovalFact) ProtoMessage() {}
 
 func (x *ApprovalFact) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +1032,7 @@ func (x *ApprovalFact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApprovalFact.ProtoReflect.Descriptor instead.
 func (*ApprovalFact) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{9}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ApprovalFact) GetKey() string {
@@ -891,7 +1116,7 @@ type Approval struct {
 
 func (x *Approval) Reset() {
 	*x = Approval{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -903,7 +1128,7 @@ func (x *Approval) String() string {
 func (*Approval) ProtoMessage() {}
 
 func (x *Approval) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -916,7 +1141,7 @@ func (x *Approval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Approval.ProtoReflect.Descriptor instead.
 func (*Approval) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{10}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *Approval) GetId() string {
@@ -1057,7 +1282,7 @@ type ListApprovalsRequest struct {
 
 func (x *ListApprovalsRequest) Reset() {
 	*x = ListApprovalsRequest{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1069,7 +1294,7 @@ func (x *ListApprovalsRequest) String() string {
 func (*ListApprovalsRequest) ProtoMessage() {}
 
 func (x *ListApprovalsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1082,7 +1307,7 @@ func (x *ListApprovalsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsRequest.ProtoReflect.Descriptor instead.
 func (*ListApprovalsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{11}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListApprovalsRequest) GetAwaitingOnly() bool {
@@ -1111,7 +1336,7 @@ type ListApprovalsResponse struct {
 
 func (x *ListApprovalsResponse) Reset() {
 	*x = ListApprovalsResponse{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1123,7 +1348,7 @@ func (x *ListApprovalsResponse) String() string {
 func (*ListApprovalsResponse) ProtoMessage() {}
 
 func (x *ListApprovalsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1136,7 +1361,7 @@ func (x *ListApprovalsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListApprovalsResponse.ProtoReflect.Descriptor instead.
 func (*ListApprovalsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListApprovalsResponse) GetApprovals() []*Approval {
@@ -1175,7 +1400,7 @@ type ApproveRequest struct {
 
 func (x *ApproveRequest) Reset() {
 	*x = ApproveRequest{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1187,7 +1412,7 @@ func (x *ApproveRequest) String() string {
 func (*ApproveRequest) ProtoMessage() {}
 
 func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1200,7 +1425,7 @@ func (x *ApproveRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveRequest.ProtoReflect.Descriptor instead.
 func (*ApproveRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ApproveRequest) GetId() string {
@@ -1240,7 +1465,7 @@ type ApproveResponse struct {
 
 func (x *ApproveResponse) Reset() {
 	*x = ApproveResponse{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1252,7 +1477,7 @@ func (x *ApproveResponse) String() string {
 func (*ApproveResponse) ProtoMessage() {}
 
 func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1265,7 +1490,7 @@ func (x *ApproveResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveResponse.ProtoReflect.Descriptor instead.
 func (*ApproveResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ApproveResponse) GetApproval() *Approval {
@@ -1284,7 +1509,7 @@ type RejectRequest struct {
 
 func (x *RejectRequest) Reset() {
 	*x = RejectRequest{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1296,7 +1521,7 @@ func (x *RejectRequest) String() string {
 func (*RejectRequest) ProtoMessage() {}
 
 func (x *RejectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1309,7 +1534,7 @@ func (x *RejectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectRequest.ProtoReflect.Descriptor instead.
 func (*RejectRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RejectRequest) GetId() string {
@@ -1328,7 +1553,7 @@ type RejectResponse struct {
 
 func (x *RejectResponse) Reset() {
 	*x = RejectResponse{}
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1340,7 +1565,7 @@ func (x *RejectResponse) String() string {
 func (*RejectResponse) ProtoMessage() {}
 
 func (x *RejectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_integrations_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1353,7 +1578,7 @@ func (x *RejectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectResponse.ProtoReflect.Descriptor instead.
 func (*RejectResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_admin_v1_integrations_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RejectResponse) GetApproval() *Approval {
@@ -1367,7 +1592,26 @@ var File_mistgate_admin_v1_integrations_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_integrations_proto_rawDesc = "" +
 	"\n" +
-	"$mistgate/admin/v1/integrations.proto\x12\x11mistgate.admin.v1\"\x8f\x04\n" +
+	"$mistgate/admin/v1/integrations.proto\x12\x11mistgate.admin.v1\"B\n" +
+	"\x1bGetIntegrationStatusRequest\x12#\n" +
+	"\rproblems_only\x18\x01 \x01(\bR\fproblemsOnly\"|\n" +
+	"\x1cGetIntegrationStatusResponse\x125\n" +
+	"\x04rows\x18\x01 \x03(\v2!.mistgate.admin.v1.IntegrationRowR\x04rows\x12%\n" +
+	"\fchecked_unix\x18\x02 \x01(\x03B\x020\x02R\vcheckedUnix\"\x94\x02\n" +
+	"\x0eIntegrationRow\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05group\x18\x02 \x01(\tR\x05group\x12\x14\n" +
+	"\x05state\x18\x03 \x01(\tR\x05state\x12\x16\n" +
+	"\x06reason\x18\x04 \x01(\tR\x06reason\x12%\n" +
+	"\fchecked_unix\x18\x05 \x01(\x03B\x020\x02R\vcheckedUnix\x12$\n" +
+	"\flast_ok_unix\x18\x06 \x01(\x03B\x020\x02R\n" +
+	"lastOkUnix\x12\x14\n" +
+	"\x05count\x18\a \x01(\rR\x05count\x12\x12\n" +
+	"\x04page\x18\b \x01(\tR\x04page\x12\x1d\n" +
+	"\n" +
+	"depends_on\x18\t \x03(\tR\tdependsOn\x12\x18\n" +
+	"\aaffects\x18\n" +
+	" \x03(\tR\aaffects\"\x8f\x04\n" +
 	"\bApiToken\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x129\n" +
@@ -1485,7 +1729,9 @@ const file_mistgate_admin_v1_integrations_proto_rawDesc = "" +
 	"\x0fApprovalService\x12b\n" +
 	"\rListApprovals\x12'.mistgate.admin.v1.ListApprovalsRequest\x1a(.mistgate.admin.v1.ListApprovalsResponse\x12P\n" +
 	"\aApprove\x12!.mistgate.admin.v1.ApproveRequest\x1a\".mistgate.admin.v1.ApproveResponse\x12M\n" +
-	"\x06Reject\x12 .mistgate.admin.v1.RejectRequest\x1a!.mistgate.admin.v1.RejectResponseB\xcc\x01\n" +
+	"\x06Reject\x12 .mistgate.admin.v1.RejectRequest\x1a!.mistgate.admin.v1.RejectResponse2\x93\x01\n" +
+	"\x18IntegrationStatusService\x12w\n" +
+	"\x14GetIntegrationStatus\x12..mistgate.admin.v1.GetIntegrationStatusRequest\x1a/.mistgate.admin.v1.GetIntegrationStatusResponseB\xcc\x01\n" +
 	"\x15com.mistgate.admin.v1B\x11IntegrationsProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
 
 var (
@@ -1501,66 +1747,72 @@ func file_mistgate_admin_v1_integrations_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_admin_v1_integrations_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_mistgate_admin_v1_integrations_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_mistgate_admin_v1_integrations_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_mistgate_admin_v1_integrations_proto_goTypes = []any{
-	(TokenProfile)(0),               // 0: mistgate.admin.v1.TokenProfile
-	(TokenChannel)(0),               // 1: mistgate.admin.v1.TokenChannel
-	(ApprovalState)(0),              // 2: mistgate.admin.v1.ApprovalState
-	(*ApiToken)(nil),                // 3: mistgate.admin.v1.ApiToken
-	(*CreateApiTokenRequest)(nil),   // 4: mistgate.admin.v1.CreateApiTokenRequest
-	(*CreateApiTokenResponse)(nil),  // 5: mistgate.admin.v1.CreateApiTokenResponse
-	(*SetApiTokenBulkRequest)(nil),  // 6: mistgate.admin.v1.SetApiTokenBulkRequest
-	(*SetApiTokenBulkResponse)(nil), // 7: mistgate.admin.v1.SetApiTokenBulkResponse
-	(*ListApiTokensRequest)(nil),    // 8: mistgate.admin.v1.ListApiTokensRequest
-	(*ListApiTokensResponse)(nil),   // 9: mistgate.admin.v1.ListApiTokensResponse
-	(*RevokeApiTokenRequest)(nil),   // 10: mistgate.admin.v1.RevokeApiTokenRequest
-	(*RevokeApiTokenResponse)(nil),  // 11: mistgate.admin.v1.RevokeApiTokenResponse
-	(*ApprovalFact)(nil),            // 12: mistgate.admin.v1.ApprovalFact
-	(*Approval)(nil),                // 13: mistgate.admin.v1.Approval
-	(*ListApprovalsRequest)(nil),    // 14: mistgate.admin.v1.ListApprovalsRequest
-	(*ListApprovalsResponse)(nil),   // 15: mistgate.admin.v1.ListApprovalsResponse
-	(*ApproveRequest)(nil),          // 16: mistgate.admin.v1.ApproveRequest
-	(*ApproveResponse)(nil),         // 17: mistgate.admin.v1.ApproveResponse
-	(*RejectRequest)(nil),           // 18: mistgate.admin.v1.RejectRequest
-	(*RejectResponse)(nil),          // 19: mistgate.admin.v1.RejectResponse
-	nil,                             // 20: mistgate.admin.v1.ApprovalFact.ParamsEntry
-	nil,                             // 21: mistgate.admin.v1.Approval.OutcomeParamsEntry
+	(TokenProfile)(0),                    // 0: mistgate.admin.v1.TokenProfile
+	(TokenChannel)(0),                    // 1: mistgate.admin.v1.TokenChannel
+	(ApprovalState)(0),                   // 2: mistgate.admin.v1.ApprovalState
+	(*GetIntegrationStatusRequest)(nil),  // 3: mistgate.admin.v1.GetIntegrationStatusRequest
+	(*GetIntegrationStatusResponse)(nil), // 4: mistgate.admin.v1.GetIntegrationStatusResponse
+	(*IntegrationRow)(nil),               // 5: mistgate.admin.v1.IntegrationRow
+	(*ApiToken)(nil),                     // 6: mistgate.admin.v1.ApiToken
+	(*CreateApiTokenRequest)(nil),        // 7: mistgate.admin.v1.CreateApiTokenRequest
+	(*CreateApiTokenResponse)(nil),       // 8: mistgate.admin.v1.CreateApiTokenResponse
+	(*SetApiTokenBulkRequest)(nil),       // 9: mistgate.admin.v1.SetApiTokenBulkRequest
+	(*SetApiTokenBulkResponse)(nil),      // 10: mistgate.admin.v1.SetApiTokenBulkResponse
+	(*ListApiTokensRequest)(nil),         // 11: mistgate.admin.v1.ListApiTokensRequest
+	(*ListApiTokensResponse)(nil),        // 12: mistgate.admin.v1.ListApiTokensResponse
+	(*RevokeApiTokenRequest)(nil),        // 13: mistgate.admin.v1.RevokeApiTokenRequest
+	(*RevokeApiTokenResponse)(nil),       // 14: mistgate.admin.v1.RevokeApiTokenResponse
+	(*ApprovalFact)(nil),                 // 15: mistgate.admin.v1.ApprovalFact
+	(*Approval)(nil),                     // 16: mistgate.admin.v1.Approval
+	(*ListApprovalsRequest)(nil),         // 17: mistgate.admin.v1.ListApprovalsRequest
+	(*ListApprovalsResponse)(nil),        // 18: mistgate.admin.v1.ListApprovalsResponse
+	(*ApproveRequest)(nil),               // 19: mistgate.admin.v1.ApproveRequest
+	(*ApproveResponse)(nil),              // 20: mistgate.admin.v1.ApproveResponse
+	(*RejectRequest)(nil),                // 21: mistgate.admin.v1.RejectRequest
+	(*RejectResponse)(nil),               // 22: mistgate.admin.v1.RejectResponse
+	nil,                                  // 23: mistgate.admin.v1.ApprovalFact.ParamsEntry
+	nil,                                  // 24: mistgate.admin.v1.Approval.OutcomeParamsEntry
 }
 var file_mistgate_admin_v1_integrations_proto_depIdxs = []int32{
-	0,  // 0: mistgate.admin.v1.ApiToken.profile:type_name -> mistgate.admin.v1.TokenProfile
-	1,  // 1: mistgate.admin.v1.ApiToken.last_used_via:type_name -> mistgate.admin.v1.TokenChannel
-	0,  // 2: mistgate.admin.v1.CreateApiTokenRequest.profile:type_name -> mistgate.admin.v1.TokenProfile
-	3,  // 3: mistgate.admin.v1.CreateApiTokenResponse.token:type_name -> mistgate.admin.v1.ApiToken
-	3,  // 4: mistgate.admin.v1.SetApiTokenBulkResponse.token:type_name -> mistgate.admin.v1.ApiToken
-	3,  // 5: mistgate.admin.v1.ListApiTokensResponse.tokens:type_name -> mistgate.admin.v1.ApiToken
-	3,  // 6: mistgate.admin.v1.RevokeApiTokenResponse.token:type_name -> mistgate.admin.v1.ApiToken
-	20, // 7: mistgate.admin.v1.ApprovalFact.params:type_name -> mistgate.admin.v1.ApprovalFact.ParamsEntry
-	0,  // 8: mistgate.admin.v1.Approval.token_profile:type_name -> mistgate.admin.v1.TokenProfile
-	12, // 9: mistgate.admin.v1.Approval.facts:type_name -> mistgate.admin.v1.ApprovalFact
-	2,  // 10: mistgate.admin.v1.Approval.state:type_name -> mistgate.admin.v1.ApprovalState
-	21, // 11: mistgate.admin.v1.Approval.outcome_params:type_name -> mistgate.admin.v1.Approval.OutcomeParamsEntry
-	13, // 12: mistgate.admin.v1.ListApprovalsResponse.approvals:type_name -> mistgate.admin.v1.Approval
-	13, // 13: mistgate.admin.v1.ApproveResponse.approval:type_name -> mistgate.admin.v1.Approval
-	13, // 14: mistgate.admin.v1.RejectResponse.approval:type_name -> mistgate.admin.v1.Approval
-	4,  // 15: mistgate.admin.v1.ApiTokenService.CreateApiToken:input_type -> mistgate.admin.v1.CreateApiTokenRequest
-	6,  // 16: mistgate.admin.v1.ApiTokenService.SetApiTokenBulk:input_type -> mistgate.admin.v1.SetApiTokenBulkRequest
-	8,  // 17: mistgate.admin.v1.ApiTokenService.ListApiTokens:input_type -> mistgate.admin.v1.ListApiTokensRequest
-	10, // 18: mistgate.admin.v1.ApiTokenService.RevokeApiToken:input_type -> mistgate.admin.v1.RevokeApiTokenRequest
-	14, // 19: mistgate.admin.v1.ApprovalService.ListApprovals:input_type -> mistgate.admin.v1.ListApprovalsRequest
-	16, // 20: mistgate.admin.v1.ApprovalService.Approve:input_type -> mistgate.admin.v1.ApproveRequest
-	18, // 21: mistgate.admin.v1.ApprovalService.Reject:input_type -> mistgate.admin.v1.RejectRequest
-	5,  // 22: mistgate.admin.v1.ApiTokenService.CreateApiToken:output_type -> mistgate.admin.v1.CreateApiTokenResponse
-	7,  // 23: mistgate.admin.v1.ApiTokenService.SetApiTokenBulk:output_type -> mistgate.admin.v1.SetApiTokenBulkResponse
-	9,  // 24: mistgate.admin.v1.ApiTokenService.ListApiTokens:output_type -> mistgate.admin.v1.ListApiTokensResponse
-	11, // 25: mistgate.admin.v1.ApiTokenService.RevokeApiToken:output_type -> mistgate.admin.v1.RevokeApiTokenResponse
-	15, // 26: mistgate.admin.v1.ApprovalService.ListApprovals:output_type -> mistgate.admin.v1.ListApprovalsResponse
-	17, // 27: mistgate.admin.v1.ApprovalService.Approve:output_type -> mistgate.admin.v1.ApproveResponse
-	19, // 28: mistgate.admin.v1.ApprovalService.Reject:output_type -> mistgate.admin.v1.RejectResponse
-	22, // [22:29] is the sub-list for method output_type
-	15, // [15:22] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	5,  // 0: mistgate.admin.v1.GetIntegrationStatusResponse.rows:type_name -> mistgate.admin.v1.IntegrationRow
+	0,  // 1: mistgate.admin.v1.ApiToken.profile:type_name -> mistgate.admin.v1.TokenProfile
+	1,  // 2: mistgate.admin.v1.ApiToken.last_used_via:type_name -> mistgate.admin.v1.TokenChannel
+	0,  // 3: mistgate.admin.v1.CreateApiTokenRequest.profile:type_name -> mistgate.admin.v1.TokenProfile
+	6,  // 4: mistgate.admin.v1.CreateApiTokenResponse.token:type_name -> mistgate.admin.v1.ApiToken
+	6,  // 5: mistgate.admin.v1.SetApiTokenBulkResponse.token:type_name -> mistgate.admin.v1.ApiToken
+	6,  // 6: mistgate.admin.v1.ListApiTokensResponse.tokens:type_name -> mistgate.admin.v1.ApiToken
+	6,  // 7: mistgate.admin.v1.RevokeApiTokenResponse.token:type_name -> mistgate.admin.v1.ApiToken
+	23, // 8: mistgate.admin.v1.ApprovalFact.params:type_name -> mistgate.admin.v1.ApprovalFact.ParamsEntry
+	0,  // 9: mistgate.admin.v1.Approval.token_profile:type_name -> mistgate.admin.v1.TokenProfile
+	15, // 10: mistgate.admin.v1.Approval.facts:type_name -> mistgate.admin.v1.ApprovalFact
+	2,  // 11: mistgate.admin.v1.Approval.state:type_name -> mistgate.admin.v1.ApprovalState
+	24, // 12: mistgate.admin.v1.Approval.outcome_params:type_name -> mistgate.admin.v1.Approval.OutcomeParamsEntry
+	16, // 13: mistgate.admin.v1.ListApprovalsResponse.approvals:type_name -> mistgate.admin.v1.Approval
+	16, // 14: mistgate.admin.v1.ApproveResponse.approval:type_name -> mistgate.admin.v1.Approval
+	16, // 15: mistgate.admin.v1.RejectResponse.approval:type_name -> mistgate.admin.v1.Approval
+	7,  // 16: mistgate.admin.v1.ApiTokenService.CreateApiToken:input_type -> mistgate.admin.v1.CreateApiTokenRequest
+	9,  // 17: mistgate.admin.v1.ApiTokenService.SetApiTokenBulk:input_type -> mistgate.admin.v1.SetApiTokenBulkRequest
+	11, // 18: mistgate.admin.v1.ApiTokenService.ListApiTokens:input_type -> mistgate.admin.v1.ListApiTokensRequest
+	13, // 19: mistgate.admin.v1.ApiTokenService.RevokeApiToken:input_type -> mistgate.admin.v1.RevokeApiTokenRequest
+	17, // 20: mistgate.admin.v1.ApprovalService.ListApprovals:input_type -> mistgate.admin.v1.ListApprovalsRequest
+	19, // 21: mistgate.admin.v1.ApprovalService.Approve:input_type -> mistgate.admin.v1.ApproveRequest
+	21, // 22: mistgate.admin.v1.ApprovalService.Reject:input_type -> mistgate.admin.v1.RejectRequest
+	3,  // 23: mistgate.admin.v1.IntegrationStatusService.GetIntegrationStatus:input_type -> mistgate.admin.v1.GetIntegrationStatusRequest
+	8,  // 24: mistgate.admin.v1.ApiTokenService.CreateApiToken:output_type -> mistgate.admin.v1.CreateApiTokenResponse
+	10, // 25: mistgate.admin.v1.ApiTokenService.SetApiTokenBulk:output_type -> mistgate.admin.v1.SetApiTokenBulkResponse
+	12, // 26: mistgate.admin.v1.ApiTokenService.ListApiTokens:output_type -> mistgate.admin.v1.ListApiTokensResponse
+	14, // 27: mistgate.admin.v1.ApiTokenService.RevokeApiToken:output_type -> mistgate.admin.v1.RevokeApiTokenResponse
+	18, // 28: mistgate.admin.v1.ApprovalService.ListApprovals:output_type -> mistgate.admin.v1.ListApprovalsResponse
+	20, // 29: mistgate.admin.v1.ApprovalService.Approve:output_type -> mistgate.admin.v1.ApproveResponse
+	22, // 30: mistgate.admin.v1.ApprovalService.Reject:output_type -> mistgate.admin.v1.RejectResponse
+	4,  // 31: mistgate.admin.v1.IntegrationStatusService.GetIntegrationStatus:output_type -> mistgate.admin.v1.GetIntegrationStatusResponse
+	24, // [24:32] is the sub-list for method output_type
+	16, // [16:24] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_integrations_proto_init() }
@@ -1574,9 +1826,9 @@ func file_mistgate_admin_v1_integrations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_integrations_proto_rawDesc), len(file_mistgate_admin_v1_integrations_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   19,
+			NumMessages:   22,
 			NumExtensions: 0,
-			NumServices:   2,
+			NumServices:   3,
 		},
 		GoTypes:           file_mistgate_admin_v1_integrations_proto_goTypes,
 		DependencyIndexes: file_mistgate_admin_v1_integrations_proto_depIdxs,

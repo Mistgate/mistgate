@@ -301,6 +301,23 @@ func (s *Service) State(ctx context.Context) health.ExternalState {
 	return StateFrom(kv)
 }
 
+// Status is what the status of the integrations reads of the source: the switch, whether a key is stored, the status of the last
+// round (one of the words of safeStatus) and when it ran. Settings only, no network, no key.
+type Status struct {
+	On, HasKey bool
+	Last       string
+	LastRun    time.Time
+}
+
+// Status reads Status; an error is a settings read that failed.
+func (s *Service) Status(ctx context.Context) (Status, error) {
+	st, err := s.load(ctx)
+	if err != nil {
+		return Status{}, err
+	}
+	return Status{On: st.Enabled, HasKey: len(st.Sealed) > 0, Last: st.LastStatus, LastRun: st.LastRun}, nil
+}
+
 // StateKeys are the settings State reads; StateFrom builds it from their values.
 func StateKeys() []string {
 	return []string{settingEnabled, settingInterval, countryreach.CountrySetting}

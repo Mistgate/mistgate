@@ -258,3 +258,9 @@ func (s *Store) AssistantAccess(ctx context.Context) (enabled bool, audience int
 	}
 	return on != 0, audience, nil
 }
+
+// AssistantProviderKeys counts the providers (the five of the list and the custom ones) that have a key stored.
+func (s *Store) AssistantProviderKeys(ctx context.Context) (n int, err error) {
+	err = s.R.QueryRowContext(ctx, `SELECT count(*) FROM assistant_provider WHERE length(key_enc) > 0`).Scan(&n)
+	return n, err
+}

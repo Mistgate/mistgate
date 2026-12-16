@@ -25,6 +25,8 @@ const (
 	ApiTokenServiceName = "mistgate.admin.v1.ApiTokenService"
 	// ApprovalServiceName is the fully-qualified name of the ApprovalService service.
 	ApprovalServiceName = "mistgate.admin.v1.ApprovalService"
+	// IntegrationStatusServiceName is the fully-qualified name of the IntegrationStatusService service.
+	IntegrationStatusServiceName = "mistgate.admin.v1.IntegrationStatusService"
 )
 
 // These constants are the fully-qualified names of the RPCs defined in this package. They're
@@ -54,6 +56,9 @@ const (
 	ApprovalServiceApproveProcedure = "/mistgate.admin.v1.ApprovalService/Approve"
 	// ApprovalServiceRejectProcedure is the fully-qualified name of the ApprovalService's Reject RPC.
 	ApprovalServiceRejectProcedure = "/mistgate.admin.v1.ApprovalService/Reject"
+	// IntegrationStatusServiceGetIntegrationStatusProcedure is the fully-qualified name of the
+	// IntegrationStatusService's GetIntegrationStatus RPC.
+	IntegrationStatusServiceGetIntegrationStatusProcedure = "/mistgate.admin.v1.IntegrationStatusService/GetIntegrationStatus"
 )
 
 // ApiTokenServiceClient is a client for the mistgate.admin.v1.ApiTokenService service.
@@ -342,4 +347,78 @@ func (UnimplementedApprovalServiceHandler) Approve(context.Context, *connect.Req
 
 func (UnimplementedApprovalServiceHandler) Reject(context.Context, *connect.Request[v1.RejectRequest]) (*connect.Response[v1.RejectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.ApprovalService.Reject is not implemented"))
+}
+
+// IntegrationStatusServiceClient is a client for the mistgate.admin.v1.IntegrationStatusService
+// service.
+type IntegrationStatusServiceClient interface {
+	// Every row, in a fixed order; with problems_only only the rows that need a look: needs_action, degraded and broken.
+	GetIntegrationStatus(context.Context, *connect.Request[v1.GetIntegrationStatusRequest]) (*connect.Response[v1.GetIntegrationStatusResponse], error)
+}
+
+// NewIntegrationStatusServiceClient constructs a client for the
+// mistgate.admin.v1.IntegrationStatusService service. By default, it uses the Connect protocol with
+// the binary Protobuf Codec, asks for gzipped responses, and sends uncompressed requests. To use
+// the gRPC or gRPC-Web protocols, supply the connect.WithGRPC() or connect.WithGRPCWeb() options.
+//
+// The URL supplied here should be the base URL for the Connect or gRPC server (for example,
+// http://api.acme.com or https://acme.com/grpc).
+func NewIntegrationStatusServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...connect.ClientOption) IntegrationStatusServiceClient {
+	baseURL = strings.TrimRight(baseURL, "/")
+	integrationStatusServiceMethods := v1.File_mistgate_admin_v1_integrations_proto.Services().ByName("IntegrationStatusService").Methods()
+	return &integrationStatusServiceClient{
+		getIntegrationStatus: connect.NewClient[v1.GetIntegrationStatusRequest, v1.GetIntegrationStatusResponse](
+			httpClient,
+			baseURL+IntegrationStatusServiceGetIntegrationStatusProcedure,
+			connect.WithSchema(integrationStatusServiceMethods.ByName("GetIntegrationStatus")),
+			connect.WithClientOptions(opts...),
+		),
+	}
+}
+
+// integrationStatusServiceClient implements IntegrationStatusServiceClient.
+type integrationStatusServiceClient struct {
+	getIntegrationStatus *connect.Client[v1.GetIntegrationStatusRequest, v1.GetIntegrationStatusResponse]
+}
+
+// GetIntegrationStatus calls mistgate.admin.v1.IntegrationStatusService.GetIntegrationStatus.
+func (c *integrationStatusServiceClient) GetIntegrationStatus(ctx context.Context, req *connect.Request[v1.GetIntegrationStatusRequest]) (*connect.Response[v1.GetIntegrationStatusResponse], error) {
+	return c.getIntegrationStatus.CallUnary(ctx, req)
+}
+
+// IntegrationStatusServiceHandler is an implementation of the
+// mistgate.admin.v1.IntegrationStatusService service.
+type IntegrationStatusServiceHandler interface {
+	// Every row, in a fixed order; with problems_only only the rows that need a look: needs_action, degraded and broken.
+	GetIntegrationStatus(context.Context, *connect.Request[v1.GetIntegrationStatusRequest]) (*connect.Response[v1.GetIntegrationStatusResponse], error)
+}
+
+// NewIntegrationStatusServiceHandler builds an HTTP handler from the service implementation. It
+// returns the path on which to mount the handler and the handler itself.
+//
+// By default, handlers support the Connect, gRPC, and gRPC-Web protocols with the binary Protobuf
+// and JSON codecs. They also support gzip compression.
+func NewIntegrationStatusServiceHandler(svc IntegrationStatusServiceHandler, opts ...connect.HandlerOption) (string, http.Handler) {
+	integrationStatusServiceMethods := v1.File_mistgate_admin_v1_integrations_proto.Services().ByName("IntegrationStatusService").Methods()
+	integrationStatusServiceGetIntegrationStatusHandler := connect.NewUnaryHandler(
+		IntegrationStatusServiceGetIntegrationStatusProcedure,
+		svc.GetIntegrationStatus,
+		connect.WithSchema(integrationStatusServiceMethods.ByName("GetIntegrationStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	return "/mistgate.admin.v1.IntegrationStatusService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case IntegrationStatusServiceGetIntegrationStatusProcedure:
+			integrationStatusServiceGetIntegrationStatusHandler.ServeHTTP(w, r)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+// UnimplementedIntegrationStatusServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedIntegrationStatusServiceHandler struct{}
+
+func (UnimplementedIntegrationStatusServiceHandler) GetIntegrationStatus(context.Context, *connect.Request[v1.GetIntegrationStatusRequest]) (*connect.Response[v1.GetIntegrationStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.IntegrationStatusService.GetIntegrationStatus is not implemented"))
 }

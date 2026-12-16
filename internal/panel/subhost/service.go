@@ -92,6 +92,8 @@ type Service struct {
 	downSince time.Time
 	downTold  bool
 	caaWarned bool
+	hmu       sync.Mutex // health (Health): read by the status of the integrations from any goroutine
+	health    Health
 	upSeam    func(nodeID string) bool // tests: whether the panel holds a connection to the host
 
 	caaMu    sync.Mutex
