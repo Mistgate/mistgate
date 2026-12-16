@@ -35,6 +35,12 @@ IP Geolocation by DB-IP (<https://db-ip.com>)。DB-IP Lite Country 数据库采�
 
 节点能访问所有者清单中的哪些网站：限制部分国家访问的网站，以及在俄罗斯被封锁的网站。
 
+| 工具 | 权限级别 | 返回内容 |
+|---|---|---|
+| `node_site_access` | 只读 | `node`、`family`（4 或 6，留空为两者）。从节点自己的地址能打开哪些网站，IPv4 与 IPv6 分别给出，分为两组：`geo_restricted`（限制部分国家访问的网站）和 `blocked_in_ru`。每组给出：打开了多少（`available` / `answered`、`total`）、多少为 `geo_blocked`（网站自己的拒绝页面或 451）、多少为 `blocked_network`（DNS、连接或 TLS 被切断），以及未能打开的网站及其结论和停在的层（`dns_fail`、`dns_stub`、`tcp_refused`、`tcp_timeout`、`tls_reset`、`tls_cert`、`body_marker`、`redirect_region`、`http_status`）；打开的网站只计数。要求人工验证的网站（`challenge`）或没有明确答复的网站（`unknown`）不计入 `answered`。重定向和 Cloudflare 的 403 不算封锁。如果对照网站没有打开，状态为 `error` 且为 `control_failed`，之前的数据保留。只读取已保存的结果，不会启动任何检测。 |
+
+网站检测从节点自己的地址访问每个网站：用节点的解析器解析域名，连接 443 端口并校验证书，发出一次请求，最多一次重定向和 64 KB 页面。每个节点每天在各自的时间运行一次，节点地址变化时运行，也可由所有者在管理后台点击按钮运行（同一节点至少间隔 30 分钟）。超过 36 小时的检测显示为 `stale`。网站清单保存在面板中；用来识别网站拒绝页面的短语是这项检测最脆弱的部分，因此没有被任何规则识别的页面保持 `unknown`，不会被算作封锁。清单的基础来自 [censorcheck](https://github.com/vernette/censorcheck)（MIT，© 2025 Nikita Skryabin）。
+
 ## 从俄罗斯的可达性
 
 节点端口从俄罗斯境内看起来如何、通往节点的路径上的 DPI 阻断、延迟地图，以及整个节点集群的检测汇总表。

@@ -35,6 +35,12 @@ IP Geolocation by DB-IP (<https://db-ip.com>). The DB-IP Lite Country database i
 
 Which sites of the owner's lists the node reaches: the sites that refuse some countries, and the sites blocked in Russia.
 
+| Tool | Profile | What it returns |
+|---|---|---|
+| `node_site_access` | Read only | `node`, `family` (4 or 6, empty for both). Which sites open from the node's own address, for IPv4 and IPv6 apart, in two groups: `geo_restricted` (sites that refuse some countries) and `blocked_in_ru`. Per group: how many opened (`available` of `answered`, `total`), how many are `geo_blocked` (the site's own refusal page, or a 451) and how many are `blocked_network` (DNS, connection or TLS cut), and the sites that did not open with the verdict and the layer that stopped them (`dns_fail`, `dns_stub`, `tcp_refused`, `tcp_timeout`, `tls_reset`, `tls_cert`, `body_marker`, `redirect_region`, `http_status`); the sites that opened are only counted. A site that asked for a person (`challenge`) or gave no clear answer (`unknown`) is not counted in `answered`. A redirect or a Cloudflare 403 is not a block. If the control sites do not open the state is `error` with `control_failed` and the earlier data stay. It reads what is stored and starts nothing. |
+
+The site check asks each site from the node's own address: the name is resolved with the node's resolver, the connection goes to port 443 with the certificate checked, and one request is made with at most one redirect and 64 KB of the page. It runs once a day at a time of its own for each node, when the node's address changes, and on the owner's button in the admin (not more than once in 30 minutes for a node). A check older than 36 hours is shown as `stale`. The list of sites is in the panel; the phrases that mark a site's refusal page are the weakest part of the check, so a page that nothing recognises stays `unknown` and is never counted as blocked. The base of the list comes from [censorcheck](https://github.com/vernette/censorcheck) (MIT, © 2025 Nikita Skryabin).
+
 ## Reach from Russia
 
 How the node's ports look from inside Russia, the DPI cut on the way to the node, the latency map and the checks of the whole fleet in one table.
