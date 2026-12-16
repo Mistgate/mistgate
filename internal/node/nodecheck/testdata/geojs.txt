@@ -1,0 +1,4 @@
+HTTP 200
+Content-Type: application/json
+
+{"country":"TR","country_3":"TUR","ip":"203.0.113.77","name":"x"}

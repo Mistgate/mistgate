@@ -5,7 +5,7 @@ import type { CSSProperties, ReactElement, ReactNode, Ref } from "react";
 import { UpdateCard, useRolloutMark, useUpdateNotice, vee } from "@/components/update-card";
 import { Brand, Logo } from "@/components/brand";
 import { navKey, sections, type Section, type SectionId } from "@/components/nav";
-import { chooseLanguage, ThemeToggle } from "@/components/prefs";
+import { chooseLanguage, NewYearToggle, ThemeToggle } from "@/components/prefs";
 import { playWave, originOf } from "@/components/fx/wave";
 import { Avatar } from "@/components/ui/bits";
 import { NavIcon, navPaths, type NavIconName } from "@/components/ui/icons";
@@ -458,6 +458,7 @@ export function MobileMenu({ open, onNavigate, menuRef, current }: { open: boole
       <div className="flex gap-2 border-t border-line pt-3">
         <GitHubButton full />
         <ThemeToggle />
+        <NewYearToggle />
       </div>
       <div role="group" aria-label={t("header.language")} className="grid grid-cols-5 rounded-field border border-line bg-canvas p-0.5">
         {langs.map((l) => (

@@ -20,6 +20,7 @@ import { errorText } from "@/lib/errors";
 import { applyBrand, instanceQuery, loginInfoQuery } from "@/lib/instance";
 import { plain, type Plain } from "@/lib/plain";
 import { meQuery } from "@/lib/session";
+import { setNewYear, useNewYear } from "@/lib/seasonal";
 import { setTheme, themeNow, useTheme } from "@/lib/theme";
 import { ICONS, Mono, Pb, Row, Rows, Sec, slots, Spin, SxGate } from "./sx-bits";
 import "./settings-if.css";
@@ -35,7 +36,7 @@ export type InterfaceDemo = { logo?: "big" | "bad" | "busy" | { svg: string; pre
 
 /**
  * Settings -> Interface (the board's sxIs_if): a preview of the menu, the sign-in and the friends page in the colours that are chosen,
- * then two cards side by side: what is only on this device (language, theme, accent, the reveal animation) and, drawn for every
+ * then two cards side by side: what is only on this device (language, theme, accent, the reveal animation, the New Year look in its season) and, drawn for every
  * role but changed by the owner only, what is for everyone (the name, the logo, the accent and the language of a new browser).
  */
 export function InterfacePage({ demo }: { demo?: InterfaceDemo } = {}) {
@@ -271,6 +272,7 @@ function DeviceCard() {
   const effects = useEffectsEnabled();
   const edition = useEdition();
   const fxSwitch = useRef<HTMLElement>(null);
+  const ny = useNewYear();
   return (
     <Sec tone="lav" d={ICONS.device} title={t("settings.device")} foot={t("sx.if.local")}>
       <Rows>
@@ -310,6 +312,17 @@ function DeviceCard() {
                 }}
                 aria-label={t("settings.fx")}
               />
+            </div>
+          </div>
+        )}
+        {ny.season && (
+          <div className="pp-row sx-anr">
+            <div className="pp-lb">
+              <b>{t("shell.ny")}</b>
+              <span>{t("sx.if.ny.hint")}</span>
+            </div>
+            <div className="pp-ct sx-end">
+              <Switch className="fz-sw" checked={ny.on} onCheckedChange={(on) => setNewYear(on)} aria-label={t("shell.ny")} />
             </div>
           </div>
         )}

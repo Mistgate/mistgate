@@ -306,6 +306,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 	cfg.AdminHandlers = append(cfg.AdminHandlers, ownProbeAdminHandlers(k.own)...) // the panel's own probes: the VPS only
 	// API tokens and the owner's approvals, then the MCP endpoint over the same admin API.
 	cfg.AdminHandlers = append(cfg.AdminHandlers, integrationHandlers(k.authSvc)...)
+	k.addIntegrations(&cfg) // the status of the integrations; on the VPS the public listener also tells it when the watcher knocks
 	if path, handler := k.assistantHandler(); path != "" {
 		cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	}
@@ -392,7 +393,7 @@ func (k *core) finish(cfg httpserver.Config, prov *nodeprovision.Service, bkp *b
 	if jobs {
 		p.proposals = k.proposals
 		p.BackgroundJobs = backgroundJobs(k.c, jobServices{fleet: k.fl, access: k.acc, health: k.hl, blocklist: k.bl, probe: k.cp,
-			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, store: k.st, log: k.log})
+			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, nodeChecks: k.ncRun, store: k.st, log: k.log})
 	}
 	return p, nil
 }

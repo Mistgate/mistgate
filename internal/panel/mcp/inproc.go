@@ -80,6 +80,7 @@ type clients struct {
 	SubHost      subhostv1connect.SubscriptionHostServiceClient
 	Proposal     proposalv1connect.ProposalServiceClient
 	UserNotify   usernotifyv1connect.UserNotifyServiceClient
+	Integrations adminv1connect.IntegrationStatusServiceClient
 }
 
 func newClients(h http.Handler, header http.Header, remote string) *clients {
@@ -112,6 +113,7 @@ func newClients(h http.Handler, header http.Header, remote string) *clients {
 		SubHost:      subhostv1connect.NewSubscriptionHostServiceClient(hc, base),
 		Proposal:     proposalv1connect.NewProposalServiceClient(hc, base),
 		UserNotify:   usernotifyv1connect.NewUserNotifyServiceClient(hc, base),
+		Integrations: adminv1connect.NewIntegrationStatusServiceClient(hc, base),
 	}
 }
 

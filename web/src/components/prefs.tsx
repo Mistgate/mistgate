@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/icons";
 import { Menu, MenuRadioGroup, MenuRadioItem } from "@/components/ui/menu";
 import { playWave, originOf } from "@/components/fx/wave";
 import { cx } from "@/lib/cx";
+import { setNewYear, useNewYear } from "@/lib/seasonal";
 import { setTheme, themeNow, useTheme } from "@/lib/theme";
 
 /**
@@ -81,5 +82,30 @@ export function ThemeToggle({ className }: { className?: string }) {
         <Icon name="moon" size={16} />
       </button>
     </div>
+  );
+}
+
+/**
+ * The New Year switch: a 40px button with a snowflake, there only in the season (lib/seasonal.ts). Pressed is the garland and
+ * the snow being on; the choice stays on this device.
+ */
+export function NewYearToggle({ className }: { className?: string }) {
+  const t = useT();
+  const { season, on } = useNewYear();
+  if (!season) return null;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={t("shell.ny")}
+      title={t("shell.ny")}
+      onClick={() => setNewYear(!on)}
+      className={cx(
+        "grid size-10 flex-none cursor-pointer place-items-center rounded-field border border-line bg-surface text-muted outline-none transition-colors duration-150 ease-out hover:bg-step hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark aria-pressed:text-fg",
+        className,
+      )}
+    >
+      <Icon name="snowflake" size={16} />
+    </button>
   );
 }

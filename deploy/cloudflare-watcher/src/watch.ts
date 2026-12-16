@@ -31,6 +31,8 @@ async function probe(urlText: string, timeoutMs: number): Promise<boolean> {
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
     const response = await fetch(url.toString(), {
       method: "GET",
+      // Tells the panel it is being watched: it only draws a status from this (internal/panel/httpserver); a forged header does no harm.
+      headers: { "x-mistgate-watcher": "1" },
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });

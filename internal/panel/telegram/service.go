@@ -109,6 +109,7 @@ type Service struct {
 	seenIP     map[string]time.Time // admin id + address -> last sign-in seen from it
 	lastTest   map[string]time.Time // admin id -> last test message
 	botErr     string               // how the last conversation with Telegram went ("" = fine)
+	botErrAt   time.Time            // since when it has been going wrong (zero while it is fine)
 	sources    Sources
 	pollStop   context.CancelFunc // ends the poll in flight when the bot changes
 	// pollFrom0: the next poll starts from the beginning (another bot: update ids are per bot).
@@ -257,8 +258,19 @@ func (s *Service) tokenAndBotID(ctx context.Context) (vault.Redacted, int64, boo
 
 func (s *Service) setBotErr(code string) {
 	s.mu.Lock()
-	s.botErr = code
+	s.setBotErrLocked(code)
 	s.mu.Unlock()
+}
+
+// setBotErrLocked keeps the time the trouble began: it starts with the first code after a good state and ends with the good state.
+func (s *Service) setBotErrLocked(code string) {
+	switch {
+	case code == "":
+		s.botErrAt = time.Time{}
+	case s.botErr == "":
+		s.botErrAt = s.now()
+	}
+	s.botErr = code
 }
 
 func (s *Service) botError() string {
@@ -267,11 +279,19 @@ func (s *Service) botError() string {
 	return s.botErr
 }
 
+// BotState is how the last conversation of the admin bot with Telegram went: the code ("" = fine, else unauthorized, unreachable or
+// conflict) and since when it has gone wrong. It lives in memory: a restart of the panel forgets it until the next poll.
+func (s *Service) BotState() (code string, since time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.botErr, s.botErrAt
+}
+
 // botChanged ends the poll in flight and makes the loops look at the new bot at once. newBot: it is another bot than before
 // (or none), so the position in the old bot's updates means nothing to it.
 func (s *Service) botChanged(newBot bool) {
 	s.mu.Lock()
-	s.botErr = ""
+	s.setBotErrLocked("")
 	s.pollFrom0 = s.pollFrom0 || newBot
 	stop := s.pollStop
 	s.mu.Unlock()

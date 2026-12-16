@@ -138,7 +138,15 @@ type Config struct {
 	RPCStats interface {
 		Record(status int, d time.Duration, stream bool)
 	}
+	// OnWatcher, if set, is told of every request to the public listener that carries the header of the panel watcher (the Cloudflare
+	// Worker of deploy/cloudflare-watcher, "X-Mistgate-Watcher: 1"). The panel only draws a status from it (the row of the watcher in
+	// the status of the integrations), so a request that forges the header does no harm; it is called before any limit, writes nothing
+	// and must not block. Only the public listener asks it, never the admin surface, and nothing about the request is logged.
+	OnWatcher func()
 }
+
+// WatcherHeader is the header the panel watcher adds to its request (deploy/cloudflare-watcher/src/watch.ts).
+const WatcherHeader = "X-Mistgate-Watcher"
 
 // mcpWriteWindow is how long an MCP call may take to answer: longer than the listener's write timeout, because a plan that
 // applies a fix or a doctor refresh waits for a node.
@@ -521,6 +529,9 @@ func (s *Server) allowKey(l *ratelimit.Limiter, key string, w http.ResponseWrite
 func (s *Server) Public() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r = s.withPublicContext(r) // auth.ClientIPFrom for the mounts and the agent endpoint
+		if s.cfg.OnWatcher != nil && r.Header.Get(WatcherHeader) == "1" {
+			s.cfg.OnWatcher()
+		}
 		// Admin is never available through a subscription host. An agent must
 		// prove its identity both to the host and on the end-to-end TLS connection.
 		tunnel, tunneled := r.Context().Value(tunnelConnKey{}).(tunnelConn)

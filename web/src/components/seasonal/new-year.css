@@ -1,0 +1,118 @@
+/* The New Year garland: 20px along the top edge of the window, over the menu and the bar, never in the way of a click. */
+.ny-g {
+  --ny-wire: rgb(243 243 245 / 0.2);
+  --ny-warm: #f1e9cf;
+  --ny-cap: #55555e;
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  z-index: 40;
+  height: 20px;
+  overflow: hidden;
+  pointer-events: none;
+  animation: ny-in 1.4s ease 0.3s both;
+}
+[data-theme="light"] .ny-g {
+  --ny-wire: rgb(22 22 26 / 0.22);
+  --ny-warm: #e3c77e;
+  --ny-cap: #9a9aa3;
+}
+.ny-g svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 20px;
+}
+.ny-g path {
+  fill: none;
+  stroke: var(--ny-wire);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.ny-g i {
+  --c: var(--ny-warm);
+  position: absolute;
+  width: 5px;
+  height: 7px;
+  margin-left: -2.5px;
+  border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+  background: var(--c);
+  box-shadow: 0 0 6px 1px color-mix(in srgb, var(--c) 45%, transparent);
+  animation: ny-t 2.8s ease-in-out var(--tw, 0s) infinite alternate;
+}
+.ny-g i:nth-child(3n + 1) {
+  --c: var(--accent-mark);
+}
+.ny-g i::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: -2px;
+  width: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ny-cap);
+}
+/* the wave: a white flash with an accent halo, from left to right, every 7 s */
+.ny-g i::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  background: #fff;
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--accent-mark) 60%, transparent);
+  opacity: 0;
+  animation: ny-w 7s cubic-bezier(0.22, 1, 0.36, 1) var(--wd, 0s) infinite;
+}
+.ny-g[data-still],
+.ny-g[data-still] i,
+.ny-g[data-still] i::after {
+  animation: none;
+}
+.ny-g[data-still] i {
+  opacity: 0.9;
+}
+@keyframes ny-t {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes ny-w {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  3% {
+    opacity: 0.9;
+  }
+  18% {
+    opacity: 0;
+  }
+}
+@keyframes ny-in {
+  from {
+    opacity: 0;
+  }
+}
+/* the snow: under the page (the shell puts it before <main>, which is positioned), so the cards cover it */
+.ny-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ny-g,
+  .ny-g i,
+  .ny-g i::after {
+    animation: none;
+  }
+  .ny-g i {
+    opacity: 0.9;
+  }
+}

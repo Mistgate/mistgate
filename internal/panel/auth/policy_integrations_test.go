@@ -74,3 +74,23 @@ func TestBackupServicesAreOwnerOnlyAndProtected(t *testing.T) {
 		}
 	}
 }
+
+// The status of the integrations is open to every admin role and to every token profile: the handler hides the owner-only rows
+// (needs_owner), so the procedure itself must not be owner-only.
+func TestIntegrationStatusIsReadableByEveryRoleAndToken(t *testing.T) {
+	path := adminv1connect.IntegrationStatusServiceGetIntegrationStatusProcedure
+	if _, listed := procedureLevels[path]; !listed {
+		t.Fatal("GetIntegrationStatus has no explicit level (it would silently be owner-only)")
+	}
+	for _, role := range []string{store.RoleOwner, store.RoleHelper, store.RoleReadonly} {
+		if !roleAllows(role, levelOf(path)) {
+			t.Errorf("GetIntegrationStatus is closed to %s", role)
+		}
+	}
+	if access, allowed := TokenAccess(path); !allowed || access != TokenAccessDirect {
+		t.Errorf("token access = %d, %v; want a direct read", access, allowed)
+	}
+	if NeedsStepUp(path) {
+		t.Error("a read of the status needs no step-up")
+	}
+}

@@ -36,6 +36,9 @@ func backgroundJobs(c Config, s jobServices) []BackgroundJob {
 		// deferred on the edge with it (edgeDeferred)
 		{Name: "health", Run: func(ctx context.Context) {
 			go s.warp.RunReach(ctx)
+			if s.nodeChecks != nil {
+				go s.nodeChecks(ctx) // the node checks end in Health alerts too (ip_country_mismatch, ip_service_flag_lost)
+			}
 			s.health.Run(ctx)
 		}},
 		{Name: "blocklist", Run: s.blocklist.Run},

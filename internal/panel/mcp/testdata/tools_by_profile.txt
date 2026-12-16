@@ -20,10 +20,13 @@ fleet_status
 group_get
 groups_list
 health_summary
+integrations_status
 klick_reports
 node_connections
 node_doctor
 node_get
+node_ip_region
+node_ip_reputation
 node_journal
 node_latency_map
 node_metrics
@@ -97,6 +100,7 @@ group_update_apply
 group_update_plan
 groups_list
 health_summary
+integrations_status
 klick_reports
 node_awg_backend_apply
 node_awg_backend_plan
@@ -104,6 +108,8 @@ node_connections
 node_dns_check
 node_doctor
 node_get
+node_ip_region
+node_ip_reputation
 node_journal
 node_latency_map
 node_metrics
@@ -238,6 +244,7 @@ group_update_apply
 group_update_plan
 groups_list
 health_summary
+integrations_status
 klick_reports
 log_level_apply
 log_level_plan
@@ -256,6 +263,8 @@ node_fix_plan
 node_get
 node_install_apply
 node_install_plan
+node_ip_region
+node_ip_reputation
 node_ipv6_apply
 node_ipv6_check
 node_ipv6_plan

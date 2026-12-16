@@ -91,6 +91,13 @@ func (s *Service) TurnstileEnabled(ctx context.Context) bool {
 	return err == nil && ts.Enabled
 }
 
+// TurnstileState is what the status of the integrations reads of the captcha: whether it is on, and whether a site key and a secret
+// are stored. Settings only; nothing of either key is returned.
+func (s *Service) TurnstileState(ctx context.Context) (on, keysSet bool, err error) {
+	ts, err := loadTurnstile(ctx, s.st)
+	return ts.Enabled, ts.SiteKey != "" && ts.SecretSet, err
+}
+
 // DisableTurnstile switches the captcha off in the database (the CLI kill switch). It keeps the keys. It works
 // with the panel stopped or running: the panel reads the setting on every request.
 func DisableTurnstile(ctx context.Context, st *store.Store, now time.Time) error {

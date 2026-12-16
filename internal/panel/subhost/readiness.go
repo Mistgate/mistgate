@@ -132,6 +132,7 @@ func (s *Service) checkReady(ctx context.Context) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := s.current()
+	defer s.recordHealth(ctx, st) // before mu is released: it reads what this pass just saw
 	if st.State == stateOff {
 		s.downSince, s.downTold = time.Time{}, false
 		return
@@ -183,6 +184,37 @@ func (s *Service) checkReady(ctx context.Context) {
 	s.applyRouting(ctx, stored)
 	s.cfg.Log.Info("subscription host ready: subscriptions and agents move to the subdomain", "domain", stored.Domain, "node", stored.Node)
 	s.event(ctx, 1, "sub_host_ready", stored.Node, map[string]string{"domain": stored.Domain})
+}
+
+// Health is what the status of the integrations and its alerts read of the host: nothing is looked up for it, it is what the last
+// readiness pass saw.
+type Health struct {
+	State           string    // "off", "on", "moving" or "leaving"
+	Ready           bool      // the panel moved to the subdomain: the host carries the subscriptions
+	BridgeDownSince time.Time // when the panel lost its connection to the host's node; zero while it is up
+	CAALost         bool      // the CAA record that names this panel's ACME account is gone and the owner did not waive it
+	CertMissing     bool      // the host is ready, but the panel holds no valid certificate for the subdomain
+}
+
+// Health is the last Health the readiness pass (every 10 seconds while a host is set) recorded; the zero value before the first.
+func (s *Service) Health() Health {
+	s.hmu.Lock()
+	defer s.hmu.Unlock()
+	return s.health
+}
+
+// recordHealth is called under mu at the end of a readiness pass.
+func (s *Service) recordHealth(ctx context.Context, st state) {
+	h := Health{State: st.State}
+	if st.State != stateOff {
+		h.Ready = st.ReadyAt != ""
+		h.BridgeDownSince = s.downSince
+		h.CAALost = h.Ready && s.caaWarned
+		h.CertMissing = h.Ready && s.cfg.Certificate == nil && !s.panelCert(ctx, st.Domain)
+	}
+	s.hmu.Lock()
+	s.health = h
+	s.hmu.Unlock()
 }
 
 // resetCAAWarning is called when applying routing under mu. The current host keeps its warning state while a

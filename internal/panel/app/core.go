@@ -30,6 +30,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
 	settings "github.com/mistgate/mistgate/internal/panel/instance"
+	"github.com/mistgate/mistgate/internal/panel/integrations"
 	"github.com/mistgate/mistgate/internal/panel/pagepass"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/builtin"
@@ -241,9 +242,13 @@ type core struct {
 	asst               assistantRPC
 	mcpServers         mcpServerSet // the MCP servers of the profiles, shared by the endpoint and the assistant (VPS only)
 	assistantRetention assistantRetention
-	sched              scheduledTasks // the scheduled tasks (VPS only; nil on the edge)
+	sched              scheduledTasks                // the scheduled tasks (VPS only; nil on the edge)
+	ncHandler          func() (string, http.Handler) // the node checks' RPC handler (VPS only; nil on the edge)
+	ncRun              func(ctx context.Context)     // the node checks' scheduler (VPS only; nil on the edge)
 	desired            func(ctx context.Context, nodeID string) ([]statehash.Inbound, error)
-	proposals          *proposalWork // the executor of the panel's proposals; set by Build and BuildJobs only
+	proposals          *proposalWork                   // the executor of the panel's proposals; set by Build and BuildJobs only
+	integ              *integrations.Service           // the status of the integrations and its alerts (addIntegrationsWiring)
+	panelStatus        func() update.PanelUpdateStatus // the last check for a new panel release
 }
 
 // wireCore builds the telegram alerts, the fleet, access, Globalping and the health module, the node-agent updates and WARP,
@@ -428,6 +433,7 @@ func wireCore(c Config) (*core, error) {
 		ServiceUnit: c.UpdateService, Enabled: update.PanelUpdateHostSupported(),
 		UseRootHelperService: update.PanelUpdateUsesRootHelperService(), Log: log,
 	})
+	k.panelStatus = panelUpdater.Status
 	if !onEdge {
 		stars := update.NewRepoStars(authSvc.SourceURL(), log)
 		if stars != nil {

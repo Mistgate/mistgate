@@ -232,6 +232,7 @@ type jobServices struct {
 	tasks       scheduledTasks
 	provision   *nodeprovision.Service
 	proposals   *proposalWork
+	nodeChecks  func(ctx context.Context) // the node checks' scheduler (nil on the edge)
 	store       *store.Store
 	log         *slog.Logger
 }

@@ -36,7 +36,7 @@ message GetIpRegionResponse {
   string node_name = 2;
   string declared_country = 3;
   repeated IpRegionResult results = 4; // v4 first, then v6
-  uint32 v4_v6_split = 5;
+  uint32 v4_v6_split = 5; // 0 = both families name the same country; otherwise how many sources (geo_db and services) that answered on both families name another country on IPv6 than on IPv4 (at least 1)
   repeated CountryChange changes = 6; // last 30 days, newest first
 }
 message IpRegionResult {
@@ -57,6 +57,8 @@ message VoteGroup {
   map<string, uint32> dissent = 5;
   string match_declared = 6; // match | mismatch | unknown; geo_db only
   repeated RegionSource sources = 7;
+  uint32 mismatch_streak = 8; // geo_db only: how many runs in a row the consensus differed from the declared country (0 when it matches or there is none)
+  bool alert_open = 9;        // geo_db only: the ip_country_mismatch alert is open (two runs in a row; it closes after two runs that match)
 }
 message RegionSource { string id = 1; string kind = 2; string country = 3; string reason = 4; uint32 latency_ms = 5; } // kind: online | offline
 message RegionFlag { string id = 1; string value = 2; string good = 3; string reason = 4; } // value: yes | no | originals_only | empty; good: good | bad | empty

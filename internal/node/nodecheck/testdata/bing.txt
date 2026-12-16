@@ -1,0 +1,6 @@
+HTTP 200
+Content-Type: text/html; charset=utf-8
+
+...=">//<![CDATA[
+"use strict";
+window._G={Region:"TR",Lang:"en-US",ST:(typeof si_ST!=='undefined'?si_ST:new Date),Mkt:"en-US",RevIpCC...

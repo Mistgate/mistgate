@@ -1,0 +1,4 @@
+HTTP 200
+Content-Type: application/json
+
+{"name":"x","code":"TR","locale":"tr"}

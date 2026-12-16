@@ -15,7 +15,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/countryreach"
 )
 
-func TestFleetChecksNeverRunWhenTheChecksAreNotBuilt(t *testing.T) {
+func TestFleetChecksNeverRunWhenTheSiteCheckIsNotBuilt(t *testing.T) {
 	e := newEnv(t)
 	de := e.node("de1", "DE", true)
 	e.node("off1", "NL", false)
@@ -32,10 +32,11 @@ func TestFleetChecksNeverRunWhenTheChecksAreNotBuilt(t *testing.T) {
 		t.Fatalf("rows = %v", r.Msg.Rows)
 	}
 	row := r.Msg.Rows[0]
-	if row.NodeName != "de1" || row.DeclaredCountry != "DE" || len(row.States) != 4 {
+	if row.NodeName != "de1" || row.DeclaredCountry != "DE" || len(row.States) != 5 {
 		t.Fatalf("row = %v", row)
 	}
-	want := []string{"ip_region/never_run", "site_reach/never_run", "tspu_reach/done", "ping_map/partial"}
+	// the IP region check is built: its two families are read (the agent of this node lists no capability, so "unsupported")
+	want := []string{"ip_region/unsupported", "ip_region/unsupported", "site_reach/never_run", "tspu_reach/done", "ping_map/partial"}
 	for i, s := range row.States {
 		if got := s.Check + "/" + s.State; got != want[i] {
 			t.Errorf("state %d = %s, want %s", i, got, want[i])
@@ -45,7 +46,7 @@ func TestFleetChecksNeverRunWhenTheChecksAreNotBuilt(t *testing.T) {
 	if row.TspuOpen != 1 || row.TspuAnswered != 2 || row.TspuVerdict != "partial" || row.DpiCuts != 0 {
 		t.Errorf("tspu = %v", row)
 	}
-	if r.Msg.Rows[1].States[2].State != "node_offline" {
+	if r.Msg.Rows[1].States[3].State != "node_offline" {
 		t.Errorf("an offline node: %v", r.Msg.Rows[1].States)
 	}
 }

@@ -1,0 +1,392 @@
+//go:build !js
+
+package nodecheck
+
+import (
+	"context"
+	"hash/fnv"
+	"slices"
+	"strings"
+	"time"
+
+	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/panel/store"
+)
+
+// The runner is the part every check shares (backend-checks-plan, PR1): it decides which node is due, holds a node to one run and the
+// fleet to two, sends the command, and stores what the check's judge makes of the answer. A check is a kindSpec in kinds: the IP
+// region check is registered in ipregion.go, the site check of PR2 is one more entry.
+
+// job is one run of one family of one node.
+type job struct {
+	node    store.NodeRow
+	family  int
+	trigger string // schedule | button | ip_changed
+	started time.Time
+	prev    *store.NodeCheckRow // the row of this node, kind and family before this run, if any
+}
+
+// judged is what a judge makes of an answer: the row to store and the changes to record.
+type judged struct {
+	row     store.NodeCheckRow
+	changes []store.NodeCheckChange
+}
+
+// kindSpec is one check.
+type kindSpec struct {
+	cap      string        // the agent capability that runs it
+	every    time.Duration // the schedule: once in this long, at the node's own time of day
+	cooldown time.Duration // the pause the button leaves
+	wait     time.Duration // how long to wait for the agent
+	stale    time.Duration // a result older than this is stale
+	// request is the command for a run.
+	request func(s *Service, j job) *agentv1.NodeCheck
+	// judge makes the row of an answer that ran; an error is a result that is not the check's: the run fails.
+	judge func(s *Service, j job, res *agentv1.CommandResult) (judged, error)
+	// failed is the row of a run that failed (code: no_network | control_failed | failed): the earlier data stay under it.
+	failed func(s *Service, j job, code string) (store.NodeCheckRow, error)
+	// noIPv6 is the row of a v6 run on a node that has no IPv6.
+	noIPv6 func(s *Service, j job) (store.NodeCheckRow, error)
+}
+
+// kinds are the checks, by the name stored in node_check.kind.
+var kinds = map[string]*kindSpec{}
+
+// activeRun is the run that holds a node (one at a time on a node, whatever the check).
+type activeRun struct {
+	kind    string
+	running bool // false = waiting for a place among the fleet's runs
+	family  int
+	total   uint32
+	started time.Time
+}
+
+const (
+	noAnswerRetry = time.Hour        // a run that got no answer is tried again after this
+	busyRetry     = 10 * time.Minute // the agent was busy
+	tickEvery     = time.Minute
+	dayInSeconds  = 24 * 60 * 60
+)
+
+// Run is the scheduler: every minute it looks at the nodes and starts the checks that are due. It returns when ctx ends, after the
+// runs it started have ended (they live in ctx).
+func (s *Service) Run(ctx context.Context) {
+	s.mu.Lock()
+	s.life = ctx
+	s.mu.Unlock()
+	t := time.NewTicker(tickEvery)
+	defer t.Stop()
+	for {
+		s.tick(ctx)
+		select {
+		case <-ctx.Done():
+			s.wg.Wait()
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Service) tick(ctx context.Context) {
+	s.prune(ctx)
+	if s.ip.DataDir != "" { // the data of the panel: a download is slow and must not hold the tick
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			s.geo.refresh(ctx)
+		}()
+	}
+	if s.link == nil {
+		return
+	}
+	nodes, err := s.st.Nodes(ctx, false)
+	if err != nil {
+		s.warn(ctx, "read nodes", "node_check_read_failed", err)
+		return
+	}
+	live, err := s.st.NodeLive(ctx, s.now(), "", false)
+	if err != nil {
+		s.warn(ctx, "read live nodes", "node_check_read_failed", err)
+		return
+	}
+	liveBy := map[string]store.NodeLiveRow{}
+	for _, l := range live {
+		liveBy[l.NodeID] = l
+	}
+	now := s.now()
+	for _, kind := range slices.Sorted(mapsKeys(kinds)) {
+		spec := kinds[kind]
+		rows, err := s.st.AllNodeChecks(ctx, kind)
+		if err != nil {
+			s.warn(ctx, "read node checks", "node_check_read_failed", err)
+			continue
+		}
+		byNode := map[string][]store.NodeCheckRow{}
+		for _, r := range rows {
+			byNode[r.NodeID] = append(byNode[r.NodeID], r)
+		}
+		for _, n := range nodes {
+			if n.State != "active" || !capable(liveBy[n.ID], spec) || s.heldOrWaiting(n.ID, kind, now) {
+				continue
+			}
+			if trigger, due := dueFor(n, byNode[n.ID], now, spec.every); due {
+				s.start(n, kind, trigger, now)
+			}
+		}
+	}
+}
+
+func mapsKeys[M ~map[K]V, K comparable, V any](m M) func(func(K) bool) {
+	return func(yield func(K) bool) {
+		for k := range m {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+
+// capable says the node's agent is connected and lists the check's capability.
+func capable(l store.NodeLiveRow, spec *kindSpec) bool {
+	return l.Connected && slices.Contains(l.AgentCaps, spec.cap)
+}
+
+// slotStart is the start of the node's current day of checks: the day is 24 hours long and starts at a time of day of the node's own
+// (the hash of its id), so the fleet's checks are spread over the day.
+func slotStart(nodeID string, now time.Time) int64 {
+	h := fnv.New32a()
+	h.Write([]byte(nodeID))
+	off := int64(h.Sum32() % dayInSeconds)
+	return (now.Unix()-off)/dayInSeconds*dayInSeconds + off
+}
+
+// dueFor says whether a node's check is due and why: it has no result, a result is from before the node's slot of today, or the
+// address of the node changed since (the tag of the address is not the one the result was made for). The decision comes from the
+// stored rows, so a restart does not start a check that is not due.
+func dueFor(n store.NodeRow, rows []store.NodeCheckRow, now time.Time, every time.Duration) (trigger string, due bool) {
+	tag := addrTag(n.Address)
+	slot := slotStart(n.ID, now)
+	if every != 24*time.Hour {
+		slot = now.Add(-every).Unix()
+	}
+	have := map[int64]store.NodeCheckRow{}
+	for _, r := range rows {
+		have[r.Family] = r
+	}
+	due = false
+	for _, fam := range []int64{4, 6} {
+		r, ok := have[fam]
+		switch {
+		case !ok:
+			due = true
+		case r.AddrTag != tag:
+			return "ip_changed", true
+		case r.AtUnix < slot:
+			due = true
+		}
+	}
+	return "schedule", due
+}
+
+func key(nodeID, kind string) string { return nodeID + "|" + kind }
+
+// heldOrWaiting is true while the node is in a run or has a retry time ahead.
+func (s *Service) heldOrWaiting(nodeID, kind string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, held := s.active[nodeID]; held {
+		return true
+	}
+	return now.Before(s.retryAt[key(nodeID, kind)])
+}
+
+// claim holds the node for a run; false when it is held already.
+func (s *Service) claim(nodeID, kind string, started time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.claimLocked(nodeID, kind, started)
+}
+
+func (s *Service) claimLocked(nodeID, kind string, started time.Time) bool {
+	if _, held := s.active[nodeID]; held {
+		return false
+	}
+	s.active[nodeID] = &activeRun{kind: kind, started: started}
+	s.startedAt[key(nodeID, kind)] = started
+	return true
+}
+
+func (s *Service) release(nodeID string) {
+	s.mu.Lock()
+	delete(s.active, nodeID)
+	s.mu.Unlock()
+}
+
+// start claims the node and runs the check in the background, in the service's lifetime.
+func (s *Service) start(n store.NodeRow, kind, trigger string, now time.Time) bool {
+	if !s.claim(n.ID, kind, now) {
+		return false
+	}
+	s.launch(n, kind, trigger)
+	return true
+}
+
+// launch runs a claimed node's check.
+func (s *Service) launch(n store.NodeRow, kind, trigger string) {
+	s.mu.Lock()
+	ctx := s.life
+	s.mu.Unlock()
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		defer s.release(n.ID)
+		select { // a place among the runs of the fleet
+		case s.sem <- struct{}{}:
+			defer func() { <-s.sem }()
+		case <-ctx.Done():
+			return
+		}
+		s.mu.Lock()
+		if a := s.active[n.ID]; a != nil {
+			a.running = true
+		}
+		s.mu.Unlock()
+		s.runNode(ctx, kinds[kind], kind, n, trigger)
+	}()
+}
+
+// runNode runs the families of a node one after the other. A run that is not answered ends it: the other family would not be either.
+func (s *Service) runNode(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, trigger string) {
+	for _, family := range []int{4, 6} {
+		if ctx.Err() != nil {
+			return
+		}
+		if !s.runFamily(ctx, spec, kind, n, family, trigger) {
+			return
+		}
+	}
+}
+
+// runFamily is one command and what comes of it; it says whether the node answered at all.
+func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, family int, trigger string) bool {
+	rows, err := s.st.NodeChecks(ctx, n.ID)
+	if err != nil {
+		s.warn(ctx, "read node checks", "node_check_read_failed", err)
+		return false
+	}
+	var prev *store.NodeCheckRow
+	for i := range rows {
+		if rows[i].Kind == kind && rows[i].Family == int64(family) {
+			prev = &rows[i]
+		}
+	}
+	j := job{node: n, family: family, trigger: trigger, started: s.now(), prev: prev}
+	req := spec.request(s, j)
+	s.mu.Lock()
+	if a := s.active[n.ID]; a != nil {
+		a.family, a.total = family, uint32(len(req.Sources)+len(req.Sites))
+	}
+	s.mu.Unlock()
+
+	res, err := s.link.NodeCheck(ctx, n.ID, req, spec.wait)
+	if err != nil || res == nil {
+		if ctx.Err() == nil {
+			s.log.Info("node check got no answer", "check", kind, "node", n.ID, "family", family)
+			s.later(n.ID, kind, noAnswerRetry)
+		}
+		return false
+	}
+	code := strings.TrimSpace(strings.SplitN(res.Error, ":", 2)[0])
+	var row store.NodeCheckRow
+	var changes []store.NodeCheckChange
+	switch {
+	case res.Ok:
+		jd, jerr := spec.judge(s, j, res)
+		if jerr != nil {
+			s.log.Warn("node check answer refused", "code", "node_check_answer_refused", "check", kind, "node", n.ID, "family", family)
+			row, err = spec.failed(s, j, "failed")
+		} else {
+			row, changes = jd.row, jd.changes
+		}
+	case code == "no_ipv6" && family == 6:
+		row, err = spec.noIPv6(s, j)
+	case code == "no_network" || code == "control_failed":
+		row, err = spec.failed(s, j, code)
+	case code == "busy":
+		s.later(n.ID, kind, busyRetry)
+		return false
+	default: // bad_params, failed, a word this panel does not know
+		row, err = spec.failed(s, j, "failed")
+	}
+	if err != nil {
+		s.warn(ctx, "build node check row", "node_check_row_failed", err)
+		return false
+	}
+	if err := s.st.PutNodeCheck(ctx, row); err != nil {
+		s.warn(ctx, "store node check", "node_check_store_failed", err)
+		return false
+	}
+	for _, c := range changes {
+		if err := s.st.AddNodeCheckChange(ctx, c); err != nil {
+			s.warn(ctx, "store node check change", "node_check_store_failed", err)
+		}
+	}
+	return true
+}
+
+// later puts the node's next run of a check off.
+func (s *Service) later(nodeID, kind string, d time.Duration) {
+	s.mu.Lock()
+	s.retryAt[key(nodeID, kind)] = s.now().Add(d)
+	s.mu.Unlock()
+}
+
+// warn logs a failure of the panel's own: a word and the error, never an address.
+func (s *Service) warn(ctx context.Context, msg, code string, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	s.log.Warn("node checks: "+msg, "code", code, "err", err)
+}
+
+// prune drops the consensus changes older than 30 days, once a day.
+func (s *Service) prune(ctx context.Context) {
+	now := s.now()
+	s.mu.Lock()
+	due := now.Sub(s.pruneAt) >= 24*time.Hour
+	if due {
+		s.pruneAt = now
+	}
+	s.mu.Unlock()
+	if !due {
+		return
+	}
+	if err := s.st.PruneNodeCheckChanges(ctx, now.Add(-changesWindow).Unix()); err != nil {
+		s.warn(ctx, "prune node check changes", "node_check_store_failed", err)
+	}
+}
+
+// pause is how long the button is paused for a node and check: the cooldown counted from the start of the last run that reached the
+// agent, whether it is kept in the database (a result's start, so a restart keeps it) or in memory (a run that has not finished).
+func (s *Service) pause(spec *kindSpec, nodeID, kind string, rows []store.NodeCheckRow, now time.Time) time.Duration {
+	var last time.Time
+	for _, r := range rows {
+		if r.Kind == kind {
+			if t := time.Unix(r.StartedUnix, 0); t.After(last) {
+				last = t
+			}
+		}
+	}
+	s.mu.Lock()
+	if t := s.startedAt[key(nodeID, kind)]; t.After(last) {
+		last = t
+	}
+	s.mu.Unlock()
+	if last.IsZero() {
+		return 0
+	}
+	return max(0, spec.cooldown-now.Sub(last))
+}
+
+// Wait returns when the runs in flight have ended (for tests).
+func (s *Service) Wait() { s.wg.Wait() }

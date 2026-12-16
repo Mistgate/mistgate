@@ -1,0 +1,13 @@
+HTTP 200
+Content-Type: text/html; charset=utf-8
+
+
+  <!DOCTYPE html>
+  <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <link href="https://www.redditstatic.com/shreddit/assets/favicon/64x64.png" rel="icon shortcut" sizes="64x64" />
+      <title>Reddit</title>
+      <script nonce="9e10d78c-4b5e-4a75-b319-79306f0776c5">
+        document.addEventListener("DOMContentLoaded",async function(){var e=document.forms[0],n=(e.onsubmit=function(t){return new URLSearchParams(documen...
