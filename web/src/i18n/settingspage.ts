@@ -3,6 +3,7 @@
 // board words differently or adds. English is the source of truth: the other languages are type-checked against it. The admin
 // speaks «ты». Part B (Security, Sessions, Audit, Backups) adds its keys at the end of each language, under "// Part B".
 export const en = {
+  "sx.if.ny.hint": "A garland along the top edge and a slow snow, from 15 December to 14 January",
   // the frame
   "sx.sum": "Appearance, sign-in, backups and the panel itself",
   "sx.load": "Loading",
@@ -156,6 +157,7 @@ export const en = {
 };
 
 export const ru: typeof en = {
+  "sx.if.ny.hint": "Гирлянда по верхнему краю и медленный снег, с 15 декабря по 14 января",
   // the frame
   "sx.sum": "Внешний вид, вход, бэкапы и сама панель",
   "sx.load": "Загрузка",
@@ -309,6 +311,7 @@ export const ru: typeof en = {
 };
 
 export const zh: typeof en = {
+  "sx.if.ny.hint": "顶部边缘的彩灯和缓缓飘落的雪花，12 月 15 日至 1 月 14 日",
   // the frame
   "sx.sum": "外观、登录、备份和面板本身",
   "sx.load": "加载中",
@@ -462,6 +465,7 @@ export const zh: typeof en = {
 };
 
 export const fa: typeof en = {
+  "sx.if.ny.hint": "ریسهٔ چراغ در لبهٔ بالا و برفی آرام، از ۱۵ دسامبر تا ۱۴ ژانویه",
   // the frame
   "sx.sum": "ظاهر، ورود، پشتیبان‌ها و خود پنل",
   "sx.load": "در حال بارگیری",
@@ -615,6 +619,7 @@ export const fa: typeof en = {
 };
 
 export const tr: typeof en = {
+  "sx.if.ny.hint": "Üst kenarda bir ışık dizisi ve yavaş yağan kar, 15 Aralık ile 14 Ocak arasında",
   // the frame
   "sx.sum": "Görünüm, giriş, yedekler ve panelin kendisi",
   "sx.load": "Yükleniyor",

@@ -4,6 +4,7 @@ import { AddNodeProvider } from "@/components/add-node";
 import { StepUpProvider } from "@/components/step-up";
 import { ChatDock } from "@/components/assistant/chat";
 import { type SectionId } from "@/components/nav";
+import { NewYear } from "@/components/seasonal/new-year";
 import { StaleToast } from "@/components/stale-toast";
 import { useT } from "@/i18n";
 import { setEffectsAllowed } from "@/lib/effects";
@@ -137,7 +138,9 @@ export function ShellLayout({
       {/* keyed by the section so every screen fades and rises in; sub-pages of one section do not */}
       {/* one width rule for every screen: a centred column of at most 1240px, side padding that grows with the window (16, 20, 32).
           A screen that needs more (a wide table) puts an element with the class "app-wide" inside and the column lifts its cap. */}
-      <main id="main" tabIndex={-1} className="shell-in px-4 pt-5 pb-[104px] outline-none md:px-5 md:pt-7 md:pb-10 rail:px-8">
+      {/* the New Year garland and snow (in the season): the snow lies under the page, so <main> is positioned to paint over it */}
+      <NewYear />
+      <main id="main" tabIndex={-1} className="shell-in relative px-4 pt-5 pb-[104px] outline-none md:px-5 md:pt-7 md:pb-10 rail:px-8">
         <div key={contentKey} className="screen-enter mx-auto max-w-[1240px] has-[.app-wide]:max-w-none">
           {children}
         </div>
