@@ -1,0 +1,104 @@
+/*
+ * What opens on a server, after the boards (mg-chk.css; V2DeskChk, V2DeskChkGpt, V2PhoneChk): the picker over the table, the column "what opens"
+ * and the button that unfolds a row, the unfolded part. Read after sub.css and sub-b.css, so the selectors are one step stronger than theirs.
+ * Sides are start / end (the page reads right to left in Persian); the phone is below 720 px, like the rest of the page.
+ */
+
+/* the picker: "what is the server for" */
+.u-need { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; padding: 12px 24px 16px; border-top: 1px solid var(--hair); }
+.u-nl { font-size: 13px; line-height: 20px; color: var(--sec); }
+.u-nc { display: flex; flex-wrap: wrap; gap: 8px; }
+.u-nc button { height: 32px; padding: 0 12px; border: 1px solid var(--hair); border-radius: 16px; background: none; font: 400 13px/20px var(--sans); color: var(--sec); cursor: pointer; transition: background-color 0.15s var(--e), color 0.15s var(--e), border-color 0.15s var(--e); }
+.u-nc button:hover { color: var(--text); }
+.u-nc button[aria-pressed="true"] { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
+.u-nt { margin-inline-start: auto; font-size: 12px; line-height: 16px; color: var(--muted); }
+
+/* the table with the checks: the column "what opens" after the name, the button that unfolds a row at the end */
+.u-tbl .u-tr.u-ck { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.1fr) 104px minmax(120px, 0.8fr) minmax(0, 0.8fr) 168px; gap: 16px; padding-inline: 24px 16px; height: auto; min-height: 64px; padding-block: 8px; }
+.u-tbl.k3 .u-tr.u-ck { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.1fr) 104px minmax(120px, 0.8fr) 136px; }
+.u-tbl .u-tr.u-ck.u-th { height: 40px; min-height: 0; padding-block: 0; }
+.u-tr.u-ck > div:not(.u-load) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.u-tr.u-ck .c-act { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.u-sw { transition: opacity 0.2s var(--e); }
+.u-sw.dim { opacity: 0.4; }
+.u-sw.dim:hover, .u-sw.dim:focus-within { opacity: 1; }
+.u-sw.open > .u-tr, .u-sw.open > .u-sr { background: color-mix(in srgb, var(--text) 3%, transparent); }
+button.u-name { padding: 0; border: 0; background: none; font: inherit; font-size: 15px; line-height: 20px; font-weight: 500; color: inherit; text-align: start; cursor: pointer; }
+.u-ckt { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; line-height: 20px; color: var(--sec); }
+.u-ckt i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.u-ckt > span { min-width: 0; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.u-ckt.warn i { background: var(--tone-sand); }
+.u-ckt.warn { color: var(--warning-text); }
+.u-ckt.ru i { background: var(--tone-sky); }
+.u-ckt.unk { color: var(--muted); }
+.u-ckt.unk i { background: none; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.u-tr .u-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px 0 12px; padding-inline: 12px 10px; border: 1px solid var(--hair); border-radius: 8px; background: var(--step); font: 500 13px/20px var(--sans); color: var(--text); }
+.u-tr .u-more .i { flex: none; color: var(--sec); transition: transform 0.2s var(--e); }
+.u-tr .u-more:hover, .u-tr:hover .u-more { background: color-mix(in srgb, var(--text) 8%, var(--step)); }
+.u-tr .u-more[aria-expanded="true"] { background: none; }
+.u-tr .u-more[aria-expanded="true"] .i { transform: rotate(180deg); }
+
+/* the unfolded part: what the sites see, from Russia, the speed, and a tile for each service */
+.u-sx { display: flex; flex-direction: column; gap: 16px; padding: 16px 24px 20px; background: color-mix(in srgb, var(--text) 3%, transparent); animation: u-sxin 0.25s var(--e) both; }
+@keyframes u-sxin { from { opacity: 0; transform: translateY(-4px); } }
+.u-sxf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--hair); border-radius: 12px; }
+.u-sxf > div { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; min-width: 0; }
+.u-sxf > div + div { border-inline-start: 1px solid var(--hair); }
+.u-sxf > div > span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.u-sxf b { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; font-weight: 500; }
+.u-sxf b.warn { color: var(--warning-text); }
+.u-sxf b.u-dim { font-size: 15px; font-weight: 400; }
+.u-sxf b .mono { font: 500 15px/24px var(--mono); font-variant-numeric: tabular-nums; }
+.u-sxf em { font-style: normal; font-size: 12px; line-height: 16px; color: var(--sec); }
+.u-sxs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.u-sv { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; column-gap: 8px; padding: 8px 12px; border: 1px solid var(--hair); border-radius: 10px; }
+.u-sv > span:not(.ck-g) { font-size: 13px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.u-sv small { grid-column: 2; font-size: 12px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
+.u-sv.n > span:not(.ck-g), .u-sv.u > span:not(.ck-g) { color: var(--sec); font-weight: 400; }
+.ck-g { grid-row: span 2; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--tone-mint-bg); color: var(--tone-mint); }
+.ck-g svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ck-g.n, .ck-g.u { background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--muted); }
+.ck-g.p { background: var(--tone-sand-bg); color: var(--tone-sand); }
+.ck-g.u svg { stroke-width: 3; }
+.u-sxn { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.u-sx > .u-btn { align-self: flex-start; }
+
+/* a computer's layout in a narrow window (720 to 960 px): the load and the DNS give way */
+@media (min-width: 720px) and (max-width: 959.98px) {
+  .u-tbl .u-tr.u-ck, .u-tbl.k3 .u-tr.u-ck { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(88px, 0.6fr) 152px; gap: 16px; }
+  .u-tr.u-ck .c-load, .u-tr.u-ck .c-dns { display: none; }
+  .u-sxs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* the phone: the row is the button that unfolds, the chip row wraps, the unfolded part is a list */
+@media (max-width: 719.98px) {
+  .u-need { padding: 12px 16px 16px; }
+  .u-nt { margin-inline-start: 0; }
+  .u-nc button { height: 40px; padding: 0 14px; }
+  .u-sw .u-sr { height: auto; min-height: 64px; padding-block: 10px; cursor: pointer; }
+  .u-sw .u-sr .u-meter { display: none; }
+  .u-sw.open .u-sr .chv { transform: rotate(180deg); }
+  .u-sr .chv { transition: transform 0.2s var(--e); }
+  .u-sr .u-ckl { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 2px; white-space: normal; }
+  .u-sr .u-mp { font: 400 12px/20px var(--sans); color: var(--accent-text); }
+  .u-sw.open .u-sr .u-mp { color: var(--muted); }
+  .u-sx { padding: 12px 16px 16px; }
+  .u-sxf { grid-template-columns: 1fr; }
+  .u-sxf > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 10px 12px; }
+  .u-sxf > div + div { border-inline-start: 0; border-top: 1px solid var(--hair); }
+  .u-sxf > div > span { grid-column: 1; }
+  .u-sxf b { grid-column: 2; grid-row: 1 / 3; justify-self: end; font-size: 14px; text-align: end; }
+  .u-sxf em { grid-column: 1; }
+  .u-sxs { grid-template-columns: 1fr; gap: 0; border: 1px solid var(--hair); border-radius: 12px; padding: 0 12px; }
+  .u-sv { grid-template-columns: 20px minmax(0, 1fr) auto; border: 0; border-radius: 0; padding: 8px 0; }
+  .u-sv + .u-sv { border-top: 1px solid var(--hair); }
+  .u-sv .ck-g { grid-row: auto; }
+  .u-sv small { grid-column: 3; text-align: end; }
+  .u-sx > .u-btn { align-self: stretch; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .u-sx { animation: none; }
+  .u-sw, .u-nc button { transition: none; }
+  .u-tr .u-more .i, .u-sr .chv { transition: none; }
+}

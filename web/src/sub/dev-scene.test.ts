@@ -44,6 +44,14 @@ export const scenes: Scene[] = [
   S("long announcement, a long name", "case=long", 1280, { has: [".u-ann .u-ic"] }),
   S("long announcement, a phone", "case=long", 390, { has: [".u-ann"] }),
   S("no support link", "case=nosupport", 1280, { lacks: [".u-ask", "header a"] }),
+  // the owner's feed and the checks of the servers (feed.ts, checks.ts)
+  S("feed: announcements, news, questions", "case=feed", 1280, { has: [".u-ann", ".u-row2 .u-nw.pin", ".u-faq .u-q"], lacks: [".u-ck", ".u-need"] }),
+  S("checks: the table, the picker", "case=checks", 1280, { has: [".u-ck", ".u-need", ".u-sw .u-ckt"], lacks: [".u-sx"] }),
+  S("checks: a row unfolded", "case=checks&open=nod_fra", 1280, { has: [".u-sw.open .u-sx", ".u-sx .u-sv"] }),
+  S("checks: a row unfolded, a phone", "case=checks&open=nod_ams", 390, { has: [".u-sw.open .u-sx", ".u-sr.only-m"] }),
+  S("checks: a picker choice", "case=checks&need=youtube", 1280, { has: [".u-sw.dim", ".u-nc [aria-pressed=true]"] }),
+  S("checks: no feed", "case=checks-only", 1280, { has: [".u-ck"], lacks: [".u-row2", ".u-faq"] }),
+  S("nothing to show: the owner's one text stays", "case=feed-empty", 1280, { has: [".u-ann"], lacks: [".u-row2", ".u-faq"] }),
   S("no QR code", "case=noqr", 1280, { has: [".u-hero-c"], lacks: [".u-qr"] }),
   // ---- the ways: the keys alone, the apps alone, both ----
   S("keys only", "case=keys-only", 1280, { has: [".u-tabs"] }),
@@ -175,6 +183,10 @@ async function open(q: string) {
     theme: "auto",
     devicesOpen: false,
     annClosed: false,
+    need: "any",
+    open: "",
+    faq: "",
+    faqQ: "",
     returning: !q.includes("case=first"),
     amz: newAmzState(here || "other", mainProfile(d.amnezia?.profiles ?? []), here),
     dns: newDnsState(),
@@ -187,7 +199,7 @@ async function open(q: string) {
   return { d, st, a, c, params };
 }
 
-const known = ["case", "lang", "as", "theme", "tab", "more", "proxy", "sheet", "profile", "list", "key", "country", "renew", "menu", "rename", "ask", "stale", "dns", "dnsall", "dnsdone", "dnsskip", "lockerr", "fail"];
+const known = ["case", "lang", "as", "theme", "tab", "more", "proxy", "sheet", "profile", "list", "key", "country", "renew", "menu", "rename", "ask", "stale", "dns", "dnsall", "dnsdone", "dnsskip", "lockerr", "fail", "need", "open", "faq", "faqq"];
 
 describe("the scenes of the page", () => {
   it("each one names a case that exists and parameters the page reads", () => {

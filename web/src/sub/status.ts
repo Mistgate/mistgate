@@ -1,5 +1,6 @@
 import { qrLogoSrc } from "./brand";
 import { h, type Kid } from "./dom";
+import { announcementBanner } from "./feed";
 import { tilt } from "./fx";
 import { icon } from "./icons";
 import { fetchedUnix, fmtAgo, fmtDate, hasLinkApp, hero, safeUrl } from "./logic";
@@ -50,6 +51,8 @@ const fig = (key: string, text: string, cls = "v") => h("span", { class: cls, "d
 /** The announcement of the owner (the board's .u-ann: a tile, the text, the cross). The first line is the title, the rest the line under it. */
 export function announcement(c: Ctx): HTMLElement | null {
   const { d, s, a, t } = c;
+  // the owner's announcements (feed.ts) take the place of the one text; a panel that has none keeps the one text
+  if (d.announcements.length > 0) return d.user.status === "active" ? announcementBanner(c) : null;
   // the board shows it above a subscription that works only (.u-ann is not drawn in the states without tabs)
   if (d.user.status !== "active" || !d.options.show_announcement || !d.announcement || s.annClosed) return null;
   const [first = "", ...rest] = d.announcement.split("\n");

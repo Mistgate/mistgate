@@ -2,13 +2,17 @@ import { dict, isLang, localeOf, ltr, type Dict } from "./i18n";
 import type { AddPane } from "./state";
 import type {
   AmneziaData,
+  Announcement,
   AppEntry,
   AwgConfig,
   AwgDevice,
   AwgProfile,
+  CheckService,
   Device,
   DnsInfo,
   DnsPreset,
+  FaqGroup,
+  FaqItem,
   Kind,
   Lang,
   LinkDns,
@@ -17,10 +21,14 @@ import type {
   MgData,
   MinClient,
   Platform,
+  Release,
+  ReleaseChange,
+  ServerChecks,
   ServerConn,
   ServerDns,
   ServerEntry,
   ServerLoad,
+  ServerPick,
   Status,
   Theme,
   Qr,
@@ -136,6 +144,33 @@ export function serverDns(raw: unknown): ServerDns | null {
   return { choice: str(x.choice), effective: str(x.effective), options: strs(x.options), default: str(x.default), keys_to_refresh: strs(x.keys_to_refresh) };
 }
 
+const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => all.find((x) => x === v) ?? d;
+
+/**
+ * What the checks say of a server (subs/page_checks.go). Only the fields the page draws are read, so nothing else the server may
+ * carry (an address, a node's name) gets as far as the DOM. null when there is nothing to tell.
+ */
+export function serverChecks(raw: unknown): ServerChecks | null {
+  if (!raw || typeof raw !== "object") return null;
+  const x = rec(raw);
+  const services = list(x.services).flatMap((s): CheckService[] =>
+    str(s.id) ? [{ id: str(s.id), name: str(s.name) || str(s.id), state: oneOf(s.state, ["open", "partial", "closed", "unknown"], "unknown"), detail: oneOf(s.detail, ["originals_only", "captcha"], ""), text: str(s.text) }] : [],
+  );
+  if (services.length === 0) return null;
+  const sum = rec(x.summary);
+  const ru = rec(x.ru);
+  const speed = rec(x.speed);
+  const cc = str(x.seen_country).trim().toUpperCase();
+  return {
+    checked_unix: num(x.checked_unix),
+    seen_country: validCc(cc) ? cc : "",
+    services,
+    summary: { kind: str(sum.kind), tone: oneOf(sum.tone, ["ok", "warn", "ru", "unknown"], "unknown"), text: str(sum.text), missing: strs(sum.missing) },
+    ru: { state: oneOf(ru.state, ["ok", "part", "bad", "unknown"], "unknown"), text: str(ru.text) },
+    speed: speed.state === "ok" && num(speed.mbit_s) > 0 ? { state: "ok", mbit_s: num(speed.mbit_s), at_unix: num(speed.at_unix) } : { state: "none", mbit_s: 0, at_unix: 0 },
+  };
+}
+
 /** One element of `servers[]`, as the page data and the DNS answer carry it. */
 export function serverEntry(raw: unknown): ServerEntry {
   const s = rec(raw);
@@ -150,6 +185,7 @@ export function serverEntry(raw: unknown): ServerEntry {
     online: s.online === true,
     load: levels.includes(s.load as LoadLevel) ? (s.load as LoadLevel) : null,
     dns: serverDns(s.dns),
+    checks: serverChecks(s.checks),
   };
 }
 
@@ -194,6 +230,21 @@ export function tgInfo(raw: unknown): TgInfo {
     url: /^https:\/\/t\.me\//.test(url) ? url : "",
   };
 }
+
+/** The feed of the page: the owner's announcements, the release notes, the questions, the picker. Rows that miss what they are drawn from are left out. */
+const announcementsOf = (raw: unknown): Announcement[] =>
+  list(raw).flatMap((a) => (str(a.title).trim() ? [{ id: str(a.id), date_unix: num(a.date_unix), tag: str(a.tag), pinned: a.pinned === true, title: str(a.title).trim(), text: str(a.text).trim() }] : []));
+const releasesOf = (raw: unknown): Release[] =>
+  list(raw).flatMap((r) => {
+    const changes = list(r.changes).flatMap((c): ReleaseChange[] => (str(c.text).trim() ? [{ kind: oneOf(c.kind, ["new", "chg", "fix"], "chg"), text: str(c.text).trim() }] : []));
+    return str(r.version).trim() && changes.length > 0 ? [{ version: str(r.version).trim(), published_unix: num(r.published_unix), title: str(r.title).trim(), changes }] : [];
+  });
+const faqOf = (raw: unknown): FaqGroup[] =>
+  list(raw).flatMap((g) => {
+    const items = list(g.items).flatMap((i): FaqItem[] => (str(i.q).trim() && str(i.a).trim() ? [{ id: str(i.id) || str(i.q), q: str(i.q).trim(), a: str(i.a).trim() }] : []));
+    return items.length > 0 ? [{ id: str(g.id), title: str(g.title).trim(), items }] : [];
+  });
+const picksOf = (raw: unknown): ServerPick[] => list(raw).flatMap((p) => (str(p.need) ? [{ need: str(p.need), node_ids: strs(p.node_ids) }] : []));
 
 /** Turns whatever the server embedded into a complete MgData: a missing or malformed field gets a safe default. */
 export function normalize(raw: unknown): MgData {
@@ -271,6 +322,10 @@ export function normalize(raw: unknown): MgData {
       devices_used: num(u.devices_used),
     },
     announcement: str(r.announcement).trim(),
+    announcements: announcementsOf(r.announcements),
+    whats_new: releasesOf(r.whats_new),
+    faq: faqOf(r.faq),
+    server_picker: picksOf(r.server_picker),
     support_url: str(r.support_url),
     options: { show_announcement: o.show_announcement !== false, show_support: o.show_support !== false, show_qr: o.show_qr !== false },
     apps: list(r.apps).flatMap((a): AppEntry[] =>
@@ -471,8 +526,22 @@ export function serverText(s: ServerEntry, lang: Lang): string {
  */
 export function serversOf(d: MgData): ServerEntry[] {
   if (d.servers.length > 0) return [...d.servers.filter((s) => s.online), ...d.servers.filter((s) => !s.online)];
-  return d.server_loads.map((s) => ({ id: "", country_code: "", place: "", label: s.name, host: "", app_names: [], connections: [], online: true, load: s.level, dns: null }));
+  return d.server_loads.map((s) => ({ id: "", country_code: "", place: "", label: s.name, host: "", app_names: [], connections: [], online: true, load: s.level, dns: null, checks: null }));
 }
+
+// --- what opens on a server ------------------------------------------------------------------------------------
+
+/** The page draws the checks (the column, the picker, the unfolding rows) when the checks know something of at least one server; else the table is the old one. */
+export const hasChecks = (d: MgData): boolean => d.servers.some((s) => s.checks !== null);
+
+/** The needs of the picker, in the server's order. Empty while the server sent none. */
+export const pickNeeds = (d: MgData): string[] => d.server_picker.map((p) => p.need);
+
+/** The need the picker is on: the person's pick if the server offers it, else "any". */
+export const needOf = (d: MgData, need: string): string => (need !== "any" && pickNeeds(d).includes(need) ? need : "any");
+
+/** Does the server fit the need ("any" fits all)? The server tells which ones do (a server that is down or reached from Russia is never among them). */
+export const fitsNeed = (d: MgData, need: string, s: ServerEntry): boolean => need === "any" || (s.id !== "" && !!d.server_picker.find((p) => p.need === need)?.node_ids.includes(s.id));
 
 /** The number a server has among the ones of its country ("DE-2"), when it has twins and no place of its own to tell it apart. "" otherwise. */
 export function serverNum(all: ServerEntry[], x: ServerEntry): string {
