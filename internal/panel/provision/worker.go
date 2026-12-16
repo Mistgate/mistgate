@@ -312,7 +312,7 @@ func (s *Service) runJob(ctx context.Context, job store.NodeProvisionJob) {
 		return
 	}
 	if remote.facts.AlreadyEnrolled && remote.nodeID != job.NodeID {
-		s.failJob(ctx, job, "node_identity_mismatch")
+		s.failJob(ctx, job, s.identityMismatchCode(ctx, remote.nodeID))
 		return
 	}
 	if !remote.facts.AlreadyEnrolled && remote.nodeID != "" {
@@ -1154,6 +1154,16 @@ func publicSSHCode(err error) string {
 		return "ssh_authentication_failed"
 	}
 	return "ssh_connection_failed"
+}
+
+// identityMismatchCode is the code of a server whose /var/lib/mistgate-node belongs to another node than the job's. When
+// the panel runs that node (it is known and not retired) the answer says so, and never suggests deleting its directory;
+// for a node the panel does not know or has retired, the directory may be cleared by the owner.
+func (s *Service) identityMismatchCode(ctx context.Context, nodeID string) string {
+	if row, err := s.st.Node(ctx, nodeID); err == nil && row.State != "retired" {
+		return "node_identity_known"
+	}
+	return "node_identity_mismatch"
 }
 
 func publicPreflightCode(err error) string {

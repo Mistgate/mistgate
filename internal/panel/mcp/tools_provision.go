@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -25,9 +24,17 @@ import (
 )
 
 var (
-	sshUserShape  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,31}$`)
-	nodeNameShape = regexp.MustCompile(`^[a-zA-Z0-9-]{2,24}$`)
+	sshUserShape = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,31}$`)
 )
+
+// nodeFieldMessages words the codes of provision.NodeFieldProblem for the agent, one per field with its rule.
+var nodeFieldMessages = map[string]string{
+	"invalid_node_name":     "name: 2 to 24 characters, Latin letters, digits and hyphens",
+	"invalid_node_address":  "address: a domain name with at least two labels or an IP address, without https://, a port or a path",
+	"invalid_country_code":  "country_code: empty or two Latin letters, such as DE",
+	"invalid_node_location": "location: at most 100 characters, no control characters",
+	"invalid_node_provider": "provider: at most 100 characters, no control characters",
+}
 
 type accessListArgs struct{}
 
@@ -119,17 +126,21 @@ func nodeInstallPlanTool() toolDef {
 					if in.Port == 0 {
 						in.Port = 22
 					}
-					if in.Host == "" || len(in.Host) > 253 || in.Port > 65535 || !sshUserShape.MatchString(in.Username) ||
-						!nodeNameShape.MatchString(in.Name) || in.Address == "" || len(in.Address) > 253 || utf8.RuneCountInString(in.Location) > 100 || utf8.RuneCountInString(in.Provider) > 100 {
-						return nil, nil, errors.New("invalid SSH target, login or node metadata")
+					if in.Host == "" || len(in.Host) > 253 || in.Port > 65535 || !sshUserShape.MatchString(in.Username) {
+						return nil, nil, errors.New("invalid SSH target or login")
 					}
-					if in.CountryCode != "" && (len(in.CountryCode) != 2 || !allASCIIAlpha(in.CountryCode)) {
-						return nil, nil, errors.New("country_code must be two letters")
+					// the panel's own rules for each field, said by field, so the agent can fix the one that is wrong
+					if msg, bad := nodeFieldMessages[provision.NodeFieldProblem(strings.ToLower(in.Name), in.Address, strings.ToUpper(in.CountryCode), in.Location, in.Provider)]; bad {
+						return nil, nil, errors.New(msg)
 					}
 					// Both reads run under planning grants; neither sends an SSH login to the target.
 					fingerprint, err := c.cl.Provisioning.GetSSHFingerprint(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.GetSSHFingerprintRequest{Host: in.Host, Port: in.Port}))
 					if err != nil {
 						return nil, nil, scrubError(apiError(err))
+					}
+					// A server the panel already runs a node on is no place for another one; the owner's password is not spent on it.
+					if name := fingerprint.Msg.GetKnownNodeName(); name != "" || fingerprint.Msg.GetKnownNodeId() != "" {
+						return nil, nil, errors.New("this server already runs node " + nm(name) + ": use another server, or retire that node first and then install again. Nothing is deleted on the server")
 					}
 					panelKey, err := c.cl.Provisioning.GetPanelSSHKey(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.GetPanelSSHKeyRequest{}))
 					if err != nil {
@@ -887,13 +898,4 @@ func serverKeyID(fingerprint string) string {
 
 func validFingerprint(value string) bool {
 	return strings.HasPrefix(value, "SHA256:") && len(value) >= 20 && len(value) <= 128 && !strings.ContainsAny(value, "\r\n\x00")
-}
-
-func allASCIIAlpha(s string) bool {
-	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
-			return false
-		}
-	}
-	return true
 }

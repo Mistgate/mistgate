@@ -1810,6 +1810,9 @@ func (w *world) RollbackNode(_ context.Context, r *connect.Request[adminv1.Rollb
 // nodeRetired is a retired node whose saved server access stays; its name, de1, went to nodeA since.
 const nodeRetired = "nod_rrrrrrrrrrrrrrrrrrrrrrrrrr"
 
+// testKnownServerHost is the SSH host the fake panel reports a live node on.
+const testKnownServerHost = "203.0.113.99"
+
 const testHostKey = "SHA256:Vo3wK7ZGgCw1JmQxMZzh3H6pBvO3xuB2Dn8WqzZQyU8"
 
 // The panel's public SSH key as GetPanelSSHKey returns it (a public key: the plan shows it to the owner).
@@ -1869,7 +1872,11 @@ func (w *world) RotateNodeServerPassword(_ context.Context, r *connect.Request[a
 }
 
 func (w *world) GetSSHFingerprint(_ context.Context, r *connect.Request[adminv1.GetSSHFingerprintRequest]) (*connect.Response[adminv1.GetSSHFingerprintResponse], error) {
-	return connect.NewResponse(&adminv1.GetSSHFingerprintResponse{Host: r.Msg.GetHost(), Port: r.Msg.GetPort(), Fingerprint: testHostKey, Algorithm: "ssh-ed25519"}), nil
+	out := &adminv1.GetSSHFingerprintResponse{Host: r.Msg.GetHost(), Port: r.Msg.GetPort(), Fingerprint: testHostKey, Algorithm: "ssh-ed25519"}
+	if r.Msg.GetHost() == testKnownServerHost { // the server of a node the panel runs: its saved access names this host
+		out.KnownNodeId, out.KnownNodeName = nodeA, "ro"
+	}
+	return connect.NewResponse(out), nil
 }
 
 func (w *world) GetPanelSSHKey(context.Context, *connect.Request[adminv1.GetPanelSSHKeyRequest]) (*connect.Response[adminv1.GetPanelSSHKeyResponse], error) {

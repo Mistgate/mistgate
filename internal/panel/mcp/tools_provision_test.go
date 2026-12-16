@@ -309,3 +309,47 @@ func TestSiteNameOf(t *testing.T) {
 		}
 	}
 }
+
+// node_install_plan stops at the server of a live node and says which node, before the owner is asked for anything; a
+// retired node's server (the panel reports none) is planned as usual.
+func TestNodeInstallPlanRefusesTheServerOfALiveNode(t *testing.T) {
+	e := newTestEnv(t)
+	_, secret := e.token(ProfileAdmin)
+	s := e.session(secret)
+
+	out := mustFail(t, s, "node_install_plan", map[string]any{"host": testKnownServerHost, "username": "root", "name": "edge-2", "address": "edge.example.org"})
+	if !strings.Contains(out, "already runs node ro") || strings.Contains(out, "/var/lib") {
+		t.Fatalf("plan for a known server: %s", out)
+	}
+	if calls := e.w.calls("/mistgate.admin.v1.ProvisioningService/GetPanelSSHKey"); len(calls) != 0 {
+		t.Fatalf("the plan went on after refusing the server: %+v", calls)
+	}
+	// another server is not affected
+	if p := planOf(t, s, "node_install", map[string]any{"host": "203.0.113.31", "username": "root", "name": "edge-2", "address": "edge.example.org"}); !p.NeedsApproval {
+		t.Fatalf("plan for a new server: %+v", p)
+	}
+}
+
+// Each broken field of the plan is named, with its rule.
+func TestNodeInstallPlanNamesTheBrokenField(t *testing.T) {
+	e := newTestEnv(t)
+	_, secret := e.token(ProfileAdmin)
+	s := e.session(secret)
+	base := func() map[string]any {
+		return map[string]any{"host": "203.0.113.32", "username": "root", "name": "edge-3", "address": "edge.example.org"}
+	}
+	for _, tc := range []struct{ field, value, want string }{
+		{"name", "edge.example.org", "name: 2 to 24 characters"},
+		{"address", "edge.example.org:443", "address: a domain name"},
+		{"address", "localhost", "address: a domain name"},
+		{"country_code", "DEU", "country_code: empty or two"},
+		{"location", strings.Repeat("x", 101), "location: at most 100"},
+		{"provider", "a\x01b", "provider: at most 100"},
+	} {
+		args := base()
+		args[tc.field] = tc.value
+		if out := mustFail(t, s, "node_install_plan", args); !strings.Contains(out, tc.want) {
+			t.Errorf("%s=%q: %s, want %q", tc.field, tc.value, out, tc.want)
+		}
+	}
+}
