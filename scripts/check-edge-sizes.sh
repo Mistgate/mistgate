@@ -50,7 +50,11 @@ entries=(
   # and its target are built in this Worker, so it cannot move to another role.
   # Ordered Mihomo template groups bring the public Worker to 29.8 MiB (228 KiB left): it matches filters against each
   # person's proxy names while serving their subscription.
-  "mistgate-edge-public:30"
+  # 31 MiB in December 2026 (30.0 MiB measured, 1.8 KiB over 30; the agent and admin messages of the node checks alone had left it
+  # 135 bytes over): the seven new alert kinds (the AlertKind enum, their Telegram texts and the health kinds) and the NodeCheck
+  # command of the agent contract are generated and panel code that every wireCore Worker links; nothing of the checks runs here.
+  # They cannot move to another role: the Telegram texts are one switch for every kind.
+  "mistgate-edge-public:31"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its
   # proto package and its health code are VPS-only and are not linked), but the fields a probe point adds to the shared
