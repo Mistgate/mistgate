@@ -24,6 +24,7 @@ import { validateReachSearch } from "@/screens/reachability/search";
 import { validateNewProfileSearch, validateProfileSearch, validateProfilesSearch } from "@/screens/profiles/search";
 import { validateSubsSearch } from "@/screens/subscriptions/tabs";
 import { validateAiSearch } from "@/screens/ai/tabs";
+import { validateIntegrationsSearch } from "@/screens/integrations/tabs";
 
 // Every screen is its own chunk: the first paint only needs the router, the session check and the
 // chunk of the screen it lands on (sign-in, or the shell and the section).
@@ -286,8 +287,8 @@ const ai = createRoute({
 const integrations = createRoute({
   getParentRoute: () => app,
   path: "/integrations",
-  // the page of the approvals history
-  validateSearch: validatePaging,
+  // the tab (what to create outside, Telegram) and the row whose details are open
+  validateSearch: validateIntegrationsSearch,
   component: lazyRouteComponent(() => import("@/screens/integrations"), "IntegrationsScreen"),
 });
 
