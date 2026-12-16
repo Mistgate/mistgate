@@ -1,5 +1,3 @@
-//go:build mistv1
-
 package access
 
 import (
@@ -10,7 +8,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 )
 
-// The registry has Mist only in a panel built with -tags mistv1.
+// The registry lists Mist as experimental, with no link app.
 func TestMistExperimentalProfilePreview(t *testing.T) {
 	e := newEnv(t)
 	e.node("nod_de1", "de1", "de1.example.org", "active")

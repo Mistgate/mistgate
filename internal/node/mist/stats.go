@@ -1,5 +1,3 @@
-//go:build mistv1
-
 package mist
 
 import (

@@ -613,7 +613,7 @@ func TestMTProtoOnANodeWithoutADomain(t *testing.T) {
 	}
 }
 
-// The protocol list marks MTProto, TrustTunnel, the DNS tunnel and Mist (only in a -tags mistv1 build) as experimental.
+// The protocol list marks MTProto, TrustTunnel, the DNS tunnel and Mist as experimental.
 func TestProtocolListMarksMTProtoExperimental(t *testing.T) {
 	e := newEnv(t)
 	got := map[string]bool{}

@@ -1,5 +1,3 @@
-//go:build mistv1
-
 package mist
 
 import (
@@ -20,8 +18,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"git.mistgate.app/mistgate/mist/pipe"
-	"git.mistgate.app/mistgate/mist/session"
+	"github.com/mistgate/mist/pipe"
+	"github.com/mistgate/mist/session"
 	"golang.org/x/crypto/acme"
 	"golang.org/x/net/netutil"
 

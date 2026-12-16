@@ -1,4 +1,4 @@
-//go:build windows && mistv1 && mistinterop
+//go:build windows && mistinterop
 
 package mist
 
@@ -30,7 +30,7 @@ func TestMistWindowsInterop(t *testing.T) {
 	}
 	dir := t.TempDir()
 	build := exec.CommandContext(t.Context(), filepath.Join(runtime.GOROOT(), "bin", "go.exe"),
-		"test", "-c", "-buildvcs=false", "-tags=mistv1,mistinterop", "-o", dir, "./internal/engine", "./internal/subs")
+		"test", "-c", "-buildvcs=false", "-tags=mistinterop", "-o", dir, "./internal/engine", "./internal/subs")
 	build.Dir = *clientCore
 	build.Env = append(os.Environ(), "GOWORK=auto", "GOPROXY=off", "GOTOOLCHAIN=local")
 	if out, err := build.CombinedOutput(); err != nil {

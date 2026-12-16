@@ -1054,11 +1054,11 @@ func TestPreviewProfile(t *testing.T) {
 		if p.Id == "hysteria2" {
 			ps = append(ps, p)
 		}
-		if p.Id != "mist" { // Mist is listed only in a -tags mistv1 build
+		if p.Id != "mist" {
 			builtins++
 		}
 	}
-	if builtins != 6 || len(ps) != 1 || len(ps[0].Apps) != 1 || ps[0].Apps[0] != adminv1.App_APP_HAPP ||
+	if builtins != 6 || len(all) != 7 || len(ps) != 1 || len(ps[0].Apps) != 1 || ps[0].Apps[0] != adminv1.App_APP_HAPP ||
 		!strings.Contains(ps[0].DefaultSettingsJson, `"password":"••••"`) || !json.Valid([]byte(ps[0].SettingsSchemaJson)) {
 		t.Errorf("protocols = %+v", ps)
 	}

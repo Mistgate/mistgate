@@ -1,6 +1,6 @@
 module github.com/mistgate/mistgate
 
-go 1.27
+go 1.27.0
 
 toolchain go1.27.4
 
@@ -32,6 +32,7 @@ require (
 	github.com/mdlayher/genetlink v1.4.0
 	github.com/mdlayher/netlink v1.11.2
 	github.com/miekg/dns v1.1.73
+	github.com/mistgate/mist v0.0.0-20261216141022-8ec550b1bc6f
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/pressly/goose/v3 v3.28.0
