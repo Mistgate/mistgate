@@ -32,6 +32,7 @@ vi.mock("@/lib/api", () => ({
     reject: (...a: unknown[]) => reject(...a),
   },
   // the Telegram card has its own tests (telegram.test.tsx); here it only has to render
+  integrationStatus: { getIntegrationStatus: () => Promise.resolve({ rows: [], checkedUnix: 0 }) },
   telegram: { getTelegram: () => Promise.resolve({ status: { bot: { configured: false, username: "", error: "" }, links: [], adminUrlKnown: false } }) },
   updates: {},
   // a node_install approval: whether the panel key logs in to some node (the default login), and the key itself
@@ -290,8 +291,9 @@ describe("the Integrations screen: tokens", () => {
   });
 
   it("offers Telegram alerts (the card has its own tests)", async () => {
+    search = { tab: "telegram" };
     await mount(tokens([]), inbox([]), "integrations");
-    expect(text()).toContain("Telegram notifications");
+    expect(text()).toContain("Bot token");
   });
 
   it("opens the create form for the palette's “New API token” and takes ?new=token out of the address", async () => {

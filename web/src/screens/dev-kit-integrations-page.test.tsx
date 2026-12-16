@@ -83,7 +83,8 @@ describe("the scenes of the Integrations screen", () => {
     expect(body()).not.toMatch(/\b(igp|tg|int)\.[a-z]/);
     if (f.state.split(".").includes("load")) expect($("[aria-busy=true]")).not.toBeNull();
     else if (f.state.split(".").includes("err")) expect($("[role=alert]")?.textContent).toContain("Integrations failed to load");
-    else expect($(".ig-hero")).not.toBeNull();
+    else if (sceneOf(f.state).scene.tab === "telegram") expect($(".ig-hero")).not.toBeNull();
+    else expect($(".ir-att, .ir-calm, .ir-ext, .us-none")).not.toBeNull();
   });
 
   it("draws every state in every language, with no raw key", async () => {

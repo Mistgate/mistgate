@@ -16,6 +16,7 @@ import { langNames, langShort, langs, localeOf, useLang, useT, type T } from "@/
 import { basepath } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { fleetDots, healthKind, problemCount, useFleetNodes, useFleetSummary } from "@/lib/fleet";
+import { useIntegrationProblems } from "@/lib/igstatus";
 import { useAwaitingApprovals } from "@/lib/integrations";
 import { setMenuFolded, useMenuFolded, useMenuMode } from "@/lib/menu";
 import { nodeKind } from "@/lib/node-status";
@@ -38,6 +39,8 @@ export type NavMeta = {
   dots: StatusKind[];
   problems: { n: number; tone: "bad" | "warn" };
   approvals: number;
+  /** The connections of Integrations that need a look: the registry's number. */
+  integrations: number;
   update: ReturnType<typeof useUpdateNotice>;
   rollout: ReturnType<typeof useRolloutMark>;
 };
@@ -46,6 +49,7 @@ export function useNavMeta(): NavMeta {
   const s = useFleetSummary();
   const cards = useFleetNodes();
   const approvals = useAwaitingApprovals();
+  const integrations = useIntegrationProblems();
   const update = useUpdateNotice();
   const rollout = useRolloutMark();
   const n = problemCount(s);
@@ -57,6 +61,7 @@ export function useNavMeta(): NavMeta {
     dots: fleetDots(cards.map(nodeKind)),
     problems: { n, tone: healthKind(s.broken, n, s.critical) === "bad" ? "bad" : "warn" },
     approvals,
+    integrations,
     update,
     rollout,
   };
@@ -67,6 +72,7 @@ type Pill = { text: string; tone?: "warn" | "sky" | "bad"; label?: string };
 /** The badge of a row: a small pill (a count of problems, a version), or nothing. */
 function pillOf(id: SectionId, m: NavMeta, t: T): Pill | null {
   if (id === "health" && m.problems.n > 0) return { text: String(m.problems.n), tone: m.problems.tone, label: t.n("health.problems", m.problems.n) };
+  if (id === "integrations" && m.integrations > 0) return { text: String(m.integrations), tone: "warn", label: t.n("igr.nav.n", m.integrations) };
   if (id === "ai" && m.approvals > 0) return { text: String(m.approvals), tone: "sky", label: t.n("int.badge", m.approvals) };
   // a rollout that stopped and waits for the owner outranks "there is an update"; a running one says so quietly
   if (id === "updates" && m.rollout === "paused") return { text: "!", tone: "warn", label: t("up.ro.status.paused") };
@@ -365,7 +371,7 @@ export function Dock({ moreOpen = false, onMore, current }: { moreOpen?: boolean
   const isCurrent = useIsCurrent(current);
   const primary = sections.slice(0, 3);
   // a dot on "More" while something in the sections it holds asks for a look
-  const attention = meta.problems.n > 0 || meta.approvals > 0;
+  const attention = meta.problems.n > 0 || meta.approvals > 0 || meta.integrations > 0;
   return (
     <nav
       data-dock

@@ -9,7 +9,9 @@ import { setLang } from "@/i18n";
 import { setMenuFolded } from "@/lib/menu";
 import { overviewQuery, userCountQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
+import { integrationStatusQuery } from "@/lib/igstatus";
 import { awaitingQuery } from "@/lib/integrations";
+import { registryData } from "./dev-kit-integrations-rows";
 import { updatesQuery } from "@/lib/updates";
 import { ShellLayout } from "./shell";
 
@@ -64,7 +66,7 @@ const card = (id: string, status: NodeStatus, reason?: string) => ({ id, name: i
 const release = (version: string) => ({ version, url: "", checkedUnix: 1, available: true, supported: true, installable: true, installing: false, errorKey: "" });
 
 /** The shell on a seeded cache: three nodes (one broken, one needs a look), 12 people (4 online), 2 approvals, a newer release. */
-async function mount(over: { update?: boolean; rollout?: RolloutStatus; role?: Role; demo?: { mobile?: boolean } } = {}) {
+async function mount(over: { integrations?: "calm" | "unknown"; update?: boolean; rollout?: RolloutStatus; role?: Role; demo?: { mobile?: boolean } } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchInterval: false } } });
   qc.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role: over.role ?? Role.OWNER }, version: "0.1.71", sourceUrl: "", stepUpUntilUnix: 0 } as never);
   qc.setQueryData(overviewQuery().queryKey, {
@@ -75,6 +77,8 @@ async function mount(over: { update?: boolean; rollout?: RolloutStatus; role?: R
   } as never);
   qc.setQueryData(userCountQuery.queryKey, { counts: { all: 12, online: 4 } } as never);
   qc.setQueryData(awaitingQuery.queryKey, { awaiting: 2 } as never);
+  // the registry of Integrations: five connections need a look (the story of the dev kit), or none
+  if (over.integrations !== "unknown") qc.setQueryData(integrationStatusQuery.queryKey, registryData({ calm: over.integrations === "calm" }) as never);
   qc.setQueryData(updatesQuery.queryKey, {
     nowUnix: 1000,
     panel: { version: "v0.1.71", built: 100, update: release(over.update === false ? "v0.1.71" : "v0.1.86") },
@@ -116,8 +120,20 @@ describe("the menu column", () => {
     expect(link("Health")!.querySelector("[role=img]")!.getAttribute("aria-label")).toBe("2 problems");
     expect(link("AI")!.querySelector("[role=img]")!.textContent).toBe("2");
     expect(link("Updates")!.textContent).toBe("Updatesv0.1.86");
+    // Integrations: how many connections need a look, said for a screen reader too
+    expect(link("Integrations")!.querySelector("[role=img]")!.textContent).toBe("5");
+    expect(link("Integrations")!.querySelector("[role=img]")!.getAttribute("aria-label")).toBe("5 connections need attention");
     // the page keeps clear of the column: 264px
     expect(document.documentElement.style.getPropertyValue("--menu-w")).toBe("264px");
+  });
+
+  it("has no number on Integrations while everything works, nor while the registry is not known yet", async () => {
+    await mount({ integrations: "calm" });
+    expect(link("Integrations")!.querySelector("[role=img]")).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    await mount({ integrations: "unknown" });
+    expect(link("Integrations")!.querySelector("[role=img]")).toBeNull();
   });
 
   it("folds to a rail of icons with the button at its top, and remembers it", async () => {
@@ -270,6 +286,12 @@ describe("a phone", () => {
   it("puts a dot on More while a problem or an approval waits", async () => {
     width = 400;
     await mount();
+    expect(host!.querySelector("nav[data-dock] button span.bg-warn")).not.toBeNull();
+  });
+
+  it("puts the dot on More for a connection that needs a look, though nothing else does", async () => {
+    width = 400;
+    await mount({ role: Role.READONLY });
     expect(host!.querySelector("nav[data-dock] button span.bg-warn")).not.toBeNull();
   });
 });
