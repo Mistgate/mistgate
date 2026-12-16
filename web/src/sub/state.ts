@@ -178,6 +178,12 @@ export type State = {
   /** A long list of devices is unfolded (it shows three rows otherwise). */
   devicesOpen: boolean;
   annClosed: boolean;
+  /** What the server picker is on ("any" = nothing is dimmed) and the server whose checks are unfolded ("" = none). */
+  need: string;
+  open: string;
+  /** The question that is open in the FAQ ("" = none) and what is typed in its search (feed.ts changes both without drawing the page again). */
+  faq: string;
+  faqQ: string;
   /** A returning visitor (computed once when the page opens: the page does not reorder itself while it is read). */
   returning: boolean;
   amz: AmzState;
@@ -196,6 +202,10 @@ export type Actions = {
   theme(t: Theme): void;
   devicesOpen(open: boolean): void;
   closeAnn(): void;
+  /** The picker's need; closes the unfolded server (the dimmed rows change). */
+  need(n: string): void;
+  /** Unfolds the checks of a server (a second press, or "", folds them). */
+  server(id: string): void;
   /** This device set a connection up: remembered (the "returning" mark). */
   mark(): void;
   amz: AmzActions;

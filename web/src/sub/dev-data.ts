@@ -1,3 +1,4 @@
+import { checksOf, feedOf, pickerOf } from "./dev-feed";
 import { isLang } from "./i18n";
 import type { AmneziaData, AppEntry, AwgDevice, AwgProfile, Device, DnsInfo, DnsPreset, Lang, MgData, Platform, Qr, ServerEntry } from "./types";
 
@@ -126,6 +127,7 @@ const fra: ServerEntry = {
   online: true,
   load: "high",
   dns: dnsOf("dns_adblock", ["dns_adblock", "dns_standard", "dns_family"]),
+  checks: null,
 };
 const ams: ServerEntry = {
   id: "nod_ams",
@@ -141,10 +143,11 @@ const ams: ServerEntry = {
   online: true,
   load: "medium",
   dns: dnsOf("dns_standard", ["dns_standard", "dns_family", "dns_adblock"]),
+  checks: null,
 };
-const hel: ServerEntry = { id: "nod_hel", country_code: "FI", place: "", label: "Финляндия", host: "hel1.example.com", app_names: ["FI · Hysteria2"], connections: [{ way: "link", exit: "direct", app_name: "FI · Hysteria2", profile_id: "" }], online: false, load: null, dns: null };
-const ber: ServerEntry = { id: "nod_ber", country_code: "DE", place: "Берлин", label: "Германия · Берлин", host: "ber1.example.com", app_names: ["DE · Hysteria2 2"], connections: [{ way: "link", exit: "direct", app_name: "DE · Hysteria2 2", profile_id: "" }], online: true, load: null, dns: dnsOf("dns_adblock", ["dns_adblock", "dns_standard"]) };
-const mow: ServerEntry = { id: "nod_mow", country_code: "RU", place: "Москва", label: "Россия · Москва", host: "msk1.example.com", app_names: [], connections: [{ way: "key", exit: "direct", app_name: "", profile_id: "p31" }], online: true, load: "medium", dns: dnsOf("dns_yandex", ["dns_yandex"]) };
+const hel: ServerEntry = { id: "nod_hel", country_code: "FI", place: "", label: "Финляндия", host: "hel1.example.com", app_names: ["FI · Hysteria2"], connections: [{ way: "link", exit: "direct", app_name: "FI · Hysteria2", profile_id: "" }], online: false, load: null, dns: null, checks: null };
+const ber: ServerEntry = { id: "nod_ber", country_code: "DE", place: "Берлин", label: "Германия · Берлин", host: "ber1.example.com", app_names: ["DE · Hysteria2 2"], connections: [{ way: "link", exit: "direct", app_name: "DE · Hysteria2 2", profile_id: "" }], online: true, load: null, dns: dnsOf("dns_adblock", ["dns_adblock", "dns_standard"]), checks: null };
+const mow: ServerEntry = { id: "nod_mow", country_code: "RU", place: "Москва", label: "Россия · Москва", host: "msk1.example.com", app_names: [], connections: [{ way: "key", exit: "direct", app_name: "", profile_id: "p31" }], online: true, load: "medium", dns: dnsOf("dns_yandex", ["dns_yandex"]), checks: null };
 const dnsOn: DnsInfo = { enabled: true, endpoint: "dev:", refresh_hours: 12, link: { effective: "dns_adblock", choice: "", default: "dns_adblock", options: [] } };
 
 /**
@@ -197,6 +200,10 @@ const base: MgData = {
   amnezia: amz([]),
   locked: false,
   unlock_url: "",
+  announcements: [],
+  whats_new: [],
+  faq: [],
+  server_picker: [],
 };
 
 const withUser = (u: Partial<MgData["user"]>): MgData["user"] => ({ ...base.user, ...u });
@@ -396,6 +403,7 @@ const de1: ServerEntry = {
   online: true,
   load: "low",
   dns: keyDns(),
+  checks: null,
 };
 const nl1: ServerEntry = {
   id: "nl1",
@@ -411,6 +419,7 @@ const nl1: ServerEntry = {
   online: true,
   load: "medium",
   dns: keyDns(),
+  checks: null,
 };
 const linkOnlyServer = (s: ServerEntry): ServerEntry => ({ ...s, connections: s.connections.filter((x) => x.way === "link") });
 const linkDns = (options: string[], choice = ""): DnsInfo => ({
@@ -491,6 +500,7 @@ const keyLands = (on: Record<string, string[]>): ServerEntry[] =>
       online: true,
       load: "low",
       dns: ownDns ? dnsOf("dns_standard", ["dns_standard", "dns_family"]) : null,
+      checks: null,
     };
   });
 const slugs = landSpecs.map(([cc, n]) => `${pre[cc] ?? cc}${n || 1}`);
@@ -579,6 +589,7 @@ const crowdServer = (i: number): ServerEntry => {
     online: i % 11 !== 10,
     load: (["low", "medium", "high", null] as const)[i % 4]!,
     dns: key ? dnsOf("dns_standard", ["dns_standard", "dns_family", "dns_adblock"]) : null,
+    checks: null,
   };
 };
 const crowdServers = (n: number): MgData => ({ ...returning, servers: Array.from({ length: n }, (_, i) => crowdServer(i)), server_count: n, server_loads: [] });
@@ -602,6 +613,17 @@ cases["dev-16"] = withDevices(16, 20);
 cases["dev-20"] = withDevices(20, 20, { link_device_limit: "enforce" });
 cases["dev-nolimit"] = withDevices(5, 0);
 
+// the owner's feed (announcements with a pin, release notes, questions) and the checks of the servers (dev-feed.ts words them in the page's
+// language): feed (no checks yet), checks (five servers, one not checked, a picker), feed-empty (nothing to show, the one text stays)
+const fiveServers = [fra, ams, hel, ber, mow];
+const feedIn = (d: MgData): MgData => ({ ...d, ...feedOf(d.lang, now) });
+const checksIn = (d: MgData): MgData => ({ ...feedIn(d), servers: d.servers.map((x) => ({ ...x, checks: checksOf(d.lang, x.id, now) })), server_picker: pickerOf() });
+const lateral: Record<string, (d: MgData) => MgData> = { feed: feedIn, checks: checksIn, "checks-only": (d) => ({ ...checksIn(d), announcements: [], whats_new: [], faq: [] }) };
+cases.feed = { ...returning, servers: fiveServers, server_count: 5, server_loads: [] };
+cases.checks = { ...cases.feed };
+cases["checks-only"] = { ...cases.feed };
+cases["feed-empty"] = { ...cases.feed, announcement: base.announcement };
+
 // a page without the way to the support, and one without the QR code of the page
 cases.nosupport = { ...returning, support_url: "", options: { show_announcement: true, show_support: false, show_qr: true } };
 cases.noqr = { ...base, options: { show_announcement: true, show_support: true, show_qr: false } };
@@ -610,7 +632,8 @@ export function devPage(query: string): MgData {
   const p = new URLSearchParams(query);
   const c = cases[p.get("case") ?? ""] ?? base;
   const lang = p.get("lang");
-  const out: MgData = isLang(lang) ? ownWords({ ...c, lang }) : c;
+  const name = p.get("case") ?? "";
+  const out: MgData = lateral[name]?.(isLang(lang) ? ownWords({ ...c, lang }) : c) ?? (isLang(lang) ? ownWords({ ...c, lang }) : c);
   // the server words the built-in presets in the language of the browser; the page may be switched to another one
   return { ...out, dns_presets: out.dns_presets.map((x) => (x.names ? { ...x, name: x.names[out.lang] ?? x.name, description: x.descriptions?.[out.lang] ?? x.description } : x)) };
 }

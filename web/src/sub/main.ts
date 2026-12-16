@@ -4,6 +4,7 @@ import * as api from "./api";
 import { dialogClosed, dialogOpen, dialogView } from "./dialogs";
 import { dnsActions } from "./dns-actions";
 import { h } from "./dom";
+import { bannerText } from "./feed";
 import { scramble } from "./fx";
 import { dict, dirOf, htmlLang, isLang } from "./i18n";
 import { icon } from "./icons";
@@ -150,7 +151,7 @@ if (data.locked) {
   render(true);
 } else {
   // ---- the page ----
-  const ann = annKey(data.announcement);
+  const ann = annKey(bannerText(data));
   const here = want && (addPlatforms as readonly string[]).includes(want) ? want : "";
   const st: State = {
     lang: savedLang() ?? data.lang,
@@ -161,6 +162,10 @@ if (data.locked) {
     theme: startTheme,
     devicesOpen: false,
     annClosed: stored(ann) === "1",
+    need: "any",
+    open: "",
+    faq: "",
+    faqQ: "",
     returning: isReturning(data, stored("setup") === "1"),
     amz: newAmzState(here || "other", mainProfile(data.amnezia?.profiles ?? []), here),
     dns: newDnsState(),
@@ -210,6 +215,15 @@ if (data.locked) {
     closeAnn() {
       st.annClosed = true;
       store(ann, "1");
+      render();
+    },
+    need(n) {
+      st.need = n;
+      st.open = "";
+      render();
+    },
+    server(id) {
+      st.open = st.open === id ? "" : id;
       render();
     },
     mark() {

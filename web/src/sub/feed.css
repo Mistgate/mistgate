@@ -1,0 +1,84 @@
+/*
+ * The blocks of the server's own text, after the boards (mg-v2.css, "анонсы и вопросы"): the announcement on top with its tag and date, the
+ * cards "Анонсы" and "Что нового", the questions as an accordion with a search. Read after sub.css. The boards' sizes, with the sides written
+ * as start / end so the page reads right to left too (Persian); the phone is one breakpoint, 720 px, like the rest of the page.
+ */
+
+/* the announcement on top: a tag beside the title, the date and the first line under it */
+.u-ann .t .u-tag { flex: none; }
+.u-ann .m { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; line-height: 20px; color: var(--sec); }
+.u-ann .m span { display: inline-flex; align-items: center; gap: 8px; }
+.u-ann .m .i { color: var(--muted); }
+.u-ann .m .cl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; unicode-bidi: plaintext; text-wrap: pretty; }
+
+/* the chips of the tags and of the kinds of change (.u-tag is the page's, sub.css) */
+.u-tag.new { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
+.u-tag.fix { border-color: transparent; background: var(--tone-sky-bg); color: var(--tone-sky); }
+.u-tag.imp { border-color: transparent; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger-text); }
+
+/* the two cards under the tabs */
+.u-below .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.u-row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.u-row2.one { grid-template-columns: minmax(0, 1fr); }
+.u-row2 .u-card { flex: 1; display: flex; flex-direction: column; }
+.u-h2s { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 20px; line-height: 28px; font-weight: 500; }
+.u-h2s:focus-visible { outline-offset: 4px; border-radius: 4px; }
+.u-news { overflow: hidden; }
+.u-nw { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 8px 24px; padding: 20px 24px; border-top: 1px solid var(--hair); }
+.u-nw:first-child { border-top: 0; }
+.u-nw.pin { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.u-nw .dt { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; align-self: start; font-size: 13px; line-height: 24px; color: var(--muted); }
+.u-nw .ver { font: 500 14px/24px var(--mono); color: var(--text); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.u-pin { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-text); }
+.u-nw h3 { font-size: 16px; line-height: 24px; font-weight: 500; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.u-nw div .tx2 { margin-top: 4px; max-width: 640px; font-size: 14px; line-height: 20px; color: var(--sec); text-wrap: pretty; white-space: pre-line; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.u-chg { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.u-chg li { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; line-height: 24px; color: var(--sec); overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.u-chg .u-tag { flex: none; min-width: 88px; justify-content: center; }
+.u-nw h3 + .u-chg { margin-top: 12px; }
+.u-foot2 { margin-top: auto; padding: 16px 24px; border-top: 1px solid var(--hair); font-size: 13px; line-height: 20px; color: var(--muted); }
+.u-foot2 a { color: var(--accent-text); text-decoration: underline; text-decoration-color: var(--hair); text-underline-offset: 4px; }
+.u-row2:not(.one) .u-nw { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 16px 20px; }
+.u-row2:not(.one) .u-nw h3 { font-size: 15px; line-height: 20px; }
+.u-row2:not(.one) .u-nw div .tx2 { font-size: 13px; }
+.u-row2:not(.one) .u-foot2 { padding: 12px 20px; }
+.u-row2:not(.one) .u-chg { margin-top: 8px; }
+.u-row2:not(.one) .u-chg li { gap: 8px; font-size: 13px; line-height: 20px; }
+.u-row2:not(.one) .u-chg .u-tag { min-width: 0; height: 20px; padding: 0 6px; font-size: 11px; }
+
+/* the questions: a search, then a card for each group, a question opens its answer */
+.u-hrow { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.u-search { display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; border: 1px solid var(--hair); border-radius: 12px; background: var(--surface); }
+.u-search .i { color: var(--muted); }
+.u-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font: 400 14px/20px var(--sans); outline: none; }
+.u-search input::placeholder { color: var(--muted); }
+.u-search input::-webkit-search-cancel-button { appearance: none; }
+.u-search:focus-within { border-color: var(--accent-line); }
+.u-hrow .u-search { flex: 0 1 352px; height: 40px; border-radius: 10px; }
+.u-faq { display: flex; flex-direction: column; gap: 12px; }
+.u-faq .u-card { overflow: hidden; }
+.u-qh { padding: 16px 20px 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.u-q { border-top: 1px solid var(--hair); }
+.u-qh + .u-q { border-top: 0; }
+.u-q button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 56px; padding: 12px 16px 12px 20px; padding-inline: 20px 16px; border: 0; background: none; text-align: start; color: var(--text); font: 500 15px/20px var(--sans); transition: background-color 0.15s var(--e); }
+.u-q button:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.u-q button .i { color: var(--muted); transition: transform 0.2s var(--e); }
+.u-q.on button .i { transform: rotate(180deg); }
+.u-q .ans { max-width: 720px; padding: 0 20px 16px; font-size: 14px; line-height: 20px; color: var(--sec); text-wrap: pretty; overflow-wrap: anywhere; animation: u-rise 0.3s var(--e) both; }
+.u-q .ans p + p, .u-q .ans p + ul, .u-q .ans ul + p { margin-top: 8px; }
+.u-bul { list-style: disc; padding-inline-start: 20px; }
+.u-bul li + li { margin-top: 4px; }
+
+@media (max-width: 959.98px) {
+  .u-row2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719.98px) {
+  .u-nw, .u-row2:not(.one) .u-nw { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .u-foot2, .u-row2:not(.one) .u-foot2 { padding: 16px; }
+  .u-hrow .u-search { flex: 1 1 100%; height: 44px; }
+  .u-ann .m .cl { -webkit-line-clamp: 3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .u-q .ans { animation: none; }
+  .u-q button .i { transition: none; }
+}

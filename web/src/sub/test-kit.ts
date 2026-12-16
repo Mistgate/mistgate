@@ -40,6 +40,8 @@ export function actions(over: Partial<Actions> = {}): Actions & { log: string[] 
     theme: (t) => log.push(`theme ${t}`),
     devicesOpen: (o) => log.push(`devices-open ${o}`),
     closeAnn: () => log.push("closed"),
+    need: (n) => log.push(`need ${n}`),
+    server: (id) => log.push(`server ${id}`),
     mark: () => log.push("mark"),
     copy: (text, done) => {
       log.push(`copy ${text}`);
@@ -64,6 +66,10 @@ export function state(platform: State["platform"] = "ios", over: Partial<State> 
     theme: "auto",
     devicesOpen: false,
     annClosed: false,
+    need: "any",
+    open: "",
+    faq: "",
+    faqQ: "",
     returning: false,
     amz: newAmzState(platform, "p31", platform),
     dns: newDnsState(),

@@ -41,6 +41,8 @@ From top to bottom:
 5. **Telegram proxy** and **TrustTunnel**, when the owner switched them on for the person, under the servers (see [Telegram proxy](#telegram-proxy-and-trusttunnel)).
 6. **My devices**: one list with the apps on the link and the person's keys, and one **Add a device** button for both ways (see [My devices](#my-devices)). Under the list, when the owner has set a bot for people, the block **Notifications in Telegram** (see [Notifications in Telegram](#notifications-in-telegram)).
 7. **Support**: "Something not working?" with a button to the support link, when **Support button** is on and a link is set.
+
+Under the tabs the page shows what the owner and the panel say to people, in the language of the page: **Announcements** (a pinned one first, then the newest; the first one is also the banner on top), **What's new** (the panel's release notes) and **Questions and answers** (a search and an accordion), with the support card under them. A block with nothing in it is not drawn. In the table of servers, **What opens** shows for each server which services open, whether it opens from Russia and the speed to Moscow; a person picks what the server is for (YouTube, Discord, ...) and the servers that do not fit are dimmed. A server with no check says "Not checked". These parts never show a node address.
 8. A line at the bottom: "This link is personal — don't share it. Works while the subscription is active."
 
 A platform with no app gets "There's no app for … — pick another device above". A person who gets nothing yet sees "The server is still being set up — message the admin."

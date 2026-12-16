@@ -61,6 +61,33 @@ export type ServerDns = {
   /** Key devices on this server that still need a key with the new DNS. */
   keys_to_refresh: string[];
 };
+/** One service on one server: what the node's checks found. `state` is the check's; `text` is the state in the page's language, as the server words it. */
+export type CheckService = { id: string; name: string; state: "open" | "partial" | "closed" | "unknown"; detail: "" | "originals_only" | "captcha"; text: string };
+/**
+ * What the checks of the nodes say of one server (subs/page_checks.go): the services, the one line the row folds to, "from Russia" and
+ * the speed to Moscow. There is no address in it: the node's own is never sent here.
+ */
+export type ServerChecks = {
+  /** When the site check finished; 0 when it did not (the page then says nothing about the time). */
+  checked_unix: number;
+  /** The country the sites see the server in (ISO code), "" when the address databases disagree; may differ from the server's own. */
+  seen_country: string;
+  services: CheckService[];
+  summary: { kind: string; tone: "ok" | "warn" | "ru" | "unknown"; text: string; missing: string[] };
+  ru: { state: "ok" | "part" | "bad" | "unknown"; text: string };
+  speed: { state: "ok" | "none"; mbit_s: number; at_unix: number };
+};
+/** The servers that fit one need of "pick a server for ...", best first (server ids of `servers[]`). `need`: any | youtube | discord | telegram | chatgpt | netflix | ru. */
+export type ServerPick = { need: string; node_ids: string[] };
+/** One announcement of the owner, in the language of the page (pinned ones come first, then the newest). `tag`: new | work | important | servers | update. */
+export type Announcement = { id: string; date_unix: number; tag: string; pinned: boolean; title: string; text: string };
+/** One line of a release: `kind` is new | chg | fix. */
+export type ReleaseChange = { kind: "new" | "chg" | "fix"; text: string };
+export type Release = { version: string; published_unix: number; title: string; changes: ReleaseChange[] };
+/** Questions and answers, as the server cut them to this panel's settings: an answer is plain text, "\n" between lines, "- " starts a bullet. */
+export type FaqItem = { id: string; q: string; a: string };
+export type FaqGroup = { id: string; title: string; items: FaqItem[] };
+
 /** A server of the person, as the page may name it: never the panel's node name. `id` is only what the DNS call needs. */
 export type ServerEntry = {
   id: string;
@@ -74,6 +101,8 @@ export type ServerEntry = {
   online: boolean;
   load: LoadLevel | null;
   dns: ServerDns | null;
+  /** What opens on this server; null when nothing fresh is known of it ("not checked"). */
+  checks: ServerChecks | null;
 };
 /**
  * A preset the page names. `name` and `description` are in the language of the browser; `names` and `descriptions` hold the
@@ -196,6 +225,14 @@ export type MgData = {
     devices_used: number;
   };
   announcement: string;
+  /** The owner's announcements that are on now (empty: the block is not drawn). */
+  announcements: Announcement[];
+  /** The panel's release notes as short text, newest first (empty: no block). */
+  whats_new: Release[];
+  /** The questions and answers (empty: no block). */
+  faq: FaqGroup[];
+  /** Which servers fit each need; empty while no server has fresh checks. */
+  server_picker: ServerPick[];
   support_url: string;
   options: { show_announcement: boolean; show_support: boolean; show_qr: boolean };
   apps: AppEntry[];

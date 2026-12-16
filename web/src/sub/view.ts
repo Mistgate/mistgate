@@ -1,6 +1,7 @@
 import { brandName, hasCustomLogo, logoSrc } from "./brand";
 import { devicesSection } from "./devices";
 import { h, type Kid } from "./dom";
+import { belowTabs } from "./feed";
 import { dict, htmlLang, langNames, langs, langShort, type Dict } from "./i18n";
 import { icon, type IconName } from "./icons";
 import { safeUrl, serversOf } from "./logic";
@@ -137,15 +138,11 @@ function panel(c: Ctx): Kid[] {
 
 // ---- the end of the page ----
 
-/** The help card (the board's "Не нашли ответ" row): the way to the support, when the page has one. */
+/** The help card (the board's "Не нашли ответ" row): the way to the support, when the page has one. It stands under the questions (feed.ts). */
 function help({ d, t, support }: Ctx): HTMLElement | null {
   // the board draws it under the tabs, so only for a subscription that works (the other states have the button in the note)
   if (!support || d.user.status !== "active") return null;
-  return h(
-    "div",
-    { class: "u-below" },
-    h("section", { class: "u-card u-ask", "aria-label": t.helpT }, h("p", null, t.askNo), h("a", { class: "u-btn", href: support, target: "_blank", rel: "noopener noreferrer", "data-k": "help-write" }, icon("chat"), t.writeSupport)),
-  );
+  return h("section", { class: "u-card u-ask", "aria-label": t.helpT }, h("p", null, t.askNo), h("a", { class: "u-btn", href: support, target: "_blank", rel: "noopener noreferrer", "data-k": "help-write" }, icon("chat"), t.writeSupport));
 }
 
 const themeIcon: Record<Theme, IconName> = { auto: "system", light: "sun", dark: "moon" };
@@ -169,6 +166,6 @@ export function view(d: MgData, s: State, a: Actions): HTMLElement {
   const support = d.options.show_support ? safeUrl(d.support_url) : "";
   const c: Ctx = { d, s, a, t, support };
   const active = d.user.status === "active";
-  const children: Kid[] = [pageHeader(d, s.lang, a.lang, support), announcement(c), heroCard(c), alertCard(c), ...(active ? [tabs(c), ...panel(c)] : devicesSection(c)), help(c), footer(c)];
+  const children: Kid[] = [pageHeader(d, s.lang, a.lang, support), announcement(c), heroCard(c), alertCard(c), ...(active ? [tabs(c), ...panel(c)] : devicesSection(c)), active ? belowTabs(c, help(c)) : null, footer(c)];
   return h("main", { class: "wrap" }, ...children);
 }

@@ -11,7 +11,8 @@ import type { MgData } from "./types";
 //
 //   lang=en|ru|zh|fa|tr    the language (before the one remembered on this device)      theme=light|dark, as=<platform>: main.ts
 //   tab=servers|telegram|trusttunnel|devices      more=1 the long list of devices unfolded      proxy=<n> the n-th proxy of the Telegram and TrustTunnel panels
-//   sheet=pick|link|conn|key|full      the window "New device" at that step (full: no place left)       sheet=made  a key made in the window ("ready")
+//   need=<need of the picker>  open=<server id> the row unfolded  faq=<question id> the open question  faqq=<words> the search of the questions (cases feed, checks)
+//   sheet=pick|link|conn|key|full     the window "New device" at that step (full: no place left)       sheet=made  a key made in the window ("ready")
 //   &profile=<profile id>  the key chosen in the form      &list=1  its servers unfolded (the key form, sheet=key)      &route=ru-direct  its second choice
 //   key=<device id>[&country=<n>]      the key of a device (the n-th config)        renew=<device id>    the new key of a stale device
 //   menu=<id>   the menu of a device       rename=<id>       ask=remove:<id>|rotate:<id>       stale=<id>  the question of a stale key
@@ -28,6 +29,10 @@ export function devScene(query: URLSearchParams, data: MgData, st: State, a: Act
   const tab = q("tab");
   if (tab && tabs.includes(tab)) st.tab = tab as Tab;
   if (q("more") === "1") st.devicesOpen = true;
+  st.need = q("need") ?? st.need;
+  st.open = q("open") ?? st.open;
+  st.faq = q("faq") ?? st.faq;
+  st.faqQ = q("faqq") ?? st.faqQ;
   const proxy = Number(q("proxy"));
   if (proxy > 0) for (const k of ["tg", "tt"] as const) pickProxy(k, proxy);
 

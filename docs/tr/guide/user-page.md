@@ -39,6 +39,8 @@ Yukarıdan aşağıya:
 5. **Telegram proxy'si**, sahip Telegram'ı kişi için açtıysa, sunucuların altında ([Telegram proxy'si](#telegram-proxysi) bölümüne bakın).
 6. **Cihazlarım**: bağlantıdaki uygulamaların ve kişinin anahtarlarının tek listesi ve her iki yol için tek bir **Cihaz ekle** düğmesi ([Cihazlarım](#cihazlarım) bölümüne bakın). Listenin altında, sahip kişiler için bir bot kurduysa, **Telegram bildirimleri** bloğu ([Telegram bildirimleri](#telegram-bildirimleri) bölümüne bakın).
 7. **Destek**: “Bir şey çalışmıyor mu?” ve, **Destek düğmesi** açıksa ve bir bağlantı ayarlıysa, destek bağlantısına giden bir düğme.
+
+Sekmelerin altında sayfa, sahibin ve panelin kişilere söylediklerini sayfanın dilinde gösterir: **Duyurular** (önce sabitlenmiş olan, sonra en yeniler; ilki üstte afiş olarak da görünür), **Yenilikler** (panelin sürüm notları) ve **Sorular ve yanıtlar** (arama ve açılan yanıtlar), altlarında destek kartı. İçinde bir şey olmayan blok çizilmez. Sunucu tablosunda **Neler açılıyor** sütunu her sunucu için hangi hizmetlerin açıldığını, Rusya'dan açılıp açılmadığını ve Moskova'ya hızı gösterir; kişi sunucuyu ne için istediğini seçer (YouTube, Discord, ...) ve uymayan sunucular soluklaşır. Kontrolü olmayan sunucuda “Kontrol edilmedi” yazar. Bu bölümler hiçbir zaman bir düğüm adresi göstermez.
 8. Altta bir satır: “Bu bağlantı size özel — kimseyle paylaşmayın. Abonelik etkin olduğu sürece çalışır.”
 
 Uygulaması olmayan bir platform “… için henüz uygulama yok” iletisini ve bağlantıyı kopyalama ya da başka bir cihaz seçme önerisini alır. Henüz hiçbir şey almayan bir kişi “Sunucu hâlâ kuruluyor — yöneticiye yazın.” iletisini görür.

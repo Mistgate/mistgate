@@ -48,6 +48,9 @@ const paths = {
   sun: [circle(12, 12, 4), "M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"],
   moon: ["M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"],
   chat: ["M4.5 19.5V7a2.5 2.5 0 0 1 2.5-2.5h10A2.5 2.5 0 0 1 19.5 7v7a2.5 2.5 0 0 1-2.5 2.5H8z"],
+  /** the question search of the boards; the pin of an announcement that stays on top */
+  search: [circle(11, 11, 6.5), "m16 16 4.5 4.5"],
+  pin: ["M9 4h6l-.8 5.2L17 12v1.5H7V12l2.8-2.8z", "M12 13.5V20"],
   /** the device rows of the boards (.u-dv .tl): a phone */
   ph: ["M9.3 2.5h5.4a2.8 2.8 0 0 1 2.8 2.8v13.4a2.8 2.8 0 0 1-2.8 2.8H9.3a2.8 2.8 0 0 1-2.8-2.8V5.3a2.8 2.8 0 0 1 2.8-2.8zM10.5 18h3"],
   // E14-C, the windows (V2DlgMenu, V2DlgDelete): the board's own bin (a lid and a plain bucket), not the older .trash

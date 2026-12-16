@@ -1,5 +1,6 @@
-import { FLAG_H, FLAG_W, flagArt, type FlagShape } from "../lib/flag-art";
+import { checksPanel, dimmed, isOpen, moreButton, needBar, panelId, phoneLine, summaryCell, summaryText } from "./checks";
 import { h, type Kid } from "./dom";
+import { flag } from "./flag";
 import { icon } from "./icons";
 import {
   canChooseDns,
@@ -7,6 +8,7 @@ import {
   showsLinkDns,
   dnsDefault,
   dnsPresetOf,
+  hasChecks,
   hasKeys,
   hasLink,
   keyAppName,
@@ -21,9 +23,8 @@ import {
   showsKeyDns,
   usesKeys,
 } from "./logic";
-import type { Dict } from "./i18n";
 import type { Ctx } from "./state";
-import type { Lang, LoadLevel, Platform, ServerEntry } from "./types";
+import type { LoadLevel, Platform, ServerEntry } from "./types";
 
 // The servers of the person, as the board draws them: a card with a table (a computer) or a list of rows (a phone). The bar over it
 // says whether the servers work, how busy they are, and (for the apps that use the link) which DNS they get, with the way to
@@ -34,36 +35,8 @@ import type { Lang, LoadLevel, Platform, ServerEntry } from "./types";
 
 const fills: Record<LoadLevel, number> = { low: 1, medium: 2, high: 3 };
 const rank: Record<LoadLevel, number> = { low: 0, medium: 1, high: 2 };
-const svgNs = "http://www.w3.org/2000/svg";
 
-/** The drawn flag inside a .fl2 tile: the admin's shapes (lib/flag-art.ts), stretched to the tile, built with createElementNS. */
-function flagSvg(art: readonly FlagShape[]): SVGSVGElement {
-  const svg = document.createElementNS(svgNs, "svg");
-  svg.setAttribute("viewBox", `0 0 ${FLAG_W} ${FLAG_H}`);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("aria-hidden", "true");
-  for (const [tag, attrs] of art) {
-    const el = document.createElementNS(svgNs, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-    svg.append(el);
-  }
-  return svg;
-}
-
-/**
- * The flag of a server (or of a proxy link): the board's .fl2 tile with the flag drawn in it (the same countries as the admin;
- * .fl-de names which), the two letters of the code for any other country (.cc), a plain tile for a server with no country (.nc).
- * The code never becomes a class by itself: .id, .sk and other two-letter classes of the page would style the tile. `decor`:
- * the name stands beside it, so it says nothing.
- */
-export function flag(c: { t: Dict; s: { lang: Lang } }, s: Pick<ServerEntry, "country_code" | "place" | "label">, decor = false): HTMLElement {
-  const cc = s.country_code.trim().toLowerCase();
-  const ok = /^[a-z]{2}$/.test(cc);
-  const named = ok && !decor;
-  const art = ok ? flagArt(cc) : null;
-  const kind = !ok ? "nc" : art ? `fl-${cc}` : "cc";
-  return h("span", { class: `fl2 ${kind}`, role: named ? "img" : false, "aria-label": named ? c.t.flagOf(serverName(s, c.s.lang).country) : false, "aria-hidden": named ? false : "true" }, art ? flagSvg(art) : kind === "cc" && cc.toUpperCase());
-}
+export { flag };
 
 /** "In the app": the names the apps show this server under, without repeats. */
 const appNamesOf = (s: ServerEntry): string[] => [...new Set((s.connections.some((x) => x.way === "link" && x.app_name) ? s.connections.filter((x) => x.way === "link").map((x) => x.app_name) : s.app_names).filter(Boolean))];
@@ -95,54 +68,71 @@ function dnsText(c: Ctx, x: ServerEntry): string {
 
 const meter = (level: LoadLevel) => h("span", { class: `u-meter${level === "high" ? " hi" : ""}`, "aria-hidden": "true" }, ...[1, 2, 3].map((n) => h("i", { class: n <= fills[level] ? "f" : "" })));
 
-/** The name cell of a row: the flag, then the country, the owner's place and the number among the twins, and under them the domain the keys connect to (when the panel says it). */
-function nameCell(c: Ctx, all: ServerEntry[], x: ServerEntry, phone: boolean): HTMLElement {
-  const { t, s } = c;
+/**
+ * The name cell of a row: the flag, then the country, the owner's place and the number among the twins, and under them the domain the keys connect to (when the panel says it).
+ * With the checks on, the cell of a computer's row is the button that unfolds it (`toggle`), and a phone's name carries the line under it (`under`).
+ */
+function nameCell(c: Ctx, all: ServerEntry[], x: ServerEntry, phone: boolean, o: { toggle?: boolean; under?: Kid } = {}): HTMLElement {
+  const { t, s, a } = c;
   const n = serverName(x, s.lang);
   const names = appNamesOf(x);
   const num = serverNum(all, x);
+  const open = isOpen(c, x);
   return h(
-    phone ? "span" : "div",
-    { class: "u-name", title: names.length > 0 ? `${t.inApp}: ${names.join(", ")}` : false },
+    o.toggle ? "button" : phone ? "span" : "div",
+    {
+      class: "u-name",
+      title: names.length > 0 ? `${t.inApp}: ${names.join(", ")}` : false,
+      ...(o.toggle ? { type: "button", "aria-expanded": open, "aria-controls": open ? panelId(x) : false, "data-k": `ck-${x.id}`, on: { click: () => a.server(x.id) } } : {}),
+    },
     flag(c, x, phone),
     h(
       "span",
       { class: "nx" },
       h("span", { class: "l1" }, h("span", null, h("bdi", null, n.country)), n.place && h("small", null, h("bdi", null, n.place)), num && h("span", { class: "id" }, num)),
       x.host && h("span", { class: "dom" }, x.host),
+      o.under,
     ),
   );
+}
+
+/** How busy the server is: three bars and a word, a dash when its level is unknown, "not answering" for a server that is down. */
+function loadCell(c: Ctx, x: ServerEntry, extra = ""): HTMLElement {
+  const { t } = c;
+  return x.online
+    ? h("div", { class: `u-load${x.load === "high" ? " hi" : ""}${extra}` }, ...(x.load ? [meter(x.load), t.loadLevel[x.load]] : [h("span", { class: "u-dim" }, "—")]))
+    : h("div", { class: `u-load${extra}` }, h("i", { class: "u-dot off" }), t.down);
 }
 
 /** The pencil of a row (and the whole row of a phone) opens the DNS window for this server: its keys' DNS can be chosen. */
 const editable = (c: Ctx, x: ServerEntry) => x.online && canChooseDns(c.d, x);
 
-function deskRow(c: Ctx, all: ServerEntry[], x: ServerEntry, dnsCol: boolean): HTMLElement {
+function deskRow(c: Ctx, all: ServerEntry[], x: ServerEntry, dnsCol: boolean, ck = false): HTMLElement {
   const { t, a } = c;
   const label = serverText(x, c.s.lang);
-  const cell = x.online
-    ? h("div", { class: `u-load${x.load === "high" ? " hi" : ""}` }, ...(x.load ? [meter(x.load), t.loadLevel[x.load]] : [h("span", { class: "u-dim" }, "—")]))
-    : h("div", { class: "u-load" }, h("i", { class: "u-dot off" }), t.down);
-  return h(
-    "div",
-    { class: `u-tr only-w${x.online ? "" : " off"}` },
-    nameCell(c, all, x, false),
-    cell,
-    h("div", null, ...(x.online ? tags(c, x, false) : [h("span", { class: "u-dim" }, t.downS)])),
-    dnsCol && h("span", { class: "u-dns" }, h("bdi", null, dnsText(c, x))),
-    dnsCol &&
-      h("span", null, editable(c, x) && h("button", { class: "u-ic", type: "button", "data-k": `dns-${x.id}`, "aria-label": t.dnsEditAria(label), on: { click: () => a.dns.open(x.id) } }, icon("pencil"))),
-  );
+  const pencil = editable(c, x) && h("button", { class: "u-ic", type: "button", "data-k": `dns-${x.id}`, "aria-label": t.dnsEditAria(label), on: { click: () => a.dns.open(x.id) } }, icon("pencil"));
+  const route = h("div", null, ...(x.online ? tags(c, x, false) : [h("span", { class: "u-dim" }, t.downS)]));
+  const dns = dnsCol && h("span", { class: `u-dns${ck ? " c-dns" : ""}` }, h("bdi", null, dnsText(c, x)));
+  // the checks add the column "what opens" after the name, and one more cell at the end: the pencil and the button that unfolds the row
+  if (ck) return h("div", { class: `u-tr u-ck only-w${x.online ? "" : " off"}` }, nameCell(c, all, x, false, { toggle: true }), summaryCell(c, x), loadCell(c, x, " c-load"), route, dns, h("span", { class: "c-act" }, pencil, moreButton(c, x, label)));
+  return h("div", { class: `u-tr only-w${x.online ? "" : " off"}` }, nameCell(c, all, x, false), loadCell(c, x), route, dns, dnsCol && h("span", null, pencil));
 }
 
-function phoneRow(c: Ctx, all: ServerEntry[], x: ServerEntry): HTMLElement {
+function phoneRow(c: Ctx, all: ServerEntry[], x: ServerEntry, ck = false): HTMLElement {
   const { t, a } = c;
   const label = serverText(x, c.s.lang);
   const num = serverNum(all, x);
   const state = x.online ? [t.up, x.load ? t.srvLoad(t.loadLevel[x.load]) : ""].filter(Boolean).join(t.listSep) : t.down;
-  const kids: Kid[] = [nameCell(c, all, x, true), ...(x.online ? tags(c, x, true) : []), x.online ? x.load && meter(x.load) : h("span", { class: "u-dim" }, t.down)];
+  const kids: Kid[] = [nameCell(c, all, x, true, ck ? { under: phoneLine(c, x) } : {}), ...(x.online ? tags(c, x, true) : []), x.online ? x.load && meter(x.load) : h("span", { class: "u-dim" }, t.down)];
   const edit = editable(c, x);
   const aria = `${label}${num ? ` ${num}` : ""}: ${state}`;
+  // with the checks the row is the button that unfolds it; the DNS is asked for in the unfolded part
+  if (ck) {
+    const chev = icon("chev");
+    chev.classList.add("chv");
+    const open = isOpen(c, x);
+    return h("button", { class: `u-sr only-m${x.online ? "" : " off"}`, type: "button", "aria-expanded": open, "aria-controls": open ? panelId(x) : false, "aria-label": `${aria}. ${summaryText(c, x)}`, "data-k": `ckp-${x.id}`, on: { click: () => a.server(x.id) } }, ...kids, chev);
+  }
   if (!edit) return h("div", { class: `u-sr only-m${x.online ? "" : " off"}`, role: "group", "aria-label": aria }, ...kids);
   const chev = icon("next");
   chev.classList.add("chv");
@@ -232,16 +222,44 @@ export function serversSection(c: Ctx): Kid[] {
   if (all.length === 0) return [h("section", { class: "u-card", "aria-label": t.serversT }, h("p", { class: "u-empty" }, t.srvNone))];
   // the DNS of the keys is a column only for a person whose servers have one
   const dnsCol = all.some((x) => showsKeyDns(d, x));
+  // what opens on a server: when the checks know anything of a server, the table has the column, the picker and the rows that unfold; else it is the old one
+  const ck = hasChecks(d);
+  const rows = ck ? all.map((x, i) => checkedRow(c, all, x, dnsCol, i)) : [...all.map((x) => deskRow(c, all, x, dnsCol)), ...all.map((x) => phoneRow(c, all, x))];
   return [
     h(
       "section",
-      { class: `u-card u-tbl${dnsCol ? "" : " k3"}`, "aria-label": t.serversT },
+      { class: `u-card u-tbl${dnsCol ? "" : " k3"}${ck ? " ck" : ""}`, "aria-label": t.serversT },
       bar(c, all),
-      h("div", { class: "u-tr u-th only-w" }, h("span", null, t.thServer), h("span", null, t.loadK), h("span", null, t.thRoute), dnsCol && h("span", null, t.thDns), dnsCol && h("span", null)),
-      ...all.map((x) => deskRow(c, all, x, dnsCol)),
-      ...all.map((x) => phoneRow(c, all, x)),
+      ck && needBar(c, all),
+      h(
+        "div",
+        { class: `u-tr u-th only-w${ck ? " u-ck" : ""}` },
+        h("span", null, t.thServer),
+        ck && h("span", null, t.ckCol),
+        h("span", { class: ck ? "c-load" : undefined }, t.loadK),
+        h("span", null, t.thRoute),
+        dnsCol && h("span", { class: ck ? "c-dns" : undefined }, t.thDns),
+        (dnsCol || ck) && h("span", null),
+      ),
+      ...rows,
       busyNote(c, all),
       legend(c, all),
     ),
   ];
+}
+
+/** One server with the checks on: its row for a computer and for a phone, and under them the part that unfolds. */
+function checkedRow(c: Ctx, all: ServerEntry[], x: ServerEntry, dnsCol: boolean, i: number): HTMLElement {
+  const { t, a } = c;
+  const label = serverText(x, c.s.lang);
+  const open = isOpen(c, x);
+  // a phone has no pencil on the row (the row unfolds): the DNS is asked for in the unfolded part
+  const dns = editable(c, x) && h("button", { class: "u-btn only-m", type: "button", "data-k": `dns-x-${x.id}`, "aria-label": t.dnsEditAria(label), on: { click: () => a.dns.open(x.id) } }, icon("pencil"), t.dnsChange);
+  return h(
+    "div",
+    { class: `u-sw${dimmed(c, x) ? " dim" : ""}${open ? " open" : ""}`, style: { "--ri": String(i) } },
+    deskRow(c, all, x, dnsCol, true),
+    phoneRow(c, all, x, true),
+    open && checksPanel(c, x, label, dns),
+  );
 }
