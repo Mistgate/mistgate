@@ -450,7 +450,7 @@ func externalReadArgs() map[string]map[string]any {
 		"user_notify_settings_get": {}, "user_notify_log": {},
 		"client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {},
 		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
-		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {},
+		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {}, "announcements_list": {},
 	}
 }
 
@@ -1061,7 +1061,7 @@ func (e *env) scenario() {
 		"tasks_list": {}, "os_updates_status": {}, "client_api_settings": {}, "outdated_devices": {},
 		"user_notify_settings_get": {}, "user_notify_log": {},
 		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
-		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {},
+		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {}, "announcements_list": {},
 	}
 	// These need a fixture the throwaway panel does not have (a connected node, a profile, a relay): a clean tool error is
 	// an answer; a protocol error never is.

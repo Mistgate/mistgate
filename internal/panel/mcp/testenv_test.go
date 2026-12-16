@@ -416,6 +416,8 @@ type world struct {
 	dnsCreateReq        []*adminv1.CreateDnsPresetRequest
 	dnsUpdateReq        []*adminv1.UpdateDnsPresetRequest
 	dnsDeleteReq        []*adminv1.DeleteDnsPresetRequest
+	anns                []*adminv1.Announcement // the announcements of the user page (tools_announcements_test.go)
+	annWrites           []string                // "create", "update", "delete" in the order the panel was asked
 	nodeUpdateReq       []*adminv1.UpdateNodeRequest
 	inboundUpdateReq    []*adminv1.UpdateInboundRequest
 	inboundStale        bool // a write of an inbound is refused as "changed since it was read"

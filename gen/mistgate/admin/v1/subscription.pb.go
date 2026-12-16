@@ -2316,6 +2316,466 @@ func (x *PreviewMihomoTemplateResponse) GetNotServed() string {
 	return ""
 }
 
+// One announcement of the user page. titles and texts are by language code (en, ru, zh, fa, tr): at least one language has a title, and a
+// person gets their own language, else English, else Russian, else the first one that has a text.
+type Announcement struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// The date shown with it (unix seconds); on create 0 = now.
+	DateUnix int64 `protobuf:"varint,2,opt,name=date_unix,json=dateUnix,proto3" json:"date_unix,omitempty"`
+	// new | work | important | servers | update
+	Tag string `protobuf:"bytes,3,opt,name=tag,proto3" json:"tag,omitempty"`
+	// A pinned announcement is listed before the others, whatever its date.
+	Pinned bool `protobuf:"varint,4,opt,name=pinned,proto3" json:"pinned,omitempty"`
+	// From this time on the page no longer shows it (unix seconds); 0 = it stays until it is deleted.
+	EndsUnix    int64             `protobuf:"varint,5,opt,name=ends_unix,json=endsUnix,proto3" json:"ends_unix,omitempty"`
+	Titles      map[string]string `protobuf:"bytes,6,rep,name=titles,proto3" json:"titles,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"` // at most 120 characters
+	Texts       map[string]string `protobuf:"bytes,7,rep,name=texts,proto3" json:"texts,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`   // at most 1000 characters
+	CreatedUnix int64             `protobuf:"varint,8,opt,name=created_unix,json=createdUnix,proto3" json:"created_unix,omitempty"`
+	UpdatedUnix int64             `protobuf:"varint,9,opt,name=updated_unix,json=updatedUnix,proto3" json:"updated_unix,omitempty"`
+	// Read only: the page shows it now (it has not ended).
+	Active        bool `protobuf:"varint,10,opt,name=active,proto3" json:"active,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Announcement) Reset() {
+	*x = Announcement{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Announcement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Announcement) ProtoMessage() {}
+
+func (x *Announcement) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Announcement.ProtoReflect.Descriptor instead.
+func (*Announcement) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *Announcement) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Announcement) GetDateUnix() int64 {
+	if x != nil {
+		return x.DateUnix
+	}
+	return 0
+}
+
+func (x *Announcement) GetTag() string {
+	if x != nil {
+		return x.Tag
+	}
+	return ""
+}
+
+func (x *Announcement) GetPinned() bool {
+	if x != nil {
+		return x.Pinned
+	}
+	return false
+}
+
+func (x *Announcement) GetEndsUnix() int64 {
+	if x != nil {
+		return x.EndsUnix
+	}
+	return 0
+}
+
+func (x *Announcement) GetTitles() map[string]string {
+	if x != nil {
+		return x.Titles
+	}
+	return nil
+}
+
+func (x *Announcement) GetTexts() map[string]string {
+	if x != nil {
+		return x.Texts
+	}
+	return nil
+}
+
+func (x *Announcement) GetCreatedUnix() int64 {
+	if x != nil {
+		return x.CreatedUnix
+	}
+	return 0
+}
+
+func (x *Announcement) GetUpdatedUnix() int64 {
+	if x != nil {
+		return x.UpdatedUnix
+	}
+	return 0
+}
+
+func (x *Announcement) GetActive() bool {
+	if x != nil {
+		return x.Active
+	}
+	return false
+}
+
+type ListAnnouncementsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAnnouncementsRequest) Reset() {
+	*x = ListAnnouncementsRequest{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnouncementsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnouncementsRequest) ProtoMessage() {}
+
+func (x *ListAnnouncementsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnouncementsRequest.ProtoReflect.Descriptor instead.
+func (*ListAnnouncementsRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{28}
+}
+
+type ListAnnouncementsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// As the page lists them: pinned first, then the newest date first; the ended ones follow in the same order.
+	Announcements []*Announcement `protobuf:"bytes,1,rep,name=announcements,proto3" json:"announcements,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListAnnouncementsResponse) Reset() {
+	*x = ListAnnouncementsResponse{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListAnnouncementsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListAnnouncementsResponse) ProtoMessage() {}
+
+func (x *ListAnnouncementsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListAnnouncementsResponse.ProtoReflect.Descriptor instead.
+func (*ListAnnouncementsResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ListAnnouncementsResponse) GetAnnouncements() []*Announcement {
+	if x != nil {
+		return x.Announcements
+	}
+	return nil
+}
+
+type CreateAnnouncementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Announcement  *Announcement          `protobuf:"bytes,1,opt,name=announcement,proto3" json:"announcement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAnnouncementRequest) Reset() {
+	*x = CreateAnnouncementRequest{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAnnouncementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAnnouncementRequest) ProtoMessage() {}
+
+func (x *CreateAnnouncementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAnnouncementRequest.ProtoReflect.Descriptor instead.
+func (*CreateAnnouncementRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *CreateAnnouncementRequest) GetAnnouncement() *Announcement {
+	if x != nil {
+		return x.Announcement
+	}
+	return nil
+}
+
+type CreateAnnouncementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Announcement  *Announcement          `protobuf:"bytes,1,opt,name=announcement,proto3" json:"announcement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateAnnouncementResponse) Reset() {
+	*x = CreateAnnouncementResponse{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateAnnouncementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateAnnouncementResponse) ProtoMessage() {}
+
+func (x *CreateAnnouncementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateAnnouncementResponse.ProtoReflect.Descriptor instead.
+func (*CreateAnnouncementResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *CreateAnnouncementResponse) GetAnnouncement() *Announcement {
+	if x != nil {
+		return x.Announcement
+	}
+	return nil
+}
+
+type UpdateAnnouncementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Announcement  *Announcement          `protobuf:"bytes,1,opt,name=announcement,proto3" json:"announcement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAnnouncementRequest) Reset() {
+	*x = UpdateAnnouncementRequest{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAnnouncementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAnnouncementRequest) ProtoMessage() {}
+
+func (x *UpdateAnnouncementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAnnouncementRequest.ProtoReflect.Descriptor instead.
+func (*UpdateAnnouncementRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *UpdateAnnouncementRequest) GetAnnouncement() *Announcement {
+	if x != nil {
+		return x.Announcement
+	}
+	return nil
+}
+
+type UpdateAnnouncementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Announcement  *Announcement          `protobuf:"bytes,1,opt,name=announcement,proto3" json:"announcement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateAnnouncementResponse) Reset() {
+	*x = UpdateAnnouncementResponse{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateAnnouncementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateAnnouncementResponse) ProtoMessage() {}
+
+func (x *UpdateAnnouncementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateAnnouncementResponse.ProtoReflect.Descriptor instead.
+func (*UpdateAnnouncementResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *UpdateAnnouncementResponse) GetAnnouncement() *Announcement {
+	if x != nil {
+		return x.Announcement
+	}
+	return nil
+}
+
+type DeleteAnnouncementRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAnnouncementRequest) Reset() {
+	*x = DeleteAnnouncementRequest{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAnnouncementRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAnnouncementRequest) ProtoMessage() {}
+
+func (x *DeleteAnnouncementRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAnnouncementRequest.ProtoReflect.Descriptor instead.
+func (*DeleteAnnouncementRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *DeleteAnnouncementRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type DeleteAnnouncementResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteAnnouncementResponse) Reset() {
+	*x = DeleteAnnouncementResponse{}
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteAnnouncementResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteAnnouncementResponse) ProtoMessage() {}
+
+func (x *DeleteAnnouncementResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_subscription_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteAnnouncementResponse.ProtoReflect.Descriptor instead.
+func (*DeleteAnnouncementResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_subscription_proto_rawDescGZIP(), []int{35}
+}
+
 var File_mistgate_admin_v1_subscription_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_subscription_proto_rawDesc = "" +
@@ -2495,7 +2955,40 @@ const file_mistgate_admin_v1_subscription_proto_rawDesc = "" +
 	"\n" +
 	"group_name\x18\x03 \x01(\tR\tgroupName\x12\x1d\n" +
 	"\n" +
-	"not_served\x18\x04 \x01(\tR\tnotServed*8\n" +
+	"not_served\x18\x04 \x01(\tR\tnotServed\"\xdc\x03\n" +
+	"\fAnnouncement\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
+	"\tdate_unix\x18\x02 \x01(\x03R\bdateUnix\x12\x10\n" +
+	"\x03tag\x18\x03 \x01(\tR\x03tag\x12\x16\n" +
+	"\x06pinned\x18\x04 \x01(\bR\x06pinned\x12\x1b\n" +
+	"\tends_unix\x18\x05 \x01(\x03R\bendsUnix\x12C\n" +
+	"\x06titles\x18\x06 \x03(\v2+.mistgate.admin.v1.Announcement.TitlesEntryR\x06titles\x12@\n" +
+	"\x05texts\x18\a \x03(\v2*.mistgate.admin.v1.Announcement.TextsEntryR\x05texts\x12!\n" +
+	"\fcreated_unix\x18\b \x01(\x03R\vcreatedUnix\x12!\n" +
+	"\fupdated_unix\x18\t \x01(\x03R\vupdatedUnix\x12\x16\n" +
+	"\x06active\x18\n" +
+	" \x01(\bR\x06active\x1a9\n" +
+	"\vTitlesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a8\n" +
+	"\n" +
+	"TextsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x1a\n" +
+	"\x18ListAnnouncementsRequest\"b\n" +
+	"\x19ListAnnouncementsResponse\x12E\n" +
+	"\rannouncements\x18\x01 \x03(\v2\x1f.mistgate.admin.v1.AnnouncementR\rannouncements\"`\n" +
+	"\x19CreateAnnouncementRequest\x12C\n" +
+	"\fannouncement\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.AnnouncementR\fannouncement\"a\n" +
+	"\x1aCreateAnnouncementResponse\x12C\n" +
+	"\fannouncement\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.AnnouncementR\fannouncement\"`\n" +
+	"\x19UpdateAnnouncementRequest\x12C\n" +
+	"\fannouncement\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.AnnouncementR\fannouncement\"a\n" +
+	"\x1aUpdateAnnouncementResponse\x12C\n" +
+	"\fannouncement\x18\x01 \x01(\v2\x1f.mistgate.admin.v1.AnnouncementR\fannouncement\"+\n" +
+	"\x19DeleteAnnouncementRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x1c\n" +
+	"\x1aDeleteAnnouncementResponse*8\n" +
 	"\bHappPing\x12\x19\n" +
 	"\x15HAPP_PING_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rHAPP_PING_TCP\x10\x01*\x8e\x01\n" +
@@ -2518,7 +3011,8 @@ const file_mistgate_admin_v1_subscription_proto_rawDesc = "" +
 	"\x10SUB_FORMAT_DECOY\x10\x03\x12\x1a\n" +
 	"\x16SUB_FORMAT_MIHOMO_YAML\x10\x04\x12\x18\n" +
 	"\x14SUB_FORMAT_XRAY_JSON\x10\x05\x12\x1b\n" +
-	"\x17SUB_FORMAT_SINGBOX_JSON\x10\x062\xdd\x06\n" +
+	"\x17SUB_FORMAT_SINGBOX_JSON\x10\x062\xa6\n" +
+	"\n" +
 	"\x13SubscriptionService\x12\x80\x01\n" +
 	"\x17GetSubscriptionSettings\x121.mistgate.admin.v1.GetSubscriptionSettingsRequest\x1a2.mistgate.admin.v1.GetSubscriptionSettingsResponse\x12\x89\x01\n" +
 	"\x1aUpdateSubscriptionSettings\x124.mistgate.admin.v1.UpdateSubscriptionSettingsRequest\x1a5.mistgate.admin.v1.UpdateSubscriptionSettingsResponse\x12\\\n" +
@@ -2526,7 +3020,11 @@ const file_mistgate_admin_v1_subscription_proto_rawDesc = "" +
 	"\rTestUserAgent\x12'.mistgate.admin.v1.TestUserAgentRequest\x1a(.mistgate.admin.v1.TestUserAgentResponse\x12}\n" +
 	"\x16PreviewResponseHeaders\x120.mistgate.admin.v1.PreviewResponseHeadersRequest\x1a1.mistgate.admin.v1.PreviewResponseHeadersResponse\x12z\n" +
 	"\x15PreviewMihomoTemplate\x12/.mistgate.admin.v1.PreviewMihomoTemplateRequest\x1a0.mistgate.admin.v1.PreviewMihomoTemplateResponse\x12z\n" +
-	"\x15PreviewRoutingProfile\x12/.mistgate.admin.v1.PreviewRoutingProfileRequest\x1a0.mistgate.admin.v1.PreviewRoutingProfileResponseB\xcc\x01\n" +
+	"\x15PreviewRoutingProfile\x12/.mistgate.admin.v1.PreviewRoutingProfileRequest\x1a0.mistgate.admin.v1.PreviewRoutingProfileResponse\x12n\n" +
+	"\x11ListAnnouncements\x12+.mistgate.admin.v1.ListAnnouncementsRequest\x1a,.mistgate.admin.v1.ListAnnouncementsResponse\x12q\n" +
+	"\x12CreateAnnouncement\x12,.mistgate.admin.v1.CreateAnnouncementRequest\x1a-.mistgate.admin.v1.CreateAnnouncementResponse\x12q\n" +
+	"\x12UpdateAnnouncement\x12,.mistgate.admin.v1.UpdateAnnouncementRequest\x1a-.mistgate.admin.v1.UpdateAnnouncementResponse\x12q\n" +
+	"\x12DeleteAnnouncement\x12,.mistgate.admin.v1.DeleteAnnouncementRequest\x1a-.mistgate.admin.v1.DeleteAnnouncementResponseB\xcc\x01\n" +
 	"\x15com.mistgate.admin.v1B\x11SubscriptionProtoP\x01Z:github.com/mistgate/mistgate/gen/mistgate/admin/v1;adminv1\xa2\x02\x03MAX\xaa\x02\x11Mistgate.Admin.V1\xca\x02\x11Mistgate\\Admin\\V1\xe2\x02\x1dMistgate\\Admin\\V1\\GPBMetadata\xea\x02\x13Mistgate::Admin::V1b\x06proto3"
 
 var (
@@ -2542,7 +3040,7 @@ func file_mistgate_admin_v1_subscription_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_admin_v1_subscription_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_mistgate_admin_v1_subscription_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_mistgate_admin_v1_subscription_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_mistgate_admin_v1_subscription_proto_goTypes = []any{
 	(HappPing)(0),                              // 0: mistgate.admin.v1.HappPing
 	(LinkDeviceLimit)(0),                       // 1: mistgate.admin.v1.LinkDeviceLimit
@@ -2575,7 +3073,18 @@ var file_mistgate_admin_v1_subscription_proto_goTypes = []any{
 	(*PreviewMihomoTemplateRequest)(nil),       // 28: mistgate.admin.v1.PreviewMihomoTemplateRequest
 	(*MihomoWarning)(nil),                      // 29: mistgate.admin.v1.MihomoWarning
 	(*PreviewMihomoTemplateResponse)(nil),      // 30: mistgate.admin.v1.PreviewMihomoTemplateResponse
-	(App)(0),                                   // 31: mistgate.admin.v1.App
+	(*Announcement)(nil),                       // 31: mistgate.admin.v1.Announcement
+	(*ListAnnouncementsRequest)(nil),           // 32: mistgate.admin.v1.ListAnnouncementsRequest
+	(*ListAnnouncementsResponse)(nil),          // 33: mistgate.admin.v1.ListAnnouncementsResponse
+	(*CreateAnnouncementRequest)(nil),          // 34: mistgate.admin.v1.CreateAnnouncementRequest
+	(*CreateAnnouncementResponse)(nil),         // 35: mistgate.admin.v1.CreateAnnouncementResponse
+	(*UpdateAnnouncementRequest)(nil),          // 36: mistgate.admin.v1.UpdateAnnouncementRequest
+	(*UpdateAnnouncementResponse)(nil),         // 37: mistgate.admin.v1.UpdateAnnouncementResponse
+	(*DeleteAnnouncementRequest)(nil),          // 38: mistgate.admin.v1.DeleteAnnouncementRequest
+	(*DeleteAnnouncementResponse)(nil),         // 39: mistgate.admin.v1.DeleteAnnouncementResponse
+	nil,                                        // 40: mistgate.admin.v1.Announcement.TitlesEntry
+	nil,                                        // 41: mistgate.admin.v1.Announcement.TextsEntry
+	(App)(0),                                   // 42: mistgate.admin.v1.App
 }
 var file_mistgate_admin_v1_subscription_proto_depIdxs = []int32{
 	10, // 0: mistgate.admin.v1.SubscriptionSettings.apps:type_name -> mistgate.admin.v1.PlatformApp
@@ -2590,7 +3099,7 @@ var file_mistgate_admin_v1_subscription_proto_depIdxs = []int32{
 	6,  // 9: mistgate.admin.v1.RoutingProfile.info:type_name -> mistgate.admin.v1.RoutingInfo
 	3,  // 10: mistgate.admin.v1.ResponseHeader.formats:type_name -> mistgate.admin.v1.SubFormat
 	2,  // 11: mistgate.admin.v1.PlatformApp.platform:type_name -> mistgate.admin.v1.Platform
-	31, // 12: mistgate.admin.v1.PlatformApp.kind:type_name -> mistgate.admin.v1.App
+	42, // 12: mistgate.admin.v1.PlatformApp.kind:type_name -> mistgate.admin.v1.App
 	3,  // 13: mistgate.admin.v1.ServeRule.format:type_name -> mistgate.admin.v1.SubFormat
 	4,  // 14: mistgate.admin.v1.GetSubscriptionSettingsResponse.settings:type_name -> mistgate.admin.v1.SubscriptionSettings
 	15, // 15: mistgate.admin.v1.GetSubscriptionSettingsResponse.server_samples:type_name -> mistgate.admin.v1.ServerSample
@@ -2604,25 +3113,40 @@ var file_mistgate_admin_v1_subscription_proto_depIdxs = []int32{
 	24, // 23: mistgate.admin.v1.PreviewResponseHeadersResponse.headers:type_name -> mistgate.admin.v1.SentHeader
 	5,  // 24: mistgate.admin.v1.PreviewRoutingProfileResponse.profile:type_name -> mistgate.admin.v1.RoutingProfile
 	29, // 25: mistgate.admin.v1.PreviewMihomoTemplateResponse.warnings:type_name -> mistgate.admin.v1.MihomoWarning
-	13, // 26: mistgate.admin.v1.SubscriptionService.GetSubscriptionSettings:input_type -> mistgate.admin.v1.GetSubscriptionSettingsRequest
-	16, // 27: mistgate.admin.v1.SubscriptionService.UpdateSubscriptionSettings:input_type -> mistgate.admin.v1.UpdateSubscriptionSettingsRequest
-	19, // 28: mistgate.admin.v1.SubscriptionService.ListClients:input_type -> mistgate.admin.v1.ListClientsRequest
-	21, // 29: mistgate.admin.v1.SubscriptionService.TestUserAgent:input_type -> mistgate.admin.v1.TestUserAgentRequest
-	23, // 30: mistgate.admin.v1.SubscriptionService.PreviewResponseHeaders:input_type -> mistgate.admin.v1.PreviewResponseHeadersRequest
-	28, // 31: mistgate.admin.v1.SubscriptionService.PreviewMihomoTemplate:input_type -> mistgate.admin.v1.PreviewMihomoTemplateRequest
-	26, // 32: mistgate.admin.v1.SubscriptionService.PreviewRoutingProfile:input_type -> mistgate.admin.v1.PreviewRoutingProfileRequest
-	14, // 33: mistgate.admin.v1.SubscriptionService.GetSubscriptionSettings:output_type -> mistgate.admin.v1.GetSubscriptionSettingsResponse
-	17, // 34: mistgate.admin.v1.SubscriptionService.UpdateSubscriptionSettings:output_type -> mistgate.admin.v1.UpdateSubscriptionSettingsResponse
-	20, // 35: mistgate.admin.v1.SubscriptionService.ListClients:output_type -> mistgate.admin.v1.ListClientsResponse
-	22, // 36: mistgate.admin.v1.SubscriptionService.TestUserAgent:output_type -> mistgate.admin.v1.TestUserAgentResponse
-	25, // 37: mistgate.admin.v1.SubscriptionService.PreviewResponseHeaders:output_type -> mistgate.admin.v1.PreviewResponseHeadersResponse
-	30, // 38: mistgate.admin.v1.SubscriptionService.PreviewMihomoTemplate:output_type -> mistgate.admin.v1.PreviewMihomoTemplateResponse
-	27, // 39: mistgate.admin.v1.SubscriptionService.PreviewRoutingProfile:output_type -> mistgate.admin.v1.PreviewRoutingProfileResponse
-	33, // [33:40] is the sub-list for method output_type
-	26, // [26:33] is the sub-list for method input_type
-	26, // [26:26] is the sub-list for extension type_name
-	26, // [26:26] is the sub-list for extension extendee
-	0,  // [0:26] is the sub-list for field type_name
+	40, // 26: mistgate.admin.v1.Announcement.titles:type_name -> mistgate.admin.v1.Announcement.TitlesEntry
+	41, // 27: mistgate.admin.v1.Announcement.texts:type_name -> mistgate.admin.v1.Announcement.TextsEntry
+	31, // 28: mistgate.admin.v1.ListAnnouncementsResponse.announcements:type_name -> mistgate.admin.v1.Announcement
+	31, // 29: mistgate.admin.v1.CreateAnnouncementRequest.announcement:type_name -> mistgate.admin.v1.Announcement
+	31, // 30: mistgate.admin.v1.CreateAnnouncementResponse.announcement:type_name -> mistgate.admin.v1.Announcement
+	31, // 31: mistgate.admin.v1.UpdateAnnouncementRequest.announcement:type_name -> mistgate.admin.v1.Announcement
+	31, // 32: mistgate.admin.v1.UpdateAnnouncementResponse.announcement:type_name -> mistgate.admin.v1.Announcement
+	13, // 33: mistgate.admin.v1.SubscriptionService.GetSubscriptionSettings:input_type -> mistgate.admin.v1.GetSubscriptionSettingsRequest
+	16, // 34: mistgate.admin.v1.SubscriptionService.UpdateSubscriptionSettings:input_type -> mistgate.admin.v1.UpdateSubscriptionSettingsRequest
+	19, // 35: mistgate.admin.v1.SubscriptionService.ListClients:input_type -> mistgate.admin.v1.ListClientsRequest
+	21, // 36: mistgate.admin.v1.SubscriptionService.TestUserAgent:input_type -> mistgate.admin.v1.TestUserAgentRequest
+	23, // 37: mistgate.admin.v1.SubscriptionService.PreviewResponseHeaders:input_type -> mistgate.admin.v1.PreviewResponseHeadersRequest
+	28, // 38: mistgate.admin.v1.SubscriptionService.PreviewMihomoTemplate:input_type -> mistgate.admin.v1.PreviewMihomoTemplateRequest
+	26, // 39: mistgate.admin.v1.SubscriptionService.PreviewRoutingProfile:input_type -> mistgate.admin.v1.PreviewRoutingProfileRequest
+	32, // 40: mistgate.admin.v1.SubscriptionService.ListAnnouncements:input_type -> mistgate.admin.v1.ListAnnouncementsRequest
+	34, // 41: mistgate.admin.v1.SubscriptionService.CreateAnnouncement:input_type -> mistgate.admin.v1.CreateAnnouncementRequest
+	36, // 42: mistgate.admin.v1.SubscriptionService.UpdateAnnouncement:input_type -> mistgate.admin.v1.UpdateAnnouncementRequest
+	38, // 43: mistgate.admin.v1.SubscriptionService.DeleteAnnouncement:input_type -> mistgate.admin.v1.DeleteAnnouncementRequest
+	14, // 44: mistgate.admin.v1.SubscriptionService.GetSubscriptionSettings:output_type -> mistgate.admin.v1.GetSubscriptionSettingsResponse
+	17, // 45: mistgate.admin.v1.SubscriptionService.UpdateSubscriptionSettings:output_type -> mistgate.admin.v1.UpdateSubscriptionSettingsResponse
+	20, // 46: mistgate.admin.v1.SubscriptionService.ListClients:output_type -> mistgate.admin.v1.ListClientsResponse
+	22, // 47: mistgate.admin.v1.SubscriptionService.TestUserAgent:output_type -> mistgate.admin.v1.TestUserAgentResponse
+	25, // 48: mistgate.admin.v1.SubscriptionService.PreviewResponseHeaders:output_type -> mistgate.admin.v1.PreviewResponseHeadersResponse
+	30, // 49: mistgate.admin.v1.SubscriptionService.PreviewMihomoTemplate:output_type -> mistgate.admin.v1.PreviewMihomoTemplateResponse
+	27, // 50: mistgate.admin.v1.SubscriptionService.PreviewRoutingProfile:output_type -> mistgate.admin.v1.PreviewRoutingProfileResponse
+	33, // 51: mistgate.admin.v1.SubscriptionService.ListAnnouncements:output_type -> mistgate.admin.v1.ListAnnouncementsResponse
+	35, // 52: mistgate.admin.v1.SubscriptionService.CreateAnnouncement:output_type -> mistgate.admin.v1.CreateAnnouncementResponse
+	37, // 53: mistgate.admin.v1.SubscriptionService.UpdateAnnouncement:output_type -> mistgate.admin.v1.UpdateAnnouncementResponse
+	39, // 54: mistgate.admin.v1.SubscriptionService.DeleteAnnouncement:output_type -> mistgate.admin.v1.DeleteAnnouncementResponse
+	44, // [44:55] is the sub-list for method output_type
+	33, // [33:44] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_subscription_proto_init() }
@@ -2640,7 +3164,7 @@ func file_mistgate_admin_v1_subscription_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_subscription_proto_rawDesc), len(file_mistgate_admin_v1_subscription_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   27,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

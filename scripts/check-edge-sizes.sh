@@ -63,7 +63,10 @@ entries=(
   # With the reverse relay (30.29 MiB measured with TrustTunnel and own probes also in, limit 31 as above): the bridge part of
   # the desired state and of the agents' reports (BridgeServe, BridgeDial, BridgeState) is this Worker's own job; the generated
   # agent messages alone are about 80 KB.
-  "mistgate-edge-link:31"
+  # 32 MiB in December 2026 (31.06 MiB measured, 69 KiB over 31): the announcement messages and the four announcement RPCs of the
+  # subscription service are generated adminv1 code, which wireCore links into every Worker; nothing of the announcements runs here
+  # and they cannot move: the admin and the public page read them from the same package.
+  "mistgate-edge-link:32"
   # Scheduled work: wireCore, so Telegram, updates and WARP are in it for the work that will move here. Measured 25.1 MiB;
   # 28.1 MiB in November 2026 with the two-sender UDP port check (fleet, in wireCore: the periodic port recheck runs here).
   # 32 MiB with the silent-port detector (30.9 MiB before, 31.03 MiB measured, 35 KiB over 31): the hourly count over the connection
@@ -94,7 +97,10 @@ entries=(
   # matching as the public Worker to validate and preview unsaved templates. The public Worker serves saved profiles;
   # sending drafts there would add a new cross-Worker RPC for an owner-only operation.
   # The light people and Telegram tick runs here; health evaluation and stats ingestion stay out (ADR 0019).
-  "mistgate-edge-admin:50"
+  # 51 MiB in December 2026 (50.33 MiB measured, 343 KiB over 50): the announcements (table, store, four owner RPCs) and the
+  # people's page feeds (announcements, what's new, the FAQ) are the subscription service's and the public page's code, and the
+  # admin Worker serves the subscription service and previews the page; the node-check feed is an interface here and costs nothing.
+  "mistgate-edge-admin:51"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   "mistgate-edge-provision:35"

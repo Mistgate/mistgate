@@ -126,8 +126,16 @@ type pageData struct {
 	DNSPresets []pageDNSPreset `json:"dns_presets"`
 	// Locked is set on the page of a token whose password was not entered: only Lang, Brand and Title are real, the
 	// rest is empty, and UnlockURL is where the form posts the password.
-	Locked    bool   `json:"locked"`
-	UnlockURL string `json:"unlock_url"`
+	// Announcements are the owner's announcements that are on now (pinned first, then the newest), in the language of the page. WhatsNew
+	// is the panel's own release notes as short text. FAQ is the questions and answers, cut to this panel's settings. ServerPicker is
+	// which servers fit each need of "pick a server for ..." (empty while no server has fresh checks). None of them holds anything of a
+	// person, an address or an internal name; the checks of each server are in servers[].checks.
+	Announcements []pageAnnouncement `json:"announcements"`
+	WhatsNew      []pageRelease      `json:"whats_new"`
+	FAQ           []pageFAQGroup     `json:"faq"`
+	ServerPicker  []pagePick         `json:"server_picker"`
+	Locked        bool               `json:"locked"`
+	UnlockURL     string             `json:"unlock_url"`
 }
 
 // pageServer is how busy one node is, as coarse as the page may say it: a person who shares a node with one other
@@ -243,7 +251,7 @@ var platformName = map[adminv1.Platform]string{
 // buildPageData assembles the data of one user's page. link is the subscription URL, title the effective
 // subscription title.
 // preview is the admin's framed preview: nothing on it can write.
-func buildPageData(v access.SubView, link, title, lang string, set *adminv1.SubscriptionSettings, b instance.Settings, now time.Time, preview bool) pageData {
+func buildPageData(v access.SubView, link, title, lang string, set *adminv1.SubscriptionSettings, b instance.Settings, now time.Time, preview bool, ex pageExtras) pageData {
 	pageName := v.SubscriptionName
 	if pageName == "" {
 		pageName = v.UserName
@@ -302,6 +310,10 @@ func buildPageData(v access.SubView, link, title, lang string, set *adminv1.Subs
 	d.Servers = pageServers(v, set, lang)
 	d.ServerLoads = serverLoadsOf(d.Servers)
 	d.DNS, d.DNSPresets = pageDNSOf(v, set, link, preview), pageDNSPresets(v, lang)
+	d.Announcements, d.WhatsNew = ex.Announcements, ex.WhatsNew
+	d.ServerPicker = pageServerChecks(d.Servers, ex.Reach, lang)
+	checks := slices.ContainsFunc(d.Servers, func(s pageNode) bool { return s.Checks != nil })
+	d.FAQ = pageFAQOf(lang, faqCondOf(v, opt.GetShowSupport() && set.GetSupportUrl() != "", opt.GetShowQr(), d.DNS.Enabled, checks, d.Servers))
 	return d
 }
 
@@ -336,6 +348,7 @@ func lockedPageData(link, title, lang string, b instance.Settings) pageData {
 	return pageData{
 		V: 1, Lang: lang, Title: title, Brand: pageBrand{Parts: parts, LogoSVG: b.LogoSVG, Accent: b.Accent},
 		Apps: []pageApp{}, Devices: []pageDevice{}, ServerLoads: []pageServer{}, Servers: []pageNode{}, DNSPresets: []pageDNSPreset{},
+		Announcements: []pageAnnouncement{}, WhatsNew: []pageRelease{}, FAQ: []pageFAQGroup{}, ServerPicker: []pagePick{},
 		DNS: pageDNS{RefreshHours: subsettings.DefaultUpdateHours}, Locked: true, UnlockURL: link + "/unlock",
 	}
 }

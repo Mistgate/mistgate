@@ -39,6 +39,8 @@ meta:
 | `dns_preset_create` | 管理员 | `name`、`description`、`servers`，可选 `split`（规则由 `suffixes`、`geo` 和 `servers` 组成；`geo` 可填 `cn`、`ru` 等国家代码，或写成 `geosite:<名称>` 的网站分类，例如 `geosite:telegram`：面板只检查名称的格式，名称不存在时由应用提示）、`ipv4_only`、`split_direct`、`preferred_transport`（`plain`、`dot`、`doh`）、`block_ads`, `block_max`, `torrent_direct` | 始终 |
 | `dns_preset_update` | 管理员 | `preset_id` 以及可编辑字段：`name`、`description`、`servers`、`split`、`ipv4_only`、`split_direct`、`preferred_transport`、`block_ads`, `block_max`, `torrent_direct` | 始终 |
 | `dns_preset_delete` | 管理员 | `preset_id`；内置预设和实例默认预设会被拒绝，用户和分组将回退到实例默认值 | 始终 |
+| `announcement_upsert` | 管理员 | `tag` 和 `titles`（按语言 `en`、`ru`、`zh`、`fa`、`tr`，至少一种，每条最多 120 个字符）；可选 `texts`（最多 1000 个字符，仅限已有标题的语言）、`date`（`YYYY-MM-DD`，UTC）、`pinned`、`ends`（最后显示的一天）；传入 `id` 则替换该公告，替换后恰好是所给内容 | 始终 |
+| `announcement_delete` | 管理员 | 公告的 `id` | 始终 |
 | `profile_create` | 管理员 | 计划：`protocol`、`name`、可选 JSON `settings`（缺少的字段使用协议默认值）、`node_ids`、现有 `group_ids`、`port_overrides`（节点 ID 到端口）、`sni_overrides`（节点 ID 到该节点上新入站的名称，用于多个服务按 SNI 共用的 TCP 端口）、`allow_lossy_port`；执行：仅 `confirm_token`。对于标记为 `x-secret` 的敏感字段，省略该字段、使用 `"••••"` 保留原值，或使用 `"$generate"`；不得传入明文值 | 始终 |
 | `profile_update` | 管理员 | 计划：`profile_id`、可选 `name`、RFC 7386 JSON Merge Patch `settings_patch`（省略的敏感字段会保留原值；拒绝补丁中的 `null` 值）、`allow_lossy_port`；执行：仅 `confirm_token`。敏感字段遵循相同规则：省略、`"••••"` 或 `"$generate"` | 始终 |
 | `profile_deploy` | 管理员 | 计划：`profile_id`、`add_node_ids`、`remove_node_ids`、现有 `add_group_ids`、`remove_group_ids`，可选 `port_overrides`、`sni_overrides` 和 `allow_lossy_port`；执行：仅 `confirm_token` | 始终 |

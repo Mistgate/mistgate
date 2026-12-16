@@ -840,6 +840,10 @@ func TestD1PortChecksUseOneStatement(t *testing.T) {
 	}
 }
 
+func TestD1AnnouncementStorage(t *testing.T) {
+	announcementStoreProof(t, openD1Store(t))
+}
+
 func TestD1TCPChecksStorage(t *testing.T) {
 	tcpCheckStoreProof(t, openD1Store(t))
 }

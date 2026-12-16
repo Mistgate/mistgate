@@ -54,6 +54,18 @@ const (
 	// SubscriptionServicePreviewRoutingProfileProcedure is the fully-qualified name of the
 	// SubscriptionService's PreviewRoutingProfile RPC.
 	SubscriptionServicePreviewRoutingProfileProcedure = "/mistgate.admin.v1.SubscriptionService/PreviewRoutingProfile"
+	// SubscriptionServiceListAnnouncementsProcedure is the fully-qualified name of the
+	// SubscriptionService's ListAnnouncements RPC.
+	SubscriptionServiceListAnnouncementsProcedure = "/mistgate.admin.v1.SubscriptionService/ListAnnouncements"
+	// SubscriptionServiceCreateAnnouncementProcedure is the fully-qualified name of the
+	// SubscriptionService's CreateAnnouncement RPC.
+	SubscriptionServiceCreateAnnouncementProcedure = "/mistgate.admin.v1.SubscriptionService/CreateAnnouncement"
+	// SubscriptionServiceUpdateAnnouncementProcedure is the fully-qualified name of the
+	// SubscriptionService's UpdateAnnouncement RPC.
+	SubscriptionServiceUpdateAnnouncementProcedure = "/mistgate.admin.v1.SubscriptionService/UpdateAnnouncement"
+	// SubscriptionServiceDeleteAnnouncementProcedure is the fully-qualified name of the
+	// SubscriptionService's DeleteAnnouncement RPC.
+	SubscriptionServiceDeleteAnnouncementProcedure = "/mistgate.admin.v1.SubscriptionService/DeleteAnnouncement"
 )
 
 // SubscriptionServiceClient is a client for the mistgate.admin.v1.SubscriptionService service.
@@ -74,6 +86,12 @@ type SubscriptionServiceClient interface {
 	// "Routing" tab: reads what the owner pasted (link, base64 or JSON) as a save does and returns the entry it would store, with its
 	// info and the mode of a link. INVALID_ARGUMENT with the reason for a text that a save would refuse. Nothing is written.
 	PreviewRoutingProfile(context.Context, *connect.Request[v1.PreviewRoutingProfileRequest]) (*connect.Response[v1.PreviewRoutingProfileResponse], error)
+	// The announcements of the user page: a list with a date, a tag, a title and a text in each language of the panel, a pin and an end date.
+	// Reading is open to every admin; create, update and delete are the owner's (the MCP plans them and the owner approves).
+	ListAnnouncements(context.Context, *connect.Request[v1.ListAnnouncementsRequest]) (*connect.Response[v1.ListAnnouncementsResponse], error)
+	CreateAnnouncement(context.Context, *connect.Request[v1.CreateAnnouncementRequest]) (*connect.Response[v1.CreateAnnouncementResponse], error)
+	UpdateAnnouncement(context.Context, *connect.Request[v1.UpdateAnnouncementRequest]) (*connect.Response[v1.UpdateAnnouncementResponse], error)
+	DeleteAnnouncement(context.Context, *connect.Request[v1.DeleteAnnouncementRequest]) (*connect.Response[v1.DeleteAnnouncementResponse], error)
 }
 
 // NewSubscriptionServiceClient constructs a client for the mistgate.admin.v1.SubscriptionService
@@ -129,6 +147,30 @@ func NewSubscriptionServiceClient(httpClient connect.HTTPClient, baseURL string,
 			connect.WithSchema(subscriptionServiceMethods.ByName("PreviewRoutingProfile")),
 			connect.WithClientOptions(opts...),
 		),
+		listAnnouncements: connect.NewClient[v1.ListAnnouncementsRequest, v1.ListAnnouncementsResponse](
+			httpClient,
+			baseURL+SubscriptionServiceListAnnouncementsProcedure,
+			connect.WithSchema(subscriptionServiceMethods.ByName("ListAnnouncements")),
+			connect.WithClientOptions(opts...),
+		),
+		createAnnouncement: connect.NewClient[v1.CreateAnnouncementRequest, v1.CreateAnnouncementResponse](
+			httpClient,
+			baseURL+SubscriptionServiceCreateAnnouncementProcedure,
+			connect.WithSchema(subscriptionServiceMethods.ByName("CreateAnnouncement")),
+			connect.WithClientOptions(opts...),
+		),
+		updateAnnouncement: connect.NewClient[v1.UpdateAnnouncementRequest, v1.UpdateAnnouncementResponse](
+			httpClient,
+			baseURL+SubscriptionServiceUpdateAnnouncementProcedure,
+			connect.WithSchema(subscriptionServiceMethods.ByName("UpdateAnnouncement")),
+			connect.WithClientOptions(opts...),
+		),
+		deleteAnnouncement: connect.NewClient[v1.DeleteAnnouncementRequest, v1.DeleteAnnouncementResponse](
+			httpClient,
+			baseURL+SubscriptionServiceDeleteAnnouncementProcedure,
+			connect.WithSchema(subscriptionServiceMethods.ByName("DeleteAnnouncement")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -141,6 +183,10 @@ type subscriptionServiceClient struct {
 	previewResponseHeaders     *connect.Client[v1.PreviewResponseHeadersRequest, v1.PreviewResponseHeadersResponse]
 	previewMihomoTemplate      *connect.Client[v1.PreviewMihomoTemplateRequest, v1.PreviewMihomoTemplateResponse]
 	previewRoutingProfile      *connect.Client[v1.PreviewRoutingProfileRequest, v1.PreviewRoutingProfileResponse]
+	listAnnouncements          *connect.Client[v1.ListAnnouncementsRequest, v1.ListAnnouncementsResponse]
+	createAnnouncement         *connect.Client[v1.CreateAnnouncementRequest, v1.CreateAnnouncementResponse]
+	updateAnnouncement         *connect.Client[v1.UpdateAnnouncementRequest, v1.UpdateAnnouncementResponse]
+	deleteAnnouncement         *connect.Client[v1.DeleteAnnouncementRequest, v1.DeleteAnnouncementResponse]
 }
 
 // GetSubscriptionSettings calls mistgate.admin.v1.SubscriptionService.GetSubscriptionSettings.
@@ -179,6 +225,26 @@ func (c *subscriptionServiceClient) PreviewRoutingProfile(ctx context.Context, r
 	return c.previewRoutingProfile.CallUnary(ctx, req)
 }
 
+// ListAnnouncements calls mistgate.admin.v1.SubscriptionService.ListAnnouncements.
+func (c *subscriptionServiceClient) ListAnnouncements(ctx context.Context, req *connect.Request[v1.ListAnnouncementsRequest]) (*connect.Response[v1.ListAnnouncementsResponse], error) {
+	return c.listAnnouncements.CallUnary(ctx, req)
+}
+
+// CreateAnnouncement calls mistgate.admin.v1.SubscriptionService.CreateAnnouncement.
+func (c *subscriptionServiceClient) CreateAnnouncement(ctx context.Context, req *connect.Request[v1.CreateAnnouncementRequest]) (*connect.Response[v1.CreateAnnouncementResponse], error) {
+	return c.createAnnouncement.CallUnary(ctx, req)
+}
+
+// UpdateAnnouncement calls mistgate.admin.v1.SubscriptionService.UpdateAnnouncement.
+func (c *subscriptionServiceClient) UpdateAnnouncement(ctx context.Context, req *connect.Request[v1.UpdateAnnouncementRequest]) (*connect.Response[v1.UpdateAnnouncementResponse], error) {
+	return c.updateAnnouncement.CallUnary(ctx, req)
+}
+
+// DeleteAnnouncement calls mistgate.admin.v1.SubscriptionService.DeleteAnnouncement.
+func (c *subscriptionServiceClient) DeleteAnnouncement(ctx context.Context, req *connect.Request[v1.DeleteAnnouncementRequest]) (*connect.Response[v1.DeleteAnnouncementResponse], error) {
+	return c.deleteAnnouncement.CallUnary(ctx, req)
+}
+
 // SubscriptionServiceHandler is an implementation of the mistgate.admin.v1.SubscriptionService
 // service.
 type SubscriptionServiceHandler interface {
@@ -198,6 +264,12 @@ type SubscriptionServiceHandler interface {
 	// "Routing" tab: reads what the owner pasted (link, base64 or JSON) as a save does and returns the entry it would store, with its
 	// info and the mode of a link. INVALID_ARGUMENT with the reason for a text that a save would refuse. Nothing is written.
 	PreviewRoutingProfile(context.Context, *connect.Request[v1.PreviewRoutingProfileRequest]) (*connect.Response[v1.PreviewRoutingProfileResponse], error)
+	// The announcements of the user page: a list with a date, a tag, a title and a text in each language of the panel, a pin and an end date.
+	// Reading is open to every admin; create, update and delete are the owner's (the MCP plans them and the owner approves).
+	ListAnnouncements(context.Context, *connect.Request[v1.ListAnnouncementsRequest]) (*connect.Response[v1.ListAnnouncementsResponse], error)
+	CreateAnnouncement(context.Context, *connect.Request[v1.CreateAnnouncementRequest]) (*connect.Response[v1.CreateAnnouncementResponse], error)
+	UpdateAnnouncement(context.Context, *connect.Request[v1.UpdateAnnouncementRequest]) (*connect.Response[v1.UpdateAnnouncementResponse], error)
+	DeleteAnnouncement(context.Context, *connect.Request[v1.DeleteAnnouncementRequest]) (*connect.Response[v1.DeleteAnnouncementResponse], error)
 }
 
 // NewSubscriptionServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -249,6 +321,30 @@ func NewSubscriptionServiceHandler(svc SubscriptionServiceHandler, opts ...conne
 		connect.WithSchema(subscriptionServiceMethods.ByName("PreviewRoutingProfile")),
 		connect.WithHandlerOptions(opts...),
 	)
+	subscriptionServiceListAnnouncementsHandler := connect.NewUnaryHandler(
+		SubscriptionServiceListAnnouncementsProcedure,
+		svc.ListAnnouncements,
+		connect.WithSchema(subscriptionServiceMethods.ByName("ListAnnouncements")),
+		connect.WithHandlerOptions(opts...),
+	)
+	subscriptionServiceCreateAnnouncementHandler := connect.NewUnaryHandler(
+		SubscriptionServiceCreateAnnouncementProcedure,
+		svc.CreateAnnouncement,
+		connect.WithSchema(subscriptionServiceMethods.ByName("CreateAnnouncement")),
+		connect.WithHandlerOptions(opts...),
+	)
+	subscriptionServiceUpdateAnnouncementHandler := connect.NewUnaryHandler(
+		SubscriptionServiceUpdateAnnouncementProcedure,
+		svc.UpdateAnnouncement,
+		connect.WithSchema(subscriptionServiceMethods.ByName("UpdateAnnouncement")),
+		connect.WithHandlerOptions(opts...),
+	)
+	subscriptionServiceDeleteAnnouncementHandler := connect.NewUnaryHandler(
+		SubscriptionServiceDeleteAnnouncementProcedure,
+		svc.DeleteAnnouncement,
+		connect.WithSchema(subscriptionServiceMethods.ByName("DeleteAnnouncement")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.SubscriptionService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SubscriptionServiceGetSubscriptionSettingsProcedure:
@@ -265,6 +361,14 @@ func NewSubscriptionServiceHandler(svc SubscriptionServiceHandler, opts ...conne
 			subscriptionServicePreviewMihomoTemplateHandler.ServeHTTP(w, r)
 		case SubscriptionServicePreviewRoutingProfileProcedure:
 			subscriptionServicePreviewRoutingProfileHandler.ServeHTTP(w, r)
+		case SubscriptionServiceListAnnouncementsProcedure:
+			subscriptionServiceListAnnouncementsHandler.ServeHTTP(w, r)
+		case SubscriptionServiceCreateAnnouncementProcedure:
+			subscriptionServiceCreateAnnouncementHandler.ServeHTTP(w, r)
+		case SubscriptionServiceUpdateAnnouncementProcedure:
+			subscriptionServiceUpdateAnnouncementHandler.ServeHTTP(w, r)
+		case SubscriptionServiceDeleteAnnouncementProcedure:
+			subscriptionServiceDeleteAnnouncementHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -300,4 +404,20 @@ func (UnimplementedSubscriptionServiceHandler) PreviewMihomoTemplate(context.Con
 
 func (UnimplementedSubscriptionServiceHandler) PreviewRoutingProfile(context.Context, *connect.Request[v1.PreviewRoutingProfileRequest]) (*connect.Response[v1.PreviewRoutingProfileResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.SubscriptionService.PreviewRoutingProfile is not implemented"))
+}
+
+func (UnimplementedSubscriptionServiceHandler) ListAnnouncements(context.Context, *connect.Request[v1.ListAnnouncementsRequest]) (*connect.Response[v1.ListAnnouncementsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.SubscriptionService.ListAnnouncements is not implemented"))
+}
+
+func (UnimplementedSubscriptionServiceHandler) CreateAnnouncement(context.Context, *connect.Request[v1.CreateAnnouncementRequest]) (*connect.Response[v1.CreateAnnouncementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.SubscriptionService.CreateAnnouncement is not implemented"))
+}
+
+func (UnimplementedSubscriptionServiceHandler) UpdateAnnouncement(context.Context, *connect.Request[v1.UpdateAnnouncementRequest]) (*connect.Response[v1.UpdateAnnouncementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.SubscriptionService.UpdateAnnouncement is not implemented"))
+}
+
+func (UnimplementedSubscriptionServiceHandler) DeleteAnnouncement(context.Context, *connect.Request[v1.DeleteAnnouncementRequest]) (*connect.Response[v1.DeleteAnnouncementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.SubscriptionService.DeleteAnnouncement is not implemented"))
 }

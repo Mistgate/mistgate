@@ -1,6 +1,12 @@
 [
   {
     "type": "index",
+    "name": "announcement_date",
+    "tbl_name": "announcement",
+    "sql": "CREATE INDEX announcement_date ON announcement (pinned DESC, date_unix DESC)"
+  },
+  {
+    "type": "index",
     "name": "api_token_live_name",
     "tbl_name": "api_token",
     "sql": "CREATE UNIQUE INDEX api_token_live_name ON api_token(name_key) WHERE revoked_at = 0 AND assistant_only = 0"
@@ -784,6 +790,12 @@
     "name": "admin_password",
     "tbl_name": "admin_password",
     "sql": "CREATE TABLE admin_password ( admin_id TEXT PRIMARY KEY REFERENCES admin(id) ON DELETE CASCADE, login TEXT NOT NULL UNIQUE, -- lower case hash TEXT NOT NULL, -- argon2id, PHC string totp_secret BLOB NOT NULL, -- sealed with the master key, AAD = admin id totp_step INTEGER NOT NULL DEFAULT 0, -- last accepted 30 s step: a code works once created_at INTEGER NOT NULL ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "announcement",
+    "tbl_name": "announcement",
+    "sql": "CREATE TABLE announcement ( id TEXT PRIMARY KEY, date_unix INTEGER NOT NULL, tag TEXT NOT NULL CHECK (tag IN ('new', 'work', 'important', 'servers', 'update')), pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)), ends_unix INTEGER NOT NULL DEFAULT 0, titles_json TEXT NOT NULL DEFAULT '{}', texts_json TEXT NOT NULL DEFAULT '{}', created_unix INTEGER NOT NULL, updated_unix INTEGER NOT NULL ) STRICT"
   },
   {
     "type": "table",

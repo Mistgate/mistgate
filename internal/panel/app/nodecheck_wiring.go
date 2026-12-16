@@ -31,5 +31,6 @@ func (k *core) addNodeCheckWiring(hl *health.Service) {
 	})
 	k.ncHandler = func() (string, http.Handler) { return svc.Handler() }
 	k.ncRun = svc.Run
+	k.ncReach = svc
 	hl.AddConditionSource(svc.Conditions)
 }

@@ -185,6 +185,11 @@ var procedureLevels = map[string]level{
 	adminv1connect.SubscriptionServicePreviewResponseHeadersProcedure:     levelRead,
 	adminv1connect.SubscriptionServicePreviewMihomoTemplateProcedure:      levelRead, // builds a profile from a draft and writes nothing
 	adminv1connect.SubscriptionServicePreviewRoutingProfileProcedure:      levelRead, // reads a pasted profile and writes nothing
+	// The announcements of the user page: every admin reads them; only the owner writes them.
+	adminv1connect.SubscriptionServiceListAnnouncementsProcedure:  levelRead,
+	adminv1connect.SubscriptionServiceCreateAnnouncementProcedure: levelOwner,
+	adminv1connect.SubscriptionServiceUpdateAnnouncementProcedure: levelOwner,
+	adminv1connect.SubscriptionServiceDeleteAnnouncementProcedure: levelOwner,
 
 	// HealthService: reads for every role; mute, "check now" and "run doctor" are day-to-day work; a fix
 	// changes host configuration or drops sessions, so the owner (restart_inbound may later be relaxed

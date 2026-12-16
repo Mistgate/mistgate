@@ -32,6 +32,8 @@ type pageNode struct {
 	// Load is "low" | "medium" | "high", null when the node has no capacity set or no fresh sample. Never a percentage.
 	Load *string      `json:"load"`
 	DNS  *pageNodeDNS `json:"dns"` // null: the owner offers no choice of DNS on this server
+	// Checks is what opens on this server, from the node checks; null when nothing fresh is known (page_checks.go).
+	Checks *pageChecks `json:"checks"`
 }
 
 // pageConn is one way to use a server: by the link (app_name is how the apps list it) or by a key (profile_id).
