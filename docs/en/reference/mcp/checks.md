@@ -26,6 +26,12 @@ Which sites of the owner's lists the node reaches: the sites that refuse some co
 
 How the node's ports look from inside Russia, the DPI cut on the way to the node, the latency map and the checks of the whole fleet in one table.
 
+| Tool | Profile | What it returns |
+|---|---|---|
+| `node_tspu_matrix` | Read only | `node`, `family` (4 or 6, default 4). How the node's ports look from the country the panel looks from, from the newest round of each source (Globalping, the TSPU probe, the own probes, cheburcheck): per port and protocol how many sites see it (`open` of `answered`, `pct`), the sites cut after the handshake (`dpi_cut`), the refused and the silent ones, a verdict (`ok` from 80 %, `partial` from 50 %, `bad`, `unknown`) and its confidence (`eyeball`, `dc_only`, `uncertain`); at most 30 sites with their network, kind and a state per port; the sources with `address_shared` (Globalping and cheburcheck get the node's address) and their state. UDP ports are always `unknown`. For a node in that country also `outbound`: what its own TSPU probe sees of the other nodes. Nothing is measured by the call. Node names only. |
+| `node_latency_map` | Read only | `node`, `hours` (1 to 720, default 24). The round trip time and the loss to the node by group (`ru`, `neighbors`, `europe`, `world`): points, minimum, average and maximum, `loss_pct`, the points that lose or are slow (`lossy_points`) and the worst one. A group with `no_points` was not measured. Built from Globalping, the own probes and the other nodes of the fleet. Node names only. |
+| `fleet_checks_summary` | Read only | No arguments. One row per active node: the declared country and the country of the databases, the service flags, the sites it reaches, how many sites see its main port from Russia (`tspu_open` of `tspu_answered`, `dpi_cuts`), the worst loss group of the last 24 hours and the state of every check. A check that never ran says `never_run`. No speed column. Node names only. |
+
 ## Integrations
 
 The state of what the panel is connected to: the admin and the people's Telegram bots, the backup, the subscription host and the sources of the node checks.
