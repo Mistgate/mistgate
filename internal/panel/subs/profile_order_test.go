@@ -243,17 +243,17 @@ func TestProfileOrderAcrossSubscriptions(t *testing.T) {
 		at := 0
 		for _, raw := range servers {
 			server := raw.(map[string]any)
-			host := server["host"].(string)
+			cc := server["country_code"].(string)
 			for _, raw := range server["connections"].([]any) {
 				p := raw.(map[string]any)
 				if at >= len(want) {
-					t.Fatalf("unexpected page connection on %s: %+v", host, p)
+					t.Fatalf("unexpected page connection on %s: %+v", cc, p)
 				}
 				target := want[at]
 				if p["way"] != "link" || p["app_name"] != linkNames[at] ||
 					(p["ipv6"] == true) != (target.host == v6) || (p["relay"] == true) != (target.port == relay) ||
-					(host == fiHost) != onFI(target) {
-					t.Fatalf("page connection %d on %s = %+v, want %q at %v", at, host, p, linkNames[at], target)
+					(cc == "FI") != onFI(target) {
+					t.Fatalf("page connection %d on %s = %+v, want %q at %v", at, cc, p, linkNames[at], target)
 				}
 				at++
 			}

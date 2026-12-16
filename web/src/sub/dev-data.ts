@@ -117,7 +117,6 @@ const fra: ServerEntry = {
   country_code: "DE",
   place: "Франкфурт",
   label: "Германия · Франкфурт",
-  host: "fra1.example.com",
   app_names: ["DE · Hysteria2", "DE · Hysteria2 WARP"],
   connections: [
     { way: "link", exit: "direct", app_name: "DE · Hysteria2", profile_id: "" },
@@ -134,7 +133,6 @@ const ams: ServerEntry = {
   country_code: "NL",
   place: "",
   label: "Нидерланды",
-  host: "ams1.example.com",
   app_names: ["NL · Hysteria2"],
   connections: [
     { way: "link", exit: "direct", app_name: "NL · Hysteria2", profile_id: "" },
@@ -145,9 +143,9 @@ const ams: ServerEntry = {
   dns: dnsOf("dns_standard", ["dns_standard", "dns_family", "dns_adblock"]),
   checks: null,
 };
-const hel: ServerEntry = { id: "nod_hel", country_code: "FI", place: "", label: "Финляндия", host: "hel1.example.com", app_names: ["FI · Hysteria2"], connections: [{ way: "link", exit: "direct", app_name: "FI · Hysteria2", profile_id: "" }], online: false, load: null, dns: null, checks: null };
-const ber: ServerEntry = { id: "nod_ber", country_code: "DE", place: "Берлин", label: "Германия · Берлин", host: "ber1.example.com", app_names: ["DE · Hysteria2 2"], connections: [{ way: "link", exit: "direct", app_name: "DE · Hysteria2 2", profile_id: "" }], online: true, load: null, dns: dnsOf("dns_adblock", ["dns_adblock", "dns_standard"]), checks: null };
-const mow: ServerEntry = { id: "nod_mow", country_code: "RU", place: "Москва", label: "Россия · Москва", host: "msk1.example.com", app_names: [], connections: [{ way: "key", exit: "direct", app_name: "", profile_id: "p31" }], online: true, load: "medium", dns: dnsOf("dns_yandex", ["dns_yandex"]), checks: null };
+const hel: ServerEntry = { id: "nod_hel", country_code: "FI", place: "", label: "Финляндия", app_names: ["FI · Hysteria2"], connections: [{ way: "link", exit: "direct", app_name: "FI · Hysteria2", profile_id: "" }], online: false, load: null, dns: null, checks: null };
+const ber: ServerEntry = { id: "nod_ber", country_code: "DE", place: "Берлин", label: "Германия · Берлин", app_names: ["DE · Hysteria2 2"], connections: [{ way: "link", exit: "direct", app_name: "DE · Hysteria2 2", profile_id: "" }], online: true, load: null, dns: dnsOf("dns_adblock", ["dns_adblock", "dns_standard"]), checks: null };
+const mow: ServerEntry = { id: "nod_mow", country_code: "RU", place: "Москва", label: "Россия · Москва", app_names: [], connections: [{ way: "key", exit: "direct", app_name: "", profile_id: "p31" }], online: true, load: "medium", dns: dnsOf("dns_yandex", ["dns_yandex"]), checks: null };
 const dnsOn: DnsInfo = { enabled: true, endpoint: "dev:", refresh_hours: 12, link: { effective: "dns_adblock", choice: "", default: "dns_adblock", options: [] } };
 
 /**
@@ -393,7 +391,6 @@ const de1: ServerEntry = {
   country_code: "DE",
   place: "",
   label: "Германия",
-  host: "de1.example.com",
   app_names: ["DE · Hysteria2", "DE · Hysteria2 WARP"],
   connections: [
     { way: "link", exit: "direct", app_name: "DE · Hysteria2", profile_id: "" },
@@ -410,7 +407,6 @@ const nl1: ServerEntry = {
   country_code: "NL",
   place: "",
   label: "Нидерланды",
-  host: "nl1.example.com",
   app_names: ["NL · Hysteria2"],
   connections: [
     { way: "link", exit: "direct", app_name: "NL · Hysteria2", profile_id: "" },
@@ -461,29 +457,29 @@ const de1Awg: ServerEntry = {
 cases["awg-relay"] = { ...dnsBoth, servers: [de1Awg, nl1], dns: linkDns(offered) };
 
 // ---- the window "New device → key", by what the owner made: one profile, one of each version, several of a kind ----
-// Eleven servers (the second of a country is "DE-2", a place stands for the number, two have an address and no name); the keys of a
+// Eleven servers (the second of a country is "DE-2", a place stands for the number); the keys of a
 // profile hold the servers it lists. Open: ?case=key-one | key-pair | key-many &sheet=key (the form), &sheet=made (the key just made,
 // dev-api.ts gives it one config a server of the profile). Phone: width 390; tablet: 820.
 const countryRu: Record<string, string> = { by: "Беларусь", de: "Германия", ee: "Эстония", nl: "Нидерланды", pl: "Польша", ro: "Румыния", ru: "Россия" };
-// [country, its number among twins (0: alone), place, host, how the link reaches it, whether its keys have a DNS of their own]
-const landSpecs: [string, number, string, string, "ru" | "warp" | "", boolean][] = [
-  ["by", 0, "", "by1.example.com", "ru", true],
-  ["de", 1, "", "de1.example.com", "warp", true],
-  ["de", 2, "", "de2.example.com", "warp", true],
-  ["de", 3, "", "203.0.113.24", "", false],
-  ["ee", 1, "", "est1.example.com", "ru", true],
-  ["ee", 2, "", "est2.example.com", "ru", false],
-  ["nl", 0, "", "nl1.example.com", "warp", true],
-  ["pl", 0, "", "pl1.example.com", "ru", true],
-  ["ro", 0, "Бухарест", "ro1.example.com", "warp", true],
-  ["ru", 1, "", "msk1.example.com", "", true],
-  ["ru", 2, "", "203.0.113.41", "", false],
+// [country, its number among twins (0: alone), place, how the link reaches it, whether its keys have a DNS of their own]
+const landSpecs: [string, number, string, "ru" | "warp" | "", boolean][] = [
+  ["by", 0, "", "ru", true],
+  ["de", 1, "", "warp", true],
+  ["de", 2, "", "warp", true],
+  ["de", 3, "", "", false],
+  ["ee", 1, "", "ru", true],
+  ["ee", 2, "", "ru", false],
+  ["nl", 0, "", "warp", true],
+  ["pl", 0, "", "ru", true],
+  ["ro", 0, "Бухарест", "warp", true],
+  ["ru", 1, "", "", true],
+  ["ru", 2, "", "", false],
 ];
 /** The ids of the made-up servers of two countries are spelled out ("est1", "rus2"), so that none reads as the name of a real node. */
 const pre: Record<string, string> = { ee: "est", ru: "rus" };
 /** The eleven servers; `on[slug]` lists the profiles whose key holds a server ("de1", "ro1": the country and its number). */
 const keyLands = (on: Record<string, string[]>): ServerEntry[] =>
-  landSpecs.map(([cc, n, place, host, route, ownDns]) => {
+  landSpecs.map(([cc, n, place, route, ownDns]) => {
     const slug = `${pre[cc] ?? cc}${n || 1}`;
     const name = `${cc.toUpperCase()} · Hysteria2${n > 1 ? ` ${n}` : ""}`;
     return {
@@ -491,7 +487,6 @@ const keyLands = (on: Record<string, string[]>): ServerEntry[] =>
       country_code: cc.toUpperCase(),
       place,
       label: place ? `${countryRu[cc]} · ${place}` : countryRu[cc] + (n > 1 ? ` ${n}` : ""),
-      host,
       app_names: [name],
       connections: [
         { way: "link", exit: route === "warp" ? "warp" : "direct", app_name: name, profile_id: "", ...(route === "ru" ? { relay: true, via: "RU" } : {}) },
@@ -578,7 +573,6 @@ const crowdServer = (i: number): ServerEntry => {
     country_code: cc,
     place: "",
     label: n > 1 ? `${cc} ${n}` : cc,
-    host: `${id}.example.com`,
     app_names: [name, ...(i % 3 === 1 ? [`${name} WARP`] : [])],
     connections: [
       { way: "link", exit: "direct", app_name: name, profile_id: "" },

@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/subs"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
@@ -102,16 +103,6 @@ func serverByID(d map[string]any, id string) map[string]any {
 	return nil
 }
 
-// takeHost is the one place a node's address may stand in an answer: the host of its server. The host must be the node's
-// address; it is taken out, so the leak checks that follow see the rest of the answer and nothing of the address.
-func takeHost(t *testing.T, srv map[string]any, want string) {
-	t.Helper()
-	if srv["host"] != want {
-		t.Fatalf("host = %v, want %q", srv["host"], want)
-	}
-	delete(srv, "host")
-}
-
 func TestServersOnThePage(t *testing.T) {
 	r := newDNSRig(t, nil)
 	_, tok := r.newUser("alice", nil)
@@ -151,18 +142,15 @@ func TestServersOnThePage(t *testing.T) {
 	if d["server_count"] != float64(2) {
 		t.Errorf("server_count = %v", d["server_count"])
 	}
-	// The node's address is allowed in one place: the host of its server. Here the host is checked and taken out; the checks below
-	// run on what is left, and the address stands in the page data exactly twice (one host per node).
-	takeHost(t, de, "de1.example.com")
-	takeHost(t, nl, "nl1.example.com")
-	if n := strings.Count(raw, "de1.example.com") + strings.Count(raw, "nl1.example.com"); n != 2 {
-		t.Errorf("the page data holds the addresses %d times, want 2 (the hosts)", n)
+	// The node's address stands nowhere in the page data: a server has no host field, and neither address is in the answer.
+	for _, srv := range []map[string]any{de, nl} {
+		if _, has := srv["host"]; has {
+			t.Errorf("a server of the page has a host: %v", srv)
+		}
 	}
-	cleaned, err := json.Marshal(d)
-	if err != nil {
-		t.Fatal(err)
+	if n := strings.Count(raw, "de1.example.com") + strings.Count(raw, "nl1.example.com"); n != 0 {
+		t.Errorf("the page data holds the addresses %d times, want 0", n)
 	}
-	raw = string(cleaned) // the IP check below reads the page without its hosts
 	// No node name, operator notes, address, or sample rate as a JSON value, and no private rate fields.
 	for _, leak := range []string{de1Name, nl1Name, nodeNotes, "de1.example.com", "nl1.example.com", "85000000"} {
 		if jsonHasExactScalar(d, leak) {
@@ -260,31 +248,50 @@ func jsonHasField(v any, want string) bool {
 	return false
 }
 
-// A node added by its IP: its host is the IP, and the IP stands nowhere else on the page (nor the node's name or notes).
-func TestServerByIPHostIsTheIP(t *testing.T) {
+// A node added by its IP: the IP stands nowhere on the page (nor the node's name or notes).
+func TestServerByIPIsNotOnThePage(t *testing.T) {
 	r := newDNSRig(t, nil)
 	if _, err := r.st.W.Exec(`UPDATE node SET address = '203.0.113.24' WHERE id = 'nod_2'`); err != nil {
 		t.Fatal(err)
 	}
 	_, tok := r.newUser("alice", nil)
 	d, raw := r.page(tok, "Accept-Language", "en")
-	de, nl := serverByID(d, "nod_1"), serverByID(d, "nod_2")
-	if n := strings.Count(raw, "203.0.113.24"); n != 1 {
-		t.Errorf("the page data holds the IP %d times, want 1 (the host)", n)
+	if _, has := serverByID(d, "nod_2")["host"]; has {
+		t.Errorf("a server of the page has a host: %v", serverByID(d, "nod_2"))
 	}
-	takeHost(t, nl, "203.0.113.24")
-	takeHost(t, de, "de1.example.com")
-	cleaned, err := json.Marshal(d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	clean := string(cleaned)
-	if m := regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b`).FindString(clean); m != "" {
-		t.Errorf("the page data holds an IP address outside host: %s", m)
+	if m := regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b`).FindString(raw); m != "" {
+		t.Errorf("the page data holds an IP address: %s", m)
 	}
 	for _, leak := range []string{de1Name, nl1Name, nodeNotes, "de1.example.com", "nl1.example.com"} {
-		if strings.Contains(clean, leak) {
-			t.Errorf("the page data without the hosts holds %q", leak)
+		if strings.Contains(raw, leak) {
+			t.Errorf("the page data holds %q", leak)
+		}
+	}
+}
+
+// Whatever the language of the page, the whole page data holds no node address: no host field, no host, no IP (the rig's two nodes
+// have a host and an IP, de1.example.com and 203.0.113.24), and nothing of the node's own name or notes.
+func TestPageDataHasNoNodeAddressInAnyLanguage(t *testing.T) {
+	r := newDNSRig(t, nil)
+	if _, err := r.st.W.Exec(`UPDATE node SET address = '203.0.113.24' WHERE id = 'nod_2'`); err != nil {
+		t.Fatal(err)
+	}
+	_, tok := r.newUser("alice", nil)
+	for _, lang := range instance.Languages {
+		d, raw := r.page(tok, "Accept-Language", lang)
+		if len(arr(d["servers"])) != 2 {
+			t.Fatalf("%s: servers = %v", lang, d["servers"])
+		}
+		if jsonHasField(d, "host") || jsonHasField(d, "address") || jsonHasField(d, "ip") {
+			t.Errorf("%s: the page data has a host, address or ip field", lang)
+		}
+		for _, leak := range []string{"de1.example.com", "203.0.113.24", de1Name, nl1Name, nodeNotes} {
+			if strings.Contains(raw, leak) {
+				t.Errorf("%s: the page data holds %q", lang, leak)
+			}
+		}
+		if m := regexp.MustCompile(`\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b`).FindString(raw); m != "" {
+			t.Errorf("%s: the page data holds an IP address: %s", lang, m)
 		}
 	}
 }
@@ -444,17 +451,9 @@ func TestPickingADNS(t *testing.T) {
 		strings.Join(strs(dd["keys_to_refresh"]), ",") != dev || len(ans.StaleDevices) != 1 || ans.StaleDevices[0] != dev {
 		t.Errorf("answer = %+v", ans)
 	}
-	// The node's address is allowed in one place: the host of the server. Taken out, the answer holds no node name and no address.
-	takeHost(t, ans.Server, "de1.example.com")
-	clean, err := json.Marshal(ans)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(clean), de1Name) || strings.Contains(string(clean), "de1.example.com") {
-		t.Errorf("the answer carries a node name or an address outside host: %s", clean)
-	}
-	if n := strings.Count(rec.Body.String(), "de1.example.com"); n != 1 {
-		t.Errorf("the answer holds the address %d times, want 1 (the host)", n)
+	// The answer holds no node name and no address.
+	if body := rec.Body.String(); strings.Contains(body, de1Name) || strings.Contains(body, "de1.example.com") || strings.Contains(body, `"host"`) {
+		t.Errorf("the answer carries a node name or an address: %s", body)
 	}
 
 	// The page lists the key as stale because of the DNS, and the server as having a key to refresh.

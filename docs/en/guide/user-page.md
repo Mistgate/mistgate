@@ -200,7 +200,7 @@ Preset names and descriptions follow the language of the page, also when it diff
 
 For each of the person's servers the page gets:
 
-- the country and location, never the node's name in the panel;
+- the country and location, never the node's name in the panel and never its address (neither the host nor the IP): a server on the page is named by its country, place and number. The links and keys carry their own addresses, and the DNS choice goes by the server's id;
 - whether the node is answering (a server that is not shows "not answering");
 - its load level: **Low**, **Medium** or **High**, without percentages (see **Channel utilization** above);
 - the name the server has in the apps on the link. When the **Server names** template (see [Subscriptions](subscriptions.md)) contains `{node}`, that name is not sent to the page, so the node's name does not leak through it;

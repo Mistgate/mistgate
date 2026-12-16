@@ -179,7 +179,6 @@ export function serverEntry(raw: unknown): ServerEntry {
     country_code: str(s.country_code).trim().toUpperCase(),
     place: str(s.place),
     label: str(s.label),
-    host: str(s.host).trim(),
     app_names: strs(s.app_names),
     connections: list(s.connections).map(conn),
     online: s.online === true,
@@ -526,7 +525,7 @@ export function serverText(s: ServerEntry, lang: Lang): string {
  */
 export function serversOf(d: MgData): ServerEntry[] {
   if (d.servers.length > 0) return [...d.servers.filter((s) => s.online), ...d.servers.filter((s) => !s.online)];
-  return d.server_loads.map((s) => ({ id: "", country_code: "", place: "", label: s.name, host: "", app_names: [], connections: [], online: true, load: s.level, dns: null, checks: null }));
+  return d.server_loads.map((s) => ({ id: "", country_code: "", place: "", label: s.name, app_names: [], connections: [], online: true, load: s.level, dns: null, checks: null }));
 }
 
 // --- what opens on a server ------------------------------------------------------------------------------------
@@ -559,8 +558,8 @@ export const serverMark = (all: ServerEntry[], x: ServerEntry): string => x.plac
 
 const profileRank = (p: AwgProfile) => (p.version === "2.0" ? 2 : p.egress === "warp" ? 1 : 0);
 
-/** A server of a key as the window lists it: the country, what tells it from the others of its country, the domain it is reached by. */
-export type KeyServer = { cc: string; country: string; mark: string; host: string };
+/** A server of a key as the window lists it: the country, what tells it from the others of its country. */
+export type KeyServer = { cc: string; country: string; mark: string };
 /** One profile the person can make a key on: the owner's name for it, whether it leaves through the spare exit (WARP), the servers the key holds. */
 export type KeySet = { id: string; name: string; warp: boolean; servers: KeyServer[]; countries: string[] };
 /** The profiles of one app version: "new" (5.0.1.5 and newer, AWG 3.x) or "old" (AWG 2.0); `awg` is the protocol version the badge names. */
@@ -579,7 +578,7 @@ export function keyVersions(d: MgData, lang: Lang): KeyVersion[] {
     const kind = p.version === "2.0" ? "old" : "new";
     const servers = all
       .filter((x) => x.connections.some((k) => k.way === "key" && k.profile_id === p.id))
-      .map((x) => ({ cc: x.country_code, country: serverName(x, lang).country, mark: serverMark(all, x), host: x.host }));
+      .map((x) => ({ cc: x.country_code, country: serverName(x, lang).country, mark: serverMark(all, x) }));
     let v = out.find((x) => x.kind === kind);
     if (!v) out.push((v = { kind, awg: p.version, sets: [] }));
     v.sets.push({ id: p.id, name: p.name.trim(), warp: p.egress === "warp", servers, countries: servers.length > 0 ? [...new Set(servers.map((x) => x.cc))] : p.countries });

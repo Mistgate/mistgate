@@ -97,18 +97,18 @@ describe("names and choices a friend can read", () => {
       ["new", "3.1", [["p31", "AWG3.1", false, 10], ["p31b", "AWG 3.1 (new)", false, 2]]],
       ["old", "2.0", [["p20", "AWG2", false, 10], ["p20b", "AWG 2.0 (new)", false, 2], ["p20w", "AWG 2.0 (new) · WARP", true, 1]]],
     ]);
-    // a server is its country, the mark that tells it from its country's others (place, else the number) and the domain it is reached by
-    expect(vs[0]!.sets[0]!.servers.map((x) => [x.cc, x.country, x.mark, x.host])).toEqual([
-      ["BY", "Беларусь", "", "by1.example.com"],
-      ["DE", "Германия", "DE-1", "de1.example.com"],
-      ["DE", "Германия", "DE-2", "de2.example.com"],
-      ["DE", "Германия", "DE-3", "203.0.113.24"],
-      ["EE", "Эстония", "EE-1", "est1.example.com"],
-      ["EE", "Эстония", "EE-2", "est2.example.com"],
-      ["NL", "Нидерланды", "", "nl1.example.com"],
-      ["PL", "Польша", "", "pl1.example.com"],
-      ["RO", "Румыния", "Бухарест", "ro1.example.com"],
-      ["RU", "Россия", "RU-1", "msk1.example.com"],
+    // a server is its country and the mark that tells it from its country's others (place, else the number); never an address
+    expect(vs[0]!.sets[0]!.servers.map((x) => [x.cc, x.country, x.mark])).toEqual([
+      ["BY", "Беларусь", ""],
+      ["DE", "Германия", "DE-1"],
+      ["DE", "Германия", "DE-2"],
+      ["DE", "Германия", "DE-3"],
+      ["EE", "Эстония", "EE-1"],
+      ["EE", "Эстония", "EE-2"],
+      ["NL", "Нидерланды", ""],
+      ["PL", "Польша", ""],
+      ["RO", "Румыния", "Бухарест"],
+      ["RU", "Россия", "RU-1"],
     ]);
     expect(vs[0]!.sets[0]!.countries).toEqual(["BY", "DE", "EE", "NL", "PL", "RO", "RU"]); // once each
     expect(vs[1]!.sets[2]!.servers.map((x) => x.mark)).toEqual(["EE-2"]);

@@ -268,10 +268,9 @@ describe("no address", () => {
     expect(sx(el, "nod_fra")!.innerHTML).not.toContain("fra1");
   });
 
-  it("the table's own name cell keeps the domain it always had (the panel says it); the new parts do not repeat it", () => {
+  it("the table's name cell has no address line either, nor has the unfolded part", () => {
     const { el } = page("checks", { open: "nod_fra" });
-    expect(text(row(el, "nod_fra").querySelector(".u-name .dom"))).toBe("fra1.example.com");
-    expect(row(el, "nod_fra").querySelectorAll(".dom")).toHaveLength(2); // the row of a computer and the row of a phone
+    expect(row(el, "nod_fra").querySelectorAll(".dom")).toHaveLength(0);
     expect(sx(el, "nod_fra")!.querySelector(".dom")).toBeNull();
   });
 });
