@@ -38,7 +38,7 @@ const DRESSED = new Set([
   "operations/updates/panel",
   "operations/updates/channels",
   "operations/updates/os",
-  "reference/mcp", "reference/mcp/read", "reference/mcp/write", "reference/mcp/plan", "reference/cli", "reference/cli/panel", "reference/cli/node",
+  "reference/mcp", "reference/mcp/read", "reference/mcp/write", "reference/mcp/plan", "reference/mcp/checks", "reference/cli", "reference/cli/panel", "reference/cli/node",
   "reference/benchmarks", "reference/benchmarks/results", "reference/benchmarks/method",
   "guide/hysteria2", "guide/vless", "guide/vless-and-hysteria2", "guide/trusttunnel", "guide/dns-tunnel", "guide/client-apps", "guide/assistant", "guide/subscription-host",
   "operations/backups", "operations/security", "operations/telegram-alerts", "operations/panel-watcher", "operations/probes", "operations/releases",

@@ -1,0 +1,183 @@
+syntax = "proto3";
+
+package mistgate.nodecheck.v1;
+
+// Node checks are served only by the VPS panel and are not compiled for the Cloudflare edition.
+// Responses never carry a node's IP address.
+service NodeCheckService {
+  rpc GetIpRegion(GetIpRegionRequest) returns (GetIpRegionResponse);
+  rpc GetSiteAccess(GetSiteAccessRequest) returns (GetSiteAccessResponse);
+  rpc GetTspuMatrix(GetTspuMatrixRequest) returns (GetTspuMatrixResponse);
+  rpc GetLatencyMap(GetLatencyMapRequest) returns (GetLatencyMapResponse);
+  rpc GetFleetChecks(GetFleetChecksRequest) returns (GetFleetChecksResponse);
+  // Owner only; not available to API tokens.
+  rpc RunNodeCheck(RunNodeCheckRequest) returns (RunNodeCheckResponse);
+}
+
+// Common state of a check result.
+message CheckState {
+  string check = 1; // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map
+  uint32 family = 2; // 4 | 6; 0 when the check has no family
+  string state = 3; // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6
+  string error = 4; // no_network | control_failed | failed when state=error; otherwise empty
+  int64 started_unix = 5;
+  int64 finished_unix = 6; // 0 when never finished
+  uint32 duration_ms = 7;
+  string trigger = 8; // schedule | button | ip_changed
+  string agent_cap = 9;
+  uint32 retry_after_s = 10;
+  uint32 progress_done = 11; // running only
+  uint32 progress_total = 12;
+}
+
+message GetIpRegionRequest { string node_id = 1; }
+message GetIpRegionResponse {
+  string node_id = 1;
+  string node_name = 2;
+  string declared_country = 3;
+  repeated IpRegionResult results = 4; // v4 first, then v6
+  uint32 v4_v6_split = 5;
+  repeated CountryChange changes = 6; // last 30 days, newest first
+}
+message IpRegionResult {
+  CheckState head = 1;
+  bool egress_is_node_address = 2;
+  AsnInfo asn = 3;
+  VoteGroup geo_db = 4;
+  VoteGroup services = 5;
+  repeated RegionFlag flags = 6;
+  Reputation reputation = 7;
+}
+message AsnInfo { uint32 number = 1; string org = 2; string ip_type = 3; } // hosting | residential | mobile | business | unknown
+message VoteGroup {
+  string consensus = 1; // ISO 3166-1 alpha-2; empty for a tie or no answers
+  uint32 votes = 2;
+  uint32 answered = 3;
+  uint32 total = 4;
+  map<string, uint32> dissent = 5;
+  string match_declared = 6; // match | mismatch | unknown; geo_db only
+  repeated RegionSource sources = 7;
+}
+message RegionSource { string id = 1; string kind = 2; string country = 3; string reason = 4; uint32 latency_ms = 5; } // kind: online | offline
+message RegionFlag { string id = 1; string value = 2; string good = 3; string reason = 4; } // value: yes | no | originals_only | empty; good: good | bad | empty
+message Reputation {
+  string anonymizer = 1; // yes | no | empty
+  uint32 lists_matched = 2;
+  repeated string list_names = 3;
+  string in_ru_blocklists = 4; // yes | no | empty
+}
+message CountryChange { uint32 family = 1; int64 at_unix = 2; string old_country = 3; string new_country = 4; }
+
+message GetSiteAccessRequest { string node_id = 1; }
+message GetSiteAccessResponse { string node_id = 1; string node_name = 2; repeated SiteReachResult results = 3; }
+message SiteReachResult { CheckState head = 1; bool control_ok = 2; repeated SiteGroup groups = 3; }
+message SiteGroup {
+  string id = 1; // geo_restricted | blocked_in_ru
+  uint32 available = 2;
+  uint32 answered = 3;
+  uint32 total = 4;
+  uint32 geo_blocked = 5;
+  uint32 blocked_network = 6;
+  repeated SiteResult sites = 7;
+}
+// verdict: available | geo_blocked | blocked_network | challenge | unknown
+// layer: dns_fail | dns_stub | tcp_refused | tcp_timeout | tls_reset | tls_cert | http_status | body_marker | redirect_region | ok
+message SiteResult { string id = 1; string verdict = 2; string layer = 3; uint32 http = 4; uint32 ms = 5; }
+
+message GetTspuMatrixRequest { string node_id = 1; uint32 family = 2; } // 0 means 4
+message GetTspuMatrixResponse {
+  string node_id = 1;
+  string node_name = 2;
+  CheckState head = 3;
+  int64 updated_unix = 4;
+  repeated PortSummary summary = 5;
+  repeated Vantage sites = 6; // at most 30
+  repeated SourceInfo sources = 7;
+  DpiFromNode outbound = 8; // only for a node in the reach country
+}
+message PortSummary {
+  uint32 port = 1;
+  string proto = 2; // tcp | udp
+  string role = 3; // reality | vless | hysteria2 | awg | ...
+  uint32 open = 4;
+  uint32 answered = 5;
+  uint32 total = 6;
+  uint32 pct = 7; // only when answered > 0
+  uint32 dpi_cut = 8;
+  uint32 refused = 9;
+  uint32 timeout = 10;
+  string verdict = 11; // ok (>=80%) | partial (50-79%) | bad (<50%) | unknown
+  string confidence = 12; // eyeball | dc_only | listed | conflict | uncertain
+  string note = 13;
+}
+message Vantage {
+  string city = 1;
+  string region = 2;
+  uint32 asn = 3;
+  string org = 4;
+  string kind = 5; // home | mobile | dc | unknown
+  string source = 6; // globalping | tspuprobe | ownprobe | cheburcheck | bsbord
+  bool control_ok = 7;
+  int64 at_unix = 8;
+  repeated VantagePort ports = 9;
+}
+// state: open | open_no_handshake | dpi_cut | refused | timeout | unreach | probe_unusable | unsupported | not_tested | error
+message VantagePort { uint32 port = 1; string proto = 2; string state = 3; uint32 rtt_ms = 4; string detail = 5; } // rtt_ms 0 = unknown
+message SourceInfo { string id = 1; bool enabled = 2; bool address_shared = 3; int64 last_run_unix = 4; string state = 5; }
+message DpiFromNode { CheckState head = 1; string reference_blocked = 2; string reference_open = 3; repeated DpiTarget targets = 4; }
+message DpiTarget { string node_name = 1; uint32 port = 2; string proto = 3; string verdict = 4; uint32 dpi_hop = 5; uint32 rtt_ms = 6; string note = 7; }
+
+message GetLatencyMapRequest { string node_id = 1; uint32 hours = 2; uint32 family = 3; } // hours 1..720, 0 = 24
+message GetLatencyMapResponse { string node_id = 1; string node_name = 2; CheckState head = 3; uint32 window_hours = 4; repeated LatencyGroup groups = 5; }
+message LatencyGroup {
+  string id = 1; // ru | neighbors | europe | world
+  uint32 points = 2;
+  bool no_points = 3;
+  uint32 rtt_min_ms = 4;
+  uint32 rtt_avg_ms = 5;
+  uint32 rtt_max_ms = 6;
+  float loss_pct = 7;
+  uint32 lossy_points = 8;
+  LatencyPoint worst = 9;
+  repeated LatencyPoint items = 10;
+}
+message LatencyPoint {
+  string name = 1;
+  string country = 2;
+  string kind = 3; // ownprobe-home | ownprobe-mobile | ownprobe-dc | fleet-node | globalping | tspuprobe
+  string metric = 4; // tcp_rtt | icmp_rtt | udp_loss
+  uint32 rtt_ms = 5;
+  float loss_pct = 6;
+  uint32 samples = 7;
+}
+
+message GetFleetChecksRequest {}
+message GetFleetChecksResponse { repeated FleetCheckRow rows = 1; }
+message FleetCheckRow {
+  string node_id = 1;
+  string node_name = 2;
+  string declared_country = 3;
+  string consensus_country = 4;
+  uint32 geo_votes = 5;
+  uint32 geo_answered = 6;
+  uint32 v4_v6_split = 7;
+  repeated RegionFlag flags = 8;
+  uint32 geo_sites_available = 9;
+  uint32 geo_sites_answered = 10;
+  uint32 ru_sites_available = 11;
+  uint32 ru_sites_answered = 12;
+  uint32 tspu_open = 13;
+  uint32 tspu_answered = 14;
+  string tspu_verdict = 15;
+  uint32 dpi_cuts = 16;
+  string worst_loss_group = 17;
+  float worst_loss_pct = 18;
+  repeated CheckState states = 19;
+}
+
+message RunNodeCheckRequest { string node_id = 1; string check = 2; } // ip_region | site_reach
+message RunNodeCheckResponse {
+  string state = 1; // queued | running; empty with an error
+  string error = 2; // too_soon | busy | node_offline | agent_too_old | unsupported_check
+  uint32 retry_after_s = 3;
+}

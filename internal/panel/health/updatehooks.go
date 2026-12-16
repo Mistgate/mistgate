@@ -33,7 +33,7 @@ type ExtCond struct {
 	Params                     map[string]string
 }
 
-var extKinds = map[string]bool{kUpdateFailed: true, kOsUpdateFailed: true, kWarpReach: true, kScheduledCheck: true, kScheduledFailing: true}
+var extKinds = map[string]bool{kUpdateFailed: true, kOsUpdateFailed: true, kWarpReach: true, kScheduledCheck: true, kScheduledFailing: true, kIPCountryMismatch: true, kIPServiceFlagLost: true, kBackupFailed: true, kAdminBotDown: true, kPeopleBotDown: true, kSubHostDown: true, kReachSourceDown: true}
 
 type condSources struct {
 	mu  sync.Mutex

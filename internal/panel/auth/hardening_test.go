@@ -419,7 +419,7 @@ func TestEveryProcedureHasAPolicy(t *testing.T) {
 	// VPS-only. mistgate.proposal.v1 (ProposalService, policy_proposal.go), mistgate.usernotify.v1 (UserNotifyService,
 	// policy_usernotify.go) and mistgate.firewall.v1 (FirewallService, policy_firewall.go) are plugged in by the roles serving the admin API.
 	// Their procedures need a level too.
-	for _, pkg := range []protoreflect.FullName{"mistgate.admin.v1", "mistgate.probe.v1", "mistgate.ops.v1", "mistgate.tasks.v1", "mistgate.ownprobe.v1", "mistgate.trusttunnel.v1", "mistgate.decoysite.v1", "mistgate.warpreach.v1", "mistgate.subhost.v1", "mistgate.proposal.v1", "mistgate.usernotify.v1", "mistgate.firewall.v1"} {
+	for _, pkg := range []protoreflect.FullName{"mistgate.admin.v1", "mistgate.probe.v1", "mistgate.ops.v1", "mistgate.tasks.v1", "mistgate.ownprobe.v1", "mistgate.trusttunnel.v1", "mistgate.decoysite.v1", "mistgate.warpreach.v1", "mistgate.subhost.v1", "mistgate.proposal.v1", "mistgate.usernotify.v1", "mistgate.firewall.v1", "mistgate.nodecheck.v1"} {
 		protoregistry.GlobalFiles.RangeFilesByPackage(pkg, func(fd protoreflect.FileDescriptor) bool {
 			for i := 0; i < fd.Services().Len(); i++ {
 				svc := fd.Services().Get(i)

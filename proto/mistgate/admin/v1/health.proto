@@ -183,6 +183,13 @@ enum AlertKind {
   // the server stays empty; closes when people return, or is superseded by a more precise alert or a port change. No
   // address is in any param.
   ALERT_KIND_SILENT_PORT = 26;
+  ALERT_KIND_IP_COUNTRY_MISMATCH = 27;
+  ALERT_KIND_IP_SERVICE_FLAG_LOST = 28;
+  ALERT_KIND_BACKUP_FAILED = 29;
+  ALERT_KIND_ADMIN_BOT_DOWN = 30;
+  ALERT_KIND_PEOPLE_BOT_DOWN = 31;
+  ALERT_KIND_SUB_HOST_DOWN = 32;
+  ALERT_KIND_REACH_SOURCE_DOWN = 33;
 }
 
 message Alert {

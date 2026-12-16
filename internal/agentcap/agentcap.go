@@ -96,6 +96,10 @@ const (
 	TCPCheck     = "tcpcheck/1"
 	// CountryProbe: this host can run CountryProbe (agent.proto "COUNTRY PROBE").
 	CountryProbe = "country-probe/1"
+	// IPRegion: this host can run NodeCheck ip_region (agent.proto "NODE CHECKS").
+	IPRegion = "ip-region/1"
+	// SiteReach: this host can run NodeCheck site_reach (agent.proto "NODE CHECKS").
+	SiteReach = "site-reach/1"
 	// Probe: UdpSend.df, the "connect" kind and the timings of TcpProbe, PathTrace (agent.proto "PATH PROBE").
 	Probe = "probe/1"
 	// Speed: SpeedTest (agent.proto "PATH SPEED").

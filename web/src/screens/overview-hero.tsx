@@ -259,7 +259,7 @@ function Act({ action, flow }: { action: TodoAction; flow: FixFlow }) {
       );
     case "approvals":
       return (
-        <Link to="/integrations" className={cls}>
+        <Link to="/ai" search={{ tab: "approvals" }} className={cls}>
           {action.label}
         </Link>
       );

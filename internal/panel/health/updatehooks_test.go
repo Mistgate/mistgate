@@ -140,6 +140,59 @@ func TestWarpReachConditionOpensAnAlertOnTheNode(t *testing.T) {
 	want(t, e.active())
 }
 
+// The seven kinds of the node checks and the integrations status (backend-checks-plan.md, PR0) come through the condition source
+// with the subjects and severities fixed there, map onto their proto kind and title key, and the two about a node stay while it
+// is offline, like any alert about a node, while the five that have no node close when their condition goes.
+func TestNodeCheckAndIntegrationKindsAreRaisedThroughTheSource(t *testing.T) {
+	e := newEnv(t)
+	e.node("de1", "hetzner", true)
+	var mu sync.Mutex
+	var conds []ExtCond
+	e.s.AddConditionSource(func(context.Context) []ExtCond {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]ExtCond(nil), conds...)
+	})
+	set := func(c ...ExtCond) {
+		mu.Lock()
+		conds = c
+		mu.Unlock()
+		e.evaluate()
+	}
+	all := []ExtCond{
+		{Kind: "ip_country_mismatch", NodeID: "de1", Subject: "v4", Severity: sevWarning, Why: "health.alert.ip_country_mismatch.why", Params: map[string]string{"family": "4", "seen": "NL", "declared": "DE", "votes": "5", "answered": "6"}},
+		{Kind: "ip_service_flag_lost", NodeID: "de1", Subject: "netflix/4", Severity: sevWarning, Why: "health.alert.ip_service_flag_lost.why", Params: map[string]string{"flag": "netflix", "family": "4"}},
+		{Kind: "backup_failed", Subject: "backup", Severity: sevWarning, Why: "health.alert.backup_failed.why", Params: map[string]string{"error_code": "disk_full"}},
+		{Kind: "admin_bot_down", Subject: "admin_bot", Severity: sevWarning, Why: "health.alert.admin_bot_down.why", Params: map[string]string{"reason": "revoked"}},
+		{Kind: "people_bot_down", Subject: "people_bot", Severity: sevWarning, Why: "health.alert.people_bot_down.why", Params: map[string]string{"reason": "unreachable"}},
+		{Kind: "sub_host_down", Subject: "sub_host", Severity: sevWarning, Why: "health.alert.sub_host_down.why", Params: map[string]string{"reason": "bridge_down"}},
+		{Kind: "reach_source_down", Subject: "ipinfo", Severity: sevInfo, Why: "health.alert.reach_source_down.why", Params: map[string]string{"source": "ipinfo", "reason": "parser_broken"}},
+	}
+	set(all...)
+	got := e.active()
+	want(t, got, "ip_country_mismatch/de1/v4", "ip_service_flag_lost/de1/netflix/4", "backup_failed//backup", "admin_bot_down//admin_bot",
+		"people_bot_down//people_bot", "sub_host_down//sub_host", "reach_source_down//ipinfo")
+	for key, kind := range map[string]adminv1.AlertKind{
+		"ip_country_mismatch/de1/v4": adminv1.AlertKind_ALERT_KIND_IP_COUNTRY_MISMATCH, "ip_service_flag_lost/de1/netflix/4": adminv1.AlertKind_ALERT_KIND_IP_SERVICE_FLAG_LOST,
+		"backup_failed//backup": adminv1.AlertKind_ALERT_KIND_BACKUP_FAILED, "admin_bot_down//admin_bot": adminv1.AlertKind_ALERT_KIND_ADMIN_BOT_DOWN,
+		"people_bot_down//people_bot": adminv1.AlertKind_ALERT_KIND_PEOPLE_BOT_DOWN, "sub_host_down//sub_host": adminv1.AlertKind_ALERT_KIND_SUB_HOST_DOWN,
+		"reach_source_down//ipinfo": adminv1.AlertKind_ALERT_KIND_REACH_SOURCE_DOWN,
+	} {
+		a := got[key]
+		if msg := alertMsg(a, nil, func(store.HealthAlert) string { return "" }); msg.Kind != kind || msg.TitleKey != "health.alert."+a.Kind+".title" || msg.WhyKey != "health.alert."+a.Kind+".why" {
+			t.Errorf("%s: %+v", key, msg)
+		}
+	}
+	if got["reach_source_down//ipinfo"].Severity != sevInfo || got["backup_failed//backup"].Severity != sevWarning {
+		t.Errorf("severities: %+v", got)
+	}
+
+	// the node goes away and the checks stop reporting: the two alerts about the node are held, the others close
+	e.fl.set("de1", liveState{up: false})
+	set()
+	want(t, e.active(), "ip_country_mismatch/de1/v4", "ip_service_flag_lost/de1/netflix/4")
+}
+
 // NodeChecksSince counts what the rollout gate needs: the probeable inbounds and the rounds that ended after the reconnect.
 func TestNodeChecksSince(t *testing.T) {
 	e := newEnv(t)

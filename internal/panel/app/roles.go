@@ -302,6 +302,7 @@ func (k *core) adminConfig(parts subParts, prov *nodeprovision.Service, bkp *bac
 		cfg.AdminHandlers = append(cfg.AdminHandlers, httpserver.AdminHandler{Path: path, Handler: handler})
 	}
 	cfg.AdminHandlers = append(cfg.AdminHandlers, probeAdminHandlers(k.fl)...)     // probes between nodes: the VPS only
+	cfg.AdminHandlers = append(cfg.AdminHandlers, k.nodeCheckAdminHandlers()...)   // node checks (IP region, sites, reach): the VPS only
 	cfg.AdminHandlers = append(cfg.AdminHandlers, ownProbeAdminHandlers(k.own)...) // the panel's own probes: the VPS only
 	// API tokens and the owner's approvals, then the MCP endpoint over the same admin API.
 	cfg.AdminHandlers = append(cfg.AdminHandlers, integrationHandlers(k.authSvc)...)

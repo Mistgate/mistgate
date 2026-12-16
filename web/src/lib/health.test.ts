@@ -67,6 +67,8 @@ const tPlural = plural(en, "en");
 const tRuPlural = plural(ru, "ru");
 const fmt = makeFmt("en", t as unknown as T);
 const fmtRu = makeFmt("ru", tRu as unknown as T);
+// the kinds the node checks and the integrations status raise (backend-checks-plan.md, PR0)
+const nodeCheckKinds = ["ip_country_mismatch", "ip_service_flag_lost", "backup_failed", "admin_bot_down", "people_bot_down", "sub_host_down", "reach_source_down"];
 
 const alert = (over: Partial<Alert> = {}): Alert => ({
   id: "alt_1",
@@ -526,7 +528,7 @@ describe("the server's vocabulary is covered", () => {
   const fixes = ["journald_vacuum", "apply_baseline", "restart_inbound", "set_resolver", "reconnect_warp", "refresh_unit", "allow_forwarding", "enable_security_updates", "awg_module_repair", "install_nftables"];
   const errors = ["timeout", "auth", "tls", "refused", "http_status", "exit_unreachable", "client_unsupported", "node_offline", "inbound_not_active", "inbound_failed", "inbound_disabled", "inbound_pending"];
   const kinds = ["node_down", "host_blip", "no_traffic", "check_failed", "doctor_warn", "doctor_fail", "state_drift", "cert_expiry", "quota", "subscription_shared_suspect",
-    "access_ended", "user_connection", "users_impacted", "country_blocked"];
+    "access_ended", "user_connection", "users_impacted", "country_blocked", ...nodeCheckKinds];
   const whyNoTraffic = ["udp_blocked", "udp_all_blocked", "mixed", "auth", "tls", "refused", "exit_unreachable", "http_status", "unknown"];
   const whyCheck = ["udp_blocked", "panel_udp_path", "warp_path", "timeout", "auth", "tls", "refused", "exit_unreachable", "http_status", "unknown", "panel_egress", "probe_path", "via_cdn", "not_started"];
   const expected = [
@@ -569,6 +571,11 @@ describe("the server's vocabulary is covered", () => {
     "health.alert.country_blocked.why.reached_through_relays",
     "health.alert.country_blocked.title.partial",
     "health.alert.country_blocked.why.partial",
+    ...nodeCheckKinds.map((k) => `health.alert.${k}.why`),
+    ...["revoked", "unreachable", "conflict"].map((r) => `health.alert.bot.reason.${r}`),
+    ...["bridge_down", "caa_lost", "cert"].map((r) => `health.alert.sub_host_down.reason.${r}`),
+    ...["parser_broken", "no_answer", "limited", "needs_key"].map((r) => `health.alert.reach_source_down.reason.${r}`),
+    ...["spotify_signup", "reddit_guest", "search_captcha"].map((f) => `health.alert.ip_service_flag_lost.flag.${f}`),
     "hl.res.accepted",
     "hl.res.superseded",
     "hl.fix.err.unknown_fix",
@@ -641,6 +648,14 @@ describe("the server's vocabulary is covered", () => {
       host_blip: ["count"],
       device_limit: ["user_name", "used", "limit"],
       country_blocked: ["country", "networks", "ports", "probes"], // probes: the names of the networks' sources (alertWhy)
+      // PR0 of the node checks fixes these (notes/backend-checks-plan.md): family, seen, declared and flag are worded by alertWhy
+      ip_country_mismatch: ["family", "seen", "declared", "votes", "answered"],
+      ip_service_flag_lost: ["flag", "family"],
+      backup_failed: ["error_code"],
+      admin_bot_down: ["reason"],
+      people_bot_down: ["reason"],
+      sub_host_down: ["reason"],
+      reach_source_down: ["source", "reason"],
     };
     for (const [kind, params] of Object.entries(sent)) {
       for (const key of Object.keys(en).filter((k) => k.startsWith(`health.alert.${kind}.why`))) {
@@ -1418,5 +1433,25 @@ describe("alert groups", () => {
     expect(alertWhy(tFa, fmtFa, conflict(nets, "globalping,tspu,cheburcheck,bsbord"))).toMatch(/⁨⁨cheburcheck⁩\S*\s⁨Globalping⁩\S*\sو ⁨bsbord⁩⁩/);
     // no networks to read the sources from: the alert's live sources but the TSPU probe
     expect(alertWhy(tPlural, fmt, conflict("", "globalping,tspu", "tcp_blocked"))).toMatch(/^The sources disagree: the probes of Globalping inside Russia \(\) find TCP to port 443 cut/);
+  });
+});
+
+describe("the alerts of the node checks and the integrations status", () => {
+  const why = (kind: AlertKind, key: string, params: Record<string, string>) => alertWhy(t as unknown as T, fmt, alert({ kind, whyKey: `health.alert.${key}.why`, params }));
+  it("words the family, the countries and the flag of an IP alert", () => {
+    expect(why(AlertKind.IP_COUNTRY_MISMATCH, "ip_country_mismatch", { family: "6", seen: "NL", declared: "DE", votes: "5", answered: "6" })).toBe(
+      "IPv6: 5 of 6 geolocation databases place the node's address in Netherlands, but the node is set to Germany. The alert closes by itself when the databases agree with the node again.",
+    );
+    expect(why(AlertKind.IP_SERVICE_FLAG_LOST, "ip_service_flag_lost", { flag: "netflix", family: "4" })).toContain("Netflix (IPv4) used to work");
+    expect(why(AlertKind.IP_SERVICE_FLAG_LOST, "ip_service_flag_lost", { flag: "search_captcha", family: "4" })).toContain("Search without a captcha (IPv4)");
+    expect(why(AlertKind.IP_SERVICE_FLAG_LOST, "ip_service_flag_lost", { flag: "new_flag", family: "6" })).toContain("new_flag (IPv6)");
+  });
+  it("words the reason of a bot, the subscription host and a source, and keeps a code it does not know", () => {
+    expect(why(AlertKind.ADMIN_BOT_DOWN, "admin_bot_down", { reason: "revoked" })).toContain("Telegram rejected the bot's token");
+    expect(why(AlertKind.PEOPLE_BOT_DOWN, "people_bot_down", { reason: "conflict" })).toContain("Another program is reading");
+    expect(why(AlertKind.SUB_HOST_DOWN, "sub_host_down", { reason: "caa_lost" })).toContain("CAA record");
+    expect(why(AlertKind.SUB_HOST_DOWN, "sub_host_down", { reason: "brand_new" })).toContain("brand_new");
+    expect(why(AlertKind.REACH_SOURCE_DOWN, "reach_source_down", { source: "ipinfo", reason: "limited" })).toContain("Source ipinfo: it limits our requests.");
+    expect(why(AlertKind.BACKUP_FAILED, "backup_failed", { error_code: "disk_full" })).toContain("code: disk_full");
   });
 });

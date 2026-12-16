@@ -63,6 +63,7 @@ var registry = slices.Concat(
 	readTools(), ownerReadTools(), changeTools(), nodeProvisionTools(), subscriptionTools(),
 	groupTools(), dnsTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
 	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), dnsTunnelTools(), proposalTools(), userNotifyTools(),
+	ipRegionTools(), siteReachTools(), tspuTools(), integrationsTools(),
 )
 
 // toolsFor lists the tools a profile sees, by name.

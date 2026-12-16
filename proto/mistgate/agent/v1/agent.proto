@@ -1815,7 +1815,30 @@ message ConnectResponse {
     SniScan sni_scan = 35;
     // Only sent to agents with "firewall/1" in Hello.capabilities (see "FIREWALL MANAGEMENT").
     ManageFirewall manage_firewall = 43;
+    // Only sent to agents with "ip-region/1" (check ip_region) or "site-reach/1" (check site_reach).
+    NodeCheck node_check = 44;
   }
+}
+
+// NODE CHECKS. Answered with one CommandResult: ok=true and params["result"] contains JSON of at most 64 KB;
+// otherwise error is busy | bad_params | no_network | no_ipv6 | control_failed | failed: <detail>.
+// ip_region: {"egress":"<ip>","sources":[{"id":"cloudflare","country":"NL","value":"","reason":"ok","ms":180}]}
+// site_reach: {"sites":[{"id":"spotify","layer":"ok","http":200,"ms":310,"marker":-1,"rule":"","challenge":false}]}
+// marker is the matched marker index (-1 if none); rule is the name of a common block-page rule.
+message NodeCheck {
+  string request_id = 1;
+  string check = 2; // ip_region | site_reach
+  uint32 family = 3; // 4 | 6; every dial uses this family only
+  repeated string sources = 4; // ip_region: source ids; unknown ids answer "unsupported"
+  repeated NodeCheckSite sites = 5; // site_reach: controls first; at most 40
+}
+
+message NodeCheckSite {
+  string id = 1; // [a-z0-9_]{1,32}
+  string host = 2; // DNS name, never an IP literal
+  string path = 3; // starts with /; at most 128 bytes
+  bool control = 4;
+  repeated string markers = 5; // case-insensitive literal substrings; at most 8 of 128 bytes each
 }
 
 // FIREWALL MANAGEMENT (issue #82). The owner has Mistgate close the server's incoming connections with an installed UFW

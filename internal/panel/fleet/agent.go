@@ -973,6 +973,11 @@ func requestCapability(frame *agentv1.ConnectResponse, linkOnly bool) (capabilit
 		return agentcap.Debug, "agent too old"
 	case frame.GetCountryProbe() != nil:
 		return agentcap.CountryProbe, "agent too old"
+	case frame.GetNodeCheck() != nil:
+		if frame.GetNodeCheck().GetCheck() == "site_reach" {
+			return agentcap.SiteReach, "agent too old"
+		}
+		return agentcap.IPRegion, "agent too old"
 	case frame.GetSetDecoy() != nil:
 		return agentcap.Decoy, "agent too old"
 	case frame.GetWarpReach() != nil:

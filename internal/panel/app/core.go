@@ -471,6 +471,8 @@ func wireCore(c Config) (*core, error) {
 	}
 	fl.SetWarp(warpForFleet{k.wsv})
 	k.addWarpReachConditions(hl) // WARP_REACH: a site that shows a block page through a node's WARP
+	k.addNodeCheckWiring(hl)
+	k.addIntegrationsWiring(hl)
 	k.own = newOwnProbes(k)
 	k.sub = newSubHost(k)
 	return k, nil
