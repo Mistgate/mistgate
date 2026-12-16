@@ -19,7 +19,7 @@ import { GroupService } from "@/gen/mistgate/admin/v1/group_pb";
 import { HealthService } from "@/gen/mistgate/admin/v1/health_pb";
 import { InstanceService } from "@/gen/mistgate/admin/v1/instance_pb";
 import { AssistantService } from "@/gen/mistgate/admin/v1/assistant_pb";
-import { ApiTokenService, ApprovalService } from "@/gen/mistgate/admin/v1/integrations_pb";
+import { ApiTokenService, ApprovalService, IntegrationStatusService } from "@/gen/mistgate/admin/v1/integrations_pb";
 import { NodeService } from "@/gen/mistgate/admin/v1/node_pb";
 import { ProfileService } from "@/gen/mistgate/admin/v1/profile_pb";
 import { ProvisioningService } from "@/gen/mistgate/admin/v1/provisioning_pb";
@@ -73,6 +73,7 @@ export const awg = createClient(AwgService, transport);
 export const warp = createClient(WarpService, transport);
 export const apiTokens = createClient(ApiTokenService, transport);
 export const approvals = createClient(ApprovalService, transport);
+export const integrationStatus = createClient(IntegrationStatusService, transport);
 export const assistant = createClient(AssistantService, transport);
 export const telegram = createClient(TelegramService, transport);
 // The tt:// keys of the official TrustTunnel apps (a package of its own: the Cloudflare edition answers unavailable_in_edition).

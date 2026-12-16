@@ -7,17 +7,22 @@ import { StepUpProvider } from "@/components/step-up";
 import { PageTitle } from "@/components/ui/bits";
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
+import { SubscriptionHostState } from "@/gen/mistgate/subhost/v1/subhost_pb";
 import { isLang, setLang, useLang } from "@/i18n";
 import { telegram } from "@/lib/api";
+import { accessQuery } from "@/lib/assistant";
 import { setEffectsEnabled } from "@/lib/effects";
+import { integrationStatusQuery } from "@/lib/igstatus";
+import { instanceQuery } from "@/lib/instance";
 import { awaitingQuery } from "@/lib/integrations";
-import { userCountQuery } from "@/lib/queries";
+import { subHostQuery, userCountQuery } from "@/lib/queries";
 import { meQuery } from "@/lib/session";
 import { telegramQuery } from "@/lib/telegram";
 import { setTheme, useTheme } from "@/lib/theme";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { SceneProvider } from "@/screens/ai/bits";
 import { IntegrationsView, type IntegrationsScene } from "@/screens/integrations";
+import { registryData } from "./dev-kit-integrations-rows";
 import { shellSeed } from "./dev-kit-ai-page";
 import { ShellLayout } from "./shell";
 
@@ -76,6 +81,11 @@ export function seeded(state: string, role: Role, fleet = 4, issues = 1) {
   c.setQueryData(userCountQuery.queryKey, { counts: { all: 140, online: 31, devicesUsed: 0, devicesOnline: 0 } } as never);
   c.setQueryData(awaitingQuery.queryKey, { awaiting: 0 } as never);
   if (!m.has("load") && !m.has("err")) c.setQueryData(telegramQuery.queryKey, statusData(m, role) as never);
+  // the registry (the board's PnIg): the answer of GetIntegrationStatus, what the owner's own pages say of the records, the assistant that the "work it out" button opens
+  c.setQueryData(integrationStatusQuery.queryKey, registryData({ calm: m.has("calm"), owner: role === Role.OWNER, edge: m.has("edge") }) as never);
+  c.setQueryData(accessQuery.queryKey, { available: true, readOnly: false, model: "", reason: "", unread: 0 } as never);
+  c.setQueryData(subHostQuery.queryKey, { state: SubscriptionHostState.ON, domain: "sub.example.org", caaRecord: 'sub.example.org. CAA 0 issue "letsencrypt.org"', caaStatus: m.has("calm") ? "present" : "absent", caaWaived: false } as never);
+  c.setQueryData(instanceQuery.queryKey, { instance: { adminUrl: "https://panel.example.org", subscriptionBase: "https://sub.example.org/k3n9p2xq/" } } as never);
   return c;
 }
 
@@ -85,7 +95,11 @@ const num = (v: string | null, otherwise: number) => (v !== null && !Number.isNa
 /** What the page opens with: the link code of a chat that waits for Start. */
 export const sceneOf = (state: string): { scene: IntegrationsScene; flags: ReadonlySet<string> } => {
   const m = mods(state);
-  return { flags: m, scene: m.has("wait") ? { code: { code: "k3n9p2xq", deepLink: "https://t.me/example_mistgate_bot?start=k3n9p2xq", expiresUnix: NOW + 540 } } : {} };
+  // the registry has its own states (reg, calm, ext, row_<id>): the page opens on its tab; every other state is the Telegram tab, as the board's older frames are
+  const tab = m.has("ext") ? "ext" : m.has("reg") || m.has("calm") ? "all" : "telegram";
+  const row = [...m].find((x) => x.startsWith("row_"))?.slice(4);
+  const code = m.has("wait") ? { code: "k3n9p2xq", deepLink: "https://t.me/example_mistgate_bot?start=k3n9p2xq", expiresUnix: NOW + 540 } : undefined;
+  return { flags: m, scene: { tab, ...(row ? { row } : {}), ...(code ? { code } : {}) } };
 };
 
 /** One whole page of the scene: the screen in the real shell, at the window's own width. */
@@ -121,6 +135,28 @@ export function IntegrationsScenePage() {
 type Frame = { id: string; state: string; title: string; w: number; h: number; params?: string };
 const f = (id: string, state: string, title: string, w = 1440, h = 1000, params = ""): Frame => ({ id: `ig-${id}`, state, title, w, h, params });
 export const frames: Frame[] = [
+  // the registry (PnIg): the three views of the board, then the states of a row, the other roles, the narrower windows, the other languages
+  f("reg", "reg", "Registry: there are problems (the board's first view)", 1440, 1400),
+  f("reg-light", "reg", "The same on the light theme", 1440, 1400, "&theme=light"),
+  f("reg-phone", "reg", "A phone, 390 wide", 390, 3200),
+  f("reg-phone-light", "reg", "The same on the light theme", 390, 3200, "&theme=light"),
+  f("calm", "calm", "Registry: everything works (the board's third view)", 1440, 1100),
+  f("calm-phone", "calm", "The same on a phone", 390, 2000),
+  f("ext", "ext", "What to create outside (the board's second view)", 1440, 1300),
+  f("ext-light", "ext", "The same on the light theme", 1440, 1300, "&theme=light"),
+  f("ext-phone", "ext", "The same on a phone", 390, 2400),
+  f("row-bad", "reg.row_backups", "The details of a broken row, with the way to where it is set up", 1440, 1000),
+  f("row-ok", "calm.row_warp", "The details of a row that works", 1440, 900),
+  f("row-phone", "reg.row_backups", "The details on a phone", 390, 1100),
+  f("reg-helper", "reg", "A helper: the rows that are the owner's come as \"owner only\"", 1440, 1300, "&role=helper"),
+  f("ext-helper", "ext", "A helper: what to create outside is the owner's", 1440, 700, "&role=helper"),
+  f("edge", "calm.edge", "The Cloudflare edition: the row that says so", 1440, 1100),
+  f("reg-fa", "reg", "Right to left (fa)", 1440, 1400, "&lang=fa"),
+  f("reg-fa-phone", "reg", "Right to left on a phone", 390, 3200, "&lang=fa"),
+  f("reg-ru", "reg", "Russian", 1440, 1400, "&lang=ru"),
+  f("reg-zh", "reg", "Chinese", 1440, 1400, "&lang=zh"),
+  f("reg-tr", "reg", "Turkish", 1440, 1400, "&lang=tr"),
+  // the Telegram tab (the board's older frames): the same as before, inside the tabs
   f("on", "", "Linked: the bot, the chat, alerts on (the board's default)", 1440, 1100),
   f("on-light", "", "The same on the light theme", 1440, 1100, "&theme=light"),
   f("on-1000", "", "A 1000 window", 1000, 1200),

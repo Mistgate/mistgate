@@ -18,7 +18,7 @@ import { meQuery } from "@/lib/session";
 import { ChecksTab } from "@/screens/health/checks";
 import { HealthScreen } from "@/screens/health";
 import { NodeChecks } from "@/screens/node/checks";
-import { IntegrationsScreen } from "@/screens/integrations";
+import { IntegrationsView } from "@/screens/integrations";
 import { TokensTab } from "@/screens/ai/tokens";
 import { AwgStatusLine } from "@/screens/node/awg-status";
 import { LogsTab } from "@/screens/node/logs";
@@ -145,7 +145,7 @@ describe("EditionNotice", () => {
 function IntegrationsAndAgents() {
   return (
     <>
-      <IntegrationsScreen />
+      <IntegrationsView scene={{ tab: "telegram" }} />
       <TokensTab />
     </>
   );
