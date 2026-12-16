@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
+import { useAddNode } from "@/components/add-node";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Pending, QueryError } from "@/components/ui/query-error";
 import { useT } from "@/i18n";
@@ -92,6 +93,7 @@ export function RunButton({ onRun, busy, disabled, title }: { onRun: () => void;
 /** The row of a state in place of the body, or above it (the board's "one check in its states"): a dot, the words, and the one thing to do. */
 export function StateRow({ view, nodeId, onRun, busy }: { view: StateView; nodeId: string; onRun?: () => void; busy?: boolean }) {
   const t = useT();
+  const addNode = useAddNode();
   return (
     <div className="ck-sr" data-state={view.code} role={view.code === "error" ? "alert" : "status"}>
       <StateDot kind={view.dot} />
@@ -114,6 +116,11 @@ export function StateRow({ view, nodeId, onRun, busy }: { view: StateView; nodeI
           <Link to="/nodes/$id" params={{ id: nodeId }} search={{ tab: "doctor" }} className={buttonClass("secondary", "md")}>
             {t("ck.btn.doctor")}
           </Link>
+        )}
+        {view.action === "addNode" && (
+          <Button size="md" variant="secondary" onClick={() => addNode()}>
+            {t("node.add.button")}
+          </Button>
         )}
         {view.action === "agent" && (
           <Link to="/updates" className={buttonClass("secondary", "md")}>

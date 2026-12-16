@@ -11,7 +11,7 @@ import type { MessageKey } from "@/i18n/en";
 import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { agentLinked } from "@/lib/node-status";
-import { ipRegionQuery, lastFinished, latencyQuery, matrixQuery, siteAccessQuery, useRunCheck, type Family, type RunnableCheck } from "@/lib/nodecheck";
+import { ipRegionQuery, lastFinished, latencyQuery, matrixQuery, nodeSpeedQuery, siteAccessQuery, useRunCheck, type Family, type RunnableCheck } from "@/lib/nodecheck";
 import type { Plain } from "@/lib/plain";
 import { useNow } from "@/lib/time";
 import { useIsOwner } from "@/lib/updates";
@@ -25,13 +25,16 @@ import { PortSection } from "./port";
 import { RussiaSection } from "./russia";
 import { CountrySection } from "./country";
 import { SitesSection } from "./sites";
-import { SpeedSection, type Env } from "./sections";
+import type { Env } from "./sections";
+import { SpeedSection } from "./speed";
 
 const runErrors: Record<string, MessageKey> = {
   busy: "ck.err.busy",
   node_offline: "ck.err.offline",
   agent_too_old: "ck.err.agent",
   unsupported_check: "ck.err.unsupported",
+  no_target: "ck.err.notarget",
+  target_offline: "ck.err.targetoff",
 };
 
 /** The family of the read the page shows: IPv4 unless the address says `ip=6`. */
@@ -63,10 +66,11 @@ export function useChecks(node: NonNullable<Plain<GetNodeResponse>["node"]>, fam
   const sites = useQuery(siteAccessQuery(node.id));
   const matrix = useQuery(matrixQuery(node.id, family));
   const latency = useQuery(latencyQuery(node.id, family, 24));
-  const reads: Reads = { ip: ip.data, sites: sites.data, matrix: matrix.data, latency: latency.data };
+  const speed = useQuery(nodeSpeedQuery(node.id));
+  const reads: Reads = { ip: ip.data, sites: sites.data, matrix: matrix.data, latency: latency.data, speed: speed.data };
   const tiles = tilesOf(c, reads);
   const answer = answerOf(c, reads, tiles);
-  return { c, ip, sites, matrix, latency, tiles, answer };
+  return { c, ip, sites, matrix, latency, speed, tiles, answer };
 }
 
 /** The badge of the Checks tab on the node page: how many remarks the five checks have (IPv4, the family the tab opens on). */
@@ -90,7 +94,7 @@ export function ChecksTab({ data }: { data: Plain<GetNodeResponse> }) {
   const search = useSearch({ strict: false }) as NodeSearch;
   const owner = useIsOwner();
   const family = familyOf(search);
-  const { c, ip, sites, matrix, latency, tiles, answer } = useChecks(node, family);
+  const { c, ip, sites, matrix, latency, speed, tiles, answer } = useChecks(node, family);
   const section = search.ck ?? firstSection(tiles);
   const go = (next: { ck?: NodeSearch["ck"]; ip?: "6" }) => void navigate({ to: "/nodes/$id", params: { id: node.id }, search: { tab: "checks", ...next }, replace: true });
 
@@ -179,7 +183,7 @@ export function ChecksTab({ data }: { data: Plain<GetNodeResponse> }) {
       {section === "country" && <CountrySection env={env} read={readOf(ip)} />}
       {section === "sites" && <SitesSection env={env} read={readOf(sites)} />}
       {section === "port" && (matrix.data?.outbound ? <RussiaSection env={env} read={readOf(matrix)} /> : <PortSection env={env} read={readOf(matrix)} latency={readOf(latency)} />)}
-      {section === "speed" && <SpeedSection env={env} />}
+      {section === "speed" && <SpeedSection env={env} read={readOf(speed)} />}
       {section === "loss" && <LatencySection env={env} />}
     </div>
   );

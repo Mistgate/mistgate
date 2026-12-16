@@ -20,6 +20,7 @@ const api = vi.hoisted(() => ({
   getSiteAccess: vi.fn(),
   getTspuMatrix: vi.fn(),
   getLatencyMap: vi.fn(),
+  getNodeSpeed: vi.fn(),
   runNodeCheck: vi.fn(),
   navigate: vi.fn(),
   search: {} as Record<string, unknown>,
@@ -34,6 +35,7 @@ vi.mock("@/lib/api", () => ({
     getSiteAccess: (...a: unknown[]) => api.getSiteAccess(...a),
     getTspuMatrix: (...a: unknown[]) => api.getTspuMatrix(...a),
     getLatencyMap: (...a: unknown[]) => api.getLatencyMap(...a),
+    getNodeSpeed: (...a: unknown[]) => api.getNodeSpeed(...a),
     runNodeCheck: (...a: unknown[]) => api.runNodeCheck(...a),
   },
 }));
@@ -58,6 +60,7 @@ const unimplemented = () => Promise.reject(new ConnectError("not built", Code.Un
 beforeEach(() => {
   setLang("en");
   api.getIpRegion.mockImplementation(unimplemented);
+  api.getNodeSpeed.mockImplementation(unimplemented);
   api.getTspuMatrix.mockImplementation(unimplemented);
   api.getLatencyMap.mockImplementation(unimplemented);
   api.runNodeCheck.mockResolvedValue({ state: "queued", error: "", retryAfterS: 0 });
@@ -66,7 +69,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.runNodeCheck, api.navigate]) m.mockReset();
+  for (const m of [api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.getNodeSpeed, api.runNodeCheck, api.navigate]) m.mockReset();
   api.search = {};
 });
 

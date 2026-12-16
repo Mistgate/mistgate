@@ -5,6 +5,7 @@ import type {
   GetFleetChecksResponse,
   GetIpRegionResponse,
   GetLatencyMapResponse,
+  GetNodeSpeedResponse,
   GetSiteAccessResponse,
   GetTspuMatrixResponse,
   RunNodeCheckResponse,
@@ -21,6 +22,8 @@ export type IpRegion = Plain<GetIpRegionResponse>;
 export type SiteAccess = Plain<GetSiteAccessResponse>;
 export type Matrix = Plain<GetTspuMatrixResponse>;
 export type Latency = Plain<GetLatencyMapResponse>;
+export type Speed = Plain<GetNodeSpeedResponse>;
+export type SpeedRun = Speed["history"][number];
 export type Fleet = Plain<GetFleetChecksResponse>;
 export type FleetRow = Fleet["rows"][number];
 export type Vantage = Matrix["sites"][number];
@@ -30,7 +33,7 @@ export type LatencyGroup = Latency["groups"][number];
 /** The address family of a check: IPv4 is the first and the default. */
 export type Family = 4 | 6;
 /** The checks a hand can start (RunNodeCheck); the others come on the panel's schedule. */
-export type RunnableCheck = "ip_region" | "site_reach";
+export type RunnableCheck = "ip_region" | "site_reach" | "node_speed";
 
 /** The window of the latency map, in hours: 1 h, 24 h, 7 d. */
 export const latencyWindows = [1, 24, 168] as const;
@@ -81,6 +84,15 @@ export const latencyQuery = (nodeId: string, family: Family, hours: LatencyWindo
   queryOptions({
     queryKey: ["nodecheck", nodeId, "ping", family, hours],
     queryFn: ({ signal }) => orNull(nodeCheck.getLatencyMap({ nodeId, family, hours }, { signal })),
+    refetchInterval: every(60_000),
+    retry: false,
+  });
+
+/** The weekly speed to the fleet's own node in Russia and its history (GetNodeSpeed); a run that is queued or going is looked at every 4 s. */
+export const nodeSpeedQuery = (nodeId: string, weeks = 12) =>
+  queryOptions({
+    queryKey: ["nodecheck", nodeId, "speed", weeks],
+    queryFn: ({ signal }) => orNull(nodeCheck.getNodeSpeed({ nodeId, weeks }, { signal })),
     refetchInterval: every(60_000),
     retry: false,
   });

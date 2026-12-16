@@ -6,9 +6,10 @@ import { nodeCheck } from "@/lib/api";
 //   node page:     /dev-kit?only=nodepage-frame&tab=checks&cq=<kind>[&ck=<section>][&ip=6][&state=calm|down|viewer][&lang=…][&theme=…]
 //   Nodes view:    /dev-kit?only=nodes-page&state=checks
 //   Reachability:  /dev-kit?only=reach-page&state=ports
+// the speed card (ck=speed) follows the same kinds: never, queued, running, stale, error, unsupported, offline and retry (a press is answered "too soon") are its states; paused (the button waits an hour), notarget (no node in Russia) and targetoff (none of them is connected) are its own
 // kind: now (what the panel serves today: the IP region is built, the sites are not, Unimplemented; the databases disagree on the country) | full (the sites are built too) | ok | ru (a node in Russia) | never | queued | running | partial | stale | error | unsupported | offline | retry | noip | dc
 
-export const checkKinds = ["now", "full", "ok", "ru", "never", "queued", "running", "partial", "stale", "error", "unsupported", "offline", "retry", "noip", "dc", "fleet"] as const;
+export const checkKinds = ["now", "full", "ok", "ru", "never", "queued", "running", "partial", "stale", "error", "unsupported", "offline", "retry", "noip", "dc", "fleet", "paused", "notarget", "targetoff"] as const;
 export type CheckKind = (typeof checkKinds)[number];
 export const checkKindOf = (s: string | null): CheckKind | undefined => (checkKinds.includes(s as CheckKind) ? (s as CheckKind) : undefined);
 
@@ -275,6 +276,43 @@ const fleetRows = [
   { nodeId: "nod_msk1", nodeName: "msk1", declaredCountry: "RU", consensusCountry: "RU", geoVotes: 5, geoAnswered: 5, v4V6Split: 0, flags: [], geoSitesAvailable: 0, geoSitesAnswered: 0, ruSitesAvailable: 0, ruSitesAnswered: 0, tspuOpen: 0, tspuAnswered: 0, tspuVerdict: "unknown", dpiCuts: 0, worstLossGroup: "europe", worstLossPct: 0.4, states: [head("ip_region", 4, "never_run"), head("dpi_from_node", 4, "done")] },
 ];
 
+// the speed to the fleet's node in Russia (msk1): eight weeks, one run failed; a node's own states as the panel names them
+function speed(nodeId: string, kind: CheckKind) {
+  const k = kindOf(nodeId, kind);
+  const D = 86400;
+  const run = (days: number, down: number, up: number, ping: number, jitter: number, o: Record<string, unknown> = {}) => ({
+    atUnix: NOW() - days * D - H,
+    state: "done",
+    error: "",
+    trigger: "schedule",
+    targetName: "msk1",
+    downMbitS: down,
+    upMbitS: up,
+    pingMs: ping,
+    jitterMs: jitter,
+    volumeMb: 904,
+    durationMs: 142_000,
+    ...o,
+  });
+  const failed = (days: number, error: string) => run(days, 0, 0, 0, 0, { state: "error", error, volumeMb: 0, durationMs: 30_000 });
+  const weeks = [run(5, 412.4, 380.1, 38, 2.4), run(12, 398.7, 371.9, 39, 3.1, { trigger: "button" }), failed(19, "timeout"), run(26, 421.3, 388.8, 38, 2.2), run(33, 276.5, 240.2, 47, 6.8), run(40, 405.0, 377.4, 38, 2.9), run(47, 410.2, 379.9, 39, 2.5), run(54, 388.6, 362.3, 41, 3.4)];
+  const good = weeks.filter((r) => r.state === "done");
+  const old = (days: number) => weeks.map((r) => ({ ...r, atUnix: r.atUnix - days * D }));
+  const base = { nodeId, nodeName: nameOf(nodeId), target: "ok", targetName: "msk1", last: weeks[0], history: weeks };
+  const idle = (state: string, o: Partial<Head> = {}, extra: Record<string, unknown> = {}) => ({ ...base, last: undefined, history: [], head: head("node_speed", 0, state, o), ...extra });
+  if (k === "never") return idle("never_run");
+  if (k === "queued") return idle("queued");
+  if (k === "running") return idle("running", { startedUnix: NOW() - 38 });
+  if (k === "unsupported") return idle("unsupported");
+  if (k === "notarget") return idle("no_target", {}, { target: "no_target", targetName: "" });
+  if (k === "targetoff") return idle("never_run", {}, { target: "target_offline" });
+  const at = (r: { atUnix: number }) => ({ finishedUnix: r.atUnix });
+  if (k === "stale") return { ...base, last: old(6)[0], history: old(6), head: head("node_speed", 0, "stale", at(old(6)[0]!)) };
+  if (k === "error") return { ...base, last: good[0], history: [failed(0, "unreachable"), ...weeks], head: head("node_speed", 0, "error", { error: "unreachable", finishedUnix: NOW() - 600, retryAfterS: 0 }) };
+  if (k === "offline") return { ...base, head: head("node_speed", 0, "node_offline", at(weeks[0]!)) };
+  return { ...base, head: head("node_speed", 0, "done", { ...at(weeks[0]!), durationMs: 142_000, retryAfterS: k === "paused" ? 2340 : 0 }) };
+}
+
 const unimplemented = async () => {
   throw new ConnectError("not built yet", Code.Unimplemented);
 };
@@ -287,6 +325,7 @@ export function installChecks(kind: CheckKind) {
     getSiteAccess: sitesBuilt ? async (r: { nodeId: string }) => siteAccess(r.nodeId, kind) : unimplemented,
     getTspuMatrix: async (r: { nodeId: string; family?: number }) => matrix(r.nodeId, r.family || 4, kind),
     getLatencyMap: async (r: { nodeId: string; family?: number; hours?: number }) => latency(r.nodeId, r.family || 4, r.hours || 24, kind),
+    getNodeSpeed: async (r: { nodeId: string }) => speed(r.nodeId, kind),
     getFleetChecks: async () => ({ rows: fleetRows }),
     runNodeCheck: async () => (kind === "retry" ? { state: "", error: "too_soon", retryAfterS: 540 } : kind === "now" ? { state: "", error: "unsupported_check", retryAfterS: 0 } : { state: "queued", error: "", retryAfterS: 0 }),
   });
