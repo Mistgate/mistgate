@@ -47,16 +47,17 @@ async function orNull<T>(call: Promise<T>): Promise<Plain<T> | null> {
 }
 
 /** A check that is queued or running is looked at again soon; a settled one on the slow beat of the page. */
-const every = (settled: number) => (q: { state: { data?: { head?: Head } | { rows: FleetRow[] } | null } }) => {
+const every = (settled: number) => (q: { state: { data?: { head?: Head } | { results: { head?: Head }[] } | { rows: FleetRow[] } | null } }) => {
   const d = q.state.data;
-  const head = d && "head" in d ? d.head : undefined;
-  return head && (head.state === "queued" || head.state === "running") ? 4_000 : settled;
+  const heads = d && "head" in d ? [d.head] : d && "results" in d ? d.results.map((r) => r.head) : [];
+  return heads.some((h) => h && (h.state === "queued" || h.state === "running")) ? 4_000 : settled;
 };
 
 export const ipRegionQuery = (nodeId: string) =>
   queryOptions({
     queryKey: ["nodecheck", nodeId, "ip"],
     queryFn: ({ signal }) => orNull(nodeCheck.getIpRegion({ nodeId }, { signal })),
+    refetchInterval: every(60_000),
     retry: false,
   });
 
@@ -64,6 +65,7 @@ export const siteAccessQuery = (nodeId: string) =>
   queryOptions({
     queryKey: ["nodecheck", nodeId, "sites"],
     queryFn: ({ signal }) => orNull(nodeCheck.getSiteAccess({ nodeId }, { signal })),
+    refetchInterval: every(60_000),
     retry: false,
   });
 

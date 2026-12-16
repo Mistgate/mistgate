@@ -6,6 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
+import { AlertKind } from "@/gen/mistgate/admin/v1/health_pb";
 import { setLang } from "@/i18n";
 import { accessQuery } from "@/lib/assistant";
 import { meQuery } from "@/lib/session";
@@ -19,12 +20,17 @@ const api = vi.hoisted(() => ({
   getTspuMatrix: vi.fn(),
   getLatencyMap: vi.fn(),
   runNodeCheck: vi.fn(),
+  listAlerts: vi.fn(),
+  dismissAlert: vi.fn(),
+  updateNode: vi.fn(),
   navigate: vi.fn(),
   search: {} as Record<string, unknown>,
 }));
 vi.mock("@/lib/api", () => ({
   basepath: "/",
   auth: { me: () => Promise.resolve({}) },
+  health: { listAlerts: (...a: unknown[]) => api.listAlerts(...a), dismissAlert: (...a: unknown[]) => api.dismissAlert(...a) },
+  nodes: { updateNode: (...a: unknown[]) => api.updateNode(...a) },
   nodeCheck: {
     getIpRegion: (...a: unknown[]) => api.getIpRegion(...a),
     getSiteAccess: (...a: unknown[]) => api.getSiteAccess(...a),
@@ -63,7 +69,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.runNodeCheck, api.navigate]) m.mockReset();
+  for (const m of [api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.runNodeCheck, api.navigate, api.listAlerts, api.dismissAlert, api.updateNode]) m.mockReset();
   api.search = {};
 });
 
@@ -79,15 +85,27 @@ const group = (id: string, o = {}) => ({ id, points: 10, noPoints: false, rttMin
 function latency(h: Record<string, unknown> = head("ping_map", "done"), loss = true) {
   return { nodeId: "nod_de1", nodeName: "de1", head: h, windowHours: 24, groups: [group("ru", loss ? { lossPct: 2, lossyPoints: 3, worst: { name: "Operator C", country: "RU", kind: "ownprobe-mobile", metric: "icmp_rtt", rttMs: 100, lossPct: 8, samples: 60 } } : {}), group("europe"), group("world", { points: 0, noPoints: true })] };
 }
-const region = () => ({
-  nodeId: "nod_de1",
-  nodeName: "de1",
-  declaredCountry: "DE",
-  v4V6Split: 0,
-  changes: [],
-  results: [{ head: head("ip_region", "done"), egressIsNodeAddress: true, asn: { number: 64500, org: "Example Cloud", ipType: "hosting" }, geoDb: { consensus: "NL", votes: 4, answered: 5, total: 6, dissent: {}, matchDeclared: "mismatch", sources: [] }, services: { consensus: "NL", votes: 3, answered: 4, total: 5, dissent: {}, matchDeclared: "", sources: [] }, flags: [{ id: "anonymizer", value: "no", good: "good", reason: "" }] }],
-});
-
+type Src = [string, string, number, string, string];
+const vote = (list: Src[], declared = "") => {
+  const got = list.filter((s) => s[3] === "ok");
+  const top = got.filter((s) => s[1] === "NL").length;
+  return { consensus: "NL", votes: top, answered: got.length, total: list.length, dissent: {}, matchDeclared: declared ? (declared === "NL" ? "match" : "mismatch") : "", sources: list.map((s) => ({ id: s[0], kind: s[4], country: s[1], reason: s[3], latencyMs: s[2] })), mismatchStreak: 0, alertOpen: false };
+};
+const geoList: Src[] = [["cloudflare", "NL", 180, "ok", "online"], ["ipinfo", "DE", 260, "ok", "online"], ["ipwho_is", "NL", 310, "ok", "online"], ["ipapi_co", "", 0, "limited", "online"], ["ip_api", "", 0, "no_answer", "online"], ["dbip_lite", "NL", 0, "ok", "offline"]];
+const svcList: Src[] = [["google", "NL", 210, "ok", "online"], ["steam", "DE", 340, "ok", "online"], ["bing", "", 0, "parser_broken", "online"]];
+function region(o: { geo?: object; split?: number; reputation?: object | null } = {}) {
+  const geoDb = { ...vote(geoList, "DE"), mismatchStreak: 2, alertOpen: true, ...o.geo };
+  const result = (family: number) => ({
+    head: head("ip_region", "done", { family }),
+    egressIsNodeAddress: true,
+    asn: { number: 64500, org: "Example Hosting GmbH", ipType: "hosting" },
+    geoDb: family === 4 ? geoDb : { ...vote([["cloudflare", "DE", 190, "ok", "online"]], "DE"), consensus: "DE" },
+    services: vote(svcList),
+    flags: [{ id: "youtube_premium", value: "yes", good: "good", reason: "" }, { id: "netflix", value: "originals_only", good: "bad", reason: "" }, { id: "chatgpt", value: "", good: "", reason: "no_answer" }],
+    reputation: o.reputation === null ? undefined : { anonymizer: "no", listsMatched: 1, listNames: ["list-a"], inRuBlocklists: "no", ...o.reputation },
+  });
+  return { nodeId: "nod_de1", nodeName: "de1", declaredCountry: "DE", v4V6Split: o.split ?? 0, changes: [], results: [result(4), result(6)] };
+}
 const data = (node: Record<string, unknown> = {}) => ({ node: { id: "nod_de1", name: "de1", countryCode: "DE", agentVersion: "0.1.71", status: NodeStatus.ONLINE, ...node }, inbounds: [] }) as never;
 async function mount(opts: { role?: Role; node?: Record<string, unknown>; search?: Record<string, unknown> } = {}) {
   api.search = { tab: "checks", ...opts.search };
@@ -243,7 +261,7 @@ describe("the owner's Check button", () => {
 
   it("is there for the owner and starts the check through RunNodeCheck", async () => {
     await mount({ search: { ck: "country" } });
-    expect(text()).toContain("4/5");
+    expect(text()).toContain("3 of 4");
     await click(button("Check"));
     expect(api.runNodeCheck).toHaveBeenCalledWith({ nodeId: "nod_de1", check: "ip_region" });
   });
@@ -279,6 +297,109 @@ describe("the owner's Check button", () => {
   });
 });
 
+describe("the country of the address", () => {
+  const alert = { id: "alt_1", kind: AlertKind.IP_COUNTRY_MISMATCH, nodeId: "nod_de1", subject: "v4", severity: 2, params: {}, actions: [] };
+  beforeEach(() => {
+    api.getIpRegion.mockResolvedValue(region());
+    api.listAlerts.mockResolvedValue({ nowUnix: NOW(), active: [alert], history: [] });
+    api.dismissAlert.mockResolvedValue({ alert: {} });
+    api.updateNode.mockResolvedValue({});
+  });
+  const groupOf = (title: string) => [...document.querySelectorAll(".ck-grp")].find((g) => g.querySelector(".ck-ght b")?.textContent === title)!;
+
+  it("draws the two groups with the consensus, the bar and a row for each source that disagrees or is silent", async () => {
+    await mount({ search: { ck: "country" } });
+    const geo = groupOf("Address databases");
+    expect(geo.querySelector(".ck-ght span")?.textContent).toBe("4 of 6 answered");
+    expect(geo.querySelector(".ck-cons")?.textContent).toContain("NL");
+    expect(geo.querySelector(".ck-cons small")?.textContent).toBe("3 of 4");
+    expect(geo.querySelectorAll(".ck-votes i.top")).toHaveLength(3);
+    expect(geo.querySelectorAll(".ck-votes i.na")).toHaveLength(2);
+    expect([...geo.querySelectorAll(".ck-r")].map((r) => r.getAttribute("data-source"))).toEqual(["ipinfo", "ipapi_co", "ip_api"]);
+    expect(geo.querySelector("[data-source=ipinfo] .ck-rc")?.className).toContain("dif");
+    expect(geo.querySelector("[data-source=ipapi_co]")?.textContent).toContain("limited the requests");
+    expect(geo.querySelector("[data-source=ip_api]")?.textContent).toContain("did not answer");
+    expect(groupOf("The services themselves").querySelector("[data-source=bing]")?.className).toContain("brk");
+    expect(groupOf("The services themselves").textContent).toContain("not parsed");
+  });
+
+  it("shows every source on request, the offline ones marked as on the panel", async () => {
+    await mount({ search: { ck: "country" } });
+    await click([...document.querySelectorAll(".ck-more")].find((b) => b.textContent === "Show all 6"));
+    const geo = groupOf("Address databases");
+    expect(geo.querySelectorAll(".ck-r")).toHaveLength(6);
+    expect(geo.querySelector("[data-source=dbip_lite]")?.textContent).toContain("on the panel");
+    await click([...geo.querySelectorAll(".ck-more")].find((b) => b.textContent === "Collapse"));
+    expect(geo.querySelectorAll(".ck-r")).toHaveLength(3);
+  });
+
+  it("draws the marks of the address, the reputation and the credit the licence of DB-IP asks for", async () => {
+    await mount({ search: { ck: "country" } });
+    const marks = [...document.querySelectorAll(".ck-flr")].map((m) => m.textContent);
+    expect(marks).toEqual(["YouTube Premiumavailable", "Netflixonly its own shows", "ChatGPTdid not answer"]);
+    expect(document.querySelector(".ck-kv")?.textContent).toContain("AS64500");
+    expect(document.querySelector(".ck-kv")?.textContent).toContain("list-a");
+    const credit = [...document.querySelectorAll("a")].find((a) => a.textContent === "IP Geolocation by DB-IP");
+    expect(credit?.getAttribute("href")).toBe("https://db-ip.com");
+  });
+
+  it("says in a note that the databases name another country, with two runs in a row", async () => {
+    await mount({ search: { ck: "country" } });
+    const note = document.querySelector(".ck-nb.warn")!;
+    expect(note.textContent).toContain("The IP is detected as Netherlands, but the node is declared as Germany");
+    expect(note.textContent).toContain("3 of 4 databases say NL, 2 runs in a row");
+    expect(note.textContent).toContain("The services say Netherlands too");
+  });
+
+  it("says it is the first run when the alert is not open yet, and offers only the change of country", async () => {
+    api.getIpRegion.mockResolvedValue(region({ geo: { mismatchStreak: 1, alertOpen: false } }));
+    await mount({ search: { ck: "country" } });
+    expect(document.querySelector(".ck-nb.warn")?.textContent).toContain("first run");
+    expect(button("This is normal")).toBeUndefined();
+    expect(button("Change the node's country")).toBeDefined();
+  });
+
+  it("closes the alert of this node and family with 'This is normal'", async () => {
+    await mount({ search: { ck: "country" } });
+    await click(button("This is normal"));
+    expect(api.dismissAlert).toHaveBeenCalledWith({ alertId: "alt_1", reopen: false });
+  });
+
+  it("sets the country the databases name with 'Change the node's country'", async () => {
+    await mount({ search: { ck: "country" } });
+    await click(button("Change the node's country"));
+    expect(api.updateNode).toHaveBeenCalledWith({ nodeId: "nod_de1", countryCode: "NL" });
+  });
+
+  it("has no buttons for an observer, and no note when the country is the declared one", async () => {
+    await mount({ role: Role.READONLY, search: { ck: "country" } });
+    expect(button("This is normal")).toBeUndefined();
+    expect(button("Change the node's country")).toBeUndefined();
+    expect(document.querySelector(".ck-nb.warn")).not.toBeNull();
+    await act(async () => root!.unmount());
+    root = null;
+    host?.remove();
+    api.getIpRegion.mockResolvedValue(region({ geo: { matchDeclared: "match", consensus: "DE" } }));
+    await mount({ search: { ck: "country" } });
+    expect(document.querySelector(".ck-nb.warn")).toBeNull();
+  });
+
+  it("tells when the two families name two countries, and links the Exit tab", async () => {
+    api.getIpRegion.mockResolvedValue(region({ split: 9 }));
+    await mount({ search: { ck: "country" } });
+    const note = document.querySelector(".ck-nb.sky")!;
+    expect(note.textContent).toContain("By IPv4 the node is Netherlands, by IPv6 it is Germany");
+    expect(note.textContent).toContain("9 sources differ");
+    expect(note.querySelector("a")?.getAttribute("data-search")).toBe('{"tab":"exit"}');
+  });
+
+  it("leaves out the reputation when the panel has none", async () => {
+    api.getIpRegion.mockResolvedValue(region({ reputation: null }));
+    await mount({ search: { ck: "country" } });
+    expect(document.querySelector(".ck-kv")?.textContent).not.toContain("Blacklists");
+    expect(document.querySelector(".ck-kv")?.textContent).toContain("Hosting");
+  });
+});
 describe("a node in Russia", () => {
   const ru = () => ({ ...matrix(), summary: [], sites: [], outbound: { head: head("dpi_from_node", "done"), referenceBlocked: "ok", referenceOpen: "ok", targets: [{ nodeName: "nl1", port: 443, proto: "tcp", verdict: "open", dpiHop: 0, rttMs: 44, note: "" }, { nodeName: "nl1", port: 8443, proto: "tcp", verdict: "blocked", dpiHop: 6, rttMs: 0, note: "" }] } });
   beforeEach(() => api.getTspuMatrix.mockResolvedValue(ru()));

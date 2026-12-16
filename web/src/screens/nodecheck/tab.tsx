@@ -23,7 +23,8 @@ import { answerOf, firstSection, REACH_COUNTRY, tilesOf, type Ctx, type Reads, t
 import { Disc, StateDot, paths, readOf } from "./parts";
 import { PortSection } from "./port";
 import { RussiaSection } from "./russia";
-import { CountrySection, SitesSection, SpeedSection, type Env } from "./sections";
+import { CountrySection } from "./country";
+import { SitesSection, SpeedSection, type Env } from "./sections";
 
 const runErrors: Record<string, MessageKey> = {
   busy: "ck.err.busy",

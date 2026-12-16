@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { Flag } from "@/components/ui/flag";
 import { useT } from "@/i18n";
-import type { RunnableCheck, Head, IpRegion, SiteAccess } from "@/lib/nodecheck";
+import type { RunnableCheck, Head, SiteAccess } from "@/lib/nodecheck";
 import { cx } from "@/lib/cx";
-import { ipOf, sitesOf, type Ctx } from "./model";
-import { CheckCard, Disc, Reading, RunButton, StateRow, type Read } from "./parts";
+import { sitesOf, type Ctx } from "./model";
+import { CheckCard, Reading, RunButton, StateRow, type Read } from "./parts";
 import { replacesBody, stateOf } from "./state";
 
 /** What a section needs of the tab: the words, who is asking, and the way to start a check. */
@@ -30,78 +29,6 @@ export function Body({ env, head, hasData, check, children }: { env: Env; head: 
   );
 }
 
-const sourceNote = (env: Env, head: Head) => (head.finishedUnix > 0 ? env.c.t("ck.meta.at", { ago: env.c.fmt.ago(head.finishedUnix, env.c.nowS * 1000) }) : null);
-
-// ---------------------------------------------------------------------------------------------------------------------------------
-// The country of the address
-
-export function CountrySection({ env, read }: { env: Env; read: Read<IpRegion | null> }) {
-  const t = useT();
-  return (
-    <CheckCard
-      label={t("ck.tile.country")}
-      title={t("ck.country.title")}
-      actions={env.owner && <RunButton onRun={() => env.run("ip_region")} busy={env.running === "ip_region"} />}
-      foot={t("ck.country.foot")}
-    >
-      <Reading read={read}>{(ip) => <CountryBody env={env} ip={ip} />}</Reading>
-    </CheckCard>
-  );
-}
-
-function CountryBody({ env, ip }: { env: Env; ip: IpRegion | null }) {
-  const { c } = env;
-  const { t, fmt } = c;
-  const { head, r } = ipOf(ip, c.family);
-  const geo = r?.geoDb;
-  const svc = r?.services;
-  const flags = r?.flags ?? [];
-  const has = !!r && ((geo?.answered ?? 0) > 0 || (svc?.answered ?? 0) > 0);
-  return (
-    <Body env={env} head={head} hasData={has} check="ip_region">
-      <div className="flex flex-col gap-5">
-        <div className="ck-big">
-          <div>
-            <span className="ck-bv">{geo ? `${geo.votes}/${geo.answered}` : "-"}</span>
-            <span className="ck-bl">{t("ck.country.geo")}</span>
-            <span className="ck-bs">{geo?.consensus ? <Place code={geo.consensus} fmt={fmt} /> : t("ck.country.tie")}</span>
-          </div>
-          <div>
-            <span className="ck-bv">{svc ? `${svc.votes}/${svc.answered}` : "-"}</span>
-            <span className="ck-bl">{t("ck.country.svc")}</span>
-            <span className="ck-bs">{svc?.consensus ? <Place code={svc.consensus} fmt={fmt} /> : t("ck.country.tie")}</span>
-          </div>
-          <div>
-            <span className="ck-bv">{r?.asn?.number ? `AS${r.asn.number}` : "-"}</span>
-            <span className="ck-bl">{r?.asn?.org || t("ck.country.asn")}</span>
-            <span className="ck-bs">{r?.asn?.ipType ? t(`ck.ip.${["hosting", "residential", "mobile", "business"].includes(r.asn.ipType) ? r.asn.ipType : "unknown"}` as "ck.ip.unknown") : ""}</span>
-          </div>
-        </div>
-        {flags.length > 0 && (
-          <div className="ck-tb" role="table" aria-label={t("ck.country.flags")}>
-            {flags.map((f) => (
-              <div className="ck-tr" key={f.id} role="row" style={{ gridTemplateColumns: "20px minmax(0,1fr) auto" }}>
-                <Disc kind={f.good === "good" ? "ok" : f.good === "bad" ? "bad" : ""} mark={f.good === "good" ? "ok" : f.good === "bad" ? "bad" : "nd"} />
-                <span>{f.id}</span>
-                <span className="mu">{f.reason || f.value}</span>
-              </div>
-            ))}
-          </div>
-        )}
-        {sourceNote(env, head) && <span className="ck-meta">{sourceNote(env, head)}</span>}
-      </div>
-    </Body>
-  );
-}
-
-function Place({ code, fmt }: { code: string; fmt: Ctx["fmt"] }) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <Flag code={code} size={14} />
-      {fmt.country(code)}
-    </span>
-  );
-}
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The sites

@@ -6,8 +6,7 @@ import { nodeCheck } from "@/lib/api";
 //   node page:     /dev-kit?only=nodepage-frame&tab=checks&cq=<kind>[&ck=<section>][&ip=6][&state=calm|down|viewer][&lang=…][&theme=…]
 //   Nodes view:    /dev-kit?only=nodes-page&state=checks
 //   Reachability:  /dev-kit?only=reach-page&state=ports
-// kind: now (what the panel serves today: the IP region and the sites are not built, Unimplemented) | full (everything built, the databases disagree on
-// the country) | ok | ru (a node in Russia) | never | queued | running | partial | stale | error | unsupported | offline | retry | noip | dc
+// kind: now (what the panel serves today: the IP region is built, the sites are not, Unimplemented; the databases disagree on the country) | full (the sites are built too) | ok | ru (a node in Russia) | never | queued | running | partial | stale | error | unsupported | offline | retry | noip | dc
 
 export const checkKinds = ["now", "full", "ok", "ru", "never", "queued", "running", "partial", "stale", "error", "unsupported", "offline", "retry", "noip", "dc", "fleet"] as const;
 export type CheckKind = (typeof checkKinds)[number];
@@ -85,7 +84,7 @@ function matrix(nodeId: string, family: number, kind: CheckKind) {
   const k = kindOf(nodeId, kind);
   const base = { nodeId, nodeName: nameOf(nodeId), updatedUnix: NOW() - 2 * H, sources: [], summary: [] as unknown[], sites: [] as unknown[] };
   const idle = (state: string, o: Partial<Head> = {}) => ({ ...base, head: head("tspu_reach", family, state, o) });
-  if (family === 6 && (k === "noip" || nodeId === "nod_de1")) return idle("no_ipv6");
+  if (family === 6 && k === "noip") return idle("no_ipv6");
   if (k === "never") return idle("never_run");
   if (k === "retry") return idle("never_run", { retryAfterS: 540 });
   if (k === "queued") return idle("queued", { retryAfterS: 20 });
@@ -116,7 +115,7 @@ function latency(nodeId: string, family: number, hours: number, kind: CheckKind)
   const k = kindOf(nodeId, kind);
   const base = { nodeId, nodeName: nameOf(nodeId), windowHours: hours, groups: [] as unknown[] };
   const idle = (state: string, o: Partial<Head> = {}) => ({ ...base, head: head("ping_map", family, state, o) });
-  if (family === 6 && (k === "noip" || nodeId === "nod_de1")) return idle("no_ipv6");
+  if (family === 6 && k === "noip") return idle("no_ipv6");
   if (k === "never") return idle("never_run");
   if (k === "queued") return idle("queued");
   if (k === "running") return idle("running", { startedUnix: NOW() - 20, progressDone: 6, progressTotal: 20 });
@@ -146,24 +145,63 @@ function latency(nodeId: string, family: number, hours: number, kind: CheckKind)
   return { ...base, head: head("ping_map", family, k === "stale" ? "stale" : k === "partial" ? "partial" : k === "offline" ? "node_offline" : "done", k === "stale" ? { finishedUnix: NOW() - 3 * 86400 } : {}), groups };
 }
 
-function region(nodeId: string, kind: CheckKind) {
-  const mismatch = kind === "full";
-  const result = (family: number) => ({
-    head: head("ip_region", family, family === 6 ? "no_ipv6" : "done"),
-    egressIsNodeAddress: true,
-    asn: { number: 64500, org: "Example Cloud", ipType: "hosting" },
-    geoDb: { consensus: mismatch ? "NL" : "DE", votes: mismatch ? 4 : 5, answered: 5, total: 6, dissent: {}, matchDeclared: mismatch ? "mismatch" : "match", sources: [] },
-    services: { consensus: mismatch ? "NL" : "DE", votes: 3, answered: 4, total: 5, dissent: {}, matchDeclared: "", sources: [] },
-    flags: [
-      { id: "anonymizer", value: "no", good: "good", reason: "" },
-      { id: "in_ru_blocklists", value: "no", good: "good", reason: "" },
-      { id: "streaming", value: mismatch ? "originals_only" : "yes", good: mismatch ? "bad" : "good", reason: "" },
-    ],
-    reputation: { anonymizer: "no", listsMatched: 0, listNames: [], inRuBlocklists: "no" },
-  });
-  return { nodeId, nodeName: nameOf(nodeId), declaredCountry: nodeId === "nod_msk1" ? "RU" : "DE", results: [result(4)], v4V6Split: 0, changes: [] };
+// the sources of the IP region: [id, country, ms, reason, kind]
+type Src = [string, string, number, string, string];
+const geo4: Src[] = [["cloudflare", "NL", 180, "ok", "online"], ["ipinfo", "DE", 260, "ok", "online"], ["ipwho_is", "NL", 310, "ok", "online"], ["country_is", "NL", 150, "ok", "online"], ["geojs", "NL", 290, "ok", "online"], ["ipquery", "NL", 330, "ok", "online"], ["ipapi_co", "", 0, "limited", "online"], ["ip_api", "", 0, "no_answer", "online"], ["iptoasn", "NL", 0, "ok", "offline"], ["dbip_lite", "NL", 0, "ok", "offline"]];
+const geo6: Src[] = [["cloudflare", "DE", 190, "ok", "online"], ["ipinfo", "", 0, "unsupported_family", "online"], ["ipwho_is", "DE", 300, "ok", "online"], ["country_is", "NL", 160, "ok", "online"], ["geojs", "DE", 280, "ok", "online"], ["ipquery", "", 0, "unsupported_family", "online"], ["ipapi_co", "DE", 350, "ok", "online"], ["ip_api", "", 0, "unsupported_family", "online"], ["iptoasn", "DE", 0, "ok", "offline"], ["dbip_lite", "DE", 0, "ok", "offline"]];
+const svc4: Src[] = [["google", "NL", 210, "ok", "online"], ["youtube", "NL", 230, "ok", "online"], ["apple", "NL", 190, "ok", "online"], ["steam", "DE", 340, "ok", "online"], ["ookla", "NL", 170, "ok", "online"], ["jetbrains", "NL", 240, "ok", "online"], ["bing", "", 0, "parser_broken", "online"]];
+const svc6: Src[] = [["google", "DE", 220, "ok", "online"], ["youtube", "DE", 240, "ok", "online"], ["apple", "DE", 200, "ok", "online"], ["steam", "", 0, "unsupported_family", "online"], ["ookla", "DE", 180, "ok", "online"], ["jetbrains", "", 0, "unsupported_family", "online"], ["bing", "", 0, "parser_broken", "online"]];
+
+function group(list: Src[], declared: string, dbs: boolean) {
+  const got = list.filter((s) => s[3] === "ok");
+  const tally = new Map<string, number>();
+  for (const s of got) tally.set(s[1], (tally.get(s[1]) ?? 0) + 1);
+  const top = [...tally.entries()].sort((x, y) => y[1] - x[1])[0];
+  const dissent: Record<string, number> = {};
+  for (const [k, v] of tally) if (k !== top![0]) dissent[k] = v;
+  return {
+    consensus: top![0],
+    votes: top![1],
+    answered: got.length,
+    total: list.length,
+    dissent,
+    matchDeclared: dbs ? (top![0] === declared ? "match" : "mismatch") : "",
+    sources: list.map((s) => ({ id: s[0], kind: s[4], country: s[1], reason: s[3], latencyMs: s[2] })),
+    mismatchStreak: 0,
+    alertOpen: false,
+  };
 }
 
+function region(nodeId: string, kind: CheckKind) {
+  const declared = nodeId === "nod_msk1" ? "RU" : "DE";
+  // the databases name the Netherlands for a node declared in Germany (the board's scene) unless the scene is the quiet one
+  const mismatch = kind !== "ok" && kind !== "fleet" && kind !== "ru" && nodeId !== "nod_msk1";
+  const flip = (list: Src[]): Src[] => list.map((s) => (s[1] === "NL" ? [s[0], "DE", s[2], s[3], s[4]] : s)) as Src[];
+  const v4g = group(mismatch ? geo4 : flip(geo4), declared, true);
+  const v4s = group(mismatch ? svc4 : flip(svc4), declared, false);
+  const result = (family: number) => {
+    const g = family === 4 ? v4g : group(geo6, declared, true);
+    const s = family === 4 ? v4s : group(svc6, declared, false);
+    if (family === 4 && mismatch) Object.assign(g, { mismatchStreak: kind === "partial" ? 1 : 2, alertOpen: kind !== "partial" });
+    return {
+      head: head("ip_region", family, kind === "error" && family === 4 ? "error" : family === 6 && kind === "noip" ? "no_ipv6" : "done", kind === "error" && family === 4 ? { error: "no_network" } : {}),
+      egressIsNodeAddress: true,
+      asn: { number: 64500, org: "Example Hosting GmbH", ipType: "hosting" },
+      geoDb: g,
+      services: s,
+      flags: [
+        { id: "search_captcha", value: family === 6 ? "yes" : "no", good: family === 6 ? "bad" : "good", reason: "" },
+        { id: "youtube_premium", value: "yes", good: "good", reason: "" },
+        { id: "youtube_music", value: "yes", good: "good", reason: "" },
+        { id: "chatgpt", value: "", good: "", reason: "no_answer" },
+        { id: "reddit_guest", value: family === 6 ? "no" : "yes", good: family === 6 ? "bad" : "good", reason: "" },
+        { id: "netflix", value: mismatch && family === 4 ? "originals_only" : "yes", good: mismatch && family === 4 ? "bad" : "good", reason: "" },
+      ],
+      reputation: { anonymizer: "no", listsMatched: mismatch ? 1 : 0, listNames: mismatch ? ["list-a"] : [], inRuBlocklists: "no" },
+    };
+  };
+  return { nodeId, nodeName: nameOf(nodeId), declaredCountry: declared, results: [result(4), result(6)], v4V6Split: mismatch ? 9 : 0, changes: [] };
+}
 function siteAccess(nodeId: string) {
   return {
     nodeId,
@@ -182,8 +220,8 @@ function siteAccess(nodeId: string) {
 }
 
 const fleetRows = [
-  { nodeId: "nod_de1", nodeName: "de1", declaredCountry: "DE", consensusCountry: "NL", geoVotes: 4, geoAnswered: 5, v4V6Split: 0, flags: [{ id: "streaming", value: "originals_only", good: "bad", reason: "" }], geoSitesAvailable: 7, geoSitesAnswered: 8, ruSitesAvailable: 10, ruSitesAnswered: 10, tspuOpen: 19, tspuAnswered: 28, tspuVerdict: "partial", dpiCuts: 7, worstLossGroup: "ru", worstLossPct: 2.1, states: [head("ip_region", 4, "done"), head("tspu_reach", 4, "done")] },
-  { nodeId: "nod_nl1", nodeName: "nl1", declaredCountry: "NL", consensusCountry: "NL", geoVotes: 5, geoAnswered: 5, v4V6Split: 0, flags: [{ id: "anonymizer", value: "no", good: "good", reason: "" }], geoSitesAvailable: 8, geoSitesAnswered: 8, ruSitesAvailable: 10, ruSitesAnswered: 10, tspuOpen: 26, tspuAnswered: 28, tspuVerdict: "ok", dpiCuts: 2, worstLossGroup: "", worstLossPct: 0, states: [head("ip_region", 4, "done"), head("tspu_reach", 4, "done")] },
+  { nodeId: "nod_de1", nodeName: "de1", declaredCountry: "DE", consensusCountry: "NL", geoVotes: 4, geoAnswered: 5, v4V6Split: 0, flags: [{ id: "netflix", value: "originals_only", good: "bad", reason: "" }], geoSitesAvailable: 7, geoSitesAnswered: 8, ruSitesAvailable: 10, ruSitesAnswered: 10, tspuOpen: 19, tspuAnswered: 28, tspuVerdict: "partial", dpiCuts: 7, worstLossGroup: "ru", worstLossPct: 2.1, states: [head("ip_region", 4, "done"), head("tspu_reach", 4, "done")] },
+  { nodeId: "nod_nl1", nodeName: "nl1", declaredCountry: "NL", consensusCountry: "NL", geoVotes: 5, geoAnswered: 5, v4V6Split: 0, flags: [{ id: "youtube_premium", value: "yes", good: "good", reason: "" }], geoSitesAvailable: 8, geoSitesAnswered: 8, ruSitesAvailable: 10, ruSitesAnswered: 10, tspuOpen: 26, tspuAnswered: 28, tspuVerdict: "ok", dpiCuts: 2, worstLossGroup: "", worstLossPct: 0, states: [head("ip_region", 4, "done"), head("tspu_reach", 4, "done")] },
   { nodeId: "nod_fi1", nodeName: "fi1", declaredCountry: "FI", consensusCountry: "FI", geoVotes: 5, geoAnswered: 5, v4V6Split: 0, flags: [], geoSitesAvailable: 6, geoSitesAnswered: 8, ruSitesAvailable: 9, ruSitesAnswered: 10, tspuOpen: 11, tspuAnswered: 27, tspuVerdict: "bad", dpiCuts: 14, worstLossGroup: "neighbors", worstLossPct: 11.5, states: [head("ip_region", 4, "stale", { finishedUnix: NOW() - 3 * 86400 }), head("tspu_reach", 4, "done")] },
   { nodeId: "nod_msk1", nodeName: "msk1", declaredCountry: "RU", consensusCountry: "RU", geoVotes: 5, geoAnswered: 5, v4V6Split: 0, flags: [], geoSitesAvailable: 0, geoSitesAnswered: 0, ruSitesAvailable: 0, ruSitesAnswered: 0, tspuOpen: 0, tspuAnswered: 0, tspuVerdict: "unknown", dpiCuts: 0, worstLossGroup: "europe", worstLossPct: 0.4, states: [head("ip_region", 4, "never_run"), head("dpi_from_node", 4, "done")] },
 ];
@@ -194,10 +232,10 @@ const unimplemented = async () => {
 
 /** The panel's answers for a scene, put on the shared client (nothing leaves the page). */
 export function installChecks(kind: CheckKind) {
-  const built = kind === "full" || kind === "ok" || kind === "fleet";
+  const sitesBuilt = kind === "full" || kind === "ok" || kind === "fleet";
   Object.assign(nodeCheck as unknown as Record<string, unknown>, {
-    getIpRegion: built ? async (r: { nodeId: string }) => region(r.nodeId, kind) : unimplemented,
-    getSiteAccess: built ? async (r: { nodeId: string }) => siteAccess(r.nodeId) : unimplemented,
+    getIpRegion: async (r: { nodeId: string }) => region(r.nodeId, kind),
+    getSiteAccess: sitesBuilt ? async (r: { nodeId: string }) => siteAccess(r.nodeId) : unimplemented,
     getTspuMatrix: async (r: { nodeId: string; family?: number }) => matrix(r.nodeId, r.family || 4, kind),
     getLatencyMap: async (r: { nodeId: string; family?: number; hours?: number }) => latency(r.nodeId, r.family || 4, r.hours || 24, kind),
     getFleetChecks: async () => ({ rows: fleetRows }),

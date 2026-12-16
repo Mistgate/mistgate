@@ -11,7 +11,7 @@ import { AlertKind, AlertSeverity, CheckStatus, DoctorStatus } from "@/gen/mistg
 import { useLang } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
 import { applyScene, SceneKeep } from "./dev-kit-scene";
-import { checksQuery, doctorQuery } from "@/lib/health";
+import { alertsQuery, checksQuery, doctorQuery } from "@/lib/health";
 import { nodeQuery, nodesQuery, overviewQuery } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
 import { meQuery } from "@/lib/session";
@@ -508,6 +508,11 @@ export function NodePageFrame() {
     // the Checks tab (tab=checks&cq=<kind>): the panel's answers for it (dev-kit-checks.ts); a node in Russia is msk1, one without IPv6 says so
     const cq = checkKindOf(params.get("cq")) ?? "now";
     installChecks(cq);
+    // the databases name another country than the node is declared in (every scene but the quiet ones): the alert is open, "This is normal" closes it
+    if (cq !== "ok" && cq !== "fleet" && cq !== "ru") {
+      made.qc.setQueryData(alertsQuery.queryKey, { nowUnix: NOW, active: [alertOf({ kind: AlertKind.IP_COUNTRY_MISMATCH, subject: "v4", titleKey: "health.alert.ip_country_mismatch.title", params: { family: "IPv4" } })], history: [] } as never);
+      (health as unknown as Record<string, unknown>).dismissAlert = async () => ({ alert: {} });
+    }
     if (cq === "ru") Object.assign(made.data.node, { id: "nod_msk1", name: "msk1", countryCode: "RU", location: "Moscow", address: "203.0.113.21" });
     if (cq === "noip") Object.assign(made.data.node, { ipv6: { entry: "", entrySupported: false, unavailableReason: "no_ipv6", addresses: [], src: "" } });
     // the decoy site card: its library, and the state of the node it opens with
