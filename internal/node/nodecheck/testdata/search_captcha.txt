@@ -1,0 +1,5 @@
+HTTP 200
+Content-Type: text/html; charset=UTF-8
+X-Final-URL: https://www.google.com/search?q=cats
+
+<!DOCTYPE html><html lang="tr"><head><title>Google Search</title><style>body{background-color:var(--xhUGwc)}</style><script nonce="4bPK8nB7Xwa2gXb6O0C3Vg">window.google = window.google || {};window.google.c = window.google.c || {cap:0};</script></head><body><noscript><style>table,div,span,p{display:none}</style><meta content="0;url=/httpservice/retry/enablejs?sei=I8Eia9LjC93k2roPiLGryAY" http-equiv="refresh"><div sty...

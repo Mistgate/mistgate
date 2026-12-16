@@ -1,0 +1,5 @@
+HTTP 200
+Content-Type: text/html; charset=UTF-8
+Set-Cookie: steamCountry=TR%7C0123456789abcdef0123456789abcdef; path=/; secure; httponly; SameSite=None
+
+<!DOCTYPE html><html><head><title>Welcome to Steam</title></head></html>

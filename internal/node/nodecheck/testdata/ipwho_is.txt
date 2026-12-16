@@ -1,0 +1,41 @@
+HTTP 200
+Content-Type: application/json
+
+{
+    "ip": "203.0.113.77",
+    "success": true,
+    "type": "IPv4",
+    "continent": "Asia",
+    "continent_code": "AS",
+    "country": "Turkey",
+    "country_code": "TR",
+    "region":"x",
+    "region_code": "07",
+    "city":"x",
+    "latitude":0,
+    "longitude":0,
+    "is_eu": false,
+    "postal":"x",
+    "calling_code": "90",
+    "capital": "Ankara",
+    "borders": "AM,AZ,BG,GE,GR,IQ,IR,SY",
+    "flag": {
+        "img": "https://cdn.ipwhois.io/flags/tr.svg",
+        "emoji": "🇹🇷",
+        "emoji_unicode": "U+1F1F9 U+1F1F7"
+    },
+    "connection": {
+        "asn":0,
+        "org":"x",
+        "isp":"x",
+        "domain": "turksat.com.tr"
+    },
+    "timezone": {
+        "id": "Europe/Istanbul",
+        "abbr": "+03",
+        "is_dst": false,
+        "offset": 10800,
+        "utc": "+03:00"
+    },
+    "readme": "https://ipwhois.io/docs"
+}

@@ -226,6 +226,7 @@ type Agent struct {
 	country       countryProbeState
 	pathTrace     pathTraceState
 	sniScan       sniScanState
+	nodeCheck     nodeCheckState
 	speed         speedState
 	linkCounterMu sync.Mutex
 	linkVolumes   map[linkCounterKey]linkCounterVolume
@@ -1858,6 +1859,8 @@ func (a *Agent) dispatch(s *session, msg *pb.ConnectResponse) {
 		a.goBusy(func() { a.runPathTrace(s, m.PathTrace) })
 	case *pb.ConnectResponse_SniScan:
 		a.goBusy(func() { a.runSniScan(s, m.SniScan) })
+	case *pb.ConnectResponse_NodeCheck:
+		a.goBusy(func() { a.runNodeCheck(s, m.NodeCheck) })
 	case *pb.ConnectResponse_ManageFirewall:
 		a.goBusy(func() { a.manageFirewall(s, m.ManageFirewall) })
 	case *pb.ConnectResponse_CountryProbe:

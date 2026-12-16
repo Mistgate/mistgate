@@ -1,0 +1,5 @@
+HTTP 200
+Content-Type: text/html; charset=utf-8
+X-Final-URL: https://www.netflix.com/tr-en/title/81280792
+
+<title data-rh="true">Watch LEGO Ninjago | Netflix</title>

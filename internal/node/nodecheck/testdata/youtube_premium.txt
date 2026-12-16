@@ -1,0 +1,4 @@
+HTTP 200
+Content-Type: text/html; charset=utf-8
+
+...gapi.gapi.en.LyvBJoV3rT0.O/d\u003d1/rs\u003dAHpOoo8_0cFArseiXagA3jZ80ibXXJQ8yw/m\u003d__features__","GAPI_HOST":"https://apis.google.com","GAPI_LOCALE":"en_US","GL":"TR","GOOGLE_FEEDBACK_PRODUCT_ID":"59","GOOGLE_FEEDBACK_PRODUCT_DATA":{"polymer":"active","polymer2":"active","accept_language":"en-US,en;q\u003d0.9"},"HL":"en","HT... Full Screen (f)","FULLSCREEN_EXIT_LABEL":"Exit Full Screen (f)","GET_PREMIUM":"Get Premium","GIFTS":"Gifts","GO_TO_DOWNLOADS":"Go to downloads","GUIDE_ALT_LABEL":"Guide",...
