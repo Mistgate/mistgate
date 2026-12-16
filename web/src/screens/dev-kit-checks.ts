@@ -202,23 +202,72 @@ function region(nodeId: string, kind: CheckKind) {
   };
   return { nodeId, nodeName: nameOf(nodeId), declaredCountry: declared, results: [result(4), result(6)], v4V6Split: mismatch ? 9 : 0, changes: [] };
 }
-function siteAccess(nodeId: string) {
-  return {
-    nodeId,
-    nodeName: nameOf(nodeId),
-    results: [
-      {
-        head: head("site_reach", 4, "done"),
-        controlOk: true,
-        groups: [
-          { id: "geo_restricted", available: 7, answered: 8, total: 8, geoBlocked: 1, blockedNetwork: 0, sites: [] },
-          { id: "blocked_in_ru", available: 10, answered: 10, total: 10, geoBlocked: 0, blockedNetwork: 0, sites: [] },
-        ],
-      },
-    ],
-  };
+// the sites of the check (the board's "Сайты"): the controls are not listed; the ids are the panel's list
+type Site = [id: string, verdict: string, layer: string, http: number, ms: number];
+const geoSites: Site[] = [
+  ["spotify", "available", "ok", 200, 260],
+  ["netflix", "available", "ok", 200, 410],
+  ["disneyplus", "geo_blocked", "body_marker", 200, 520],
+  ["hulu", "geo_blocked", "redirect_region", 302, 480],
+  ["chatgpt", "available", "ok", 200, 290],
+  ["claude", "available", "ok", 200, 240],
+  ["copilot", "available", "ok", 200, 310],
+  ["patreon", "challenge", "http_status", 403, 330],
+  ["google_play", "available", "ok", 200, 200],
+  ["app_store", "available", "ok", 200, 190],
+  ["twitch", "available", "ok", 200, 240],
+  ["mongodb", "available", "ok", 200, 220],
+];
+const ruSites: Site[] = [
+  ["youtube", "available", "ok", 200, 230],
+  ["discord", "available", "ok", 200, 270],
+  ["instagram", "available", "ok", 200, 250],
+  ["facebook", "available", "ok", 200, 260],
+  ["x", "available", "ok", 200, 210],
+  ["linkedin", "available", "ok", 200, 300],
+  ["telegram_web", "available", "ok", 200, 180],
+  ["whatsapp_web", "available", "ok", 200, 200],
+  ["signal", "available", "ok", 200, 220],
+  ["rutracker", "available", "ok", 200, 280],
+  ["amnezia", "available", "ok", 200, 340],
+  ["outline", "available", "ok", 200, 290],
+];
+// over IPv6 three sites that open over IPv4 are cut at the network (hosters' IPv6 is cut by them); a partial run leaves two undecided
+const v6Cut: Record<string, Site> = {
+  netflix: ["netflix", "blocked_network", "tls_reset", 0, 0],
+  app_store: ["app_store", "blocked_network", "tcp_timeout", 0, 0],
+  instagram: ["instagram", "blocked_network", "tls_reset", 0, 0],
+};
+const unclear: Record<string, Site> = { copilot: ["copilot", "unknown", "http_status", 429, 0], mongodb: ["mongodb", "unknown", "", 0, 0] };
+
+function siteGroup(id: string, list: Site[], family: number, partial: boolean) {
+  const sites = list.map((x) => (family === 6 && v6Cut[x[0]]) || (partial && unclear[x[0]]) || x).map(([sid, verdict, layer, http, ms]) => ({ id: sid, verdict, layer, http, ms }));
+  const count = (v: string) => sites.filter((x) => x.verdict === v).length;
+  const answered = sites.filter((x) => ["available", "geo_blocked", "blocked_network"].includes(x.verdict)).length;
+  return { id, available: count("available"), answered, total: sites.length, geoBlocked: count("geo_blocked"), blockedNetwork: count("blocked_network"), sites };
 }
 
+function siteAccess(nodeId: string, kind: CheckKind) {
+  const k = kindOf(nodeId, kind);
+  const result = (family: number) => {
+    const idle = (state: string, o: Partial<Head> = {}) => ({ head: head("site_reach", family, state, o), controlOk: false, groups: [] as unknown[] });
+    if (family === 6 && k === "noip") return idle("no_ipv6");
+    if (k === "never" || k === "ru") return idle("never_run");
+    if (k === "retry") return idle("never_run", { retryAfterS: 540 });
+    if (k === "queued") return idle("queued", { retryAfterS: 20 });
+    if (k === "running") return idle("running", { startedUnix: NOW() - 38, progressDone: 9, progressTotal: 24 });
+    if (k === "error") return idle("error", { error: "control_failed" });
+    if (k === "unsupported") return idle("unsupported");
+    const partial = k === "partial";
+    const state = k === "stale" ? "stale" : partial ? "partial" : k === "offline" ? "node_offline" : "done";
+    return {
+      head: head("site_reach", family, state, k === "stale" ? { finishedUnix: NOW() - 3 * 86400 } : k === "offline" ? { finishedUnix: NOW() - 5 * H } : { durationMs: 94_000 }),
+      controlOk: true,
+      groups: [siteGroup("geo_restricted", geoSites, family, partial), siteGroup("blocked_in_ru", ruSites, family, partial)],
+    };
+  };
+  return { nodeId, nodeName: nameOf(nodeId), results: [result(4), result(6)] };
+}
 const fleetRows = [
   { nodeId: "nod_de1", nodeName: "de1", declaredCountry: "DE", consensusCountry: "NL", geoVotes: 4, geoAnswered: 5, v4V6Split: 0, flags: [{ id: "netflix", value: "originals_only", good: "bad", reason: "" }], geoSitesAvailable: 7, geoSitesAnswered: 8, ruSitesAvailable: 10, ruSitesAnswered: 10, tspuOpen: 19, tspuAnswered: 28, tspuVerdict: "partial", dpiCuts: 7, worstLossGroup: "ru", worstLossPct: 2.1, states: [head("ip_region", 4, "done"), head("tspu_reach", 4, "done")] },
   { nodeId: "nod_nl1", nodeName: "nl1", declaredCountry: "NL", consensusCountry: "NL", geoVotes: 5, geoAnswered: 5, v4V6Split: 0, flags: [{ id: "youtube_premium", value: "yes", good: "good", reason: "" }], geoSitesAvailable: 8, geoSitesAnswered: 8, ruSitesAvailable: 10, ruSitesAnswered: 10, tspuOpen: 26, tspuAnswered: 28, tspuVerdict: "ok", dpiCuts: 2, worstLossGroup: "", worstLossPct: 0, states: [head("ip_region", 4, "done"), head("tspu_reach", 4, "done")] },
@@ -232,10 +281,10 @@ const unimplemented = async () => {
 
 /** The panel's answers for a scene, put on the shared client (nothing leaves the page). */
 export function installChecks(kind: CheckKind) {
-  const sitesBuilt = kind === "full" || kind === "ok" || kind === "fleet";
+  const sitesBuilt = kind !== "now"; // the panel of today answers the IP region and not the sites
   Object.assign(nodeCheck as unknown as Record<string, unknown>, {
     getIpRegion: async (r: { nodeId: string }) => region(r.nodeId, kind),
-    getSiteAccess: sitesBuilt ? async (r: { nodeId: string }) => siteAccess(r.nodeId) : unimplemented,
+    getSiteAccess: sitesBuilt ? async (r: { nodeId: string }) => siteAccess(r.nodeId, kind) : unimplemented,
     getTspuMatrix: async (r: { nodeId: string; family?: number }) => matrix(r.nodeId, r.family || 4, kind),
     getLatencyMap: async (r: { nodeId: string; family?: number; hours?: number }) => latency(r.nodeId, r.family || 4, r.hours || 24, kind),
     getFleetChecks: async () => ({ rows: fleetRows }),

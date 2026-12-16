@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { useT } from "@/i18n";
-import type { RunnableCheck, Head, SiteAccess } from "@/lib/nodecheck";
+import type { RunnableCheck, Head } from "@/lib/nodecheck";
 import { cx } from "@/lib/cx";
-import { sitesOf, type Ctx } from "./model";
-import { CheckCard, Reading, RunButton, StateRow, type Read } from "./parts";
+import type { Ctx } from "./model";
+import { CheckCard, StateRow } from "./parts";
 import { replacesBody, stateOf } from "./state";
 
 /** What a section needs of the tab: the words, who is asking, and the way to start a check. */
@@ -29,52 +29,6 @@ export function Body({ env, head, hasData, check, children }: { env: Env; head: 
   );
 }
 
-
-// ---------------------------------------------------------------------------------------------------------------------------------
-// The sites
-
-export function SitesSection({ env, read }: { env: Env; read: Read<SiteAccess | null> }) {
-  const t = useT();
-  return (
-    <CheckCard
-      label={t("ck.tile.sites")}
-      title={t("ck.sites.title")}
-      actions={env.owner && <RunButton onRun={() => env.run("site_reach")} busy={env.running === "site_reach"} />}
-      foot={t("ck.sites.foot")}
-    >
-      <Reading read={read}>{(s) => <SitesBody env={env} s={s} />}</Reading>
-    </CheckCard>
-  );
-}
-
-function SitesBody({ env, s }: { env: Env; s: SiteAccess | null }) {
-  const { t } = env.c;
-  const { head, r } = sitesOf(s, env.c.family);
-  const groups = r?.groups ?? [];
-  const has = !!r && r.controlOk && groups.some((g) => g.answered > 0);
-  return (
-    <Body env={env} head={head} hasData={has} check="site_reach">
-      <div className="ck-tb" role="table" aria-label={t("ck.sites.title")}>
-        <div className="ck-tr hd" role="row" style={{ gridTemplateColumns: "minmax(0,1.6fr) 96px 96px 96px" }}>
-          <span>{t("ck.sites.h.group")}</span>
-          <span className="r">{t("ck.sites.h.open")}</span>
-          <span className="r">{t("ck.sites.h.geo")}</span>
-          <span className="r">{t("ck.sites.h.net")}</span>
-        </div>
-        {groups.map((g) => (
-          <div className="ck-tr" key={g.id} role="row" style={{ gridTemplateColumns: "minmax(0,1.6fr) 96px 96px 96px" }}>
-            <span>{t(g.id === "blocked_in_ru" ? "ck.sites.g.ru" : "ck.sites.g.geo")}</span>
-            <span className="r mono">
-              {g.available}/{g.answered}
-            </span>
-            <span className="r mono">{g.geoBlocked}</span>
-            <span className="r mono">{g.blockedNetwork}</span>
-          </div>
-        ))}
-      </div>
-    </Body>
-  );
-}
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // The speed: the panel has no read of it yet, so the card keeps its place and says so
