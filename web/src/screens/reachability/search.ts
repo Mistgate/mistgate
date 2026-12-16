@@ -4,8 +4,8 @@ export type SourceId = (typeof sourceIds)[number];
 
 export const isSourceId = (v: unknown): v is SourceId => sourceIds.includes(v as SourceId);
 
-/** The three tabs of the page: the nodes, the week's events, the sources. `?tab=`; Nodes is the page's own and has no key. */
-export const reachTabs = ["nodes", "events", "sources"] as const;
+/** The tabs of the page: the nodes, the sites (who in Russia sees the nodes' ports), the week's events, the sources. `?tab=`; Nodes is the page's own and has no key. */
+export const reachTabs = ["nodes", "ports", "events", "sources"] as const;
 export type ReachTab = (typeof reachTabs)[number];
 
 /** The tab a link leads to by the old anchors of the one-page version (`#reach-nodes`, `#reach-events`, `#reach-sources`, `#sources`). */
@@ -18,7 +18,7 @@ export type ReachSearch = { tab?: Exclude<ReachTab, "nodes">; source?: SourceId 
  * tab, when it is a known one. A `source` without a `tab` opens the Sources tab, as a link from another screen expects.
  */
 export const validateReachSearch = (s: Record<string, unknown>): ReachSearch => ({
-  ...(s.tab === "events" || s.tab === "sources" ? { tab: s.tab } : {}),
+  ...(s.tab === "events" || s.tab === "sources" || s.tab === "ports" ? { tab: s.tab } : {}),
   ...(isSourceId(s.source) ? { source: s.source } : {}),
 });
 

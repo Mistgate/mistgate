@@ -13,7 +13,7 @@ import { NodesScreen } from "./nodes";
 
 // The List | Map switch of the Nodes page: the URL's ?view=map, else what this browser used last; the list on a phone.
 
-const ctl = vi.hoisted(() => ({ search: {} as { view?: "map" | "load"; focus?: string }, navigate: vi.fn() }));
+const ctl = vi.hoisted(() => ({ search: {} as { view?: "map" | "load" | "checks"; focus?: string }, navigate: vi.fn() }));
 vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) } }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, className }: { children?: ReactNode; className?: string }) => <a className={className}>{children}</a>,
@@ -24,6 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/add-node", () => ({ useAddNode: () => vi.fn() }));
 vi.mock("./nodes-map", () => ({ FleetMap: ({ focus }: { focus?: string }) => <div data-testid="fleet-map">{focus ?? "-"}</div> }));
 vi.mock("./nodes-load", () => ({ FleetLoad: () => <div data-testid="fleet-load" /> }));
+vi.mock("./nodecheck/fleet", () => ({ FleetChecks: () => <div data-testid="fleet-checks" /> }));
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,7 +49,7 @@ async function mount(edition = "") {
   document.body.append(host);
   root = createRoot(host);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  qc.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", role: Role.OWNER }, edition } as never);
+  qc.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", role: Role.OWNER }, edition, unavailable: edition === "edge" ? ["node_checks"] : [] } as never);
   qc.setQueryData(updatesQuery.queryKey, { nodes: [] } as never);
   qc.setQueryData(nodesQuery.queryKey, { nodes: [node("nod_de1", "de1"), node("nod_nl1", "nl1")], expectedAgentVersion: "0.3.1" } as never);
   await act(async () =>
@@ -95,7 +96,7 @@ describe("the List | Map switch", () => {
     await mount();
     expect(document.querySelector("[data-testid=fleet-map]")).toBeNull();
     const options = [...document.querySelectorAll<HTMLElement>("[role=radiogroup][aria-label='Nodes view'] [role=radio]")].map((r) => r.textContent);
-    expect(options).toEqual(["List", "Paths", "Load"]);
+    expect(options).toEqual(["List", "Paths", "Load", "Checks"]);
   });
 
   it("shows the load for ?view=load and remembers it", async () => {
@@ -113,10 +114,34 @@ describe("the List | Map switch", () => {
     expect(document.querySelector("[data-testid=fleet-load]")).not.toBeNull();
   });
 
-  it("offers no load on the Cloudflare edition, whatever the URL says", async () => {
+  it("shows the checks of every node for ?view=checks, and offers them next to the load", async () => {
+    ctl.search = { view: "checks" };
+    await mount();
+    expect(document.querySelector("[data-testid=fleet-checks]")).not.toBeNull();
+    expect(radio("Checks").getAttribute("aria-checked")).toBe("true");
+    act(() => root!.unmount());
+    host!.remove();
+    ctl.search = {};
+    await mount();
+    expect(document.querySelector("[data-testid=fleet-checks]")).toBeNull();
+    await click(radio("Checks"));
+    expect(localStorage.getItem("nodes.view")).toBe("checks");
+    expect(ctl.navigate).toHaveBeenLastCalledWith(expect.objectContaining({ search: { view: "checks" } }));
+  });
+
+  it("offers no load and no checks on the Cloudflare edition, whatever the URL says", async () => {
     ctl.search = { view: "load" };
     await mount("edge");
     expect(document.querySelector("[data-testid=fleet-load]")).toBeNull();
+    act(() => root!.unmount());
+    host!.remove();
+    ctl.search = { view: "checks" };
+    await mount("edge");
+    expect(document.querySelector("[data-testid=fleet-checks]")).toBeNull();
+    act(() => root!.unmount());
+    host!.remove();
+    ctl.search = { view: "load" };
+    await mount("edge");
     const options = [...document.querySelectorAll<HTMLElement>("[role=radiogroup][aria-label='Nodes view'] [role=radio]")].map((r) => r.textContent);
     expect(options).toEqual(["List", "Paths", "Map"]);
     // on a phone the edition has the paths to switch to (the owner's), and no map, no load

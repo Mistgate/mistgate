@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -16,6 +17,12 @@ const restartInbounds = vi.fn();
 const streamLogs = vi.fn();
 let search: Record<string, string> = {};
 vi.mock("@/lib/api", () => ({
+  nodeCheck: {
+    getIpRegion: () => Promise.reject(new ConnectError("not built", Code.Unimplemented)),
+    getSiteAccess: () => Promise.reject(new ConnectError("not built", Code.Unimplemented)),
+    getTspuMatrix: () => Promise.reject(new ConnectError("not built", Code.Unimplemented)),
+    getLatencyMap: () => Promise.reject(new ConnectError("not built", Code.Unimplemented)),
+  },
   health: {
     listAlerts: (...a: unknown[]) => listAlerts(...a),
     getDoctor: (...a: unknown[]) => getDoctor(...a),
@@ -259,9 +266,9 @@ describe("the header", () => {
 describe("the tabs", () => {
   const tabs = () => [...document.querySelectorAll("[role=tab]")].map((x) => x.textContent);
 
-  it("answer the owner's questions in order: overview, ways in, profiles, exit, history, doctor, server", async () => {
+  it("answer the owner's questions in order: overview, ways in, profiles, exit, checks, history, doctor, server", async () => {
     await mount(data());
-    expect(tabs()).toEqual(["Overview", "Ways in", "Profiles", "Exit", "History", "Doctor", "Server"]);
+    expect(tabs()).toEqual(["Overview", "Ways in", "Profiles", "Exit", "Checks", "History", "Doctor", "Server"]);
   });
 
   it("leave a retired node what it was, what happened and its server", async () => {

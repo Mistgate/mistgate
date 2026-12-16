@@ -11,6 +11,7 @@ import { CountryVerdict } from "@/gen/mistgate/admin/v1/health_pb";
 import { BundleStatus, NodeUpdateState } from "@/gen/mistgate/admin/v1/update_pb";
 import { useLang, useT } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
+import { installChecks } from "./dev-kit-checks";
 import { applyScene, SceneKeep } from "./dev-kit-scene";
 import { countryQuery } from "@/lib/globalping";
 import { checksQuery, doctorQuery } from "@/lib/health";
@@ -107,11 +108,11 @@ const reason = (code: string, params: Record<string, string> = {}) => ({ code, p
  * What a scene of the ways says (the board's toggles of the Paths): the data the toggle stands for (rst), the bridge's state (br), the
  * pair that is open and what its sheet starts with, the filter of the view or the list, and how many nodes the fleet has.
  */
-export type Scene = { count: number; view: "list" | "ways" | "map" | "load"; rst: string; br: string; open?: string; filter?: WayFilter; status?: "noway"; sheet?: PairStart };
+export type Scene = { count: number; view: "list" | "ways" | "map" | "load" | "checks"; rst: string; br: string; open?: string; filter?: WayFilter; status?: "noway"; sheet?: PairStart };
 const rsts = ["norm", "load", "err", "empty", "noent", "nomeas", "entoff", "enthid", "oldagent", "stale", "helper", "cf"] as const;
 
 export function sceneOf(state: string): Scene {
-  const old: Scene = { count: state === "first" ? 0 : state === "one" ? 1 : state === "twelve" || state === "mixed" ? 12 : 4, view: state === "load" ? "load" : state === "map" || state === "map-card" ? "map" : "list", rst: "norm", br: "near" };
+  const old: Scene = { count: state === "first" ? 0 : state === "one" ? 1 : state === "twelve" || state === "mixed" ? 12 : 4, view: state === "load" ? "load" : state === "checks" ? "checks" : state === "map" || state === "map-card" ? "map" : "list", rst: "norm", br: "near" };
   const m = /^(ru|rw)-(.+)$/.exec(state);
   if (!m) return old;
   const [, side, rest] = m as unknown as [string, "ru" | "rw", string];
@@ -347,6 +348,7 @@ export function NodesPage() {
   const [qc] = useState(() => {
     applyScene(params);
     setEffectsEnabled(params.get("fx") === "1", false);
+    installChecks("fleet");
     return seeded(state, roleOfScene(state, params.get("role")), edgeOfScene(state));
   });
   const job = state.startsWith("job-");
@@ -421,6 +423,9 @@ export const frames: Frame[] = [
   { id: "nodes-job-failed", state: "job-failed", title: "The bar when one node failed (its list opens by itself)", w: 1440, h: 780 },
   { id: "nodes-load", state: "load", title: "Load (1440)", w: 1440, h: 900 },
   { id: "nodes-load-phone", state: "load", title: "Load on a phone", w: 400, h: 900 },
+  { id: "nodes-checks", state: "checks", title: "Checks: the nodes side by side", w: 1440, h: 900 },
+  { id: "nodes-checks-light", state: "checks", title: "Checks on the light theme", w: 1440, h: 900, params: "&theme=light" },
+  { id: "nodes-checks-phone", state: "checks", title: "Checks on a phone, 390 wide", w: 390, h: 900 },
   { id: "nodes-map", state: "map", title: "The map", w: 1440, h: 900 },
   { id: "nodes-map-card", state: "map-card", title: "The map with a node's card open", w: 1440, h: 900 },
   { id: "nodes-edge", state: "edge", title: "The Cloudflare edition: no load view", w: 1440, h: 780 },

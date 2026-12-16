@@ -59,7 +59,7 @@ export function SceneGuard({ children }: { children: ReactNode }) {
 }
 
 // the search of a real page: what a tab, a sort or a filter writes there (the scene's own keys, ?only= ?state= ?fx= …, are not in it)
-const screenKeys = ["tab", "sv", "view", "way", "add", "map", "full", "from", "focus", "before", "size", "page", "sort", "desc", "group", "create"];
+const screenKeys = ["tab", "sv", "view", "way", "add", "map", "full", "from", "focus", "before", "size", "page", "sort", "desc", "group", "create", "ck", "ip"];
 
 /**
  * A scene is one page of the dev kit standing in for a real route: a tab, a section, a sort or a filter of the screen asks the router for

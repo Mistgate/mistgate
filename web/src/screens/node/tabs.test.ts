@@ -3,7 +3,7 @@ import { upgradeNodeLink, validateNodeSearch } from "./tabs";
 
 describe("validateNodeSearch", () => {
   it("keeps a known tab other than the first", () => {
-    for (const tab of ["ways", "profiles", "exit", "history", "doctor", "server"]) expect(validateNodeSearch({ tab })).toEqual({ tab });
+    for (const tab of ["ways", "profiles", "exit", "checks", "history", "doctor", "server"]) expect(validateNodeSearch({ tab })).toEqual({ tab });
     expect(validateNodeSearch({ tab: "overview" })).toEqual({});
     expect(validateNodeSearch({ tab: "nope" })).toEqual({});
   });
@@ -28,6 +28,12 @@ describe("validateNodeSearch", () => {
     expect(validateNodeSearch({ tab: "server", sv: "node" })).toEqual({ tab: "server" });
     expect(validateNodeSearch({ tab: "server", sv: "nope" })).toEqual({ tab: "server" });
     expect(validateNodeSearch({ tab: "exit", sv: "ssh" })).toEqual({ tab: "exit" });
+  });
+
+  it("keeps the open question and the IPv6 read only on the checks tab", () => {
+    expect(validateNodeSearch({ tab: "checks", ck: "port", ip: "6" })).toEqual({ tab: "checks", ck: "port", ip: "6" });
+    expect(validateNodeSearch({ tab: "checks", ck: "nope", ip: "4" })).toEqual({ tab: "checks" });
+    expect(validateNodeSearch({ tab: "exit", ck: "port", ip: "6" })).toEqual({ tab: "exit" });
   });
 
   it("keeps the profile to add only on the profiles tab", () => {

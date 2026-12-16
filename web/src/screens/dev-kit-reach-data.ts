@@ -32,7 +32,7 @@ const states: readonly string[] = ["ok", "part", "tcp", "bad", "reg", "nd"];
 /** `<tab>[.variant…]`: `src.<id>`, `open.<node>` and `filter.<state>` take the word after them. */
 export function flagsOf(state: string): Flags {
   const [first = "nodes", ...rest] = state.split(".");
-  const tab: ReachTab = first === "events" || first === "sources" ? first : "nodes";
+  const tab: ReachTab = first === "events" || first === "sources" || first === "ports" ? first : "nodes";
   const f: Flags = { tab, v: new Set() };
   for (let i = 0; i < rest.length; i++) {
     const w = rest[i]!;

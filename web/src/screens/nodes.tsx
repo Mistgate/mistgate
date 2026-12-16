@@ -40,6 +40,7 @@ import { passwordOnly, useBulkRun } from "./nodes-bulk-actions";
 import { NodesBulk } from "./nodes-bulk";
 import { NodesFirst } from "./nodes-first";
 import { FleetLoad } from "./nodes-load";
+import { FleetChecks } from "./nodecheck/fleet";
 import { FleetMap } from "./nodes-map";
 import { firstSort, NodeList, onlineOf, sortNodes, type Select as Ticking, type Sort, type SortKey } from "./nodes-list";
 import { sortSavedNodes, useNodesOrder } from "./nodes-order";
@@ -49,7 +50,7 @@ import "./nodes.css";
 
 type Node = Plain<NodeMsg>;
 type StatusFilter = "all" | "problems" | "working" | "noway";
-type NodesView = "list" | "ways" | "map" | "load";
+type NodesView = "list" | "ways" | "map" | "load" | "checks";
 const all = "all";
 const sortLabels = {
   name: "nodes.col.node", state: "nv.col.state", online: "nodes.col.online", today: "nodes.col.today", cpu: "nodes.col.cpu",
@@ -90,7 +91,7 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
   const search = useSearch({ strict: false }) as { view?: NodesView; focus?: string };
   // the ways are the owner's (RelayService is); a helper has the list, the map and the load
   const wanted = demo?.view ?? search.view ?? readPref("nodes.view");
-  const view: NodesView = wanted === "ways" && owner ? "ways" : wanted === "map" && !phone ? "map" : wanted === "load" && !edge ? "load" : "list";
+  const view: NodesView = wanted === "ways" && owner ? "ways" : wanted === "map" && !phone ? "map" : wanted === "load" && !edge ? "load" : wanted === "checks" && !off("node_checks") ? "checks" : "list";
   const order = useNodesOrder(phone, (saved) => {
     if (saved) setColumnSort(null);
     returnToOrderButton.current = true;
@@ -229,6 +230,8 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
     ...(owner ? [{ value: "ways" as const, label: t("nw.view") }] : []),
     ...(phone ? [] : [{ value: "map" as const, label: t("fm.view.map") }]),
     ...(edge ? [] : [{ value: "load" as const, label: t("load.view") }]),
+    // the checks of every node side by side: the VPS edition's (NodeCheckService)
+    ...(off("node_checks") ? [] : [{ value: "checks" as const, label: t("ck.fl.view") }]),
   ];
   const editOrder = owner && (live.length > 0 || !!savedOrder?.length) && (
     <button type="button" ref={editOrderButton} data-manual={savedOrder?.length ? "" : undefined} className={cx(barButton, "disabled:opacity-45 max-sm:px-2.5 data-manual:border-accent-line data-manual:bg-accent-soft")} disabled={batch.running} onClick={() => order.start(data)}>
@@ -351,6 +354,8 @@ export function NodesScreen({ demo }: { demo?: NodesDemo } = {}) {
             <FleetMap nodes={nodes} owner={owner} focus={search.focus ?? demo?.focus} />
           ) : view === "load" ? (
             <FleetLoad />
+          ) : view === "checks" ? (
+            <FleetChecks />
           ) : view === "ways" ? (
             <WaysView
               nodes={nodes}

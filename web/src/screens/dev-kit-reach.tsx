@@ -31,6 +31,7 @@ import type { ReachSearch } from "@/screens/reachability/search";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { useTheme } from "@/lib/theme";
 import { alertsOf, checksOf, clientProbeOf, flagsOf, fiState, historyOf, NOW, nid, nodesOf, probeList, serverOf, tspuNodes, units, type Flags, type Srv } from "./dev-kit-reach-data";
+import { installChecks } from "./dev-kit-checks";
 import { applyScene, SceneGuard } from "./dev-kit-scene";
 import { ShellLayout } from "./shell";
 
@@ -275,6 +276,7 @@ export function seeded(state: string, role: Role) {
   const f = flagsOf(state);
   const srv = serverOf(f);
   fakePanel(f, srv);
+  installChecks("fleet");
   const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false } } });
   const set = (key: readonly unknown[], data: unknown) => c.setQueryData(key, data as never);
   const list = nodesOf(f, srv);
@@ -370,6 +372,10 @@ export const frames: Frame[] = [
   frame("reach-now-early", "nodes.open.fi1.cnearly", "Check now: pressed too early, the next recheck in 7 min", 1440, 1500),
   frame("reach-now-nobudget", "nodes.open.fi1.cnnobudget", "Check now: Globalping skipped for the tests left, the others went on", 1440, 1500),
   frame("reach-now-running-phone", "nodes.open.fi1.cnrunning", "Check now: the round runs, on a phone, 400 wide", 400, 2600, "&fx=1"),
+  frame("reach-ports", "ports", "Sites: who in the country sees the nodes' ports (1440, dark)", 1440, 1500),
+  frame("reach-ports-light", "ports", "The same on the light theme", 1440, 1500, "&theme=light"),
+  frame("reach-ports-phone", "ports", "Sites on a phone, 390 wide", 390, 2400),
+  frame("reach-ports-fa", "ports", "Sites right to left (fa)", 1440, 1500, "&lang=fa"),
   frame("reach-events", "events", "Events: the week's alerts of the country"),
   frame("reach-events-light", "events", "The same on the light theme", 1440, 700, "&theme=light"),
   frame("reach-events-phone", "events", "Events on a phone", 400, 800),

@@ -12,8 +12,10 @@ import type { CountryNow } from "@/lib/country-now";
 import { checksQuery, countryIn, listOf, sourceName, type CountryCheck } from "@/lib/health";
 import { nodesQuery } from "@/lib/queries";
 import { darkEverywhere, history6Query, historyQuery, ipv6Helps, tallyOf, type DarkEverywhere, type Lane } from "@/lib/reachability";
+import { useEdition } from "@/lib/edition";
 import { useIsOwner } from "@/lib/updates";
 import { Calm, Dot, Gl, LoadCards, LoadFailed, P, TabLabel } from "@/screens/health/page-parts";
+import { ReachPorts } from "../nodecheck/reach-ports";
 import { EventsCard, EventsTab, useEvents } from "./events";
 import { NodesTable, stateKinds, stateOf, stateWord, type NodeRow, type State } from "./nodes";
 import { useReachNav } from "./reach-nav";
@@ -35,7 +37,10 @@ export function ReachabilityScreen({ scene }: { scene?: { filter?: State; open?:
   const owner = useIsOwner();
   const hash = typeof window === "undefined" ? "" : window.location.hash;
   const hashTab = tabOfHash(hash);
-  const tab: ReachTab = !search.tab && !search.source && hashTab ? hashTab : tabOf(search);
+  // the Sites tab is the node checks': the VPS edition's
+  const portsOn = !useEdition().off("node_checks");
+  const wanted: ReachTab = !search.tab && !search.source && hashTab ? hashTab : tabOf(search);
+  const tab: ReachTab = wanted === "ports" && !portsOn ? "nodes" : wanted;
   // an old anchor leads to its tab and is taken off the address
   // (once per anchor: the address is rewritten, and a page that cannot rewrite it must not ask again and again)
   const source = search.source;
@@ -69,7 +74,7 @@ export function ReachabilityScreen({ scene }: { scene?: { filter?: State; open?:
   const lanes6 = new Map((v6On ? (h6.data?.nodes ?? []) : []).flatMap((n) => n.lanes.filter((l) => l.source === "globalping").map((l) => [n.nodeId, l] as const)));
   const sources = h?.sources ?? [];
 
-  const goTab = (next: string) => go(next === "nodes" ? {} : { tab: next as "events" | "sources" });
+  const goTab = (next: string) => go(next === "nodes" ? {} : { tab: next as "ports" | "events" | "sources" });
   const openSource = (id: SourceId) => go({ source: id });
 
   const loading = !h && !history.isError;
@@ -122,6 +127,7 @@ export function ReachabilityScreen({ scene }: { scene?: { filter?: State; open?:
         </div>
       ),
     },
+    ...(portsOn ? [{ value: "ports", label: <TabLabel text={t("ck.rp.tab")} />, content: tab !== "ports" ? null : <div className="rc-tab"><ReachPorts nodes={nodes} /></div> }] : []),
     {
       value: "events",
       label: <TabLabel text={t("rc.nav.events")} n={ready ? events.length : 0} tone="warn" />,
