@@ -261,6 +261,7 @@ You know it works when a device appears in the user's **Devices** list, the pers
   - [Read tools](reference/mcp/read.md): the tools that change nothing, what each returns and which profile sees it.
   - [Change tools](reference/mcp/write.md): the plan and apply pairs, the arguments of each tool and where the owner is needed.
   - [Plan and apply](reference/mcp/plan.md): how plan, then apply works and which changes wait for the owner.
+  - [Node check tools](reference/mcp/checks.md): the tools that read the node checks and the integrations status.
 
 **How it works**
 

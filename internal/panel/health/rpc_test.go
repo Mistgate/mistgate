@@ -114,6 +114,13 @@ func TestNewAlertKindsUseTheirProtoNames(t *testing.T) {
 		{kPortLossy, adminv1.AlertKind_ALERT_KIND_PORT_LOSSY},
 		{kPathLossy, adminv1.AlertKind_ALERT_KIND_PATH_LOSSY},
 		{kRelayDown, adminv1.AlertKind_ALERT_KIND_RELAY_DOWN},
+		{kIPCountryMismatch, adminv1.AlertKind_ALERT_KIND_IP_COUNTRY_MISMATCH},
+		{kIPServiceFlagLost, adminv1.AlertKind_ALERT_KIND_IP_SERVICE_FLAG_LOST},
+		{kBackupFailed, adminv1.AlertKind_ALERT_KIND_BACKUP_FAILED},
+		{kAdminBotDown, adminv1.AlertKind_ALERT_KIND_ADMIN_BOT_DOWN},
+		{kPeopleBotDown, adminv1.AlertKind_ALERT_KIND_PEOPLE_BOT_DOWN},
+		{kSubHostDown, adminv1.AlertKind_ALERT_KIND_SUB_HOST_DOWN},
+		{kReachSourceDown, adminv1.AlertKind_ALERT_KIND_REACH_SOURCE_DOWN},
 	} {
 		if got := kindProto[tc.stored]; got != tc.proto {
 			t.Errorf("kindProto[%q] = %s, want %s", tc.stored, got, tc.proto)

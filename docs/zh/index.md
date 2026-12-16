@@ -261,6 +261,7 @@ SSH 服务器地址 {203.0.113.10} | SSH 端口 {22}
   - [读取工具](reference/mcp/read.md)：不做任何修改的工具：各自返回什么，哪个权限级别能看到。
   - [变更工具](reference/mcp/write.md)：成对的 plan 和 apply：每个工具的参数，以及何处需要所有者。
   - [制定计划并执行](reference/mcp/plan.md)：“计划 → 执行”流程如何运作，哪些变更需要等待所有者。
+  - [节点检测工具](reference/mcp/checks.md)：读取节点检测和集成状态的工具。
 
 **工作原理**
 

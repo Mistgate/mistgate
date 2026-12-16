@@ -26,24 +26,31 @@ import (
 
 // Alert kinds as stored (the lower-case name of adminv1.AlertKind).
 const (
-	kNodeDown       = "node_down"
-	kHostBlip       = "host_blip"
-	kNoTraffic      = "no_traffic"
-	kCheckFailed    = "check_failed"
-	kDoctorWarn     = "doctor_warn"
-	kDoctorFail     = "doctor_fail"
-	kStateDrift     = "state_drift"
-	kCertExpiry     = "cert_expiry"
-	kAccessEnded    = "access_ended"
-	kUserConnection = "user_connection"
-	kUsersImpacted  = "users_impacted"
-	kTorrent        = "torrent"
-	kPortLossy      = "port_lossy"
-	kPathLossy      = "path_lossy"
-	kDeviceLimit    = "device_limit"
-	kRelayDown      = "relay_down"
-	kAgentCrashLoop = "agent_crash_loop"
-	kSilentPort     = "silent_port"
+	kNodeDown          = "node_down"
+	kHostBlip          = "host_blip"
+	kNoTraffic         = "no_traffic"
+	kCheckFailed       = "check_failed"
+	kDoctorWarn        = "doctor_warn"
+	kDoctorFail        = "doctor_fail"
+	kStateDrift        = "state_drift"
+	kCertExpiry        = "cert_expiry"
+	kAccessEnded       = "access_ended"
+	kUserConnection    = "user_connection"
+	kUsersImpacted     = "users_impacted"
+	kTorrent           = "torrent"
+	kPortLossy         = "port_lossy"
+	kPathLossy         = "path_lossy"
+	kDeviceLimit       = "device_limit"
+	kRelayDown         = "relay_down"
+	kAgentCrashLoop    = "agent_crash_loop"
+	kSilentPort        = "silent_port"
+	kIPCountryMismatch = "ip_country_mismatch"
+	kIPServiceFlagLost = "ip_service_flag_lost"
+	kBackupFailed      = "backup_failed"
+	kAdminBotDown      = "admin_bot_down"
+	kPeopleBotDown     = "people_bot_down"
+	kSubHostDown       = "sub_host_down"
+	kReachSourceDown   = "reach_source_down"
 )
 
 var kindProto = map[string]adminv1.AlertKind{
@@ -52,22 +59,29 @@ var kindProto = map[string]adminv1.AlertKind{
 	kDoctorWarn: adminv1.AlertKind_ALERT_KIND_DOCTOR_WARN, kDoctorFail: adminv1.AlertKind_ALERT_KIND_DOCTOR_FAIL,
 	kStateDrift: adminv1.AlertKind_ALERT_KIND_STATE_DRIFT, kCertExpiry: adminv1.AlertKind_ALERT_KIND_CERT_EXPIRY,
 	"quota": adminv1.AlertKind_ALERT_KIND_QUOTA, "subscription_shared_suspect": adminv1.AlertKind_ALERT_KIND_SUBSCRIPTION_SHARED_SUSPECT,
-	kUpdateFailed:     adminv1.AlertKind_ALERT_KIND_UPDATE_FAILED,
-	kOsUpdateFailed:   adminv1.AlertKind_ALERT_KIND_OS_UPDATE_FAILED,
-	kWarpReach:        adminv1.AlertKind_ALERT_KIND_WARP_REACH,
-	kAccessEnded:      adminv1.AlertKind_ALERT_KIND_ACCESS_ENDED,
-	kUserConnection:   adminv1.AlertKind_ALERT_KIND_USER_CONNECTION,
-	kUsersImpacted:    adminv1.AlertKind_ALERT_KIND_USERS_IMPACTED,
-	kTorrent:          adminv1.AlertKind_ALERT_KIND_TORRENT,
-	kPortLossy:        adminv1.AlertKind_ALERT_KIND_PORT_LOSSY,
-	kPathLossy:        adminv1.AlertKind_ALERT_KIND_PATH_LOSSY,
-	kDeviceLimit:      adminv1.AlertKind_ALERT_KIND_DEVICE_LIMIT,
-	kCountryBlocked:   adminv1.AlertKind_ALERT_KIND_COUNTRY_BLOCKED,
-	kRelayDown:        adminv1.AlertKind_ALERT_KIND_RELAY_DOWN,
-	kAgentCrashLoop:   adminv1.AlertKind_ALERT_KIND_AGENT_CRASH_LOOP,
-	kScheduledCheck:   adminv1.AlertKind_ALERT_KIND_SCHEDULED_CHECK,
-	kScheduledFailing: adminv1.AlertKind_ALERT_KIND_SCHEDULED_TASK_FAILING,
-	kSilentPort:       adminv1.AlertKind_ALERT_KIND_SILENT_PORT,
+	kUpdateFailed:      adminv1.AlertKind_ALERT_KIND_UPDATE_FAILED,
+	kOsUpdateFailed:    adminv1.AlertKind_ALERT_KIND_OS_UPDATE_FAILED,
+	kWarpReach:         adminv1.AlertKind_ALERT_KIND_WARP_REACH,
+	kAccessEnded:       adminv1.AlertKind_ALERT_KIND_ACCESS_ENDED,
+	kUserConnection:    adminv1.AlertKind_ALERT_KIND_USER_CONNECTION,
+	kUsersImpacted:     adminv1.AlertKind_ALERT_KIND_USERS_IMPACTED,
+	kTorrent:           adminv1.AlertKind_ALERT_KIND_TORRENT,
+	kPortLossy:         adminv1.AlertKind_ALERT_KIND_PORT_LOSSY,
+	kPathLossy:         adminv1.AlertKind_ALERT_KIND_PATH_LOSSY,
+	kDeviceLimit:       adminv1.AlertKind_ALERT_KIND_DEVICE_LIMIT,
+	kCountryBlocked:    adminv1.AlertKind_ALERT_KIND_COUNTRY_BLOCKED,
+	kRelayDown:         adminv1.AlertKind_ALERT_KIND_RELAY_DOWN,
+	kAgentCrashLoop:    adminv1.AlertKind_ALERT_KIND_AGENT_CRASH_LOOP,
+	kScheduledCheck:    adminv1.AlertKind_ALERT_KIND_SCHEDULED_CHECK,
+	kScheduledFailing:  adminv1.AlertKind_ALERT_KIND_SCHEDULED_TASK_FAILING,
+	kSilentPort:        adminv1.AlertKind_ALERT_KIND_SILENT_PORT,
+	kIPCountryMismatch: adminv1.AlertKind_ALERT_KIND_IP_COUNTRY_MISMATCH,
+	kIPServiceFlagLost: adminv1.AlertKind_ALERT_KIND_IP_SERVICE_FLAG_LOST,
+	kBackupFailed:      adminv1.AlertKind_ALERT_KIND_BACKUP_FAILED,
+	kAdminBotDown:      adminv1.AlertKind_ALERT_KIND_ADMIN_BOT_DOWN,
+	kPeopleBotDown:     adminv1.AlertKind_ALERT_KIND_PEOPLE_BOT_DOWN,
+	kSubHostDown:       adminv1.AlertKind_ALERT_KIND_SUB_HOST_DOWN,
+	kReachSourceDown:   adminv1.AlertKind_ALERT_KIND_REACH_SOURCE_DOWN,
 }
 
 const (

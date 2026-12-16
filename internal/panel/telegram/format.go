@@ -276,6 +276,9 @@ func alertTitle(l L, a store.HealthAlert) string {
 		// "looks": the verdict comes from probes outside our control, some of them not in the country itself
 		return l.pick("Node looks unreachable from "+c, ru, "节点从"+c+"似乎无法连接") + v6
 	}
+	if title, ok := nodeCheckTitle(l, a.Kind); ok {
+		return title
+	}
 	return data(strings.ReplaceAll(a.Kind, "_", " "), 40)
 }
 
@@ -437,6 +440,9 @@ func alertReason(l L, a store.HealthAlert) string {
 			"Людей на "+protocol+": сейчас "+data(p["now"], 8)+", обычно около "+data(p["usual"], 8)+
 				" в этот час, а нода на связи. Похоже на блокировку на стороне пользователей.",
 			protocol+" 的在线用户：现在 "+data(p["now"], 8)+" 人，此时段通常约 "+data(p["usual"], 8)+" 人，而节点在线。这看起来是用户侧网络封锁。")
+	}
+	if reason, ok := nodeCheckReason(l, a); ok {
+		return reason
 	}
 	return ""
 }

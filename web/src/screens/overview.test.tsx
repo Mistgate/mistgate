@@ -10,8 +10,8 @@ import { OverviewFailure, OverviewLoading, OverviewScreen } from "./overview";
 // The Overview on the data of the dev-kit scenes (the board's demo data): what each state shows, in Russian, as the owner reads it.
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, to, params, className, title }: { children?: ReactNode; to: string; params?: Record<string, string>; className?: string; title?: string }) => (
-    <a href={to.replace(/\$(\w+)/g, (_, k: string) => params?.[k] ?? "")} className={className} title={title}>
+  Link: ({ children, to, params, search, className, title }: { children?: ReactNode; to: string; params?: Record<string, string>; search?: Record<string, string>; className?: string; title?: string }) => (
+    <a href={to.replace(/\$(\w+)/g, (_, k: string) => params?.[k] ?? "") + (search ? `?${new URLSearchParams(search)}` : "")} className={className} title={title}>
       {children}
     </a>
   ),
@@ -96,7 +96,7 @@ describe("the Overview with things that need the owner", () => {
     expect(rows[0]!.textContent).toContain("Размер журнала systemd");
     expect(buttons()).toContain("Сжать журнал");
     expect(rows.at(-1)!.textContent).toContain("Агент ждёт твоего одобрения");
-    expect(rows.at(-1)!.querySelector("a")!.getAttribute("href")).toBe("/integrations");
+    expect(rows.at(-1)!.querySelector("a")!.getAttribute("href")).toBe("/ai?tab=approvals");
   });
 
   it("makes a fault red and counts the node out of those on the line", async () => {

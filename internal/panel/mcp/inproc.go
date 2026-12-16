@@ -14,6 +14,7 @@ import (
 
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/decoysite/v1/decoysitev1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1/nodecheckv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/ops/v1/opsv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/probe/v1/probev1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/proposal/v1/proposalv1connect"
@@ -72,6 +73,7 @@ type clients struct {
 	Reachability adminv1connect.CountryReachabilityServiceClient
 	Backup       adminv1connect.BackupServiceClient
 	Probe        probev1connect.ProbeServiceClient
+	NodeCheck    nodecheckv1connect.NodeCheckServiceClient
 	Ops          opsv1connect.OpsServiceClient
 	Tasks        tasksv1connect.TasksServiceClient
 	DecoySite    decoysitev1connect.DecoySiteServiceClient
@@ -103,6 +105,7 @@ func newClients(h http.Handler, header http.Header, remote string) *clients {
 		Reachability: adminv1connect.NewCountryReachabilityServiceClient(hc, base),
 		Backup:       adminv1connect.NewBackupServiceClient(hc, base),
 		Probe:        probev1connect.NewProbeServiceClient(hc, base),
+		NodeCheck:    nodecheckv1connect.NewNodeCheckServiceClient(hc, base),
 		Ops:          opsv1connect.NewOpsServiceClient(hc, base),
 		Tasks:        tasksv1connect.NewTasksServiceClient(hc, base),
 		DecoySite:    decoysitev1connect.NewDecoySiteServiceClient(hc, base),

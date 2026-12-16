@@ -409,6 +409,7 @@ func requestKind(frame *agentv1.ConnectResponse) PendingRequestKind {
 		frame.GetHttpMark() != nil,
 		frame.GetTcpProbe() != nil,
 		frame.GetCountryProbe() != nil,
+		frame.GetNodeCheck() != nil,
 		frame.GetPathTrace() != nil,
 		frame.GetSpeedTest() != nil,
 		frame.GetDebugCapture() != nil,

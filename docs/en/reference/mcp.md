@@ -24,6 +24,7 @@ The HTTP endpoint below is available in the VPS edition. The Edge edition does n
 - [Read tools](mcp/read.md): the tools that change nothing: what each returns and which profile sees it
 - [Change tools](mcp/write.md): the plan and apply pairs: the arguments of each tool and where the owner is needed
 - [Plan and apply](mcp/plan.md): how the plan, then apply scheme works and which changes wait for the owner
+- [Node check tools](mcp/checks.md): the tools that read the node checks and the integrations status
 
 *Endpoint*
 

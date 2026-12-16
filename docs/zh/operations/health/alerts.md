@@ -39,6 +39,13 @@ description: 告警是当前状态的函数：出现新条件时打开，条件�
 | 节点更新已停止 | `update_failed` | 警告 | 节点拒绝更新、更新后未通过检查，或面板重启后无法确认更新步骤结果，导致滚动更新暂停。继续、取消或替换滚动更新后告警会关闭。参见[更新](../updates.md)。 |
 | 节点的系统更新已停止 | `os_update_failed` | 警告，节点没有回来时为严重 | 从面板启动的系统更新（[更新单个服务器的系统](../updates/os.md#更新单个服务器的系统)）停止了：节点拒绝了任务、任务失败、节点不肯重启、重启后 15 分钟内没有回来，或重启后未通过检查。告警带有原因和节点的代码。软件包无法回滚，所以更新会等你处理；在节点所在行点击**关闭**后告警即关闭。 |
 | 有网站屏蔽了节点的 WARP 出口 | `warp_reach` | 警告 | [WARP 检查清单](../../guide/warp.md#拒绝-warp-的网站)中的某个网站在两次运行中通过该节点的 WARP 显示拦截页面，且其间没有 `ok`。每个节点和网站一条，附带最近一次运行的 Cloudflare colo（`colo`）、HTTP 状态码和被拦截的运行次数（`streak`）。重启 WARP 可能换到另一个出口。某次运行对该网站给出 `ok`（超时或错误不算）、网站被移出清单、检查被关闭，或结果 3 小时未更新时关闭。 |
+| 节点 IP 地址显示在其他国家 | `ip_country_mismatch` | 警告 | [IP 地区检测](../../reference/mcp/checks.md#ip-地区)中各地理位置数据库的共识（IPv4 与 IPv6 分别判断：subject 为 `v4` 或 `v6`）是与节点所设国家不同的国家。参数：`family`、`seen`、`declared`、`votes`、`answered`。数据库与节点再次一致时关闭。VPS 版。 |
+| 有服务无法再通过节点 IP 地址使用 | `ip_service_flag_lost` | 警告 | IP 地区检测中的某个服务标志（例如 YouTube Premium 或 ChatGPT）上次运行时是好的，现在不是了。subject 为 `<标志>/<协议族>`，参数为 `flag` 和 `family`。该标志恢复后关闭。VPS 版。 |
+| 备份失败 | `backup_failed` | 警告 | 最近一次备份以错误结束（参数 `error_code`）。下一次备份成功后关闭。 |
+| 管理员 Telegram 机器人无法工作 | `admin_bot_down` | 警告 | 面板的管理员机器人无法工作。参数 `reason`：`revoked`（Telegram 拒绝了令牌）、`unreachable`（面板无法连接 Telegram API）或 `conflict`（另一个程序在读取同一机器人的更新）。机器人恢复后关闭。 |
+| 面向用户的 Telegram 机器人无法工作 | `people_bot_down` | 警告 | 同上，针对服务用户的机器人（subject 为 `people_bot`）。 |
+| 订阅主机无法工作 | `sub_host_down` | 警告 | [订阅主机](../../guide/subscription-host.md)无法提供服务。参数 `reason`：`bridge_down`（通往节点的桥已中断）、`caa_lost`（将子域名证书限定为此面板的 CAA 记录已丢失）或 `cert`（子域名证书缺失或无效）。主机恢复后关闭。 |
+| 节点检测的数据源已失效 | `reach_source_down` | 信息 | 节点检测的某个数据源（IP 数据库、服务或探测网络）持续失败。每个数据源一条；参数 `source` 和 `reason`（`parser_broken`、`no_answer`、`limited`、`needs_key`）。数据源恢复响应后关闭。 |
 | 用户在访问到期后仍在尝试连接 | `access_ended` | 警告 | 订阅已过期或流量配额已用完的用户在过去 6 小时内获取了订阅。 |
 | 用户可能有连接问题 | `user_connection` | 提示 | AmneziaWG 设备从未连接或密钥已过期；或活跃用户最近没有流量，却仍在反复获取订阅。 |
 | 有应用因设备数上限被拒绝 | `device_limit` | 警告 | 过去 24 小时内，有人确实因设备数上限被拒绝：在**限制**或**严格**模式下是新的应用，或者是无法创建的密钥。每个用户一条告警。24 小时内没有新的拒绝后，告警会关闭。在**仅计数**模式下不会拒绝任何人：事件「已达到设备上限」只是历史记录，不会产生告警。Telegram 只在告警打开时通知一次，关闭时不发消息。参见[订阅](../../guide/subscriptions/apps.md#订阅类应用的设备上限)。 |

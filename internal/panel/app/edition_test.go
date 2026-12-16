@@ -40,7 +40,7 @@ func TestEdgeDeferredJobsMatchUnavailableFeatures(t *testing.T) {
 		}
 	}
 	listed := edition.Unavailable(true)
-	noJob := []string{edition.DecoyOwn, edition.OwnProbes, edition.SNIScan, edition.TrustTunnel}
+	noJob := []string{edition.DecoyOwn, edition.OwnProbes, edition.SNIScan, edition.TrustTunnel, edition.NodeChecks}
 	for _, id := range listed {
 		if !covered[id] && !slices.Contains(noJob, id) {
 			t.Errorf("unavailable id %q has no deferred job behind it", id)

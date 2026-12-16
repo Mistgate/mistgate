@@ -133,6 +133,7 @@ export function alertWhy(t: T, fmt: Fmt, a: Alert): string {
   if (a.kind === AlertKind.OS_UPDATE_FAILED) params.reason = osAlertReason(t, a.params);
   // a run whose trace failed has no colo ("exit ."): say so in a word
   if (a.kind === AlertKind.WARP_REACH && !params.colo) params.colo = t("warp.reach.coloNone");
+  Object.assign(params, nodeCheckAlertParams(t, fmt.locale, a));
   if (a.kind === AlertKind.NODE_DOWN && a.params.minutes) params.duration = fmt.duration(Number(a.params.minutes) * 60);
   if (a.kind === AlertKind.ACCESS_ENDED && Number(a.params.since) > 0) params.date = fmt.stamp(Number(a.params.since));
   if (a.kind === AlertKind.USERS_IMPACTED) params.protocol = protocolName(a.subject);
@@ -188,6 +189,42 @@ export function alertWhy(t: T, fmt: Fmt, a: Alert): string {
   }
   // a refused reboot with nothing installed, and a node lost during the check, have their own sentences
   return lookup(t, a.kind === AlertKind.OS_UPDATE_FAILED ? osAlertWhyKey(a.whyKey, a.params) : a.whyKey, params) ?? "";
+}
+
+/** The flags of the IP region check that are a name and need no translation (the others are health.alert.ip_service_flag_lost.flag.*). */
+const flagBrands: Record<string, string> = { youtube_premium: "YouTube Premium", youtube_music: "YouTube Music", netflix: "Netflix", chatgpt: "ChatGPT" };
+
+/** A country by its code in the language of the page; a code the platform does not know stays a code. */
+function regionName(locale: string, code: string): string {
+  try {
+    return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * The params of the alerts of the node checks and the integrations status, worded: "IPv4", the countries by name, the flag and the
+ * reason by their sentences. A code the SPA has no wording for stays a code.
+ */
+function nodeCheckAlertParams(t: T, locale: string, a: Alert): Record<string, string> {
+  const p = a.params;
+  const word = (key: string, code: string | undefined) => (code ? (lookup(t, key) ?? code) : "");
+  switch (a.kind) {
+    case AlertKind.IP_COUNTRY_MISMATCH:
+      return { family: `IPv${p.family === "6" ? 6 : 4}`, seen: regionName(locale, p.seen ?? ""), declared: regionName(locale, p.declared ?? "") };
+    case AlertKind.IP_SERVICE_FLAG_LOST:
+      return { family: `IPv${p.family === "6" ? 6 : 4}`, flag: flagBrands[p.flag ?? ""] ?? word(`health.alert.ip_service_flag_lost.flag.${p.flag}`, p.flag) };
+    case AlertKind.ADMIN_BOT_DOWN:
+    case AlertKind.PEOPLE_BOT_DOWN:
+      return { reason: word(`health.alert.bot.reason.${p.reason}`, p.reason) };
+    case AlertKind.SUB_HOST_DOWN:
+      return { reason: word(`health.alert.sub_host_down.reason.${p.reason}`, p.reason) };
+    case AlertKind.REACH_SOURCE_DOWN:
+      return { reason: word(`health.alert.reach_source_down.reason.${p.reason}`, p.reason) };
+    default:
+      return {};
+  }
 }
 
 /** The closing sentences of a SILENT_PORT alert, each with a space before it; "" when none applies. */
