@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState, type Ref } from "react";
-import { LangToggle, ThemeToggle } from "@/components/prefs";
+import { LangToggle, NewYearToggle, ThemeToggle } from "@/components/prefs";
 import { Kbd } from "@/components/ui/bits";
 import { Flag } from "@/components/ui/flag";
 import { Icon } from "@/components/ui/icons";
@@ -13,7 +13,7 @@ import { nodeKind, statusWord } from "@/lib/node-status";
 import { GitHubButton, paletteKeys } from "./shell-parts";
 import { MobileMenu } from "./shell-nav";
 
-// The top bar: 64px (56 on a phone), the search, the state of the nodes, GitHub, the language and the theme. Sizes, spacing and
+// The top bar: 64px (56 on a phone), the search, the state of the nodes, GitHub, the language, the theme and, in the New Year season, the snowflake. Sizes, spacing and
 // motion are the redesign board's (pn.css, .bar .find .btn.hb .pop .pr2 .pf2 .ic.bg).
 
 const pillText: Record<StatusKind, string> = { ok: "text-ok-text", warn: "text-warn-text", bad: "text-danger-text", off: "text-fg", blip: "text-fg", busy: "text-fg" };
@@ -134,6 +134,7 @@ export function TopBar({
         <GitHubButton className="max-md:hidden" />
         <LangToggle className="max-md:hidden" defaultOpen={demo?.lang} />
         <ThemeToggle className="max-md:hidden" />
+        <NewYearToggle className="max-md:hidden" />
       </div>
       <MobileMenu open={menuOpen} onNavigate={onCloseMenu} menuRef={menuRef} />
     </header>
