@@ -2115,6 +2115,7 @@ func (w *world) api(a *fakeAuth) http.Handler {
 		func() (string, http.Handler) { return subhostv1connect.NewSubscriptionHostServiceHandler(&w.subhost) },
 		func() (string, http.Handler) { return proposalv1connect.NewProposalServiceHandler(w.props) },
 		func() (string, http.Handler) { return usernotifyv1connect.NewUserNotifyServiceHandler(&w.notify) },
+		w.nodeCheckHandler, // tools_tspu_test.go
 	} {
 		p, hh := h()
 		mux.Handle(p, hh)

@@ -13,6 +13,7 @@ dns_preset_get
 dns_presets_list
 dnstunnel_records
 events_search
+fleet_checks_summary
 fleet_connections
 fleet_digest
 fleet_status
@@ -25,9 +26,11 @@ node_connections
 node_doctor
 node_get
 node_journal
+node_latency_map
 node_metrics
 node_ports
 node_runtime
+node_tspu_matrix
 nodes_get
 os_updates_status
 outdated_devices
@@ -82,6 +85,7 @@ dns_settings_set_apply
 dns_settings_set_plan
 dnstunnel_records
 events_search
+fleet_checks_summary
 fleet_connections
 fleet_digest
 fleet_status
@@ -103,12 +107,14 @@ node_dns_check
 node_doctor
 node_get
 node_journal
+node_latency_map
 node_metrics
 node_ports
 node_runtime
 node_sharing_set_apply
 node_sharing_set_plan
 node_trace
+node_tspu_matrix
 nodes_get
 os_updates_status
 outdated_devices
@@ -221,6 +227,7 @@ dns_settings_set_apply
 dns_settings_set_plan
 dnstunnel_records
 events_search
+fleet_checks_summary
 fleet_connections
 fleet_digest
 fleet_status
@@ -256,6 +263,7 @@ node_ipv6_apply
 node_ipv6_check
 node_ipv6_plan
 node_journal
+node_latency_map
 node_metrics
 node_neighbor_sites
 node_ports
@@ -275,6 +283,7 @@ node_server_password_rotate_plan
 node_sharing_set_apply
 node_sharing_set_plan
 node_trace
+node_tspu_matrix
 node_update_apply
 node_update_plan
 node_update_schedule_apply
