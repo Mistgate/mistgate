@@ -243,9 +243,52 @@ func (s *Service) GetSSHFingerprint(ctx context.Context, req *connect.Request[ad
 		}
 		return nil, connect.NewError(connect.CodeUnavailable, errors.New("ssh_fingerprint_unavailable"))
 	}
-	return connect.NewResponse(&adminv1.GetSSHFingerprintResponse{
-		Host: target.Host(), Port: uint32(target.Port()), Fingerprint: fingerprint, Algorithm: algorithm,
-	}), nil
+	known, found, err := s.knownServerNode(ctx, target.Host(), target.Port(), fingerprint)
+	if err != nil {
+		s.cfg.Log.Error("look up the node of a server", "code", "known_server_lookup_failed", "err", err)
+		return nil, internalConnectError()
+	}
+	out := &adminv1.GetSSHFingerprintResponse{Host: target.Host(), Port: uint32(target.Port()), Fingerprint: fingerprint, Algorithm: algorithm}
+	if found {
+		out.KnownNodeId, out.KnownNodeName = known.NodeID, known.NodeName
+	}
+	return connect.NewResponse(out), nil
+}
+
+// errServerHasNode is the public code of a server that already runs a live node of this panel; its detail is the node's name
+// ("server_has_node: name=ro", the form the web and the MCP layer read).
+const errServerHasNode = "server_has_node"
+
+// knownServerNode finds a node that is not retired and whose saved SSH access names this server: the same host and port, or
+// the same pinned host key (one server answers to several DNS names, and keeps its key under all of them). A retired
+// node's server may be installed again, so its access never matches.
+func (s *Service) knownServerNode(ctx context.Context, host string, port uint16, fingerprint string) (store.NodeServerAccess, bool, error) {
+	items, err := s.st.NodeServerAccesses(ctx)
+	if err != nil {
+		return store.NodeServerAccess{}, false, err
+	}
+	var byKey *store.NodeServerAccess
+	for i, item := range items {
+		if item.NodeRetired {
+			continue
+		}
+		if strings.EqualFold(item.SSHHost, host) && item.SSHPort == port {
+			return item, true, nil
+		}
+		if byKey == nil && fingerprint != "" && item.HostFingerprint == fingerprint {
+			byKey = &items[i]
+		}
+	}
+	if byKey != nil {
+		return *byKey, true, nil
+	}
+	return store.NodeServerAccess{}, false, nil
+}
+
+// serverHasNodeError refuses an install onto a server the panel already runs a node on. It names the node and says nothing
+// about deleting anything.
+func serverHasNodeError(name string) error {
+	return connect.NewError(connect.CodeFailedPrecondition, errors.New(errServerHasNode+": "+url.Values{"name": {name}}.Encode()))
 }
 
 // CheckSSH authenticates only after the submitted fingerprint exactly matches the host key.
@@ -366,9 +409,15 @@ func (s *Service) StartNodeProvision(ctx context.Context, req *connect.Request[a
 	defer clear(privateKey)
 	name := strings.ToLower(req.Msg.Name)
 	country := strings.ToUpper(req.Msg.CountryCode)
-	if !provisionNodeName.MatchString(name) || !validNodeAddress(req.Msg.Address) || !validCountryCode(country) ||
-		!validPlainText(req.Msg.Location, 100) || !validPlainText(req.Msg.Provider, 100) {
-		return nil, invalidArgument("invalid node metadata")
+	if code := NodeFieldProblem(name, req.Msg.Address, country, req.Msg.Location, req.Msg.Provider); code != "" {
+		return nil, invalidArgument(code)
+	}
+	// Before the owner's approved login is taken from the plan: a refusal here leaves it for another server.
+	if known, found, err := s.knownServerNode(ctx, target.Host(), target.Port(), req.Msg.Fingerprint); err != nil {
+		s.cfg.Log.Error("look up the node of a server", "code", "known_server_lookup_failed", "err", err)
+		return nil, internalConnectError()
+	} else if found {
+		return nil, serverHasNodeError(known.NodeName)
 	}
 	sharing, err := nodeshare.Choice(req.Msg.Sharing)
 	if err != nil {
@@ -941,6 +990,35 @@ func toProvisionJob(job store.NodeProvisionJob) *adminv1.NodeProvisionJob {
 
 func validPassword(password string) bool {
 	return password != "" && len(password) <= sshPasswordMaxBytes && utf8.ValidString(password) && !strings.ContainsAny(password, "\x00\r\n")
+}
+
+// The refusals of one node field, each its own code so the wizard can show it next to that field.
+const (
+	errNodeName     = "invalid_node_name"
+	errNodeAddress  = "invalid_node_address"
+	errNodeCountry  = "invalid_country_code"
+	errNodeLocation = "invalid_node_location"
+	errNodeProvider = "invalid_node_provider"
+)
+
+// NodeFieldProblem checks the metadata of a new node by the rules StartNodeProvision applies (the name already lower case,
+// the country upper case) and returns the code of the first field that breaks one, or "" when all hold: the name is 2-24 of
+// a-z, 0-9 and "-"; the address is a public-style host name (at least two labels) or an IP address, without scheme, port or
+// path; the country is empty or two letters; the location and the provider are plain text of at most 100 characters.
+func NodeFieldProblem(name, address, countryCode, location, provider string) string {
+	switch {
+	case !provisionNodeName.MatchString(name):
+		return errNodeName
+	case !validNodeAddress(address):
+		return errNodeAddress
+	case !validCountryCode(countryCode):
+		return errNodeCountry
+	case !validPlainText(location, 100):
+		return errNodeLocation
+	case !validPlainText(provider, 100):
+		return errNodeProvider
+	}
+	return ""
 }
 
 func validCountryCode(value string) bool {

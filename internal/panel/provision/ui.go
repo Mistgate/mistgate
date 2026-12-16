@@ -638,6 +638,8 @@ func errorLabel(code string) string {
 		return "Не удалось завершить предварительную проверку сервера."
 	case "node_identity_mismatch", "node_identity_unreadable":
 		return "На сервере обнаружена другая или повреждённая регистрация Mistgate."
+	case "node_identity_known":
+		return "На сервере уже работает нода этой панели. Ничего на нём не удаляйте: для новой ноды нужен другой сервер."
 	case "node_state_unavailable", "credentials_unavailable", "job_state_unavailable":
 		return "Панели не удалось безопасно продолжить это задание. Проверьте журналы панели."
 	case "node_retired":
@@ -677,6 +679,9 @@ func userError(err error, fallback string) string {
 		var connectErr *connect.Error
 		if errors.As(err, &connectErr) && connectErr.Message() == "ssh_target_refused" {
 			return refusedTargetMessage
+		}
+		if errors.As(err, &connectErr) && strings.HasPrefix(connectErr.Message(), errServerHasNode) {
+			return "На этом сервере уже работает нода этой панели. Для новой ноды нужен другой сервер."
 		}
 		return "Сервер не подходит для установки или настройка панели не завершена. Проверьте требования к системе."
 	case connect.CodeInvalidArgument:

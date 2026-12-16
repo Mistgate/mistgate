@@ -168,7 +168,12 @@ type GetSSHFingerprintResponse struct {
 	Fingerprint string                 `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 	// The key type the fingerprint belongs to ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"): a provider's console
 	// lists one fingerprint per type, so the owner needs it to compare the right one.
-	Algorithm     string `protobuf:"bytes,4,opt,name=algorithm,proto3" json:"algorithm,omitempty"`
+	Algorithm string `protobuf:"bytes,4,opt,name=algorithm,proto3" json:"algorithm,omitempty"`
+	// A node of this panel that is not retired and already runs on this server: its saved SSH access has this host and
+	// port, or this host key (a server may answer to several names). Both empty when the panel knows no such node. The
+	// wizard and node_install_plan stop on it; StartNodeProvision refuses it too.
+	KnownNodeId   string `protobuf:"bytes,5,opt,name=known_node_id,json=knownNodeId,proto3" json:"known_node_id,omitempty"`
+	KnownNodeName string `protobuf:"bytes,6,opt,name=known_node_name,json=knownNodeName,proto3" json:"known_node_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -227,6 +232,20 @@ func (x *GetSSHFingerprintResponse) GetFingerprint() string {
 func (x *GetSSHFingerprintResponse) GetAlgorithm() string {
 	if x != nil {
 		return x.Algorithm
+	}
+	return ""
+}
+
+func (x *GetSSHFingerprintResponse) GetKnownNodeId() string {
+	if x != nil {
+		return x.KnownNodeId
+	}
+	return ""
+}
+
+func (x *GetSSHFingerprintResponse) GetKnownNodeName() string {
+	if x != nil {
+		return x.KnownNodeName
 	}
 	return ""
 }
@@ -2496,12 +2515,14 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	"\vfingerprint\x18\x02 \x01(\tR\vfingerprint\"B\n" +
 	"\x18GetSSHFingerprintRequest\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
-	"\x04port\x18\x02 \x01(\rR\x04port\"\x83\x01\n" +
+	"\x04port\x18\x02 \x01(\rR\x04port\"\xcf\x01\n" +
 	"\x19GetSSHFingerprintResponse\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12 \n" +
 	"\vfingerprint\x18\x03 \x01(\tR\vfingerprint\x12\x1c\n" +
-	"\talgorithm\x18\x04 \x01(\tR\talgorithm\"\xc8\x02\n" +
+	"\talgorithm\x18\x04 \x01(\tR\talgorithm\x12\"\n" +
+	"\rknown_node_id\x18\x05 \x01(\tR\vknownNodeId\x12&\n" +
+	"\x0fknown_node_name\x18\x06 \x01(\tR\rknownNodeName\"\xc8\x02\n" +
 	"\x0fCheckSSHRequest\x12\x12\n" +
 	"\x04host\x18\x01 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x02 \x01(\rR\x04port\x12 \n" +

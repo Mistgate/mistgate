@@ -45,6 +45,11 @@ message GetSSHFingerprintResponse {
   // The key type the fingerprint belongs to ("ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa"): a provider's console
   // lists one fingerprint per type, so the owner needs it to compare the right one.
   string algorithm = 4;
+  // A node of this panel that is not retired and already runs on this server: its saved SSH access has this host and
+  // port, or this host key (a server may answer to several names). Both empty when the panel knows no such node. The
+  // wizard and node_install_plan stop on it; StartNodeProvision refuses it too.
+  string known_node_id = 5;
+  string known_node_name = 6;
 }
 
 message CheckSSHRequest {

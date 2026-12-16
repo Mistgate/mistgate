@@ -22,8 +22,9 @@ import { nodes as nodesApi, provisioning } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { prefersReducedMotion } from "@/lib/effects";
 import { useEdition } from "@/lib/edition";
-import { errorCode, errorText } from "@/lib/errors";
+import { errorCode, errorText, errorVars } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
+import { nodeAddressValid, nodeFieldOfCode, nodeNameValid, nodeTextValid, type NodeField } from "@/lib/node-fields";
 import { subHostQuery } from "@/lib/queries";
 import { siteNameOf } from "@/lib/site-name";
 import { rememberShare } from "@/lib/node-share";
@@ -63,6 +64,7 @@ const codeText: Record<string, MessageKey> = {
   node_retired: "node.ssh.error.retired",
   node_identity_mismatch: "node.ssh.error.identity",
   node_identity_unreadable: "node.ssh.error.identity",
+  node_identity_known: "node.ssh.error.identityKnown",
   agent_bundle_unavailable: "node.ssh.error.bundle",
   remote_outcome_unknown: "node.ssh.error.remoteOutcome",
   host_firewall_configuration_failed: "node.ssh.error.firewall",
@@ -96,7 +98,10 @@ function codeMessage(key: MessageKey, t: T, edge: boolean): string {
 }
 
 export function sshError(error: unknown, t: T, edge = false): string {
-  const raw = ConnectError.from(error).rawMessage.toLowerCase();
+  const message = ConnectError.from(error).rawMessage;
+  // "server_has_node: name=ro": the server already runs a node of this panel (StartNodeProvision, node_install_plan)
+  if (errorCode(message) === "server_has_node") return t("node.ssh.error.knownServer", { name: errorVars(message).name ?? "" });
+  const raw = message.toLowerCase();
   const key = Object.hasOwn(codeText, raw) ? codeText[raw] : raw.includes("sudo") ? "node.ssh.error.sudo" : undefined;
   return key ? codeMessage(key, t, edge) : errorText(error, t);
 }
@@ -166,8 +171,6 @@ function keygenCommand(algorithm: string) {
 type Step = 0 | 1 | 2 | 3;
 type Busy = "fingerprint" | "check" | "start" | "retry" | null;
 
-const nodeNamePattern = /^[a-z0-9-]{2,24}$/;
-const nodeAddressPattern = /^[A-Za-z0-9.:-]{1,253}$/;
 const usernamePattern = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
 // node_provision_job.state (migration 00031): queued, running, cancel_requested, then completed, failed or cancelled.
 const terminalStates = new Set(["completed", "failed", "cancelled"]);
@@ -241,6 +244,8 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
   const [provider, setProvider] = useState(seed?.provider ?? "");
   const [username, setUsername] = useState(seed?.username ?? "root");
   const [touched, setTouched] = useState(false);
+  // the field the panel refused when the install was started (the page checks the same rules first, so this is rare)
+  const [refused, setRefused] = useState<NodeField | null>(null);
   const [confirmedInstall, setConfirmedInstall] = useState(false);
   const [preflight, setPreflight] = useState<NodePreflight | null>(seed?.preflight ?? null);
   const [jobId, setJobId] = useState(seed?.jobId ?? "");
@@ -311,12 +316,14 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
     if (viaKey && (code === "ssh_panel_key_not_accepted" || code === "ssh_authentication_failed")) setHowTo(true);
   };
   const jobText = (code: string) => loginCode(code, login.method, username.trim(), t) ?? jobError(code, t, edge);
-  const nameBad = !!name && !nodeNamePattern.test(name.trim());
-  const addressBad = !!address.trim() && !nodeAddressPattern.test(address.trim());
+  const nameBad = (!!name && !nodeNameValid(name)) || refused === "name";
+  const addressBad = (!!address.trim() && !nodeAddressValid(address)) || refused === "address";
+  const locationBad = !nodeTextValid(location) || refused === "location";
+  const providerBad = !nodeTextValid(provider) || refused === "provider";
   const usernameError = touched && !usernamePattern.test(username.trim()) ? t("node.ssh.loginError") : "";
   const portNumber = Number(port);
   const portValid = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
-  const serverOk = !!host.trim() && portValid && nodeNamePattern.test(name.trim()) && nodeAddressPattern.test(address.trim()) && (!hostInstall || (!!subDomain.trim() && !!subSite.trim()));
+  const serverOk = !!host.trim() && portValid && nodeNameValid(name) && nodeAddressValid(address) && nodeTextValid(location) && nodeTextValid(provider) && (!hostInstall || (!!subDomain.trim() && !!subSite.trim()));
   const jobState = job.data?.state ?? "";
   // the install manager speaks the admin's language: it cannot read the SPA's choice by itself
   const installManagerHref = new URL(`nodes/install?lang=${fmt.lang}&job=${encodeURIComponent(jobId)}`, document.baseURI).href;
@@ -344,6 +351,11 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
     setBusy("fingerprint");
     try {
       const response = await provisioning.getSSHFingerprint({ host: host.trim(), port: portNumber });
+      // a server that already runs a node of this panel is no place for another: say which, before the owner goes on
+      if (response.knownNodeName || response.knownNodeId) {
+        setFailure(t("node.ssh.error.knownServer", { name: response.knownNodeName }));
+        return;
+      }
       setFingerprint(response.fingerprint);
       setAlgorithm(response.algorithm);
       setConfirmedKey(false);
@@ -359,7 +371,7 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
     event?.preventDefault();
     setTouched(true);
     setFailure("");
-    if (!confirmedKey || !nodeNamePattern.test(name.trim()) || !nodeAddressPattern.test(address.trim()) || !usernamePattern.test(username.trim()) || !login.ready) {
+    if (!confirmedKey || !nodeNameValid(name) || !nodeAddressValid(address) || !usernamePattern.test(username.trim()) || !login.ready) {
       if (!confirmedKey) setFailure(t("node.ssh.confirmKey"));
       return;
     }
@@ -440,6 +452,19 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
       setStep(3);
     } catch (error) {
       if (!isStepUpCancelled(error)) {
+        const field = nodeFieldOfCode(ConnectError.from(error).rawMessage);
+        if (field) {
+          // the panel refused one field: back to the page that has it, with the refusal next to it
+          back(0);
+          setRefused(field);
+          if (field === "location" || field === "provider") setOptionsOpen(true);
+          if (field === "country") {
+            onDraft({ country: noCountry });
+            setOptionsOpen(true);
+            setFailure(t("node.add.countryError"));
+          }
+          return;
+        }
         fail(error);
         if (errorCode(ConnectError.from(error).rawMessage) === "sub_host_dns_mismatch") setDnsMismatch(true);
       }
@@ -592,7 +617,10 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
                   className={cx("an-f", nameBad && "bad")}
                   label={t("node.add.name")}
                   value={name}
-                  onChange={(e) => onDraft({ name: e.target.value.toLowerCase() })}
+                  onChange={(e) => {
+                    setRefused((r) => (r === "name" ? null : r));
+                    onDraft({ name: e.target.value.toLowerCase() });
+                  }}
                   placeholder="de1"
                   mono
                   maxLength={24}
@@ -606,7 +634,10 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
                   className={cx("an-f", addressBad && "bad")}
                   label={t("win.node.publicAddress")}
                   value={address}
-                  onChange={(e) => onDraft({ address: e.target.value })}
+                  onChange={(e) => {
+                    setRefused((r) => (r === "address" ? null : r));
+                    onDraft({ address: e.target.value });
+                  }}
                   placeholder="de1.example.com"
                   mono
                   maxLength={253}
@@ -626,8 +657,30 @@ export function SSHNodeInstall({ draft, onDraft, onMode, onClose, seed }: Props)
                 <div className="an-lb">{t("win.node.optional")}</div>
                 <div className="an-r an-r3">
                   <CountryField label={t("node.add.country")} value={country} onChange={(c) => onDraft({ country: c })} defaultOpen={seed?.countryOpen} />
-                  <TextField className="an-f" label={t("node.ssh.location")} value={location} onChange={(e) => setLocation(e.target.value)} maxLength={100} autoComplete="off" />
-                  <TextField className="an-f" label={t("node.ssh.provider")} value={provider} onChange={(e) => setProvider(e.target.value)} maxLength={100} autoComplete="off" />
+                  <TextField
+                    className={cx("an-f", locationBad && "bad")}
+                    label={t("node.ssh.location")}
+                    value={location}
+                    onChange={(e) => {
+                      setRefused((r) => (r === "location" ? null : r));
+                      setLocation(e.target.value);
+                    }}
+                    maxLength={100}
+                    autoComplete="off"
+                    error={locationBad ? t("node.ssh.textError") : undefined}
+                  />
+                  <TextField
+                    className={cx("an-f", providerBad && "bad")}
+                    label={t("node.ssh.provider")}
+                    value={provider}
+                    onChange={(e) => {
+                      setRefused((r) => (r === "provider" ? null : r));
+                      setProvider(e.target.value);
+                    }}
+                    maxLength={100}
+                    autoComplete="off"
+                    error={providerBad ? t("node.ssh.textError") : undefined}
+                  />
                 </div>
               </div>
               {hostable && subHostOff && (

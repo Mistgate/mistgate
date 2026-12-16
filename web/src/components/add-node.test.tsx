@@ -580,10 +580,11 @@ describe("the add-node window", () => {
   });
 
   const job = { id: "prv_1", nodeId: "nod_1", name: "de1", errorCode: "" };
-  async function startInstall(over: Partial<typeof preflight & { nftables: boolean }> = {}, asHost = false) {
+  async function startInstall(over: Partial<typeof preflight & { nftables: boolean }> = {}, asHost = false, refuse?: ConnectError) {
     getSSHFingerprint.mockResolvedValue({ host: "de1.example.com", port: 22, fingerprint: "SHA256:server-key" });
     checkSSH.mockResolvedValue({ preflight: { distribution: "Ubuntu", version: "22.04", architecture: "amd64", cpuCount: 2, memoryBytes: 1n, diskAvailableBytes: 1n, systemd: true, panelReachable: true, nftables: true, ...over } });
-    startNodeProvision.mockResolvedValue({ job: { ...job, state: "queued", phase: "queued" } });
+    if (refuse) startNodeProvision.mockRejectedValue(refuse);
+    else startNodeProvision.mockResolvedValue({ job: { ...job, state: "queued", phase: "queued" } });
     await open();
     await fillServer();
     if (asHost) {
@@ -604,6 +605,92 @@ describe("the add-node window", () => {
     await settle();
   }
 
+  describe("the fields of the node", () => {
+    const optional = () => document.querySelectorAll<HTMLInputElement>("input[maxlength='100']");
+
+    it("stops at a server that already runs a node of this panel, names the node and says nothing of deleting", async () => {
+      getSSHFingerprint.mockResolvedValue({ host: "de1.example.com", port: 22, fingerprint: "SHA256:server-key", algorithm: "ssh-ed25519", knownNodeId: "nod_ro", knownNodeName: "ro" });
+      await open();
+      await fillServer();
+      await probe();
+      expect(text()).toContain("Node ro already runs on this server.");
+      expect(text()).toContain(en["win.node.srvTitle"]); // still on the first page, no way to the login
+      expect(text()).not.toContain(en["win.node.authTitle"]);
+      expect(text()).not.toMatch(/delete|remove/i);
+    });
+
+    it("does not send an address with a port or without a dot, and says why next to the address", async () => {
+      await open();
+      await fillServer("de1.example.com:443");
+      expect(button("Check server")?.disabled).toBe(true);
+      expect(text()).toContain(en["node.add.addressError"]);
+      await type(input("de1.example.com"), "localhost");
+      expect(button("Check server")?.disabled).toBe(true);
+      expect(text()).toContain(en["node.add.addressError"]);
+      await type(input("de1.example.com"), "de1.example.com");
+      expect(button("Check server")?.disabled).toBe(false);
+      expect(text()).not.toContain(en["node.add.addressError"]);
+    });
+
+    it("does not send a name with dots, with the rule next to the name", async () => {
+      await open();
+      await fillServer("shop.example.org", "shop.example.org");
+      expect(button("Check server")?.disabled).toBe(true);
+      expect(text()).toContain(en["node.add.nameError"]);
+      await type(input("de1"), "shop");
+      expect(button("Check server")?.disabled).toBe(false);
+    });
+
+    it("starts from a name the panel takes when the host is a full domain, an IP or an IPv6 address", async () => {
+      for (const [hostName, name] of [["shop.example.org", "shop"], ["203.0.113.7", "203"], ["2001:db8::1", "2001-db8-1"]] as const) {
+        await open();
+        await type(input("IP or domain"), hostName);
+        await act(async () => void input("IP or domain").dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+        expect(input("de1").value, hostName).toBe(name);
+        expect(input("de1.example.com").value, hostName).toBe(hostName);
+        expect(button("Check server")?.disabled, hostName).toBe(false);
+        act(() => root?.unmount());
+        host?.remove();
+      }
+    });
+
+    it("does not send a location or a provider with a tab or another control character", async () => {
+      await open();
+      await fillServer();
+      expect(button("Check server")?.disabled).toBe(false);
+      await type(optional()[0]!, "Frank\tfurt");
+      expect(button("Check server")?.disabled).toBe(true);
+      expect(text()).toContain(en["node.ssh.textError"]);
+      await type(optional()[0]!, "Frankfurt");
+      await type(optional()[1]!, "Host\u0007Name");
+      expect(button("Check server")?.disabled).toBe(true);
+      expect(text()).toContain(en["node.ssh.textError"]);
+      await type(optional()[1]!, "Host Name");
+      expect(button("Check server")?.disabled).toBe(false);
+      expect(text()).not.toContain(en["node.ssh.textError"]);
+    });
+
+    it("takes the panel's refusal of one field back to the first page and shows it next to that field", async () => {
+      await startInstall({}, false, new ConnectError("invalid_node_address", Code.InvalidArgument));
+      expect(text()).toContain(en["win.node.srvTitle"]);
+      expect(text()).toContain(en["node.add.addressError"]);
+      expect(text()).not.toContain("invalid_node_address");
+      await type(input("de1.example.com"), "de2.example.com"); // typing in the field takes its refusal away
+      expect(text()).not.toContain(en["node.add.addressError"]);
+    });
+
+    it("shows a refusal of the location next to it and opens the optional fields", async () => {
+      await startInstall({}, false, new ConnectError("invalid_node_location", Code.InvalidArgument));
+      expect(text()).toContain(en["win.node.srvTitle"]);
+      expect(text()).toContain(en["node.ssh.textError"]);
+      expect(document.querySelector(".an-opt.open")).not.toBeNull();
+    });
+
+    it("names the node of a known server when the install itself is refused, and never the generic error", async () => {
+      await startInstall({}, false, new ConnectError("server_has_node: name=ro", Code.FailedPrecondition));
+      expect(text()).toContain("Node ro already runs on this server.");
+    });
+  });
   it("offers a retry for a cancelled install", async () => {
     getNodeProvision.mockResolvedValue({ job: { ...job, state: "cancelled", phase: "cancelled", errorCode: "remote_outcome_unknown" } });
     await startInstall();
@@ -832,6 +919,19 @@ describe("why an SSH install failed", () => {
     }
   });
 
+  it("words a known server in the wizard, in the MCP-shaped refusal and in a job without advising to delete anything", () => {
+    for (const dict of [en, ru] as Record<string, string>[]) {
+      const t = tOf(dict);
+      const refusal = sshError(new ConnectError("server_has_node: name=ro", Code.FailedPrecondition), t);
+      expect(refusal).toContain("ro");
+      expect(refusal).not.toBe(dict["node.ssh.error.install"]);
+      const job = jobError("node_identity_known", t);
+      expect(job).toBe(dict["node.ssh.error.identityKnown"]);
+      expect(job).not.toBe(jobError("node_identity_mismatch", t)); // the data of a node the panel runs is not "another node's"
+    }
+    expect(jobError("node_identity_known", tOf(en as Record<string, string>))).toMatch(/Do not delete/);
+    expect(jobError("node_identity_known", tOf(ru as Record<string, string>))).toMatch(/не удаляй/);
+  });
   it("offers the manual command after a refusal of the target", async () => {
     getSSHFingerprint.mockRejectedValue(new ConnectError("ssh_target_refused", Code.FailedPrecondition));
     await open();
