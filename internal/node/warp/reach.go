@@ -6,11 +6,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"regexp"
-	"strings"
 	"sync"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/node/blockpage"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -159,66 +158,14 @@ func (m *Manager) reachGet(ctx context.Context, domain string) (status int, head
 	return resp.StatusCode, resp.Header, body, nil
 }
 
-// A block page is told by its words, and only on a 403: a 451 is blocked by its status alone, and any other status is judged
-// by the status. Every rule needs ALL of its patterns, so a page that merely talks about a block (a news article about error
-// 1020) is not one, and a 403 that no rule knows is "error": the table names the pages seen in the wild, and a bare 403 is as
-// likely to be a site's own bot filter as WARP's colo. Add a row when a new page turns up.
-var reachBlockRules = []struct {
-	name string
-	all  []*regexp.Regexp
-}{
-	// Cloudflare's own error pages: 1006-1008 (IP banned), 1009 (country or region), 1010 (browser signature), 1012, 1020 (a
-	// firewall rule), and the "Sorry, you have been blocked" page of a managed rule.
-	{"cloudflare_error", []*regexp.Regexp{
-		regexp.MustCompile(`(?i)cloudflare`),
-		regexp.MustCompile(`(?i)(error( code)?[^a-z0-9]{0,8}|cf-error-code[^0-9]{0,8}|<span>)10(06|07|08|09|10|12|20)\b`),
-	}},
-	{"cloudflare_blocked", []*regexp.Regexp{
-		regexp.MustCompile(`(?i)cloudflare`),
-		regexp.MustCompile(`(?i)(sorry, you have been blocked|you are unable to access|used cloudflare to restrict access|has banned (your|the country))`),
-	}},
-	// Akamai's edge: "Access Denied ... You don't have permission to access ... Reference #18.xxxx".
-	{"akamai", []*regexp.Regexp{
-		regexp.MustCompile(`(?i)access denied`),
-		regexp.MustCompile(`(?i)you don't have permission to access`),
-		regexp.MustCompile(`(?i)reference(&#32;|\s)(#|&#35;)\d`),
-	}},
-	// CloudFront's geographic restriction.
-	{"cloudfront_geo", []*regexp.Regexp{
-		regexp.MustCompile(`(?i)configured to block access from your (country|location)`),
-	}},
-	// A site's own words about the place the visitor is in.
-	{"region_text", []*regexp.Regexp{
-		regexp.MustCompile(`(?i)(not available|unavailable|blocked|restricted) (in|from) your (country|region|location)`),
-	}},
-}
-
-// classifyReach is the verdict for an answer. body is at most reachBodyLimit bytes.
+// classifyReach is the verdict for an answer. body is at most reachBodyLimit bytes. The table of block pages is shared with the
+// node checks (internal/node/blockpage); a challenge asks for a person and does not refuse one, so here it is an error, as it was.
 func classifyReach(status int, header http.Header, body []byte) string {
-	switch {
-	case status == http.StatusUnavailableForLegalReasons:
+	switch verdict, _ := blockpage.Classify(status, header, body); verdict {
+	case blockpage.Blocked:
 		return ReachBlocked
-	case status == http.StatusForbidden:
-		if strings.EqualFold(header.Get("CF-Mitigated"), "challenge") {
-			return ReachError // a challenge asks for a person, it does not refuse one
-		}
-		for _, rule := range reachBlockRules {
-			if matchesAll(rule.all, body) {
-				return ReachBlocked
-			}
-		}
-		return ReachError
-	case status == http.StatusTooManyRequests || status >= 500 || status < 100:
-		return ReachError
+	case blockpage.OK:
+		return ReachOK
 	}
-	return ReachOK
-}
-
-func matchesAll(res []*regexp.Regexp, body []byte) bool {
-	for _, re := range res {
-		if !re.Match(body) {
-			return false
-		}
-	}
-	return true
+	return ReachError
 }

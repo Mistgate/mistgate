@@ -16,9 +16,8 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1/nodecheckv1connect"
 )
 
-// Until a check is built on it, its method answers Unimplemented (and nothing else): the sites (the IP region and the reach checks
-// have their own tests). The handler refuses a request body over 16 KiB.
-func TestEveryMethodIsUnimplementedUntilItsCheckExists(t *testing.T) {
+// Every method of the service is built (each check has its own tests). The handler refuses a request body over 16 KiB.
+func TestHandlerRefusesARequestOver16KiB(t *testing.T) {
 	path, h := New(nil, nil, slog.Default(), time.Now).Handler()
 	if path != "/mistgate.nodecheck.v1.NodeCheckService/" {
 		t.Fatalf("handler path = %q", path)
@@ -28,12 +27,7 @@ func TestEveryMethodIsUnimplementedUntilItsCheckExists(t *testing.T) {
 	cli := nodecheckv1connect.NewNodeCheckServiceClient(srv.Client(), srv.URL)
 	ctx := context.Background()
 
-	_, err := cli.GetSiteAccess(ctx, connect.NewRequest(&nodecheckv1.GetSiteAccessRequest{NodeId: "nod_1"}))
-	if connect.CodeOf(err) != connect.CodeUnimplemented {
-		t.Errorf("GetSiteAccess: %v, want unimplemented", err)
-	}
-
-	_, err = cli.GetIpRegion(ctx, connect.NewRequest(&nodecheckv1.GetIpRegionRequest{NodeId: strings.Repeat("x", 17<<10)}))
+	_, err := cli.GetIpRegion(ctx, connect.NewRequest(&nodecheckv1.GetIpRegionRequest{NodeId: strings.Repeat("x", 17<<10)}))
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Errorf("a 17 KiB request: %v, want resource_exhausted", err)
 	}
