@@ -83,6 +83,27 @@ func (s *Service) userBotStatus(ctx context.Context) (UserBotStatus, error) {
 	return out, nil
 }
 
+// UserBotState is the state of the bot of the people with no session and no counts: for the status of the integrations and its
+// alerts, which ask on every pass. configured is false without a bot; state is "ok", "unauthorized", "unreachable", "conflict" or
+// "same_as_owner".
+func (s *Service) UserBotState(ctx context.Context) (configured bool, state string, lastOK time.Time, err error) {
+	b, err := s.st.UserTelegramBot(ctx)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, "", time.Time{}, nil
+	}
+	if err != nil {
+		return false, "", time.Time{}, err
+	}
+	state = userBotOK
+	switch {
+	case s.userBotIsOwners(ctx, b.BotID):
+		state = userBotSameAsOwner
+	case b.LastError != "":
+		state = b.LastError
+	}
+	return true, state, b.LastOK, nil
+}
+
 func (s *Service) userBotCard(ctx context.Context) (UserBotStatus, error) {
 	card, err := s.userBotStatus(ctx)
 	if err != nil {
