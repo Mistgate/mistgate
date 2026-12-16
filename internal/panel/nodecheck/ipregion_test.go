@@ -56,7 +56,7 @@ func TestTally(t *testing.T) {
 }
 
 func TestRunStoresVotesOfSourcesAndOfThePanel(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.over["ipinfo"] = answer{Country: "DE"}
 	e.over["geojs"] = answer{Country: "DE"}
 	e.over["ip_api"] = answer{Country: "NL", Anon: "no", Type: "hosting"}
@@ -113,7 +113,7 @@ func TestRunStoresVotesOfSourcesAndOfThePanel(t *testing.T) {
 }
 
 func TestEveryRequestedSourceIsInTheRecord(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	for _, fam := range []int64{4, 6} {
 		rec := e.rec("nod_1", fam)
@@ -216,7 +216,7 @@ func TestAnAnswerIsReadStrictly(t *testing.T) {
 }
 
 func TestAnAnswerThatIsNotTheChecksFailsTheRunAndKeepsTheRecord(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	before := e.row("nod_1", 4)
 	e.advance(25 * time.Hour)
@@ -255,7 +255,7 @@ func TestAgentErrors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newRegionEnv(t)
 			e.link.handler = func(string, *agentv1.NodeCheck) (*agentv1.CommandResult, error) { return tc.answer, nil }
 			e.runBoth("nod_1", "schedule")
 			r4, r6 := e.row("nod_1", 4), e.row("nod_1", 6)
@@ -270,7 +270,7 @@ func TestAgentErrors(t *testing.T) {
 }
 
 func TestNoIPv6IsStoredAsItsOwnState(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	inner := e.link.handler
 	e.link.handler = func(id string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
 		if req.Family == 6 {
@@ -292,7 +292,7 @@ func TestNoIPv6IsStoredAsItsOwnState(t *testing.T) {
 	}
 }
 
-func mustRows(t *testing.T, e *env, id string) []store.NodeCheckRow {
+func mustRows(t *testing.T, e *regionEnv, id string) []store.NodeCheckRow {
 	t.Helper()
 	rows, err := e.st.NodeChecks(e.ctx, id)
 	if err != nil {
@@ -302,7 +302,7 @@ func mustRows(t *testing.T, e *env, id string) []store.NodeCheckRow {
 }
 
 func TestNoAnswerStoresNothingAndRetriesLater(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.link.handler = func(string, *agentv1.NodeCheck) (*agentv1.CommandResult, error) { return nil, errors.New("link lost") }
 	e.runBoth("nod_1", "schedule")
 	if rows := mustRows(t, e, "nod_1"); len(rows) != 0 {
@@ -332,7 +332,7 @@ func TestNoAnswerStoresNothingAndRetriesLater(t *testing.T) {
 }
 
 func TestCancelEndsTheRunWithoutARow(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	ctx, cancel := context.WithCancel(e.ctx)
 	started := make(chan struct{})
 	e.link.handler = func(string, *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
@@ -361,7 +361,7 @@ func TestCancelEndsTheRunWithoutARow(t *testing.T) {
 }
 
 func TestLimitedSourceIsPausedForADayAndSurvivesARestart(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.over["ipapi_co"] = answer{Reason: "limited"}
 	e.runBoth("nod_1", "schedule")
 	if got := e.rec("nod_1", 4).Pause["ipapi_co"]; got != e.clock().Add(24*time.Hour).Unix() {
@@ -395,7 +395,7 @@ func TestLimitedSourceIsPausedForADayAndSurvivesARestart(t *testing.T) {
 }
 
 func TestBrokenParserIsAskedOnceADay(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.over["geojs"] = answer{Reason: "parser_broken"}
 	for i := 1; i <= 3; i++ {
 		e.link.calls = nil
@@ -431,7 +431,7 @@ func TestBrokenParserIsAskedOnceADay(t *testing.T) {
 // ---------------------------------------------------------------------------------------------------------------------
 // the alerts
 
-func conds(e *env) map[string]map[string]string {
+func conds(e *regionEnv) map[string]map[string]string {
 	e.t.Helper()
 	out := map[string]map[string]string{}
 	for _, c := range e.svc.Conditions(e.ctx) {
@@ -441,7 +441,7 @@ func conds(e *env) map[string]map[string]string {
 }
 
 func TestCountryMismatchOpensAfterTwoRunsAndClosesAfterTwoGood(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.setCountry("nod_1", "DE") // the node is set to DE; every source says NL
 	step := func(want bool, why string) {
 		t.Helper()
@@ -481,7 +481,7 @@ func TestCountryMismatchOpensAfterTwoRunsAndClosesAfterTwoGood(t *testing.T) {
 }
 
 func TestMismatchNeedsAConsensusAndADeclaredCountry(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.setCountry("nod_1", "")
 	for i := 0; i < 3; i++ {
 		e.runBoth("nod_1", "schedule")
@@ -510,7 +510,7 @@ func TestMismatchNeedsAConsensusAndADeclaredCountry(t *testing.T) {
 }
 
 func TestServiceFlagLost(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	run := func() { e.runBoth("nod_1", "schedule"); e.advance(time.Hour) }
 	run() // netflix yes: it was good
 	if len(conds(e)) != 0 {
@@ -538,7 +538,7 @@ func TestServiceFlagLost(t *testing.T) {
 		t.Errorf("the alert stays after the service came back: %v", conds(e))
 	}
 	// a flag that never worked is not "lost", and a captcha is bad news
-	e2 := newEnv(t)
+	e2 := newRegionEnv(t)
 	e2.over["chatgpt"] = answer{Value: "no"}
 	for i := 0; i < 3; i++ {
 		e2.runBoth("nod_1", "schedule")
@@ -547,7 +547,7 @@ func TestServiceFlagLost(t *testing.T) {
 	if len(conds(e2)) != 0 {
 		t.Errorf("a flag that never worked opened %v", conds(e2))
 	}
-	e3 := newEnv(t)
+	e3 := newRegionEnv(t)
 	e3.runBoth("nod_1", "schedule") // search_captcha no = good
 	e3.over["search_captcha"] = answer{Value: "yes"}
 	for i := 0; i < 2; i++ {
@@ -578,7 +578,7 @@ func TestFlagPolarity(t *testing.T) {
 }
 
 func TestConsensusChangeIsRecordedAndPruned(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	if ch, _ := e.st.NodeCheckChanges(e.ctx, "nod_1", 0); len(ch) != 0 {
 		t.Fatalf("the first result is not a change: %+v", ch)
@@ -610,7 +610,7 @@ func TestConsensusChangeIsRecordedAndPruned(t *testing.T) {
 }
 
 func TestSplitBetweenFamilies(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	if got := e.get("nod_1").V4V6Split; got != 0 {
 		t.Errorf("same country on both families: split = %d", got)
@@ -694,7 +694,7 @@ func TestDueFor(t *testing.T) {
 }
 
 func TestTickStartsDueNodesAndARestartDoesNotRunAgain(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.addNode("nod_2", "fra1", "198.51.100.5", "DE")
 	e.addNode("nod_off", "off", "198.51.100.6", "DE")
 	e.setLive("nod_off", false)
@@ -736,7 +736,7 @@ func TestTickStartsDueNodesAndARestartDoesNotRunAgain(t *testing.T) {
 }
 
 func TestChangedAddressRunsAgainWithItsOwnTrigger(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	e.advance(time.Hour)
 	e.svc.tick(e.ctx)
@@ -757,7 +757,7 @@ func TestChangedAddressRunsAgainWithItsOwnTrigger(t *testing.T) {
 }
 
 func TestAtMostTwoRunsOfTheFleetAtOnce(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	for i := 2; i <= 5; i++ {
 		e.addNode(fmt.Sprintf("nod_%d", i), fmt.Sprintf("n%d", i), fmt.Sprintf("198.51.100.%d", i), "NL")
 	}
@@ -808,7 +808,7 @@ func TestAtMostTwoRunsOfTheFleetAtOnce(t *testing.T) {
 // ---------------------------------------------------------------------------------------------------------------------
 // the button
 
-func run(e *env, node, check string) *nodecheckv1.RunNodeCheckResponse {
+func run(e *regionEnv, node, check string) *nodecheckv1.RunNodeCheckResponse {
 	e.t.Helper()
 	r, err := e.svc.RunNodeCheck(e.ctx, connect.NewRequest(&nodecheckv1.RunNodeCheckRequest{NodeId: node, Check: check}))
 	if err != nil {
@@ -818,7 +818,7 @@ func run(e *env, node, check string) *nodecheckv1.RunNodeCheckResponse {
 }
 
 func TestButtonRefusalsComeInOrderAndSendNothing(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	if got := run(e, "nod_1", "nonsense"); got.Error != "unsupported_check" {
 		t.Errorf("an unknown check: %+v", got)
 	}
@@ -849,7 +849,7 @@ func TestButtonRefusalsComeInOrderAndSendNothing(t *testing.T) {
 }
 
 func TestButtonStartsARunAndPausesItsRepeat(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	got := run(e, "nod_1", "ip_region")
 	if got.State != "queued" || got.Error != "" {
 		t.Fatalf("answer = %+v", got)
@@ -880,7 +880,7 @@ func TestButtonStartsARunAndPausesItsRepeat(t *testing.T) {
 }
 
 func TestButtonWhileRunningIsBusy(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	release := make(chan struct{})
 	started := make(chan struct{}, 4)
 	inner := e.link.handler
@@ -909,7 +909,7 @@ func TestButtonWhileRunningIsBusy(t *testing.T) {
 }
 
 func TestButtonIsAudited(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	run(e, "nod_1", "ip_region")
 	e.svc.Wait()
 	rows, err := e.st.ListAudit(e.ctx, "", 0, 10)
@@ -926,7 +926,7 @@ func TestButtonIsAudited(t *testing.T) {
 }
 
 func TestNodeBecomesOfflineOrUnsupportedOnRead(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	e.advance(37 * time.Hour)
 	if got := e.get("nod_1").Results[0].Head.State; got != "stale" {
@@ -944,7 +944,7 @@ func TestNodeBecomesOfflineOrUnsupportedOnRead(t *testing.T) {
 	if got := e.get("nod_1").Results[0].Head.State; got != "stale" {
 		t.Errorf("online again: %q", got)
 	}
-	e2 := newEnv(t)
+	e2 := newRegionEnv(t)
 	if got := e2.get("nod_1").Results[0].Head.State; got != "never_run" {
 		t.Errorf("no row: %q", got)
 	}
@@ -954,7 +954,7 @@ func TestNodeBecomesOfflineOrUnsupportedOnRead(t *testing.T) {
 }
 
 func TestErrorOutranksStaleAndPartial(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.over["ipapi_co"] = answer{Reason: "no_answer"}
 	e.runBoth("nod_1", "schedule")
 	if got := e.get("nod_1").Results[0].Head.State; got != "partial" {
@@ -975,7 +975,7 @@ func TestErrorOutranksStaleAndPartial(t *testing.T) {
 // the node's address
 
 func TestEgressIsNodeAddress(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	if e.get("nod_1").Results[0].EgressIsNodeAddress {
 		t.Error("the egress differs from the address, but egress_is_node_address is true")
@@ -1008,7 +1008,7 @@ func TestEgressIsNodeAddress(t *testing.T) {
 }
 
 func TestNoAddressInAnyAnswerLogOrRecord(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.over["ip_api"] = answer{Country: "NL", Anon: "no", Type: "hosting"}
 	e.asnCountry = "NL"
 	// two runs of the schedule, one of the button, a failure, and the alerts
@@ -1092,7 +1092,7 @@ func TestNoAddressInAnyAnswerLogOrRecord(t *testing.T) {
 }
 
 func TestOfflineVotesNeedData(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.asnCountry = ""
 	e.dbip = dbipFileFor(map[string]string{"198.51.100.0": "FR"}, 5) // no row for the egress
 	e.dir = t.TempDir()
@@ -1111,7 +1111,7 @@ func TestOfflineVotesNeedData(t *testing.T) {
 }
 
 func TestReputation(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.tor = []byte("# a list\n198.51.100.1\n" + egressAddr + "\n")
 	e.drop4 = []byte(`{"cidr":"203.0.113.0/24","sblid":"SBL9"}` + "\n" + `{"type":"metadata"}` + "\n")
 	e.over["ip_api"] = answer{Country: "NL", Anon: "no", Type: "mobile"}
@@ -1132,7 +1132,7 @@ func TestReputation(t *testing.T) {
 		t.Errorf("the Russian lists are IPv4: %+v", r.Results[1].Reputation)
 	}
 	// with no list loaded the panel says nothing
-	e2 := newEnv(t)
+	e2 := newRegionEnv(t)
 	e2.runBoth("nod_1", "schedule")
 	rep = e2.get("nod_1").Results[0].Reputation
 	if rep.ListsMatched != 0 || rep.Anonymizer != "" || rep.InRuBlocklists != "" {
@@ -1147,7 +1147,7 @@ func TestOrgIsCleaned(t *testing.T) {
 }
 
 func TestRunChecksAtStartAndStopsOnCancel(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	ctx, cancel := context.WithCancel(e.ctx)
 	done := make(chan struct{})
 	go func() { e.svc.Run(ctx); close(done) }()

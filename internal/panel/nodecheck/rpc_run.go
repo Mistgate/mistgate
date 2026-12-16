@@ -95,10 +95,7 @@ func (s *Service) node(ctx context.Context, id string) (store.NodeRow, error) {
 
 // liveOf is the live row of one node; a node with no live row is offline.
 func (s *Service) liveOf(ctx context.Context, id string) (store.NodeLiveRow, error) {
-	if s.link == nil {
-		return store.NodeLiveRow{}, nil
-	}
-	rows, err := s.link.Live(ctx)
+	rows, err := s.st.NodeLive(ctx, s.now(), id, false)
 	if err != nil {
 		return store.NodeLiveRow{}, err
 	}

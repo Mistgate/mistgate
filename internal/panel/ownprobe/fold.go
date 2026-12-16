@@ -79,9 +79,13 @@ func judgeProbe(probe store.OwnProbe, results []targetResult, reference string, 
 	var sawReach, sawDark, tcpOK, tlsOK bool
 	var darkWhy, otherWhy string
 	var darkPort, otherPort uint16 // the port of the target the reason comes from
+	var tcpMS uint32               // the shortest TCP handshake of a target that connected; 0 = none measured
 	for _, item := range results {
 		state, reason := targetVerdict(item.target, item.result)
 		tcpOK = tcpOK || item.result.TCP == "ok"
+		if item.result.TCP == "ok" && item.result.TCPMS > 0 && (tcpMS == 0 || item.result.TCPMS < tcpMS) {
+			tcpMS = item.result.TCPMS
+		}
 		tlsOK = tlsOK || item.result.TLS == "ok"
 		sawReach = sawReach || state == countryreach.VantageStateReach
 		switch {
@@ -105,7 +109,7 @@ func judgeProbe(probe store.OwnProbe, results []targetResult, reference string, 
 		port = 0
 	}
 	v := makeVantage(probe, state, why, tcpOK, tlsOK, now)
-	v.Port = port
+	v.Port, v.MS = port, tcpMS
 	return v
 }
 

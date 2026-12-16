@@ -326,6 +326,10 @@ var procedureLevels = map[string]level{
 	adminv1connect.ApprovalServiceApproveProcedure:         levelOwner, // also needs a step-up
 	adminv1connect.ApprovalServiceRejectProcedure:          levelOwner,
 
+	// IntegrationStatusService: every admin reads it; the rows only the owner may see come as needs_owner (the handler decides, by
+	// the role of the signed-in admin or of the token).
+	adminv1connect.IntegrationStatusServiceGetIntegrationStatusProcedure: levelRead,
+
 	// ProposalService (policy_proposal.go): the reads are any admin's, the four decisions the owner's.
 	ProposalListProcedure:          levelRead,
 	ProposalGetAutomationProcedure: levelRead,

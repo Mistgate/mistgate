@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-func geoFiles(t *testing.T, e *env) []string {
+func geoFiles(t *testing.T, e *regionEnv) []string {
 	t.Helper()
 	ents, _ := os.ReadDir(filepath.Join(e.dir, "geo"))
 	var out []string
@@ -28,13 +28,13 @@ func geoFiles(t *testing.T, e *env) []string {
 	return out
 }
 
-func lookup(e *env, a string) (string, bool) {
+func lookup(e *regionEnv, a string) (string, bool) {
 	m, ok := e.svc.geo.countries(e.ctx, netip.MustParseAddr(a))
 	return m[netip.MustParseAddr(a)], ok
 }
 
 func TestDBIPFileIsDownloadedChecked_AndFound(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	files := geoFiles(t, e)
 	month := e.clock().UTC().Format("2006-01")
 	if len(files) != 1 || files[0] != "dbip-country-lite-"+month+".csv.gz" {
@@ -94,7 +94,7 @@ func TestDBIPFailedDownloadsKeepTheOldFile(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			e := newEnv(t)
+			e := newRegionEnv(t)
 			before := geoFiles(t, e)
 			if len(before) != 1 {
 				t.Fatalf("setup: %v", before)
@@ -124,7 +124,7 @@ func TestDBIPFailedDownloadsKeepTheOldFile(t *testing.T) {
 }
 
 func TestDBIPNewMonthReplacesTheOldFile(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.dbip = dbipFileFor(map[string]string{"203.0.113.0": "FR"}, 5)
 	e.advance(40 * 24 * time.Hour)
 	e.svc.geo.refresh(e.ctx)
@@ -138,7 +138,7 @@ func TestDBIPNewMonthReplacesTheOldFile(t *testing.T) {
 }
 
 func TestDBIPFallsBackToLastMonthWhenThisOneIsNotOutYet(t *testing.T) {
-	e := newEnv(t) // a service with no file yet
+	e := newRegionEnv(t) // a service with no file yet
 	e.dir = t.TempDir()
 	e.dbipMissing = e.clock().UTC().Format("2006-01")
 	e.svc = e.newService()
@@ -150,7 +150,7 @@ func TestDBIPFallsBackToLastMonthWhenThisOneIsNotOutYet(t *testing.T) {
 }
 
 func TestDownloadErrorsNameNoURL(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	e.web.Close()
 	e.advance(40 * 24 * time.Hour)
 	e.svc.geo.refresh(e.ctx)
@@ -164,7 +164,7 @@ func TestDownloadErrorsNameNoURL(t *testing.T) {
 }
 
 func TestListsKeepTheLastGoodCopy(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	names, known := e.svc.geo.lists(netip.MustParseAddr("198.51.100.1"))
 	if !known || !slices.Equal(names, []string{"tor_exit"}) {
 		t.Fatalf("lists = %v %v", names, known)
@@ -217,7 +217,7 @@ func TestListParsers(t *testing.T) {
 }
 
 func TestLookupStopsOnCancelAndMissingFile(t *testing.T) {
-	e := newEnv(t)
+	e := newRegionEnv(t)
 	ctx, cancel := context.WithCancel(e.ctx)
 	cancel()
 	if m, ok := e.svc.geo.countries(ctx, netip.MustParseAddr("10.0.0.1")); ok || len(m) != 0 {

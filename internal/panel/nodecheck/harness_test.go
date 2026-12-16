@@ -42,15 +42,8 @@ type answer struct {
 // fakeLink is the agent side: it records every command and answers with what the test says.
 type fakeLink struct {
 	mu      sync.Mutex
-	live    []store.NodeLiveRow
 	calls   []*agentv1.NodeCheck
 	handler func(nodeID string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error)
-}
-
-func (l *fakeLink) Live(context.Context) ([]store.NodeLiveRow, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]store.NodeLiveRow(nil), l.live...), nil
 }
 
 func (l *fakeLink) NodeCheck(ctx context.Context, nodeID string, req *agentv1.NodeCheck, wait time.Duration) (*agentv1.CommandResult, error) {
@@ -73,7 +66,7 @@ func (l *fakeLink) asked() []*agentv1.NodeCheck {
 	return append([]*agentv1.NodeCheck(nil), l.calls...)
 }
 
-type env struct {
+type regionEnv struct {
 	t    *testing.T
 	ctx  context.Context
 	st   *store.Store
@@ -82,8 +75,9 @@ type env struct {
 	logs *bytes.Buffer
 	svc  *Service
 
-	mu  sync.Mutex
-	now time.Time
+	mu        sync.Mutex
+	now       time.Time
+	connected map[string]bool
 
 	// what the fake agent answers: the country every source says unless over has its own answer; the egress; per family.
 	country   string
@@ -100,7 +94,7 @@ type env struct {
 	dbipMissing             string // a month the fake server has no file of ("2026-10")
 }
 
-func newEnv(t *testing.T) *env {
+func newRegionEnv(t *testing.T) *regionEnv {
 	t.Helper()
 	ctx := context.Background()
 	oldMin := dbipMinRows
@@ -112,8 +106,8 @@ func newEnv(t *testing.T) *env {
 	}
 	t.Cleanup(func() { st.Close() })
 	// the clock starts a minute into the node's slot of the day, so that a test that moves it by hours does not step over the slot by chance
-	e := &env{t: t, ctx: ctx, st: st, dir: t.TempDir(), logs: &bytes.Buffer{}, now: time.Unix(slotStart("nod_1", time.Unix(1_791_100_000, 0))+60, 0).UTC(),
-		country: "NL", egress: egressAddr, over: map[string]answer{}, asnCountry: "NL", dbipStatus: http.StatusOK}
+	e := &regionEnv{t: t, ctx: ctx, st: st, dir: t.TempDir(), logs: &bytes.Buffer{}, now: time.Unix(slotStart("nod_1", time.Unix(1_791_100_000, 0))+60, 0).UTC(),
+		country: "NL", egress: egressAddr, over: map[string]answer{}, connected: map[string]bool{}, asnCountry: "NL", dbipStatus: http.StatusOK}
 	e.link = &fakeLink{}
 	e.link.handler = e.agent
 	e.addNode("nod_1", "ams1", nodeAddr, "NL")
@@ -125,20 +119,32 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
-func (e *env) clock() time.Time {
+func (e *regionEnv) clock() time.Time {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.now
 }
 
-func (e *env) advance(d time.Duration) {
+func (e *regionEnv) advance(d time.Duration) {
 	e.mu.Lock()
 	e.now = e.now.Add(d)
+	now := e.now.Unix()
+	var seen []string
+	for id, ok := range e.connected {
+		if ok {
+			seen = append(seen, id)
+		}
+	}
 	e.mu.Unlock()
+	for _, id := range seen { // the agents that are connected keep being seen
+		if _, err := e.st.W.ExecContext(e.ctx, `UPDATE node SET last_seen_at = ? WHERE id = ?`, now, id); err != nil {
+			e.t.Fatal(err)
+		}
+	}
 }
 
 // newService is a service on the env's store: a second call is the panel after a restart.
-func (e *env) newService() *Service {
+func (e *regionEnv) newService() *Service {
 	log := slog.New(slog.NewTextHandler(&lockedWriter{w: e.logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	s := New(e.st, nil, log, e.clock)
 	s.link = e.link
@@ -174,7 +180,7 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-func (e *env) serveWeb(w http.ResponseWriter, r *http.Request) {
+func (e *regionEnv) serveWeb(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasPrefix(r.URL.Path, "/dbip-"):
 		if e.dbipStatus != http.StatusOK || (e.dbipMissing != "" && strings.Contains(r.URL.Path, e.dbipMissing)) {
@@ -197,41 +203,50 @@ func (e *env) serveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (e *env) addNode(id, name, addr, cc string) {
+func (e *regionEnv) addNode(id, name, addr, cc string) {
 	e.t.Helper()
-	if _, err := e.st.W.ExecContext(e.ctx, `INSERT INTO node (id, name, address, country_code, state, agent_caps, created_at) VALUES (?, ?, ?, ?, 'active', ?, 1)`, id, name, addr, cc, agentcap.IPRegion); err != nil {
+	if _, err := e.st.W.ExecContext(e.ctx, `INSERT INTO node (id, name, address, country_code, state, agent_caps, created_at, last_seen_at) VALUES (?, ?, ?, ?, 'active', ?, 1, ?)`, id, name, addr, cc, agentcap.IPRegion, e.clock().Unix()); err != nil {
 		e.t.Fatal(err)
 	}
-	e.link.mu.Lock()
-	e.link.live = append(e.link.live, store.NodeLiveRow{NodeID: id, State: "active", Connected: true, Exists: true, AgentCaps: []string{agentcap.IPRegion}})
-	e.link.mu.Unlock()
+	if _, err := e.st.W.ExecContext(e.ctx, `INSERT INTO node_live (node_id, session, sample_at, rx_bps, tx_bps, users, live_json) VALUES (?, 1, ?, 0, 0, '{}', '{}')`, id, e.clock().Unix()); err != nil {
+		e.t.Fatal(err)
+	}
+	e.mu.Lock()
+	e.connected[id] = true
+	e.mu.Unlock()
 }
 
-func (e *env) setLive(id string, connected bool, caps ...string) {
-	e.link.mu.Lock()
-	defer e.link.mu.Unlock()
-	for i := range e.link.live {
-		if e.link.live[i].NodeID == id {
-			e.link.live[i].Connected, e.link.live[i].AgentCaps = connected, caps
-		}
+// setLive says whether the node's agent is connected and which capabilities it lists. A connected node is seen at the clock's time
+// (advance keeps it so).
+func (e *regionEnv) setLive(id string, connected bool, caps ...string) {
+	e.t.Helper()
+	e.mu.Lock()
+	e.connected[id] = connected
+	e.mu.Unlock()
+	seen := int64(0)
+	if connected {
+		seen = e.clock().Unix()
+	}
+	if _, err := e.st.W.ExecContext(e.ctx, `UPDATE node SET agent_caps = ?, last_seen_at = ? WHERE id = ?`, strings.Join(caps, " "), seen, id); err != nil {
+		e.t.Fatal(err)
 	}
 }
 
-func (e *env) setAddress(id, addr string) {
+func (e *regionEnv) setAddress(id, addr string) {
 	e.t.Helper()
 	if _, err := e.st.W.ExecContext(e.ctx, `UPDATE node SET address = ? WHERE id = ?`, addr, id); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
-func (e *env) setCountry(id, cc string) {
+func (e *regionEnv) setCountry(id, cc string) {
 	e.t.Helper()
 	if _, err := e.st.W.ExecContext(e.ctx, `UPDATE node SET country_code = ? WHERE id = ?`, cc, id); err != nil {
 		e.t.Fatal(err)
 	}
 }
 
-func (e *env) node(id string) store.NodeRow {
+func (e *regionEnv) node(id string) store.NodeRow {
 	e.t.Helper()
 	n, err := e.st.Node(e.ctx, id)
 	if err != nil {
@@ -242,7 +257,7 @@ func (e *env) node(id string) store.NodeRow {
 
 // agent is the fake agent's answer to a command: every source asked answers (ok, the env's country) unless over says otherwise. A
 // family 6 command is answered for the sources it asks about only.
-func (e *env) agent(_ string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+func (e *regionEnv) agent(_ string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
 	var out struct {
 		Egress  string           `json:"egress"`
 		Sources []map[string]any `json:"sources"`
@@ -288,12 +303,12 @@ func (e *env) agent(_ string, req *agentv1.NodeCheck) (*agentv1.CommandResult, e
 }
 
 // runBoth runs the check on a node as the scheduler does, in this goroutine.
-func (e *env) runBoth(id, trigger string) {
+func (e *regionEnv) runBoth(id, trigger string) {
 	e.t.Helper()
 	e.svc.runNode(e.ctx, kinds[kindIPRegion], kindIPRegion, e.node(id), trigger)
 }
 
-func (e *env) row(id string, family int64) store.NodeCheckRow {
+func (e *regionEnv) row(id string, family int64) store.NodeCheckRow {
 	e.t.Helper()
 	rows, err := e.st.NodeChecks(e.ctx, id)
 	if err != nil {
@@ -308,7 +323,7 @@ func (e *env) row(id string, family int64) store.NodeCheckRow {
 	return store.NodeCheckRow{}
 }
 
-func (e *env) rec(id string, family int64) record {
+func (e *regionEnv) rec(id string, family int64) record {
 	r := e.row(id, family)
 	return decodeRecord(&r)
 }
@@ -332,7 +347,7 @@ func dbipFileFor(ranges map[string]string, padK int) []byte {
 }
 
 // get reads the RPC answer of a node.
-func (e *env) get(id string) *nodecheckv1.GetIpRegionResponse {
+func (e *regionEnv) get(id string) *nodecheckv1.GetIpRegionResponse {
 	e.t.Helper()
 	r, err := e.svc.GetIpRegion(e.ctx, connect.NewRequest(&nodecheckv1.GetIpRegionRequest{NodeId: id}))
 	if err != nil {

@@ -16,9 +16,9 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1/nodecheckv1connect"
 )
 
-// The methods of the checks that are not built yet answer Unimplemented (and nothing else); the handler refuses a request body over
-// 16 KiB.
-func TestMethodsOfChecksNotBuiltAreUnimplemented(t *testing.T) {
+// Until a check is built on it, its method answers Unimplemented (and nothing else): the sites (the IP region and the reach checks
+// have their own tests). The handler refuses a request body over 16 KiB.
+func TestEveryMethodIsUnimplementedUntilItsCheckExists(t *testing.T) {
 	path, h := New(nil, nil, slog.Default(), time.Now).Handler()
 	if path != "/mistgate.nodecheck.v1.NodeCheckService/" {
 		t.Fatalf("handler path = %q", path)
@@ -29,13 +29,8 @@ func TestMethodsOfChecksNotBuiltAreUnimplemented(t *testing.T) {
 	ctx := context.Background()
 
 	_, err := cli.GetSiteAccess(ctx, connect.NewRequest(&nodecheckv1.GetSiteAccessRequest{NodeId: "nod_1"}))
-	_, err2 := cli.GetTspuMatrix(ctx, connect.NewRequest(&nodecheckv1.GetTspuMatrixRequest{NodeId: "nod_1"}))
-	_, err3 := cli.GetLatencyMap(ctx, connect.NewRequest(&nodecheckv1.GetLatencyMapRequest{NodeId: "nod_1"}))
-	_, err4 := cli.GetFleetChecks(ctx, connect.NewRequest(&nodecheckv1.GetFleetChecksRequest{}))
-	for i, err := range []error{err, err2, err3, err4} {
-		if connect.CodeOf(err) != connect.CodeUnimplemented {
-			t.Errorf("method %d: %v, want unimplemented", i, err)
-		}
+	if connect.CodeOf(err) != connect.CodeUnimplemented {
+		t.Errorf("GetSiteAccess: %v, want unimplemented", err)
 	}
 
 	_, err = cli.GetIpRegion(ctx, connect.NewRequest(&nodecheckv1.GetIpRegionRequest{NodeId: strings.Repeat("x", 17<<10)}))

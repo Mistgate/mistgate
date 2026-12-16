@@ -838,6 +838,23 @@ func TestPointVerdictsOfAProbe(t *testing.T) {
 	}
 }
 
+// The point keeps the shortest handshake time among the targets that connected (the node's round trip as the probe sees it); a target
+// that did not connect, or that reports no time, is not a measurement.
+func TestPointKeepsTheShortestHandshake(t *testing.T) {
+	probe := store.OwnProbe{ID: "prb_de1", Name: "probe-de1", City: "de1", Kind: "home"}
+	tls := Target{Kind: "tls", SNI: "a.example.test"}
+	r := func(word string, ms uint32) SyncResult {
+		return SyncResult{TCP: word, TCPMS: ms, TLS: "ok", Fetch: "-"}
+	}
+	items := []targetResult{{tls, r("ok", 48)}, {tls, r("ok", 31)}, {tls, r("timeout", 5)}, {tls, r("ok", 0)}}
+	if v := judgeProbe(probe, items, "blocked", time.Unix(1_700_000_000, 0)); v.MS != 31 {
+		t.Errorf("ms = %d, want 31", v.MS)
+	}
+	if v := judgeProbe(probe, items[2:3], "blocked", time.Unix(1_700_000_000, 0)); v.MS != 0 {
+		t.Errorf("no connected target: ms = %d, want 0", v.MS)
+	}
+}
+
 // A revocation or a network change takes the point out of every recent row, not just the newest: the alerts read ten.
 func TestRefoldRewritesTheHistoryInPlace(t *testing.T) {
 	f := probeFixture(t)

@@ -18,10 +18,9 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// agentLink is what the checks need of the fleet: the live rows (who is connected and with which capabilities) and the command. The
-// fleet is the production one; the tests bring their own.
+// agentLink is what the checks need of the fleet: the command. The fleet is the production one; the tests bring their own. Who is
+// connected, and with which capabilities, is read from the store (NodeLive), as the other checks do.
 type agentLink interface {
-	Live(ctx context.Context) ([]store.NodeLiveRow, error)
 	NodeCheck(ctx context.Context, nodeID string, req *agentv1.NodeCheck, wait time.Duration) (*agentv1.CommandResult, error)
 }
 

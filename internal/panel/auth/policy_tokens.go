@@ -76,6 +76,9 @@ var tokenProcedures = map[string]int{
 	adminv1connect.ClientProbeServiceGetClientProbeProcedure: TokenAccessDirect,
 	// Whether desktop client API discovery is enabled; no token, link or device data is returned.
 	adminv1connect.ClientApiServiceGetClientApiProcedure: TokenAccessDirect,
+	// The status of the integrations (integrations_status): states and short codes, no token, chat id, bucket or address; the rows
+	// only the owner may see are left out of an answer to any other role.
+	adminv1connect.IntegrationStatusServiceGetIntegrationStatusProcedure: TokenAccessDirect,
 	// Which devices receive REALITY and whether their app sends a post-quantum handshake: the person, the app string the device reported
 	// and counts; no link, no key, no address.
 	adminv1connect.ClientCompatServiceListOutdatedDevicesProcedure: TokenAccessDirect,

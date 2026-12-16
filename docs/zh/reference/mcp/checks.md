@@ -18,8 +18,8 @@ meta:
 
 | 工具 | 权限级别 | 返回内容 |
 |---|---|---|
-| `node_ip_region` | readonly | 节点地址所在的国家，IPv4 与 IPv6 分别给出：GeoIP 数据源的共识（面板自带的离线数据和节点从公共服务取得的回答）、有多少回答及多少一致、与节点所设国家是否相符以及连续多少次检测不符（两次起告警）、不一致或未回答的数据源、显示国家的服务、各服务能否通过该地址使用的标志（无验证码搜索、YouTube Premium 与 Music、ChatGPT、访客访问 Reddit、Netflix）、近 30 天的变化，以及 IPv4 与 IPv6 是否不同。只读取已保存的结果，不会启动任何检测。 |
-| `node_ip_reputation` | readonly | 地址类型（托管、移动）、AS 号与组织、是否为已知匿名化服务、持有该地址的公开名单（Tor 出口、Spamhaus DROP），以及俄罗斯封锁名单是否包含它。只读取已保存的结果，不会启动任何检测。 |
+| `node_ip_region` | 只读 | 节点地址所在的国家，IPv4 与 IPv6 分别给出：GeoIP 数据源的共识（面板自带的离线数据和节点从公共服务取得的回答）、有多少回答及多少一致、与节点所设国家是否相符以及连续多少次检测不符（两次起告警）、不一致或未回答的数据源、显示国家的服务、各服务能否通过该地址使用的标志（无验证码搜索、YouTube Premium 与 Music、ChatGPT、访客访问 Reddit、Netflix）、近 30 天的变化，以及 IPv4 与 IPv6 是否不同。只读取已保存的结果，不会启动任何检测。 |
+| `node_ip_reputation` | 只读 | 地址类型（托管、移动）、AS 号与组织、是否为已知匿名化服务、持有该地址的公开名单（Tor 出口、Spamhaus DROP），以及俄罗斯封锁名单是否包含它。只读取已保存的结果，不会启动任何检测。 |
 
 节点的已保存结果由所有者刷新：IP 地区检测对每个节点每天在各自的时间运行一次，节点地址变化时运行，也可由所有者在管理后台点击按钮运行。超过 36 小时的检测显示为 `stale`。
 
@@ -39,6 +39,16 @@ IP Geolocation by DB-IP (<https://db-ip.com>)。DB-IP Lite Country 数据库采�
 
 节点端口从俄罗斯境内看起来如何、通往节点的路径上的 DPI 阻断、延迟地图，以及整个节点集群的检测汇总表。
 
+| 工具 | 权限级别 | 返回内容 |
+|---|---|---|
+| `node_tspu_matrix` | 只读 | `node`、`family`（4 或 6，默认 4）。根据各数据源（Globalping、TSPU 探测、自有探测点、cheburcheck）的最新一轮，给出节点端口从面板所观察国家看起来如何：每个端口和协议有多少站点能看到（`open` / `answered`、`pct`）、握手后被切断的（`dpi_cut`）、被拒绝的和无响应的、结论（80% 起 `ok`，50% 起 `partial`，`bad`，`unknown`）及其可信度（`eyeball`、`dc_only`、`uncertain`）；最多 30 个站点，含网络、类型和每个端口的状态；带 `address_shared` 标记的数据源（Globalping 和 cheburcheck 会拿到节点地址）及其状态。UDP 端口始终为 `unknown`。对位于该国家的节点还有 `outbound`：它自己的 TSPU 探测看到的其他节点。调用本身不做任何测量。只显示节点名称。 |
+| `node_latency_map` | 只读 | `node`、`hours`（1 到 720，默认 24）。按分组（`ru`、`neighbors`、`europe`、`world`）给出到节点的往返时间和丢包：点数、最小、平均和最大值、`loss_pct`、有丢包或偏慢的点（`lossy_points`）以及最差的点。`no_points` 的分组没有被测量。数据来自 Globalping、自有探测点和集群中的其他节点。只显示节点名称。 |
+| `fleet_checks_summary` | 只读 | 无参数。每个活动节点一行：声明的国家与数据库得出的国家、服务标志、能访问的网站、从俄罗斯有多少站点能看到其主端口（`tspu_open` / `tspu_answered`、`dpi_cuts`）、近 24 小时丢包最严重的分组，以及每项检测的状态。从未运行过的检测显示 `never_run`。没有速度列。只显示节点名称。 |
+
 ## 集成
 
 面板所连接内容的状态：管理员和用户的 Telegram 机器人、备份、订阅主机以及节点检测的数据源。
+
+| 工具 | 权限级别 | 返回内容 |
+|---|---|---|
+| `integrations_status` | 只读 | `problems_only`（可选）。面板所连接内容的状态：先列出需要关注的行（`needs_action`、`degraded`、`broken`），每行带简短的原因代码、可处理的页面、所依赖和所影响的项目；其余行只按状态给出数量。不会当场检查任何内容，返回的是面板已知的状态。只有所有者能看到的行，对较低角色的令牌显示为 `needs_owner`；Cloudflare 版不具备的功能显示为 `edition_unavailable`。不返回令牌、聊天 ID、存储桶名或地址。 |

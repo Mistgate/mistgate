@@ -5,8 +5,9 @@ package mistgate.admin.v1;
 // API tokens and the approval inbox. One token model serves scripts
 // (Connect-RPC with "Authorization: Bearer <secret>") and the MCP server. Conventions: common.proto.
 //
-// Everything here is OWNER-ONLY and is reached only from the signed-in admin UI: a token itself can never call
-// these procedures (they are not on the token allow-list). Creating a token, changing its bulk user-change permission,
+// The ApiTokenService and the ApprovalService are OWNER-ONLY and are reached only from the signed-in admin UI: a token itself can never call
+// these procedures (they are not on the token allow-list). The IntegrationStatusService at the end of the file is the
+// one exception: every admin and a token of any profile reads it (see there). Creating a token, changing its bulk user-change permission,
 // revoking it and approving a change need a fresh step-up (auth.Service.RequireStepUp), like removing a passkey.
 //
 // TOKENS. A token has a name, a profile (what it may do: readonly, operator, admin, mapped to the roles
@@ -49,6 +50,60 @@ service ApprovalService {
   rpc Approve(ApproveRequest) returns (ApproveResponse);
   // The owner refuses. The agent's apply fails with "rejected by the owner". No step-up.
   rpc Reject(RejectRequest) returns (RejectResponse);
+}
+
+// STATUS OF THE INTEGRATIONS (notes/integrations-inventory.md, 5.4). One read of every outside link the panel has: the two
+// Telegram bots, the panel watcher, the assistant, API tokens, approvals, scheduled tasks, Turnstile, backups, WARP, the
+// addresses, the subscription host, the client API, the photo key of the decoy sites, updates, metrics, the sources of the
+// country check and the edition. Nothing is checked on the spot: every row reads what its own module already knows, so the call
+// is cheap and answers from the database and from memory. It never carries a secret, a token, a chat id, a bucket or a node
+// address; `reason` is a short code from a fixed dictionary, never free text from outside.
+//
+// WHO. Every signed-in admin and a token of any profile may read it (levelRead, TokenAccessDirect). A row that tells what only the
+// owner may see (backups, API tokens, approvals, Turnstile, the assistant, the addresses, metrics, the photo key) comes as
+// state "needs_owner" with an empty reason and count for anyone else. Changing a setting stays where it was: with the owner.
+//
+// EDITIONS. On the Cloudflare edition a row of a feature the edition lacks (internal/panel/edition) is "edition_unavailable".
+// The alerts of Health that follow these rows (backup_failed, admin_bot_down, people_bot_down, sub_host_down,
+// reach_source_down) are raised on the VPS edition only: the state of an isolate is in memory.
+service IntegrationStatusService {
+  // Every row, in a fixed order; with problems_only only the rows that need a look: needs_action, degraded and broken.
+  rpc GetIntegrationStatus(GetIntegrationStatusRequest) returns (GetIntegrationStatusResponse);
+}
+
+message GetIntegrationStatusRequest {
+  // Leave out the rows that work, are off, are not set up, are unavailable in the edition or are the owner's to see.
+  bool problems_only = 1;
+}
+
+message GetIntegrationStatusResponse {
+  repeated IntegrationRow rows = 1;
+  // When the rows were read.
+  int64 checked_unix = 2 [jstype = JS_NUMBER];
+}
+
+message IntegrationRow {
+  // telegram_admin_bot, telegram_people_bot, panel_watcher, assistant, mcp_tokens, approvals, scheduled_tasks, turnstile,
+  // backups, warp, domains, subscription_host, client_api, decoy_photos, updates, metrics, reach_globalping,
+  // reach_blocklists, reach_tspuprobe, reach_cheburcheck, reach_bsbord, reach_klick, reach_ownprobe, edge_edition.
+  string id = 1;
+  // notify | ai | cloudflare | addresses | reach | clients | updates | ops
+  string group = 2;
+  // not_configured | off | needs_action | ok | degraded | broken | edition_unavailable | needs_owner
+  string state = 3;
+  // A short code that says why (revoked, unreachable, conflict, last_backup_failed, caa_lost, not_seen, ...); "" when there is
+  // nothing to say. Never free text from outside.
+  string reason = 4;
+  // When the row was read, and when the integration last worked as far as the panel knows (0 = unknown).
+  int64 checked_unix = 5 [jstype = JS_NUMBER];
+  int64 last_ok_unix = 6 [jstype = JS_NUMBER];
+  // Approvals waiting, tasks failing, nodes with WARP down, tokens alive ...; 0 = not applicable or none.
+  uint32 count = 7;
+  // The admin route that fixes it ("/settings/backups", "/ai?tab=approvals").
+  string page = 8;
+  // The rows this one needs and the rows that stop working without it: constants of the inventory graph.
+  repeated string depends_on = 9;
+  repeated string affects = 10;
 }
 
 // ---------------------------------------------------------------------------------------------------

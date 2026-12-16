@@ -6,21 +6,42 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	nodecheckv1 "github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1"
 )
 
+// useIPRegion resets what the shared fake of the node checks (tools_tspu_test.go) remembers of GetIpRegion.
+func useIPRegion(t *testing.T) {
+	t.Helper()
+	useFakeNodeCheck(t)
+	ipRegionMu.Lock()
+	ipRegionAsked = nil
+	ipRegionMu.Unlock()
+}
+
 // The fake panel answers GetIpRegion with a node that the databases put in the Netherlands (the node is set to Germany): IPv4 with
 // a dissenting source and one that did not answer, IPv6 with no result yet.
 
-func (w *world) GetIpRegion(_ context.Context, r *connect.Request[nodecheckv1.GetIpRegionRequest]) (*connect.Response[nodecheckv1.GetIpRegionResponse], error) {
-	w.mu.Lock()
-	w.ipRegionReqs = append(w.ipRegionReqs, r.Msg.GetNodeId())
-	w.mu.Unlock()
+// ipRegionAsked are the node ids GetIpRegion was asked for in this test.
+var (
+	ipRegionMu    sync.Mutex
+	ipRegionAsked []string
+)
+
+func askedIPRegion() []string {
+	ipRegionMu.Lock()
+	defer ipRegionMu.Unlock()
+	return slices.Clone(ipRegionAsked)
+}
+
+func (f *fakeNodeCheck) GetIpRegion(_ context.Context, r *connect.Request[nodecheckv1.GetIpRegionRequest]) (*connect.Response[nodecheckv1.GetIpRegionResponse], error) {
+	ipRegionMu.Lock()
+	ipRegionAsked = append(ipRegionAsked, r.Msg.GetNodeId())
+	ipRegionMu.Unlock()
 	return connect.NewResponse(&nodecheckv1.GetIpRegionResponse{
 		NodeId: r.Msg.GetNodeId(), NodeName: "de1", DeclaredCountry: "DE", V4V6Split: 17,
 		Results: []*nodecheckv1.IpRegionResult{{
@@ -45,6 +66,7 @@ func (w *world) GetIpRegion(_ context.Context, r *connect.Request[nodecheckv1.Ge
 }
 
 func TestIPRegionToolsAreReadOnlyAndOpenToEveryProfile(t *testing.T) {
+	useIPRegion(t)
 	e := newTestEnv(t)
 	for _, p := range []Profile{ProfileReadonly, ProfileOperator, ProfileAdmin} {
 		_, secret := e.token(p)
@@ -68,6 +90,7 @@ func TestIPRegionToolsAreReadOnlyAndOpenToEveryProfile(t *testing.T) {
 }
 
 func TestNodeIPRegionShowsTheVotesAndNoAddress(t *testing.T) {
+	useIPRegion(t)
 	e := newTestEnv(t)
 	_, secret := e.token(ProfileReadonly)
 	s := e.session(secret)
@@ -106,20 +129,21 @@ func TestNodeIPRegionShowsTheVotesAndNoAddress(t *testing.T) {
 	if len(v.Results) != 1 || v.Results[0].Family != 6 || len(v.Changes) != 0 {
 		t.Errorf("family 6 only: %+v", v)
 	}
-	if got := e.w.ipRegionReqs; len(got) < 2 || got[len(got)-1] != nodeA {
+	if got := askedIPRegion(); len(got) < 2 || got[len(got)-1] != nodeA {
 		t.Errorf("the panel was asked for %v", got)
 	}
 	// only a node of the fleet can be named: not an address, not a URL, nothing
-	before := len(e.w.ipRegionReqs)
+	before := len(askedIPRegion())
 	for _, args := range []map[string]any{{"node": "203.0.113.77"}, {"node": "https://example.com/"}, {"node": ""}, {"node": "nowhere"}, {"node": "de1", "family": 5}} {
 		mustFail(t, s, "node_ip_region", args)
 	}
-	if len(e.w.ipRegionReqs) != before {
+	if len(askedIPRegion()) != before {
 		t.Errorf("the panel was asked for what is not a node")
 	}
 }
 
 func TestNodeIPReputation(t *testing.T) {
+	useIPRegion(t)
 	e := newTestEnv(t)
 	_, secret := e.token(ProfileReadonly)
 	out := mustOK(t, e.session(secret), "node_ip_reputation", map[string]any{"node": "de1"})
@@ -139,5 +163,3 @@ func TestNodeIPReputation(t *testing.T) {
 		t.Errorf("note = %q", v.Note)
 	}
 }
-
-var _ = sdk.Tool{}

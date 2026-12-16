@@ -28,7 +28,6 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/decoysite/v1/decoysitev1connect"
-	"github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1/nodecheckv1connect"
 	opsv1 "github.com/mistgate/mistgate/gen/mistgate/ops/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/ops/v1/opsv1connect"
 	probev1 "github.com/mistgate/mistgate/gen/mistgate/probe/v1"
@@ -325,7 +324,6 @@ type world struct {
 	recordUserChange func(context.Context, int)
 	adminv1connect.UnimplementedFleetServiceHandler
 	adminv1connect.UnimplementedNodeServiceHandler
-	nodecheckv1connect.UnimplementedNodeCheckServiceHandler
 	adminv1connect.UnimplementedHealthServiceHandler
 	adminv1connect.UnimplementedUserServiceHandler
 	adminv1connect.UnimplementedGroupServiceHandler
@@ -342,6 +340,7 @@ type world struct {
 	adminv1connect.UnimplementedClientApiServiceHandler
 	adminv1connect.UnimplementedClientCompatServiceHandler
 	adminv1connect.UnimplementedRelayServiceHandler
+	adminv1connect.UnimplementedIntegrationStatusServiceHandler // GetIntegrationStatus (tools_integrations_test.go)
 	opsv1connect.UnimplementedOpsServiceHandler
 
 	lib           *fakeLibrary   // the decoy library (decoy_site_tools_test.go)
@@ -372,8 +371,7 @@ type world struct {
 	traceReqs           []*probev1.NodeTraceRequest
 	dnsReqs             []*probev1.NodeDnsCheckRequest
 	sniReqs             []*probev1.NodeSniScanRequest
-	ipRegionReqs        []string // the node ids GetIpRegion was asked for
-	sniError            string   // the error word NodeSniScan answers with
+	sniError            string // the error word NodeSniScan answers with
 	speedReqs           []*probev1.PathSpeedRequest
 	speedResultReqs     []*probev1.PathSpeedResultsRequest
 	speedCode           string // the error code PathSpeed answers with
@@ -2109,14 +2107,15 @@ func (w *world) api(a *fakeAuth) http.Handler {
 		func() (string, http.Handler) { return adminv1connect.NewClientApiServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewClientCompatServiceHandler(w) },
 		func() (string, http.Handler) { return adminv1connect.NewRelayServiceHandler(w) },
+		func() (string, http.Handler) { return adminv1connect.NewIntegrationStatusServiceHandler(w) },
 		func() (string, http.Handler) { return probev1connect.NewProbeServiceHandler(w) },
-		func() (string, http.Handler) { return nodecheckv1connect.NewNodeCheckServiceHandler(w) },
 		func() (string, http.Handler) { return opsv1connect.NewOpsServiceHandler(w) },
 		func() (string, http.Handler) { return tasksv1connect.NewTasksServiceHandler(w.tasks) },
 		func() (string, http.Handler) { return decoysitev1connect.NewDecoySiteServiceHandler(w.lib) },
 		func() (string, http.Handler) { return subhostv1connect.NewSubscriptionHostServiceHandler(&w.subhost) },
 		func() (string, http.Handler) { return proposalv1connect.NewProposalServiceHandler(w.props) },
 		func() (string, http.Handler) { return usernotifyv1connect.NewUserNotifyServiceHandler(&w.notify) },
+		w.nodeCheckHandler, // tools_tspu_test.go
 	} {
 		p, hh := h()
 		mux.Handle(p, hh)

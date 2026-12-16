@@ -87,6 +87,18 @@ describe("panel watcher", () => {
     expect((env.WATCH as MemoryKV).writes).toHaveLength(0);
   });
 
+  it("marks its request for the panel with X-Mistgate-Watcher, and only the health request (not Telegram)", async () => {
+    const env = makeEnv({ ALERT_AFTER: "1" });
+    const mock = fetchMock(env, () => health(502));
+
+    await check(env);
+
+    const [healthCall, telegramCall] = mock.mock.calls;
+    expect(new Headers(healthCall[1]?.headers).get("x-mistgate-watcher")).toBe("1");
+    expect(String(telegramCall[0])).toContain("api.telegram.org");
+    expect(new Headers(telegramCall[1]?.headers).get("x-mistgate-watcher")).toBeNull();
+  });
+
   it("counts 5xx responses as failures", async () => {
     const env = makeEnv({ ALERT_AFTER: "2" });
     const mock = fetchMock(env, () => health(502));

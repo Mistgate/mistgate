@@ -104,7 +104,7 @@ func (s *Service) tick(ctx context.Context) {
 		s.warn(ctx, "read nodes", "node_check_read_failed", err)
 		return
 	}
-	live, err := s.link.Live(ctx)
+	live, err := s.st.NodeLive(ctx, s.now(), "", false)
 	if err != nil {
 		s.warn(ctx, "read live nodes", "node_check_read_failed", err)
 		return
