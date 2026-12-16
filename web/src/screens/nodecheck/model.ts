@@ -57,6 +57,75 @@ export function sitesOf(s: SiteAccess | null | undefined, family: Family) {
   return { head: r?.head ?? neverRun("site_reach", family), r };
 }
 
+export type SiteGroup = SiteAccess["results"][number]["groups"][number];
+export type Site = SiteGroup["sites"][number];
+
+/** The names of the sites are their own (a brand): not translated. An id the list does not know is shown as it came. */
+const siteNames: Record<string, string> = {
+  spotify: "Spotify",
+  netflix: "Netflix",
+  disneyplus: "Disney+",
+  hulu: "Hulu",
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  copilot: "Copilot",
+  patreon: "Patreon",
+  google_play: "Google Play",
+  app_store: "App Store",
+  twitch: "Twitch",
+  mongodb: "MongoDB",
+  youtube: "YouTube",
+  discord: "Discord",
+  instagram: "Instagram",
+  facebook: "Facebook",
+  x: "X",
+  linkedin: "LinkedIn",
+  telegram_web: "Telegram Web",
+  whatsapp_web: "WhatsApp Web",
+  signal: "Signal",
+  rutracker: "RuTracker",
+  amnezia: "Amnezia",
+  outline: "Outline",
+};
+export const siteName = (id: string) => siteNames[id] ?? id;
+
+/** The look of a site's verdict (the board's `.ck-v` and its dot). A challenge is not a block and not counted; an unclear site is neither. */
+export const siteLook: Record<string, { dot: Dot; tone: "" | "warn" | "crit" | "mu"; word: MessageKey }> = {
+  available: { dot: "ok", tone: "", word: "ck.sites.v.ok" },
+  geo_blocked: { dot: "warn", tone: "warn", word: "ck.sites.v.geo" },
+  blocked_network: { dot: "crit", tone: "crit", word: "ck.sites.v.net" },
+  challenge: { dot: "sky", tone: "mu", word: "ck.sites.v.chal" },
+  unknown: { dot: "off", tone: "mu", word: "ck.sites.v.unk" },
+};
+export const siteLookOf = (verdict: string) => siteLook[verdict] ?? siteLook.unknown!;
+
+const layerWords: Record<string, MessageKey> = {
+  dns_fail: "ck.sites.l.dns_fail",
+  dns_stub: "ck.sites.l.dns_stub",
+  tcp_refused: "ck.sites.l.tcp_refused",
+  tcp_timeout: "ck.sites.l.tcp_timeout",
+  tls_reset: "ck.sites.l.tls_reset",
+  tls_cert: "ck.sites.l.tls_cert",
+  body_marker: "ck.sites.l.body_marker",
+  redirect_region: "ck.sites.l.redirect_region",
+};
+/** Where a site stopped, in words: the layer (DNS, TCP, TLS, HTTP) that gave the verdict; "" for a site that opened. */
+export function siteLayer(t: T, s: Site): string {
+  if (s.verdict === "available") return "";
+  if (s.verdict === "challenge") return t("ck.sites.l.chal");
+  if (s.layer === "http_status") return s.http > 0 ? t("ck.sites.l.http_status", { code: s.http }) : t("ck.sites.l.none");
+  const key = layerWords[s.layer];
+  return key ? t(key) : t("ck.sites.l.none");
+}
+
+/** The sites that open over IPv4 and are shut over IPv6 (a known block, not a doubt): the ids, in the order of the list. */
+export function worseOnV6(s: SiteAccess | null | undefined): string[] {
+  const sites = (family: Family) => (sitesOf(s, family).r?.groups ?? []).flatMap((g) => g.sites);
+  const v6 = sites(6);
+  const open4 = new Set(sites(4).filter((x) => x.verdict === "available").map((x) => x.id));
+  return v6.filter((x) => (x.verdict === "geo_blocked" || x.verdict === "blocked_network") && open4.has(x.id)).map((x) => x.id);
+}
+
 /** The port the tile speaks of: 443 when the node serves it, else the lowest TCP port, else the first. */
 export function mainPort(summary: readonly PortSummary[]): PortSummary | undefined {
   const tcp = summary.filter((p) => p.proto === "tcp");
@@ -252,7 +321,9 @@ export function sitesTile(c: Ctx, s: SiteAccess | null | undefined): Tile {
       const open = groups.reduce((n, g) => n + g.available, 0);
       const geo = groups.reduce((n, g) => n + g.geoBlocked, 0);
       const share = open / answered;
-      const sub = geo > 0 ? t("ck.ts.sitesGeo", { a: open, n: answered, g: geo }) : t("ck.ts.sites", { a: open, n: answered });
+      const worse = c.family === 6 && worseOnV6(s).length > 0;
+      const base = geo > 0 ? t("ck.ts.sitesGeo", { a: open, n: answered, g: geo }) : t("ck.ts.sites", { a: open, n: answered });
+      const sub = worse ? `${base}, ${t("ck.ts.sitesWorse")}` : base;
       look =
         share === 1
           ? { word: t("ck.tv.all"), sub, dot: "ok", tone: "", subTone: "" }
@@ -374,7 +445,12 @@ export function answerOf(c: Ctx, r: Reads, tiles: readonly Tile[]): Answer {
 
   // the sites
   const sitesTileV = tiles.find((x) => x.id === "sites");
-  if (sitesTileV && (sitesTileV.dot === "ok") && sitesTileV.word !== t("ck.tv.none")) ok.push(t("ck.ok.sites"));
+  // over IPv6 the people see fewer sites than over IPv4: the board's remark, with the three first by name
+  const worse = c.family === 6 ? worseOnV6(r.sites) : [];
+  if (sitesTileV && sitesTileV.dot === "ok" && sitesTileV.word !== t("ck.tv.none") && worse.length === 0) ok.push(t("ck.ok.sites"));
+  if (worse.length > 0) {
+    items.push({ id: "sites-v6", tone: "bad", title: t.n("ck.it.sites6.t", worse.length), sub: t("ck.it.sites6.s", { names: worse.slice(0, 3).map(siteName).join(", ") }), go: t("ck.go.sites"), section: "sites" });
+  }
 
   // the port from the country, or the cut on the way out of it
   const m = r.matrix;

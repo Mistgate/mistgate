@@ -371,6 +371,9 @@
 .ck-tb.out .ck-tr {
   grid-template-columns: 120px 120px minmax(0, 1.5fr) minmax(0, 1fr) 96px;
 }
+.ck-tb.site .ck-tr {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.6fr) 72px;
+}
 
 /* a summary with numbers */
 .ck-big {
@@ -1187,6 +1190,38 @@
   .ck-tb.out .ck-tr > :nth-child(n + 3),
   .ck-tb.rp-tb .ck-tr > :nth-child(n + 3) {
     grid-column: 1 / -1;
+  }  /* the sites: the name and the time on the first line, the verdict and the layer under them */
+  .ck-tb.site .ck-tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "n t" "v v" "l l";
+    gap: 2px 12px;
+    padding-block: 8px;
+  }
+  .ck-tb.site .ck-tr.hd {
+    display: none;
+  }
+  .ck-tb.site .ck-tr.sub {
+    grid-template-areas: none;
+    min-height: 32px;
+    padding-block: 0;
+  }
+  .ck-tb.site .ck-tr > :nth-child(1) {
+    grid-area: n;
+  }
+  .ck-tb.site .ck-tr > :nth-child(2) {
+    grid-area: v;
+  }
+  .ck-tb.site .ck-tr > :nth-child(3) {
+    grid-area: l;
+  }
+  .ck-tb.site .ck-tr > :nth-child(4) {
+    grid-area: t;
+  }
+  .ck-tb.site .ck-tr.sub > .ck-gp {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .ck-tb.site .ck-tr .se.none {
+    display: none;
   }
   .ck-pr {
     grid-template-columns: minmax(0, 1fr) auto;
