@@ -56,6 +56,7 @@ describe("NewYear and its switch", () => {
     );
     expect(host!.querySelector(".ny-g")).toBeNull();
     expect(host!.querySelector("button")).toBeNull();
+    expect(host!.querySelector("[role=group]")).toBeNull();
   });
 
   it("is on in the season; the snowflake turns it off and the device remembers", () => {
@@ -68,7 +69,12 @@ describe("NewYear and its switch", () => {
     );
     const btn = host!.querySelector<HTMLButtonElement>("button")!;
     expect(btn.getAttribute("aria-pressed")).toBe("true");
-    expect(btn.getAttribute("aria-label")).toBe("New Year look");
+    expect(btn.getAttribute("aria-label")).toBe("Garland and snow");
+    expect(btn.title).toBe("Garland and snow");
+    // the 34px button sits in its own group, the same frame as the theme switch
+    expect(btn.parentElement!.getAttribute("role")).toBe("group");
+    expect(btn.parentElement!.getAttribute("aria-label")).toBe("New Year look");
+    expect(btn.querySelector("path")!.getAttribute("d")).toMatch(/^M12\.00 20\.00L12\.00 4\.00M13\.56 5\.04/);
     expect(document.querySelector(".ny-g")).not.toBeNull();
 
     act(() => btn.click());
