@@ -103,7 +103,7 @@ export function keyBody(c: AmzCtx): HTMLElement {
         h(
           "ul",
           { class: "a-srv" },
-          ...set.servers.map((x) => h("li", null, flag(c, { country_code: x.cc, place: "", label: x.country }, true), h("span", { class: "nm" }, h("bdi", null, x.country), x.mark && h("span", { class: "id" }, x.mark)), x.host && h("span", { class: "dom" }, x.host))),
+          ...set.servers.map((x) => h("li", null, flag(c, { country_code: x.cc, place: "", label: x.country }, true), h("span", { class: "nm" }, h("bdi", null, x.country), x.mark && h("span", { class: "id" }, x.mark)))),
         ),
     );
   // the owner offers "Russian services direct": two cards of one kind, the ordinary key first; what the second one costs under it

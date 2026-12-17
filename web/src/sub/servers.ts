@@ -69,7 +69,7 @@ function dnsText(c: Ctx, x: ServerEntry): string {
 const meter = (level: LoadLevel) => h("span", { class: `u-meter${level === "high" ? " hi" : ""}`, "aria-hidden": "true" }, ...[1, 2, 3].map((n) => h("i", { class: n <= fills[level] ? "f" : "" })));
 
 /**
- * The name cell of a row: the flag, then the country, the owner's place and the number among the twins, and under them the domain the keys connect to (when the panel says it).
+ * The name cell of a row: the flag, then the country, the owner's place and the number among the twins, and, on a phone, the line under it.
  * With the checks on, the cell of a computer's row is the button that unfolds it (`toggle`), and a phone's name carries the line under it (`under`).
  */
 function nameCell(c: Ctx, all: ServerEntry[], x: ServerEntry, phone: boolean, o: { toggle?: boolean; under?: Kid } = {}): HTMLElement {
@@ -90,7 +90,6 @@ function nameCell(c: Ctx, all: ServerEntry[], x: ServerEntry, phone: boolean, o:
       "span",
       { class: "nx" },
       h("span", { class: "l1" }, h("span", null, h("bdi", null, n.country)), n.place && h("small", null, h("bdi", null, n.place)), num && h("span", { class: "id" }, num)),
-      x.host && h("span", { class: "dom" }, x.host),
       o.under,
     ),
   );

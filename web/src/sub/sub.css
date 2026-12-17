@@ -203,10 +203,9 @@ button.u-stat:hover .n { color: var(--text); }
 .u-name { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 15px; line-height: 20px; font-weight: 500; white-space: nowrap; }
 .u-name small { font-size: 13px; font-weight: 400; color: var(--sec); }
 .u-name .id { font: 400 12px/16px var(--mono); color: var(--muted); }
-/* the domain of the server under its name (the board's .u-name .nx / .l1 / .dom) */
+/* the name of the server and, on a phone, the line under it (the board's .u-name .nx / .l1) */
 .u-name .nx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .u-name .l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.u-name .dom { font: 400 12px/16px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .u-load { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--sec); }
 .u-meter { display: flex; gap: 2px; }
 .u-meter i { display: block; width: 16px; height: 4px; border-radius: 2px; background: var(--hair); }
@@ -403,7 +402,6 @@ button.a-set:hover { background: color-mix(in srgb, var(--text) 3%, transparent)
 .a-srv .fl2 { width: 20px; height: 14px; border-radius: 3px; }
 .a-srv .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .a-srv .id { margin-inline-start: 8px; font: 400 12px/16px var(--mono); color: var(--sec); }
-.a-srv .dom { flex: 1 0 auto; text-align: end; font: 400 12px/16px var(--mono); color: var(--muted); }
 /* the key's window is a frame: the head and the foot stay, the middle scrolls (the board's .a-dlg.key); the six devices are a grid of tiles */
 .a-dlg.key { max-height: min(720px, calc(100dvh - 128px)); }
 .a-dlg.key .a-seg { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }

@@ -131,20 +131,22 @@ describe("the servers", () => {
     expect(rows(page("first")).map((r) => r.querySelector(".id"))).toEqual([null, null, null]);
   });
 
-  it("the domain of the server stands under its name, in both layouts; a panel that sends none draws no second line", () => {
+  it("a server is its name alone, in both layouts: no address line under it, and an old cached page that still has `host` is read without it", () => {
     const el = page("first");
-    expect(rows(el).map((r) => text(r.querySelector(".u-name .nx .dom")))).toEqual(["fra1.example.com", "ams1.example.com", "hel1.example.com"]);
-    expect(phone(el).map((r) => text(r.querySelector(".u-name .nx .dom")))).toEqual(["fra1.example.com", "ams1.example.com", "hel1.example.com"]);
-    expect(text(rows(el)[0]!.querySelector(".u-name .nx"))).toBe("ГерманияФранкфуртfra1.example.com");
-    // the name line and the domain line are the two children of one block next to the flag
+    expect(rows(el).map((r) => r.querySelector(".u-name .dom"))).toEqual([null, null, null]);
+    expect(phone(el).map((r) => r.querySelector(".u-name .dom"))).toEqual([null, null, null]);
+    expect(rows(el).map((r) => text(r.querySelector(".u-name .nx")))).toEqual(["ГерманияФранкфурт", "Нидерланды", "Финляндия"]);
+    // the name line is the one child of the block next to the flag
     expect([...rows(el)[0]!.querySelector(".u-name")!.children].map((x) => x.classList[0])).toEqual(["fl2", "nx"]);
-    expect([...rows(el)[0]!.querySelector(".u-name .nx")!.children].map((x) => x.className)).toEqual(["l1", "dom"]);
-    const old = page("first", undefined, (d) => d.servers.forEach((x) => (x.host = "")));
-    expect(old.querySelectorAll(".u-name .dom")).toHaveLength(0);
-    expect(rows(old).map((r) => text(r.querySelector(".u-name .nx")))).toEqual(["ГерманияФранкфурт", "Нидерланды", "Финляндия"]);
-    // what the panel sends is read as text, trimmed
-    expect(normalize({ servers: [{ id: "n", country_code: "de", label: "Germany", host: "  de1.example.com " }] }).servers[0]!.host).toBe("de1.example.com");
-    expect(normalize({ servers: [{ id: "n", country_code: "de", label: "Germany", host: 5 }] }).servers[0]!.host).toBe("");
+    expect([...rows(el)[0]!.querySelector(".u-name .nx")!.children].map((x) => x.className)).toEqual(["l1"]);
+    // a page from before (its servers still say `host`): read, drawn, and the address is not kept
+    const old = data("first");
+    old.servers.forEach((x) => Object.assign(x, { host: "de1.example.com" }));
+    const d = normalize(JSON.parse(JSON.stringify(old)));
+    expect(d.servers.map((x) => "host" in x)).toEqual([false, false, false]);
+    expect(JSON.stringify(d)).not.toContain("de1.example.com");
+    expect(rows(view(d, state("android", { returning: true }), actions())).map((r) => text(r.querySelector(".u-name .nx")))).toEqual(["ГерманияФранкфурт", "Нидерланды", "Финляндия"]);
+    expect(normalize({ servers: [{ id: "n", country_code: "de", label: "Germany" }] }).servers[0]!.label).toBe("Germany"); // none at all: as before
   });
 
   it("the names in the apps are the hint of the name, so a person can find the server there", () => {

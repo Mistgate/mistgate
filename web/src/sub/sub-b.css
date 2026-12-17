@@ -9,8 +9,7 @@
 .u-tbl.k3 .u-tr { grid-template-columns: minmax(0, 1.3fr) 184px minmax(0, 1fr); }
 .u-name .nx { overflow: hidden; }
 .u-name .l1 > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.u-name .id, .u-name .dom { direction: ltr; unicode-bidi: isolate; }
-.u-name .dom { text-align: start; }
+.u-name .id { direction: ltr; unicode-bidi: isolate; }
 .fl2.nc { background: var(--surface-2); }
 /* a server that does not answer is quiet */
 .u-tr.off .u-name, .u-sr.off .u-name { color: var(--sec); }

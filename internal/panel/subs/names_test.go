@@ -316,19 +316,21 @@ func TestServerLoads(t *testing.T) {
 	}
 }
 
-// Each server's host is its node's own address, as its links and keys give it; the node's name is never the host.
-func TestServerHostIsTheNodesAddress(t *testing.T) {
+// A server of the page carries no address of its node, neither a host nor an IP, and no field for one.
+func TestServerHasNoNodeAddress(t *testing.T) {
 	v := access.SubView{Nodes: []access.SubNode{
 		{ID: "id-de1", Name: "de1", CountryCode: "DE", Address: "de1.example.com"},
 		{ID: "id-x1", Name: "x1", Address: "203.0.113.24"},
 	}}
 	servers := pageServers(v, &adminv1.SubscriptionSettings{}, "en")
-	if len(servers) != 2 || servers[0].Host != "de1.example.com" || servers[1].Host != "203.0.113.24" {
-		t.Errorf("hosts = %+v", servers)
+	if len(servers) != 2 {
+		t.Fatalf("servers = %+v", servers)
 	}
-	b, _ := json.Marshal(servers[0])
-	if !strings.Contains(string(b), `"host":"de1.example.com"`) {
-		t.Errorf("page row = %s", b)
+	b, _ := json.Marshal(servers)
+	for _, leak := range []string{"de1.example.com", "203.0.113.24", `"host"`, `"address"`, `"ip"`} {
+		if strings.Contains(string(b), leak) {
+			t.Errorf("page servers hold %q: %s", leak, b)
+		}
 	}
 }
 

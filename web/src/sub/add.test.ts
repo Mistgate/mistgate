@@ -411,25 +411,25 @@ describe("step key: the form of a new device", () => {
     expect(text(old.querySelector(".a-vers .a-ver.on .v"))).toBe("До 5.0.1.5AWG 2.0");
   });
 
-  it("the servers of the chosen key unfold under the choice: the country, what tells it from the others, the domain", () => {
+  it("the servers of the chosen key unfold under the choice: the country and what tells it from the others, never an address", () => {
     const open = form("key-many", { form: { profile: "p31", platform: "windows", label: "", list: true } }).box;
     const more = open.querySelector<HTMLButtonElement>("[data-k=amz-srv-more]")!;
     expect([text(more), more.getAttribute("aria-expanded"), more.classList.contains("on")]).toEqual(["Скрыть серверы", "true", true]);
     expect([...open.querySelectorAll(".a-srv li")].map(text)).toEqual([
-      "Беларусьby1.example.com",
-      "ГерманияDE-1de1.example.com",
-      "ГерманияDE-2de2.example.com",
-      "ГерманияDE-3203.0.113.24",
-      "ЭстонияEE-1est1.example.com",
-      "ЭстонияEE-2est2.example.com",
-      "Нидерландыnl1.example.com",
-      "Польшаpl1.example.com",
-      "РумынияБухарестro1.example.com",
-      "РоссияRU-1msk1.example.com",
+      "Беларусь",
+      "ГерманияDE-1",
+      "ГерманияDE-2",
+      "ГерманияDE-3",
+      "ЭстонияEE-1",
+      "ЭстонияEE-2",
+      "Нидерланды",
+      "Польша",
+      "РумынияБухарест",
+      "РоссияRU-1",
     ]);
     // the second key of the version holds two servers only; the list follows the choice
     const second = form("key-many", { form: { profile: "p31b", platform: "windows", label: "", list: true } }).box;
-    expect([...second.querySelectorAll(".a-srv li")].map(text)).toEqual(["ЭстонияEE-1est1.example.com", "ЭстонияEE-2est2.example.com"]);
+    expect([...second.querySelectorAll(".a-srv li")].map(text)).toEqual(["ЭстонияEE-1", "ЭстонияEE-2"]);
     expect(second.querySelector("[data-k=amz-set-p31b]")?.classList.contains("on")).toBe(true);
     expect(text(form("key-many").box.querySelector("[data-k=amz-srv-more]"))).toBe("Показать серверы");
   });
@@ -446,7 +446,7 @@ describe("step key: the form of a new device", () => {
     expect([card.tagName, text(card), card.querySelector(".a-rd")]).toEqual(["DIV", "1 сервер, Эстония", null]);
     // a mark is there only when the person has twins: the only server of Estonia is "Estonia" alone
     const open = form("key-one", { form: { profile: "p31", platform: "windows", label: "", list: true } }).box;
-    expect([...open.querySelectorAll(".a-srv li")].map(text)).toEqual(["Эстонияest1.example.com"]);
+    expect([...open.querySelectorAll(".a-srv li")].map(text)).toEqual(["Эстония"]);
   });
 
   it("the only profile of the old app says so, and gives no choice", () => {
