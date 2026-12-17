@@ -168,9 +168,9 @@ describe("the servers", () => {
   });
 
   it("a busy server suggests the calmest other one; when every server is busy it says to wait", () => {
-    expect(text(page("first").querySelector(".u-busy[role=status]"))).toBe("Сервер Германия сильно загружен. Если соединение медленное, попробуйте Нидерланды.");
+    expect(text(page("first").querySelector(".u-busy[role=status]"))).toBe("Сервер Германия · Франкфурт сильно загружен. Если соединение медленное, попробуйте Нидерланды.");
     const all = page("first", state("android"), (d) => d.servers.forEach((s) => (s.load = s.online ? "high" : null)));
-    expect(text(all.querySelector(".u-busy"))).toBe("Сервер Германия сильно загружен. Если соединение медленное, попробуйте позже.");
+    expect(text(all.querySelector(".u-busy"))).toBe("Сервер Германия · Франкфурт сильно загружен. Если соединение медленное, попробуйте позже.");
     expect(page("first", state("android"), (d) => d.servers.forEach((s) => (s.load = "low"))).querySelector(".u-busy")).toBeNull();
   });
 

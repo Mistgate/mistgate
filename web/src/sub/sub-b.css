@@ -30,6 +30,7 @@ div.u-sr { cursor: default; }
 .u-tg.one { grid-template-columns: minmax(0, 1fr); }
 .u-pick > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u-pick small, .u-prow small { margin-inline-start: 8px; font-size: 13px; font-weight: 400; color: var(--sec); }
+.u-pick .id, .u-prow .id, .u-h2 .id { margin-inline-start: 8px; font: 400 12px/16px var(--mono); color: var(--muted); direction: ltr; unicode-bidi: isolate; }
 .u-h2 small { display: block; font-size: 13px; line-height: 20px; font-weight: 400; color: var(--sec); }
 .u-pick .u-tag, .u-prow .u-tag { flex: none; height: 20px; padding: 0 6px; font-size: 11px; }
 .u-pick .ck, .u-h2 .u-tag, .u-prow .u-btn { flex: none; }

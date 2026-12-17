@@ -3,7 +3,7 @@ import { keyDnsServers } from "./dns-actions";
 import { errLine, foot, frame, spin } from "./dlg-kit";
 import { h, type Kid } from "./dom";
 import { icon } from "./icons";
-import { countryName, dnsChoices, dnsDefault, dnsPresetOf, hasKeys, keyAppName, LINK, linkAppName, linkChoices, presetDescription, presetName, serversOf, serverText, type DnsChoice } from "./logic";
+import { countryName, dnsChoices, dnsDefault, dnsPresetOf, hasKeys, keyAppName, LINK, linkAppName, linkChoices, presetDescription, presetName, serverTitle, type DnsChoice } from "./logic";
 import { flag } from "./servers";
 import type { Ctx } from "./state";
 import type { AwgDevice, Platform, ServerEntry } from "./types";
@@ -13,14 +13,8 @@ import type { AwgDevice, Platform, ServerEntry } from "./types";
 // the same for the apps that use the link (LINK), which have one DNS for all servers and no keys. State: s.dns (open, pick, all,
 // busy, error, skipped, done); the window does not close when the choice is saved, it turns into the result.
 
-/** What a server is called in the window: the place ("Германия · Франкфурт"), and its number among the twins of its country ("Германия DE-2") when the table says so too. */
-function placeOf(c: Ctx, x: ServerEntry): string {
-  const cc = x.country_code.trim().toUpperCase();
-  const twins = cc && !x.place ? serversOf(c.d).filter((y) => y.country_code.trim().toUpperCase() === cc && !y.place) : [];
-  // the panel names the twins "Germany 2": its number is the server's; else the order in the subscription
-  const n = /\s(\d{1,2})$/.exec(x.label.trim());
-  return twins.length > 1 ? `${serverText(x, c.s.lang)} ${cc}-${n ? n[1] : twins.indexOf(x) + 1}` : serverText(x, c.s.lang);
-}
+/** What a server is called in the window: the place ("Германия · Франкфурт"), and its number among the twins of its country ("Германия DE-2") as the table says it. */
+const placeOf = (c: Ctx, x: ServerEntry): string => serverTitle(c.d, x, c.s.lang);
 
 const server = (c: Pick<Ctx, "d">, id: string | null) => (id && id !== LINK ? c.d.servers.find((x) => x.id === id) : undefined);
 
@@ -142,7 +136,7 @@ function rows(c: Ctx, list: AwgDevice[]): HTMLElement {
     { class: "a-opts" },
     ...list.map((x) => {
       const srv = serverOfKey(c, x);
-      const country = srv ? countryName(srv.country_code, s.lang) : "";
+      const country = srv ? countryName(srv.country_code, s.lang) : ""; // a sentence about the key's country ("Ключ для Германии…"), not a server's name
       const name = label(x, t);
       const busy = s.amz.busy === `renew:${x.id}`;
       return h(

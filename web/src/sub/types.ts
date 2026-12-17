@@ -13,8 +13,8 @@ export type AppEntry = { platform: Platform; kind: Kind; name: string; download_
 /** The mode of the device limit for the apps on the link: counted only, refused over the limit, or also refused without a device ID. */
 export type LinkMode = "track" | "enforce" | "strict";
 
-/** One tt:// link of the page: the server as the page names it (country, place), its marks, and the link itself ("" with a note). */
-export type TrustTunnelLink = { label: string; country_code: string; place: string; has_ipv6: boolean; relay: boolean; via: string; note: string; url: string; qr: Qr | null };
+/** One tt:// link of the page: the server as the page names it (country, place; `node_id` is its id in `servers[]`), its marks, and the link itself ("" with a note). */
+export type TrustTunnelLink = { label: string; node_id: string; country_code: string; place: string; has_ipv6: boolean; relay: boolean; via: string; note: string; url: string; qr: Qr | null };
 
 export type Device = {
   id: string;
@@ -236,7 +236,7 @@ export type MgData = {
   apps: AppEntry[];
   access: { happ: boolean; amnezia: boolean; telegram?: boolean; trust_tunnel?: boolean };
   /** The tg://proxy links of the person, when Telegram is on; null when it is off. */
-  telegram?: { links: { label: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null }[] } | null;
+  telegram?: { links: { label: string; node_id: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null }[] } | null;
   /**
    * The tt:// links of the person for the official TrustTunnel apps, when it is on; null when it is off. A server whose certificate
    * is self-signed is a row with a `note` ("self_signed") and no url.

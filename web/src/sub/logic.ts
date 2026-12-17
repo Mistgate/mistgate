@@ -267,11 +267,11 @@ export function normalize(raw: unknown): MgData {
   const tg = r.telegram && typeof r.telegram === "object" ? rec(r.telegram) : null;
   const telegram = tg
     ? {
-        links: list(tg.links).flatMap((l): { label: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null }[] => {
+        links: list(tg.links).flatMap((l): { label: string; node_id: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null }[] => {
           const x = rec(l);
           const url = str(x.url);
           return /^tg:/i.test(url)
-            ? [{ label: str(x.label), country_code: str(x.country_code), place: str(x.place), ipv6: x.ipv6 === true, relay: x.relay === true, via: str(x.via), url, qr: qrOf(x.qr) }]
+            ? [{ label: str(x.label), node_id: str(x.node_id), country_code: str(x.country_code), place: str(x.place), ipv6: x.ipv6 === true, relay: x.relay === true, via: str(x.via), url, qr: qrOf(x.qr) }]
             : [];
         }),
       }
@@ -285,7 +285,7 @@ export function normalize(raw: unknown): MgData {
           const note = str(x.note);
           // a link the page cannot open (not tt://) and says nothing about is not a row
           return url || note
-            ? [{ label: str(x.label), country_code: str(x.country_code), place: str(x.place), has_ipv6: x.has_ipv6 === true, relay: x.relay === true, via: str(x.via), note, url, qr: qrOf(x.qr) }]
+            ? [{ label: str(x.label), node_id: str(x.node_id), country_code: str(x.country_code), place: str(x.place), has_ipv6: x.has_ipv6 === true, relay: x.relay === true, via: str(x.via), note, url, qr: qrOf(x.qr) }]
             : [];
         }),
       }
@@ -514,7 +514,7 @@ export function serverName(s: Pick<ServerEntry, "country_code" | "place" | "labe
 }
 
 /** One text for a server ("Германия · Франкфурт"). */
-export function serverText(s: ServerEntry, lang: Lang): string {
+export function serverText(s: Pick<ServerEntry, "country_code" | "place" | "label">, lang: Lang): string {
   const n = serverName(s, lang);
   return n.place ? `${n.country} · ${n.place}` : n.country;
 }
@@ -542,19 +542,72 @@ export const needOf = (d: MgData, need: string): string => (need !== "any" && pi
 /** Does the server fit the need ("any" fits all)? The server tells which ones do (a server that is down or reached from Russia is never among them). */
 export const fitsNeed = (d: MgData, need: string, s: ServerEntry): boolean => need === "any" || (s.id !== "" && !!d.server_picker.find((p) => p.need === need)?.node_ids.includes(s.id));
 
+/** What the numbers of the twins are counted from: a server's id, country, place and the label the panel gave it. */
+type Named = Pick<ServerEntry, "id" | "country_code" | "place" | "label">;
+
+/** What a link of the Telegram proxy or of TrustTunnel says of its server (`node_id`: its id in `servers[]`, "" when the panel did not say). */
+type LinkOf = { node_id: string; country_code: string; place: string; label: string };
+
+const asServer = (l: LinkOf): ServerEntry => ({ id: l.node_id, country_code: l.country_code.trim().toUpperCase(), place: l.place, label: l.label, app_names: [], connections: [], online: true, load: null, dns: null, checks: null });
+
+/**
+ * Every server the page names: those of `servers[]`, then the ones only a Telegram or TrustTunnel link is for (the panel numbers them
+ * after the others). The one list the numbers of the twins are counted over, wherever a server is named.
+ */
+export function namedServers(d: MgData): ServerEntry[] {
+  const all = serversOf(d);
+  const known = new Set(all.map((x) => x.id));
+  const more: ServerEntry[] = [];
+  for (const l of [...(d.telegram?.links ?? []), ...(d.trust_tunnel?.links ?? [])]) {
+    if (l.node_id === "" || known.has(l.node_id)) continue;
+    known.add(l.node_id);
+    more.push(asServer(l));
+  }
+  return [...all, ...more];
+}
+
+/** The server a link is for: its entry of the list the numbers are counted over (a link that names none stands for itself). */
+export const linkServer = (d: MgData, l: LinkOf): ServerEntry => (l.node_id === "" ? undefined : namedServers(d).find((x) => x.id === l.node_id)) ?? asServer(l);
+
+/**
+ * The numbers of the twins of one country (servers with no place of their own), one for each, never two the same. The panel numbers
+ * them itself ("Germany", "Germany 2", ...; the one with no number is the first), and a server keeps that number whatever the page's
+ * order; one with no number of its own, or one whose number is taken, gets the lowest that is free.
+ */
+function twinNumbers(group: Named[]): number[] {
+  const out: number[] = group.map(() => 0);
+  const used = new Set<number>();
+  group.forEach((x, i) => {
+    const n = Number(/\s(\d{1,2})(?: · .*)?$/.exec(x.label.trim())?.[1]);
+    if (n >= 1 && !used.has(n)) used.add((out[i] = n));
+  });
+  group.forEach((_, i) => {
+    if (out[i]) return;
+    let n = 1;
+    while (used.has(n)) n++;
+    used.add((out[i] = n));
+  });
+  return out;
+}
+
 /** The number a server has among the ones of its country ("DE-2"), when it has twins and no place of its own to tell it apart. "" otherwise. */
-export function serverNum(all: ServerEntry[], x: ServerEntry): string {
+export function serverNum(d: MgData, x: Named): string {
   const cc = x.country_code.trim().toUpperCase();
   if (!cc || x.place) return "";
-  const same = all.filter((y) => y.country_code.trim().toUpperCase() === cc && !y.place);
-  if (same.length < 2) return "";
-  // the panel names the twins "Germany 2": its number is the server's; else the order in the subscription
-  const n = /\s(\d{1,2})$/.exec(x.label.trim());
-  return `${cc}-${n ? n[1] : same.indexOf(x) + 1}`;
+  const group: Named[] = namedServers(d).filter((y) => y.country_code.trim().toUpperCase() === cc && !y.place);
+  let at = group.findIndex((y) => y === x || (x.id !== "" && y.id === x.id));
+  if (at < 0) at = group.push(x) - 1;
+  return group.length < 2 ? "" : `${cc}-${twinNumbers(group)[at]}`;
 }
 
 /** What tells a server from the others of its country: the owner's place, else its number among the twins, else "". */
-export const serverMark = (all: ServerEntry[], x: ServerEntry): string => x.place || serverNum(all, x);
+export const serverMark = (d: MgData, x: Named): string => x.place || serverNum(d, x);
+
+/** A server named in one line, wherever the page needs it as text: "Германия · Франкфурт", or "Германия DE-2" for a twin with no place. */
+export function serverTitle(d: MgData, x: Named, lang: Lang): string {
+  const mark = serverNum(d, x);
+  return mark ? `${serverText(x, lang)} ${mark}` : serverText(x, lang);
+}
 
 const profileRank = (p: AwgProfile) => (p.version === "2.0" ? 2 : p.egress === "warp" ? 1 : 0);
 
@@ -578,7 +631,7 @@ export function keyVersions(d: MgData, lang: Lang): KeyVersion[] {
     const kind = p.version === "2.0" ? "old" : "new";
     const servers = all
       .filter((x) => x.connections.some((k) => k.way === "key" && k.profile_id === p.id))
-      .map((x) => ({ cc: x.country_code, country: serverName(x, lang).country, mark: serverMark(all, x) }));
+      .map((x) => ({ cc: x.country_code, country: serverName(x, lang).country, mark: serverMark(d, x) }));
     let v = out.find((x) => x.kind === kind);
     if (!v) out.push((v = { kind, awg: p.version, sets: [] }));
     v.sets.push({ id: p.id, name: p.name.trim(), warp: p.egress === "warp", servers, countries: servers.length > 0 ? [...new Set(servers.map((x) => x.cc))] : p.countries });
