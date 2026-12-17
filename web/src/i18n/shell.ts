@@ -3,6 +3,7 @@
 // type-checked against it. The admin speaks «ты». "a|b" is a plural.
 export const en = {
   "shell.ny": "New Year look",
+  "shell.ny.btn": "Garland and snow",
   "nav.group.system": "System",
   "shell.menu.title": "Menu",
   "shell.menu.toggle": "Collapse or expand the menu",
@@ -22,6 +23,7 @@ export const en = {
 
 export const ru: typeof en = {
   "shell.ny": "Новогоднее оформление",
+  "shell.ny.btn": "Гирлянда и снег",
   "nav.group.system": "Система",
   "shell.menu.title": "Меню",
   "shell.menu.toggle": "Свернуть или развернуть меню",
@@ -41,6 +43,7 @@ export const ru: typeof en = {
 
 export const zh: typeof en = {
   "shell.ny": "新年装饰",
+  "shell.ny.btn": "彩灯和雪花",
   "nav.group.system": "系统",
   "shell.menu.title": "菜单",
   "shell.menu.toggle": "折叠或展开菜单",
@@ -60,6 +63,7 @@ export const zh: typeof en = {
 
 export const fa: typeof en = {
   "shell.ny": "تزئینات سال نو",
+  "shell.ny.btn": "ریسه و برف",
   "nav.group.system": "سیستم",
   "shell.menu.title": "منو",
   "shell.menu.toggle": "جمع یا باز کردن منو",
@@ -79,6 +83,7 @@ export const fa: typeof en = {
 
 export const tr: typeof en = {
   "shell.ny": "Yılbaşı süsleri",
+  "shell.ny.btn": "Işık dizisi ve kar",
   "nav.group.system": "Sistem",
   "shell.menu.title": "Menü",
   "shell.menu.toggle": "Menüyü daralt veya genişlet",

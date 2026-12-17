@@ -57,6 +57,7 @@ export function chooseLanguage(next: Lang, from?: Element | null) {
   setLang(next);
 }
 
+const segFrame = "inline-flex h-10 flex-none items-center gap-0.5 rounded-field border border-line bg-surface p-0.5";
 const themeBtn =
   "grid size-[34px] cursor-pointer place-items-center rounded-ctl text-sec outline-none transition-colors duration-150 ease-out hover:text-fg focus-visible:outline-2 focus-visible:outline-accent-mark aria-pressed:bg-surface-2 aria-pressed:text-fg";
 
@@ -74,7 +75,7 @@ export function ThemeToggle({ className }: { className?: string }) {
     setTheme(next);
   };
   return (
-    <div role="group" aria-label={t("header.theme")} className={cx("inline-flex h-10 flex-none items-center gap-0.5 rounded-field border border-line bg-surface p-0.5", className)}>
+    <div role="group" aria-label={t("header.theme")} className={cx(segFrame, className)}>
       <button type="button" aria-pressed={!dark} aria-label={t("shell.theme.light")} onClick={pick("light")} className={themeBtn}>
         <Icon name="sun" size={16} />
       </button>
@@ -86,26 +87,18 @@ export function ThemeToggle({ className }: { className?: string }) {
 }
 
 /**
- * The New Year switch: a 40px button with a snowflake, there only in the season (lib/seasonal.ts). Pressed is the garland and
- * the snow being on; the choice stays on this device.
+ * The New Year switch, as the design draws it: the same 40px frame as the theme switch with one 34px snowflake button, there
+ * only in the season (lib/seasonal.ts). Pressed is the garland and the snow being on; the choice stays on this device.
  */
 export function NewYearToggle({ className }: { className?: string }) {
   const t = useT();
   const { season, on } = useNewYear();
   if (!season) return null;
   return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-label={t("shell.ny")}
-      title={t("shell.ny")}
-      onClick={() => setNewYear(!on)}
-      className={cx(
-        "grid size-10 flex-none cursor-pointer place-items-center rounded-field border border-line bg-surface text-muted outline-none transition-colors duration-150 ease-out hover:bg-step hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-mark aria-pressed:text-fg",
-        className,
-      )}
-    >
-      <Icon name="snowflake" size={16} />
-    </button>
+    <div role="group" aria-label={t("shell.ny")} className={cx(segFrame, className)}>
+      <button type="button" aria-pressed={on} aria-label={t("shell.ny.btn")} title={t("shell.ny.btn")} onClick={() => setNewYear(!on)} className={themeBtn}>
+        <Icon name="snowflake" size={16} />
+      </button>
+    </div>
   );
 }

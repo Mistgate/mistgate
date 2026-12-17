@@ -40,7 +40,8 @@
   box-shadow: 0 0 6px 1px color-mix(in srgb, var(--c) 45%, transparent);
   animation: ny-t 2.8s ease-in-out var(--tw, 0s) infinite alternate;
 }
-.ny-g i:nth-child(3n + 1) {
+/* the svg is the first child, so count the bulbs among the <i>: the first, the fourth, ... take the accent, as in the design */
+.ny-g i:nth-of-type(3n + 1) {
   --c: var(--accent-mark);
 }
 .ny-g i::before {

@@ -83,7 +83,7 @@ function Snow() {
     const cv = ref.current;
     const ctx = cv?.getContext("2d");
     if (!cv || !ctx) return;
-    const rgb = light ? "120,120,132" : "243,243,245";
+    const rgb = light ? "22,22,26" : "243,243,245"; // --text of the theme, as the design draws the flakes
     let W = 0;
     let H = 0;
     type Flake = [x: number, y: number, r: number, fall: number, phase: number, sway: number];
@@ -97,16 +97,16 @@ function Snow() {
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const n = Math.min(70, Math.round((W * H) / 16000));
+      const n = Math.min(40, Math.round((W * H) / 50000)); // the design has 26 on 1440x900
       flakes = [];
       for (let i = 0; i < n; i++) {
         const R = (k: number) => {
           const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
           return v - Math.floor(v);
         };
-        const r = 0.6 + R(1) * 1.1;
-        // x, y, radius, fall speed (px/s), sway phase, sway width
-        flakes.push([R(2) * W, R(3) * (H + 40), r, 8 + r * 9 + R(4) * 5, R(5) * 6.283, 6 + R(6) * 14]);
+        const r = 0.65 + R(1) * 0.85; // 1.3 to 3 px across
+        // x, y, radius, fall speed (px/s: the whole height in 15 to 36 s), sway phase, sway width (7 to 20 px)
+        flakes.push([R(2) * W, R(3) * (H + 16), r, (H + 16) / (15 + R(4) * 21.5), R(5) * 6.283, 7 + R(6) * 13]);
       }
     };
     const draw = (now: number) => {
@@ -114,9 +114,9 @@ function Snow() {
       const t = (now - t0) / 1000;
       ctx.clearRect(0, 0, W, H);
       for (const [fx0, fy0, r, fall, phase, sway] of flakes) {
-        const y = ((fy0 + fall * t) % (H + 40)) - 20;
-        const x = fx0 + Math.sin(t * 0.45 + phase) * sway;
-        const a = (light ? 0.16 : 0.12) + r * (light ? 0.12 : 0.16);
+        const y = ((fy0 + fall * t) % (H + 16)) - 8;
+        const x = fx0 + (Math.sin((t * 6.283) / 10 + phase) * sway) / 2; // 5 s each way, ease in and out
+        const a = 0.29 + ((r - 0.65) / 0.85) * 0.11; // 0.29 to 0.40, the bigger the clearer
         ctx.fillStyle = `rgba(${rgb},${a.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, 6.283);
