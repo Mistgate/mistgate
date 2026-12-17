@@ -1316,6 +1316,9 @@ func (s *Service) CreateInbound(ctx context.Context, req *connect.Request[adminv
 	if err := realityTargetAgentRefusal(f.Node.AgentCaps, f.Inbound.RealityTargetOverride); err != nil {
 		return nil, err
 	}
+	if err := mistAgentRefusal(f.Node.AgentCaps, proto.ID()); err != nil {
+		return nil, err
+	}
 	others, here, err := s.nodeInbounds(ctx, f.Node.ID, "")
 	if err != nil {
 		return nil, err

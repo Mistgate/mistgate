@@ -2,8 +2,10 @@ package access
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"connectrpc.com/connect"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 )
@@ -27,4 +29,33 @@ func TestMistExperimentalProfilePreview(t *testing.T) {
 		return
 	}
 	t.Fatal("missing Mist protocol")
+}
+
+// A node whose agent is known not to list mist/1 is refused with agent_too_old (the wizard's check says so before the click); an agent that
+// lists it, and one whose capabilities are not known yet, are not.
+func TestMistInboundNeedsTheCapability(t *testing.T) {
+	e := newEnv(t)
+	e.sql(`INSERT INTO node (id, name, address, state, agent_caps, created_at) VALUES ('nod_old', 'old', 'old.example.org', 'active', 'links/3', 1)`)
+	e.sql(`INSERT INTO node (id, name, address, state, agent_caps, created_at) VALUES ('nod_new', 'new', 'new.example.org', 'active', 'links/3 mist/1', 1)`)
+	e.node("nod_unk", "unk", "unk.example.org", "active")
+	defaults := ""
+	for _, p := range must(e.s.ListProtocols(e.ctx, req(&adminv1.ListProtocolsRequest{}))).Msg.Protocols {
+		if p.Id == protocols.MistID {
+			defaults = p.DefaultSettingsJson
+		}
+	}
+	check := func(node string) error {
+		_, err := e.s.CreateInbound(e.ctx, req(&adminv1.CreateInboundRequest{Protocol: protocols.MistID, SettingsJson: defaults, NodeId: node, ValidateOnly: true}))
+		return err
+	}
+	err := check("nod_old")
+	wantCode(t, err, connect.CodeFailedPrecondition)
+	if !strings.Contains(err.Error(), "agent_too_old") {
+		t.Fatalf("want agent_too_old, got %v", err)
+	}
+	for _, id := range []string{"nod_new", "nod_unk"} {
+		if err := check(id); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
 }

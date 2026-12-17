@@ -23,7 +23,7 @@ import { D, Gl, kindOf, Mark, PK, type Kind } from "./pf-bits";
 import { sortProfiles, useProfileOrder } from "./profile-order";
 import { profileSnapshotQuery, useServers, type Servers } from "./profiles-data";
 import { worstOf, type Gk, type PCell } from "./profiles-model";
-import { byProtocol, viaWarp } from "./protocol-meta";
+import { byProtocol, isMist, viaWarp } from "./protocol-meta";
 import { facetIds, validateProfilesSearch, type FacetId } from "./search";
 import "./profiles.css";
 
@@ -331,8 +331,8 @@ function Loading({ t, where }: { t: Tx; where: boolean }) {
   );
 }
 
-/** The formats that leave a profile out, where that is news: not AmneziaWG's keys, and not the DNS tunnel, which no format carries by design (its tag says so). */
-const formatDrops = (p: ProfileSummary) => (isDnsTunnel(p.protocol) ? [] : dropsOf(p.formats).filter((d) => !keysOnly([d])));
+/** The formats that leave a profile out, where that is news: not AmneziaWG's keys, and not the DNS tunnel or Mist, which no format carries by design (the Mistgate app alone takes them). */
+const formatDrops = (p: ProfileSummary) => (isDnsTunnel(p.protocol) || isMist(p.protocol) ? [] : dropsOf(p.formats).filter((d) => !keysOnly([d])));
 
 /** What the profile's own words say under its name ("Hysteria2 · UDP 443 · Salamander"), and in its tooltip what the formats leave out. */
 export function words(p: ProfileSummary, protocol: ProtocolInfo | undefined, t: Tx) {

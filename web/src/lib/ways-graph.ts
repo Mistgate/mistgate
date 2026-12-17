@@ -8,7 +8,7 @@ import { entryOffered, entryState, type Ipv6Entry, type Ipv6Fact, type Ways } fr
 export type Net = "udp" | "tcp";
 /** The network a protocol's server listens on (the plugins' Listen.Network). */
 export const networkOf = (protocol: string): Net | undefined =>
-  (({ hysteria2: "udp", awg: "udp", vless: "tcp", mtproto: "tcp", trusttunnel: "tcp" }) as Record<string, Net>)[protocol];
+  (({ hysteria2: "udp", awg: "udp", vless: "tcp", mtproto: "tcp", trusttunnel: "tcp", mist: "tcp" }) as Record<string, Net>)[protocol];
 
 /**
  * The way people have to a server at the node's own address (or its CDN host): works, works in part (some networks are

@@ -18,6 +18,9 @@ export const telegramOnly = (apps: readonly App[]) => apps.length > 0 && apps.ev
 /** A protocol whose only app is the official TrustTunnel one: its tt:// keys (and the Mistgate app's own path) reach people outside the subscription formats. */
 export const trustTunnelOnly = (apps: readonly App[]) => apps.length > 0 && apps.every((a) => a === App.TRUST_TUNNEL);
 
+/** Mist: no subscription format carries it, only the Mistgate app takes it (its server lists no link app, so every format "drops" it by design). */
+export const isMist = (protocol: string | undefined) => protocol === "mist";
+
 /** A protocol that reaches people by a link of its own, in none of the subscription formats: Telegram's tg:// or TrustTunnel's tt://. */
 export const ownLinkOnly = (apps: readonly App[]) => telegramOnly(apps) || trustTunnelOnly(apps);
 

@@ -27,6 +27,10 @@ let previewErrors: unknown[] = [];
 const awgSchema = JSON.stringify({ type: "object", properties: { version: { type: "string", enum: ["3.1", "2.0"], title: "Protocol version", "x-group": "basics", "x-order": 10 }, port: { type: "integer", title: "UDP port", "x-group": "basics", "x-order": 20 } } });
 const generateObfuscation = vi.fn();
 const mtSchema = JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "TCP port", "x-group": "basics", "x-order": 10 } } });
+// Mist as the panel sends it (internal/panel/protocols/mist): experimental, no link app, a dedicated TCP port (9443) and the certificate name; the panel of this
+// test has it only where a test asks for it (a Cloudflare panel has none)
+const mistSchema = JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "Dedicated TCP port", "x-group": "basics", "x-order": 10 }, sni: { type: "string", title: "Certificate name", "x-group": "basics", "x-order": 20 } } });
+let withMist = false;
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
   profiles: {
@@ -39,6 +43,7 @@ vi.mock("@/lib/api", async (orig) => ({
           { id: "vless", displayName: "VLESS", settingsSchemaJson: vless, defaultSettingsJson: JSON.stringify({ port: 443, transport: "xhttp", security: "reality", reality: { target_kind: "self", server_names: [], short_ids: [], fingerprint: "chrome" }, xhttp: { mode: "auto", x_padding_bytes: "100-1000" }, egress: "direct" }), apps: [App.HAPP] },
           // no app of the subscription takes it (the first-party app alone), no domain until the owner names one
           { id: "dnstunnel", displayName: "DNS tunnel", settingsSchemaJson: dnstunnel, defaultSettingsJson: JSON.stringify({ egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] }), apps: [], experimental: true },
+          ...(withMist ? [{ id: "mist", displayName: "Mist", settingsSchemaJson: mistSchema, defaultSettingsJson: JSON.stringify({ port: 9443, sni: "" }), apps: [], experimental: true }] : []),
         ],
       }),
     listProfiles: () => Promise.resolve({ profiles: [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }] }),
@@ -91,6 +96,7 @@ let host: HTMLDivElement | null = null;
 beforeEach(() => {
   search = {};
   previewErrors = [];
+  withMist = false;
   role = Role.OWNER;
   nodeList = [node(1), node(2)];
   groupList = [group("grp_f", "friends", 14), group("grp_h", "family", 9, ["prf_old"])];
@@ -154,9 +160,10 @@ describe("step 1, the task", () => {
     search = { node: "nod_1" };
     await mount();
     expect(document.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("Task");
-    // the tasks that have a protocol here (TrustTunnel has none in this panel: no card), the DNS tunnel last; step 2 lists every protocol, so there is no "pick it myself" card
+    // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), the DNS tunnel last; step 2 lists every protocol, so there is no "pick it myself" card
     expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", "When only the whitelist opens"]);
     expect(text()).not.toContain("TrustTunnel");
+    expect(cards().some((c) => c.textContent!.includes("When the connection keeps dropping"))).toBe(false);
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("true");
     expect(card("Fast, for most people").textContent).toContain("Start with this one");
     expect(card("Telegram without a VPN").textContent).toContain("Experimental");
@@ -534,6 +541,95 @@ describe("the DNS tunnel", () => {
     expect(sent.name).toBe("DNS tunnel");
     expect(JSON.parse(sent.settingsJson)).toEqual({ base_domain: "t.example.net", egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] });
     expect(text()).toContain("Now add the two DNS records: open the profile, the Servers tab");
+  });
+});
+
+describe("Mist", () => {
+  const title = "When the connection keeps dropping";
+  beforeEach(() => {
+    withMist = true;
+  });
+
+  it("is a card when the panel has the protocol: experimental, the Mistgate app only, before the DNS tunnel that stays last", async () => {
+    await mount();
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", title, "When only the whitelist opens"]);
+    const mist = card(title);
+    expect(mist.textContent).toContain("Experimental");
+    expect(mist.textContent).toContain("The Mistgate app only");
+    expect(mist.querySelector(".pw-apps i")?.getAttribute("title")).toBe("Mistgate");
+    expect(mist.querySelector(".pw-g")?.classList.contains("mi")).toBe(true);
+  });
+
+  it("makes the profile all the way: the dedicated port and the certificate name, the nodes, the people, done", async () => {
+    await mount();
+    await click(card(title));
+    await next();
+    expect(search).toEqual({ protocol: "mist" });
+    expect(text()).toContain(`${title} · Mist`);
+    expect(nameBox()!.value).toBe("Mist · 9443");
+    expect(portBox()!.value).toBe("9443");
+    expect(document.querySelector("input[aria-label='TCP port']")).not.toBeNull();
+    // a port of its own: the 443 and 8443 of the others are not offered
+    expect(button("443")).toBeUndefined();
+    expect(button("8443")).toBeUndefined();
+    expect(text()).toContain("Only the Mistgate app");
+    await click(button("All settings"));
+    expect(document.querySelector(".pw-def")?.textContent).toContain("Certificate domain");
+    // the nodes are asked about the settings the person looked at (they follow the screen after a short pause)
+    await act(async () => void (await new Promise((r) => setTimeout(r, 400))));
+    await next();
+    expect(ticked("de1")).toBe("true");
+    expect(ticked("de2")).toBe("true");
+    const asks = createInbound.mock.calls.map((c) => c[0] as { protocol: string; settingsJson: string; validateOnly: boolean });
+    expect(asks.every((a) => a.protocol === "mist" && a.validateOnly)).toBe(true);
+    expect(JSON.parse(asks[0]!.settingsJson)).toMatchObject({ port: 9443 });
+    await next();
+    // the Mistgate app is the one that gets it: not the subscription's apps
+    expect(text()).toContain("The Mistgate app gets the server by itself");
+    expect(text()).toContain("get nothing in the Mistgate app");
+    createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "Mist · 9443", protocol: "mist" } });
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+    const sent = createProfile.mock.calls[0]![0] as { protocol: string; name: string; settingsJson: string };
+    expect(sent.protocol).toBe("mist");
+    expect(sent.name).toBe("Mist · 9443");
+    expect(JSON.parse(sent.settingsJson)).toEqual({ port: 9443, sni: "" });
+    const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string; profileId: string }).filter((a) => !a.validateOnly);
+    expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
+    expect(real.every((a) => a.profileId === "prf_new")).toBe(true);
+    expect(text()).toContain("Runs on 2 nodes of 2");
+    expect(document.querySelectorAll(".pw-steps li.pw-done")).toHaveLength(5);
+    expect((button("Open profile") as HTMLAnchorElement).getAttribute("href")).toBe("/profiles/$id");
+  });
+
+  it("opens on the settings for ?protocol=mist, and 'Change' goes back to its card", async () => {
+    search = { protocol: "mist" };
+    await mount();
+    expect(cards()).toHaveLength(0);
+    expect(nameBox()!.value).toBe("Mist · 9443");
+    await click(button("Change"));
+    await settle();
+    expect(card(title).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows a node whose agent lacks mist/1 as unable to carry it: not ticked, with the reason, and the others go on without it", async () => {
+    search = { protocol: "mist" };
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) =>
+      r.nodeId === "nod_2" && r.validateOnly ? Promise.reject(new ConnectError("agent_too_old", Code.FailedPrecondition)) : Promise.resolve({ inbound: { id: `inb_${r.nodeId}`, port: 9443 }, warnings: [], freePort: 0 }),
+    );
+    await mount();
+    await next();
+    expect(ticked("de1")).toBe("true");
+    expect(ticked("de2")).toBe("false");
+    expect(nodeRow("de2").className).toContain("need");
+    expect(nodeRow("de2").textContent).toContain("too old for this");
+    expect(nodeRow("de2").textContent).not.toContain("AmneziaWG");
+    await next();
+    await click(button("Create and put on 1 node"));
+    await settle();
+    const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string }).filter((a) => !a.validateOnly);
+    expect(real.map((a) => a.nodeId)).toEqual(["nod_1"]);
+    expect(text()).toContain("Runs on 1 node of 1");
   });
 });
 

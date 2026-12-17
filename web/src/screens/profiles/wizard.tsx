@@ -28,7 +28,7 @@ import { useTx } from "@/screens/users/t";
 import { ConfirmModal, useDebounced } from "@/screens/users/ui";
 import { protocolLabel } from "./dnstunnel";
 import { isDnsTunnel, withDnsDomain } from "./dnstunnel-model";
-import { byProtocol, telegramOnly, trustTunnelOnly } from "./protocol-meta";
+import { byProtocol, isMist, telegramOnly, trustTunnelOnly } from "./protocol-meta";
 import { changedFields, allFields, getAt, parseSchema, setAt, type Settings } from "./schema";
 import type { Problem } from "./schema-form";
 import { askNode, rowOf, type Asked, type Fix, type NodeIn } from "./wizard-check";
@@ -289,9 +289,9 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const everyone = gs.length === 0 && groupOn("");
   const people = chosenGroups.reduce((a, g) => a + g.userCount + g.extraUserCount, 0);
   const way = info ? wayOf(info.id, [{ id: info.id, apps: info.apps }]) : "sub";
-  const deliv = !info ? "" : dns ? t("wiz.deliv.dns") : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
+  const deliv = !info ? "" : dns ? t("wiz.deliv.dns") : isMist(info.id) ? t("wiz.deliv.mist") : telegramOnly(info.apps) ? t("wiz.deliv.tg") : trustTunnelOnly(info.apps) ? t("wiz.deliv.tt") : way === "awg" ? t("wiz.deliv.awg") : t("wiz.deliv.sub", { h: sub?.settings.updateIntervalHours || 12 });
   const touchedGroups = Object.keys(groupPick).length > 0;
-  const appWords = !info ? "" : dns ? t("dnst.appIn") : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
+  const appWords = !info ? "" : dns ? t("dnst.appIn") : isMist(info.id) ? t("profiles.appMist") : telegramOnly(info.apps) ? t("profiles.appTg") : trustTunnelOnly(info.apps) ? t("profiles.appTt") : way === "awg" ? t("profiles.appAwg") : t("profiles.appSub", { apps: linkApps });
   const quoted = (list: typeof gs) => list.map((g) => t("common.quoted", { name: g.name })).join(", ");
   const notes = touchedGroups || !info ? [] : [...(lacking.length > 0 && gs.length > 0 ? [t.n("profiles.afterFirst", lacking.length, { groups: quoted(lacking), proto: info.displayName, app: appWords })] : []), ...(having.length > 0 ? [t.n("profiles.afterSecond", having.length, { groups: quoted(having), proto: info.displayName })] : [])];
 

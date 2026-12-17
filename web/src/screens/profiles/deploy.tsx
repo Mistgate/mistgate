@@ -54,6 +54,8 @@ export function refusalOf(e: unknown, t: Tx, node: { name: string; address: stri
   if (code === "mtproto_needs_domain") return { kind: "domain", text: t("err.mtproto_needs_domain", { node: v.node || node.name, address: v.address || node.address }) };
   if (code === "already_on_node" || /already deployed on the node/.test(msg)) return { kind: "already", text: t("where.already") };
   if (/port override lies inside the hop range/.test(msg)) return { kind: "port", text: t("where.portPrompt", { node: node.name }) };
+  // the agent lacks what the protocol needs (Mist: mist/1): "too old for AmneziaWG" is AmneziaWG's own sentence, not the one for the others
+  if (code === "agent_too_old" && protocol !== "awg") return { kind: "other", text: t("err.agent_too_old") };
   return { kind: "other", text: codedError(e, t, "awg.err") };
 }
 
