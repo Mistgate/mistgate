@@ -79,9 +79,9 @@ describe("the scenes of the DNS tunnel", () => {
   it("the wizard offers the task, asks for the domain and refuses what is not one", async () => {
     await draw("w-task");
     expect(document.querySelectorAll("[role=radiogroup] [role=radio]")).toHaveLength(8);
-    expect(document.querySelector("[role=radio][aria-checked=true]")?.textContent).toContain("When only the whitelist opens");
+    expect(document.querySelector("[role=radio][aria-checked=true]")?.textContent).toContain("Through DNS when all else is closed");
     // the DNS tunnel stays the last card, Mist stands before it
-    expect([...document.querySelectorAll("[role=radiogroup] [role=radio] b")].slice(-2).map((b) => b.textContent)).toEqual(["When the connection keeps dropping", "When only the whitelist opens"]);
+    expect([...document.querySelectorAll("[role=radiogroup] [role=radio] b")].slice(-2).map((b) => b.textContent)).toEqual(["Mistgate's own protocol", "Through DNS when all else is closed"]);
     clear();
     await draw("w-form");
     expect(document.querySelector<HTMLInputElement>("input[data-w=domain]")!.value).toBe("t.example.net");

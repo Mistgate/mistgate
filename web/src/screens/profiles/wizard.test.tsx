@@ -161,17 +161,16 @@ describe("step 1, the task", () => {
     await mount();
     expect(document.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("Task");
     // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), the DNS tunnel last; step 2 lists every protocol, so there is no "pick it myself" card
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", "When only the whitelist opens"]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", "Through DNS when all else is closed"]);
     expect(text()).not.toContain("TrustTunnel");
-    expect(cards().some((c) => c.textContent!.includes("When the connection keeps dropping"))).toBe(false);
+    expect(cards().some((c) => c.textContent!.includes("Mistgate's own protocol"))).toBe(false);
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("true");
     expect(card("Fast, for most people").textContent).toContain("Start with this one");
     expect(card("Telegram without a VPN").textContent).toContain("Experimental");
-    // the emergency channel says what it is on its card: experimental, slow, the first-party app alone
-    expect(card("When only the whitelist opens").textContent).toContain("DNS tunnel");
-    expect(card("When only the whitelist opens").textContent).toContain("Experimental");
-    expect(card("When only the whitelist opens").textContent).toContain("the Mistgate app only");
-    expect(card("When only the whitelist opens").querySelector(".pw-apps i")?.getAttribute("title")).toBe("Mistgate");
+    // the DNS tunnel says what it is on its card: experimental, and the first-party app alone by its icon
+    expect(card("Through DNS when all else is closed").textContent).toContain("DNS tunnel");
+    expect(card("Through DNS when all else is closed").textContent).toContain("Experimental");
+    expect(card("Through DNS when all else is closed").querySelector(".pw-apps i")?.getAttribute("title")).toBe("Mistgate");
     await click(card("Telegram without a VPN"));
     expect(card("Telegram without a VPN").getAttribute("aria-checked")).toBe("true");
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("false");
@@ -481,14 +480,14 @@ describe("the DNS tunnel", () => {
   const domainBox = () => document.querySelector<HTMLInputElement>("input[data-w=domain]");
   const toSettings = async () => {
     await mount();
-    await click(card("When only the whitelist opens"));
+    await click(card("Through DNS when all else is closed"));
     await next();
   };
 
   it("asks for a domain where the others ask for a port, under a warning of what the channel is", async () => {
     await toSettings();
     expect(search).toEqual({ protocol: "dnstunnel" });
-    expect(text()).toContain("When only the whitelist opens · DNS tunnel");
+    expect(text()).toContain("Through DNS when all else is closed · DNS tunnel");
     expect(nameBox()!.value).toBe("DNS tunnel");
     expect(portBox()).toBeNull();
     const warn = document.querySelector("[role=note]")!;
@@ -545,17 +544,17 @@ describe("the DNS tunnel", () => {
 });
 
 describe("Mist", () => {
-  const title = "When the connection keeps dropping";
+  const title = "Mistgate's own protocol";
   beforeEach(() => {
     withMist = true;
   });
 
   it("is a card when the panel has the protocol: experimental, the Mistgate app only, before the DNS tunnel that stays last", async () => {
     await mount();
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", title, "When only the whitelist opens"]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", title, "Through DNS when all else is closed"]);
     const mist = card(title);
     expect(mist.textContent).toContain("Experimental");
-    expect(mist.textContent).toContain("The Mistgate app only");
+    expect(mist.textContent).toContain("HTTP/2 over TLS");
     expect(mist.querySelector(".pw-apps i")?.getAttribute("title")).toBe("Mistgate");
     expect(mist.querySelector(".pw-g")?.classList.contains("mi")).toBe(true);
   });
