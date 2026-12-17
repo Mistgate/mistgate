@@ -1,9 +1,9 @@
 import { h, type Kid } from "./dom";
 import { icon, type IconName } from "./icons";
 import { qrLogoSrc } from "./brand";
-import { safeUrl, serverName } from "./logic";
+import { linkServer, safeUrl, serverTitle } from "./logic";
 import { qrCard } from "./qr";
-import { flag } from "./servers";
+import { flag, serverLine } from "./servers";
 import type { Ctx } from "./state";
 import type { Qr } from "./types";
 import { copyButton } from "./ui";
@@ -14,7 +14,7 @@ import { copyButton } from "./ui";
 // person with one proxy is left out (nothing to choose). TrustTunnel is the same panel with its own words (trusttunnel.ts).
 
 /** What one proxy link of either kind is: the server as the page names it, its marks, the link ("" = none yet). */
-export type ProxyLink = { label: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null };
+export type ProxyLink = { label: string; node_id: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null };
 
 export type ProxySpec = {
   /** The prefix of every data-k ("tg", "tt"). */
@@ -48,7 +48,11 @@ export const pickProxy = (key: "tg" | "tt", n: number) => void (chosen[key] = n)
 /** The marks of a proxy: IPv6, and a twin through a node of another country. */
 const marks = (c: Ctx, l: ProxyLink): HTMLElement[] => [l.ipv6 && h("span", { class: "u-tag dir" }, "IPv6"), l.relay && h("span", { class: "u-tag ru", title: c.t.viaHint(l.via) }, c.t.chipVia(l.via))].filter((x): x is HTMLElement => !!x);
 
-const nameOf = (c: Ctx, l: ProxyLink) => serverName(l, c.s.lang);
+/** The proxy's server named in one line for the labels of its picture and button ("Германия DE-2"). */
+const nameOf = (c: Ctx, l: ProxyLink) => serverTitle(c.d, linkServer(c.d, l), c.s.lang);
+
+/** The name of a proxy's server, as the Servers table writes it: the country, the place or the number among the twins ("DE-2"). */
+const nameKids = (c: Ctx, l: ProxyLink) => serverLine(c, linkServer(c.d, l));
 
 /** The panel: the empty note, or the computer's pane (and picker) with the phone's list beside it. */
 export function proxyPanel(c: Ctx, o: ProxySpec): Kid[] {
@@ -58,9 +62,8 @@ export function proxyPanel(c: Ctx, o: ProxySpec): Kid[] {
   const at = () => Math.min(Math.max(chosen[o.key] ?? 0, 0), links.length - 1);
 
   const pane = (l: ProxyLink, i: number) => {
-    const n = nameOf(c, l);
     const url = o.href(l.url);
-    const qr = url ? qrCard(l.qr, o.qrAria(n.country), qrLogoSrc(d), { big: true }) : null;
+    const qr = url ? qrCard(l.qr, o.qrAria(nameOf(c, l)), qrLogoSrc(d), { big: true }) : null;
     return h(
       "section",
       { class: `u-card u-pane${qr ? "" : " noqr"}`, "aria-label": o.pane },
@@ -71,7 +74,7 @@ export function proxyPanel(c: Ctx, o: ProxySpec): Kid[] {
         h(
           "div",
           null,
-          h("h3", { class: "u-h2" }, flag(c, l, true), h("span", null, h("bdi", null, n.country), n.place && h("small", null, h("bdi", null, n.place))), ...marks(c, l)),
+          h("h3", { class: "u-h2" }, flag(c, l, true), h("span", null, ...nameKids(c, l)), ...marks(c, l)),
           h("p", { class: "u-hint", style: { "margin-top": "8px" } }, ...(url ? o.hint : [o.noLink])),
         ),
         url &&
@@ -92,7 +95,6 @@ export function proxyPanel(c: Ctx, o: ProxySpec): Kid[] {
       h("p", { class: "u-cap" }, o.cap),
       ...links.map((l, i) => {
         const on = i === at();
-        const n = nameOf(c, l);
         const ck = icon("check");
         ck.classList.add("ck");
         return h(
@@ -111,7 +113,7 @@ export function proxyPanel(c: Ctx, o: ProxySpec): Kid[] {
             },
           },
           flag(c, l),
-          h("span", null, h("bdi", null, n.country), n.place && h("small", null, h("bdi", null, n.place))),
+          h("span", null, ...nameKids(c, l)),
           ...marks(c, l),
           ck,
         );
@@ -123,14 +125,13 @@ export function proxyPanel(c: Ctx, o: ProxySpec): Kid[] {
   draw();
 
   const row = (l: ProxyLink, i: number) => {
-    const n = nameOf(c, l);
     const url = o.href(l.url);
     return h(
       "div",
       { class: `u-prow${url ? "" : " nolink"}` },
-      h("span", { class: "grow" }, flag(c, l), h("span", null, h("bdi", null, n.country), n.place && h("small", null, h("bdi", null, n.place))), ...marks(c, l)),
+      h("span", { class: "grow" }, flag(c, l), h("span", null, ...nameKids(c, l)), ...marks(c, l)),
       url && h("a", { class: "u-btn", href: url, "data-k": `${o.key}-open-m-${i}` }, icon(o.icon), t.openShort),
-      url && copyButton(a, { text: l.url, cls: "u-ic", aria: o.copyAria(n.country), toast: t.copied, key: `${o.key}-copy-m-${i}` }),
+      url && copyButton(a, { text: l.url, cls: "u-ic", aria: o.copyAria(nameOf(c, l)), toast: t.copied, key: `${o.key}-copy-m-${i}` }),
       !url && h("p", { class: "u-hint" }, o.noLink),
     );
   };

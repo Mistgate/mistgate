@@ -55,7 +55,7 @@ describe("the TrustTunnel block", () => {
     expect(picks(el).map((b) => text(b.querySelector(".u-tag")))).toEqual(["", "IPv6", "via RU"]);
     expect(picks(el).map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
     const p = pane(el);
-    expect(p.querySelector(".u-qr.big svg")?.getAttribute("aria-label")).toBe("QR code of the TrustTunnel link: Germany");
+    expect(p.querySelector(".u-qr.big svg")?.getAttribute("aria-label")).toBe("QR code of the TrustTunnel link: Germany · Frankfurt");
     // the link itself is an ordinary tt:// anchor
     const open = p.querySelector<HTMLAnchorElement>("[data-k=tt-open-0]")!;
     expect([open.getAttribute("href"), text(open), open.classList.contains("pri")]).toEqual(["tt://?AAEBAQ9kZTEuZXhhbXBsZS5jb20", "Open in the app", true]);
@@ -76,7 +76,7 @@ describe("the TrustTunnel block", () => {
     const open = prows(el)[1]!.querySelector<HTMLAnchorElement>("[data-k=tt-open-m-1]")!;
     expect([text(open), open.getAttribute("href")]).toEqual(["Open", "tt://?AAEB2"]);
     const copy = prows(el)[1]!.querySelector<HTMLButtonElement>("[data-k=tt-copy-m-1]")!;
-    expect(copy.getAttribute("aria-label")).toBe("Copy the TrustTunnel link: Germany");
+    expect(copy.getAttribute("aria-label")).toBe("Copy the TrustTunnel link: Germany · Frankfurt");
     copy.click();
     expect(a.log.at(-1)).toBe("copy tt://?AAEB2");
   });

@@ -203,15 +203,17 @@ export function readyBody(c: AmzCtx, x: AwgDevice): HTMLElement {
   const filename = cfg.filename || "amnezia.conf";
 
   // one chip a server of the key: its flag, its country and what tells it from the others of its country (the Servers table's mark);
-  // a path through an entry or the IPv6 one is a connection of its own, named as the page names it
+  // a path through an entry or the IPv6 one is a connection of its own: the same server, then its twin's mark
   const all = serversOf(d);
   const chipOf = (l: AwgConfig, k: number) => {
-    const srv = l.via_node_id || l.ipv6 ? undefined : all.find((y) => y.id === l.node_id);
-    const mark = srv ? serverMark(all, srv) : "";
+    const srv = all.find((y) => y.id === l.node_id);
+    const mark = srv ? serverMark(d, srv) : "";
+    // a config of no server of the page keeps the name the panel gave it, which already says it is a twin
+    const twin = !srv ? "" : l.ipv6 ? " · IPv6" : l.via_node_id ? ` · ${t.chipVia(l.via_country)}` : "";
     return chip({
       pre: flag({ t, s }, srv ?? { country_code: l.country_code, place: "", label: l.label }, true),
       label: srv ? serverName(srv, s.lang).country : l.label || String(k + 1),
-      post: mark && h("span", { class: "id" }, mark),
+      post: (mark || twin) && h("span", { class: "id" }, mark, twin),
       on: i === k,
       k: `amz-node-${x.id}-${k}`,
       click: () => a.amz.node(x.id, k),

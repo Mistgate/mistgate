@@ -33,7 +33,7 @@ describe("the Telegram proxy panel", () => {
     expect(p.getAttribute("aria-label")).toBe("Подключение прокси");
     expect(text(p.querySelector(".u-h2 > span:nth-child(2)"))).toBe("ГерманияФранкфурт");
     expect(text(p.querySelector(".u-hint"))).toBe("Откройте ссылку на этом компьютере или наведите камеру телефона на QR-код. Telegram сам предложит подключить прокси.");
-    expect(p.querySelector(".u-qr.big svg")?.getAttribute("aria-label")).toBe("QR-код прокси Telegram: Германия");
+    expect(p.querySelector(".u-qr.big svg")?.getAttribute("aria-label")).toBe("QR-код прокси Telegram: Германия · Франкфурт");
     expect(p.querySelector(".u-qr.big .u-qt img")).not.toBeNull();
     expect(p.querySelector(".u-acts.col .u-btn.pri")?.getAttribute("href")).toBe(cases.telegram!.telegram!.links[0]!.url);
     expect(text(p.querySelector(".u-acts.col .u-btn.pri"))).toBe("Открыть в Telegram");

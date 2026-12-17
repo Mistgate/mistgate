@@ -190,7 +190,9 @@ type pageTelegram struct {
 type pageTelegramLink struct {
 	// Label is what the page shows: the server ("Germany · Frankfurt") and, for a twin, "· IPv6" or "· via RU" in the
 	// language of the page, like the names the apps list.
-	Label       string `json:"label"`
+	Label string `json:"label"`
+	// NodeID is the id of the server the link is for, the one servers[] carries: the page tells the twins of a country apart by it.
+	NodeID      string `json:"node_id"`
 	CountryCode string `json:"country_code"`
 	Place       string `json:"place"`
 	// IPv6: the node's IPv6 entry. Relay: the link goes through a relay of an entry node whose country code is Via.
@@ -208,6 +210,7 @@ type pageTrustTunnel struct {
 
 type pageTrustTunnelLink struct {
 	Label       string  `json:"label"`
+	NodeID      string  `json:"node_id"` // the server's id, as in servers[] (see pageTelegramLink)
 	CountryCode string  `json:"country_code"`
 	Place       string  `json:"place"`
 	HasIPv6     bool    `json:"has_ipv6"`

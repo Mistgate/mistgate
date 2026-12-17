@@ -80,6 +80,11 @@ export const scenes: Scene[] = [
   S("TrustTunnel, the second link", "case=trusttunnel&tab=trusttunnel&proxy=2", 1280, { tab: "trusttunnel" }),
   S("TrustTunnel, a phone", "case=trusttunnel&tab=trusttunnel", 390, { tab: "trusttunnel" }),
   S("TrustTunnel, none yet", "case=trusttunnel-soon&tab=trusttunnel", 1280, { tab: "trusttunnel" }),
+  // five servers of Germany with no place: the table, the Telegram proxies and TrustTunnel tell them apart by the same numbers (DE-1 ... DE-5)
+  S("twins: the table", "case=twins", 1280, { has: [".u-tbl .u-name .id"] }),
+  S("twins: TrustTunnel", "case=twins&tab=trusttunnel", 1280, { tab: "trusttunnel", has: [".u-tg .u-pick .id"] }),
+  S("twins: TrustTunnel, a phone", "case=twins&tab=trusttunnel", 390, { tab: "trusttunnel", has: [".u-prow .id"] }),
+  S("twins: Telegram proxies", "case=twins&tab=telegram", 1280, { tab: "telegram", has: [".u-tg .u-pick .id"] }),
   S("a tab this person has not got is the servers", "case=return&tab=telegram", 1280, { tab: "servers" }),
   // ---- the window "New device", step by step ----
   S("new device, the way", "case=both&sheet=pick&as=windows", 1280, { stage: "way" }),

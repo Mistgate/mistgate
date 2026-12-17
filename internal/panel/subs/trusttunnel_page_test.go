@@ -86,6 +86,18 @@ func TestTrustTunnelLinksAppearInPublicPageData(t *testing.T) {
 	if err != nil || decoded.Hostname != "de1.example.com" || len(decoded.Addresses) != 1 || decoded.Addresses[0] != "de1.example.com:443" {
 		t.Fatalf("page TrustTunnel URL = %q (%+v, %v)", uri, decoded, err)
 	}
+	// the page tells the twins of a country apart by the server the link is for: its id is the one servers[] has
+	nodeID, _ := link["node_id"].(string)
+	servers, _ := data["servers"].([]any)
+	found := false
+	for _, s := range servers {
+		if id, _ := s.(map[string]any)["id"].(string); id != "" && id == nodeID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("link node_id = %q, not an id of servers = %v", nodeID, servers)
+	}
 }
 
 func TestTrustTunnelSelfSignedNoteAppearsInPublicPageData(t *testing.T) {

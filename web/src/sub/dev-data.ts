@@ -528,8 +528,8 @@ cases["key-many"] = keyCase(
 
 // the Telegram proxy: one card per tg://proxy link, the twins of a server's link (its IPv6 entry, a relay in RU) marked
 const tgUrl = (host: string, port = 443) => `tg://proxy?server=${host}&port=${port}&secret=ee0123456789abcdef0123456789abcdef7777772e676f6f676c652e636f6d`;
-const tgFra = { label: "Германия · Франкфурт", country_code: "DE", place: "Франкфурт", ipv6: false, relay: false, via: "", url: tgUrl("de1.example.com"), qr: sampleQr };
-const tgLinks = [tgFra, { ...tgFra, ipv6: true, url: tgUrl("[2001:db8::7]") }, { ...tgFra, relay: true, via: "RU", url: tgUrl("198.51.100.20", 8443) }, { label: "Финляндия", country_code: "FI", place: "", ipv6: false, relay: false, via: "", url: tgUrl("fi1.example.com"), qr: sampleQr }];
+const tgFra = { label: "Германия · Франкфурт", node_id: "nod_fra", country_code: "DE", place: "Франкфурт", ipv6: false, relay: false, via: "", url: tgUrl("de1.example.com"), qr: sampleQr };
+const tgLinks = [tgFra, { ...tgFra, ipv6: true, url: tgUrl("[2001:db8::7]") }, { ...tgFra, relay: true, via: "RU", url: tgUrl("198.51.100.20", 8443) }, { label: "Финляндия", node_id: "nod_hel", country_code: "FI", place: "", ipv6: false, relay: false, via: "", url: tgUrl("fi1.example.com"), qr: sampleQr }];
 // the person's Telegram key among the devices: issued by the admin, used by Telegram two hours ago
 const tgKey = { ...dev("tg1", "", "Telegram proxy", "telegram", 2 * hour, false, "telegram"), can_remove: false, can_rename: false };
 cases.telegram = { ...returning, access: { ...returning.access, telegram: true }, telegram: { links: tgLinks }, devices: [...returning.devices, tgKey] };
@@ -542,12 +542,12 @@ cases["telegram-soon"] = { ...returning, access: { ...returning.access, telegram
 // person will see), the twins of a server marked ("IPv6" on the exit, a relay in RU), and a server with no link (a self-signed
 // certificate: only the Mistgate app trusts it) as a card that says so
 const ttUrl = (name: string) => `tt://?AAEBAQ9kZTEuZXhhbXBsZS5jb20FEHVhbGljZTIzNDU2NzIzNDUGIGFCMjM0NTY3Y0QyMzQ1NjdlRjIzNDU2N2dIMjM0NTY3AhNkZTEuZXhhbXBsZS5jb206NDQzBAEACQEBDA${name}DRYKMTkyLjAuMi41MwoxOTIuMC4yLjU0`;
-const ttDe = { label: "Германия · Франкфурт", country_code: "DE", place: "Франкфурт", has_ipv6: false, relay: false, via: "", note: "", url: ttUrl("DZGUx"), qr: sampleQr };
+const ttDe = { label: "Германия · Франкфурт", node_id: "nod_fra", country_code: "DE", place: "Франкфурт", has_ipv6: false, relay: false, via: "", note: "", url: ttUrl("DZGUx"), qr: sampleQr };
 const ttLinks = [
   ttDe,
   { ...ttDe, relay: true, via: "RU", url: ttUrl("DZGUy") },
-  { label: "Нидерланды", country_code: "NL", place: "", has_ipv6: true, relay: false, via: "", note: "", url: ttUrl("DbmwxA"), qr: sampleQr },
-  { label: "Финляндия", country_code: "FI", place: "", has_ipv6: false, relay: false, via: "", note: "self_signed", url: "", qr: null },
+  { label: "Нидерланды", node_id: "nod_ams", country_code: "NL", place: "", has_ipv6: true, relay: false, via: "", note: "", url: ttUrl("DbmwxA"), qr: sampleQr },
+  { label: "Финляндия", node_id: "nod_hel", country_code: "FI", place: "", has_ipv6: false, relay: false, via: "", note: "self_signed", url: "", qr: null },
 ];
 // the TrustTunnel key among the devices: issued by the admin, used by an app yesterday
 const ttKey = { ...dev("tt1", "", "TrustTunnel key", "trusttunnel", day, false, "trusttunnel"), can_remove: false, can_rename: false };
@@ -556,6 +556,60 @@ cases.trusttunnel = { ...returning, access: { ...returning.access, trust_tunnel:
 cases["trusttunnel-first"] = { ...base, access: { ...base.access, trust_tunnel: true }, trust_tunnel: { links: ttLinks.slice(0, 2) } };
 // on, but no TrustTunnel profile runs yet
 cases["trusttunnel-soon"] = { ...returning, access: { ...returning.access, trust_tunnel: true }, trust_tunnel: { links: [] } };
+// five servers in Germany with no place of their own (the panel numbers them "Германия", "Германия 2", ...), one with a place, a
+// server of Estonia and one of Russia: the Servers table, the Telegram proxies and TrustTunnel tell the five apart by the same number,
+// "DE-1" ... "DE-5". The links come in the order the screenshot of a live panel had: twins on the IPv6 entry and through the entry in Russia.
+const twinDe = (n: number): ServerEntry => ({
+  id: `nod_de${n}`,
+  country_code: "DE",
+  place: "",
+  label: n > 1 ? `Германия ${n}` : "Германия",
+  app_names: [`DE · Hysteria2${n > 1 ? ` ${n}` : ""}`],
+  connections: [{ way: "link", exit: "direct", app_name: `DE · Hysteria2${n > 1 ? ` ${n}` : ""}`, profile_id: "" }],
+  online: true,
+  load: "low",
+  dns: null,
+  checks: null,
+});
+const twinOthers: ServerEntry[] = [
+  { ...mow, id: "nod_ro", country_code: "RO", place: "buharest", label: "Румыния · buharest", app_names: ["RO · Hysteria2"], connections: [{ way: "link", exit: "direct", app_name: "RO · Hysteria2", profile_id: "" }], dns: null },
+  { ...mow, id: "nod_ee", country_code: "EE", place: "Таллин", label: "Эстония · Таллин", app_names: ["EE · Hysteria2"], connections: [{ way: "link", exit: "direct", app_name: "EE · Hysteria2", profile_id: "" }], dns: null },
+  { ...mow, id: "nod_ru", app_names: ["RU · Hysteria2"], connections: [{ way: "link", exit: "direct", app_name: "RU · Hysteria2", profile_id: "" }], dns: null },
+];
+const twinServers = [1, 2, 3, 4, 5].map(twinDe);
+const twinLink = (id: string, cc: string, place: string, label: string, o: { v6?: boolean; via?: string } = {}) => ({
+  label: o.v6 ? `${label} · IPv6` : o.via ? `${label} · через ${o.via}` : label,
+  node_id: id,
+  country_code: cc,
+  place,
+  has_ipv6: !!o.v6,
+  relay: !!o.via,
+  via: o.via ?? "",
+  note: "",
+  url: ttUrl(`T${id.slice(-2)}${o.v6 ? "6" : o.via ? "r" : "d"}`),
+  qr: sampleQr,
+});
+const twinTt = [
+  twinLink("nod_de2", "DE", "", "Германия 2", { v6: true }),
+  twinLink("nod_de1", "DE", "", "Германия"),
+  twinLink("nod_de3", "DE", "", "Германия 3"),
+  twinLink("nod_de4", "DE", "", "Германия 4", { via: "RU" }),
+  twinLink("nod_de5", "DE", "", "Германия 5", { v6: true }),
+  twinLink("nod_ro", "RO", "buharest", "Румыния · buharest"),
+  twinLink("nod_ee", "EE", "Таллин", "Эстония · Таллин"),
+  twinLink("nod_ru", "RU", "Москва", "Россия · Москва", { v6: true }),
+];
+cases.twins = {
+  ...returning,
+  servers: [...twinServers, ...twinOthers],
+  server_count: 8,
+  server_loads: [],
+  access: { ...returning.access, telegram: true, trust_tunnel: true },
+  trust_tunnel: { links: twinTt },
+  telegram: { links: twinTt.map((l) => ({ label: l.label, node_id: l.node_id, country_code: l.country_code, place: l.place, ipv6: l.has_ipv6, relay: l.relay, via: l.via, url: tgUrl(`${l.node_id}.example.org`), qr: l.qr })) },
+  devices: [...returning.devices, ttKey],
+};
+
 // the subscription is off: the page shows the devices only, the key among them (no block, no links)
 cases["trusttunnel-disabled"] = { ...off({ status: "disabled" }), access: { happ: false, amnezia: false, trust_tunnel: true }, trust_tunnel: { links: [] }, devices: [...shared(2 * day), ttKey] };
 
