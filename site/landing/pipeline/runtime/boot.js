@@ -5,6 +5,13 @@
 // the sheet has been applied with the transitions of the mock-up held still (nothing fades from the unstyled look): html[data-pn].
 // No imports: a plain script, deferred.
 (() => {
+  if (location.hostname === "mistgate.app" && !navigator.webdriver && !document.prerendering) {
+    navigator.sendBeacon("/api/p", JSON.stringify({ p: location.pathname, r: document.referrer }));
+    document.addEventListener("click", (e) => {
+      const href = e.target.closest("a[href]")?.href;
+      if (href?.startsWith("https://github.com/")) navigator.sendBeacon("/api/p", JSON.stringify({ k: "out", p: location.pathname, t: href }));
+    }, true);
+  }
   const d = document, boot = JSON.parse(d.getElementById('mg-boot').textContent);
   const add = (tag, attrs) => { const e = d.createElement(tag); for (const k in attrs) e.setAttribute(k, attrs[k]); d.head.appendChild(e); return e; };
   const shown = () => requestAnimationFrame(() => requestAnimationFrame(() => d.documentElement.setAttribute('data-pn', '')));
