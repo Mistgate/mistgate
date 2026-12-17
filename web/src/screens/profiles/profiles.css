@@ -130,6 +130,10 @@
 .pv-t.tt {
   color: var(--tone-sage);
 }
+.pv-g.mi,
+.pv-t.mi {
+  color: var(--tone-lavender);
+}
 .pv-g.x,
 .pv-t.x {
   color: var(--tone-sage);
@@ -145,6 +149,9 @@
 }
 .pv-g.tg {
   background: var(--tone-rose-bg);
+}
+.pv-g.mi {
+  background: var(--tone-lavender-bg);
 }
 .pv-g.tt,
 .pv-g.x {

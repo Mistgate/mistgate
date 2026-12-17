@@ -301,7 +301,8 @@
   background: var(--tone-sky-bg);
   color: var(--tone-sky);
 }
-.pw-g.aw {
+.pw-g.aw,
+.pw-g.mi {
   background: var(--tone-lavender-bg);
   color: var(--tone-lavender);
 }

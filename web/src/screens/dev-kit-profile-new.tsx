@@ -33,7 +33,7 @@ import { ShellLayout } from "./shell";
 // side-by-side with the board:
 //   /dev-kit?only=profile-new-page&state=<state>[&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1]
 // states: t-fast (the first step, the board's default) | t-router (another card chosen) | t-few (a panel with two protocols)
-//   s2-fast | s2-phone | s2-router | s2-router-old | s2-cdn | s2-cdn-empty (the CDN host missing) | s2-tg | s2-tt | s2-own | s2-all (All settings open)
+//   s2-fast | s2-phone | s2-router | s2-router-old | s2-cdn | s2-cdn-empty (the CDN host missing) | s2-tg | s2-tt | s2-mist | s2-own | s2-all (All settings open)
 //   s2-awg-all (and AmneziaWG's own cards) | s2-port-bad | s2-name-empty | s2-name-taken | s2-loading (the preview not here yet)
 //   s3-fast | s3-phone | s3-router | s3-tt | s3-fixed (a domain written under fi3) | s3-self (the other way out taken) | s3-pick (two nodes ticked by hand) |
 //   s3-loading (the check not answered) | s3-none (no node) | s4 | s4-two (a group ticked off) | s4-none (nobody gets it) | s4-nogroup (no group in the panel)
@@ -109,12 +109,21 @@ const mtSchema = JSON.stringify({
     fake_tls: { type: "object", title: "Fake TLS", "x-group": "basics", "x-order": 20, properties: { kind: { type: "string", enum: ["own", "site"], "x-enum-labels": { own: "This node's name", site: "Another site" }, "x-widget": "segmented", title: "Name in the handshake" }, domain: { type: "string", title: "Site" } } },
   },
 });
+// Mist (internal/panel/protocols/mist): experimental, no app of the subscription takes it, a dedicated TCP port and the certificate name
+const mistSchema = JSON.stringify({
+  type: "object",
+  properties: {
+    port: { type: "integer", title: "Dedicated TCP port", "x-group": "basics", "x-order": 10, "x-critical": true },
+    sni: { type: "string", title: "Certificate name", "x-group": "basics", "x-order": 20, "x-critical": true },
+  },
+});
 const protocols = [
   { id: "hysteria2", displayName: "Hysteria2", apps: [App.HAPP], settingsSchemaJson: hy2, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", obfs: { type: "salamander", password: "demo-salamander-secret" }, masquerade: { type: "decoy" }, egress: "direct" }) },
   { id: "vless", displayName: "VLESS", apps: [App.HAPP], settingsSchemaJson: vless, defaultSettingsJson: JSON.stringify({ port: 443, transport: "xhttp", security: "reality", reality: { target_kind: "self", server_names: [], short_ids: [], fingerprint: "chrome" }, xhttp: { mode: "auto", x_padding_bytes: "100-1000" }, egress: "direct" }) },
   { id: "awg", displayName: "AmneziaWG", apps: [App.AMNEZIA], settingsSchemaJson: awgSchema, defaultSettingsJson: JSON.stringify({ version: "3.1", port: 47213, mtu: 1280, egress: "direct", obfuscation: { preset: "dns", per_device_signature: true } }) },
   { id: "mtproto", displayName: "MTProto", apps: [App.TELEGRAM], settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 443, fake_tls: { kind: "own" } }) },
   { id: "trusttunnel", displayName: "TrustTunnel", apps: [App.TRUST_TUNNEL], settingsSchemaJson: trusttunnel, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", egress: "direct" }) },
+  { id: "mist", displayName: "Mist", apps: [], experimental: true, settingsSchemaJson: mistSchema, defaultSettingsJson: JSON.stringify({ port: 9443, sni: "" }) },
 ];
 
 const profileRows = [
@@ -131,6 +140,7 @@ const preview = (protocol: string, settingsJson: string) => {
   if (protocol === "vless") return `vless://••••@${s.security === "tls" ? (s.cdn?.host || "cdn.example.org") : "node.example.org"}:${port}\n?security=${s.security === "tls" ? "tls" : "reality&sid=••••"}&type=xhttp`;
   if (protocol === "mtproto") return `tg://proxy?server=node.example.org\n&port=${port}&secret=••••`;
   if (protocol === "trusttunnel") return `Mistgate app\nnode.example.org:${port} · HTTP/2\n\nOfficial apps\nlink tt:// — on the person's page`;
+  if (protocol === "mist") return JSON.stringify({ urls: [`https://node.example.org:${port}/mist/v1`], credential: "••••", server_name: "node.example.org" }, null, 2);
   return `hysteria2://••••@node.example.org:${port}/\n?obfs=salamander&obfs-password=••••`;
 };
 
@@ -178,6 +188,7 @@ function formatsOf(protocol: string, settingsJson: string) {
   if (protocol === "awg") return [f(2, true), f(1, false, "awg"), f(3, false, "awg"), f(4, false, "awg")];
   if (protocol === "vless" && s.transport === "xhttp") return [f(1, true), f(2, true), f(3, true), f(4, false, "xhttp")];
   if (protocol === "mtproto" || protocol === "trusttunnel") return [];
+  if (protocol === "mist") return [f(1, false, "unsupported"), f(2, false, "unsupported"), f(3, false, "unsupported"), f(4, false, "unsupported")];
   return [f(1, true), f(2, true), f(3, true), f(4, true)];
 }
 
@@ -231,6 +242,7 @@ export const demoOf: Record<string, WizardDemo> = {
   "s2-cdn-empty": { step: 2, task: "cdn" },
   "s2-tg": { step: 2, task: "tg" },
   "s2-tt": { step: 2, task: "tt" },
+  "s2-mist": { step: 2, task: "mist" },
   "s2-own": own("hysteria2"),
   "s2-all": { step: 2, task: "fast", all: true },
   "s2-awg-all": { step: 2, task: "router", all: true },
@@ -303,6 +315,7 @@ export const frames: { id: string; state: string; title: string; w: number; h: n
   { id: "s2-cdn-empty", state: "s2-cdn-empty", title: "Step 2: through a CDN, the host missing (the bar is off)", w: 1440, h: 900 },
   { id: "s2-tg", state: "s2-tg", title: "Step 2: Telegram", w: 1440, h: 900 },
   { id: "s2-tt", state: "s2-tt", title: "Step 2: TrustTunnel", w: 1440, h: 900 },
+  { id: "s2-mist", state: "s2-mist", title: "Step 2: Mist", w: 1440, h: 900 },
   { id: "s2-own", state: "s2-own", title: "Step 2: the protocol picked by hand, All settings open", w: 1440, h: 1200 },
   { id: "s2-all", state: "s2-all", title: "Step 2: All settings open (the rows, then the whole form)", w: 1440, h: 1500 },
   { id: "s2-all-phone", state: "s2-all", title: "All settings on a phone", w: 400, h: 2200 },

@@ -9,10 +9,12 @@ import { networkOf } from "./ways-graph";
 // "share": the panel held the profile back because the node's agent cannot share a TCP port (share_agent_old); "shadowed": the agent did
 // not start it because another profile of the port holds its name (sni_shadowed)
 // "target": the node refused the REALITY target set on it, which leads to the node itself or a private network (reality_target: local)
-export type InboundErrorKind = "port" | "cert" | "warp" | "permission" | "awg" | "share" | "shadowed" | "target" | "other";
+// "old": the panel held the profile back because the node's agent lacks the capability its protocol needs (agent_too_old: Mist's mist/1)
+export type InboundErrorKind = "port" | "cert" | "warp" | "permission" | "awg" | "share" | "shadowed" | "target" | "old" | "other";
 
 // order matters: "cannot build inbound: a host name is required for a Let's Encrypt certificate" is about the certificate
 const kinds: [InboundErrorKind, RegExp][] = [
+  ["old", /^agent_too_old\b/i],
   ["share", /^share_agent_old\b/i],
   ["shadowed", /^sni_shadowed\b/i],
   ["target", /^reality_target: local\b/i],
@@ -46,6 +48,7 @@ const sentence: Record<InboundErrorKind, MessageKey> = {
   share: "node.inbound.err.shareOld",
   shadowed: "node.inbound.err.shadowed",
   target: "node.inbound.err.targetLocal",
+  old: "err.agent_too_old",
   other: "node.inbound.err.other",
 };
 

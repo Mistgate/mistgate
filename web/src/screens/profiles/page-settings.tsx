@@ -25,7 +25,7 @@ import { PageFields } from "./page-fields";
 import { DlgFrame } from "./pf-frame";
 import type { TabCtx } from "./page-types";
 import { Gl, Mark } from "./pf-bits";
-import { ownLinkOnly, trustTunnelOnly, telegramOnly } from "./protocol-meta";
+import { isMist, ownLinkOnly, trustTunnelOnly, telegramOnly } from "./protocol-meta";
 import { MASK, getAt, setAt, type Field, type Settings } from "./schema";
 import type { Problem } from "./schema-form";
 import { TrustTunnelLink } from "./tt-link";
@@ -79,6 +79,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
   const isVless = info.id === "vless";
   const vlessHiddenIds = useMemo<ReadonlySet<string>>(() => (isVless ? vlessHidden(fields, settings) : new Set()), [isVless, fields, settings]);
   const isDns = isDnsTunnel(info.id);
+  const mist = isMist(info.id);
   const isMtproto = info.id === "mtproto";
   const mtprotoHiddenIds = useMemo<ReadonlySet<string>>(() => (isMtproto ? mtprotoHidden(fields, settings) : new Set()), [isMtproto, fields, settings]);
   const hidden = isVless && vlessHiddenIds.size > 0 ? vlessHiddenIds : isMtproto && mtprotoHiddenIds.size > 0 ? mtprotoHiddenIds : undefined;
@@ -338,7 +339,8 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
           </div>
           <div className="pp-asb">
             {isDns && <DnsTunnelApps />}
-            {!isDns && !preview.isError && !ownLinkOnly(info.apps) && fmts.length > 0 && (
+            {mist && <p className="pp-q1">{t("wiz.apps.mist")}</p>}
+            {!isDns && !mist && !preview.isError && !ownLinkOnly(info.apps) && fmts.length > 0 && (
               <div className="pr-fm" role="group" aria-label={t("profiles.fmt.title")}>
                 {fmts.map((f) => {
                   const d = drops.find((x) => x.formats.includes(f.format));
@@ -358,7 +360,7 @@ export function SettingsTab({ ctx, form, readOnly, saved }: { ctx: TabCtx; form:
                 )}
               </div>
             )}
-            {(isAwg || isDns ? [] : noteLines).map((l, i) => (
+            {(isAwg || isDns || mist ? [] : noteLines).map((l, i) => (
               <p key={i} className={cx("pp-q1", l.c)}>
                 {l.text}
               </p>

@@ -6,7 +6,10 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { CheckStatus } from "@/gen/mistgate/admin/v1/health_pb";
 import { SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
-import { ProfilesScreen } from "./list";
+import type { ProfileSummary } from "@/gen/mistgate/admin/v1/profile_pb";
+import type { Tx } from "@/screens/users/t";
+import { ProfilesScreen, words } from "./list";
+import { kindOf } from "./pf-bits";
 import { validateProfilesSearch } from "./search";
 
 let role = Role.OWNER;
@@ -178,6 +181,16 @@ describe("the profiles list", () => {
     expect(rm("runs").querySelector("[role=tooltip]")!.textContent).toContain("sing-box");
     expect(rm("nowhere").querySelector("b")).toBeNull();
     expect(row("lonely").querySelector("a")!.getAttribute("aria-describedby")).toBe(rm("lonely").querySelector("[role=tooltip]")!.id);
+  });
+
+  it("makes no remark of the formats that leave Mist out: no format carries it, only the Mistgate app", () => {
+    const t = Object.assign((k: string) => k, { opt: (k: string) => k }) as unknown as Tx;
+    const drops = all.map((format) => ({ format, ok: false, note: "unsupported" }));
+    const mist = { protocol: "mist", summary: "TCP 9443 · HTTP/2 · Let's Encrypt", formats: drops } as unknown as ProfileSummary;
+    const tg = { protocol: "mtproto", summary: "TCP 443", formats: drops } as unknown as ProfileSummary;
+    expect(words(mist, undefined, t).title).toBe(words(mist, undefined, t).w);
+    expect(words(tg, undefined, t).title).not.toBe(words(tg, undefined, t).w);
+    expect(kindOf("mist")).toBe("mi");
   });
 
   it("filters by protocol, name and state through the URL, each count being what that choice would show", async () => {

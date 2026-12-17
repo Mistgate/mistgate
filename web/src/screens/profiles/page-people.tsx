@@ -57,7 +57,7 @@ export function PeopleTab(ctx: TabCtx) {
     onError: (e) => toast.error(errorText(e, tt)),
   });
   const proto = profile.protocol;
-  const deliv = proto === "dnstunnel" ? t("dnst.onlyFull") : proto === "trusttunnel" ? t("ps.pp.delivTt") : proto === "awg" ? t("ps.pp.delivAwg") : proto === "mtproto" ? t("ps.pp.delivTg") : t("ps.pp.delivSub");
+  const deliv = proto === "dnstunnel" ? t("dnst.onlyFull") : proto === "mist" ? t("wiz.deliv.mist") : proto === "trusttunnel" ? t("ps.pp.delivTt") : proto === "awg" ? t("ps.pp.delivAwg") : proto === "mtproto" ? t("ps.pp.delivTg") : t("ps.pp.delivSub");
   const one = inGroups.length === 1 ? inGroups[0]!.id : "";
   const open = (
     <Lnk className="nd-lk" to="/users" search={one ? { group: one } : {}}>

@@ -15,7 +15,7 @@ import { TrustTunnelLink } from "./tt-link";
 import { Gl, P } from "./wizard-bits";
 import { FullForm } from "./wizard-full";
 import { netOf, summaryRows, type Task, type Tone } from "./wizard-model";
-import { ownLinkOnly, trustTunnelOnly } from "./protocol-meta";
+import { isMist, ownLinkOnly, trustTunnelOnly } from "./protocol-meta";
 
 export type Preview = { text: string; errors: boolean; failed: string; busy: boolean; formats: readonly ProfileFormat[] };
 
@@ -63,6 +63,7 @@ function AppsText({ info, settings, t, formats }: { info: ProtocolInfo; settings
   if (info.id === "mtproto") return <p className="pw-q1">{t("wiz.apps.tg")}</p>;
   if (info.id === "trusttunnel") return <p className="pw-q1">{t("wiz.apps.tt")}</p>;
   if (isDnsTunnel(info.id)) return <DnsTunnelApps />;
+  if (isMist(info.id)) return <p className="pw-q1">{t("wiz.apps.mist")}</p>;
   return (
     <>
       {formats.length > 0 && !ownLinkOnly(info.apps) ? <FormatsLine formats={formats} t={t} className="pw-fmt" /> : <p className="pw-q1">{t("profiles.previewHint")}</p>}
@@ -90,7 +91,8 @@ export function SettingsStep(p: SettingsProps) {
   const domainErrs = dns ? p.problems.filter((x) => x.pointer === "/base_domain") : [];
   const title = `${t(`wiz.t.${task.id}.t`)}${own ? ` · ${protocolLabel(info.id, info.displayName, t)}` : ` · ${t(`wiz.t.${task.id}.p`)}`}`;
   const open = p.all || errors > 0;
-  const quick = awg ? [] : ["443", "8443"];
+  // AmneziaWG has its own random port; Mist wants a port of its own (the default 9443): 443 and 8443 are where the others stand
+  const quick = awg || isMist(info.id) ? [] : ["443", "8443"];
   return (
     <div className="pw-grid">
       <div className="pw-col">

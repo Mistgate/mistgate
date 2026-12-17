@@ -18,6 +18,12 @@ describe("why a profile did not start, in words", () => {
     expect(inboundErrorKind("something nobody has seen")).toBe("other");
   });
 
+  it("says a node whose agent lacks the protocol's capability (Mist: mist/1) is too old, not that the profile failed for no reason", () => {
+    const held = "agent_too_old: this node's agent does not list a capability this inbound needs (its protocol, or sharing a TCP port between services by SNI), update the agent";
+    expect(inboundErrorKind(held)).toBe("old");
+    expect(inboundErrorText(t, held, { protocol: "mist" })).toBe(ru["err.agent_too_old"]);
+  });
+
   it("finds the port in the text when the row does not give one", () => {
     expect(inboundErrorPort("listen udp :8443: bind: address already in use")).toBe(8443);
     expect(inboundErrorPort("listen udp [::]:443: bind: address already in use")).toBe(443);
@@ -41,5 +47,6 @@ describe("why a profile did not start, in words", () => {
     expect(inboundErrorText(t, "address already in use", { port: 443, protocol: "hysteria2" })).toBe("Порт udp/443 занят другой программой");
     expect(inboundErrorText(t, e, { port: 8443 })).toBe("Порт tcp/8443 занят другой программой");
     expect(inboundErrorText(t, "address already in use", { port: 443 })).toBe("Порт udp/443 занят другой программой");
+    expect(inboundErrorText(t, "address already in use", { port: 9443, protocol: "mist" })).toBe("Порт tcp/9443 занят другой программой");
   });
 });

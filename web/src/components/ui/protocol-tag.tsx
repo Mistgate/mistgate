@@ -13,6 +13,8 @@ const kinds = {
   "awg-old": { tone: "lavender", quiet: true, d: "M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" },
   relay: { tone: "sand", d: "M4 8h13l-3-3M20 16H7l3 3" },
   trusttunnel: { tone: "sage", d: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6" },
+  // Mist: the same two arrows as the relay (the path changes, the stream stays), in the lavender of its card in the wizard
+  mist: { tone: "lavender", d: "M4 8h13l-3-3M20 16H7l3 3" },
   dns: { tone: "sand", d: "M4 9h12M13 6l3 3-3 3M20 15H8M11 12l-3 3 3 3" },
   // the Telegram proxy: the paper plane, sand as the board's .tag.tg
   mtproto: { tone: "sand", d: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z" },
