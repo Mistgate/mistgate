@@ -214,6 +214,8 @@ out("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>
 ${urls.map((p) => `<url><loc>${SITE}${p.url}</loc>${p.date ? `<lastmod>${p.date}</lastmod>` : ""}${p.alternates.length > 1 ? "\n" + p.alternates.map((a) => `  <xhtml:link rel="alternate" hreflang="${a.lang}" href="${SITE}${a.url}"/>`).join("\n") + "\n" : ""}</url>`).join("\n")}
 </urlset>
 `);
+// the functions of site/functions (the visit counter and the install count) run only here; every other request goes straight to the assets
+out("_routes.json", JSON.stringify({ version: 1, include: ["/api/p", "/install.sh"], exclude: [] }) + "\n");
 out("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 // pages that moved: old address -> new page key (Cloudflare Pages reads _redirects)
 const MOVED = { "roadmap/m2-ssh-provisioning": "roadmap/status" };

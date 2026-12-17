@@ -1,0 +1,6 @@
+{
+  "name": "mistgate-docs",
+  "pages_build_output_dir": "./public",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "mistgate-stats", "database_id": "af1dfd22-2a14-47ad-99dd-69ae92006b68", "migrations_dir": "stats/migrations" }]
+}

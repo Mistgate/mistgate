@@ -1,0 +1,10 @@
+{
+  "name": "mistgate-admin",
+  "main": "admin.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "admin.mistgate.app", "custom_domain": true }],
+  "assets": { "directory": "./admin-ui", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "mistgate-stats", "database_id": "af1dfd22-2a14-47ad-99dd-69ae92006b68", "migrations_dir": "migrations" }]
+}
