@@ -87,8 +87,8 @@ func TestRunStoresVotesOfSourcesAndOfThePanel(t *testing.T) {
 
 	resp := e.get("nod_1")
 	r4 := resp.Results[0]
-	// 8 online geo sources (ipapi_co silent) + 2 offline: NL by 7 of 9
-	if g := r4.GeoDb; g.Consensus != "NL" || g.Votes != 7 || g.Answered != 9 || g.Total != 10 || g.Dissent["DE"] != 2 || g.MatchDeclared != "match" {
+	// 9 online geo sources (ipapi_co silent) + 2 offline: NL by 8 of 10
+	if g := r4.GeoDb; g.Consensus != "NL" || g.Votes != 8 || g.Answered != 10 || g.Total != 11 || g.Dissent["DE"] != 2 || g.MatchDeclared != "match" {
 		t.Errorf("geo_db = %+v", g)
 	}
 	if r4.Head.State != "partial" || r4.Head.Check != "ip_region" || r4.Head.Family != 4 || r4.Head.AgentCap != agentcap.IPRegion {
@@ -461,7 +461,7 @@ func TestCountryMismatchOpensAfterTwoRunsAndClosesAfterTwoGood(t *testing.T) {
 		t.Errorf("after two runs: %+v", g)
 	}
 	c := conds(e)["ip_country_mismatch|nod_1|v4"]
-	if c["seen"] != "NL" || c["declared"] != "DE" || c["family"] != "4" || c["votes"] != "10" || c["answered"] != "10" {
+	if c["seen"] != "NL" || c["declared"] != "DE" || c["family"] != "4" || c["votes"] != "11" || c["answered"] != "11" {
 		t.Errorf("params = %v", c)
 	}
 	e.setCountry("nod_1", "NL")
@@ -1105,7 +1105,7 @@ func TestOfflineVotesNeedData(t *testing.T) {
 	if geo[sourceDBIP].Reason != "no_answer" {
 		t.Errorf("an address that is in no row of DB-IP: %+v", geo[sourceDBIP])
 	}
-	if g := e.get("nod_1").Results[0].GeoDb; g.Answered != 8 || g.Total != 10 {
+	if g := e.get("nod_1").Results[0].GeoDb; g.Answered != 9 || g.Total != 11 {
 		t.Errorf("sources without data count as not answered: %+v", g)
 	}
 }

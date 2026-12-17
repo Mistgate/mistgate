@@ -87,6 +87,7 @@ var table = []Source{
 	{ID: "country_is", Group: GeoDB, URL: "https://api.country.is/", V6: true, parse: parseJSONCountry("country")},
 	{ID: "geojs", Group: GeoDB, URL: "https://get.geojs.io/v1/ip/country.json", V6: true, parse: parseJSONCountry("country")},
 	{ID: "ipquery", Group: GeoDB, URL: "https://api.ipquery.io/?format=json", V6: false, parse: parseIPQuery},
+	{ID: "ip2location_io", Group: GeoDB, URL: "https://api.ip2location.io/", V6: true, parse: parseIP2LocationIO},
 	{ID: "ipapi_co", Group: GeoDB, URL: "https://ipapi.co/json/", V6: true, parse: parseIPAPICo},
 	{ID: "ip_api", Group: GeoDB, URL: "http://ip-api.com/json/?fields=status,message,countryCode,proxy,hosting,mobile", Plain: true, V6: false, parse: parseIPAPI},
 

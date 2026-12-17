@@ -69,6 +69,7 @@ func TestParsersReadTheRealAnswers(t *testing.T) {
 		{"ipapi_co", "ipapi_co", Reading{Country: "TR"}},
 		{"ip_api", "ip_api", Reading{Country: "TR", Anon: No}},
 		{"ipquery", "ipquery", Reading{Country: "TR", Anon: No}},
+		{"ip2location_io", "ip2location_io", Reading{Country: "MY", Anon: No}},
 		{"google", "google", Reading{Country: "TR"}},
 		{"youtube", "youtube", Reading{Country: "TR"}},
 		{"apple", "apple", Reading{Country: "TR"}},
@@ -151,7 +152,7 @@ func TestParsersRefuseWhatIsNotTheAnswer(t *testing.T) {
 		`<html><body>Just a moment...</body></html>`, ``, `{"country":"ZZZ"}`, `{"country":"tr"}`, `{"country":"T\u0000"}`,
 		"{\"country\":\"T\nR\"}", `{"country":"XX"}`, `{"country":null}`, `{"country":["TR"]}`, `[]`, "loc=TR\x00",
 	}
-	for _, id := range []string{"ipinfo", "country_is", "geojs", "ipwho_is", "ipapi_co", "ip_api", "ipquery", "ookla", "jetbrains", "apple", "google", "youtube", "bing", "steam", "cloudflare"} {
+	for _, id := range []string{"ipinfo", "country_is", "geojs", "ipwho_is", "ipapi_co", "ip_api", "ipquery", "ip2location_io", "ookla", "jetbrains", "apple", "google", "youtube", "bing", "steam", "cloudflare"} {
 		s := sourceByID(t, id)
 		for _, body := range bad {
 			if got, err := s.parse(ok(body)); !errors.Is(err, errParser) || got != (Reading{}) {
@@ -174,13 +175,17 @@ func TestParsersRefuseWhatIsNotTheAnswer(t *testing.T) {
 	// the rate-limit answers of the services that answer them with a 200
 	for _, tc := range []struct {
 		id, body string
-	}{{"ipwho_is", `{"success":false,"message":"You've hit the monthly limit"}`}, {"ipapi_co", `{"error":true,"reason":"RateLimited"}`}} {
+	}{{"ipwho_is", `{"success":false,"message":"You've hit the monthly limit"}`}, {"ipapi_co", `{"error":true,"reason":"RateLimited"}`},
+		{"ip2location_io", `{"error":{"error_code":10003,"error_message":"Limit reached for the day."}}`}} {
 		if _, err := sourceByID(t, tc.id).parse(ok(tc.body)); !errors.Is(err, errLimited) {
 			t.Errorf("%s: %v", tc.id, err)
 		}
 	}
 	if _, err := parseIPAPI(ok(`{"status":"fail","message":"reserved range"}`)); !errors.Is(err, errParser) {
 		t.Errorf("ip_api fail: %v", err)
+	}
+	if _, err := parseIP2LocationIO(ok(`{"error":{"error_code":10000,"error_message":"Invalid API key."}}`)); !errors.Is(err, errParser) {
+		t.Errorf("ip2location_io error: %v", err)
 	}
 }
 
@@ -194,6 +199,27 @@ func TestIPQueryReputation(t *testing.T) {
 		`{"location":{"country_code":"NL"}}`:                                             {Country: "NL"},
 	} {
 		got, err := parseIPQuery(Response{Status: 200, Body: []byte(body)})
+		if err != nil || got != want {
+			t.Errorf("%s: %+v, %v; want %+v", body, got, err, want)
+		}
+	}
+}
+
+// IP2Location.io says whether the address is a proxy; an answer without the flag makes no claim.
+func TestIP2LocationIOProxy(t *testing.T) {
+	for body, want := range map[string]Reading{
+		`{"country_code":"NL","is_proxy":true}`:  {Country: "NL", Anon: Yes},
+		`{"country_code":"NL","is_proxy":false}`: {Country: "NL", Anon: No},
+		`{"country_code":"NL"}`:                  {Country: "NL"},
+		`{"country_code":"-","is_proxy":false}`:  {},
+	} {
+		got, err := parseIP2LocationIO(Response{Status: 200, Body: []byte(body)})
+		if want == (Reading{}) {
+			if !errors.Is(err, errParser) {
+				t.Errorf("%s: %+v, %v; want parser_broken", body, got, err)
+			}
+			continue
+		}
 		if err != nil || got != want {
 			t.Errorf("%s: %+v, %v; want %+v", body, got, err, want)
 		}
