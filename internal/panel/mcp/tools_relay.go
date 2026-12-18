@@ -70,7 +70,8 @@ func relayTools() []toolDef {
 				"entry_reaches_exit (does the entry itself reach the exit: reach, partial, blocked or no_data, from the TSPU probe when it ran from that entry); "+
 				"exit_reaches_entry (does the exit reach the selected bridge endpoint, the way a reverse relay needs: reach, partial, blocked or no_data, from the last relay check of that pair in a day). "+
 				"leg_v4 and leg_v6 (only where this entry already has a relay of the server: does its leg pass over IPv4 and over IPv6: reach, partial or blocked from the relay's last check and its other_leg probe; no_address when the exit has no IPv6 address). "+
-				"entry_country_check is the same view of the entry itself: a relay helps only where people can see the entry. no_data means unknown, not fine. Never an address. Stored data only.",
+				"entry_country_check is the same view of the entry itself: a relay helps only where people can see the entry. no_data means unknown, not fine. "+
+				"An entry may carry servers of several exits; each is its own relay, port and subscription twin; the app's Auto picks among them. Never an address. Stored data only.",
 			func(c *call, in relayCandidatesArg) (any, error) {
 				id, name, err := c.nodeRef(in.Node)
 				if err != nil {
