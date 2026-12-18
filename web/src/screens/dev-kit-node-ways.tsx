@@ -6,7 +6,7 @@ import { nodesQuery } from "@/lib/queries";
 import { dictionaries, currentLang, fill } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { candidatesQuery, relaysQuery } from "@/lib/relay";
-import { setJob, type Job } from "./node/relay-job";
+import { setBatch, setJob, type Batch, type Job } from "./node/relay-job";
 import { waysDemo } from "./node/ways-demo";
 import { nowKindOf, nowRoundOf, ruChecksOf, ruKindOf, type NowKind, type RuKind } from "./dev-kit-node-ru";
 import { historyQuery } from "@/lib/reachability";
@@ -31,6 +31,8 @@ import { historyQuery } from "@/lib/reachability";
 //   cn=<kind>         the round "Check now" asked of the country check (dev-kit-node-ru.ts: running | done | early | nobudget | failed | off | partial)
 //   ru=<kind>         what the country check says of the node whose card is open (dev-kit-node-ru.ts: ok | partial | tcp | bad | listed | unknown | none | probe | points |
 //                     conflict | old | long); more=1 opens the sources under the networks ("More")
+//   ez=pick|plan|load|err|none|all|run|part|ok|stopped|strip  the entry's wizard "Carry more nodes through msk1" (role=entry): its three steps, its states
+//                     (loading, no answer, no other node, every node goes already) and the run of its queue (the strip behind the page: strip)
 //   extra=spb1        a second entry for de1; pairs=2|3|4 the exits of msk1
 //   way=<lane>        the open way (?way= of the page), view=graph|list, map=1
 // Made-up data: nodes de1, nl1, fi1, msk1, spb1, the networks Operator A to D.
@@ -59,10 +61,11 @@ export type WaysScene = {
   ru: RuKind | "";
   cn: NowKind | "";
   more: boolean;
+  ez: string;
 };
 
 export const waysSceneOf = (p: URLSearchParams): WaysScene => ({
-  role: p.get("role") === "entry" ? "entry" : "exit",
+  role: p.get("role") === "entry" || p.get("ez") ? "entry" : "exit",
   dir: p.get("dir") === "shut" ? "shut" : p.get("dir") === "part" ? "part" : "open",
   ways: p.get("ways") === "bad" ? "bad" : p.get("ways") === "part" ? "part" : "ok",
   set: p.get("set") === "norl" || p.get("set") === "nov6" || p.get("set") === "dir" ? (p.get("set") as WaysScene["set"]) : "all",
@@ -82,6 +85,7 @@ export const waysSceneOf = (p: URLSearchParams): WaysScene => ({
   ru: ruKindOf(p.get("ru")) ?? "",
   cn: nowKindOf(p.get("cn")) ?? "",
   more: p.get("more") === "1",
+  ez: p.get("ez") ?? "",
 });
 
 const NETS = ["Operator A", "Operator B", "Operator C", "Operator D"];
@@ -262,6 +266,61 @@ function jobScene(kind: string, entryId: string): Job {
   return { exitId: "nod_de1", exitName: "de1", exitCc: "DE", entry, items, bridge, runs: byServer as never, done, on, state };
 }
 
+// ---- the entry's wizard: msk1 and the exits it may carry (the made-up data of the board's PnEz)
+const EZ_EXITS = [
+  { id: "nod_de1", name: "de1", ip: "203.0.113.7" },
+  { id: "nod_fi1", name: "fi1", ip: "203.0.113.31" },
+  { id: "nod_nl1", name: "nl1", ip: "203.0.113.21" },
+  { id: "nod_nl2", name: "nl2", ip: "203.0.113.22" },
+  { id: "nod_msk2", name: "msk2", ip: "203.0.113.42" },
+  { id: "nod_spb1", name: "spb1", ip: "203.0.113.43" },
+];
+const ezExit = (name: string) => EZ_EXITS.find((x) => x.name === name)!;
+/** The server `k` of an exit as the entry msk1 is offered it. nl1 was never probed from msk1, spb1 only over the bridge, nl2 (or every node, `all`) is on already. */
+const ezCandidate = (k: Kind, x: { id: string; name: string }, live: boolean): Record<string, unknown> => {
+  const bridge = x.name === "spb1";
+  const known = x.name !== "nl1";
+  return {
+    inboundId: `inb_${x.name}_${k}`, nodeId: x.id, nodeName: x.name, profileId: `prf_${k}`, profileName: KIND[k].name, protocol: KIND[k].protocol, network: KIND[k].network, port: KIND[k].port,
+    unsupported: "", hop: false, relayId: live ? `rly_msk1_${x.name}_${k}` : "", country: { verdict: "blocked", dark: NETS, atUnix: NOW },
+    reach: { verdict: !known ? "" : bridge ? "blocked" : "reach", source: known ? "tspu_row" : "", atUnix: known ? NOW - 40 * MIN : 0 },
+    exitReachesEntry: { verdict: bridge ? "reach" : "", source: bridge ? "exit_probe" : "", atUnix: bridge ? NOW - 40 * MIN : 0 },
+    audience: { people: x.name === "fi1" ? 9 : 14, staticAwgDevices: k === "awg" ? 3 : 0 }, reverseBlocked: KIND[k].network === "udp" ? "udp" : "",
+  };
+};
+const ezCands = (kind: string) => (kind === "none" ? [] : EZ_EXITS.flatMap((x) => KINDS.map((k) => ezCandidate(k, x, kind === "all" || x.name === "nl2"))));
+const ezRelays = (kind: string) => EZ_EXITS.filter((x) => kind === "all" || x.name === "nl2").flatMap((x) => KINDS.map((k) => relayOf({ id: "nod_msk1", name: "msk1" }, x, k)));
+
+/** The queue of the wizard's last step: de1, fi1, nl1 one after another, in the state a scene wants. */
+function ezQueue(kind: string): { batch: Batch; jobs: Job[] } {
+  const entry = entryNode("nod_msk1");
+  const names = ["de1", "fi1", "nl1"];
+  const ok = { leg: "ok", path: "ok", tone: "ok", text: "" } as const;
+  const bad = { leg: "fail", path: "skipped", tone: "bad", text: say("relay.dlg.result.fail", { reason: say("relay.why.leg", { entry: "msk1", exit: "nl1", exitPort: 4443, port: 4443, network: "udp", net: "udp" }) }) } as const;
+  const busy = { leg: "running", path: "waiting" } as const;
+  // [the runs of its three servers, how many are through, how many are on, the state]
+  const plan: Record<string, [object[], number, number, Job["state"]] | undefined> = {
+    ok: [[ok, ok, ok], 3, 3, "finished"],
+    bad: [[bad, bad, bad], 3, 0, "finished"],
+    mid: [[ok, busy, {}], 1, 1, "running"],
+    cut: [[ok, {}, {}], 1, 1, "stopped"],
+    half: [[ok, bad, ok], 3, 2, "finished"],
+  };
+  const parts = names.map((n) => ({ exit: { id: ezExit(n).id, name: n, cc: n === "de1" ? "DE" : n.slice(0, 2).toUpperCase() }, items: KINDS.map((k) => ({ c: ezCandidate(k, ezExit(n), false) as never })), bridge: false }));
+  const of = (i: number, p: ReturnType<typeof ezPart>): Job => {
+    const [runs, done, on, state] = p;
+    const byServer = Object.fromEntries(KINDS.map((k, j) => [`inb_${names[i]}_${k}`, runs[j]!]).filter(([, r]) => Object.keys(r as object).length > 0));
+    return { exitId: parts[i]!.exit.id, exitName: names[i]!, exitCc: parts[i]!.exit.cc, entry, items: parts[i]!.items, bridge: false, runs: byServer as never, done, on, state };
+  };
+  const ezPart = (k: string) => plan[k]!;
+  const [jobs, at, state]: [Job[], number, Batch["state"]] =
+    kind === "ok" ? [[of(0, ezPart("ok")), of(1, ezPart("ok")), of(2, ezPart("ok"))], 3, "finished"]
+    : kind === "part" ? [[of(0, ezPart("ok")), of(1, ezPart("half")), of(2, ezPart("bad"))], 3, "finished"]
+    : kind === "stopped" ? [[of(0, ezPart("ok")), of(1, ezPart("cut"))], 2, "stopped"]
+    : [[of(0, ezPart("ok")), of(1, ezPart("mid"))], 1, "running"];
+  return { batch: { entry, parts, at, state }, jobs };
+}
+
 /** Relays that a run left: made and checked, never turned on. */
 const leftOff = (entry: { id: string; name: string }, exit: { id: string; name: string; ip: string }): Relay[] =>
   pairRelays(entry, exit, "", "").map((r) => ({ ...r, enabled: false, appliedUnix: 0, state: InboundState.PENDING, monitor: undefined, check: { ...(r.check as object), path: stage({ status: "skipped", code: "off", verdict: "" }) } }));
@@ -277,16 +336,39 @@ export function seedWays(qc: QueryClient, data: Record<string, unknown>, sc: Way
   const spb1 = { id: "nod_spb1", name: "spb1" };
   // the fleet: every node the tab names
   waysDemo.current = sc.edit || sc.more ? { ...(sc.edit ? { edit: sc.edit } : {}), ...(sc.more ? { nets: true } : {}) } : undefined;
+  const ez = sc.ez;
   const base = qc.getQueryData(nodesQuery.queryKey) as { nodes: Record<string, unknown>[] };
   const own = base.nodes[0]!;
   // the wizard's entries are the nodes of Russia, with a node or two of other countries for the list to have somewhere to go
-  const spec = sc.add || sc.wz ? NODE_SPEC.filter((n) => ["msk1", "msk2", "spb1", "fi1"].includes(n.name)) : NODE_SPEC;
-  const fleet = [own, ...spec.map((n) => ({ ...own, ...n, status: NodeStatus.ONLINE, hasMetrics: true, cpuPct: n.name === "msk1" ? 34 : n.name === "msk2" ? 12 : 6 }))];
+  const spec = ez === "none" ? NODE_SPEC.filter((n) => n.name === "msk1") : sc.add || sc.wz ? NODE_SPEC.filter((n) => ["msk1", "msk2", "spb1", "fi1"].includes(n.name)) : NODE_SPEC;
+  const fleet = [...(ez === "none" ? [] : [ez ? { ...own, hasMetrics: true, cpuPct: 88, countryCode: "DE", location: "Frankfurt" } : own]), ...spec.map((n) => ({ ...own, ...n, status: NodeStatus.ONLINE, hasMetrics: true, cpuPct: n.name === "msk1" ? 34 : n.name === "msk2" ? 12 : 6 }))];
   qc.setQueryData(nodesQuery.queryKey, { ...base, nodes: fleet } as never);
-  waysDemo.current = { ...(waysDemo.current ?? {}), ...(sc.wz ? { wizard: { step: 1 as const } } : {}) };
+  const ezDemo: Record<string, { step: 1 | 2 | 3; picks?: string[]; state?: "load" | "err" }> = {
+    pick: { step: 1, picks: ["nod_fi1", "nod_nl1"] },
+    plan: { step: 2, picks: ["nod_de1", "nod_fi1"] },
+    load: { step: 1, state: "load" },
+    err: { step: 1, state: "err" },
+    none: { step: 1 },
+    all: { step: 1 },
+    run: { step: 3 },
+    part: { step: 3 },
+    ok: { step: 3 },
+    stopped: { step: 3 },
+  };
+  waysDemo.current = { ...(waysDemo.current ?? {}), ...(sc.wz ? { wizard: { step: 1 as const } } : {}), ...(ezDemo[ez] ? { entry: { node: "nod_msk1", ...ezDemo[ez] } } : {}) };
   for (const n of spec) qc.setQueryData(candidatesQuery(n.id).queryKey, { agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: NOW }, candidates: KINDS.map((k) => candidate(k, n.id)) } as never);
   // a run on its way (or over) for the wizard's last step, or a run in the background behind the page
   setJob(sc.job || sc.run ? jobScene(sc.job || "run", sc.add.startsWith("via:") ? sc.add.slice(4) : "nod_msk1") : undefined);
+  setBatch(undefined);
+  if (ez) {
+    qc.setQueryData(candidatesQuery("nod_msk1").queryKey, { agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: NOW }, candidates: ezCands(ez) } as never);
+    qc.setQueryData(relaysQuery("").queryKey, ezRelays(ez) as never);
+    if (["run", "part", "ok", "stopped", "strip"].includes(ez)) {
+      const q = ezQueue(ez === "strip" ? "run" : ez);
+      q.jobs.forEach((j) => setJob(j));
+      setBatch(q.batch);
+    }
+  }
 
   // the check of the node whose card is open, as the scene says (the one of dev-kit-node-ru.ts); the block lists are on in the week's sources
   const ruOf = (id: string) => (sc.ru && sc.ru !== "none" ? ruChecksOf(sc.ru, NOW).map((c) => ({ ...c, nodeId: id })) : []);
@@ -294,7 +376,9 @@ export function seedWays(qc: QueryClient, data: Record<string, unknown>, sc: Way
   const darkOf = sc.dir === "shut" ? NETS : sc.dir === "part" ? [NETS[2]!] : [];
   const checks0 = [country("nod_de1", darkOf), country("nod_msk1", sc.ways === "bad" && sc.cas === "" ? [] : []), country("nod_msk2", []), country("nod_spb1", [NETS[0]!]), ...EXITS.slice(0, 3).map((e) => country(e.id, darkOf.length ? [] : []))];
   const openId = sc.role === "exit" ? "nod_de1" : "nod_msk1";
-  const checks = sc.ru ? [...checks0.filter((c) => c.nodeId !== openId), ...(ruOf(openId) as typeof checks0)] : checks0;
+  const checks1 = sc.ru ? [...checks0.filter((c) => c.nodeId !== openId), ...(ruOf(openId) as typeof checks0)] : checks0;
+  // the entry's wizard: de1 and fi1 do not open straight from Russia, the others do
+  const checks = ez ? checks1.map((c) => (c.nodeId === "nod_de1" ? country("nod_de1", NETS) : c.nodeId === "nod_fi1" ? country("nod_fi1", [NETS[2]!]) : c)) : checks1;
   const rowsOf = (id: string) => ({ nodeId: id, nodeName: id.slice(4), countryCode: "", nodeStatus, cells: [] });
 
   if (sc.role === "exit") {
@@ -330,7 +414,7 @@ export function seedWays(qc: QueryClient, data: Record<string, unknown>, sc: Way
   }
 
   // an entry: msk1 passes several exits on
-  const list = (sc.pairs === 4 ? EXITS : EXITS.slice(0, sc.pairs)).map((x, i) => ({ x, cas: i === 0 ? sc.cas : i === 1 ? "br" : "", cause: i === 0 ? sc.cause : i === 2 ? "leg" : "" }));
+  const list = (ez ? EXITS.filter((x) => x.name === "nl2") : sc.pairs === 4 ? EXITS : EXITS.slice(0, sc.pairs)).map((x, i) => ({ x, cas: i === 0 ? sc.cas : i === 1 ? "br" : "", cause: i === 0 ? sc.cause : i === 2 ? "leg" : "" }));
   const relays = list.flatMap(({ x, cas, cause }, i) => (sc.wip && i === 1 ? leftOff(msk1, x) : pairRelays(msk1, x, cas, cause, i === 0 ? sc.err : "")));
   qc.setQueryData(relaysQuery("nod_msk1").queryKey, relays as never);
   if (sc.read) unread(qc, "nod_msk1");
@@ -447,6 +531,21 @@ export const waysFrames: { id: string; title: string; q: string; w: number; h: n
   { id: "ways-ru-relay", title: "Seen from Russia: msk1 under the way through it, More open", q: "w=1&way=via:nod_msk1&ru=partial&more=1", w: 1440, h: 1900 },
   { id: "ways-ru-long-phone", title: "Seen from Russia: the long data on a phone, 400 wide", q: "w=1&way=direct&ru=long&more=1", w: 400, h: 3400 },
   { id: "ways-ru-points-phone", title: "Seen from Russia: own probes on a phone, 400 wide", q: "w=1&way=direct&ru=points&more=1", w: 400, h: 2800 },
+  // the entry's wizard "Carry more nodes through msk1"
+  { id: "ez-1", title: "Entry wizard, step 1: the nodes, two ticked, the nodes nobody opens straight first", q: "w=1&role=entry&ez=pick", w: 1440, h: 1500 },
+  { id: "ez-1-load", title: "Entry wizard, step 1: the nodes are loading", q: "w=1&role=entry&ez=load", w: 1440, h: 1300 },
+  { id: "ez-1-err", title: "Entry wizard, step 1: the panel did not answer, Try again", q: "w=1&role=entry&ez=err", w: 1440, h: 1300 },
+  { id: "ez-1-none", title: "Entry wizard, step 1: there is no other node", q: "w=1&role=entry&ez=none", w: 1440, h: 1200 },
+  { id: "ez-1-all", title: "Entry wizard, step 1: every node goes through msk1 already", q: "w=1&role=entry&ez=all", w: 1440, h: 1200 },
+  { id: "ez-2", title: "Entry wizard, step 2: de1 and fi1, the second one asks for a port that is taken", q: "w=1&role=entry&ez=plan", w: 1440, h: 1700 },
+  { id: "ez-3-run", title: "Entry wizard, step 3: de1 is through, fi1 checks, nl1 waits", q: "w=1&role=entry&ez=run", w: 1440, h: 1700 },
+  { id: "ez-3-part", title: "Entry wizard, step 3: two of three nodes are on, nl1 did not come up", q: "w=1&role=entry&ez=part", w: 1440, h: 1700 },
+  { id: "ez-3-ok", title: "Entry wizard, step 3: all three are on (with the effects)", q: "w=1&role=entry&ez=ok&fx=1", w: 1440, h: 1700 },
+  { id: "ez-3-stopped", title: "Entry wizard, step 3: stopped after the first server of fi1", q: "w=1&role=entry&ez=stopped", w: 1440, h: 1700 },
+  { id: "ez-strip", title: "Entry: the window is closed, the run goes on (the strip with its bar)", q: "w=1&role=entry&ez=strip", w: 1440, h: 1500 },
+  { id: "ez-1-phone", title: "Entry wizard, step 1 on a phone, 400 wide", q: "w=1&role=entry&ez=pick", w: 400, h: 2600 },
+  { id: "ez-2-phone", title: "Entry wizard, step 2 on a phone, 400 wide", q: "w=1&role=entry&ez=plan", w: 400, h: 2600 },
+  { id: "ez-3-phone", title: "Entry wizard, step 3 on a phone, 400 wide", q: "w=1&role=entry&ez=part", w: 400, h: 2600 },
   { id: "ways-exit-down", title: "Ways: the node does not answer", q: "w=1", w: 1440, h: 1500, state: "down" },
   { id: "ways-exit-viewer", title: "Ways: a read-only role", q: "w=1", w: 1440, h: 1300, state: "viewer" },
   { id: "ways-exit-1100", title: "Ways at 1100 wide: one column", q: "w=1&way=via:nod_msk1", w: 1100, h: 2600 },
