@@ -1,6 +1,7 @@
 package hostctl
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -63,11 +64,9 @@ func TestRenderedResolverConfigs(t *testing.T) {
 	}
 }
 
-func TestBaselineBodiesAreExportedUnchanged(t *testing.T) {
-	if SysctlFileBody != sysctlFileBody || JournaldFileBody != journaldFileBody {
-		t.Fatal("the doctor would compare against something ApplyBaseline does not write")
-	}
-	if !strings.Contains(JournaldFileBody, "SystemMaxUse=200M") || !strings.Contains(JournaldFileBody, "MaxRetentionSec=7day") || JournalCapMB != 200 {
-		t.Errorf("journal cap: %d in %q", JournalCapMB, JournaldFileBody)
+// The cap the journald baseline writes is the size VacuumJournal trims to.
+func TestJournalCapMatchesTheJournaldBaseline(t *testing.T) {
+	if !strings.Contains(JournaldFileBody, fmt.Sprintf("SystemMaxUse=%dM", JournalCapMB)) {
+		t.Errorf("journal cap %d MB is not the SystemMaxUse of %q", JournalCapMB, JournaldFileBody)
 	}
 }

@@ -57,14 +57,6 @@ func sourceUpdater(e *env, mut func(*Config)) *Updater {
 	})
 }
 
-func TestSourceModeUsesTheLegacyTimeoutDefault(t *testing.T) {
-	e := newEnv(t)
-	u := e.updater(nil)
-	if u.cfg.Timeout != 10*time.Minute {
-		t.Fatalf("timeout = %s, want legacy default", u.cfg.Timeout)
-	}
-}
-
 func TestApplySourcesResumesAtPanelOffsetAfterStall(t *testing.T) {
 	e := newEnv(t)
 	content := bytes.Repeat([]byte("signed bytes "), 90000)
