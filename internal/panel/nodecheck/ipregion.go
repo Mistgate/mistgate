@@ -293,6 +293,11 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 	}
 	srcs, flags, anon, ipType := pr.srcs, pr.flags, pr.anon, pr.ipType
 	prev := prevOf(j)
+	if prev.Open && switchesCloseMismatch(prev.overlay(j.off), strings.ToUpper(j.node.CountryCode)) {
+		// the owner's switches closed the alert (Conditions and the view have said so since): it stays closed, and the hysteresis starts
+		// again from this run; the sources that were switched off are "disabled" in this record and could not close it a second time
+		prev.Open, prev.Mismatch, prev.Match = false, 0, 0
+	}
 	now := s.now()
 	rec := record{V: 1, Pause: map[string]int64{}, Fail: map[string]int{}, Tried: map[string]int64{}, Lost: map[string]int{}, WasGood: map[string]bool{},
 		Consensus: prev.Consensus, Mismatch: prev.Mismatch, Match: prev.Match, Open: prev.Open}
