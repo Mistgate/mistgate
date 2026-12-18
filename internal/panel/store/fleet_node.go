@@ -123,6 +123,28 @@ func (s *Store) Node(ctx context.Context, id string) (NodeRow, error) {
 	return scanNode(s.R.QueryRowContext(ctx, `SELECT `+nodeCols+` FROM node WHERE id = ?`, id))
 }
 
+// NodesByIDs reads the nodes with these ids in one query, by id; an id with no node is absent from the result (retired nodes
+// are included, as in Node). The ids go in as one JSON parameter, so the number of ids has no bound of the driver's.
+func (s *Store) NodesByIDs(ctx context.Context, ids []string) (map[string]NodeRow, error) {
+	out := make(map[string]NodeRow, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.R.QueryContext(ctx, `SELECT `+nodeCols+` FROM node WHERE id IN (SELECT value FROM json_each(?))`, accJSON(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		n, err := scanNode(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[n.ID] = n
+	}
+	return out, rows.Err()
+}
+
 // MarkNodeLinkSealed records that the node opened a sealed link session.
 func (s *Store) MarkNodeLinkSealed(ctx context.Context, id string) error {
 	_, err := s.W.ExecContext(ctx, `UPDATE node SET link_sealed = 1 WHERE id = ?`, id)

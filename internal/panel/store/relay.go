@@ -79,6 +79,9 @@ func InboundLive(enabled bool, state, nodeState string) bool {
 // person may use the server and the entry node is one of the person's nodes (access.relayUsable).
 func (l RelayLink) Live() bool { return InboundLive(l.ExitEnabled, l.ExitState, l.ExitNodeState) }
 
+// RelayPortOK: the ports an entry may forward are the ones the agent accepts (agent.proto): 443 or 1024 and above.
+func RelayPortOK(p uint32) bool { return p == 443 || (p >= 1024 && p <= 65535) }
+
 // RelayFilter selects relays. The zero value selects all of them.
 type RelayFilter struct {
 	ID          string

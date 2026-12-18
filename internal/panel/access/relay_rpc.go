@@ -29,9 +29,6 @@ const relayProtocol = "relay"
 // relayLabel names a relay where a refusal names the profile that holds a port.
 func relayLabel(r store.RelayLink) string { return "relay to " + r.ExitNodeName }
 
-// relayPortOK: the ports an entry may forward are the ones the agent accepts (agent.proto): 443 or 1024 and above.
-func relayPortOK(p uint32) bool { return p == 443 || (p >= 1024 && p <= 65535) }
-
 // SetRelayGateForTest replaces the gate that lets a relay be switched on (nil restores the real one, relay_check.go). Call it
 // before the service takes requests.
 func (s *Service) SetRelayGateForTest(gate func(context.Context, store.RelayLink) error) {
@@ -91,10 +88,16 @@ func relayAgentOK(n store.AccessNode) bool {
 }
 
 func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Relay {
+	return s.relayMsgOf(l, func() (store.AccessInboundFull, json.RawMessage, error) { return s.loadFull(ctx, l.InboundID) }, s.senderNames(ctx))
+}
+
+// relayMsgOf is relayMsg with the exit's server given by load and the names of probe senders by nameOf, so that a list of relays
+// reads each once (ListRelays) instead of once per relay.
+func (s *Service) relayMsgOf(l store.RelayLink, load func() (store.AccessInboundFull, json.RawMessage, error), nameOf func(string) string) *adminv1.Relay {
 	var port uint16
 	var other store.RelayOtherLeg
 	var hasOther, targeted bool
-	if f, merged, err := s.loadFull(ctx, l.InboundID); err == nil {
+	if f, merged, err := load(); err == nil {
 		if spec, err := s.buildSpec(f, merged); err == nil {
 			port = f.RelayInbound().RelayExit(f.Node.Address, spec.Listen.Port).Port
 			other, hasOther = l.OtherLegFor(f.RelayInbound(), f.Node.Addrs(), spec.Listen.Port)
@@ -110,7 +113,7 @@ func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Rela
 		ViaNodeId: l.ViaNodeID, ViaNodeName: l.ViaNodeName, Network: l.Network, Port: uint32(l.Port),
 		Enabled: l.Enabled, State: inboundStates[l.State], LastError: l.LastError, ToIp: l.ToIP, ExitLive: l.Live(),
 		AgentSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForward), CreatedUnix: l.CreatedAt.Unix(),
-		Check: s.relayCheckOf(ctx, l), Leg: l.Leg, ActiveLeg: l.ActiveFamily(), LegReturn: l.LegReturn,
+		Check: s.relayCheckOf(l, nameOf), Leg: l.Leg, ActiveLeg: l.ActiveFamily(), LegReturn: l.LegReturn,
 		Ipv6LegSupported: slices.Contains(l.ViaNodeCaps, agentcap.RelayForwardV6),
 	}
 	if !l.AppliedAt.IsZero() {
@@ -129,7 +132,6 @@ func (s *Service) relayMsg(ctx context.Context, l store.RelayLink) *adminv1.Rela
 		}
 	}
 	if hasOther { // the probe of the other family, only while it is the answer for the target of now; never its address
-		nameOf := s.senderNames(ctx)
 		out.OtherLeg = relayStageMsg(other.Leg, nameOf)
 		out.OtherLeg.Family = other.Family
 		if other.ReverseReach != (store.RelayStage{}) {
@@ -147,9 +149,27 @@ func (s *Service) ListRelays(ctx context.Context, req *connect.Request[adminv1.L
 	if err != nil {
 		return nil, s.internal("list relays", err)
 	}
+	// The exits' servers (with profile and node) are read once for all the relays, and the sender names are shared.
+	ids := make([]string, 0, len(links))
+	for _, l := range links {
+		ids = append(ids, l.InboundID)
+	}
+	fulls, err := s.st.Access().InboundsFullByIDs(ctx, ids)
+	if err != nil {
+		return nil, s.internal("list relays", err)
+	}
+	nameOf := s.senderNames(ctx)
 	out := &adminv1.ListRelaysResponse{Relays: make([]*adminv1.Relay, 0, len(links))}
 	for _, l := range links {
-		out.Relays = append(out.Relays, s.relayMsg(ctx, l))
+		load := func() (store.AccessInboundFull, json.RawMessage, error) {
+			f, ok := fulls[l.InboundID]
+			if !ok {
+				return f, nil, store.ErrNotFound
+			}
+			merged, err := s.mergedSettings(f.Profile)
+			return f, merged, err
+		}
+		out.Relays = append(out.Relays, s.relayMsgOf(l, load, nameOf))
 	}
 	return connect.NewResponse(out), nil
 }
@@ -173,7 +193,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 	if m.InboundId == "" || m.ViaNodeId == "" {
 		return nil, invalid("inbound_id and via_node_id are required")
 	}
-	if m.Port != 0 && !relayPortOK(m.Port) {
+	if m.Port != 0 && !store.RelayPortOK(m.Port) {
 		return nil, invalid("port must be 443 or 1024-65535")
 	}
 	a := s.st.Access()
@@ -240,7 +260,7 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 		others = reservePublicPorts(others)
 	}
 	portFree := func(p uint16) bool {
-		return relayPortOK(uint32(p)) && (!hostPortReserved || p != plugin.SubHostPort) &&
+		return store.RelayPortOK(uint32(p)) && (!hostPortReserved || p != plugin.SubHostPort) &&
 			clashOf(plugin.Listen{Network: network, Port: p}, others) == nil
 	}
 	var naturalPort uint16
@@ -356,7 +376,7 @@ func (s *Service) relayStoreError(err error, entry, exit string, port uint16, op
 
 func (s *Service) UpdateRelay(ctx context.Context, req *connect.Request[adminv1.UpdateRelayRequest]) (*connect.Response[adminv1.UpdateRelayResponse], error) {
 	m := req.Msg
-	if m.Port != nil && !relayPortOK(*m.Port) {
+	if m.Port != nil && !store.RelayPortOK(*m.Port) {
 		return nil, invalid("port must be 443 or 1024-65535")
 	}
 	link, err := s.st.RelayLink(ctx, m.Id)

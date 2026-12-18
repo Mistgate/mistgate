@@ -40,7 +40,7 @@ func (s *Service) ensureBridgeEndpoint(ctx context.Context, entryID string, extr
 
 	reserved443 := s.hostReservesRelayPort(entryID, "tcp", plugin.SubHostPort)
 	portFree := func(p uint16) bool {
-		return relayPortOK(uint32(p)) && (!reserved443 || p != plugin.SubHostPort) &&
+		return store.RelayPortOK(uint32(p)) && (!reserved443 || p != plugin.SubHostPort) &&
 			clashOf(plugin.Listen{Network: "tcp", Port: p}, base) == nil
 	}
 

@@ -27,19 +27,36 @@ func (f *Fleet) relayForwards(ctx context.Context, n store.NodeRow, caps []strin
 	if err != nil || len(links) == 0 {
 		return nil, err
 	}
+	var live []store.RelayLink
+	var nodeIDs, inboundIDs []string
+	for _, l := range links {
+		if l.Live() {
+			live = append(live, l)
+			nodeIDs, inboundIDs = append(nodeIDs, l.ExitNodeID), append(inboundIDs, l.InboundID)
+		}
+	}
+	if len(live) == 0 {
+		return nil, nil
+	}
+	// The exits and their servers are read once for all the relays (not once per relay).
+	exits, err := f.st.NodesByIDs(ctx, nodeIDs)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := f.st.FleetInboundsByIDs(ctx, inboundIDs)
+	if err != nil {
+		return nil, err
+	}
 	var out []plugin.RelayForward
 	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
-	for _, l := range links {
-		if !l.Live() {
-			continue
+	for _, l := range live {
+		exit, ok := exits[l.ExitNodeID]
+		if !ok {
+			return nil, store.ErrNotFound
 		}
-		exit, err := f.st.Node(ctx, l.ExitNodeID)
-		if err != nil {
-			return nil, err
-		}
-		row, err := f.st.FleetInbound(ctx, l.InboundID)
-		if err != nil {
-			return nil, err
+		row, ok := rows[l.InboundID]
+		if !ok {
+			return nil, store.ErrNotFound
 		}
 		spec, err := f.buildSpec(exit, row)
 		if err != nil {

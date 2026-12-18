@@ -12,6 +12,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // Relays (relay.proto): a port of one node, the entry, that passes the encrypted traffic of a server on another node, the
@@ -141,8 +142,6 @@ type relayArgs struct {
 	Port      uint32 `json:"port,omitempty" jsonschema:"the port on the entry, 443 or 1024-65535: required for port; for create, omit it to let the panel choose (the exit's port when it is free on the entry)"`
 }
 
-func relayPortOK(p uint32) bool { return p == 443 || (p >= 1024 && p <= 65535) }
-
 // effect words, English; what people see is the same whether the owner or an agent switches the relay.
 const (
 	relayEntryNote = "The entry node only sees who connects and how much, never contents or keys; accounting, limits and credentials stay on the exit."
@@ -252,7 +251,7 @@ func relayArgsShape(a relayArgs) error {
 	if a.Leg != "" && a.Leg != "auto" && a.Leg != "ipv4" && a.Leg != "ipv6" {
 		return errors.New("leg must be auto, ipv4 or ipv6")
 	}
-	if a.Port != 0 && !relayPortOK(a.Port) {
+	if a.Port != 0 && !store.RelayPortOK(a.Port) {
 		return errors.New("port must be 443 or between 1024 and 65535")
 	}
 	return nil
