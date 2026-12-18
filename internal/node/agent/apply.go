@@ -675,7 +675,7 @@ func (a *Agent) syncInboundPorts(ctx context.Context, next *model, active map[st
 		tcp = append(tcp, port)
 	}
 	sort.Slice(tcp, func(i, j int) bool { return tcp[i] < tcp[j] })
-	if err := a.host.SyncInboundPorts(ctx, udp, tcp); err != nil {
+	if err := a.syncInbound(ctx, udp, tcp); err != nil {
 		errs = append(errs, err)
 	}
 	if fm, ok := a.firewallManager(); ok {

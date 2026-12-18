@@ -2,13 +2,18 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // firewallHost is the fake host plus a FirewallManager that records what it was asked and answers what the test set.
@@ -21,6 +26,11 @@ type firewallHost struct {
 	enable   error
 	confirm  error
 	disabled bool
+	managed  bool // DisableFirewall finds a firewall that Mistgate manages (else not_managed)
+	disableE error
+	// disabledAtCleanup: DisableFirewall had already run when the host's Cleanup did
+	disabledAtCleanup bool
+	cleanups          int
 }
 
 func (f *firewallHost) note(call string, req hostctl.FirewallRequest) {
@@ -51,7 +61,20 @@ func (f *firewallHost) SetFirewallExceptions(_ context.Context, e []hostctl.Fire
 
 func (f *firewallHost) DisableFirewall(context.Context) error {
 	f.note("disable", hostctl.FirewallRequest{})
-	return hostctl.ErrFirewallNotManaged
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.managed {
+		return hostctl.ErrFirewallNotManaged
+	}
+	f.disabled = true
+	return f.disableE
+}
+
+func (f *firewallHost) Cleanup(ctx context.Context) error {
+	f.mu.Lock()
+	f.disabledAtCleanup, f.cleanups = f.disabled, f.cleanups+1
+	f.mu.Unlock()
+	return f.fakeHost.Cleanup(ctx)
 }
 
 func (f *firewallHost) SyncFirewallGuard(context.Context, bool) error { return nil }
@@ -142,5 +165,97 @@ func TestManageFirewallPassesTheRequestOnAndMapsTheAnswers(t *testing.T) {
 	defer fw.mu.Unlock()
 	if len(fw.calls) != n {
 		t.Fatalf("bad requests reached the host: %v", fw.calls[n:])
+	}
+}
+
+func retireWith(t *testing.T, fw *firewallHost) (*harness, *pb.CommandResult) {
+	t.Helper()
+	h := newHarness(t, harnessOpts{wrapHost: func(f *fakeHost) hostctl.Host { fw.fakeHost = f; return fw }})
+	h.waitConnected()
+	h.panel.send(&pb.ConnectResponse{Message: &pb.ConnectResponse_Retire{Retire: &pb.Retire{RequestId: "req_r"}}})
+	r := h.panel.nextCmd()
+	select {
+	case <-h.done:
+		h.cancel = nil
+	case <-time.After(8 * time.Second):
+		t.Fatal("Run did not return after Retire")
+	}
+	return h, r
+}
+
+func TestRetireGivesBackAFirewallMistgateManages(t *testing.T) {
+	fw := &firewallHost{managed: true}
+	_, r := retireWith(t, fw)
+	fw.mu.Lock()
+	defer fw.mu.Unlock()
+	if !r.Ok || !fw.disabled || !fw.disabledAtCleanup || fw.cleanups != 1 {
+		t.Fatalf("retire result %+v: disabled=%v before the cleanup=%v cleanups=%d", r, fw.disabled, fw.disabledAtCleanup, fw.cleanups)
+	}
+}
+
+func TestRetireLeavesAFirewallItDoesNotManageAlone(t *testing.T) {
+	fw := &firewallHost{} // DisableFirewall answers ErrFirewallNotManaged
+	_, r := retireWith(t, fw)
+	fw.mu.Lock()
+	defer fw.mu.Unlock()
+	if !r.Ok || fw.disabled || fw.cleanups != 1 || !slices.Contains(fw.calls, "disable") {
+		t.Fatalf("retire result %+v: disabled=%v cleanups=%d calls=%v", r, fw.disabled, fw.cleanups, fw.calls)
+	}
+}
+
+func TestRetireReportsAFirewallItCouldNotGiveBackAndStillCleansUp(t *testing.T) {
+	fw := &firewallHost{managed: true, disableE: errors.New("ufw default allow incoming: exit status 1")}
+	_, r := retireWith(t, fw)
+	fw.mu.Lock()
+	defer fw.mu.Unlock()
+	if r.Ok || !strings.Contains(r.Error, "firewall restore") || fw.cleanups != 1 {
+		t.Fatalf("retire result %+v: cleanups=%d", r, fw.cleanups)
+	}
+}
+
+func TestForwardedTrafficNamesWhatTheNodeForwards(t *testing.T) {
+	awgIn := &inbound{spec: plugin.InboundSpec{ID: "awg1", Protocol: awg.Protocol, Enabled: true}}
+	hyIn := &inbound{spec: plugin.InboundSpec{ID: "hy1", Protocol: "hysteria2", Enabled: true}}
+	offAwg := &inbound{spec: plugin.InboundSpec{ID: "awg2", Protocol: awg.Protocol}}
+	dnat := plugin.RelayForward{ID: "rly_1", Network: "tcp", Port: 8443}
+	reverse := plugin.RelayForward{ID: "rly_2", Mode: "reverse", Network: "tcp", Port: 8444}
+	warpOn := newFakeWarp(nil)
+	warpOn.spec = &plugin.WarpSpec{}
+	for _, c := range []struct {
+		name string
+		m    *model
+		warp *fakeWarp
+		want []string
+	}{
+		{"nothing forwarded", &model{inbounds: map[string]*inbound{"hy1": hyIn, "awg2": offAwg}, relays: []plugin.RelayForward{reverse}}, nil, nil},
+		{"no model yet", nil, nil, nil},
+		{"awg", &model{inbounds: map[string]*inbound{"hy1": hyIn, "awg1": awgIn}}, nil, []string{"awg"}},
+		{"relay", &model{relays: []plugin.RelayForward{reverse, dnat}}, nil, []string{"relay"}},
+		{"warp", &model{}, warpOn, []string{"warp"}},
+		{"all", &model{inbounds: map[string]*inbound{"awg1": awgIn}, relays: []plugin.RelayForward{dnat}}, warpOn, []string{"awg", "relay", "warp"}},
+	} {
+		a := &Agent{model: c.m}
+		if c.warp != nil {
+			a.cfg.Warp = c.warp
+		}
+		if got := a.forwardedTraffic(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: forwardedTraffic = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestManageFirewallTellsTheHostWhatTheNodeForwards(t *testing.T) {
+	fw := &firewallHost{}
+	h := newHarness(t, harnessOpts{wrapHost: func(f *fakeHost) hostctl.Host { fw.fakeHost = f; return fw }})
+	h.waitConnected()
+	fw.plan = hostctl.FirewallPlan{Forward: []string{"awg", "relay"}}
+	r := askFirewall(h, &pb.ManageFirewall{RequestId: "fw_f", Action: "plan"})
+	if r.Params["forward"] != "awg,relay" {
+		t.Fatalf("params %v", r.Params)
+	}
+	fw.mu.Lock()
+	defer fw.mu.Unlock()
+	if len(fw.req.Forward) != 0 { // this node has no AWG, relay or WARP: the host is told nothing is forwarded
+		t.Fatalf("host was asked %+v", fw.req)
 	}
 }

@@ -199,3 +199,12 @@ func TestFirewallStatusFollowsTheNode(t *testing.T) {
 		}
 	}
 }
+
+func TestFirewallPlanOfCarriesWhatTheNodeForwards(t *testing.T) {
+	if got := firewallPlanOf(map[string]string{"forward": "awg,warp"}).Forward; len(got) != 2 || got[0] != "awg" || got[1] != "warp" {
+		t.Fatalf("forward = %v", got)
+	}
+	if got := firewallPlanOf(map[string]string{"forward": ""}).Forward; got != nil {
+		t.Fatalf("a node that forwards nothing: %v", got)
+	}
+}

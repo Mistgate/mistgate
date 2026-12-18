@@ -1876,13 +1876,15 @@ message NodeCheckSite {
 // Actions, each answered with one CommandResult:
 //   plan        nothing changes. ok=false with error "refused: <why>" when the host cannot be managed (no_ufw, firewalld,
 //               already_closed, managed, no_ssh_port, ssh_denied); the params are filled either way.
-//   enable      exceptions, keep_tcp, rollback_s (60-600, 0 = 180). A failed step undoes everything before answering.
+//   enable      exceptions, keep_tcp, rollback_s (60-600, 0 = 180). A failed step undoes everything before answering. A closed UFW
+//               drops forwarded packets: when the node forwards for others (awg, relay, warp: the 'forward' param) the enable also
+//               adds the narrow Mistgate-only FORWARD exceptions of the doctor fix allow_forwarding, and disable removes them.
 //   confirm     stops the rollback. Errors: not_managed, rolled_back (the timer already ran), stale (armed_until names
 //               another enable than the one waiting).
 //   exceptions  replaces the exceptions of a managed UFW. Error: not_managed.
 //   disable     puts back the policy and ENABLED from before and removes the guard rules. Error: not_managed.
-// Params (plan and enable): enabled ("1"/"0"), policy, ssh ("22,2222"), tcp and udp ("443,20000:30000"), web80, foreign
-// and conflicts ("deny 8443/udp,..."), exceptions_json, armed_until (unix), managed ("1" while Mistgate manages UFW: plan
+// Params (plan and enable): enabled ("1"/"0"), policy, ssh ("22,2222"), tcp and udp ("443,20000:30000"), web80, forward
+// (the forwarded traffic of the node: "awg,relay,warp"), foreign and conflicts ("deny 8443/udp,..."), exceptions_json, armed_until (unix), managed ("1" while Mistgate manages UFW: plan
 // then refuses with "managed"), rolled_back (unix of the last rollback, when it is not managed any more). The panel reads
 // the state of an enable from a plan: the node is the only one that keeps it.
 message ManageFirewall {

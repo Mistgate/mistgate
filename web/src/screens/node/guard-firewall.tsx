@@ -477,6 +477,12 @@ const refusalText: Record<Refusal, MessageKey> = {
   ssh_denied: "gd.fw.refusal.ssh_denied",
 };
 
+const forwardText: Record<string, MessageKey> = {
+  awg: "gd.fw.fwd.awg",
+  relay: "gd.fw.fwd.relay",
+  warp: "gd.fw.fwd.warp",
+};
+
 function Why({ icon, warn, children }: { icon: "info" | "eye"; warn?: boolean; children: ReactNode }) {
   return (
     <p className={cx("fw-why", warn && "warn")}>
@@ -753,6 +759,11 @@ function Plan({ m }: { m: Firewall }) {
             <Li tone="ok" d={paths.globe} title={t("gd.fw.plan.cert")}>
               <Ports list={["80/tcp"]} />
               <p>{t("gd.fw.plan.certNote")}</p>
+            </Li>
+          )}
+          {plan.forward.length > 0 && (
+            <Li tone="ok" d={glyphs.host} title={t("gd.fw.plan.forward")}>
+              <p>{t("gd.fw.plan.forwardNote", { kinds: plan.forward.map((k) => (forwardText[k] ? t(forwardText[k]) : k)).join(", ") })}</p>
             </Li>
           )}
           <Li d={glyphs.plus} title={t("gd.fw.own")}>

@@ -375,7 +375,7 @@ func (h *linuxHost) runGuardRule(ctx context.Context, action string, r guardRule
 // planFirewallLocked looks at the host. The plan is filled even with a refusal, so the panel can still show the facts.
 func (h *linuxHost) planFirewallLocked(ctx context.Context, req FirewallRequest) (FirewallPlan, error) {
 	st := h.loadFirewallState()
-	p := FirewallPlan{Web80: req.Web80, Exceptions: req.Exceptions, ArmedUntil: st.ArmedUntil, Managed: st.Managed, RolledBack: st.RolledBack}
+	p := FirewallPlan{Web80: req.Web80, Forward: req.Forward, Exceptions: req.Exceptions, ArmedUntil: st.ArmedUntil, Managed: st.Managed, RolledBack: st.RolledBack}
 	if !h.ufwInstalled() {
 		p.Refusal = "no_ufw"
 		return p, nil
@@ -510,6 +510,10 @@ func (h *linuxHost) restoreLocked(ctx context.Context, st FirewallState) error {
 	if len(errs) > 0 {
 		return errors.Join(errs...) // UFW may still close: the guard rules (SSH) stay until the policy is back
 	}
+	if st.ForwardOwned {
+		// best effort: the rules are narrow and harmless once the FORWARD drop is gone, and the state file goes either way
+		_ = h.cleanupForwardExceptions(ctx)
+	}
 	h.inboundSynced = false
 	return h.syncGuardRules(ctx, nil)
 }
@@ -579,6 +583,20 @@ func (h *linuxHost) EnableFirewall(ctx context.Context, req FirewallRequest) (Fi
 	if !p.UFWEnabled {
 		if out, err := h.ufw(ctx, "--force", "enable"); err != nil {
 			return undo(fmt.Errorf("ufw enable: %w: %s", err, strings.TrimSpace(string(out))))
+		}
+	}
+	// a closed UFW drops forwarded packets: let this node's AWG clients, relays and WARP through, as the doctor fix does. The
+	// owner enabling the firewall is the consent; the exceptions are the fix's, no wider.
+	if len(req.Forward) > 0 {
+		fresh := !h.forwardStateEnabled()
+		if _, err := h.ApplyForwardExceptions(ctx); err != nil && !errors.Is(err, ErrUnsupported) {
+			return undo(fmt.Errorf("allow Mistgate forwarding: %w", err))
+		}
+		if fresh && h.forwardStateEnabled() {
+			st.ForwardOwned = true
+			if err := h.saveFirewallState(st); err != nil {
+				return undo(err)
+			}
 		}
 	}
 	// the timer may have run between the check and the close: then it restored before UFW closed, so restore again now
