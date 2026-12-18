@@ -24,7 +24,7 @@ import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { countryQuery } from "@/lib/globalping";
 import { nowOf, type CountryNow } from "@/lib/country-now";
-import { checksQuery, countryColumn, countryIn, doctorQuery, type CountryCheck } from "@/lib/health";
+import { checksQuery, countryColumn, countryIn, doctorQuery, msText, type CountryCheck } from "@/lib/health";
 import { nodeLoad } from "@/lib/node-load";
 import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
@@ -42,6 +42,7 @@ import { CheckPortsButton, portRows, Ports, usePortCheck } from "./ports";
 import { RelayStrip } from "./relay-strip";
 import { SilentAddress } from "./silent-port";
 import { RelayWizard } from "./relay-wizard";
+import { RelayWizardEntry } from "./relay-wizard-entry";
 import { PairWay } from "./relay-pair";
 import { Nets } from "./ways-nets";
 import { RelayRows } from "./relay-rows";
@@ -537,6 +538,7 @@ export function WaysTab({ data, ways: w }: { data: Data; ways: WaysModel }) {
   const dlgs = (
     <>
       {w.owner && <RelayWizard data={data} w={w} start={search.add} onClose={(way) => go({ way: way ?? search.way })} />}
+      {w.owner && <RelayWizardEntry data={data} start={search.add} onClose={() => go({ way: search.way })} />}
       {w.owner && (
         <EntryDialog open={search.add === "ipv6" && entryOffered(w.v6)} onClose={() => go({ way: "ipv6" })} node={node} v6={w.v6} awg={data.inbounds.some((i) => i.protocol === "awg")} />
       )}
@@ -579,10 +581,10 @@ export function WaysTab({ data, ways: w }: { data: Data; ways: WaysModel }) {
           </Button>
         </div>
       )}
-      <RelayStrip w={w} node={node} onOpen={(id) => go({ way: search.way, add: `via:${id}` })} />
+      <RelayStrip w={w} node={node} onOpen={(id) => go({ way: search.way, add: `via:${id}` })} onOpenEntry={() => go({ way: search.way, add: `from:${node.id}` })} />
       {entry && (
         <div className={cx("wy-in wy-in2", view === "graph" && "graph")}>
-          <PassList data={data} w={w} open={openOut} onPick={pickOut} onMore={() => void navigate({ to: "/nodes", search: { view: "ways" } })} view={view} onView={setView} />
+          <PassList data={data} w={w} open={openOut} onPick={pickOut} onMore={() => go({ way: search.way, add: `from:${node.id}` })} view={view} onView={setView} />
           {pair && <PairCard key={pair.id} data={data} w={w} lane={pair} onOther={make} />}
         </div>
       )}
@@ -620,6 +622,9 @@ function PairRow({ l, w, selected, onPick }: { l: Lane; w: WaysModel; selected: 
   const bridged = l.relays.filter((r) => r.enabled && activeOf(r) === "reverse").length;
   const mode = bridged === 0 ? t("nw.c.fwd") : bridged === l.relays.filter((r) => r.enabled).length ? t("nw.c.bridge") : t("relay.way.lane", { n: bridged });
   const bps = l.relays.reduce((a, r) => a + Number(r.bps), 0);
+  // what a client would wait: the best answer the panel's rounds had through any server of the pair; none, nothing said
+  const ms = Math.min(...l.relays.filter((r) => r.enabled && r.monitor?.ok && r.monitor.responseMs > 0).map((r) => r.monitor!.responseMs));
+  const extra = [bps > 0 ? fmt.mbit(bps * 8) : "", Number.isFinite(ms) ? t("wy.ez.lat", { ms: msText(t, fmt, ms) }) : ""].filter(Boolean).join(" · ");
   return (
     <button type="button" role="tab" id={`way-tab-${l.id}`} aria-selected={selected} aria-controls="pair-panel" tabIndex={selected ? 0 : -1} onClick={onPick} data-ring={l.ring} className={cx("wy-way", selected && "on")}>
       <span className="wy-g">
@@ -628,7 +633,7 @@ function PairRow({ l, w, selected, onPick }: { l: Lane; w: WaysModel; selected: 
       <div>
         <b className="font-mono">{l.peer!.name}</b>
         <span>{[t.n("ways.servers", l.relays.length), mode].join(" · ")}</span>
-        {bps > 0 && <em>{fmt.mbit(bps * 8)}</em>}
+        {extra && <em>{extra}</em>}
       </div>
       <Gs kind={look.kind} word={t(look.word)} />
     </button>

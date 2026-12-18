@@ -68,7 +68,7 @@ Accounting stays on the exit: traffic, quotas, speed limits, devices and [torren
 
 A server the panel has no way to prove is its own is checked as far as it can be: an [MTProto](mtproto.md) server whose Fake TLS falls back to another site has no name of this node to probe. Its row says "On. The panel cannot check it: the server has no name to check it by." instead of a failure, and it can still be turned on. An MTProto server whose Fake TLS falls back to the node's own site is checked like a VLESS one.
 
-You can start from the entry as well: the entry node → **Ways in** → **Whom it carries** → **Carry more nodes…** opens the **Paths** view of **Nodes**, and the buttons there start the same window.
+You can start from the entry as well: the entry node → **Ways in** → **Whom it carries** → **Carry more nodes…** opens the window **Carry more nodes through msk1**, which takes several exits at once ([One entry, several exits](#one-entry-several-exits)).
 
 On the exit node, each relay is a lane **Through msk1** on the **Ways in** tab; on the entry node it is a row for the exit in **Whom it carries**. Removing a profile from a node, or retiring a node, also removes the relays that depend on it; the dialog says how many.
 
@@ -76,11 +76,12 @@ On the exit node, each relay is a lane **Through msk1** on the **Ways in** tab; 
 
 ## One entry, several exits
 
-One entry can carry the servers of several exits at once. There is nothing extra to switch on: a relay is one port of the entry for one server of one exit, so an entry with servers of three exits simply has several relays. Make them one exit at a time, always with the same entry. A server goes through a given entry once; to give it a second way, use a second entry.
+One entry can carry the servers of several exits at once. There is nothing extra to switch on: a relay is one port of the entry for one server of one exit, so an entry with servers of three exits simply has several relays. Make them one exit at a time, always with the same entry, or take several exits at once from the entry's page. A server goes through a given entry once; to give it a second way, use a second entry.
 
 ### How to set it up
 
 - **From the exit.** **Nodes** → the exit node → **Ways in** → **Make reachable from Russia…** (or **Add a way in…**), then the steps of [Add a relay](#add-a-relay). On **Entry** pick the entry you already use for the other exits: its line shows the load and "already carries 2 nodes", and it stays on offer. Then repeat for the next exit. Only an entry that already passes servers of *this* exit is not offered again: use **Route more servers…** in its lane.
+- **From the entry, several exits at once.** **Nodes** → the entry node → **Ways in** → **Whom it carries** → **Carry more nodes…** opens the window **Carry more nodes through msk1** with three steps. **Nodes** lists every other node: how the country check sees it, whether msk1 reaches it (the TSPU probe), its load and how many of its servers already go through msk1; tick several. A node whose servers all go through msk1 already is grey. **What people get** shows the servers of each ticked node with their ports on the entry; a server that asks for a port another ticked server takes is told "the panel picks a free one". The same number on TCP and on UDP is no clash. **Check and turn on** runs the exits one after another, server by server, with both checks of [Add a relay](#add-a-relay) for each; **Stop** lets the server in flight finish and starts no more. You can close the window: the run goes on, a strip over **Whom it carries** shows how far it is (a click opens the window at its end), and the result comes as a notification, "msk1: 2 of 3 nodes are on". A pair in **Whom it carries** also says what a client would wait: "as a client: 91 ms", the best answer of its servers.
 - **From the Paths view.** **Nodes** → **Paths** shows a row per exit and a column per entry; the header of an entry says how many nodes it is the entry for. The button in the cell of an exit and an entry (**＋ Route through fi1…**, or **Bypass through fi1…** when the exit has no way from the country) opens the same window for that pair.
 
 ### What people get
