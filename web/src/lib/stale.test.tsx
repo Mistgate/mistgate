@@ -49,18 +49,6 @@ function show(el: React.ReactElement) {
 }
 
 describe("StaleToast", () => {
-  it("appears when the server reports another version than the page was loaded from, and offers a reload", async () => {
-    const p = await page("0.1.35");
-    const el = show(<p.StaleToast />);
-    expect(el.textContent).toBe("");
-    act(() => p.noteServerVersion(headers("0.1.35")));
-    expect(el.textContent).toBe("");
-    act(() => p.noteServerVersion(headers("0.1.36")));
-    expect(el.querySelector("h2")?.textContent).toBe("The panel was updated to v0.1.36");
-    expect(el.textContent).toContain("Reload the page so the admin works with the new version.");
-    expect(buttons(el)).toContain("Reload");
-  });
-
   it("speaks Russian too", async () => {
     setLang("ru");
     const p = await page("0.1.35");

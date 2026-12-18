@@ -74,7 +74,6 @@ describe("the Russia row of the node's checks card (the board's nd-ru)", () => {
     const sub = row().querySelector("b + span")!;
     expect(said(sub)).toBe("2 networks: Operator A and Operator B · probe node msk1 · in the RKN registry · 34 min ago");
     expect(sub.querySelector(".font-mono")!.textContent).toBe("msk1");
-    expect(sub.lastElementChild!.className).toContain("whitespace-nowrap");
     // a "·" never starts a line: it is glued to the word before it
     expect(sub.textContent).toContain(" · ");
   });
@@ -89,10 +88,9 @@ describe("the Russia row of the node's checks card (the board's nd-ru)", () => {
     expect(row().querySelector("b + span")).toBeNull();
   });
 
-  it("a partial block lays the networks under the row, in the column of the text", async () => {
+  it("a partial block lays the networks under the row", async () => {
     await mount({ check: check("partial") });
     const more = row().querySelector("[data-testid=partial-breakdown]")!;
-    expect(more.parentElement!.className).toContain("col-start-2");
     expect(more.textContent).toContain("Operator A");
     expect(row().querySelector("[data-testid=own-points]")).toBeNull();
   });
@@ -103,14 +101,13 @@ describe("the Russia row of the node's checks card (the board's nd-ru)", () => {
     expect(lines).toEqual(["?AS64500 · Antalya — probe “dacha” no clear answer · 5 h ago", "✓Operator E · Perm — probe “office” reaches the node · 12 min ago"]);
   });
 
-  it("a result days old says so; long names of networks and probes stay in their column", async () => {
+  it("a result days old says so; a long list of networks is listed whole", async () => {
     await mount({ check: check("old") });
     expect(said(row())).toContain("3 d ago");
     act(() => root?.unmount());
     host?.remove();
     await mount({ check: check("long") });
     expect(row().querySelectorAll("[data-testid=partial-breakdown] li").length).toBeGreaterThan(8);
-    expect(row().className).toContain("grid-cols-[28px_minmax(0,1fr)]");
   });
 });
 

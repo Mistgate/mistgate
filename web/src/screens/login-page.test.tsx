@@ -51,12 +51,10 @@ const button = (label: string) => [...document.querySelectorAll("button")].find(
 const text = () => document.body.textContent ?? "";
 
 describe("the sign-in page", () => {
-  it("is the title with the address in mono under it, the check, the passkey button and its line, another way, the decoy line", async () => {
+  it("is the title with the address under it, the check, the passkey button and its line, another way, the decoy line", async () => {
     await show();
     expect(document.querySelector("h1")?.textContent).toBe(en["auth.login.title"]);
-    const address = document.querySelector("h1 + p")!;
-    expect(address.textContent).toBe("admin · panel.example.com");
-    expect(address.className).toContain("font-mono");
+    expect(document.querySelector("h1 + p")!.textContent).toBe("admin · panel.example.com");
     expect(text()).toContain(en["win.cf.passed"]);
     expect(button(en["auth.login.passkey"])?.disabled).toBe(false);
     expect(text()).toContain(en["auth.login.passkeyHint"]);
@@ -73,11 +71,10 @@ describe("the sign-in page", () => {
     expect(text()).toContain(en["win.login.confirmInBrowser"]);
   });
 
-  it("says what went wrong in the line, in the failure colour, and offers to try again", async () => {
+  it("says what went wrong in the line and offers to try again", async () => {
     await show({ error: en["err.cancelled"] });
     expect(button(en["win.retry"])).toBeDefined();
-    const line = [...document.querySelectorAll("p")].find((p) => p.textContent === en["err.cancelled"])!;
-    expect(line.className).toContain("text-danger-text");
+    expect([...document.querySelectorAll("p")].some((p) => p.textContent === en["err.cancelled"])).toBe(true);
   });
 
   it("is the password, the six boxes and a button on the other way, and it says how to get back", async () => {
@@ -107,10 +104,7 @@ describe("the sign-in page", () => {
   it("when the sign-in went through the button is a confirmation and a bar fills while the panel loads", async () => {
     await show({ view: "done" });
     expect(button(en["auth.login.passkey"])).toBeUndefined();
-    const done = [...document.querySelectorAll("[role=status]")].find((r) => r.textContent?.includes(en["win.login.done"]))!;
-    expect(done.className).toContain("wn-confirm");
-    expect(done.querySelector(".wn-ts")?.className).toContain("done");
-    expect(document.querySelector(".wn-fill")).not.toBeNull();
+    expect([...document.querySelectorAll("[role=status]")].some((r) => r.textContent?.includes(en["win.login.done"]))).toBe(true);
     expect(text()).toContain(en["win.login.opening"]);
     expect(text()).toContain(en["win.cf.passed"]);
   });

@@ -66,7 +66,7 @@ export type SceneDef = {
   user?: string;
 };
 
-export const allScenes: SceneDef[] = [...baseScenes, ...hxScenes, ...rtScenes, ...dnsScenes];
+const allScenes: SceneDef[] = [...baseScenes, ...hxScenes, ...rtScenes, ...dnsScenes];
 
 const clients = [
   { id: "happ", name: "Happ", protocols: ["vless", "hysteria2"], formats: [SubFormat.BASE64_URIS, SubFormat.XRAY_JSON] },
@@ -81,11 +81,11 @@ const protocols = [
   { id: "hysteria2", displayName: "Hysteria2" },
   { id: "awg", displayName: "AmneziaWG" },
 ];
-export const demoGroups = [
+const demoGroups = [
   { id: "grp_fm", name: "Семья", color: "sand" },
   { id: "grp_fr", name: "Друзья", color: "sky" },
 ];
-export const demoPeople = [
+const demoPeople = [
   { id: "usr_alice", name: "alice", groupId: "grp_fm" },
   { id: "usr_bob", name: "bob", groupId: "grp_fr" },
   { id: "usr_carol", name: "carol", groupId: "grp_fm" },

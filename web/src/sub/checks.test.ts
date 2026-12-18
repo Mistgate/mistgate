@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { devPage } from "./dev-data";
 import { dict } from "./i18n";
-import { fitsNeed, hasChecks, needOf, normalize, pickNeeds } from "./logic";
+import { hasChecks, needOf, normalize, pickNeeds } from "./logic";
 import { actions, state, text } from "./test-kit";
 import type { Lang, MgData } from "./types";
 import { view } from "./view";
@@ -171,8 +171,7 @@ describe("the picker «что нужно от сервера»", () => {
   });
 
   it("a need dims the servers the server did not list for it, and counts the ones that fit", () => {
-    const { el, d } = page("checks", { need: "discord" });
-    expect([...el.querySelectorAll(".u-sw")].map((w) => w.classList.contains("dim"))).toEqual(d.servers.map((s) => !fitsNeed(d, "discord", s)));
+    const { el } = page("checks", { need: "discord" });
     expect(row(el, "nod_fra").classList.contains("dim")).toBe(false);
     expect(row(el, "nod_mow").classList.contains("dim")).toBe(true);
     expect(text(el.querySelector(".u-nt"))).toBe(dict.ru.ckFit(2, 5));

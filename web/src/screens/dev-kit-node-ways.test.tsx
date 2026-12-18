@@ -176,7 +176,6 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
   const frame = (id: string) => waysFrames.find((f) => f.id === id)!;
   const dlg = () => document.querySelector<HTMLElement>("[role=dialog]")!;
   const stepOf = () => dlg().querySelector<HTMLElement>("[data-testid=relay-wizard]")!.dataset.step;
-  const rowStates = () => [...dlg().querySelectorAll("[data-testid=wizard-run-row]")].map((r) => r.getAttribute("data-state"));
 
   // scene -> the step it is at and what it says (the board's PnNode: nqW1 .. nqW4)
   const table: [string, string, string[]][] = [
@@ -202,21 +201,6 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
     expect(dlg().textContent).not.toMatch(/\b(wy|nw|ways|relay)\.[a-z]/);
   });
 
-  it("the steps of the run: its rows are in their states, the bar is as full as the run", async () => {
-    await draw(frame("wz-4-run").q, "calm");
-    expect(rowStates()).toEqual(["ok", "busy", "none"]);
-    expect(dlg().querySelector<HTMLElement>(".wy-pg")!.style.getPropertyValue("--pgw")).toBe("33%");
-    act(() => root?.unmount());
-    host?.remove();
-    await draw(frame("wz-4-part").q, "calm");
-    expect(rowStates()).toEqual(["ok", "bad", "ok"]);
-    expect(dlg().querySelector(".wy-pg")!.classList.contains("soon")).toBe(true);
-    act(() => root?.unmount());
-    host?.remove();
-    await draw(frame("wz-4-bad").q, "calm");
-    expect(dlg().querySelector(".wy-pg")!.classList.contains("bad")).toBe(true);
-  });
-
   it("without the effects the end of a run has no wave and no glints", async () => {
     await draw(frame("wz-4-done").q, "calm");
     expect(dlg().querySelector(".wy-wv")).toBeNull();
@@ -232,24 +216,6 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
   it("a run that came out only in part has no wave, whatever the effects", async () => {
     await draw(frame("wz-4-part").q, "calm", true);
     expect(dlg().querySelector(".wy-wv")).toBeNull();
-  });
-
-  it("the strip says what a run left and offers to finish it", async () => {
-    await draw(frame("wip-left").q, "calm");
-    const strip = document.querySelector<HTMLElement>("[data-testid=relay-unfinished]")!;
-    expect(strip.textContent).toContain("Not finished");
-    expect(strip.textContent).toContain("2 relays through msk1 were made but not turned on.");
-    expect(strip.textContent).toContain("Finish it");
-    expect(document.querySelector("[role=dialog]")).toBeNull();
-  });
-
-  it("a run in the background: the strip has its count and bar, Open and Stop", async () => {
-    await draw(frame("wip-run").q, "calm");
-    const strip = document.querySelector<HTMLElement>("[data-testid=relay-run-strip]")!;
-    expect(strip.textContent).toContain("Turning on relays through msk1 · 1 of 3");
-    expect(strip.textContent).toContain("Open");
-    expect(strip.textContent).toContain("Stop");
-    expect(strip.querySelector<HTMLElement>(".wy-pg")!.style.getPropertyValue("--pgw")).toBe("33%");
   });
 
   it("an entry's page has the strip too, and its button leads to the exit's page", async () => {

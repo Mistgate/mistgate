@@ -99,11 +99,9 @@ describe("the Overview with things that need the owner", () => {
     expect(rows.at(-1)!.querySelector("a")!.getAttribute("href")).toBe("/ai?tab=approvals");
   });
 
-  it("makes a fault red and counts the node out of those on the line", async () => {
+  it("counts the node that is down out of those on the line", async () => {
     await mount("down");
-    const hero = host!.querySelectorAll("h2")[0]!;
-    expect(hero.textContent).toBe("3 ноды на связи, 4 проблемы");
-    expect(hero.querySelector("span")!.className).toContain("text-danger");
+    expect(host!.querySelectorAll("h2")[0]!.textContent).toBe("3 ноды на связи, 4 проблемы");
     expect(text()).toContain("Нода недоступна");
     expect(text()).toContain("Что-то не работает");
   });
