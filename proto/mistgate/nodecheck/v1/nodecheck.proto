@@ -14,6 +14,10 @@ service NodeCheckService {
   rpc GetNodeSpeed(GetNodeSpeedRequest) returns (GetNodeSpeedResponse);
   // Owner only; not available to API tokens.
   rpc RunNodeCheck(RunNodeCheckRequest) returns (RunNodeCheckResponse);
+  // The external services the checks call, each with the owner's switch. Every admin reads it.
+  rpc GetCheckSources(GetCheckSourcesRequest) returns (GetCheckSourcesResponse);
+  // Switches one service on or off. Owner only; an API token reaches it only inside the approved plan of node_check_source.
+  rpc SetCheckSource(SetCheckSourceRequest) returns (SetCheckSourceResponse);
 }
 
 // Common state of a check result.
@@ -214,6 +218,23 @@ message SpeedResult {
   uint32 volume_mb = 10; // what the run moved in both directions, MiB
   uint32 duration_ms = 11;
 }
+
+message GetCheckSourcesRequest {}
+message GetCheckSourcesResponse { repeated CheckSource sources = 1; } // ip_region sources first, then site_reach sites, then its controls
+// One service a check calls. The same id may be in both checks (netflix is a flag of ip_region and a site of site_reach): check says which.
+message CheckSource {
+  string id = 1;
+  string group = 2; // ip_region: geo_db | services | flags; site_reach: geo_restricted | blocked_in_ru | controls
+  string host = 3; // the DNS name of the service the node calls, never an address
+  bool enabled = 4; // the switch as it stands: the owner's, or the default (on, unless opt_in)
+  bool opt_in = 5; // off until the owner turns it on
+  bool v6 = 6; // can be asked over IPv6
+  bool plain = 7; // reached over http, not https
+  bool canary = 8; // ip_region only: the node asks it whatever the list says, so switching it off switches the whole check off
+  string check = 9; // ip_region | site_reach
+}
+message SetCheckSourceRequest { string check = 1; string id = 2; bool enabled = 3; } // check: ip_region | site_reach; an id that is not a source or site of the check is invalid_argument
+message SetCheckSourceResponse { CheckSource source = 1; }
 
 message RunNodeCheckRequest { string node_id = 1; string check = 2; } // ip_region | site_reach | node_speed
 message RunNodeCheckResponse {
