@@ -179,7 +179,7 @@ export const pieceText = (pieces: readonly Piece[]) => pieces.map((p) => (typeof
 
 /** The plan tools whose facts carry no name, so their title is the general one ("approval.tool.<tool>") only (plan-vocabulary.test.ts). */
 export const planTitleWithoutNames = [
-  "announcement_delete", "announcement_upsert", "dns_settings_set", "node_server_keys_add", "os_rollout_cancel", "os_rollout_pause", "os_rollout_resume", "os_rollout_start", "profile_deploy", "profile_update", "retention",
+  "announcement_delete", "announcement_upsert", "dns_settings_set", "node_check_source", "node_server_keys_add", "os_rollout_cancel", "os_rollout_pause", "os_rollout_resume", "os_rollout_start", "profile_deploy", "profile_update", "retention",
   "subscription_link_limits_set", "subscription_page_set", "subscription_rules_set", "subscription_texts_set", "user_broadcast", "user_notify_settings_set",
 ];
 /**

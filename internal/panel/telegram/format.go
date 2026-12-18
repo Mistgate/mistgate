@@ -914,6 +914,7 @@ var toolTitles = map[string]localizedText{
 	"node_update_schedule_cancel":      {en: "Cancel a scheduled node update", ru: "Отменить запланированное обновление ноды", zh: "取消节点的定时更新"},
 	"update_timezone":                  {en: "Change the time zone of update schedules", ru: "Сменить часовой пояс расписания обновлений", zh: "更改更新计划的时区"},
 	"update_download_timeout":          {en: "Change the update download timeout", ru: "Изменить тайм-аут загрузки обновлений", zh: "更改更新下载超时"},
+	"node_check_source":                {en: "Switch a node check service on or off", ru: "Включить или выключить сервис проверок нод", zh: "开启或关闭节点检测所用的服务"},
 	"retention":                        {en: "Change how long the panel keeps its data", ru: "Изменить сроки хранения данных панели", zh: "更改面板的数据保留时间"},
 	"user_notify_settings_set":         {en: "Change what the panel tells people", ru: "Изменить, о чём панель сообщает людям", zh: "更改面板向用户发送的通知"},
 	"user_broadcast":                   {en: "Send a message to people", ru: "Разослать сообщение людям", zh: "向用户群发消息"},

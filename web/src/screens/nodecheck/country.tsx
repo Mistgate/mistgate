@@ -46,7 +46,7 @@ const sourceName: Record<string, string> = {
   bing: "Bing",
 };
 
-const whyKey = (reason: string): MessageKey => (["no_answer", "limited", "parser_broken", "unsupported_family"].includes(reason) ? (`ck.cn.why.${reason}` as MessageKey) : "ck.cn.why.none");
+const whyKey = (reason: string): MessageKey => (["no_answer", "limited", "parser_broken", "unsupported_family", "disabled"].includes(reason) ? (`ck.cn.why.${reason}` as MessageKey) : "ck.cn.why.none");
 
 const answered = (s: Source) => s.country !== "" && (s.reason === "" || s.reason === "ok");
 const agrees = (s: Source, g: Group) => answered(s) && g.consensus !== "" && s.country.toUpperCase() === g.consensus.toUpperCase();

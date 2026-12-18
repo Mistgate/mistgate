@@ -328,6 +328,15 @@ describe("the country of the address", () => {
     expect(groupOf("The services themselves").textContent).toContain("not parsed");
   });
 
+  it("a source the owner switched off says so, not 'no data'", async () => {
+    const list: Src[] = [...geoList, ["geojs", "", 0, "disabled", "online"]];
+    api.getIpRegion.mockResolvedValue(region({ geo: vote(list, "DE") }));
+    await mount({ search: { ck: "country" } });
+    const r = groupOf("Address databases").querySelector("[data-source=geojs]");
+    expect(r?.textContent).toContain("switched off");
+    expect(r?.textContent).not.toContain("no data");
+  });
+
   it("shows every source on request, the offline ones marked as on the panel", async () => {
     await mount({ search: { ck: "country" } });
     await click([...document.querySelectorAll(".ck-more")].find((b) => b.textContent === "Show all 6"));

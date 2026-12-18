@@ -33,6 +33,7 @@ const runErrors: Record<string, MessageKey> = {
   node_offline: "ck.err.offline",
   agent_too_old: "ck.err.agent",
   unsupported_check: "ck.err.unsupported",
+  sources_off: "ck.err.off",
   no_target: "ck.err.notarget",
   target_offline: "ck.err.targetoff",
 };
