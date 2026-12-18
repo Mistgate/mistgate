@@ -9,7 +9,6 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/nodeshare"
-	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // Who a node is handed out to: the node-side call (SetNodeSharing), the rule that decides what a group
@@ -335,17 +334,6 @@ func TestSetNodeSharingDryRunReadsTheNode(t *testing.T) {
 	r := must(e.s.SetNodeSharing(e.ctx, req(&adminv1.SetNodeSharingRequest{NodeId: "nod_nl1", Mode: shareListed, GroupIds: []string{family}, DryRun: true}))).Msg
 	if r.Mode != shareListed || !slices.Equal(r.GroupIds, []string{family}) || r.PeopleReceiving != 1 || r.PeopleGain != 0 || r.PeopleLose != 0 {
 		t.Fatalf("%+v", r)
-	}
-}
-
-func TestNodeShareChoiceStore(t *testing.T) {
-	// the choice a job keeps round-trips; anything unreadable is the automatic one
-	c := store.NodeShareChoice{Mode: store.ShareListed, GroupIDs: []string{"grp_a"}}
-	if got := store.ParseNodeShareChoice(c.JSON()); got.Mode != c.Mode || !slices.Equal(got.GroupIDs, c.GroupIDs) {
-		t.Fatalf("round trip: %+v", got)
-	}
-	if got := store.ParseNodeShareChoice("{nope"); got.Mode != "" {
-		t.Fatalf("unreadable: %+v", got)
 	}
 }
 

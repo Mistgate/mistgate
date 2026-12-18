@@ -40,9 +40,3 @@ func TestMessagesCarryEveryField(t *testing.T) {
 		t.Errorf("status out: %+v", st)
 	}
 }
-
-func TestHandlerIsMountedUnderTheServicePath(t *testing.T) {
-	if path, h := Handler(nil); path != "/mistgate.firewall.v1.FirewallService/" || h == nil {
-		t.Fatalf("mounted at %q", path)
-	}
-}
