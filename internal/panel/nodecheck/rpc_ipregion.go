@@ -196,7 +196,7 @@ func (s *Service) ipRegionView(node store.NodeRow, row *store.NodeCheckRow, fam 
 		geo.MismatchStreak = 0 // the declared country may have been changed since the run
 	}
 	// the same word as the alert itself (Conditions): a mismatch the owner's switches have closed is not open here either
-	geo.AlertOpen = geo.AlertOpen && !switchesCloseMismatch(rec.Sources, strings.ToUpper(node.CountryCode))
+	geo.AlertOpen = geo.AlertOpen && !switchesCloseMismatch(rec, strings.ToUpper(node.CountryCode))
 	res.Services = voteGroup(rec.Sources, nodecheck.Services)
 	for _, f := range rec.Flags {
 		res.Flags = append(res.Flags, &nodecheckv1.RegionFlag{Id: f.ID, Value: f.Value, Good: flagGood(f.ID, f.Value), Reason: f.Reason})

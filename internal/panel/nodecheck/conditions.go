@@ -4,7 +4,6 @@ package nodecheck
 
 import (
 	"context"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -63,7 +62,7 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 			if seen == "" { // a tie, or nothing answered: the last consensus that was not a tie
 				seen = rec.Consensus
 			}
-			if seen != "" && !switchesCloseMismatch(rec.Sources, declared) {
+			if seen != "" && !switchesCloseMismatch(rec, declared) {
 				out = append(out, health.ExtCond{Kind: alertCountryMismatch, NodeID: r.NodeID, Subject: "v" + fam, Severity: 2,
 					Why:    "health.alert." + alertCountryMismatch + ".why",
 					Params: map[string]string{"family": fam, "seen": seen, "declared": declared, "votes": strconv.Itoa(int(t.votes)), "answered": strconv.Itoa(int(t.answered))}})
@@ -80,14 +79,15 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 	return out
 }
 
-// switchesCloseMismatch says the alert of a country that does not match is closed by the owner's switches: some source that votes for the
-// country is off (a service or a flag that is off changes no vote), and the votes that are left are none, or name the declared country.
-// A tie among them is not that: it closes nothing. (The hysteresis of the run counted the votes it had; what the switches took away is
-// not held against the node.)
-func switchesCloseMismatch(srcs []srcRec, declared string) bool {
-	if !slices.ContainsFunc(srcs, func(e srcRec) bool { return e.Group == nodecheck.GeoDB && e.Reason == reasonDisabled }) {
+// switchesCloseMismatch says the alert of a country that does not match is closed by the owner's switches: a source that had voted
+// in the run is off now (rec.silenced: a service or a flag that is off changes no vote, and neither does a source that was off when
+// the run was made, as one that is off by default is), and the votes that are left are none, or name the declared country. A tie among
+// them is not that: it closes nothing. (The hysteresis of the run counted the votes it had; what the switches took away is not held
+// against the node.) rec is the record with the switches laid over it.
+func switchesCloseMismatch(rec record, declared string) bool {
+	if !rec.silenced {
 		return false
 	}
-	t := tally(srcs, nodecheck.GeoDB)
+	t := tally(rec.Sources, nodecheck.GeoDB)
 	return t.answered == 0 || t.consensus != "" && strings.EqualFold(t.consensus, declared)
 }

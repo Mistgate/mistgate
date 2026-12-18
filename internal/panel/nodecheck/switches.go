@@ -133,6 +133,9 @@ func (r record) overlay(off map[string]bool) record {
 	for _, e := range r.Sources {
 		switch {
 		case off[e.ID]:
+			if e.Group == nodecheck.GeoDB && e.Reason == nodecheck.ReasonOK && e.Country != "" {
+				r.silenced = true // it had voted, and its vote is taken away
+			}
 			e.Reason, e.Country, e.MS = reasonDisabled, "", 0
 		case e.Reason == reasonDisabled:
 			continue
