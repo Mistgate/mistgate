@@ -50,6 +50,10 @@ type WarpSpec struct {
 	Backend       string // "auto" | "kernel" | "userspace"
 }
 
+// MaxRelayForwards bounds the forwards of one node: the agent refuses the 65th (hostctl.MaxForwards), the panel refuses the relay
+// that would make it (access CreateRelay, relay_forwards_full).
+const MaxRelayForwards = 64
+
 // RelayForward is one forwarded port of the node (agent.v1.RelayForward): connections to Port go, unchanged, to ToHost:ToPort.
 // ToHost is an IPv4 literal or a name the agent resolves, or an IPv6 literal with ToFamily "6".
 type RelayForward struct {

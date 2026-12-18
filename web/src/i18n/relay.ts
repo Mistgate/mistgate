@@ -110,6 +110,7 @@ export const en = {
   // the panel's codes (src/lib/errors.ts errorCodes)
   "err.port_taken_relay": "Port {port} on {node} is already taken by a relay.",
   "err.relay_exists": "{node} already relays this server of {exit}.",
+  "err.relay_forwards_full": "{node} already has the most relays an entry can carry ({max}). Remove one first.",
   "err.same_node": "The server is on {node} itself: a relay passes on a server of another node.",
   "err.agent_old": "The agent of {node} is too old for relays. Update it on the Updates page.",
   "err.leg_conflict": "Another relay from this entry to {exit} may use the same bridge on the other address family. Relays that share a bridge share the family: first set that relay to the same family, or its method to Forwarding only.",
@@ -305,6 +306,7 @@ export const ru: typeof en = {
 
   "err.port_taken_relay": "Порт {port} на {node} уже занят ретрансляцией.",
   "err.relay_exists": "{node} уже ретранслирует этот сервер {exit}.",
+  "err.relay_forwards_full": "На {node} уже предельное число ретрансляций ({max}). Сначала удали одну.",
   "err.same_node": "Сервер стоит на самой {node}: ретранслировать можно только сервер другой ноды.",
   "err.agent_old": "Агент {node} слишком старый для ретрансляции. Обнови его в «Обновлениях».",
   "err.leg_conflict": "Другая ретрансляция с этого входа на {exit} может идти через тот же мост по другому семейству адресов. У ретрансляций одного моста семейство общее: сначала задай той ретрансляции такое же семейство или способ «Только проброс».",
@@ -493,6 +495,7 @@ export const zh: typeof en = {
 
   "err.port_taken_relay": "{node} 上的端口 {port} 已被一个中转占用。",
   "err.relay_exists": "{node} 已在中转 {exit} 的这台服务器。",
+  "err.relay_forwards_full": "{node} 上的中转数量已达上限（{max} 条）。请先删除一条。",
   "err.same_node": "该服务器就在 {node} 上：中转只能转发其他节点的服务器。",
   "err.agent_old": "{node} 的 Agent 版本过旧，不支持中转。请在更新页更新。",
   "err.leg_conflict": "从这个入口到 {exit} 的另一个中转可能通过同一座桥使用另一种地址族。共用一座桥的中转必须使用同一地址族：请先把那个中转设为相同的地址族，或把它的方式改为“仅转发”。",
@@ -677,6 +680,7 @@ export const fa: typeof en = {
   "relay.retireAlso": "{n} رله از این نود هم حذف می‌شود.",
   "err.port_taken_relay": "پورت {port} روی {node} از قبل دست یک رله است.",
   "err.relay_exists": "{node} از قبل این سرور {exit} را رله می‌کند.",
+  "err.relay_forwards_full": "{node} به بیشترین تعداد رله ({max}) رسیده است. اول یکی را حذف کن.",
   "err.same_node": "سرور روی خود {node} است: رله فقط سرور نود دیگر را عبور می‌دهد.",
   "err.agent_old": "ایجنت {node} برای رله خیلی قدیمی است. آن را در صفحهٔ «به‌روزرسانی‌ها» به‌روز کن.",
   "err.leg_conflict": "رلهٔ دیگری از این ورودی به {exit} ممکن است از همان پل با خانوادهٔ آدرس دیگری استفاده کند. رله‌هایی که یک پل دارند خانوادهٔ آدرس مشترک دارند: اول آن رله را روی همین خانواده بگذار یا روشش را «فقط هدایت» کن.",
@@ -860,6 +864,7 @@ export const tr: typeof en = {
   "relay.retireAlso": "Bu düğümün {n} aktarıcısını da kaldırır.",
   "err.port_taken_relay": "{node} düğümündeki {port} portu zaten bir aktarıcıya ait.",
   "err.relay_exists": "{node} düğümü, {exit} düğümünün bu sunucusunu zaten aktarıyor.",
+  "err.relay_forwards_full": "{node} düğümü, bir girişin taşıyabileceği en fazla aktarıcıya ({max}) ulaştı. Önce birini sil.",
   "err.same_node": "Sunucu {node} düğümünün kendisinde: aktarıcı başka bir düğümün sunucusunu aktarır.",
   "err.agent_old": "{node} düğümünün ajanı aktarıcılar için fazla eski. Güncellemeler sayfasından güncelle.",
   "err.leg_conflict": "Bu girişten {exit} düğümüne giden başka bir aktarıcı aynı köprüyü diğer adres ailesiyle kullanabilir. Bir köprüyü paylaşan aktarıcıların adres ailesi ortaktır: önce o aktarıcıyı aynı aileye ya da yöntemini “Yalnızca yönlendirme” olarak ayarla.",

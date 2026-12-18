@@ -240,6 +240,14 @@ func (s *Service) CreateRelay(ctx context.Context, req *connect.Request[adminv1.
 			s.relayMu.Unlock()
 		}
 	}()
+	// An agent takes at most plugin.MaxRelayForwards forwards (hostctl.MaxForwards) and fails the rest. Every relay row of the entry can
+	// be switched on and then carries one forward (bridges take none: the bridge is a listener, not a forward), so the table is
+	// bounded here, under the relay lock, and the 65th relay is refused at creation instead of sitting in failed.
+	if onEntry, err := s.st.RelayLinks(ctx, store.RelayFilter{ViaNodeID: entry.ID}); err != nil {
+		return nil, s.internal("list relays", err)
+	} else if len(onEntry) >= plugin.MaxRelayForwards {
+		return nil, coded(connect.CodeFailedPrecondition, "relay_forwards_full", "node", entry.Name, "max", strconv.Itoa(plugin.MaxRelayForwards))
+	}
 	others, _, err := s.nodeInbounds(ctx, entry.ID, "")
 	if err != nil {
 		return nil, err
