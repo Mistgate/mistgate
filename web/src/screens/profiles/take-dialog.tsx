@@ -6,7 +6,7 @@ import { Flag } from "@/components/ui/flag";
 import { useToast } from "@/components/ui/toast";
 import { profiles as profilesApi } from "@/lib/api";
 import { cx } from "@/lib/cx";
-import { errorText } from "@/lib/errors";
+import { errorText, errorVars } from "@/lib/errors";
 import { agentLinked } from "@/lib/node-status";
 import { nodesQuery } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
@@ -26,14 +26,18 @@ const TICK = "M5 12.5l4.5 4.5L19 7.5";
 const gOf = (k: ServerRow["kind"]) => (k === "ok" || k === "part" ? "ok" : k === "bad" ? "bad" : k === "busy" ? "busy" : "none");
 const spaced = (s: string) => s.trim().replace(/\s+/g, " ");
 
-/** Why the server refused, sorted by what the window can say: the profile got a node meanwhile, the name did not match, the data moved, it is gone. */
-function errKeyOf(e: unknown): "deployed" | "name" | "stale" | "gone" | "" {
+/**
+ * Why the server refused, sorted by what the window can say: the profile got a node meanwhile ("profile_deployed", with the nodes named; "deployedNone"
+ * when the server could not name any), the name did not match ("confirm_name"), the data moved (Aborted, "stale_*"), it is gone. "": any other
+ * refusal (sub_host_inbound_unfit, node_retired, ...) is worded by errorText from the code itself.
+ */
+export function errKeyOf(e: unknown): "deployed" | "deployedNone" | "name" | "stale" | "gone" | "" {
   const c = ConnectError.from(e);
   const msg = c.rawMessage;
   if (c.code === Code.NotFound) return "gone";
-  if (c.code === Code.FailedPrecondition) return /name|confirm/i.test(msg) ? "name" : /version|stale|changed/i.test(msg) ? "stale" : "deployed";
-  if (c.code === Code.InvalidArgument && /name|confirm/i.test(msg)) return "name";
-  if (c.code === Code.Aborted) return "stale";
+  if (c.code === Code.Aborted || /^stale_/.test(msg)) return "stale";
+  if (c.code === Code.FailedPrecondition && /^profile_deployed\b/.test(msg)) return errorVars(msg).nodes ? "deployed" : "deployedNone";
+  if (c.code === Code.InvalidArgument && /^confirm_name\b/.test(msg)) return "name";
   return "";
 }
 
@@ -128,7 +132,7 @@ export function TakeDialog({ ctx, mode, onClose, onGone }: { ctx: TabCtx; mode: 
       const k = errKeyOf(e);
       setErrK(k || "other");
       setErrText(errorText(e, tt));
-      if (k === "deployed" || k === "stale") await qc.invalidateQueries({ queryKey: ["profiles"] });
+      if (k === "deployed" || k === "deployedNone" || k === "stale") await qc.invalidateQueries({ queryKey: ["profiles"] });
     } finally {
       setBusy(false);
     }

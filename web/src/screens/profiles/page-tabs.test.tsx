@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -11,6 +12,7 @@ import { groups, health, nodes, profiles } from "@/lib/api";
 import { pageDataOf, partsOf, sceneOf, seeded } from "@/screens/dev-kit-profile";
 import { tabsData } from "@/screens/dev-kit-profile-tabs";
 import { ProfilePage } from "./page";
+import { errKeyOf } from "./take-dialog";
 
 // What the Servers and People tabs and their windows do with the panel: the calls they make, with what, and what they say of the answers. The
 // page is the real one on the dev kit's made-up data (its scenes also draw every state: dev-kit-profile-tabs.test.tsx).
@@ -192,6 +194,44 @@ describe("taking off and deleting", () => {
     await click(btn("Take off all and delete"));
     expect(q("[role=dialog] .pp-xne")).not.toBeNull();
     expect(gone).not.toHaveBeenCalled();
+  });
+
+  it("names the refusal by its code, not by words in the message (errKeyOf)", () => {
+    const e = (code: Code, msg: string) => new ConnectError(msg, code);
+    expect(errKeyOf(e(Code.FailedPrecondition, "profile_deployed: nodes=de1%2C+nl1"))).toBe("deployed");
+    expect(errKeyOf(e(Code.FailedPrecondition, "profile_deployed"))).toBe("deployedNone");
+    expect(errKeyOf(e(Code.InvalidArgument, "confirm_name does not match the profile name"))).toBe("name");
+    expect(errKeyOf(e(Code.Aborted, "stale_version"))).toBe("stale");
+    expect(errKeyOf(e(Code.FailedPrecondition, "stale_inbound"))).toBe("stale");
+    expect(errKeyOf(e(Code.NotFound, "profile not found"))).toBe("gone");
+    // everything else, even with "name" or "version" in it (a node called "name"), is left to the sentence of its code
+    expect(errKeyOf(e(Code.FailedPrecondition, "sub_host_inbound_unfit: node=name&reason=site_name_required"))).toBe("");
+    expect(errKeyOf(e(Code.FailedPrecondition, "node_retired"))).toBe("");
+    expect(errKeyOf(e(Code.InvalidArgument, "node_ids is empty"))).toBe("");
+    expect(errKeyOf(e(Code.InvalidArgument, "name_taken"))).toBe("");
+  });
+
+  it("says the code's own sentence for a refusal the window has no text for, not 'put on that node'", async () => {
+    await draw("hy1.servers.take.pick-de1");
+    spy(profiles, "removeProfileFromNodes").mockRejectedValue(new ConnectError("sub_host_inbound_unfit: node=de1&reason=site_name_required", Code.FailedPrecondition));
+    await click(btn("Take off 1 node"));
+    const box = q("[role=dialog] .pp-xne")?.textContent ?? "";
+    expect(box).toContain("de1 is the subscription host");
+    expect(box).not.toContain(E["ps.dl.err.deployed.b"]);
+    expect(box).toContain(E["ps.dl.err.other.t"]);
+  });
+
+  it("profile_deployed with the nodes named says it was put on them; without them it stays neutral", async () => {
+    await draw("hy1.servers.take.pick-de1");
+    const remove = spy(profiles, "removeProfileFromNodes");
+    remove.mockRejectedValue(new ConnectError("profile_deployed: nodes=nl1", Code.FailedPrecondition));
+    await click(btn("Take off 1 node"));
+    expect(q("[role=dialog] .pp-xne")?.textContent).toContain(E["ps.dl.err.deployed.b"]);
+    remove.mockRejectedValue(new ConnectError("profile_deployed", Code.FailedPrecondition));
+    await click(btn("Take off 1 node"));
+    const box = q("[role=dialog] .pp-xne")?.textContent ?? "";
+    expect(box).toContain(E["ps.dl.err.deployedNone.b"]);
+    expect(box).not.toContain(E["ps.dl.err.deployed.b"]);
   });
 
   it("says what the click costs: the relay that goes with the server, and the AmneziaWG keys", async () => {

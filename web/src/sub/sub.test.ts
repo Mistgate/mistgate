@@ -554,6 +554,12 @@ describe("view", () => {
     it("none when the owner has none or turned it off; and not above a subscription that does not work (the boards draw it only there)", () => {
       expect($(page("return").el, ".u-ann")).toBeNull();
       expect($(page("first", { f: (d) => (d.options.show_announcement = false) }).el, ".u-ann")).toBeNull();
+      // the owner's announcements (the server's list) follow the same switch: the banner and the "Анонсы" block
+      const news = (d: MgData) => (d.announcements = [{ id: "ann1", date_unix: now - day, tag: "work", pinned: false, title: "Работы", text: "Ночью" }]);
+      expect($(page("first", { f: news }).el, ".u-ann .t b")?.textContent).toBe("Работы");
+      const off = page("first", { f: (d) => (news(d), (d.options.show_announcement = false)) }).el;
+      expect($(off, ".u-ann")).toBeNull();
+      expect($(off, "#u-news")).toBeNull();
       for (const name of ["expired", "disabled", "quota"]) expect($(page(name, { f: (d) => (d.announcement = "x") }).el, ".u-ann"), name).toBeNull();
     });
   });

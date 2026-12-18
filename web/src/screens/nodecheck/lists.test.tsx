@@ -75,6 +75,23 @@ describe("Nodes -> Checks", () => {
     expect(text()).toContain("Not run");
   });
 
+  it("shows the download speed to Russia, with the upload and ping in the hint, and a dash before the first run", async () => {
+    api.getFleetChecks.mockResolvedValue({
+      rows: [
+        row("de1", { speedAtUnix: BigInt(NOW() - 3600), speedDownMbitS: 412.4, speedUpMbitS: 380.1, speedPingMs: 38 }),
+        row("nl1", { speedAtUnix: BigInt(NOW() - 3600), speedDownMbitS: 41.26, speedUpMbitS: 9.5, speedPingMs: 61.2 }),
+        row("fi1", { speedAtUnix: 0n, speedDownMbitS: 0 }),
+      ],
+    });
+    await mount(<FleetChecks />);
+    const speedCell = (i: number) => lines()[i]!.querySelectorAll("a")[6]!;
+    expect(speedCell(0).textContent).toBe("412");
+    expect(speedCell(0).querySelector("[title]")?.getAttribute("title")).toBe("Upload 380 Mbit/s · Ping 38 ms");
+    expect(speedCell(1).textContent).toBe("41.3");
+    expect(speedCell(1).querySelector("[title]")?.getAttribute("title")).toBe("Upload 9.5 Mbit/s · Ping 61.2 ms");
+    expect(speedCell(2).textContent).toBe("-");
+  });
+
   it("filters by the country, the old result and the cut port", async () => {
     await mount(<FleetChecks />);
     expect(chip("All")?.textContent).toContain("4");

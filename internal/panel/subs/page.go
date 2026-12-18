@@ -126,7 +126,8 @@ type pageData struct {
 	DNSPresets []pageDNSPreset `json:"dns_presets"`
 	// Locked is set on the page of a token whose password was not entered: only Lang, Brand and Title are real, the
 	// rest is empty, and UnlockURL is where the form posts the password.
-	// Announcements are the owner's announcements that are on now (pinned first, then the newest), in the language of the page. WhatsNew
+	// Announcements are the owner's announcements that are on now (pinned first, then the newest), in the language of the page; empty when
+	// the owner turned "Show announcement" off. WhatsNew
 	// is the panel's own release notes as short text. FAQ is the questions and answers, cut to this panel's settings. ServerPicker is
 	// which servers fit each need of "pick a server for ..." (empty while no server has fresh checks). None of them holds anything of a
 	// person, an address or an internal name; the checks of each server are in servers[].checks.
@@ -313,7 +314,11 @@ func buildPageData(v access.SubView, link, title, lang string, set *adminv1.Subs
 	d.Servers = pageServers(v, set, lang)
 	d.ServerLoads = serverLoadsOf(d.Servers)
 	d.DNS, d.DNSPresets = pageDNSOf(v, set, link, preview), pageDNSPresets(v, lang)
-	d.Announcements, d.WhatsNew = ex.Announcements, ex.WhatsNew
+	// "Show announcement" off: the owner's announcements are not sent at all, as the one text is not (an empty list, never null)
+	d.Announcements, d.WhatsNew = []pageAnnouncement{}, ex.WhatsNew
+	if opt.GetShowAnnouncement() {
+		d.Announcements = ex.Announcements
+	}
 	d.ServerPicker = pageServerChecks(d.Servers, ex.Reach, lang)
 	checks := slices.ContainsFunc(d.Servers, func(s pageNode) bool { return s.Checks != nil })
 	d.FAQ = pageFAQOf(lang, faqCondOf(v, opt.GetShowSupport() && set.GetSupportUrl() != "", opt.GetShowQr(), d.DNS.Enabled, checks, d.Servers))

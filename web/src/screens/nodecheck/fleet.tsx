@@ -71,6 +71,9 @@ export function FleetChecks() {
 
 type Tx = ReturnType<typeof useT>;
 
+// the same rounding as the Speed section: no decimals from 100 up, one below
+const rate = (fmt: ReturnType<typeof useFmt>, v: number) => fmt.num(v, v >= 100 ? 0 : 1);
+
 function Cell({ r, to, children }: { r: FleetRow; to: CheckSection; children: ReactNode }) {
   return (
     <Link to="/nodes/$id" params={{ id: r.nodeId }} search={{ tab: "checks", ck: to }} className="ck-c2" role="cell">
@@ -138,7 +141,13 @@ function FleetLine({ r, nowMs, fmt, t }: { r: FleetRow; nowMs: number; fmt: Retu
         <span className={cx("ck-v r", r.dpiCuts > 0 && "crit")}>{r.tspuAnswered > 0 ? r.dpiCuts : "-"}</span>
       </Cell>
       <Cell r={r} to="speed">
-        <span className="ck-v mu r">-</span>
+        {r.speedAtUnix > 0 ? (
+          <span className="ck-v r" title={`${t("ck.speed.up")} ${rate(fmt, r.speedUpMbitS)} ${t("unit.mbit")} · ${t("ck.speed.ping")} ${rate(fmt, r.speedPingMs)} ${t("hl.ms")}`}>
+            <bdi dir="ltr">{rate(fmt, r.speedDownMbitS)}</bdi>
+          </span>
+        ) : (
+          <span className="ck-v mu r">-</span>
+        )}
       </Cell>
       <Cell r={r} to="loss">
         {r.worstLossGroup ? (
