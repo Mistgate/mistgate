@@ -76,7 +76,10 @@ type flagRec struct {
 
 // record is the result_json of an ip_region row. It holds no address. The counters live in it so that they outlive a restart.
 type record struct {
-	V          int    `json:"v"`
+	V int `json:"v"`
+	// silenced is set by overlay (it is never stored): a source that had voted in the run is off now, and its vote is gone from the record.
+	// A source that was off when the run was made had no vote to lose.
+	silenced   bool
 	Error      string `json:"error,omitempty"` // no_network | control_failed | failed: the run failed and the rest is the previous run's
 	NodeEgress bool   `json:"node_egress"`     // the node goes out from the address the panel lists for it
 	ASN        uint32 `json:"asn,omitempty"`
