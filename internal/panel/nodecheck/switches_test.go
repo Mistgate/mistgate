@@ -1075,3 +1075,69 @@ func TestAlertOpenInTheViewIsTheAlertItself(t *testing.T) {
 	e.switchTo(kindIPRegion, "ipinfo", true)
 	agree("one back on")
 }
+
+// Two families passed over wait for the nearer one: the family whose pause ends in five minutes is not kept for the three hours the
+// other one is broken for.
+func TestFamiliesPassedOverWaitForTheNearerOne(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.atNextSlot("nod_1")
+	e.pauseFamily("nod_1", 4, e.clock().Add(5*time.Minute))
+	e.pauseFamily("nod_1", 6, e.clock().Add(3*time.Hour))
+
+	if cmds := e.ticksTo(4 * time.Minute); len(cmds) != 0 {
+		t.Fatalf("%d commands while both families are on a pause", len(cmds))
+	}
+	cmds := e.ticksTo(3 * time.Minute)
+	if askedFamily(cmds, 4) != 1 || askedFamily(cmds, 6) != 0 {
+		t.Errorf("commands = %+v: IPv4 must come back when its pause ends, IPv6 must go on waiting", cmds)
+	}
+	if cmds := e.ticksTo(2 * time.Hour); len(cmds) != 0 {
+		t.Errorf("%d commands before the pause of IPv6 is over, and IPv4 was answered", len(cmds))
+	}
+	if n := askedFamily(e.ticksTo(time.Hour), 6); n == 0 {
+		t.Error("IPv6 was not asked when its pause was over")
+	}
+}
+
+// A family that was answered in this slot is not asked again when the node comes back for the other one: it has its row of the day.
+func TestFamilyAnsweredInTheSlotIsNotAskedAgainBeforeTheNext(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.atNextSlot("nod_1")
+	e.pauseFamily("nod_1", 4, e.clock().Add(5*time.Minute))
+
+	cmds := e.ticksTo(time.Minute)
+	if askedFamily(cmds, 6) != 1 || askedFamily(cmds, 4) != 0 {
+		t.Fatalf("commands = %+v: the slot asks IPv6 only", cmds)
+	}
+	cmds = e.ticksTo(10 * time.Minute)
+	if askedFamily(cmds, 4) != 1 {
+		t.Errorf("IPv4 was asked %d times when its pause ended", askedFamily(cmds, 4))
+	}
+	if askedFamily(cmds, 6) != 0 {
+		t.Error("IPv6 was asked again in the slot it was answered in")
+	}
+	if cmds := e.ticksTo(5 * time.Hour); len(cmds) != 0 {
+		t.Errorf("%d commands once both families were answered in the slot", len(cmds))
+	}
+}
+
+// A source that is let go in the very second after the one the sources were told apart by is waited for (the minute at least), not
+// forgotten until the next slot.
+func TestSourceLetGoInTheNextSecondIsWaitedFor(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	at := e.clock()
+	e.pauseFamily("nod_1", 4, at.Add(time.Second))
+	r := e.row("nod_1", 4)
+	e.advance(time.Second) // the clock has moved on to that second when the wait is counted
+	n, err := e.st.Node(e.ctx, "nod_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := &job{node: n, family: 4, prev: &r, off: map[string]bool{}, at: at.Unix()}
+	if got := e.svc.idleFor(kinds[kindIPRegion], kindIPRegion, j); got != time.Minute {
+		t.Errorf("idleFor = %v, want a minute: the source is let go a second after the one it was left out in", got)
+	}
+}

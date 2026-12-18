@@ -30,6 +30,9 @@ type job struct {
 	// judged must be what the node was told.
 	req *agentv1.NodeCheck
 	off map[string]bool
+	// at is the second ipRegionAsk told the sources apart by (a pause is over when it is not after it); idleFor counts from the same second, or a
+	// source that is let go in between would be neither asked nor waited for.
+	at int64
 }
 
 // judged is what a judge makes of an answer: the row to store and the changes to record.
@@ -297,7 +300,9 @@ func (s *Service) runNode(ctx context.Context, spec *kindSpec, kind string, n st
 		if !ok {
 			return
 		}
-		idle = max(idle, wait)
+		if wait > 0 && (idle == 0 || wait < idle) {
+			idle = wait // the nearest of the families passed over: the other one would wait for it for nothing
+		}
 	}
 	if idle > 0 {
 		s.later(n.ID, kind, idle)
@@ -326,6 +331,11 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 			s.later(n.ID, kind, noAnswerRetry)
 		}
 		return false, 0
+	}
+	// A scheduled run that comes back for the family that was passed over does not ask the one that was answered today again: its row
+	// is of this day's slot (and of this address), and a check that has its row is asked once a day.
+	if trigger == "schedule" && spec.every == 24*time.Hour && prev != nil && prev.AddrTag == addrTag(n.Address) && prev.AtUnix >= slotStart(n.ID, s.now()) {
+		return true, 0
 	}
 	j.req = req
 	asking := len(req.Sources)+len(req.Sites) > 0
@@ -463,13 +473,17 @@ func (s *Service) idleFor(spec *kindSpec, kind string, j *job) time.Duration {
 		limit = time.Unix(slotStart(j.node.ID, now)+dayInSeconds, 0).Sub(now)
 	}
 	wait := limit
+	at := j.at
+	if at == 0 {
+		at = now.Unix()
+	}
 	if kind == kindIPRegion {
 		prev := decodeRecord(j.prev)
 		for _, in := range nodecheck.Sources() {
 			if j.off[in.ID] || j.family == 6 && !in.V6 {
 				continue // never asked: its pause says nothing
 			}
-			if until := skipUntil(prev, in.ID); until > now.Unix() {
+			if until := skipUntil(prev, in.ID); until > at {
 				wait = min(wait, time.Unix(until, 0).Sub(now)+time.Second)
 			}
 		}

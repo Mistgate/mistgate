@@ -168,6 +168,7 @@ func (s *Service) ipRegionAsk(j *job, kv map[string]string) *agentv1.NodeCheck {
 	}
 	prev := decodeRecord(j.prev)
 	now := s.now().Unix()
+	j.at = now
 	var ids []string
 	for _, in := range nodecheck.Sources() {
 		if j.off[in.ID] || j.family == 6 && !in.V6 || skipped(prev, in.ID, now) {

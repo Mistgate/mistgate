@@ -303,8 +303,14 @@ func (e *regionEnv) agent(_ string, req *agentv1.NodeCheck) (*agentv1.CommandRes
 }
 
 // runBoth runs the check on a node as the scheduler does, in this goroutine.
+// A direct run stands for "a run happens now": a scheduled run leaves a family that has its row of the slot alone (the scheduler never
+// asks for one twice in a slot), so a repeated one is made as the button, which asks everything. The scheduler's own rules are tested
+// through e.svc.tick.
 func (e *regionEnv) runBoth(id, trigger string) {
 	e.t.Helper()
+	if rows, _ := e.st.NodeChecks(e.ctx, id); trigger == "schedule" && len(rows) > 0 {
+		trigger = "button"
+	}
 	e.svc.runNode(e.ctx, kinds[kindIPRegion], kindIPRegion, e.node(id), trigger)
 }
 
