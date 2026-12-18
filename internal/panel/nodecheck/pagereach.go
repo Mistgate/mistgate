@@ -66,9 +66,17 @@ func (s *Service) pageReachNode(ctx context.Context, id string, now time.Time) (
 		return nil
 	}
 
+	// The owner's switches as they are now: a check that is off says nothing (its old rows are not told), and a source or site that is off is
+	// not counted, as in the admin's view.
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		return n, err
+	}
+	ipOff, siteOff := offSet(kindIPRegion, kv), offSet(kindSiteReach, kv)
+
 	var flags map[string]string
-	if row := fresh(kindIPRegion); row != nil {
-		rec := decodeRecord(row)
+	if row := fresh(kindIPRegion); row != nil && !checkOff(kindIPRegion, ipOff) {
+		rec := decodeRecord(row).overlay(ipOff)
 		n.SeenCountry = tally(rec.Sources, nodecheck.GeoDB).consensus
 		flags = make(map[string]string, len(rec.Flags))
 		for _, f := range rec.Flags {
@@ -78,8 +86,8 @@ func (s *Service) pageReachNode(ctx context.Context, id string, now time.Time) (
 		}
 	}
 	verdicts := map[string]string{}
-	if row := fresh(kindSiteReach); row != nil {
-		if rec := decodeSiteRecord(row); rec.ControlOK { // a run whose control sites failed says nothing of the others
+	if row := fresh(kindSiteReach); row != nil && !checkOff(kindSiteReach, siteOff) {
+		if rec := decodeSiteRecord(row).overlay(siteOff); rec.ControlOK { // a run whose control sites failed says nothing of the others
 			for _, site := range rec.Sites {
 				verdicts[site.ID] = site.Verdict
 			}

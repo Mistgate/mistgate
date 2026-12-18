@@ -54,6 +54,7 @@ func (f *fakeNodeCheck) GetIpRegion(_ context.Context, r *connect.Request[nodech
 					{Id: "cloudflare", Kind: "online", Country: "NL", Reason: "ok", LatencyMs: 180},
 					{Id: "ipinfo", Kind: "online", Country: "DE", Reason: "ok", LatencyMs: 260},
 					{Id: "ipapi_co", Kind: "online", Reason: "no_answer"},
+					{Id: "ip_api", Kind: "online", Reason: "disabled"},
 					{Id: "dbip_lite", Kind: "offline", Country: "DE", Reason: "ok"}}},
 			Services:   &nodecheckv1.VoteGroup{Consensus: "NL", Votes: 7, Answered: 8, Total: 8, Sources: []*nodecheckv1.RegionSource{{Id: "google", Kind: "online", Country: "NL", Reason: "ok"}, {Id: "bing", Reason: "parser_broken"}}},
 			Flags:      []*nodecheckv1.RegionFlag{{Id: "netflix", Value: "originals_only", Good: "bad", Reason: "ok"}, {Id: "chatgpt", Reason: "no_answer"}},
@@ -111,7 +112,7 @@ func TestNodeIPRegionShowsTheVotesAndNoAddress(t *testing.T) {
 		r.GeoDB.MismatchStreak != 2 || !r.GeoDB.AlertOpen || r.GeoDB.Dissent["DE"] != 2 || !r.EgressIsNodeAddress {
 		t.Errorf("family 4 = %+v / %+v", r, r.GeoDB)
 	}
-	if len(r.GeoDB.Disagree) != 2 || r.GeoDB.Disagree[0].ID != "ipinfo" || r.GeoDB.Disagree[1].ID != "dbip_lite" || len(r.GeoDB.Unanswered) != 1 || r.GeoDB.Unanswered[0].Reason != "no_answer" {
+	if len(r.GeoDB.Disagree) != 2 || r.GeoDB.Disagree[0].ID != "ipinfo" || r.GeoDB.Disagree[1].ID != "dbip_lite" || len(r.GeoDB.Unanswered) != 1 || r.GeoDB.Unanswered[0].Reason != "no_answer" || !slices.Equal(r.GeoDB.SwitchedOff, []string{"ip_api"}) {
 		t.Errorf("disagree = %+v, unanswered = %+v", r.GeoDB.Disagree, r.GeoDB.Unanswered)
 	}
 	if len(r.Services.Unanswered) != 1 || r.Services.Unanswered[0].Reason != "parser_broken" {

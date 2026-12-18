@@ -194,6 +194,9 @@ func (s *Service) ipRegionView(node store.NodeRow, row *store.NodeCheckRow, fam 
 	}
 	if geo.MatchDeclared != "mismatch" {
 		geo.MismatchStreak = 0 // the declared country may have been changed since the run
+		if hasDisabled(rec.Sources) {
+			geo.AlertOpen = false // the votes that are left agree, or are none: the alert is closed in Conditions too
+		}
 	}
 	res.Services = voteGroup(rec.Sources, nodecheck.Services)
 	for _, f := range rec.Flags {

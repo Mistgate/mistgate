@@ -17,7 +17,7 @@ import (
 // and the state of a switch, never a node or an address.
 
 const checkSourcesNote = "check is ip_region (where the node's address is seen, from the services it asks) or site_reach (which sites open from the node); " +
-	"the same id can be a source of one and a site of the other, so a switch is named by check and id. A source that is switched off is not asked by any node and does not vote; " +
+	"the same id can be a source of one and a site of the other, so a switch is named by check and id. From the next run a source that is switched off is not asked by any node (a run already sent to a node ends as it was sent) and does not vote; " +
 	"the canary (canary true) is the one the IP region check cannot run without, and when it is off that check does not run at all. " +
 	"The site check needs at least one control (group controls) and one site on. A source with opt_in true is off in a run until it is switched on here. " +
 	"host is the public service's name; a result is the node's own view, not the user's."
@@ -56,7 +56,7 @@ func checkSourcesTools() []toolDef {
 	return []toolDef{
 		readTool("node_check_sources", ProfileReadonly, procs(nodecheckv1connect.NodeCheckServiceGetCheckSourcesProcedure),
 			"The switches of the public services the node checks ask: for the IP region check every source (the GeoIP-style services and the services whose flags it reads) and for the site access check "+
-				"every site and control, each with its host, group and whether it is on (enabled). off is how many are off. A switched-off source is not asked and does not count in a verdict. "+
+				"every site and control, each with its host, group and whether it is on (enabled). off is how many are off. From the next run a switched-off source is not asked and does not count in a verdict (a run already sent to a node ends as it was sent). "+
 				"Change one with node_check_source_plan. It reads what is stored and starts nothing; no node or address is part of the answer.",
 			func(c *call, in checkSourcesArg) (any, error) { return c.checkSources(in) }),
 	}
@@ -95,7 +95,7 @@ var nodeCheckSource = changeSpec[nodeCheckSourceArgs]{
 	name: "node_check_source", min: ProfileAdmin, danger: true,
 	procs: procs(nodecheckv1connect.NodeCheckServiceGetCheckSourcesProcedure, nodecheckv1connect.NodeCheckServiceSetCheckSourceProcedure),
 	desc: "Switch one public service of the node checks on or off: a source of the IP region check or a site of the site access check (see node_check_sources for the ids). " +
-		"A switched-off service is not asked by any node and does not count in a verdict. Switching off the canary stops the whole IP region check; switching off every control or every site stops the site check.",
+		"From the next run a switched-off service is not asked by any node (a run already sent to a node ends as it was sent) and does not count in a verdict. Switching off the canary stops the whole IP region check; switching off every control or every site stops the site check.",
 	plan: func(c *call, a nodeCheckSourceArgs) (*planned, error) {
 		if a.Check != "ip_region" && a.Check != "site_reach" {
 			return nil, errors.New("check must be ip_region or site_reach")
@@ -115,7 +115,7 @@ var nodeCheckSource = changeSpec[nodeCheckSourceArgs]{
 		case !a.Enabled && cur.Canary:
 			summary = "Switch off the canary of the IP region check: no node runs that check until it is switched on again."
 		case !a.Enabled:
-			summary = "Switch a public service of the node checks off: no node asks it and its answer no longer counts."
+			summary = "Switch a public service of the node checks off: from the next run no node asks it, and its answer no longer counts."
 		}
 		facts := []Fact{
 			{Key: "check", Value: cur.Check},

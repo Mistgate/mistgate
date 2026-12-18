@@ -65,6 +65,10 @@ type activeRun struct {
 	family  int
 	total   uint32
 	started time.Time
+	// prevStart is the node's last start before this claim, and reached is true once a command went to the node: an attempt that
+	// never reached it (nothing to ask, switches off) gives the start back, so it does not pause the owner's button.
+	prevStart time.Time
+	reached   bool
 }
 
 const (
@@ -221,9 +225,22 @@ func (s *Service) claimLocked(nodeID, kind string, started time.Time) bool {
 	if _, held := s.active[nodeID]; held {
 		return false
 	}
-	s.active[nodeID] = &activeRun{kind: kind, started: started}
+	s.active[nodeID] = &activeRun{kind: kind, started: started, prevStart: s.startedAt[key(nodeID, kind)]}
 	s.startedAt[key(nodeID, kind)] = started
 	return true
+}
+
+// notReached gives back the start of a claim whose run never sent a command to the node.
+func (s *Service) notReached(nodeID, kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a := s.active[nodeID]; a != nil && !a.reached {
+		if a.prevStart.IsZero() {
+			delete(s.startedAt, key(nodeID, kind))
+		} else {
+			s.startedAt[key(nodeID, kind)] = a.prevStart
+		}
+	}
 }
 
 func (s *Service) release(nodeID string) {
@@ -295,25 +312,36 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 	if req == nil {
 		if ctx.Err() == nil {
 			s.log.Debug("node check not run: its sources are switched off or could not be read", "check", kind, "node", n.ID, "family", family)
+			s.notReached(n.ID, kind)
 			s.later(n.ID, kind, noAnswerRetry)
 		}
 		return false
 	}
 	j.req = req
+	asking := len(req.Sources)+len(req.Sites) > 0
 	s.mu.Lock()
 	if a := s.active[n.ID]; a != nil {
 		a.family, a.total = family, uint32(len(req.Sources)+len(req.Sites))
+		a.reached = a.reached || asking
 	}
 	s.mu.Unlock()
-
-	var res *agentv1.CommandResult
-	if len(req.Sources)+len(req.Sites) == 0 {
-		// The family has nothing to ask (what is left is on a pause, or has no IPv6) and the check is on: an empty list is never sent
-		// (an old agent would take it for "everything"), so the run is judged on an empty answer and shows why each source was not asked.
-		res = &agentv1.CommandResult{Ok: true, Params: map[string]string{"result": "{}"}}
-	} else {
-		res, err = s.link.NodeCheck(ctx, n.ID, req, spec.wait)
+	if !asking {
+		// The family has nothing to ask (what is left is on a pause, or has no IPv6) and the check is on. An empty list is never sent
+		// (an old agent would take it for "everything"), and nothing is stored: the row of the last run keeps its ASN, reputation and
+		// addresses. The run is put off to the node's next daily slot (the cadence of a check that has its row): put off by an hour only,
+		// the family with no fresh row would be due again each hour, and the other family would be asked each hour with it.
+		s.log.Debug("node check not run: nothing to ask", "check", kind, "node", n.ID, "family", family)
+		s.notReached(n.ID, kind)
+		wait := noAnswerRetry
+		if spec.every == 24*time.Hour {
+			now := s.now()
+			wait = time.Unix(slotStart(n.ID, now)+dayInSeconds, 0).Sub(now)
+		}
+		s.later(n.ID, kind, max(wait, noAnswerRetry))
+		return false
 	}
+
+	res, err := s.link.NodeCheck(ctx, n.ID, req, spec.wait)
 	if err != nil || res == nil {
 		if ctx.Err() == nil {
 			s.log.Info("node check got no answer", "check", kind, "node", n.ID, "family", family)

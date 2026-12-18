@@ -76,13 +76,16 @@ type flagRec struct {
 
 // record is the result_json of an ip_region row. It holds no address. The counters live in it so that they outlive a restart.
 type record struct {
-	V          int       `json:"v"`
-	Error      string    `json:"error,omitempty"` // no_network | control_failed | failed: the run failed and the rest is the previous run's
-	NodeEgress bool      `json:"node_egress"`     // the node goes out from the address the panel lists for it
-	ASN        uint32    `json:"asn,omitempty"`
-	Org        string    `json:"org,omitempty"`
-	IPType     string    `json:"ip_type,omitempty"` // hosting | mobile | ""
-	Anon       string    `json:"anon,omitempty"`    // yes | no | ""
+	V          int    `json:"v"`
+	Error      string `json:"error,omitempty"` // no_network | control_failed | failed: the run failed and the rest is the previous run's
+	NodeEgress bool   `json:"node_egress"`     // the node goes out from the address the panel lists for it
+	ASN        uint32 `json:"asn,omitempty"`
+	Org        string `json:"org,omitempty"`
+	IPType     string `json:"ip_type,omitempty"` // hosting | mobile | ""
+	Anon       string `json:"anon,omitempty"`    // yes | no | ""
+	// AnonFrom and TypeFrom are the sources the two came from, so that a switch can take them back with the source.
+	AnonFrom   string    `json:"anon_from,omitempty"`
+	TypeFrom   string    `json:"type_from,omitempty"`
 	Lists      []string  `json:"lists,omitempty"`
 	ListsKnown bool      `json:"lists_known,omitempty"`
 	Sources    []srcRec  `json:"sources,omitempty"`
@@ -212,6 +215,8 @@ type parsed struct {
 	srcs         []srcRec
 	flags        []flagRec
 	anon, ipType string
+	anonFrom     string // the source that gave anon, and the one that gave ipType
+	typeFrom     string
 }
 
 // parseAgentResult reads the answer: at most 64 KB, ids that were asked and are known, each at most once, a reason from the
@@ -256,10 +261,10 @@ func parseAgentResult(raw string, asked []string, known map[string]srcInfo) (par
 		p.srcs = append(p.srcs, srcRec{ID: e.ID, Group: in.Group, Kind: "online", Country: c, Reason: reason, MS: ms})
 		if reason == nodecheck.ReasonOK && in.Group == nodecheck.GeoDB {
 			if p.anon == "" && (e.Anon == nodecheck.Yes || e.Anon == nodecheck.No) {
-				p.anon = e.Anon
+				p.anon, p.anonFrom = e.Anon, e.ID
 			}
 			if p.ipType == "" && (e.Type == "hosting" || e.Type == "mobile") {
-				p.ipType = e.Type
+				p.ipType, p.typeFrom = e.Type, e.ID
 			}
 		}
 	}
@@ -397,12 +402,12 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 	offline, org, asn := s.offlineVotes(egress)
 	srcs = append(srcs, offline...)
 	rec.ASN, rec.Org = asn, org
-	rec.Anon, rec.IPType = anon, ipType
+	rec.Anon, rec.IPType, rec.AnonFrom, rec.TypeFrom = anon, ipType, pr.anonFrom, pr.typeFrom
 	if egress.IsValid() {
 		lists, ok := s.geo.lists(egress)
 		rec.Lists, rec.ListsKnown = lists, ok
 		if slices.Contains(lists, listTor) {
-			rec.Anon = nodecheck.Yes
+			rec.Anon, rec.AnonFrom = nodecheck.Yes, "" // the panel's own list says it, whatever the sources
 		}
 	}
 	order := map[string]int{}

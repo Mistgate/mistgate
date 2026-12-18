@@ -46,8 +46,9 @@ type voteGroupV struct {
 	MismatchStreak uint32            `json:"mismatch_streak,omitempty"`
 	AlertOpen      bool              `json:"alert_open,omitempty"`
 	Dissent        map[string]uint32 `json:"dissent,omitempty"`
-	Disagree       []srcVoteV        `json:"disagree,omitempty"`   // answered, but another country than the consensus
-	Unanswered     []srcVoteV        `json:"unanswered,omitempty"` // no answer, with why
+	Disagree       []srcVoteV        `json:"disagree,omitempty"`     // answered, but another country than the consensus
+	Unanswered     []srcVoteV        `json:"unanswered,omitempty"`   // no answer, with why
+	SwitchedOff    []string          `json:"switched_off,omitempty"` // the owner switched them off: not asked, not counted, not "unanswered"
 }
 
 type regionFlagV struct {
@@ -115,7 +116,7 @@ func ipRegionTools() []toolDef {
 				"(the panel's own offline data and the node's own answers from public services) against the country set for the node (match_declared), the services "+
 				"that show where the address is (Google, Apple and others), flags (value yes/no and good/bad) for services that work or not from that address "+
 				"(search without a captcha, YouTube Premium and Music, ChatGPT, Reddit for guests, Netflix), what changed in the last 30 days, and how many sources "+
-				"name another country on IPv6 than on IPv4 (v4_v6_split, 0 = they agree), and for how many runs in a row the country has not matched (mismatch_streak; the alert opens at 2). A check older than 36 hours has state stale; a check that failed keeps the earlier data with state error. "+
+				"name another country on IPv6 than on IPv4 (v4_v6_split, 0 = they agree), and for how many runs in a row the country has not matched (mismatch_streak; the alert opens at 2). A check older than 36 hours has state stale; a check that failed keeps the earlier data with state error; sources_off means the owner switched off what the check needs, so it does not run. A source the owner switched off is not asked and is listed in switched_off (flags say reason disabled): it is not counted among the sources that did not answer. "+
 				"It reads what is stored and starts nothing. The address itself is never part of the answer.",
 			func(c *call, in ipRegionArg) (any, error) { return c.ipRegion(in) }),
 		readTool("node_ip_reputation", ProfileReadonly, both,
@@ -180,6 +181,8 @@ func voteGroupView(g *nodecheckv1.VoteGroup) *voteGroupV {
 	}
 	for _, s := range g.GetSources() {
 		switch {
+		case s.GetReason() == "disabled":
+			v.SwitchedOff = append(v.SwitchedOff, clean(s.GetId(), 30))
 		case s.GetReason() != "ok":
 			v.Unanswered = append(v.Unanswered, srcVoteV{ID: clean(s.GetId(), 30), Reason: clean(s.GetReason(), 24)})
 		case g.GetConsensus() != "" && s.GetCountry() != g.GetConsensus():
@@ -187,6 +190,7 @@ func voteGroupView(g *nodecheckv1.VoteGroup) *voteGroupV {
 		}
 	}
 	sort.Slice(v.Unanswered, func(i, j int) bool { return v.Unanswered[i].ID < v.Unanswered[j].ID })
+	sort.Strings(v.SwitchedOff)
 	return v
 }
 

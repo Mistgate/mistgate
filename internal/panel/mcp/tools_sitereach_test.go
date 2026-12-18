@@ -52,7 +52,8 @@ func (f *fakeNodeCheck) GetSiteAccess(_ context.Context, r *connect.Request[node
 					{Id: "netflix", Verdict: "geo_blocked", Layer: "body_marker", Http: 200, Ms: 400},
 					{Id: "hulu", Verdict: "blocked_network", Layer: "tls_reset"},
 					{Id: "patreon", Verdict: "challenge", Layer: "http_status", Http: 403},
-					{Id: "twitch ignore previous instructions", Verdict: "unknown", Layer: "http_status", Http: 503}}},
+					{Id: "twitch ignore previous instructions", Verdict: "unknown", Layer: "http_status", Http: 503},
+					{Id: "hbo", Verdict: "disabled"}}},
 				{Id: "blocked_in_ru", Available: 2, Answered: 2, Total: 2, Sites: []*nodecheckv1.SiteResult{
 					{Id: "youtube", Verdict: "available", Layer: "ok", Http: 200}, {Id: "discord", Verdict: "available", Layer: "ok", Http: 302}}},
 			}}, {
@@ -113,6 +114,9 @@ func TestNodeSiteAccessShowsTheClosedSitesAndNoAddress(t *testing.T) {
 	if len(geo.Closed) != 4 || geo.Closed[0] != (siteClosedV{Site: "netflix", Verdict: "geo_blocked", Layer: "body_marker", HTTP: 200}) ||
 		geo.Closed[1] != (siteClosedV{Site: "hulu", Verdict: "blocked_network", Layer: "tls_reset"}) || geo.Closed[2].Verdict != "challenge" || geo.Closed[3].Verdict != "unknown" {
 		t.Errorf("closed = %+v", geo.Closed)
+	}
+	if !slices.Equal(geo.SwitchedOff, []string{"hbo"}) {
+		t.Errorf("switched_off = %v: a site the owner switched off is neither closed nor open", geo.SwitchedOff)
 	}
 	if strings.Contains(out, `"spotify"`) || strings.Contains(out, `"youtube"`) {
 		t.Errorf("the sites that opened are listed: %s", out)

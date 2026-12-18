@@ -150,6 +150,13 @@ func (r record) overlay(off map[string]bool) record {
 		flags = append(flags, f)
 	}
 	r.Sources, r.Flags = srcs, flags
+	// what a source that is off said of the address (its type, "anonymizer") goes with it
+	if r.AnonFrom != "" && off[r.AnonFrom] {
+		r.Anon, r.AnonFrom = "", ""
+	}
+	if r.TypeFrom != "" && off[r.TypeFrom] {
+		r.IPType, r.TypeFrom = "", ""
+	}
 	return r
 }
 

@@ -180,3 +180,47 @@ func TestPageReachFromRussia(t *testing.T) {
 		t.Errorf("offline and measured five days ago: from Russia = %q, want unknown", got.Ru)
 	}
 }
+
+// The owner's switches count on the user page as in the admin's view: a site or a flag that is off says nothing, and a check that
+// is off (the canary, or every control) says nothing at all, however fresh its old rows are.
+func TestPageReachFollowsTheSwitches(t *testing.T) {
+	e := newEnv(t)
+	de := e.node("de1", "DE", true)
+	fresh := e.now.Add(-time.Hour)
+	e.putSites(de, fresh, "done", true, map[string]string{"spotify": verdictGeoBlocked, "youtube": verdictAvailable, "control_one": verdictAvailable})
+	e.putRegion(de, fresh, "NL", map[string]string{"search_captcha": "yes", "chatgpt": "no"})
+	state := func(svc string) string { return e.reach(de)[de].Services[svc].State }
+
+	if state(pagereach.Spotify) != pagereach.Closed || state(pagereach.ChatGPT) != pagereach.Closed || state(pagereach.Google) != pagereach.Closed {
+		t.Fatalf("setup: spotify %q, chatgpt %q, google %q", state(pagereach.Spotify), state(pagereach.ChatGPT), state(pagereach.Google))
+	}
+	e.set(map[string]string{"nodecheck.site.spotify": "0", "nodecheck.source.chatgpt": "0", "nodecheck.source.search_captcha": "0"})
+	if state(pagereach.Spotify) != pagereach.Unknown {
+		t.Errorf("a site that is off is told as %q", state(pagereach.Spotify))
+	}
+	if state(pagereach.ChatGPT) != pagereach.Unknown || state(pagereach.Google) != pagereach.Unknown {
+		t.Errorf("a flag that is off is told: chatgpt %q, google %q", state(pagereach.ChatGPT), state(pagereach.Google))
+	}
+	if state(pagereach.YouTube) != pagereach.Open {
+		t.Errorf("a site that is on is told as %q", state(pagereach.YouTube))
+	}
+
+	// the canary off: the IP region check is off, and so is what it said of the country and the flags
+	e.set(map[string]string{"nodecheck.source.chatgpt": "1", "nodecheck.source.search_captcha": "1", "nodecheck.source.cloudflare": "0"})
+	if n := e.reach(de)[de]; n.SeenCountry != "" || n.Services[pagereach.ChatGPT].State != pagereach.Unknown || n.Services[pagereach.Google].State != pagereach.Unknown {
+		t.Errorf("the canary is off and the page still tells: country %q, chatgpt %q, google %q", n.SeenCountry, n.Services[pagereach.ChatGPT].State, n.Services[pagereach.Google].State)
+	}
+	if state(pagereach.YouTube) != pagereach.Open {
+		t.Error("the sites of the other check went with the canary")
+	}
+	// every control off: the site check is off
+	e.set(map[string]string{"nodecheck.source.cloudflare": "1"})
+	for _, it := range switchItems() {
+		if it.check == kindSiteReach && it.control {
+			e.set(map[string]string{it.key(): "0"})
+		}
+	}
+	if state(pagereach.YouTube) != pagereach.Unknown || state(pagereach.Spotify) != pagereach.Unknown {
+		t.Errorf("the site check is off and the page tells youtube %q", state(pagereach.YouTube))
+	}
+}

@@ -14,6 +14,7 @@ import (
 	nodecheckv1 "github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/node/nodecheck"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // switchTo is the owner's switch of one source or site, written as the panel writes it.
@@ -313,6 +314,7 @@ func TestEmptyListIsNeverSent(t *testing.T) {
 		e.over[in.ID] = answer{Reason: "limited"} // every source limits this address: all are paused for a day
 	}
 	e.runBoth("nod_1", "schedule")
+	first := map[int64]store.NodeCheckRow{4: e.row("nod_1", 4), 6: e.row("nod_1", 6)}
 	e.over = map[string]answer{}
 	e.advance(time.Hour)
 	before := len(e.link.asked())
@@ -325,19 +327,20 @@ func TestEmptyListIsNeverSent(t *testing.T) {
 			t.Errorf("a command with an empty list of sources was sent: %+v", c)
 		}
 	}
+	// nothing is stored for a run that asked nothing: the last run's row stays as it was, with its ASN, its lists and the
+	// egress verdict (an empty egress would read as "the node's own address"), and it is put off, not retried each hour
 	for _, fam := range []int64{4, 6} {
-		if r := e.row("nod_1", fam); r.AtUnix != e.clock().Unix() {
-			t.Errorf("family %d: the run that asked nothing left %+v", fam, r)
+		r := e.row("nod_1", fam)
+		if r.AtUnix != first[fam].AtUnix || r.ResultJSON != first[fam].ResultJSON {
+			t.Errorf("family %d: the run that asked nothing rewrote the row: %+v", fam, r)
 		}
 		rec := e.rec("nod_1", fam)
-		for _, in := range nodecheck.Sources() {
-			if got := e.reasonOf(rec, in.ID); got == "(not in the record)" || got == nodecheck.ReasonOK {
-				t.Errorf("family %d: %s reads %q: every source must say why it was not asked", fam, in.ID, got)
-			}
+		if rec.NodeEgress || (fam == 4 && (rec.ASN != 64500 || rec.Org == "")) {
+			t.Errorf("family %d: the previous record was not kept: egress %v, AS%d %q", fam, rec.NodeEgress, rec.ASN, rec.Org)
 		}
-		if got := e.reasonOf(rec, "geojs"); fam == 4 && got != nodecheck.ReasonLimited {
-			t.Errorf("a paused source reads %q, want limited", got)
-		}
+	}
+	if !e.svc.heldOrWaiting("nod_1", kindIPRegion, e.clock().Add(2*time.Hour)) {
+		t.Error("a run that asked nothing was not put off: the node would be run again at once")
 	}
 
 	// the owner's switches alone leave the check with nothing: no command, no row
@@ -751,5 +754,98 @@ func TestSourcesOffComesAfterNodeStates(t *testing.T) {
 	e.setLive("nod_1", true, agentcap.IPRegion)
 	if got := e.get("nod_1").Results[0].Head.State; got != errSourcesOff {
 		t.Errorf("a node that can run the check: %q", got)
+	}
+}
+
+// An attempt that never reached the node (the check is off, or there is nothing to ask) is not a run: it does not start the
+// button's pause, so the owner who switches the canary back on can run the check at once.
+func TestAttemptThatNeverReachedTheNodeDoesNotPauseTheButton(t *testing.T) {
+	e := newRegionEnv(t)
+	e.switchTo(kindIPRegion, nodecheck.Canary, false)
+	e.svc.tick(e.ctx) // the scheduler tries: the check is off
+	e.svc.Wait()
+	e.advance(time.Hour)
+	e.svc.tick(e.ctx) // and again after the hour of its retry
+	e.svc.Wait()
+	if n := len(e.link.asked()); n != 0 {
+		t.Fatalf("setup: %d commands were sent with the canary off", n)
+	}
+	if _, err := e.setSource("ip_region", nodecheck.Canary, true); err != nil {
+		t.Fatal(err)
+	}
+	got := run(e, "nod_1", "ip_region")
+	if got.Error != "" || got.State != "queued" {
+		t.Errorf("the button right after switching the canary on: %+v (an attempt that did not run paused it)", got)
+	}
+	e.svc.Wait()
+	if n := len(e.link.asked()); n == 0 {
+		t.Error("the run the button accepted sent nothing")
+	}
+	// a run that did reach the node does pause the button
+	if got := run(e, "nod_1", "ip_region"); got.Error != errTooSoon {
+		t.Errorf("the button right after a real run: %+v", got)
+	}
+}
+
+// The alert follows the votes that are left: when the sources that put the node in another country are switched off and the rest
+// agree with the declared one (or none is left), the alert closes at once, as does what the owner's view says of it.
+func TestSwitchingOffTheSourcesThatDisagreeClosesTheMismatchAlert(t *testing.T) {
+	e := newRegionEnv(t)
+	e.setCountry("nod_1", "DE")
+	e.asnCountry = "DE" // the panel's own AS table says DE
+	nl := []string{"ipinfo", "ipwho_is", "country_is", "geojs", "ipquery", "ipapi_co", "ip_api"}
+	for _, id := range nl {
+		e.over[id] = answer{Reason: "ok", Country: "NL"}
+	}
+	for _, id := range []string{"cloudflare"} {
+		e.over[id] = answer{Reason: "ok", Country: "DE"}
+	}
+	for i := 0; i < 2; i++ {
+		e.runBoth("nod_1", "schedule")
+		e.advance(time.Hour)
+	}
+	if c := conds(e)["ip_country_mismatch|nod_1|v4"]; c == nil || c["seen"] != "NL" {
+		t.Fatalf("setup: the alert is %v", conds(e))
+	}
+	if g := e.get("nod_1").Results[0].GeoDb; !g.AlertOpen {
+		t.Fatalf("setup: %+v", g)
+	}
+
+	for _, id := range nl {
+		e.switchTo(kindIPRegion, id, false)
+	}
+	if c := conds(e)["ip_country_mismatch|nod_1|v4"]; c != nil {
+		t.Errorf("the sources that said NL are off, the rest say DE, and the alert says %v", c)
+	}
+	if g := e.get("nod_1").Results[0].GeoDb; g.AlertOpen || g.MatchDeclared != "match" {
+		t.Errorf("the owner's view of the same: %+v", g)
+	}
+
+}
+
+// What a source said of the address (the type, the anonymizer) goes with it when it is switched off.
+func TestSwitchedOffSourceTakesItsWordOnTheAddressWithIt(t *testing.T) {
+	e := newRegionEnv(t)
+	e.over["ip_api"] = answer{Reason: "ok", Country: "NL", Anon: "yes", Type: "hosting"}
+	e.runBoth("nod_1", "schedule")
+	r := e.get("nod_1").Results[0]
+	if r.Reputation.Anonymizer != "yes" || r.Asn.IpType != "hosting" {
+		t.Fatalf("setup: %+v / %+v", r.Reputation, r.Asn)
+	}
+	e.switchTo(kindIPRegion, "ipwho_is", false) // another source: nothing changes
+	if r := e.get("nod_1").Results[0]; r.Reputation.Anonymizer != "yes" || r.Asn.IpType != "hosting" {
+		t.Errorf("an unrelated switch took the word back: %+v / %+v", r.Reputation, r.Asn)
+	}
+	e.switchTo(kindIPRegion, "ip_api", false)
+	r = e.get("nod_1").Results[0]
+	if r.Reputation.Anonymizer != "" || r.Asn.IpType != "unknown" {
+		t.Errorf("ip_api is off and its word stays: %+v / %+v", r.Reputation, r.Asn)
+	}
+	if r.Asn.Number != 64500 {
+		t.Errorf("the AS comes from the panel's own table and stays: %+v", r.Asn)
+	}
+	e.switchTo(kindIPRegion, "ip_api", true)
+	if r := e.get("nod_1").Results[0]; r.Reputation.Anonymizer != "yes" {
+		t.Errorf("back on, the stored word is shown again: %+v", r.Reputation)
 	}
 }

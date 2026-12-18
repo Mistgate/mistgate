@@ -4,6 +4,7 @@ package nodecheck
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -58,10 +59,13 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 		if rec.Open && declared != "" {
 			t := tally(rec.Sources, "geo_db")
 			seen := t.consensus
-			if seen == "" {
+			off := hasDisabled(rec.Sources)
+			if seen == "" && !off { // a tie: the last consensus that was not one
 				seen = rec.Consensus
 			}
-			if seen != "" {
+			// With a source switched off the alert follows the votes that are left (the hysteresis of the run counted the others): they
+			// may be none, or agree with the declared country, and then there is no mismatch to keep open.
+			if seen != "" && !(off && strings.EqualFold(seen, declared)) {
 				out = append(out, health.ExtCond{Kind: alertCountryMismatch, NodeID: r.NodeID, Subject: "v" + fam, Severity: 2,
 					Why:    "health.alert." + alertCountryMismatch + ".why",
 					Params: map[string]string{"family": fam, "seen": seen, "declared": declared, "votes": strconv.Itoa(int(t.votes)), "answered": strconv.Itoa(int(t.answered))}})
@@ -76,4 +80,9 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 		}
 	}
 	return out
+}
+
+// hasDisabled says a switch took a source out of the votes of a record.
+func hasDisabled(srcs []srcRec) bool {
+	return slices.ContainsFunc(srcs, func(e srcRec) bool { return e.Reason == reasonDisabled })
 }
