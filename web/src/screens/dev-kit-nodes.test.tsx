@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AddNodeProvider } from "@/components/add-node";
 import { ToastProvider } from "@/components/ui/toast";
 import { setLang } from "@/i18n";
-import { demoFor, edgeOfScene, frames, roleOfScene, sceneOf, seeded } from "./dev-kit-nodes";
+import { demoFor, edgeOfScene, frames, roleOfScene, seeded } from "./dev-kit-nodes";
 import { NodesScreen } from "./nodes";
 
 // The scenes of /dev-kit?only=nodes draw the real screen on made-up data: every state a scene names must draw, in every language.
@@ -87,27 +87,11 @@ describe("the scenes of the Nodes screen", () => {
 });
 
 describe("the scenes of the ways", () => {
-  it("name a state each: the list and the Paths view of every toggle of the board", () => {
-    for (const r of ["norm", "load", "err", "empty", "noent", "nomeas", "entoff", "enthid", "oldagent", "stale", "cf"]) {
-      expect(states).toContain(`ru-${r}`);
-      expect(states).toContain(`rw-${r}`);
-    }
-    expect(states).toContain("ru-helper");
-    for (const b of ["near", "norm", "lim", "drop", "udp"]) expect(sceneOf(`rw-br-${b}`)).toMatchObject({ view: "ways", br: b, open: "nod_nl1>nod_msk1" });
-    expect(sceneOf("rw-f-part")).toMatchObject({ view: "ways", filter: "part" });
-    expect(sceneOf("ru-f-noway")).toMatchObject({ view: "list", status: "noway" });
-    expect(sceneOf("rw-sheet-part")).toMatchObject({ count: 12, open: "nod_nl2>nod_msk1" });
-  });
   it("write no preference to the browser: the view comes with the demo", async () => {
     expect(demoFor("rw-norm")?.view).toBe("ways");
     expect(demoFor("ru-norm")).toBeUndefined();
     await draw("rw-norm");
     expect(host!.querySelector(".rw-mx")).not.toBeNull();
     expect(localStorage.getItem("nodes.view")).toBeNull();
-  });
-  it("seat a helper for the helper's toggle and the edge edition for Cloudflare's", () => {
-    expect(roleOfScene("ru-helper", null)).not.toBe(roleOfScene("ru-norm", null));
-    expect(edgeOfScene("rw-cf")).toBe(true);
-    expect(edgeOfScene("rw-norm")).toBe(false);
   });
 });

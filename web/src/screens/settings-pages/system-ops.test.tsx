@@ -109,12 +109,14 @@ describe("Settings → System → the panel's diagnostics", () => {
     expect(ops.getPanelLogs.mock.calls[0]?.[0]).toMatchObject({ minLevel: "info", limit: 100 });
   });
 
-  it("gives the log level its own row, the four choices sharing it (the board's .us-seg), and the search below", async () => {
+  it("filters the logs by one of four levels, and asks again with the one chosen", async () => {
     await mount();
-    const levels = document.querySelector<HTMLElement>(`[role=radiogroup][aria-label="${en["obs.logs.show"]}"]`)!;
-    expect(levels.className).toContain("w-full");
-    expect(levels.className).toContain("[&>*]:flex-1");
-    expect(levels.querySelectorAll("[role=radio]")).toHaveLength(4);
+    const levels = document.querySelector(`[role=radiogroup][aria-label="${en["obs.logs.show"]}"]`)!;
+    const radios = [...levels.querySelectorAll("[role=radio]")];
+    expect(radios.map((r) => r.textContent)).toEqual([en["obs.level.debug"], en["obs.level.info"], en["obs.level.warn"], en["obs.level.error"]]);
+    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
+    await click(radios[3]);
+    expect(ops.getPanelLogs.mock.calls.at(-1)?.[0]).toMatchObject({ minLevel: "error" });
   });
 
   it("shows nothing to a helper: the procedures are the owner's", async () => {

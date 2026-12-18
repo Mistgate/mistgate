@@ -248,7 +248,7 @@ describe("the known-apps picker", () => {
 });
 
 describe("the known-apps catalog", () => {
-  it("only holds links the panel accepts, and no unconfirmed schemes", () => {
+  it("only holds download links the panel accepts and add-link templates with a real scheme and known placeholders", () => {
     const placeholders = new Set(["{url}", "{url_enc}", "{name_enc}"]);
     for (const k of knownApps) {
       expect(Object.keys(k.downloads).length, k.id).toBeGreaterThan(0);
@@ -258,8 +258,12 @@ describe("the known-apps catalog", () => {
         for (const m of k.addLinkTemplate.match(/\{[^{}]*\}/g) ?? []) expect(placeholders.has(m), `${k.id} ${m}`).toBe(true);
       }
     }
+  });
+
+  it("offers no app whose add-link scheme is not confirmed (Streisand, Shadowrocket)", () => {
     expect(knownApps.map((k) => k.id)).not.toEqual(expect.arrayContaining(["streisand"]));
-    expect(knownApps.some((k) => /^(streisand|sub):/.test(k.addLinkTemplate))).toBe(false);
+    expect(knownApps.map((k) => k.id)).not.toEqual(expect.arrayContaining(["shadowrocket"]));
+    expect(knownApps.some((k) => /^(streisand|sub):/.test(k.addLinkTemplate ?? ""))).toBe(false);
   });
 
   it("has the official sing-box apps with their remote-profile import (sing-box.sagernet.org/clients/)", () => {

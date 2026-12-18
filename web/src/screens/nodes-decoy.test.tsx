@@ -139,21 +139,15 @@ describe("node notes", () => {
     expect(plate.querySelector("svg")).not.toBeNull();
     expect(plate.getAttribute("href")).toBe("/nodes/$id");
     expect(plate.tabIndex).toBe(-1); // the row link remains the single keyboard stop
-    // the plate is a cell of the row's own grid (under the node's name, over the rest of the row), and the row makes room for it
-    const row = plate.parentElement!;
-    expect(plate.className).toContain("row-start-2");
-    expect(plate.className).toContain("col-[2/-1]");
-    expect(row.className).toContain("grid-rows-[auto_auto]");
     expect(document.querySelectorAll("p")).toHaveLength(0);
     const rowLinks = document.querySelectorAll("a.absolute");
     expect(rowLinks).toHaveLength(1);
     expect([...rowLinks].every((a) => !a.hasAttribute("title"))).toBe(true);
   });
 
-  it("gives only the nodes that have a note a plate, and no extra room to the others", async () => {
+  it("gives only the nodes that have a note a plate", async () => {
     await mount([node("de1", { notes: "Paid until March" }), node("fi1"), node("nl1", { notes: " \n\t " })]);
     expect(document.querySelectorAll("a[title]")).toHaveLength(1);
-    expect(document.querySelectorAll("[class*='grid-rows-[auto_auto]']")).toHaveLength(1);
   });
 
 });

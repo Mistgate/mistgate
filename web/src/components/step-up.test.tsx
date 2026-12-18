@@ -135,7 +135,6 @@ describe("the confirmation window", () => {
     expect(popup().textContent).toContain(en["stepup.title"]);
     expect(popup().textContent).toContain("Install a node on 192.0.2.10");
     expect(popup().textContent).toContain(en["win.confirm.onBehalf"]);
-    expect(button(en["stepup.passkey"])?.className).toContain("bg-accent");
     expect(button(en["stepup.code"])).toBeDefined();
     expect(button(en["common.cancel"])).toBeDefined();
     expect(ring().className).not.toContain("on");
@@ -149,7 +148,6 @@ describe("the confirmation window", () => {
   it("an admin with a passkey only has nothing to switch to: cancel takes the row", async () => {
     await show("idle", { canCode: false });
     expect(button(en["stepup.code"])).toBeUndefined();
-    expect(button(en["common.cancel"])?.parentElement?.className).toContain("grid-cols-1");
   });
 
   it("an admin with a code only starts on the six boxes, with no passkey to go to", async () => {

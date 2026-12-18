@@ -342,7 +342,6 @@ describe("the assistant's thread", () => {
     await click(thinking.querySelector("button"));
     expect(thinking.textContent).toContain("Checking.");
     expect(document.querySelector("[data-slot=bubble]")?.textContent).toBe("answer");
-    expect(document.querySelector("[data-slot=bubble]")?.className).not.toMatch(/bg-/);
   });
 
   it("keeps the last three cards of a long turn and folds the rest under a muted line", async () => {

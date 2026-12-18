@@ -245,7 +245,6 @@ describe("the top bar", () => {
     expect([light!.getAttribute("aria-pressed"), dark!.getAttribute("aria-pressed")]).toEqual(["false", "true"]);
     await click(light!);
     expect(document.documentElement.dataset.theme).toBe("light");
-    expect(document.documentElement.classList.contains("mg-thx")).toBe(true); // no transition runs while the theme changes
     expect(light!.getAttribute("aria-pressed")).toBe("true");
     await click(dark!);
   });

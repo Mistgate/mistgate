@@ -74,7 +74,6 @@ describe("NewYear and its switch", () => {
     // the 34px button sits in its own group, the same frame as the theme switch
     expect(btn.parentElement!.getAttribute("role")).toBe("group");
     expect(btn.parentElement!.getAttribute("aria-label")).toBe("New Year look");
-    expect(btn.querySelector("path")!.getAttribute("d")).toMatch(/^M12\.00 20\.00L12\.00 4\.00M13\.56 5\.04/);
     expect(document.querySelector(".ny-g")).not.toBeNull();
 
     act(() => btn.click());

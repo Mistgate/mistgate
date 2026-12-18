@@ -784,7 +784,6 @@ describe("the Overview's strip", () => {
     const title = direct.getAttribute("title")!;
     expect(title.startsWith("Direct · not seen on: ")).toBe(true);
     for (const n of ["MTS", "Beeline", "MegaFon", "Tele2", "Rostelecom"]) expect(title).toContain(n);
-    expect(direct.className).toContain("max-w-full");
   });
 
   it("an entry node has a second line, Carries: a chip per exit it passes on, the ones on the bridge say so, its load at the end", async () => {

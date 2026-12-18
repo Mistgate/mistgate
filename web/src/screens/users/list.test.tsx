@@ -628,7 +628,7 @@ describe("a new person", () => {
     await type(document.querySelector<HTMLInputElement>("input[placeholder='For example, carol']")!, "erin");
     await click(button("Create"));
     await settle();
-    expect(written).toEqual(["Link: https://sub.example.com/p/T\nPage password: tide-8132-pine"].map((s) => written[0] ?? s));
+    expect(written).toHaveLength(1);
     expect(written[0]).toContain("https://sub.example.com/p/T");
     expect(written[0]).toContain("tide-8132-pine");
     const dialog = document.querySelector("[data-shot=create-user]")!;

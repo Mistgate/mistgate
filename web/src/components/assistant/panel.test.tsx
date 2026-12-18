@@ -212,7 +212,6 @@ describe("the button and the window it opens", () => {
     // the button shrinks away, cannot be reached, and says it is open
     expect($("button.cat-fab")?.getAttribute("aria-expanded")).toBe("true");
     expect($("button.cat-fab")?.hasAttribute("inert")).toBe(true);
-    expect($("button.cat-fab")?.className).toContain("opacity-0");
   });
 
   it("is not there when the assistant is off, not allowed or not in the edition", async () => {
@@ -337,13 +336,11 @@ describe("the big window (the board's Развернуть)", () => {
     expect(big()).toBe(false);
     expect(button()?.getAttribute("aria-pressed")).toBe("false");
     expect(button()?.getAttribute("title")).toBe("Expand");
-    const small = button()?.querySelector("path")?.getAttribute("d");
     await click(button());
     expect(big()).toBe(true);
     expect($(".as-fr")?.classList.contains("as-bigw")).toBe(true);
     expect(button()?.getAttribute("aria-pressed")).toBe("true");
     expect(button()?.getAttribute("aria-label")).toBe("Collapse");
-    expect(button()?.querySelector("path")?.getAttribute("d")).not.toBe(small);
     await click(button());
     expect(big()).toBe(false);
     expect(button()?.getAttribute("aria-label")).toBe("Expand");

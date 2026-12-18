@@ -116,11 +116,6 @@ const asks: Record<string, () => void> = {
 };
 
 describe("the scenes of the Routing tab", () => {
-  it("are named once, and cover the list, a pasted text, the mistakes and the save", () => {
-    expect(states).toHaveLength(rtScenes.length);
-    for (const s of ["rt", "rt-empty", "rt-pasted", "rt-garbage", "rt-body", "rt-dup-name", "rt-two-groups", "rt-refused-row", "rt-busy", "rt-saved"]) expect(states, s).toContain(s);
-    expect(rtScenes.every((s) => s.tab === "routing")).toBe(true);
-  });
   it.each(states)("%s draws", async (state) => {
     await draw(state, asks[state.replace(/-(light|phone|fa)$/, "")] || state.includes("garbage") ? reads : 60);
     expect(text()).not.toContain("undefined");

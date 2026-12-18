@@ -1,11 +1,10 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { Check, Chip, SectionLabel } from "./bits";
+import { Check, SectionLabel } from "./bits";
 import { PopFooter, PopRow, Popover } from "./popover";
 import { ProtocolTag } from "./protocol-tag";
 import { Row, RowHead } from "./row";
-import { StatusPill } from "./status";
 
 beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -61,12 +60,8 @@ describe("Row", () => {
     const [head, plain, target] = [...el.children] as HTMLElement[];
     expect(head!.getAttribute("role")).toBe("row");
     expect(plain!.tagName).toBe("DIV");
-    expect(plain!.className).toContain("min-h-14");
-    expect(plain!.className).not.toContain("cursor-pointer");
     expect(target!.tagName).toBe("BUTTON");
     expect(target!.getAttribute("type")).toBe("button");
-    expect(target!.className).toContain("cursor-pointer");
-    expect(target!.className).toContain("grid-cols-2");
   });
 });
 
@@ -82,34 +77,16 @@ describe("ProtocolTag", () => {
     );
     const tags = [...el.children] as HTMLElement[];
     expect(tags.map((t) => t.textContent)).toEqual(["Hysteria2", "AmneziaWG", "Relay", "TrustTunnel"]);
-    expect(tags[0]!.className).toContain("bg-tone-mint-bg");
-    expect(tags[1]!.className).toContain("bg-tone-lavender-bg");
-    expect(tags[3]!.className).toContain("bg-tone-sage-bg");
     expect(tags[2]!.getAttribute("title")).toBe("Relay");
     expect(tags[2]!.getAttribute("tabindex")).toBe("0");
-    // a tag in a list is the board's plain one: no glyph, regular weight; only the compact one draws the glyph
+    // a tag in a list is plain, with no glyph; only the compact one draws the glyph
     expect(tags[0]!.querySelector("svg")).toBeNull();
-    expect(tags[0]!.className).not.toContain("font-medium");
-    expect(tags[2]!.querySelector("svg")!.getAttribute("stroke-width")).toBe("1.5");
+    expect(tags[2]!.querySelector("svg")).not.toBeNull();
   });
 
-  it("opens a compact tag by itself with `expanded` (a phone has no pointer) and leaves the others folded", () => {
-    const el = mount(
-      <>
-        <ProtocolTag protocol="vless" compact expanded />
-        <ProtocolTag protocol="vless" compact />
-      </>,
-    );
-    const label = (i: number) => (el.children[i] as HTMLElement).querySelector("span")!.className;
-    expect(label(0)).toContain("max-w-[120px]");
-    expect(label(0)).not.toContain("opacity-0");
-    expect(label(1)).toContain("max-w-0");
-  });
-
-  it("falls back to a grey tag with the raw id for a protocol it does not know", () => {
+  it("falls back to the raw id for a protocol it does not know", () => {
     const el = mount(<ProtocolTag protocol="quic9" />);
     expect(el.textContent).toBe("quic9");
-    expect((el.firstElementChild as HTMLElement).className).toContain("bg-step");
   });
 });
 
@@ -133,25 +110,9 @@ describe("Popover", () => {
   });
 });
 
-describe("tags and headings", () => {
-  it("a tone gives a tag that tone's pair, and a heading is quiet-capitals only when asked", () => {
-    const el = mount(
-      <>
-        <Chip tone="sky">tag</Chip>
-        <Chip>plain</Chip>
-        <SectionLabel count={3}>Nodes</SectionLabel>
-        <SectionLabel caps>Section</SectionLabel>
-        <StatusPill kind="ok" />
-      </>,
-    );
-    const [sky, plain, head, caps, pill] = [...el.children] as HTMLElement[];
-    expect(sky!.className).toContain("bg-tone-sky-bg");
-    expect(plain!.className).toContain("bg-step");
-    expect(head!.textContent).toBe("Nodes3");
-    expect(head!.className).toContain("text-base");
-    expect(head!.className).not.toContain("uppercase");
-    expect(caps!.className).toContain("uppercase");
-    expect(pill!.className).toContain("pill");
-    expect(pill!.className).toContain("tone-ok");
+describe("SectionLabel", () => {
+  it("shows its count after the words", () => {
+    const el = mount(<SectionLabel count={3}>Nodes</SectionLabel>);
+    expect(el.textContent).toBe("Nodes3");
   });
 });

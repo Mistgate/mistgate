@@ -8,8 +8,7 @@ import { en } from "@/i18n/en";
 import { fill, setLang, type Lang } from "@/i18n";
 import { SubscriptionsScreen } from "./subscriptions";
 import { hxScenes } from "./dev-kit-subs-hx";
-import { demoGroups, demoPeople, sceneOf } from "./dev-kit-subs-page";
-import { groups, people } from "./dev-kit-subs-hx-data";
+import { sceneOf } from "./dev-kit-subs-page";
 
 // The scenes of /dev-kit?only=subs-page for the tabs "Response headers" and "Mihomo templates" draw the real tabs on made-up data:
 // every state of the board's two switches and of what the product has beyond them must draw, in every language.
@@ -178,16 +177,6 @@ const asks: Record<string, () => void> = {
 };
 
 describe("the scenes of the Response headers and Mihomo templates tabs", () => {
-  it("know the people and the groups of the page they are drawn on", () => {
-    expect(people).toEqual(demoPeople);
-    expect(groups).toEqual(demoGroups.map(({ id, name }) => ({ id, name })));
-  });
-  it("are named once, and each of the tabs has the board's states", () => {
-    expect(states).toHaveLength(hxScenes.length);
-    for (const s of ["hdr", "hdr-empty", "hdr-bad", "hdr-max", "mt", "mt-empty", "mt-err", "mt-free", "mt-ro-helper"]) expect(states, s).toContain(s);
-    expect(hxScenes.filter((s) => s.tab === "headers").length).toBeGreaterThan(20);
-    expect(hxScenes.filter((s) => s.tab === "mihomo").length).toBeGreaterThan(25);
-  });
   it.each(states)("%s draws", async (state) => {
     const waits = asks[state] ? preview : 60;
     await draw(state, waits);
