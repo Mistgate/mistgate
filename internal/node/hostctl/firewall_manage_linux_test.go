@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,6 +35,7 @@ type fakeFirewallHost struct {
 	loseTimer  string // a ufw command after which the timer is gone (it ran out while enable worked)
 	fireOnStop bool   // the timer fires just as it is stopped: its script runs
 	log        []string
+	fwd        *forwardFirewallFake // the host's nft and iptables (FORWARD): enabling UFW turns the FORWARD policy to DROP; nil = no such tools
 }
 
 func newFirewallHost(t *testing.T, enabled bool, policy string, rules ...string) *fakeFirewallHost {
@@ -69,9 +71,14 @@ func (f *fakeFirewallHost) writeFiles() {
 	}
 }
 
-func (f *fakeFirewallHost) run(_ context.Context, _ string, name string, args ...string) ([]byte, error) {
+func (f *fakeFirewallHost) run(ctx context.Context, stdin string, name string, args ...string) ([]byte, error) {
 	cmd := name + " " + strings.Join(args, " ")
 	switch {
+	case name == "nft" || name == "iptables" || name == "ip6tables":
+		if f.fwd == nil {
+			return nil, &exec.Error{Name: name, Err: exec.ErrNotFound}
+		}
+		return f.fwd.run(ctx, stdin, name, args...)
 	case name == "sshd" || name == "/usr/sbin/sshd":
 		if f.sshdT == "" {
 			return []byte("sshd: no hostkeys"), errors.New("exit status 1")
@@ -135,8 +142,10 @@ func (f *fakeFirewallHost) run(_ context.Context, _ string, name string, args ..
 		return []byte(strings.Join(lines, "\n")), nil
 	case u == "--force enable":
 		f.enabled = true
+		f.setForwardPolicy("DROP") // DEFAULT_FORWARD_POLICY="DROP", UFW's default
 	case u == "--force disable":
 		f.enabled = false
+		f.setForwardPolicy("ACCEPT")
 	case len(a) == 3 && a[0] == "default" && a[2] == "incoming":
 		f.policy = map[string]string{"allow": "ACCEPT", "deny": "DROP", "reject": "REJECT"}[a[1]]
 	case len(a) == 4 && a[0] == "allow" && a[2] == "comment":
@@ -152,6 +161,19 @@ func (f *fakeFirewallHost) run(_ context.Context, _ string, name string, args ..
 }
 
 func (f *fakeFirewallHost) has(rule string) bool { return slices.Contains(f.rules, rule) }
+
+func (f *fakeFirewallHost) setForwardPolicy(p string) {
+	if f.fwd != nil {
+		f.fwd.ipv4 = strings.Replace(f.fwd.ipv4, "-P FORWARD ACCEPT", "-P FORWARD "+p, 1)
+		f.fwd.ipv4 = strings.Replace(f.fwd.ipv4, "-P FORWARD DROP", "-P FORWARD "+p, 1)
+	}
+}
+
+// withForwardTools gives the host nft and iptables whose FORWARD policy is ACCEPT until UFW closes.
+func (f *fakeFirewallHost) withForwardTools() *forwardFirewallFake {
+	f.fwd = &forwardFirewallFake{ipv4: "-P FORWARD ACCEPT\n", ipv6: "-P FORWARD ACCEPT\n", versions: map[string]string{"iptables": "iptables v1.8.9 (nf_tables)"}}
+	return f.fwd
+}
 
 // runScript does what the rollback timer's script does, as the fake understands it.
 func (f *fakeFirewallHost) runScript() {
@@ -496,4 +518,97 @@ func TestFirewallExceptionsFollowTheOwnerAndTheSSHPort(t *testing.T) {
 	if err := ValidateFirewallExceptions([]FirewallException{{Protocol: "icmp", From: 1, To: 1}}); err == nil {
 		t.Error("an icmp exception passed")
 	}
+}
+
+func TestEnableFirewallLetsMistgateForwardingThroughTheClosedUFW(t *testing.T) {
+	ctx := context.Background()
+	t.Run("a node that forwards", func(t *testing.T) {
+		f := newFirewallHost(t, false, "ACCEPT")
+		fake := f.withForwardTools()
+		f.h.rly.desired, f.h.rly.hasDesired = []Forward{fwd("rly_test", "tcp", 8443, "203.0.113.20", 443)}, true
+		f.h.rly.addrs = func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("203.0.113.10")}, nil }
+		p, err := f.h.EnableFirewall(ctx, FirewallRequest{Forward: []string{"awg", "relay"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(p.Forward, []string{"awg", "relay"}) {
+			t.Errorf("plan forward %v", p.Forward)
+		}
+		// UFW's FORWARD drop is open for the AWG interface, its replies and the current relay flow, and for nothing else
+		for _, m := range []string{"awg-fwd", "awg-reply", "relay-tcp-8443-203-0-113-10-203-0-113-20-443-original", "relay-tcp-8443-203-0-113-10-203-0-113-20-443-reply"} {
+			if !strings.Contains(fake.ipv4, forwardExceptionPrefix+m) {
+				t.Errorf("no %s rule:\n%s", m, fake.ipv4)
+			}
+		}
+		if strings.Contains(fake.ipv4, "-A FORWARD -j ACCEPT") || strings.Count(fake.ipv4, forwardExceptionPrefix) != 4 {
+			t.Errorf("more than the doctor fix puts in:\n%s", fake.ipv4)
+		}
+		if !f.h.forwardStateEnabled() || !f.h.FirewallState().ForwardOwned {
+			t.Fatalf("the exceptions are not kept for the sweep: state file %v, %+v", f.h.forwardStateEnabled(), f.h.FirewallState())
+		}
+		// a firewall reload that wipes them is repaired by the agent's sweep, as after the doctor fix
+		fake.ipv4 = "-P FORWARD DROP\n"
+		if err := f.h.ReassertForwardExceptions(ctx); err != nil || !strings.Contains(fake.ipv4, forwardExceptionPrefix+"awg-fwd") {
+			t.Fatalf("reassert: %v\n%s", err, fake.ipv4)
+		}
+		if err := f.h.ConfirmFirewall(ctx, p.ArmedUntil); err != nil {
+			t.Fatal(err)
+		}
+		// turning management off takes them away together with the closed UFW
+		if err := f.h.DisableFirewall(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(fake.ipv4, forwardExceptionPrefix) || f.h.forwardStateEnabled() || f.h.FirewallState().ForwardOwned {
+			t.Fatalf("the exceptions stayed after the disable (state %v):\n%s", f.h.forwardStateEnabled(), fake.ipv4)
+		}
+	})
+	t.Run("a node that forwards nothing", func(t *testing.T) {
+		f := newFirewallHost(t, false, "ACCEPT")
+		fake := f.withForwardTools()
+		if _, err := f.h.EnableFirewall(ctx, FirewallRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(fake.ipv4, forwardExceptionPrefix) || f.h.forwardStateEnabled() || f.h.FirewallState().ForwardOwned {
+			t.Fatalf("a forwarding exception without forwarded traffic:\n%s", fake.ipv4)
+		}
+		if len(fake.calls) != 0 {
+			t.Errorf("the host's firewall tools were touched: %v", fake.calls)
+		}
+	})
+	t.Run("exceptions the owner approved before stay", func(t *testing.T) {
+		f := newFirewallHost(t, false, "ACCEPT")
+		f.withForwardTools()
+		if err := os.WriteFile(f.h.forwardStateFile, []byte("enabled\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.h.EnableFirewall(ctx, FirewallRequest{Forward: []string{"awg"}}); err != nil {
+			t.Fatal(err)
+		}
+		if f.h.FirewallState().ForwardOwned {
+			t.Fatal("the enable took the doctor fix's exceptions as its own")
+		}
+		if err := f.h.DisableFirewall(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if !f.h.forwardStateEnabled() {
+			t.Fatal("the disable removed the exceptions of the doctor fix")
+		}
+	})
+	t.Run("the forwarding fix fails", func(t *testing.T) {
+		f := newFirewallHost(t, false, "ACCEPT")
+		f.withForwardTools()
+		inner := f.h.run
+		f.h.run = func(ctx context.Context, stdin, name string, args ...string) ([]byte, error) {
+			if name == "iptables" && len(args) > 2 && args[2] == "-N" {
+				return []byte("boom"), errors.New("exit status 4")
+			}
+			return inner(ctx, stdin, name, args...)
+		}
+		if _, err := f.h.EnableFirewall(ctx, FirewallRequest{Forward: []string{"awg"}}); err == nil {
+			t.Fatal("no error")
+		}
+		if f.enabled || f.policy != "ACCEPT" || f.h.FirewallState().Managed || f.h.forwardStateEnabled() {
+			t.Fatalf("not undone: enabled=%v policy=%s state=%+v", f.enabled, f.policy, f.h.FirewallState())
+		}
+	})
 }

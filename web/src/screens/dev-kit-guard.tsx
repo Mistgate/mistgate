@@ -46,7 +46,7 @@ const waiting = st(FirewallState.WAITING, { armedUntilUnix: now + 161, total: 18
 const managedNow = st(FirewallState.MANAGED, { exceptions: own });
 const plan: FwPlan = {
   refusal: "", ufwEnabled: false, policy: "allow", ssh: [22, 2222], tcp: ["443"], udp: ["8443", "20000:30000"], web80: true,
-  foreign: ["allow 51820/udp", "allow from 198.51.100.0/24", "deny 25/tcp", "limit 2222/tcp"], conflicts: [], exceptions: [], sshProbe: probe, sshReachable: true,
+  foreign: ["allow 51820/udp", "allow from 198.51.100.0/24", "deny 25/tcp", "limit 2222/tcp"], conflicts: [], forward: ["awg", "relay"], exceptions: [], sshProbe: probe, sshReachable: true,
 };
 const planRows = [
   { id: 0, protocol: "tcp" as const, port: "8080", note: "мой веб-сервер" },

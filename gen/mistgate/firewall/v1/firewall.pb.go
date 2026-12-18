@@ -170,8 +170,11 @@ type FirewallPlan struct {
 	// What the panel checks after enabling: every SSH port at the node's address, and the saved server access if it differs
 	// ("203.0.113.10:22,2222 198.51.100.4:2222"); ssh_reachable: all of them answered from outside just now. false: the
 	// panel cannot confirm by itself, the owner has to before the rollback runs.
-	SshProbe      string `protobuf:"bytes,11,opt,name=ssh_probe,json=sshProbe,proto3" json:"ssh_probe,omitempty"`
-	SshReachable  bool   `protobuf:"varint,12,opt,name=ssh_reachable,json=sshReachable,proto3" json:"ssh_reachable,omitempty"`
+	SshProbe     string `protobuf:"bytes,11,opt,name=ssh_probe,json=sshProbe,proto3" json:"ssh_probe,omitempty"`
+	SshReachable bool   `protobuf:"varint,12,opt,name=ssh_reachable,json=sshReachable,proto3" json:"ssh_reachable,omitempty"`
+	// What this node forwards for others: awg, relay, warp. A closed UFW drops forwarded packets by default, so enabling also
+	// adds the narrow Mistgate-only FORWARD exceptions of the doctor fix allow_forwarding for it (nothing when empty).
+	Forward       []string `protobuf:"bytes,13,rep,name=forward,proto3" json:"forward,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -288,6 +291,13 @@ func (x *FirewallPlan) GetSshReachable() bool {
 		return x.SshReachable
 	}
 	return false
+}
+
+func (x *FirewallPlan) GetForward() []string {
+	if x != nil {
+		return x.Forward
+	}
+	return nil
 }
 
 // Where an enable stands. The node is the only one that keeps it (the panel holds nothing between calls), so it is the
@@ -975,7 +985,7 @@ const file_mistgate_firewall_v1_firewall_proto_rawDesc = "" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x12\n" +
 	"\x04from\x18\x02 \x01(\rR\x04from\x12\x0e\n" +
 	"\x02to\x18\x03 \x01(\rR\x02to\x12\x12\n" +
-	"\x04note\x18\x04 \x01(\tR\x04note\"\xf0\x02\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\x8a\x03\n" +
 	"\fFirewallPlan\x12\x18\n" +
 	"\arefusal\x18\x01 \x01(\tR\arefusal\x12\x1f\n" +
 	"\vufw_enabled\x18\x02 \x01(\bR\n" +
@@ -992,7 +1002,8 @@ const file_mistgate_firewall_v1_firewall_proto_rawDesc = "" +
 	" \x03(\v2'.mistgate.firewall.v1.FirewallExceptionR\n" +
 	"exceptions\x12\x1b\n" +
 	"\tssh_probe\x18\v \x01(\tR\bsshProbe\x12#\n" +
-	"\rssh_reachable\x18\f \x01(\bR\fsshReachable\"\xed\x02\n" +
+	"\rssh_reachable\x18\f \x01(\bR\fsshReachable\x12\x18\n" +
+	"\aforward\x18\r \x03(\tR\aforward\"\xed\x02\n" +
 	"\x0eFirewallStatus\x129\n" +
 	"\x05state\x18\x01 \x01(\x0e2#.mistgate.firewall.v1.FirewallStateR\x05state\x12,\n" +
 	"\x10armed_until_unix\x18\x02 \x01(\x03B\x020\x02R\x0earmedUntilUnix\x12,\n" +

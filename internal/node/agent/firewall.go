@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // firewallTimeout bounds one ManageFirewall action. It runs detached from the session: an enable cut in half by a lost
@@ -26,6 +29,27 @@ func (a *Agent) firewallManager() (hostctl.FirewallManager, bool) {
 func (a *Agent) web80() bool {
 	m, ok := a.cfg.Certs.(httpMarker)
 	return ok && m.HTTP01State() == "serving"
+}
+
+// forwardedTraffic names what this node forwards for others: AmneziaWG client traffic (L3), kernel relay forwards (DNAT) and
+// WARP. A closed UFW drops all of it by default, so the host adds narrow FORWARD exceptions when the list is not empty.
+func (a *Agent) forwardedTraffic() []string {
+	var kinds []string
+	if m := a.snapshotModel(); m != nil {
+		for _, id := range m.ids() {
+			if s := m.inbounds[id].spec; s.Enabled && s.Protocol == awg.Protocol {
+				kinds = append(kinds, "awg")
+				break
+			}
+		}
+		if slices.ContainsFunc(m.relays, func(r plugin.RelayForward) bool { return r.Mode != "reverse" && !r.Userspace() }) {
+			kinds = append(kinds, "relay")
+		}
+	}
+	if a.warpConfigured() {
+		kinds = append(kinds, "warp")
+	}
+	return kinds
 }
 
 // manageFirewall answers one ManageFirewall with one CommandResult (agent.proto "FIREWALL MANAGEMENT").
@@ -46,6 +70,7 @@ func (a *Agent) firewallAction(r *pb.ManageFirewall) *pb.CommandResult {
 		return &pb.CommandResult{Error: "bad_params", Detail: err.Error()}
 	}
 	req.Web80 = a.web80()
+	req.Forward = a.forwardedTraffic()
 	ctx, cancel := context.WithTimeout(context.Background(), firewallTimeout)
 	defer cancel()
 	switch r.Action {
@@ -142,6 +167,7 @@ func firewallPlanParams(p hostctl.FirewallPlan) map[string]string {
 		"tcp":       strings.Join(p.TCP, ","),
 		"udp":       strings.Join(p.UDP, ","),
 		"web80":     boolParam(p.Web80),
+		"forward":   strings.Join(p.Forward, ","),
 		"foreign":   strings.Join(p.Foreign, ","),
 		"conflicts": strings.Join(p.Conflicts, ","),
 	}

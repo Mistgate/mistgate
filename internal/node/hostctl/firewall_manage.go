@@ -53,6 +53,10 @@ type FirewallRequest struct {
 	Web80      bool
 	Exceptions []FirewallException
 	Rollback   time.Duration
+	// Forward names the traffic this node forwards for others ("awg", "relay", "warp"). A closed UFW drops forwarded packets
+	// (DEFAULT_FORWARD_POLICY=DROP), so a non-empty list makes the enable add the narrow Mistgate-only FORWARD exceptions of
+	// the doctor fix allow_forwarding (ApplyForwardExceptions); an empty one changes nothing there.
+	Forward []string
 }
 
 // FirewallState is what <state>/firewall.json keeps between agent restarts.
@@ -62,8 +66,11 @@ type FirewallState struct {
 	PrevPolicy  string              `json:"prev_policy"` // allow | deny | reject: DEFAULT_INPUT_POLICY before
 	Exceptions  []FirewallException `json:"exceptions,omitempty"`
 	KeepTCP     []uint16            `json:"keep_tcp,omitempty"`
-	ArmedUntil  int64               `json:"armed_until,omitempty"` // unix; the rollback runs then unless confirmed
-	RolledBack  int64               `json:"rolled_back,omitempty"` // unix of the last rollback the timer ran
+	// ForwardOwned: the enable switched the FORWARD exceptions on (they were not before), so turning management off or a
+	// rollback takes them away again. Exceptions the owner approved by the doctor fix are never touched.
+	ForwardOwned bool  `json:"forward_owned,omitempty"`
+	ArmedUntil   int64 `json:"armed_until,omitempty"` // unix; the rollback runs then unless confirmed
+	RolledBack   int64 `json:"rolled_back,omitempty"` // unix of the last rollback the timer ran
 }
 
 // FirewallPlan is what the plan and the enable report back (CommandResult params).
@@ -77,6 +84,7 @@ type FirewallPlan struct {
 	UDP        []string
 	Web80      bool
 	Exceptions []FirewallException
+	Forward    []string // the forwarded traffic of this node (FirewallRequest.Forward): Mistgate adds narrow FORWARD exceptions for it
 	Foreign    []string // the owner's own rules ("deny 8443/udp"), left as they are
 	Conflicts  []string // the ones among them that deny a port we keep open
 	ArmedUntil int64
