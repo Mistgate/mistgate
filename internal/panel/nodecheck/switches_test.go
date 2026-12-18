@@ -849,3 +849,155 @@ func TestSwitchedOffSourceTakesItsWordOnTheAddressWithIt(t *testing.T) {
 		t.Errorf("back on, the stored word is shown again: %+v", r.Reputation)
 	}
 }
+
+// pauseFamily puts every source of a stored family on a pause until the given time, as a run that was limited by all would.
+func (e *regionEnv) pauseFamily(id string, fam int64, until time.Time) {
+	e.t.Helper()
+	r := e.row(id, fam)
+	rec := decodeRecord(&r)
+	rec.Pause = map[string]int64{}
+	for _, in := range nodecheck.Sources() {
+		rec.Pause[in.ID] = until.Unix()
+	}
+	b, _ := json.Marshal(rec)
+	r.ResultJSON = string(b)
+	if err := e.st.PutNodeCheck(e.ctx, r); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// A family with nothing to ask is passed over and the other one goes on; the node is put off until the family can be asked again: not
+// to the next slot if its pause is still on then, and not for longer than that.
+func TestFamilyWithNothingToAskIsPassedOverAndComesBackAfterItsPause(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.advance(24*time.Hour + time.Minute)
+	// the pause is still on when the next slot comes, so that to wait for the slot alone would be too short
+	now := e.clock()
+	pausedUntil := now.Add(time.Unix(slotStart("nod_1", now)+dayInSeconds, 0).Sub(now) + 3*time.Hour)
+	e.pauseFamily("nod_1", 4, pausedUntil)
+	v4 := e.row("nod_1", 4)
+	before := len(e.link.asked())
+
+	e.svc.tick(e.ctx) // the day's run: IPv4 is paused, IPv6 is not
+	e.svc.Wait()
+	cmds := e.link.asked()[before:]
+	if len(cmds) != 1 || cmds[0].Family != 6 || len(cmds[0].Sources) == 0 {
+		t.Fatalf("commands = %+v: IPv4 has nothing to ask, IPv6 must still be asked", cmds)
+	}
+	if r := e.row("nod_1", 6); r.AtUnix != e.clock().Unix() {
+		t.Errorf("IPv6 was not stored: %+v", r)
+	}
+	if r := e.row("nod_1", 4); r.ResultJSON != v4.ResultJSON || r.AtUnix != v4.AtUnix {
+		t.Errorf("IPv4 was passed over and its row changed: %+v", r)
+	}
+
+	// put off to the later of the next slot and the end of the pause, and then run
+	now = e.clock()
+	want := max(time.Unix(slotStart("nod_1", now)+dayInSeconds, 0).Sub(now), pausedUntil.Sub(now)+time.Second)
+	e.advance(want - time.Minute)
+	e.svc.tick(e.ctx)
+	e.svc.Wait()
+	if n := len(e.link.asked()) - before; n != 1 {
+		t.Errorf("%d commands a minute before the pause is over and the slot is here", n)
+	}
+	e.advance(2 * time.Minute)
+	e.svc.tick(e.ctx)
+	e.svc.Wait()
+	var sawV4 bool
+	for _, c := range e.link.asked()[before+1:] {
+		sawV4 = sawV4 || c.Family == 4 && len(c.Sources) > 0
+	}
+	if !sawV4 {
+		t.Errorf("IPv4 was not asked after its pause: %+v", e.link.asked()[before:])
+	}
+}
+
+// openMismatch is a node declared DE that the sources put in NL (seven online answers and the panel's own DB-IP, against Cloudflare
+// and the AS table for DE) for two runs: the alert is open.
+func openMismatch(t *testing.T) *regionEnv {
+	t.Helper()
+	e := newRegionEnv(t)
+	e.setCountry("nod_1", "DE")
+	e.asnCountry = "DE"
+	for _, id := range []string{"ipinfo", "ipwho_is", "country_is", "geojs", "ipquery"} {
+		e.over[id] = answer{Reason: "ok", Country: "NL"}
+	}
+	for _, id := range []string{"cloudflare", "ipapi_co", "ip_api"} {
+		e.over[id] = answer{Reason: "ok", Country: "DE"}
+	}
+	for i := 0; i < 2; i++ {
+		e.runBoth("nod_1", "schedule")
+		e.advance(time.Hour)
+	}
+	if c := conds(e)["ip_country_mismatch|nod_1|v4"]; c == nil || c["seen"] != "NL" {
+		t.Fatalf("setup: the alert is %v", conds(e))
+	}
+	return e
+}
+
+// A tie among the votes that are left closes nothing: only no votes, or votes for the declared country, do.
+func TestSwitchesThatLeaveATieKeepTheMismatchAlert(t *testing.T) {
+	e := openMismatch(t)
+	e.switchTo(kindIPRegion, "ipinfo", false)
+	e.switchTo(kindIPRegion, "ipwho_is", false) // NL: three online and DB-IP, DE: three online and the AS table: a tie
+	if g := e.get("nod_1").Results[0].GeoDb; g.Consensus != "" {
+		t.Fatalf("setup: no tie, the consensus is %q (%+v)", g.Consensus, g.Dissent)
+	}
+	if conds(e)["ip_country_mismatch|nod_1|v4"] == nil {
+		t.Errorf("a tie closed the alert: %v", conds(e))
+	}
+	if g := e.get("nod_1").Results[0].GeoDb; !g.AlertOpen {
+		t.Errorf("a tie closed the alert in the owner's view: %+v", g)
+	}
+	// one more off and DE wins: closed
+	e.switchTo(kindIPRegion, "country_is", false)
+	if conds(e)["ip_country_mismatch|nod_1|v4"] != nil {
+		t.Errorf("the votes that are left say DE and the alert is still open: %v", conds(e))
+	}
+}
+
+// Only a source that votes for the country counts: switching off a service of the "services" group, or a flag, does not close the
+// alert that waits for two good runs after the declared country was put right.
+func TestSwitchingOffAServiceDoesNotSkipTheHysteresis(t *testing.T) {
+	e := openMismatch(t)
+	e.setCountry("nod_1", "NL") // the declared country was put right: the alert closes after two good runs
+	if conds(e)["ip_country_mismatch|nod_1|v4"] == nil {
+		t.Fatalf("setup: the alert closed at once: %v", conds(e))
+	}
+	for _, id := range []string{"google", "bing", "netflix"} {
+		e.switchTo(kindIPRegion, id, false)
+	}
+	if conds(e)["ip_country_mismatch|nod_1|v4"] == nil {
+		t.Errorf("switching off a service closed the alert before its two good runs")
+	}
+	if g := e.get("nod_1").Results[0].GeoDb; !g.AlertOpen {
+		t.Errorf("the owner's view: %+v", g)
+	}
+	// a source that votes does count: the votes left name NL, the declared country
+	e.switchTo(kindIPRegion, "ipapi_co", false)
+	if conds(e)["ip_country_mismatch|nod_1|v4"] != nil {
+		t.Errorf("a vote was switched off and the alert, which the votes that are left no longer support, stays")
+	}
+}
+
+// The owner's view and the alert say the same: whatever Conditions opens, alert_open is true for, and the other way round.
+func TestAlertOpenInTheViewIsTheAlertItself(t *testing.T) {
+	e := openMismatch(t)
+	agree := func(when string) {
+		t.Helper()
+		open := conds(e)["ip_country_mismatch|nod_1|v4"] != nil
+		if g := e.get("nod_1").Results[0].GeoDb; g.AlertOpen != open {
+			t.Errorf("%s: the alert is %v and the view says alert_open=%v (%+v)", when, open, g.AlertOpen, g)
+		}
+	}
+	agree("open")
+	e.setCountry("nod_1", "NL")
+	agree("declared put right")
+	for _, id := range []string{"ipinfo", "ipwho_is", "country_is", "geojs", "ipquery"} {
+		e.switchTo(kindIPRegion, id, false)
+		agree("off " + id)
+	}
+	e.switchTo(kindIPRegion, "ipinfo", true)
+	agree("one back on")
+}

@@ -68,14 +68,20 @@ func (s *Service) pageReachNode(ctx context.Context, id string, now time.Time) (
 
 	// The owner's switches as they are now: a check that is off says nothing (its old rows are not told), and a source or site that is off is
 	// not counted, as in the admin's view.
+	// A read that fails does not drop the node from the page: what the switches decide (the country, the services) says nothing then,
+	// as what is not known to be on is not told; the speed and "from Russia" do not depend on them.
 	kv, err := s.switchValues(ctx)
+	switchesKnown := err == nil
 	if err != nil {
-		return n, err
+		if ctx.Err() != nil {
+			return n, ctx.Err()
+		}
+		s.log.Warn("nodecheck: read the switches for the user page", "code", "nodecheck_page_switches_failed", "err", err)
 	}
 	ipOff, siteOff := offSet(kindIPRegion, kv), offSet(kindSiteReach, kv)
 
 	var flags map[string]string
-	if row := fresh(kindIPRegion); row != nil && !checkOff(kindIPRegion, ipOff) {
+	if row := fresh(kindIPRegion); row != nil && switchesKnown && !checkOff(kindIPRegion, ipOff) {
 		rec := decodeRecord(row).overlay(ipOff)
 		n.SeenCountry = tally(rec.Sources, nodecheck.GeoDB).consensus
 		flags = make(map[string]string, len(rec.Flags))
@@ -86,7 +92,7 @@ func (s *Service) pageReachNode(ctx context.Context, id string, now time.Time) (
 		}
 	}
 	verdicts := map[string]string{}
-	if row := fresh(kindSiteReach); row != nil && !checkOff(kindSiteReach, siteOff) {
+	if row := fresh(kindSiteReach); row != nil && switchesKnown && !checkOff(kindSiteReach, siteOff) {
 		if rec := decodeSiteRecord(row).overlay(siteOff); rec.ControlOK { // a run whose control sites failed says nothing of the others
 			for _, site := range rec.Sites {
 				verdicts[site.ID] = site.Verdict

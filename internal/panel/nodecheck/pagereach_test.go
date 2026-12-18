@@ -224,3 +224,34 @@ func TestPageReachFollowsTheSwitches(t *testing.T) {
 		t.Errorf("the site check is off and the page tells youtube %q", state(pagereach.YouTube))
 	}
 }
+
+// A settings read that fails does not drop the node from the page: the checks the switches decide say nothing (what is not known to
+// be on is not told), and the speed, which they do not touch, is still there.
+func TestPageReachKeepsTheNodeWhenTheSwitchesCannotBeRead(t *testing.T) {
+	e := newEnv(t)
+	de := e.node("de1", "DE", true)
+	fresh := e.now.Add(-time.Hour)
+	e.putSites(de, fresh, "done", true, map[string]string{"spotify": verdictGeoBlocked, "youtube": verdictAvailable})
+	e.putRegion(de, fresh, "NL", map[string]string{"chatgpt": "no"})
+	e.putSpeed(de, fresh, "done", 412_300)
+	if n := e.reach(de)[de]; n.Services[pagereach.YouTube].State != pagereach.Open || n.SeenCountry != "NL" {
+		t.Fatalf("setup: %+v", n)
+	}
+	if _, err := e.st.W.ExecContext(context.Background(), `ALTER TABLE setting RENAME TO setting_hidden`); err != nil {
+		t.Fatal(err)
+	}
+	out, err := e.svc.PageReach(context.Background(), []string{de})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, ok := out[de]
+	if !ok {
+		t.Fatal("the node is gone from the page because the switches could not be read")
+	}
+	if n.SeenCountry != "" || n.Services[pagereach.YouTube].State != pagereach.Unknown || n.Services[pagereach.ChatGPT].State != pagereach.Unknown || n.Services[pagereach.Spotify].State != pagereach.Unknown {
+		t.Errorf("what the switches decide is told with the switches unknown: %+v", n)
+	}
+	if n.SpeedMbit == 0 {
+		t.Errorf("the speed does not depend on the switches and is gone: %+v", n)
+	}
+}

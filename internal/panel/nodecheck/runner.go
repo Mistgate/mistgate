@@ -283,23 +283,33 @@ func (s *Service) launch(n store.NodeRow, kind, trigger string) {
 }
 
 // runNode runs the families of a node one after the other. A run that is not answered ends it: the other family would not be either.
+// A family with nothing to ask is passed over and the other one goes on; the node is put off afterwards until the family has
+// something to ask again.
 func (s *Service) runNode(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, trigger string) {
+	defer s.notReached(n.ID, kind) // a no-op once a command went to the node
+	var idle time.Duration
 	for _, family := range []int{4, 6} {
 		if ctx.Err() != nil {
 			return
 		}
-		if !s.runFamily(ctx, spec, kind, n, family, trigger) {
+		ok, wait := s.runFamily(ctx, spec, kind, n, family, trigger)
+		if !ok {
 			return
 		}
+		idle = max(idle, wait)
+	}
+	if idle > 0 {
+		s.later(n.ID, kind, idle)
 	}
 }
 
-// runFamily is one command and what comes of it; it says whether the node answered at all.
-func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, family int, trigger string) bool {
+// runFamily is one command and what comes of it; it says whether the node answered at all. A family with nothing to ask is not a
+// failure: it answers true with how long it is to be left alone.
+func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, family int, trigger string) (bool, time.Duration) {
 	rows, err := s.st.NodeChecks(ctx, n.ID)
 	if err != nil {
 		s.warn(ctx, "read node checks", "node_check_read_failed", err)
-		return false
+		return false, 0
 	}
 	var prev *store.NodeCheckRow
 	for i := range rows {
@@ -312,10 +322,9 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 	if req == nil {
 		if ctx.Err() == nil {
 			s.log.Debug("node check not run: its sources are switched off or could not be read", "check", kind, "node", n.ID, "family", family)
-			s.notReached(n.ID, kind)
 			s.later(n.ID, kind, noAnswerRetry)
 		}
-		return false
+		return false, 0
 	}
 	j.req = req
 	asking := len(req.Sources)+len(req.Sites) > 0
@@ -328,17 +337,12 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 	if !asking {
 		// The family has nothing to ask (what is left is on a pause, or has no IPv6) and the check is on. An empty list is never sent
 		// (an old agent would take it for "everything"), and nothing is stored: the row of the last run keeps its ASN, reputation and
-		// addresses. The run is put off to the node's next daily slot (the cadence of a check that has its row): put off by an hour only,
-		// the family with no fresh row would be due again each hour, and the other family would be asked each hour with it.
-		s.log.Debug("node check not run: nothing to ask", "check", kind, "node", n.ID, "family", family)
-		s.notReached(n.ID, kind)
-		wait := noAnswerRetry
-		if spec.every == 24*time.Hour {
-			now := s.now()
-			wait = time.Unix(slotStart(n.ID, now)+dayInSeconds, 0).Sub(now)
-		}
-		s.later(n.ID, kind, max(wait, noAnswerRetry))
-		return false
+		// addresses. The family is passed over (the other one goes on) and the node is put off by the caller until the next daily slot
+		// (the cadence of a check that has its row) or the end of the shortest pause, whichever is later: with the hour only, the family
+		// with no fresh row would be due again each hour and the other family would be asked each hour with it, and a pause, which is
+		// counted from the day's run, would still stand at the next slot and cost the family a whole day.
+		s.log.Debug("node check family passed over: nothing to ask", "check", kind, "node", n.ID, "family", family)
+		return true, s.idleFor(spec, n.ID, j.prev)
 	}
 
 	res, err := s.link.NodeCheck(ctx, n.ID, req, spec.wait)
@@ -347,7 +351,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 			s.log.Info("node check got no answer", "check", kind, "node", n.ID, "family", family)
 			s.later(n.ID, kind, noAnswerRetry)
 		}
-		return false
+		return false, 0
 	}
 	code := strings.TrimSpace(strings.SplitN(res.Error, ":", 2)[0])
 	var row store.NodeCheckRow
@@ -367,24 +371,24 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		row, err = spec.failed(s, j, code)
 	case code == "busy":
 		s.later(n.ID, kind, busyRetry)
-		return false
+		return false, 0
 	default: // bad_params, failed, a word this panel does not know
 		row, err = spec.failed(s, j, "failed")
 	}
 	if err != nil {
 		s.warn(ctx, "build node check row", "node_check_row_failed", err)
-		return false
+		return false, 0
 	}
 	if err := s.st.PutNodeCheck(ctx, row); err != nil {
 		s.warn(ctx, "store node check", "node_check_store_failed", err)
-		return false
+		return false, 0
 	}
 	for _, c := range changes {
 		if err := s.st.AddNodeCheckChange(ctx, c); err != nil {
 			s.warn(ctx, "store node check change", "node_check_store_failed", err)
 		}
 	}
-	return true
+	return true, 0
 }
 
 // later puts the node's next run of a check off.
@@ -446,3 +450,23 @@ func (s *Service) pause(spec *kindSpec, nodeID, kind string, rows []store.NodeCh
 
 // Wait returns when the runs in flight have ended (for tests).
 func (s *Service) Wait() { s.wg.Wait() }
+
+// idleFor is how long a family with nothing to ask is left alone: to the node's next daily slot for a daily check, and not before
+// the earliest pause of a source ends (a second more, as a pause that is over is "not after now").
+func (s *Service) idleFor(spec *kindSpec, nodeID string, prev *store.NodeCheckRow) time.Duration {
+	now := s.now()
+	wait := noAnswerRetry
+	if spec.every == 24*time.Hour {
+		wait = time.Unix(slotStart(nodeID, now)+dayInSeconds, 0).Sub(now)
+	}
+	var first int64
+	for _, until := range decodeRecord(prev).Pause {
+		if until > now.Unix() && (first == 0 || until < first) {
+			first = until
+		}
+	}
+	if first != 0 {
+		wait = max(wait, time.Unix(first, 0).Sub(now)+time.Second)
+	}
+	return wait
+}
