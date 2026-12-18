@@ -1,6 +1,6 @@
 ---
 title: Relays through an entry node
-description: When a relay helps people whose network blocks a node abroad, what it does not solve, what the entry node can see, how to add and check one, the second server it adds to subscriptions, and its limits.
+description: When a relay helps people whose network blocks a node abroad, what it does not solve, what the entry node can see, how to add and check one, one entry carrying several exits, the second server it adds to subscriptions, and its limits.
 meta:
   Against: "a block by address or by network"
   Decrypted at the entry: "no"
@@ -71,6 +71,51 @@ A server the panel has no way to prove is its own is checked as far as it can be
 You can start from the entry as well: the entry node → **Ways in** → **Whom it carries** → **Carry more nodes…** opens the **Paths** view of **Nodes**, and the buttons there start the same window.
 
 On the exit node, each relay is a lane **Through msk1** on the **Ways in** tab; on the entry node it is a row for the exit in **Whom it carries**. Removing a profile from a node, or retiring a node, also removes the relays that depend on it; the dialog says how many.
+
+*Several exits*
+
+## One entry, several exits
+
+One entry can carry the servers of several exits at once. There is nothing extra to switch on: a relay is one port of the entry for one server of one exit, so an entry with servers of three exits simply has several relays. Make them one exit at a time, always with the same entry. A server goes through a given entry once; to give it a second way, use a second entry.
+
+### How to set it up
+
+- **From the exit.** **Nodes** → the exit node → **Ways in** → **Make reachable from Russia…** (or **Add a way in…**), then the steps of [Add a relay](#add-a-relay). On **Entry** pick the entry you already use for the other exits: its line shows the load and "already carries 2 nodes", and it stays on offer. Then repeat for the next exit. Only an entry that already passes servers of *this* exit is not offered again: use **Route more servers…** in its lane.
+- **From the Paths view.** **Nodes** → **Paths** shows a row per exit and a column per entry; the header of an entry says how many nodes it is the entry for. The button in the cell of an exit and an entry (**＋ Route through fi1…**, or **Bypass through fi1…** when the exit has no way from the country) opens the same window for that pair.
+
+### What people get
+
+Each server of each exit has its own path through the entry, with the entry's address and the relay's own port. It is a [twin](#the-second-server-in-subscriptions) of that exit's server, with the keys and the certificate pin of that exit. It appears after that server, and a person gets it when they may use both the exit's server and the entry node. A person with only de1's servers gets only de1's twins through the entry. Where two exits are in the same country and have a profile of the same name, the names get a number: `🇩🇪 DE · Hysteria2 · via FI` and `🇩🇪 DE · Hysteria2 · via FI 2`.
+
+| App or format | What it does with the paths |
+|:--|:--|
+| Mihomo and Clash apps (kl!ck, Clash Verge Rev, FlClash) | Every twin is one more entry of the selector and of **Auto**, a `url-test` group. |
+| sing-box apps | Every twin is one more outbound of the selector and of **Auto**, a `urltest` group. |
+| Xray JSON apps | The **Auto** config holds an outbound for every server, twins included, and a `leastPing` balancer sends each new connection to the fastest. |
+| Mistgate app | Gets the direct path and the path through each entry for every server of every exit, and chooses among them itself. |
+| Link list (Happ, v2rayNG) | One link per twin, after its exit's server. There is no Auto: the person picks by hand. |
+| AmneziaVPN keys | No subscription: each exit's server through the entry is a config of its own, which the person imports by hand. |
+
+**Auto** is on by default and the owner can switch it off ([Automatic server choice](subscriptions/link.md#automatic-server-choice)). It takes the fastest of the whole list, direct servers and twins of all exits together, and it does not know which servers lead to the same exit. So a person on Auto may come out of de1 at one moment and of nl1 at another. To keep people on one exit, limit their nodes.
+
+### Ports on the entry
+
+- **Each server has its own port.** The panel chooses a free one. For AmneziaWG it first tries the port that suits the profile's look. Otherwise it takes the exit's own port when it is free on the entry, else any free port. You can name a port yourself: 443 or 1024-65535.
+- **TCP and UDP are separate.** The same number on the two does not clash: a VLESS server (TCP) and a Hysteria2 server (UDP) of two exits can both be on 443 of the entry. A second TCP server, or a second UDP one, takes another port. A port held by a server of the entry itself is never given to a relay.
+- **At most 64 forwards on one node.** The agent of the entry refuses the rest: the panel does not count them beforehand, so the extra relays turn up as failed, and the row carries the agent's error `a node takes at most 64 forwards`.
+
+### AmneziaWG
+
+The key of a path through an entry belongs to the person's device, the AmneziaWG profile and the entry. If several exits carry the same profile, the paths through one entry share one key and one tunnel address, and each exit's server is on its own entry port. A person on the subscription link gets this key by itself. In AmneziaVPN there is one config per exit's server, each with its own port and file name and all with the same key: import each one. The direct key stays as it was, and a key through an entry takes no place in the device limit. The keys of the path go away when the last relay of the profile through that entry is removed. Details are in [AmneziaWG through a relay](#amneziawg-through-a-relay).
+
+### The bridge
+
+The bridge works for a pair of an entry and one exit. The entry has one bridge site that all its exits call, and each exit dials it for its own relays. Two exits on one entry are two pairs: the method, the switches between forwarding and the bridge, and the load line of one do not touch the other, so one exit can be on the bridge while the other is forwarded. The relays of one pair share one address family of the leg; the relays of another pair may have the other. An entry serves up to 64 exits on the bridge, and an exit dials up to 64 entries. Everything else is in [Bridge](#bridge-when-the-entry-cannot-reach-the-exit).
+
+### What there is not
+
+- **No chains.** A relay has one hop: the person, the entry, the exit. The target of a relay is always a server of the exit itself, never the port of another relay, so there is no way to chain three or more nodes.
+- **No switching of the exit by the panel.** A path belongs to its exit: its twin carries that exit's keys and leads nowhere else. When a relay stops working, its twin leaves the subscriptions at the next refresh, and the panel gives the person no other exit in its place. Moving to another server is done by the app (Auto) or by the person.
 
 *Once it is on*
 
