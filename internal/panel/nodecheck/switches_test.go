@@ -4,6 +4,7 @@ package nodecheck
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -1139,5 +1140,50 @@ func TestSourceLetGoInTheNextSecondIsWaitedFor(t *testing.T) {
 	j := &job{node: n, family: 4, prev: &r, off: map[string]bool{}, at: at.Unix()}
 	if got := e.svc.idleFor(kinds[kindIPRegion], kindIPRegion, j); got != time.Minute {
 		t.Errorf("idleFor = %v, want a minute: the source is let go a second after the one it was left out in", got)
+	}
+}
+
+// A run that ended in an error is asked again when the node comes back in the same slot, as the family that was not answered at all:
+// only an answer is the day's row.
+func TestErrorRowOfTheSlotIsAskedAgainWithTheFamilyThatGotNoAnswer(t *testing.T) {
+	e := newRegionEnv(t)
+	e.link.handler = func(id string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		if req.Family == 4 {
+			return &agentv1.CommandResult{Error: "control_failed"}, nil
+		}
+		return nil, errors.New("timeout")
+	}
+	cmds := e.ticksTo(time.Minute)
+	if askedFamily(cmds, 4) != 1 || askedFamily(cmds, 6) != 1 {
+		t.Fatalf("commands = %+v: both families are asked in the first run", cmds)
+	}
+	if r := e.row("nod_1", 4); r.State != "error" {
+		t.Fatalf("setup: IPv4 = %+v", r)
+	}
+	cmds = e.ticksTo(time.Hour)
+	if askedFamily(cmds, 4) != 1 || askedFamily(cmds, 6) != 1 {
+		t.Errorf("commands = %+v: the retry must ask both families, the error of IPv4 is no answer for the day", cmds)
+	}
+}
+
+// A new address of the node ends the wait of a family that had nothing to ask: it is checked at once, not at the end of a pause that
+// was counted for the old one.
+func TestNewAddressEndsTheWaitOfAFamilyWithNothingToAsk(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.atNextSlot("nod_1")
+	e.pauseFamily("nod_1", 6, e.clock().Add(20*time.Hour))
+	if n := askedFamily(e.ticksTo(time.Minute), 4); n != 1 {
+		t.Fatalf("setup: IPv4 was asked %d times", n)
+	}
+	if !e.svc.heldOrWaiting("nod_1", kindIPRegion, e.clock().Add(time.Hour)) {
+		t.Fatal("setup: the node is not waiting for the pause of IPv6")
+	}
+	if cmds := e.ticksTo(3 * time.Minute); len(cmds) != 0 {
+		t.Fatalf("%d commands while the node waits", len(cmds))
+	}
+	e.setAddress("nod_1", "203.0.113.99")
+	if cmds := e.ticksTo(10 * time.Minute); len(cmds) == 0 {
+		t.Error("no command in ten minutes after the address changed: the node still waits for the pause")
 	}
 }

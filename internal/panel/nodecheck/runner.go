@@ -143,10 +143,10 @@ func (s *Service) tick(ctx context.Context) {
 			byNode[r.NodeID] = append(byNode[r.NodeID], r)
 		}
 		for _, n := range nodes {
-			if n.State != "active" || !capable(liveBy[n.ID], spec) || s.heldOrWaiting(n.ID, kind, now) {
+			if n.State != "active" || !capable(liveBy[n.ID], spec) {
 				continue
 			}
-			if trigger, due := dueFor(n, byNode[n.ID], now, spec.every); due {
+			if trigger, due := dueFor(n, byNode[n.ID], now, spec.every); due && !s.blocked(n.ID, kind, now, trigger == "ip_changed") {
 				s.start(n, kind, trigger, now)
 			}
 		}
@@ -210,10 +210,20 @@ func key(nodeID, kind string) string { return nodeID + "|" + kind }
 
 // heldOrWaiting is true while the node is in a run or has a retry time ahead.
 func (s *Service) heldOrWaiting(nodeID, kind string, now time.Time) bool {
+	return s.blocked(nodeID, kind, now, false)
+}
+
+// blocked is heldOrWaiting for a node whose check is due. A new address ends the wait of a family that had nothing to ask (the
+// pauses it waited for were of the old address, and a change of address is checked at once); the wait of a run that got no answer
+// stays: that node is not there to ask.
+func (s *Service) blocked(nodeID, kind string, now time.Time, ipChanged bool) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, held := s.active[nodeID]; held {
 		return true
+	}
+	if ipChanged && s.idling[key(nodeID, kind)] {
+		return false
 	}
 	return now.Before(s.retryAt[key(nodeID, kind)])
 }
@@ -307,6 +317,14 @@ func (s *Service) runNode(ctx context.Context, spec *kindSpec, kind string, n st
 	if idle > 0 {
 		s.later(n.ID, kind, idle)
 	}
+	s.mu.Lock()
+	if idle > 0 {
+		s.idling[key(n.ID, kind)] = true
+	} else if s.idling[key(n.ID, kind)] { // every family was asked: what an earlier run waited for is over
+		delete(s.retryAt, key(n.ID, kind))
+		delete(s.idling, key(n.ID, kind))
+	}
+	s.mu.Unlock()
 }
 
 // runFamily is one command and what comes of it; it says whether the node answered at all. A family with nothing to ask is not a
@@ -333,8 +351,8 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		return false, 0
 	}
 	// A scheduled run that comes back for the family that was passed over does not ask the one that was answered today again: its row
-	// is of this day's slot (and of this address), and a check that has its row is asked once a day.
-	if trigger == "schedule" && spec.every == 24*time.Hour && prev != nil && prev.AddrTag == addrTag(n.Address) && prev.AtUnix >= slotStart(n.ID, s.now()) {
+	// is of this day's slot (and of this address, and not an error: that is asked again), and a check that has its row is asked once a day.
+	if trigger == "schedule" && spec.every == 24*time.Hour && prev != nil && prev.State != "error" && prev.AddrTag == addrTag(n.Address) && prev.AtUnix >= slotStart(n.ID, s.now()) {
 		return true, 0
 	}
 	j.req = req
@@ -406,6 +424,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 func (s *Service) later(nodeID, kind string, d time.Duration) {
 	s.mu.Lock()
 	s.retryAt[key(nodeID, kind)] = s.now().Add(d)
+	delete(s.idling, key(nodeID, kind))
 	s.mu.Unlock()
 }
 

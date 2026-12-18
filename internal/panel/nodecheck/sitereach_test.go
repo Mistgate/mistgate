@@ -54,7 +54,7 @@ func (e *siteEnv) siteAgent(_ string, req *agentv1.NodeCheck) (*agentv1.CommandR
 
 func (e *siteEnv) runSites(id, trigger string) {
 	e.t.Helper()
-	e.svc.runNode(e.ctx, kinds[kindSiteReach], kindSiteReach, e.node(id), trigger)
+	e.svc.runNode(e.ctx, kinds[kindSiteReach], kindSiteReach, e.node(id), e.asRun(id, kindSiteReach, trigger))
 }
 
 func (e *siteEnv) siteRow(id string, family int64) store.NodeCheckRow {
@@ -356,10 +356,15 @@ func TestControlFailedIsAnErrorAndKeepsThePastResult(t *testing.T) {
 	e.over["netflix"] = map[string]any{"layer": "body_marker", "marker": 0}
 	e.runSites("nod_1", "schedule")
 	e.advance(25 * time.Hour)
+	refusals := 0
 	e.link.handler = func(string, *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		refusals++
 		return &agentv1.CommandResult{Error: "control_failed"}, nil
 	}
 	e.runSites("nod_1", "schedule")
+	if refusals != 2 {
+		t.Fatalf("the agent was asked %d times, want 2 (one per family): the run did not reach the judge", refusals)
+	}
 	for _, fam := range []int64{4, 6} {
 		if r := e.siteRow("nod_1", fam); r.State != "error" {
 			t.Errorf("family %d = %+v", fam, r)
@@ -378,16 +383,21 @@ func TestControlFailedIsAnErrorAndKeepsThePastResult(t *testing.T) {
 	}
 
 	// an answer in which no control opened is the same refusal, whatever the sites say
+	closed := 0
 	e.link.handler = func(id string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
 		for _, s := range req.Sites {
 			if s.Control {
 				e.over[s.Id] = map[string]any{"layer": "dns_fail", "http": 0}
 			}
 		}
+		closed++
 		return e.siteAgent(id, req)
 	}
 	e.advance(time.Hour)
 	e.runSites("nod_1", "schedule")
+	if closed != 2 {
+		t.Fatalf("the agent was asked %d times, want 2: the run did not reach the judge", closed)
+	}
 	if r := e.siteRow("nod_1", 4); r.State != "error" || e.rowRec("nod_1", 4).Error != "control_failed" {
 		t.Errorf("no open control: %+v", r)
 	}
@@ -652,13 +662,21 @@ func TestSiteNoAddressInAnyAnswerLogOrRecord(t *testing.T) {
 	e.advance(time.Hour)
 	run(e.regionEnv, "nod_1", "site_reach")
 	e.svc.Wait()
+	refused, lost := 0, 0
 	e.link.handler = func(string, *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		refused++
 		return &agentv1.CommandResult{Error: "control_failed"}, nil
 	}
 	e.advance(time.Hour)
 	e.runSites("nod_1", "schedule")
-	e.link.handler = func(string, *agentv1.NodeCheck) (*agentv1.CommandResult, error) { return nil, errors.New("link lost") }
+	e.link.handler = func(string, *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		lost++
+		return nil, errors.New("link lost")
+	}
 	e.runSites("nod_1", "schedule")
+	if refused == 0 || lost == 0 {
+		t.Fatalf("the control_failed answer was given %d times and the lost link %d: a path of the test did not run", refused, lost)
+	}
 	run(e.regionEnv, "nod_1", "site_reach")
 	e.svc.Wait()
 

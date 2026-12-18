@@ -303,15 +303,26 @@ func (e *regionEnv) agent(_ string, req *agentv1.NodeCheck) (*agentv1.CommandRes
 }
 
 // runBoth runs the check on a node as the scheduler does, in this goroutine.
-// A direct run stands for "a run happens now": a scheduled run leaves a family that has its row of the slot alone (the scheduler never
-// asks for one twice in a slot), so a repeated one is made as the button, which asks everything. The scheduler's own rules are tested
-// through e.svc.tick.
 func (e *regionEnv) runBoth(id, trigger string) {
 	e.t.Helper()
-	if rows, _ := e.st.NodeChecks(e.ctx, id); trigger == "schedule" && len(rows) > 0 {
-		trigger = "button"
+	e.svc.runNode(e.ctx, kinds[kindIPRegion], kindIPRegion, e.node(id), e.asRun(id, kindIPRegion, trigger))
+}
+
+// asRun is the trigger a direct run is made with. A direct run stands for "a run happens now": a scheduled run leaves a family that
+// has its row of this slot alone (the scheduler never asks for one twice in a slot), so a run in a slot that has a row is made as the
+// button, which asks everything. A row of an earlier slot leaves the trigger as it is. The scheduler's own rules are tested through
+// e.svc.tick.
+func (e *regionEnv) asRun(id, kind, trigger string) string {
+	if trigger != "schedule" {
+		return trigger
 	}
-	e.svc.runNode(e.ctx, kinds[kindIPRegion], kindIPRegion, e.node(id), trigger)
+	rows, _ := e.st.NodeChecks(e.ctx, id)
+	for _, r := range rows {
+		if r.Kind == kind && r.AtUnix >= slotStart(id, e.clock()) {
+			return "button"
+		}
+	}
+	return trigger
 }
 
 func (e *regionEnv) row(id string, family int64) store.NodeCheckRow {
