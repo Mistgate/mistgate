@@ -168,7 +168,7 @@ func parseIPQuery(r Response) (Reading, error) {
 	return rd, nil
 }
 
-// parseIP2LocationIO reads api.ip2location.io without a key: the country, and its proxy flag. The keyless answer is limited to
+// parseIP2LocationIO reads api.ip2location.io without a key: the country only. The keyless answer is limited to
 // 1,000 lookups a day for an address, which is far above what a node check asks; past it the service answers with an error.
 func parseIP2LocationIO(r Response) (Reading, error) {
 	if err := gate(r); err != nil {
@@ -176,7 +176,6 @@ func parseIP2LocationIO(r Response) (Reading, error) {
 	}
 	var m struct {
 		CountryCode string `json:"country_code"`
-		Proxy       *bool  `json:"is_proxy"`
 		Error       *struct {
 			Message string `json:"error_message"`
 		} `json:"error"`
@@ -190,17 +189,7 @@ func parseIP2LocationIO(r Response) (Reading, error) {
 		}
 		return Reading{}, errParser
 	}
-	rd, err := countryOf(m.CountryCode)
-	if err != nil {
-		return rd, err
-	}
-	if m.Proxy != nil {
-		rd.Anon = No
-		if *m.Proxy {
-			rd.Anon = Yes
-		}
-	}
-	return rd, nil
+	return countryOf(m.CountryCode)
 }
 
 // parseIPAPI reads ip-api.com: the country, and what it says of the address (proxy, hosting, mobile).

@@ -69,7 +69,7 @@ func TestParsersReadTheRealAnswers(t *testing.T) {
 		{"ipapi_co", "ipapi_co", Reading{Country: "TR"}},
 		{"ip_api", "ip_api", Reading{Country: "TR", Anon: No}},
 		{"ipquery", "ipquery", Reading{Country: "TR", Anon: No}},
-		{"ip2location_io", "ip2location_io", Reading{Country: "MY", Anon: No}},
+		{"ip2location_io", "ip2location_io", Reading{Country: "MY"}},
 		{"google", "google", Reading{Country: "TR"}},
 		{"youtube", "youtube", Reading{Country: "TR"}},
 		{"apple", "apple", Reading{Country: "TR"}},
@@ -205,11 +205,11 @@ func TestIPQueryReputation(t *testing.T) {
 	}
 }
 
-// IP2Location.io says whether the address is a proxy; an answer without the flag makes no claim.
-func TestIP2LocationIOProxy(t *testing.T) {
+// IP2Location.io is read for the country only: its proxy flag is not used, so an answer never claims anything about it.
+func TestIP2LocationIOCountryOnly(t *testing.T) {
 	for body, want := range map[string]Reading{
-		`{"country_code":"NL","is_proxy":true}`:  {Country: "NL", Anon: Yes},
-		`{"country_code":"NL","is_proxy":false}`: {Country: "NL", Anon: No},
+		`{"country_code":"NL","is_proxy":true}`:  {Country: "NL"},
+		`{"country_code":"NL","is_proxy":false}`: {Country: "NL"},
 		`{"country_code":"NL"}`:                  {Country: "NL"},
 		`{"country_code":"-","is_proxy":false}`:  {},
 	} {
