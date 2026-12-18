@@ -27,37 +27,27 @@ func (f *Fleet) relayForwards(ctx context.Context, n store.NodeRow, caps []strin
 	if err != nil || len(links) == 0 {
 		return nil, err
 	}
-	var live []store.RelayLink
-	var nodeIDs, inboundIDs []string
-	for _, l := range links {
-		if l.Live() {
-			live = append(live, l)
-			nodeIDs, inboundIDs = append(nodeIDs, l.ExitNodeID), append(inboundIDs, l.InboundID)
-		}
-	}
-	if len(live) == 0 {
-		return nil, nil
-	}
-	// The exits and their servers are read once for all the relays (not once per relay).
-	exits, err := f.st.NodesByIDs(ctx, nodeIDs)
+	// The exits and their servers are read once for all the relays (not once per relay); indexes, not maps of the rows, see RelayExitNodes.
+	exits, err := f.st.RelayExitNodes(ctx, n.ID)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := f.st.FleetInboundsByIDs(ctx, inboundIDs)
+	rows, err := f.st.RelayExitInbounds(ctx, n.ID)
 	if err != nil {
 		return nil, err
 	}
 	var out []plugin.RelayForward
 	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
-	for _, l := range live {
-		exit, ok := exits[l.ExitNodeID]
-		if !ok {
+	for _, l := range links {
+		if !l.Live() {
+			continue
+		}
+		xi := slices.IndexFunc(exits, func(x store.NodeRow) bool { return x.ID == l.ExitNodeID })
+		ri := slices.IndexFunc(rows, func(r store.FleetInboundRow) bool { return r.ID == l.InboundID })
+		if xi < 0 || ri < 0 {
 			return nil, store.ErrNotFound
 		}
-		row, ok := rows[l.InboundID]
-		if !ok {
-			return nil, store.ErrNotFound
-		}
+		exit, row := exits[xi], rows[ri]
 		spec, err := f.buildSpec(exit, row)
 		if err != nil {
 			f.log.Warn("relay: the server's spec does not build, the forward is left out", "relay", l.ID, "inbound", l.InboundID, "err", err)

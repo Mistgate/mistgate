@@ -50,22 +50,10 @@ func (s *Store) FleetInbound(ctx context.Context, inboundID string) (FleetInboun
 	return rows[0], nil
 }
 
-// FleetInboundsByIDs reads the inbounds with these ids in one query, by id; an id with no inbound is absent from the result.
-func (s *Store) FleetInboundsByIDs(ctx context.Context, ids []string) (map[string]FleetInboundRow, error) {
-	out := make(map[string]FleetInboundRow, len(ids))
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := s.fleetInbounds(ctx, `i.id IN (SELECT value FROM json_each(?))`, accJSON(ids))
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rows {
-		out[r.ID] = r
-	}
-	return out, nil
+// RelayExitInbounds reads the servers of the switched-on relays of an entry in one query, ordered by id (see RelayExitNodes).
+func (s *Store) RelayExitInbounds(ctx context.Context, viaNodeID string) ([]FleetInboundRow, error) {
+	return s.fleetInbounds(ctx, `i.id IN (SELECT inbound_id FROM relay WHERE via_node_id = ? AND enabled = 1)`, viaNodeID)
 }
-
 func (s *Store) fleetInbounds(ctx context.Context, where string, arg any) ([]FleetInboundRow, error) {
 	q := `
 		SELECT i.id, p.id, p.name, p.protocol, p.version, p.settings_json, p.secrets_enc,

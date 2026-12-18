@@ -103,7 +103,12 @@ entries=(
   "mistgate-edge-admin:51"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
-  "mistgate-edge-provision:35"
+  # 36 MiB in December 2026 (35.0 MiB measured, 1.6 KiB over 35, with 3 KiB left before this change; the limit had not been raised
+  # since 31.9 MiB in November, the code of every wireCore Worker took the rest). The relay reads of the entry's desired state (RelayExitNodes,
+  # RelayExitInbounds: one query each instead of two per relay, so that an entry can carry many relays, issue #47) are fleet code
+  # that wireCore links into every Worker, the provision one too, though it builds no desired state; nothing of them runs here and
+  # they cannot move: the fleet package is one. The reads were written to cost the least (slices, one query text per table).
+  "mistgate-edge-provision:36"
 )
 
 status=0
