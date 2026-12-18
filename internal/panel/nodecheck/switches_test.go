@@ -5,6 +5,7 @@ package nodecheck
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -64,11 +65,18 @@ func (e *regionEnv) reasonOf(rec record, id string) string {
 // what is switched off
 
 func TestOffSetDefaults(t *testing.T) {
-	// nothing stored: every source and every site is on
-	for _, check := range []string{kindIPRegion, kindSiteReach} {
-		if off := offSet(check, nil); len(off) != 0 {
-			t.Errorf("%s with no settings: %v are off", check, off)
+	// nothing stored: every source and every site is on, but the sources that are off until the owner turns them on
+	optIns := map[string]bool{}
+	for _, in := range nodecheck.Sources() {
+		if in.OptIn {
+			optIns[in.ID] = true
 		}
+	}
+	if off := offSet(kindIPRegion, nil); !maps.Equal(off, optIns) {
+		t.Errorf("ip_region with no settings: %v are off, want the opt-in sources %v", off, optIns)
+	}
+	if off := offSet(kindSiteReach, nil); len(off) != 0 {
+		t.Errorf("site_reach with no settings: %v are off", off)
 	}
 	key := func(check, id string) string {
 		it, ok := findSwitch(check, id)
@@ -86,7 +94,7 @@ func TestOffSetDefaults(t *testing.T) {
 		key(kindSiteReach, "spotify"): "0",
 	}
 	off := offSet(kindIPRegion, kv)
-	if len(off) != 1 || !off["ipinfo"] {
+	if len(off) != 1+len(optIns) || !off["ipinfo"] {
 		t.Errorf("ip_region off = %v, want ipinfo only (a site switch must not turn off a flag of the same name)", off)
 	}
 	sites := offSet(kindSiteReach, kv)

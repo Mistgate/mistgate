@@ -175,11 +175,14 @@ func TestParsersRefuseWhatIsNotTheAnswer(t *testing.T) {
 	// the rate-limit answers of the services that answer them with a 200
 	for _, tc := range []struct {
 		id, body string
-	}{{"ipwho_is", `{"success":false,"message":"You've hit the monthly limit"}`}, {"ipapi_co", `{"error":true,"reason":"RateLimited"}`},
-		{"ip2location_io", `{"error":{"error_code":10003,"error_message":"Limit reached for the day."}}`}} {
+	}{{"ipwho_is", `{"success":false,"message":"You've hit the monthly limit"}`}, {"ipapi_co", `{"error":true,"reason":"RateLimited"}`}} {
 		if _, err := sourceByID(t, tc.id).parse(ok(tc.body)); !errors.Is(err, errLimited) {
 			t.Errorf("%s: %v", tc.id, err)
 		}
+	}
+	// IP2Location.io answers the end of its keyless daily quota with a 429 and error 10007
+	if _, err := parseIP2LocationIO(Response{Status: 429, Body: []byte(`{"error":{"error_code":10007,"error_message":"(For Keyless API) Daily quota exceeded. Sign up for a free API key at https://www.ip2location.io to get higher quota."}}`)}); !errors.Is(err, errLimited) {
+		t.Errorf("ip2location_io quota: %v", err)
 	}
 	if _, err := parseIPAPI(ok(`{"status":"fail","message":"reserved range"}`)); !errors.Is(err, errParser) {
 		t.Errorf("ip_api fail: %v", err)
