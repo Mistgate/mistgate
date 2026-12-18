@@ -6,7 +6,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { CountryVerdict } from "@/gen/mistgate/admin/v1/health_pb";
-import { batchOf, setBatch, setJob } from "./relay-job";
+import { batchOf, setBatch, setJob, startJob } from "./relay-job";
 import { useWays, WaysTab } from "./ways";
 
 // "Carry more nodes through msk1" (relay-wizard-entry.tsx): the wizard of an entry's page. The words are the English ones of the panel; what is looked at is what a
@@ -265,6 +265,56 @@ describe("the nodes", () => {
     expect(dialog().textContent).toContain("All nodes already go through msk1");
   });
 
+  it("a node whose servers cannot go is not said to go already, and neither is the whole list", async () => {
+    nodes = fleet("de1");
+    listRelayCandidates.mockResolvedValue({ agentSupported: true, entryCountry: { verdict: "ok", dark: [], atUnix: now }, candidates: [cand("de1", { unsupported: "protocol" })] });
+    listRelays.mockResolvedValue({ relays: [] });
+    await mount(msk1());
+    expect(dialog().textContent).not.toContain("All nodes already go through msk1");
+    expect(dialog().textContent).not.toContain("all its servers already go through msk1");
+    expect(dialog().textContent).toContain("none of its servers can go through msk1 yet");
+  });
+
+  it("a node with one server on and one that cannot go is done: all it can have goes already", async () => {
+    nodes = fleet("de1");
+    listRelayCandidates.mockResolvedValue({
+      agentSupported: true,
+      entryCountry: { verdict: "ok", dark: [], atUnix: now },
+      candidates: [cand("de1", { relayId: "rly_1" }), cand("de1", { inboundId: "inb_de1_h", unsupported: "protocol" })],
+    });
+    listRelays.mockResolvedValue({ relays: [relay({ inboundId: "inb_de1_v", exitNodeId: "nod_de1", exitNodeName: "de1" })] });
+    await mount(msk1());
+    expect(dialog().textContent).toContain("All nodes already go through msk1");
+  });
+
+  it("the box of a node is described by its country, its reach, its load and how many servers are on", async () => {
+    await mount(msk1());
+    const ids = nodeBox("de1").getAttribute("aria-describedby")!.split(" ");
+    const said = ids.map((i) => document.getElementById(i)?.textContent ?? "").join(" | ");
+    expect(said).toContain("Germany");
+    expect(said).toContain("90 %");
+    expect(said).toContain("0 of 2 servers");
+  });
+
+  it("the address of another node opens no wizard, and the window over another node starts over", async () => {
+    search = { tab: "ways", add: "from:nod_other" };
+    await mount(msk1());
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+    search = { tab: "ways", add: "from:nod_msk1" };
+    await act(async () => root!.render(ui(msk1())));
+    await settle();
+    await pickNodes("de1");
+    expect(nodeBox("de1").checked).toBe(true);
+    // the same window over another node: what was chosen is not carried over
+    const other = { ...(msk1() as object), node: { id: "nod_msk2", name: "msk2", countryCode: "RU", address: "198.51.100.21", status: NodeStatus.ONLINE, bandwidthMbps: 0 } } as never;
+    search = { tab: "ways", add: "from:nod_msk2" };
+    await act(async () => root!.render(ui(other)));
+    await settle();
+    expect(dialog().textContent).toContain("Carry more nodes through msk2");
+    expect(step()).toBe("1");
+    expect([...dialog().querySelectorAll<HTMLInputElement>("input[type=checkbox]")].some((b) => b.checked)).toBe(false);
+  });
+
   it("a reader gets no wizard", async () => {
     role = Role.HELPER;
     await mount(msk1());
@@ -274,6 +324,8 @@ describe("the nodes", () => {
 
 describe("what people get", () => {
   it("a server that asks for a port a chosen one has taken is told the panel picks another; the same number on another network is no clash", async () => {
+    // nl2 is on 2090 of msk1 (its server is on 2053 of nl2): that is not the number de1 asks for
+    listRelays.mockResolvedValue({ relays: [relay({ port: 2090 })] });
     await mount(msk1());
     await pickNodes("de1", "fi1");
     await next();
@@ -287,6 +339,19 @@ describe("what people get", () => {
     await click(serverBox("de1", "VLESS"));
     expect(dialog().textContent).not.toContain("port: the panel picks a free one on msk1");
     expect(group("fi1").textContent).toContain("tcp/2053 on msk1");
+  });
+
+  it("the ports that the relays of msk1 hold already, on or off, count: a server asking for one is told the panel picks another", async () => {
+    // nl2 holds tcp/2053 of msk1 (on), a relay of another node holds udp/4443 (off)
+    listRelays.mockResolvedValue({
+      relays: [relay(), relay({ id: "rly_9", inboundId: "inb_other", exitNodeId: "nod_nl1", exitNodeName: "nl1", network: "udp", port: 4443, enabled: false, state: InboundState.PENDING })],
+    });
+    await mount(msk1());
+    await pickNodes("de1");
+    await next();
+    const taken = (profile: string) => [...group("de1").querySelectorAll<HTMLLabelElement>("label")].find((l) => l.textContent?.includes(profile))!.textContent;
+    expect(taken("VLESS")).toContain("port: the panel picks a free one on msk1");
+    expect(taken("Hysteria2")).toContain("port: the panel picks a free one on msk1");
   });
 
   it("says how many people get each node and what a node with no server left stays", async () => {
@@ -403,6 +468,83 @@ describe("the run", () => {
     expect(document.querySelector("[data-testid=relay-queue-strip]")).toBeNull();
     expect(text()).toContain("msk1 now carries 1 more node");
     expect(batchOf("nod_msk1")).toBeUndefined();
+  });
+
+  /** fi1 does not come up the first time; the server asked for again goes when `again` is let go. */
+  async function fi1Fails() {
+    serversGo();
+    const { ConnectError, Code } = await import("@connectrpc/connect");
+    const again = hold();
+    let broken = true;
+    createRelay.mockImplementation(async (req: { inboundId: string }) => {
+      if (req.inboundId.startsWith("inb_fi1") && broken) throw new ConnectError("timeout", Code.Unavailable);
+      if (req.inboundId.startsWith("inb_fi1")) await again.p;
+      return { relay: relay({ id: `rly_${req.inboundId}`, inboundId: req.inboundId, enabled: false, state: InboundState.PENDING }) };
+    });
+    await mount(msk1());
+    await pickNodes("fi1");
+    await next();
+    await click(buttonIn(dialog(), "Check and turn on"));
+    await settle();
+    broken = false;
+    return again;
+  }
+  const fi1Group = () => dialog().querySelector("[role=group][aria-label=fi1]")!;
+
+  it("a server run again after the end keeps the queue when the window is closed over it: the end is a toast, and nothing is left behind", async () => {
+    const again = await fi1Fails();
+    expect(dialog().textContent).toContain("msk1: 0 of 1 node is on");
+    await click(buttonIn(fi1Group(), "Check once more"));
+    await settle();
+    expect(dialog().textContent).toContain("Checking and turning on");
+    // the window is closed while the server goes: the queue is not dropped from under the run
+    await click(buttonIn(dialog(), "Close"));
+    expect(batchOf("nod_msk1")).toBeDefined();
+    search = { tab: "ways" };
+    await act(async () => root!.render(ui(msk1())));
+    await settle();
+    again.release();
+    await settle();
+    expect(text()).toContain("msk1 now carries 1 more node");
+    expect(batchOf("nod_msk1")).toBeUndefined();
+  });
+
+  it("the button that goes away when pressed leaves the focus in the window", async () => {
+    const again = await fi1Fails();
+    const retry = buttonIn(fi1Group(), "Check once more")!;
+    retry.focus();
+    await click(retry);
+    expect(dialog().contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    again.release();
+    await settle();
+  });
+
+  it("a part whose exit has a run of its own through msk1 is not started, is said so, and the bar still reaches its end", async () => {
+    const own = hold();
+    serversGo({ inb_de1_v: own.p });
+    await mount(msk1());
+    // the exit's own wizard is running de1 through msk1 (its first server is held)
+    startJob(
+      { t: ((k: string) => k) as never, qc, entry: { id: "nod_msk1", name: "msk1", cc: "RU" }, hours: 12, way: "auto" },
+      { id: "nod_de1", name: "de1", cc: "DE" },
+      offered()
+        .filter((c) => c.nodeName === "de1")
+        .map((c) => ({ c: c as never })),
+      false,
+    );
+    await pickNodes("de1", "fi1");
+    await next();
+    await click(buttonIn(dialog(), "Check and turn on"));
+    await settle();
+    expect(dialog().textContent).toContain("msk1: 1 of 1 node is on");
+    expect(dialog().textContent).toContain("Done · 2 of 2");
+    expect(dialog().querySelector("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("100");
+    const de1 = dialog().querySelector("[role=group][aria-label=de1]")!;
+    expect([...de1.querySelectorAll("[data-state]")].map((r) => r.getAttribute("data-state"))).toEqual(["none", "none"]);
+    expect(de1.textContent).toContain("not started");
+    own.release();
+    await settle();
   });
 
   it("asked for again over a run, the window opens at its last step", async () => {

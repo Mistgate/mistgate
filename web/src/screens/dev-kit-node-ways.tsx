@@ -6,7 +6,7 @@ import { nodesQuery } from "@/lib/queries";
 import { dictionaries, currentLang, fill } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { candidatesQuery, relaysQuery } from "@/lib/relay";
-import { setBatch, setJob, type Batch, type Job } from "./node/relay-job";
+import { batchKey, setBatch, setJob, type Batch, type Job } from "./node/relay-job";
 import { waysDemo } from "./node/ways-demo";
 import { nowKindOf, nowRoundOf, ruChecksOf, ruKindOf, type NowKind, type RuKind } from "./dev-kit-node-ru";
 import { historyQuery } from "@/lib/reachability";
@@ -310,7 +310,7 @@ function ezQueue(kind: string): { batch: Batch; jobs: Job[] } {
   const of = (i: number, p: ReturnType<typeof ezPart>): Job => {
     const [runs, done, on, state] = p;
     const byServer = Object.fromEntries(KINDS.map((k, j) => [`inb_${names[i]}_${k}`, runs[j]!]).filter(([, r]) => Object.keys(r as object).length > 0));
-    return { exitId: parts[i]!.exit.id, exitName: names[i]!, exitCc: parts[i]!.exit.cc, entry, items: parts[i]!.items, bridge: false, runs: byServer as never, done, on, state };
+    return { key: batchKey(entry.id, parts[i]!.exit.id), exitId: parts[i]!.exit.id, exitName: names[i]!, exitCc: parts[i]!.exit.cc, entry, items: parts[i]!.items, bridge: false, runs: byServer as never, done, on, state };
   };
   const ezPart = (k: string) => plan[k]!;
   const [jobs, at, state]: [Job[], number, Batch["state"]] =
@@ -318,7 +318,7 @@ function ezQueue(kind: string): { batch: Batch; jobs: Job[] } {
     : kind === "part" ? [[of(0, ezPart("ok")), of(1, ezPart("half")), of(2, ezPart("bad"))], 3, "finished"]
     : kind === "stopped" ? [[of(0, ezPart("ok")), of(1, ezPart("cut"))], 2, "stopped"]
     : [[of(0, ezPart("ok")), of(1, ezPart("mid"))], 1, "running"];
-  return { batch: { entry, parts, at, state }, jobs };
+  return { batch: { entry, parts, at, state, skipped: [] }, jobs };
 }
 
 /** Relays that a run left: made and checked, never turned on. */

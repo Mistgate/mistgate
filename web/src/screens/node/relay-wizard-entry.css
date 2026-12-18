@@ -373,6 +373,8 @@
 }
 .wy-ez-strip .wy-pg {
   margin: 0;
+  /* the track under the fill: the strip is tinted, and the window's track (--step) would not show on it */
+  background: linear-gradient(90deg, var(--accent-mark) var(--pgw), color-mix(in srgb, var(--text) 16%, transparent) 0);
 }
 .wy-ez-strip em {
   display: flex;

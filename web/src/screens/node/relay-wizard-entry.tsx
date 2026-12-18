@@ -18,7 +18,7 @@ import { nodesQuery } from "@/lib/queries";
 import { candidatesQuery, isCut, relaysQuery, viaLabel } from "@/lib/relay";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
-import { batchOf, batchStats, dismissBatch, isWatched, partJob, retryItem, startBatch, stopBatch, useBatch, watch, type Batch, type BatchPart } from "./relay-job";
+import { batchKey, batchOf, batchStats, dismissBatch, isWatched, partJob, retryItem, startBatch, stopBatch, useBatch, watch, type Batch, type BatchPart } from "./relay-job";
 import type { Entry } from "./relay-run";
 import { Cb, info, portOf, serverRows, tick, type Row } from "./relay-servers";
 import { waysDemo } from "./ways-demo";
@@ -40,9 +40,10 @@ export type EntryDemo = { /** The node whose page it is for. */ node: string; st
 export function RelayWizardEntry({ data, start: asked, onClose }: { data: Data; start?: string; onClose: (way?: WayId) => void }) {
   // a scene of the dev kit is for one node: a page of another (an earlier scene's, still on screen) is not asked to open it
   const demo = waysDemo.current?.entry?.node === data.node?.id ? waysDemo.current?.entry : undefined;
-  const start = asked === undefined ? undefined : String(asked);
-  if (!start?.startsWith("from:") && !demo) return null;
-  return <Body data={data} demo={demo} onClose={onClose} />;
+  // `?add=from:<id>` opens it on the page of that node only; another node's page (the address was not changed with it) gets none, and its own state
+  const mine = !!data.node && asked !== undefined && String(asked) === `from:${data.node.id}`;
+  if (!mine && !demo) return null;
+  return <Body key={data.node?.id} data={data} demo={demo} onClose={onClose} />;
 }
 
 type Reach = "ok" | "bridge" | "part" | "bad" | "none";
@@ -53,8 +54,10 @@ type Pick = {
   /** Servers on already, and all of them. */
   k: number;
   m: number;
-  /** There is nothing of it left to add. */
+  /** There is nothing of it left to add now (every server is on, not supported or not allowed). */
   full: boolean;
+  /** Every server it can have is on already. */
+  all: boolean;
   cut: boolean;
   reach: Reach;
   hint: { text: string; tone: "mut" | "warn" } | null;
@@ -63,13 +66,15 @@ type Pick = {
 const reachGlyph: Record<Reach, string> = { ok: "ok", bridge: "part", part: "part", bad: "bad", none: "" };
 
 /** The batch's end in words: what the window's last step and the toast say. */
-function endOf(t: T, b: Batch): { text: string; sub: string; part: boolean; failed: string[] } {
+function endOf(t: T, b: Batch): { text: string; sub: string; part: boolean; failed: string[]; skipped: string[] } {
   const { exitsOn } = batchStats(b);
-  const n = b.parts.length;
+  // a node that did not start (it had a run of its own going) is not counted among the ones that went, and is named
+  const skipped = b.parts.filter((p) => b.skipped.includes(p.exit.id)).map((p) => p.exit.name);
+  const n = b.parts.length - skipped.length || b.parts.length;
   const failed = b.parts.filter((_, i) => (partJob(b, i)?.on ?? 0) === 0 && partJob(b, i)).map((p) => p.exit.name);
-  if (b.state === "stopped") return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.stopS"), part: true, failed };
-  if (exitsOn === n) return { text: t.n("wy.ez.res.ok", exitsOn, { entry: b.entry.name }), sub: t("wy.ez.res.okS"), part: false, failed };
-  return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.partS"), part: true, failed };
+  if (b.state === "stopped") return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.stopS"), part: true, failed, skipped };
+  if (exitsOn === n && skipped.length === 0) return { text: t.n("wy.ez.res.ok", exitsOn, { entry: b.entry.name }), sub: t("wy.ez.res.okS"), part: false, failed, skipped };
+  return { text: t.n("wy.ez.res.part", n, { entry: b.entry.name, k: exitsOn }), sub: t("wy.ez.res.partS"), part: true, failed, skipped };
 }
 
 function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: (way?: WayId) => void }) {
@@ -102,20 +107,21 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
       everyRelay,
     );
     const k = rows.filter((r) => r.live).length;
-    const left = rows.filter((r) => !r.c.unsupported && !r.live).length;
     const full = rows.every((r) => r.off);
+    // "all go already" only when that is the whole reason: a server that is blocked or unsupported is not on, and the node is not "done"
+    const all = k > 0 && rows.every((r) => r.live || r.c.unsupported);
     const rep = (rows.find((r) => !r.c.unsupported) ?? rows[0])?.c;
     const v = rep?.reach?.verdict;
     const reach: Reach = !rep ? "none" : v === "reach" ? "ok" : v === "partial" ? "part" : v === "blocked" ? (bridge ? "bridge" : "bad") : "none";
     const sameCountry = !!n.countryCode && n.countryCode === entry.cc;
     const hint: Pick["hint"] = full
-      ? { text: k > 0 && left === 0 ? t("wy.ez.all", { entry: entry.name }) : t("wy.ez.nothing", { entry: entry.name }), tone: "mut" }
+      ? { text: all ? t("wy.ez.all", { entry: entry.name }) : t("wy.ez.nothing", { entry: entry.name }), tone: "mut" }
       : reach === "none" && rep
         ? { text: t("wy.ez.noProbe", { entry: entry.name, exit: n.name }), tone: "mut" }
         : sameCountry
           ? { text: t("wy.ez.sameCountry", { entry: entry.name }), tone: "warn" }
           : null;
-    return { node: n, rows, bridge, k, m: rows.length, full, cut: isCut(hintOf(fleet?.byNode.get(n.id))), reach, hint };
+    return { node: n, rows, bridge, k, m: rows.length, full, all, cut: isCut(hintOf(fleet?.byNode.get(n.id))), reach, hint };
   });
   // the nodes people cannot open directly first (the way through the entry matters most to them), the rest after; by name inside
   const groups = [
@@ -126,15 +132,20 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
     .filter((g) => g.rows.length > 0);
   const isOn = (p: Pick) => !!sel[p.node.id] && !p.full;
   const chosen = groups.flatMap((g) => g.rows).filter(isOn);
-  const everyFull = picks.length > 0 && picks.every((p) => p.full);
+  const everyAll = picks.length > 0 && picks.every((p) => p.all);
+  const anyFree = picks.some((p) => !p.full);
 
   // ---- what people get: the servers of the chosen nodes; two that ask for one port of the entry, the second is told the panel picks another
-  const used = new Set<string>();
+  // the ports of the entry that its relays hold already (on or off, of any node) are taken too, except the relays this run takes over itself
+  const goes = (r: Row) => !r.off && !offs[r.c.inboundId];
+  const taking = new Set(chosen.flatMap((p) => p.rows.filter((r) => goes(r) && r.relay).map((r) => r.relay!.id)));
+  const used = new Set(everyRelay.filter((r) => r.viaNodeId === entry.id && !taking.has(r.id)).map((r) => `${r.network || "tcp"}/${r.port}`));
   const plan = chosen.map((p) => ({
     p,
     srv: p.rows.map((r) => {
-      const on = !r.off && !offs[r.c.inboundId];
-      const key = portOf(r.c);
+      const on = goes(r);
+      // a server with a relay of its own already asks for that relay's port on the entry, not for the exit's
+      const key = r.relay ? `${r.relay.network || r.c.network || "tcp"}/${r.relay.port}` : portOf(r.c);
       const clash = on && used.has(key);
       if (on) used.add(key);
       return { r, on, clash };
@@ -150,7 +161,7 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
   useEffect(() => (step === 3 ? watch(`batch:${entry.id}`) : undefined), [step, entry.id]);
   const next = useRef<HTMLButtonElement>(null);
   const was = useRef(batch?.state);
-  const allOk = !!batch && batch.state === "finished" && !retrying && batchStats(batch).exitsOn === batch.parts.length;
+  const allOk = !!batch && batch.state === "finished" && !retrying && batchStats(batch).exitsOn === batch.parts.length && batch.skipped.length === 0;
   useEffect(() => {
     if ((was.current === "running" || was.current === "stopping") && batch?.state === "finished" && allOk) playWave(originOf(next.current), { light: document.documentElement.dataset.theme === "light" });
     was.current = batch?.state;
@@ -160,7 +171,8 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
   const told = (b: Batch) => {
     if (isWatched(`batch:${entry.id}`)) return;
     const e = endOf(t, b);
-    toast(e.failed.length > 0 ? `${e.text} · ${t.n("wy.ez.toast.bad", e.failed.length, { nodes: e.failed.join(", ") })}` : e.text, { ms: 8000 });
+    const more = [e.failed.length > 0 ? t.n("wy.ez.toast.bad", e.failed.length, { nodes: e.failed.join(", ") }) : "", e.skipped.length > 0 ? t.n("wy.ez.toast.skip", e.skipped.length, { nodes: e.skipped.join(", ") }) : ""].filter(Boolean);
+    toast([e.text, ...more].join(" · "), { ms: 8000 });
     dismissBatch(entry.id);
   };
   const ctx = { t, qc, entry, hours, way: "auto" as const };
@@ -173,6 +185,7 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
     startBatch(ctx, parts, told);
     setStep(3);
   };
+  // a queue that is over goes with the window, unless a server of it is run again: `dismissBatch` leaves it, and the end of that run (`told`) says the news
   const close = () => {
     const b = batchOf(entry.id);
     if (b && (b.state === "finished" || b.state === "stopped")) dismissBatch(entry.id);
@@ -187,7 +200,7 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
       ? done || batch?.state === "stopping"
         ? ""
         : t("wy.ez.f3run")
-      : step === 1 && !loading && !failed && picks.length > 0 && !everyFull
+      : step === 1 && !loading && !failed && picks.length > 0 && anyFree
         ? chosen.length > 0
           ? t.n("wy.ez.picked", chosen.length)
           : t("wy.ez.pick0")
@@ -264,7 +277,7 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
             {t("wy.ez.none.add")}
           </Link>,
         )
-      ) : everyFull ? (
+      ) : everyAll ? (
         stateBox(false, "M5 12.5l4.5 4.5L19 7.5", t("wy.ez.allDone.t", { entry: entry.name }), t("wy.ez.allDone.s", { entry: entry.name }))
       ) : (
         <div className="wy-ez-tb" role="group" aria-label={t("wy.ez.s1")}>
@@ -287,7 +300,7 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
                       checked={on}
                       disabled={p.full}
                       aria-labelledby={`${id}-n`}
-                      aria-describedby={p.hint ? `${id}-h` : undefined}
+                      aria-describedby={[`${id}-c`, `${id}-r`, load !== null ? `${id}-l` : "", `${id}-k`, p.hint ? `${id}-h` : ""].filter(Boolean).join(" ")}
                       onChange={() => setSel((s) => ({ ...s, [p.node.id]: !on }))}
                     />
                     <Cb on={on} />
@@ -296,12 +309,14 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
                       <b className="mono">{p.node.name}</b>
                       <em>{p.node.location}</em>
                     </span>
-                    <span className="wy-ez-cc">{fmt.country(p.node.countryCode)}</span>
-                    <span className={cx("wy-ez-rc", p.reach === "part" || p.reach === "bridge" ? "part" : p.reach)}>
+                    <span className="wy-ez-cc" id={`${id}-c`}>
+                      {fmt.country(p.node.countryCode)}
+                    </span>
+                    <span id={`${id}-r`} className={cx("wy-ez-rc", p.reach === "part" || p.reach === "bridge" ? "part" : p.reach)}>
                       <i className={cx("wy-gl", reachGlyph[p.reach])} aria-hidden />
                       {t(`wy.ez.rc.${p.reach}`)}
                     </span>
-                    <span className={cx("wy-ez-ld", load !== null && load >= 85 && "warn")}>
+                    <span id={`${id}-l`} className={cx("wy-ez-ld", load !== null && load >= 85 && "warn")}>
                       {load !== null ? (
                         <>
                           <b className="mono">{load} %</b>
@@ -311,7 +326,9 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
                         <b>—</b>
                       )}
                     </span>
-                    <span className="wy-ez-k">{t.n("wy.ez.k", p.m, { k: p.k })}</span>
+                    <span className="wy-ez-k" id={`${id}-k`}>
+                      {t.n("wy.ez.k", p.m, { k: p.k })}
+                    </span>
                     {p.hint && (
                       <span id={`${id}-h`} className={cx("wy-ez-hn", p.hint.tone)}>
                         {p.hint.text}
@@ -399,7 +416,7 @@ function Body({ data, demo, onClose }: { data: Data; demo?: EntryDemo; onClose: 
       relays={everyRelay}
       over={over}
       retrying={retrying}
-      onTake={(exitId, inboundId, port, relayId) => retryItem(ctx, exitId, inboundId, port, () => batchOf(entry.id) && told(batchOf(entry.id)!), relayId ? everyRelay.find((r) => r.id === relayId) : undefined)}
+      onTake={(exitId, inboundId, port, relayId) => retryItem(ctx, batchKey(entry.id, exitId), inboundId, port, () => batchOf(entry.id) && told(batchOf(entry.id)!), relayId ? everyRelay.find((r) => r.id === relayId) : undefined)}
     />
   ) : null;
 
@@ -470,14 +487,29 @@ function Run({ batch, relays, over, retrying, onTake }: { batch: Batch; relays: 
   const stopped = batch.state === "stopped";
   const w = n ? Math.min(100, Math.round((done / n) * 100)) : 0;
   const end = over && !retrying ? endOf(t, batch) : null;
+  // the buttons of the step go away when pressed (the one that was pressed is gone or disabled): the focus goes to the heading, not to the page behind the window
+  const head = useRef<HTMLElement>(null);
+  const take: typeof onTake = (...a) => {
+    head.current?.focus();
+    onTake(...a);
+  };
   const allOk = end !== null && !end.part;
   const title = stopped ? t("wy.wz.run.stop", { k: done, n }) : over && !retrying ? t("wy.wz.run.fin", { k: done, n }) : t("wy.wz.run.t", { k: done, n });
   return (
     <div className="wy-wb wy-ez-b" data-testid="wizard-run">
       <div className="wy-rh">
-        <b>{title}</b>
+        <b ref={head} tabIndex={-1}>
+          {title}
+        </b>
         {!over && (
-          <Button size="md" disabled={batch.state === "stopping"} onClick={() => stopBatch(batch.entry.id)}>
+          <Button
+            size="md"
+            disabled={batch.state === "stopping"}
+            onClick={() => {
+              head.current?.focus();
+              stopBatch(batch.entry.id);
+            }}
+          >
             {batch.state === "stopping" ? t("wy.wiz.stopping") : t("wy.wiz.stop")}
           </Button>
         )}
@@ -495,6 +527,7 @@ function Run({ batch, relays, over, retrying, onTake }: { batch: Batch; relays: 
       {batch.parts.map((p, i) => {
         const job = partJob(batch, i);
         const exit = p.exit.name;
+        const skipped = batch.skipped.includes(p.exit.id);
         return (
           <div key={p.exit.id} className="wy-rn" role="group" aria-label={exit}>
             <span>
@@ -522,7 +555,7 @@ function Run({ batch, relays, over, retrying, onTake }: { batch: Batch; relays: 
                         ? bridged
                           ? t("wy.wz.r.busyBr", { entry, exit })
                           : t("wy.ez.r.busy", { entry, exit, port: portOf(it.c) })
-                        : stopped
+                        : stopped || skipped
                           ? t("wy.wz.r.skip")
                           : t("wy.wz.r.wait");
                 const canRetry = state === "bad" && over && job?.state === "finished" && !retrying;
@@ -533,11 +566,11 @@ function Run({ batch, relays, over, retrying, onTake }: { batch: Batch; relays: 
                       <b>{it.c.profileName}:</b> {said}
                     </span>
                     {canRetry && r?.free ? (
-                      <Button size="xs" onClick={() => onTake(p.exit.id, it.c.inboundId, String(r.free))}>
+                      <Button size="xs" onClick={() => take(p.exit.id, it.c.inboundId, String(r.free))}>
                         {t("node.check.port.take", { port: r.free })}
                       </Button>
                     ) : canRetry ? (
-                      <Button size="xs" onClick={() => onTake(p.exit.id, it.c.inboundId, "", relay?.id)}>
+                      <Button size="xs" onClick={() => take(p.exit.id, it.c.inboundId, "", relay?.id)}>
                         {t("wy.ez.recheck")}
                       </Button>
                     ) : null}
