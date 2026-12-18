@@ -260,6 +260,12 @@ describe("the known-apps catalog", () => {
     }
   });
 
+  it("offers no app whose add-link scheme is not confirmed (Streisand, Shadowrocket)", () => {
+    expect(knownApps.map((k) => k.id)).not.toEqual(expect.arrayContaining(["streisand"]));
+    expect(knownApps.map((k) => k.id)).not.toEqual(expect.arrayContaining(["shadowrocket"]));
+    expect(knownApps.some((k) => /^(streisand|sub):/.test(k.addLinkTemplate ?? ""))).toBe(false);
+  });
+
   it("has the official sing-box apps with their remote-profile import (sing-box.sagernet.org/clients/)", () => {
     const sb = knownApps.find((k) => k.id === "sing-box")!;
     expect(sb.addLinkTemplate).toBe("sing-box://import-remote-profile?url={url_enc}#{name_enc}");

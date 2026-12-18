@@ -201,6 +201,36 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
     expect(dlg().textContent).not.toMatch(/\b(wy|nw|ways|relay)\.[a-z]/);
   });
 
+  const rowStates = () => [...dlg().querySelectorAll("[data-testid=wizard-run-row]")].map((r) => r.getAttribute("data-state"));
+  const progress = () => dlg().querySelector("[role=progressbar]")?.getAttribute("aria-valuenow");
+
+  it("the steps of the run are done, in progress and waiting, and the bar is as full as the run", async () => {
+    await draw(frame("wz-4-run").q, "calm");
+    expect(rowStates()).toEqual(["ok", "busy", "none"]);
+    expect(progress()).toBe("33");
+  });
+
+  it("a run that came out in part or not at all marks the failed steps and fills the bar", async () => {
+    await draw(frame("wz-4-part").q, "calm");
+    expect(rowStates()).toEqual(["ok", "bad", "ok"]);
+    expect(progress()).toBe("100");
+    act(() => root?.unmount());
+    host?.remove();
+    await draw(frame("wz-4-bad").q, "calm");
+    expect(rowStates()).toContain("bad");
+    expect(progress()).toBe("100");
+  });
+
+  it("a run in the background: the strip has its count, the bar as full as the run, Open and Stop", async () => {
+    await draw(frame("wip-run").q, "calm");
+    const strip = document.querySelector<HTMLElement>("[data-testid=relay-run-strip]")!;
+    expect(strip.textContent).toContain("Turning on relays through msk1 · 1 of 3");
+    expect(strip.textContent).toContain("Open");
+    expect(strip.textContent).toContain("Stop");
+    // the strip's bar is decorative (aria-hidden): its fill is the only place the share shows
+    expect(strip.querySelector<HTMLElement>(".wy-pg")!.style.getPropertyValue("--pgw")).toBe("33%");
+  });
+
   it("without the effects the end of a run has no wave and no glints", async () => {
     await draw(frame("wz-4-done").q, "calm");
     expect(dlg().querySelector(".wy-wv")).toBeNull();

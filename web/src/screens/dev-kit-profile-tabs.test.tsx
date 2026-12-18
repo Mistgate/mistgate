@@ -269,6 +269,34 @@ describe("the scenes of the Servers and People tabs and the windows", () => {
     expect(q(".pp-xne")?.textContent).toContain(E["ps.dl.err.partial.t"]);
   });
 
+  it("deletes: every node ticked and the name asked, then each node is shown going while the button says Deleting…, a profile on no node at once", async () => {
+    const ticked = () => qa("[role=dialog] [role=checkbox]").map((c) => c.getAttribute("aria-checked"));
+    await draw("hy1.servers.del");
+    expect(dialog()?.querySelector("h2")?.textContent).toBe("Delete “Main · 443”?");
+    expect(ticked()).toEqual(["true", "true", "true"]);
+    expect(q("[role=dialog] [role=switch]")?.getAttribute("aria-checked")).toBe("true");
+    expect(btn("Take off all and delete")?.getAttribute("aria-disabled")).toBe("true");
+    act(() => root?.unmount());
+    host?.remove();
+    await draw("hy1.servers.del.typed");
+    expect(btn("Take off all and delete")?.getAttribute("aria-disabled")).toBe("false");
+    act(() => root?.unmount());
+    host?.remove();
+    await draw("hy1.servers.del.typed.run");
+    expect(btn("Deleting…")).toBeDefined();
+    // the node rows give way to one line per node that is being taken off
+    expect(ticked()).toEqual([]);
+    for (const node of ["de1", "fi1", "nl1"]) expect(dialog()?.textContent).toContain(node);
+    expect(dialog()?.textContent?.match(/deleting…|drops it when it connects/g)).toHaveLength(3);
+    act(() => root?.unmount());
+    host?.remove();
+    await draw("hy3.servers.del");
+    expect(qa("[role=dialog] [role=checkbox]")).toHaveLength(0);
+    expect(q("[role=dialog] [role=switch]")).toBeNull();
+    expect(btn("Delete")?.getAttribute("aria-disabled")).toBe("false");
+    expect(dialog()?.textContent).toContain("The profile is on no node: people lose nothing");
+  });
+
   it("makes a copy through WARP or without it", async () => {
     await draw("aw1.servers.twin");
     expect(dialog()?.querySelector("h2")?.textContent).toBe("A copy through WARP");

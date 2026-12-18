@@ -96,6 +96,16 @@ describe("the scenes of the DNS tunnel", () => {
     expect(cardOf("fi1").querySelectorAll(".dt-rec:not(.hd)")).toHaveLength(2);
   });
 
+  it("a node whose key has not come has its card idle with the note, and the card of the next node is as it was", async () => {
+    await draw("rec-nokey");
+    expect(cardOf("de1").dataset.verdict).toBe("idle");
+    expect(cardOf("de1").querySelector("h3")!.textContent).toBe("DNS records · de1");
+    expect(cardOf("de1").querySelector(".dt-key")).not.toBeNull();
+    expect(cardOf("fi1").dataset.verdict).toBe("idle");
+    expect(cardOf("fi1").textContent).toContain("q7m2wd.t.example.net");
+    expect(cardOf("fi1").querySelector(".dt-key")).toBeNull();
+  });
+
   it("an observer reads the records and may check them", async () => {
     await draw("rec-ok", Role.READONLY);
     expect(cardOf("de1").textContent).toContain("Both found, the node answers for its zone");

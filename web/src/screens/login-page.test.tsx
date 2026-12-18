@@ -101,7 +101,7 @@ describe("the sign-in page", () => {
     expect(again).toHaveBeenCalledTimes(1);
   });
 
-  it("when the sign-in went through the button is a confirmation and a bar fills while the panel loads", async () => {
+  it("when the sign-in went through the passkey button gives way to a confirmation and a line that the panel is opening", async () => {
     await show({ view: "done" });
     expect(button(en["auth.login.passkey"])).toBeUndefined();
     expect([...document.querySelectorAll("[role=status]")].some((r) => r.textContent?.includes(en["win.login.done"]))).toBe(true);
