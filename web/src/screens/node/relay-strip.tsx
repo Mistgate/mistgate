@@ -5,9 +5,10 @@ import { useT } from "@/i18n";
 import { useEffectsEnabled } from "@/lib/effects";
 import type { RelayMsg } from "@/lib/relay";
 import type { Lane } from "@/lib/ways";
-import { stopJob, useJob } from "./relay-job";
+import { batchStats, stopJob, useBatch, useJob } from "./relay-job";
 import type { WaysModel } from "./ways";
 import "./relay-wizard.css";
+import "./relay-wizard-entry.css";
 
 // The strip over the ways (the board's .nd-wa, plan §8 "Failures and restarts"): a run that goes on in the background says how far it is, and a run
 // that was cut short (the tab was closed, the panel restarted) says what it left: relays made and checked but never turned on. They stay off, so people
@@ -41,15 +42,21 @@ const runGlyph = (
  * The strip: a run in the background (how many are through, a bar, "Open" and "Stop"), or one strip for each pair that has relays made and not turned on.
  * Owner's: a reader never sees the strip, the relays are not his to turn on.
  */
-export function RelayStrip({ w, node, onOpen }: { w: WaysModel; node: { id: string; name: string }; onOpen: (entryId: string) => void }) {
+export function RelayStrip({ w, node, onOpen, onOpenEntry }: { w: WaysModel; node: { id: string; name: string }; onOpen: (entryId: string) => void; /** The wizard of this node as an entry, at its run. */ onOpenEntry?: () => void }) {
   const t = useT();
   const job = useJob(node.id);
+  const batch = useBatch(node.id);
   const fx = useEffectsEnabled();
   if (!w.owner) return null;
   const running = job && (job.state === "running" || job.state === "stopping");
   // the pair the run is for is its own strip while it goes: its relays are off only until each is through
-  const left = unfinishedGroups(w.lanes, w.out, node).filter((g) => !(running && g.exit.id === job.exitId && g.entry.id === job.entry.id));
-  if (!running && left.length === 0) return null;
+  // the exits of a queue through this entry (the entry's wizard) are their own strip while it goes
+  const queue = batch && (batch.state === "running" || batch.state === "stopping") ? batch : undefined;
+  const left = unfinishedGroups(w.lanes, w.out, node).filter(
+    (g) => !(running && g.exit.id === job.exitId && g.entry.id === job.entry.id) && !(queue && g.entry.id === queue.entry.id && queue.parts.some((p) => p.exit.id === g.exit.id)),
+  );
+  if (!running && !queue && left.length === 0) return null;
+  const q = queue ? batchStats(queue) : undefined;
   return (
     <div className="flex flex-col" data-testid="relay-strip" data-fx={fx ? "1" : undefined}>
       {running && (
@@ -68,6 +75,19 @@ export function RelayStrip({ w, node, onOpen }: { w: WaysModel; node: { id: stri
             </Button>
           </div>
         </div>
+      )}
+      {queue && q && (
+        <button type="button" className="wy-ez-strip" data-testid="relay-queue-strip" onClick={onOpenEntry}>
+          <span className="wy-spin" aria-hidden />
+          <span>{t("wy.ez.strip", { entry: node.name, k: q.done, n: q.n })}</span>
+          <i className="wy-pg" style={{ "--pgw": `${Math.round((q.done / Math.max(1, q.n)) * 100)}%` } as CSSProperties} aria-hidden />
+          <em>
+            {t("wy.wip.open")}
+            <svg className="i" viewBox="0 0 24 24" aria-hidden>
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </em>
+        </button>
       )}
       {left.map((g) => (
         <div key={`${g.entry.id}>${g.exit.id}`} className="wy-wip" role="status" data-testid="relay-unfinished">

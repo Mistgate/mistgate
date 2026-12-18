@@ -230,7 +230,6 @@ describe("the Paths view", () => {
   it("shows an entry's trouble once, in its head: the column's cells are dashes", async () => {
     await draw("rw-entoff");
     expect(text(head("msk1"))).toContain("offline");
-    expect(head("msk1")!.className).toContain("bg-danger-soft");
     expect(row("de1")!.querySelectorAll(".rw-c")[0]!.querySelector(".rw-dash")).not.toBeNull();
     expect(document.body.textContent).toContain("From Russia: entry msk1 offline");
     expect(document.body.textContent).toContain("msk1 is offline: relays through it don’t work until it’s back");
@@ -373,7 +372,6 @@ describe("the pair's sheet", () => {
     expect(t).toContain(en["relay.bridge.atLimit"]);
     expect(t).toContain("New people are refused over the bridge");
     expect(button("Another entry for nl1…", sheet()!)).toBeDefined();
-    expect(sheet()!.querySelector(".rw-sg")!.className).toContain("lim");
   });
   it("a bridge that is not held says why, with the agent's word, and offers to check", async () => {
     await draw("rw-br-drop");

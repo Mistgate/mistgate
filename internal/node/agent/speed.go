@@ -37,6 +37,8 @@ type speedState struct {
 	busy     bool
 	token    []byte
 	listener net.Listener
+	// fwClose takes the firewall port of a serving measure away again (speed_port.go); called by release
+	fwClose func()
 	// abort ends a channel measure (speed_channel.go) that is running or listening; steps are when its recent steps started
 	abort func()
 	steps []time.Time
@@ -61,7 +63,12 @@ func (st *speedState) acquire() bool {
 func (st *speedState) release() {
 	st.mu.Lock()
 	st.busy, st.token, st.listener, st.abort = false, nil, nil, nil
+	closeFW := st.fwClose
+	st.fwClose = nil
 	st.mu.Unlock()
+	if closeFW != nil {
+		closeFW()
+	}
 }
 
 // speedCmd is one speed command with the meaning of the UdpSend fields it travels in (agent.proto "PATH SPEED").
@@ -131,7 +138,7 @@ func (a *Agent) speedTest(s *session, u *pb.UdpSend) {
 	}
 	limit := time.Duration(r.MaxS) * time.Second
 	if r.Role == "serve" {
-		ln, err := net.Listen("tcp", ":0")
+		ln, err := a.listenMeasure(s.ctx)
 		if err != nil {
 			a.speed.release()
 			reply(&pb.CommandResult{Error: "failed: " + shortUDPError(err)})

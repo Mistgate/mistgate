@@ -12,6 +12,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // Relays (relay.proto): a port of one node, the entry, that passes the encrypted traffic of a server on another node, the
@@ -70,7 +71,8 @@ func relayTools() []toolDef {
 				"entry_reaches_exit (does the entry itself reach the exit: reach, partial, blocked or no_data, from the TSPU probe when it ran from that entry); "+
 				"exit_reaches_entry (does the exit reach the selected bridge endpoint, the way a reverse relay needs: reach, partial, blocked or no_data, from the last relay check of that pair in a day). "+
 				"leg_v4 and leg_v6 (only where this entry already has a relay of the server: does its leg pass over IPv4 and over IPv6: reach, partial or blocked from the relay's last check and its other_leg probe; no_address when the exit has no IPv6 address). "+
-				"entry_country_check is the same view of the entry itself: a relay helps only where people can see the entry. no_data means unknown, not fine. Never an address. Stored data only.",
+				"entry_country_check is the same view of the entry itself: a relay helps only where people can see the entry. no_data means unknown, not fine. "+
+				"An entry may carry servers of several exits; each is its own relay, port and subscription twin; the app's Auto picks among them. Never an address. Stored data only.",
 			func(c *call, in relayCandidatesArg) (any, error) {
 				id, name, err := c.nodeRef(in.Node)
 				if err != nil {
@@ -139,8 +141,6 @@ type relayArgs struct {
 	InboundID string `json:"inbound_id,omitempty" jsonschema:"the exit's server, an inbound_id from relay_candidates: for create"`
 	Port      uint32 `json:"port,omitempty" jsonschema:"the port on the entry, 443 or 1024-65535: required for port; for create, omit it to let the panel choose (the exit's port when it is free on the entry)"`
 }
-
-func relayPortOK(p uint32) bool { return p == 443 || (p >= 1024 && p <= 65535) }
 
 // effect words, English; what people see is the same whether the owner or an agent switches the relay.
 const (
@@ -251,7 +251,7 @@ func relayArgsShape(a relayArgs) error {
 	if a.Leg != "" && a.Leg != "auto" && a.Leg != "ipv4" && a.Leg != "ipv6" {
 		return errors.New("leg must be auto, ipv4 or ipv6")
 	}
-	if a.Port != 0 && !relayPortOK(a.Port) {
+	if a.Port != 0 && !store.RelayPortOK(a.Port) {
 		return errors.New("port must be 443 or between 1024 and 65535")
 	}
 	return nil

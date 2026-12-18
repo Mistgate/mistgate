@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+// A job whose stored choice cannot be read gets the automatic one.
+func TestUnreadableNodeShareChoiceIsAutomatic(t *testing.T) {
+	if got := ParseNodeShareChoice("{nope"); got.Mode != "" || len(got.GroupIDs) != 0 {
+		t.Fatalf("unreadable: %+v", got)
+	}
+}
+
 func shareT(t *testing.T, s *Store) (map[string]NodeShare, []AccessGroup) {
 	t.Helper()
 	shares, err := s.NodeShares(context.Background())

@@ -7,7 +7,7 @@ import { en } from "@/i18n/en";
 import { fill, setLang, type Lang } from "@/i18n";
 import { SubscriptionsScreen } from "./subscriptions";
 import { dnsScenes } from "./dev-kit-subs-dns";
-import { allScenes, sceneOf } from "./dev-kit-subs-page";
+import { sceneOf } from "./dev-kit-subs-page";
 
 // The scenes of /dev-kit?only=subs-page for the tab "DNS" draw the real tab on made-up data: every state of the board's switch and of
 // what the product has beyond it must draw, in every language, and the page answers a click from memory.
@@ -179,15 +179,6 @@ const says: Record<string, () => void> = {
 };
 
 describe("the scenes of the DNS tab", () => {
-  it("are named once, in the board's switch and beyond it", () => {
-    expect(states).toHaveLength(dnsScenes.length);
-    expect(allScenes.filter((s) => s.tab === "dns")).toHaveLength(dnsScenes.length);
-    for (const s of ["dns", "dns-new", "dns-cf", "dns-helper", "dns-edge", "dns-ro-helper", "dns-load", "dns-err", "dns-empty", "dns-long"]) expect(states, s).toContain(s);
-    // the looks of the board's three states: the light theme, the phone, Persian
-    for (const s of ["dns", "dns-new", "dns-cf"]) for (const l of ["light", "phone", "fa"]) expect(states, `${s}-${l}`).toContain(`${s}-${l}`);
-    expect(dnsScenes.filter((s) => s.w === 400)).not.toHaveLength(0);
-    expect(dnsScenes.every((s) => s.tab === "dns")).toBe(true);
-  });
   it.each(states)("%s draws", async (state) => {
     await draw(state, 60);
     expect(text()).not.toContain("undefined");

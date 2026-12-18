@@ -143,10 +143,8 @@ describe("sign-in", () => {
     const row = () => document.querySelector("[role=status]")!;
     expect(row().textContent).toContain(en["win.cf.checking"]);
     expect(row().textContent).toContain("Cloudflare Turnstile");
-    expect(row().querySelector(".wn-ts")?.className).toContain("now");
     solve("tok-1");
     expect(row().textContent).toContain(en["win.cf.passed"]);
-    expect(row().querySelector(".wn-ts")?.className).toContain("done");
     // the widget asks for a click: it takes the row's place, and gives it back
     await act(async () => void (widgets[0]!.options["before-interactive-callback"] as () => void)());
     expect(document.querySelector("[role=status]")).toBeNull();

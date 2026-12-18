@@ -104,12 +104,6 @@ describe("the scenes of the Servers and People tabs and the windows", () => {
     expect(q(".pp-ed input.an-i")).not.toBeNull();
   });
 
-  it("asks once more in the menu before taking a server off", async () => {
-    await draw("hy1.servers.menu.ask");
-    expect(qa("[role=menuitem]").at(-1)?.textContent).toBe("Really remove from fi1?");
-    expect(qa("[role=menuitem]").at(-1)?.className).toContain("ask");
-  });
-
   it("says what the checks do while they load, fail or have not run", async () => {
     await draw("hy1.servers.load");
     expect(qa("[aria-busy=true] .pp-sksv")).toHaveLength(3);
@@ -275,11 +269,12 @@ describe("the scenes of the Servers and People tabs and the windows", () => {
     expect(q(".pp-xne")?.textContent).toContain(E["ps.dl.err.partial.t"]);
   });
 
-  it("deletes: every node ticked and the name asked, a profile on no node at once", async () => {
+  it("deletes: every node ticked and the name asked, then each node is shown going while the button says Deleting…, a profile on no node at once", async () => {
+    const ticked = () => qa("[role=dialog] [role=checkbox]").map((c) => c.getAttribute("aria-checked"));
     await draw("hy1.servers.del");
     expect(dialog()?.querySelector("h2")?.textContent).toBe("Delete “Main · 443”?");
-    expect(qa(".pp-xnr.on")).toHaveLength(3);
-    expect(q(".pp-xnd .fz-sw")?.getAttribute("aria-checked")).toBe("true");
+    expect(ticked()).toEqual(["true", "true", "true"]);
+    expect(q("[role=dialog] [role=switch]")?.getAttribute("aria-checked")).toBe("true");
     expect(btn("Take off all and delete")?.getAttribute("aria-disabled")).toBe("true");
     act(() => root?.unmount());
     host?.remove();
@@ -289,12 +284,15 @@ describe("the scenes of the Servers and People tabs and the windows", () => {
     host?.remove();
     await draw("hy1.servers.del.typed.run");
     expect(btn("Deleting…")).toBeDefined();
-    expect(qa(".pp-apr")).toHaveLength(3);
+    // the node rows give way to one line per node that is being taken off
+    expect(ticked()).toEqual([]);
+    for (const node of ["de1", "fi1", "nl1"]) expect(dialog()?.textContent).toContain(node);
+    expect(dialog()?.textContent?.match(/deleting…|drops it when it connects/g)).toHaveLength(3);
     act(() => root?.unmount());
     host?.remove();
     await draw("hy3.servers.del");
-    expect(qa(".pp-xnr")).toHaveLength(0);
-    expect(q(".pp-xnd")).toBeNull();
+    expect(qa("[role=dialog] [role=checkbox]")).toHaveLength(0);
+    expect(q("[role=dialog] [role=switch]")).toBeNull();
     expect(btn("Delete")?.getAttribute("aria-disabled")).toBe("false");
     expect(dialog()?.textContent).toContain("The profile is on no node: people lose nothing");
   });

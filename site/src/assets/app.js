@@ -1,5 +1,12 @@
 // Progressive enhancement only: the site reads and navigates fine without this file.
 (() => {
+  if (location.hostname === "mistgate.app" && !navigator.webdriver && !document.prerendering) {
+    navigator.sendBeacon("/api/p", JSON.stringify({ p: location.pathname, r: document.referrer }));
+    document.addEventListener("click", (e) => {
+      const href = e.target.closest("a[href]")?.href;
+      if (href?.startsWith("https://github.com/")) navigator.sendBeacon("/api/p", JSON.stringify({ k: "out", p: location.pathname, t: href }));
+    }, true);
+  }
   const d = document, root = d.documentElement;
   const T = JSON.parse(d.body.dataset.t || "{}");
   const $ = (s, el = d) => el.querySelector(s);

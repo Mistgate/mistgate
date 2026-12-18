@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
 import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
-import { type StatusKind } from "@/components/ui/status";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import type { GetNodeResponse } from "@/gen/mistgate/admin/v1/node_pb";
 import { useT } from "@/i18n";
@@ -14,12 +13,13 @@ import { useEffectsEnabled } from "@/lib/effects";
 import { checksQuery, countryColumn, countryIn } from "@/lib/health";
 import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
-import { candidatesQuery, countryHint, isCut, reachHint, relaysQuery, seenHint, viaLabel, type Candidate, type Hint, type RelayMsg } from "@/lib/relay";
-import { blockedOf, bridgeNote } from "@/lib/relay-bridge";
+import { candidatesQuery, countryHint, isCut, reachHint, relaysQuery, seenHint, viaLabel, type Hint } from "@/lib/relay";
+import { bridgeNote } from "@/lib/relay-bridge";
 import { hintOf, type WayId } from "@/lib/ways";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 import { dismissJob, isWatched, jobOf, retryItem, startJob, stopJob, useJob, watch, type Job } from "./relay-job";
 import type { Entry } from "./relay-run";
+import { Cb, glyph, info, link, serverRows, tick, type Row } from "./relay-servers";
 import { waysDemo } from "./ways-demo";
 import type { WaysModel } from "./ways";
 import "./relay-wizard.css";
@@ -36,31 +36,6 @@ type Data = Plain<GetNodeResponse>;
 export type WizardDemo = { step?: 1 | 2 | 3 | 4; entry?: string };
 
 type Step = 1 | 2 | 3 | 4;
-
-const glyph = (k: StatusKind): "ok" | "part" | "bad" | "none" => (k === "ok" ? "ok" : k === "warn" ? "part" : k === "bad" ? "bad" : "none");
-
-const tick = (
-  <svg className="i" viewBox="0 0 24 24" aria-hidden>
-    <path d="M5 12.5l4.5 4.5L19 7.5" />
-  </svg>
-);
-const info = (
-  <svg className="i" viewBox="0 0 24 24" aria-hidden>
-    <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8v.5" />
-  </svg>
-);
-const link = (
-  <svg className="i" viewBox="0 0 24 24" aria-hidden>
-    <path d="M9 15l6-6M10.5 6.5l1.5-1.5a4.24 4.24 0 0 1 6 6l-1.5 1.5M13.5 17.5L12 19a4.24 4.24 0 0 1-6-6l1.5-1.5" />
-  </svg>
-);
-
-/** The box of a choice. */
-const Cb = ({ on }: { on: boolean }) => (
-  <span className={cx("wy-cb", on && "on")} aria-hidden>
-    {tick}
-  </span>
-);
 
 type Pick = { node: { id: string; name: string; countryCode: string; hasMetrics?: boolean; cpuPct?: number }; hint?: ReturnType<typeof hintOf>; fit: boolean; already: number };
 
@@ -127,31 +102,7 @@ function Body({ data, w, start, demo, onClose }: { data: Data; w: WaysModel; sta
   // ---- the servers that go through the chosen entry
   const cands = useQuery({ ...candidatesQuery(entry.id), enabled: step >= 3 && entry.id !== "" });
   const servers = (cands.data?.candidates ?? []).filter((c) => c.nodeId === node.id);
-  const viaBridge = (c: Candidate) => isCut(c.reach) && (c.exitReachesEntry?.verdict === "reach" || c.exitReachesEntry?.verdict === "partial") && blockedOf(c) === "";
-  const bridge = servers.some((c) => !c.unsupported && viaBridge(c));
-  const exists = (c: Candidate): RelayMsg | undefined => (c.relayId ? relays.find((r) => r.id === c.relayId) : undefined);
-  type Row = { c: Candidate; relay?: RelayMsg; why: string; warn?: boolean; off: boolean };
-  const rows: Row[] = servers.map((c) => {
-    const relay = exists(c);
-    const live = !!relay?.enabled;
-    const blocked = bridge && blockedOf(c) !== "";
-    const why = c.unsupported
-      ? (["cdn", "acme_ip", "build_failed"] as const).includes(c.unsupported as "cdn")
-        ? t(`relay.unsupported.${c.unsupported as "cdn"}`)
-        : c.unsupported
-      : live
-        ? t("wy.wz.isOn")
-        : blocked
-          ? t("wy.wz.noBridge")
-          : relay
-            ? t("wy.wz.made")
-            : c.protocol === "awg"
-              ? t("wy.wz.awgKey")
-              : c.hop
-                ? t("relay.dlg.hop", { port: c.port })
-                : "";
-    return { c, relay, why, warn: !!c.hop && !c.unsupported && !live && !blocked && !relay, off: !!c.unsupported || live || blocked };
-  });
+  const { rows, bridge } = serverRows(t, servers, relays);
   const picked = (r: Row) => !r.off && (offs[r.c.inboundId] === undefined ? !only || r.c.inboundId === only : !offs[r.c.inboundId]);
   const go = rows.filter(picked);
   // the people who are given any of the servers: each server's count has the same people in it, so the most of them, not their sum

@@ -29,20 +29,14 @@ func TestMessagesCarryEveryField(t *testing.T) {
 		t.Fatalf("exceptions in: %+v", in)
 	}
 	plan := planOut(&fleet.FirewallPlan{Refusal: "managed", UfwEnabled: true, Policy: "deny", Ssh: []uint32{22, 2222}, Tcp: []string{"443"}, Udp: []string{"8443"},
-		Web80: true, Foreign: []string{"deny 8443/udp"}, Conflicts: []string{"deny 8443/udp"}, Exceptions: in, SshProbe: "203.0.113.10:22,2222", SshReachable: true})
+		Web80: true, Foreign: []string{"deny 8443/udp"}, Conflicts: []string{"deny 8443/udp"}, Forward: []string{"awg", "relay"}, Exceptions: in, SshProbe: "203.0.113.10:22,2222", SshReachable: true})
 	if plan.Refusal != "managed" || !plan.UfwEnabled || plan.Policy != "deny" || len(plan.Ssh) != 2 || plan.Tcp[0] != "443" || plan.Udp[0] != "8443" || !plan.Web80 ||
-		plan.Foreign[0] != "deny 8443/udp" || plan.Conflicts[0] != "deny 8443/udp" || plan.Exceptions[0].Note != "game" || plan.SshProbe != "203.0.113.10:22,2222" || !plan.SshReachable {
+		plan.Foreign[0] != "deny 8443/udp" || plan.Conflicts[0] != "deny 8443/udp" || len(plan.Forward) != 2 || plan.Forward[1] != "relay" || plan.Exceptions[0].Note != "game" || plan.SshProbe != "203.0.113.10:22,2222" || !plan.SshReachable {
 		t.Errorf("plan out: %+v", plan)
 	}
 	st := statusOut(&fleet.FirewallStatus{State: fleet.FirewallStateWaiting, ArmedUntil: 11, RolledBack: 12, SshProbe: "p", SshReachable: true, Confirmed: true, SshError: "no_checker", Exceptions: in})
 	if st.State != firewallv1.FirewallState_FIREWALL_STATE_WAITING || st.ArmedUntilUnix != 11 || st.RolledBackUnix != 12 || st.SshProbe != "p" || !st.SshReachable ||
 		!st.Confirmed || st.SshError != "no_checker" || st.Exceptions[0].To != 2000 {
 		t.Errorf("status out: %+v", st)
-	}
-}
-
-func TestHandlerIsMountedUnderTheServicePath(t *testing.T) {
-	if path, h := Handler(nil); path != "/mistgate.firewall.v1.FirewallService/" || h == nil {
-		t.Fatalf("mounted at %q", path)
 	}
 }

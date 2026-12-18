@@ -47,6 +47,7 @@ type FirewallPlan struct {
 	Web80        bool
 	Foreign      []string
 	Conflicts    []string
+	Forward      []string // what the node forwards (awg, relay, warp): enabling adds narrow FORWARD exceptions for it
 	Exceptions   []FirewallException
 	SshProbe     string
 	SshReachable bool
@@ -166,7 +167,7 @@ func splitList(s string) []string {
 func firewallPlanOf(p map[string]string) *FirewallPlan {
 	out := &FirewallPlan{
 		Refusal: clip(p["refusal"], 32), UfwEnabled: p["enabled"] == "1", Policy: clip(p["policy"], 8), Web80: p["web80"] == "1",
-		Tcp: splitList(p["tcp"]), Udp: splitList(p["udp"]), Foreign: splitList(p["foreign"]), Conflicts: splitList(p["conflicts"]),
+		Tcp: splitList(p["tcp"]), Udp: splitList(p["udp"]), Foreign: splitList(p["foreign"]), Conflicts: splitList(p["conflicts"]), Forward: splitList(p["forward"]),
 		Exceptions: exceptionsOf(p["exceptions_json"]),
 	}
 	for _, s := range splitList(p["ssh"]) {

@@ -68,7 +68,7 @@ func (a *Agent) speedMeter(s *session, r *speedCmd, reply func(*pb.CommandResult
 	a.speed.mu.Unlock()
 
 	if serve {
-		ln, err := net.Listen("tcp", ":0")
+		ln, err := a.listenMeasure(ctx)
 		if err != nil {
 			cancel()
 			a.speed.release()

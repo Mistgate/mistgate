@@ -46,7 +46,7 @@ func exceptionsOut(in []fleet.FirewallException) []*firewallv1.FirewallException
 func planOut(p *fleet.FirewallPlan) *firewallv1.FirewallPlan {
 	return &firewallv1.FirewallPlan{
 		Refusal: p.Refusal, UfwEnabled: p.UfwEnabled, Policy: p.Policy, Ssh: p.Ssh, Tcp: p.Tcp, Udp: p.Udp, Web80: p.Web80,
-		Foreign: p.Foreign, Conflicts: p.Conflicts, Exceptions: exceptionsOut(p.Exceptions), SshProbe: p.SshProbe, SshReachable: p.SshReachable,
+		Foreign: p.Foreign, Conflicts: p.Conflicts, Forward: p.Forward, Exceptions: exceptionsOut(p.Exceptions), SshProbe: p.SshProbe, SshReachable: p.SshReachable,
 	}
 }
 

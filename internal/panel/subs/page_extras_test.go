@@ -14,6 +14,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/pagereach"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
+	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
 
 // What the user page gets besides the person's own data: the owner's announcements, the panel's "What's new", the questions and
@@ -146,7 +147,32 @@ func TestPageAnnouncements(t *testing.T) {
 	}
 }
 
-const notesEn = "## What's new\n" +
+// "Show announcement" off: the announcements are not on the page at all (an empty list, not null), the rest of the extras stay.
+func TestPageAnnouncementsFollowTheToggle(t *testing.T) {
+	r, _, _ := pageWith(t, nil, "en")
+	addAnn(t, r, "a1", time.Now().Add(-time.Hour).Unix(), "work", false, 0, map[string]string{"en": "Works tonight"}, nil)
+	page := func() map[string]any {
+		_, tok := r.newUser(fmt.Sprintf("u%d", time.Now().UnixNano()), nil)
+		h, _ := r.handler(func(c *subs.Config) { c.Announcements = r.st.Announcements })
+		r.h = h
+		d, _ := r.page(tok, "Accept-Language", "en")
+		return d
+	}
+	if got := annIDs(page()); len(got) != 1 || got[0] != "a1" {
+		t.Fatalf("toggle on: announcements = %v, want [a1]", got)
+	}
+	set := subsettings.Defaults()
+	set.UserPage.ShowAnnouncement = false
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	off := page()
+	if off["announcements"] == nil || len(arr(off["announcements"])) != 0 {
+		t.Fatalf("toggle off: announcements = %v, want an empty list", off["announcements"])
+	}
+}
+
+const notesEn ="## What's new\n" +
 	"- Added **the speed check** to Moscow, see [the docs](https://github.com/Mistgate/mistgate/pull/182) by @someone in #182\n" +
 	"- Node `de1.example.com` got a new key at 203.0.113.7:443\n" +
 	"- Wrote to `/etc/mistgate/panel.toml` and ran `systemctl restart mistgate`\n" +

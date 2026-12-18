@@ -217,7 +217,7 @@ describe("moving people in", () => {
     expect(box.textContent).toContain("erin");
     expect(box.textContent).not.toContain("bob"); // the main group
     expect(box.textContent).not.toContain("dave"); // an extra member already
-    expect(button("Add")?.className).toContain("opacity-45");
+    expect(button("Add")?.getAttribute("aria-disabled")).toBe("true");
     await click(by("checkbox", "alice"));
     await click(by("checkbox", "erin"));
     expect(text()).toContain("They stay in their groups and also get what “friends” gives");
@@ -241,7 +241,7 @@ describe("moving people in", () => {
     expect(box.textContent).toContain("erin");
     expect(box.textContent).toContain("dave"); // an extra member of friends can be moved: the group becomes their main one
     expect(box.textContent).not.toContain("bob");
-    expect(button("Move")?.className).toContain("opacity-45");
+    expect(button("Move")?.getAttribute("aria-disabled")).toBe("true");
     await click(by("checkbox", "alice"));
     expect(text()).toContain("Their set and limits become those of this group");
     await click(button("Move 1"));

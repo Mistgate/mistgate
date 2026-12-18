@@ -15,7 +15,8 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// The answers of RunNodeCheck that are not a start (the response's error word).
+// The answers of RunNodeCheck that are not a start (the response's error word). errSourcesOff (switches.go) is one too: every source
+// of the check is switched off.
 const (
 	errUnsupportedCheck = "unsupported_check"
 	errNodeOffline      = "node_offline"
@@ -54,6 +55,13 @@ func (s *Service) RunNodeCheck(ctx context.Context, req *connect.Request[nodeche
 		return reply("", errNodeOffline, 0)
 	case !slices.Contains(live.AgentCaps, spec.cap):
 		return reply("", errAgentTooOld, 0)
+	}
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errReadFailed)
+	}
+	if checkOff(kind, offSet(kind, kv)) {
+		return reply("", errSourcesOff, 0) // the owner switched off what the check asks
 	}
 	now := s.now()
 	if s.isActive(id) {

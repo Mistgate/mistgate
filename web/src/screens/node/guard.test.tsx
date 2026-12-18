@@ -55,7 +55,7 @@ const managed = item("host_firewall", DoctorStatus.OK, "managed", { policy: "den
 const st = (state: FirewallState, over: Partial<FwStatus> = {}): FwStatus => ({ state, armedUntilUnix: 0, rolledBackUnix: 0, sshProbe: "", sshReachable: false, confirmed: false, sshError: "", exceptions: [], ...over });
 const plan = {
   refusal: "", ufwEnabled: false, policy: "allow", ssh: [22, 2222], tcp: ["443"], udp: ["8443", "20000:30000"], web80: true,
-  foreign: ["allow 51820/udp", "deny 25/tcp"], conflicts: [] as string[], exceptions: [] as unknown[], sshProbe: "203.0.113.7:22,2222", sshReachable: true,
+  foreign: ["allow 51820/udp", "deny 25/tcp"], conflicts: [] as string[], forward: [] as string[], exceptions: [] as unknown[], sshProbe: "203.0.113.7:22,2222", sshReachable: true,
 };
 const web = { protocol: "tcp", from: 8080, to: 8080, note: "web" };
 
@@ -187,6 +187,7 @@ describe("closing the server from the card", () => {
     expect(api.planFirewall).toHaveBeenCalledWith({ nodeId: "nod_de1" });
     const planBox = host!.querySelector(".fw-plan")!;
     expect(planBox.textContent).toContain("What will change");
+    expect(planBox.textContent).not.toContain("Forwarded traffic stays allowed"); // this node forwards nothing
     expect(plates(planBox)).toEqual(["22/tcp", "2222/tcp", "443/tcp", "8443/udp", "20000-30000/udp", "80/tcp", "203.0.113.7:22,2222"]);
     expect(planBox.textContent).toContain("There are 2 of them, Mistgate leaves them alone");
     expect(planBox.textContent).not.toContain("deny 25/tcp");
@@ -223,6 +224,15 @@ describe("closing the server from the card", () => {
     expect(api.confirmFirewall).toHaveBeenCalledWith({ nodeId: "nod_de1", armedUntilUnix: BigInt(armed) });
     expect(title()).toBe("Done, the firewall is on");
     expect(text()).toContain("The rollback is cancelled. From now on Mistgate manages UFW");
+  });
+
+  it("tells in the plan that forwarded traffic stays allowed, and for what", async () => {
+    await mount([off, sshOn]);
+    api.planFirewall.mockResolvedValue({ plan: { ...plan, forward: ["awg", "relay", "warp"] } });
+    await click("Close extra ports…");
+    const planBox = host!.querySelector(".fw-plan")!;
+    expect(planBox.textContent).toContain("Forwarded traffic stays allowed");
+    expect(planBox.textContent).toContain("AmneziaWG client traffic, relay forwards, WARP");
   });
 
   it("takes the countdown from the node after a reload, and makes the owner's confirm the main button when nothing can check from outside", async () => {

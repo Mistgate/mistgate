@@ -61,7 +61,7 @@ type Result struct {
 // the unexported ones are the seams of the tests.
 type Options struct {
 	Family   int
-	Sources  []string // ids to ask; empty = all of them
+	Sources  []string // ids to ask; empty = every source that is not OptIn
 	Overall  time.Duration
 	Request  time.Duration
 	Parallel int
@@ -86,7 +86,9 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	ids := o.Sources
 	if len(ids) == 0 {
 		for _, s := range tbl {
-			ids = append(ids, s.ID)
+			if !s.OptIn {
+				ids = append(ids, s.ID)
+			}
 		}
 	}
 	if len(ids) > maxSources {

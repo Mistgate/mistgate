@@ -1,0 +1,448 @@
+/*
+ * The wizard "Carry more nodes through {entry}" (screens/node/relay-wizard-entry.tsx) and the strip of its run on the entry's page (relay-strip.tsx): the
+ * values are pn-ez.css of the board's PnEz (.ez-dlg, .ez-lead, .ez-tb, .ez-hd, .ez-n, .ez-gh, .ez-st, .ez-ps, .ez-get, .ez-sum, .ez-rn, .ez-strip); the rest
+ * of the window (steps, rows of servers, the bar, the wave) is relay-wizard.css, which this file stands on. Tokens are the project's as there; the class
+ * names are the board's with the prefix `wy-ez-`. A row of nodes and of servers is a <label> over a real checkbox that only the screen reader sees.
+ */
+
+.wy-wz.wy-ez {
+  max-width: 920px; /* the Modal's `wide` is 760: the table of nodes has six columns; two classes beat its `md:max-w` */
+}
+.wy-ez .wy-wb {
+  gap: 16px;
+}
+.wy-ez-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.wy-ez-lead b {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text);
+}
+.wy-ez-lead > span {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sec);
+}
+
+/* step 1: the nodes, a table of rows each of which ticks */
+.wy-ez-tb {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.wy-ez-hd,
+.wy-ez-n {
+  display: grid;
+  grid-template-columns: 20px minmax(150px, 1.3fr) minmax(96px, 0.9fr) minmax(112px, 1fr) 96px 136px;
+  align-items: center;
+  column-gap: 16px;
+  padding: 0 16px;
+}
+.wy-ez-hd {
+  height: 36px;
+  font-size: 12px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+}
+.wy-ez-gh {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 16px 16px 8px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.wy-ez-gh b {
+  font-weight: 500;
+  color: var(--sec);
+}
+.wy-ez-n {
+  position: relative;
+  min-height: 48px;
+  padding-block: 8px;
+  row-gap: 4px;
+  border-top: 1px solid var(--border);
+  text-align: start;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s var(--e);
+}
+.wy-ez-gh + .wy-ez-n {
+  border-top-color: transparent;
+}
+.wy-ez-n:hover {
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.wy-ez-n.on {
+  background: color-mix(in srgb, var(--accent-mark) 5%, transparent);
+}
+.wy-ez-n.dis {
+  cursor: default;
+  background: none;
+}
+.wy-ez-n.dis > :not(.wy-ez-hn) {
+  opacity: 0.45;
+}
+.wy-ez-n:has(input:focus-visible),
+.wy-ez .wy-ps:has(input:focus-visible) {
+  outline: 2px solid var(--accent-mark);
+  outline-offset: -2px;
+}
+.wy-ez-nm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.wy-ez-nm b {
+  font-weight: 500;
+}
+.wy-ez-nm em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wy-ez-cc {
+  color: var(--sec);
+}
+.wy-ez-rc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sec);
+}
+.wy-ez-rc.none {
+  color: var(--muted);
+}
+.wy-ez-rc.part {
+  color: var(--warning);
+}
+.wy-ez-rc.bad {
+  color: var(--danger);
+}
+.wy-ez-ld {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.wy-ez-ld b {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--sec);
+}
+.wy-ez-ld i {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--sec) var(--w), var(--step) 0);
+}
+.wy-ez-ld.warn b {
+  color: var(--warning);
+}
+.wy-ez-ld.warn i {
+  background: linear-gradient(90deg, var(--warning) var(--w), var(--step) 0);
+}
+.wy-ez-k {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.wy-ez-hn {
+  grid-column: 2 / -1;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.wy-ez-hn.warn {
+  color: var(--sec);
+}
+.wy-ez-skr {
+  cursor: default;
+}
+.wy-ez-skr:hover {
+  background: none;
+}
+.wy-ez-skr .wy-sk {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--step);
+}
+.wy-ez-skr .s0 {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+}
+.wy-ez-skr .s1 {
+  width: 72px;
+  height: 6px;
+}
+[data-fx] .wy-ez-skr .wy-sk {
+  animation: wy-ez-pulse 1.4s ease-in-out infinite;
+}
+@keyframes wy-ez-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* the states with no table: the error, no other node, every node goes already */
+.wy-ez-st {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.wy-ez-st.bad {
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+}
+.wy-ez-si {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--step);
+  color: var(--sec);
+}
+.wy-ez-st.bad .wy-ez-si {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.wy-ez-si .i {
+  width: 18px;
+  height: 18px;
+}
+.wy-ez-st > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.wy-ez-st b {
+  font-weight: 500;
+}
+.wy-ez-st > div > span {
+  color: var(--sec);
+}
+
+/* step 2: a group of a node, its servers, what people get */
+.wy-ez .wy-pl .h .wy-ez-ph {
+  font-size: 12px;
+  color: var(--muted);
+}
+.wy-ez .wy-ps {
+  grid-template-columns: 20px 200px minmax(0, 1fr) auto;
+  width: 100%;
+  cursor: pointer;
+}
+.wy-ez .wy-ps.off {
+  cursor: default;
+}
+.wy-ez .wy-ps.off > .mono {
+  opacity: 0.6;
+}
+.wy-ez .wy-ps > .mono.clash {
+  font-family: var(--font-sans, inherit);
+  color: var(--warning);
+}
+.wy-ez .wy-ps em {
+  white-space: normal;
+  text-align: end;
+}
+.wy-ez-get {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--accent-mark) 4%, transparent);
+}
+.wy-ez-get > p {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.wy-ez-get > p .wy-gl {
+  margin-top: 5px;
+}
+.wy-ez-get > p.mut {
+  color: var(--muted);
+}
+.wy-ez-pl.none .wy-ez-get {
+  background: none;
+}
+.wy-ez-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.wy-ez-sum b {
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 20px;
+  margin-bottom: 2px;
+}
+.wy-ez-sum p {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--sec);
+}
+.wy-ez-sum p .wy-gl {
+  margin-top: 5px;
+}
+
+/* step 3: the run, a block of servers for each node */
+.wy-ez .wy-rn {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.wy-ez .wy-rn > div > div {
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+}
+.wy-ez .wy-rn > div > div.busy span {
+  color: var(--text);
+}
+.wy-ez .wy-rn .btn,
+.wy-ez .wy-rn button {
+  justify-self: end;
+}
+.wy-ez-res.part {
+  color: var(--warning);
+}
+.wy-ez-stn {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* the strip of the run on the entry's page */
+.wy-ez-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 200px auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-mark) 5%, var(--surface));
+  text-align: start;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.wy-ez-strip .wy-spin {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-mark);
+  border-inline-end-color: transparent;
+  animation: wy-spin 0.8s linear infinite;
+}
+.wy-ez-strip b {
+  font-weight: 500;
+}
+.wy-ez-strip .wy-pg {
+  margin: 0;
+  /* the track under the fill: the strip is tinted, and the window's track (--step) would not show on it */
+  background: linear-gradient(90deg, var(--accent-mark) var(--pgw), color-mix(in srgb, var(--text) 16%, transparent) 0);
+}
+.wy-ez-strip em {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-style: normal;
+  color: var(--sec);
+}
+.wy-ez-strip em .i {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wy-ez-strip:hover em {
+  color: var(--text);
+}
+.wy-ez-strip:dir(rtl) em .i {
+  transform: scaleX(-1);
+}
+/* the pair rows of the entry's list: the time as a client beside the traffic */
+.wy-ez-ms {
+  font-family: var(--font-mono);
+}
+
+@media (width <= 720px) {
+  .wy-ez-hd {
+    display: none;
+  }
+  .wy-ez-n {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+  }
+  .wy-ez-n > .wy-ez-cc,
+  .wy-ez-n > .wy-ez-ld {
+    display: none;
+  }
+  .wy-ez .wy-ps {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  .wy-ez .wy-ps em {
+    text-align: start;
+  }
+  .wy-ez .wy-rn {
+    grid-template-columns: 1fr;
+  }
+  .wy-ez-strip {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .wy-ez-strip .wy-pg {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .wy-ez-st {
+    grid-template-columns: 36px minmax(0, 1fr);
+  }
+  .wy-ez-st > .btn,
+  .wy-ez-st > button,
+  .wy-ez-st > a {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wy-ez-strip .wy-spin,
+  .wy-ez-skr .wy-sk {
+    animation: none !important;
+  }
+}

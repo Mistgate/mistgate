@@ -582,7 +582,7 @@ func (s *Service) senderNames(ctx context.Context) func(string) string {
 }
 
 // relayCheckOf is the message of the relay's latest check (nil before the first), naming the sending nodes.
-func (s *Service) relayCheckOf(ctx context.Context, l store.RelayLink) *adminv1.RelayCheck {
+func (s *Service) relayCheckOf(l store.RelayLink, nameOf func(string) string) *adminv1.RelayCheck {
 	c, ok := l.Check()
 	if !ok || c.At == 0 {
 		return nil
@@ -590,7 +590,7 @@ func (s *Service) relayCheckOf(ctx context.Context, l store.RelayLink) *adminv1.
 	if _, reported := l.Bridge(); l.Reverse() || reported {
 		c.Bridge = l.BridgeStage(s.now()) // derived from the exit's report, shown while there is a bridge to speak of
 	}
-	return relayCheckMsg(c, s.senderNames(ctx))
+	return relayCheckMsg(c, nameOf)
 }
 
 func (s *Service) ListRelayCandidates(ctx context.Context, req *connect.Request[adminv1.ListRelayCandidatesRequest]) (*connect.Response[adminv1.ListRelayCandidatesResponse], error) {

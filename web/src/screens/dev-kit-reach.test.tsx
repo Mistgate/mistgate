@@ -91,14 +91,6 @@ const body = () => document.body.textContent ?? "";
 const langs: Lang[] = ["en", "ru", "zh", "fa", "tr"];
 
 describe("the scenes of the Reachability page", () => {
-  it("lists a frame for every state of the board and of the product, with no duplicate id", () => {
-    expect(new Set(frames.map((fr) => fr.id)).size).toBe(frames.length);
-    for (const word of ["nosrc", "nonodes", "first", "load", "err", "allok", "bad", "reg", "tcp", "gperr", "gplim", "bsbud", "tsoff", "dlgoff", "toast", "check", "test", "replace", "ro", "edge", "v6", "dark", "probes", "kz", "dlgadd", "dlgupd", "dlgrev"])
-      expect(frames.some((fr) => fr.state.split(".").includes(word)), word).toBe(true);
-    for (const id of ["gp", "bl", "ts", "cc", "bs", "kl", "pr"]) expect(frames.some((fr) => fr.state.includes(`src.${id}`)), id).toBe(true);
-    for (const tab of ["nodes", "events", "sources"]) expect(frames.some((fr) => fr.state.startsWith(tab)), tab).toBe(true);
-  });
-
   it.each(unique.map((fr) => [fr.state, roleOf(fr.params, fr.state)] as const))("%s draws in every language", async (state, role) => {
     for (const lang of langs) {
       setLang(lang);

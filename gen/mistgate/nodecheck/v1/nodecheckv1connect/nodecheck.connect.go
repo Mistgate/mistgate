@@ -54,6 +54,12 @@ const (
 	// NodeCheckServiceRunNodeCheckProcedure is the fully-qualified name of the NodeCheckService's
 	// RunNodeCheck RPC.
 	NodeCheckServiceRunNodeCheckProcedure = "/mistgate.nodecheck.v1.NodeCheckService/RunNodeCheck"
+	// NodeCheckServiceGetCheckSourcesProcedure is the fully-qualified name of the NodeCheckService's
+	// GetCheckSources RPC.
+	NodeCheckServiceGetCheckSourcesProcedure = "/mistgate.nodecheck.v1.NodeCheckService/GetCheckSources"
+	// NodeCheckServiceSetCheckSourceProcedure is the fully-qualified name of the NodeCheckService's
+	// SetCheckSource RPC.
+	NodeCheckServiceSetCheckSourceProcedure = "/mistgate.nodecheck.v1.NodeCheckService/SetCheckSource"
 )
 
 // NodeCheckServiceClient is a client for the mistgate.nodecheck.v1.NodeCheckService service.
@@ -67,6 +73,10 @@ type NodeCheckServiceClient interface {
 	GetNodeSpeed(context.Context, *connect.Request[v1.GetNodeSpeedRequest]) (*connect.Response[v1.GetNodeSpeedResponse], error)
 	// Owner only; not available to API tokens.
 	RunNodeCheck(context.Context, *connect.Request[v1.RunNodeCheckRequest]) (*connect.Response[v1.RunNodeCheckResponse], error)
+	// The external services the checks call, each with the owner's switch. Every admin reads it.
+	GetCheckSources(context.Context, *connect.Request[v1.GetCheckSourcesRequest]) (*connect.Response[v1.GetCheckSourcesResponse], error)
+	// Switches one service on or off. Owner only; an API token reaches it only inside the approved plan of node_check_source.
+	SetCheckSource(context.Context, *connect.Request[v1.SetCheckSourceRequest]) (*connect.Response[v1.SetCheckSourceResponse], error)
 }
 
 // NewNodeCheckServiceClient constructs a client for the mistgate.nodecheck.v1.NodeCheckService
@@ -122,18 +132,32 @@ func NewNodeCheckServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(nodeCheckServiceMethods.ByName("RunNodeCheck")),
 			connect.WithClientOptions(opts...),
 		),
+		getCheckSources: connect.NewClient[v1.GetCheckSourcesRequest, v1.GetCheckSourcesResponse](
+			httpClient,
+			baseURL+NodeCheckServiceGetCheckSourcesProcedure,
+			connect.WithSchema(nodeCheckServiceMethods.ByName("GetCheckSources")),
+			connect.WithClientOptions(opts...),
+		),
+		setCheckSource: connect.NewClient[v1.SetCheckSourceRequest, v1.SetCheckSourceResponse](
+			httpClient,
+			baseURL+NodeCheckServiceSetCheckSourceProcedure,
+			connect.WithSchema(nodeCheckServiceMethods.ByName("SetCheckSource")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // nodeCheckServiceClient implements NodeCheckServiceClient.
 type nodeCheckServiceClient struct {
-	getIpRegion    *connect.Client[v1.GetIpRegionRequest, v1.GetIpRegionResponse]
-	getSiteAccess  *connect.Client[v1.GetSiteAccessRequest, v1.GetSiteAccessResponse]
-	getTspuMatrix  *connect.Client[v1.GetTspuMatrixRequest, v1.GetTspuMatrixResponse]
-	getLatencyMap  *connect.Client[v1.GetLatencyMapRequest, v1.GetLatencyMapResponse]
-	getFleetChecks *connect.Client[v1.GetFleetChecksRequest, v1.GetFleetChecksResponse]
-	getNodeSpeed   *connect.Client[v1.GetNodeSpeedRequest, v1.GetNodeSpeedResponse]
-	runNodeCheck   *connect.Client[v1.RunNodeCheckRequest, v1.RunNodeCheckResponse]
+	getIpRegion     *connect.Client[v1.GetIpRegionRequest, v1.GetIpRegionResponse]
+	getSiteAccess   *connect.Client[v1.GetSiteAccessRequest, v1.GetSiteAccessResponse]
+	getTspuMatrix   *connect.Client[v1.GetTspuMatrixRequest, v1.GetTspuMatrixResponse]
+	getLatencyMap   *connect.Client[v1.GetLatencyMapRequest, v1.GetLatencyMapResponse]
+	getFleetChecks  *connect.Client[v1.GetFleetChecksRequest, v1.GetFleetChecksResponse]
+	getNodeSpeed    *connect.Client[v1.GetNodeSpeedRequest, v1.GetNodeSpeedResponse]
+	runNodeCheck    *connect.Client[v1.RunNodeCheckRequest, v1.RunNodeCheckResponse]
+	getCheckSources *connect.Client[v1.GetCheckSourcesRequest, v1.GetCheckSourcesResponse]
+	setCheckSource  *connect.Client[v1.SetCheckSourceRequest, v1.SetCheckSourceResponse]
 }
 
 // GetIpRegion calls mistgate.nodecheck.v1.NodeCheckService.GetIpRegion.
@@ -171,6 +195,16 @@ func (c *nodeCheckServiceClient) RunNodeCheck(ctx context.Context, req *connect.
 	return c.runNodeCheck.CallUnary(ctx, req)
 }
 
+// GetCheckSources calls mistgate.nodecheck.v1.NodeCheckService.GetCheckSources.
+func (c *nodeCheckServiceClient) GetCheckSources(ctx context.Context, req *connect.Request[v1.GetCheckSourcesRequest]) (*connect.Response[v1.GetCheckSourcesResponse], error) {
+	return c.getCheckSources.CallUnary(ctx, req)
+}
+
+// SetCheckSource calls mistgate.nodecheck.v1.NodeCheckService.SetCheckSource.
+func (c *nodeCheckServiceClient) SetCheckSource(ctx context.Context, req *connect.Request[v1.SetCheckSourceRequest]) (*connect.Response[v1.SetCheckSourceResponse], error) {
+	return c.setCheckSource.CallUnary(ctx, req)
+}
+
 // NodeCheckServiceHandler is an implementation of the mistgate.nodecheck.v1.NodeCheckService
 // service.
 type NodeCheckServiceHandler interface {
@@ -183,6 +217,10 @@ type NodeCheckServiceHandler interface {
 	GetNodeSpeed(context.Context, *connect.Request[v1.GetNodeSpeedRequest]) (*connect.Response[v1.GetNodeSpeedResponse], error)
 	// Owner only; not available to API tokens.
 	RunNodeCheck(context.Context, *connect.Request[v1.RunNodeCheckRequest]) (*connect.Response[v1.RunNodeCheckResponse], error)
+	// The external services the checks call, each with the owner's switch. Every admin reads it.
+	GetCheckSources(context.Context, *connect.Request[v1.GetCheckSourcesRequest]) (*connect.Response[v1.GetCheckSourcesResponse], error)
+	// Switches one service on or off. Owner only; an API token reaches it only inside the approved plan of node_check_source.
+	SetCheckSource(context.Context, *connect.Request[v1.SetCheckSourceRequest]) (*connect.Response[v1.SetCheckSourceResponse], error)
 }
 
 // NewNodeCheckServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -234,6 +272,18 @@ func NewNodeCheckServiceHandler(svc NodeCheckServiceHandler, opts ...connect.Han
 		connect.WithSchema(nodeCheckServiceMethods.ByName("RunNodeCheck")),
 		connect.WithHandlerOptions(opts...),
 	)
+	nodeCheckServiceGetCheckSourcesHandler := connect.NewUnaryHandler(
+		NodeCheckServiceGetCheckSourcesProcedure,
+		svc.GetCheckSources,
+		connect.WithSchema(nodeCheckServiceMethods.ByName("GetCheckSources")),
+		connect.WithHandlerOptions(opts...),
+	)
+	nodeCheckServiceSetCheckSourceHandler := connect.NewUnaryHandler(
+		NodeCheckServiceSetCheckSourceProcedure,
+		svc.SetCheckSource,
+		connect.WithSchema(nodeCheckServiceMethods.ByName("SetCheckSource")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.nodecheck.v1.NodeCheckService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NodeCheckServiceGetIpRegionProcedure:
@@ -250,6 +300,10 @@ func NewNodeCheckServiceHandler(svc NodeCheckServiceHandler, opts ...connect.Han
 			nodeCheckServiceGetNodeSpeedHandler.ServeHTTP(w, r)
 		case NodeCheckServiceRunNodeCheckProcedure:
 			nodeCheckServiceRunNodeCheckHandler.ServeHTTP(w, r)
+		case NodeCheckServiceGetCheckSourcesProcedure:
+			nodeCheckServiceGetCheckSourcesHandler.ServeHTTP(w, r)
+		case NodeCheckServiceSetCheckSourceProcedure:
+			nodeCheckServiceSetCheckSourceHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -285,4 +339,12 @@ func (UnimplementedNodeCheckServiceHandler) GetNodeSpeed(context.Context, *conne
 
 func (UnimplementedNodeCheckServiceHandler) RunNodeCheck(context.Context, *connect.Request[v1.RunNodeCheckRequest]) (*connect.Response[v1.RunNodeCheckResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck is not implemented"))
+}
+
+func (UnimplementedNodeCheckServiceHandler) GetCheckSources(context.Context, *connect.Request[v1.GetCheckSourcesRequest]) (*connect.Response[v1.GetCheckSourcesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.nodecheck.v1.NodeCheckService.GetCheckSources is not implemented"))
+}
+
+func (UnimplementedNodeCheckServiceHandler) SetCheckSource(context.Context, *connect.Request[v1.SetCheckSourceRequest]) (*connect.Response[v1.SetCheckSourceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.nodecheck.v1.NodeCheckService.SetCheckSource is not implemented"))
 }

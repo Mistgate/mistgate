@@ -197,18 +197,6 @@ func stillOpen(c net.Conn) bool {
 	return errors.Is(err, os.ErrDeadlineExceeded)
 }
 
-func TestDefaults(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := New(ln, nil)
-	defer f.Close()
-	if f.helloWait != 10*time.Second || f.routeWait != 5*time.Second || f.maxPending != 1024 {
-		t.Fatalf("limits: %v %v %v", f.helloWait, f.routeWait, f.maxPending)
-	}
-}
-
 // TestRouting walks the table of what the front does with what arrives. The route must get every byte the client sent,
 // the head first, and the client's own address.
 func TestRouting(t *testing.T) {

@@ -26,7 +26,7 @@ type CheckState struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Check         string                 `protobuf:"bytes,1,opt,name=check,proto3" json:"check,omitempty"`    // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map | node_speed
 	Family        uint32                 `protobuf:"varint,2,opt,name=family,proto3" json:"family,omitempty"` // 4 | 6; 0 when the check has no family
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`    // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | no_target (node_speed: the fleet has no node of country RU to measure against)
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`    // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | sources_off (ip_region, site_reach: the owner switched off what the check needs: the canary, or every source, or every control or every site) | no_target (node_speed: the fleet has no node of country RU to measure against)
 	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`    // no_network | control_failed | failed when state=error; otherwise empty
 	StartedUnix   int64                  `protobuf:"varint,5,opt,name=started_unix,json=startedUnix,proto3" json:"started_unix,omitempty"`
 	FinishedUnix  int64                  `protobuf:"varint,6,opt,name=finished_unix,json=finishedUnix,proto3" json:"finished_unix,omitempty"` // 0 when never finished
@@ -542,6 +542,8 @@ func (x *VoteGroup) GetAlertOpen() bool {
 	return false
 }
 
+// kind: online | offline; reason: ok | no_answer | limited | parser_broken | unsupported_family | disabled (the owner switched the source off:
+// it was not asked, has no country and is in no count)
 type RegionSource struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -618,6 +620,7 @@ func (x *RegionSource) GetLatencyMs() uint32 {
 	return 0
 }
 
+// value: yes | no | originals_only | empty; good: good | bad | empty; reason as in RegionSource
 type RegionFlag struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1078,7 +1081,7 @@ func (x *SiteGroup) GetSites() []*SiteResult {
 	return nil
 }
 
-// verdict: available | geo_blocked | blocked_network | challenge | unknown
+// verdict: available | geo_blocked | blocked_network | challenge | unknown | disabled (the owner switched the site off: it was not asked and is in no count)
 // layer: dns_fail | dns_stub | tcp_refused | tcp_timeout | tls_reset | tls_cert | http_status | body_marker | redirect_region | ok
 type SiteResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2790,6 +2793,299 @@ func (x *SpeedResult) GetDurationMs() uint32 {
 	return 0
 }
 
+type GetCheckSourcesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCheckSourcesRequest) Reset() {
+	*x = GetCheckSourcesRequest{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCheckSourcesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCheckSourcesRequest) ProtoMessage() {}
+
+func (x *GetCheckSourcesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCheckSourcesRequest.ProtoReflect.Descriptor instead.
+func (*GetCheckSourcesRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{33}
+}
+
+type GetCheckSourcesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sources       []*CheckSource         `protobuf:"bytes,1,rep,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetCheckSourcesResponse) Reset() {
+	*x = GetCheckSourcesResponse{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetCheckSourcesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetCheckSourcesResponse) ProtoMessage() {}
+
+func (x *GetCheckSourcesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetCheckSourcesResponse.ProtoReflect.Descriptor instead.
+func (*GetCheckSourcesResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *GetCheckSourcesResponse) GetSources() []*CheckSource {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+// One service a check calls. The same id may be in both checks (netflix is a flag of ip_region and a site of site_reach): check says which.
+type CheckSource struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Group         string                 `protobuf:"bytes,2,opt,name=group,proto3" json:"group,omitempty"`               // ip_region: geo_db | services | flags; site_reach: geo_restricted | blocked_in_ru | controls
+	Host          string                 `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`                 // the DNS name of the service the node calls, never an address
+	Enabled       bool                   `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`          // the switch as it stands: the owner's, or the default (on, unless opt_in)
+	OptIn         bool                   `protobuf:"varint,5,opt,name=opt_in,json=optIn,proto3" json:"opt_in,omitempty"` // off until the owner turns it on
+	V6            bool                   `protobuf:"varint,6,opt,name=v6,proto3" json:"v6,omitempty"`                    // can be asked over IPv6
+	Plain         bool                   `protobuf:"varint,7,opt,name=plain,proto3" json:"plain,omitempty"`              // reached over http, not https
+	Canary        bool                   `protobuf:"varint,8,opt,name=canary,proto3" json:"canary,omitempty"`            // ip_region only: the node asks it whatever the list says, so switching it off switches the whole check off
+	Check         string                 `protobuf:"bytes,9,opt,name=check,proto3" json:"check,omitempty"`               // ip_region | site_reach
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CheckSource) Reset() {
+	*x = CheckSource{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CheckSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CheckSource) ProtoMessage() {}
+
+func (x *CheckSource) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CheckSource.ProtoReflect.Descriptor instead.
+func (*CheckSource) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *CheckSource) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *CheckSource) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *CheckSource) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *CheckSource) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *CheckSource) GetOptIn() bool {
+	if x != nil {
+		return x.OptIn
+	}
+	return false
+}
+
+func (x *CheckSource) GetV6() bool {
+	if x != nil {
+		return x.V6
+	}
+	return false
+}
+
+func (x *CheckSource) GetPlain() bool {
+	if x != nil {
+		return x.Plain
+	}
+	return false
+}
+
+func (x *CheckSource) GetCanary() bool {
+	if x != nil {
+		return x.Canary
+	}
+	return false
+}
+
+func (x *CheckSource) GetCheck() string {
+	if x != nil {
+		return x.Check
+	}
+	return ""
+}
+
+type SetCheckSourceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Check         string                 `protobuf:"bytes,1,opt,name=check,proto3" json:"check,omitempty"`
+	Id            string                 `protobuf:"bytes,2,opt,name=id,proto3" json:"id,omitempty"`
+	Enabled       bool                   `protobuf:"varint,3,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetCheckSourceRequest) Reset() {
+	*x = SetCheckSourceRequest{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetCheckSourceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetCheckSourceRequest) ProtoMessage() {}
+
+func (x *SetCheckSourceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetCheckSourceRequest.ProtoReflect.Descriptor instead.
+func (*SetCheckSourceRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *SetCheckSourceRequest) GetCheck() string {
+	if x != nil {
+		return x.Check
+	}
+	return ""
+}
+
+func (x *SetCheckSourceRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SetCheckSourceRequest) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type SetCheckSourceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Source        *CheckSource           `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetCheckSourceResponse) Reset() {
+	*x = SetCheckSourceResponse{}
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetCheckSourceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetCheckSourceResponse) ProtoMessage() {}
+
+func (x *SetCheckSourceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetCheckSourceResponse.ProtoReflect.Descriptor instead.
+func (*SetCheckSourceResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *SetCheckSourceResponse) GetSource() *CheckSource {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
 type RunNodeCheckRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
@@ -2800,7 +3096,7 @@ type RunNodeCheckRequest struct {
 
 func (x *RunNodeCheckRequest) Reset() {
 	*x = RunNodeCheckRequest{}
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[33]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2812,7 +3108,7 @@ func (x *RunNodeCheckRequest) String() string {
 func (*RunNodeCheckRequest) ProtoMessage() {}
 
 func (x *RunNodeCheckRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[33]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2825,7 +3121,7 @@ func (x *RunNodeCheckRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunNodeCheckRequest.ProtoReflect.Descriptor instead.
 func (*RunNodeCheckRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{33}
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *RunNodeCheckRequest) GetNodeId() string {
@@ -2845,7 +3141,7 @@ func (x *RunNodeCheckRequest) GetCheck() string {
 type RunNodeCheckResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"` // queued | running; empty with an error
-	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // too_soon | busy | node_offline | agent_too_old | unsupported_check | no_target | target_offline (node_speed)
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // too_soon | busy | node_offline | agent_too_old | unsupported_check | sources_off (ip_region, site_reach: the owner switched off what the check needs) | no_target | target_offline (node_speed)
 	RetryAfterS   uint32                 `protobuf:"varint,3,opt,name=retry_after_s,json=retryAfterS,proto3" json:"retry_after_s,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2853,7 +3149,7 @@ type RunNodeCheckResponse struct {
 
 func (x *RunNodeCheckResponse) Reset() {
 	*x = RunNodeCheckResponse{}
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[34]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2865,7 +3161,7 @@ func (x *RunNodeCheckResponse) String() string {
 func (*RunNodeCheckResponse) ProtoMessage() {}
 
 func (x *RunNodeCheckResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[34]
+	mi := &file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2878,7 +3174,7 @@ func (x *RunNodeCheckResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunNodeCheckResponse.ProtoReflect.Descriptor instead.
 func (*RunNodeCheckResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{34}
+	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RunNodeCheckResponse) GetState() string {
@@ -3170,14 +3466,33 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\tvolume_mb\x18\n" +
 	" \x01(\rR\bvolumeMb\x12\x1f\n" +
 	"\vduration_ms\x18\v \x01(\rR\n" +
-	"durationMs\"D\n" +
+	"durationMs\"\x18\n" +
+	"\x16GetCheckSourcesRequest\"W\n" +
+	"\x17GetCheckSourcesResponse\x12<\n" +
+	"\asources\x18\x01 \x03(\v2\".mistgate.nodecheck.v1.CheckSourceR\asources\"\xcc\x01\n" +
+	"\vCheckSource\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05group\x18\x02 \x01(\tR\x05group\x12\x12\n" +
+	"\x04host\x18\x03 \x01(\tR\x04host\x12\x18\n" +
+	"\aenabled\x18\x04 \x01(\bR\aenabled\x12\x15\n" +
+	"\x06opt_in\x18\x05 \x01(\bR\x05optIn\x12\x0e\n" +
+	"\x02v6\x18\x06 \x01(\bR\x02v6\x12\x14\n" +
+	"\x05plain\x18\a \x01(\bR\x05plain\x12\x16\n" +
+	"\x06canary\x18\b \x01(\bR\x06canary\x12\x14\n" +
+	"\x05check\x18\t \x01(\tR\x05check\"W\n" +
+	"\x15SetCheckSourceRequest\x12\x14\n" +
+	"\x05check\x18\x01 \x01(\tR\x05check\x12\x0e\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\x12\x18\n" +
+	"\aenabled\x18\x03 \x01(\bR\aenabled\"T\n" +
+	"\x16SetCheckSourceResponse\x12:\n" +
+	"\x06source\x18\x01 \x01(\v2\".mistgate.nodecheck.v1.CheckSourceR\x06source\"D\n" +
 	"\x13RunNodeCheckRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x14\n" +
 	"\x05check\x18\x02 \x01(\tR\x05check\"f\n" +
 	"\x14RunNodeCheckResponse\x12\x14\n" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\x14\n" +
 	"\x05error\x18\x02 \x01(\tR\x05error\x12\"\n" +
-	"\rretry_after_s\x18\x03 \x01(\rR\vretryAfterS2\xfd\x05\n" +
+	"\rretry_after_s\x18\x03 \x01(\rR\vretryAfterS2\xde\a\n" +
 	"\x10NodeCheckService\x12d\n" +
 	"\vGetIpRegion\x12).mistgate.nodecheck.v1.GetIpRegionRequest\x1a*.mistgate.nodecheck.v1.GetIpRegionResponse\x12j\n" +
 	"\rGetSiteAccess\x12+.mistgate.nodecheck.v1.GetSiteAccessRequest\x1a,.mistgate.nodecheck.v1.GetSiteAccessResponse\x12j\n" +
@@ -3185,7 +3500,9 @@ const file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc = "" +
 	"\rGetLatencyMap\x12+.mistgate.nodecheck.v1.GetLatencyMapRequest\x1a,.mistgate.nodecheck.v1.GetLatencyMapResponse\x12m\n" +
 	"\x0eGetFleetChecks\x12,.mistgate.nodecheck.v1.GetFleetChecksRequest\x1a-.mistgate.nodecheck.v1.GetFleetChecksResponse\x12g\n" +
 	"\fGetNodeSpeed\x12*.mistgate.nodecheck.v1.GetNodeSpeedRequest\x1a+.mistgate.nodecheck.v1.GetNodeSpeedResponse\x12g\n" +
-	"\fRunNodeCheck\x12*.mistgate.nodecheck.v1.RunNodeCheckRequest\x1a+.mistgate.nodecheck.v1.RunNodeCheckResponseB\xe5\x01\n" +
+	"\fRunNodeCheck\x12*.mistgate.nodecheck.v1.RunNodeCheckRequest\x1a+.mistgate.nodecheck.v1.RunNodeCheckResponse\x12p\n" +
+	"\x0fGetCheckSources\x12-.mistgate.nodecheck.v1.GetCheckSourcesRequest\x1a..mistgate.nodecheck.v1.GetCheckSourcesResponse\x12m\n" +
+	"\x0eSetCheckSource\x12,.mistgate.nodecheck.v1.SetCheckSourceRequest\x1a-.mistgate.nodecheck.v1.SetCheckSourceResponseB\xe5\x01\n" +
 	"\x19com.mistgate.nodecheck.v1B\x0eNodecheckProtoP\x01ZBgithub.com/mistgate/mistgate/gen/mistgate/nodecheck/v1;nodecheckv1\xa2\x02\x03MNX\xaa\x02\x15Mistgate.Nodecheck.V1\xca\x02\x15Mistgate\\Nodecheck\\V1\xe2\x02!Mistgate\\Nodecheck\\V1\\GPBMetadata\xea\x02\x17Mistgate::Nodecheck::V1b\x06proto3"
 
 var (
@@ -3200,44 +3517,49 @@ func file_mistgate_nodecheck_v1_nodecheck_proto_rawDescGZIP() []byte {
 	return file_mistgate_nodecheck_v1_nodecheck_proto_rawDescData
 }
 
-var file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_mistgate_nodecheck_v1_nodecheck_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_mistgate_nodecheck_v1_nodecheck_proto_goTypes = []any{
-	(*CheckState)(nil),             // 0: mistgate.nodecheck.v1.CheckState
-	(*GetIpRegionRequest)(nil),     // 1: mistgate.nodecheck.v1.GetIpRegionRequest
-	(*GetIpRegionResponse)(nil),    // 2: mistgate.nodecheck.v1.GetIpRegionResponse
-	(*IpRegionResult)(nil),         // 3: mistgate.nodecheck.v1.IpRegionResult
-	(*AsnInfo)(nil),                // 4: mistgate.nodecheck.v1.AsnInfo
-	(*VoteGroup)(nil),              // 5: mistgate.nodecheck.v1.VoteGroup
-	(*RegionSource)(nil),           // 6: mistgate.nodecheck.v1.RegionSource
-	(*RegionFlag)(nil),             // 7: mistgate.nodecheck.v1.RegionFlag
-	(*Reputation)(nil),             // 8: mistgate.nodecheck.v1.Reputation
-	(*CountryChange)(nil),          // 9: mistgate.nodecheck.v1.CountryChange
-	(*GetSiteAccessRequest)(nil),   // 10: mistgate.nodecheck.v1.GetSiteAccessRequest
-	(*GetSiteAccessResponse)(nil),  // 11: mistgate.nodecheck.v1.GetSiteAccessResponse
-	(*SiteReachResult)(nil),        // 12: mistgate.nodecheck.v1.SiteReachResult
-	(*SiteGroup)(nil),              // 13: mistgate.nodecheck.v1.SiteGroup
-	(*SiteResult)(nil),             // 14: mistgate.nodecheck.v1.SiteResult
-	(*GetTspuMatrixRequest)(nil),   // 15: mistgate.nodecheck.v1.GetTspuMatrixRequest
-	(*GetTspuMatrixResponse)(nil),  // 16: mistgate.nodecheck.v1.GetTspuMatrixResponse
-	(*PortSummary)(nil),            // 17: mistgate.nodecheck.v1.PortSummary
-	(*Vantage)(nil),                // 18: mistgate.nodecheck.v1.Vantage
-	(*VantagePort)(nil),            // 19: mistgate.nodecheck.v1.VantagePort
-	(*SourceInfo)(nil),             // 20: mistgate.nodecheck.v1.SourceInfo
-	(*DpiFromNode)(nil),            // 21: mistgate.nodecheck.v1.DpiFromNode
-	(*DpiTarget)(nil),              // 22: mistgate.nodecheck.v1.DpiTarget
-	(*GetLatencyMapRequest)(nil),   // 23: mistgate.nodecheck.v1.GetLatencyMapRequest
-	(*GetLatencyMapResponse)(nil),  // 24: mistgate.nodecheck.v1.GetLatencyMapResponse
-	(*LatencyGroup)(nil),           // 25: mistgate.nodecheck.v1.LatencyGroup
-	(*LatencyPoint)(nil),           // 26: mistgate.nodecheck.v1.LatencyPoint
-	(*GetFleetChecksRequest)(nil),  // 27: mistgate.nodecheck.v1.GetFleetChecksRequest
-	(*GetFleetChecksResponse)(nil), // 28: mistgate.nodecheck.v1.GetFleetChecksResponse
-	(*FleetCheckRow)(nil),          // 29: mistgate.nodecheck.v1.FleetCheckRow
-	(*GetNodeSpeedRequest)(nil),    // 30: mistgate.nodecheck.v1.GetNodeSpeedRequest
-	(*GetNodeSpeedResponse)(nil),   // 31: mistgate.nodecheck.v1.GetNodeSpeedResponse
-	(*SpeedResult)(nil),            // 32: mistgate.nodecheck.v1.SpeedResult
-	(*RunNodeCheckRequest)(nil),    // 33: mistgate.nodecheck.v1.RunNodeCheckRequest
-	(*RunNodeCheckResponse)(nil),   // 34: mistgate.nodecheck.v1.RunNodeCheckResponse
-	nil,                            // 35: mistgate.nodecheck.v1.VoteGroup.DissentEntry
+	(*CheckState)(nil),              // 0: mistgate.nodecheck.v1.CheckState
+	(*GetIpRegionRequest)(nil),      // 1: mistgate.nodecheck.v1.GetIpRegionRequest
+	(*GetIpRegionResponse)(nil),     // 2: mistgate.nodecheck.v1.GetIpRegionResponse
+	(*IpRegionResult)(nil),          // 3: mistgate.nodecheck.v1.IpRegionResult
+	(*AsnInfo)(nil),                 // 4: mistgate.nodecheck.v1.AsnInfo
+	(*VoteGroup)(nil),               // 5: mistgate.nodecheck.v1.VoteGroup
+	(*RegionSource)(nil),            // 6: mistgate.nodecheck.v1.RegionSource
+	(*RegionFlag)(nil),              // 7: mistgate.nodecheck.v1.RegionFlag
+	(*Reputation)(nil),              // 8: mistgate.nodecheck.v1.Reputation
+	(*CountryChange)(nil),           // 9: mistgate.nodecheck.v1.CountryChange
+	(*GetSiteAccessRequest)(nil),    // 10: mistgate.nodecheck.v1.GetSiteAccessRequest
+	(*GetSiteAccessResponse)(nil),   // 11: mistgate.nodecheck.v1.GetSiteAccessResponse
+	(*SiteReachResult)(nil),         // 12: mistgate.nodecheck.v1.SiteReachResult
+	(*SiteGroup)(nil),               // 13: mistgate.nodecheck.v1.SiteGroup
+	(*SiteResult)(nil),              // 14: mistgate.nodecheck.v1.SiteResult
+	(*GetTspuMatrixRequest)(nil),    // 15: mistgate.nodecheck.v1.GetTspuMatrixRequest
+	(*GetTspuMatrixResponse)(nil),   // 16: mistgate.nodecheck.v1.GetTspuMatrixResponse
+	(*PortSummary)(nil),             // 17: mistgate.nodecheck.v1.PortSummary
+	(*Vantage)(nil),                 // 18: mistgate.nodecheck.v1.Vantage
+	(*VantagePort)(nil),             // 19: mistgate.nodecheck.v1.VantagePort
+	(*SourceInfo)(nil),              // 20: mistgate.nodecheck.v1.SourceInfo
+	(*DpiFromNode)(nil),             // 21: mistgate.nodecheck.v1.DpiFromNode
+	(*DpiTarget)(nil),               // 22: mistgate.nodecheck.v1.DpiTarget
+	(*GetLatencyMapRequest)(nil),    // 23: mistgate.nodecheck.v1.GetLatencyMapRequest
+	(*GetLatencyMapResponse)(nil),   // 24: mistgate.nodecheck.v1.GetLatencyMapResponse
+	(*LatencyGroup)(nil),            // 25: mistgate.nodecheck.v1.LatencyGroup
+	(*LatencyPoint)(nil),            // 26: mistgate.nodecheck.v1.LatencyPoint
+	(*GetFleetChecksRequest)(nil),   // 27: mistgate.nodecheck.v1.GetFleetChecksRequest
+	(*GetFleetChecksResponse)(nil),  // 28: mistgate.nodecheck.v1.GetFleetChecksResponse
+	(*FleetCheckRow)(nil),           // 29: mistgate.nodecheck.v1.FleetCheckRow
+	(*GetNodeSpeedRequest)(nil),     // 30: mistgate.nodecheck.v1.GetNodeSpeedRequest
+	(*GetNodeSpeedResponse)(nil),    // 31: mistgate.nodecheck.v1.GetNodeSpeedResponse
+	(*SpeedResult)(nil),             // 32: mistgate.nodecheck.v1.SpeedResult
+	(*GetCheckSourcesRequest)(nil),  // 33: mistgate.nodecheck.v1.GetCheckSourcesRequest
+	(*GetCheckSourcesResponse)(nil), // 34: mistgate.nodecheck.v1.GetCheckSourcesResponse
+	(*CheckSource)(nil),             // 35: mistgate.nodecheck.v1.CheckSource
+	(*SetCheckSourceRequest)(nil),   // 36: mistgate.nodecheck.v1.SetCheckSourceRequest
+	(*SetCheckSourceResponse)(nil),  // 37: mistgate.nodecheck.v1.SetCheckSourceResponse
+	(*RunNodeCheckRequest)(nil),     // 38: mistgate.nodecheck.v1.RunNodeCheckRequest
+	(*RunNodeCheckResponse)(nil),    // 39: mistgate.nodecheck.v1.RunNodeCheckResponse
+	nil,                             // 40: mistgate.nodecheck.v1.VoteGroup.DissentEntry
 }
 var file_mistgate_nodecheck_v1_nodecheck_proto_depIdxs = []int32{
 	3,  // 0: mistgate.nodecheck.v1.GetIpRegionResponse.results:type_name -> mistgate.nodecheck.v1.IpRegionResult
@@ -3248,7 +3570,7 @@ var file_mistgate_nodecheck_v1_nodecheck_proto_depIdxs = []int32{
 	5,  // 5: mistgate.nodecheck.v1.IpRegionResult.services:type_name -> mistgate.nodecheck.v1.VoteGroup
 	7,  // 6: mistgate.nodecheck.v1.IpRegionResult.flags:type_name -> mistgate.nodecheck.v1.RegionFlag
 	8,  // 7: mistgate.nodecheck.v1.IpRegionResult.reputation:type_name -> mistgate.nodecheck.v1.Reputation
-	35, // 8: mistgate.nodecheck.v1.VoteGroup.dissent:type_name -> mistgate.nodecheck.v1.VoteGroup.DissentEntry
+	40, // 8: mistgate.nodecheck.v1.VoteGroup.dissent:type_name -> mistgate.nodecheck.v1.VoteGroup.DissentEntry
 	6,  // 9: mistgate.nodecheck.v1.VoteGroup.sources:type_name -> mistgate.nodecheck.v1.RegionSource
 	12, // 10: mistgate.nodecheck.v1.GetSiteAccessResponse.results:type_name -> mistgate.nodecheck.v1.SiteReachResult
 	0,  // 11: mistgate.nodecheck.v1.SiteReachResult.head:type_name -> mistgate.nodecheck.v1.CheckState
@@ -3272,25 +3594,31 @@ var file_mistgate_nodecheck_v1_nodecheck_proto_depIdxs = []int32{
 	0,  // 29: mistgate.nodecheck.v1.GetNodeSpeedResponse.head:type_name -> mistgate.nodecheck.v1.CheckState
 	32, // 30: mistgate.nodecheck.v1.GetNodeSpeedResponse.last:type_name -> mistgate.nodecheck.v1.SpeedResult
 	32, // 31: mistgate.nodecheck.v1.GetNodeSpeedResponse.history:type_name -> mistgate.nodecheck.v1.SpeedResult
-	1,  // 32: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:input_type -> mistgate.nodecheck.v1.GetIpRegionRequest
-	10, // 33: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:input_type -> mistgate.nodecheck.v1.GetSiteAccessRequest
-	15, // 34: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:input_type -> mistgate.nodecheck.v1.GetTspuMatrixRequest
-	23, // 35: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:input_type -> mistgate.nodecheck.v1.GetLatencyMapRequest
-	27, // 36: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:input_type -> mistgate.nodecheck.v1.GetFleetChecksRequest
-	30, // 37: mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed:input_type -> mistgate.nodecheck.v1.GetNodeSpeedRequest
-	33, // 38: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:input_type -> mistgate.nodecheck.v1.RunNodeCheckRequest
-	2,  // 39: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:output_type -> mistgate.nodecheck.v1.GetIpRegionResponse
-	11, // 40: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:output_type -> mistgate.nodecheck.v1.GetSiteAccessResponse
-	16, // 41: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:output_type -> mistgate.nodecheck.v1.GetTspuMatrixResponse
-	24, // 42: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:output_type -> mistgate.nodecheck.v1.GetLatencyMapResponse
-	28, // 43: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:output_type -> mistgate.nodecheck.v1.GetFleetChecksResponse
-	31, // 44: mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed:output_type -> mistgate.nodecheck.v1.GetNodeSpeedResponse
-	34, // 45: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:output_type -> mistgate.nodecheck.v1.RunNodeCheckResponse
-	39, // [39:46] is the sub-list for method output_type
-	32, // [32:39] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	35, // 32: mistgate.nodecheck.v1.GetCheckSourcesResponse.sources:type_name -> mistgate.nodecheck.v1.CheckSource
+	35, // 33: mistgate.nodecheck.v1.SetCheckSourceResponse.source:type_name -> mistgate.nodecheck.v1.CheckSource
+	1,  // 34: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:input_type -> mistgate.nodecheck.v1.GetIpRegionRequest
+	10, // 35: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:input_type -> mistgate.nodecheck.v1.GetSiteAccessRequest
+	15, // 36: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:input_type -> mistgate.nodecheck.v1.GetTspuMatrixRequest
+	23, // 37: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:input_type -> mistgate.nodecheck.v1.GetLatencyMapRequest
+	27, // 38: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:input_type -> mistgate.nodecheck.v1.GetFleetChecksRequest
+	30, // 39: mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed:input_type -> mistgate.nodecheck.v1.GetNodeSpeedRequest
+	38, // 40: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:input_type -> mistgate.nodecheck.v1.RunNodeCheckRequest
+	33, // 41: mistgate.nodecheck.v1.NodeCheckService.GetCheckSources:input_type -> mistgate.nodecheck.v1.GetCheckSourcesRequest
+	36, // 42: mistgate.nodecheck.v1.NodeCheckService.SetCheckSource:input_type -> mistgate.nodecheck.v1.SetCheckSourceRequest
+	2,  // 43: mistgate.nodecheck.v1.NodeCheckService.GetIpRegion:output_type -> mistgate.nodecheck.v1.GetIpRegionResponse
+	11, // 44: mistgate.nodecheck.v1.NodeCheckService.GetSiteAccess:output_type -> mistgate.nodecheck.v1.GetSiteAccessResponse
+	16, // 45: mistgate.nodecheck.v1.NodeCheckService.GetTspuMatrix:output_type -> mistgate.nodecheck.v1.GetTspuMatrixResponse
+	24, // 46: mistgate.nodecheck.v1.NodeCheckService.GetLatencyMap:output_type -> mistgate.nodecheck.v1.GetLatencyMapResponse
+	28, // 47: mistgate.nodecheck.v1.NodeCheckService.GetFleetChecks:output_type -> mistgate.nodecheck.v1.GetFleetChecksResponse
+	31, // 48: mistgate.nodecheck.v1.NodeCheckService.GetNodeSpeed:output_type -> mistgate.nodecheck.v1.GetNodeSpeedResponse
+	39, // 49: mistgate.nodecheck.v1.NodeCheckService.RunNodeCheck:output_type -> mistgate.nodecheck.v1.RunNodeCheckResponse
+	34, // 50: mistgate.nodecheck.v1.NodeCheckService.GetCheckSources:output_type -> mistgate.nodecheck.v1.GetCheckSourcesResponse
+	37, // 51: mistgate.nodecheck.v1.NodeCheckService.SetCheckSource:output_type -> mistgate.nodecheck.v1.SetCheckSourceResponse
+	43, // [43:52] is the sub-list for method output_type
+	34, // [34:43] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_nodecheck_v1_nodecheck_proto_init() }
@@ -3304,7 +3632,7 @@ func file_mistgate_nodecheck_v1_nodecheck_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc), len(file_mistgate_nodecheck_v1_nodecheck_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   36,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

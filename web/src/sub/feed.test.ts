@@ -69,6 +69,17 @@ describe("Анонсы and Что нового", () => {
     expect(el.querySelector("#u-news")).not.toBeNull();
   });
 
+  it("the owner's switch \"Show announcement\" off: neither the banner nor the list is drawn, the release notes stay", () => {
+    const d = normalize(structuredClone(devPage("case=feed")));
+    expect(d.announcements.length).toBeGreaterThan(0);
+    d.options.show_announcement = false;
+    const el = view(d, state("android", { returning: true }), actions());
+    expect(el.querySelector(".u-ann")).toBeNull();
+    expect(el.querySelector("#u-news")).toBeNull();
+    expect(el.querySelector(".u-nw .u-pin")).toBeNull();
+    expect(el.querySelector("#u-log")).not.toBeNull();
+  });
+
   it("the release notes: the version, the date, a chip for each kind of change", () => {
     const { el } = page("feed");
     const log = el.querySelector("#u-log")!.parentElement!;

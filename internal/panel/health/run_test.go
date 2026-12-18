@@ -4,6 +4,7 @@ package health
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,7 +42,12 @@ func (r *engineRig) restart(inbound string) {
 	}
 	r.t.Cleanup(func() { e.Close(context.Background()) })
 	r.e = e
+	// The same UDP port is bound again; another test may hold it for a moment after the old engine let go.
 	rep, err := e.Apply(r.ctx, r.spec, r.creds)
+	for i := 0; err != nil && strings.Contains(err.Error(), "address already in use") && i < 50; i++ {
+		time.Sleep(100 * time.Millisecond)
+		rep, err = e.Apply(r.ctx, r.spec, r.creds)
+	}
 	if err != nil {
 		r.t.Fatal(err)
 	}

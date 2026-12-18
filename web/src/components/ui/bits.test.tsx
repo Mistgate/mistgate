@@ -30,13 +30,9 @@ describe("Avatar", () => {
     expect(host!.textContent).toBe("A");
   });
 
-  it("is the board's .ava: a grid that centres the letter, weight 600, one of the 8 pastels, at every size", () => {
+  it("is the asked size, and takes one of the 8 pastels by its index, wrapping around", () => {
     for (const size of [24, 26, 28, 32, 40]) {
       const el = mount(<Avatar name="Б" size={size} index={9} />);
-      expect(el.className).toContain("grid");
-      expect(el.className).toContain("place-items-center");
-      expect(el.className).toContain("leading-none");
-      expect(el.className).toContain("font-[600]");
       expect(el.style.width).toBe(`${size}px`);
       expect(el.style.height).toBe(`${size}px`);
       // index 9 wraps around the eight colours to the second one

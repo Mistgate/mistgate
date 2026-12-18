@@ -286,7 +286,8 @@ func TestARunThatFailsOrDoesNotFitIsSkipped(t *testing.T) {
 		t.Errorf("the result must say 1 of 3 worked and why: total %d, failures %v", r.RunsTotal, r.Failures)
 	}
 
-	cfg = small(ep(paced(t, 0)))
+	// Paced, so a run lasts its DownFor: unpaced, a fast machine reaches DownCap over loopback early and every run fits.
+	cfg = small(ep(paced(t, 1_000_000)))
 	cfg.Runs, cfg.Pause, cfg.DownFor, cfg.UpFor, cfg.Warm = 5, 10*time.Millisecond, 300*time.Millisecond, 100*time.Millisecond, 0
 	cfg.Overall = 3 * time.Second // each run needs DownFor + UpFor + 2 s of grace in what is left
 	r, err = Run(context.Background(), cfg)

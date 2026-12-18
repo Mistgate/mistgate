@@ -6,7 +6,7 @@ import { AddNodeWindow } from "@/components/add-node";
 import { StepUpProvider } from "@/components/step-up";
 import { setLang } from "@/i18n";
 import { en } from "@/i18n/en";
-import { cards, frames, seededWindow, windows, windowSeed } from "./dev-kit-node-share";
+import { seededWindow, windows, windowSeed } from "./dev-kit-node-share";
 
 // The scenes of /dev-kit?only=node-share draw the real card and the real window on made-up data: every state a frame names must exist,
 // and the windows must draw in every language. (The card's states are drawn by node/share.test.tsx.)
@@ -55,11 +55,6 @@ async function draw(state: string) {
 }
 
 describe("the scenes of who gets a node", () => {
-  it("every frame names a state that exists", () => {
-    for (const f of frames) expect(f.state in cards || f.state in windows, f.id).toBe(true);
-    expect(new Set(frames.map((f) => f.id)).size).toBe(frames.length);
-  });
-
   it.each(Object.keys(windows))("%s draws", async (state) => {
     await draw(state);
     const body = document.body.textContent ?? "";

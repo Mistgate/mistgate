@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // The host side of the relay forwards (agent.proto "RELAY FORWARDS"). A forward passes the encrypted traffic of one port
@@ -29,7 +31,7 @@ const (
 	// NftRelayTable is the table of the relay forwards. The doctor treats it as ours.
 	NftRelayTable = "mistgate_relay"
 	// MaxForwards bounds the forwards of one node.
-	MaxForwards = 64
+	MaxForwards = plugin.MaxRelayForwards
 	// MinForwardPort is the lowest port a forward may listen on, besides 443: well-known ports, sshd 22 and ACME 80 stay out of reach.
 	MinForwardPort = 1024
 )

@@ -1,0 +1,69 @@
+proxies:
+  - name: "\U0001F1E9\U0001F1EA DE · Hysteria2 premium"
+    type: hysteria2
+    server: "de1.example.com"
+    port: 4443
+    ports: "20000-30000"
+    hop-interval: "30"
+    password: "<secret>"
+    obfs: salamander
+    obfs-password: "golden-obfs-password"
+    sni: "de1.example.com"
+    skip-cert-verify: false
+    alpn: [h3]
+  - name: "\U0001F1E9\U0001F1EA DE · Hysteria2 premium · via FI"
+    type: hysteria2
+    server: "fi1.example.com"
+    port: 8443
+    password: "<secret>"
+    obfs: salamander
+    obfs-password: "golden-obfs-password"
+    sni: "de1.example.com"
+    skip-cert-verify: false
+    alpn: [h3]
+  - name: "\U0001F1E9\U0001F1EA DE · Hysteria2 premium 2"
+    type: hysteria2
+    server: "de2.example.com"
+    port: 4443
+    ports: "20000-30000"
+    hop-interval: "30"
+    password: "<secret>"
+    obfs: salamander
+    obfs-password: "golden-obfs-password"
+    sni: "de2.example.com"
+    skip-cert-verify: false
+    alpn: [h3]
+  - name: "\U0001F1E9\U0001F1EA DE · Hysteria2 premium · via FI 2"
+    type: hysteria2
+    server: "fi1.example.com"
+    port: 8444
+    password: "<secret>"
+    obfs: salamander
+    obfs-password: "golden-obfs-password"
+    sni: "de2.example.com"
+    skip-cert-verify: false
+    alpn: [h3]
+proxy-groups:
+  - name: "Example VPN"
+    type: select
+    proxies:
+      - "Auto"
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium"
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium · via FI"
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium 2"
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium · via FI 2"
+      - "DIRECT"
+  - name: "Auto"
+    type: url-test
+    proxies:
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium"
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium · via FI"
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium 2"
+      - "\U0001F1E9\U0001F1EA DE · Hysteria2 premium · via FI 2"
+    url: "https://www.gstatic.com/generate_204"
+    interval: 300
+    tolerance: 50
+    lazy: true
+    timeout: 5000
+rules:
+  - "MATCH,Example VPN"

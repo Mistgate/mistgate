@@ -674,7 +674,8 @@ func TestEntryAcceptErrorsUseExponentialBackoff(t *testing.T) {
 		}
 	}
 	first, second, third := calls[1].Sub(calls[0]), calls[2].Sub(calls[1]), calls[3].Sub(calls[2])
-	if first < 8*time.Millisecond || second < first+5*time.Millisecond || third < second+10*time.Millisecond {
+	// The waits are 10, 20 and 40 ms (doubling up to the max); a timer only ever fires late, so each is checked against its own floor.
+	if first < 8*time.Millisecond || second < 18*time.Millisecond || third < 36*time.Millisecond {
 		t.Fatalf("accept retry intervals = %s, %s, %s", first, second, third)
 	}
 	cancel()

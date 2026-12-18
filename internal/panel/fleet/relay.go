@@ -27,20 +27,27 @@ func (f *Fleet) relayForwards(ctx context.Context, n store.NodeRow, caps []strin
 	if err != nil || len(links) == 0 {
 		return nil, err
 	}
+	// The exits and their servers are read once for all the relays (not once per relay); indexes, not maps of the rows, see RelayExitNodes.
+	exits, err := f.st.RelayExitNodes(ctx, n.ID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := f.st.RelayExitInbounds(ctx, n.ID)
+	if err != nil {
+		return nil, err
+	}
 	var out []plugin.RelayForward
 	var doctors map[string]store.IPv6Doctor // read for the first relay on an IPv6 leg
 	for _, l := range links {
 		if !l.Live() {
 			continue
 		}
-		exit, err := f.st.Node(ctx, l.ExitNodeID)
-		if err != nil {
-			return nil, err
+		xi := slices.IndexFunc(exits, func(x store.NodeRow) bool { return x.ID == l.ExitNodeID })
+		ri := slices.IndexFunc(rows, func(r store.FleetInboundRow) bool { return r.ID == l.InboundID })
+		if xi < 0 || ri < 0 {
+			return nil, store.ErrNotFound
 		}
-		row, err := f.st.FleetInbound(ctx, l.InboundID)
-		if err != nil {
-			return nil, err
-		}
+		exit, row := exits[xi], rows[ri]
 		spec, err := f.buildSpec(exit, row)
 		if err != nil {
 			f.log.Warn("relay: the server's spec does not build, the forward is left out", "relay", l.ID, "inbound", l.InboundID, "err", err)

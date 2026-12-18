@@ -228,6 +228,7 @@ type Agent struct {
 	sniScan       sniScanState
 	nodeCheck     nodeCheckState
 	speed         speedState
+	measure       measurePorts // TCP ports of the running speed measures, kept open in the host firewall (speed_port.go)
 	linkCounterMu sync.Mutex
 	linkVolumes   map[linkCounterKey]linkCounterVolume
 	linkWindow    time.Duration // test seam; zero selects the production ten-minute window
@@ -2282,6 +2283,13 @@ func (a *Agent) retire(ctx context.Context, j job) {
 	if a.cfg.Warp != nil && (a.warpConfigured() || a.warpRouted) {
 		if err := a.cfg.Warp.Cleanup(hctx); err != nil {
 			errs = append(errs, fmt.Errorf("warp cleanup: %w", err))
+		}
+	}
+	// A UFW the panel closed stays closed once the state that manages it is gone: hand it back as it was first (the same
+	// path as the card's "turn off"), then Cleanup takes the port rules. Not managed by us is nothing to undo.
+	if fm, ok := a.firewallManager(); ok {
+		if err := fm.DisableFirewall(hctx); err != nil && !errors.Is(err, hostctl.ErrFirewallNotManaged) {
+			errs = append(errs, fmt.Errorf("firewall restore: %w", err))
 		}
 	}
 	if err := a.host.Cleanup(hctx); err != nil {

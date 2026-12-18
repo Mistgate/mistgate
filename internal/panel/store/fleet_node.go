@@ -123,6 +123,14 @@ func (s *Store) Node(ctx context.Context, id string) (NodeRow, error) {
 	return scanNode(s.R.QueryRowContext(ctx, `SELECT `+nodeCols+` FROM node WHERE id = ?`, id))
 }
 
+// RelayExitNodes reads the exit nodes of the switched-on relays of an entry in one query, by name (retired nodes included, as in
+// Node). A relay of the entry that is switched on has its exit here: the caller reads RelayLinks first, and a relay that went
+// off or away between the two reads has no row. One query for all the relays, with the entry as its only parameter, so there is
+// no list of ids to bound; and a slice, not a map of the rows: the provision Worker's size limit leaves no room for more code.
+func (s *Store) RelayExitNodes(ctx context.Context, viaNodeID string) ([]NodeRow, error) {
+	return s.nodesWhere(ctx, `id IN (SELECT i.node_id FROM relay r JOIN inbound i ON i.id = r.inbound_id WHERE r.via_node_id = ? AND r.enabled = 1)`, viaNodeID)
+}
+
 // MarkNodeLinkSealed records that the node opened a sealed link session.
 func (s *Store) MarkNodeLinkSealed(ctx context.Context, id string) error {
 	_, err := s.W.ExecContext(ctx, `UPDATE node SET link_sealed = 1 WHERE id = ?`, id)
@@ -144,11 +152,16 @@ func (s *Store) NodeWithSentDigest(ctx context.Context, id string) (NodeRow, []b
 
 // Nodes lists nodes by name; retired ones only when asked for.
 func (s *Store) Nodes(ctx context.Context, includeRetired bool) ([]NodeRow, error) {
-	q := `SELECT ` + nodeCols + ` FROM node`
-	if !includeRetired {
-		q += ` WHERE state <> 'retired'`
+	if includeRetired {
+		return s.nodesWhere(ctx, `1`)
 	}
-	rows, err := s.R.QueryContext(ctx, q+` ORDER BY name COLLATE NOCASE`)
+	return s.nodesWhere(ctx, `state <> 'retired'`)
+}
+
+// nodesWhere reads the nodes that satisfy where, by name. One text of the query for every reader: the column list is long, and
+// each copy of it costs the provision Worker a kilobyte it has not got.
+func (s *Store) nodesWhere(ctx context.Context, where string, args ...any) ([]NodeRow, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT `+nodeCols+` FROM node WHERE `+where+` ORDER BY name COLLATE NOCASE`, args...)
 	if err != nil {
 		return nil, err
 	}

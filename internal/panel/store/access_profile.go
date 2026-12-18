@@ -586,6 +586,31 @@ func (a Access) InboundsFull(ctx context.Context, nodeID string) ([]AccessInboun
 	return out, rows.Err()
 }
 
+// InboundsFullByIDs is InboundsFull for these inbounds, by id, in one query. Unlike InboundsFull it keeps retired nodes (as
+// Inbound, Profile and Node read one by one do); an id with no inbound is absent from the result.
+func (a Access) InboundsFullByIDs(ctx context.Context, ids []string) (map[string]AccessInboundFull, error) {
+	out := make(map[string]AccessInboundFull, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := a.s.R.QueryContext(ctx,
+		`SELECT `+accInboundCols+`, `+accProfileCols+`, `+accNodeCols+`
+		 FROM inbound i JOIN profile p ON p.id = i.profile_id JOIN node n ON n.id = i.node_id
+		 WHERE i.id IN (SELECT value FROM json_each(?))`, accJSON(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		f, err := scanAccessInboundFull(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[f.Inbound.ID] = f
+	}
+	return out, rows.Err()
+}
+
 func scanAccessInboundFull(r rowScanner) (AccessInboundFull, error) {
 	values, err := scanRowValues(r, 44)
 	if err != nil {

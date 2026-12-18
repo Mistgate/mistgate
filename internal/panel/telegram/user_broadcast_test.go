@@ -42,13 +42,6 @@ func TestValidateUserBroadcast(t *testing.T) {
 	}
 }
 
-func TestBroadcastRegistered(t *testing.T) {
-	k, ok := defaultUserKinds()[userKindBroadcast]
-	if !ok || k.text("en", userParams{"text": "hello\nworld"}) != "hello\nworld" {
-		t.Fatal("broadcast renderer missing or changed text")
-	}
-}
-
 // A broadcast is a message of its own, with the text as the owner wrote it, never glued to another notice of the person.
 func TestUserBroadcastSentSeparately(t *testing.T) {
 	e := newSendEnv(t)

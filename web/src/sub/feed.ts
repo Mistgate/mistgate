@@ -38,7 +38,7 @@ function toNews() {
 export function announcementBanner(c: Ctx): HTMLElement | null {
   const { d, s, a, t } = c;
   const x = d.announcements[0];
-  if (!x || s.annClosed) return null;
+  if (!x || s.annClosed || !d.options.show_announcement) return null;
   const first = x.text.split("\n").find((l) => l.trim()) ?? "";
   return h(
     "section",
@@ -74,7 +74,7 @@ function announcementRow(c: Ctx, x: Announcement): HTMLElement {
 /** "Анонсы": a card with a row for each announcement, the pinned ones first (the server's order). */
 function announcementsBlock(c: Ctx): HTMLElement | null {
   const { d, t } = c;
-  if (d.announcements.length === 0) return null;
+  if (d.announcements.length === 0 || !d.options.show_announcement) return null;
   return h(
     "div",
     { class: "col" },

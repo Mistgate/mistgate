@@ -7,7 +7,7 @@ import { setLang } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
 import { nodePageData } from "./dev-kit-node-page";
 import { seedWays, waysFrames, waysSceneOf } from "./dev-kit-node-ways";
-import { setJob } from "./node/relay-job";
+import { setBatch, setJob } from "./node/relay-job";
 import { useWays, WaysTab } from "./node/ways";
 
 // The scenes of the Ways in tab (/dev-kit?only=nodepage&tab=ways) draw the real tab on made-up data: every scene must draw, in every
@@ -39,6 +39,7 @@ afterEach(() => {
   localStorage.clear();
   setLang("en");
   setJob(undefined);
+  setBatch(undefined);
 });
 
 function Tab({ data }: { data: never }) {
@@ -176,7 +177,6 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
   const frame = (id: string) => waysFrames.find((f) => f.id === id)!;
   const dlg = () => document.querySelector<HTMLElement>("[role=dialog]")!;
   const stepOf = () => dlg().querySelector<HTMLElement>("[data-testid=relay-wizard]")!.dataset.step;
-  const rowStates = () => [...dlg().querySelectorAll("[data-testid=wizard-run-row]")].map((r) => r.getAttribute("data-state"));
 
   // scene -> the step it is at and what it says (the board's PnNode: nqW1 .. nqW4)
   const table: [string, string, string[]][] = [
@@ -202,19 +202,34 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
     expect(dlg().textContent).not.toMatch(/\b(wy|nw|ways|relay)\.[a-z]/);
   });
 
-  it("the steps of the run: its rows are in their states, the bar is as full as the run", async () => {
+  const rowStates = () => [...dlg().querySelectorAll("[data-testid=wizard-run-row]")].map((r) => r.getAttribute("data-state"));
+  const progress = () => dlg().querySelector("[role=progressbar]")?.getAttribute("aria-valuenow");
+
+  it("the steps of the run are done, in progress and waiting, and the bar is as full as the run", async () => {
     await draw(frame("wz-4-run").q, "calm");
     expect(rowStates()).toEqual(["ok", "busy", "none"]);
-    expect(dlg().querySelector<HTMLElement>(".wy-pg")!.style.getPropertyValue("--pgw")).toBe("33%");
-    act(() => root?.unmount());
-    host?.remove();
+    expect(progress()).toBe("33");
+  });
+
+  it("a run that came out in part or not at all marks the failed steps and fills the bar", async () => {
     await draw(frame("wz-4-part").q, "calm");
     expect(rowStates()).toEqual(["ok", "bad", "ok"]);
-    expect(dlg().querySelector(".wy-pg")!.classList.contains("soon")).toBe(true);
+    expect(progress()).toBe("100");
     act(() => root?.unmount());
     host?.remove();
     await draw(frame("wz-4-bad").q, "calm");
-    expect(dlg().querySelector(".wy-pg")!.classList.contains("bad")).toBe(true);
+    expect(rowStates()).toContain("bad");
+    expect(progress()).toBe("100");
+  });
+
+  it("a run in the background: the strip has its count, the bar as full as the run, Open and Stop", async () => {
+    await draw(frame("wip-run").q, "calm");
+    const strip = document.querySelector<HTMLElement>("[data-testid=relay-run-strip]")!;
+    expect(strip.textContent).toContain("Turning on relays through msk1 · 1 of 3");
+    expect(strip.textContent).toContain("Open");
+    expect(strip.textContent).toContain("Stop");
+    // the strip's bar is decorative (aria-hidden): its fill is the only place the share shows
+    expect(strip.querySelector<HTMLElement>(".wy-pg")!.style.getPropertyValue("--pgw")).toBe("33%");
   });
 
   it("without the effects the end of a run has no wave and no glints", async () => {
@@ -234,24 +249,6 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
     expect(dlg().querySelector(".wy-wv")).toBeNull();
   });
 
-  it("the strip says what a run left and offers to finish it", async () => {
-    await draw(frame("wip-left").q, "calm");
-    const strip = document.querySelector<HTMLElement>("[data-testid=relay-unfinished]")!;
-    expect(strip.textContent).toContain("Not finished");
-    expect(strip.textContent).toContain("2 relays through msk1 were made but not turned on.");
-    expect(strip.textContent).toContain("Finish it");
-    expect(document.querySelector("[role=dialog]")).toBeNull();
-  });
-
-  it("a run in the background: the strip has its count and bar, Open and Stop", async () => {
-    await draw(frame("wip-run").q, "calm");
-    const strip = document.querySelector<HTMLElement>("[data-testid=relay-run-strip]")!;
-    expect(strip.textContent).toContain("Turning on relays through msk1 · 1 of 3");
-    expect(strip.textContent).toContain("Open");
-    expect(strip.textContent).toContain("Stop");
-    expect(strip.querySelector<HTMLElement>(".wy-pg")!.style.getPropertyValue("--pgw")).toBe("33%");
-  });
-
   it("an entry's page has the strip too, and its button leads to the exit's page", async () => {
     await draw(frame("wip-entry").q, "calm");
     const strip = document.querySelector<HTMLElement>("[data-testid=relay-unfinished]")!;
@@ -263,6 +260,60 @@ describe("the scenes of the wizard Make reachable and of the strip over the ways
     for (const id of ["wz-1", "wz-2", "wz-3-bridge", "wz-4-run", "wz-4-part", "wip-left"]) {
       const text = await draw(frame(id).q, "calm");
       expect(`${text}${document.querySelector("[role=dialog]")?.textContent ?? ""}`).not.toMatch(/\b(wy|nw|ways|relay)\.[a-z]/);
+      act(() => root?.unmount());
+      host?.remove();
+    }
+  });
+});
+
+describe("the scenes of the entry's wizard Carry more nodes through msk1", () => {
+  const frame = (id: string) => waysFrames.find((f) => f.id === id)!;
+  // under load a window of an earlier scene (the loops of languages above) can outlive its root in the document: this wizard's own window is looked for, not the first one
+  const dlg = () => [...document.querySelectorAll<HTMLElement>("[role=dialog]")].find((d) => d.querySelector("[data-testid=relay-wizard-entry]"))!;
+  const stepOf = () => dlg().querySelector<HTMLElement>("[data-testid=relay-wizard-entry]")!.dataset.step;
+
+  const table: [string, string, string[]][] = [
+    ["ez-1", "1", ["Which nodes should people reach through msk1", "People cannot open them directly", "2 nodes chosen", "all its servers already go through msk1", "There was no TSPU probe from msk1 to nl1", "3 of 3 servers"]],
+    ["ez-1-load", "1", ["Which nodes should people reach through msk1"]],
+    ["ez-1-err", "1", ["Could not load the servers of the nodes", "Try again"]],
+    ["ez-1-none", "1", ["There are no other nodes", "Add a node"]],
+    ["ez-1-all", "1", ["All nodes already go through msk1"]],
+    ["ez-2", "2", ["14 people get de1 through msk1", "9 people get fi1 through msk1", "port: the panel picks a free one on msk1", "Through msk1: 6 servers, 2 nodes"]],
+    ["ez-3-run", "3", ["Checking and turning on · 4 of 9", "Hysteria2: checking msk1 → fi1", "You can close the window"]],
+    ["ez-3-part", "3", ["Done · 9 of 9", "msk1: 2 of 3 nodes are on", "Check once more"]],
+    ["ez-3-ok", "3", ["msk1 now carries 3 more nodes", "People get the new ways with the next subscription update"]],
+    ["ez-3-stopped", "3", ["Stopped · 4 of 9", "not started", "What is on stays, the rest is untouched"]],
+  ];
+  it.each(table)("%s: step %s", async (id, step, says) => {
+    const text = await draw(frame(id).q, "calm");
+    expect(text).not.toContain("undefined");
+    expect(stepOf()).toBe(step);
+    for (const s of says) expect(dlg().textContent, s).toContain(s);
+    expect(dlg().textContent).not.toMatch(/\b(wy|nw|ways|relay)\.[a-z]/);
+  });
+
+  it("the run behind the page is a strip with its count and a way back to the window", async () => {
+    await draw(frame("ez-strip").q, "calm");
+    expect(document.querySelector("[data-testid=relay-wizard-entry]")).toBeNull();
+    const strip = document.querySelector<HTMLElement>("[data-testid=relay-queue-strip]")!;
+    expect(strip.textContent).toContain("Carrying through msk1 · 4 of 9");
+    expect(strip.textContent).toContain("Open");
+  });
+
+  it("the end of a run with the effects on has the wave only when every node is on", async () => {
+    await draw(frame("ez-3-ok").q, "calm", true);
+    expect(dlg().querySelector(".wy-wv i")).not.toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    await draw(frame("ez-3-part").q, "calm", true);
+    expect(dlg().querySelector(".wy-wv")).toBeNull();
+  });
+
+  it.each(["ru", "zh", "fa", "tr"] as const)("draws the wizard at every step in %s with every word translated", async (lang) => {
+    setLang(lang);
+    for (const id of ["ez-1", "ez-1-err", "ez-2", "ez-3-run", "ez-3-part", "ez-strip"]) {
+      const text = await draw(frame(id).q, "calm");
+      expect(`${text}${dlg()?.textContent ?? ""}`).not.toMatch(/\b(wy|nw|ways|relay)\.[a-z]/);
       act(() => root?.unmount());
       host?.remove();
     }

@@ -41,6 +41,9 @@ message FirewallPlan {
   // panel cannot confirm by itself, the owner has to before the rollback runs.
   string ssh_probe = 11;
   bool ssh_reachable = 12;
+  // What this node forwards for others: awg, relay, warp. A closed UFW drops forwarded packets by default, so enabling also
+  // adds the narrow Mistgate-only FORWARD exceptions of the doctor fix allow_forwarding for it (nothing when empty).
+  repeated string forward = 13;
 }
 
 enum FirewallState {

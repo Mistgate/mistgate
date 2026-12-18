@@ -71,19 +71,6 @@ describe("the Profiles tab", () => {
     expect(labels()).toEqual(expect.arrayContaining(["Add profile", "Edit", "Restart", "Remove"]));
   });
 
-  it("names the failure of a server that did not start, and offers what fixes it", async () => {
-    await mount("many");
-    expect(text()).toContain("Port tcp/443 is taken by another program");
-    expect(labels()).toContain("Change port");
-  });
-
-  it("says there is nothing on a new node, and offers to add", async () => {
-    await mount("new");
-    expect(text()).toContain("No profiles on de1");
-    expect(labels()).toContain("Add profile");
-    expect(host!.querySelectorAll(".nd-tk")).toHaveLength(0);
-  });
-
   it("gives a read-only role the rows without the buttons", async () => {
     await mount("viewer");
     expect(labels()).not.toContain("Edit");

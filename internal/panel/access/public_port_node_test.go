@@ -8,6 +8,7 @@ import (
 	"time"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
 )
@@ -90,7 +91,7 @@ func TestRelayUsesPublicExitPort(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if r.ExitPort != tc.exitPublic || !relayPortOK(r.Port) || r.Port == tc.entryListen || r.Port == tc.entryPublic || (r.Port == tc.exitPublic) != tc.reuse {
+			if r.ExitPort != tc.exitPublic || !store.RelayPortOK(r.Port) || r.Port == tc.entryListen || r.Port == tc.entryPublic || (r.Port == tc.exitPublic) != tc.reuse {
 				t.Errorf("relay entry=%d exit=%d, want usable entry (reuse=%v) and exit=%d", r.Port, r.ExitPort, tc.reuse, tc.exitPublic)
 			}
 		})

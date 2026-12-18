@@ -76,13 +76,16 @@ type flagRec struct {
 
 // record is the result_json of an ip_region row. It holds no address. The counters live in it so that they outlive a restart.
 type record struct {
-	V          int       `json:"v"`
-	Error      string    `json:"error,omitempty"` // no_network | control_failed | failed: the run failed and the rest is the previous run's
-	NodeEgress bool      `json:"node_egress"`     // the node goes out from the address the panel lists for it
-	ASN        uint32    `json:"asn,omitempty"`
-	Org        string    `json:"org,omitempty"`
-	IPType     string    `json:"ip_type,omitempty"` // hosting | mobile | ""
-	Anon       string    `json:"anon,omitempty"`    // yes | no | ""
+	V          int    `json:"v"`
+	Error      string `json:"error,omitempty"` // no_network | control_failed | failed: the run failed and the rest is the previous run's
+	NodeEgress bool   `json:"node_egress"`     // the node goes out from the address the panel lists for it
+	ASN        uint32 `json:"asn,omitempty"`
+	Org        string `json:"org,omitempty"`
+	IPType     string `json:"ip_type,omitempty"` // hosting | mobile | ""
+	Anon       string `json:"anon,omitempty"`    // yes | no | ""
+	// AnonFrom and TypeFrom are the sources the two came from, so that a switch can take them back with the source.
+	AnonFrom   string    `json:"anon_from,omitempty"`
+	TypeFrom   string    `json:"type_from,omitempty"`
 	Lists      []string  `json:"lists,omitempty"`
 	ListsKnown bool      `json:"lists_known,omitempty"`
 	Sources    []srcRec  `json:"sources,omitempty"`
@@ -145,14 +148,30 @@ func addrTag(address string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// ipRegionRequest names the sources to ask: all that can be asked on this family, without those on a pause and those that are broken
-// and were tried within the day.
-func (s *Service) ipRegionRequest(j job) *agentv1.NodeCheck {
-	prev := decodeRecord(j.prev)
+// ipRegionRequest reads the switches and makes the command (see ipRegionAsk). A switch state that cannot be read asks nothing.
+func (s *Service) ipRegionRequest(ctx context.Context, j *job) *agentv1.NodeCheck {
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		s.warn(ctx, "read the check source switches", "node_check_read_failed", err)
+		return nil
+	}
+	return s.ipRegionAsk(j, kv)
+}
+
+// ipRegionAsk names the sources to ask: all that can be asked on this family, without those the owner switched off, those on a pause
+// and those that are broken and were tried within the day. nil when the check is off (the canary, or every source, is switched off).
+// The list may be empty, and then it is not sent (runFamily).
+func (s *Service) ipRegionAsk(j *job, kv map[string]string) *agentv1.NodeCheck {
+	j.off = offSet(kindIPRegion, kv)
+	if checkOff(kindIPRegion, j.off) {
+		return nil
+	}
+	prev := prevOf(*j)
 	now := s.now().Unix()
+	j.at = now
 	var ids []string
 	for _, in := range nodecheck.Sources() {
-		if j.family == 6 && !in.V6 || skipped(prev, in.ID, now) {
+		if j.off[in.ID] || j.family == 6 && !in.V6 || skipped(prev, in.ID, now) {
 			continue
 		}
 		ids = append(ids, in.ID)
@@ -160,14 +179,18 @@ func (s *Service) ipRegionRequest(j job) *agentv1.NodeCheck {
 	return &agentv1.NodeCheck{Check: kindIPRegion, Family: uint32(j.family), Sources: ids}
 }
 
-// skipped says the source is not asked now: it limited this address less than a day ago, or it has been broken for runs and was
-// tried less than a day ago.
-func skipped(prev record, id string, now int64) bool {
-	if prev.Pause[id] > now {
-		return true
+// skipUntil is the unix time a source is not asked before: it limited this address (its pause), or it has been broken for runs and was
+// tried less than a day ago. A time that is not after now is a source that is asked.
+func skipUntil(prev record, id string) int64 {
+	until := prev.Pause[id]
+	if prev.Fail[id] >= brokenStreak {
+		until = max(until, prev.Tried[id]+int64(brokenRetry/time.Second))
 	}
-	return prev.Fail[id] >= brokenStreak && now-prev.Tried[id] < int64(brokenRetry/time.Second)
+	return until
 }
+
+// skipped says the source is not asked now.
+func skipped(prev record, id string, now int64) bool { return skipUntil(prev, id) > now }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // the judgement
@@ -197,6 +220,8 @@ type parsed struct {
 	srcs         []srcRec
 	flags        []flagRec
 	anon, ipType string
+	anonFrom     string // the source that gave anon, and the one that gave ipType
+	typeFrom     string
 }
 
 // parseAgentResult reads the answer: at most 64 KB, ids that were asked and are known, each at most once, a reason from the
@@ -241,10 +266,10 @@ func parseAgentResult(raw string, asked []string, known map[string]srcInfo) (par
 		p.srcs = append(p.srcs, srcRec{ID: e.ID, Group: in.Group, Kind: "online", Country: c, Reason: reason, MS: ms})
 		if reason == nodecheck.ReasonOK && in.Group == nodecheck.GeoDB {
 			if p.anon == "" && (e.Anon == nodecheck.Yes || e.Anon == nodecheck.No) {
-				p.anon = e.Anon
+				p.anon, p.anonFrom = e.Anon, e.ID
 			}
 			if p.ipType == "" && (e.Type == "hosting" || e.Type == "mobile") {
-				p.ipType = e.Type
+				p.ipType, p.typeFrom = e.Type, e.ID
 			}
 		}
 	}
@@ -255,13 +280,16 @@ func parseAgentResult(raw string, asked []string, known map[string]srcInfo) (par
 // here, in memory, for the offline votes and the comparison with the node's address, and is not kept.
 func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, error) {
 	known := knownSources()
-	req := s.ipRegionRequest(j)
+	req := j.req // what was sent, not what would be sent now
+	if req == nil {
+		return judged{}, errBadResult
+	}
 	pr, err := parseAgentResult(res.Params["result"], req.Sources, known)
 	if err != nil {
 		return judged{}, err
 	}
 	srcs, flags, anon, ipType := pr.srcs, pr.flags, pr.anon, pr.ipType
-	prev := decodeRecord(j.prev)
+	prev := prevOf(j)
 	now := s.now()
 	rec := record{V: 1, Pause: map[string]int64{}, Fail: map[string]int{}, Tried: map[string]int64{}, Lost: map[string]int{}, WasGood: map[string]bool{},
 		Consensus: prev.Consensus, Mismatch: prev.Mismatch, Match: prev.Match, Open: prev.Open}
@@ -312,6 +340,8 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 		}
 		reason := nodecheck.ReasonNoFamily
 		switch {
+		case j.off[in.ID]: // the owner's word comes first: a source that is off is not "limited" or "broken" whatever its counters say
+			reason = reasonDisabled
 		case prev.Pause[in.ID] > now.Unix():
 			reason = nodecheck.ReasonLimited
 		case skipped(prev, in.ID, now.Unix()):
@@ -349,6 +379,13 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 		if asked[f.ID] {
 			count(f.ID, f.Reason)
 		}
+		if f.Reason == reasonDisabled {
+			// a flag that is off is not "worse than it had been": forget its history, or ip_service_flag_lost would stay open for a
+			// service nobody asks any more
+			delete(rec.Lost, f.ID)
+			delete(rec.WasGood, f.ID)
+			continue
+		}
 		if f.Reason != nodecheck.ReasonOK {
 			continue
 		}
@@ -370,12 +407,12 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 	offline, org, asn := s.offlineVotes(egress)
 	srcs = append(srcs, offline...)
 	rec.ASN, rec.Org = asn, org
-	rec.Anon, rec.IPType = anon, ipType
+	rec.Anon, rec.IPType, rec.AnonFrom, rec.TypeFrom = anon, ipType, pr.anonFrom, pr.typeFrom
 	if egress.IsValid() {
 		lists, ok := s.geo.lists(egress)
 		rec.Lists, rec.ListsKnown = lists, ok
 		if slices.Contains(lists, listTor) {
-			rec.Anon = nodecheck.Yes
+			rec.Anon, rec.AnonFrom = nodecheck.Yes, "" // the panel's own list says it, whatever the sources
 		}
 	}
 	order := map[string]int{}
@@ -443,7 +480,7 @@ func (s *Service) newRow(j job, state string, rec record, changes []store.NodeCh
 // errorRow is the row of a run that failed (the agent said no_network, control_failed or failed): the previous run's data stay, with
 // the error word on top, so that a failure does not erase what is known.
 func (s *Service) ipRegionErrorRow(j job, code string) (store.NodeCheckRow, error) {
-	rec := decodeRecord(j.prev)
+	rec := prevOf(j)
 	rec.V, rec.Error = 1, code
 	jd, err := s.newRow(j, "error", rec, nil)
 	return jd.row, err
@@ -528,12 +565,13 @@ type tallied struct {
 }
 
 // tally counts the answers of a group: the consensus is the country with the most votes, a tie is no consensus. answered is the
-// sources that said ok, total those that could be asked (a source without IPv6 on a v6 run is not one of them).
+// sources that said ok, total those that could be asked (a source without IPv6 on a v6 run is not one of them, and neither is one the
+// owner switched off).
 func tally(srcs []srcRec, group string) tallied {
 	t := tallied{dissent: map[string]uint32{}}
 	votes := map[string]uint32{}
 	for _, e := range srcs {
-		if e.Group != group || e.Reason == nodecheck.ReasonNoFamily {
+		if e.Group != group || e.Reason == nodecheck.ReasonNoFamily || e.Reason == reasonDisabled {
 			continue
 		}
 		t.total++
@@ -571,4 +609,15 @@ func tally(srcs []srcRec, group string) tallied {
 // isStaleUnix says a row is older than the kind's age.
 func isStale(at int64, now time.Time, age time.Duration) bool {
 	return now.Sub(time.Unix(at, 0)) > age
+}
+
+// prevOf is the record of the run before this one. Its pauses are counted for the address it was made at: when the address of the node
+// has changed since, they are dropped (the limit was the old address's). The window of a broken source stays: a source that is broken
+// is broken whatever the address.
+func prevOf(j job) record {
+	prev := decodeRecord(j.prev)
+	if j.prev != nil && j.prev.AddrTag != addrTag(j.node.Address) {
+		prev.Pause = nil
+	}
+	return prev
 }

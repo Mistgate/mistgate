@@ -96,6 +96,7 @@ export const siteLook: Record<string, { dot: Dot; tone: "" | "warn" | "crit" | "
   blocked_network: { dot: "crit", tone: "crit", word: "ck.sites.v.net" },
   challenge: { dot: "sky", tone: "mu", word: "ck.sites.v.chal" },
   unknown: { dot: "off", tone: "mu", word: "ck.sites.v.unk" },
+  disabled: { dot: "off", tone: "mu", word: "ck.sites.v.off" },
 };
 export const siteLookOf = (verdict: string) => siteLook[verdict] ?? siteLook.unknown!;
 
@@ -112,6 +113,7 @@ const layerWords: Record<string, MessageKey> = {
 /** Where a site stopped, in words: the layer (DNS, TCP, TLS, HTTP) that gave the verdict; "" for a site that opened. */
 export function siteLayer(t: T, s: Site): string {
   if (s.verdict === "available") return "";
+  if (s.verdict === "disabled") return "";
   if (s.verdict === "challenge") return t("ck.sites.l.chal");
   if (s.layer === "http_status") return s.http > 0 ? t("ck.sites.l.http_status", { code: s.http }) : t("ck.sites.l.none");
   const key = layerWords[s.layer];

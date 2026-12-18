@@ -8,7 +8,7 @@ import { InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { CountryVerdict } from "@/gen/mistgate/admin/v1/health_pb";
 import { Ipv6EntryAction } from "@/gen/mistgate/admin/v1/node_pb";
 import { en } from "@/i18n/en";
-import { setJob } from "./relay-job";
+import { setBatch, setJob } from "./relay-job";
 import { useWays, WaysStrip, WaysTab } from "./ways";
 
 const listRelays = vi.fn();
@@ -141,6 +141,7 @@ afterEach(() => {
   for (const m of [listRelays, listRelayCandidates, createRelay, checkRelay, updateRelay, checkIpv6, updateIpv6Entry, updateInbound, navigate]) m.mockReset();
   delete (window as { matchMedia?: unknown }).matchMedia;
   setJob(undefined);
+  setBatch(undefined);
 });
 
 let qc: QueryClient;
@@ -784,7 +785,6 @@ describe("the Overview's strip", () => {
     const title = direct.getAttribute("title")!;
     expect(title.startsWith("Direct · not seen on: ")).toBe(true);
     for (const n of ["MTS", "Beeline", "MegaFon", "Tele2", "Rostelecom"]) expect(title).toContain(n);
-    expect(direct.className).toContain("max-w-full");
   });
 
   it("an entry node has a second line, Carries: a chip per exit it passes on, the ones on the bridge say so, its load at the end", async () => {

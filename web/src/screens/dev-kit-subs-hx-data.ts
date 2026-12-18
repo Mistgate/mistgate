@@ -8,11 +8,11 @@ import type { MihomoTemplate, ResponseHeader } from "./subscriptions/model";
 
 // The groups and the people of dev-kit-subs-page.tsx (demoGroups, demoPeople), written again here because that file imports the scenes that import
 // this one; the test of the scenes holds the two lists equal.
-export const groups = [
+const groups = [
   { id: "grp_fm", name: "Семья" },
   { id: "grp_fr", name: "Друзья" },
 ];
-export const people = [
+const people = [
   { id: "usr_alice", name: "alice", groupId: "grp_fm" },
   { id: "usr_bob", name: "bob", groupId: "grp_fr" },
   { id: "usr_carol", name: "carol", groupId: "grp_fm" },

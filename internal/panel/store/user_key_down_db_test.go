@@ -84,6 +84,72 @@ func TestKeyDownDatabase(t *testing.T) {
 
 func jsonInt(v int64) string { return strconv.FormatInt(v, 10) }
 
+// The recovery row of a sent alert: with message refs it edits them in Telegram (bit 1 only); without refs it exists for the app
+// alone, whose event takes the recovery time from it, and carries only the app bit, so the sender never leases it.
+func TestKeyDownRecoveryChannels(t *testing.T) {
+	for _, c := range []struct {
+		name         string
+		channels     int
+		refs         string
+		wantResolved int64
+		wantChannels int
+	}{
+		{"app only", UserNoticeApp, `{}`, 1, UserNoticeApp},
+		{"telegram only", UserNoticeTelegram, `{"chat":123}`, 1, UserNoticeTelegram},
+		{"both", UserNoticeTelegram | UserNoticeApp, `{"chat":123}`, 1, UserNoticeTelegram},
+		{"both, no refs", UserNoticeTelegram | UserNoticeApp, `{}`, 1, UserNoticeApp},
+		{"telegram only, no refs", UserNoticeTelegram, `{}`, 0, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctx := context.Background()
+			st := openTemp(t)
+			f := newScopeFleet(t, st)
+			now := f.now.Unix()
+			since := now - 1200
+			f.exec(`UPDATE device SET last_seen_at=?, model='phone' WHERE id='dev_usr_fa'`, since)
+			f.exec(`UPDATE device_credential SET profile_id='prf_fg' WHERE id='cred_usr_fa'`)
+			f.exec(`UPDATE node SET last_seen_at=? WHERE id='nod_fg'`, now)
+			f.exec(`INSERT INTO inbound (id,profile_id,node_id,created_at,updated_at) VALUES ('inb_alt','prf_fg','nod_fh',1,1)`)
+			f.exec(`INSERT INTO link_hour (node_id,hour_start,inbound_id,cred_id,user_id,online_s) VALUES ('nod_fg',?,'inb_fg','cred_usr_fa','usr_fa',60)`, since-100)
+			f.exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES ('alt_key','country_blocked',3,'nod_fg','t',?,?,1,?)`, since, since, since)
+			kind := UserNoticeKindSettings{Mode: "auto", Channels: UserNoticeTelegram, QuietMin: 10, QuietMaxHours: 24, UsualHours: 1, CooldownMin: 60, CauseBeforeMin: 10, CauseAfterMin: 10, RequireCause: true, DeviceName: true}
+			if a, _, err := st.ProduceUserKeyDown(ctx, f.now, kind); err != nil || a != 1 {
+				t.Fatalf("open: %d %v", a, err)
+			}
+			var id, dedupe string
+			if err := st.R.QueryRow(`SELECT id,dedupe FROM user_notice WHERE kind='incident_key_down'`).Scan(&id, &dedupe); err != nil {
+				t.Fatal(err)
+			}
+			f.exec(`UPDATE user_notice SET result='sent',channels=?,created_at=?,done_at=?,tg_message_refs=? WHERE id=?`, c.channels, now-30*3600, now, c.refs, id)
+			f.exec(`UPDATE device SET last_seen_at=? WHERE id='dev_usr_fa'`, now+1)
+			if a, b, err := st.ProduceUserKeyDown(ctx, f.now, kind); err != nil || a != 0 || b != c.wantResolved {
+				t.Fatalf("recovery: %d, %d, %v; want 0, %d", a, b, err, c.wantResolved)
+			}
+			if a, b, err := st.ProduceUserKeyDown(ctx, f.now, kind); err != nil || a != 0 || b != 0 {
+				t.Fatalf("again: %d, %d, %v", a, b, err)
+			}
+			if c.wantResolved == 0 {
+				return
+			}
+			var got, done int
+			if err := st.R.QueryRow(`SELECT channels,done_at FROM user_notice WHERE dedupe=?`, dedupe+":resolved").Scan(&got, &done); err != nil || got != c.wantChannels || done != 0 {
+				t.Fatalf("recovery row: channels %d done %d %v; want %d, open", got, done, err, c.wantChannels)
+			}
+			if c.channels&UserNoticeApp == 0 {
+				return
+			}
+			// The app event of the alert shows when access came back.
+			if ok, err := st.SetUserNoticeAppText(ctx, id, "alert", UserNoticeSent, f.now); err != nil || !ok {
+				t.Fatalf("app text: %v %v", ok, err)
+			}
+			ev, err := st.TakeUserAppEvents(ctx, "usr_fa", "dev_usr_fa", f.now)
+			if err != nil || len(ev) != 1 || ev[0].ID != id || ev[0].ResolvedAt != now+1 {
+				t.Fatalf("event: %+v %v; want resolved %d", ev, err, now+1)
+			}
+		})
+	}
+}
+
 func TestKeyDownRevoked(t *testing.T) {
 	st := openTemp(t)
 	f := newScopeFleet(t, st)
