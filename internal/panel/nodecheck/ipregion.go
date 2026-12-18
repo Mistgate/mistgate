@@ -166,7 +166,7 @@ func (s *Service) ipRegionAsk(j *job, kv map[string]string) *agentv1.NodeCheck {
 	if checkOff(kindIPRegion, j.off) {
 		return nil
 	}
-	prev := decodeRecord(j.prev)
+	prev := prevOf(*j)
 	now := s.now().Unix()
 	j.at = now
 	var ids []string
@@ -289,7 +289,7 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 		return judged{}, err
 	}
 	srcs, flags, anon, ipType := pr.srcs, pr.flags, pr.anon, pr.ipType
-	prev := decodeRecord(j.prev)
+	prev := prevOf(j)
 	now := s.now()
 	rec := record{V: 1, Pause: map[string]int64{}, Fail: map[string]int{}, Tried: map[string]int64{}, Lost: map[string]int{}, WasGood: map[string]bool{},
 		Consensus: prev.Consensus, Mismatch: prev.Mismatch, Match: prev.Match, Open: prev.Open}
@@ -480,7 +480,7 @@ func (s *Service) newRow(j job, state string, rec record, changes []store.NodeCh
 // errorRow is the row of a run that failed (the agent said no_network, control_failed or failed): the previous run's data stay, with
 // the error word on top, so that a failure does not erase what is known.
 func (s *Service) ipRegionErrorRow(j job, code string) (store.NodeCheckRow, error) {
-	rec := decodeRecord(j.prev)
+	rec := prevOf(j)
 	rec.V, rec.Error = 1, code
 	jd, err := s.newRow(j, "error", rec, nil)
 	return jd.row, err
@@ -609,4 +609,15 @@ func tally(srcs []srcRec, group string) tallied {
 // isStaleUnix says a row is older than the kind's age.
 func isStale(at int64, now time.Time, age time.Duration) bool {
 	return now.Sub(time.Unix(at, 0)) > age
+}
+
+// prevOf is the record of the run before this one. Its pauses are counted for the address it was made at: when the address of the node
+// has changed since, they are dropped (the limit was the old address's). The window of a broken source stays: a source that is broken
+// is broken whatever the address.
+func prevOf(j job) record {
+	prev := decodeRecord(j.prev)
+	if j.prev != nil && j.prev.AddrTag != addrTag(j.node.Address) {
+		prev.Pause = nil
+	}
+	return prev
 }

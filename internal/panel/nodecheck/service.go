@@ -43,7 +43,7 @@ type Service struct {
 	life      context.Context       // the lifetime of the service (Run's context): a run of the button lives in it, not in the request
 	active    map[string]*activeRun // node id -> the run that holds the node
 	retryAt   map[string]time.Time  // node id + kind -> not before: the last run got no answer
-	idling    map[string]bool       // node id + kind -> the wait in retryAt is that of a family with nothing to ask (a change of address ends it)
+	idling    map[string]string     // node id + kind -> the tag of the address a family with nothing to ask was left alone at (a change of address ends that wait)
 	startedAt map[string]time.Time  // node id + kind -> the last start (the in-memory part of the button's pause)
 	sem       chan struct{}         // the runs of the fleet
 	wg        sync.WaitGroup        // the runs in flight (tests wait for it)
@@ -53,7 +53,7 @@ type Service struct {
 
 func New(st *store.Store, fl *fleet.Fleet, log *slog.Logger, now func() time.Time) *Service {
 	s := &Service{st: st, fl: fl, log: log, now: now, life: context.Background(),
-		active: map[string]*activeRun{}, retryAt: map[string]time.Time{}, idling: map[string]bool{}, startedAt: map[string]time.Time{}, sem: make(chan struct{}, maxFleetRuns)}
+		active: map[string]*activeRun{}, retryAt: map[string]time.Time{}, idling: map[string]string{}, startedAt: map[string]time.Time{}, sem: make(chan struct{}, maxFleetRuns)}
 	if fl != nil {
 		s.link, s.speed = fl, fl
 	}

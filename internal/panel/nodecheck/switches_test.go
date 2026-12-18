@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1166,24 +1167,56 @@ func TestErrorRowOfTheSlotIsAskedAgainWithTheFamilyThatGotNoAnswer(t *testing.T)
 	}
 }
 
-// A new address of the node ends the wait of a family that had nothing to ask: it is checked at once, not at the end of a pause that
-// was counted for the old one.
-func TestNewAddressEndsTheWaitOfAFamilyWithNothingToAsk(t *testing.T) {
+// A new address of the node ends the wait of a family that had nothing to ask: its pause was the old address's, so the family is asked
+// at once, and the node does not come back every minute for it afterwards.
+func TestNewAddressEndsThePauseAndTheWaitOfTheFamily(t *testing.T) {
 	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
 	e.atNextSlot("nod_1")
 	e.pauseFamily("nod_1", 6, e.clock().Add(20*time.Hour))
-	if n := askedFamily(e.ticksTo(time.Minute), 4); n != 1 {
-		t.Fatalf("setup: IPv4 was asked %d times", n)
-	}
-	if !e.svc.heldOrWaiting("nod_1", kindIPRegion, e.clock().Add(time.Hour)) {
-		t.Fatal("setup: the node is not waiting for the pause of IPv6")
+	if cmds := e.ticksTo(time.Minute); askedFamily(cmds, 4) != 1 || askedFamily(cmds, 6) != 0 {
+		t.Fatalf("setup: commands = %+v", cmds)
 	}
 	if cmds := e.ticksTo(3 * time.Minute); len(cmds) != 0 {
-		t.Fatalf("%d commands while the node waits", len(cmds))
+		t.Fatalf("%d commands while the node waits for the pause", len(cmds))
 	}
 	e.setAddress("nod_1", "203.0.113.99")
-	if cmds := e.ticksTo(10 * time.Minute); len(cmds) == 0 {
-		t.Error("no command in ten minutes after the address changed: the node still waits for the pause")
+	cmds := e.ticksTo(10 * time.Minute)
+	if askedFamily(cmds, 6) != 1 {
+		t.Errorf("IPv6 was asked %d times in ten minutes after the address changed, want once: its pause was the old address's", askedFamily(cmds, 6))
+	}
+	cmds = append(cmds, e.ticksTo(time.Hour)...)
+	if askedFamily(cmds, 4) != 1 || askedFamily(cmds, 6) != 1 {
+		t.Errorf("in an hour after the change IPv4 was asked %d times and IPv6 %d, want once each", askedFamily(cmds, 4), askedFamily(cmds, 6))
+	}
+	for _, f := range []int64{4, 6} {
+		if r := e.row("nod_1", f); r.AddrTag != addrTag("203.0.113.99") {
+			t.Errorf("family %d has the row of the old address", f)
+		}
+	}
+}
+
+// A new address when the family still has nothing to ask (its sources are broken, and that is not the address's doing): the node looks
+// at it once, then waits for the end of the window as it did, and does not come back every minute.
+func TestNewAddressWithNothingToAskOpensTheWaitOnlyOnce(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.atNextSlot("nod_1")
+	e.brokenFamily("nod_1", 6, e.clock().Add(-brokenRetry+time.Hour)) // the window ends in an hour
+	if cmds := e.ticksTo(time.Minute); askedFamily(cmds, 4) != 1 || askedFamily(cmds, 6) != 0 {
+		t.Fatalf("setup: commands = %+v", cmds)
+	}
+	passed := strings.Count(e.logs.String(), "family passed over")
+	e.setAddress("nod_1", "203.0.113.99")
+	cmds := e.ticksTo(30 * time.Minute)
+	if n := strings.Count(e.logs.String(), "family passed over") - passed; n != 1 {
+		t.Errorf("IPv6 was looked at and passed over %d times in half an hour after the change, want once: the node comes back every minute", n)
+	}
+	if askedFamily(cmds, 4) != 1 || askedFamily(cmds, 6) != 0 {
+		t.Errorf("in half an hour after the change IPv4 was asked %d times and IPv6 %d, want once and never: no run every minute", askedFamily(cmds, 4), askedFamily(cmds, 6))
+	}
+	cmds = e.ticksTo(2 * time.Hour)
+	if askedFamily(cmds, 6) != 1 || askedFamily(cmds, 4) != 0 {
+		t.Errorf("after the window IPv6 was asked %d times and IPv4 %d, want once and never again", askedFamily(cmds, 6), askedFamily(cmds, 4))
 	}
 }
