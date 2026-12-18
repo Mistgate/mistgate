@@ -1220,3 +1220,67 @@ func TestNewAddressWithNothingToAskOpensTheWaitOnlyOnce(t *testing.T) {
 		t.Errorf("after the window IPv6 was asked %d times and IPv4 %d, want once and never again", askedFamily(cmds, 6), askedFamily(cmds, 4))
 	}
 }
+
+// A source that is off by default (one the owner has not asked for: it is "disabled" in every record from the start) says nothing
+// about the alert: the hysteresis of two good runs works with it as it does without. (The table of the agent has no such geo source
+// yet; a switch that was set before the first run leaves the same record.)
+func TestSourceThatWasOffFromTheStartDoesNotCloseTheMismatchAlert(t *testing.T) {
+	e := newRegionEnv(t)
+	e.switchTo(kindIPRegion, "ipapi_co", false)
+	e.setCountry("nod_1", "DE") // every source says NL
+	step := func(want bool, why string) {
+		t.Helper()
+		e.runBoth("nod_1", "schedule")
+		e.advance(time.Hour)
+		open := conds(e)["ip_country_mismatch|nod_1|v4"] != nil
+		if open != want {
+			t.Fatalf("%s: alert open = %v, want %v", why, open, want)
+		}
+		if g := e.get("nod_1").Results[0].GeoDb; g.AlertOpen != open {
+			t.Fatalf("%s: the view says alert_open=%v, the alert is %v", why, g.AlertOpen, open)
+		}
+	}
+	step(false, "after one bad run")
+	step(true, "after two bad runs")
+	if r := e.rec("nod_1", 4); sourcesOfGroup(r, "geo_db")["ipapi_co"].Reason != "disabled" {
+		t.Fatalf("setup: the source was asked: %+v", sourcesOfGroup(r, "geo_db")["ipapi_co"])
+	}
+	e.setCountry("nod_1", "NL")
+	step(true, "after one good run")
+	step(false, "after two good runs")
+}
+
+// The alert that the owner's switches closed stays closed when the next run is judged: the run stores the sources that were switched
+// off as "disabled", and nothing then says that they had voted. Without that the alert opened again (seen DE, declared DE) until two
+// good runs had passed.
+func TestMismatchAlertClosedBySwitchesStaysClosedAfterTheNextRun(t *testing.T) {
+	e := openMismatch(t)
+	for _, id := range []string{"ipinfo", "ipwho_is", "country_is", "geojs", "ipquery"} { // the sources that said NL
+		e.switchTo(kindIPRegion, id, false)
+	}
+	closed := func(when string) {
+		t.Helper()
+		if c := conds(e)["ip_country_mismatch|nod_1|v4"]; c != nil {
+			t.Errorf("%s: the alert is open: %v", when, c)
+		}
+		if g := e.get("nod_1").Results[0].GeoDb; g.AlertOpen {
+			t.Errorf("%s: the view says alert_open: %+v", when, g)
+		}
+	}
+	closed("at once")
+	for i := 1; i <= 2; i++ {
+		e.runBoth("nod_1", "schedule")
+		e.advance(time.Hour)
+		if r := e.rec("nod_1", 4); sourcesOfGroup(r, "geo_db")["ipinfo"].Reason != "disabled" {
+			t.Fatalf("setup: the source was asked: %+v", sourcesOfGroup(r, "geo_db")["ipinfo"])
+		}
+		closed("after run " + string(rune('0'+i)))
+	}
+	// and the hysteresis starts from nothing: a mismatch that comes back opens the alert after two runs
+	e.setCountry("nod_1", "NL")
+	e.runBoth("nod_1", "schedule")
+	e.advance(time.Hour)
+	if conds(e)["ip_country_mismatch|nod_1|v4"] != nil {
+		t.Error("one run of a mismatch opened the alert")
+	}
+}
