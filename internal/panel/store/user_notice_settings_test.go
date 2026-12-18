@@ -258,7 +258,7 @@ func TestUserNoticeHistory(t *testing.T)      { userNoticeHistoryProof(t, openUs
 
 func TestKeyDownParameters(t *testing.T) {
 	d, ok := ResolveUserNoticeKind("incident_key_down", nil, nil)
-	if !ok || d.Mode != "auto" || d.Loud || d.Channels != 3 || d.QuietMin != 15 || d.UsualHours != 12 || d.CooldownMin != 360 || !d.RequireCause || d.CauseBeforeMin != 180 || d.CauseAfterMin != 60 || d.QuietMaxHours != 24 {
+	if !ok || d.Mode != "ask" || d.Loud || d.Channels != 3 || d.QuietMin != 15 || d.UsualHours != 12 || d.CooldownMin != 360 || !d.RequireCause || d.CauseBeforeMin != 180 || d.CauseAfterMin != 60 || d.QuietMaxHours != 24 {
 		t.Fatalf("defaults: %+v", d)
 	}
 	cases := []struct {

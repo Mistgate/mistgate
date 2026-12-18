@@ -45,7 +45,7 @@ Every kind has a **mode**: `off` (nothing), `ask` (the panel makes a draft and w
 | `awg_reconfig` | An AmneziaWG key is out of date and has to be downloaded again | `auto`, loud |
 | `tg_key_changed` | The person's Telegram proxy key was changed (or revoked, only if the person has a key again by the time it is sent) | `auto`, silent |
 | `incident_all_down` | All of a person's servers are down, see [Incidents](#incidents) | `ask`, loud |
-| `incident_key_down` | A person's AmneziaWG key device cannot connect because its server is down or blocked, while their other servers work, see [A key's server is down](#a-keys-server-is-down) | `auto`, silent |
+| `incident_key_down` | A person's AmneziaWG key device cannot connect because its server is down or blocked, while their other servers work, see [A key's server is down](#a-keys-server-is-down) | `ask`, silent |
 
 Three more kinds are in the settings table (`incident_primary_down`, `torrent`, `device_limit`) with their modes, but nothing sends them yet.
 
@@ -120,7 +120,7 @@ In mode `ask` it is one card for everybody opened in one pass: **Affected** (the
 - the person still has a server that works, and no incident is open for them (then `incident_all_down` speaks);
 - no notice of this kind went to this device in the last `cooldown_min` (360) minutes.
 
-**The message.** "The device with the AmneziaWG key can’t connect: its server is down right now. The rest of your access works." If the key's profile has another working server, it adds that the person can download a key for it on their page; otherwise, that they should write to whoever connected them. Silent by default. The device's name is added only with `device_name`. Before it goes, the panel checks again that the device is still quiet and the cause is still open.
+**The message.** "The device with the AmneziaWG key can’t connect: its server is down right now. The rest of your access works." If the key's profile has another working server, it adds that the person can download a key for it on their page; otherwise, that they should write to whoever connected them. Silent by default, and in `ask` mode by default: the owner approves each message as a draft (a panel that saved its own mode keeps it; set `auto` to send at once). The device's name is added only with `device_name`. Before it goes, the panel checks again that the device is still quiet and the cause is still open.
 
 **When it ends.** When the device handshakes again, a sent message is edited to "The device with the AmneziaWG key reconnected at 14:32", within `quiet_max_hours` of sending.
 
