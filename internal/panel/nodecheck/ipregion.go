@@ -178,14 +178,18 @@ func (s *Service) ipRegionAsk(j *job, kv map[string]string) *agentv1.NodeCheck {
 	return &agentv1.NodeCheck{Check: kindIPRegion, Family: uint32(j.family), Sources: ids}
 }
 
-// skipped says the source is not asked now: it limited this address less than a day ago, or it has been broken for runs and was
-// tried less than a day ago.
-func skipped(prev record, id string, now int64) bool {
-	if prev.Pause[id] > now {
-		return true
+// skipUntil is the unix time a source is not asked before: it limited this address (its pause), or it has been broken for runs and was
+// tried less than a day ago. A time that is not after now is a source that is asked.
+func skipUntil(prev record, id string) int64 {
+	until := prev.Pause[id]
+	if prev.Fail[id] >= brokenStreak {
+		until = max(until, prev.Tried[id]+int64(brokenRetry/time.Second))
 	}
-	return prev.Fail[id] >= brokenStreak && now-prev.Tried[id] < int64(brokenRetry/time.Second)
+	return until
 }
+
+// skipped says the source is not asked now.
+func skipped(prev record, id string, now int64) bool { return skipUntil(prev, id) > now }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // the judgement

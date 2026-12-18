@@ -866,16 +866,59 @@ func (e *regionEnv) pauseFamily(id string, fam int64, until time.Time) {
 	}
 }
 
-// A family with nothing to ask is passed over and the other one goes on; the node is put off until the family can be asked again: not
-// to the next slot if its pause is still on then, and not for longer than that.
-func TestFamilyWithNothingToAskIsPassedOverAndComesBackAfterItsPause(t *testing.T) {
+// atNextSlot moves the clock to half a minute into the node's next daily slot: its rows are older than the slot, so the scheduler finds
+// the check due, and the next slot is a day away.
+func (e *regionEnv) atNextSlot(id string) {
+	e.t.Helper()
+	now := e.clock()
+	e.advance(time.Unix(slotStart(id, now)+dayInSeconds+30, 0).Sub(now))
+}
+
+// brokenFamily marks every source of a stored family broken (three runs in a row) and tried at the given time.
+func (e *regionEnv) brokenFamily(id string, fam int64, tried time.Time) {
+	e.t.Helper()
+	r := e.row(id, fam)
+	rec := decodeRecord(&r)
+	rec.Pause, rec.Fail, rec.Tried = map[string]int64{}, map[string]int{}, map[string]int64{}
+	for _, in := range nodecheck.Sources() {
+		rec.Fail[in.ID], rec.Tried[in.ID] = brokenStreak, tried.Unix()
+	}
+	b, _ := json.Marshal(rec)
+	r.ResultJSON = string(b)
+	if err := e.st.PutNodeCheck(e.ctx, r); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// ticksTo lets the scheduler work through the given time, a minute at a time, and says the commands it sent.
+func (e *regionEnv) ticksTo(d time.Duration) []*agentv1.NodeCheck {
+	e.t.Helper()
+	before := len(e.link.asked())
+	for left := d; left > 0; left -= time.Minute {
+		e.advance(min(time.Minute, left))
+		e.svc.tick(e.ctx)
+		e.svc.Wait()
+	}
+	return e.link.asked()[before:]
+}
+
+func askedFamily(cmds []*agentv1.NodeCheck, fam uint32) int {
+	n := 0
+	for _, c := range cmds {
+		if c.Family == fam && len(c.Sources) > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// A family with nothing to ask is passed over and the other one goes on; the node is put off until the family can be asked again:
+// not for a whole day when its pause ends a few minutes after the slot.
+func TestFamilyWithNothingToAskIsPassedOverAndComesBackWhenItsPauseEnds(t *testing.T) {
 	e := newRegionEnv(t)
 	e.runBoth("nod_1", "schedule")
-	e.advance(24*time.Hour + time.Minute)
-	// the pause is still on when the next slot comes, so that to wait for the slot alone would be too short
-	now := e.clock()
-	pausedUntil := now.Add(time.Unix(slotStart("nod_1", now)+dayInSeconds, 0).Sub(now) + 3*time.Hour)
-	e.pauseFamily("nod_1", 4, pausedUntil)
+	e.atNextSlot("nod_1")
+	e.pauseFamily("nod_1", 4, e.clock().Add(5*time.Minute)) // the pause ends just after the slot began
 	v4 := e.row("nod_1", 4)
 	before := len(e.link.asked())
 
@@ -891,25 +934,56 @@ func TestFamilyWithNothingToAskIsPassedOverAndComesBackAfterItsPause(t *testing.
 	if r := e.row("nod_1", 4); r.ResultJSON != v4.ResultJSON || r.AtUnix != v4.AtUnix {
 		t.Errorf("IPv4 was passed over and its row changed: %+v", r)
 	}
+	if n := askedFamily(e.ticksTo(4*time.Minute), 4); n != 0 {
+		t.Errorf("IPv4 was asked while its pause stood")
+	}
+	if n := askedFamily(e.ticksTo(3*time.Minute), 4); n == 0 {
+		t.Error("IPv4 was not asked after its pause ended: the node was put off to the next slot, a day away")
+	}
+}
 
-	// put off to the later of the next slot and the end of the pause, and then run
-	now = e.clock()
-	want := max(time.Unix(slotStart("nod_1", now)+dayInSeconds, 0).Sub(now), pausedUntil.Sub(now)+time.Second)
-	e.advance(want - time.Minute)
-	e.svc.tick(e.ctx)
-	e.svc.Wait()
-	if n := len(e.link.asked()) - before; n != 1 {
-		t.Errorf("%d commands a minute before the pause is over and the slot is here", n)
+// The pause of a source that is switched off says nothing: it is never asked, so it is not what the node waits for.
+func TestPauseOfASwitchedOffSourceDoesNotShortenTheWait(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.atNextSlot("nod_1")
+	e.pauseFamily("nod_1", 4, e.clock().Add(3*time.Hour))
+	r := e.row("nod_1", 4)
+	rec := decodeRecord(&r)
+	rec.Pause["ipinfo"] = e.clock().Add(10 * time.Minute).Unix() // the shortest pause, and of a source that is off
+	b, _ := json.Marshal(rec)
+	r.ResultJSON = string(b)
+	if err := e.st.PutNodeCheck(e.ctx, r); err != nil {
+		t.Fatal(err)
 	}
-	e.advance(2 * time.Minute)
-	e.svc.tick(e.ctx)
-	e.svc.Wait()
-	var sawV4 bool
-	for _, c := range e.link.asked()[before+1:] {
-		sawV4 = sawV4 || c.Family == 4 && len(c.Sources) > 0
+	e.switchTo(kindIPRegion, "ipinfo", false)
+
+	if n := askedFamily(e.ticksTo(time.Minute), 6); n != 1 {
+		t.Fatalf("setup: IPv6 was asked %d times", n)
 	}
-	if !sawV4 {
-		t.Errorf("IPv4 was not asked after its pause: %+v", e.link.asked()[before:])
+	if cmds := e.ticksTo(2 * time.Hour); len(cmds) != 0 {
+		t.Errorf("%d commands in the two hours the enabled sources are paused: the pause of the source that is off was waited for", len(cmds))
+	}
+	if n := askedFamily(e.ticksTo(time.Hour), 4); n == 0 {
+		t.Error("IPv4 was not asked once the pause of the sources that are on was over")
+	}
+}
+
+// A source that has been broken for runs is asked once a day: the node comes back when that day is over, not at the next slot.
+func TestBrokenSourcesBringTheFamilyBackAtTheEndOfTheirWindow(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.atNextSlot("nod_1")
+	e.brokenFamily("nod_1", 4, e.clock().Add(-brokenRetry+10*time.Minute)) // the window is over in ten minutes
+
+	if n := askedFamily(e.ticksTo(time.Minute), 6); n != 1 {
+		t.Fatalf("setup: IPv6 was asked %d times", n)
+	}
+	if n := askedFamily(e.ticksTo(5*time.Minute), 4); n != 0 {
+		t.Error("IPv4 was asked inside the window of its broken sources")
+	}
+	if n := askedFamily(e.ticksTo(8*time.Minute), 4); n == 0 {
+		t.Error("IPv4 was not asked when the window of its broken sources was over")
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/nodecheck"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -342,7 +343,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		// with no fresh row would be due again each hour and the other family would be asked each hour with it, and a pause, which is
 		// counted from the day's run, would still stand at the next slot and cost the family a whole day.
 		s.log.Debug("node check family passed over: nothing to ask", "check", kind, "node", n.ID, "family", family)
-		return true, s.idleFor(spec, n.ID, j.prev)
+		return true, s.idleFor(spec, kind, &j)
 	}
 
 	res, err := s.link.NodeCheck(ctx, n.ID, req, spec.wait)
@@ -451,22 +452,27 @@ func (s *Service) pause(spec *kindSpec, nodeID, kind string, rows []store.NodeCh
 // Wait returns when the runs in flight have ended (for tests).
 func (s *Service) Wait() { s.wg.Wait() }
 
-// idleFor is how long a family with nothing to ask is left alone: to the node's next daily slot for a daily check, and not before
-// the earliest pause of a source ends (a second more, as a pause that is over is "not after now").
-func (s *Service) idleFor(spec *kindSpec, nodeID string, prev *store.NodeCheckRow) time.Duration {
+// idleFor is how long a family with nothing to ask is left alone: until the first moment a source that is on, and has the family, is
+// asked again (the end of its pause, or of its window as a broken one: skipUntil, the rule that left it out), and no longer than to the
+// node's next daily slot (a check that has its row is asked once a day anyway) and no shorter than a minute. A second is added to the
+// moment: a time that is not after now is a source that is asked.
+func (s *Service) idleFor(spec *kindSpec, kind string, j *job) time.Duration {
 	now := s.now()
-	wait := noAnswerRetry
+	limit := spec.every
 	if spec.every == 24*time.Hour {
-		wait = time.Unix(slotStart(nodeID, now)+dayInSeconds, 0).Sub(now)
+		limit = time.Unix(slotStart(j.node.ID, now)+dayInSeconds, 0).Sub(now)
 	}
-	var first int64
-	for _, until := range decodeRecord(prev).Pause {
-		if until > now.Unix() && (first == 0 || until < first) {
-			first = until
+	wait := limit
+	if kind == kindIPRegion {
+		prev := decodeRecord(j.prev)
+		for _, in := range nodecheck.Sources() {
+			if j.off[in.ID] || j.family == 6 && !in.V6 {
+				continue // never asked: its pause says nothing
+			}
+			if until := skipUntil(prev, in.ID); until > now.Unix() {
+				wait = min(wait, time.Unix(until, 0).Sub(now)+time.Second)
+			}
 		}
 	}
-	if first != 0 {
-		wait = max(wait, time.Unix(first, 0).Sub(now)+time.Second)
-	}
-	return wait
+	return max(wait, time.Minute)
 }
