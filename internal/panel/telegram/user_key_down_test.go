@@ -10,6 +10,50 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
+// A person with the app channel only has no message to edit: the recovery row (app bit only, "edit" empty) is never sent to a chat,
+// is not an event of its own, and ends without a retry, while the alert's event shows when access came back.
+func TestKeyDownRecoveryAppOnly(t *testing.T) {
+	e, ctx := historyEnv(t, nil)
+	e.svc.kinds = defaultUserKinds()
+	now := e.clk.now()
+	e.exec(`UPDATE device SET last_seen_at=123 WHERE id='dev_usr_a'`)
+	e.exec(`INSERT INTO health_alert (id,kind,severity,node_id,title_key,first_seen,last_seen,created_at,opened_at) VALUES ('key_alert_cause','node_down',3,'nod_ia','t',123,123,123,123)`)
+	params := `{"device":"dev_usr_a","since":123,"nodes":["nod_ia"],"alt":true,"name":""}`
+	resolved := now.Unix() + 30
+	for id, n := range map[string]store.UserNotice{
+		"key_alert": {Dedupe: "incident_key_down:dev_usr_a:123", ParamsJSON: params},
+		"key_edit":  {Dedupe: "incident_key_down:dev_usr_a:123:resolved", ParamsJSON: fmt.Sprintf(`{"edit":{},"resolved":%d,"tz":0}`, resolved)},
+	} {
+		n.ID, n.UserID, n.Kind, n.Channels, n.CreatedAt, n.DueAt = id, "usr_a", userKindKeyDown, store.UserNoticeApp, now, now
+		if ok, err := e.st.EnqueueUserNotice(context.Background(), n); err != nil || !ok {
+			t.Fatalf("enqueue %s: %v %v", id, ok, err)
+		}
+	}
+	e.pass()
+	if err := e.svc.RenderUserAppNotices(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.sentMsgs()) != 0 {
+		t.Fatalf("sent to chats: %+v", e.sentMsgs())
+	}
+	e.utg.mu.Lock()
+	edits := len(e.utg.edits)
+	e.utg.mu.Unlock()
+	if edits != 0 {
+		t.Fatalf("edits: %d", edits)
+	}
+	var result string
+	var done int64
+	var text *string
+	if err := e.st.R.QueryRowContext(ctx, `SELECT result,done_at,app_text FROM user_notice WHERE id='key_edit'`).Scan(&result, &done, &text); err != nil || done == 0 || result != store.UserNoticeDropped || text == nil || *text != "" {
+		t.Fatalf("recovery row: %q %d %v %v", result, done, text, err)
+	}
+	events, err := e.st.TakeUserAppEvents(context.Background(), "usr_a", "dev_usr_a", now)
+	if err != nil || len(events) != 1 || events[0].ID != "key_alert" || events[0].ResolvedAt != resolved {
+		t.Fatalf("events: %+v %v", events, err)
+	}
+}
+
 func TestKeyDownDeliveryAppAndHistory(t *testing.T) {
 	e, ctx := historyEnv(t, nil)
 	e.svc.kinds = defaultUserKinds()

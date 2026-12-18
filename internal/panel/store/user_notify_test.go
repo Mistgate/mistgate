@@ -813,8 +813,28 @@ func TestUserNotifySettings(t *testing.T) {
 		t.Fatalf("overrides of the other person: %v %v", got, err)
 	}
 	// the defaults live in the code
-	if kinds := DefaultUserNoticeKinds(); len(kinds) != 14 || kinds["incident_all_down"].Mode != "ask" || kinds["expired"].Mode != "auto" || !kinds["expired"].Loud {
+	if kinds := DefaultUserNoticeKinds(); len(kinds) != 14 || kinds["incident_all_down"].Mode != "ask" || kinds["incident_key_down"].Mode != "ask" || kinds["expired"].Mode != "auto" || !kinds["expired"].Loud {
 		t.Fatalf("default kinds: %+v", kinds)
+	}
+}
+
+// The default mode of a key-down notice is "ask", and applies only where the owner saved no mode: a saved one, "auto" included, wins.
+func TestKeyDownDefaultModeKeepsSavedChoice(t *testing.T) {
+	const key = UserNoticeSettingPrefix + "incident_key_down"
+	for _, c := range []struct{ name, saved, want string }{
+		{"no row", "", "ask"},
+		{"saved auto", `{"mode":"auto"}`, "auto"},
+		{"saved off", `{"mode":"off"}`, "off"},
+		{"row without a mode", `{"loud":true}`, "ask"},
+		{"invalid mode", `{"mode":"bogus"}`, "ask"},
+	} {
+		global := map[string]string{}
+		if c.saved != "" {
+			global[key] = c.saved
+		}
+		if k, ok := ResolveUserNoticeKind("incident_key_down", global, nil); !ok || k.Mode != c.want {
+			t.Errorf("%s: mode %q, want %q", c.name, k.Mode, c.want)
+		}
 	}
 }
 
