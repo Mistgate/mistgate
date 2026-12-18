@@ -52,6 +52,34 @@ func TestOneEntryForwardsToTheServersOfTwoExits(t *testing.T) {
 	}
 }
 
+// Five relays over three exits: the forwards are read in batches, and each still points at its own exit and server; a relay whose
+// server failed leaves the list without taking the others with it.
+func TestFiveRelaysOverThreeExitsEachForwardToItsOwnServer(t *testing.T) {
+	x := newRelayEnv(t)
+	x.secondExit("inb_exit2_b", "prf_hy2")
+	exit3 := x.enroll("exit3")
+	now := time.Now().Unix()
+	x.exec(`UPDATE node SET state = 'active' WHERE id = ?`, exit3.nodeID)
+	x.exec(`INSERT INTO inbound (id, profile_id, node_id, spec_version, state, created_at, updated_at) VALUES ('inb_exit3', 'prf_hy', ?, 1, 'active', ?, ?)`, exit3.nodeID, now, now)
+	x.exec(`INSERT INTO inbound (id, profile_id, node_id, spec_version, state, created_at, updated_at) VALUES ('inb_exit3_dead', 'prf_hy2', ?, 1, 'failed', ?, ?)`, exit3.nodeID, now, now)
+	x.relayOf("rly_1", relayInbound, 8001, true)
+	x.relayOf("rly_2", relayInbound2, 8002, true)
+	x.relayOf("rly_3", "inb_exit2_b", 8003, true)
+	x.relayOf("rly_4", "inb_exit3", 8004, true)
+	x.relayOf("rly_5", "inb_exit3_dead", 8005, true)
+
+	_, m, ds := connectCaps(x.entry, "new", agentcap.RelayForward)
+	want := []plugin.RelayForward{
+		{ID: "rly_1", Network: "udp", Port: 8001, ToHost: "exit.example.com", ToPort: 4443},
+		{ID: "rly_2", Network: "udp", Port: 8002, ToHost: "exit.example.com", ToPort: 5443},
+		{ID: "rly_3", Network: "udp", Port: 8003, ToHost: "exit2.example.com", ToPort: 5443},
+		{ID: "rly_4", Network: "udp", Port: 8004, ToHost: "exit3.example.com", ToPort: 4443},
+	}
+	if ds.Relays == nil || !slices.Equal(m.relays, want) {
+		t.Fatalf("the entry's forwards = %v, want %v", m.relays, want)
+	}
+}
+
 // In the bridge mode the entry serves every exit it carries a server of, once, sorted.
 func TestBridgeEntryServesEveryExitItCarries(t *testing.T) {
 	x := newRelayEnv(t)

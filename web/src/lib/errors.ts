@@ -107,6 +107,8 @@ export const errorCodes = [
   "decoy_photos_no_key",
   // relays (relay.proto): CreateRelay / UpdateRelay / CheckRelay
   "relay_exists",
+  // an entry already holds the most relays its agent takes as forwards (plugin.MaxRelayForwards): "relay_forwards_full: max=64&node=<name>"
+  "relay_forwards_full",
   "same_node",
   "agent_old",
   "relay_unsupported",

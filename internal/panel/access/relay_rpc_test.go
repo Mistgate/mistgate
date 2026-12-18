@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // Relays (relay.proto): the entry node fi1 forwards a port to a server of the exit node de1.
@@ -95,6 +97,33 @@ func TestCreateRelayDefaultsAndLists(t *testing.T) {
 	}
 	f.sql(`UPDATE node SET state = 'retired' WHERE id = 'nod_nl1'`)
 	wantMsg(t, errOf2(f.create(f.server.Id, "nod_nl1", 0)), "failed_precondition: node_retired")
+}
+
+// An entry takes as many relays as its agent takes forwards (plugin.MaxRelayForwards, hostctl.MaxForwards): the panel refuses the
+// next one at creation, instead of leaving a relay the agent fails.
+func TestCreateRelayRefusedPastTheForwardLimit(t *testing.T) {
+	f := newRelayFix(t)
+	servers := make([]string, 0, plugin.MaxRelayForwards+1)
+	for i := 0; i <= plugin.MaxRelayForwards; i++ {
+		id := fmt.Sprintf("nod_x%d", i)
+		f.node(id, fmt.Sprintf("x%d", i), fmt.Sprintf("x%d.example.com", i), "active")
+		servers = append(servers, f.inbound(f.base.Id, id).Id)
+	}
+	for i := 0; i < plugin.MaxRelayForwards; i++ {
+		if _, err := f.create(servers[i], "nod_fi1", 0); err != nil {
+			t.Fatalf("relay %d of %d: %v", i+1, plugin.MaxRelayForwards, err)
+		}
+	}
+	wantMsg(t, errOf2(f.create(servers[plugin.MaxRelayForwards], "nod_fi1", 0)),
+		fmt.Sprintf("failed_precondition: relay_forwards_full: max=%d&node=fi1", plugin.MaxRelayForwards))
+	// The limit is the entry's: another entry takes the same server.
+	f.sql(`UPDATE node SET agent_caps = 'relay-forward/1' WHERE id = 'nod_nl1'`)
+	if _, err := f.create(servers[plugin.MaxRelayForwards], "nod_nl1", 0); err != nil {
+		t.Errorf("another entry: %v", err)
+	}
+	if got := len(must(f.s.ListRelays(f.ctx, req(&adminv1.ListRelaysRequest{NodeId: "nod_fi1"}))).Msg.Relays); got != plugin.MaxRelayForwards {
+		t.Errorf("the entry lists %d relays, want %d", got, plugin.MaxRelayForwards)
+	}
 }
 
 func TestListRelaysIncludesMonitorAndCounters(t *testing.T) {

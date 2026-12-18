@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -82,6 +84,28 @@ func TestOneEntryGetsADistinctPortForEachServerOfSeveralExits(t *testing.T) {
 	}
 	if got := must(f.s.ListRelays(f.ctx, req(&adminv1.ListRelaysRequest{NodeId: "nod_fi1"}))).Msg.Relays; len(got) != 4 {
 		t.Errorf("the entry lists %d relays, want 4", len(got))
+	}
+}
+
+// ListRelays reads the servers of its relays in one batch; each message is still the one relayMsg makes for that relay alone.
+func TestListRelaysOfSeveralExitsEqualsTheMessageOfEachRelay(t *testing.T) {
+	f := newMultiExitFix(t)
+	f.relayAll()
+	got := must(f.s.ListRelays(f.ctx, req(&adminv1.ListRelaysRequest{NodeId: "nod_fi1"}))).Msg.Relays
+	if len(got) != 4 {
+		t.Fatalf("the entry lists %d relays, want 4", len(got))
+	}
+	for _, m := range got {
+		link, err := f.st.RelayLink(f.ctx, m.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := f.s.relayMsg(f.ctx, link); !proto.Equal(m, want) {
+			t.Errorf("relay %s: ListRelays %v, relayMsg %v", m.Id, m, want)
+		}
+		if m.ExitPort == 0 || m.ExitNodeName == "" {
+			t.Errorf("relay %s lost its server: exit port %d, exit %q", m.Id, m.ExitPort, m.ExitNodeName)
+		}
 	}
 }
 

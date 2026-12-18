@@ -58,7 +58,8 @@ import "mistgate/admin/v1/common.proto";
 // "same_node" (the entry holds the server itself), a mode that is not "auto", "dnat" or "reverse". ALREADY_EXISTS: "relay_exists"
 // (the entry already forwards this server), "port_taken" (a profile or a relay of the entry holds that network and port, hop
 // ranges included; the message carries a free port), "hop_taken". FAILED_PRECONDITION: "node_retired", "agent_old" (the entry's
-// agent lacks "relay-forward/1"), "reverse_unavailable" (mode "reverse" but the pair cannot do it; reason: "entry_agent_old",
+// agent lacks "relay-forward/1"), "relay_forwards_full" (the entry already has 64 relays, the most its agent takes as forwards;
+// CreateRelay only; params max, node), "reverse_unavailable" (mode "reverse" but the pair cannot do it; reason: "entry_agent_old",
 // "exit_agent_old" or "udp"), "relay_unchecked" (no check yet), "relay_check_stale" (older than 15 minutes, or the target
 // changed since), "relay_check_failed" (stage and code say where), "relay_unsupported" (reason: "cdn", "acme_ip" or "awg": a
 // server the entry cannot pass on), "no_clean_port" (the entry has no free port to offer).
