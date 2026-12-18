@@ -1,0 +1,755 @@
+//go:build !js
+
+package nodecheck
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	nodecheckv1 "github.com/mistgate/mistgate/gen/mistgate/nodecheck/v1"
+	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/node/nodecheck"
+)
+
+// switchTo is the owner's switch of one source or site, written as the panel writes it.
+func (e *regionEnv) switchTo(check, id string, on bool) {
+	e.t.Helper()
+	it, ok := findSwitch(check, id)
+	if !ok {
+		e.t.Fatalf("no switch %s/%s", check, id)
+	}
+	v := "0"
+	if on {
+		v = "1"
+	}
+	if err := e.st.SetSettingIfChanged(e.ctx, it.key(), v); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// commandsOf are the commands of one check that the agent was sent.
+func (e *regionEnv) commandsOf(check string) []*agentv1.NodeCheck {
+	var out []*agentv1.NodeCheck
+	for _, c := range e.link.asked() {
+		if c.Check == check {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (e *regionEnv) reasonOf(rec record, id string) string {
+	for _, s := range rec.Sources {
+		if s.ID == id {
+			return s.Reason
+		}
+	}
+	for _, f := range rec.Flags {
+		if f.ID == id {
+			return f.Reason
+		}
+	}
+	return "(not in the record)"
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// what is switched off
+
+func TestOffSetDefaults(t *testing.T) {
+	// nothing stored: every source and every site is on
+	for _, check := range []string{kindIPRegion, kindSiteReach} {
+		if off := offSet(check, nil); len(off) != 0 {
+			t.Errorf("%s with no settings: %v are off", check, off)
+		}
+	}
+	key := func(check, id string) string {
+		it, ok := findSwitch(check, id)
+		if !ok {
+			t.Fatalf("no switch %s/%s", check, id)
+		}
+		return it.key()
+	}
+	kv := map[string]string{
+		key(kindIPRegion, "ipinfo"):   "0",
+		key(kindIPRegion, "geojs"):    "1",
+		key(kindIPRegion, "google"):   "yes", // rubbish is the default, which is on
+		key(kindIPRegion, "bing"):     "",
+		key(kindSiteReach, "netflix"): "0", // the site of that name; the IP region flag of that name is another switch
+		key(kindSiteReach, "spotify"): "0",
+	}
+	off := offSet(kindIPRegion, kv)
+	if len(off) != 1 || !off["ipinfo"] {
+		t.Errorf("ip_region off = %v, want ipinfo only (a site switch must not turn off a flag of the same name)", off)
+	}
+	sites := offSet(kindSiteReach, kv)
+	if len(sites) != 2 || !sites["netflix"] || !sites["spotify"] {
+		t.Errorf("site_reach off = %v, want netflix and spotify", sites)
+	}
+	if key(kindIPRegion, "netflix") == key(kindSiteReach, "netflix") {
+		t.Error("the flag and the site of the same name share a key")
+	}
+
+	// an opt-in source is off until the owner turns it on, and rubbish does not turn it on
+	optIn := switchItem{check: kindIPRegion, id: "newcomer", optIn: true}
+	for stored, wantOff := range map[string]bool{"": true, "0": true, "1": false, "yes": true, "true": true} {
+		kv := map[string]string{}
+		if stored != "" {
+			kv[optIn.key()] = stored
+		}
+		if got := optIn.off(kv); got != wantOff {
+			t.Errorf("opt-in source stored %q: off = %v, want %v", stored, got, wantOff)
+		}
+	}
+
+	// every switch is a source of the agent or a site of the panel's list, with a host, in a group
+	ids := map[string]bool{}
+	for _, it := range switchItems() {
+		k := it.check + "/" + it.id
+		if ids[k] {
+			t.Errorf("%s listed twice", k)
+		}
+		ids[k] = true
+		if it.host == "" || it.group == "" {
+			t.Errorf("%s has no host or group: %+v", k, it)
+		}
+		if it.canary != (it.check == kindIPRegion && it.id == nodecheck.Canary) {
+			t.Errorf("%s: canary = %v", k, it.canary)
+		}
+	}
+}
+
+func TestCheckOffNeedsTheCanaryAndAControlAndAnythingToAsk(t *testing.T) {
+	all := func(check string, but ...string) map[string]bool {
+		off := map[string]bool{}
+		for _, it := range switchItems() {
+			if it.check == check && !slices.Contains(but, it.id) {
+				off[it.id] = true
+			}
+		}
+		return off
+	}
+	for name, tc := range map[string]struct {
+		check string
+		off   map[string]bool
+		want  bool
+	}{
+		"all on":                            {kindIPRegion, nil, false},
+		"the canary off":                    {kindIPRegion, map[string]bool{nodecheck.Canary: true}, true},
+		"only the canary left":              {kindIPRegion, all(kindIPRegion, nodecheck.Canary), false},
+		"all but one source, canary off":    {kindIPRegion, all(kindIPRegion, "ipinfo"), true},
+		"everything off":                    {kindIPRegion, all(kindIPRegion), true},
+		"sites: all on":                     {kindSiteReach, nil, false},
+		"sites: one control left":           {kindSiteReach, map[string]bool{"ctl_cloudflare": true, "ctl_wikipedia": true}, false},
+		"sites: no control left":            {kindSiteReach, map[string]bool{"ctl_cloudflare": true, "ctl_wikipedia": true, "ctl_debian": true}, true},
+		"sites: one site and one control":   {kindSiteReach, all(kindSiteReach, "spotify", "ctl_debian"), false},
+		"sites: no site left, controls on":  {kindSiteReach, all(kindSiteReach, "ctl_debian", "ctl_wikipedia", "ctl_cloudflare"), true},
+		"sites: a site left, no control on": {kindSiteReach, all(kindSiteReach, "spotify"), true},
+	} {
+		if got := checkOff(tc.check, tc.off); got != tc.want {
+			t.Errorf("%s: checkOff = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the IP region check
+
+func TestDisabledSourceIsNotAsked(t *testing.T) {
+	e := newRegionEnv(t)
+	e.switchTo(kindIPRegion, "ipinfo", false)
+	e.switchTo(kindIPRegion, "chatgpt", false) // a flag
+	e.runBoth("nod_1", "schedule")
+
+	cmds := e.commandsOf(kindIPRegion)
+	if len(cmds) != 2 {
+		t.Fatalf("%d commands, want one per family", len(cmds))
+	}
+	for _, c := range cmds {
+		if slices.Contains(c.Sources, "ipinfo") || slices.Contains(c.Sources, "chatgpt") {
+			t.Errorf("family %d asked a source that is switched off: %v", c.Family, c.Sources)
+		}
+		if !slices.Contains(c.Sources, "geojs") || !slices.Contains(c.Sources, "netflix") {
+			t.Errorf("family %d: sources that are on are missing: %v", c.Family, c.Sources)
+		}
+	}
+	// on both families it is "disabled", never the family's or a pause's word
+	for _, fam := range []int64{4, 6} {
+		rec := e.rec("nod_1", fam)
+		for _, id := range []string{"ipinfo", "chatgpt"} {
+			if got := e.reasonOf(rec, id); got != reasonDisabled {
+				t.Errorf("family %d: %s reads %q, want disabled", fam, id, got)
+			}
+		}
+		for _, s := range rec.Sources {
+			if s.ID == "ipinfo" && s.Country != "" {
+				t.Errorf("a source that was not asked has a country: %+v", s)
+			}
+		}
+	}
+	if r := e.row("nod_1", 4); r.State != "done" { // (IPv6 is "partial" in these tests anyway: the offline votes have no IPv6 egress to read)
+		t.Errorf("a switched-off source made the run %q", r.State)
+	}
+	// the sources that are on still say "no IPv6" where it is so: only the owner's switch is "disabled"
+	if got := e.reasonOf(e.rec("nod_1", 6), "ipquery"); got != nodecheck.ReasonNoFamily {
+		t.Errorf("ipquery on IPv6: %q", got)
+	}
+
+	// 8 online geo sources - ipinfo + 2 offline = 9, all of them answering NL
+	g := e.get("nod_1").Results[0].GeoDb
+	if g.Total != 9 || g.Answered != 9 || g.Votes != 9 || g.Consensus != "NL" {
+		t.Errorf("geo_db = total %d, answered %d, votes %d, consensus %q; want 9, 9, 9, NL", g.Total, g.Answered, g.Votes, g.Consensus)
+	}
+	var shown bool
+	for _, s := range g.Sources {
+		if s.Id == "ipinfo" {
+			shown = s.Reason == reasonDisabled && s.Country == ""
+		}
+	}
+	if !shown {
+		t.Errorf("the source that is off is not shown as disabled: %+v", g.Sources)
+	}
+}
+
+// An agent cannot answer for a source it was not asked, and cannot say "disabled" about one it was.
+func TestAgentCannotSpeakForADisabledSource(t *testing.T) {
+	e := newRegionEnv(t)
+	e.switchTo(kindIPRegion, "ipinfo", false)
+	inner := e.link.handler
+	e.link.handler = func(id string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		res, err := inner(id, req)
+		var out map[string]any
+		if err := json.Unmarshal([]byte(res.Params["result"]), &out); err != nil {
+			t.Fatal(err)
+		}
+		srcs := out["sources"].([]any)
+		for i, s := range srcs {
+			if s.(map[string]any)["id"] == "geojs" {
+				srcs[i] = map[string]any{"id": "geojs", "reason": "disabled"} // the panel's word, not the agent's
+			}
+		}
+		out["sources"] = append(srcs, map[string]any{"id": "ipinfo", "reason": "ok", "country": "DE"}) // not asked
+		b, _ := json.Marshal(out)
+		return &agentv1.CommandResult{Ok: true, Params: map[string]string{"result": string(b)}}, err
+	}
+	e.runBoth("nod_1", "schedule")
+	rec := e.rec("nod_1", 4)
+	if got := e.reasonOf(rec, "ipinfo"); got != reasonDisabled {
+		t.Errorf("ipinfo reads %q after an agent spoke for it", got)
+	}
+	for _, s := range rec.Sources {
+		if s.ID == "ipinfo" && s.Country != "" {
+			t.Errorf("an agent gave a country to a source that was not asked: %+v", s)
+		}
+	}
+	if got := e.reasonOf(rec, "geojs"); got != nodecheck.ReasonNoAnswer {
+		t.Errorf("an agent that says \"disabled\" for a source it was asked: reads %q, want no_answer", got)
+	}
+}
+
+func TestCanaryOffStopsTheCheck(t *testing.T) {
+	e := newRegionEnv(t)
+	e.setCountry("nod_1", "DE")
+	for i := 0; i < 2; i++ { // two runs that say NL for a node declared DE open the mismatch alert
+		e.runBoth("nod_1", "schedule")
+		e.advance(time.Hour)
+	}
+	if conds(e)["ip_country_mismatch|nod_1|v4"] == nil {
+		t.Fatalf("setup: no alert: %v", conds(e))
+	}
+	before := len(e.link.asked())
+	lastRun := e.row("nod_1", 4).AtUnix
+
+	e.switchTo(kindIPRegion, nodecheck.Canary, false)
+	if len(conds(e)) != 0 {
+		t.Errorf("the check is off and still opens %v", conds(e))
+	}
+	e.advance(time.Hour)
+	e.runBoth("nod_1", "schedule")
+	if n := len(e.link.asked()) - before; n != 0 {
+		t.Errorf("%d commands were sent while the canary was off: an old agent asks Cloudflare whatever the list says", n)
+	}
+	if !e.svc.heldOrWaiting("nod_1", kindIPRegion, e.clock()) {
+		t.Error("no retry was put off: the scheduler would start the run again at the next tick")
+	}
+	if rows := mustRows(t, e, "nod_1"); len(rows) != 2 || rows[0].AtUnix != lastRun || rows[1].AtUnix != lastRun {
+		t.Errorf("a run that did not happen stored a row: %+v", rows)
+	}
+	for _, r := range e.get("nod_1").Results {
+		if r.Head.State != errSourcesOff || len(r.GeoDb.Sources) != 0 || r.GeoDb.Consensus != "" {
+			t.Errorf("family %d reads %q with %d sources: the old data of a check that is off must not be shown", r.Head.Family, r.Head.State, len(r.GeoDb.Sources))
+		}
+	}
+	if got := run(e, "nod_1", "ip_region"); got.Error != errSourcesOff || got.State != "" {
+		t.Errorf("the button with the canary off: %+v", got)
+	}
+	if rows, _ := e.st.ListAudit(e.ctx, "", 0, 10); len(rows) != 0 {
+		t.Errorf("a refused button was audited: %+v", rows)
+	}
+	if n := len(e.link.asked()) - before; n != 0 {
+		t.Errorf("the button sent %d commands", n)
+	}
+
+	// on again: the check runs, and the alert (still open in the record) is back
+	e.switchTo(kindIPRegion, nodecheck.Canary, true)
+	if conds(e)["ip_country_mismatch|nod_1|v4"] == nil {
+		t.Errorf("the alert did not come back with the canary: %v", conds(e))
+	}
+	e.advance(time.Hour)
+	e.runBoth("nod_1", "schedule")
+	if n := len(e.link.asked()) - before; n != 2 {
+		t.Errorf("%d commands after the canary came back, want 2", n)
+	}
+}
+
+// The panel never sends an empty list: an old agent would take it for "ask them all".
+func TestEmptyListIsNeverSent(t *testing.T) {
+	e := newRegionEnv(t)
+	for _, in := range nodecheck.Sources() {
+		e.over[in.ID] = answer{Reason: "limited"} // every source limits this address: all are paused for a day
+	}
+	e.runBoth("nod_1", "schedule")
+	e.over = map[string]answer{}
+	e.advance(time.Hour)
+	before := len(e.link.asked())
+	e.runBoth("nod_1", "schedule") // everything is on a pause: there is nothing to ask
+	if n := len(e.link.asked()) - before; n != 0 {
+		t.Errorf("%d commands were sent when everything is paused", n)
+	}
+	for _, c := range e.link.asked() {
+		if len(c.Sources) == 0 {
+			t.Errorf("a command with an empty list of sources was sent: %+v", c)
+		}
+	}
+	for _, fam := range []int64{4, 6} {
+		if r := e.row("nod_1", fam); r.AtUnix != e.clock().Unix() {
+			t.Errorf("family %d: the run that asked nothing left %+v", fam, r)
+		}
+		rec := e.rec("nod_1", fam)
+		for _, in := range nodecheck.Sources() {
+			if got := e.reasonOf(rec, in.ID); got == "(not in the record)" || got == nodecheck.ReasonOK {
+				t.Errorf("family %d: %s reads %q: every source must say why it was not asked", fam, in.ID, got)
+			}
+		}
+		if got := e.reasonOf(rec, "geojs"); fam == 4 && got != nodecheck.ReasonLimited {
+			t.Errorf("a paused source reads %q, want limited", got)
+		}
+	}
+
+	// the owner's switches alone leave the check with nothing: no command, no row
+	e2 := newRegionEnv(t)
+	for _, in := range nodecheck.Sources() {
+		e2.switchTo(kindIPRegion, in.ID, false)
+	}
+	e2.runBoth("nod_1", "schedule")
+	if n := len(e2.link.asked()); n != 0 {
+		t.Errorf("everything is switched off and %d commands were sent", n)
+	}
+}
+
+// What is judged is the command that was sent: a switch made while the run is out counts from the next run.
+func TestSwitchDuringRunJudgesWhatWasSent(t *testing.T) {
+	e := newRegionEnv(t)
+	e.switchTo(kindIPRegion, "geojs", false) // off when the command is made
+	inner := e.link.handler
+	e.link.handler = func(id string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		e.switchTo(kindIPRegion, "ipinfo", false) // the owner switches while the agent works...
+		e.switchTo(kindIPRegion, "geojs", true)
+		return inner(id, req)
+	}
+	e.runBoth("nod_1", "schedule")
+
+	cmd := e.commandsOf(kindIPRegion)[0]
+	if cmd.Family != 4 || !slices.Contains(cmd.Sources, "ipinfo") || slices.Contains(cmd.Sources, "geojs") {
+		t.Fatalf("setup: the first command is %+v", cmd)
+	}
+	rec := e.rec("nod_1", 4)
+	for _, s := range rec.Sources {
+		switch s.ID {
+		case "ipinfo": // it was asked and answered: the answer is kept
+			if s.Reason != nodecheck.ReasonOK || s.Country != "NL" {
+				t.Errorf("ipinfo was asked and answered, and reads %+v", s)
+			}
+		case "geojs": // it was not asked: it is not a silent source either
+			if s.Reason != reasonDisabled {
+				t.Errorf("geojs was not asked, and reads %+v", s)
+			}
+		}
+	}
+	if r := e.row("nod_1", 4); r.State != "done" {
+		t.Errorf("state %q: a switch during a run made it partial", r.State)
+	}
+	// the next run is made from the switches as they are now
+	e.advance(time.Hour)
+	e.runBoth("nod_1", "schedule")
+	cmds := e.commandsOf(kindIPRegion)
+	last := cmds[len(cmds)-2] // the v4 command of the second run
+	if slices.Contains(last.Sources, "ipinfo") || !slices.Contains(last.Sources, "geojs") {
+		t.Errorf("the next run did not take the new switches: %v", last.Sources)
+	}
+}
+
+// A switch shows at once on what was stored: the country, the consensus and k of n change before any run.
+func TestDisabledSourceShownAtOnce(t *testing.T) {
+	e := newRegionEnv(t)
+	for _, id := range []string{"ipinfo", "geojs", "country_is", "ipwho_is", "ipquery"} {
+		e.over[id] = answer{Country: "DE"}
+	}
+	e.runBoth("nod_1", "schedule")
+	g := e.get("nod_1").Results[0].GeoDb
+	if g.Consensus != "" || g.Total != 10 || g.Answered != 10 || g.Dissent["DE"] != 5 {
+		t.Fatalf("setup: five against five must be a tie: %+v", g)
+	}
+	if e.get("nod_1").V4V6Split != 0 {
+		t.Fatalf("setup: split %d", e.get("nod_1").V4V6Split)
+	}
+
+	e.switchTo(kindIPRegion, "ipinfo", false) // no run in between
+	r4 := e.get("nod_1").Results[0]
+	g = r4.GeoDb
+	if g.Consensus != "NL" || g.Votes != 5 || g.Total != 9 || g.Answered != 9 || g.Dissent["DE"] != 4 || g.MatchDeclared != "match" {
+		t.Errorf("after a switch, with no run: consensus %q votes %d of %d answered %d, dissent %v, %s", g.Consensus, g.Votes, g.Total, g.Answered, g.Dissent, g.MatchDeclared)
+	}
+	for _, s := range g.Sources {
+		if s.Id == "ipinfo" && (s.Reason != reasonDisabled || s.Country != "") {
+			t.Errorf("ipinfo reads %+v", s)
+		}
+	}
+	// the record holds what the run found: the switch is laid over it and writes nothing
+	if got := e.reasonOf(e.rec("nod_1", 4), "ipinfo"); got != nodecheck.ReasonOK {
+		t.Errorf("a read changed the stored record: ipinfo reads %q", got)
+	}
+
+	// a flag: the fleet summary reads the same
+	e.switchTo(kindIPRegion, "netflix", false)
+	var netflix *nodecheckv1.RegionFlag
+	for _, f := range e.get("nod_1").Results[0].Flags {
+		if f.Id == "netflix" {
+			netflix = f
+		}
+	}
+	if netflix == nil || netflix.Reason != reasonDisabled || netflix.Value != "" || netflix.Good != "" {
+		t.Errorf("a flag that is off reads %+v", netflix)
+	}
+
+	// a run in which it is off stores "disabled"; once it is on again there is no row until a run asks it (no answer is made up)
+	e.runBoth("nod_1", "schedule")
+	if got := e.reasonOf(e.rec("nod_1", 4), "ipinfo"); got != reasonDisabled {
+		t.Fatalf("setup: the run stored %q", got)
+	}
+	e.switchTo(kindIPRegion, "ipinfo", true)
+	for _, s := range e.get("nod_1").Results[0].GeoDb.Sources {
+		if s.Id == "ipinfo" {
+			t.Errorf("a source that is on again is shown as %+v before it is asked", s)
+		}
+	}
+	if g := e.get("nod_1").Results[0].GeoDb; g.Total != 9 {
+		t.Errorf("a source that is not in the record is counted: total %d", g.Total)
+	}
+}
+
+// The split between the families is made from the records with the switches laid over them.
+func TestDisabledSourceIsLeftOutOfTheSplit(t *testing.T) {
+	e := newRegionEnv(t)
+	e.countryV6 = "DE"
+	e.over["geojs"] = answer{Country: "NL"} // v4: NL by all; v6: DE by all but geojs, which says NL on both
+	e.runBoth("nod_1", "schedule")
+	// the geo_db sources cloudflare, ipwho_is, country_is and ipapi_co and the 6 services that have IPv6 name DE on IPv6, NL on IPv4
+	if got := e.get("nod_1").V4V6Split; got != 10 {
+		t.Fatalf("setup: split %d, want 10", got)
+	}
+	e.switchTo(kindIPRegion, "ipwho_is", false) // no run in between
+	if got := e.get("nod_1").V4V6Split; got != 9 {
+		t.Errorf("split %d after a source that disagrees was switched off, want 9", got)
+	}
+}
+
+// A flag that is switched off is not "worse than it had been": its history is forgotten and its alert is closed.
+func TestDisabledFlagClosesFlagLost(t *testing.T) {
+	e := newRegionEnv(t)
+	run := func() { e.runBoth("nod_1", "schedule"); e.advance(time.Hour) }
+	run() // netflix yes: it was good
+	e.over["netflix"] = answer{Value: "no"}
+	run()
+	run()
+	if conds(e)["ip_service_flag_lost|nod_1|netflix/v4"] == nil {
+		t.Fatalf("setup: no alert: %v", conds(e))
+	}
+
+	e.switchTo(kindIPRegion, "netflix", false)
+	if len(conds(e)) != 0 {
+		t.Errorf("a flag that is off keeps its alert open: %v", conds(e))
+	}
+	run()
+	rec := e.rec("nod_1", 4)
+	if _, ok := rec.Lost["netflix"]; ok || rec.WasGood["netflix"] {
+		t.Errorf("the record keeps the history of a flag that is off: lost %v, was good %v", rec.Lost, rec.WasGood)
+	}
+	if got := e.reasonOf(rec, "netflix"); got != reasonDisabled {
+		t.Errorf("netflix reads %q", got)
+	}
+	// on again with the service still bad: it never worked since, so it is not "lost" again
+	e.switchTo(kindIPRegion, "netflix", true)
+	run()
+	run()
+	run()
+	if len(conds(e)) != 0 {
+		t.Errorf("the alert came back for a flag whose history was forgotten: %v", conds(e))
+	}
+}
+
+// A switch state that cannot be read is not "everything is on": nothing is asked.
+func TestSettingsReadFailureSkipsRun(t *testing.T) {
+	e := newRegionEnv(t)
+	e.runBoth("nod_1", "schedule")
+	e.advance(time.Hour)
+	before := len(e.link.asked())
+	breakSettings := func(broken bool) {
+		from, to := "setting", "setting_hidden"
+		if !broken {
+			from, to = to, from
+		}
+		if _, err := e.st.W.ExecContext(e.ctx, `ALTER TABLE `+from+` RENAME TO `+to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	breakSettings(true)
+	e.runBoth("nod_1", "schedule")
+	if n := len(e.link.asked()) - before; n != 0 {
+		t.Errorf("%d commands were sent on a state that could not be read", n)
+	}
+	if !e.svc.heldOrWaiting("nod_1", kindIPRegion, e.clock()) {
+		t.Error("a retry was not put off")
+	}
+	if r := e.row("nod_1", 4); r.AtUnix == e.clock().Unix() {
+		t.Errorf("a run that did not happen stored a row: %+v", r)
+	}
+	if _, err := e.svc.GetIpRegion(e.ctx, connect.NewRequest(&nodecheckv1.GetIpRegionRequest{NodeId: "nod_1"})); connect.CodeOf(err) != connect.CodeInternal {
+		t.Errorf("a read that cannot know the switches: %v", err)
+	}
+	if _, err := e.svc.RunNodeCheck(e.ctx, connect.NewRequest(&nodecheckv1.RunNodeCheckRequest{NodeId: "nod_1", Check: "ip_region"})); connect.CodeOf(err) != connect.CodeInternal {
+		t.Errorf("the button on a state that cannot be read: %v", err)
+	}
+	if len(conds(e)) != 0 {
+		t.Errorf("alerts from a state that cannot be read: %v", conds(e))
+	}
+	breakSettings(false)
+	e.advance(2 * time.Hour)
+	e.runBoth("nod_1", "schedule")
+	if n := len(e.link.asked()) - before; n != 2 {
+		t.Errorf("%d commands once the settings are back, want 2", n)
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// the site check
+
+func (e *siteEnv) names(check string) []string {
+	var out []string
+	for _, c := range e.commandsOf(check) {
+		for _, s := range c.Sites {
+			out = append(out, s.Id)
+		}
+	}
+	return out
+}
+
+func TestDisabledSiteIsNotAskedAndIsNotCounted(t *testing.T) {
+	e := newSiteEnv(t)
+	e.switchTo(kindSiteReach, "spotify", false)
+	e.switchTo(kindSiteReach, "netflix", false)
+	e.switchTo(kindSiteReach, "ctl_debian", false)
+	e.runSites("nod_1", "schedule")
+	cmds := e.commandsOf(kindSiteReach)
+	if len(cmds) != 2 {
+		t.Fatalf("%d commands", len(cmds))
+	}
+	for _, c := range cmds {
+		for _, s := range c.Sites {
+			if s.Id == "spotify" || s.Id == "netflix" || s.Id == "ctl_debian" {
+				t.Errorf("family %d asked %s, which is switched off", c.Family, s.Id)
+			}
+		}
+		if len(c.Sites) != len(siteList)-3 {
+			t.Errorf("family %d: %d sites", c.Family, len(c.Sites))
+		}
+		sites := make([]nodecheck.Site, 0, len(c.Sites))
+		for _, s := range c.Sites {
+			sites = append(sites, nodecheck.Site{ID: s.Id, Host: s.Host, Path: s.Path, Control: s.Control, Markers: s.Markers})
+		}
+		if !nodecheck.ValidSites(sites) {
+			t.Errorf("family %d: the agent refuses a list with sites switched off", c.Family)
+		}
+	}
+	// the flag of the IP region check that has the site's name is another switch, and is on
+	ip := newRegionEnv(t)
+	ip.switchTo(kindSiteReach, "netflix", false)
+	if req := ip.svc.ipRegionRequest(ip.ctx, &job{node: ip.node("nod_1"), family: 4}); req == nil || !slices.Contains(req.Sources, "netflix") {
+		t.Errorf("a site switch took the flag of the same name away: %+v", req)
+	}
+
+	for _, fam := range []int64{4, 6} {
+		if r := e.siteRow("nod_1", fam); r.State != "done" {
+			t.Errorf("family %d: a site that is off made the run %q", fam, r.State)
+		}
+		verdict := map[string]string{}
+		for _, s := range e.rowRec("nod_1", fam).Sites {
+			verdict[s.ID] = s.Verdict
+		}
+		if verdict["spotify"] != verdictDisabled || verdict["netflix"] != verdictDisabled || verdict["twitch"] != verdictAvailable {
+			t.Errorf("family %d verdicts: spotify %q, netflix %q, twitch %q", fam, verdict["spotify"], verdict["netflix"], verdict["twitch"])
+		}
+	}
+	geo := groupOf(e.get("nod_1").Results[0], siteGroupGeo)
+	var inGeo int
+	for _, d := range siteList {
+		if d.Group == siteGroupGeo {
+			inGeo++
+		}
+	}
+	if geo.Total != uint32(inGeo-2) || geo.Answered != uint32(inGeo-2) || geo.Available != uint32(inGeo-2) || len(geo.Sites) != inGeo {
+		t.Errorf("geo group: total %d answered %d available %d, %d listed; want %d counted of %d listed", geo.Total, geo.Answered, geo.Available, len(geo.Sites), inGeo-2, inGeo)
+	}
+	if got := resultOfSite(geo, "spotify"); got == nil || got.Verdict != verdictDisabled {
+		t.Errorf("spotify reads %+v", got)
+	}
+	// the fleet summary counts what is asked
+	rows, err := e.svc.fleetChecks(e.ctx, e.svc)
+	if err != nil || len(rows.Rows) != 1 || rows.Rows[0].GeoSitesAnswered != uint32(inGeo-2) {
+		t.Errorf("fleet summary: %+v, %v", rows, err)
+	}
+}
+
+func TestAllControlsOffStopsTheSiteCheck(t *testing.T) {
+	e := newSiteEnv(t)
+	e.runSites("nod_1", "schedule")
+	e.advance(time.Hour)
+
+	// one control left is enough: it is the command, the agent runs with it
+	e.switchTo(kindSiteReach, "ctl_cloudflare", false)
+	e.switchTo(kindSiteReach, "ctl_wikipedia", false)
+	e.runSites("nod_1", "button")
+	cmds := e.commandsOf(kindSiteReach)[2:] // the two of the first run are the whole list
+	if len(cmds) != 2 {
+		t.Fatalf("%d commands with one control left, want 2", len(cmds))
+	}
+	var controls []string
+	for _, s := range cmds[0].Sites {
+		if s.Control {
+			controls = append(controls, s.Id)
+		}
+	}
+	if len(controls) != 1 || controls[0] != "ctl_debian" || cmds[0].Sites[0].Id != "ctl_debian" {
+		t.Errorf("controls %v: one must be left, and first", controls)
+	}
+
+	// none left: no command at all, and not a guess about "the site is shut" or "the node has no network"
+	e.switchTo(kindSiteReach, "ctl_debian", false)
+	e.advance(time.Hour)
+	n := len(e.link.asked())
+	e.runSites("nod_1", "schedule")
+	if got := len(e.link.asked()) - n; got != 0 {
+		t.Errorf("%d commands were sent with no control on", got)
+	}
+	if !e.svc.heldOrWaiting("nod_1", kindSiteReach, e.clock()) {
+		t.Error("no retry was put off")
+	}
+	for _, r := range e.get("nod_1").Results {
+		if r.Head.State != errSourcesOff || len(r.Groups) != 0 {
+			t.Errorf("family %d reads %q with %d groups", r.Head.Family, r.Head.State, len(r.Groups))
+		}
+	}
+	if got := run(e.regionEnv, "nod_1", "site_reach"); got.Error != errSourcesOff {
+		t.Errorf("the button with no control on: %+v", got)
+	}
+
+	// the same when every site is off and the controls are on
+	e2 := newSiteEnv(t)
+	for _, d := range siteList {
+		if !d.Control {
+			e2.switchTo(kindSiteReach, d.ID, false)
+		}
+	}
+	e2.runSites("nod_1", "schedule")
+	if got := len(e2.link.asked()); got != 0 {
+		t.Errorf("%d commands were sent with no site on", got)
+	}
+}
+
+func TestSiteSwitchDuringRunJudgesWhatWasSent(t *testing.T) {
+	e := newSiteEnv(t)
+	e.switchTo(kindSiteReach, "twitch", false)
+	inner := e.link.handler
+	e.link.handler = func(id string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		e.switchTo(kindSiteReach, "spotify", false) // the owner switches while the agent works
+		e.switchTo(kindSiteReach, "twitch", true)
+		return inner(id, req)
+	}
+	e.runSites("nod_1", "schedule")
+	verdict := map[string]string{}
+	for _, s := range e.rowRec("nod_1", 4).Sites {
+		verdict[s.ID] = s.Verdict
+	}
+	if verdict["spotify"] != verdictAvailable {
+		t.Errorf("spotify was asked and answered, and reads %q", verdict["spotify"])
+	}
+	if verdict["twitch"] != verdictDisabled {
+		t.Errorf("twitch was not asked, and reads %q (not \"unknown\": it did not fail)", verdict["twitch"])
+	}
+	if r := e.siteRow("nod_1", 4); r.State != "done" {
+		t.Errorf("state %q", r.State)
+	}
+}
+
+func TestDisabledSiteShownAtOnce(t *testing.T) {
+	e := newSiteEnv(t)
+	e.runSites("nod_1", "schedule")
+	geo := groupOf(e.get("nod_1").Results[0], siteGroupGeo)
+	total := geo.Total
+	e.switchTo(kindSiteReach, "spotify", false)
+	got := groupOf(e.get("nod_1").Results[0], siteGroupGeo)
+	if got.Total != total-1 || got.Available != total-1 || got.Answered != total-1 {
+		t.Errorf("after a switch, with no run: total %d available %d answered %d, want %d", got.Total, got.Available, got.Answered, total-1)
+	}
+	if s := resultOfSite(got, "spotify"); s == nil || s.Verdict != verdictDisabled || s.Layer != "" || s.Http != 0 {
+		t.Errorf("spotify reads %+v", s)
+	}
+	// a whole group off is still listed, with nothing counted
+	for _, d := range siteList {
+		if d.Group == siteGroupRU {
+			e.switchTo(kindSiteReach, d.ID, false)
+		}
+	}
+	ru := groupOf(e.get("nod_1").Results[0], siteGroupRU)
+	if ru == nil || ru.Total != 0 || ru.Answered != 0 || len(ru.Sites) == 0 {
+		t.Errorf("a group with every site off: %+v", ru)
+	}
+	// the stored record is not rewritten by a read
+	for _, s := range e.rowRec("nod_1", 4).Sites {
+		if s.ID == "spotify" && s.Verdict != verdictAvailable {
+			t.Errorf("a read changed the record: %+v", s)
+		}
+	}
+}
+
+// A node with an old agent that has no site check is "unsupported" before it is "off".
+func TestSourcesOffComesAfterNodeStates(t *testing.T) {
+	e := newRegionEnv(t)
+	e.switchTo(kindIPRegion, nodecheck.Canary, false)
+	e.setLive("nod_1", false, agentcap.IPRegion)
+	if got := e.get("nod_1").Results[0].Head.State; got != "node_offline" {
+		t.Errorf("offline node: %q", got)
+	}
+	e.setLive("nod_1", true)
+	if got := e.get("nod_1").Results[0].Head.State; got != "unsupported" {
+		t.Errorf("an agent without the check: %q", got)
+	}
+	e.setLive("nod_1", true, agentcap.IPRegion)
+	if got := e.get("nod_1").Results[0].Head.State; got != errSourcesOff {
+		t.Errorf("a node that can run the check: %q", got)
+	}
+}

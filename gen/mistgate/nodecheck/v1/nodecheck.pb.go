@@ -26,7 +26,7 @@ type CheckState struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Check         string                 `protobuf:"bytes,1,opt,name=check,proto3" json:"check,omitempty"`    // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map | node_speed
 	Family        uint32                 `protobuf:"varint,2,opt,name=family,proto3" json:"family,omitempty"` // 4 | 6; 0 when the check has no family
-	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`    // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | no_target (node_speed: the fleet has no node of country RU to measure against)
+	State         string                 `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`    // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | sources_off (ip_region, site_reach: the owner switched off what the check needs: the canary, or every source, or every control or every site) | no_target (node_speed: the fleet has no node of country RU to measure against)
 	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`    // no_network | control_failed | failed when state=error; otherwise empty
 	StartedUnix   int64                  `protobuf:"varint,5,opt,name=started_unix,json=startedUnix,proto3" json:"started_unix,omitempty"`
 	FinishedUnix  int64                  `protobuf:"varint,6,opt,name=finished_unix,json=finishedUnix,proto3" json:"finished_unix,omitempty"` // 0 when never finished
@@ -542,6 +542,8 @@ func (x *VoteGroup) GetAlertOpen() bool {
 	return false
 }
 
+// kind: online | offline; reason: ok | no_answer | limited | parser_broken | unsupported_family | disabled (the owner switched the source off:
+// it was not asked, has no country and is in no count)
 type RegionSource struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -618,6 +620,7 @@ func (x *RegionSource) GetLatencyMs() uint32 {
 	return 0
 }
 
+// value: yes | no | originals_only | empty; good: good | bad | empty; reason as in RegionSource
 type RegionFlag struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1078,7 +1081,7 @@ func (x *SiteGroup) GetSites() []*SiteResult {
 	return nil
 }
 
-// verdict: available | geo_blocked | blocked_network | challenge | unknown
+// verdict: available | geo_blocked | blocked_network | challenge | unknown | disabled (the owner switched the site off: it was not asked and is in no count)
 // layer: dns_fail | dns_stub | tcp_refused | tcp_timeout | tls_reset | tls_cert | http_status | body_marker | redirect_region | ok
 type SiteResult struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2845,7 +2848,7 @@ func (x *RunNodeCheckRequest) GetCheck() string {
 type RunNodeCheckResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         string                 `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"` // queued | running; empty with an error
-	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // too_soon | busy | node_offline | agent_too_old | unsupported_check | no_target | target_offline (node_speed)
+	Error         string                 `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"` // too_soon | busy | node_offline | agent_too_old | unsupported_check | sources_off (ip_region, site_reach: the owner switched off what the check needs) | no_target | target_offline (node_speed)
 	RetryAfterS   uint32                 `protobuf:"varint,3,opt,name=retry_after_s,json=retryAfterS,proto3" json:"retry_after_s,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

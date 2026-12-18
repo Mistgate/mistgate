@@ -33,7 +33,7 @@ export type CheckState = Message<"mistgate.nodecheck.v1.CheckState"> & {
   family: number;
 
   /**
-   * never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | no_target (node_speed: the fleet has no node of country RU to measure against)
+   * never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | sources_off (ip_region, site_reach: the owner switched off what the check needs: the canary, or every source, or every control or every site) | no_target (node_speed: the fleet has no node of country RU to measure against)
    *
    * @generated from field: string state = 3;
    */
@@ -305,6 +305,9 @@ export const VoteGroupSchema: GenMessage<VoteGroup> = /*@__PURE__*/
   messageDesc(file_mistgate_nodecheck_v1_nodecheck, 5);
 
 /**
+ * kind: online | offline; reason: ok | no_answer | limited | parser_broken | unsupported_family | disabled (the owner switched the source off:
+ * it was not asked, has no country and is in no count)
+ *
  * @generated from message mistgate.nodecheck.v1.RegionSource
  */
 export type RegionSource = Message<"mistgate.nodecheck.v1.RegionSource"> & {
@@ -342,6 +345,8 @@ export const RegionSourceSchema: GenMessage<RegionSource> = /*@__PURE__*/
   messageDesc(file_mistgate_nodecheck_v1_nodecheck, 6);
 
 /**
+ * value: yes | no | originals_only | empty; good: good | bad | empty; reason as in RegionSource
+ *
  * @generated from message mistgate.nodecheck.v1.RegionFlag
  */
 export type RegionFlag = Message<"mistgate.nodecheck.v1.RegionFlag"> & {
@@ -562,7 +567,7 @@ export const SiteGroupSchema: GenMessage<SiteGroup> = /*@__PURE__*/
   messageDesc(file_mistgate_nodecheck_v1_nodecheck, 13);
 
 /**
- * verdict: available | geo_blocked | blocked_network | challenge | unknown
+ * verdict: available | geo_blocked | blocked_network | challenge | unknown | disabled (the owner switched the site off: it was not asked and is in no count)
  * layer: dns_fail | dns_stub | tcp_refused | tcp_timeout | tls_reset | tls_cert | http_status | body_marker | redirect_region | ok
  *
  * @generated from message mistgate.nodecheck.v1.SiteResult
@@ -1521,7 +1526,7 @@ export type RunNodeCheckResponse = Message<"mistgate.nodecheck.v1.RunNodeCheckRe
   state: string;
 
   /**
-   * too_soon | busy | node_offline | agent_too_old | unsupported_check | no_target | target_offline (node_speed)
+   * too_soon | busy | node_offline | agent_too_old | unsupported_check | sources_off (ip_region, site_reach: the owner switched off what the check needs) | no_target | target_offline (node_speed)
    *
    * @generated from field: string error = 2;
    */

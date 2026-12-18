@@ -3,6 +3,7 @@
 package nodecheck
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -72,12 +73,32 @@ func decodeSiteRecord(row *store.NodeCheckRow) siteRecord {
 	return r
 }
 
-// siteReachRequest is the command: the whole list, the controls first. The same list goes to both families.
-func (s *Service) siteReachRequest(j job) *agentv1.NodeCheck {
+// siteReachRequest reads the switches and makes the command (see siteReachAsk). A switch state that cannot be read asks nothing.
+func (s *Service) siteReachRequest(ctx context.Context, j *job) *agentv1.NodeCheck {
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		s.warn(ctx, "read the check source switches", "node_check_read_failed", err)
+		return nil
+	}
+	return siteReachAsk(j, kv)
+}
+
+// siteReachAsk is the command: the sites that are switched on, the controls first. The same list goes to both families. nil when the
+// check is off: no control is on (the agent refuses a command without one, and a site that is shut could not be told from a node that
+// has no network), or no site is.
+//
+// One control is enough: the agent runs the controls first and goes on when any one of them opens, so the only thing a second control
+// buys is that a single control's own outage is not taken for the node's. That outage ends the run as control_failed, which keeps the
+// earlier result and says so; it never makes a site "blocked".
+func siteReachAsk(j *job, kv map[string]string) *agentv1.NodeCheck {
+	j.off = offSet(kindSiteReach, kv)
+	if checkOff(kindSiteReach, j.off) {
+		return nil
+	}
 	req := &agentv1.NodeCheck{Check: kindSiteReach, Family: uint32(j.family)}
 	for _, pass := range []bool{true, false} {
 		for _, d := range siteList {
-			if d.Control == pass {
+			if d.Control == pass && !j.off[d.ID] {
 				req.Sites = append(req.Sites, &agentv1.NodeCheckSite{Id: d.ID, Host: d.Host, Path: d.Path, Control: d.Control, Markers: slices.Clone(d.Markers)})
 			}
 		}
@@ -171,7 +192,10 @@ func parseSiteResult(raw string, req *agentv1.NodeCheck) (map[string]parsedSite,
 // so itself; this is the same rule for an answer that holds no open control). A site that was asked and is missing from the answer was
 // not finished: it is "unknown", and the run is partial.
 func (s *Service) siteReachJudge(j job, res *agentv1.CommandResult) (judged, error) {
-	req := s.siteReachRequest(j)
+	req := j.req // what was sent, not what would be sent now
+	if req == nil {
+		return judged{}, errBadResult
+	}
 	got, err := parseSiteResult(res.Params["result"], req)
 	if err != nil {
 		return judged{}, err
@@ -193,6 +217,11 @@ func (s *Service) siteReachJudge(j job, res *agentv1.CommandResult) (judged, err
 			continue
 		}
 		r := siteRec{ID: d.ID, Group: d.Group, Verdict: verdictUnknown}
+		if j.off[d.ID] { // not asked: switched off by the owner, which is no failure and leaves the run done
+			r.Verdict = verdictDisabled
+			rec.Sites = append(rec.Sites, r)
+			continue
+		}
 		if p, ok := got[d.ID]; ok {
 			r.Verdict, r.Layer = siteVerdict(p.layer, p.status, p.marker, p.rule, p.challenge)
 			r.HTTP, r.MS = uint32(p.status), uint32(p.ms)

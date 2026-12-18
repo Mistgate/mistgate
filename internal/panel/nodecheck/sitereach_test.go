@@ -131,7 +131,7 @@ func TestSiteListIsWhatTheAgentRuns(t *testing.T) {
 	// the agent takes the very command the panel builds, for both families
 	e := newSiteEnv(t)
 	for _, fam := range []int{4, 6} {
-		req := e.svc.siteReachRequest(job{node: e.node("nod_1"), family: fam})
+		req := e.svc.siteReachRequest(e.ctx, &job{node: e.node("nod_1"), family: fam})
 		if req.Check != "site_reach" || req.Family != uint32(fam) || len(req.Sites) != len(siteList) {
 			t.Fatalf("family %d: %+v", fam, req)
 		}
@@ -298,7 +298,7 @@ func TestSitesMissingFromTheAnswerAreUnknown(t *testing.T) {
 
 func TestSiteAnAnswerIsReadStrictly(t *testing.T) {
 	good := `{"id":"spotify","layer":"ok","http":200,"ms":50,"marker":-1,"rule":"","challenge":false}`
-	req := newSiteEnv(t).svc.siteReachRequest(job{family: 4})
+	req := newSiteEnv(t).svc.siteReachRequest(context.Background(), &job{family: 4})
 	for name, raw := range map[string]string{
 		"an id that was not asked":       `{"sites":[{"id":"nope","layer":"ok","http":200,"marker":-1}]}`,
 		"a layer from nowhere":           `{"sites":[{"id":"spotify","layer":"blocked","http":200,"marker":-1}]}`,

@@ -145,14 +145,29 @@ func addrTag(address string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// ipRegionRequest names the sources to ask: all that can be asked on this family, without those on a pause and those that are broken
-// and were tried within the day.
-func (s *Service) ipRegionRequest(j job) *agentv1.NodeCheck {
+// ipRegionRequest reads the switches and makes the command (see ipRegionAsk). A switch state that cannot be read asks nothing.
+func (s *Service) ipRegionRequest(ctx context.Context, j *job) *agentv1.NodeCheck {
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		s.warn(ctx, "read the check source switches", "node_check_read_failed", err)
+		return nil
+	}
+	return s.ipRegionAsk(j, kv)
+}
+
+// ipRegionAsk names the sources to ask: all that can be asked on this family, without those the owner switched off, those on a pause
+// and those that are broken and were tried within the day. nil when the check is off (the canary, or every source, is switched off).
+// The list may be empty, and then it is not sent (runFamily).
+func (s *Service) ipRegionAsk(j *job, kv map[string]string) *agentv1.NodeCheck {
+	j.off = offSet(kindIPRegion, kv)
+	if checkOff(kindIPRegion, j.off) {
+		return nil
+	}
 	prev := decodeRecord(j.prev)
 	now := s.now().Unix()
 	var ids []string
 	for _, in := range nodecheck.Sources() {
-		if j.family == 6 && !in.V6 || skipped(prev, in.ID, now) {
+		if j.off[in.ID] || j.family == 6 && !in.V6 || skipped(prev, in.ID, now) {
 			continue
 		}
 		ids = append(ids, in.ID)
@@ -255,7 +270,10 @@ func parseAgentResult(raw string, asked []string, known map[string]srcInfo) (par
 // here, in memory, for the offline votes and the comparison with the node's address, and is not kept.
 func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, error) {
 	known := knownSources()
-	req := s.ipRegionRequest(j)
+	req := j.req // what was sent, not what would be sent now
+	if req == nil {
+		return judged{}, errBadResult
+	}
 	pr, err := parseAgentResult(res.Params["result"], req.Sources, known)
 	if err != nil {
 		return judged{}, err
@@ -312,6 +330,8 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 		}
 		reason := nodecheck.ReasonNoFamily
 		switch {
+		case j.off[in.ID]: // the owner's word comes first: a source that is off is not "limited" or "broken" whatever its counters say
+			reason = reasonDisabled
 		case prev.Pause[in.ID] > now.Unix():
 			reason = nodecheck.ReasonLimited
 		case skipped(prev, in.ID, now.Unix()):
@@ -348,6 +368,13 @@ func (s *Service) ipRegionJudge(j job, res *agentv1.CommandResult) (judged, erro
 	for _, f := range flags {
 		if asked[f.ID] {
 			count(f.ID, f.Reason)
+		}
+		if f.Reason == reasonDisabled {
+			// a flag that is off is not "worse than it had been": forget its history, or ip_service_flag_lost would stay open for a
+			// service nobody asks any more
+			delete(rec.Lost, f.ID)
+			delete(rec.WasGood, f.ID)
+			continue
 		}
 		if f.Reason != nodecheck.ReasonOK {
 			continue
@@ -528,12 +555,13 @@ type tallied struct {
 }
 
 // tally counts the answers of a group: the consensus is the country with the most votes, a tie is no consensus. answered is the
-// sources that said ok, total those that could be asked (a source without IPv6 on a v6 run is not one of them).
+// sources that said ok, total those that could be asked (a source without IPv6 on a v6 run is not one of them, and neither is one the
+// owner switched off).
 func tally(srcs []srcRec, group string) tallied {
 	t := tallied{dissent: map[string]uint32{}}
 	votes := map[string]uint32{}
 	for _, e := range srcs {
-		if e.Group != group || e.Reason == nodecheck.ReasonNoFamily {
+		if e.Group != group || e.Reason == nodecheck.ReasonNoFamily || e.Reason == reasonDisabled {
 			continue
 		}
 		t.total++

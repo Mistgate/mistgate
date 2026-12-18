@@ -39,6 +39,11 @@ func (s *Service) GetIpRegion(ctx context.Context, req *connect.Request[nodechec
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, errReadFailed)
 	}
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errReadFailed)
+	}
+	off := offSet(kindIPRegion, kv)
 	now := s.now()
 	out := &nodecheckv1.GetIpRegionResponse{NodeId: node.ID, NodeName: node.Name, DeclaredCountry: strings.ToUpper(node.CountryCode)}
 	ruListed := s.inRuBlocklists(ctx, node.ID)
@@ -50,7 +55,7 @@ func (s *Service) GetIpRegion(ctx context.Context, req *connect.Request[nodechec
 				row = &rows[i]
 			}
 		}
-		res, rec := s.ipRegionView(node, row, fam, live, now)
+		res, rec := s.ipRegionView(node, row, fam, live, now, off)
 		if fam == 4 {
 			res.Reputation.InRuBlocklists = ruListed
 		}
@@ -84,8 +89,9 @@ func (s *Service) inRuBlocklists(ctx context.Context, nodeID string) string {
 }
 
 // headState is the state a reader sees: the stored one, and what is true now. The order is node_offline, unsupported, running,
-// queued, error, stale, partial, done (backend-checks-plan, section 0).
-func (s *Service) headState(node store.NodeRow, kind string, spec *kindSpec, row *store.NodeCheckRow, fam int, live store.NodeLiveRow, now time.Time) (state string, a activeRun) {
+// queued, sources_off (the owner switched the check off: the sources it needs), never_run, error, stale, partial, done
+// (backend-checks-plan, section 0).
+func (s *Service) headState(node store.NodeRow, kind string, spec *kindSpec, row *store.NodeCheckRow, fam int, live store.NodeLiveRow, now time.Time, sourcesOff bool) (state string, a activeRun) {
 	s.mu.Lock()
 	if r := s.active[node.ID]; r != nil && r.kind == kind {
 		a = *r
@@ -101,6 +107,8 @@ func (s *Service) headState(node store.NodeRow, kind string, spec *kindSpec, row
 		return "running", a
 	case a.kind != "":
 		return "queued", a
+	case sourcesOff:
+		return errSourcesOff, a
 	case row == nil:
 		return "never_run", a
 	case row.State == "error":
@@ -134,9 +142,11 @@ func familySplit(r4, r6 *nodecheckv1.IpRegionResult, rec4, rec6 record) uint32 {
 }
 
 // ipRegionView is the result of one family and its stored record (empty when there is none).
-func (s *Service) ipRegionView(node store.NodeRow, row *store.NodeCheckRow, fam int, live store.NodeLiveRow, now time.Time) (*nodecheckv1.IpRegionResult, record) {
+// The switches as they are now (off) are laid over the record: a source that was switched off since the run reads "disabled" at once,
+// without its country, in the consensus and in k of n, and the record that comes back (for familySplit) is that one.
+func (s *Service) ipRegionView(node store.NodeRow, row *store.NodeCheckRow, fam int, live store.NodeLiveRow, now time.Time, off map[string]bool) (*nodecheckv1.IpRegionResult, record) {
 	spec := kinds[kindIPRegion]
-	state, a := s.headState(node, kindIPRegion, spec, row, fam, live, now)
+	state, a := s.headState(node, kindIPRegion, spec, row, fam, live, now, checkOff(kindIPRegion, off))
 	head := &nodecheckv1.CheckState{Check: kindIPRegion, Family: uint32(fam), State: state, AgentCap: spec.cap}
 	res := &nodecheckv1.IpRegionResult{Head: head, GeoDb: &nodecheckv1.VoteGroup{}, Services: &nodecheckv1.VoteGroup{}, Reputation: &nodecheckv1.Reputation{}}
 	if state == "running" || state == "queued" {
@@ -148,7 +158,7 @@ func (s *Service) ipRegionView(node store.NodeRow, row *store.NodeCheckRow, fam 
 	if row == nil {
 		return res, record{}
 	}
-	rec := decodeRecord(row)
+	rec := decodeRecord(row).overlay(off)
 	if state != "running" && state != "queued" {
 		head.StartedUnix = row.StartedUnix
 	}
@@ -157,7 +167,7 @@ func (s *Service) ipRegionView(node store.NodeRow, row *store.NodeCheckRow, fam 
 	if state == "error" {
 		head.Error = rec.Error
 	}
-	if state == "no_ipv6" || state == "never_run" {
+	if state == "no_ipv6" || state == "never_run" || state == errSourcesOff {
 		return res, record{}
 	}
 	if wait := s.pause(spec, node.ID, kindIPRegion, []store.NodeCheckRow{*row}, now); wait > 0 {

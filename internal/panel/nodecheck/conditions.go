@@ -20,10 +20,20 @@ const (
 // Conditions are the alerts of the IP region check, from the stored rows only (no network, no agent): a country the databases put
 // the node in that is not the node's, for two runs in a row until two runs agree again; a service that worked from the address and
 // has not for two runs. A row older than 36 hours opens nothing: the alert is about what the last runs say, and they are old.
+// The owner's switches are read once and laid over the rows: with the canary (or every source) switched off the check is off and opens
+// nothing, and a source or flag that is off is not counted (its country is out of the consensus, a lost flag is no alert).
 // Register it with health.AddConditionSource.
 func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 	rows, err := s.st.AllNodeChecks(ctx, kindIPRegion)
 	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		return nil
+	}
+	off := offSet(kindIPRegion, kv)
+	if checkOff(kindIPRegion, off) {
 		return nil
 	}
 	nodes, err := s.st.Nodes(ctx, false)
@@ -43,7 +53,7 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 		if !ok || r.State == "no_ipv6" || isStale(r.AtUnix, now, 36*time.Hour) {
 			continue
 		}
-		rec := decodeRecord(&r)
+		rec := decodeRecord(&r).overlay(off)
 		fam := strconv.FormatInt(r.Family, 10)
 		if rec.Open && declared != "" {
 			t := tally(rec.Sources, "geo_db")
@@ -58,7 +68,7 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 			}
 		}
 		for _, f := range rec.Flags {
-			if rec.Lost[f.ID] >= flagLostAfter {
+			if f.Reason != reasonDisabled && rec.Lost[f.ID] >= flagLostAfter {
 				out = append(out, health.ExtCond{Kind: alertFlagLost, NodeID: r.NodeID, Subject: f.ID + "/v" + fam, Severity: 2,
 					Why:    "health.alert." + alertFlagLost + ".why",
 					Params: map[string]string{"flag": f.ID, "family": fam}})

@@ -24,6 +24,11 @@ type job struct {
 	trigger string // schedule | button | ip_changed
 	started time.Time
 	prev    *store.NodeCheckRow // the row of this node, kind and family before this run, if any
+	// req is the command that was sent, and off the ids that were switched off when it was made (both set by request). The judge reads
+	// them from here and never makes the command again: the owner may switch a source while the run is out (up to 100 s), and what is
+	// judged must be what the node was told.
+	req *agentv1.NodeCheck
+	off map[string]bool
 }
 
 // judged is what a judge makes of an answer: the row to store and the changes to record.
@@ -39,8 +44,9 @@ type kindSpec struct {
 	cooldown time.Duration // the pause the button leaves
 	wait     time.Duration // how long to wait for the agent
 	stale    time.Duration // a result older than this is stale
-	// request is the command for a run.
-	request func(s *Service, j job) *agentv1.NodeCheck
+	// request is the command for a run, made from the switches as they are now; it sets j.off. nil means there is nothing to run: the
+	// settings could not be read (nothing is asked on a state that is not known) or the owner has switched the check off.
+	request func(s *Service, ctx context.Context, j *job) *agentv1.NodeCheck
 	// judge makes the row of an answer that ran; an error is a result that is not the check's: the run fails.
 	judge func(s *Service, j job, res *agentv1.CommandResult) (judged, error)
 	// failed is the row of a run that failed (code: no_network | control_failed | failed): the earlier data stay under it.
@@ -285,14 +291,29 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		}
 	}
 	j := job{node: n, family: family, trigger: trigger, started: s.now(), prev: prev}
-	req := spec.request(s, j)
+	req := spec.request(s, ctx, &j)
+	if req == nil {
+		if ctx.Err() == nil {
+			s.log.Debug("node check not run: its sources are switched off or could not be read", "check", kind, "node", n.ID, "family", family)
+			s.later(n.ID, kind, noAnswerRetry)
+		}
+		return false
+	}
+	j.req = req
 	s.mu.Lock()
 	if a := s.active[n.ID]; a != nil {
 		a.family, a.total = family, uint32(len(req.Sources)+len(req.Sites))
 	}
 	s.mu.Unlock()
 
-	res, err := s.link.NodeCheck(ctx, n.ID, req, spec.wait)
+	var res *agentv1.CommandResult
+	if len(req.Sources)+len(req.Sites) == 0 {
+		// The family has nothing to ask (what is left is on a pause, or has no IPv6) and the check is on: an empty list is never sent
+		// (an old agent would take it for "everything"), so the run is judged on an empty answer and shows why each source was not asked.
+		res = &agentv1.CommandResult{Ok: true, Params: map[string]string{"result": "{}"}}
+	} else {
+		res, err = s.link.NodeCheck(ctx, n.ID, req, spec.wait)
+	}
 	if err != nil || res == nil {
 		if ctx.Err() == nil {
 			s.log.Info("node check got no answer", "check", kind, "node", n.ID, "family", family)
