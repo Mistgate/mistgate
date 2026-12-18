@@ -208,6 +208,55 @@ func TestRunCanaryNotRequestedIsNotReported(t *testing.T) {
 	}
 }
 
+// An empty list is "every source that is not opt-in": an old panel that sends no list must not make the node call a service the owner
+// has not agreed to. Named by the panel, the same source is asked.
+func TestRunEmptyListSkipsOptIn(t *testing.T) {
+	w := newWorld(t)
+	w.fixture(t, "/cf", "cloudflare")
+	w.fixture(t, "/geojs", "geojs")
+	w.fixture(t, "/ipinfo", "ipinfo")
+	optIn := w.src(t, "ipinfo", "/ipinfo")
+	optIn.OptIn = true
+	tbl := []Source{w.src(t, "cloudflare", "/cf"), w.src(t, "geojs", "/geojs"), optIn}
+
+	res, err := Run(context.Background(), w.options(4, tbl)) // no ids
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := w.hit("/ipinfo"); n != 0 {
+		t.Errorf("the opt-in source was asked by an empty list: %d requests", n)
+	}
+	if entry(res, "ipinfo").Reason != "" || entry(res, "geojs").Reason != ReasonOK || len(res.Sources) != 2 {
+		t.Errorf("an empty list must answer for the sources that are not opt-in only: %+v", res.Sources)
+	}
+
+	o := w.options(4, tbl)
+	o.Sources = []string{"ipinfo"}
+	res, err = Run(context.Background(), o)
+	if err != nil || entry(res, "ipinfo").Reason != ReasonOK || w.hit("/ipinfo") != 1 {
+		t.Errorf("a named opt-in source must be asked: %+v, %v, %d requests", res.Sources, err, w.hit("/ipinfo"))
+	}
+}
+
+// The panel shows the owner whom a switch lets the node call: every source has a host, never an address.
+func TestEverySourceHasAHost(t *testing.T) {
+	hosts := map[string]string{}
+	for _, in := range Sources() {
+		if in.Host == "" || net.ParseIP(in.Host) != nil || strings.ContainsAny(in.Host, "/:@ ") {
+			t.Errorf("%s: host %q is not a DNS name", in.ID, in.Host)
+		}
+		hosts[in.ID] = in.Host
+	}
+	if hosts["netflix"] != "www.netflix.com" || hosts["ip_api"] != "ip-api.com" {
+		t.Errorf("hosts of the special sources: %q, %q", hosts["netflix"], hosts["ip_api"])
+	}
+	for _, in := range Sources() {
+		if wantPlain := in.ID == "ip_api"; in.Plain != wantPlain {
+			t.Errorf("%s: plain = %v, want %v", in.ID, in.Plain, wantPlain)
+		}
+	}
+}
+
 // A redirect to http is not followed (the plain server is never touched); more than three redirects end the request.
 func TestRunRedirects(t *testing.T) {
 	var plainHits atomic.Int32

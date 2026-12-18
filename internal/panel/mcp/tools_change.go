@@ -106,7 +106,7 @@ func changeTools() []toolDef {
 		change(nodeFix), change(rolloutStart), change(nodeUpdateSchedule), change(nodeUpdateScheduleCancel), change(updateTimezone), change(updateDownloadTimeout),
 		change(rolloutPause), change(rolloutResume), change(rolloutCancel), change(nodeRollback),
 		change(osRolloutStart), change(osRolloutPause), change(osRolloutResume), change(osRolloutCancel),
-		change(nodeDecoy),
+		change(nodeDecoy), change(nodeCheckSource),
 	} {
 		out = append(out, g...)
 	}

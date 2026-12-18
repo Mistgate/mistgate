@@ -44,6 +44,8 @@ type siteGroupV struct {
 	BlockedNetwork uint32 `json:"blocked_network"`
 	// Closed are the sites that did not open, with the verdict and the layer; the sites that did are the number available.
 	Closed []siteClosedV `json:"closed,omitempty"`
+	// SwitchedOff are the sites the owner switched off: not asked and not counted, so neither closed nor open.
+	SwitchedOff []string `json:"switched_off,omitempty"`
 }
 
 type siteFamilyV struct {
@@ -71,7 +73,7 @@ func siteReachTools() []toolDef {
 				"people of a VPN need). For each group: how many sites opened (available of answered, total), how many are geo_blocked (the site's own refusal page or a 451) and how many are "+
 				"blocked_network (DNS, connection or TLS cut), and the sites that did not open with the verdict and the layer that stopped them; the sites that opened are only counted. "+
 				"State is done, partial (some site gave no clear answer), stale (older than 36 hours), error (control_failed: the control sites did not open, so the node itself has no network and "+
-				"the sites are not judged; the earlier data stay), no_ipv6, never_run, unsupported or node_offline. control_ok is whether the control sites opened. "+
+				"the sites are not judged; the earlier data stay), no_ipv6, never_run, unsupported, node_offline or sources_off (the owner switched off what the check needs, so it does not run). A site the owner switched off is not asked and is in switched_off, not in closed and not in the counts.  control_ok is whether the control sites opened. "+
 				"It reads what is stored and starts nothing. The address of the node is never part of the answer.",
 			func(c *call, in siteAccessArg) (any, error) { return c.siteAccess(in) }),
 	}
@@ -102,7 +104,9 @@ func (c *call) siteAccess(in siteAccessArg) (any, error) {
 				gv := siteGroupV{ID: clean(g.GetId(), 20), Available: g.GetAvailable(), Answered: g.GetAnswered(), Total: g.GetTotal(),
 					GeoBlocked: g.GetGeoBlocked(), BlockedNetwork: g.GetBlockedNetwork()}
 				for _, s := range g.GetSites() {
-					if s.GetVerdict() != "available" {
+					if s.GetVerdict() == "disabled" {
+						gv.SwitchedOff = append(gv.SwitchedOff, clean(s.GetId(), 32))
+					} else if s.GetVerdict() != "available" {
 						gv.Closed = append(gv.Closed, siteClosedV{Site: clean(s.GetId(), 32), Verdict: clean(s.GetVerdict(), 16), Layer: clean(s.GetLayer(), 16), HTTP: s.GetHttp()})
 					}
 				}

@@ -265,6 +265,7 @@ describe("every state", () => {
     ["unsupported", idle("unsupported"), "The agent is too old"],
     ["error", idle("error", 4, { error: "control_failed" }), "The control did not pass"],
     ["no_ipv6", idle("no_ipv6"), "The node has no IPv6"],
+    ["sources_off", idle("sources_off"), "The check is switched off"],
   ];
   it.each(states)("%s: the row of the state and no table", async (code, result, title) => {
     api.getSiteAccess.mockResolvedValue(response(result));
@@ -273,6 +274,14 @@ describe("every state", () => {
     expect(text()).toContain(title);
     expect(document.querySelector(".ck-tb.site")).toBeNull();
     expect(document.querySelector(".ck-big")).toBeNull();
+  });
+
+  it("a site the owner switched off says so: it is not 'not clear'", async () => {
+    const geo = geo4().map((x) => (x.id === "mongodb" ? { id: "mongodb", verdict: "disabled", layer: "", http: 0, ms: 0 } : x));
+    api.getSiteAccess.mockResolvedValue(response(done(4, { geo, ru: ru4() })));
+    await mount();
+    expect(row("mongodb")?.textContent).toContain("Switched off");
+    expect(row("mongodb")?.textContent).not.toContain("Not clear");
   });
 
   it("running: the progress bar shows how far the sites are", async () => {

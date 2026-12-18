@@ -6,6 +6,7 @@ package nodecheck
 import (
 	"context"
 	"net/netip"
+	"net/url"
 	"regexp"
 )
 
@@ -48,6 +49,9 @@ type Source struct {
 	Raw bool
 	// Fragile is a source that reads a marker out of a page that changes without notice.
 	Fragile bool
+	// OptIn is a source that is asked only when the panel names it: an empty list of ids means every source that is not OptIn,
+	// so an old panel that sends no list never makes a node call a service the owner has not agreed to.
+	OptIn bool
 
 	parse func(Response) (Reading, error)
 	// run replaces the one request of parse for a source that needs two (netflix).
@@ -57,8 +61,12 @@ type Source struct {
 // Info is what the panel needs to know of a source.
 type Info struct {
 	ID, Group string
-	V6        bool
-	Fragile   bool
+	// Host is the name of the service the source asks (never an address): the owner sees whom a switch lets the node call.
+	Host    string
+	V6      bool
+	Fragile bool
+	Plain   bool
+	OptIn   bool
 }
 
 // Reading is what a source said.
@@ -103,16 +111,25 @@ var table = []Source{
 	{ID: "youtube_music", Group: Flags, URL: "https://music.youtube.com/", V6: true, Page: true, Raw: true, Fragile: true, parse: parseYouTubeFlag(`"INNERTUBE_CONTEXT_CLIENT_NAME":67`)},
 	{ID: "chatgpt", Group: Flags, URL: "https://api.openai.com/compliance/cookie_requirements", V6: true, Raw: true, parse: parseChatGPT},
 	{ID: "reddit_guest", Group: Flags, URL: "https://www.reddit.com/", V6: true, Page: true, Raw: true, parse: parseReddit},
-	{ID: "netflix", Group: Flags, V6: true, Page: true, Raw: true, run: runNetflix},
+	// URL is for the panel's list of hosts only: the run asks netflixOriginal and netflixLicensed itself (run replaces the one request).
+	{ID: "netflix", Group: Flags, URL: netflixOriginal, V6: true, Page: true, Raw: true, run: runNetflix},
 }
 
 // Sources lists the table for the panel, which keeps the group of every id and asks for the ones it wants.
 func Sources() []Info {
 	out := make([]Info, len(table))
 	for i, s := range table {
-		out[i] = Info{ID: s.ID, Group: s.Group, V6: s.V6, Fragile: s.Fragile}
+		out[i] = Info{ID: s.ID, Group: s.Group, Host: hostOf(s.URL), V6: s.V6, Fragile: s.Fragile, Plain: s.Plain, OptIn: s.OptIn}
 	}
 	return out
+}
+
+func hostOf(rawurl string) string {
+	u, err := url.Parse(rawurl)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 // Canary is the source whose silence means the node has no network (or, over IPv6, no IPv6).

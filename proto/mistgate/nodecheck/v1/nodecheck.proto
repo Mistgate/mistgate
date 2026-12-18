@@ -14,13 +14,17 @@ service NodeCheckService {
   rpc GetNodeSpeed(GetNodeSpeedRequest) returns (GetNodeSpeedResponse);
   // Owner only; not available to API tokens.
   rpc RunNodeCheck(RunNodeCheckRequest) returns (RunNodeCheckResponse);
+  // The external services the checks call, each with the owner's switch. Every admin reads it.
+  rpc GetCheckSources(GetCheckSourcesRequest) returns (GetCheckSourcesResponse);
+  // Switches one service on or off. Owner only; an API token reaches it only inside the approved plan of node_check_source.
+  rpc SetCheckSource(SetCheckSourceRequest) returns (SetCheckSourceResponse);
 }
 
 // Common state of a check result.
 message CheckState {
   string check = 1; // ip_region | site_reach | tspu_reach | dpi_from_node | ping_map | node_speed
   uint32 family = 2; // 4 | 6; 0 when the check has no family
-  string state = 3; // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | no_target (node_speed: the fleet has no node of country RU to measure against)
+  string state = 3; // never_run | queued | running | done | partial | error | stale | unsupported | node_offline | no_ipv6 | sources_off (ip_region, site_reach: the owner switched off what the check needs: the canary, or every source, or every control or every site) | no_target (node_speed: the fleet has no node of country RU to measure against)
   string error = 4; // no_network | control_failed | failed when state=error; otherwise empty
   int64 started_unix = 5;
   int64 finished_unix = 6; // 0 when never finished
@@ -62,8 +66,11 @@ message VoteGroup {
   uint32 mismatch_streak = 8; // geo_db only: how many runs in a row the consensus differed from the declared country (0 when it matches or there is none)
   bool alert_open = 9;        // geo_db only: the ip_country_mismatch alert is open (two runs in a row; it closes after two runs that match)
 }
-message RegionSource { string id = 1; string kind = 2; string country = 3; string reason = 4; uint32 latency_ms = 5; } // kind: online | offline
-message RegionFlag { string id = 1; string value = 2; string good = 3; string reason = 4; } // value: yes | no | originals_only | empty; good: good | bad | empty
+// kind: online | offline; reason: ok | no_answer | limited | parser_broken | unsupported_family | disabled (the owner switched the source off:
+// it was not asked, has no country and is in no count)
+message RegionSource { string id = 1; string kind = 2; string country = 3; string reason = 4; uint32 latency_ms = 5; }
+// value: yes | no | originals_only | empty; good: good | bad | empty; reason as in RegionSource
+message RegionFlag { string id = 1; string value = 2; string good = 3; string reason = 4; }
 message Reputation {
   string anonymizer = 1; // yes | no | empty
   uint32 lists_matched = 2;
@@ -84,7 +91,7 @@ message SiteGroup {
   uint32 blocked_network = 6;
   repeated SiteResult sites = 7;
 }
-// verdict: available | geo_blocked | blocked_network | challenge | unknown
+// verdict: available | geo_blocked | blocked_network | challenge | unknown | disabled (the owner switched the site off: it was not asked and is in no count)
 // layer: dns_fail | dns_stub | tcp_refused | tcp_timeout | tls_reset | tls_cert | http_status | body_marker | redirect_region | ok
 message SiteResult { string id = 1; string verdict = 2; string layer = 3; uint32 http = 4; uint32 ms = 5; }
 
@@ -212,9 +219,26 @@ message SpeedResult {
   uint32 duration_ms = 11;
 }
 
+message GetCheckSourcesRequest {}
+message GetCheckSourcesResponse { repeated CheckSource sources = 1; } // ip_region sources first, then site_reach sites, then its controls
+// One service a check calls. The same id may be in both checks (netflix is a flag of ip_region and a site of site_reach): check says which.
+message CheckSource {
+  string id = 1;
+  string group = 2; // ip_region: geo_db | services | flags; site_reach: geo_restricted | blocked_in_ru | controls
+  string host = 3; // the DNS name of the service the node calls, never an address
+  bool enabled = 4; // the switch as it stands: the owner's, or the default (on, unless opt_in)
+  bool opt_in = 5; // off until the owner turns it on
+  bool v6 = 6; // can be asked over IPv6
+  bool plain = 7; // reached over http, not https
+  bool canary = 8; // ip_region only: the node asks it whatever the list says, so switching it off switches the whole check off
+  string check = 9; // ip_region | site_reach
+}
+message SetCheckSourceRequest { string check = 1; string id = 2; bool enabled = 3; } // check: ip_region | site_reach; an id that is not a source or site of the check is invalid_argument
+message SetCheckSourceResponse { CheckSource source = 1; }
+
 message RunNodeCheckRequest { string node_id = 1; string check = 2; } // ip_region | site_reach | node_speed
 message RunNodeCheckResponse {
   string state = 1; // queued | running; empty with an error
-  string error = 2; // too_soon | busy | node_offline | agent_too_old | unsupported_check | no_target | target_offline (node_speed)
+  string error = 2; // too_soon | busy | node_offline | agent_too_old | unsupported_check | sources_off (ip_region, site_reach: the owner switched off what the check needs) | no_target | target_offline (node_speed)
   uint32 retry_after_s = 3;
 }

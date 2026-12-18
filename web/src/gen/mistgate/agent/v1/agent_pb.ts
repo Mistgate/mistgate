@@ -3107,7 +3107,7 @@ export type NodeCheck = Message<"mistgate.agent.v1.NodeCheck"> & {
   family: number;
 
   /**
-   * ip_region: source ids; unknown ids answer "unsupported"
+   * ip_region: source ids; unknown ids answer "unsupported"; empty = every source that is not opt-in (the panel never sends an empty list)
    *
    * @generated from field: repeated string sources = 4;
    */

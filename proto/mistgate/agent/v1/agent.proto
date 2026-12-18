@@ -1854,7 +1854,7 @@ message NodeCheck {
   string request_id = 1;
   string check = 2; // ip_region | site_reach
   uint32 family = 3; // 4 | 6; every dial uses this family only
-  repeated string sources = 4; // ip_region: source ids; unknown ids answer "unsupported"
+  repeated string sources = 4; // ip_region: source ids; unknown ids answer "unsupported"; empty = every source that is not opt-in (the panel never sends an empty list)
   repeated NodeCheckSite sites = 5; // site_reach: controls first; at most 40
 }
 

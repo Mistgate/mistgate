@@ -5694,7 +5694,7 @@ type NodeCheck struct {
 	RequestId     string                 `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Check         string                 `protobuf:"bytes,2,opt,name=check,proto3" json:"check,omitempty"`     // ip_region | site_reach
 	Family        uint32                 `protobuf:"varint,3,opt,name=family,proto3" json:"family,omitempty"`  // 4 | 6; every dial uses this family only
-	Sources       []string               `protobuf:"bytes,4,rep,name=sources,proto3" json:"sources,omitempty"` // ip_region: source ids; unknown ids answer "unsupported"
+	Sources       []string               `protobuf:"bytes,4,rep,name=sources,proto3" json:"sources,omitempty"` // ip_region: source ids; unknown ids answer "unsupported"; empty = every source that is not opt-in (the panel never sends an empty list)
 	Sites         []*NodeCheckSite       `protobuf:"bytes,5,rep,name=sites,proto3" json:"sites,omitempty"`     // site_reach: controls first; at most 40
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

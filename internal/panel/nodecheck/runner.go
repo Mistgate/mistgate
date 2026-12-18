@@ -10,6 +10,7 @@ import (
 	"time"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/nodecheck"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -24,6 +25,14 @@ type job struct {
 	trigger string // schedule | button | ip_changed
 	started time.Time
 	prev    *store.NodeCheckRow // the row of this node, kind and family before this run, if any
+	// req is the command that was sent, and off the ids that were switched off when it was made (both set by request). The judge reads
+	// them from here and never makes the command again: the owner may switch a source while the run is out (up to 100 s), and what is
+	// judged must be what the node was told.
+	req *agentv1.NodeCheck
+	off map[string]bool
+	// at is the second ipRegionAsk told the sources apart by (a pause is over when it is not after it); idleFor counts from the same second, or a
+	// source that is let go in between would be neither asked nor waited for.
+	at int64
 }
 
 // judged is what a judge makes of an answer: the row to store and the changes to record.
@@ -39,8 +48,9 @@ type kindSpec struct {
 	cooldown time.Duration // the pause the button leaves
 	wait     time.Duration // how long to wait for the agent
 	stale    time.Duration // a result older than this is stale
-	// request is the command for a run.
-	request func(s *Service, j job) *agentv1.NodeCheck
+	// request is the command for a run, made from the switches as they are now; it sets j.off. nil means there is nothing to run: the
+	// settings could not be read (nothing is asked on a state that is not known) or the owner has switched the check off.
+	request func(s *Service, ctx context.Context, j *job) *agentv1.NodeCheck
 	// judge makes the row of an answer that ran; an error is a result that is not the check's: the run fails.
 	judge func(s *Service, j job, res *agentv1.CommandResult) (judged, error)
 	// failed is the row of a run that failed (code: no_network | control_failed | failed): the earlier data stay under it.
@@ -59,6 +69,10 @@ type activeRun struct {
 	family  int
 	total   uint32
 	started time.Time
+	// prevStart is the node's last start before this claim, and reached is true once a command went to the node: an attempt that
+	// never reached it (nothing to ask, switches off) gives the start back, so it does not pause the owner's button.
+	prevStart time.Time
+	reached   bool
 }
 
 const (
@@ -129,10 +143,10 @@ func (s *Service) tick(ctx context.Context) {
 			byNode[r.NodeID] = append(byNode[r.NodeID], r)
 		}
 		for _, n := range nodes {
-			if n.State != "active" || !capable(liveBy[n.ID], spec) || s.heldOrWaiting(n.ID, kind, now) {
+			if n.State != "active" || !capable(liveBy[n.ID], spec) {
 				continue
 			}
-			if trigger, due := dueFor(n, byNode[n.ID], now, spec.every); due {
+			if trigger, due := dueFor(n, byNode[n.ID], now, spec.every); due && !s.blocked(n.ID, kind, now, trigger == "ip_changed", addrTag(n.Address)) {
 				s.start(n, kind, trigger, now)
 			}
 		}
@@ -196,10 +210,21 @@ func key(nodeID, kind string) string { return nodeID + "|" + kind }
 
 // heldOrWaiting is true while the node is in a run or has a retry time ahead.
 func (s *Service) heldOrWaiting(nodeID, kind string, now time.Time) bool {
+	return s.blocked(nodeID, kind, now, false, "")
+}
+
+// blocked is heldOrWaiting for a node whose check is due. A new address ends the wait of a family that had nothing to ask (what it
+// waited for was counted for the old address, and a change of address is checked at once): the wait was made at another address than
+// tag. A run for the new address that leaves the family alone again waits at that address, and does not open it a second time; the
+// wait of a run that got no answer stays: that node is not there to ask.
+func (s *Service) blocked(nodeID, kind string, now time.Time, ipChanged bool, tag string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, held := s.active[nodeID]; held {
 		return true
+	}
+	if at, idle := s.idling[key(nodeID, kind)]; ipChanged && idle && at != tag {
+		return false
 	}
 	return now.Before(s.retryAt[key(nodeID, kind)])
 }
@@ -215,9 +240,22 @@ func (s *Service) claimLocked(nodeID, kind string, started time.Time) bool {
 	if _, held := s.active[nodeID]; held {
 		return false
 	}
-	s.active[nodeID] = &activeRun{kind: kind, started: started}
+	s.active[nodeID] = &activeRun{kind: kind, started: started, prevStart: s.startedAt[key(nodeID, kind)]}
 	s.startedAt[key(nodeID, kind)] = started
 	return true
+}
+
+// notReached gives back the start of a claim whose run never sent a command to the node.
+func (s *Service) notReached(nodeID, kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a := s.active[nodeID]; a != nil && !a.reached {
+		if a.prevStart.IsZero() {
+			delete(s.startedAt, key(nodeID, kind))
+		} else {
+			s.startedAt[key(nodeID, kind)] = a.prevStart
+		}
+	}
 }
 
 func (s *Service) release(nodeID string) {
@@ -260,23 +298,42 @@ func (s *Service) launch(n store.NodeRow, kind, trigger string) {
 }
 
 // runNode runs the families of a node one after the other. A run that is not answered ends it: the other family would not be either.
+// A family with nothing to ask is passed over and the other one goes on; the node is put off afterwards until the family has
+// something to ask again.
 func (s *Service) runNode(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, trigger string) {
+	defer s.notReached(n.ID, kind) // a no-op once a command went to the node
+	var idle time.Duration
 	for _, family := range []int{4, 6} {
 		if ctx.Err() != nil {
 			return
 		}
-		if !s.runFamily(ctx, spec, kind, n, family, trigger) {
+		ok, wait := s.runFamily(ctx, spec, kind, n, family, trigger)
+		if !ok {
 			return
 		}
+		if wait > 0 && (idle == 0 || wait < idle) {
+			idle = wait // the nearest of the families passed over: the other one would wait for it for nothing
+		}
+	}
+	s.mu.Lock() // the wait and the address it is made at, together
+	defer s.mu.Unlock()
+	k := key(n.ID, kind)
+	if idle > 0 {
+		s.retryAt[k] = s.now().Add(idle)
+		s.idling[k] = addrTag(n.Address)
+	} else if _, was := s.idling[k]; was { // every family was asked: what an earlier run waited for is over
+		delete(s.retryAt, k)
+		delete(s.idling, k)
 	}
 }
 
-// runFamily is one command and what comes of it; it says whether the node answered at all.
-func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, family int, trigger string) bool {
+// runFamily is one command and what comes of it; it says whether the node answered at all. A family with nothing to ask is not a
+// failure: it answers true with how long it is to be left alone.
+func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n store.NodeRow, family int, trigger string) (bool, time.Duration) {
 	rows, err := s.st.NodeChecks(ctx, n.ID)
 	if err != nil {
 		s.warn(ctx, "read node checks", "node_check_read_failed", err)
-		return false
+		return false, 0
 	}
 	var prev *store.NodeCheckRow
 	for i := range rows {
@@ -285,12 +342,37 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		}
 	}
 	j := job{node: n, family: family, trigger: trigger, started: s.now(), prev: prev}
-	req := spec.request(s, j)
+	req := spec.request(s, ctx, &j)
+	if req == nil {
+		if ctx.Err() == nil {
+			s.log.Debug("node check not run: its sources are switched off or could not be read", "check", kind, "node", n.ID, "family", family)
+			s.later(n.ID, kind, noAnswerRetry)
+		}
+		return false, 0
+	}
+	// A scheduled run (or one for a new address) that comes back for the family that was passed over does not ask the one that was answered today again: its row
+	// is of this day's slot (and of this address, and not an error: that is asked again), and a check that has its row is asked once a day.
+	if trigger != "button" && spec.every == 24*time.Hour && prev != nil && prev.State != "error" && prev.AddrTag == addrTag(n.Address) && prev.AtUnix >= slotStart(n.ID, s.now()) {
+		return true, 0
+	}
+	j.req = req
+	asking := len(req.Sources)+len(req.Sites) > 0
 	s.mu.Lock()
 	if a := s.active[n.ID]; a != nil {
 		a.family, a.total = family, uint32(len(req.Sources)+len(req.Sites))
+		a.reached = a.reached || asking
 	}
 	s.mu.Unlock()
+	if !asking {
+		// The family has nothing to ask (what is left is on a pause, or has no IPv6) and the check is on. An empty list is never sent
+		// (an old agent would take it for "everything"), and nothing is stored: the row of the last run keeps its ASN, reputation and
+		// addresses. The family is passed over (the other one goes on) and the node is put off by the caller until the next daily slot
+		// (the cadence of a check that has its row) or the end of the shortest pause, whichever is later: with the hour only, the family
+		// with no fresh row would be due again each hour and the other family would be asked each hour with it, and a pause, which is
+		// counted from the day's run, would still stand at the next slot and cost the family a whole day.
+		s.log.Debug("node check family passed over: nothing to ask", "check", kind, "node", n.ID, "family", family)
+		return true, s.idleFor(spec, kind, &j)
+	}
 
 	res, err := s.link.NodeCheck(ctx, n.ID, req, spec.wait)
 	if err != nil || res == nil {
@@ -298,7 +380,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 			s.log.Info("node check got no answer", "check", kind, "node", n.ID, "family", family)
 			s.later(n.ID, kind, noAnswerRetry)
 		}
-		return false
+		return false, 0
 	}
 	code := strings.TrimSpace(strings.SplitN(res.Error, ":", 2)[0])
 	var row store.NodeCheckRow
@@ -318,30 +400,31 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		row, err = spec.failed(s, j, code)
 	case code == "busy":
 		s.later(n.ID, kind, busyRetry)
-		return false
+		return false, 0
 	default: // bad_params, failed, a word this panel does not know
 		row, err = spec.failed(s, j, "failed")
 	}
 	if err != nil {
 		s.warn(ctx, "build node check row", "node_check_row_failed", err)
-		return false
+		return false, 0
 	}
 	if err := s.st.PutNodeCheck(ctx, row); err != nil {
 		s.warn(ctx, "store node check", "node_check_store_failed", err)
-		return false
+		return false, 0
 	}
 	for _, c := range changes {
 		if err := s.st.AddNodeCheckChange(ctx, c); err != nil {
 			s.warn(ctx, "store node check change", "node_check_store_failed", err)
 		}
 	}
-	return true
+	return true, 0
 }
 
 // later puts the node's next run of a check off.
 func (s *Service) later(nodeID, kind string, d time.Duration) {
 	s.mu.Lock()
 	s.retryAt[key(nodeID, kind)] = s.now().Add(d)
+	delete(s.idling, key(nodeID, kind))
 	s.mu.Unlock()
 }
 
@@ -397,3 +480,32 @@ func (s *Service) pause(spec *kindSpec, nodeID, kind string, rows []store.NodeCh
 
 // Wait returns when the runs in flight have ended (for tests).
 func (s *Service) Wait() { s.wg.Wait() }
+
+// idleFor is how long a family with nothing to ask is left alone: until the first moment a source that is on, and has the family, is
+// asked again (the end of its pause, or of its window as a broken one: skipUntil, the rule that left it out), and no longer than to the
+// node's next daily slot (a check that has its row is asked once a day anyway) and no shorter than a minute. A second is added to the
+// moment: a time that is not after now is a source that is asked.
+func (s *Service) idleFor(spec *kindSpec, kind string, j *job) time.Duration {
+	now := s.now()
+	limit := spec.every
+	if spec.every == 24*time.Hour {
+		limit = time.Unix(slotStart(j.node.ID, now)+dayInSeconds, 0).Sub(now)
+	}
+	wait := limit
+	at := j.at
+	if at == 0 {
+		at = now.Unix()
+	}
+	if kind == kindIPRegion {
+		prev := prevOf(*j)
+		for _, in := range nodecheck.Sources() {
+			if j.off[in.ID] || j.family == 6 && !in.V6 {
+				continue // never asked: its pause says nothing
+			}
+			if until := skipUntil(prev, in.ID); until > at {
+				wait = min(wait, time.Unix(until, 0).Sub(now)+time.Second)
+			}
+		}
+	}
+	return max(wait, time.Minute)
+}

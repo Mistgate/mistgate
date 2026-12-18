@@ -30,6 +30,11 @@ func (s *Service) GetSiteAccess(ctx context.Context, req *connect.Request[nodech
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, errReadFailed)
 	}
+	kv, err := s.switchValues(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, errReadFailed)
+	}
+	off := offSet(kindSiteReach, kv)
 	now := s.now()
 	out := &nodecheckv1.GetSiteAccessResponse{NodeId: node.ID, NodeName: node.Name}
 	for _, fam := range []int{4, 6} {
@@ -39,15 +44,16 @@ func (s *Service) GetSiteAccess(ctx context.Context, req *connect.Request[nodech
 				row = &rows[i]
 			}
 		}
-		out.Results = append(out.Results, s.siteReachView(node, row, fam, live, now))
+		out.Results = append(out.Results, s.siteReachView(node, row, fam, live, now, off))
 	}
 	return connect.NewResponse(out), nil
 }
 
-// siteReachView is the result of one family.
-func (s *Service) siteReachView(node store.NodeRow, row *store.NodeCheckRow, fam int, live store.NodeLiveRow, now time.Time) *nodecheckv1.SiteReachResult {
+// siteReachView is the result of one family, with the switches as they are now laid over the record (a site that is off reads
+// "disabled" at once, and is out of the counts).
+func (s *Service) siteReachView(node store.NodeRow, row *store.NodeCheckRow, fam int, live store.NodeLiveRow, now time.Time, off map[string]bool) *nodecheckv1.SiteReachResult {
 	spec := kinds[kindSiteReach]
-	state, a := s.headState(node, kindSiteReach, spec, row, fam, live, now)
+	state, a := s.headState(node, kindSiteReach, spec, row, fam, live, now, checkOff(kindSiteReach, off))
 	head := &nodecheckv1.CheckState{Check: kindSiteReach, Family: uint32(fam), State: state, AgentCap: spec.cap}
 	res := &nodecheckv1.SiteReachResult{Head: head}
 	if state == "running" || state == "queued" {
@@ -59,7 +65,7 @@ func (s *Service) siteReachView(node store.NodeRow, row *store.NodeCheckRow, fam
 	if row == nil {
 		return res
 	}
-	rec := decodeSiteRecord(row)
+	rec := decodeSiteRecord(row).overlay(off)
 	if state != "running" && state != "queued" {
 		head.StartedUnix = row.StartedUnix
 	}
@@ -68,7 +74,7 @@ func (s *Service) siteReachView(node store.NodeRow, row *store.NodeCheckRow, fam
 	if state == "error" {
 		head.Error = rec.Error
 	}
-	if state == "no_ipv6" || state == "never_run" {
+	if state == "no_ipv6" || state == "never_run" || state == errSourcesOff {
 		return res
 	}
 	if wait := s.pause(spec, node.ID, kindSiteReach, []store.NodeCheckRow{*row}, now); wait > 0 {
@@ -81,7 +87,8 @@ func (s *Service) siteReachView(node store.NodeRow, row *store.NodeCheckRow, fam
 
 // siteGroups counts the sites by group. answered is the sites that gave a verdict about the address: available, geo_blocked or
 // blocked_network. A site that is "unknown" is not an answer, and a challenge is not one either (it asks for a person and says nothing
-// of the address, so it does not count in "N of M"); both are in total.
+// of the address, so it does not count in "N of M"); both are in total. A site the owner switched off is listed with the verdict
+// "disabled" and is in no count.
 func siteGroups(sites []siteRec) []*nodecheckv1.SiteGroup {
 	var out []*nodecheckv1.SiteGroup
 	for _, id := range siteGroupIDs {
@@ -90,7 +97,9 @@ func siteGroups(sites []siteRec) []*nodecheckv1.SiteGroup {
 			if r.Group != id {
 				continue
 			}
-			g.Total++
+			if r.Verdict != verdictDisabled {
+				g.Total++
+			}
 			switch r.Verdict {
 			case verdictAvailable:
 				g.Available++
@@ -104,7 +113,7 @@ func siteGroups(sites []siteRec) []*nodecheckv1.SiteGroup {
 			}
 			g.Sites = append(g.Sites, &nodecheckv1.SiteResult{Id: r.ID, Verdict: r.Verdict, Layer: r.Layer, Http: r.HTTP, Ms: r.MS})
 		}
-		if g.Total > 0 {
+		if len(g.Sites) > 0 {
 			out = append(out, g)
 		}
 	}

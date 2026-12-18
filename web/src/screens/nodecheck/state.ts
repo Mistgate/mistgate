@@ -3,7 +3,7 @@ import { seen, type Ctx, type Dot } from "./model";
 
 // One check in its states (the board's "Состояния" view): what a card says in place of its body, or above it, when the check is not simply done.
 
-export type StateCode = "never_run" | "queued" | "running" | "partial" | "stale" | "error" | "unsupported" | "node_offline" | "retry_after" | "no_ipv6" | "no_target" | "target_offline";
+export type StateCode = "never_run" | "queued" | "running" | "partial" | "stale" | "error" | "unsupported" | "node_offline" | "retry_after" | "sources_off" | "no_ipv6" | "no_target" | "target_offline";
 
 export type StateView = {
   code: StateCode;
@@ -73,6 +73,8 @@ export function stateOf(c: Ctx, head0: Head, o: { owner: boolean; runnable: bool
       return { code: "unsupported", dot: "off", title: t("ck.st.agent.t"), sub: c.agentVersion ? t("ck.st.agent.s", { version: c.agentVersion }) : t("ck.st.agent.s0"), action: "agent" };
     case "node_offline":
       return { code: "node_offline", dot: "off", title: t("ck.st.offline.t"), sub: ago ? t("ck.st.offline.s", { ago }) : t("ck.st.offline.s0"), action: run, actionOff: true, dim: true };
+    case "sources_off":
+      return { code: "sources_off", dot: "off", title: t("ck.st.off.t"), sub: t("ck.st.off.s") };
     case "no_ipv6":
       return { code: "no_ipv6", dot: "off", title: t("ck.st.noip.t"), sub: t("ck.st.noip.s") };
     default:
