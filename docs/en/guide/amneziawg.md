@@ -128,6 +128,8 @@ Each AmneziaWG profile has its own client networks, and the networks of two Amne
 
 The node takes `.1`; every device gets the next free address of the profile. When the network is full, a new device is refused ("The profile's client network is full"); remove unused devices or use another profile. Once the profile is on a node or has a device, its networks are fixed: every issued config holds an address from them.
 
+Through the tunnel a device reaches public internet addresses only: private, CGNAT, loopback, link-local (cloud metadata included) and multicast addresses, and the other devices, are closed to it, on either backend.
+
 *A node's Server tab*
 
 ## The node's backend: userspace or kernel module
