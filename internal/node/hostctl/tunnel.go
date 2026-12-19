@@ -16,7 +16,9 @@ import (
 //     WARP address, two source-NAT rules for one flow would race by priority);
 //   - an MSS clamp to the route MTU towards and from a tunnel interface;
 //   - client isolation: a forwarded packet may not leave through another (or the same) tunnel interface, so client
-//     A never reaches client B, not even across profiles (found on a test stand);
+//     A never reaches client B, not even across profiles (found on a test stand); and a forwarded packet from a tunnel
+//     is dropped when its destination is not public unicast (private, CGNAT, loopback, link-local, multicast), as the
+//     userspace engines do (egress.vet): no cloud metadata, no host-provider LAN;
 //   - an input policy for packets that arrive on a tunnel interface and are for the node itself: an echo request to the
 //     tunnel's own address is answered, every other packet to a tunnel address (its own or another profile's) is
 //     dropped, TCP 443 and the enabled client inbounds' ports are allowed at the host's other (public) addresses, and
@@ -111,6 +113,14 @@ func ifaceNameOK(s string) bool {
 	}
 	return true
 }
+
+// Destinations a tunnel client may not reach through the node: what egress.vet refuses for the userspace engines
+// (not IsGlobalUnicast, IsPrivate, CGNAT) as nft sets. 224.0.0.0/3 is multicast, class E and 255.255.255.255;
+// ::ffff:0:0/96 (IPv4-mapped) has no business on the wire.
+const (
+	nonPublicV4 = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3"
+	nonPublicV6 = "::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8"
+)
 
 // The verdict of the nov6 chain: reject answers at once (a RST for TCP, ICMPv6 admin-prohibited for the rest; icmpx maps
 // to the ICMPv6 code for an IPv6 packet), drop is the fallback for a kernel without nft reject.
@@ -238,8 +248,12 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 	}
 	fmt.Fprintf(&b, "\t\tiifname %s drop\n\t}\n", wild)
 
-	// Forward: no client-to-client traffic, and the MSS clamp in both directions of a tunnel.
-	fmt.Fprintf(&b, "\tchain isolate {\n\t\ttype filter hook forward priority filter; policy accept;\n\t\tiifname %s oifname %s drop\n\t}\n", wild, wild)
+	// Forward: no client-to-client traffic, no private or link-local destination beyond the node (cloud metadata at
+	// 169.254.169.254, the host provider's LAN), and the MSS clamp in both directions of a tunnel. The destination rules
+	// cover every tunnel, WARP-egress ones included (the WARP table has no filter chain of its own).
+	fmt.Fprintf(&b, "\tchain isolate {\n\t\ttype filter hook forward priority filter; policy accept;\n\t\tiifname %s oifname %s drop\n", wild, wild)
+	fmt.Fprintf(&b, "\t\tiifname %s oifname != %s ip daddr { %s } drop\n", wild, wild, nonPublicV4)
+	fmt.Fprintf(&b, "\t\tiifname %s oifname != %s ip6 daddr { %s } drop\n\t}\n", wild, wild, nonPublicV6)
 	// "IPv6 for clients" off: reject (not drop) what a tunnel sends to the uplink over IPv6. icmpx maps to ICMPv6
 	// "communication administratively prohibited" for IPv6 packets. TCP gets its RST first.
 	//

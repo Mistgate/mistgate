@@ -53,6 +53,8 @@ table inet mistgate_awg {
 	chain isolate {
 		type filter hook forward priority filter; policy accept;
 		iifname "mgawg*" oifname "mgawg*" drop
+		iifname "mgawg*" oifname != "mgawg*" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop
+		iifname "mgawg*" oifname != "mgawg*" ip6 daddr { ::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8 } drop
 	}
 	chain clamp {
 		type filter hook forward priority mangle; policy accept;
@@ -240,5 +242,79 @@ func TestRenderTunnelsRejectV6(t *testing.T) {
 	w.ViaWarp, v4.RejectV6 = true, true
 	if s, _ := RenderTunnels([]Tunnel{w, v4}, nil); strings.Contains(s, "reject") || strings.Contains(s, "nov6") {
 		t.Errorf("a WARP or IPv4-only tunnel got the rule:\n%s", s)
+	}
+}
+
+// The forward chain drops exactly what the userspace engines refuse (egress.vet: not global unicast, private, CGNAT),
+// plus IPv4-mapped IPv6, and lets public addresses through.
+func TestTunnelDropsNonPublicDestinations(t *testing.T) {
+	rules, err := RenderTunnels([]Tunnel{tun(51842, "10.66.4.0/22", "fd66:66:0:1::/64")}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{
+		`iifname "mgawg*" oifname != "mgawg*" ip daddr { ` + nonPublicV4 + ` } drop`,
+		`iifname "mgawg*" oifname != "mgawg*" ip6 daddr { ` + nonPublicV6 + ` } drop`,
+	} {
+		if !strings.Contains(rules, line) {
+			t.Fatalf("missing %q in:\n%s", line, rules)
+		}
+	}
+	// the rules sit in a forward chain, never in input (the tunnel address ping and published ports stay input business)
+	if i, j := strings.Index(rules, "chain isolate"), strings.Index(rules, "ip daddr { 0.0.0.0/8"); i < 0 || j < i || strings.Index(rules, "chain clamp") < j {
+		t.Fatalf("the destination drop is not in the isolate chain:\n%s", rules)
+	}
+	var set []netip.Prefix
+	for _, s := range strings.Split(nonPublicV4+", "+nonPublicV6, ", ") {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			a, err := netip.ParseAddr(s)
+			if err != nil {
+				t.Fatalf("bad set entry %q", s)
+			}
+			p = netip.PrefixFrom(a, a.BitLen())
+		}
+		set = append(set, p)
+	}
+	dropped := func(a netip.Addr) bool {
+		for _, p := range set {
+			if p.Contains(a) {
+				return true
+			}
+		}
+		return false
+	}
+	cgnat := netip.MustParsePrefix("100.64.0.0/10")
+	vet := func(a netip.Addr) bool { return a.IsGlobalUnicast() && !a.IsPrivate() && !cgnat.Contains(a) } // egress.vet
+	for _, s := range []string{
+		"0.0.0.0", "10.1.2.3", "100.64.0.1", "100.127.255.254", "127.0.0.1", "169.254.169.254", "172.16.0.1",
+		"172.31.255.255", "192.168.1.1", "224.0.0.1", "239.255.255.250", "255.255.255.255",
+		"::", "::1", "fc00::1", "fd00:ec2::254", "fe80::1", "ff02::1",
+	} {
+		a := netip.MustParseAddr(s)
+		if !dropped(a) || vet(a) {
+			t.Errorf("%s: dropped=%v, vet allows=%v; both must refuse it", s, dropped(a), vet(a))
+		}
+	}
+	for _, s := range []string{
+		"8.8.8.8", "1.1.1.1", "100.63.255.255", "100.128.0.1", "172.15.255.255", "172.32.0.1", "169.253.0.1", "192.167.0.1",
+		"223.255.255.255", "2606:4700:4700::1111", "2001:4860:4860::8888", "2a00:1450::1",
+	} {
+		a := netip.MustParseAddr(s)
+		if dropped(a) || !vet(a) {
+			t.Errorf("%s: dropped=%v, vet allows=%v; both must pass it", s, dropped(a), vet(a))
+		}
+	}
+	// Go's IsGlobalUnicast lets the rest of 0.0.0.0/8 and of 240.0.0.0/4 through (only 0.0.0.0 and 255.255.255.255 are
+	// refused), so vet is looser there; no real host answers those, the nft sets drop them.
+	for _, s := range []string{"0.1.2.3", "240.0.0.1", "250.1.2.3"} {
+		if !dropped(netip.MustParseAddr(s)) {
+			t.Errorf("%s is not dropped", s)
+		}
+	}
+	// vet sees an IPv4-mapped address as its IPv4 self; on the wire it is not a valid destination at all, so the
+	// whole /96 is dropped, a mapped public address included.
+	if !dropped(netip.MustParseAddr("::ffff:10.0.0.1")) || !dropped(netip.MustParseAddr("::ffff:8.8.8.8")) {
+		t.Error("IPv4-mapped IPv6 is not dropped")
 	}
 }
