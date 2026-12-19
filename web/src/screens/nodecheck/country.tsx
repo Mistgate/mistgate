@@ -33,6 +33,7 @@ const sourceName: Record<string, string> = {
   country_is: "country.is",
   geojs: "geojs",
   ipquery: "ipquery",
+  ip2location_io: "IP2Location.io",
   ipapi_co: "ipapi.co",
   ip_api: "ip-api",
   iptoasn: "IPtoASN",

@@ -44,6 +44,7 @@ func (e *regionEnv) setSource(check, id string, on bool) (*nodecheckv1.SetCheckS
 	return r.Msg, nil
 }
 
+// Every switch is on but a source that is off until the owner turns it on (OptIn).
 func TestGetCheckSourcesListsEverySwitchOn(t *testing.T) {
 	e := newRegionEnv(t)
 	got := e.sources()
@@ -52,7 +53,7 @@ func TestGetCheckSourcesListsEverySwitchOn(t *testing.T) {
 	}
 	for _, in := range nodecheck.Sources() {
 		s := got["ip_region/"+in.ID]
-		if s == nil || !s.Enabled || s.Group != in.Group || s.Host != in.Host || s.V6 != in.V6 || s.Plain != in.Plain || s.OptIn != in.OptIn || s.Canary != (in.ID == nodecheck.Canary) {
+		if s == nil || s.Enabled == in.OptIn || s.Group != in.Group || s.Host != in.Host || s.V6 != in.V6 || s.Plain != in.Plain || s.OptIn != in.OptIn || s.Canary != (in.ID == nodecheck.Canary) {
 			t.Errorf("ip_region/%s: %+v, agent says %+v", in.ID, s, in)
 		}
 	}

@@ -1,0 +1,4 @@
+HTTP 200
+Content-Type: application/json; charset=utf-8
+
+{"ip":"203.0.113.77","country_code":"MY","country_name":"Malaysia","region_name":"x","city_name":"x","latitude":0,"longitude":0,"zip_code":"x","time_zone":"+08:00","asn":"0","as":"x","is_proxy":false,"message":"Limit to 1,000 queries per day. Sign up for a Free plan at https://www.ip2location.io to get 50K queries per month."}

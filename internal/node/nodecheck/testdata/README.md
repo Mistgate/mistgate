@@ -1,4 +1,5 @@
-Fixtures of the IP region sources: one file per source, the answer of the real service, taken on 2026-12-16.
+Fixtures of the IP region sources: one file per source, the answer of the real service, taken on 2026-12-16 (`ip2location_io`
+on 2026-12-17, from a machine in Malaysia, so its country is `MY`).
 
 Format: `HTTP <status>`, header lines, a blank line, the body. `X-Final-URL` names the URL the answer came from (after redirects).
 
