@@ -4,24 +4,33 @@ package nodecheck
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 )
 
-// perDay ticks the scheduler every minute for days days and counts the commands the fleet got in each of them.
-func (e *regionEnv) perDay(days int) []int {
+// perDay ticks the scheduler every minute for days days and counts the commands of the family (0: all) the fleet got in each of them.
+func (e *regionEnv) perDay(days int, family uint32) []int {
 	e.t.Helper()
+	count := func() (n int) {
+		for _, c := range e.link.asked() {
+			if family == 0 || c.Family == family {
+				n++
+			}
+		}
+		return n
+	}
 	var out []int
 	for d := 0; d < days; d++ {
-		before := len(e.link.asked())
+		before := count()
 		for m := 0; m < 24*60; m++ {
 			e.svc.tick(e.ctx)
 			e.svc.Wait()
 			e.advance(time.Minute)
 		}
-		out = append(out, len(e.link.asked())-before)
+		out = append(out, count()-before)
 	}
 	return out
 }
@@ -38,9 +47,8 @@ func TestNodeThatDoesNotAnswerIsAskedLessAndLess(t *testing.T) {
 	e := newRegionEnv(t)
 	e.link.handler = noAnswer
 	// 1h, 2h, 4h, 8h, 16h, then a day: 5 commands in the first day, then one a day (before: 24 a day)
-	got := e.perDay(3)
-	if got[0] < 3 || got[0] > 6 || got[1] > 2 || got[2] > 2 || got[1]+got[2] < 1 {
-		t.Errorf("commands per day = %v, want at most 6, then about one a day", got)
+	if got := e.perDay(3, 0); !slices.Equal(got, []int{5, 1, 1}) {
+		t.Errorf("commands per day = %v, want [5 1 1]", got)
 	}
 }
 
@@ -48,9 +56,23 @@ func TestBusyNodeIsAskedLessAndLess(t *testing.T) {
 	e := newRegionEnv(t)
 	e.link.handler = busyAnswer
 	// 10m, 20m, ... 6h: 9 commands in the first day, then four a day (before: 144 a day)
-	got := e.perDay(3)
-	if got[0] < 5 || got[0] > 10 || got[1] > 5 || got[2] > 5 {
-		t.Errorf("commands per day = %v, want at most 10, then about four a day", got)
+	if got := e.perDay(3, 0); !slices.Equal(got, []int{9, 4, 4}) {
+		t.Errorf("commands per day = %v, want [9 4 4]", got)
+	}
+}
+
+// IPv4 answers every day and IPv6 never does: the answer of IPv4 does not end the waits of IPv6.
+func TestAnswerOfOtherFamilyDoesNotEndTheBackoff(t *testing.T) {
+	e := newRegionEnv(t)
+	e.link.handler = func(id string, req *agentv1.NodeCheck) (*agentv1.CommandResult, error) {
+		if req.Family == 6 {
+			return nil, errors.New("link lost")
+		}
+		return e.agent(id, req)
+	}
+	// IPv6: 1h, 2h, 4h, 8h, 16h, then a day, as a node that answers nothing
+	if got := e.perDay(3, 6); !slices.Equal(got, []int{5, 1, 1}) {
+		t.Errorf("IPv6 commands per day = %v, want [5 1 1]", got)
 	}
 }
 
@@ -115,11 +137,23 @@ func TestChangedAddressIsAskedDuringTheBackoff(t *testing.T) {
 	if got := len(e.link.asked()); got != n+1 {
 		t.Fatalf("a changed address was not asked: %d commands", got-n)
 	}
-	// and it gets no answer either: the next wait is the long one, not an hour
-	e.advance(90 * time.Minute)
+	// and it gets no answer either: the waits at the new address start over (an hour, then two)
+	e.advance(30 * time.Minute)
 	e.svc.tick(e.ctx)
 	e.svc.Wait()
 	if got := len(e.link.asked()); got != n+1 {
-		t.Errorf("the new address was asked again after 90 minutes: %d commands", got-n)
+		t.Errorf("the new address was asked again after 30 minutes: %d commands", got-n)
+	}
+	e.advance(31 * time.Minute)
+	e.svc.tick(e.ctx)
+	e.svc.Wait()
+	if got := len(e.link.asked()); got != n+2 {
+		t.Fatalf("the new address was not asked again after an hour: %d commands", got-n)
+	}
+	e.advance(90 * time.Minute)
+	e.svc.tick(e.ctx)
+	e.svc.Wait()
+	if got := len(e.link.asked()); got != n+2 {
+		t.Errorf("the new address was asked again after 90 minutes of a 2 hour wait: %d commands", got-n)
 	}
 }

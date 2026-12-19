@@ -85,11 +85,13 @@ const (
 )
 
 // backoff is the wait over the runs of a node's check that got no answer or found the agent busy, in a row (any stored answer, or the
-// button, ends the row): fails of them so far, the end of the wait the last one made, and the tag of the address it was made at.
+// button, ends the row): fails of them so far, the end of the wait the last one made, and the tag of the address and the family it
+// was made at. Only an answer of that family (or the button) ends the row: an IPv4 answer says nothing of an IPv6 that is not there.
 type backoff struct {
-	fails int
-	until time.Time
-	tag   string
+	fails  int
+	until  time.Time
+	tag    string
+	family int
 }
 
 // Run is the scheduler: every minute it looks at the nodes and starts the checks that are due. It returns when ctx ends, after the
@@ -287,7 +289,7 @@ func (s *Service) start(n store.NodeRow, kind, trigger string, now time.Time) bo
 		return false
 	}
 	if trigger == "button" { // the owner asks for it: what the node did not answer before is not held against this run
-		s.answered(n.ID, kind)
+		s.answered(n.ID, kind, 0)
 	}
 	s.launch(n, kind, trigger)
 	return true
@@ -398,7 +400,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 	if err != nil || res == nil {
 		if ctx.Err() == nil {
 			s.log.Info("node check got no answer", "check", kind, "node", n.ID, "family", family)
-			s.backOff(n.ID, kind, addrTag(n.Address), noAnswerRetry, noAnswerMax)
+			s.backOff(n.ID, kind, addrTag(n.Address), family, noAnswerRetry, noAnswerMax)
 		}
 		return false, 0
 	}
@@ -419,7 +421,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 	case code == "no_network" || code == "control_failed":
 		row, err = spec.failed(s, j, code)
 	case code == "busy":
-		s.backOff(n.ID, kind, addrTag(n.Address), busyRetry, busyMax)
+		s.backOff(n.ID, kind, addrTag(n.Address), family, busyRetry, busyMax)
 		return false, 0
 	default: // bad_params, failed, a word this panel does not know
 		row, err = spec.failed(s, j, "failed")
@@ -432,7 +434,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		s.warn(ctx, "store node check", "node_check_store_failed", err)
 		return false, 0
 	}
-	s.answered(n.ID, kind) // the node answered: the next run that gets none starts the waits over
+	s.answered(n.ID, kind, family) // the node answered: the next run that gets none starts the waits over
 	for _, c := range changes {
 		if err := s.st.AddNodeCheckChange(ctx, c); err != nil {
 			s.warn(ctx, "store node check change", "node_check_store_failed", err)
@@ -442,27 +444,34 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 }
 
 // backOff puts the node's next run of a check off like later does (d, the wait a change of address is held for), and the schedule's
-// for twice as long for every run in a row that got no answer or found the agent busy before this one, and no longer than ceil.
-func (s *Service) backOff(nodeID, kind, tag string, d, ceil time.Duration) {
+// for twice as long for every run in a row that got no answer or found the agent busy before this one, and no longer than ceil. The
+// row is of one address: a run at another one starts it over.
+func (s *Service) backOff(nodeID, kind, tag string, family int, d, ceil time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := key(nodeID, kind)
 	b := s.backoffs[k]
+	if b.tag != tag {
+		b = backoff{}
+	}
 	wait := d
 	for i := 0; i < b.fails && wait < ceil; i++ {
 		wait *= 2
 	}
 	now := s.now()
-	s.backoffs[k] = backoff{fails: b.fails + 1, until: now.Add(min(wait, ceil)), tag: tag}
+	s.backoffs[k] = backoff{fails: b.fails + 1, until: now.Add(min(wait, ceil)), tag: tag, family: family}
 	s.retryAt[k] = now.Add(d)
 	delete(s.idling, k)
 }
 
-// answered ends the row of runs that got no answer.
-func (s *Service) answered(nodeID, kind string) {
+// answered ends the row of runs that got no answer when the answer is of the family that did not give one (0: any, the button's).
+func (s *Service) answered(nodeID, kind string, family int) {
 	s.mu.Lock()
-	delete(s.backoffs, key(nodeID, kind))
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	k := key(nodeID, kind)
+	if b, ok := s.backoffs[k]; ok && (family == 0 || b.family == family) {
+		delete(s.backoffs, k)
+	}
 }
 
 // later puts the node's next run of a check off.
