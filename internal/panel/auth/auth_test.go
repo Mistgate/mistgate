@@ -48,6 +48,7 @@ func newTestServiceWithLimiter(t *testing.T, limiter securitylimit.Limiter, cloc
 		t.Fatal(err)
 	}
 	s.now = func() time.Time { return *clock }
+	s.sleep = func(context.Context, time.Duration) error { return nil } // the slowdown is checked by its own tests
 	return s, st, clock
 }
 

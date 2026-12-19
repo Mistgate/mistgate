@@ -30,11 +30,12 @@ func (s *Store) CreateSession(ctx context.Context, sess Session) error {
 }
 
 // CreatePasswordSession inserts a password + code sign-in session only while the checked credential is current and the
-// login is not locked. The session insert and successful-sign-in failure reset share one atomic batch. The reset can
-// also clear reservations for wrong checks already inside argon2. Only the handful admitted under this login's limit
+// lock row lockKey (this login from this source) is not locked. The session insert and the successful-sign-in reset of
+// lockKey and of the login's all-sources failure count (checked.Login) share one atomic batch. The reset can
+// also clear reservations for wrong checks already inside argon2. Only the handful admitted under the pair's limit
 // can finish uncounted. They remain counted against the per-source limit, and every successful sign-in still requires
 // its second factor.
-func (s *Store) CreatePasswordSession(ctx context.Context, sess Session, checked PasswordCred) error {
+func (s *Store) CreatePasswordSession(ctx context.Context, sess Session, checked PasswordCred, lockKey string) error {
 	results, err := s.batch(ctx,
 		Stmt{Query: `
 		INSERT INTO session (token_hash, admin_id, created_at, last_seen_at, expires_at, ip, user_agent, stepup_at)
@@ -43,13 +44,13 @@ func (s *Store) CreatePasswordSession(ctx context.Context, sess Session, checked
 		  AND NOT EXISTS (SELECT 1 FROM login_failure WHERE login = ? AND locked_until > ?)`,
 			Args: []any{sess.TokenHash, sess.AdminID, unix(sess.CreatedAt), unix(sess.LastSeenAt), unix(sess.ExpiresAt),
 				sess.IP, sess.UserAgent, unix(sess.CreatedAt), checked.AdminID, checked.Hash, checked.TOTPSecret,
-				checked.Login, unix(sess.CreatedAt)}},
+				lockKey, unix(sess.CreatedAt)}},
 		Stmt{Query: `DELETE FROM login_failure
-			WHERE login = ?
+			WHERE login IN (?, ?)
 			  AND NOT EXISTS (SELECT 1 FROM login_failure WHERE login = ? AND locked_until > ?)
 			  AND EXISTS (SELECT 1 FROM admin_password WHERE admin_id = ? AND login = ? AND hash = ? AND totp_secret = ?)
 			  AND EXISTS (SELECT 1 FROM session WHERE token_hash = ? AND admin_id = ?)`,
-			Args: []any{checked.Login, checked.Login, unix(sess.CreatedAt), checked.AdminID, checked.Login, checked.Hash, checked.TOTPSecret,
+			Args: []any{lockKey, checked.Login, lockKey, unix(sess.CreatedAt), checked.AdminID, checked.Login, checked.Hash, checked.TOTPSecret,
 				sess.TokenHash, sess.AdminID}},
 	)
 	if err != nil {

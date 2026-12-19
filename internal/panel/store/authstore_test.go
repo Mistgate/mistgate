@@ -192,7 +192,7 @@ func TestPasswordCredential(t *testing.T) {
 	if _, err := s.RecordLoginFailure(ctx, c.Login, now, 5, time.Hour, 15*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreatePasswordSession(ctx, sess, c); err != nil {
+	if err := s.CreatePasswordSession(ctx, sess, c, c.Login); err != nil {
 		t.Fatalf("session with the current credential: %v", err)
 	}
 	if f, err := s.LoginFailures(ctx, c.Login, now, time.Hour); err != nil || f.Failures != 0 {
@@ -204,7 +204,7 @@ func TestPasswordCredential(t *testing.T) {
 		}
 	}
 	sess.TokenHash = []byte("tok_locked")
-	if err := s.CreatePasswordSession(ctx, sess, c); !errors.Is(err, ErrNotFound) {
+	if err := s.CreatePasswordSession(ctx, sess, c, c.Login); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session while the login is locked: %v", err)
 	}
 	if err := s.ClearLoginFailures(ctx, c.Login); err != nil {
@@ -214,7 +214,7 @@ func TestPasswordCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess.TokenHash = []byte("tok2")
-	if err := s.CreatePasswordSession(ctx, sess, c); !errors.Is(err, ErrNotFound) {
+	if err := s.CreatePasswordSession(ctx, sess, c, c.Login); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session with a replaced credential: %v", err)
 	}
 	if _, _, err := s.SessionWithAdmin(ctx, []byte("tok2")); err == nil {

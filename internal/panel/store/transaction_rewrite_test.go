@@ -58,7 +58,7 @@ func TestResetPasswordLoginCreateFailureKeepsSideEffectsOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := s.ResetPasswordLogin(ctx, PasswordCred{AdminID: "adm_login_helper", Login: "taken", Hash: "new-hash", TOTPSecret: []byte("new-secret")}, true,
-		[]string{"taken"}, t0.Add(time.Minute), AuditEntry{Actor: "cli", Action: "reset_login", Result: "ok"})
+		[]string{"taken"}, nil, t0.Add(time.Minute), AuditEntry{Actor: "cli", Action: "reset_login", Result: "ok"})
 	if !errors.Is(err, ErrLoginTaken) {
 		t.Fatalf("ResetPasswordLogin duplicate login: %v", err)
 	}
