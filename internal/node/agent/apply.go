@@ -738,14 +738,20 @@ func (a *Agent) clearHostFirewallSyncFailure() {
 	a.event(pb.Severity_SEVERITY_INFO, "host_firewall_sync_recovered", "", map[string]string{"resolved_error": resolved})
 }
 
-// checkHop is hostctl.ValidateHop plus what only the agent knows: the ports of the node's other inbounds
-// on the same network and the hops already accepted in this round (ids are visited in order, so the
-// lower id wins an overlap and the higher one is refused).
+// checkHop is hostctl.ValidateHop plus what only the agent knows: the ports and side listeners of the
+// node's inbounds on the same network and the hops already accepted in this round (ids are visited in
+// order, so the lower id wins an overlap and the higher one is refused).
 func checkHop(h hostctl.Hop, accepted []hostctl.Hop, m *model, ssh []uint16) error {
 	reserved := append([]uint16(nil), ssh...)
 	for id, in := range m.inbounds {
-		if id != h.InboundID && in.spec.Listen.Network == h.Network {
-			reserved = append(reserved, in.spec.Listen.Port)
+		for _, listen := range append([]plugin.Listen{in.spec.Listen}, plugin.SideListens(in.spec)...) {
+			if listen.Network != h.Network || listen.Port == 0 {
+				continue
+			}
+			if id == h.InboundID && listen.Network == in.spec.Listen.Network && listen.Port == in.spec.Listen.Port {
+				continue // ValidateHop lets the inbound's own port lie in its range
+			}
+			reserved = append(reserved, listen.Port)
 		}
 	}
 	if err := hostctl.ValidateHop(h, reserved); err != nil {

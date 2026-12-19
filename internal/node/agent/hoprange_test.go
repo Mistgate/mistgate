@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
 )
 
@@ -61,4 +62,37 @@ func TestBadHopRangesAreRejectedPerInbound(t *testing.T) {
 		t.Fatalf("hop calls: %+v", calls)
 	}
 	eventually(t, func() bool { return h.panel.hasEvent("hop_rejected") }, "hop_rejected event")
+}
+
+// A hop range must not swallow another inbound's side listener: TrustTunnel's HTTP/3 UDP socket beside its
+// TCP listener is reserved for UDP hops, while a TCP hop on the same number is still accepted.
+func TestHopRangeDoesNotCoverAnotherInboundsSideListen(t *testing.T) {
+	h := newHarness(t, harnessOpts{extra: map[string]engine.Factory{"trusttunnel": newFakeEngine("trusttunnel").factory()}})
+	h.waitConnected()
+	tt := inb("inb_a", 8000, 9000, cred("crd_tt"))
+	tt.Spec.Protocol = "trusttunnel"
+	tt.Spec.Listen = &pb.Listen{Network: "tcp", Port: 8443, HopFrom: 8000, HopTo: 9000}
+	tt.Spec.SettingsJson = `{"h3":true}`
+	udpHop := inb("inb_b", 8000, 9000, cred("crd_b"))
+	h.panel.push(fullState(1, tt, udpHop))
+	r := h.panel.nextApply()
+
+	got := map[string]string{}
+	for _, ir := range r.Inbounds {
+		got[ir.InboundId] = ir.Error
+	}
+	if !strings.HasPrefix(got["inb_b"], "port hop rejected: ") || !strings.Contains(got["inb_b"], "port 8443") {
+		t.Errorf("inb_b: error %q, want a hop rejection mentioning port 8443", got["inb_b"])
+	}
+	if got["inb_a"] != "" {
+		t.Errorf("inb_a must be fine, got %q", got["inb_a"])
+	}
+	if r.Status != pb.ApplyStatus_APPLY_STATUS_PARTIAL {
+		t.Errorf("status %v, want PARTIAL", r.Status)
+	}
+	calls := h.host.hops()
+	if len(calls) != 1 || len(calls[0]) != 1 ||
+		calls[0][0] != (hostctl.Hop{InboundID: "inb_a", Network: "tcp", From: 8000, To: 9000, Port: 8443}) {
+		t.Fatalf("hop calls: %+v", calls)
+	}
 }
