@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/netip"
 	"sync"
@@ -40,7 +41,8 @@ const (
 	SessionMaxAge    = 30 * 24 * time.Hour
 	touchGranularity = time.Minute // last_seen_at is written at most this often per session
 
-	// MaxSignInFailures wrong password sign-ins within FailureWindow lock the login for LockDuration.
+	// MaxSignInFailures wrong password sign-ins within FailureWindow lock one login from one source (a "pair") for
+	// LockDuration. A stranger can only lock the pair he is in: the owner signing in from elsewhere is not affected.
 	MaxSignInFailures = 5
 	FailureWindow     = time.Hour
 	LockDuration      = 15 * time.Minute
@@ -51,6 +53,16 @@ const (
 	// office behind a NAT. The lock row is keyed "ip:<SourceKey>"; a login cannot contain a colon, so the two never meet.
 	MaxSourceFailures = 10
 	sourceLockPrefix  = "ip:"
+	// pairLockPrefix keys the lock row of one login from one source: "pair:<login>|<SourceKey>". A login has no
+	// colon and no "|", and an address has no "|", so it meets neither a bare login nor "ip:" nor "stepup:".
+	pairLockPrefix = "pair:"
+
+	// A login's failures from all sources together never lock it; past loginSlowdownFree of them in FailureWindow
+	// each further failure adds loginSlowdownStep of wait before the password is checked, up to loginSlowdownMax.
+	loginSlowdownFree = MaxSignInFailures
+	loginSlowdownStep = 500 * time.Millisecond
+	loginSlowdownMax  = 5 * time.Second
+	loginNeverLocks   = math.MaxInt32 // the failure limit of that count: out of reach
 
 	maxCeremonies          = 2048 // separate pending budgets for anonymous and session-bound ceremonies
 	maxCeremoniesPerSource = 8    // pending ceremonies one client (IPv4 address or IPv6 /64) may hold
@@ -91,6 +103,7 @@ type Service struct {
 	lim          securitylimit.Limiter
 	trust        ProxyTrust
 	now          func() time.Time
+	sleep        func(context.Context, time.Duration) error // the slowdown wait; tests replace it
 	cookieName   string
 	cookieSecure bool
 
@@ -178,10 +191,23 @@ func New(st *store.Store, cfg Config, log *slog.Logger) (*Service, error) {
 		lim:        cfg.Limiter,
 		trust:      trust,
 		now:        time.Now,
+		sleep:      sleepCtx,
 		tokTouched: map[string]time.Time{},
 		tokAudited: map[string]time.Time{},
 	}
 	return s, nil
+}
+
+// sleepCtx waits d or until ctx ends, whichever is first.
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // SessionCookieName reports the one cookie name this service accepts and issues. The listener mode sets it at startup;
@@ -355,7 +381,8 @@ func (s *Service) newSession(ctx context.Context, adminID, ip, ua string, checke
 	}
 	var err error
 	if len(checked) > 0 {
-		err = s.st.CreatePasswordSession(ctx, sess, checked[0])
+		addr, _ := netip.ParseAddr(ip) // ip is a client address as text; an unparseable one is the "unknown" source
+		err = s.st.CreatePasswordSession(ctx, sess, checked[0], pairLockKey(checked[0].Login, addr))
 	} else {
 		err = s.st.CreateSession(ctx, sess)
 	}

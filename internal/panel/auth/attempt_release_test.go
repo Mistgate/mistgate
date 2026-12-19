@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -12,6 +13,9 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
+
+// adaPair is the lock row of "ada" from the unknown source every test request comes from.
+var adaPair = pairLockKey("ada", netip.Addr{})
 
 func testLoginCode(clock *time.Time, secret []byte) string {
 	*clock = clock.Add(time.Minute)
@@ -63,6 +67,7 @@ func TestPasswordLoginReleasesReservationsAfterCancellation(t *testing.T) {
 		t.Fatalf("cancelled proof: %v", err)
 	}
 	assertNoLoginFailure(t, st, "ada", *clock)
+	assertNoLoginFailure(t, st, adaPair, *clock)
 	assertNoLoginFailure(t, st, sourceLockPrefix+"unknown", *clock)
 	argon2BeforeAcquireForTest = originalHook
 	if _, err := login(s, "ada", testPassword, good); err != nil {
@@ -84,6 +89,7 @@ func TestPasswordLoginReleasesReservationsWhenArgon2IsBusy(t *testing.T) {
 		t.Fatalf("busy proof: %v", err)
 	}
 	assertNoLoginFailure(t, st, "ada", *clock)
+	assertNoLoginFailure(t, st, adaPair, *clock)
 	assertNoLoginFailure(t, st, sourceLockPrefix+"unknown", *clock)
 }
 
@@ -106,6 +112,7 @@ func TestPasswordLoginReleasesReservationsAfterInternalError(t *testing.T) {
 		t.Fatalf("prepare internal error: %v", dropErr)
 	}
 	assertNoLoginFailure(t, st, "ada", *clock)
+	assertNoLoginFailure(t, st, adaPair, *clock)
 	assertNoLoginFailure(t, st, sourceLockPrefix+"unknown", *clock)
 }
 
@@ -113,7 +120,7 @@ func TestPasswordLoginReleasesSourceReservationWhenLoginLocksOnReservation(t *te
 	s, st, clock := newTestService(t)
 	_, secret := passwordAdmin(t, s, st, "ada")
 	for range MaxSignInFailures {
-		if _, err := st.RecordLoginFailure(context.Background(), "ada", *clock, MaxSignInFailures+reservationLockHeadroom, FailureWindow, LockDuration); err != nil {
+		if _, err := st.RecordLoginFailure(context.Background(), adaPair, *clock, MaxSignInFailures+reservationLockHeadroom, FailureWindow, LockDuration); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -122,7 +129,7 @@ func TestPasswordLoginReleasesSourceReservationWhenLoginLocksOnReservation(t *te
 	if codeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("locked reservation: %v", err)
 	}
-	if f, err := st.LoginFailures(context.Background(), "ada", *clock, FailureWindow); err != nil || !f.Locked(*clock) {
+	if f, err := st.LoginFailures(context.Background(), adaPair, *clock, FailureWindow); err != nil || !f.Locked(*clock) {
 		t.Fatalf("login should remain locked: %+v %v", f, err)
 	}
 	assertNoLoginFailure(t, st, sourceLockPrefix+"unknown", *clock)
@@ -135,7 +142,7 @@ func TestPasswordLoginReleasesSourceReservationWhenLoginLocksDuringSessionCreati
 	originalHook := argon2BeforeAcquireForTest
 	argon2BeforeAcquireForTest = func() {
 		for range MaxSignInFailures - 1 {
-			if _, err := st.RecordLoginFailure(context.Background(), "ada", *clock, MaxSignInFailures, FailureWindow, LockDuration); err != nil {
+			if _, err := st.RecordLoginFailure(context.Background(), adaPair, *clock, MaxSignInFailures, FailureWindow, LockDuration); err != nil {
 				panic(err)
 			}
 		}
@@ -146,7 +153,7 @@ func TestPasswordLoginReleasesSourceReservationWhenLoginLocksDuringSessionCreati
 	if codeOf(err) != connect.CodeUnauthenticated {
 		t.Fatalf("raced lock during session creation: %v", err)
 	}
-	if f, err := st.LoginFailures(context.Background(), "ada", *clock, FailureWindow); err != nil || !f.Locked(*clock) {
+	if f, err := st.LoginFailures(context.Background(), adaPair, *clock, FailureWindow); err != nil || !f.Locked(*clock) {
 		t.Fatalf("login should remain locked: %+v %v", f, err)
 	}
 	assertNoLoginFailure(t, st, sourceLockPrefix+"unknown", *clock)

@@ -1170,7 +1170,7 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 			t.Fatal(err)
 		}
 		sess := Session{TokenHash: []byte("session-clears-failures"), AdminID: a.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}
-		if err := st.CreatePasswordSession(ctx, sess, cred); err != nil {
+		if err := st.CreatePasswordSession(ctx, sess, cred, "owner"); err != nil {
 			t.Fatalf("create session and clear prior failures: %v", err)
 		}
 		if failure, err := st.LoginFailures(ctx, "owner", now, time.Hour); err != nil || failure.Failures != 0 {
@@ -1202,7 +1202,7 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 			t.Fatal(err)
 		}
 		sess := Session{TokenHash: []byte("locked-session"), AdminID: a.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}
-		if err := st.CreatePasswordSession(ctx, sess, cred); !errors.Is(err, ErrNotFound) {
+		if err := st.CreatePasswordSession(ctx, sess, cred, "owner"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("CreatePasswordSession under lock: %v", err)
 		}
 	})
@@ -1210,8 +1210,13 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("ResetPasswordLogin", func(t *testing.T) {
+		for _, k := range []string{"pair:owner|203.0.113.1", "pair:owner|2001:db8::/64", "pair:owner2|203.0.113.1"} {
+			if _, err := st.RecordLoginFailure(ctx, k, now, 5, time.Hour, time.Minute); err != nil {
+				t.Fatal(err)
+			}
+		}
 		ended, err := st.ResetPasswordLogin(ctx, PasswordCred{AdminID: a.ID, Login: "owner", Hash: "hash-reset", TOTPSecret: []byte("sealed-new"), TOTPStep: 3}, false,
-			[]string{"owner"}, now.Add(time.Minute), AuditEntry{Actor: a.ID, Action: "reset_login", Result: "ok"})
+			[]string{"owner"}, []string{"pair:owner|"}, now.Add(time.Minute), AuditEntry{Actor: a.ID, Action: "reset_login", Result: "ok"})
 		if err != nil || ended != 1 {
 			t.Fatalf("update: ended=%d err=%v", ended, err)
 		}
@@ -1220,6 +1225,11 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 		}
 		if failure, err := st.LoginFailures(ctx, "owner", now.Add(time.Minute), time.Hour); err != nil || failure.Failures != 0 {
 			t.Fatalf("lock clear: %+v %v", failure, err)
+		}
+		for k, want := range map[string]int{"pair:owner|203.0.113.1": 0, "pair:owner|2001:db8::/64": 0, "pair:owner2|203.0.113.1": 1} {
+			if failure, err := st.LoginFailures(ctx, k, now.Add(time.Minute), time.Hour); err != nil || failure.Failures != want {
+				t.Fatalf("prefix clear %s: %+v %v, want %d", k, failure, err, want)
+			}
 		}
 		if rows, err := st.ListAudit(ctx, "", 0, 10); err != nil || len(rows) != 1 || rows[0].Action != "reset_login" {
 			t.Fatalf("audit: %+v %v", rows, err)
@@ -1236,7 +1246,7 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 	}
 	t.Run("ResetPasswordLoginCreate", func(t *testing.T) {
 		ended, err := st.ResetPasswordLogin(ctx, PasswordCred{AdminID: "adm_helper", Login: "helper", Hash: "helper-hash", TOTPSecret: []byte("helper-secret")}, true,
-			nil, now.Add(2*time.Minute), AuditEntry{Actor: "cli", Action: "reset_login", Result: "ok"})
+			nil, nil, now.Add(2*time.Minute), AuditEntry{Actor: "cli", Action: "reset_login", Result: "ok"})
 		if err != nil || ended != 0 {
 			t.Fatalf("create: ended=%d err=%v", ended, err)
 		}

@@ -212,7 +212,7 @@ func TestPasswordLoginLockoutReservesAttemptsBeforeVerification(t *testing.T) {
 
 	deadline = time.Now().Add(10 * time.Second)
 	for {
-		failure, err := st.LoginFailures(context.Background(), "ada", *clock, FailureWindow)
+		failure, err := st.LoginFailures(context.Background(), adaPair, *clock, FailureWindow)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -242,7 +242,7 @@ func TestPasswordLoginLockoutReservesAttemptsBeforeVerification(t *testing.T) {
 	if verified.Load() == 0 || reached.Load() < verified.Load() {
 		t.Fatalf("no bounded verification work was observed: reached=%d verified=%d", reached.Load(), verified.Load())
 	}
-	if f, err := st.LoginFailures(context.Background(), "ada", *clock, FailureWindow); err != nil || !f.Locked(*clock) || f.Failures < MaxSignInFailures {
+	if f, err := st.LoginFailures(context.Background(), adaPair, *clock, FailureWindow); err != nil || !f.Locked(*clock) || f.Failures < MaxSignInFailures {
 		t.Fatalf("login failure state after burst = %+v, %v", f, err)
 	}
 }

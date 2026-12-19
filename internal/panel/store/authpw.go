@@ -172,9 +172,9 @@ func (s *Store) AdminLogins(ctx context.Context) ([]AdminLogin, error) {
 
 // ResetPasswordLogin is the operator's way back in (mistgate auth reset-login), in one atomic batch: c becomes the
 // admin's password login (a new password and authenticator secret for its existing login, or a new login when create
-// is set), the lockouts named in clearLocks are lifted, every session of the admin ends, and the audit row is written.
+// is set), the lockouts named in clearLocks (and every one whose key starts with a clearLockPrefixes entry) are lifted, every session of the admin ends, and the audit row is written.
 // The last accepted authenticator step of an existing login never goes back. It returns how many sessions ended.
-func (s *Store) ResetPasswordLogin(ctx context.Context, c PasswordCred, create bool, clearLocks []string, now time.Time, audit AuditEntry) (int, error) {
+func (s *Store) ResetPasswordLogin(ctx context.Context, c PasswordCred, create bool, clearLocks, clearLockPrefixes []string, now time.Time, audit AuditEntry) (int, error) {
 	var condition string
 	var conditionArgs []any
 	var credential Stmt
@@ -193,6 +193,9 @@ func (s *Store) ResetPasswordLogin(ctx context.Context, c PasswordCred, create b
 	statements := []Stmt{guard(condition, conditionArgs...), credential}
 	for _, k := range clearLocks {
 		statements = append(statements, Stmt{Query: `DELETE FROM login_failure WHERE login = ?`, Args: []any{k}})
+	}
+	for _, p := range clearLockPrefixes {
+		statements = append(statements, Stmt{Query: `DELETE FROM login_failure WHERE substr(login, 1, length(?)) = ?`, Args: []any{p, p}})
 	}
 	sessionIndex := len(statements)
 	statements = append(statements, Stmt{Query: `DELETE FROM session WHERE admin_id = ?`, Args: []any{c.AdminID}})

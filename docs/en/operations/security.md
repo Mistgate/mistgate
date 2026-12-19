@@ -39,7 +39,8 @@ The owner is created with the one-time link that `mistgate setup` prints (valid 
 
 Limits on password sign-in:
 
-- 5 failed attempts for a login within an hour lock that login for 15 minutes, even for the right credentials.
+- 5 failed attempts for a login from one address (an IPv4 address, or an IPv6 /64) within an hour lock that login from that address for 15 minutes, even for the right credentials. Someone guessing at your login locks only his own address: you sign in from another one.
+- Failures at one login from all addresses together never lock it. From the sixth on, each one adds half a second of wait before the password is checked, up to 5 seconds. A successful sign-in resets the count.
 - 10 failed attempts from one address (an IPv4 address, or an IPv6 /64) within an hour, for any logins, lock that address for 15 minutes.
 - The answer is the same for a login that does not exist, so failures do not reveal which logins exist.
 - Sign-in, setup and step-up calls are also rate limited per address (a burst of 10, then one request every 3 seconds).

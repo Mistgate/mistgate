@@ -378,7 +378,7 @@ func ResetLogin(ctx context.Context, st *store.Store, v *vault.Vault, in ResetLo
 	if in.IP.IsValid() {
 		audit.IP = in.IP.String()
 	}
-	out.SessionsEnded, err = st.ResetPasswordLogin(ctx, cred, out.Created, []string{login, stepUpLockKey + target.ID}, now, audit)
+	out.SessionsEnded, err = st.ResetPasswordLogin(ctx, cred, out.Created, []string{login, stepUpLockKey + target.ID}, []string{pairLockPrefix + login + "|"}, now, audit)
 	if errors.Is(err, store.ErrLoginTaken) {
 		return out, &ResetTargetError{fmt.Sprintf("the login %q is taken", login)}
 	}
