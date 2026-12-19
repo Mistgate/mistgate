@@ -209,6 +209,11 @@ type call struct {
 
 func (c *call) done() { c.cancel() }
 
+// withAddresses is c.ctx for a read that needs a node's address to work (the IPv6 entry plan, the subscription host's site name, the
+// SSH host of a password rotation): a token the owner has not allowed to see addresses gets them from the API as empty, and this
+// context says that the MCP layer itself is asking. What it reads is never shown to the agent, except where the owner approves it.
+func (c *call) withAddresses() context.Context { return c.e.cfg.Auth.WithNodeAddresses(c.ctx) }
+
 // begin resolves the token of the request (the bearer layer put it in TokenInfo) and prepares the call.
 func (e *env) begin(ctx context.Context, req *mcp.CallToolRequest, timeout time.Duration) (*call, error) {
 	ex := req.GetExtra()

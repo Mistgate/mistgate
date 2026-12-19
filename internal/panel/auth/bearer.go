@@ -360,6 +360,7 @@ func (s *Service) serveToken(w http.ResponseWriter, r *http.Request, next http.H
 	reqid.MarkAuthed(r.Context())
 	ctx := context.WithValue(r.Context(), adminKey{}, admin)
 	ctx = context.WithValue(ctx, principalKey{}, p)
+	ctx = s.withNodeNames(ctx, p)
 	ctx = context.WithValue(ctx, procedureKey{}, path)
 	source := store.AuditAPI
 	if ch == ChannelMCP {

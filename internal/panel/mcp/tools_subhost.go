@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 )
@@ -124,11 +125,11 @@ func siteNameOf(address, domain string) string {
 
 // nodeSiteName is siteNameOf the node id's address.
 func (c *call) nodeSiteName(id, domain string) string {
-	all, err := c.listNodes()
+	r, err := c.cl.Node.ListNodes(c.withAddresses(), connect.NewRequest(&adminv1.ListNodesRequest{}))
 	if err != nil {
 		return ""
 	}
-	n, err := resolveNode(all, id)
+	n, err := resolveNode(r.Msg.GetNodes(), id)
 	if err != nil {
 		return ""
 	}
@@ -182,7 +183,7 @@ func subHostDNSFact(c *call, nodeID, domain, siteName string) (string, bool, err
 	if r.Msg.GetMatches() {
 		return "matches", true, nil
 	}
-	return "mismatch: found " + clean(strings.Join(r.Msg.GetFound(), ", "), 300) + "; expected " + clean(strings.Join(r.Msg.GetExpected(), ", "), 300), false, nil
+	return "mismatch: found " + noAddr(clean(strings.Join(r.Msg.GetFound(), ", "), 300)) + "; expected the node's address (not shown)", false, nil
 }
 
 // subHostPlan stores a plan and answers with it; every subscription host plan needs the owner and moves the fleet's link.
@@ -281,7 +282,8 @@ func subHostSetPlanTool() toolDef {
 			if err != nil {
 				return nil, nil, err
 			}
-			if site == "" {
+			derived := site == ""
+			if derived {
 				site = c.nodeSiteName(id, domain) // the node's own name, not asked for again
 			}
 			dns, ok, err := subHostDNSFact(c, id, domain, site)
@@ -296,7 +298,10 @@ func subHostSetPlanTool() toolDef {
 			}
 			p := subHostSetParams{NodeID: id, Name: name, Domain: domain, SiteName: site, SkipDNSCheck: in.SkipDNSCheck}
 			facts := []Fact{{Key: "node", Value: nm(name), Untrusted: true}, {Key: "domain", Value: domain, Untrusted: true}, {Key: "dns", Value: dns}}
-			if site != "" {
+			switch {
+			case derived && site != "":
+				facts = append(facts, Fact{Key: "site_name", Value: "the node's own host name (not shown)"})
+			case site != "":
 				facts = append(facts, Fact{Key: "site_name", Value: site, Untrusted: true})
 			}
 			return subHostPlan(c, base, p, reason, "Make the subdomain on this node the panel's public address once the node is ready: subscriptions and the agents' link move to it.", facts)

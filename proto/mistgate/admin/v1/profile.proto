@@ -423,6 +423,9 @@ message GetDnsTunnelRecordsResponse {
   int64 checked_unix = 11 [jstype = JS_NUMBER];
   // The node has reported its public key (agent.proto InboundHealth.server_public_key); the app cannot use the server before.
   bool public_reported = 12;
+  // Set when the node's address is left out of the A record's value (and of what a lookup returned instead): the caller is a token
+  // the owner has not allowed to see node addresses.
+  bool address_hidden = 13;
 }
 
 message DnsTunnelRecord {

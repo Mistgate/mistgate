@@ -788,8 +788,13 @@ func (s *Service) ListNodeServerAccess(ctx context.Context, _ *connect.Request[a
 		return nil, internalConnectError()
 	}
 	out := &adminv1.ListNodeServerAccessResponse{Access: make([]*adminv1.NodeServerAccess, 0, len(items))}
+	hide := auth.HidesNodeAddresses(ctx) // the SSH host is the node's address (or a name that resolves to it)
 	for _, item := range items {
-		out.Access = append(out.Access, nodeServerAccessView(item))
+		v := nodeServerAccessView(item)
+		if hide {
+			v.Host, v.AddressHidden = "", true
+		}
+		out.Access = append(out.Access, v)
 	}
 	return connect.NewResponse(out), nil
 }

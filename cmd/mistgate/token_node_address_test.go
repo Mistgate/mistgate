@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -117,26 +118,73 @@ func TestTokenNodeAddresses(t *testing.T) {
 	// the fixture: a node with an address that is a host name, an IPv6 entry, an inbound with a certificate pin, an event and an
 	// audit row that name addresses
 	const (
-		host  = "de1.vpn.example.org"
-		v6    = "2001:db8::77"
-		pin   = "PINCANARYPINCANARYPINCANARY"
-		inner = "192.0.2.99"
+		host      = "de1.vpn.example.org" // the address of node a, written as a name
+		v6        = "2001:db8::77"
+		v6b       = "2001:db8::78"
+		v4b       = "203.0.113.40" // the address of node b, written as an IP
+		pin       = "PINCANARYPINCANARYPINCANARY"
+		inner     = "192.0.2.99"
+		factsHost = "vps-4711.provider.example" // what the server calls itself
+		sshHost   = "198.51.100.55"
+		v6c       = "2001:db8:5::5" // the uplink of node c, which the IPv6 plan needs
 	)
-	if _, err := st.W.ExecContext(ctx, `INSERT INTO node (id, name, address, state, created_at, ipv6_entry) VALUES ('nod_a', 'de1', ?, 'active', 1, ?)`, host, v6); err != nil {
+	for _, n := range [][]any{{"nod_a", "de1", host, v6}, {"nod_b", "nl1", v4b, ""}, {"nod_c", "fi1", "203.0.113.41", ""}} {
+		if _, err := st.W.ExecContext(ctx, `INSERT INTO node (id, name, address, state, created_at, ipv6_entry) VALUES (?, ?, ?, 'active', 1, ?)`, n...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.W.ExecContext(ctx, `INSERT INTO node_facts (node_id, hostname, os, kernel, arch, cpu_count, ram_total_bytes, disk_total_bytes, virt, has_ipv6, engines_json, updated_at)
+		VALUES ('nod_a', ?, 'debian', '6.1', 'amd64', 2, 1, 1, 'kvm', 1, '[]', 1)`, factsHost); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InsertNodeServerAccess(ctx, store.NodeServerAccess{NodeID: "nod_a", NodeName: "de1", SSHHost: sshHost, SSHPort: 22, SSHUser: "root", HostFingerprint: "SHA256:x",
+		Password: []byte("sealed"), ConfiguredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutDoctor(ctx, "nod_a", []store.DoctorRow{
+		{NodeID: "nod_a", CheckID: "ipv6", Status: 1, TitleKey: "doctor.ipv6", Detail: "outbound IPv6 works from " + v6, Params: map[string]string{"ipv6": "yes", "connect": "ok", "src": v6, "addrs": v6 + "/64," + v6b + "/64", "iface": "eth0"}},
+		{NodeID: "nod_a", CheckID: "dns", Status: 2, TitleKey: "doctor.dns", Detail: "could not resolve " + host + " from " + inner, Params: map[string]string{"name": host, "resolver": inner}},
+	}, true, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutDoctor(ctx, "nod_c", []store.DoctorRow{
+		{NodeID: "nod_c", CheckID: "ipv6", Status: 1, TitleKey: "doctor.ipv6", Params: map[string]string{"ipv6": "yes", "connect": "ok", "src": v6c, "addrs": v6c + "/64"}},
+	}, true, now); err != nil {
 		t.Fatal(err)
 	}
 	prf := struct{ Profile struct{ ID string } }{}
 	if err := json.Unmarshal([]byte(call("owner", "", "ProfileService", "CreateProfile", `{"protocol":"hysteria2","name":"Edge"}`)), &prf); err != nil || prf.Profile.ID == "" {
 		t.Fatalf("CreateProfile: %v %+v", err, prf)
 	}
-	call("owner", "", "ProfileService", "CreateInbound", `{"profileId":"`+prf.Profile.ID+`","nodeId":"nod_a"}`)
-	if _, err := st.W.ExecContext(ctx, `UPDATE inbound SET cert_pin_sha256 = ?, last_error = ? WHERE node_id = 'nod_a'`, pin, "listen "+inner+":443: bind failed"); err != nil {
+	inb := struct{ Inbound struct{ ID string } }{}
+	if err := json.Unmarshal([]byte(call("owner", "", "ProfileService", "CreateInbound", `{"profileId":"`+prf.Profile.ID+`","nodeId":"nod_a"}`)), &inb); err != nil || inb.Inbound.ID == "" {
+		t.Fatalf("CreateInbound: %v %+v", err, inb)
+	}
+	// the inbound failed, and its error names the node by the name and by the address; its certificate has a pin
+	if _, err := st.W.ExecContext(ctx, `UPDATE inbound SET cert_pin_sha256 = ?, state = 'failed', last_error = ? WHERE node_id = 'nod_a'`, pin, "listen "+inner+":443: bind failed; dial "+host+":443 refused"); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InsertEvent(ctx, store.EventRow{Time: now, Severity: 2, Code: "engine_failed", Source: "agent", NodeID: "nod_a", Params: map[string]string{"error": "dial " + inner + ":443 refused"}}); err != nil {
+	// a DNS tunnel server on node b, whose address is an IPv4 one: it is the value of the A record
+	dns := struct{ Profile struct{ ID string } }{}
+	if err := json.Unmarshal([]byte(call("owner", "", "ProfileService", "CreateProfile", `{"protocol":"dnstunnel","name":"Tunnel","settingsJson":"{\"base_domain\":\"t.example.com\"}"}`)), &dns); err != nil || dns.Profile.ID == "" {
+		t.Fatalf("CreateProfile dnstunnel: %v %+v", err, dns)
+	}
+	dnsIn := struct{ Inbound struct{ ID string } }{}
+	if err := json.Unmarshal([]byte(call("owner", "", "ProfileService", "CreateInbound", `{"profileId":"`+dns.Profile.ID+`","nodeId":"nod_b"}`)), &dnsIn); err != nil || dnsIn.Inbound.ID == "" {
+		t.Fatalf("CreateInbound dnstunnel: %v %+v", err, dnsIn)
+	}
+	if err := st.InsertEvent(ctx, store.EventRow{Time: now, Severity: 2, Code: "engine_failed", Source: "agent", NodeID: "nod_a", Params: map[string]string{"error": "dial " + inner + ":443 refused", "server": host}}); err != nil {
+		t.Fatal(err)
+	}
+	// a certificate that expires: the alert names the server name, which is the node's address when the inbound has no other
+	if _, _, err := st.OpenAlert(ctx, store.HealthAlert{Kind: "cert_expiry", Severity: 2, NodeID: "nod_a", Subject: inb.Inbound.ID, TitleKey: "health.alert.cert_expiry.title", WhyKey: "health.alert.cert_expiry.why",
+		Params: map[string]string{"inbound": inb.Inbound.ID, "profile": "Edge", "server_name": host, "days_left": "3"}}, time.Hour, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Audit(ctx, now, store.AuditEntry{Actor: "adm_owner", Action: "node.ipv6_entry", Params: `{"node":"de1","action":"on","address":"` + v6 + `"}`, Result: "ok"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Audit(ctx, now, store.AuditEntry{Actor: "adm_owner", Action: "node.update", Params: `{"node":"de1","error":"dial ` + host + `:22 refused"}`, Result: "failed: " + host}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -150,8 +198,13 @@ func TestTokenNodeAddresses(t *testing.T) {
 		{"FleetService", "Overview", `{}`},
 		{"UpdateService", "GetUpdates", `{}`},
 		{"AuthService", "ListAudit", `{}`},
+		{"HealthService", "ListAlerts", `{}`},
+		{"HealthService", "GetDoctor", `{"nodeId":"nod_a"}`},
+		{"ProfileService", "ListProfiles", `{}`},
+		{"ProfileService", "GetDnsTunnelRecords", `{"inboundId":"` + dnsIn.Inbound.ID + `"}`},
+		{"ProvisioningService", "ListNodeServerAccess", `{}`},
 	}
-	secrets := []string{host, v6, pin, inner}
+	secrets := []string{host, v6, v6b, v4b, pin, inner, factsHost, sshHost}
 	leaks := func(body string) []string {
 		var got []string
 		for _, s := range secrets {
@@ -191,8 +244,8 @@ func TestTokenNodeAddresses(t *testing.T) {
 	for name, secret := range map[string]string{"admin": adSecret, "operator": opSecret, "readonly": roSecret} {
 		for _, r := range reads {
 			code, body := rpc("", secret, r.service, r.method, r.body)
-			if code == 403 && name != "admin" && r.method == "ListAudit" {
-				continue // the audit log is the admin profile's
+			if code == 403 && name != "admin" {
+				continue // the audit log and the SSH access are the admin profile's
 			}
 			if code != 200 {
 				t.Errorf("%s token: %s.%s: %d %s", name, r.service, r.method, code, body)
@@ -210,7 +263,7 @@ func TestTokenNodeAddresses(t *testing.T) {
 			AddressHidden bool
 		}
 	}
-	if err := json.Unmarshal([]byte(call("", roSecret, "NodeService", "ListNodes", `{}`)), &nodes); err != nil || len(nodes.Nodes) != 1 || nodes.Nodes[0].Address != "" || !nodes.Nodes[0].AddressHidden {
+	if err := json.Unmarshal([]byte(call("", roSecret, "NodeService", "ListNodes", `{}`)), &nodes); err != nil || len(nodes.Nodes) != 3 || nodes.Nodes[0].Address != "" || !nodes.Nodes[0].AddressHidden {
 		t.Errorf("ListNodes for a token without the permission: %+v %v", nodes, err)
 	}
 	nodes.Nodes = nil
@@ -222,7 +275,96 @@ func TestTokenNodeAddresses(t *testing.T) {
 		t.Errorf("the stored audit row: %+v %v", st2, err)
 	}
 
-	// MCP works as before for a token without the permission: its views never carried an address
+	// every procedure a token reaches over the API, called as the owner and as a token without the permission: what the owner's answer
+	// holds is the fixture's reach, and the token's answer holds none of it
+	alerts, err := st.ActiveAlerts(ctx)
+	if err != nil || len(alerts) != 1 {
+		t.Fatalf("alerts: %v %v", alerts, err)
+	}
+	defaultBody := func(extra string) string {
+		return `{"nodeId":"nod_a","inboundId":"` + inb.Inbound.ID + `","profileId":"` + prf.Profile.ID + `","id":"` + alerts[0].ID + `","alertId":"` + alerts[0].ID +
+			`","protocol":"hysteria2","settingsJson":"{}","userId":"usr_x"` + extra + `}`
+	}
+	bodies := map[string]string{
+		"/mistgate.admin.v1.ProfileService/GetDnsTunnelRecords": `{"inboundId":"` + dnsIn.Inbound.ID + `","check":true}`,
+		"/mistgate.admin.v1.ProfileService/PreviewProfile":      `{"protocol":"hysteria2","settingsJson":"{}","nodeId":"nod_a"}`,
+		"/mistgate.admin.v1.FleetService/ListEvents":            `{}`,
+		"/mistgate.admin.v1.AuthService/ListAudit":              `{"actionContains":"node."}`,
+	}
+	visibleToOwner := map[string]bool{}
+	procs := auth.DirectTokenProcedures()
+	if len(procs) < 60 {
+		t.Fatalf("only %d procedures are open to tokens: the list is not read", len(procs))
+	}
+	// a token may send ten requests a second at the most: a sweep takes turns of three of the same kind
+	pool := func(name, profile string) []string {
+		var out []string
+		for i := 0; i < 3; i++ {
+			_, secret := mkToken(fmt.Sprintf("%s-%d", name, i), profile, false)
+			out = append(out, secret)
+		}
+		return out
+	}
+	sweep := func(secrets []string, check func(path, out string)) {
+		for i, path := range procs {
+			secret := ""
+			if secrets != nil {
+				secret = secrets[i%len(secrets)]
+			}
+			time.Sleep(40 * time.Millisecond) // the admin listener lets 30 requests a second through after a burst of 200
+			b, ok := bodies[path]
+			if !ok {
+				b = defaultBody("")
+			}
+			req, _ := http.NewRequest("POST", admin.URL+"/api"+path, strings.NewReader(b))
+			req.Header.Set("Content-Type", "application/json")
+			if secret == "" {
+				req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: cookies["owner"]})
+			} else {
+				req.Header.Set("Authorization", "Bearer "+secret)
+			}
+			ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+			resp, err := http.DefaultClient.Do(req.WithContext(ctx))
+			if err != nil {
+				cancel()
+				t.Errorf("%s: %v", path, err)
+				continue
+			}
+			out, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			cancel()
+			check(path, string(out))
+		}
+	}
+	sweep(nil, func(path, out string) {
+		if len(leaks(out)) > 0 {
+			visibleToOwner[path] = true
+		}
+	})
+	for _, want := range []string{"NodeService/ListNodes", "NodeService/GetNode", "FleetService/ListEvents", "FleetService/Overview", "HealthService/ListAlerts", "HealthService/GetDoctor",
+		"ProfileService/GetProfile", "ProfileService/ListProfiles", "ProfileService/PreviewProfile", "ProfileService/GetDnsTunnelRecords", "ProvisioningService/ListNodeServerAccess",
+		"UpdateService/GetUpdates", "AuthService/ListAudit"} {
+		if !visibleToOwner["/mistgate.admin.v1."+want] {
+			t.Errorf("the owner's %s shows none of the fixture's addresses: the fixture does not reach it", want)
+		}
+	}
+	t.Logf("the owner sees the fixture's addresses in %d of %d procedures", len(visibleToOwner), len(procs))
+	for name, secrets := range map[string][]string{"admin": pool("sweep-admin", store.ProfileAdmin), "operator": pool("sweep-operator", store.ProfileOperator), "readonly": pool("sweep-readonly", store.ProfileReadonly)} {
+		sweep(secrets, func(path, out string) {
+			if l := leaks(out); len(l) > 0 {
+				t.Errorf("%s token without the permission: %s returned %v: %s", name, path, l, out)
+			}
+		})
+	}
+	// the DNS tunnel's saved check is read again without a new check: the node's address is not in it for a token
+	if out := call("", adSecret, "ProfileService", "GetDnsTunnelRecords", `{"inboundId":"`+dnsIn.Inbound.ID+`"}`); strings.Contains(out, v4b) || !strings.Contains(out, `"addressHidden":true`) {
+		t.Errorf("GetDnsTunnelRecords from the saved check: %s", out)
+	}
+	if out := call("", allowedSecret, "ProfileService", "GetDnsTunnelRecords", `{"inboundId":"`+dnsIn.Inbound.ID+`"}`); !strings.Contains(out, v4b) {
+		t.Errorf("a token with the permission does not read the A record: %s", out)
+	}
+
+	// MCP: every tool that reads, through the external /mcp endpoint, with a token without the permission, shows none of it
 	conn := func(secret string) *sdk.ClientSession {
 		t.Helper()
 		c := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "1"}, nil)
@@ -235,28 +377,129 @@ func TestTokenNodeAddresses(t *testing.T) {
 		t.Cleanup(func() { s.Close() })
 		return s
 	}
-	for _, secret := range []string{adSecret, allowedSecret} {
-		s := conn(secret)
-		for tool, args := range map[string]map[string]any{"node_get": {"node": "de1"}, "nodes_get": {}, "fleet_status": {}, "profile_get": {"profile_id": prf.Profile.ID}} {
-			r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: args})
-			if err != nil || r.IsError {
-				t.Errorf("%s: %v %+v", tool, err, r)
+	text := func(r *sdk.CallToolResult) string {
+		var sb strings.Builder
+		for _, c := range r.Content {
+			if tc, ok := c.(*sdk.TextContent); ok {
+				sb.WriteString(tc.Text)
+			}
+		}
+		return sb.String()
+	}
+	refs := map[string]any{"node": "nod_a", "node_id": "nod_a", "inbound": inb.Inbound.ID, "inbound_id": inb.Inbound.ID, "profile": prf.Profile.ID, "profile_id": prf.Profile.ID,
+		"alert": alerts[0].ID, "alert_id": alerts[0].ID, "id": alerts[0].ID}
+	var sessions []*sdk.ClientSession
+	for i := 0; i < 3; i++ {
+		_, secret := mkToken(fmt.Sprintf("agent-%d", i), store.ProfileAdmin, false)
+		sessions = append(sessions, conn(secret))
+	}
+	s := sessions[2] // the sweep takes turns of the first two; a token may send ten requests a second at the most
+	tools, err := s.ListTools(ctx, &sdk.ListToolsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answered, read := 0, 0
+	for _, tool := range tools.Tools {
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+			continue
+		}
+		read++
+		time.Sleep(70 * time.Millisecond)
+		s := sessions[read%2]
+		args := map[string]any{}
+		schema, _ := tool.InputSchema.(map[string]any)
+		props, _ := schema["properties"].(map[string]any)
+		required := map[string]bool{}
+		if rs, ok := schema["required"].([]any); ok {
+			for _, r := range rs {
+				required[fmt.Sprint(r)] = true
+			}
+		}
+		for name, def := range props {
+			if v, ok := refs[name]; ok {
+				args[name] = v
 				continue
 			}
-			var sb strings.Builder
-			for _, c := range r.Content {
-				if tc, ok := c.(*sdk.TextContent); ok {
-					sb.WriteString(tc.Text)
-				}
+			if !required[name] {
+				continue
 			}
-			if !strings.Contains(sb.String(), "de1") && tool != "fleet_status" && tool != "profile_get" {
-				t.Errorf("%s returned no node: %s", tool, sb.String())
+			d, _ := def.(map[string]any)
+			if enum, ok := d["enum"].([]any); ok && len(enum) > 0 {
+				args[name] = enum[0]
+				continue
 			}
-			for _, s := range []string{host, v6, pin} {
-				if secret == adSecret && strings.Contains(sb.String(), s) { // the allowed token may see the server name that is the node's address
-					t.Errorf("%s returned %q", tool, s)
-				}
+			switch d["type"] {
+			case "integer", "number":
+				args[name] = 1
+			case "boolean":
+				args[name] = false
+			case "array":
+				args[name] = []any{}
+			default:
+				args[name] = "x"
 			}
+		}
+		r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: tool.Name, Arguments: args})
+		out := ""
+		if err != nil {
+			out = err.Error()
+		} else {
+			out = text(r)
+			if !r.IsError {
+				answered++
+			}
+		}
+		for _, l := range leaks(out) {
+			if l == sshHost && (tool.Name == "node_server_password_rotate_plan" || tool.Name == "node_install_plan") {
+				continue // what the owner is asked to approve names the server: those two plans stay as they were
+			}
+			t.Errorf("MCP %s for a token without the permission returned %v: %s", tool.Name, l, out)
+		}
+	}
+	t.Logf("%d MCP tools read, %d answered", read, answered)
+	if answered < 40 {
+		t.Errorf("only %d MCP read tools answered: the arguments of the sweep do not reach them", answered)
+	}
+	// the tools that show a node still show it: no address, the rest as before
+	for tool, args := range map[string]map[string]any{"node_get": {"node": "de1"}, "nodes_get": {}, "fleet_status": {}, "profile_get": {"profile_id": prf.Profile.ID}, "node_doctor": {"node": "de1"},
+		"node_server_access_list": {}, "dnstunnel_records": {"node": "nl1"}} {
+		r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: tool, Arguments: args})
+		if err != nil || r.IsError {
+			t.Errorf("%s: %v %+v", tool, err, r)
+			continue
+		}
+		if out := text(r); tool == "node_get" && (!strings.Contains(out, "de1") || !strings.Contains(out, `"on":true`)) {
+			t.Errorf("node_get lost the node or its IPv6 entry: %s", out)
+		} else if tool == "node_server_access_list" && !strings.Contains(out, `"address_hidden":true`) {
+			t.Errorf("node_server_access_list does not say it left the host out: %s", out)
+		}
+	}
+	// the plans that need an address read it themselves and show none: the IPv6 entry of node c, the subscription host on node a (its
+	// site name is its address), the password rotation of node a (its SSH host is for the owner to approve)
+	plans := []struct {
+		tool string
+		args map[string]any
+		want string // what the stored plan holds that the answer does not
+	}{
+		{"node_ipv6_plan", map[string]any{"node": "fi1", "action": "enable", "reason": "test"}, v6c},
+		{"subscription_host_set_plan", map[string]any{"node_id": "nod_a", "domain": "sub.node.invalid", "skip_dns_check": true, "reason": "test"}, host},
+		{"node_server_password_rotate_plan", map[string]any{"node": "nod_a", "reason": "test"}, sshHost},
+	}
+	for _, pl := range plans {
+		r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: pl.tool, Arguments: pl.args})
+		if err != nil || r.IsError {
+			t.Errorf("%s: %v %+v", pl.tool, err, r)
+			continue
+		}
+		out := text(r)
+		if pl.tool != "node_server_password_rotate_plan" { // the rotation shows the host to the owner's approval, as before
+			if l := leaks(out); len(l) > 0 || strings.Contains(out, v6c) {
+				t.Errorf("%s shows %v %s: %s", pl.tool, l, v6c, out)
+			}
+		}
+		var stored string
+		if err := st.R.QueryRowContext(ctx, `SELECT group_concat(params_json) FROM mcp_plan WHERE tool = ?`, strings.TrimSuffix(pl.tool, "_plan")).Scan(&stored); err != nil || !strings.Contains(stored, pl.want) {
+			t.Errorf("%s did not read the address it needs: stored %q %v", pl.tool, stored, err)
 		}
 	}
 

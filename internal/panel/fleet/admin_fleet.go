@@ -51,7 +51,7 @@ func familyMatch(family string) (*store.CodeMatch, error) {
 func eventMsgFor(ctx context.Context, e store.EventRow) *adminv1.Event {
 	m := eventMsg(e)
 	if auth.HidesNodeAddresses(ctx) {
-		m.Params = auth.HideParams(m.Params)
+		auth.CutMessage(ctx, m)
 	}
 	return m
 }

@@ -229,6 +229,8 @@ message NodeIpv6 {
   // (sender), and the verdict of every port. Unset when the node was never checked.
   CheckIpv6Response last_check = 6;
   // Fields 7 to 15 are for changing the address of the entry (prefix, rotation state, the old address and until when).
+  // The entry is on. Set whether or not entry is empty: a token the owner has not allowed to see node addresses gets entry empty.
+  bool entry_on = 16;
 }
 
 message Ipv6Address {

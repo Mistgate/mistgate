@@ -342,7 +342,8 @@ func (s *Service) ListAudit(ctx context.Context, req *connect.Request[adminv1.Li
 			Action: r.Action, ParamsJson: r.Params, Result: r.Result, Ip: r.IP,
 		})
 		if hide {
-			resp.Entries[len(resp.Entries)-1].ParamsJson = HideAuditParams(r.Params)
+			e := resp.Entries[len(resp.Entries)-1]
+			e.ParamsJson, e.Result = HideAuditParams(ctx, r.Params), CutText(ctx, r.Result)
 		}
 	}
 	return connect.NewResponse(resp), nil

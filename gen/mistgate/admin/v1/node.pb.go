@@ -814,7 +814,10 @@ type NodeIpv6 struct {
 	Src string `protobuf:"bytes,5,opt,name=src,proto3" json:"src,omitempty"`
 	// The latest outside check of the entry's address (while the entry is on), else the latest of any address: when, by whom
 	// (sender), and the verdict of every port. Unset when the node was never checked.
-	LastCheck     *CheckIpv6Response `protobuf:"bytes,6,opt,name=last_check,json=lastCheck,proto3" json:"last_check,omitempty"` // Fields 7 to 15 are for changing the address of the entry (prefix, rotation state, the old address and until when).
+	LastCheck *CheckIpv6Response `protobuf:"bytes,6,opt,name=last_check,json=lastCheck,proto3" json:"last_check,omitempty"`
+	// Fields 7 to 15 are for changing the address of the entry (prefix, rotation state, the old address and until when).
+	// The entry is on. Set whether or not entry is empty: a token the owner has not allowed to see node addresses gets entry empty.
+	EntryOn       bool `protobuf:"varint,16,opt,name=entry_on,json=entryOn,proto3" json:"entry_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -889,6 +892,13 @@ func (x *NodeIpv6) GetLastCheck() *CheckIpv6Response {
 		return x.LastCheck
 	}
 	return nil
+}
+
+func (x *NodeIpv6) GetEntryOn() bool {
+	if x != nil {
+		return x.EntryOn
+	}
+	return false
 }
 
 type Ipv6Address struct {
@@ -7651,7 +7661,7 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\fchanged_unix\x18\x04 \x01(\x03B\x020\x02R\vchangedUnix\x12\x12\n" +
 	"\x04idle\x18\x05 \x01(\bR\x04idle\x12)\n" +
 	"\x10people_receiving\x18\x06 \x01(\rR\x0fpeopleReceiving\x12-\n" +
-	"\x13people_held_by_list\x18\a \x01(\rR\x10peopleHeldByList\"\x8d\x02\n" +
+	"\x13people_held_by_list\x18\a \x01(\rR\x10peopleHeldByList\"\xa8\x02\n" +
 	"\bNodeIpv6\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x12'\n" +
 	"\x0fentry_supported\x18\x02 \x01(\bR\x0eentrySupported\x12-\n" +
@@ -7659,7 +7669,8 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\taddresses\x18\x04 \x03(\v2\x1e.mistgate.admin.v1.Ipv6AddressR\taddresses\x12\x10\n" +
 	"\x03src\x18\x05 \x01(\tR\x03src\x12C\n" +
 	"\n" +
-	"last_check\x18\x06 \x01(\v2$.mistgate.admin.v1.CheckIpv6ResponseR\tlastCheck\"F\n" +
+	"last_check\x18\x06 \x01(\v2$.mistgate.admin.v1.CheckIpv6ResponseR\tlastCheck\x12\x19\n" +
+	"\bentry_on\x18\x10 \x01(\bR\aentryOn\"F\n" +
 	"\vIpv6Address\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x1d\n" +
 	"\n" +

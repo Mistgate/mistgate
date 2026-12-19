@@ -26,6 +26,7 @@ type Fill = [readonly unknown[], unknown];
 
 const v6 = (over: object = {}) => ({
   entry: "",
+  entryOn: false,
   entrySupported: true,
   unavailableReason: "",
   addresses: [

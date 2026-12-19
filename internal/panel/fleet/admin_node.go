@@ -396,7 +396,7 @@ func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, t
 	out.DecoyAgentSha256 = n.DecoyAgentHash
 	out.DecoySiteId = n.DecoySiteID
 	if auth.HidesNodeAddresses(ctx) {
-		auth.HideNode(out)
+		auth.HideNode(ctx, out)
 	}
 	return out
 }
@@ -765,7 +765,7 @@ func (f *Fleet) inboundMsg(ctx context.Context, n store.NodeRow, row store.Fleet
 		out.RealityTarget = plugin.RealityTargetShown(spec)
 	}
 	if auth.HidesInboundAddresses(ctx) {
-		auth.HideInbound(out, n.Address)
+		auth.HideInbound(ctx, out, n.Address)
 	}
 	return out
 }

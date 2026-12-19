@@ -102,7 +102,7 @@ func (s nodeService) CheckIpv6(ctx context.Context, req *connect.Request[adminv1
 	if err := f.st.RecordIPv6Check(ctx, n.ID, chk); err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, internalErr(f.log.Error, "keep the check of the node's IPv6 address", err)
 	}
-	return connect.NewResponse(ipv6CheckMsg(chk)), nil
+	return connect.NewResponse(ipv6CheckMsgFor(ctx, chk)), nil
 }
 
 func ipv6VerdictMsgs(v []store.IPv6Verdict) []*adminv1.Ipv6PortVerdict {
@@ -111,6 +111,16 @@ func ipv6VerdictMsgs(v []store.IPv6Verdict) []*adminv1.Ipv6PortVerdict {
 		out[i] = &adminv1.Ipv6PortVerdict{Network: x.Net, Port: uint32(x.Port), Verdict: x.Verdict}
 	}
 	return out
+}
+
+// ipv6CheckMsgFor is ipv6CheckMsg for the caller of ctx: a token the owner has not allowed to see node addresses gets the check
+// without the address it was made for.
+func ipv6CheckMsgFor(ctx context.Context, c store.IPv6Check) *adminv1.CheckIpv6Response {
+	m := ipv6CheckMsg(c)
+	if auth.HidesNodeAddresses(ctx) {
+		m.Address = ""
+	}
+	return m
 }
 
 func ipv6CheckMsg(c store.IPv6Check) *adminv1.CheckIpv6Response {

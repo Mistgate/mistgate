@@ -207,6 +207,8 @@ message NodeServerAccess {
   bool password_login = 12;
   // SHA256 fingerprint of the panel key, empty when this node uses another login method.
   string panel_key_fingerprint = 13;
+  // Set when host is left empty: the caller is a token the owner has not allowed to see node addresses.
+  bool address_hidden = 14;
 }
 
 message ListNodeServerAccessRequest {}

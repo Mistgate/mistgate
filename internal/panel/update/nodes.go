@@ -139,6 +139,7 @@ func (v nodeView) protoFor(ctx context.Context) *adminv1.NodeUpdate {
 	m := v.proto()
 	if auth.HidesNodeAddresses(ctx) {
 		m.Address, m.AddressHidden = "", true
+		auth.CutMessage(ctx, m)
 	}
 	return m
 }

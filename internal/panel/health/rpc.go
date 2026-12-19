@@ -94,7 +94,7 @@ func alertMsg(a store.HealthAlert, names map[string]string, fixable func(store.H
 func alertMsgFor(ctx context.Context, a store.HealthAlert, names map[string]string, fixable func(store.HealthAlert) string) *adminv1.Alert {
 	m := alertMsg(a, names, fixable)
 	if auth.HidesNodeAddresses(ctx) {
-		m.Params = auth.HideParams(m.Params)
+		auth.CutMessage(ctx, m)
 	}
 	return m
 }
@@ -639,7 +639,7 @@ func (r rpc) GetChecks(ctx context.Context, req *connect.Request[adminv1.GetChec
 			} else if c.last != nil {
 				cell.Last = resultMsg(*c.last)
 				if hideAddresses {
-					auth.HideCheckResult(cell.Last)
+					auth.HideCheckResult(ctx, cell.Last)
 				}
 			}
 			h := hist[t.in.ID]
@@ -699,7 +699,7 @@ func hideDoctorAddresses(ctx context.Context, nodes []*adminv1.NodeDoctor) {
 	}
 	for _, n := range nodes {
 		for _, it := range n.Items {
-			auth.HideDoctorItem(it)
+			auth.HideDoctorItem(ctx, it)
 		}
 	}
 }

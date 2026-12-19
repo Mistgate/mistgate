@@ -20,7 +20,7 @@ describe("relay rules", () => {
   });
 });
 
-const v6 = (over: Partial<Ipv6Entry> = {}): Ipv6Entry => ({ entry: "", entrySupported: true, unavailableReason: "", addresses: [], src: "", ...over });
+const v6 = (over: Partial<Ipv6Entry> = {}): Ipv6Entry => ({ entry: "", entryOn: false, entrySupported: true, unavailableReason: "", addresses: [], src: "", ...over });
 
 describe("the IPv6 row and the refusals", () => {
   it("the IPv6 row: on and working, on but broken, can be turned on, none here, broken here, unavailable", () => {

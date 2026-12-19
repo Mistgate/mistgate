@@ -2319,8 +2319,11 @@ type GetDnsTunnelRecordsResponse struct {
 	CheckedUnix int64 `protobuf:"varint,11,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
 	// The node has reported its public key (agent.proto InboundHealth.server_public_key); the app cannot use the server before.
 	PublicReported bool `protobuf:"varint,12,opt,name=public_reported,json=publicReported,proto3" json:"public_reported,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Set when the node's address is left out of the A record's value (and of what a lookup returned instead): the caller is a token
+	// the owner has not allowed to see node addresses.
+	AddressHidden bool `protobuf:"varint,13,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetDnsTunnelRecordsResponse) Reset() {
@@ -2433,6 +2436,13 @@ func (x *GetDnsTunnelRecordsResponse) GetCheckedUnix() int64 {
 func (x *GetDnsTunnelRecordsResponse) GetPublicReported() bool {
 	if x != nil {
 		return x.PublicReported
+	}
+	return false
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
 	}
 	return false
 }
@@ -2716,7 +2726,7 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\x1aGetDnsTunnelRecordsRequest\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x14\n" +
-	"\x05check\x18\x02 \x01(\bR\x05check\"\xa3\x03\n" +
+	"\x05check\x18\x02 \x01(\bR\x05check\"\xca\x03\n" +
 	"\x1bGetDnsTunnelRecordsResponse\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x17\n" +
@@ -2732,7 +2742,8 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\areached\x18\n" +
 	" \x01(\tR\areached\x12%\n" +
 	"\fchecked_unix\x18\v \x01(\x03B\x020\x02R\vcheckedUnix\x12'\n" +
-	"\x0fpublic_reported\x18\f \x01(\bR\x0epublicReported\"\x94\x01\n" +
+	"\x0fpublic_reported\x18\f \x01(\bR\x0epublicReported\x12%\n" +
+	"\x0eaddress_hidden\x18\r \x01(\bR\raddressHidden\"\x94\x01\n" +
 	"\x0fDnsTunnelRecord\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +

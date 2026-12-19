@@ -130,7 +130,7 @@ The panel also protects the agent and you:
 - A TrustTunnel key and its `tt://` links, or the user names and passwords of its servers.
 - Device keys and configurations, WARP accounts and keys, profile secrets.
 - Server passwords: neither the SSH password of an install nor a rotated one.
-- Node addresses and certificate pins. The tools never show them, and the [Admin API](api.md) gives them empty to a token the owner has not allowed to see them. The exception is the saved SSH endpoint and login that `node_server_access_list` and the `node_install` and rotation plans show an Admin token.
+- Node addresses and certificate pins. No tool shows them to a token the owner has not allowed to see them, and the [Admin API](api.md) gives them empty to such a token (`node_server_access_list` says `address_hidden` and leaves the SSH host out). The IPv6 entry plan and the subscription host plan read the address they need themselves and do not show it. The exception is the SSH host that the `node_install` and password rotation plans show, so that the owner knows what they approve.
 - Anything of the tokens, approvals, sessions and passkeys.
 - The audit log, unless the token has the Admin profile.
 

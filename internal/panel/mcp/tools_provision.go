@@ -39,9 +39,11 @@ var nodeFieldMessages = map[string]string{
 type accessListArgs struct{}
 
 type serverAccessView struct {
-	NodeID          string `json:"node_id"`
-	Name            string `json:"name"`
-	Host            string `json:"host"`
+	NodeID string `json:"node_id"`
+	Name   string `json:"name"`
+	Host   string `json:"host,omitempty"`
+	// AddressHidden: host is left out, because the owner has not allowed this token to see node addresses.
+	AddressHidden   bool   `json:"address_hidden,omitempty"`
 	Username        string `json:"username"`
 	Fingerprint     string `json:"fingerprint"`
 	ConfiguredUnix  int64  `json:"configured_unix"`
@@ -63,8 +65,12 @@ func nodeProvisionTools() []toolDef {
 			}
 			out := make([]serverAccessView, 0, len(r.Msg.GetAccess()))
 			for _, a := range r.Msg.GetAccess() {
+				host := net.JoinHostPort(a.GetHost(), strconv.FormatUint(uint64(a.GetPort()), 10))
+				if a.GetAddressHidden() {
+					host = "" // the owner has not allowed this token to see node addresses
+				}
 				out = append(out, serverAccessView{
-					NodeID: a.GetNodeId(), Name: a.GetNodeName(), Host: net.JoinHostPort(a.GetHost(), strconv.FormatUint(uint64(a.GetPort()), 10)),
+					NodeID: a.GetNodeId(), Name: a.GetNodeName(), Host: host, AddressHidden: a.GetAddressHidden(),
 					Username: a.GetUsername(), Fingerprint: a.GetFingerprint(), ConfiguredUnix: a.GetConfiguredUnix(),
 					RotationPending: a.GetRotationPending(), Retired: a.GetNodeRetired(),
 					PasswordSaved: a.GetPasswordSaved(), PasswordLogin: a.GetPasswordLogin(), PanelKeyFP: a.GetPanelKeyFingerprint(),
@@ -282,7 +288,7 @@ func passwordRotatePlanTool() toolDef {
 					}
 					defer c.done()
 					reason := (&in.ReasonField).take()
-					r, err := c.cl.Provisioning.ListNodeServerAccess(c.ctx, connect.NewRequest(&adminv1.ListNodeServerAccessRequest{}))
+					r, err := c.cl.Provisioning.ListNodeServerAccess(c.withAddresses(), connect.NewRequest(&adminv1.ListNodeServerAccessRequest{}))
 					if err != nil {
 						return nil, nil, scrubError(apiError(err))
 					}

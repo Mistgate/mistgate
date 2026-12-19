@@ -128,6 +128,7 @@ func checkNodeAddresses(t *testing.T) {
 		"mistgate.admin.v1.Inbound.tls_server_name":   "HideInbound, when it is the node's own address",
 		"mistgate.admin.v1.NodeUpdate.address":        "update NodeUpdate.protoFor",
 		"mistgate.admin.v1.CheckResult.exit_ip":       "HideCheckResult",
+		"mistgate.admin.v1.NodeServerAccess.host":     "provision.ListNodeServerAccess: the SSH host of a node is usually its address",
 	}
 	addressNotNode := map[protoreflect.FullName]string{
 		"mistgate.admin.v1.AuditEntry.ip":                             "the address an admin or a token acted from, not a node's (node addresses in params: HideAuditParams)",
@@ -137,7 +138,6 @@ func checkNodeAddresses(t *testing.T) {
 		"mistgate.admin.v1.DnsProviderVariant.ipv6":                   "a public DNS resolver of the built-in catalog",
 		"mistgate.admin.v1.DnsServer.address":                         "a resolver of a DNS preset the owner wrote",
 		"mistgate.admin.v1.Inbound.tls_server_name_override":          "the server name the owner set on the inbound",
-		"mistgate.admin.v1.NodeServerAccess.host":                     "the saved SSH endpoint of a node: what docs/en/reference/mcp.md says an admin-profile token reads",
 		"mistgate.admin.v1.RoutingInfo.geoip_address":                 "a public rule-set address of the subscription page's routing",
 		"mistgate.admin.v1.RoutingInfo.geosite_address":               "a public rule-set address of the subscription page's routing",
 		"mistgate.admin.v1.SubscriptionSettings.server_name_template": "a template of the names the apps show",

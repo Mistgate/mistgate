@@ -153,7 +153,7 @@ describe("lanesOf", () => {
 });
 
 describe("the IPv6 entry", () => {
-  const v6 = (over: Partial<Ipv6Entry>): Ipv6Entry => ({ entry: "", entrySupported: true, unavailableReason: "", addresses: [], src: "", ...over });
+  const v6 = (over: Partial<Ipv6Entry>): Ipv6Entry => ({ entry: "", entryOn: false, entrySupported: true, unavailableReason: "", addresses: [], src: "", ...over });
 
   it("entryState: on, down while the uplink has no working IPv6, else off", () => {
     expect(entryState(v6({}))).toBeUndefined();

@@ -141,6 +141,7 @@ func (s *Service) serveAssistant(w http.ResponseWriter, r *http.Request, next ht
 	admin := current
 	ctx := context.WithValue(r.Context(), adminKey{}, admin)
 	ctx = context.WithValue(ctx, principalKey{}, p)
+	ctx = s.withNodeNames(ctx, p)
 	ctx = context.WithValue(ctx, procedureKey{}, r.URL.Path)
 	ctx = store.WithAuditSource(ctx, store.AuditAssistant)
 	r = r.WithContext(ctx)

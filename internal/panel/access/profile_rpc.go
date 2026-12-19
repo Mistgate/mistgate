@@ -126,6 +126,9 @@ func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto pr
 			out.Warnings = append(out.Warnings, &adminv1.StatusReason{Code: "inbound_failed", Params: params})
 		}
 	}
+	if auth.HidesNodeAddresses(ctx) {
+		auth.CutMessage(ctx, out) // the failed inbound's error text can quote the node's address
+	}
 	return out, nil
 }
 
@@ -749,7 +752,7 @@ func (s *Service) inboundProto(ctx context.Context, f store.AccessInboundFull, s
 	}
 	out.Awg = awgStatus(f.Inbound)
 	if auth.HidesInboundAddresses(ctx) {
-		auth.HideInbound(out, f.Node.Address)
+		auth.HideInbound(ctx, out, f.Node.Address)
 	}
 	return out
 }

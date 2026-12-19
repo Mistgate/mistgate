@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"sort"
+
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
@@ -394,6 +396,19 @@ func NeedsStepUp(path string) bool {
 func TokenAccess(path string) (access int, ok bool) {
 	access, ok = tokenProcedures[path]
 	return access, ok
+}
+
+// DirectTokenProcedures is every procedure a token reaches over the plain API (TokenAccessDirect), sorted: the end-to-end test of
+// node addresses calls each of them.
+func DirectTokenProcedures() []string {
+	var out []string
+	for path, access := range tokenProcedures {
+		if access == TokenAccessDirect {
+			out = append(out, path)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // profileRole is the role a token profile acts with. An unknown profile acts as readonly.

@@ -5,6 +5,10 @@ import (
 	"encoding/json"
 	"maps"
 	"strings"
+	"sync"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/logscrub"
@@ -15,83 +19,239 @@ import (
 // build an answer with an address ask HidesNodeAddresses and, when it is true, leave the field empty and set address_hidden.
 //
 // The signed-in owner and the panel's own paths (rollouts, checks, the link to the nodes) are not tokens and read the address from
-// the database as before. The in-process MCP channel is not cut either: the MCP tools turn the raw answer into their own views,
-// which never carry an address (internal/panel/mcp), and a few of them need it to work (the IPv6 entry plan picks one).
+// the database as before. The MCP channel is cut like the API: an agent over /mcp is a token, and what its tools show comes from
+// the same answers. The two plans that need an address to work (the IPv6 entry, the subscription host's site name) and the
+// password rotation of a server ask for it with WithNodeAddresses and show none of it, or only what the owner approves.
 
 // HidesNodeAddresses reports whether the answer to this call must leave node addresses and certificate pins out: the caller is an
-// API token without the owner's permission, over the API channel. An unknown channel counts as the API.
+// API token (over the API, MCP or the assistant) without the owner's permission, and the MCP layer did not ask for them.
 func HidesNodeAddresses(ctx context.Context) bool {
 	p := PrincipalFrom(ctx)
-	return p.Token && !p.AllowNodeAddresses && p.Channel != ChannelMCP && p.Channel != ChannelAssistant
+	if !p.Token || p.AllowNodeAddresses {
+		return false
+	}
+	return !(p.Channel == ChannelMCP && internalAddresses(ctx))
 }
 
-// HidesInboundAddresses is the same question for an inbound, whichever channel the token uses: the MCP views show the inbound's
-// effective server name, which is the node's own address when no name is set, and nothing in MCP reads the certificate pin.
-func HidesInboundAddresses(ctx context.Context) bool {
-	p := PrincipalFrom(ctx)
-	return p.Token && !p.AllowNodeAddresses
+// HidesInboundAddresses is the same question for an inbound (the same rule since the MCP channel is cut too).
+func HidesInboundAddresses(ctx context.Context) bool { return HidesNodeAddresses(ctx) }
+
+type internalAddressesKey struct{}
+
+// WithNodeAddresses lets the MCP layer's own in-process call read node addresses that a token without the permission may not: a
+// plan that needs one to work reads it this way and never shows it. It counts only on the MCP channel and cannot come over HTTP.
+func WithNodeAddresses(ctx context.Context) context.Context {
+	return context.WithValue(ctx, internalAddressesKey{}, true)
+}
+
+func internalAddresses(ctx context.Context) bool {
+	on, _ := ctx.Value(internalAddressesKey{}).(bool)
+	return on
+}
+
+// nodeNamesKey holds the host names (and addresses) of the nodes for a token without the permission, read once per request on first
+// use: logscrub.Addrs cuts what is written as an IP address, and the exact names are cut here. A failed read cuts the whole text.
+type nodeNamesKey struct{}
+
+type nodeNames struct {
+	once  sync.Once
+	load  func() ([]string, error)
+	names []string
+	ok    bool
+}
+
+func (n *nodeNames) get() ([]string, bool) {
+	n.once.Do(func() {
+		var err error
+		n.names, err = n.load()
+		n.ok = err == nil
+	})
+	return n.names, n.ok
+}
+
+// withNodeNames puts the lazy reader of the node names into ctx for a token without the permission.
+func (s *Service) withNodeNames(ctx context.Context, p Principal) context.Context {
+	if !p.Token || p.AllowNodeAddresses {
+		return ctx
+	}
+	return context.WithValue(ctx, nodeNamesKey{}, &nodeNames{load: func() ([]string, error) {
+		rows, err := s.st.Nodes(ctx, true)
+		if err != nil {
+			return nil, err
+		}
+		var out []string
+		for _, n := range rows {
+			for _, a := range []string{n.Address, n.IPv6Entry} {
+				if len(a) >= 3 {
+					out = append(out, a)
+				}
+			}
+		}
+		return out, nil
+	}})
+}
+
+// CutText cuts from a text of the panel's own (an error, a detail, a parameter) the IP addresses in it and the addresses of the
+// nodes, host names too. The caller asks HidesNodeAddresses first.
+func CutText(ctx context.Context, s string) string {
+	s = logscrub.Addrs(s)
+	if s == "" {
+		return s
+	}
+	n, _ := ctx.Value(nodeNamesKey{}).(*nodeNames)
+	if n == nil {
+		return s
+	}
+	names, ok := n.get()
+	if !ok {
+		return logscrub.Host
+	}
+	for _, name := range names {
+		s = logscrub.ReplaceFold(s, name, logscrub.Host)
+	}
+	return s
 }
 
 // HideNode empties the addresses of a node card: its address and its IPv6 addresses (the entry, the source, the list and the one
 // the last check named).
-func HideNode(n *adminv1.Node) {
+func HideNode(ctx context.Context, n *adminv1.Node) {
 	n.Address, n.AddressHidden = "", true
 	if v := n.Ipv6; v != nil {
+		v.EntryOn = v.EntryOn || v.Entry != ""
 		v.Entry, v.Src, v.Addresses = "", "", nil
 		if v.LastCheck != nil {
 			v.LastCheck.Address = ""
 		}
 	}
+	CutMessage(ctx, n)
 }
 
 // HideInbound empties what points at the node in an inbound: the certificate pin, the server name when it is the node's own address
 // (the node's address stands in for it when no name is set), and addresses in the last error.
-func HideInbound(in *adminv1.Inbound, nodeAddress string) {
+func HideInbound(ctx context.Context, in *adminv1.Inbound, nodeAddress string) {
 	in.CertPinSha256, in.AddressHidden = "", true
 	if nodeAddress != "" && strings.EqualFold(in.TlsServerName, nodeAddress) {
 		in.TlsServerName = ""
 	}
-	in.LastError = logscrub.Addrs(in.LastError)
+	CutMessage(ctx, in)
 }
 
 // HideCheckResult empties the exit address of a synthetic check and cuts addresses from its error detail.
-func HideCheckResult(r *adminv1.CheckResult) {
+func HideCheckResult(ctx context.Context, r *adminv1.CheckResult) {
 	if r == nil {
 		return
 	}
 	r.ExitIp, r.AddressHidden = "", true
-	r.ErrorDetail = logscrub.Addrs(r.ErrorDetail)
+	CutMessage(ctx, r)
 }
 
 // HideDoctorItem drops the node's IPv6 addresses from a doctor line (the ipv6 check reports "addrs" and "src") and cuts addresses
 // from its text.
-func HideDoctorItem(it *adminv1.DoctorItem) {
+func HideDoctorItem(ctx context.Context, it *adminv1.DoctorItem) {
 	it.AddressHidden = true
-	it.Detail = logscrub.Addrs(it.Detail)
-	it.Params = HideParams(it.Params)
 	delete(it.Params, "addrs")
 	delete(it.Params, "src")
+	CutMessage(ctx, it)
+}
+
+// freeText says whether a string field of a response holds text of the panel's own or of a node (an error, a detail, a reason) in
+// which an address may be quoted. The values of every map<string, string> (the parameters of an event, an alert, a status reason) are
+// cut whatever the field is called.
+func freeText(name string) bool {
+	switch name {
+	case "error", "detail", "details", "message", "reason", "note", "summary", "text", "error_detail", "last_error":
+		return true
+	}
+	return strings.HasSuffix(name, "_error") || strings.HasPrefix(name, "error_") || strings.HasSuffix(name, "_detail")
+}
+
+// CutMessage cuts addresses (CutText) from every map<string, string> value and every free-text string field of m, at any depth. The
+// handler that builds an answer for a token without the permission calls it on the part it has made; what it clears by name (the
+// address itself, the pin) is cleared before.
+func CutMessage(ctx context.Context, m proto.Message) {
+	if m != nil {
+		cutMessage(ctx, m.ProtoReflect())
+	}
+}
+
+func cutMessage(ctx context.Context, m protoreflect.Message) {
+	type set struct {
+		fd protoreflect.FieldDescriptor
+		v  protoreflect.Value
+	}
+	var todo []set
+	var mapSets []func()
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		switch {
+		case fd.IsMap():
+			mv := fd.MapValue()
+			v.Map().Range(func(k protoreflect.MapKey, e protoreflect.Value) bool {
+				switch {
+				case mv.Kind() == protoreflect.StringKind:
+					if cut := CutText(ctx, e.String()); cut != e.String() {
+						mapSets = append(mapSets, func() { v.Map().Set(k, protoreflect.ValueOfString(cut)) })
+					}
+				case mv.Message() != nil:
+					cutMessage(ctx, e.Message())
+				}
+				return true
+			})
+		case fd.IsList():
+			l := v.List()
+			for i := 0; i < l.Len(); i++ {
+				switch {
+				case fd.Message() != nil:
+					cutMessage(ctx, l.Get(i).Message())
+				case fd.Kind() == protoreflect.StringKind && freeText(string(fd.Name())):
+					if cut := CutText(ctx, l.Get(i).String()); cut != l.Get(i).String() {
+						l.Set(i, protoreflect.ValueOfString(cut))
+					}
+				}
+			}
+		case fd.Message() != nil:
+			cutMessage(ctx, v.Message())
+		case fd.Kind() == protoreflect.StringKind && freeText(string(fd.Name())):
+			if cut := CutText(ctx, v.String()); cut != v.String() {
+				todo = append(todo, set{fd, protoreflect.ValueOfString(cut)})
+			}
+		}
+		return true
+	})
+	for _, t := range todo {
+		m.Set(t.fd, t.v)
+	}
+	for _, f := range mapSets {
+		f()
+	}
 }
 
 // HideParams is the parameters of an event, an alert or a doctor line with addresses cut from every value. It returns a copy.
-func HideParams(m map[string]string) map[string]string {
+func HideParams(ctx context.Context, m map[string]string) map[string]string {
 	if m == nil {
 		return nil
 	}
 	out := maps.Clone(m)
 	for k, v := range out {
-		out[k] = logscrub.Addrs(v)
+		out[k] = CutText(ctx, v)
 	}
 	return out
 }
 
 // HideAuditParams removes the address keys ("address", "addr") of an audit row's JSON parameters, at any depth, as the MCP audit
-// view does. Parameters without one, or that are not JSON, come back as they were.
-func HideAuditParams(raw string) string {
+// view does, and cuts addresses from the other values (CutText). Parameters that need neither, or that are not JSON, come back as
+// they were.
+func HideAuditParams(ctx context.Context, raw string) string {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.UseNumber()
 	var v any
-	if dec.Decode(&v) != nil || !dropAddress(v) {
+	if dec.Decode(&v) != nil {
+		return raw
+	}
+	dropped := dropAddress(v)
+	if cutValues(ctx, v) {
+		dropped = true
+	}
+	if !dropped {
 		return raw
 	}
 	b, err := json.Marshal(v)
@@ -99,6 +259,33 @@ func HideAuditParams(raw string) string {
 		return raw
 	}
 	return string(b)
+}
+
+// cutValues cuts addresses from every string under v and reports whether it changed any.
+func cutValues(ctx context.Context, v any) (changed bool) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, e := range x {
+			if s, ok := e.(string); ok {
+				if cut := CutText(ctx, s); cut != s {
+					x[k], changed = cut, true
+				}
+				continue
+			}
+			changed = cutValues(ctx, e) || changed
+		}
+	case []any:
+		for i, e := range x {
+			if s, ok := e.(string); ok {
+				if cut := CutText(ctx, s); cut != s {
+					x[i], changed = cut, true
+				}
+				continue
+			}
+			changed = cutValues(ctx, e) || changed
+		}
+	}
+	return changed
 }
 
 // dropAddress deletes the address keys under v and reports whether it deleted any.

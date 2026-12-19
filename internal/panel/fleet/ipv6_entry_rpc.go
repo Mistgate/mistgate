@@ -40,7 +40,7 @@ func (f *Fleet) ipv6Doctor(ctx context.Context, nodeID string) store.IPv6Doctor 
 
 // ipv6Msg is Node.ipv6: the entry, whether and why the node can take one, the addresses it could use, and the latest check.
 func ipv6Msg(n store.NodeRow, d store.IPv6Doctor) *adminv1.NodeIpv6 {
-	out := &adminv1.NodeIpv6{Entry: n.IPv6Entry, UnavailableReason: ipv6Unavailable(n, d), Src: d.Src}
+	out := &adminv1.NodeIpv6{Entry: n.IPv6Entry, EntryOn: n.IPv6Entry != "", UnavailableReason: ipv6Unavailable(n, d), Src: d.Src}
 	out.EntrySupported = out.UnavailableReason == ""
 	for _, p := range d.Addrs {
 		out.Addresses = append(out.Addresses, &adminv1.Ipv6Address{Address: p.Addr().String(), PrefixLen: uint32(p.Bits())})
@@ -170,7 +170,7 @@ func (f *Fleet) ipv6EntryReply(ctx context.Context, nodeID, code string, chk *st
 	}
 	out := &adminv1.UpdateIpv6EntryResponse{ErrorCode: code, Node: f.nodeCardAfterWrite(ctx, n)}
 	if chk != nil {
-		out.Check = ipv6CheckMsg(*chk)
+		out.Check = ipv6CheckMsgFor(ctx, *chk)
 	}
 	return connect.NewResponse(out), nil
 }
