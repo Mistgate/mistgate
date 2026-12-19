@@ -115,6 +115,8 @@ func TestPasswordAndTOTPEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// From here on one address: the lockout is per login and source, so the guesses must share a source.
+	b.jar.xff = func() string { return "198.51.100.200" }
 	// The code that finished setup is spent (and the failed try counts toward the lockout).
 	if _, err := b.passwordLogin("ada", password, totpAt(t, secret, now)); signInFailure(t, err).AttemptsLeft != 4 {
 		t.Fatalf("replay of the setup code: %v", err)
