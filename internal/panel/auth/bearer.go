@@ -401,7 +401,8 @@ func (s *Service) RequireBearer(next http.Handler, c Channel) http.Handler {
 			return
 		}
 		s.touchToken(r.Context(), tok, ip, c)
-		ctx := context.WithValue(r.Context(), principalKey{}, principalOf(tok, c))
+		p := principalOf(tok, c)
+		ctx := s.withNodeNames(context.WithValue(r.Context(), principalKey{}, p), p) // the names are read once for the agent's call and its in-process ones
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

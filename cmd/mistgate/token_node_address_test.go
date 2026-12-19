@@ -137,7 +137,7 @@ func TestTokenNodeAddresses(t *testing.T) {
 		}
 	}
 	// free text a person or a node wrote: the node's note, a journal line, the shared ports with a name a stranger sent
-	if _, err := st.W.ExecContext(ctx, `UPDATE node SET notes = ? WHERE id = 'nod_a'`, "moved from "+host+", old ip "+v4b); err != nil {
+	if _, err := st.W.ExecContext(ctx, `UPDATE node SET notes = ? WHERE id = 'nod_a'`, "moved from "+host+", old ip "+v4b+" on node ubuntu"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.W.ExecContext(ctx, `INSERT INTO node_journal (node_id, hour_start, key, level, source, message, inbound_id, attrs_json, count, first_at, last_at)
@@ -154,6 +154,11 @@ func TestTokenNodeAddresses(t *testing.T) {
 	}
 	if _, err := st.W.ExecContext(ctx, `INSERT INTO node_facts (node_id, hostname, os, kernel, arch, cpu_count, ram_total_bytes, disk_total_bytes, virt, has_ipv6, engines_json, updated_at)
 		VALUES ('nod_a', ?, 'debian', '6.1', 'amd64', 2, 1, 1, 'kvm', 1, '[]', 1)`, factsHost); err != nil {
+		t.Fatal(err)
+	}
+	// a server that calls itself "node": a word of every answer, not an address
+	if _, err := st.W.ExecContext(ctx, `INSERT INTO node_facts (node_id, hostname, os, kernel, arch, cpu_count, ram_total_bytes, disk_total_bytes, virt, has_ipv6, engines_json, updated_at)
+		VALUES ('nod_b', 'node', 'debian', '6.1', 'amd64', 2, 1, 1, 'kvm', 1, '[]', 1)`); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.InsertNodeServerAccess(ctx, store.NodeServerAccess{NodeID: "nod_a", NodeName: "de1", SSHHost: sshHost, SSHPort: 22, SSHUser: "root", HostFingerprint: "SHA256:x",
@@ -284,6 +289,10 @@ func TestTokenNodeAddresses(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(call("", roSecret, "NodeService", "ListNodes", `{}`)), &nodes); err != nil || len(nodes.Nodes) != 4 || nodes.Nodes[0].Address != "" || !nodes.Nodes[0].AddressHidden {
 		t.Errorf("ListNodes for a token without the permission: %+v %v", nodes, err)
+	}
+	// the keys and the words of the answer stay whole, whatever the servers call themselves
+	if body := call("", roSecret, "NodeService", "GetNode", `{"nodeId":"nod_a"}`); !strings.Contains(body, `"node":{`) || !strings.Contains(body, "on node ubuntu") {
+		t.Errorf("GetNode for a token without the permission lost its words: %s", body)
 	}
 	nodes.Nodes = nil
 	if err := json.Unmarshal([]byte(call("", allowedSecret, "NodeService", "ListNodes", `{}`)), &nodes); err != nil || nodes.Nodes[0].Address != host || nodes.Nodes[0].AddressHidden {

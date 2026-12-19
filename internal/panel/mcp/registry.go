@@ -201,11 +201,11 @@ func (e *env) newServer(p Profile) *mcp.Server {
 // exact addresses of the nodes cut from it, whatever a view or a plan fact held. What a plan stored for the owner is not touched.
 func (e *env) cutAddresses(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-		res, err := next(ctx, method, req)
 		if method != "tools/call" {
-			return res, err
+			return next(ctx, method, req)
 		}
-		cut := e.cfg.Auth.TextCutter(ctx)
+		ctx, cut := e.cfg.Auth.TextCutter(ctx)
+		res, err := next(ctx, method, req)
 		if cut == nil {
 			return res, err
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -57,15 +58,20 @@ type nodeNamesKey struct{}
 type nodeNames struct {
 	once  sync.Once
 	load  func() ([]string, error)
-	names []string
+	names []cutName
 	ok    bool
 }
 
-func (n *nodeNames) get() ([]string, bool) {
+func (n *nodeNames) get() ([]cutName, bool) {
 	n.once.Do(func() {
-		var err error
-		n.names, err = n.load()
-		n.ok = err == nil
+		list, err := n.load()
+		keep := list[:0:0]
+		for _, a := range list {
+			if addressLike(a) {
+				keep = append(keep, a)
+			}
+		}
+		n.names, n.ok = prepareNames(keep), err == nil
 	})
 	return n.names, n.ok
 }
@@ -85,9 +91,7 @@ func (s *Service) withNodeNames(ctx context.Context, p Principal) context.Contex
 		}
 		var out []string
 		for _, a := range all {
-			if len(a) >= 3 {
-				out = append(out, a)
-			}
+			out = append(out, a)
 		}
 		return out, nil
 	}})
@@ -95,8 +99,10 @@ func (s *Service) withNodeNames(ctx context.Context, p Principal) context.Contex
 
 // TextCutter is what the MCP layer cuts the text of a tool's answer with: for a token the owner has not allowed to see node addresses
 // (and for the assistant, whose hidden token never has the permission) a function that cuts the exact addresses of the nodes, else
-// nil. The plans the tool stored for the owner's approval are not cut: only what goes back to the agent is.
-func (s *Service) TextCutter(ctx context.Context) func(string) string {
+// nil. The plans the tool stored for the owner's approval are not cut: only what goes back to the agent is. The context it returns
+// carries the list of names, so the tool's in-process API calls read it no more than once with the cutter (the call of an agent over
+// /mcp has it from the request already).
+func (s *Service) TextCutter(ctx context.Context) (context.Context, func(string) string) {
 	p := PrincipalFrom(ctx)
 	if _, assistant := assistantIdentityFrom(ctx); assistant {
 		p = Principal{Token: true}
@@ -104,14 +110,14 @@ func (s *Service) TextCutter(ctx context.Context) func(string) string {
 	hidden := s.withNodeNames(ctx, p)
 	n, _ := hidden.Value(nodeNamesKey{}).(*nodeNames)
 	if n == nil {
-		return nil
+		return ctx, nil
 	}
-	return func(t string) string {
+	return hidden, func(t string) string {
 		names, ok := n.get()
 		if !ok {
 			return logscrub.Host
 		}
-		return cutNames(t, names)
+		return cutPrepared(t, names)
 	}
 }
 
@@ -130,45 +136,136 @@ func CutText(ctx context.Context, s string) string {
 	if !ok {
 		return logscrub.Host
 	}
-	return cutNames(s, names)
+	return cutPrepared(s, names)
 }
 
-// cutNames replaces each name in s, whatever its case, by logscrub.Host where it stands alone: not as a part of a longer host name or
-// number (the characters of a name before and after it are none of letters, digits, hyphens or dots, except a dot that ends a
-// sentence). "nl1" is cut from "dial nl1:443" and stays in "nl1.example.com" and in "snl12". A name that is a domain (it has a
-// dot and a letter) is cut with the subdomains before it too: "sub.example.com" goes whole, "example.community" and
-// "my-example.com" stay.
-func cutNames(s string, names []string) string {
-	low := asciiLower(s)
+// cutName is a name to cut, made ready once per request: its lower-case form, how it is written and so where it ends.
+type cutName struct {
+	low  string
+	kind byte // '4' an IPv4 address, '6' an IPv6 one, 'd' a domain, 'o' any other string (a pin)
+}
+
+// addressLike reports whether a string of the node list is worth cutting from a text: an IP, a name with a dot (a FQDN) or a long
+// token such as a pin. A one-word name a server calls itself ("ubuntu", "node", "vps-12") is also an ordinary word of the answers.
+func addressLike(a string) bool {
+	if len(a) < 3 {
+		return false
+	}
+	if _, err := netip.ParseAddr(strings.Trim(a, "[]")); err == nil {
+		return true
+	}
+	return strings.Contains(a, ".") || len(a) >= 20
+}
+
+// prepareNames makes the names ready: each IP in the forms it can be written (as stored, canonical, and for IPv6 expanded).
+func prepareNames(names []string) []cutName {
+	seen := map[string]bool{}
+	var out []cutName
+	add := func(low string, kind byte) {
+		if low != "" && !seen[low] {
+			seen[low] = true
+			out = append(out, cutName{low, kind})
+		}
+	}
 	for _, name := range names {
-		n := asciiLower(name)
-		if n == "" || !strings.Contains(low, n) {
+		low := asciiLower(strings.TrimSpace(name))
+		if a, err := netip.ParseAddr(strings.Trim(low, "[]")); err == nil {
+			a = a.Unmap()
+			if a.Is4() {
+				add(a.String(), '4')
+				add(low, '4')
+			} else {
+				add(a.WithZone("").String(), '6')
+				add(a.WithZone("").StringExpanded(), '6')
+				b := a.As16()
+				var parts [8]string
+				for i := range parts {
+					parts[i] = strconv.FormatUint(uint64(b[2*i])<<8|uint64(b[2*i+1]), 16)
+				}
+				add(strings.Join(parts[:], ":"), '6') // every group, no zeros dropped
+				add(strings.Trim(low, "[]"), '6')
+			}
 			continue
 		}
-		_, notIP := netip.ParseAddr(n)
-		domain := notIP != nil && strings.Contains(n, ".") && strings.ContainsAny(n, "abcdefghijklmnopqrstuvwxyz")
+		switch {
+		case strings.Contains(low, ".") && strings.ContainsAny(low, "abcdefghijklmnopqrstuvwxyz"):
+			add(low, 'd')
+		default:
+			add(low, 'o')
+		}
+	}
+	return out
+}
+
+func isDigit(c byte) bool { return c >= '0' && c <= '9' }
+func isHex(c byte) bool   { return isDigit(c) || c >= 'a' && c <= 'f' }
+
+// stands reports whether the name at low[i:j] is a whole one and not a part of a longer name or number, and from where the text
+// to cut starts (a domain takes the labels before it).
+func (n cutName) stands(low string, i, j int) (start int, ok bool) {
+	at := func(k int) byte {
+		if k < 0 || k >= len(low) {
+			return 0
+		}
+		return low[k]
+	}
+	switch n.kind {
+	case '4':
+		if isDigit(at(j)) || at(j) == '.' && isDigit(at(j+1)) || isDigit(at(i-1)) || at(i-1) == '.' && isDigit(at(i-2)) {
+			return 0, false
+		}
+		return i, true
+	case '6':
+		if isHex(at(j)) || at(j) == ':' && isHex(at(j+1)) || isHex(at(i-1)) {
+			return 0, false
+		}
+		return i, true
+	}
+	if nameChar(at(j)) && !(at(j) == '.' && !nameChar(at(j+1))) {
+		return 0, false
+	}
+	if i > 0 && nameChar(low[i-1]) {
+		if n.kind != 'd' || low[i-1] != '.' {
+			return 0, false
+		}
+		for i > 0 && nameChar(low[i-1]) { // the labels before it
+			i--
+		}
+	}
+	return i, true
+}
+
+// cutNames is cutPrepared for names that are not prepared yet.
+func cutNames(s string, names []string) string { return cutPrepared(s, prepareNames(names)) }
+
+// cutPrepared replaces each name in s, whatever its case, by logscrub.Host where it stands alone: not as a part of a longer host name
+// or number. "nl1.example.net" is cut from "dial nl1.example.net:443" and stays in "xnl1.example.net" and "nl1.example.network"; a
+// domain goes with the subdomains before it ("sub.example.com", but not "example.community" or "my-example.com"); an IPv4 address
+// is cut from "203.0.113.40.sslip.io" and not from "203.0.113.401".
+func cutPrepared(s string, names []cutName) string {
+	if len(names) == 0 || s == "" {
+		return s
+	}
+	low := asciiLower(s)
+	for _, n := range names {
+		if !strings.Contains(low, n.low) {
+			continue
+		}
 		var b strings.Builder
 		last := 0
-		for from := 0; ; {
-			i := strings.Index(low[from:], n)
+		for from := 0; from < len(low); {
+			i := strings.Index(low[from:], n.low)
 			if i < 0 {
 				break
 			}
 			i += from
-			j := i + len(n)
+			j := i + len(n.low)
 			from = i + 1
-			if j < len(low) && nameChar(low[j]) && !(low[j] == '.' && (j+1 == len(low) || !nameChar(low[j+1]))) {
+			start, ok := n.stands(low, i, j)
+			if !ok || start < last {
 				continue
 			}
-			if i > 0 && nameChar(low[i-1]) {
-				if !domain || low[i-1] != '.' {
-					continue
-				}
-				for i > last && nameChar(low[i-1]) { // the labels before it
-					i--
-				}
-			}
-			b.WriteString(s[last:i])
+			b.WriteString(s[last:start])
 			b.WriteString(logscrub.Host)
 			last, from = j, j
 		}
@@ -187,13 +284,18 @@ func nameChar(c byte) bool {
 
 // asciiLower folds ASCII letters only, so that offsets in the copy are those of the original.
 func asciiLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 'a' - 'A'
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= 'A' && c <= 'Z' {
+			b := []byte(s)
+			for ; i < len(b); i++ {
+				if c := b[i]; c >= 'A' && c <= 'Z' {
+					b[i] = c + 'a' - 'A'
+				}
+			}
+			return string(b)
 		}
 	}
-	return string(b)
+	return s
 }
 
 // HideNode empties the addresses of a node card: its address and its IPv6 addresses (the entry, the source, the list and the one

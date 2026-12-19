@@ -99,7 +99,9 @@ func (a mcpAuth) WithChannel(ctx context.Context) context.Context {
 
 func (a mcpAuth) WithPlanning(ctx context.Context) context.Context { return auth.WithPlanning(ctx) }
 
-func (a mcpAuth) TextCutter(ctx context.Context) func(string) string { return a.s.TextCutter(ctx) }
+func (a mcpAuth) TextCutter(ctx context.Context) (context.Context, func(string) string) {
+	return a.s.TextCutter(ctx)
+}
 
 func (a mcpAuth) WithNodeAddresses(ctx context.Context) context.Context {
 	return auth.WithNodeAddresses(ctx)

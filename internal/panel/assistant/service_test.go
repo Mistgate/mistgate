@@ -288,7 +288,7 @@ func (assistantTestMCPAuth) WithPlanning(ctx context.Context) context.Context {
 	return auth.WithPlanning(ctx)
 }
 
-func (a assistantTestMCPAuth) TextCutter(ctx context.Context) func(string) string {
+func (a assistantTestMCPAuth) TextCutter(ctx context.Context) (context.Context, func(string) string) {
 	return a.auth.TextCutter(ctx)
 }
 

@@ -63,7 +63,7 @@ type Auth interface {
 	WithNodeAddresses(ctx context.Context) context.Context
 	// TextCutter cuts the exact addresses of the nodes from the text of a tool's answer for a token the owner has not allowed to see
 	// them; nil when it may.
-	TextCutter(ctx context.Context) func(string) string
+	TextCutter(ctx context.Context) (context.Context, func(string) string)
 }
 
 // Plan states, the values of mcp_plan.status.

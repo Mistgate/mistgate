@@ -146,16 +146,20 @@ func TestCutMessageCutsNodeNames(t *testing.T) {
 }
 
 func TestCutNamesBoundaries(t *testing.T) {
-	names := []string{"nl1", "example.com", "203.0.113.4"}
+	names := []string{"nl1", "example.com", "203.0.113.4", "2001:db8::1"}
 	for in, want := range map[string]string{
-		"dial nl1:443":                      "dial <host>:443",
-		"NL1 is down":                       "<host> is down",
-		"snl12 and nl1.other.org":           "snl12 and nl1.other.org",
-		"see sub.example.com now":           "see <host> now",
-		"mail admin@example.com.":           "mail admin@<host>.",
-		"example.community my-example.com":  "example.community my-example.com",
-		"to 203.0.113.4, from 1203.0.113.4": "to <host>, from 1203.0.113.4",
-		"203.0.113.45":                      "203.0.113.45",
+		"dial nl1:443":                       "dial <host>:443",
+		"NL1 is down":                        "<host> is down",
+		"snl12 and nl1.other.org":            "snl12 and nl1.other.org",
+		"see sub.example.com now":            "see <host> now",
+		"mail admin@example.com.":            "mail admin@<host>.",
+		"example.community my-example.com":   "example.community my-example.com",
+		"to 203.0.113.4, from 1203.0.113.4":  "to <host>, from 1203.0.113.4",
+		"203.0.113.45":                       "203.0.113.45",
+		"203.0.113.4.sslip.io":               "<host>.sslip.io",
+		"203.0.113.4.5":                      "203.0.113.4.5",
+		"at 2001:DB8:0:0:0:0:0:1 up":         "at <host> up",
+		"[2001:db8::1]:443 and 2001:db8::12": "[<host>]:443 and 2001:db8::12",
 	} {
 		if got := cutNames(in, names); got != want {
 			t.Errorf("cutNames(%q) = %q, want %q", in, got, want)
@@ -186,7 +190,21 @@ func TestFilterCutsAnswersAndErrors(t *testing.T) {
 	}
 	// plain JSON: a key and a nested value
 	out, _ = cleanAnswer(ctx, "/x.Y/Z", 200, "application/json", "", []byte(`{"a":{"de1.example.org":["x de1.example.org y"]},"n":1}`))
-	if strings.Contains(string(out), "example.org") || !strings.Contains(string(out), `"n":1`) {
+	if strings.Contains(string(out), `y"`) && strings.Contains(string(out), "x de1.example.org y") || !strings.Contains(string(out), `"de1.example.org":`) || !strings.Contains(string(out), `"n":1`) {
 		t.Fatalf("json: %s", out)
+	}
+}
+
+// A one-word name that a server gives itself is not an address: the keys and the words of an answer stay whole.
+func TestOneWordNamesAreNotCut(t *testing.T) {
+	n := &nodeNames{load: func() ([]string, error) { return []string{"node", "ubuntu", "vps-12", "203.0.113.9"}, nil }}
+	ctx := context.WithValue(context.Background(), nodeNamesKey{}, n)
+	in := `{"node":{"id":"nod_a","os":"Ubuntu 22.04","addr":"203.0.113.9"}}`
+	out, ok := cleanAnswer(ctx, "/x.Y/Z", 200, "application/json", "", []byte(in))
+	if !ok || string(out) != `{"node":{"addr":"<host>","id":"nod_a","os":"Ubuntu 22.04"}}` {
+		t.Fatalf("%v %s", ok, out)
+	}
+	if got := CutText(ctx, "Ubuntu 22.04 on node vps-12"); got != "Ubuntu 22.04 on node vps-12" {
+		t.Fatalf("text: %s", got)
 	}
 }

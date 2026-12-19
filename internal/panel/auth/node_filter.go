@@ -26,7 +26,11 @@ type filterWriter struct {
 	w    http.ResponseWriter
 	code int
 	buf  bytes.Buffer
+	over bool // the answer is longer than maxFiltered
 }
+
+// maxFiltered is the longest answer held to be cleaned: a token without the permission gets an error for a longer one.
+const maxFiltered = 32 << 20
 
 func (f *filterWriter) Header() http.Header { return f.w.Header() }
 
@@ -39,6 +43,10 @@ func (f *filterWriter) WriteHeader(code int) {
 func (f *filterWriter) Write(b []byte) (int, error) {
 	if f.code == 0 {
 		f.code = http.StatusOK
+	}
+	if f.buf.Len()+len(b) > maxFiltered {
+		f.over = true
+		return len(b), nil
 	}
 	return f.buf.Write(b)
 }
@@ -65,11 +73,20 @@ func (f *filterWriter) finish(ctx context.Context, path string) {
 	if code == 0 {
 		code = http.StatusOK
 	}
+	fail := func(msg string) {
+		for _, k := range []string{"Content-Encoding", "Content-Length", "Content-Type", "Etag", "Last-Modified"} {
+			h.Del(k)
+		}
+		http.Error(f.w, msg, http.StatusInternalServerError)
+	}
+	if f.over {
+		fail("response too large for a filtered token")
+		return
+	}
 	if len(body) > 0 {
 		out, ok := cleanAnswer(ctx, path, code, h.Get("Content-Type"), h.Get("Content-Encoding"), body)
 		if !ok {
-			h.Del("Content-Type")
-			http.Error(f.w, "internal error", http.StatusInternalServerError)
+			fail("internal error")
 			return
 		}
 		body = out
@@ -88,7 +105,7 @@ func cleanAnswer(ctx context.Context, path string, code int, contentType, encodi
 	if !ok {
 		return nil, false
 	}
-	cut := func(s string) string { return cutNames(s, names) }
+	cut := func(s string) string { return cutPrepared(s, names) }
 	mt, _, _ := mime.ParseMediaType(contentType)
 	switch {
 	case mt == "application/json":
@@ -169,7 +186,8 @@ func cutErrorDetails(m map[string]any, cut func(string) string) {
 	}
 }
 
-// cutJSON applies cut to every string and every key under v and reports whether anything changed.
+// cutJSON applies cut to every string value under v (the keys are the schema, not data, and stay) and reports whether anything changed.
+// Maps and lists are changed in place.
 func cutJSON(v any, cut func(string) string) (any, bool) {
 	switch x := v.(type) {
 	case string:
@@ -185,14 +203,14 @@ func cutJSON(v any, cut func(string) string) (any, bool) {
 		return x, changed
 	case map[string]any:
 		changed := false
-		out := make(map[string]any, len(x))
 		for k, e := range x {
 			ne, c := cutJSON(e, cut)
-			nk := cut(k)
-			out[nk] = ne
-			changed = changed || c || nk != k
+			if c {
+				x[k] = ne
+				changed = true
+			}
 		}
-		return out, changed
+		return x, changed
 	}
 	return v, false
 }
