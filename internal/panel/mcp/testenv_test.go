@@ -127,6 +127,7 @@ func (a *fakeAuth) WithPlanning(ctx context.Context) context.Context {
 	return context.WithValue(ctx, keyPlanning, true)
 }
 func (a *fakeAuth) WithNodeAddresses(ctx context.Context) context.Context { return ctx }
+func (a *fakeAuth) TextCutter(context.Context) func(string) string        { return nil }
 func (a *fakeAuth) WithApprovedStepUp(ctx context.Context, planID string) context.Context {
 	return context.WithValue(ctx, keyApproved, planID)
 }

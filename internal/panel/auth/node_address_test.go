@@ -2,6 +2,8 @@ package auth
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -140,5 +142,51 @@ func TestCutMessageCutsNodeNames(t *testing.T) {
 	}
 	if got := CutText(failed, ""); got != "" {
 		t.Errorf("failed read of nothing: %q", got)
+	}
+}
+
+func TestCutNamesBoundaries(t *testing.T) {
+	names := []string{"nl1", "example.com", "203.0.113.4"}
+	for in, want := range map[string]string{
+		"dial nl1:443":                      "dial <host>:443",
+		"NL1 is down":                       "<host> is down",
+		"snl12 and nl1.other.org":           "snl12 and nl1.other.org",
+		"see sub.example.com now":           "see <host> now",
+		"mail admin@example.com.":           "mail admin@<host>.",
+		"example.community my-example.com":  "example.community my-example.com",
+		"to 203.0.113.4, from 1203.0.113.4": "to <host>, from 1203.0.113.4",
+		"203.0.113.45":                      "203.0.113.45",
+	} {
+		if got := cutNames(in, names); got != want {
+			t.Errorf("cutNames(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFilterCutsAnswersAndErrors(t *testing.T) {
+	n := &nodeNames{load: func() ([]string, error) { return []string{"203.0.113.9", "de1.example.org"}, nil }}
+	ctx := context.WithValue(context.Background(), nodeNamesKey{}, n)
+	// a Connect error: the message is cut, a detail that names an address is dropped, another stays
+	detail := func(s string) map[string]any {
+		return map[string]any{"type": "x", "value": base64.RawStdEncoding.EncodeToString([]byte(s))}
+	}
+	e := map[string]any{"code": "invalid_argument", "message": "acme_needs_domain: address=203.0.113.9&node=n", "details": []any{detail("at 203.0.113.9"), detail("fine")}}
+	raw, _ := json.Marshal(e)
+	out, ok := cleanAnswer(ctx, "/x.Y/Z", 400, "application/json", "", raw)
+	if !ok || strings.Contains(string(out), "203.0.113.9") || !strings.Contains(string(out), "address=<host>&node=n") {
+		t.Fatalf("error not cut: %v %s", ok, out)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil || len(got["details"].([]any)) != 1 {
+		t.Fatalf("details: %v %s", err, out)
+	}
+	// an answer of a kind it cannot read is not let through
+	if _, ok := cleanAnswer(ctx, "/x.Y/Z", 200, "application/octet-stream", "", []byte("203.0.113.9")); ok {
+		t.Fatal("an unknown content type went through")
+	}
+	// plain JSON: a key and a nested value
+	out, _ = cleanAnswer(ctx, "/x.Y/Z", 200, "application/json", "", []byte(`{"a":{"de1.example.org":["x de1.example.org y"]},"n":1}`))
+	if strings.Contains(string(out), "example.org") || !strings.Contains(string(out), `"n":1`) {
+		t.Fatalf("json: %s", out)
 	}
 }

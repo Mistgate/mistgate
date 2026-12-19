@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"net/netip"
 	"strings"
 	"sync"
 
@@ -74,21 +75,44 @@ func (s *Service) withNodeNames(ctx context.Context, p Principal) context.Contex
 	if !p.Token || p.AllowNodeAddresses {
 		return ctx
 	}
+	if n, _ := ctx.Value(nodeNamesKey{}).(*nodeNames); n != nil {
+		return ctx // an in-process call of the MCP layer inside one request of the agent: the names are read once for all of them
+	}
 	return context.WithValue(ctx, nodeNamesKey{}, &nodeNames{load: func() ([]string, error) {
-		rows, err := s.st.Nodes(ctx, true)
+		all, err := s.st.NodeAddressStrings(ctx)
 		if err != nil {
 			return nil, err
 		}
 		var out []string
-		for _, n := range rows {
-			for _, a := range []string{n.Address, n.IPv6Entry} {
-				if len(a) >= 3 {
-					out = append(out, a)
-				}
+		for _, a := range all {
+			if len(a) >= 3 {
+				out = append(out, a)
 			}
 		}
 		return out, nil
 	}})
+}
+
+// TextCutter is what the MCP layer cuts the text of a tool's answer with: for a token the owner has not allowed to see node addresses
+// (and for the assistant, whose hidden token never has the permission) a function that cuts the exact addresses of the nodes, else
+// nil. The plans the tool stored for the owner's approval are not cut: only what goes back to the agent is.
+func (s *Service) TextCutter(ctx context.Context) func(string) string {
+	p := PrincipalFrom(ctx)
+	if _, assistant := assistantIdentityFrom(ctx); assistant {
+		p = Principal{Token: true}
+	}
+	hidden := s.withNodeNames(ctx, p)
+	n, _ := hidden.Value(nodeNamesKey{}).(*nodeNames)
+	if n == nil {
+		return nil
+	}
+	return func(t string) string {
+		names, ok := n.get()
+		if !ok {
+			return logscrub.Host
+		}
+		return cutNames(t, names)
+	}
 }
 
 // CutText cuts from a text of the panel's own (an error, a detail, a parameter) the IP addresses in it and the addresses of the
@@ -106,10 +130,70 @@ func CutText(ctx context.Context, s string) string {
 	if !ok {
 		return logscrub.Host
 	}
+	return cutNames(s, names)
+}
+
+// cutNames replaces each name in s, whatever its case, by logscrub.Host where it stands alone: not as a part of a longer host name or
+// number (the characters of a name before and after it are none of letters, digits, hyphens or dots, except a dot that ends a
+// sentence). "nl1" is cut from "dial nl1:443" and stays in "nl1.example.com" and in "snl12". A name that is a domain (it has a
+// dot and a letter) is cut with the subdomains before it too: "sub.example.com" goes whole, "example.community" and
+// "my-example.com" stay.
+func cutNames(s string, names []string) string {
+	low := asciiLower(s)
 	for _, name := range names {
-		s = logscrub.ReplaceFold(s, name, logscrub.Host)
+		n := asciiLower(name)
+		if n == "" || !strings.Contains(low, n) {
+			continue
+		}
+		_, notIP := netip.ParseAddr(n)
+		domain := notIP != nil && strings.Contains(n, ".") && strings.ContainsAny(n, "abcdefghijklmnopqrstuvwxyz")
+		var b strings.Builder
+		last := 0
+		for from := 0; ; {
+			i := strings.Index(low[from:], n)
+			if i < 0 {
+				break
+			}
+			i += from
+			j := i + len(n)
+			from = i + 1
+			if j < len(low) && nameChar(low[j]) && !(low[j] == '.' && (j+1 == len(low) || !nameChar(low[j+1]))) {
+				continue
+			}
+			if i > 0 && nameChar(low[i-1]) {
+				if !domain || low[i-1] != '.' {
+					continue
+				}
+				for i > last && nameChar(low[i-1]) { // the labels before it
+					i--
+				}
+			}
+			b.WriteString(s[last:i])
+			b.WriteString(logscrub.Host)
+			last, from = j, j
+		}
+		if last > 0 {
+			b.WriteString(s[last:])
+			s = b.String()
+			low = asciiLower(s)
+		}
 	}
 	return s
+}
+
+func nameChar(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.'
+}
+
+// asciiLower folds ASCII letters only, so that offsets in the copy are those of the original.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // HideNode empties the addresses of a node card: its address and its IPv6 addresses (the entry, the source, the list and the one
@@ -132,6 +216,9 @@ func HideInbound(ctx context.Context, in *adminv1.Inbound, nodeAddress string) {
 	in.CertPinSha256, in.AddressHidden = "", true
 	if nodeAddress != "" && strings.EqualFold(in.TlsServerName, nodeAddress) {
 		in.TlsServerName = ""
+	}
+	if nodeAddress != "" && strings.EqualFold(in.TlsServerNameOverride, nodeAddress) {
+		in.TlsServerNameOverride = ""
 	}
 	CutMessage(ctx, in)
 }
@@ -159,7 +246,7 @@ func HideDoctorItem(ctx context.Context, it *adminv1.DoctorItem) {
 // cut whatever the field is called.
 func freeText(name string) bool {
 	switch name {
-	case "error", "detail", "details", "message", "reason", "note", "summary", "text", "error_detail", "last_error":
+	case "error", "detail", "details", "message", "reason", "note", "notes", "summary", "text", "error_detail", "last_error", "bind_error":
 		return true
 	}
 	return strings.HasSuffix(name, "_error") || strings.HasPrefix(name, "error_") || strings.HasSuffix(name, "_detail")

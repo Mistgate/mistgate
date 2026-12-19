@@ -175,7 +175,7 @@ func subHostDomain(raw string) (string, error) {
 
 // subHostDNSFact checks under planning grants whether the domain (and the site name) points at the node: the "dns" fact and whether it matched.
 func subHostDNSFact(c *call, nodeID, domain, siteName string) (string, bool, error) {
-	r, err := c.cl.SubHost.CheckSubscriptionHostDomain(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&subhostv1.CheckSubscriptionHostDomainRequest{
+	r, err := c.cl.SubHost.CheckSubscriptionHostDomain(c.e.cfg.Auth.WithPlanning(c.withAddresses()), connect.NewRequest(&subhostv1.CheckSubscriptionHostDomainRequest{
 		NodeId: nodeID, Domain: domain, SiteName: siteName}))
 	if err != nil {
 		return "", false, scrubError(apiError(err))
@@ -183,7 +183,7 @@ func subHostDNSFact(c *call, nodeID, domain, siteName string) (string, bool, err
 	if r.Msg.GetMatches() {
 		return "matches", true, nil
 	}
-	return "mismatch: found " + noAddr(clean(strings.Join(r.Msg.GetFound(), ", "), 300)) + "; expected the node's address (not shown)", false, nil
+	return "mismatch: found " + clean(strings.Join(r.Msg.GetFound(), ", "), 300) + "; expected " + clean(strings.Join(r.Msg.GetExpected(), ", "), 300), false, nil
 }
 
 // subHostPlan stores a plan and answers with it; every subscription host plan needs the owner and moves the fleet's link.
@@ -195,6 +195,11 @@ func subHostPlan(c *call, base string, params any, reason, summary string, facts
 	out, err := c.e.createPlan(c, base, encoded, reason, &planned{Summary: summary, Facts: facts, Danger: []string{dangerStepUp, dangerFleet}, Params: params})
 	if err != nil {
 		return nil, nil, scrubError(err)
+	}
+	for i := range out.Facts { // the owner's card (stored) names the addresses the DNS should hold; the agent's answer does not
+		if out.Facts[i].Key == "dns" {
+			out.Facts[i].Value = noAddr(out.Facts[i].Value)
+		}
 	}
 	return planResult(out)
 }
@@ -282,8 +287,7 @@ func subHostSetPlanTool() toolDef {
 			if err != nil {
 				return nil, nil, err
 			}
-			derived := site == ""
-			if derived {
+			if site == "" {
 				site = c.nodeSiteName(id, domain) // the node's own name, not asked for again
 			}
 			dns, ok, err := subHostDNSFact(c, id, domain, site)
@@ -298,10 +302,7 @@ func subHostSetPlanTool() toolDef {
 			}
 			p := subHostSetParams{NodeID: id, Name: name, Domain: domain, SiteName: site, SkipDNSCheck: in.SkipDNSCheck}
 			facts := []Fact{{Key: "node", Value: nm(name), Untrusted: true}, {Key: "domain", Value: domain, Untrusted: true}, {Key: "dns", Value: dns}}
-			switch {
-			case derived && site != "":
-				facts = append(facts, Fact{Key: "site_name", Value: "the node's own host name (not shown)"})
-			case site != "":
+			if site != "" { // the owner's card shows it; the answer to the agent has the node's names cut (cutAddresses)
 				facts = append(facts, Fact{Key: "site_name", Value: site, Untrusted: true})
 			}
 			return subHostPlan(c, base, p, reason, "Make the subdomain on this node the panel's public address once the node is ready: subscriptions and the agents' link move to it.", facts)

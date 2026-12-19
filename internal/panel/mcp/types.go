@@ -61,6 +61,9 @@ type Auth interface {
 	// WithNodeAddresses lets one in-process read return the node addresses that a token the owner has not allowed to see them
 	// does not get from the API: for a plan that needs an address to work, which never shows it.
 	WithNodeAddresses(ctx context.Context) context.Context
+	// TextCutter cuts the exact addresses of the nodes from the text of a tool's answer for a token the owner has not allowed to see
+	// them; nil when it may.
+	TextCutter(ctx context.Context) func(string) string
 }
 
 // Plan states, the values of mcp_plan.status.

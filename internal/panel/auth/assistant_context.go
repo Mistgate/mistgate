@@ -163,7 +163,7 @@ func (s *Service) serveAssistant(w http.ResponseWriter, r *http.Request, next ht
 		}
 		s.auditCall(ctx, p, r.URL.Path, status, ClientIPFrom(ctx), gateKey)
 	}()
-	next.ServeHTTP(sw, r)
+	serveFiltered(ctx, sw, r, next, r.URL.Path)
 }
 
 // AssistantProfile is the token profile the assistant of an admin of the role acts with; "" for a role the assistant is not for.

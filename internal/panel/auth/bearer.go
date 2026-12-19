@@ -380,7 +380,7 @@ func (s *Service) serveToken(w http.ResponseWriter, r *http.Request, next http.H
 		}
 		s.auditCall(r.Context(), p, path, status, ip, gateKey)
 	}()
-	next.ServeHTTP(sw, r.WithContext(ctx))
+	serveFiltered(ctx, sw, r.WithContext(ctx), next, path)
 }
 
 // RequireBearer wraps an endpoint that is not an admin procedure (the MCP endpoint) with token authentication:

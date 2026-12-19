@@ -661,6 +661,7 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	for _, t := range top {
 		resp.TopToday = append(resp.TopToday, &adminv1.TopUser{UserId: t.UserID, UserName: t.UserName, Bytes: t.Bytes})
 	}
+	auth.CutMessage(ctx, resp) // the checks' texts, the bind error of a shared port
 	return connect.NewResponse(resp), nil
 }
 

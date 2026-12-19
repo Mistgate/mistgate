@@ -14,7 +14,9 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"google.golang.org/protobuf/encoding/protojson"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -127,11 +129,28 @@ func TestTokenNodeAddresses(t *testing.T) {
 		factsHost = "vps-4711.provider.example" // what the server calls itself
 		sshHost   = "198.51.100.55"
 		v6c       = "2001:db8:5::5" // the uplink of node c, which the IPv6 plan needs
+		v4d       = "203.0.113.50"  // node d: a bare IPv4 address, no name
 	)
-	for _, n := range [][]any{{"nod_a", "de1", host, v6}, {"nod_b", "nl1", v4b, ""}, {"nod_c", "fi1", "203.0.113.41", ""}} {
+	for _, n := range [][]any{{"nod_a", "de1", host, v6}, {"nod_b", "nl1", v4b, ""}, {"nod_c", "fi1", "203.0.113.41", ""}, {"nod_d", "zur1", v4d, ""}} {
 		if _, err := st.W.ExecContext(ctx, `INSERT INTO node (id, name, address, state, created_at, ipv6_entry) VALUES (?, ?, ?, 'active', 1, ?)`, n...); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// free text a person or a node wrote: the node's note, a journal line, the shared ports with a name a stranger sent
+	if _, err := st.W.ExecContext(ctx, `UPDATE node SET notes = ? WHERE id = 'nod_a'`, "moved from "+host+", old ip "+v4b); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.W.ExecContext(ctx, `INSERT INTO node_journal (node_id, hour_start, key, level, source, message, inbound_id, attrs_json, count, first_at, last_at)
+		VALUES ('nod_a', ?, 'k1', 3, 'engine', ?, '', '{}', 1, ?, ?)`, now.Unix()/3600*3600, "dial "+host+":443: connection refused, then "+v4b+" too", now.Unix(), now.Unix()); err != nil {
+		t.Fatal(err)
+	}
+	ports, err := protojson.Marshal(&adminv1.GetNodeResponse{SharedPorts: []*adminv1.SharedPort{{Port: 443, BindError: "listen " + inner + ":443 failed",
+		UnknownNames: []*adminv1.SharedUnknownName{{Name: host, Count: 3}}}}, SharedPortsUnix: now.Unix()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSharedPorts(ctx, "nod_a", string(ports), now); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := st.W.ExecContext(ctx, `INSERT INTO node_facts (node_id, hostname, os, kernel, arch, cpu_count, ram_total_bytes, disk_total_bytes, virt, has_ipv6, engines_json, updated_at)
 		VALUES ('nod_a', ?, 'debian', '6.1', 'amd64', 2, 1, 1, 'kvm', 1, '[]', 1)`, factsHost); err != nil {
@@ -204,7 +223,7 @@ func TestTokenNodeAddresses(t *testing.T) {
 		{"ProfileService", "GetDnsTunnelRecords", `{"inboundId":"` + dnsIn.Inbound.ID + `"}`},
 		{"ProvisioningService", "ListNodeServerAccess", `{}`},
 	}
-	secrets := []string{host, v6, v6b, v4b, pin, inner, factsHost, sshHost}
+	secrets := []string{host, v6, v6b, v4b, v4d, pin, inner, factsHost, sshHost}
 	leaks := func(body string) []string {
 		var got []string
 		for _, s := range secrets {
@@ -263,7 +282,7 @@ func TestTokenNodeAddresses(t *testing.T) {
 			AddressHidden bool
 		}
 	}
-	if err := json.Unmarshal([]byte(call("", roSecret, "NodeService", "ListNodes", `{}`)), &nodes); err != nil || len(nodes.Nodes) != 3 || nodes.Nodes[0].Address != "" || !nodes.Nodes[0].AddressHidden {
+	if err := json.Unmarshal([]byte(call("", roSecret, "NodeService", "ListNodes", `{}`)), &nodes); err != nil || len(nodes.Nodes) != 4 || nodes.Nodes[0].Address != "" || !nodes.Nodes[0].AddressHidden {
 		t.Errorf("ListNodes for a token without the permission: %+v %v", nodes, err)
 	}
 	nodes.Nodes = nil
@@ -273,6 +292,83 @@ func TestTokenNodeAddresses(t *testing.T) {
 	// what the owner's other work reads is untouched: the audit row is whole
 	if st2, err := st.ListAuditQuery(ctx, store.AuditQuery{Contains: "node.ipv6_entry", Limit: 5}); err != nil || len(st2) != 1 || !strings.Contains(st2[0].Params, v6) {
 		t.Errorf("the stored audit row: %+v %v", st2, err)
+	}
+
+	// MCP: every tool that reads, through the external /mcp endpoint, with a token without the permission, shows none of it
+	conn := func(secret string) *sdk.ClientSession {
+		t.Helper()
+		c := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "1"}, nil)
+		s, err := c.Connect(ctx, &sdk.StreamableClientTransport{
+			Endpoint: admin.URL + "/mcp", HTTPClient: &http.Client{Transport: bearerClient{secret}}, DisableStandaloneSSE: true, MaxRetries: -1,
+		}, nil)
+		if err != nil {
+			t.Fatalf("connect: %v", err)
+		}
+		t.Cleanup(func() { s.Close() })
+		return s
+	}
+	text := func(r *sdk.CallToolResult) string {
+		var sb strings.Builder
+		for _, c := range r.Content {
+			if tc, ok := c.(*sdk.TextContent); ok {
+				sb.WriteString(tc.Text)
+			}
+		}
+		return sb.String()
+	}
+	// the plans that need an address read it themselves and show the agent none: the IPv6 entry of node c, the subscription host on node
+	// a (its site name is its address), the password rotation of node a (its SSH host). The owner's card, which is what the plan
+	// stored, has the real thing in it.
+	_, planSecret := mkToken("planner", store.ProfileAdmin, false)
+	ps := conn(planSecret)
+	plans := []struct {
+		tool string
+		args map[string]any
+		want string // what the stored plan holds that the answer does not
+		card bool   // it is in the facts only: the plan's parameters do not hold it
+	}{
+		{"node_ipv6_plan", map[string]any{"node": "fi1", "action": "enable", "reason": "test"}, v6c, false},
+		{"subscription_host_set_plan", map[string]any{"node_id": "nod_a", "domain": "sub.node.invalid", "skip_dns_check": true, "reason": "test"}, host, false},
+		{"node_server_password_rotate_plan", map[string]any{"node": "nod_a", "reason": "test"}, sshHost, false},
+		// the DNS of the domain does not point at node b: the card of the owner names the address it should
+		{"subscription_host_set_plan", map[string]any{"node_id": "nod_b", "domain": "sub2.node.invalid", "skip_dns_check": true, "reason": "test"}, v4b, true},
+	}
+	for _, pl := range plans {
+		time.Sleep(200 * time.Millisecond)
+		r, err := ps.CallTool(ctx, &sdk.CallToolParams{Name: pl.tool, Arguments: pl.args})
+		if err != nil || r.IsError {
+			t.Errorf("%s: %v %+v", pl.tool, err, text(r))
+			continue
+		}
+		if out := text(r); len(leaks(out)) > 0 || strings.Contains(out, v6c) {
+			t.Errorf("%s shows %v %s: %s", pl.tool, leaks(out), v6c, out)
+		}
+		var params, facts string
+		if err := st.R.QueryRowContext(ctx, `SELECT group_concat(params_json), group_concat(facts_json) FROM mcp_plan WHERE tool = ?`, strings.TrimSuffix(pl.tool, "_plan")).Scan(&params, &facts); err != nil || (!pl.card && !strings.Contains(params, pl.want)) {
+			t.Errorf("%s did not read the address it needs: stored %q %v", pl.tool, params, err)
+		}
+		if pl.tool != "node_ipv6_plan" && !strings.Contains(strings.ToLower(facts), pl.want) { // what the owner approves names the server
+			t.Errorf("%s: the owner's card does not name %q: %s", pl.tool, pl.want, facts)
+		}
+	}
+	// the same without skipping the check: the panel refuses, and what it says of the DNS names no address
+	if r, err := ps.CallTool(ctx, &sdk.CallToolParams{Name: "subscription_host_set_plan", Arguments: map[string]any{"node_id": "nod_b", "domain": "sub3.node.invalid", "reason": "test"}}); err != nil || !r.IsError ||
+		!strings.Contains(text(r), "mismatch") || len(leaks(text(r))) > 0 {
+		t.Errorf("subscription_host_set_plan with a DNS mismatch: %v %s", err, text(r))
+	}
+	// a profile that needs a domain on a node with a bare IPv4 address: the panel's refusal names the address; the agent is told none
+	r, err := ps.CallTool(ctx, &sdk.CallToolParams{Name: "profile_create_plan", Arguments: map[string]any{"protocol": "hysteria2", "name": "Bare", "node_ids": []string{"nod_d"}, "reason": "test"}})
+	if err != nil {
+		t.Errorf("profile_create_plan on a bare IP: %v", err)
+	} else if out := text(r); len(leaks(out)) > 0 || strings.Contains(out, v4d) {
+		t.Errorf("profile_create_plan shows %v: %s", leaks(out), out)
+	} else if !strings.Contains(out, "needs_domain") {
+		t.Logf("profile_create_plan on a bare IP answered without needs_domain: %s", out)
+	}
+	// the subscription host is on, and its site name is the node's address
+	if err := st.SetSubscriptionHostSettings(ctx, map[string]string{"sub_host_state": "on", "sub_host_domain": "sub.node.invalid", store.SubHostNodeSetting: "nod_a",
+		"sub_host_site_name": host, "sub_host_next_site_name": host}); err != nil {
+		t.Fatal(err)
 	}
 
 	// every procedure a token reaches over the API, called as the owner and as a token without the permission: what the owner's answer
@@ -364,28 +460,6 @@ func TestTokenNodeAddresses(t *testing.T) {
 		t.Errorf("a token with the permission does not read the A record: %s", out)
 	}
 
-	// MCP: every tool that reads, through the external /mcp endpoint, with a token without the permission, shows none of it
-	conn := func(secret string) *sdk.ClientSession {
-		t.Helper()
-		c := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "1"}, nil)
-		s, err := c.Connect(ctx, &sdk.StreamableClientTransport{
-			Endpoint: admin.URL + "/mcp", HTTPClient: &http.Client{Transport: bearerClient{secret}}, DisableStandaloneSSE: true, MaxRetries: -1,
-		}, nil)
-		if err != nil {
-			t.Fatalf("connect: %v", err)
-		}
-		t.Cleanup(func() { s.Close() })
-		return s
-	}
-	text := func(r *sdk.CallToolResult) string {
-		var sb strings.Builder
-		for _, c := range r.Content {
-			if tc, ok := c.(*sdk.TextContent); ok {
-				sb.WriteString(tc.Text)
-			}
-		}
-		return sb.String()
-	}
 	refs := map[string]any{"node": "nod_a", "node_id": "nod_a", "inbound": inb.Inbound.ID, "inbound_id": inb.Inbound.ID, "profile": prf.Profile.ID, "profile_id": prf.Profile.ID,
 		"alert": alerts[0].ID, "alert_id": alerts[0].ID, "id": alerts[0].ID}
 	var sessions []*sdk.ClientSession
@@ -450,9 +524,6 @@ func TestTokenNodeAddresses(t *testing.T) {
 			}
 		}
 		for _, l := range leaks(out) {
-			if l == sshHost && (tool.Name == "node_server_password_rotate_plan" || tool.Name == "node_install_plan") {
-				continue // what the owner is asked to approve names the server: those two plans stay as they were
-			}
 			t.Errorf("MCP %s for a token without the permission returned %v: %s", tool.Name, l, out)
 		}
 	}
@@ -474,35 +545,6 @@ func TestTokenNodeAddresses(t *testing.T) {
 			t.Errorf("node_server_access_list does not say it left the host out: %s", out)
 		}
 	}
-	// the plans that need an address read it themselves and show none: the IPv6 entry of node c, the subscription host on node a (its
-	// site name is its address), the password rotation of node a (its SSH host is for the owner to approve)
-	plans := []struct {
-		tool string
-		args map[string]any
-		want string // what the stored plan holds that the answer does not
-	}{
-		{"node_ipv6_plan", map[string]any{"node": "fi1", "action": "enable", "reason": "test"}, v6c},
-		{"subscription_host_set_plan", map[string]any{"node_id": "nod_a", "domain": "sub.node.invalid", "skip_dns_check": true, "reason": "test"}, host},
-		{"node_server_password_rotate_plan", map[string]any{"node": "nod_a", "reason": "test"}, sshHost},
-	}
-	for _, pl := range plans {
-		r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: pl.tool, Arguments: pl.args})
-		if err != nil || r.IsError {
-			t.Errorf("%s: %v %+v", pl.tool, err, r)
-			continue
-		}
-		out := text(r)
-		if pl.tool != "node_server_password_rotate_plan" { // the rotation shows the host to the owner's approval, as before
-			if l := leaks(out); len(l) > 0 || strings.Contains(out, v6c) {
-				t.Errorf("%s shows %v %s: %s", pl.tool, l, v6c, out)
-			}
-		}
-		var stored string
-		if err := st.R.QueryRowContext(ctx, `SELECT group_concat(params_json) FROM mcp_plan WHERE tool = ?`, strings.TrimSuffix(pl.tool, "_plan")).Scan(&stored); err != nil || !strings.Contains(stored, pl.want) {
-			t.Errorf("%s did not read the address it needs: stored %q %v", pl.tool, stored, err)
-		}
-	}
-
 	// the permission changes only from the owner's session, with a step-up
 	body := `{"id":"` + adID + `","allow":true}`
 	if code, out := rpc("", adSecret, "ApiTokenService", "SetApiTokenNodeAddresses", body); code != 403 {

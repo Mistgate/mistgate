@@ -193,7 +193,34 @@ func (e *env) newServer(p Profile) *mcp.Server {
 	for _, t := range toolsFor(p) {
 		t.add(s, e, t.description())
 	}
+	s.AddReceivingMiddleware(e.cutAddresses)
 	return s
+}
+
+// cutAddresses is the last step of every tool call: what goes back to a token the owner has not allowed to see node addresses has the
+// exact addresses of the nodes cut from it, whatever a view or a plan fact held. What a plan stored for the owner is not touched.
+func (e *env) cutAddresses(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if method != "tools/call" {
+			return res, err
+		}
+		cut := e.cfg.Auth.TextCutter(ctx)
+		if cut == nil {
+			return res, err
+		}
+		if r, ok := res.(*mcp.CallToolResult); ok && r != nil {
+			for _, c := range r.Content {
+				if tc, ok := c.(*mcp.TextContent); ok {
+					tc.Text = cut(tc.Text)
+				}
+			}
+		}
+		if err != nil {
+			err = errors.New(cut(err.Error()))
+		}
+		return res, err
+	}
 }
 
 // call is one tool call: who is calling, a context carrying the MCP channel and a deadline, and the in-process clients.
