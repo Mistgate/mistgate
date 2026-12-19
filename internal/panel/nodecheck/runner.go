@@ -76,11 +76,23 @@ type activeRun struct {
 }
 
 const (
-	noAnswerRetry = time.Hour        // a run that got no answer is tried again after this
+	noAnswerRetry = time.Hour        // a run that got no answer is tried again after this, and after twice that, ... (backoff)
+	noAnswerMax   = 24 * time.Hour   // the longest wait after no answer: a node that is gone is asked once a day
 	busyRetry     = 10 * time.Minute // the agent was busy
+	busyMax       = 6 * time.Hour    // the longest wait after busy: the agent is there, so it is asked a few times a day
 	tickEvery     = time.Minute
 	dayInSeconds  = 24 * 60 * 60
 )
+
+// backoff is the wait over the runs of a node's check that got no answer or found the agent busy, in a row (any stored answer, or the
+// button, ends the row): fails of them so far, the end of the wait the last one made, and the tag of the address and the family it
+// was made at. Only an answer of that family (or the button) ends the row: an IPv4 answer says nothing of an IPv6 that is not there.
+type backoff struct {
+	fails  int
+	until  time.Time
+	tag    string
+	family int
+}
 
 // Run is the scheduler: every minute it looks at the nodes and starts the checks that are due. It returns when ctx ends, after the
 // runs it started have ended (they live in ctx).
@@ -216,17 +228,24 @@ func (s *Service) heldOrWaiting(nodeID, kind string, now time.Time) bool {
 // blocked is heldOrWaiting for a node whose check is due. A new address ends the wait of a family that had nothing to ask (what it
 // waited for was counted for the old address, and a change of address is checked at once): the wait was made at another address than
 // tag. A run for the new address that leaves the family alone again waits at that address, and does not open it a second time; the
-// wait of a run that got no answer stays: that node is not there to ask.
+// wait of a run that got no answer stays: that node is not there to ask. The longer wait of a node that has not answered for a while
+// (backoff) is the schedule's only: a new address is asked once its first plain wait is over, and the next run that gets no answer
+// at that address waits the long one again.
 func (s *Service) blocked(nodeID, kind string, now time.Time, ipChanged bool, tag string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, held := s.active[nodeID]; held {
 		return true
 	}
-	if at, idle := s.idling[key(nodeID, kind)]; ipChanged && idle && at != tag {
+	k := key(nodeID, kind)
+	if at, idle := s.idling[k]; ipChanged && idle && at != tag {
 		return false
 	}
-	return now.Before(s.retryAt[key(nodeID, kind)])
+	if now.Before(s.retryAt[k]) {
+		return true
+	}
+	b := s.backoffs[k]
+	return now.Before(b.until) && !(ipChanged && b.tag != tag)
 }
 
 // claim holds the node for a run; false when it is held already.
@@ -268,6 +287,9 @@ func (s *Service) release(nodeID string) {
 func (s *Service) start(n store.NodeRow, kind, trigger string, now time.Time) bool {
 	if !s.claim(n.ID, kind, now) {
 		return false
+	}
+	if trigger == "button" { // the owner asks for it: what the node did not answer before is not held against this run
+		s.answered(n.ID, kind, 0)
 	}
 	s.launch(n, kind, trigger)
 	return true
@@ -378,7 +400,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 	if err != nil || res == nil {
 		if ctx.Err() == nil {
 			s.log.Info("node check got no answer", "check", kind, "node", n.ID, "family", family)
-			s.later(n.ID, kind, noAnswerRetry)
+			s.backOff(n.ID, kind, addrTag(n.Address), family, noAnswerRetry, noAnswerMax)
 		}
 		return false, 0
 	}
@@ -399,7 +421,7 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 	case code == "no_network" || code == "control_failed":
 		row, err = spec.failed(s, j, code)
 	case code == "busy":
-		s.later(n.ID, kind, busyRetry)
+		s.backOff(n.ID, kind, addrTag(n.Address), family, busyRetry, busyMax)
 		return false, 0
 	default: // bad_params, failed, a word this panel does not know
 		row, err = spec.failed(s, j, "failed")
@@ -412,12 +434,44 @@ func (s *Service) runFamily(ctx context.Context, spec *kindSpec, kind string, n 
 		s.warn(ctx, "store node check", "node_check_store_failed", err)
 		return false, 0
 	}
+	s.answered(n.ID, kind, family) // the node answered: the next run that gets none starts the waits over
 	for _, c := range changes {
 		if err := s.st.AddNodeCheckChange(ctx, c); err != nil {
 			s.warn(ctx, "store node check change", "node_check_store_failed", err)
 		}
 	}
 	return true, 0
+}
+
+// backOff puts the node's next run of a check off like later does (d, the wait a change of address is held for), and the schedule's
+// for twice as long for every run in a row that got no answer or found the agent busy before this one, and no longer than ceil. The
+// row is of one address: a run at another one starts it over.
+func (s *Service) backOff(nodeID, kind, tag string, family int, d, ceil time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := key(nodeID, kind)
+	b := s.backoffs[k]
+	if b.tag != tag {
+		b = backoff{}
+	}
+	wait := d
+	for i := 0; i < b.fails && wait < ceil; i++ {
+		wait *= 2
+	}
+	now := s.now()
+	s.backoffs[k] = backoff{fails: b.fails + 1, until: now.Add(min(wait, ceil)), tag: tag, family: family}
+	s.retryAt[k] = now.Add(d)
+	delete(s.idling, k)
+}
+
+// answered ends the row of runs that got no answer when the answer is of the family that did not give one (0: any, the button's).
+func (s *Service) answered(nodeID, kind string, family int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := key(nodeID, kind)
+	if b, ok := s.backoffs[k]; ok && (family == 0 || b.family == family) {
+		delete(s.backoffs, k)
+	}
 }
 
 // later puts the node's next run of a check off.
