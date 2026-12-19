@@ -67,7 +67,7 @@ func (n *nodeNames) get() ([]cutName, bool) {
 		list, err := n.load()
 		keep := list[:0:0]
 		for _, a := range list {
-			if addressLike(a) {
+			if len(a) >= 3 {
 				keep = append(keep, a)
 			}
 		}
@@ -143,18 +143,6 @@ func CutText(ctx context.Context, s string) string {
 type cutName struct {
 	low  string
 	kind byte // '4' an IPv4 address, '6' an IPv6 one, 'd' a domain, 'o' any other string (a pin)
-}
-
-// addressLike reports whether a string of the node list is worth cutting from a text: an IP, a name with a dot (a FQDN) or a long
-// token such as a pin. A one-word name a server calls itself ("ubuntu", "node", "vps-12") is also an ordinary word of the answers.
-func addressLike(a string) bool {
-	if len(a) < 3 {
-		return false
-	}
-	if _, err := netip.ParseAddr(strings.Trim(a, "[]")); err == nil {
-		return true
-	}
-	return strings.Contains(a, ".") || len(a) >= 20
 }
 
 // prepareNames makes the names ready: each IP in the forms it can be written (as stored, canonical, and for IPv6 expanded).

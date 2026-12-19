@@ -196,15 +196,16 @@ func TestFilterCutsAnswersAndErrors(t *testing.T) {
 }
 
 // A one-word name that a server gives itself is not an address: the keys and the words of an answer stay whole.
-func TestOneWordNamesAreNotCut(t *testing.T) {
-	n := &nodeNames{load: func() ([]string, error) { return []string{"node", "ubuntu", "vps-12", "203.0.113.9"}, nil }}
+func TestOneWordAddressIsCutButKeysStay(t *testing.T) {
+	// The list holds what the store gives: the owner's addresses as they are (one word too) and only dotted names a server calls itself.
+	n := &nodeNames{load: func() ([]string, error) { return []string{"vpn1", "203.0.113.9"}, nil }}
 	ctx := context.WithValue(context.Background(), nodeNamesKey{}, n)
 	in := `{"node":{"id":"nod_a","os":"Ubuntu 22.04","addr":"203.0.113.9"}}`
 	out, ok := cleanAnswer(ctx, "/x.Y/Z", 200, "application/json", "", []byte(in))
 	if !ok || string(out) != `{"node":{"addr":"<host>","id":"nod_a","os":"Ubuntu 22.04"}}` {
 		t.Fatalf("%v %s", ok, out)
 	}
-	if got := CutText(ctx, "Ubuntu 22.04 on node vps-12"); got != "Ubuntu 22.04 on node vps-12" {
+	if got := CutText(ctx, "dial vpn1:443 on node vpn12"); got != "dial <host>:443 on node vpn12" {
 		t.Fatalf("text: %s", got)
 	}
 }

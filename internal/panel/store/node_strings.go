@@ -12,7 +12,7 @@ func (s *Store) NodeAddressStrings(ctx context.Context) ([]string, error) {
 		`SELECT address FROM node`,
 		`SELECT ipv6_entry FROM node WHERE ipv6_entry <> ''`,
 		`SELECT ssh_host FROM node_server_access`,
-		`SELECT hostname FROM node_facts WHERE hostname <> ''`,
+		`SELECT hostname FROM node_facts WHERE hostname LIKE '%.%'`, // a one-word name a server calls itself ("ubuntu", "node") is an ordinary word of the answers
 		`SELECT cert_pin_sha256 FROM inbound WHERE cert_pin_sha256 <> ''`,
 	} {
 		rows, err := s.R.QueryContext(ctx, q)
