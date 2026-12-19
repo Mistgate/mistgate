@@ -103,11 +103,12 @@ const item = (over: Partial<DoctorItem> = {}): DoctorItem => ({
   acceptedUnix: 0,
   acceptedBy: "",
   acceptedByName: "",
+  addressHidden: false,
   ...over,
 });
 
 const cell =(over: Partial<CheckCell> = {}): CheckCell => ({ deployed: true, inboundId: "inb_1", failStreak: 0, history: [], latencyHourMs: 0, responseHourMs: 0, connectHourMs: 0, udpSentHour: 0, udpLostHour: 0, nodeSentHour: 0, nodeLostHour: 0, daily: [], ...over });
-const at = (status: CheckStatus, latencyMs = 0, errorCode = "") => ({ status, atUnix: 1, latencyMs, exitIp: "", exitCountry: "", errorCode, errorDetail: "", connectMs: 0, responseMs: 0, udpSent: 0, udpLost: 0 });
+const at = (status: CheckStatus, latencyMs = 0, errorCode = "") => ({ status, atUnix: 1, latencyMs, exitIp: "", exitCountry: "", errorCode, errorDetail: "", connectMs: 0, responseMs: 0, udpSent: 0, udpLost: 0, addressHidden: false });
 
 describe("lookup", () => {
   it("fills the placeholders of a known key", () => {

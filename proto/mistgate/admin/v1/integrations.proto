@@ -35,6 +35,9 @@ service ApiTokenService {
   rpc CreateApiToken(CreateApiTokenRequest) returns (CreateApiTokenResponse);
   // Lets this token change more than ten users in an hour without an MCP approval. Needs a step-up.
   rpc SetApiTokenBulk(SetApiTokenBulkRequest) returns (SetApiTokenBulkResponse);
+  // Lets this token see the addresses and certificate pins of the nodes. Without it they come back empty (address_hidden).
+  // Only from the owner's signed-in session; needs a step-up.
+  rpc SetApiTokenNodeAddresses(SetApiTokenNodeAddressesRequest) returns (SetApiTokenNodeAddressesResponse);
   // Every token, newest first, revoked and expired ones included (they stay for the audit trail). No secrets.
   rpc ListApiTokens(ListApiTokensRequest) returns (ListApiTokensResponse);
   // Revokes a token at once: its next request is refused and its pending changes are cancelled. Idempotent.
@@ -151,6 +154,8 @@ message ApiToken {
   string hint = 12;
   // May exceed the ordinary ten-user hourly change budget without an MCP owner approval.
   bool allow_bulk_user_changes = 13;
+  // Sees node addresses and certificate pins in the answers of the admin API. False (the default): they come back empty.
+  bool allow_node_addresses = 14;
 }
 
 message CreateApiTokenRequest {
@@ -164,6 +169,8 @@ message CreateApiTokenRequest {
   uint32 rate_limit_per_min = 4;
   // May exceed the ordinary ten-user hourly change budget without an MCP owner approval.
   bool allow_bulk_user_changes = 5;
+  // Sees node addresses and certificate pins in the answers of the admin API. Default false.
+  bool allow_node_addresses = 6;
 }
 
 message CreateApiTokenResponse {
@@ -178,6 +185,15 @@ message SetApiTokenBulkRequest {
 }
 
 message SetApiTokenBulkResponse {
+  ApiToken token = 1;
+}
+
+message SetApiTokenNodeAddressesRequest {
+  string id = 1;
+  bool allow = 2;
+}
+
+message SetApiTokenNodeAddressesResponse {
   ApiToken token = 1;
 }
 

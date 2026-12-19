@@ -126,6 +126,9 @@ func (s *Service) summaryOf(ctx context.Context, p store.AccessProfile, proto pr
 			out.Warnings = append(out.Warnings, &adminv1.StatusReason{Code: "inbound_failed", Params: params})
 		}
 	}
+	if auth.HidesNodeAddresses(ctx) {
+		auth.CutMessage(ctx, out) // the failed inbound's error text can quote the node's address
+	}
 	return out, nil
 }
 
@@ -201,7 +204,7 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	for _, f := range full {
 		if f.Profile.ID == p.ID {
-			resp.Inbounds = append(resp.Inbounds, s.inboundProto(f, merged))
+			resp.Inbounds = append(resp.Inbounds, s.inboundProto(ctx, f, merged))
 		}
 	}
 	return connect.NewResponse(resp), nil
@@ -552,6 +555,9 @@ func (s *Service) PreviewProfile(ctx context.Context, req *connect.Request[admin
 		} else if err != nil {
 			return nil, s.internal("get node", err)
 		}
+		if auth.HidesNodeAddresses(ctx) { // the fragment names the node's address (and a host name stands in for the server name)
+			node.Address, resp.AddressHidden = "example.com", true
+		}
 	}
 	in, err := s.trialInbound(proto, merged, node)
 	if err != nil {
@@ -719,7 +725,7 @@ var inboundStates = map[string]adminv1.InboundState{
 
 // inboundProto describes an inbound with its effective port and server name (from the same BuildInbound
 // that feeds the nodes).
-func (s *Service) inboundProto(f store.AccessInboundFull, settings json.RawMessage) *adminv1.Inbound {
+func (s *Service) inboundProto(ctx context.Context, f store.AccessInboundFull, settings json.RawMessage) *adminv1.Inbound {
 	out := &adminv1.Inbound{
 		Id: f.Inbound.ID, ProfileId: f.Profile.ID, ProfileName: f.Profile.Name, Protocol: f.Profile.Protocol,
 		NodeId: f.Node.ID, NodeName: f.Node.Name, State: inboundStates[f.Inbound.State], LastError: f.Inbound.LastError,
@@ -745,6 +751,9 @@ func (s *Service) inboundProto(f store.AccessInboundFull, settings json.RawMessa
 		out.RealityTarget = plugin.RealityTargetShown(spec)
 	}
 	out.Awg = awgStatus(f.Inbound)
+	if auth.HidesInboundAddresses(ctx) {
+		auth.HideInbound(ctx, out, f.Node.Address)
+	}
 	return out
 }
 
@@ -1379,7 +1388,7 @@ func (s *Service) CreateInbound(ctx context.Context, req *connect.Request[adminv
 		return nil, err
 	}
 	if m.ValidateOnly {
-		return connect.NewResponse(&adminv1.CreateInboundResponse{Inbound: s.inboundProto(f, merged), Warnings: warnings,
+		return connect.NewResponse(&adminv1.CreateInboundResponse{Inbound: s.inboundProto(ctx, f, merged), Warnings: warnings,
 			FreePort: uint32(freePortFor(spec, others, portChecks[f.Node.ID], s.now()))}), nil
 	}
 	switch err := a.CreateInbound(ctx, f.Inbound); {
@@ -1398,7 +1407,7 @@ func (s *Service) CreateInbound(ctx context.Context, req *connect.Request[adminv
 		s.auditLossyPort(ctx, f.Node.Name, spec.Listen.Port)
 	}
 	s.notify.StateChanged()
-	return connect.NewResponse(&adminv1.CreateInboundResponse{Inbound: s.inboundProto(f, merged), Warnings: warnings}), nil
+	return connect.NewResponse(&adminv1.CreateInboundResponse{Inbound: s.inboundProto(ctx, f, merged), Warnings: warnings}), nil
 }
 
 func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv1.UpdateInboundRequest]) (*connect.Response[adminv1.UpdateInboundResponse], error) {
@@ -1519,7 +1528,7 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 		}
 	}
 	if m.ValidateOnly {
-		return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: s.inboundProto(f, merged), Warnings: warnings,
+		return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: s.inboundProto(ctx, f, merged), Warnings: warnings,
 			FreePort: uint32(freePortFor(spec, others, portChecks[f.Node.ID], s.now()))}), nil
 	}
 	if specChangedByAdmin {
@@ -1557,7 +1566,7 @@ func (s *Service) UpdateInbound(ctx context.Context, req *connect.Request[adminv
 			s.notify.StateChanged()
 		}
 	}
-	return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: s.inboundProto(f, merged), Warnings: warnings}), nil
+	return connect.NewResponse(&adminv1.UpdateInboundResponse{Inbound: s.inboundProto(ctx, f, merged), Warnings: warnings}), nil
 }
 
 // inboundNoWayInWarning warns when hiding the node's address would leave no address, CDN, or operational relay through which a

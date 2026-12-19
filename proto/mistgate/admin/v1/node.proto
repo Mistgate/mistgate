@@ -186,6 +186,8 @@ message Node {
   string decoy_site_id = 44;
   // Who the node is handed out to; the groups that receive it are those whose Group.disabled_node_ids lacks this node. Always set.
   NodeShareSummary sharing = 45;
+  // The caller is an API token the owner has not allowed to see node addresses: address and the IPv6 addresses of the node are left empty.
+  bool address_hidden = 46;
 }
 
 // How a node is handed out, for the nodes list and the node's page.
@@ -227,6 +229,8 @@ message NodeIpv6 {
   // (sender), and the verdict of every port. Unset when the node was never checked.
   CheckIpv6Response last_check = 6;
   // Fields 7 to 15 are for changing the address of the entry (prefix, rotation state, the old address and until when).
+  // The entry is on. Set whether or not entry is empty: a token the owner has not allowed to see node addresses gets entry empty.
+  bool entry_on = 16;
 }
 
 message Ipv6Address {

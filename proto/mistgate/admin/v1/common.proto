@@ -115,6 +115,9 @@ message Inbound {
   uint32 public_port = 22;
   // Protocol "dnstunnel" only: the zone this server answers (<label>.<base domain>); empty for other protocols.
   string dns_zone = 23;
+  // The caller is an API token the owner has not allowed to see node addresses: cert_pin_sha256 is left empty, and so is tls_server_name
+  // when it is the node's own address.
+  bool address_hidden = 24;
 }
 
 // AmneziaWG interface state of one inbound (agent.v1.AwgHealth).

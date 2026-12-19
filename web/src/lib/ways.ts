@@ -213,7 +213,7 @@ export type Ipv6Entry = Plain<NodeIpv6>;
 export function entryOf(v6: Ipv6Entry | undefined, fact: Ipv6Fact): Ipv6Entry {
   if (v6) return v6;
   const reason = { ok: "", none: "no_ipv6", broken: "ipv6_broken", unknown: "not_checked" }[fact];
-  return { entry: "", entrySupported: false, unavailableReason: reason, addresses: [], src: "" };
+  return { entry: "", entryOn: false, entrySupported: false, unavailableReason: reason, addresses: [], src: "" };
 }
 
 /** The lane's word for the entry: on, on while the server's IPv6 does not work (people get nothing), or off. */

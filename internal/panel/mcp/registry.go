@@ -193,7 +193,34 @@ func (e *env) newServer(p Profile) *mcp.Server {
 	for _, t := range toolsFor(p) {
 		t.add(s, e, t.description())
 	}
+	s.AddReceivingMiddleware(e.cutAddresses)
 	return s
+}
+
+// cutAddresses is the last step of every tool call: what goes back to a token the owner has not allowed to see node addresses has the
+// exact addresses of the nodes cut from it, whatever a view or a plan fact held. What a plan stored for the owner is not touched.
+func (e *env) cutAddresses(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if method != "tools/call" {
+			return next(ctx, method, req)
+		}
+		ctx, cut := e.cfg.Auth.TextCutter(ctx)
+		res, err := next(ctx, method, req)
+		if cut == nil {
+			return res, err
+		}
+		if r, ok := res.(*mcp.CallToolResult); ok && r != nil {
+			for _, c := range r.Content {
+				if tc, ok := c.(*mcp.TextContent); ok {
+					tc.Text = cut(tc.Text)
+				}
+			}
+		}
+		if err != nil {
+			err = errors.New(cut(err.Error()))
+		}
+		return res, err
+	}
 }
 
 // call is one tool call: who is calling, a context carrying the MCP channel and a deadline, and the in-process clients.
@@ -208,6 +235,11 @@ type call struct {
 }
 
 func (c *call) done() { c.cancel() }
+
+// withAddresses is c.ctx for a read that needs a node's address to work (the IPv6 entry plan, the subscription host's site name, the
+// SSH host of a password rotation): a token the owner has not allowed to see addresses gets them from the API as empty, and this
+// context says that the MCP layer itself is asking. What it reads is never shown to the agent, except where the owner approves it.
+func (c *call) withAddresses() context.Context { return c.e.cfg.Auth.WithNodeAddresses(c.ctx) }
 
 // begin resolves the token of the request (the bearer layer put it in TokenInfo) and prepares the call.
 func (e *env) begin(ctx context.Context, req *mcp.CallToolRequest, timeout time.Duration) (*call, error) {

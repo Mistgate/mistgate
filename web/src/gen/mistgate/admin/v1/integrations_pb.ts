@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/integrations.proto.
  */
 export const file_mistgate_admin_v1_integrations: GenFile = /*@__PURE__*/
-  fileDesc("CiRtaXN0Z2F0ZS9hZG1pbi92MS9pbnRlZ3JhdGlvbnMucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIjQKG0dldEludGVncmF0aW9uU3RhdHVzUmVxdWVzdBIVCg1wcm9ibGVtc19vbmx5GAEgASgIImkKHEdldEludGVncmF0aW9uU3RhdHVzUmVzcG9uc2USLwoEcm93cxgBIAMoCzIhLm1pc3RnYXRlLmFkbWluLnYxLkludGVncmF0aW9uUm93EhgKDGNoZWNrZWRfdW5peBgCIAEoA0ICMAIiwAEKDkludGVncmF0aW9uUm93EgoKAmlkGAEgASgJEg0KBWdyb3VwGAIgASgJEg0KBXN0YXRlGAMgASgJEg4KBnJlYXNvbhgEIAEoCRIYCgxjaGVja2VkX3VuaXgYBSABKANCAjACEhgKDGxhc3Rfb2tfdW5peBgGIAEoA0ICMAISDQoFY291bnQYByABKA0SDAoEcGFnZRgIIAEoCRISCgpkZXBlbmRzX29uGAkgAygJEg8KB2FmZmVjdHMYCiADKAki8gIKCEFwaVRva2VuEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSMAoHcHJvZmlsZRgDIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLlRva2VuUHJvZmlsZRIYCgxjcmVhdGVkX3VuaXgYBCABKANCAjACEhgKDGV4cGlyZXNfdW5peBgFIAEoA0ICMAISGgoObGFzdF91c2VkX3VuaXgYBiABKANCAjACEhQKDGxhc3RfdXNlZF9pcBgHIAEoCRI2Cg1sYXN0X3VzZWRfdmlhGAggASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuVG9rZW5DaGFubmVsEhgKDHJldm9rZWRfdW5peBgJIAEoA0ICMAISFwoPY3JlYXRlZF9ieV9uYW1lGAogASgJEhoKEnJhdGVfbGltaXRfcGVyX21pbhgLIAEoDRIMCgRoaW50GAwgASgJEh8KF2FsbG93X2J1bGtfdXNlcl9jaGFuZ2VzGA0gASgIIqYBChVDcmVhdGVBcGlUb2tlblJlcXVlc3QSDAoEbmFtZRgBIAEoCRIwCgdwcm9maWxlGAIgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuVG9rZW5Qcm9maWxlEhAKCHR0bF9kYXlzGAMgASgNEhoKEnJhdGVfbGltaXRfcGVyX21pbhgEIAEoDRIfChdhbGxvd19idWxrX3VzZXJfY2hhbmdlcxgFIAEoCCJUChZDcmVhdGVBcGlUb2tlblJlc3BvbnNlEioKBXRva2VuGAEgASgLMhsubWlzdGdhdGUuYWRtaW4udjEuQXBpVG9rZW4SDgoGc2VjcmV0GAIgASgJIjMKFlNldEFwaVRva2VuQnVsa1JlcXVlc3QSCgoCaWQYASABKAkSDQoFYWxsb3cYAiABKAgiRQoXU2V0QXBpVG9rZW5CdWxrUmVzcG9uc2USKgoFdG9rZW4YASABKAsyGy5taXN0Z2F0ZS5hZG1pbi52MS5BcGlUb2tlbiIWChRMaXN0QXBpVG9rZW5zUmVxdWVzdCJaChVMaXN0QXBpVG9rZW5zUmVzcG9uc2USKwoGdG9rZW5zGAEgAygLMhsubWlzdGdhdGUuYWRtaW4udjEuQXBpVG9rZW4SFAoIbm93X3VuaXgYAiABKANCAjACIiMKFVJldm9rZUFwaVRva2VuUmVxdWVzdBIKCgJpZBgBIAEoCSJEChZSZXZva2VBcGlUb2tlblJlc3BvbnNlEioKBXRva2VuGAEgASgLMhsubWlzdGdhdGUuYWRtaW4udjEuQXBpVG9rZW4i0QEKDEFwcHJvdmFsRmFjdBILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAkSEQoJdW50cnVzdGVkGAMgASgIEgwKBGNvZGUYBCABKAkSOwoGcGFyYW1zGAUgAygLMisubWlzdGdhdGUuYWRtaW4udjEuQXBwcm92YWxGYWN0LlBhcmFtc0VudHJ5EhgKEHVudHJ1c3RlZF9wYXJhbXMYBiADKAkaLQoLUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASK3BAoIQXBwcm92YWwSCgoCaWQYASABKAkSEAoIdG9rZW5faWQYAiABKAkSEgoKdG9rZW5fbmFtZRgDIAEoCRI2Cg10b2tlbl9wcm9maWxlGAQgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuVG9rZW5Qcm9maWxlEgwKBHRvb2wYBSABKAkSLgoFZmFjdHMYBiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5BcHByb3ZhbEZhY3QSDgoGZGFuZ2VyGAcgAygJEg4KBnJlYXNvbhgIIAEoCRIvCgVzdGF0ZRgJIAEoDjIgLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmFsU3RhdGUSGAoMY3JlYXRlZF91bml4GAogASgDQgIwAhIYCgxleHBpcmVzX3VuaXgYCyABKANCAjACEhcKD2RlY2lkZWRfYnlfbmFtZRgMIAEoCRIYCgxkZWNpZGVkX3VuaXgYDSABKANCAjACEhgKDGFwcGxpZWRfdW5peBgOIAEoA0ICMAISDgoGcmVzdWx0GA8gASgJEg0KBWVycm9yGBAgASgJEhQKDG91dGNvbWVfY29kZRgRIAEoCRJGCg5vdXRjb21lX3BhcmFtcxgSIAMoCzIuLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmFsLk91dGNvbWVQYXJhbXNFbnRyeRo0ChJPdXRjb21lUGFyYW1zRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJEChRMaXN0QXBwcm92YWxzUmVxdWVzdBIVCg1hd2FpdGluZ19vbmx5GAEgASgIEhUKDWhpc3RvcnlfbGltaXQYAiABKA0ibwoVTGlzdEFwcHJvdmFsc1Jlc3BvbnNlEi4KCWFwcHJvdmFscxgBIAMoCzIbLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmFsEhAKCGF3YWl0aW5nGAIgASgNEhQKCG5vd191bml4GAMgASgDQgIwAiJoCg5BcHByb3ZlUmVxdWVzdBIKCgJpZBgBIAEoCRIUCgxzc2hfcGFzc3dvcmQYAiABKAkSHQoVY29uZmlybWVkX2ZpbmdlcnByaW50GAMgASgJEhUKDXVzZV9wYW5lbF9rZXkYBCABKAgiQAoPQXBwcm92ZVJlc3BvbnNlEi0KCGFwcHJvdmFsGAEgASgLMhsubWlzdGdhdGUuYWRtaW4udjEuQXBwcm92YWwiGwoNUmVqZWN0UmVxdWVzdBIKCgJpZBgBIAEoCSI/Cg5SZWplY3RSZXNwb25zZRItCghhcHByb3ZhbBgBIAEoCzIbLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmFsKn4KDFRva2VuUHJvZmlsZRIdChlUT0tFTl9QUk9GSUxFX1VOU1BFQ0lGSUVEEAASGgoWVE9LRU5fUFJPRklMRV9SRUFET05MWRABEhoKFlRPS0VOX1BST0ZJTEVfT1BFUkFUT1IQAhIXChNUT0tFTl9QUk9GSUxFX0FETUlOEAMqWwoMVG9rZW5DaGFubmVsEh0KGVRPS0VOX0NIQU5ORUxfVU5TUEVDSUZJRUQQABIVChFUT0tFTl9DSEFOTkVMX0FQSRABEhUKEVRPS0VOX0NIQU5ORUxfTUNQEAIqlAIKDUFwcHJvdmFsU3RhdGUSHgoaQVBQUk9WQUxfU1RBVEVfVU5TUEVDSUZJRUQQABIbChdBUFBST1ZBTF9TVEFURV9BV0FJVElORxABEhsKF0FQUFJPVkFMX1NUQVRFX0FQUFJPVkVEEAISGwoXQVBQUk9WQUxfU1RBVEVfUkVKRUNURUQQAxIaChZBUFBST1ZBTF9TVEFURV9FWFBJUkVEEAQSGwoXQVBQUk9WQUxfU1RBVEVfQVBQTFlJTkcQBRIaChZBUFBST1ZBTF9TVEFURV9BUFBMSUVEEAYSGQoVQVBQUk9WQUxfU1RBVEVfRkFJTEVEEAcSHAoYQVBQUk9WQUxfU1RBVEVfQ0FOQ0VMTEVEEAgyrQMKD0FwaVRva2VuU2VydmljZRJlCg5DcmVhdGVBcGlUb2tlbhIoLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZUFwaVRva2VuUmVxdWVzdBopLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZUFwaVRva2VuUmVzcG9uc2USaAoPU2V0QXBpVG9rZW5CdWxrEikubWlzdGdhdGUuYWRtaW4udjEuU2V0QXBpVG9rZW5CdWxrUmVxdWVzdBoqLm1pc3RnYXRlLmFkbWluLnYxLlNldEFwaVRva2VuQnVsa1Jlc3BvbnNlEmIKDUxpc3RBcGlUb2tlbnMSJy5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0QXBpVG9rZW5zUmVxdWVzdBooLm1pc3RnYXRlLmFkbWluLnYxLkxpc3RBcGlUb2tlbnNSZXNwb25zZRJlCg5SZXZva2VBcGlUb2tlbhIoLm1pc3RnYXRlLmFkbWluLnYxLlJldm9rZUFwaVRva2VuUmVxdWVzdBopLm1pc3RnYXRlLmFkbWluLnYxLlJldm9rZUFwaVRva2VuUmVzcG9uc2UylgIKD0FwcHJvdmFsU2VydmljZRJiCg1MaXN0QXBwcm92YWxzEicubWlzdGdhdGUuYWRtaW4udjEuTGlzdEFwcHJvdmFsc1JlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0QXBwcm92YWxzUmVzcG9uc2USUAoHQXBwcm92ZRIhLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmVSZXF1ZXN0GiIubWlzdGdhdGUuYWRtaW4udjEuQXBwcm92ZVJlc3BvbnNlEk0KBlJlamVjdBIgLm1pc3RnYXRlLmFkbWluLnYxLlJlamVjdFJlcXVlc3QaIS5taXN0Z2F0ZS5hZG1pbi52MS5SZWplY3RSZXNwb25zZTKTAQoYSW50ZWdyYXRpb25TdGF0dXNTZXJ2aWNlEncKFEdldEludGVncmF0aW9uU3RhdHVzEi4ubWlzdGdhdGUuYWRtaW4udjEuR2V0SW50ZWdyYXRpb25TdGF0dXNSZXF1ZXN0Gi8ubWlzdGdhdGUuYWRtaW4udjEuR2V0SW50ZWdyYXRpb25TdGF0dXNSZXNwb25zZULMAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQhFJbnRlZ3JhdGlvbnNQcm90b1ABWjpnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS9hZG1pbi92MTthZG1pbnYxogIDTUFYqgIRTWlzdGdhdGUuQWRtaW4uVjHKAhFNaXN0Z2F0ZVxBZG1pblxWMeICHU1pc3RnYXRlXEFkbWluXFYxXEdQQk1ldGFkYXRh6gITTWlzdGdhdGU6OkFkbWluOjpWMWIGcHJvdG8z");
+  fileDesc("CiRtaXN0Z2F0ZS9hZG1pbi92MS9pbnRlZ3JhdGlvbnMucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxIjQKG0dldEludGVncmF0aW9uU3RhdHVzUmVxdWVzdBIVCg1wcm9ibGVtc19vbmx5GAEgASgIImkKHEdldEludGVncmF0aW9uU3RhdHVzUmVzcG9uc2USLwoEcm93cxgBIAMoCzIhLm1pc3RnYXRlLmFkbWluLnYxLkludGVncmF0aW9uUm93EhgKDGNoZWNrZWRfdW5peBgCIAEoA0ICMAIiwAEKDkludGVncmF0aW9uUm93EgoKAmlkGAEgASgJEg0KBWdyb3VwGAIgASgJEg0KBXN0YXRlGAMgASgJEg4KBnJlYXNvbhgEIAEoCRIYCgxjaGVja2VkX3VuaXgYBSABKANCAjACEhgKDGxhc3Rfb2tfdW5peBgGIAEoA0ICMAISDQoFY291bnQYByABKA0SDAoEcGFnZRgIIAEoCRISCgpkZXBlbmRzX29uGAkgAygJEg8KB2FmZmVjdHMYCiADKAkikAMKCEFwaVRva2VuEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSMAoHcHJvZmlsZRgDIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLlRva2VuUHJvZmlsZRIYCgxjcmVhdGVkX3VuaXgYBCABKANCAjACEhgKDGV4cGlyZXNfdW5peBgFIAEoA0ICMAISGgoObGFzdF91c2VkX3VuaXgYBiABKANCAjACEhQKDGxhc3RfdXNlZF9pcBgHIAEoCRI2Cg1sYXN0X3VzZWRfdmlhGAggASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuVG9rZW5DaGFubmVsEhgKDHJldm9rZWRfdW5peBgJIAEoA0ICMAISFwoPY3JlYXRlZF9ieV9uYW1lGAogASgJEhoKEnJhdGVfbGltaXRfcGVyX21pbhgLIAEoDRIMCgRoaW50GAwgASgJEh8KF2FsbG93X2J1bGtfdXNlcl9jaGFuZ2VzGA0gASgIEhwKFGFsbG93X25vZGVfYWRkcmVzc2VzGA4gASgIIsQBChVDcmVhdGVBcGlUb2tlblJlcXVlc3QSDAoEbmFtZRgBIAEoCRIwCgdwcm9maWxlGAIgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuVG9rZW5Qcm9maWxlEhAKCHR0bF9kYXlzGAMgASgNEhoKEnJhdGVfbGltaXRfcGVyX21pbhgEIAEoDRIfChdhbGxvd19idWxrX3VzZXJfY2hhbmdlcxgFIAEoCBIcChRhbGxvd19ub2RlX2FkZHJlc3NlcxgGIAEoCCJUChZDcmVhdGVBcGlUb2tlblJlc3BvbnNlEioKBXRva2VuGAEgASgLMhsubWlzdGdhdGUuYWRtaW4udjEuQXBpVG9rZW4SDgoGc2VjcmV0GAIgASgJIjMKFlNldEFwaVRva2VuQnVsa1JlcXVlc3QSCgoCaWQYASABKAkSDQoFYWxsb3cYAiABKAgiRQoXU2V0QXBpVG9rZW5CdWxrUmVzcG9uc2USKgoFdG9rZW4YASABKAsyGy5taXN0Z2F0ZS5hZG1pbi52MS5BcGlUb2tlbiI8Ch9TZXRBcGlUb2tlbk5vZGVBZGRyZXNzZXNSZXF1ZXN0EgoKAmlkGAEgASgJEg0KBWFsbG93GAIgASgIIk4KIFNldEFwaVRva2VuTm9kZUFkZHJlc3Nlc1Jlc3BvbnNlEioKBXRva2VuGAEgASgLMhsubWlzdGdhdGUuYWRtaW4udjEuQXBpVG9rZW4iFgoUTGlzdEFwaVRva2Vuc1JlcXVlc3QiWgoVTGlzdEFwaVRva2Vuc1Jlc3BvbnNlEisKBnRva2VucxgBIAMoCzIbLm1pc3RnYXRlLmFkbWluLnYxLkFwaVRva2VuEhQKCG5vd191bml4GAIgASgDQgIwAiIjChVSZXZva2VBcGlUb2tlblJlcXVlc3QSCgoCaWQYASABKAkiRAoWUmV2b2tlQXBpVG9rZW5SZXNwb25zZRIqCgV0b2tlbhgBIAEoCzIbLm1pc3RnYXRlLmFkbWluLnYxLkFwaVRva2VuItEBCgxBcHByb3ZhbEZhY3QSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJEhEKCXVudHJ1c3RlZBgDIAEoCBIMCgRjb2RlGAQgASgJEjsKBnBhcmFtcxgFIAMoCzIrLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmFsRmFjdC5QYXJhbXNFbnRyeRIYChB1bnRydXN0ZWRfcGFyYW1zGAYgAygJGi0KC1BhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEitwQKCEFwcHJvdmFsEgoKAmlkGAEgASgJEhAKCHRva2VuX2lkGAIgASgJEhIKCnRva2VuX25hbWUYAyABKAkSNgoNdG9rZW5fcHJvZmlsZRgEIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLlRva2VuUHJvZmlsZRIMCgR0b29sGAUgASgJEi4KBWZhY3RzGAYgAygLMh8ubWlzdGdhdGUuYWRtaW4udjEuQXBwcm92YWxGYWN0Eg4KBmRhbmdlchgHIAMoCRIOCgZyZWFzb24YCCABKAkSLwoFc3RhdGUYCSABKA4yIC5taXN0Z2F0ZS5hZG1pbi52MS5BcHByb3ZhbFN0YXRlEhgKDGNyZWF0ZWRfdW5peBgKIAEoA0ICMAISGAoMZXhwaXJlc191bml4GAsgASgDQgIwAhIXCg9kZWNpZGVkX2J5X25hbWUYDCABKAkSGAoMZGVjaWRlZF91bml4GA0gASgDQgIwAhIYCgxhcHBsaWVkX3VuaXgYDiABKANCAjACEg4KBnJlc3VsdBgPIAEoCRINCgVlcnJvchgQIAEoCRIUCgxvdXRjb21lX2NvZGUYESABKAkSRgoOb3V0Y29tZV9wYXJhbXMYEiADKAsyLi5taXN0Z2F0ZS5hZG1pbi52MS5BcHByb3ZhbC5PdXRjb21lUGFyYW1zRW50cnkaNAoST3V0Y29tZVBhcmFtc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiRAoUTGlzdEFwcHJvdmFsc1JlcXVlc3QSFQoNYXdhaXRpbmdfb25seRgBIAEoCBIVCg1oaXN0b3J5X2xpbWl0GAIgASgNIm8KFUxpc3RBcHByb3ZhbHNSZXNwb25zZRIuCglhcHByb3ZhbHMYASADKAsyGy5taXN0Z2F0ZS5hZG1pbi52MS5BcHByb3ZhbBIQCghhd2FpdGluZxgCIAEoDRIUCghub3dfdW5peBgDIAEoA0ICMAIiaAoOQXBwcm92ZVJlcXVlc3QSCgoCaWQYASABKAkSFAoMc3NoX3Bhc3N3b3JkGAIgASgJEh0KFWNvbmZpcm1lZF9maW5nZXJwcmludBgDIAEoCRIVCg11c2VfcGFuZWxfa2V5GAQgASgIIkAKD0FwcHJvdmVSZXNwb25zZRItCghhcHByb3ZhbBgBIAEoCzIbLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmFsIhsKDVJlamVjdFJlcXVlc3QSCgoCaWQYASABKAkiPwoOUmVqZWN0UmVzcG9uc2USLQoIYXBwcm92YWwYASABKAsyGy5taXN0Z2F0ZS5hZG1pbi52MS5BcHByb3ZhbCp+CgxUb2tlblByb2ZpbGUSHQoZVE9LRU5fUFJPRklMRV9VTlNQRUNJRklFRBAAEhoKFlRPS0VOX1BST0ZJTEVfUkVBRE9OTFkQARIaChZUT0tFTl9QUk9GSUxFX09QRVJBVE9SEAISFwoTVE9LRU5fUFJPRklMRV9BRE1JThADKlsKDFRva2VuQ2hhbm5lbBIdChlUT0tFTl9DSEFOTkVMX1VOU1BFQ0lGSUVEEAASFQoRVE9LRU5fQ0hBTk5FTF9BUEkQARIVChFUT0tFTl9DSEFOTkVMX01DUBACKpQCCg1BcHByb3ZhbFN0YXRlEh4KGkFQUFJPVkFMX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXQVBQUk9WQUxfU1RBVEVfQVdBSVRJTkcQARIbChdBUFBST1ZBTF9TVEFURV9BUFBST1ZFRBACEhsKF0FQUFJPVkFMX1NUQVRFX1JFSkVDVEVEEAMSGgoWQVBQUk9WQUxfU1RBVEVfRVhQSVJFRBAEEhsKF0FQUFJPVkFMX1NUQVRFX0FQUExZSU5HEAUSGgoWQVBQUk9WQUxfU1RBVEVfQVBQTElFRBAGEhkKFUFQUFJPVkFMX1NUQVRFX0ZBSUxFRBAHEhwKGEFQUFJPVkFMX1NUQVRFX0NBTkNFTExFRBAIMrMECg9BcGlUb2tlblNlcnZpY2USZQoOQ3JlYXRlQXBpVG9rZW4SKC5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVBcGlUb2tlblJlcXVlc3QaKS5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVBcGlUb2tlblJlc3BvbnNlEmgKD1NldEFwaVRva2VuQnVsaxIpLm1pc3RnYXRlLmFkbWluLnYxLlNldEFwaVRva2VuQnVsa1JlcXVlc3QaKi5taXN0Z2F0ZS5hZG1pbi52MS5TZXRBcGlUb2tlbkJ1bGtSZXNwb25zZRKDAQoYU2V0QXBpVG9rZW5Ob2RlQWRkcmVzc2VzEjIubWlzdGdhdGUuYWRtaW4udjEuU2V0QXBpVG9rZW5Ob2RlQWRkcmVzc2VzUmVxdWVzdBozLm1pc3RnYXRlLmFkbWluLnYxLlNldEFwaVRva2VuTm9kZUFkZHJlc3Nlc1Jlc3BvbnNlEmIKDUxpc3RBcGlUb2tlbnMSJy5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0QXBpVG9rZW5zUmVxdWVzdBooLm1pc3RnYXRlLmFkbWluLnYxLkxpc3RBcGlUb2tlbnNSZXNwb25zZRJlCg5SZXZva2VBcGlUb2tlbhIoLm1pc3RnYXRlLmFkbWluLnYxLlJldm9rZUFwaVRva2VuUmVxdWVzdBopLm1pc3RnYXRlLmFkbWluLnYxLlJldm9rZUFwaVRva2VuUmVzcG9uc2UylgIKD0FwcHJvdmFsU2VydmljZRJiCg1MaXN0QXBwcm92YWxzEicubWlzdGdhdGUuYWRtaW4udjEuTGlzdEFwcHJvdmFsc1JlcXVlc3QaKC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0QXBwcm92YWxzUmVzcG9uc2USUAoHQXBwcm92ZRIhLm1pc3RnYXRlLmFkbWluLnYxLkFwcHJvdmVSZXF1ZXN0GiIubWlzdGdhdGUuYWRtaW4udjEuQXBwcm92ZVJlc3BvbnNlEk0KBlJlamVjdBIgLm1pc3RnYXRlLmFkbWluLnYxLlJlamVjdFJlcXVlc3QaIS5taXN0Z2F0ZS5hZG1pbi52MS5SZWplY3RSZXNwb25zZTKTAQoYSW50ZWdyYXRpb25TdGF0dXNTZXJ2aWNlEncKFEdldEludGVncmF0aW9uU3RhdHVzEi4ubWlzdGdhdGUuYWRtaW4udjEuR2V0SW50ZWdyYXRpb25TdGF0dXNSZXF1ZXN0Gi8ubWlzdGdhdGUuYWRtaW4udjEuR2V0SW50ZWdyYXRpb25TdGF0dXNSZXNwb25zZULMAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQhFJbnRlZ3JhdGlvbnNQcm90b1ABWjpnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS9hZG1pbi92MTthZG1pbnYxogIDTUFYqgIRTWlzdGdhdGUuQWRtaW4uVjHKAhFNaXN0Z2F0ZVxBZG1pblxWMeICHU1pc3RnYXRlXEFkbWluXFYxXEdQQk1ldGFkYXRh6gITTWlzdGdhdGU6OkFkbWluOjpWMWIGcHJvdG8z");
 
 /**
  * @generated from message mistgate.admin.v1.GetIntegrationStatusRequest
@@ -222,6 +222,13 @@ export type ApiToken = Message<"mistgate.admin.v1.ApiToken"> & {
    * @generated from field: bool allow_bulk_user_changes = 13;
    */
   allowBulkUserChanges: boolean;
+
+  /**
+   * Sees node addresses and certificate pins in the answers of the admin API. False (the default): they come back empty.
+   *
+   * @generated from field: bool allow_node_addresses = 14;
+   */
+  allowNodeAddresses: boolean;
 };
 
 /**
@@ -269,6 +276,13 @@ export type CreateApiTokenRequest = Message<"mistgate.admin.v1.CreateApiTokenReq
    * @generated from field: bool allow_bulk_user_changes = 5;
    */
   allowBulkUserChanges: boolean;
+
+  /**
+   * Sees node addresses and certificate pins in the answers of the admin API. Default false.
+   *
+   * @generated from field: bool allow_node_addresses = 6;
+   */
+  allowNodeAddresses: boolean;
 };
 
 /**
@@ -342,6 +356,45 @@ export const SetApiTokenBulkResponseSchema: GenMessage<SetApiTokenBulkResponse> 
   messageDesc(file_mistgate_admin_v1_integrations, 7);
 
 /**
+ * @generated from message mistgate.admin.v1.SetApiTokenNodeAddressesRequest
+ */
+export type SetApiTokenNodeAddressesRequest = Message<"mistgate.admin.v1.SetApiTokenNodeAddressesRequest"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: bool allow = 2;
+   */
+  allow: boolean;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetApiTokenNodeAddressesRequest.
+ * Use `create(SetApiTokenNodeAddressesRequestSchema)` to create a new message.
+ */
+export const SetApiTokenNodeAddressesRequestSchema: GenMessage<SetApiTokenNodeAddressesRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_integrations, 8);
+
+/**
+ * @generated from message mistgate.admin.v1.SetApiTokenNodeAddressesResponse
+ */
+export type SetApiTokenNodeAddressesResponse = Message<"mistgate.admin.v1.SetApiTokenNodeAddressesResponse"> & {
+  /**
+   * @generated from field: mistgate.admin.v1.ApiToken token = 1;
+   */
+  token?: ApiToken | undefined;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.SetApiTokenNodeAddressesResponse.
+ * Use `create(SetApiTokenNodeAddressesResponseSchema)` to create a new message.
+ */
+export const SetApiTokenNodeAddressesResponseSchema: GenMessage<SetApiTokenNodeAddressesResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_integrations, 9);
+
+/**
  * @generated from message mistgate.admin.v1.ListApiTokensRequest
  */
 export type ListApiTokensRequest = Message<"mistgate.admin.v1.ListApiTokensRequest"> & {
@@ -352,7 +405,7 @@ export type ListApiTokensRequest = Message<"mistgate.admin.v1.ListApiTokensReque
  * Use `create(ListApiTokensRequestSchema)` to create a new message.
  */
 export const ListApiTokensRequestSchema: GenMessage<ListApiTokensRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 8);
+  messageDesc(file_mistgate_admin_v1_integrations, 10);
 
 /**
  * @generated from message mistgate.admin.v1.ListApiTokensResponse
@@ -376,7 +429,7 @@ export type ListApiTokensResponse = Message<"mistgate.admin.v1.ListApiTokensResp
  * Use `create(ListApiTokensResponseSchema)` to create a new message.
  */
 export const ListApiTokensResponseSchema: GenMessage<ListApiTokensResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 9);
+  messageDesc(file_mistgate_admin_v1_integrations, 11);
 
 /**
  * @generated from message mistgate.admin.v1.RevokeApiTokenRequest
@@ -393,7 +446,7 @@ export type RevokeApiTokenRequest = Message<"mistgate.admin.v1.RevokeApiTokenReq
  * Use `create(RevokeApiTokenRequestSchema)` to create a new message.
  */
 export const RevokeApiTokenRequestSchema: GenMessage<RevokeApiTokenRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 10);
+  messageDesc(file_mistgate_admin_v1_integrations, 12);
 
 /**
  * @generated from message mistgate.admin.v1.RevokeApiTokenResponse
@@ -410,7 +463,7 @@ export type RevokeApiTokenResponse = Message<"mistgate.admin.v1.RevokeApiTokenRe
  * Use `create(RevokeApiTokenResponseSchema)` to create a new message.
  */
 export const RevokeApiTokenResponseSchema: GenMessage<RevokeApiTokenResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 11);
+  messageDesc(file_mistgate_admin_v1_integrations, 13);
 
 /**
  * One line of "what this will do". Built by the panel from the structured parameters, never copied from what
@@ -469,7 +522,7 @@ export type ApprovalFact = Message<"mistgate.admin.v1.ApprovalFact"> & {
  * Use `create(ApprovalFactSchema)` to create a new message.
  */
 export const ApprovalFactSchema: GenMessage<ApprovalFact> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 12);
+  messageDesc(file_mistgate_admin_v1_integrations, 14);
 
 /**
  * @generated from message mistgate.admin.v1.Approval
@@ -594,7 +647,7 @@ export type Approval = Message<"mistgate.admin.v1.Approval"> & {
  * Use `create(ApprovalSchema)` to create a new message.
  */
 export const ApprovalSchema: GenMessage<Approval> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 13);
+  messageDesc(file_mistgate_admin_v1_integrations, 15);
 
 /**
  * @generated from message mistgate.admin.v1.ListApprovalsRequest
@@ -620,7 +673,7 @@ export type ListApprovalsRequest = Message<"mistgate.admin.v1.ListApprovalsReque
  * Use `create(ListApprovalsRequestSchema)` to create a new message.
  */
 export const ListApprovalsRequestSchema: GenMessage<ListApprovalsRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 14);
+  messageDesc(file_mistgate_admin_v1_integrations, 16);
 
 /**
  * @generated from message mistgate.admin.v1.ListApprovalsResponse
@@ -649,7 +702,7 @@ export type ListApprovalsResponse = Message<"mistgate.admin.v1.ListApprovalsResp
  * Use `create(ListApprovalsResponseSchema)` to create a new message.
  */
 export const ListApprovalsResponseSchema: GenMessage<ListApprovalsResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 15);
+  messageDesc(file_mistgate_admin_v1_integrations, 17);
 
 /**
  * @generated from message mistgate.admin.v1.ApproveRequest
@@ -686,7 +739,7 @@ export type ApproveRequest = Message<"mistgate.admin.v1.ApproveRequest"> & {
  * Use `create(ApproveRequestSchema)` to create a new message.
  */
 export const ApproveRequestSchema: GenMessage<ApproveRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 16);
+  messageDesc(file_mistgate_admin_v1_integrations, 18);
 
 /**
  * @generated from message mistgate.admin.v1.ApproveResponse
@@ -703,7 +756,7 @@ export type ApproveResponse = Message<"mistgate.admin.v1.ApproveResponse"> & {
  * Use `create(ApproveResponseSchema)` to create a new message.
  */
 export const ApproveResponseSchema: GenMessage<ApproveResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 17);
+  messageDesc(file_mistgate_admin_v1_integrations, 19);
 
 /**
  * @generated from message mistgate.admin.v1.RejectRequest
@@ -720,7 +773,7 @@ export type RejectRequest = Message<"mistgate.admin.v1.RejectRequest"> & {
  * Use `create(RejectRequestSchema)` to create a new message.
  */
 export const RejectRequestSchema: GenMessage<RejectRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 18);
+  messageDesc(file_mistgate_admin_v1_integrations, 20);
 
 /**
  * @generated from message mistgate.admin.v1.RejectResponse
@@ -737,7 +790,7 @@ export type RejectResponse = Message<"mistgate.admin.v1.RejectResponse"> & {
  * Use `create(RejectResponseSchema)` to create a new message.
  */
 export const RejectResponseSchema: GenMessage<RejectResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_integrations, 19);
+  messageDesc(file_mistgate_admin_v1_integrations, 21);
 
 /**
  * @generated from enum mistgate.admin.v1.TokenProfile
@@ -928,6 +981,17 @@ export const ApiTokenService: GenService<{
     methodKind: "unary";
     input: typeof SetApiTokenBulkRequestSchema;
     output: typeof SetApiTokenBulkResponseSchema;
+  },
+  /**
+   * Lets this token see the addresses and certificate pins of the nodes. Without it they come back empty (address_hidden).
+   * Only from the owner's signed-in session; needs a step-up.
+   *
+   * @generated from rpc mistgate.admin.v1.ApiTokenService.SetApiTokenNodeAddresses
+   */
+  setApiTokenNodeAddresses: {
+    methodKind: "unary";
+    input: typeof SetApiTokenNodeAddressesRequestSchema;
+    output: typeof SetApiTokenNodeAddressesResponseSchema;
   },
   /**
    * Every token, newest first, revoked and expired ones included (they stay for the audit trail). No secrets.

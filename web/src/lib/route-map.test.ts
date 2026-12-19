@@ -13,7 +13,7 @@ const inbound = (id: string, protocol: string, port: number, over: Partial<Graph
 });
 const relay = (over: Partial<RelayMsg>) =>
   ({ id: "r1", inboundId: "hy2", exitNodeId: "be", exitNodeName: "be", profileName: "HY2", viaNodeId: "ru", viaNodeName: "ru", network: "udp", port: 443, enabled: true, state: InboundState.ACTIVE, ...over }) as RelayMsg;
-const v6 = (over: Partial<Ipv6Entry> = {}): Ipv6Entry => ({ entry: "", entrySupported: true, unavailableReason: "", addresses: [], src: "", ...over });
+const v6 = (over: Partial<Ipv6Entry> = {}): Ipv6Entry => ({ entry: "", entryOn: false, entrySupported: true, unavailableReason: "", addresses: [], src: "", ...over });
 
 type Opts = {
   nodeId?: string;

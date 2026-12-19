@@ -40,6 +40,7 @@ type Principal struct {
 	ExpiresAt            time.Time // when the token stops working
 	Assistant            bool      // a hidden per-admin identity; never accepted from bearer auth
 	AllowBulkUserChanges bool      // owner-authorized exemption from the hourly user-change cap
+	AllowNodeAddresses   bool      // owner-authorized: the token's API answers carry node addresses and certificate pins
 }
 
 // ActorID is the id the audit log shows for the principal: "token:<id>" for the API channel, "mcp:<id>" for MCP.

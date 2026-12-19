@@ -164,7 +164,7 @@ func (s *Service) touchToken(ctx context.Context, tok store.APIToken, ip netip.A
 func principalOf(tok store.APIToken, ch Channel) Principal {
 	return Principal{
 		Token: true, TokenID: tok.ID, Profile: tok.Profile, Channel: ch, Name: tok.Name, ExpiresAt: tok.ExpiresAt,
-		AllowBulkUserChanges: tok.AllowBulkUserChanges,
+		AllowBulkUserChanges: tok.AllowBulkUserChanges, AllowNodeAddresses: tok.AllowNodeAddresses,
 	}
 }
 
@@ -360,6 +360,7 @@ func (s *Service) serveToken(w http.ResponseWriter, r *http.Request, next http.H
 	reqid.MarkAuthed(r.Context())
 	ctx := context.WithValue(r.Context(), adminKey{}, admin)
 	ctx = context.WithValue(ctx, principalKey{}, p)
+	ctx = s.withNodeNames(ctx, p)
 	ctx = context.WithValue(ctx, procedureKey{}, path)
 	source := store.AuditAPI
 	if ch == ChannelMCP {
@@ -379,7 +380,7 @@ func (s *Service) serveToken(w http.ResponseWriter, r *http.Request, next http.H
 		}
 		s.auditCall(r.Context(), p, path, status, ip, gateKey)
 	}()
-	next.ServeHTTP(sw, r.WithContext(ctx))
+	serveFiltered(ctx, sw, r.WithContext(ctx), next, path)
 }
 
 // RequireBearer wraps an endpoint that is not an admin procedure (the MCP endpoint) with token authentication:
@@ -400,7 +401,8 @@ func (s *Service) RequireBearer(next http.Handler, c Channel) http.Handler {
 			return
 		}
 		s.touchToken(r.Context(), tok, ip, c)
-		ctx := context.WithValue(r.Context(), principalKey{}, principalOf(tok, c))
+		p := principalOf(tok, c)
+		ctx := s.withNodeNames(context.WithValue(r.Context(), principalKey{}, p), p) // the names are read once for the agent's call and its in-process ones
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

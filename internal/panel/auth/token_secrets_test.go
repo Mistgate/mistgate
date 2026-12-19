@@ -105,4 +105,90 @@ func TestTokenReachableResponsesCarryNoSecret(t *testing.T) {
 		}
 		walk(m.Output(), path)
 	}
+
+	checkNodeAddresses(t)
+}
+
+// A node's address, its IPv6 addresses, the pin of an inbound's certificate and what names the server in an answer are the owner's:
+// a token sees them only when the owner has allowed it for that token (Principal.AllowNodeAddresses). Every field, at any depth, of
+// every response a token can reach over the API (TokenAccessDirect; the rest is in process only, and the MCP views choose what to
+// show) whose name looks like an address, a host or a pin is either left empty for a token without the permission (nodeAddressHidden:
+// the helper that does it is named) or listed in addressNotNode with the reason it is not a node's. A new one needs a deliberate line.
+// The end-to-end check that the answers really come back empty is in cmd/mistgate (TestTokenNodeAddresses).
+func checkNodeAddresses(t *testing.T) {
+	looksAddress := regexp.MustCompile(`(?i)(addr|host|(^|_)ips?(_|$)|_ip$|endpoint|(^|_)pin(_|$)|_pin_|entry|(^|_)src(_|$)|ipv[46]$|server_name)`)
+	nodeAddressHidden := map[protoreflect.FullName]string{
+		"mistgate.admin.v1.Node.address":              "HideNode",
+		"mistgate.admin.v1.NodeIpv6.entry":            "HideNode",
+		"mistgate.admin.v1.NodeIpv6.src":              "HideNode",
+		"mistgate.admin.v1.Ipv6Address.address":       "HideNode",
+		"mistgate.admin.v1.CheckIpv6Response.address": "HideNode: the last check of the node's IPv6 entry",
+		"mistgate.admin.v1.NodeFacts.hostname":        "GetNode leaves it out: the server's own name usually resolves to its address",
+		"mistgate.admin.v1.Inbound.cert_pin_sha256":   "HideInbound",
+		"mistgate.admin.v1.Inbound.tls_server_name":   "HideInbound, when it is the node's own address",
+		"mistgate.admin.v1.NodeUpdate.address":        "update NodeUpdate.protoFor",
+		"mistgate.admin.v1.CheckResult.exit_ip":       "HideCheckResult",
+		"mistgate.admin.v1.NodeServerAccess.host":     "provision.ListNodeServerAccess: the SSH host of a node is usually its address",
+	}
+	addressNotNode := map[protoreflect.FullName]string{
+		"mistgate.admin.v1.AuditEntry.ip":                             "the address an admin or a token acted from, not a node's (node addresses in params: HideAuditParams)",
+		"mistgate.admin.v1.Device.address":                            "the tunnel address of a person's AmneziaWG peer",
+		"mistgate.admin.v1.DnsProviderVariant.dot_host":               "a public DNS resolver of the built-in catalog",
+		"mistgate.admin.v1.DnsProviderVariant.ipv4":                   "a public DNS resolver of the built-in catalog",
+		"mistgate.admin.v1.DnsProviderVariant.ipv6":                   "a public DNS resolver of the built-in catalog",
+		"mistgate.admin.v1.DnsServer.address":                         "a resolver of a DNS preset the owner wrote",
+		"mistgate.admin.v1.Inbound.tls_server_name_override":          "the server name the owner set on the inbound",
+		"mistgate.admin.v1.RoutingInfo.geoip_address":                 "a public rule-set address of the subscription page's routing",
+		"mistgate.admin.v1.RoutingInfo.geosite_address":               "a public rule-set address of the subscription page's routing",
+		"mistgate.admin.v1.SubscriptionSettings.server_name_template": "a template of the names the apps show",
+		"mistgate.admin.v1.WarpAccount.address_v4":                    "the tunnel address Cloudflare gave the node's WARP account",
+		"mistgate.admin.v1.WarpAccount.address_v6":                    "the tunnel address Cloudflare gave the node's WARP account",
+		"mistgate.admin.v1.WarpAccount.endpoint_v4":                   "Cloudflare's WARP endpoint",
+		"mistgate.admin.v1.WarpAccount.endpoint_v6":                   "Cloudflare's WARP endpoint",
+		"mistgate.decoysite.v1.DecoyPanelState.address":               "the host of the panel's own public URL",
+		"mistgate.nodecheck.v1.AsnInfo.ip_type":                       "a class of address (hosting, residential...), not an address",
+		"mistgate.nodecheck.v1.CheckSource.host":                      "the DNS name of a third-party service the node calls",
+		"mistgate.probe.v1.SniCandidate.ip":                           "an address of another server found next to the node, which the MCP view shows too",
+	}
+	seen := map[protoreflect.FullName]bool{}
+	used := map[protoreflect.FullName]bool{}
+	var walk func(md protoreflect.MessageDescriptor, via string)
+	walk = func(md protoreflect.MessageDescriptor, via string) {
+		if seen[md.FullName()] {
+			return
+		}
+		seen[md.FullName()] = true
+		for i := 0; i < md.Fields().Len(); i++ {
+			f := md.Fields().Get(i)
+			if f.Kind() == protoreflect.StringKind && !md.IsMapEntry() && looksAddress.MatchString(string(f.Name())) {
+				_, hidden := nodeAddressHidden[f.FullName()]
+				_, notNode := addressNotNode[f.FullName()]
+				used[f.FullName()] = true
+				if !hidden && !notNode {
+					t.Errorf("%s returns %s, which looks like an address: hide it from a token (auth.HidesNodeAddresses) or list why it is not a node's", via, f.FullName())
+				}
+			}
+			if f.Message() != nil {
+				walk(f.Message(), via)
+			}
+		}
+	}
+	for path, access := range tokenProcedures {
+		if access != TokenAccessDirect {
+			continue
+		}
+		svc, method, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+		d, err := protoregistry.GlobalFiles.FindDescriptorByName(protoreflect.FullName(svc))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		walk(d.(protoreflect.ServiceDescriptor).Methods().ByName(protoreflect.Name(method)).Output(), path)
+	}
+	for _, list := range []map[protoreflect.FullName]string{nodeAddressHidden, addressNotNode} {
+		for name := range list {
+			if !used[name] {
+				t.Errorf("%s is listed but no response a token reaches carries it any more: remove the line", name)
+			}
+		}
+	}
 }

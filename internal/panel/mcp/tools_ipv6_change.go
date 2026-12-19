@@ -21,7 +21,7 @@ type ipv6EntryV struct {
 }
 
 func ipv6EntryView(x *adminv1.NodeIpv6) *ipv6EntryV {
-	v := &ipv6EntryV{On: x.GetEntry() != "", Supported: x.GetEntrySupported(), UnavailableReason: clean(x.GetUnavailableReason(), 24)}
+	v := &ipv6EntryV{On: x.GetEntry() != "" || x.GetEntryOn(), Supported: x.GetEntrySupported(), UnavailableReason: clean(x.GetUnavailableReason(), 24)}
 	if c := x.GetLastCheck(); c != nil {
 		v.LastCheck = ipv6CheckView("", "", c)
 		v.LastCheck.NodeID, v.LastCheck.Node = "", "" // it is the node's own
@@ -83,7 +83,7 @@ var nodeIPv6 = changeSpec[nodeIPv6Args]{
 		if err != nil {
 			return nil, err
 		}
-		r, err := c.cl.Node.GetNode(c.ctx, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: id}))
+		r, err := c.cl.Node.GetNode(c.withAddresses(), connect.NewRequest(&adminv1.GetNodeRequest{NodeId: id}))
 		if err != nil {
 			return nil, apiError(err)
 		}
@@ -138,7 +138,7 @@ var nodeIPv6 = changeSpec[nodeIPv6Args]{
 			return done{}, failure("plan_unreadable", "the stored plan is unreadable: make a new plan")
 		}
 		if a.Action == ipv6Enable {
-			r, err := c.cl.Node.GetNode(c.ctx, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: a.Node}))
+			r, err := c.cl.Node.GetNode(c.withAddresses(), connect.NewRequest(&adminv1.GetNodeRequest{NodeId: a.Node}))
 			if err != nil {
 				return done{}, apiError(err)
 			}

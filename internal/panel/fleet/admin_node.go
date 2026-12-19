@@ -395,6 +395,9 @@ func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, t
 	out.DecoyAgentMode = agentMode
 	out.DecoyAgentSha256 = n.DecoyAgentHash
 	out.DecoySiteId = n.DecoySiteID
+	if auth.HidesNodeAddresses(ctx) {
+		auth.HideNode(ctx, out)
+	}
 	return out
 }
 
@@ -625,10 +628,13 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 			}
 			nf.Engines = append(nf.Engines, e.Protocol+": "+v)
 		}
+		if auth.HidesNodeAddresses(ctx) {
+			nf.Hostname = "" // the server's own name usually resolves to its address
+		}
 		resp.Facts = nf
 	}
 	for _, row := range inbounds {
-		resp.Inbounds = append(resp.Inbounds, f.inboundMsg(n, row))
+		resp.Inbounds = append(resp.Inbounds, f.inboundMsg(ctx, n, row))
 	}
 	if live.Connected {
 		if m := view.Metrics; m != nil {
@@ -655,6 +661,7 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	for _, t := range top {
 		resp.TopToday = append(resp.TopToday, &adminv1.TopUser{UserId: t.UserID, UserName: t.UserName, Bytes: t.Bytes})
 	}
+	auth.CutMessage(ctx, resp) // the checks' texts, the bind error of a shared port
 	return connect.NewResponse(resp), nil
 }
 
@@ -741,7 +748,7 @@ func inboundStateMsg(s string) adminv1.InboundState {
 }
 
 // inboundMsg builds the admin Inbound; port and TLS name come from the plugin's own spec when it builds.
-func (f *Fleet) inboundMsg(n store.NodeRow, row store.FleetInboundRow) *adminv1.Inbound {
+func (f *Fleet) inboundMsg(ctx context.Context, n store.NodeRow, row store.FleetInboundRow) *adminv1.Inbound {
 	out := &adminv1.Inbound{
 		Id: row.ID, ProfileId: row.ProfileID, ProfileName: row.ProfileName, Protocol: row.Protocol, NodeId: n.ID, NodeName: n.Name,
 		Port: uint32(row.PortOverride), TlsServerName: row.TLSNameOverride, State: inboundStateMsg(row.State), LastError: row.LastError,
@@ -757,6 +764,9 @@ func (f *Fleet) inboundMsg(n store.NodeRow, row store.FleetInboundRow) *adminv1.
 		out.Cdn = plugin.ServerCDN(spec)
 
 		out.RealityTarget = plugin.RealityTargetShown(spec)
+	}
+	if auth.HidesInboundAddresses(ctx) {
+		auth.HideInbound(ctx, out, n.Address)
 	}
 	return out
 }

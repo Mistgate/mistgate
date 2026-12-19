@@ -224,6 +224,9 @@ message PreviewProfileResponse {
   ObfuscationScore obfuscation_score = 6;
   // In which subscription formats the draft works (as ProfileSummary.formats). Empty while there are errors.
   repeated ProfileFormat formats = 7;
+  // The caller is an API token the owner has not allowed to see node addresses: node_id was given, and the fragment is drawn for a
+  // placeholder host and not for the node's own address.
+  bool address_hidden = 8;
 }
 
 // How far an AWG profile is from the fingerprints a censor knows, 0-100, and why. value = clamp(base + the sum of
@@ -420,6 +423,9 @@ message GetDnsTunnelRecordsResponse {
   int64 checked_unix = 11 [jstype = JS_NUMBER];
   // The node has reported its public key (agent.proto InboundHealth.server_public_key); the app cannot use the server before.
   bool public_reported = 12;
+  // Set when the node's address is left out of the A record's value (and of what a lookup returned instead): the caller is a token
+  // the owner has not allowed to see node addresses.
+  bool address_hidden = 13;
 }
 
 message DnsTunnelRecord {

@@ -42,6 +42,7 @@ type APIToken struct {
 	LastUsedIP, LastUsedVia  string
 	AssistantOnly            bool
 	AllowBulkUserChanges     bool
+	AllowNodeAddresses       bool // the owner lets this token see node addresses and certificate pins
 }
 
 // Revoked reports whether the token was revoked.
@@ -51,15 +52,15 @@ func (t APIToken) Revoked() bool { return !t.RevokedAt.IsZero() }
 func (t APIToken) Expired(now time.Time) bool { return !now.Before(t.ExpiresAt) }
 
 const tokenColumns = `t.id, t.name, t.profile, t.hint, t.rate_per_min, t.created_by, COALESCE(a.display_name, '') AS created_by_name,
-	t.revoked_by, t.created_at, t.expires_at, t.revoked_at, t.last_used_at, t.last_used_ip, t.last_used_via, t.assistant_only, t.allow_bulk_user_changes`
+	t.revoked_by, t.created_at, t.expires_at, t.revoked_at, t.last_used_at, t.last_used_ip, t.last_used_via, t.assistant_only, t.allow_bulk_user_changes, t.allow_node_addresses`
 
 const tokenFrom = ` FROM api_token t LEFT JOIN admin a ON a.id = t.created_by `
 
 func scanToken(r rowScanner) (APIToken, error) {
 	var t APIToken
-	var created, expires, revoked, used, allowBulk int64
+	var created, expires, revoked, used, allowBulk, allowAddr int64
 	err := r.Scan(&t.ID, &t.Name, &t.Profile, &t.Hint, &t.RatePerMin, &t.CreatedBy, &t.CreatedByName,
-		&t.RevokedBy, &created, &expires, &revoked, &used, &t.LastUsedIP, &t.LastUsedVia, &t.AssistantOnly, &allowBulk)
+		&t.RevokedBy, &created, &expires, &revoked, &used, &t.LastUsedIP, &t.LastUsedVia, &t.AssistantOnly, &allowBulk, &allowAddr)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -73,7 +74,7 @@ func scanToken(r rowScanner) (APIToken, error) {
 	if used != 0 {
 		t.LastUsedAt = fromUnix(used)
 	}
-	t.AllowBulkUserChanges = allowBulk != 0
+	t.AllowBulkUserChanges, t.AllowNodeAddresses = allowBulk != 0, allowAddr != 0
 	return t, nil
 }
 
@@ -85,12 +86,12 @@ func (s *Store) CreateAPIToken(ctx context.Context, t APIToken, secretHash []byt
 		Stmt{Query: `SELECT count(*) AS live_tokens FROM api_token WHERE assistant_only = 0 AND revoked_at = 0 AND expires_at > ?`,
 			Args: []any{unix(t.CreatedAt)}, Returning: true},
 		Stmt{Query: `INSERT INTO api_token
-		(id, name, name_key, profile, secret_hash, hint, rate_per_min, created_by, created_at, expires_at, allow_bulk_user_changes)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+		(id, name, name_key, profile, secret_hash, hint, rate_per_min, created_by, created_at, expires_at, allow_bulk_user_changes, allow_node_addresses)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 		WHERE (SELECT count(*) FROM api_token WHERE assistant_only = 0 AND revoked_at = 0 AND expires_at > ?) < ?
 		AND NOT EXISTS (SELECT 1 FROM api_token WHERE assistant_only = 0 AND name_key = ? AND revoked_at = 0)`,
 			Args: []any{t.ID, t.Name, strings.ToLower(t.Name), t.Profile, secretHash, t.Hint, int64(t.RatePerMin), t.CreatedBy,
-				unix(t.CreatedAt), unix(t.ExpiresAt), int64(boolInt(t.AllowBulkUserChanges)), unix(t.CreatedAt), int64(MaxLiveTokens), strings.ToLower(t.Name)}},
+				unix(t.CreatedAt), unix(t.ExpiresAt), int64(boolInt(t.AllowBulkUserChanges)), int64(boolInt(t.AllowNodeAddresses)), unix(t.CreatedAt), int64(MaxLiveTokens), strings.ToLower(t.Name)}},
 	)
 	if err != nil {
 		if accIsUnique(err) && strings.Contains(err.Error(), "name_key") {
@@ -121,7 +122,17 @@ func (s *Store) GetAPIToken(ctx context.Context, id string) (APIToken, error) {
 
 // SetAPITokenBulk changes whether a live API token may change more than the ordinary fixed one-hour user budget.
 func (s *Store) SetAPITokenBulk(ctx context.Context, id string, allow bool, now time.Time) (APIToken, error) {
-	res, err := s.W.ExecContext(ctx, `UPDATE api_token SET allow_bulk_user_changes = ?
+	return s.setTokenFlag(ctx, "allow_bulk_user_changes", id, allow, now)
+}
+
+// SetAPITokenNodeAddresses changes whether a live API token sees the addresses and certificate pins of the nodes.
+func (s *Store) SetAPITokenNodeAddresses(ctx context.Context, id string, allow bool, now time.Time) (APIToken, error) {
+	return s.setTokenFlag(ctx, "allow_node_addresses", id, allow, now)
+}
+
+// setTokenFlag sets one 0/1 permission column of a live token (column is one of the constants above, never input).
+func (s *Store) setTokenFlag(ctx context.Context, column, id string, allow bool, now time.Time) (APIToken, error) {
+	res, err := s.W.ExecContext(ctx, `UPDATE api_token SET `+column+` = ?
 		WHERE id = ? AND assistant_only = 0 AND revoked_at = 0 AND expires_at > ?`, boolInt(allow), id, unix(now))
 	if err != nil {
 		return APIToken{}, err

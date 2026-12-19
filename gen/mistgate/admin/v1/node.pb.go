@@ -335,7 +335,9 @@ type Node struct {
 	// The library site this node serves (mode "own"); empty when none (DecoySiteService).
 	DecoySiteId string `protobuf:"bytes,44,opt,name=decoy_site_id,json=decoySiteId,proto3" json:"decoy_site_id,omitempty"`
 	// Who the node is handed out to; the groups that receive it are those whose Group.disabled_node_ids lacks this node. Always set.
-	Sharing       *NodeShareSummary `protobuf:"bytes,45,opt,name=sharing,proto3" json:"sharing,omitempty"`
+	Sharing *NodeShareSummary `protobuf:"bytes,45,opt,name=sharing,proto3" json:"sharing,omitempty"`
+	// The caller is an API token the owner has not allowed to see node addresses: address and the IPv6 addresses of the node are left empty.
+	AddressHidden bool `protobuf:"varint,46,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -685,6 +687,13 @@ func (x *Node) GetSharing() *NodeShareSummary {
 	return nil
 }
 
+func (x *Node) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
+	}
+	return false
+}
+
 // How a node is handed out, for the nodes list and the node's page.
 type NodeShareSummary struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -805,7 +814,10 @@ type NodeIpv6 struct {
 	Src string `protobuf:"bytes,5,opt,name=src,proto3" json:"src,omitempty"`
 	// The latest outside check of the entry's address (while the entry is on), else the latest of any address: when, by whom
 	// (sender), and the verdict of every port. Unset when the node was never checked.
-	LastCheck     *CheckIpv6Response `protobuf:"bytes,6,opt,name=last_check,json=lastCheck,proto3" json:"last_check,omitempty"` // Fields 7 to 15 are for changing the address of the entry (prefix, rotation state, the old address and until when).
+	LastCheck *CheckIpv6Response `protobuf:"bytes,6,opt,name=last_check,json=lastCheck,proto3" json:"last_check,omitempty"`
+	// Fields 7 to 15 are for changing the address of the entry (prefix, rotation state, the old address and until when).
+	// The entry is on. Set whether or not entry is empty: a token the owner has not allowed to see node addresses gets entry empty.
+	EntryOn       bool `protobuf:"varint,16,opt,name=entry_on,json=entryOn,proto3" json:"entry_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -880,6 +892,13 @@ func (x *NodeIpv6) GetLastCheck() *CheckIpv6Response {
 		return x.LastCheck
 	}
 	return nil
+}
+
+func (x *NodeIpv6) GetEntryOn() bool {
+	if x != nil {
+		return x.EntryOn
+	}
+	return false
 }
 
 type Ipv6Address struct {
@@ -7579,7 +7598,7 @@ var File_mistgate_admin_v1_node_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xc7\x0e\n" +
+	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xee\x0e\n" +
 	"\x04Node\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
@@ -7633,7 +7652,8 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\x16bridge_port_profile_id\x18* \x01(\tR\x13bridgePortProfileId\x12'\n" +
 	"\x10link_via_node_id\x18+ \x01(\tR\rlinkViaNodeId\x12\"\n" +
 	"\rdecoy_site_id\x18, \x01(\tR\vdecoySiteId\x12=\n" +
-	"\asharing\x18- \x01(\v2#.mistgate.admin.v1.NodeShareSummaryR\asharing\"\xab\x02\n" +
+	"\asharing\x18- \x01(\v2#.mistgate.admin.v1.NodeShareSummaryR\asharing\x12%\n" +
+	"\x0eaddress_hidden\x18. \x01(\bR\raddressHidden\"\xab\x02\n" +
 	"\x10NodeShareSummary\x124\n" +
 	"\x04mode\x18\x01 \x01(\x0e2 .mistgate.admin.v1.NodeShareModeR\x04mode\x12)\n" +
 	"\x10groups_receiving\x18\x02 \x01(\rR\x0fgroupsReceiving\x12!\n" +
@@ -7641,7 +7661,7 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\fchanged_unix\x18\x04 \x01(\x03B\x020\x02R\vchangedUnix\x12\x12\n" +
 	"\x04idle\x18\x05 \x01(\bR\x04idle\x12)\n" +
 	"\x10people_receiving\x18\x06 \x01(\rR\x0fpeopleReceiving\x12-\n" +
-	"\x13people_held_by_list\x18\a \x01(\rR\x10peopleHeldByList\"\x8d\x02\n" +
+	"\x13people_held_by_list\x18\a \x01(\rR\x10peopleHeldByList\"\xa8\x02\n" +
 	"\bNodeIpv6\x12\x14\n" +
 	"\x05entry\x18\x01 \x01(\tR\x05entry\x12'\n" +
 	"\x0fentry_supported\x18\x02 \x01(\bR\x0eentrySupported\x12-\n" +
@@ -7649,7 +7669,8 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\taddresses\x18\x04 \x03(\v2\x1e.mistgate.admin.v1.Ipv6AddressR\taddresses\x12\x10\n" +
 	"\x03src\x18\x05 \x01(\tR\x03src\x12C\n" +
 	"\n" +
-	"last_check\x18\x06 \x01(\v2$.mistgate.admin.v1.CheckIpv6ResponseR\tlastCheck\"F\n" +
+	"last_check\x18\x06 \x01(\v2$.mistgate.admin.v1.CheckIpv6ResponseR\tlastCheck\x12\x19\n" +
+	"\bentry_on\x18\x10 \x01(\bR\aentryOn\"F\n" +
 	"\vIpv6Address\x12\x18\n" +
 	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x1d\n" +
 	"\n" +

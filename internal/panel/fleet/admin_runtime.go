@@ -12,6 +12,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/logscrub"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -108,6 +109,9 @@ func (s nodeService) GetNodeRuntime(ctx context.Context, req *connect.Request[ad
 		}
 		sort.Strings(out.UnknownRunningInboundIds)
 		resp.Nodes = append(resp.Nodes, out)
+	}
+	if auth.HidesNodeAddresses(ctx) {
+		auth.CutMessage(ctx, resp) // an inbound's last error can quote the node's address
 	}
 	return connect.NewResponse(resp), nil
 }

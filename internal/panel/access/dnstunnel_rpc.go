@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/dnstunnel"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -20,7 +21,8 @@ import (
 const dnsCheckTimeout = 15 * time.Second
 
 // GetDnsTunnelRecords says which DNS records the owner adds for the zone of a DNS tunnel inbound and, with check, what the public
-// DNS holds. Nothing in the answer is secret: the zone, the name server and the node's address are what goes into DNS anyway.
+// DNS holds. Nothing in it is secret except for a token the owner has not allowed to see node addresses: the A record's value is the
+// node's address, which it does not get (address_hidden).
 func (s *Service) GetDnsTunnelRecords(ctx context.Context, req *connect.Request[adminv1.GetDnsTunnelRecordsRequest]) (*connect.Response[adminv1.GetDnsTunnelRecordsResponse], error) {
 	f, merged, err := s.loadFull(ctx, req.Msg.InboundId)
 	if errors.Is(err, store.ErrNotFound) {
@@ -83,7 +85,24 @@ func (s *Service) GetDnsTunnelRecords(ctx context.Context, req *connect.Request[
 	} else {
 		loadDNSCheck(f.Inbound.DNSCheckJSON, resp, records)
 	}
+	if auth.HidesNodeAddresses(ctx) {
+		hideDNSTunnelAddress(ctx, resp)
+	}
 	return connect.NewResponse(resp), nil
+}
+
+// hideDNSTunnelAddress leaves the node's address out of the answer, for a token the owner has not allowed to see it: the A record's
+// value is that address, and what a lookup returned instead may be it. The check itself ran with the whole address.
+func hideDNSTunnelAddress(ctx context.Context, resp *adminv1.GetDnsTunnelRecordsResponse) {
+	resp.AddressHidden = true
+	for _, r := range resp.Records {
+		if r.Type == "A" {
+			r.Value = ""
+		}
+		for i, seen := range r.Seen {
+			r.Seen[i] = auth.CutText(ctx, seen)
+		}
+	}
 }
 
 // savedDNSCheck is the last check of an inbound's records (inbound.dns_check_json): a read without check answers it while the

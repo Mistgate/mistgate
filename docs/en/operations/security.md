@@ -227,7 +227,7 @@ API tokens and the MCP server reach the panel through the same procedures as the
 
 - subscription links, user page passwords, device keys and device configurations;
 - WARP accounts and keys, profile secrets (they come back masked);
-- saved SSH passwords (a token sees only the connection details of a node's saved access: address, port, login, host key);
+- saved SSH passwords (a token sees only the connection details of a node's saved access: port, login, host key, and the address when the owner has allowed node addresses for that token);
 - backups and their settings;
 - tokens, approvals, sessions, passkeys and security settings.
 

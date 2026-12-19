@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	subhostv1 "github.com/mistgate/mistgate/gen/mistgate/subhost/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
 )
@@ -124,11 +125,11 @@ func siteNameOf(address, domain string) string {
 
 // nodeSiteName is siteNameOf the node id's address.
 func (c *call) nodeSiteName(id, domain string) string {
-	all, err := c.listNodes()
+	r, err := c.cl.Node.ListNodes(c.withAddresses(), connect.NewRequest(&adminv1.ListNodesRequest{}))
 	if err != nil {
 		return ""
 	}
-	n, err := resolveNode(all, id)
+	n, err := resolveNode(r.Msg.GetNodes(), id)
 	if err != nil {
 		return ""
 	}
@@ -174,7 +175,7 @@ func subHostDomain(raw string) (string, error) {
 
 // subHostDNSFact checks under planning grants whether the domain (and the site name) points at the node: the "dns" fact and whether it matched.
 func subHostDNSFact(c *call, nodeID, domain, siteName string) (string, bool, error) {
-	r, err := c.cl.SubHost.CheckSubscriptionHostDomain(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&subhostv1.CheckSubscriptionHostDomainRequest{
+	r, err := c.cl.SubHost.CheckSubscriptionHostDomain(c.e.cfg.Auth.WithPlanning(c.withAddresses()), connect.NewRequest(&subhostv1.CheckSubscriptionHostDomainRequest{
 		NodeId: nodeID, Domain: domain, SiteName: siteName}))
 	if err != nil {
 		return "", false, scrubError(apiError(err))
@@ -194,6 +195,11 @@ func subHostPlan(c *call, base string, params any, reason, summary string, facts
 	out, err := c.e.createPlan(c, base, encoded, reason, &planned{Summary: summary, Facts: facts, Danger: []string{dangerStepUp, dangerFleet}, Params: params})
 	if err != nil {
 		return nil, nil, scrubError(err)
+	}
+	for i := range out.Facts { // the owner's card (stored) names the addresses the DNS should hold; the agent's answer does not
+		if out.Facts[i].Key == "dns" {
+			out.Facts[i].Value = noAddr(out.Facts[i].Value)
+		}
 	}
 	return planResult(out)
 }
@@ -296,7 +302,7 @@ func subHostSetPlanTool() toolDef {
 			}
 			p := subHostSetParams{NodeID: id, Name: name, Domain: domain, SiteName: site, SkipDNSCheck: in.SkipDNSCheck}
 			facts := []Fact{{Key: "node", Value: nm(name), Untrusted: true}, {Key: "domain", Value: domain, Untrusted: true}, {Key: "dns", Value: dns}}
-			if site != "" {
+			if site != "" { // the owner's card shows it; the answer to the agent has the node's names cut (cutAddresses)
 				facts = append(facts, Fact{Key: "site_name", Value: site, Untrusted: true})
 			}
 			return subHostPlan(c, base, p, reason, "Make the subdomain on this node the panel's public address once the node is ready: subscriptions and the agents' link move to it.", facts)

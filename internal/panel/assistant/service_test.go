@@ -288,6 +288,14 @@ func (assistantTestMCPAuth) WithPlanning(ctx context.Context) context.Context {
 	return auth.WithPlanning(ctx)
 }
 
+func (a assistantTestMCPAuth) TextCutter(ctx context.Context) (context.Context, func(string) string) {
+	return a.auth.TextCutter(ctx)
+}
+
+func (assistantTestMCPAuth) WithNodeAddresses(ctx context.Context) context.Context {
+	return auth.WithNodeAddresses(ctx)
+}
+
 func (a assistantTestMCPAuth) WithApprovedStepUp(ctx context.Context, planID string) context.Context {
 	return a.auth.WithApprovedStepUp(ctx, planID)
 }

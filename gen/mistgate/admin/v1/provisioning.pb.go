@@ -1413,8 +1413,10 @@ type NodeServerAccess struct {
 	PasswordLogin bool `protobuf:"varint,12,opt,name=password_login,json=passwordLogin,proto3" json:"password_login,omitempty"`
 	// SHA256 fingerprint of the panel key, empty when this node uses another login method.
 	PanelKeyFingerprint string `protobuf:"bytes,13,opt,name=panel_key_fingerprint,json=panelKeyFingerprint,proto3" json:"panel_key_fingerprint,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Set when host is left empty: the caller is a token the owner has not allowed to see node addresses.
+	AddressHidden bool `protobuf:"varint,14,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeServerAccess) Reset() {
@@ -1536,6 +1538,13 @@ func (x *NodeServerAccess) GetPanelKeyFingerprint() string {
 		return x.PanelKeyFingerprint
 	}
 	return ""
+}
+
+func (x *NodeServerAccess) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
+	}
+	return false
 }
 
 type ListNodeServerAccessRequest struct {
@@ -2617,7 +2626,7 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	"\fcreated_unix\x18\x04 \x01(\x03B\x020\x02R\vcreatedUnix\"\x88\x01\n" +
 	"\x1fListNodeProvisionEventsResponse\x12=\n" +
 	"\x06events\x18\x01 \x03(\v2%.mistgate.admin.v1.NodeProvisionEventR\x06events\x12&\n" +
-	"\rnext_after_id\x18\x02 \x01(\x04B\x020\x02R\vnextAfterId\"\xda\x03\n" +
+	"\rnext_after_id\x18\x02 \x01(\x04B\x020\x02R\vnextAfterId\"\x81\x04\n" +
 	"\x10NodeServerAccess\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12\x12\n" +
@@ -2632,7 +2641,8 @@ const file_mistgate_admin_v1_provisioning_proto_rawDesc = "" +
 	" \x01(\bR\vnodeRetired\x12%\n" +
 	"\x0epassword_saved\x18\v \x01(\bR\rpasswordSaved\x12%\n" +
 	"\x0epassword_login\x18\f \x01(\bR\rpasswordLogin\x122\n" +
-	"\x15panel_key_fingerprint\x18\r \x01(\tR\x13panelKeyFingerprint\"\x1d\n" +
+	"\x15panel_key_fingerprint\x18\r \x01(\tR\x13panelKeyFingerprint\x12%\n" +
+	"\x0eaddress_hidden\x18\x0e \x01(\bR\raddressHidden\"\x1d\n" +
 	"\x1bListNodeServerAccessRequest\"[\n" +
 	"\x1cListNodeServerAccessResponse\x12;\n" +
 	"\x06access\x18\x01 \x03(\v2#.mistgate.admin.v1.NodeServerAccessR\x06access\"\xc6\x01\n" +

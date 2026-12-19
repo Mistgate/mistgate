@@ -1134,7 +1134,10 @@ type PreviewProfileResponse struct {
 	// AWG only, absent otherwise and while there are errors.
 	ObfuscationScore *ObfuscationScore `protobuf:"bytes,6,opt,name=obfuscation_score,json=obfuscationScore,proto3" json:"obfuscation_score,omitempty"`
 	// In which subscription formats the draft works (as ProfileSummary.formats). Empty while there are errors.
-	Formats       []*ProfileFormat `protobuf:"bytes,7,rep,name=formats,proto3" json:"formats,omitempty"`
+	Formats []*ProfileFormat `protobuf:"bytes,7,rep,name=formats,proto3" json:"formats,omitempty"`
+	// The caller is an API token the owner has not allowed to see node addresses: node_id was given, and the fragment is drawn for a
+	// placeholder host and not for the node's own address.
+	AddressHidden bool `protobuf:"varint,8,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1216,6 +1219,13 @@ func (x *PreviewProfileResponse) GetFormats() []*ProfileFormat {
 		return x.Formats
 	}
 	return nil
+}
+
+func (x *PreviewProfileResponse) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
+	}
+	return false
 }
 
 // How far an AWG profile is from the fingerprints a censor knows, 0-100, and why. value = clamp(base + the sum of
@@ -2309,8 +2319,11 @@ type GetDnsTunnelRecordsResponse struct {
 	CheckedUnix int64 `protobuf:"varint,11,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
 	// The node has reported its public key (agent.proto InboundHealth.server_public_key); the app cannot use the server before.
 	PublicReported bool `protobuf:"varint,12,opt,name=public_reported,json=publicReported,proto3" json:"public_reported,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Set when the node's address is left out of the A record's value (and of what a lookup returned instead): the caller is a token
+	// the owner has not allowed to see node addresses.
+	AddressHidden bool `protobuf:"varint,13,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetDnsTunnelRecordsResponse) Reset() {
@@ -2423,6 +2436,13 @@ func (x *GetDnsTunnelRecordsResponse) GetCheckedUnix() int64 {
 func (x *GetDnsTunnelRecordsResponse) GetPublicReported() bool {
 	if x != nil {
 		return x.PublicReported
+	}
+	return false
+}
+
+func (x *GetDnsTunnelRecordsResponse) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
 	}
 	return false
 }
@@ -2603,7 +2623,7 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\x15PreviewProfileRequest\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12#\n" +
 	"\rsettings_json\x18\x02 \x01(\tR\fsettingsJson\x12\x17\n" +
-	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\xfc\x02\n" +
+	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\xa3\x03\n" +
 	"\x16PreviewProfileResponse\x125\n" +
 	"\x06errors\x18\x01 \x03(\v2\x1d.mistgate.admin.v1.FieldErrorR\x06errors\x12%\n" +
 	"\x0eclient_preview\x18\x02 \x01(\tR\rclientPreview\x12!\n" +
@@ -2611,7 +2631,8 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\asummary\x18\x04 \x01(\tR\asummary\x129\n" +
 	"\bwarnings\x18\x05 \x03(\v2\x1d.mistgate.admin.v1.FieldErrorR\bwarnings\x12P\n" +
 	"\x11obfuscation_score\x18\x06 \x01(\v2#.mistgate.admin.v1.ObfuscationScoreR\x10obfuscationScore\x12:\n" +
-	"\aformats\x18\a \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\"\x84\x01\n" +
+	"\aformats\x18\a \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\x12%\n" +
+	"\x0eaddress_hidden\x18\b \x01(\bR\raddressHidden\"\x84\x01\n" +
 	"\x10ObfuscationScore\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\rR\x05value\x12\x12\n" +
 	"\x04base\x18\x02 \x01(\rR\x04base\x12\x12\n" +
@@ -2705,7 +2726,7 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\x1aGetDnsTunnelRecordsRequest\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x14\n" +
-	"\x05check\x18\x02 \x01(\bR\x05check\"\xa3\x03\n" +
+	"\x05check\x18\x02 \x01(\bR\x05check\"\xca\x03\n" +
 	"\x1bGetDnsTunnelRecordsResponse\x12\x1d\n" +
 	"\n" +
 	"inbound_id\x18\x01 \x01(\tR\tinboundId\x12\x17\n" +
@@ -2721,7 +2742,8 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\areached\x18\n" +
 	" \x01(\tR\areached\x12%\n" +
 	"\fchecked_unix\x18\v \x01(\x03B\x020\x02R\vcheckedUnix\x12'\n" +
-	"\x0fpublic_reported\x18\f \x01(\bR\x0epublicReported\"\x94\x01\n" +
+	"\x0fpublic_reported\x18\f \x01(\bR\x0epublicReported\x12%\n" +
+	"\x0eaddress_hidden\x18\r \x01(\bR\raddressHidden\"\x94\x01\n" +
 	"\x0fDnsTunnelRecord\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +

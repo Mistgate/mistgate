@@ -1079,8 +1079,10 @@ type CheckResult struct {
 	// Hysteria2 only: the packets the panel's own QUIC client sent during the round, the handshake included, and declared
 	// lost: the way from the panel's server to the node (the way back is the node's count, CheckCell.node_lost_hour). 0 for
 	// the other protocols and for rounds from before these fields.
-	UdpSent       uint32 `protobuf:"varint,10,opt,name=udp_sent,json=udpSent,proto3" json:"udp_sent,omitempty"`
-	UdpLost       uint32 `protobuf:"varint,11,opt,name=udp_lost,json=udpLost,proto3" json:"udp_lost,omitempty"`
+	UdpSent uint32 `protobuf:"varint,10,opt,name=udp_sent,json=udpSent,proto3" json:"udp_sent,omitempty"`
+	UdpLost uint32 `protobuf:"varint,11,opt,name=udp_lost,json=udpLost,proto3" json:"udp_lost,omitempty"`
+	// The caller is an API token the owner has not allowed to see node addresses: exit_ip is left empty and addresses are cut from error_detail.
+	AddressHidden bool `protobuf:"varint,12,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1190,6 +1192,13 @@ func (x *CheckResult) GetUdpLost() uint32 {
 		return x.UdpLost
 	}
 	return 0
+}
+
+func (x *CheckResult) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
+	}
+	return false
 }
 
 // Half-hour bucket of one cell. start is aligned to :00 or :30 UTC.
@@ -2715,8 +2724,10 @@ type DoctorItem struct {
 	AcceptedUnix   int64  `protobuf:"varint,10,opt,name=accepted_unix,json=acceptedUnix,proto3" json:"accepted_unix,omitempty"`
 	AcceptedBy     string `protobuf:"bytes,11,opt,name=accepted_by,json=acceptedBy,proto3" json:"accepted_by,omitempty"`
 	AcceptedByName string `protobuf:"bytes,12,opt,name=accepted_by_name,json=acceptedByName,proto3" json:"accepted_by_name,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The caller is an API token the owner has not allowed to see node addresses: addresses are cut from detail and params.
+	AddressHidden bool `protobuf:"varint,13,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DoctorItem) Reset() {
@@ -2831,6 +2842,13 @@ func (x *DoctorItem) GetAcceptedByName() string {
 		return x.AcceptedByName
 	}
 	return ""
+}
+
+func (x *DoctorItem) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
+	}
+	return false
 }
 
 // The doctor state of one node.
@@ -3900,7 +3918,7 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"\n" +
 	"profile_id\x18\x01 \x01(\tR\tprofileId\x12!\n" +
 	"\fprofile_name\x18\x02 \x01(\tR\vprofileName\x12\x1a\n" +
-	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"\xf5\x02\n" +
+	"\bprotocol\x18\x03 \x01(\tR\bprotocol\"\x9c\x03\n" +
 	"\vCheckResult\x126\n" +
 	"\x06status\x18\x01 \x01(\x0e2\x1e.mistgate.admin.v1.CheckStatusR\x06status\x12\x1b\n" +
 	"\aat_unix\x18\x02 \x01(\x03B\x020\x02R\x06atUnix\x12\x1d\n" +
@@ -3917,7 +3935,8 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"responseMs\x12\x19\n" +
 	"\budp_sent\x18\n" +
 	" \x01(\rR\audpSent\x12\x19\n" +
-	"\budp_lost\x18\v \x01(\rR\audpLost\"w\n" +
+	"\budp_lost\x18\v \x01(\rR\audpLost\x12%\n" +
+	"\x0eaddress_hidden\x18\f \x01(\bR\raddressHidden\"w\n" +
 	"\vCheckBucket\x12!\n" +
 	"\n" +
 	"start_unix\x18\x01 \x01(\x03B\x020\x02R\tstartUnix\x12\x0e\n" +
@@ -4061,7 +4080,7 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	"\x10CountryNowSource\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xf6\x03\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\"\x9d\x04\n" +
 	"\n" +
 	"DoctorItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
@@ -4078,7 +4097,8 @@ const file_mistgate_admin_v1_health_proto_rawDesc = "" +
 	" \x01(\x03B\x020\x02R\facceptedUnix\x12\x1f\n" +
 	"\vaccepted_by\x18\v \x01(\tR\n" +
 	"acceptedBy\x12(\n" +
-	"\x10accepted_by_name\x18\f \x01(\tR\x0eacceptedByName\x1a9\n" +
+	"\x10accepted_by_name\x18\f \x01(\tR\x0eacceptedByName\x12%\n" +
+	"\x0eaddress_hidden\x18\r \x01(\bR\raddressHidden\x1a9\n" +
 	"\vParamsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa2\x03\n" +

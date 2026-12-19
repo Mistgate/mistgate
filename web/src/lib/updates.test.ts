@@ -59,6 +59,7 @@ const node = (over: Partial<NodeUpdate> = {}): NodeUpdate => ({
   onlineUsers: 0,
   address: "de1.example.com",
   arch: "amd64",
+  addressHidden: false,
   ...over,
 });
 const step = (over: Partial<Step> = {}): Step => ({

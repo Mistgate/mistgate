@@ -222,7 +222,7 @@ func (c *call) gatherAccess(in *accessInput, nodeRef, groupRef string, withUsers
 		}
 		an := accNode{ID: clean(n.GetId(), 80), Name: nm(n.GetName()), Country: clean(n.GetCountryCode(), 8), Status: st}
 		if v6 := n.GetIpv6(); v6 != nil {
-			an.IPv6Supported, an.IPv6On = v6.GetEntrySupported(), v6.GetEntry() != ""
+			an.IPv6Supported, an.IPv6On = v6.GetEntrySupported(), v6.GetEntry() != "" || v6.GetEntryOn()
 		}
 		ids[n.GetId()] = n.GetName()
 		in.Nodes = append(in.Nodes, an)
