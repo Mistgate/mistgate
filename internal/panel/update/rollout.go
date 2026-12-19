@@ -1248,6 +1248,9 @@ func (p *pass) send(x *store.StepRow, n store.NodeRow) {
 			}
 			delete(s.preparing, nodeID)
 			prepared, step := s.stepPass(runCtx, rolloutID, nodeID)
+			if prepared != nil {
+				prepared.downloadWait = s.downloadTimeoutOrDefault(runCtx) // stepPass leaves it zero; sendPrepared needs the owner's setting
+			}
 			if prepared == nil || prepared.ro.Status != store.RolloutRunning || step.State != store.StepPending {
 				return
 			}
