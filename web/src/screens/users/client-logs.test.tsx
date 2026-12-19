@@ -152,9 +152,9 @@ describe("asking a device for its logs", () => {
     await item("Request logs");
     expect(dialog().textContent).toContain("Request logs: Office PC");
     expect(dialog().textContent).toContain(en["clientlogs.ttl"]);
-    // the app reads the request only at its hourly sync and shows it on Diagnostics: the owner is told so
+    // the app reads the request only at its hourly sync, and versions before 0.1.10 show it only on Diagnostics: the owner is told so
     expect(dialog().textContent).toContain(en["clientlogs.askBody"]);
-    expect(en["clientlogs.askBody"]).toMatch(/next sync.*Diagnostics/);
+    expect(en["clientlogs.askBody"]).toMatch(/next sync.*before 0\.1\.10.*Diagnostics/);
     expect(dialog().textContent).toContain(en["clientlogs.noteHint"]);
     const note = dialog().querySelector<HTMLInputElement>("input")!;
     expect(note.maxLength).toBe(200);
