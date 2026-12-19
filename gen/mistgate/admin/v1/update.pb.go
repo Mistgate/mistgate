@@ -2263,8 +2263,10 @@ type NodeUpdate struct {
 	// The schedule could not start within 2 hours of its time (the node was offline, another update was running, the
 	// bundle changed): it is kept, marked missed, and never starts by itself. Schedule again or cancel it.
 	ScheduledMissed bool `protobuf:"varint,17,opt,name=scheduled_missed,json=scheduledMissed,proto3" json:"scheduled_missed,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The caller is an API token the owner has not allowed to see node addresses: address is left empty.
+	AddressHidden bool `protobuf:"varint,18,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *NodeUpdate) Reset() {
@@ -2412,6 +2414,13 @@ func (x *NodeUpdate) GetScheduledTimezoneOffsetMinutes() int32 {
 func (x *NodeUpdate) GetScheduledMissed() bool {
 	if x != nil {
 		return x.ScheduledMissed
+	}
+	return false
+}
+
+func (x *NodeUpdate) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
 	}
 	return false
 }
@@ -4500,7 +4509,7 @@ const file_mistgate_admin_v1_update_proto_rawDesc = "" +
 	"to_version\x18\x04 \x01(\tR\ttoVersion\x12\x1d\n" +
 	"\bto_built\x18\x05 \x01(\x03B\x020\x02R\atoBuilt\x12\x16\n" +
 	"\x06reason\x18\x06 \x01(\tR\x06reason\x12\x1b\n" +
-	"\aat_unix\x18\a \x01(\x03B\x020\x02R\x06atUnix\"\x99\x05\n" +
+	"\aat_unix\x18\a \x01(\x03B\x020\x02R\x06atUnix\"\xc0\x05\n" +
 	"\n" +
 	"NodeUpdate\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
@@ -4522,7 +4531,8 @@ const file_mistgate_admin_v1_update_proto_rawDesc = "" +
 	"\x11scheduled_version\x18\x0e \x01(\tR\x10scheduledVersion\x12+\n" +
 	"\x0fscheduled_built\x18\x0f \x01(\x03B\x020\x02R\x0escheduledBuilt\x12I\n" +
 	"!scheduled_timezone_offset_minutes\x18\x10 \x01(\x05R\x1escheduledTimezoneOffsetMinutes\x12)\n" +
-	"\x10scheduled_missed\x18\x11 \x01(\bR\x0fscheduledMissed\"\x91\x05\n" +
+	"\x10scheduled_missed\x18\x11 \x01(\bR\x0fscheduledMissed\x12%\n" +
+	"\x0eaddress_hidden\x18\x12 \x01(\bR\raddressHidden\"\x91\x05\n" +
 	"\vRolloutStep\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1b\n" +
 	"\tnode_name\x18\x02 \x01(\tR\bnodeName\x12\x14\n" +

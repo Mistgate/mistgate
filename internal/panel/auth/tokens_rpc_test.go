@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -221,6 +222,9 @@ func TestTokenManagementNeedsStepUpAndTheOwner(t *testing.T) {
 	if _, err := e.tok.SetApiTokenBulk(tctx, connect.NewRequest(&adminv1.SetApiTokenBulkRequest{Id: id, Allow: true})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a token changes its bulk permission: %v", err)
 	}
+	if _, err := e.tok.SetApiTokenNodeAddresses(tctx, connect.NewRequest(&adminv1.SetApiTokenNodeAddressesRequest{Id: id, Allow: true})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a token lets itself see node addresses: %v", err)
+	}
 	if _, err := e.apr.ListApprovals(tctx, connect.NewRequest(&adminv1.ListApprovalsRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a token lists approvals: %v", err)
 	}
@@ -291,6 +295,65 @@ func TestSetApiTokenBulk(t *testing.T) {
 	}
 	if got := len(e.audits("api_token_bulk")); got != 2 {
 		t.Fatalf("dead-token refusals added a bulk audit row; count = %d, want 2", got)
+	}
+}
+
+// The permission to see node addresses is off by default, can be given at creation or later, and changes only from the owner's
+// session with a fresh step-up, which the audit log records.
+func TestSetApiTokenNodeAddresses(t *testing.T) {
+	e := newRPCEnv(t)
+	created, err := create(e, e.ctx, &adminv1.CreateApiTokenRequest{Name: "addr", Profile: adminv1.TokenProfile_TOKEN_PROFILE_ADMIN})
+	if err != nil || created.Token.GetAllowNodeAddresses() {
+		t.Fatalf("a new token sees node addresses by default: %+v %v", created, err)
+	}
+	if stored, _ := e.st.GetAPIToken(context.Background(), created.Token.Id); stored.AllowNodeAddresses {
+		t.Fatal("stored token has the permission by default")
+	}
+	updated, err := e.tok.SetApiTokenNodeAddresses(e.ctx, connect.NewRequest(&adminv1.SetApiTokenNodeAddressesRequest{Id: created.Token.Id, Allow: true}))
+	if err != nil || !updated.Msg.Token.GetAllowNodeAddresses() {
+		t.Fatalf("allow node addresses: %+v %v", updated, err)
+	}
+	if stored, _ := e.st.GetAPIToken(context.Background(), created.Token.Id); !stored.AllowNodeAddresses || stored.AllowBulkUserChanges {
+		t.Fatalf("stored token: %+v", stored)
+	}
+	audit := e.audits("api_token_node_addresses")
+	if len(audit) != 1 || audit[0].Actor != e.owner.ID || audit[0].Result != "ok" ||
+		!strings.Contains(audit[0].Params, `"id":"`+created.Token.Id+`"`) || !strings.Contains(audit[0].Params, `"allow":true`) {
+		t.Fatalf("audit: %+v", audit)
+	}
+	// the bearer's principal carries it
+	if stored, _ := e.st.GetAPIToken(context.Background(), created.Token.Id); !principalOf(stored, ChannelAPI).AllowNodeAddresses {
+		t.Errorf("principal: %+v", principalOf(stored, ChannelAPI))
+	}
+	// without a fresh step-up the owner's own session cannot change it either
+	if _, err := e.tok.SetApiTokenNodeAddresses(e.stale(), connect.NewRequest(&adminv1.SetApiTokenNodeAddressesRequest{Id: created.Token.Id, Allow: false})); connect.CodeOf(err) != connect.CodePermissionDenied || !strings.Contains(err.Error(), "step-up") {
+		t.Fatalf("without a step-up: %v", err)
+	}
+	if stored, _ := e.st.GetAPIToken(context.Background(), created.Token.Id); !stored.AllowNodeAddresses {
+		t.Fatal("the permission was taken back without a step-up")
+	}
+	fresh, err := e.s.newSession(context.Background(), e.owner.ID, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshCtx := authed(t, e.s, fresh.Value)
+	if back, err := e.tok.SetApiTokenNodeAddresses(freshCtx, connect.NewRequest(&adminv1.SetApiTokenNodeAddressesRequest{Id: created.Token.Id, Allow: false})); err != nil || back.Msg.Token.GetAllowNodeAddresses() {
+		t.Fatalf("take it back: %+v %v", back, err)
+	}
+	if _, err := e.tok.SetApiTokenNodeAddresses(freshCtx, connect.NewRequest(&adminv1.SetApiTokenNodeAddressesRequest{Id: "tok_nothere", Allow: true})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatalf("unknown token: %v", err)
+	}
+	// at creation
+	withIt, err := create(e, freshCtx, &adminv1.CreateApiTokenRequest{Name: "addr2", Profile: adminv1.TokenProfile_TOKEN_PROFILE_READONLY, AllowNodeAddresses: true})
+	if err != nil || !withIt.Token.GetAllowNodeAddresses() {
+		t.Fatalf("create with the permission: %+v %v", withIt, err)
+	}
+	// no token can reach the procedure over the API, and it asks for a step-up
+	if _, ok := TokenAccess(adminv1connect.ApiTokenServiceSetApiTokenNodeAddressesProcedure); ok {
+		t.Error("a token may call SetApiTokenNodeAddresses")
+	}
+	if !NeedsStepUp(adminv1connect.ApiTokenServiceSetApiTokenNodeAddressesProcedure) || ProcedureRole(adminv1connect.ApiTokenServiceSetApiTokenNodeAddressesProcedure) != store.RoleOwner {
+		t.Error("SetApiTokenNodeAddresses is not owner-only with a step-up")
 	}
 }
 

@@ -335,7 +335,9 @@ type Node struct {
 	// The library site this node serves (mode "own"); empty when none (DecoySiteService).
 	DecoySiteId string `protobuf:"bytes,44,opt,name=decoy_site_id,json=decoySiteId,proto3" json:"decoy_site_id,omitempty"`
 	// Who the node is handed out to; the groups that receive it are those whose Group.disabled_node_ids lacks this node. Always set.
-	Sharing       *NodeShareSummary `protobuf:"bytes,45,opt,name=sharing,proto3" json:"sharing,omitempty"`
+	Sharing *NodeShareSummary `protobuf:"bytes,45,opt,name=sharing,proto3" json:"sharing,omitempty"`
+	// The caller is an API token the owner has not allowed to see node addresses: address and the IPv6 addresses of the node are left empty.
+	AddressHidden bool `protobuf:"varint,46,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -683,6 +685,13 @@ func (x *Node) GetSharing() *NodeShareSummary {
 		return x.Sharing
 	}
 	return nil
+}
+
+func (x *Node) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
+	}
+	return false
 }
 
 // How a node is handed out, for the nodes list and the node's page.
@@ -7579,7 +7588,7 @@ var File_mistgate_admin_v1_node_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xc7\x0e\n" +
+	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xee\x0e\n" +
 	"\x04Node\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
@@ -7633,7 +7642,8 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\x16bridge_port_profile_id\x18* \x01(\tR\x13bridgePortProfileId\x12'\n" +
 	"\x10link_via_node_id\x18+ \x01(\tR\rlinkViaNodeId\x12\"\n" +
 	"\rdecoy_site_id\x18, \x01(\tR\vdecoySiteId\x12=\n" +
-	"\asharing\x18- \x01(\v2#.mistgate.admin.v1.NodeShareSummaryR\asharing\"\xab\x02\n" +
+	"\asharing\x18- \x01(\v2#.mistgate.admin.v1.NodeShareSummaryR\asharing\x12%\n" +
+	"\x0eaddress_hidden\x18. \x01(\bR\raddressHidden\"\xab\x02\n" +
 	"\x10NodeShareSummary\x124\n" +
 	"\x04mode\x18\x01 \x01(\x0e2 .mistgate.admin.v1.NodeShareModeR\x04mode\x12)\n" +
 	"\x10groups_receiving\x18\x02 \x01(\rR\x0fgroupsReceiving\x12!\n" +

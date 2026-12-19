@@ -92,7 +92,7 @@ func toProtoToken(t store.APIToken) *adminv1.ApiToken {
 		CreatedUnix: t.CreatedAt.Unix(), ExpiresUnix: t.ExpiresAt.Unix(), LastUsedUnix: unixOrZero(t.LastUsedAt),
 		LastUsedIp: t.LastUsedIP, LastUsedVia: via, RevokedUnix: unixOrZero(t.RevokedAt),
 		CreatedByName: t.CreatedByName, RateLimitPerMin: uint32(t.RatePerMin), Hint: t.Hint,
-		AllowBulkUserChanges: t.AllowBulkUserChanges,
+		AllowBulkUserChanges: t.AllowBulkUserChanges, AllowNodeAddresses: t.AllowNodeAddresses,
 	}
 }
 
@@ -154,7 +154,7 @@ func (r *tokenRPC) CreateApiToken(ctx context.Context, req *connect.Request[admi
 	tok := store.APIToken{
 		ID: store.NewID("tok_"), Name: name, Profile: profile, Hint: secret[len(secret)-tokenHintLen:], RatePerMin: rate,
 		CreatedBy: admin.ID, CreatedByName: admin.DisplayName, CreatedAt: now.UTC(), ExpiresAt: now.UTC().Add(time.Duration(days) * 24 * time.Hour),
-		AllowBulkUserChanges: m.AllowBulkUserChanges,
+		AllowBulkUserChanges: m.AllowBulkUserChanges, AllowNodeAddresses: m.AllowNodeAddresses,
 	}
 	switch err := s.st.CreateAPIToken(ctx, tok, hashToken(secret)); {
 	case errors.Is(err, store.ErrNameTaken):
@@ -166,7 +166,7 @@ func (r *tokenRPC) CreateApiToken(ctx context.Context, req *connect.Request[admi
 		return nil, errInternal(err)
 	}
 	s.audit(ctx, admin.ID, "token_create", "ok", s.clientIP(req), map[string]any{
-		"token_id": tok.ID, "name": tok.Name, "profile": tok.Profile, "ttl_days": days, "allow_bulk_user_changes": tok.AllowBulkUserChanges})
+		"token_id": tok.ID, "name": tok.Name, "profile": tok.Profile, "ttl_days": days, "allow_bulk_user_changes": tok.AllowBulkUserChanges, "allow_node_addresses": tok.AllowNodeAddresses})
 	return connect.NewResponse(&adminv1.CreateApiTokenResponse{Token: toProtoToken(tok), Secret: secret}), nil
 }
 
@@ -199,6 +199,37 @@ func (r *tokenRPC) SetApiTokenBulk(ctx context.Context, req *connect.Request[adm
 		"id": tok.ID, "name": tok.Name, "allow": tok.AllowBulkUserChanges,
 	})
 	return connect.NewResponse(&adminv1.SetApiTokenBulkResponse{Token: toProtoToken(tok)}), nil
+}
+
+// SetApiTokenNodeAddresses changes whether a token sees the addresses and certificate pins of the nodes in the admin API's answers.
+func (r *tokenRPC) SetApiTokenNodeAddresses(ctx context.Context, req *connect.Request[adminv1.SetApiTokenNodeAddressesRequest]) (*connect.Response[adminv1.SetApiTokenNodeAddressesResponse], error) {
+	s := r.s
+	admin, err := ownerSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := edition.Check(s.edge.Load(), edition.MCP); err != nil {
+		return nil, err
+	}
+	if err := s.RequireStepUp(ctx); err != nil {
+		return nil, err
+	}
+	id := req.Msg.Id
+	if id == "" || len(id) > maxTokenIDLen {
+		return nil, invalid("which token?")
+	}
+	tok, err := s.st.SetAPITokenNodeAddresses(ctx, id, req.Msg.Allow, s.now())
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such token"))
+	}
+	if err != nil {
+		s.log.Error("set api token node address permission", "code", "api_token_node_addresses_failed", "err", err)
+		return nil, errInternal(err)
+	}
+	s.audit(ctx, admin.ID, "api_token_node_addresses", "ok", s.clientIP(req), map[string]any{
+		"id": tok.ID, "name": tok.Name, "allow": tok.AllowNodeAddresses,
+	})
+	return connect.NewResponse(&adminv1.SetApiTokenNodeAddressesResponse{Token: toProtoToken(tok)}), nil
 }
 
 // ListApiTokens lists every token, newest first, with the server's clock.

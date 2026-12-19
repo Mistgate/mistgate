@@ -164,7 +164,7 @@ func (s *Service) touchToken(ctx context.Context, tok store.APIToken, ip netip.A
 func principalOf(tok store.APIToken, ch Channel) Principal {
 	return Principal{
 		Token: true, TokenID: tok.ID, Profile: tok.Profile, Channel: ch, Name: tok.Name, ExpiresAt: tok.ExpiresAt,
-		AllowBulkUserChanges: tok.AllowBulkUserChanges,
+		AllowBulkUserChanges: tok.AllowBulkUserChanges, AllowNodeAddresses: tok.AllowNodeAddresses,
 	}
 }
 

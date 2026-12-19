@@ -10,6 +10,7 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/buildinfo"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -131,6 +132,15 @@ func (s *Service) OutdatedAgents(ctx context.Context) (version string, names []s
 	}
 	sort.Strings(names)
 	return version, names
+}
+
+// protoFor is proto for the caller of ctx: a token the owner has not allowed to see node addresses gets none.
+func (v nodeView) protoFor(ctx context.Context) *adminv1.NodeUpdate {
+	m := v.proto()
+	if auth.HidesNodeAddresses(ctx) {
+		m.Address, m.AddressHidden = "", true
+	}
+	return m
 }
 
 // view is the admin message of a node.

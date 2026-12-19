@@ -44,6 +44,7 @@ const token = (over: Partial<Token> = {}): Token => ({
   rateLimitPerMin: 120,
   hint: "ab12",
   allowBulkUserChanges: false,
+  allowNodeAddresses: false,
   ...over,
 });
 

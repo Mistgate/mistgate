@@ -233,6 +233,7 @@ var stepUpProcedures = map[string]bool{
 	adminv1connect.WarpServiceDeleteWarpProcedure:                       true,
 	adminv1connect.ApiTokenServiceCreateApiTokenProcedure:               true,
 	adminv1connect.ApiTokenServiceSetApiTokenBulkProcedure:              true,
+	adminv1connect.ApiTokenServiceSetApiTokenNodeAddressesProcedure:     true,
 	adminv1connect.ApiTokenServiceRevokeApiTokenProcedure:               true,
 	adminv1connect.ApprovalServiceApproveProcedure:                      true,
 	ProposalSetAutomationProcedure:                                      true, // only to choose AUTO (policy_proposal.go)

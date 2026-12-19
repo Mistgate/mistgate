@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -43,6 +44,16 @@ func familyMatch(family string) (*store.CodeMatch, error) {
 		return &m, nil
 	}
 	return nil, invalid(`family must be "", "profiles" or "agent"`)
+}
+
+// eventMsgFor is eventMsg for the caller of ctx: the parameters an agent sends with an event can hold the node's addresses, which a
+// token the owner has not allowed to see them does not get.
+func eventMsgFor(ctx context.Context, e store.EventRow) *adminv1.Event {
+	m := eventMsg(e)
+	if auth.HidesNodeAddresses(ctx) {
+		m.Params = auth.HideParams(m.Params)
+	}
+	return m
 }
 
 func eventMsg(e store.EventRow) *adminv1.Event {
@@ -127,7 +138,7 @@ func (s fleetService) Overview(ctx context.Context, req *connect.Request[adminv1
 
 	resp := &adminv1.OverviewResponse{NowUnix: now.Unix(), NodesTotal: uint32(len(nodes)), Events: make([]*adminv1.Event, 0, len(events))}
 	for _, e := range events {
-		resp.Events = append(resp.Events, eventMsg(e))
+		resp.Events = append(resp.Events, eventMsgFor(ctx, e))
 	}
 
 	type consumer struct {
@@ -232,7 +243,7 @@ func (s fleetService) ListEvents(ctx context.Context, req *connect.Request[admin
 	}
 	resp := &adminv1.ListEventsResponse{HasMore: more}
 	for _, e := range rows {
-		resp.Events = append(resp.Events, eventMsg(e))
+		resp.Events = append(resp.Events, eventMsgFor(ctx, e))
 	}
 	return connect.NewResponse(resp), nil
 }

@@ -442,6 +442,8 @@ message NodeUpdate {
   // The schedule could not start within 2 hours of its time (the node was offline, another update was running, the
   // bundle changed): it is kept, marked missed, and never starts by itself. Schedule again or cancel it.
   bool scheduled_missed = 17;
+  // The caller is an API token the owner has not allowed to see node addresses: address is left empty.
+  bool address_hidden = 18;
 }
 
 // ---------------------------------------------------------------------------------------------------

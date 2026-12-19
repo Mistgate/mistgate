@@ -186,6 +186,8 @@ message Node {
   string decoy_site_id = 44;
   // Who the node is handed out to; the groups that receive it are those whose Group.disabled_node_ids lacks this node. Always set.
   NodeShareSummary sharing = 45;
+  // The caller is an API token the owner has not allowed to see node addresses: address and the IPv6 addresses of the node are left empty.
+  bool address_hidden = 46;
 }
 
 // How a node is handed out, for the nodes list and the node's page.

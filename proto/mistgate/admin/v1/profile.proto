@@ -224,6 +224,9 @@ message PreviewProfileResponse {
   ObfuscationScore obfuscation_score = 6;
   // In which subscription formats the draft works (as ProfileSummary.formats). Empty while there are errors.
   repeated ProfileFormat formats = 7;
+  // The caller is an API token the owner has not allowed to see node addresses: node_id was given, and the fragment is drawn for a
+  // placeholder host and not for the node's own address.
+  bool address_hidden = 8;
 }
 
 // How far an AWG profile is from the fingerprints a censor knows, 0-100, and why. value = clamp(base + the sum of

@@ -324,6 +324,7 @@ func (s *Service) ListAudit(ctx context.Context, req *connect.Request[adminv1.Li
 		s.log.Error("list audit", "err", err)
 		return nil, errInternal(err)
 	}
+	hide := HidesNodeAddresses(ctx) // the rows of the node's IPv6 entry and its checks carry the node's address
 	resp := &adminv1.ListAuditResponse{}
 	if len(rows) > limit {
 		rows = rows[:limit]
@@ -340,6 +341,9 @@ func (s *Service) ListAudit(ctx context.Context, req *connect.Request[adminv1.Li
 			Id: r.ID, TimeUnix: r.Time.Unix(), Source: src, ActorId: r.Actor, ActorName: r.ActorName,
 			Action: r.Action, ParamsJson: r.Params, Result: r.Result, Ip: r.IP,
 		})
+		if hide {
+			resp.Entries[len(resp.Entries)-1].ParamsJson = HideAuditParams(r.Params)
+		}
 	}
 	return connect.NewResponse(resp), nil
 }

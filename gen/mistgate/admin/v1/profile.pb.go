@@ -1134,7 +1134,10 @@ type PreviewProfileResponse struct {
 	// AWG only, absent otherwise and while there are errors.
 	ObfuscationScore *ObfuscationScore `protobuf:"bytes,6,opt,name=obfuscation_score,json=obfuscationScore,proto3" json:"obfuscation_score,omitempty"`
 	// In which subscription formats the draft works (as ProfileSummary.formats). Empty while there are errors.
-	Formats       []*ProfileFormat `protobuf:"bytes,7,rep,name=formats,proto3" json:"formats,omitempty"`
+	Formats []*ProfileFormat `protobuf:"bytes,7,rep,name=formats,proto3" json:"formats,omitempty"`
+	// The caller is an API token the owner has not allowed to see node addresses: node_id was given, and the fragment is drawn for a
+	// placeholder host and not for the node's own address.
+	AddressHidden bool `protobuf:"varint,8,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1216,6 +1219,13 @@ func (x *PreviewProfileResponse) GetFormats() []*ProfileFormat {
 		return x.Formats
 	}
 	return nil
+}
+
+func (x *PreviewProfileResponse) GetAddressHidden() bool {
+	if x != nil {
+		return x.AddressHidden
+	}
+	return false
 }
 
 // How far an AWG profile is from the fingerprints a censor knows, 0-100, and why. value = clamp(base + the sum of
@@ -2603,7 +2613,7 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\x15PreviewProfileRequest\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12#\n" +
 	"\rsettings_json\x18\x02 \x01(\tR\fsettingsJson\x12\x17\n" +
-	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\xfc\x02\n" +
+	"\anode_id\x18\x03 \x01(\tR\x06nodeId\"\xa3\x03\n" +
 	"\x16PreviewProfileResponse\x125\n" +
 	"\x06errors\x18\x01 \x03(\v2\x1d.mistgate.admin.v1.FieldErrorR\x06errors\x12%\n" +
 	"\x0eclient_preview\x18\x02 \x01(\tR\rclientPreview\x12!\n" +
@@ -2611,7 +2621,8 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\asummary\x18\x04 \x01(\tR\asummary\x129\n" +
 	"\bwarnings\x18\x05 \x03(\v2\x1d.mistgate.admin.v1.FieldErrorR\bwarnings\x12P\n" +
 	"\x11obfuscation_score\x18\x06 \x01(\v2#.mistgate.admin.v1.ObfuscationScoreR\x10obfuscationScore\x12:\n" +
-	"\aformats\x18\a \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\"\x84\x01\n" +
+	"\aformats\x18\a \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\x12%\n" +
+	"\x0eaddress_hidden\x18\b \x01(\bR\raddressHidden\"\x84\x01\n" +
 	"\x10ObfuscationScore\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\rR\x05value\x12\x12\n" +
 	"\x04base\x18\x02 \x01(\rR\x04base\x12\x12\n" +

@@ -329,6 +329,8 @@ message CheckResult {
   // the other protocols and for rounds from before these fields.
   uint32 udp_sent = 10;
   uint32 udp_lost = 11;
+  // The caller is an API token the owner has not allowed to see node addresses: exit_ip is left empty and addresses are cut from error_detail.
+  bool address_hidden = 12;
 }
 
 // Half-hour bucket of one cell. start is aligned to :00 or :30 UTC.
@@ -654,6 +656,8 @@ message DoctorItem {
   int64 accepted_unix = 10 [jstype = JS_NUMBER];
   string accepted_by = 11;
   string accepted_by_name = 12;
+  // The caller is an API token the owner has not allowed to see node addresses: addresses are cut from detail and params.
+  bool address_hidden = 13;
 }
 
 // The doctor state of one node.
