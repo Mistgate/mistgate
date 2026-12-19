@@ -453,7 +453,7 @@ func (s *Service) setUpdating(ids map[string]bool) {
 func (s *Service) loadUpdating(ctx context.Context) {
 	ro, err := s.st.ActiveRollout(ctx)
 	if err != nil {
-		if s.cfg.Edge && !errors.Is(err, store.ErrNotFound) {
+		if !errors.Is(err, store.ErrNotFound) { // a brief database failure keeps the previous set
 			return
 		}
 		s.setUpdating(map[string]bool{})

@@ -1213,6 +1213,54 @@ func TestUpdateTimeoutSnapshotSurvivesSettingChangeAndRestart(t *testing.T) {
 	e.wantStep(nodeID, store.StepFailed, "no_answer")
 }
 
+func TestUpdateSourcesStepCarriesOwnerDownloadTimeout(t *testing.T) {
+	e := newEnv(t)
+	e.defaultBundle()
+	nodeID := e.addNode("timeout_sources", nodeOpts{caps: []string{"doctor/1", agentcap.Update, agentcap.UpdateTimeout, agentcap.UpdateSources, agentcap.UpdateGuard}})
+	if err := e.st.SetSettingIfChanged(e.ctx, updateDownloadTimeoutKey, "2700"); err != nil {
+		t.Fatal(err)
+	}
+	e.fl.onUpdate = func(string) (*agentv1.CommandResult, error) {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("the node link dropped"))
+	}
+	e.startRollout()
+	e.tick()
+	e.fl.mu.Lock()
+	waits := e.fl.updateWaits[nodeID]
+	e.fl.mu.Unlock()
+	if len(waits) != 1 || waits[0].download != 45*time.Minute || waits[0].answer != 46*time.Minute {
+		t.Fatalf("command waits = %+v, want one with download 45m and answer 46m", waits)
+	}
+	x := e.wantStep(nodeID, store.StepSent, "")
+	if x.AnswerWait != 46*time.Minute {
+		t.Fatalf("answer wait = %s, want 46m", x.AnswerWait)
+	}
+	e.clk.Advance(20 * time.Minute)
+	e.tick()
+	e.wantStep(nodeID, store.StepSent, "")
+}
+
+func TestLoadUpdatingKeepsSetOnDatabaseError(t *testing.T) {
+	e := newEnv(t)
+	e.s.setUpdating(map[string]bool{"n1": true})
+	ctx, cancel := context.WithCancel(e.ctx)
+	cancel()
+	e.s.loadUpdating(ctx) // ActiveRollout fails with something other than ErrNotFound
+	e.s.updMu.Lock()
+	kept := e.s.updating["n1"]
+	e.s.updMu.Unlock()
+	if !kept {
+		t.Fatal("a database error emptied the updating set")
+	}
+	e.s.loadUpdating(e.ctx) // no active rollout: the set is empty
+	e.s.updMu.Lock()
+	n := len(e.s.updating)
+	e.s.updMu.Unlock()
+	if n != 0 {
+		t.Fatalf("updating set = %d entries with no active rollout, want 0", n)
+	}
+}
+
 func TestUpdateTimeoutDefersWhenNodeReadFailsOnce(t *testing.T) {
 	e := newEnv(t)
 	e.defaultBundle()
