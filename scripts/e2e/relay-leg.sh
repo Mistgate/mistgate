@@ -133,7 +133,7 @@ if [ "${MG_RLEG_INNER:-}" != 1 ]; then
     (
       cd "$tmp"
       go mod init hyclient >/dev/null 2>&1
-      go mod edit -go="$(sed -n 's/^toolchain go//p' "$ROOT/go.mod")" -require="$HYM/app/v2@$HYV" -replace="$HYM/core/v2=$HYM/core/v2@$HYV" -replace="$HYM/extras/v2=$HYM/extras/v2@$HYV"
+      go mod edit -go="$(sed -n 's/^go //p;s/^toolchain go//p' "$ROOT/go.mod" | tail -1)" -require="$HYM/app/v2@$HYV" -replace="$HYM/core/v2=$HYM/core/v2@$HYV" -replace="$HYM/extras/v2=$HYM/extras/v2@$HYV"
       GOFLAGS="-mod=mod -buildvcs=false" go build -trimpath -o "$tmp/hysteria" "$HYM/app/v2"
     ) >"$WORK/build-hysteria.log" 2>&1 && mv "$tmp/hysteria" "$CACHE/hysteria-$HYV" || { tail -n 5 "$WORK/build-hysteria.log"; rm -rf "$tmp"; echo "building the hysteria client failed" >&2; exit 2; }
     rm -rf "$tmp"

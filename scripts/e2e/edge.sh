@@ -581,14 +581,17 @@ PY
   SECRETS+=("${COOKIE#*=}")
   TOTP_LAST=$(($(date +%s) / 30)) STEPUP_UNTIL=$(($(date +%s) + 280))
   api AuthService/Me | jq -e '.admin.id' >/dev/null || die "the session cookie does not work"
+  # the state lives in a file: a mutate inside $(...) runs in a subshell, and a code it used must not be sent again (the panel refuses a replay)
   stepup() {
     local out now step
+    [ -f "$WORK/stepup.state" ] && read -r TOTP_LAST STEPUP_UNTIL <"$WORK/stepup.state"
     now=$(date +%s)
     [ "$STEPUP_UNTIL" -gt $((now + 90)) ] && return 0
     while step=$(($(date +%s) / 30)); [ "$step" -le "$TOTP_LAST" ]; do sleep 1; done
     out=$(api AuthService/FinishStepUp "$(jq -nc --arg c "$(totp_code)" '{totpCode:$c}')") || return 1
     TOTP_LAST=$step
     STEPUP_UNTIL=$(jq -r '.stepUpUntilUnix | tonumber' <<<"$out")
+    echo "$TOTP_LAST $STEPUP_UNTIL" >"$WORK/stepup.state"
   }
   mutate() { stepup && api "$@"; }
   pass "the Worker serves the decoy at /, logs only the setup token's expiry (no link, no token), the token chosen by the deployer creates the first admin once, a token nobody offered is refused, the session works (admin under the secret prefix)"
@@ -750,7 +753,9 @@ PY
   TG_CODE_OTP=$(totp_code)
   TG_HTTP=$(edge_get -o /dev/null -w '%{http_code}' -X POST "$ADMIN/api/mistgate.admin.v1.AuthService/PasswordLogin" -H 'Content-Type: application/json' \
     -d "$(jq -nc --arg l "$ADMIN_LOGIN" --arg p "$ADMIN_PASSWORD" --arg c "$TG_CODE_OTP" '{login:$l, password:$p, totpCode:$c}')") || TG_HTTP=curl-failed
+  [ -f "$WORK/stepup.state" ] && read -r _ STEPUP_UNTIL <"$WORK/stepup.state"
   TOTP_LAST=$TG_STEP
+  echo "$TOTP_LAST $STEPUP_UNTIL" >"$WORK/stepup.state"
   [ "$TG_HTTP" = 200 ] || die "the password sign-in answered HTTP $TG_HTTP"
   signin_notice() { tail -n +"$((SENT0 + 1))" "$WORK/tg-sent.jsonl" | jq -e --argjson c "$TG_CHAT" 'select(.chat_id == $c and (.text | contains("E2E admin")))' >/dev/null; }
   wait_for 20 "the sign-in notice, with no cron tick" signin_notice || die "no sign-in notice reached the fake Telegram within 20 s of a fresh sign-in ($(($(tg_sent) - SENT0)) new messages)"
