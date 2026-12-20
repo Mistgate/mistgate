@@ -639,8 +639,11 @@ type AssistantSettings struct {
 	// The provider a scheduled assistant task turns to when the main one keeps failing (it is retried first); it must be
 	// connected and differ from provider. UNSPECIFIED: none.
 	FallbackProvider AssistantProvider `protobuf:"varint,7,opt,name=fallback_provider,json=fallbackProvider,proto3,enum=mistgate.admin.v1.AssistantProvider" json:"fallback_provider,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Whether the built-in assistant (a turn and its follow-ups, not scheduled tasks) sees node addresses and certificate
+	// pins in its tool answers. Set by SetAssistantNodeAddresses. Off by default.
+	NodeAddresses bool `protobuf:"varint,8,opt,name=node_addresses,json=nodeAddresses,proto3" json:"node_addresses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AssistantSettings) Reset() {
@@ -720,6 +723,13 @@ func (x *AssistantSettings) GetFallbackProvider() AssistantProvider {
 		return x.FallbackProvider
 	}
 	return AssistantProvider_ASSISTANT_PROVIDER_UNSPECIFIED
+}
+
+func (x *AssistantSettings) GetNodeAddresses() bool {
+	if x != nil {
+		return x.NodeAddresses
+	}
+	return false
 }
 
 // What the owner chooses per provider (the key is set apart, by SetProviderKey).
@@ -1285,6 +1295,94 @@ func (x *UpdateAssistantSettingsResponse) GetProviders() []*ProviderStatus {
 	return nil
 }
 
+type SetAssistantNodeAddressesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Allow         bool                   `protobuf:"varint,1,opt,name=allow,proto3" json:"allow,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAssistantNodeAddressesRequest) Reset() {
+	*x = SetAssistantNodeAddressesRequest{}
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAssistantNodeAddressesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAssistantNodeAddressesRequest) ProtoMessage() {}
+
+func (x *SetAssistantNodeAddressesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAssistantNodeAddressesRequest.ProtoReflect.Descriptor instead.
+func (*SetAssistantNodeAddressesRequest) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SetAssistantNodeAddressesRequest) GetAllow() bool {
+	if x != nil {
+		return x.Allow
+	}
+	return false
+}
+
+type SetAssistantNodeAddressesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeAddresses bool                   `protobuf:"varint,1,opt,name=node_addresses,json=nodeAddresses,proto3" json:"node_addresses,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetAssistantNodeAddressesResponse) Reset() {
+	*x = SetAssistantNodeAddressesResponse{}
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetAssistantNodeAddressesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetAssistantNodeAddressesResponse) ProtoMessage() {}
+
+func (x *SetAssistantNodeAddressesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetAssistantNodeAddressesResponse.ProtoReflect.Descriptor instead.
+func (*SetAssistantNodeAddressesResponse) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SetAssistantNodeAddressesResponse) GetNodeAddresses() bool {
+	if x != nil {
+		return x.NodeAddresses
+	}
+	return false
+}
+
 type SetProviderKeyRequest struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Provider AssistantProvider      `protobuf:"varint,1,opt,name=provider,proto3,enum=mistgate.admin.v1.AssistantProvider" json:"provider,omitempty"`
@@ -1303,7 +1401,7 @@ type SetProviderKeyRequest struct {
 
 func (x *SetProviderKeyRequest) Reset() {
 	*x = SetProviderKeyRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1315,7 +1413,7 @@ func (x *SetProviderKeyRequest) String() string {
 func (*SetProviderKeyRequest) ProtoMessage() {}
 
 func (x *SetProviderKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1328,7 +1426,7 @@ func (x *SetProviderKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProviderKeyRequest.ProtoReflect.Descriptor instead.
 func (*SetProviderKeyRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SetProviderKeyRequest) GetProvider() AssistantProvider {
@@ -1397,7 +1495,7 @@ type SetProviderKeyResponse struct {
 
 func (x *SetProviderKeyResponse) Reset() {
 	*x = SetProviderKeyResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1409,7 +1507,7 @@ func (x *SetProviderKeyResponse) String() string {
 func (*SetProviderKeyResponse) ProtoMessage() {}
 
 func (x *SetProviderKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1422,7 +1520,7 @@ func (x *SetProviderKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProviderKeyResponse.ProtoReflect.Descriptor instead.
 func (*SetProviderKeyResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetProviderKeyResponse) GetStatus() *ProviderStatus {
@@ -1448,7 +1546,7 @@ type RemoveProviderKeyRequest struct {
 
 func (x *RemoveProviderKeyRequest) Reset() {
 	*x = RemoveProviderKeyRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1460,7 +1558,7 @@ func (x *RemoveProviderKeyRequest) String() string {
 func (*RemoveProviderKeyRequest) ProtoMessage() {}
 
 func (x *RemoveProviderKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1473,7 +1571,7 @@ func (x *RemoveProviderKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveProviderKeyRequest.ProtoReflect.Descriptor instead.
 func (*RemoveProviderKeyRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RemoveProviderKeyRequest) GetProvider() AssistantProvider {
@@ -1492,7 +1590,7 @@ type RemoveProviderKeyResponse struct {
 
 func (x *RemoveProviderKeyResponse) Reset() {
 	*x = RemoveProviderKeyResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1504,7 +1602,7 @@ func (x *RemoveProviderKeyResponse) String() string {
 func (*RemoveProviderKeyResponse) ProtoMessage() {}
 
 func (x *RemoveProviderKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1517,7 +1615,7 @@ func (x *RemoveProviderKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveProviderKeyResponse.ProtoReflect.Descriptor instead.
 func (*RemoveProviderKeyResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RemoveProviderKeyResponse) GetStatus() *ProviderStatus {
@@ -1536,7 +1634,7 @@ type ListProviderModelsRequest struct {
 
 func (x *ListProviderModelsRequest) Reset() {
 	*x = ListProviderModelsRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1548,7 +1646,7 @@ func (x *ListProviderModelsRequest) String() string {
 func (*ListProviderModelsRequest) ProtoMessage() {}
 
 func (x *ListProviderModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1561,7 +1659,7 @@ func (x *ListProviderModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProviderModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListProviderModelsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListProviderModelsRequest) GetProvider() AssistantProvider {
@@ -1580,7 +1678,7 @@ type ListProviderModelsResponse struct {
 
 func (x *ListProviderModelsResponse) Reset() {
 	*x = ListProviderModelsResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1592,7 +1690,7 @@ func (x *ListProviderModelsResponse) String() string {
 func (*ListProviderModelsResponse) ProtoMessage() {}
 
 func (x *ListProviderModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,7 +1703,7 @@ func (x *ListProviderModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProviderModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListProviderModelsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{18}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListProviderModelsResponse) GetModels() []*AssistantModel {
@@ -1632,7 +1730,7 @@ type PageContext struct {
 
 func (x *PageContext) Reset() {
 	*x = PageContext{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1644,7 +1742,7 @@ func (x *PageContext) String() string {
 func (*PageContext) ProtoMessage() {}
 
 func (x *PageContext) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1657,7 +1755,7 @@ func (x *PageContext) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PageContext.ProtoReflect.Descriptor instead.
 func (*PageContext) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{19}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PageContext) GetKind() string {
@@ -1708,7 +1806,7 @@ type ConversationSummary struct {
 
 func (x *ConversationSummary) Reset() {
 	*x = ConversationSummary{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1720,7 +1818,7 @@ func (x *ConversationSummary) String() string {
 func (*ConversationSummary) ProtoMessage() {}
 
 func (x *ConversationSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1733,7 +1831,7 @@ func (x *ConversationSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationSummary.ProtoReflect.Descriptor instead.
 func (*ConversationSummary) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{20}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ConversationSummary) GetId() string {
@@ -1812,7 +1910,7 @@ type ToolCall struct {
 
 func (x *ToolCall) Reset() {
 	*x = ToolCall{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1824,7 +1922,7 @@ func (x *ToolCall) String() string {
 func (*ToolCall) ProtoMessage() {}
 
 func (x *ToolCall) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1837,7 +1935,7 @@ func (x *ToolCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCall.ProtoReflect.Descriptor instead.
 func (*ToolCall) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{21}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ToolCall) GetId() string {
@@ -1918,7 +2016,7 @@ type PlanCard struct {
 
 func (x *PlanCard) Reset() {
 	*x = PlanCard{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1930,7 +2028,7 @@ func (x *PlanCard) String() string {
 func (*PlanCard) ProtoMessage() {}
 
 func (x *PlanCard) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1943,7 +2041,7 @@ func (x *PlanCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlanCard.ProtoReflect.Descriptor instead.
 func (*PlanCard) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{22}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PlanCard) GetPlanId() string {
@@ -2054,7 +2152,7 @@ type MemoryNote struct {
 
 func (x *MemoryNote) Reset() {
 	*x = MemoryNote{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2066,7 +2164,7 @@ func (x *MemoryNote) String() string {
 func (*MemoryNote) ProtoMessage() {}
 
 func (x *MemoryNote) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2079,7 +2177,7 @@ func (x *MemoryNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemoryNote.ProtoReflect.Descriptor instead.
 func (*MemoryNote) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{23}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *MemoryNote) GetId() string {
@@ -2148,7 +2246,7 @@ type ChatMessage struct {
 
 func (x *ChatMessage) Reset() {
 	*x = ChatMessage{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2160,7 +2258,7 @@ func (x *ChatMessage) String() string {
 func (*ChatMessage) ProtoMessage() {}
 
 func (x *ChatMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2173,7 +2271,7 @@ func (x *ChatMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatMessage.ProtoReflect.Descriptor instead.
 func (*ChatMessage) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{24}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ChatMessage) GetId() string {
@@ -2268,7 +2366,7 @@ type FollowUp struct {
 
 func (x *FollowUp) Reset() {
 	*x = FollowUp{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2280,7 +2378,7 @@ func (x *FollowUp) String() string {
 func (*FollowUp) ProtoMessage() {}
 
 func (x *FollowUp) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2293,7 +2391,7 @@ func (x *FollowUp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowUp.ProtoReflect.Descriptor instead.
 func (*FollowUp) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{25}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *FollowUp) GetId() string {
@@ -2365,7 +2463,7 @@ type FollowUpTurn struct {
 
 func (x *FollowUpTurn) Reset() {
 	*x = FollowUpTurn{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2377,7 +2475,7 @@ func (x *FollowUpTurn) String() string {
 func (*FollowUpTurn) ProtoMessage() {}
 
 func (x *FollowUpTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2390,7 +2488,7 @@ func (x *FollowUpTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FollowUpTurn.ProtoReflect.Descriptor instead.
 func (*FollowUpTurn) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{26}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *FollowUpTurn) GetId() string {
@@ -2448,7 +2546,7 @@ type ListConversationsRequest struct {
 
 func (x *ListConversationsRequest) Reset() {
 	*x = ListConversationsRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2460,7 +2558,7 @@ func (x *ListConversationsRequest) String() string {
 func (*ListConversationsRequest) ProtoMessage() {}
 
 func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2473,7 +2571,7 @@ func (x *ListConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsRequest.ProtoReflect.Descriptor instead.
 func (*ListConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{27}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListConversationsRequest) GetQuery() string {
@@ -2507,7 +2605,7 @@ type ListConversationsResponse struct {
 
 func (x *ListConversationsResponse) Reset() {
 	*x = ListConversationsResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2519,7 +2617,7 @@ func (x *ListConversationsResponse) String() string {
 func (*ListConversationsResponse) ProtoMessage() {}
 
 func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2532,7 +2630,7 @@ func (x *ListConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConversationsResponse.ProtoReflect.Descriptor instead.
 func (*ListConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{28}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListConversationsResponse) GetConversations() []*ConversationSummary {
@@ -2557,7 +2655,7 @@ type RecentQuestionsRequest struct {
 
 func (x *RecentQuestionsRequest) Reset() {
 	*x = RecentQuestionsRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2569,7 +2667,7 @@ func (x *RecentQuestionsRequest) String() string {
 func (*RecentQuestionsRequest) ProtoMessage() {}
 
 func (x *RecentQuestionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2582,7 +2680,7 @@ func (x *RecentQuestionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecentQuestionsRequest.ProtoReflect.Descriptor instead.
 func (*RecentQuestionsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{29}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{31}
 }
 
 type RecentQuestionsResponse struct {
@@ -2595,7 +2693,7 @@ type RecentQuestionsResponse struct {
 
 func (x *RecentQuestionsResponse) Reset() {
 	*x = RecentQuestionsResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2607,7 +2705,7 @@ func (x *RecentQuestionsResponse) String() string {
 func (*RecentQuestionsResponse) ProtoMessage() {}
 
 func (x *RecentQuestionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2620,7 +2718,7 @@ func (x *RecentQuestionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecentQuestionsResponse.ProtoReflect.Descriptor instead.
 func (*RecentQuestionsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{30}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RecentQuestionsResponse) GetQuestions() []string {
@@ -2639,7 +2737,7 @@ type GetConversationRequest struct {
 
 func (x *GetConversationRequest) Reset() {
 	*x = GetConversationRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2651,7 +2749,7 @@ func (x *GetConversationRequest) String() string {
 func (*GetConversationRequest) ProtoMessage() {}
 
 func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2664,7 +2762,7 @@ func (x *GetConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationRequest.ProtoReflect.Descriptor instead.
 func (*GetConversationRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{31}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetConversationRequest) GetId() string {
@@ -2688,7 +2786,7 @@ type GetConversationResponse struct {
 
 func (x *GetConversationResponse) Reset() {
 	*x = GetConversationResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2700,7 +2798,7 @@ func (x *GetConversationResponse) String() string {
 func (*GetConversationResponse) ProtoMessage() {}
 
 func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2713,7 +2811,7 @@ func (x *GetConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConversationResponse.ProtoReflect.Descriptor instead.
 func (*GetConversationResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{32}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetConversationResponse) GetConversation() *ConversationSummary {
@@ -2753,7 +2851,7 @@ type DeleteConversationRequest struct {
 
 func (x *DeleteConversationRequest) Reset() {
 	*x = DeleteConversationRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2765,7 +2863,7 @@ func (x *DeleteConversationRequest) String() string {
 func (*DeleteConversationRequest) ProtoMessage() {}
 
 func (x *DeleteConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2778,7 +2876,7 @@ func (x *DeleteConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConversationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteConversationRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{33}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *DeleteConversationRequest) GetId() string {
@@ -2796,7 +2894,7 @@ type DeleteConversationResponse struct {
 
 func (x *DeleteConversationResponse) Reset() {
 	*x = DeleteConversationResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2808,7 +2906,7 @@ func (x *DeleteConversationResponse) String() string {
 func (*DeleteConversationResponse) ProtoMessage() {}
 
 func (x *DeleteConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2821,7 +2919,7 @@ func (x *DeleteConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConversationResponse.ProtoReflect.Descriptor instead.
 func (*DeleteConversationResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{34}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{36}
 }
 
 type DeleteAllConversationsRequest struct {
@@ -2834,7 +2932,7 @@ type DeleteAllConversationsRequest struct {
 
 func (x *DeleteAllConversationsRequest) Reset() {
 	*x = DeleteAllConversationsRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2846,7 +2944,7 @@ func (x *DeleteAllConversationsRequest) String() string {
 func (*DeleteAllConversationsRequest) ProtoMessage() {}
 
 func (x *DeleteAllConversationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2859,7 +2957,7 @@ func (x *DeleteAllConversationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAllConversationsRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAllConversationsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{35}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *DeleteAllConversationsRequest) GetAllAdmins() bool {
@@ -2878,7 +2976,7 @@ type DeleteAllConversationsResponse struct {
 
 func (x *DeleteAllConversationsResponse) Reset() {
 	*x = DeleteAllConversationsResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[36]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2890,7 +2988,7 @@ func (x *DeleteAllConversationsResponse) String() string {
 func (*DeleteAllConversationsResponse) ProtoMessage() {}
 
 func (x *DeleteAllConversationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[36]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2903,7 +3001,7 @@ func (x *DeleteAllConversationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAllConversationsResponse.ProtoReflect.Descriptor instead.
 func (*DeleteAllConversationsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{36}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DeleteAllConversationsResponse) GetDeleted() uint32 {
@@ -2931,7 +3029,7 @@ type ChatRequest struct {
 
 func (x *ChatRequest) Reset() {
 	*x = ChatRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[37]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2943,7 +3041,7 @@ func (x *ChatRequest) String() string {
 func (*ChatRequest) ProtoMessage() {}
 
 func (x *ChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[37]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2956,7 +3054,7 @@ func (x *ChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatRequest.ProtoReflect.Descriptor instead.
 func (*ChatRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{37}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ChatRequest) GetConversationId() string {
@@ -3005,7 +3103,7 @@ type ChatStarted struct {
 
 func (x *ChatStarted) Reset() {
 	*x = ChatStarted{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[38]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3017,7 +3115,7 @@ func (x *ChatStarted) String() string {
 func (*ChatStarted) ProtoMessage() {}
 
 func (x *ChatStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[38]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3030,7 +3128,7 @@ func (x *ChatStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatStarted.ProtoReflect.Descriptor instead.
 func (*ChatStarted) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{38}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ChatStarted) GetConversationId() string {
@@ -3066,7 +3164,7 @@ type TurnUsage struct {
 
 func (x *TurnUsage) Reset() {
 	*x = TurnUsage{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[39]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3078,7 +3176,7 @@ func (x *TurnUsage) String() string {
 func (*TurnUsage) ProtoMessage() {}
 
 func (x *TurnUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[39]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3091,7 +3189,7 @@ func (x *TurnUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnUsage.ProtoReflect.Descriptor instead.
 func (*TurnUsage) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{39}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *TurnUsage) GetInputTokens() int64 {
@@ -3127,7 +3225,7 @@ type TurnDone struct {
 
 func (x *TurnDone) Reset() {
 	*x = TurnDone{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[40]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3139,7 +3237,7 @@ func (x *TurnDone) String() string {
 func (*TurnDone) ProtoMessage() {}
 
 func (x *TurnDone) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[40]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3152,7 +3250,7 @@ func (x *TurnDone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnDone.ProtoReflect.Descriptor instead.
 func (*TurnDone) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{40}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *TurnDone) GetEnd() string {
@@ -3191,7 +3289,7 @@ type ChatResponse struct {
 
 func (x *ChatResponse) Reset() {
 	*x = ChatResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[41]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3203,7 +3301,7 @@ func (x *ChatResponse) String() string {
 func (*ChatResponse) ProtoMessage() {}
 
 func (x *ChatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[41]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3216,7 +3314,7 @@ func (x *ChatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatResponse.ProtoReflect.Descriptor instead.
 func (*ChatResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{41}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ChatResponse) GetEvent() isChatResponse_Event {
@@ -3410,7 +3508,7 @@ type StopTurnRequest struct {
 
 func (x *StopTurnRequest) Reset() {
 	*x = StopTurnRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[42]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3422,7 +3520,7 @@ func (x *StopTurnRequest) String() string {
 func (*StopTurnRequest) ProtoMessage() {}
 
 func (x *StopTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[42]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3435,7 +3533,7 @@ func (x *StopTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopTurnRequest.ProtoReflect.Descriptor instead.
 func (*StopTurnRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{42}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *StopTurnRequest) GetConversationId() string {
@@ -3453,7 +3551,7 @@ type StopTurnResponse struct {
 
 func (x *StopTurnResponse) Reset() {
 	*x = StopTurnResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[43]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3465,7 +3563,7 @@ func (x *StopTurnResponse) String() string {
 func (*StopTurnResponse) ProtoMessage() {}
 
 func (x *StopTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[43]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3478,7 +3576,7 @@ func (x *StopTurnResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopTurnResponse.ProtoReflect.Descriptor instead.
 func (*StopTurnResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{43}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{45}
 }
 
 type ApplyPlanRequest struct {
@@ -3491,7 +3589,7 @@ type ApplyPlanRequest struct {
 
 func (x *ApplyPlanRequest) Reset() {
 	*x = ApplyPlanRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[44]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3503,7 +3601,7 @@ func (x *ApplyPlanRequest) String() string {
 func (*ApplyPlanRequest) ProtoMessage() {}
 
 func (x *ApplyPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[44]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3516,7 +3614,7 @@ func (x *ApplyPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyPlanRequest.ProtoReflect.Descriptor instead.
 func (*ApplyPlanRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{44}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ApplyPlanRequest) GetConversationId() string {
@@ -3542,7 +3640,7 @@ type ApplyPlanResponse struct {
 
 func (x *ApplyPlanResponse) Reset() {
 	*x = ApplyPlanResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[45]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3554,7 +3652,7 @@ func (x *ApplyPlanResponse) String() string {
 func (*ApplyPlanResponse) ProtoMessage() {}
 
 func (x *ApplyPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[45]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3567,7 +3665,7 @@ func (x *ApplyPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApplyPlanResponse.ProtoReflect.Descriptor instead.
 func (*ApplyPlanResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{45}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ApplyPlanResponse) GetPlan() *PlanCard {
@@ -3587,7 +3685,7 @@ type DismissPlanRequest struct {
 
 func (x *DismissPlanRequest) Reset() {
 	*x = DismissPlanRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[46]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3599,7 +3697,7 @@ func (x *DismissPlanRequest) String() string {
 func (*DismissPlanRequest) ProtoMessage() {}
 
 func (x *DismissPlanRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[46]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3612,7 +3710,7 @@ func (x *DismissPlanRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissPlanRequest.ProtoReflect.Descriptor instead.
 func (*DismissPlanRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{46}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *DismissPlanRequest) GetConversationId() string {
@@ -3638,7 +3736,7 @@ type DismissPlanResponse struct {
 
 func (x *DismissPlanResponse) Reset() {
 	*x = DismissPlanResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[47]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3650,7 +3748,7 @@ func (x *DismissPlanResponse) String() string {
 func (*DismissPlanResponse) ProtoMessage() {}
 
 func (x *DismissPlanResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[47]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3663,7 +3761,7 @@ func (x *DismissPlanResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DismissPlanResponse.ProtoReflect.Descriptor instead.
 func (*DismissPlanResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{47}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *DismissPlanResponse) GetPlan() *PlanCard {
@@ -3683,7 +3781,7 @@ type CancelFollowUpRequest struct {
 
 func (x *CancelFollowUpRequest) Reset() {
 	*x = CancelFollowUpRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[48]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3695,7 +3793,7 @@ func (x *CancelFollowUpRequest) String() string {
 func (*CancelFollowUpRequest) ProtoMessage() {}
 
 func (x *CancelFollowUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[48]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3708,7 +3806,7 @@ func (x *CancelFollowUpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelFollowUpRequest.ProtoReflect.Descriptor instead.
 func (*CancelFollowUpRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{48}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *CancelFollowUpRequest) GetConversationId() string {
@@ -3733,7 +3831,7 @@ type CancelFollowUpResponse struct {
 
 func (x *CancelFollowUpResponse) Reset() {
 	*x = CancelFollowUpResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[49]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3745,7 +3843,7 @@ func (x *CancelFollowUpResponse) String() string {
 func (*CancelFollowUpResponse) ProtoMessage() {}
 
 func (x *CancelFollowUpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[49]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3758,7 +3856,7 @@ func (x *CancelFollowUpResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelFollowUpResponse.ProtoReflect.Descriptor instead.
 func (*CancelFollowUpResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{49}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{51}
 }
 
 type ListMemoryRequest struct {
@@ -3769,7 +3867,7 @@ type ListMemoryRequest struct {
 
 func (x *ListMemoryRequest) Reset() {
 	*x = ListMemoryRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[50]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3781,7 +3879,7 @@ func (x *ListMemoryRequest) String() string {
 func (*ListMemoryRequest) ProtoMessage() {}
 
 func (x *ListMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[50]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3794,7 +3892,7 @@ func (x *ListMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoryRequest.ProtoReflect.Descriptor instead.
 func (*ListMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{50}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{52}
 }
 
 type ListMemoryResponse struct {
@@ -3806,7 +3904,7 @@ type ListMemoryResponse struct {
 
 func (x *ListMemoryResponse) Reset() {
 	*x = ListMemoryResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[51]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3818,7 +3916,7 @@ func (x *ListMemoryResponse) String() string {
 func (*ListMemoryResponse) ProtoMessage() {}
 
 func (x *ListMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[51]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3831,7 +3929,7 @@ func (x *ListMemoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemoryResponse.ProtoReflect.Descriptor instead.
 func (*ListMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{51}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ListMemoryResponse) GetNotes() []*MemoryNote {
@@ -3852,7 +3950,7 @@ type SaveMemoryRequest struct {
 
 func (x *SaveMemoryRequest) Reset() {
 	*x = SaveMemoryRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[52]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3864,7 +3962,7 @@ func (x *SaveMemoryRequest) String() string {
 func (*SaveMemoryRequest) ProtoMessage() {}
 
 func (x *SaveMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[52]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3877,7 +3975,7 @@ func (x *SaveMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveMemoryRequest.ProtoReflect.Descriptor instead.
 func (*SaveMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{52}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SaveMemoryRequest) GetId() string {
@@ -3903,7 +4001,7 @@ type SaveMemoryResponse struct {
 
 func (x *SaveMemoryResponse) Reset() {
 	*x = SaveMemoryResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[53]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3915,7 +4013,7 @@ func (x *SaveMemoryResponse) String() string {
 func (*SaveMemoryResponse) ProtoMessage() {}
 
 func (x *SaveMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[53]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3928,7 +4026,7 @@ func (x *SaveMemoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveMemoryResponse.ProtoReflect.Descriptor instead.
 func (*SaveMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{53}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *SaveMemoryResponse) GetNote() *MemoryNote {
@@ -3947,7 +4045,7 @@ type DeleteMemoryRequest struct {
 
 func (x *DeleteMemoryRequest) Reset() {
 	*x = DeleteMemoryRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[54]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3959,7 +4057,7 @@ func (x *DeleteMemoryRequest) String() string {
 func (*DeleteMemoryRequest) ProtoMessage() {}
 
 func (x *DeleteMemoryRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[54]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3972,7 +4070,7 @@ func (x *DeleteMemoryRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemoryRequest.ProtoReflect.Descriptor instead.
 func (*DeleteMemoryRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{54}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *DeleteMemoryRequest) GetId() string {
@@ -3990,7 +4088,7 @@ type DeleteMemoryResponse struct {
 
 func (x *DeleteMemoryResponse) Reset() {
 	*x = DeleteMemoryResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[55]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4002,7 +4100,7 @@ func (x *DeleteMemoryResponse) String() string {
 func (*DeleteMemoryResponse) ProtoMessage() {}
 
 func (x *DeleteMemoryResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[55]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4015,7 +4113,7 @@ func (x *DeleteMemoryResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemoryResponse.ProtoReflect.Descriptor instead.
 func (*DeleteMemoryResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{55}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{57}
 }
 
 type ForgetAllRequest struct {
@@ -4026,7 +4124,7 @@ type ForgetAllRequest struct {
 
 func (x *ForgetAllRequest) Reset() {
 	*x = ForgetAllRequest{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[56]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4038,7 +4136,7 @@ func (x *ForgetAllRequest) String() string {
 func (*ForgetAllRequest) ProtoMessage() {}
 
 func (x *ForgetAllRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[56]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4051,7 +4149,7 @@ func (x *ForgetAllRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetAllRequest.ProtoReflect.Descriptor instead.
 func (*ForgetAllRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{56}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{58}
 }
 
 type ForgetAllResponse struct {
@@ -4063,7 +4161,7 @@ type ForgetAllResponse struct {
 
 func (x *ForgetAllResponse) Reset() {
 	*x = ForgetAllResponse{}
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[57]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4075,7 +4173,7 @@ func (x *ForgetAllResponse) String() string {
 func (*ForgetAllResponse) ProtoMessage() {}
 
 func (x *ForgetAllResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[57]
+	mi := &file_mistgate_admin_v1_assistant_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4088,7 +4186,7 @@ func (x *ForgetAllResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgetAllResponse.ProtoReflect.Descriptor instead.
 func (*ForgetAllResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{57}
+	return file_mistgate_admin_v1_assistant_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *ForgetAllResponse) GetDeleted() uint32 {
@@ -4127,7 +4225,7 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\vcustom_name\x18\x06 \x01(\tR\n" +
 	"customName\x12\x1d\n" +
 	"\n" +
-	"custom_url\x18\a \x01(\tR\tcustomUrl\"\x88\x03\n" +
+	"custom_url\x18\a \x01(\tR\tcustomUrl\"\xaf\x03\n" +
 	"\x11AssistantSettings\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12@\n" +
 	"\bprovider\x18\x02 \x01(\x0e2$.mistgate.admin.v1.AssistantProviderR\bprovider\x12:\n" +
@@ -4136,7 +4234,8 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\vpanel_notes\x18\x05 \x01(\tR\n" +
 	"panelNotes\x12%\n" +
 	"\x0eretention_days\x18\x06 \x01(\rR\rretentionDays\x12Q\n" +
-	"\x11fallback_provider\x18\a \x01(\x0e2$.mistgate.admin.v1.AssistantProviderR\x10fallbackProvider\"\x92\x01\n" +
+	"\x11fallback_provider\x18\a \x01(\x0e2$.mistgate.admin.v1.AssistantProviderR\x10fallbackProvider\x12%\n" +
+	"\x0enode_addresses\x18\b \x01(\bR\rnodeAddresses\"\x92\x01\n" +
 	"\x0eProviderChoice\x12@\n" +
 	"\bprovider\x18\x01 \x01(\x0e2$.mistgate.admin.v1.AssistantProviderR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12(\n" +
@@ -4183,7 +4282,11 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\achoices\x18\x02 \x03(\v2!.mistgate.admin.v1.ProviderChoiceR\achoices\"\xa4\x01\n" +
 	"\x1fUpdateAssistantSettingsResponse\x12@\n" +
 	"\bsettings\x18\x01 \x01(\v2$.mistgate.admin.v1.AssistantSettingsR\bsettings\x12?\n" +
-	"\tproviders\x18\x02 \x03(\v2!.mistgate.admin.v1.ProviderStatusR\tproviders\"\xd2\x02\n" +
+	"\tproviders\x18\x02 \x03(\v2!.mistgate.admin.v1.ProviderStatusR\tproviders\"8\n" +
+	" SetAssistantNodeAddressesRequest\x12\x14\n" +
+	"\x05allow\x18\x01 \x01(\bR\x05allow\"J\n" +
+	"!SetAssistantNodeAddressesResponse\x12%\n" +
+	"\x0enode_addresses\x18\x01 \x01(\bR\rnodeAddresses\"\xd2\x02\n" +
 	"\x15SetProviderKeyRequest\x12@\n" +
 	"\bprovider\x18\x01 \x01(\x0e2$.mistgate.admin.v1.AssistantProviderR\bprovider\x12\x17\n" +
 	"\aapi_key\x18\x02 \x01(\tR\x06apiKey\x12\x1f\n" +
@@ -4412,11 +4515,12 @@ const file_mistgate_admin_v1_assistant_proto_rawDesc = "" +
 	"\x11PLAN_STATE_FAILED\x10\x04\x12\x17\n" +
 	"\x13PLAN_STATE_REJECTED\x10\x05\x12\x18\n" +
 	"\x14PLAN_STATE_DISMISSED\x10\x06\x12\x16\n" +
-	"\x12PLAN_STATE_EXPIRED\x10\a2\xad\x10\n" +
+	"\x12PLAN_STATE_EXPIRED\x10\a2\xb6\x11\n" +
 	"\x10AssistantService\x12q\n" +
 	"\x12GetAssistantAccess\x12,.mistgate.admin.v1.GetAssistantAccessRequest\x1a-.mistgate.admin.v1.GetAssistantAccessResponse\x12w\n" +
 	"\x14GetAssistantSettings\x12..mistgate.admin.v1.GetAssistantSettingsRequest\x1a/.mistgate.admin.v1.GetAssistantSettingsResponse\x12\x80\x01\n" +
-	"\x17UpdateAssistantSettings\x121.mistgate.admin.v1.UpdateAssistantSettingsRequest\x1a2.mistgate.admin.v1.UpdateAssistantSettingsResponse\x12e\n" +
+	"\x17UpdateAssistantSettings\x121.mistgate.admin.v1.UpdateAssistantSettingsRequest\x1a2.mistgate.admin.v1.UpdateAssistantSettingsResponse\x12\x86\x01\n" +
+	"\x19SetAssistantNodeAddresses\x123.mistgate.admin.v1.SetAssistantNodeAddressesRequest\x1a4.mistgate.admin.v1.SetAssistantNodeAddressesResponse\x12e\n" +
 	"\x0eSetProviderKey\x12(.mistgate.admin.v1.SetProviderKeyRequest\x1a).mistgate.admin.v1.SetProviderKeyResponse\x12n\n" +
 	"\x11RemoveProviderKey\x12+.mistgate.admin.v1.RemoveProviderKeyRequest\x1a,.mistgate.admin.v1.RemoveProviderKeyResponse\x12q\n" +
 	"\x12ListProviderModels\x12,.mistgate.admin.v1.ListProviderModelsRequest\x1a-.mistgate.admin.v1.ListProviderModelsResponse\x12n\n" +
@@ -4451,73 +4555,75 @@ func file_mistgate_admin_v1_assistant_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_admin_v1_assistant_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_mistgate_admin_v1_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 59)
+var file_mistgate_admin_v1_assistant_proto_msgTypes = make([]protoimpl.MessageInfo, 61)
 var file_mistgate_admin_v1_assistant_proto_goTypes = []any{
-	(AssistantProvider)(0),                  // 0: mistgate.admin.v1.AssistantProvider
-	(AssistantEffort)(0),                    // 1: mistgate.admin.v1.AssistantEffort
-	(AssistantAudience)(0),                  // 2: mistgate.admin.v1.AssistantAudience
-	(ChatRole)(0),                           // 3: mistgate.admin.v1.ChatRole
-	(PlanState)(0),                          // 4: mistgate.admin.v1.PlanState
-	(*AssistantError)(nil),                  // 5: mistgate.admin.v1.AssistantError
-	(*GetAssistantAccessRequest)(nil),       // 6: mistgate.admin.v1.GetAssistantAccessRequest
-	(*GetAssistantAccessResponse)(nil),      // 7: mistgate.admin.v1.GetAssistantAccessResponse
-	(*ChatProviderChoice)(nil),              // 8: mistgate.admin.v1.ChatProviderChoice
-	(*AssistantSettings)(nil),               // 9: mistgate.admin.v1.AssistantSettings
-	(*ProviderChoice)(nil),                  // 10: mistgate.admin.v1.ProviderChoice
-	(*ProviderStatus)(nil),                  // 11: mistgate.admin.v1.ProviderStatus
-	(*AssistantModel)(nil),                  // 12: mistgate.admin.v1.AssistantModel
-	(*AssistantUsage)(nil),                  // 13: mistgate.admin.v1.AssistantUsage
-	(*GetAssistantSettingsRequest)(nil),     // 14: mistgate.admin.v1.GetAssistantSettingsRequest
-	(*GetAssistantSettingsResponse)(nil),    // 15: mistgate.admin.v1.GetAssistantSettingsResponse
-	(*UpdateAssistantSettingsRequest)(nil),  // 16: mistgate.admin.v1.UpdateAssistantSettingsRequest
-	(*UpdateAssistantSettingsResponse)(nil), // 17: mistgate.admin.v1.UpdateAssistantSettingsResponse
-	(*SetProviderKeyRequest)(nil),           // 18: mistgate.admin.v1.SetProviderKeyRequest
-	(*SetProviderKeyResponse)(nil),          // 19: mistgate.admin.v1.SetProviderKeyResponse
-	(*RemoveProviderKeyRequest)(nil),        // 20: mistgate.admin.v1.RemoveProviderKeyRequest
-	(*RemoveProviderKeyResponse)(nil),       // 21: mistgate.admin.v1.RemoveProviderKeyResponse
-	(*ListProviderModelsRequest)(nil),       // 22: mistgate.admin.v1.ListProviderModelsRequest
-	(*ListProviderModelsResponse)(nil),      // 23: mistgate.admin.v1.ListProviderModelsResponse
-	(*PageContext)(nil),                     // 24: mistgate.admin.v1.PageContext
-	(*ConversationSummary)(nil),             // 25: mistgate.admin.v1.ConversationSummary
-	(*ToolCall)(nil),                        // 26: mistgate.admin.v1.ToolCall
-	(*PlanCard)(nil),                        // 27: mistgate.admin.v1.PlanCard
-	(*MemoryNote)(nil),                      // 28: mistgate.admin.v1.MemoryNote
-	(*ChatMessage)(nil),                     // 29: mistgate.admin.v1.ChatMessage
-	(*FollowUp)(nil),                        // 30: mistgate.admin.v1.FollowUp
-	(*FollowUpTurn)(nil),                    // 31: mistgate.admin.v1.FollowUpTurn
-	(*ListConversationsRequest)(nil),        // 32: mistgate.admin.v1.ListConversationsRequest
-	(*ListConversationsResponse)(nil),       // 33: mistgate.admin.v1.ListConversationsResponse
-	(*RecentQuestionsRequest)(nil),          // 34: mistgate.admin.v1.RecentQuestionsRequest
-	(*RecentQuestionsResponse)(nil),         // 35: mistgate.admin.v1.RecentQuestionsResponse
-	(*GetConversationRequest)(nil),          // 36: mistgate.admin.v1.GetConversationRequest
-	(*GetConversationResponse)(nil),         // 37: mistgate.admin.v1.GetConversationResponse
-	(*DeleteConversationRequest)(nil),       // 38: mistgate.admin.v1.DeleteConversationRequest
-	(*DeleteConversationResponse)(nil),      // 39: mistgate.admin.v1.DeleteConversationResponse
-	(*DeleteAllConversationsRequest)(nil),   // 40: mistgate.admin.v1.DeleteAllConversationsRequest
-	(*DeleteAllConversationsResponse)(nil),  // 41: mistgate.admin.v1.DeleteAllConversationsResponse
-	(*ChatRequest)(nil),                     // 42: mistgate.admin.v1.ChatRequest
-	(*ChatStarted)(nil),                     // 43: mistgate.admin.v1.ChatStarted
-	(*TurnUsage)(nil),                       // 44: mistgate.admin.v1.TurnUsage
-	(*TurnDone)(nil),                        // 45: mistgate.admin.v1.TurnDone
-	(*ChatResponse)(nil),                    // 46: mistgate.admin.v1.ChatResponse
-	(*StopTurnRequest)(nil),                 // 47: mistgate.admin.v1.StopTurnRequest
-	(*StopTurnResponse)(nil),                // 48: mistgate.admin.v1.StopTurnResponse
-	(*ApplyPlanRequest)(nil),                // 49: mistgate.admin.v1.ApplyPlanRequest
-	(*ApplyPlanResponse)(nil),               // 50: mistgate.admin.v1.ApplyPlanResponse
-	(*DismissPlanRequest)(nil),              // 51: mistgate.admin.v1.DismissPlanRequest
-	(*DismissPlanResponse)(nil),             // 52: mistgate.admin.v1.DismissPlanResponse
-	(*CancelFollowUpRequest)(nil),           // 53: mistgate.admin.v1.CancelFollowUpRequest
-	(*CancelFollowUpResponse)(nil),          // 54: mistgate.admin.v1.CancelFollowUpResponse
-	(*ListMemoryRequest)(nil),               // 55: mistgate.admin.v1.ListMemoryRequest
-	(*ListMemoryResponse)(nil),              // 56: mistgate.admin.v1.ListMemoryResponse
-	(*SaveMemoryRequest)(nil),               // 57: mistgate.admin.v1.SaveMemoryRequest
-	(*SaveMemoryResponse)(nil),              // 58: mistgate.admin.v1.SaveMemoryResponse
-	(*DeleteMemoryRequest)(nil),             // 59: mistgate.admin.v1.DeleteMemoryRequest
-	(*DeleteMemoryResponse)(nil),            // 60: mistgate.admin.v1.DeleteMemoryResponse
-	(*ForgetAllRequest)(nil),                // 61: mistgate.admin.v1.ForgetAllRequest
-	(*ForgetAllResponse)(nil),               // 62: mistgate.admin.v1.ForgetAllResponse
-	nil,                                     // 63: mistgate.admin.v1.PlanCard.OutcomeParamsEntry
-	(*ApprovalFact)(nil),                    // 64: mistgate.admin.v1.ApprovalFact
+	(AssistantProvider)(0),                    // 0: mistgate.admin.v1.AssistantProvider
+	(AssistantEffort)(0),                      // 1: mistgate.admin.v1.AssistantEffort
+	(AssistantAudience)(0),                    // 2: mistgate.admin.v1.AssistantAudience
+	(ChatRole)(0),                             // 3: mistgate.admin.v1.ChatRole
+	(PlanState)(0),                            // 4: mistgate.admin.v1.PlanState
+	(*AssistantError)(nil),                    // 5: mistgate.admin.v1.AssistantError
+	(*GetAssistantAccessRequest)(nil),         // 6: mistgate.admin.v1.GetAssistantAccessRequest
+	(*GetAssistantAccessResponse)(nil),        // 7: mistgate.admin.v1.GetAssistantAccessResponse
+	(*ChatProviderChoice)(nil),                // 8: mistgate.admin.v1.ChatProviderChoice
+	(*AssistantSettings)(nil),                 // 9: mistgate.admin.v1.AssistantSettings
+	(*ProviderChoice)(nil),                    // 10: mistgate.admin.v1.ProviderChoice
+	(*ProviderStatus)(nil),                    // 11: mistgate.admin.v1.ProviderStatus
+	(*AssistantModel)(nil),                    // 12: mistgate.admin.v1.AssistantModel
+	(*AssistantUsage)(nil),                    // 13: mistgate.admin.v1.AssistantUsage
+	(*GetAssistantSettingsRequest)(nil),       // 14: mistgate.admin.v1.GetAssistantSettingsRequest
+	(*GetAssistantSettingsResponse)(nil),      // 15: mistgate.admin.v1.GetAssistantSettingsResponse
+	(*UpdateAssistantSettingsRequest)(nil),    // 16: mistgate.admin.v1.UpdateAssistantSettingsRequest
+	(*UpdateAssistantSettingsResponse)(nil),   // 17: mistgate.admin.v1.UpdateAssistantSettingsResponse
+	(*SetAssistantNodeAddressesRequest)(nil),  // 18: mistgate.admin.v1.SetAssistantNodeAddressesRequest
+	(*SetAssistantNodeAddressesResponse)(nil), // 19: mistgate.admin.v1.SetAssistantNodeAddressesResponse
+	(*SetProviderKeyRequest)(nil),             // 20: mistgate.admin.v1.SetProviderKeyRequest
+	(*SetProviderKeyResponse)(nil),            // 21: mistgate.admin.v1.SetProviderKeyResponse
+	(*RemoveProviderKeyRequest)(nil),          // 22: mistgate.admin.v1.RemoveProviderKeyRequest
+	(*RemoveProviderKeyResponse)(nil),         // 23: mistgate.admin.v1.RemoveProviderKeyResponse
+	(*ListProviderModelsRequest)(nil),         // 24: mistgate.admin.v1.ListProviderModelsRequest
+	(*ListProviderModelsResponse)(nil),        // 25: mistgate.admin.v1.ListProviderModelsResponse
+	(*PageContext)(nil),                       // 26: mistgate.admin.v1.PageContext
+	(*ConversationSummary)(nil),               // 27: mistgate.admin.v1.ConversationSummary
+	(*ToolCall)(nil),                          // 28: mistgate.admin.v1.ToolCall
+	(*PlanCard)(nil),                          // 29: mistgate.admin.v1.PlanCard
+	(*MemoryNote)(nil),                        // 30: mistgate.admin.v1.MemoryNote
+	(*ChatMessage)(nil),                       // 31: mistgate.admin.v1.ChatMessage
+	(*FollowUp)(nil),                          // 32: mistgate.admin.v1.FollowUp
+	(*FollowUpTurn)(nil),                      // 33: mistgate.admin.v1.FollowUpTurn
+	(*ListConversationsRequest)(nil),          // 34: mistgate.admin.v1.ListConversationsRequest
+	(*ListConversationsResponse)(nil),         // 35: mistgate.admin.v1.ListConversationsResponse
+	(*RecentQuestionsRequest)(nil),            // 36: mistgate.admin.v1.RecentQuestionsRequest
+	(*RecentQuestionsResponse)(nil),           // 37: mistgate.admin.v1.RecentQuestionsResponse
+	(*GetConversationRequest)(nil),            // 38: mistgate.admin.v1.GetConversationRequest
+	(*GetConversationResponse)(nil),           // 39: mistgate.admin.v1.GetConversationResponse
+	(*DeleteConversationRequest)(nil),         // 40: mistgate.admin.v1.DeleteConversationRequest
+	(*DeleteConversationResponse)(nil),        // 41: mistgate.admin.v1.DeleteConversationResponse
+	(*DeleteAllConversationsRequest)(nil),     // 42: mistgate.admin.v1.DeleteAllConversationsRequest
+	(*DeleteAllConversationsResponse)(nil),    // 43: mistgate.admin.v1.DeleteAllConversationsResponse
+	(*ChatRequest)(nil),                       // 44: mistgate.admin.v1.ChatRequest
+	(*ChatStarted)(nil),                       // 45: mistgate.admin.v1.ChatStarted
+	(*TurnUsage)(nil),                         // 46: mistgate.admin.v1.TurnUsage
+	(*TurnDone)(nil),                          // 47: mistgate.admin.v1.TurnDone
+	(*ChatResponse)(nil),                      // 48: mistgate.admin.v1.ChatResponse
+	(*StopTurnRequest)(nil),                   // 49: mistgate.admin.v1.StopTurnRequest
+	(*StopTurnResponse)(nil),                  // 50: mistgate.admin.v1.StopTurnResponse
+	(*ApplyPlanRequest)(nil),                  // 51: mistgate.admin.v1.ApplyPlanRequest
+	(*ApplyPlanResponse)(nil),                 // 52: mistgate.admin.v1.ApplyPlanResponse
+	(*DismissPlanRequest)(nil),                // 53: mistgate.admin.v1.DismissPlanRequest
+	(*DismissPlanResponse)(nil),               // 54: mistgate.admin.v1.DismissPlanResponse
+	(*CancelFollowUpRequest)(nil),             // 55: mistgate.admin.v1.CancelFollowUpRequest
+	(*CancelFollowUpResponse)(nil),            // 56: mistgate.admin.v1.CancelFollowUpResponse
+	(*ListMemoryRequest)(nil),                 // 57: mistgate.admin.v1.ListMemoryRequest
+	(*ListMemoryResponse)(nil),                // 58: mistgate.admin.v1.ListMemoryResponse
+	(*SaveMemoryRequest)(nil),                 // 59: mistgate.admin.v1.SaveMemoryRequest
+	(*SaveMemoryResponse)(nil),                // 60: mistgate.admin.v1.SaveMemoryResponse
+	(*DeleteMemoryRequest)(nil),               // 61: mistgate.admin.v1.DeleteMemoryRequest
+	(*DeleteMemoryResponse)(nil),              // 62: mistgate.admin.v1.DeleteMemoryResponse
+	(*ForgetAllRequest)(nil),                  // 63: mistgate.admin.v1.ForgetAllRequest
+	(*ForgetAllResponse)(nil),                 // 64: mistgate.admin.v1.ForgetAllResponse
+	nil,                                       // 65: mistgate.admin.v1.PlanCard.OutcomeParamsEntry
+	(*ApprovalFact)(nil),                      // 66: mistgate.admin.v1.ApprovalFact
 }
 var file_mistgate_admin_v1_assistant_proto_depIdxs = []int32{
 	0,  // 0: mistgate.admin.v1.GetAssistantAccessResponse.provider:type_name -> mistgate.admin.v1.AssistantProvider
@@ -4545,77 +4651,79 @@ var file_mistgate_admin_v1_assistant_proto_depIdxs = []int32{
 	11, // 22: mistgate.admin.v1.RemoveProviderKeyResponse.status:type_name -> mistgate.admin.v1.ProviderStatus
 	0,  // 23: mistgate.admin.v1.ListProviderModelsRequest.provider:type_name -> mistgate.admin.v1.AssistantProvider
 	12, // 24: mistgate.admin.v1.ListProviderModelsResponse.models:type_name -> mistgate.admin.v1.AssistantModel
-	64, // 25: mistgate.admin.v1.PlanCard.facts:type_name -> mistgate.admin.v1.ApprovalFact
+	66, // 25: mistgate.admin.v1.PlanCard.facts:type_name -> mistgate.admin.v1.ApprovalFact
 	4,  // 26: mistgate.admin.v1.PlanCard.state:type_name -> mistgate.admin.v1.PlanState
-	63, // 27: mistgate.admin.v1.PlanCard.outcome_params:type_name -> mistgate.admin.v1.PlanCard.OutcomeParamsEntry
+	65, // 27: mistgate.admin.v1.PlanCard.outcome_params:type_name -> mistgate.admin.v1.PlanCard.OutcomeParamsEntry
 	3,  // 28: mistgate.admin.v1.ChatMessage.role:type_name -> mistgate.admin.v1.ChatRole
-	24, // 29: mistgate.admin.v1.ChatMessage.context:type_name -> mistgate.admin.v1.PageContext
-	26, // 30: mistgate.admin.v1.ChatMessage.tools:type_name -> mistgate.admin.v1.ToolCall
-	27, // 31: mistgate.admin.v1.ChatMessage.plans:type_name -> mistgate.admin.v1.PlanCard
-	28, // 32: mistgate.admin.v1.ChatMessage.remembered:type_name -> mistgate.admin.v1.MemoryNote
-	31, // 33: mistgate.admin.v1.ChatMessage.follow_up:type_name -> mistgate.admin.v1.FollowUpTurn
-	25, // 34: mistgate.admin.v1.ListConversationsResponse.conversations:type_name -> mistgate.admin.v1.ConversationSummary
-	25, // 35: mistgate.admin.v1.GetConversationResponse.conversation:type_name -> mistgate.admin.v1.ConversationSummary
-	29, // 36: mistgate.admin.v1.GetConversationResponse.messages:type_name -> mistgate.admin.v1.ChatMessage
-	30, // 37: mistgate.admin.v1.GetConversationResponse.follow_ups:type_name -> mistgate.admin.v1.FollowUp
-	24, // 38: mistgate.admin.v1.ChatRequest.context:type_name -> mistgate.admin.v1.PageContext
+	26, // 29: mistgate.admin.v1.ChatMessage.context:type_name -> mistgate.admin.v1.PageContext
+	28, // 30: mistgate.admin.v1.ChatMessage.tools:type_name -> mistgate.admin.v1.ToolCall
+	29, // 31: mistgate.admin.v1.ChatMessage.plans:type_name -> mistgate.admin.v1.PlanCard
+	30, // 32: mistgate.admin.v1.ChatMessage.remembered:type_name -> mistgate.admin.v1.MemoryNote
+	33, // 33: mistgate.admin.v1.ChatMessage.follow_up:type_name -> mistgate.admin.v1.FollowUpTurn
+	27, // 34: mistgate.admin.v1.ListConversationsResponse.conversations:type_name -> mistgate.admin.v1.ConversationSummary
+	27, // 35: mistgate.admin.v1.GetConversationResponse.conversation:type_name -> mistgate.admin.v1.ConversationSummary
+	31, // 36: mistgate.admin.v1.GetConversationResponse.messages:type_name -> mistgate.admin.v1.ChatMessage
+	32, // 37: mistgate.admin.v1.GetConversationResponse.follow_ups:type_name -> mistgate.admin.v1.FollowUp
+	26, // 38: mistgate.admin.v1.ChatRequest.context:type_name -> mistgate.admin.v1.PageContext
 	0,  // 39: mistgate.admin.v1.ChatRequest.provider:type_name -> mistgate.admin.v1.AssistantProvider
 	1,  // 40: mistgate.admin.v1.ChatRequest.effort:type_name -> mistgate.admin.v1.AssistantEffort
-	43, // 41: mistgate.admin.v1.ChatResponse.started:type_name -> mistgate.admin.v1.ChatStarted
-	26, // 42: mistgate.admin.v1.ChatResponse.tool_started:type_name -> mistgate.admin.v1.ToolCall
-	26, // 43: mistgate.admin.v1.ChatResponse.tool_finished:type_name -> mistgate.admin.v1.ToolCall
-	27, // 44: mistgate.admin.v1.ChatResponse.plan:type_name -> mistgate.admin.v1.PlanCard
-	28, // 45: mistgate.admin.v1.ChatResponse.remembered:type_name -> mistgate.admin.v1.MemoryNote
-	44, // 46: mistgate.admin.v1.ChatResponse.usage:type_name -> mistgate.admin.v1.TurnUsage
-	45, // 47: mistgate.admin.v1.ChatResponse.done:type_name -> mistgate.admin.v1.TurnDone
+	45, // 41: mistgate.admin.v1.ChatResponse.started:type_name -> mistgate.admin.v1.ChatStarted
+	28, // 42: mistgate.admin.v1.ChatResponse.tool_started:type_name -> mistgate.admin.v1.ToolCall
+	28, // 43: mistgate.admin.v1.ChatResponse.tool_finished:type_name -> mistgate.admin.v1.ToolCall
+	29, // 44: mistgate.admin.v1.ChatResponse.plan:type_name -> mistgate.admin.v1.PlanCard
+	30, // 45: mistgate.admin.v1.ChatResponse.remembered:type_name -> mistgate.admin.v1.MemoryNote
+	46, // 46: mistgate.admin.v1.ChatResponse.usage:type_name -> mistgate.admin.v1.TurnUsage
+	47, // 47: mistgate.admin.v1.ChatResponse.done:type_name -> mistgate.admin.v1.TurnDone
 	5,  // 48: mistgate.admin.v1.ChatResponse.error:type_name -> mistgate.admin.v1.AssistantError
-	30, // 49: mistgate.admin.v1.ChatResponse.follow_up:type_name -> mistgate.admin.v1.FollowUp
-	27, // 50: mistgate.admin.v1.ApplyPlanResponse.plan:type_name -> mistgate.admin.v1.PlanCard
-	27, // 51: mistgate.admin.v1.DismissPlanResponse.plan:type_name -> mistgate.admin.v1.PlanCard
-	28, // 52: mistgate.admin.v1.ListMemoryResponse.notes:type_name -> mistgate.admin.v1.MemoryNote
-	28, // 53: mistgate.admin.v1.SaveMemoryResponse.note:type_name -> mistgate.admin.v1.MemoryNote
+	32, // 49: mistgate.admin.v1.ChatResponse.follow_up:type_name -> mistgate.admin.v1.FollowUp
+	29, // 50: mistgate.admin.v1.ApplyPlanResponse.plan:type_name -> mistgate.admin.v1.PlanCard
+	29, // 51: mistgate.admin.v1.DismissPlanResponse.plan:type_name -> mistgate.admin.v1.PlanCard
+	30, // 52: mistgate.admin.v1.ListMemoryResponse.notes:type_name -> mistgate.admin.v1.MemoryNote
+	30, // 53: mistgate.admin.v1.SaveMemoryResponse.note:type_name -> mistgate.admin.v1.MemoryNote
 	6,  // 54: mistgate.admin.v1.AssistantService.GetAssistantAccess:input_type -> mistgate.admin.v1.GetAssistantAccessRequest
 	14, // 55: mistgate.admin.v1.AssistantService.GetAssistantSettings:input_type -> mistgate.admin.v1.GetAssistantSettingsRequest
 	16, // 56: mistgate.admin.v1.AssistantService.UpdateAssistantSettings:input_type -> mistgate.admin.v1.UpdateAssistantSettingsRequest
-	18, // 57: mistgate.admin.v1.AssistantService.SetProviderKey:input_type -> mistgate.admin.v1.SetProviderKeyRequest
-	20, // 58: mistgate.admin.v1.AssistantService.RemoveProviderKey:input_type -> mistgate.admin.v1.RemoveProviderKeyRequest
-	22, // 59: mistgate.admin.v1.AssistantService.ListProviderModels:input_type -> mistgate.admin.v1.ListProviderModelsRequest
-	32, // 60: mistgate.admin.v1.AssistantService.ListConversations:input_type -> mistgate.admin.v1.ListConversationsRequest
-	34, // 61: mistgate.admin.v1.AssistantService.RecentQuestions:input_type -> mistgate.admin.v1.RecentQuestionsRequest
-	36, // 62: mistgate.admin.v1.AssistantService.GetConversation:input_type -> mistgate.admin.v1.GetConversationRequest
-	38, // 63: mistgate.admin.v1.AssistantService.DeleteConversation:input_type -> mistgate.admin.v1.DeleteConversationRequest
-	40, // 64: mistgate.admin.v1.AssistantService.DeleteAllConversations:input_type -> mistgate.admin.v1.DeleteAllConversationsRequest
-	42, // 65: mistgate.admin.v1.AssistantService.Chat:input_type -> mistgate.admin.v1.ChatRequest
-	47, // 66: mistgate.admin.v1.AssistantService.StopTurn:input_type -> mistgate.admin.v1.StopTurnRequest
-	49, // 67: mistgate.admin.v1.AssistantService.ApplyPlan:input_type -> mistgate.admin.v1.ApplyPlanRequest
-	51, // 68: mistgate.admin.v1.AssistantService.DismissPlan:input_type -> mistgate.admin.v1.DismissPlanRequest
-	53, // 69: mistgate.admin.v1.AssistantService.CancelFollowUp:input_type -> mistgate.admin.v1.CancelFollowUpRequest
-	55, // 70: mistgate.admin.v1.AssistantService.ListMemory:input_type -> mistgate.admin.v1.ListMemoryRequest
-	57, // 71: mistgate.admin.v1.AssistantService.SaveMemory:input_type -> mistgate.admin.v1.SaveMemoryRequest
-	59, // 72: mistgate.admin.v1.AssistantService.DeleteMemory:input_type -> mistgate.admin.v1.DeleteMemoryRequest
-	61, // 73: mistgate.admin.v1.AssistantService.ForgetAll:input_type -> mistgate.admin.v1.ForgetAllRequest
-	7,  // 74: mistgate.admin.v1.AssistantService.GetAssistantAccess:output_type -> mistgate.admin.v1.GetAssistantAccessResponse
-	15, // 75: mistgate.admin.v1.AssistantService.GetAssistantSettings:output_type -> mistgate.admin.v1.GetAssistantSettingsResponse
-	17, // 76: mistgate.admin.v1.AssistantService.UpdateAssistantSettings:output_type -> mistgate.admin.v1.UpdateAssistantSettingsResponse
-	19, // 77: mistgate.admin.v1.AssistantService.SetProviderKey:output_type -> mistgate.admin.v1.SetProviderKeyResponse
-	21, // 78: mistgate.admin.v1.AssistantService.RemoveProviderKey:output_type -> mistgate.admin.v1.RemoveProviderKeyResponse
-	23, // 79: mistgate.admin.v1.AssistantService.ListProviderModels:output_type -> mistgate.admin.v1.ListProviderModelsResponse
-	33, // 80: mistgate.admin.v1.AssistantService.ListConversations:output_type -> mistgate.admin.v1.ListConversationsResponse
-	35, // 81: mistgate.admin.v1.AssistantService.RecentQuestions:output_type -> mistgate.admin.v1.RecentQuestionsResponse
-	37, // 82: mistgate.admin.v1.AssistantService.GetConversation:output_type -> mistgate.admin.v1.GetConversationResponse
-	39, // 83: mistgate.admin.v1.AssistantService.DeleteConversation:output_type -> mistgate.admin.v1.DeleteConversationResponse
-	41, // 84: mistgate.admin.v1.AssistantService.DeleteAllConversations:output_type -> mistgate.admin.v1.DeleteAllConversationsResponse
-	46, // 85: mistgate.admin.v1.AssistantService.Chat:output_type -> mistgate.admin.v1.ChatResponse
-	48, // 86: mistgate.admin.v1.AssistantService.StopTurn:output_type -> mistgate.admin.v1.StopTurnResponse
-	50, // 87: mistgate.admin.v1.AssistantService.ApplyPlan:output_type -> mistgate.admin.v1.ApplyPlanResponse
-	52, // 88: mistgate.admin.v1.AssistantService.DismissPlan:output_type -> mistgate.admin.v1.DismissPlanResponse
-	54, // 89: mistgate.admin.v1.AssistantService.CancelFollowUp:output_type -> mistgate.admin.v1.CancelFollowUpResponse
-	56, // 90: mistgate.admin.v1.AssistantService.ListMemory:output_type -> mistgate.admin.v1.ListMemoryResponse
-	58, // 91: mistgate.admin.v1.AssistantService.SaveMemory:output_type -> mistgate.admin.v1.SaveMemoryResponse
-	60, // 92: mistgate.admin.v1.AssistantService.DeleteMemory:output_type -> mistgate.admin.v1.DeleteMemoryResponse
-	62, // 93: mistgate.admin.v1.AssistantService.ForgetAll:output_type -> mistgate.admin.v1.ForgetAllResponse
-	74, // [74:94] is the sub-list for method output_type
-	54, // [54:74] is the sub-list for method input_type
+	18, // 57: mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses:input_type -> mistgate.admin.v1.SetAssistantNodeAddressesRequest
+	20, // 58: mistgate.admin.v1.AssistantService.SetProviderKey:input_type -> mistgate.admin.v1.SetProviderKeyRequest
+	22, // 59: mistgate.admin.v1.AssistantService.RemoveProviderKey:input_type -> mistgate.admin.v1.RemoveProviderKeyRequest
+	24, // 60: mistgate.admin.v1.AssistantService.ListProviderModels:input_type -> mistgate.admin.v1.ListProviderModelsRequest
+	34, // 61: mistgate.admin.v1.AssistantService.ListConversations:input_type -> mistgate.admin.v1.ListConversationsRequest
+	36, // 62: mistgate.admin.v1.AssistantService.RecentQuestions:input_type -> mistgate.admin.v1.RecentQuestionsRequest
+	38, // 63: mistgate.admin.v1.AssistantService.GetConversation:input_type -> mistgate.admin.v1.GetConversationRequest
+	40, // 64: mistgate.admin.v1.AssistantService.DeleteConversation:input_type -> mistgate.admin.v1.DeleteConversationRequest
+	42, // 65: mistgate.admin.v1.AssistantService.DeleteAllConversations:input_type -> mistgate.admin.v1.DeleteAllConversationsRequest
+	44, // 66: mistgate.admin.v1.AssistantService.Chat:input_type -> mistgate.admin.v1.ChatRequest
+	49, // 67: mistgate.admin.v1.AssistantService.StopTurn:input_type -> mistgate.admin.v1.StopTurnRequest
+	51, // 68: mistgate.admin.v1.AssistantService.ApplyPlan:input_type -> mistgate.admin.v1.ApplyPlanRequest
+	53, // 69: mistgate.admin.v1.AssistantService.DismissPlan:input_type -> mistgate.admin.v1.DismissPlanRequest
+	55, // 70: mistgate.admin.v1.AssistantService.CancelFollowUp:input_type -> mistgate.admin.v1.CancelFollowUpRequest
+	57, // 71: mistgate.admin.v1.AssistantService.ListMemory:input_type -> mistgate.admin.v1.ListMemoryRequest
+	59, // 72: mistgate.admin.v1.AssistantService.SaveMemory:input_type -> mistgate.admin.v1.SaveMemoryRequest
+	61, // 73: mistgate.admin.v1.AssistantService.DeleteMemory:input_type -> mistgate.admin.v1.DeleteMemoryRequest
+	63, // 74: mistgate.admin.v1.AssistantService.ForgetAll:input_type -> mistgate.admin.v1.ForgetAllRequest
+	7,  // 75: mistgate.admin.v1.AssistantService.GetAssistantAccess:output_type -> mistgate.admin.v1.GetAssistantAccessResponse
+	15, // 76: mistgate.admin.v1.AssistantService.GetAssistantSettings:output_type -> mistgate.admin.v1.GetAssistantSettingsResponse
+	17, // 77: mistgate.admin.v1.AssistantService.UpdateAssistantSettings:output_type -> mistgate.admin.v1.UpdateAssistantSettingsResponse
+	19, // 78: mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses:output_type -> mistgate.admin.v1.SetAssistantNodeAddressesResponse
+	21, // 79: mistgate.admin.v1.AssistantService.SetProviderKey:output_type -> mistgate.admin.v1.SetProviderKeyResponse
+	23, // 80: mistgate.admin.v1.AssistantService.RemoveProviderKey:output_type -> mistgate.admin.v1.RemoveProviderKeyResponse
+	25, // 81: mistgate.admin.v1.AssistantService.ListProviderModels:output_type -> mistgate.admin.v1.ListProviderModelsResponse
+	35, // 82: mistgate.admin.v1.AssistantService.ListConversations:output_type -> mistgate.admin.v1.ListConversationsResponse
+	37, // 83: mistgate.admin.v1.AssistantService.RecentQuestions:output_type -> mistgate.admin.v1.RecentQuestionsResponse
+	39, // 84: mistgate.admin.v1.AssistantService.GetConversation:output_type -> mistgate.admin.v1.GetConversationResponse
+	41, // 85: mistgate.admin.v1.AssistantService.DeleteConversation:output_type -> mistgate.admin.v1.DeleteConversationResponse
+	43, // 86: mistgate.admin.v1.AssistantService.DeleteAllConversations:output_type -> mistgate.admin.v1.DeleteAllConversationsResponse
+	48, // 87: mistgate.admin.v1.AssistantService.Chat:output_type -> mistgate.admin.v1.ChatResponse
+	50, // 88: mistgate.admin.v1.AssistantService.StopTurn:output_type -> mistgate.admin.v1.StopTurnResponse
+	52, // 89: mistgate.admin.v1.AssistantService.ApplyPlan:output_type -> mistgate.admin.v1.ApplyPlanResponse
+	54, // 90: mistgate.admin.v1.AssistantService.DismissPlan:output_type -> mistgate.admin.v1.DismissPlanResponse
+	56, // 91: mistgate.admin.v1.AssistantService.CancelFollowUp:output_type -> mistgate.admin.v1.CancelFollowUpResponse
+	58, // 92: mistgate.admin.v1.AssistantService.ListMemory:output_type -> mistgate.admin.v1.ListMemoryResponse
+	60, // 93: mistgate.admin.v1.AssistantService.SaveMemory:output_type -> mistgate.admin.v1.SaveMemoryResponse
+	62, // 94: mistgate.admin.v1.AssistantService.DeleteMemory:output_type -> mistgate.admin.v1.DeleteMemoryResponse
+	64, // 95: mistgate.admin.v1.AssistantService.ForgetAll:output_type -> mistgate.admin.v1.ForgetAllResponse
+	75, // [75:96] is the sub-list for method output_type
+	54, // [54:75] is the sub-list for method input_type
 	54, // [54:54] is the sub-list for extension type_name
 	54, // [54:54] is the sub-list for extension extendee
 	0,  // [0:54] is the sub-list for field type_name
@@ -4627,7 +4735,7 @@ func file_mistgate_admin_v1_assistant_proto_init() {
 		return
 	}
 	file_mistgate_admin_v1_integrations_proto_init()
-	file_mistgate_admin_v1_assistant_proto_msgTypes[41].OneofWrappers = []any{
+	file_mistgate_admin_v1_assistant_proto_msgTypes[43].OneofWrappers = []any{
 		(*ChatResponse_Started)(nil),
 		(*ChatResponse_TextDelta)(nil),
 		(*ChatResponse_ToolStarted)(nil),
@@ -4646,7 +4754,7 @@ func file_mistgate_admin_v1_assistant_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_assistant_proto_rawDesc), len(file_mistgate_admin_v1_assistant_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   59,
+			NumMessages:   61,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

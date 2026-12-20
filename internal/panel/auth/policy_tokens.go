@@ -265,12 +265,13 @@ var stepUpProcedures = map[string]bool{
 	adminv1connect.ClientCompatServiceUpdateClientCompatProcedure:       true,
 
 	// the password + authenticator-code login (credentials.go)
-	adminv1connect.AuthServiceChangePasswordProcedure:         true,
-	adminv1connect.AuthServiceBeginTotpEnrollmentProcedure:    true,
-	adminv1connect.AuthServiceUpdateSecuritySettingsProcedure: true, // the login captcha (turnstile.go)
-	adminv1connect.UserServiceDeleteUsersProcedure:            true,
-	adminv1connect.AssistantServiceSetProviderKeyProcedure:    true,
-	adminv1connect.AssistantServiceRemoveProviderKeyProcedure: true,
+	adminv1connect.AuthServiceChangePasswordProcedure:                 true,
+	adminv1connect.AuthServiceBeginTotpEnrollmentProcedure:            true,
+	adminv1connect.AuthServiceUpdateSecuritySettingsProcedure:         true, // the login captcha (turnstile.go)
+	adminv1connect.UserServiceDeleteUsersProcedure:                    true,
+	adminv1connect.AssistantServiceSetProviderKeyProcedure:            true,
+	adminv1connect.AssistantServiceRemoveProviderKeyProcedure:         true,
+	adminv1connect.AssistantServiceSetAssistantNodeAddressesProcedure: true,
 }
 
 // userChangePlanProcedures identifies direct-write procedures whose owner-approved plan may exceed the unattended

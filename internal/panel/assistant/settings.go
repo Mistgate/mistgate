@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -24,6 +25,7 @@ type settingsRow struct {
 	panelNotes    string
 	retention     uint32
 	fallback      adminv1.AssistantProvider
+	nodeAddresses bool
 }
 
 type providerRow struct {
@@ -43,7 +45,11 @@ func (s *Service) readSettings(ctx context.Context) (settingsRow, error) {
 	var row settingsRow
 	var enabled int
 	err := s.st.R.QueryRowContext(ctx, `SELECT enabled,provider,effort,audience,panel_notes_enc,retention_days,fallback_provider FROM assistant_settings WHERE id=1`).Scan(&enabled, &row.provider, &row.effort, &row.audience, &row.panelNotesEnc, &row.retention, &row.fallback)
+	if err != nil {
+		return row, err
+	}
 	row.enabled = enabled != 0
+	row.nodeAddresses, err = s.st.AssistantNodeAddresses(ctx)
 	return row, err
 }
 
@@ -176,7 +182,7 @@ func (s *Service) GetAssistantSettings(ctx context.Context, _ *connect.Request[a
 }
 
 func settingsProto(row settingsRow) *adminv1.AssistantSettings {
-	return &adminv1.AssistantSettings{Enabled: row.enabled, Provider: row.provider, Effort: row.effort, Audience: row.audience, PanelNotes: row.panelNotes, RetentionDays: row.retention, FallbackProvider: row.fallback}
+	return &adminv1.AssistantSettings{Enabled: row.enabled, Provider: row.provider, Effort: row.effort, Audience: row.audience, PanelNotes: row.panelNotes, RetentionDays: row.retention, FallbackProvider: row.fallback, NodeAddresses: row.nodeAddresses}
 }
 
 func (s *Service) UpdateAssistantSettings(ctx context.Context, req *connect.Request[adminv1.UpdateAssistantSettingsRequest]) (*connect.Response[adminv1.UpdateAssistantSettingsResponse], error) {
@@ -280,7 +286,11 @@ func (s *Service) UpdateAssistantSettings(ctx context.Context, req *connect.Requ
 		return nil, err
 	}
 	s.audit(ctx, admin, "assistant_settings_update", "ok", map[string]any{"enabled": in.Enabled, "provider": in.Provider.String(), "audience": in.Audience.String(), "fallback_provider": in.FallbackProvider.String()})
-	row := settingsRow{enabled: in.Enabled, provider: in.Provider, effort: in.Effort, audience: in.Audience, panelNotes: in.PanelNotes, panelNotesEnc: sealedNotes, retention: in.RetentionDays, fallback: in.FallbackProvider}
+	nodeAddresses, err := s.st.AssistantNodeAddresses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	row := settingsRow{enabled: in.Enabled, provider: in.Provider, effort: in.Effort, audience: in.Audience, panelNotes: in.PanelNotes, panelNotesEnc: sealedNotes, retention: in.RetentionDays, fallback: in.FallbackProvider, nodeAddresses: nodeAddresses}
 	resp := &adminv1.UpdateAssistantSettingsResponse{Settings: settingsProto(row)}
 	for _, spec := range providerSpecs {
 		status, e := providerProto(s, ctx, spec.provider)
@@ -290,6 +300,31 @@ func (s *Service) UpdateAssistantSettings(ctx context.Context, req *connect.Requ
 		resp.Providers = append(resp.Providers, status)
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// SetAssistantNodeAddresses changes whether the built-in assistant (a turn and its follow-ups, not scheduled tasks) sees the
+// addresses and certificate pins of the nodes in its tool answers. Owner session, fresh step-up.
+func (s *Service) SetAssistantNodeAddresses(ctx context.Context, req *connect.Request[adminv1.SetAssistantNodeAddressesRequest]) (*connect.Response[adminv1.SetAssistantNodeAddressesResponse], error) {
+	admin, err := auth.OwnerSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if s.auth == nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("step-up is unavailable"))
+	}
+	if err = s.auth.RequireStepUp(ctx); err != nil {
+		return nil, err
+	}
+	value := "0"
+	if req.Msg.Allow {
+		value = "1"
+	}
+	if err = s.st.SetSettingIfChanged(ctx, store.SettingAssistantNodeAddresses, value); err != nil {
+		s.log.Error("set assistant node address setting", "code", "assistant_node_addresses_failed", "err", err)
+		return nil, connect.NewError(connect.CodeInternal, errors.New("could not save the setting"))
+	}
+	s.audit(ctx, admin, "assistant_node_addresses", "ok", map[string]any{"allow": req.Msg.Allow})
+	return connect.NewResponse(&adminv1.SetAssistantNodeAddressesResponse{NodeAddresses: req.Msg.Allow}), nil
 }
 
 func (s *Service) SetProviderKey(ctx context.Context, req *connect.Request[adminv1.SetProviderKeyRequest]) (*connect.Response[adminv1.SetProviderKeyResponse], error) {

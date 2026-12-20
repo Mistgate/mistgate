@@ -42,6 +42,9 @@ const (
 	// AssistantServiceUpdateAssistantSettingsProcedure is the fully-qualified name of the
 	// AssistantService's UpdateAssistantSettings RPC.
 	AssistantServiceUpdateAssistantSettingsProcedure = "/mistgate.admin.v1.AssistantService/UpdateAssistantSettings"
+	// AssistantServiceSetAssistantNodeAddressesProcedure is the fully-qualified name of the
+	// AssistantService's SetAssistantNodeAddresses RPC.
+	AssistantServiceSetAssistantNodeAddressesProcedure = "/mistgate.admin.v1.AssistantService/SetAssistantNodeAddresses"
 	// AssistantServiceSetProviderKeyProcedure is the fully-qualified name of the AssistantService's
 	// SetProviderKey RPC.
 	AssistantServiceSetProviderKeyProcedure = "/mistgate.admin.v1.AssistantService/SetProviderKey"
@@ -101,6 +104,9 @@ type AssistantServiceClient interface {
 	// OWNER-ONLY.
 	GetAssistantSettings(context.Context, *connect.Request[v1.GetAssistantSettingsRequest]) (*connect.Response[v1.GetAssistantSettingsResponse], error)
 	UpdateAssistantSettings(context.Context, *connect.Request[v1.UpdateAssistantSettingsRequest]) (*connect.Response[v1.UpdateAssistantSettingsResponse], error)
+	// OWNER-ONLY, fresh step-up. Whether the built-in assistant (a turn and its follow-ups, not scheduled tasks) sees node
+	// addresses and certificate pins in its tool answers. Off by default.
+	SetAssistantNodeAddresses(context.Context, *connect.Request[v1.SetAssistantNodeAddressesRequest]) (*connect.Response[v1.SetAssistantNodeAddressesResponse], error)
 	// OWNER-ONLY, fresh step-up. Checks the key with the provider (its model list, or a one-token call where there is no
 	// list) before sealing it; a key the provider refuses is not stored.
 	SetProviderKey(context.Context, *connect.Request[v1.SetProviderKeyRequest]) (*connect.Response[v1.SetProviderKeyResponse], error)
@@ -161,6 +167,12 @@ func NewAssistantServiceClient(httpClient connect.HTTPClient, baseURL string, op
 			httpClient,
 			baseURL+AssistantServiceUpdateAssistantSettingsProcedure,
 			connect.WithSchema(assistantServiceMethods.ByName("UpdateAssistantSettings")),
+			connect.WithClientOptions(opts...),
+		),
+		setAssistantNodeAddresses: connect.NewClient[v1.SetAssistantNodeAddressesRequest, v1.SetAssistantNodeAddressesResponse](
+			httpClient,
+			baseURL+AssistantServiceSetAssistantNodeAddressesProcedure,
+			connect.WithSchema(assistantServiceMethods.ByName("SetAssistantNodeAddresses")),
 			connect.WithClientOptions(opts...),
 		),
 		setProviderKey: connect.NewClient[v1.SetProviderKeyRequest, v1.SetProviderKeyResponse](
@@ -270,26 +282,27 @@ func NewAssistantServiceClient(httpClient connect.HTTPClient, baseURL string, op
 
 // assistantServiceClient implements AssistantServiceClient.
 type assistantServiceClient struct {
-	getAssistantAccess      *connect.Client[v1.GetAssistantAccessRequest, v1.GetAssistantAccessResponse]
-	getAssistantSettings    *connect.Client[v1.GetAssistantSettingsRequest, v1.GetAssistantSettingsResponse]
-	updateAssistantSettings *connect.Client[v1.UpdateAssistantSettingsRequest, v1.UpdateAssistantSettingsResponse]
-	setProviderKey          *connect.Client[v1.SetProviderKeyRequest, v1.SetProviderKeyResponse]
-	removeProviderKey       *connect.Client[v1.RemoveProviderKeyRequest, v1.RemoveProviderKeyResponse]
-	listProviderModels      *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
-	listConversations       *connect.Client[v1.ListConversationsRequest, v1.ListConversationsResponse]
-	recentQuestions         *connect.Client[v1.RecentQuestionsRequest, v1.RecentQuestionsResponse]
-	getConversation         *connect.Client[v1.GetConversationRequest, v1.GetConversationResponse]
-	deleteConversation      *connect.Client[v1.DeleteConversationRequest, v1.DeleteConversationResponse]
-	deleteAllConversations  *connect.Client[v1.DeleteAllConversationsRequest, v1.DeleteAllConversationsResponse]
-	chat                    *connect.Client[v1.ChatRequest, v1.ChatResponse]
-	stopTurn                *connect.Client[v1.StopTurnRequest, v1.StopTurnResponse]
-	applyPlan               *connect.Client[v1.ApplyPlanRequest, v1.ApplyPlanResponse]
-	dismissPlan             *connect.Client[v1.DismissPlanRequest, v1.DismissPlanResponse]
-	cancelFollowUp          *connect.Client[v1.CancelFollowUpRequest, v1.CancelFollowUpResponse]
-	listMemory              *connect.Client[v1.ListMemoryRequest, v1.ListMemoryResponse]
-	saveMemory              *connect.Client[v1.SaveMemoryRequest, v1.SaveMemoryResponse]
-	deleteMemory            *connect.Client[v1.DeleteMemoryRequest, v1.DeleteMemoryResponse]
-	forgetAll               *connect.Client[v1.ForgetAllRequest, v1.ForgetAllResponse]
+	getAssistantAccess        *connect.Client[v1.GetAssistantAccessRequest, v1.GetAssistantAccessResponse]
+	getAssistantSettings      *connect.Client[v1.GetAssistantSettingsRequest, v1.GetAssistantSettingsResponse]
+	updateAssistantSettings   *connect.Client[v1.UpdateAssistantSettingsRequest, v1.UpdateAssistantSettingsResponse]
+	setAssistantNodeAddresses *connect.Client[v1.SetAssistantNodeAddressesRequest, v1.SetAssistantNodeAddressesResponse]
+	setProviderKey            *connect.Client[v1.SetProviderKeyRequest, v1.SetProviderKeyResponse]
+	removeProviderKey         *connect.Client[v1.RemoveProviderKeyRequest, v1.RemoveProviderKeyResponse]
+	listProviderModels        *connect.Client[v1.ListProviderModelsRequest, v1.ListProviderModelsResponse]
+	listConversations         *connect.Client[v1.ListConversationsRequest, v1.ListConversationsResponse]
+	recentQuestions           *connect.Client[v1.RecentQuestionsRequest, v1.RecentQuestionsResponse]
+	getConversation           *connect.Client[v1.GetConversationRequest, v1.GetConversationResponse]
+	deleteConversation        *connect.Client[v1.DeleteConversationRequest, v1.DeleteConversationResponse]
+	deleteAllConversations    *connect.Client[v1.DeleteAllConversationsRequest, v1.DeleteAllConversationsResponse]
+	chat                      *connect.Client[v1.ChatRequest, v1.ChatResponse]
+	stopTurn                  *connect.Client[v1.StopTurnRequest, v1.StopTurnResponse]
+	applyPlan                 *connect.Client[v1.ApplyPlanRequest, v1.ApplyPlanResponse]
+	dismissPlan               *connect.Client[v1.DismissPlanRequest, v1.DismissPlanResponse]
+	cancelFollowUp            *connect.Client[v1.CancelFollowUpRequest, v1.CancelFollowUpResponse]
+	listMemory                *connect.Client[v1.ListMemoryRequest, v1.ListMemoryResponse]
+	saveMemory                *connect.Client[v1.SaveMemoryRequest, v1.SaveMemoryResponse]
+	deleteMemory              *connect.Client[v1.DeleteMemoryRequest, v1.DeleteMemoryResponse]
+	forgetAll                 *connect.Client[v1.ForgetAllRequest, v1.ForgetAllResponse]
 }
 
 // GetAssistantAccess calls mistgate.admin.v1.AssistantService.GetAssistantAccess.
@@ -305,6 +318,11 @@ func (c *assistantServiceClient) GetAssistantSettings(ctx context.Context, req *
 // UpdateAssistantSettings calls mistgate.admin.v1.AssistantService.UpdateAssistantSettings.
 func (c *assistantServiceClient) UpdateAssistantSettings(ctx context.Context, req *connect.Request[v1.UpdateAssistantSettingsRequest]) (*connect.Response[v1.UpdateAssistantSettingsResponse], error) {
 	return c.updateAssistantSettings.CallUnary(ctx, req)
+}
+
+// SetAssistantNodeAddresses calls mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses.
+func (c *assistantServiceClient) SetAssistantNodeAddresses(ctx context.Context, req *connect.Request[v1.SetAssistantNodeAddressesRequest]) (*connect.Response[v1.SetAssistantNodeAddressesResponse], error) {
+	return c.setAssistantNodeAddresses.CallUnary(ctx, req)
 }
 
 // SetProviderKey calls mistgate.admin.v1.AssistantService.SetProviderKey.
@@ -399,6 +417,9 @@ type AssistantServiceHandler interface {
 	// OWNER-ONLY.
 	GetAssistantSettings(context.Context, *connect.Request[v1.GetAssistantSettingsRequest]) (*connect.Response[v1.GetAssistantSettingsResponse], error)
 	UpdateAssistantSettings(context.Context, *connect.Request[v1.UpdateAssistantSettingsRequest]) (*connect.Response[v1.UpdateAssistantSettingsResponse], error)
+	// OWNER-ONLY, fresh step-up. Whether the built-in assistant (a turn and its follow-ups, not scheduled tasks) sees node
+	// addresses and certificate pins in its tool answers. Off by default.
+	SetAssistantNodeAddresses(context.Context, *connect.Request[v1.SetAssistantNodeAddressesRequest]) (*connect.Response[v1.SetAssistantNodeAddressesResponse], error)
 	// OWNER-ONLY, fresh step-up. Checks the key with the provider (its model list, or a one-token call where there is no
 	// list) before sealing it; a key the provider refuses is not stored.
 	SetProviderKey(context.Context, *connect.Request[v1.SetProviderKeyRequest]) (*connect.Response[v1.SetProviderKeyResponse], error)
@@ -455,6 +476,12 @@ func NewAssistantServiceHandler(svc AssistantServiceHandler, opts ...connect.Han
 		AssistantServiceUpdateAssistantSettingsProcedure,
 		svc.UpdateAssistantSettings,
 		connect.WithSchema(assistantServiceMethods.ByName("UpdateAssistantSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
+	assistantServiceSetAssistantNodeAddressesHandler := connect.NewUnaryHandler(
+		AssistantServiceSetAssistantNodeAddressesProcedure,
+		svc.SetAssistantNodeAddresses,
+		connect.WithSchema(assistantServiceMethods.ByName("SetAssistantNodeAddresses")),
 		connect.WithHandlerOptions(opts...),
 	)
 	assistantServiceSetProviderKeyHandler := connect.NewUnaryHandler(
@@ -567,6 +594,8 @@ func NewAssistantServiceHandler(svc AssistantServiceHandler, opts ...connect.Han
 			assistantServiceGetAssistantSettingsHandler.ServeHTTP(w, r)
 		case AssistantServiceUpdateAssistantSettingsProcedure:
 			assistantServiceUpdateAssistantSettingsHandler.ServeHTTP(w, r)
+		case AssistantServiceSetAssistantNodeAddressesProcedure:
+			assistantServiceSetAssistantNodeAddressesHandler.ServeHTTP(w, r)
 		case AssistantServiceSetProviderKeyProcedure:
 			assistantServiceSetProviderKeyHandler.ServeHTTP(w, r)
 		case AssistantServiceRemoveProviderKeyProcedure:
@@ -620,6 +649,10 @@ func (UnimplementedAssistantServiceHandler) GetAssistantSettings(context.Context
 
 func (UnimplementedAssistantServiceHandler) UpdateAssistantSettings(context.Context, *connect.Request[v1.UpdateAssistantSettingsRequest]) (*connect.Response[v1.UpdateAssistantSettingsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.AssistantService.UpdateAssistantSettings is not implemented"))
+}
+
+func (UnimplementedAssistantServiceHandler) SetAssistantNodeAddresses(context.Context, *connect.Request[v1.SetAssistantNodeAddressesRequest]) (*connect.Response[v1.SetAssistantNodeAddressesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.AssistantService.SetAssistantNodeAddresses is not implemented"))
 }
 
 func (UnimplementedAssistantServiceHandler) SetProviderKey(context.Context, *connect.Request[v1.SetProviderKeyRequest]) (*connect.Response[v1.SetProviderKeyResponse], error) {
