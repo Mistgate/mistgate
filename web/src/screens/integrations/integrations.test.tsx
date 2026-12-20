@@ -7,12 +7,17 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { ApprovalState, TokenChannel, TokenProfile } from "@/gen/mistgate/admin/v1/integrations_pb";
 import { AiScreen } from "@/screens/ai";
+import { TokensTab } from "@/screens/ai/tokens";
 import { IntegrationsScreen } from "./index";
 
 const listApiTokens = vi.fn();
 const createApiToken = vi.fn();
 const revokeApiToken = vi.fn();
 const setApiTokenBulk = vi.fn();
+const setApiTokenNodeAddresses = vi.fn();
+const toastNote = vi.fn();
+const toastError = vi.fn();
+vi.mock("@/components/ui/toast", async (orig) => ({ ...(await orig<object>()), useToast: () => Object.assign(toastNote, { error: toastError }) }));
 const listApprovals = vi.fn();
 const approve = vi.fn();
 const reject = vi.fn();
@@ -25,6 +30,7 @@ vi.mock("@/lib/api", () => ({
     createApiToken: (...a: unknown[]) => createApiToken(...a),
     revokeApiToken: (...a: unknown[]) => revokeApiToken(...a),
     setApiTokenBulk: (...a: unknown[]) => setApiTokenBulk(...a),
+    setApiTokenNodeAddresses: (...a: unknown[]) => setApiTokenNodeAddresses(...a),
   },
   approvals: {
     listApprovals: (...a: unknown[]) => listApprovals(...a),
@@ -72,7 +78,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [listApiTokens, createApiToken, revokeApiToken, setApiTokenBulk, listApprovals, approve, reject, navigate]) m.mockReset();
+  for (const m of [listApiTokens, createApiToken, revokeApiToken, setApiTokenBulk, setApiTokenNodeAddresses, toastNote, toastError, listApprovals, approve, reject, navigate]) m.mockReset();
 });
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -90,6 +96,7 @@ const token = (over: Record<string, unknown> = {}) => ({
   rateLimitPerMin: 120,
   hint: "ab12",
   allowBulkUserChanges: false,
+  allowNodeAddresses: false,
   ...over,
 });
 const approval = (over: Record<string, unknown> = {}) => ({
@@ -190,7 +197,7 @@ describe("the Integrations screen: tokens", () => {
     await click(button("Create token"));
     await settle();
     // the hourly limit of user changes stays on unless the owner switches it off for this token
-    expect(createApiToken).toHaveBeenCalledWith({ name: "grafana", profile: TokenProfile.OPERATOR, ttlDays: 180, rateLimitPerMin: 120, allowBulkUserChanges: false });
+    expect(createApiToken).toHaveBeenCalledWith({ name: "grafana", profile: TokenProfile.OPERATOR, ttlDays: 180, rateLimitPerMin: 120, allowBulkUserChanges: false, allowNodeAddresses: false });
     expect(dialog()!.textContent).toContain("Token created");
     expect(document.querySelector("[data-testid=token-secret]")?.textContent).toBe("tk1_exampleexampleexampleexampleexampleexample1");
 
@@ -278,7 +285,94 @@ describe("the Integrations screen: tokens", () => {
     await click(document.querySelector("[role=switch][aria-label='Bulk user changes without approval']"));
     await click(button("Create token"));
     await settle();
-    expect(createApiToken).toHaveBeenCalledWith({ name: "billing", profile: TokenProfile.OPERATOR, ttlDays: 90, rateLimitPerMin: 120, allowBulkUserChanges: true });
+    expect(createApiToken).toHaveBeenCalledWith({ name: "billing", profile: TokenProfile.OPERATOR, ttlDays: 90, rateLimitPerMin: 120, allowBulkUserChanges: true, allowNodeAddresses: false });
+  });
+
+  it("says on each token whether it sees node addresses, and a gone one only if it did", async () => {
+    await mount(tokens([token(), token({ id: "tok_2", name: "inventory-sync", allowNodeAddresses: true }), token({ id: "tok_3", name: "backup-cron", expiresUnix: NOW - 5, allowNodeAddresses: true }), token({ id: "tok_4", name: "lapsed", expiresUnix: NOW - 5 })]));
+    expect(text()).toContain("node addresses hidden");
+    expect(text()).toContain("sees node addresses");
+    expect(document.querySelector(".ai-adr.on")?.textContent).toBe("sees node addresses");
+    expect(buttonsOf("Node addresses for “claude-ops”")?.textContent).toBe("Show node addresses");
+    expect(buttonsOf("Node addresses for “inventory-sync”")?.textContent).toBe("Hide node addresses");
+    await click(button("Show expired and revoked (2)"));
+    // a gone token keeps only the mark, no button
+    expect(text()).toContain("saw node addresses");
+    expect(text().match(/saw node addresses/g)).toHaveLength(1);
+    expect(document.querySelector("button[aria-label='Node addresses for “backup-cron”']")).toBeNull();
+  });
+
+  it("asks before showing a token node addresses, then saves it with allow: true", async () => {
+    setApiTokenNodeAddresses.mockResolvedValue({});
+    await mount(tokens([token()]));
+    await click(buttonsOf("Node addresses for “claude-ops”"));
+    expect(dialog()!.textContent).toContain("Show node addresses to “claude-ops”?");
+    expect(dialog()!.textContent).toContain("find and block your nodes");
+    expect(dialog()!.textContent).toContain("Next you’ll need a passkey or a code");
+    expect(setApiTokenNodeAddresses).not.toHaveBeenCalled();
+    await click(inDialog("Show"));
+    await settle();
+    expect(setApiTokenNodeAddresses).toHaveBeenCalledWith({ id: "tok_1", allow: true });
+    expect(dialog()).toBeNull();
+    expect(toastNote).toHaveBeenCalledWith("Token claude-ops sees node addresses");
+  });
+
+  it("hides node addresses at one press, and waits on the button while it saves", async () => {
+    let done = () => {};
+    setApiTokenNodeAddresses.mockReturnValue(new Promise<object>((r) => (done = () => r({}))));
+    await mount(tokens([token({ allowNodeAddresses: true })]));
+    await click(buttonsOf("Node addresses for “claude-ops”"));
+    expect(dialog()).toBeNull();
+    expect(setApiTokenNodeAddresses).toHaveBeenCalledWith({ id: "tok_1", allow: false });
+    await settle();
+    const b = buttonsOf("Node addresses for “claude-ops”")!;
+    expect(b.textContent).toBe("Saving");
+    expect(b.hasAttribute("data-disabled")).toBe(true);
+    await act(async () => done());
+    await settle();
+    expect(toastNote).toHaveBeenCalledWith("Node addresses are hidden from claude-ops");
+  });
+
+  it("says the permission was not saved when the panel refuses", async () => {
+    setApiTokenNodeAddresses.mockRejectedValue(new ConnectError("boom", Code.Internal));
+    await mount(tokens([token({ allowNodeAddresses: true })]));
+    await click(buttonsOf("Node addresses for “claude-ops”"));
+    await settle();
+    expect(toastError).toHaveBeenCalledWith("Couldn’t save the permission");
+  });
+
+  it("creates a token that sees node addresses when the box is ticked", async () => {
+    createApiToken.mockResolvedValue({ token: token({ id: "tok_9", name: "inventory-sync" }), secret: "tk1_exampleexampleexampleexampleexampleexample1" });
+    await mount(tokens([]));
+    await click(button("New token"));
+    const box = document.querySelector("[role=checkbox]");
+    expect(box?.getAttribute("aria-checked")).toBe("false");
+    await type(document.querySelector("input[placeholder='claude-ops']"), "inventory-sync");
+    await click(box);
+    expect(dialog()!.textContent).toContain("Creating it will need a passkey or a code");
+    await click(button("Create token"));
+    await settle();
+    expect(createApiToken).toHaveBeenCalledWith(expect.objectContaining({ name: "inventory-sync", allowNodeAddresses: true }));
+  });
+
+  it("gives no node address button to anyone but the owner", async () => {
+    role = Role.HELPER;
+    listApiTokens.mockResolvedValue(tokens([token()]));
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () =>
+      root!.render(
+        <QueryClientProvider client={qc}>
+          <TokensTab />
+        </QueryClientProvider>,
+      ),
+    );
+    for (let i = 0; i < 3; i++) await settle();
+    expect(text()).toContain("node addresses hidden");
+    expect(text()).toContain("Only the owner can show node addresses to tokens");
+    expect(document.querySelector("button[aria-label='Node addresses for “claude-ops”']")).toBeNull();
   });
 
   it("says only the owner manages tokens and MCP, and asks the panel for nothing", async () => {

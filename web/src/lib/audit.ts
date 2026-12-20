@@ -114,6 +114,8 @@ const keys: Record<string, MessageKey> = {
   token_create: "audit.token_create",
   token_revoke: "audit.token_revoke",
   api_token_bulk: "audit.api_token_bulk",
+  api_token_node_addresses: "audit.api_token_node_addresses",
+  assistant_node_addresses: "audit.assistant_node_addresses",
   user_change_limit: "audit.user_change_limit",
   approval_approve: "audit.approval_approve",
   approval_reject: "audit.approval_reject",
@@ -211,6 +213,8 @@ function sentenceKey(e: Pick<AuditEntry, "action" | "result">, p: Record<string,
     case "client_api_update":
       return p.enabled === "true" || p.enabled === "false" ? variant(p.enabled === "true" ? "on" : "off") : { key: base, worded: false };
     case "api_token_bulk":
+    case "api_token_node_addresses":
+    case "assistant_node_addresses":
       return variant(p.allow === "true" ? "on" : "off");
     case "user_change_limit":
       // the limiter itself failed: there is no count to show

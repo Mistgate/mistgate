@@ -633,7 +633,7 @@ export function callErrorText(e: unknown, t: T): string {
   }
 }
 
-export type NewToken = { name: string; profile: TokenProfile; ttlDays: number; rateLimitPerMin: number; allowBulkUserChanges: boolean };
+export type NewToken = { name: string; profile: TokenProfile; ttlDays: number; rateLimitPerMin: number; allowBulkUserChanges: boolean; allowNodeAddresses: boolean };
 
 /** A read-only token changes nobody: the hourly limit of user changes and its exemption mean nothing for it. */
 export const changesUsers = (profile: TokenProfile) => profile !== TokenProfile.READONLY;
@@ -651,7 +651,7 @@ export function useTokenActions() {
   // The secret goes to `onSecret` and nowhere else: it must not sit in the mutation cache after the dialog is closed.
   const create = useMutation({
     mutationFn: async ({ token, onSecret }: { token: NewToken; onSecret: (secret: string) => void }) => {
-      const r = await guard(() => apiTokens.createApiToken(token));
+      const r = await guard(() => apiTokens.createApiToken(token), token.allowNodeAddresses ? t("aip.adr.newWhat", { name: token.name }) : undefined);
       onSecret(r.secret);
       return r.token?.name ?? token.name;
     },
@@ -678,7 +678,19 @@ export function useTokenActions() {
     onError: fail,
     onSettled: refresh,
   });
-  return { create, revoke, setBulk };
+  // Whether the token sees node addresses (PnAI "Токены: адреса нод"): the owner's call, behind the step-up; its own failure line.
+  const setAdr = useMutation({
+    mutationFn: async (tok: { id: string; name: string; allow: boolean }) => {
+      await guard(() => apiTokens.setApiTokenNodeAddresses({ id: tok.id, allow: tok.allow }), tok.allow ? t("aip.adr.what", { name: tok.name }) : undefined);
+      return tok;
+    },
+    onSuccess: (tok) => toast(t(tok.allow ? "aip.adr.savedOn" : "aip.adr.savedOff", { name: tok.name })),
+    onError: (e) => {
+      if (!isStepUpCancelled(e)) toast.error(t("aip.adr.fail"));
+    },
+    onSettled: refresh,
+  });
+  return { create, revoke, setBulk, setAdr };
 }
 
 export function useApprovalActions() {

@@ -34,7 +34,9 @@ export function AssistantTab() {
   const q = useQuery(settingsQuery);
   if (q.isPending) return <Skeleton />;
   if (q.isError) return <ErrCard onRetry={() => void q.refetch()} />;
-  return <SettingsForm key={JSON.stringify(q.data.settings)} data={q.data} />;
+  // the node address switch saves on its own: its change must not reset what the form holds
+  const { nodeAddresses: _own, ...formed } = q.data.settings ?? ({} as Settings);
+  return <SettingsForm key={JSON.stringify(formed)} data={q.data} />;
 }
 
 function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
@@ -189,6 +191,7 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
                   ]}
                 />
               </Row>
+              <NodeAddressesRow on={!!settings.nodeAddresses} />
               <Row label={t("ai.set.retention")}>
                 <Segmented
                   className="ai-seg"
@@ -256,6 +259,27 @@ function SettingsForm({ data }: { data: Plain<GetAssistantSettingsResponse> }) {
         />
       )}
     </div>
+  );
+}
+
+/** Whether the assistant sees node addresses (PnAI "Токены: адреса нод", PnTkAs): off at once, on behind the step-up; saved by itself, not with the form. */
+function NodeAddressesRow({ on }: { on: boolean }) {
+  const t = useT();
+  const toast = useToast();
+  const guard = useStepUp();
+  const qc = useQueryClient();
+  const set = useMutation({
+    mutationFn: (allow: boolean) => guard(() => assistant.setAssistantNodeAddresses({ allow }), allow ? t("aip.as.adrWhat") : undefined),
+    onSuccess: (_, allow) => toast(t(allow ? "aip.as.adrSees" : "aip.as.adrHidden")),
+    onError: (e) => {
+      if (!isStepUpCancelled(e)) toast.error(t("aip.adr.fail"));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: settingsQuery.queryKey }),
+  });
+  return (
+    <Row label={t("aip.as.adr")} hint={t(on ? "aip.as.adrOn" : "aip.as.adrOff")}>
+      <Switch checked={on} disabled={set.isPending} onCheckedChange={(v) => set.mutate(v)} aria-label={t("aip.as.adrSees")} />
+    </Row>
   );
 }
 

@@ -13,6 +13,7 @@ import type { MessageKey } from "@/i18n/en";
 import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
 import { useFmt, type Fmt } from "@/lib/format";
+import { useIsOwner } from "@/lib/updates";
 import {
   adminUrl,
   changesUsers,
@@ -60,6 +61,24 @@ function metaParts(t: T, fmt: Fmt, tok: Token, now: number): string[] {
   return parts;
 }
 
+/** The meta line and, after it, whether the token sees node addresses: a live token says it either way (in the warning colour when it does), a gone one only if it did. */
+function Meta({ tok, now, gone }: { tok: Token; now: number; gone?: boolean }) {
+  const t = useT();
+  const fmt = useFmt();
+  const on = tok.allowNodeAddresses;
+  return (
+    <em>
+      {metaParts(t, fmt, tok, now).join(" · ")}
+      {(on || !gone) && (
+        <>
+          <span aria-hidden="true"> · </span>
+          <i className={cx("ai-adr", on && (gone ? "was" : "on"))}>{t(gone ? "aip.adr.was" : on ? "aip.adr.on" : "aip.adr.off")}</i>
+        </>
+      )}
+    </em>
+  );
+}
+
 export function TokensTab() {
   const q = useQuery(tokensQuery);
   if (q.isPending) return <Skeleton />;
@@ -76,9 +95,9 @@ export function TokensTab() {
 /** API tokens: the list (last use, expiry, limit, revoke) and the create window. The secret is shown once, in a window, and never stored here. */
 function TokensCard() {
   const t = useT();
-  const fmt = useFmt();
   const q = useQuery(tokensQuery);
-  const { create, revoke, setBulk } = useTokenActions();
+  const { create, revoke, setBulk, setAdr } = useTokenActions();
+  const owner = useIsOwner();
   const scene = useScene();
   const [creating, setCreating] = useState(scene.has("dlg-tok"));
   const noCreate = useEdition().off("mcp"); // the edition refuses CreateApiToken: the list stays, the way to a new token goes
@@ -96,6 +115,9 @@ function TokensCard() {
   const [secret, setSecret] = useState<{ name: string; value: string } | null>(scene.has("dlg-secret") ? { name: "claude-ops", value: "not-a-real-token-Zk4Tq9Wm2Xc7Lp5Rb8Hd3Ns6Vy1Fj0Ge" } : null);
   const [revoking, setRevoking] = useState<Token | null>(() => (scene.has("dlg-rev") ? (q.data?.tokens[0] ?? null) : null));
   const [bulkOf, setBulkOf] = useState<Token | null>(() => (scene.has("dlg-lim") ? (q.data?.tokens.find((x) => changesUsers(x.profile) && !x.allowBulkUserChanges) ?? null) : null));
+  const [adrOf, setAdrOf] = useState<Token | null>(() => (scene.has("dlg-adr") ? (q.data?.tokens.find((x) => !x.allowNodeAddresses) ?? null) : null));
+  // the token whose permission is being saved: its button waits, the others' too (one change at a time)
+  const adrBusy = setAdr.isPending ? setAdr.variables?.id : undefined;
   const [showOld, setShowOld] = useState(scene.has("old"));
   const now = q.data?.nowUnix ?? 0;
   const { live, old } = splitTokens(q.data?.tokens ?? [], now);
@@ -130,10 +152,25 @@ function TokensCard() {
                 {tok.name}
                 {tok.hint && <span>…{tok.hint}</span>}
               </b>
-              <em>{metaParts(t, fmt, tok, now).join(" · ")}</em>
+              <Meta tok={tok} now={now} />
             </div>
             <span className={cx("pv-pill", roleKind(tok.profile))}>{t(profileInfo(tok.profile).key)}</span>
             <span className="ai-na">
+              {owner && (
+                <Button
+                  size="md"
+                  aria-label={t("aip.adr.aria", { name: tok.name })}
+                  disabled={setAdr.isPending}
+                  focusableWhenDisabled
+                  onClick={() => {
+                    if (tok.allowNodeAddresses) setAdr.mutate({ id: tok.id, name: tok.name, allow: false });
+                    else setAdrOf(tok);
+                  }}
+                >
+                  {adrBusy === tok.id && <span className="an-sp" aria-hidden="true" />}
+                  {adrBusy === tok.id ? t("aip.adr.saving") : t(tok.allowNodeAddresses ? "aip.adr.hide" : "aip.adr.show")}
+                </Button>
+              )}
               {changesUsers(tok.profile) && (
                 <Button
                   size="md"
@@ -150,6 +187,7 @@ function TokensCard() {
           </div>
         ))}
       </div>
+      {!owner && live.length > 0 && <p className="ai-adr-ro">{t("aip.adr.ro")}</p>}
       {old.length > 0 && (
         <>
           <button type="button" className="ai-old" aria-expanded={showOld} onClick={() => setShowOld((v) => !v)}>
@@ -164,7 +202,7 @@ function TokensCard() {
                       {tok.name}
                       {tok.hint && <span>…{tok.hint}</span>}
                     </b>
-                    <em>{metaParts(t, fmt, tok, now).join(" · ")}</em>
+                    <Meta tok={tok} now={now} gone />
                   </div>
                   <span className="pv-pill">{t(tokenState(tok, now) === "revoked" ? "int.tok.state.revoked" : "int.tok.state.expired")}</span>
                 </div>
@@ -200,6 +238,35 @@ function TokensCard() {
           </div>
         </Dlg>
       )}
+      {adrOf && (
+        <Dlg
+          title={t("aip.adr.askT", { name: adrOf.name })}
+          onClose={() => setAdrOf(null)}
+          className="ai-adr-dlg"
+          footer={
+            <>
+              <em className="ai-fh">{t("aip.adr.askHint")}</em>
+              <Button size="lg" onClick={() => setAdrOf(null)}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                size="lg"
+                variant="primary"
+                className="ai-wp"
+                onClick={() => {
+                  // the window closes; the step-up asks next, and the row's button waits until the answer
+                  setAdr.mutate({ id: adrOf.id, name: adrOf.name, allow: true });
+                  setAdrOf(null);
+                }}
+              >
+                {t("aip.adr.askGo")}
+              </Button>
+            </>
+          }
+        >
+          <p>{t("aip.adr.askBody")}</p>
+        </Dlg>
+      )}
       {revoking && (
         <Dlg
           title={t("int.tok.revoke.title", { name: revoking.name })}
@@ -230,13 +297,14 @@ function CreateDialog({ busy, onCreate, onClose }: { busy: boolean; onCreate: (t
   const [ttl, setTtl] = useState<number>(defaultTtl);
   const [rate, setRate] = useState(String(defaultRate));
   const [bulk, setBulk] = useState(false);
+  const [adr, setAdr] = useState(useScene().has("adr"));
   const [tried, setTried] = useState(useScene().has("tried"));
   const nameOk = validName(name);
   const rateValue = parseRate(rate);
   const go = () => {
     setTried(true);
     if (busy || !nameOk || rateValue === null) return;
-    onCreate({ name: name.trim(), profile, ttlDays: ttl, rateLimitPerMin: rateValue, allowBulkUserChanges: changesUsers(profile) && bulk });
+    onCreate({ name: name.trim(), profile, ttlDays: ttl, rateLimitPerMin: rateValue, allowBulkUserChanges: changesUsers(profile) && bulk, allowNodeAddresses: adr });
   };
   return (
     <Dlg
@@ -300,6 +368,18 @@ function CreateDialog({ busy, onCreate, onClose }: { busy: boolean; onCreate: (t
           </SwRow>
         </div>
       )}
+      <button type="button" role="checkbox" aria-checked={adr} className="ai-cbr" onClick={() => setAdr((v) => !v)}>
+        <span className={cx("ai-cb", adr && "on")} aria-hidden="true">
+          <i>
+            <Gl d={ICONS.tick} />
+          </i>
+        </span>
+        <span>
+          <b>{t("aip.adr.show")}</b>
+          <em>{t("aip.adr.newHint")}</em>
+          {adr && <small>{t("aip.adr.newStep")}</small>}
+        </span>
+      </button>
     </Dlg>
   );
 }
