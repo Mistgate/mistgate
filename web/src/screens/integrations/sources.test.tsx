@@ -148,9 +148,9 @@ describe("the switches", () => {
     expect(text()).toContain("Site availability");
     const on = [...document.querySelectorAll<HTMLElement>('[data-source^="site_reach:ctl_"]')].filter((r) => r.querySelector("[role=switch]")?.getAttribute("aria-checked") === "true");
     expect(on.length).toBe(2);
-    await click(on[0].querySelector("[role=switch]"));
+    await click(on[0]?.querySelector("[role=switch]"));
     expect(api.setCheckSource).toHaveBeenCalledTimes(1);
-    await click(on[1].querySelector("[role=switch]"));
+    await click(on[1]?.querySelector("[role=switch]"));
     expect(api.setCheckSource).toHaveBeenCalledTimes(1);
     expect(text()).toContain("Turn off the last control site?");
   });
