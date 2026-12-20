@@ -350,6 +350,9 @@
 .aip .ai-tok { grid-template-columns: minmax(0, 1fr) auto auto; }
 .aip .ai-toks.old { padding-bottom: 12px; animation: aip-up 0.25s var(--e); }
 .aip .ai-toks.old .ai-tok { grid-template-columns: minmax(0, 1fr) auto; opacity: 0.7; }
+.aip .ai-tok em .ai-adr { font-style: normal; }
+.aip .ai-tok em .ai-adr.on { color: var(--warning); font-weight: 500; }
+.aip .ai-adr-ro { margin: 0; padding: 8px 20px 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
 .aip .ai-old { display: inline-block; margin: 0 20px 12px; font-size: 13px; color: var(--text); text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 4px; background: none; font: inherit; font-size: 13px; }
 .aip .ai-old:hover { text-decoration-color: currentColor; }
 .aip .ai-rec { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -597,4 +600,19 @@
 .aip .nt-apq { margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--step); font-size: 13px; line-height: 20px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (width <= 720px) {
   .aip .nt-aic { padding: 16px; }
+}
+/* node addresses (PnAI "Токены: адреса нод", pn-tk.css): the warning-coloured confirm, its hint at the start of the footer, the tick row of a new token */
+.ai-dlg .ai-wp, .ai-dlg .ai-wp:hover { background: var(--warning); color: var(--ink-on-accent); border-color: transparent; }
+.ai-dlg .ai-fh { margin-inline-end: auto; font-style: normal; font-size: 12px; color: var(--muted); }
+.ai-dlg .ai-cbr { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ai-dlg .ai-cbr[aria-checked="true"] { border-color: color-mix(in srgb, var(--warning) 40%, transparent); background: color-mix(in srgb, var(--warning) 5%, transparent); }
+.ai-dlg .ai-cbr > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.ai-dlg .ai-cbr b { font-size: 14px; font-weight: 500; }
+.ai-dlg .ai-cbr em { font-style: normal; font-size: 12px; line-height: 16px; color: var(--muted); }
+.ai-dlg .ai-cbr small { margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--warning); }
+.ai-dlg .ai-cb i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--text) 28%, transparent); color: transparent; transition: background-color .15s var(--e), border-color .15s var(--e); }
+.ai-dlg .ai-cb svg { width: 14px; height: 14px; stroke-width: 2.5; }
+.ai-dlg .ai-cb.on i { background: var(--warning); border-color: var(--warning); color: var(--ink-on-accent); }
+@media (max-width: 640px) {
+  .aip .ai-adr-ro { padding-inline: 16px; }
 }

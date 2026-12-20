@@ -10,12 +10,14 @@ import { AssistantTab } from "./settings";
 const getAssistantSettings = vi.fn();
 const updateAssistantSettings = vi.fn();
 const setProviderKey = vi.fn();
+const setAssistantNodeAddresses = vi.fn();
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
   assistant: {
     getAssistantSettings: (...a: unknown[]) => getAssistantSettings(...a),
     updateAssistantSettings: (...a: unknown[]) => updateAssistantSettings(...a),
     setProviderKey: (...a: unknown[]) => setProviderKey(...a),
+    setAssistantNodeAddresses: (...a: unknown[]) => setAssistantNodeAddresses(...a),
     listProviderModels: async () => ({ models: [{ id: "deepseek-v4.1-flash", name: "deepseek-v4.1-flash", contextTokens: 0n, inputUsdPerMtok: 0.3, outputUsdPerMtok: 1.2, recommended: true }] }),
   },
 }));
@@ -38,6 +40,7 @@ afterEach(() => {
   getAssistantSettings.mockReset();
   updateAssistantSettings.mockReset();
   setProviderKey.mockReset();
+  setAssistantNodeAddresses.mockReset();
 });
 
 const status = (provider: AssistantProvider, connected: boolean) => ({
@@ -51,10 +54,10 @@ const status = (provider: AssistantProvider, connected: boolean) => ({
   lastErrorUnix: 0n,
 });
 
-async function mount(includeCustom = false) {
+async function mount(includeCustom = false, nodeAddresses = false) {
   // what a panel answers before the owner ever picked a provider: none stored, only Ollama Cloud connected
   getAssistantSettings.mockResolvedValue({
-    settings: { enabled: true, provider: AssistantProvider.UNSPECIFIED, effort: AssistantEffort.UNSPECIFIED, audience: AssistantAudience.UNSPECIFIED, panelNotes: "", retentionDays: 90 },
+    settings: { enabled: true, provider: AssistantProvider.UNSPECIFIED, effort: AssistantEffort.UNSPECIFIED, audience: AssistantAudience.UNSPECIFIED, panelNotes: "", retentionDays: 90, nodeAddresses },
     providers: [status(AssistantProvider.ANTHROPIC, false), status(AssistantProvider.DEEPSEEK, false), status(AssistantProvider.ZAI, false), status(AssistantProvider.OLLAMA_CLOUD, true), status(AssistantProvider.OPENCODE_GO, false), ...(includeCustom ? [status(AssistantProvider.CUSTOM_1, false)] : [])],
     usage: [],
   });
@@ -162,5 +165,45 @@ describe("the assistant's settings", () => {
     setProviderKey.mockResolvedValue({});
     await click([...win.querySelectorAll("button")].find((b) => b.textContent?.includes("Check and save")));
     expect(setProviderKey).toHaveBeenCalledWith(expect.objectContaining({ provider: AssistantProvider.ANTHROPIC, apiKey: "not-a-real-key" }));
+  });
+
+  describe("the node address switch", () => {
+    const sw = () => document.querySelector<HTMLElement>("[role=switch][aria-label='The assistant sees node addresses']");
+    const body = () => document.body.textContent ?? "";
+    const tick = async () => {
+      for (let i = 0; i < 4; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    };
+
+    it("is off and says what turning it on asks for; on, it saves allow: true by itself, not with the form", async () => {
+      setAssistantNodeAddresses.mockResolvedValue({ nodeAddresses: true });
+      await mount();
+      expect(sw()?.getAttribute("aria-checked")).toBe("false");
+      expect(body()).toContain("Turning it on is confirmed with a passkey or a code");
+      await click(sw());
+      await tick();
+      expect(setAssistantNodeAddresses).toHaveBeenCalledWith({ allow: true });
+      expect(updateAssistantSettings).not.toHaveBeenCalled();
+      expect(saveButton()).toBeUndefined();
+      expect(body()).toContain("The assistant sees node addresses");
+    });
+
+    it("turns off at once with allow: false", async () => {
+      setAssistantNodeAddresses.mockResolvedValue({ nodeAddresses: false });
+      await mount(false, true);
+      expect(sw()?.getAttribute("aria-checked")).toBe("true");
+      expect(body()).toContain("Turns off at once");
+      await click(sw());
+      await tick();
+      expect(setAssistantNodeAddresses).toHaveBeenCalledWith({ allow: false });
+      expect(body()).toContain("Node addresses are hidden from the assistant");
+    });
+
+    it("says the permission was not saved when the panel refuses", async () => {
+      setAssistantNodeAddresses.mockRejectedValue(new Error("boom"));
+      await mount();
+      await click(sw());
+      await tick();
+      expect(body()).toContain("Couldn’t save the permission");
+    });
   });
 });

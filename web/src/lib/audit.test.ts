@@ -135,6 +135,10 @@ const written: [string, Record<string, unknown>, string?][] = [
   ["export_data", { since: "2026-11-06T00:00:00Z", until: "2026-11-07T00:00:00Z", rows: "12" }],
   ["token_create", { token_id: "tok_1", name: "ci", profile: "operator", ttl_days: 30 }],
   ["token_revoke", { token_id: "tok_1" }],
+  ["api_token_node_addresses", { id: "tok_1", name: "claude-ops", allow: true }],
+  ["api_token_node_addresses", { id: "tok_1", name: "claude-ops", allow: false }],
+  ["assistant_node_addresses", { allow: true }],
+  ["assistant_node_addresses", { allow: false }],
   ["approval_approve", { plan_id: "pln_1", tool: "node_fix", token_id: "tok_1" }],
   ["approval_reject", { plan_id: "pln_1", tool: "node_fix", token_id: "tok_1" }],
   ["mcp_plan", { plan_id: "pln_1", tool: "user_enable", needs_approval: false }],
@@ -167,6 +171,13 @@ describe("audit dictionary", () => {
         if (lang === "ru") expect(s, `ru ${action} ${result ?? ""}`).not.toMatch(/\b(fail|locked|rejected|denied|limited|error)\b/);
       }
     }
+  });
+  it("says whether a token or the assistant was given node addresses or had them taken away", () => {
+    expect(describe2(tRu, "api_token_node_addresses", { id: "tok_1", name: "claude-ops", allow: false })).toBe("разрешение на адреса нод: выключено для токена «claude-ops»");
+    expect(describe2(tRu, "api_token_node_addresses", { id: "tok_2", name: "inventory-sync", allow: true })).toBe("разрешение на адреса нод: включено для токена «inventory-sync»");
+    expect(describe2(tEn, "api_token_node_addresses", { id: "tok_2", name: "inventory-sync", allow: true })).toBe("node address permission: on for the token “inventory-sync”");
+    expect(describe2(tRu, "assistant_node_addresses", { allow: true })).toBe("разрешение на адреса нод: включено для ассистента");
+    expect(describe2(tEn, "assistant_node_addresses", { allow: false })).toBe("node address permission: off for the assistant");
   });
   it("tells an OS update of a node from its reboot, and names the node", () => {
     expect(describe2(tEn, "os_rollout_start", { node: "de1", mode: "security", reboot: "never" })).toBe("started an OS update of de1");

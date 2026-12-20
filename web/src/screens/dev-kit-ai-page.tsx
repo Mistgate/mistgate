@@ -36,7 +36,7 @@ import { ShellLayout } from "./shell";
 //   "Токены": empty | nocopy; "Одобрение": soon | exp | none; and what is open — as: dd-chat | dd-fall | dlg-connect-<p> | dlg-replace-<p> |
 //   dlg-remove-<p> | keyerr | keyfilled | open-<p> | shut-<p> | dirty (<p>: anthropic | deepseek | zai | ollama | custom1); mem: new-note | edit-note |
 //   ask-note | fresh-note | dlg-forget | ask-conv | dlg-wipe; tk: runs | running | ask-task | dlg-task | dlg-task-as | dlg-task-edit | tried; mcp: dlg-tok |
-//   op | tried | dlg-secret | dlg-rev | dlg-lim | old; ap: install | many | done | denied; any: edge (the Cloudflare edition).
+//   op | tried | dlg-secret | dlg-rev | dlg-lim | old | dlg-adr | adr (ticked in the new token) | adr-save | adr-err; as: adr (sees node addresses); ap: install | many | done | denied; any: edge (the Cloudflare edition).
 // Made-up data of the board: the nodes de1, nl1, fi1 and msk1, the admin "owner", documentation addresses and not-a-real-token secrets.
 
 export type Tab = "as" | "mem" | "tk" | "mcp" | "ap";
@@ -77,7 +77,7 @@ export function settingsData(mods: ReadonlySet<string>) {
   const key = mods.has("key");
   const on = (p: AssistantProvider, hint: string, over: Status = {}) => status(p, { connected: !noProv, keyHint: hint, addedUnix: NOW - 3 * D, ...over });
   return {
-    settings: { enabled: !mods.has("off"), provider: AssistantProvider.ANTHROPIC, fallbackProvider: AssistantProvider.UNSPECIFIED, effort: AssistantEffort.NORMAL, audience: AssistantAudience.ADMINS, panelNotes: "nl1 is the test node for new profiles; msk1 sits in Moscow and is only for people in Russia.", retentionDays: 90 },
+    settings: { enabled: !mods.has("off"), provider: AssistantProvider.ANTHROPIC, fallbackProvider: AssistantProvider.UNSPECIFIED, effort: AssistantEffort.NORMAL, audience: AssistantAudience.ADMINS, panelNotes: "nl1 is the test node for new profiles; msk1 sits in Moscow and is only for people in Russia.", retentionDays: 90, nodeAddresses: mods.has("adr") },
     providers: [
       on(AssistantProvider.ANTHROPIC, "Qx7d", { choice: { provider: AssistantProvider.ANTHROPIC, model: "claude-sonnet-5-5", budgetUsdMonth: 20 }, spentUsdMonth: bud ? 20 : 3.41, lastErrorCode: key ? "bad_key" : "" }),
       on(AssistantProvider.DEEPSEEK, "k3Rt"),
@@ -166,13 +166,14 @@ const tools = [{ name: "fleet_digest", description: "The fleet's problems in one
 export function tokensData(mods: ReadonlySet<string>) {
   if (mods.has("empty")) return { tokens: [], nowUnix: NOW };
   const tok = (id: string, name: string, profile: TokenProfile, hint: string, over: Record<string, unknown> = {}) => ({
-    id, name, profile, createdUnix: NOW - 20 * D, expiresUnix: NOW + 45 * D, lastUsedUnix: NOW - 12 * 60, lastUsedIp: "198.51.100.77", lastUsedVia: TokenChannel.MCP, revokedUnix: 0, createdByName: "owner", rateLimitPerMin: 120, hint, allowBulkUserChanges: false, ...over,
+    id, name, profile, createdUnix: NOW - 20 * D, expiresUnix: NOW + 45 * D, lastUsedUnix: NOW - 12 * 60, lastUsedIp: "198.51.100.77", lastUsedVia: TokenChannel.MCP, revokedUnix: 0, createdByName: "owner", rateLimitPerMin: 120, hint, allowBulkUserChanges: false, allowNodeAddresses: false, ...over,
   });
   return {
     tokens: [
       tok("tok_1", "claude-ops", TokenProfile.OPERATOR, "x4Qe"),
       tok("tok_2", "grafana-readonly", TokenProfile.READONLY, "m9Lc", { lastUsedUnix: NOW - 5, lastUsedIp: "203.0.113.90", lastUsedVia: TokenChannel.API, rateLimitPerMin: 60, expiresUnix: NOW + 250 * D }),
-      tok("tok_3", "backup-cron", TokenProfile.READONLY, "r7Tz", { expiresUnix: NOW - 46 * D, lastUsedUnix: 0, lastUsedIp: "", lastUsedVia: TokenChannel.UNSPECIFIED }),
+      tok("tok_4", "inventory-sync", TokenProfile.READONLY, "p3Kd", { lastUsedUnix: NOW - 3 * 3600, lastUsedIp: "203.0.113.41", lastUsedVia: TokenChannel.API, rateLimitPerMin: 60, expiresUnix: NOW + 70 * D, allowNodeAddresses: true }),
+      tok("tok_3", "backup-cron", TokenProfile.READONLY, "r7Tz", { expiresUnix: NOW - 46 * D, lastUsedUnix: 0, lastUsedIp: "", lastUsedVia: TokenChannel.UNSPECIFIED, allowNodeAddresses: true }),
     ],
     nowUnix: NOW,
   };
@@ -279,6 +280,7 @@ export function fakeCalls(p: Parsed, data: { settings: unknown; memory: ReturnTy
     getAssistantAccess: () => Promise.resolve({ available: true, timezoneOffsetMinutes: 180, choices: [] }),
     updateAssistantSettings: async () => (await sleep(700), data.settings),
     setProviderKey: async () => (await sleep(900), {}),
+    setAssistantNodeAddresses: async () => (await sleep(600), {}),
     removeProviderKey: async () => (await sleep(600), {}),
     saveMemory: async (r: { id: string; text: string }) => (await sleep(400), { note: { id: r.id || "mem_new" } }),
     deleteMemory: async () => (await sleep(300), {}),
@@ -300,6 +302,8 @@ export function fakeCalls(p: Parsed, data: { settings: unknown; memory: ReturnTy
     createApiToken: async () => (await sleep(800), { token: { id: "tok_9", name: "claude-ops" }, secret: "not-a-real-token-Zk4Tq9Wm2Xc7Lp5Rb8Hd3Ns6Vy1Fj0Ge" }),
     revokeApiToken: async () => (await sleep(600), {}),
     setApiTokenBulk: async () => (await sleep(600), {}),
+    // "adr-save" keeps the save going (the row's button waits), "adr-err" refuses it (the toast)
+    setApiTokenNodeAddresses: async () => (mods.has("adr-save") ? never() : (await sleep(600), mods.has("adr-err") ? Promise.reject(new Error("panel did not answer")) : {})),
   });
   set(approvalsApi, {
     listApprovals: () => answer(data.approvals, "ap"),
@@ -477,6 +481,11 @@ export const frames: Frame[] = [
   f("mcp-dlg-rev", "mcp.dlg-rev", "Revoke a token: the window", 1440, 900),
   f("mcp-dlg-lim", "mcp.dlg-lim", "Lift the limit of user changes: the window", 1440, 1000),
   f("mcp-dlg-phone", "mcp.dlg-tok", "New token on a phone (a sheet)", 400, 1100),
+  // node addresses ("Токены: адреса нод")
+  f("mcp-adr-ask", "mcp.dlg-adr", "Show node addresses to a token: the window", 1440, 1100, "&lang=ru"),
+  f("mcp-adr-new", "mcp.dlg-tok.adr", "New token with node addresses ticked", 1440, 1200, "&lang=ru"),
+  f("mcp-adr-old", "mcp.old", "A gone token that saw node addresses", 1440, 1500, "&lang=ru"),
+  f("as-adr", "as.adr", "The assistant sees node addresses", 1440, 1400, "&lang=ru"),
   f("mcp-load", "mcp.load", "Loading", 1440, 700),
   f("mcp-err", "mcp.err", "Did not load", 1440, 700),
   f("mcp-helper", "mcp", "A helper: the tab is the owner's", 1440, 700, "&role=helper"),
