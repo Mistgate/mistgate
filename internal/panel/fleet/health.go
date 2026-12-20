@@ -70,7 +70,7 @@ func (f *Fleet) healthSummaries(ctx context.Context) map[string]store.NodeHealth
 
 // NodeStatusWithLive derives status from a projection and the health summaries already read for the surrounding request.
 func (f *Fleet) NodeStatusWithLive(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, summaries map[string]store.NodeHealthSummary) adminv1.NodeStatus {
-	return f.statusOfLive(ctx, n, live, nil, f.now().UTC(), summaries[n.ID]).status
+	return f.statusOfLive(ctx, n, live, nil, false, f.now().UTC(), summaries[n.ID]).status
 }
 
 // RunDoctor asks a connected node with the doctor capability to run checks (nil = all) and waits for the report

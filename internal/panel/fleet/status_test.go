@@ -120,6 +120,15 @@ func TestStatusCountsTheProfilesOfANode(t *testing.T) {
 	}
 }
 
+func TestRelayEntryWithoutProfilesDoesNotNeedAnExitProfile(t *testing.T) {
+	x := newRelayEnv(t)
+	connectFull(x.entry, "inst-entry")
+	x.relay("rly_entry", 443, true)
+	if st, r := reasonOf(t, x.env, x.entry.nodeID); st != adminv1.NodeStatus_NODE_STATUS_ONLINE || r != nil {
+		t.Fatalf("online relay entry without own profiles: status=%v reason=%v", st, r)
+	}
+}
+
 // A pending node says until when its install command works, and that it no longer does.
 func TestPendingNodeSaysWhenTheCommandEnds(t *testing.T) {
 	e := newEnv(t)
