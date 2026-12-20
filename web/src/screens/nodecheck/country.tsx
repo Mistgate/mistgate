@@ -13,8 +13,8 @@ import { errorText } from "@/lib/errors";
 import { alertsQuery, useCan } from "@/lib/health";
 import type { IpRegion } from "@/lib/nodecheck";
 import { useClose } from "@/screens/health/alerts-parts";
-import { ipOf, type Ctx } from "./model";
-import { CheckCard, Disc, Note, paths, Reading, RunButton, type Read } from "./parts";
+import { ipOf, sourceName, type Ctx } from "./model";
+import { CheckCard, Disc, Note, OffIn, paths, Reading, RunButton, type Read } from "./parts";
 import { Body, type Env } from "./sections";
 
 // The country of the address and its reputation (the board's first card): the notes of a mismatch and of a split between the two families,
@@ -25,30 +25,9 @@ type Result = IpRegion["results"][number];
 type Group = NonNullable<Result["geoDb"]>;
 type Source = Group["sources"][number];
 
-/** The names of the sources are their own (a brand, a domain): not translated. */
-const sourceName: Record<string, string> = {
-  cloudflare: "Cloudflare",
-  ipinfo: "ipinfo",
-  ipwho_is: "ipwho.is",
-  country_is: "country.is",
-  geojs: "geojs",
-  ipquery: "ipquery",
-  ip2location_io: "IP2Location.io",
-  ipapi_co: "ipapi.co",
-  ip_api: "ip-api",
-  iptoasn: "IPtoASN",
-  dbip_lite: "DB-IP Lite",
-  google: "Google",
-  youtube: "YouTube",
-  apple: "Apple",
-  steam: "Steam",
-  ookla: "Ookla",
-  jetbrains: "JetBrains",
-  bing: "Bing",
-};
-
 const whyKey = (reason: string): MessageKey => (["no_answer", "limited", "parser_broken", "unsupported_family", "disabled"].includes(reason) ? (`ck.cn.why.${reason}` as MessageKey) : "ck.cn.why.none");
 
+const off = (s: Source) => s.reason === "disabled";
 const answered = (s: Source) => s.country !== "" && (s.reason === "" || s.reason === "ok");
 const agrees = (s: Source, g: Group) => answered(s) && g.consensus !== "" && s.country.toUpperCase() === g.consensus.toUpperCase();
 const differs = (s: Source, g: Group) => answered(s) && g.consensus !== "" && !agrees(s, g);
@@ -56,7 +35,8 @@ const differs = (s: Source, g: Group) => answered(s) && g.consensus !== "" && !a
 export function CountrySection({ env, read }: { env: Env; read: Read<IpRegion | null> }) {
   const t = useT();
   const { c } = env;
-  const { head } = ipOf(read.data, c.family);
+  const { head, r } = ipOf(read.data, c.family);
+  const i2l = !!r?.geoDb?.sources.some((s) => s.id === "ip2location_io" && s.reason !== "disabled");
   const secs = Math.max(1, Math.round(head.durationMs / 1000));
   const ago = head.finishedUnix > 0 ? c.fmt.ago(head.finishedUnix, c.nowS * 1000) : "";
   const meta = !ago ? undefined : head.durationMs > 0 ? t("ck.cn.meta", { family: `IPv${c.family}`, s: secs, ago }) : t("ck.cn.meta.n", { family: `IPv${c.family}`, ago });
@@ -65,13 +45,25 @@ export function CountrySection({ env, read }: { env: Env; read: Read<IpRegion | 
       label={t("ck.tile.country")}
       title={t("ck.country.title")}
       meta={meta}
-      actions={env.owner && <RunButton onRun={() => env.run("ip_region")} busy={env.running === "ip_region"} />}
+      actions={env.owner && head.state !== "sources_off" && <RunButton onRun={() => env.run("ip_region")} busy={env.running === "ip_region"} />}
       foot={t("ck.cn.foot")}
       footEnd={
-        // the licence of the offline database (CC BY 4.0) asks for this credit, with the link
-        <a href="https://db-ip.com" target="_blank" rel="noreferrer">
-          IP Geolocation by DB-IP
-        </a>
+        <>
+          {/* the licence of the offline database (CC BY 4.0) asks for this credit, with the link */}
+          <a href="https://db-ip.com" target="_blank" rel="noreferrer">
+            IP Geolocation by DB-IP
+          </a>
+          {/* the terms of IP2Location.io ask for this credit, in English, while its answers are on the page */}
+          {i2l && (
+            <>
+              {" · "}
+              <a href="https://www.ip2location.io" target="_blank" rel="noreferrer">
+                IP geolocation
+              </a>
+              {" by IP2Location.io"}
+            </>
+          )}
+        </>
       }
     >
       <Reading read={read}>{(ip) => <CountryBody env={env} ip={ip} />}</Reading>
@@ -196,9 +188,12 @@ function Sources({ c, group, title, sub, open, onToggle }: { c: Ctx; group: Grou
   const { t } = c;
   if (!group) return null;
   const rows = group.sources;
-  const shown = open ? rows : rows.filter((s) => !answered(s) || differs(s, group));
+  // a source switched off in Integrations is in no count: folded, it is only "N more switched off"; open, a muted row
+  const asked = rows.filter((s) => !off(s));
+  const offN = rows.length - asked.length;
+  const shown = open ? rows : asked.filter((s) => !answered(s) || differs(s, group));
   // the bar: the ones that agree, then the others that answered, then the silent
-  const bar = rows.map((s) => (agrees(s, group) ? "top" : answered(s) ? "" : "na")).sort((a, b) => ({ top: 0, "": 1, na: 2 })[a as "top"] - ({ top: 0, "": 1, na: 2 })[b as "top"]);
+  const bar = asked.map((s) => (agrees(s, group) ? "top" : answered(s) ? "" : "na")).sort((a, b) => ({ top: 0, "": 1, na: 2 })[a as "top"] - ({ top: 0, "": 1, na: 2 })[b as "top"]);
   return (
     <div className="ck-grp">
       <div className="ck-gh">
@@ -231,9 +226,10 @@ function Sources({ c, group, title, sub, open, onToggle }: { c: Ctx; group: Grou
           ))}
         </div>
       )}
+      {!open && offN > 0 && <OffIn className="ck-offl" text={t.n("ck.off.more", offN, { link: "\u0000" })} />}
       {rows.length > shown.length || open ? (
         <button type="button" className="ck-more" aria-expanded={open} onClick={onToggle}>
-          {open ? t("ck.cn.less") : t("ck.cn.more", { n: rows.length })}
+          {open ? t("ck.cn.less") : t("ck.cn.more", { n: asked.length })}
         </button>
       ) : null}
     </div>
@@ -245,12 +241,14 @@ function Row({ c, s, group }: { c: Ctx; s: Source; group: Group }) {
   const ok = answered(s);
   const name = sourceName[s.id] ?? s.id;
   return (
-    <div className={cx("ck-r", !ok && "na", s.reason === "parser_broken" && "brk")} data-source={s.id}>
+    <div className={cx("ck-r", off(s) ? "off" : !ok && "na", s.reason === "parser_broken" && "brk")} data-source={s.id}>
       <span className="ck-rn">
         {name}
         {s.kind === "offline" && <span className="ck-rk">{t("ck.cn.k.offline")}</span>}
       </span>
-      {ok ? (
+      {off(s) ? (
+        <OffIn className="ck-rw ck-ro" text={t("ck.off.in", { link: "\u0000" })} />
+      ) : ok ? (
         <>
           <span className={cx("ck-rc", differs(s, group) && "dif")}>
             <Flag code={s.country} size={18} />

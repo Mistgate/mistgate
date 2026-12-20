@@ -132,6 +132,19 @@ export function StateRow({ view, nodeId, onRun, busy }: { view: StateView; nodeI
   );
 }
 
+/** A sentence of the template `text` whose {link} (filled with "\0") is the word "Integrations", a link to the switches. */
+export function OffIn({ text, className, role }: { text: string; className?: string; role?: "cell" }) {
+  const t = useT();
+  const [a, b] = text.split("\u0000");
+  return (
+    <span className={className} role={role}>
+      {a}
+      <Link to="/integrations" search={{ tab: "src" } as never}>{t("ck.off.link")}</Link>
+      {b}
+    </span>
+  );
+}
+
 /** What one read of a check gives the page: its result (null: the panel does not answer this check yet; undefined: not here yet), and the state of the call. */
 export type Read<T> = { data: T | null | undefined; pending: boolean; error: unknown; retry: () => void };
 export const readOf = <T,>(q: UseQueryResult<T | null>): Read<T> => ({ data: q.data, pending: q.isPending, error: q.error, retry: () => void q.refetch() });

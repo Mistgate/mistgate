@@ -13,7 +13,7 @@ import { frames, sceneOf, seeded } from "./dev-kit-integrations-page";
 // The scenes of /dev-kit?only=pn-integrations draw the real screen on made-up data: every state a scene names must draw, in every language.
 
 // the scene's own calls are put on this object by `seeded`
-vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, telegram: {}, nodes: {} }));
+vi.mock("@/lib/api", () => ({ basepath: "/", auth: { me: () => Promise.resolve({}) }, telegram: {}, nodes: {}, nodeCheck: {} }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, className, params: _p, search: _s, to: _t, ...rest }: { children?: ReactNode; className?: string; params?: unknown; search?: unknown; to?: string }) => (
     <a className={className} {...rest}>
@@ -81,7 +81,8 @@ describe("the scenes of the Integrations screen", () => {
     expect($("h1")?.textContent).toBe("Integrations");
     expect(body()).not.toContain("undefined");
     expect(body()).not.toMatch(/\b(igp|tg|int)\.[a-z]/);
-    if (f.state.split(".").includes("load")) expect($("[aria-busy=true]")).not.toBeNull();
+    if (sceneOf(f.state).scene.tab === "src") expect(f.state.includes("err") ? $("[role=alert]")?.textContent : $(".is-g")?.textContent).toMatch(/list of services|Address databases/);
+    else if (f.state.split(".").includes("load")) expect($("[aria-busy=true]")).not.toBeNull();
     else if (f.state.split(".").includes("err")) expect($("[role=alert]")?.textContent).toContain("Integrations failed to load");
     else if (sceneOf(f.state).scene.tab === "telegram") expect($(".ig-hero")).not.toBeNull();
     else expect($(".ir-att, .ir-calm, .ir-ext, .us-none")).not.toBeNull();

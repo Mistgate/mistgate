@@ -60,6 +60,28 @@ export function sitesOf(s: SiteAccess | null | undefined, family: Family) {
 export type SiteGroup = SiteAccess["results"][number]["groups"][number];
 export type Site = SiteGroup["sites"][number];
 
+/** The names of the sources are their own (a brand, a domain): not translated. */
+export const sourceName: Record<string, string> = {
+  cloudflare: "Cloudflare",
+  ipinfo: "ipinfo",
+  ipwho_is: "ipwho.is",
+  country_is: "country.is",
+  geojs: "geojs",
+  ipquery: "ipquery",
+  ip2location_io: "IP2Location.io",
+  ipapi_co: "ipapi.co",
+  ip_api: "ip-api",
+  iptoasn: "IPtoASN",
+  dbip_lite: "DB-IP Lite",
+  google: "Google",
+  youtube: "YouTube",
+  apple: "Apple",
+  steam: "Steam",
+  ookla: "Ookla",
+  jetbrains: "JetBrains",
+  bing: "Bing",
+};
+
 /** The names of the sites are their own (a brand): not translated. An id the list does not know is shown as it came. */
 const siteNames: Record<string, string> = {
   spotify: "Spotify",
@@ -273,6 +295,8 @@ export function bare(c: Ctx, head0: Head, hasData: boolean): Look | null {
       return { word: t("ck.tv.noip"), sub: t("ck.ts.noip"), dot: "off", tone: quiet, subTone: "" };
     case "never_run":
       return { word: t("ck.tv.none"), sub: t("ck.ts.never"), dot: "off", tone: quiet, subTone: "" };
+    case "sources_off":
+      return { word: t("ck.tv.off"), sub: t("ck.ts.off"), dot: "off", tone: quiet, subTone: "" };
     default:
       return null;
   }
