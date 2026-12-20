@@ -142,6 +142,19 @@ describe("the switches", () => {
     expect(text()).toContain("Turn off the last control site?");
   });
 
+  it("two quick clicks on the last two control sites still ask before the last one", async () => {
+    api.setCheckSource.mockImplementation(() => new Promise(() => {})); // the first save never answers
+    await mount();
+    expect(text()).toContain("Site availability");
+    const on = [...document.querySelectorAll<HTMLElement>('[data-source^="site_reach:ctl_"]')].filter((r) => r.querySelector("[role=switch]")?.getAttribute("aria-checked") === "true");
+    expect(on.length).toBe(2);
+    await click(on[0].querySelector("[role=switch]"));
+    expect(api.setCheckSource).toHaveBeenCalledTimes(1);
+    await click(on[1].querySelector("[role=switch]"));
+    expect(api.setCheckSource).toHaveBeenCalledTimes(1);
+    expect(text()).toContain("Turn off the last control site?");
+  });
+
   it("one who is not the owner sees the switches and cannot press them", async () => {
     await mount(false);
     expect(text()).toContain("Only the owner can change this");

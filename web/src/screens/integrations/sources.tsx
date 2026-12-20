@@ -78,7 +78,9 @@ export function SourcesTab({ owner }: { owner: boolean }) {
 
   const flip = (s: CheckSource) => {
     if (!owner || busy[keyOf(s)]) return;
-    if (s.enabled && (s.canary || (isControl(s) && onOf(ctl) === 1))) setAsk(s);
+    // a control site still being switched off counts as off: two quick clicks must not drop the last one unasked
+    const ctlLeft = ctl.filter((c) => c.enabled && !busy[keyOf(c)]).length;
+    if (s.enabled && (s.canary || (isControl(s) && ctlLeft <= 1))) setAsk(s);
     else void save(s, !s.enabled);
   };
   const row = (s: CheckSource) => <Row key={keyOf(s)} t={t} s={s} owner={owner} busy={!!busy[keyOf(s)]} err={err === keyOf(s)} onFlip={() => flip(s)} />;

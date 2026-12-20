@@ -146,7 +146,7 @@ function GroupRows({ c, g, rows, folded }: { c: Ctx; g: SiteGroup; rows: SiteGro
     <>
       <div className="ck-tr sub" role="row" data-group={g.id}>
         <span className="ck-gp" role="cell">
-          {`${t(groupNames[g.id] ?? "ck.sites.g.geo")} · ${g.total || g.sites.length}`}
+          {`${t(groupNames[g.id] ?? "ck.sites.g.geo")} · ${g.total || g.sites.filter((x) => x.verdict !== "disabled").length}`}
           {folded && ` · ${t("ck.sites.allOpen")}`}
         </span>
       </div>
