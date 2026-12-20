@@ -210,10 +210,10 @@ edge_get() { curl -sS --compressed --cacert "$CURL_CA" -m 30 "$@"; }
 edge_url() { echo "https://$EDGE_HOST:$PUB$1"; }
 # The cron tick of JOBS. /cdn-cgi/handler/scheduled reaches only the script that listens (FRONT, which has no cron); wrangler's local
 # explorer API fires the scheduled handler of any script by name. Prints 200 when the handler finished with outcome "ok".
-edge_cron() {
+edge_cron() { # [role]: the role Worker whose cron fires (jobs by default; the people and Telegram tick is the admin Worker's)
   local out code
   out=$(edge_get -X POST -H 'Content-Type: application/json' -d '{"cron":"* * * * *"}' -w $'\n%{http_code}' \
-    "https://127.0.0.1:$PUB/cdn-cgi/local/explorer/api/local/scheduled?worker=$EDGE_NAME-jobs") || { echo curl-failed; return 1; }
+    "https://127.0.0.1:$PUB/cdn-cgi/local/explorer/api/local/scheduled?worker=$EDGE_NAME-${1:-jobs}") || { echo curl-failed; return 1; }
   code=${out##*$'\n'}
   if [ "$code" = 200 ] && jq -e '.result.outcome == "ok"' <<<"${out%$'\n'*}" >/dev/null 2>&1; then echo 200; else echo "$code ${out%$'\n'*}" | head -c 300; echo; return 1; fi
 }
@@ -735,14 +735,14 @@ PY
   SECRETS+=("$TG_CODE")
   curl -sS -m 5 -X POST "http://127.0.0.1:$TG_PORT/_say" -d "$(jq -nc --argjson c "$TG_CHAT" --arg t "/start $TG_CODE" '{chat:$c, text:$t}')" >/dev/null \
     || die "queueing the /start update in the fake Telegram failed"
-  CODE=$(edge_cron) || die "the cron tick that polls Telegram failed: $CODE"
+  CODE=$(edge_cron admin) || die "the cron tick that polls Telegram failed: $CODE"
   tg_linked() { api TelegramService/GetTelegram '{}' | jq -e --argjson c "$TG_CHAT" '(.status.mine.chatId | tonumber) == $c and (.status.links | length) == 1'; }
   wait_for 30 "GetTelegram to list the chat the cron's poll linked" tg_linked \
-    || die "after the cron tick GetTelegram shows no link: $(api TelegramService/GetTelegram '{}' | jq -c '.status | {mine, links}')"
+    || die "after the cron tick GetTelegram shows no link: $(api TelegramService/GetTelegram '{}' | jq -c '.status | {mine, links}'); calls to the fake Telegram: $(sort "$WORK/tg-calls.txt" | uniq -c | tr -s ' \n' ' '); worker log: $(edge_worker_log | grep -iE 'telegram|cron|scheduled|panic|error' | tail -n 8 | redact | tr '\n' '|')"
   jq -e --argjson c "$TG_CHAT" 'select(.chat_id == $c)' "$WORK/tg-sent.jsonl" >/dev/null || die "the fake Telegram got no reply in the linked chat"
   POLLS=$(tg_calls getUpdates)
   [ "$POLLS" -ge 1 ] || die "the cron tick did not poll Telegram"
-  CODE=$(edge_cron) || die "the second cron tick failed: $CODE"
+  CODE=$(edge_cron admin) || die "the second cron tick failed: $CODE"
   [ "$(tg_calls getUpdates)" = "$POLLS" ] || die "the second cron tick polled Telegram again ($POLLS -> $(tg_calls getUpdates) getUpdates) although the code was spent"
   SENT0=$(tg_sent)
   api TelegramService/SendTelegramTest '{}' >/dev/null || die "SendTelegramTest failed"
