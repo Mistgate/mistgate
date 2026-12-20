@@ -1,0 +1,67 @@
+/*
+ * Integrations -> Node checks (screens/integrations/sources.tsx): the board's numbers (PnIg view 3 + pn-ck.css L394-459, the is- block; the note is
+ * its .ck-nb, L41-52). The colour names follow registry.css: --hair is --border, --crit is --danger (--danger-text for words), --warn is --warning.
+ * Two cards side by side and the wide card of the sites under them; at a phone's width (720) one column. No motion but the spinner of a save.
+ */
+.aip.igr .is-tab { gap: 16px; }
+.aip.igr .is-head { display: flex; align-items: flex-start; gap: 24px; }
+.aip.igr .is-head > div { max-width: 760px; margin-inline-end: auto; }
+.aip.igr .is-head h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 500; }
+.aip.igr .is-head p { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--sec); text-wrap: pretty; }
+.aip.igr .is-cnt { flex: none; margin-top: 2px; font: 400 13px/20px var(--font-mono); color: var(--sec); }
+
+.aip.igr .is-nb { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: var(--step); }
+.aip.igr .is-nb.warn { background: var(--warning-soft); }
+.aip.igr .is-nb > svg { flex: none; width: 20px; height: 20px; color: var(--sec); }
+.aip.igr .is-nb.warn > svg { color: var(--warning-text); }
+.aip.igr .is-nb > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin-inline-end: auto; }
+.aip.igr .is-nb b { font-weight: 500; line-height: 24px; }
+.aip.igr .is-nb span { font-size: 13px; line-height: 20px; color: var(--sec); }
+
+.aip.igr .is-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.aip.igr .is-g { display: flex; flex-direction: column; overflow: hidden; }
+.aip.igr .is-g.wide { grid-column: 1 / -1; }
+.aip.igr .is-g > .ch { align-items: flex-start; padding: 16px 20px 12px; }
+.aip.igr .is-gt { display: flex; flex-direction: column; gap: 2px; margin-inline-end: auto; }
+.aip.igr .is-gt h3 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; }
+.aip.igr .is-gt span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.aip.igr .is-gn { margin: 0 20px 12px; padding: 8px 12px; border-radius: 8px; background: var(--warning-soft); color: var(--warning-text); font-size: 13px; line-height: 18px; }
+
+.aip.igr .is-rows { display: flex; flex-direction: column; }
+.aip.igr .is-rows.c2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.aip.igr .is-rows.c2 > .is-r:nth-child(2n) { border-inline-start: 1px solid var(--border); }
+.aip.igr .is-sh { display: flex; align-items: baseline; gap: 8px; padding: 12px 20px 6px; border-top: 1px solid var(--border); font-size: 12px; line-height: 16px; color: var(--muted); }
+.aip.igr .is-sh b { font-weight: 500; color: var(--sec); }
+.aip.igr .is-r { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 48px; padding: 8px 20px; border-top: 1px solid var(--border); }
+.aip.igr .is-rn { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.aip.igr .is-rt { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 13px; line-height: 20px; }
+.aip.igr .is-rt b { font-weight: 500; }
+.aip.igr .is-rt > .mono { font-size: 12px; font-weight: 400; color: var(--muted); }
+.aip.igr .is-rt .tag { height: 20px; padding: 0 6px; font-size: 11px; }
+.aip.igr .is-rt .tag.warn { background: var(--warning-soft); color: var(--warning-text); }
+.aip.igr .is-cap, .aip.igr .is-at, .aip.igr .is-er { margin: 0; font-size: 12px; line-height: 16px; color: var(--sec); }
+.aip.igr .is-at { color: var(--muted); text-align: start; }
+.aip.igr .is-at a { color: var(--sec); text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.aip.igr .is-at a:hover { color: var(--text); }
+.aip.igr .is-er { color: var(--danger-text); }
+.aip.igr .is-r.off .is-rt b { color: var(--sec); }
+.aip.igr .is-r.off .is-rt > .mono { opacity: 0.7; }
+.aip.igr .is-sw { display: flex; align-items: center; gap: 8px; color: var(--sec); }
+.aip.igr .is-st { font-size: 12px; color: var(--muted); }
+.aip.igr .is-fold .ir-fm { margin-inline-start: auto; }
+.ai-dlg.is-dlg { max-width: 440px; }
+.ai-dlg.is-dlg .us-db p { margin: 0; font-size: 14px; line-height: 20px; color: var(--sec); }
+
+@media (max-width: 720px) {
+  .aip.igr .is-head { flex-direction: column; gap: 8px; }
+  .aip.igr .is-grid { grid-template-columns: minmax(0, 1fr); }
+  .aip.igr .is-rows.c2 { grid-template-columns: minmax(0, 1fr); }
+  .aip.igr .is-rows.c2 > .is-r:nth-child(2n) { border-inline-start: 0; }
+  .aip.igr .is-r { padding-inline: 16px; }
+  .aip.igr .is-sh { flex-direction: column; gap: 2px; padding-inline: 16px; }
+  .aip.igr .is-g > .ch { padding-inline: 16px; }
+  .aip.igr .is-gn { margin-inline: 16px; }
+  .aip.igr .is-fold .ir-fl { display: none; }
+  .aip.igr .is-fold .ir-fm { margin-inline-start: 0; }
+}
+.aip.igr .is-g > .ch .ck-meta { white-space: nowrap; }

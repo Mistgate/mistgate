@@ -171,3 +171,4 @@
 @media (prefers-reduced-motion: reduce) {
   .aip.igr .ir-r, .aip.igr .ir-fold { transition: none; }
 }
+.aip.igr .sb-tabs .bdg.mu { background: var(--step); color: var(--muted); }

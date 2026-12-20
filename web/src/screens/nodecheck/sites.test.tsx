@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   getLatencyMap: vi.fn(),
   getNodeSpeed: vi.fn(),
   runNodeCheck: vi.fn(),
+  getCheckSources: vi.fn(),
   navigate: vi.fn(),
   search: {} as Record<string, unknown>,
 }));
@@ -37,6 +38,7 @@ vi.mock("@/lib/api", () => ({
     getLatencyMap: (...a: unknown[]) => api.getLatencyMap(...a),
     getNodeSpeed: (...a: unknown[]) => api.getNodeSpeed(...a),
     runNodeCheck: (...a: unknown[]) => api.runNodeCheck(...a),
+    getCheckSources: (...a: unknown[]) => api.getCheckSources(...a),
   },
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -63,13 +65,14 @@ beforeEach(() => {
   api.getNodeSpeed.mockImplementation(unimplemented);
   api.getTspuMatrix.mockImplementation(unimplemented);
   api.getLatencyMap.mockImplementation(unimplemented);
+  api.getCheckSources.mockImplementation(unimplemented);
   api.runNodeCheck.mockResolvedValue({ state: "queued", error: "", retryAfterS: 0 });
 });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.getNodeSpeed, api.runNodeCheck, api.navigate]) m.mockReset();
+  for (const m of [api.getCheckSources, api.getIpRegion, api.getSiteAccess, api.getTspuMatrix, api.getLatencyMap, api.getNodeSpeed, api.runNodeCheck, api.navigate]) m.mockReset();
   api.search = {};
 });
 
@@ -265,7 +268,6 @@ describe("every state", () => {
     ["unsupported", idle("unsupported"), "The agent is too old"],
     ["error", idle("error", 4, { error: "control_failed" }), "The control did not pass"],
     ["no_ipv6", idle("no_ipv6"), "The node has no IPv6"],
-    ["sources_off", idle("sources_off"), "The check is switched off"],
   ];
   it.each(states)("%s: the row of the state and no table", async (code, result, title) => {
     api.getSiteAccess.mockResolvedValue(response(result));
@@ -276,12 +278,32 @@ describe("every state", () => {
     expect(document.querySelector(".ck-big")).toBeNull();
   });
 
-  it("a site the owner switched off says so: it is not 'not clear'", async () => {
+  it("sources_off: says the check is off, leads to Integrations, no table and no Check button", async () => {
+    api.getSiteAccess.mockResolvedValue(response(idle("sources_off")));
+    await mount();
+    expect(text()).toContain("The check is switched off");
+    expect([...document.querySelectorAll(".ck-card a")].some((a) => a.textContent === "Open Integrations")).toBe(true);
+    expect(document.querySelector(".ck-tb.site")).toBeNull();
+    expect(document.querySelector(".ck-card button")).toBeNull();
+  });
+
+  it("every control switched off: the check names them", async () => {
+    api.getSiteAccess.mockResolvedValue(response(idle("sources_off")));
+    const ctl = (id: string) => ({ id, check: "site_reach", group: "controls", host: `www.${id}.org`, enabled: false, optIn: false, v6: true, plain: false, canary: false });
+    api.getCheckSources.mockResolvedValue({ sources: [ctl("ctl_wikipedia"), ctl("ctl_debian"), { ...ctl("spotify"), group: "geo_restricted", enabled: true }] });
+    await mount();
+    expect(text()).toContain("The availability check is off: every control site is switched off in Integrations");
+  });
+
+  it("a site the owner switched off is muted and leads to Integrations: it is not 'not clear'", async () => {
     const geo = geo4().map((x) => (x.id === "mongodb" ? { id: "mongodb", verdict: "disabled", layer: "", http: 0, ms: 0 } : x));
     api.getSiteAccess.mockResolvedValue(response(done(4, { geo, ru: ru4() })));
     await mount();
+    expect(row("mongodb")?.className).toContain("off");
     expect(row("mongodb")?.textContent).toContain("Switched off");
+    expect(row("mongodb")?.textContent).toContain("switched off in Integrations");
     expect(row("mongodb")?.textContent).not.toContain("Not clear");
+    expect(big("geo_restricted")?.textContent).toContain("1 switched off in Integrations");
   });
 
   it("running: the progress bar shows how far the sites are", async () => {

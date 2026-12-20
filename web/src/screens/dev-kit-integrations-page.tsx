@@ -9,10 +9,11 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { SubscriptionHostState } from "@/gen/mistgate/subhost/v1/subhost_pb";
 import { isLang, setLang, useLang } from "@/i18n";
-import { telegram } from "@/lib/api";
+import { nodeCheck, telegram } from "@/lib/api";
 import { accessQuery } from "@/lib/assistant";
 import { setEffectsEnabled } from "@/lib/effects";
 import { integrationStatusQuery } from "@/lib/igstatus";
+import { checkSourcesQuery } from "@/lib/nodecheck";
 import { instanceQuery } from "@/lib/instance";
 import { awaitingQuery } from "@/lib/integrations";
 import { subHostQuery, userCountQuery } from "@/lib/queries";
@@ -58,6 +59,24 @@ export function statusData(m: ReadonlySet<string>, role: Role, raw = false) {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const never = () => new Promise<never>(() => {});
 
+/** The switches of the node checks (Integrations -> Node checks) as the panel lists them; "src" is the board's mix, "alloff" every database and service off. */
+function sourcesData(m: ReadonlySet<string>) {
+  const ip = (id: string, group: string, host: string, o: { v6?: boolean; plain?: boolean; optIn?: boolean } = {}) => ({ id, group, host, check: "ip_region", v6: o.v6 ?? true, plain: !!o.plain, optIn: !!o.optIn, canary: id === "cloudflare" });
+  const site = (id: string, group: string, host: string) => ({ id, group, host, check: "site_reach", v6: true, plain: false, optIn: false, canary: false });
+  const list = [
+    ip("cloudflare", "geo_db", "www.cloudflare.com"), ip("ipinfo", "geo_db", "ipinfo.io", { v6: false }), ip("ipwho_is", "geo_db", "ipwho.is"), ip("country_is", "geo_db", "api.country.is"),
+    ip("geojs", "geo_db", "get.geojs.io"), ip("ipquery", "geo_db", "api.ipquery.io", { v6: false }), ip("ip2location_io", "geo_db", "api.ip2location.io", { optIn: true }), ip("ipapi_co", "geo_db", "ipapi.co"),
+    ip("ip_api", "geo_db", "ip-api.com", { v6: false, plain: true }),
+    ...["google:www.google.com", "youtube:www.youtube.com", "apple:gspe1-ssl.ls.apple.com", "steam:store.steampowered.com", "ookla:www.speedtest.net", "jetbrains:data.services.jetbrains.com", "bing:www.bing.com"].map((x) => ip(x.split(":")[0]!, "services", x.split(":")[1]!, { v6: !x.startsWith("jetbrains") })),
+    ...["search_captcha:www.google.com", "youtube_premium:www.youtube.com", "youtube_music:music.youtube.com", "chatgpt:api.openai.com", "reddit_guest:www.reddit.com", "netflix:www.netflix.com"].map((x) => ip(x.split(":")[0]!, "flags", x.split(":")[1]!)),
+    ...["spotify:www.spotify.com", "netflix:www.netflix.com", "disneyplus:www.disneyplus.com", "hulu:www.hulu.com", "chatgpt:chatgpt.com", "claude:claude.ai", "copilot:copilot.microsoft.com", "patreon:www.patreon.com", "google_play:play.google.com", "app_store:apps.apple.com", "twitch:www.twitch.tv", "mongodb:www.mongodb.com"].map((x) => site(x.split(":")[0]!, "geo_restricted", x.split(":")[1]!)),
+    ...["youtube:www.youtube.com", "discord:discord.com", "instagram:www.instagram.com", "facebook:www.facebook.com", "x:x.com", "linkedin:www.linkedin.com", "telegram_web:web.telegram.org", "whatsapp_web:web.whatsapp.com", "signal:signal.org", "rutracker:rutracker.org", "amnezia:amnezia.org", "outline:getoutline.org"].map((x) => site(x.split(":")[0]!, "blocked_in_ru", x.split(":")[1]!)),
+    site("ctl_cloudflare", "controls", "www.cloudflare.com"), site("ctl_wikipedia", "controls", "www.wikipedia.org"), site("ctl_debian", "controls", "www.debian.org"),
+  ];
+  const off = new Set(["ip_region:ipapi_co", "ip_region:netflix", "site_reach:hulu", "site_reach:patreon"]);
+  return { sources: list.map((s) => ({ ...s, enabled: m.has("alloff") ? s.check !== "ip_region" : !off.has(`${s.check}:${s.id}`) })) };
+}
+
 /** The panel's calls of the scene: what a page asks for is answered from the scene's data, what a button asks for is answered after a breath and changes nothing. */
 export function fakeCalls(m: ReadonlySet<string>, role: Role) {
   const status = statusData(m, role, true);
@@ -68,6 +87,15 @@ export function fakeCalls(m: ReadonlySet<string>, role: Role) {
     unlinkTelegram: async () => (await sleep(500), { status }),
     setTelegramAlerts: async () => (await sleep(400), { status }),
     sendTelegramTest: async () => (await sleep(1200), {}),
+  });
+  // the switches: a save takes a breath; with "fail" every save is refused (the switch goes back, the toast says so)
+  Object.assign(nodeCheck as object, {
+    getCheckSources: () => (m.has("err") ? Promise.reject(new Error("panel did not answer")) : Promise.resolve(sourcesData(m))),
+    setCheckSource: async (r: { check: string; id: string; enabled: boolean }) => {
+      await sleep(900);
+      if (m.has("fail")) throw new Error("panel did not answer");
+      return { source: { ...sourcesData(m).sources.find((s) => s.check === r.check && s.id === r.id)!, enabled: r.enabled } };
+    },
   });
 }
 
@@ -84,6 +112,7 @@ export function seeded(state: string, role: Role, fleet = 4, issues = 1) {
   // the registry (the board's PnIg): the answer of GetIntegrationStatus, what the owner's own pages say of the records, the assistant that the "work it out" button opens
   c.setQueryData(integrationStatusQuery.queryKey, registryData({ calm: m.has("calm"), owner: role === Role.OWNER, edge: m.has("edge") }) as never);
   c.setQueryData(accessQuery.queryKey, { available: true, readOnly: false, model: "", reason: "", unread: 0 } as never);
+  if (m.has("src") && !m.has("err")) c.setQueryData(checkSourcesQuery.queryKey, sourcesData(m) as never);
   c.setQueryData(subHostQuery.queryKey, { state: SubscriptionHostState.ON, domain: "sub.example.org", caaRecord: 'sub.example.org. CAA 0 issue "letsencrypt.org"', caaStatus: m.has("calm") ? "present" : "absent", caaWaived: false } as never);
   c.setQueryData(instanceQuery.queryKey, { instance: { adminUrl: "https://panel.example.org", subscriptionBase: "https://sub.example.org/k3n9p2xq/" } } as never);
   return c;
@@ -96,7 +125,7 @@ const num = (v: string | null, otherwise: number) => (v !== null && !Number.isNa
 export const sceneOf = (state: string): { scene: IntegrationsScene; flags: ReadonlySet<string> } => {
   const m = mods(state);
   // the registry has its own states (reg, calm, ext, row_<id>): the page opens on its tab; every other state is the Telegram tab, as the board's older frames are
-  const tab = m.has("ext") ? "ext" : m.has("reg") || m.has("calm") ? "all" : "telegram";
+  const tab = m.has("src") ? "src" : m.has("ext") ? "ext" : m.has("reg") || m.has("calm") ? "all" : "telegram";
   const row = [...m].find((x) => x.startsWith("row_"))?.slice(4);
   const code = m.has("wait") ? { code: "k3n9p2xq", deepLink: "https://t.me/example_mistgate_bot?start=k3n9p2xq", expiresUnix: NOW + 540 } : undefined;
   return { flags: m, scene: { tab, ...(row ? { row } : {}), ...(code ? { code } : {}) } };
@@ -143,6 +172,13 @@ export const frames: Frame[] = [
   f("calm", "calm", "Registry: everything works (the board's third view)", 1440, 1100),
   f("calm-phone", "calm", "The same on a phone", 390, 2000),
   f("ext", "ext", "What to create outside (the board's second view)", 1440, 1300),
+  // the switches of the node checks (PnIgSrc*): the mix, a phone, every service off, the list that did not load, a helper, saves that fail
+  f("src", "src", "Node checks: the switches of the external services", 1440, 2000),
+  f("src-phone", "src", "The same on a phone", 390, 3600),
+  f("src-alloff", "src.alloff", "Every database and service off", 1440, 2000),
+  f("src-err", "src.err", "The list did not load", 1440, 700),
+  f("src-helper", "src", "A helper: the switches cannot be pressed", 1440, 2000, "&role=helper"),
+  f("src-fail", "src.fail", "Every save is refused (press a switch)", 1440, 2000),
   f("ext-light", "ext", "The same on the light theme", 1440, 1300, "&theme=light"),
   f("ext-phone", "ext", "The same on a phone", 390, 2400),
   f("row-bad", "reg.row_backups", "The details of a broken row, with the way to where it is set up", 1440, 1000),

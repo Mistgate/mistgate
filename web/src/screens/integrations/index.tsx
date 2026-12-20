@@ -3,12 +3,15 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
+import { useEdition } from "@/lib/edition";
 import { integrationStatusQuery } from "@/lib/igstatus";
+import { checkSourcesQuery } from "@/lib/nodecheck";
 import { subHostQuery } from "@/lib/queries";
 import { useIsOwner } from "@/lib/updates";
 import { ErrCard, Gl, Skeleton } from "../ai/bits";
 import { ExternalTab, missingCount } from "./external";
 import { RegistryTab, summaryOf } from "./registry";
+import { offCount, SourcesTab } from "./sources";
 import { igTabs, type IgTab } from "./tabs";
 import { TelegramCard, type LinkCode } from "./telegram";
 import "./registry.css";
@@ -26,7 +29,7 @@ export function IntegrationsScreen() {
 export type IntegrationsScene = { code?: LinkCode; tab?: IgTab; row?: string };
 
 /** The tabs under the title; the number on one says how much waits there. */
-function TabStrip({ tabs, value, label, onPick }: { tabs: { value: IgTab; label: string; n: number }[]; value: IgTab; label: string; onPick: (v: IgTab) => void }) {
+function TabStrip({ tabs, value, label, onPick }: { tabs: { value: IgTab; label: string; n: number; mu?: boolean }[]; value: IgTab; label: string; onPick: (v: IgTab) => void }) {
   const pick = (i: number) => {
     const next = tabs[(i + tabs.length) % tabs.length];
     if (!next) return;
@@ -53,7 +56,7 @@ function TabStrip({ tabs, value, label, onPick }: { tabs: { value: IgTab; label:
           }}
         >
           {x.label}
-          {x.n > 0 && <span className="bdg sky">{x.n}</span>}
+          {x.n > 0 && <span className={x.mu ? "bdg mu" : "bdg sky"}>{x.n}</span>}
         </button>
       ))}
     </div>
@@ -67,7 +70,10 @@ export function IntegrationsView({ scene }: { scene?: IntegrationsScene }) {
   const search = useSearch({ strict: false }) as { tab?: IgTab; row?: string };
   const [local, setLocal] = useState<{ tab?: IgTab; row?: string }>({ tab: scene?.tab, row: scene?.row });
   const where = scene ? local : search;
-  const tab: IgTab = igTabs.includes(where.tab as IgTab) ? (where.tab as IgTab) : "all";
+  // the node checks are not in the Cloudflare edition: no tab of their switches there
+  const checks = !useEdition().off("node_checks");
+  const tab: IgTab = igTabs.includes(where.tab as IgTab) && (checks || where.tab !== "src") ? (where.tab as IgTab) : "all";
+  const sources = useQuery({ ...checkSourcesQuery, enabled: checks });
   const status = useQuery(integrationStatusQuery);
   const host = useQuery({ ...subHostQuery, refetchInterval: 60_000, enabled: owner });
   const go = (next: { tab?: IgTab; row?: string }) => {
@@ -78,8 +84,9 @@ export function IntegrationsView({ scene }: { scene?: IntegrationsScene }) {
 
   const rows = status.data?.rows ?? [];
   const sum = status.isPending ? t("aip.sum.load") : status.isError && !status.data ? t("aip.sum.err") : summaryOf(t, rows);
-  const tabs: { value: IgTab; label: string; n: number }[] = [
+  const tabs: { value: IgTab; label: string; n: number; mu?: boolean }[] = [
     { value: "all", label: t("igr.tab.all"), n: 0 },
+    ...(checks ? [{ value: "src" as const, label: t("cks.tab"), n: tab === "src" ? 0 : offCount(sources.data?.sources), mu: true }] : []),
     { value: "ext", label: t("igr.tab.ext"), n: owner ? missingCount(host.data) : 0 },
     { value: "telegram", label: t("igr.tab.tg"), n: 0 },
   ];
@@ -101,6 +108,8 @@ export function IntegrationsView({ scene }: { scene?: IntegrationsScene }) {
           )
         }
       />
+    ) : tab === "src" ? (
+      <SourcesTab owner={owner} />
     ) : tab === "ext" ? (
       <ExternalTab owner={owner} rows={rows} />
     ) : status.isPending ? (

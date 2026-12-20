@@ -6,7 +6,7 @@ import type { MessageKey } from "@/i18n/en";
 import { cx } from "@/lib/cx";
 import type { SiteAccess } from "@/lib/nodecheck";
 import { siteLayer, siteLookOf, siteName, sitesOf, worseOnV6, type Ctx, type SiteGroup } from "./model";
-import { CheckCard, Note, paths, Reading, RunButton, StateDot, type Read } from "./parts";
+import { CheckCard, Note, OffIn, paths, Reading, RunButton, StateDot, type Read } from "./parts";
 import { Body, type Env } from "./sections";
 
 // What opens from the node (the board's second card): the answer of the node's own address for two lists of sites, those that may be closed by
@@ -18,11 +18,12 @@ const order = ["geo_restricted", "blocked_in_ru"];
 
 export function SitesSection({ env, read }: { env: Env; read: Read<SiteAccess | null> }) {
   const t = useT();
+  const off = sitesOf(read.data, env.c.family).head.state === "sources_off";
   return (
     <CheckCard
       label={t("ck.tile.sites")}
       title={t("ck.sites.title")}
-      actions={env.owner && <RunButton onRun={() => env.run("site_reach")} busy={env.running === "site_reach"} />}
+      actions={env.owner && !off && <RunButton onRun={() => env.run("site_reach")} busy={env.running === "site_reach"} />}
       foot={t("ck.sites.foot")}
     >
       <Reading read={read}>{(s) => <SitesBody env={env} s={s} />}</Reading>
@@ -72,12 +73,14 @@ function Big({ c, id, g }: { c: Ctx; id: string; g: SiteGroup | undefined }) {
   const { t } = c;
   const challenge = g?.sites.filter((x) => x.verdict === "challenge").length ?? 0;
   const unclear = g?.sites.filter((x) => x.verdict === "unknown").length ?? 0;
+  const off = g?.sites.filter((x) => x.verdict === "disabled").length ?? 0;
   const parts = g
     ? [
         g.geoBlocked > 0 && t.n("ck.sites.s.geo", g.geoBlocked),
         g.blockedNetwork > 0 && t.n("ck.sites.s.net", g.blockedNetwork),
         challenge > 0 && t.n("ck.sites.s.chal", challenge),
         unclear > 0 && t.n("ck.sites.s.unk", unclear),
+        off > 0 && t.n("ck.sites.s.off", off),
       ].filter(Boolean)
     : [];
   const sub = parts.length > 0 ? parts.join(", ") : g && g.answered > 0 ? t("ck.sites.s.all") : "";
@@ -143,7 +146,7 @@ function GroupRows({ c, g, rows, folded }: { c: Ctx; g: SiteGroup; rows: SiteGro
     <>
       <div className="ck-tr sub" role="row" data-group={g.id}>
         <span className="ck-gp" role="cell">
-          {`${t(groupNames[g.id] ?? "ck.sites.g.geo")} · ${g.total || g.sites.length}`}
+          {`${t(groupNames[g.id] ?? "ck.sites.g.geo")} · ${g.total || g.sites.filter((x) => x.verdict !== "disabled").length}`}
           {folded && ` · ${t("ck.sites.allOpen")}`}
         </span>
       </div>
@@ -151,7 +154,7 @@ function GroupRows({ c, g, rows, folded }: { c: Ctx; g: SiteGroup; rows: SiteGro
         const look = siteLookOf(x.verdict);
         const layer = siteLayer(t, x);
         return (
-          <div className="ck-tr" role="row" key={x.id} data-site={x.id} data-verdict={x.verdict}>
+          <div className={cx("ck-tr", x.verdict === "disabled" && "off")} role="row" key={x.id} data-site={x.id} data-verdict={x.verdict}>
             <span className="min-w-0 truncate" role="cell">
               <bdi dir="ltr">{siteName(x.id)}</bdi>
             </span>
@@ -159,9 +162,13 @@ function GroupRows({ c, g, rows, folded }: { c: Ctx; g: SiteGroup; rows: SiteGro
               <StateDot kind={look.dot} />
               {t(look.word)}
             </span>
-            <span className={cx("se", !layer && "none")} role="cell">
-              {layer || "-"}
-            </span>
+            {x.verdict === "disabled" ? (
+              <OffIn className="se" role="cell" text={t("ck.off.in", { link: "\u0000" })} />
+            ) : (
+              <span className={cx("se", !layer && "none")} role="cell">
+                {layer || "-"}
+              </span>
+            )}
             <span className="r mono mu" role="cell">
               {x.ms > 0 ? <bdi dir="ltr">{`${x.ms} ${t("hl.ms")}`}</bdi> : "-"}
             </span>

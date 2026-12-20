@@ -1,6 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
+  CheckSource as NodeCheckSource,
   CheckState,
   GetFleetChecksResponse,
   GetIpRegionResponse,
@@ -121,6 +122,31 @@ export function useRunCheck(nodeId: string) {
       }
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["nodecheck"] }),
+  });
+}
+
+export type CheckSource = Plain<NodeCheckSource>;
+
+/** The external services the checks call, each with the owner's switch (GetCheckSources: every admin reads it). */
+export const checkSourcesQuery = queryOptions({
+  queryKey: ["nodecheck", "sources"],
+  queryFn: async ({ signal }) => plain(await nodeCheck.getCheckSources({}, { signal })),
+  retry: false,
+});
+
+/**
+ * Switches one service on or off (SetCheckSource: the owner's, no step-up). The list takes the answer as it is; the reads of the checks are
+ * asked again, since the panel lays the switches over the stored results at once. Use mutateAsync: several switches may be in flight together.
+ */
+export function useSetCheckSource() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (s: { check: string; id: string; enabled: boolean }) => plain(await nodeCheck.setCheckSource(s)),
+    onSuccess: ({ source }) => {
+      if (!source) return;
+      qc.setQueryData(checkSourcesQuery.queryKey, (old) => old && { ...old, sources: old.sources.map((x) => (x.check === source.check && x.id === source.id ? source : x)) });
+      void qc.invalidateQueries({ queryKey: ["nodecheck"], predicate: (q) => q.queryKey[1] !== "sources" });
+    },
   });
 }
 
