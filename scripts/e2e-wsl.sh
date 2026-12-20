@@ -586,7 +586,7 @@ build_hysteria() {
   (
     cd "$WORK/hy"
     go mod init hyclient >/dev/null 2>&1
-    go mod edit -go="$(sed -n 's/^toolchain go//p' "$REPO/go.mod")" -require="$HYM/app/v2@$HYV" -replace="$HYM/core/v2=$HYM/core/v2@$HYV" -replace="$HYM/extras/v2=$HYM/extras/v2@$HYV"
+    go mod edit -go="$(sed -n 's/^go //p;s/^toolchain go//p' "$REPO/go.mod" | tail -1)" -require="$HYM/app/v2@$HYV" -replace="$HYM/core/v2=$HYM/core/v2@$HYV" -replace="$HYM/extras/v2=$HYM/extras/v2@$HYV"
     GOFLAGS="-mod=mod -buildvcs=false" go build -trimpath -o "$BIN/hysteria" "$HYM/app/v2"
   )
   "$BIN/hysteria" version 2>&1 | head -3 | sed 's/^/    /'
@@ -836,14 +836,17 @@ pass "panel up (public TLS :$PUB, admin :$ADM), first admin created, session wor
 
 # Step-up: the owner's mutations ask for a fresh factor once the sign-in's 5 minutes are over. A password admin
 # proves it with an authenticator code that is newer than the last one used (so this may wait for the next 30 s step).
+# the state lives in a file: a mutate inside $(...) runs in a subshell, and a code it used must not be sent again (the panel refuses a replay)
 stepup() {
   local out now step
+  [ -f "$WORK/stepup.state" ] && read -r TOTP_LAST STEPUP_UNTIL <"$WORK/stepup.state"
   now=$(date +%s)
   [ "$STEPUP_UNTIL" -gt $((now + 90)) ] && return 0
   while step=$(($(date +%s) / 30)); [ "$step" -le "$TOTP_LAST" ]; do sleep 1; done
   out=$(api AuthService/FinishStepUp "$(jq -nc --arg c "$(totp_code)" '{totpCode:$c}')") || return 1
   TOTP_LAST=$step
   STEPUP_UNTIL=$(jq -r '.stepUpUntilUnix | tonumber' <<<"$out")
+  echo "$TOTP_LAST $STEPUP_UNTIL" >"$WORK/stepup.state"
 }
 mutate() { stepup && api "$@"; }
 

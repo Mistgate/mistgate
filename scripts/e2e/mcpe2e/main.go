@@ -451,6 +451,7 @@ func externalReadArgs() map[string]map[string]any {
 		"client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {},
 		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
 		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {}, "announcements_list": {},
+		"node_check_sources": {},
 	}
 }
 
@@ -484,6 +485,7 @@ type env struct {
 	mode, dir      string
 	pub, admin     string // base URLs, admin ends with "/"
 	cookie         string
+	cookieKey      string // the name the panel gave the session cookie: sid on the plain-HTTP admin listener, __Host-sid on the public one
 	totp           string
 	lastStep       int64
 	stepUntil      int64
@@ -605,7 +607,7 @@ func (e *env) rpc(cookie, bearer, svc, method string, body any) (int, map[string
 	req, _ := http.NewRequest("POST", e.admin+"api/mistgate.admin.v1."+svc+"/"+method, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/json")
 	if cookie != "" {
-		req.Header.Set("Cookie", cookieName(e.admin)+"="+cookie)
+		req.Header.Set("Cookie", e.cookieKey+"="+cookie)
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
@@ -662,8 +664,8 @@ func (e *env) signup(setupToken string) error {
 		return fmt.Errorf("FinishSetup %d", resp.StatusCode)
 	}
 	for _, c := range resp.Cookies() {
-		if c.Name == cookieName(e.admin) {
-			e.cookie = c.Value
+		if c.Name == "sid" || c.Name == "__Host-sid" {
+			e.cookie, e.cookieKey = c.Value, c.Name
 		}
 	}
 	if e.cookie == "" {
@@ -1062,6 +1064,7 @@ func (e *env) scenario() {
 		"user_notify_settings_get": {}, "user_notify_log": {},
 		"node_ip_region": {"node": "de1"}, "node_ip_reputation": {"node": "de1"}, "node_site_access": {"node": "de1"}, "node_speed": {"node": "de1"}, "node_tspu_matrix": {"node": "de1"},
 		"node_latency_map": {"node": "de1", "hours": 24}, "fleet_checks_summary": {}, "integrations_status": {}, "announcements_list": {},
+		"proposals_list": {}, "automation_get": {}, "client_logs": {}, "dnstunnel_records": {"node": "de1"}, "subscription_host_get": {}, "node_check_sources": {},
 	}
 	// These need a fixture the throwaway panel does not have (a connected node, a profile, a relay): a clean tool error is
 	// an answer; a protocol error never is.
@@ -1072,6 +1075,7 @@ func (e *env) scenario() {
 		"node_ip_region": true, "node_ip_reputation": true, "node_site_access": true, "node_speed": true, "node_tspu_matrix": true, "node_latency_map": true,
 		// the throwaway panel has no scheduled task: task_not_found is a clean answer
 		"task_get": true, "task_runs": true, "task_run_now": true,
+		"dnstunnel_records": true, // the throwaway panel has no node, so no DNS tunnel server: "no such node" is a clean answer
 		// the throwaway panel has no Mihomo template of its own: the owner makes one through an approved plan, so the name is
 		// answered with a clean "no such template" (the text of a real one is read in internal/panel/mcp's tests)
 		"subscription_mihomo_template_get": true,
@@ -1321,12 +1325,4 @@ func (e *env) leaks() {
 		}
 	}
 	e.check(fmt.Sprintf("no secret in the panel log (%d bytes)", len(log)), len(lhit) == 0, "leaked: %v", lhit)
-}
-
-// cookieName is the session cookie of the admin listener: __Host-sid over HTTPS, sid on the plain-HTTP admin listener.
-func cookieName(admin string) string {
-	if strings.HasPrefix(admin, "http://") {
-		return "sid"
-	}
-	return "__Host-sid"
 }
