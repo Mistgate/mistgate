@@ -204,6 +204,11 @@ func (e *env) cutAddresses(next mcp.MethodHandler) mcp.MethodHandler {
 		if method != "tools/call" {
 			return next(ctx, method, req)
 		}
+		if id, ok := assistantCallIdentity(ctx); ok {
+			if a, ok := e.cfg.Auth.(assistantAuth); ok {
+				ctx = a.WithAssistant(ctx, id)
+			}
+		}
 		ctx, cut := e.cfg.Auth.TextCutter(ctx)
 		res, err := next(ctx, method, req)
 		if cut == nil {

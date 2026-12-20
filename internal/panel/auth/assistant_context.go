@@ -130,6 +130,16 @@ func (s *Service) serveAssistant(w http.ResponseWriter, r *http.Request, next ht
 	}
 	p := principalOf(tok, ChannelMCP)
 	p.Assistant = true
+	if id.scheduled {
+		// unattended tasks run with the operator profile and never see node addresses, whatever the owner allows the assistant
+		p.AllowNodeAddresses = false
+	} else {
+		allow, err := s.st.AssistantNodeAddresses(r.Context())
+		if err != nil {
+			s.log.Warn("read assistant node address setting", "code", "assistant_node_addresses_read_failed", "err", err)
+		}
+		p.AllowNodeAddresses = err == nil && allow
+	}
 	id.adminName = current.DisplayName
 	p.Name = "Assistant of " + id.adminName
 	if id.adminName == "" {

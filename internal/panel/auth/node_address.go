@@ -98,14 +98,20 @@ func (s *Service) withNodeNames(ctx context.Context, p Principal) context.Contex
 }
 
 // TextCutter is what the MCP layer cuts the text of a tool's answer with: for a token the owner has not allowed to see node addresses
-// (and for the assistant, whose hidden token never has the permission) a function that cuts the exact addresses of the nodes, else
-// nil. The plans the tool stored for the owner's approval are not cut: only what goes back to the agent is. The context it returns
-// carries the list of names, so the tool's in-process API calls read it no more than once with the cutter (the call of an agent over
-// /mcp has it from the request already).
+// (and for the assistant, unless the owner allows it for the assistant in the assistant settings; scheduled tasks never) a
+// function that cuts the exact addresses of the nodes, else nil. The plans the tool stored for the owner's approval are not cut:
+// only what goes back to the agent is. The context it returns carries the list of names, so the tool's in-process API calls read it
+// no more than once with the cutter (the call of an agent over /mcp has it from the request already).
 func (s *Service) TextCutter(ctx context.Context) (context.Context, func(string) string) {
 	p := PrincipalFrom(ctx)
-	if _, assistant := assistantIdentityFrom(ctx); assistant {
-		p = Principal{Token: true}
+	if id, assistant := assistantIdentityFrom(ctx); assistant {
+		allow, err := s.st.AssistantNodeAddresses(ctx)
+		if err != nil {
+			s.log.Warn("read assistant node address setting", "code", "assistant_node_addresses_read_failed", "err", err)
+		}
+		if id.scheduled || err != nil || !allow {
+			p = Principal{Token: true}
+		}
 	}
 	hidden := s.withNodeNames(ctx, p)
 	n, _ := hidden.Value(nodeNamesKey{}).(*nodeNames)

@@ -49,6 +49,9 @@ service AssistantService {
   // OWNER-ONLY.
   rpc GetAssistantSettings(GetAssistantSettingsRequest) returns (GetAssistantSettingsResponse);
   rpc UpdateAssistantSettings(UpdateAssistantSettingsRequest) returns (UpdateAssistantSettingsResponse);
+  // OWNER-ONLY, fresh step-up. Whether the built-in assistant (a turn and its follow-ups, not scheduled tasks) sees node
+  // addresses and certificate pins in its tool answers. Off by default.
+  rpc SetAssistantNodeAddresses(SetAssistantNodeAddressesRequest) returns (SetAssistantNodeAddressesResponse);
   // OWNER-ONLY, fresh step-up. Checks the key with the provider (its model list, or a one-token call where there is no
   // list) before sealing it; a key the provider refuses is not stored.
   rpc SetProviderKey(SetProviderKeyRequest) returns (SetProviderKeyResponse);
@@ -178,6 +181,9 @@ message AssistantSettings {
   // The provider a scheduled assistant task turns to when the main one keeps failing (it is retried first); it must be
   // connected and differ from provider. UNSPECIFIED: none.
   AssistantProvider fallback_provider = 7;
+  // Whether the built-in assistant (a turn and its follow-ups, not scheduled tasks) sees node addresses and certificate
+  // pins in its tool answers. Set by SetAssistantNodeAddresses. Off by default.
+  bool node_addresses = 8;
 }
 
 // What the owner chooses per provider (the key is set apart, by SetProviderKey).
@@ -245,6 +251,14 @@ message UpdateAssistantSettingsRequest {
 message UpdateAssistantSettingsResponse {
   AssistantSettings settings = 1;
   repeated ProviderStatus providers = 2;
+}
+
+message SetAssistantNodeAddressesRequest {
+  bool allow = 1;
+}
+
+message SetAssistantNodeAddressesResponse {
+  bool node_addresses = 1;
 }
 
 message SetProviderKeyRequest {

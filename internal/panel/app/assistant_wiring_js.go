@@ -24,6 +24,7 @@ func (assistantUnavailableRPC) Handler(...connect.HandlerOption) (string, http.H
 			_, _ = w.Write([]byte(`{"available":false,"reason":"edition"}`))
 		case adminv1connect.AssistantServiceGetAssistantSettingsProcedure,
 			adminv1connect.AssistantServiceUpdateAssistantSettingsProcedure,
+			adminv1connect.AssistantServiceSetAssistantNodeAddressesProcedure,
 			adminv1connect.AssistantServiceSetProviderKeyProcedure,
 			adminv1connect.AssistantServiceRemoveProviderKeyProcedure,
 			adminv1connect.AssistantServiceListProviderModelsProcedure,
