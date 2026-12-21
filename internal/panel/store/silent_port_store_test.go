@@ -105,6 +105,9 @@ func silentPortStoreProof(t *testing.T, st *Store) {
 		exec(`INSERT INTO link_hour (node_id, hour_start, inbound_id, cred_id, connects, online_s, hellos, hellos_foreign, probe_handshakes, stalls, initiations)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.node, r.at, r.inbound, r.cred, r.connects, r.online, r.hellos, r.foreign, r.probe, r.stalls, r.inits)
 	}
+	// how the attempts of the inb_sp_a server row in h1 ended: 5 handshakes of which the probe's 3, and the reasons the engines count
+	exec(`UPDATE link_hour SET handshakes = 5, hs_unfinished = 1, responses = 1, responses_unmatched = 1 WHERE node_id = 'nod_sp_a' AND hour_start = ? AND cred_id = ''`, h1)
+	exec(`UPDATE link_hour SET handshakes = 1 WHERE node_id = 'nod_sp_b'`)
 	// samples: nod_sp_a has both hours, nod_sp_b only h2; an hour outside the window is ignored
 	exec(`INSERT INTO node_host_hour (node_id, hour_start, samples) VALUES ('nod_sp_a', ?, 358), ('nod_sp_a', ?, 359), ('nod_sp_a', ?, 99), ('nod_sp_b', ?, 12)`,
 		h1, h2, h1-hour, h2)
@@ -131,7 +134,11 @@ func silentPortStoreProof(t *testing.T, st *Store) {
 	sort.Slice(got.Tries, func(i, j int) bool { return got.Tries[i].NodeID < got.Tries[j].NodeID })
 	// nod_sp_a: hellos 10 - foreign 2 - probe 3 = 5, plus stalls 2 + 4 and initiations 1; the row before h1 is outside the window
 	// nod_sp_b: hellos 1 - 0 - 4 floors at 0
-	wantTries := []SilentTries{{NodeID: "nod_sp_a", InboundID: "inb_sp_a", Tries: 12, Probe: 3}, {NodeID: "nod_sp_b", InboundID: "inb_sp_b", Tries: 0, Probe: 4}}
+	// the finish sums: handshakes 5 - probe 3 = 2 (nod_sp_b: 1 - 4 floors at 0), and the rest as stored
+	wantTries := []SilentTries{
+		{NodeID: "nod_sp_a", InboundID: "inb_sp_a", Tries: 12, Probe: 3, Handshakes: 2, HsUnfinished: 1, Stalls: 6, Initiations: 1, Responses: 1, Unmatched: 1},
+		{NodeID: "nod_sp_b", InboundID: "inb_sp_b", Tries: 0, Probe: 4},
+	}
 	if !reflect.DeepEqual(got.Tries, wantTries) {
 		t.Errorf("tries = %+v, want %+v", got.Tries, wantTries)
 	}
