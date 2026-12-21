@@ -76,6 +76,7 @@ func TestTunnelDNSOnlyForOpenSocketsAndAFreePort(t *testing.T) {
 	for name, m := range map[string]*model{
 		"tcp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "tcp", Port: 15353}}),
 		"udp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "udp", Port: 15353}}),
+		"hy2 site":    in(plugin.InboundSpec{Enabled: true, Protocol: "hysteria2", TLS: plugin.TLS{Mode: plugin.TLSSelfSigned}, Settings: []byte(`{"masquerade":{"tcp_port":15353}}`), Listen: plugin.Listen{Network: "udp", Port: 443}}),
 		"relay":       {relays: []plugin.RelayForward{{ID: "r", Port: 15353}}},
 		"bridge":      {bridgeServe: &plugin.BridgeServe{Port: 15353}},
 	} {

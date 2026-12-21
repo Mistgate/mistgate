@@ -504,7 +504,7 @@ func portUser(next *model, port uint16) string {
 		if !s.Enabled {
 			continue
 		}
-		if s.Listen.Port == port || slices.ContainsFunc(plugin.SideListens(s), func(l plugin.Listen) bool { return l.Port == port }) {
+		if s.Listen.Port == port || plugin.Hy2SitePort(s) == port || slices.ContainsFunc(plugin.SideListens(s), func(l plugin.Listen) bool { return l.Port == port }) {
 			return "inbound " + id
 		}
 	}
