@@ -236,14 +236,22 @@ func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
 				} else {
 					a.ResolveInfo = &outbounds.ResolveInfo{IPv6: ip}
 				}
+				now := time.Now()
 				c.dnsMu.Lock()
-				if len(c.dnsQueries) >= 32 {
-					c.dnsQueries = nil
-				}
 				if c.dnsQueries == nil {
 					c.dnsQueries = make(map[uint16]dnsQuery)
 				}
-				c.dnsQueries[msg.ID] = dnsQuery{wire: append([]byte(nil), b...), server: net.JoinHostPort(ip.String(), strconv.Itoa(int(dnsPort))), question: msg.Questions[0]}
+				if len(c.dnsQueries) >= maxDNSQueries { // unanswered queries age out; only a flood empties the table
+					for id, q := range c.dnsQueries {
+						if now.Sub(q.at) > dnsQueryTTL {
+							delete(c.dnsQueries, id)
+						}
+					}
+					if len(c.dnsQueries) >= maxDNSQueries {
+						clear(c.dnsQueries)
+					}
+				}
+				c.dnsQueries[msg.ID] = dnsQuery{wire: append([]byte(nil), b...), server: net.JoinHostPort(ip.String(), strconv.Itoa(int(dnsPort))), question: msg.Questions[0], at: now}
 				c.dnsMu.Unlock()
 			}
 		}
@@ -555,7 +563,14 @@ func LookupIPv4(servers []string, host string) (netip.Addr, error) {
 // dnsPort is the DNS port the NXDOMAIN check watches; a variable only so tests can use an unprivileged port.
 var dnsPort uint16 = 53
 
+// A session keeps at most maxDNSQueries queries waiting for an answer; one unanswered for dnsQueryTTL is dropped first.
+const (
+	maxDNSQueries = 256
+	dnsQueryTTL   = 10 * time.Second
+)
+
 type dnsQuery struct {
+	at       time.Time
 	wire     []byte
 	server   string
 	question dnsmessage.Question
@@ -610,9 +625,10 @@ func (c *udpConn) ReadFrom(b []byte) (int, *outbounds.AddrEx, error) {
 		return n, from, err
 	}
 	var original dnsmessage.Message
-	if original.Unpack(b[:n]) != nil || !original.Response || original.RCode != dnsmessage.RCodeNameError || len(original.Questions) != 1 {
+	if original.Unpack(b[:n]) != nil || !original.Response || len(original.Questions) != 1 {
 		return n, from, err
 	}
+	// Any answer to a recorded query settles it, so the table holds only queries still waiting.
 	c.dnsMu.Lock()
 	query, ok := c.dnsQueries[original.ID]
 	if ok && query.server == from.String() && sameDNSQuestion(query.question, original.Questions[0]) {
@@ -621,14 +637,15 @@ func (c *udpConn) ReadFrom(b []byte) (int, *outbounds.AddrEx, error) {
 		ok = false
 	}
 	c.dnsMu.Unlock()
-	if !ok {
+	if !ok || original.RCode != dnsmessage.RCodeNameError {
 		return n, from, err
 	}
 	key := tcpDNSKey{c.s, from.String()}
 	if tcpDNSIsDown(key) {
 		return n, from, err
 	}
-	// ponytail: A synchronous check costs at most one 1 s stall per resolver per 5 minutes thanks to the negative cache; make delivery async if measured as a problem.
+	// ponytail: the check is synchronous. A resolver that fails over TCP costs one stall of at most 1 s per 5 minutes (the
+	// negative cache); one that answers costs a TCP round trip per NXDOMAIN. Make delivery async if that is ever measured.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	answer, e := ExchangeTCP(ctx, tcpDialFunc(func(string) (net.Conn, error) {

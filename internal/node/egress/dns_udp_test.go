@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/apernet/hysteria/extras/v2/outbounds"
 	"golang.org/x/net/dns/dnsmessage"
 )
 
@@ -477,3 +478,59 @@ var dnsTestAddr = sync.OnceValue(func() string {
 	}
 	panic("no free loopback port for the DNS tests")
 })
+
+// Answered queries leave the table: after many ordinary answers on one session it is empty, so a later forged
+// NXDOMAIN still finds its query and is checked.
+func TestUDPAnsweredQueriesLeaveTheTable(t *testing.T) {
+	addr := dnsTestAddr()
+	udp, err := net.ListenPacket("udp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+	go func() {
+		b := make([]byte, 2048)
+		for {
+			n, a, e := udp.ReadFrom(b)
+			if e != nil {
+				return
+			}
+			var m dnsmessage.Message
+			if m.Unpack(b[:n]) != nil {
+				continue
+			}
+			m.Response = true
+			if ans, e := m.Pack(); e == nil {
+				udp.WriteTo(ans, a)
+			}
+		}
+	}()
+	st := New(nil, AllowPrivate()).ad.PluggableOutbound.(*stage)
+	dst := func() *outbounds.AddrEx { return &outbounds.AddrEx{Host: "127.0.0.1", Port: dnsPort} }
+	c, err := st.UDP(dst())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	uc, ok := c.(*udpConn)
+	if !ok {
+		t.Fatalf("stage.UDP returns %T, not *udpConn", c)
+	}
+	b := make([]byte, 4096)
+	for i := range 2 * maxDNSQueries {
+		m := testDNSMessage(t, dnsmessage.RCodeSuccess)
+		m.Response, m.ID = false, uint16(i)
+		if _, err = c.WriteTo(mustDNSPack(t, m), dst()); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err = c.ReadFrom(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	uc.dnsMu.Lock()
+	left := len(uc.dnsQueries)
+	uc.dnsMu.Unlock()
+	if left != 0 {
+		t.Fatalf("%d answered queries still in the table", left)
+	}
+}
