@@ -30,6 +30,7 @@ import (
 
 	"github.com/apernet/hysteria/core/v2/server"
 	"github.com/apernet/hysteria/extras/v2/outbounds"
+	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/mistgate/mistgate/internal/node/destblock"
 	"github.com/mistgate/mistgate/internal/node/engine"
@@ -520,4 +521,71 @@ func LookupIPv4(servers []string, host string) (netip.Addr, error) {
 		return netip.Addr{}, fmt.Errorf("%s has no A record", host)
 	}
 	return a.Unmap(), nil
+}
+
+// dnsRetryQuery rebuilds the query from a single-question NXDOMAIN response.
+func dnsRetryQuery(wire []byte) ([]byte, bool) {
+	var msg dnsmessage.Message
+	if msg.Unpack(wire) != nil || !msg.Response || msg.RCode != dnsmessage.RCodeNameError || len(msg.Questions) != 1 {
+		return nil, false
+	}
+	query := dnsmessage.Message{Header: dnsmessage.Header{ID: msg.ID, RecursionDesired: msg.RecursionDesired, CheckingDisabled: msg.CheckingDisabled}, Questions: msg.Questions}
+	for _, r := range msg.Additionals {
+		if r.Header.Type == dnsmessage.TypeOPT {
+			query.Additionals = []dnsmessage.Resource{r}
+			break
+		}
+	}
+	result, err := query.Pack()
+	return result, err == nil
+}
+
+// tcpDNSDown holds, per resolver address, until when it is not asked over TCP (it failed there).
+var tcpDNSDown sync.Map
+
+const tcpDNSDownFor = 5 * time.Minute
+
+type tcpDialFunc func(string) (net.Conn, error)
+
+func (f tcpDialFunc) TCP(address string) (net.Conn, error) { return f(address) }
+
+func (c *udpConn) ReadFrom(b []byte) (int, *outbounds.AddrEx, error) {
+	n, from, err := c.UDPConn.ReadFrom(b)
+	if err != nil || from == nil || from.Port != 53 {
+		return n, from, err
+	}
+	// Some networks redirect UDP/53 to a resolver that forges NXDOMAIN; TCP can reveal the true answer.
+	query, ok := dnsRetryQuery(b[:n])
+	if !ok {
+		return n, from, err
+	}
+	// A server that did not answer over TCP is not asked over TCP again for a while: otherwise, where TCP/53 is dropped,
+	// every real NXDOMAIN would stall the session for the whole budget.
+	key := from.String()
+	if until, ok := tcpDNSDown.Load(key); ok && time.Now().Before(until.(time.Time)) {
+		return n, from, err
+	}
+	// ponytail: This synchronous check blocks reads on the UDP session for up to 2 s; make delivery async if measured as a problem.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	answer, e := ExchangeTCP(ctx, tcpDialFunc(func(string) (net.Conn, error) {
+		return c.s.TCP(&outbounds.AddrEx{Host: from.Host, Port: from.Port})
+	}), key, query)
+	if e != nil {
+		tcpDNSDown.Store(key, time.Now().Add(tcpDNSDownFor)) // ponytail: never pruned; one entry per resolver a user asked, small
+		return n, from, err
+	}
+	var msg dnsmessage.Message
+	if msg.Unpack(answer) != nil || msg.RCode != dnsmessage.RCodeSuccess {
+		return n, from, err
+	}
+	if len(answer) > len(b) || len(answer) > 1232 {
+		msg.Answers, msg.Authorities, msg.Additionals = nil, nil, nil
+		msg.Truncated = true
+		answer, e = msg.Pack()
+		if e != nil || len(answer) > len(b) {
+			return n, from, err
+		}
+	}
+	return copy(b, answer), from, nil
 }

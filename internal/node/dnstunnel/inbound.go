@@ -11,6 +11,7 @@ import (
 
 	mgdns "masterdnsvpn-go"
 
+	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -226,7 +227,7 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 		// Some networks redirect UDP/53 to a resolver that forges NXDOMAIN; TCP is not redirected, so an NXDOMAIN is
 		// asked again over TCP and the TCP answer, whatever it says, is the one given.
 		if len(answer) >= 4 && answer[3]&0x0f == 3 {
-			confirmed, confirmErr := exchangeTCP(ctx, in.out, server, query)
+			confirmed, confirmErr := egress.ExchangeTCP(ctx, in.out, server, query)
 			if confirmErr == nil && confirmed[3]&0x0f != 0 && confirmed[3]&0x0f != 3 { // SERVFAIL, REFUSED: ask the next server (Unpack checked the 12-byte header)
 				confirmErr = errors.New("the resolver failed over TCP")
 			}
