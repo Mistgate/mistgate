@@ -69,10 +69,10 @@ dns:
     - "1.0.0.1#Example%20VPN"
     - "8.8.4.4#Example%20VPN"
   proxy-server-nameserver:
-    - "1.1.1.1"
-    - "8.8.8.8"
-    - "1.0.0.1"
-    - "8.8.4.4"
+    - "tcp://1.1.1.1"
+    - "tcp://8.8.8.8"
+    - "tcp://1.0.0.1"
+    - "tcp://8.8.4.4"
 rule-providers:
   geosite-category-ads-all:
     type: http

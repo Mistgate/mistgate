@@ -74,10 +74,10 @@ dns:
       - "119.29.29.29"
       - "223.6.6.6"
   proxy-server-nameserver:
-    - "1.1.1.1"
-    - "8.8.8.8"
-    - "1.0.0.1"
-    - "8.8.4.4"
+    - "tcp://1.1.1.1"
+    - "tcp://8.8.8.8"
+    - "tcp://1.0.0.1"
+    - "tcp://8.8.4.4"
 rule-providers:
   geosite-category-ads-all:
     type: http

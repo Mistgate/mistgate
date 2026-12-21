@@ -2,6 +2,7 @@ package awg
 
 import (
 	"encoding/json"
+	"net/netip"
 	"strings"
 	"testing"
 
@@ -76,6 +77,52 @@ func TestRUDirectLeavesOtherFormatsAlone(t *testing.T) {
 		b, ok2 := New().Render(in)
 		if !ok1 || !ok2 || string(a.Data) != string(b.Data) {
 			t.Errorf("%s changes with RUDirect", f)
+		}
+	}
+}
+
+func TestRUDirectDNS(t *testing.T) {
+	for _, pair := range [][2]string{{"77.88.8.8", "77.88.8.1"}, {"77.88.8.8", "9.9.9.9"}, {"9.9.9.9", "9.9.9.9"}} {
+		for _, direct := range []bool{false, true} {
+			in := renderInput(t, fixture31(), plugin.FormatAWGConf)
+			in.RUDirect = direct
+			in.DNS = pair[:]
+			frag, ok := New().Render(in)
+			if !ok {
+				t.Fatal("render failed")
+			}
+			got := strings.Split(confLine(string(frag.Data), "DNS"), ", ")
+			if !direct {
+				if got[0] != pair[0] || got[1] != pair[1] {
+					t.Errorf("plain DNS = %v", got)
+				}
+				continue
+			}
+			in.Format = plugin.FormatAmneziaVPN
+			vpn, ok := New().Render(in)
+			if !ok {
+				t.Fatal("vpn render failed")
+			}
+			doc, _, _ := decodeKey(t, vpn)
+			if doc["dns1"] != got[0] || doc["dns2"] != got[1] {
+				t.Errorf("vpn DNS = %v, %v; conf DNS = %v", doc["dns1"], doc["dns2"], got)
+			}
+			if got[0] == got[1] {
+				t.Errorf("duplicate DNS = %v", got)
+			}
+			for _, ip := range got {
+				a := netip.MustParseAddr(ip)
+				covered := false
+				for _, prefix := range RUDirectAllowedIPs() {
+					if netip.MustParsePrefix(prefix).Contains(a) {
+						covered = true
+						break
+					}
+				}
+				if !covered {
+					t.Errorf("DNS %s outside AllowedIPs", ip)
+				}
+			}
 		}
 	}
 }

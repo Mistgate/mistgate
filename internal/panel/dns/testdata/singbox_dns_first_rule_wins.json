@@ -22,8 +22,9 @@
         "server": "77.88.8.1"
       },
       {
-        "type": "local",
-        "tag": "local"
+        "type": "tcp",
+        "tag": "node-resolver",
+        "server": "1.1.1.1"
       }
     ],
     "rules": [

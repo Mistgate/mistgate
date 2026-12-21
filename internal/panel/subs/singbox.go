@@ -174,7 +174,7 @@ func (p singboxProfile) build() ([]byte, error) {
 	}
 	cfg.Experimental.CacheFile.Enabled = true
 	// The resolvers: the preset's, else (no preset or one a sing-box profile cannot carry) the system resolver alone, which is also
-	// what default_domain_resolver names, so that the servers' own host names resolve.
+	// used when no preset resolver can be rendered.
 	var d *dns.SingboxDNS
 	if p.preset != nil {
 		x, err := p.preset.SingboxDNS(group)
@@ -188,6 +188,7 @@ func (p singboxProfile) build() ([]byte, error) {
 	}
 	if d != nil {
 		cfg.DNS = &d.Section
+		cfg.Route.DefaultDomainResolver = d.Section.Servers[len(d.Section.Servers)-1].Tag
 		if len(d.BlockDomains) > 0 { // Max: the first of the drops
 			cfg.Route.Rules = append(cfg.Route.Rules, singboxRule{DomainSuffix: d.BlockDomains, Action: "reject"})
 		}

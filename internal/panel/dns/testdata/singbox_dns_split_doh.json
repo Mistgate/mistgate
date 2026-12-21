@@ -22,8 +22,9 @@
         }
       },
       {
-        "type": "local",
-        "tag": "local"
+        "type": "tcp",
+        "tag": "node-resolver",
+        "server": "94.140.14.14"
       }
     ],
     "rules": [

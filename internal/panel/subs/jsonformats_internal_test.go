@@ -464,7 +464,7 @@ func checkSingboxDoc(t *testing.T, b []byte, names []string, preset *dns.Preset)
 		t.Errorf("outbound tags = %v", tags)
 	}
 	route := m["route"].(map[string]any)
-	if route["final"] != sel["tag"] || route["auto_detect_interface"] != true || route["default_domain_resolver"] != "local" {
+	if route["final"] != sel["tag"] || route["auto_detect_interface"] != true {
 		t.Errorf("route = %v", route)
 	}
 	rules := route["rules"].([]any)
@@ -474,11 +474,11 @@ func checkSingboxDoc(t *testing.T, b []byte, names []string, preset *dns.Preset)
 	if exp := m["experimental"].(map[string]any); exp["cache_file"].(map[string]any)["enabled"] != true || len(exp) != 1 {
 		t.Errorf("experimental = %v", exp)
 	}
-	// The dns block always exists and always has "local", which default_domain_resolver names.
+	// The default resolver names a server in the DNS block.
 	dnsM := m["dns"].(map[string]any)
 	dnsTags := tagsOf(t, dnsM["servers"])
-	if !slices.Contains(dnsTags, "local") {
-		t.Errorf("dns servers %v have no local", dnsTags)
+	if !slices.Contains(dnsTags, route["default_domain_resolver"].(string)) {
+		t.Errorf("dns servers %v do not contain the default resolver", dnsTags)
 	}
 	var d *dns.SingboxDNS
 	if preset != nil {
@@ -491,6 +491,9 @@ func checkSingboxDoc(t *testing.T, b []byte, names []string, preset *dns.Preset)
 			t.Errorf("fallback dns = %v", dnsM)
 		}
 		return
+	}
+	if route["default_domain_resolver"] != dns.SingboxNodeTag {
+		t.Errorf("route resolver = %v", route["default_domain_resolver"])
 	}
 	if dnsM["final"] != "remote" || dnsTags[0] != "remote" || dnsM["servers"].([]any)[0].(map[string]any)["detour"] != sel["tag"] {
 		t.Errorf("dns = %v", dnsM)

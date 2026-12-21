@@ -12,8 +12,9 @@
         "detour": "Mistgate"
       },
       {
-        "type": "local",
-        "tag": "local"
+        "type": "tcp",
+        "tag": "node-resolver",
+        "server": "194.242.2.2"
       }
     ],
     "final": "remote",

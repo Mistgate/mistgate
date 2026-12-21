@@ -21,8 +21,9 @@
         "server": "223.5.5.5"
       },
       {
-        "type": "local",
-        "tag": "local"
+        "type": "tcp",
+        "tag": "node-resolver",
+        "server": "1.1.1.1"
       }
     ],
     "rules": [
