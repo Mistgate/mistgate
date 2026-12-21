@@ -253,7 +253,23 @@ func TestLookupIPv4(t *testing.T) {
 
 func fakeDualDNS(t *testing.T, udpIP, tcpIP string, tcpEnabled bool) (string, *atomic.Int64, *atomic.Int64) {
 	t.Helper()
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	// With TCP: bind TCP first, then UDP on the same port, retrying while the port is taken.
+	var pc net.PacketConn
+	var ln net.Listener
+	var err error
+	for i := 0; i < 64; i++ {
+		if !tcpEnabled {
+			pc, err = net.ListenPacket("udp", "127.0.0.1:0")
+			break
+		}
+		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			continue
+		}
+		if pc, err = net.ListenPacket("udp", ln.Addr().String()); err == nil {
+			break
+		}
+		ln.Close()
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,10 +305,6 @@ func fakeDualDNS(t *testing.T, udpIP, tcpIP string, tcpEnabled bool) (string, *a
 		}
 	}()
 	if tcpEnabled {
-		ln, err := net.Listen("tcp", addr)
-		if err != nil {
-			t.Fatal(err)
-		}
 		t.Cleanup(func() { ln.Close() })
 		go func() {
 			for {
