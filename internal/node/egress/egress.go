@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,7 @@ import (
 
 	"github.com/apernet/hysteria/core/v2/server"
 	"github.com/apernet/hysteria/extras/v2/outbounds"
+	"golang.org/x/net/dns/dnsmessage"
 
 	"github.com/mistgate/mistgate/internal/node/destblock"
 	"github.com/mistgate/mistgate/internal/node/engine"
@@ -199,9 +201,11 @@ func isIP(host string) bool {
 // dialer resolves domains itself when ResolveInfo is empty.
 type udpConn struct {
 	outbounds.UDPConn
-	s        *stage
-	quic     destblock.QUICGuard
-	reported atomic.Bool // onBlock ran for this session
+	s          *stage
+	quic       destblock.QUICGuard
+	reported   atomic.Bool // onBlock ran for this session
+	dnsMu      sync.Mutex
+	dnsQueries map[uint16]dnsQuery
 }
 
 func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
@@ -216,6 +220,40 @@ func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
 		if l := c.s.names(); !l.Empty() && c.quic.Drop(l, a.Host, a.Port, b) {
 			c.report()
 			return len(b), nil
+		}
+	}
+	if a.Port == dnsPort {
+		var msg dnsmessage.Message
+		if msg.Unpack(b) == nil && !msg.Response && len(msg.Questions) == 1 {
+			ip := a.ResolveInfo.IPv4
+			if ip == nil {
+				ip = a.ResolveInfo.IPv6
+			}
+			if ip != nil {
+				// Pin the selected address so the recorded destination is the one actually used.
+				if ip.To4() != nil {
+					a.ResolveInfo = &outbounds.ResolveInfo{IPv4: ip}
+				} else {
+					a.ResolveInfo = &outbounds.ResolveInfo{IPv6: ip}
+				}
+				now := time.Now()
+				c.dnsMu.Lock()
+				if c.dnsQueries == nil {
+					c.dnsQueries = make(map[uint16]dnsQuery)
+				}
+				if len(c.dnsQueries) >= maxDNSQueries { // unanswered queries age out; only a flood empties the table
+					for id, q := range c.dnsQueries {
+						if now.Sub(q.at) > dnsQueryTTL {
+							delete(c.dnsQueries, id)
+						}
+					}
+					if len(c.dnsQueries) >= maxDNSQueries {
+						clear(c.dnsQueries)
+					}
+				}
+				c.dnsQueries[msg.ID] = dnsQuery{wire: append([]byte(nil), b...), server: net.JoinHostPort(ip.String(), strconv.Itoa(int(dnsPort))), question: msg.Questions[0], at: now}
+				c.dnsMu.Unlock()
+			}
 		}
 	}
 	return c.UDPConn.WriteTo(b, a)
@@ -520,4 +558,125 @@ func LookupIPv4(servers []string, host string) (netip.Addr, error) {
 		return netip.Addr{}, fmt.Errorf("%s has no A record", host)
 	}
 	return a.Unmap(), nil
+}
+
+// dnsPort is the DNS port the NXDOMAIN check watches; a variable only so tests can use an unprivileged port.
+var dnsPort uint16 = 53
+
+// A session keeps at most maxDNSQueries queries waiting for an answer; one unanswered for dnsQueryTTL is dropped first.
+const (
+	maxDNSQueries = 256
+	dnsQueryTTL   = 10 * time.Second
+)
+
+type dnsQuery struct {
+	at       time.Time
+	wire     []byte
+	server   string
+	question dnsmessage.Question
+}
+
+func sameDNSQuestion(a, b dnsmessage.Question) bool {
+	return strings.EqualFold(a.Name.String(), b.Name.String()) && a.Type == b.Type && a.Class == b.Class
+}
+
+type tcpDNSKey struct {
+	stage  *stage
+	server string
+}
+
+var tcpDNSDown = struct {
+	sync.Mutex
+	entries map[tcpDNSKey]time.Time
+}{entries: make(map[tcpDNSKey]time.Time)}
+
+const tcpDNSDownFor = 5 * time.Minute
+
+func tcpDNSIsDown(key tcpDNSKey) bool {
+	tcpDNSDown.Lock()
+	defer tcpDNSDown.Unlock()
+	return time.Now().Before(tcpDNSDown.entries[key])
+}
+
+func markTCPDNSDown(key tcpDNSKey) {
+	tcpDNSDown.Lock()
+	defer tcpDNSDown.Unlock()
+	now := time.Now()
+	if len(tcpDNSDown.entries) >= 1024 {
+		for k, until := range tcpDNSDown.entries {
+			if !now.Before(until) {
+				delete(tcpDNSDown.entries, k)
+			}
+		}
+		if len(tcpDNSDown.entries) >= 1024 {
+			clear(tcpDNSDown.entries)
+		}
+	}
+	tcpDNSDown.entries[key] = now.Add(tcpDNSDownFor)
+}
+
+type tcpDialFunc func(string) (net.Conn, error)
+
+func (f tcpDialFunc) TCP(address string) (net.Conn, error) { return f(address) }
+
+func (c *udpConn) ReadFrom(b []byte) (int, *outbounds.AddrEx, error) {
+	n, from, err := c.UDPConn.ReadFrom(b)
+	if err != nil || from == nil || from.Port != dnsPort {
+		return n, from, err
+	}
+	var original dnsmessage.Message
+	if original.Unpack(b[:n]) != nil || !original.Response || len(original.Questions) != 1 {
+		return n, from, err
+	}
+	// Any answer to a recorded query settles it, so the table holds only queries still waiting.
+	c.dnsMu.Lock()
+	query, ok := c.dnsQueries[original.ID]
+	if ok && query.server == from.String() && sameDNSQuestion(query.question, original.Questions[0]) {
+		delete(c.dnsQueries, original.ID)
+	} else {
+		ok = false
+	}
+	c.dnsMu.Unlock()
+	if !ok || original.RCode != dnsmessage.RCodeNameError {
+		return n, from, err
+	}
+	key := tcpDNSKey{c.s, from.String()}
+	if tcpDNSIsDown(key) {
+		return n, from, err
+	}
+	// ponytail: the check is synchronous. A resolver that fails over TCP costs one stall of at most 1 s per 5 minutes (the
+	// negative cache); one that answers costs a TCP round trip per NXDOMAIN. Make delivery async if that is ever measured.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	answer, e := ExchangeTCP(ctx, tcpDialFunc(func(string) (net.Conn, error) {
+		return c.s.TCP(&outbounds.AddrEx{Host: from.Host, Port: from.Port})
+	}), key.server, query.wire)
+	if e != nil {
+		markTCPDNSDown(key)
+		return n, from, err
+	}
+	var msg, request dnsmessage.Message
+	if msg.Unpack(answer) != nil || !msg.Response || msg.ID != original.ID || msg.RCode != dnsmessage.RCodeSuccess || len(msg.Questions) != 1 || !sameDNSQuestion(query.question, msg.Questions[0]) {
+		return n, from, err
+	}
+	_ = request.Unpack(query.wire)
+	limit := 512
+	var opt []dnsmessage.Resource
+	for _, r := range request.Additionals {
+		if r.Header.Type == dnsmessage.TypeOPT {
+			limit = max(512, int(r.Header.Class))
+			opt = []dnsmessage.Resource{r}
+			break
+		}
+	}
+	limit = min(limit, len(b))
+	if len(answer) > limit {
+		msg.Answers, msg.Authorities, msg.Additionals = nil, nil, opt
+		msg.Truncated = true
+		answer, e = msg.Pack()
+		if e != nil || len(answer) > limit {
+			return n, from, err
+		}
+	}
+	return copy(b, answer), from, nil
 }
