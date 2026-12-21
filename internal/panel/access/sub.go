@@ -842,7 +842,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 						c.MihomoOnly = true
 						n.Conns = append(n.Conns, c)
 						if p.Kind == pathDirect && f.Profile.Protocol == "hysteria2" { // Gecko: always at the node's own address
-							n.offerHost(in.NodeAddr)
+							n.offerHost(f.Node.Address)
 						}
 					}
 				}
