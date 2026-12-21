@@ -1,6 +1,7 @@
 package egress
 
 import (
+	"encoding/binary"
 	"errors"
 	"io"
 	"net"
@@ -248,4 +249,108 @@ func TestLookupIPv4(t *testing.T) {
 	if _, err := LookupIPv4([]string{dnsAddr}, "nope.example.test"); err == nil {
 		t.Fatal("NXDOMAIN must be an error")
 	}
+}
+
+func fakeDualDNS(t *testing.T, udpIP, tcpIP string, tcpEnabled bool) (string, *atomic.Int64, *atomic.Int64) {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	addr := pc.LocalAddr().String()
+	var accepts, queries atomic.Int64
+	answer := func(b []byte, ip string) []byte {
+		var req dnsmessage.Message
+		if req.Unpack(b) != nil || len(req.Questions) != 1 {
+			return nil
+		}
+		q := req.Questions[0]
+		resp := dnsmessage.Message{Header: dnsmessage.Header{ID: req.ID, Response: true, RecursionAvailable: true}, Questions: req.Questions}
+		if ip == "" {
+			resp.Header.RCode = dnsmessage.RCodeNameError
+		} else if q.Type == dnsmessage.TypeA {
+			resp.Answers = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: q.Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET, TTL: 60}, Body: &dnsmessage.AResource{A: [4]byte(net.ParseIP(ip).To4())}}}
+		}
+		b, _ = resp.Pack()
+		return b
+	}
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, from, err := pc.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			queries.Add(1)
+			if r := answer(b[:n], udpIP); r != nil {
+				pc.WriteTo(r, from)
+			}
+		}
+	}()
+	if tcpEnabled {
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				accepts.Add(1)
+				go func() {
+					defer c.Close()
+					c.SetDeadline(time.Now().Add(time.Second))
+					var h [2]byte
+					if _, err := io.ReadFull(c, h[:]); err != nil {
+						return
+					}
+					b := make([]byte, binary.BigEndian.Uint16(h[:]))
+					if _, err := io.ReadFull(c, b); err != nil {
+						return
+					}
+					r := answer(b, tcpIP)
+					binary.BigEndian.PutUint16(h[:], uint16(len(r)))
+					c.Write(append(h[:], r...))
+				}()
+			}
+		}()
+	}
+	return addr, &accepts, &queries
+}
+
+func TestLookupViaTCPConfirmation(t *testing.T) {
+	t.Run("TCP corrects NXDOMAIN", func(t *testing.T) {
+		addr, accepts, _ := fakeDualDNS(t, "", "192.0.2.7", true)
+		ips, err := lookupVia([]string{addr}, "example.test")
+		if err != nil || len(ips) != 1 || !ips[0].IP.Equal(net.ParseIP("192.0.2.7")) || accepts.Load() == 0 {
+			t.Fatalf("got %v, %v; TCP accepts %d", ips, err, accepts.Load())
+		}
+	})
+	t.Run("confirmed NXDOMAIN is final", func(t *testing.T) {
+		addr, accepts, _ := fakeDualDNS(t, "", "", true)
+		next, _, queries := fakeDualDNS(t, "192.0.2.8", "", true)
+		_, err := lookupVia([]string{addr, next}, "example.test")
+		if !isNotFound(err) || accepts.Load() == 0 || queries.Load() != 0 {
+			t.Fatalf("error %v, TCP accepts %d, next queries %d", err, accepts.Load(), queries.Load())
+		}
+	})
+	t.Run("failed TCP tries next", func(t *testing.T) {
+		addr, _, _ := fakeDualDNS(t, "", "", false)
+		next, _, queries := fakeDualDNS(t, "192.0.2.8", "", true)
+		ips, err := lookupVia([]string{addr, next}, "example.test")
+		if err != nil || len(ips) != 1 || !ips[0].IP.Equal(net.ParseIP("192.0.2.8")) || queries.Load() == 0 {
+			t.Fatalf("got %v, %v; next queries %d", ips, err, queries.Load())
+		}
+	})
+	t.Run("UDP success avoids TCP", func(t *testing.T) {
+		addr, accepts, _ := fakeDualDNS(t, "192.0.2.9", "", true)
+		ips, err := lookupVia([]string{addr}, "example.test")
+		if err != nil || len(ips) != 1 || accepts.Load() != 0 {
+			t.Fatalf("got %v, %v; TCP accepts %d", ips, err, accepts.Load())
+		}
+	})
 }

@@ -216,11 +216,26 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 	}
 	servers := in.e.dnsServers()
 	var lastErr error = errors.New("the node has no resolvers")
+	var notFound []byte
 	for _, server := range servers {
 		answer, err := exchange(ctx, in.out, server, query)
 		if err != nil {
 			lastErr = err
 			continue
+		}
+		// Some networks redirect UDP/53 to a resolver that forges NXDOMAIN; TCP is not redirected, so an NXDOMAIN is
+		// asked again over TCP and the TCP answer, whatever it says, is the one given.
+		if len(answer) >= 4 && answer[3]&0x0f == 3 {
+			confirmed, confirmErr := exchangeTCP(ctx, in.out, server, query)
+			if confirmErr == nil && confirmed[3]&0x0f != 0 && confirmed[3]&0x0f != 3 { // SERVFAIL, REFUSED: ask the next server (Unpack checked the 12-byte header)
+				confirmErr = errors.New("the resolver failed over TCP")
+			}
+			if confirmErr != nil {
+				notFound = answer
+				lastErr = confirmErr
+				continue
+			}
+			answer = confirmed
 		}
 		cs.up.Add(uint64(len(query)))
 		if !ratelimit.WaitDown(ctx, cs.limit.Load(), cs.person.Load(), uint64(len(answer))) {
@@ -228,6 +243,14 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 		}
 		cs.down.Add(uint64(len(answer)))
 		return answer, nil
+	}
+	if notFound != nil {
+		cs.up.Add(uint64(len(query)))
+		if !ratelimit.WaitDown(ctx, cs.limit.Load(), cs.person.Load(), uint64(len(notFound))) {
+			return nil, ctx.Err()
+		}
+		cs.down.Add(uint64(len(notFound)))
+		return notFound, nil
 	}
 	if now := in.e.now().Unix(); now-in.resolveWarned.Load() >= 60 && in.resolveWarned.Swap(now) != now { // once a minute, not once a query
 		in.e.log.Warn("a tunneled DNS query was not answered", "code", codeResolveFail, "inbound", in.spec.ID)

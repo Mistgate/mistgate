@@ -378,6 +378,18 @@ func (r *resolver) lookup(host string) (v4, v6 net.IP, err error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*perServerTimeout)
 		defer cancel()
 		ips, err = net.DefaultResolver.LookupIPAddr(ctx, key)
+		if isNotFound(err) {
+			if confirmed, confirmErr := lookupTCP(key, ""); confirmErr == nil && len(confirmed) > 0 {
+				ips, err = confirmed, nil
+			} else {
+				for _, server := range []string{"9.9.9.9:53", "1.1.1.1:53"} {
+					if confirmed, confirmErr := lookupTCP(key, server); confirmErr == nil && len(confirmed) > 0 {
+						ips, err = confirmed, nil
+						break
+					}
+				}
+			}
+		}
 	} else {
 		ips, err = lookupVia(servers, key)
 	}
@@ -415,6 +427,7 @@ func (r *resolver) lookup(host string) (v4, v6 net.IP, err error) {
 // server failures move on to the next server.
 func lookupVia(servers []string, host string) ([]net.IPAddr, error) {
 	var lastErr error = errors.New("no usable resolver")
+	var notFound error
 	for _, s := range servers {
 		hp := s
 		if _, _, err := net.SplitHostPort(s); err != nil {
@@ -450,12 +463,43 @@ func lookupVia(servers []string, host string) ([]net.IPAddr, error) {
 			err = errors.New("no address")
 		}
 		lastErr = err
-		var de *net.DNSError
-		if errors.As(err, &de) && de.IsNotFound {
-			return nil, err
+		if isNotFound(err) {
+			// Some networks redirect UDP/53; TCP avoids that redirection.
+			notFound = err
+			confirmed, confirmErr := lookupTCP(host, hp)
+			if confirmErr == nil && len(confirmed) > 0 {
+				return confirmed, nil
+			}
+			if isNotFound(confirmErr) {
+				return nil, err
+			}
 		}
 	}
+	if notFound != nil {
+		return nil, notFound
+	}
 	return nil, lastErr
+}
+
+func isNotFound(err error) bool {
+	var de *net.DNSError
+	return errors.As(err, &de) && de.IsNotFound
+}
+
+func lookupTCP(host, server string) ([]net.IPAddr, error) {
+	res := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, address string) (net.Conn, error) {
+		if server != "" {
+			address = server
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", address)
+	}}
+	ctx, cancel := context.WithTimeout(context.Background(), perServerTimeout)
+	defer cancel()
+	if server != "" {
+		host = strings.TrimSuffix(host, ".") + "."
+	}
+	return res.LookupIPAddr(ctx, host)
 }
 
 // LookupIPv4 resolves the A record of host with the given resolvers, the way the engines resolve (servers in order, the system
