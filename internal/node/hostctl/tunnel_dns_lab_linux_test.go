@@ -1,0 +1,177 @@
+//go:build linux
+
+package hostctl
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/miekg/dns"
+	"github.com/mistgate/mistgate/internal/node/resolver"
+)
+
+func labDNSTunnels() []Tunnel {
+	return []Tunnel{
+		{Iface: labIfA, Subnet4: netip.MustParsePrefix("10.66.4.0/22"), Addr4: netip.MustParseAddr("10.66.4.1"), UDPPort: labPortA},
+		{Iface: labIfB, Subnet4: netip.MustParsePrefix("10.66.8.0/22"), Addr4: netip.MustParseAddr("10.66.8.1"), UDPPort: labPortB},
+	}
+}
+func TestLabDNSNodeHelper(t *testing.T) {
+	if os.Getenv("MG3_LAB_DNS") != "1" {
+		t.Skip("lab helper")
+	}
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{Listener: ln, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(q)
+		m.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: q.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.ParseIP("198.51.100.7")}}
+		_ = w.WriteMsg(m)
+	})}
+	go srv.ActivateAndServe()
+	defer srv.Shutdown()
+	ts := labDNSTunnels()
+	h := New(slog.New(slog.DiscardHandler))
+	if err := h.(TunnelHost).SetTunnels(context.Background(), ts, labPublished); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.(TunnelDNSHost).SetTunnelDNS(context.Background(), ts); err != nil {
+		t.Fatal(err)
+	}
+	r := resolver.New(func() []string { return []string{ln.Addr().String()} }, slog.New(slog.DiscardHandler))
+	if err := r.Listen([]netip.Addr{ts[0].Addr4, ts[1].Addr4}); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	fmt.Println("READY")
+	_, _ = io.Copy(io.Discard, os.Stdin)
+}
+func TestLabDNSQueryHelper(t *testing.T) {
+	fields := strings.Fields(os.Getenv("MG3_LAB_Q"))
+	if len(fields) == 0 {
+		t.Skip("lab helper")
+	}
+	if len(fields) != 2 {
+		t.Fatal("bad query")
+	}
+	q := new(dns.Msg)
+	q.SetQuestion("lab.example.", dns.TypeA)
+	m, _, err := (&dns.Client{Net: fields[0], Timeout: time.Second}).Exchange(q, fields[1])
+	if err != nil || m.Rcode != dns.RcodeSuccess {
+		t.Fatalf("query failed: %v", err)
+	}
+	for _, rr := range m.Answer {
+		if a, ok := rr.(*dns.A); ok && a.A.Equal(net.ParseIP("198.51.100.7")) {
+			return
+		}
+	}
+	t.Fatal("missing answer")
+}
+func TestLabTunnelDNS(t *testing.T) {
+	if os.Getenv("MG_ROOT_TESTS") != "1" || os.Geteuid() != 0 {
+		t.Skip("set MG_ROOT_TESTS=1 and run as root")
+	}
+	for _, tool := range []string{"ip", "nft", "ping"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("no " + tool)
+		}
+	}
+	n, a, b, i := labTopology(t, fmt.Sprintf("mg3-d3-%d", os.Getpid()))
+	sh := func(args ...string) {
+		t.Helper()
+		out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+	}
+	cmd := exec.Command("ip", "netns", "exec", n, os.Args[0], "-test.run=^TestLabDNSNodeHelper$", "-test.v")
+	cmd.Env = append(os.Environ(), "MG3_LAB_DNS=1")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = os.Stderr
+	if err = cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { stdin.Close(); cmd.Process.Kill(); cmd.Wait() }()
+	ready := make(chan bool, 1)
+	go func() {
+		s := bufio.NewScanner(stdout)
+		for s.Scan() {
+			if s.Text() == "READY" {
+				ready <- true
+				return
+			}
+		}
+		ready <- false
+	}()
+	select {
+	case ok := <-ready:
+		if !ok {
+			t.Fatal("node helper failed")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("node helper timeout")
+	}
+	ask := func(ns, network, addr string) bool {
+		c := exec.Command("ip", "netns", "exec", ns, os.Args[0], "-test.run=^TestLabDNSQueryHelper$")
+		c.Env = append(os.Environ(), "MG3_LAB_Q="+network+" "+addr)
+		return c.Run() == nil
+	}
+	check := func(ns, network, addr string, want bool) {
+		t.Helper()
+		if got := ask(ns, network, addr); got != want {
+			t.Errorf("%s %s %s: got %v", ns, network, addr, got)
+		}
+	}
+	for _, network := range []string{"udp", "tcp"} {
+		check(a, network, "10.66.4.1:53", true)
+		check(b, network, "10.66.8.1:53", true)
+		check(a, network, "10.66.8.1:53", false)
+		check(a, network, "10.66.8.1:15353", false)
+	}
+	check(n, "udp", "10.66.4.1:15353", true)
+	sh("ip", "netns", "exec", n, "nft", "delete", "table", "inet", NftTunnelTable)
+	check(i, "udp", "10.66.4.1:15353", true)
+	rules, err := RenderTunnels(labDNSTunnels(), labPublished)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nft := exec.Command("ip", "netns", "exec", n, "nft", "-f", "-")
+	nft.Stdin = strings.NewReader(rules)
+	if out, err := nft.CombinedOutput(); err != nil {
+		t.Fatalf("nft: %v %s", err, out)
+	}
+	for _, network := range []string{"udp", "tcp"} {
+		check(i, network, "10.66.4.1:15353", false)
+	}
+	check(i, "udp", "10.66.4.1:53", false)
+	sh("ip", "-n", n, "link", "del", labIfA)
+	sh("ip", "-n", n, "link", "add", labIfA, "type", "veth", "peer", "name", "va", "netns", a)
+	for _, x := range [][]string{{n, labIfA, "10.66.4.1/22"}, {a, "va", "10.66.4.5/22"}} {
+		sh("ip", "-n", x[0], "addr", "add", x[2], "dev", x[1])
+		sh("ip", "-n", x[0], "link", "set", x[1], "up")
+	}
+	sh("ip", "-n", a, "route", "add", "default", "via", "10.66.4.1")
+	for _, network := range []string{"udp", "tcp"} {
+		check(a, network, "10.66.4.1:53", true)
+	}
+	sh("ip", "netns", "exec", a, "ping", "-c2", "-W1", "10.66.4.1")
+}

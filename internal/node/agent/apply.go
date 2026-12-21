@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -644,6 +645,12 @@ func (a *Agent) syncInboundPorts(ctx context.Context, next *model, active map[st
 		if port := a.bridgeSite.Port(); port != 0 {
 			tcpSet[port] = struct{}{}
 		}
+	}
+	if a.cfg.ResolverListen != nil && a.tunUsed {
+		// A closed UFW would drop the tunnels' DNS: an accept in our own table does not undo its drop. The sockets are on
+		// tunnel addresses only, and the tunnel table drops what comes to them from any other interface.
+		udpSet[hostctl.UDPInboundPort{Port: dnsdefaults.NodeResolverPort}] = struct{}{}
+		tcpSet[dnsdefaults.NodeResolverPort] = struct{}{}
 	}
 	for port := range a.relay.listenerPorts {
 		tcpSet[port] = struct{}{}

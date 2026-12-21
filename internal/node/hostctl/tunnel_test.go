@@ -42,8 +42,14 @@ table inet mistgate_awg {
 		udp dport 40001 counter name udp_40001
 		udp dport 51842 counter name udp_51842
 		iifname "mgawg40001" ip daddr 10.66.8.1 icmp type echo-request accept
+		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport 15353 accept
+		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 15353 accept
 		iifname "mgawg51842" ip daddr 10.66.4.1 icmp type echo-request accept
+		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 15353 accept
+		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport 15353 accept
 		iifname "mgawg51842" ip6 daddr fd66:66:0:1::1 icmpv6 type echo-request accept
+		iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } udp dport 15353 drop
+		iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } tcp dport 15353 drop
 		iifname "mgawg*" ip daddr { 10.66.8.1, 10.66.4.1 } drop
 		iifname "mgawg*" ip6 daddr { fd66:66:0:1::1 } drop
 		iifname "mgawg*" tcp dport { 443, 8443 } accept
@@ -316,5 +322,48 @@ func TestTunnelDropsNonPublicDestinations(t *testing.T) {
 	// whole /96 is dropped, a mapped public address included.
 	if !dropped(netip.MustParseAddr("::ffff:10.0.0.1")) || !dropped(netip.MustParseAddr("::ffff:8.8.8.8")) {
 		t.Error("IPv4-mapped IPv6 is not dropped")
+	}
+}
+
+func TestRenderTunnelsResolverRules(t *testing.T) {
+	a, b := tun(51842, "10.66.4.0/22", ""), tun(40001, "10.66.8.0/22", "")
+	b.ViaWarp = true
+	a.RejectV6 = true
+	for _, verdict := range []string{v6Reject, v6Drop} {
+		rules, err := renderTunnels([]Tunnel{a, b}, verdict, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		drop := strings.Index(rules, `iifname "mgawg*" ip daddr {`)
+		if drop < 0 {
+			t.Fatal("missing drop")
+		}
+		for _, needle := range []string{`iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 15353 accept`, `iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 15353 accept`, `iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } udp dport 15353 drop`} {
+			idx := strings.Index(rules, needle)
+			if idx < 0 || idx > drop {
+				t.Errorf("bad order: %s", needle)
+			}
+		}
+		if strings.Contains(rules, "redirect") {
+			t.Error("a redirect in the tunnel table: a kernel without it would stop every AmneziaWG inbound")
+		}
+	}
+	const want = `add table inet mistgate_awg_dns
+delete table inet mistgate_awg_dns
+table inet mistgate_awg_dns {
+	chain pre {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 53 redirect to :15353
+		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport 53 redirect to :15353
+		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport 53 redirect to :15353
+		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 53 redirect to :15353
+	}
+}
+`
+	if got := renderTunnelDNS([]Tunnel{a, b}); got != want {
+		t.Errorf("DNS table:\n%s", got)
+	}
+	if got := renderTunnelDNS(nil); strings.Contains(got, "chain") || !strings.Contains(got, "delete table inet mistgate_awg_dns") {
+		t.Errorf("no tunnels must delete the table:\n%s", got)
 	}
 }

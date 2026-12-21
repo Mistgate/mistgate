@@ -319,7 +319,8 @@ func TestSyncInboundPortsReportsOnlyPortsFirewalldDoesNotOpen(t *testing.T) {
 			return nil, errors.New("unexpected mutating command")
 		}
 	}
-	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}}, nil)
+	// 15353, the node resolver, is never asked about: any other query-port than the two above is an error here.
+	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}, {Port: 15353}}, []uint16{15353})
 	if err == nil || !strings.Contains(err.Error(), "firewalld is active") || strings.Contains(err.Error(), "443/udp") || !strings.Contains(err.Error(), "20000-20010/udp") {
 		t.Fatalf("firewalld result: %v", err)
 	}

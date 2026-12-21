@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"sort"
 	"strings"
+
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 )
 
 // The host side of the L3 tunnel protocols (AmneziaWG). The engine builds the
@@ -27,12 +29,18 @@ import (
 //     dropped, so apps move to IPv4 immediately: TCP gets a RST (the only answer every stack and every userspace TCP
 //     stack, Mihomo's included, turns into an instant failure; an ICMP error alone makes a Linux client wait for the first
 //     SYN retransmission), the rest an ICMPv6 admin-prohibited (a fatal error for UDP sockets, unlike no-route);
+//   - the node resolver's port, open on a tunnel's own address to that tunnel only (the redirect of port 53 to it is a
+//     table of its own, NftTunnelDNSTable);
 //   - one named counter per UDP port, AwgHealth.udp_rx_packets: 0 = the provider or a firewall, > 0 without a
 //     handshake = the obfuscation parameters.
 
 const (
 	// NftTunnelTable is the table of the tunnel rules. The doctor treats it as ours.
 	NftTunnelTable = "mistgate_awg"
+	// NftTunnelDNSTable redirects DNS sent to a tunnel's own address to the node resolver. It is apart from the tunnel
+	// table on purpose: a kernel without nft redirect then loses this DNS only, while a refused tunnel table stops every
+	// AmneziaWG inbound.
+	NftTunnelDNSTable = "mistgate_awg_dns"
 	// NftWarpTable is the table of the WARP manager (internal/node/warp.NftTable, a test in cmd/mistgate-node keeps
 	// the two equal); the doctor treats it as ours too, and the two tables are the only ones besides NftTable.
 	NftWarpTable = "mistgate_warp"
@@ -85,6 +93,30 @@ type TunnelHost interface {
 // the kernel refused nft reject, so IPv6 from the tunnels is dropped ("drop") or not filtered at all ("none"); "" = as asked.
 type V6FallbackHost interface {
 	TunnelV6Fallback() string
+}
+
+// TunnelDNSHost is implemented by a host that can send the DNS of the tunnels to the node resolver.
+type TunnelDNSHost interface {
+	// SetTunnelDNS replaces the DNS redirect table with one for ts (no tunnels = the table is deleted). An installed set is
+	// left alone; a refused one is tried again at most every tunnelV6RetryInterval and keeps returning its error.
+	SetTunnelDNS(ctx context.Context, ts []Tunnel) error
+}
+
+// renderTunnelDNS renders the DNS redirect table of tunnels that RenderTunnels accepted.
+func renderTunnelDNS(ts []Tunnel) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "add table %s %s\ndelete table %s %s\n", nftFamily, NftTunnelDNSTable, nftFamily, NftTunnelDNSTable)
+	if len(ts) == 0 {
+		return b.String()
+	}
+	fmt.Fprintf(&b, "table %s %s {\n\tchain pre {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n", nftFamily, NftTunnelDNSTable)
+	for _, t := range ts {
+		for _, proto := range []string{"udp", "tcp"} {
+			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport 53 redirect to :%d\n", t.Iface, t.Addr4, proto, dnsdefaults.NodeResolverPort)
+		}
+	}
+	b.WriteString("\t}\n}\n")
+	return b.String()
 }
 
 // ValidateTunnel checks one tunnel before it reaches nft. The strings that get into the script are interface names and
@@ -223,18 +255,23 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 	}
 	for _, t := range sorted {
 		fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s icmp type echo-request accept\n", t.Iface, t.Addr4)
+		for _, proto := range []string{"udp", "tcp"} {
+			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport %d accept\n", t.Iface, t.Addr4, proto, dnsdefaults.NodeResolverPort)
+		}
 		if t.Subnet6.IsValid() {
 			fmt.Fprintf(&b, "\t\tiifname %q ip6 daddr %s icmpv6 type echo-request accept\n", t.Iface, t.Addr6)
 		}
 	}
-	// The tunnels' own addresses serve nothing but the echo above: through a tunnel a client reaches no service at a
-	// node address of its own or of another profile.
+	// Only echo and DNS reach a tunnel's own address; other interfaces cannot reach its DNS socket.
 	addrs4, addrs6 := make([]string, 0, len(sorted)), []string{}
 	for _, t := range sorted {
 		addrs4 = append(addrs4, t.Addr4.String())
 		if t.Subnet6.IsValid() {
 			addrs6 = append(addrs6, t.Addr6.String())
 		}
+	}
+	for _, proto := range []string{"udp", "tcp"} {
+		fmt.Fprintf(&b, "\t\tiifname != \"lo\" ip daddr { %s } %s dport %d drop\n", strings.Join(addrs4, ", "), proto, dnsdefaults.NodeResolverPort)
 	}
 	fmt.Fprintf(&b, "\t\tiifname %s ip daddr { %s } drop\n", wild, strings.Join(addrs4, ", "))
 	if len(addrs6) > 0 {

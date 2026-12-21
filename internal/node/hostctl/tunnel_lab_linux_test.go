@@ -58,7 +58,7 @@ func TestLabTunnelFirewall(t *testing.T) {
 		}
 	}
 	id := fmt.Sprintf("mg3-n3-%d", os.Getpid())
-	nsN, nsA, nsB, nsI := id+"-n", id+"-a", id+"-b", id+"-i"
+	nsN, nsA, nsB, nsI := labTopology(t, id)
 	sh := func(args ...string) string {
 		t.Helper()
 		out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
@@ -71,26 +71,7 @@ func TestLabTunnelFirewall(t *testing.T) {
 		out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
 		return string(out), err
 	}
-	for _, ns := range []string{nsN, nsA, nsB, nsI} {
-		sh("ip", "netns", "add", ns)
-		defer exec.Command("ip", "netns", "del", ns).Run()
-	}
 	in := func(ns string, args ...string) []string { return append([]string{"ip", "netns", "exec", ns}, args...) }
-	// Links are created inside the namespaces: nothing named mgawg* ever exists in the namespace of the host.
-	sh("ip", "-n", nsN, "link", "add", labIfA, "type", "veth", "peer", "name", "va", "netns", nsA)
-	sh("ip", "-n", nsN, "link", "add", labIfB, "type", "veth", "peer", "name", "vb", "netns", nsB)
-	sh("ip", "-n", nsN, "link", "add", "mg3-up", "type", "veth", "peer", "name", "mg3-dn", "netns", nsI)
-	for _, c := range [][]string{
-		{nsN, labIfA, "10.66.4.1/22"}, {nsN, labIfB, "10.66.8.1/22"}, {nsN, "mg3-up", "192.0.2.1/24"},
-		{nsA, "va", "10.66.4.5/22"}, {nsB, "vb", "10.66.8.5/22"}, {nsI, "mg3-dn", "192.0.2.2/24"},
-	} {
-		sh("ip", "-n", c[0], "addr", "add", c[2], "dev", c[1])
-		sh("ip", "-n", c[0], "link", "set", c[1], "up")
-		sh("ip", "-n", c[0], "link", "set", "lo", "up")
-	}
-	sh("ip", "-n", nsA, "route", "add", "default", "via", "10.66.4.1")
-	sh("ip", "-n", nsB, "route", "add", "default", "via", "10.66.8.1")
-	sh("ip", "-n", nsI, "route", "add", "10.66.0.0/16", "via", "192.0.2.1") // so that, without NAT, a reply could find its way back
 
 	// The "internet": one web server that answers with the address it saw, and a service of the node itself.
 	web := `import http.server as h
@@ -244,4 +225,37 @@ socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("192.0.2.1", 5184
 	if !strings.Contains(out, "packets 5 ") {
 		t.Errorf("the UDP counter of the port did not count 5 datagrams:\n%s", out)
 	}
+}
+
+func labTopology(t *testing.T, id string) (nsN, nsA, nsB, nsI string) {
+	t.Helper()
+	nsN, nsA, nsB, nsI = id+"-n", id+"-a", id+"-b", id+"-i"
+	sh := func(args ...string) {
+		t.Helper()
+		out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	for _, ns := range []string{nsN, nsA, nsB, nsI} {
+		sh("ip", "netns", "add", ns)
+		t.Cleanup(func() { _ = exec.Command("ip", "netns", "del", ns).Run() })
+	}
+	// Links are created inside the namespaces: nothing named mgawg* ever exists in the namespace of the host.
+	sh("ip", "-n", nsN, "link", "add", labIfA, "type", "veth", "peer", "name", "va", "netns", nsA)
+	sh("ip", "-n", nsN, "link", "add", labIfB, "type", "veth", "peer", "name", "vb", "netns", nsB)
+	sh("ip", "-n", nsN, "link", "add", "mg3-up", "type", "veth", "peer", "name", "mg3-dn", "netns", nsI)
+	for _, c := range [][]string{
+		{nsN, labIfA, "10.66.4.1/22"}, {nsN, labIfB, "10.66.8.1/22"}, {nsN, "mg3-up", "192.0.2.1/24"},
+		{nsA, "va", "10.66.4.5/22"}, {nsB, "vb", "10.66.8.5/22"}, {nsI, "mg3-dn", "192.0.2.2/24"},
+	} {
+		sh("ip", "-n", c[0], "addr", "add", c[2], "dev", c[1])
+		sh("ip", "-n", c[0], "link", "set", c[1], "up")
+		sh("ip", "-n", c[0], "link", "set", "lo", "up")
+	}
+	sh("ip", "-n", nsA, "route", "add", "default", "via", "10.66.4.1")
+	sh("ip", "-n", nsB, "route", "add", "default", "via", "10.66.8.1")
+	sh("ip", "-n", nsI, "route", "add", "10.66.0.0/16", "via", "192.0.2.1") // so that, without NAT, a reply could find its way back
+
+	return
 }

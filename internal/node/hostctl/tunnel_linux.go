@@ -30,6 +30,10 @@ type tunnelState struct {
 	v6RetryAt time.Time
 	now       func() time.Time // injectable for the fallback retry cadence tests
 	carry     map[uint16]uint64
+
+	dns        string // the DNS redirect script last handed to nft, "" = none yet
+	dnsErr     error  // what nft said about it
+	dnsRetryAt time.Time
 }
 
 const tunnelV6RetryInterval = 10 * time.Minute
@@ -41,7 +45,31 @@ func (st *tunnelState) currentTime() time.Time {
 	return time.Now()
 }
 
-var _ TunnelHost = (*linuxHost)(nil)
+var (
+	_ TunnelHost    = (*linuxHost)(nil)
+	_ TunnelDNSHost = (*linuxHost)(nil)
+)
+
+// SetTunnelDNS implements TunnelDNSHost.
+func (h *linuxHost) SetTunnelDNS(ctx context.Context, ts []Tunnel) error {
+	for _, t := range ts {
+		if err := ValidateTunnel(t); err != nil {
+			return err
+		}
+	}
+	st := &h.tun
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	script := renderTunnelDNS(ts)
+	if script == st.dns && (st.dnsErr == nil || st.currentTime().Before(st.dnsRetryAt)) {
+		return st.dnsErr
+	}
+	st.dns, st.dnsErr, st.dnsRetryAt = script, nil, time.Time{}
+	if err := h.nft(ctx, script, len(ts) == 0); err != nil {
+		st.dnsErr, st.dnsRetryAt = fmt.Errorf("DNS redirect: %w", err), st.currentTime().Add(tunnelV6RetryInterval)
+	}
+	return st.dnsErr
+}
 
 func (h *linuxHost) SetTunnels(ctx context.Context, ts []Tunnel, published []PublishedPort) error {
 	requested, err := normalizePublishedPorts(published)
@@ -288,7 +316,8 @@ func (h *linuxHost) cleanupTunnels(ctx context.Context) error {
 	h.tun.mu.Lock()
 	h.tun.set, h.tun.published, h.tun.applied, h.tun.forwardOK, h.tun.carry = nil, nil, false, false, nil
 	h.tun.v6verdict, h.tun.v6RetryAt = "", time.Time{}
-	err := h.nft(ctx, script, true)
+	h.tun.dns, h.tun.dnsErr = "", nil
+	err := errors.Join(h.nft(ctx, script, true), h.nft(ctx, renderTunnelDNS(nil), true))
 	h.tun.mu.Unlock()
 	errs := []error{err}
 	if h.links != nil {

@@ -26,13 +26,16 @@ const (
 	sessionQueries = 32
 	sessionAnswers = 16
 	pipeQueries    = 16
-	pipeIdle       = 30 * time.Second
 )
+
+var pipeIdle = 30 * time.Second
 
 var resolvConf = "/etc/resolv.conf"
 var magic = netip.MustParseAddr(dnsdefaults.NodeResolver)
 
 type Resolver struct {
+	lmu        sync.Mutex
+	ls         map[netip.Addr]*listener
 	servers    func() []string
 	cacheBytes int
 	log        *slog.Logger
@@ -191,6 +194,7 @@ func (h *Resolver) servePipe(c net.Conn, client string) {
 			copy(frame[2:], ans)
 			mu.Lock()
 			defer mu.Unlock()
+			_ = c.SetWriteDeadline(time.Now().Add(pipeIdle))
 			_, _ = c.Write(frame)
 		}()
 	}

@@ -9,10 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 )
 
 const (
@@ -62,6 +65,11 @@ func (h *linuxHost) SyncInboundPorts(ctx context.Context, udp []UDPInboundPort, 
 			errs = append(errs, err)
 		}
 	}
+	// The node resolver's port is not a public listener: a firewalld that does not open it is no reason to warn the owner
+	// or to hold the relays back.
+	resolverPort := strconv.Itoa(dnsdefaults.NodeResolverPort)
+	desiredUDP = slices.DeleteFunc(slices.Clone(desiredUDP), func(p string) bool { return p == resolverPort })
+	desiredTCP = slices.DeleteFunc(slices.Clone(desiredTCP), func(p string) bool { return p == resolverPort })
 	if len(desiredUDP) > 0 {
 		if err := h.checkFirewalldInboundPorts(ctx, "udp", desiredUDP); err != nil {
 			errs = append(errs, err)

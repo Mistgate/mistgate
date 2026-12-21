@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1160,5 +1161,53 @@ func TestDoctorSeesTheL3Path(t *testing.T) {
 	rep, _ = x.a.doc.Run(context.Background(), []string{"awg_backend"})
 	if h := rep.Results[0].Params["hint"]; rep.Results[0].Status.String() != "FAIL" || h != "unit_outdated" {
 		t.Errorf("awg_backend = %v %v", rep.Results[0].Status, rep.Results[0].Params)
+	}
+}
+
+func TestTunnelResolverFollowsFirewall(t *testing.T) {
+	calls := make(chan []netip.Addr, 10)
+	x := newL3Tuned(t, 3, false, func(a *Agent) {
+		a.cfg.ResolverListen = func(addrs []netip.Addr) error { calls <- append([]netip.Addr(nil), addrs...); return nil }
+	})
+	x.waitConnected()
+	mustApply(t, x.panel, fullState(1, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))))
+	select {
+	case got := <-calls:
+		if len(got) != 1 || got[0] != netip.MustParseAddr("10.66.4.1") {
+			t.Fatalf("addresses %v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no resolver call")
+	}
+	// The port is opened in UFW for as long as there is a tunnel, and only then.
+	opened := func() bool {
+		udp, tcp := x.host.udpPorts(), x.host.tcpPorts()
+		return slices.Contains(udp[len(udp)-1], hostctl.UDPInboundPort{Port: 15353}) && slices.Contains(tcp[len(tcp)-1], 15353)
+	}
+	if !opened() {
+		t.Error("the resolver port is not among the ports the host firewall lets in")
+	}
+	x.tun.setErr(errors.New("firewall failure"))
+	for len(calls) > 0 {
+		<-calls
+	}
+	mustApply(t, x.panel, fullState(2, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))))
+	select {
+	case got := <-calls:
+		t.Fatalf("called after firewall failure: %v", got)
+	default:
+	}
+	x.tun.setErr(nil)
+	mustApply(t, x.panel, fullState(3))
+	select {
+	case got := <-calls:
+		if len(got) != 0 {
+			t.Fatalf("addresses %v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no removal call")
+	}
+	if opened() {
+		t.Error("the resolver port stays open without a tunnel")
 	}
 }

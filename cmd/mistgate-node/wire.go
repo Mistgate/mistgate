@@ -63,6 +63,7 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 	warpEgress := res.Wrap(wm.Egress())
 	cfg := agent.Config{
 		ResolverVersion: resolver.Version(),
+		ResolverListen:  res.Listen,
 		StateDir:        stateDir,
 		Certs:           cs,
 		Warp:            wm,

@@ -754,8 +754,9 @@ func (c *scriptConn) SetReadDeadline(t time.Time) error {
 	c.mu.Unlock()
 	return nil
 }
-func (c *scriptConn) Close() error { c.mu.Lock(); c.closes++; c.mu.Unlock(); return nil }
-func frame(q []byte) []byte        { return append(binary.BigEndian.AppendUint16(nil, uint16(len(q))), q...) }
+func (c *scriptConn) SetWriteDeadline(time.Time) error { return nil }
+func (c *scriptConn) Close() error                     { c.mu.Lock(); c.closes++; c.mu.Unlock(); return nil }
+func frame(q []byte) []byte                            { return append(binary.BigEndian.AppendUint16(nil, uint16(len(q))), q...) }
 func TestPipeIdleDeadlineAndClose(t *testing.T) {
 	m := new(dns.Msg)
 	m.SetQuestion("example.com.", dns.TypeANY) // answered by the core itself

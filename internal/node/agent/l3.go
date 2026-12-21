@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -111,6 +112,9 @@ func (a *Agent) reconnectWarp(ctx context.Context) *pb.CommandResult {
 // capabilities is the Hello.capabilities list of this build.
 func (a *Agent) capabilities() []string {
 	caps := []string{agentcap.Doctor, agentcap.Bandwidth, agentcap.ClientIPv6, agentcap.WSLink, agentcap.TCPCheck, agentcap.Decoy, agentcap.Links, agentcap.Links2, agentcap.Links3, agentcap.Journal, agentcap.Probe, agentcap.SNIScan, agentcap.Speed, agentcap.SpeedChannel, agentcap.SpeedMeter, agentcap.Debug, agentcap.LinkFetch, agentcap.SubHostControl}
+	if a.cfg.ResolverListen != nil && runtime.GOOS == "linux" {
+		caps = append(caps, agentcap.NodeResolver)
+	}
 	caps = append(caps, ipRegionCaps...)
 	caps = append(caps, siteReachCaps...)
 	if a.canOSUpdate() {
@@ -434,6 +438,7 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		return
 	}
 	a.tunErr = ""
+	a.syncResolver(ctx, ts)
 	if h, ok := a.host.(hostctl.V6FallbackHost); ok {
 		if mode := h.TunnelV6Fallback(); mode != a.tunV6 {
 			previous := a.tunV6
@@ -448,6 +453,34 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 	}
 	a.tunUsed = len(ts) > 0
 	a.syncTorrentGuard(ctx, next, ts, true)
+}
+
+// syncResolver follows the installed firewall; removed sockets close just after the rules change. A failure costs the
+// tunnels the node's DNS, never the VPN: no inbound is blocked for it.
+func (a *Agent) syncResolver(ctx context.Context, ts []hostctl.Tunnel) {
+	if a.cfg.ResolverListen == nil {
+		return
+	}
+	addrs := make([]netip.Addr, 0, len(ts))
+	for _, t := range ts {
+		addrs = append(addrs, t.Addr4)
+	}
+	err := a.cfg.ResolverListen(addrs)
+	if h, ok := a.host.(hostctl.TunnelDNSHost); ok {
+		err = errors.Join(err, h.SetTunnelDNS(ctx, ts))
+	}
+	msg := ""
+	if err != nil {
+		msg = shortMsg(err)
+	}
+	if msg != a.resolverErr {
+		if msg != "" {
+			a.log.Warn("the node resolver does not answer on every tunnel address", "code", "resolver_listen_failed", "err", msg)
+		} else {
+			a.log.Info("the node resolver answers on the tunnel addresses", "tunnels", len(addrs))
+		}
+		a.resolverErr = msg
+	}
 }
 
 func tunnelRejectRequested(ts []hostctl.Tunnel) bool {
