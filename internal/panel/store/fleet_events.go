@@ -40,9 +40,9 @@ var panelEventCodes = map[string]struct{}{
 	"traffic_stopped": {}, "traffic_resumed": {}, "check_failing": {}, "check_recovered": {},
 	"update_step_passed": {}, "update_step_failed": {}, "update_step_rolled_back": {}, "update_download_source": {},
 	"os_step_passed": {}, "os_step_failed": {}, "client_logs_declined": {}, "client_logs_received": {},
-	"subscription_shared_suspect": {},
-	"relay_mode_changed":          {},
-	"sub_host_ready":              {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
+	"subscription_shared_suspect": {}, "subscription_large": {},
+	"relay_mode_changed": {},
+	"sub_host_ready":     {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
 	"proposal_created": {}, "proposal_applied": {}, "proposal_failed": {},
 }
 
