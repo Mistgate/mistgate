@@ -390,7 +390,7 @@ func newSilentIndex(in store.SilentInput, h1, h2 int64) *silentIndex {
 func (x *silentIndex) caseOf(s silentServer) silentCase {
 	k := srvKey{s.NodeID, s.InboundID}
 	t := x.tries[k]
-	c := silentCase{silentServer: s, H1: x.h1, H2: x.h2, Since: math.MaxInt64, Tries: t.Tries, Unfinished: unfinishedOf(s.Protocol, t)}
+	c := silentCase{silentServer: s, H1: x.h1, H2: x.h2, Since: math.MaxInt64, Tries: reachedOf(s.Protocol, t), Unfinished: unfinishedOf(s.Protocol, t)}
 	if v, ok := x.since[k]; ok {
 		c.Since = v
 	}
@@ -457,17 +457,25 @@ func judgeSilentFleet(servers []silentServer, x *silentIndex) []silentResult {
 	return out
 }
 
-// unfinishedOf is how many of the attempts that reached a server did not finish, as its engine counts it: Hysteria2 hellos without a
-// finished handshake, VLESS hs_unfinished (links/3), AmneziaWG stalled rounds plus userspace initiations the node did not answer or
-// whose answer the device never confirmed. Any other engine counts every attempt, as before this split.
+// unfinishedOf is how many of the attempts that reached a server did not finish, as its engine counts it: Hysteria2 and VLESS
+// handshakes that timed out after the node answered the hello (links/3; an older agent reports none, so it gives no variant),
+// less the hellos for another server name (scanners: their cut handshakes are not people's); AmneziaWG stalled rounds plus
+// userspace initiations the node did not answer or whose answer the device never confirmed. Any other engine counts every attempt.
 func unfinishedOf(protocol string, t store.SilentTries) int64 {
 	switch protocol {
-	case "hysteria2":
-		return max(0, t.Tries-t.Stalls-t.Initiations-t.Handshakes)
-	case "vless":
-		return t.HsUnfinished
+	case "hysteria2", "vless":
+		return max(0, t.HsUnfinished-t.Foreign)
 	case "awg":
 		return t.Stalls + max(0, t.Initiations-t.Responses+t.Unmatched)
+	}
+	return t.Tries
+}
+
+// reachedOf is how many attempts reached a server: Tries, and for AmneziaWG also its accepted connections, which on the kernel
+// backend are the only sign that a device got through.
+func reachedOf(protocol string, t store.SilentTries) int64 {
+	if protocol == "awg" {
+		return t.Tries + t.Connects
 	}
 	return t.Tries
 }

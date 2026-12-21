@@ -144,13 +144,16 @@ type SilentDevice struct {
 }
 
 // SilentTries is the connection attempts one server saw over h1..h2 (hellos without the foreign ones and the panel's probe, plus
-// stalls and initiations) and the panel probe's own handshakes. The other sums say how many of them finished, each where its engine
-// counts it (the detector picks by protocol): Handshakes (finished handshakes without the probe's: Hysteria2), HsUnfinished (VLESS
-// links/3), Stalls (AmneziaWG rounds with no handshake), Initiations, Responses and Unmatched (AmneziaWG, userspace backend).
+// stalls and initiations) and the panel probe's own handshakes. The other sums say how the attempts ended, each where its engine
+// counts it (the detector picks by protocol): HsUnfinished (Hysteria2 and VLESS links/3: the node answered a hello and the
+// handshake timed out), Foreign (hellos for another server name: scanners, whose unfinished handshakes are not a cut path),
+// Connects (devices' accepted connections, not the probe's: AmneziaWG on the kernel backend shows its attempts only this way), Stalls (AmneziaWG rounds
+// with no handshake), Initiations, Responses and Unmatched (AmneziaWG, userspace backend).
 type SilentTries struct {
 	NodeID, InboundID                 string
 	Tries, Probe                      int64
-	Handshakes, HsUnfinished, Stalls  int64
+	HsUnfinished, Foreign, Connects   int64
+	Stalls                            int64
 	Initiations, Responses, Unmatched int64
 }
 
@@ -193,7 +196,7 @@ func (s *Store) SilentPortInput(ctx context.Context, from, h1, h2 int64) (Silent
 		SELECT node_id, inbound_id,
 		       MAX(0, SUM(hellos) - SUM(hellos_foreign) - SUM(probe_handshakes)) + SUM(stalls) + SUM(initiations) AS tries,
 		       SUM(probe_handshakes) AS probe,
-		       MAX(0, SUM(handshakes) - SUM(probe_handshakes)) AS handshakes, SUM(hs_unfinished) AS hs_unfinished,
+		       SUM(hs_unfinished) AS hs_unfinished, SUM(hellos_foreign) AS foreign_hellos, SUM(CASE WHEN cred_id <> '' AND cred_id NOT IN (SELECT cred_id FROM health_probe_cred) THEN connects ELSE 0 END) AS connects,
 		       SUM(stalls) AS stalls, SUM(initiations) AS initiations, SUM(responses) AS responses,
 		       SUM(responses_unmatched) AS unmatched
 		FROM link_hour WHERE hour_start >= CAST(? AS INTEGER) AND hour_start <= CAST(? AS INTEGER) GROUP BY node_id, inbound_id`, h1, h2)
@@ -219,7 +222,7 @@ func scanSilentDevice(r rowScanner) (SilentDevice, error) {
 
 func scanSilentTries(r rowScanner) (SilentTries, error) {
 	var t SilentTries
-	err := r.Scan(&t.NodeID, &t.InboundID, &t.Tries, &t.Probe, &t.Handshakes, &t.HsUnfinished, &t.Stalls, &t.Initiations, &t.Responses, &t.Unmatched)
+	err := r.Scan(&t.NodeID, &t.InboundID, &t.Tries, &t.Probe, &t.HsUnfinished, &t.Foreign, &t.Connects, &t.Stalls, &t.Initiations, &t.Responses, &t.Unmatched)
 	return t, err
 }
 

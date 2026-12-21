@@ -401,7 +401,7 @@ func TestSilentIndexCase(t *testing.T) {
 			d("nod_b", "inb_9", "dev6", "u6", true, 0, true, false),
 			d("nod_a", "inb_2", "dev6", "u6", true, 0, false, true),
 		},
-		Tries:   []store.SilentTries{{NodeID: "nod_a", InboundID: "inb_1", Tries: 7, Handshakes: 5}},
+		Tries:   []store.SilentTries{{NodeID: "nod_a", InboundID: "inb_1", Tries: 7, HsUnfinished: 4, Foreign: 2, Connects: 3}},
 		Samples: []store.SilentSamples{{NodeID: "nod_a", H1: 50, H2: 40}},
 		Since:   []store.SilentSince{{NodeID: "nod_a", InboundID: "inb_1", Since: 77}},
 	}
@@ -415,6 +415,10 @@ func TestSilentIndexCase(t *testing.T) {
 	}
 	if !reflect.DeepEqual(c.Devs, want) || !c.OthersServed || c.Tries != 7 || c.Unfinished != 2 || c.SamplesH1 != 50 || c.SamplesH2 != 40 || c.Since != 77 || c.H1 != tH1 || c.H2 != tH2 {
 		t.Fatalf("case = %+v", c)
+	}
+	// the same counters on an AmneziaWG server: its devices' connects are attempts that arrived
+	if c := x.caseOf(silentServer{NodeID: "nod_a", InboundID: "inb_1", Protocol: "awg"}); c.Tries != 10 {
+		t.Errorf("awg tries = %d, want 10", c.Tries)
 	}
 	// the server nobody served: no devices, and the other server of the node does not make this one "others served"
 	c = x.caseOf(silentServer{NodeID: "nod_b", InboundID: "inb_9"})
@@ -441,11 +445,11 @@ func TestUnfinishedOfEachEngine(t *testing.T) {
 		t              store.SilentTries
 		want           int64
 	}{
-		{"hysteria2: all finished", "hysteria2", store.SilentTries{Tries: 17, Handshakes: 17}, 0},
-		{"hysteria2: some cut", "hysteria2", store.SilentTries{Tries: 17, Handshakes: 12}, 5},
-		{"hysteria2: none finished", "hysteria2", store.SilentTries{Tries: 9}, 9},
-		{"hysteria2: more finished than counted hellos", "hysteria2", store.SilentTries{Tries: 3, Handshakes: 5}, 0},
-		{"vless: what the engine saw cut", "vless", store.SilentTries{Tries: 30, HsUnfinished: 4}, 4},
+		{"hysteria2: all finished (dm)", "hysteria2", store.SilentTries{Tries: 17}, 0},
+		{"hysteria2: timed out after the hello", "hysteria2", store.SilentTries{Tries: 17, HsUnfinished: 5}, 5},
+		{"hysteria2: scanners with another name do not count", "hysteria2", store.SilentTries{Tries: 1, HsUnfinished: 4, Foreign: 3}, 1},
+		{"hysteria2: more foreign than unfinished floors at 0", "hysteria2", store.SilentTries{HsUnfinished: 2, Foreign: 5}, 0},
+		{"vless: what the engine saw cut, less scanners", "vless", store.SilentTries{Tries: 30, HsUnfinished: 4, Foreign: 1}, 3},
 		{"awg kernel: stalled rounds", "awg", store.SilentTries{Tries: 6, Stalls: 6}, 6},
 		{"awg userspace: unanswered and unconfirmed", "awg", store.SilentTries{Tries: 10, Initiations: 10, Responses: 8, Unmatched: 3}, 5},
 		{"awg userspace: all answered and confirmed", "awg", store.SilentTries{Tries: 10, Initiations: 10, Responses: 10}, 0},
@@ -454,5 +458,22 @@ func TestUnfinishedOfEachEngine(t *testing.T) {
 		if got := unfinishedOf(tc.protocol, tc.t); got != tc.want {
 			t.Errorf("%s: %d, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+// AmneziaWG on the kernel backend shows a device that got through only as a connect: that is an attempt that arrived.
+func TestReachedOfCountsAWGConnects(t *testing.T) {
+	if got := reachedOf("awg", store.SilentTries{Connects: 1}); got != 1 {
+		t.Errorf("awg kernel connect: reached %d, want 1", got)
+	}
+	if got := reachedOf("hysteria2", store.SilentTries{Tries: 2, Connects: 5}); got != 2 {
+		t.Errorf("hysteria2 connects are already hellos: reached %d, want 2", got)
+	}
+	r := judgeSilent(caseWith(func(c *silentCase) {
+		c.silentServer.Protocol = "awg"
+		c.Tries, c.Unfinished = reachedOf("awg", store.SilentTries{Connects: 1}), 0
+	}, devs(6, 0, move)))
+	if r.Variant != "" {
+		t.Errorf("an awg server a device reached: variant %q, want none", r.Variant)
 	}
 }

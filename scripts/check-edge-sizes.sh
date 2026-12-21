@@ -74,7 +74,10 @@ entries=(
   # this Worker runs EdgeTick). The admin Worker does not link it: app.Build and app.BuildJobs switch it on (EnableSilentPorts) and
   # BuildAdmin does not, which left the admin 1 KiB smaller.
   # People notices, drafts and both bot polls run on the admin cron (ADR 0019), leaving this Worker room.
-  "mistgate-edge-jobs:32"
+  # 33 MiB in December 2026 (32.0 MiB measured, 4 KiB over 32 with 1.1 KiB left before): the silent-port detector reads how each
+  # engine counts an attempt that did not finish, so a server whose handshakes all finish is no longer called cut. It is evaluator
+  # code, which runs only in this Worker's tick, so it cannot move to another role.
+  "mistgate-edge-jobs:33"
   # The admin API and the SPA: the largest role, every admin service. Measured 37.6 MiB; 40.1 MiB with the external reachability
   # sources (cheburcheck, bsbord), whose owner RPCs (settings, sealed keys, the paid-check preview) need the admin's step-up and
   # cannot live in jobs, where their ticks run.
