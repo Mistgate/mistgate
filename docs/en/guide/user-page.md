@@ -200,10 +200,11 @@ Preset names and descriptions follow the language of the page, also when it diff
 
 For each of the person's servers the page gets:
 
-- the country and location, never the node's name in the panel and never its address (neither the host nor the IP): a server on the page is named by its country, place and number. The links and keys carry their own addresses, and the DNS choice goes by the server's id;
+- the country and location, by default never the node's name in the panel and never its address (neither the host nor the IP): a server on the page is named by its country, place and number. The links and keys carry their own addresses, and the DNS choice goes by the server's id;
 - whether the node is answering (a server that is not shows "not answering");
 - its load level: **Low**, **Medium** or **High**, without percentages (see **Channel utilization** above);
 - the name the server has in the apps on the link. When the **Server names** template (see [Subscriptions](subscriptions.md)) contains `{node}`, that name is not sent to the page, so the node's name does not leak through it;
+- only when the owner turns on **Show node name and address** in **Subscriptions** → **User page** (`show_node_names`, off by default): the node's name in the panel and the address the person's keys and links connect to; the names in the apps then also come with `{node}`. A server reached only through a relay or over IPv6 has no address on the page;
 - whether a link on the server is for the Mihomo apps only. Gecko obfuscation (see [Hysteria2](hysteria2.md)) is spoken only by kl!ck and the other apps on the Mihomo core, so Happ and the other link-list apps do not get such a connection. The page still lists the server and says "Only in kl!ck and other Mihomo apps" on its card. A person whose every server is like that gets one entry in the link-list apps that says the same, instead of an empty list.
 
 ### Choosing and applying

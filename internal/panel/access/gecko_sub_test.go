@@ -29,6 +29,11 @@ func TestSubViewListsNodesOnlyMihomoAppsCanUse(t *testing.T) {
 	if len(conns) != 2 {
 		t.Fatalf("nodes %v, want de1 and nl1", conns)
 	}
+	for _, n := range v.Nodes { // the Mihomo apps get this address
+		if n.PageHost != n.Address {
+			t.Errorf("%s: PageHost %q, want %q", n.ID, n.PageHost, n.Address)
+		}
+	}
 	if c := conns["nod_nl1"]; len(c) != 1 || c[0].Way != "link" || !c[0].MihomoOnly {
 		t.Errorf("nl1 (gecko only): %+v", c)
 	}
@@ -52,9 +57,29 @@ func TestHiddenGeckoDirectEntryKeepsItsIPv6MihomoOnlyPageWay(t *testing.T) {
 	for _, node := range v.Nodes {
 		if node.ID == "nod_nl1" {
 			nl = node.Conns
+			if node.PageHost != "" {
+				t.Errorf("hidden direct address offered: %q", node.PageHost)
+			}
 		}
 	}
 	if len(nl) != 1 || !nl[0].MihomoOnly || !nl[0].IPv6 || nl[0].Relay {
 		t.Fatalf("Gecko page ways: %+v", nl)
+	}
+}
+
+// One host per server: the node's own address wins over a link's other host (a CDN) in either order of the inbounds.
+func TestOfferHostPrefersTheNodesOwnAddress(t *testing.T) {
+	const own, cdn = "de1.example.com", "cdn.example.org"
+	for _, c := range []struct {
+		offers []string
+		want   string
+	}{{nil, ""}, {[]string{cdn}, cdn}, {[]string{own, cdn}, own}, {[]string{cdn, own}, own}, {[]string{cdn, "cdn2.example.org"}, cdn}} {
+		n := SubNode{Address: own}
+		for _, h := range c.offers {
+			n.offerHost(h)
+		}
+		if n.PageHost != c.want {
+			t.Errorf("%v: %q, want %q", c.offers, n.PageHost, c.want)
+		}
 	}
 }

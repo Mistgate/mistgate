@@ -102,7 +102,7 @@ func pageServers(v access.SubView, set *adminv1.SubscriptionSettings, lang strin
 	}
 	// Apply the subscription template, suppressing node names and their fallback unless the owner permits them.
 	var appNames []string
-	showNames := set.GetUserPage().GetShowNodeNames()
+	showNames := subsettings.ShowNodeNames(set)
 	if tmpl := set.GetServerNameTemplate(); (showNames || !strings.Contains(tmpl, "{node}")) && len(v.Servers) > 0 {
 		safe := slices.Clone(v.Servers)
 		if !showNames {

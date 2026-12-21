@@ -430,6 +430,15 @@ func TestSubscriptionDNSChoiceRoundTrips(t *testing.T) {
 	if !get().UserPage.RUDirectKey {
 		t.Fatal("the switch of the key \"Russian services direct\" is not shown")
 	}
+	if get().UserPage.ShowNodeNames {
+		t.Fatal("show_node_names reads as on without the setting")
+	}
+	e.w.mu.Lock()
+	e.w.subs.UserPage.ShowNodeNames = proto.Bool(true)
+	e.w.mu.Unlock()
+	if !get().UserPage.ShowNodeNames {
+		t.Fatal("show_node_names is not shown")
+	}
 
 	p := decode[PlanOut](t, mustOK(t, s, "subscription_app_upsert_plan", myClient))
 	e.plans.decide(p.PlanID, true)

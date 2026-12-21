@@ -184,10 +184,11 @@ Hazır ayarların adları ve açıklamaları, tarayıcınınkinden farklı oldu�
 
 Sayfa, kişinin her sunucusu için şunları alır:
 
-- ülke ve konum, asla düğümün panelde görünen adı değil;
+- ülke ve konum, varsayılan olarak düğümün panelde görünen adı değil;
 - düğümün yanıt verip vermediği (yanıt vermeyen sunucu “yanıt vermiyor” gösterir);
 - yük seviyesi: yüzdesiz **Düşük**, **Orta** ya da **Yüksek** (yukarıdaki **Yük** bölümüne bakın);
 - sunucunun bağlantıdaki uygulamalarda taşıdığı ad. **Sunucu adları** şablonu ([Abonelikler](subscriptions.md) sayfasına bakın) `{node}` içeriyorsa o ad sayfaya gönderilmez; böylece düğümün adı onun üzerinden sızmaz;
+- yalnızca sahip, kullanıcı sayfası ayarlarında “Düğüm adını ve adresini göster” seçeneğini açarsa (`show_node_names`, varsayılan kapalı): düğümün paneldeki adı ve kişinin anahtarlarıyla bağlantılarının bağlandığı adres; bu durumda `{node}` içeren adlar da gönderilir. Yalnızca aktarma ya da IPv6 üzerinden erişilen sunucunun sayfada adresi olmaz;
 - sunucudaki bir bağlantının yalnızca Mihomo uygulamaları için olup olmadığı. Gecko gizlemesini ([Hysteria2](hysteria2.md) sayfasına bakın) yalnızca kl!ck ve Mihomo çekirdekli diğer uygulamalar konuşur; bu yüzden Happ ve bağlantı listesi kullanan diğer uygulamalar böyle bir bağlantı almaz. Sayfa sunucuyu yine listeler ve kartında “Yalnızca kl!ck ve diğer Mihomo uygulamalarında” der. Her sunucusu böyle olan bir kişi, bağlantı listesi uygulamalarında boş bir liste yerine aynı şeyi söyleyen tek bir girdi alır.
 
 ### Seçme ve uygulama

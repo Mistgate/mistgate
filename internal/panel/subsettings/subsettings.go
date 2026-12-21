@@ -184,6 +184,12 @@ func RUDirect(s *adminv1.SubscriptionSettings) bool {
 	return s.GetUserPage().GetAllowRuDirectKey()
 }
 
+// ShowNodeNames reports whether the public page shows the node name and address of each server (UserPageOptions
+// show_node_names). Absent means off, as above.
+func ShowNodeNames(s *adminv1.SubscriptionSettings) bool {
+	return s.GetUserPage().GetShowNodeNames()
+}
+
 // m3RulesKey marks an installation whose stored settings were given the Mihomo format rules (see MigrateM3).
 const m3RulesKey = "sub_rules_m3"
 

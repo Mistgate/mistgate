@@ -128,6 +128,14 @@ type SubNode struct {
 	DNS         *SubNodeDNS // nil: the owner offers no choice on this node
 }
 
+// offerHost records an endpoint the person's direct keys or links connect to. The page has room for one: the node's own address
+// wins over another host of a link (a CDN), whatever the order of the inbounds; otherwise the first one stays.
+func (n *SubNode) offerHost(host string) {
+	if n.PageHost == "" || host == n.Address {
+		n.PageHost = host
+	}
+}
+
 // SubConn is one way to use a node: by the link or by a key.
 type SubConn struct {
 	Way       string // "link" | "key"
@@ -701,7 +709,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			n := nodeOf(f)
 			n.Conns = append(n.Conns, SubConn{Way: "key", Exit: egressOf(merged), ProfileID: f.Profile.ID})
 			if f.Inbound.DirectInSubscriptions {
-				n.PageHost = f.Node.Address // NodeAddr used by the AWG key renderer.
+				n.offerHost(f.Node.Address) // NodeAddr used by the AWG key renderer.
 			}
 		}
 		key := f.Profile.Protocol
@@ -784,7 +792,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 						srv.URI = string(frag.Data)
 						if !telegram && !protocols.IsPerDevice(proto) {
 							if endpoint, err := url.Parse(srv.URI); err == nil && (endpoint.Scheme == "vless" || endpoint.Scheme == "hysteria2") && endpoint.Hostname() != "" {
-								nodeOf(f).PageHost = endpoint.Hostname()
+								nodeOf(f).offerHost(endpoint.Hostname())
 							}
 						}
 						var conn *SubConn
@@ -833,6 +841,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 						c := p.conn(srv.Exit)
 						c.MihomoOnly = true
 						n.Conns = append(n.Conns, c)
+						if p.Kind == pathDirect && f.Profile.Protocol == "hysteria2" { // Gecko: always at the node's own address
+							n.offerHost(in.NodeAddr)
+						}
 					}
 				}
 			}

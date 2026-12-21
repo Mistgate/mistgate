@@ -849,3 +849,78 @@ func TestPageOmitsHiddenDirectHost(t *testing.T) {
 		t.Fatalf("hidden direct address exposed: %v", de)
 	}
 }
+
+// onlyLinks switches the AmneziaWG inbounds off, so the host a server shows can only come from a rendered link.
+func (r *dnsRig) onlyLinks() {
+	r.t.Helper()
+	if _, err := r.st.W.Exec(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, r.awg); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *dnsRig) showNodeNames() {
+	r.t.Helper()
+	set := subsettings.Defaults()
+	set.UserPage.ShowNodeNames = proto.Bool(true)
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func TestPageHostIsTheHostnameOfTheHysteria2Link(t *testing.T) {
+	r := newDNSRig(t, nil)
+	r.onlyLinks()
+	r.showNodeNames()
+	_, tok := r.newUser("alice", nil)
+	d, _ := r.page(tok)
+	for id, host := range map[string]string{"nod_1": "de1.example.com", "nod_2": "nl1.example.com"} {
+		if s := serverByID(d, id); s == nil || s["host"] != host {
+			t.Fatalf("%s = %v, want host %q (no port, no user info)", id, s, host)
+		}
+	}
+	// hidden direct address: the link is not offered, so there is no host
+	if _, err := r.st.W.Exec(`UPDATE inbound SET direct_in_subscriptions = 0 WHERE node_id = 'nod_1'`); err != nil {
+		t.Fatal(err)
+	}
+	_, tok2 := r.newUser("bob", nil) // a new link: the cached view of alice's would still carry the host
+	d, _ = r.page(tok2)
+	if s := serverByID(d, "nod_1"); s != nil {
+		if _, ok := s["host"]; ok {
+			t.Fatalf("hidden direct address exposed: %v", s)
+		}
+	}
+	// option off: neither name nor host, whatever the links say
+	set := subsettings.Defaults()
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = r.page(tok)
+	for _, id := range []string{"nod_1", "nod_2"} {
+		if s := serverByID(d, id); s != nil {
+			if _, ok := s["host"]; ok {
+				t.Fatalf("%s: host with the option off: %v", id, s)
+			}
+			if _, ok := s["node_name"]; ok {
+				t.Fatalf("%s: node_name with the option off: %v", id, s)
+			}
+		}
+	}
+}
+
+func TestPageHostIsTheHostnameOfTheVLESSLink(t *testing.T) {
+	r := newDNSRig(t, nil)
+	r.onlyLinks()
+	if _, err := r.st.W.Exec(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, r.profile); err != nil {
+		t.Fatal(err)
+	}
+	vl := must(r.svc.CreateProfile(r.ctx, connect.NewRequest(&adminv1.CreateProfileRequest{
+		Protocol: "vless", Name: "vl", SettingsJson: `{"reality":{"target":"www.example.org:443"}}`}))).Msg.Profile
+	must(r.svc.CreateInbound(r.ctx, connect.NewRequest(&adminv1.CreateInboundRequest{ProfileId: vl.Id, NodeId: "nod_1"})))
+	g := must(r.svc.CreateGroup(r.ctx, connect.NewRequest(&adminv1.CreateGroupRequest{Name: "gv", ProfileIds: []string{vl.Id}}))).Msg.Group.Id
+	r.showNodeNames()
+	_, tok := r.user("vera", func(c *adminv1.CreateUserRequest) { c.GroupId = g })
+	d, _ := r.page(tok)
+	if s := serverByID(d, "nod_1"); s == nil || s["host"] != "de1.example.com" || s["node_name"] != de1Name {
+		t.Fatalf("nod_1 = %v", s)
+	}
+}
