@@ -93,6 +93,17 @@ func (in *inbound) serveUDP(w http.ResponseWriter, r *http.Request, stream *stre
 				}
 				flow.sending(frame.Target)
 				written, err := flow.conn.WriteTo(frame.Payload, frame.Target.String())
+				if err != nil && flow.closed.Load() {
+					// The answer to the previous query closed this DNS-only flow after flowFor returned it (a cached
+					// answer comes back in microseconds): send through a new flow once.
+					flow.notSent(frame.Target)
+					if flow, err = tunnel.flowFor(frame.Source, frame.Target); err != nil {
+						in.refuseDatagram(err, frame.Target.Port())
+						continue
+					}
+					flow.sending(frame.Target)
+					written, err = flow.conn.WriteTo(frame.Payload, frame.Target.String())
+				}
 				if err != nil {
 					flow.notSent(frame.Target)
 					in.refuseDatagram(err, frame.Target.Port())

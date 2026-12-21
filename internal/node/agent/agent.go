@@ -59,6 +59,8 @@ import (
 
 // Config is what the caller (cmd/mistgate-node, or a test) provides.
 type Config struct {
+	// ResolverVersion is the mistgate-dns version reported in Hello; empty omits it.
+	ResolverVersion string
 	// StateDir holds the identity and the persisted desired state (created by Enroll).
 	StateDir string
 	// LinkURL is the full wss://host/<secret-prefix> base for the optional signed WebSocket transport.
@@ -1759,6 +1761,9 @@ func (a *Agent) helloVia(ctx context.Context, viaNodeID string) *pb.ConnectReque
 	a.helloOutcome.Store(h.LastUpdate)
 	for _, p := range a.protocols {
 		h.Engines = append(h.Engines, &pb.EngineInfo{Protocol: p, Version: a.engines[p].Version()})
+	}
+	if a.cfg.ResolverVersion != "" {
+		h.Engines = append(h.Engines, &pb.EngineInfo{Protocol: "resolver", Version: "mistgate-dns " + a.cfg.ResolverVersion})
 	}
 	f := a.host.Facts(ctx)
 	h.Facts = &pb.HostFacts{
