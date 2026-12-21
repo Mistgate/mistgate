@@ -52,16 +52,17 @@ func server(t *testing.T, handler dns.Handler) string {
 	var l net.Listener
 	var p net.PacketConn
 	var e error
-	for i := 0; i < 32; i++ {
-		p, e = net.ListenPacket("udp", "127.0.0.1:0")
+	// TCP first: Windows reserves TCP port ranges (Hyper-V) that the UDP ephemeral allocator does not avoid.
+	for i := 0; i < 64; i++ {
+		l, e = net.Listen("tcp", "127.0.0.1:0")
 		if e != nil {
 			continue
 		}
-		l, e = net.Listen("tcp", p.LocalAddr().String())
+		p, e = net.ListenPacket("udp", l.Addr().String())
 		if e == nil {
 			break
 		}
-		p.Close()
+		l.Close()
 	}
 	if e != nil {
 		t.Fatal(e)
