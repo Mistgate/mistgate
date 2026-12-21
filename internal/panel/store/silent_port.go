@@ -194,12 +194,13 @@ func (s *Store) SilentPortInput(ctx context.Context, from, h1, h2 int64) (Silent
 		GROUP BY l.node_id, l.inbound_id, c.device_id, c.path IN ('', 'ipv6')`, h1, h1, h1, h1, h2, from, h2)
 	r.add(appendRows(&out.Tries, scanSilentTries), `
 		SELECT node_id, inbound_id,
-		       MAX(0, SUM(hellos) - SUM(hellos_foreign) - SUM(probe_handshakes)) + SUM(stalls) + SUM(initiations) AS tries,
+		       MAX(0, SUM(hellos) - SUM(hellos_foreign) - SUM(probe_handshakes)) + SUM(dev * stalls) + SUM(dev * initiations) AS tries,
 		       SUM(probe_handshakes) AS probe,
-		       SUM(hs_unfinished) AS hs_unfinished, SUM(hellos_foreign) AS foreign_hellos, SUM(CASE WHEN cred_id <> '' AND cred_id NOT IN (SELECT cred_id FROM health_probe_cred) THEN connects ELSE 0 END) AS connects,
-		       SUM(stalls) AS stalls, SUM(initiations) AS initiations, SUM(responses) AS responses,
-		       SUM(responses_unmatched) AS unmatched
-		FROM link_hour WHERE hour_start >= CAST(? AS INTEGER) AND hour_start <= CAST(? AS INTEGER) GROUP BY node_id, inbound_id`, h1, h2)
+		       SUM(hs_unfinished) AS hs_unfinished, SUM(hellos_foreign) AS foreign_hellos, SUM(dev * (cred_id <> '') * connects) AS connects,
+		       SUM(dev * stalls) AS stalls, SUM(dev * initiations) AS initiations, SUM(dev * responses) AS responses,
+		       SUM(dev * responses_unmatched) AS unmatched
+		FROM (SELECT *, cred_id NOT IN (SELECT cred_id FROM health_probe_cred) AS dev FROM link_hour
+		      WHERE hour_start >= CAST(? AS INTEGER) AND hour_start <= CAST(? AS INTEGER)) GROUP BY node_id, inbound_id`, h1, h2)
 	r.add(appendRows(&out.Samples, scanSilentSamples), `
 		SELECT node_id,
 		       SUM(CASE WHEN hour_start = CAST(? AS INTEGER) THEN samples ELSE 0 END) AS s1,

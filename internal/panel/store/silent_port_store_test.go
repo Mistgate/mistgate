@@ -107,6 +107,8 @@ func silentPortStoreProof(t *testing.T, st *Store) {
 	}
 	// how the attempts of the inb_sp_a server row in h1 ended, as the engines count it
 	exec(`UPDATE link_hour SET hs_unfinished = 3, responses = 1, responses_unmatched = 1 WHERE node_id = 'nod_sp_a' AND hour_start = ? AND cred_id = ''`, h1)
+	// the probe key's own AmneziaWG rounds are the panel's, not a device's: none of them counts
+	exec(`UPDATE link_hour SET stalls = 5, initiations = 5, responses = 2, responses_unmatched = 2 WHERE cred_id = 'crd_sp_probe'`)
 	// samples: nod_sp_a has both hours, nod_sp_b only h2; an hour outside the window is ignored
 	exec(`INSERT INTO node_host_hour (node_id, hour_start, samples) VALUES ('nod_sp_a', ?, 358), ('nod_sp_a', ?, 359), ('nod_sp_a', ?, 99), ('nod_sp_b', ?, 12)`,
 		h1, h2, h1-hour, h2)

@@ -459,7 +459,8 @@ func judgeSilentFleet(servers []silentServer, x *silentIndex) []silentResult {
 
 // unfinishedOf is how many of the attempts that reached a server did not finish, as its engine counts it: Hysteria2 and VLESS
 // handshakes that timed out after the node answered the hello (links/3; an older agent reports none, so it gives no variant),
-// less the hellos for another server name (scanners: their cut handshakes are not people's); AmneziaWG stalled rounds plus
+// less the hellos for another server name (scanners: their cut handshakes are not people's; a finished foreign hello can hide a cut one,
+// which leaves the alert without a variant rather than naming a cause that is not there); AmneziaWG stalled rounds plus
 // userspace initiations the node did not answer or whose answer the device never confirmed. Any other engine counts every attempt.
 func unfinishedOf(protocol string, t store.SilentTries) int64 {
 	switch protocol {
