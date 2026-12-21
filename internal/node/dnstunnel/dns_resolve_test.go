@@ -50,9 +50,24 @@ type testResolver struct {
 
 func startResolver(t *testing.T, udpCode, tcpCode int, listenTCP bool) *testResolver {
 	t.Helper()
-	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	// the TCP listener needs the UDP socket's port, which another test may hold over TCP: retry on a new port
+	var pc net.PacketConn
+	var ln net.Listener
+	for try := 0; ; try++ {
+		var err error
+		if pc, err = net.ListenPacket("udp4", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
+		}
+		if !listenTCP {
+			break
+		}
+		if ln, err = net.Listen("tcp4", pc.LocalAddr().String()); err == nil {
+			break
+		}
+		pc.Close()
+		if try == 63 {
+			t.Fatal(err)
+		}
 	}
 	t.Cleanup(func() { pc.Close() })
 	s := &testResolver{addr: pc.LocalAddr().String()}
@@ -76,10 +91,6 @@ func startResolver(t *testing.T, udpCode, tcpCode int, listenTCP bool) *testReso
 		}
 	}()
 	if listenTCP {
-		ln, err := net.Listen("tcp4", s.addr)
-		if err != nil {
-			t.Fatal(err)
-		}
 		t.Cleanup(func() { ln.Close() })
 		go func() {
 			for {

@@ -30,7 +30,7 @@ const (
 	silentStayedSilent    = 4               // silent: stayed*4 <= moved
 	silentStayedSuspect   = 2               // suspect: stayed*2 <= moved
 	silentHoldMax         = 1               // a server that served at most this many devices in an hour is empty; one more and an alert closes
-	silentMinTries        = 3               // handshakes_fail: attempts that reached the server in the window
+	silentMinTries        = 3               // handshakes_fail: attempts that reached the server in the window and did not finish
 	silentMinAddressPorts = 2               // the whole address is silent when this many judged ports are silent at once
 	silentMinProfileNodes = 2               // a profile silent on this many nodes, and on all that were judged, is a group change
 	silentEvidenceBack    = silentHour      // evidence counts from the server's since minus this
@@ -101,6 +101,7 @@ type silentCase struct {
 	Devs                 []silentDev
 	OthersServed         bool  // another server of the node served someone in the window
 	Tries                int64 // attempts that reached the server in the window
+	Unfinished           int64 // of them, the ones that did not finish (see unfinishedOf)
 }
 
 // silentResult is the verdict on one server, or on the whole address of a node (InboundID "", Ports set).
@@ -222,14 +223,15 @@ func notJudged(r silentResult, reason string) silentResult {
 }
 
 // variantOf says what the server saw while it was quiet: no attempt at all (the port does not receive), or attempts that do not finish
-// (the handshake is cut). An engine that does not show attempts, and one or two attempts, say nothing.
+// (the handshake is cut). An engine that does not show attempts, and one or two unfinished attempts, say nothing; attempts that
+// finished say nothing either: a device that stayed checks in, and the panel's probe is not counted at all.
 func variantOf(c silentCase) string {
 	switch {
 	case !c.TriesKnown:
 		return ""
 	case c.Tries == 0:
 		return variantNothingArrives
-	case c.Tries >= silentMinTries:
+	case c.Unfinished >= silentMinTries:
 		return variantHandshakeFail
 	}
 	return ""
@@ -351,14 +353,14 @@ type silentIndex struct {
 	byDevice   map[string][]store.SilentDevice
 	direct     map[srvKey][]string // device ids with a direct row on the server
 	nodeServed map[string]map[string]bool
-	tries      map[srvKey]int64
+	tries      map[srvKey]store.SilentTries
 	samples    map[string][2]int64
 	since      map[srvKey]int64
 }
 
 func newSilentIndex(in store.SilentInput, h1, h2 int64) *silentIndex {
 	x := &silentIndex{h1: h1, h2: h2, byDevice: map[string][]store.SilentDevice{}, direct: map[srvKey][]string{},
-		nodeServed: map[string]map[string]bool{}, tries: map[srvKey]int64{}, samples: map[string][2]int64{}, since: map[srvKey]int64{}}
+		nodeServed: map[string]map[string]bool{}, tries: map[srvKey]store.SilentTries{}, samples: map[string][2]int64{}, since: map[srvKey]int64{}}
 	for _, d := range in.Devices {
 		x.byDevice[d.DeviceID] = append(x.byDevice[d.DeviceID], d)
 		if d.Direct {
@@ -373,7 +375,7 @@ func newSilentIndex(in store.SilentInput, h1, h2 int64) *silentIndex {
 		}
 	}
 	for _, t := range in.Tries {
-		x.tries[srvKey{t.NodeID, t.InboundID}] = t.Tries
+		x.tries[srvKey{t.NodeID, t.InboundID}] = t
 	}
 	for _, s := range in.Samples {
 		x.samples[s.NodeID] = [2]int64{s.H1, s.H2}
@@ -387,7 +389,8 @@ func newSilentIndex(in store.SilentInput, h1, h2 int64) *silentIndex {
 // caseOf collects what judgeSilent needs for one server. A server the statistics know no since for is treated as just changed.
 func (x *silentIndex) caseOf(s silentServer) silentCase {
 	k := srvKey{s.NodeID, s.InboundID}
-	c := silentCase{silentServer: s, H1: x.h1, H2: x.h2, Since: math.MaxInt64, Tries: x.tries[k]}
+	t := x.tries[k]
+	c := silentCase{silentServer: s, H1: x.h1, H2: x.h2, Since: math.MaxInt64, Tries: reachedOf(s.Protocol, t), Unfinished: unfinishedOf(s.Protocol, t)}
 	if v, ok := x.since[k]; ok {
 		c.Since = v
 	}
@@ -452,4 +455,28 @@ func judgeSilentFleet(servers []silentServer, x *silentIndex) []silentResult {
 		i = j
 	}
 	return out
+}
+
+// unfinishedOf is how many of the attempts that reached a server did not finish, as its engine counts it: Hysteria2 and VLESS
+// handshakes that timed out after the node answered the hello (links/3; an older agent reports none, so it gives no variant),
+// less the hellos for another server name (scanners: their cut handshakes are not people's; a finished foreign hello can hide a cut one,
+// which leaves the alert without a variant rather than naming a cause that is not there); AmneziaWG stalled rounds plus
+// userspace initiations the node did not answer or whose answer the device never confirmed. Any other engine counts every attempt.
+func unfinishedOf(protocol string, t store.SilentTries) int64 {
+	switch protocol {
+	case "hysteria2", "vless":
+		return max(0, t.HsUnfinished-t.Foreign)
+	case "awg":
+		return t.Stalls + max(0, t.Initiations-t.Responses+t.Unmatched)
+	}
+	return t.Tries
+}
+
+// reachedOf is how many attempts reached a server: Tries, and for AmneziaWG also its accepted connections, which on the kernel
+// backend are the only sign that a device got through.
+func reachedOf(protocol string, t store.SilentTries) int64 {
+	if protocol == "awg" {
+		return t.Tries + t.Connects
+	}
+	return t.Tries
 }
