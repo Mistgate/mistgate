@@ -26,8 +26,7 @@ import (
 //     the profile, RULE-SET,...,REJECT, ahead of the split and whatever the SplitDirect switch says.
 //   - default-nameserver: plain addresses that resolve the NAMES of the DoH/DoT servers (the bootstrap IPv4 addresses
 //     the catalog knows for them).
-//   - proxy-server-nameserver: plain main servers (the names of our own nodes are resolved without the tunnel, which
-//     does not exist yet when the core connects), "system" when the preset has no plain server.
+//   - proxy-server-nameserver: TCP resolvers for node names before the tunnel connects, or "system" without an IPv4 address.
 //
 // Some Mihomo-based apps ignore the whole block (they build their own dns, groups and rules); Clash Verge and the like merge it.
 
@@ -98,6 +97,13 @@ func (p Preset) MihomoDNS(group string) (MihomoDNS, error) {
 	for _, e := range main {
 		out.Nameserver = appendUniq(out.Nameserver, mihomoServer(e, group))
 		if e.Kind == KindPlain {
+			ip, _ := plainAddr(e.Address)
+			if a, err := netip.ParseAddr(ip); err == nil && a.Is4() {
+				// Some networks redirect UDP/53; TCP avoids that interception.
+				out.ProxyServerNameserver = appendUniq(out.ProxyServerNameserver, "tcp://"+mihomoServer(e, ""))
+			}
+		} else {
+			// DoH/DoT direct, not its bootstrap IP over port 53: that IP need not run a recursive resolver there.
 			out.ProxyServerNameserver = appendUniq(out.ProxyServerNameserver, mihomoServer(e, ""))
 		}
 	}
@@ -131,10 +137,10 @@ func (p Preset) MihomoDNS(group string) (MihomoDNS, error) {
 		out.TorrentApps = torrentApps()
 		out.Torrent = []MihomoProvider{{Name: torrentTag, Behavior: "domain", URL: fmt.Sprintf(mihomoGeositeURL, TorrentSite)}}
 	}
+	out.DefaultNameserver = bootstrapIPs(boot)
 	if len(out.ProxyServerNameserver) == 0 {
 		out.ProxyServerNameserver = []string{"system"}
 	}
-	out.DefaultNameserver = bootstrapIPs(boot)
 	return out, nil
 }
 

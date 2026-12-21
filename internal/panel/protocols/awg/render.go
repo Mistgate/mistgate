@@ -242,7 +242,8 @@ func (c clientConfig) conf() string {
 	line := func(k, v string) { b.WriteString(k + " = " + v + "\n") }
 	b.WriteString("[Interface]\n")
 	line("Address", c.address())
-	line("DNS", c.dns[0]+", "+c.dns[1])
+	dns := c.keyDNS()
+	line("DNS", dns[0]+", "+dns[1])
 	line("MTU", strconv.Itoa(c.s.MTU))
 	line("PrivateKey", c.priv)
 	line("Jc", strconv.Itoa(o.Jc))
@@ -379,7 +380,7 @@ func (c clientConfig) vpnDoc() vpnDoc {
 		Containers: []vpnContainer{{Container: "amnezia-awg2", AWG: vpnBlock{
 			Port: strconv.Itoa(c.port), TransportProto: "udp", ProtocolVersion: label, LastConfig: string(js),
 		}}},
-		DefaultContainer: "amnezia-awg2", DNS1: c.dns[0], DNS2: c.dns[1],
+		DefaultContainer: "amnezia-awg2", DNS1: c.keyDNS()[0], DNS2: c.keyDNS()[1],
 	}
 }
 

@@ -99,6 +99,37 @@ var ruDirectAllowed = sync.OnceValue(func() []string {
 // as the fewest networks (the list is the same for every key; the caller must not change it).
 func RUDirectAllowedIPs() []string { return ruDirectAllowed() }
 
+// keyDNS keeps DNS inside AllowedIPs: direct UDP/53 can be redirected on some networks.
+func (c clientConfig) keyDNS() [2]string {
+	if !c.ruDirect {
+		return c.dns
+	}
+	allowed := func(ip string) bool {
+		a, err := netip.ParseAddr(ip)
+		if err != nil || !a.Is4() {
+			return false
+		}
+		for _, g := range ruDirectExcluded {
+			for _, prefix := range strings.Fields(g.nets) {
+				if netip.MustParsePrefix(prefix).Contains(a) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	var result [2]string
+	for i := range result {
+		for _, candidate := range []string{c.dns[i], c.dns[1-i], fallbackDNS1, fallbackDNS2} {
+			if allowed(candidate) && (i == 0 || candidate != result[0]) {
+				result[i] = candidate
+				break
+			}
+		}
+	}
+	return result
+}
+
 // complement4 returns the IPv4 networks that cover every address except those of ex, smallest set, in address order.
 func complement4(ex []netip.Prefix) []string {
 	type span struct{ lo, hi uint64 }

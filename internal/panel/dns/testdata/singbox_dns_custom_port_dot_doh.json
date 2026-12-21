@@ -10,8 +10,10 @@
         "detour": "Mistgate"
       },
       {
-        "type": "local",
-        "tag": "local"
+        "type": "tcp",
+        "tag": "node-resolver",
+        "server": "9.9.9.9",
+        "server_port": 5353
       }
     ],
     "final": "remote",

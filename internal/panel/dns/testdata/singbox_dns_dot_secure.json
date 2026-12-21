@@ -12,8 +12,12 @@
         "detour": "Mistgate"
       },
       {
-        "type": "local",
-        "tag": "local"
+        "type": "tls",
+        "tag": "node-resolver",
+        "server": "9.9.9.9",
+        "tls": {
+          "server_name": "dns.quad9.net"
+        }
       }
     ],
     "final": "remote",

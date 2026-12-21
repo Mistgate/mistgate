@@ -16,8 +16,9 @@
         "server": "77.88.8.8"
       },
       {
-        "type": "local",
-        "tag": "local"
+        "type": "tcp",
+        "tag": "node-resolver",
+        "server": "1.1.1.1"
       }
     ],
     "rules": [
@@ -152,7 +153,7 @@
     ],
     "final": "Example VPN",
     "auto_detect_interface": true,
-    "default_domain_resolver": "local"
+    "default_domain_resolver": "node-resolver"
   },
   "experimental": {
     "cache_file": {

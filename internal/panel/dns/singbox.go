@@ -18,7 +18,7 @@ import (
 //   - rules: a split rule becomes {domain_suffix, action route, server split-N}; the resolver of a split rule is the
 //     first endpoint of the rule, queried directly (no detour). Only with SplitDirect on.
 //   - a DoH/DoT resolver is written as its IPv4 address plus tls.server_name (the host name), so that it needs no
-//     lookup of its own. The assembler also needs "local" (the system resolver) for route.default_domain_resolver.
+//     lookup of its own. Node hostnames use a direct TCP resolver before the tunnel connects.
 //   - a country list of a split rule (geo.go; a category alone has the geosite set only) is two remote binary rule sets (route.rule_set), a DNS rule {rule_set: the
 //     geosite one} to the split resolver and a route rule {rule_set: both} to direct. No download_detour: sing-box 1.14
 //     deprecates it, and without it the implicit client downloads through the default outbound (route.final, the selector),
@@ -29,8 +29,9 @@ import (
 
 // Tags of the servers in the block that the rest of the profile refers to.
 const (
-	SingboxRemoteTag = "remote" // dns.final
-	SingboxLocalTag  = "local"  // route.default_domain_resolver
+	SingboxRemoteTag = "remote"        // dns.final
+	SingboxLocalTag  = "local"         // fallback system resolver
+	SingboxNodeTag   = "node-resolver" // route.default_domain_resolver
 )
 
 // SingboxDNS is the dns block of one preset and what the assembler needs around it.
@@ -71,7 +72,7 @@ type SingboxSection struct {
 	Strategy string           `json:"strategy"`
 }
 
-// SingboxServer is one entry of dns.servers (types udp, tls, https and local).
+// SingboxServer is one entry of dns.servers (types udp, tcp, tls, https and local).
 type SingboxServer struct {
 	Type       string            `json:"type"`
 	Tag        string            `json:"tag"`
@@ -152,7 +153,21 @@ func (p Preset) SingboxDNS(group string) (SingboxDNS, error) {
 			out.Section.Rules = append(out.Section.Rules, SingboxDNSRule{RuleSet: []string{site}, Action: "route", Server: tag})
 		}
 	}
-	out.Section.Servers = append(out.Section.Servers, SingboxServer{Type: "local", Tag: SingboxLocalTag})
+	// Some networks redirect UDP/53; use TCP for node names before the tunnel exists.
+	// A DoH/DoT server goes direct as it is, not as its bootstrap IP over port 53 (that IP need not run a resolver there).
+	node := SingboxServer{Type: "local", Tag: SingboxLocalTag}
+	for _, e := range main {
+		if e.Kind != KindPlain {
+			node = singboxServer(e, SingboxNodeTag, "")
+			break
+		}
+		ip, port := plainAddr(e.Address)
+		if a, err := netip.ParseAddr(ip); err == nil && a.Is4() {
+			node = SingboxServer{Type: "tcp", Tag: SingboxNodeTag, Server: ip, ServerPort: portOff(strconv.Itoa(port), 53)}
+			break
+		}
+	}
+	out.Section.Servers = append(out.Section.Servers, node)
 	return out, nil
 }
 
