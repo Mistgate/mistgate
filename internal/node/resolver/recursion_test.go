@@ -85,12 +85,19 @@ func (l *lab) options(roots ...string) Options {
 func (l *lab) blackhole(ip string) (string, *atomic.Int32) {
 	l.t.Helper()
 	var n atomic.Int32
-	pc, err := net.ListenPacket("udp", net.JoinHostPort(ip, "0"))
-	if err != nil {
-		l.t.Fatal(err)
+	// TCP first, then UDP on the same port, retrying: Windows reserves TCP port ranges.
+	var pc net.PacketConn
+	var lis net.Listener
+	var err error
+	for i := 0; i < 64; i++ {
+		if lis, err = net.Listen("tcp", net.JoinHostPort(ip, "0")); err != nil {
+			continue
+		}
+		if pc, err = net.ListenPacket("udp", lis.Addr().String()); err == nil {
+			break
+		}
+		lis.Close()
 	}
-	port := pc.LocalAddr().(*net.UDPAddr).Port
-	lis, err := net.Listen("tcp", net.JoinHostPort(ip, fmt.Sprint(port)))
 	if err != nil {
 		l.t.Fatal(err)
 	}
@@ -117,7 +124,7 @@ func (l *lab) blackhole(ip string) (string, *atomic.Int32) {
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	l.ports[addr] = uint16(port)
+	l.ports[addr] = uint16(lis.Addr().(*net.TCPAddr).Port)
 	return lis.Addr().String(), &n
 }
 
@@ -415,6 +422,9 @@ func TestRecursionDeadServerSkipped(t *testing.T) {
 	r := New(l.options(rootAddr))
 	setSRTT(r, deadIP, 0)
 	setSRTT(r, liveIP, 10*time.Millisecond)
+	old := exploreOne
+	exploreOne = 0 // the order must be exactly by srtt here
+	t.Cleanup(func() { exploreOne = old })
 
 	if m := resolve(t, r, "www.dead.test.", dns.TypeA); !hasA(m, "www.dead.test.", "192.0.2.3") {
 		t.Fatalf("dead NS: %v", m)
@@ -1047,6 +1057,317 @@ func TestRecursionSRTTSelection(t *testing.T) {
 	}
 	if got := fast.Load(); got < window*4/5 {
 		t.Fatalf("fast server got %d of %d queries (slow got %d), want most", got, window, slow.Load())
+	}
+}
+
+// Fix 1: a server cannot give an address for a CNAME target that lives behind
+// a delegation cut; the target is resolved again from its own delegation and
+// the forged address is neither returned nor cached.
+func TestRecursionNoPoisonAcrossDelegationCut(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, exampleIP, childIP := l.reserve(), l.reserve(), l.reserve()
+
+	forged := &dns.A{
+		Hdr: dns.RR_Header{Name: "www.child.example.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 300},
+		A:   net.ParseIP("10.66.0.1"),
+	}
+	exampleZone := newZone("example.")
+	exampleZone.cname("a.example.", "www.child.example.", 300)
+	exampleZone.inject = []dns.RR{forged}
+	exampleZone.delegate("child.example.", 300, nsGlue{"ns.child.example.", childIP})
+
+	childZone := newZone("child.example.")
+	childZone.a("www.child.example.", "192.0.2.41", 300)
+
+	root := newZone(".")
+	root.delegate("example.", 300, nsGlue{"ns.example.", exampleIP})
+
+	l.serveAt(childIP, childZone)
+	l.serveAt(exampleIP, exampleZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	m := resolve(t, r, "a.example.", dns.TypeA)
+	if !hasA(m, "www.child.example.", "192.0.2.41") || hasA(m, "www.child.example.", "10.66.0.1") {
+		t.Fatalf("poison across delegation cut: %v", m)
+	}
+	if m := resolve(t, r, "www.child.example.", dns.TypeA); !hasA(m, "www.child.example.", "192.0.2.41") || hasA(m, "www.child.example.", "10.66.0.1") {
+		t.Fatalf("forged address was cached: %v", m)
+	}
+	if m := resolve(t, r, "a.example.", dns.TypeA); !hasA(m, "www.child.example.", "192.0.2.41") || hasA(m, "www.child.example.", "10.66.0.1") {
+		t.Fatalf("poison in cached answer: %v", m)
+	}
+}
+
+// Fix 2: a validated CNAME chain stays in the client's NXDOMAIN/NODATA answer,
+// with the target zone's SOA and rcode.
+func TestRecursionNegativeKeepsCNAME(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP := l.reserve(), l.reserve()
+
+	testZone := newZone("test.")
+	handler := dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		if len(q.Question) == 1 && strings.EqualFold(q.Question[0].Name, "alias.test.") && q.Question[0].Qtype == dns.TypeA {
+			m := new(dns.Msg)
+			m.SetReply(q)
+			m.Authoritative = true
+			m.Rcode = dns.RcodeNameError
+			m.Answer = []dns.RR{&dns.CNAME{
+				Hdr:    dns.RR_Header{Name: "alias.test.", Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: 300},
+				Target: "missing.test.",
+			}}
+			m.Ns = []dns.RR{testZone.soa(60)}
+			w.WriteMsg(m)
+			return
+		}
+		testZone.ServeDNS(w, q)
+	})
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+
+	l.serveAt(testIP, handler)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	m := resolve(t, r, "alias.test.", dns.TypeA)
+	if m.Rcode != dns.RcodeNameError {
+		t.Fatalf("rcode = %d, want NXDOMAIN: %v", m.Rcode, m)
+	}
+	if target := findCNAME(m.Answer, "alias.test."); !strings.EqualFold(target, "missing.test.") {
+		t.Fatalf("CNAME chain lost in negative answer: target %q, answer %v", target, m.Answer)
+	}
+	if !hasSOA(m) || len(m.Ns) == 0 || !strings.EqualFold(m.Ns[0].Header().Name, "test.") {
+		t.Fatalf("target zone SOA missing: %v", m.Ns)
+	}
+}
+
+// Fix 3: a DNAME at an ancestor of the asked name is applied for the
+// descendant, keeping the DNAME and the synthesised CNAME in the answer.
+func TestRecursionDNAMEForDescendant(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP, oldIP, newIP := l.reserve(), l.reserve(), l.reserve(), l.reserve()
+
+	old := dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(q)
+		m.Authoritative = true
+		name := strings.ToLower(q.Question[0].Name)
+		if name == "www.old.test." && q.Question[0].Qtype == dns.TypeA {
+			m.Answer = []dns.RR{&dns.DNAME{
+				Hdr:    dns.RR_Header{Name: "old.test.", Rrtype: dns.TypeDNAME, Class: dns.ClassINET, Ttl: 300},
+				Target: "new.test.",
+			}}
+			w.WriteMsg(m)
+			return
+		}
+		m.Ns = []dns.RR{&dns.SOA{
+			Hdr:     dns.RR_Header{Name: "old.test.", Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 60},
+			Ns:      "ns.old.test.",
+			Mbox:    "host.old.test.",
+			Serial:  1,
+			Refresh: 3600,
+			Retry:   600,
+			Expire:  86400,
+			Minttl:  60,
+		}}
+		w.WriteMsg(m)
+	})
+	target := newZone("new.test.")
+	target.a("www.new.test.", "192.0.2.13", 300)
+	testZone := newZone("test.")
+	testZone.delegate("old.test.", 300, nsGlue{"ns.old.test.", oldIP})
+	testZone.delegate("new.test.", 300, nsGlue{"ns.new.test.", newIP})
+
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+
+	l.serveAt(oldIP, old)
+	l.serveAt(newIP, target)
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	m := resolve(t, r, "www.old.test.", dns.TypeA)
+	if countType(m, dns.TypeDNAME) != 1 || countType(m, dns.TypeCNAME) != 1 {
+		t.Fatalf("DNAME/CNAME missing from answer: %v", m)
+	}
+	if got := findCNAME(m.Answer, "www.old.test."); !strings.EqualFold(got, "www.new.test.") {
+		t.Fatalf("synthesised CNAME target = %q, want www.new.test.: %v", got, m.Answer)
+	}
+	if !hasA(m, "www.new.test.", "192.0.2.13") {
+		t.Fatalf("DNAME target not resolved: %v", m)
+	}
+}
+
+// Fix 4: asking for type CNAME stops at the CNAME record and does not chase
+// its target.
+func TestRecursionCNAMEQueryStopsAtCNAME(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP := l.reserve(), l.reserve()
+
+	testZone := newZone("test.")
+	testZone.cname("alias.test.", "missing.test.", 300)
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	m := resolve(t, r, "alias.test.", dns.TypeCNAME)
+	if m.Rcode != dns.RcodeSuccess {
+		t.Fatalf("CNAME query rcode = %d, want NOERROR: %v", m.Rcode, m)
+	}
+	if got := findCNAME(m.Answer, "alias.test."); !strings.EqualFold(got, "missing.test.") {
+		t.Fatalf("CNAME answer = %q: %v", got, m.Answer)
+	}
+	if countType(m, dns.TypeCNAME) != 1 || len(m.Answer) != 1 {
+		t.Fatalf("CNAME query chased its target: %v", m.Answer)
+	}
+}
+
+// Fix 5: a server that SERVFAILs the minimised intermediate name but answers
+// the full name makes minimisation fall back to the full name on the same zone.
+func TestRecursionQNameMinimisationSERVFAILFallback(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP, authIP := l.reserve(), l.reserve(), l.reserve()
+
+	var minimised, full atomic.Int32
+	auth := dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		name := strings.ToLower(q.Question[0].Name)
+		if name == "sub.example.test." && q.Question[0].Qtype == dns.TypeA {
+			minimised.Add(1)
+			w.WriteMsg(response(q, dns.RcodeServerFailure))
+			return
+		}
+		if name == "www.sub.example.test." && q.Question[0].Qtype == dns.TypeA {
+			full.Add(1)
+			m := new(dns.Msg)
+			m.SetReply(q)
+			m.Answer = []dns.RR{&dns.A{
+				Hdr: dns.RR_Header{Name: q.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+				A:   net.ParseIP("192.0.2.56"),
+			}}
+			w.WriteMsg(m)
+			return
+		}
+		w.WriteMsg(response(q, dns.RcodeNameError))
+	})
+	testZone := newZone("test.")
+	testZone.delegate("example.test.", 300, nsGlue{"ns.example.test.", authIP})
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+
+	l.serveAt(authIP, auth)
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	m := resolve(t, r, "www.sub.example.test.", dns.TypeA)
+	if !hasA(m, "www.sub.example.test.", "192.0.2.56") {
+		t.Fatalf("SERVFAIL on minimised name did not fall back to full name: %v", m)
+	}
+	if minimised.Load() == 0 || full.Load() == 0 {
+		t.Fatalf("queries: minimised=%d full=%d, want both", minimised.Load(), full.Load())
+	}
+}
+
+// Fix 6: a delegation lives no longer than the glue it was reached by, so a
+// glue TTL of 5 s expires the cached address before 6 s.
+func TestRecursionDelegationExpiryBoundedByGlue(t *testing.T) {
+	setFastTimeouts(t)
+	oldNow := delegationNow
+	base := time.Unix(1_700_000_000, 0)
+	now := base
+	delegationNow = func() time.Time { return now }
+	t.Cleanup(func() { delegationNow = oldNow })
+
+	l := newLab(t)
+	rootIP, testIP, oldIP, newIP := l.reserve(), l.reserve(), l.reserve(), l.reserve()
+
+	testZone := newZone("test.")
+	testZone.children["child.test."] = []dns.RR{&dns.NS{
+		Hdr: dns.RR_Header{Name: "child.test.", Rrtype: dns.TypeNS, Class: dns.ClassINET, Ttl: 300},
+		Ns:  "ns.child.test.",
+	}}
+	testZone.glue["child.test."] = []dns.RR{&dns.A{
+		Hdr: dns.RR_Header{Name: "ns.child.test.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 5},
+		A:   net.ParseIP(oldIP),
+	}}
+
+	oldZone := newZone("child.test.")
+	oldZone.a("a.child.test.", "192.0.2.10", 300)
+	oldZone.a("b.child.test.", "192.0.2.10", 300)
+	movedZone := newZone("child.test.")
+	movedZone.a("a.child.test.", "192.0.2.20", 300)
+	movedZone.a("b.child.test.", "192.0.2.20", 300)
+
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+
+	l.serveAt(oldIP, oldZone)
+	l.serveAt(newIP, movedZone)
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	if m := resolve(t, r, "a.child.test.", dns.TypeA); !hasA(m, "a.child.test.", "192.0.2.10") {
+		t.Fatalf("first query: %v", m)
+	}
+	testZone.glue["child.test."] = []dns.RR{&dns.A{
+		Hdr: dns.RR_Header{Name: "ns.child.test.", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 5},
+		A:   net.ParseIP(newIP),
+	}}
+	now = base.Add(6 * time.Second)
+	if m := resolve(t, r, "b.child.test.", dns.TypeA); !hasA(m, "b.child.test.", "192.0.2.20") || hasA(m, "b.child.test.", "192.0.2.10") {
+		t.Fatalf("stale glue used after its TTL: %v", m)
+	}
+}
+
+// Fix 7: a forged UDP reply with the wrong question case followed by a failed
+// TCP retry does not put the server in the no-0x20 set.
+func TestRecursion0x20RememberedOnlyAfterTCPConfirm(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP, authIP := l.reserve(), l.reserve(), l.reserve()
+
+	auth := dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		if _, ok := w.RemoteAddr().(*net.UDPAddr); ok {
+			m := new(dns.Msg)
+			m.SetReply(q)
+			name := q.Question[0].Name
+			if lower := strings.ToLower(name); lower != name {
+				m.Question[0].Name = lower
+			} else {
+				m.Question[0].Name = strings.ToUpper(name)
+			}
+			m.Answer = []dns.RR{&dns.A{
+				Hdr: dns.RR_Header{Name: name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+				A:   net.ParseIP("192.0.2.88"),
+			}}
+			w.WriteMsg(m)
+			return
+		}
+		w.Close() // the TCP retry fails
+	})
+	testZone := newZone("test.")
+	testZone.delegate("case.test.", 300, nsGlue{"ns.case.test.", authIP})
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+
+	l.serveAt(authIP, auth)
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	_ = resolve(t, r, "www.case.test.", dns.TypeA)
+	if !r.rec.caseOK(netip.MustParseAddr(authIP)) {
+		t.Fatal("server was put in noCase after a failed TCP retry")
 	}
 }
 

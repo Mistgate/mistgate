@@ -20,6 +20,12 @@ var (
 	recursionSoftTimeout = 1500 * time.Millisecond // recursion gives up and falls back
 	recursionBudget      = 5 * time.Second
 	serverDownFor        = 30 * time.Second
+	// delegationFloor is the shortest life of a cached delegation. It exists
+	// only so that a zero TTL does not mean "always expired".
+	delegationFloor = 5 * time.Second
+	// delegationNow is the clock used for delegation expiry; tests advance it
+	// to check delegation lifetimes without sleeping.
+	delegationNow = time.Now
 )
 
 const (
@@ -129,7 +135,7 @@ func randomID() uint16 {
 // closest returns the cached delegation with the longest zone that encloses name.
 func (rc *recursor) closest(name string) *delegation {
 	labels := dns.SplitDomainName(dns.Fqdn(name))
-	now := time.Now()
+	now := delegationNow()
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
 	for i := 0; i <= len(labels); i++ {
@@ -149,7 +155,7 @@ func (rc *recursor) store(d *delegation) {
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
 	if len(rc.delegations) >= maxDelegations {
-		now := time.Now()
+		now := delegationNow()
 		for k, v := range rc.delegations {
 			if now.After(v.expires) {
 				delete(rc.delegations, k)
@@ -215,8 +221,10 @@ func (w *walker) resolve(name string, qtype, qclass uint16, depth int) (*dns.Msg
 			return nil, err
 		}
 		out.Answer = append(out.Answer, m.Answer...)
-		out.Ns = append(out.Ns, m.Ns...)
+		out.Ns = m.Ns
 		if m.Rcode != dns.RcodeSuccess {
+			// The validated CNAME chain stays in the answer: it explains why the
+			// target is negative and the client must see it.
 			out.Rcode = m.Rcode
 			return out, nil
 		}
@@ -241,6 +249,10 @@ func (w *walker) resolve(name string, qtype, qclass uint16, depth int) (*dns.Msg
 			seen[strings.ToLower(next)] = true
 			next = target
 		}
+		// The CNAME RRset is what was asked for: the target is not chased.
+		if qtype == dns.TypeCNAME && hasQType(m.Answer, cur, dns.TypeCNAME) {
+			return out, nil
+		}
 		if hasQType(m.Answer, next, qtype) {
 			return out, nil
 		}
@@ -264,11 +276,11 @@ func (w *walker) iterate(name string, qtype, qclass uint16, depth int) (*dns.Msg
 		switch resp.Rcode {
 		case dns.RcodeSuccess:
 		case dns.RcodeNameError:
-			return negative(resp, zone), nil
+			return negative(resp, zone, name, qtype), nil
 		default:
 			return nil, fmt.Errorf("upstream rcode %d", resp.Rcode)
 		}
-		if ans := chainAnswers(resp.Answer, name, zone, qtype); len(ans) > 0 {
+		if ans := authoritative(resp.Answer, name, zone, qtype); len(ans) > 0 {
 			return &dns.Msg{
 				MsgHdr: dns.MsgHdr{Response: true, Rcode: dns.RcodeSuccess},
 				Answer: ans,
@@ -283,7 +295,9 @@ func (w *walker) iterate(name string, qtype, qclass uint16, depth int) (*dns.Msg
 			zone, servers = child, next
 			continue
 		}
-		return negative(resp, zone), nil // NODATA
+		// No answer and no referral: NODATA. Any CNAME chain for name in this
+		// response is kept, and the SOA comes from the zone that gave it.
+		return negative(resp, zone, name, qtype), nil
 	}
 	return nil, errSteps
 }
@@ -306,6 +320,7 @@ func (w *walker) servers(d *delegation) []netip.AddrPort {
 // ask tries the delegation's servers in order until one gives a usable answer.
 func (w *walker) ask(zone string, servers []netip.AddrPort, name string, qtype, qclass uint16) (*dns.Msg, error) {
 	var last error
+	var lastRcode *serverRcode
 	up := make([]netip.AddrPort, 0, len(servers))
 	for _, s := range servers {
 		if !w.rc.isDown(s) {
@@ -335,19 +350,25 @@ func (w *walker) ask(zone string, servers []netip.AddrPort, name string, qtype, 
 			continue
 		}
 		w.rc.observe(s, time.Since(start))
-		if m.Rcode == dns.RcodeRefused || m.Rcode == dns.RcodeServerFailure || m.Rcode == dns.RcodeNotImplemented {
-			last = fmt.Errorf("server %s rcode %d", s, m.Rcode)
+		if m.Rcode == dns.RcodeRefused || m.Rcode == dns.RcodeServerFailure || m.Rcode == dns.RcodeNotImplemented || m.Rcode == dns.RcodeFormatError {
+			lastRcode = &serverRcode{rcode: m.Rcode}
+			last = lastRcode
 			continue
 		}
 		if lame(m, zone, name) {
 			last = fmt.Errorf("lame server %s", s)
 			continue
 		}
-		if m.Rcode == dns.RcodeSuccess && len(m.Answer) > 0 && len(chainAnswers(m.Answer, name, zone, qtype)) == 0 {
+		if m.Rcode == dns.RcodeSuccess && len(m.Answer) > 0 && len(authoritative(m.Answer, name, zone, qtype)) == 0 {
 			last = fmt.Errorf("bad bailiwick from %s", s)
 			continue
 		}
 		return m, nil
+	}
+	if lastRcode != nil {
+		// A server did answer the question, just declined it; remember that
+		// even if another server of the zone timed out.
+		return nil, lastRcode
 	}
 	if last == nil {
 		last = errNoServers
@@ -355,15 +376,42 @@ func (w *walker) ask(zone string, servers []netip.AddrPort, name string, qtype, 
 	return nil, last
 }
 
+// serverRcode is a server's own answer about the name it was asked: it exists
+// (or not) and the server declines to answer that question. It is not a
+// timeout or a budget failure, so QNAME minimisation may re-ask the full name
+// of the same zone instead of giving up.
+type serverRcode struct{ rcode int }
+
+func (e *serverRcode) Error() string { return fmt.Sprintf("upstream rcode %d", e.rcode) }
+
+// asServerRcode reports whether err is a server's rcode answer rather than a
+// transport failure.
+func asServerRcode(err error) bool {
+	var sr *serverRcode
+	return errors.As(err, &sr)
+}
+
 // exchange sends one query to a server, handling EDNS failure, truncation and
 // the suspicious-negative TCP re-ask.
 func (w *walker) exchange(server netip.AddrPort, name string, qtype, qclass uint16) (*dns.Msg, error) {
 	m, err := w.query(server, "udp", name, qtype, qclass, true)
 	if errors.Is(err, errCase) {
-		// The server rewrites the question case, so 0x20 cannot be checked
-		// there: remember it for an hour and ask again over TCP once.
-		w.rc.noCaseFor(server.Addr())
-		m, err = w.query(server, "tcp", name, qtype, qclass, true)
+		// A UDP datagram that echoes the ID and question but not its case may
+		// be forged. Only a TCP retry that also fails the case check confirms
+		// that the server rewrites the question case: then its TCP answer is
+		// authentic and the server is remembered as not echoing the case.
+		// A failed TCP retry proves nothing, and a TCP answer that echoes its
+		// case shows the server is fine.
+		t, terr := w.query(server, "tcp", name, qtype, qclass, true)
+		switch {
+		case errors.Is(terr, errCase):
+			w.rc.noCaseFor(server.Addr())
+			m, err = t, nil
+		case terr == nil:
+			m, err = t, nil
+		default:
+			return nil, terr
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -437,7 +485,7 @@ func (w *walker) query(server netip.AddrPort, network, name string, qtype, qclas
 		}
 		if valid(q, m) {
 			if randomised && m.Question[0].Name != q.Question[0].Name {
-				return nil, errCase
+				return m, errCase
 			}
 			return m, nil
 		}
@@ -466,7 +514,11 @@ func (w *walker) delegate(zone, child string, ns []dns.RR, resp *dns.Msg, depth 
 	if len(names) == 0 {
 		return nil, errNoServers
 	}
-	glue := make(map[string][]netip.Addr)
+	type addrSet struct {
+		addrs []netip.Addr
+		ttl   uint32
+	}
+	glue := make(map[string]*addrSet)
 	for _, rr := range resp.Extra {
 		owner := strings.ToLower(rr.Header().Name)
 		if !within(owner, zone) {
@@ -475,22 +527,39 @@ func (w *walker) delegate(zone, child string, ns []dns.RR, resp *dns.Msg, depth 
 		if !containsFold(names, owner) {
 			continue
 		}
+		g := glue[owner]
+		if g == nil {
+			g = &addrSet{ttl: rr.Header().Ttl}
+			glue[owner] = g
+		}
+		if rr.Header().Ttl < g.ttl {
+			g.ttl = rr.Header().Ttl
+		}
 		switch a := rr.(type) {
 		case *dns.A:
 			if ip, ok := netip.AddrFromSlice(a.A); ok {
-				glue[owner] = append(glue[owner], ip.Unmap())
+				g.addrs = append(g.addrs, ip.Unmap())
 			}
 		case *dns.AAAA:
 			if w.r.opts.IPv6 {
 				if ip, ok := netip.AddrFromSlice(a.AAAA); ok {
-					glue[owner] = append(glue[owner], ip)
+					g.addrs = append(g.addrs, ip)
 				}
 			}
 		}
 	}
 	var addrs []netip.Addr
 	for _, n := range names {
-		addrs = append(addrs, glue[strings.ToLower(n)]...)
+		g := glue[strings.ToLower(n)]
+		if g == nil || len(g.addrs) == 0 {
+			continue
+		}
+		addrs = append(addrs, g.addrs...)
+		// The delegation lives no longer than the glue its servers were
+		// reached by: a moved server must be noticed when its glue expires.
+		if g.ttl < ttl {
+			ttl = g.ttl
+		}
 	}
 	if len(addrs) == 0 {
 		if depth+1 > maxNSDepth {
@@ -513,10 +582,16 @@ func (w *walker) delegate(zone, child string, ns []dns.RR, resp *dns.Msg, depth 
 					case *dns.A:
 						if ip, ok := netip.AddrFromSlice(a.A); ok {
 							addrs = append(addrs, ip.Unmap())
+							if rr.Header().Ttl < ttl {
+								ttl = rr.Header().Ttl
+							}
 						}
 					case *dns.AAAA:
 						if ip, ok := netip.AddrFromSlice(a.AAAA); ok {
 							addrs = append(addrs, ip)
+							if rr.Header().Ttl < ttl {
+								ttl = rr.Header().Ttl
+							}
 						}
 					}
 				}
@@ -529,10 +604,11 @@ func (w *walker) delegate(zone, child string, ns []dns.RR, resp *dns.Msg, depth 
 	if ttl > 3600 {
 		ttl = 3600
 	}
-	if ttl < 30 {
-		ttl = 30
+	life := time.Duration(ttl) * time.Second
+	if life < delegationFloor {
+		life = delegationFloor
 	}
-	w.rc.store(&delegation{zone: dns.Fqdn(child), ns: names, addrs: addrs, expires: time.Now().Add(time.Duration(ttl) * time.Second)})
+	w.rc.store(&delegation{zone: dns.Fqdn(child), ns: names, addrs: addrs, expires: delegationNow().Add(life)})
 	servers := make([]netip.AddrPort, 0, len(addrs))
 	for _, a := range addrs {
 		servers = append(servers, w.r.addrPort(a))
@@ -540,9 +616,13 @@ func (w *walker) delegate(zone, child string, ns []dns.RR, resp *dns.Msg, depth 
 	return servers, nil
 }
 
-func negative(resp *dns.Msg, zone string) *dns.Msg {
+// negative builds the response for a negative answer: the CNAME chain that the
+// zone validated for name (if its answer carried one), the SOA of the zone that
+// gave the answer, and that zone's rcode.
+func negative(resp *dns.Msg, zone, name string, qtype uint16) *dns.Msg {
 	return &dns.Msg{
 		MsgHdr: dns.MsgHdr{Response: true, Rcode: resp.Rcode},
+		Answer: authoritative(resp.Answer, name, zone, qtype),
 		Ns:     soaRecords(resp.Ns, zone),
 	}
 }
@@ -636,85 +716,77 @@ func containsFold(list []string, s string) bool {
 	return false
 }
 
-// chainAnswers returns the records of the CNAME chain starting at name that are
-// at or below zone. Out-of-bailiwick records are dropped.
-func chainAnswers(answer []dns.RR, name, zone string, qtype uint16) []dns.RR {
-	byOwner := make(map[string][]dns.RR, len(answer))
-	var dnames []*dns.DNAME
+// authoritative keeps only the records the answering server is authoritative
+// for: the CNAME for name, the RRset of qtype for name, or a DNAME at an
+// ancestor of name together with the CNAME synthesised for name. Records owned
+// by a CNAME target are never taken from the same response, because that target
+// may live behind another delegation: resolve always asks for it again from its
+// own closest delegation.
+func authoritative(answer []dns.RR, name, zone string, qtype uint16) []dns.RR {
+	want := strings.ToLower(dns.Fqdn(name))
+	var cname, rrset []dns.RR
+	var dname *dns.DNAME
+	dnameOwner := ""
 	for _, rr := range answer {
-		if !within(rr.Header().Name, zone) {
+		owner := strings.ToLower(rr.Header().Name)
+		if !within(owner, zone) {
 			continue
 		}
-		key := strings.ToLower(rr.Header().Name)
-		byOwner[key] = append(byOwner[key], rr)
-		if d, ok := rr.(*dns.DNAME); ok {
-			dnames = append(dnames, d)
-		}
-	}
-	var out []dns.RR
-	cur := strings.ToLower(dns.Fqdn(name))
-	seen := make(map[string]bool)
-	for len(out) < 64 {
-		rrs := byOwner[cur]
-		if len(rrs) == 0 {
-			break
-		}
-		var cname *dns.CNAME
-		for _, rr := range rrs {
-			switch v := rr.(type) {
-			case *dns.CNAME:
-				if strings.EqualFold(v.Hdr.Name, cur) {
-					cname = v
-					out = append(out, v)
+		switch v := rr.(type) {
+		case *dns.CNAME:
+			if owner == want {
+				cname = append(cname, v)
+			}
+		case *dns.DNAME:
+			if owner == want {
+				if qtype == dns.TypeDNAME {
+					rrset = append(rrset, v)
 				}
-			case *dns.DNAME:
-			default:
-				if rr.Header().Rrtype == qtype {
-					out = append(out, rr)
-				}
-			}
-		}
-		if cname != nil {
-			next := strings.ToLower(cname.Target)
-			if seen[next] {
-				break
-			}
-			seen[next] = true
-			cur = next
-			continue
-		}
-		if synth := synthDNAME(dnames, cur); synth != nil {
-			out = append(out, synth)
-			next := strings.ToLower(synth.Target)
-			if seen[next] {
-				break
-			}
-			seen[next] = true
-			cur = next
-			continue
-		}
-		break
-	}
-	return out
-}
-
-func synthDNAME(dnames []*dns.DNAME, name string) *dns.CNAME {
-	labels := dns.SplitDomainName(name)
-	for i := 1; i < len(labels); i++ {
-		anc := dns.Fqdn(strings.Join(labels[i:], "."))
-		for _, d := range dnames {
-			if !strings.EqualFold(d.Hdr.Name, anc) {
 				continue
 			}
-			prefix := strings.Join(labels[:i], ".")
-			target := dns.Fqdn(prefix + "." + strings.TrimSuffix(d.Target, "."))
-			return &dns.CNAME{
-				Hdr:    dns.RR_Header{Name: dns.Fqdn(name), Rrtype: dns.TypeCNAME, Class: dns.ClassINET, Ttl: d.Hdr.Ttl},
-				Target: target,
+			// A DNAME redirects names below its owner, never the owner itself.
+			if dns.IsSubDomain(owner, want) && len(owner) > len(dnameOwner) {
+				dname, dnameOwner = v, owner
+			}
+		default:
+			if owner == want && rr.Header().Rrtype == qtype {
+				rrset = append(rrset, rr)
 			}
 		}
 	}
+	if dname != nil {
+		if synth := synthDNAME(dname, name); synth != nil {
+			return []dns.RR{dname, synth}
+		}
+	}
+	if len(cname) > 0 {
+		return cname
+	}
+	if len(rrset) > 0 {
+		return rrset
+	}
 	return nil
+}
+
+// synthDNAME builds the CNAME that a DNAME at an ancestor of name implies
+// (RFC 6672 section 2.2).
+func synthDNAME(d *dns.DNAME, name string) *dns.CNAME {
+	labels := dns.SplitDomainName(dns.Fqdn(name))
+	olabels := dns.SplitDomainName(dns.Fqdn(d.Hdr.Name))
+	if len(labels) <= len(olabels) {
+		return nil
+	}
+	off := len(labels) - len(olabels)
+	for i := range olabels {
+		if !strings.EqualFold(labels[off+i], olabels[i]) {
+			return nil
+		}
+	}
+	prefix := strings.Join(labels[:off], ".")
+	return &dns.CNAME{
+		Hdr:    dns.RR_Header{Name: dns.Fqdn(name), Rrtype: dns.TypeCNAME, Class: d.Hdr.Class, Ttl: d.Hdr.Ttl},
+		Target: dns.Fqdn(prefix + "." + strings.TrimSuffix(d.Target, ".")),
+	}
 }
 
 func findCNAME(answer []dns.RR, name string) string {

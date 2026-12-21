@@ -27,6 +27,12 @@ func (w *walker) lookup(zone string, servers []netip.AddrPort, name string, qtyp
 		w.qmin++
 		resp, err := w.ask(zone, servers, min, dns.TypeA, qclass)
 		if err != nil {
+			// A server that answered the minimised question with SERVFAIL,
+			// REFUSED or FORMERR may still answer the full name; only a
+			// timeout, the budget or the context ends the lookup here.
+			if asServerRcode(err) {
+				break
+			}
 			return nil, err // the zone's servers did not answer: re-asking the full name would only wait again
 		}
 		if ns, _ := referral(resp, zone, name); len(ns) > 0 {

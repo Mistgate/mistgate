@@ -10,11 +10,13 @@ import (
 )
 
 // Tunables. They are variables so tests can shorten them.
-var caseMemory = time.Hour // how long a server that rewrites the question case is left alone
+var (
+	caseMemory = time.Hour // how long a server that rewrites the question case is left alone
+	exploreOne = 13        // out of 256: about 1 in 20 queries asks the second-best server
+)
 
 const (
 	stateMax    = 4096 // per-server state is bounded: 4096 servers
-	exploreOne  = 13   // out of 256: about 1 in 20 queries asks the second-best server
 	maxNewRTT   = 50   // a server never seen before starts at a random 0..50 ms
 	srttDivisor = 8    // srtt = 7/8 old + 1/8 new
 )
