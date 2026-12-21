@@ -3,8 +3,11 @@ package egress
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
 	"net"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,26 +31,40 @@ func mustDNSPack(t *testing.T, m dnsmessage.Message) []byte {
 	return b
 }
 
+func clearDNSDown() {
+	tcpDNSDown.Lock()
+	clear(tcpDNSDown.entries)
+	tcpDNSDown.Unlock()
+}
+func testDNSQuery(t *testing.T) []byte {
+	m := testDNSMessage(t, 0)
+	m.Response = false
+	return mustDNSPack(t, m)
+}
+
 func TestUDPConfirmNXDOMAIN(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		code  dnsmessage.RCode
-		mode  string
-		large bool
-		small bool
+		name     string
+		code     dnsmessage.RCode
+		mode     string
+		large    bool
+		small    bool
+		opt      bool
+		optSmall bool
+		wrong    bool
 	}{
-		{name: "success"}, {name: "nxdomain", code: dnsmessage.RCodeNameError}, {name: "servfail", code: dnsmessage.RCodeServerFailure}, {name: "refused", mode: "refused"}, {name: "timeout", mode: "timeout"}, {name: "large", large: true}, {name: "small buffer", small: true},
+		{name: "success"}, {name: "nxdomain", code: dnsmessage.RCodeNameError}, {name: "servfail", code: dnsmessage.RCodeServerFailure}, {name: "refused", mode: "refused"}, {name: "timeout", mode: "timeout"}, {name: "large", large: true}, {name: "small buffer", small: true}, {name: "EDNS large", large: true, opt: true}, {name: "EDNS truncated", large: true, opt: true, optSmall: true}, {name: "wrong TCP question", wrong: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tcpDNSDown.Clear()
-			udp, err := net.ListenPacket("udp4", "127.0.0.1:53")
+			clearDNSDown()
+			udp, err := net.ListenPacket("udp4", dnsTestAddr())
 			if err != nil {
 				t.Skipf("loopback port 53 unavailable: %v", err)
 			}
 			defer udp.Close()
 			var ln net.Listener
 			if tc.mode != "refused" {
-				ln, err = net.Listen("tcp4", "127.0.0.1:53")
+				ln, err = net.Listen("tcp4", dnsTestAddr())
 				if err != nil {
 					t.Skipf("loopback TCP port 53 unavailable: %v", err)
 				}
@@ -70,7 +87,7 @@ func TestUDPConfirmNXDOMAIN(t *testing.T) {
 					}
 					defer conn.Close()
 					if tc.mode == "timeout" {
-						<-time.After(2500 * time.Millisecond)
+						<-time.After(1500 * time.Millisecond)
 						return
 					}
 					var size [2]byte
@@ -88,6 +105,9 @@ func TestUDPConfirmNXDOMAIN(t *testing.T) {
 					gotQuery <- m
 					m.Response = true
 					m.RCode = tc.code
+					if tc.wrong {
+						m.Questions[0].Name = dnsmessage.MustNewName("other.test.")
+					}
 					if tc.small {
 						m.Answers = append(m.Answers, dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: m.Questions[0].Name, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}, Body: &dnsmessage.AResource{A: [4]byte{1, 2, 3, 4}}})
 					}
@@ -105,12 +125,24 @@ func TestUDPConfirmNXDOMAIN(t *testing.T) {
 				}()
 			}
 			out := New(nil, AllowPrivate())
-			c, err := out.UDP("127.0.0.1:53")
+			other := New(nil, AllowPrivate())
+			markTCPDNSDown(tcpDNSKey{other.ad.PluggableOutbound.(*stage), dnsTestAddr()})
+			c, err := out.UDP(dnsTestAddr())
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer c.Close()
-			if _, err = c.WriteTo([]byte("query"), "127.0.0.1:53"); err != nil {
+			query := testDNSQuery(t)
+			if tc.opt {
+				var m dnsmessage.Message
+				_ = m.Unpack(query)
+				m.Additionals = []dnsmessage.Resource{{Header: dnsmessage.ResourceHeader{Name: dnsmessage.MustNewName("."), Type: dnsmessage.TypeOPT, Class: 4096, TTL: 0x8000}, Body: &dnsmessage.OPTResource{}}}
+				if tc.optSmall {
+					m.Additionals[0].Header.Class = 512
+				}
+				query = mustDNSPack(t, m)
+			}
+			if _, err = c.WriteTo(query, dnsTestAddr()); err != nil {
 				t.Fatal(err)
 			}
 			size := 4096
@@ -123,11 +155,14 @@ func TestUDPConfirmNXDOMAIN(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if time.Since(start) > 2300*time.Millisecond {
+			if time.Since(start) > 1400*time.Millisecond {
 				t.Fatal("check exceeded budget")
 			}
 			b = b[:n]
-			if tc.mode != "" || tc.code != 0 {
+			if tc.mode != "" || tc.code != 0 || tc.wrong {
+				if tc.mode != "" && !tcpDNSIsDown(tcpDNSKey{out.ad.PluggableOutbound.(*stage), dnsTestAddr()}) {
+					t.Fatal("failure not cached")
+				}
 				if !bytes.Equal(b, original) {
 					t.Fatal("original response changed")
 				}
@@ -137,38 +172,17 @@ func TestUDPConfirmNXDOMAIN(t *testing.T) {
 			if err = m.Unpack(b); err != nil {
 				t.Fatal(err)
 			}
-			if m.ID != 1234 || m.RCode != dnsmessage.RCodeSuccess || m.Truncated != (tc.large || tc.small) {
+			if m.ID != 1234 || m.RCode != dnsmessage.RCodeSuccess || m.Truncated != ((tc.large && (!tc.opt || tc.optSmall)) || tc.small) {
 				t.Fatalf("response: %+v", m.Header)
 			}
 			q := <-gotQuery
+			if tc.opt && (len(q.Additionals) != 1 || q.Additionals[0].Header.TTL&0x8000 == 0 || (!tc.optSmall && (len(m.Answers) != 100 || len(b) <= 1232)) || (tc.optSmall && (len(m.Additionals) != 1 || m.Additionals[0].Header.Type != dnsmessage.TypeOPT))) {
+				t.Fatal("EDNS query or full answer lost")
+			}
 			if q.Response || !q.RecursionDesired || !q.CheckingDisabled || q.ID != 1234 {
 				t.Fatalf("query: %+v", q.Header)
 			}
 		})
-	}
-}
-
-func TestDNSRetryParsing(t *testing.T) {
-	m := testDNSMessage(t, dnsmessage.RCodeNameError)
-	opt := dnsmessage.Resource{Header: dnsmessage.ResourceHeader{Name: dnsmessage.MustNewName("."), Type: dnsmessage.TypeOPT, Class: 1232, TTL: 0x8000}, Body: &dnsmessage.OPTResource{}}
-	m.Additionals = []dnsmessage.Resource{opt}
-	b := mustDNSPack(t, m)
-	q, ok := dnsRetryQuery(b)
-	if !ok {
-		t.Fatal("valid NXDOMAIN rejected")
-	}
-	var decoded dnsmessage.Message
-	if decoded.Unpack(q) != nil || len(decoded.Additionals) != 1 || decoded.Additionals[0].Header.TTL&0x8000 == 0 {
-		t.Fatal("OPT DO lost")
-	}
-	for _, bad := range [][]byte{nil, []byte("garbage"), mustDNSPack(t, testDNSMessage(t, dnsmessage.RCodeSuccess))} {
-		if _, ok := dnsRetryQuery(bad); ok {
-			t.Fatal("invalid message accepted")
-		}
-	}
-	m.Questions = append(m.Questions, m.Questions[0])
-	if _, ok := dnsRetryQuery(mustDNSPack(t, m)); ok {
-		t.Fatal("two questions accepted")
 	}
 }
 
@@ -205,7 +219,7 @@ func TestUDPNoRetryOtherPort(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	c.WriteTo([]byte("query"), pc.LocalAddr().String())
+	c.WriteTo(testDNSQuery(t), pc.LocalAddr().String())
 	b := make([]byte, 512)
 	n, _, err := c.ReadFrom(b)
 	if err != nil || !bytes.Equal(b[:n], original) {
@@ -219,12 +233,12 @@ func TestUDPNoRetryOtherPort(t *testing.T) {
 }
 
 func TestUDPNoRetryNormal(t *testing.T) {
-	udp, err := net.ListenPacket("udp4", "127.0.0.1:53")
+	udp, err := net.ListenPacket("udp4", dnsTestAddr())
 	if err != nil {
 		t.Skip(err)
 	}
 	defer udp.Close()
-	ln, err := net.Listen("tcp4", "127.0.0.1:53")
+	ln, err := net.Listen("tcp4", dnsTestAddr())
 	if err != nil {
 		t.Skip(err)
 	}
@@ -239,12 +253,12 @@ func TestUDPNoRetryNormal(t *testing.T) {
 		}
 	}()
 	out := New(nil, AllowPrivate())
-	c, err := out.UDP("127.0.0.1:53")
+	c, err := out.UDP(dnsTestAddr())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	c.WriteTo([]byte("query"), "127.0.0.1:53")
+	c.WriteTo(testDNSQuery(t), dnsTestAddr())
 	b := make([]byte, 512)
 	n, _, err := c.ReadFrom(b)
 	if err != nil || !bytes.Equal(b[:n], original) {
@@ -257,22 +271,6 @@ func TestUDPNoRetryNormal(t *testing.T) {
 	}
 }
 
-func FuzzDNSRetryQuery(f *testing.F) {
-	f.Add([]byte{})
-	f.Add([]byte("garbage"))
-	m := dnsmessage.Message{Header: dnsmessage.Header{Response: true, RCode: dnsmessage.RCodeNameError}, Questions: []dnsmessage.Question{{Name: dnsmessage.MustNewName("example.test."), Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}}}
-	b, _ := m.Pack()
-	f.Add(b)
-	f.Fuzz(func(t *testing.T, b []byte) {
-		q, ok := dnsRetryQuery(b)
-		if ok {
-			var m dnsmessage.Message
-			if m.Unpack(q) != nil || m.Response || len(m.Questions) != 1 {
-				t.Fatal("invalid reconstructed query")
-			}
-		}
-	})
-}
 func TestUDPMalformedPassThrough(t *testing.T) {
 	m := testDNSMessage(t, dnsmessage.RCodeNameError)
 	m.Questions = append(m.Questions, m.Questions[0])
@@ -280,12 +278,12 @@ func TestUDPMalformedPassThrough(t *testing.T) {
 	queryMessage.Response = false
 	for name, original := range map[string][]byte{"two questions": mustDNSPack(t, m), "garbage": []byte("garbage"), "query": mustDNSPack(t, queryMessage)} {
 		t.Run(name, func(t *testing.T) {
-			pc, err := net.ListenPacket("udp4", "127.0.0.1:53")
+			pc, err := net.ListenPacket("udp4", dnsTestAddr())
 			if err != nil {
 				t.Skip(err)
 			}
 			defer pc.Close()
-			ln, err := net.Listen("tcp4", "127.0.0.1:53")
+			ln, err := net.Listen("tcp4", dnsTestAddr())
 			if err != nil {
 				t.Skip(err)
 			}
@@ -298,12 +296,12 @@ func TestUDPMalformedPassThrough(t *testing.T) {
 				}
 			}()
 			out := New(nil, AllowPrivate())
-			c, err := out.UDP("127.0.0.1:53")
+			c, err := out.UDP(dnsTestAddr())
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer c.Close()
-			if _, err = c.WriteTo([]byte("query"), "127.0.0.1:53"); err != nil {
+			if _, err = c.WriteTo(testDNSQuery(t), dnsTestAddr()); err != nil {
 				t.Fatal(err)
 			}
 			b := make([]byte, 512)
@@ -323,15 +321,15 @@ func TestUDPMalformedPassThrough(t *testing.T) {
 // A resolver that failed over TCP is not asked over TCP again for a while: the forged-looking answer passes as it is,
 // at once, even though TCP now answers.
 func TestUDPSkipsTCPAfterFailure(t *testing.T) {
-	tcpDNSDown.Clear()
-	t.Cleanup(tcpDNSDown.Clear)
-	tcpDNSDown.Store("127.0.0.1:53", time.Now().Add(time.Minute))
-	udp, err := net.ListenPacket("udp4", "127.0.0.1:53")
+	clearDNSDown()
+	t.Cleanup(clearDNSDown)
+
+	udp, err := net.ListenPacket("udp4", dnsTestAddr())
 	if err != nil {
 		t.Skipf("loopback port 53 unavailable: %v", err)
 	}
 	defer udp.Close()
-	ln, err := net.Listen("tcp4", "127.0.0.1:53")
+	ln, err := net.Listen("tcp4", dnsTestAddr())
 	if err != nil {
 		t.Skipf("loopback TCP port 53 unavailable: %v", err)
 	}
@@ -350,12 +348,14 @@ func TestUDPSkipsTCPAfterFailure(t *testing.T) {
 			udp.WriteTo(original, a)
 		}
 	}()
-	c, err := New(nil, AllowPrivate()).UDP("127.0.0.1:53")
+	out := New(nil, AllowPrivate())
+	markTCPDNSDown(tcpDNSKey{out.ad.PluggableOutbound.(*stage), dnsTestAddr()})
+	c, err := out.UDP(dnsTestAddr())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if _, err = c.WriteTo([]byte("query"), "127.0.0.1:53"); err != nil {
+	if _, err = c.WriteTo(testDNSQuery(t), dnsTestAddr()); err != nil {
 		t.Fatal(err)
 	}
 	b := make([]byte, 4096)
@@ -372,3 +372,108 @@ func TestUDPSkipsTCPAfterFailure(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+func TestUDPUnmatchedQuery(t *testing.T) {
+	for _, kind := range []string{"id", "question"} {
+		t.Run(kind, func(t *testing.T) {
+			udp, err := net.ListenPacket("udp4", dnsTestAddr())
+			if err != nil {
+				t.Skip(err)
+			}
+			defer udp.Close()
+			ln, err := net.Listen("tcp4", dnsTestAddr())
+			if err != nil {
+				t.Skip(err)
+			}
+			defer ln.Close()
+			response := testDNSMessage(t, dnsmessage.RCodeNameError)
+			if kind == "id" {
+				response.ID++
+			}
+			if kind == "question" {
+				response.Questions[0].Name = dnsmessage.MustNewName("other.test.")
+			}
+			original := mustDNSPack(t, response)
+			go func() {
+				b := make([]byte, 512)
+				_, a, e := udp.ReadFrom(b)
+				if e == nil {
+					udp.WriteTo(original, a)
+				}
+			}()
+			out := New(nil, AllowPrivate())
+			c, err := out.UDP(dnsTestAddr())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			if _, err = c.WriteTo(testDNSQuery(t), dnsTestAddr()); err != nil {
+				t.Fatal(err)
+			}
+			b := make([]byte, 512)
+			n, _, err := c.ReadFrom(b)
+			if err != nil || !bytes.Equal(b[:n], original) {
+				t.Fatal("response changed", err)
+			}
+			ln.(*net.TCPListener).SetDeadline(time.Now().Add(100 * time.Millisecond))
+			if conn, e := ln.Accept(); e == nil {
+				conn.Close()
+				t.Fatal("unexpected TCP connection")
+			}
+		})
+	}
+}
+
+func TestTCPDNSCacheStageAndBounds(t *testing.T) {
+	clearDNSDown()
+	t.Cleanup(clearDNSDown)
+	a, b := New(nil, AllowPrivate()).ad.PluggableOutbound.(*stage), New(nil, AllowPrivate()).ad.PluggableOutbound.(*stage)
+	key := tcpDNSKey{a, dnsTestAddr()}
+	markTCPDNSDown(key)
+	if !tcpDNSIsDown(key) || tcpDNSIsDown(tcpDNSKey{b, key.server}) {
+		t.Fatal("cache is not stage scoped")
+	}
+	tcpDNSDown.Lock()
+	for i := 0; i < 1024; i++ {
+		tcpDNSDown.entries[tcpDNSKey{a, fmt.Sprint(i)}] = time.Now().Add(-time.Second)
+	}
+	tcpDNSDown.Unlock()
+	markTCPDNSDown(key)
+	tcpDNSDown.Lock()
+	n := len(tcpDNSDown.entries)
+	tcpDNSDown.Unlock()
+	if n != 1 {
+		t.Fatalf("expired entries not removed: %d", n)
+	}
+	tcpDNSDown.Lock()
+	for i := 0; i < 1024; i++ {
+		tcpDNSDown.entries[tcpDNSKey{a, fmt.Sprint(i)}] = time.Now().Add(time.Hour)
+	}
+	tcpDNSDown.Unlock()
+	markTCPDNSDown(key)
+	tcpDNSDown.Lock()
+	n = len(tcpDNSDown.entries)
+	tcpDNSDown.Unlock()
+	if n != 1 {
+		t.Fatalf("full cache not reset: %d", n)
+	}
+}
+
+// dnsTestAddr points the check at an unprivileged loopback port free for UDP and TCP, so the tests run without root
+// (port 53 would make them skip on CI).
+var dnsTestAddr = sync.OnceValue(func() string {
+	for range 20 {
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			continue
+		}
+		port := ln.Addr().(*net.TCPAddr).Port
+		ln.Close()
+		if pc, err := net.ListenPacket("udp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port))); err == nil {
+			pc.Close()
+			dnsPort = uint16(port)
+			return net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		}
+	}
+	panic("no free loopback port for the DNS tests")
+})

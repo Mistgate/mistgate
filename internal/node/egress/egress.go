@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -200,9 +201,11 @@ func isIP(host string) bool {
 // dialer resolves domains itself when ResolveInfo is empty.
 type udpConn struct {
 	outbounds.UDPConn
-	s        *stage
-	quic     destblock.QUICGuard
-	reported atomic.Bool // onBlock ran for this session
+	s          *stage
+	quic       destblock.QUICGuard
+	reported   atomic.Bool // onBlock ran for this session
+	dnsMu      sync.Mutex
+	dnsQueries map[uint16]dnsQuery
 }
 
 func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
@@ -217,6 +220,32 @@ func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
 		if l := c.s.names(); !l.Empty() && c.quic.Drop(l, a.Host, a.Port, b) {
 			c.report()
 			return len(b), nil
+		}
+	}
+	if a.Port == dnsPort {
+		var msg dnsmessage.Message
+		if msg.Unpack(b) == nil && !msg.Response && len(msg.Questions) == 1 {
+			ip := a.ResolveInfo.IPv4
+			if ip == nil {
+				ip = a.ResolveInfo.IPv6
+			}
+			if ip != nil {
+				// Pin the selected address so the recorded destination is the one actually used.
+				if ip.To4() != nil {
+					a.ResolveInfo = &outbounds.ResolveInfo{IPv4: ip}
+				} else {
+					a.ResolveInfo = &outbounds.ResolveInfo{IPv6: ip}
+				}
+				c.dnsMu.Lock()
+				if len(c.dnsQueries) >= 32 {
+					c.dnsQueries = nil
+				}
+				if c.dnsQueries == nil {
+					c.dnsQueries = make(map[uint16]dnsQuery)
+				}
+				c.dnsQueries[msg.ID] = dnsQuery{wire: append([]byte(nil), b...), server: net.JoinHostPort(ip.String(), strconv.Itoa(int(dnsPort))), question: msg.Questions[0]}
+				c.dnsMu.Unlock()
+			}
 		}
 	}
 	return c.UDPConn.WriteTo(b, a)
@@ -523,27 +552,53 @@ func LookupIPv4(servers []string, host string) (netip.Addr, error) {
 	return a.Unmap(), nil
 }
 
-// dnsRetryQuery rebuilds the query from a single-question NXDOMAIN response.
-func dnsRetryQuery(wire []byte) ([]byte, bool) {
-	var msg dnsmessage.Message
-	if msg.Unpack(wire) != nil || !msg.Response || msg.RCode != dnsmessage.RCodeNameError || len(msg.Questions) != 1 {
-		return nil, false
-	}
-	query := dnsmessage.Message{Header: dnsmessage.Header{ID: msg.ID, RecursionDesired: msg.RecursionDesired, CheckingDisabled: msg.CheckingDisabled}, Questions: msg.Questions}
-	for _, r := range msg.Additionals {
-		if r.Header.Type == dnsmessage.TypeOPT {
-			query.Additionals = []dnsmessage.Resource{r}
-			break
-		}
-	}
-	result, err := query.Pack()
-	return result, err == nil
+// dnsPort is the DNS port the NXDOMAIN check watches; a variable only so tests can use an unprivileged port.
+var dnsPort uint16 = 53
+
+type dnsQuery struct {
+	wire     []byte
+	server   string
+	question dnsmessage.Question
 }
 
-// tcpDNSDown holds, per resolver address, until when it is not asked over TCP (it failed there).
-var tcpDNSDown sync.Map
+func sameDNSQuestion(a, b dnsmessage.Question) bool {
+	return strings.EqualFold(a.Name.String(), b.Name.String()) && a.Type == b.Type && a.Class == b.Class
+}
+
+type tcpDNSKey struct {
+	stage  *stage
+	server string
+}
+
+var tcpDNSDown = struct {
+	sync.Mutex
+	entries map[tcpDNSKey]time.Time
+}{entries: make(map[tcpDNSKey]time.Time)}
 
 const tcpDNSDownFor = 5 * time.Minute
+
+func tcpDNSIsDown(key tcpDNSKey) bool {
+	tcpDNSDown.Lock()
+	defer tcpDNSDown.Unlock()
+	return time.Now().Before(tcpDNSDown.entries[key])
+}
+
+func markTCPDNSDown(key tcpDNSKey) {
+	tcpDNSDown.Lock()
+	defer tcpDNSDown.Unlock()
+	now := time.Now()
+	if len(tcpDNSDown.entries) >= 1024 {
+		for k, until := range tcpDNSDown.entries {
+			if !now.Before(until) {
+				delete(tcpDNSDown.entries, k)
+			}
+		}
+		if len(tcpDNSDown.entries) >= 1024 {
+			clear(tcpDNSDown.entries)
+		}
+	}
+	tcpDNSDown.entries[key] = now.Add(tcpDNSDownFor)
+}
 
 type tcpDialFunc func(string) (net.Conn, error)
 
@@ -551,39 +606,58 @@ func (f tcpDialFunc) TCP(address string) (net.Conn, error) { return f(address) }
 
 func (c *udpConn) ReadFrom(b []byte) (int, *outbounds.AddrEx, error) {
 	n, from, err := c.UDPConn.ReadFrom(b)
-	if err != nil || from == nil || from.Port != 53 {
+	if err != nil || from == nil || from.Port != dnsPort {
 		return n, from, err
 	}
-	// Some networks redirect UDP/53 to a resolver that forges NXDOMAIN; TCP can reveal the true answer.
-	query, ok := dnsRetryQuery(b[:n])
+	var original dnsmessage.Message
+	if original.Unpack(b[:n]) != nil || !original.Response || original.RCode != dnsmessage.RCodeNameError || len(original.Questions) != 1 {
+		return n, from, err
+	}
+	c.dnsMu.Lock()
+	query, ok := c.dnsQueries[original.ID]
+	if ok && query.server == from.String() && sameDNSQuestion(query.question, original.Questions[0]) {
+		delete(c.dnsQueries, original.ID)
+	} else {
+		ok = false
+	}
+	c.dnsMu.Unlock()
 	if !ok {
 		return n, from, err
 	}
-	// A server that did not answer over TCP is not asked over TCP again for a while: otherwise, where TCP/53 is dropped,
-	// every real NXDOMAIN would stall the session for the whole budget.
-	key := from.String()
-	if until, ok := tcpDNSDown.Load(key); ok && time.Now().Before(until.(time.Time)) {
+	key := tcpDNSKey{c.s, from.String()}
+	if tcpDNSIsDown(key) {
 		return n, from, err
 	}
-	// ponytail: This synchronous check blocks reads on the UDP session for up to 2 s; make delivery async if measured as a problem.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	// ponytail: A synchronous check costs at most one 1 s stall per resolver per 5 minutes thanks to the negative cache; make delivery async if measured as a problem.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	answer, e := ExchangeTCP(ctx, tcpDialFunc(func(string) (net.Conn, error) {
 		return c.s.TCP(&outbounds.AddrEx{Host: from.Host, Port: from.Port})
-	}), key, query)
+	}), key.server, query.wire)
 	if e != nil {
-		tcpDNSDown.Store(key, time.Now().Add(tcpDNSDownFor)) // ponytail: never pruned; one entry per resolver a user asked, small
+		markTCPDNSDown(key)
 		return n, from, err
 	}
-	var msg dnsmessage.Message
-	if msg.Unpack(answer) != nil || msg.RCode != dnsmessage.RCodeSuccess {
+	var msg, request dnsmessage.Message
+	if msg.Unpack(answer) != nil || !msg.Response || msg.ID != original.ID || msg.RCode != dnsmessage.RCodeSuccess || len(msg.Questions) != 1 || !sameDNSQuestion(query.question, msg.Questions[0]) {
 		return n, from, err
 	}
-	if len(answer) > len(b) || len(answer) > 1232 {
-		msg.Answers, msg.Authorities, msg.Additionals = nil, nil, nil
+	_ = request.Unpack(query.wire)
+	limit := 512
+	var opt []dnsmessage.Resource
+	for _, r := range request.Additionals {
+		if r.Header.Type == dnsmessage.TypeOPT {
+			limit = max(512, int(r.Header.Class))
+			opt = []dnsmessage.Resource{r}
+			break
+		}
+	}
+	limit = min(limit, len(b))
+	if len(answer) > limit {
+		msg.Answers, msg.Authorities, msg.Additionals = nil, nil, opt
 		msg.Truncated = true
 		answer, e = msg.Pack()
-		if e != nil || len(answer) > len(b) {
+		if e != nil || len(answer) > limit {
 			return n, from, err
 		}
 	}
