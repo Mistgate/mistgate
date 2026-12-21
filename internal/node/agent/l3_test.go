@@ -1165,15 +1165,21 @@ func TestDoctorSeesTheL3Path(t *testing.T) {
 }
 
 func TestTunnelResolverFollowsFirewall(t *testing.T) {
-	calls := make(chan []netip.Addr, 10)
+	calls := make(chan []netip.Prefix, 10)
 	x := newL3Tuned(t, 3, false, func(a *Agent) {
-		a.cfg.ResolverListen = func(addrs []netip.Addr) error { calls <- append([]netip.Addr(nil), addrs...); return nil }
+		a.cfg.ResolverListen = func(want []netip.Prefix) (served []netip.Addr, err error) {
+			calls <- append([]netip.Prefix(nil), want...)
+			for _, p := range want {
+				served = append(served, p.Addr())
+			}
+			return served, nil
+		}
 	})
 	x.waitConnected()
 	mustApply(t, x.panel, fullState(1, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))))
 	select {
 	case got := <-calls:
-		if len(got) != 1 || got[0] != netip.MustParseAddr("10.66.4.1") {
+		if len(got) != 1 || got[0] != netip.MustParsePrefix("10.66.4.1/22") {
 			t.Fatalf("addresses %v", got)
 		}
 	case <-time.After(time.Second):

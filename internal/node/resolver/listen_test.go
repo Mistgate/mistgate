@@ -2,7 +2,6 @@ package resolver
 
 import (
 	"encoding/binary"
-	"github.com/miekg/dns"
 	"io"
 	"net"
 	"net/netip"
@@ -10,29 +9,50 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/miekg/dns"
 )
+
+func listen(r *Resolver, tunnels ...string) error {
+	var ps []netip.Prefix
+	for _, t := range tunnels {
+		ps = append(ps, netip.MustParsePrefix(t))
+	}
+	_, err := r.Listen(ps)
+	return err
+}
 
 func listenTestPort(t *testing.T) {
 	t.Helper()
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
 	old := listenPort
-	listenPort = uint16(l.Addr().(*net.TCPAddr).Port)
-	l.Close()
+	for i := 0; ; i++ { // Windows reserves port ranges for one protocol and not for the other
+		l, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := net.ListenPacket("udp4", l.Addr().String())
+		l.Close()
+		if err == nil {
+			u.Close()
+			listenPort = uint16(l.Addr().(*net.TCPAddr).Port)
+			break
+		}
+		if i == 64 {
+			t.Fatal(err)
+		}
+	}
 	t.Cleanup(func() { listenPort = old })
 }
 func TestListenAnswersAndIsIdempotent(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
 	a := netip.MustParseAddr("127.0.0.1")
-	if err := r.Listen([]netip.Addr{a}); err != nil {
+	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
-	first := r.ls[a]
-	if err := r.Listen([]netip.Addr{a, a}); err != nil || r.ls[a] != first {
+	first := r.ls[netip.MustParsePrefix("127.0.0.1/8")]
+	if err := listen(r, "127.0.0.1/8", "127.0.0.1/8"); err != nil || r.ls[netip.MustParsePrefix("127.0.0.1/8")] != first {
 		t.Fatalf("idempotence: %v", err)
 	}
 	addr := netip.AddrPortFrom(a, listenPort).String()
@@ -44,7 +64,7 @@ func TestListenAnswersAndIsIdempotent(t *testing.T) {
 			t.Fatalf("%s: %v", network, err)
 		}
 	}
-	if err := r.Listen(nil); err != nil {
+	if err := listen(r); err != nil {
 		t.Fatal(err)
 	}
 	c, err := net.DialTimeout("tcp4", addr, time.Second)
@@ -67,11 +87,11 @@ func TestListenRetriesFailedAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := testResolver()
-	if err := r.Listen([]netip.Addr{a}); err == nil {
+	if err := listen(r, "127.0.0.1/8"); err == nil {
 		t.Fatal("expected bind error")
 	}
 	c.Close()
-	if err := r.Listen([]netip.Addr{a}); err != nil {
+	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	r.Listen(nil)
@@ -80,7 +100,7 @@ func TestListenTCPPerClientCap(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
 	a := netip.MustParseAddr("127.0.0.1")
-	if err := r.Listen([]netip.Addr{a}); err != nil {
+	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
@@ -109,10 +129,8 @@ func TestListenTCPPerClientCap(t *testing.T) {
 }
 
 func TestServePipeStuckWriterIsClosed(t *testing.T) {
-	old := pipeIdle
-	pipeIdle = 200 * time.Millisecond
-	defer func() { pipeIdle = old }()
 	r := testResolver()
+	r.idle = 200 * time.Millisecond
 	client, server := net.Pipe()
 	done := make(chan struct{})
 	go func() { r.servePipe(server, "client"); close(done) }()
@@ -142,7 +160,7 @@ func TestListenLimitsPerSourceIP(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
 	a := netip.MustParseAddr("127.0.0.1")
-	if err := r.Listen([]netip.Addr{a}); err != nil {
+	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
@@ -186,7 +204,7 @@ func TestListenTruncatesUDPToClientSize(t *testing.T) {
 	defer srv.Shutdown()
 	r := New(func() []string { return []string{upstream.Addr().String()} }, nil)
 	a := netip.MustParseAddr("127.0.0.1")
-	if err := r.Listen([]netip.Addr{a}); err != nil {
+	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
@@ -221,7 +239,7 @@ func TestListenTCPPipelining(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
 	a := netip.MustParseAddr("127.0.0.1")
-	if err := r.Listen([]netip.Addr{a}); err != nil {
+	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
@@ -263,5 +281,49 @@ func TestListenTCPPipelining(t *testing.T) {
 	}
 	if len(seen) != 3 || !seen[1] || !seen[2] || !seen[3] {
 		t.Fatal(seen)
+	}
+}
+
+// A source outside the tunnel's client subnet gets nothing, whatever the firewall lets through (over sockets:
+// hostctl.TestLabTunnelDNS).
+func TestAnswersItsClientsAndTheNode(t *testing.T) {
+	subnet := netip.MustParsePrefix("10.66.4.0/22")
+	for src, want := range map[string]bool{"10.66.4.5": true, "10.66.7.255": true, "10.66.4.1": true, "127.0.0.1": true,
+		"10.66.8.5": false, "10.66.3.255": false, "192.0.2.2": false, "172.17.0.2": false} {
+		if answers(subnet, netip.MustParseAddr(src)) != want {
+			t.Errorf("%s: want %v", src, want)
+		}
+	}
+}
+
+func TestListenSaysWhatItServes(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	defer r.Listen(nil)
+	busy, err := net.ListenPacket("udp4", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.2"), listenPort).String())
+	if err != nil {
+		t.Skip("no second loopback address")
+	}
+	defer busy.Close()
+	want := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("127.0.0.2/8"), netip.MustParsePrefix("::1/128"), {}}
+	for i := 0; i < 2; i++ { // opened now, then kept
+		served, err := r.Listen(want)
+		if err == nil || len(served) != 1 || served[0] != netip.MustParseAddr("127.0.0.1") {
+			t.Fatalf("served %v, err %v", served, err)
+		}
+	}
+}
+
+func TestPipeCutsOffAnOversizedFrame(t *testing.T) {
+	r := testResolver()
+	client, server := net.Pipe()
+	defer client.Close()
+	done := make(chan struct{})
+	go func() { r.servePipe(server, "client"); close(done) }()
+	client.Write([]byte{pipeQueryBytes >> 8, pipeQueryBytes&0xff + 1})
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still waiting for the frame")
 	}
 }

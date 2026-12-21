@@ -217,6 +217,18 @@ func TestSyncInboundPortsReportsForeignTCPDeny(t *testing.T) {
 	}
 }
 
+// The owner's deny of the resolver's port costs the tunnels the node's DNS; it is no failed listener, which would hold the
+// reverse relays back.
+func TestSyncInboundPortsLeavesADenyOfTheResolverPort(t *testing.T) {
+	h, _ := testHost(t)
+	enableUFW(t, h, "yes")
+	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp"}}
+	h.run = fw.run
+	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}}, nil); err != nil || fw.mutations() != 0 {
+		t.Fatalf("err %v, calls %q", err, fw.calls)
+	}
+}
+
 func TestSyncInboundPortsTCP443IgnoresForeignUDPAllow(t *testing.T) {
 	h, _ := testHost(t)
 	enableUFW(t, h, "yes")

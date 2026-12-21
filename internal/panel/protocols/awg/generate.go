@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/panel/protocols/awg/mimicry"
 )
 
@@ -298,7 +299,7 @@ func randomPort() (int, error) {
 			return 0, err
 		}
 		p := 10000 + int(binary.BigEndian.Uint16(b[:]))%50001
-		if !slices.Contains(knownPorts, p) {
+		if !slices.Contains(knownPorts, p) && p != dnsdefaults.NodeResolverPort { // the node's DNS on the tunnel addresses gives way to it
 			return p, nil
 		}
 	}

@@ -31,12 +31,15 @@ type tunnelState struct {
 	now       func() time.Time // injectable for the fallback retry cadence tests
 	carry     map[uint16]uint64
 
-	dns        string // the DNS redirect script last handed to nft, "" = none yet
+	dns        string // the DNS table script last handed to nft, "" = none yet
 	dnsErr     error  // what nft said about it
 	dnsRetryAt time.Time
 }
 
-const tunnelV6RetryInterval = 10 * time.Minute
+const (
+	tunnelV6RetryInterval  = 10 * time.Minute
+	tunnelDNSRetryInterval = time.Minute // people are without DNS meanwhile
+)
 
 func (st *tunnelState) currentTime() time.Time {
 	if st.now != nil {
@@ -66,7 +69,7 @@ func (h *linuxHost) SetTunnelDNS(ctx context.Context, ts []Tunnel) error {
 	}
 	st.dns, st.dnsErr, st.dnsRetryAt = script, nil, time.Time{}
 	if err := h.nft(ctx, script, len(ts) == 0); err != nil {
-		st.dnsErr, st.dnsRetryAt = fmt.Errorf("DNS redirect: %w", err), st.currentTime().Add(tunnelV6RetryInterval)
+		st.dnsErr, st.dnsRetryAt = fmt.Errorf("DNS table: %w", err), st.currentTime().Add(tunnelDNSRetryInterval)
 	}
 	return st.dnsErr
 }
@@ -327,10 +330,10 @@ func (h *linuxHost) cleanupTunnels(ctx context.Context) error {
 }
 
 // CleanupTunnels is the stateless form for the unit's ExecStopPost (a crashed agent leaves its interfaces and its
-// table behind): it deletes the tunnel table and every link named mgawg* or mgwarp. The WARP routing rules and routes
+// table behind): it deletes the tunnel tables and every link named mgawg* or mgwarp. The WARP routing rules and routes
 // are removed by internal/node/warp.CleanupHost, which the same subcommand calls.
 func CleanupTunnels(ctx context.Context) error {
 	script, _ := RenderTunnels(nil, nil)
 	h := &linuxHost{run: execRunner}
-	return errors.Join(h.nft(ctx, script, true), deleteOwnLinks())
+	return errors.Join(h.nft(ctx, script, true), h.nft(ctx, renderTunnelDNS(nil), true), deleteOwnLinks())
 }

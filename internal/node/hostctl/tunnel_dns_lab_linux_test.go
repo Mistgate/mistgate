@@ -51,7 +51,8 @@ func TestLabDNSNodeHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := resolver.New(func() []string { return []string{ln.Addr().String()} }, slog.New(slog.DiscardHandler))
-	if err := r.Listen([]netip.Addr{ts[0].Addr4, ts[1].Addr4}); err != nil {
+	// Tunnel A answers any source, so that only nft can refuse the uplink there; tunnel B is as in production.
+	if _, err := r.Listen([]netip.Prefix{netip.PrefixFrom(ts[0].Addr4, 0), netip.PrefixFrom(ts[1].Addr4, ts[1].Subnet4.Bits())}); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
@@ -63,12 +64,18 @@ func TestLabDNSQueryHelper(t *testing.T) {
 	if len(fields) == 0 {
 		t.Skip("lab helper")
 	}
-	if len(fields) != 2 {
+	if len(fields) != 2 && len(fields) != 3 {
 		t.Fatal("bad query")
 	}
 	q := new(dns.Msg)
 	q.SetQuestion("lab.example.", dns.TypeA)
-	m, _, err := (&dns.Client{Net: fields[0], Timeout: time.Second}).Exchange(q, fields[1])
+	c := &dns.Client{Net: fields[0], Timeout: time.Second}
+	if len(fields) == 3 { // the source address
+		if c.Dialer = (&net.Dialer{Timeout: time.Second, LocalAddr: &net.UDPAddr{IP: net.ParseIP(fields[2])}}); fields[0] == "tcp" {
+			c.Dialer.LocalAddr = &net.TCPAddr{IP: net.ParseIP(fields[2])}
+		}
+	}
+	m, _, err := c.Exchange(q, fields[1])
 	if err != nil || m.Rcode != dns.RcodeSuccess {
 		t.Fatalf("query failed: %v", err)
 	}
@@ -148,8 +155,15 @@ func TestLabTunnelDNS(t *testing.T) {
 		check(a, network, "10.66.8.1:15353", false)
 	}
 	check(n, "udp", "10.66.4.1:15353", true)
+	for _, network := range []string{"udp", "tcp"} {
+		check(n, network, "10.66.8.1:15353 127.0.0.1", true) // how the node checks itself
+	}
 	sh("ip", "netns", "exec", n, "nft", "delete", "table", "inet", NftTunnelTable)
-	check(i, "udp", "10.66.4.1:15353", true)
+	// Without the table the uplink reaches the socket of A (the weak host model), but B does not answer strangers.
+	for _, network := range []string{"udp", "tcp"} {
+		check(i, network, "10.66.4.1:15353", true)
+		check(i, network, "10.66.8.1:15353", false)
+	}
 	rules, err := RenderTunnels(labDNSTunnels(), labPublished)
 	if err != nil {
 		t.Fatal(err)

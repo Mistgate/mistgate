@@ -28,16 +28,18 @@ type listener struct {
 
 func (l *listener) close() { _ = l.udp.Close(); _ = l.tcp.Close() }
 
-// Listen keeps UDP and TCP sockets on the given IPv4 addresses.
-func (h *Resolver) Listen(addrs []netip.Addr) error {
+// Listen keeps UDP and TCP sockets on exactly the given node addresses, each written with the length of its tunnel's
+// client subnet (10.66.4.1/22): only sources of that subnet are answered, so that a node whose nft tables were flushed
+// by someone else is not a resolver for its neighbours. It returns the addresses that are served.
+func (h *Resolver) Listen(tunnels []netip.Prefix) ([]netip.Addr, error) {
 	h.lmu.Lock()
 	defer h.lmu.Unlock()
 	if h.ls == nil {
-		h.ls = make(map[netip.Addr]*listener)
+		h.ls = make(map[netip.Prefix]*listener)
 	}
-	wanted := make(map[netip.Addr]bool, len(addrs))
-	for _, a := range addrs {
-		wanted[a] = true
+	wanted := make(map[netip.Prefix]bool, len(tunnels))
+	for _, p := range tunnels {
+		wanted[p] = true
 	}
 	for a, l := range h.ls {
 		if !wanted[a] {
@@ -45,32 +47,33 @@ func (h *Resolver) Listen(addrs []netip.Addr) error {
 			delete(h.ls, a)
 		}
 	}
-	sorted := make([]netip.Addr, 0, len(wanted))
-	for a := range wanted {
-		sorted = append(sorted, a)
+	sorted := make([]netip.Prefix, 0, len(wanted))
+	for p := range wanted {
+		sorted = append(sorted, p)
 	}
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Compare(sorted[j]) < 0 })
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Addr().Compare(sorted[j].Addr()) < 0 })
+	var served []netip.Addr
 	var errs []error
-	for _, a := range sorted {
-		if h.ls[a] != nil {
-			continue
+	for _, p := range sorted {
+		if h.ls[p] == nil {
+			if !p.IsValid() || !p.Addr().Is4() {
+				errs = append(errs, fmt.Errorf("%s: expected an IPv4 address", p))
+				continue
+			}
+			l, err := h.open(p)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", p.Addr(), err))
+				continue
+			}
+			h.ls[p] = l
 		}
-		if !a.Is4() {
-			errs = append(errs, fmt.Errorf("%s: expected IPv4 address", a))
-			continue
-		}
-		l, err := h.open(a)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", a, err))
-			continue
-		}
-		h.ls[a] = l
+		served = append(served, p.Addr())
 	}
-	return errors.Join(errs...)
+	return served, errors.Join(errs...)
 }
-func (h *Resolver) open(a netip.Addr) (*listener, error) {
+func (h *Resolver) open(p netip.Prefix) (*listener, error) {
 	cfg := net.ListenConfig{Control: freebind}
-	addr := netip.AddrPortFrom(a, listenPort).String()
+	addr := netip.AddrPortFrom(p.Addr(), listenPort).String()
 	pc, err := cfg.ListenPacket(context.Background(), "udp4", addr)
 	if err != nil {
 		return nil, err
@@ -81,11 +84,18 @@ func (h *Resolver) open(a netip.Addr) (*listener, error) {
 		return nil, err
 	}
 	l := &listener{udp: pc.(*net.UDPConn), tcp: tcp}
-	go h.serveUDP(l.udp)
-	go h.serveTCP(l.tcp)
+	go h.serveUDP(l.udp, p.Masked())
+	go h.serveTCP(l.tcp, p.Masked())
 	return l, nil
 }
-func (h *Resolver) serveUDP(c *net.UDPConn) {
+
+// answers says whether a source is a client of the tunnel or a check of the node itself, which has to send from 127.0.0.1:
+// from the tunnel address it would pass the tunnel's masquerade and arrive with some other address of the node. The kernel
+// takes a loopback source from no other interface.
+func answers(clients netip.Prefix, src netip.Addr) bool {
+	return clients.Contains(src) || src.IsLoopback()
+}
+func (h *Resolver) serveUDP(c *net.UDPConn, clients netip.Prefix) {
 	buf := make([]byte, 4096)
 	slots := make(chan struct{}, listenQueries)
 	for {
@@ -95,6 +105,9 @@ func (h *Resolver) serveUDP(c *net.UDPConn) {
 				return
 			}
 			time.Sleep(50 * time.Millisecond) // a passing error must not leave an open socket nobody reads
+			continue
+		}
+		if !answers(clients, src.Addr().Unmap()) {
 			continue
 		}
 		select {
@@ -113,7 +126,7 @@ func (h *Resolver) serveUDP(c *net.UDPConn) {
 		}()
 	}
 }
-func (h *Resolver) serveTCP(ln net.Listener) {
+func (h *Resolver) serveTCP(ln net.Listener, subnet netip.Prefix) {
 	var mu sync.Mutex
 	clients := make(map[netip.Addr]int)
 	total := 0
@@ -127,6 +140,10 @@ func (h *Resolver) serveTCP(ln net.Listener) {
 			continue
 		}
 		ip := c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr().Unmap()
+		if !answers(subnet, ip) {
+			c.Close()
+			continue
+		}
 		mu.Lock()
 		if total >= listenConns || clients[ip] >= listenConnsPerClient {
 			mu.Unlock()

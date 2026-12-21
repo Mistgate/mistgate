@@ -344,19 +344,19 @@ func TestRenderTunnelsResolverRules(t *testing.T) {
 				t.Errorf("bad order: %s", needle)
 			}
 		}
-		if strings.Contains(rules, "redirect") {
-			t.Error("a redirect in the tunnel table: a kernel without it would stop every AmneziaWG inbound")
+		if strings.Contains(rules, "dnat") {
+			t.Error("a dnat in the tunnel table: a kernel without it would stop every AmneziaWG inbound")
 		}
 	}
 	const want = `add table inet mistgate_awg_dns
 delete table inet mistgate_awg_dns
 table inet mistgate_awg_dns {
 	chain pre {
-		type nat hook prerouting priority dstnat; policy accept;
-		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 53 redirect to :15353
-		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport 53 redirect to :15353
-		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport 53 redirect to :15353
-		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 53 redirect to :15353
+		type nat hook prerouting priority dstnat - 1; policy accept;
+		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 53 dnat ip to 10.66.4.1:15353
+		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport 53 dnat ip to 10.66.4.1:15353
+		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport 53 dnat ip to 10.66.8.1:15353
+		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 53 dnat ip to 10.66.8.1:15353
 	}
 }
 `

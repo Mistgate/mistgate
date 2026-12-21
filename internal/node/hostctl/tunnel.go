@@ -29,7 +29,7 @@ import (
 //     dropped, so apps move to IPv4 immediately: TCP gets a RST (the only answer every stack and every userspace TCP
 //     stack, Mihomo's included, turns into an instant failure; an ICMP error alone makes a Linux client wait for the first
 //     SYN retransmission), the rest an ICMPv6 admin-prohibited (a fatal error for UDP sockets, unlike no-route);
-//   - the node resolver's port, open on a tunnel's own address to that tunnel only (the redirect of port 53 to it is a
+//   - the node resolver's port, open on a tunnel's own address to that tunnel only (the dnat of port 53 to it is a
 //     table of its own, NftTunnelDNSTable);
 //   - one named counter per UDP port, AwgHealth.udp_rx_packets: 0 = the provider or a firewall, > 0 without a
 //     handshake = the obfuscation parameters.
@@ -37,8 +37,8 @@ import (
 const (
 	// NftTunnelTable is the table of the tunnel rules. The doctor treats it as ours.
 	NftTunnelTable = "mistgate_awg"
-	// NftTunnelDNSTable redirects DNS sent to a tunnel's own address to the node resolver. It is apart from the tunnel
-	// table on purpose: a kernel without nft redirect then loses this DNS only, while a refused tunnel table stops every
+	// NftTunnelDNSTable sends DNS for a tunnel's own address to the port of the node resolver. It is apart from the tunnel
+	// table on purpose: a kernel without nft dnat then loses this DNS only, while a refused tunnel table stops every
 	// AmneziaWG inbound.
 	NftTunnelDNSTable = "mistgate_awg_dns"
 	// NftWarpTable is the table of the WARP manager (internal/node/warp.NftTable, a test in cmd/mistgate-node keeps
@@ -98,21 +98,23 @@ type V6FallbackHost interface {
 // TunnelDNSHost is implemented by a host that can send the DNS of the tunnels to the node resolver.
 type TunnelDNSHost interface {
 	// SetTunnelDNS replaces the DNS redirect table with one for ts (no tunnels = the table is deleted). An installed set is
-	// left alone; a refused one is tried again at most every tunnelV6RetryInterval and keeps returning its error.
+	// left alone; a refused one is tried again at most every tunnelDNSRetryInterval and keeps returning its error.
 	SetTunnelDNS(ctx context.Context, ts []Tunnel) error
 }
 
-// renderTunnelDNS renders the DNS redirect table of tunnels that RenderTunnels accepted.
+// renderTunnelDNS renders the DNS table of tunnels that RenderTunnels accepted. It runs just before the usual dstnat
+// chains, so a redirect of port 53 that something else on the host installed does not take the tunnels' DNS. dnat names the
+// address: redirect would take the first one of the interface.
 func renderTunnelDNS(ts []Tunnel) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "add table %s %s\ndelete table %s %s\n", nftFamily, NftTunnelDNSTable, nftFamily, NftTunnelDNSTable)
 	if len(ts) == 0 {
 		return b.String()
 	}
-	fmt.Fprintf(&b, "table %s %s {\n\tchain pre {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n", nftFamily, NftTunnelDNSTable)
+	fmt.Fprintf(&b, "table %s %s {\n\tchain pre {\n\t\ttype nat hook prerouting priority dstnat - 1; policy accept;\n", nftFamily, NftTunnelDNSTable)
 	for _, t := range ts {
 		for _, proto := range []string{"udp", "tcp"} {
-			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport 53 redirect to :%d\n", t.Iface, t.Addr4, proto, dnsdefaults.NodeResolverPort)
+			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport 53 dnat ip to %s:%d\n", t.Iface, t.Addr4, proto, t.Addr4, dnsdefaults.NodeResolverPort)
 		}
 	}
 	b.WriteString("\t}\n}\n")

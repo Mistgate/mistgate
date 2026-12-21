@@ -254,7 +254,7 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 		}
 		if action, ok := foreign[key]; ok {
 			// The owner's (or the installer's) own rule for this port: never rewrite or later delete it.
-			if action == "deny" || action == "reject" {
+			if (action == "deny" || action == "reject") && rule.expr != strconv.Itoa(dnsdefaults.NodeResolverPort) { // not a listener: see SyncInboundPorts
 				blocked = append(blocked, fmt.Sprintf("%s %s/%s", action, rule.expr, rule.protocol))
 			}
 			continue

@@ -2,15 +2,12 @@
 
 package resolver
 
-import (
-	"net/netip"
-	"testing"
-)
+import "testing"
 
 func TestListenFreebind(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
-	if err := r.Listen([]netip.Addr{netip.MustParseAddr("198.51.100.77")}); err != nil {
+	if err := listen(r, "198.51.100.77/24"); err != nil {
 		t.Fatal(err)
 	}
 	r.Listen(nil)

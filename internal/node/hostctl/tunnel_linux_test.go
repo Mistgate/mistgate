@@ -482,22 +482,22 @@ func TestTunnelDNSIsApartFromTheTunnelTable(t *testing.T) {
 	base := h.run
 	h.run = func(ctx context.Context, stdin, name string, args ...string) ([]byte, error) {
 		out, err := base(ctx, stdin, name, args...)
-		if refuse && strings.Contains(stdin, "redirect") {
+		if refuse && strings.Contains(stdin, "dnat") {
 			return []byte("Error: Could not process rule: No such file or directory"), errors.New("exit status 1")
 		}
 		return out, err
 	}
 	ctx := context.Background()
 	ts := []Tunnel{tun(51842, "10.66.4.0/22", "")}
-	// A kernel without nft redirect: the tunnels stand, only their DNS is reported as missing.
+	// A kernel without nft dnat: the tunnels stand, only their DNS is reported as missing.
 	if err := h.SetTunnels(ctx, ts, nil); err != nil {
-		t.Fatalf("the tunnel table depends on redirect: %v", err)
+		t.Fatalf("the tunnel table depends on dnat: %v", err)
 	}
 	if err := h.SetTunnelDNS(ctx, ts); err == nil {
-		t.Fatal("a refused redirect was not reported")
+		t.Fatal("a refused dnat was not reported")
 	}
 	n := len(*calls)
-	now = now.Add(tunnelV6RetryInterval - time.Nanosecond)
+	now = now.Add(tunnelDNSRetryInterval - time.Nanosecond)
 	if err := h.SetTunnelDNS(ctx, ts); err == nil || len(*calls) != n {
 		t.Fatalf("before the retry time: err %v, calls %d -> %d", err, n, len(*calls))
 	}
