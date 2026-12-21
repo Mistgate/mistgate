@@ -222,7 +222,7 @@ describe("an unreachable node", () => {
 
 describe("an online node with a reason", () => {
   it("with no profile: says users get nothing from it and leads to the profiles", async () => {
-    await mount(data({}, { inbounds: [] }));
+    await mount(data({ reason: { code: "no_profiles", params: {} } }, { inbounds: [] }));
     expect(text()).toContain("No profiles on de1 yet — users will not get it");
     await click(buttons("Add profile")[0]);
     expect(search).toEqual({ tab: "profiles" });
