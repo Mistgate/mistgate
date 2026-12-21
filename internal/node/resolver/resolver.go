@@ -26,13 +26,22 @@ import (
 
 type Options struct {
 	Upstreams  []string
+	Fallback   []string
+	Roots      []netip.AddrPort
+	IPv6       bool
 	CacheBytes int
 	Dial       func(context.Context, string, string) (net.Conn, error)
 	RootCAs    *x509.CertPool
+
+	labPort func(netip.Addr) uint16 // test-only: port for a loopback lab address
 }
 
-type Counters struct{ Queries, Hits, StaleServed, NXDOMAIN, SERVFAIL, Refused, UpstreamErrors, Panics uint64 }
-type counters struct{ queries, hits, stale, nxdomain, servfail, refused, upstreamErrors, panics atomic.Uint64 }
+type Counters struct {
+	Queries, Hits, StaleServed, NXDOMAIN, SERVFAIL, Refused, UpstreamErrors, Panics, Recursions, Fallbacks, BreakerTrips uint64
+}
+type counters struct {
+	queries, hits, stale, nxdomain, servfail, refused, upstreamErrors, panics, recursions, fallbacks atomic.Uint64
+}
 type entry struct {
 	key             [32]byte
 	wire            []byte
@@ -66,14 +75,18 @@ type Resolver struct {
 	slots     chan struct{}
 	dohs      map[string]*http.Client // one per DoH upstream, so HTTP/2 connections are reused
 	stats     counters
+	rec       *recursor
 }
 
 func New(opts Options) *Resolver {
 	opts.Upstreams = append([]string(nil), opts.Upstreams...)
+	opts.Fallback = append([]string(nil), opts.Fallback...)
+	opts.Roots = append([]netip.AddrPort(nil), opts.Roots...)
 	if opts.Dial == nil {
 		opts.Dial = (&net.Dialer{}).DialContext
 	}
 	r := &Resolver{opts: opts, buckets: make(map[[32]byte]bucket), flights: make(map[[32]byte]*flight), slots: make(chan struct{}, 512)}
+	r.rec = newRecursor(&r.opts)
 	if opts.CacheBytes < 0 {
 		opts.CacheBytes = 0
 	}
@@ -95,7 +108,7 @@ func New(opts Options) *Resolver {
 }
 func (r *Resolver) Stats() Counters {
 	s := &r.stats
-	return Counters{s.queries.Load(), s.hits.Load(), s.stale.Load(), s.nxdomain.Load(), s.servfail.Load(), s.refused.Load(), s.upstreamErrors.Load(), s.panics.Load()}
+	return Counters{s.queries.Load(), s.hits.Load(), s.stale.Load(), s.nxdomain.Load(), s.servfail.Load(), s.refused.Load(), s.upstreamErrors.Load(), s.panics.Load(), s.recursions.Load(), s.fallbacks.Load(), r.rec.breaker.count()}
 }
 
 // allow applies the per-client token bucket. The agent's own lookups (client "") are not limited.
@@ -495,18 +508,99 @@ func (r *Resolver) resolve(ctx context.Context, k [32]byte, q *dns.Msg, prefetch
 	// The leader works for every waiter, so one client going away must not cancel it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
+	var m *dns.Msg
+	if len(r.opts.Upstreams) > 0 {
+		m, f.err = r.forwardAll(ctx, q)
+	} else {
+		m, f.err = r.recursive(ctx, q)
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	r.put(k, m)
+	f.wire = pack(m)
+	return f.wire, nil
+}
+
+// forwardAll sends the query to the configured upstreams in order.
+func (r *Resolver) forwardAll(ctx context.Context, q *dns.Msg) (*dns.Msg, error) {
 	for _, up := range r.opts.Upstreams {
-		var m *dns.Msg
-		m, f.err = r.forward(ctx, up, q)
-		if f.err == nil && m.Rcode != dns.RcodeServerFailure && m.Rcode != dns.RcodeRefused {
-			r.put(k, m)
-			f.wire = pack(m)
-			return f.wire, nil
+		m, err := r.forward(ctx, up, q)
+		if err == nil && m.Rcode != dns.RcodeServerFailure && m.Rcode != dns.RcodeRefused {
+			return m, nil
 		}
 		r.stats.upstreamErrors.Add(1)
 	}
-	f.err = errors.New("upstreams unavailable")
-	return nil, f.err
+	return nil, errors.New("upstreams unavailable")
+}
+
+// recursive answers from the root, and on failure hands the same query to the
+// fallback forwarders. While the circuit breaker is open it skips recursion
+// entirely and goes straight to the fallback.
+func (r *Resolver) recursive(ctx context.Context, q *dns.Msg) (*dns.Msg, error) {
+	if len(r.opts.Fallback) > 0 && !r.rec.breaker.open(time.Now()) {
+		return r.fallback(ctx, q)
+	}
+	r.stats.recursions.Add(1)
+	m, err := r.recurseSoft(ctx, q)
+	ok := err == nil && m != nil && m.Rcode != dns.RcodeServerFailure && m.Rcode != dns.RcodeRefused
+	r.rec.breaker.record(time.Now(), !ok)
+	if ok {
+		return m, nil
+	}
+	if len(r.opts.Fallback) == 0 {
+		if err == nil {
+			err = errors.New("recursion failed")
+		}
+		return nil, err
+	}
+	return r.fallback(ctx, q)
+}
+
+// fallback sends the query to the configured forwarders in order.
+func (r *Resolver) fallback(ctx context.Context, q *dns.Msg) (*dns.Msg, error) {
+	r.stats.fallbacks.Add(1)
+	for _, up := range r.opts.Fallback {
+		f, ferr := r.forward(ctx, up, q)
+		if ferr == nil && f.Rcode != dns.RcodeServerFailure && f.Rcode != dns.RcodeRefused {
+			return f, nil
+		}
+	}
+	return nil, errors.New("fallback unavailable")
+}
+
+// recurseSoft gives recursion a short window when a fallback exists, so a slow
+// recursion does not hold the client.
+func (r *Resolver) recurseSoft(ctx context.Context, q *dns.Msg) (*dns.Msg, error) {
+	if len(r.opts.Fallback) == 0 {
+		return r.recurse(ctx, q)
+	}
+	type result struct {
+		m   *dns.Msg
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				r.stats.panics.Add(1)
+				ch <- result{err: errors.New("resolver panic")}
+			}
+		}()
+		// Not cancelled when the client moves on to the fallback: finishing warms the delegation cache.
+		m, err := r.recurse(context.WithoutCancel(ctx), q.Copy())
+		ch <- result{m, err}
+	}()
+	t := time.NewTimer(recursionSoftTimeout)
+	defer t.Stop()
+	select {
+	case res := <-ch:
+		return res.m, res.err
+	case <-t.C:
+		return nil, errors.New("recursion slow")
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 func (r *Resolver) forward(ctx context.Context, up string, q *dns.Msg) (*dns.Msg, error) {
 	if strings.HasPrefix(up, "https://") {

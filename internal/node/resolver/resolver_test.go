@@ -203,7 +203,11 @@ func TestPanicAndRate(t *testing.T) {
 	if m.Rcode != dns.RcodeServerFailure || r.Stats().Panics != 1 {
 		t.Fatal(m, r.Stats())
 	}
-	r = New(Options{})
+	// Empty upstreams now mean recursion; use a dial that fails at once so this
+	// stays a test of the token bucket rather than of the network.
+	r = New(Options{Upstreams: []string{"127.0.0.1:53"}, Dial: func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("down")
+	}})
 	for i := 0; i < 200; i++ {
 		m = unpack(t, r.Exchange(context.Background(), q, "a"))
 		if m.Rcode == dns.RcodeRefused {
