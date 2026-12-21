@@ -47,6 +47,18 @@ const ru = {
   devNone: "Устройств пока нет. Добавьте первое, и оно появится здесь",
   dvMoreAria: (name: string) => `Ещё: ${name}`,
   keyMeta: (app: string, tail: string) => (tail ? `Ключ ${app} · ${tail}` : `Ключ ${app}`),
+  // the devices by the kind of key: the chips over the list, the head of a group (its name, a line, the places it takes)
+  dvFilterAria: "Показать устройства",
+  dvAll: "Все",
+  dvLinkChip: "По ссылке",
+  dvLinkD: "Серверы приходят в приложение сами",
+  dvKeysT: (app: string) => `Ключи ${app}`,
+  dvKeysD: "Свой ключ на каждое устройство",
+  dvTtD: "Один ключ на человека",
+  dvTgD: "Только для Telegram",
+  dvSeats: (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? "место" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "места" : "мест"}`,
+  dvNoSeat: "места не занимает",
+  dvByOwner: "Выдаёт владелец сервиса",
 };
 
 export type TabsDict = typeof ru;
@@ -88,6 +100,17 @@ const en: TabsDict = {
   devNone: "No devices yet. Add the first one and it will appear here",
   dvMoreAria: (name) => `More: ${name}`,
   keyMeta: (app, tail) => (tail ? `${app} key · ${tail}` : `${app} key`),
+  dvFilterAria: "Show devices",
+  dvAll: "All",
+  dvLinkChip: "On the link",
+  dvLinkD: "Servers show up in the app on their own",
+  dvKeysT: (app) => `${app} keys`,
+  dvKeysD: "A separate key for each device",
+  dvTtD: "One key per person",
+  dvTgD: "For Telegram only",
+  dvSeats: (n) => `${n} ${n === 1 ? "slot" : "slots"}`,
+  dvNoSeat: "takes no slot",
+  dvByOwner: "Issued by the service owner",
 };
 
 const zh: TabsDict = {
@@ -127,6 +150,17 @@ const zh: TabsDict = {
   devNone: "还没有设备。添加第一台，它就会显示在这里",
   dvMoreAria: (name) => `更多：${name}`,
   keyMeta: (app, tail) => (tail ? `${app} 密钥 · ${tail}` : `${app} 密钥`),
+  dvFilterAria: "显示设备",
+  dvAll: "全部",
+  dvLinkChip: "订阅链接",
+  dvLinkD: "服务器会自动出现在应用中",
+  dvKeysT: (app) => `${app} 密钥`,
+  dvKeysD: "每台设备一个独立密钥",
+  dvTtD: "每人一个密钥",
+  dvTgD: "仅用于 Telegram",
+  dvSeats: (n) => `${n} 个名额`,
+  dvNoSeat: "不占名额",
+  dvByOwner: "由服务所有者发放",
 };
 
 const fa: TabsDict = {
@@ -166,6 +200,17 @@ const fa: TabsDict = {
   devNone: "هنوز دستگاهی نیست. اولین را اضافه کنید تا اینجا نمایش داده شود",
   dvMoreAria: (name) => `بیشتر: ${iso(name)}`,
   keyMeta: (app, tail) => (tail ? `کلید ${iso(app)} · ${tail}` : `کلید ${iso(app)}`),
+  dvFilterAria: "نمایش دستگاه‌ها",
+  dvAll: "همه",
+  dvLinkChip: "با لینک",
+  dvLinkD: "سرورها خودشان به برنامه می‌آیند",
+  dvKeysT: (app) => `کلیدهای ${iso(app)}`,
+  dvKeysD: "برای هر دستگاه کلید جداگانه",
+  dvTtD: "یک کلید برای هر نفر",
+  dvTgD: "فقط برای Telegram",
+  dvSeats: (n) => `${n} جا`,
+  dvNoSeat: "جا نمی‌گیرد",
+  dvByOwner: "مالک سرویس صادر می‌کند",
 };
 
 const tr: TabsDict = {
@@ -205,6 +250,17 @@ const tr: TabsDict = {
   devNone: "Henüz cihaz yok. İlkini ekleyin, burada görünür",
   dvMoreAria: (name) => `Diğer: ${name}`,
   keyMeta: (app, tail) => (tail ? `${app} anahtarı · ${tail}` : `${app} anahtarı`),
+  dvFilterAria: "Cihazları göster",
+  dvAll: "Tümü",
+  dvLinkChip: "Bağlantıyla",
+  dvLinkD: "Sunucular uygulamaya kendiliğinden gelir",
+  dvKeysT: (app) => `${app} anahtarları`,
+  dvKeysD: "Her cihaza ayrı anahtar",
+  dvTtD: "Kişi başına tek anahtar",
+  dvTgD: "Yalnızca Telegram için",
+  dvSeats: (n) => `${n} yer`,
+  dvNoSeat: "yer kaplamaz",
+  dvByOwner: "Hizmet sahibi verir",
 };
 
 export const tabs: Record<Lang, TabsDict> = { ru, en, zh, fa, tr };

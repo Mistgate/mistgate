@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { cases, devPage } from "./dev-data";
-import { normalize } from "./logic";
+import { cases, devPage, sampleQr } from "./dev-data";
+import { awgConfig, awgDevice, nodeCode, normalize } from "./logic";
 import { actions, data, dialog, state, text } from "./test-kit";
 import type { Lang, MgData } from "./types";
 import { view } from "./view";
 
-// The page never shows where a server is: no node host and no node IP, neither in the data it reads nor in anything it draws,
-// in any of its five languages. What stays is what a person's own links and keys carry: the Telegram link (its `server=`),
+// The page does not show where a server is, unless the owner turned that on ("Show the node name and address": the panel then sends
+// `node_name` and `host` with each server, case node-names): no node host and no node IP, neither in the data it reads nor in anything
+// it draws, in any of its five languages. What stays is what a person's own links and keys carry: the Telegram link (its `server=`),
 // the subscription and app links (the page's own address), and the tunnel address a key gives the device.
 
 const langs = ["ru", "en", "zh", "fa", "tr"] as Lang[];
@@ -31,8 +32,12 @@ function keys(v: unknown, out = new Set<string>()): Set<string> {
   return out;
 }
 
+/** The cases of an owner who shows the node names: the only ones that carry an address. */
+const shown = ["node-names"];
+const hidden = Object.keys(cases).filter((x) => !shown.includes(x));
+
 describe("the page data holds no node address", () => {
-  const names = Object.keys(cases);
+  const names = hidden;
 
   it("walking the data of every dev case: no `host` field, and no host or IP in any string but the person's own links", () => {
     expect(names.length).toBeGreaterThan(20);
@@ -44,24 +49,22 @@ describe("the page data holds no node address", () => {
     }
   });
 
-  it("an old cached page that still carries `host` is read without it, and the page it draws shows no address", () => {
+  it("a server keeps an address only when the panel sends one (the owner's switch); an empty one is none", () => {
     const raw = structuredClone(devPage("case=key-many")) as MgData;
-    raw.servers.forEach((x, i) => Object.assign(x, { host: i % 2 ? "203.0.113.9" : "leak.example.org" }));
+    raw.servers.forEach((x, i) => Object.assign(x, i === 0 ? { host: " de1.example.org ", node_name: " de1 " } : { host: "", node_name: "  " }));
     const d = normalize(raw);
-    expect(keys(d).has("host")).toBe(false);
-    expect(JSON.stringify(d)).not.toMatch(/leak\.example\.org|203\.0\.113\.9/);
-    const el = view(d, state("android", { returning: true }), actions());
-    expect(el.textContent).not.toMatch(nodeAddr);
-    // a page that has no `host` at all, as the panel sends now, is the same page
+    expect(d.servers.filter((x) => "host" in x || "node_name" in x).map((x) => [x.node_name, x.host])).toEqual([["de1", "de1.example.org"]]);
+    // a page that has neither, as the panel sends with the switch off, draws no address
     const none = normalize(structuredClone(devPage("case=key-many")));
-    expect(none.servers.map((s) => s.label)).toEqual(d.servers.map((s) => s.label));
+    expect(keys(none).has("host") || keys(none).has("node_name")).toBe(false);
+    expect(view(none, state("android", { returning: true }), actions()).textContent).not.toMatch(nodeAddr);
   });
 });
 
 describe("the page draws no node address, in any language", () => {
   // one test a language: the whole page of every case is drawn (the table, on a computer and on a phone, is part of it)
   it.each(langs)("the page of every case, in %s", (lang) => {
-    for (const name of Object.keys(cases)) {
+    for (const name of hidden) {
       const el = view(data(name), state("android", { returning: true, lang }, lang), actions());
       expect(el.querySelector(".dom"), `${lang} ${name}`).toBeNull();
       expect(text(el).match(nodeAddr)?.[0] ?? "", `${lang} ${name}`).toBe("");
@@ -77,5 +80,70 @@ describe("the page draws no node address, in any language", () => {
       expect(box.querySelector(".dom"), lang).toBeNull();
       expect(text(box).match(nodeAddr)?.[0] ?? "", lang).toBe("");
     }
+  });
+});
+
+describe("the owner shows the node names and addresses", () => {
+  const d = () => data("node-names");
+  const cells = (el: HTMLElement, sel: string) => [...el.querySelectorAll<HTMLElement>(sel)].map((r) => [text(r.querySelector(".l1 > span:first-child")), text(r.querySelector(".id")), text(r.querySelector(".dom"))]);
+
+  it("the code of a node: its name in capitals, a hyphen before the digits it ends in", () => {
+    expect(["de1", "msk1", " ee12 ", "edge", "de-2", "DE1", "7", "ru1a"].map(nodeCode)).toEqual(["DE-1", "MSK-1", "EE-12", "EDGE", "DE-2", "DE-1", "7", "RU1A"]);
+  });
+
+  it("the table, on a computer and on a phone: the node's code beside the country (and the place), the address under it", () => {
+    const el = view(d(), state("windows", { returning: true }), actions());
+    const want = [["Беларусь", "BY-1", "by1.example.com"], ["Германия", "DE-1", "de1.example.com"], ["Германия", "DE-2", "de2.example.com"], ["Германия", "DE-3", "203.0.113.24"]];
+    expect(cells(el, ".u-tr.only-w:not(.u-th)").slice(0, 4)).toEqual(want);
+    expect(cells(el, ".u-sr.only-m").slice(0, 4)).toEqual(want);
+    // a place stays, the code is the node's and not the number among the twins ("RU-1")
+    const ro = [...el.querySelectorAll<HTMLElement>(".u-tr.only-w")].find((r) => text(r).includes("Румыния"))!;
+    expect([text(ro.querySelector("small")), text(ro.querySelector(".id")), text(ro.querySelector(".dom"))]).toEqual(["Бухарест", "RO-1", "ro1.example.com"]);
+    expect(cells(el, ".u-tr.only-w:not(.u-th)").map((x) => x[1]).slice(-2)).toEqual(["MSK-1", "MSK-2"]);
+    // a phone's row is read by its label, which says the address too
+    expect(el.querySelector(".u-sr.only-m.adr")?.getAttribute("aria-label")).toMatch(/^Беларусь BY-1, by1\.example\.com: /);
+    // the address is the second line of the name, under the line of the country
+    expect([...el.querySelector(".u-tr.only-w:not(.u-th) .u-name .nx")!.children].map((x) => x.className)).toEqual(["l1", "dom"]);
+  });
+
+  it("a server the panel names no node for keeps the number among its twins, and has no line of an address", () => {
+    const mixed = data("node-names", (x) => x.servers.filter((s) => s.country_code === "DE").forEach((s) => (delete s.node_name, delete s.host)));
+    const el = view(mixed, state("windows", { returning: true }), actions());
+    expect(cells(el, ".u-tr.only-w:not(.u-th)").slice(0, 4)).toEqual([["Беларусь", "BY-1", "by1.example.com"], ["Германия", "DE-1", ""], ["Германия", "DE-2", ""], ["Германия", "DE-3", ""]]);
+    expect(el.querySelectorAll(".u-tr.only-w .dom")).toHaveLength(8);
+  });
+
+  it("a server only a proxy link names has no code from the panel: it never takes the code of another one", () => {
+    const link = (node_id: string, label: string) => ({ label, node_id, country_code: "DE", place: "", ipv6: false, relay: false, via: "", url: "tg://proxy?server=x&port=443&secret=ee", qr: null });
+    const el = view(data("node-names", (x) => ((x.access.telegram = true), (x.telegram = { links: [link("nod_de1", "Germany"), link("nod_tgonly", "Germany 2")] }))), state("windows", { returning: true, tab: "telegram" }), actions());
+    expect([...el.querySelectorAll(".u-prow")].map((x) => text(x.querySelector(".id")))).toEqual(["DE-1", ""]);
+  });
+
+  it("the servers of a key in the form: the code and, at the end of the row, the address", () => {
+    const { box } = dialog(d(), { platform: "windows", amz: { pane: "key", form: { profile: "p31", platform: "windows", label: "", list: true, route: "" } } });
+    const items = [...box.querySelectorAll(".a-srv li")].map((x) => [text(x.querySelector(".nm")), text(x.querySelector(".dom"))]);
+    expect(items).toHaveLength(10);
+    expect(items.slice(0, 4)).toEqual([["БеларусьBY-1", "by1.example.com"], ["ГерманияDE-1", "de1.example.com"], ["ГерманияDE-2", "de2.example.com"], ["ГерманияDE-3", "203.0.113.24"]]);
+    expect(items.at(-1)).toEqual(["РоссияMSK-1", "msk1.example.com"]);
+    expect(items.map((x) => x[0])).toContain("РумынияRO-1"); // the code, not the owner's place: there is room for one
+  });
+
+  it("the form says the address of the key, not of the server's link: a key that goes only through a relay has none", () => {
+    const relayed = normalize(JSON.parse(JSON.stringify(data("node-names", (x) => x.servers.find((s) => s.id === "nod_de1")!.connections.forEach((k) => delete k.host)))));
+    expect(relayed.servers.find((s) => s.id === "nod_de1")!.host).toBe("de1.example.com"); // the link's, still in the table
+    const { box } = dialog(relayed, { platform: "windows", amz: { pane: "key", form: { profile: "p31", platform: "windows", label: "", list: true, route: "" } } });
+    const rows = [...box.querySelectorAll(".a-srv li")].map((x) => [text(x.querySelector(".id")), x.querySelector(".dom")?.textContent ?? null]);
+    expect(rows.slice(0, 3)).toEqual([["BY-1", "by1.example.com"], ["DE-1", null], ["DE-2", "de2.example.com"]]);
+  });
+
+  it("the made key: each server of the list and the head of the code carry the code and the address; a twin of a server (IPv6, through an entry) has another address, so none is shown", () => {
+    const page = data("node-names", (x) => x.amnezia!.devices.push(awgDevice({ id: "d3", platform: "windows", label: "PC", profile_id: "p31", version: "3.1" })));
+    const conf = (slug: string, o: object = {}) => awgConfig({ node_id: `nod_${slug}`, label: slug, country_code: "DE", version: "3.1", conf: "[Interface]\nPrivateKey = x\n", vpn_key: "vpn://k", filename: `${slug}.conf`, qr: sampleQr, ...o });
+    const configs = [conf("de1"), conf("de3"), conf("de1", { ipv6: true }), conf("de2", { via_node_id: "nod_rus1", via_country: "RU" })];
+    const draw = (at: number) => dialog(page, { platform: "windows", amz: { open: "d3", configs: { d3: configs }, node: { d3: at }, here: "windows" } }).box;
+    const rows = [...draw(0).querySelectorAll(".a-rl .a-ri")].map((x) => [text(x.querySelector(".l1")), text(x.querySelector(".dom"))]);
+    expect(rows).toEqual([["ГерманияDE-1", "de1.example.com"], ["ГерманияDE-3", "203.0.113.24"], ["ГерманияDE-1 · IPv6", ""], ["ГерманияDE-2 · через RU", ""]]);
+    expect([text(draw(1).querySelector(".a-kq .l1")), text(draw(1).querySelector(".a-kq .dom")), text(draw(1).querySelector(".a-rcur .dom"))]).toEqual(["ГерманияDE-3", "203.0.113.24", "203.0.113.24"]);
+    expect([text(draw(2).querySelector(".a-kq .l1")), draw(2).querySelector(".a-kq .dom")]).toEqual(["ГерманияDE-1 · IPv6", null]);
   });
 });

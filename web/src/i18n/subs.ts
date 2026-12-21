@@ -377,6 +377,8 @@ export const en = {
 
   // DNS choice on the user page: the switch (Subscriptions), the offer per node (Node) and the picks in the user card
   "subs.page.opt.dnsChoice": "DNS choice on the page",
+  "subs.page.opt.nodeNames": "Show the node name and address",
+  "subs.page.opt.nodeNamesHint": "Each server on a person’s page shows the node’s short name and the address their keys and links connect to",
   "subs.page.opt.dnsChoiceHint": "People pick on their page: one DNS for Happ and the other apps on the link, from the list below, and a DNS for the AmneziaWG keys of each server, from what the node offers (Nodes → a node → “DNS choice on the user page”). Off by default; turning it off keeps the choices already made.",
   "subs.linkDns.title": "DNS for the apps on the link",
   "subs.linkDns.note": "One DNS for all servers in Happ, the Mihomo apps, Xray JSON and sing-box. A preset set on a user or a group goes before the default here; the person’s own pick goes before both.",
@@ -772,6 +774,8 @@ export const ru: Record<keyof typeof en, string> = {
   "subs.dns.scopeGroup": "Действует по умолчанию на всех доступных нодах участников группы. Личный выбор пользователя важнее.",
 
   "subs.page.opt.dnsChoice": "Выбор DNS на странице",
+  "subs.page.opt.nodeNames": "Показывать имя ноды и адрес",
+  "subs.page.opt.nodeNamesHint": "У каждого сервера на странице человека видно короткое имя ноды и адрес, к которому подключаются его ключи и ссылки",
   "subs.page.opt.dnsChoiceHint": "Человек выбирает на своей странице: один DNS для Happ и других приложений по ссылке — из списка ниже, и DNS для ключей AmneziaWG каждого сервера — из того, что предлагает нода (Ноды → нода → «DNS на странице пользователя»). По умолчанию выключено; выключение не стирает уже сделанные выборы.",
   "subs.linkDns.title": "DNS для приложений по ссылке",
   "subs.linkDns.note": "Один DNS на все серверы в Happ, Mihomo-приложениях, Xray JSON и sing-box. Пресет, заданный пользователю или группе, важнее выбранного здесь по умолчанию; выбор самого человека важнее обоих.",
@@ -1167,6 +1171,8 @@ export const zh: typeof en = {
   "subs.dns.scopeGroup": "分组成员在其可用节点上的默认值。用户自己的 DNS 选择优先。",
 
   "subs.page.opt.dnsChoice": "页面上的 DNS 选择",
+  "subs.page.opt.nodeNames": "显示节点名称和地址",
+  "subs.page.opt.nodeNamesHint": "用户页面上的每台服务器都会显示节点的简称，以及其密钥和链接所连接的地址",
   "subs.page.opt.dnsChoiceHint": "用户可在自己的页面上选择：Happ 等订阅类应用共用的一个 DNS（从下方列表中选择），以及每台服务器上 AmneziaWG 密钥的 DNS（从节点提供的选项中选择，「节点 → 某个节点 → 用户页面上的 DNS 选择」）。默认关闭；关闭后，已做的选择仍会保留。",
   "subs.linkDns.title": "订阅类应用的 DNS",
   "subs.linkDns.note": "Happ、Mihomo 应用、Xray JSON 和 sing-box 中所有服务器共用一个 DNS。为用户或分组设置的预设优先于这里的默认值；用户自己的选择优先于两者。",
@@ -1554,6 +1560,8 @@ export const fa: Record<keyof typeof en, string> = {
   "subs.dns.scopeUser": "روی همهٔ نودهای اشتراک این کاربر اعمال می‌شود و با عوض کردن سرور تغییر نمی‌کند.",
   "subs.dns.scopeGroup": "به‌طور پیش‌فرض روی همهٔ نودهایی اعمال می‌شود که اعضای گروه به آن‌ها دسترسی دارند. انتخاب DNS خود کاربر اولویت دارد.",
   "subs.page.opt.dnsChoice": "انتخاب DNS در صفحه",
+  "subs.page.opt.nodeNames": "نمایش نام نود و نشانی",
+  "subs.page.opt.nodeNamesHint": "کنار هر سرور در صفحهٔ فرد، نام کوتاه نود و نشانی‌ای که کلیدها و لینک‌هایش به آن وصل می‌شوند دیده می‌شود",
   "subs.page.opt.dnsChoiceHint": "افراد در صفحهٔ خودشان انتخاب می‌کنند: یک DNS برای Happ و بقیهٔ برنامه‌های روی لینک، از فهرست پایین، و یک DNS برای کلیدهای AmneziaWG هر سرور، از میان چیزهایی که نود پیشنهاد می‌دهد (نودها ← یک نود ← «انتخاب DNS در صفحهٔ کاربر»). به‌طور پیش‌فرض خاموش است؛ خاموش کردنش انتخاب‌های انجام‌شده را پاک نمی‌کند.",
   "subs.linkDns.title": "DNS برای برنامه‌های روی لینک",
   "subs.linkDns.note": "یک DNS برای همهٔ سرورها در Happ، برنامه‌های Mihomo، Xray JSON و sing-box. پیش‌تنظیمی که روی کاربر یا گروه تنظیم شده از پیش‌فرضِ اینجا مهم‌تر است؛ انتخاب خود آن نفر از هر دو مهم‌تر.",
@@ -1941,6 +1949,8 @@ export const tr: Record<keyof typeof en, string> = {
   "subs.dns.scopeUser": "Kullanıcının aboneliğindeki tüm düğümlerde geçerlidir. Sunucu değiştirince değişmez.",
   "subs.dns.scopeGroup": "Grup üyeleri için erişebildikleri tüm düğümlerde varsayılandır. Kullanıcının kendi DNS seçimi önceliklidir.",
   "subs.page.opt.dnsChoice": "Sayfada DNS seçimi",
+  "subs.page.opt.nodeNames": "Düğüm adını ve adresini göster",
+  "subs.page.opt.nodeNamesHint": "Kişinin sayfasındaki her sunucuda düğümün kısa adı ve anahtarlarıyla bağlantılarının bağlandığı adres görünür",
   "subs.page.opt.dnsChoiceHint": "Kişiler kendi sayfalarında seçer: bağlantıdaki Happ ve diğer uygulamalar için aşağıdaki listeden tek bir DNS, her sunucunun AmneziaWG anahtarları için de düğümün sunduklarından bir DNS (Düğümler → bir düğüm → “Kullanıcı sayfasında DNS seçimi”). Varsayılan olarak kapalı; kapatmak yapılmış seçimleri silmez.",
   "subs.linkDns.title": "Bağlantıdaki uygulamalar için DNS",
   "subs.linkDns.note": "Happ'te, Mihomo uygulamalarında, Xray JSON'da ve sing-box'ta tüm sunucular için tek DNS. Bir kullanıcıya ya da gruba ayarlanan ön ayar buradaki varsayılandan önce gelir; kişinin kendi seçimi ikisinden de önce gelir.",

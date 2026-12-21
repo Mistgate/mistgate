@@ -30,7 +30,7 @@ describe("the TrustTunnel links of the page data", () => {
 });
 
 describe("the TrustTunnel block", () => {
-  const tt = (d: ReturnType<typeof withTt>, lang: "ru" | "en" | "zh" | "fa" | "tr" = "en", a = actions()) => view(d, state("windows", { tab: "trusttunnel" }, lang), a);
+  const tt = (d: ReturnType<typeof withTt>, lang: "ru" | "en" | "zh" | "fa" | "tr" = "en", a = actions()) => view(d, state("windows", { tab: "devices" }, lang), a);
   const pane = (el: Element) => el.querySelector<HTMLElement>(".u-tg .u-pane")!;
   const picks = (el: Element) => [...el.querySelectorAll<HTMLButtonElement>(".u-tg .u-pick")];
   const prows = (el: Element) => [...el.querySelectorAll<HTMLElement>(".u-prow")];
@@ -41,10 +41,13 @@ describe("the TrustTunnel block", () => {
     expect(text(el)).not.toContain("TrustTunnel");
   });
 
-  it("is a tab with the number of its links, and the panel of the proxies with its own words", () => {
-    const el = tt(withTt([link(), link({ has_ipv6: true, url: "tt://?AAEB2" })]));
-    expect(text(el.querySelector("[data-k=tab-trusttunnel]"))).toContain("TrustTunnel");
-    expect(el.querySelector("[data-k=tab-trusttunnel] .n.only-m")?.textContent).toBe("2");
+  it("has no tab of its own: the panel of the proxies, with its own words, stands under the list of the devices, and on no other tab", () => {
+    const d = withTt([link(), link({ has_ipv6: true, url: "tt://?AAEB2" })]);
+    const el = tt(d);
+    expect(el.querySelector("[data-k=tab-trusttunnel]")).toBeNull();
+    expect(el.querySelector(".u-dvl ~ .u-tg")).not.toBeNull();
+    expect(text(el.querySelector(".u-dvl ~ .u-tth h2"))).toBe("TrustTunnel connection"); // no tab names it, so it has a heading
+    expect(view(d, state("windows", { tab: "servers" }, "en"), actions()).querySelector(".u-tg, .u-prow")).toBeNull();
     expect(text(el.querySelector(".u-tg .u-cap"))).toBe("Server");
     expect(pane(el).getAttribute("aria-label")).toBe("TrustTunnel connection");
   });

@@ -131,7 +131,7 @@ describe("the servers", () => {
     expect(rows(page("first")).map((r) => r.querySelector(".id"))).toEqual([null, null, null]);
   });
 
-  it("a server is its name alone, in both layouts: no address line under it, and an old cached page that still has `host` is read without it", () => {
+  it("a server is its name alone, in both layouts: no address line under it, unless the panel sends one (the owner's switch: nohost.test.ts)", () => {
     const el = page("first");
     expect(rows(el).map((r) => r.querySelector(".u-name .dom"))).toEqual([null, null, null]);
     expect(phone(el).map((r) => r.querySelector(".u-name .dom"))).toEqual([null, null, null]);
@@ -139,13 +139,12 @@ describe("the servers", () => {
     // the name line is the one child of the block next to the flag
     expect([...rows(el)[0]!.querySelector(".u-name")!.children].map((x) => x.classList[0])).toEqual(["fl2", "nx"]);
     expect([...rows(el)[0]!.querySelector(".u-name .nx")!.children].map((x) => x.className)).toEqual(["l1"]);
-    // a page from before (its servers still say `host`): read, drawn, and the address is not kept
-    const old = data("first");
-    old.servers.forEach((x) => Object.assign(x, { host: "de1.example.com" }));
-    const d = normalize(JSON.parse(JSON.stringify(old)));
-    expect(d.servers.map((x) => "host" in x)).toEqual([false, false, false]);
-    expect(JSON.stringify(d)).not.toContain("de1.example.com");
-    expect(rows(view(d, state("android", { returning: true }), actions())).map((r) => text(r.querySelector(".u-name .nx")))).toEqual(["ГерманияФранкфурт", "Нидерланды", "Финляндия"]);
+    // the owner shows the addresses: the panel sends `host`, and it is the line under the name
+    const shown = data("first");
+    shown.servers.forEach((x) => Object.assign(x, { host: "de1.example.com" }));
+    const d = normalize(JSON.parse(JSON.stringify(shown)));
+    expect(d.servers.map((x) => x.host)).toEqual(["de1.example.com", "de1.example.com", "de1.example.com"]);
+    expect(rows(view(d, state("android", { returning: true }), actions())).map((r) => text(r.querySelector(".u-name .dom")))).toEqual(["de1.example.com", "de1.example.com", "de1.example.com"]);
     expect(normalize({ servers: [{ id: "n", country_code: "de", label: "Germany" }] }).servers[0]!.label).toBe("Germany"); // none at all: as before
   });
 

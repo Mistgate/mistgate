@@ -161,6 +161,7 @@ if (data.locked) {
     app: "",
     theme: startTheme,
     devicesOpen: false,
+    devicesFilter: "all",
     annClosed: stored(ann) === "1",
     need: "any",
     open: "",
@@ -212,6 +213,10 @@ if (data.locked) {
       st.devicesOpen = open;
       render();
     },
+    devicesFilter(f) {
+      st.devicesFilter = f;
+      render();
+    },
     closeAnn() {
       st.annClosed = true;
       store(ann, "1");
@@ -237,6 +242,8 @@ if (data.locked) {
       render: () => render(),
       api: import.meta.env.DEV && (data.amnezia?.endpoints === "dev:" || data.devices_endpoint === "dev:") ? devApi : api,
       reveal(id) {
+        // a device made while the list shows another kind: every kind is shown, or the new row would not be there
+        if (st.tab === "devices" && st.devicesFilter !== "all" && !document.getElementById(id)) actions.devicesFilter("all");
         requestAnimationFrame(() => {
           const el = document.getElementById(id);
           el?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -279,10 +286,13 @@ if (data.locked) {
     if (enter) tree.classList.add(enter === "tab" ? "et" : "ea");
     root.replaceChildren(tree);
     setDocument(st.lang);
-    // a tab that is out of sight in the scrolling bar is brought into it (the board's tabIn)
-    const bar = root.querySelector<HTMLElement>(".u-tabs");
-    const on = bar?.querySelector<HTMLElement>(".u-tab.on");
-    if (bar && on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, on.offsetLeft - 48);
+    // the chosen tab, and the chosen kind of device, out of sight in a bar that scrolls is brought into it (the board's tabIn); measured by the boxes, so it holds from right to left too
+    for (const bar of root.querySelectorAll<HTMLElement>(".u-tabs, .u-dvf")) {
+      const on = bar.querySelector('[aria-pressed="true"]');
+      if (!on || bar.scrollWidth <= bar.clientWidth) continue;
+      const [box, x] = [bar.getBoundingClientRect(), on.getBoundingClientRect()];
+      bar.scrollLeft += (x.left + x.right - box.left - box.right) / 2;
+    }
     if (key) root.querySelector<HTMLElement>(`[data-k="${key}"]`)?.focus({ preventScroll: true });
     scramble(root);
     const c = ctx();

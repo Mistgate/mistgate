@@ -10,7 +10,7 @@ import type { AmneziaData, AppEntry, AwgDevice, AwgProfile, Device, DnsInfo, Dns
 // The scenes (dev-scene.ts has the parameters, dev-scene.test.ts the whole list of URLs, with the width to look at each in: 1280 a computer, 390 a phone):
 //   states   ?case=return | first | soon | quota (quota-plain: no reset day) | expired | disabled | plain
 //   pieces   first (announcement) | long | nosupport | noqr | keys-only | happ | both        lists  servers-2 | -11 | -30;  dev-0 | -3 | -16 | -20 | -nolimit &tab=devices[&more=1]
-//   tabs     &tab=telegram|trusttunnel (cases telegram, trusttunnel, and -soon for none yet) [&proxy=2]
+//   tabs     &tab=telegram (cases telegram, telegram-soon for none yet); TrustTunnel is in &tab=devices (cases trusttunnel, trusttunnel-soon) [&proxy=2]
 //   key window  case=key-one | key-pair | key-many  &sheet=key|made [&profile=p20w] [&list=1]   (one profile; a profile of each version; several of one version)
 //   windows  &sheet=pick|link|conn|key|full|made   &key=d3[&country=1]   &renew=d3 (stale)   &menu=d3|l1   &rename=d3   &ask=remove:d3|rotate:d3   &stale=d3
 //            &dns=de1|link [&dnsall=0|1] [&dnsdone=1 [&dnsskip=nl1]]   (cases dns-both, dns-link, stale-dns)       password: case=locked[&lockerr=wrong|short|latin|later|net]
@@ -671,6 +671,26 @@ cases.feed = { ...returning, servers: fiveServers, server_count: 5, server_loads
 cases.checks = { ...cases.feed };
 cases["checks-only"] = { ...cases.feed };
 cases["feed-empty"] = { ...cases.feed, announcement: base.announcement };
+
+// the owner shows the node names and addresses (the switch "Show the node name and address"): the code of a server is its node's
+// ("DE-1", "MSK-2"), its address stands under the country, in the table and in the lists of the key. Open: ?case=node-names [&sheet=key&list=1 | &sheet=made]
+cases["node-names"] = {
+  ...cases["key-many"]!,
+  servers: cases["key-many"]!.servers.map((x) => {
+    const slug = x.id.replace("nod_", "").replace("est", "ee").replace("rus", "msk");
+    const host = slug === "de3" ? "203.0.113.24" : `${slug}.example.com`;
+    return { ...x, node_name: slug, host, connections: x.connections.map((k) => (k.way === "key" ? { ...k, host } : k)) };
+  }),
+};
+// every kind of device at once: the apps on the link (a long list), an AmneziaVPN key, the TrustTunnel key and the Telegram proxy
+cases["dev-kinds"] = {
+  ...cases["hwid-long"]!,
+  user: { ...cases["hwid-long"]!.user, devices_used: cases["hwid-long"]!.user.devices_used + 1 },
+  access: { happ: true, amnezia: true, telegram: true, trust_tunnel: true },
+  telegram: { links: tgLinks },
+  trust_tunnel: { links: ttLinks },
+  devices: [...cases["hwid-long"]!.devices, ttKey, tgKey],
+};
 
 // a page without the way to the support, and one without the QR code of the page
 cases.nosupport = { ...returning, support_url: "", options: { show_announcement: true, show_support: false, show_qr: true } };

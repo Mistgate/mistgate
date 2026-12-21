@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { amzActions } from "./amz-actions";
 import { awgConfig, awgDevice } from "./logic";
 import { dialogClosed, dialogOpen, dialogView } from "./dialogs";
+import { h } from "./dom";
 import { dnsActions } from "./dns-actions";
 import { dict } from "./i18n";
 import { genitive } from "./i18n-dlg";
@@ -550,6 +551,18 @@ describe("a window whose middle scrolls", () => {
     expect(middle().scrollTop).toBe(120);
     modal.sync(true, body(), "ready:d3:created"); // another step starts at the top
     expect(middle().scrollTop).toBe(0);
+  });
+
+  it("the servers of a made key scroll in a list of their own: picking the ninth leaves it where it is", () => {
+    const modal = createModal({ onClose: () => {}, refocus: () => {}, label: () => "w" });
+    const body = () => [h("div", { class: "a-rl" }, h("button", { class: "a-ri on" }))];
+    const list = () => modal.el.querySelector<HTMLElement>(".a-rl")!;
+    modal.sync(true, body(), "ready:d3:shown");
+    list().scrollTop = 180;
+    modal.sync(true, body(), "ready:d3:shown");
+    expect(list().scrollTop).toBe(180);
+    modal.sync(true, body(), "ready:d4:shown"); // the key of another device
+    expect(list().scrollTop).toBe(0);
   });
 });
 

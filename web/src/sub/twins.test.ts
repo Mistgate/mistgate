@@ -109,9 +109,10 @@ describe("the screenshot of the live panel: five servers in Germany with no plac
     expect(new Set(pairs.filter(([id]) => de.includes(id)).map(([, n]) => n)).size).toBe(5);
   };
 
+  // the TrustTunnel links have no tab of their own: they stand under the devices
   for (const tab of ["trusttunnel", "telegram"] as const) {
-    it(`the ${tab} tab: the list, the pane and the rows of a phone carry the table's numbers`, () => {
-      const el = view(d, state("windows", { tab }, "ru"), actions());
+    it(`the ${tab} links: the list, the pane and the rows of a phone carry the table's numbers`, () => {
+      const el = view(d, state("windows", { tab: tab === "trusttunnel" ? "devices" : tab }, "ru"), actions());
       same(written(el, tab, ".u-tg .u-pick"));
       same(written(el, tab, ".u-prow"));
       // the pane of the chosen one (the first link is the second server of Germany)
@@ -126,7 +127,7 @@ describe("the screenshot of the live panel: five servers in Germany with no plac
 
   it("the same on the page of the owner's language: a number is not translated", () => {
     for (const lang of ["en", "zh", "fa", "tr"] as const) {
-      const el = view(d, state("windows", { tab: "trusttunnel" }, lang), actions());
+      const el = view(d, state("windows", { tab: "devices" }, lang), actions());
       same(written(el, "trusttunnel", ".u-tg .u-pick"));
     }
   });
@@ -159,12 +160,12 @@ describe("the screenshot of the live panel: five servers in Germany with no plac
     expect([...box.querySelectorAll(".a-srv li")].map((x) => text(x.querySelector(".id")))).toEqual(["DE-1", "DE-2", "DE-3", "DE-4", "DE-5", "buharest", "Таллин", "Москва"]);
   });
 
-  it("the servers of a made key are chips with the same numbers, and the twins of one server keep its number", () => {
+  it("the servers of a made key are rows with the same numbers, and the twins of one server keep its number", () => {
     const device = d.amnezia!.devices[0]!;
     const conf = (id: string, o: object = {}) => awgConfig({ node_id: id, label: id, country_code: "DE", version: "3.1", conf: "[Interface]\nPrivateKey = x\n", vpn_key: "vpn://k", filename: `${id}.conf`, qr: sampleQr, ...o });
     const configs = [...de.map((id) => conf(id)), conf("nod_de2", { ipv6: true, label: "Германия 2 · IPv6" }), conf("nod_de4", { via_node_id: "nod_ru", via_country: "RU", label: "Германия 4 · via RU" })];
     const { box } = dialog(d, { platform: "windows", amz: { open: device.id, configs: { [device.id]: configs }, here: "windows" } });
-    const chips = [...box.querySelectorAll(".a-b > .a-fld .a-chip")].map((x) => text(x.querySelector(".id")));
+    const chips = [...box.querySelectorAll(".a-rk > .a-fld .a-ri")].map((x) => text(x.querySelector(".id")));
     expect(chips).toEqual(["DE-1", "DE-2", "DE-3", "DE-4", "DE-5", "DE-2 · IPv6", "DE-4 · через RU"]);
   });
 
@@ -179,6 +180,6 @@ describe("the screenshot of the live panel: five servers in Germany with no plac
     const old = world((x) => {
       for (const l of [...x.trust_tunnel!.links, ...x.telegram!.links]) l.node_id = "";
     });
-    expect(view(old, state("windows", { tab: "trusttunnel" }, "ru"), actions()).querySelectorAll(".u-tg .u-pick")).toHaveLength(8);
+    expect(view(old, state("windows", { tab: "devices" }, "ru"), actions()).querySelectorAll(".u-tg .u-pick")).toHaveLength(8);
   });
 });

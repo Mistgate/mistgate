@@ -122,6 +122,30 @@ describe("the DNS choice setting", () => {
   });
 });
 
+describe("the node names setting", () => {
+  it("is off for a document that has no such key, says what a person will see, and saves an explicit on without losing the others", async () => {
+    await mount(settingsOf());
+    const sw = switchOf("Show the node name and address");
+    expect(sw?.getAttribute("aria-checked")).toBe("false");
+    expect(text()).toContain("the node’s short name and the address their keys and links connect to");
+    await click(sw);
+    await click(button("Save"));
+    expect(saved().userPage?.showNodeNames).toBe(true);
+    expect(saved().userPage?.allowDnsChoice).toBe(false);
+    expect(saved().userPage?.allowDeviceSelfService).toBe(true);
+  });
+
+  it("an explicit on reads as on, and off is saved as off", async () => {
+    await mount(settingsOf({ userPage: { showAnnouncement: true, showSupport: true, showQr: true, allowDeviceSelfService: true, showNodeNames: true } as Settings["userPage"] }));
+    const sw = switchOf("Show the node name and address");
+    expect(sw?.getAttribute("aria-checked")).toBe("true");
+    expect(stripOn()).toBe(false);
+    await click(sw);
+    await click(button("Save"));
+    expect(saved().userPage?.showNodeNames).toBe(false);
+  });
+});
+
 describe("the apps list", () => {
   it("names the kinds by what they do, not by an app", async () => {
     await mount(settingsOf());

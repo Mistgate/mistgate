@@ -409,12 +409,7 @@ button.a-set:hover { background: color-mix(in srgb, var(--text) 3%, transparent)
 .a-dlg.key .a-ver { padding: 12px 16px; }
 .a-dlg.key .a-b { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--hair) transparent; }
 .a-dlg.key .a-b > *, .a-dlg.key .a-f, .a-dlg.key .a-h { flex: none; }
-/* the one chip of a server of the key (the board's .a-rsv): its flag, country and mark */
-.a-rsv .a-chip { height: 36px; padding: 0 10px; font-size: 13px; }
-.a-rsv .fl2 { width: 18px; height: 12px; border-radius: 3px; }
-.a-rsv .id { font: 400 12px/16px var(--mono); color: var(--muted); }
-/* the made key: three ways to take it in one block, the code beside it (the board's .a-got, .a-acts3, .a-act) */
-.a-got { align-items: center; }
+/* the made key: three ways to take it in one block (the board's .a-acts3, .a-act); the list of its servers and the code are in sub-a.css (.a-rk) */
 .a-acts3 { display: flex; flex-direction: column; border: 1px solid var(--hair); border-radius: 12px; overflow: hidden; }
 .a-act { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; border: 0; background: none; text-align: start; color: var(--text); font: inherit; transition: background-color 0.15s var(--e); }
 .a-act + .a-act { border-top: 1px solid var(--hair); }
@@ -562,7 +557,6 @@ button.a-set:hover { background: color-mix(in srgb, var(--text) 3%, transparent)
   .a-dlg.key { height: 100dvh; max-height: none; }
   .a-dlg.key .a-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .a-dlg.key .a-chip { height: 60px; }
-  .a-rsv .a-chip { height: 44px; }
   .a-slots { flex-wrap: wrap; gap: 8px 16px; }
   .a-slots .u-prog { flex-basis: 100%; order: 3; }
   .a-two { gap: 24px; }

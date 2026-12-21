@@ -69,7 +69,8 @@ function dnsText(c: Ctx, x: ServerEntry): string {
 const meter = (level: LoadLevel) => h("span", { class: `u-meter${level === "high" ? " hi" : ""}`, "aria-hidden": "true" }, ...[1, 2, 3].map((n) => h("i", { class: n <= fills[level] ? "f" : "" })));
 
 /**
- * The name cell of a row: the flag, then the country, the owner's place and the number among the twins, and, on a phone, the line under it.
+ * The name cell of a row: the flag, then the country, the owner's place and the short code, under them the address (when the owner
+ * shows it), and, on a phone, the line under it.
  * With the checks on, the cell of a computer's row is the button that unfolds it (`toggle`), and a phone's name carries the line under it (`under`).
  */
 function nameCell(c: Ctx, x: ServerEntry, phone: boolean, o: { toggle?: boolean; under?: Kid } = {}): HTMLElement {
@@ -88,6 +89,7 @@ function nameCell(c: Ctx, x: ServerEntry, phone: boolean, o: { toggle?: boolean;
       "span",
       { class: "nx" },
       h("span", { class: "l1" }, ...serverLine(c, x)),
+      x.host && h("span", { class: "dom", title: x.host }, x.host),
       o.under,
     ),
   );
@@ -95,7 +97,8 @@ function nameCell(c: Ctx, x: ServerEntry, phone: boolean, o: { toggle?: boolean;
 
 /**
  * The name of a server as every list of the page writes it: the country, then the owner's place, or, with no place, the number among
- * the twins of its country ("DE-2": the same in every list, it is counted over all the person's servers). Kids of a line, not a node.
+ * the twins of its country ("DE-2": the same in every list, it is counted over all the person's servers); the node's own code
+ * ("DE-1") instead of that number when the owner shows the node names. Kids of a line, not a node.
  */
 export function serverLine(c: Pick<Ctx, "d" | "s">, x: ServerEntry): Kid[] {
   const n = serverName(x, c.s.lang);
@@ -129,20 +132,23 @@ function phoneRow(c: Ctx, x: ServerEntry, ck = false): HTMLElement {
   const { t, a } = c;
   const label = serverTitle(c.d, x, c.s.lang);
   const state = x.online ? [t.up, x.load ? t.srvLoad(t.loadLevel[x.load]) : ""].filter(Boolean).join(t.listSep) : t.down;
-  const kids: Kid[] = [nameCell(c, x, true, ck ? { under: phoneLine(c, x) } : {}), ...(x.online ? tags(c, x, true) : []), x.online ? x.load && meter(x.load) : h("span", { class: "u-dim" }, t.down)];
+  const marks = x.online ? tags(c, x, true) : [];
+  const kids: Kid[] = [nameCell(c, x, true, ck ? { under: phoneLine(c, x) } : {}), marks.length > 0 && h("span", { class: "tgs" }, ...marks), x.online ? x.load && meter(x.load) : h("span", { class: "u-dim" }, t.down)];
   const edit = editable(c, x);
-  const aria = `${label}: ${state}`;
+  // the row is named by its label, so the address is said there; .adr: the address has a line of its own (sub-b.css)
+  const aria = `${[label, x.host].filter(Boolean).join(", ")}: ${state}`;
+  const cls = `u-sr only-m${x.host ? " adr" : ""}${x.online ? "" : " off"}`;
   // with the checks the row is the button that unfolds it; the DNS is asked for in the unfolded part
   if (ck) {
     const chev = icon("chev");
     chev.classList.add("chv");
     const open = isOpen(c, x);
-    return h("button", { class: `u-sr only-m${x.online ? "" : " off"}`, type: "button", "aria-expanded": open, "aria-controls": open ? panelId(x) : false, "aria-label": `${aria}. ${summaryText(c, x)}`, "data-k": `ckp-${x.id}`, on: { click: () => a.server(x.id) } }, ...kids, chev);
+    return h("button", { class: cls, type: "button", "aria-expanded": open, "aria-controls": open ? panelId(x) : false, "aria-label": `${aria}. ${summaryText(c, x)}`, "data-k": `ckp-${x.id}`, on: { click: () => a.server(x.id) } }, ...kids, chev);
   }
-  if (!edit) return h("div", { class: `u-sr only-m${x.online ? "" : " off"}`, role: "group", "aria-label": aria }, ...kids);
+  if (!edit) return h("div", { class: cls, role: "group", "aria-label": aria }, ...kids);
   const chev = icon("next");
   chev.classList.add("chv");
-  return h("button", { class: "u-sr only-m", type: "button", "data-k": `dns-m-${x.id}`, "aria-label": `${aria}. ${t.dnsEditAria(label)}`, on: { click: () => a.dns.open(x.id) } }, ...kids, chev);
+  return h("button", { class: cls, type: "button", "data-k": `dns-m-${x.id}`, "aria-label": `${aria}. ${t.dnsEditAria(label)}`, on: { click: () => a.dns.open(x.id) } }, ...kids, chev);
 }
 
 /** The servers whose row has a DNS for the keys. */

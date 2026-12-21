@@ -103,7 +103,7 @@ export function keyBody(c: AmzCtx): HTMLElement {
         h(
           "ul",
           { class: "a-srv" },
-          ...set.servers.map((x) => h("li", null, flag(c, { country_code: x.cc, place: "", label: x.country }, true), h("span", { class: "nm" }, h("bdi", null, x.country), x.mark && h("span", { class: "id" }, x.mark)))),
+          ...set.servers.map((x) => h("li", null, flag(c, { country_code: x.cc, place: "", label: x.country }, true), h("span", { class: "nm" }, h("bdi", null, x.country), x.mark && h("span", { class: "id" }, x.mark)), x.host && h("span", { class: "dom", title: x.host }, x.host))),
         ),
     );
   // the owner offers "Russian services direct": two cards of one kind, the ordinary key first; what the second one costs under it
@@ -189,8 +189,9 @@ export function shownKey(c: Pick<AmzCtx, "d" | "s">): { x: AwgDevice; mode: KeyM
 const metaRow = (ico: IconName, ...kids: Kid[]) => h("p", null, icon(ico), h("span", null, ...kids));
 
 /**
- * The key: which server of the key (when it holds several), the three ways to take it (the file, the text of the file, the key
- * line) beside the code a phone scans, and what the person must know. The same for every device and every place it is added.
+ * The key: the list of its servers (when it holds several), beside it the code a phone scans with the server it is for, the three
+ * ways to take the key (the file, the text of the file, the key line), and what the person must know. The same for every device
+ * and every place it is added.
  */
 export function readyBody(c: AmzCtx, x: AwgDevice): HTMLElement {
   const { d, s, a, t } = c;
@@ -202,30 +203,66 @@ export function readyBody(c: AmzCtx, x: AwgDevice): HTMLElement {
   const cfg = list[i]!;
   const filename = cfg.filename || "amnezia.conf";
 
-  // one chip a server of the key: its flag, its country and what tells it from the others of its country (the Servers table's mark);
-  // a path through an entry or the IPv6 one is a connection of its own: the same server, then its twin's mark
+  // a server of the key as its row and the head of the code name it: its flag, its country, what tells it from the others of its
+  // country (the Servers table's mark) and, when the owner shows it, its address. A path through an entry or the IPv6 one is a
+  // connection of its own: the same server, then its twin's mark; it has another address than the server's, so none is shown
   const all = serversOf(d);
-  const chipOf = (l: AwgConfig, k: number) => {
+  const named = (l: AwgConfig, k: number) => {
     const srv = all.find((y) => y.id === l.node_id);
     const mark = srv ? serverMark(d, srv) : "";
     // a config of no server of the page keeps the name the panel gave it, which already says it is a twin
     const twin = !srv ? "" : l.ipv6 ? " · IPv6" : l.via_node_id ? ` · ${t.chipVia(l.via_country)}` : "";
-    return chip({
-      pre: flag({ t, s }, srv ?? { country_code: l.country_code, place: "", label: l.label }, true),
-      label: srv ? serverName(srv, s.lang).country : l.label || String(k + 1),
-      post: (mark || twin) && h("span", { class: "id" }, mark, twin),
-      on: i === k,
-      k: `amz-node-${x.id}-${k}`,
-      click: () => a.amz.node(x.id, k),
-    });
+    return {
+      flag: () => flag({ t, s }, srv ?? { country_code: l.country_code, place: "", label: l.label }, true),
+      line: () => [h("bdi", null, srv ? serverName(srv, s.lang).country : l.label || String(k + 1)), (mark || twin) && h("span", { class: "id" }, mark, twin)],
+      host: (!twin && srv?.host) || "",
+    };
   };
+  // the list of the servers (the board's .a-rl): a computer has it beside the key; a phone shows the chosen one, "Change" unfolds the list
+  const rowOf = (l: AwgConfig, k: number) => {
+    const n = named(l, k);
+    const ck = icon("check");
+    ck.classList.add("ck");
+    const pick = () => {
+      a.amz.node(x.id, k);
+      // a phone folds the list on a pick: the keyboard goes to the chosen server (a computer does not show that button, so nothing moves)
+      document.querySelector<HTMLElement>(`[data-k="amz-node-change-${x.id}"]`)?.focus();
+    };
+    return h(
+      "button",
+      { class: `a-ri${i === k ? " on" : ""}`, type: "button", role: "radio", "aria-checked": i === k, "data-k": `amz-node-${x.id}-${k}`, on: { click: pick } },
+      n.flag(),
+      h("span", { class: "tx" }, h("span", { class: "l1" }, ...n.line()), n.host && h("span", { class: "dom", title: n.host }, n.host)),
+      ck,
+    );
+  };
+  const cur = named(cfg, i);
   const servers =
     list.length > 1 &&
     h(
       "div",
-      { class: "a-fld" },
+      { class: "a-fld a-rcol" },
       h("p", { class: "a-lbl", id: `k-c-${x.id}` }, t.adSrvL, h("span", null, t.adKeyHas(list.length))),
-      h("div", { class: "a-seg a-rsv", role: "radiogroup", "aria-labelledby": `k-c-${x.id}` }, ...list.map(chipOf)),
+      h(
+        "button",
+        {
+          class: "a-rcur only-m",
+          type: "button",
+          "aria-expanded": false,
+          "data-k": `amz-node-change-${x.id}`,
+          on: {
+            click: (e) => {
+              const col = (e.currentTarget as HTMLElement).parentElement!;
+              col.classList.add("open");
+              col.querySelector<HTMLElement>(".a-ri.on")?.focus();
+            },
+          },
+        },
+        cur.flag(),
+        h("span", { class: "tx" }, h("span", { class: "l1" }, ...cur.line()), cur.host && h("span", { class: "dom" }, cur.host)),
+        h("span", { class: "ch" }, t.adChange, icon("chev")),
+      ),
+      h("div", { class: "a-rl", role: "radiogroup", "aria-labelledby": `k-c-${x.id}` }, ...list.map(rowOf)),
     );
 
   // the board's .a-act: a tile with the icon, the name of the way and a line under it. A tile that did its work says so in place
@@ -267,13 +304,9 @@ export function readyBody(c: AmzCtx, x: AwgDevice): HTMLElement {
   if (cfg.via_node_id || cfg.ipv6) meta.push(metaRow("info", t.viaKeyNote(cfg.via_node_id ? t.chipVia(cfg.via_country) : "IPv6", app)));
   if (x.route === "ru-direct") meta.push(metaRow("info", t.adRuMeta(app)));
   if (!qr) meta.push(metaRow("info", x.route === "ru-direct" ? t.qrTooBigRu : t.qrTooBig));
-  return h(
-    "div",
-    { class: "a-b" },
-    servers,
-    qr ? h("div", { class: "a-two a-got" }, acts, h("div", { class: "a-side" }, qr, h("p", { class: "u-hint" }, t.adScan(app)))) : acts,
-    h("div", { class: "a-meta" }, ...meta),
-  );
+  // the code with the server it is for beside it (the board's .a-kq), then the three ways
+  const code = qr && h("div", { class: "a-kq" }, qr, h("div", { class: "tx" }, h("p", { class: "k" }, t.adCodeFor), h("p", { class: "l1" }, cur.flag(), ...cur.line()), cur.host && h("p", { class: "dom" }, cur.host), h("p", { class: "u-hint" }, t.adScan(app))));
+  return h("div", { class: "a-b" }, h("div", { class: `a-rk${servers ? "" : " solo"}` }, servers, h("div", { class: "a-key" }, code, acts)), h("div", { class: "a-meta" }, ...meta));
 }
 
 export const readyFoot = (c: AmzCtx, mode: KeyMode): HTMLElement =>

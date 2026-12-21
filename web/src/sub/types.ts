@@ -50,6 +50,8 @@ export type ServerConn = {
   /** A twin of the server through a relay node; `via` is that node's country code ("" when it has none). */
   relay?: boolean;
   via?: string;
+  /** A key: the address it connects to, only when the owner shows it; none for a key that goes only through a relay or the IPv6 entry. */
+  host?: string;
 };
 /** The DNS choice of one server: what the person picked ("" = nothing), what applies, what the owner allows. */
 export type ServerDns = {
@@ -88,7 +90,7 @@ export type Release = { version: string; published_unix: number; title: string; 
 export type FaqItem = { id: string; q: string; a: string };
 export type FaqGroup = { id: string; title: string; items: FaqItem[] };
 
-/** A server of the person, as the page may name it: never the panel's node name. `id` is only what the DNS call needs. */
+/** A server of the person, as the page may name it: the panel's node name only when the owner shows it. `id` is only what the DNS call needs. */
 export type ServerEntry = {
   id: string;
   country_code: string;
@@ -101,6 +103,9 @@ export type ServerEntry = {
   dns: ServerDns | null;
   /** What opens on this server; null when nothing fresh is known of it ("not checked"). */
   checks: ServerChecks | null;
+  /** The panel's short name of the node ("de1") and the address the person's apps connect to; both only when the owner shows them. */
+  node_name?: string;
+  host?: string;
 };
 /**
  * A preset the page names. `name` and `description` are in the language of the browser; `names` and `descriptions` hold the

@@ -460,8 +460,10 @@ describe("a long list folds", () => {
   it("more than three devices: three rows and 'show N more', which unfolds and folds again", () => {
     const a = actions();
     const el = page(data("hwid-long"), { devicesOpen: false }, "ru", a);
-    expect(names(el)).toEqual(["iPhone 15", "Pixel 8", "DESKTOP-4F7K2LM"]);
-    expect(text(fold(el))).toBe("Показать ещё 3");
+    // the apps on the link fold to three rows; the key is another kind, its group stays whole
+    expect(names(el)).toEqual(["iPhone 15", "Pixel 8", "DESKTOP-4F7K2LM", "Router"]);
+    expect(text(fold(el))).toBe("Показать ещё 2");
+    expect(fold(el)!.closest(".u-dvg")?.getAttribute("aria-label")).toBe("Приложения по ссылке");
     expect(fold(el)!.getAttribute("aria-expanded")).toBe("false");
     expect(fold(el)!.closest(".u-more")).not.toBeNull();
     fold(el)!.click();
@@ -470,14 +472,16 @@ describe("a long list folds", () => {
     expect(names(open)).toEqual(["iPhone 15", "Pixel 8", "DESKTOP-4F7K2LM", "iPad", "Приложения без ID устройства", "Router"]);
     expect(text(fold(open))).toBe("Свернуть");
     expect(fold(open)!.getAttribute("aria-expanded")).toBe("true");
-    expect(text(fold(page(data("hwid-long"), { devicesOpen: false }, "en")))).toBe("Show 3 more");
-    expect(text(fold(page(data("hwid-long"), { devicesOpen: false }, "zh")))).toBe("再显示 3 台");
+    expect(text(fold(page(data("hwid-long"), { devicesOpen: false }, "en")))).toBe("Show 2 more");
+    expect(text(fold(page(data("hwid-long"), { devicesOpen: false }, "zh")))).toBe("再显示 2 台");
   });
 
-  it("the board folds at four rows too, and when every place is taken; three rows are all shown", () => {
+  it("the board folds at four rows too, and when every place is taken; three rows are all shown; a kind shown alone is shown whole", () => {
     const dense = page(data("hwid-dense"), { devicesOpen: false });
-    expect(names(dense)).toEqual(["iPhone 15", "Pixel 8", "DESKTOP-4F7K2LM"]);
-    expect(text(fold(dense))).toBe("Показать ещё 2");
+    expect(names(dense)).toEqual(["iPhone 15", "Pixel 8", "DESKTOP-4F7K2LM", "Router"]);
+    expect(text(fold(dense))).toBe("Показать ещё 1");
+    const alone = page(data("hwid-dense"), { devicesOpen: false, devicesFilter: "link" });
+    expect([names(alone).length, fold(alone)]).toEqual([4, null]);
     expect(fold(page(data("hwid-dense"), { devicesOpen: true }))).not.toBeNull();
     expect(fold(page(data("hwid-track", (d) => (d.devices = d.devices.slice(0, 3))), { devicesOpen: false }))).toBeNull();
   });
@@ -506,8 +510,8 @@ describe("a subscription that is not active", () => {
 
 describe("the page as a whole", () => {
   it("every focus key is its own, on every tab, so the page can put the focus back after it is drawn", () => {
-    for (const name of ["hwid-long", "many", "telegram", "trusttunnel", "stale", "dns-both"]) {
-      for (const tab of ["servers", "telegram", "trusttunnel", "devices"] as const) {
+    for (const name of ["hwid-long", "many", "telegram", "trusttunnel", "dev-kinds", "node-names", "stale", "dns-both"]) {
+      for (const tab of ["servers", "telegram", "devices"] as const) {
         const el = view(data(name), state("windows", { tab, returning: true, devicesOpen: true }), actions());
         const keys = [...el.querySelectorAll("[data-k]")].map((x) => x.getAttribute("data-k")!).filter((k) => !k.startsWith("hero-"));
         expect(keys.filter((k, i) => keys.indexOf(k) !== i), `${name} ${tab}`).toEqual([]);
@@ -525,5 +529,79 @@ describe("the page as a whole", () => {
       expect(w.keyMeta("AmneziaVPN", "AWG 3.1")).toContain("AWG 3.1");
     }
     expect(dict.ru.devNone).toBe("Устройств пока нет. Добавьте первое, и оно появится здесь");
+  });
+});
+
+describe("the devices by the kind of key", () => {
+  const chips = (el: HTMLElement) => [...list(el).querySelectorAll<HTMLButtonElement>(".u-dvf button")];
+  const heads = (el: HTMLElement) => [...list(el).querySelectorAll<HTMLElement>(".u-dvg")].map((g) => [text(g.querySelector(".u-dvgh h3")), text(g.querySelector(".gd")), text(g.querySelector(".gp")), g.querySelectorAll(".u-dv").length]);
+
+  it("a group a kind, in the board's order: its name, what it is, the places it takes; the Telegram proxy takes none", () => {
+    const el = page(data("dev-kinds"));
+    expect(heads(el)).toEqual([
+      ["Приложения по ссылке", "Серверы приходят в приложение сами", "5 мест", 5],
+      ["Ключи AmneziaVPN", "Свой ключ на каждое устройство", "1 место", 1],
+      ["TrustTunnel", "Один ключ на человека", "1 место", 1],
+      ["Telegram-прокси", "Только для Telegram", "места не занимает", 1],
+    ]);
+    expect([...list(el).querySelectorAll(".u-dvg")].map((g) => [g.getAttribute("role"), g.getAttribute("aria-label")])[3]).toEqual(["group", "Telegram-прокси"]);
+    // the places of the groups are the places taken: the Telegram key is not among them
+    const d = data("dev-kinds");
+    expect(d.user.devices_used).toBe(5 + 1 + 1);
+    expect(text(places(el).querySelector(".u-fig"))).toContain("7 из 10");
+    // the keys the owner issues say so, and have nothing to press
+    expect(["Ключ TrustTunnel", "Telegram-прокси"].map((n) => [meta(byName(el, n)), byName(el, n).querySelector("button")])).toEqual([["Выдаёт владелец сервиса", null], ["Выдаёт владелец сервиса", null]]);
+    expect(dict.ru.dvSeats(2) + dict.ru.dvSeats(5) + dict.ru.dvSeats(11) + dict.ru.dvSeats(21)).toBe("2 места5 мест11 мест21 место");
+  });
+
+  it("the chips over the list: 'All' and a chip a kind with its count; a press asks for the kind, the chosen kind is shown alone", () => {
+    const a = actions();
+    const el = page(data("dev-kinds"), {}, "ru", a);
+    expect(list(el).querySelector(".u-dvf")?.getAttribute("aria-label")).toBe("Показать устройства");
+    expect(chips(el).map((b) => [text(b), b.getAttribute("aria-pressed")])).toEqual([["Все", "true"], ["По ссылке5", "false"], ["AmneziaVPN1", "false"], ["TrustTunnel1", "false"], ["Telegram1", "false"]]);
+    chips(el)[4]!.click();
+    chips(el)[0]!.click();
+    expect(a.log).toEqual(["devices-filter tg", "devices-filter all"]);
+    const tg = page(data("dev-kinds"), { devicesFilter: "tg" });
+    expect(heads(tg).map((h) => h[0])).toEqual(["Telegram-прокси"]);
+    expect(chips(tg).map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "false", "false", "false", "true"]);
+    // a kind the person has no more: every kind is shown
+    expect(heads(page(data("hwid-long"), { devicesFilter: "tg" })).map((h) => h[0])).toEqual(["Приложения по ссылке", "Ключи AmneziaVPN"]);
+  });
+
+  it("one kind of device: its group, no chips; no device: no group", () => {
+    const one = page(data("dev-3"));
+    expect([chips(one).length, heads(one).map((h) => h[0])]).toEqual([0, ["Приложения по ссылке"]]);
+    const none = page(data("hwid-track", (d) => ((d.devices = []), (d.access.happ = false), (d.amnezia = null))));
+    expect([list(none).querySelector(".u-dvg, .u-dvf"), text(list(none).querySelector(".u-empty"))]).toEqual([null, "Устройств пока нет. Добавьте первое, и оно появится здесь"]);
+  });
+
+  it("a chip counts devices, not rows: 'not connected yet' and STRICT's row are none, and take no place", () => {
+    for (const mode of ["track", "strict"] as const) {
+      const el = page(data("hwid-long", (d) => ((d.devices = d.devices.filter((x) => x.kind === "key")), (d.user.devices_used = 1), (d.link_device_limit = mode))));
+      expect(chips(el).map(text), mode).toEqual(["Все", "По ссылке0", "AmneziaVPN1"]);
+      expect(heads(el).map((h) => [h[2], h[3]]), mode).toEqual([["", 1], ["1 место", 1]]);
+    }
+  });
+
+  it("the places are named only when they add up to the ones taken: an idle device is in the list and takes none, and the panel does not say which", () => {
+    const el = page(data("dev-kinds", (d) => (d.user.devices_used = 5)));
+    expect(heads(el).map((h) => h[2])).toEqual(["", "", "", "места не занимает"]);
+    expect(chips(el).map(text)[1]).toBe("По ссылке5");
+  });
+
+  it("the keys of a person AmneziaVPN was turned off for are still keys, not apps on the link", () => {
+    const el = page(data("hwid-long", (d) => ((d.amnezia = null), (d.access.amnezia = false))));
+    expect(heads(el).map((h) => [h[0], h[2]])).toEqual([["Приложения по ссылке", "5 мест"], ["Ключи AmneziaVPN", "1 место"]]);
+    expect(names(el).at(-1)).toBe("Router");
+  });
+
+  it("five languages: every word of the chips and the heads is there", () => {
+    for (const lang of langs) {
+      const el = page(data("dev-kinds"), {}, lang);
+      expect(list(el).textContent, lang).not.toMatch(/undefined|\[object|NaN/);
+      for (const x of [...chips(el).map(text), ...heads(el).flatMap((h) => h.slice(0, 3))]) expect(x, lang).not.toBe("");
+    }
+    expect(heads(page(data("dev-kinds"), {}, "en")).map((h) => h[2])).toEqual(["5 slots", "1 slot", "1 slot", "takes no slot"]);
   });
 });

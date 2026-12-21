@@ -69,6 +69,7 @@ export function createModal({ onClose, refocus, label, lastUsed }: ModalDeps): M
       shown = stage;
       // a window whose middle scrolls (the key form: the head and the foot stay) keeps its place through a draw of the same step
       const top = still ? (el.querySelector<HTMLElement>(".a-b")?.scrollTop ?? 0) : 0;
+      const listTop = still ? (el.querySelector<HTMLElement>(".a-rl")?.scrollTop ?? 0) : 0;
       el.replaceChildren(h("div", { class: `mbox${still ? " still" : ""}`, on: { scroll: scrolled } }, ...content));
       if (top > 0) {
         const body = el.querySelector<HTMLElement>(".a-b");
@@ -78,6 +79,14 @@ export function createModal({ onClose, refocus, label, lastUsed }: ModalDeps): M
       if (!had) {
         opener = (document.activeElement as HTMLElement | null)?.dataset?.k || lastUsed?.() || "";
         show();
+      }
+      // the servers of a key scroll in a list of their own: it keeps its place too, and opens with the chosen server in sight
+      const servers = el.querySelector<HTMLElement>(".a-rl");
+      const chosen = servers?.querySelector<HTMLElement>(".on");
+      if (servers && chosen) {
+        servers.scrollTop = listTop;
+        const [box, row] = [servers.getBoundingClientRect(), chosen.getBoundingClientRect()];
+        if (row.bottom > box.bottom || row.top < box.top) servers.scrollTop += row.top - box.top;
       }
       // keep the keyboard where it was; when that control is gone (the form became the key), the one marked autofocus,
       // else the first control

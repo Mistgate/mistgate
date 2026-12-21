@@ -1,7 +1,7 @@
 import { dict, isLang } from "./i18n";
 import type { LockState } from "./lock";
 import { LINK } from "./logic";
-import type { Actions, State, Tab } from "./state";
+import type { Actions, DevFilter, State, Tab } from "./state";
 import { pickProxy } from "./telegram";
 import type { MgData } from "./types";
 
@@ -10,7 +10,8 @@ import type { MgData } from "./types";
 // the parameters of the URL, drawn by the real parts. The case (`?case=`, dev-data.ts) is the data, these are the person's state.
 //
 //   lang=en|ru|zh|fa|tr    the language (before the one remembered on this device)      theme=light|dark, as=<platform>: main.ts
-//   tab=servers|telegram|trusttunnel|devices      more=1 the long list of devices unfolded      proxy=<n> the n-th proxy of the Telegram and TrustTunnel panels
+//   tab=servers|telegram|devices      more=1 the long list of devices unfolded      kind=link|key|tt|tg one kind of device
+//       proxy=<n> the n-th proxy of the Telegram and TrustTunnel panels
 //   need=<need of the picker>  open=<server id> the row unfolded  faq=<question id> the open question  faqq=<words> the search of the questions (cases feed, checks)
 //   sheet=pick|link|conn|key|full     the window "New device" at that step (full: no place left)       sheet=made  a key made in the window ("ready")
 //   &profile=<profile id>  the key chosen in the form      &list=1  its servers unfolded (the key form, sheet=key)      &route=ru-direct  its second choice
@@ -19,7 +20,8 @@ import type { MgData } from "./types";
 //   dns=<server id>|link  [&dnsall=0|1 the scope]  [&dnsdone=1 the result  [&dnsskip=<server ids> the servers that did not offer it]]
 //   (the password form: lockerr=wrong|short|latin|later|net, see devLockScene)
 
-const tabs: readonly string[] = ["servers", "telegram", "trusttunnel", "devices"];
+const tabs: readonly string[] = ["servers", "telegram", "devices"];
+const kinds: readonly string[] = ["all", "link", "key", "tt", "tg"];
 
 /** Puts the page in the state the parameters of the URL ask for. `a` is the page's own actions (the calls they make answer from dev-api.ts). */
 export function devScene(query: URLSearchParams, data: MgData, st: State, a: Actions): void {
@@ -29,6 +31,7 @@ export function devScene(query: URLSearchParams, data: MgData, st: State, a: Act
   const tab = q("tab");
   if (tab && tabs.includes(tab)) st.tab = tab as Tab;
   if (q("more") === "1") st.devicesOpen = true;
+  if (kinds.includes(q("kind") ?? "")) st.devicesFilter = q("kind") as DevFilter;
   st.need = q("need") ?? st.need;
   st.open = q("open") ?? st.open;
   st.faq = q("faq") ?? st.faq;
