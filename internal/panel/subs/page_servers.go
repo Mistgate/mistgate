@@ -41,6 +41,8 @@ type pageConn struct {
 	Exit      string `json:"exit"` // "direct" | "warp"
 	AppName   string `json:"app_name,omitempty"`
 	ProfileID string `json:"profile_id,omitempty"`
+	// Host: a key's own address, which may differ from the server's (a CDN link beside a key through a relay). As pageNode.Host.
+	Host string `json:"host,omitempty"`
 	// MihomoOnly: a link that only the Mihomo apps (kl!ck, Clash Verge, FlClash) can use; Happ and the other link-list apps do not get it.
 	MihomoOnly bool `json:"mihomo_only,omitempty"`
 	// Relay: a twin of the server through a relay of an entry node, whose country code Via is ("" if it has none).
@@ -127,6 +129,9 @@ func pageServers(v access.SubView, set *adminv1.SubscriptionSettings, lang strin
 		}
 		for _, c := range n.Conns {
 			pc := pageConn{Way: c.Way, Exit: c.Exit, ProfileID: c.ProfileID, MihomoOnly: c.MihomoOnly, Relay: c.Relay, Via: c.Via, IPv6: c.IPv6}
+			if showNames {
+				pc.Host = c.Host
+			}
 			if c.Way == "link" && !c.MihomoOnly && c.Server < len(appNames) {
 				pc.AppName = appNames[c.Server]
 				p.AppNames = append(p.AppNames, pc.AppName)

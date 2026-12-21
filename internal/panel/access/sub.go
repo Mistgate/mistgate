@@ -141,6 +141,7 @@ type SubConn struct {
 	Way       string // "link" | "key"
 	Exit      string // "direct" | "warp"
 	ProfileID string // the AmneziaWG profile of a key
+	Host      string // a key: the address it connects to, "" when only a relay or the IPv6 entry leads there
 	Server    int    // a link: the index into SubView.Servers (unused when MihomoOnly)
 	// MihomoOnly: a link that only the Mihomo apps can use (Gecko). The URI list has no server for it, so Server means nothing.
 	MihomoOnly bool
@@ -707,10 +708,12 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 				v.AWGProfiles[i].Countries = append(v.AWGProfiles[i].Countries, cc)
 			}
 			n := nodeOf(f)
-			n.Conns = append(n.Conns, SubConn{Way: "key", Exit: egressOf(merged), ProfileID: f.Profile.ID})
+			c := SubConn{Way: "key", Exit: egressOf(merged), ProfileID: f.Profile.ID}
 			if f.Inbound.DirectInSubscriptions {
-				n.offerHost(f.Node.Address) // NodeAddr used by the AWG key renderer.
+				c.Host = f.Node.Address // NodeAddr used by the AWG key renderer.
+				n.offerHost(c.Host)
 			}
+			n.Conns = append(n.Conns, c)
 		}
 		key := f.Profile.Protocol
 		if protocols.IsPerDevice(proto) {
