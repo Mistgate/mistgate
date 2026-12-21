@@ -292,6 +292,16 @@ func countType(m *dns.Msg, t uint16) int {
 	return n
 }
 
+// setSRTT pins a server's smoothed RTT so a test does not depend on the random
+// starting value of a server that has never answered.
+func setSRTT(r *Resolver, ip string, d time.Duration) {
+	a := netip.MustParseAddr(ip)
+	key := netip.AddrPortFrom(a, r.opts.labPort(a)).String()
+	r.rec.rtt.mu.Lock()
+	r.rec.rtt.m[key] = &rttState{srtt: d, at: time.Now()}
+	r.rec.rtt.mu.Unlock()
+}
+
 func setFastTimeouts(t *testing.T) {
 	t.Helper()
 	oldTimeout, oldSoft, oldDown := recursionTimeout, recursionSoftTimeout, serverDownFor
@@ -403,6 +413,8 @@ func TestRecursionDeadServerSkipped(t *testing.T) {
 	l.serveAt(testIP, testZone)
 	rootAddr := l.serveAt(rootIP, root)
 	r := New(l.options(rootAddr))
+	setSRTT(r, deadIP, 0)
+	setSRTT(r, liveIP, 10*time.Millisecond)
 
 	if m := resolve(t, r, "www.dead.test.", dns.TypeA); !hasA(m, "www.dead.test.", "192.0.2.3") {
 		t.Fatalf("dead NS: %v", m)
@@ -488,6 +500,10 @@ func TestRecursionBailiwick(t *testing.T) {
 	testZone.extra = []dns.RR{poison}
 
 	auth := newZone("example.test.")
+	// QNAME minimisation asks test. only for example.test., gets the referral
+	// and asks auth for www.example.test., so auth holds that name as it would
+	// in a real delegation.
+	auth.a("www.example.test.", "192.0.2.1", 300)
 	auth.a("foo.example.test.", "192.0.2.2", 300)
 	// alias points out of zone and carries a forged in-packet A record for its
 	// target; the forged record must be dropped and the target re-resolved.
@@ -820,5 +836,257 @@ func TestRecursionFreshIDAndSocket(t *testing.T) {
 	}
 	if len(ids) < 2 {
 		t.Fatalf("upstream IDs reused: %v", ids)
+	}
+}
+
+// QNAME minimisation: the TLD server is asked for one more label than its
+// zone, not the full name; and an intermediate name that wrongly gets
+// NXDOMAIN makes the resolver ask the full name instead.
+func TestRecursionQNameMinimisation(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP, authIP := l.reserve(), l.reserve(), l.reserve()
+
+	var mu sync.Mutex
+	var seen []string
+	testZone := newZone("test.")
+	testZone.delegate("example.test.", 300, nsGlue{"ns.example.test.", authIP})
+	auth := newZone("example.test.")
+	auth.a("www.example.test.", "192.0.2.31", 300)
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+
+	l.serveAt(authIP, auth)
+	l.serveAt(testIP, dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		mu.Lock()
+		seen = append(seen, q.Question[0].Name)
+		mu.Unlock()
+		testZone.ServeDNS(w, q)
+	}))
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	if m := resolve(t, r, "www.example.test.", dns.TypeA); !hasA(m, "www.example.test.", "192.0.2.31") {
+		t.Fatalf("minimised resolution: %v", m)
+	}
+	mu.Lock()
+	got := append([]string(nil), seen...)
+	mu.Unlock()
+	if len(got) == 0 {
+		t.Fatal("TLD was never asked")
+	}
+	for _, n := range got {
+		if !strings.EqualFold(n, "example.test.") {
+			t.Fatalf("TLD was asked for %q, want only example.test. (one label more than its zone)", n)
+		}
+	}
+
+	// A broken auth server answers the intermediate name sub.example.test.
+	// with NXDOMAIN: minimisation stops for that zone and the full name is
+	// asked instead.
+	l2 := newLab(t)
+	root2IP, test2IP, auth2IP := l2.reserve(), l2.reserve(), l2.reserve()
+	test2 := newZone("test.")
+	test2.delegate("example.test.", 300, nsGlue{"ns.example.test.", auth2IP})
+	auth2 := newZone("example.test.")
+	auth2.a("www.sub.example.test.", "192.0.2.32", 300)
+	root2 := newZone(".")
+	root2.delegate("test.", 300, nsGlue{"ns.test.", test2IP})
+	l2.serveAt(auth2IP, auth2)
+	l2.serveAt(test2IP, test2)
+	root2Addr := l2.serveAt(root2IP, root2)
+	r2 := New(l2.options(root2Addr))
+
+	if m := resolve(t, r2, "www.sub.example.test.", dns.TypeA); !hasA(m, "www.sub.example.test.", "192.0.2.32") {
+		t.Fatalf("NXDOMAIN fallback to the full name: %v", m)
+	}
+}
+
+// 0x20: a server that echoes the question lower-cased is retried over TCP once
+// and the answer is cached.
+func TestRecursion0x20CaseEcho(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP, authIP := l.reserve(), l.reserve(), l.reserve()
+
+	var udp, tcp atomic.Int32
+	l.serveAt(authIP, dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(q)
+		name := strings.ToLower(q.Question[0].Name)
+		if _, ok := w.RemoteAddr().(*net.UDPAddr); ok {
+			udp.Add(1)
+			m.Question[0].Name = name // does not echo the case it was asked with
+		} else {
+			tcp.Add(1)
+		}
+		m.Answer = []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+			A:   net.ParseIP("192.0.2.77"),
+		}}
+		w.WriteMsg(m)
+	}))
+	testZone := newZone("test.")
+	testZone.delegate("case.test.", 300, nsGlue{"ns.case.test.", authIP})
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	if m := resolve(t, r, "www.case.test.", dns.TypeA); !hasA(m, "www.case.test.", "192.0.2.77") {
+		t.Fatalf("0x20 answer: %v", m)
+	}
+	if udp.Load() != 1 || tcp.Load() != 1 {
+		t.Fatalf("udp=%d tcp=%d, want one UDP query then one TCP retry", udp.Load(), tcp.Load())
+	}
+	if m := resolve(t, r, "www.case.test.", dns.TypeA); !hasA(m, "www.case.test.", "192.0.2.77") {
+		t.Fatalf("second answer: %v", m)
+	}
+	if udp.Load() != 1 || tcp.Load() != 1 {
+		t.Fatalf("answer not cached: udp=%d tcp=%d", udp.Load(), tcp.Load())
+	}
+}
+
+// The circuit breaker: after 20 failed recursions a query goes straight to the
+// Fallback, and after the hold recursion is tried again.
+func TestRecursionBreaker(t *testing.T) {
+	setFastTimeouts(t)
+	recursionTimeout = 30 * time.Millisecond
+	oldWindow, oldHold := breakerWindow, breakerHold
+	breakerWindow, breakerHold = 30*time.Second, 300*time.Millisecond
+	t.Cleanup(func() { breakerWindow, breakerHold = oldWindow, oldHold })
+
+	l := newLab(t)
+	rootIP, fbIP := l.reserve(), l.reserve()
+	rootAddr, deadCount := l.blackhole(rootIP)
+	fbAddr := l.serveAt(fbIP, dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(q)
+		m.Answer = []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: q.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+			A:   net.ParseIP("192.0.2.99"),
+		}}
+		w.WriteMsg(m)
+	}))
+	opts := l.options(rootAddr)
+	opts.Fallback = []string{fbAddr}
+	r := New(opts)
+
+	for i := 0; i < breakerMin; i++ {
+		name := fmt.Sprintf("b%d.example.", i)
+		if m := resolve(t, r, name, dns.TypeA); !hasA(m, name, "192.0.2.99") {
+			t.Fatalf("query %d: %v", i, m)
+		}
+	}
+	if trips := r.Stats().BreakerTrips; trips != 1 {
+		t.Fatalf("BreakerTrips = %d after %d failed recursions, want 1", trips, breakerMin)
+	}
+	before := deadCount.Load()
+	if m := resolve(t, r, "after.example.", dns.TypeA); !hasA(m, "after.example.", "192.0.2.99") {
+		t.Fatalf("breaker fallback: %v", m)
+	}
+	if got := deadCount.Load(); got != before {
+		t.Fatalf("breaker open, but recursion was tried: dead server queries %d -> %d", before, got)
+	}
+	time.Sleep(breakerHold + 100*time.Millisecond)
+	if m := resolve(t, r, "later.example.", dns.TypeA); !hasA(m, "later.example.", "192.0.2.99") {
+		t.Fatalf("after hold: %v", m)
+	}
+	if got := deadCount.Load(); got <= before {
+		t.Fatalf("recursion not tried again after the hold: dead server queries %d", got)
+	}
+}
+
+// Server selection by smoothed RTT: with a slow and a fast server in the same
+// zone, after a few queries the fast one gets most queries.
+func TestRecursionSRTTSelection(t *testing.T) {
+	setFastTimeouts(t)
+	recursionTimeout = 500 * time.Millisecond
+
+	l := newLab(t)
+	rootIP, testIP, fastIP, slowIP := l.reserve(), l.reserve(), l.reserve(), l.reserve()
+	var fast, slow atomic.Int32
+	answerFrom := func(c *atomic.Int32, delay time.Duration) dns.Handler {
+		return dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+			c.Add(1)
+			if delay > 0 {
+				time.Sleep(delay)
+			}
+			m := new(dns.Msg)
+			m.SetReply(q)
+			m.Answer = []dns.RR{&dns.A{
+				Hdr: dns.RR_Header{Name: q.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+				A:   net.ParseIP("192.0.2.5"),
+			}}
+			w.WriteMsg(m)
+		})
+	}
+	l.serveAt(fastIP, answerFrom(&fast, 0))
+	l.serveAt(slowIP, answerFrom(&slow, 200*time.Millisecond))
+	testZone := newZone("test.")
+	testZone.delegate("example.test.", 300,
+		nsGlue{"ns1.example.test.", slowIP},
+		nsGlue{"ns2.example.test.", fastIP})
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	const warmup, window = 10, 60
+	for i := 0; i < warmup+window; i++ {
+		name := fmt.Sprintf("h%d.example.test.", i)
+		if m := resolve(t, r, name, dns.TypeA); !hasA(m, name, "192.0.2.5") {
+			t.Fatalf("query %d: %v", i, m)
+		}
+		if i+1 == warmup {
+			fast.Store(0)
+			slow.Store(0)
+		}
+	}
+	if got := fast.Load(); got < window*4/5 {
+		t.Fatalf("fast server got %d of %d queries (slow got %d), want most", got, window, slow.Load())
+	}
+}
+
+// Every server of a zone timed out once; ask() probes them anyway when all are
+// down, so the next query within 30 s succeeds once a server is back.
+func TestRecursionAllDownProbe(t *testing.T) {
+	setFastTimeouts(t)
+	l := newLab(t)
+	rootIP, testIP, ns1IP, ns2IP := l.reserve(), l.reserve(), l.reserve(), l.reserve()
+
+	var alive atomic.Bool
+	auth := dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		if !alive.Load() {
+			return // drop: the server times out
+		}
+		m := new(dns.Msg)
+		m.SetReply(q)
+		m.Answer = []dns.RR{&dns.A{
+			Hdr: dns.RR_Header{Name: q.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+			A:   net.ParseIP("192.0.2.61"),
+		}}
+		w.WriteMsg(m)
+	})
+	l.serveAt(ns1IP, auth)
+	l.serveAt(ns2IP, auth)
+	testZone := newZone("test.")
+	testZone.delegate("down.test.", 300,
+		nsGlue{"ns1.down.test.", ns1IP},
+		nsGlue{"ns2.down.test.", ns2IP})
+	root := newZone(".")
+	root.delegate("test.", 300, nsGlue{"ns.test.", testIP})
+	l.serveAt(testIP, testZone)
+	rootAddr := l.serveAt(rootIP, root)
+	r := New(l.options(rootAddr))
+
+	if m := resolve(t, r, "www.down.test.", dns.TypeA); m.Rcode != dns.RcodeServerFailure {
+		t.Fatalf("all servers dead: %v", m)
+	}
+	alive.Store(true)
+	if m := resolve(t, r, "www.down.test.", dns.TypeA); !hasA(m, "www.down.test.", "192.0.2.61") {
+		t.Fatalf("probe of an all-down zone: %v", m)
 	}
 }

@@ -37,6 +37,9 @@ var (
 	errDepth     = errors.New("NS resolution too deep")
 	errSteps     = errors.New("too many referrals")
 	errInvalid   = errors.New("invalid response")
+	// errCase is a response whose question does not echo the exact randomised
+	// case (0x20): the server is re-asked over TCP without 0x20.
+	errCase = errors.New("question case not echoed")
 )
 
 // rootHints are the 13 root server addresses, IPv4 then IPv6.
@@ -60,6 +63,9 @@ type recursor struct {
 	mu          sync.Mutex
 	delegations map[string]*delegation
 	down        map[string]time.Time
+	noCase      *expiryMap // servers that do not echo the 0x20 question case
+	rtt         *rttTable  // smoothed RTT per server
+	breaker     *breaker   // skips recursion while it keeps failing
 }
 
 type delegation struct {
@@ -79,7 +85,14 @@ func (d *delegation) clone() *delegation {
 }
 
 func newRecursor(opts *Options) *recursor {
-	rc := &recursor{opts: opts, delegations: make(map[string]*delegation), down: make(map[string]time.Time)}
+	rc := &recursor{
+		opts:        opts,
+		delegations: make(map[string]*delegation),
+		down:        make(map[string]time.Time),
+		noCase:      newExpiryMap(stateMax),
+		rtt:         newRTTTable(stateMax),
+		breaker:     new(breaker),
+	}
 	if len(opts.Roots) > 0 {
 		rc.roots = append([]netip.AddrPort(nil), opts.Roots...)
 		return rc
@@ -174,6 +187,7 @@ type walker struct {
 	rc   *recursor
 	ctx  context.Context
 	left int
+	qmin int // minimised queries spent by this lookup
 }
 
 func (r *Resolver) recurse(ctx context.Context, q *dns.Msg) (*dns.Msg, error) {
@@ -243,7 +257,7 @@ func (w *walker) resolve(name string, qtype, qclass uint16, depth int) (*dns.Msg
 func (w *walker) iterate(name string, qtype, qclass uint16, depth int) (*dns.Msg, error) {
 	zone, servers := w.start(name)
 	for step := 0; step < maxReferrals; step++ {
-		resp, err := w.ask(zone, servers, name, qtype, qclass)
+		resp, err := w.lookup(zone, servers, name, qtype, qclass)
 		if err != nil {
 			return nil, err
 		}
@@ -301,10 +315,12 @@ func (w *walker) ask(zone string, servers []netip.AddrPort, name string, qtype, 
 	if len(up) == 0 {
 		up = servers // every server of the zone timed out recently: probe them anyway, or the zone stays dead
 	}
+	up = w.rc.order(up)
 	for _, s := range up {
 		if w.left <= 0 {
 			return nil, errBudget
 		}
+		start := time.Now()
 		m, err := w.exchange(s, name, qtype, qclass)
 		if err != nil {
 			if w.ctx.Err() != nil {
@@ -314,9 +330,11 @@ func (w *walker) ask(zone string, servers []netip.AddrPort, name string, qtype, 
 				return nil, err
 			}
 			w.rc.markDown(s)
+			w.rc.observe(s, 2*recursionTimeout) // a timeout costs twice the current timeout
 			last = err
 			continue
 		}
+		w.rc.observe(s, time.Since(start))
 		if m.Rcode == dns.RcodeRefused || m.Rcode == dns.RcodeServerFailure || m.Rcode == dns.RcodeNotImplemented {
 			last = fmt.Errorf("server %s rcode %d", s, m.Rcode)
 			continue
@@ -341,6 +359,12 @@ func (w *walker) ask(zone string, servers []netip.AddrPort, name string, qtype, 
 // the suspicious-negative TCP re-ask.
 func (w *walker) exchange(server netip.AddrPort, name string, qtype, qclass uint16) (*dns.Msg, error) {
 	m, err := w.query(server, "udp", name, qtype, qclass, true)
+	if errors.Is(err, errCase) {
+		// The server rewrites the question case, so 0x20 cannot be checked
+		// there: remember it for an hour and ask again over TCP once.
+		w.rc.noCaseFor(server.Addr())
+		m, err = w.query(server, "tcp", name, qtype, qclass, true)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +402,12 @@ func (w *walker) query(server netip.AddrPort, network, name string, qtype, qclas
 	}
 	w.left--
 	q := new(dns.Msg)
-	q.SetQuestion(dns.Fqdn(name), qtype)
+	qname := dns.Fqdn(name)
+	randomised := w.rc.caseOK(server.Addr())
+	if randomised {
+		qname = randomCase(qname)
+	}
+	q.SetQuestion(qname, qtype)
 	q.Question[0].Qclass = qclass
 	q.RecursionDesired = false
 	q.Id = randomID()
@@ -407,6 +436,9 @@ func (w *walker) query(server netip.AddrPort, network, name string, qtype, qclas
 			return nil, err
 		}
 		if valid(q, m) {
+			if randomised && m.Question[0].Name != q.Question[0].Name {
+				return nil, errCase
+			}
 			return m, nil
 		}
 		if network != "udp" {

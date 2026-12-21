@@ -37,7 +37,7 @@ type Options struct {
 }
 
 type Counters struct {
-	Queries, Hits, StaleServed, NXDOMAIN, SERVFAIL, Refused, UpstreamErrors, Panics, Recursions, Fallbacks uint64
+	Queries, Hits, StaleServed, NXDOMAIN, SERVFAIL, Refused, UpstreamErrors, Panics, Recursions, Fallbacks, BreakerTrips uint64
 }
 type counters struct {
 	queries, hits, stale, nxdomain, servfail, refused, upstreamErrors, panics, recursions, fallbacks atomic.Uint64
@@ -108,7 +108,7 @@ func New(opts Options) *Resolver {
 }
 func (r *Resolver) Stats() Counters {
 	s := &r.stats
-	return Counters{s.queries.Load(), s.hits.Load(), s.stale.Load(), s.nxdomain.Load(), s.servfail.Load(), s.refused.Load(), s.upstreamErrors.Load(), s.panics.Load(), s.recursions.Load(), s.fallbacks.Load()}
+	return Counters{s.queries.Load(), s.hits.Load(), s.stale.Load(), s.nxdomain.Load(), s.servfail.Load(), s.refused.Load(), s.upstreamErrors.Load(), s.panics.Load(), s.recursions.Load(), s.fallbacks.Load(), r.rec.breaker.count()}
 }
 
 // allow applies the per-client token bucket. The agent's own lookups (client "") are not limited.
@@ -535,11 +535,17 @@ func (r *Resolver) forwardAll(ctx context.Context, q *dns.Msg) (*dns.Msg, error)
 }
 
 // recursive answers from the root, and on failure hands the same query to the
-// fallback forwarders.
+// fallback forwarders. While the circuit breaker is open it skips recursion
+// entirely and goes straight to the fallback.
 func (r *Resolver) recursive(ctx context.Context, q *dns.Msg) (*dns.Msg, error) {
+	if len(r.opts.Fallback) > 0 && !r.rec.breaker.open(time.Now()) {
+		return r.fallback(ctx, q)
+	}
 	r.stats.recursions.Add(1)
 	m, err := r.recurseSoft(ctx, q)
-	if err == nil && m != nil && m.Rcode != dns.RcodeServerFailure && m.Rcode != dns.RcodeRefused {
+	ok := err == nil && m != nil && m.Rcode != dns.RcodeServerFailure && m.Rcode != dns.RcodeRefused
+	r.rec.breaker.record(time.Now(), !ok)
+	if ok {
 		return m, nil
 	}
 	if len(r.opts.Fallback) == 0 {
@@ -548,6 +554,11 @@ func (r *Resolver) recursive(ctx context.Context, q *dns.Msg) (*dns.Msg, error) 
 		}
 		return nil, err
 	}
+	return r.fallback(ctx, q)
+}
+
+// fallback sends the query to the configured forwarders in order.
+func (r *Resolver) fallback(ctx context.Context, q *dns.Msg) (*dns.Msg, error) {
 	r.stats.fallbacks.Add(1)
 	for _, up := range r.opts.Fallback {
 		f, ferr := r.forward(ctx, up, q)
