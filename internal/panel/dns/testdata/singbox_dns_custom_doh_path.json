@@ -11,9 +11,11 @@
         "detour": "Mistgate"
       },
       {
-        "type": "tcp",
+        "type": "https",
         "tag": "node-resolver",
-        "server": "1.1.1.1"
+        "server": "1.1.1.1",
+        "server_port": 8443,
+        "path": "/custom"
       }
     ],
     "final": "remote",

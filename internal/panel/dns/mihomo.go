@@ -102,6 +102,9 @@ func (p Preset) MihomoDNS(group string) (MihomoDNS, error) {
 				// Some networks redirect UDP/53; TCP avoids that interception.
 				out.ProxyServerNameserver = appendUniq(out.ProxyServerNameserver, "tcp://"+mihomoServer(e, ""))
 			}
+		} else {
+			// DoH/DoT direct, not its bootstrap IP over port 53: that IP need not run a recursive resolver there.
+			out.ProxyServerNameserver = appendUniq(out.ProxyServerNameserver, mihomoServer(e, ""))
 		}
 	}
 	for _, sp := range split {
@@ -135,11 +138,6 @@ func (p Preset) MihomoDNS(group string) (MihomoDNS, error) {
 		out.Torrent = []MihomoProvider{{Name: torrentTag, Behavior: "domain", URL: fmt.Sprintf(mihomoGeositeURL, TorrentSite)}}
 	}
 	out.DefaultNameserver = bootstrapIPs(boot)
-	if len(out.ProxyServerNameserver) == 0 {
-		for _, ip := range out.DefaultNameserver {
-			out.ProxyServerNameserver = append(out.ProxyServerNameserver, "tcp://"+ip)
-		}
-	}
 	if len(out.ProxyServerNameserver) == 0 {
 		out.ProxyServerNameserver = []string{"system"}
 	}

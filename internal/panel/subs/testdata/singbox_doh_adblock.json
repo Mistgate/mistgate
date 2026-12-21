@@ -14,9 +14,12 @@
         "detour": "Example VPN"
       },
       {
-        "type": "tcp",
+        "type": "https",
         "tag": "node-resolver",
-        "server": "94.140.14.14"
+        "server": "94.140.14.14",
+        "tls": {
+          "server_name": "dns.adguard-dns.com"
+        }
       }
     ],
     "final": "remote",

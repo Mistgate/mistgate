@@ -154,21 +154,17 @@ func (p Preset) SingboxDNS(group string) (SingboxDNS, error) {
 		}
 	}
 	// Some networks redirect UDP/53; use TCP for node names before the tunnel exists.
-	var node SingboxServer
+	// A DoH/DoT server goes direct as it is, not as its bootstrap IP over port 53 (that IP need not run a resolver there).
+	node := SingboxServer{Type: "local", Tag: SingboxLocalTag}
 	for _, e := range main {
-		if e.Kind == KindPlain {
-			ip, port := plainAddr(e.Address)
-			if a, err := netip.ParseAddr(ip); err == nil && a.Is4() {
-				node = SingboxServer{Type: "tcp", Tag: SingboxNodeTag, Server: ip, ServerPort: portOff(strconv.Itoa(port), 53)}
-				break
-			}
+		if e.Kind != KindPlain {
+			node = singboxServer(e, SingboxNodeTag, "")
+			break
 		}
-	}
-	if node.Type == "" {
-		if ips := bootstrapIPs(main); len(ips) > 0 {
-			node = SingboxServer{Type: "tcp", Tag: SingboxNodeTag, Server: ips[0]}
-		} else {
-			node = SingboxServer{Type: "local", Tag: SingboxLocalTag}
+		ip, port := plainAddr(e.Address)
+		if a, err := netip.ParseAddr(ip); err == nil && a.Is4() {
+			node = SingboxServer{Type: "tcp", Tag: SingboxNodeTag, Server: ip, ServerPort: portOff(strconv.Itoa(port), 53)}
+			break
 		}
 	}
 	out.Section.Servers = append(out.Section.Servers, node)

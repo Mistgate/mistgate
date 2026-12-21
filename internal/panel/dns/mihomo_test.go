@@ -72,7 +72,7 @@ func TestMihomoDNSMatrix(t *testing.T) {
 			p:     Preset{Name: "doh", Servers: []Server{variant("adguard/default")}, Transport: KindDoH},
 			group: "G",
 			ns:    []string{"https://dns.adguard-dns.com/dns-query#G"},
-			psn:   []string{"tcp://94.140.14.14", "tcp://94.140.15.15"},
+			psn:   []string{"https://dns.adguard-dns.com/dns-query"},
 			boot:  []string{"94.140.14.14", "94.140.15.15"},
 		},
 		{
@@ -80,7 +80,7 @@ func TestMihomoDNSMatrix(t *testing.T) {
 			p:     Preset{Name: "dot", Servers: []Server{variant("quad9/standard")}, Transport: KindDoT},
 			group: "G",
 			ns:    []string{"tls://dns.quad9.net#G"},
-			psn:   []string{"tcp://9.9.9.9", "tcp://149.112.112.112"},
+			psn:   []string{"tls://dns.quad9.net"},
 			boot:  []string{"9.9.9.9", "149.112.112.112"},
 		},
 		{
@@ -88,7 +88,7 @@ func TestMihomoDNSMatrix(t *testing.T) {
 			p:     Preset{Name: "mullvad", Servers: []Server{variant("mullvad/standard")}, Transport: KindPlain},
 			group: "G",
 			ns:    []string{"https://dns.mullvad.net/dns-query#G"},
-			psn:   []string{"tcp://194.242.2.2"},
+			psn:   []string{"https://dns.mullvad.net/dns-query"},
 			boot:  []string{"194.242.2.2"},
 		},
 		{
@@ -96,7 +96,7 @@ func TestMihomoDNSMatrix(t *testing.T) {
 			p:     Preset{Name: "custom", Servers: []Server{plainSrv("9.9.9.9:5353"), {Kind: KindDoT, Address: "dns.example.com:8853"}}, Transport: KindPlain},
 			group: "G",
 			ns:    []string{"9.9.9.9:5353#G", "tls://dns.example.com:8853#G"},
-			psn:   []string{"tcp://9.9.9.9:5353"},
+			psn:   []string{"tcp://9.9.9.9:5353", "tls://dns.example.com:8853"},
 		},
 		{
 			name:  "an IPv6-only preset keeps its resolver (bracketed)",

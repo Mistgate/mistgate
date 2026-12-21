@@ -12,9 +12,12 @@
         "detour": "Mistgate"
       },
       {
-        "type": "tcp",
+        "type": "https",
         "tag": "node-resolver",
-        "server": "194.242.2.2"
+        "server": "194.242.2.2",
+        "tls": {
+          "server_name": "dns.mullvad.net"
+        }
       }
     ],
     "final": "remote",
