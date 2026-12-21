@@ -91,3 +91,20 @@ func TestTunnelDNSOnlyForOpenSocketsAndAFreePort(t *testing.T) {
 		t.Error("a disabled inbound holds the port")
 	}
 }
+
+type idleTunHost struct {
+	*dnsHost
+	hostctl.TunnelHost // never called without a tunnel
+}
+
+// The redirect of the last tunnel was refused: a later sweep, with no tunnel left, takes it down.
+func TestResolverRedirectRemovalIsRetried(t *testing.T) {
+	h := &dnsHost{}
+	a := &Agent{log: slog.New(slog.DiscardHandler), host: idleTunHost{dnsHost: h}, resolverErr: "DNS table: nft failed",
+		cfg: Config{ResolverListen: func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil }}}
+	a.syncTunnels(t.Context(), &model{})
+	a.syncTunnels(t.Context(), &model{})
+	if len(h.dns) != 1 || len(h.dns[0]) != 0 || a.resolverErr != "" {
+		t.Fatalf("table calls %v, err %q", h.dns, a.resolverErr)
+	}
+}

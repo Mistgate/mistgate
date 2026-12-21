@@ -59,6 +59,14 @@ func TestLabDNSNodeHelper(t *testing.T) {
 	fmt.Println("READY")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
+func TestLabDNSCleanupHelper(t *testing.T) {
+	if os.Getenv("MG3_LAB_CLEAN") != "1" {
+		t.Skip("lab helper")
+	}
+	if err := CleanupTunnels(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
 func TestLabDNSQueryHelper(t *testing.T) {
 	fields := strings.Fields(os.Getenv("MG3_LAB_Q"))
 	if len(fields) == 0 {
@@ -188,4 +196,24 @@ func TestLabTunnelDNS(t *testing.T) {
 		check(a, network, "10.66.4.1:53", true)
 	}
 	sh("ip", "netns", "exec", a, "ping", "-c2", "-W1", "10.66.4.1")
+
+	// ExecStopPost leaves neither table behind.
+	tables := func() string {
+		out, err := exec.Command("ip", "netns", "exec", n, "nft", "list", "tables").CombinedOutput()
+		if err != nil {
+			t.Fatalf("nft: %v %s", err, out)
+		}
+		return string(out)
+	}
+	if !strings.Contains(tables(), NftTunnelDNSTable) {
+		t.Fatal("no DNS table to clean up: ", tables())
+	}
+	clean := exec.Command("ip", "netns", "exec", n, os.Args[0], "-test.run=^TestLabDNSCleanupHelper$")
+	clean.Env = append(os.Environ(), "MG3_LAB_CLEAN=1")
+	if out, err := clean.CombinedOutput(); err != nil {
+		t.Fatalf("cleanup: %v %s", err, out)
+	}
+	if got := tables(); strings.Contains(got, NftTunnelTable) {
+		t.Error("tables left: ", got)
+	}
 }

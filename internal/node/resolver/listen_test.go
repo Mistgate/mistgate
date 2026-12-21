@@ -5,6 +5,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"runtime"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -326,4 +328,177 @@ func TestPipeCutsOffAnOversizedFrame(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("still waiting for the frame")
 	}
+}
+
+// A passing error on a socket is waited out; closing the listener ends its two readers.
+func TestListenOutlivesAPassingErrorAndStopsOnClose(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	l := r.ls[netip.MustParsePrefix("127.0.0.1/8")]
+	tcp := l.tcp.(*net.TCPListener)
+	l.udp.SetReadDeadline(time.Now())
+	tcp.SetDeadline(time.Now())
+	time.Sleep(100 * time.Millisecond)
+	l.udp.SetReadDeadline(time.Time{})
+	tcp.SetDeadline(time.Time{})
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeA)
+	for _, network := range []string{"udp", "tcp"} {
+		c := &dns.Client{Net: network, Timeout: time.Second}
+		if _, _, err := c.Exchange(q, netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()); err != nil {
+			t.Fatalf("%s after a passing error: %v", network, err)
+		}
+	}
+	if err := listen(r); err != nil {
+		t.Fatal(err)
+	}
+	stacks := make([]byte, 1<<20)
+	for end := time.Now().Add(2 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		s := string(stacks[:runtime.Stack(stacks, true)])
+		if !strings.Contains(s, "(*Resolver).serveUDP(") && !strings.Contains(s, "(*Resolver).serveTCP(") {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("a reader of a closed socket still runs")
+		}
+	}
+}
+
+// Every finished query and connection frees its place: more of them than the caps, one after another, are all answered.
+func TestListenFreesItsSlots(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeA)
+	for _, tc := range []struct {
+		network string
+		n       int
+	}{{"udp", listenQueries + 1}, {"tcp", listenConns + 1}} {
+		c := &dns.Client{Net: tc.network, Timeout: time.Second}
+		for i := 0; i < tc.n; i++ {
+			if _, _, err := c.Exchange(q, addr); err != nil {
+				t.Fatalf("%s number %d: %v", tc.network, i+1, err)
+			}
+		}
+	}
+}
+
+func TestListenTCPTotalCap(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()
+	var cs []net.Conn
+	defer func() {
+		for _, c := range cs {
+			c.Close()
+		}
+	}()
+	dial := func(i int) net.Conn { // connection i comes from its own address after every listenConnsPerClient
+		d := net.Dialer{Timeout: time.Second, LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, byte(2+i/listenConnsPerClient))}}
+		c, err := d.Dial("tcp4", addr)
+		if err != nil {
+			t.Skip("no more loopback addresses: ", err)
+		}
+		cs = append(cs, c)
+		return c
+	}
+	for i := 0; i < listenConns; i++ {
+		dial(i)
+	}
+	closed := func(c net.Conn) bool {
+		c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		_, err := c.Read(make([]byte, 1))
+		e, ok := err.(net.Error)
+		return !ok || !e.Timeout()
+	}
+	if !closed(dial(listenConns)) {
+		t.Error("a connection over the total cap stayed open")
+	}
+	if closed(cs[listenConns-1]) {
+		t.Error("a connection within the total cap was closed")
+	}
+}
+
+// A TCP port that is taken leaves no UDP socket behind, so the next call can open both.
+func TestListenClosesUDPWhenTCPFails(t *testing.T) {
+	listenTestPort(t)
+	busy, err := net.Listen("tcp4", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := testResolver()
+	if err := listen(r, "127.0.0.1/8"); err == nil {
+		t.Fatal("expected a bind error")
+	}
+	busy.Close()
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	r.Listen(nil)
+}
+
+func TestPipeAnswersTheLongestFrame(t *testing.T) {
+	r := testResolver()
+	client, server := net.Pipe()
+	defer client.Close()
+	go r.servePipe(server, "client")
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeA)
+	q.SetEdns0(4096, false)
+	pad := &dns.EDNS0_PADDING{}
+	q.IsEdns0().Option = []dns.EDNS0{pad}
+	pad.Padding = make([]byte, pipeQueryBytes-q.Len())
+	raw, err := q.Pack()
+	if err != nil || len(raw) != pipeQueryBytes {
+		t.Fatalf("query of %d bytes: %v", len(raw), err)
+	}
+	client.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := client.Write(frame(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(client, make([]byte, 2)); err != nil {
+		t.Fatal("no answer: ", err)
+	}
+}
+
+// An answer that could not be written whole leaves the stream unreadable: the connection goes, even while queries come.
+func TestPipeClosesAfterATornAnswer(t *testing.T) {
+	r := testResolver()
+	r.idle = 400 * time.Millisecond
+	client, server := net.Pipe()
+	defer client.Close()
+	go r.servePipe(server, "client")
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeA)
+	raw, err := q.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := client.Write(frame(raw)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 12; i++ { // three idle times of queries, so that only the write can end the connection
+		time.Sleep(r.idle / 4)
+		if _, err := client.Write(frame(raw)); err != nil {
+			return
+		}
+	}
+	t.Fatal("still open after a torn answer")
 }

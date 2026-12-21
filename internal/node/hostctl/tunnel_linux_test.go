@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -512,6 +513,27 @@ func TestTunnelDNSIsApartFromTheTunnelTable(t *testing.T) {
 	}
 	if err := h.SetTunnelDNS(ctx, nil); err != nil || !strings.HasSuffix((*calls)[len(*calls)-1].stdin, "delete table inet mistgate_awg_dns\n") {
 		t.Fatalf("not deleted: %v %+v", err, (*calls)[len(*calls)-1])
+	}
+	n = len(*calls)
+	bad := tun(51842, "10.66.4.0/22", "")
+	bad.Iface = `x" accept`
+	if err := h.SetTunnelDNS(ctx, []Tunnel{bad}); err == nil || len(*calls) != n {
+		t.Fatalf("an unchecked name reached nft: %v", err)
+	}
+	// Cleanup deletes the table and forgets it was installed.
+	if err := h.SetTunnelDNS(ctx, ts); err != nil {
+		t.Fatal(err)
+	}
+	n = len(*calls)
+	if err := h.cleanupTunnels(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc((*calls)[n:], func(c call) bool { return strings.HasSuffix(c.stdin, "delete table inet mistgate_awg_dns\n") }) {
+		t.Fatalf("cleanup left the DNS table: %+v", (*calls)[n:])
+	}
+	n = len(*calls)
+	if err := h.SetTunnelDNS(ctx, ts); err != nil || len(*calls) == n {
+		t.Fatalf("not installed again after cleanup: %v", err)
 	}
 	if !OwnNftTable("inet", NftTunnelDNSTable) {
 		t.Error("the doctor would take the DNS table for a foreign one")
