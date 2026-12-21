@@ -1,0 +1,110 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/netip"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/node/hostctl"
+	"github.com/mistgate/mistgate/internal/plugin"
+)
+
+func TestResolverListenErrorIsLoggedOnce(t *testing.T) {
+	var logs strings.Builder
+	a := &Agent{log: slog.New(slog.NewTextHandler(&logs, nil)), cfg: Config{ResolverListen: func([]netip.Prefix) ([]netip.Addr, error) { return nil, errors.New("bind failed") }}}
+	for i := 0; i < 3; i++ {
+		a.syncResolver(t.Context(), &model{}, []hostctl.Tunnel{{Addr4: netip.MustParseAddr("10.66.4.1"), Subnet4: netip.MustParsePrefix("10.66.4.0/22")}})
+	}
+	if got := strings.Count(logs.String(), "resolver_listen_failed"); got != 1 {
+		t.Fatalf("warnings = %d", got)
+	}
+}
+func TestResolverCapability(t *testing.T) {
+	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) { c.ResolverListen = func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil } }})
+	has := func() bool {
+		for _, c := range h.a.capabilities() {
+			if c == agentcap.NodeResolver {
+				return true
+			}
+		}
+		return false
+	}
+	if got := has(); got != (runtime.GOOS == "linux") {
+		t.Fatalf("capability = %v", got)
+	}
+	h.a.cfg.ResolverListen = nil
+	if has() {
+		t.Fatal("capability without listener")
+	}
+}
+
+// dnsHost records the DNS table the agent asks for.
+type dnsHost struct {
+	hostctl.Host
+	dns [][]hostctl.Tunnel
+}
+
+func (h *dnsHost) SetTunnelDNS(_ context.Context, ts []hostctl.Tunnel) error {
+	h.dns = append(h.dns, ts)
+	return nil
+}
+
+func TestTunnelDNSOnlyForOpenSocketsAndAFreePort(t *testing.T) {
+	a4, b4 := netip.MustParseAddr("10.66.4.1"), netip.MustParseAddr("10.66.8.1")
+	ts := []hostctl.Tunnel{
+		{Iface: "mgawg1", Addr4: a4, Subnet4: netip.MustParsePrefix("10.66.4.0/22")},
+		{Iface: "mgawg2", Addr4: b4, Subnet4: netip.MustParsePrefix("10.66.8.0/22")},
+	}
+	h := &dnsHost{}
+	var asked []netip.Prefix
+	a := &Agent{log: slog.New(slog.DiscardHandler), host: h, cfg: Config{ResolverListen: func(want []netip.Prefix) ([]netip.Addr, error) {
+		if asked = want; len(want) == 0 {
+			return nil, nil
+		}
+		return []netip.Addr{b4}, errors.New("10.66.4.1: address already in use")
+	}}}
+	a.syncResolver(t.Context(), &model{}, ts)
+	if got := h.dns[0]; len(asked) != 2 || len(got) != 1 || got[0].Addr4 != b4 || !a.resolverUp || a.resolverErr == "" {
+		t.Fatalf("asked %v, table for %v, up %v, err %q", asked, got, a.resolverUp, a.resolverErr)
+	}
+	in := func(s plugin.InboundSpec) *model { return &model{inbounds: map[string]*inbound{"x": {spec: s}}} }
+	for name, m := range map[string]*model{
+		"tcp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "tcp", Port: 15353}}),
+		"udp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "udp", Port: 15353}}),
+		"hy2 site":    in(plugin.InboundSpec{Enabled: true, Protocol: "hysteria2", TLS: plugin.TLS{Mode: plugin.TLSSelfSigned}, Settings: []byte(`{"masquerade":{"tcp_port":15353}}`), Listen: plugin.Listen{Network: "udp", Port: 443}}),
+		"relay":       {relays: []plugin.RelayForward{{ID: "r", Port: 15353}}},
+		"bridge":      {bridgeServe: &plugin.BridgeServe{Port: 15353}},
+	} {
+		h.dns = nil
+		a.syncResolver(t.Context(), m, ts)
+		if len(asked) != 0 || len(h.dns) != 1 || len(h.dns[0]) != 0 || a.resolverUp || !strings.Contains(a.resolverErr, "15353") {
+			t.Errorf("%s: asked %v, table %v, up %v, err %q", name, asked, h.dns, a.resolverUp, a.resolverErr)
+		}
+	}
+	a.syncResolver(t.Context(), in(plugin.InboundSpec{Listen: plugin.Listen{Network: "tcp", Port: 15353}}), ts)
+	if len(asked) != 2 {
+		t.Error("a disabled inbound holds the port")
+	}
+}
+
+type idleTunHost struct {
+	*dnsHost
+	hostctl.TunnelHost // never called without a tunnel
+}
+
+// The redirect of the last tunnel was refused: a later sweep, with no tunnel left, takes it down.
+func TestResolverRedirectRemovalIsRetried(t *testing.T) {
+	h := &dnsHost{}
+	a := &Agent{log: slog.New(slog.DiscardHandler), host: idleTunHost{dnsHost: h}, resolverErr: "DNS table: nft failed",
+		cfg: Config{ResolverListen: func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil }}}
+	a.syncTunnels(t.Context(), &model{})
+	a.syncTunnels(t.Context(), &model{})
+	if len(h.dns) != 1 || len(h.dns[0]) != 0 || a.resolverErr != "" {
+		t.Fatalf("table calls %v, err %q", h.dns, a.resolverErr)
+	}
+}

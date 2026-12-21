@@ -40,7 +40,7 @@ type Host interface {
 	// the owner-approved tagged forwarding exceptions,
 	// and the resolver fix of the doctor: resolved drop-in, resolv.conf restored from its backup; the IPv6 addresses of
 	// ipv6-owned.json (never an address the host had); the tunnel table
-	// "mistgate_awg", the relay table "mistgate_relay" and every link named mgawg* or mgwarp). The WARP routing rules and routes are the WARP
+	// "mistgate_awg" with its DNS redirect "mistgate_awg_dns", the relay table "mistgate_relay" and every link named mgawg* or mgwarp). The WARP routing rules and routes are the WARP
 	// manager's (warp.Cleanup).
 	// Live sysctl values are not reverted (the previous values are not recorded).
 	Cleanup(ctx context.Context) error
@@ -159,7 +159,7 @@ func OwnNftTable(family, name string) bool {
 		return false
 	}
 	switch name {
-	case NftTable, NftTunnelTable, NftWarpTable, NftTorrentTable, NftUDPCheckTable, NftRelayTable:
+	case NftTable, NftTunnelTable, NftTunnelDNSTable, NftWarpTable, NftTorrentTable, NftUDPCheckTable, NftRelayTable:
 		return true
 	}
 	return false

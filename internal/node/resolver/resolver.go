@@ -27,14 +27,18 @@ const (
 	sessionAnswers = 16
 	pipeQueries    = 16
 	pipeIdle       = 30 * time.Second
+	pipeQueryBytes = 4096 // the core answers nothing longer; a client that sends such a frame is cut off
 )
 
 var resolvConf = "/etc/resolv.conf"
 var magic = netip.MustParseAddr(dnsdefaults.NodeResolver)
 
 type Resolver struct {
+	lmu        sync.Mutex
+	ls         map[netip.Prefix]*listener
 	servers    func() []string
 	cacheBytes int
+	idle       time.Duration // pipeIdle; tests shorten it
 	log        *slog.Logger
 	seq        atomic.Uint64
 	mu         sync.Mutex
@@ -50,7 +54,7 @@ func New(servers func() []string, log *slog.Logger) *Resolver {
 		log = slog.Default()
 	}
 	b, _ := os.ReadFile("/proc/meminfo")
-	return &Resolver{servers: servers, log: log, cacheBytes: cacheSize(sysstat.ParseMeminfo(string(b)).Total)}
+	return &Resolver{servers: servers, log: log, idle: pipeIdle, cacheBytes: cacheSize(sysstat.ParseMeminfo(string(b)).Total)}
 }
 func cacheSize(n uint64) int {
 	n /= 32
@@ -168,12 +172,16 @@ func (h *Resolver) servePipe(c net.Conn, client string) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	for {
-		c.SetReadDeadline(time.Now().Add(pipeIdle))
+		c.SetReadDeadline(time.Now().Add(h.idle))
 		var hdr [2]byte
 		if _, err := io.ReadFull(c, hdr[:]); err != nil {
 			break
 		}
-		q := make([]byte, int(binary.BigEndian.Uint16(hdr[:])))
+		n := int(binary.BigEndian.Uint16(hdr[:]))
+		if n > pipeQueryBytes {
+			break
+		}
+		q := make([]byte, n)
 		if _, err := io.ReadFull(c, q); err != nil {
 			break
 		}
@@ -191,7 +199,10 @@ func (h *Resolver) servePipe(c net.Conn, client string) {
 			copy(frame[2:], ans)
 			mu.Lock()
 			defer mu.Unlock()
-			_, _ = c.Write(frame)
+			_ = c.SetWriteDeadline(time.Now().Add(h.idle))
+			if _, err := c.Write(frame); err != nil {
+				c.Close() // a frame cut short leaves the stream unreadable, and the other answers would each wait as long
+			}
 		}()
 	}
 	cancel()

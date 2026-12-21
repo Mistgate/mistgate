@@ -217,6 +217,33 @@ func TestSyncInboundPortsReportsForeignTCPDeny(t *testing.T) {
 	}
 }
 
+// The owner's deny of the resolver's port costs the tunnels the node's DNS; it is no failed listener, which would hold the
+// reverse relays back.
+func TestSyncInboundPortsLeavesADenyOfTheResolverPort(t *testing.T) {
+	h, _ := testHost(t)
+	enableUFW(t, h, "yes")
+	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp", "deny 15353/tcp"}}
+	h.run = fw.run
+	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}}, []uint16{15353}); err != nil || fw.mutations() != 0 {
+		t.Fatalf("err %v, calls %q", err, fw.calls)
+	}
+}
+
+// Left out of the firewalld check only: an enabled UFW is still opened for the tunnels' DNS.
+func TestSyncInboundPortsOpensTheResolverPortInUFW(t *testing.T) {
+	h, _ := testHost(t)
+	enableUFW(t, h, "yes")
+	fw := &fakeUFW{t: t}
+	h.run = fw.run
+	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}}, []uint16{15353}); err != nil {
+		t.Fatal(err)
+	}
+	rules := strings.Join(fw.rules, "\n")
+	if !strings.Contains(rules, "allow 15353/udp") || !strings.Contains(rules, "allow 15353/tcp") {
+		t.Fatalf("rules %q", fw.rules)
+	}
+}
+
 func TestSyncInboundPortsTCP443IgnoresForeignUDPAllow(t *testing.T) {
 	h, _ := testHost(t)
 	enableUFW(t, h, "yes")
@@ -319,7 +346,8 @@ func TestSyncInboundPortsReportsOnlyPortsFirewalldDoesNotOpen(t *testing.T) {
 			return nil, errors.New("unexpected mutating command")
 		}
 	}
-	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}}, nil)
+	// 15353, the node resolver, is never asked about: any other query-port than the two above is an error here.
+	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}, {Port: 15353}}, []uint16{15353})
 	if err == nil || !strings.Contains(err.Error(), "firewalld is active") || strings.Contains(err.Error(), "443/udp") || !strings.Contains(err.Error(), "20000-20010/udp") {
 		t.Fatalf("firewalld result: %v", err)
 	}

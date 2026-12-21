@@ -4,13 +4,16 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/doctor"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
@@ -111,6 +114,9 @@ func (a *Agent) reconnectWarp(ctx context.Context) *pb.CommandResult {
 // capabilities is the Hello.capabilities list of this build.
 func (a *Agent) capabilities() []string {
 	caps := []string{agentcap.Doctor, agentcap.Bandwidth, agentcap.ClientIPv6, agentcap.WSLink, agentcap.TCPCheck, agentcap.Decoy, agentcap.Links, agentcap.Links2, agentcap.Links3, agentcap.Journal, agentcap.Probe, agentcap.SNIScan, agentcap.Speed, agentcap.SpeedChannel, agentcap.SpeedMeter, agentcap.Debug, agentcap.LinkFetch, agentcap.SubHostControl}
+	if a.cfg.ResolverListen != nil && runtime.GOOS == "linux" {
+		caps = append(caps, agentcap.NodeResolver)
+	}
 	caps = append(caps, ipRegionCaps...)
 	caps = append(caps, siteReachCaps...)
 	if a.canOSUpdate() {
@@ -411,6 +417,9 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		return
 	}
 	if len(ts) == 0 && !a.tunUsed {
+		if a.resolverErr != "" { // the redirect of the last tunnel was not deleted
+			a.syncResolver(ctx, next, nil)
+		}
 		a.syncTorrentGuard(ctx, next, nil, true)
 		return
 	}
@@ -434,6 +443,7 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		return
 	}
 	a.tunErr = ""
+	a.syncResolver(ctx, next, ts)
 	if h, ok := a.host.(hostctl.V6FallbackHost); ok {
 		if mode := h.TunnelV6Fallback(); mode != a.tunV6 {
 			previous := a.tunV6
@@ -448,6 +458,65 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 	}
 	a.tunUsed = len(ts) > 0
 	a.syncTorrentGuard(ctx, next, ts, true)
+}
+
+// syncResolver serves DNS on the addresses of the tunnels whose firewall is in place. Port 53 is redirected and UFW opened
+// only for sockets that are open. A failure costs the tunnels the node's DNS, never the VPN: no inbound is blocked for it.
+func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunnel) {
+	if a.cfg.ResolverListen == nil {
+		return
+	}
+	var errs []error
+	if by := portUser(next, dnsdefaults.NodeResolverPort); by != "" {
+		// Our sockets would come first and the wildcard bind of the other one would fail: the owner's port wins.
+		errs = append(errs, fmt.Errorf("port %d is used by %s", dnsdefaults.NodeResolverPort, by))
+		ts = nil
+	}
+	want := make([]netip.Prefix, 0, len(ts))
+	for _, t := range ts {
+		want = append(want, netip.PrefixFrom(t.Addr4, t.Subnet4.Bits()))
+	}
+	served, err := a.cfg.ResolverListen(want)
+	errs = append(errs, err)
+	a.resolverUp = len(served) > 0
+	if h, ok := a.host.(hostctl.TunnelDNSHost); ok {
+		up := slices.DeleteFunc(slices.Clone(ts), func(t hostctl.Tunnel) bool { return !slices.Contains(served, t.Addr4) })
+		errs = append(errs, h.SetTunnelDNS(ctx, up))
+	}
+	msg := ""
+	if err := errors.Join(errs...); err != nil {
+		msg = shortMsg(err)
+	}
+	if msg != a.resolverErr {
+		if msg != "" {
+			a.log.Warn("the node resolver does not answer on every tunnel address", "code", "resolver_listen_failed", "err", msg)
+		} else {
+			a.log.Info("the node resolver answers on the tunnel addresses", "tunnels", len(served))
+		}
+		a.resolverErr = msg
+	}
+}
+
+// portUser names what the desired state listens with on port, TCP or UDP; "" = nothing.
+func portUser(next *model, port uint16) string {
+	for _, id := range next.ids() {
+		s := next.inbounds[id].spec
+		if !s.Enabled {
+			continue
+		}
+		if s.Listen.Port == port || plugin.Hy2SitePort(s) == port || slices.ContainsFunc(plugin.SideListens(s), func(l plugin.Listen) bool { return l.Port == port }) {
+			return "inbound " + id
+		}
+	}
+	for _, f := range next.relays {
+		if f.Port == port {
+			return "relay " + f.ID
+		}
+	}
+	if next.bridgeServe != nil && next.bridgeServe.Port == port {
+		return "bridge-site"
+	}
+	return ""
 }
 
 func tunnelRejectRequested(ts []hostctl.Tunnel) bool {

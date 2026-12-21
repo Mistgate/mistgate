@@ -27,6 +27,7 @@ import (
 	mrand "math/rand/v2"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -59,6 +60,9 @@ import (
 
 // Config is what the caller (cmd/mistgate-node, or a test) provides.
 type Config struct {
+	// ResolverListen keeps the node resolver's sockets open on exactly these tunnel addresses (each with the length of its
+	// client subnet) and returns the ones it serves.
+	ResolverListen func([]netip.Prefix) ([]netip.Addr, error)
 	// ResolverVersion is the mistgate-dns version reported in Hello; empty omits it.
 	ResolverVersion string
 	// StateDir holds the identity and the persisted desired state (created by Enroll).
@@ -276,6 +280,8 @@ type Agent struct {
 	// distinct message), and whether the tunnel table and the WARP subnet rules were ever installed (their removal is sent once).
 	blocked             map[string]string
 	warpErr, tunErr     string
+	resolverErr         string // why DNS on the tunnel addresses does not work, as last logged
+	resolverUp          bool   // it is served on some tunnel address
 	tunV6               string // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
 	warpRouteErr        string
 	warpNoted           bool

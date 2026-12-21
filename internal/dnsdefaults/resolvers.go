@@ -10,6 +10,9 @@ import "strings"
 // NodeResolver is the in-process resolver address for userspace engines.
 const NodeResolver = "192.0.2.53"
 
+// NodeResolverPort is the tunnel resolver socket port.
+const NodeResolverPort = 15353
+
 var (
 	russian = []string{"77.88.8.8", "77.88.8.1"}
 	china   = []string{"223.5.5.5", "119.29.29.29"}

@@ -337,3 +337,13 @@ func TestWireResolverForwardsToTheNodeDNS(t *testing.T) {
 		t.Fatal("no answer from the node's DNS server")
 	}
 }
+
+func TestWireListensTheResolver(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ResolverListen == nil {
+		t.Fatal("resolver listener not wired")
+	}
+}

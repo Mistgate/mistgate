@@ -1,6 +1,8 @@
 package awg
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -9,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/panel/protocols/awg/mimicry"
 )
 
@@ -401,6 +404,16 @@ func TestSubnetsFor(t *testing.T) {
 	}
 	if _, _, err := SubnetsFor(-1); err == nil {
 		t.Error("slot -1 accepted")
+	}
+}
+
+// The node resolver's port is drawn and thrown away.
+func TestRandomPortSkipsTheResolverPort(t *testing.T) {
+	old := rand.Reader
+	defer func() { rand.Reader = old }()
+	rand.Reader = bytes.NewReader([]byte{(dnsdefaults.NodeResolverPort - 10000) >> 8, (dnsdefaults.NodeResolverPort - 10000) & 0xff, 0, 1})
+	if p, err := RandomPort(); err != nil || p != 10001 {
+		t.Fatalf("port %d, %v", p, err)
 	}
 }
 
