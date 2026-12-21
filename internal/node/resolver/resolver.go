@@ -1,0 +1,346 @@
+package resolver
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"log/slog"
+	"net"
+	"net/netip"
+	"os"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/miekg/dns"
+	core "github.com/mistgate/mistgate-dns/resolver"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
+	"github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/sysstat"
+)
+
+const (
+	sessionQueries = 32
+	sessionAnswers = 16
+	pipeQueries    = 16
+	pipeIdle       = 30 * time.Second
+)
+
+var resolvConf = "/etc/resolv.conf"
+var magic = netip.MustParseAddr(dnsdefaults.NodeResolver)
+
+type Resolver struct {
+	servers    func() []string
+	cacheBytes int
+	log        *slog.Logger
+	seq        atomic.Uint64
+	mu         sync.Mutex
+	key        string
+	r          *core.Resolver
+}
+
+func New(servers func() []string, log *slog.Logger) *Resolver {
+	if servers == nil {
+		servers = func() []string { return nil }
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	b, _ := os.ReadFile("/proc/meminfo")
+	return &Resolver{servers: servers, log: log, cacheBytes: cacheSize(sysstat.ParseMeminfo(string(b)).Total)}
+}
+func cacheSize(n uint64) int {
+	n /= 32
+	if n < 8<<20 {
+		n = 8 << 20
+	}
+	if n > 64<<20 {
+		n = 64 << 20
+	}
+	return int(n)
+}
+func hostResolvers() []string {
+	c, err := dns.ClientConfigFromFile(resolvConf)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, s := range c.Servers {
+		a, err := netip.ParseAddr(s)
+		if err == nil && a.Zone() == "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+func options(servers, host []string, size int) core.Options {
+	o := core.Options{CacheBytes: size}
+	if len(servers) > 0 {
+		o.Upstreams = append([]string(nil), servers...)
+	} else {
+		o.Fallback = append(append([]string(nil), host...), "https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query")
+	}
+	return o
+}
+func (h *Resolver) current() *core.Resolver {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	servers := h.servers()
+	key := strings.Join(servers, " ")
+	if h.r == nil || h.key != key {
+		mode := "forward"
+		var host []string
+		if len(servers) == 0 {
+			mode = "recursion" // ponytail: host resolv.conf changes take effect at the next rebuild.
+			host = hostResolvers()
+		}
+		h.r = core.New(options(servers, host, h.cacheBytes))
+		h.key = key
+		h.log.Info("resolver", "mode", mode, "servers", len(servers))
+	}
+	return h.r
+}
+func Version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	for _, d := range info.Deps {
+		if d.Path == "github.com/mistgate/mistgate-dns" {
+			if d.Replace != nil && d.Replace.Version != "" {
+				return d.Replace.Version
+			}
+			return d.Version
+		}
+	}
+	return ""
+}
+func (h *Resolver) client() string { return strconv.FormatUint(h.seq.Add(1), 36) }
+func isMagic(addr string) bool {
+	if !strings.HasSuffix(addr, ":53") {
+		return false
+	}
+	a, err := netip.ParseAddrPort(addr)
+	return err == nil && a.Addr().Unmap() == magic
+}
+
+type egressWrap struct {
+	e engine.Egress
+	h *Resolver
+}
+
+func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e, h} }
+func (w *egressWrap) CheckUDP(addr string) error {
+	if isMagic(addr) {
+		return nil
+	}
+	return w.e.CheckUDP(addr)
+}
+func (w *egressWrap) TCP(addr string) (net.Conn, error) {
+	if !isMagic(addr) {
+		return w.e.TCP(addr)
+	}
+	a, b := net.Pipe()
+	go w.h.servePipe(b, w.h.client())
+	return a, nil
+}
+func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	u := &udpConn{h: w.h, eg: w.e, client: w.h.client(), ctx: ctx, cancel: cancel, answers: make(chan answer, sessionAnswers), slots: make(chan struct{}, sessionQueries), pkts: make(chan packet)}
+	if isMagic(addr) {
+		u.magic = true
+	} else {
+		c, err := w.e.UDP(addr)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+		u.inner.Store(&innerConn{c})
+	}
+	return u, nil
+}
+func (h *Resolver) servePipe(c net.Conn, client string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	slots := make(chan struct{}, pipeQueries)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for {
+		c.SetReadDeadline(time.Now().Add(pipeIdle))
+		var hdr [2]byte
+		if _, err := io.ReadFull(c, hdr[:]); err != nil {
+			break
+		}
+		q := make([]byte, int(binary.BigEndian.Uint16(hdr[:])))
+		if _, err := io.ReadFull(c, q); err != nil {
+			break
+		}
+		slots <- struct{}{} // a slot frees within the core's 5 s budget, so this wait is bounded
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			ans := h.current().ExchangeTCP(ctx, q, client)
+			if len(ans) == 0 || len(ans) > 65535 {
+				return
+			}
+			frame := make([]byte, 2+len(ans))
+			binary.BigEndian.PutUint16(frame, uint16(len(ans)))
+			copy(frame[2:], ans)
+			mu.Lock()
+			defer mu.Unlock()
+			_, _ = c.Write(frame)
+		}()
+	}
+	cancel()
+	c.Close()
+	wg.Wait()
+}
+
+type answer struct {
+	b    []byte
+	from string
+}
+type packet struct {
+	b    []byte
+	from string
+	err  error
+}
+type innerConn struct{ engine.EgressUDP }
+type udpConn struct {
+	h             *Resolver
+	eg            engine.Egress
+	client        string
+	ctx           context.Context
+	cancel        context.CancelFunc
+	answers       chan answer
+	slots         chan struct{}
+	pkts          chan packet
+	inner         atomic.Pointer[innerConn]
+	pumping       atomic.Bool
+	mu            sync.Mutex
+	closed, magic bool
+}
+
+func (u *udpConn) pumpLocked(c engine.EgressUDP) {
+	if !u.pumping.Swap(true) {
+		go u.pump(c)
+	}
+}
+func (u *udpConn) pump(c engine.EgressUDP) {
+	buf := make([]byte, 65536)
+	for {
+		n, from, err := c.ReadFrom(buf)
+		p := packet{append([]byte(nil), buf[:n]...), from, err}
+		select {
+		case u.pkts <- p:
+		case <-u.ctx.Done():
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+func (u *udpConn) open(addr string) (engine.EgressUDP, error) {
+	if c := u.inner.Load(); c != nil {
+		return c.EgressUDP, nil
+	}
+	c, err := u.eg.UDP(addr)
+	if err != nil {
+		return nil, err
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.closed {
+		c.Close()
+		return nil, net.ErrClosed
+	}
+	if old := u.inner.Load(); old != nil {
+		c.Close()
+		return old.EgressUDP, nil
+	}
+	if u.magic {
+		u.pumpLocked(c)
+	}
+	u.inner.Store(&innerConn{c})
+	return c, nil
+}
+func (u *udpConn) WriteTo(b []byte, addr string) (int, error) {
+	if u.ctx.Err() != nil {
+		return 0, net.ErrClosed
+	}
+	if !isMagic(addr) {
+		c, err := u.open(addr)
+		if err != nil {
+			return 0, err
+		}
+		return c.WriteTo(b, addr)
+	}
+	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return 0, net.ErrClosed
+	}
+	// A session that began with a real address keeps reading its socket directly: a pump started now would race that
+	// reader for the same socket and could strand a packet. Its resolver answers wait for the next read instead.
+	u.magic = true
+	select {
+	case u.slots <- struct{}{}:
+	default:
+		// Drop it as a full network queue would: an error here could make the engine close the whole session.
+		u.mu.Unlock()
+		return len(b), nil
+	}
+	u.mu.Unlock()
+	q := append([]byte(nil), b...)
+	go func() {
+		defer func() { <-u.slots }()
+		a := u.h.current().Exchange(u.ctx, q, u.client)
+		if len(a) > 0 {
+			select {
+			case u.answers <- answer{a, addr}:
+			default:
+			}
+		}
+	}()
+	return len(b), nil
+}
+func (u *udpConn) ReadFrom(b []byte) (int, string, error) {
+	if u.ctx.Err() != nil {
+		return 0, "", net.ErrClosed
+	}
+	if c := u.inner.Load(); c != nil && !u.pumping.Load() {
+		select {
+		case a := <-u.answers:
+			return copy(b, a.b), a.from, nil
+		default:
+		}
+		// ponytail: a read already blocked here holds a resolver answer until a socket packet arrives; mixing DNS on
+		// 192.0.2.53 into a session that began elsewhere is rare. A per-session pump would fix it at 64 KiB a session.
+		return c.ReadFrom(b)
+	}
+	select {
+	case a := <-u.answers:
+		return copy(b, a.b), a.from, nil
+	case p := <-u.pkts:
+		return copy(b, p.b), p.from, p.err
+	case <-u.ctx.Done():
+		return 0, "", net.ErrClosed
+	}
+}
+func (u *udpConn) Close() error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.closed {
+		return nil
+	}
+	u.closed = true
+	u.cancel()
+	if c := u.inner.Load(); c != nil {
+		return c.Close()
+	}
+	return nil
+}

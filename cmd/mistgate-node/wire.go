@@ -15,6 +15,7 @@ import (
 	"github.com/mistgate/mistgate/internal/node/hysteria2"
 	"github.com/mistgate/mistgate/internal/node/mist"
 	"github.com/mistgate/mistgate/internal/node/mtproto"
+	"github.com/mistgate/mistgate/internal/node/resolver"
 	ttengine "github.com/mistgate/mistgate/internal/node/trusttunnel"
 	"github.com/mistgate/mistgate/internal/node/vless"
 	"github.com/mistgate/mistgate/internal/node/warp"
@@ -41,7 +42,8 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 		return hooks.dns()
 	}
 	// Only the direct egress follows the switch: WARP's exit is Cloudflare's, not this node's uplink.
-	direct := egress.New(dns, egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() }))
+	res := resolver.New(dns, log.With("source", "resolver"))
+	direct := res.Wrap(egress.New(dns, egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() })))
 	cs := certs.New(filepath.Join(stateDir, "certs"))
 	cs.Log = log.With("source", "certs")
 
@@ -58,10 +60,12 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 	if err != nil {
 		return agent.Config{}, nil, fmt.Errorf("warp: %w", err)
 	}
+	warpEgress := res.Wrap(wm.Egress())
 	cfg := agent.Config{
-		StateDir: stateDir,
-		Certs:    cs,
-		Warp:     wm,
+		ResolverVersion: resolver.Version(),
+		StateDir:        stateDir,
+		Certs:           cs,
+		Warp:            wm,
 		Egress: func(name string) (engine.Egress, error) {
 			switch name {
 			case "", "direct":
@@ -72,7 +76,7 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 				if !wm.Configured() {
 					return nil, errors.New("egress warp: not configured on this node")
 				}
-				return wm.Egress(), nil
+				return warpEgress, nil
 			}
 			return nil, fmt.Errorf("egress %q is not available on this node", name)
 		},

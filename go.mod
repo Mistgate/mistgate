@@ -2,7 +2,6 @@ module github.com/mistgate/mistgate
 
 go 1.27.5
 
-
 // Go opens every listener with Multipath TCP by default since 1.24. CVE-2026-98432 (a use-after-free in the kernel's
 // IPv4 TCP, remote root shown through an MPTCP listener) makes that the way in, and nothing here needs MPTCP: the
 // panel, the node agent and the Xray and Hysteria listeners it hosts open plain TCP sockets. Xray did the same in
@@ -32,6 +31,7 @@ require (
 	github.com/mdlayher/netlink v1.11.2
 	github.com/miekg/dns v1.1.73
 	github.com/mistgate/mist v0.0.0-20261216141022-8ec550b1bc6f
+	github.com/mistgate/mistgate-dns v0.1.2
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/pires/go-proxyproto v0.16.0
 	github.com/pressly/goose/v3 v3.28.0

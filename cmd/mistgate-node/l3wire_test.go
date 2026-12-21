@@ -2,7 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"net"
+	"time"
+
 	"errors"
+	"github.com/miekg/dns"
 	"log/slog"
 	"strings"
 	"sync/atomic"
@@ -13,6 +20,7 @@ import (
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
+	"github.com/mistgate/mistgate/internal/node/resolver"
 	"github.com/mistgate/mistgate/internal/node/warp"
 )
 
@@ -182,5 +190,150 @@ func TestWireDirectEgressFollowsTheClientIPv6Switch(t *testing.T) {
 	off.Store(false)
 	if _, err := direct.TCP("[::1]:443"); !errors.Is(err, egress.ErrBlocked) {
 		t.Fatalf("IPv6 back on: %v", err)
+	}
+}
+
+func TestWireAnswersNodeResolver(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := cfg.Egress("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ANY is answered locally by the DNS core, without an upstream or network.
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeANY)
+	q.Id = 42
+	b, _ := q.Pack()
+	u, err := e.UDP("192.0.2.53:53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u.Close()
+	if _, err = u.WriteTo(b, "192.0.2.53:53"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		buf := make([]byte, 2048)
+		n, from, err := u.ReadFrom(buf)
+		if err == nil {
+			var m dns.Msg
+			err = m.Unpack(buf[:n])
+			if err == nil && (from != "192.0.2.53:53" || m.Id != 42) {
+				err = fmt.Errorf("unexpected answer")
+			}
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("resolver timed out")
+	}
+	c, err := e.TCP("192.0.2.53:53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(2 * time.Second))
+	frame := binary.BigEndian.AppendUint16(nil, uint16(len(b)))
+	frame = append(frame, b...)
+	go c.Write(frame)
+	var hdr [2]byte
+	if _, err = io.ReadFull(c, hdr[:]); err != nil {
+		t.Fatal(err)
+	}
+	response := make([]byte, binary.BigEndian.Uint16(hdr[:]))
+	if _, err = io.ReadFull(c, response); err != nil {
+		t.Fatal(err)
+	}
+	var msg dns.Msg
+	if err = msg.Unpack(response); err != nil || msg.Id != 42 {
+		t.Fatalf("answer: %v, %v", msg.Id, err)
+	}
+}
+
+func TestWireReportsTheResolverVersion(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ResolverVersion == "" || cfg.ResolverVersion != resolver.Version() {
+		t.Fatalf("ResolverVersion = %q, the module is %q", cfg.ResolverVersion, resolver.Version())
+	}
+}
+
+// The resolver's address is served in the process (a pipe), never dialled; only the wrapper does that.
+func TestWireDirectEgressServesTheNodeResolverInProcess(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, err := cfg.Egress("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := direct.TCP("192.0.2.53:53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if n := c.RemoteAddr().Network(); n != "pipe" {
+		t.Fatalf("the node resolver is reached over %q, want the in-process pipe", n)
+	}
+}
+
+// The resolver follows the node's DNS list from the agent's settings.
+func TestWireResolverForwardsToTheNodeDNS(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{Listener: ln, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(r)
+		m.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.IPv4(203, 0, 113, 7)}}
+		w.WriteMsg(m)
+	})}
+	go srv.ActivateAndServe()
+	defer srv.Shutdown()
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{dns: func() []string { return []string{ln.Addr().String()} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := cfg.Egress("direct")
+	q := new(dns.Msg)
+	q.SetQuestion("wire.example.test.", dns.TypeA)
+	b, _ := q.Pack()
+	u, err := e.UDP("192.0.2.53:53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u.Close()
+	if _, err = u.WriteTo(b, "192.0.2.53:53"); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan *dns.Msg, 1)
+	go func() {
+		buf := make([]byte, 2048)
+		n, _, err := u.ReadFrom(buf)
+		var m dns.Msg
+		if err == nil && m.Unpack(buf[:n]) == nil {
+			got <- &m
+		}
+	}()
+	select {
+	case m := <-got:
+		if len(m.Answer) != 1 || m.Answer[0].(*dns.A).A.String() != "203.0.113.7" {
+			t.Fatalf("answer: %v", m)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no answer from the node's DNS server")
 	}
 }

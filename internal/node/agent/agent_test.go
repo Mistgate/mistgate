@@ -1035,3 +1035,14 @@ func TestOffsetFollowsAWallClockJump(t *testing.T) {
 		t.Errorf("the offset of the Hello itself = %d, it is what the agent's clock is corrected by", off)
 	}
 }
+
+func TestHelloReportsResolverVersion(t *testing.T) {
+	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) { c.ResolverVersion = "v0.1.2" }})
+	hello := h.a.hello(context.Background()).GetHello()
+	for _, e := range hello.Engines {
+		if e.Protocol == "resolver" && e.Version == "mistgate-dns v0.1.2" {
+			return
+		}
+	}
+	t.Fatalf("resolver missing from engines: %v", hello.Engines)
+}

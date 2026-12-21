@@ -1,6 +1,7 @@
 package dnsdefaults
 
 import (
+	"net/netip"
 	"reflect"
 	"testing"
 )
@@ -28,5 +29,12 @@ func TestForCountry(t *testing.T) {
 				t.Fatalf("ForCountry(%q) returned shared storage: %v", tc.country, again)
 			}
 		})
+	}
+}
+
+func TestNodeResolverAddress(t *testing.T) {
+	addr, err := netip.ParseAddr(NodeResolver)
+	if err != nil || !netip.MustParsePrefix("192.0.2.0/24").Contains(addr) || !addr.Is4() {
+		t.Fatalf("NodeResolver = %q", NodeResolver)
 	}
 }

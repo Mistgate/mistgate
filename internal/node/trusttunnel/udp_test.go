@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/miekg/dns"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	nodeengine "github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/resolver"
 	"github.com/mistgate/mistgate/internal/plugin"
 	wire "github.com/mistgate/mistgate/internal/trusttunnel"
 )
@@ -510,5 +512,52 @@ func streamErrorWithin(body io.Reader, d time.Duration) (error, bool) {
 		return err, true
 	case <-time.After(d):
 		return nil, false
+	}
+}
+
+type resolverCloseRecorder struct {
+	nodeengine.Egress
+	closed atomic.Int32
+	opened atomic.Int32
+}
+type resolverRecordedUDP struct {
+	nodeengine.EgressUDP
+	owner *resolverCloseRecorder
+}
+
+func (r *resolverCloseRecorder) UDP(addr string) (nodeengine.EgressUDP, error) {
+	c, err := r.Egress.UDP(addr)
+	if err != nil {
+		return nil, err
+	}
+	r.opened.Add(1)
+	return &resolverRecordedUDP{c, r}, nil
+}
+func (u *resolverRecordedUDP) Close() error { u.owner.closed.Add(1); return u.EgressUDP.Close() }
+func TestUDPNodeResolverFlowClosesAfterItsAnswers(t *testing.T) {
+	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
+	var sockets socketLog
+	rec := &resolverCloseRecorder{Egress: resolver.New(nil, nil).Wrap(sockets.egress(nil, nil))}
+	h := newHarness(t, []plugin.UserCred{alice.cred}, &testEgress{udpFactory: rec.UDP}, timings{})
+	_, body, writer := openUDP(t, h, alice)
+	defer writer.Close()
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeANY)
+	q.Id = 42
+	payload, _ := q.Pack()
+	for i := int32(1); i <= 2; i++ {
+		writeUDPFrame(t, writer, udpFrame("192.0.2.1", 1001, "192.0.2.53", 53, string(payload)))
+		f, err := readUDPFrame(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var response dns.Msg
+		if err = response.Unpack(f.Payload); err != nil || response.Id != 42 || f.Source.String() != "192.0.2.53:53" || f.Target.String() != "192.0.2.1:1001" {
+			t.Fatalf("answer %v: %v", f, err)
+		}
+		waitFor(t, time.Second, func() bool { return rec.closed.Load() >= i })
+	}
+	if sockets.count() != 0 || rec.opened.Load() != 2 {
+		t.Fatalf("sockets=%d flows=%d", sockets.count(), rec.opened.Load())
 	}
 }
