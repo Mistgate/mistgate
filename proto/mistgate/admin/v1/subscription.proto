@@ -251,6 +251,9 @@ message UserPageOptions {
   // networks of the big Russian services out, so they do not see the node's address. Absent = false: a new feature does not
   // switch itself on for settings stored before it existed.
   optional bool allow_ru_direct_key = 7;
+  // When on, the user page shows each server's node name and the address the person's apps connect to.
+  // Absent = false.
+  optional bool show_node_names = 8;
 }
 
 enum SubFormat {

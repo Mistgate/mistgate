@@ -63,3 +63,34 @@ func TestDNSChoiceAbsentMeansOff(t *testing.T) {
 		t.Error("a save of another field turned it on")
 	}
 }
+
+func TestShowNodeNamesAbsentMeansOff(t *testing.T) {
+	if Defaults().GetUserPage().GetShowNodeNames() || (*adminv1.SubscriptionSettings)(nil).GetUserPage().GetShowNodeNames() {
+		t.Fatal("absent must be off")
+	}
+	st := openStore(t)
+	ctx := context.Background()
+	c := NewCache(st, nil)
+	in := Defaults()
+	in.UserPage.ShowNodeNames = proto.Bool(true)
+	if _, err := c.Update(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := Load(ctx, st); err != nil || !saved.GetUserPage().GetShowNodeNames() {
+		t.Fatalf("saved = %v, err = %v", saved, err)
+	}
+	if !c.Get(ctx).GetUserPage().GetShowNodeNames() {
+		t.Fatal("cache lost setting")
+	}
+	b, err := st.Setting(ctx, Key)
+	if err != nil || !strings.Contains(strings.ReplaceAll(b, " ", ""), `"show_node_names":true`) {
+		t.Fatalf("stored = %s, err = %v", b, err)
+	}
+	in.UserPage.ShowNodeNames = proto.Bool(false)
+	if _, err := c.Update(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := Load(ctx, st); err != nil || saved.GetUserPage().GetShowNodeNames() {
+		t.Fatalf("saved = %v, err = %v", saved, err)
+	}
+}

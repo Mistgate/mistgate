@@ -13,13 +13,14 @@ import (
 )
 
 // The servers of the page and the DNS of each of them (the user page's "Servers" and "DNS for each server"). Everything
-// here is data about the person's own servers: no node name, no address (host or IP), no rate.
+// here is data about the person's own servers: node names and endpoints appear only with the owner's permission; no rate.
 
 // pageNode is one server (one node) of the person. label is the country and the place, the name the page and the keys
-// give a server, never the panel's node name. app_names are what the apps that take the link call it (the owner's name
-// template): empty when the template has {node}, because the node name must not reach the page.
+// give a server. The node name and host are optional, as are app names containing {node}, controlled by the owner.
 type pageNode struct {
 	ID          string     `json:"id"`
+	NodeName    string     `json:"node_name,omitempty"`
+	Host        string     `json:"host,omitempty"`
 	CountryCode string     `json:"country_code"`
 	Place       string     `json:"place"`
 	Label       string     `json:"label"`
@@ -99,13 +100,15 @@ func pageServers(v access.SubView, set *adminv1.SubscriptionSettings, lang strin
 	if len(v.Nodes) == 0 {
 		return out
 	}
-	// The names of the apps: the owner's template. Not with {node} in it (the node name must not reach the page), and never
-	// with the node name as a fallback for an empty name: it is blanked first.
+	// Apply the subscription template, suppressing node names and their fallback unless the owner permits them.
 	var appNames []string
-	if tmpl := set.GetServerNameTemplate(); !strings.Contains(tmpl, "{node}") && len(v.Servers) > 0 {
+	showNames := set.GetUserPage().GetShowNodeNames()
+	if tmpl := set.GetServerNameTemplate(); (showNames || !strings.Contains(tmpl, "{node}")) && len(v.Servers) > 0 {
 		safe := slices.Clone(v.Servers)
-		for i := range safe {
-			safe[i].Node = ""
+		if !showNames {
+			for i := range safe {
+				safe[i].Node = ""
+			}
 		}
 		appNames = remarks(safe, tmpl, lang)
 	}
@@ -114,6 +117,9 @@ func pageServers(v access.SubView, set *adminv1.SubscriptionSettings, lang strin
 		p := pageNode{
 			ID: n.ID, CountryCode: strings.ToUpper(strings.TrimSpace(n.CountryCode)), Place: place(n.Location),
 			Label: labels[n.ID], AppNames: []string{}, Connections: []pageConn{}, Online: n.Online,
+		}
+		if showNames {
+			p.NodeName, p.Host = n.Name, n.PageHost
 		}
 		if n.LoadPercent != nil {
 			l := loadLevel(*n.LoadPercent)

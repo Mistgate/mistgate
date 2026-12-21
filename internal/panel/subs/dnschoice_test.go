@@ -802,3 +802,50 @@ func TestKeyConfigsNameTheServerByLabelNeverByTheNode(t *testing.T) {
 		}
 	}
 }
+
+func TestPageShowsNodeNamesWhenEnabled(t *testing.T) {
+	r := newDNSRig(t, nil)
+	if _, err := r.st.W.Exec(`UPDATE node SET address = '203.0.113.20' WHERE id = 'nod_2'`); err != nil {
+		t.Fatal(err)
+	}
+	set := subsettings.Defaults()
+	set.UserPage.ShowNodeNames = proto.Bool(true)
+	set.ServerNameTemplate = "{node}"
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	_, tok := r.newUser("alice", nil)
+	d, _ := r.page(tok)
+	de := serverByID(d, "nod_1")
+	if de["node_name"] != de1Name || de["host"] != "de1.example.com" {
+		t.Fatalf("server = %v", de)
+	}
+	if names := strs(de["app_names"]); len(names) != 1 || names[0] != de1Name {
+		t.Fatalf("app_names = %v", names)
+	}
+	nl := serverByID(d, "nod_2")
+	if nl["node_name"] != nl1Name || nl["host"] != "203.0.113.20" {
+		t.Fatalf("IP server = %v", nl)
+	}
+}
+
+func TestPageOmitsHiddenDirectHost(t *testing.T) {
+	r := newDNSRig(t, nil)
+	if _, err := r.st.W.Exec(`UPDATE inbound SET direct_in_subscriptions = 0 WHERE node_id = 'nod_1'`); err != nil {
+		t.Fatal(err)
+	}
+	set := subsettings.Defaults()
+	set.UserPage.ShowNodeNames = proto.Bool(true)
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	_, tok := r.newUser("alice", nil)
+	d, _ := r.page(tok)
+	de := serverByID(d, "nod_1")
+	if de == nil || de["node_name"] != de1Name {
+		t.Fatalf("server = %v", de)
+	}
+	if _, ok := de["host"]; ok {
+		t.Fatalf("hidden direct address exposed: %v", de)
+	}
+}

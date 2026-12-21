@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -114,8 +115,9 @@ const (
 // SubNode is one node as the page's server list shows it.
 type SubNode struct {
 	ID          string
-	Name        string // the panel's node name: never emitted as user-facing text
-	Address     string // the node's own address, as its direct link and keys give it (store.AccessNode.Address; not a relay's entry)
+	Name        string // the panel's node name, shown on the page only when the owner permits it
+	Address     string // the node's own address (not necessarily visible to the person)
+	PageHost    string // a direct endpoint actually offered to the person; empty when none is known
 	CountryCode string
 	Location    string
 	// Online: the node's agent is connected (a live session, or a network sample not older than 90 seconds).
@@ -698,6 +700,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			}
 			n := nodeOf(f)
 			n.Conns = append(n.Conns, SubConn{Way: "key", Exit: egressOf(merged), ProfileID: f.Profile.ID})
+			if f.Inbound.DirectInSubscriptions {
+				n.PageHost = f.Node.Address // NodeAddr used by the AWG key renderer.
+			}
 		}
 		key := f.Profile.Protocol
 		if protocols.IsPerDevice(proto) {
@@ -777,6 +782,11 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 				if p.Kind == pathDirect {
 					if f.Inbound.DirectInSubscriptions {
 						srv.URI = string(frag.Data)
+						if !telegram && !protocols.IsPerDevice(proto) {
+							if endpoint, err := url.Parse(srv.URI); err == nil && (endpoint.Scheme == "vless" || endpoint.Scheme == "hysteria2") && endpoint.Hostname() != "" {
+								nodeOf(f).PageHost = endpoint.Hostname()
+							}
+						}
 						var conn *SubConn
 						if !protocols.IsPerDevice(proto) { // the page lists a link by its Hysteria2 servers; the keys are counted above
 							c := p.conn(srv.Exit)

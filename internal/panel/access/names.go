@@ -12,7 +12,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
 
-// What a friend's apps and page call the things they get: a country, never the panel's node names (de1, nl1) or profile names.
+// Default public labels use a country. The owner may also allow node names on the user page.
 
 // CountryName is the localised name of a country code in lang ("ru", "en", "zh", "fa", "tr"; any other is English); the code itself
 // when unknown.
