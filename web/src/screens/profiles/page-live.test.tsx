@@ -32,9 +32,10 @@ let host: HTMLDivElement;
 let qc: QueryClient;
 let version = 1;
 let versions: Versions = "mix";
+let without = ""; // a node the profile is not on yet
 const answer = () => {
   const d = pageDataOf("hy1", versions);
-  return { profile: { ...d.profile, version }, settingsJson: d.initial.settingsJson, inbounds: d.inbounds };
+  return { profile: { ...d.profile, version }, settingsJson: d.initial.settingsJson, inbounds: d.inbounds.filter((i) => i.nodeName !== without) };
 };
 const settle = async (n = 10) => {
   for (let i = 0; i < n; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
@@ -49,6 +50,7 @@ beforeEach(async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   version = 1;
   versions = "mix";
+  without = "";
   search = {};
   qc = seeded("hy1.settings.mix", Role.OWNER);
   getProfile.mockImplementation(async () => answer());
@@ -107,6 +109,38 @@ it("takes the versions from the last answer under a half-typed form, and keeps w
   expect(document.body.textContent).toContain("The profile was changed elsewhere");
 });
 
+it("keeps an open window when the profile is saved elsewhere, and takes the new version once it is shut", async () => {
+  search = { tab: "servers", put: true };
+  await mount();
+  const dialog = () => document.querySelector("[role=dialog]");
+  const box = dialog()!.querySelector<HTMLElement>("[role=checkbox], input[type=checkbox]")!;
+  await act(async () => box.click());
+  version = 2;
+  await poll();
+  expect(document.contains(box)).toBe(true);
+  await act(async () => dialog()!.querySelector<HTMLButtonElement>("header button")!.click());
+  await settle();
+  expect(document.body.textContent).not.toContain("The profile was changed elsewhere");
+});
+
+it("keeps a server's half-typed port when the profile is saved elsewhere", async () => {
+  search = { tab: "servers" };
+  await mount();
+  await act(async () => document.querySelector<HTMLButtonElement>("button.up-dots")!.click());
+  await settle();
+  await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => x.textContent!.startsWith("Change port"))!.click());
+  await settle();
+  const port = [...document.querySelectorAll<HTMLInputElement>("input")].find((i) => i.closest(".pp-ed") !== null)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(port, "8443");
+    port.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  version = 2;
+  await poll();
+  expect(document.contains(port)).toBe(true);
+  expect(port.value).toBe("8443");
+});
+
 it("keeps the page and what was typed when one answer does not come", async () => {
   await mount();
   await rename("Main · half");
@@ -124,4 +158,22 @@ it("opens Put on nodes when the address asks for it, and takes that out of the a
   await act(async () => dialog()!.querySelector<HTMLButtonElement>("header button")!.click());
   await settle();
   expect(navigate).toHaveBeenCalledWith(expect.objectContaining({ search: { tab: "servers" }, replace: true }));
+});
+
+it("does not tick a node that got the profile while the Delete window was open", async () => {
+  const last = pageDataOf("hy1", versions).inbounds.at(-1)!.nodeName;
+  without = last;
+  await mount();
+  await act(async () => document.querySelector<HTMLButtonElement>(".pp-h [aria-haspopup=menu]")!.click());
+  await settle();
+  await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => x.textContent!.startsWith("Delete"))!.click());
+  await settle();
+  const ticks = () => [...document.querySelectorAll<HTMLElement>("[role=dialog] [role=checkbox], [role=dialog] input[type=checkbox]")].map((x) => (x instanceof HTMLInputElement ? x.checked : x.getAttribute("aria-checked") === "true"));
+  const before = ticks();
+  expect(before.length).toBeGreaterThan(1);
+  expect(before.every(Boolean)).toBe(true);
+  without = "";
+  await poll();
+  expect(ticks()).toHaveLength(before.length + 1);
+  expect(ticks().filter((x) => !x)).toHaveLength(1);
 });

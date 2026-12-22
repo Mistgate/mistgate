@@ -1,3 +1,4 @@
+import { Code } from "@connectrpc/connect";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import type { ProfileSummary } from "@/gen/mistgate/admin/v1/profile_pb";
 import { nodes, profiles } from "@/lib/api";
@@ -7,7 +8,7 @@ import { plain } from "@/lib/plain";
 import { pollMs } from "@/lib/queries";
 import { relaysQuery } from "@/lib/relay";
 import { useIsOwner } from "@/lib/updates";
-import { profileListQuery } from "@/screens/users/rpc";
+import { isCode, profileListQuery } from "@/screens/users/rpc";
 import { cellsByProfile, type PCell } from "./profiles-model";
 
 /** Keep saved ranks for this screen without changing the array query used by other screens. */
@@ -25,7 +26,7 @@ export const profileDetailQuery = (id: string) =>
   queryOptions({
     queryKey: ["profiles", "detail", id],
     queryFn: ({ signal }) => profiles.getProfile({ profileId: id }, { signal }),
-    refetchInterval: pollMs,
+    refetchInterval: (q) => (isCode(q.state.error, Code.NotFound) ? false : pollMs), // a deleted profile does not come back
   });
 
 /** The nodes' own counts of connections over the last day, every node at once (one call; the matrix and the drawer read it). */
@@ -62,7 +63,7 @@ export function useServers(rows: readonly ProfileSummary[] | undefined) {
     /** The nodes some relay enters through: the matrix tints their column. */
     entries: new Set(relayList.filter((r) => r.enabled).map((r) => r.viaNodeId)),
     country: countryColumn(checks.data?.countryChecks),
-    ready: checks.isSuccess,
+    ready: !!checks.data,
     nodes: checks.data?.rows ?? [],
   };
 }

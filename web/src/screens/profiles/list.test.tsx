@@ -24,6 +24,7 @@ const cell = (inboundId: string, ms: number) => ({ deployed: true, inboundId, la
 /** A cell whose last round failed, for the n-th time in a row. */
 const lost = (inboundId: string, failStreak: number) => ({ ...cell(inboundId, 0), last: { ...cell(inboundId, 0).last, status: CheckStatus.FAILED, errorCode: "timeout" }, failStreak });
 let tgStreak = 0;
+let groupsFail = false;
 const none = { deployed: false, inboundId: "", failStreak: 0, history: [] };
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
@@ -81,7 +82,7 @@ vi.mock("@/lib/api", async (orig) => ({
   relays: { listRelays: () => Promise.resolve({ relays: [] }) },
   users: { listUsers: () => Promise.resolve({ users: [], counts: { all: 140 } }) },
   auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role } }) },
-  groups: { updateGroup: (r: unknown) => (updateGroup(r), Promise.resolve({})), listGroups: () => Promise.resolve({ groups: [{ id: "g", name: "Family", profileIds: ["p_run", "p_nowhere", "p_tg"], userCount: 5, dnsPresetId: "", happNodes: 2, amneziaNodes: 0 }] }) },
+  groups: { updateGroup: (r: unknown) => (updateGroup(r), Promise.resolve({})), listGroups: () => groupsFail ? Promise.reject(new Error("away")) : Promise.resolve({ groups: [{ id: "g", name: "Family", profileIds: ["p_run", "p_nowhere", "p_tg"], userCount: 5, dnsPresetId: "", happNodes: 2, amneziaNodes: 0 }] }) },
 }));
 
 // the router: the list reads its filters from the URL and writes them back through navigate({ search })
@@ -115,6 +116,7 @@ beforeEach(() => {
   runsEngines = [{ version: "26.11.9", nodeIds: ["nod_de1", "nod_nl1"] }];
   nodeStatus = {};
   tgStreak = 0;
+  groupsFail = false;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -332,6 +334,13 @@ describe("what to fix", () => {
     expect(issues()[1]!.textContent).toContain("2 rounds in a row");
     // the state filter counts by the same rule
     expect(chip("With remarks").textContent).toBe("With remarks3");
+  });
+
+  it("does not say that nobody has the profiles when the groups did not load", async () => {
+    groupsFail = true;
+    await mount();
+    expect(document.body.textContent).not.toContain("given to anyone");
+    expect(document.querySelector("[role=alert]")).not.toBeNull();
   });
 
   it("gives the profile to a group right there", async () => {

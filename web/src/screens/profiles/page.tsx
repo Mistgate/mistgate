@@ -48,7 +48,8 @@ export function ProfileEditorScreen() {
   const q = useQuery(profileDetailQuery(id));
   const protocols = useQuery(protocolsQuery);
   // The form starts from what the server holds and is redrawn when the saved version (or name) changes, but not under someone who is
-  // typing: a version saved in another window waits behind "Reload" while the open form holds changes.
+  // typing: a version saved in another window waits behind "Reload" while the open form holds changes, and while a window or a server's
+  // port is open on the page (`edits` counts them too), because the page is drawn anew with a new version.
   const [edits, setEdits] = useState(0);
   const [shown, setShown] = useState<{ key: string; data: PageData } | undefined>();
   // the id of the profile just deleted here (the palette goes to another one without remounting this)
@@ -71,7 +72,7 @@ export function ProfileEditorScreen() {
   if (q.isError && isCode(q.error, Code.NotFound)) return <Wrap><NotFound t={t} /></Wrap>;
   // one answer that did not come does not take away the page, nor what is typed on it: the next one is seconds away
   if (q.isError && !q.data) return <Wrap><Failed t={t} onRetry={retry} /></Wrap>;
-  if (protocols.isError) return <Wrap><Failed t={t} onRetry={() => void protocols.refetch()} /></Wrap>;
+  if (protocols.isError && !protocols.data) return <Wrap><Failed t={t} onRetry={() => void protocols.refetch()} /></Wrap>;
   if (!info) return <Wrap><NotFound t={t} /></Wrap>;
   const on = shown ?? live!;
   // The form keeps the version it was opened on; what the servers do and what their nodes run is always the last answer, or a node that was
@@ -230,6 +231,7 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
     if (search.put) goTab(tab);
   };
   const [edit, setEdit] = useState("");
+  const [held, setHeld] = useState(false);
   const [stale, setStale] = useState(!!scene?.stale);
   const readOnly = !owner;
 
@@ -238,8 +240,9 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
   useEffect(() => {
     latest.current = { onEdits, onSaved };
   });
+  const open = form.count + (dlg ? 1 : 0) + (held ? 1 : 0);
+  useEffect(() => latest.current.onEdits?.(open), [open]);
   useEffect(() => {
-    latest.current.onEdits?.(form.count);
     // typing after a save takes the "Saved" back
     if (form.count > 0) latest.current.onSaved?.(false);
   }, [form.count]);
@@ -255,7 +258,7 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
   const nodeCount = new Set(servers.map((s) => s.nodeId)).size;
   const canPut = owner && (nodeList.data?.nodes.length ?? 0) > nodeCount;
 
-  const ctx: TabCtx = { data, owner, canGroups, servers, groups, inGroups, cert, edits: form.count, egress, openDlg: setDlg, goTab, edit, onEdit: setEdit, variant: scene?.variant ?? "" };
+  const ctx: TabCtx = { data, owner, canGroups, servers, groups, inGroups, cert, edits: form.count, egress, openDlg: setDlg, goTab, edit, onEdit: setEdit, onHold: setHeld, variant: scene?.variant ?? "" };
   const verdict = verdictOf({ st, bad, owner, canGroups, t, processOf: () => "" });
   const doVerdict = () => {
     if (!verdict) return;

@@ -118,7 +118,7 @@ function useApply(rows: readonly ServerRow[], frozen: "" | "run" | "done") {
 }
 
 export function ServersTab(ctx: TabCtx) {
-  const { data, owner, canGroups, servers: all, edit, onEdit, openDlg, variant } = ctx;
+  const { data, owner, canGroups, servers: all, edit, onEdit, onHold, openDlg, variant } = ctx;
   const t = useTx();
   const tt = useT();
   const fmt = useFmt();
@@ -136,6 +136,10 @@ export function ServersTab(ctx: TabCtx) {
   const walk = useCheckWalk(okIds, has(variant, "chk") ? "walk" : has(variant, "chkd") ? "flash" : "");
   const apply = useApply(rows, has(variant, "apply") ? "run" : has(variant, "applied") ? "done" : "");
   const [editing, setEditing] = useState(has(variant, "edit") && rows[0] ? { id: rows[0].inbound.id, focus: (has(variant, "port") ? "port" : has(variant, "sni") ? "sni" : undefined) as "port" | "sni" | undefined } : { id: "", focus: undefined as "port" | "sni" | undefined });
+  useEffect(() => {
+    onHold(editing.id !== "");
+    return () => onHold(false);
+  }, [editing.id, onHold]);
   const [ask, setAsk] = useState(has(variant, "ask") && rows[0] ? rows[0].inbound.id : "");
   // the head or the verdict asks this tab to open a server's port and domain (once)
   useEffect(() => {

@@ -82,7 +82,7 @@ export function ProfileNewScreen({ demo }: { demo?: WizardDemo }) {
       </EmptyState>
     );
   if (protocols.isPending) return <Pending />;
-  if (protocols.isError) return <QueryError error={protocols.error} onRetry={() => void protocols.refetch()} />;
+  if (protocols.isError && !protocols.data) return <QueryError error={protocols.error} onRetry={() => void protocols.refetch()} />;
   const list = [...protocols.data].sort((a, b) => byProtocol(a.id, b.id));
   if (list.length === 0) return <EmptyState title={t("profiles.noSchema")} />;
   return <Wizard protocols={list} demo={demo} />;

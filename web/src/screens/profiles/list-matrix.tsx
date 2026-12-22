@@ -53,7 +53,7 @@ export function ProfilesMatrix({ profiles, servers, owner, open, onOpen }: { pro
   const [pid, nid] = open.split("|");
   const cols = servers.nodes;
   if (servers.checks.isPending) return <RowsLoading mx t={t} />;
-  if (servers.checks.isError) {
+  if (servers.checks.isError && !servers.checks.data) {
     return (
       <section className="card pf-none pv-qe" role="alert">
         <span className="g bad" aria-hidden>

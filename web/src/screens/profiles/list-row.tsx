@@ -142,7 +142,7 @@ export function Row({ p, t, info, groups, servers, nodes, owner, order, index, o
   return (
     <Fresh kind="profile" id={p.id} role="listitem" data-order-row={order ? p.id : undefined} className={cx("pq-w", open && "open", order?.rowClass(index))}>
       {/* the button at the end does the same for the keyboard and a screen reader */}
-      <div className="pq-r" onClick={order ? undefined : (e) => !(e.target as Element).closest("a, button") && onToggle()}>
+      <div className="pq-r" onClick={order ? undefined : (e) => !(e.target as Element).closest("a, button") && !window.getSelection()?.toString() && onToggle()}>
         <span className="pv-n">
           {order && (
             <span className="flex flex-col items-center gap-0.5">
@@ -249,7 +249,7 @@ function Opened({ id, p, info, servers, nodes, owner, t }: { id: string; p: Prof
       <div className="pq-da">
         <p>{settingsLine(p, info, t)}</p>
         <span>
-          {owner && (
+          {owner && nodes.size > p.nodeCount && (
             <Lnk className={buttonClass("secondary", "md")} to="/profiles/$id" params={{ id: p.id }} search={{ tab: "servers", put: true }}>
               {t("pf.fix.put")}
             </Lnk>

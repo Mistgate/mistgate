@@ -97,7 +97,8 @@ export function ProfilesScreen({ demo }: { demo?: ProfilesDemo } = {}) {
   );
 
   // the groups and the protocol names decide the filters and the rows: the screen waits for them, so nothing jumps in later
-  if (!orderOpen && !snapshot && list.isError) return page(<LoadError t={t} onRetry={() => void list.refetch()} />);
+  // (without the groups every profile would read "isn't given to anyone")
+  if (!orderOpen && ((!snapshot && list.isError) || (!groups.data && groups.isError))) return page(<LoadError t={t} onRetry={() => void Promise.all([list.refetch(), groups.refetch()])} />);
   if (!orderOpen && (!snapshot || groups.isPending || protocols.isPending)) return page(<Loading t={t} where={view === "where"} />);
   if (!orderOpen && all.length === 0) return page(<Empty t={t} owner={owner} />);
 
