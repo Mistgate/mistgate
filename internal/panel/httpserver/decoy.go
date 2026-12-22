@@ -16,6 +16,7 @@ import (
 	"time"
 
 	nodedecoy "github.com/mistgate/mistgate/internal/decoy"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -179,7 +180,7 @@ func newDirDecoy(dir string, log *slog.Logger) *decoy {
 }
 
 func (d *decoy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	d.isolate(w)
+	d.isolate(w, r)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		d.notFound(w, r)
 		return
@@ -227,12 +228,16 @@ func (d *decoy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// isolate keeps the pages of a library site out of the panel's own origin: the admin, the user page and the panel's own
-// site can share an address, and the files of a library site are written through the panel. Sandboxed, its scripts run in
-// an origin of their own and reach nothing stored for the panel; its fonts and requests to its own files then need CORS.
+// isolate keeps the pages of a library site out of the panel's own origin: the admin and the panel's own site can share an
+// address, and the files of a library site are written through the panel. Sandboxed, its scripts run in an origin of their
+// own and reach nothing stored for the panel; its fonts and requests to its own files then need CORS.
+// Only a browser with an admin's session gets these headers. Everyone else has nothing here to protect, and a header that
+// ordinary sites do not send would let a scan find every panel with such a site.
+// ponytail: an admin who follows a link from another site comes without the (SameSite=Strict) cookie and gets the page
+// unsandboxed; the session cookie is HttpOnly and the admin's path is secret, so its scripts still have nowhere to go.
 // The owner's directory and the built-in page are served as they are.
-func (d *decoy) isolate(w http.ResponseWriter) {
-	if d.lib == nil {
+func (d *decoy) isolate(w http.ResponseWriter, r *http.Request) {
+	if d.lib == nil || !hasAdminCookie(r) {
 		return
 	}
 	if kind, _ := d.lib.resolve(); kind == "site" {
@@ -240,6 +245,15 @@ func (d *decoy) isolate(w http.ResponseWriter) {
 		h["Content-Security-Policy"] = headerSiteCSP[:1:1]
 		h["Access-Control-Allow-Origin"] = headerAnyOrigin[:1:1]
 	}
+}
+
+func hasAdminCookie(r *http.Request) bool {
+	for _, name := range []string{auth.CookieName, auth.PlainHTTPCookieName} {
+		if _, err := r.Cookie(name); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // robots is the built-in robots.txt, used when the decoy dir has none of its own.
@@ -256,7 +270,7 @@ func (d *decoy) notFound(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(wait)
 		}
 	}
-	d.isolate(w)
+	d.isolate(w, r)
 	writeHTML(w, r, http.StatusNotFound, d.notFoundBody())
 }
 
@@ -277,7 +291,7 @@ func (d *decoy) tooMany(w http.ResponseWriter, r *http.Request, retry time.Durat
 		secs = 1
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
-	d.isolate(w)
+	d.isolate(w, r)
 	writeHTML(w, r, http.StatusTooManyRequests, d.pageBody("429.html", tooManyHTML))
 }
 
