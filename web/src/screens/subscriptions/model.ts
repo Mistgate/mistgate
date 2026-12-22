@@ -544,7 +544,7 @@ function punyDecode(input: string): string {
     i %= len;
     out.splice(i++, 0, n);
   }
-  return String.fromCodePoint(...out);
+  return out.some((c) => c > 127) ? String.fromCodePoint(...out) : "";
 }
 
 /** A split suffix for people: ".xn--p1ai" is shown as ".рф"; anything that is not punycode stays as it is. */

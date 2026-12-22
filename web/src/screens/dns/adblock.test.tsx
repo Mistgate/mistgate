@@ -345,6 +345,7 @@ describe("the domain check", () => {
     await ask("ads.example.com");
     api.rules.mockResolvedValue(create(GetResolverRulesResponseSchema, { rules: { block: ["example.com"], allow: [] }, version: "v2", supported: true }));
     await act(async () => void (await qc.refetchQueries({ queryKey: ["dns", "rules"] })));
+    await settle(); // the screen has the new rules before the answer comes
     await act(async () => arrive());
     await settle();
     expect(result()).toBeNull();
