@@ -36,7 +36,7 @@ export const en = {
   "dn.bk.who": "Who gets the blocking",
   "dn.bk.whoText": "People on the “{preset}” preset, if “{ads}” is on in it and a node with the list answers. Devices behind a Keenetic router do not get it",
   "dn.bk.whoApps":
-    "“Never block” works in full in AmneziaWG and TrustTunnel keys. In sing-box too, if every node of the subscription blocks ads and the preset has no split. In Happ, Xray, INCY, Mihomo and the Mistgate app their own ad rule stays as well, and this field does not cancel it. In Mihomo your rules reach only the AmneziaWG servers",
+    "“Never block” works in full in AmneziaWG and TrustTunnel keys. In sing-box too, if every node of the subscription blocks ads and the preset has no split. In Happ, Xray, INCY, Mihomo and the Mistgate app their own ad rule may stay as well, and this field does not cancel it. In Mihomo your rules reach only the AmneziaWG servers",
   "dn.bk.names": "{n} name, {ago}|{n} names, {ago}",
   "dn.bk.nodeNone": "no list yet, does not block",
   "dn.bk.nodeOff": "the resolver is off, does not block",
@@ -85,7 +85,7 @@ export const ru: Words = {
   "dn.bk.who": "Кто получает блокировку",
   "dn.bk.whoText": "Люди с пресетом «{preset}», если в нём включено «{ads}» и отвечает нода со списком. Устройства за роутером Keenetic её не получают",
   "dn.bk.whoApps":
-    "В ключах AmneziaWG и TrustTunnel «Не блокировать никогда» действует полностью. В sing-box тоже, если рекламу режут все ноды подписки и в пресете нет сплита. В Happ, Xray, INCY, Mihomo и приложении Mistgate остаётся ещё их своё правило рекламы, это поле его не отменяет. До Mihomo твои правила доходят только на серверах AmneziaWG",
+    "В ключах AmneziaWG и TrustTunnel «Не блокировать никогда» действует полностью. В sing-box тоже, если рекламу режут все ноды подписки и в пресете нет сплита. В Happ, Xray, INCY, Mihomo и приложении Mistgate может остаться ещё их своё правило рекламы, это поле его не отменяет. До Mihomo твои правила доходят только на серверах AmneziaWG",
   "dn.bk.names": "{n} имя, {ago}|{n} имени, {ago}|{n} имён, {ago}",
   "dn.bk.nodeNone": "списка ещё нет, не режет",
   "dn.bk.nodeOff": "резолвер выключен, не режет",
@@ -132,7 +132,7 @@ export const zh: Words = {
   "dn.bk.who": "谁会得到拦截",
   "dn.bk.whoText": "使用「{preset}」预设、其中启用了「{ads}」且由带有列表的节点应答的用户。Keenetic 路由器后面的设备不会得到拦截",
   "dn.bk.whoApps":
-    "在 AmneziaWG 和 TrustTunnel 密钥中，「永不拦截」完全有效。在 sing-box 中，如果订阅的所有节点都拦截广告且预设中没有分流，也完全有效。在 Happ、Xray、INCY、Mihomo 和 Mistgate 应用中，还保留着应用自己的广告规则，此字段不会取消它。在 Mihomo 中，你的规则只对 AmneziaWG 服务器有效",
+    "在 AmneziaWG 和 TrustTunnel 密钥中，「永不拦截」完全有效。在 sing-box 中，如果订阅的所有节点都拦截广告且预设中没有分流，也完全有效。在 Happ、Xray、INCY、Mihomo 和 Mistgate 应用中，可能还保留着应用自己的广告规则，此字段不会取消它。在 Mihomo 中，你的规则只对 AmneziaWG 服务器有效",
   "dn.bk.names": "{n} 个域名，{ago}",
   "dn.bk.nodeNone": "还没有列表，不拦截",
   "dn.bk.nodeOff": "解析器已关闭，不拦截",
@@ -179,7 +179,7 @@ export const fa: Words = {
   "dn.bk.who": "چه کسی مسدودسازی می‌گیرد",
   "dn.bk.whoText": "کسانی که پیش‌تنظیم «{preset}» را دارند، اگر در آن «{ads}» روشن باشد و نودی که فهرست دارد پاسخ دهد. دستگاه‌های پشت روتر Keenetic آن را نمی‌گیرند",
   "dn.bk.whoApps":
-    "در کلیدهای AmneziaWG و TrustTunnel «هرگز مسدود نشود» کامل اثر دارد. در sing-box هم، اگر همهٔ نودهای اشتراک تبلیغات را مسدود کنند و پیش‌تنظیم اسپلیت نداشته باشد. در Happ، Xray، INCY، Mihomo و برنامهٔ Mistgate قانون تبلیغات خود برنامه هم می‌ماند و این فیلد آن را لغو نمی‌کند. در Mihomo قوانین تو فقط به سرورهای AmneziaWG می‌رسد",
+    "در کلیدهای AmneziaWG و TrustTunnel «هرگز مسدود نشود» کامل اثر دارد. در sing-box هم، اگر همهٔ نودهای اشتراک تبلیغات را مسدود کنند و پیش‌تنظیم اسپلیت نداشته باشد. در Happ، Xray، INCY، Mihomo و برنامهٔ Mistgate ممکن است قانون تبلیغات خود برنامه هم بماند و این فیلد آن را لغو نمی‌کند. در Mihomo قوانین تو فقط به سرورهای AmneziaWG می‌رسد",
   "dn.bk.names": "{n} نام، {ago}",
   "dn.bk.nodeNone": "هنوز فهرستی ندارد، مسدود نمی‌کند",
   "dn.bk.nodeOff": "ریزالور خاموش است، مسدود نمی‌کند",
@@ -226,7 +226,7 @@ export const tr: Words = {
   "dn.bk.who": "Engellemeyi kim alır",
   "dn.bk.whoText": "“{preset}” ön ayarını kullananlar, içinde “{ads}” açıksa ve listesi olan bir düğüm yanıt veriyorsa. Keenetic yönlendirici arkasındaki cihazlar almaz",
   "dn.bk.whoApps":
-    "AmneziaWG ve TrustTunnel anahtarlarında “Asla engelleme” tam olarak geçerlidir. sing-box’ta da, aboneliğin tüm düğümleri reklamları engelliyorsa ve ön ayarda split yoksa. Happ, Xray, INCY, Mihomo ve Mistgate uygulamasında uygulamanın kendi reklam kuralı da kalır, bu alan onu iptal etmez. Mihomo’da kuralların yalnızca AmneziaWG sunucularına ulaşır",
+    "AmneziaWG ve TrustTunnel anahtarlarında “Asla engelleme” tam olarak geçerlidir. sing-box’ta da, aboneliğin tüm düğümleri reklamları engelliyorsa ve ön ayarda split yoksa. Happ, Xray, INCY, Mihomo ve Mistgate uygulamasında uygulamanın kendi reklam kuralı da kalabilir, bu alan onu iptal etmez. Mihomo’da kuralların yalnızca AmneziaWG sunucularına ulaşır",
   "dn.bk.names": "{n} ad, {ago}",
   "dn.bk.nodeNone": "henüz liste yok, engellemiyor",
   "dn.bk.nodeOff": "çözümleyici kapalı, engellemiyor",
