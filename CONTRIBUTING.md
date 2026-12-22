@@ -179,7 +179,7 @@ The settings are repository variables on this repository: `RUNNER_BUDGET_REPOS` 
 `RUNNER_MULTIPLIER_AVREA` (default 1), `RUNNER_ORDER_RACE` and `RUNNER_ORDER_MACOS` (default `avrea,blacksmith,github`) and
 `RUNNER_ORDER_GO` (default `blacksmith,github`). `RUNNER_LABEL_<JOB>_<PROVIDER>` overrides a label. Monthly state
 is stored in `RUNNER_BUDGET_STATE`; do not edit it unless intentionally resetting accounting. Blacksmith uses
-whole minutes per job multiplied by vCPUs / 2. A macOS minute counts as 20 and goes to an account of its own,
+whole minutes per job multiplied by vCPUs / 2. Its macOS minute counts as 20 and goes to an account of its own,
 so macOS and Linux jobs cannot use up each other's limit; keep the two limits together within the monthly plan. The calculation is an estimate, not the provider billing statement:
 runs are listed by creation time from 48 hours before the last check, so a re-run of an older run is not counted (the
 90% threshold leaves room for that).
