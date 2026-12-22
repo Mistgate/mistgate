@@ -25,8 +25,9 @@ const (
 // NodeResolver.address_given. The checks are made in this order and the first that applies is the state:
 //  1. the agent does not list "node-resolver/2": AGENT_OLD;
 //  2. switched off and not marked: OFF;
-//  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, or it
-//     is switched on and the report still says STANDBY): UNKNOWN;
+//  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, the
+//     report holds no mode or no result of the check that the panel knows, or it is switched on and the report still says
+//     STANDBY): UNKNOWN;
 //  4. the self check gets no answer: DOWN;
 //  5. error_code is listen_failed or firewall_failed: DEGRADED;
 //  6. switched off (and so marked, standing by): OFF;
@@ -476,9 +477,9 @@ type Node struct {
 	// The owner switched the node resolver on for this node (UpdateNodeRequest.node_resolver_enabled); false by default. It
 	// says what is set, not that the resolver answers. No DNS preset hands its address to people yet.
 	NodeResolverEnabled bool `protobuf:"varint,47,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
-	// The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
+	// The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
 	NodeResolverSupported bool `protobuf:"varint,48,opt,name=node_resolver_supported,json=nodeResolverSupported,proto3" json:"node_resolver_supported,omitempty"`
-	// How the node resolver is doing here and whether its address can be handed out. Unset until the panel fills it.
+	// How the node resolver is doing here and whether its address can be handed out.
 	Resolver      *NodeResolver `protobuf:"bytes,49,opt,name=resolver,proto3" json:"resolver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -871,17 +872,18 @@ type NodeResolver struct {
 	ErrorCode string `protobuf:"bytes,4,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	// When the node last checked itself; 0 = never.
 	CheckedUnix int64 `protobuf:"varint,5,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
-	// Since when mode, the result of the check and error_code are as they are; 0 = not known.
+	// Since when mode, the result of the check and error_code are as they are; in the state UNKNOWN, when the node was last
+	// seen; 0 = not known.
 	StateSinceUnix int64 `protobuf:"varint,6,opt,name=state_since_unix,json=stateSinceUnix,proto3" json:"state_since_unix,omitempty"`
 	// The node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands the
 	// address out, so it does not say that anybody has it. It never goes back to false, and a marked node keeps answering after
 	// the resolver is switched off (mode STANDBY).
 	AddressGiven bool `protobuf:"varint,7,opt,name=address_given,json=addressGiven,proto3" json:"address_given,omitempty"`
 	// The node answers at the resolver's addresses and the panel can hand them out: the agent lists "node-resolver/2" and the
-	// panel holds its latest report, in which it either holds the mark (ResolverHealth.address_given) or is switched on and not
-	// in STANDBY. The report is kept while the node is disconnected, and dropped only when the node sends a batch without
-	// StatsBatch.resolver. The result of the self check (pending, FAILED, error_code) does not change it. Who gets the address:
-	// DnsPreset.node_resolver.
+	// panel holds its latest report, and either that report holds the mark (ResolverHealth.address_given), or the node is
+	// switched on (Node.node_resolver_enabled) and the report says SELF or SERVERS. The report is kept while the node is
+	// disconnected, and dropped when the node sends a batch without StatsBatch.resolver or is retired. The result of the self
+	// check (pending, FAILED, error_code) does not change it. Who gets the address: DnsPreset.node_resolver.
 	Ready bool `protobuf:"varint,8,opt,name=ready,proto3" json:"ready,omitempty"`
 	// The agent lists "resolver-block/1": it can block ads at 192.0.2.54.
 	BlockSupported bool `protobuf:"varint,9,opt,name=block_supported,json=blockSupported,proto3" json:"block_supported,omitempty"`
@@ -3598,7 +3600,7 @@ type UpdateNodeRequest struct {
 	ClientIpv6 *bool `protobuf:"varint,13,opt,name=client_ipv6,json=clientIpv6,proto3,oneof" json:"client_ipv6,omitempty"`
 	// The text people see next to the server in the Mistgate app. Up to 40 characters, no control characters; "" = none.
 	PublicLabel *string `protobuf:"bytes,14,opt,name=public_label,json=publicLabel,proto3,oneof" json:"public_label,omitempty"`
-	// "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
+	// "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
 	// when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
 	NodeResolverEnabled *bool `protobuf:"varint,15,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3,oneof" json:"node_resolver_enabled,omitempty"`
 	// The owner confirmed the resolver on a node in Russia. Needed when the node's country after this request is "RU" and the

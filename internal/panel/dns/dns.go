@@ -593,6 +593,9 @@ func (s *Service) ListDnsPresets(ctx context.Context, _ *connect.Request[adminv1
 		return nil, s.internal("lookup", err)
 	}
 	resp := &adminv1.ListDnsPresetsResponse{Providers: catalogProto(), ClientSupport: clientSupportProto()}
+	if resp.ResolverReadiness, err = s.resolverReadiness(ctx); err != nil {
+		return nil, s.internal("resolver readiness", err)
+	}
 	for _, r := range rows {
 		p, err := fromRow(r)
 		if err != nil {

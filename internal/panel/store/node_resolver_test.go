@@ -66,6 +66,10 @@ func TestGiveResolver(t *testing.T) {
 	}
 }
 
+func TestNodeResolverState(t *testing.T) {
+	exerciseNodeResolverState(t, openTemp(t))
+}
+
 // 00183: a database from before it (an old backup too) comes up with no node marked.
 func TestNodeResolverGivenMigrationLeavesEveryNodeUnmarked(t *testing.T) {
 	ctx := context.Background()

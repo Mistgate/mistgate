@@ -180,8 +180,8 @@ message DnsPreset {
   // AmneziaWG keys and the plain link list have no such rules. Off by default: the person's real address is then seen in the swarm.
   bool torrent_direct = 16;
   // The address of this preset depends on the nodes. A node is ready (NodeResolver.ready, the exact definition there) when its
-  // agent lists "node-resolver/2" and its latest report holds the mark or says it is switched on and not in STANDBY. The node's
-  // address is handed out:
+  // agent lists "node-resolver/2" and its latest report holds the mark, or the node is switched on and that report says SELF
+  // or SERVERS. The node's address is handed out:
   //   - to an app that takes one link for all servers (Happ, sing-box, Xray, Mistgate): when every node of the subscription is
   //     ready and at least one of them is switched on;
   //   - in an AmneziaWG or TrustTunnel key, which is for one node: when that node is ready and switched on.
@@ -196,8 +196,8 @@ message DnsPreset {
 // Active nodes only.
 message ResolverReadiness {
   uint32 nodes_total = 1;
-  // Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark or says it is
-  // switched on and not in STANDBY.
+  // Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark, or the node
+  // is switched on and that report says SELF or SERVERS.
   uint32 nodes_ready = 2;
   // Of the ready ones, those that also block ads (block_supported and block_names above 0).
   uint32 nodes_block_ready = 3;
@@ -214,7 +214,7 @@ message ListDnsPresetsResponse {
   repeated DnsProvider providers = 2;
   // What each app can carry, in display order.
   repeated ClientDnsSupport client_support = 3;
-  // For the presets with node_resolver. Unset until the panel fills it.
+  // For the presets with node_resolver.
   ResolverReadiness resolver_readiness = 4;
 }
 
