@@ -20,7 +20,9 @@ import (
 //   - client isolation: a forwarded packet may not leave through another (or the same) tunnel interface, so client
 //     A never reaches client B, not even across profiles (found on a test stand); and a forwarded packet from a tunnel
 //     is dropped when its destination is not public unicast (private, CGNAT, loopback, link-local, multicast), as the
-//     userspace engines do (egress.vet): no cloud metadata, no host-provider LAN;
+//     userspace engines do (egress.vet): no cloud metadata, no host-provider LAN. Towards a tunnel only the answers of
+//     what a client began pass: nothing from another interface opens a connection to a client's device (the node's own
+//     packets are not forwarded ones);
 //   - an input policy for packets that arrive on a tunnel interface and are for the node itself: an echo request to the
 //     tunnel's own address is answered, every other packet to a tunnel address (its own or another profile's) is
 //     dropped, TCP 443 and the enabled client inbounds' ports are allowed at the host's other (public) addresses, and
@@ -318,6 +320,7 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 	// 169.254.169.254, the host provider's LAN), and the MSS clamp in both directions of a tunnel. The destination rules
 	// cover every tunnel, WARP-egress ones included (the WARP table has no filter chain of its own).
 	fmt.Fprintf(&b, "\tchain isolate {\n\t\ttype filter hook forward priority filter; policy accept;\n\t\tiifname %s oifname %s drop\n", wild, wild)
+	fmt.Fprintf(&b, "\t\tiifname != %s oifname %s ct state { new, invalid, untracked } drop\n", wild, wild)
 	fmt.Fprintf(&b, "\t\tiifname %s oifname != %s ip daddr { %s } drop\n", wild, wild, nonPublicV4)
 	fmt.Fprintf(&b, "\t\tiifname %s oifname != %s ip6 daddr { %s } drop\n\t}\n", wild, wild, nonPublicV6)
 	// "IPv6 for clients" off: reject (not drop) what a tunnel sends to the uplink over IPv6. icmpx maps to ICMPv6

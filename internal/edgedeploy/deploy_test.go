@@ -1418,6 +1418,26 @@ func TestDeployRefusesABundleOlderThanTheDeployment(t *testing.T) {
 	}
 }
 
+// The order of two releases with the same migrations is in their versions only.
+func TestDeployRefusesAnOlderRelease(t *testing.T) {
+	fake, opts, priv := setupDeploy(t, "v1.3.0")
+	mustDeploy(t, opts)
+	fake.requests = nil
+	opts.BundleDir = newBundleDir(t, priv, "v1.2.3", nil)
+	err := Deploy(context.Background(), opts, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "v1.2.3 is older than the v1.3.0") || !strings.Contains(err.Error(), "--allow-older") {
+		t.Fatalf("older release error = %v", err)
+	}
+	if len(fake.requests) != 0 {
+		t.Fatalf("requests before the refusal: %q", fake.requests)
+	}
+	opts.AllowOlder = true
+	mustDeploy(t, opts)
+	if got := mustState(t, opts.StatePath).BundleVersion; got != "v1.2.3" {
+		t.Fatalf("recorded version = %q", got)
+	}
+}
+
 // edge.json schema 1 is the single-Worker bundle: there is no install to move, so it is refused, with the reason.
 func TestDeployRefusesASchemaOneBundle(t *testing.T) {
 	fake, opts, priv := setupDeploy(t, "v1.2.3")
