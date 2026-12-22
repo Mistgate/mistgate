@@ -89,7 +89,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Введи адрес сервера и сверь его SSH-ключ с тем, что показывает хостер. Панель зайдёт со своим ключом или по паролю, откроет порты во включённом UFW или firewalld и поставит подписанный агент. Можно и не пускать панель по SSH, а самому выполнить на сервере одноразовую команду.</p>
 <p><a href="docs/ru/getting-started/add-node.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="Окно «Новая нода»: адрес сервера, вход, проверки и шаги установки, пока нода не подключится" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Окно «Новая нода»: адрес сервера, вход, проверки и шаги установки, пока нода не подключится" src="docs/images/readme/addnode.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -97,7 +97,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Страница доступна на пяти языках: там инструкция для телефона или компьютера, остаток дней и трафика, список устройств. Ты ограничиваешь трафик, срок и число устройств, а группы определяют, какие серверы человек получит.</p>
 <p><a href="docs/ru/guide/users-and-groups.md">Группы</a> · <a href="docs/ru/guide/user-page.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="Карточка человека в админке: трафик, ссылка-подписка и окно с её QR-кодом" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Новый человек в админке: его ссылка и QR-код, затем страница, которая открывается по ссылке, и «Добавить устройство»" src="docs/images/readme/link.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -105,7 +105,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Бывает, что сервер на связи, а люди подключиться не могут. Поэтому каждые 5 минут панель поднимает настоящий туннель к каждому профилю на каждой ноде. После двух неудач подряд появляется алерт. Ещё на каждой ноде идут 23 проверки самого сервера.</p>
 <p><a href="docs/ru/operations/health.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="Таблица проверок: ноды и протоколы с временем ответа, у ноды со сбоем раскрыта причина" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Таблица проверок: ноды и протоколы с временем ответа, у ноды со сбоем раскрыта причина" src="docs/images/readme/health.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -113,7 +113,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Во многих сетях открыт только TCP 443. На этом порту одна нода может держать сразу VLESS, TrustTunnel и MTProto. Агент читает имя, которое запрашивает клиент, и передаёт соединение дальше, ничего не расшифровывая.</p>
 <p><a href="docs/ru/guide/shared-port.md">Документация →</a></p>
 </td>
-<td width="50%"><img alt="Один TCP 443, несколько сервисов: агент выбирает сервис по имени, которое запросил клиент" src="docs/ru/diagrams/shared-443.svg" width="100%"></td>
+<td width="50%"><img alt="Предложение поставить профиль рядом с другим на порту 443, затем карточка общего порта со счётчиками" src="docs/images/readme/shared443.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -121,7 +121,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Без тебя ноды не обновляются. Первой идёт одна нода, у неё есть до 5 минут, чтобы пройти проверки, потом остальные. Если нода проверку не прошла, к ней возвращается прежняя версия, а обновление встаёт на паузу. Панель тоже вернётся к старой версии, если новая не заработает как надо.</p>
 <p><a href="docs/ru/operations/updates.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="Страница «Обновления»: первая нода обновляется и проходит проверку, потом раскатка идёт дальше" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Страница «Обновления»: раскатка ставит канарейку и проверяет её; нода не проходит проверку, возвращается на прежнюю версию, раскатка на паузе" src="docs/images/readme/updates.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -129,7 +129,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Ассистент работает на облачной модели с твоим API-ключом, и всё, что он прочитал, уходит её провайдеру. Ничего не меняется, пока ты не нажмёшь <b>Применить</b>. Внешний агент подключается через MCP: его изменения в нодах, профилях и общих настройках ждут твоего одобрения. Отдельных людей он может менять и без него, по умолчанию до 10 в час.</p>
 <p><a href="docs/ru/reference/mcp.md">MCP</a> · <a href="docs/ru/guide/assistant.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="Ассистент: вопрос, ответ с предложенными изменениями, «Одобрить и применить» и строка о том, что применено" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Окно ассистента: вопрос, ответ с предложенным изменением, «Применить» и строка о том, что применено" src="docs/images/readme/assistant.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -137,7 +137,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Посторонний, который откроет ноду или панель, увидит обычный сайт. Выбери страну и один из десяти видов, и панель соберёт сайт на языке этой страны. Можно поставить и свой. Админка спрятана за секретным путём или именем хоста.</p>
 <p><a href="docs/ru/guide/decoy-site.md#сайт-из-шаблона">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="Окно «Из шаблона»: страна, вид, предпросмотр нового сайта и кнопка «Другой вариант»" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="Пять сайтов пяти видов, сделанных генератором, проплывают мимо" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Окно «Из шаблона»: вид сайта, готовый сайт и другой вариант, совсем не похожий на первый" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -145,7 +145,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Копии уходят в твой бакет Cloudflare R2 или в файл и шифруются ещё в панели. Перед восстановлением видно, что лежит в копии, а прежние данные остаются.</p>
 <p><a href="docs/ru/operations/backups.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="Окно «Восстановить из бэкапа»: файл проверен, панель восстанавливает данные и возвращается" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Окно «Восстановить из бэкапа»: файл проверен, панель восстанавливает данные и возвращается" src="docs/images/readme/backups.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -153,7 +153,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Видно, каким серверам нужны обновления безопасности или перезагрузка, и не надо заходить на каждый. Обнови один сервер или отметь несколько, и они пойдут по очереди. На первом настоящем сбое всё остановится.</p>
 <p><a href="docs/ru/operations/updates/os.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="Вкладка «Системы серверов»: серверы с ядрами и ожидающими обновлениями, один их ставит, готово" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Вкладка «Система серверов»: de1 ждёт 12 обновлений и перезагрузки, они установлены, сервер обновлён и работает на новом ядре" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -161,7 +161,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <p>Профиль может выпускать трафик через Cloudflare WARP, по одному аккаунту на ноду. Панель проверяет, работает ли туннель и какие сайты его блокируют. Если WARP упал, трафик не пойдёт с адреса самой ноды.</p>
 <p><a href="docs/ru/guide/warp.md">Документация →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="Карточка WARP ноды: туннель работает и проверка выхода проходит, ниже карточка, где туннель упал" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Карточка WARP ноды: туннель не поднимается, перезапуск WARP, затем туннель работает и проверка выхода проходит" src="docs/images/readme/warp.webp" width="100%"></td>
 </tr>
 </table>
 

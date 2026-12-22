@@ -7,7 +7,7 @@ meta:
   لازم: "root از راه SSH روی سرور"
 ---
 
-![A New node window: the server's address, then the login, the checks and the install steps one after another until the node is connected](../../images/readme/addnode-dark-en.webp)
+![A New node window: the server's address, then the login, the checks and the install steps one after another until the node is connected](../../images/readme/addnode.webp)
 
 - **تا جایی که می‌شود SSH، وگرنه فرمان.** SSH راه معمول است؛ فرمان برای سروری است که پنل نمی‌تواند از راه SSH به آن برسد، یا وقتی می‌خواهید خودتان فرمان‌ها را اجرا کنید.
 - **پنل قدیمی بلافاصله فیلدها را نشان می‌دهد.** اگر پنجره مستقیم روی فیلدهای نام، کشور و آدرس باز می‌شود، پنل از نصب SSH قدیمی‌تر است: اول به‌روزش کنید (به [به‌روزرسانی پنل](../operations/updates.md) نگاه کنید).

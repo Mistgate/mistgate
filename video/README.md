@@ -78,19 +78,51 @@ HyperFrames' own preview works too: `npx hyperframes preview`.
 
 ## Clips for the README
 
-The loops beside the features in the README (`docs/images/readme/<clip>-<dark|light>-en.webp`, 840 px wide, 12 fps, a few
-seconds each, about 50-250 kB) are not films of the pipeline above. `clips.mjs` plays a short scene of the admin's dev-kit
-(`/dev-kit?only=...`, invented data, nothing leaves the page) in headless Chrome with a drawn pointer that moves, hovers and
-clicks, takes Chrome's screencast and encodes it with ffmpeg. The takes (the scene, the crop, the steps) are at the top of the
-file; the other languages' READMEs use the same English clips.
+One command makes one clip: it films, composes and encodes. The admin's Vite must run (as above, port 5293), ffmpeg must
+be on PATH; `npm ci` is not needed.
 
 ```sh
-pnpm --dir web exec vite --host 127.0.0.1 --port 5293 --strictPort     # in its own terminal
 cd video
-node clips.mjs decoys                 # one take, both themes
-node clips.mjs addnode health --theme dark --out /tmp/clips
-node clips.mjs --probe "/dev-kit?only=decoys-page&state=dlg-tpl" 1440 900   # what can be clicked on a scene
+node loops.mjs addnode                 # ../docs/images/readme/addnode.webp
+node loops.mjs addnode health --out /tmp/clips
+node loops.mjs health --cut            # the footage is there: only the picture and the WebP again
 ```
+
+`link` goes on to the person's page, so it needs that page's Vite beside the admin's, with a cache of its own (two servers of
+one `web/` folder on one cache break each other):
+
+```sh
+pnpm --dir web exec vite -c ../video/vite.sub.config.mjs --host 127.0.0.1 --port 5294 --strictPort
+```
+
+| File | |
+| --- | --- |
+| `loop-takes.mjs` | the stories: what happens in the admin (on `mocks.mjs`), its pace and its camera |
+| `loop.html` | the picture: the ground, the window, the camera with half a frame of shutter, the pointer, the dissolve at the end |
+| `webp.mjs` | the encoder: only what changed in each frame, rough while it moves, sharp when it rests |
+| `loops.mjs` | the command |
+
+All clips are 1200×750 at 30 fps, 8-10 s, under 1.5 MB, English, one file for the dark and the light page of GitHub (the
+corners outside the card are transparent). A new clip is a new entry in `loop-takes.mjs`:
+
+- One story, one payoff, no captions. Film a small window: `page(735, …)` for a page (the menu is a rail from 721 px),
+  `page(900, …)` where a window needs its desktop form (from 809 px).
+- Data: `mocks.mjs`, or the dev kit's own made-up data through `data()` (`updates`); an answer that streams, with `stream()`
+  (`assistant`); a refusal of the panel, `{ $error: "already_exists", message }` (`shared443`).
+- `still: true` switches "Reveal animation" off, as in Settings: figures do not shuffle on every change.
+- A camera about 590 CSS px wide makes 13 px text 9.7 px in a README cell of 460 px. Stay under 740 where something is read.
+- Each filmed frame is a frame of the clip. Cut waits with `skip`, run a long animation faster with `speed`, otherwise 1:1.
+- A frame in which the whole window moves costs 10-15 kB, a page that changes inside it 5-10 kB, a frame at rest nearly nothing. Three or four moves of the
+  camera of 0.5-0.9 s fit; `--log` prints what each frame cost.
+- End on the payoff with the pointer where it began on the screen (`seen`); the last 0.3 s dissolve into the first frame.
+  Hold it for 1.2 s at least, and keep the pointer off the words that are read.
+
+The footage (PNG frames and `track.json`, some 50-80 MB a clip) stays in `TAKES_OUT/loop-<clip>-en`, a sheet of 12 frames to look
+at beside it (`loop-<clip>-sheet.png`); delete it when the clip is done.
+
+Three older clips are left, on pages of the docs only: `decoys-sites`, `dns` and `telegram` (`docs/images/readme/<clip>-<dark|light>-en.webp`,
+840 px, 10-12 fps). They come from `clips.mjs`, which plays a scene of the admin's dev-kit and takes Chrome's screencast (`node clips.mjs dns`,
+`node clips.mjs --probe "<dev-kit url>" 1440 900`). It goes when the last of them is replaced.
 
 Chrome is always started with `--headless=old`: the new headless mode opens windows on some systems.
 

@@ -11,7 +11,7 @@ meta:
 - **Ask it to change.** Make a group, change the subscription texts or turn a profile off for a node.
 - **An admin's rights.** It acts with the rights of the admin who talks to it, never more.
 
-![The assistant's window: a question, the answer with proposed changes, Approve and apply, and the line that it was applied](../../images/readme/assistant-dark-en.webp)
+![The assistant's window: a question, the answer with a proposed change, Apply, and the line that it was applied](../../images/readme/assistant.webp)
 
 The assistant is a chat in the admin with a cloud model you connect with your own API key. Ask it which nodes had problems, why someone cannot connect, who is over the device limit; ask it to make a group, change the subscription texts or turn a profile off for a node. It looks things up with the panel's own tools and prepares every change as a card in the panel's words. **Nothing changes until you press Apply.**
 

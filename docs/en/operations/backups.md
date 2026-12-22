@@ -8,7 +8,7 @@ meta:
 ---
 
 
-![The Restore from a backup window: the file is checked, the summary compared with now, the restore, the panel is back](../../images/readme/backups-dark-en.webp)
+![The Restore from a backup window: the file is checked, the summary compared with now, the restore, the panel is back](../../images/readme/backups.webp)
 
 - **Off until configured.** Until the owner sets backups up, nothing is uploaded.
 - **Encrypted before sending.** The archive is encrypted with age: Cloudflare stores ciphertext, not the database contents.

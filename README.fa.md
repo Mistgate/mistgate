@@ -91,7 +91,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>نشانی سرور را بنویسید و کلید SSH آن را با چیزی که ارائه‌دهندهٔ سرور نشان می‌دهد مقایسه کنید. پنل با کلید خودش یا با رمز عبور وارد می‌شود، پورت‌ها را در UFW یا firewalld فعال باز می‌کند و ایجنت امضاشده را نصب می‌کند. می‌توانید به پنل دسترسی SSH ندهید و خودتان یک فرمان یک‌بارمصرف روی سرور اجرا کنید.</p>
 <p><a href="docs/fa/getting-started/add-node.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="پنجرهٔ «نود جدید»: نشانی سرور، ورود، بررسی‌ها و مرحله‌های نصب تا وصل شدن نود" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="پنجرهٔ «نود جدید»: نشانی سرور، ورود، بررسی‌ها و مرحله‌های نصب تا وصل شدن نود" src="docs/images/readme/addnode.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -99,7 +99,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>این صفحه به پنج زبان در دسترس است و راهنمای گوشی یا رایانهٔ همان فرد، روزها و ترافیک باقی‌مانده و دستگاه‌هایش را نشان می‌دهد. ترافیک، مدت و تعداد دستگاه‌ها را شما محدود می‌کنید و گروه‌ها مشخص می‌کنند هر نفر کدام سرورها را می‌گیرد.</p>
 <p><a href="docs/en/guide/users-and-groups.md">گروه‌ها</a> · <a href="docs/fa/guide/user-page.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="کارت یک کاربر در پنل مدیریت: ترافیک، لینک اشتراک و پنجرهٔ کد QR آن" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="یک کاربر تازه در پنل مدیریت: لینک و کد QR او، سپس صفحه‌ای که از همین لینک باز می‌شود و «افزودن دستگاه»" src="docs/images/readme/link.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -107,7 +107,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>ممکن است سروری آنلاین باشد ولی کسی نتواند به آن وصل شود. برای همین پنل هر 5 دقیقه به هر پروفایل روی هر نود یک تونل واقعی برقرار می‌کند. بعد از دو شکست پشت سر هم هشدار می‌گیرید. هر نود 23 بررسی هم روی سرور خودش انجام می‌دهد.</p>
 <p><a href="docs/en/operations/health.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="جدول بررسی‌ها: نودها و پروتکل‌ها با زمان پاسخ، و یک نود خراب که باز شده تا علت را نشان دهد" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="جدول بررسی‌ها: نودها و پروتکل‌ها با زمان پاسخ، و یک نود خراب که باز شده تا علت را نشان دهد" src="docs/images/readme/health.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -115,7 +115,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>بسیاری از شبکه‌ها فقط TCP 443 را عبور می‌دهند. یک نود می‌تواند روی همین پورت VLESS، TrustTunnel و MTProto را با هم ارائه کند. ایجنت نامی را که کلاینت می‌خواهد می‌خواند و اتصال را بدون رمزگشایی به سرویس درست می‌دهد.</p>
 <p><a href="docs/en/guide/shared-port.md">مستندات ←</a></p>
 </td>
-<td width="50%"><img alt="یک TCP 443 و چند سرویس: ایجنت هر اتصال را از روی نام درون آن به یک سرویس می‌دهد" src="docs/en/diagrams/shared-443.svg" width="100%"></td>
+<td width="50%"><img alt="پیشنهاد قرار دادن یک پروفایل کنار پروفایل دیگر روی پورت 443، سپس کارت پورت مشترک با شمارنده‌هایش" src="docs/images/readme/shared443.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -123,7 +123,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>نودها بدون شما به‌روز نمی‌شوند. اول یک نود به‌روز می‌شود و تا 5 دقیقه فرصت دارد بررسی‌ها را بگذراند، بعد نوبت بقیه است. نودی که رد شود به نسخهٔ قبلی‌اش برمی‌گردد و به‌روزرسانی متوقف می‌ماند. پنل هم اگر نسخهٔ جدیدش سرپا نماند، به نسخهٔ قبلی برمی‌گردد.</p>
 <p><a href="docs/en/operations/updates.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="صفحهٔ «به‌روزرسانی‌ها»: نود اول به‌روز و بررسی می‌شود و بعد نوبت بقیه می‌رسد" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="صفحهٔ به‌روزرسانی‌ها: نود اول به‌روز و بررسی می‌شود؛ در بررسی رد می‌شود، به نسخهٔ قبلی برمی‌گردد و به‌روزرسانی متوقف می‌شود" src="docs/images/readme/updates.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -131,7 +131,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>دستیار با کلید API خودتان روی یک مدل ابری کار می‌کند و آنچه می‌خواند به ارائه‌دهندهٔ همان مدل می‌رود. تا <b>اعمال</b> را نزنید چیزی عوض نمی‌شود. یک ایجنت بیرونی از راه MCP وصل می‌شود: تغییرهایش در نودها، پروفایل‌ها و تنظیمات مشترک منتظر تأیید شما می‌مانند. چند کاربر را می‌تواند بدون تأیید تغییر دهد، به‌طور پیش‌فرض تا 10 نفر در ساعت.</p>
 <p><a href="docs/en/reference/mcp.md">راهنمای MCP</a> · <a href="docs/en/guide/assistant.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="دستیار: یک پرسش، پاسخ با تغییرهای پیشنهادی، «تأیید و اعمال» و سطری که می‌گوید اعمال شد" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="دستیار: یک پرسش، پاسخ همراه با تغییر پیشنهادی، دکمهٔ اعمال و سطری که می‌گوید اعمال شد" src="docs/images/readme/assistant.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -139,7 +139,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>غریبه‌ای که نود یا پنل را باز کند یک سایت معمولی می‌بیند. یک کشور و یکی از ده نوع را انتخاب کنید تا پنل سایتی به زبان همان کشور بسازد. می‌توانید سایت خودتان را هم بگذارید. پنل مدیریت پشت یک مسیر یا نام میزبان مخفی است.</p>
 <p><a href="docs/en/guide/decoy-site.md#a-site-from-a-template">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="پنجرهٔ «از روی قالب»: کشور، نوع، پیش‌نمایش سایت جدید و دکمهٔ «نسخهٔ دیگر»" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="پنج سایت از پنج نوع که مولد ساخته یکی پس از دیگری رد می‌شوند" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="پنجرهٔ ساخت سایت از الگو: نوع سایت، سایت آماده و نمونه‌ای دیگر که هیچ شباهتی به اولی ندارد" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -147,7 +147,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>نسخه‌ها به سطل Cloudflare R2 شما یا به یک فایل می‌روند و پیش از خروج از پنل رمزگذاری می‌شوند. بازیابی پیش از آنکه چیزی را عوض کند، نشان می‌دهد در نسخهٔ پشتیبان چه هست؛ داده‌های قبلی هم می‌مانند.</p>
 <p><a href="docs/en/operations/backups.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="پنجرهٔ «بازیابی از پشتیبان»: فایل بررسی شد، پنل داده‌ها را بازیابی می‌کند و برمی‌گردد" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="پنجرهٔ «بازیابی از پشتیبان»: فایل بررسی شد، پنل داده‌ها را بازیابی می‌کند و برمی‌گردد" src="docs/images/readme/backups.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -155,7 +155,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>بی‌آنکه به تک‌تک سرورها وارد شوید، ببینید کدام‌ها منتظر به‌روزرسانی امنیتی یا راه‌اندازی دوباره‌اند. یک سرور را به‌روز کنید یا چند تا را علامت بزنید تا به نوبت انجام شوند. با اولین شکست واقعی، کار متوقف می‌شود.</p>
 <p><a href="docs/en/operations/updates/os.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="زبانهٔ «سیستم سرورها»: سرورها با هسته و به‌روزرسانی‌های منتظر، یکی در حال نصب، انجام شد" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="زبانهٔ سیستم سرورها: de1 منتظر 12 به‌روزرسانی و راه‌اندازی دوباره است، نصب می‌شوند و سرور با هستهٔ جدید به‌روز است" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -163,7 +163,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>یک پروفایل می‌تواند ترافیکش را از راه Cloudflare WARP بیرون بفرستد، با یک حساب برای هر نود. پنل بررسی می‌کند تونل کار می‌کند یا نه و کدام سایت‌ها آن را مسدود کرده‌اند. وقتی WARP قطع باشد، ترافیک از نشانی خود نود بیرون نمی‌رود.</p>
 <p><a href="docs/en/guide/warp.md">مستندات ←</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="کارت WARP یک نود: تونل برقرار است و بررسی خروجی درست است، و پایین‌تر کارتی که تونلش قطع شده" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="کارت WARP یک نود: تونل بالا نمی‌آید، WARP دوباره راه‌اندازی می‌شود، سپس تونل کار می‌کند و بررسی خروجی موفق است" src="docs/images/readme/warp.webp" width="100%"></td>
 </tr>
 </table>
 

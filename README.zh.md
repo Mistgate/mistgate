@@ -89,7 +89,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>输入服务器地址，把它的 SSH 密钥和服务商显示的核对一下。面板用自己的密钥或密码登录，在已启用的 UFW 或 firewalld 中开放端口，并安装带签名的 Agent。你也可以自己在服务器上运行一条一次性命令，不给面板 SSH 权限。</p>
 <p><a href="docs/zh/getting-started/add-node.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="“新节点”窗口：服务器地址、登录、检查和安装步骤，直到节点连上" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="“新节点”窗口：服务器地址、登录、检查和安装步骤，直到节点连上" src="docs/images/readme/addnode.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -97,7 +97,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>页面有五种语言，上面有适用于其手机或电脑的说明、剩余的天数和流量，以及他的设备。流量、期限和设备数量由你限制，分组决定每个人能用哪些服务器。</p>
 <p><a href="docs/zh/guide/users-and-groups.md">用户与分组</a> · <a href="docs/zh/guide/user-page.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="管理后台的用户卡片：流量、订阅链接，以及显示二维码的窗口" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="管理端里的新用户：其链接和二维码，然后是用该链接打开的页面和“添加设备”" src="docs/images/readme/link.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -105,7 +105,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>服务器在线，人却可能连不上。所以面板每 5 分钟为每个节点上的每个协议配置建立一条真实的隧道。连续失败两次，你会收到告警。每个节点还会对自己的服务器做 23 项检查。</p>
 <p><a href="docs/zh/operations/health.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="检测表：节点与协议以及响应时间，出问题的节点展开后显示原因" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="检测表：节点与协议以及响应时间，出问题的节点展开后显示原因" src="docs/images/readme/health.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -113,7 +113,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>许多网络只放行 TCP 443。一个节点可以在这个端口上同时提供 VLESS、TrustTunnel 和 MTProto。Agent 读取客户端请求的域名，把连接转交过去，不做解密。</p>
 <p><a href="docs/zh/guide/shared-port.md">文档 →</a></p>
 </td>
-<td width="50%"><img alt="一个 TCP 443，多个服务：Agent 按客户端请求的域名把连接交给对应的服务" src="docs/zh/diagrams/shared-443.svg" width="100%"></td>
+<td width="50%"><img alt="建议把配置放在 443 端口上另一个配置旁边，然后是带计数器的共用端口卡片" src="docs/images/readme/shared443.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -121,7 +121,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>没有你的操作，节点不会更新。先更新一个节点，它有最多 5 分钟来通过检查，然后才轮到其余节点。没通过的节点会换回原来的版本，更新随之暂停。如果面板的新版本没能稳定运行，面板也会换回旧版本。</p>
 <p><a href="docs/zh/operations/updates.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="“更新”页面：先更新并检查第一个节点，再继续更新其余节点" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="“更新”页面：滚动发布先安装金丝雀节点并检查；该节点未通过检查，恢复到之前的版本，滚动发布暂停" src="docs/images/readme/updates.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -129,7 +129,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>助手基于云端模型运行，用的是你自己的 API 密钥，它读到的内容会发给该服务商。在你按下<b>应用</b>之前，什么都不会改变。外部智能体通过 MCP 接入：它对节点、协议配置和共用设置的更改要等你批准。改动少数几个用户不需要批准，默认每小时最多 10 个。</p>
 <p><a href="docs/zh/reference/mcp.md">MCP</a> · <a href="docs/zh/guide/assistant.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="助手：一个问题、带建议更改的回答、“批准并应用”，以及说明已应用的一行" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="助手窗口：一个问题、带建议更改的回答、“应用”，以及说明已应用的一行" src="docs/images/readme/assistant.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -137,7 +137,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>陌生人打开节点或面板，看到的是一个普通网站。选择一个国家和十种类型之一，面板就会生成一个使用该国语言的站点。也可以用你自己的站点。管理后台只能通过秘密路径或秘密主机名访问。</p>
 <p><a href="docs/zh/guide/decoy-site.md#从模板创建站点">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="“从模板创建”窗口：国家、类型、新站点的预览和“另一个版本”按钮" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="生成器做出的五种类型的站点依次划过" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="“从模板创建”窗口：站点类型、做好的站点，以及与第一个完全不同的另一个版本" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -145,7 +145,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>副本保存到你的 Cloudflare R2 存储桶或文件，在离开面板之前就已加密。恢复时，面板先显示副本里有什么，再做更改；恢复前的数据也会保留。</p>
 <p><a href="docs/zh/operations/backups.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="“从备份恢复”窗口：文件已检查，面板恢复数据后重新上线" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="“从备份恢复”窗口：文件已检查，面板恢复数据后重新上线" src="docs/images/readme/backups.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -153,7 +153,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>不用逐台登录，就能看到哪些服务器在等待安全更新或重启。可以更新一台，也可以勾选多台依次更新。遇到第一个真正的失败就会停下。</p>
 <p><a href="docs/zh/operations/updates/os.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="“服务器系统”标签：各服务器的内核和待装更新，其中一台正在安装，已完成" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="“服务器系统”标签：de1 有 12 个待装更新并需要重启，安装完成后已是最新，并运行新内核" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -161,7 +161,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <p>协议配置可以让流量经 Cloudflare WARP 出去，每个节点一个账号。面板会检查隧道是否正常，以及哪些网站屏蔽了它。WARP 中断时，流量不会改从节点自己的地址出去。</p>
 <p><a href="docs/zh/guide/warp.md">文档 →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="节点的 WARP 卡片：隧道正常、出口检查通过；下面一张卡片的隧道已中断" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="节点的 WARP 卡片：隧道无法建立，重启 WARP，随后隧道正常、出口检查通过" src="docs/images/readme/warp.webp" width="100%"></td>
 </tr>
 </table>
 

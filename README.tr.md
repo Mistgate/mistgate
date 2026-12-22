@@ -89,7 +89,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Sunucunun adresini yazın ve SSH anahtarını sağlayıcınızın gösterdiğiyle karşılaştırın. Panel kendi anahtarıyla ya da parolayla giriş yapar, etkin UFW veya firewalld içinde portları açar ve imzalı ajanı kurar. Panele SSH erişimi vermeden, tek kullanımlık bir komutu sunucuda kendiniz de çalıştırabilirsiniz.</p>
 <p><a href="docs/tr/getting-started/add-node.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="Yeni düğüm penceresi: düğüm bağlanana kadar sunucunun adresi, giriş, kontroller ve kurulum adımları" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Yeni düğüm penceresi: düğüm bağlanana kadar sunucunun adresi, giriş, kontroller ve kurulum adımları" src="docs/images/readme/addnode.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -97,7 +97,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Beş dilde sunulan sayfada kişinin telefonu ya da bilgisayarı için yönergeler, kalan gün ve trafik, bir de cihazları bulunur. Trafiği, süreyi ve cihaz sayısını siz sınırlarsınız; kişinin hangi sunucuları alacağını gruplar belirler.</p>
 <p><a href="docs/en/guide/users-and-groups.md">Gruplar</a> · <a href="docs/tr/guide/user-page.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="Yönetim panelinde bir kişinin kartı: trafik, abonelik bağlantısı ve QR kodlu pencere" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Yönetim panelinde yeni bir kişi: bağlantısı ve QR kodu, ardından bu bağlantıyla açılan sayfa ve cihaz ekleme" src="docs/images/readme/link.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -105,7 +105,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Bir sunucu çevrimiçi olduğu hâlde insanlar bağlanamayabilir. Bu yüzden panel her 5 dakikada bir, her düğümdeki her profile gerçek bir tünel açar. Art arda iki başarısızlıktan sonra uyarı alırsınız. Her düğüm ayrıca kendi sunucusunda 23 kontrol yapar.</p>
 <p><a href="docs/en/operations/health.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="Kontrol tablosu: düğümler ve protokoller, yanıt süreleriyle; sorunlu bir düğüm nedenini göstermek için açılmış" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Kontrol tablosu: düğümler ve protokoller, yanıt süreleriyle; sorunlu bir düğüm nedenini göstermek için açılmış" src="docs/images/readme/health.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -113,7 +113,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Birçok ağ yalnızca TCP 443'ü geçirir. Bir düğüm bu portta VLESS, TrustTunnel ve MTProto'yu birlikte sunabilir. Ajan, istemcinin istediği adı okur ve bağlantıyı şifresini çözmeden doğru hizmete iletir.</p>
 <p><a href="docs/en/guide/shared-port.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Tek TCP 443, birkaç hizmet: ajan her bağlantıyı içindeki ada göre bir hizmete iletir" src="docs/en/diagrams/shared-443.svg" width="100%"></td>
+<td width="50%"><img alt="Bir profili 443 portunda başka bir profilin yanına koyma önerisi, ardından ortak portun sayaçlı kartı" src="docs/images/readme/shared443.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -121,7 +121,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Düğümler siz başlatmadan güncellenmez. Önce tek bir düğüm güncellenir ve kontrolleri geçmek için en fazla 5 dakikası olur, sonra sıra diğerlerine gelir. Kontrolü geçemeyen düğüm önceki sürümüne döner ve güncelleme duraklar. Yeni sürüm ayakta kalamazsa panel de eskisine döner.</p>
 <p><a href="docs/en/operations/updates.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="Güncellemeler sayfası: ilk düğüm güncellenip kontrol edilir, sonra sıra diğerlerine gelir" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Güncellemeler sayfası: ilk düğüm güncellenir ve denetlenir; denetimi geçemez, önceki sürümüne döner ve güncelleme duraklar" src="docs/images/readme/updates.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -129,7 +129,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Asistan, kendi API anahtarınızla bir bulut modelinde çalışır; okudukları o sağlayıcıya gider. Siz <b>Uygula</b> düğmesine basmadan hiçbir şey değişmez. Dışarıdaki bir ajan MCP üzerinden bağlanır: düğümlerde, profillerde ve ortak ayarlarda yapacağı değişiklikler onayınızı bekler. Birkaç kişide onaysız değişiklik yapabilir; varsayılan sınır saatte 10 kişidir.</p>
 <p><a href="docs/en/reference/mcp.md">MCP</a> · <a href="docs/en/guide/assistant.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="Asistan: bir soru, önerilen değişikliklerle yanıt, Onayla ve uygula düğmesi ve uygulandığını söyleyen satır" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Asistan: bir soru, önerilen değişikliği içeren yanıt, Uygula düğmesi ve uygulandığını söyleyen satır" src="docs/images/readme/assistant.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -137,7 +137,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Düğümü ya da paneli açan bir yabancı sıradan bir site görür. Bir ülke ve on türden birini seçin; panel o ülkenin dilinde bir site kurar. Kendi sitenizi de koyabilirsiniz. Yönetim paneli gizli bir yolun ya da ana bilgisayar adının arkasındadır.</p>
 <p><a href="docs/en/guide/decoy-site.md#a-site-from-a-template">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="Şablondan penceresi: bir ülke, bir tür, yeni sitenin önizlemesi ve Başka sürüm düğmesi" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="Üreticinin yaptığı beş türden beş site yan yana kayıyor" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Şablondan site penceresi: bir site türü, hazır site ve ilkine hiç benzemeyen başka bir çeşit" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -145,7 +145,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Kopyalar Cloudflare R2 kovanıza ya da bir dosyaya gider ve panelden çıkmadan önce şifrelenir. Geri yükleme, bir şeyi değiştirmeden önce kopyada ne olduğunu gösterir; önceki veriler de saklanır.</p>
 <p><a href="docs/en/operations/backups.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="Yedekten geri yükle penceresi: dosya kontrol edildi, panel verilerini geri yüklüyor ve geri geliyor" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Yedekten geri yükle penceresi: dosya kontrol edildi, panel verilerini geri yüklüyor ve geri geliyor" src="docs/images/readme/backups.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -153,7 +153,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Hangi sunucuların güvenlik güncellemesi ya da yeniden başlatma beklediğini, her birine girmeden görün. Tek bir sunucuyu güncelleyin ya da birkaçını işaretleyin, sırayla güncellensinler. İlk gerçek hatada işlem durur.</p>
 <p><a href="docs/en/operations/updates/os.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="Sunucu sistemleri sekmesi: çekirdekleri ve bekleyen güncellemeleriyle sunucular, biri güncelleniyor, bitti" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Sunucu sistemleri sekmesi: de1 12 güncelleme ve yeniden başlatma bekliyor; kurulumdan sonra sunucu yeni çekirdekte güncel" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -161,7 +161,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Bir profil trafiğini Cloudflare WARP üzerinden çıkarabilir, düğüm başına tek hesapla. Panel tünelin çalışıp çalışmadığını ve hangi sitelerin onu engellediğini kontrol eder. WARP tüneli düştüğünde trafik düğümün kendi adresinden çıkmaz.</p>
 <p><a href="docs/en/guide/warp.md">Belgeler →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="Bir düğümün WARP kartı: tünel açık ve çıkış kontrolü geçiyor, altında tüneli düşmüş bir kart" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="Bir düğümün WARP kartı: tünel açılmıyor, WARP yeniden başlatılıyor, ardından tünel çalışıyor ve çıkış denetimi geçiyor" src="docs/images/readme/warp.webp" width="100%"></td>
 </tr>
 </table>
 

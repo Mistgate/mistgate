@@ -11,7 +11,7 @@ meta:
 - **Why change it.** The built-in page is the same in every installation, so a prober can tell that the address belongs to a Mistgate panel.
 - **How to install it.** A site of your own is plugged in with the `--decoy-dir` flag; the panel can also make a site from a template.
 
-![The From a template window: a country, a kind, the preview of the new site and the Another variant button](../../images/readme/decoys-dark-en.webp)
+![The From a template window: a kind of site, the finished site, and another variant of it that looks nothing like the first](../../images/readme/decoys.webp)
 
 The public address of the panel shows a decoy site to everyone who is not the admin, a subscription client or a node agent. This page is about replacing the built-in page with a small site of your own, so that the address looks like any other small site. The flag and the serving rules are in [Install the panel](../getting-started/install-panel.md#5-the-decoy-site); [Security](../operations/security.md#the-decoy-site-and-the-hidden-admin) explains how the decoy hides the admin.
 
