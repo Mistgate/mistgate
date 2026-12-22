@@ -152,7 +152,7 @@ func (a *Agent) recheckResolver() {
 	go a.recheck(a.runCtx, []string{doctor.CheckNodeResolver})
 }
 
-// doctorRestartResolver is doctor.Env.RestartNodeResolver. The worker does the restart, as a sweep that begins with it: once
+// doctorRestartResolver is doctor.Env.RestartNodeResolver. The worker does the restart inside a sweep of its own: once
 // it has the job, the end of ctx (the panel's link went down) ends only the waiting, and the resolver is not left stopped.
 func (a *Agent) doctorRestartResolver(ctx context.Context) error {
 	done := make(chan *pb.CommandResult, 1)
