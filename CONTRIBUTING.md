@@ -174,7 +174,8 @@ Actions read and Variables read/write on both repositories. Until then the budge
 Avrea because its kernel lacks modules required by the tests. GitHub-hosted runners are the fallback.
 
 The settings are repository variables on this repository: `RUNNER_BUDGET_REPOS` (comma-separated owner/repo list),
-`RUNNER_LIMIT_AVREA`, `RUNNER_LIMIT_BLACKSMITH` (both default 3000), `RUNNER_LIMIT_BLACKSMITH_MACOS` (default 400), `RUNNER_THRESHOLD` (default 0.9),
+`RUNNER_LIMIT_AVREA` (default 3000), `RUNNER_LIMIT_BLACKSMITH` (default 2500), `RUNNER_LIMIT_BLACKSMITH_MACOS` (default 400),
+`RUNNER_THRESHOLD` (default 0.9),
 `RUNNER_MULTIPLIER_AVREA` (default 1), `RUNNER_ORDER_RACE` and `RUNNER_ORDER_MACOS` (default `avrea,blacksmith,github`) and
 `RUNNER_ORDER_GO` (default `blacksmith,github`). `RUNNER_LABEL_<JOB>_<PROVIDER>` overrides a label. Monthly state
 is stored in `RUNNER_BUDGET_STATE`; do not edit it unless intentionally resetting accounting. Blacksmith uses
@@ -183,5 +184,5 @@ so macOS and Linux jobs cannot use up each other's limit; keep the two limits to
 runs are listed by creation time from 48 hours before the last check, so a re-run of an older run is not counted (the
 90% threshold leaves room for that).
 
-To force a runner temporarily, set `RUNNER_RACE` or `RUNNER_GO` in each repository's Actions variables. The next
+To force a runner temporarily, set `RUNNER_RACE`, `RUNNER_GO` or `RUNNER_MACOS` in each repository's Actions variables. The next
 hourly run replaces it; to make the choice persist, change the corresponding `RUNNER_ORDER_*` (and label if needed).

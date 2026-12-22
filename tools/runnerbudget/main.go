@@ -325,7 +325,8 @@ func execute() error {
 		return n, nil
 	}
 	limits := map[string]float64{}
-	for p, def := range map[string]string{"avrea": "3000", "blacksmith": "3000", macosBudget: "400"} {
+	// both accounts of Blacksmith are one plan of 3000 minutes a month
+	for p, def := range map[string]string{"avrea": "3000", "blacksmith": "2500", macosBudget: "400"} {
 		n, e := number("RUNNER_LIMIT_"+strings.ToUpper(p), def)
 		if e != nil {
 			return e
