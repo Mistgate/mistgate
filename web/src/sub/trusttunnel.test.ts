@@ -192,6 +192,10 @@ describe("the window of the TrustTunnel key", () => {
   it("one server: no list, the code and the buttons alone", () => {
     const { box, rows } = win(withTt([link()]));
     expect([box.querySelector(".a-dlg")!.className, rows.length, box.querySelector(".a-rcur"), box.querySelector(".a-rk.solo") !== null, href(box)]).toEqual(["a-dlg tt", 0, null, true, "tt://?AAEB1"]);
+    // a phone has neither the list nor the code open: the server is named once above the buttons, with its address
+    const phone = win(withTt([link({ node_id: "nod_de1", node_name: "de1", host: "de1.example.com", place: "" })])).box.querySelectorAll(".a-kq.only-m");
+    expect([...phone].map((x) => [text(x.querySelector(".l1")), text(x.querySelector(".dom")), x.querySelector(".u-qr")])).toEqual([["ГерманияDE-1", "de1.example.com", null]]);
+    expect(win(withTt([link(), link({ node_id: "nod_ams", url: "tt://?AAEB2" })])).box.querySelector(".a-kq.only-m")).toBeNull();
   });
 
   it("the twins of a server: the same name with a mark and 'the same server', never the server's address", () => {

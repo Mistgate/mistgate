@@ -59,6 +59,7 @@ export function ttWindow(c: Ctx): Kid[] {
   const key = l.url
     ? [
         keyHead({ cap: drawn ? t.adCodeFor : t.adSrvL, cur, qr: drawn, hint: drawn ? t.ttScan : "", cls: "only-w" }),
+        links.length === 1 && keyHead({ cap: t.adSrvL, cur, qr: null, hint: "", cls: "only-m" }), // a phone has no list and no code here to name it
         h(
           "div",
           { class: "t-btns" },
@@ -71,7 +72,7 @@ export function ttWindow(c: Ctx): Kid[] {
             "details",
             { class: "t-qr only-m", open: s.tt.qr, on: { toggle: (e) => a.tt({ qr: (e.currentTarget as HTMLDetailsElement).open }, false) } },
             h("summary", { class: "t-fold", "data-k": "tt-qr" }, t.ttOther, icon("chev")),
-            keyHead({ cap: t.adCodeFor, cur, qr: code(), hint: t.ttScanO, bare: links.length > 1 }),
+            keyHead({ cap: t.adCodeFor, cur, qr: code(), hint: t.ttScanO, bare: true }),
           ),
       ]
     : [say("t-no", "link", t.ttNoT, t.ttNoD(support !== ""), write())];

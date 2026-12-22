@@ -126,6 +126,7 @@
   .tt .a-b { gap: 16px; }
   .tt .a-kq { margin-top: 20px; }
   .t-key { gap: 16px; justify-content: flex-start; padding: 0; border: 0; }
+  .t-key > .a-kq { order: 0; margin-top: 0; } /* the name of the only server stands above the buttons */
   .t-no { padding: 20px 16px; border: 1px solid var(--hair); border-radius: 12px; }
   .t-no .u-btn { align-self: stretch; }
   .t-app { flex-wrap: wrap; }
