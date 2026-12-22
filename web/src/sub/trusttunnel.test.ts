@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sampleQr } from "./dev-data";
 import { dialogClosed, dialogOpen, dialogView } from "./dialogs";
 import { dict, langs } from "./i18n";
-import { normalize, pathNote, safeTtUrl, serverNote, type ServerPath } from "./logic";
+import { normalize, pathNote, safeTtUrl, serverNote, ttOnly, type ServerPath } from "./logic";
 import type { Ctx, TtState } from "./state";
 import { actions, data, state, text } from "./test-kit";
 import { ttAppsUrl } from "./trusttunnel";
@@ -76,10 +76,11 @@ describe("the row of the key among the devices", () => {
   });
 
   it("no link yet: the row says so and its button is 'Details', not the main one, on a key never used too", () => {
-    for (const d of [data("trusttunnel-soon"), withTt([link(selfSigned)], never)]) {
+    // a server with a self-signed certificate never has a link: with such servers alone nothing is on its way
+    for (const [d, words] of [[data("trusttunnel-soon"), "ссылки ещё готовятся"], [withTt([link(selfSigned)], never), "Ссылок TrustTunnel нет"]] as const) {
       const a = actions();
       const r = row(page(d, a));
-      expect([text(r.querySelector(".when")), text(r.querySelector(".mt .only-m"))]).toEqual(["ссылки ещё готовятся", "ссылки ещё готовятся"]);
+      expect([text(r.querySelector(".when")), text(r.querySelector(".mt .only-m"))]).toEqual([words, words]);
       expect([text(btn(r)), btn(r)!.getAttribute("aria-label"), btn(r)!.classList.contains("pri")]).toEqual(["Подробнее", "Подробнее: Ключ TrustTunnel", false]);
       btn(r)!.click();
       expect(a.log).toHaveLength(1);
@@ -94,13 +95,25 @@ describe("the row of the key among the devices", () => {
   });
 
   it("a subscription that ended or is off: the key is kept, the row is quiet and has nothing to press", () => {
-    for (const status of ["expired", "disabled"] as const) {
+    // a renewal does not bring back what the owner switched off
+    for (const [status, words] of [["expired", "Ключ сохранён, покажем после продления"], ["disabled", "Ключ сохранён, покажем, когда подписку снова включат"]] as const) {
       const r = row(page(data("trusttunnel-disabled", (d) => (d.user.status = status))));
-      expect([r.className, text(r.querySelector(".mt")), r.querySelector(".when"), btn(r)], status).toEqual(["u-dv gone", "Ключ сохранён, покажем после продления", null, null]);
+      expect([r.className, text(r.querySelector(".mt")), r.querySelector(".when"), btn(r)], status).toEqual(["u-dv gone", words, null, null]);
     }
     // used-up traffic comes back by itself: no word of a renewal
     const r = row(page(data("trusttunnel-disabled", (d) => (d.user.status = "limited"))));
     expect([r.className, btn(r), text(r).includes("продления"), text(r.querySelector(".when"))]).toEqual(["u-dv gone", null, false, "подключался вчера"]);
+  });
+
+  it("the one thing a person has: its main button is in the top card, once; without a link there is none there, with another way it stays in the row", () => {
+    const main = (d: MgData) => {
+      const el = page(d);
+      return [el.querySelectorAll(".u-hero [data-k=hero-tt].pri").length, btn(row(el))!.classList.contains("pri"), el.querySelector("[data-k=hero-add], [data-k=dev-add]") !== null];
+    };
+    expect(main(data("trusttunnel-only"))).toEqual([2, false, false]); // one for a computer, one for a phone
+    expect(main(data("trusttunnel-self-signed"))).toEqual([0, false, false]);
+    expect(main(data("trusttunnel-one"))).toEqual([0, true, true]);
+    for (const way of ["happ", "amnezia"] as const) expect(ttOnly(data("trusttunnel-only", (d) => (d.access[way] = true))), way).toBe(false);
   });
 
   it("the Telegram proxy: the same row, its button goes to the tab of the links and puts the keyboard there", () => {
@@ -217,19 +230,19 @@ describe("the window of the TrustTunnel key", () => {
 
   it("the ways to one server with no link are still told apart by their marks", () => {
     const { rows } = win(withTt([link({ node_id: "nod_ams", url: "tt://?AAEB2" }), link(selfSigned), link({ ...selfSigned, ipv6: true }), link({ ...selfSigned, relay: true, via: "RU" })]));
-    expect(rows.slice(1).map((r) => [text(r.querySelector(".u-tag")), text(r.querySelector(".dom.no")).endsWith("ссылки пока нет")])).toEqual([["", true], ["IPv6", true], ["через RU", true]]);
+    expect(rows.slice(1).map((r) => [text(r.querySelector(".u-tag")), text(r.querySelector(".dom.no")).endsWith("ссылки нет")])).toEqual([["", true], ["IPv6", true], ["через RU", true]]);
   });
 
   it("a server with no link: it is in the list and says so; in the place of the code, what to do", () => {
     const d = withTt([link(), link({ node_id: "nod_hel", country_code: "FI", place: "", ...selfSigned })]);
     const { box, rows } = win(d, { at: 1 });
-    expect(text(rows[1]!.querySelector(".dom.no"))).toBe("ссылки пока нет");
-    expect(text(box.querySelector(".t-no"))).toBe("Ссылки пока нетДля этого сервера она ещё не готова. Выберите другой сервер или напишите в поддержкуНаписать в поддержку");
+    expect(text(rows[1]!.querySelector(".dom.no"))).toBe("ссылки нет");
+    expect(text(box.querySelector(".t-no"))).toBe("Для этого сервера ссылки нетОн работает только в приложении Mistgate. Выберите другой серверНаписать в поддержку");
     expect(box.querySelector("[data-k=tt-write]")?.getAttribute("href")).toBe("https://t.me/example_support");
     expect(box.querySelector("[data-k=tt-open], [data-k=tt-copy], .u-qr, details")).toBeNull();
-    // a page with no support: no button, and the words do not send there
+    // a page with no support: no button
     const alone = win(d, { at: 1 }, { support: "" }).box;
-    expect(text(alone.querySelector(".t-no"))).toBe("Ссылки пока нетДля этого сервера она ещё не готова. Выберите другой сервер");
+    expect(text(alone.querySelector(".t-no"))).toBe("Для этого сервера ссылки нетОн работает только в приложении Mistgate. Выберите другой сервер");
     expect(alone.querySelector("[data-k=tt-write]")).toBeNull();
   });
 
@@ -239,11 +252,14 @@ describe("the window of the TrustTunnel key", () => {
   });
 
   it("no link at all: a small window that says the keys are being prepared, the app to install meanwhile, the support", () => {
-    for (const links of [[], [link(selfSigned), link({ ...selfSigned, node_id: "nod_hel" })]]) {
-      const { box, a } = win(withTt(links));
+    // servers that will never have a link: nothing to wait for and no app to install
+    for (const [links, words, app] of [
+      [[], "Ключи ещё готовятсяСсылок на серверы пока нет. Если они не появятся, напишите в поддержку", "Можно установить заранее"],
+      [[link(selfSigned), link({ ...selfSigned, node_id: "nod_hel" })], "Ссылок TrustTunnel нетЭти серверы работают только в приложении Mistgate", ""],
+    ] as const) {
+      const { box, a } = win(withTt([...links]));
       expect(box.querySelector(".a-dlg")!.className).toBe("a-dlg tt sm");
-      expect(text(box.querySelector(".t-none"))).toBe("Ключи ещё готовятсяСсылок на серверы пока нет. Если они не появятся, напишите в поддержку");
-      expect(text(box.querySelector(".t-app .d"))).toBe("Можно установить заранее");
+      expect([text(box.querySelector(".t-none")), text(box.querySelector(".t-app .d"))]).toEqual([words, app]);
       expect(box.querySelector(".a-rl, .t-key, .u-qr, [data-k=tt-open]")).toBeNull();
       expect(box.querySelector(".a-f [data-k=tt-write].pri")).not.toBeNull();
       box.querySelector<HTMLButtonElement>("[data-k=modal-done]")!.click();

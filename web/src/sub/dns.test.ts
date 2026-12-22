@@ -312,7 +312,7 @@ describe("DNS of the keys in a card", () => {
     const el = view(data("first"), st, actions());
     expect(text(rows(el)[1]!)).toBe(text(rows(page("first"))[1]!)); // the row reads as on a quiet page
     expect(rows(el)[1]!.querySelector("button")).not.toBeNull(); // the pencil stays: the window says what is going on
-    for (const [code, words] of [["not_allowed", "Этот вариант DNS больше недоступен — выберите другой."], ["dns_disabled", "Выбор DNS выключен администратором."], ["internal", "Не получилось. Попробуйте ещё раз."], ["too_large", "Не получилось. Попробуйте ещё раз."]] as const) {
+    for (const [code, words] of [["not_allowed", "Этот вариант DNS больше недоступен — выберите другой."], ["dns_disabled", "Владелец сервиса выключил выбор DNS."], ["internal", "Не получилось. Попробуйте ещё раз."], ["too_large", "Не получилось. Попробуйте ещё раз."]] as const) {
       expect(plain(t.dnsErr(code, 0))).toBe(words);
     }
   });
