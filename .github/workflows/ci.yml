@@ -40,6 +40,15 @@ jobs:
         # own; none may import a template engine. The limits and their reasons are in the script.
         run: scripts/check-edge-sizes.sh "$RUNNER_TEMP/edge-wasm"
       - run: pwsh -File scripts/test-edge-store.ps1
+      # D1 has limits that SQLite, so the fake D1 of the step above, does not know: their tests run again over a local workerd.
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: edge/worker/package.json
+      - name: store writes within D1's limits (local workerd)
+        run: |
+          pnpm --dir edge/worker install --frozen-lockfile
+          d1="node --disable-warning=ExperimentalWarning --require $PWD/edge/d1driver/testdata/trim-env.cjs --require $PWD/edge/d1driver/testdata/real-d1.cjs $(go env GOROOT)/lib/wasm/wasm_exec_node.js"
+          GOOS=js GOARCH=wasm go test -count=1 "-exec=$d1" -run D1Limits -v ./internal/panel/store/
       - run: pwsh -File scripts/test-edge-entry.ps1
       - run: pwsh -File scripts/test-edge-roles.ps1
 

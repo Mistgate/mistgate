@@ -743,3 +743,59 @@ func TestPeopleTickPurgesTheJournalAtMinute23(t *testing.T) {
 		t.Fatalf("notices after minute 23 = %d, want the unfinished one", got)
 	}
 }
+
+// roundTripper is an http.RoundTripper made of a function.
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A country check whose source does not answer takes the rest of the invocation. The alerts of the tick are raised before
+// it starts, so it cannot take their time.
+func TestEdgeTickRaisesAlertsBeforeASlowCountryCheck(t *testing.T) {
+	p := buildEdgeTickPanel(t, &edgeTickRemote{})
+	now := time.Now().UTC()
+	silent := addSilentNodeA(t, p, now)
+	live := store.NewID("nod_")
+	if _, err := p.Store.CreateEnrollment(context.Background(), &store.NodeRow{ID: live, Name: "node-b", Address: "203.0.113.11"}, "",
+		[]byte("node-b-enrollment-hash"), "adm_test", now, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`UPDATE node SET state = 'active', last_seen_at = ?1, last_connected_at = ?1 WHERE id = ?2`,
+		`INSERT INTO node_live (node_id, session) SELECT ?2, 1 WHERE ?1 > 0`,
+	} {
+		if _, err := p.Store.W.ExecContext(context.Background(), q, now.Unix(), live); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.Store.SetSettings(context.Background(), map[string]string{"globalping.enabled": "1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var asked, alertOpen atomic.Bool
+	old := http.DefaultTransport
+	t.Cleanup(func() { http.DefaultTransport = old })
+	http.DefaultTransport = roundTripper(func(r *http.Request) (*http.Response, error) {
+		if asked.CompareAndSwap(false, true) {
+			var n int
+			err := p.Store.R.QueryRowContext(context.Background(),
+				`SELECT count(*) FROM health_alert WHERE kind = 'node_down' AND node_id = ? AND resolved_at = 0`, silent).Scan(&n)
+			if err != nil {
+				t.Error(err)
+			}
+			alertOpen.Store(n == 1)
+		}
+		<-r.Context().Done()
+		return nil, r.Context().Err()
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_ = p.EdgeTick(ctx, now.Truncate(time.Minute))
+	if !asked.Load() {
+		t.Fatal("the country check asked its source nothing: the test does not reach it")
+	}
+	if !alertOpen.Load() {
+		t.Fatal("node_down was not open when the country check started")
+	}
+}
