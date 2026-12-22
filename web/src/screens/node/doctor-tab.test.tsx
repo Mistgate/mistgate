@@ -6,6 +6,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { setLang } from "@/i18n";
 import { en } from "@/i18n/en";
 import { setEffectsEnabled } from "@/lib/effects";
+import { doctorQuery } from "@/lib/health";
 import { nodePageData, type NState } from "../dev-kit-node-page";
 import { NodeDoctorTab, type OldResolver } from "./doctor";
 
@@ -40,8 +41,10 @@ afterEach(() => {
   root = host = null;
 });
 
-async function mount(state: NState, oldResolver?: OldResolver) {
+async function mount(state: NState, oldResolver?: OldResolver, more: string[] = []) {
   const { qc } = nodePageData(state);
+  // checks the scene does not have, made like its first one
+  if (more.length) qc.setQueryData(doctorQuery("nod_de1").queryKey, (d) => d && { ...d, nodes: d.nodes.map((n) => ({ ...n, items: [...n.items, ...more.map((id) => ({ ...n.items[0]!, id, titleKey: `doctor.${id}.title` }))] })) });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -170,6 +173,14 @@ describe("the Doctor tab", () => {
     expect(cells()).toHaveLength(15);
     expect(cells()).not.toContain("mute");
     await act(async () => answer({ nowUnix: 1, nodes: [] }));
+    act(() => root?.unmount());
+    host?.remove();
+
+    // the node sends the check itself (updated a moment ago, the page still has the old agent): its line is enough
+    await mount("calm", { agent: "v0.1.71", on: false }, ["node_resolver"]);
+    expect(line()).toBeDefined();
+    expect(text()).not.toContain(en["np.doc.resolverOld"]);
+    expect(cells()).toHaveLength(15);
     act(() => root?.unmount());
     host?.remove();
 

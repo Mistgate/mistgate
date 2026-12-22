@@ -8,6 +8,10 @@
   align-items: center;
   gap: 16px;
 }
+/* the row is as wide as the card */
+.sbp .bk-tab .bl-r:focus-visible {
+  outline-offset: -2px;
+}
 .sbp .bk-tab .bl-r > div {
   min-width: 0;
 }

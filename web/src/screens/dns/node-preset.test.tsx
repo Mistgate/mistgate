@@ -153,6 +153,19 @@ describe("the card and the row", () => {
     expect(card()!.textContent).toContain("2 of 4 nodes ready");
     expect(links(card()!)).toEqual(["Turn on /dns?tab=resolver", "Update /updates"]);
   });
+  it("a node that is ready but off says both; one just switched on, with no report of it yet, is not offered to be switched on", async () => {
+    api.fleet.mockImplementation(async () => fleetOf(node("de1", false, S.OFF, true), node("nl1", true, S.OFF)));
+    await mount();
+    expect([...card()!.querySelectorAll("li")].map((l) => l.querySelector("span")!.textContent)).toEqual([en["np.readyOff"], en["rsv.st.on"]]);
+    expect(links(card()!)).toEqual(["Turn on /dns?tab=resolver"]);
+  });
+  it("names eight nodes at most, and says when the resolver is on nowhere", async () => {
+    api.fleet.mockImplementation(async () => fleetOf(...Array.from({ length: 10 }, (_, i) => node(`de${i}`, false, S.OFF))));
+    await mount();
+    expect(card()!.querySelectorAll("li bdi")).toHaveLength(8);
+    expect(card()!.querySelector("li.more")!.textContent).toBe(fill(en["np.more"], { n: 2 }));
+    expect(card()!.textContent).toContain(en["np.s.none"]);
+  });
   it("shows in the row who answers and what is in reserve", async () => {
     await mount();
     expect([...row(NODE).querySelectorAll(".dq-n > b > i")].map((i) => i.textContent)).toEqual([en["np.onNode"], en["subs.dns.builtin"], en["np.new"]]);
@@ -181,6 +194,14 @@ describe("the card and the row", () => {
     expect(card()!.querySelector("h2")).toBeNull();
     expect(offer()).toBeUndefined();
     expect(card()!.textContent).toContain("2 of 4 nodes ready");
+    // the default says in words what the preset is: its servers are only the fallback
+    expect(document.querySelector(".dq-now em")!.textContent).toBe("The node finds the addresses itself");
+    drop();
+    api.fleet.mockImplementation(async () => {
+      throw new ConnectError("x", Code.Unimplemented);
+    });
+    await mount();
+    expect(card()).toBeNull(); // nothing to offer and nothing known of the nodes: no empty card
   });
   it("is not there, and asks for no nodes, where the panel has no such preset", async () => {
     presets = [plainPreset, own];
@@ -215,6 +236,7 @@ describe("the card and the row", () => {
 describe("the question before it goes to everyone", () => {
   it("is asked by the card; only its answer changes the default, and once", async () => {
     await mount();
+    act(() => offer()!.focus());
     await press(offer());
     expect(dialog()!.textContent).toContain(fill(en["np.w.title"], { name: "Mistgate resolver" }));
     expect([...dialog()!.querySelectorAll(".np-ch dd")].map((d) => d.textContent)).toEqual(["Office", "the node, with Quad9 and Cloudflare in reserve", "Office", "Quad9 and Cloudflare, except for the AmneziaWG servers"]);
@@ -225,6 +247,26 @@ describe("the question before it goes to everyone", () => {
     expect(dot(NODE).getAttribute("aria-checked")).toBe("true");
     expect(text()).toContain(fill(en["sx.dns.nowDef"], { name: "Mistgate resolver" }));
     expect(offer()).toBeUndefined();
+    // the button that had the focus is gone
+    await act(async () => vi.waitFor(() => expect(document.activeElement).toBe(card())));
+    await press(inside(document, en["common.undo"]));
+    expect(sent()).toEqual([NODE, own.id]);
+  });
+  it("stays until the save is over, with the default it was asked about", async () => {
+    let done = () => {};
+    api.save.mockImplementation(() => new Promise((ok) => (done = () => ok(create(UpdateSubscriptionSettingsResponseSchema, { settings: { defaultDnsPresetId: NODE } })))));
+    await mount();
+    await press(offer());
+    await press(confirm());
+    def = NODE; // saved already, the lists are read before the answer is here
+    await act(async () => void (await qc.refetchQueries({ queryKey: ["dns"] })));
+    await settle();
+    expect(dialog()!.querySelector(".np-ch dd")!.textContent).toBe("Office");
+    await press(dialog()!.querySelector(`[aria-label="${en["common.close"]}"]`));
+    expect(dialog()).not.toBeNull();
+    await act(async () => done());
+    await settle();
+    expect(dialog()).toBeNull();
   });
   it("is asked by the dot too, and Cancel changes nothing", async () => {
     await mount();
@@ -277,6 +319,7 @@ describe("the question before it goes to everyone", () => {
     ["every node is ready and on", [de1, nl1], []],
     ["the resolver is on nowhere", [node("de1", false, S.OFF), msk1], [en["np.w.none"]]],
     ["an old agent, the resolver off at one", [de1, nl1, fi1, msk1], ["The agent is outdated on msk1", "The resolver is off on fi1"]],
+    ["an old agent that is on does not also wait for a report", [de1, node("nl1", true, S.AGENT_OLD)], ["The agent is outdated on nl1"]],
     ["trouble comes first", [msk1, node("nl1", true, S.DEGRADED, true), down("fi1"), de1], ["fi1 does not answer", fill(en["rsv.h.awg"], { names: "nl1" }), "The agent is outdated on msk1"]],
     ["trouble in AmneziaWG alone", [de1, node("nl1", true, S.DEGRADED, true)], [fill(en["rsv.h.awg"], { names: "nl1" })]],
     ["switched on, no report yet", [de1, node("nl1", true, S.UNKNOWN)], ["No fresh report from nl1"]],
@@ -295,11 +338,21 @@ describe("the question before it goes to everyone", () => {
     api.fleet.mockImplementation(async () => {
       throw new ConnectError("x", Code.Unimplemented);
     });
-    readiness = { nodesTotal: 4, nodesReady: 3, nodesOn: 1 };
     await mount();
     await press(offer());
-    expect(warnings()).toEqual(["Ready: 3 of 4. The resolver is on at 1", en["np.w.keys"]]);
-    expect(dialog()!.querySelectorAll("a")).toHaveLength(0);
+    expect(warnings()).toEqual([en["np.w.keys"]]); // not even the counts: nothing is claimed of the nodes
+    expect(dialog()!.textContent).toContain(en["np.w.keysLater"]);
+    drop();
+    // either count is enough: all ready but not on, all on but not ready
+    for (const [nodesReady, nodesOn] of [[4, 1], [3, 4]] as const) {
+      readiness = { nodesTotal: 4, nodesReady, nodesOn };
+      await mount();
+      await press(offer());
+      expect(warnings()).toEqual([`Ready: ${nodesReady} of 4. The resolver is on at ${nodesOn}`, en["np.w.keys"]]);
+      expect(dialog()!.textContent).toContain(en["np.w.keysLater"]);
+      expect(dialog()!.querySelectorAll("a")).toHaveLength(0);
+      drop();
+    }
   });
 });
 

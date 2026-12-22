@@ -18,6 +18,14 @@ import "./adblock.css";
 /** How long the old failure is taken for "not looked at yet" after "Try again". The panel takes the next try a minute after the last one. */
 const askedMs = 60_000;
 
+/** "Try again" goes as soon as the download starts: the keyboard stays on its row then, and the page where it was scrolled to. */
+const keepFocus = (b: HTMLButtonElement | null) => {
+  const row = b?.closest("li");
+  return () => {
+    if (document.activeElement === b) row?.focus({ preventScroll: true });
+  };
+};
+
 /**
  * The two lists the panel builds the blocking from, with how each of them stands. A panel that does not say so (older, or not answering)
  * has the names and the sources only. The owner can ask for another download of a list that failed (RetryAdblockLists, owner only): the
@@ -76,7 +84,7 @@ export function ListsCard({ owner }: { owner: boolean }) {
           </div>
           <ul>
             {rows.map(({ l, waiting, name, state, why }) => (
-              <li key={l.id} className="bk-lr bl-r" data-list={l.id}>
+              <li key={l.id} className="bk-lr bl-r" data-list={l.id} tabIndex={-1}>
                 <div>
                   <ListName id={l.id} url={l.url} />
                   {why && <p className="bl-y">{why}</p>}
@@ -94,6 +102,7 @@ export function ListsCard({ owner }: { owner: boolean }) {
                 </div>
                 {owner && l.state === AdblockListState.FAILED && (
                   <Button
+                    ref={keepFocus}
                     className="sb-btn"
                     aria-label={t("common.labeled", { label: t("common.retry"), value: name })}
                     disabled={waiting || retry.isPending}
