@@ -1,11 +1,11 @@
-// Package ratelimit holds the in-memory, bounded-memory state behind the public surface's abuse
+// Package reqlimit holds the in-memory, bounded-memory state behind the public surface's abuse
 // protection: a keyed map that evicts its least recently used entry when full, and a token
 // bucket limiter built on it. Nothing here is persisted, logged or shared between processes.
 //
 // Evicting an entry forgets its state, which can only help a client (a fresh bucket). The
 // bound is what matters: an attacker rotating IPv6 /64s or junk keys cannot grow the map, and an
 // operation costs O(1) under one mutex. Shard the mutex if a profile ever shows it.
-package ratelimit
+package reqlimit
 
 import (
 	"container/list"

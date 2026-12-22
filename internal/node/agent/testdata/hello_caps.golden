@@ -69,6 +69,7 @@ trusttunnel-refusals/1
 trusttunnel-tcp-stalls/1
 tcp-share/1
 sub-host/1
+sub-mirror-serve/1
 user-rate-limit/1
 warp/1
 warp-reach/1
@@ -176,6 +177,7 @@ trusttunnel-refusals/1
 trusttunnel-tcp-stalls/1
 tcp-share/1
 sub-host/1
+sub-mirror-serve/1
 user-rate-limit/1
 relay-forward/1
 relay-forward/2
@@ -229,6 +231,7 @@ trusttunnel-refusals/1
 trusttunnel-tcp-stalls/1
 tcp-share/1
 sub-host/1
+sub-mirror-serve/1
 user-rate-limit/1
 warp/1
 warp-reach/1

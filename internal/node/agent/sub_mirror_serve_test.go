@@ -269,7 +269,7 @@ func TestSubMirrorServesWhatIsLeft(t *testing.T) {
 	wantAnswer(t, "a retired node", s.app(mirrorTokA, mirrorHappUA, ""), "decoy")
 	s.open()
 	s.h.m = s.m
-	s.m.setKey(nil)
+	s.m.set(nil, nil)
 	wantAnswer(t, "no mirror any more", s.app(mirrorTokA, mirrorHappUA, ""), "decoy")
 }
 

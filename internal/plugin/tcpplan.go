@@ -96,9 +96,12 @@ type TCPPortShare struct {
 	Shadowed map[string]TCPShadow
 }
 
-// Front says the port is shared: two routes or more and a default one. Otherwise the port keeps its old rule: the lowest id
-// listens, the others fail to bind (Shadowed ones are reported the same way, by name).
-func (p TCPPortShare) Front() bool { return len(p.Routes) >= 2 && p.Default != "" }
+// Front says the port is shared: two routes or more and a default one, or a single route of the agent's own (an id that
+// begins with "~"), which no engine can listen for. Otherwise the port keeps its old rule: the lowest id listens, the others
+// fail to bind (Shadowed ones are reported the same way, by name).
+func (p TCPPortShare) Front() bool {
+	return p.Default != "" && (len(p.Routes) >= 2 || len(p.Routes) == 1 && strings.HasPrefix(p.Routes[0].ID, "~"))
+}
 
 // TCPSharePlan decides which TCP ports of a node several services share by SNI (the agent's front, internal/node/front). It
 // takes the inbounds that are to run (a caller that checks a layout before it is enabled passes the disabled ones too) and
@@ -106,8 +109,9 @@ func (p TCPPortShare) Front() bool { return len(p.Routes) >= 2 && p.Default != "
 // VLESS, TrustTunnel and MTProto, or no name to be told apart by) is not in the result: it keeps the old rule. A Hysteria2
 // site is no route: it gives its port up to any TCP inbound (TCPPortOwners).
 //
-// extra are services of the node that are no inbound (a subscription host's route, SubHostRoutes). They claim their names
-// before any inbound, and count towards the two. An extra site, when present, is the default.
+// extra are services of the node that are no inbound (a subscription host's routes, SubHostRoutes, and a mirror's,
+// SubMirrorRoutesOn). They claim their names before any inbound, and count towards the two. An extra site, when present, is
+// the default. A port with nothing but extra services is in the result too (Front).
 func TCPSharePlan(specs []InboundSpec, extra ...TCPExtraRoute) map[uint16]TCPPortShare {
 	sorted := slices.Clone(specs)
 	slices.SortStableFunc(sorted, func(a, b InboundSpec) int { return cmp.Compare(a.ID, b.ID) })
@@ -138,7 +142,7 @@ func TCPSharePlan(specs []InboundSpec, extra ...TCPExtraRoute) map[uint16]TCPPor
 		plan[port] = shareOf(routes)
 	}
 	for port, routes := range extras {
-		if _, inbounds := byPort[port]; !inbounds && len(routes) >= 2 {
+		if _, inbounds := byPort[port]; !inbounds {
 			plan[port] = shareOf(routes)
 		}
 	}

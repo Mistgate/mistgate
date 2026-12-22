@@ -78,7 +78,7 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 		}
 		a.configureNetworks(ds.Settings)
 		a.wakeBlocklist()
-		a.mirror.setKey(ds.Settings.SubMirrorKey)
+		a.mirror.set(ds.Settings.SubMirrorKey, ds.Settings.SubMirror)
 		a.applyPanelLink(ds.Settings) // a new address is tried at the next reconnect: this session and its work go on
 	}
 	a.startAwgKmod(ctx, next)
@@ -212,6 +212,7 @@ func (a *Agent) reconcile(ctx context.Context, next *model, force map[string]boo
 	a.syncTCPClaims(ctx, claimedTCP) // a Hysteria2 site gives its TCP port up here, before the front binds it
 	a.syncFronts(fronts)
 	a.syncHost(ctx, fronts)
+	a.syncMirror(ctx, fronts)
 	now := a.now()
 	results := make([]*pb.InboundResult, 0, len(next.inbounds))
 	for _, id := range next.ids() {
@@ -642,6 +643,9 @@ func (a *Agent) syncInboundPorts(ctx context.Context, next *model, active map[st
 				}
 			}
 		}
+	}
+	if port := a.mirrorPort(); port != 0 { // no inbound may open it
+		tcpSet[port] = struct{}{}
 	}
 	if a.bridgeSite != nil {
 		if port := a.bridgeSite.Port(); port != 0 {
