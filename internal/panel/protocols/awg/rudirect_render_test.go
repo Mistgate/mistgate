@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -82,7 +83,16 @@ func TestRUDirectLeavesOtherFormatsAlone(t *testing.T) {
 }
 
 func TestRUDirectDNS(t *testing.T) {
-	for _, pair := range [][2]string{{"77.88.8.8", "77.88.8.1"}, {"77.88.8.8", "9.9.9.9"}, {"9.9.9.9", "9.9.9.9"}} {
+	for _, tc := range []struct{ pair, want [2]string }{ // want: in the "Russian services direct" key
+		{[2]string{"77.88.8.8", "77.88.8.1"}, [2]string{fallbackDNS1, fallbackDNS2}},
+		{[2]string{"77.88.8.8", "9.9.9.9"}, [2]string{"9.9.9.9", "9.9.9.9"}},
+		{[2]string{"9.9.9.9", "77.88.8.8"}, [2]string{"9.9.9.9", "9.9.9.9"}},
+		{[2]string{"9.9.9.9", "149.112.112.112"}, [2]string{"9.9.9.9", "149.112.112.112"}},
+		// The node's own resolver, with and without ad blocking: a public server next to it would answer past it.
+		{[2]string{dnsdefaults.NodeResolverBlock, dnsdefaults.NodeResolverBlock}, [2]string{dnsdefaults.NodeResolverBlock, dnsdefaults.NodeResolverBlock}},
+		{[2]string{dnsdefaults.NodeResolver, dnsdefaults.NodeResolver}, [2]string{dnsdefaults.NodeResolver, dnsdefaults.NodeResolver}},
+	} {
+		pair := tc.pair
 		for _, direct := range []bool{false, true} {
 			in := renderInput(t, fixture31(), plugin.FormatAWGConf)
 			in.RUDirect = direct
@@ -107,8 +117,8 @@ func TestRUDirectDNS(t *testing.T) {
 			if doc["dns1"] != got[0] || doc["dns2"] != got[1] {
 				t.Errorf("vpn DNS = %v, %v; conf DNS = %v", doc["dns1"], doc["dns2"], got)
 			}
-			if got[0] == got[1] {
-				t.Errorf("duplicate DNS = %v", got)
+			if got[0] != tc.want[0] || got[1] != tc.want[1] {
+				t.Errorf("DNS of %v = %v, want %v", pair, got, tc.want)
 			}
 			for _, ip := range got {
 				a := netip.MustParseAddr(ip)
