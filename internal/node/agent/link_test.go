@@ -449,6 +449,10 @@ func newHoldLinkServer(t *testing.T, h *harness, fail int) *holdLinkServer {
 		if _, _, err := agentlink.ReadFrame(r.Context(), ws); err != nil { // Hello
 			return
 		}
+		// before HelloAck: the agent has its session as soon as that arrives, and dropLinks may be called at once
+		s.mu.Lock()
+		s.live = append(s.live, ws)
+		s.mu.Unlock()
 		if agentlink.WriteFrame(r.Context(), ws, &agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_HelloAck{
 			HelloAck: &agentv1.HelloAck{LinkSupported: true},
 		}}) != nil {
@@ -461,9 +465,6 @@ func newHoldLinkServer(t *testing.T, h *harness, fail int) *holdLinkServer {
 			}
 			return
 		}
-		s.mu.Lock()
-		s.live = append(s.live, ws)
-		s.mu.Unlock()
 		for {
 			if _, _, err := agentlink.ReadFrame(r.Context(), ws); err != nil {
 				return
