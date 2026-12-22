@@ -22,7 +22,7 @@ import { setTheme, useTheme } from "@/lib/theme";
 import { updatesQuery } from "@/lib/updates";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { ProfileNewScreen, type WizardDemo } from "@/screens/profiles/wizard";
-import { hy2, trusttunnel, vless } from "@/screens/profiles/schema.fixtures";
+import { dnstunnel, hy2, trusttunnel, vless } from "@/screens/profiles/schema.fixtures";
 import { emptyRun, type RunState } from "@/screens/profiles/wizard-run";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 import { groupsQuery, profileListQuery, protocolsQuery } from "@/screens/users/rpc";
@@ -124,6 +124,7 @@ const protocols = [
   { id: "mtproto", displayName: "MTProto", apps: [App.TELEGRAM], settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 443, fake_tls: { kind: "own" } }) },
   { id: "trusttunnel", displayName: "TrustTunnel", apps: [App.TRUST_TUNNEL], settingsSchemaJson: trusttunnel, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", egress: "direct" }) },
   { id: "mist", displayName: "Mist", apps: [], experimental: true, settingsSchemaJson: mistSchema, defaultSettingsJson: JSON.stringify({ port: 9443, sni: "" }) },
+  { id: "dnstunnel", displayName: "DNS tunnel", apps: [], experimental: true, settingsSchemaJson: dnstunnel, defaultSettingsJson: JSON.stringify({ egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] }) },
 ];
 
 const profileRows = [
@@ -297,7 +298,7 @@ export function ProfileNewPage() {
 export const frames: { id: string; state: string; title: string; w: number; h: number; params?: string }[] = [
   { id: "t-fast", state: "t-fast", title: "Step 1: the tasks, the board's default chosen (1440)", w: 1440, h: 900 },
   { id: "t-fast-light", state: "t-fast", title: "The same on the light theme", w: 1440, h: 900, params: "&theme=light" },
-  { id: "t-fast-1000", state: "t-fast", title: "A 1000 window: three cards in a row", w: 1000, h: 1000 },
+  { id: "t-fast-1000", state: "t-fast", title: "A 1000 window: three groups, three cards in a row", w: 1000, h: 1000 },
   { id: "t-fast-phone", state: "t-fast", title: "A phone, 400 wide: one card in a row, the current step only", w: 400, h: 1400 },
   { id: "t-fast-fa", state: "t-fast", title: "Right to left (fa)", w: 1440, h: 900, params: "&lang=fa" },
   { id: "t-fast-fx", state: "t-fast", title: "With the effects on", w: 1440, h: 900, params: "&fx=1" },
