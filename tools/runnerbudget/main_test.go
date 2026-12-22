@@ -16,11 +16,12 @@ func TestBilling(t *testing.T) {
 		label            string
 		duration         time.Duration
 		multiplier, want float64
-	}{{"blacksmith-8vcpu-ubuntu-2404", time.Minute + time.Second, 1, 8}, {"blacksmith-4vcpu-ubuntu-2404", time.Minute, 1, 2}, {"avrea-ubuntu-24.04-8-vcpu-16gb", time.Minute + time.Second, 1.5, 3}, {"avrea-macos-26-8-vcpu", time.Minute, 1, 1}, {"blacksmith-6vcpu-macos-latest", time.Minute, 1, 20}}
+		budget           string
+	}{{"blacksmith-8vcpu-ubuntu-2404", time.Minute + time.Second, 1, 8, "blacksmith"}, {"blacksmith-4vcpu-ubuntu-2404", time.Minute, 1, 2, "blacksmith"}, {"avrea-ubuntu-24.04-8-vcpu-16gb", time.Minute + time.Second, 1.5, 3, "avrea"}, {"avrea-macos-26-8-vcpu", time.Minute, 1, 1, "avrea"}, {"blacksmith-6vcpu-macos-latest", time.Minute, 1, 20, "blacksmith_macos"}}
 	for _, tt := range tests {
-		_, got, e := bill(job{ID: 1, Started: start, Completed: start.Add(tt.duration), Labels: []string{tt.label}}, tt.multiplier)
-		if e != nil || got != tt.want {
-			t.Fatalf("%s: %v %v", tt.label, got, e)
+		budget, got, e := bill(job{ID: 1, Started: start, Completed: start.Add(tt.duration), Labels: []string{tt.label}}, tt.multiplier)
+		if e != nil || got != tt.want || budget != tt.budget {
+			t.Fatalf("%s: %s %v %v", tt.label, budget, got, e)
 		}
 	}
 }
@@ -112,6 +113,28 @@ func TestStateAndChoice(t *testing.T) {
 		t.Fatal("go used avrea")
 	}
 }
+
+// The macOS minutes of Blacksmith and its Linux minutes are two accounts: neither stops the other.
+func TestMacosHasItsOwnBlacksmithLimit(t *testing.T) {
+	labels := map[string]string{"macos_avrea": "avrea-mac", "macos_blacksmith": "blacksmith-mac", "macos_github": "macos-latest", "go_blacksmith": "blacksmith-linux", "go_github": "ubuntu-24.04"}
+	limits := map[string]float64{"avrea": 3000, "blacksmith": 2500, "blacksmith_macos": 400}
+	for _, tt := range []struct {
+		job, order, want         string
+		avrea, blacksmith, macos float64
+	}{
+		{"macos", "avrea,blacksmith,github", "avrea-mac", 0, 0, 0},
+		{"macos", "avrea,blacksmith,github", "blacksmith-mac", 2912, 2274, 340}, // Linux is spent, macOS is not
+		{"macos", "avrea,blacksmith,github", "macos-latest", 2912, 0, 360},
+		{"go", "blacksmith,github", "blacksmith-linux", 2912, 2240, 1000}, // macOS is spent, Linux is not
+		{"go", "blacksmith,github", "ubuntu-24.04", 0, 2250, 0},
+	} {
+		used := map[string]float64{"avrea": tt.avrea, "blacksmith": tt.blacksmith, "blacksmith_macos": tt.macos}
+		if got, e := choose(tt.job, tt.order, used, limits, .9, labels); e != nil || got != tt.want {
+			t.Errorf("%s with %v: %q %v, want %q", tt.job, used, got, e, tt.want)
+		}
+	}
+}
+
 func TestAPIIncrementalAndWrites(t *testing.T) {
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	vars := map[string]string{}

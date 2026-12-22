@@ -10,8 +10,38 @@ on:
 permissions:
   contents: read
 
+# A new commit of a pull request ends the run of the commit before it: GitHub gives the organisation twenty jobs at once. A run of
+# main or of a release branch has a group of its own and is never ended: a tag needs the green run of its very commit.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    # A pull request that changes only the documentation, pictures and the videos' sources runs the jobs `docs` and `site` alone;
+    # the skipped ones do not hold a merge. Everything else, and every commit of main, runs all of them.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.files.outputs.code }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the merge GitHub tests and its first parent, the base
+          sparse-checkout: scripts
+      - id: files
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then code=$(scripts/ci-code-changed.sh HEAD^1 HEAD); fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   race:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # The agent session (panel and node) is concurrent by design; the race detector guards it. Each fleet test opens a
     # migrated store; migrating a new file takes 4.3 s under -race, which with four hundred tests and 116 migrations pushed
     # the job past 50 min in November 2026. The tests now open a copy of a database migrated once per binary
@@ -32,6 +62,8 @@ jobs:
           go-version-file: go.mod
       - run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/
   edge-store:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -68,6 +100,8 @@ jobs:
         run: node test/workerd-concurrency.mjs "$RUNNER_TEMP/edge-wasm/mistgate-edge.wasm" "$(go env GOROOT)/lib/wasm/wasm_exec.js"
 
   go:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # Not on Avrea: its kernel (7.3.7-avrea) has no nft_redir, nft_queue or nft_limit, which the hostctl tests load.
     # Blacksmith has these modules.
     runs-on: ${{ vars.RUNNER_GO || 'ubuntu-24.04' }}
@@ -97,7 +131,7 @@ jobs:
       - run: go test -timeout 20m ./...
         env:
           MGP_REQUIRE_BUSYBOX: "1"
-      - run: shellcheck scripts/install.sh scripts/govulncheck-replaced.sh
+      - run: shellcheck scripts/install.sh scripts/govulncheck-replaced.sh scripts/ci-code-changed.sh
       - run: shellcheck -s sh -o all internal/panel/ownprobe/mistgate-probe.sh
       - run: shellcheck internal/panel/ownprobe/testdata/fakecurl.sh scripts/e2e/probe.sh
       # Debian trixie exercises the OpenSSL fallback, including releases without panel-manifest.sshsig.
@@ -123,6 +157,8 @@ jobs:
         run: scripts/govulncheck-replaced.sh
 
   wireguard-interop:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # Stock WireGuard clients against the node's AmneziaWG engine with neutral parameters (plain WireGuard, issue #221):
     # golang.zx2c4.com/wireguard, which job go also runs, here under -race; and the kernel's wireguard module with wg(8), which
     # needs root, network namespaces and a hosted runner's kernel.
@@ -154,6 +190,8 @@ jobs:
           grep -q '^--- PASS: TestRenderedTunnelRulesetParses' "$RUNNER_TEMP/nft.log"
 
   node-rules:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # The node's nftables rules against real packets in network namespaces (port hopping, what may open a connection to a
     # tunnel client, the tables coming back after "flush ruleset", the tunnel firewall and DNS). Needs root and a kernel with
     # nft_fib and nft_redir, so a hosted runner.
@@ -175,6 +213,8 @@ jobs:
           for t in HostRules TunnelFirewall TunnelDNS; do grep -q "^--- PASS: TestLab$t " "$RUNNER_TEMP/rules.log"; done # a skipped test must not pass for a proof
 
   buf:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -187,6 +227,8 @@ jobs:
       - run: go tool buf lint
 
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -211,6 +253,7 @@ jobs:
       - run: pnpm build
 
   docs:
+    needs: changes
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -228,6 +271,18 @@ jobs:
       - run: pnpm --dir site install --frozen-lockfile
       - run: pnpm --dir site build
       - run: pnpm --dir site test
+      # The Go tests that read docs/ (job go runs them with the rest when it runs): every MCP tool in the reference, the assistant's limit,
+      # the installer's unit.
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        if: needs.changes.outputs.code != 'true'
+        with:
+          go-version-file: go.mod
+      - if: needs.changes.outputs.code != 'true'
+        shell: bash # pipefail
+        run: |
+          tests="TestEveryToolIsInTheReference TestToolCallLimitIsWhatTheTextsSay TestInstallerUnitMatchesDocs"
+          go test -count=1 -v -run "^(${tests// /|})\$" ./internal/panel/mcp/ ./internal/panel/assistant/ ./scripts/ | tee "$RUNNER_TEMP/docs.log"
+          for t in $tests; do grep -q "^--- PASS: $t " "$RUNNER_TEMP/docs.log"; done # a renamed test must not pass for a proof
 
   site:
     # mistgate.app as one folder: the docs (site/build.mjs) and the landing (landing/pipeline, then the Rust page generator
@@ -278,6 +333,8 @@ jobs:
           esac
 
   watcher-worker:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -300,6 +357,8 @@ jobs:
         working-directory: deploy/cloudflare-watcher
 
   edge-worker:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
