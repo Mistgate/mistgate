@@ -62,6 +62,7 @@ const textKeys: Record<string, MessageKey> = {
   client_logs_received: "event.client_logs_received",
   client_logs_declined: "event.client_logs_declined",
   subscription_shared_suspect: "event.subscription_shared_suspect",
+  subscription_large: "event.subscription_large",
   agent_started: "event.agent_started",
   profile_added: "event.profile_added",
   profile_removed: "event.profile_removed",

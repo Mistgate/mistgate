@@ -27,7 +27,7 @@ A fresh panel, before you change any rule:
 | AmneziaVPN | Nothing | It does not read the subscription at all: it takes a `vpn://` key from the person's page |
 | A browser | **Web page** | The person's page: instructions, a QR code, their traffic |
 
-The panel compresses its answer when the app accepts gzip. If an answer is still larger than about 12 KB, the panel notes it in the person's history, at most once a day (event `subscription_large`): some mobile networks cut a connection to a foreign server after 16 KB, and setting up the secure connection takes a part of those. Such a person may be unable to refresh the subscription on mobile data.
+The panel compresses its answer when the app accepts gzip. If an answer is still larger than about 12 KB, the panel notes it in the event feed on the Overview, at most once a day per person (event `subscription_large`): some mobile networks cut a connection to a foreign server after 16 KB, and setting up the secure connection takes a part of those. Such a person may be unable to refresh the subscription on mobile data.
 
 *Menu section*
 
