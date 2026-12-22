@@ -217,6 +217,9 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 	}
 	out := engine.ForUser(in.out, cs.userID())
 	servers := in.e.dnsServers()
+	if len(servers) == 0 {
+		out, servers = in.e.hostOut, in.e.hostServers()
+	}
 	var lastErr error = errors.New("the node has no resolvers")
 	var notFound []byte
 	for _, server := range servers {

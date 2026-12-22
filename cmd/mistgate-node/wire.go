@@ -45,7 +45,9 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 	}
 	// Only the direct egress follows the switch: WARP's exit is Cloudflare's, not this node's uplink.
 	res := resolver.New(dns, func() bool { return hooks.resolverOn != nil && hooks.resolverOn() }, log.With("source", "resolver"))
-	direct := res.Wrap(egress.New(dns, egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() })))
+	// One count of each person's UDP sessions for both exits and all engines.
+	udp := egress.NewUDPLimit(egress.UDPPerPerson)
+	direct := udp.Wrap(res.Wrap(egress.New(dns, egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() }))))
 	cs := certs.New(filepath.Join(stateDir, "certs"))
 	cs.Log = log.With("source", "certs")
 
@@ -62,7 +64,7 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 	if err != nil {
 		return agent.Config{}, nil, fmt.Errorf("warp: %w", err)
 	}
-	warpEgress := res.Wrap(wm.Egress())
+	warpEgress := udp.Wrap(res.Wrap(wm.Egress()))
 	cfg := agent.Config{
 		ResolverVersion: resolver.Version(),
 		ResolverListen:  res.Listen,

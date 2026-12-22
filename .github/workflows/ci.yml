@@ -121,6 +121,13 @@ jobs:
           sudo modprobe wireguard
           sudo MG_ROOT_TESTS=1 "$RUNNER_TEMP/awg.test" -test.run '^TestStandStockWireGuardKernel$' -test.v -test.count=1 -test.timeout=5m | tee "$RUNNER_TEMP/kernel.log"
           grep -q '^--- PASS: TestStandStockWireGuardKernel' "$RUNNER_TEMP/kernel.log" # a skipped test must not pass for a proof
+      # A tunnel table the kernel refuses would leave every AmneziaWG tunnel without its rules: nft -c reads the rendered one.
+      - name: tunnel rules
+        shell: bash # pipefail
+        run: |
+          go test -c -o "$RUNNER_TEMP/hostctl.test" ./internal/node/hostctl/
+          sudo MG_ROOT_TESTS=1 "$RUNNER_TEMP/hostctl.test" -test.run '^TestRenderedTunnelRulesetParses$' -test.v | tee "$RUNNER_TEMP/nft.log"
+          grep -q '^--- PASS: TestRenderedTunnelRulesetParses' "$RUNNER_TEMP/nft.log"
 
   buf:
     runs-on: ubuntu-24.04

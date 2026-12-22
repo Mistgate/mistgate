@@ -70,7 +70,9 @@ func cacheSize(n uint64) int {
 	}
 	return int(n)
 }
-func hostResolvers() []string {
+
+// HostResolvers are the addresses of the server's own resolver, from resolv.conf; nil when it names none.
+func HostResolvers() []string {
 	c, err := dns.ClientConfigFromFile(resolvConf)
 	if err != nil {
 		return nil
@@ -104,7 +106,7 @@ func (h *Resolver) current() *core.Resolver {
 		var host []string
 		if len(servers) == 0 {
 			mode = "recursion" // ponytail: host resolv.conf changes take effect at the next rebuild.
-			host = hostResolvers()
+			host = HostResolvers()
 		}
 		h.r = core.New(options(servers, host, h.cacheBytes))
 		h.key = key

@@ -3,6 +3,7 @@ package dnstunnel
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"sync/atomic"
@@ -169,5 +170,28 @@ func TestResolveNXDOMAINConfirmation(t *testing.T) {
 				t.Errorf("second UDP queries = %d, want %d", second.udp.Load(), tt.wantSecond)
 			}
 		})
+	}
+}
+
+// An empty resolver list means the server's own resolver, as for the other engines. It is asked from the node itself,
+// not through the egress of the clients, which refuses the loopback address it usually has.
+func TestResolveWithoutNodeResolversAsksTheServersOwn(t *testing.T) {
+	own := startResolver(t, 0, 0, true)
+	h := newHarness(t)
+	h.dns = nil
+	h.e.hostDNS = func() []string { return []string{own.addr} }
+	clients := &fakeEgress{err: errors.New("the clients' egress refuses this address")}
+	in := &inbound{e: h.e, out: clients}
+	in.idx.Store(&index{byKID: map[string]*credState{"test": {}}})
+	got, err := in.resolve(context.Background(), "test", dnsQuery("example.com"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[3]&15 != 0 || own.udp.Load() != 1 || len(clients.queried) != 0 {
+		t.Fatalf("rcode %d, asked the server's resolver %d times, the clients' egress %v", got[3]&15, own.udp.Load(), clients.queried)
+	}
+	h.e.hostDNS = func() []string { return nil }
+	if s := h.e.hostServers(); len(s) != 1 || s[0] != "127.0.0.1:53" {
+		t.Fatalf("without resolv.conf: %v", s)
 	}
 }

@@ -366,3 +366,24 @@ func TestLookupViaTCPConfirmation(t *testing.T) {
 		}
 	})
 }
+
+// Addresses that look public and lead inside: the IPv4 inside NAT64 and 6to4 is judged, not the range, so a node with
+// no IPv4 of its own still reaches ordinary sites through its NAT64.
+func TestVetEmbeddedAndReserved(t *testing.T) {
+	for _, s := range []string{
+		"64:ff9b::a9fe:a9fe", "64:ff9b::7f00:1", "64:ff9b::a00:1", "64:ff9b::", "64:ff9b::6440:1", "64:ff9b::a83f:8110",
+		"64:ff9b:1::a00:1", "64:ff9b:1:ffff::c0a8:1", "2002:a9fe:a9fe::1", "2002:a00:1::808:808", "2001:0:808:808::1",
+		"240.0.0.1", "250.1.2.3", "168.63.129.16",
+	} {
+		if vet(net.ParseIP(s)) != nil {
+			t.Errorf("%s must be refused", s)
+		}
+	}
+	for _, s := range []string{
+		"64:ff9b::808:808", "64:ff9b:1::808:808", "2002:808:808::1", "2001:4860:4860::8888", "2001:1::1", "168.63.129.17",
+	} {
+		if vet(net.ParseIP(s)) == nil {
+			t.Errorf("%s must be allowed", s)
+		}
+	}
+}
