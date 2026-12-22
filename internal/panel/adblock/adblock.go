@@ -25,17 +25,23 @@ import (
 )
 
 const (
-	maxSource   = 20 << 20  // bytes of one source, uncompressed
-	minBlocking = 50_000    // blocked names in one source: an error page served as the list does not get through
-	maxNames    = 1_000_000 // names in the built list, blocked and allowed
+	maxSource   = 20 << 20     // bytes of one source, uncompressed
+	minBlocking = 50_000       // blocked names in one source: an error page served as the list does not get through
+	maxNames    = 1_000_000    // names in the built list, blocked and allowed
+	maxRules    = maxNames / 2 // rules kept from one source: two sources always fit, and one cannot take the memory
+	maxPacked   = 16 << 20     // bytes of the built file: what a node accepts, compressed
+	maxUnpacked = 64 << 20     // and unpacked
 )
 
-// canaries are names that no ad block list may block. A source that blocks one of them is broken or hostile.
+// canaries are names that no ad block list may block. A source that blocks one of them is broken or hostile. The domains of
+// content delivery networks are here because a node also blocks a name by the target of its CNAME: one rule on them would
+// break a great many sites.
 var canaries = []string{
 	"google.com", "www.google.com", "googleapis.com", "gstatic.com", "youtube.com", "www.youtube.com",
 	"apple.com", "icloud.com", "microsoft.com", "cloudflare.com", "github.com", "raw.githubusercontent.com",
 	"wikipedia.org", "telegram.org", "web.telegram.org", "t.me", "whatsapp.com", "web.whatsapp.com",
 	"gosuslugi.ru", "www.gosuslugi.ru",
+	"cloudfront.net", "akamaiedge.net", "fastly.net", "trafficmanager.net",
 }
 
 type rule struct {
@@ -94,6 +100,9 @@ func read(source string, r io.Reader) (*List, error) {
 		if !l.add(line) {
 			l.Skipped++
 		}
+		if len(l.rules)+len(l.bad) > maxRules {
+			return nil, fmt.Errorf("adblock: the source has more than %d different rules", maxRules)
+		}
 	}
 	return l, nil
 }
@@ -140,6 +149,10 @@ func (l *List) add(line string) bool {
 // Underscores are kept: real ad hosts have them. IDNA sees only names that need it, because its lookup profile would
 // refuse underscores and the "r1---" labels of video hosts.
 func normalize(name string) (string, bool) {
+	// Before IDNA: it takes hundreds of megabytes for a line of many megabytes.
+	if len(name) > 253 {
+		return "", false
+	}
 	if strings.ContainsFunc(name, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		ascii, err := idna.Lookup.ToASCII(name)
 		if err != nil {
@@ -162,12 +175,19 @@ func normalize(name string) (string, bool) {
 	return name, strings.Trim(last, "0123456789") != ""
 }
 
-// tooWide says that a name is one label or a zone in which anyone registers domains (com, co.uk). Only the ICANN section of
-// the public suffix list counts: an entry of the private section (github.io, blogspot.com) is one company's domain, a list
-// may mean to block the whole of it, and the canaries guard the ones everybody needs.
+// tooWide says that a name is one label or a zone in which anyone registers domains (com, co.uk, and sch.uk, which the
+// public suffix list has only as "*.sch.uk"). Only the ICANN section of that list counts: an entry of the private section
+// (github.io, blogspot.com) is one company's domain and a list may mean to block the whole of it. The canaries guard a few
+// of those domains that everybody needs, not all of them.
 func tooWide(name string) bool {
+	if !strings.Contains(name, ".") {
+		return true
+	}
 	suffix, icann := publicsuffix.PublicSuffix(name)
-	return !strings.Contains(name, ".") || icann && suffix == name
+	// "_" is in no suffix rule, so a name under this one is a suffix only by a "*." rule.
+	child := "_." + name
+	childSuffix, childICANN := publicsuffix.PublicSuffix(child)
+	return icann && suffix == name || childICANN && childSuffix == child
 }
 
 // merge puts the rules of the lists together and drops what a $badfilter rule of any of them takes back.
@@ -221,9 +241,6 @@ func checkCanaries(block, allow map[string]bool) error {
 // own are the host names of the panel, the subscriptions and the nodes. Their blocking is lifted, on them and on their
 // parents, and the names are not written at all: an allow rule would tell every node the addresses of the others.
 func Build(lists []*List, own []string) ([]byte, error) {
-	if len(lists) == 0 {
-		return nil, errors.New("adblock: no lists")
-	}
 	block, allow := merge(lists...)
 	for _, name := range own {
 		name, ok := normalize(strings.TrimSuffix(name, "."))
@@ -234,6 +251,10 @@ func Build(lists []*List, own []string) ([]byte, error) {
 			delete(block, s)
 		}
 		delete(allow, name)
+	}
+	// A node does not take an empty list, and it would replace a working one.
+	if len(block) == 0 {
+		return nil, errors.New("adblock: no blocked names")
 	}
 	// Again: a $badfilter of one source can take back the exception that let another source pass.
 	if err := checkCanaries(block, allow); err != nil {
@@ -255,11 +276,14 @@ func Build(lists []*List, own []string) ([]byte, error) {
 
 	var out bytes.Buffer
 	z := gzip.NewWriter(&out) // no time and no file name in the header
+	unpacked := 0
 	line := func(parts ...string) {
 		for _, p := range parts {
-			io.WriteString(z, p) // the error stays in z and Close returns it
+			n, _ := io.WriteString(z, p) // the error stays in z and Close returns it
+			unpacked += n
 		}
-		io.WriteString(z, "\n")
+		n, _ := io.WriteString(z, "\n")
+		unpacked += n
 	}
 	line("# mistgate blocklist 1")
 	line("# Built from these lists, each licensed under GPL-3.0:")
@@ -279,6 +303,12 @@ func Build(lists []*List, own []string) ([]byte, error) {
 	}
 	if err := z.Close(); err != nil {
 		return nil, fmt.Errorf("adblock: %w", err)
+	}
+	if unpacked > maxUnpacked {
+		return nil, fmt.Errorf("adblock: the list is %d bytes unpacked, a node takes %d", unpacked, maxUnpacked)
+	}
+	if out.Len() > maxPacked {
+		return nil, fmt.Errorf("adblock: the list is %d bytes compressed, a node takes %d", out.Len(), maxPacked)
 	}
 	return out.Bytes(), nil
 }

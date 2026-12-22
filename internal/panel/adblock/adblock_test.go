@@ -5,11 +5,15 @@ package adblock
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"io"
+	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -65,6 +69,7 @@ func unpack(t *testing.T, b []byte) string {
 
 func TestRules(t *testing.T) {
 	long := strings.Repeat("a", 63)
+	longest := strings.Repeat(long+".", 3) + strings.Repeat("b", 61) // 253 bytes
 	for _, c := range []struct {
 		line    string
 		want    []string // what the line adds to the built list
@@ -80,6 +85,8 @@ func TestRules(t *testing.T) {
 		{line: "||реклама.example^", want: []string{"xn--80aanufhx.example"}},
 		{line: "||github.io^", want: []string{"github.io"}}, // the private section of the public suffix list
 		{line: "||" + long + ".example^", want: []string{long + ".example"}},
+		{line: "||" + longest + "^", want: []string{longest}},
+		{line: "||city.kobe.jp^", want: []string{"city.kobe.jp"}}, // the exception from "*.kobe.jp"
 		{line: "@@||ok.example^", want: []string{"@ok.example"}},
 		{line: "@@||ok.example^|", want: []string{"@ok.example"}},
 		{line: "@@|ok.example^|", want: []string{"@ok.example"}},
@@ -110,6 +117,7 @@ func TestRules(t *testing.T) {
 		{line: "||192.0.2.1^", skipped: 1},
 		{line: "||2001:db8::1^", skipped: 1},
 		{line: "||a" + long + ".example^", skipped: 1},
+		{line: "||" + longest + "b^", skipped: 1}, // 254 bytes
 		{line: "||" + strings.Repeat(long+".", 4) + "example^", skipped: 1},
 		{line: "||" + strings.Repeat("a", 100_000) + "^", skipped: 1},
 		// Too wide: one label, or a zone of the ICANN section.
@@ -118,6 +126,11 @@ func TestRules(t *testing.T) {
 		{line: "||co.uk^", skipped: 1},
 		{line: "||pl.ua^", skipped: 1},
 		{line: "@@||co.uk^", skipped: 1},
+		// Zones that the suffix list has only as "*.zone".
+		{line: "||sch.uk^", skipped: 1},
+		{line: "||nom.br^", skipped: 1},
+		{line: "||kobe.jp^", skipped: 1},
+		{line: "@@||sch.uk^", skipped: 1},
 	} {
 		// The first line keeps the list from being empty and takes a BOM of the case to the middle of the file.
 		first := "||keep.example^\n"
@@ -144,6 +157,41 @@ func TestBadfilter(t *testing.T) {
 		"||gone.example^$badfilter\n||also.example^$important,badfilter\n@@||ok.example^$badfilter\n||stays.example^$badfilter\n||pl.ua^$badfilter")
 	if want := []string{"keep.example", "@stays.example"}; !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestBadfilterExactException(t *testing.T) {
+	got := names(t, nil, "||keep.example^\n@@|ok.example^|", "@@|ok.example^|$badfilter")
+	if want := []string{"keep.example"}; !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestLongLineCostsNothing(t *testing.T) {
+	name := "ä" + strings.Repeat(".", 1<<20)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, ok := normalize(name)
+	runtime.ReadMemStats(&after)
+	if n := after.TotalAlloc - before.TotalAlloc; ok || n > 1<<20 {
+		t.Errorf("accepted %v, allocated %d bytes: a name too long must not reach IDNA", ok, n)
+	}
+}
+
+func TestReadRefused(t *testing.T) {
+	cut := errors.New("cut off")
+	r := io.MultiReader(strings.NewReader(filler(minBlocking)), iotest.ErrReader(cut))
+	if _, err := Parse("test", r); !errors.Is(err, cut) {
+		t.Errorf("a source cut off in the middle: %v", err)
+	}
+	// Blocking rules and $badfilter rules count together.
+	full := filler(maxRules-1) + "||a.example^$badfilter\n"
+	if _, err := read("test", strings.NewReader(full)); err != nil {
+		t.Errorf("%d rules: %v", maxRules, err)
+	}
+	_, err := read("test", strings.NewReader(full+"||b.example^\n"))
+	if err == nil || !strings.Contains(err.Error(), "different rules") {
+		t.Errorf("%d rules: %v", maxRules+1, err)
 	}
 }
 
@@ -213,6 +261,10 @@ func TestRefused(t *testing.T) {
 		{"canary", full + "||google.com^", "blocks google.com"},
 		{"canary by its parent", full + "||githubusercontent.com^", "blocks raw.githubusercontent.com"},
 		{"canary allowed elsewhere only", full + "||telegram.org^\n@@||web.telegram.org^", "blocks telegram.org"},
+		{"cloudfront", full + "||cloudfront.net^", "blocks cloudfront.net"},
+		{"akamai", full + "||akamaiedge.net^", "blocks akamaiedge.net"},
+		{"fastly", full + "||fastly.net^", "blocks fastly.net"},
+		{"traffic manager", full + "||trafficmanager.net^", "blocks trafficmanager.net"},
 	} {
 		if _, err := Parse("test", strings.NewReader(c.text)); err == nil || !strings.Contains(err.Error(), c.err) {
 			t.Errorf("%s: got %v, want %q", c.name, err, c.err)
@@ -224,6 +276,7 @@ func TestRefused(t *testing.T) {
 		"||www.google.com^\n@@||google.com^",
 		"||google.com^\n||google.com^$badfilter",
 		"||safe.google.com^",
+		"||d1.cloudfront.net^",
 	} {
 		if _, err := Parse("test", strings.NewReader(full+ok)); err != nil {
 			t.Errorf("%q: %v", ok, err)
@@ -231,28 +284,56 @@ func TestRefused(t *testing.T) {
 	}
 }
 
-func TestBuildRefused(t *testing.T) {
-	if _, err := Build(nil, nil); err == nil {
-		t.Error("built a list from nothing")
+// listOf is a list that blocks n names, made without parsing them.
+func listOf(n int, name func(i int) string) *List {
+	l := &List{rules: make(map[rule]bool, n)}
+	for i := range n {
+		l.rules[rule{name: name(i)}] = true
 	}
-	// The second source takes back the exception the first one passed with.
-	a := mustRead(t, "a", "||google.com^\n@@||google.com^")
-	b := mustRead(t, "b", "@@||google.com^$badfilter")
-	if _, err := Build([]*List{a, b}, nil); err == nil || !strings.Contains(err.Error(), "blocks google.com") {
-		t.Errorf("canary: got %v", err)
-	}
+	return l
+}
 
-	big := &List{rules: make(map[rule]bool, maxNames+1)}
-	for i := range maxNames {
-		big.rules[rule{name: "n" + strconv.Itoa(i) + ".example"}] = true
+func TestBuildRefused(t *testing.T) {
+	refused := func(what, want string, lists []*List, own ...string) {
+		t.Helper()
+		if _, err := Build(lists, own); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want %q", what, err, want)
+		}
 	}
+	refused("no lists", "no blocked names", nil)
+	refused("exceptions only", "no blocked names", []*List{mustRead(t, "a", "@@||ok.example^")})
+	refused("own names only", "no blocked names", []*List{mustRead(t, "a", "||example.com^")}, "panel.example.com")
+	// The second source takes back the exception the first one passed with.
+	refused("canary", "blocks google.com", []*List{
+		mustRead(t, "a", "||google.com^\n@@||google.com^"),
+		mustRead(t, "b", "@@||google.com^$badfilter"),
+	})
+
+	// The limit counts what is written: a child of a blocked name is not.
+	big := listOf(maxNames, func(i int) string { return "n" + strconv.Itoa(i) + ".example" })
+	big.rules[rule{name: "child.n0.example"}] = true
 	if _, err := Build([]*List{big}, nil); err != nil {
 		t.Errorf("%d names: %v", maxNames, err)
 	}
 	big.rules[rule{name: "one.example", allow: true}] = true
-	if _, err := Build([]*List{big}, nil); err == nil {
-		t.Errorf("built %d names", maxNames+1)
-	}
+	refused("too many names", "at most", []*List{big})
+
+	// Long names that repeat: small when compressed, too large unpacked.
+	pad := strings.Repeat("a", 240)
+	refused("too large unpacked", "unpacked", []*List{
+		listOf(300_000, func(i int) string { return pad + strconv.Itoa(i) + ".example" }),
+	})
+	// Long names of random letters: fit unpacked, do not compress enough.
+	random := rand.New(rand.NewPCG(1, 2))
+	b := make([]byte, 240)
+	refused("too large compressed", "compressed", []*List{
+		listOf(130_000, func(int) string {
+			for i := range b {
+				b[i] = "abcdefghijklmnopqrstuvwxyz0123456789"[random.IntN(36)]
+			}
+			return string(b) + ".example"
+		}),
+	})
 }
 
 func TestKeepOld(t *testing.T) {
