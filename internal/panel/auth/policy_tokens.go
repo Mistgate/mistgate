@@ -61,6 +61,7 @@ var tokenProcedures = map[string]int{
 	adminv1connect.SubscriptionServiceListAnnouncementsProcedure:       TokenAccessDirect, // the owner's texts for the user page (announcements_list)
 	adminv1connect.DnsServiceListDnsPresetsProcedure:                   TokenAccessDirect,
 	adminv1connect.DnsServiceGetUserDnsChoicesProcedure:                TokenAccessDirect, // which preset a person picked for the link apps (subscription_preview); preset ids and names only
+	adminv1connect.DnsServiceGetResolverRulesProcedure:                 TokenAccessDirect, // site names the owner blocks or lets through
 	adminv1connect.BackupServiceGetBackupSettingsProcedure:             TokenAccessDirect, // the status only: the handler leaves the storage out of a token's answer (backup_status)
 	adminv1connect.UpdateServiceGetUpdatesProcedure:                    TokenAccessDirect,
 	adminv1connect.UpdateServiceGetOsUpdatesProcedure:                  TokenAccessDirect,
@@ -185,6 +186,8 @@ var tokenProcedures = map[string]int{
 	adminv1connect.DnsServiceCreateDnsPresetProcedure: TokenAccessApproved,
 	adminv1connect.DnsServiceUpdateDnsPresetProcedure: TokenAccessApproved,
 	adminv1connect.DnsServiceDeleteDnsPresetProcedure: TokenAccessApproved,
+	// The resolver's own rules, through resolver_rules_set only.
+	adminv1connect.DnsServiceSetResolverRulesProcedure: TokenAccessApproved,
 	// The announcements of the user page are owner-only API procedures, used by announcement_upsert / announcement_delete only.
 	adminv1connect.SubscriptionServiceCreateAnnouncementProcedure: TokenAccessApproved,
 	adminv1connect.SubscriptionServiceUpdateAnnouncementProcedure: TokenAccessApproved,
@@ -333,6 +336,7 @@ var grantProcedures = map[string][]string{
 	"dns_preset_create":            {adminv1connect.DnsServiceCreateDnsPresetProcedure},
 	"dns_preset_update":            {adminv1connect.DnsServiceUpdateDnsPresetProcedure},
 	"dns_preset_delete":            {adminv1connect.DnsServiceDeleteDnsPresetProcedure},
+	"resolver_rules_set":           {adminv1connect.DnsServiceSetResolverRulesProcedure},
 	"announcement_upsert":          {adminv1connect.SubscriptionServiceCreateAnnouncementProcedure, adminv1connect.SubscriptionServiceUpdateAnnouncementProcedure},
 	"announcement_delete":          {adminv1connect.SubscriptionServiceDeleteAnnouncementProcedure},
 	"node_update":                  {adminv1connect.NodeServiceUpdateNodeProcedure, adminv1connect.ProfileServiceUpdateInboundProcedure},
