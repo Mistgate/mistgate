@@ -151,6 +151,8 @@ type Config struct {
 	// returns the events of a client that announced "events=1" in X-Mistgate-Caps. Called only when the client said either; nil = the
 	// panel has none, sync is the same as before. An error is logged and sync goes on without the events.
 	ClientEvents func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error)
+	// Mirror keeps the answers of the apps for the subscription mirrors; nil = none.
+	Mirror Mirror
 	// ClientDebugSlotWait is how long a delivery of logs waits for the one slot of the process (it unpacks, cleans and stores one at a
 	// time); zero = 8 seconds. ClientDebugAttemptsPerHour is how many deliveries a person may bring to the reading of the body in an
 	// hour, broken ones too; zero = 6, negative = no limit.
@@ -513,8 +515,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	st.remember(v, key, now, app, h.cfg.MinInterval)
+	w, keep := h.mirrored(w, r, token, v, hint, format, app)
 	h.notSupported(w, r, hint, app)
 	h.respondMeasured(w, r, token, v, set, sf, format, st, app, now)
+	keep()
 }
 
 // notSupported tells an app that sent an X-HWID header the panel cannot use (not [A-Za-z0-9=-]{10,64}) that it was taken for

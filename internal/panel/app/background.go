@@ -32,6 +32,20 @@ func backgroundJobs(c Config, s jobServices) []BackgroundJob {
 		}},
 		{Name: "fleet", Run: func(ctx context.Context) { _ = s.fleet.Run(ctx) }},
 		{Name: "access", Run: s.access.Run},
+		{Name: "mirrors", Run: func(ctx context.Context) {
+			t := time.NewTicker(10 * time.Minute)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+				if err := s.mirror.Sweep(ctx); err != nil && ctx.Err() == nil {
+					s.log.Warn("subscription mirror sweep", "code", "subscription_mirror_sweep_failed", "err", err)
+				}
+			}
+		}},
 		// the WARP reach check is health work (it ends in the Health alert warp_reach), so it runs with the health loop and is
 		// deferred on the edge with it (edgeDeferred)
 		{Name: "health", Run: func(ctx context.Context) {
