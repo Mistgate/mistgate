@@ -4,7 +4,7 @@ import { logView, type ClientLog, type LogView } from "@/lib/client-debug";
 import { cx } from "@/lib/cx";
 import { useFmt, type Fmt } from "@/lib/format";
 import { appText, deviceLabel, type LogsCtl } from "./client-logs";
-import { RowMenu, deviceName } from "./link-devices";
+import { RowMenu, deviceName, hearsLogs, isRouter } from "./link-devices";
 import type { DeviceN } from "./model";
 import { useTx, type Tx } from "./t";
 import { P, SetHead } from "./user-bits";
@@ -35,7 +35,7 @@ export function ClientLogsSection({ ctl, devices = [] }: { ctl?: LogsCtl; device
     if (ctl && window.location.hash === "#client-logs") document.getElementById("client-logs")?.scrollIntoView({ block: "center" });
   }, [ctl]);
   const asked = new Set(logs.map((l) => l.deviceId));
-  const quiet = ctl ? devices.filter((d) => d.enrolled && !asked.has(d.id)) : [];
+  const quiet = ctl ? devices.filter((d) => hearsLogs(d) && !asked.has(d.id)) : [];
   return (
     <section id="client-logs" className="up-card" data-shot="client-logs-list">
       <SetHead title={t("clientlogs.title")} line={t("up.logsLine")} />
@@ -86,7 +86,7 @@ export function ClientLogsSection({ ctl, devices = [] }: { ctl?: LogsCtl; device
               <i aria-hidden />
               {t("up.logsNo")}
             </span>
-            <Button size="md" onClick={() => ctl!.ask({ id: d.id, name })} aria-label={`${t("clientlogs.ask")}: ${name}`}>
+            <Button size="md" onClick={() => ctl!.ask({ id: d.id, name, router: isRouter(d) })} aria-label={`${t("clientlogs.ask")}: ${name}`}>
               {t("clientlogs.ask")}
             </Button>
             <span aria-hidden />
