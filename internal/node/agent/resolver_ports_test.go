@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,10 +51,21 @@ func (f *fakeSockets) record(ord *order) {
 	f.ord = ord
 }
 
-func (f *fakeSockets) free() {
+// hold makes these the ports other programs hold; none = all are free.
+func (f *fakeSockets) hold(ports ...uint16) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.taken = nil
+	f.taken = map[uint16]bool{}
+	for _, p := range ports {
+		f.taken[p] = true
+	}
+}
+
+// tried are the pairs asked for, in order.
+func (f *fakeSockets) tried() [][2]uint16 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.pairs)
 }
 
 func (f *fakeSockets) last() [2]uint16 {
@@ -139,7 +151,7 @@ func TestResolverTakesTheNextFreePair(t *testing.T) {
 				}
 			}
 			check("first")
-			f.free()
+			f.hold()
 			apply(2, true, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1")))
 			tc.port = 51842
 			check("the first pair is free")
@@ -206,44 +218,152 @@ func TestResolverSocketsComeBeforeTheTables(t *testing.T) {
 	}
 }
 
-// Switched off and never marked, the node does nothing of the resolver's: no socket is asked for, no redirect, and no table
-// or open port names one of its ports, through applies, sweeps and a new session.
+// What another program took at the start and gave back later changes nothing: the pair, both tables and UFW stay as they
+// are. The pair held is tried first, and the others in their order when another program has it at the next switch-on.
+func TestResolverPairIsKept(t *testing.T) {
+	first, second, third := [2]uint16{15353, 15354}, [2]uint16{16353, 16354}, [2]uint16{17353, 17354}
+	f := &fakeSockets{taken: map[uint16]bool{15353: true}}
+	x, apply := resolverNode(t, f, nil)
+	a := awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))
+	apply(1, true, a)
+	state := func() []any {
+		udp, tcp := x.host.udpPorts(), x.host.tcpPorts()
+		sets := x.tun.redirects()
+		return []any{f.last(), x.tun.lastRules(), sets[len(sets)-1], udp[len(udp)-1], tcp[len(tcp)-1]}
+	}
+	before := state()
+	if f.last() != second {
+		t.Fatalf("sockets on %v", f.last())
+	}
+	f.hold()
+	apply(2, true, a)
+	if after := state(); !reflect.DeepEqual(after, before) {
+		t.Errorf("the first pair came free:\n%v\nwas:\n%v", after, before)
+	}
+	apply(3, false, a)
+	f.hold(second[0], first[0])
+	asked := len(f.tried())
+	apply(4, true, a)
+	if got, want := f.tried()[asked:], [][2]uint16{second, first, third}; !slices.Equal(got, want) {
+		t.Errorf("tried %v, want %v", got, want)
+	}
+	if sets := x.tun.redirects(); len(sets[len(sets)-1]) != 1 || sets[len(sets)-1][0].DNSPorts != third {
+		t.Errorf("redirect %+v", sets[len(sets)-1])
+	}
+}
+
+// Every pair was taken and one comes free: the next sweep takes it, with nothing new from the panel and no restart.
+func TestResolverTakesAFreedPairAtTheNextSweep(t *testing.T) {
+	f := &fakeSockets{taken: map[uint16]bool{15353: true, 16353: true, 17353: true, 18353: true}}
+	x, apply := resolverNode(t, f, func(a *Agent) { a.sweepEvery = 20 * time.Millisecond })
+	apply(1, true, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1")))
+	if udp, tcp := openPorts(x); len(udp)+len(tcp) != 0 {
+		t.Fatalf("UFW lets in %v %v", udp, tcp)
+	}
+	f.hold(15353, 16353, 18353)
+	third := []uint16{17353, 17354}
+	eventually(t, func() bool {
+		sets := x.tun.redirects()
+		s := sets[len(sets)-1]
+		udp, tcp := openPorts(x)
+		return len(s) == 1 && s[0].DNSPorts == [2]uint16{17353, 17354} && strings.Contains(x.tun.lastRules(), "{ 17353, 17354 }") &&
+			slices.Equal(udp, third) && slices.Equal(tcp, third)
+	}, "the freed pair")
+}
+
+// The tunnel table of the test's tunnel on a node that never had the resolver on, as main renders it (the shape of
+// hostctl's golden in TestRenderTunnelsGolden).
+const tunnelTableWithoutResolver = `add table inet mistgate_awg
+delete table inet mistgate_awg
+table inet mistgate_awg {
+	counter udp_51842 {
+	}
+	chain input {
+		type filter hook input priority filter; policy accept;
+		udp dport 51842 counter name udp_51842
+		iifname "mgawg51842" ip daddr 10.66.4.1 icmp type echo-request accept
+		iifname "mgawg51842" ip6 daddr fd66:66:0:1::1 icmpv6 type echo-request accept
+		iifname "mgawg*" ip daddr { 10.66.4.1 } drop
+		iifname "mgawg*" ip6 daddr { fd66:66:0:1::1 } drop
+		iifname "mgawg*" tcp dport 443 accept
+		iifname "mgawg*" drop
+	}
+	chain isolate {
+		type filter hook forward priority filter; policy accept;
+		iifname "mgawg*" oifname "mgawg*" drop
+		iifname != "mgawg*" oifname "mgawg*" ct state { new, invalid, untracked } drop
+		iifname "mgawg*" oifname != "mgawg*" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3, 168.63.129.16 } drop
+		iifname "mgawg*" ip daddr { 192.0.2.53, 192.0.2.54 } drop
+		iifname "mgawg*" oifname != "mgawg*" ip6 daddr { ::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8, 2001::/32, 64:ff9b:1::/48, 64:ff9b::/104, 64:ff9b::a00:0/104, 64:ff9b::6440:0/106, 64:ff9b::7f00:0/104, 64:ff9b::a9fe:0/112, 64:ff9b::ac10:0/108, 64:ff9b::c0a8:0/112, 64:ff9b::e000:0/99, 64:ff9b::a83f:8110/128, 2002::/24, 2002:a00::/24, 2002:6440::/26, 2002:7f00::/24, 2002:a9fe::/32, 2002:ac10::/28, 2002:c0a8::/32, 2002:e000::/19, 2002:a83f:8110::/48 } drop
+	}
+	chain clamp {
+		type filter hook forward priority mangle; policy accept;
+		oifname "mgawg*" tcp flags syn tcp option maxseg size set rt mtu
+		iifname "mgawg*" tcp flags syn tcp option maxseg size set rt mtu
+	}
+	chain post {
+		type nat hook postrouting priority srcnat; policy accept;
+		ip saddr 10.66.4.0/22 oifname != "mgawg*" masquerade
+		ip6 saddr fd66:66:0:1::/64 oifname != "mgawg*" masquerade
+	}
+}
+`
+
+// Switched off and never marked, the node does nothing of the resolver's: no socket is asked for, no redirect, the tunnel
+// table and UFW are those of main, through applies, a new session, a sweep and a restart from the saved state.
 func TestResolverNeverOnIsNotTouched(t *testing.T) {
 	f := &fakeSockets{}
-	x := newL3Tuned(t, 3, false, func(a *Agent) { a.cfg.ResolverListen = f.listen }) // with the harness's short sweeps
+	x := newL3Tuned(t, 3, false, func(a *Agent) {
+		a.sweepEvery = time.Hour // every SetTunnels is one of the steps below
+		a.cfg.ResolverListen = f.listen
+	})
 	f.record(x.ord)
 	x.waitConnected()
 	a := awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))
-	ds := fullState(1, a)
-	mustApply(t, x.panel, ds) // a panel that says nothing about the resolver
+	mustApply(t, x.panel, fullState(1, a)) // a panel that says nothing about the resolver
 	off := fullState(2, a)
 	off.Settings = &pb.NodeSettings{}
 	mustApply(t, x.panel, off)
+	check := func(step string, calls int) {
+		t.Helper()
+		x.tun.tmu.Lock()
+		rules := slices.Clone(x.tun.rules)
+		x.tun.tmu.Unlock()
+		if len(rules) != calls {
+			t.Errorf("%s: %d calls of SetTunnels, want %d", step, len(rules), calls)
+		}
+		for i, got := range rules {
+			if got != tunnelTableWithoutResolver {
+				t.Errorf("%s: tunnel table %d:\n%s", step, i, got)
+			}
+		}
+		udp, tcp := x.host.udpPorts(), x.host.tcpPorts()
+		if u, c := udp[len(udp)-1], tcp[len(tcp)-1]; !slices.Equal(u, []hostctl.UDPInboundPort{{Port: 51842}}) || len(c) != 0 {
+			t.Errorf("%s: UFW lets in UDP %v, TCP %v", step, u, c)
+		}
+	}
+	check("applied", 2)
 	x.panel.settings.Store(&pb.NodeSettings{})
 	x.panel.dropConn()
 	x.waitConnected()
-	sweeps := len(x.host.udpPorts())
-	eventually(t, func() bool { return len(x.host.udpPorts()) > sweeps+3 }, "a few sweeps")
-	mustApply(t, x.panel, fullState(3)) // the last tunnel goes
+	x.a.jobs <- job{sweep: true}
+	eventually(t, func() bool { return x.tun.setCount() == 3 }, "the sweep")
+	check("a new session and a sweep", 3)
 
+	if err := x.stop(); err != nil {
+		t.Fatal(err)
+	}
+	x.a = x.newAgent() // a new tunnel host: its calls count from the restart
+	x.a.sweepEvery = time.Hour
+	x.a.cfg.ResolverListen = f.listen
+	x.start()
+	x.waitConnected() // the restore ran before the session
+	check("restarted", 1)
+
+	mustApply(t, x.panel, fullState(3)) // the last tunnel goes
 	for _, s := range x.ord.all() {
 		if strings.HasPrefix(s, "sockets:") || strings.HasPrefix(s, "redirect:") {
 			t.Errorf("the resolver was touched: %s", s)
 		}
-	}
-	x.tun.tmu.Lock()
-	sets, rules, published := slices.Clone(x.tun.sets), slices.Clone(x.tun.rules), slices.Clone(x.tun.ports)
-	x.tun.tmu.Unlock()
-	for i, ts := range sets {
-		want, err := hostctl.RenderTunnels(ts, published[i])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if slices.ContainsFunc(ts, func(t hostctl.Tunnel) bool { return t.DNSPorts != [2]uint16{} }) || rules[i] != want || strings.Contains(rules[i], "353, ") {
-			t.Errorf("tunnel table %d:\n%s", i, rules[i])
-		}
-	}
-	if udp, tcp := openPorts(x); len(udp)+len(tcp) != 0 {
-		t.Errorf("UFW lets in %v %v", udp, tcp)
 	}
 }

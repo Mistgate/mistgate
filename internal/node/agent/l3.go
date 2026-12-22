@@ -556,9 +556,9 @@ func (a *Agent) openResolver(next *model, ts []hostctl.Tunnel) error {
 	return err
 }
 
-// listenResolver opens the sockets on the pair of ports the agent holds, or on the first pair that nothing of the desired
-// state listens on and that opens on a tunnel address. The pair is held until the agent restarts, so that the rules of nft
-// and UFW do not move with every port that comes free; only a listener of the owner on it makes the agent take another.
+// listenResolver opens the sockets on the first pair of ports that nothing of the desired state listens on and that opens on
+// a tunnel address, trying the pair the agent holds before the others: while that one opens, the rules of nft and UFW do not
+// move with every port that comes free.
 func (a *Agent) listenResolver(next *model, ts []hostctl.Tunnel) ([]netip.Addr, error) {
 	want := make([]netip.Prefix, 0, len(ts))
 	for _, t := range ts {
@@ -567,9 +567,9 @@ func (a *Agent) listenResolver(next *model, ts []hostctl.Tunnel) ([]netip.Addr, 
 	if len(want) == 0 {
 		return a.cfg.ResolverListen(want, a.resolverPorts)
 	}
-	pairs := dnsdefaults.NodeResolverPortPairs[:]
-	if a.resolverPorts != ([2]uint16{}) && pairUser(next, a.resolverPorts) == nil {
-		pairs = [][2]uint16{a.resolverPorts}
+	pairs := slices.Clone(dnsdefaults.NodeResolverPortPairs[:])
+	if i := slices.Index(pairs, a.resolverPorts); i > 0 {
+		pairs = slices.Insert(slices.Delete(pairs, i, i+1), 0, a.resolverPorts)
 	}
 	var errs []error
 	for _, pair := range pairs {
@@ -588,7 +588,7 @@ func (a *Agent) listenResolver(next *model, ts []hostctl.Tunnel) ([]netip.Addr, 
 		}
 		errs = append(errs, err)
 	}
-	_, err := a.cfg.ResolverListen(nil, a.resolverPorts) // the held pair may be the owner's by now
+	_, err := a.cfg.ResolverListen(nil, a.resolverPorts) // the held pair may be a listener's of the node by now
 	return nil, errors.Join(append(errs, err)...)
 }
 

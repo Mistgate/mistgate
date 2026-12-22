@@ -299,10 +299,15 @@ func randomPort() (int, error) {
 			return 0, err
 		}
 		p := 10000 + int(binary.BigEndian.Uint16(b[:]))%50001
-		if !slices.Contains(knownPorts, p) && p != dnsdefaults.NodeResolverPort && p != dnsdefaults.NodeResolverBlockPort { // the node's DNS on the tunnel addresses gives way to it
+		if !slices.Contains(knownPorts, p) && !resolverPort(p) { // the node's DNS on the tunnel addresses gives way to it
 			return p, nil
 		}
 	}
+}
+
+// resolverPort says p is in one of the pairs the node resolver may listen on.
+func resolverPort(p int) bool {
+	return slices.ContainsFunc(dnsdefaults.NodeResolverPortPairs[:], func(pair [2]uint16) bool { return p == int(pair[0]) || p == int(pair[1]) })
 }
 
 // RandomPort is the "random" button next to the port field: 10000-60000 without knownPorts.

@@ -17,6 +17,7 @@ import (
 
 	"github.com/miekg/dns"
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
@@ -28,7 +29,7 @@ import (
 // an interface named like the engine's (a veth stands for it) and a machine on the node's uplink that has no route to the
 // client, so that what comes back to the client was masqueraded. The flush is run inside the node's namespace only.
 //
-// Opt-in: MG_ROOT_TESTS=1 as root with ip, nft and ping. CI runs it (job node-rules).
+// Opt-in: MG_ROOT_TESTS=1 as root with ip, nft, ss and ping. CI runs it (job node-rules).
 //
 //	MG_ROOT_TESTS=1 go test ./internal/node/agent -run TestLabAgentTunnelDNS -v
 
@@ -110,7 +111,7 @@ func TestLabAgentTunnelDNS(t *testing.T) {
 	if os.Getenv("MG_ROOT_TESTS") != "1" || os.Geteuid() != 0 {
 		t.Skip("set MG_ROOT_TESTS=1 and run as root")
 	}
-	for _, tool := range []string{"ip", "nft", "ping"} {
+	for _, tool := range []string{"ip", "nft", "ping", "ss"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip("no " + tool)
 		}
@@ -199,6 +200,15 @@ func labAgentDNS(t *testing.T, mode string) {
 			for _, addr := range []string{"10.66.4.1:15353", "10.66.4.1:15354"} {
 				if ask(uplink, network, addr) {
 					t.Errorf("%s: %s %s is open to the uplink", step, network, addr)
+				}
+			}
+		}
+		// A socket opened by mistake would answer nobody, so the node's list of listeners is asked, not the socket.
+		listeners := sh(t, "ip", "netns", "exec", node, "ss", "-H", "-l", "-n", "-t", "-u")
+		for i, pair := range dnsdefaults.NodeResolverPortPairs {
+			for _, port := range pair {
+				if got, want := strings.Contains(listeners, fmt.Sprintf(":%d ", port)), on && i == 0; got != want {
+					t.Errorf("%s: a listener on %d: %v\n%s", step, port, got, listeners)
 				}
 			}
 		}
