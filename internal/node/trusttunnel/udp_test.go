@@ -324,6 +324,26 @@ func TestUDPBusyFlowStaysAndQuietFlowCloses(t *testing.T) {
 	_ = writer.Close()
 }
 
+// A socket the egress closed by itself (the person's limit over all engines) takes its flow along: the source goes on
+// through a new one instead of writing into a closed socket for ever.
+func TestUDPFlowWhoseSocketWasClosedIsReplaced(t *testing.T) {
+	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
+	var sockets socketLog
+	h := newHarness(t, []plugin.UserCred{alice.cred}, sockets.egress(nil, nil), timings{})
+	_, body, writer := openUDP(t, h, alice)
+	go io.Copy(io.Discard, body)
+	game := udpFrame("192.0.2.1", 1001, "192.0.2.10", 443, "x")
+	writeUDPFrame(t, writer, game)
+	waitFor(t, 5*time.Second, func() bool { return sockets.count() == 1 && sockets.get(0).writes.Load() == 1 })
+	_ = sockets.get(0).Close()
+	waitFor(t, 5*time.Second, func() bool {
+		writeUDPFrame(t, writer, game)
+		time.Sleep(10 * time.Millisecond)
+		return sockets.count() == 2 && sockets.get(1).writes.Load() > 0
+	})
+	_ = writer.Close()
+}
+
 // A DNS flow is done when its queries have their answers; a flow that also talks elsewhere is not.
 func TestUDPDNSFlowClosesAfterItsAnswers(t *testing.T) {
 	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
