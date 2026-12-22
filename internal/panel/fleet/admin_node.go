@@ -145,8 +145,8 @@ func (st nodeStatus) problem() bool {
 	return false
 }
 
-// liveRelayEntries is the entry nodes of the enabled relays that lead to a usable server: one whose exit is off, failed or gone
-// brings nobody to its entry. Only a node without a profile needs the answer (enabled is store.FleetEnabledInbounds), so a fleet
+// liveRelayEntries is the entry nodes of the enabled relays that lead to a usable server: one that failed itself, or whose exit is
+// off, failed or gone, brings nobody to its entry. A pending relay counts: it is being switched on. Only a node without a profile needs the answer (enabled is store.FleetEnabledInbounds), so a fleet
 // where every node has one costs no read: the Overview is polled every 10 seconds.
 func (f *Fleet) liveRelayEntries(ctx context.Context, nodes []store.NodeRow, enabled map[string]map[string]string) (map[string]bool, error) {
 	if !slices.ContainsFunc(nodes, func(n store.NodeRow) bool { return len(enabled[n.ID]) == 0 }) {
@@ -158,7 +158,7 @@ func (f *Fleet) liveRelayEntries(ctx context.Context, nodes []store.NodeRow, ena
 	}
 	out := map[string]bool{}
 	for _, l := range relays {
-		if l.Live() {
+		if l.State != "failed" && l.Live() {
 			out[l.ViaNodeID] = true
 		}
 	}

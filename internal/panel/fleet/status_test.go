@@ -127,11 +127,20 @@ func TestRelayEntryWithoutProfilesDoesNotNeedAnExitProfile(t *testing.T) {
 	if st, r := reasonOf(t, x.env, x.entry.nodeID); st != adminv1.NodeStatus_NODE_STATUS_ONLINE || r != nil {
 		t.Fatalf("online relay entry without own profiles: status=%v reason=%v", st, r)
 	}
-	// Its only relay leads nowhere: the exit's server is switched off, or it failed.
-	for _, broken := range []string{`enabled = 0`, `enabled = 1, state = 'failed'`} {
-		x.exec(`UPDATE inbound SET `+broken+` WHERE id = ?`, relayInbound)
+	// Its only relay brings nobody: the exit's server is off or failed, the relay failed on the entry, or it is off.
+	for _, c := range []struct{ name, broken, repaired, id string }{
+		{"exit off", `UPDATE inbound SET enabled = 0 WHERE id = ?`, `UPDATE inbound SET enabled = 1 WHERE id = ?`, relayInbound},
+		{"exit failed", `UPDATE inbound SET state = 'failed' WHERE id = ?`, `UPDATE inbound SET state = 'active' WHERE id = ?`, relayInbound},
+		{"relay failed", `UPDATE relay SET state = 'failed' WHERE id = ?`, `UPDATE relay SET state = 'active' WHERE id = ?`, "rly_entry"},
+		{"relay off", `UPDATE relay SET enabled = 0 WHERE id = ?`, `UPDATE relay SET enabled = 1 WHERE id = ?`, "rly_entry"},
+	} {
+		x.exec(c.broken, c.id)
 		if st, r := reasonOf(t, x.env, x.entry.nodeID); st != adminv1.NodeStatus_NODE_STATUS_ONLINE || r == nil || r.Code != "no_profiles" {
-			t.Fatalf("entry of a relay to a dead exit (%s): status=%v reason=%v", broken, st, r)
+			t.Errorf("%s: status=%v reason=%v, want no_profiles", c.name, st, r)
+		}
+		x.exec(c.repaired, c.id)
+		if _, r := reasonOf(t, x.env, x.entry.nodeID); r != nil {
+			t.Errorf("%s, repaired: reason=%v", c.name, r)
 		}
 	}
 }

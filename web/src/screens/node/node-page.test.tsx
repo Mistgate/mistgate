@@ -228,6 +228,11 @@ describe("an online node with a reason", () => {
     expect(search).toEqual({ tab: "profiles" });
   });
 
+  it("with no profile and no reason (it only carries relays): does not say users get nothing", async () => {
+    await mount(data({}, { inbounds: [] }));
+    expect(text()).not.toContain("users will not get it");
+  });
+
   it("with a profile that did not start: names it and says why in words", async () => {
     const failed = inbound({ id: "inb_8", profileName: "hy2 · WARP · 8443", port: 8443, state: InboundState.FAILED, lastError: "listen udp :8443: bind: address already in use" });
     await mount(data({ reason: { code: "inbound_failed", params: { inbound: "inb_8", error: "listen udp :8443: bind: address already in use" } } }, { inbounds: [inbound(), failed] }));
