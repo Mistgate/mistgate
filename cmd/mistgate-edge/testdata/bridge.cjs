@@ -1264,7 +1264,7 @@ async function run() {
     const overviewMany = await overviewCost("overview with six connected nodes");
     assert.equal(overviewMany.nodes, overviewFew.nodes + 5, "the added nodes are on the Overview");
     assert.equal(overviewMany.queries.sequentialQueries, overviewFew.queries.sequentialQueries, "an Overview costs the same D1 calls whatever the number of nodes");
-    assert.equal(overviewFew.queries.sequentialQueries, 8, "an Overview costs 8 D1 calls: the session, nodes, live nodes, traffic hours, events, enabled inbounds, the node-health summary row and the alert badge");
+    assert.equal(overviewFew.queries.sequentialQueries, 9, "an Overview costs 9 D1 calls: the session, nodes, live nodes, traffic hours, events, enabled inbounds, the enabled relays (only while a node has no profile, as here), the node-health summary row and the alert badge");
     await globalThis.__d1.prepare("DELETE FROM node_live WHERE node_id LIKE 'nod_more%'").run();
     await globalThis.__d1.prepare("DELETE FROM node WHERE id LIKE 'nod_more%'").run();
 

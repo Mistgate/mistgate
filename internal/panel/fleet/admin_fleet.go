@@ -3,7 +3,6 @@ package fleet
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"sort"
 
 	"connectrpc.com/connect"
@@ -150,11 +149,10 @@ func (s fleetService) Overview(ctx context.Context, req *connect.Request[adminv1
 	liveUsers := map[string]bool{}
 	liveByProto := map[string]map[string]bool{}
 	healthSummaries := f.healthSummaries(ctx)
-	relays, err := f.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true})
+	relayEntries, err := f.liveRelayEntries(ctx, nodes, enabled)
 	if err != nil {
-		return nil, fmt.Errorf("overview relay entries: %w", err)
+		return nil, internalErr(f.log.Error, "overview relay entries", err)
 	}
-	relayEntries := liveRelayEntries(relays)
 	for _, n := range nodes {
 		row := liveByID[n.ID]
 		view := decodeLiveView(row)

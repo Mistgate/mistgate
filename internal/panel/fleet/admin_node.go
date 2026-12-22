@@ -146,15 +146,23 @@ func (st nodeStatus) problem() bool {
 }
 
 // liveRelayEntries is the entry nodes of the enabled relays that lead to a usable server: one whose exit is off, failed or gone
-// brings nobody to its entry.
-func liveRelayEntries(enabled []store.RelayLink) map[string]bool {
+// brings nobody to its entry. Only a node without a profile needs the answer (enabled is store.FleetEnabledInbounds), so a fleet
+// where every node has one costs no read: the Overview is polled every 10 seconds.
+func (f *Fleet) liveRelayEntries(ctx context.Context, nodes []store.NodeRow, enabled map[string]map[string]string) (map[string]bool, error) {
+	if !slices.ContainsFunc(nodes, func(n store.NodeRow) bool { return len(enabled[n.ID]) == 0 }) {
+		return nil, nil
+	}
+	relays, err := f.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true})
+	if err != nil {
+		return nil, err
+	}
 	out := map[string]bool{}
-	for _, l := range enabled {
+	for _, l := range relays {
 		if l.Live() {
 			out[l.ViaNodeID] = true
 		}
 	}
-	return out
+	return out, nil
 }
 
 // inboundsOf is the node's part of store.FleetEnabledInbounds. A node without enabled inbounds gets an empty map (known:
@@ -284,11 +292,10 @@ func (f *Fleet) nodeMessages(ctx context.Context, nodes []store.NodeRow) ([]*adm
 	if err != nil {
 		return nil, fmt.Errorf("node inbounds: %w", err)
 	}
-	relays, err := f.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true})
+	relayEntries, err := f.liveRelayEntries(ctx, nodes, enabled)
 	if err != nil {
 		return nil, fmt.Errorf("node relay entries: %w", err)
 	}
-	relayEntries := liveRelayEntries(relays)
 	liveRows, err := f.liveView(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("node live: %w", err)
@@ -628,11 +635,11 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	view := decodeLiveView(live)
 	panelBundle, _ := f.panelDecoyBundle()
-	relays, err := f.st.RelayLinks(ctx, store.RelayFilter{ViaNodeID: n.ID, EnabledOnly: true})
+	relayEntries, err := f.liveRelayEntries(ctx, []store.NodeRow{n}, map[string]map[string]string{n.ID: enabled})
 	if err != nil {
 		return nil, internalErr(f.log.Error, "node relay entries", err)
 	}
-	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, liveRelayEntries(relays)[n.ID], now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
+	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, relayEntries[n.ID], now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
 	if n.State == "pending" {
 		if exp, err := f.st.PendingEnrollmentExpiry(ctx, n.ID, now); err == nil {
 			resp.EnrollmentExpiresUnix = fleetUnix(exp)
