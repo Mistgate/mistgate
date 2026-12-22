@@ -306,6 +306,52 @@ describe("what the owner can do with a node's WARP", () => {
   });
 });
 
+describe("leaving the page during a registration", () => {
+  afterEach(() => void vi.restoreAllMocks());
+  /** Registers, with the answer in the test's hands, and tells which timers of the end of it are set and not taken off. */
+  async function register() {
+    let answer = () => {};
+    registerWarp.mockReturnValue(new Promise<object>((done) => (answer = () => done({}))));
+    await mount(data({ state: WarpState.DOWN, lastError: "warp_flag_off" }, { needsAttention: true, attentionReason: "revoked" }));
+    await click(button("Register again"));
+    await click(dialog().querySelector('[role="checkbox"]'));
+    const set = vi.spyOn(window, "setTimeout");
+    const clear = vi.spyOn(window, "clearTimeout");
+    await click(button("Register again", dialog()));
+    expect(registerWarp).toHaveBeenCalledTimes(1);
+    return {
+      answer: () => act(async () => {
+        answer();
+        await new Promise((r) => setTimeout(r, 20));
+      }),
+      left: () => set.mock.calls.flatMap(([, ms], i) => ((ms === 750 || ms === 3000) && !clear.mock.calls.some(([id]) => (id as unknown) === set.mock.results[i]!.value) ? [ms] : [])),
+    };
+  }
+  const leave = () => act(() => root!.unmount());
+
+  it("before the answer: it starts no timer when it comes", async () => {
+    const r = await register();
+    leave();
+    await r.answer();
+    expect(r.left()).toEqual([]);
+  });
+  it("right after the answer: the progress is not taken off a card that is gone", async () => {
+    const r = await register();
+    await r.answer();
+    expect(r.left()).toEqual([750]);
+    leave();
+    expect(r.left()).toEqual([]);
+  });
+  it("while the card is lit: nor is the light", async () => {
+    const r = await register();
+    await r.answer();
+    await act(async () => void (await new Promise((done) => setTimeout(done, 800))));
+    expect(r.left()).toContain(3000);
+    leave();
+    expect(r.left()).not.toContain(3000);
+  });
+});
+
 describe("a link to #warp", () => {
   afterEach(() => {
     history.replaceState(null, "", location.pathname);

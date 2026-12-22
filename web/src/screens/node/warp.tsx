@@ -110,7 +110,16 @@ function WarpCardBody({ nodeId, nodeName, retired, down, profiles }: { nodeId: s
   const [regError, setRegError] = useState<{ text: string; rateLimited: boolean } | null>(null);
   const [just, setJust] = useState(false);
   const stepTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearInterval(stepTimer.current), []);
+  const endTimer = useRef<number | undefined>(undefined);
+  const gone = useRef(false); // the call may come back after the card has left the page: no timer is started then
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      window.clearInterval(stepTimer.current);
+      window.clearTimeout(endTimer.current);
+    };
+  }, []);
   const d = q.data;
 
   async function register(again: boolean, tosUrl: string) {
@@ -121,17 +130,20 @@ function WarpCardBody({ nodeId, nodeName, retired, down, profiles }: { nodeId: s
         setDialog(null);
         setReg(0);
         window.clearInterval(stepTimer.current);
-        stepTimer.current = window.setInterval(() => setReg((k) => (k === null ? k : Math.min(3, k + 1))), stepMs);
+        if (!gone.current) stepTimer.current = window.setInterval(() => setReg((k) => (k === null ? k : Math.min(3, k + 1))), stepMs);
         await warpApi.registerWarp({ nodeId, acceptTos: true, tosUrlShown: tosUrl, replaceExisting: again });
       });
       window.clearInterval(stepTimer.current);
       setReg(4);
       await Promise.all([qc.invalidateQueries({ queryKey: ["warp", nodeId] }), qc.invalidateQueries({ queryKey: ["node", nodeId] }), qc.invalidateQueries({ queryKey: ["nodes"] })]);
-      window.setTimeout(() => {
-        setReg(null);
-        setJust(true);
-        window.setTimeout(() => setJust(false), 3000);
-      }, 750);
+      if (!gone.current) {
+        window.clearTimeout(endTimer.current);
+        endTimer.current = window.setTimeout(() => {
+          setReg(null);
+          setJust(true);
+          endTimer.current = window.setTimeout(() => setJust(false), 3000);
+        }, 750);
+      }
       toast(t(again ? "warp.reregistered" : "warp.registered"));
     } catch (e) {
       window.clearInterval(stepTimer.current);
