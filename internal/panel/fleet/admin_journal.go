@@ -3,7 +3,6 @@ package fleet
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -19,20 +18,6 @@ import (
 // journalSearchRows is how many of the newest entries a search by a token without node addresses looks through.
 // ponytail: matched in memory; an older match is left out and the answer says truncated.
 const journalSearchRows = 5000
-
-// journalContains is the search over an entry with the node addresses cut out.
-func journalContains(ctx context.Context, row store.NodeJournalRow, lowerQuery string) bool {
-	has := func(s string) bool { return strings.Contains(strings.ToLower(auth.CutText(ctx, s)), lowerQuery) }
-	if has(row.Message) {
-		return true
-	}
-	for k, v := range row.Attrs {
-		if has(k) || has(v) {
-			return true
-		}
-	}
-	return false
-}
 
 // GetNodeJournal reads the saved warning and error journal. Records are privacy-cleaned before storage and carry no addresses.
 func (s nodeService) GetNodeJournal(ctx context.Context, req *connect.Request[adminv1.GetNodeJournalRequest]) (*connect.Response[adminv1.GetNodeJournalResponse], error) {
@@ -89,15 +74,21 @@ func (s nodeService) GetNodeJournal(ctx context.Context, req *connect.Request[ad
 	if err != nil {
 		return nil, internalErr(f.log.Error, "read node journal", err)
 	}
-	if query != "" {
-		resp.Truncated = len(rows) == journalSearchRows
-		rows = slices.DeleteFunc(rows, func(row store.NodeJournalRow) bool { return !journalContains(ctx, row, query) })
-	}
-	if len(rows) > limit {
-		resp.Truncated = true
-		rows = rows[:limit]
-	}
+	resp.Truncated = query != "" && len(rows) == journalSearchRows
 	for _, row := range rows {
+		if query != "" {
+			text := row.Message
+			for k, v := range row.Attrs {
+				text += "\n" + k + "\n" + v
+			}
+			if !strings.Contains(strings.ToLower(auth.CutText(ctx, text)), query) {
+				continue
+			}
+		}
+		if len(resp.Entries) == limit {
+			resp.Truncated = true
+			break
+		}
 		resp.Entries = append(resp.Entries, &adminv1.NodeJournalEntry{
 			NodeId: row.NodeID, NodeName: row.NodeName, HourStartUnix: row.HourStart,
 			Level: adminv1.EventSeverity(row.Level), Source: row.Source, Message: row.Message, InboundId: row.InboundID,
