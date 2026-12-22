@@ -15,8 +15,10 @@ import (
 	"strings"
 
 	"connectrpc.com/connect"
+	"golang.org/x/net/idna"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/edition"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -62,6 +64,27 @@ func rulesVersion(raw string) string {
 
 func rulesProto(r ResolverRules) *adminv1.ResolverRules {
 	return &adminv1.ResolverRules{Block: r.Block, Allow: r.Allow}
+}
+
+// UnicodeName is a name stored in punycode as a person reads it, "" for a name that reads as it stands (or that is not
+// valid punycode).
+func UnicodeName(name string) string {
+	u, err := idna.Display.ToUnicode(name)
+	if err != nil || u == name {
+		return ""
+	}
+	return u
+}
+
+// unicodeNames are the readable forms of the rules that have one, by stored name.
+func unicodeNames(r ResolverRules) map[string]string {
+	out := map[string]string{}
+	for _, name := range slices.Concat(r.Block, r.Allow) {
+		if u := UnicodeName(name); u != "" {
+			out[name] = u
+		}
+	}
+	return out
 }
 
 // refusal is a coded refusal, "code: k=v&k=v", worded by the admin UI ("err.<code>", web/src/lib/errors.ts).
@@ -111,12 +134,12 @@ func (s *Service) GetResolverRules(ctx context.Context, _ *connect.Request[admin
 	if err != nil {
 		return nil, s.internal("resolver rules", err)
 	}
-	return connect.NewResponse(&adminv1.GetResolverRulesResponse{Rules: rulesProto(r), Version: rulesVersion(raw), Supported: s.cleanName != nil}), nil
+	return connect.NewResponse(&adminv1.GetResolverRulesResponse{Rules: rulesProto(r), Version: rulesVersion(raw), Supported: s.cleanName != nil, UnicodeNames: unicodeNames(r)}), nil
 }
 
 func (s *Service) SetResolverRules(ctx context.Context, req *connect.Request[adminv1.SetResolverRulesRequest]) (*connect.Response[adminv1.SetResolverRulesResponse], error) {
 	if s.cleanName == nil {
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this panel has no blocking on the node resolver"))
+		return nil, edition.Refuse(edition.NodeBlocking) // only the Cloudflare edition serves without BlockingWith
 	}
 	var next ResolverRules
 	var err error
@@ -144,7 +167,7 @@ func (s *Service) SetResolverRules(ctx context.Context, req *connect.Request[adm
 	}
 	if value != raw {
 		// Compare and swap: two saves that read the same rules must not both be taken.
-		if err := s.st.SwapSetting(ctx, settingResolverRules, raw, value); errors.Is(err, store.ErrConflict) {
+		if err := s.swapSetting(ctx, settingResolverRules, raw, value); errors.Is(err, store.ErrConflict) {
 			return nil, stale
 		} else if err != nil {
 			return nil, s.internal("set resolver rules", err)
@@ -155,5 +178,5 @@ func (s *Service) SetResolverRules(ctx context.Context, req *connect.Request[adm
 		s.audit(ctx, "resolver_rules", map[string]any{"block_added": blockAdded, "block_removed": blockRemoved, "allow_added": allowAdded, "allow_removed": allowRemoved})
 		s.rulesChanged()
 	}
-	return connect.NewResponse(&adminv1.SetResolverRulesResponse{Rules: rulesProto(next), Version: rulesVersion(value)}), nil
+	return connect.NewResponse(&adminv1.SetResolverRulesResponse{Rules: rulesProto(next), Version: rulesVersion(value), UnicodeNames: unicodeNames(next)}), nil
 }

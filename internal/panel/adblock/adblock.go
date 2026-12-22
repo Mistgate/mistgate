@@ -5,7 +5,8 @@
 // built list over to be served. A Cloudflare panel has no blocking.
 //
 // A node blocks a name when the name or one of its parents is blocked and neither the name nor any parent of it is allowed:
-// an allow rule wins, however the two are nested.
+// an allow rule wins, however the two are nested. So that the owner's rules come out stronger than the lists, Build drops
+// the exceptions of the lists that would win over a name the owner blocks.
 package adblock
 
 import (
@@ -58,7 +59,7 @@ type rule struct {
 }
 
 // Rules are the owner's own: names to block besides the lists and names never to block, each with everything under it.
-// Never to block is the stronger of the two, as every allow rule is.
+// The strongest comes first: never to block, then block, then the exceptions of the lists, then what the lists block.
 type Rules struct{ Block, Allow []string }
 
 // CleanName turns what a person pastes for a rule of their own, a name or the address of a page, into the name the list
@@ -66,16 +67,28 @@ type Rules struct{ Block, Allow []string }
 // a host name.
 func CleanName(s string) (string, bool) {
 	s = strings.TrimSpace(s)
-	if !strings.Contains(s, "://") {
-		s = "//" + s
+	// Only the host is read: a path or a query may hold anything, another address or a lone "%" too.
+	if scheme, rest, ok := strings.Cut(s, "://"); ok && !strings.ContainsAny(scheme, "/?#") {
+		s = rest
 	}
-	u, err := url.Parse(s)
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	u, err := url.Parse("//" + s)
 	// A user before the host is an e-mail address, not a site.
 	if err != nil || u.User != nil {
 		return "", false
 	}
 	name, ok := normalize(strings.TrimSuffix(u.Hostname(), "."))
-	return name, ok && !tooWide(name)
+	if !ok || tooWide(name) {
+		return "", false
+	}
+	// The address of a page says "www.", the rule means the whole site. All of them go, so that a name that was cleaned
+	// stays as it is when it is cleaned again.
+	for rest, ok := strings.CutPrefix(name, "www."); ok && !tooWide(rest); rest, ok = strings.CutPrefix(name, "www.") {
+		name = rest
+	}
+	return name, true
 }
 
 // List is one parsed source.
@@ -243,6 +256,44 @@ func merge(lists ...*List) (block, allow map[string]bool) {
 	return block, allow
 }
 
+// overrule drops the exceptions of the lists that stand in the way of the names the owner blocks: on one of them, under one
+// or above one. What an exception above one let through stays free, so the blocks of the lists it covered go with it: the
+// owner's rule blocks its own name and no other.
+func overrule(block, allow, mine map[string]bool) {
+	above := map[string]bool{}
+	for name := range mine {
+		for s := range suffixes(name) {
+			if s != name {
+				above[s] = true
+			}
+		}
+	}
+	freed := map[string]bool{}
+	for name := range allow {
+		under := false
+		for s := range suffixes(name) {
+			under = under || mine[s]
+		}
+		if above[name] {
+			freed[name] = true
+		}
+		if under || above[name] {
+			delete(allow, name)
+		}
+	}
+	if len(freed) == 0 {
+		return
+	}
+	for name := range block {
+		for s := range suffixes(name) {
+			if freed[s] {
+				delete(block, name)
+				break
+			}
+		}
+	}
+}
+
 // suffixes yields what a node looks up for a name: the name and each of its parents that has two labels or more.
 func suffixes(name string) iter.Seq[string] {
 	return func(yield func(string) bool) {
@@ -270,7 +321,7 @@ func checkCanaries(block, allow map[string]bool) error {
 // Build makes the gzip file the nodes download: a "# mistgate blocklist 1" line, comments, the blocked names in order and
 // then the allowed names, each after "@". The same rules give the same bytes.
 //
-// The owner's rules go on top of the lists, of which there may be none. own are the host names of the panel, the
+// The owner's rules go on top of the lists. own are the host names of the panel, the
 // subscriptions and the nodes. Their blocking is lifted, on them and on their parents, also when the owner blocks one, and
 // the names are not written at all: an allow rule would tell every node the addresses of the others.
 func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
@@ -288,7 +339,10 @@ func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
 			}
 		}
 	}
-	add(block, rules.Block)
+	mine := map[string]bool{}
+	add(mine, rules.Block)
+	overrule(block, allow, mine)
+	maps.Copy(block, mine)
 	add(allow, rules.Allow)
 	for _, name := range own {
 		name, ok := normalize(strings.TrimSuffix(name, "."))
@@ -330,9 +384,7 @@ func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
 		unpacked += n
 	}
 	line("# mistgate blocklist 1")
-	if len(lists) > 0 {
-		line("# Built from these lists, each licensed under GPL-3.0:")
-	}
+	line("# Built from these lists, each licensed under GPL-3.0:")
 	sources := make([]string, len(lists))
 	for i, l := range lists {
 		sources[i] = l.Source

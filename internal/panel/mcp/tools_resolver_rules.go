@@ -23,14 +23,17 @@ func resolverRulesTools() []toolDef {
 	return slices.Concat(
 		[]toolDef{
 			readTool("resolver_rules_get", ProfileReadonly, procs(adminv1connect.DnsServiceGetResolverRulesProcedure),
-				"The owner's own rules of the blocking on the node resolver, for the whole fleet: block (sites blocked besides the ad block lists) and allow (sites never blocked, stronger than every list and than block). A rule covers the name and everything under it. Up to 100 names of each list from offset (next_offset); block_total and allow_total count them all. supported false: this panel has no blocking.",
+				"The owner's own rules of the blocking on the node resolver, for the whole fleet: block (sites blocked besides the ad block lists) and allow (sites never blocked, stronger than every list and than block). A rule covers the name and everything under it. unicode_names reads the xn-- names of the page in their own script; pass a rule back by its name in block or allow. Up to 100 names of each list from offset (next_offset); block_total and allow_total count them all. supported false: this panel has no blocking.",
 				func(c *call, in resolverRulesGetArgs) (any, error) {
+					if in.Offset < 0 {
+						return nil, errors.New("offset must not be negative")
+					}
 					r, err := c.resolverRules()
 					if err != nil {
 						return nil, err
 					}
 					v := &resolverRulesV{Supported: r.GetSupported(), BlockTotal: len(r.GetRules().GetBlock()), AllowTotal: len(r.GetRules().GetAllow()), all: r.GetRules()}
-					v.page(max(in.Offset, 0), maxListLimit)
+					v.page(in.Offset, maxListLimit)
 					return v, nil
 				}),
 		},
@@ -43,28 +46,39 @@ type resolverRulesGetArgs struct {
 }
 
 type resolverRulesV struct {
-	Block      []string `json:"block"`
-	Allow      []string `json:"allow"`
-	BlockTotal int      `json:"block_total"`
-	AllowTotal int      `json:"allow_total"`
-	NextOffset int      `json:"next_offset,omitempty"`
-	Supported  bool     `json:"supported"`
+	Block        []string          `json:"block"`
+	Allow        []string          `json:"allow"`
+	UnicodeNames map[string]string `json:"unicode_names,omitempty"` // the xn-- names of this page as a person reads them
+	BlockTotal   int               `json:"block_total"`
+	AllowTotal   int               `json:"allow_total"`
+	NextOffset   int               `json:"next_offset,omitempty"`
+	Supported    bool              `json:"supported"`
 
 	all          *adminv1.ResolverRules
 	offset, size int
 }
 
 func (v *resolverRulesV) page(offset, size int) {
+	// Cut to the longer list before anything is added to it: an offset near the largest int would overflow.
+	total := max(v.BlockTotal, v.AllowTotal)
+	offset = min(offset, total)
 	v.offset, v.size = offset, size
-	cut := func(names []string) []string {
+	part := func(names []string) []string {
+		from := min(offset, len(names))
 		out := []string{}
-		for _, n := range names[min(offset, len(names)):min(offset+size, len(names))] {
+		for _, n := range names[from : from+min(size, len(names)-from)] {
 			out = append(out, clean(n, 253))
 		}
 		return out
 	}
-	v.Block, v.Allow, v.NextOffset = cut(v.all.GetBlock()), cut(v.all.GetAllow()), 0
-	if offset+size < max(v.BlockTotal, v.AllowTotal) {
+	v.Block, v.Allow, v.NextOffset = part(v.all.GetBlock()), part(v.all.GetAllow()), 0
+	v.UnicodeNames = map[string]string{}
+	for _, n := range slices.Concat(v.Block, v.Allow) {
+		if u := dns.UnicodeName(n); u != "" {
+			v.UnicodeNames[n] = clean(u, 253)
+		}
+	}
+	if size < total-offset {
 		v.NextOffset = offset + size
 	}
 }
@@ -171,11 +185,18 @@ var resolverRulesSet = changeSpec[resolverRulesArgs]{
 		a.BlockAdd, a.BlockRemove, a.AllowAdd, a.AllowRemove = blockAdded, blockRemoved, allowAdded, allowRemoved
 		line := func(added, removed []string) string {
 			var parts []string
+			// The owner reads a name in its own script, with what the node compares next to it.
+			name := func(n string) string {
+				if u := dns.UnicodeName(n); u != "" {
+					return u + " (" + n + ")"
+				}
+				return n
+			}
 			for _, n := range added {
-				parts = append(parts, "+ "+n)
+				parts = append(parts, "+ "+name(n))
 			}
 			for _, n := range removed {
-				parts = append(parts, "- "+n)
+				parts = append(parts, "- "+name(n))
 			}
 			return strings.Join(parts, ", ")
 		}

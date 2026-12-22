@@ -2,7 +2,7 @@
 // (internal/panel/edition); the admin says so in these words instead of showing a button that does nothing. English is the
 // source of truth: `ru` is type-checked against it. The admin speaks «ты». Never rename an id: the server sends them.
 /** The feature ids MeResponse.unavailable carries (internal/panel/edition). */
-export const editionFeatures = ["backups", "mcp", "assistant", "health_checks", "agent_logs", "panel_update", "decoy_own", "tspu_probe", "os_updates", "own_probes", "sni_scan", "trusttunnel", "subscription_host", "node_checks"] as const;
+export const editionFeatures = ["backups", "mcp", "assistant", "health_checks", "agent_logs", "panel_update", "decoy_own", "tspu_probe", "os_updates", "own_probes", "sni_scan", "trusttunnel", "subscription_host", "node_checks", "node_blocking"] as const;
 export type EditionFeature = (typeof editionFeatures)[number];
 
 export const en = {
@@ -22,6 +22,7 @@ export const en = {
   "edition.feature.trusttunnel": "TrustTunnel profiles and keys",
   "edition.feature.subscription_host": "Subscription host (a panel behind NAT)",
   "edition.feature.node_checks": "Node checks: IP region, sites, reach from Russia",
+  "edition.feature.node_blocking": "Blocking on the node resolver",
   // what to do instead, where there is something
   "edition.hint.mcp": "Tokens you already have are listed and can be revoked; new ones cannot be created yet.",
 };
@@ -42,6 +43,7 @@ export const ru: typeof en = {
   "edition.feature.trusttunnel": "Профили и ключи TrustTunnel",
   "edition.feature.subscription_host": "Хост подписок (панель за NAT)",
   "edition.feature.node_checks": "Проверки ноды: регион IP, сайты, доступность из России",
+  "edition.feature.node_blocking": "Блокировка на резолвере ноды",
   "edition.hint.mcp": "Уже выданные токены видны и отзываются; новые пока создать нельзя.",
 };
 
@@ -62,6 +64,7 @@ export const zh: typeof en = {
   "edition.feature.trusttunnel": "TrustTunnel 配置和密钥",
   "edition.feature.subscription_host": "订阅主机（NAT 后的面板）",
   "edition.feature.node_checks": "节点检测：IP 所在地区、网站、从俄罗斯的可达性",
+  "edition.feature.node_blocking": "节点解析器的拦截功能",
   "edition.hint.mcp": "已有的令牌可以查看和吊销，暂时无法创建新令牌。",
 };
 
@@ -81,6 +84,7 @@ export const fa: typeof en = {
   "edition.feature.trusttunnel": "پروفایل‌ها و کلیدهای TrustTunnel",
   "edition.feature.subscription_host": "میزبان اشتراک (پنل پشت NAT)",
   "edition.feature.node_checks": "بررسی‌های نود: منطقه IP، سایت‌ها، دسترسی از روسیه",
+  "edition.feature.node_blocking": "مسدودسازی در ریزالور نود",
   "edition.hint.mcp": "توکن‌هایی که قبلاً صادر شده‌اند دیده و ابطال می‌شوند؛ ساختن توکن جدید هنوز ممکن نیست.",
 };
 
@@ -100,5 +104,6 @@ export const tr: typeof en = {
   "edition.feature.trusttunnel": "TrustTunnel profilleri ve anahtarları",
   "edition.feature.subscription_host": "Abonelik sunucusu (NAT arkasındaki panel)",
   "edition.feature.node_checks": "Düğüm kontrolleri: IP bölgesi, siteler, Rusya'dan erişim",
+  "edition.feature.node_blocking": "Düğüm çözümleyicisinde engelleme",
   "edition.hint.mcp": "Daha önce verilmiş token'lar listelenir ve iptal edilebilir; yenileri henüz oluşturulamaz.",
 };

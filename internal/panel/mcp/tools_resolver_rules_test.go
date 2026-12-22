@@ -5,6 +5,8 @@ package mcp
 import (
 	"context"
 	"errors"
+	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,6 +71,18 @@ func TestResolverRulesPlanAndApply(t *testing.T) {
 		t.Fatalf("saved block %q", e.w.ruleBlock)
 	}
 
+	// A name in another script is on the card both ways, and the list gives the reading next to the name.
+	p = planOf(t, s, "resolver_rules_set", map[string]any{"block_add": []any{"https://www.Реклама.РФ/x"}})
+	if v := factIn(t, p.Facts, "block_rules").Value; v != "+ реклама.рф (xn--80aanufhx.xn--p1ai)" {
+		t.Fatalf("card: %q", v)
+	}
+	approvePlan(t, e, p)
+	applyOf(t, s, "resolver_rules_set", p.ConfirmToken)
+	got := decode[resolverRulesV](t, mustOK(t, s, "resolver_rules_get", map[string]any{}))
+	if !slices.Contains(got.Block, "xn--80aanufhx.xn--p1ai") || !maps.Equal(got.UnicodeNames, map[string]string{"xn--80aanufhx.xn--p1ai": "реклама.рф"}) {
+		t.Fatalf("list: %+v", got)
+	}
+
 	for what, c := range map[string]struct {
 		args map[string]any
 		want string
@@ -105,5 +119,19 @@ func TestResolverRulesGet(t *testing.T) {
 	rest := decode[resolverRulesV](t, mustOK(t, s, "resolver_rules_get", map[string]any{"offset": first.NextOffset}))
 	if !slices.Equal(rest.Block, []string{"n100.example"}) || len(rest.Allow) != 0 || rest.NextOffset != 0 {
 		t.Fatalf("second page: %+v", rest)
+	}
+	past := decode[resolverRulesV](t, mustOK(t, s, "resolver_rules_get", map[string]any{"offset": 1 << 40}))
+	if len(past.Block)+len(past.Allow) != 0 || past.NextOffset != 0 || past.BlockTotal != maxListLimit+1 {
+		t.Fatalf("past the end: %+v", past)
+	}
+	if out := mustFail(t, s, "resolver_rules_get", map[string]any{"offset": -1}); !strings.Contains(out, "negative") {
+		t.Errorf("a negative offset: %s", out)
+	}
+	// The largest int, which the transport may or may not carry unchanged: neither way may the page overflow.
+	callTool(t, s, "resolver_rules_get", map[string]any{"offset": math.MaxInt})
+	v := &resolverRulesV{BlockTotal: 1, all: &adminv1.ResolverRules{Block: []string{"a.example"}}}
+	v.page(math.MaxInt, maxListLimit)
+	if len(v.Block) != 0 || v.NextOffset != 0 {
+		t.Errorf("the largest offset: %+v", v)
 	}
 }

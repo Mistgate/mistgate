@@ -33,6 +33,20 @@ func TestCleanName(t *testing.T) {
 		"github.io":                        "github.io", // one company's domain, unlike a zone
 		"xn--80aanufhx.example":            "xn--80aanufhx.example",
 		"r1---sn-abc.video.example.co.uk.": "r1---sn-abc.video.example.co.uk",
+		// A path or a query is not read, whatever is in it.
+		"site.example/login?next=https://other.example/a": "site.example",
+		"site.example?next=https://other.example":         "site.example",
+		"https://site.example/100%/x":                     "site.example",
+		"site.example/100%":                               "site.example",
+		"site.example#a://b@c":                            "site.example",
+		// "www." is the way an address is written, not a part of the site.
+		"https://www.facebook.com": "facebook.com",
+		"WWW.Example.COM":          "example.com",
+		"www.www.example.com":      "example.com",
+		"www.com":                  "www.com",
+		"www.co.uk":                "www.co.uk",
+		"wwwx.example.com":         "wwwx.example.com",
+		"ads.www.example.com":      "ads.www.example.com",
 	} {
 		if got, ok := CleanName(in); !ok || got != want {
 			t.Errorf("%q: %q %v, want %q", in, got, ok, want)
@@ -54,9 +68,9 @@ func TestOwnersRulesInTheList(t *testing.T) {
 	if n := 2*maxRules + 2*paneldns.MaxResolverNames; n > maxNames {
 		t.Errorf("%d names can be built, a node takes %d", n, maxNames)
 	}
-	lines := func(lists []*List, rules Rules, own []string) []string {
+	lines := func(source string, rules Rules, own ...string) []string {
 		t.Helper()
-		b, err := Build(lists, rules, own)
+		b, err := Build([]*List{mustRead(t, "a", source)}, rules, own)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,27 +82,45 @@ func TestOwnersRulesInTheList(t *testing.T) {
 		}
 		return got
 	}
-	rules := Rules{
-		// youtube.com is a canary: no list may block it, the owner may. The panel's names are lifted whatever the owner says.
+	want := func(what string, got []string, want ...string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", what, got, want)
+		}
+	}
+	// youtube.com is a canary: no list may block it, the owner may. The panel's names are lifted whatever the owner says.
+	want("own names", lines("||blocked.example^", Rules{
 		Block: []string{"youtube.com", "panel.example.net", "example.net", "sub.blocked.example"},
 		Allow: []string{"node.example.org", "ok.example"},
+	}, "panel.example.net", "node.example.org"), "blocked.example", "youtube.com", "@ok.example")
+
+	// An exception of a list gives way to a name the owner blocks: on it, under it, above it. Other exceptions stay.
+	const source = "||x.example^\n||other.x.example^\n@@||x.example^\n@@||keep.example^\n||z.example^"
+	want("on the exception", lines(source, Rules{Block: []string{"x.example"}}), "x.example", "z.example", "@keep.example")
+	// What the exception above let through stays free: only the owner's name is blocked.
+	want("under the exception", lines(source, Rules{Block: []string{"ads.x.example"}}), "ads.x.example", "z.example", "@keep.example")
+	want("above the exception", lines("@@||y.q.example^\n||z.example^", Rules{Block: []string{"q.example"}}), "q.example", "z.example")
+	// Never to block stays the strongest.
+	want("both of the owner's", lines(source, Rules{Block: []string{"x.example"}, Allow: []string{"x.example"}}),
+		"x.example", "z.example", "@keep.example", "@x.example")
+
+	// A node refuses a whole list over one line: what is no name, however it got into the setting, is left out.
+	b, err := Build([]*List{mustRead(t, "a", "||z.example^")}, Rules{
+		Block: []string{"a b.example", "bad\nline.example", "co.uk", "", "good.example"},
+		Allow: []string{"@x.example", "192.0.2.1", "localhost"},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	got := lines([]*List{mustRead(t, "a", "||blocked.example^")}, rules, []string{"panel.example.net", "node.example.org"})
-	if want := []string{"blocked.example", "youtube.com", "@ok.example"}; !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
+	z, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
 	}
-	// With no source at all the owner's names make a list of their own, and the header claims no source.
-	got = lines(nil, Rules{Block: []string{"ads.example"}, Allow: []string{"ok.example"}}, nil)
-	if want := []string{"ads.example", "@ok.example"}; !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
+	if _, err := core.ReadBlocklist(z); err != nil {
+		t.Errorf("a node cannot read the list: %v", err)
 	}
-	b, err := Build(nil, Rules{Block: []string{"ads.example"}}, nil)
-	if err != nil || strings.Contains(unpack(t, b), "Built from") {
-		t.Errorf("header of a list without sources: %v", err)
-	}
-	// A node takes no list without a blocked name.
-	if _, err := Build(nil, Rules{Allow: []string{"ok.example"}}, nil); err == nil {
-		t.Error("a list of exceptions alone was built")
+	if got := unpack(t, b); !strings.HasSuffix(got, "\ngood.example\nz.example\n") {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -202,52 +234,75 @@ func TestServiceOwnersRules(t *testing.T) {
 	f.answers(without)
 }
 
-// With no source to be had the owner's blocked names still work, as a short list the node reads.
-func TestServiceOwnersRulesWithoutASource(t *testing.T) {
+// Without a single source nothing is published: the rules alone would replace the full list a node holds. They take effect
+// with the first source.
+func TestServiceOwnersRulesWaitForASource(t *testing.T) {
 	f := newFixture(t)
 	f.web.set(0, "")
 	f.web.set(1, "")
-	f.rules = Rules{Allow: []string{"ok.example"}}
+	f.rules = Rules{Block: []string{"youtube.com"}, Allow: []string{"ok.example"}}
+	f.check()
+	f.rules = Rules{Block: []string{"youtube.com"}}
 	f.check()
 	if len(f.published) != 0 || strings.Contains(f.logs.String(), "adblock_list_build_failed") {
 		t.Fatalf("published %d lists, log %s", len(f.published), f.logs.String())
 	}
-	f.rules = Rules{Block: []string{"youtube.com"}}
-	f.check()
-	f.answers(map[string]bool{"youtube.com.": true, "other.example.": false})
-	// The last blocked name goes: the node must not keep it.
-	f.rules = Rules{}
-	f.check()
-	f.answers(map[string]bool{"youtube.com.": false, "other.example.": false})
-
-	f.web.set(0, blockList("a", minBlocking, ""))
 	f.web.set(1, blockList("b", minBlocking, ""))
-	f.rules = Rules{Block: []string{"youtube.com"}}
 	f.later(2 * time.Hour)
-	f.answers(map[string]bool{"youtube.com.": true, "a1.example.": true, "b1.example.": true})
+	f.answers(map[string]bool{"youtube.com.": true, "b1.example.": true, "other.example.": false})
 }
 
-// Reload makes a running service build now, without waiting for its next turn and without a request.
+// Rules saved while no node can use a list are in the first one built afterwards.
+func TestServiceOwnersRulesSavedBeforeTheResolver(t *testing.T) {
+	f := newFixture(t)
+	f.needed = false
+	f.rules = Rules{Block: []string{"youtube.com"}}
+	f.asked(f.check())
+	if len(f.published) != 0 {
+		t.Fatalf("published %d lists", len(f.published))
+	}
+	f.needed = true
+	f.check()
+	if len(f.published) != 1 || !f.has("youtube.com") {
+		t.Fatalf("published %d lists", len(f.published))
+	}
+}
+
+// Reload makes a running service build soon, without waiting for its next turn and without a request, and once for the
+// saves that follow each other.
 func TestServiceReload(t *testing.T) {
 	f := newFixture(t)
 	f.check()
 	var rules atomic.Pointer[Rules]
 	rules.Store(&Rules{})
-	published := make(chan []byte, 1)
+	published := make(chan []byte, 4)
 	cfg := f.svc.cfg
 	cfg.Publish = func(list []byte) { published <- list }
 	cfg.Rules = func(context.Context) (Rules, error) { return *rules.Load(), nil }
 	svc := New(cfg)
+	paused, release := make(chan struct{}), make(chan struct{})
+	svc.settle = func(ctx context.Context) {
+		select {
+		case paused <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); svc.Run(ctx) }()
 	defer func() { cancel(); <-done }()
+	hang := time.After(time.Minute) // only against a hang: the next turn of Run is ten minutes away
 	next := func() string {
 		t.Helper()
 		select {
 		case list := <-published:
 			return unpack(t, list)
-		case <-time.After(time.Minute): // only against a hang: the next turn of Run is ten minutes away
+		case <-hang:
 			t.Fatal("nothing was built")
 			return ""
 		}
@@ -256,10 +311,25 @@ func TestServiceReload(t *testing.T) {
 	f.web.mu.Lock()
 	f.web.requests = nil
 	f.web.mu.Unlock()
+
 	rules.Store(&Rules{Allow: []string{"a1.example"}})
 	svc.Reload()
-	if list := next(); !strings.Contains(list, "\n@a1.example\n") {
-		t.Error("the new rule is not in the list")
+	select {
+	case <-paused:
+	case <-hang:
+		t.Fatal("the reload was not taken")
+	}
+	// Two more saves while the service is at work: neither caller waits.
+	rules.Store(&Rules{Allow: []string{"a1.example", "a2.example"}})
+	svc.Reload()
+	svc.Reload()
+	release <- struct{}{}
+	if list := next(); !strings.Contains(list, "\n@a1.example\n@a2.example\n") {
+		t.Error("the list does not hold both saves")
+	}
+	// The saves of the pause went into that list: nothing more is owed.
+	if len(svc.reload) != 0 {
+		t.Error("another build is owed for the saves of the pause")
 	}
 	f.web.mu.Lock()
 	defer f.web.mu.Unlock()

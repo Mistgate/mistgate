@@ -915,7 +915,7 @@ var toolTitles = map[string]localizedText{
 	"announcement_delete":              {en: "Delete an announcement", ru: "Удалить объявление", zh: "删除公告"},
 	"dns_preset_update":                {en: "Change a DNS preset", ru: "Изменить набор DNS", zh: "更改 DNS 预设"},
 	"dns_settings_set":                 {en: "Change the DNS settings", ru: "Изменить настройки DNS", zh: "更改 DNS 设置"},
-	"resolver_rules_set":               {en: "Change the resolver’s own rules", ru: "Изменить свои правила резолвера", zh: "更改解析器的自定义规则"},
+	"resolver_rules_set":               {en: "Change your own rules for the resolver", ru: "Изменить свои правила для резолвера", zh: "更改您为解析器设置的规则"},
 	"group_create":                     {en: "Create a group", ru: "Создать группу", zh: "创建分组"},
 	"group_delete":                     {en: "Delete a group", ru: "Удалить группу", zh: "删除分组"},
 	"group_update":                     {en: "Change a group", ru: "Изменить группу", zh: "更改分组"},

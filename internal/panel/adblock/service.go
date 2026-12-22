@@ -29,6 +29,7 @@ const (
 	retryAfter   = time.Hour      // after a failed download; a copy that does not pass doubles its pause, up to refreshAfter
 	warnEvery    = 24 * time.Hour // the same failure is logged once in this time
 	fetchTimeout = 2 * time.Minute
+	reloadPause  = 3 * time.Second // after a Reload, so that saves in a row make one list
 )
 
 // sources are Hagezi Multi Normal and the AdGuard DNS filter, both GPL-3.0: downloaded while the panel runs, never shipped
@@ -58,14 +59,14 @@ type Config struct {
 
 // Service keeps the built list up to date. It runs in one goroutine (Run) and keeps no parsed list between two builds.
 type Service struct {
-	cfg     Config
-	sha     string   // of the published list, "" before the first one
-	own     []string // the own names of the published list
-	rules   Rules    // the owner's rules of the published list
-	ownOnly bool     // the published list holds the owner's rules alone: there was no source to build it from
-	src     [len(sources)]sourceState
-	warned  map[string]time.Time
-	reload  chan struct{}
+	cfg    Config
+	sha    string   // of the published list, "" before the first one
+	own    []string // the own names of the published list
+	rules  Rules    // the owner's rules of the published list
+	src    [len(sources)]sourceState
+	warned map[string]time.Time
+	reload chan struct{}
+	settle func(context.Context) // the pause after a Reload; a test holds it
 }
 
 // sourceState is what is remembered of a source between two checks.
@@ -92,10 +93,17 @@ func New(cfg Config) *Service {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Service{cfg: cfg, warned: map[string]time.Time{}, reload: make(chan struct{}, 1)}
+	settle := func(ctx context.Context) {
+		select {
+		case <-ctx.Done():
+		case <-time.After(reloadPause):
+		}
+	}
+	return &Service{cfg: cfg, warned: map[string]time.Time{}, reload: make(chan struct{}, 1), settle: settle}
 }
 
-// Reload makes Run check now instead of at its next turn: the owner's rules changed. It may be called from any goroutine.
+// Reload makes Run check in a few seconds instead of at its next turn: the owner's rules changed. It may be called from
+// any goroutine and never waits.
 func (s *Service) Reload() {
 	select {
 	case s.reload <- struct{}{}:
@@ -103,7 +111,7 @@ func (s *Service) Reload() {
 	}
 }
 
-// Run checks the lists at the start, then every 10 minutes and after a Reload, until ctx ends.
+// Run checks the lists at the start, then every 10 minutes and shortly after a Reload, until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(checkEvery)
 	defer t.Stop()
@@ -113,6 +121,12 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 		case <-t.C:
 		case <-s.reload:
+			// Every new list is a download of megabytes by every node: what is saved during the pause goes into this one.
+			s.settle(ctx)
+			select {
+			case <-s.reload:
+			default:
+			}
 		}
 	}
 }
@@ -216,19 +230,13 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, rules
 			lists = append(lists, l)
 		}
 	}
-	// With no source at all the owner's blocked names still work, as a list of their own.
-	build := rules
-	if len(lists) == 0 && len(rules.Block) == 0 {
-		if !s.ownOnly {
-			return
-		}
-		// The published list holds the owner's names alone and the last of them is gone. A node takes no empty list, so it
-		// gets one that blocks a name nobody can have.
-		// ponytail: not after a restart of the panel, when it no longer knows what the nodes hold: they keep the removed
-		// name until a source is downloaded.
-		build.Block = []string{"nothing.invalid"}
+	// Without a single source nothing is published, the owner's rules neither: a list of those alone would replace the full
+	// list the nodes hold, as after a restore of a backup where the lists cannot be downloaded. The rules take effect with
+	// the first source.
+	if len(lists) == 0 {
+		return
 	}
-	out, err := Build(lists, build, own)
+	out, err := Build(lists, rules, own)
 	if err != nil {
 		// ponytail: a list that cannot be built holds back both new copies, also when only one of them is at fault. Building
 		// with one new and one stored copy would tell which; do that if it ever happens.
@@ -251,7 +259,7 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, rules
 		}
 		s.src[i] = sourceState{blocking: fresh[i].list.Blocking}
 	}
-	s.own, s.rules, s.ownOnly = own, rules, len(lists) == 0
+	s.own, s.rules = own, rules
 	sum := sha256.Sum256(out)
 	if sha := hex.EncodeToString(sum[:]); sha != s.sha {
 		s.sha = sha

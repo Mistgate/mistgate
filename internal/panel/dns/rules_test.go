@@ -3,7 +3,9 @@
 package dns
 
 import (
+	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -85,6 +87,12 @@ func TestResolverRules(t *testing.T) {
 		t.Fatalf("saved %v, read %v", saved, got)
 	}
 
+	// A name in punycode comes with the way it reads, in both answers.
+	readable := map[string]string{"xn--80aanufhx.xn--p1ai": "реклама.рф"}
+	if got := e.rules(); !maps.Equal(got.UnicodeNames, readable) || !maps.Equal(saved.UnicodeNames, readable) {
+		t.Errorf("readable names: %v and %v", saved.UnicodeNames, got.UnicodeNames)
+	}
+
 	// Refusals say which value in which list.
 	v := saved.Version
 	e.refused(v, []string{"ok.example", "co.uk"}, nil, connect.CodeInvalidArgument, "resolver_rule_invalid: domain=co.uk&list=block")
@@ -138,6 +146,28 @@ func TestResolverRules(t *testing.T) {
 	}
 }
 
+// Somebody saves between the read of the version and the write: the second write is refused as stale and the first stays.
+func TestResolverRulesSavedInBetween(t *testing.T) {
+	e := newEnv(t)
+	changed := 0
+	e.s.BlockingWith(adblock.CleanName, func() { changed++ })
+	swap := e.s.swapSetting
+	e.s.swapSetting = func(ctx context.Context, key, old, value string) error {
+		if err := swap(ctx, key, old, `{"block":["first.example"]}`); err != nil {
+			t.Fatal(err)
+		}
+		return swap(ctx, key, old, value)
+	}
+	_, err := e.setRules(e.rules().Version, []string{"second.example"}, nil)
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeAborted || ce.Message() != "resolver_rules_stale" {
+		t.Fatalf("got %v", err)
+	}
+	if got := e.rules().Rules.Block; !slices.Equal(got, []string{"first.example"}) || changed != 0 || len(e.auditRows()) != 0 {
+		t.Fatalf("stored %q, %d changes told", got, changed)
+	}
+}
+
 // A panel without blocking (the Cloudflare edition) says so and saves nothing.
 func TestResolverRulesWithoutBlocking(t *testing.T) {
 	e := newEnv(t)
@@ -146,7 +176,8 @@ func TestResolverRulesWithoutBlocking(t *testing.T) {
 		t.Fatal("supported without blocking")
 	}
 	_, err := e.setRules(got.Version, []string{"ads.example"}, nil)
-	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	var ce *connect.Error
+	if !errors.As(err, &ce) || ce.Code() != connect.CodeFailedPrecondition || ce.Message() != "unavailable_in_edition: feature=node_blocking" {
 		t.Fatalf("save: %v", err)
 	}
 	if r := e.rules(); len(r.Rules.Block) != 0 || len(e.auditRows()) != 0 {
