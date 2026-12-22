@@ -50,6 +50,45 @@ func firstAdmin(t *testing.T, s *Store, now time.Time) Admin {
 	return a
 }
 
+// Stale rows are dropped, but not looked for on every attempt: once a minute is enough, also after the clock went back.
+func TestStaleLoginFailuresAreSweptOnceAMinute(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	const window, lock = time.Hour, 15 * time.Minute
+	record := func(login string, at time.Time) {
+		t.Helper()
+		if _, err := s.RecordLoginFailure(ctx, login, at, 5, window, lock); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := func() (n int) {
+		t.Helper()
+		if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM login_failure`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	record("a", now.Add(-2*time.Hour))
+	record("b", now)
+	if rows() != 1 {
+		t.Fatalf("a stale row stayed: %d rows", rows())
+	}
+	record("c", now.Add(-90*time.Minute)) // the clock went back: sweeps, nothing is stale yet
+	record("d", now.Add(-90*time.Minute+30*time.Second))
+	if _, err := s.W.ExecContext(ctx, `UPDATE login_failure SET last_at = 1 WHERE login = 'c'`); err != nil {
+		t.Fatal(err)
+	}
+	record("e", now.Add(-90*time.Minute+59*time.Second))
+	if rows() != 4 {
+		t.Fatalf("swept again within the minute: %d rows", rows())
+	}
+	record("e", now.Add(-90*time.Minute+60*time.Second))
+	if rows() != 3 {
+		t.Fatalf("not swept after a minute: %d rows", rows())
+	}
+}
+
 func TestLoginFailures(t *testing.T) {
 	s := openTemp(t)
 	ctx := context.Background()
@@ -192,7 +231,7 @@ func TestPasswordCredential(t *testing.T) {
 	if _, err := s.RecordLoginFailure(ctx, c.Login, now, 5, time.Hour, 15*time.Minute); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreatePasswordSession(ctx, sess, c, c.Login); err != nil {
+	if err := s.CreatePasswordSession(ctx, sess, c, c.Login, "code:"+c.Login); err != nil {
 		t.Fatalf("session with the current credential: %v", err)
 	}
 	if f, err := s.LoginFailures(ctx, c.Login, now, time.Hour); err != nil || f.Failures != 0 {
@@ -204,7 +243,7 @@ func TestPasswordCredential(t *testing.T) {
 		}
 	}
 	sess.TokenHash = []byte("tok_locked")
-	if err := s.CreatePasswordSession(ctx, sess, c, c.Login); !errors.Is(err, ErrNotFound) {
+	if err := s.CreatePasswordSession(ctx, sess, c, c.Login, "code:"+c.Login); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session while the login is locked: %v", err)
 	}
 	if err := s.ClearLoginFailures(ctx, c.Login); err != nil {
@@ -214,7 +253,7 @@ func TestPasswordCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess.TokenHash = []byte("tok2")
-	if err := s.CreatePasswordSession(ctx, sess, c, c.Login); !errors.Is(err, ErrNotFound) {
+	if err := s.CreatePasswordSession(ctx, sess, c, c.Login, "code:"+c.Login); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("session with a replaced credential: %v", err)
 	}
 	if _, _, err := s.SessionWithAdmin(ctx, []byte("tok2")); err == nil {
