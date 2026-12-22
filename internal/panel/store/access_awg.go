@@ -19,16 +19,21 @@ import (
 // address it was given.
 const awgQuarantine = 24 * time.Hour
 
-// awgTakenSQL is the one definition of the peer indexes of profile ?1 that are not free at cutoff ?2: live and
-// quarantined device peers, and the synthetic checker's credentials. Only live device peers have a unique index behind
-// them, so every allocation reads its candidate from this and guards its write with "?3 NOT IN (awgTakenSQL)".
-// A rotation keeps the device's own index and does not allocate.
-const awgTakenSQL = `
-	SELECT idx FROM awg_peer
-	 WHERE profile_id = ?1 AND (released_at = 0 OR released_at > ?2)
+// awgTakenSQL is the one definition of the peer indexes of profile ?1 that are not free at cutoff ?2 for the person user (an
+// SQL expression, an empty string for nobody): live device peers, quarantined ones, and the synthetic checker's credentials. An index in quarantine
+// that was the person's own is free to them again: the quarantine keeps an address an old client may still use from other
+// people, and without this one person who makes and removes devices would use up the network for everybody. Only live device
+// peers have a unique index behind them, so every allocation reads its candidate from this and guards its write with
+// "?3 NOT IN (awgTakenSQL)". A rotation keeps the device's own index and does not allocate.
+func awgTakenSQL(user string) string {
+	return `
+	SELECT ap.idx FROM awg_peer ap
+	 WHERE ap.profile_id = ?1 AND (ap.released_at = 0 OR (ap.released_at > ?2
+	   AND NOT EXISTS (SELECT 1 FROM device_credential own WHERE own.id = ap.credential_id AND own.user_id = ` + user + `)))
 	UNION
 	SELECT c.awg_idx FROM health_probe_cred c JOIN inbound i ON i.id = c.inbound_id
 	 WHERE i.profile_id = ?1 AND c.awg_idx > 0`
+}
 
 func awgPurgeExpiredStmt(profileID string, cutoff int64) Stmt {
 	return Stmt{Query: `DELETE FROM awg_peer WHERE profile_id = ? AND released_at > 0 AND released_at <= ?`, Args: []any{profileID, cutoff}}
@@ -107,7 +112,7 @@ func (a Access) AddAWGDevice(ctx context.Context, add AWGDeviceAdd, now time.Tim
 		if used >= add.Limit {
 			return nil, &AccessLimitError{Used: used, Limit: add.Limit}
 		}
-		candidate, err := a.awgAllocIdxRead(ctx, add.ProfileID, add.MaxIdx, cutoff)
+		candidate, err := a.awgAllocIdxRead(ctx, add.ProfileID, add.Device.UserID, add.MaxIdx, cutoff)
 		if err != nil {
 			return nil, accMapErr(err)
 		}
@@ -129,7 +134,7 @@ func (a Access) AddAWGDevice(ctx context.Context, add AWGDeviceAdd, now time.Tim
 		guardSQL := `(
 			(` + accLimitDevices("?4", now) + `) < ?5
 			AND EXISTS (SELECT 1 FROM profile WHERE id = ?1 AND critical_epoch = ?6)
-			AND ?3 NOT IN (` + awgTakenSQL + `)
+			AND ?3 NOT IN (` + awgTakenSQL("?4") + `)
 		)`
 		stmts := []Stmt{
 			guard(guardSQL, add.ProfileID, cutoff, int64(idx), device.UserID, int64(add.Limit), epoch),
@@ -149,9 +154,10 @@ func (a Access) AddAWGDevice(ctx context.Context, add AWGDeviceAdd, now time.Tim
 	return idx, nil
 }
 
-func (a Access) awgAllocIdxRead(ctx context.Context, profileID string, maxIdx int, cutoff int64) (int, error) {
+// awgAllocIdxRead picks a free peer index of the profile for the person userID ("": for nobody, the synthetic checker).
+func (a Access) awgAllocIdxRead(ctx context.Context, profileID, userID string, maxIdx int, cutoff int64) (int, error) {
 	rows, err := a.s.R.QueryContext(ctx,
-		`SELECT idx FROM (`+awgTakenSQL+`) taken ORDER BY idx`, profileID, cutoff)
+		`SELECT idx FROM (`+awgTakenSQL("?3")+`) taken ORDER BY idx`, profileID, cutoff, userID)
 	if err != nil {
 		return 0, err
 	}
@@ -269,7 +275,7 @@ func (a Access) EnsureKeyPathCred(ctx context.Context, deviceID, profileID, path
 			FROM (SELECT 1) AS anchor
 			LEFT JOIN device d ON d.id = ?2 AND d.kind = 'key' AND d.revoked_at IS NULL
 			LEFT JOIN profile p ON p.id = ?1`, profileID, deviceID, path)
-		r.add(appendRows(&taken, scanAWGTakenIndex), `SELECT ?1 AS profile_id, taken.idx FROM (`+awgTakenSQL+`) taken`, profileID, cutoff)
+		r.add(appendRows(&taken, scanAWGTakenIndex), `SELECT ?1 AS profile_id, taken.idx FROM (`+awgTakenSQL(`(SELECT user_id FROM device WHERE id = ?3)`)+`) taken`, profileID, cutoff, deviceID)
 		if err := r.run(ctx, a.s); err != nil {
 			return nil, accMapErr(err)
 		}
@@ -296,17 +302,13 @@ func (a Access) EnsureKeyPathCred(ctx context.Context, deviceID, profileID, path
 		guardSQL := `EXISTS (SELECT 1 FROM device d
 			JOIN device_credential c ON c.device_id = d.id AND c.protocol = 'awg' AND c.profile_id = ?1 AND c.path = '' AND c.revoked_at IS NULL
 			JOIN awg_peer ap ON ap.credential_id = c.id AND ap.released_at = 0
-			WHERE d.id = ?2 AND d.user_id = ?4 AND d.kind = 'key' AND d.revoked_at IS NULL)
+			WHERE d.id = ?7 AND d.user_id = ?4 AND d.kind = 'key' AND d.revoked_at IS NULL)
 			AND EXISTS (SELECT 1 FROM profile WHERE id = ?1 AND critical_epoch = ?5)
 			AND ` + awgPathExistsSQL("?1", "?6") + `
-			AND NOT EXISTS (SELECT 1 FROM device_credential WHERE device_id = ?2 AND profile_id = ?1 AND path = ?6 AND revoked_at IS NULL)
-			AND CAST(?3 AS INTEGER) NOT IN (
-				SELECT idx FROM awg_peer WHERE profile_id = ?1 AND (released_at = 0 OR released_at > ?7)
-				UNION SELECT c.awg_idx FROM health_probe_cred c JOIN inbound i ON i.id = c.inbound_id
-					WHERE i.profile_id = ?1 AND c.awg_idx > 0
-			)`
+			AND NOT EXISTS (SELECT 1 FROM device_credential WHERE device_id = ?7 AND profile_id = ?1 AND path = ?6 AND revoked_at IS NULL)
+			AND CAST(?3 AS INTEGER) NOT IN (` + awgTakenSQL("?4") + `)`
 		stmts := []Stmt{
-			guard(guardSQL, profileID, deviceID, int64(idx), device.UserID, device.Epoch, path, cutoff),
+			guard(guardSQL, profileID, cutoff, int64(idx), device.UserID, device.Epoch, path, deviceID),
 			awgPurgeExpiredStmt(profileID, cutoff),
 		}
 		stmts = append(stmts, accInsertCredStmts([]AccessCred{cred})...)
@@ -499,7 +501,7 @@ func (a Access) ensureLinkAWGCreds(ctx context.Context, dev AccessDevice, limit 
 		}
 		r.add(appendRows(&profileEpochs, scanAccessProfileEpoch), `SELECT id, critical_epoch FROM profile WHERE id IN (SELECT value FROM json_each(?))`, accJSON(profileIDs))
 		for _, profileID := range profileIDs {
-			r.add(appendRows(&taken, scanAWGTakenIndex), `SELECT ?1 AS profile_id, taken.idx FROM (`+awgTakenSQL+`) taken`, profileID, cutoff)
+			r.add(appendRows(&taken, scanAWGTakenIndex), `SELECT ?1 AS profile_id, taken.idx FROM (`+awgTakenSQL("?3")+`) taken`, profileID, cutoff, userID)
 		}
 		type pathWant struct {
 			ProfileID string `json:"profile_id"`
@@ -647,7 +649,7 @@ func (a Access) ensureLinkAWGCreds(ctx context.Context, dev AccessDevice, limit 
 				AND EXISTS (SELECT 1 FROM profile WHERE id = ?1 AND critical_epoch = ?6)
 				AND NOT EXISTS (SELECT 1 FROM device_credential WHERE device_id = ?4 AND profile_id = ?1 AND path = `+pathArg+` AND revoked_at IS NULL)
 				AND (`+pathArg+` = '' OR `+awgPathExistsSQL("?1", pathArg)+`)
-				AND CAST(?3 AS INTEGER) NOT IN (`+awgTakenSQL+`)`, args...))
+				AND CAST(?3 AS INTEGER) NOT IN (`+awgTakenSQL("?5")+`)`, args...))
 			stmts = append(stmts, awgPurgeExpiredStmt(issue.profileID, cutoff))
 			stmts = append(stmts, accInsertCredStmts([]AccessCred{issue.cred})...)
 			stmts = append(stmts, awgInsertPeerStmt(issue.cred.ID, issue.profileID, issue.idx, issue.publicKey, now))
