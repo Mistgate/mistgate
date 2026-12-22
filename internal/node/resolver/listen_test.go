@@ -307,7 +307,7 @@ func TestListenTruncatesUDPToClientSize(t *testing.T) {
 	})}
 	go srv.ActivateAndServe()
 	defer srv.Shutdown()
-	r := New(func() []string { return []string{upstream.Addr().String()} }, func() bool { return true }, nil)
+	r := New(func() []string { return []string{upstream.Addr().String()} }, func() bool { return true }, nil, nil)
 	a := netip.MustParseAddr("127.0.0.1")
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)

@@ -557,7 +557,7 @@ func (u *resolverRecordedUDP) Close() error { u.owner.closed.Add(1); return u.Eg
 func TestUDPNodeResolverFlowClosesAfterItsAnswers(t *testing.T) {
 	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
 	var sockets socketLog
-	rec := &resolverCloseRecorder{Egress: resolver.New(nil, func() bool { return true }, nil).Wrap(sockets.egress(nil, nil))}
+	rec := &resolverCloseRecorder{Egress: resolver.New(nil, func() bool { return true }, nil, nil).Wrap(sockets.egress(nil, nil))}
 	h := newHarness(t, []plugin.UserCred{alice.cred}, &testEgress{udpFactory: rec.UDP}, timings{})
 	_, body, writer := openUDP(t, h, alice)
 	defer writer.Close()

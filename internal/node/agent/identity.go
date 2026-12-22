@@ -44,6 +44,9 @@ const (
 	fileMeta       = "agent.json"             // panel address, agent SNI, node id
 	fileState      = "state.json"             // last applied desired state
 	fileApplyMark  = "applying-inbounds.json" // inbounds whose apply did not return before the last process exit
+	// fileResolverGiven is there once the node resolver's address was given out (NodeSettings.node_resolver_standby). A file of
+	// its own: an older agent drops the field when it rewrites state.json, and leaves this alone.
+	fileResolverGiven = "resolver-given"
 )
 
 // renewBefore is how long before expiry the agent renews (day 20 of 30).

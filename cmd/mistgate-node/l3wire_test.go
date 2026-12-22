@@ -421,3 +421,23 @@ func TestWireEgressLimitsAPersonsUDPSessions(t *testing.T) {
 		t.Fatal("the oldest session is still open")
 	}
 }
+
+// Switched off on a node whose resolver address was given out: the session is still the resolver's.
+func TestWireResolverOnStandby(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverStandby: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := cfg.Egress("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := e.UDP(dnsdefaults.NodeResolver + ":53")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u.Close()
+	if kind := fmt.Sprintf("%T", u); !strings.Contains(kind, "resolver.") {
+		t.Errorf("not a session of the resolver: %s", kind)
+	}
+}

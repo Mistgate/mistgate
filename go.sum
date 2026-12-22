@@ -259,6 +259,8 @@ github.com/mistgate/mist v0.0.0-20261222084440-e13c6c9dcd2f h1:0YUeEosyMYxMs6ITo
 github.com/mistgate/mist v0.0.0-20261222084440-e13c6c9dcd2f/go.mod h1:gdYovGjmiIjdRP2jc+Df1B8NGP8zv2HvCAidj3X9Y2A=
 github.com/mistgate/mistgate-dns v0.1.7 h1:ZwtJ2Od98E66RvR2qZ2UOpVro77gX7cqbxTb/gsk09Q=
 github.com/mistgate/mistgate-dns v0.1.7/go.mod h1:fc5rOm5O+PIz8dWtBFIhJ5FqH1SpXhL80gdnmYUuLDk=
+github.com/mistgate/mistgate-dns v0.1.8 h1:9A/eNyl/aoSo3e7r0iivVOkpIsvJMKfFr+YRPWOggxM=
+github.com/mistgate/mistgate-dns v0.1.8/go.mod h1:fc5rOm5O+PIz8dWtBFIhJ5FqH1SpXhL80gdnmYUuLDk=
 github.com/moby/docker-image-spec v1.3.1 h1:jMKff3w6PgbfSa69GfNg+zN/XLhfXJGnEx3Nl2EsFP0=
 github.com/moby/docker-image-spec v1.3.1/go.mod h1:eKmb5VW8vQEh/BAr2yvVNvuiJuY6UIocYsFu/DxxRpo=
 github.com/moby/moby/api v1.56.0 h1:GQzua3NA599ASSIICx0iFgiJeO9YkdDARvQsm23ZZuQ=

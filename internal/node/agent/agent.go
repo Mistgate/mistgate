@@ -201,6 +201,7 @@ type Agent struct {
 	out                     *outbox
 	jobs                    chan job
 	settings                atomic.Pointer[pb.NodeSettings]
+	resolverGiven           atomic.Bool // NodeSettings.node_resolver_standby, latched (l3.go)
 	clientIPv6DoctorPending atomic.Bool
 	clientIPv6DoctorRunning atomic.Bool
 	linkAdvertised          atomic.Bool                                             // the last HelloAck advertised the signed link
@@ -292,7 +293,7 @@ type Agent struct {
 	warpErr, tunErr     string
 	resolverErr         string // why DNS on the tunnel addresses does not work, as last logged
 	resolverUp          bool   // it is served on some tunnel address
-	resolverUsed        bool   // sockets or the DNS table may be there; false = the resolver was never on, nothing to remove
+	resolverUsed        bool   // sockets or the DNS table may be there; false = it never served, nothing to remove
 	tunV6               string // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
 	warpRouteErr        string
 	warpNoted           bool
@@ -796,7 +797,9 @@ func (a *Agent) restore(ctx context.Context) {
 			a.log.Warn("persisted state ignored", "code", "persisted_state_invalid", "err", err)
 		}
 	}
+	a.loadResolverGiven()
 	if m.settings != nil {
+		a.keepResolverGiven(m.settings)
 		a.settings.Store(m.settings)
 		a.configureNetworks(m.settings)
 	}
@@ -1847,6 +1850,7 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 		// inbound hashes match, and the sweep is up to 30 s away. The tunnel firewall follows the switch at once.
 		changed := ack.Settings.GetClientIpv6Disabled() != a.settings.Load().GetClientIpv6Disabled() ||
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
+		a.keepResolverGiven(ack.Settings)
 		a.settings.Store(ack.Settings)
 		a.configureNetworks(ack.Settings)
 		a.mirror.setKey(ack.Settings.SubMirrorKey)
