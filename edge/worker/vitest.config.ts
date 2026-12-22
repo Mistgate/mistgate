@@ -66,7 +66,8 @@ export default defineConfig({
             },
           }),
         ],
-        test: { name: "workers", include: ["test/do/*.test.ts"] },
+        // these tests wait for real alarms (3.8 s in the longest): the default limit of 5 s leaves a busy runner too little
+        test: { name: "workers", include: ["test/do/*.test.ts"], testTimeout: 15_000 },
       },
       {
         plugins: [
