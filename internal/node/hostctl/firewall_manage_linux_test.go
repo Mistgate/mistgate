@@ -612,3 +612,104 @@ func TestEnableFirewallLetsMistgateForwardingThroughTheClosedUFW(t *testing.T) {
 		}
 	})
 }
+
+// `sshd -T` reads the file: a port changed there and not restarted yet is not the one people log in on. The old port's rule
+// goes only once nothing listens on it.
+func TestGuardKeepsTheSSHPortStillListenedOn(t *testing.T) {
+	f := newFirewallHost(t, false, "ACCEPT")
+	f.h.procRoot = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(f.h.procRoot, "net"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	listen := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(f.h.procRoot, "net", "tcp"), []byte("  sl  local_address rem_address   st\n"+body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listen("   0: 00000000:08AE 00000000:0000 0A\n") // 2222
+	ctx := context.Background()
+	if _, err := f.h.EnableFirewall(ctx, FirewallRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.h.ConfirmFirewall(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	sweep := func() {
+		t.Helper()
+		f.h.guardAt = time.Now().Add(-firewallGuardResync - time.Second)
+		if err := f.h.SyncFirewallGuard(ctx, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, fresh := "allow 2222/tcp comment 'mistgate-node-guard-v1-tcp-2222'", "allow 2022/tcp comment 'mistgate-node-guard-v1-tcp-2022'"
+	f.sshdT = "port 2022\n"
+	sweep()
+	sweep()
+	if !f.has(old) || !f.has(fresh) {
+		t.Fatalf("while sshd still listens on 2222: %q", f.rules)
+	}
+	listen("   0: 00000000:07E6 00000000:0000 0A\n   1: 00000000:08AE 00000000:0000 01\n") // 2022; an open session on 2222 is no listener
+	sweep()
+	if f.has(old) || !f.has(fresh) {
+		t.Fatalf("after sshd moved: %q", f.rules)
+	}
+}
+
+// The port was changed in sshd's file and sshd not restarted: managing the firewall must not close the port people still log in
+// on. Once nothing listens there its rule goes.
+func TestEnableFirewallKeepsPort22WhileItIsListenedOn(t *testing.T) {
+	f := newFirewallHost(t, false, "ACCEPT")
+	f.h.procRoot = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(f.h.procRoot, "net"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tcp := filepath.Join(f.h.procRoot, "net", "tcp")
+	if err := os.WriteFile(tcp, []byte("  sl  local_address rem_address   st\n   0: 00000000:0016 00000000:0000 0A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.sshdT = "port 2022\n"
+	ctx := context.Background()
+	if _, err := f.h.EnableFirewall(ctx, FirewallRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	old, fresh := "allow 22/tcp comment 'mistgate-node-guard-v1-tcp-22'", "allow 2022/tcp comment 'mistgate-node-guard-v1-tcp-2022'"
+	if !f.has(old) || !f.has(fresh) {
+		t.Fatalf("while sshd still listens on 22: %q", f.rules)
+	}
+	if err := f.h.ConfirmFirewall(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tcp, []byte("  sl  local_address rem_address   st\n   0: 00000000:07E6 00000000:0000 0A\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.h.guardAt = time.Now().Add(-firewallGuardResync - time.Second)
+	if err := f.h.SyncFirewallGuard(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	if f.has(old) || !f.has(fresh) {
+		t.Fatalf("after sshd moved: %q", f.rules)
+	}
+}
+
+// A UFW that was off before goes off again without the agent's port rules: the inbound sync never touches an inactive one,
+// so they would open those ports whenever the owner switched it on. One that was on keeps them.
+func TestDisableFirewallTakesThePortRulesOfAUFWThatGoesOff(t *testing.T) {
+	for _, was := range []bool{false, true} {
+		f := newFirewallHost(t, was, "ACCEPT", "allow 5432/tcp")
+		ctx := context.Background()
+		if _, err := f.h.EnableFirewall(ctx, FirewallRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.h.ConfirmFirewall(ctx, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.h.DisableFirewall(ctx); err != nil {
+			t.Fatal(err)
+		}
+		tagged := slices.ContainsFunc(f.rules, func(r string) bool { return strings.Contains(r, "mistgate-node-managed-") })
+		if tagged != was || !f.has("allow 5432/tcp") {
+			t.Errorf("UFW on before: %v, rules after: %q", was, f.rules)
+		}
+	}
+}

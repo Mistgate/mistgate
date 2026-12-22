@@ -92,10 +92,12 @@ command -v nft >/dev/null 2>&1 || exit 21
 // Provider firewalls cannot be reached through this SSH connection, and an
 // inactive firewall is deliberately left inactive.
 //
-// UFW: 80/tcp, 443/tcp and 443/udp carry hostctl.ProvisionUFWTag so the agent removes them when the node is retired
-// (hostctl.Cleanup); a rule the owner already had is left alone and untagged. The SSH rule is never tagged: removing
-// it could lock the owner out. firewalld: each port goes in at runtime and permanently, without --reload, which would
-// drop runtime-only rules such as fail2ban bans and Docker chains.
+// Only the ports the node serves are opened, never the SSH port: the panel is already logged in through it, so it is open
+// to the panel, and a rule of ours would widen what the owner limited to some addresses (UFW also takes it over a "limit"
+// rule of the same port). UFW: 80/tcp, 443/tcp and 443/udp carry hostctl.ProvisionUFWTag so the agent removes them when
+// the node is retired (hostctl.Cleanup); a rule the owner already had is left alone and untagged. firewalld: each port goes
+// in at runtime and permanently, without --reload, which would drop runtime-only rules such as fail2ban bans and Docker
+// chains.
 const remoteFirewallPreparationScript = `set -eu
 ssh_port="${1:-}"
 case "$ssh_port" in
@@ -104,7 +106,6 @@ esac
 if [ "$ssh_port" -lt 1 ] || [ "$ssh_port" -gt 65535 ]; then exit 10; fi
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
-  ufw allow "$ssh_port/tcp" >/dev/null
   for rule in 80/tcp 443/tcp 443/udp; do
     if ufw show added 2>/dev/null | grep -qx "ufw allow $rule"; then continue; fi
     ufw allow "$rule" comment ` + hostctl.ProvisionUFWTag + ` >/dev/null
@@ -116,7 +117,7 @@ if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>
   if [ -z "$zones" ]; then zones="$(firewall-cmd --get-default-zone)"; fi
   printf '%s\n' "$zones" | while IFS= read -r zone; do
     [ -n "$zone" ] || continue
-    for rule in "$ssh_port/tcp" 80/tcp 443/tcp 443/udp; do
+    for rule in 80/tcp 443/tcp 443/udp; do
       firewall-cmd --zone="$zone" --add-port="$rule" >/dev/null
       firewall-cmd --zone="$zone" --add-port="$rule" --permanent >/dev/null
     done

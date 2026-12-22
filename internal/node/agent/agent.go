@@ -262,10 +262,12 @@ type Agent struct {
 	replaced map[string]bool   // inbounds removed because their place changed, applied again next: not a new profile
 
 	// Owned by the worker goroutine (and by restore, which runs before the worker starts).
-	held    map[string]*held
-	hops    []hostctl.Hop
-	hopsSet bool
-	nft     nftmissing.Watch // the server has no nft command: said once when it goes, once when it is back (nft.go)
+	held       map[string]*held
+	hops       []hostctl.Hop
+	hopsSet    bool
+	nft        nftmissing.Watch // the server has no nft command: said once when it goes, once when it is back (nft.go)
+	restoreErr string           // why the last look for removed tables failed, as last logged (nft.go)
+	tablesGone string           // the tables the last look found removed, as last logged
 	// warm: the persisted state was restored (or there was none), so an inbound that starts now was asked for, not
 	// brought back by this process starting (the reason of engine_started). upMarker is the update marker of a new build.
 	warm               bool
@@ -2203,6 +2205,7 @@ func (a *Agent) handle(ctx context.Context, j job) {
 	case j.retire != nil:
 		a.retire(ctx, j)
 	case j.sweep:
+		a.restoreTables(ctx)
 		if forwardFix, ok := a.host.(hostctl.ForwardExceptionReassertor); ok {
 			if err := forwardFix.ReassertForwardExceptions(ctx); err != nil {
 				a.log.Warn("doctor forwarding exceptions could not be reasserted", "code", "doctor_forwarding_sync_failed", "err", err)
@@ -2297,6 +2300,10 @@ func (a *Agent) restartInbound(ctx context.Context, r *pb.RestartInbound) *pb.Co
 	return &pb.CommandResult{RequestId: r.RequestId, Ok: len(errs) == 0, Error: errString(errs), Affected: affected}
 }
 
+// Each UFW rule of the cleanup is a run of ufw of its own, a second or more each; the state directory is wiped right after, so
+// what is not removed in this time stays for good.
+const retireCleanupTimeout = 2 * time.Minute
+
 // retire stops the engines, removes what the agent installed on the host, answers, deletes its own state
 // and key material and makes Run return ErrRetired. It always runs to the end: the panel has already
 // revoked the certificate, so a half-retired node that keeps trying would only loop. Failures are
@@ -2307,7 +2314,7 @@ func (a *Agent) retire(ctx context.Context, j job) {
 	defer a.busy.Add(-1)
 	a.closeEngines()
 	var errs []error
-	hctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	hctx, cancel := context.WithTimeout(context.Background(), retireCleanupTimeout)
 	// The WARP tunnel, its routes and rules: an orphaned "unreachable default" would black-hole sockets. Only when this node
 	// has (or routes into) WARP: the cleanup removes only our rules and routes, but its routing table number may also be
 	// another tool's on the host (wg-quick: 51820), so a node that never had WARP does not run it on retire.
@@ -2323,6 +2330,8 @@ func (a *Agent) retire(ctx context.Context, j job) {
 			errs = append(errs, fmt.Errorf("firewall restore: %w", err))
 		}
 	}
+	cancel()
+	hctx, cancel = context.WithTimeout(context.Background(), retireCleanupTimeout) // its own time, however long the steps above took
 	if err := a.host.Cleanup(hctx); err != nil {
 		errs = append(errs, fmt.Errorf("host cleanup: %w", err))
 	}
