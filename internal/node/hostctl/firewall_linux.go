@@ -179,10 +179,17 @@ func splitUFWInboundRuleKey(key string) (ufwInboundRule, bool) {
 }
 
 func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desiredTCP, resolverPorts []string) (err error) {
-	allAdded := false // every rule that was to be added is there
+	// stands says whether a rule for the port is there, whoever's it is; nil until UFW's list is read.
+	var stands func(protocol, expr string) bool
 	defer func() {
-		if err != nil && !allAdded && len(resolverPorts) > 0 {
-			err = errors.Join(err, ErrResolverRules)
+		if err == nil {
+			return
+		}
+		for _, expr := range resolverPorts {
+			if stands == nil || !stands("udp", expr) || !stands("tcp", expr) {
+				err = errors.Join(err, ErrResolverRules)
+				return
+			}
 		}
 	}()
 	out, err := h.ufw(ctx, "status")
@@ -205,6 +212,14 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 	// a port firewall management already holds open: adding ours would make UFW retag that rule as an inbound one, and a
 	// later inbound delete would then close SSH
 	guard := guardKeysIn(string(added))
+	addedNow := map[string]bool{}
+	stands = func(protocol, expr string) bool {
+		key := ufwInboundRuleKey(protocol, expr)
+		_, ours := owned[key]
+		_, held := guard[key]
+		_, theirs := foreign[key]
+		return ours || held || theirs || addedNow[key]
+	}
 	desired := make([]ufwInboundRule, 0, len(desiredUDP)+len(desiredTCP))
 	for _, expr := range desiredUDP {
 		desired = append(desired, ufwInboundRule{protocol: "udp", expr: expr})
@@ -270,8 +285,8 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 		if err := h.runUFWRule(ctx, "allow", rule.protocol, rule.expr); err != nil {
 			return err
 		}
+		addedNow[key] = true
 	}
-	allAdded = true
 	if len(blocked) > 0 {
 		return fmt.Errorf("UFW has your own rule(s) %s for a Mistgate listener; Mistgate left them as they are", strings.Join(blocked, ", "))
 	}

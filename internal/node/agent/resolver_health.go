@@ -95,12 +95,12 @@ func (a *Agent) resolverHealthLoop(ctx context.Context) {
 		checked := h.of
 		h.mu.Unlock()
 		if key != checked || due == nil {
-			check, took, code := a.probeResolver(ctx)
+			check, took, code, stands := a.probeResolver(ctx, key)
 			if ctx.Err() != nil {
 				return
 			}
 			h.mu.Lock()
-			if _, now := a.resolverMode(); now != key {
+			if _, now := a.resolverMode(); !stands || now != key {
 				h.mu.Unlock()
 				due = nil // switched meanwhile: this result is of the old mode, ask again at once
 				continue
@@ -125,19 +125,29 @@ func (a *Agent) resolverHealthLoop(ctx context.Context) {
 	}
 }
 
-// probeResolver checks once and, after a bad result, once more: the second word is the one that counts, so that one lost
-// packet raises no alarm.
-func (a *Agent) probeResolver(ctx context.Context) (pb.ResolverCheck, time.Duration, string) {
-	check, took, code := a.checkResolver(ctx)
+// probeResolver checks the mode of key once and, after a bad result, once more: the second word is the one that counts, so
+// that one lost packet raises no alarm. A switch during the pause ends it, with nothing asked for the mode that is gone;
+// stands = false then.
+func (a *Agent) probeResolver(ctx context.Context, key string) (check pb.ResolverCheck, took time.Duration, code string, stands bool) {
+	check, took, code = a.checkResolver(ctx)
 	if check == pb.ResolverCheck_RESOLVER_CHECK_OK {
-		return check, took, code
+		return check, took, code, true
 	}
-	select {
-	case <-ctx.Done():
-		return check, took, code
-	case <-a.resolverAfter(resolverCheckAgain):
+	pause := a.resolverAfter(resolverCheckAgain)
+	for over := false; !over; {
+		select {
+		case <-ctx.Done():
+			return check, took, code, false
+		case <-pause:
+			over = true
+		case <-a.health.wake: // the same pause goes on when the settings changed in something else
+		}
+		if _, now := a.resolverMode(); now != key {
+			return check, took, code, false
+		}
 	}
-	return a.checkResolver(ctx)
+	check, took, code = a.checkResolver(ctx)
+	return check, took, code, true
 }
 
 func (a *Agent) checkResolver(ctx context.Context) (pb.ResolverCheck, time.Duration, string) {

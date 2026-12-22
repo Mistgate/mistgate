@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	core "github.com/mistgate/mistgate-dns/resolver"
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -121,15 +124,35 @@ func checking(h *harness) bool {
 	return h.a.health.running
 }
 
-// Off and never marked, nothing runs and nothing is said.
+// Off and never marked, nothing runs, and a batch is byte for byte that of a build without the resolver.
 func TestResolverHealthOfANodeThatNeverHadIt(t *testing.T) {
-	f := &fakeCheck{}
-	h, c := checkedNode(t, f)
+	f, c := &fakeCheck{}, newCheckClock()
+	h := newHarness(t, harnessOpts{noStart: true, cfg: func(cfg *Config) {
+		cfg.ResolverCheck = f.check
+		cfg.ResolverTake = func() core.Counters { return core.Counters{} } // nothing was ever asked
+	}})
+	h.a.sweepEvery, h.a.statsEvery, h.a.resolverAfter = time.Hour, time.Hour, c.after // no batch but the test's own
+	h.start()
+	h.waitConnected()
 	pushSettings(t, h, 1, &pb.NodeSettings{})
 	pushSettings(t, h, 2, &pb.NodeSettings{DnsResolvers: []string{"192.0.2.1"}})
-	b := h.a.buildBatch(t.Context(), time.Unix(1000, 0), time.Unix(1010, 0))
-	if b.Resolver != nil || b.ResolverCounters != nil || checking(h) || f.called() != 0 || len(c.asked) != 0 {
-		t.Errorf("report %v, counters %v, loop %v, %d checks", b.Resolver, b.ResolverCounters, checking(h), f.called())
+	batch := func() []byte {
+		t.Helper()
+		b := h.a.buildBatch(t.Context(), time.Unix(1000, 0), time.Unix(1010, 0))
+		b.Host, b.Journal = nil, nil // what the machine measures differs from call to call
+		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	with := batch()
+	if checking(h) || f.called() != 0 || len(c.asked) != 0 {
+		t.Errorf("loop %v, %d checks", checking(h), f.called())
+	}
+	h.a.cfg.ResolverCheck, h.a.cfg.ResolverTake = nil, nil
+	if without := batch(); !bytes.Equal(with, without) {
+		t.Errorf("the batches differ: %d and %d bytes", len(with), len(without))
 	}
 }
 
@@ -212,6 +235,38 @@ func TestResolverCheckFollowsTheSwitches(t *testing.T) {
 	wantCheck(t, h, "standby", modeStandby, checkOK, "")
 	if r := h.a.resolverReport(0); !r.AddressGiven || f.called() != calls+1 {
 		t.Errorf("report %v after %d more checks", r, f.called()-calls)
+	}
+}
+
+// A switch during the 5 seconds is not waited out, and a switch-off sends no second check. What changes nothing of the
+// resolver leaves the pause as it was.
+func TestResolverPauseHearsTheSwitch(t *testing.T) {
+	f := &fakeCheck{answers: []checkAnswer{{err: errors.New("unavailable")}}}
+	h, c := checkedNode(t, f)
+	heard := func() { eventually(t, func() bool { return len(h.a.health.wake) == 0 }, "the loop to hear it") }
+	pushSettings(t, h, 1, &pb.NodeSettings{NodeResolverEnabled: true})
+	c.next(t, 5*time.Second) // never ended
+	pushSettings(t, h, 2, &pb.NodeSettings{NodeResolverEnabled: true, DnsResolvers: []string{"192.0.2.1"}})
+	again := c.next(t, 5*time.Second) // the new mode was checked at once
+	if got := f.called(); got != 2 {
+		t.Errorf("%d checks after the switch", got)
+	}
+	pushSettings(t, h, 3, &pb.NodeSettings{NodeResolverEnabled: true, DnsResolvers: []string{"192.0.2.1"}, StatsIntervalS: 30})
+	heard()
+	endPause(again)
+	minute := c.next(t, time.Minute) // the same pause went on: no other was asked for
+	wantCheck(t, h, "the second word", modeServers, checkFailed, "probe_failed")
+	if got := f.called(); got != 3 {
+		t.Errorf("%d checks", got)
+	}
+
+	endPause(minute)
+	c.next(t, 5*time.Second)
+	calls := f.called()
+	pushSettings(t, h, 4, &pb.NodeSettings{})
+	eventually(t, func() bool { return !checking(h) }, "the loop to end")
+	if got := f.called(); got != calls {
+		t.Errorf("%d checks after a switch-off", got-calls)
 	}
 }
 
@@ -332,6 +387,12 @@ func TestResolverReportsTheBlockList(t *testing.T) {
 	off := blocklistSettings(false, raw)
 	off.NodeResolverStandby = true
 	pushSettings(t, h, 1, off)
+	// The list leaves the report's memory with the resolver's, not only the report of a standby.
+	eventually(t, func() bool {
+		h.a.health.mu.Lock()
+		defer h.a.health.mu.Unlock()
+		return h.a.health.names == 0
+	}, "the list to be forgotten")
 	if r := h.a.resolverReport(0); r == nil || r.BlockNames != 0 || r.BlockUpdatedUnix != 0 {
 		t.Errorf("standby blocks nothing: %v", r)
 	}

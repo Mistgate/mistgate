@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	core "github.com/mistgate/mistgate-dns/resolver"
 )
@@ -62,4 +63,24 @@ func TestTakeKeepsCountsAcrossCores(t *testing.T) {
 	on.Store(true)
 	plain(ask("e.example."))
 	want("on without recursion", 1, 0, 0, 1)
+}
+
+// An answer out of date, served because nobody answers now, is one from the cache; a query with nothing to serve fails.
+func TestTakeCountsStaleAnswersAndFailures(t *testing.T) {
+	n := newFakeNet()
+	n.ttl = 1
+	h, _ := switched(n, "192.0.2.1")
+	u := flowUDP(t, h.Wrap(new(fakeEgress)), magicAddr)
+	if !answered(u(ask("a.example."))) {
+		t.Fatal("no answer to keep")
+	}
+	n.mu.Lock()
+	n.cut = func(string) bool { return true }
+	n.mu.Unlock()
+	time.Sleep(1100 * time.Millisecond) // the answer's time to live
+	u(ask("a.example."))
+	u(ask("b.example."))
+	if got := h.Take(); got != (core.Counters{Queries: 3, Hits: 1, SERVFAIL: 1}) {
+		t.Errorf("%+v", got)
+	}
 }

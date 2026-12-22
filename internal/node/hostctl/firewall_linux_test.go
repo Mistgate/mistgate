@@ -412,23 +412,37 @@ func TestSyncInboundPortsReportsADenyOfAListenerOnTheResolverPort(t *testing.T) 
 	}
 }
 
-// A UFW that fails before the resolver's rules are there says so; the owner's deny of another port does not concern them.
+// A UFW failure says the resolver's ports may be closed only when one of their rules is not there, or cannot be seen.
 func TestSyncInboundPortsMarksAFailureOfTheResolverRules(t *testing.T) {
+	pair := []string{"15353", "15354"}
+	there := []string{}
+	for _, port := range pair {
+		there = append(there, "allow "+port+"/udp comment '"+ufwInboundCommentPrefix+port+"'", "allow "+port+"/tcp comment '"+ufwInboundTCPCommentPrefix+port+"'")
+	}
 	for name, tc := range map[string]struct {
-		ports []string
-		fw    fakeUFW
-		mark  bool
+		ports  []string
+		rules  []string
+		fail   error // of every rule that is added or deleted
+		noList bool
+		mark   bool
 	}{
-		"ufw refuses":          {[]string{"15353", "15354"}, fakeUFW{fail: errors.New("boom")}, true},
-		"no resolver":          {nil, fakeUFW{fail: errors.New("boom")}, false},
-		"the owner's own deny": {[]string{"15353", "15354"}, fakeUFW{rules: []string{"deny 443/udp"}}, false},
+		"ufw refuses their rules":            {ports: pair, fail: errors.New("boom"), mark: true},
+		"another port fails, theirs stand":   {ports: pair, rules: there, fail: errors.New("boom")},
+		"another port fails, one is missing": {ports: pair, rules: there[1:], fail: errors.New("boom"), mark: true},
+		"the list cannot be read":            {ports: pair, rules: there, noList: true, mark: true},
+		"no resolver":                        {fail: errors.New("boom")},
+		"the owner's own deny":               {ports: pair, rules: []string{"deny 443/udp"}},
 	} {
 		h, _ := testHost(t)
 		h.tun.dnsPorts = tc.ports
 		enableUFW(t, h, "yes")
-		fw := tc.fw
-		fw.t = t
-		h.run = fw.run
+		fw := &fakeUFW{t: t, rules: slices.Clone(tc.rules), fail: tc.fail}
+		h.run = func(ctx context.Context, stdin, cmd string, args ...string) ([]byte, error) {
+			if tc.noList && strings.HasSuffix(strings.Join(args, " "), "show added") {
+				return nil, errors.New("boom")
+			}
+			return fw.run(ctx, stdin, cmd, args...)
+		}
 		err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {Port: 15353}, {Port: 15354}}, []uint16{15353, 15354})
 		if err == nil || errors.Is(err, ErrResolverRules) != tc.mark {
 			t.Errorf("%s: %v", name, err)
