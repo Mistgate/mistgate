@@ -122,6 +122,25 @@ jobs:
           sudo MG_ROOT_TESTS=1 "$RUNNER_TEMP/awg.test" -test.run '^TestStandStockWireGuardKernel$' -test.v -test.count=1 -test.timeout=5m | tee "$RUNNER_TEMP/kernel.log"
           grep -q '^--- PASS: TestStandStockWireGuardKernel' "$RUNNER_TEMP/kernel.log" # a skipped test must not pass for a proof
 
+  node-rules:
+    # The node's nftables rules against real packets in network namespaces (port hopping, what may open a connection to a
+    # tunnel client, the tables coming back after "flush ruleset", the tunnel firewall and DNS). Needs root and a kernel with
+    # nft_fib and nft_redir, so a hosted runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends iproute2 nftables
+      - run: go test -c -o "$RUNNER_TEMP/hostctl.test" ./internal/node/hostctl
+      - name: rules in network namespaces
+        shell: bash # pipefail
+        run: |
+          sudo MG_ROOT_TESTS=1 "$RUNNER_TEMP/hostctl.test" -test.run '^TestLab(HostRules|TunnelFirewall|TunnelDNS)$' -test.v -test.count=1 -test.timeout=10m | tee "$RUNNER_TEMP/rules.log"
+          for t in HostRules TunnelFirewall TunnelDNS; do grep -q "^--- PASS: TestLab$t " "$RUNNER_TEMP/rules.log"; done # a skipped test must not pass for a proof
+
   buf:
     runs-on: ubuntu-24.04
     steps:

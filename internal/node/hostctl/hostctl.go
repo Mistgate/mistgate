@@ -46,6 +46,13 @@ type Host interface {
 	Cleanup(ctx context.Context) error
 }
 
+// TableRestorer is implemented by a host that can tell that something else on the server removed the agent's nft tables
+// ("nft flush ruleset", at the top of the usual /etc/nftables.conf, does) and puts them back. gone are the tables found
+// missing. The stub does not implement it.
+type TableRestorer interface {
+	RestoreTables(ctx context.Context) (gone []string, err error)
+}
+
 // Fixer is the part of the host the doctor's safe fixes need beyond Host. The Linux host implements it, the
 // stub returns ErrUnsupported; a caller type-asserts (`fx, ok := host.(Fixer)`). Cleanup undoes SetResolver.
 type Fixer interface {

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -320,6 +321,22 @@ func guardWanted(ssh []uint16, web80 bool, exceptions []FirewallException) []gua
 	return out
 }
 
+// guardSSH is the SSH part of the guard set of a managed UFW: what sshd says now, the panel's SSH port, and a port that had
+// an SSH rule and is still listened on. `sshd -T` reads the file, so a port changed there before sshd is restarted is not
+// yet the one people log in on: its rule may only go once nothing listens there.
+func (h *linuxHost) guardSSH(ssh []uint16, st FirewallState) []uint16 {
+	listening := map[uint16]bool{}
+	for _, f := range []string{"net/tcp", "net/tcp6"} {
+		addListenPorts(h.read(f), listening)
+	}
+	for _, p := range st.SSH {
+		if listening[p] {
+			ssh = append(ssh, p)
+		}
+	}
+	return normalizePorts(append(ssh, st.KeepTCP...))
+}
+
 // syncGuardRules makes UFW hold exactly the wanted guard rules. A rule the owner or the inbound sync already has for the
 // same port is not doubled (UFW would rewrite its comment): the port is open either way.
 func (h *linuxHost) syncGuardRules(ctx context.Context, wanted []guardRule) error {
@@ -493,8 +510,9 @@ func (h *linuxHost) rollbackTimerActive(ctx context.Context) bool {
 	return strings.TrimSpace(string(out)) == "active"
 }
 
-// restoreLocked puts UFW back as st says it was and removes the guard rules. The agent's inbound rules stay: they are
-// tagged and only ever touched by the inbound sync.
+// restoreLocked puts UFW back as st says it was and removes the guard rules. The agent's inbound rules stay in a UFW that
+// stays on, where the inbound sync keeps them. In one that goes off again they are removed too: the sync never touches an
+// inactive UFW, so they would open those ports the day the owner switches it on, whether or not anything still serves them.
 func (h *linuxHost) restoreLocked(ctx context.Context, st FirewallState) error {
 	var errs []error
 	if st.PrevPolicy == "allow" || st.PrevPolicy == "deny" || st.PrevPolicy == "reject" {
@@ -515,7 +533,28 @@ func (h *linuxHost) restoreLocked(ctx context.Context, st FirewallState) error {
 		_ = h.cleanupForwardExceptions(ctx)
 	}
 	h.inboundSynced = false
-	return h.syncGuardRules(ctx, nil)
+	var inbound error
+	if !st.PrevEnabled {
+		inbound = h.removeInboundRulesLocked(ctx)
+	}
+	return errors.Join(inbound, h.syncGuardRules(ctx, nil))
+}
+
+// removeInboundRulesLocked deletes the agent's tagged port rules whatever UFW's state (UFW lists and deletes rules while
+// it is off too). Rules that are not tagged as the agent's are never selected.
+func (h *linuxHost) removeInboundRulesLocked(ctx context.Context) error {
+	_, owned, _, err := h.ufwRuleSets(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, k := range slices.Sorted(maps.Keys(owned)) {
+		if r, ok := splitUFWInboundRuleKey(k); ok {
+			errs = append(errs, h.runUFWRule(ctx, "delete", r.protocol, r.expr))
+		}
+	}
+	h.inboundSynced = false
+	return errors.Join(errs...)
 }
 
 func (h *linuxHost) EnableFirewall(ctx context.Context, req FirewallRequest) (FirewallPlan, error) {
@@ -538,7 +577,7 @@ func (h *linuxHost) EnableFirewall(ctx context.Context, req FirewallRequest) (Fi
 	_ = os.Remove(mark)
 	wait := FirewallRollbackOf(req.Rollback)
 	st := FirewallState{Managed: true, PrevEnabled: p.UFWEnabled, PrevPolicy: p.Policy, Exceptions: req.Exceptions,
-		KeepTCP: normalizePorts(req.KeepTCP), ArmedUntil: time.Now().Add(wait).Unix()}
+		KeepTCP: normalizePorts(req.KeepTCP), SSH: p.SSH, ArmedUntil: time.Now().Add(wait).Unix()}
 	script, err := rollbackScript(st, mark)
 	if err != nil {
 		return p, err
@@ -723,11 +762,12 @@ func (h *linuxHost) SetFirewallExceptions(ctx context.Context, exceptions []Fire
 		return errors.New("sshd did not say which ports it listens on; nothing was changed, try again") // never drop SSH on a guess
 	}
 	h.guardKey = ""
+	ssh = h.guardSSH(ssh, st)
 	// apply, then store: after a failed sync the stored (old) set is what the next sweep puts back
-	if err := h.syncGuardRules(ctx, guardWanted(normalizePorts(append(ssh, st.KeepTCP...)), h.guardWeb80, exceptions)); err != nil {
+	if err := h.syncGuardRules(ctx, guardWanted(ssh, h.guardWeb80, exceptions)); err != nil {
 		return err
 	}
-	st.Exceptions = exceptions
+	st.Exceptions, st.SSH = exceptions, ssh
 	return h.saveFirewallState(st)
 }
 
@@ -779,7 +819,12 @@ func (h *linuxHost) SyncFirewallGuard(ctx context.Context, web80 bool) error {
 	if !found {
 		return nil // sshd did not answer this time: the SSH rules stay as they are, never dropped on a guess
 	}
-	h.guardErr = h.syncGuardRules(ctx, guardWanted(normalizePorts(append(ssh, st.KeepTCP...)), web80, st.Exceptions))
+	ssh = h.guardSSH(ssh, st)
+	h.guardErr = h.syncGuardRules(ctx, guardWanted(ssh, web80, st.Exceptions))
+	if h.guardErr == nil && !slices.Equal(ssh, st.SSH) {
+		st.SSH = ssh
+		h.guardErr = h.saveFirewallState(st)
+	}
 	h.guardKey, h.guardAt = fmt.Sprint(web80, st.Exceptions, st.KeepTCP), time.Now()
 	return h.guardErr
 }

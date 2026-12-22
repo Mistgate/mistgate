@@ -50,6 +50,9 @@ func TestDetectSSHPorts(t *testing.T) {
 		"no sshd binary: files":  {conf: map[string]string{"sshd_config": "Port 2022\n", "sshd_config.d/50-x.conf": "Port 2023\n"}, want: []uint16{2022, 2023}},
 		"socket activation":      {sshd: str("port 22\n"), socket: str("Listen=[::]:2222 (Stream)\nListen=0.0.0.0:2222 (Stream)\n"), want: []uint16{22, 2222}},
 		"nothing found":          {want: []uint16{22}},
+		// a port in ListenAddress is listened on although Port says otherwise; an address without one adds nothing
+		"ListenAddress port":     {sshd: str("port 22\nlistenaddress 0.0.0.0:2222\nlistenaddress [::]:2222\n"), want: []uint16{22, 2222}},
+		"ListenAddress in files": {conf: map[string]string{"sshd_config": "ListenAddress ::1\nListenAddress 192.0.2.1:2022 # x\nListenAddress [2001:db8::1]:2023\nListenAddress 192.0.2.2\n"}, want: []uint16{2022, 2023}},
 	} {
 		h, _ := testHost(t)
 		h.sshdConfDir = t.TempDir()
