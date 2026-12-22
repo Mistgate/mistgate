@@ -438,6 +438,9 @@ func TestRulesetLoadsInPrivateNetns(t *testing.T) {
 		if strings.Contains(string(out), "not permitted") || strings.Contains(string(out), "unshare failed") {
 			t.Skipf("no unprivileged namespaces: %s", out)
 		}
+		if strings.Contains(string(out), hopLocal) && strings.Contains(string(out), "No such file") {
+			t.Skipf("a kernel without nft fib (TestSetPortHopsWithoutFib has its rules): %s", out)
+		}
 		t.Fatalf("%v\n%s", err, out)
 	}
 	before, after, _ := strings.Cut(string(out), "AFTER-CLEANUP")
