@@ -8,6 +8,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // ControlRelay applies the mode controller (store.EvaluateRelayMode, a pure function) to one relay. The fleet calls it after the
@@ -44,11 +45,7 @@ func (s *Service) controlRelay(ctx context.Context, id string, notify, settle bo
 			return
 		}
 		capable := hasReverse(l.ViaNodeCaps) && hasReverse(l.ExitNodeCaps)
-		reserved, err := s.reservedRelayPort(ctx, entry.ID, "tcp", entry.BridgePort)
-		if err != nil { // logged
-			return
-		}
-		if capable && l.BridgeServed() && (entry.BridgePath == "" || reserved != "") {
+		if capable && l.BridgeServed() && (entry.BridgePath == "" || entry.BridgePort == plugin.SubHostPort && s.roleOn443(entry) != "") {
 			// A capability change can make a dormant endpoint usable after the node became a subscription host or a mirror.
 			if entry, err = s.ensureBridgeEndpoint(ctx, l.ViaNodeID, nil); err != nil {
 				s.log.Warn("choose the bridge endpoint of an entry", "code", "bridge_endpoint_failed", "relay", id, "err", err)

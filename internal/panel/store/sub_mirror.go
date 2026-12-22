@@ -329,9 +329,11 @@ type SubMirror struct {
 const subMirrorGrace = 3 * time.Minute
 
 // SubMirrors returns the mirrors in the order they were chosen.
+// Without a status there is nothing to compare, and the search for DueSeq would read every record to find none.
 func (s *Store) SubMirrors(ctx context.Context) ([]SubMirror, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT m.node_id, n.name, m.name, m.created_at, m.status_json, m.status_at,
-			COALESCE((SELECT r.seq FROM sub_mirror_record r WHERE r.issued_at <= m.status_at - ? ORDER BY r.seq DESC LIMIT 1), 0) AS due_seq
+			CASE WHEN m.status_at = 0 THEN 0 ELSE
+				COALESCE((SELECT r.seq FROM sub_mirror_record r WHERE r.issued_at <= m.status_at - ? ORDER BY r.seq DESC LIMIT 1), 0) END AS due_seq
 		FROM sub_mirror m JOIN node n ON n.id = m.node_id
 		WHERE n.state <> 'retired' ORDER BY m.created_at, m.node_id`, int64(subMirrorGrace/time.Second))
 	if err != nil {

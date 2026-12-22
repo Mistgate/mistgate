@@ -35,17 +35,22 @@ func (s *Service) reservedRelayPort(ctx context.Context, nodeID, network string,
 	if network != "tcp" || port != plugin.SubHostPort {
 		return "", nil
 	}
-	if _, ok := s.hostRole(nodeID); ok {
-		return "sub_host_relay_conflict", nil
-	}
 	n, err := s.st.Node(ctx, nodeID)
 	if err != nil {
 		return "", s.internal("get node", err)
 	}
-	if n.SubMirrorName != "" {
-		return "sub_mirror_relay_conflict", nil
+	return s.roleOn443(n), nil
+}
+
+// roleOn443 is reservedRelayPort for TCP 443 of a node that is read already.
+func (s *Service) roleOn443(n store.NodeRow) string {
+	if _, ok := s.hostRole(n.ID); ok {
+		return "sub_host_relay_conflict"
 	}
-	return "", nil
+	if n.SubMirrorName != "" {
+		return "sub_mirror_relay_conflict"
+	}
+	return ""
 }
 
 // relayPortRefusal refuses the entry port of l that belongs to the node's own role.

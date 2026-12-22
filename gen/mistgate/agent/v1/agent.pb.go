@@ -2821,7 +2821,7 @@ type SubMirrorStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Why the site does not run ("" = it runs): role_invalid, role_not_saved, plugin.SubMirrorRoutesOn's codes (names_invalid,
 	// reality_foreign_target, hysteria2_site_443, port_443_unshareable, name_taken), front_down (TCP 443 is taken by another
-	// process) or site_certificate_unavailable.
+	// process) or site_certificate_unavailable. With role_not_saved the site may still run by the role it had before.
 	Error string `protobuf:"bytes,1,opt,name=error,proto3" json:"error,omitempty"`
 	// The site has a certificate issued by ACME (publicly trusted), not its self-signed one.
 	CertPublic bool `protobuf:"varint,2,opt,name=cert_public,json=certPublic,proto3" json:"cert_public,omitempty"`

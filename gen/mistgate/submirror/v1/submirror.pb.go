@@ -130,6 +130,7 @@ type SubscriptionMirrorStatus struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	ReportedUnix int64                  `protobuf:"varint,1,opt,name=reported_unix,json=reportedUnix,proto3" json:"reported_unix,omitempty"`
 	// Why the site does not run, "" = it runs: see agent.v1.SubMirrorStatus.error; "unknown" for a code this panel does not know.
+	// With role_not_saved the site may still run, by the role it had before: then cert_public and cert_error are about that one.
 	Error string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
 	// The site has a publicly trusted certificate.
 	CertPublic bool `protobuf:"varint,3,opt,name=cert_public,json=certPublic,proto3" json:"cert_public,omitempty"`

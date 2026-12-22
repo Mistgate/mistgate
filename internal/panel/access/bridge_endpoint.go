@@ -38,10 +38,7 @@ func (s *Service) ensureBridgeEndpoint(ctx context.Context, entryID string, extr
 		base = append(base, nodeListen{profile: "relay being created", protocol: relayProtocol, enabled: true, l: *extra})
 	}
 
-	reserved443, err := s.reservedRelayPort(ctx, entryID, "tcp", plugin.SubHostPort)
-	if err != nil {
-		return store.NodeRow{}, err
-	}
+	reserved443 := s.roleOn443(n)
 	portFree := func(p uint16) bool {
 		return store.RelayPortOK(uint32(p)) && (reserved443 == "" || p != plugin.SubHostPort) &&
 			clashOf(plugin.Listen{Network: "tcp", Port: p}, base) == nil

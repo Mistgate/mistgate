@@ -84,6 +84,7 @@ export type SubscriptionMirrorStatus = Message<"mistgate.submirror.v1.Subscripti
 
   /**
    * Why the site does not run, "" = it runs: see agent.v1.SubMirrorStatus.error; "unknown" for a code this panel does not know.
+   * With role_not_saved the site may still run, by the role it had before: then cert_public and cert_error are about that one.
    *
    * @generated from field: string error = 2;
    */

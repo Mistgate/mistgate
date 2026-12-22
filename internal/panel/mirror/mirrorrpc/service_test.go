@@ -210,6 +210,15 @@ func TestSetRefusals(t *testing.T) {
 	if _, err := r.set("nod_a", "m1.example.com", true); err != nil {
 		t.Fatalf("the owner knows better than DNS: %v", err)
 	}
+	live := r.c.Live
+	r.c.Live = func(context.Context) ([]store.NodeLiveRow, error) { return nil, errors.New("database") }
+	if m, err := r.set("nod_a", "m3.example.com", true); err != nil || m != nil || r.changed != 2 {
+		t.Fatalf("saved, but not read back: %v, %v, nodes told %d times", m, err, r.changed)
+	}
+	r.c.Live = live
+	if m := r.list(r.ctx); len(m) != 1 || m[0].Name != "m3.example.com" {
+		t.Fatalf("mirrors = %v", m)
+	}
 	r.exec(`UPDATE node SET state = 'retired' WHERE id = 'nod_b'`)
 	_, err = r.set("nod_b", "m9.example.com", true)
 	refused(t, err, "sub_mirror_node_unfit: reason=retired")

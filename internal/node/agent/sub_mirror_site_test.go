@@ -486,7 +486,7 @@ func TestSubMirrorRoleIsSaved(t *testing.T) {
 	n.sweep()
 	n.serves("once saved")
 
-	// The status is about the name it serves by, also while another one cannot be saved.
+	// Another name that cannot be saved: it serves by the old one, and says so under the new one, which is the one asked about.
 	if saved, err = os.ReadFile(state); err != nil {
 		t.Fatal(err)
 	}
@@ -497,7 +497,7 @@ func TestSubMirrorRoleIsSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.role(mirrorPB("other.example.test"))
-	if st := n.a.mirror.status(); st == nil || st.Name != mirrorName {
+	if st := n.a.mirror.status(); st == nil || st.Name != "other.example.test" || st.Error != "role_not_saved" || n.a.mirror.servingRole().Name != mirrorName {
 		t.Fatalf("status %+v", st)
 	}
 	if err := os.RemoveAll(state); err != nil {
@@ -509,8 +509,8 @@ func TestSubMirrorRoleIsSaved(t *testing.T) {
 	n.role(mirrorPB(mirrorName))
 
 	restarted := func() *subMirror { return openSubMirror(n.h.dir, n.a.log, n.a.now) }
-	if r := restarted().servingRole(); r == nil || r.Name != mirrorName {
-		t.Fatalf("role after a restart: %+v", r)
+	if m := restarted(); m.servingRole() == nil || m.servingRole().Name != mirrorName || m.status().Name != mirrorName {
+		t.Fatalf("role after a restart: %+v, %+v", m.servingRole(), m.status())
 	}
 	n.a.mirror.apply(&pb.SubMirrorRecords{AfterSeq: 1, LastSeq: 2})
 	if m := restarted(); m.seq != 2 || m.servingRole() == nil {
