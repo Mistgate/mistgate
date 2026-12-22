@@ -123,17 +123,20 @@ log_srcs() { awk -v p="/$1" 'index($3, p) == 1 {print $2}' "$WORK/whoami.log" | 
 
 # ---------------------------------------------------------------- AWG helpers
 
-# awg_go <3.1|2.0>: path of the amneziawg-go client of that generation, built from the pinned source once and cached
-# (the same cache and pins as internal/node/awg/awgtest, which the node tests use).
+# awg_go <3.1|2.0>: path of the amneziawg-go client of that generation, built from source once and cached by its version
+# (the same cache and versions as internal/node/awg/awgtest, which the node tests use): 3.1 is the version in go.mod, the
+# node's own; 2.0 is the last of its line.
 awg_go() {
   local f=$1 dir mod ver
-  dir=$M3_CACHE/awgc-$f
+  case $f in
+    3.1) mod=github.com/amnezia-vpn/amneziawg-go/v3
+      ver=$(sed -n 's|^[[:space:]]*github.com/amnezia-vpn/amneziawg-go/v3 \(v[^ ]*\).*|\1|p' "$REPO/go.mod" | head -1) ;;
+    2.0) mod=github.com/amnezia-vpn/amneziawg-go ver=v0.2.17 ;;
+    *) die "awg_go: unknown generation $f" ;;
+  esac
+  [ -n "$ver" ] || die "no amneziawg-go version in go.mod"
+  dir=$M3_CACHE/awgc-$ver
   if [ ! -x "$dir/amneziawg-go" ]; then
-    case $f in
-      3.1) mod=github.com/amnezia-vpn/amneziawg-go/v3 ver=v3.1.20260828 ;;
-      2.0) mod=github.com/amnezia-vpn/amneziawg-go ver=v0.2.17 ;;
-      *) die "awg_go: unknown generation $f" ;;
-    esac
     mkdir -p "$dir"
     (cd "$WORK" && GOBIN=$dir GOFLAGS=-mod=mod GOTOOLCHAIN=auto go install "$mod@$ver") >"$WORK/build-awgc-$f.log" 2>&1 \
       || { tail -n 5 "$WORK/build-awgc-$f.log"; die "building amneziawg-go $ver failed"; }
@@ -146,7 +149,7 @@ m3_build() {
     go build -trimpath -o "$BIN/awgclient" ./scripts/e2e/awgclient
     awg_go 3.1 >/dev/null
     awg_go 2.0 >/dev/null
-    say "amneziawg-go clients: v3.1.20260828 and v0.2.17 ($M3_CACHE)"
+    say "amneziawg-go clients: $(awg_go 3.1) and $(awg_go 2.0)"
   fi
   if [ -n "$M3_VLESS" ]; then
     go build -trimpath -o "$BIN/tlsdest" ./scripts/e2e/tlsdest
