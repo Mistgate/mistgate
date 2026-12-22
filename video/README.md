@@ -1,12 +1,12 @@
 # Videos of Mistgate
 
 Short films of the real admin and the person's page, running on invented data (`mocks.mjs`: nodes de1, fi1, nl1, msk1, sg1;
-people alice, bob, carol; documentation addresses and example.com names). Each video is a [HyperFrames](https://github.com/heygen-com/hyperframes)
-composition rendered to MP4 in English, Russian and Chinese; the hero also in Persian (right to left) and Turkish.
+people alice, bob, carol; documentation addresses and example.com names). The film at the top of the README (hero) and the clips
+beside its features are made by `loops.mjs`, see [below](#clips-for-the-readme). The three videos of the docs pages are
+[HyperFrames](https://github.com/heygen-com/hyperframes) compositions rendered to MP4 in English, Russian and Chinese.
 
 | Video | File | What it shows |
 | --- | --- | --- |
-| hero | `hero.html` | the Overview, a node sg1 installed over SSH from the browser (the New node window, its four steps), a profile put on it, alice's page with Singapore |
 | link | `link.html` | a new person, carol, her one link and QR code, her own page: Add a device, an app, one tap, her servers |
 | health | `health.html` | the open alerts, one opened, the doctor's fix for an oversized journal, the doctor green |
 | telegram | `telegram.html` | a new MTProto profile (the wizard) with Fake TLS, on every node and in the groups at once, alice's Telegram proxy links |
@@ -41,8 +41,7 @@ pnpm --dir web exec vite --host 127.0.0.1 --port 5293 --strictPort
 
 ```sh
 cd video
-for lang in en ru zh; do for take in hero-admin link-admin health-admin tg-admin; do node record.mjs $take --lang $lang; done; done
-for lang in fa tr; do node record.mjs hero-admin --lang $lang; done
+for lang in en ru zh; do for take in link-admin health-admin tg-admin; do node record.mjs $take --lang $lang; done; done
 ```
 
 Then stop it and start the person's page instead:
@@ -53,15 +52,13 @@ pnpm --dir web exec vite -c vite.sub.config.ts --host 127.0.0.1 --port 5294 --st
 
 ```sh
 cd video
-for lang in en ru zh; do for take in hero-phone link-phone tg-phone; do node record.mjs $take --lang $lang; done; done
-for lang in fa tr; do node record.mjs hero-phone --lang $lang; done
+for lang in en ru zh; do for take in link-phone tg-phone; do node record.mjs $take --lang $lang; done; done
 ```
 
 Render and encode (the masters go to `video/out/`, the delivery files to `$VIDEO_OUT`, default `video/out/`):
 
 ```sh
 cd video
-node make.mjs hero en ru zh fa tr
 node make.mjs link en ru zh
 node make.mjs health en ru zh
 node make.mjs telegram en ru zh
@@ -73,7 +70,7 @@ and `<name>-sheet-<lang>.png` (12 frames). The MP4s in `docs/images/video/` (the
 `ffmpeg -i out/<name>-<lang>.master.mp4 -vf scale=1280:-2:flags=lanczos -c:v libx264 -preset slow -crf 24 -pix_fmt yuv420p -movflags +faststart -an ../docs/images/video/<name>-<lang>.mp4`;
 the WebP and the poster are copied there as they are.
 
-Stills of a composition without a render, to check a cut: `node stills.mjs hero.html en <dir> 3.5,12,24.4`.
+Stills of a composition without a render, to check a cut: `node stills.mjs link.html en <dir> 3.5,12,20`.
 HyperFrames' own preview works too: `npx hyperframes preview`.
 
 ## Clips for the README
@@ -126,7 +123,7 @@ Three older clips are left, on pages of the docs only: `decoys-sites`, `dns` and
 
 ### The film at the top (hero)
 
-`hero` in `loop-takes.mjs` is made the same way, per language, and replaces the `hero.html` of the pipeline above: a wider
+`hero` in `loop-takes.mjs` is made the same way, per language (en, ru, zh, fa mirrored, tr): a wider
 frame (`frame`), a line over the window for each scene (`caption`), soft cuts (`dissolve`), the mark at the end (`outro`, its
 motion is the admin's own `mark-motion.css`). It needs both Vite servers. One command makes the three files of a language in
 `docs/images/video/`: `hero-<lang>.webp` (the README, 1600×900, 30 fps, under 4 MB), `hero-<lang>.mp4` (1280×720) and

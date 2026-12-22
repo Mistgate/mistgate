@@ -21,7 +21,10 @@
       #ring { position: absolute; box-sizing: border-box; border-radius: 50%; border: 3px solid #f3f3f5; }
       .cursor { width: 24px; height: 36px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45)); }
       .line { position: absolute; left: 0; right: 0; top: 28px; text-align: center; font-size: 54px; line-height: 72px; font-weight: 600; letter-spacing: -0.015em; color: #fff; white-space: nowrap; }
-      html[data-lang="zh"] .line { letter-spacing: 0.02em; }
+      /* the system's own bold of the Chinese face (film.css names its regular only) */
+      html[data-lang="zh"] #card { --sans: "Onest", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+      html[data-lang="zh"] .line, html[data-lang="zh"] #end p { letter-spacing: 0.02em; }
+      html[data-lang="fa"] .line, html[data-lang="fa"] #end p { letter-spacing: 0; }
       #end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; color: #fff; }
       #end[hidden] { visibility: hidden; } /* there, so its animations wait to be stepped */
       #end .lockup { display: flex; align-items: center; gap: 40px; direction: ltr; }
@@ -116,7 +119,8 @@
             $("#end p").textContent = track.outro[1];
             $("#end p").dir = "auto";
           }
-          await Promise.all([500, 600, 700].map((k) => document.fonts.load(`${k} 50px Onest`, "aя")));
+          const words = `aя${track.captions.map(([, text]) => text).join("")}${track.outro?.[1] ?? ""}`;
+          await Promise.all([500, 600, 700].map((k) => document.fonts.load(`${k} 50px Onest, Vazirmatn`, words)));
           await document.fonts.ready;
         },
         /** Frame f of the take; the last `track.loop` frames dissolve into the first one, so the end meets the start. */

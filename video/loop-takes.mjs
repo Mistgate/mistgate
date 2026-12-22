@@ -534,14 +534,20 @@ export const loops = {
     frame: { W: 1440, H: 810, x: 110, y: 122, w: 1220, h: 652, r: 20 },
     width: 1600, // of the WebP: the README shows it at about 1000 px, on a dense screen at 2000
     poster: "singapore",
-    cursorFrom: { x: 640, y: 215 },
     async run(s) {
       const { lang } = s;
       const T = (k, v) => t(lang, k, v);
       const words = {
-        en: ["Add a server from the browser", "Put a protocol on it", "It appears on everyone’s page", "A self-hosted panel for a small VPN"],
-        ru: ["Добавь сервер прямо из браузера", "Поставь на него протокол", "Он появится на странице каждого", "Своя панель для небольшого VPN"],
+        en: ["Add a server from the browser", "Put a protocol on it", "The server appears on everyone’s page", "A self-hosted panel for a small VPN"],
+        ru: ["Добавь сервер прямо из браузера", "Поставь на него протокол", "Сервер появится у каждого", "Своя панель для небольшого VPN"],
+        zh: ["在浏览器里添加服务器", "给它放上一个协议", "服务器会出现在每个人的页面上", "管理小型 VPN 的自托管面板"],
+        fa: ["سرور را از مرورگر اضافه کنید", "یک پروتکل روی آن بگذارید", "سرور در صفحهٔ همه دیده می‌شود", "پنلی برای VPN کوچک، روی سرور خودتان"],
+        tr: ["Tarayıcıdan sunucu ekleyin", "Üzerine bir protokol koyun", "Sunucu herkesin sayfasında görünür", "Küçük bir VPN için kendi paneliniz"],
       }[lang];
+      // Persian is mirrored (the place of the scrollbar is not): a point x of a page `w` wide, and how far into an element from its start
+      const rtl = lang === "fa";
+      const X = (x, w = 900) => (rtl ? w - x : x);
+      const into = (k) => (rtl ? 1 - k : k);
       const { table, state } = world(lang);
       const phases = ["connecting", "transfer", "waiting_node", ""];
       let polls = -1;
@@ -564,6 +570,7 @@ export const loops = {
       const dialog = { x: 20, y: 74, w: 860 };
 
       s.caption(words[0]);
+      s.place({ x: X(640), y: 215 });
       await s.open("/", add);
       await s.cam(wide, 0);
       await s.wait(0.55);
@@ -587,7 +594,7 @@ export const loops = {
       await s.click(btn(T("node.ssh.checkServer")), 0.6);
       await until(s, `${win}.querySelector("input[type=checkbox]")`);
       await s.wait(0.3);
-      await s.click(byText("label, [role=checkbox]", T("node.ssh.confirmKey"), win), 0.5, 0.1);
+      await s.click(byText("label, [role=checkbox]", T("node.ssh.confirmKey"), win), 0.5, into(0.1));
       await s.click(btn(T("node.ssh.continue")), 0.5, 0.5, 0.5, true);
       // the nine checks and the consent are in the clip of this feature (addnode); here the film goes on to the install
       await until(s, `${win}.querySelector(".an-sum")`);
@@ -618,14 +625,21 @@ export const loops = {
       await until(s, byText("[role=dialog] button", T("node.profiles.put")));
       await s.skip(0.6);
       s.dissolve(0.35);
-      await s.cam({ x: 0, y: 0, w: 900 }, 0);
+      await s.cam(wide, 0);
       await s.wait(0.6);
-      await s.click(`[...document.querySelectorAll("[role=dialog] [role=checkbox]")].at(0)`, 0.6, 0.06);
+      await s.click(`[...document.querySelectorAll("[role=dialog] [role=checkbox]")].at(0)`, 0.6, into(0.06));
       await s.wait(0.1);
       await s.click(`[...document.querySelectorAll("[role=dialog] button")].at(-1)`, 0.6);
       await until(s, `!document.querySelector("[role=dialog] [role=checkbox]")`);
-      await s.cam({ x: 0, y: 212, w: 900 }, 0.6);
-      await s.wait(1.4);
+      // cut to the next look of the page at the fleet: the node is well, the profile runs. Its strip of checks is empty in the
+      // first minutes and stays under the frame
+      await s.skip(11);
+      const name = `[...document.querySelectorAll("main *")].find((e) => !e.children.length && e.textContent.trim() === "VLESS · Reality")`;
+      const line = await s.rect(name);
+      s.dissolve(0.35);
+      await s.cam({ x: rtl ? 9 : 79, y: line.y + line.h + 28 - 812 / (1220 / 612), w: 812 }, 0); // without the menu and the bar
+      await s.move({ x: X(640), y: line.y - 290 }, 0.7);
+      await s.wait(1.05);
 
       s.caption(words[2]);
       let there = false;
@@ -637,10 +651,10 @@ export const loops = {
       s.dissolve(0.45);
       const list = { x: 0, y: 500, w: 700 };
       await s.cam({ x: 0, y: 58, w: 700 }, 0);
-      s.place({ x: 560, y: 250 });
+      s.place({ x: X(600, 700), y: 255 });
       await s.wait(0.75);
       await s.cam(list, 0.8);
-      await s.move({ x: 430, y: 770 }, 0.9);
+      await s.move({ x: X(430, 700), y: 770 }, 0.9);
       await s.wait(0.2);
       there = true;
       await s.open(her, `document.querySelector("h1, main")`, SUB);
@@ -650,7 +664,7 @@ export const loops = {
       await s.wait(0.5);
 
       s.outro(words[3]);
-      await s.wait(3.15);
+      await s.wait(3);
     },
   },
 };
