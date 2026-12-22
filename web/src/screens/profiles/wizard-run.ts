@@ -52,7 +52,7 @@ export type RunInput = {
   protocol: string;
   name: string;
   settingsJson: string;
-  groups: { id: string; name: string; profileIds: string[] }[];
+  groups: { id: string; name: string }[];
   /** No group exists yet and the owner wants "Everyone": it is made with the profile in it. */
   everyone: boolean;
   nodes: RunTarget[];
@@ -176,7 +176,7 @@ export function useRun(onCreated: (profileId: string) => void) {
       patch((r) => ({ ...r, groups: { ...r.groups, phase: "busy" } }));
       try {
         if (inp.everyone) await groupsApi.createGroup({ name: t("users.everyone"), profileIds: [id] });
-        for (const g of inp.groups) await groupsApi.updateGroup({ groupId: g.id, profileIds: { values: [...g.profileIds, id] } });
+        for (const g of inp.groups) await groupsApi.updateGroup({ groupId: g.id, addProfileIds: [id] });
         patch((r) => ({ ...r, groups: { ...r.groups, phase: "ok" } }));
       } catch (e) {
         patch((r) => ({ ...r, groups: { ...r.groups, phase: "bad", text: errorText(e, t) } })); // the profile is there: the rest of the way goes on

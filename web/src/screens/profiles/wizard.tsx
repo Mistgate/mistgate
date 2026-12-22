@@ -328,7 +328,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
       protocol: info.id,
       name,
       settingsJson,
-      groups: chosenGroups.map((g) => ({ id: g.id, name: g.name, profileIds: g.profileIds })),
+      groups: chosenGroups.map((g) => ({ id: g.id, name: g.name })),
       everyone,
       nodes: chosen.map((v) => {
         const n = live.find((x) => x.id === v.id)!;

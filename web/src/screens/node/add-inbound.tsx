@@ -454,7 +454,7 @@ function QuickProfile({ node, taken, selfSigned, onDone, onBack }: { node: Node;
         added = await profilesApi.createInbound({ profileId: made.id, nodeId: node.id, tlsServerNameOverride: sni });
       }
       for (const g of groups.data ?? []) {
-        if (chosen.includes(g.id)) await groupsApi.updateGroup({ groupId: g.id, profileIds: { values: [...g.profileIds, made.id] } });
+        if (chosen.includes(g.id)) await groupsApi.updateGroup({ groupId: g.id, addProfileIds: [made.id] });
       }
       markFresh("profile", made.id);
       if (added?.inbound) markFresh("inbound", added.inbound.id);

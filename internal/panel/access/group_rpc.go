@@ -166,6 +166,15 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 		ids := slices.Compact(slices.Sorted(slices.Values(m.ProfileIds.Values)))
 		profiles = &ids
 	}
+	add := slices.Compact(slices.Sorted(slices.Values(m.AddProfileIds)))
+	remove := slices.Compact(slices.Sorted(slices.Values(m.RemoveProfileIds)))
+	byIDs := len(add)+len(remove) > 0
+	if byIDs && profiles != nil {
+		return nil, invalid("give profile_ids, or add_profile_ids and remove_profile_ids, not both")
+	}
+	if slices.ContainsFunc(add, func(id string) bool { return slices.Contains(remove, id) }) {
+		return nil, invalid("a profile is in both add_profile_ids and remove_profile_ids")
+	}
 	var disabledNodeIDs *[]string
 	if m.DisabledNodeIds != nil {
 		ids := slices.Compact(slices.Sorted(slices.Values(m.DisabledNodeIds.Values)))
@@ -190,19 +199,28 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 			return nil, err
 		}
 	}
+	// next is the set the request leads to from what the group holds now: the full one it names, or the stored one with the ids
+	// added and removed. The store applies the ids as they are, so a change made at the same moment is kept.
+	next := profiles
+	if byIDs {
+		ids := slices.DeleteFunc(append(slices.Clone(before.ProfileIDs), add...), func(id string) bool { return slices.Contains(remove, id) })
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+		next = &ids
+	}
 	var impact *adminv1.AccessImpact
-	if profiles != nil {
+	if next != nil {
 		awg := map[string]int{}
 		if before.UserCount+before.ExtraUserCount > 0 {
 			if awg, err = a.AWGDevicesPerProfile(ctx, before.ID, ""); err != nil {
 				return nil, s.internal("awg devices", err)
 			}
 		}
-		if impact, err = s.impactOf(ctx, before.ProfileIDs, *profiles, before.UserCount+before.ExtraUserCount, awg); err != nil {
+		if impact, err = s.impactOf(ctx, before.ProfileIDs, *next, before.UserCount+before.ExtraUserCount, awg); err != nil {
 			return nil, err
 		}
 	}
-	asked := groupUpdateUserChangeCount(before, profiles, disabledNodeIDs, m.DryRun)
+	asked := groupUpdateUserChangeCount(before, next, disabledNodeIDs, m.DryRun)
 	reservation, err := s.reserveTokenUserChanges(ctx, adminv1connect.GroupServiceUpdateGroupProcedure, asked)
 	if err != nil {
 		return nil, err
@@ -210,7 +228,7 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 	defer reservation.finish()
 	got := before
 	if !m.DryRun {
-		if err := a.UpdateGroupWithDisabledNodes(ctx, m.GroupId, name, profiles, m.DnsPresetId, m.Color, disabledNodeIDs); err != nil {
+		if err := a.UpdateGroupWithDisabledNodes(ctx, m.GroupId, name, profiles, m.DnsPresetId, m.Color, disabledNodeIDs, add, remove); err != nil {
 			return nil, groupErr(s, "update group", err)
 		}
 		reservation.markTouched(asked)

@@ -21,7 +21,7 @@ import { dnsPresetsQuery, useLinkAppList } from "@/screens/subscriptions/queries
 import { useInheritedDns } from "./dns-select";
 import { barState, GlyphTile, heldBack, heldNodeOf, HeldNote, Note, padClass, SaveBar, SvCard, Tick, type GroupDemo } from "./group-bits";
 import { ImpactText, wayOf } from "./groups";
-import { profileListQuery, protocolsQuery } from "./rpc";
+import { groupsQuery, profileListQuery, protocolsQuery, withChanges } from "./rpc";
 import { useTx } from "./t";
 import "./group.css";
 
@@ -62,16 +62,20 @@ function GivesCard({ group, manage, demo }: { group: Group; manage: boolean; dem
   const protocols = useQuery(protocolsQuery);
   const apps = useLinkAppList();
   const base = group.profileIds;
-  const [draft, setDraft] = useState<string[] | null>(demo?.dirty && base[0] ? base.slice(1) : null);
-  const chosen = draft ?? base;
-  const dirty = !same(chosen, base);
+  // the draft is what was switched here, not a whole set: a profile someone else adds or takes out meanwhile stays so
+  const none: { add: string[]; remove: string[] } = { add: [], remove: [] };
+  const [draft, setDraft] = useState(demo?.dirty && base[0] ? { add: [], remove: [base[0]] } : none);
+  const add = draft.add.filter((id) => !base.includes(id));
+  const remove = draft.remove.filter((id) => base.includes(id));
+  const chosen = withChanges(base, add, remove);
+  const dirty = add.length + remove.length > 0;
   const [impact, setImpact] = useState<AccessImpact | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const save = useMutation({
     mutationFn: async (confirmed: boolean) => {
-      const req = { groupId: group.id, profileIds: { values: chosen } };
-      if (!confirmed && group.userCount + group.extraUserCount > 0 && base.some((id) => !chosen.includes(id))) {
+      const req = { groupId: group.id, addProfileIds: add, removeProfileIds: remove };
+      if (!confirmed && group.userCount + group.extraUserCount > 0 && remove.length > 0) {
         const dry = await groupsApi.updateGroup({ ...req, dryRun: true });
         if (dry.impact && dry.impact.lost.length > 0) {
           setImpact(dry.impact);
@@ -84,7 +88,7 @@ function GivesCard({ group, manage, demo }: { group: Group; manage: boolean; dem
     onSuccess: async (done) => {
       if (!done) return;
       await Promise.all(every.map((k) => qc.invalidateQueries({ queryKey: [k] })));
-      setDraft(null);
+      setDraft(none);
       setOk(true);
       setTimeout(() => setOk(false), 2400);
       toast(t("users.groupSaved", { name: group.name }));
@@ -136,7 +140,9 @@ function GivesCard({ group, manage, demo }: { group: Group; manage: boolean; dem
               onChange={(next) => {
                 setImpact(null);
                 setOk(false);
-                setDraft(next ? [...chosen, p.id] : chosen.filter((x) => x !== p.id));
+                const others = { add: add.filter((x) => x !== p.id), remove: remove.filter((x) => x !== p.id) };
+                // back to what the group has: nothing of this profile is held
+                setDraft(next === base.includes(p.id) ? others : next ? { ...others, add: [...others.add, p.id] } : { ...others, remove: [...others.remove, p.id] });
               }}
             />
           );
@@ -168,7 +174,7 @@ function GivesCard({ group, manage, demo }: { group: Group; manage: boolean; dem
         danger={!!impact}
         saveLabel={impact ? t.n("users.groupLoseDo", impact.users) : undefined}
         onUndo={() => {
-          setDraft(null);
+          setDraft(none);
           setImpact(null);
           setError(null);
         }}
@@ -187,9 +193,12 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
   const nodeList = useQuery(nodesQuery);
   const profiles = useQuery(profileListQuery);
   const base = group.disabledNodeIds;
-  const [off, setOff] = useState<string[] | null>(null);
+  // the draft is what was switched here ("all nodes" forgets the rest): a node someone else switches meanwhile stays so
+  const untouched = { all: false, add: [] as string[], remove: [] as string[] };
+  const [draft, setDraft] = useState(untouched);
+  const applied = (now: readonly string[]) => withChanges(draft.all ? [] : now, draft.add, draft.remove);
   const [unlocked, setUnlocked] = useState(base.length > 0);
-  const disabled = off ?? base;
+  const disabled = applied(base);
   const dirty = !same(disabled, base);
   const [error, setError] = useState<string | null>(null);
   // the panel refused to switch on a node the owner holds back (node_held): the node's id, for the way to its page
@@ -198,10 +207,14 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
   const items = (nodeList.data?.nodes ?? []).filter((n) => n.status !== NodeStatus.RETIRED).slice().sort((a, b) => a.name.localeCompare(b.name));
   const protocolsOfGroup = new Set((profiles.data ?? []).filter((p) => group.profileIds.includes(p.id)).map((p) => p.protocol));
   const save = useMutation({
-    mutationFn: () => groupsApi.updateGroup({ groupId: group.id, disabledNodeIds: { values: disabled } }),
+    // the set goes whole: it is read again right before, and only what was switched here goes over it
+    mutationFn: async () => {
+      const now = (await qc.fetchQuery({ ...groupsQuery, staleTime: 0 })).find((g) => g.id === group.id)?.disabledNodeIds ?? base;
+      return groupsApi.updateGroup({ groupId: group.id, disabledNodeIds: { values: applied(now) } });
+    },
     onSuccess: async () => {
       await Promise.all(every.map((k) => qc.invalidateQueries({ queryKey: [k] })));
-      setOff(null);
+      setDraft(untouched);
       setOk(true);
       setTimeout(() => setOk(false), 2400);
       toast(t("users.groupSaved", { name: group.name }));
@@ -215,9 +228,14 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
   const all = !unlocked && disabled.length === 0;
   // held-back nodes the group was not given cannot be switched on here: said in the row, not after a click
   const heldN = items.filter((n) => heldBack(n, base)).length;
-  const set = (next: string[]) => {
+  const set = (next: typeof untouched) => {
     setOk(false);
-    setOff(next);
+    setDraft(next);
+  };
+  const flip = (id: string, off: boolean) => {
+    const rest = { all: draft.all, add: draft.add.filter((x) => x !== id), remove: draft.remove.filter((x) => x !== id) };
+    const had = !draft.all && base.includes(id);
+    set(off === had ? rest : off ? { ...rest, add: [...rest.add, id] } : { ...rest, remove: [...rest.remove, id] });
   };
   return (
     <SvCard title={t("grp.nodes")} sub={all ? t("grp.nodes.sumAll", { n: items.length }) : t("grp.nodes.sumSome", { off: disabled.filter((id) => items.some((n) => n.id === id)).length, total: items.length })}>
@@ -232,7 +250,7 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
           aria-label={t("grp.nodes.all")}
           onCheckedChange={(on) => {
             setUnlocked(!on);
-            if (on) set([]);
+            if (on) set({ all: true, add: [], remove: [] });
           }}
         />
       </div>
@@ -260,7 +278,7 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
                 title={back ? t("grp.nodes.heldHint") : undefined}
                 onClick={() => {
                   if (locked) return;
-                  set(on ? [...disabled, n.id] : disabled.filter((id) => id !== n.id));
+                  flip(n.id, on);
                 }}
                 className={cx(
                   "grid min-h-12 w-full grid-cols-[20px_20px_44px_minmax(0,1fr)_auto] items-center gap-2.5 border-t border-line px-6 py-1.5 text-start text-[13px] transition-colors duration-150 ease-(--e) max-md:grid-cols-[20px_20px_44px_minmax(0,1fr)] max-md:gap-y-1 max-md:px-4",
@@ -295,7 +313,7 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
         state={manage ? barState(dirty, save.isPending, ok) : "idle"}
         text={save.isPending ? t("grp.bar.saving") : ok ? t("grp.bar.saved") : t("grp.bar.dirty")}
         onUndo={() => {
-          setOff(null);
+          setDraft(untouched);
           setUnlocked(base.length > 0);
           setError(null);
           setHeld(null);

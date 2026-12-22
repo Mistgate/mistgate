@@ -313,11 +313,11 @@ describe("the servers", () => {
 });
 
 describe("the groups", () => {
-  it("takes the profile out of a group with the old set minus this profile", async () => {
+  it("takes the profile out of a group, naming only this profile", async () => {
     await draw("hy1.people");
     const update = spy(groups, "updateGroup");
     await click(qa(".pp-grx")[0]);
-    expect(update).toHaveBeenCalledWith({ groupId: "grp_family", profileIds: { values: expect.not.arrayContaining(["prf_hy1"]) } });
+    expect(update).toHaveBeenCalledWith({ groupId: "grp_family", removeProfileIds: ["prf_hy1"] });
   });
 
   it("offers only the groups without the profile and adds it to the one chosen", async () => {
@@ -325,7 +325,7 @@ describe("the groups", () => {
     expect(qa("[role=menuitem]").map((i) => i.textContent)).toEqual(["Family9"]);
     const update = spy(groups, "updateGroup");
     await click(qa("[role=menuitem]")[0]);
-    expect(update).toHaveBeenCalledWith({ groupId: "grp_family", profileIds: { values: expect.arrayContaining(["prf_vl1"]) } });
+    expect(update).toHaveBeenCalledWith({ groupId: "grp_family", addProfileIds: ["prf_vl1"] });
   });
 
   it("makes the first group with the profile in it when the panel has none", async () => {
