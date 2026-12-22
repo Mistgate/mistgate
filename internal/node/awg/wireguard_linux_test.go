@@ -266,16 +266,20 @@ func TestStockWireGuardInterop(t *testing.T) {
 			total += size
 		}
 	}
-	srv, cli := g.server(t), c.server(t)
-	if srv.LastHS.IsZero() || cli.LastHS.IsZero() || srv.RxBytes < uint64(total) || srv.TxBytes < uint64(total) {
+	var srv, cli awgcfg.PeerStat
+	if !awgtest.Wait(5*time.Second, func() bool { // a packet is counted after it is sent: the answer may be here before the counter
+		srv, cli = g.server(t), c.server(t)
+		return !srv.LastHS.IsZero() && !cli.LastHS.IsZero() && srv.RxBytes >= uint64(total) && srv.TxBytes >= uint64(total)
+	}) {
 		t.Fatalf("server %+v\nclient %+v", srv, cli)
 	}
 
-	// newHandshake waits until both sides hold a handshake newer than the given ones.
+	// newHandshake waits until both sides hold another handshake than the given ones. Another, not a later one: the engines
+	// stamp it with the wall clock, which may step back.
 	newHandshake := func(who string, srvBefore, cliBefore time.Time) {
 		t.Helper()
 		if !awgtest.Wait(10*time.Second, func() bool {
-			return g.server(t).LastHS.After(srvBefore) && c.server(t).LastHS.After(cliBefore)
+			return !g.server(t).LastHS.Equal(srvBefore) && !c.server(t).LastHS.Equal(cliBefore)
 		}) {
 			t.Fatalf("no new handshake after %s expired the keys: server %v (was %v), client %v (was %v)",
 				who, g.server(t).LastHS, srvBefore, c.server(t).LastHS, cliBefore)
