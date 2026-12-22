@@ -147,9 +147,9 @@ awg_go() {
 m3_build() {
   if [ -n "$M3_AWG$M3_WARP$M3_MIHOMO" ]; then
     go build -trimpath -o "$BIN/awgclient" ./scripts/e2e/awgclient
-    awg_go 3.1 >/dev/null
-    awg_go 2.0 >/dev/null
-    say "amneziawg-go clients: $(awg_go 3.1) and $(awg_go 2.0)"
+    say "amneziawg-go clients:"
+    awg_go 3.1 # not in $(...) and not to /dev/null: a build that fails has to say so and end the run
+    awg_go 2.0
   fi
   if [ -n "$M3_VLESS" ]; then
     go build -trimpath -o "$BIN/tlsdest" ./scripts/e2e/tlsdest
