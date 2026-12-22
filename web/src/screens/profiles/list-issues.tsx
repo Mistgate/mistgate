@@ -18,9 +18,12 @@ export type GroupRef = { id: string; name: string; color: string };
 /** The remark of a server the panel sent with the profile, in words; a code this build does not know is shown as it is. */
 export const warnText = (w: { code: string; params: Record<string, string> }, t: Tx) => t.opt(`profiles.warn.${w.code}`, w.params) ?? w.code.replaceAll("_", " ");
 
+/** A check asks for a hand from its second failed round in a row, as the alert does: one lost round is often only the way there. */
+const failing = (c: { kind: string; streak: number }) => c.kind === "part" && c.streak >= 2;
+
 /** Something of the profile asks for a hand. Different versions do not: that is how nodes look while they are updated in turn. */
 export const hasIssue = (p: ProfileSummary, inGroups: number, servers: Pick<Servers, "cells">) =>
-  p.warnings.length > 0 || p.nodeCount === 0 || inGroups === 0 || servers.cells(p.id).some((c) => c.kind === "bad" || c.kind === "gone" || c.kind === "part");
+  p.warnings.length > 0 || p.nodeCount === 0 || inGroups === 0 || servers.cells(p.id).some((c) => c.kind === "bad" || c.kind === "gone" || failing(c));
 
 export type Issue = { key: string; rank: number; g: Gk; title: string; sub: string } & (
   | { act: "servers" | "profile" | "put" | "group"; profileId: string }
@@ -30,7 +33,7 @@ export type Issue = { key: string; rank: number; g: Gk; title: string; sub: stri
 
 /**
  * What to fix, the worst first: a server that did not start, a node out of touch (once, with the profiles it takes down), a check that
- * fails, a profile nobody has, one that is on no node, then the panel's other remarks.
+ * keeps failing, a profile nobody has, one that is on no node, then the panel's other remarks.
  */
 export function issuesOf(profiles: readonly ProfileSummary[], groupsOf: (id: string) => readonly GroupRef[], servers: Pick<Servers, "cells" | "connOf">, t: Tx, tt: T): Issue[] {
   const out: Issue[] = [];
@@ -48,10 +51,10 @@ export function issuesOf(profiles: readonly ProfileSummary[], groupsOf: (id: str
         const at = gone.get(c.nodeId) ?? { node: c.nodeName, names: [] };
         at.names.push(profile);
         gone.set(c.nodeId, at);
-      } else if (c.kind === "part") {
+      } else if (failing(c)) {
         const conns = servers.connOf.get(c.inboundId)?.connects ?? 0;
         // people who still connect say the check, not the server, may be at fault
-        out.push({ key: `part|${c.inboundId}`, rank: 2, g: "part", title: t("pf.fix.part", { profile, node: c.nodeName }), sub: t.n("pf.fix.partSub", Math.max(1, c.streak)) + (conns > 0 ? ` · ${t.n("pf.fix.partConns", conns)}` : ""), act: "look", cell: `${p.id}|${c.nodeId}` });
+        out.push({ key: `part|${c.inboundId}`, rank: 2, g: "part", title: t("pf.fix.part", { profile, node: c.nodeName }), sub: t.n("pf.fix.partSub", c.streak) + (conns > 0 ? ` · ${t.n("pf.fix.partConns", conns)}` : ""), act: "look", cell: `${p.id}|${c.nodeId}` });
       }
     }
     if (p.nodeCount === 0) out.push({ key: `none|${p.id}`, rank: 4, g: "none", title: t("pf.fix.none", { profile }), sub: groups.length ? t.n("pf.fix.noneWait", groups.length, { groups: groups.map((g) => quoted(g.name)).join(", ") }) : t("pf.fix.noneNobody"), act: "put", profileId: p.id });

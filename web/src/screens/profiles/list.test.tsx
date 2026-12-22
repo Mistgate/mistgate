@@ -21,6 +21,9 @@ let nodeStatus: Record<string, NodeStatus> = {};
 const all = [SubFormat.BASE64_URIS, SubFormat.MIHOMO_YAML, SubFormat.XRAY_JSON, SubFormat.SINGBOX_JSON];
 const hist = (ok: number) => Array.from({ length: 48 }, (_, i) => ({ startUnix: 1000 + i * 1800, ok, failed: 0, latencyMs: 30 }));
 const cell = (inboundId: string, ms: number) => ({ deployed: true, inboundId, last: { status: CheckStatus.OK, atUnix: Math.floor(Date.now() / 1000) - 240, latencyMs: ms, responseMs: ms, errorCode: "", errorDetail: "" }, failStreak: 0, history: hist(5), responseHourMs: ms, latencyHourMs: ms });
+/** A cell whose last round failed, for the n-th time in a row. */
+const lost = (inboundId: string, failStreak: number) => ({ ...cell(inboundId, 0), last: { ...cell(inboundId, 0).last, status: CheckStatus.FAILED, errorCode: "timeout" }, failStreak });
+let tgStreak = 0;
 const none = { deployed: false, inboundId: "", failStreak: 0, history: [] };
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
@@ -66,7 +69,7 @@ vi.mock("@/lib/api", async (orig) => ({
         ],
         rows: [
           { nodeId: "nod_de1", nodeName: "de1", countryCode: "DE", nodeStatus: NodeStatus.ONLINE, cells: [none, cell("inb_run_de1", 41), cell("inb_1", 0), none] },
-          { nodeId: "nod_nl1", nodeName: "nl1", countryCode: "NL", nodeStatus: NodeStatus.ONLINE, cells: [cell("inb_tg", 77), cell("inb_run_nl1", 63), none, none] },
+          { nodeId: "nod_nl1", nodeName: "nl1", countryCode: "NL", nodeStatus: NodeStatus.ONLINE, cells: [tgStreak ? lost("inb_tg", tgStreak) : cell("inb_tg", 77), cell("inb_run_nl1", 63), none, none] },
         ],
         countryChecks: [],
       }),
@@ -111,6 +114,7 @@ beforeEach(() => {
   role = Role.OWNER;
   runsEngines = [{ version: "26.11.9", nodeIds: ["nod_de1", "nod_nl1"] }];
   nodeStatus = {};
+  tgStreak = 0;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -313,6 +317,21 @@ describe("what to fix", () => {
     expect(issues()[2]!.textContent).toContain("The “Family” group is waiting for it");
     expect(issues()[2]!.querySelector("a")!.getAttribute("href")).toBe("/profiles/p_nowhere?tab=servers&put=true");
     expect(document.querySelector(".pq-at [aria-expanded]")).toBeNull();
+  });
+
+  it("names a check from its second failed round in a row, not from the first", async () => {
+    tgStreak = 1;
+    await mount();
+    expect(said()).toHaveLength(3);
+    expect(chip("With remarks").textContent).toBe("With remarks2");
+    act(() => root?.unmount());
+    host?.remove();
+    tgStreak = 2;
+    await mount();
+    expect(said()[1]).toBe("“tg” fails its check on nl1");
+    expect(issues()[1]!.textContent).toContain("2 rounds in a row");
+    // the state filter counts by the same rule
+    expect(chip("With remarks").textContent).toBe("With remarks3");
   });
 
   it("gives the profile to a group right there", async () => {
