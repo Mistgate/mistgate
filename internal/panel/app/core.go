@@ -316,6 +316,7 @@ func wireCore(c Config) (*core, error) {
 	fcfg := b.fleetConfig(k.desired, b.usageRecompute(func() *access.Service { return acc }))
 	fcfg.OnAwgPrepareFailed = tg.AwgPrepareFailed
 	fcfg.StepUp = authSvc.RequireStepUp
+	fcfg.SubMirrorRole = b.subMirrorRole
 	// the last resort of the IPv6 check of a node; Globalping is built after the fleet, hence the late binding
 	fcfg.GlobalpingTCP6 = func(ctx context.Context, addr string, port uint16) (int, int, error) {
 		answered, connected, err := k.gp.ProbeTCP6(ctx, addr, port)

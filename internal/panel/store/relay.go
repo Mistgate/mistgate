@@ -5,8 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/plugin"
 )
 
 // Relays: a port of an entry node that passes the traffic of a server on another node (the exit) on unchanged
@@ -374,4 +378,23 @@ func (s *Store) RelayWithheld(ctx context.Context, id, nodeID, code string, upda
 	_, err := s.W.ExecContext(ctx, `UPDATE relay SET state = 'failed', last_error = ?, to_ip = '', applied_at = ?, updated_at = ?
 		WHERE id = ? AND via_node_id = ? AND enabled = 1 AND updated_at = ?`, Clip(code, 512), unix(now), unix(now), id, nodeID, unix(updatedAt))
 	return err
+}
+
+// RelayOn443 says which relay takes TCP 443 of the node before its own services can share it by name (plugin.SubHostRelay*), ""
+// = none: one with its entry there, or the bridge site that its reverse relays are called on.
+func (s *Store) RelayOn443(ctx context.Context, n NodeRow) (string, error) {
+	links, err := s.RelayLinks(ctx, RelayFilter{ViaNodeID: n.ID})
+	if err != nil {
+		return "", err
+	}
+	for _, l := range links {
+		if l.Enabled && l.Network == "tcp" && l.Port == plugin.SubHostPort {
+			return plugin.SubHostRelayConflict, nil
+		}
+		if n.BridgePort == plugin.SubHostPort && n.BridgePath != "" && l.BridgeServed() &&
+			slices.Contains(l.ViaNodeCaps, agentcap.RelayReverse) && slices.Contains(l.ExitNodeCaps, agentcap.RelayReverse) {
+			return plugin.SubHostRelayBridgeConflict, nil
+		}
+	}
+	return "", nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -312,4 +313,82 @@ func subMirrorBatchProof(t *testing.T, st *Store) {
 	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_smb', 1)`)
 	get(0, 1000, nil, 0, false, false)
 	choices()
+}
+
+// A node is chosen, renamed and dropped; a rename keeps its pass and forgets what it reported under the old name.
+func subMirrorChosenProof(t *testing.T, st *Store) {
+	t.Helper()
+	ctx := context.Background()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := st.W.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(i int) string { return fmt.Sprintf("nod_c%d", i) }
+	name := func(i int) string { return fmt.Sprintf("m%d.example.com", i) }
+	for i := range MaxSubMirrors + 1 {
+		exec(`INSERT INTO node (id, name, address, state, created_at) VALUES (?, ?, 'x.example.com', 'active', 1)`, id(i), id(i))
+	}
+	set := func(i int, name string, at int64, want error) {
+		t.Helper()
+		if err := st.SetSubMirror(ctx, id(i), name, time.Unix(at, 0)); !errors.Is(err, want) {
+			t.Fatalf("set %d %s = %v, want %v", i, name, err, want)
+		}
+	}
+	first := func() SubMirror {
+		t.Helper()
+		rows, err := st.SubMirrors(ctx)
+		if err != nil || len(rows) == 0 {
+			t.Fatalf("mirrors = %v, %v", rows, err)
+		}
+		return rows[0]
+	}
+
+	set(0, name(0), 10, nil)
+	set(1, name(0), 11, ErrConflict)
+	if err := st.SetSubMirror(ctx, "nod_none", name(1), time.Unix(11, 0)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("an unknown node = %v", err)
+	}
+	for _, of := range []string{name(0), "other.example.com"} {
+		if err := st.SetSubMirrorStatus(ctx, id(0), of, fmt.Sprintf(`{"name":%q}`, of), time.Unix(1000, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for seq, issued := range []int64{500, 820, 821} { // the last one is not three minutes old at the report
+		exec(`INSERT INTO sub_mirror_record (mirror_id, device, format, seq, issued_at, expires_at, user_id, token_hash, content_hash, record)
+			VALUES (zeroblob(32), zeroblob(16), ?, ?, ?, 9999, 'u', x'01', x'01', x'01')`, seq+1, seq+1, issued)
+	}
+	set(0, name(0), 13, nil)
+	if m := first(); m.Status != `{"name":"m0.example.com"}` || m.StatusAt.Unix() != 1000 || m.DueSeq != 2 || m.CreatedAt.Unix() != 10 || m.NodeName != id(0) {
+		t.Fatalf("the same name again = %+v", m)
+	}
+	set(0, "new.example.com", 14, nil)
+	if m := first(); m.Status != "" || m.StatusAt.Unix() != 0 || m.CreatedAt.Unix() != 10 || m.Name != "new.example.com" {
+		t.Fatalf("another name = %+v", m)
+	}
+	if n, err := st.Node(ctx, id(0)); err != nil || !n.SubMirror || n.SubMirrorName != "new.example.com" || n.SubMirrorAt != 10 {
+		t.Fatalf("the node's row = %v %q %d, %v", n.SubMirror, n.SubMirrorName, n.SubMirrorAt, err)
+	}
+
+	for i := 1; i < MaxSubMirrors; i++ {
+		set(i, name(i), 20, nil)
+	}
+	set(MaxSubMirrors, name(MaxSubMirrors), 21, ErrSubMirrorLimit)
+	set(1, "other.example.com", 21, nil) // the limit does not stop a rename
+	if got, was, err := st.DeleteSubMirror(ctx, id(1)); err != nil || !was || got != "other.example.com" {
+		t.Fatalf("delete = %q, %v, %v", got, was, err)
+	}
+	if _, was, err := st.DeleteSubMirror(ctx, id(1)); err != nil || was {
+		t.Fatalf("delete again = %v, %v", was, err)
+	}
+	set(MaxSubMirrors, name(MaxSubMirrors), 22, nil)
+	if err := st.RetireNode(ctx, id(2), time.Unix(30, 0)); err != nil {
+		t.Fatal(err)
+	}
+	set(2, name(2), 31, ErrNotFound)
+	exec(`INSERT INTO sub_mirror (node_id, name, created_at) VALUES (?, 'late.example.com', 31)`, id(2)) // and is not listed, whatever the table holds
+	if rows, err := st.SubMirrors(ctx); err != nil || len(rows) != MaxSubMirrors-1 {
+		t.Fatalf("mirrors in the end = %v, %v", rows, err)
+	}
 }

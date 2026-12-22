@@ -199,3 +199,39 @@ func TestSubscriptionHostReallocatesDormantRelayBridge(t *testing.T) {
 		})
 	}
 }
+
+// A mirror's TCP 443 is kept from relays and bridges the same way.
+func TestSubscriptionMirrorReservesTCPPortFromRelays(t *testing.T) {
+	f := newRelayFix(t)
+	tcp := addTCPRelayServer(f)
+	const node = "nod_fi1"
+	port, on := uint32(plugin.SubHostPort), true
+	f.s.SetRelayGateForTest(allowRelays)
+	f.s.SetRelaySettleForTest(allowRelays)
+	bridge := must(f.s.ensureBridgeEndpoint(f.ctx, node, nil))
+	if bridge.BridgePort != plugin.SubHostPort {
+		t.Fatalf("bridge before the mirror = %d, want 443", bridge.BridgePort)
+	}
+	if err := f.st.SetSubMirror(f.ctx, node, "m1.example.com", f.clock); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(err error) {
+		t.Helper()
+		wantCoded(t, err, connect.CodeFailedPrecondition, "sub_mirror_relay_conflict", map[string]string{"node": "fi1"})
+	}
+	_, err := f.s.CreateRelay(f.ctx, req(&adminv1.CreateRelayRequest{InboundId: tcp.Id, ViaNodeId: node, Port: port, Mode: store.RelayModeDNAT}))
+	refused(err)
+	relay := must(f.create(tcp.Id, node, 0))
+	if relay.Port == port {
+		t.Fatal("automatic port selection picked the mirror's 443")
+	}
+	_, err = f.update(&adminv1.UpdateRelayRequest{Id: relay.Id, Port: &port})
+	refused(err)
+	if got := must(f.s.ensureBridgeEndpoint(f.ctx, node, nil)); got.BridgePort == plugin.SubHostPort || got.BridgePath != bridge.BridgePath {
+		t.Fatalf("bridge on a mirror = port %d path %q", got.BridgePort, got.BridgePath)
+	}
+	udp := must(f.create(f.server.Id, node, port))
+	if got := must(f.update(&adminv1.UpdateRelayRequest{Id: udp.Id, Enabled: &on})); !got.Enabled {
+		t.Error("UDP on 443 of a mirror should still work")
+	}
+}

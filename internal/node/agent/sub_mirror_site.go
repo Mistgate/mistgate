@@ -150,11 +150,15 @@ func (m *subMirror) status() *pb.SubMirrorStatus {
 
 // statusNow is status under mu.
 func (m *subMirror) statusNow() *pb.SubMirrorStatus {
-	unsaved := m.role == nil && m.pending != nil && m.pending.role != nil
+	unsaved := m.pending != nil && m.pending.role != nil
 	if m.closed || m.role == nil && !m.invalid && !unsaved {
 		return nil
 	}
-	st := &pb.SubMirrorStatus{HaveSeq: m.seq, Snapshots: uint32(m.count), Bytes: uint64(m.size),
+	name := m.named
+	if m.role != nil && !m.invalid && !unsaved { // after a start it serves before the settings come
+		name = m.role.Name
+	}
+	st := &pb.SubMirrorStatus{Name: name, HaveSeq: m.seq, Snapshots: uint32(m.count), Bytes: uint64(m.size),
 		Served: m.snapshotsServed.Load(), RefusedDevices: m.devicesRefused.Load(),
 		LastPassUnix: m.lastPass.Load(), PassFailed: m.passFailed.Load()}
 	if !m.synced.IsZero() {

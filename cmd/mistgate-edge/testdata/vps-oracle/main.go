@@ -14,6 +14,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
+	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/telegram/usernotifyrpc"
@@ -54,6 +55,7 @@ func main() {
 		ProposalAPI:   proposalrpc.Handler,
 		UserNotifyAPI: usernotifyrpc.Handler,
 		FirewallAPI:   firewallrpc.Handler,
+		SubMirrorAPI:  mirrorrpc.Handler,
 	})
 	if err != nil {
 		fatal(err)

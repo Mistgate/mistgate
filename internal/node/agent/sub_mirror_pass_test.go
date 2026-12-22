@@ -529,7 +529,7 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 	close(release)
 	wantAnswer(t, "the slow request", <-slow, "200 list")
 	if !s.h.pass.until.IsZero() {
-		t.Error("one slow request stopped the others")
+		t.Fatal("one slow request stopped the others") // the next steps would wait for it
 	}
 
 	if got := s.logs.String(); strings.Count(got, "sub_mirror_panel_away") != 1 || strings.Contains(got, "sub_mirror_panel_back") {
@@ -617,6 +617,23 @@ func TestSubMirrorPassBodiesAtOnce(t *testing.T) {
 	live(t, "another source", post("203.0.113.2", strings.NewReader("{}")), 200, "live")
 	live(t, "a GET", s.app(mirrorTokA, mirrorHappUA, mirrorHWID), 200, "live")
 	_ = feed.Close()
+	wg.Wait()
+
+	// A body holds its place until it is sent, not until the answer is whole.
+	arrived, held := make(chan struct{}, 1), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	defer release() // the panel does not close before its answers end
+	p.set(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.Header().Set(subclient.MirrorHeader, subclient.MirrorPassed)
+		w.(http.Flusher).Flush()
+		arrived <- struct{}{}
+		<-held
+	})
+	wg.Go(func() { post("203.0.113.1", strings.NewReader("{}")) })
+	<-arrived
+	eventually(t, func() bool { return s.h.bodies.inUse() == 0 }, "the place of a body that was sent")
+	release()
 	wg.Wait()
 	if n := s.h.bodies.inUse(); n != 0 {
 		t.Errorf("%d places not given back", n)

@@ -246,6 +246,8 @@ func (s *Service) UpdateSubscriptionSettings(ctx context.Context, req *connect.R
 			return nil, s.settingsSaveError("set default dns preset", err)
 		}
 	}
+	// A mirror node answers by the format rules and is told of a change. Stored settings that cannot be read count as one.
+	before, beforeErr := subsettings.Load(ctx, s.st)
 	set, revoked, err := s.settings.UpdateRevoking(ctx, next)
 	if err != nil {
 		return nil, s.settingsSaveError("save", err)
@@ -255,8 +257,9 @@ func (s *Service) UpdateSubscriptionSettings(ctx context.Context, req *connect.R
 		return nil, s.settingsSaveError("default dns preset", err)
 	}
 	subsettings.FillRoutingInfo(set)
-	if revoked > 0 && s.notify != nil {
-		s.notify.StateChanged() // the shared places are gone from the database: the nodes drop their credentials
+	sameRules := beforeErr == nil && slices.EqualFunc(before.Rules, set.Rules, func(a, b *adminv1.ServeRule) bool { return proto.Equal(a, b) })
+	if (revoked > 0 || !sameRules) && s.notify != nil {
+		s.notify.StateChanged() // revoked: the shared places are gone from the database, the nodes drop their credentials
 	}
 	// The audit row says that the settings changed and how big they are, never their texts.
 	params, _ := json.Marshal(map[string]any{

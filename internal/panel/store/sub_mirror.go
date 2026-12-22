@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"math"
 	"time"
@@ -307,4 +308,92 @@ func (s *Store) SubMirrorChoices(ctx context.Context) ([]SubMirrorChoice, error)
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// MaxSubMirrors is how many mirrors a panel can have: the app takes no more addresses.
+const MaxSubMirrors = 8
+
+// ErrSubMirrorLimit: the panel has MaxSubMirrors mirrors.
+var ErrSubMirrorLimit = errors.New("store: too many subscription mirrors")
+
+// SubMirror is a chosen node as the owner sees it.
+type SubMirror struct {
+	NodeID, NodeName, Name string
+	CreatedAt              time.Time
+	Status                 string // agent.v1.SubMirrorStatus as protojson, "" = none with this name
+	StatusAt               time.Time
+	DueSeq                 uint64 // the newest record that was subMirrorGrace old at StatusAt: the node must have had it
+}
+
+// subMirrorGrace is how long a record may take to reach a mirror, which asks once a minute.
+const subMirrorGrace = 3 * time.Minute
+
+// SubMirrors returns the mirrors in the order they were chosen.
+// Without a status there is nothing to compare, and the search for DueSeq would read every record to find none.
+func (s *Store) SubMirrors(ctx context.Context) ([]SubMirror, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT m.node_id, n.name, m.name, m.created_at, m.status_json, m.status_at,
+			CASE WHEN m.status_at = 0 THEN 0 ELSE
+				COALESCE((SELECT r.seq FROM sub_mirror_record r WHERE r.issued_at <= m.status_at - ? ORDER BY r.seq DESC LIMIT 1), 0) END AS due_seq
+		FROM sub_mirror m JOIN node n ON n.id = m.node_id
+		WHERE n.state <> 'retired' ORDER BY m.created_at, m.node_id`, int64(subMirrorGrace/time.Second))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SubMirror
+	for rows.Next() {
+		var m SubMirror
+		var created, at, due int64
+		if err := rows.Scan(&m.NodeID, &m.NodeName, &m.Name, &created, &m.Status, &at, &due); err != nil {
+			return nil, err
+		}
+		m.CreatedAt, m.StatusAt, m.DueSeq = fromUnix(created), fromUnix(at), uint64(due)
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// SetSubMirror makes the node a mirror with this name, or renames the one it is; a rename keeps its pass and drops the status,
+// which was about the other name. ErrConflict: another mirror has the name. ErrNotFound: no such node, or a retired one.
+func (s *Store) SetSubMirror(ctx context.Context, nodeID, name string, now time.Time) error {
+	res, err := s.W.ExecContext(ctx, `
+		INSERT INTO sub_mirror (node_id, name, created_at)
+		SELECT id, ?2, ?3 FROM node WHERE id = ?1 AND state <> 'retired'
+			AND ((SELECT count(*) FROM sub_mirror) < ?4 OR EXISTS (SELECT 1 FROM sub_mirror WHERE node_id = ?1))
+		ON CONFLICT (node_id) DO UPDATE SET name = excluded.name,
+			status_json = CASE WHEN sub_mirror.name = excluded.name THEN sub_mirror.status_json ELSE '' END,
+			status_at = CASE WHEN sub_mirror.name = excluded.name THEN sub_mirror.status_at ELSE 0 END`,
+		nodeID, name, unix(now), MaxSubMirrors)
+	if fleetIsUnique(err) {
+		return ErrConflict
+	}
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 0 {
+		return err
+	}
+	node, err := s.Node(ctx, nodeID)
+	if err != nil {
+		return err
+	}
+	if node.State == "retired" {
+		return ErrNotFound
+	}
+	return ErrSubMirrorLimit
+}
+
+// DeleteSubMirror makes the node a mirror no more and returns the name it had; false when it was none.
+func (s *Store) DeleteSubMirror(ctx context.Context, nodeID string) (name string, was bool, err error) {
+	err = s.W.QueryRowContext(ctx, `DELETE FROM sub_mirror WHERE node_id = ? RETURNING name`, nodeID).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return name, err == nil, err
+}
+
+// SetSubMirrorStatus keeps what a mirror reports of itself under name; nothing for a node that is none or has another name.
+func (s *Store) SetSubMirrorStatus(ctx context.Context, nodeID, name, status string, now time.Time) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE sub_mirror SET status_json = ?, status_at = ? WHERE node_id = ? AND name = ?`, status, unix(now), nodeID, name)
+	return err
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/fleet/firewallrpc"
 	"github.com/mistgate/mistgate/internal/panel/mirror"
+	"github.com/mistgate/mistgate/internal/panel/mirror/mirrorrpc"
 	"github.com/mistgate/mistgate/internal/panel/proposal/proposalrpc"
 	"github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -63,7 +64,7 @@ func TestSubMirrorPassToTheAssembledPanel(t *testing.T) {
 			RPOrigins: []string{"https://example.com"}, AgentSNI: "agent.example.com", SubPrefix: mirrorPrefix + "/",
 			LinkPrefix: "/link-7b3e5a9d1c2f4e6a/"},
 		AfterResponse: func(work func()) { work() },
-		SSHClient:     provision.NewClient(), ProposalAPI: proposalrpc.Handler, UserNotifyAPI: usernotifyrpc.Handler, FirewallAPI: firewallrpc.Handler,
+		SSHClient:     provision.NewClient(), ProposalAPI: proposalrpc.Handler, UserNotifyAPI: usernotifyrpc.Handler, FirewallAPI: firewallrpc.Handler, SubMirrorAPI: mirrorrpc.Handler,
 	})
 	if err != nil {
 		t.Fatal(err)

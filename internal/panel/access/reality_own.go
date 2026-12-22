@@ -50,8 +50,8 @@ func (o ownHosts) add(raw string) {
 	}
 }
 
-// ownHostsOf is the panel's own hosts: the panel's addresses, the address of every node of the fleet, and the name of every service of
-// a node that holds a certificate of its own (the node's site, TrustTunnel, Hysteria2, a TLS VLESS and its CDN host). The names REALITY
+// ownHostsOf is the panel's own hosts: the panel's addresses, the address of every node of the fleet and its name as a mirror, and the name of
+// every service of a node that holds a certificate of its own (the node's site, TrustTunnel, Hysteria2, a TLS VLESS and its CDN host). The names REALITY
 // accepts at another site are not in it: they are somebody else's. skip is the inbound that is being changed.
 func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error) {
 	own := ownHosts{}
@@ -66,6 +66,7 @@ func (s *Service) ownHostsOf(ctx context.Context, skip string) (ownHosts, error)
 	for _, n := range nodes {
 		own.add(n.Address)
 		own.add(n.IPv6Entry)
+		own.add(n.SubMirrorName)
 		inbounds, err := s.st.Access().InboundsFull(ctx, n.ID)
 		if err != nil {
 			return nil, fmt.Errorf("inbounds: %w", err)

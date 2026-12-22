@@ -12,7 +12,7 @@ import (
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
-// ensureBridgeEndpoint picks a listener that does not overlap an inbound, hop range, relay or subscription host on the entry.
+// ensureBridgeEndpoint picks a listener that does not overlap an inbound, hop range, relay, subscription host or mirror on the entry.
 // The path is stable for the life of the node because an exit may be dialing it while another relay is added.
 func (s *Service) ensureBridgeEndpoint(ctx context.Context, entryID string, extra *plugin.Listen) (store.NodeRow, error) {
 	n, err := s.st.Node(ctx, entryID)
@@ -38,9 +38,9 @@ func (s *Service) ensureBridgeEndpoint(ctx context.Context, entryID string, extr
 		base = append(base, nodeListen{profile: "relay being created", protocol: relayProtocol, enabled: true, l: *extra})
 	}
 
-	reserved443 := s.hostReservesRelayPort(entryID, "tcp", plugin.SubHostPort)
+	reserved443 := s.roleOn443(n)
 	portFree := func(p uint16) bool {
-		return store.RelayPortOK(uint32(p)) && (!reserved443 || p != plugin.SubHostPort) &&
+		return store.RelayPortOK(uint32(p)) && (reserved443 == "" || p != plugin.SubHostPort) &&
 			clashOf(plugin.Listen{Network: "tcp", Port: p}, base) == nil
 	}
 

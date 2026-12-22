@@ -81,8 +81,11 @@ type NodeRow struct {
 	// Share is how a new node is handed out to groups: an input of CreateEnrollment only (read it with NodeShares). The zero
 	// value decides by whether the node is the panel's first.
 	Share NodeShareChoice
-	// SubMirror says the node is a subscription mirror (it has a row in sub_mirror, migration 00181). Read only.
-	SubMirror bool
+	// SubMirror says the node is a subscription mirror (it has a row in sub_mirror, migration 00181), SubMirrorName what it is
+	// called ("" = it serves none) and SubMirrorAt the time of its row, as stored. Read only.
+	SubMirror     bool
+	SubMirrorName string
+	SubMirrorAt   int64
 }
 
 const nodeCols = `id, name, address, country_code, location, provider, notes, dns_resolvers,
@@ -91,7 +94,8 @@ const nodeCols = `id, name, address, country_code, location, provider, notes, dn
 	desired_revision, desired_hash, applied_revision, applied_hash, created_at, retired_at,
 	agent_built, agent_caps, last_update_json, awg_backend, awg_prepare_json, torrent_blocker_enabled, bandwidth_mbps, client_ipv6,
 	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id, node_resolver, resolver_given_unix,
-	EXISTS (SELECT 1 FROM sub_mirror WHERE sub_mirror.node_id = node.id) AS sub_mirror`
+	(SELECT m.name FROM sub_mirror m WHERE m.node_id = node.id) AS sub_mirror_name,
+	(SELECT m.created_at FROM sub_mirror m WHERE m.node_id = node.id) AS sub_mirror_at`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -100,7 +104,8 @@ func scanNode(r rowScanner) (NodeRow, error) {
 	var dns string
 	var serial sql.NullString
 	var boot, seen, conn, disc, created int64
-	var retired sql.NullInt64
+	var retired, mirrorAt sql.NullInt64
+	var mirrorName sql.NullString
 	var lastSeq, desRev, appRev, bridgePort, resolverGiven int64
 	var caps string
 	err := r.Scan(&n.ID, &n.Name, &n.Address, &n.CountryCode, &n.Location, &n.Provider, &n.Notes, &dns,
@@ -108,7 +113,7 @@ func scanNode(r rowScanner) (NodeRow, error) {
 		&boot, &seen, &conn, &disc, &n.AgentInstanceID, &lastSeq,
 		&desRev, &n.DesiredHash, &appRev, &n.AppliedHash, &created, &retired,
 		&n.AgentBuilt, &caps, &n.LastUpdateJSON, &n.AwgBackend, &n.AwgPrepareJSON, &n.TorrentBlockerEnabled, &n.BandwidthMbps, &n.ClientIPv6,
-		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver, &resolverGiven, &n.SubMirror)
+		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver, &resolverGiven, &mirrorName, &mirrorAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return NodeRow{}, ErrNotFound
 	}
@@ -117,6 +122,7 @@ func scanNode(r rowScanner) (NodeRow, error) {
 	}
 	_ = json.Unmarshal([]byte(dns), &n.DNSResolvers)
 	n.CertSerial = serial.String
+	n.SubMirror, n.SubMirrorName, n.SubMirrorAt = mirrorAt.Valid, mirrorName.String, mirrorAt.Int64
 	n.BootAt, n.LastSeenAt, n.LastConnectedAt, n.LastDisconnectedAt = fleetTime(boot), fleetTime(seen), fleetTime(conn), fleetTime(disc)
 	if n.AgentBuilt > maxFleetUnix {
 		n.AgentBuilt = 0

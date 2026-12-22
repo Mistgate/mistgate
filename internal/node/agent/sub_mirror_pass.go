@@ -247,6 +247,7 @@ func (h *subMirrorHandler) serveLive(w http.ResponseWriter, r *http.Request, key
 		return fail(false)
 	}
 	defer resp.Body.Close()
+	resp.Request = nil // it holds the body, whose place is given back
 	mark := resp.Header.Get(subclient.MirrorHeader)
 	if mark != subclient.MirrorPassed && mark != subclient.MirrorDecoy {
 		return fail(false)
