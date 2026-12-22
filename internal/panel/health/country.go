@@ -775,18 +775,25 @@ func countryRoundMaxAges(interval time.Duration, rounds []store.CountryCheck) ma
 }
 
 func (s *Service) activeExternalStates(ctx context.Context) []ExternalState {
+	active, _ := s.externalStates(ctx)
+	return active
+}
+
+// externalStates are the external sources that are on; unknown: their settings could not be read.
+func (s *Service) externalStates(ctx context.Context) (active []ExternalState, unknown bool) {
 	if s.cfg.External == nil {
-		return nil
+		return nil, false
 	}
 	states := s.cfg.External(ctx)
-	active := make([]ExternalState, 0, len(states))
+	active = make([]ExternalState, 0, len(states))
 	for _, state := range states {
+		unknown = unknown || state.Unknown
 		if state.On && state.Source != "" && state.MaxAge > 0 {
 			active = append(active, state)
 		}
 	}
 	slices.SortStableFunc(active, func(a, b ExternalState) int { return countryreach.CompareSources(a.Source, b.Source) })
-	return active
+	return active, unknown
 }
 
 func externalSourcePath(source string) bool {
@@ -1104,7 +1111,18 @@ func countryBad(verdict string) bool {
 func (s *Service) addCountryConds(ctx context.Context, sn *snapshot, live map[string]store.NodeLiveRow, activeAlerts map[key]store.HealthAlert, d *derived, add func(cond)) {
 	cc, _, liveOn := s.countryConfig(ctx)
 	tspu := s.tspuState(ctx)
-	external := s.activeExternalStates(ctx)
+	external, externalUnknown := s.externalStates(ctx)
+	hold := func() {
+		for k := range activeAlerts {
+			if k.kind == kCountryBlocked {
+				d.holdKeys[k] = true
+			}
+		}
+	}
+	if cc.Unknown || tspu.Unknown || externalUnknown { // a source whose switch cannot be read is not a source that is off
+		hold()
+		return
+	}
 	if !liveOn && !tspu.On && len(external) == 0 {
 		return
 	}
@@ -1118,13 +1136,6 @@ func (s *Service) addCountryConds(ctx context.Context, sn *snapshot, live map[st
 			relayReach, relayReachOK = s.countryRelayReachability(ctx, sn, now)
 		}
 		return relayReach, relayReachOK
-	}
-	hold := func() {
-		for k := range activeAlerts {
-			if k.kind == kCountryBlocked {
-				d.holdKeys[k] = true
-			}
-		}
 	}
 
 	byNode := map[string][]store.CountryCheck{}

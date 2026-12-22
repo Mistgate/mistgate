@@ -198,9 +198,15 @@ func TestDismissAlertRPC(t *testing.T) {
 
 	_, err := r.DismissAlert(e.ctx, req(&adminv1.DismissAlertRequest{AlertId: "alt_nope"}))
 	wantCode(t, err, connect.CodeNotFound, "alert")
+	var told []Transition
+	e.s.cfg.OnTransition = func(tr Transition) { told = append(told, tr) }
 	d, err := r.DismissAlert(e.ctx, req(&adminv1.DismissAlertRequest{AlertId: id}))
 	if err != nil || d.Msg.Alert.ResolvedAtUnix == 0 || d.Msg.Alert.Resolution != "dismissed" {
 		t.Fatalf("dismiss: %+v %v", d, err)
+	}
+	// the notifier hears the close: it takes back what it had not sent and lets a later alert be news
+	if len(told) != 1 || !told[0].Resolved || told[0].Alert.ID != id || told[0].Alert.Resolution != "dismissed" {
+		t.Fatalf("told %+v", told)
 	}
 	if n, _ := e.s.AlertCounts(e.ctx); n != 0 {
 		t.Fatal("closed alert in the badge")

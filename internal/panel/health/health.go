@@ -149,6 +149,8 @@ type ExternalState struct {
 	Source string
 	On     bool
 	MaxAge time.Duration
+	// Unknown: the settings of the sources could not be read: the country alerts are held.
+	Unknown bool
 }
 
 // Transition is one alert changing state, for the notification hook.

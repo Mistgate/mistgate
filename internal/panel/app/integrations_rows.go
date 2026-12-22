@@ -75,6 +75,9 @@ func (k *core) newIntegrations() {
 	})
 	svc.Set("reach_globalping", func(ctx context.Context) integrations.Status {
 		cfg, _ := k.gp.Country(ctx)
+		if cfg.Unknown {
+			return readFailed
+		}
 		return integrations.Switch(cfg.Enabled)
 	})
 	svc.Set("reach_blocklists", func(ctx context.Context) integrations.Status { return integrations.Switch(k.bl.Active(ctx)) })
