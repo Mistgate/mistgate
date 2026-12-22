@@ -49,7 +49,7 @@ Kurulum betiği sürümün imzasını kontrol eder, paneli systemd altında baş
 
 Ardından:
 
-1. Kurulum bağlantısını açın ve sahip hesabını oluşturun: bir geçiş anahtarıyla ya da parola ve doğrulayıcı uygulama koduyla.
+1. Kurulum bağlantısını açın ve sahip hesabını oluşturun: bir geçiş anahtarıyla ya da parola ve doğrulayıcı koduyla.
 2. **Düğümler → Düğüm ekle** bölümünden bir VPN sunucusu ekleyin ([Düğüm ekleme](docs/tr/getting-started/add-node.md)).
 3. **Profiller → Yeni profil** bölümünde bir profil oluşturup düğüme koyun. Profil, tek bir protokolün ayarlarıdır.
 4. **Kullanıcılar** bölümünde bir kişi ekleyin ve bağlantısını ona gönderin ([İlk kullanıcılar](docs/tr/getting-started/first-users.md)).
@@ -72,7 +72,7 @@ Deneysel protokoller yenidir ve gerçek kullanımda henüz sınanmamıştır. Ö
 
 Abonelik bağlantısı Hysteria2, VLESS ve AmneziaWG'yi taşır; panel biçimi, isteyen uygulamaya göre seçer. Bazı uygulamalar her profili okuyamaz: bkz. [ne nerede çalışır](docs/en/guide/subscriptions/link.md#what-works-where). AmneziaVPN, TrustTunnel ve Telegram anahtarları kişinin sayfasındadır.
 
-[Windows için Mistgate](https://github.com/Mistgate/mistgate-client) projenin kendi uygulamasıdır. Bu panellerle de sıradan abonelik bağlantılarıyla da çalışır.
+[Windows için Mistgate](https://github.com/Mistgate/mistgate-client) projenin kendi uygulamasıdır. Hem bu panellerle hem de sıradan abonelik bağlantılarıyla çalışır.
 
 VMess, Trojan, Shadowsocks, TUIC ve düz WireGuard desteklenmez. Protokol eklemek için: [protokol eklentisi sözleşmesi](docs/en/reference/architecture.md#the-protocol-plugin-contract).
 
@@ -90,9 +90,9 @@ Sunucunun adresini yazın ve SSH anahtarını sağlayıcınızın gösterdiğiyl
 
 ### Her kişiye bir bağlantı ve bir sayfa
 
-Sayfada kişinin telefonu ya da bilgisayarı için yönergeler, kalan gün ve trafik, bir de cihazları bulunur. Sayfa beş dildedir. Yönetim panelinde trafiği, süreyi ve cihaz sayısını siz sınırlarsınız; kişinin hangi sunucuları alacağını gruplar belirler. [Kullanıcı sayfası](docs/tr/guide/user-page.md), [Kullanıcılar ve gruplar](docs/en/guide/users-and-groups.md)
+Sayfada kişinin telefonu ya da bilgisayarı için yönergeler, kalan gün ve trafik, bir de cihazları bulunur. Sayfa beş dilde sunulur. Yönetim panelinde trafiği, süreyi ve cihaz sayısını siz sınırlarsınız; kişinin hangi sunucuları alacağını gruplar belirler. [Kullanıcı sayfası](docs/tr/guide/user-page.md), [Kullanıcılar ve gruplar](docs/en/guide/users-and-groups.md)
 
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="Yönetim panelinde bir kişinin kartı: trafik, abonelik bağlantısı ve QR kodunun penceresi" src="docs/images/readme/link-dark-en.webp" width="720"></picture></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="Yönetim panelinde bir kişinin kartı: trafik, abonelik bağlantısı ve QR kodlu pencere" src="docs/images/readme/link-dark-en.webp" width="720"></picture></p>
 
 ### İstemci gözüyle kontroller
 
@@ -110,7 +110,7 @@ Birçok ağ yalnızca TCP 443'ü geçirir. Bir düğüm bu portta VLESS, TrustTu
 
 ### Geri alınabilen güncellemeler
 
-Düğümler siz istemeden güncellenmez. Güncellemeyi başlattığınızda önce tek bir düğüm güncellenir ve kontrolleri geçmek için en fazla 5 dakikası olur. Diğerleri birer ya da ikişer izler. Kontrolü geçemeyen düğüm önceki sürümüne döner ve güncelleme duraklar.
+Düğümler siz başlatmadan güncellenmez. Güncellemeyi başlattığınızda önce tek bir düğüm güncellenir ve kontrolleri geçmek için en fazla 5 dakikası olur. Diğerleri birer ya da ikişer izler. Kontrolü geçemeyen düğüm önceki sürümüne döner ve güncelleme duraklar.
 
 Panel, düğmeye bastığınızda güncellenir. Yeni sürüm 45 saniye boyunca yeniden başlamadan çalışamazsa eskisi verileriyle birlikte geri gelir. Sunuculara panelden güvenlik güncellemesi kurabilir ve onları yeniden başlatabilirsiniz. [Güncellemeler](docs/en/operations/updates.md)
 
@@ -127,7 +127,7 @@ Dışarıdaki bir ajan MCP üzerinden bağlanabilir. Düğümlerde, profillerde 
 ### Ayrıca
 
 - **Engellere karşı.** Bir [aktarıcı](docs/en/guide/relays.md), kişileri sunucuya başka bir düğümünüz üzerinden ulaştırır. [Erişilebilirlik](docs/en/operations/reachability.md), sunucularınızın bir ülkenin içinden açılıp açılmadığını kontrol eder; varsayılan olarak kapalıdır ve kaynaklarının çoğu yalnızca Rusya'yı kapsar. Bir profil internete [WARP](docs/en/guide/warp.md) üzerinden çıkabilir.
-- **Kamuflaj siteleri.** Düğümü ya da paneli açan bir yabancı sıradan bir site görür: [şablondan yapılmış](docs/en/guide/decoy-site.md#a-site-from-a-template) ya da size ait. Yönetim paneli gizli bir yolun ya da ana bilgisayar adının arkasındadır.
+- **Kamuflaj siteleri.** Düğümü ya da paneli açan bir yabancı sıradan bir site görür: [şablondan yapılmış](docs/en/guide/decoy-site.md#a-site-from-a-template) ya da size ait. Yönetim paneli gizli bir yolun ya da host adının arkasındadır.
 - **Uygulamalar için DNS.** [Ön ayarlar](docs/en/guide/dns.md) DNS sunucularını seçer, reklamları engeller ve bir ülkenin sitelerini VPN dışından geçirir. Bir gruba ya da tek bir kişiye verebilirsiniz.
 - **Telegram.** Bir bot [yöneticiye uyarı gönderir](docs/en/operations/telegram-alerts.md). Diğeri, süreleri ya da trafikleri bittiğinde veya sunucuları çalışmadığında [kişilere yazar](docs/en/guide/notifications.md). Siz ayarlayana kadar ikisi de kapalıdır.
 - **Sunucuların bakımı.** Düğüm adresinin itibarını ve oradan hangi sitelerin açıldığını görün ([v0.2.3](https://github.com/Mistgate/mistgate/releases/tag/v0.2.3) ile geldi), [sunucuyu UFW ile kapatın](docs/en/guide/nodes/server.md#server), [BitTorrent'i engelleyin](docs/en/guide/torrent-protection.md).
@@ -143,10 +143,10 @@ Beta aşamasında ve henüz yeni: v0.1.0, 3 Ekim 2026'da çıktı. 1.0'a kadar A
 Ben kendi altı sunucumda, ailem ve arkadaşlarım için kullanıyorum.
 
 - **Bağlantılar.** Panel kapalıyken düğüm son ayarlarıyla çalışır; bir kişide yapılan değişiklik sunucuyu yeniden başlatmaz. [Performans testinde](docs/en/reference/benchmarks.md) kullanıcı ekleyip çıkarmak ve paneli yeniden başlatmak hiçbir bağlantıyı koparmadı.
-- **Testler.** [CI](.github/workflows/ci.yml) her push'ta çalışır: panelin, ajanın ve yönetim panelinin testleri, yarış dedektörü, `govulncheck`, Debian ve Ubuntu'da kurulum betiği. Gerçek istemcilerle (Hysteria2, AmneziaWG, Xray, mihomo, sing-box) [uçtan uca test](scripts/e2e-wsl.sh) her sürümden önce elle çalıştırılır.
-- **İmzalı sürümler.** GitHub Actions her etiketi taslak olarak derler. Ben onu çevrimdışı sürüm anahtarının bulunduğu bir makinede etiketten yeniden derler ve yalnızca bayt bayt eşleşen ikili dosyaları imzalarım. Panel ve düğümler yalnızca imzalı derlemeleri kurar. [Sürümler ve imzalama](docs/en/operations/releases.md)
+- **Testler.** [CI](.github/workflows/ci.yml) her push'ta çalışır: panelin, ajanın ve yönetim panelinin testleri, veri yarışı dedektörü, `govulncheck`, Debian ve Ubuntu'da kurulum betiği. Gerçek istemcilerle (Hysteria2, AmneziaWG, Xray, mihomo, sing-box) [uçtan uca test](scripts/e2e-wsl.sh) her sürümden önce elle çalıştırılır.
+- **İmzalı sürümler.** GitHub Actions her etiketi taslak olarak derler. Ben onu çevrimdışı sürüm anahtarının bulunduğu bir makinede etiketten yeniden derler ve yalnızca birebir aynı olan ikili dosyaları imzalarım. Panel ve düğümler yalnızca imzalı derlemeleri kurar. [Sürümler ve imzalama](docs/en/operations/releases.md)
 
-Mistgate yapay zekâ kodlama ajanlarıyla yazılıyor. Yazdıklarını ben gözden geçiriyor, neyin birleştirilip yayımlanacağına ben karar veriyorum; yukarıdaki kontroller onların kodu için de herkesinki için olduğu gibi aynıdır. Bir ajanla yapılan commit'ler bir `Co-Authored-By` satırı taşır; ajanların uyduğu kurallar [AGENTS.md](AGENTS.md) dosyasındadır.
+Mistgate yapay zekâ kodlama ajanlarıyla yazılıyor. Yazdıklarını ben gözden geçiriyor, neyin birleştirilip yayımlanacağına ben karar veriyorum; yukarıdaki kontroller onların kodu için de herkesinkiyle aynıdır. Bir ajanla yapılan commit'ler bir `Co-Authored-By` satırı taşır; ajanların uyduğu kurallar [AGENTS.md](AGENTS.md) dosyasındadır.
 
 ## Diğer panellerle karşılaştırma
 
@@ -174,15 +174,15 @@ Mistgate yapay zekâ kodlama ajanlarıyla yazılıyor. Yazdıklarını ben gözd
 | TUIC | ❌ | ✅ | ❌ | ✅ | 🟡 sing-box çekirdeği, yalnızca kaynak kodunda | ✅ |
 | VMess, Trojan, Shadowsocks | ❌ | ✅ | 🟡 kısmen | ✅ | ✅ | ✅ |
 | Xray JSON ya da sing-box abonelikleri | ✅ ikisi de | Xray JSON | ✅ ikisi de | ✅ ikisi de | ✅ ikisi de | sing-box |
-| Giriş düğümü üzerinden aktarma | ✅ | 🟡 giden zincirleme | 🟡 elle köprü | ✅ aktarma alan adları | ? | ? |
+| Giriş düğümü üzerinden aktarma | ✅ | 🟡 giden zincirleme | 🟡 elle köprü | ✅ aktarıcı alan adları | ? | ? |
 | Kamuflaj sitesi | ✅ | 🟡 yalnızca Hysteria2 | ? | ✅ | ? | ? |
 | Cihaz sınırı | ✅ | ✅ | ✅ | ? | ✅ | ? |
-| Rollü birden çok yönetici | ❌ tek yönetici | ? | ❌ | ✅ | ✅ | ? |
-| Sağlık kontrolleri ve uyarılar | ✅ istemci gözüyle kontroller, düğüm Teşhisi, bir ülkenin içinden erişilebilirlik | ✅ tünel izleme (isteğe bağlı) | ✅ durum, Prometheus | 🟡 kısmen | 🟡 kısmen | 🟡 yalnızca durum |
+| Rolleri olan birden çok yönetici | ❌ tek yönetici | ? | ❌ | ✅ | ✅ | ? |
+| Sağlık kontrolleri ve uyarılar | ✅ istemci gözüyle kontroller, düğüm teşhisi, bir ülkenin içinden erişilebilirlik | ✅ tünel izleme (isteğe bağlı) | ✅ durum, Prometheus | 🟡 kısmen | 🟡 kısmen | 🟡 yalnızca durum |
 | Telegram botu | 🟡 yöneticiye uyarılar, kişilere bildirimler | ✅ | 🟡 kısmen | ✅ | ✅ | 🟡 yalnızca üçüncü taraf botu |
 | Yapay zekâ ajanları için yerleşik MCP sunucusu | ✅ | ❌ | ❌ | ? | ? | ? |
 
-¹ Tüm panel süreç grubunun özel belleği; boşta, 0 ile 200 arası kullanıcı, bağlı düğüm yok, 1 vCPU / 1 GB'lık bir test sunucusunda (3x-ui'de Xray çekirdeği ve fail2ban dahil). Yöntem, sürümler ve sınırlar: [Performans testleri](docs/en/reference/benchmarks.md). “?”, projenin kendi README'sinin ve belgelerinin bu konuda bir şey söylemediği anlamına gelir. Başka bir proje için “❌”, projenin bunu kendisinin söylediği ya da kaynak kodunun bu özellikten söz etmediği anlamına gelir (2026-11-24 tarihli kod araması). "yerel", düğümde protokolün kendi çekirdeğinin çalıştığı anlamına gelir; Xray veya sing-box içindeki yeniden uygulaması değil.
+¹ Tüm panel süreç grubunun özel belleği; boşta, 0 ile 200 arası kullanıcı, bağlı düğüm yok, 1 vCPU / 1 GB'lık bir test sunucusunda (3x-ui'de Xray çekirdeği ve fail2ban dahil). Yöntem, sürümler ve sınırlar: [Performans testleri](docs/en/reference/benchmarks.md). “?”, projenin kendi README'sinin ve belgelerinin bu konuda bir şey söylemediği anlamına gelir. Başka bir proje için “❌”, projenin bunu kendisinin söylediği ya da kaynak kodunun bu özellikten söz etmediği anlamına gelir (2026-11-24 tarihli kod araması). "yerel", düğümde protokolün kendi çekirdeğinin çalıştığı anlamına gelir; Xray veya sing-box içindeki yeniden gerçekleştirimi değil.
 
 </details>
 
