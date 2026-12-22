@@ -27,6 +27,9 @@ import (
 //   - default-nameserver: plain addresses that resolve the NAMES of the DoH/DoT servers (the bootstrap IPv4 addresses
 //     the catalog knows for them).
 //   - proxy-server-nameserver: TCP resolvers for node names before the tunnel connects, or "system" without an IPv4 address.
+//   - Preset.NodeResolver is not used here, and BlockAds stays a rule: queries of this block can leave past the node (a group
+//     with DIRECT, a template's GEOIP,private rule), where the node's address answers nobody. The AmneziaWG proxies of the
+//     profile carry it (EndpointsFor).
 //
 // Some Mihomo-based apps ignore the whole block (they build their own dns, groups and rules); Clash Verge and the like merge it.
 

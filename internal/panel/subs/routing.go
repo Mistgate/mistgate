@@ -54,7 +54,7 @@ type routingAnswer struct{ Header, Body string }
 //
 //   - the owner's profile of that group (subsettings.RoutingProfileFor), with the DNS fields of the person's DNS preset in place of
 //     its own (a preset with no server the app can take leaves the profile's own), in the mode the owner chose, under the scheme of
-//     the app;
+//     the app; never the node's resolver when that profile would send it outside the tunnel (dns.Preset.ForRoutingProfile);
 //   - no profile of the owner: Happ gets the DNS profile of the person's preset, exactly as it did before the owner could have a profile
 //     (rt.HappRouting); INCY gets the same profile under its own scheme, which reads the same fields (docs.incy.cc/en/routing).
 //
@@ -68,7 +68,7 @@ func routingFor(ctx context.Context, set *adminv1.SubscriptionSettings, groupID,
 			return routingAnswer{}
 		}
 		if pre := presetOf(); pre != nil {
-			if f, err := dns.ProfileDNSOf(*pre); err != nil {
+			if f, err := dns.ProfileDNSOf(pre.ForRoutingProfile(doc.GlobalProxy, doc.DirectIp, doc.BlockIp)); err != nil {
 				log.Warn("routing profile: the person's DNS preset is not put in", "code", "subscription_routing_dns_unavailable", "err", err)
 			} else {
 				doc = doc.WithDNS(subsettings.RoutingDNS{
