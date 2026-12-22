@@ -444,7 +444,7 @@ export type ListDnsPresetsResponse = Message<"mistgate.admin.v1.ListDnsPresetsRe
   clientSupport: ClientDnsSupport[];
 
   /**
-   * For the presets with node_resolver. Unset until the panel fills it.
+   * For the presets with node_resolver.
    *
    * @generated from field: mistgate.admin.v1.ResolverReadiness resolver_readiness = 4;
    */

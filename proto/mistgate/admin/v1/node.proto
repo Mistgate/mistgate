@@ -79,7 +79,7 @@ service NodeService {
   // and API tokens.
   rpc GetFleetConnections(GetFleetConnectionsRequest) returns (GetFleetConnectionsResponse);
   // The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
-  // API tokens. UNIMPLEMENTED until the panel collects the state.
+  // API tokens.
   rpc GetResolverFleet(GetResolverFleetRequest) returns (GetResolverFleetResponse);
   // Per-inbound autonomous-system counters for a bounded window. Only ASNs and counts are stored or returned; no client address.
   rpc GetNetworks(GetNetworksRequest) returns (GetNetworksResponse);
@@ -194,9 +194,9 @@ message Node {
   // The owner switched the node resolver on for this node (UpdateNodeRequest.node_resolver_enabled); false by default. It
   // says what is set, not that the resolver answers. No DNS preset hands its address to people yet.
   bool node_resolver_enabled = 47;
-  // The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
+  // The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
   bool node_resolver_supported = 48;
-  // How the node resolver is doing here and whether its address can be handed out. Unset until the panel fills it.
+  // How the node resolver is doing here and whether its address can be handed out.
   NodeResolver resolver = 49;
 }
 
@@ -692,7 +692,7 @@ message UpdateNodeRequest {
   optional bool client_ipv6 = 13;
   // The text people see next to the server in the Mistgate app. Up to 40 characters, no control characters; "" = none.
   optional string public_label = 14;
-  // "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
+  // "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
   // when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
   optional bool node_resolver_enabled = 15;
   // The owner confirmed the resolver on a node in Russia. Needed when the node's country after this request is "RU" and the

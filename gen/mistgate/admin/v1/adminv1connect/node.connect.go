@@ -171,7 +171,7 @@ type NodeServiceClient interface {
 	// and API tokens.
 	GetFleetConnections(context.Context, *connect.Request[v1.GetFleetConnectionsRequest]) (*connect.Response[v1.GetFleetConnectionsResponse], error)
 	// The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
-	// API tokens. UNIMPLEMENTED until the panel collects the state.
+	// API tokens.
 	GetResolverFleet(context.Context, *connect.Request[v1.GetResolverFleetRequest]) (*connect.Response[v1.GetResolverFleetResponse], error)
 	// Per-inbound autonomous-system counters for a bounded window. Only ASNs and counts are stored or returned; no client address.
 	GetNetworks(context.Context, *connect.Request[v1.GetNetworksRequest]) (*connect.Response[v1.GetNetworksResponse], error)
@@ -567,7 +567,7 @@ type NodeServiceHandler interface {
 	// and API tokens.
 	GetFleetConnections(context.Context, *connect.Request[v1.GetFleetConnectionsRequest]) (*connect.Response[v1.GetFleetConnectionsResponse], error)
 	// The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
-	// API tokens. UNIMPLEMENTED until the panel collects the state.
+	// API tokens.
 	GetResolverFleet(context.Context, *connect.Request[v1.GetResolverFleetRequest]) (*connect.Response[v1.GetResolverFleetResponse], error)
 	// Per-inbound autonomous-system counters for a bounded window. Only ASNs and counts are stored or returned; no client address.
 	GetNetworks(context.Context, *connect.Request[v1.GetNetworksRequest]) (*connect.Response[v1.GetNetworksResponse], error)

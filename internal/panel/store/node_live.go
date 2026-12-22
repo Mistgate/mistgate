@@ -24,6 +24,8 @@ type NodeLiveRow struct {
 	UsersJSON  string
 	LiveJSON   string
 	Connected  bool
+	// Resolver is the node's latest resolver report, read with view only. It outlives the link.
+	Resolver NodeResolverReport
 }
 
 // FleetLive is one sanitized projection built from a StatsBatch and its resolved credentials.
@@ -40,17 +42,21 @@ type FleetLive struct {
 	LiveJSON    string
 }
 
-// NodeLive lists node live projections. An empty nodeID lists every node; view includes live_json.
+// NodeLive lists node live projections. An empty nodeID lists every node; view includes live_json and the resolver report
+// (joined here, so that a list of cards costs no read of its own for it).
 func (s *Store) NodeLive(ctx context.Context, now time.Time, nodeID string, view bool) ([]NodeLiveRow, error) {
 	columns := `n.id AS node_id, n.state AS node_state, n.last_seen_at AS last_seen_at,
 		n.liveness_timeout_s AS liveness_timeout_s, n.agent_caps AS agent_caps,
 		l.node_id AS live_node_id, l.session AS session, l.drift AS drift, l.sample_at AS sample_at,
 		l.rx_bps AS rx_bps, l.tx_bps AS tx_bps, l.cpu_pct AS cpu_pct, l.users AS users`
+	from := `node AS n LEFT JOIN node_live AS l ON l.node_id = n.id`
 	if view {
-		columns += `, l.live_json AS live_json`
+		columns += `, l.live_json AS live_json, r.report_json AS resolver_json, r.reported_at AS resolver_at,
+			r.state_since AS resolver_since`
+		from += ` LEFT JOIN node_resolver AS r ON r.node_id = n.id`
 	}
 	results, err := s.read(ctx, Stmt{Query: `SELECT ` + columns + `
-		FROM node AS n LEFT JOIN node_live AS l ON l.node_id = n.id
+		FROM ` + from + `
 		WHERE (? = '' OR n.id = ?) ORDER BY n.id`, Args: []any{nodeID, nodeID}, Returning: true})
 	if err != nil {
 		return nil, err
@@ -68,10 +74,11 @@ func (s *Store) NodeLive(ctx context.Context, now time.Time, nodeID string, view
 		var liveNodeID sql.NullString
 		var session, drift, sampleAt, rx, tx, cpu sql.NullInt64
 		var users sql.NullString
-		var liveJSON sql.NullString
+		var liveJSON, report sql.NullString
+		var reportedAt, stateSince sql.NullInt64
 		dest := []any{&row.NodeID, &row.State, &seenAt, &timeout, &caps, &liveNodeID, &session, &drift, &sampleAt, &rx, &tx, &cpu, &users}
 		if view {
-			dest = append(dest, &liveJSON)
+			dest = append(dest, &liveJSON, &report, &reportedAt, &stateSince)
 		}
 		if err := batchRow(values).Scan(dest...); err != nil {
 			return nil, err
@@ -89,6 +96,9 @@ func (s *Store) NodeLive(ctx context.Context, now time.Time, nodeID string, view
 		row.CPUPct = cpu.Int64
 		row.UsersJSON = users.String
 		row.LiveJSON = liveJSON.String
+		if report.Valid {
+			row.Resolver = NodeResolverReport{JSON: report.String, ReportedAt: fromUnix(reportedAt.Int64), StateSince: fromUnix(stateSince.Int64)}
+		}
 		row.Connected = row.Exists && row.State == "active" && seenAt >= nowUnix-int64(timeout)
 		rows = append(rows, row)
 	}

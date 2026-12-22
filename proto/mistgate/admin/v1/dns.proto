@@ -205,7 +205,7 @@ message ListDnsPresetsResponse {
   repeated DnsProvider providers = 2;
   // What each app can carry, in display order.
   repeated ClientDnsSupport client_support = 3;
-  // For the presets with node_resolver. Unset until the panel fills it.
+  // For the presets with node_resolver.
   ResolverReadiness resolver_readiness = 4;
 }
 

@@ -991,6 +991,20 @@ func TestD1GiveResolver(t *testing.T) {
 	exerciseGiveResolver(t, openD1Store(t))
 }
 
+func TestD1NodeResolverState(t *testing.T) {
+	st := openD1Store(t)
+	exerciseNodeResolverState(t, st)
+	// The list of node cards takes the reports with the live rows: one call, however many nodes.
+	var rows []NodeLiveRow
+	var err error
+	calls := countD1Queries(t, js.Global().Get("__d1"), "NodeLiveWithResolver", func() {
+		rows, err = st.NodeLive(context.Background(), time.Now(), "", true)
+	})
+	if err != nil || len(rows) != 3 || calls.queries != 1 {
+		t.Fatalf("NodeLive: %d rows in %d D1 calls, %v", len(rows), calls.queries, err)
+	}
+}
+
 func openD1Store(t *testing.T) *Store {
 	t.Helper()
 	binding := js.Global().Get("__d1")

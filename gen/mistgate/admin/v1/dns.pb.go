@@ -972,7 +972,7 @@ type ListDnsPresetsResponse struct {
 	Providers []*DnsProvider `protobuf:"bytes,2,rep,name=providers,proto3" json:"providers,omitempty"`
 	// What each app can carry, in display order.
 	ClientSupport []*ClientDnsSupport `protobuf:"bytes,3,rep,name=client_support,json=clientSupport,proto3" json:"client_support,omitempty"`
-	// For the presets with node_resolver. Unset until the panel fills it.
+	// For the presets with node_resolver.
 	ResolverReadiness *ResolverReadiness `protobuf:"bytes,4,opt,name=resolver_readiness,json=resolverReadiness,proto3" json:"resolver_readiness,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache

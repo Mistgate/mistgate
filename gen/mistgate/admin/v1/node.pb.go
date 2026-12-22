@@ -476,9 +476,9 @@ type Node struct {
 	// The owner switched the node resolver on for this node (UpdateNodeRequest.node_resolver_enabled); false by default. It
 	// says what is set, not that the resolver answers. No DNS preset hands its address to people yet.
 	NodeResolverEnabled bool `protobuf:"varint,47,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
-	// The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
+	// The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
 	NodeResolverSupported bool `protobuf:"varint,48,opt,name=node_resolver_supported,json=nodeResolverSupported,proto3" json:"node_resolver_supported,omitempty"`
-	// How the node resolver is doing here and whether its address can be handed out. Unset until the panel fills it.
+	// How the node resolver is doing here and whether its address can be handed out.
 	Resolver      *NodeResolver `protobuf:"bytes,49,opt,name=resolver,proto3" json:"resolver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3598,7 +3598,7 @@ type UpdateNodeRequest struct {
 	ClientIpv6 *bool `protobuf:"varint,13,opt,name=client_ipv6,json=clientIpv6,proto3,oneof" json:"client_ipv6,omitempty"`
 	// The text people see next to the server in the Mistgate app. Up to 40 characters, no control characters; "" = none.
 	PublicLabel *string `protobuf:"bytes,14,opt,name=public_label,json=publicLabel,proto3,oneof" json:"public_label,omitempty"`
-	// "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
+	// "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
 	// when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
 	NodeResolverEnabled *bool `protobuf:"varint,15,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3,oneof" json:"node_resolver_enabled,omitempty"`
 	// The owner confirmed the resolver on a node in Russia. Needed when the node's country after this request is "RU" and the

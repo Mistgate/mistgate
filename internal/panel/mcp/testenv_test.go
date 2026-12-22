@@ -429,7 +429,7 @@ type world struct {
 	warpRestarts        []*adminv1.RestartWarpRequest
 	warpRegistrations   []*adminv1.RegisterWarpRequest
 	nodeDecoyReqs       []*adminv1.SetNodeDecoyModeRequest
-	noNodeResolver      bool // the agents of the fleet do not list "node-resolver/1"
+	noNodeResolver      bool // the agents of the fleet do not list "node-resolver/2"
 	noOwnDecoy          bool // the node's edition does not store own decoy bundles
 	relay               relayFixture
 	// dnsTunnel makes node_get list a DNS tunnel server "inb_dns" and GetDnsTunnelRecords answer with this (dnstunnel_tools_test.go).

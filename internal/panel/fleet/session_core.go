@@ -630,6 +630,9 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	in.Certs = certStats(st, now)
 	in.Keys = keyStats(st)
 	in.Host = hostSample(st, stale)
+	if st.ResolverCounters != nil && store.CapabilityPresent(tr.state.AgentCaps, agentcap.NodeResolverStandby) {
+		in.Resolver = resolverCounts(st)
+	}
 	out, err := c.f.st.IngestStats(ctx, in)
 	if projectionTooLarge {
 		c.f.warnOversizedLiveProjection(projectionState.NodeID)
@@ -664,6 +667,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 	if !out.Duplicate {
 		budget.spend(g.creditedSpan)
 		c.l3Stats(ctx, tr.state, st, out.InboundIDs, now)
+		c.resolverStats(ctx, tr.state, st, now)
 		c.f.recordBridgeReports(ctx, tr.state.NodeID, st.Bridges, now)
 		c.f.recordSharedPorts(ctx, tr.state.NodeID, st.SharedPorts, now)
 		c.f.recordSubHost(tr.state.NodeID, st.GetSubHost())

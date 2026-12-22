@@ -346,14 +346,14 @@ export type Node = Message<"mistgate.admin.v1.Node"> & {
   nodeResolverEnabled: boolean;
 
   /**
-   * The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
+   * The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
    *
    * @generated from field: bool node_resolver_supported = 48;
    */
   nodeResolverSupported: boolean;
 
   /**
-   * How the node resolver is doing here and whether its address can be handed out. Unset until the panel fills it.
+   * How the node resolver is doing here and whether its address can be handed out.
    *
    * @generated from field: mistgate.admin.v1.NodeResolver resolver = 49;
    */
@@ -2015,7 +2015,7 @@ export type UpdateNodeRequest = Message<"mistgate.admin.v1.UpdateNodeRequest"> &
   publicLabel?: string | undefined;
 
   /**
-   * "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
+   * "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
    * when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
    *
    * @generated from field: optional bool node_resolver_enabled = 15;
@@ -4969,7 +4969,7 @@ export const NodeService: GenService<{
   },
   /**
    * The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
-   * API tokens. UNIMPLEMENTED until the panel collects the state.
+   * API tokens.
    *
    * @generated from rpc mistgate.admin.v1.NodeService.GetResolverFleet
    */
