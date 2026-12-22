@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { ProfileSummary } from "@/gen/mistgate/admin/v1/profile_pb";
 import { dictionaries, fill, intlLocaleOf, pickForm, type Lang } from "@/i18n";
 import type { Tx } from "@/screens/users/t";
+import { versionOf } from "./list-row";
 import { buildDay, engineText, isBehind, lineOf, lineText, ProfileLine, versionRows } from "./engine";
 
 const tx = (lang: Lang): Tx => {
@@ -61,6 +62,14 @@ describe("the line under a profile's name", () => {
     expect(["a", "e", "z"].map((id) => isBehind(p, id))).toEqual([false, true, false]);
     const names: Record<string, string> = { a: "de1", e: "de2", f: "nl3" };
     expect(versionRows(p, (id) => names[id], ru)).toEqual([{ version: "2.14.1", where: "на 4 нодах" }, { version: "2.14.0", where: "на de2 и nl3" }]);
+  });
+
+  // the words of a server's row, in the opened profile of the list and on the tab Servers on nodes alike
+  it("says just Mist by a node too old to tell its number, on the line and out of touch", () => {
+    const row = (kind: string) => ({ kind, inbound: { protocol: "mist", engine: e() } }) as unknown as Parameters<typeof versionOf>[0];
+    const node = { status: 0, agentVersion: "v0.2.4-dev.1" } as Parameters<typeof versionOf>[1];
+    expect(versionOf(row("ok"), node, false, ru)).toEqual({ text: "Mist", quiet: false, behind: false, updating: false });
+    expect(versionOf(row("gone"), node, false, ru).text).toBe("Mist");
   });
 
   it("draws the node's words as text", async () => {

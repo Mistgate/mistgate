@@ -91,7 +91,7 @@ The node reports the version of the protocol's software. It shows under the name
 |:--|:--|:--|
 | Hysteria2 | Hysteria2 2.14.1 | Hysteria 2.14.1 |
 | VLESS | VLESS · Xray 26.11.9 | Xray 26.11.9 |
-| Mist | Mist 1.0.0-rc.1 | Mist 1.0.0-rc.1 · build Dec 22, 2026 (the version of the Mist library) |
+| Mist | Mist 1.0.0-rc.2 | Mist 1.0.0-rc.2 (the version of the Mist library; the day of the build is added only when the node was not built from a release of it) |
 | AmneziaWG | AWG 3.1 (a setting of the profile, not a software version) | amneziawg-go 3.1.20261116 or "kernel module" |
 | TrustTunnel, MTProto | the protocol's name only | "built into node v0.2.4" |
 | DNS tunnel | the protocol's name only | "MasterDnsVPN, build b996849" |
@@ -99,7 +99,7 @@ The node reports the version of the protocol's software. It shows under the name
 - When the nodes of a profile run different versions of Hysteria, Xray or Mist, the line under the name reads **different versions** instead of a number. The tooltip says which is where; a press opens the row (in the profile's head it opens the **Servers on nodes** tab).
 - A server that lags behind the other nodes of the profile reads **older than on the others**. The owner sees **Update node** beside it: the button only opens the updates page and starts nothing itself. While the node is being updated it reads "updating" instead.
 - A node that is offline shows what it last reported, with "when last online" (not for what is built into the node). It has no "older" mark and no button.
-- "not running" on AmneziaWG means the server is not running and there is nothing to say; "version unknown" means the node did not report one.
+- "not running" on AmneziaWG means the server is not running and there is nothing to say; "version unknown" means the node did not report one. With Mist such a node (before v0.2.4-dev.3) says just "Mist".
 
 This software comes with the node and is not updated separately: you update the node as a whole.
 
