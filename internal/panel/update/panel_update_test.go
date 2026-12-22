@@ -1578,6 +1578,52 @@ func containsArg(args []string, want string) bool {
 	return false
 }
 
+// A helper died while the clock ran ahead, and the clock was set back: its lock must not hold until that time comes again.
+func TestOperationLockFromTheFutureIsStale(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	now := panelTestNow
+	ahead := PanelOperationState{ID: strings.Repeat("a", 32), Kind: "update", StartedUnix: now.AddDate(1, 0, 0).Unix(), HeartbeatUnix: now.AddDate(1, 0, 0).Unix()}
+	if err := writePanelOperationState(dataDir, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if PanelOperationRunning(dataDir, now) {
+		t.Fatal("a lock a year ahead reads as busy")
+	}
+	ahead.HeartbeatUnix = now.Add(time.Minute).Unix() // clocks differ a little
+	if err := writePanelOperationState(dataDir, ahead); err != nil {
+		t.Fatal(err)
+	}
+	if !PanelOperationRunning(dataDir, now) {
+		t.Fatal("a fresh lock a minute ahead reads as free")
+	}
+}
+
+// The heartbeat and the helper write the same state (the race detector of CI watches this one).
+func TestOperationLockKeepsTheRestoreRequestThroughHeartbeats(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	lock, err := acquirePanelOperationLock(dataDir, "restore", nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.release()
+	request := PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload", FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}
+	beats := make(chan struct{})
+	go func() {
+		defer close(beats)
+		for range 20 {
+			_ = lock.write(func(*PanelOperationState) {})
+		}
+	}()
+	if err := lock.write(func(state *PanelOperationState) { state.RestoreRequest = &request }); err != nil {
+		t.Fatal(err)
+	}
+	<-beats
+	state, active, _, err := ReadPanelOperationState(dataDir, time.Now())
+	if err != nil || !active || state.RestoreRequest == nil || *state.RestoreRequest != request {
+		t.Fatalf("state %+v, active %v, %v", state, active, err)
+	}
+}
+
 // A lock whose content never reached the disk does not stop every later operation.
 func TestHalfWrittenOperationLockGoesStale(t *testing.T) {
 	dataDir := filepath.Join(t.TempDir(), "data")

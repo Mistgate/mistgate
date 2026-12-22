@@ -92,9 +92,7 @@ func RunPanelUpdateHelper(args []string) error {
 		if err != nil {
 			return fmt.Errorf("panel-update-helper: %w", err)
 		}
-		lock.state.RestoreRequest = &request
-		lock.state.HeartbeatUnix = time.Now().UTC().Unix()
-		_ = writePanelOperationState(absDataDir, lock.state)
+		_ = lock.write(func(state *PanelOperationState) { state.RestoreRequest = &request })
 		return applyPanelRestore(absDataDir, *service, request, systemctl)
 	}
 	if *deleteKept {

@@ -157,7 +157,7 @@ func (s *Service) download(w http.ResponseWriter, r *http.Request) {
 		s.auditDownload(auditCtx, fields, completed)
 	}()
 
-	workDir, snapshot, err := s.stageSnapshot(ctx)
+	workDir, snapshot, err := s.stageSnapshot(ctx, false)
 	if err != nil {
 		s.log.Error("panel backup download: snapshot failed", "code", "backup_create_failed", "err", err)
 		writeDownloadError(w, http.StatusInternalServerError, "backup_create_failed", "the backup snapshot could not be created: "+err.Error())

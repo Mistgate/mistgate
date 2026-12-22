@@ -109,3 +109,39 @@ func TestBackupLimits(t *testing.T) {
 		t.Fatalf("limits: data %d, encrypted %d, plaintext %d", maxBackupBytes, maxEncryptedBytes, maxPlaintextBytes)
 	}
 }
+
+// A backup that would fill the disk the panel's database is on is not begun, and the reason is in the log.
+func TestBackupLeavesTheDiskRoomForThePanel(t *testing.T) {
+	s, api, _ := newTestService(t)
+	logs := &strings.Builder{}
+	s.log = slog.New(slog.NewTextHandler(logs, nil))
+	free := freeDiskBytes
+	t.Cleanup(func() { freeDiskBytes = free })
+	info, err := os.Stat(filepath.Join(s.dataDir, databaseName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	need := info.Size() + info.Size()/2 + spareDiskBytes
+	freeDiskBytes = func(string) (int64, bool) { return need - 1, true }
+	if _, _, err := s.run(context.Background()); err == nil || api.putCalls != 0 {
+		t.Fatalf("a backup without room for it: %v, %d uploaded", err, api.putCalls)
+	}
+	if !strings.Contains(logs.String(), "MiB are free") {
+		t.Errorf("the log does not say why: %s", logs)
+	}
+	if left, _ := filepath.Glob(filepath.Join(s.dataDir, stagePrefix+"*")); len(left) != 0 {
+		t.Errorf("left behind: %q", left)
+	}
+	if err := s.checkFreeSpace(false); err != nil { // a download is streamed: only its snapshot is on the disk
+		t.Errorf("a download with room for the snapshot: %v", err)
+	}
+	for _, room := range []func(string) (int64, bool){
+		func(string) (int64, bool) { return need + 1<<20, true },
+		func(string) (int64, bool) { return 0, false }, // not known: tried as before
+	} {
+		freeDiskBytes = room
+		if _, _, err := s.run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

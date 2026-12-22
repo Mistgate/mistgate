@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -455,7 +456,7 @@ func (s *Service) run(ctx context.Context) (_ backupObject, _ string, err error)
 		s.recordRun(ctx, false, errorCode(errBackupArchiveFailed))
 		return backupObject{}, "", errBackupArchiveFailed
 	}
-	workDir, snapshot, err := s.stageSnapshot(ctx)
+	workDir, snapshot, err := s.stageSnapshot(ctx, true)
 	if err != nil {
 		return cannotMake(err)
 	}
@@ -497,7 +498,7 @@ func (s *Service) run(ctx context.Context) (_ backupObject, _ string, err error)
 
 // stageSnapshot makes the consistent SQLite snapshot in a private directory under the panel data directory. A crashed
 // prior backup's stage is removed first; callers hold s.mu and remove the returned directory on every exit path.
-func (s *Service) stageSnapshot(ctx context.Context) (workDir, snapshot string, err error) {
+func (s *Service) stageSnapshot(ctx context.Context, withArchive bool) (workDir, snapshot string, err error) {
 	if entries, readErr := os.ReadDir(s.dataDir); readErr == nil {
 		for _, entry := range entries {
 			name := entry.Name()
@@ -506,6 +507,9 @@ func (s *Service) stageSnapshot(ctx context.Context) (workDir, snapshot string, 
 				_ = os.RemoveAll(filepath.Join(s.dataDir, entry.Name()))
 			}
 		}
+	}
+	if err = s.checkFreeSpace(withArchive); err != nil {
+		return "", "", err
 	}
 	workDir, err = os.MkdirTemp(s.dataDir, snapshotStagePrefix)
 	if err != nil {
@@ -525,6 +529,26 @@ func (s *Service) stageSnapshot(ctx context.Context) (workDir, snapshot string, 
 		return "", "", err
 	}
 	return workDir, snapshot, nil
+}
+
+// spareDiskBytes stay free for the panel, which goes on writing while a backup is made.
+const spareDiskBytes = 256 << 20
+
+// checkFreeSpace refuses a backup that would fill the disk the panel's own database is on. The snapshot is as big as the
+// database at most; the compressed archive, when it is made on the disk too, takes half of that at most.
+func (s *Service) checkFreeSpace(withArchive bool) error {
+	info, err := os.Stat(filepath.Join(s.dataDir, databaseName))
+	if err != nil {
+		return nil // the snapshot says what is wrong
+	}
+	need := info.Size() + spareDiskBytes
+	if withArchive {
+		need += info.Size() / 2
+	}
+	if free, ok := freeDiskBytes(s.dataDir); ok && free < need {
+		return fmt.Errorf("backup: %d MiB are free beside the database and a backup of it needs %d MiB", free>>20, need>>20)
+	}
+	return nil
 }
 
 func (s *Service) recordRun(ctx context.Context, success bool, code string) error {
