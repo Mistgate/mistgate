@@ -22,6 +22,13 @@ Cloudflare waits for measurements.
 **Live first, a snapshot second.** While the node has its link to the panel, the mirror passes the request on and the
 answer is fresh. Without the link it repeats the last snapshot for that device.
 
+**A mirror proves itself with a pass.** A request it passes on carries the node's id and an HMAC of that id and the time the
+node was chosen, under a key from the vault master key, and the address of its client. For a trusted pass the panel limits by
+that address, under keys of that mirror, and marks its answers; anywhere but the subscriptions the pass is worth nothing. So a
+hostile mirror can claim any client address: it can lock out only the people behind itself and fill the audit and the count of
+networks with what it likes, and it cannot reach the admin or the agents. Whether "the panel is away" is decided by the outcome
+of the request, not by the agent's session: this refines "While the node has its link to the panel".
+
 **A snapshot is encrypted with the subscription token and signed by the panel.** The format is `internal/submirror`:
 
 - The file is found by SHA-256 of the token under a domain of its own, so an id does not match the token hash in the

@@ -283,3 +283,28 @@ func (s *Store) SubMirrorRecordsAfter(ctx context.Context, nodeID string, after 
 	batch.LastSeq, batch.More = uint64(cut), cut < newest
 	return batch, nil
 }
+
+// SubMirrorChoice is a node the owner chose as a mirror.
+type SubMirrorChoice struct {
+	NodeID    string
+	CreatedAt int64 // of its row, as stored
+}
+
+// SubMirrorChoices returns the chosen nodes that are not retired.
+func (s *Store) SubMirrorChoices(ctx context.Context) ([]SubMirrorChoice, error) {
+	rows, err := s.R.QueryContext(ctx, `SELECT m.node_id, m.created_at FROM sub_mirror m JOIN node n ON n.id = m.node_id
+		WHERE n.state <> 'retired'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SubMirrorChoice
+	for rows.Next() {
+		var c SubMirrorChoice
+		if err := rows.Scan(&c.NodeID, &c.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

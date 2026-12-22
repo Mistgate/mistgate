@@ -28,6 +28,8 @@ type (
 	adminKey    struct{}
 	sessionKey  struct{}
 	clientIPKey struct{}
+	// mirrorNodeKey holds the id of the mirror node that passed the request on.
+	mirrorNodeKey struct{}
 )
 
 // ClientIPFrom returns the client address RequireSession resolved for the request (the
@@ -64,6 +66,21 @@ func PeerIP(r *http.Request) netip.Addr { return ProxyTrust{}.ClientIP(r.RemoteA
 // ContextWithPeerIP returns ctx carrying PeerIP(r) for ClientIPFrom.
 func ContextWithPeerIP(ctx context.Context, r *http.Request) context.Context {
 	return context.WithValue(ctx, clientIPKey{}, PeerIP(r))
+}
+
+// ContextWithMirrorClient returns ctx of a request that the mirror node passed on: ip is the address of its client, as the
+// node tells it, and replaces the node's own for ClientIPFrom. Only a request with the node's pass may get it (ADR 0020).
+func ContextWithMirrorClient(ctx context.Context, node string, ip netip.Addr) context.Context {
+	return context.WithValue(context.WithValue(ctx, clientIPKey{}, ip), mirrorNodeKey{}, node)
+}
+
+// ClientKey is SourceKey(ip) as the limiter key of the request of ctx. Behind a mirror node it names the node too, so that
+// what a mirror says about its clients can only lock out the people behind that mirror.
+func ClientKey(ctx context.Context, ip netip.Addr) string {
+	if node, ok := ctx.Value(mirrorNodeKey{}).(string); ok {
+		return "m:" + node + ":" + SourceKey(ip)
+	}
+	return SourceKey(ip)
 }
 
 // ContextWithClientIP returns ctx carrying r's client address for ClientIPFrom.

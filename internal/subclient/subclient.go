@@ -8,6 +8,17 @@ import (
 	"strings"
 )
 
+// The headers between a subscription mirror and the panel. The mirror passes a request on with its pass ("<node id> <secret>")
+// and the address of its client; the panel marks its answer to a pass it trusts, so that the mirror can tell the panel's answer
+// from a foreign page.
+const (
+	MirrorHeader       = "X-Mistgate-Mirror"
+	MirrorClientHeader = "X-Mistgate-Mirror-Client"
+
+	MirrorPassed = "pass"  // MirrorHeader of an answer
+	MirrorDecoy  = "decoy" // the panel would have shown its decoy: the answer is an empty 404 and the mirror shows its own
+)
+
 // Kind is what a request gets. The numbers are those of the admin API's SubFormat (a panel test pins them), so a rule
 // travels between the two as it is.
 type Kind int32

@@ -271,7 +271,15 @@ func subMirrorBatchProof(t *testing.T, st *Store) {
 	mirrorFlag(false)
 	get(0, 1000, nil, 0, false, false)
 	get(7, 1000, nil, 0, false, false) // no mirror: nothing, not even a reset
+	choices := func(want ...SubMirrorChoice) {
+		t.Helper()
+		if got, err := st.SubMirrorChoices(ctx); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("chosen mirrors = %v, %v; want %v", got, err, want)
+		}
+	}
+	choices()
 	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_smb', 1)`)
+	choices(SubMirrorChoice{NodeID: "nod_smb", CreatedAt: 1})
 	mirrorFlag(true)
 	get(0, 1000, nil, 0, false, false)
 	get(7, 1000, nil, 0, false, true) // an empty table and a node that holds something
@@ -303,4 +311,5 @@ func subMirrorBatchProof(t *testing.T, st *Store) {
 	// A retired node is refused by the query itself, whatever the table holds.
 	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_smb', 1)`)
 	get(0, 1000, nil, 0, false, false)
+	choices()
 }

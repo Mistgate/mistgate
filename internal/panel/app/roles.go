@@ -134,6 +134,7 @@ func Build(c Config) (*Panel, error) {
 	if k.own != nil && k.in.ProbePrefix != "" {
 		cfg.PublicMounts[k.in.ProbePrefix] = k.own.PublicHandler(k.c.DecoyDir)
 	}
+	k.serveMirrors(&cfg)
 	cfg.AgentSNI, cfg.AgentTLS, cfg.AgentHandler = k.in.AgentSNI, k.fl.AgentTLSConfig, k.fl.AgentHandler()
 	cfg.AgentLinkPrefix, cfg.AgentLinkHandler = k.in.LinkPrefix, link
 	return k.finish(cfg, prov, bkp, true)
@@ -249,6 +250,7 @@ func BuildPublic(c Config) (*Panel, error) {
 		PublicMounts:     map[string]http.Handler{b.in.SubPrefix: parts.mux(b, acc)},
 		ReservedPrefixes: []string{b.in.MuxPrefix(), b.in.LinkPrefix, b.in.ProbePrefix},
 	}
+	b.serveMirrors(&cfg)
 	srv, err := httpserver.NewPublic(cfg, b.st)
 	if err != nil {
 		return nil, err
