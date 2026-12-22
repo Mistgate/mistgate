@@ -40,7 +40,10 @@ entries=(
   # 53 MiB with the per-device key-down notice (52.03 MiB measured, 31 KiB over 52): its rule, reads and texts are code of
   # the people's tick, which every role that runs Telegram links; each deployed Worker is within its own limit below, and
   # this entry is their sum and ships nowhere.
-  "mistgate-edge:53"
+  # 54 MiB with a queue for admin messages that Telegram could not be given and held alerts on a failed read (53.0005 MiB
+  # measured, 483 bytes over 53): the alert sender and the evaluator's sources are wireCore code that each deployed Worker
+  # already carries within its own limit below; this entry is their sum and ships nowhere.
+  "mistgate-edge:54"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
