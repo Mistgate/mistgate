@@ -356,6 +356,7 @@ type Agent struct {
 	bridgeProbeTimeout     time.Duration                                           // 0 = dial timeout
 	bridgeWait             func(context.Context, time.Duration) bool               // deterministic seam for fallback/probe timing tests
 	directDialContext      func(context.Context, string, string) (net.Conn, error) // test seam for direct control-path failures
+	mirrorRoots            *x509.CertPool                                          // test seam: the roots of a mirror's panel; production uses the system's
 	sessionFn              func(context.Context) error                             // test seam: the direct control session
 	bridgedFn              func(context.Context, string) error                     // test seam: the control session through an entry's bridge
 	panelEntryFn           func() string                                           // test seam: the entry whose bridge is up

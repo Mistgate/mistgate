@@ -6,6 +6,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/edition"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
@@ -25,7 +26,9 @@ func (*Service) issueTrustTunnelKey(context.Context, string, store.AccessUser) (
 
 func (*Service) revokeTrustTunnelKey(context.Context, string, string) error { return nil }
 
+func (*Service) markTrustTunnelNodes(context.Context, store.AccessUser) {}
+
 func (*Service) trustTunnelServers(context.Context, store.AccessUser, store.AccessGroups, []store.AccessInboundFull,
-	[]store.RelayLink, string, SubOptions) ([]SubServer, error) {
+	[]store.RelayLink, string, dns.Mark, SubOptions) ([]SubServer, error) {
 	return nil, nil
 }

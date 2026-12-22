@@ -5,6 +5,7 @@ package subclient
 
 import (
 	"net/http"
+	"path"
 	"strings"
 )
 
@@ -182,4 +183,30 @@ func AcceptsGzip(r *http.Request) bool {
 		return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
 	}
 	return false
+}
+
+// CanonicalPath reports whether the request path is in canonical form, the only form the panel routes (and so the only one a
+// subscription mirror passes on). Anything else is answered with the decoy 404 before any routing: a path whose
+// percent-encoding differs from Go's default encoding of the decoded path (%2e, %2f, %5c, %00, and also needless escapes such
+// as %34 for the digit 4), double slashes, dot segments, backslashes, semicolons and control bytes. That closes the class of
+// bypass where "/API/x" or "/%2e%2e/x" slips past a path-based check.
+func CanonicalPath(r *http.Request) bool {
+	p := r.URL.Path
+	// RawPath is only set when the request's encoding differs from the default one.
+	if p == "" || p[0] != '/' || r.URL.RawPath != "" {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		if c := p[i]; c < 0x20 || c == 0x7f || c == '\\' || c == ';' {
+			return false
+		}
+	}
+	if strings.Contains(p, "//") {
+		return false
+	}
+	clean := path.Clean(p)
+	if strings.HasSuffix(p, "/") && clean != "/" {
+		clean += "/"
+	}
+	return clean == p
 }

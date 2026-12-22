@@ -476,7 +476,8 @@ func (s *Service) PreviewResponseHeaders(ctx context.Context, req *connect.Reque
 		}
 		// The saved routing profile goes with the link list to Happ and INCY, as the handler does it.
 		if app := routingApp(m.UserAgent); app != "" && format == adminv1.SubFormat_SUB_FORMAT_BASE64_URIS {
-			rt := routingFor(ctx, s.settings.Get(ctx), u.GroupID, u.ID, app, s.routing, s.previewPreset(ctx, u.ID), s.log, dns.NoAdList) // no X-Device-OS here: like an unknown OS, no ad list (adListOpts)
+			on := s.previewOnNodes(u.ID)
+			rt := routingFor(ctx, s.settings.Get(ctx), u.GroupID, u.ID, app, routingOn(s.routing, on), s.previewPreset(ctx, u.ID, on), s.log, dns.NoAdList) // no X-Device-OS here: like an unknown OS, no ad list (adListOpts)
 			if rt.Header != "" {
 				resp.Headers = append(resp.Headers, &adminv1.SentHeader{Name: "routing", Value: rt.Header})
 			}
@@ -486,8 +487,23 @@ func (s *Service) PreviewResponseHeaders(ctx context.Context, req *connect.Reque
 	return connect.NewResponse(resp), nil
 }
 
+// previewOnNodes is access.SubView.OnNodes of the person for the routing preview: the address their answer would carry, and no
+// mark is stored. Their view is read only for the preset with the node's resolver.
+func (s *Service) previewOnNodes(userID string) func(context.Context, dns.Preset) dns.Preset {
+	return func(ctx context.Context, p dns.Preset) dns.Preset {
+		if p.ID != dns.NodeResolverPresetID || s.preview == nil {
+			return p
+		}
+		v, err := s.preview.PreviewSubscriptionWith(ctx, userID, access.SubOptions{Format: plugin.FormatURIList})
+		if err != nil || v.OnNodes == nil {
+			return p
+		}
+		return v.OnNodes(ctx, p)
+	}
+}
+
 // previewPreset is the person's DNS preset for the routing preview (nil when the DNS module is not wired or has none).
-func (s *Service) previewPreset(ctx context.Context, userID string) func() *dns.Preset {
+func (s *Service) previewPreset(ctx context.Context, userID string, on func(context.Context, dns.Preset) dns.Preset) func() *dns.Preset {
 	return func() *dns.Preset {
 		e, _ := s.routing.(Effective)
 		if e == nil {
@@ -497,6 +513,7 @@ func (s *Service) previewPreset(ctx context.Context, userID string) func() *dns.
 		if err != nil {
 			return nil
 		}
+		p = on(ctx, p)
 		return &p
 	}
 }

@@ -23,7 +23,8 @@ import { validateUpdatesSearch } from "@/screens/updates/tabs";
 import { upgradeNodeLink, validateNodeSearch } from "@/screens/node/tabs";
 import { validateReachSearch } from "@/screens/reachability/search";
 import { validateNewProfileSearch, validateProfileSearch, validateProfilesSearch } from "@/screens/profiles/search";
-import { validateSubsSearch } from "@/screens/subscriptions/tabs";
+import { validateDnsSearch } from "@/screens/dns/tabs";
+import { dnsLinkOf, validateSubsSearch } from "@/screens/subscriptions/tabs";
 import { validateAiSearch } from "@/screens/ai/tabs";
 import { validateIntegrationsSearch } from "@/screens/integrations/tabs";
 
@@ -219,7 +220,20 @@ const subscriptions = createRoute({
   getParentRoute: () => app,
   path: "/subscriptions",
   validateSearch: validateSubsSearch,
+  // the DNS presets were a tab here ("?tab=dns"): an old link goes to their section
+  beforeLoad: ({ location }) => {
+    const search = dnsLinkOf(location.search as Record<string, unknown>);
+    if (search) throw redirect({ to: "/dns", search, hash: location.hash || undefined, replace: true });
+  },
   component: lazyRouteComponent(() => import("@/screens/subscriptions"), "SubscriptionsScreen"),
+});
+
+// The DNS presets and the ad blocking of the node resolver; "?tab=" is the open tab (the presets are the first).
+const dns = createRoute({
+  getParentRoute: () => app,
+  path: "/dns",
+  validateSearch: validateDnsSearch,
+  component: lazyRouteComponent(() => import("@/screens/dns"), "DnsScreen"),
 });
 
 // The library of decoy sites and one site of it ("builtin" and "panel_dir" are its two built-in entries).
@@ -293,7 +307,7 @@ const integrations = createRoute({
   component: lazyRouteComponent(() => import("@/screens/integrations"), "IntegrationsScreen"),
 });
 
-const built = new Set(["overview", "nodes", "users", "profiles", "subscriptions", "decoys", "health", "reachability", "updates", "ai", "integrations", "settings"]);
+const built = new Set(["overview", "nodes", "users", "profiles", "subscriptions", "dns", "decoys", "health", "reachability", "updates", "ai", "integrations", "settings"]);
 const placeholderRoutes = sections
   .filter((s) => !built.has(s.id))
   .map((s) => createRoute({ getParentRoute: () => app, path: s.to, component: () => <SectionScreen id={s.id} /> }));
@@ -316,6 +330,7 @@ const routeTree = root.addChildren([
     profileNew,
     profile,
     subscriptions,
+    dns,
     decoys,
     decoy,
     health,

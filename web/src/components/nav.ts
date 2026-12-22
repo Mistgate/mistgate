@@ -1,7 +1,7 @@
 import type { MessageKey } from "@/i18n/en";
 import type { NavIconName } from "@/components/ui/icons";
 
-// The 11 sections of the admin, in order. The first three sit in the mobile dock next to "More", all of them are in the
+// The 13 sections of the admin, in order. The first three sit in the mobile dock next to "More", all of them are in the
 // phone's menu. `group` puts a labelled separator above the item in the sidebar (Setup, Operations, System).
 export const sections = [
   { id: "overview", to: "/" },
@@ -9,6 +9,7 @@ export const sections = [
   { id: "users", to: "/users" },
   { id: "profiles", to: "/profiles", group: "nav.group.setup" },
   { id: "subscriptions", to: "/subscriptions" },
+  { id: "dns", to: "/dns" },
   { id: "decoys", to: "/decoys" },
   { id: "health", to: "/health", group: "nav.group.ops" },
   { id: "reachability", to: "/reachability" },

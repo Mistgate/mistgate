@@ -60,7 +60,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
-      - run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/
+      - run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/ ./internal/panel/adblock/
   edge-store:
     needs: changes
     if: needs.changes.outputs.code == 'true'

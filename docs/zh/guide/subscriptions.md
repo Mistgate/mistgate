@@ -47,7 +47,6 @@ meta:
 | **Mihomo 模板** | [模板与响应头](subscriptions/templates.md) |
 | **路由** | [模板与响应头](subscriptions/templates.md) |
 | **用户页面** | [本页下方](#用户页面) |
-| **DNS** | [DNS](dns.md) |
 
 *去哪里*
 
@@ -100,7 +99,7 @@ meta:
 
 ## 谁可以执行哪些操作
 
-所有管理员都可以查看这些设置（包括 Mihomo 模板）、测试 User-Agent 并预览模板。所有者和协作者可以更改设置，但 Mihomo 模板和路由配置只有所有者可以更改。DNS 标签页详见[DNS](dns.md)。
+所有管理员都可以查看这些设置（包括 Mihomo 模板）、测试 User-Agent 并预览模板。所有者和协作者可以更改设置，但 Mihomo 模板和路由配置只有所有者可以更改。DNS 预设在菜单中有单独的部分，参见[DNS](dns.md)。
 
 *下一步*
 
@@ -108,4 +107,4 @@ meta:
 
 - [用户页面](user-page.md)：用户通过自己的链接看到什么
 - [客户端应用](client-apps.md)：各平台使用哪个应用
-- [DNS](dns.md)：此部分的最后一个标签页
+- [DNS](dns.md)：应用随订阅获得的预设

@@ -193,8 +193,8 @@ func TestNodeResolverCounters(t *testing.T) {
 	}
 }
 
-// What does not have to be written is not: a repeat of a report, and a second batch without one. A new mode does not
-// wait.
+// What does not have to be written is not: a repeat of a report, and a second batch without one. A new mode and a new
+// address_given do not wait.
 func TestNodeResolverReportWrites(t *testing.T) {
 	r := newResolverRig(t)
 	r.connect(resolverCaps...)
@@ -208,9 +208,22 @@ func TestNodeResolverReportWrites(t *testing.T) {
 	}
 	r.report(10*time.Second, resolverOK)
 	first := r.at
-	r.report(10*time.Second, resolverOK)
+	// past the pause between two writes, so it is the comparison of the reports that keeps the repeat out
+	r.report(healthMinGap+10*time.Second, resolverOK)
 	if got := row().ReportedAt; !got.Equal(first) {
 		t.Fatalf("a repeat was written: %v, the first at %v", got, first)
+	}
+	slower := proto.Clone(resolverOK).(*agentv1.ResolverHealth)
+	slower.LatencyMs = 9
+	r.report(10*time.Second, slower)
+	if got := row().ReportedAt; !got.Equal(r.at) {
+		t.Fatalf("a changed report was not written: %v, sent %v", got, r.at)
+	}
+	holds := proto.Clone(slower).(*agentv1.ResolverHealth)
+	holds.AddressGiven = true
+	r.report(10*time.Second, holds) // inside the pause
+	if got := row().ReportedAt; !got.Equal(r.at) {
+		t.Fatalf("the mark the node holds waited: written %v, sent %v", got, r.at)
 	}
 	r.report(10*time.Second, &agentv1.ResolverHealth{Mode: agentv1.ResolverMode_RESOLVER_MODE_STANDBY, Check: agentv1.ResolverCheck_RESOLVER_CHECK_OK})
 	if got := row().ReportedAt; !got.Equal(r.at) {

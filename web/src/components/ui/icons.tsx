@@ -146,6 +146,7 @@ export const navPaths = {
   ],
   profiles: ["M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4", "sage"],
   subscriptions: ["M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1", "mint"],
+  dns: ["M12 3v2M12 11v2M12 19v2M5 5h11l3 3-3 3H5zM19 13H8l-3 3 3 3h11z", "sky"],
   decoys: ["M3.5 6a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM3.5 9h17M6.5 6.5h.01M9 6.5h.01", "sand"],
   health: ["M3 12h4l2.5-6 4 12 2.5-6h5", "rose"],
   reachability: [

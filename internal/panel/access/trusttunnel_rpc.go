@@ -69,7 +69,7 @@ func (r trustTunnelRPC) GetTrustTunnelLinks(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, err
 	}
-	links, err := s.trustTunnelKeyLinks(ctx, u)
+	links, err := s.trustTunnelKeyLinks(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (r trustTunnelRPC) IssueTrustTunnelKey(ctx context.Context, req *connect.Re
 	if _, err := s.issueTrustTunnelKey(ctx, actor(ctx), u); err != nil {
 		return nil, err
 	}
-	links, err := s.trustTunnelKeyLinks(ctx, u)
+	links, err := s.trustTunnelKeyLinks(ctx, u, true)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (r trustTunnelRPC) RevokeTrustTunnelKey(ctx context.Context, req *connect.R
 	if err != nil {
 		return nil, err
 	}
-	links, err := s.trustTunnelKeyLinks(ctx, u)
+	links, err := s.trustTunnelKeyLinks(ctx, u, false)
 	if err != nil {
 		return nil, err
 	}

@@ -729,10 +729,17 @@ func (h *handler) appNote(v access.SubView, lang string, format plugin.ClientFor
 	return mihomoOnlyNote(v, lang)
 }
 
-// linkPreset is the DNS preset the document of a link carries (Mihomo, Xray JSON, sing-box): the one read with the view, else the
-// preset of the user's link apps; nil when there is none (no DNS module, or it failed: the document has no dns section).
+// linkPreset is the DNS preset the document of a link carries (Xray JSON, sing-box, the Mistgate app, a routing profile): the one
+// read with the view, else the preset of the user's link apps, with the node's resolver where the preset hands it out; nil when
+// there is none (no DNS module, or it failed: the document has no dns section). A Mihomo profile takes linkPresetOf: its dns
+// section never has the address, so nothing is marked for it.
 func (h *handler) linkPreset(ctx context.Context, v access.SubView) *dns.Preset {
-	return linkPresetOf(ctx, v, h.cfg.DNS, h.cfg.Log)
+	pre := linkPresetOf(ctx, v, h.cfg.DNS, h.cfg.Log)
+	if pre == nil || v.OnNodes == nil {
+		return pre
+	}
+	p := v.OnNodes(ctx, *pre) // a copy: pre may point into the view, which is cached and shared
+	return &p
 }
 
 // linkPresetOf is linkPreset for whoever has the DNS module (e may be nil).
@@ -861,7 +868,7 @@ func (h *handler) writeMihomo(w http.ResponseWriter, r *http.Request, token stri
 	ctx := r.Context()
 	b := h.brand(ctx)
 	p := mihomoProfileOf(v, set, h.title(set, b), b.Language, h.cfg.Now(), h.cfg.Log)
-	p.preset = h.linkPreset(ctx, v)
+	p.preset = linkPresetOf(ctx, v, h.cfg.DNS, h.cfg.Log)
 	var tplName, tplText string
 	if t := subsettings.MihomoTemplateFor(set, v.GroupID); t != nil {
 		tplName, tplText = t.Name, t.Yaml

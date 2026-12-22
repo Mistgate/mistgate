@@ -116,3 +116,27 @@ func TestAdblockOwnersRules(t *testing.T) {
 		t.Fatalf("the lists are built with %v, %v", rules, err)
 	}
 }
+
+// A panel with a data directory gives DnsService its lists; one without answers that it has none.
+func TestAdblockListsReachDnsService(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "panel.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	for _, dir := range []string{"", t.TempDir()} {
+		k := &core{base: base{c: Config{DataDir: dir}, st: st}}
+		k.addAdblock()
+		s := dns.New(st)
+		k.resolverRules(s)
+		r, err := s.GetAdblockLists(ctx, connect.NewRequest(&adminv1.GetAdblockListsRequest{}))
+		if dir == "" {
+			if connect.CodeOf(err) != connect.CodeUnimplemented {
+				t.Errorf("without a data directory: %v", err)
+			}
+		} else if err != nil || len(r.Msg.Lists) != 2 {
+			t.Errorf("with one: %v, %v", r, err)
+		}
+	}
+}

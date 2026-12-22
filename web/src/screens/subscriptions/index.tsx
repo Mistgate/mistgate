@@ -7,7 +7,6 @@ import { Pending, QueryError } from "@/components/ui/query-error";
 import { ClientCompatActual, ClientCompatState, outdatedDevicesQuery } from "@/lib/clientcompat";
 import { useTx } from "@/screens/users/t";
 import { ClientsTab } from "./clients";
-import { DnsTab } from "./dns";
 import { FormatsTab } from "./formats";
 import { LeaveGuard } from "./guard";
 import { HeadersTab } from "./headers";
@@ -23,7 +22,7 @@ import { TextsTab } from "./texts";
 /** The dev kit's scene opens the screen on a tab of its own and keeps it there: clicks on the strip do not leave the scene's page. */
 export type SubsDemo = { tab?: SubsTab; user?: string };
 
-/** /subscriptions: formats and clients, serving rules, headers and texts, the user page and the DNS presets. */
+/** /subscriptions: formats and clients, serving rules, headers and texts and the user page. */
 export function SubscriptionsScreen({ demo }: { demo?: SubsDemo }) {
   const t = useTx();
   const navigate = useNavigate();
@@ -68,9 +67,7 @@ export function SubscriptionsScreen({ demo }: { demo?: SubsDemo }) {
           items={subsTabs.map((id) => ({ value: id, label: t(`subs.tab.${id}`), ...(id === "clients" && attention > 0 ? { badge: attention } : {}) }))}
         />
         <div className="sb-tab" key={tab}>
-          {tab === "dns" ? (
-            <DnsTab />
-          ) : tab === "clients" ? (
+          {tab === "clients" ? (
             <ClientsTab userId={user} onClearUser={() => (demo ? undefined : void navigate({ to: "/subscriptions", search: { tab: "clients" }, replace: true } as never))} />
           ) : (
             body((d) =>

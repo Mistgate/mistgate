@@ -5,11 +5,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { en } from "@/i18n/en";
 import { fill, setLang, type Lang } from "@/i18n";
-import { SubscriptionsScreen } from "./subscriptions";
 import { dnsScenes } from "./dev-kit-subs-dns";
-import { sceneOf } from "./dev-kit-subs-page";
+import { sceneOf, SceneScreen } from "./dev-kit-subs-page";
 
-// The scenes of /dev-kit?only=subs-page for the tab "DNS" draw the real tab on made-up data: every state of the board's switch and of
+// The scenes of /dev-kit?only=subs-page for the tab "Presets" of /dns draw the real tab on made-up data: every state of the board's switch and of
 // what the product has beyond it must draw, in every language, and the page answers a click from memory.
 
 vi.mock("@tanstack/react-router", async (orig) => ({
@@ -44,7 +43,7 @@ async function draw(state: string, ms = 60, lang: Lang = "en") {
     root!.render(
       <QueryClientProvider client={scene.qc}>
         <ToastProvider>
-          <SubscriptionsScreen demo={{ tab: scene.tab, user: scene.user }} />
+          <SceneScreen tab={scene.tab} user={scene.user} />
         </ToastProvider>
       </QueryClientProvider>,
     ),

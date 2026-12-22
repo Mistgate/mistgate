@@ -85,7 +85,7 @@ export function DnsLinkKit() {
   );
 }
 
-// ?only=ads: a node's "DNS choice on the user page" with the AmneziaWG line. (The list of Subscriptions → DNS with the built-in "No ads on
+// ?only=ads: a node's "DNS choice on the user page" with the AmneziaWG line. (The list of DNS → Presets with the built-in "No ads on
 // the device" and its badge is the scene dns-ads of ?only=subs-page, dev-kit-subs-dns.tsx.)
 const variant = (id: string, nameEn: string, ipv4: string[], noteEn: string, category = DnsCategory.REGULAR) => ({
   id, nameRu: nameEn, nameEn, category, country: "", ipv4, ipv6: [], plain: true, dotHost: "dns.example.com", dotPort: 853, dohUrl: "https://dns.example.com/dns-query", noteRu: noteEn, noteEn,

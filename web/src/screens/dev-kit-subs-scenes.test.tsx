@@ -5,9 +5,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { en } from "@/i18n/en";
 import { setLang, type Lang } from "@/i18n";
-import { SubscriptionsScreen } from "./subscriptions";
 import { baseScenes } from "./dev-kit-subs-scenes";
-import { sceneOf } from "./dev-kit-subs-page";
+import { sceneOf, SceneScreen } from "./dev-kit-subs-page";
 
 // The scenes of /dev-kit?only=subs-page for the tabs "Apps and formats", "Who gets what", "App versions", "Names and texts" and "Page" draw
 // the real tabs on made-up data: every state of the board's switch and of what the product has beyond it must draw, in every language.
@@ -45,7 +44,7 @@ async function draw(state: string, lang: Lang = "en") {
     root!.render(
       <QueryClientProvider client={scene.qc}>
         <ToastProvider>
-          <SubscriptionsScreen demo={{ tab: scene.tab, user: scene.user }} />
+          <SceneScreen tab={scene.tab} user={scene.user} />
         </ToastProvider>
       </QueryClientProvider>,
     ),

@@ -95,6 +95,7 @@ type Service struct {
 	// Set by BlockingWith, nil on a panel without blocking (rules.go).
 	cleanName    func(string) (string, bool)
 	rulesChanged func()
+	lists        AdblockLists                                            // ListsWith, nil on a panel without blocking (adblock.go)
 	swapSetting  func(ctx context.Context, key, old, value string) error // the store's; a test comes in between
 }
 
@@ -432,6 +433,7 @@ type presetGroup struct {
 // builtinCategory groups the built-in presets in the UI. Everything else takes the category (and country) of its first
 // catalog server, or none.
 var builtinCategory = map[string]presetGroup{
+	NodeResolverPresetID:     {Category: CategoryRegular}, // the screens tell it apart by DnsPreset.node_resolver
 	"dns_builtin_ru_split":   {CategoryRegional, "RU"},
 	"dns_builtin_ru_proxied": {CategoryRegional, "RU"},
 	"dns_builtin_ru_geo":     {CategoryRegional, "RU"},
@@ -478,7 +480,7 @@ func splitFromProto(in []*adminv1.DnsSplitRule) []SplitRule {
 
 func presetProto(p Preset, users int, isDefault bool) *adminv1.DnsPreset {
 	out := &adminv1.DnsPreset{
-		Id: p.ID, Name: p.Name, Description: p.Description, Builtin: p.Builtin, Ipv4Only: p.IPv4Only, SplitDirect: p.SplitDirect, BlockAds: p.BlockAds, BlockMax: p.BlockMax, TorrentDirect: p.TorrentDirect,
+		Id: p.ID, Name: p.Name, Description: p.Description, Builtin: p.Builtin, NodeResolver: p.ID == NodeResolverPresetID, Ipv4Only: p.IPv4Only, SplitDirect: p.SplitDirect, BlockAds: p.BlockAds, BlockMax: p.BlockMax, TorrentDirect: p.TorrentDirect,
 		UserCount: uint32(users), IsDefault: isDefault, PreferredTransport: transportToProto(p.Transport), Category: categoryToProto(CategoryOf(p)), Country: CountryOf(p),
 	}
 	for _, s := range p.Servers {

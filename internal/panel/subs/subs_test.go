@@ -37,6 +37,19 @@ type rig struct {
 	group   string
 	profile string
 	clock   time.Time
+	// gives counts the calls of access.Config.GiveResolver; giveErr makes them fail.
+	gives   int
+	giveErr error
+}
+
+// give is fleet.GiveResolver as the access module gets it.
+func (r *rig) give(ctx context.Context, nodeIDs []string) error {
+	r.gives++
+	if r.giveErr != nil {
+		return r.giveErr
+	}
+	_, err := r.st.GiveResolver(ctx, nodeIDs)
+	return err
 }
 
 func newRig(t *testing.T, prefix string) *rig { return newRigOnline(t, prefix, nil) }
@@ -51,11 +64,12 @@ func newRigOnline(t *testing.T, prefix string, online access.OnlineSource) *rig 
 	}
 	t.Cleanup(func() { st.Close() })
 	v, _ := vault.New(make([]byte, vault.KeySize))
-	svc, err := access.New(st, v, builtin.Registry(), nil, online, access.Config{SubscriptionBaseURL: "https://sub.example.com" + prefix})
+	r := &rig{t: t, ctx: ctx, st: st, clock: time.Now()}
+	svc, err := access.New(st, v, builtin.Registry(), nil, online, access.Config{SubscriptionBaseURL: "https://sub.example.com" + prefix, GiveResolver: r.give})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, ctx: ctx, st: st, svc: svc, h: subs.Handler(svc, decoy, subs.Config{Prefix: prefix, Title: "Example VPN"}), clock: time.Now()}
+	r.svc, r.h = svc, subs.Handler(svc, decoy, subs.Config{Prefix: prefix, Title: "Example VPN"})
 	if _, err := st.W.Exec(`INSERT INTO node (id, name, address, state, created_at) VALUES ('nod_1', 'de1', 'de1.example.com', 'active', 1)`); err != nil {
 		t.Fatal(err)
 	}

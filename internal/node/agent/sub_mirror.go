@@ -57,6 +57,9 @@ type subMirror struct {
 	reported atomic.Pointer[pb.SubMirrorStatus]
 	// Since the agent started: requests answered with a snapshot, and those of a known link it had none for.
 	snapshotsServed, devicesRefused atomic.Uint64
+	// Of the requests passed to the panel: when it last answered one, and how many got no answer of its own.
+	lastPass   atomic.Int64
+	passFailed atomic.Uint64
 
 	mu     sync.Mutex        // guards what follows and every change under dir
 	key    ed25519.PublicKey // nil = not a mirror

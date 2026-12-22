@@ -55,6 +55,7 @@ import { zh as aspageZh } from "./aspage";
 import { zh as nodeshareZh } from "./nodeshare";
 import { zh as channelZh } from "./channel";
 import { zh as countrynowZh } from "./countrynow";
+import { zh as dnspageZh } from "./dnspage";
 import { zh as sniZh } from "./sni";
 import { zh as peoplenotifyZh } from "./peoplenotify";
 import { zh as guardZh } from "./guard";
@@ -284,6 +285,10 @@ const core: CoreMessages = {
   "err.resolver_rule_invalid": "{domain} 不是网站域名。请按 example.com 这样填写。",
   "err.resolver_rules_too_many": "每个列表最多 1000 个网站。",
   "err.resolver_rules_stale": "规则已在别处被修改。请刷新页面。",
+  "err.adblock_retry_too_soon": "刚刚已经重试过下载列表。请等一分钟。",
+  "err.adblock_domain_invalid": "这不是网站域名。请按 example.com 这样填写。",
+  "err.adblock_list_not_ready": "还没有下载任何列表。",
+  "err.adblock_check_busy": "另一项检查正在进行。请稍后再试。",
   "err.node_offline": "节点未连接。请在它的 Agent 重新上线后再试。",
   "err.agent_too_old": "此节点的 Agent 版本过旧，无法执行此操作。请在「更新」页面更新它。",
   "err.node_retired": "此节点已从集群退役。",
@@ -341,4 +346,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "暂不支持为 IP 地址申请 Let’s Encrypt 证书：请使用域名或自签名证书",
 };
 
-export const zh: Messages = { ...core, ...opsZh, ...usersZh, ...securityZh, ...profilesZh, ...subsZh, ...healthZh, ...updatesZh, ...awgZh, ...warpZh, ...integrationsZh, ...telegramZh, ...portsZh, ...editionZh, ...checksZh, ...decoyZh, ...bulkZh, ...countryZh, ...probesZh, ...connectionsZh, ...journalZh, ...relayZh, ...waysZh, ...tgproxyZh, ...clientcompatZh, ...protocolsZh, ...aiZh, ...graphZh, ...waysgraphZh, ...fleetmapZh, ...observabilityZh, ...debugZh, ...resourcesZh, ...tasksZh, ...followupZh, ...osupdatesZh, ...fleetuiZh, ...clientlogsZh, ...trusttunnelZh, ...dnstunnelZh, ...mistZh,...tcpshareZh, ...subhostZh, ...shellZh, ...overviewZh, ...nodesviewZh, ...windowsZh, ...nodepageZh, ...userslistZh, ...userspageZh, ...usersgroupZh, ...usersextraZh, ...decoysitesZh, ...planwordsZh, ...nodeswaysZh, ...nodewaysZh, ...profilespageZh, ...profileversionsZh, ...healthpageZh, ...reachpageZh, ...profilesrvZh, ...profilenewZh, ...subspnZh, ...subshxZh, ...subsrtZh, ...subsdnsZh, ...updatespageZh, ...settingspageZh, ...aipageZh, ...igpageZh, ...igregZh, ...aspageZh, ...nodeshareZh, ...channelZh, ...countrynowZh, ...sniZh, ...peoplenotifyZh, ...guardZh };
+export const zh: Messages = { ...core, ...opsZh, ...usersZh, ...securityZh, ...profilesZh, ...subsZh, ...healthZh, ...updatesZh, ...awgZh, ...warpZh, ...integrationsZh, ...telegramZh, ...portsZh, ...editionZh, ...checksZh, ...decoyZh, ...bulkZh, ...countryZh, ...probesZh, ...connectionsZh, ...journalZh, ...relayZh, ...waysZh, ...tgproxyZh, ...clientcompatZh, ...protocolsZh, ...aiZh, ...graphZh, ...waysgraphZh, ...fleetmapZh, ...observabilityZh, ...debugZh, ...resourcesZh, ...tasksZh, ...followupZh, ...osupdatesZh, ...fleetuiZh, ...clientlogsZh, ...trusttunnelZh, ...dnstunnelZh, ...mistZh,...tcpshareZh, ...subhostZh, ...shellZh, ...overviewZh, ...nodesviewZh, ...windowsZh, ...nodepageZh, ...userslistZh, ...userspageZh, ...usersgroupZh, ...usersextraZh, ...decoysitesZh, ...planwordsZh, ...nodeswaysZh, ...nodewaysZh, ...profilespageZh, ...profileversionsZh, ...healthpageZh, ...reachpageZh, ...profilesrvZh, ...profilenewZh, ...subspnZh, ...subshxZh, ...subsrtZh, ...subsdnsZh, ...updatespageZh, ...settingspageZh, ...aipageZh, ...igpageZh, ...igregZh, ...aspageZh, ...nodeshareZh, ...channelZh, ...countrynowZh, ...sniZh, ...peoplenotifyZh, ...guardZh, ...dnspageZh };

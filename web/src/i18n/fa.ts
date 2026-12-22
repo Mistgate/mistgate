@@ -55,6 +55,7 @@ import { fa as aspageFa } from "./aspage";
 import { fa as nodeshareFa } from "./nodeshare";
 import { fa as channelFa } from "./channel";
 import { fa as countrynowFa } from "./countrynow";
+import { fa as dnspageFa } from "./dnspage";
 import { fa as sniFa } from "./sni";
 import { fa as peoplenotifyFa } from "./peoplenotify";
 import { fa as guardFa } from "./guard";
@@ -282,6 +283,10 @@ const core: CoreMessages = {
   "err.resolver_rule_invalid": "{domain} نام سایت نیست. مثلاً example.com بنویس.",
   "err.resolver_rules_too_many": "در هر فهرست حداکثر ۱۰۰۰ سایت جا می‌گیرد.",
   "err.resolver_rules_stale": "قوانین جای دیگری تغییر کرده. صفحه را دوباره بارگذاری کن.",
+  "err.adblock_retry_too_soon": "همین چند لحظه پیش دوباره برای فهرست‌ها تلاش شد. یک دقیقه صبر کن.",
+  "err.adblock_domain_invalid": "این نام سایت نیست. مثلاً example.com بنویس.",
+  "err.adblock_list_not_ready": "هنوز هیچ فهرستی دانلود نشده است.",
+  "err.adblock_check_busy": "بررسی دیگری در جریان است. کمی بعد دوباره تلاش کن.",
   "err.node_offline": "نود متصل نیست. وقتی ایجنتش برگشت دوباره تلاش کن.",
   "err.agent_too_old": "ایجنت این نود برای این کار خیلی قدیمی است. در صفحهٔ «به‌روزرسانی‌ها» به‌روزش کن.",
   "err.node_retired": "این نود از رده خارج شده است.",
@@ -338,4 +343,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "گواهی Let’s Encrypt برای نشانی IP هنوز در دسترس نیست: دامنه یا گواهی خودامضا را انتخاب کن",
 };
 
-export const fa: Messages = { ...core, ...opsFa, ...usersFa, ...securityFa, ...profilesFa, ...subsFa, ...healthFa, ...updatesFa, ...awgFa, ...warpFa, ...integrationsFa, ...telegramFa, ...portsFa, ...editionFa, ...checksFa, ...decoyFa, ...bulkFa, ...countryFa, ...probesFa, ...connectionsFa, ...journalFa, ...relayFa, ...waysFa, ...tgproxyFa, ...clientcompatFa, ...protocolsFa, ...aiFa, ...graphFa, ...waysgraphFa, ...fleetmapFa, ...observabilityFa, ...debugFa, ...resourcesFa, ...tasksFa, ...followupFa, ...osupdatesFa, ...fleetuiFa, ...clientlogsFa, ...trusttunnelFa, ...dnstunnelFa, ...mistFa,...tcpshareFa, ...subhostFa, ...shellFa, ...overviewFa, ...nodesviewFa, ...windowsFa, ...nodepageFa, ...userslistFa, ...userspageFa, ...usersgroupFa, ...usersextraFa, ...decoysitesFa, ...planwordsFa, ...nodeswaysFa, ...nodewaysFa, ...profilespageFa, ...profileversionsFa, ...healthpageFa, ...reachpageFa, ...profilesrvFa, ...profilenewFa, ...subspnFa, ...subshxFa, ...subsrtFa, ...subsdnsFa, ...updatespageFa, ...settingspageFa, ...aipageFa, ...igpageFa, ...igregFa, ...aspageFa, ...nodeshareFa, ...channelFa, ...countrynowFa, ...sniFa, ...peoplenotifyFa, ...guardFa };
+export const fa: Messages = { ...core, ...opsFa, ...usersFa, ...securityFa, ...profilesFa, ...subsFa, ...healthFa, ...updatesFa, ...awgFa, ...warpFa, ...integrationsFa, ...telegramFa, ...portsFa, ...editionFa, ...checksFa, ...decoyFa, ...bulkFa, ...countryFa, ...probesFa, ...connectionsFa, ...journalFa, ...relayFa, ...waysFa, ...tgproxyFa, ...clientcompatFa, ...protocolsFa, ...aiFa, ...graphFa, ...waysgraphFa, ...fleetmapFa, ...observabilityFa, ...debugFa, ...resourcesFa, ...tasksFa, ...followupFa, ...osupdatesFa, ...fleetuiFa, ...clientlogsFa, ...trusttunnelFa, ...dnstunnelFa, ...mistFa,...tcpshareFa, ...subhostFa, ...shellFa, ...overviewFa, ...nodesviewFa, ...windowsFa, ...nodepageFa, ...userslistFa, ...userspageFa, ...usersgroupFa, ...usersextraFa, ...decoysitesFa, ...planwordsFa, ...nodeswaysFa, ...nodewaysFa, ...profilespageFa, ...profileversionsFa, ...healthpageFa, ...reachpageFa, ...profilesrvFa, ...profilenewFa, ...subspnFa, ...subshxFa, ...subsrtFa, ...subsdnsFa, ...updatespageFa, ...settingspageFa, ...aipageFa, ...igpageFa, ...igregFa, ...aspageFa, ...nodeshareFa, ...channelFa, ...countrynowFa, ...sniFa, ...peoplenotifyFa, ...guardFa, ...dnspageFa };

@@ -1439,7 +1439,7 @@ export type SubMirrorStatus = Message<"mistgate.agent.v1.SubMirrorStatus"> & {
   refusedDevices: bigint;
 
   /**
-   * When a request was last passed to the panel, and the passes that failed. Not filled yet.
+   * When the panel last answered a passed request (0 = never since it started), and the passes it did not answer.
    *
    * @generated from field: int64 last_pass_unix = 10;
    */
