@@ -171,7 +171,7 @@ func serverLabels(v access.SubView, lang string) map[string]string {
 // pageTelegramOf is the Telegram block of the page: the links of the person's key, each named by its server and, for the
 // node's IPv6 entry and a relay's twin, by the same mark the apps show ("· IPv6", "· via RU"). Nothing of the node's or the
 // profile's own name is in it.
-func pageTelegramOf(v access.SubView, lang string) *pageTelegram {
+func pageTelegramOf(v access.SubView, lang string, showNames bool) *pageTelegram {
 	tg := &pageTelegram{Links: []pageTelegramLink{}}
 	labels := serverLabels(v, lang)
 	for _, srv := range v.Telegram {
@@ -185,9 +185,21 @@ func pageTelegramOf(v access.SubView, lang string) *pageTelegram {
 		if cc, ok := strings.CutPrefix(srv.Mark, access.MarkVia); ok {
 			l.Relay, l.Via = true, cc
 		}
+		if showNames {
+			l.NodeName, l.Host = linkNode(srv)
+		}
 		tg.Links = append(tg.Links, l)
 	}
 	return tg
+}
+
+// linkNode is the node name of a link and the address it connects to: a twin goes to another one (a relay's entry, the IPv6
+// entry), and a server without a link to none.
+func linkNode(srv access.SubServer) (name, host string) {
+	if srv.Mark == "" && srv.URI != "" {
+		host = srv.Address
+	}
+	return srv.Node, host
 }
 
 // place is the owner's text for the location of a node: one line, at most 100 characters, "" when there is none.

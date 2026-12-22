@@ -163,6 +163,7 @@ type SubServer struct {
 	InboundID   string // internal stable path input; never emitted as user-facing text
 	PathKey     string // direct, ipv6 or relay:<node id>; internal path identity only
 	Node        string // node name
+	Address     string // the node's own address: where a link without a Mark connects to (not a twin's). For the page of links only
 	CountryCode string // node country, ISO 3166-1 alpha-2 or ""
 	Location    string
 	// PublicLabel is the node's public label, the owner's short text for people ("" = none). The client API shows it; the node name never.
@@ -737,7 +738,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if _, pinOK := protocols.NormalizePin(f.Inbound.CertPinSHA256); spec.TLS.Mode == plugin.TLSSelfSigned && !pinOK {
 			continue // the node has not reported its certificate yet: a client could not verify it
 		}
-		srv := SubServer{NodeID: f.Node.ID, InboundID: f.Inbound.ID, PathKey: store.PathDirect, Node: f.Node.Name, CountryCode: f.Node.CountryCode, Location: f.Node.Location, PublicLabel: f.Node.PublicLabel,
+		srv := SubServer{NodeID: f.Node.ID, InboundID: f.Inbound.ID, PathKey: store.PathDirect, Node: f.Node.Name, Address: f.Node.Address, CountryCode: f.Node.CountryCode, Location: f.Node.Location, PublicLabel: f.Node.PublicLabel,
 			Profile: f.Profile.Name, Protocol: f.Profile.Protocol, ProfileID: f.Profile.ID, Exit: egressOf(merged), Made: made[f.Inbound.ID]}
 		srv.IPv6Egress = ipv6Egress(f.Node, srv.Exit)
 		if usage, ok := networkUsage[f.Node.ID]; ok {

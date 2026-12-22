@@ -196,6 +196,9 @@ type pageTelegramLink struct {
 	NodeID      string `json:"node_id"`
 	CountryCode string `json:"country_code"`
 	Place       string `json:"place"`
+	// NodeName and Host (not for a twin) only while the owner shows node names, as in servers[].
+	NodeName string `json:"node_name,omitempty"`
+	Host     string `json:"host,omitempty"`
 	// IPv6: the node's IPv6 entry. Relay: the link goes through a relay of an entry node whose country code is Via.
 	IPv6  bool    `json:"ipv6,omitempty"`
 	Relay bool    `json:"relay,omitempty"`
@@ -214,7 +217,10 @@ type pageTrustTunnelLink struct {
 	NodeID      string  `json:"node_id"` // the server's id, as in servers[] (see pageTelegramLink)
 	CountryCode string  `json:"country_code"`
 	Place       string  `json:"place"`
-	HasIPv6     bool    `json:"has_ipv6"`
+	NodeName    string  `json:"node_name,omitempty"` // with Host, as in pageTelegramLink
+	Host        string  `json:"host,omitempty"`
+	HasIPv6     bool    `json:"has_ipv6"`       // the server gives IPv6 out
+	IPv6        bool    `json:"ipv6,omitempty"` // the link goes to the node's IPv6 entry
 	Relay       bool    `json:"relay,omitempty"`
 	Via         string  `json:"via,omitempty"`
 	Note        string  `json:"note,omitempty"`
@@ -306,10 +312,10 @@ func buildPageData(v access.SubView, link, title, lang string, set *adminv1.Subs
 	}
 	d.Amnezia = amneziaData(v, link, subsettings.SelfService(set), subsettings.RUDirect(set), preview, now)
 	if v.AppTelegram {
-		d.Telegram = pageTelegramOf(v, lang)
+		d.Telegram = pageTelegramOf(v, lang, subsettings.ShowNodeNames(set))
 	}
 	if v.AppTrustTunnel {
-		d.TrustTunnel = pageTrustTunnelOf(v, lang)
+		d.TrustTunnel = pageTrustTunnelOf(v, lang, subsettings.ShowNodeNames(set))
 	}
 	d.Servers = pageServers(v, set, lang)
 	d.ServerLoads = serverLoadsOf(d.Servers)
