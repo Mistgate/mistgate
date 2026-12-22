@@ -95,6 +95,10 @@ For a change to `docs/`, also build the documentation site; it fails on a broken
 pnpm --dir site install --frozen-lockfile && pnpm --dir site build && pnpm --dir site test
 ```
 
+A pull request that changes only `docs/`, `design/`, `video/`, the root `*.md` files and `.github/assets` runs the jobs `docs` and
+`site` alone, the others are skipped (`scripts/ci-code-changed.sh`); a new commit of a pull request ends the run of the one before.
+A commit of `main` always gets a full run.
+
 `make test` runs the same Go and web checks. Tests that need root (`MG_ROOT_TESTS=1`) and the scripts in `scripts/`
 change network state: run them in WSL or on a disposable VM, never on a production host.
 
