@@ -68,6 +68,7 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 	cfg := agent.Config{
 		ResolverVersion: resolver.Version(),
 		ResolverListen:  res.Listen,
+		SetBlocklist:    res.SetBlocklist,
 		StateDir:        stateDir,
 		Certs:           cs,
 		Warp:            wm,

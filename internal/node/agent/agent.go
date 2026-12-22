@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	core "github.com/mistgate/mistgate-dns/resolver"
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -64,6 +65,9 @@ type Config struct {
 	// ResolverListen keeps the node resolver's sockets (dnsdefaults.NodeResolverPorts, without and with ad blocking) open on
 	// exactly these tunnel addresses (each with the length of its client subnet) and returns the ones it serves.
 	ResolverListen func([]netip.Prefix) ([]netip.Addr, error)
+	// SetBlocklist hands the node resolver the names to block at its blocking address; nil takes the list away. The agent
+	// fetches the list only when this is set.
+	SetBlocklist func(*core.Blocklist)
 	// ResolverVersion is the mistgate-dns version reported in Hello; empty omits it.
 	ResolverVersion string
 	// StateDir holds the identity and the persisted desired state (created by Enroll).
@@ -178,6 +182,8 @@ type Agent struct {
 	networkTarget      atomic.Pointer[networkTableTarget]
 	networkFetchMu     sync.Mutex
 	networkFetchCancel context.CancelFunc
+	blocklistWake      chan struct{}
+	blocklistAfter     func(time.Duration) <-chan time.Time // time.After; tests fire the pauses themselves
 	osUpdateMonitor    *osupdate.Monitor
 	osStatusWake       chan struct{}
 	osStatusDelay      time.Duration
@@ -532,6 +538,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		decoySite:     site,
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),
+		blocklistWake: make(chan struct{}, 1), blocklistAfter: time.After,
 		osStatusWake:  make(chan struct{}, 1),
 		osJobWake:     make(chan struct{}, 1),
 		osStatusDelay: osStatusConnectDelay,
@@ -742,6 +749,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	loops := []func(context.Context){a.worker, a.collectLoop, a.renewLoop, a.sweepLoop, a.networkTableLoop, a.osStatusLoop, a.subMirrorSweepLoop}
 	if a.cfg.Warp != nil {
 		loops = append(loops, a.cfg.Warp.Run)
+	}
+	if a.cfg.SetBlocklist != nil {
+		loops = append(loops, a.blocklistLoop)
 	}
 	if a.cfg.AwgPrepare != nil {
 		loops = append(loops, a.prepareLoop)
@@ -1714,6 +1724,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	}
 	a.cur.Store(s)
 	defer a.cur.CompareAndSwap(s, nil)
+	a.wakeBlocklist() // only now can the list be asked for: the settings of the HelloAck are in, and there is a session
 	if id := a.id.Load(); id != nil && id.previous {
 		select {
 		case a.renewWake <- struct{}{}: // the panel knows the previous certificate: give it a current one now

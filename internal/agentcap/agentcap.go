@@ -16,7 +16,10 @@ const (
 	AWGPrepare = "awg-prepare/1"
 	// NodeResolver: the agent follows NodeSettings.node_resolver_enabled (DNS in process and on AWG tunnel addresses).
 	NodeResolver = "node-resolver/1"
-	VLESS        = "vless/1"
+	// ResolverBlock: the agent answers on 192.0.2.54 with ad blocking and fetches the list itself
+	// (NodeSettings.resolver_blocklist_sha256).
+	ResolverBlock = "resolver-block/1"
+	VLESS         = "vless/1"
 	// VLESSUnknownKeys marks agents that report VLESS unknown-user-ID attempts in links/1.
 	VLESSUnknownKeys = "vless-unknown-keys/1"
 	// VLESSHelloKex marks agents that count the key exchange the ClientHellos of REALITY connections offer, per key

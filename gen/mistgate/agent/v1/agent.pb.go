@@ -1839,6 +1839,8 @@ type Hello struct {
 	// (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
 	// cannot fetch; a VPS panel that serves the route reads "link-fetch/1" with "update-link/1" as both.
 	// "sub-host/1": the agent can be the subscription host (NodeSettings.sub_host, StatsBatch.sub_host; see "SUBSCRIPTION HOST").
+	// "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks
+	// ads and the agent fetches the list, NodeSettings.resolver_blocklist_sha256).
 	Capabilities []string `protobuf:"bytes,11,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
 	// Unix time of the source commit this binary was built from (buildinfo.Built), 0 for a build without it.
 	// Orders releases (the version string does not); the panel compares it with the bundle manifest.
@@ -7590,15 +7592,21 @@ type NodeSettings struct {
 	SubHostAccess *SubHostAccess `protobuf:"bytes,19,opt,name=sub_host_access,json=subHostAccess,proto3" json:"sub_host_access,omitempty"`
 	// The panel could not load the stored roles yet. Keep the previously saved role and access routes until it can.
 	SubHostPending bool `protobuf:"varint,20,opt,name=sub_host_pending,json=subHostPending,proto3" json:"sub_host_pending,omitempty"`
-	// true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53 and to port 53 of the
-	// tunnel addresses. false (the default, and what a panel that predates the field sends) = it is off: nothing answers
-	// there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by agents with "node-resolver/1".
+	// true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53, to 192.0.2.54 (the same
+	// with ads blocked) and to port 53 of the tunnel addresses. false (the default, and what a panel that predates the field
+	// sends) = it is off: nothing answers there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by
+	// agents with "node-resolver/1".
 	NodeResolverEnabled bool `protobuf:"varint,21,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
 	// The panel's Ed25519 public key of mirror records, 32 bytes: the node is a subscription mirror (see "SUBSCRIPTION MIRROR").
 	// Empty = it is not. Sent only to agents with "sub-mirror/1".
-	SubMirrorKey  []byte `protobuf:"bytes,22,opt,name=sub_mirror_key,json=subMirrorKey,proto3" json:"sub_mirror_key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SubMirrorKey []byte `protobuf:"bytes,22,opt,name=sub_mirror_key,json=subMirrorKey,proto3" json:"sub_mirror_key,omitempty"`
+	// SHA-256, lowercase hex, of the ad block list the panel serves as "mistgate-adblock-data-any": gzip of the text that
+	// mistgate-dns reads (header "# mistgate blocklist 1"), at most 16 MiB, 64 MiB unpacked. The agent fetches it like the
+	// network table when this differs from its copy and the node resolver is on. Empty = the panel has no list to give: the
+	// agent keeps the one it has. Read only by agents with "resolver-block/1".
+	ResolverBlocklistSha256 string `protobuf:"bytes,23,opt,name=resolver_blocklist_sha256,json=resolverBlocklistSha256,proto3" json:"resolver_blocklist_sha256,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *NodeSettings) Reset() {
@@ -7776,6 +7784,13 @@ func (x *NodeSettings) GetSubMirrorKey() []byte {
 		return x.SubMirrorKey
 	}
 	return nil
+}
+
+func (x *NodeSettings) GetResolverBlocklistSha256() string {
+	if x != nil {
+		return x.ResolverBlocklistSha256
+	}
+	return ""
 }
 
 // A node's subscription host role (see "SUBSCRIPTION HOST").
@@ -11163,7 +11178,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"LinkAccept\x12\x1c\n" +
 	"\tsignature\x18\x01 \x01(\fR\tsignature\"!\n" +
 	"\x03Ack\x12\x1a\n" +
-	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"\xb6\a\n" +
+	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"\xf2\a\n" +
 	"\fNodeSettings\x12(\n" +
 	"\x10stats_interval_s\x18\x01 \x01(\rR\x0estatsIntervalS\x120\n" +
 	"\x14keepalive_interval_s\x18\x02 \x01(\rR\x12keepaliveIntervalS\x12.\n" +
@@ -11187,7 +11202,8 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fsub_host_access\x18\x13 \x01(\v2 .mistgate.agent.v1.SubHostAccessR\rsubHostAccess\x12(\n" +
 	"\x10sub_host_pending\x18\x14 \x01(\bR\x0esubHostPending\x122\n" +
 	"\x15node_resolver_enabled\x18\x15 \x01(\bR\x13nodeResolverEnabled\x12$\n" +
-	"\x0esub_mirror_key\x18\x16 \x01(\fR\fsubMirrorKeyJ\x04\b\x10\x10\x11\"\xe3\x01\n" +
+	"\x0esub_mirror_key\x18\x16 \x01(\fR\fsubMirrorKey\x12:\n" +
+	"\x19resolver_blocklist_sha256\x18\x17 \x01(\tR\x17resolverBlocklistSha256J\x04\b\x10\x10\x11\"\xe3\x01\n" +
 	"\vSubHostRole\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1b\n" +

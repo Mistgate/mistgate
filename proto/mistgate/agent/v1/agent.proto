@@ -1155,6 +1155,8 @@ message Hello {
   // (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
   // cannot fetch; a VPS panel that serves the route reads "link-fetch/1" with "update-link/1" as both.
   // "sub-host/1": the agent can be the subscription host (NodeSettings.sub_host, StatsBatch.sub_host; see "SUBSCRIPTION HOST").
+  // "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks
+  // ads and the agent fetches the list, NodeSettings.resolver_blocklist_sha256).
   repeated string capabilities = 11;
   // Unix time of the source commit this binary was built from (buildinfo.Built), 0 for a build without it.
   // Orders releases (the version string does not); the panel compares it with the bundle manifest.
@@ -2210,13 +2212,19 @@ message NodeSettings {
   SubHostAccess sub_host_access = 19;
   // The panel could not load the stored roles yet. Keep the previously saved role and access routes until it can.
   bool sub_host_pending = 20;
-  // true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53 and to port 53 of the
-  // tunnel addresses. false (the default, and what a panel that predates the field sends) = it is off: nothing answers
-  // there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by agents with "node-resolver/1".
+  // true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53, to 192.0.2.54 (the same
+  // with ads blocked) and to port 53 of the tunnel addresses. false (the default, and what a panel that predates the field
+  // sends) = it is off: nothing answers there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by
+  // agents with "node-resolver/1".
   bool node_resolver_enabled = 21;
   // The panel's Ed25519 public key of mirror records, 32 bytes: the node is a subscription mirror (see "SUBSCRIPTION MIRROR").
   // Empty = it is not. Sent only to agents with "sub-mirror/1".
   bytes sub_mirror_key = 22;
+  // SHA-256, lowercase hex, of the ad block list the panel serves as "mistgate-adblock-data-any": gzip of the text that
+  // mistgate-dns reads (header "# mistgate blocklist 1"), at most 16 MiB, 64 MiB unpacked. The agent fetches it like the
+  // network table when this differs from its copy and the node resolver is on. Empty = the panel has no list to give: the
+  // agent keeps the one it has. Read only by agents with "resolver-block/1".
+  string resolver_blocklist_sha256 = 23;
   // Test builds of an earlier design read field 16.
   reserved 16;
 }
