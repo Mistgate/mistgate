@@ -144,7 +144,8 @@ func (s nodeService) GetResolverFleet(ctx context.Context, _ *connect.Request[ad
 		total.Blocked += msg.Day.Blocked
 		total.Fallbacks += msg.Day.Fallbacks
 		total.Servfail += msg.Day.Servfail
-		total.QueriesPerMin += msg.Day.QueriesPerMin
+		// a node's rate is what it says: the sum stops at the top of the field instead of wrapping
+		total.QueriesPerMin = uint32(min(uint64(total.QueriesPerMin)+uint64(msg.Day.QueriesPerMin), math.MaxUint32))
 		dns.CountReadiness(count, n.NodeResolver, msg)
 		var version string
 		for _, e := range engines[n.ID] {

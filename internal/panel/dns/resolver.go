@@ -46,15 +46,19 @@ func NodeResolver(n ResolverNode, now time.Time) *adminv1.NodeResolver {
 	if h == nil {
 		h = &agentv1.ResolverHealth{}
 	}
-	out.Mode = adminv1.NodeResolverMode(h.Mode) // the two enums have the same numbers
+	// a mode outside the contract says nothing, and its number does not reach the screens
+	knownMode := h.Mode >= agentv1.ResolverMode_RESOLVER_MODE_SELF && h.Mode <= agentv1.ResolverMode_RESOLVER_MODE_STANDBY
+	if knownMode {
+		out.Mode = adminv1.NodeResolverMode(h.Mode) // the two enums have the same numbers
+	}
 	out.LatencyMs, out.ErrorCode, out.CheckedUnix = h.LatencyMs, h.ErrorCode, h.CheckedUnix
 	out.BlockNames, out.BlockUpdatedUnix = h.BlockNames, h.BlockUpdatedUnix
 	// The result of the self check does not change ready. Without a report both conditions are false. The switch counts
 	// beside the report's mode: a node switched off without the mark may lose the link before it says so.
 	out.Ready = h.AddressGiven ||
 		n.On && (h.Mode == agentv1.ResolverMode_RESOLVER_MODE_SELF || h.Mode == agentv1.ResolverMode_RESOLVER_MODE_SERVERS)
-	// a result this panel does not know says nothing: not OK
-	known := h.Check >= agentv1.ResolverCheck_RESOLVER_CHECK_PENDING && h.Check <= agentv1.ResolverCheck_RESOLVER_CHECK_FAILED
+	// so does a result of the check that this panel does not know: not OK
+	known := knownMode && h.Check >= agentv1.ResolverCheck_RESOLVER_CHECK_PENDING && h.Check <= agentv1.ResolverCheck_RESOLVER_CHECK_FAILED
 
 	// The order is the contract's: the first that applies is the state.
 	switch {

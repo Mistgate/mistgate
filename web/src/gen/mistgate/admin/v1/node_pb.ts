@@ -408,7 +408,8 @@ export type NodeResolver = Message<"mistgate.admin.v1.NodeResolver"> & {
   checkedUnix: bigint;
 
   /**
-   * Since when mode, the result of the check and error_code are as they are; 0 = not known.
+   * Since when mode, the result of the check and error_code are as they are; in the state UNKNOWN, when the node was last
+   * seen; 0 = not known.
    *
    * @generated from field: int64 state_since_unix = 6 [jstype = JS_NUMBER];
    */
@@ -4485,7 +4486,8 @@ export const GetPathLossResponseSchema: GenMessage<GetPathLossResponse> = /*@__P
  *  1. the agent does not list "node-resolver/2": AGENT_OLD;
  *  2. switched off and not marked: OFF;
  *  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, the
- *     report holds no result of the check that the panel knows, or it is switched on and the report still says STANDBY): UNKNOWN;
+ *     report holds no mode or no result of the check that the panel knows, or it is switched on and the report still says
+ *     STANDBY): UNKNOWN;
  *  4. the self check gets no answer: DOWN;
  *  5. error_code is listen_failed or firewall_failed: DEGRADED;
  *  6. switched off (and so marked, standing by): OFF;

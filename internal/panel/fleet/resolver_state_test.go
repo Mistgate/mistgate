@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -324,5 +325,12 @@ func TestGetResolverFleet(t *testing.T) {
 		if n.NodeId == r.nodeID && (!n.Enabled || n.ResolverVersion != "0.1.8" || n.CountryCode != "DE" || n.Version != "0.0.1" || n.Resolver.Day.Queries != 10) {
 			t.Fatalf("node row: %v", n)
 		}
+	}
+
+	// two nodes saying absurd rates do not wrap the fleet's
+	r.e.exec(`UPDATE node_resolver_hour SET queries_per_min = ? WHERE node_id IN ('nod_blocks', 'nod_old')`, int64(math.MaxUint32))
+	resp, err = nodeService{r.e.f}.GetResolverFleet(r.e.ctx, connect.NewRequest(&adminv1.GetResolverFleetRequest{}))
+	if err != nil || resp.Msg.Total.QueriesPerMin != math.MaxUint32 {
+		t.Fatalf("total rate: %v, %v", resp.Msg.GetTotal(), err)
 	}
 }
