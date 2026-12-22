@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/x509"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -53,4 +54,24 @@ func TestCertIsNotReadFromAForeignListener(t *testing.T) {
 	if called != 1 {
 		t.Fatal("read a certificate although the listener is down")
 	}
+}
+
+// An ACME inbound that never got a certificate is said, also beside the agent's own certificate, which is always there.
+func TestNoACMECertificateWarns(t *testing.T) {
+	f := newFake(t)
+	in := Inbound{ID: "inb_1", Enabled: true, Network: "udp", Port: 443, TLSMode: "acme_domain", ServerName: "name.example.com",
+		State: "running", CertError: "urn:ietf:params:acme:error:dns"}
+	tweak := func(e *Env) {
+		e.Inbounds = func() []Inbound { return []Inbound{in} }
+		e.AgentCertNotAfter = func() time.Time { return t0.Add(300 * 24 * time.Hour) }
+	}
+	r := run(t, f.doctor(tweak), CheckCertExpiry)
+	want(t, r, Warn, "")
+	code(t, r, CodeCertUnreadable, "inbounds", "inb_1", "reason", "failed", "days_left", "0")
+	if !strings.Contains(r.Detail, "name.example.com") || !strings.Contains(r.Detail, "error:dns") {
+		t.Fatalf("detail = %q", r.Detail)
+	}
+	// before any try has failed there is nothing to say yet
+	in.CertError = ""
+	want(t, run(t, f.doctor(tweak), CheckCertExpiry), OK, "")
 }

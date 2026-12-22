@@ -1511,72 +1511,6 @@ func TestKeptDataDeleteRefusesSymlinksWithoutFollowingThem(t *testing.T) {
 	}
 }
 
-func TestRestoreJournalRecoversEveryInterruptedSwapPhase(t *testing.T) {
-	phases := []struct {
-		name         string
-		wantRestored bool
-	}{
-		{"prepared", false},
-		{"stage-moved", false},
-		{"exchange-intent", false},
-		{"swapped", false},
-		{"kept", false},
-		{"health", false},
-		{"committed", true},
-	}
-	for _, phase := range phases {
-		t.Run(phase.name, func(t *testing.T) {
-			dataDir, _ := helperEnv(t)
-			if err := os.WriteFile(filepath.Join(dataDir, "old.txt"), []byte("old"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			stageName := restoreStagePrefixForTest
-			stageDir := filepath.Join(dataDir, stageName)
-			if err := os.Mkdir(stageDir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(stageDir, "new.txt"), []byte("new"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			previousHook := restoreJournalHook
-			restoreJournalHook = func(current string) error {
-				if current == phase.name {
-					return errors.New("simulated process death")
-				}
-				return nil
-			}
-			t.Cleanup(func() { restoreJournalHook = previousHook })
-			request := PanelRestoreRequest{StageDir: stageName, Source: "upload", FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}
-			var calls [][]string
-			err := applyPanelRestore(dataDir, "mistgate.service", request, systemctlRecorder(&calls, nil))
-			if !errors.Is(err, errRestoreJournalInterruption) {
-				t.Fatalf("apply interrupted at %s: %v", phase.name, err)
-			}
-			restoreJournalHook = nil
-			if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, nil)); err != nil {
-				t.Fatalf("recover phase %s: %v", phase.name, err)
-			}
-			wantFile := "old.txt"
-			if phase.wantRestored {
-				wantFile = "new.txt"
-			}
-			if _, err := os.Stat(filepath.Join(dataDir, wantFile)); err != nil {
-				t.Fatalf("live data after recovering %s lacks %s: %v", phase.name, wantFile, err)
-			}
-			missingFile := "new.txt"
-			if phase.wantRestored {
-				missingFile = "old.txt"
-			}
-			if _, err := os.Stat(filepath.Join(dataDir, missingFile)); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("unexpected live file %s after recovery: %v", missingFile, err)
-			}
-			if _, err := os.Stat(restoreJournalPath(dataDir)); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("restore journal remained after recovery: %v", err)
-			}
-		})
-	}
-}
-
 func TestRestoreJournalRollbackRecoversAnInterruptedFallback(t *testing.T) {
 	dataDir, _ := helperEnv(t)
 	if err := os.WriteFile(filepath.Join(dataDir, "old.txt"), []byte("old"), 0o600); err != nil {
@@ -1621,7 +1555,7 @@ func TestRestoreJournalRollbackRecoversAnInterruptedFallback(t *testing.T) {
 		t.Fatalf("restore rollback interruption = %v", err)
 	}
 	restoreRenameExchange, restoreJournalHook = previousExchange, nil
-	if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, nil)); err != nil {
+	if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, panelDown())); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(filepath.Join(dataDir, "old.txt")); err != nil || string(got) != "old" {

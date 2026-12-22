@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -363,5 +364,49 @@ func TestALPNChallengeRoutesBySNIWhateverTheInbound(t *testing.T) {
 	// Two ALPN protocols is a browser, not a validation.
 	if c, err := selfInbound.GetCertificate(&tls.ClientHelloInfo{ServerName: "node-a.example.com", SupportedProtos: []string{"h2", "acme-tls/1"}}); err != nil || c == nil {
 		t.Fatalf("mixed ALPN: %v", err)
+	}
+}
+
+// A name that cannot get a certificate is asked for ever more rarely, and in between no handshake asks the CA itself.
+func TestFailedACMENameIsNotHammered(t *testing.T) {
+	delay, failing := 3*time.Second, time.Duration(0)
+	tries := 0
+	for failing < 10*24*time.Hour {
+		delay = retryDelay(delay, failing)
+		failing += delay
+		tries++
+	}
+	// Let's Encrypt pauses a name after 1152 failures in a row
+	if delay != 6*time.Hour || tries > 80 {
+		t.Fatalf("ten days of failures: %d tries, last pause %v", tries, delay)
+	}
+
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		w.WriteHeader(http.StatusBadRequest) // a 5xx the ACME client would retry by itself
+	}))
+	t.Cleanup(srv.Close)
+	s := New(t.TempDir())
+	s.HTTPAddr, s.DirectoryURL = "127.0.0.1:0", srv.URL
+	c, err := s.Acquire(context.Background(), "inb_1", plugin.TLS{Mode: plugin.TLSAcmeDomain, ServerName: "name.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Release("inb_1") })
+	if got := s.LastError("inb_1"); got != "" {
+		t.Fatalf("an error before any try: %q", got)
+	}
+	failed := errors.New("urn:ietf:params:acme:error:unauthorized")
+	s.entryFor("name.example.com").failed.Store(&failed)
+	hello := &tls.ClientHelloInfo{ServerName: "name.example.com", SupportedProtos: []string{"h3"}}
+	if _, err := c.GetCertificate(hello); !errors.Is(err, failed) || asked != 0 {
+		t.Fatalf("a handshake while the name is failing: %v, the CA was asked %d times", err, asked)
+	}
+	if got := s.LastError("inb_1"); got != failed.Error() {
+		t.Fatalf("LastError = %q", got)
+	}
+	if got := s.LastError("inb_other"); got != "" {
+		t.Fatalf("LastError of an inbound without an ACME name = %q", got)
 	}
 }

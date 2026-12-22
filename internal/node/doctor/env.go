@@ -167,6 +167,8 @@ type Inbound struct {
 	// triggered since, so it is only used when the served certificate cannot be read (a false "expiring" warning is
 	// the worst case, cleared by the next client).
 	CertNotAfter time.Time
+	// CertError is why an ACME inbound has no certificate at all, "" = it has one or no try has failed.
+	CertError string
 	// TLSPort is the TCP port of the inbound's HTTPS listener (decoy and ACME), 0 = none. The served certificate
 	// is read there, but only if the listener is ours (see TLSDown and the socket table).
 	TLSPort int

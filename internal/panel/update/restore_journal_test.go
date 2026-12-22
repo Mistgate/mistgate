@@ -1,0 +1,314 @@
+//go:build !js
+
+package update
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+)
+
+// The state a restore can be cut in: by the helper being killed or the host restarting. In every one of them, and whether the
+// panel runs afterwards or not, nothing that was written is lost: it is live, or it stays beside the data directory.
+
+// panelDown is a systemctl whose unit is not active until something starts it.
+func panelDown() func([]string) (string, error) {
+	started := false
+	return func(args []string) (string, error) {
+		switch {
+		case args[0] == "start":
+			started = true
+		case args[0] == "is-active" && !started:
+			return "", errors.New("inactive")
+		}
+		return "", nil
+	}
+}
+
+func writeData(t *testing.T, dir, value string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "panel.db"), []byte(value), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// allData reads the database of every directory beside and including the data directory.
+func allData(t *testing.T, dataDir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(dataDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		if b, err := os.ReadFile(filepath.Join(filepath.Dir(dataDir), e.Name(), "panel.db")); err == nil {
+			out = append(out, string(b))
+		}
+	}
+	return out
+}
+
+func liveData(dataDir string) string {
+	b, _ := os.ReadFile(filepath.Join(dataDir, "panel.db"))
+	return string(b)
+}
+
+// cutRestore runs a restore of "restored" over "before" and stops it at phase. healthFails makes the restored panel unhealthy,
+// which is the way to the rollback phases. noExchange is a filesystem without renameat2 exchange.
+func cutRestore(t *testing.T, phase string, noExchange, healthFails bool) string {
+	t.Helper()
+	dataDir, _ := helperEnv(t)
+	writeData(t, dataDir, "before")
+	writeData(t, filepath.Join(dataDir, restoreStagePrefixForTest), "restored")
+	exchange, hook := restoreRenameExchange, restoreJournalHook
+	t.Cleanup(func() { restoreRenameExchange, restoreJournalHook = exchange, hook })
+	if noExchange {
+		restoreRenameExchange = func(string, string) error {
+			if runtime.GOOS == "linux" {
+				return syscall.EINVAL
+			}
+			return errors.ErrUnsupported
+		}
+	} else if runtime.GOOS != "linux" {
+		// the exchange as one step of the test's own, for the machines without renameat2
+		restoreRenameExchange = func(a, b string) error {
+			tmp := a + ".swap"
+			return errors.Join(os.Rename(a, tmp), os.Rename(b, a), os.Rename(tmp, b))
+		}
+	}
+	restoreJournalHook = func(p string) error {
+		if p == phase {
+			return errors.New("cut here")
+		}
+		return nil
+	}
+	failed := false
+	var calls [][]string
+	err := applyPanelRestore(dataDir, "mistgate.service", PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload",
+		FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}, systemctlRecorder(&calls, func(args []string) (string, error) {
+		if healthFails && len(args) == 3 && args[0] == "is-active" && !failed {
+			failed = true
+			return "", errors.New("the restored panel is unhealthy")
+		}
+		return "", nil
+	}))
+	if !errors.Is(err, errRestoreJournalInterruption) {
+		t.Fatalf("restore was not cut at %s: %v", phase, err)
+	}
+	restoreJournalHook = nil
+	return dataDir
+}
+
+func recoverRestore(t *testing.T, dataDir string, panelRuns bool) {
+	t.Helper()
+	// a fresh one each run: recovery finds the unit as the host left it
+	hook := func() func([]string) (string, error) {
+		if panelRuns {
+			return nil
+		}
+		return panelDown()
+	}
+	var calls [][]string
+	if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, hook())); err != nil {
+		t.Fatalf("recover: %v", err)
+	}
+	if _, err := os.Lstat(restoreJournalPath(dataDir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the journal stayed: %v", err)
+	}
+	// a second run has nothing to do and moves nothing
+	before := allData(t, dataDir)
+	if err := recoverPanelRestoreJournal(dataDir, "mistgate.service", systemctlRecorder(&calls, hook())); err != nil {
+		t.Fatalf("second recover: %v", err)
+	}
+	if after := allData(t, dataDir); !slices.Equal(before, after) {
+		t.Fatalf("a second recovery changed the data: %q -> %q", before, after)
+	}
+}
+
+func wantKept(t *testing.T, dataDir string, values ...string) {
+	t.Helper()
+	got := allData(t, dataDir)
+	for _, v := range values {
+		if !slices.Contains(got, v) {
+			t.Errorf("%q is nowhere; on disk: %q", v, got)
+		}
+	}
+}
+
+func TestRestoreRecoveryOfEveryPhase(t *testing.T) {
+	const (
+		never = iota // the restored data never reached the data directory
+		live         // it is there: finished when the panel runs on it, undone otherwise
+		done         // committed
+		back         // already rolled back
+	)
+	for _, c := range []struct {
+		phase       string
+		noExchange  bool
+		healthFails bool
+		state       int
+	}{
+		{"prepared", false, false, never},
+		{"stage-moved", false, false, never},
+		{"exchange-intent", false, false, never},
+		{"swapped", false, false, live},
+		{"kept", false, false, live},
+		{"health", false, false, live},
+		{"committed", false, false, done},
+		{"rolling-back", false, true, live},
+		{"rolled-back", false, true, back},
+		{"prepared", true, false, never},
+		{"stage-moved", true, false, never},
+		{"exchange-intent", true, false, never},
+		{"old-kept", true, false, never},
+		{"swapped", true, false, live},
+		{"kept", true, false, live},
+		{"health", true, false, live},
+		{"committed", true, false, done},
+		{"rolling-back", true, true, live},
+		{"rolled-back", true, true, back},
+	} {
+		for _, panelRuns := range []bool{true, false} {
+			name := c.phase
+			if c.noExchange {
+				name += " without exchange"
+			}
+			if panelRuns {
+				name += ", panel runs"
+			}
+			t.Run(name, func(t *testing.T) {
+				dataDir := cutRestore(t, c.phase, c.noExchange, c.healthFails)
+				// the host starts the panel again and it is used for a while, on whatever the data directory holds; with no
+				// data directory at all it starts an empty one
+				was := liveData(dataDir)
+				if was == "" {
+					was = "empty"
+				}
+				later := was + ", a week later"
+				writeData(t, dataDir, later)
+				recoverRestore(t, dataDir, panelRuns)
+
+				restored := c.state == done || c.state == live && panelRuns
+				got := liveData(dataDir)
+				switch {
+				case restored && got != later:
+					t.Errorf("live = %q, want %q", got, later)
+				case !restored && (c.state == never || c.state == back) && c.phase != "old-kept" && got != later:
+					t.Errorf("live = %q, want the previous data as it was used, %q", got, later)
+				case !restored && !strings.HasPrefix(got, "before"):
+					t.Errorf("live = %q, want the previous data", got)
+				}
+				wantKept(t, dataDir, later)
+				if c.state != never {
+					wantKept(t, dataDir, map[bool]string{true: "before", false: later}[c.state != back])
+				}
+				if _, err := os.Lstat(filepath.Join(dataDir, ".mistgate-restore-marker-"+strings.TrimPrefix(restoreStagePrefixForTest, PanelRestoreStagePrefix))); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("the marker stayed in the data directory: %v", err)
+				}
+				if c.state != done {
+					want := "failed"
+					if restored {
+						want = "restored"
+					}
+					if result, err := ReadPanelRestoreResult(dataDir); c.phase != "health" && (err != nil || result.Outcome != want) {
+						t.Errorf("result = %+v (%v), want %s", result, err, want)
+					}
+				}
+			})
+		}
+	}
+}
+
+// A rollback cut between its two moves is run again and does not put the restored data back.
+func TestRestoreRollbackCutBetweenItsMoves(t *testing.T) {
+	for _, panelRuns := range []bool{true, false} {
+		t.Run("after the exchange", func(t *testing.T) {
+			dataDir := cutRestore(t, "rolling-back", false, true)
+			j, err := readRestoreJournal(dataDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := restoreRenameExchange(j.KeptPath, j.DataDir); err != nil {
+				t.Fatal(err)
+			}
+			recoverRestore(t, dataDir, panelRuns)
+			if got := liveData(dataDir); got != "before" {
+				t.Errorf("live = %q, want the previous data", got)
+			}
+			wantKept(t, dataDir, "before", "restored")
+		})
+		t.Run("between the two renames", func(t *testing.T) {
+			dataDir := cutRestore(t, "rolling-back", true, true)
+			j, err := readRestoreJournal(dataDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := setRestoreTreeAside(&j, j.DataDir); err != nil {
+				t.Fatal(err)
+			}
+			writeData(t, dataDir, "empty, used") // the panel started with no data directory
+			recoverRestore(t, dataDir, panelRuns)
+			if got := liveData(dataDir); got != "before" {
+				t.Errorf("live = %q, want the previous data", got)
+			}
+			wantKept(t, dataDir, "before", "restored", "empty, used")
+		})
+	}
+}
+
+// A journal left by an earlier version has no marker: it removed it before it started the panel.
+func TestRestoreRecoveryOfAJournalWithoutMarker(t *testing.T) {
+	for _, phase := range []string{"kept", "health", "rolling-back"} {
+		for _, panelRuns := range []bool{true, false} {
+			t.Run(phase, func(t *testing.T) {
+				dataDir := cutRestore(t, "kept", false, false)
+				j, err := readRestoreJournal(dataDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := removeRestoreStageMarker(dataDir, j.MarkerName); err != nil {
+					t.Fatal(err)
+				}
+				j.Phase = phase
+				if err := writeRestoreJournal(j); err != nil {
+					t.Fatal(err)
+				}
+				writeData(t, dataDir, "restored, a week later")
+				recoverRestore(t, dataDir, panelRuns)
+				if phase != "rolling-back" && panelRuns && liveData(dataDir) != "restored, a week later" {
+					t.Errorf("live = %q, want the restored data as it was used", liveData(dataDir))
+				}
+				wantKept(t, dataDir, "before", "restored, a week later")
+			})
+		}
+	}
+}
+
+// The restored panel does not stay healthy: the previous data is back, and what the restored one held is kept beside.
+func TestRestoreRollbackKeepsTheRestoredData(t *testing.T) {
+	dataDir, _ := helperEnv(t)
+	writeData(t, dataDir, "before")
+	writeData(t, filepath.Join(dataDir, restoreStagePrefixForTest), "restored")
+	failed := false
+	var calls [][]string
+	err := applyPanelRestore(dataDir, "mistgate.service", PanelRestoreRequest{StageDir: restoreStagePrefixForTest, Source: "upload",
+		FileName: "backup.tar.gz.age", MadeByVersion: "v1.2.3"}, systemctlRecorder(&calls, func(args []string) (string, error) {
+		if len(args) == 3 && args[0] == "is-active" && !failed {
+			failed = true
+			return "", errors.New("unhealthy")
+		}
+		return "", nil
+	}))
+	if err == nil || liveData(dataDir) != "before" {
+		t.Fatalf("restore of an unhealthy panel: %v, live %q", err, liveData(dataDir))
+	}
+	wantKept(t, dataDir, "before", "restored")
+}

@@ -257,8 +257,9 @@ func commitRestoreJournal(j *panelRestoreJournal) error {
 	return restoreCheckpoint("committed")
 }
 
-// recoverPanelRestoreJournal runs before each privileged helper operation. An uncommitted swap is undone; a committed
-// swap is finalized. The marker identifies the staged tree if the process died after renameat2 but before journaling it.
+// recoverPanelRestoreJournal runs before each privileged helper operation. A committed swap is finalized. An uncommitted
+// one is finished when the restored data is live and the panel runs on it: the host may have restarted and the panel been in
+// use since, so nothing is moved from under it. Otherwise the swap is undone.
 func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc) error {
 	j, err := readRestoreJournal(dataDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -271,7 +272,18 @@ func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc
 		if _, err := os.Lstat(j.KeptPath); err != nil {
 			return fmt.Errorf("panel-update-helper: committed restore lost its kept data directory: %w", err)
 		}
+		if err := removeRestoreStageMarker(j.DataDir, j.MarkerName); err != nil {
+			return err
+		}
 		return removeRestoreJournal(j.DataDir)
+	}
+	if restoredDataIsLive(j) {
+		if _, err := systemctl("is-active", "--quiet", service); err == nil {
+			if err := finishRestoreJournal(&j); err != nil {
+				return fmt.Errorf("panel-update-helper: finish interrupted restore: %w", err)
+			}
+			return nil
+		}
 	}
 	if _, err := systemctl("stop", service); err != nil {
 		return fmt.Errorf("panel-update-helper: stop panel for restore recovery: %w", err)
@@ -283,9 +295,7 @@ func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc
 	if err != nil || !dataInfo.IsDir() || dataInfo.Mode()&os.ModeSymlink != 0 {
 		return errors.New("panel-update-helper: recovered panel data path is not a real directory")
 	}
-	result := PanelRestoreResult{Outcome: "failed", Source: j.Request.Source, FileName: j.Request.FileName,
-		MadeByVersion: j.Request.MadeByVersion, CompletedUnix: time.Now().UTC().Unix()}
-	if err := writePanelRestoreResultOwned(j.DataDir, result, dataInfo); err != nil {
+	if err := writeRecoveredRestoreResult(j, "failed", dataInfo); err != nil {
 		return fmt.Errorf("panel-update-helper: record interrupted restore: %w", err)
 	}
 	if err := RemovePanelRestoreRequest(j.DataDir); err != nil {
@@ -297,9 +307,85 @@ func recoverPanelRestoreJournal(dataDir, service string, systemctl systemctlFunc
 	return systemctlStartAfterRestore(service, systemctl)
 }
 
+func writeRecoveredRestoreResult(j panelRestoreJournal, outcome string, dataInfo os.FileInfo) error {
+	return writePanelRestoreResultOwned(j.DataDir, PanelRestoreResult{Outcome: outcome, Source: j.Request.Source, FileName: j.Request.FileName,
+		MadeByVersion: j.Request.MadeByVersion, CompletedUnix: time.Now().UTC().Unix()}, dataInfo)
+}
+
+// restoredDataIsLive says whether the data directory holds the restored tree. The marker stays in that tree until the
+// restore is committed.
+func restoredDataIsLive(j panelRestoreJournal) bool {
+	if j.Phase == "rolled-back" || !isRealDirectory(j.DataDir) {
+		return false
+	}
+	marked := func(dir string) bool { return hasRestoreStageMarker(dir, j.MarkerName, j.StageName) }
+	if marked(j.DataDir) {
+		return true
+	}
+	// a helper of an earlier version removed the marker before it started the panel
+	return (j.Phase == "kept" || j.Phase == "health") && isRealDirectory(j.KeptPath) && !marked(j.KeptPath) && !marked(j.StageOutside)
+}
+
+// finishRestoreJournal completes an interrupted restore whose data the running panel already uses.
+func finishRestoreJournal(j *panelRestoreJournal) error {
+	if !isRealDirectory(j.KeptPath) && isRealDirectory(j.StageOutside) {
+		if err := moveRestoreDirectory(j.StageOutside, j.KeptPath); err != nil {
+			return err
+		}
+	}
+	if j.Phase != "health" { // in "health" the result was written already, and the panel may have shown it
+		dataInfo, err := os.Lstat(j.DataDir)
+		if err != nil {
+			return err
+		}
+		if err := writeRecoveredRestoreResult(*j, "restored", dataInfo); err != nil {
+			return err
+		}
+	}
+	if isRealDirectory(j.KeptPath) {
+		j.Phase = "committed"
+		if err := writeRestoreJournal(*j); err != nil {
+			return err
+		}
+		if err := removeRestoreStageMarker(j.DataDir, j.MarkerName); err != nil {
+			return err
+		}
+	}
+	return removeRestoreJournal(j.DataDir)
+}
+
+func moveRestoreDirectory(from, to string) error {
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	return syncDirectoryDurable(filepath.Dir(to))
+}
+
+// setRestoreTreeAside renames a tree beside the data directory under a name nothing has yet.
+func setRestoreTreeAside(j *panelRestoreJournal, from string) error {
+	base := j.DataDir + ".restore-failed-" + strings.TrimPrefix(j.StageName, PanelRestoreStagePrefix)
+	to := base
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(to); errors.Is(err, os.ErrNotExist) {
+			return moveRestoreDirectory(from, to)
+		} else if err != nil {
+			return err
+		} else if i > 100 {
+			return errors.New("no unused name for the failed restore data")
+		}
+		to = fmt.Sprintf("%s-%d", base, i)
+	}
+}
+
+// rollbackRestoreJournal puts the previous data back. A tree that has been in the data directory's place is never deleted:
+// the panel may have run on it and written to it, so it stays beside as <data>.restore-failed-…; only the staged copy that
+// was never live is removed. Every step is one rename, so an interrupted rollback is simply run again.
 func rollbackRestoreJournal(j *panelRestoreJournal) error {
-	parent := filepath.Dir(j.DataDir)
-	if j.Phase != "rolling-back" && j.Phase != "rolled-back" {
+	if j.Phase == "rolled-back" {
+		return nil
+	}
+	resumed := j.Phase == "rolling-back"
+	if !resumed {
 		j.Phase = "rolling-back"
 		if err := writeRestoreJournal(*j); err != nil {
 			return err
@@ -308,127 +394,47 @@ func rollbackRestoreJournal(j *panelRestoreJournal) error {
 			return err
 		}
 	}
-	markerAtLive := hasRestoreStageMarker(j.DataDir, j.MarkerName, j.StageName)
-	markerAtOutside := hasRestoreStageMarker(j.StageOutside, j.MarkerName, j.StageName)
-	markerAtKept := hasRestoreStageMarker(j.KeptPath, j.MarkerName, j.StageName)
-	liveExists := isRealDirectory(j.DataDir)
-	keptExists := isRealDirectory(j.KeptPath)
-	outsideExists := isRealDirectory(j.StageOutside)
-	var oldPath, failedPath string
-	deterministicFailed := j.DataDir + ".restore-failed-" + strings.TrimPrefix(j.StageName, PanelRestoreStagePrefix)
+	parent := filepath.Dir(j.DataDir)
+	marked := func(dir string) bool { return hasRestoreStageMarker(dir, j.MarkerName, j.StageName) }
+	// the swap's last rename first: from here on the previous data, if it left its place, is at KeptPath
+	if marked(j.DataDir) && !isRealDirectory(j.KeptPath) && isRealDirectory(j.StageOutside) {
+		if err := moveRestoreDirectory(j.StageOutside, j.KeptPath); err != nil {
+			return err
+		}
+	}
+	var err error
 	switch {
-	case markerAtLive:
-		if keptExists {
-			oldPath = j.KeptPath
-		} else if outsideExists {
-			oldPath = j.StageOutside
-		}
-	case markerAtOutside:
-		// The exchange has not occurred, or the fallback is between its two renames.
-		if keptExists {
-			oldPath = j.KeptPath
-		} else if liveExists {
-			_ = os.RemoveAll(j.StageOutside)
-			_ = os.RemoveAll(j.StagePath)
-			if err := syncDirectoryDurable(parent); err != nil {
-				return err
+	case marked(j.KeptPath): // an interrupted rollback exchanged the two: the previous data is live already
+		err = setRestoreTreeAside(j, j.KeptPath)
+	case isRealDirectory(j.KeptPath) && !isRealDirectory(j.DataDir):
+		err = moveRestoreDirectory(j.KeptPath, j.DataDir)
+	case isRealDirectory(j.KeptPath):
+		if err = restoreRenameExchange(j.KeptPath, j.DataDir); err == nil {
+			if err = syncDirectoryDurable(parent); err == nil {
+				err = setRestoreTreeAside(j, j.KeptPath)
 			}
-			j.Phase = "rolled-back"
-			if err := writeRestoreJournal(*j); err != nil {
-				return err
+		} else if renameExchangeUnsupported(err) {
+			if err = setRestoreTreeAside(j, j.DataDir); err == nil {
+				err = moveRestoreDirectory(j.KeptPath, j.DataDir)
 			}
-			return nil
 		}
-	case markerAtKept:
-		// A previous rollback exchanged the old tree back into place and left the failed stage at kept.
-		failedPath = j.KeptPath
-	case keptExists:
-		// The stage marker was removed immediately before health checking; the kept path is the old tree.
-		oldPath = j.KeptPath
-	case j.Phase == "prepared" || j.Phase == "stage-moved" || j.Phase == "exchange-intent" && !liveExists:
-		if liveExists {
-			if outsideExists {
-				_ = os.RemoveAll(j.StageOutside)
-			}
-			_ = os.RemoveAll(j.StagePath)
-			j.Phase = "rolled-back"
-			if err := writeRestoreJournal(*j); err != nil {
-				return err
-			}
-			return nil
-		}
-	case !liveExists && keptExists:
-		oldPath = j.KeptPath
-	case liveExists && !keptExists && !outsideExists:
-		// No directory move happened, or rollback already completed before its final journal update.
-		if err := os.RemoveAll(deterministicFailed); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if err := os.RemoveAll(j.StagePath); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if err := syncDirectoryDurable(parent); err != nil {
-			return err
-		}
-		j.Phase = "rolled-back"
-		if err := writeRestoreJournal(*j); err != nil {
-			return err
-		}
-		return nil
+	case !isRealDirectory(j.DataDir):
+		err = errors.New("neither the data directory nor the previous one is there")
 	}
-	if oldPath != "" {
-		if liveExists && failedPath == "" {
-			if err := restoreRenameExchange(oldPath, j.DataDir); err == nil {
-				if err := syncDirectoryDurable(parent); err != nil {
-					return err
-				}
-				failedPath = oldPath
-			} else if renameExchangeUnsupported(err) {
-				failedPath = j.DataDir + ".restore-failed-" + strings.TrimPrefix(j.StageName, PanelRestoreStagePrefix)
-				if _, err := os.Lstat(failedPath); err == nil {
-					return errors.New("restore rollback path already exists")
-				}
-				if err := os.Rename(j.DataDir, failedPath); err != nil {
-					return err
-				}
-				if err := syncDirectoryDurable(parent); err != nil {
-					return err
-				}
-				if err := os.Rename(oldPath, j.DataDir); err != nil {
-					return err
-				}
-				if err := syncDirectoryDurable(parent); err != nil {
-					return err
-				}
-			} else {
-				return err
-			}
-		} else if !liveExists {
-			if err := os.Rename(oldPath, j.DataDir); err != nil {
-				return err
-			}
-			if err := syncDirectoryDurable(parent); err != nil {
-				return err
-			}
-		}
+	if err != nil {
+		return err
 	}
-	if failedPath == "" {
-		failedPath = j.DataDir + ".restore-failed-" + strings.TrimPrefix(j.StageName, PanelRestoreStagePrefix)
-		if _, err := os.Lstat(failedPath); errors.Is(err, os.ErrNotExist) {
-			failedPath = ""
+	if marked(j.StageOutside) {
+		if resumed { // a rollback cut short may have put a tree that was live there
+			err = setRestoreTreeAside(j, j.StageOutside)
+		} else {
+			err = os.RemoveAll(j.StageOutside)
 		}
-	}
-	if failedPath != "" && failedPath != j.DataDir {
-		if err := os.RemoveAll(failedPath); err != nil {
+		if err != nil {
 			return err
 		}
 	}
-	if j.StageOutside != oldPath {
-		if err := os.RemoveAll(j.StageOutside); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	if err := os.RemoveAll(j.StagePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.RemoveAll(j.StagePath); err != nil {
 		return err
 	}
 	if err := syncDirectoryDurable(parent); err != nil {
@@ -438,7 +444,7 @@ func rollbackRestoreJournal(j *panelRestoreJournal) error {
 	if err := writeRestoreJournal(*j); err != nil {
 		return err
 	}
-	return nil
+	return restoreCheckpoint("rolled-back")
 }
 
 func isRealDirectory(path string) bool {
