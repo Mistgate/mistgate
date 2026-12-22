@@ -134,7 +134,7 @@ func (s *source) measure(ctx context.Context, r health.CountryRound) (health.Cou
 		// A 400 is about this target (Globalping refuses private and listed addresses): the other nodes are still measured.
 		// Every one of several targets refused is not about the targets.
 		if errors.As(err, &ae) && ae.Status == http.StatusBadRequest && (len(r.Targets) == 1 || len(obs.Refused)+1 < len(r.Targets)) {
-			s.svc.log.Warn("globalping: a target is refused", "node", t.Key, "type", ae.Type)
+			s.svc.log.Warn("globalping: a target is refused", "code", "globalping_target_refused", "node", t.Key, "type", ae.Type)
 			obs.Refused = append(obs.Refused, t.Key)
 			continue
 		}
