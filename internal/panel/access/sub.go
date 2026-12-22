@@ -93,6 +93,8 @@ type SubView struct {
 	// SharedPlace: the app reported a HWID but was given the shared device (TRACK has no more places), so the credentials in Lines
 	// are that device's.
 	SharedPlace bool
+	// Mirrored: the panel has subscription mirrors, so the answer to an app is kept for them.
+	Mirrored bool
 	// Page is the state of the person's page password (the generation it is computed with, whether it was removed): the public
 	// handler decides the lock of the page and the cookie by it. It comes with the user's row, so it costs no read of its own.
 	Page PageState
@@ -457,6 +459,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	if err != nil {
 		return SubView{}, err
 	}
+	v.Mirrored = data.Mirrored
 	if hook := s.snapshotHookForTest; hook != nil {
 		hook()
 	}

@@ -17,8 +17,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -40,23 +38,22 @@ const (
 // Store is the part of the panel store needed to maintain mirror records.
 type Store interface {
 	SubMirrorState(context.Context, [32]byte, [16]byte, uint8) (store.SubMirrorState, error)
-	PutSubMirrorSnapshot(context.Context, store.SubMirrorRecord) (bool, error)
+	PutSubMirrorSnapshot(context.Context, store.SubMirrorRecord, time.Time) (bool, error)
 	DeadSubMirrorSnapshots(context.Context, int) ([]store.SubMirrorDead, error)
 	PutSubMirrorTombstone(context.Context, store.SubMirrorRecord) (bool, error)
 	PruneSubMirror(context.Context, time.Time) error
 }
 
-// signingMu reduces sequence collisions between services in this process. The store's
-// sequence guard also handles writers in other processes.
-var signingMu sync.Mutex
-
 // Service signs snapshots and tombstones for subscription mirrors.
 type Service struct {
-	store       Store
-	key         ed25519.PrivateKey
-	log         *slog.Logger
-	now         func() time.Time
-	unwantedTil atomic.Int64
+	store Store
+	key   ed25519.PrivateKey
+	log   *slog.Logger
+	now   func() time.Time
+	// writing holds one token: who takes it writes the next number. It keeps the writers of this process apart, the store's
+	// guard those of others. A channel, so that a waiting writer still ends with its context.
+	writing chan struct{}
+	last    uint64 // the last number written here; guarded by writing
 }
 
 // New constructs a service from the 32-byte seed derived from the panel vault.
@@ -67,7 +64,7 @@ func New(st Store, seed []byte, log *slog.Logger, now func() time.Time) *Service
 	if log == nil {
 		log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Service{store: st, key: ed25519.NewKeyFromSeed(seed), log: log, now: now}
+	return &Service{store: st, key: ed25519.NewKeyFromSeed(seed), log: log, now: now, writing: make(chan struct{}, 1)}
 }
 
 // PublicKey returns a copy so callers cannot change the service's signing key.
@@ -75,13 +72,9 @@ func (s *Service) PublicKey() ed25519.PublicKey {
 	return bytes.Clone(s.key.Public().(ed25519.PublicKey))
 }
 
-// Wanted avoids database reads for one minute after a read found no selected mirror.
-func (s *Service) Wanted() bool {
-	return s.now().UnixNano() >= s.unwantedTil.Load()
-}
-
 // View is an answer to one subscription request.
 type View struct {
+	At      time.Time // just before the panel read what the answer is made of; an older one does not replace a newer, to the second
 	Token   string
 	UserID  string
 	HWID    string
@@ -120,23 +113,33 @@ func contentHash(v View) ([]byte, error) {
 	return h.Sum(nil), nil
 }
 
-// write runs put with the next sequence number under the lock until it writes. A put that wrote nothing although nobody took the
-// number has no one to write for: the person or the device is not live.
-func (s *Service) write(ctx context.Context, id [32]byte, device [16]byte, format submirror.Format, put func(st store.SubMirrorState, seq uint64, now time.Time) (done bool, err error)) error {
-	signingMu.Lock()
-	defer signingMu.Unlock()
+// write runs put with the next sequence number until it writes. ready, when there is one, first says whether what is stored
+// makes the write needless. Only put holds the others off: most answers of apps change nothing and end at ready. A put that
+// wrote nothing although nobody took the number has nothing to write: the person or the device is not live, or a newer answer
+// is kept.
+func (s *Service) write(ctx context.Context, id [32]byte, device [16]byte, format submirror.Format, ready func(st store.SubMirrorState, now time.Time) bool, put func(seq uint64, now time.Time) (done bool, err error)) error {
 	var tried uint64
 	for range maxTries {
 		st, err := s.store.SubMirrorState(ctx, id, device, uint8(format))
 		if err != nil {
 			return fmt.Errorf("mirror: read state: %w", err)
 		}
-		now := s.now()
-		seq := max(st.MaxSeq+1, uint64(max(now.UnixMilli(), 0)))
-		if tried != 0 && st.MaxSeq < tried {
+		if tried != 0 && st.MaxSeq < tried || ready != nil && !ready(st, s.now()) {
 			return nil
 		}
-		if done, err := put(st, seq, now); err != nil || done {
+		select {
+		case s.writing <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		now := s.now()
+		seq := max(st.MaxSeq+1, s.last+1, uint64(max(now.UnixMilli(), 0)))
+		done, err := put(seq, now)
+		if done {
+			s.last = seq
+		}
+		<-s.writing
+		if err != nil || done {
 			return err
 		}
 		tried = seq
@@ -156,20 +159,15 @@ func (s *Service) Save(ctx context.Context, v View) error {
 	if v.HWID != "" && !v.Shared {
 		hwidHash = store.HWIDHash(v.UserID, v.HWID)
 	}
-	return s.write(ctx, id, device, v.Format, func(st store.SubMirrorState, seq uint64, now time.Time) (bool, error) {
-		if !st.On {
-			s.unwantedTil.Store(now.Add(time.Minute).UnixNano())
-			return true, nil
-		}
-		expires := now.Add(MaxAge)
-		if !v.Expires.IsZero() && v.Expires.Before(expires) {
-			expires = v.Expires
-		}
-		if expires.Unix() <= now.Unix() || bytes.Equal(st.ContentHash, hash) &&
-			now.Before(st.Issued.Add(refreshAfter)) && !st.Issued.After(now) { // a clock that ran ahead must not stop the refresh
-			return true, nil
-		}
-		raw, err := submirror.NewSnapshot(s.key, v.Token, v.HWID, v.Format, seq, now, expires, v.Answer)
+	expires := v.At.Add(MaxAge)
+	if !v.Expires.IsZero() && v.Expires.Before(expires) {
+		expires = v.Expires
+	}
+	return s.write(ctx, id, device, v.Format, func(st store.SubMirrorState, now time.Time) bool {
+		return expires.Unix() > now.Unix() && (!bytes.Equal(st.ContentHash, hash) ||
+			!now.Before(st.Issued.Add(refreshAfter)) || st.Issued.After(now)) // a clock that ran ahead must not stop the refresh
+	}, func(seq uint64, now time.Time) (bool, error) {
+		raw, err := submirror.NewSnapshot(s.key, v.Token, v.HWID, v.Format, seq, v.At, expires, v.Answer)
 		if errors.Is(err, submirror.ErrTooLarge) {
 			s.log.Warn("a subscription answer is too large for a mirror", "code", "subscription_mirror_answer_too_large")
 			return true, nil
@@ -177,9 +175,9 @@ func (s *Service) Save(ctx context.Context, v View) error {
 			return false, err
 		}
 		return s.store.PutSubMirrorSnapshot(ctx, store.SubMirrorRecord{
-			MirrorID: id, Device: device, Format: uint8(v.Format), Seq: seq, Issued: now, Expires: expires, UserID: v.UserID,
+			MirrorID: id, Device: device, Format: uint8(v.Format), Seq: seq, Issued: v.At, Expires: expires, UserID: v.UserID,
 			TokenHash: tokenHash[:], HWIDHash: hwidHash, ContentHash: hash, Record: raw,
-		})
+		}, now)
 	})
 }
 
@@ -197,7 +195,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		}
 		var failed error // one scope that cannot be written does not keep the others alive
 		for _, d := range dead {
-			err := s.write(ctx, d.MirrorID, d.Device, submirror.AnyFormat, func(_ store.SubMirrorState, seq uint64, now time.Time) (bool, error) {
+			err := s.write(ctx, d.MirrorID, d.Device, submirror.AnyFormat, nil, func(seq uint64, now time.Time) (bool, error) {
 				raw, err := submirror.NewTombstone(s.key, d.MirrorID, d.Device, seq, now)
 				if err != nil {
 					return false, err

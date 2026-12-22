@@ -15,9 +15,8 @@ import (
 	"github.com/mistgate/mistgate/internal/submirror"
 )
 
-// Mirror keeps the answers the apps got for the subscription mirrors (*mirror.Service, ADR 0020). Wanted does no I/O.
+// Mirror keeps the answers the apps got for the subscription mirrors (*mirror.Service, ADR 0020).
 type Mirror interface {
-	Wanted() bool
 	Save(ctx context.Context, v mirror.View) error
 }
 
@@ -32,9 +31,9 @@ var mirrorFormats = map[plugin.ClientFormat]submirror.Format{
 // keepForMirrors hands the mirrors the answer an app just got, off the request. It is rendered again, for them: without the load of
 // the nodes, which would make every fetch of Happ a new snapshot and is stale by the time a mirror serves it, not compressed, and
 // without the headers that are the listener's or say something about this one request. Only the answer to a person with
-// access is kept: a snapshot of "your term ended" would outlive the reason.
-func (h *handler) keepForMirrors(r *http.Request, token string, v access.SubView, set *adminv1.SubscriptionSettings, sf adminv1.SubFormat, format plugin.ClientFormat, hint access.DeviceHint) {
-	if r.Method != http.MethodGet || h.cfg.Mirror == nil || v.Status != access.StatusActive || v.Refusal != "" || !h.cfg.Mirror.Wanted() {
+// access is kept: a snapshot of "your term ended" would outlive the reason. made is the time just before v was read.
+func (h *handler) keepForMirrors(r *http.Request, token string, v access.SubView, set *adminv1.SubscriptionSettings, sf adminv1.SubFormat, format plugin.ClientFormat, hint access.DeviceHint, made time.Time) {
+	if r.Method != http.MethodGet || h.cfg.Mirror == nil || !v.Mirrored || v.Status != access.StatusActive || v.Refusal != "" {
 		return
 	}
 	r = r.Clone(context.WithoutCancel(r.Context()))
@@ -52,7 +51,7 @@ func (h *handler) keepForMirrors(r *http.Request, token string, v access.SubView
 			return // the renderer logged why
 		}
 		rec.header.Del(subhdr.Vary) // the mirror decides on compression for the app that asks it
-		if err := h.cfg.Mirror.Save(ctx, mirror.View{Token: token, UserID: v.UserID, HWID: hint.HWID, Shared: v.SharedPlace, Format: mirrorFormats[format],
+		if err := h.cfg.Mirror.Save(ctx, mirror.View{At: made, Token: token, UserID: v.UserID, HWID: hint.HWID, Shared: v.SharedPlace, Format: mirrorFormats[format],
 			Expires: v.Expires, Answer: submirror.Answer{Header: rec.header, Body: rec.body.Bytes()}}); err != nil {
 			h.cfg.Log.Warn("keep a subscription answer for the mirrors", "code", "subscription_mirror_save_failed", "err", err)
 		}

@@ -24,7 +24,6 @@ type SubMirrorRecord struct {
 
 // SubMirrorState is read in one query so its counter and view describe the same database state.
 type SubMirrorState struct {
-	On          bool
 	MaxSeq      uint64
 	ContentHash []byte
 	Issued      time.Time
@@ -50,25 +49,23 @@ const subMirrorDeviceLive = `EXISTS (
 		AND d.kind = 'link' AND d.revoked_at IS NULL AND d.blocked_at IS NULL
 )`
 
-// SubMirrorState returns mirror availability, the global sequence and the requested view.
+// SubMirrorState returns the global sequence and the requested view.
 func (s *Store) SubMirrorState(
 	ctx context.Context, mirrorID [32]byte, device [16]byte, format uint8,
 ) (SubMirrorState, error) {
 	var state SubMirrorState
-	var on, maxSeq, issued int64
+	var maxSeq, issued int64
 	err := s.R.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM sub_mirror),
-			COALESCE((SELECT MAX(seq) FROM sub_mirror_record), 0),
+		SELECT COALESCE((SELECT MAX(seq) FROM sub_mirror_record), 0),
 			(SELECT content_hash FROM sub_mirror_record
 			 WHERE mirror_id = ? AND device = ? AND format = ?),
 			COALESCE((SELECT issued_at FROM sub_mirror_record
 			 WHERE mirror_id = ? AND device = ? AND format = ?), 0)`,
 		mirrorID[:], device[:], int64(format), mirrorID[:], device[:], int64(format),
-	).Scan(&on, &maxSeq, &state.ContentHash, &issued)
+	).Scan(&maxSeq, &state.ContentHash, &issued)
 	if err != nil {
 		return SubMirrorState{}, err
 	}
-	state.On = on != 0
 	state.MaxSeq = uint64(maxSeq)
 	if state.ContentHash != nil {
 		state.Issued = fromUnix(issued)
@@ -76,8 +73,9 @@ func (s *Store) SubMirrorState(
 	return state, nil
 }
 
-// PutSubMirrorSnapshot writes only while the person and device are live and the sequence is globally new.
-func (s *Store) PutSubMirrorSnapshot(ctx context.Context, r SubMirrorRecord) (bool, error) {
+// PutSubMirrorSnapshot writes only while there is a mirror, the person and device are live and the sequence is globally new. A
+// snapshot issued later stays, unless its time is still to come at now: a clock that ran ahead made it.
+func (s *Store) PutSubMirrorSnapshot(ctx context.Context, r SubMirrorRecord, now time.Time) (bool, error) {
 	if r.Seq == 0 || r.Seq > math.MaxInt64 || r.Format == 0 || r.Format > 5 {
 		return false, errors.New("store: invalid mirror snapshot")
 	}
@@ -106,11 +104,12 @@ func (s *Store) PutSubMirrorSnapshot(ctx context.Context, r SubMirrorRecord) (bo
 			token_hash = excluded.token_hash,
 			hwid_hash = excluded.hwid_hash,
 			content_hash = excluded.content_hash,
-			record = excluded.record`
+			record = excluded.record
+		WHERE sub_mirror_record.issued_at <= excluded.issued_at OR sub_mirror_record.issued_at > ?12`
 
 	result, err := s.W.ExecContext(ctx, query,
 		r.MirrorID[:], r.Device[:], int64(r.Format), int64(r.Seq),
-		unix(r.Issued), unix(r.Expires), r.UserID, r.TokenHash, hwidArg(r.HWIDHash), r.ContentHash, r.Record,
+		unix(r.Issued), unix(r.Expires), r.UserID, r.TokenHash, hwidArg(r.HWIDHash), r.ContentHash, r.Record, unix(now),
 	)
 	if err != nil {
 		return false, err
