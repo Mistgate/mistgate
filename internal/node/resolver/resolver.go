@@ -37,6 +37,7 @@ type Resolver struct {
 	lmu        sync.Mutex
 	ls         map[netip.Prefix]*listener
 	servers    func() []string
+	on         func() bool // the owner's switch; asked for every session and query, nil = off
 	cacheBytes int
 	idle       time.Duration // pipeIdle; tests shorten it
 	log        *slog.Logger
@@ -46,7 +47,9 @@ type Resolver struct {
 	r          *core.Resolver
 }
 
-func New(servers func() []string, log *slog.Logger) *Resolver {
+// New makes the resolver of a node. While on says false, Wrap hands everything to the egress it wraps and the sockets of
+// Listen answer nothing.
+func New(servers func() []string, on func() bool, log *slog.Logger) *Resolver {
 	if servers == nil {
 		servers = func() []string { return nil }
 	}
@@ -54,7 +57,7 @@ func New(servers func() []string, log *slog.Logger) *Resolver {
 		log = slog.Default()
 	}
 	b, _ := os.ReadFile("/proc/meminfo")
-	return &Resolver{servers: servers, log: log, idle: pipeIdle, cacheBytes: cacheSize(sysstat.ParseMeminfo(string(b)).Total)}
+	return &Resolver{servers: servers, on: on, log: log, idle: pipeIdle, cacheBytes: cacheSize(sysstat.ParseMeminfo(string(b)).Total)}
 }
 func cacheSize(n uint64) int {
 	n /= 32
@@ -123,6 +126,7 @@ func Version() string {
 	return ""
 }
 func (h *Resolver) client() string { return strconv.FormatUint(h.seq.Add(1), 36) }
+func (h *Resolver) enabled() bool  { return h.on != nil && h.on() }
 func isMagic(addr string) bool {
 	if !strings.HasSuffix(addr, ":53") {
 		return false
@@ -138,13 +142,13 @@ type egressWrap struct {
 
 func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e, h} }
 func (w *egressWrap) CheckUDP(addr string) error {
-	if isMagic(addr) {
+	if isMagic(addr) && w.h.enabled() {
 		return nil
 	}
 	return w.e.CheckUDP(addr)
 }
 func (w *egressWrap) TCP(addr string) (net.Conn, error) {
-	if !isMagic(addr) {
+	if !isMagic(addr) || !w.h.enabled() {
 		return w.e.TCP(addr)
 	}
 	a, b := net.Pipe()
@@ -152,6 +156,9 @@ func (w *egressWrap) TCP(addr string) (net.Conn, error) {
 	return a, nil
 }
 func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
+	if !w.h.enabled() {
+		return w.e.UDP(addr)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	u := &udpConn{h: w.h, eg: w.e, client: w.h.client(), ctx: ctx, cancel: cancel, answers: make(chan answer, sessionAnswers), slots: make(chan struct{}, sessionQueries), pkts: make(chan packet)}
 	if isMagic(addr) {
@@ -184,6 +191,9 @@ func (h *Resolver) servePipe(c net.Conn, client string) {
 		q := make([]byte, n)
 		if _, err := io.ReadFull(c, q); err != nil {
 			break
+		}
+		if !h.enabled() {
+			break // switched off meanwhile
 		}
 		slots <- struct{}{} // a slot frees within the core's 5 s budget, so this wait is bounded
 		wg.Add(1)
@@ -283,7 +293,7 @@ func (u *udpConn) WriteTo(b []byte, addr string) (int, error) {
 	if u.ctx.Err() != nil {
 		return 0, net.ErrClosed
 	}
-	if !isMagic(addr) {
+	if !isMagic(addr) || !u.h.enabled() {
 		c, err := u.open(addr)
 		if err != nil {
 			return 0, err

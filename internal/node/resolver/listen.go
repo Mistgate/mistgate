@@ -107,7 +107,7 @@ func (h *Resolver) serveUDP(c *net.UDPConn, clients netip.Prefix) {
 			time.Sleep(50 * time.Millisecond) // a passing error must not leave an open socket nobody reads
 			continue
 		}
-		if !answers(clients, src.Addr().Unmap()) {
+		if !h.enabled() || !answers(clients, src.Addr().Unmap()) {
 			continue
 		}
 		select {
@@ -140,7 +140,7 @@ func (h *Resolver) serveTCP(ln net.Listener, subnet netip.Prefix) {
 			continue
 		}
 		ip := c.RemoteAddr().(*net.TCPAddr).AddrPort().Addr().Unmap()
-		if !answers(subnet, ip) {
+		if !h.enabled() || !answers(subnet, ip) {
 			c.Close()
 			continue
 		}

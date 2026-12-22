@@ -42,14 +42,8 @@ table inet mistgate_awg {
 		udp dport 40001 counter name udp_40001
 		udp dport 51842 counter name udp_51842
 		iifname "mgawg40001" ip daddr 10.66.8.1 icmp type echo-request accept
-		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport 15353 accept
-		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 15353 accept
 		iifname "mgawg51842" ip daddr 10.66.4.1 icmp type echo-request accept
-		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 15353 accept
-		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport 15353 accept
 		iifname "mgawg51842" ip6 daddr fd66:66:0:1::1 icmpv6 type echo-request accept
-		iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } udp dport 15353 drop
-		iifname != "lo" ip daddr { 10.66.8.1, 10.66.4.1 } tcp dport 15353 drop
 		iifname "mgawg*" ip daddr { 10.66.8.1, 10.66.4.1 } drop
 		iifname "mgawg*" ip6 daddr { fd66:66:0:1::1 } drop
 		iifname "mgawg*" tcp dport { 443, 8443 } accept
@@ -328,6 +322,7 @@ func TestTunnelDropsNonPublicDestinations(t *testing.T) {
 func TestRenderTunnelsResolverRules(t *testing.T) {
 	a, b := tun(51842, "10.66.4.0/22", ""), tun(40001, "10.66.8.0/22", "")
 	b.ViaWarp = true
+	a.DNS, b.DNS = true, true
 	a.RejectV6 = true
 	for _, verdict := range []string{v6Reject, v6Drop} {
 		rules, err := renderTunnels([]Tunnel{a, b}, verdict, nil)
@@ -365,5 +360,18 @@ table inet mistgate_awg_dns {
 	}
 	if got := renderTunnelDNS(nil); strings.Contains(got, "chain") || !strings.Contains(got, "delete table inet mistgate_awg_dns") {
 		t.Errorf("no tunnels must delete the table:\n%s", got)
+	}
+}
+
+// Off is the default: no rule names the resolver's port, and only a tunnel it is on for has one.
+func TestRenderTunnelsWithoutTheResolver(t *testing.T) {
+	a, b := tun(51842, "10.66.4.0/22", ""), tun(40001, "10.66.8.0/22", "")
+	rules, err := RenderTunnels([]Tunnel{a, b}, nil)
+	if err != nil || strings.Contains(rules, "15353") || strings.Contains(rules, "dport 53") {
+		t.Errorf("off: %v\n%s", err, rules)
+	}
+	a.DNS = true
+	if rules, err = RenderTunnels([]Tunnel{a, b}, nil); err != nil || strings.Count(rules, "15353") != 4 || strings.Contains(rules, "10.66.8.1 udp dport 15353") || !strings.Contains(rules, `iifname != "lo" ip daddr { 10.66.4.1 } udp dport 15353 drop`) {
+		t.Errorf("on for one: %v\n%s", err, rules)
 	}
 }

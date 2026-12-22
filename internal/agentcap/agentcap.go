@@ -14,7 +14,7 @@ const (
 	AWGFallback = "awg-fallback/1"
 	// AWGPrepare: the agent builds the AmneziaWG kernel module on request (PrepareAwgKernel).
 	AWGPrepare = "awg-prepare/1"
-	// NodeResolver answers DNS in process and on AWG tunnel addresses.
+	// NodeResolver: the agent follows NodeSettings.node_resolver_enabled (DNS in process and on AWG tunnel addresses).
 	NodeResolver = "node-resolver/1"
 	VLESS        = "vless/1"
 	// VLESSUnknownKeys marks agents that report VLESS unknown-user-ID attempts in links/1.

@@ -502,3 +502,22 @@ func TestPipeClosesAfterATornAnswer(t *testing.T) {
 	}
 	t.Fatal("still open after a torn answer")
 }
+
+// The sockets of a resolver that was just switched off answer nothing until the agent closes them.
+func TestListenerAnswersNothingWhenOff(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	r.on = func() bool { return false }
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeA)
+	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()
+	for _, network := range []string{"udp", "tcp"} {
+		if m, _, err := (&dns.Client{Net: network, Timeout: 300 * time.Millisecond}).Exchange(q, addr); err == nil {
+			t.Errorf("%s: %v", network, m)
+		}
+	}
+}

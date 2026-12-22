@@ -282,6 +282,7 @@ type Agent struct {
 	warpErr, tunErr     string
 	resolverErr         string // why DNS on the tunnel addresses does not work, as last logged
 	resolverUp          bool   // it is served on some tunnel address
+	resolverUsed        bool   // sockets or the DNS table may be there; false = the resolver was never on, nothing to remove
 	tunV6               string // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
 	warpRouteErr        string
 	warpNoted           bool
