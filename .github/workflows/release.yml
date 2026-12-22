@@ -85,7 +85,8 @@ jobs:
           go run ./cmd/mistgate release build --version "$TAG" --key "$RELEASE_KEY" --out release \
             mistgate-node-linux-amd64 mistgate-node-linux-arm64
           # the network (ASN) table from iptoasn.com: a release does not wait for a third-party site, it goes out without
-          # the table (and the nodes keep the one they have) when the source is down, stale or too small
+          # the table when the source is down, stale or too small. The nodes of a panel with such a release have no table
+          # then, so run this job again before signing; "release sign" says when the table is missing
           go run ./cmd/mistgate release asndb --out release/mistgate-asndb-data-any \
             || echo "::warning::No ASN table in this release: release asndb failed (see above)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

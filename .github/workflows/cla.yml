@@ -20,8 +20,9 @@ name: cla
 #
 # The repository variable CLA_ALLOWLIST names the maintainers and bots who need not sign: exact logins, comma-separated
 # (no wildcards: anyone can register a login that matches one).
-# CLA_EMAILS lists comma-separated emails signed outside GitHub. CLA_EMAIL_BOT is the one pull request opener whose
-# unlinked commit emails may use that list: anyone can write an email into a commit. An empty CLA_EMAIL_BOT disables it.
+# The secret CLA_EMAILS lists comma-separated emails signed outside GitHub. The variable CLA_EMAIL_BOT is the one pull
+# request opener whose unlinked commit emails may use that list: anyone can write an email into a commit. An empty
+# CLA_EMAIL_BOT disables it.
 on:
   workflow_run:
     workflows: [cla-request]
@@ -66,5 +67,5 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CLA_ALLOWLIST: ${{ vars.CLA_ALLOWLIST }}
-          CLA_EMAILS: ${{ vars.CLA_EMAILS }}
+          CLA_EMAILS: ${{ secrets.CLA_EMAILS }}
           CLA_EMAIL_BOT: ${{ vars.CLA_EMAIL_BOT }}
