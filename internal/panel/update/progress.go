@@ -42,7 +42,7 @@ func (s *Service) RecordProgress(ctx context.Context, nodeID string, p *agentv1.
 	}
 	p.RequestId = store.Clip(p.RequestId, 128)
 	p.Phase = store.Clip(p.Phase, 32)
-	p.Error = store.Clip(p.Error, 256)
+	p.Error = store.CleanClip(p.Error, 256)
 	p.Source = store.Clip(p.Source, 32)
 	if p.RequestId == "" {
 		return nil

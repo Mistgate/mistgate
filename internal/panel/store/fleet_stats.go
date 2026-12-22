@@ -69,6 +69,9 @@ type FleetCredRef struct {
 	// from it in the last nodeUserWindow. A disabled user, a revoked device or a switched-off inbound still count, so the
 	// last batch a node sends after such a change is still booked. Zero when a ref is built without a lookup (tests).
 	OnNode bool
+	// MayUse: by group, profile and node selection the user may use a server of this protocol on the node, whether or not
+	// the node has one now. It books the tail of a deleted server from people no traffic was accepted from yet.
+	MayUse bool
 	// RateBps is the strictest speed limit of the credential (its device's or its person's), 0 = unlimited.
 	RateBps uint64
 }
@@ -259,7 +262,7 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 				var id string
 				var ref FleetCredRef
 				var personBps, deviceBps int64
-				if err := batchRow(row).Scan(&id, &ref.UserID, &ref.DeviceID, &ref.Protocol, &personBps, &deviceBps, &ref.OnNode); err != nil {
+				if err := batchRow(row).Scan(&id, &ref.UserID, &ref.DeviceID, &ref.Protocol, &personBps, &deviceBps, &ref.OnNode, &ref.MayUse); err != nil {
 					return err
 				}
 				ref.RateBps = strictestLimit(uint64(max(personBps, 0)), uint64(max(deviceBps, 0)))
@@ -271,7 +274,11 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 					JOIN profile p ON p.id = i.profile_id AND p.protocol = c.protocol AND (c.profile_id IS NULL OR c.profile_id = i.profile_id)
 					JOIN user_group_profile gp ON gp.profile_id = p.id AND `+accUserInGroup+`
 					WHERE i.node_id = ?1 AND (u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = ?1)))
-				OR EXISTS (SELECT 1 FROM traffic_bucket t WHERE t.user_id = c.user_id AND t.node_id = ?1 AND t.protocol = c.protocol AND t.hour_start >= ?2)) AS on_node
+				OR EXISTS (SELECT 1 FROM traffic_bucket t WHERE t.user_id = c.user_id AND t.node_id = ?1 AND t.protocol = c.protocol AND t.hour_start >= ?2)) AS on_node,
+				((u.all_nodes = 1 OR EXISTS (SELECT 1 FROM user_node un WHERE un.user_id = u.id AND un.node_id = ?1))
+				AND EXISTS (SELECT 1 FROM profile p
+					JOIN user_group_profile gp ON gp.profile_id = p.id AND `+accUserInGroup+`
+					WHERE p.protocol = c.protocol AND (c.profile_id IS NULL OR c.profile_id = p.id))) AS may_use
 			FROM device_credential c JOIN user u ON u.id = c.user_id
 			WHERE c.id IN (SELECT value FROM json_each(?3))`, in.NodeID, unix(in.Now)-int64(nodeUserWindow/time.Second), jsonStrings(credIDs))
 		r.add(func(rows [][]any) error {
@@ -332,8 +339,9 @@ func (s *Store) IngestStats(ctx context.Context, in FleetStatsIn) (FleetStatsOut
 				out.Skipped++
 				continue
 			}
-			// A node books traffic of its own users only. An inbound deleted since is not checked (its tail is booked as before).
-			if _, live := liveInboundIDs[d.InboundID]; live && !ref.OnNode {
+			// A node books traffic of its own users only. That holds for an inbound deleted since too; with it gone, "own" is who
+			// had traffic here lately or may still use such a server on the node.
+			if _, live := liveInboundIDs[d.InboundID]; !ref.OnNode && (live || !ref.MayUse) {
 				out.OffNode++
 				continue
 			}
