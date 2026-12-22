@@ -364,6 +364,7 @@ func TestUDPBusy(t *testing.T) {
 
 const (
 	magicAddr  = "192.0.2.53:53"
+	blockAddr  = "192.0.2.54:53"
 	normalAddr = "198.51.100.1:53"
 )
 
@@ -404,19 +405,22 @@ func (e *fakeEgress) count() (udp, closes int, writes int) {
 }
 
 func TestIsMagicAndCheckUDP(t *testing.T) {
-	for addr, want := range map[string]bool{
-		magicAddr: true, "[::ffff:192.0.2.53]:53": true,
-		"192.0.2.53:5353": false, "192.0.2.53:80": false, "192.0.2.54:53": false, "192.0.2.53": false,
-		"[::1]:53": false, "example.com:53": false, "": false,
+	for addr, want := range map[string][2]bool{ // ours, blocking
+		magicAddr: {true, false}, "[::ffff:192.0.2.53]:53": {true, false},
+		blockAddr: {true, true}, "[::ffff:192.0.2.54]:53": {true, true},
+		"192.0.2.53:5353": {}, "192.0.2.53:80": {}, "192.0.2.54:853": {}, "192.0.2.55:53": {}, "192.0.2.53": {},
+		"[::1]:53": {}, "example.com:53": {}, "": {},
 	} {
-		if got := isMagic(addr); got != want {
-			t.Errorf("isMagic(%q) = %v", addr, got)
+		if ours, block := isMagic(addr); ours != want[0] || block != want[1] {
+			t.Errorf("isMagic(%q) = %v, %v", addr, ours, block)
 		}
 	}
 	e := &fakeEgress{checkErr: errBoom}
 	w := testResolver().Wrap(e)
-	if err := w.CheckUDP(magicAddr); err != nil {
-		t.Errorf("magic address refused: %v", err)
+	for _, addr := range []string{magicAddr, blockAddr} {
+		if err := w.CheckUDP(addr); err != nil {
+			t.Errorf("%s refused: %v", addr, err)
+		}
 	}
 	if err := w.CheckUDP(normalAddr); err != errBoom {
 		t.Errorf("ordinary address must get the egress verdict, got %v", err)
@@ -765,7 +769,7 @@ func TestPipeIdleDeadlineAndClose(t *testing.T) {
 	q, _ := m.Pack()
 	c := &scriptConn{in: bytes.NewReader(frame(q)), eof: make(chan struct{})}
 	done := make(chan struct{})
-	go func() { testResolver().servePipe(c, "k"); close(done) }()
+	go func() { testResolver().servePipe(c, "k", false); close(done) }()
 	count := func() (int, int) { c.mu.Lock(); defer c.mu.Unlock(); return len(c.deadlines), c.closes }
 	eventually(t, "the deadline is renewed for the next frame", func() bool { d, _ := count(); return d >= 2 })
 	c.mu.Lock()
@@ -798,7 +802,7 @@ func TestPipeClientGoneCancelsAndWaits(t *testing.T) {
 	// The same question twice: one handler leads the lookup, the other waits for it and honours the context.
 	c := &scriptConn{in: bytes.NewReader(append(frame(query(5)), frame(query(6))...)), eof: make(chan struct{}), writeWait: 50 * time.Millisecond}
 	done := make(chan struct{})
-	go func() { h.servePipe(c, "k"); close(done) }()
+	go func() { h.servePipe(c, "k", false); close(done) }()
 	<-started
 	time.Sleep(50 * time.Millisecond) // both frames are read, the second handler is waiting
 	close(c.eof)
@@ -959,6 +963,106 @@ func TestRebuildKeySeparatesServers(t *testing.T) {
 		t.Fatal("different lists share a key")
 	}
 }
+
+// The two addresses are told apart for each query, and the list outlives the core, which is built anew for other servers.
+func TestBlockingAddress(t *testing.T) {
+	h := testResolver()
+	list := func(name string) *core.Blocklist {
+		l, err := core.ReadBlocklist(strings.NewReader("# mistgate blocklist 1\n" + name + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	w := engine.ForUser(h.Wrap(new(fakeEgress)), "anna")
+	u, err := w.UDP(magicAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u.Close()
+	udp := func(addr string) []byte {
+		if _, err := u.WriteTo(query(7), addr); err != nil {
+			t.Fatal(err)
+		}
+		a, err := readOne(t, u)
+		if err != nil || a.from != addr {
+			t.Fatalf("an answer from %q, %v, want %q", a.from, err, addr)
+		}
+		return a.b
+	}
+	tcp := func(addr string) []byte {
+		c, err := w.TCP(addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(20 * time.Second))
+		if _, err := c.Write(frame(query(7))); err != nil {
+			t.Fatal(err)
+		}
+		var hdr [2]byte
+		if _, err := io.ReadFull(c, hdr[:]); err != nil {
+			t.Fatal(err)
+		}
+		b := make([]byte, binary.BigEndian.Uint16(hdr[:]))
+		if _, err := io.ReadFull(c, b); err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	check := func(when string, blocked bool) {
+		t.Helper()
+		for proto, ask := range map[string]func(string) []byte{"UDP": udp, "TCP": tcp} {
+			for _, addr := range []string{magicAddr, blockAddr, magicAddr} {
+				var m dns.Msg
+				if err := m.Unpack(ask(addr)); err != nil {
+					t.Fatal(err)
+				}
+				got := len(m.Answer) == 1 && strings.HasSuffix(m.Answer[0].String(), "\t0.0.0.0")
+				if want := blocked && addr == blockAddr; m.Rcode != dns.RcodeSuccess || got != want {
+					t.Errorf("%s, %s, %s: blocked %v, want %v: %v", when, proto, addr, got, want, &m)
+				}
+			}
+		}
+	}
+	check("no list yet", false)
+	h.SetBlocklist(list("example.com"))
+	check("with a list", true)
+	h.mu.Lock()
+	h.r = testResolver().r // as after a change of the servers
+	h.mu.Unlock()
+	check("with another core", true)
+	h.SetBlocklist(list("ads.example"))
+	check("with another list", false)
+	h.SetBlocklist(nil)
+	check("the list taken away", false)
+}
+
+func TestListChangesUnderLoad(t *testing.T) {
+	h := testResolver()
+	l, err := core.ReadBlocklist(strings.NewReader("# mistgate blocklist 1\nexample.com\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SetBlocklist(l)
+	var wg sync.WaitGroup
+	for i := range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 50 {
+				if a := h.ask(context.Background(), query(1), fmt.Sprint(i), false, true); len(a) == 0 {
+					t.Error("no answer")
+				}
+			}
+		}()
+	}
+	for range 200 {
+		h.SetBlocklist(nil)
+		h.SetBlocklist(l)
+	}
+	wg.Wait()
+}
 func TestVersionIsTheDNSModule(t *testing.T) {
 	if v := Version(); !strings.HasPrefix(v, "v") {
 		t.Fatalf("Version() = %q", v)
@@ -974,15 +1078,17 @@ func TestOffIsThePlainEgress(t *testing.T) {
 		e := &fakeEgress{checkErr: errBoom}
 		h := New(func() []string { return []string{"192.0.2.1"} }, tc.on, nil)
 		w := engine.ForUser(h.Wrap(e), tc.user)
-		if err := w.CheckUDP(magicAddr); err != errBoom {
-			t.Errorf("%s: CheckUDP answered by the resolver: %v", name, err)
+		for _, addr := range []string{magicAddr, blockAddr} {
+			if err := w.CheckUDP(addr); err != errBoom {
+				t.Errorf("%s: CheckUDP answered by the resolver: %v", name, err)
+			}
+			c, err := w.TCP(addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Close()
 		}
-		c, err := w.TCP(magicAddr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.Close()
-		for _, addr := range []string{magicAddr, normalAddr} {
+		for _, addr := range []string{magicAddr, blockAddr, normalAddr} {
 			u, err := w.UDP(addr)
 			if err != nil {
 				t.Fatal(err)
@@ -992,7 +1098,7 @@ func TestOffIsThePlainEgress(t *testing.T) {
 			}
 			u.Close()
 		}
-		if e.tcp != 1 || e.udp != 2 || e.checks != 1 {
+		if e.tcp != 2 || e.udp != 3 || e.checks != 2 {
 			t.Errorf("%s: the egress saw %d TCP, %d UDP, %d checks", name, e.tcp, e.udp, e.checks)
 		}
 		if h.r != nil {
@@ -1106,7 +1212,7 @@ func TestCountersAreLoggedOnceAnHour(t *testing.T) {
 	ask()
 	ask()
 	got := logs.String()
-	if strings.Count(got, "resolver counters") != 1 || !strings.Contains(got, "queries=1 ") || !strings.Contains(got, " busy=0 ") {
+	if strings.Count(got, "resolver counters") != 1 || !strings.Contains(got, "queries=1 ") || !strings.Contains(got, " blocked=0 ") || !strings.Contains(got, " busy=0 ") {
 		t.Fatalf("log: %s", got)
 	}
 	if strings.Contains(got, "example.com") || strings.Contains(got, "someone") {

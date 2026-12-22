@@ -33,8 +33,13 @@ func TestForCountry(t *testing.T) {
 }
 
 func TestNodeResolverAddress(t *testing.T) {
-	addr, err := netip.ParseAddr(NodeResolver)
-	if err != nil || !netip.MustParsePrefix("192.0.2.0/24").Contains(addr) || !addr.Is4() {
-		t.Fatalf("NodeResolver = %q", NodeResolver)
+	for _, s := range []string{NodeResolver, NodeResolverBlock} {
+		addr, err := netip.ParseAddr(s)
+		if err != nil || !netip.MustParsePrefix("192.0.2.0/24").Contains(addr) || !addr.Is4() {
+			t.Errorf("the node resolver's address is %q", s)
+		}
+	}
+	if NodeResolver == NodeResolverBlock {
+		t.Error("one address for both")
 	}
 }

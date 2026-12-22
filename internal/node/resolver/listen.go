@@ -119,7 +119,7 @@ func (h *Resolver) serveUDP(c *net.UDPConn, clients netip.Prefix) {
 		// The queue is per address; the core also limits each client and total recursion.
 		go func() {
 			defer func() { <-slots }()
-			ans := h.current().Exchange(context.Background(), q, src.Addr().Unmap().String())
+			ans := h.ask(context.Background(), q, src.Addr().Unmap().String(), false, false)
 			if len(ans) > 0 {
 				_, _ = c.WriteToUDPAddrPort(ans, src)
 			}
@@ -164,7 +164,7 @@ func (h *Resolver) serveTCP(ln net.Listener, subnet netip.Prefix) {
 				}
 				mu.Unlock()
 			}()
-			h.servePipe(c, ip.String())
+			h.servePipe(c, ip.String(), false)
 		}()
 	}
 }
