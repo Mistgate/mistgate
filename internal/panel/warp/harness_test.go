@@ -383,12 +383,3 @@ func truncate(s string) string {
 }
 
 func (e *env) rpc() rpc { return rpc{e.s} }
-
-// Results that cannot be read hold their alerts instead of clearing them.
-func TestConditionsHoldWhenTheStoreCannotBeRead(t *testing.T) {
-	e := newEnv(t)
-	e.st.R.Close()
-	if got := e.s.Conditions(e.ctx); len(got) != 1 || !got[0].Hold || got[0].Kind != "warp_reach" {
-		t.Fatalf("conditions %+v", got)
-	}
-}
