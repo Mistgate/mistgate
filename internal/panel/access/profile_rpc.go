@@ -383,7 +383,7 @@ func (s *Service) UpdateProfile(ctx context.Context, req *connect.Request[adminv
 		// other field errors, so that this is what the owner reads.
 		if proto.ID() == awg.ID && wireGuard(string(oldMerged)) != wireGuard(string(newMerged)) {
 			return nil, fieldErrors([]protocols.FieldError{{Pointer: "/version", Code: "wg_convert",
-				Message: "WireGuard and AmneziaWG cannot be turned into each other: make a new profile"}})
+				Message: "WireGuard and AmneziaWG cannot be turned into each other. Make a new profile"}})
 		}
 		if len(errs) > 0 {
 			return nil, fieldErrors(errs)

@@ -117,9 +117,24 @@ func TestWireGuardValidation(t *testing.T) {
 		mut(&s.Obfuscation)
 		errs := p.Validate(raw(t, s))
 		if !slices.ContainsFunc(errs, func(e protocols.FieldError) bool {
-			return e.Pointer == "/obfuscation/"+ptr && e.Code == "not_in_version"
+			return e.Pointer == "/obfuscation/"+ptr && e.Code == "not_in_wg"
 		}) {
 			t.Errorf("%s: %v", ptr, errs)
+		}
+		// The words of AmneziaWG 2.0 ("pick 3.1") must never answer for plain WireGuard.
+		if slices.ContainsFunc(errs, func(e protocols.FieldError) bool { return e.Code == "not_in_version" }) {
+			t.Errorf("%s: an AmneziaWG code for plain WireGuard: %v", ptr, errs)
+		}
+	}
+	// 2.0 keeps its code for the same settings.
+	old := fixture20()
+	old.Obfuscation.RandomTrailers, old.Obfuscation.PersistentKeepalive = true, "20-30"
+	errs := p.Validate(raw(t, old))
+	for _, ptr := range []string{"random_trailers", "persistent_keepalive"} {
+		if !slices.ContainsFunc(errs, func(e protocols.FieldError) bool {
+			return e.Pointer == "/obfuscation/"+ptr && e.Code == "not_in_version"
+		}) {
+			t.Errorf("2.0 %s: %v", ptr, errs)
 		}
 	}
 }

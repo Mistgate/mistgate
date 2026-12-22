@@ -45,7 +45,7 @@ var warningText = map[string]string{
 	"h_lt5":               "an H value below 5 is a message type of plain WireGuard",
 	"preset_port":         "this mimicry looks odd on this port",
 	"keepalive_over_nat":  "a keepalive above 30 s is slower than the UDP timeout of many NATs",
-	"wg_visible":          "plain WireGuard does not hide that it is a VPN: networks that filter VPNs often block it",
+	"wg_visible":          "plain WireGuard does not hide that it is a VPN: where VPNs are filtered it is often blocked. Use AmneziaWG for such networks",
 }
 
 func fieldErrorOf(w awg.Warning) *adminv1.FieldError {

@@ -47,6 +47,9 @@ const (
 	natTimeoutSeconds = 30
 )
 
+// The line of an obfuscation setting a plain WireGuard profile holds; the UI has the same words (field.awg.not_in_wg).
+const wgNoObfuscation = "plain WireGuard has no obfuscation: clear this setting"
+
 // Amnezia's own values of the 3.x timers. All of them together are a profile that was never randomised.
 var amneziaTimers = [5]string{"100-120", "3-7", "150-180", "5-15", "15-20"}
 
@@ -95,11 +98,14 @@ func validate(s Settings) []protocols.FieldError {
 
 	// 2. what a 2.0 server does not know. The stored header protection key of a 2.0 (and wg) profile is tolerated
 	// and never sent: the framework regenerates an empty secret from the defaults (3.1), so such a profile cannot
-	// be stored without one.
+	// be stored without one. Plain WireGuard has codes of its own: the UI words them without AmneziaWG versions.
 	if s.Version == Version20 || s.Version == VersionWG {
-		name := "AmneziaWG 2.0"
-		if s.Version == VersionWG {
-			name = "plain WireGuard"
+		no := func(ptr, msg20 string) {
+			if s.Version == VersionWG {
+				add(ptr, "not_in_wg", wgNoObfuscation)
+			} else {
+				add(ptr, "not_in_version", msg20)
+			}
 		}
 		for _, f := range []struct{ ptr, v string }{
 			{"content_padding_addition", o.ContentPaddingAddition}, {"rekey_after_time", o.RekeyAfterTime},
@@ -107,40 +113,40 @@ func validate(s Settings) []protocols.FieldError {
 			{"keepalive_timeout", o.KeepaliveTimeout}, {"max_handshake_attempts", o.MaxHandshakeAttempts},
 		} {
 			if f.v != "" {
-				add("/obfuscation/"+f.ptr, "not_in_version", name+" does not have this setting; leave it empty")
+				no("/obfuscation/"+f.ptr, "AmneziaWG 2.0 does not have this setting; leave it empty")
 			}
 		}
 		if o.RandomTrailers {
-			add("/obfuscation/random_trailers", "not_in_version", name+" does not have random trailers")
+			no("/obfuscation/random_trailers", "AmneziaWG 2.0 does not have random trailers")
 		}
 		if o.DisableCookies {
-			add("/obfuscation/disable_cookies", "not_in_version", name+" does not have this setting")
+			no("/obfuscation/disable_cookies", "AmneziaWG 2.0 does not have this setting")
 		}
 	}
 	// Plain WireGuard is the engine with every AmneziaWG parameter off: anything else would not let a stock client in.
 	// The preset, domain and seed are only the generator's inputs.
 	if s.Version == VersionWG {
-		not := func(ptr, msg string) { add("/obfuscation/"+ptr, "not_in_version", "plain WireGuard has no "+msg) }
+		not := func(ptr string) { add("/obfuscation/"+ptr, "not_in_wg", wgNoObfuscation) }
 		for _, f := range []struct {
 			ptr string
 			v   int
 		}{{"jc", o.Jc}, {"jmin", o.Jmin}, {"jmax", o.Jmax}, {"s1", o.S1}, {"s2", o.S2}, {"s3", o.S3}, {"s4", o.S4}} {
 			if f.v != 0 {
-				not(f.ptr, "junk or padding; it must be 0")
+				not(f.ptr)
 			}
 		}
 		for i, v := range o.H() {
 			if n := strconv.Itoa(i + 1); v != n {
-				not("h"+n, "custom headers; H"+n+" must be "+n)
+				add("/obfuscation/h"+n, "not_in_wg", "plain WireGuard has no obfuscation: H"+n+" must be "+n)
 			}
 		}
 		for i, v := range o.I() {
 			if v != "" {
-				not("i"+strconv.Itoa(i+1), "signature packets; leave it empty")
+				not("i" + strconv.Itoa(i+1))
 			}
 		}
 		if o.PerDeviceSignature {
-			not("per_device_signature", "signature packets; switch it off")
+			not("per_device_signature")
 		}
 	}
 
@@ -256,8 +262,10 @@ func validate(s Settings) []protocols.FieldError {
 		switch {
 		case err != nil:
 			add("/obfuscation/persistent_keepalive", "invalid", err.Error())
-		case s.Version != Version31 && r.lo != r.hi:
-			add("/obfuscation/persistent_keepalive", "not_in_version", "AmneziaWG 2.0 and WireGuard take a single number of seconds")
+		case s.Version == Version20 && r.lo != r.hi:
+			add("/obfuscation/persistent_keepalive", "not_in_version", "AmneziaWG 2.0 takes a single number of seconds")
+		case s.Version == VersionWG && r.lo != r.hi:
+			add("/obfuscation/persistent_keepalive", "not_in_wg", "WireGuard takes one number of seconds, not a range")
 		}
 	}
 

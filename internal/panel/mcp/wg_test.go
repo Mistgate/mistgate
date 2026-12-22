@@ -46,6 +46,12 @@ func TestWireGuardProfilePlans(t *testing.T) {
 		t.Errorf("summary = %+v", f)
 	}
 
+	// A refused setting comes back in words that name WireGuard, never an AmneziaWG version.
+	refused := mustFail(t, s, "profile_create_plan", map[string]any{"protocol": "awg", "name": "junk", "settings": map[string]any{"version": "wg", "obfuscation": map[string]any{"jc": 4}}})
+	if !strings.Contains(refused, "plain WireGuard has no obfuscation: clear this setting") || strings.Contains(refused, "AmneziaWG 2.0") {
+		t.Errorf("refused = %s", refused)
+	}
+
 	for name, c := range map[string]struct{ settings, to string }{
 		"made": {`{"version":"wg"}`, "3.1"},
 		"amn":  {"", "wg"},

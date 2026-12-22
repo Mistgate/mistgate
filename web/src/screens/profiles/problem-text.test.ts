@@ -33,7 +33,17 @@ describe("the words for a field the server refused", () => {
     expect(problemText(en, "awg", { pointer: "/obfuscation/persistent_keepalive", code: "not_in_version" })).toBe("AmneziaWG 2.0 takes one number of seconds, not a range");
   });
 
-  // every (pointer, code) of internal/panel/protocols/awg/validate.go; each has words in all five languages
+  it("words plain WireGuard's refusals as its own, not as AmneziaWG 2.0's", () => {
+    const ru = txOf("ru");
+    for (const pointer of ["/obfuscation/jc", "/obfuscation/h1", "/obfuscation/random_trailers"]) {
+      expect(problemText(ru, "awg", { pointer, code: "not_in_wg" })).toBe("В обычном WireGuard нет маскировки: очисти этот параметр");
+    }
+    expect(problemText(ru, "awg", { pointer: "/obfuscation/persistent_keepalive", code: "not_in_wg" })).toBe("В WireGuard одно число секунд, не диапазон");
+    expect(problemText(ru, "awg", { pointer: "/version", code: "wg_convert" })).toBe("WireGuard и AmneziaWG нельзя превратить друг в друга. Сделай новый профиль");
+  });
+
+  // every (pointer, code) of internal/panel/protocols/awg/validate.go (and the version refusal of UpdateProfile,
+  // internal/panel/access/profile_rpc.go); each has words in all five languages
   const awgCodes: [string, string][] = [
     ["/port", "out_of_range"], ["/version", "invalid_enum"], ["/mtu", "out_of_range"], ["/egress", "invalid_enum"],
     ["/obfuscation/preset", "invalid_enum"], ["/subnet4", "invalid"], ["/subnet6", "invalid"],
@@ -45,6 +55,12 @@ describe("the words for a field the server refused", () => {
     ...[1, 2, 3, 4, 5].map((n): [string, string] => [`/obfuscation/i${n}`, "invalid"]), ["/obfuscation/i1", "too_long"],
     ...["content_padding_addition", "rekey_after_time", "rekey_timeout", "reject_after_time", "keepalive_timeout", "max_handshake_attempts"].map((f): [string, string] => [`/obfuscation/${f}`, "invalid"]),
     ["/obfuscation/domain", "invalid"], ["/obfuscation/signature_seed", "invalid"], ["/obfuscation/signature_seed", "required"],
+    ["/version", "wg_convert"],
+    ...[
+      "jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "per_device_signature",
+      "content_padding_addition", "rekey_after_time", "rekey_timeout", "reject_after_time", "keepalive_timeout", "max_handshake_attempts",
+      "random_trailers", "disable_cookies", "persistent_keepalive",
+    ].map((f): [string, string] => [`/obfuscation/${f}`, "not_in_wg"]),
   ];
   it.each(["en", "ru", "zh", "fa", "tr"] as Lang[])("has a text in %s for every code the AmneziaWG validator sends", (lang) => {
     const t = txOf(lang);
