@@ -118,7 +118,7 @@ func (h *Resolver) current() *core.Resolver {
 		h.counted = time.Now()
 		c := h.r.Stats()
 		h.log.Info("resolver counters since it was built", "queries", c.Queries, "hits", c.Hits, "stale", c.StaleServed,
-			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "recursions", c.Recursions, "fallbacks", c.Fallbacks,
+			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "busy", c.Busy, "recursions", c.Recursions, "fallbacks", c.Fallbacks,
 			"upstream_errors", c.UpstreamErrors, "breaker_trips", c.BreakerTrips, "panics", c.Panics)
 	}
 	return h.r

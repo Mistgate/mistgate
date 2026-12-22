@@ -1106,7 +1106,7 @@ func TestCountersAreLoggedOnceAnHour(t *testing.T) {
 	ask()
 	ask()
 	got := logs.String()
-	if strings.Count(got, "resolver counters") != 1 || !strings.Contains(got, "queries=1 ") {
+	if strings.Count(got, "resolver counters") != 1 || !strings.Contains(got, "queries=1 ") || !strings.Contains(got, " busy=0 ") {
 		t.Fatalf("log: %s", got)
 	}
 	if strings.Contains(got, "example.com") || strings.Contains(got, "someone") {
