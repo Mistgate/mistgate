@@ -137,7 +137,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Düğümü ya da paneli açan bir yabancı sıradan bir site görür. Bir ülke ve on türden birini seçin; panel o ülkenin dilinde bir site kurar. Kendi sitenizi de koyabilirsiniz. Yönetim paneli gizli bir yolun ya da ana bilgisayar adının arkasındadır.</p>
 <p><a href="docs/en/guide/decoy-site.md#a-site-from-a-template">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Şablondan site penceresi: bir site türü, hazır site ve ilkine hiç benzemeyen başka bir çeşidi" src="docs/images/readme/decoys.webp" width="100%"></td>
+<td width="50%"><img alt="Şablondan site penceresi: bir site türü, hazır site ve ilkine hiç benzemeyen başka bir çeşit" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -153,7 +153,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Hangi sunucuların güvenlik güncellemesi ya da yeniden başlatma beklediğini, her birine girmeden görün. Tek bir sunucuyu güncelleyin ya da birkaçını işaretleyin, sırayla güncellensinler. İlk gerçek hatada işlem durur.</p>
 <p><a href="docs/en/operations/updates/os.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Sunucu sistemleri sekmesi: de1 12 güncelleme ve yeniden başlatma bekliyor, bunlar kuruluyor ve sunucu yeni çekirdekte güncel" src="docs/images/readme/os.webp" width="100%"></td>
+<td width="50%"><img alt="Sunucu sistemleri sekmesi: de1 12 güncelleme ve yeniden başlatma bekliyor; kurulumdan sonra sunucu yeni çekirdekte güncel" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
