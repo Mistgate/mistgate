@@ -197,6 +197,8 @@ func labAgentDNS(t *testing.T, mode string) {
 					t.Errorf("%s: %s %s from the tunnel: answered %v", step, network, addr, got)
 				}
 			}
+			// From outside the client's subnet the socket refuses as well as the tables do: what the tables drop by
+			// themselves is proved by hostctl's TestLabTunnelDNS.
 			for _, addr := range []string{"10.66.4.1:15353", "10.66.4.1:15354"} {
 				if ask(uplink, network, addr) {
 					t.Errorf("%s: %s %s is open to the uplink", step, network, addr)

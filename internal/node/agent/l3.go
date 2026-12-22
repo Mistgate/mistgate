@@ -492,7 +492,8 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		listenErr = a.openResolver(next, ts)
 	}
 	if len(ts) == 0 && !a.tunUsed {
-		if a.resolverErr != "" { // the redirect of the last tunnel was not deleted
+		// the redirect of the last tunnel was not deleted, or sockets are open behind a table that never stood
+		if a.resolverErr != "" || a.resolverUp {
 			a.syncResolver(ctx, nil, resolverOn, listenErr)
 		}
 		a.syncTorrentGuard(ctx, next, nil, true)

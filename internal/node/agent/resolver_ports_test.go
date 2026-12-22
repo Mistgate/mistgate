@@ -271,6 +271,26 @@ func TestResolverTakesAFreedPairAtTheNextSweep(t *testing.T) {
 	}, "the freed pair")
 }
 
+// The tunnel table was refused from the start, so the sockets opened for it have no tunnel that was ever set up: when the
+// tunnel goes and the resolver is switched off, they close and their ports leave UFW all the same.
+func TestResolverSocketsOfARefusedTableClose(t *testing.T) {
+	f := &fakeSockets{}
+	x, apply := resolverNode(t, f, nil)
+	x.tun.setErr(errors.New("nft: refused"))
+	apply(1, true, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1")))
+	if udp, tcp := openPorts(x); len(udp) != 2 || len(tcp) != 2 {
+		t.Fatalf("with the sockets open UFW lets in %v %v", udp, tcp)
+	}
+	seen := len(x.ord.all())
+	apply(2, false)
+	if !slices.Contains(x.ord.all()[seen:], "sockets:0") {
+		t.Errorf("the sockets stay open: %v", x.ord.all()[seen:])
+	}
+	if udp, tcp := openPorts(x); len(udp)+len(tcp) != 0 {
+		t.Errorf("UFW still lets in %v %v", udp, tcp)
+	}
+}
+
 // The tunnel table of the test's tunnel on a node that never had the resolver on, as main renders it (the shape of
 // hostctl's golden in TestRenderTunnelsGolden).
 const tunnelTableWithoutResolver = `add table inet mistgate_awg
