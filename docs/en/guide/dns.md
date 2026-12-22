@@ -211,7 +211,7 @@ Home devices behind a Keenetic router are answered by the router itself. If a gr
 The DNS is written into the key, so after a change of preset the key has to be fetched again.
 
 - **AmneziaWG.** The panel marks such keys "new key needed" itself.
-- **TrustTunnel.** There is no mark, and opening the link again may not be enough: it may still hold the fallback servers. In the **TrustTunnel** block of the person's card open the menu of the key and press **Revoke key**, then press **Issue key** and give them the new link: the old one stops working.
+- **TrustTunnel.** There is no mark. Open the link again on the person's page or in their card, and add it to the app. If the resolver was switched on at the node only just now, wait a minute: until then the link may hold the fallback servers, and the screen does not show that.
 
 If the resolver was switched on at a node only after the person got the key, the key of that node has to be fetched once more.
 
