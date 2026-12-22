@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"context"
 	"encoding/binary"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+	core "github.com/mistgate/mistgate-dns/resolver"
 )
 
 func listen(r *Resolver, tunnels ...string) error {
@@ -494,6 +496,59 @@ func TestListenFreesItsSlots(t *testing.T) {
 			if _, _, err := c.Exchange(q, addr); err != nil {
 				t.Fatalf("%s number %d: %v", tc.network, i+1, err)
 			}
+		}
+	}
+}
+
+// The UDP queue is one for the two ports of a tunnel address: a query waiting at one leaves no place at the other.
+func TestListenUDPQueueIsSharedByThePorts(t *testing.T) {
+	listenTestPort(t)
+	old := listenQueries
+	listenQueries = 1
+	t.Cleanup(func() { listenQueries = old })
+	asked, held := make(chan struct{}, 1), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	defer release()
+	r := testResolver()
+	r.r = core.New(core.Options{Upstreams: []string{"192.0.2.1"}, Dial: func(context.Context, string, string) (net.Conn, error) {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		<-held // whatever the deadline: the query keeps its place until the test lets it go
+		return nil, net.ErrClosed
+	}})
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	addrs := onBothPorts(netip.MustParseAddr("127.0.0.1"))
+	first, err := net.Dial("udp4", addrs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if _, err := first.Write(query(1)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first query did not reach the upstream")
+	}
+	local := new(dns.Msg)
+	local.SetQuestion("example.com.", dns.TypeANY) // answered by the core itself, at once
+	c := &dns.Client{Net: "udp", Timeout: 300 * time.Millisecond}
+	if _, _, err := c.Exchange(local, addrs[1]); err == nil {
+		t.Fatal("the second port has a queue of its own")
+	}
+	release()
+	for end := time.Now().Add(10 * time.Second); ; {
+		if _, _, err := c.Exchange(local, addrs[1]); err == nil {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the place was not freed")
 		}
 	}
 }

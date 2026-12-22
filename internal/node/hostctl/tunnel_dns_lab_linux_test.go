@@ -213,6 +213,9 @@ func TestLabTunnelDNS(t *testing.T) {
 		check(a, network, "10.66.8.1:53", false)
 		check(a, network, "10.66.8.1:15353", false)
 		check(a, network, "10.66.8.1:15354", false)
+		// Tunnel A answers any source here, so only nft refuses B: an accept for every tunnel would pass the rest.
+		check(b, network, "10.66.4.1:15353", false)
+		check(b, network, "10.66.4.1:15354", false)
 		check(a, network, "192.0.2.54:53", true)
 		check(b, network, "192.0.2.54:53", true)
 		check(a, network, "192.0.2.53:53", false) // no tunnel serves this one

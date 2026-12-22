@@ -16,10 +16,11 @@ import (
 // The limits are those of one tunnel address, shared by its two ports: a client does not get twice as much by asking at
 // both. The rate limit of the core is by client address, so it is shared as well.
 const (
-	listenQueries        = 2048 // shared by the clients of an address; each may have a burst of 200 waiting for its turn
 	listenConns          = 64
 	listenConnsPerClient = 8
 )
+
+var listenQueries = 2048 // shared by the clients of an address; each may have a burst of 200 waiting for its turn
 
 var listenPort, listenBlockPort = uint16(dnsdefaults.NodeResolverPort), uint16(dnsdefaults.NodeResolverBlockPort)
 
