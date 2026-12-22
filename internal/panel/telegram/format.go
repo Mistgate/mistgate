@@ -956,6 +956,8 @@ var toolTitles = map[string]localizedText{
 	"warp_restart":                     {en: "Restart WARP on a node", ru: "Перезапустить WARP на ноде", zh: "重启节点上的 WARP"},
 	"subscription_host_set":            {en: "Move the panel address onto a node subdomain", ru: "Перенести адрес панели на поддомен ноды", zh: "将面板地址迁移到节点子域名"},
 	"subscription_host_move":           {en: "Change the subscription host’s node", ru: "Сменить ноду хоста подписок", zh: "更换订阅主机的节点"},
+	"subscription_mirror_set":          {en: "Make a node a subscription mirror", ru: "Сделать ноду зеркалом подписок", zh: "将节点设为订阅镜像"},
+	"subscription_mirror_remove":       {en: "Remove a subscription mirror", ru: "Убрать зеркало подписок", zh: "移除订阅镜像"},
 	"subscription_host_disable":        {en: "Turn the subscription host off", ru: "Отключить хост подписок", zh: "关闭订阅主机"},
 	"subscription_host_caa_waive":      {en: "Let the subscription host go without its CAA record", ru: "Разрешить хосту подписок обойтись без CAA-записи", zh: "允许订阅主机在没有 CAA 记录时就绪"},
 }

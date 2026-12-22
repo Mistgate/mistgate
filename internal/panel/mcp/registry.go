@@ -62,7 +62,7 @@ func (t toolDef) description() string {
 var registry = slices.Concat(
 	readTools(), ownerReadTools(), changeTools(), nodeProvisionTools(), subscriptionTools(),
 	groupTools(), dnsTools(), resolverRulesTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
-	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), dnsTunnelTools(), proposalTools(), userNotifyTools(),
+	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), subscriptionMirrorTools(), dnsTunnelTools(), proposalTools(), userNotifyTools(),
 	ipRegionTools(), siteReachTools(), checkSourcesTools(), tspuTools(), nodeSpeedTools(), integrationsTools(), announcementTools(),
 )
 

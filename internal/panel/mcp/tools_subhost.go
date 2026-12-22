@@ -186,7 +186,7 @@ func subHostDNSFact(c *call, nodeID, domain, siteName string) (string, bool, err
 	return "mismatch: found " + clean(strings.Join(r.Msg.GetFound(), ", "), 300) + "; expected " + clean(strings.Join(r.Msg.GetExpected(), ", "), 300), false, nil
 }
 
-// subHostPlan stores a plan and answers with it; every subscription host plan needs the owner and moves the fleet's link.
+// subHostPlan stores a plan and answers with it; every plan of the subscription host and the mirrors needs the owner and changes a node.
 func subHostPlan(c *call, base string, params any, reason, summary string, facts []Fact) (*mcp.CallToolResult, any, error) {
 	encoded, err := json.Marshal(params)
 	if err != nil {
@@ -199,6 +199,9 @@ func subHostPlan(c *call, base string, params any, reason, summary string, facts
 	for i := range out.Facts { // the owner's card (stored) names the addresses the DNS should hold; the agent's answer does not
 		if out.Facts[i].Key == "dns" {
 			out.Facts[i].Value = noAddr(out.Facts[i].Value)
+			for k, v := range out.Facts[i].Params {
+				out.Facts[i].Params[k] = noAddr(v)
+			}
 		}
 	}
 	return planResult(out)

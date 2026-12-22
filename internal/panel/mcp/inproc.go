@@ -19,6 +19,7 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/probe/v1/probev1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/proposal/v1/proposalv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/subhost/v1/subhostv1connect"
+	"github.com/mistgate/mistgate/gen/mistgate/submirror/v1/submirrorv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/tasks/v1/tasksv1connect"
 	"github.com/mistgate/mistgate/gen/mistgate/usernotify/v1/usernotifyv1connect"
 )
@@ -78,6 +79,7 @@ type clients struct {
 	Tasks        tasksv1connect.TasksServiceClient
 	DecoySite    decoysitev1connect.DecoySiteServiceClient
 	SubHost      subhostv1connect.SubscriptionHostServiceClient
+	SubMirror    submirrorv1connect.SubscriptionMirrorServiceClient
 	Proposal     proposalv1connect.ProposalServiceClient
 	UserNotify   usernotifyv1connect.UserNotifyServiceClient
 	Integrations adminv1connect.IntegrationStatusServiceClient
@@ -111,6 +113,7 @@ func newClients(h http.Handler, header http.Header, remote string) *clients {
 		Tasks:        tasksv1connect.NewTasksServiceClient(hc, base),
 		DecoySite:    decoysitev1connect.NewDecoySiteServiceClient(hc, base),
 		SubHost:      subhostv1connect.NewSubscriptionHostServiceClient(hc, base),
+		SubMirror:    submirrorv1connect.NewSubscriptionMirrorServiceClient(hc, base),
 		Proposal:     proposalv1connect.NewProposalServiceClient(hc, base),
 		UserNotify:   usernotifyv1connect.NewUserNotifyServiceClient(hc, base),
 		Integrations: adminv1connect.NewIntegrationStatusServiceClient(hc, base),

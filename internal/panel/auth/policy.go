@@ -118,7 +118,7 @@ var procedureLevels = map[string]level{
 	FirewallCheckProcedure:                                 levelOwner, // confirms while an enable waits
 	FirewallSetExceptionsProcedure:                         levelOwner,
 	FirewallDisableProcedure:                               levelOwner, // step-up
-	SubMirrorListProcedure:                                 levelOwner, // names the secret path; closed to tokens
+	SubMirrorListProcedure:                                 levelOwner, // a token gets it without the address (it holds the secret path)
 	SubMirrorCheckProcedure:                                levelOwner,
 	SubMirrorSetProcedure:                                  levelOwner, // step-up
 	SubMirrorRemoveProcedure:                               levelOwner, // step-up

@@ -361,8 +361,8 @@ export const RemoveSubscriptionMirrorResponseSchema: GenMessage<RemoveSubscripti
  * (design/adr/0020-subscription-mirrors.md). Each mirror has a DNS name of its own on the node's TCP 443.
  *
  * A separate package from mistgate.admin.v1 on purpose, like mistgate.firewall.v1: the Cloudflare edition's Workers link every
- * admin message, and only the admin one serves this. Both editions have it. Every procedure is the owner's and closed to API
- * tokens and MCP; the changing ones need a fresh step-up (internal/panel/auth/policy_submirror.go). Refusals are coded
+ * admin message, and only the admin one serves this. Both editions have it. Every procedure is the owner's; the changing ones
+ * need a fresh step-up, or over MCP a plan the owner approved (internal/panel/auth/policy_submirror.go). Refusals are coded
  * ("err.<code>" in the admin UI): sub_mirror_name_invalid, sub_mirror_name_taken (the panel, a node, a service or another mirror
  * has it), sub_mirror_node_unfit (reason=<unfit below>), sub_mirror_dns_mismatch (found, expected), sub_mirror_limit (max),
  * sub_mirror_no_public_address (the panel has no public https address with a secret prefix to pass requests on to).
