@@ -235,8 +235,9 @@ func TestGenerateSignature(t *testing.T) {
 	if o != (Obfuscation{}) {
 		t.Errorf("a signature carries more than the packets: %+v", o)
 	}
-	a, _ := GenerateSignature(mimicry.DNS, "")
-	b, _ := GenerateSignature(mimicry.DNS, "")
+	// SIP: a random address and user in every packet. DNS has about 1500 variants, and two draws met now and then.
+	a, _ := GenerateSignature(mimicry.SIP, "")
+	b, _ := GenerateSignature(mimicry.SIP, "")
 	if a == b {
 		t.Error("two signatures are identical")
 	}

@@ -142,8 +142,9 @@ func TestAWGGenerateModes(t *testing.T) {
 		!strings.Contains(ob.I1, "6578616d706c652e636f6d") { // "example.com"
 		t.Errorf("signature: %+v %v", ob, err)
 	}
-	if a, b := gen(&adminv1.GenerateObfuscationRequest{Version: "3.1", Preset: "dns", Mode: adminv1.GenerateMode_GENERATE_MODE_SIGNATURE}).ObfuscationJson,
-		gen(&adminv1.GenerateObfuscationRequest{Version: "3.1", Preset: "dns", Mode: adminv1.GenerateMode_GENERATE_MODE_SIGNATURE}).ObfuscationJson; a == b {
+	// SIP: a random address and user in every packet. DNS has about 1500 variants, and two draws met now and then.
+	if a, b := gen(&adminv1.GenerateObfuscationRequest{Version: "3.1", Preset: "sip", Mode: adminv1.GenerateMode_GENERATE_MODE_SIGNATURE}).ObfuscationJson,
+		gen(&adminv1.GenerateObfuscationRequest{Version: "3.1", Preset: "sip", Mode: adminv1.GenerateMode_GENERATE_MODE_SIGNATURE}).ObfuscationJson; a == b {
 		t.Error("two signatures are identical")
 	}
 	// the MTU is not looked at in signature mode (nothing depends on it)
