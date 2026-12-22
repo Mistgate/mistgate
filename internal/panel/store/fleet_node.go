@@ -56,8 +56,8 @@ type NodeRow struct {
 	ClientIPv6 bool
 	// NodeResolver is the per-node "Mistgate resolver on this node" switch (migration 00182); off by default.
 	NodeResolver bool
-	// ResolverGivenAt is when the address of this node's resolver was first given out (migration 00183, GiveResolver);
-	// zero = never. Nothing takes it back.
+	// ResolverGivenAt is when the node was first marked to answer at its resolver's addresses always (migration 00183,
+	// GiveResolver); zero = never. The mark is set before the address may go out. Nothing takes it back.
 	ResolverGivenAt time.Time
 	// BandwidthMbps is the optional symmetric network capacity used to report node utilization (migration 00039).
 	BandwidthMbps int

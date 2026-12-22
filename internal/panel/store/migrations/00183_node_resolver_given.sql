@@ -1,5 +1,6 @@
--- When the address of this node's resolver was first given out to people (0 = never): from then on the node has to answer
--- there also with the switch off (NodeSettings.node_resolver_standby). The panel only ever sets it; it goes with the row.
+-- When the node was first marked to answer at its resolver's addresses always, switched on or off (0 = never;
+-- NodeSettings.node_resolver_standby). Set BEFORE the address may go out to people, so it does not say that it did. The
+-- panel only ever sets it; it goes with the row.
 
 -- +goose Up
 ALTER TABLE node ADD COLUMN resolver_given_unix INTEGER NOT NULL DEFAULT 0;

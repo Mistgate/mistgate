@@ -378,7 +378,8 @@ func (f *Fleet) StateChanged() {
 }
 
 // GiveResolver is store.GiveResolver followed by telling the nodes: a node marked just now is sent
-// node_resolver_standby at once. A repeat writes nothing and wakes nobody.
+// node_resolver_standby at once. A repeat writes nothing and wakes nobody. As there, success does not allow giving the
+// address out.
 func (f *Fleet) GiveResolver(ctx context.Context, nodeIDs []string) error {
 	marked, err := f.st.GiveResolver(ctx, nodeIDs)
 	if marked {
