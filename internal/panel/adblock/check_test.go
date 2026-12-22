@@ -180,7 +180,8 @@ func TestCheckRefusals(t *testing.T) {
 	refused("secret.example", connect.CodeFailedPrecondition, "adblock_list_not_ready")
 }
 
-// The calls of the other goroutines while Run downloads, builds and stores: the race detector watches them.
+// The calls of the other goroutines while Run downloads, builds and stores: the race detector watches them. In this
+// package it sees only the tests whose names end in WhileRunning (the job race in ci.yml).
 func TestServiceCallsWhileRunning(t *testing.T) {
 	f := newFixture(t)
 	published := make(chan []byte, 4)

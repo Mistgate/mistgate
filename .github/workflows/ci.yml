@@ -67,7 +67,7 @@ jobs:
       - shell: bash # pipefail
         run: |
           go test -race -count=1 -timeout 10m -run 'WhileRunning$' ./internal/panel/adblock/ 2>&1 | tee "$RUNNER_TEMP/adblock.log"
-          if grep -q "no tests to run" "$RUNNER_TEMP/adblock.log"; then exit 1; fi
+          if grep -q "no tests to run" "$RUNNER_TEMP/adblock.log"; then echo "::error::no test name ends in WhileRunning"; exit 1; fi
   edge-store:
     needs: changes
     if: needs.changes.outputs.code == 'true'
