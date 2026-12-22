@@ -46,7 +46,8 @@ const (
 
 // TrustTunnelServiceClient is a client for the mistgate.trusttunnel.v1.TrustTunnelService service.
 type TrustTunnelServiceClient interface {
-	// The official TrustTunnel apps' tt:// links for one person. A read: it makes no device or key and records no fetch.
+	// The official TrustTunnel apps' tt:// links for one person. It makes no device or key and records no fetch; the first read
+	// may mark a node, which then always answers at its resolver's address (NodeResolver.address_given).
 	// Links are returned only when TrustTunnel is on, the person is active, a key exists and a usable inbound runs.
 	GetTrustTunnelLinks(context.Context, *connect.Request[v1.GetTrustTunnelLinksRequest]) (*connect.Response[v1.GetTrustTunnelLinksResponse], error)
 	// Makes the person's TrustTunnel key if they have none. TrustTunnel has to be on and the person active. The key is kind KEY
@@ -114,7 +115,8 @@ func (c *trustTunnelServiceClient) RevokeTrustTunnelKey(ctx context.Context, req
 // TrustTunnelServiceHandler is an implementation of the mistgate.trusttunnel.v1.TrustTunnelService
 // service.
 type TrustTunnelServiceHandler interface {
-	// The official TrustTunnel apps' tt:// links for one person. A read: it makes no device or key and records no fetch.
+	// The official TrustTunnel apps' tt:// links for one person. It makes no device or key and records no fetch; the first read
+	// may mark a node, which then always answers at its resolver's address (NodeResolver.address_given).
 	// Links are returned only when TrustTunnel is on, the person is active, a key exists and a usable inbound runs.
 	GetTrustTunnelLinks(context.Context, *connect.Request[v1.GetTrustTunnelLinksRequest]) (*connect.Response[v1.GetTrustTunnelLinksResponse], error)
 	// Makes the person's TrustTunnel key if they have none. TrustTunnel has to be on and the person active. The key is kind KEY

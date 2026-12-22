@@ -138,68 +138,84 @@ func TestKeysWithTheNodeResolver(t *testing.T) {
 	stale("another preset", "nod_de1", "nod_nl1")
 }
 
-// TrustTunnel: a view writes nothing, so it shows the node's resolver only when the node is marked; issuing the key marks.
+// TrustTunnel: no app fetches the links, so showing them marks the node, once, and only for the preset that hands the address out.
 func TestTrustTunnelWithTheNodeResolver(t *testing.T) {
 	r := newTrustTunnelKeyRig(t, 5, "acme_domain")
 	e := r.e
-	e.sql(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, r.userID)
 	var fail error
 	calls := e.marking(&fail)
-	e.resolverState("nod_de1", true, resolverCaps, selfReport)
 	if _, err := e.s.issueTrustTunnelKey(e.ctx, "admin", r.user()); err != nil {
 		t.Fatal(err)
 	}
-	upstreams := func(step string, issue bool, want ...string) {
+	dnsOf := func(links []SubServer) []string {
 		t.Helper()
-		links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user(), issue)
-		if err != nil || len(links.Links) != 1 {
-			t.Fatalf("%s: %+v %v", step, links, err)
+		if len(links) != 1 {
+			t.Fatalf("links: %+v", links)
 		}
-		d, err := ttwire.DecodeDeepLink(links.Links[0].URI)
-		if err != nil || !slices.Equal(d.DNSUpstreams, want) {
-			t.Errorf("%s: %v %v, want %v", step, d.DNSUpstreams, err, want)
+		d, err := ttwire.DecodeDeepLink(links[0].URI)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.DNSUpstreams
+	}
+	card := func() []string { t.Helper(); return dnsOf(must(e.s.trustTunnelKeyLinks(e.ctx, r.user())).Links) }
+	page := func() []string {
+		t.Helper()
+		v := must(e.s.SubscriptionWith(e.ctx, r.token, SubOptions{IncludeTrustTunnel: true, NoTouch: true}))
+		v.OnNodes(e.ctx, dns.Preset{ID: dns.NodeResolverPresetID}) // the servers of the subscription are still only looked at
+		return dnsOf(v.TrustTunnel)
+	}
+	preview := func() []string {
+		t.Helper()
+		v, _, err := e.s.PreviewSubscription(e.ctx, r.userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dnsOf(v.TrustTunnel)
+	}
+	servers, node := []string{"9.9.9.9", "1.1.1.1"}, []string{"192.0.2.53"}
+	want := func(step string, got, want []string, marks int) {
+		t.Helper()
+		if !slices.Equal(got, want) || len(*calls) != marks {
+			t.Errorf("%s: %v, want %v; marks %v, want %d", step, got, want, *calls, marks)
 		}
 	}
-	upstreams("a view of an unmarked node", false, "9.9.9.9", "1.1.1.1")
-	if len(*calls) != 0 {
-		t.Errorf("a view marked: %v", *calls)
+
+	e.resolverState("nod_de1", true, resolverCaps, selfReport)
+	e.sql(`UPDATE user SET dns_preset_id = 'dns_builtin_quad9' WHERE id = ?`, r.userID)
+	for name, open := range map[string]func() []string{"card": card, "page": page} {
+		want("another preset, the "+name, open(), []string{"9.9.9.9", "149.112.112.112"}, 0)
 	}
-	upstreams("the key is issued", true, "192.0.2.53")
-	upstreams("a view of a marked node", false, "192.0.2.53")
-	if len(*calls) != 1 {
-		t.Errorf("calls: %v", *calls)
+	e.sql(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, r.userID)
+	want("the admin's preview of the page", preview(), servers, 0)
+	must(e.s.SubscriptionWith(e.ctx, r.token, SubOptions{NoTouch: true}))
+	want("a call of the page, which shows no links", preview(), servers, 0)
+	e.resolverState("nod_de1", false, resolverCaps, "")
+	want("switched off", page(), servers, 0)
+
+	for name, open := range map[string]func() []string{"card": card, "page": page} {
+		e.sql(`UPDATE node SET resolver_given_unix = 0`)
+		*calls = nil
+		e.resolverState("nod_de1", true, resolverCaps, selfReport)
+		fail = errors.New("no database")
+		want(name+", the mark cannot be stored", open(), servers, 1)
+		fail, *calls = nil, nil
+		want(name+", opened", open(), node, 1)
+		want(name+", opened again", open(), node, 1)
+		if !slices.Equal((*calls)[0], []string{"nod_de1"}) {
+			t.Errorf("%s marked %v", name, *calls)
+		}
+		// switched on a moment ago: the node has not said yet that it answers
+		e.sql(`UPDATE node SET resolver_given_unix = 0`)
+		*calls = nil
+		e.resolverState("nod_de1", true, resolverCaps, "")
+		want(name+", no report yet", open(), servers, 1)
+		want(name+", still no report", open(), servers, 1)
+		e.resolverState("nod_de1", true, resolverCaps, selfReport)
+		want(name+", the node reported", open(), node, 1)
 	}
+	want("the preview of a marked node", preview(), node, 1)
 	// TrustTunnel is served by the node's process: a tunnel that cannot answer is none of its concern.
 	e.resolverState("nod_de1", true, resolverCaps, `{"mode":"RESOLVER_MODE_SELF","errorCode":"firewall_failed"}`)
-	upstreams("the tunnels' firewall failed", false, "192.0.2.53")
-}
-
-// A key issued with the person's card marks too: the person may only take its links from their page, which writes nothing.
-func TestTrustTunnelKeyFromTheCardMarksTheNode(t *testing.T) {
-	r := newTrustTunnelKeyRig(t, 5, "acme_domain")
-	e := r.e
-	var fail error
-	calls := e.marking(&fail)
-	e.resolverState("nod_de1", true, resolverCaps, selfReport)
-	e.sql(`UPDATE user SET app_trusttunnel = 0, dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, r.userID)
-	apps := &adminv1.AppToggles{Happ: true, Amnezia: true, TrustTunnel: new(true)}
-	must(e.s.UpdateUser(e.ctx, req(&adminv1.UpdateUserRequest{UserId: r.userID, Apps: apps})))
-	if len(*calls) != 1 || !slices.Equal((*calls)[0], []string{"nod_de1"}) {
-		t.Errorf("switched on: %v", *calls)
-	}
-	page := must(e.s.SubscriptionWith(e.ctx, r.token, SubOptions{IncludeTrustTunnel: true, NoTouch: true}))
-	if len(page.TrustTunnel) != 1 {
-		t.Fatalf("links on the page: %+v", page.TrustTunnel)
-	}
-	if d, err := ttwire.DecodeDeepLink(page.TrustTunnel[0].URI); err != nil || !slices.Equal(d.DNSUpstreams, []string{"192.0.2.53"}) {
-		t.Errorf("the page: %v %v", d.DNSUpstreams, err)
-	}
-
-	// a person created with the switch on
-	e.sql(`UPDATE node SET resolver_given_unix = 0`)
-	*calls = nil
-	e.userBare("bob", r.user().GroupID, func(m *adminv1.CreateUserRequest) { m.Apps, m.DnsPresetId = apps, dns.NodeResolverPresetID })
-	if len(*calls) != 1 || !slices.Equal((*calls)[0], []string{"nod_de1"}) {
-		t.Errorf("created: %v", *calls)
-	}
+	want("the tunnels' firewall failed", card(), node, 1)
 }

@@ -62,14 +62,15 @@ func trustTunnelLinksProto(result TrustTunnelKeyLinks) *trusttunnelv1.GetTrustTu
 	return resp
 }
 
-// GetTrustTunnelLinks returns the user's key links. A read only: it makes no device and emits no fetch event.
+// GetTrustTunnelLinks returns the user's key links. It makes no device and emits no fetch event, but
+// it may mark the nodes of the links (SubOptions.ttLinks).
 func (r trustTunnelRPC) GetTrustTunnelLinks(ctx context.Context, req *connect.Request[trusttunnelv1.GetTrustTunnelLinksRequest]) (*connect.Response[trusttunnelv1.GetTrustTunnelLinksResponse], error) {
 	s := r.s
 	u, err := s.userForTrustTunnel(ctx, req.Msg.UserId)
 	if err != nil {
 		return nil, err
 	}
-	links, err := s.trustTunnelKeyLinks(ctx, u, false)
+	links, err := s.trustTunnelKeyLinks(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +96,7 @@ func (r trustTunnelRPC) IssueTrustTunnelKey(ctx context.Context, req *connect.Re
 	if _, err := s.issueTrustTunnelKey(ctx, actor(ctx), u); err != nil {
 		return nil, err
 	}
-	links, err := s.trustTunnelKeyLinks(ctx, u, true)
+	links, err := s.trustTunnelKeyLinks(ctx, u)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +117,7 @@ func (r trustTunnelRPC) RevokeTrustTunnelKey(ctx context.Context, req *connect.R
 	if err != nil {
 		return nil, err
 	}
-	links, err := s.trustTunnelKeyLinks(ctx, u, false)
+	links, err := s.trustTunnelKeyLinks(ctx, u)
 	if err != nil {
 		return nil, err
 	}

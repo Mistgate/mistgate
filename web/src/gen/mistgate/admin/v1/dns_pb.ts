@@ -347,8 +347,8 @@ export type DnsPreset = Message<"mistgate.admin.v1.DnsPreset"> & {
    *     ready and at least one of them is switched on;
    *   - in an AmneziaWG or TrustTunnel key, which is for one node: when that node is ready and switched on.
    * In every other case the app gets servers, and so does the dns section of a Mihomo profile always. The panel stores the
-   * mark of the nodes (NodeResolver.address_given) before the address goes out; a view of a person's page or a preview stores
-   * nothing.
+   * mark of the nodes (NodeResolver.address_given) before the address goes out: also when TrustTunnel links are shown (the
+   * person's page, the admin's card), which no app fetches later. The rest of a person's page and a preview store nothing.
    * The address is 192.0.2.53, and with block_ads 192.0.2.54: ads blocked, or the same answers as .53 while a node has no block
    * list (NodeResolver.block_names 0) or stands by. The app's own ad rule stays with it, except in a sing-box profile whose
    * nodes all block. A key that holds the address stays good while its node is switched off, down or out of reach.
