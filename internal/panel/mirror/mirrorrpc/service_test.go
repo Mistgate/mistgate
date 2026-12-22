@@ -213,6 +213,17 @@ func TestSetRefusals(t *testing.T) {
 	r.exec(`UPDATE node SET state = 'retired' WHERE id = 'nod_b'`)
 	_, err = r.set("nod_b", "m9.example.com", true)
 	refused(t, err, "sub_mirror_node_unfit: reason=retired")
+
+	r.node("nod_c", "c", agentcap.SubMirror+" "+agentcap.SubMirrorServe)
+	if err := r.st.Access().CreateProfile(r.ctx, store.AccessProfile{ID: "prf_1", Protocol: "trusttunnel", Name: "TCP", SettingsJSON: `{}`, CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.Access().CreateInbound(r.ctx, store.AccessInbound{ID: "inb_1", ProfileID: "prf_1", NodeID: "nod_a", CreatedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	r.exec(`INSERT INTO relay (id, inbound_id, via_node_id, network, port, enabled, created_at, updated_at) VALUES ('rly_1', 'inb_1', 'nod_c', 'tcp', 443, 1, 1, 1)`)
+	_, err = r.set("nod_c", "m9.example.com", true)
+	refused(t, err, "sub_mirror_node_unfit: reason="+plugin.SubHostRelayConflict)
 }
 
 // What the wizard warns of: one service that had TCP 443 alone, and strangers who would see the mirror's site.

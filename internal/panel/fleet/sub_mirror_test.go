@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -192,7 +193,8 @@ func TestSubMirrorStatusIsKept(t *testing.T) {
 		t.Fatalf("a batch without a report wrote %s", got)
 	}
 	future := r.now.Add(time.Hour).Unix()
-	if got := kept(time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 1, LastPassUnix: future, Error: strings.Repeat("x", 500)}); !strings.Contains(got, `"served":"1"`) || len(got) > 250 {
+	if got := kept(time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 1, LastPassUnix: future, LastSyncUnix: future, Error: strings.Repeat("x", 500)}); !strings.Contains(got, `"served":"1"`) ||
+		len(got) > 250 || strings.Contains(got, strconv.FormatInt(future, 10)) {
 		t.Fatalf("the first report = %s", got)
 	}
 	same := &agentv1.SubMirrorStatus{Name: "m1.example.com", HaveSeq: 9, Served: 2, Error: strings.Repeat("x", 500)}
@@ -213,8 +215,27 @@ func TestSubMirrorStatusIsKept(t *testing.T) {
 	if got := kept(31*time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 3, CertPublic: true}); !strings.Contains(got, `"served":"3"`) {
 		t.Fatalf("a change after half a minute = %s", got)
 	}
+	r.e.exec(`UPDATE sub_mirror SET name = 'm2.example.com', status_json = ''`)
+	renamed := &agentv1.SubMirrorStatus{Name: "m2.example.com", Served: 3, CertPublic: true}
+	r.e.exec(`CREATE TRIGGER no_status BEFORE UPDATE ON sub_mirror BEGIN SELECT RAISE(ABORT, 'no'); END`)
+	if got := kept(31*time.Second, renamed); got != "" {
+		t.Fatalf("a write that failed = %s", got)
+	}
+	r.e.exec(`DROP TRIGGER no_status`)
+	if got := kept(time.Second, renamed); !strings.Contains(got, "m2.example.com") {
+		t.Fatalf("the new name, after a write that failed = %s", got)
+	}
 	r.e.exec(`DELETE FROM sub_mirror`)
 	if got := kept(31*time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 4}); got != "gone" {
 		t.Fatalf("a node that is no mirror wrote %s", got)
+	}
+
+	r = newLinkRig(t, "bob-mirror")
+	r.e.exec(`INSERT INTO sub_mirror (node_id, name, created_at) VALUES (?, 'm1.example.com', 1)`, r.nodeID)
+	r.open(1)
+	r.frame(mirrorHello(agentcap.SubMirror))
+	seq = 0
+	if got := kept(time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 1}); got != "" {
+		t.Fatalf("an agent that cannot serve wrote %s", got)
 	}
 }

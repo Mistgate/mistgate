@@ -387,6 +387,7 @@ func subMirrorChosenProof(t *testing.T, st *Store) {
 		t.Fatal(err)
 	}
 	set(2, name(2), 31, ErrNotFound)
+	exec(`INSERT INTO sub_mirror (node_id, name, created_at) VALUES (?, 'late.example.com', 31)`, id(2)) // and is not listed, whatever the table holds
 	if rows, err := st.SubMirrors(ctx); err != nil || len(rows) != MaxSubMirrors-1 {
 		t.Fatalf("mirrors in the end = %v, %v", rows, err)
 	}

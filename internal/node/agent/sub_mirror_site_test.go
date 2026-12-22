@@ -486,6 +486,28 @@ func TestSubMirrorRoleIsSaved(t *testing.T) {
 	n.sweep()
 	n.serves("once saved")
 
+	// The status is about the name it serves by, also while another one cannot be saved.
+	if saved, err = os.ReadFile(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(state, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	n.role(mirrorPB("other.example.test"))
+	if st := n.a.mirror.status(); st == nil || st.Name != mirrorName {
+		t.Fatalf("status %+v", st)
+	}
+	if err := os.RemoveAll(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(state, saved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	n.role(mirrorPB(mirrorName))
+
 	restarted := func() *subMirror { return openSubMirror(n.h.dir, n.a.log, n.a.now) }
 	if r := restarted().servingRole(); r == nil || r.Name != mirrorName {
 		t.Fatalf("role after a restart: %+v", r)
