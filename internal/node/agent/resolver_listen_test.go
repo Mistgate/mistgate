@@ -30,11 +30,15 @@ func TestResolverListenErrorIsLoggedOnce(t *testing.T) {
 // Announced switched off as well: it says the agent follows the switch.
 func TestResolverCapability(t *testing.T) {
 	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) { c.ResolverListen = func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil } }})
-	if got := slices.Contains(h.a.capabilities(), agentcap.NodeResolver); got != (runtime.GOOS == "linux") {
-		t.Fatalf("announced: %v", got)
+	announced := func() (bool, bool) {
+		caps := h.a.capabilities()
+		return slices.Contains(caps, agentcap.NodeResolver), slices.Contains(caps, agentcap.ResolverBlock)
+	}
+	if resolver, block := announced(); resolver != (runtime.GOOS == "linux") || block != resolver {
+		t.Fatalf("announced: %v %v", resolver, block)
 	}
 	h.a.cfg.ResolverListen = nil
-	if slices.Contains(h.a.capabilities(), agentcap.NodeResolver) {
+	if resolver, block := announced(); resolver || block {
 		t.Fatal("announced without a resolver")
 	}
 }

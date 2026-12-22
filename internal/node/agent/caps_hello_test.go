@@ -6,9 +6,11 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	nodebridge "github.com/mistgate/mistgate/internal/node/bridge"
 	"github.com/mistgate/mistgate/internal/node/engine"
@@ -41,6 +43,7 @@ func helloCapsAgent(t *testing.T) *Agent {
 	cfg.StateDir = t.TempDir()
 	newUpdFix(t).cfg(1000, "0.1.0", nil)(&cfg)
 	cfg.Certs = &markCerts{}
+	cfg.ResolverListen = func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil }
 	cfg.Warp = newFakeWarp(&order{})
 	cfg.UnitGen = 3
 	cfg.UnitRefreshLauncher = func(context.Context, func()) error { return nil }
@@ -59,7 +62,8 @@ func helloCapsAgent(t *testing.T) *Agent {
 
 // A wire value of Hello.capabilities is never renamed: an agent in the field lists the string it was built with, and a panel asks
 // for the exact string. The golden holds, per configuration of a build, the list in the order it is sent. A host that cannot hold
-// the kernel debug source or the torrent guard does not list debug/2 and torrentguard/1; the golden is written on Linux.
+// the kernel debug source or the torrent guard does not list debug/2 and torrentguard/1, and only Linux lists the two of the
+// node resolver; the golden is written on Linux.
 func TestHelloCapabilitiesAreTheWireValues(t *testing.T) {
 	scenarios := []struct {
 		name  string
@@ -107,8 +111,11 @@ func TestHelloCapabilitiesAreTheWireValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// the two values a platform may not list are cut from both sides when this one does not support them
+	// the values a platform may not list are cut from both sides when this one does not support them
 	cut := map[string]bool{}
+	if runtime.GOOS != "linux" {
+		cut[agentcap.NodeResolver], cut[agentcap.ResolverBlock] = true, true
+	}
 	if !kernelDebugSupported() {
 		cut["debug/2"] = true
 	}

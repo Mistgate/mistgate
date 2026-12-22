@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	core "github.com/mistgate/mistgate-dns/resolver"
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -64,6 +65,9 @@ type Config struct {
 	// ResolverListen keeps the node resolver's sockets (dnsdefaults.NodeResolverPorts, without and with ad blocking) open on
 	// exactly these tunnel addresses (each with the length of its client subnet) and returns the ones it serves.
 	ResolverListen func([]netip.Prefix) ([]netip.Addr, error)
+	// SetBlocklist hands the node resolver the names to block at its blocking address; nil takes the list away. The agent
+	// fetches the list only when this is set.
+	SetBlocklist func(*core.Blocklist)
 	// ResolverVersion is the mistgate-dns version reported in Hello; empty omits it.
 	ResolverVersion string
 	// StateDir holds the identity and the persisted desired state (created by Enroll).
@@ -178,6 +182,7 @@ type Agent struct {
 	networkTarget      atomic.Pointer[networkTableTarget]
 	networkFetchMu     sync.Mutex
 	networkFetchCancel context.CancelFunc
+	blocklistWake      chan struct{}
 	osUpdateMonitor    *osupdate.Monitor
 	osStatusWake       chan struct{}
 	osStatusDelay      time.Duration
@@ -532,6 +537,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		decoySite:     site,
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),
+		blocklistWake: make(chan struct{}, 1),
 		osStatusWake:  make(chan struct{}, 1),
 		osJobWake:     make(chan struct{}, 1),
 		osStatusDelay: osStatusConnectDelay,
@@ -742,6 +748,9 @@ func (a *Agent) Run(ctx context.Context) error {
 	loops := []func(context.Context){a.worker, a.collectLoop, a.renewLoop, a.sweepLoop, a.networkTableLoop, a.osStatusLoop, a.subMirrorSweepLoop}
 	if a.cfg.Warp != nil {
 		loops = append(loops, a.cfg.Warp.Run)
+	}
+	if a.cfg.SetBlocklist != nil {
+		loops = append(loops, a.blocklistLoop)
 	}
 	if a.cfg.AwgPrepare != nil {
 		loops = append(loops, a.prepareLoop)
@@ -1838,6 +1847,7 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
 		a.settings.Store(ack.Settings)
 		a.configureNetworks(ack.Settings)
+		a.wakeBlocklist()
 		a.mirror.setKey(ack.Settings.SubMirrorKey)
 		if changed {
 			a.clientIPv6DoctorPending.Store(true)
