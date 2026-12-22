@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { DnsCategory, DnsTransport } from "@/gen/mistgate/admin/v1/dns_pb";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
+import { NodePresetAsk, NodePresetCard, NodeServers, useNodePreset, type Readiness } from "@/screens/dns/node-preset";
 import { useTx, type Key, type Tx } from "@/screens/users/t";
 import { dnsDemo } from "./demo-dns";
 import { ChipText, useDnsRole } from "./dns-parts";
@@ -20,13 +21,15 @@ import "./subs-dns.css";
 
 type Pick = string | "new" | null;
 const ALL = "all";
+const ON_NODE = "node";
 /** How long a row that was just made the default keeps its flash (the board clears it after 2.6 s). */
 const JUST_MS = 2600;
 
 /**
  * "DNS": the preset everyone gets by default on top, then the list of presets (a dot to make one the default, a row to open it,
  * chips for the category), and the editor of one preset in place of the list. The default is changed with one click, with a note
- * and Undo; the editor is left with its own button, a question asked first when something in it is not saved.
+ * and Undo (the preset with the node's own resolver asks first: ../dns/node-preset.tsx); the editor is left with its own button, a question
+ * asked first when something in it is not saved.
  */
 export function DnsTab() {
   const t = useTx();
@@ -39,6 +42,7 @@ export function DnsTab() {
   // the default as the screen draws it before the panel has answered (a change is shown at once, taken back if it fails)
   const [chosen, setChosen] = useState<string | null>(null);
   const [just, setJust] = useState(dnsDemo.just ?? "");
+  const [asking, setAsking] = useState(!!dnsDemo.askAll);
   const timer = useRef<number | undefined>(undefined);
   const top = useRef<HTMLDivElement>(null);
   const catalog = useMemo(() => catalogOf(q.data?.providers ?? []), [q.data?.providers]);
@@ -47,6 +51,7 @@ export function DnsTab() {
   const editing = pick === "new" || !!current;
   const def = presets.find((p) => p.isDefault);
   const defId = chosen ?? def?.id ?? "";
+  const node = useNodePreset(q.data);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
   // the list and the editor take the same place: a change of one for the other brings the top of the tab into view, and the focus
@@ -67,20 +72,31 @@ export function DnsTab() {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setJust(""), JUST_MS);
   };
-  async function makeDefault(id: string, quiet?: boolean) {
+  /** Saves the default and says so; `undo` gets the one it was. Throws what the panel refused with. */
+  async function put(id: string, undo?: (prev: string) => void) {
     const prev = def?.id ?? "";
-    setChosen(id);
-    try {
-      await save.mutateAsync((cur) => ({ ...cur, defaultDnsPresetId: id }));
-    } catch (e) {
-      setChosen(null);
-      toast.error(errorText(e, t));
-      return;
-    }
-    setChosen(null);
+    await save.mutateAsync((cur) => ({ ...cur, defaultDnsPresetId: id }));
     flash(id);
     const p = presets.find((x) => x.id === id);
-    toast(t("sx.dns.nowDef", { name: p ? presetName(p, t.lang) : "" }), quiet ? undefined : { undo: () => void makeDefault(prev, true) });
+    toast(t("sx.dns.nowDef", { name: p ? presetName(p, t.lang) : "" }), undo && { undo: () => undo(prev) });
+  }
+  async function makeDefault(id: string, quiet?: boolean) {
+    setChosen(id);
+    try {
+      await put(id, quiet ? undefined : (prev) => void makeDefault(prev, true));
+    } catch (e) {
+      toast.error(errorText(e, t));
+    }
+    setChosen(null);
+  }
+  // the answer to the question: a refusal goes back to the window. The button that opened it may be gone (the card and the editor offer it
+  // no more), and the focus with it
+  async function giveNode(id: string) {
+    await put(id, (prev) => void makeDefault(prev, true));
+    setAsking(false);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) top.current?.querySelector<HTMLElement>(".np-card, .nd-back, .dq-def[aria-checked=true]")?.focus({ preventScroll: true });
+    });
   }
   // a scene can start with the note of a change that was just made
   const noted = useRef(false);
@@ -95,21 +111,28 @@ export function DnsTab() {
   if (q.isError) return <QueryError error={q.error} onRetry={() => void q.refetch()} />;
   const data = q.data;
   const fallback = def ? presetName(def, t.lang) : "";
+  const nodePreset = node.preset;
+  const ask = asking && write && nodePreset && (
+    <NodePresetAsk preset={nodePreset} was={fallback} ready={node.ready} catalog={catalog} t={t} owner={owner} onClose={() => setAsking(false)} onConfirm={() => giveNode(nodePreset.id)} />
+  );
 
   if (editing) {
     return (
       <div className="dq-tab" ref={top}>
         {/* remounted when the preset changes on the server (a save from another tab), so the form restarts from it */}
-        <PresetEditor key={pick === "new" ? "new" : `${pick}${JSON.stringify(current)}`} preset={current} data={data} t={t} fallback={fallback} onClose={() => show(null)} />
+        <PresetEditor key={pick === "new" ? "new" : `${pick}${JSON.stringify(current)}`} preset={current} data={data} t={t} fallback={fallback} onClose={() => show(null)} onDefault={current?.nodeResolver ? () => setAsking(true) : undefined} />
+        {ask}
       </div>
     );
   }
 
   // a chip for every category that has presets, in the fixed order (a regional one for each country); "Own" only while somebody has made one
-  const count = (c: string) => presets.filter((p) => chipOf(p) === c).length;
-  const chips = dnsChips(presets);
+  // the preset the nodes answer in has a chip of its own, the last one
+  const filed = (p: Preset) => (p.nodeResolver ? ON_NODE : chipOf(p));
+  const count = (c: string) => presets.filter((p) => filed(p) === c).length;
+  const chips = [...dnsChips(presets.filter((p) => !p.nodeResolver)), ...(nodePreset ? [ON_NODE] : [])];
   const shownCat = chips.includes(cat) ? cat : ALL; // the chosen category emptied under us: back to all
-  const shown = shownCat === ALL ? presets : presets.filter((p) => chipOf(p) === shownCat);
+  const shown = shownCat === ALL ? presets : presets.filter((p) => filed(p) === shownCat);
   const nameOf = (id: string) => {
     const p = presets.find((x) => x.id === id);
     return p ? presetName(p, t.lang) : undefined;
@@ -119,6 +142,8 @@ export function DnsTab() {
     <div className="dq-tab" ref={top}>
       <p className="sb-intro">{t("subs.dns.lead")}</p>
       <DefaultNow preset={presets.find((p) => p.id === defId)} catalog={catalog} t={t} just={!!just && just === defId} />
+      {nodePreset && <NodePresetCard preset={nodePreset} ready={node.ready} isDef={nodePreset.id === defId} t={t} owner={owner} onAsk={write ? () => setAsking(true) : undefined} />}
+      {ask}
       <div className="dq-main">
         <div className="dq-h">
           <h2>{t("subs.dns.presets")}</h2>
@@ -134,7 +159,7 @@ export function DnsTab() {
                 value: c,
                 label: (
                   <>
-                    <ChipText chip={c} t={t} />
+                    {c === ON_NODE ? t("np.filter") : <ChipText chip={c} t={t} />}
                     <span className="mono">{count(c)}</span>
                   </>
                 ),
@@ -158,7 +183,7 @@ export function DnsTab() {
           </div>
           {presets.length === 0 && <p className="dq-emp">{t("subs.dns.none")}</p>}
           {shown.map((p) => (
-            <PresetRow key={p.id} p={p} t={t} catalog={catalog} isDef={p.id === defId} just={just === p.id} canPick={write} onDefault={() => void makeDefault(p.id)} onOpen={() => show(p.id)} />
+            <PresetRow key={p.id} p={p} t={t} catalog={catalog} ready={node.ready} isDef={p.id === defId} just={just === p.id} canPick={write} onDefault={() => (p.nodeResolver ? setAsking(true) : void makeDefault(p.id))} onOpen={() => show(p.id)} />
           ))}
         </section>
         <p className="dq-foot">{t("sx.dns.foot")}</p>
@@ -201,7 +226,7 @@ function DefaultNow({ preset, catalog, t, just }: { preset: Preset | undefined; 
         <div>
           <span>{t("subs.dns.defaultT")}</span>
           <b>{preset ? presetName(preset, t.lang) : t("sx.dns.noDef")}</b>
-          <em>{preset ? [subtitleOf(preset, t, catalog), text].filter(Boolean).join(" · ") : t("sx.dns.noDefHint")}</em>
+          <em>{preset ? [preset.nodeResolver ? "" : subtitleOf(preset, t, catalog), text].filter(Boolean).join(" · ") : t("sx.dns.noDefHint")}</em>
         </div>
       </div>
       <dl className="dq-facts">
@@ -218,8 +243,8 @@ function DefaultNow({ preset, catalog, t, just }: { preset: Preset | undefined; 
   );
 }
 
-/** One row of the list: the dot that makes the preset the default for everyone, and the button that opens it. */
-function PresetRow({ p, t, catalog, isDef, just, canPick, onDefault, onOpen }: { p: Preset; t: Tx; catalog: Catalog; isDef: boolean; just: boolean; canPick: boolean; onDefault: () => void; onOpen: () => void }) {
+/** One row of the list: the dot that makes the preset the default for everyone, and the button that opens it. `ready` is for the preset the nodes answer in. */
+function PresetRow({ p, t, catalog, ready, isDef, just, canPick, onDefault, onOpen }: { p: Preset; t: Tx; catalog: Catalog; ready: Readiness | undefined; isDef: boolean; just: boolean; canPick: boolean; onDefault: () => void; onOpen: () => void }) {
   const ref = useFresh<HTMLDivElement>("dns", p.id);
   const name = presetName(p, t.lang);
   const text = describePreset(p.description, t.lang);
@@ -250,7 +275,9 @@ function PresetRow({ p, t, catalog, isDef, just, canPick, onDefault, onOpen }: {
         <span className="dq-n">
           <b>
             {name}
+            {p.nodeResolver && <i className="np-on">{t("np.onNode")}</i>}
             {p.builtin && <i>{t("subs.dns.builtin")}</i>}
+            {p.nodeResolver && <i className="np-new">{t("np.new")}</i>}
             {p.blockAds && <i>{t("subs.dns.blockAdsTag")}</i>}
             {p.splitDirect && <i className="sky">{t("subs.dns.directTag")}</i>}
             {p.category === DnsCategory.REGIONAL && p.country && (
@@ -262,18 +289,22 @@ function PresetRow({ p, t, catalog, isDef, just, canPick, onDefault, onOpen }: {
           </b>
           <em>{text || t("subs.dns.noDesc")}</em>
         </span>
-        <span className="dq-s">
-          <span className="mono" title={line}>
-            {line}
+        {p.nodeResolver ? (
+          <NodeServers p={p} ready={ready} catalog={catalog} t={t} />
+        ) : (
+          <span className="dq-s">
+            <span className="mono" title={line}>
+              {line}
+            </span>
+            <span className="dq-m">
+              {modes.map((m) => (
+                <i key={m} className="mono">
+                  {m}
+                </i>
+              ))}
+            </span>
           </span>
-          <span className="dq-m">
-            {modes.map((m) => (
-              <i key={m} className="mono">
-                {m}
-              </i>
-            ))}
-          </span>
-        </span>
+        )}
         <span className={cx("dq-u", isDef ? "all" : p.userCount === 0 && "none")} title={isDef ? t.n("subs.dns.users", p.userCount) : undefined}>
           <b className="mono">{isDef ? t("sx.dns.allWord") : p.userCount > 0 ? p.userCount : "—"}</b>
           <em>{isDef ? t("subs.dns.default") : p.userCount > 0 ? t.n("sx.dns.used", p.userCount) : t("sx.dns.noUse")}</em>

@@ -1,5 +1,5 @@
 import { App } from "@/gen/mistgate/admin/v1/common_pb";
-import { DnsCategory, DnsClient, DnsServerKind, DnsTransport, type ClientDnsSupport, type DnsPreset, type DnsProvider } from "@/gen/mistgate/admin/v1/dns_pb";
+import { DnsCategory, DnsClient, DnsServerKind, DnsTransport, type ClientDnsSupport, type DnsPreset, type DnsProvider, type ResolverReadiness } from "@/gen/mistgate/admin/v1/dns_pb";
 import { Platform, SubFormat, type SubscriptionSettings } from "@/gen/mistgate/admin/v1/subscription_pb";
 import type { Key, Tx } from "@/screens/users/t";
 import type { Plain } from "@/lib/plain";
@@ -14,8 +14,8 @@ export type SplitRuleN = Preset["split"][number];
 export type Provider = Plain<DnsProvider>;
 export type Variant = Provider["variants"][number];
 export type ClientSupport = Plain<ClientDnsSupport>;
-/** What ListDnsPresets returns: the presets, the built-in provider catalog and what each app can carry. */
-export type DnsData = { presets: Preset[]; providers: Provider[]; clientSupport: ClientSupport[] };
+/** What ListDnsPresets returns: the presets, the built-in provider catalog, what each app can carry and how many nodes are ready to give their resolver out (an older panel does not count them). */
+export type DnsData = { presets: Preset[]; providers: Provider[]; clientSupport: ClientSupport[]; resolverReadiness?: Plain<ResolverReadiness> | undefined };
 
 export const formatKey: Partial<Record<SubFormat, Key>> = {
   [SubFormat.BASE64_URIS]: "subs.fmt.base64",

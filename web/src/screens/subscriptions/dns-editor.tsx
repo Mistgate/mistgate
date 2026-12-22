@@ -80,9 +80,10 @@ const Ro = createContext(false);
 /**
  * The editor of one preset (or a new one) in place of the list: back, the name, then the board's two columns — the basics, the
  * servers and how they are asked, the split rules and the options on the left, what each app gets and the bar of Reset and Save on the
- * right. The bar says what stops a save; something not saved asks before the back button leaves.
+ * right. The bar says what stops a save; something not saved asks before the back button leaves. `onDefault` takes the press of "Make default"
+ * where the tab asks first.
  */
-export function PresetEditor({ preset, data, t, fallback, onClose }: { preset?: Preset; data: DnsData; t: Tx; fallback: string; onClose: () => void }) {
+export function PresetEditor({ preset, data, t, fallback, onClose, onDefault }: { preset?: Preset; data: DnsData; t: Tx; fallback: string; onClose: () => void; onDefault?: (() => void) | undefined }) {
   const toast = useToast();
   const qc = useQueryClient();
   const saveSettings = useSaveSettings();
@@ -181,6 +182,7 @@ export function PresetEditor({ preset, data, t, fallback, onClose }: { preset?: 
             </Section>
 
             <Section tone="sky" icon={path.globe} title={t("subs.dns.servers")}>
+              {preset?.nodeResolver && <p className="sb-lead">{t("np.ed.lead")}</p>}
               <p className="sb-lead">{t("sx.dns.serversLead")}</p>
               <ServerList servers={d.servers} t={t} providers={data.providers} catalog={catalog} onChange={setServers} start={!!dnsDemo.catalog} />
               <div className="pp-rows">
@@ -249,7 +251,7 @@ export function PresetEditor({ preset, data, t, fallback, onClose }: { preset?: 
                       <b>{t("subs.dns.setDefaultT")}</b>
                       <span>{t("subs.dns.setDefaultHint")}</span>
                     </div>
-                    <Button className="sb-btn" disabled={saveSettings.isPending} onClick={() => void makeDefault()}>
+                    <Button className="sb-btn" disabled={saveSettings.isPending} onClick={() => (onDefault ? onDefault() : void makeDefault())}>
                       {t("subs.dns.setDefault")}
                     </Button>
                   </div>
