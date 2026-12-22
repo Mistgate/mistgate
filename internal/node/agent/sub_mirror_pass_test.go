@@ -178,6 +178,7 @@ func TestSubMirrorPassFresh(t *testing.T) {
 		{"POST", link + "/client/enrol", `{"hwid":"h"}`, []string{"Content-Type", "application/json"}},
 		{"GET", mirrorPrefix + "/client/sync", "", []string{"Authorization", mirrorKey, "Mistgate-Nonce", "bm9uY2U", "X-Mistgate-Caps", "mirrors=1"}},
 		{"POST", mirrorPrefix + "/client/leave", "", []string{"Authorization", mirrorKey}},
+		{"POST", mirrorPrefix + "/client/sealed", "\x00\xff sealed \r\n", []string{"Content-Type", "application/octet-stream"}},
 	} {
 		p.set(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Mistgate-Signature", "c2ln")
@@ -718,6 +719,7 @@ func TestSubMirrorPassClientAPI(t *testing.T) {
 		t.Fatalf("client/debug reached the panel")
 	}
 	s.h.pass = nil
+	wantAnswer(t, "sealed", s.send(passRequest("POST", mirrorPrefix+"/client/sealed", "sealed")), "decoy")
 	for _, path := range []string{"/client/sync", "/client/leave", "/client/debug/decline"} {
 		wantAnswer(t, path, s.send(passRequest("GET", mirrorPrefix+path, "", "Authorization", mirrorKey)), "json")
 		for _, key := range []string{"", "Bearer short", "Basic " + mirrorKey[7:]} {

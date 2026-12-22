@@ -5,11 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/mirror"
+	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
 	"github.com/mistgate/mistgate/internal/submirror"
@@ -36,10 +35,7 @@ type clientSyncMirrors struct {
 // clientMirrors is the mirrors of an answer to a client with these capabilities; nil when it did not ask or there are none.
 func (h *handler) clientMirrors(ctx context.Context, caps []string) (*clientSyncMirrors, error) {
 	m := h.cfg.ClientMirrors
-	if m == nil || !slices.ContainsFunc(caps, func(c string) bool {
-		versions, ok := strings.CutPrefix(c, "mirrors=")
-		return ok && slices.Contains(strings.Split(versions, ","), submirror.ClientVersion)
-	}) {
+	if m == nil || !protocols.HasCapability(caps, "mirrors", submirror.ClientVersion) {
 		return nil, nil
 	}
 	names, err := m.Names(ctx)
@@ -62,8 +58,9 @@ func (h *handler) clientMirrors(ctx context.Context, caps []string) (*clientSync
 type sealedCall struct {
 	answerRecord
 	id       string // of the sealed bytes
-	stranger bool   // nobody's key: the decoy and a miss
-	repeated bool   // these bytes came before: the decoy
+	stranger bool   // nobody's key: the decoy, and a miss unless the network is locked out
+	locked   bool
+	repeated bool // these bytes came before: the decoy
 }
 
 // serveClientSealed answers a sync that a mirror node passed on without being able to read it. What does not open, or names no
@@ -96,7 +93,7 @@ func (h *handler) serveClientSealed(w http.ResponseWriter, r *http.Request, clie
 	}
 	switch {
 	case call.stranger:
-		h.clientAPIMiss(w, r, client, h.blocked(ctx, client))
+		h.clientAPIMiss(w, r, client, call.locked)
 		return
 	case call.repeated:
 		h.decoy.ServeHTTP(w, r)

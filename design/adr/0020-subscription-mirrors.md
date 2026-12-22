@@ -39,10 +39,12 @@ of the request, not by the agent's session.
 - The format has a version. Another repository implements it from the byte layout and the fixed test vector.
 
 **The Mistgate client goes through a mirror sealed.** It needs no snapshots, since it keeps the last answer itself; it needs a way
-to the living panel. Its device key is a lasting secret, so a mirror never sees it. The client seals its sync with HPKE (RFC 9180,
-`crypto/hpke`) for a key of the panel, and the panel seals the answer with a key exported from the same context. The node passes
-bytes: it cannot read, forge or replay them.
+to the living panel. Its device key is a lasting secret, so a mirror never sees it. The client seals its sync with HPKE (RFC 9180)
+for a key of the panel, and the panel seals the answer with a key exported from the same context. The node passes
+bytes it can neither read nor forge.
 
+- The panel's side is written on the primitives of the standard library, since `crypto/hpke` links the NIST curves too, which costs the
+  public Worker 104 KiB of the 120 it had left. The tests seal with `crypto/hpke`.
 - The format is `internal/submirror/client.go`, and its bytes are frozen with test vectors made outside Go. Another format gets another
   path and another field of sync.
 - Sync names the mirrors and the public key (`mirrors`) to a client that announced `mirrors=2`, in every answer while there is a
@@ -50,8 +52,10 @@ bytes: it cannot read, forge or replay them.
 - The private key is `vault.Derive` with a generation in its label, pinned by a test. A client whose panel is blocked has no other way
   to learn a new key, so a change of it must accept the old one for a year. That change is not built.
 - A request carries its time, five minutes of difference at most, and is taken once: its bytes are remembered for fifteen minutes in
-  the limiter. The mark is set after the device is found and before the budget, so a stranger cannot fill it and a recorded
-  request cannot spend the budget of a device.
+  the limiter. The mark is set after the device is found and before the budget, so a stranger cannot fill the memory and a
+  recorded request does not spend the budget of a device. On a VPS the memory is that of the process and holds 8192 marks: after
+  a restart, or while the owner of some device floods it, a recorded request can run once more. That costs the device one
+  request of its budget and shows nobody the answer.
 - With a node's pass the panel answers the open sync, leave, debug and enrolment with the decoy, and does not announce the client API.
   Without one it answers a sealed request so.
 

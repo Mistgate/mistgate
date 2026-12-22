@@ -7,25 +7,19 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/hpke"
+	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/mirror"
+	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/subclient"
 	"github.com/mistgate/mistgate/internal/submirror"
 )
-
-func sealedKey(t *testing.T, cfg Config) []byte {
-	t.Helper()
-	k, err := base64.RawURLEncoding.DecodeString(submirror.NewClientKey(cfg.Vault.Derive(submirror.ClientKeyLabel)).Public())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return k
-}
 
 // The assembled panel, on the VPS and in the public Worker of the edge, trusts the pass of a node chosen as a mirror.
 func TestAssembledPanelTrustsAMirrorPass(t *testing.T) {
@@ -46,7 +40,18 @@ func TestAssembledPanelTrustsAMirrorPass(t *testing.T) {
 				t.Fatal(err)
 			}
 			nodeID := addSilentNodeA(t, whole, time.Now().UTC())
-			if _, err := whole.Store.W.ExecContext(context.Background(), `INSERT INTO sub_mirror (node_id, created_at) VALUES (?, 7)`, nodeID); err != nil {
+			if _, err := whole.Store.W.ExecContext(context.Background(), `INSERT INTO sub_mirror (node_id, created_at, name) VALUES (?, 7, 'm1.example.net')`, nodeID); err != nil {
+				t.Fatal(err)
+			}
+			token, now := strings.Repeat("b", 43), time.Now().UTC()
+			hash := sha256.Sum256([]byte(token))
+			if err := errors.Join(
+				whole.Store.SetSettings(t.Context(), map[string]string{store.SettingClientAPI: "1"}),
+				whole.Store.Access().CreateGroup(t.Context(), store.AccessGroup{ID: "grp_m", Name: "m", CreatedAt: now}),
+				whole.Store.Access().CreateUser(t.Context(), store.AccessUser{
+					ID: "usr_m", Name: "bob", GroupID: "grp_m", Status: "active", AllNodes: true, QuotaReset: "none",
+					PeriodStart: now, DeviceLimit: 5, SubTokenHash: hash[:], SubTokenEnc: []byte("sealed"), CreatedAt: now,
+				}, store.AccessDevice{}, nil)); err != nil {
 				t.Fatal(err)
 			}
 			if c.edge {
@@ -67,8 +72,35 @@ func TestAssembledPanelTrustsAMirrorPass(t *testing.T) {
 				}
 			}
 
-			// A sealed request is opened with the key of this panel: its clock is far off, and the panel says so.
-			public, err := ecdh.X25519().NewPublicKey(sealedKey(t, cfg))
+			// Sync names the mirror and the key.
+			key := submirror.NewClientKey(cfg.Vault.Derive(submirror.ClientKeyLabel)).Public()
+			ask := func(method, path, body, auth string) *httptest.ResponseRecorder {
+				req := httptest.NewRequest(method, "https://example.com"+roleSubPrefix+path, strings.NewReader(body))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("User-Agent", "Mistgate/0.3.1 (windows)")
+				req.Header.Set("X-Mistgate-Caps", "v=1; mirrors=2")
+				if auth != "" {
+					req.Header.Set("Authorization", "Bearer "+auth)
+				}
+				rec := httptest.NewRecorder()
+				p.Handler.ServeHTTP(rec, req)
+				return rec
+			}
+			device := strings.Repeat("A", 43)
+			if rec := ask("POST", token+"/client/enrol", `{"hwid":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa","model":"PC","platform":"windows","os_version":"11","device_key":"`+device+`"}`, ""); rec.Code != 200 {
+				t.Fatalf("enrol = %d %s", rec.Code, rec.Body.String())
+			}
+			want := `"mirrors":{"key":"` + key + `","bases":["https://m1.example.net` + roleSubPrefix + `client"]}`
+			if rec := ask("GET", "client/sync", "", device); rec.Code != 200 || !strings.Contains(rec.Body.String(), want) {
+				t.Fatalf("sync = %d %s, want %s", rec.Code, rec.Body.String(), want)
+			}
+
+			// A sealed request is opened with that key: this one gets a sealed answer, the decoy without the pass.
+			raw, err := base64.RawURLEncoding.DecodeString(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			public, err := ecdh.X25519().NewPublicKey(raw)
 			if err != nil {
 				t.Fatal(err)
 			}

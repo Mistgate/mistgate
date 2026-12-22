@@ -375,7 +375,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	behindMirror := auth.BehindMirror(r.Context())
 	if route := clientAPIRoute(r, h.prefix); route != "" {
 		switch sealed := route == "sealed"; {
-		case sealed != behindMirror: // a device's key never goes through a mirror in the open, and sealed requests come by no other way
+		case sealed != behindMirror: // no client may send its key through a mirror in the open, and sealed requests come by no other way
 			h.clientAPIMiss(w, r, client, h.blocked(r.Context(), client))
 		case sealed:
 			h.serveClientSealed(w, r, client)

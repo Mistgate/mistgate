@@ -288,7 +288,7 @@ const clientRetryAfter = "5"
 // network is locked out already). A sealed request gets it from serveClientSealed, not sealed.
 func (h *handler) clientAPIMiss(w http.ResponseWriter, r *http.Request, client string, locked bool) {
 	if c, ok := w.(*sealedCall); ok {
-		c.stranger = true
+		c.stranger, c.locked = true, locked
 		return
 	}
 	if !locked { // nothing gates on more misses of a network that is blocked already

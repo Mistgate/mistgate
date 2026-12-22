@@ -18,6 +18,8 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,6 +36,7 @@ const mirrorCaps = syncCaps + "; mirrors=2"
 type sealedEnv struct {
 	*syncEnv
 	key     *submirror.ClientKey
+	now     time.Time // the panel's clock stands
 	names   []string
 	nameErr error
 	onceErr error
@@ -54,9 +57,10 @@ func (l failingOnce) Record(ctx context.Context, w securitylimit.Window, key str
 
 func newSealedEnv(t *testing.T) *sealedEnv {
 	t.Helper()
-	e := &sealedEnv{key: submirror.NewClientKey(bytes.Repeat([]byte{7}, 32)), names: []string{"m1.example.com", "m2.example.org"}}
+	e := &sealedEnv{key: submirror.NewClientKey(bytes.Repeat([]byte{7}, 32)), now: time.Now(), names: []string{"m1.example.com", "m2.example.org"}}
 	e.syncEnv = newSyncEnv(t, func(c *subs.Config) {
 		c.Limiter = failingOnce{c.Limiter, e}
+		c.Now = func() time.Time { return e.now }
 		c.ClientMirrors = &subs.ClientMirrors{Key: e.key, Names: func(context.Context) ([]string, error) { return e.names, e.nameErr }}
 	})
 	return e
@@ -212,11 +216,26 @@ func TestSealedSyncRefusals(t *testing.T) {
 		t.Errorf("repeats: %d of the budget, %d misses", n-budget, e.limiter.count("subscription-miss")-misses)
 	}
 
-	// The clock: nearly five minutes off is still good, a little more is told the panel's time, and neither spends anything.
-	now := time.Now()
-	for off, want := range map[time.Duration]int{-290 * time.Second: 200, 290 * time.Second: 200, -302 * time.Second: 409, 310 * time.Second: 409, -1 << 62: 409} {
+	// Two at once are one.
+	twice, _ := e.sealed(e.now, a.Key, nil)
+	var wg sync.WaitGroup
+	var taken atomic.Int32
+	for range 8 {
+		wg.Go(func() {
+			if e.passOn("POST", "/client/sealed", twice).Code == 200 {
+				taken.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if n := taken.Load(); n != 1 {
+		t.Errorf("the same bytes at once were taken %d times", n)
+	}
+
+	// The clock: exactly five minutes off is still good, a second more is told the panel's time and spends nothing.
+	for off, want := range map[time.Duration]int{-300 * time.Second: 200, 300 * time.Second: 200, -301 * time.Second: 409, 301 * time.Second: 409, -1 << 62: 409} {
 		budget := e.limiter.count("subscription-client-sync")
-		got := e.ask(now.Add(off), a.Key, nil)
+		got := e.ask(e.now.Add(off), a.Key, nil)
 		if got.Status != want {
 			t.Errorf("%v off = %+v", off, got)
 		}
@@ -224,7 +243,7 @@ func TestSealedSyncRefusals(t *testing.T) {
 			continue
 		}
 		var b struct{ Now int64 }
-		if err := json.Unmarshal([]byte(got.body), &b); err != nil || got.code(t) != "clock" || b.Now < now.Unix() || b.Now > time.Now().Unix() {
+		if err := json.Unmarshal([]byte(got.body), &b); err != nil || got.code(t) != "clock" || b.Now != e.now.Unix() {
 			t.Errorf("%v off: %q, %v", off, got.body, err)
 		}
 		if e.limiter.count("subscription-client-sync") != budget {
@@ -298,16 +317,18 @@ func TestSyncNamesTheMirrors(t *testing.T) {
 		}
 		return strings.Contains(rec.Body.String(), `"mirrors":{"key":`)
 	}
-	for caps, want := range map[string]bool{syncCaps: false, "v=1; mirrors=1": false, "v=1; mirrors=20": false, "v=1; mirrors=2,3": true, "v=1; mirrors=2": true} {
+	for caps, want := range map[string]bool{syncCaps: false, "v=1; mirrors=1": false, "v=1; mirrors=20": false, "v=1; mirrors=2,3": true, "v=1; mirrors = 3, 2": true, "v=1; mirrors=2": true} {
 		if named(caps) != want {
 			t.Errorf("%s: want them: %v", caps, want)
 		}
 	}
-	if _, err := e.st.W.Exec(`UPDATE user SET disabled = 1 WHERE id = ?`, uid); err != nil {
-		t.Fatal(err)
-	}
-	if !named(mirrorCaps) {
-		t.Error("a person without access does not get the mirrors")
+	for _, set := range []string{"app_mistgate_off = 1", "disabled = 1"} {
+		if _, err := e.st.W.Exec(`UPDATE user SET `+set+` WHERE id = ?`, uid); err != nil {
+			t.Fatal(err)
+		}
+		if !named(mirrorCaps) {
+			t.Errorf("%s: no mirrors", set)
+		}
 	}
 	e.nameErr = errors.New("database")
 	assertJSONError(t, "a list that cannot be read", e.sync(a.Key, "X-Mistgate-Caps", mirrorCaps), http.StatusServiceUnavailable, "retry")

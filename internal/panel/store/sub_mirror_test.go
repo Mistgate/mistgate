@@ -391,4 +391,8 @@ func subMirrorChosenProof(t *testing.T, st *Store) {
 	if rows, err := st.SubMirrors(ctx); err != nil || len(rows) != MaxSubMirrors-1 {
 		t.Fatalf("mirrors in the end = %v, %v", rows, err)
 	}
+	exec(`UPDATE sub_mirror SET created_at = 1 WHERE node_id = ?`, id(5)) // the order the apps get them in
+	if rows, err := st.SubMirrorChoices(ctx); err != nil || len(rows) != MaxSubMirrors-1 || rows[0].NodeID != id(5) || rows[1].NodeID != id(0) {
+		t.Fatalf("chosen in the end = %v, %v", rows, err)
+	}
 }
