@@ -40,7 +40,7 @@ func (in *inbound) startH3(addr string) error {
 		return fmt.Errorf("listen udp %d: %w", in.spec.Listen.Port, err)
 	}
 
-	limiter := sitehttp.NewAnonymousLimiter()
+	limiter := sitehttp.NewTunnelLimiter()
 	tlsConfig := in.srv.TLSConfig.Clone()
 	tlsConfig.MinVersion = tls.VersionTLS13
 	tlsConfig.NextProtos = []string{"h3"}
