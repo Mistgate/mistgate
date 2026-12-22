@@ -30,6 +30,7 @@ import { protocolName } from "@/lib/series";
 import { meQuery } from "@/lib/session";
 import { useIsOwner, useOlderNodes } from "@/lib/updates";
 import { CodeBlock } from "@/screens/integrations/parts";
+import { useMoveToRussia } from "@/screens/dns/resolver-switch";
 import { Glyph } from "@/screens/overview-parts";
 import { protocolLabel } from "@/screens/profiles/dnstunnel";
 import { agentTag, engineText } from "@/screens/profiles/engine";
@@ -216,7 +217,8 @@ function NodeSection({ data, owner, form }: { data: Plain<GetNodeResponse>; owne
 
   const nameError = namePattern.test(f.name) ? undefined : t("node.add.nameError");
   const addressError = addressPattern.test(f.address.trim()) ? undefined : t("node.add.addressError");
-  const sec = useSaveSection(node.id, form, nodeFields, () => ({
+  const move = useMoveToRussia({ name: node.name, owner, confirm: () => sec.saveWith({ nodeResolverCountryConfirmed: true }) });
+  const fields = () => ({
     name: changed("name") ? f.name : undefined,
     address: changed("address") ? f.address.trim() : undefined,
     countryCode: changed("country") ? (f.country === none ? "" : f.country) : undefined,
@@ -224,7 +226,8 @@ function NodeSection({ data, owner, form }: { data: Plain<GetNodeResponse>; owne
     publicLabel: changed("publicLabel") ? f.publicLabel.trim() : undefined,
     provider: changed("provider") ? f.provider.trim() : undefined,
     notes: changed("notes") ? f.notes : undefined,
-  }));
+  });
+  const sec = useSaveSection(node.id, form, nodeFields, fields, move.refused);
 
   return (
     <SvCard data-shot="node-public-label" aria-label={t("np.sv.nav.node")}>
@@ -267,6 +270,7 @@ function NodeSection({ data, owner, form }: { data: Plain<GetNodeResponse>; owne
         <TextArea className="wide" label={t("node.settings.notes")} value={f.notes} onChange={(e) => set("notes", e.target.value)} placeholder={t("node.settings.notesPh")} maxLength={500} rows={2} />
       </div>
       <SvSave dirty={sec.dirty} saved={sec.saved} busy={sec.busy} invalid={!!nameError || !!addressError} onCancel={sec.cancel} onSave={sec.save} />
+      {move.dialog}
     </SvCard>
   );
 }

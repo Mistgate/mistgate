@@ -93,7 +93,7 @@ When two services or more stand on one TCP port, a **TCP 443 is shared** card si
 
 ## Exit
 
-Where people's traffic leaves the node. Top to bottom: the WARP card, **People's traffic** and **DNS choice on the user page** (on a wide screen it stands on the right). WARP is described in [WARP](../warp.md); the WARP chip in the node's header and every **Open WARP** in the panel lead to its card.
+Where people's traffic leaves the node. Top to bottom: the card of the node's resolver (see [the Resolver tab](../dns.md#the-resolver-tab)), the WARP card, **People's traffic** and **DNS choice on the user page** (on a wide screen it stands on the right). WARP is described in [WARP](../warp.md); the WARP chip in the node's header and every **Open WARP** in the panel lead to its card.
 
 **People's traffic** holds three settings with one **Save**, which sends only what changed; changing the torrent setting restarts the node's Hysteria2 profiles.
 

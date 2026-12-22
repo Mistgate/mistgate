@@ -8,8 +8,8 @@ import { en } from "@/i18n/en";
 import { en as np } from "@/i18n/nodepage";
 import { ExitTab } from "./exit";
 
-// Node → Exit: WARP first, then the people's traffic form (the IPv6 exit, BitTorrent, the node's DNS) with one Save that
-// sends only what changed.
+// Node → Exit: the node's own resolver (exit-resolver.test.tsx), WARP, then the people's traffic form (the IPv6 exit, BitTorrent, the
+// node's DNS) with one Save that sends only what changed.
 
 const updateNode = vi.fn();
 const me = vi.fn();
@@ -40,7 +40,7 @@ afterEach(() => {
 
 const data = (node: Record<string, unknown> = {}) =>
   ({
-    node: { id: "nod_1", name: "de1", status: NodeStatus.ONLINE, torrentBlockerEnabled: false, torrentBlockerSupported: true, clientIpv6: true, clientIpv6Supported: true, ...node },
+    node: { id: "nod_1", name: "de1", status: NodeStatus.ONLINE, torrentBlockerEnabled: false, torrentBlockerSupported: true, clientIpv6: true, clientIpv6Supported: true, nodeResolverEnabled: false, nodeResolverSupported: true, ...node },
     dnsResolvers: [],
     inbounds: [],
   }) as never;
@@ -76,10 +76,12 @@ const on = (el: HTMLElement) => el.getAttribute("aria-checked") === "true";
 const off = (el: HTMLElement) => el.hasAttribute("data-disabled") || el.getAttribute("aria-disabled") === "true";
 
 describe("the Exit tab", () => {
-  it("puts WARP first, where every “Open WARP” lands", async () => {
+  it("puts the node's own resolver first, then WARP, where every “Open WARP” lands", async () => {
     await mount();
+    const resolver = document.getElementById("rsv-ex-title")!;
     const warp = document.getElementById("warp")!;
     const traffic = document.querySelector(".nx-opt")!;
+    expect(resolver.compareDocumentPosition(warp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(warp.compareDocumentPosition(traffic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text()).toContain(en["node.exit.traffic"]);
   });

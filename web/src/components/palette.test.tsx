@@ -69,7 +69,7 @@ describe("places", () => {
     expect(found("язык")).toContain("settings-interface");
     for (const q of ["dns", "днс", "пресеты", "解析"]) expect(found(q), q).toContain("dns-presets");
     for (const q of ["реклама", "adblock", "广告", "dns правила"]) expect(found(q), q).toContain("dns-blocking");
-    expect(places.filter((p) => p.id.startsWith("dns")).map((p) => p.go)).toEqual([{ to: "/dns" }, { to: "/dns", search: {} }, { to: "/dns", search: { tab: "blocking" } }]);
+    expect(places.filter((p) => p.id.startsWith("dns")).map((p) => p.go)).toEqual([{ to: "/dns" }, { to: "/dns", search: {} }, { to: "/dns", search: { tab: "resolver" } }, { to: "/dns", search: { tab: "blocking" } }]);
     expect(found("правила")).toContain("subscriptions-rules");
     expect(found("группы")).toContain("users");
     expect(found("здоровье")).toContain("health");

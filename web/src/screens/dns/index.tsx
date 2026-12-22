@@ -2,20 +2,26 @@ import { useBlocker, useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { useResolverTab } from "@/lib/resolver";
 import { DnsTab } from "@/screens/subscriptions/dns";
 import { LeaveGuard } from "@/screens/subscriptions/guard";
 import { SbTabs } from "@/screens/subscriptions/parts";
 import { useTx } from "@/screens/users/t";
 import { BlockingTab } from "./blocking";
+import { ResolverTab } from "./resolver";
 import { dnsTabs, type DnsTabId } from "./tabs";
 
-/** /dns: the presets people's apps get, and what the nodes' own resolver blocks. The dev kit's scene opens it on a tab of its own and keeps it there. */
+/** /dns: the presets people's apps get, how the nodes' own resolver does and what it blocks. The dev kit's scene opens it on a tab of its own and keeps it there. */
 export function DnsScreen({ demo }: { demo?: { tab: DnsTabId } }) {
   const t = useTx();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { tab?: unknown }; // as it stands in the address: an unknown tab too
   const [local, setLocal] = useState<DnsTabId>(demo?.tab ?? "presets");
-  const tab = demo ? local : (dnsTabs.find((id) => id === search.tab) ?? "presets");
+  const resolver = useResolverTab();
+  const asked = demo ? local : (dnsTabs.find((id) => id === search.tab) ?? "presets");
+  // the Resolver tab is there once the panel says it collects this; a link to it opens it while that is not known yet
+  const shown = resolver.shown ?? asked === "resolver";
+  const tab = asked === "resolver" && !shown ? "presets" : asked;
   const go = (next: DnsTabId) => (demo ? setLocal(next) : void navigate({ to: "/dns", search: next === "presets" ? {} : { tab: next }, replace: true }));
 
   // The open tab says whether it holds changes that are not saved (useLeaveGuard). Whatever would take it away asks first: another tab, by
@@ -30,6 +36,7 @@ export function DnsScreen({ demo }: { demo?: { tab: DnsTabId } }) {
 
   const bodies: Record<DnsTabId, ReactNode> = {
     presets: <DnsTab />,
+    resolver: <ResolverTab />,
     blocking: <BlockingTab onPresets={() => go("presets")} />,
   };
 
@@ -40,7 +47,7 @@ export function DnsScreen({ demo }: { demo?: { tab: DnsTabId } }) {
           <h1>{t("nav.dns")}</h1>
           <p>{t("section.dns.desc")}</p>
         </header>
-        <SbTabs label={t("dn.tabs")} value={tab} onValueChange={(v) => go(v as DnsTabId)} items={dnsTabs.map((id) => ({ value: id, label: t(`dn.tab.${id}`) }))} />
+        <SbTabs label={t("dn.tabs")} value={tab} onValueChange={(v) => go(v as DnsTabId)} items={dnsTabs.filter((id) => id !== "resolver" || shown).map((id) => ({ value: id, label: t(`dn.tab.${id}`), ...(id === "resolver" && resolver.mark && { mark: t("dn.tab.mark") }) }))} />
         <div className="sb-tab" key={tab}>
           {bodies[tab]}
         </div>

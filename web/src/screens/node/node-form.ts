@@ -39,20 +39,23 @@ export function useNodeForm<T extends Record<string, unknown>>(init: () => T) {
   };
 }
 
-/** Save of a node form: the changed fields go to UpdateNode, then the node, the list and the Overview are read again. */
-export function useSaveNode(nodeId: string, fields: () => Update) {
+/**
+ * Save of a node form: the changed fields go to UpdateNode (with what this one call adds to them), then the node, the list and the Overview
+ * are read again. `refused` may take a refusal over (true): it asks its own question instead of the note.
+ */
+export function useSaveNode(nodeId: string, fields: () => Update, refused?: (e: unknown) => boolean) {
   const t = useT();
   const toast = useToast();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => nodesApi.updateNode({ nodeId, ...fields() }),
+    mutationFn: (extra: Update | void) => nodesApi.updateNode({ nodeId, ...fields(), ...extra }),
     onSuccess: () => {
       toast(t("common.saved"));
       void qc.invalidateQueries({ queryKey: ["node", nodeId] });
       void qc.invalidateQueries({ queryKey: ["nodes"] });
       void qc.invalidateQueries({ queryKey: ["overview"] });
     },
-    onError: (e) => toast.error(errorText(e, t)),
+    onError: (e) => void (refused?.(e) || toast.error(errorText(e, t))),
   });
 }
 
@@ -75,20 +78,23 @@ export function useSavedFlash() {
  * Save of one section of a form that several cards share (the Server and Exit tabs): what changed in its fields goes to
  * UpdateNode, the form takes them as the node's own, the bar says "Saved" for a moment and the page's wave runs.
  */
-export function useSaveSection<T extends Record<string, unknown>>(nodeId: string, form: ReturnType<typeof useNodeForm<T>>, fields: readonly (keyof T)[], payload: () => Update) {
+export function useSaveSection<T extends Record<string, unknown>>(nodeId: string, form: ReturnType<typeof useNodeForm<T>>, fields: readonly (keyof T)[], payload: () => Update, refused?: (e: unknown) => boolean) {
   const [saved, flash] = useSavedFlash();
-  const save = useSaveNode(nodeId, payload);
+  const save = useSaveNode(nodeId, payload, refused);
+  const send = (extra?: Update) =>
+    save.mutate(extra, {
+      onSuccess: () => {
+        form.commit(fields);
+        flash();
+      },
+    });
   return {
     saved,
     dirty: form.dirtyOf(fields),
     busy: save.isPending,
     cancel: () => form.revert(fields),
-    save: () =>
-      save.mutate(undefined, {
-        onSuccess: () => {
-          form.commit(fields);
-          flash();
-        },
-      }),
+    save: () => send(),
+    /** The same Save with an answer the panel asked for. */
+    saveWith: (extra: Update) => send(extra),
   };
 }

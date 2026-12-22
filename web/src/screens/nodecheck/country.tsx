@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
 import { useToast } from "@/components/ui/toast";
@@ -12,6 +12,7 @@ import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
 import { alertsQuery, useCan } from "@/lib/health";
 import type { IpRegion } from "@/lib/nodecheck";
+import { useMoveToRussia } from "@/screens/dns/resolver-switch";
 import { useClose } from "@/screens/health/alerts-parts";
 import { ipOf, sourceName, type Ctx } from "./model";
 import { CheckCard, Disc, Note, OffIn, paths, Reading, RunButton, type Read } from "./parts";
@@ -115,15 +116,22 @@ function Mismatch({ env, geo, svc }: { env: Env; geo: Group | undefined; svc: Gr
   const refresh = () => {
     for (const key of [["node", env.nodeId], ["nodes"], ["overview"], ["nodecheck"], ["health"]]) void qc.invalidateQueries({ queryKey: key });
   };
+  type Change = { code: string; undo?: boolean; confirmed?: boolean };
+  const last = useRef<Change | null>(null);
+  const move = useMoveToRussia({ name: c.name, owner: env.owner, confirm: () => last.current && change.mutate({ ...last.current, confirmed: true }) });
   const change = useMutation({
-    mutationFn: ({ code }: { code: string; undo?: boolean }) => nodesApi.updateNode({ nodeId: env.nodeId, countryCode: code }),
+    mutationFn: ({ code, confirmed }: Change) => nodesApi.updateNode({ nodeId: env.nodeId, countryCode: code, ...(confirmed ? { nodeResolverCountryConfirmed: true } : {}) }),
     onSuccess: (_, v) => {
       refresh();
       if (!v.undo) toast(t("ck.cn.changed", { country: fmt.country(geo!.consensus) }), { undo: () => change.mutate({ code: c.declared, undo: true }) });
     },
-    onError: (e) => toast.error(errorText(e, t)),
+    onError: (e, v) => {
+      last.current = v;
+      if (!move.refused(e)) toast.error(errorText(e, t));
+    },
   });
-  if (!mismatch) return null;
+  // the question stays when the note goes: undoing a change asks it too, and by then the databases may agree with the node
+  if (!mismatch) return move.dialog || null;
   const seen = fmt.country(geo.consensus);
   const streak = geo.mismatchStreak;
   const streakText = streak >= 2 ? t.n("ck.cn.mis.streak", streak) : streak === 1 ? t("ck.cn.mis.first") : "";
@@ -150,6 +158,7 @@ function Mismatch({ env, geo, svc }: { env: Env; geo: Group | undefined; svc: Gr
       }
     >
       {sub}
+      {move.dialog}
     </Note>
   );
 }
