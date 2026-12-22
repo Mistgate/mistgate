@@ -1,6 +1,6 @@
 // The new-profile wizard's model (PnProfileNew): the tasks of step 1 and what each starts from, the name a profile gets, and the
 // rows of "All settings". Pure functions over the protocol's own schema and settings, so a protocol the wizard does not know still
-// works through "I'll pick the protocol myself".
+// opens by its address (?protocol=).
 
 import type { ProtocolInfo } from "@/gen/mistgate/admin/v1/profile_pb";
 import { dnsGlyph, mistGlyph } from "@/components/ui/protocol-glyphs";
@@ -23,18 +23,18 @@ export const glyphs = {
   own: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5",
 } as const;
 
-/** The groups of step 1, in the board's order: for every day, for the day something is blocked, for an app or settings of one's own. */
-export const taskGroups = ["daily", "blocked", "own"] as const;
+/** The groups of step 1, in the board's order: for every day, for the day something is blocked, for one app. */
+export const taskGroups = ["daily", "blocked", "app"] as const;
 export type TaskGroup = (typeof taskGroups)[number];
 
 export type Task = {
   id: TaskId;
-  /** The protocol the task makes ("" for "set it up yourself"). */
+  /** The protocol the task makes ("" for a protocol with no task of its own: it has no card). */
   protocol: string;
   tone: Tone;
   glyph: string;
   group: TaskGroup;
-  /** The apps that reach people with it, by their own names (brands, not translated); none for "set it up yourself": they depend on the protocol. */
+  /** The apps that reach people with it, by their own names (brands, not translated). */
   apps: string[];
   /** The quiet word after the protocol: its tone ("ok" accent, "part" warning). */
   mark?: { tone: "ok" | "part"; key: "wiz.mark.start" | "wiz.mark.exp" };
@@ -51,10 +51,11 @@ export const tasks: Task[] = [
   { id: "cdn", protocol: "vless", tone: "vl", glyph: glyphs.vl, group: "blocked", apps: ["Happ", "Klick", "Mihomo", "v2rayNG"] },
   { id: "dns", protocol: "dnstunnel", tone: "dn", glyph: glyphs.dn, group: "blocked", apps: ["Mistgate"], mark: exp },
   { id: "tg", protocol: "mtproto", tone: "tg", glyph: glyphs.tg, group: "blocked", apps: ["Telegram"], mark: exp },
-  { id: "tt", protocol: "trusttunnel", tone: "tt", glyph: glyphs.tt, group: "own", apps: ["TrustTunnel", "Mistgate"], mark: exp },
+  { id: "tt", protocol: "trusttunnel", tone: "tt", glyph: glyphs.tt, group: "app", apps: ["TrustTunnel", "Mistgate"], mark: exp },
   // Mist is ours, for the Mistgate app only: no subscription link carries it
-  { id: "mist", protocol: "mist", tone: "mi", glyph: glyphs.mi, group: "own", apps: ["Mistgate"], mark: exp },
-  { id: "own", protocol: "", tone: "", glyph: glyphs.own, group: "own", apps: [] },
+  { id: "mist", protocol: "mist", tone: "mi", glyph: glyphs.mi, group: "app", apps: ["Mistgate"], mark: exp },
+  // no card (the owner wants none): what ?protocol= opens on for a protocol that has no task above
+  { id: "own", protocol: "", tone: "", glyph: glyphs.own, group: "app", apps: [] },
 ];
 
 export const taskById = (id: TaskId): Task => tasks.find((x) => x.id === id) ?? tasks[0]!;

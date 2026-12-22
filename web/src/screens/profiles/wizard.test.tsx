@@ -163,13 +163,12 @@ const group3 = (n: string) => [...document.querySelectorAll(".pw-gr")].find((r) 
 
 describe("the tasks", () => {
   it("each has a group, its apps and what it needs, in every language", () => {
-    for (const k of tasks) {
+    for (const k of tasks.filter((x) => x.protocol)) {
       expect(taskGroups).toContain(k.group);
-      // only "set it up yourself" names no app: its apps depend on the protocol
-      expect(k.apps.length > 0).toBe(k.id !== "own");
+      expect(k.apps.length).toBeGreaterThan(0);
       for (const lang of langs) {
         const d = dictionaries[lang] as Record<string, string>;
-        for (const key of [`wiz.t.${k.id}.t`, `wiz.t.${k.id}.p`, `wiz.t.${k.id}.w`, `wiz.t.${k.id}.need`, `wiz.grp.${k.group}`, "wiz.app", "wiz.apps", "wiz.appsOwn", "wiz.need"]) expect(d[key], `${lang} ${key}`).toBeTruthy();
+        for (const key of [`wiz.t.${k.id}.t`, `wiz.t.${k.id}.p`, `wiz.t.${k.id}.w`, `wiz.t.${k.id}.need`, `wiz.grp.${k.group}`, "wiz.app", "wiz.apps", "wiz.need"]) expect(d[key], `${lang} ${key}`).toBeTruthy();
       }
     }
   });
@@ -202,8 +201,8 @@ describe("step 1, the task", () => {
     search = { node: "nod_1" };
     await mount();
     expect(document.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("Task");
-    // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), in the board's order, and "set it up yourself" closes them
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", "Set it up yourself"]);
+    // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), in the board's order; a protocol is never picked by hand, so there is no card for it
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open"]);
     expect(text()).not.toContain("TrustTunnel");
     expect(cards().some((c) => c.textContent!.includes("The Mistgate app"))).toBe(false);
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("true");
@@ -216,9 +215,8 @@ describe("step 1, the task", () => {
     expect(card("Fast, for most people").querySelector(".pw-xf")?.textContent).toContain("AppsHapp, Klick, Mihomo, sing-box");
     // each name is a piece of its own (the styles keep it on one line)
     expect([...card("Fast, for most people").querySelectorAll(".pw-xf bdi")].map((b) => b.textContent)).toEqual(["Happ", "Klick", "Mihomo", "sing-box"]);
-    // three titled groups, one radio group
-    expect([...document.querySelectorAll(".pw-xg h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked", "For a specific app or your own settings"]);
-    expect(card("Set it up yourself").querySelector(".pw-xf")?.textContent).toBe("Appsdepend on the protocolNeedspick a protocol");
+    // titled groups, one radio group; the group of one app is not drawn here (this panel has neither TrustTunnel nor Mist)
+    expect([...document.querySelectorAll(".pw-xg h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked"]);
     expect(document.querySelectorAll("[role=radiogroup]")).toHaveLength(1);
     await click(card("Telegram won’t open"));
     expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
@@ -293,7 +291,7 @@ describe("step 1, the task", () => {
     await click(button("Change"));
     await settle();
     expect(search).toEqual({});
-    expect(cards()).toHaveLength(7);
+    expect(cards()).toHaveLength(6);
     expect(card("Mobile network or office").getAttribute("aria-checked")).toBe("true");
   });
 
@@ -313,7 +311,7 @@ describe("step 1, the task", () => {
   it("opens on the tasks when the URL names a protocol there is none of", async () => {
     search = { protocol: "nope" };
     await mount();
-    expect(cards()).toHaveLength(7);
+    expect(cards()).toHaveLength(6);
   });
 
   it("is the owner's: the others get the reason and the way back", async () => {
@@ -578,73 +576,27 @@ describe("step 4 and 5, the people and the run", () => {
   });
 });
 
-describe("set it up yourself", () => {
-  const protocol = (name: string) => [...document.querySelectorAll<HTMLElement>("[role=radiogroup][aria-label=Protocol] [role=radio]")].find((r) => r.textContent === name)!;
-  const toOwn = async () => {
-    await mount();
-    await click(card("Set it up yourself"));
-    expect(document.querySelector(".pw-bar span")?.textContent).toBe("Set it up yourself");
-    await next();
-  };
-
-  it("goes all the way with the protocol picked on step 2: its name, its port, the nodes, the people, done", async () => {
-    createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "MTProto · 8443", protocol: "mtproto" } });
-    await toOwn();
-    expect(search).toEqual({ protocol: "hysteria2", task: "own" });
-    expect(text()).toContain("Set it up yourself · Hysteria2");
-    await click(protocol("MTProto"));
+it("keeps what was typed on the way to the tasks and back, by the buttons and by the browser; another task starts afresh", async () => {
+  await mount();
+  await click(card("Mobile network or office"));
+  await next();
+  await type(nameBox(), "mine");
+  await click(button("Back"));
+  await settle();
+  expect(card("Mobile network or office").getAttribute("aria-checked")).toBe("true");
+  await next();
+  expect(nameBox()!.value).toBe("mine");
+  for (const to of [{}, { protocol: "vless" }]) {
+    search = to;
+    rerender();
     await settle();
-    expect(protocol("MTProto").getAttribute("aria-checked")).toBe("true");
-    expect(search).toEqual({ protocol: "mtproto", task: "own" });
-    expect(text()).toContain("Set it up yourself · MTProto");
-    expect(nameBox()!.value).toBe("MTProto · 443");
-    await type(portBox(), "8443");
-    expect(nameBox()!.value).toBe("MTProto · 8443");
-    await new Promise((r) => setTimeout(r, 400));
-    await settle();
-    await next();
-    expect(ticked("de1")).toBe("true");
-    await next();
-    await click(button("Create and put on 2 nodes"));
-    await settle();
-    expect(createProfile).toHaveBeenCalledWith(expect.objectContaining({ protocol: "mtproto", name: "MTProto · 8443" }));
-    expect(document.querySelectorAll(".pw-steps li.pw-done")).toHaveLength(5);
-  });
-
-  it("keeps the protocol and what was typed on the way to the tasks and back, by the buttons and by the browser; another task starts afresh", async () => {
-    await toOwn();
-    await click(protocol("VLESS"));
-    await type(nameBox(), "mine");
-    await click(button("Back"));
-    await settle();
-    expect(card("Set it up yourself").getAttribute("aria-checked")).toBe("true");
-    await next();
-    expect(search).toEqual({ protocol: "vless", task: "own" });
-    expect(protocol("VLESS").getAttribute("aria-checked")).toBe("true");
-    expect(nameBox()!.value).toBe("mine");
-    const go = async (to: Record<string, unknown>) => {
-      search = to;
-      rerender();
-      await settle();
-    };
-    await go({});
-    await go({ protocol: "vless", task: "own" });
-    expect(protocol("VLESS").getAttribute("aria-checked")).toBe("true");
-    expect(nameBox()!.value).toBe("mine");
-    await click(button("Change"));
-    await click(card("Mobile network or office"));
-    await next();
-    expect(search).toEqual({ protocol: "vless" });
-    expect(nameBox()!.value).toBe("VLESS · 443");
-    expect(document.querySelector("[role=radiogroup][aria-label=Protocol]")).toBeNull();
-  });
-
-  it("opens on the protocol of the address after a reload", async () => {
-    search = { protocol: "awg", task: "own" };
-    await mount();
-    expect(protocol("AmneziaWG").getAttribute("aria-checked")).toBe("true");
-    expect(text()).toContain("Set it up yourself · AmneziaWG");
-  });
+  }
+  expect(nameBox()!.value).toBe("mine");
+  await click(button("Change"));
+  await click(card("Telegram won’t open"));
+  await next();
+  expect(search).toEqual({ protocol: "mtproto" });
+  expect(nameBox()!.value).toBe("Telegram · 443");
 });
 
 describe("the DNS tunnel", () => {
@@ -722,12 +674,12 @@ describe("Mist", () => {
 
   it("is a card when the panel has the protocol: experimental, the Mistgate app only, in the last group", async () => {
     await mount();
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title, "Set it up yourself"]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title]);
     const mist = card(title);
     expect(mist.textContent).toContain("Experimental");
     expect(mist.textContent).toContain("Our own protocol");
     expect(mist.querySelector(".pw-xf")?.textContent).toBe("AppMistgateNeedsa node with a domain");
-    expect(mist.closest(".pw-xg")?.querySelector("h3")?.textContent).toBe("For a specific app or your own settings");
+    expect(mist.closest(".pw-xg")?.querySelector("h3")?.textContent).toBe("For a specific app");
     expect(mist.querySelector(".pw-g")?.classList.contains("mi")).toBe(true);
   });
 
@@ -822,7 +774,6 @@ describe("the new profile's URL", () => {
     expect(validateNewProfileSearch({ protocol: "Robert'); DROP" })).toEqual({});
     expect(validateNewProfileSearch({ protocol: "vless", task: "cdn" })).toEqual({ protocol: "vless", task: "cdn" });
     expect(validateNewProfileSearch({ task: "cdn" })).toEqual({});
-    expect(validateNewProfileSearch({ protocol: "awg", task: "own" })).toEqual({ protocol: "awg", task: "own" });
     expect(validateNewProfileSearch({ protocol: "awg", task: "fast" })).toEqual({ protocol: "awg" });
   });
 });

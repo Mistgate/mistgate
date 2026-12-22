@@ -98,10 +98,9 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const { node: fromNode = "", protocol: urlProtocol = "", task: urlTask = "" } = useSearch({ strict: false }) as { node?: string; protocol?: string; task?: string };
   const known = demo ? undefined : protocols.find((p) => p.id === urlProtocol);
 
-  // a task is offered when the panel has its protocol; "set it up yourself" (no protocol of its own) whenever there is one to pick
-  const shown = tasks.filter((k) => (k.protocol ? protocols.some((p) => p.id === k.protocol) : protocols.length > 0));
-  // the protocol names its task, except VLESS behind a CDN (?task=cdn) and a protocol picked by hand (?task=own)
-  const urlTaskId = (): TaskId => (!known ? (shown[0] ?? tasks[0]!).id : urlTask === "own" || (urlTask === "cdn" && known.id === "vless") ? urlTask : taskOfProtocol(known.id));
+  const shown = tasks.filter((k) => protocols.some((p) => p.id === k.protocol));
+  // VLESS is two tasks: REALITY for mobile networks, or behind a CDN (?task=cdn)
+  const urlTaskId = (): TaskId => (!known ? (shown[0] ?? tasks[0]!).id : urlTask === "cdn" && known.id === "vless" ? "cdn" : taskOfProtocol(known.id));
   const [pick, setPick] = useState<TaskId>(demo?.task ?? urlTaskId());
   const infoOf = (task: TaskId, id?: string) => protocols.find((p) => p.id === (id ?? taskById(task).protocol)) ?? protocols[0]!;
   const begin = (task: TaskId, id?: string, cdn = ""): Cfg => {
@@ -151,10 +150,10 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the URL changes
   }, [urlProtocol]);
-  // (a scene has no address of its own to keep; another protocol of the same step takes the place of the last one, and the page stays where it is)
-  const url = (protocol?: string, task?: TaskId, replace = false) => {
+  // (a scene has no address of its own to keep)
+  const url = (protocol?: string, task?: TaskId) => {
     if (demo) return;
-    void navigate({ to: "/profiles/new", search: { ...(fromNode && { node: fromNode }), ...(protocol && { protocol }), ...((task === "cdn" || task === "own") && { task }) }, replace, resetScroll: !replace } as never);
+    void navigate({ to: "/profiles/new", search: { ...(fromNode && { node: fromNode }), ...(protocol && { protocol }), ...(task === "cdn" && { task }) } } as never);
   };
 
   // ---- step 2
@@ -440,7 +439,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
           onOld={(v) => void setOld(v)}
           onAll={setAll}
           onSettings={(s) => edit(s)}
-          onProtocol={(id) => url(openTask("own", id).protocol, "own", true)}
+          onProtocol={(id) => void openTask("own", id)}
           onChangeTask={prev}
         />
       )}

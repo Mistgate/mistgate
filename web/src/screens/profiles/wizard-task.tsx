@@ -54,7 +54,6 @@ export function TaskStep({ tasks, value, onValue, t }: { tasks: Task[]; value: T
                         <span>
                           <em>{t(k.apps.length === 1 ? "wiz.app" : "wiz.apps")}</em>
                           <span>
-                            {k.apps.length === 0 && t("wiz.appsOwn")}
                             {k.apps.map((name, i) => (
                               <Fragment key={name}>
                                 {i > 0 && t("profiles.fmt.sep")}
@@ -65,7 +64,7 @@ export function TaskStep({ tasks, value, onValue, t }: { tasks: Task[]; value: T
                         </span>
                         <span>
                           <em>{t("wiz.need")}</em>
-                          <span>{t(`wiz.t.${k.id}.need`)}</span>
+                          <span>{t(`wiz.t.${k.id as Exclude<TaskId, "own">}.need`)}</span>
                         </span>
                       </span>
                     </button>
