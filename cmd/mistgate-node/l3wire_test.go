@@ -194,7 +194,7 @@ func TestWireDirectEgressFollowsTheClientIPv6Switch(t *testing.T) {
 }
 
 func TestWireAnswersNodeResolver(t *testing.T) {
-	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{})
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverOn: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestWireReportsTheResolverVersion(t *testing.T) {
 
 // The resolver's address is served in the process (a pipe), never dialled; only the wrapper does that.
 func TestWireDirectEgressServesTheNodeResolverInProcess(t *testing.T) {
-	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{})
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverOn: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestWireResolverForwardsToTheNodeDNS(t *testing.T) {
 	})}
 	go srv.ActivateAndServe()
 	defer srv.Shutdown()
-	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{dns: func() []string { return []string{ln.Addr().String()} }})
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{dns: func() []string { return []string{ln.Addr().String()} }, resolverOn: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,5 +345,27 @@ func TestWireListensTheResolver(t *testing.T) {
 	}
 	if cfg.ResolverListen == nil {
 		t.Fatal("resolver listener not wired")
+	}
+}
+
+// Without the owner's switch (no hook, or one that says no) a session to the resolver's address is the plain egress' own.
+func TestWireResolverIsOffByDefault(t *testing.T) {
+	for name, hooks := range map[string]*agentHooks{"no hook": {}, "off": {resolverOn: func() bool { return false }}} {
+		cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), hooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := cfg.Egress("direct")
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, err := e.UDP("192.0.2.53:53")
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.Close()
+		if kind := fmt.Sprintf("%T", u); strings.Contains(kind, "resolver.") {
+			t.Errorf("%s: a session of the resolver: %s", name, kind)
+		}
 	}
 }

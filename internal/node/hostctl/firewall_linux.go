@@ -54,20 +54,26 @@ func (h *linuxHost) SyncInboundPorts(ctx context.Context, udp []UDPInboundPort, 
 	h.inboundUDP, h.inboundTCP = desiredUDP, desiredTCP
 
 	ufwOn := ufwEnabled(h.ufwConf)
-	key := fmt.Sprint(ufwOn, desiredUDP, desiredTCP)
+	// While the DNS table stands, the node resolver's port is its own: it is no public listener then. Without it the port is
+	// like any other, and may be an inbound's.
+	h.tun.mu.Lock()
+	resolverPort := ""
+	if strings.Contains(h.tun.dns, "dnat") {
+		resolverPort = strconv.Itoa(dnsdefaults.NodeResolverPort)
+	}
+	h.tun.mu.Unlock()
+	key := fmt.Sprint(ufwOn, resolverPort, desiredUDP, desiredTCP)
 	if h.inboundSynced && h.inboundKey == key && (h.inboundErr == nil || time.Since(h.inboundAt) < firewallRetry) {
 		return h.inboundErr
 	}
 	var errs []error
 	if ufwOn {
 		h.guardKey = "" // the inbound rules move: the guard set of a managed UFW is looked at again right after
-		if err := h.syncUFWInboundPorts(ctx, desiredUDP, desiredTCP); err != nil {
+		if err := h.syncUFWInboundPorts(ctx, desiredUDP, desiredTCP, resolverPort); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	// The node resolver's port is not a public listener: a firewalld that does not open it is no reason to warn the owner
-	// or to hold the relays back.
-	resolverPort := strconv.Itoa(dnsdefaults.NodeResolverPort)
+	// A firewalld that does not open the resolver's port is no reason to warn the owner or to hold the relays back.
 	desiredUDP = slices.DeleteFunc(slices.Clone(desiredUDP), func(p string) bool { return p == resolverPort })
 	desiredTCP = slices.DeleteFunc(slices.Clone(desiredTCP), func(p string) bool { return p == resolverPort })
 	if len(desiredUDP) > 0 {
@@ -176,7 +182,7 @@ func splitUFWInboundRuleKey(key string) (ufwInboundRule, bool) {
 	return ufwInboundRule{protocol: protocol, expr: expr}, true
 }
 
-func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desiredTCP []string) error {
+func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desiredTCP []string, resolverPort string) error {
 	out, err := h.ufw(ctx, "status")
 	if err != nil {
 		return fmt.Errorf("check UFW status: %w: %s", err, strings.TrimSpace(string(out)))
@@ -254,7 +260,7 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 		}
 		if action, ok := foreign[key]; ok {
 			// The owner's (or the installer's) own rule for this port: never rewrite or later delete it.
-			if (action == "deny" || action == "reject") && rule.expr != strconv.Itoa(dnsdefaults.NodeResolverPort) { // not a listener: see SyncInboundPorts
+			if (action == "deny" || action == "reject") && rule.expr != resolverPort {
 				blocked = append(blocked, fmt.Sprintf("%s %s/%s", action, rule.expr, rule.protocol))
 			}
 			continue

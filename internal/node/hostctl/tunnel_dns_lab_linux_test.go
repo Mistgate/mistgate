@@ -22,8 +22,8 @@ import (
 
 func labDNSTunnels() []Tunnel {
 	return []Tunnel{
-		{Iface: labIfA, Subnet4: netip.MustParsePrefix("10.66.4.0/22"), Addr4: netip.MustParseAddr("10.66.4.1"), UDPPort: labPortA},
-		{Iface: labIfB, Subnet4: netip.MustParsePrefix("10.66.8.0/22"), Addr4: netip.MustParseAddr("10.66.8.1"), UDPPort: labPortB},
+		{Iface: labIfA, Subnet4: netip.MustParsePrefix("10.66.4.0/22"), Addr4: netip.MustParseAddr("10.66.4.1"), UDPPort: labPortA, DNS: true},
+		{Iface: labIfB, Subnet4: netip.MustParsePrefix("10.66.8.0/22"), Addr4: netip.MustParseAddr("10.66.8.1"), UDPPort: labPortB, DNS: true},
 	}
 }
 func TestLabDNSNodeHelper(t *testing.T) {
@@ -50,7 +50,7 @@ func TestLabDNSNodeHelper(t *testing.T) {
 	if err := h.(TunnelDNSHost).SetTunnelDNS(context.Background(), ts); err != nil {
 		t.Fatal(err)
 	}
-	r := resolver.New(func() []string { return []string{ln.Addr().String()} }, slog.New(slog.DiscardHandler))
+	r := resolver.New(func() []string { return []string{ln.Addr().String()} }, func() bool { return true }, slog.New(slog.DiscardHandler))
 	// Tunnel A answers any source, so that only nft can refuse the uplink there; tunnel B is as in production.
 	if _, err := r.Listen([]netip.Prefix{netip.PrefixFrom(ts[0].Addr4, 0), netip.PrefixFrom(ts[1].Addr4, ts[1].Subnet4.Bits())}); err != nil {
 		t.Fatal(err)

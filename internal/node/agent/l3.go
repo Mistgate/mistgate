@@ -6,10 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
@@ -72,6 +73,33 @@ func (a *Agent) AwgBackend() string { return a.settings.Load().AwgBackend }
 // protocol engines asks for it on every dial, like the engines ask for DNS.
 func (a *Agent) ClientIPv6Disabled() bool { return a.settings.Load().GetClientIpv6Disabled() }
 
+// NodeResolverEnabled returns NodeSettings.node_resolver_enabled: the owner switched the node resolver on. The resolver asks
+// for it on every session and query.
+func (a *Agent) NodeResolverEnabled() bool { return a.settings.Load().GetNodeResolverEnabled() }
+
+// resolverSwitched says the switch of the node resolver came with a HelloAck and is not in the saved model yet.
+func (a *Agent) resolverSwitched() bool {
+	m := a.snapshotModel()
+	return m != nil && m.revision != 0 && m.settings.GetNodeResolverEnabled() != a.NodeResolverEnabled()
+}
+
+// saveResolverSwitch puts that switch into the saved model: a restart would bring back the old one otherwise, for as long as
+// the panel cannot be reached. Runs on the worker.
+func (a *Agent) saveResolverSwitch() {
+	if !a.resolverSwitched() {
+		return
+	}
+	m := a.snapshotModel().clone()
+	st := &pb.NodeSettings{}
+	if m.settings != nil {
+		st = proto.Clone(m.settings).(*pb.NodeSettings)
+	}
+	st.NodeResolverEnabled = a.NodeResolverEnabled()
+	m.settings = st
+	a.setModel(m)
+	a.persistModel(m, false)
+}
+
 // WarpEvent turns an event of the WARP manager into an agent Event (warp_state, warp_needs_attention). The manager
 // is built before the agent, so its Emit option calls this through a closure.
 func (a *Agent) WarpEvent(ev warp.Event) {
@@ -114,9 +142,6 @@ func (a *Agent) reconnectWarp(ctx context.Context) *pb.CommandResult {
 // capabilities is the Hello.capabilities list of this build.
 func (a *Agent) capabilities() []string {
 	caps := []string{agentcap.Doctor, agentcap.Bandwidth, agentcap.ClientIPv6, agentcap.WSLink, agentcap.TCPCheck, agentcap.Decoy, agentcap.Links, agentcap.Links2, agentcap.Links3, agentcap.Journal, agentcap.Probe, agentcap.SNIScan, agentcap.Speed, agentcap.SpeedChannel, agentcap.SpeedMeter, agentcap.Debug, agentcap.LinkFetch, agentcap.SubHostControl}
-	if a.cfg.ResolverListen != nil && runtime.GOOS == "linux" {
-		caps = append(caps, agentcap.NodeResolver)
-	}
 	caps = append(caps, ipRegionCaps...)
 	caps = append(caps, siteReachCaps...)
 	if a.canOSUpdate() {
@@ -357,6 +382,7 @@ func tunnelPublishedPorts(next *model, sshPorts []uint16) []hostctl.PublishedPor
 // started (or are removed) and say why in InboundResult.error, which is what "fail closed" means for them.
 func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 	a.blocked = map[string]string{}
+	resolverOn := a.cfg.ResolverListen != nil && a.NodeResolverEnabled()
 	var ts []hostctl.Tunnel
 	var warpSubnets []netip.Prefix
 	warpOf := map[string]bool{}
@@ -377,6 +403,7 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 			continue // the engine reports the bad spec itself
 		}
 		t.RejectV6 = a.settings.Load().GetClientIpv6Disabled() // "IPv6 for clients" off (renders only for a direct tunnel with IPv6)
+		t.DNS = resolverOn
 		// Two tunnels may not share an interface or overlap in client subnets (the firewall could not tell their clients
 		// apart, and one would reach the other). The panel prevents it; if it happens anyway only the later inbound (ids
 		// are visited in order) is blocked, not every tunnel of the node.
@@ -418,7 +445,7 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 	}
 	if len(ts) == 0 && !a.tunUsed {
 		if a.resolverErr != "" { // the redirect of the last tunnel was not deleted
-			a.syncResolver(ctx, next, nil)
+			a.syncResolver(ctx, next, nil, resolverOn)
 		}
 		a.syncTorrentGuard(ctx, next, nil, true)
 		return
@@ -439,11 +466,14 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 			a.event(pb.Severity_SEVERITY_ERROR, "tunnel_failed", "", map[string]string{"error": msg})
 		}
 		a.tunErr = msg
+		if !resolverOn {
+			a.syncResolver(ctx, next, nil, false) // the switch-off does not wait for the firewall
+		}
 		a.syncTorrentGuard(ctx, next, nil, false)
 		return
 	}
 	a.tunErr = ""
-	a.syncResolver(ctx, next, ts)
+	a.syncResolver(ctx, next, ts, resolverOn)
 	if h, ok := a.host.(hostctl.V6FallbackHost); ok {
 		if mode := h.TunnelV6Fallback(); mode != a.tunV6 {
 			previous := a.tunV6
@@ -462,12 +492,15 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 
 // syncResolver serves DNS on the addresses of the tunnels whose firewall is in place. Port 53 is redirected and UFW opened
 // only for sockets that are open. A failure costs the tunnels the node's DNS, never the VPN: no inbound is blocked for it.
-func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunnel) {
-	if a.cfg.ResolverListen == nil {
+// While the owner's switch is off it does nothing at all, except to take down once what it had put up.
+func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunnel, on bool) {
+	if a.cfg.ResolverListen == nil || (!on && !a.resolverUsed) {
 		return
 	}
 	var errs []error
-	if by := portUser(next, dnsdefaults.NodeResolverPort); by != "" {
+	if !on {
+		ts = nil
+	} else if by := portUser(next, dnsdefaults.NodeResolverPort); by != "" {
 		// Our sockets would come first and the wildcard bind of the other one would fail: the owner's port wins.
 		errs = append(errs, fmt.Errorf("port %d is used by %s", dnsdefaults.NodeResolverPort, by))
 		ts = nil
@@ -491,10 +524,11 @@ func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunn
 		if msg != "" {
 			a.log.Warn("the node resolver does not answer on every tunnel address", "code", "resolver_listen_failed", "err", msg)
 		} else {
-			a.log.Info("the node resolver answers on the tunnel addresses", "tunnels", len(served))
+			a.log.Info("the node resolver is as asked on the tunnel addresses", "tunnels", len(served))
 		}
 		a.resolverErr = msg
 	}
+	a.resolverUsed = on || msg != ""
 }
 
 // portUser names what the desired state listens with on port, TCP or UDP; "" = nothing.

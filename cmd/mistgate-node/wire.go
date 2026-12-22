@@ -30,6 +30,8 @@ type agentHooks struct {
 	warpEmit func(warp.Event)
 	// noClientV6 says "IPv6 for clients" is off (NodeSettings.client_ipv6_disabled): the direct egress dials IPv4 only.
 	noClientV6 func() bool
+	// resolverOn says the owner switched the node resolver on (NodeSettings.node_resolver_enabled).
+	resolverOn func() bool
 }
 
 // wire is the one place that knows which engines and host-side services this build contains. The agent core
@@ -42,7 +44,7 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 		return hooks.dns()
 	}
 	// Only the direct egress follows the switch: WARP's exit is Cloudflare's, not this node's uplink.
-	res := resolver.New(dns, log.With("source", "resolver"))
+	res := resolver.New(dns, func() bool { return hooks.resolverOn != nil && hooks.resolverOn() }, log.With("source", "resolver"))
 	direct := res.Wrap(egress.New(dns, egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() })))
 	cs := certs.New(filepath.Join(stateDir, "certs"))
 	cs.Log = log.With("source", "certs")

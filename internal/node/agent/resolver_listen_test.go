@@ -5,7 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
-	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,28 +18,18 @@ func TestResolverListenErrorIsLoggedOnce(t *testing.T) {
 	var logs strings.Builder
 	a := &Agent{log: slog.New(slog.NewTextHandler(&logs, nil)), cfg: Config{ResolverListen: func([]netip.Prefix) ([]netip.Addr, error) { return nil, errors.New("bind failed") }}}
 	for i := 0; i < 3; i++ {
-		a.syncResolver(t.Context(), &model{}, []hostctl.Tunnel{{Addr4: netip.MustParseAddr("10.66.4.1"), Subnet4: netip.MustParsePrefix("10.66.4.0/22")}})
+		a.syncResolver(t.Context(), &model{}, []hostctl.Tunnel{{Addr4: netip.MustParseAddr("10.66.4.1"), Subnet4: netip.MustParsePrefix("10.66.4.0/22")}}, true)
 	}
 	if got := strings.Count(logs.String(), "resolver_listen_failed"); got != 1 {
 		t.Fatalf("warnings = %d", got)
 	}
 }
-func TestResolverCapability(t *testing.T) {
+
+// A panel must not take this agent for one whose resolver may be switched on.
+func TestResolverCapabilityIsNotAnnouncedYet(t *testing.T) {
 	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) { c.ResolverListen = func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil } }})
-	has := func() bool {
-		for _, c := range h.a.capabilities() {
-			if c == agentcap.NodeResolver {
-				return true
-			}
-		}
-		return false
-	}
-	if got := has(); got != (runtime.GOOS == "linux") {
-		t.Fatalf("capability = %v", got)
-	}
-	h.a.cfg.ResolverListen = nil
-	if has() {
-		t.Fatal("capability without listener")
+	if slices.Contains(h.a.capabilities(), agentcap.NodeResolver) {
+		t.Fatal("announced")
 	}
 }
 
@@ -68,7 +58,7 @@ func TestTunnelDNSOnlyForOpenSocketsAndAFreePort(t *testing.T) {
 		}
 		return []netip.Addr{b4}, errors.New("10.66.4.1: address already in use")
 	}}}
-	a.syncResolver(t.Context(), &model{}, ts)
+	a.syncResolver(t.Context(), &model{}, ts, true)
 	if got := h.dns[0]; len(asked) != 2 || len(got) != 1 || got[0].Addr4 != b4 || !a.resolverUp || a.resolverErr == "" {
 		t.Fatalf("asked %v, table for %v, up %v, err %q", asked, got, a.resolverUp, a.resolverErr)
 	}
@@ -81,12 +71,12 @@ func TestTunnelDNSOnlyForOpenSocketsAndAFreePort(t *testing.T) {
 		"bridge":      {bridgeServe: &plugin.BridgeServe{Port: 15353}},
 	} {
 		h.dns = nil
-		a.syncResolver(t.Context(), m, ts)
+		a.syncResolver(t.Context(), m, ts, true)
 		if len(asked) != 0 || len(h.dns) != 1 || len(h.dns[0]) != 0 || a.resolverUp || !strings.Contains(a.resolverErr, "15353") {
 			t.Errorf("%s: asked %v, table %v, up %v, err %q", name, asked, h.dns, a.resolverUp, a.resolverErr)
 		}
 	}
-	a.syncResolver(t.Context(), in(plugin.InboundSpec{Listen: plugin.Listen{Network: "tcp", Port: 15353}}), ts)
+	a.syncResolver(t.Context(), in(plugin.InboundSpec{Listen: plugin.Listen{Network: "tcp", Port: 15353}}), ts, true)
 	if len(asked) != 2 {
 		t.Error("a disabled inbound holds the port")
 	}
@@ -100,7 +90,7 @@ type idleTunHost struct {
 // The redirect of the last tunnel was refused: a later sweep, with no tunnel left, takes it down.
 func TestResolverRedirectRemovalIsRetried(t *testing.T) {
 	h := &dnsHost{}
-	a := &Agent{log: slog.New(slog.DiscardHandler), host: idleTunHost{dnsHost: h}, resolverErr: "DNS table: nft failed",
+	a := &Agent{log: slog.New(slog.DiscardHandler), host: idleTunHost{dnsHost: h}, resolverErr: "DNS table: nft failed", resolverUsed: true,
 		cfg: Config{ResolverListen: func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil }}}
 	a.syncTunnels(t.Context(), &model{})
 	a.syncTunnels(t.Context(), &model{})

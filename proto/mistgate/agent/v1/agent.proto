@@ -2172,6 +2172,10 @@ message NodeSettings {
   SubHostAccess sub_host_access = 19;
   // The panel could not load the stored roles yet. Keep the previously saved role and access routes until it can.
   bool sub_host_pending = 20;
+  // true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53 and to port 53 of the
+  // tunnel addresses. false (the default, and what a panel that predates the field sends) = it is off: nothing answers
+  // there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by agents with "node-resolver/1".
+  bool node_resolver_enabled = 21;
   // Test builds of an earlier design read field 16.
   reserved 16;
 }

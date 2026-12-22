@@ -282,6 +282,7 @@ type Agent struct {
 	warpErr, tunErr     string
 	resolverErr         string // why DNS on the tunnel addresses does not work, as last logged
 	resolverUp          bool   // it is served on some tunnel address
+	resolverUsed        bool   // sockets or the DNS table may be there; false = the resolver was never on, nothing to remove
 	tunV6               string // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
 	warpRouteErr        string
 	warpNoted           bool
@@ -1700,7 +1701,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 		a.wakeOsStatusReader()
 	}
 	a.goBusy(func() { a.debugResume(s) }) // a capture that ended while the link was down
-	if a.clientIPv6DoctorPending.Load() {
+	if a.clientIPv6DoctorPending.Load() || a.resolverSwitched() {
 		a.submit(s, job{sweep: true}) // apply HelloAck settings before their doctor re-check
 	}
 	var wg sync.WaitGroup
@@ -2190,6 +2191,7 @@ func (a *Agent) handle(ctx context.Context, j job) {
 			}
 		}
 		a.syncOwnedIPv6(ctx)
+		a.saveResolverSwitch()
 		a.persistModel(nil, true)
 		// at revision 0 only a subscription host has something to run (its role, before the panel sent anything)
 		if m := a.snapshotModel(); m != nil && m.revision != 0 {

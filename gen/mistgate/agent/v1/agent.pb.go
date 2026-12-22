@@ -7429,8 +7429,12 @@ type NodeSettings struct {
 	SubHostAccess *SubHostAccess `protobuf:"bytes,19,opt,name=sub_host_access,json=subHostAccess,proto3" json:"sub_host_access,omitempty"`
 	// The panel could not load the stored roles yet. Keep the previously saved role and access routes until it can.
 	SubHostPending bool `protobuf:"varint,20,opt,name=sub_host_pending,json=subHostPending,proto3" json:"sub_host_pending,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53 and to port 53 of the
+	// tunnel addresses. false (the default, and what a panel that predates the field sends) = it is off: nothing answers
+	// there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by agents with "node-resolver/1".
+	NodeResolverEnabled bool `protobuf:"varint,21,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *NodeSettings) Reset() {
@@ -7592,6 +7596,13 @@ func (x *NodeSettings) GetSubHostAccess() *SubHostAccess {
 func (x *NodeSettings) GetSubHostPending() bool {
 	if x != nil {
 		return x.SubHostPending
+	}
+	return false
+}
+
+func (x *NodeSettings) GetNodeResolverEnabled() bool {
+	if x != nil {
+		return x.NodeResolverEnabled
 	}
 	return false
 }
@@ -10971,7 +10982,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"LinkAccept\x12\x1c\n" +
 	"\tsignature\x18\x01 \x01(\fR\tsignature\"!\n" +
 	"\x03Ack\x12\x1a\n" +
-	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"\xdc\x06\n" +
+	"\tup_to_seq\x18\x01 \x01(\x04R\aupToSeq\"\x90\a\n" +
 	"\fNodeSettings\x12(\n" +
 	"\x10stats_interval_s\x18\x01 \x01(\rR\x0estatsIntervalS\x120\n" +
 	"\x14keepalive_interval_s\x18\x02 \x01(\rR\x12keepaliveIntervalS\x12.\n" +
@@ -10993,7 +11004,8 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\x0epanel_link_url\x18\x11 \x01(\tR\fpanelLinkUrl\x129\n" +
 	"\bsub_host\x18\x12 \x01(\v2\x1e.mistgate.agent.v1.SubHostRoleR\asubHost\x12H\n" +
 	"\x0fsub_host_access\x18\x13 \x01(\v2 .mistgate.agent.v1.SubHostAccessR\rsubHostAccess\x12(\n" +
-	"\x10sub_host_pending\x18\x14 \x01(\bR\x0esubHostPendingJ\x04\b\x10\x10\x11\"\xe3\x01\n" +
+	"\x10sub_host_pending\x18\x14 \x01(\bR\x0esubHostPending\x122\n" +
+	"\x15node_resolver_enabled\x18\x15 \x01(\bR\x13nodeResolverEnabledJ\x04\b\x10\x10\x11\"\xe3\x01\n" +
 	"\vSubHostRole\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1b\n" +

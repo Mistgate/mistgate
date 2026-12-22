@@ -68,6 +68,8 @@ type Tunnel struct {
 	// keeps the ::/0 route (without it its real IPv6 would leave outside the tunnel). Not rendered for a ViaWarp
 	// tunnel (the exit is Cloudflare's, not this node's uplink) or one without an IPv6 subnet.
 	RejectV6 bool
+	// DNS: the node resolver is on, its port is open to this tunnel (the owner's switch; without it no rule names the port).
+	DNS bool
 }
 
 // PublishedPort is a client-facing listener that packets from a tunnel may reach on the host's other addresses.
@@ -257,23 +259,30 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 	}
 	for _, t := range sorted {
 		fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s icmp type echo-request accept\n", t.Iface, t.Addr4)
-		for _, proto := range []string{"udp", "tcp"} {
-			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport %d accept\n", t.Iface, t.Addr4, proto, dnsdefaults.NodeResolverPort)
+		if t.DNS {
+			for _, proto := range []string{"udp", "tcp"} {
+				fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport %d accept\n", t.Iface, t.Addr4, proto, dnsdefaults.NodeResolverPort)
+			}
 		}
 		if t.Subnet6.IsValid() {
 			fmt.Fprintf(&b, "\t\tiifname %q ip6 daddr %s icmpv6 type echo-request accept\n", t.Iface, t.Addr6)
 		}
 	}
 	// Only echo and DNS reach a tunnel's own address; other interfaces cannot reach its DNS socket.
-	addrs4, addrs6 := make([]string, 0, len(sorted)), []string{}
+	addrs4, addrs6, dns4 := make([]string, 0, len(sorted)), []string{}, []string{}
 	for _, t := range sorted {
 		addrs4 = append(addrs4, t.Addr4.String())
+		if t.DNS {
+			dns4 = append(dns4, t.Addr4.String())
+		}
 		if t.Subnet6.IsValid() {
 			addrs6 = append(addrs6, t.Addr6.String())
 		}
 	}
-	for _, proto := range []string{"udp", "tcp"} {
-		fmt.Fprintf(&b, "\t\tiifname != \"lo\" ip daddr { %s } %s dport %d drop\n", strings.Join(addrs4, ", "), proto, dnsdefaults.NodeResolverPort)
+	if len(dns4) > 0 {
+		for _, proto := range []string{"udp", "tcp"} {
+			fmt.Fprintf(&b, "\t\tiifname != \"lo\" ip daddr { %s } %s dport %d drop\n", strings.Join(dns4, ", "), proto, dnsdefaults.NodeResolverPort)
+		}
 	}
 	fmt.Fprintf(&b, "\t\tiifname %s ip daddr { %s } drop\n", wild, strings.Join(addrs4, ", "))
 	if len(addrs6) > 0 {

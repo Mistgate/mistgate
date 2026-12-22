@@ -86,7 +86,7 @@ func (u *fakeUDP) Close() error {
 	return nil
 }
 func testResolver() *Resolver {
-	h := New(func() []string { return []string{"192.0.2.1"} }, nil)
+	h := New(func() []string { return []string{"192.0.2.1"} }, func() bool { return true }, nil)
 	h.key = "192.0.2.1"
 	h.r = core.New(core.Options{Upstreams: []string{"192.0.2.1"}, Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
 		a, b := net.Pipe()
@@ -321,7 +321,7 @@ func TestHostResolversAndRebuild(t *testing.T) {
 		t.Fatal(got)
 	}
 	servers := []string{"192.0.2.1"}
-	h := New(func() []string { return servers }, nil)
+	h := New(func() []string { return servers }, func() bool { return true }, nil)
 	a := h.current()
 	if h.current() != a {
 		t.Fatal("rebuilt unchanged resolver")
@@ -903,7 +903,7 @@ func TestHostResolversMissingFile(t *testing.T) {
 }
 func TestRebuildKeySeparatesServers(t *testing.T) {
 	servers := []string{"a", "bc"}
-	h := New(func() []string { return servers }, nil)
+	h := New(func() []string { return servers }, func() bool { return true }, nil)
 	r := h.current()
 	servers = []string{"ab", "c"}
 	if h.current() == r {
@@ -913,5 +913,73 @@ func TestRebuildKeySeparatesServers(t *testing.T) {
 func TestVersionIsTheDNSModule(t *testing.T) {
 	if v := Version(); !strings.HasPrefix(v, "v") {
 		t.Fatalf("Version() = %q", v)
+	}
+}
+
+// Off, the wrapper is the egress it wraps, for the resolver's address too, and the core is never built.
+func TestOffIsThePlainEgress(t *testing.T) {
+	for name, on := range map[string]func() bool{"no switch": nil, "off": func() bool { return false }} {
+		e := &fakeEgress{checkErr: errBoom}
+		h := New(func() []string { return []string{"192.0.2.1"} }, on, nil)
+		w := h.Wrap(e)
+		if err := w.CheckUDP(magicAddr); err != errBoom {
+			t.Errorf("%s: CheckUDP answered by the resolver: %v", name, err)
+		}
+		c, err := w.TCP(magicAddr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Close()
+		for _, addr := range []string{magicAddr, normalAddr} {
+			u, err := w.UDP(addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, plain := u.(*fakeUDP); !plain {
+				t.Errorf("%s: %s: a wrapped session %T", name, addr, u)
+			}
+			u.Close()
+		}
+		if e.tcp != 1 || e.udp != 2 || e.checks != 1 {
+			t.Errorf("%s: the egress saw %d TCP, %d UDP, %d checks", name, e.tcp, e.udp, e.checks)
+		}
+		if h.r != nil {
+			t.Errorf("%s: the core was built", name)
+		}
+	}
+}
+
+// Sessions that began while it was on get nothing more from the resolver once it is off.
+func TestSwitchingOffEndsRunningSessions(t *testing.T) {
+	var on atomic.Bool
+	on.Store(true)
+	h := testResolver()
+	h.on = on.Load
+	e := new(fakeEgress)
+	u, err := h.Wrap(e).UDP(magicAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer u.Close()
+	c, err := h.Wrap(e).TCP(magicAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	on.Store(false)
+	if _, err := u.WriteTo(query(1), magicAddr); err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	if e.udp != 1 || len(e.writes) != 1 {
+		t.Errorf("the datagram did not go to the egress: %d sockets, %d writes", e.udp, len(e.writes))
+	}
+	e.mu.Unlock()
+	if _, err := c.Write(frame(query(2))); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := c.Read(make([]byte, 1)); err == nil {
+		t.Errorf("%d bytes of an answer over TCP", n)
 	}
 }
