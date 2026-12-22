@@ -154,7 +154,8 @@ func (s *Service) Reload() {
 // Retry forgets the pauses after the failed downloads and makes Run check at once. It is taken once a minute, false
 // otherwise. It may be called from any goroutine and never waits.
 func (s *Service) Retry() bool {
-	now, last := s.cfg.Now().UnixNano(), s.retried.Load()
+	last := s.retried.Load() // before the clock: a call that comes in between must not look like a clock put back
+	now := s.cfg.Now().UnixNano()
 	since := now - last // below 0: the clock was put back
 	if last != 0 && since >= 0 && since < int64(retryEvery) || !s.retried.CompareAndSwap(last, now) {
 		return false

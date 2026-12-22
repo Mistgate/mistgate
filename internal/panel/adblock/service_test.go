@@ -662,6 +662,21 @@ func TestServiceListErrorCodes(t *testing.T) {
 		f.failed(0, "unreachable", 0, time.Hour)
 		f.ready(1, minBlocking)
 	})
+	t.Run("a redirect to http", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.cfg.HTTPClient.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Scheme != "https" {
+				t.Errorf("followed to %s", r.URL)
+			}
+			if u := r.URL.String(); u == urlA || u == altA {
+				return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": {"http://lists.example/a"}}, Body: http.NoBody, Request: r}, nil
+			}
+			return f.web.RoundTrip(r)
+		})
+		f.check()
+		f.failed(0, "http_status", 0, time.Hour)
+		f.ready(1, minBlocking)
+	})
 }
 
 // Retry drops the pause after a failed download, wakes a running service and is taken once a minute.
