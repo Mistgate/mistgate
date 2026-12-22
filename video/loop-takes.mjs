@@ -21,7 +21,7 @@ async function until(s, expr, sec = 20) {
   }
   throw new Error(`waited in vain for ${expr}`);
 }
-const SUB = process.env.SUB_ORIGIN || "http://127.0.0.1:5294";
+const SUB = process.env.ADMIN_ORIGIN || "http://127.0.0.1:5293"; // the person's page: the same server (vite.config.mjs)
 const aspect = 1128 / 645;
 /** A page `w` CSS px wide: the admin keeps 15 px at the right for the scrollbar, the camera never shows them. */
 const page = (w, h) => ({ viewport: { width: w + 15, height: h, dpr: 2, mobile: false }, pageWidth: w, aspect });
@@ -527,11 +527,12 @@ export const loops = {
 
   // The film at the top of the README and on the site, in five languages: a server added from the browser, a protocol put on it,
   // Singapore on alice's page, the mark. The lines are the owner's: one a scene, 3-6 words.
+  // Filmed on a desktop page (1440 × 900, the whole menu): a scene opens on all of it, then the camera goes to where it happens.
   hero: {
-    viewport: { width: 915, height: 520, dpr: 2, mobile: false },
-    pageWidth: 900,
-    aspect: 1220 / 612,
-    frame: { W: 1440, H: 810, x: 110, y: 122, w: 1220, h: 652, r: 20 },
+    viewport: { width: 1455, height: 900, dpr: 2, mobile: false },
+    pageWidth: 1440,
+    aspect: 1368 / 690,
+    frame: { W: 1440, H: 810, x: 36, y: 100, w: 1368, h: 730, r: 20 },
     width: 1600, // of the WebP: the README shows it at about 1000 px, on a dense screen at 2000
     poster: "singapore",
     async run(s) {
@@ -546,7 +547,8 @@ export const loops = {
       }[lang];
       // Persian is mirrored (the place of the scrollbar is not): a point x of a page `w` wide, and how far into an element from its start
       const rtl = lang === "fa";
-      const X = (x, w = 900) => (rtl ? w - x : x);
+      const X = (x) => (rtl ? 1440 - x : x);
+      const view = (x, y, w) => ({ x: rtl ? 1440 - x - w : x, y, w });
       const into = (k) => (rtl ? 1 - k : k);
       const { table, state } = world(lang);
       const phases = ["connecting", "transfer", "waiting_node", ""];
@@ -566,18 +568,19 @@ export const loops = {
       const win = `document.querySelector("[role=dialog]:has(.an-m)")`;
       const btn = (text) => byText("button", text, win);
       const add = byText("main button", T("ov.btn.node"));
-      const wide = { x: 0, y: 0, w: 900 };
-      const dialog = { x: 20, y: 74, w: 860 };
+      const wide = view(0, 0, 1440);
 
       s.caption(words[0]);
-      s.place({ x: X(640), y: 215 });
+      s.place({ x: X(700), y: 288 });
       await s.open("/", add);
       await s.cam(wide, 0);
       await s.wait(0.55);
       await s.click(add, 0.7);
       await until(s, `${win}.querySelector("input")`);
-      await s.cam(dialog, 0.7);
-      await s.wait(0.35);
+      const box = await s.rect(win); // the window; its steps are at the right of the list of them
+      const at = (y) => view(515, y, 640);
+      await s.cam(at(box.y + 10), 0.85);
+      await s.wait(0.75);
       await s.type("sg1.example.com", 22);
       await s.key("Tab");
       await s.wait(0.15);
@@ -590,12 +593,22 @@ export const loops = {
       await s.clickUnseen(`document.querySelector("[role=listbox] [role=option]")`);
       await s.skip(0.6);
       s.dissolve(0.3);
-      await s.wait(0.2);
-      await s.click(btn(T("node.ssh.checkServer")), 0.6);
+      const check = await s.rect(btn(T("node.ssh.checkServer")));
+      await s.cam(at(check.y + check.h - 278), 0);
+      s.place({ x: X(930), y: check.y - 60 });
+      await s.wait(0.35);
+      await s.click(btn(T("node.ssh.checkServer")), 0.5);
       await until(s, `${win}.querySelector("input[type=checkbox]")`);
-      await s.wait(0.3);
-      await s.click(byText("label, [role=checkbox]", T("node.ssh.confirmKey"), win), 0.5, into(0.1));
-      await s.click(btn(T("node.ssh.continue")), 0.5, 0.5, 0.5, true);
+      await s.skip(0.4);
+      s.dissolve(0.3);
+      const key = byText("label, [role=checkbox]", T("node.ssh.confirmKey"), win);
+      const tick = await s.rect(key);
+      await s.cam(at(tick.y - 174), 0);
+      s.place({ x: X(800), y: tick.y + 60 });
+      await s.wait(0.4);
+      await s.click(key, 0.5, into(0.025));
+      await s.wait(0.35);
+      await s.clickUnseen(btn(T("node.ssh.continue")));
       // the nine checks and the consent are in the clip of this feature (addnode); here the film goes on to the install
       await until(s, `${win}.querySelector(".an-sum")`);
       await s.clickUnseen(startsWith("label, [role=checkbox]", T("win.node.agreeTitle"), win));
@@ -603,6 +616,9 @@ export const loops = {
       await s.clickUnseen(btn(T("node.ssh.startInstall")));
       await s.skip(0.5);
       s.dissolve(0.3);
+      const now = await s.rect(win);
+      await s.cam(at(now.y + 112), 0);
+      s.place({ x: X(1040), y: now.y + 330 });
       await s.wait(0.5);
       const done = `!!(${btn(T("node.ssh.openNode"))})`;
       while (!(await s.evaluate(done))) {
@@ -610,6 +626,8 @@ export const loops = {
         for (let k = 0; k < 90 && polls === seen; k++) await s.skip(1 / 30);
         if (!(await s.evaluate(done))) await s.wait(0.33);
       }
+      const next = await s.rect(btn(T("win.node.addProfile")));
+      await s.cam(view(478, next.y + next.h - 322, 680), 0.4);
       s.speed(3);
       await s.wait(0.4);
       s.speed(1);
@@ -619,52 +637,54 @@ export const loops = {
       await s.click(btn(T("win.node.addProfile")), 0.7, 0.5, 0.5, true);
       const addProfile = byText("main button", T("node.profiles.add"));
       await until(s, addProfile);
-      await s.size(915, 760, 900); // the node's page with its list of profiles whole
       await s.skip(0.6);
       await s.clickUnseen(addProfile);
       await until(s, byText("[role=dialog] button", T("node.profiles.put")));
       await s.skip(0.6);
       s.dissolve(0.35);
       await s.cam(wide, 0);
-      await s.wait(0.6);
-      await s.click(`[...document.querySelectorAll("[role=dialog] [role=checkbox]")].at(0)`, 0.6, into(0.06));
+      s.place({ x: X(900), y: 560 });
+      await s.wait(0.5);
+      await s.cam(view(345, 58, 760), 0.8);
+      await s.click(`[...document.querySelectorAll("[role=dialog] [role=checkbox]")].at(0)`, 0.9, into(0.05));
       await s.wait(0.1);
       await s.click(`[...document.querySelectorAll("[role=dialog] button")].at(-1)`, 0.6);
       await until(s, `!document.querySelector("[role=dialog] [role=checkbox]")`);
       // cut to the next look of the page at the fleet: the node is well, the profile runs. Its strip of checks is empty in the
-      // first minutes and stays under the frame
+      // first minutes and stays beside the frame
       await s.skip(11);
       const name = `[...document.querySelectorAll("main *")].find((e) => !e.children.length && e.textContent.trim() === "VLESS · Reality")`;
       const line = await s.rect(name);
       s.dissolve(0.35);
-      await s.cam({ x: rtl ? 9 : 79, y: line.y + line.h + 28 - 812 / (1220 / 612), w: 812 }, 0); // without the menu and the bar
-      await s.move({ x: X(640), y: line.y - 290 }, 0.7);
-      await s.wait(1.05);
+      await s.cam(view(244, line.y - 226, 543), 0);
+      s.place({ x: X(690), y: line.y - 5 });
+      await s.move({ x: X(660), y: line.y - 62 }, 0.7);
+      await s.wait(0.95);
 
       s.caption(words[2]);
       let there = false;
       s.page((d) => person(lang, d, { name: "alice", sg1: there }));
       const her = `/sub.html?case=return&lang=${lang}&as=ios`;
-      await s.size(700, 900);
+      await s.size(1440, 900);
       await s.open(her, `document.querySelector("h1, main")`, SUB);
       s.address("sub.example.com");
       s.dissolve(0.45);
-      const list = { x: 0, y: 500, w: 700 };
-      await s.cam({ x: 0, y: 58, w: 700 }, 0);
-      s.place({ x: X(600, 700), y: 255 });
-      await s.wait(0.75);
-      await s.cam(list, 0.8);
-      await s.move({ x: X(430, 700), y: 770 }, 0.9);
-      await s.wait(0.2);
+      await s.cam(wide, 0);
+      s.place({ x: X(700), y: 250 });
+      await s.wait(0.65);
+      await s.cam(view(190, 575, 640), 0.9);
+      await s.move({ x: X(560), y: 800 }, 1);
+      await s.wait(0.15);
       there = true;
       await s.open(her, `document.querySelector("h1, main")`, SUB);
       s.dissolve(0.5);
-      await s.wait(1.4);
+      await s.wait(0.7);
       s.mark("singapore");
-      await s.wait(0.5);
+      await s.cam(view(190, 645, 465), 0.9);
+      await s.wait(1.6);
 
       s.outro(words[3]);
-      await s.wait(3);
+      await s.wait(2.7);
     },
   },
 };

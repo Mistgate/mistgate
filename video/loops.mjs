@@ -93,7 +93,7 @@ for (const name of names) {
     for await (const px of read(pattern, W, H)) (seam[seam.length ? 1 : 0] = px), yield round(px);
   }
   const out = join(outDir, `${file}.webp`);
-  const s = await animate(frames(), W, H, out, { fps: FPS, ...(hero && { motion: 24, rest: 86 }) }); // seen large, and with room to spare
+  const s = await animate(frames(), W, H, out, { fps: FPS, ...(hero && { motion: 18, rest: 86 }) }); // seen large; under 4 MB
   let off = 0;
   for (let i = 0; i < W * H * 4; i += 4) off += Math.abs(seam[0][i + 1] - seam[1][i + 1]) > 24;
   if (off > W * H * 0.002) throw new Error(`${name}: the end does not meet the start (${off} pixels differ); see seen() in loop-takes.mjs`);

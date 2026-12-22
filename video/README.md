@@ -75,21 +75,18 @@ HyperFrames' own preview works too: `npx hyperframes preview`.
 
 ## Clips for the README
 
-One command makes one clip: it films, composes and encodes. The admin's Vite must run (as above, port 5293), ffmpeg must
-be on PATH; `npm ci` is not needed.
+One command makes one clip: it films, composes and encodes. ffmpeg must be on PATH; `npm ci` is not needed. One dev server
+gives both the admin and the person's page (from the repository root, in its own terminal):
+
+```sh
+pnpm --dir web exec vite -c ../video/vite.config.mjs --host 127.0.0.1 --port 5293 --strictPort
+```
 
 ```sh
 cd video
 node loops.mjs addnode                 # ../docs/images/readme/addnode.webp
 node loops.mjs addnode health --out /tmp/clips
 node loops.mjs health --cut            # the footage is there: only the picture and the WebP again
-```
-
-`link` goes on to the person's page, so it needs that page's Vite beside the admin's, with a cache of its own (two servers of
-one `web/` folder on one cache break each other):
-
-```sh
-pnpm --dir web exec vite -c ../video/vite.sub.config.mjs --host 127.0.0.1 --port 5294 --strictPort
 ```
 
 | File | |
@@ -125,7 +122,7 @@ Three older clips are left, on pages of the docs only: `decoys-sites`, `dns` and
 
 `hero` in `loop-takes.mjs` is made the same way, per language (en, ru, zh, fa mirrored, tr): a wider
 frame (`frame`), a line over the window for each scene (`caption`), soft cuts (`dissolve`), the mark at the end (`outro`, its
-motion is the admin's own `mark-motion.css`). It needs both Vite servers. One command makes the three files of a language in
+motion is the admin's own `mark-motion.css`). One command makes the three files of a language in
 `docs/images/video/`: `hero-<lang>.webp` (the README, 1600×900, 30 fps, under 4 MB), `hero-<lang>.mp4` (1280×720) and
 `hero-poster-<lang>.webp` (1920×1080) for the docs pages of the site.
 
@@ -134,6 +131,10 @@ cd video
 node loops.mjs hero --lang en
 ```
 
+It is filmed on a desktop page: 1440×900 with the whole menu (the menu is a rail of icons under 1000 px). A scene opens on the
+whole window for half a second, then the camera goes to the place where it happens: 640 CSS px wide makes 14 px text 21 px
+in the README on a computer, and a title of 24 px is 13 px on a phone. Leave out of the frame what cannot be read.
+
 Chrome is always started with `--headless=old`: the new headless mode opens windows on some systems.
 
 ## Settings
@@ -141,7 +142,7 @@ Chrome is always started with `--headless=old`: the new headless mode opens wind
 | Variable | Default | |
 | --- | --- | --- |
 | `CHROME` | the usual Chrome path of the platform | the Chrome the takes are filmed in |
-| `ADMIN_ORIGIN`, `SUB_ORIGIN` | `http://127.0.0.1:5293`, `:5294` | the two Vite servers |
+| `ADMIN_ORIGIN`, `SUB_ORIGIN` | `http://127.0.0.1:5293`, `:5294` | the two Vite servers of the videos; `loops.mjs` takes both pages from the first |
 | `CDP_PORT` | `9381` | a different one per take to film several at once |
 | `TAKES_OUT` | `video/assets/takes` | where the frames of a take go (try a take elsewhere without touching the footage the compositions use) |
 | `DPR` | the take's own (2) | the device pixel ratio of the footage; `DPR=1` makes a quick, soft try of a take |
