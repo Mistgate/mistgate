@@ -53,6 +53,7 @@ table inet mistgate_awg {
 	chain isolate {
 		type filter hook forward priority filter; policy accept;
 		iifname "mgawg*" oifname "mgawg*" drop
+		iifname != "mgawg*" oifname "mgawg*" ct state { new, invalid, untracked } drop
 		iifname "mgawg*" oifname != "mgawg*" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop
 		iifname "mgawg*" oifname != "mgawg*" ip6 daddr { ::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8 } drop
 	}

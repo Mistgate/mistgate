@@ -216,7 +216,9 @@ func RenderHops(hops []Hop) (string, error) { return RenderRuleset(hops, nil) }
 // ports reserved.
 //
 // `redirect` (DNAT to the local address of the incoming interface) works for IPv4 and IPv6 in the inet
-// family (kernel >= 5.2) and needs no knowledge of the node's address.
+// family (kernel >= 5.2) and needs no knowledge of the node's address. Only packets addressed to this node are
+// redirected (`fib daddr type local`, the kernel's own list, IPv4 and IPv6, always current): a rule on the port alone
+// would also take what only passes through, such as a tunnel client's call to another server on that port.
 func RenderRuleset(hops []Hop, sshPorts []uint16) (string, error) {
 	hs := append([]Hop(nil), hops...)
 	sort.Slice(hs, func(i, j int) bool { return hs[i].InboundID < hs[j].InboundID })
@@ -244,7 +246,7 @@ func RenderRuleset(hops []Hop, sshPorts []uint16) (string, error) {
 	if len(hs) > 0 {
 		b.WriteString("\tchain hop {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
 		for _, h := range hs {
-			fmt.Fprintf(&b, "\t\t%s dport %d-%d redirect to :%d comment \"hop:%s\"\n", h.Network, h.From, h.To, h.Port, h.InboundID)
+			fmt.Fprintf(&b, "\t\tfib daddr type local %s dport %d-%d redirect to :%d comment \"hop:%s\"\n", h.Network, h.From, h.To, h.Port, h.InboundID)
 		}
 		b.WriteString("\t}\n")
 	}
