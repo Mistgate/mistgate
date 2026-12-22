@@ -267,7 +267,8 @@ export type EngineVersion = Message<"mistgate.admin.v1.EngineVersion"> & {
   version: string;
 
   /**
-   * What tells apart two builds that are not a release: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
+   * Where there is no release to name: the date of Mist's library "2026-12-22", the upstream commit our MasterDnsVPN is based on
+   * "b996849".
    *
    * @generated from field: string build = 3;
    */

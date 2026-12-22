@@ -130,7 +130,8 @@ message EngineVersion {
   // own (TrustTunnel and MTProto are part of the node and go by its version, see build and kernel for others), or the node
   // has not said one that could be read.
   string version = 2;
-  // What tells apart two builds that are not a release: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
+  // Where there is no release to name: the date of Mist's library "2026-12-22", the upstream commit our MasterDnsVPN is based on
+  // "b996849".
   string build = 3;
   // AmneziaWG through the kernel module. It has no version here: the module says the same number on every 3.1 build.
   bool kernel = 4;

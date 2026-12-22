@@ -24,13 +24,14 @@ const (
 // the node and go by the node's version), or the node has not said one that can be read.
 type Version struct {
 	Version string // "2.14.1"
-	Build   string // the date of the Mist library between two releases "2026-12-22", the commit of MasterDnsVPN "b996849"
+	Build   string // the date of the Mist library between two releases "2026-12-22", the upstream commit our MasterDnsVPN is based on "b996849"
 	Kernel  bool   // AmneziaWG through the kernel module, whose number says nothing: it is the same on every 3.1 build
 }
 
 var (
 	number = regexp.MustCompile(`^v([0-9]{1,8}(?:\.[0-9]{1,8}){2}(?:-rc\.[0-9]{1,3})?)$`)
-	commit = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+	dnsvpn = regexp.MustCompile(`^MasterDnsVPN ([0-9a-f]{7,40}) \+ mistgate$`)
+	kernel = regexp.MustCompile(`^amneziawg kernel module, genl v[0-9]{1,3}, maxattr [0-9]{1,4}$`)
 )
 
 // The first words of the engines whose line is "<name> v<number>".
@@ -48,12 +49,11 @@ var numbered = map[string]string{
 func Parse(protocol, line string) Version {
 	var build string
 	switch {
-	case protocol == "awg" && strings.HasPrefix(line, "amneziawg kernel module"):
+	case protocol == "awg" && kernel.MatchString(line):
 		return Version{Kernel: true}
 	case protocol == "dnstunnel":
-		hash, ok := strings.CutPrefix(line, "MasterDnsVPN ")
-		if hash = strings.TrimSuffix(hash, " + mistgate"); ok && commit.MatchString(hash) {
-			return Version{Build: hash}
+		if m := dnsvpn.FindStringSubmatch(line); m != nil {
+			return Version{Build: m[1]}
 		}
 		return Version{}
 	case protocol == "mist":

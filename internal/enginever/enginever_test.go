@@ -58,6 +58,8 @@ func TestParse(t *testing.T) {
 		{"mist", "Mist v1.0.0 build 2026-13-45", Version{}},
 		{"mist", "Mist v1.0.0-<b> build 2026-12-22", Version{}},
 		{"dnstunnel", "MasterDnsVPN not-a-commit + mistgate", Version{}},
+		{"dnstunnel", "MasterDnsVPN b996849", Version{}},
+		{"awg", "amneziawg kernel module is not loaded", Version{}},
 		{"tomorrow", "tomorrow v1.0.0", Version{}},
 	} {
 		if got := Parse(c.protocol, c.line); got != c.want {

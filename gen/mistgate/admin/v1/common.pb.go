@@ -772,7 +772,8 @@ type EngineVersion struct {
 	// own (TrustTunnel and MTProto are part of the node and go by its version, see build and kernel for others), or the node
 	// has not said one that could be read.
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	// What tells apart two builds that are not a release: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
+	// Where there is no release to name: the date of Mist's library "2026-12-22", the upstream commit our MasterDnsVPN is based on
+	// "b996849".
 	Build string `protobuf:"bytes,3,opt,name=build,proto3" json:"build,omitempty"`
 	// AmneziaWG through the kernel module. It has no version here: the module says the same number on every 3.1 build.
 	Kernel        bool `protobuf:"varint,4,opt,name=kernel,proto3" json:"kernel,omitempty"`
