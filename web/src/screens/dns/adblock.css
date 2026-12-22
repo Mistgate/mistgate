@@ -1,0 +1,179 @@
+/*
+ * The state of the ad block lists (lists.tsx) and the domain check (domain-check.tsx): the board's rs-lr, rs-cq and rs-res (pn-rs.css) in
+ * the product's tokens, on top of the cards of blocking.css (hence .bk-tab in front: it wins whichever file comes first).
+ */
+.sbp .bk-tab .bl-r {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 200px 96px;
+  align-items: center;
+  gap: 16px;
+}
+.sbp .bk-tab .bl-r > div {
+  min-width: 0;
+}
+.sbp .bk-tab .bl-h {
+  min-height: 36px;
+  padding: 0 24px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sbp .bk-tab .bl-h > :nth-child(2),
+.sbp .bk-tab .bl-r .bl-c {
+  text-align: end;
+}
+.sbp .bk-tab .bl-r b {
+  display: block;
+}
+.sbp .bk-tab .bl-r .bl-c .mono {
+  color: var(--text);
+}
+.sbp .bk-tab .bl-y {
+  margin-top: 4px;
+  max-width: 560px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.sbp .bk-tab .bl-s {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sec);
+}
+.sbp .bk-tab .bl-s.busy {
+  color: var(--tone-sky);
+}
+.sbp .bk-tab .bl-s.warn {
+  color: var(--warning-text);
+}
+.sbp .bk-tab .bl-s.off {
+  color: var(--muted);
+}
+.sbp .bk-tab .bl-r .sb-btn {
+  justify-self: end;
+}
+.sbp .bk-tab .bl-e {
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+}
+
+/* the domain check */
+.sbp .bk-tab .bl-ck {
+  padding-bottom: 20px;
+}
+.sbp .bk-tab .bl-q {
+  display: flex;
+  gap: 8px;
+  padding: 0 24px;
+}
+.sbp .bk-tab .bl-q .an-i {
+  flex: 1;
+  min-width: 0;
+}
+.sbp .bk-tab .bl-q .an-i:disabled {
+  opacity: .5;
+}
+.sbp .bk-tab .bl-q .an-i[aria-invalid] {
+  border-color: var(--danger);
+}
+.sbp .bk-tab .bl-w,
+.sbp .bk-tab .bl-we {
+  margin: 12px 24px 0;
+}
+.sbp .bk-tab .bl-w {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.sbp .bk-tab .bl-w.bad {
+  color: var(--danger-text);
+}
+.sbp .bk-tab .bl-nb {
+  display: block;
+  width: fit-content;
+  margin: 12px 24px 0;
+  font-size: 13px;
+}
+.sbp .bk-tab .bl-res {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  margin: 16px 24px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--step);
+  font-size: 14px;
+  line-height: 20px;
+}
+.sbp .bk-tab .bl-res .rw-gl {
+  margin-top: 5px;
+}
+.sbp .bk-tab .bl-res b,
+.sbp .bk-tab .bl-res bdi,
+.sbp .bk-tab .bl-res span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.sbp .bk-tab .bl-res b {
+  font-weight: 500;
+}
+.sbp .bk-tab .bl-res bdi,
+.sbp .bk-tab .bl-res span {
+  font-size: 13px;
+  color: var(--sec);
+}
+/* a name is always left to right, but it stands at the start of the line in Persian too */
+[dir="rtl"] .sbp .bk-tab .bl-res bdi {
+  text-align: right;
+}
+.sbp .bk-tab .bl-res code {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--sec);
+  overflow-wrap: anywhere;
+}
+
+@media (width <= 720px) {
+  .sbp .bk-tab .bl-h {
+    display: none;
+  }
+  .sbp .bk-tab .bl-r {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 16px;
+  }
+  .sbp .bk-tab .bl-r .bl-s,
+  .sbp .bk-tab .bl-r .sb-btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .sbp .bk-tab .bl-r .bl-s {
+    font-size: 12px;
+  }
+  .sbp .bk-tab .bl-r .sb-btn {
+    margin-top: 4px;
+  }
+  .sbp .bk-tab .bl-e,
+  .sbp .bk-tab .bl-q {
+    padding-inline: 16px;
+  }
+  .sbp .bk-tab .bl-w,
+  .sbp .bk-tab .bl-we,
+  .sbp .bk-tab .bl-nb,
+  .sbp .bk-tab .bl-res {
+    margin-inline: 16px;
+  }
+  /* 16px, or iOS zooms the page into the field */
+  .sbp .bk-tab .bl-q .an-i {
+    font-size: 16px;
+  }
+}

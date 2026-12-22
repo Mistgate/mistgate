@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useId, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { dns } from "@/lib/api";
@@ -11,9 +12,12 @@ import { Svg } from "@/screens/subscriptions/parts";
 import { useTx } from "@/screens/users/t";
 import { rulesDemo } from "./demo";
 import { bkPath } from "./parts";
-import { fieldChanged, isStaleRules, namesOf, rangeOf, rebase, refusedField, resolverRulesQuery, rulesFrom, sides, textOf, type Rules, type Side } from "./rules-model";
+import { fieldChanged, isStaleRules, linesOf, namesOf, rangeOf, rebase, refusedField, resolverRulesQuery, rulesFrom, sides, textOf, type Rules, type Side } from "./rules-model";
 
 type Edit = Record<Side, string> & { from: Rules };
+
+/** Writes a name into a field of the form, as if it was typed there: nothing is saved. The domain check does that. */
+export type RulesHandle = { put: (side: Side, name: string) => void };
 
 /** 1000 names of the longest kind (253 letters) and their line ends. A longer text is refused here, also when it is long only by repeats. */
 const maxText = 1000 * 255;
@@ -24,7 +28,7 @@ const maxText = 1000 * 255;
  * the panel's rules have moved on meanwhile, the card says so and puts the person's edits on the new ones at a click; saving over them is
  * refused by the panel anyway.
  */
-export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
+export function RulesCard({ rules, owner, ref }: { rules: Rules; owner: boolean; ref?: Ref<RulesHandle> }) {
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
@@ -101,6 +105,17 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
   // edits are being moved to the new rules: nothing typed or discarded now may meet that answer
   const locked = busy || reload.isPending;
   const stale = dirty && !busy && (refused || edit.from.version !== rules.version);
+  useImperativeHandle(ref, () => ({
+    put: (side, name) => {
+      const box = boxes[side].current;
+      if (!owner || !box) return;
+      const lines = linesOf(text(side));
+      if (!locked && !lines.includes(name)) flushSync(() => type(side, [...lines, name].join("\n"))); // the caret goes to it below
+      const range = rangeOf(box.value, name);
+      if (range) box.setSelectionRange(...range); // before the focus, as after a refusal
+      box.focus();
+    },
+  }));
 
   return (
     <section className="card bk-rl" aria-labelledby={`${id}-t`} aria-busy={busy || undefined}>

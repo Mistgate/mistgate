@@ -1,7 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { AdblockListState } from "@/gen/mistgate/admin/v1/dns_pb";
+import { adblockListsQuery } from "@/lib/adblock";
 import { useResolverTab } from "@/lib/resolver";
 import { DnsTab } from "@/screens/subscriptions/dns";
 import { LeaveGuard } from "@/screens/subscriptions/guard";
@@ -18,6 +21,8 @@ export function DnsScreen({ demo }: { demo?: { tab: DnsTabId } }) {
   const search = useSearch({ strict: false }) as { tab?: unknown }; // as it stands in the address: an unknown tab too
   const [local, setLocal] = useState<DnsTabId>(demo?.tab ?? "presets");
   const resolver = useResolverTab();
+  const listFailed = !!useQuery(adblockListsQuery).data?.lists.some((l) => l.state === AdblockListState.FAILED);
+  const marks: Partial<Record<DnsTabId, boolean>> = { resolver: resolver.mark, blocking: listFailed };
   const asked = demo ? local : (dnsTabs.find((id) => id === search.tab) ?? "presets");
   // the Resolver tab is there once the panel says it collects this; a link to it opens it while that is not known yet
   const shown = resolver.shown ?? asked === "resolver";
@@ -47,7 +52,7 @@ export function DnsScreen({ demo }: { demo?: { tab: DnsTabId } }) {
           <h1>{t("nav.dns")}</h1>
           <p>{t("section.dns.desc")}</p>
         </header>
-        <SbTabs label={t("dn.tabs")} value={tab} onValueChange={(v) => go(v as DnsTabId)} items={dnsTabs.filter((id) => id !== "resolver" || shown).map((id) => ({ value: id, label: t(`dn.tab.${id}`), ...(id === "resolver" && resolver.mark && { mark: t("dn.tab.mark") }) }))} />
+        <SbTabs label={t("dn.tabs")} value={tab} onValueChange={(v) => go(v as DnsTabId)} items={dnsTabs.filter((id) => id !== "resolver" || shown).map((id) => ({ value: id, label: t(`dn.tab.${id}`), ...(marks[id] && { mark: t("dn.tab.mark") }) }))} />
         <div className="sb-tab" key={tab}>
           {bodies[tab]}
         </div>

@@ -193,9 +193,10 @@ If the agent of a node is old, update the node first.
 
 A node with its own resolver can leave the names of ads and trackers without an answer. Only people on a preset that gives out the resolver of the node get the blocking. When the panel has no such preset, the tab says so, and the lists and rules affect nobody.
 
-- **Lists**: HaGeZi Multi NORMAL and the AdGuard DNS filter. They are always on.
+- **Lists**: HaGeZi Multi NORMAL and the AdGuard DNS filter. They are always on. Each shows how many names it has and when it was updated. When a list did not download, the reason and the time of the next try are beside it, and the owner can press **Try again**. The last copy, if there is one, keeps working.
 - **Your own rules**: **Block** adds names to the lists, **Never block** is stronger than both. One name per line, up to 1000 in a field, and subdomains are covered too. Only the owner changes them; every admin can read them. When somebody else changed them meanwhile, nothing is saved over their work: the panel offers to load the new rules and keeps your edits.
 - The names of the panel, the subscriptions and the nodes are never blocked, so a rule on a domain above one of them does nothing.
+- **Domain check** says whether a name is blocked and which rule decided it: one of a list or your own. Every admin can use it, and the name is not logged. A node also blocks a name by the target of its CNAME, which the check does not see.
 
 The Cloudflare edition does not have this blocking: only a panel on its own server hands the lists out to nodes. The preset option **Block ads and trackers in the apps** works there too.
 
