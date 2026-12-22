@@ -304,23 +304,21 @@ func (s *stage) prepare(a *outbounds.AddrEx) error {
 
 var (
 	cgnat = netip.MustParsePrefix("100.64.0.0/10")
-	// Refused although Go calls them public: the carrier's own network, reserved class E, the address Azure answers its
-	// own machines on, and Teredo.
-	refused = []netip.Prefix{cgnat, netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("168.63.129.16/32"),
-		netip.MustParsePrefix("2001::/32")}
-	// IPv6 that leads to the IPv4 address it carries: NAT64, well known and local use, and 6to4.
-	nat64      = netip.MustParsePrefix("64:ff9b::/96")
-	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48")
-	sixToFour  = netip.MustParsePrefix("2002::/16")
+	// Refused although Go calls them public: "this network", the carrier's own network, reserved class E, the address Azure
+	// answers its own machines on, Teredo, and local-use NAT64, where the place of the IPv4 address is the operator's choice
+	// (RFC 6052), so that nothing tells where such an address leads.
+	refused = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), cgnat, netip.MustParsePrefix("240.0.0.0/4"),
+		netip.MustParsePrefix("168.63.129.16/32"), netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("64:ff9b:1::/48")}
+	// IPv6 that leads to the IPv4 address it carries: the well-known NAT64 prefix and 6to4.
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+	sixToFour = netip.MustParsePrefix("2002::/16")
 )
 
 // embedded4 is the IPv4 address inside a NAT64 or 6to4 address.
-// ponytail: in the local-use prefix it is read from the last 32 bits, the /96 layout DNS64 and translators use; a
-// translator set up with a shorter prefix of it (RFC 6052) would see its addresses refused.
 func embedded4(a netip.Addr) (netip.Addr, bool) {
 	b := a.As16()
 	switch {
-	case nat64.Contains(a), nat64Local.Contains(a):
+	case nat64.Contains(a):
 		return netip.AddrFrom4([4]byte(b[12:])), true
 	case sixToFour.Contains(a):
 		return netip.AddrFrom4([4]byte(b[2:6])), true

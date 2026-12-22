@@ -156,7 +156,7 @@ const nonPublicV4 = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.
 
 // ::ffff:0:0/96 (IPv4-mapped) has no business on the wire, 2001::/32 is Teredo. NAT64 and 6to4 carry the IPv4 address
 // they lead to, so only those with a refused one are dropped: a node without IPv4 reaches the rest through NAT64. The
-// local-use NAT64 prefix is dropped whole, a set of prefixes cannot say where the address sits in it.
+// local-use NAT64 prefix is dropped whole: its operator chooses where the address sits in it.
 var nonPublicV6 = "::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8, 2001::/32, 64:ff9b:1::/48, " + inIPv6(nonPublicV4)
 
 // inIPv6 is a list of IPv4 prefixes as they stand inside NAT64 (64:ff9b::/96) and 6to4 (2002::/16) addresses.
