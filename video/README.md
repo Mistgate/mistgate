@@ -118,11 +118,24 @@ corners outside the card are transparent). A new clip is a new entry in `loop-ta
   Hold it for 1.2 s at least, and keep the pointer off the words that are read.
 
 The footage (PNG frames and `track.json`, some 50-80 MB a clip) stays in `TAKES_OUT/loop-<clip>-en`, a sheet of 12 frames to look
-at beside it (`loop-<clip>-sheet.png`); delete it when the clip is done.
+at beside it (`loop-<clip>-en-sheet.png`); delete it when the clip is done.
 
 Three older clips are left, on pages of the docs only: `decoys-sites`, `dns` and `telegram` (`docs/images/readme/<clip>-<dark|light>-en.webp`,
 840 px, 10-12 fps). They come from `clips.mjs`, which plays a scene of the admin's dev-kit and takes Chrome's screencast (`node clips.mjs dns`,
 `node clips.mjs --probe "<dev-kit url>" 1440 900`). It goes when the last of them is replaced.
+
+### The film at the top (hero)
+
+`hero` in `loop-takes.mjs` is made the same way, per language, and replaces the `hero.html` of the pipeline above: a wider
+frame (`frame`), a line over the window for each scene (`caption`), soft cuts (`dissolve`), the mark at the end (`outro`, its
+motion is the admin's own `mark-motion.css`). It needs both Vite servers. One command makes the three files of a language in
+`docs/images/video/`: `hero-<lang>.webp` (the README, 1600×900, 30 fps, under 4 MB), `hero-<lang>.mp4` (1280×720) and
+`hero-poster-<lang>.webp` (1920×1080) for the docs pages of the site.
+
+```sh
+cd video
+node loops.mjs hero --lang en
+```
 
 Chrome is always started with `--headless=old`: the new headless mode opens windows on some systems.
 

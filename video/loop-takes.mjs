@@ -524,4 +524,133 @@ export const loops = {
       await s.wait(2.2);
     },
   },
+
+  // The film at the top of the README and on the site, in five languages: a server added from the browser, a protocol put on it,
+  // Singapore on alice's page, the mark. The lines are the owner's: one a scene, 3-6 words.
+  hero: {
+    viewport: { width: 915, height: 520, dpr: 2, mobile: false },
+    pageWidth: 900,
+    aspect: 1220 / 612,
+    frame: { W: 1440, H: 810, x: 110, y: 122, w: 1220, h: 652, r: 20 },
+    width: 1600, // of the WebP: the README shows it at about 1000 px, on a dense screen at 2000
+    poster: "singapore",
+    cursorFrom: { x: 640, y: 215 },
+    async run(s) {
+      const { lang } = s;
+      const T = (k, v) => t(lang, k, v);
+      const words = {
+        en: ["Add a server from the browser", "Put a protocol on it", "It appears on everyone’s page", "A self-hosted panel for a small VPN"],
+        ru: ["Добавь сервер прямо из браузера", "Поставь на него протокол", "Он появится на странице каждого", "Своя панель для небольшого VPN"],
+      }[lang];
+      const { table, state } = world(lang);
+      const phases = ["connecting", "transfer", "waiting_node", ""];
+      let polls = -1;
+      s.mock({
+        ...table,
+        "NodeService/GetNode": (b) => {
+          const n = table["NodeService/GetNode"](b);
+          return { ...n, node: { ...n.node, address: "sg1.example.com" } };
+        },
+        "ProvisioningService/GetNodeProvision": () => {
+          const phase = phases[Math.min(++polls, phases.length - 1)];
+          if (!phase) state.sg1 = "online";
+          return { job: { id: "job_sg1", nodeId: "nod_sg1", name: "sg1", sshHost: "sg1.example.com", sshPort: 22, state: phase ? "running" : "completed", phase, errorCode: "", createdUnix: NOW, updatedUnix: NOW } };
+        },
+      });
+      const win = `document.querySelector("[role=dialog]:has(.an-m)")`;
+      const btn = (text) => byText("button", text, win);
+      const add = byText("main button", T("ov.btn.node"));
+      const wide = { x: 0, y: 0, w: 900 };
+      const dialog = { x: 20, y: 74, w: 860 };
+
+      s.caption(words[0]);
+      await s.open("/", add);
+      await s.cam(wide, 0);
+      await s.wait(0.55);
+      await s.click(add, 0.7);
+      await until(s, `${win}.querySelector("input")`);
+      await s.cam(dialog, 0.7);
+      await s.wait(0.35);
+      await s.type("sg1.example.com", 22);
+      await s.key("Tab");
+      await s.wait(0.15);
+      // the country is chosen under the cut: it is what alice's page will say
+      await s.clickUnseen(byText("button", T("node.add.countryNone"), win));
+      await until(s, `document.querySelector("[role=listbox]")`);
+      await s.skip(0.4);
+      await s.type("SG", 0);
+      await s.skip(0.4);
+      await s.clickUnseen(`document.querySelector("[role=listbox] [role=option]")`);
+      await s.skip(0.6);
+      s.dissolve(0.3);
+      await s.wait(0.2);
+      await s.click(btn(T("node.ssh.checkServer")), 0.6);
+      await until(s, `${win}.querySelector("input[type=checkbox]")`);
+      await s.wait(0.3);
+      await s.click(byText("label, [role=checkbox]", T("node.ssh.confirmKey"), win), 0.5, 0.1);
+      await s.click(btn(T("node.ssh.continue")), 0.5, 0.5, 0.5, true);
+      // the nine checks and the consent are in the clip of this feature (addnode); here the film goes on to the install
+      await until(s, `${win}.querySelector(".an-sum")`);
+      await s.clickUnseen(startsWith("label, [role=checkbox]", T("win.node.agreeTitle"), win));
+      await s.skip(0.3);
+      await s.clickUnseen(btn(T("node.ssh.startInstall")));
+      await s.skip(0.5);
+      s.dissolve(0.3);
+      await s.wait(0.5);
+      const done = `!!(${btn(T("node.ssh.openNode"))})`;
+      while (!(await s.evaluate(done))) {
+        const seen = polls;
+        for (let k = 0; k < 90 && polls === seen; k++) await s.skip(1 / 30);
+        if (!(await s.evaluate(done))) await s.wait(0.33);
+      }
+      s.speed(3);
+      await s.wait(0.4);
+      s.speed(1);
+      await s.wait(0.45);
+
+      s.caption(words[1]);
+      await s.click(btn(T("win.node.addProfile")), 0.7, 0.5, 0.5, true);
+      const addProfile = byText("main button", T("node.profiles.add"));
+      await until(s, addProfile);
+      await s.size(915, 760, 900); // the node's page with its list of profiles whole
+      await s.skip(0.6);
+      await s.clickUnseen(addProfile);
+      await until(s, byText("[role=dialog] button", T("node.profiles.put")));
+      await s.skip(0.6);
+      s.dissolve(0.35);
+      await s.cam({ x: 0, y: 0, w: 900 }, 0);
+      await s.wait(0.6);
+      await s.click(`[...document.querySelectorAll("[role=dialog] [role=checkbox]")].at(0)`, 0.6, 0.06);
+      await s.wait(0.1);
+      await s.click(`[...document.querySelectorAll("[role=dialog] button")].at(-1)`, 0.6);
+      await until(s, `!document.querySelector("[role=dialog] [role=checkbox]")`);
+      await s.cam({ x: 0, y: 212, w: 900 }, 0.6);
+      await s.wait(1.4);
+
+      s.caption(words[2]);
+      let there = false;
+      s.page((d) => person(lang, d, { name: "alice", sg1: there }));
+      const her = `/sub.html?case=return&lang=${lang}&as=ios`;
+      await s.size(700, 900);
+      await s.open(her, `document.querySelector("h1, main")`, SUB);
+      s.address("sub.example.com");
+      s.dissolve(0.45);
+      const list = { x: 0, y: 500, w: 700 };
+      await s.cam({ x: 0, y: 58, w: 700 }, 0);
+      s.place({ x: 560, y: 250 });
+      await s.wait(0.75);
+      await s.cam(list, 0.8);
+      await s.move({ x: 430, y: 770 }, 0.9);
+      await s.wait(0.2);
+      there = true;
+      await s.open(her, `document.querySelector("h1, main")`, SUB);
+      s.dissolve(0.5);
+      await s.wait(1.4);
+      s.mark("singapore");
+      await s.wait(0.5);
+
+      s.outro(words[3]);
+      await s.wait(3.15);
+    },
+  },
 };

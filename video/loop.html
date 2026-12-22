@@ -1,58 +1,76 @@
 <!doctype html>
 <!-- The picture of a README loop: a still window on a still ground, the footage of a take inside it, a camera that moves
-     over the footage, a pointer drawn from the track. loops.mjs opens it, loads a take and asks for frame after frame. -->
+     over the footage, a pointer drawn from the track. loops.mjs opens it, loads a take and asks for frame after frame.
+     The hero has a frame of its own (`frame` of the take): a line over the window, and the mark at the end. -->
 <html>
   <head>
     <meta charset="utf-8" />
     <link rel="stylesheet" href="film.css" />
+    <link rel="stylesheet" href="../web/src/assets/mark-motion.css" />
     <style>
       html, body { background: transparent; }
-      #card { position: relative; width: 1200px; height: 750px; overflow: hidden; border-radius: 28px; font-family: var(--sans); }
-      #ground { position: absolute; inset: 0; width: 1200px; height: 750px; }
-      #win { position: absolute; left: 36px; top: 30px; width: 1128px; height: 685px; border-radius: 18px; overflow: hidden; background: #0c0c0e; box-shadow: 0 8px 28px rgb(10 8 20 / 0.47); }
+      #card { position: relative; overflow: hidden; font-family: var(--sans); }
+      #ground { position: absolute; inset: 0; }
+      #win { position: absolute; overflow: hidden; background: #0c0c0e; box-shadow: 0 8px 28px rgb(10 8 20 / 0.47); border-radius: var(--r); --r: 18px; }
       #bar { height: 40px; background: #1a1a1e; display: flex; align-items: center; justify-content: center; position: relative; color: #8b8b94; font-size: 19px; font-weight: 500; letter-spacing: 0.01em; box-shadow: inset 0 -1px 0 #26262c; }
       #bar i { position: absolute; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: #3a3a42; }
       #bar i:nth-child(1) { left: 20px; } #bar i:nth-child(2) { left: 40px; } #bar i:nth-child(3) { left: 60px; }
-      #win canvas { display: block; width: 1128px; height: 645px; }
+      #win canvas { display: block; }
       /* the hairline sits over the footage, so the edge is the same on a dark page and under a dialog's scrim */
-      #win::after { content: ""; position: absolute; inset: 0; border-radius: 18px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.13); }
+      #win::after { content: ""; position: absolute; inset: 0; border-radius: var(--r); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.13); }
       #ring { position: absolute; box-sizing: border-box; border-radius: 50%; border: 3px solid #f3f3f5; }
       .cursor { width: 24px; height: 36px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.45)); }
+      .line { position: absolute; left: 0; right: 0; top: 28px; text-align: center; font-size: 54px; line-height: 72px; font-weight: 600; letter-spacing: -0.015em; color: #fff; white-space: nowrap; }
+      html[data-lang="zh"] .line { letter-spacing: 0.02em; }
+      #end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px; color: #fff; }
+      #end[hidden] { visibility: hidden; } /* there, so its animations wait to be stepped */
+      #end .lockup { display: flex; align-items: center; gap: 40px; direction: ltr; }
+      #end svg { display: block; width: 216px; height: 216px; }
+      #end .word { font-size: 148px; line-height: 1.1; font-weight: 700; letter-spacing: -0.035em; padding-right: 0.05em; }
+      #end .word b { font-weight: 700; color: #8fe0b2; }
+      #end p { margin: 0; font-size: 50px; line-height: 1.3; font-weight: 500; letter-spacing: -0.01em; color: #e9e5fb; }
     </style>
   </head>
   <body>
     <div id="card">
-      <canvas id="ground" width="1200" height="750"></canvas>
+      <canvas id="ground"></canvas>
+      <div id="lines"></div>
       <div id="win">
         <div id="bar"><i></i><i></i><i></i><span></span></div>
-        <canvas width="1128" height="645"></canvas>
+        <canvas></canvas>
         <div id="ring"></div>
         <div class="cursor"><svg viewBox="0 0 24 36" width="24" height="36"><path d="M2 2 L2 28.5 L8.6 22.6 L13 33 L17.4 31.1 L13.1 21 L22 21 Z" fill="#0c0c0e" stroke="#fff" stroke-width="2" stroke-linejoin="round" /></svg></div>
+      </div>
+      <div id="end" hidden>
+        <div class="lockup"><span class="mg-motion" data-mode="intro" data-kind="builtin"></span><div class="word">mist<b>gate</b></div></div>
+        <p></p>
       </div>
     </div>
     <script src="film.js"></script>
     <script>
-      const { cameraAt, clamp, outCubic } = Film;
-      const FW = 1128;
-      const FH = 645;
+      const { cameraAt, clamp, inOut, outCubic } = Film;
+      const FPS = 30;
       const BAR = 40;
-      const ctx = document.querySelector("#win canvas").getContext("2d", { alpha: false });
-      ctx.imageSmoothingQuality = "high";
-      const cursor = document.querySelector(".cursor");
-      const ring = document.getElementById("ring");
+      const $ = (q) => document.querySelector(q);
+      const ctx = $("#win canvas").getContext("2d", { alpha: false });
+      const cursor = $(".cursor");
+      const ring = $("#ring");
+      const win = $("#win");
+      const end = $("#end");
+      let FW, FH; // the footage inside the window, px of the clip
       let track;
       let dir;
       // the ground: lavender to mint, drawn once and by the pixel (a CSS gradient of three layers rounds each of them and shows bands)
-      {
-        const g = document.getElementById("ground").getContext("2d");
-        const px = g.createImageData(1200, 750);
+      function ground(W, H) {
+        const g = $("#ground").getContext("2d");
+        const px = g.createImageData(W, H);
         const spots = [[0.05, 0, 0.75, [178, 164, 238], 0.55], [1, 1, 0.7, [88, 150, 136], 0.38]]; // centre, radius, colour, strength
-        for (let y = 0, i = 0; y < 750; y++)
-          for (let x = 0; x < 1200; x++, i += 4) {
-            const t = 0.55 * (x / 1200) + 0.45 * (y / 750);
+        for (let y = 0, i = 0; y < H; y++)
+          for (let x = 0; x < W; x++, i += 4) {
+            const t = 0.55 * (x / W) + 0.45 * (y / H);
             let c = [108 - 64 * t, 96 - 56 * t, 168 - 94 * t];
             for (const [cx, cy, r, to, k] of spots) {
-              const a = k * Math.max(0, 1 - Math.hypot(x / 1200 - cx, (y / 750 - cy) * 0.7) / r) ** 2;
+              const a = k * Math.max(0, 1 - Math.hypot(x / W - cx, (y / H - cy) * 0.7) / r) ** 2;
               c = c.map((v, j) => v + (to[j] - v) * a);
             }
             px.data.set([...c.map(Math.round), 255], i);
@@ -65,48 +83,105 @@
           const img = new Image();
           img.src = `${dir}/f${String(f).padStart(5, "0")}.png`;
           await img.decode();
+          for (const k of shots.keys()) if (k !== 0 && Math.abs(k - f) > 20) shots.delete(k);
           shots.set(f, img);
-          for (const k of shots.keys()) if (k !== 0 && k < f - 2) shots.delete(k);
         }
         return shots.get(f);
       };
       window.__loop = {
-        load(d, tr) {
+        async load(d, tr, badge, lang) {
           dir = d;
           track = tr;
+          document.documentElement.dataset.lang = lang;
           track.keys = track.cams.map((c) => ({ ...c, t: c.f }));
+          const { W, H, x, y, w, h, r } = track.frame;
+          FW = w;
+          FH = h - BAR;
+          Object.assign($("#card").style, { width: `${W}px`, height: `${H}px` });
+          Object.assign($("#ground"), { width: W, height: H });
+          Object.assign(win.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+          win.style.setProperty("--r", `${r}px`);
+          // the footage is drawn at the density of the page: a poster is shot at more than 1
+          Object.assign($("#win canvas"), { width: Math.round(FW * devicePixelRatio), height: Math.round(FH * devicePixelRatio) });
+          Object.assign($("#win canvas").style, { width: `${FW}px`, height: `${FH}px` });
+          ctx.imageSmoothingQuality = "high";
+          ground(W, H);
+          for (const [, text] of track.captions) {
+            const el = document.createElement("div");
+            Object.assign(el, { className: "line", textContent: text, dir: "auto" });
+            $("#lines").append(el);
+          }
+          if (track.outro) {
+            $(".mg-motion").innerHTML = badge;
+            $("#end p").textContent = track.outro[1];
+            $("#end p").dir = "auto";
+          }
+          await Promise.all([500, 600, 700].map((k) => document.fonts.load(`${k} 50px Onest`, "aя")));
+          await document.fonts.ready;
         },
         /** Frame f of the take; the last `track.loop` frames dissolve into the first one, so the end meets the start. */
         async draw(f) {
-          document.querySelector("#bar span").textContent = track.addresses.findLast(([at]) => at <= f)[1];
           const n = track.frames.length;
           const back = clamp((f - (n - 1 - track.loop)) / track.loop);
-          const cam = cameraAt(track.keys, f);
+          const from = track.outro?.[0] ?? Infinity;
+          const over = inOut(clamp((f - from) / 14)); // the window gives way to the mark
+          // under the mark nobody sees the footage go back to its beginning
+          const now = f > from + 14 ? 0 : f;
+          $("#bar span").textContent = track.addresses.findLast(([at]) => at <= now)[1];
+          const cam = cameraAt(track.keys, now);
           const s = FW / cam.vw;
           const dpr = track.viewport.dpr;
           const x0 = cam.cx - cam.vw / 2;
           const y0 = cam.cy - FH / s / 2;
-          const put = (img, alpha, c) => ((ctx.globalAlpha = alpha), ctx.drawImage(img, (c.cx - c.vw / 2) * dpr, (c.cy - (FH * c.vw) / FW / 2) * dpr, c.vw * dpr, ((FH * c.vw) / FW) * dpr, 0, 0, FW, FH));
+          const cw = ctx.canvas.width;
+          const ch = ctx.canvas.height;
+          const put = (img, alpha, c) => ((ctx.globalAlpha = alpha), ctx.drawImage(img, (c.cx - c.vw / 2) * dpr, (c.cy - (FH * c.vw) / FW / 2) * dpr, c.vw * dpr, ((FH * c.vw) / FW) * dpr, 0, 0, cw, ch));
           // half a frame of shutter while the camera moves: the mean of the views it passes (the k-th drawn at 1/k)
-          const cut = track.keys.findLast((k) => !k.d && k.t <= f).t; // a key without a duration is a cut: nothing before it is in the shutter
-          const past = cameraAt(track.keys, Math.max(cut, f - 0.5));
+          const cut = track.keys.findLast((k) => !k.d && k.t <= now).t; // a key without a duration is a cut: nothing before it is in the shutter
+          const past = cameraAt(track.keys, Math.max(cut, now - 0.5));
           const way = Math.max(Math.hypot(past.cx - cam.cx, past.cy - cam.cy) * s, Math.abs(past.vw / cam.vw - 1) * FW * 0.5); // px of the clip
           const views = way < 1 ? 1 : Math.min(20, Math.ceil(way / 1.2));
-          const img = await shot(f);
+          const img = await shot(now);
           put(img, 1, cam);
-          for (let k = 2; k <= views; k++) put(img, 1 / k, cameraAt(track.keys, Math.max(cut, f - (0.5 * (k - 1)) / (views - 1))));
-          if (back > 0) put(await shot(0), back, cameraAt(track.keys, 0));
+          for (let k = 2; k <= views; k++) put(img, 1 / k, cameraAt(track.keys, Math.max(cut, now - (0.5 * (k - 1)) / (views - 1))));
+          const soft = track.dissolves.findLast(([at, d]) => at <= now && now < at + d);
+          if (soft) put(await shot(soft[0] - 1), 1 - inOut((now - soft[0] + 1) / (soft[1] + 1)), cameraAt(track.keys, soft[0] - 1));
+          if (back > 0 && !track.outro) put(await shot(0), back, cameraAt(track.keys, 0));
           // the pointer grows a little with the camera, and dips on a press
-          const [cx, cy, down] = track.frames[f];
+          const [cx, cy, down] = track.frames[now];
           const size = clamp(0.95 + 0.25 * s, 1.2, 1.5) * (down ? 0.88 : 1);
           cursor.style.transform = `translate(${(cx - x0) * s - 2 * size}px, ${BAR + (cy - y0) * s - 2 * size}px) scale(${size})`;
-          const c = track.clicks.filter((k) => k <= f).at(-1);
-          const age = c === undefined ? 1 : (f - c) / 12;
+          const c = track.clicks.filter((k) => k <= now).at(-1);
+          const age = c === undefined ? 1 : (now - c) / 12;
           ring.style.display = age < 1 ? "" : "none";
           if (age < 1) {
             const [rx, ry] = track.frames[c];
             const r = 10 + 24 * outCubic(age);
             Object.assign(ring.style, { left: `${(rx - x0) * s - r}px`, top: `${BAR + (ry - y0) * s - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, opacity: String(0.7 * (1 - age)) });
+          }
+          const again = clamp(back * 1.8 - 0.8);
+          // the lines over the window: one goes as the next one comes; the first stands there from the first frame
+          const lines = [...document.querySelectorAll(".line")];
+          track.captions.forEach(([at], i) => {
+            const next = track.captions[i + 1]?.[0] ?? from;
+            const come = i ? outCubic(clamp((f - at - 5) / 10)) : 1;
+            const go = clamp((next + 5 - f) / 6);
+            lines[i].style.opacity = i === 0 && back > 0 ? again : Math.min(come, go);
+            lines[i].style.transform = `translateY(${(1 - come) * 14}px)`;
+          });
+          if (track.outro) {
+            // back to the start: the mark goes first, then the window comes
+            win.style.opacity = back > 0 ? again : 1 - over;
+            win.style.transform = back > 0 ? "" : `scale(${1 - 0.04 * over})`;
+            end.hidden = f < from;
+            const ms = ((f - from - 8) / FPS) * 1000; // the mark's own entrance (mark-motion.css), by the clock of the film
+            for (const a of end.getAnimations({ subtree: true })) (a.pause(), (a.currentTime = Math.max(0, ms)));
+            const k = (at, d) => outCubic(clamp((ms / 1000 - at) / d));
+            $("#end .mg-motion").style.visibility = ms > 0 ? "" : "hidden";
+            $("#end .word").style.clipPath = `inset(-10% ${100 - 100 * k(0.45, 0.7)}% -10% 0)`;
+            $("#end p").style.opacity = k(1, 0.6);
+            $("#end p").style.transform = `translateY(${(1 - k(1, 0.6)) * 12}px)`;
+            end.style.opacity = 1 - clamp(back * 2.4);
           }
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         },
