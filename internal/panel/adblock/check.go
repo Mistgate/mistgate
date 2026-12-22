@@ -56,12 +56,15 @@ func (s *Service) Check(ctx context.Context, domain string) (*adminv1.CheckAdblo
 		if err != nil {
 			continue // a source without a copy is not in the built list either
 		}
-		c, ok := scan(f, chain)
+		c, ok := scan(ctx, f, chain)
 		_ = f.Close()
 		if ok {
 			c.id = sources[i].id
 			copies = append(copies, c)
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, connect.NewError(connect.CodeCanceled, err)
 	}
 	if len(copies) == 0 {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("adblock_list_not_ready"))
@@ -69,13 +72,17 @@ func (s *Service) Check(ctx context.Context, domain string) (*adminv1.CheckAdblo
 	return verdict(name, copies, rules, own), nil
 }
 
-// scan reads one stored copy for the rules on the names of chain. False: the copy is not one that a list is built with.
-func scan(r io.Reader, chain map[string]bool) (found, bool) {
+// scan reads one stored copy for the rules on the names of chain. False: the copy is not one that a list is built with, or
+// ctx ended.
+func scan(ctx context.Context, r io.Reader, chain map[string]bool) (found, bool) {
 	c := found{list: &List{rules: map[rule]bool{}, bad: map[rule]bool{}}, lines: map[rule]string{}}
 	in := bufio.NewScanner(r)
 	in.Buffer(nil, maxSource+1)
 	blocking := 0
-	for in.Scan() {
+	for n := 0; in.Scan(); n++ {
+		if n%4096 == 0 && ctx.Err() != nil {
+			return c, false
+		}
 		line, ok := ruleText(strings.TrimPrefix(in.Text(), bom))
 		if !ok {
 			continue

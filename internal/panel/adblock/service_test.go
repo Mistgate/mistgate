@@ -444,6 +444,15 @@ func TestServiceStoresNoCopyWithoutAList(t *testing.T) {
 	}
 	f.failed(0, "build_failed", minBlocking, time.Hour)
 	f.failed(1, "build_failed", minBlocking, time.Hour)
+
+	// The owner's new rule is built with the old copies: the downloads are owed all the same.
+	f.rules.Block = []string{"mine.example"}
+	f.asked(f.later(time.Minute))
+	if len(f.published) != 2 || !f.has("mine.example") {
+		t.Fatalf("published %d lists", len(f.published))
+	}
+	f.failed(0, "build_failed", minBlocking, time.Hour-time.Minute)
+	f.failed(1, "build_failed", minBlocking, time.Hour-time.Minute)
 	f.asked(f.later(time.Hour), urlA, urlB)
 	f.asked(f.later(time.Hour))
 	f.asked(f.later(time.Hour), urlA, urlB)
@@ -613,8 +622,9 @@ func TestServiceListsDuringADownload(t *testing.T) {
 		return f.web.RoundTrip(r)
 	})}
 	f.check()
+	f.later(25 * time.Hour) // with a copy of each stored
 	const downloading = adminv1.AdblockListState_ADBLOCK_LIST_STATE_DOWNLOADING
-	if want := []adminv1.AdblockListState{downloading, downloading, downloading, downloading}; !slices.Equal(seen, want) {
+	if want := slices.Repeat([]adminv1.AdblockListState{downloading}, 8); !slices.Equal(seen, want) {
 		t.Errorf("during the downloads: %v", seen)
 	}
 }
@@ -627,7 +637,6 @@ func TestServiceListErrorCodes(t *testing.T) {
 	good := blockList("a", minBlocking, "")
 	for code, body := range map[string]string{
 		"http_status":   "",
-		"unreachable":   "redirect:http://lists.example/a",
 		"too_few_names": "<!DOCTYPE html>\n<p>Sign in to continue</p>\n",
 		"canary":        good + "||google.com^\n",
 		"too_large":     good + "!" + strings.Repeat("x", maxSource),
@@ -641,6 +650,18 @@ func TestServiceListErrorCodes(t *testing.T) {
 			f.ready(1, minBlocking)
 		})
 	}
+	t.Run("unreachable", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.cfg.HTTPClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			if u := r.URL.String(); u == urlA || u == altA {
+				return nil, errors.New("no route to host")
+			}
+			return f.web.RoundTrip(r)
+		})}
+		f.check()
+		f.failed(0, "unreachable", 0, time.Hour)
+		f.ready(1, minBlocking)
+	})
 }
 
 // Retry drops the pause after a failed download, wakes a running service and is taken once a minute.
@@ -684,5 +705,9 @@ func TestServiceRetry(t *testing.T) {
 	f.now = f.now.Add(time.Second)
 	if !f.svc.Retry() {
 		t.Error("not taken after a minute")
+	}
+	f.now = f.now.Add(-time.Hour)
+	if !f.svc.Retry() {
+		t.Error("not taken after the clock was put back")
 	}
 }

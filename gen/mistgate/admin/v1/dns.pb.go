@@ -268,7 +268,8 @@ const (
 	AdblockListState_ADBLOCK_LIST_STATE_DOWNLOADING AdblockListState = 2
 	// The stored copy is in use and nothing is owed.
 	AdblockListState_ADBLOCK_LIST_STATE_READY AdblockListState = 3
-	// The last attempt failed (error_code). With names above 0 an older copy stays in use.
+	// The last attempt failed (error_code). With names above 0 an older copy stays in use;
+	// after "store_failed" the nodes already have the new one, which is not kept.
 	AdblockListState_ADBLOCK_LIST_STATE_FAILED AdblockListState = 4
 )
 

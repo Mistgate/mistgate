@@ -1471,7 +1471,8 @@ export enum AdblockListState {
   READY = 3,
 
   /**
-   * The last attempt failed (error_code). With names above 0 an older copy stays in use.
+   * The last attempt failed (error_code). With names above 0 an older copy stays in use;
+   * after "store_failed" the nodes already have the new one, which is not kept.
    *
    * @generated from enum value: ADBLOCK_LIST_STATE_FAILED = 4;
    */

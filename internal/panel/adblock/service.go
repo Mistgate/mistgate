@@ -155,7 +155,8 @@ func (s *Service) Reload() {
 // otherwise. It may be called from any goroutine and never waits.
 func (s *Service) Retry() bool {
 	now, last := s.cfg.Now().UnixNano(), s.retried.Load()
-	if last != 0 && now-last < int64(retryEvery) || !s.retried.CompareAndSwap(last, now) {
+	since := now - last // below 0: the clock was put back
+	if last != 0 && since >= 0 && since < int64(retryEvery) || !s.retried.CompareAndSwap(last, now) {
 		return false
 	}
 	select {
@@ -387,7 +388,7 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, rules
 		return
 	}
 	for i := range fresh {
-		if s.src[i].code == "build_failed" {
+		if s.src[i].code == "build_failed" && s.src[i].retry.IsZero() { // with a download owed, what is built is the old copy
 			s.src[i].code = ""
 		}
 		if fresh[i].list == nil {

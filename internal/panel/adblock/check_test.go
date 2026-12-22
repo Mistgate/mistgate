@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -165,6 +166,11 @@ func TestCheckRefusals(t *testing.T) {
 	if _, err := f.svc.Check(context.Background(), "secret.example"); err != nil {
 		t.Fatal(err)
 	}
+	gone, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := f.svc.Check(gone, "secret.example"); connect.CodeOf(err) != connect.CodeCanceled {
+		t.Errorf("a caller that went away: %v", err)
+	}
 	if strings.Contains(f.logs.String(), "secret") {
 		t.Errorf("the checked name is in the log: %s", f.logs.String())
 	}
@@ -172,4 +178,37 @@ func TestCheckRefusals(t *testing.T) {
 	f.spoil(0)
 	f.spoil(1)
 	refused("secret.example", connect.CodeFailedPrecondition, "adblock_list_not_ready")
+}
+
+// The calls of the other goroutines while Run downloads, builds and stores: the race detector watches them.
+func TestCallsWhileTheListsAreBuilt(t *testing.T) {
+	f := newFixture(t)
+	published := make(chan []byte, 4)
+	f.svc.cfg.Publish = func(list []byte) { published <- list }
+	ctx, cancel := context.WithCancel(context.Background())
+	var run sync.WaitGroup
+	run.Go(func() { f.svc.Run(ctx) })
+	defer run.Wait()
+	defer cancel()
+	for built := false; !built; {
+		select {
+		case <-published:
+			built = true
+		default:
+		}
+		f.svc.Retry()
+		if l := f.svc.Lists(); len(l.Lists) != len(sources) {
+			t.Fatalf("lists: %v", l)
+		}
+		r, err := f.svc.Check(ctx, "a1.example")
+		if connect.CodeOf(err) == connect.CodeFailedPrecondition && !built {
+			continue // nothing is stored yet
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if built && r.Verdict != byList {
+			t.Errorf("after the build: %v", r)
+		}
+	}
 }
