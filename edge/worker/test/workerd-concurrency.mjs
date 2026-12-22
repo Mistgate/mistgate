@@ -78,6 +78,7 @@ const mf = new Miniflare(
       { type: "CompiledWasm", path: "panel.wasm", contents: readFileSync(wasmPath) },
     ],
     compatibilityDate: "2026-10-01",
+    cf: false, // no request.cf data: fetching it needs the network
     d1Databases: { DB: "edge" },
     durableObjects: { LIMITER: { className: "Limiter", useSQLite: true }, NODELINK: { className: "NodeLink", useSQLite: true } },
     bindings: {
