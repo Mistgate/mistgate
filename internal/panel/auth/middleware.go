@@ -74,6 +74,9 @@ func ContextWithMirrorClient(ctx context.Context, node string, ip netip.Addr) co
 	return context.WithValue(context.WithValue(ctx, clientIPKey{}, ip), mirrorNodeKey{}, node)
 }
 
+// BehindMirror says whether a mirror node passed the request of ctx on.
+func BehindMirror(ctx context.Context) bool { return ctx.Value(mirrorNodeKey{}) != nil }
+
 // ClientKey is SourceKey(ip) as the limiter key of the request of ctx. Behind a mirror node it names the node too, so that
 // what a mirror says about its clients can only lock out the people behind that mirror.
 func ClientKey(ctx context.Context, ip netip.Addr) string {

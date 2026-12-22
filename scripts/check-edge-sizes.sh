@@ -47,7 +47,9 @@ entries=(
   # (13.5 KiB over 53 on their own, admin and fleet code).
   # It also holds the snapshots for the subscription mirrors (35 KiB over 53 on their own): keeping an answer is code of the
   # public Worker, revoking it of the jobs Worker, each within its own limit below.
-  "mistgate-edge:54"
+  # 55 with the sealed sync of the Mistgate client through a mirror (54.0 MiB measured, 3 KiB over 54): it is the public Worker's code,
+  # which stays within its own limit below; this entry is the sum and ships nowhere.
+  "mistgate-edge:55"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
@@ -61,7 +63,10 @@ entries=(
   # 135 bytes over): the seven new alert kinds (the AlertKind enum, their Telegram texts and the health kinds) and the NodeCheck
   # command of the agent contract are generated and panel code that every wireCore Worker links; nothing of the checks runs here.
   # They cannot move to another role: the Telegram texts are one switch for every kind.
-  "mistgate-edge-public:31"
+  # 32 MiB with the sealed sync of the Mistgate client through a mirror (30.98 MiB measured, 16 KiB left under 31, too little for
+  # the next change): crypto/hpke with all its suites, opening the request and sealing the answer, 104 KiB. It cannot move to
+  # another role: this Worker answers the sync of the apps, and a sealed one is the same sync.
+  "mistgate-edge-public:32"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its
   # proto package and its health code are VPS-only and are not linked), but the fields a probe point adds to the shared

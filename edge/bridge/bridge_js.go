@@ -555,7 +555,7 @@ func requestFromJS(value js.Value) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	var bodyReader io.Reader
+	var bodyReader io.Reader = http.NoBody // handlers read the body without asking whether there is one
 	if body != nil {
 		bodyReader = bytes.NewReader(body)
 	}

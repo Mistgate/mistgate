@@ -279,8 +279,8 @@ func subMirrorBatchProof(t *testing.T, st *Store) {
 		}
 	}
 	choices()
-	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_smb', 1)`)
-	choices(SubMirrorChoice{NodeID: "nod_smb", CreatedAt: 1})
+	exec(`INSERT INTO sub_mirror (node_id, created_at, name) VALUES ('nod_smb', 1, 'm1.example.com')`)
+	choices(SubMirrorChoice{NodeID: "nod_smb", CreatedAt: 1, Name: "m1.example.com"})
 	mirrorFlag(true)
 	get(0, 1000, nil, 0, false, false)
 	get(7, 1000, nil, 0, false, true) // an empty table and a node that holds something
@@ -390,5 +390,9 @@ func subMirrorChosenProof(t *testing.T, st *Store) {
 	exec(`INSERT INTO sub_mirror (node_id, name, created_at) VALUES (?, 'late.example.com', 31)`, id(2)) // and is not listed, whatever the table holds
 	if rows, err := st.SubMirrors(ctx); err != nil || len(rows) != MaxSubMirrors-1 {
 		t.Fatalf("mirrors in the end = %v, %v", rows, err)
+	}
+	exec(`UPDATE sub_mirror SET created_at = 1 WHERE node_id = ?`, id(5)) // the order the apps get them in
+	if rows, err := st.SubMirrorChoices(ctx); err != nil || len(rows) != MaxSubMirrors-1 || rows[0].NodeID != id(5) || rows[1].NodeID != id(0) {
+		t.Fatalf("chosen in the end = %v, %v", rows, err)
 	}
 }

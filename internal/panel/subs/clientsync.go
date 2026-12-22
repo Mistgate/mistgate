@@ -45,8 +45,9 @@ type ClientAPI interface {
 // A drift between the interface and the service would silently turn the endpoints into the decoy.
 var _ ClientAPI = (*access.Service)(nil)
 
-// clientAPIRoute recognizes the tokenless client endpoints (<prefix>/client/sync, /leave, /debug and /debug/decline). They are routed before the
-// subscription-token lockout so that a valid device key keeps working from a network whose unknown-token misses are locked out.
+// clientAPIRoute recognizes the tokenless client endpoints (<prefix>/client/sync, /sealed, /leave, /debug and /debug/decline). They are
+// routed before the subscription-token lockout so that a valid device key keeps working from a network whose unknown-token misses are
+// locked out.
 func clientAPIRoute(r *http.Request, prefix string) string {
 	p := r.URL.Path
 	if prefix != "" {
@@ -57,6 +58,8 @@ func clientAPIRoute(r *http.Request, prefix string) string {
 		return "sync"
 	case "/client/leave":
 		return "leave"
+	case "/client/sealed":
+		return "sealed"
 	case "/client/debug":
 		return "debug"
 	case "/client/debug/decline":
@@ -97,6 +100,9 @@ func (h *handler) serveClientAPI(w http.ResponseWriter, r *http.Request, route, 
 		refusal = "device_blocked"
 	case err != nil:
 		h.clientAPIFailed(w, "client_api_key_lookup_failed", err)
+		return
+	}
+	if c, ok := w.(*sealedCall); ok && !h.sealedIsNew(ctx, c) {
 		return
 	}
 	// The budget is the device's; a removed or blocked one has no device here, so its key (a hash of it) stands for it.
@@ -177,7 +183,12 @@ func (h *handler) serveClientSync(w http.ResponseWriter, r *http.Request, dev st
 		h.clientAPIFailed(w, "client_api_sync_failed", err)
 		return
 	}
-	in := clientSyncInput{DeviceID: dev.ID, View: view, Brand: h.brand(ctx), Settings: set, ProbeOn: h.probeOn(ctx)}
+	mirrors, err := h.clientMirrors(ctx, caps)
+	if err != nil { // without them the client would forget the ones it knows
+		h.clientAPIRetry(w, "sync", err)
+		return
+	}
+	in := clientSyncInput{DeviceID: dev.ID, View: view, Mirrors: mirrors, Brand: h.brand(ctx), Settings: set, ProbeOn: h.probeOn(ctx)}
 	if n := access.ParseClientNotify(caps); h.cfg.ClientEvents != nil && (n.Events || n.Notify != "") {
 		events, err := h.cfg.ClientEvents(ctx, dev, h.cfg.Now(), n)
 		if err != nil { // the rest of the answer is still good: the events come with the next sync
@@ -260,18 +271,26 @@ func (h *handler) staleKey(w http.ResponseWriter, r *http.Request, route string,
 	case route == "sync" && linkMoved(dev, owner):
 		jsonError(w, http.StatusUnauthorized, "link_changed", "")
 	default:
-		h.cfg.Log.Warn("client API request asked to retry", "code", "client_api_retry", "route", route, "err", cause)
-		w.Header().Set(subhdr.RetryAfter, clientRetryAfter)
-		jsonError(w, http.StatusServiceUnavailable, "retry", "")
+		h.clientAPIRetry(w, route, cause)
 	}
+}
+
+func (h *handler) clientAPIRetry(w http.ResponseWriter, route string, cause error) {
+	h.cfg.Log.Warn("client API request asked to retry", "code", "client_api_retry", "route", route, "err", cause)
+	w.Header().Set(subhdr.RetryAfter, clientRetryAfter)
+	jsonError(w, http.StatusServiceUnavailable, "retry", "")
 }
 
 // clientRetryAfter is the seconds a client waits before it repeats a request that was answered 503 retry.
 const clientRetryAfter = "5"
 
 // clientAPIMiss is the decoy for a stranger, counted as a miss the way an unknown token is (not counted again when the
-// network is locked out already).
+// network is locked out already). A sealed request gets it from serveClientSealed, not sealed.
 func (h *handler) clientAPIMiss(w http.ResponseWriter, r *http.Request, client string, locked bool) {
+	if c, ok := w.(*sealedCall); ok {
+		c.stranger, c.locked = true, locked
+		return
+	}
 	if !locked { // nothing gates on more misses of a network that is blocked already
 		h.miss(r.Context(), client)
 	}
@@ -472,6 +491,9 @@ type clientSyncAnswer struct {
 	// Events are the notices for the app, only for a client that announced "events=1" and only when there are some (an old client's
 	// body, and so its ETag, is the same as before): newest first, 20 at most, 7 days; the app tells its own by id.
 	Events []store.UserAppEvent `json:"events,omitempty"`
+	// Mirrors are there in every answer to a client that announced "mirrors=2" while the owner has a mirror, whatever the person's
+	// status: an answer without them says there are none.
+	Mirrors *clientSyncMirrors `json:"mirrors,omitempty"`
 
 	// Reason is why an active person gets no servers although they have access: "app_disabled", the Mistgate app is switched off for
 	// them. Absent otherwise.
@@ -489,6 +511,7 @@ type clientSyncInput struct {
 	DebugRequest *clientSyncDebugRequest // the device's open request for them
 	DNS          *dns.Preset             // the preset of the link apps; nil = none (the field is then absent)
 	Events       []store.UserAppEvent    // the notices for the app of a client that asked for them
+	Mirrors      *clientSyncMirrors      // nil = none, or the client does not know them
 }
 
 // buildClientSync makes the body of an answer. A person without access (disabled, expired, over the quota) gets the status, the
@@ -529,6 +552,7 @@ func buildClientSync(in clientSyncInput) clientSyncAnswer {
 		answer.Telegram = clientTelegramOf(v)
 	}
 	answer.Events = in.Events
+	answer.Mirrors = in.Mirrors
 	return answer
 }
 

@@ -48,6 +48,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/warp"
 	"github.com/mistgate/mistgate/internal/release"
 	"github.com/mistgate/mistgate/internal/statehash"
+	"github.com/mistgate/mistgate/internal/submirror"
 )
 
 func globalpingIPv6Error(err error) error {
@@ -168,9 +169,8 @@ func (b base) fleetConfig(desired func(ctx context.Context, nodeID string) ([]st
 }
 
 // serveMirrors lets the mirror nodes pass requests on to the subscriptions of cfg (ADR 0020).
-func (b base) serveMirrors(cfg *httpserver.Config) {
-	cfg.Mirrors = mirror.NewPass(b.st, b.vlt.Derive(mirror.PassKeyLabel), b.log, b.c.Clock)
-	cfg.MirrorPrefix = b.in.SubPrefix
+func (p subParts) serveMirrors(b base, cfg *httpserver.Config) {
+	cfg.Mirrors, cfg.MirrorPrefix = p.pass, b.in.SubPrefix
 }
 
 // accessConfig is the access service's configuration, the same in every role.
@@ -196,13 +196,14 @@ type subParts struct {
 	dns   *dns.Service
 	cache *subsettings.Cache
 	brand func(ctx context.Context) (settings.Settings, error)
+	pass  *mirror.Pass // of the mirror nodes
 	cfg   subs.Config
 }
 
 // newSubParts builds them. migrate says whether this Worker owns the data migrations of the settings (the admin and the VPS
 // process do; a public Worker only reads).
 func (b base) newSubParts(migrate bool) subParts {
-	p := subParts{dns: dns.New(b.st)}
+	p := subParts{dns: dns.New(b.st), pass: mirror.NewPass(b.st, b.vlt.Derive(mirror.PassKeyLabel), b.log, b.c.Clock)}
 	if migrate {
 		p.cache = subsettings.NewCache(b.st, b.log)
 	} else {
@@ -213,6 +214,7 @@ func (b base) newSubParts(migrate bool) subParts {
 		Title: b.c.Title, BaseURL: b.subBase, BaseURLFunc: b.subBaseNow, Settings: p.cache, Brand: p.brand,
 		Routing: subs.HappRouting(p.dns), Events: b.st, Log: b.log,
 		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st, Mirror: b.mirror,
+		ClientMirrors: &subs.ClientMirrors{Key: submirror.NewClientKey(b.vlt.Derive(submirror.ClientKeyLabel)), Names: p.pass.Names},
 		PageKey:       b.vlt.Derive(pagepass.KeyLabel), // the page password of every user: computed from the token, nothing stored
 		Announcements: b.st.Announcements,
 		ClientEvents: func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {

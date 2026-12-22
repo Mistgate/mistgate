@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"io"
 	"log/slog"
 	"strconv"
@@ -56,6 +57,7 @@ type Pass struct {
 
 type passList struct {
 	chosen map[string]int64 // node id -> the time of its row; never changed once stored
+	names  []string         // of the mirrors that have one, in the order they were chosen
 	read   time.Time        // when the last read that worked began; zero: none did
 	next   time.Time        // no read before it
 }
@@ -79,20 +81,34 @@ func (p *Pass) Node(ctx context.Context, header string) (string, bool) {
 	if err != nil || !hmac.Equal([]byte(secret), []byte(PassSecret(p.key, id, createdAt))) {
 		return "", false
 	}
-	if now, ok := p.chosen(ctx)[id]; !ok || now != createdAt { // unchosen since, or chosen again
+	l := p.current(ctx)
+	if l == nil {
+		return "", false
+	}
+	if now, ok := l.chosen[id]; !ok || now != createdAt { // unchosen since, or chosen again
 		return "", false
 	}
 	return id, true
 }
 
-// chosen is the chosen nodes with the time of their rows. While one caller reads them again the others go on with the old list,
-// or wait for that read when there is none they may use.
-func (p *Pass) chosen(ctx context.Context) map[string]int64 {
+var errUnread = errors.New("mirror: the chosen nodes could not be read")
+
+// Names returns the names of the mirrors.
+func (p *Pass) Names(ctx context.Context) ([]string, error) {
+	if l := p.current(ctx); l != nil {
+		return l.names, nil
+	}
+	return nil, errUnread
+}
+
+// current is the list to go by, nil when there is none that may be trusted. While one caller reads it again the others go on with
+// the old one, or wait for that read when there is none they may use.
+func (p *Pass) current(ctx context.Context) *passList {
 	l := p.list.Load()
 	if l == nil || !p.now().Before(l.next) {
 		if !p.reading.TryLock() {
 			if l != nil && p.now().Sub(l.read) < passListMax {
-				return l.chosen
+				return l
 			}
 			p.reading.Lock()
 		}
@@ -105,7 +121,7 @@ func (p *Pass) chosen(ctx context.Context) map[string]int64 {
 	if p.now().Sub(l.read) >= passListMax {
 		return nil
 	}
-	return l.chosen
+	return l
 }
 
 // read returns the list of now, or old with a pause before the next try.
@@ -124,9 +140,12 @@ func (p *Pass) read(ctx context.Context, old *passList) *passList {
 		l.next = p.now().Add(passRetry)
 		return &l
 	}
-	chosen := make(map[string]int64, len(nodes))
+	l := &passList{chosen: make(map[string]int64, len(nodes)), read: began, next: began.Add(passListFor)}
 	for _, n := range nodes {
-		chosen[n.NodeID] = n.CreatedAt
+		l.chosen[n.NodeID] = n.CreatedAt
+		if n.Name != "" {
+			l.names = append(l.names, n.Name)
+		}
 	}
-	return &passList{chosen: chosen, read: began, next: began.Add(passListFor)}
+	return l
 }

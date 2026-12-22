@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -116,6 +117,31 @@ func TestPass(t *testing.T) {
 	}
 	now = now.Add(passListMax)
 	trusted(header(b), "")
+}
+
+func TestPassNames(t *testing.T) {
+	st := &passStore{}
+	st.set(nil, nil, store.SubMirrorChoice{NodeID: "nod_b", Name: "b.example.com"}, store.SubMirrorChoice{NodeID: "nod_new"},
+		store.SubMirrorChoice{NodeID: "nod_a", Name: "a.example.com"})
+	now := time.Unix(1000, 0)
+	p := NewPass(st, make([]byte, 32), nil, func() time.Time { return now })
+	names := func(want ...string) {
+		t.Helper()
+		if got, err := p.Names(t.Context()); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("names = %q, %v; want %q", got, err, want)
+		}
+	}
+	names("b.example.com", "a.example.com")
+	st.set(errors.New("down"), nil)
+	now = now.Add(passListFor)
+	names("b.example.com", "a.example.com")
+	now = now.Add(passListMax)
+	if got, err := p.Names(t.Context()); err == nil { // not "there are none": the apps would forget them
+		t.Fatalf("names of a list that is too old: %q", got)
+	}
+	st.set(nil, nil)
+	now = now.Add(passRetry)
+	names()
 }
 
 // The first requests of a process wait for the one read instead of being refused or reading too.
