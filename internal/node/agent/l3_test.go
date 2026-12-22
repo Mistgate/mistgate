@@ -1276,3 +1276,54 @@ func TestNodeResolverOffByDefault(t *testing.T) {
 		t.Errorf("off: %d more calls", len(calls))
 	}
 }
+
+// servedListen is a ResolverListen that opens everything it is asked for and reports how much that was.
+func servedListen(calls chan<- int) func([]netip.Prefix) ([]netip.Addr, error) {
+	return func(want []netip.Prefix) (served []netip.Addr, err error) {
+		calls <- len(want)
+		for _, p := range want {
+			served = append(served, p.Addr())
+		}
+		return served, nil
+	}
+}
+
+// Switched off while the node was away: the HelloAck brings it, the rules follow, and a restart does not bring it back.
+func TestNodeResolverSwitchedOffWhileOfflineStaysOff(t *testing.T) {
+	x := newL3Tuned(t, 3, false, func(a *Agent) {
+		a.sweepEvery = time.Hour
+		a.cfg.ResolverListen = servedListen(make(chan int, 32))
+	})
+	x.waitConnected()
+	ds := fullState(1, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1")))
+	ds.Settings = &pb.NodeSettings{NodeResolverEnabled: true, StatsIntervalS: 7}
+	mustApply(t, x.panel, ds)
+	x.panel.settings.Store(&pb.NodeSettings{})
+	x.panel.dropConn()
+	x.waitConnected()
+	eventually(t, func() bool { s := x.tun.lastSet(); return len(s) == 1 && !s[0].DNS }, "the rules follow the HelloAck")
+	eventually(t, func() bool {
+		m, err := loadState(x.dir, func(string) bool { return true })
+		return err == nil && !m.settings.GetNodeResolverEnabled() && m.settings.GetStatsIntervalS() == 7
+	}, "a restart must not switch it on again, nor lose the other settings")
+}
+
+func TestNodeResolverOffClosesSocketsWhenTheFirewallFails(t *testing.T) {
+	calls := make(chan int, 32)
+	x := newL3Tuned(t, 3, false, func(a *Agent) {
+		a.sweepEvery = time.Hour
+		a.cfg.ResolverListen = servedListen(calls)
+	})
+	x.waitConnected()
+	ds := fullState(1, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1")))
+	ds.Settings = &pb.NodeSettings{NodeResolverEnabled: true}
+	mustApply(t, x.panel, ds)
+	for len(calls) > 0 {
+		<-calls
+	}
+	x.tun.setErr(errors.New("nft failed"))
+	mustApply(t, x.panel, &pb.DesiredState{Revision: 2, BaseRevision: 1, Settings: &pb.NodeSettings{}})
+	if len(calls) != 1 || <-calls != 0 {
+		t.Fatal("the sockets stay open")
+	}
+}

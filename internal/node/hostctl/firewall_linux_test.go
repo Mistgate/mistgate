@@ -221,6 +221,7 @@ func TestSyncInboundPortsReportsForeignTCPDeny(t *testing.T) {
 // reverse relays back.
 func TestSyncInboundPortsLeavesADenyOfTheResolverPort(t *testing.T) {
 	h, _ := testHost(t)
+	h.tun.dns = "dnat" // the node resolver is on
 	enableUFW(t, h, "yes")
 	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp", "deny 15353/tcp"}}
 	h.run = fw.run
@@ -330,6 +331,7 @@ func TestSyncInboundPortsRetriesAFailureRarely(t *testing.T) {
 
 func TestSyncInboundPortsReportsOnlyPortsFirewalldDoesNotOpen(t *testing.T) {
 	h, calls := testHost(t)
+	h.tun.dns = "dnat" // the node resolver is on
 	h.run = func(ctx context.Context, _ string, name string, args ...string) ([]byte, error) {
 		*calls = append(*calls, call{name: name, args: strings.Join(args, " ")})
 		if _, ok := ctx.Deadline(); !ok {
@@ -387,5 +389,20 @@ func TestUFWEnabled(t *testing.T) {
 	}
 	if ufwEnabled(filepath.Join(dir, "missing")) || ufwEnabled("") {
 		t.Error("a missing ufw.conf counts as enabled")
+	}
+}
+
+// Without the node resolver its port is an ordinary one: an inbound of the owner there is reported when it is closed.
+func TestSyncInboundPortsReportsADenyOfAListenerOnTheResolverPort(t *testing.T) {
+	h, _ := testHost(t)
+	enableUFW(t, h, "yes")
+	fw := &fakeUFW{t: t, rules: []string{"deny 15353/tcp"}}
+	h.run = fw.run
+	if err := h.SyncInboundPorts(context.Background(), nil, []uint16{15353}); err == nil || !strings.Contains(err.Error(), "deny 15353/tcp") {
+		t.Fatalf("resolver off, the owner's listener is closed, err = %v", err)
+	}
+	h.tun.dns = "dnat" // switched on: the same ports, another verdict
+	if err := h.SyncInboundPorts(context.Background(), nil, []uint16{15353}); err != nil {
+		t.Fatalf("resolver on: %v", err)
 	}
 }

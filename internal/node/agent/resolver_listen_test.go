@@ -5,7 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
-	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,22 +24,12 @@ func TestResolverListenErrorIsLoggedOnce(t *testing.T) {
 		t.Fatalf("warnings = %d", got)
 	}
 }
-func TestResolverCapability(t *testing.T) {
+
+// A panel must not take this agent for one whose resolver may be switched on.
+func TestResolverCapabilityIsNotAnnouncedYet(t *testing.T) {
 	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) { c.ResolverListen = func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil } }})
-	has := func() bool {
-		for _, c := range h.a.capabilities() {
-			if c == agentcap.NodeResolver {
-				return true
-			}
-		}
-		return false
-	}
-	if got := has(); got != (runtime.GOOS == "linux") {
-		t.Fatalf("capability = %v", got)
-	}
-	h.a.cfg.ResolverListen = nil
-	if has() {
-		t.Fatal("capability without listener")
+	if slices.Contains(h.a.capabilities(), agentcap.NodeResolver) {
+		t.Fatal("announced")
 	}
 }
 

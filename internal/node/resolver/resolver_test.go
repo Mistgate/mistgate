@@ -321,7 +321,7 @@ func TestHostResolversAndRebuild(t *testing.T) {
 		t.Fatal(got)
 	}
 	servers := []string{"192.0.2.1"}
-	h := New(func() []string { return servers }, nil)
+	h := New(func() []string { return servers }, func() bool { return true }, nil)
 	a := h.current()
 	if h.current() != a {
 		t.Fatal("rebuilt unchanged resolver")
@@ -903,7 +903,7 @@ func TestHostResolversMissingFile(t *testing.T) {
 }
 func TestRebuildKeySeparatesServers(t *testing.T) {
 	servers := []string{"a", "bc"}
-	h := New(func() []string { return servers }, nil)
+	h := New(func() []string { return servers }, func() bool { return true }, nil)
 	r := h.current()
 	servers = []string{"ab", "c"}
 	if h.current() == r {

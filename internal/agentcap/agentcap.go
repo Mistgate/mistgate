@@ -15,6 +15,7 @@ const (
 	// AWGPrepare: the agent builds the AmneziaWG kernel module on request (PrepareAwgKernel).
 	AWGPrepare = "awg-prepare/1"
 	// NodeResolver: the agent follows NodeSettings.node_resolver_enabled (DNS in process and on AWG tunnel addresses).
+	// No agent announces it yet: that waits for the resolver core with the limits its first version lacks.
 	NodeResolver = "node-resolver/1"
 	VLESS        = "vless/1"
 	// VLESSUnknownKeys marks agents that report VLESS unknown-user-ID attempts in links/1.

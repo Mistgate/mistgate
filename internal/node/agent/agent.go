@@ -1701,7 +1701,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 		a.wakeOsStatusReader()
 	}
 	a.goBusy(func() { a.debugResume(s) }) // a capture that ended while the link was down
-	if a.clientIPv6DoctorPending.Load() {
+	if a.clientIPv6DoctorPending.Load() || a.resolverSwitched() {
 		a.submit(s, job{sweep: true}) // apply HelloAck settings before their doctor re-check
 	}
 	var wg sync.WaitGroup
@@ -2191,6 +2191,7 @@ func (a *Agent) handle(ctx context.Context, j job) {
 			}
 		}
 		a.syncOwnedIPv6(ctx)
+		a.saveResolverSwitch()
 		a.persistModel(nil, true)
 		// at revision 0 only a subscription host has something to run (its role, before the panel sent anything)
 		if m := a.snapshotModel(); m != nil && m.revision != 0 {

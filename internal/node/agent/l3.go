@@ -6,10 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
@@ -76,6 +77,29 @@ func (a *Agent) ClientIPv6Disabled() bool { return a.settings.Load().GetClientIp
 // for it on every session and query.
 func (a *Agent) NodeResolverEnabled() bool { return a.settings.Load().GetNodeResolverEnabled() }
 
+// resolverSwitched says the switch of the node resolver came with a HelloAck and is not in the saved model yet.
+func (a *Agent) resolverSwitched() bool {
+	m := a.snapshotModel()
+	return m != nil && m.revision != 0 && m.settings.GetNodeResolverEnabled() != a.NodeResolverEnabled()
+}
+
+// saveResolverSwitch puts that switch into the saved model: a restart would bring back the old one otherwise, for as long as
+// the panel cannot be reached. Runs on the worker.
+func (a *Agent) saveResolverSwitch() {
+	if !a.resolverSwitched() {
+		return
+	}
+	m := a.snapshotModel().clone()
+	st := &pb.NodeSettings{}
+	if m.settings != nil {
+		st = proto.Clone(m.settings).(*pb.NodeSettings)
+	}
+	st.NodeResolverEnabled = a.NodeResolverEnabled()
+	m.settings = st
+	a.setModel(m)
+	a.persistModel(m, false)
+}
+
 // WarpEvent turns an event of the WARP manager into an agent Event (warp_state, warp_needs_attention). The manager
 // is built before the agent, so its Emit option calls this through a closure.
 func (a *Agent) WarpEvent(ev warp.Event) {
@@ -118,9 +142,6 @@ func (a *Agent) reconnectWarp(ctx context.Context) *pb.CommandResult {
 // capabilities is the Hello.capabilities list of this build.
 func (a *Agent) capabilities() []string {
 	caps := []string{agentcap.Doctor, agentcap.Bandwidth, agentcap.ClientIPv6, agentcap.WSLink, agentcap.TCPCheck, agentcap.Decoy, agentcap.Links, agentcap.Links2, agentcap.Links3, agentcap.Journal, agentcap.Probe, agentcap.SNIScan, agentcap.Speed, agentcap.SpeedChannel, agentcap.SpeedMeter, agentcap.Debug, agentcap.LinkFetch, agentcap.SubHostControl}
-	if a.cfg.ResolverListen != nil && runtime.GOOS == "linux" {
-		caps = append(caps, agentcap.NodeResolver)
-	}
 	caps = append(caps, ipRegionCaps...)
 	caps = append(caps, siteReachCaps...)
 	if a.canOSUpdate() {
@@ -445,6 +466,9 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 			a.event(pb.Severity_SEVERITY_ERROR, "tunnel_failed", "", map[string]string{"error": msg})
 		}
 		a.tunErr = msg
+		if !resolverOn {
+			a.syncResolver(ctx, next, nil, false) // the switch-off does not wait for the firewall
+		}
 		a.syncTorrentGuard(ctx, next, nil, false)
 		return
 	}
