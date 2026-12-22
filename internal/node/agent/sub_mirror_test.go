@@ -40,7 +40,7 @@ func newMirrorRig(t *testing.T) *mirrorRig {
 	}
 	r := &mirrorRig{t: t, state: t.TempDir(), pub: pub, priv: priv, now: mirrorNow}
 	r.open()
-	r.m.setKey(pub)
+	r.m.set(pub, nil)
 	return r
 }
 
@@ -149,7 +149,7 @@ func TestSubMirrorApply(t *testing.T) {
 func TestSubMirrorKeyAndRestart(t *testing.T) {
 	r := newMirrorRig(t)
 	r.apply(1, r.snapshot("tok-a", "one", 1, time.Hour))
-	r.m.setKey(r.pub)
+	r.m.set(r.pub, nil)
 	r.open() // a restart keeps the role, the records and their size
 	r.want(1, "tok-a one 1")
 	if r.m.size != subMirrorBlock {
@@ -159,16 +159,16 @@ func TestSubMirrorKeyAndRestart(t *testing.T) {
 	// A record of another key is not taken.
 	other, _, _ := ed25519.GenerateKey(nil)
 	signer := r.pub
-	r.m.setKey(other)
+	r.m.set(other, nil)
 	r.apply(2, r.snapshot("tok-a", "one", 2, time.Hour))
 	r.pub = other
 	r.want(2) // another key started from 0 and dropped what the first signed
 
 	r.pub = signer
-	r.m.setKey(signer)
+	r.m.set(signer, nil)
 	r.want(0)
 	r.apply(1, r.snapshot("tok-a", "one", 1, time.Hour))
-	r.m.setKey(nil)
+	r.m.set(nil, nil)
 	if _, on := r.m.cursor(); on {
 		t.Fatal("still a mirror")
 	}
@@ -177,7 +177,7 @@ func TestSubMirrorKeyAndRestart(t *testing.T) {
 	}
 
 	// Records without a readable cursor are not trusted.
-	r.m.setKey(signer)
+	r.m.set(signer, nil)
 	r.apply(1, r.snapshot("tok-a", "one", 1, time.Hour))
 	if err := os.WriteFile(filepath.Join(r.m.dir, subMirrorStateFile), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
@@ -191,12 +191,12 @@ func TestSubMirrorKeyAndRestart(t *testing.T) {
 	}
 
 	// A retired node creates nothing again.
-	r.m.setKey(signer)
+	r.m.set(signer, nil)
 	r.m.close()
 	if err := os.RemoveAll(r.m.dir); err != nil {
 		t.Fatal(err)
 	}
-	r.m.setKey(other)
+	r.m.set(other, nil)
 	r.apply(1, r.snapshot("tok-a", "one", 1, time.Hour))
 	r.m.sweep(context.Background())
 	if _, err := os.Stat(r.m.dir); !os.IsNotExist(err) {
@@ -225,7 +225,7 @@ func TestSubMirrorRoleWaitsForTheOldData(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.m.dir, subMirrorStateFile)); !os.IsNotExist(err) {
 		t.Errorf("a reset cut in the middle keeps the old cursor: %v", err)
 	}
-	r.m.setKey(r.pub)
+	r.m.set(r.pub, nil)
 	if _, on := r.m.cursor(); on {
 		t.Error("a mirror again on top of old records")
 	}
@@ -233,7 +233,7 @@ func TestSubMirrorRoleWaitsForTheOldData(t *testing.T) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	r.m.setKey(r.pub)
+	r.m.set(r.pub, nil)
 	r.want(0)
 	if _, on := r.m.cursor(); !on {
 		t.Fatal("not a mirror once the old records are gone")
@@ -251,7 +251,7 @@ func TestSubMirrorKeepsRecordsWithTheirCursor(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(state, "x"), 0o700); err != nil { // os.Remove fails on a directory that is not empty
 		t.Fatal(err)
 	}
-	r.m.setKey(nil)
+	r.m.set(nil, nil)
 	if len(r.m.idDirs()) != 2 {
 		t.Fatal("records deleted under a cursor that stayed")
 	}

@@ -64,7 +64,7 @@ function cut(px, W, r, keep) {
   return out;
 }
 
-/** frames: RGBA buffers of W × H, one every 1/fps s. Returns what it did. */
+/** frames: RGBA buffers of W × H (any iterable, also an async one), one every 1/fps s. Returns what it did. */
 export async function animate(frames, W, H, out, { fps = 30, motion = 12, rest = 76 } = {}) {
   const stats = { lossless: 0, motion: 0, rest: 0, held: 0, bytes: { lossless: 0, motion: 0, rest: 0 }, log: [] };
   const area = W * H;
@@ -76,15 +76,14 @@ export async function animate(frames, W, H, out, { fps = 30, motion = 12, rest =
   const slot = async () => {
     if (busy.length >= 6) await Promise.race(busy);
   };
-  // how much of the picture changes from one frame to the next
-  const change = frames.map((px, i) => (i ? box(W, H, (p) => far(frames[i - 1], px, p * 4, 3)).count / area : 1));
-  for (let i = 0; i < frames.length; i++) {
-    const px = frames[i];
-    const moving = i > 0 && change[i] > 0.02 && (change[i + 1] ?? 0) > 0.02;
+  let total = 0;
+  // `before` and `after`: how much of the picture changes from the frame before and to the frame after
+  const code = async (i, px, before, after) => {
+    const moving = i > 0 && before > 0.02 && after > 0.02;
     const changed = (p) => far(px, src, p * 4, 2);
     const due = moving || i === 0 ? changed : (p) => rough[p] || changed(p);
     const r = i === 0 ? { x: 0, y: 0, w: W, h: H, count: area } : box(W, H, due);
-    if (!r.count) { stats.held++; continue; }
+    if (!r.count) return void stats.held++;
     const kind = i === 0 ? "lossless" : moving ? "motion" : r.count / area > 0.06 ? "rest" : "lossless";
     const whole = kind !== "lossless" || i === 0;
     const patch = cut(px, W, r, whole ? null : due);
@@ -105,24 +104,49 @@ export async function animate(frames, W, H, out, { fps = 30, motion = 12, rest =
     for (let y = r.y; y < r.y + r.h; y++)
       for (let x = r.x, p = y * W + x; x < r.x + r.w; x++, p++)
         if (whole || due(p)) px.copy(src, p * 4, p * 4, p * 4 + 4), (rough[p] = kind === "motion" ? 1 : 0);
+  };
+  let px = null;
+  let before = 1;
+  for await (const next of frames) {
+    if (px) {
+      const after = box(W, H, (p) => far(px, next, p * 4, 3)).count / area;
+      await code(total++, px, before, after);
+      before = after;
+    }
+    px = next;
   }
+  await code(total++, px, before, 0);
   const coded = await Promise.all(jobs);
   const body = coded.map(({ i, r, kind, data }, n) => {
     stats[kind]++;
     stats.bytes[kind] += data.length;
     stats.log.push([i, kind, data.length, `${r.w}x${r.h}`]);
-    const until = coded[n + 1]?.i ?? frames.length;
+    const until = coded[n + 1]?.i ?? total;
     return chunk("ANMF", Buffer.concat([le(r.x / 2, 3), le(r.y / 2, 3), le(r.w - 1, 3), le(r.h - 1, 3), le(at(until) - at(i), 3), Buffer.from([0]), data]));
   });
   const vp8x = chunk("VP8X", Buffer.concat([Buffer.from([0x12, 0, 0, 0]), le(W - 1, 3), le(H - 1, 3)])); // alpha, animation
   const riff = Buffer.concat([Buffer.from("WEBP"), vp8x, chunk("ANIM", Buffer.alloc(6)), ...body]);
   const all = Buffer.concat([Buffer.from("RIFF"), le(riff.length, 4), riff]);
   writeFileSync(out, all);
-  return { ...stats, size: all.length };
+  return { ...stats, frames: total, size: all.length };
 }
 
-/** Reads PNGs (an ffmpeg pattern) as RGBA buffers. */
-export async function read(pattern, W, H) {
-  const all = await run(["-i", pattern, "-f", "rawvideo", "-pix_fmt", "rgba", "-"]);
-  return Array.from({ length: all.length / (W * H * 4) }, (_, i) => all.subarray(i * W * H * 4, (i + 1) * W * H * 4));
+/** Reads PNGs (an ffmpeg pattern) as RGBA buffers, one after another. */
+export async function* read(pattern, W, H) {
+  const p = spawn("ffmpeg", ["-v", "error", "-i", pattern, "-f", "rawvideo", "-pix_fmt", "rgba", "-"], { stdio: ["ignore", "pipe", "inherit"] });
+  const size = W * H * 4;
+  let frame = Buffer.alloc(size);
+  let at = 0;
+  for await (const data of p.stdout)
+    for (let from = 0; from < data.length; ) {
+      const n = Math.min(size - at, data.length - from);
+      data.copy(frame, at, from, from + n);
+      at += n;
+      from += n;
+      if (at === size) {
+        yield frame;
+        frame = Buffer.alloc(size);
+        at = 0;
+      }
+    }
 }

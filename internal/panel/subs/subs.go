@@ -38,7 +38,6 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/clientprobe"
 	"github.com/mistgate/mistgate/internal/panel/dns"
-	"github.com/mistgate/mistgate/internal/panel/httpserver/ratelimit"
 	"github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/pagereach"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
@@ -46,6 +45,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 	"github.com/mistgate/mistgate/internal/plugin"
+	"github.com/mistgate/mistgate/internal/reqlimit"
 	"github.com/mistgate/mistgate/internal/subclient"
 )
 
@@ -317,7 +317,7 @@ type handler struct {
 	debugReaders chan struct{} // the places of the bodies being read (ClientDebugReaders)
 
 	seed   maphash.Seed
-	tokens *ratelimit.Map[*tokenState]
+	tokens *reqlimit.Map[*tokenState]
 }
 
 // Handler returns the subscription endpoint. decoy answers everything that is not a valid request for a
@@ -329,7 +329,7 @@ func Handler(src Source, decoy http.Handler, cfg Config) http.Handler {
 		common: c, src: src, decoy: decoy, cop: http.NewCrossOriginProtection(),
 		prefix: strings.TrimRight(cfg.Prefix, "/"),
 		seed:   maphash.MakeSeed(),
-		tokens: ratelimit.NewMap[*tokenState](cfg.MaxKeys),
+		tokens: reqlimit.NewMap[*tokenState](cfg.MaxKeys),
 	}
 	h.fsrc, _ = src.(FormatSource)
 	h.dev, _ = src.(Devices)

@@ -896,6 +896,11 @@ package mistgate.agent.v1;
 //     cannot verify, and moves the cursor to last_seq only when all of them are on disk.
 //   - RESET. The panel's newest seq is below have_seq (the panel was restored from an older backup): the agent drops everything
 //     and asks again from 0.
+//   - SERVE. An agent with "sub-mirror-serve/1" and NodeSettings.sub_mirror (beside the key: no key = no role) serves
+//     https://<name>/ on TCP 443, as a route of the front beside its inbounds (internal/plugin SubMirrorRoutesOn), with its
+//     own certificate, and answers from its records. The agent keeps the role with its cursor on disk, so it serves again
+//     after a restart without the panel. A reset and another key drop the records and keep the role of the settings. A role
+//     the node's inbounds do not fit installs nothing and they run as before; StatsBatch.sub_mirror says why.
 //
 
 // Bootstrap and certificate renewal.
@@ -1160,6 +1165,8 @@ message Hello {
   // "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks
   // ads and the agent fetches the list, NodeSettings.resolver_blocklist_sha256).
   // "node-resolver/2" (NodeSettings.node_resolver_standby; StatsBatch.resolver and resolver_counters).
+  // "sub-mirror-serve/1": the agent can serve a subscription mirror (NodeSettings.sub_mirror, StatsBatch.sub_mirror;
+  // "sub-mirror/1" alone only keeps the records).
   repeated string capabilities = 11;
   // Unix time of the source commit this binary was built from (buildinfo.Built), 0 for a build without it.
   // Orders releases (the version string does not); the panel compares it with the bundle manifest.
@@ -1264,6 +1271,8 @@ message StatsBatch {
   SubHostStatus sub_host = 16;
   // Echoes the move receipt from the latest subscription host access saved on disk, including on non-host nodes.
   string sub_host_move_receipt = 17;
+  // The subscription mirror's state (agents with "sub-mirror-serve/1" that have the role); unset when the node has none.
+  SubMirrorStatus sub_mirror = 18;
   // How the node resolver is doing (agents with "node-resolver/2"). Present only while the agent serves the resolver's
   // addresses (the resolver is on, or node_resolver_standby holds them): absent = it serves none, and the panel drops what
   // it had. A full snapshot, newest batch wins (a coalescer keeps the last).
@@ -1333,6 +1342,36 @@ message ResolverCounters {
   uint64 fallbacks = 4;
   // Of them, answered SERVFAIL.
   uint64 servfail = 5;
+}
+
+// What a subscription mirror reports (StatsBatch.sub_mirror). Counters since the agent started. Never an address, a token
+// or an id.
+message SubMirrorStatus {
+  // Why the site does not run ("" = it runs): role_invalid, role_not_saved, plugin.SubMirrorRoutesOn's codes (names_invalid,
+  // reality_foreign_target, hysteria2_site_443, port_443_unshareable, name_taken), front_down (TCP 443 is taken by another
+  // process) or site_certificate_unavailable.
+  string error = 1;
+  // The site has a certificate issued by ACME (publicly trusted), not its self-signed one.
+  bool cert_public = 2;
+  // Why it has none yet, "" when it has one or no try has failed: the ACME problem type ("rateLimited", "connection", ...)
+  // when the error names one, "validation_failed" when no challenge worked (the ACME library drops the CA's reason then),
+  // else "failed".
+  string cert_error = 3;
+  // When the agent last applied an answer of the panel (records or a reset), 0 = none since it started. A panel with nothing
+  // new says nothing, so an old time alone is no failure: have_seq says how far the node is.
+  int64 last_sync_unix = 4;
+  // Everything up to this seq is on disk.
+  uint64 have_seq = 5;
+  // Snapshots kept now, and what they take on disk (each rounded up to 4 KiB).
+  uint32 snapshots = 6;
+  uint64 bytes = 7;
+  // Requests answered with a snapshot.
+  uint64 served = 8;
+  // Requests of a known link for which the node holds no snapshot (a new device or format).
+  uint64 refused_devices = 9;
+  // When a request was last passed to the panel, and the passes that failed. Not filled yet.
+  int64 last_pass_unix = 10;
+  uint64 pass_failed = 11;
 }
 
 // One TCP port shared between services by SNI, as the agent's front counts it since the agent started.
@@ -2297,6 +2336,9 @@ message NodeSettings {
   // network table when this differs from its copy and the node resolver is on. Empty = the panel has no list to give: the
   // agent keeps the one it has. Read only by agents with "resolver-block/1".
   string resolver_blocklist_sha256 = 23;
+  // The node serves a subscription mirror (see "SUBSCRIPTION MIRROR", SERVE). Unset = it does not. Sent only to agents with
+  // "sub-mirror-serve/1", together with sub_mirror_key.
+  SubMirrorRole sub_mirror = 24;
   // true = the node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands
   // the address out, so it does not say that anybody has it. A marked node keeps answering at the resolver's addresses also
   // after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public resolvers), blocks
@@ -2307,6 +2349,24 @@ message NodeSettings {
   bool node_resolver_standby = 25;
   // Test builds of an earlier design read field 16.
   reserved 16;
+}
+
+// What a subscription mirror serves (see "SUBSCRIPTION MIRROR").
+message SubMirrorRole {
+  // The mirror's DNS name: lower case, with a dot, no trailing dot.
+  string name = 1;
+  // The panel's public subscription address with its secret prefix, https://host/prefix.
+  string base_url = 2;
+  // The node's pass to the panel. A secret: never logged.
+  string pass_secret = 3;
+  // The owner's format rules, in their order.
+  repeated SubMirrorRule rules = 4;
+}
+
+message SubMirrorRule {
+  string ua_contains = 1;
+  // The number of admin.v1.SubFormat.
+  uint32 format = 2;
 }
 
 // A node's subscription host role (see "SUBSCRIPTION HOST").

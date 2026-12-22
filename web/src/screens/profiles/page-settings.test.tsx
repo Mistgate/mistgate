@@ -60,7 +60,7 @@ vi.mock("@/lib/api", async (orig) => ({
       Promise.resolve({ errors: [], warnings: [], clientPreview: "hysteria2://…", clientLabel: "Subscription link · URI list", formats: formatsOf(r) }),
     getProfile: () =>
       Promise.resolve({
-        profile: { id: "p_old", name: "hy2 · 443", protocol: profileProtocol, version: savedElsewhere ? 2 : 1, nodeCount: 2, userCount: 12, summary: "", warnings: [], formats: [] },
+        profile: { id: "p_old", name: "hy2 · 443", protocol: profileProtocol, version: savedElsewhere ? 2 : 1, nodeCount: 2, userCount: 12, summary: "", warnings: [], engines: [], formats: [] },
         settingsJson: profileProtocol === "vless" ? vlessDefaults : savedElsewhere ? defaults.replace('"port":443', '"port":8443') : defaults,
         inbounds: [],
       }),

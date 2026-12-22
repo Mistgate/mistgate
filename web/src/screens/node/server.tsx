@@ -26,10 +26,17 @@ import { useFmt } from "@/lib/format";
 import { osRows, useOsUpdates } from "@/lib/os-updates";
 import { doctorQuery } from "@/lib/health";
 import { nodeQuery } from "@/lib/queries";
+import { protocolName } from "@/lib/series";
 import { meQuery } from "@/lib/session";
 import { useIsOwner, useOlderNodes } from "@/lib/updates";
 import { CodeBlock } from "@/screens/integrations/parts";
 import { Glyph } from "@/screens/overview-parts";
+import { protocolLabel } from "@/screens/profiles/dnstunnel";
+import { agentTag, engineText } from "@/screens/profiles/engine";
+import { kindOf, PK } from "@/screens/profiles/pf-bits";
+import { useTx } from "@/screens/users/t";
+import { G } from "@/screens/users/user-bits";
+import "@/screens/profiles/profiles.css";
 import { AwgBackendCard } from "./awg-backend";
 import { MeasureButton, MeasureResult, useBandwidthMeasure } from "./bandwidth-measure";
 import { ChannelLastLine, ChannelMeasureButton, ChannelMeasureDialog, useChannelMeasure } from "./channel-measure";
@@ -146,6 +153,7 @@ function ServerBody({ data, section, onSection }: { data: Plain<GetNodeResponse>
           <>
             {!retired && <OsCard nodeId={node.id} />}
             <HostPanel data={data} />
+            <EnginesCard data={data} />
           </>
         )}
         {open === "dbg" && !retired && <DebugCaptureCard node={node} />}
@@ -436,7 +444,7 @@ function AgentSections({ data, owner, form }: { data: Plain<GetNodeResponse>; ow
   );
 }
 
-/** What the agent reported about the machine, and the engines it runs. */
+/** What the agent reported about the machine. */
 function HostPanel({ data }: { data: Plain<GetNodeResponse> }) {
   const t = useT();
   const fmt = useFmt();
@@ -460,16 +468,43 @@ function HostPanel({ data }: { data: Plain<GetNodeResponse> }) {
     <SvCard aria-label={t("node.server.host")}>
       <SvHead title={t("node.server.host")} hint={t("np.sv.host.hint")} />
       {facts.length === 0 ? <p className="sv-note !border-t-0 !pt-0">{t("node.factsNone")}</p> : <Facts className="sv-facts sv-host" items={facts} />}
-      {f && f.engines.length > 0 && (
-        <div className="sv-eng">
-          <span>{t("node.f.engines")}</span>
-          {f.engines.map((e) => (
-            <span key={e} className="tag">
-              {e}
-            </span>
-          ))}
-        </div>
-      )}
+    </SvCard>
+  );
+}
+
+const RESOLVER = "resolver";
+// the order of the board: what people connect by, then the node's own resolver
+const engineOrder = ["hysteria2", "vless", "awg", "mist", "trusttunnel", "mtproto", "dnstunnel"];
+const engineRank = (id: string) => (engineOrder.includes(id) ? engineOrder.indexOf(id) : id === RESOLVER ? engineOrder.length + 1 : engineOrder.length);
+
+/** What the node runs each protocol with. It all comes inside the node's own program, so there is nothing to update here but the node. */
+function EnginesCard({ data }: { data: Plain<GetNodeResponse> }) {
+  const t = useTx();
+  const engines = data.facts?.engineVersions ?? [];
+  if (engines.length === 0) return null;
+  const agent = data.node!.agentVersion;
+  return (
+    <SvCard aria-label={t("node.f.engines")}>
+      <SvHead title={t("node.f.engines")} hint={agent ? t("pf.v.hint", { v: agentTag(agent) }) : t("pf.v.hintBare")} />
+      <dl className="sv-eng">
+        {[...engines]
+          .sort((a, b) => engineRank(a.protocol) - engineRank(b.protocol))
+          .map((e) => {
+            const kind = kindOf(e.protocol);
+            const own = e.protocol === RESOLVER;
+            return (
+              <div key={e.protocol}>
+                <dt>
+                  <G d={own ? "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 12.5l2.5 2.5 4.5-5.5" : PK[kind].d} size={16} stroke={1.75} className={cx("pv-t", own ? "vl" : kind)} />
+                  {own ? t("pf.v.resolver") : protocolLabel(e.protocol, protocolName(e.protocol), t)}
+                </dt>
+                <dd>
+                  <bdi>{engineText(e.protocol, e, t, { agent, short: true, idle: true })}</bdi>
+                </dd>
+              </div>
+            );
+          })}
+      </dl>
     </SvCard>
   );
 }

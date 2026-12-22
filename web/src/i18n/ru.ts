@@ -71,6 +71,7 @@ import { ru as usersextraRu } from "./usersextra";
 import { ru as decoysitesRu } from "./decoysites";
 import { ru as planwordsRu } from "./planwords";
 import { ru as profilespageRu } from "./profilespage";
+import { ru as profileversionsRu } from "./profileversions";
 import { ru as healthpageRu } from "./healthpage";
 import { ru as reachpageRu } from "./reachpage";
 import { ru as updatespageRu } from "./updatespage";
@@ -284,6 +285,9 @@ const core: CoreMessages = {
   "err.stale_version": "Профиль изменили в другой вкладке — обнови страницу.",
   "err.stale_inbound": "Настройки сервера только что изменили в другом месте. Список обновлён — проверь его и повтори правку.",
   "err.stale_user": "Этого человека только что изменили в другом месте — выключили, продлили или поправили. Обнови страницу, проверь и повтори правку.",
+  "err.resolver_rule_invalid": "{domain} — не имя сайта. Напиши, например, example.com.",
+  "err.resolver_rules_too_many": "В одном списке не больше 1000 сайтов.",
+  "err.resolver_rules_stale": "Правила изменили в другом месте — обнови страницу.",
   "err.node_offline": "Нода не на связи — попробуй, когда агент вернётся.",
   "err.agent_too_old": "Агент на ноде слишком старый для этого — обнови его на странице «Обновления».",
   "err.node_retired": "Нода выведена из флота.",
@@ -341,4 +345,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "Сертификат Let’s Encrypt на IP-адрес пока недоступен: возьми домен или самоподписанный",
 };
 
-export const ru: Messages = { ...core, ...opsRu, ...usersRu, ...securityRu, ...profilesRu, ...subsRu, ...healthRu, ...updatesRu, ...awgRu, ...warpRu, ...integrationsRu, ...telegramRu, ...portsRu, ...editionRu, ...checksRu, ...decoyRu, ...bulkRu, ...countryRu, ...probesRu, ...connectionsRu, ...journalRu, ...relayRu, ...waysRu, ...tgproxyRu, ...clientcompatRu, ...protocolsRu, ...aiRu, ...graphRu, ...waysgraphRu, ...fleetmapRu, ...observabilityRu, ...debugRu, ...resourcesRu, ...tasksRu, ...followupRu, ...osupdatesRu, ...fleetuiRu, ...clientlogsRu, ...trusttunnelRu, ...dnstunnelRu, ...mistRu,...tcpshareRu, ...subhostRu, ...shellRu, ...overviewRu, ...nodesviewRu, ...windowsRu, ...nodepageRu, ...userslistRu, ...userspageRu, ...usersgroupRu, ...usersextraRu, ...decoysitesRu, ...planwordsRu, ...nodeswaysRu, ...nodewaysRu, ...profilespageRu, ...healthpageRu, ...reachpageRu, ...profilesrvRu, ...profilenewRu, ...subspnRu, ...subshxRu, ...subsrtRu, ...subsdnsRu, ...updatespageRu, ...settingspageRu, ...aipageRu, ...igpageRu, ...igregRu, ...aspageRu, ...nodeshareRu, ...channelRu, ...countrynowRu, ...sniRu, ...peoplenotifyRu, ...guardRu };
+export const ru: Messages = { ...core, ...opsRu, ...usersRu, ...securityRu, ...profilesRu, ...subsRu, ...healthRu, ...updatesRu, ...awgRu, ...warpRu, ...integrationsRu, ...telegramRu, ...portsRu, ...editionRu, ...checksRu, ...decoyRu, ...bulkRu, ...countryRu, ...probesRu, ...connectionsRu, ...journalRu, ...relayRu, ...waysRu, ...tgproxyRu, ...clientcompatRu, ...protocolsRu, ...aiRu, ...graphRu, ...waysgraphRu, ...fleetmapRu, ...observabilityRu, ...debugRu, ...resourcesRu, ...tasksRu, ...followupRu, ...osupdatesRu, ...fleetuiRu, ...clientlogsRu, ...trusttunnelRu, ...dnstunnelRu, ...mistRu,...tcpshareRu, ...subhostRu, ...shellRu, ...overviewRu, ...nodesviewRu, ...windowsRu, ...nodepageRu, ...userslistRu, ...userspageRu, ...usersgroupRu, ...usersextraRu, ...decoysitesRu, ...planwordsRu, ...nodeswaysRu, ...nodewaysRu, ...profilespageRu, ...profileversionsRu, ...healthpageRu, ...reachpageRu, ...profilesrvRu, ...profilenewRu, ...subspnRu, ...subshxRu, ...subsrtRu, ...subsdnsRu, ...updatespageRu, ...settingspageRu, ...aipageRu, ...igpageRu, ...igregRu, ...aspageRu, ...nodeshareRu, ...channelRu, ...countrynowRu, ...sniRu, ...peoplenotifyRu, ...guardRu };

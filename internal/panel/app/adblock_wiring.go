@@ -9,6 +9,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/adblock"
+	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/update"
 )
@@ -23,10 +24,19 @@ func (k *core) addAdblock() {
 	cfg.Dir = filepath.Join(k.c.DataDir, "adblock")
 	cfg.OwnNames, cfg.Now, cfg.Log = k.acc.OwnHosts, k.c.Clock, k.log
 	svc := adblock.New(cfg)
+	k.reloadBlocklist = svc.Reload
 	k.c.BackgroundStarters = append(k.c.BackgroundStarters, BackgroundJob{Name: "adblock-lists", Run: svc.Run})
 }
 
-// adblockConfig is what ties the lists to the nodes: whether any can use them and where a built list goes.
+// resolverRules lets the owner's rules be saved where the panel builds a list: their names are cleaned as the names of the
+// lists are, and a change is built into the list at once.
+func (k *core) resolverRules(s *dns.Service) {
+	if k.reloadBlocklist != nil {
+		s.BlockingWith(adblock.CleanName, k.reloadBlocklist)
+	}
+}
+
+// adblockConfig is what ties the lists to the nodes: whether any can use them, the owner's rules and where a built list goes.
 func adblockConfig(st *store.Store, upd interface{ SetDataFile(string, []byte) }, fl interface{ StateChanged() }) adblock.Config {
 	return adblock.Config{
 		// A node uses the list with the resolver on and an agent that blocks: for older agents nothing is downloaded.
@@ -35,6 +45,10 @@ func adblockConfig(st *store.Store, upd interface{ SetDataFile(string, []byte) }
 			return slices.ContainsFunc(nodes, func(n store.NodeRow) bool {
 				return n.NodeResolver && store.CapabilityPresent(n.AgentCaps, agentcap.ResolverBlock)
 			}), err
+		},
+		Rules: func(ctx context.Context) (adblock.Rules, error) {
+			r, _, err := dns.LoadResolverRules(ctx, st)
+			return adblock.Rules{Block: r.Block, Allow: r.Allow}, err
 		},
 		Publish: func(list []byte) {
 			upd.SetDataFile(update.BlocklistFile, list) // the fleet reads the digest from here

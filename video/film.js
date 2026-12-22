@@ -2,7 +2,7 @@
 // (the hf-seek protocol): the windows show frames of recorded takes (record.mjs), a camera moves over a "world" where
 // the windows sit, a cursor is drawn from the take's track, captions and the outro fade by their own clocks.
 //
-//   Film.run({ duration, tracks: ["hero-admin", ...], build: (lang, tracks) => spec })
+//   Film.run({ duration, tracks: ["link-admin", ...], build: (lang, tracks) => spec })
 //
 // spec = {
 //   windows: [{ id, take, x, y, w, h, kind: "window" | "phone", segments: [{ at, from, to, speed }], cursor, opacity(t) }],

@@ -22,7 +22,17 @@ import { CardHead, G, P } from "./user-bits";
 export const isTrustTunnelKey = (d: Pick<Device, "kind" | "protocols" | "awgProfileId">) => d.kind === DeviceKind.KEY && (d.protocols ?? []).includes("trusttunnel") && !d.awgProfileId;
 
 /**
- * The person's devices by what they are: apps on the link with a device ID of their own, the one place the apps without a
+ * A Keenetic router with our client: it holds a key (so its firmware came from the client itself) and named KeeneticOS when it connected.
+ * A router without a key (the client API is off) stays among the apps: its older client calls itself Windows there, and what is said
+ * of a router here (its page, the logs) is only true of one with a key.
+ */
+export const isRouter = (d: { enrolled?: boolean; osVersion?: string }) => !!d.enrolled && (d.osVersion ?? "").startsWith("KeeneticOS");
+
+/** The device's client will hear a request for logs. A router whose link has changed stops asking the panel until it is given the new one. */
+export const hearsLogs = (d: Pick<Device, "enrolled" | "osVersion" | "enrolLinkStale">) => d.enrolled && !(isRouter(d) && d.enrolLinkStale);
+
+/**
+ * The person's devices by what they are: routers (apart: a whole home is behind one), apps on the link with a device ID of their own, the one place the apps without a
  * device ID share, AmneziaVPN keys, the Telegram key (a device of its own kind, shown in the Telegram block) and the TrustTunnel key
  * (a KEY device like an AmneziaVPN one, told apart by its protocol, and shown in the TrustTunnel block). A device of an older panel
  * has no kind: a key has its profile, the rest is the shared place (before device IDs every app on the link was that one device).
@@ -31,8 +41,10 @@ export function splitDevices(devices: Device[]) {
   const isTrustTunnel = isTrustTunnelKey;
   const isKey = (d: Device) => !isTrustTunnel(d) && (d.kind === DeviceKind.KEY || d.awgProfileId !== "");
   const isTelegram = (d: Device) => d.kind === DeviceKind.TELEGRAM_KEY;
+  const onLink = devices.filter((d) => !isKey(d) && !isTrustTunnel(d) && d.kind === DeviceKind.LINK);
   return {
-    link: devices.filter((d) => !isKey(d) && !isTrustTunnel(d) && d.kind === DeviceKind.LINK),
+    routers: onLink.filter(isRouter),
+    link: onLink.filter((d) => !isRouter(d)),
     shared: devices.filter((d) => !isKey(d) && !isTelegram(d) && !isTrustTunnel(d) && d.kind !== DeviceKind.LINK),
     keys: devices.filter(isKey),
     telegram: devices.filter(isTelegram),
@@ -40,8 +52,9 @@ export function splitDevices(devices: Device[]) {
   };
 }
 
-/** The glyph of a device on the board's tile: a phone (iOS, Android), a tablet (an iPad), a screen for the rest. */
-export function platformGlyph(d: { platform: string; model: string; osVersion?: string }): string {
+/** The glyph of a device on the board's tile: a router, a phone (iOS, Android), a tablet (an iPad), a screen for the rest. */
+export function platformGlyph(d: { platform: string; model: string; osVersion?: string; enrolled?: boolean }): string {
+  if (isRouter(d)) return P.router;
   if (d.platform === "ios") return /ipad/i.test(`${d.model} ${d.osVersion ?? ""}`) ? P.tablet : P.phone;
   return d.platform === "android" ? P.phone : P.pc;
 }
@@ -84,18 +97,23 @@ const appOf = (client: string) => client.split("/").slice(0, 2).join(" ");
 
 /** "iOS 18.1 · Happ 3.4.2": the system with its version and the app, as the device last said them (as the person's page says it). */
 const appLine = (d: { platform?: string; osVersion?: string; client: string }) => {
-  const os = osNames[d.platform ?? ""] ?? "";
   const v = d.osVersion ?? "";
+  // a router without a key stands here as "linux" with its firmware
+  const os = v.startsWith("KeeneticOS") ? "" : (osNames[d.platform ?? ""] ?? "");
   const sys = v && os && !v.toLowerCase().startsWith(os.toLowerCase()) ? `${os} ${v}` : v;
   return [sys, appOf(d.client)].filter(Boolean).join(" · ");
 };
 
-/** What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint. One fact per line. */
+/**
+ * What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint. One fact per line. A router's
+ * card shows its last update itself.
+ */
 function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number): string[] {
+  const router = isRouter(d);
   return [
-    [d.firstSeenUnix > 0 && t("users.dev.since", { date: fmt.date(d.firstSeenUnix) }), d.lastSeenUnix > 0 && t("users.dev.updated", { when: agoText(d.lastSeenUnix, t, now) })].filter(Boolean).join(" · "),
+    [d.firstSeenUnix > 0 && t("users.dev.since", { date: fmt.date(d.firstSeenUnix) }), !router && d.lastSeenUnix > 0 && t("users.dev.updated", { when: agoText(d.lastSeenUnix, t, now) })].filter(Boolean).join(" · "),
     t("common.labeled", { label: t("users.dev.traffic"), value: fmt.bytes(d.usedBytes) }),
-    d.fingerprint && t("users.dev.fp", { fp: d.fingerprint }),
+    d.fingerprint && t(router ? "users.dev.routerFp" : "users.dev.fp", { fp: d.fingerprint }),
   ].filter((x): x is string => !!x);
 }
 
@@ -204,12 +222,14 @@ export function RowMenu({ label, details = [], items }: { label: string; details
  * A small label after the name of a device the Mistgate app connected through its own API (it holds a key of its own, so the
  * servers come to the app, not by the link): quiet grey; amber when the person's link has changed since and the app will
  * connect again on its own. The tooltip says what each means; the label is also the focusable text a screen reader reads.
+ * A router always has a key, so only the change of the link is worth a label; it waits for the new link on its own page.
  */
-export function EnrolBadge({ d, t }: { d: Pick<Device, "enrolled" | "enrolLinkStale">; t: Tx }) {
-  if (!d.enrolled) return null;
+export function EnrolBadge({ d, t }: { d: Pick<Device, "enrolled" | "enrolLinkStale" | "osVersion">; t: Tx }) {
   const stale = d.enrolLinkStale;
+  const router = isRouter(d);
+  if (!d.enrolled || (router && !stale)) return null;
   const label = t(stale ? "users.dev.linkChanged" : "users.dev.byKey");
-  const tip = t(stale ? "users.dev.linkChangedTip" : "users.dev.byKeyTip");
+  const tip = t(!stale ? "users.dev.byKeyTip" : router ? "users.dev.routerLinkChangedTip" : "users.dev.linkChangedTip");
   return (
     <Tip label={tip}>
       <span
@@ -244,19 +264,27 @@ export function IdleBadge({ d, t }: { d: Pick<Device, "idle" | "idleSinceUnix">;
 /** The line under an inactive device's details: it takes no place (visible, not only in the tooltip). */
 export const IdleNote = ({ d, t }: { d: Pick<Device, "idle">; t: Tx }) => (d.idle ? <span>{t("users.dev.idleNote")}</span> : null);
 
-/** The name a device goes by: its label (a rename writes it over the model), else the model, else the platform. */
-export const deviceName = (d: { model: string; platform: string }, t: Tx) => d.model || platformLabel(d.platform || "other", t);
+/** What is out of the ordinary about a device, after its name: inactive, connected by a key or its link has changed, its logs asked for. */
+export const DeviceBadges = ({ d, t, logs }: { d: Device; t: Tx; logs?: LogsCtl }) => (
+  <>
+    <IdleBadge d={d} t={t} />
+    <EnrolBadge d={d} t={t} />
+    {logs && d.enrolled && <LogsBadge log={badgeOf(logs.logs, d.id)} ctl={logs} />}
+  </>
+);
+
+/** The name a device goes by: its label (a rename writes it over the model), else the model, else the platform (a router says what it is, not "Linux"). */
+export const deviceName = (d: { model: string; platform: string; enrolled?: boolean; osVersion?: string }, t: Tx) => d.model || (isRouter(d) ? t("users.dev.router") : platformLabel(d.platform || "other", t));
 
 type Doing = { what: "rename" | "delete" | "block"; d: Device };
 
 /**
- * The apps on the link, one row per device: the tile of its platform, the name over "iOS 18.1 · Happ 3.4.2", and online on
- * which servers (or how long ago) on the right. Since when, all-time traffic and the fingerprint wait in a tooltip and in
- * the menu. The menu renames, deletes (the app may come back with new keys) or blocks (it may not, until unblocked). For the
- * owner on the VPS edition (`logs` is set), a device of the Mistgate app (it holds a key) can also be asked for its logs
- * there, and says in a badge that it was asked, answered or refused.
+ * What can be done with a device on the link, the same for an app's row and a router's card: `menu` draws its ⋯, `dialogs` the questions,
+ * once for all of them. The menu renames, deletes (the app may come back with new keys) or blocks (it may not, until unblocked). For
+ * the owner on the VPS edition (`logs` is set), a device of the Mistgate app (it holds a key) can also be asked for its logs there.
+ * A router is asked about in its own words: the VPN of a whole home hangs on it.
  */
-export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { devices: Device[]; nodeName: (id: string) => string; now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
+export function useDeviceActions({ now, onChanged, logs }: { now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
   const t = useTx();
   const fmt = useFmt();
   const toast = useToast();
@@ -281,52 +309,31 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
     }
   }
   const name = doing ? deviceName(doing.d, t) : "";
+  const asksRouter = !!doing && isRouter(doing.d);
   const trimmed = label.trim();
 
-  return (
-    <>
-      {devices.map((d) => {
-        const n = deviceName(d, t);
-        const nodes = d.online ? d.onlineNodeIds.map(nodeName) : [];
-        const details = detailsOf(d, t, fmt, now);
-        const asked = logs && d.enrolled ? openRequestOf(logs.logs, d.id) : undefined;
-        const logItem = !logs || !d.enrolled ? [] : asked ? [{ label: t("clientlogs.cancelAsk"), onClick: () => logs.cancel(asked.id) }] : [{ label: t("clientlogs.ask"), onClick: () => logs.ask({ id: d.id, name: n }) }];
-        return (
-          <DeviceRow
-            key={d.id}
-            className={cx(d.idle && "idle")}
-            tile={<Tile d={platformGlyph(d)} />}
-            name={n}
-            badge={
-              <>
-                <IdleBadge d={d} t={t} />
-                <EnrolBadge d={d} t={t} />
-                {logs && d.enrolled && <LogsBadge log={badgeOf(logs.logs, d.id)} ctl={logs} />}
-              </>
-            }
-            line={
-              <>
-                <Secondary text={appLine(d) || platformLabel(d.platform || "other", t)} details={details} />
-                <IdleNote d={d} t={t} />
-              </>
-            }
-            right={<Seen online={d.online} nodes={nodes} lastSeen={lastOnlineOf(d)} sync={d.lastSeenUnix} t={t} now={now} />}
-            menu={
-              <RowMenu
-                label={t("users.dev.menu", { name: n })}
-                details={nodes.length >= 2 ? [t.n("users.dev.twoNodesTip", nodes.length), ...details] : details}
-                items={[
-                  ...logItem,
-                  { label: t("users.dev.rename"), onClick: () => start("rename", d), icon: P.pencil },
-                  { label: t("users.dev.delete"), onClick: () => start("delete", d), icon: P.trash },
-                  { label: t("users.dev.block"), onClick: () => start("block", d), danger: true, icon: P.ban },
-                ]}
-              />
-            }
-          />
-        );
-      })}
+  const menu = (d: Device) => {
+    const n = deviceName(d, t);
+    const details = detailsOf(d, t, fmt, now);
+    const nodes = d.online ? d.onlineNodeIds.length : 0;
+    const asked = logs && d.enrolled ? openRequestOf(logs.logs, d.id) : undefined;
+    const logItem = !logs || !d.enrolled ? [] : asked ? [{ label: t("clientlogs.cancelAsk"), onClick: () => logs.cancel(asked.id) }] : hearsLogs(d) ? [{ label: t("clientlogs.ask"), onClick: () => logs.ask({ id: d.id, name: n, router: isRouter(d) }) }] : [];
+    return (
+      <RowMenu
+        label={t("users.dev.menu", { name: n })}
+        details={nodes >= 2 ? [t.n("users.dev.twoNodesTip", nodes), ...details] : details}
+        items={[
+          ...logItem,
+          { label: t("users.dev.rename"), onClick: () => start("rename", d), icon: P.pencil },
+          { label: t("users.dev.delete"), onClick: () => start("delete", d), icon: P.trash },
+          { label: t("users.dev.block"), onClick: () => start("block", d), danger: true, icon: P.ban },
+        ]}
+      />
+    );
+  };
 
+  const dialogs = (
+    <>
       <ConfirmModal
         open={open && doing?.what === "rename"}
         onOpenChange={setOpen}
@@ -341,7 +348,7 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
         open={open && doing?.what === "delete"}
         onOpenChange={setOpen}
         title={t("users.dev.deleteT", { name })}
-        description={t("users.dev.deleteBody")}
+        description={t(asksRouter ? "users.dev.routerDeleteBody" : "users.dev.deleteBody")}
         confirmLabel={t("users.revoke")}
         danger
         onConfirm={() => run(() => users.revokeDevice({ deviceId: doing!.d.id }), t("users.revoked"))}
@@ -350,11 +357,45 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
         open={open && doing?.what === "block"}
         onOpenChange={setOpen}
         title={t("users.dev.blockT", { name })}
-        description={t("users.dev.blockBody")}
+        description={t(asksRouter ? "users.dev.routerBlockBody" : "users.dev.blockBody")}
         confirmLabel={t("users.dev.blockDo")}
         danger
         onConfirm={() => run(() => users.revokeDevice({ deviceId: doing!.d.id, block: true }), t("users.dev.blocked"))}
       />
+    </>
+  );
+  return { menu, dialogs };
+}
+
+/**
+ * The apps on the link, one row per device: the tile of its platform, the name over "iOS 18.1 · Happ 3.4.2", and online on
+ * which servers (or how long ago) on the right. Since when, all-time traffic and the fingerprint wait in a tooltip and in
+ * the menu.
+ */
+export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { devices: Device[]; nodeName: (id: string) => string; now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
+  const t = useTx();
+  const fmt = useFmt();
+  const { menu, dialogs } = useDeviceActions({ now, onChanged, logs });
+  return (
+    <>
+      {devices.map((d) => (
+        <DeviceRow
+          key={d.id}
+          className={cx(d.idle && "idle")}
+          tile={<Tile d={platformGlyph(d)} />}
+          name={deviceName(d, t)}
+          badge={<DeviceBadges d={d} t={t} logs={logs} />}
+          line={
+            <>
+              <Secondary text={appLine(d) || platformLabel(d.platform || "other", t)} details={detailsOf(d, t, fmt, now)} />
+              <IdleNote d={d} t={t} />
+            </>
+          }
+          right={<Seen online={d.online} nodes={d.online ? d.onlineNodeIds.map(nodeName) : []} lastSeen={lastOnlineOf(d)} sync={d.lastSeenUnix} t={t} now={now} />}
+          menu={menu(d)}
+        />
+      ))}
+      {dialogs}
     </>
   );
 }

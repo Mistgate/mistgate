@@ -1,6 +1,6 @@
 // Renders a video in the given languages with HyperFrames and makes its delivery files (encode.mjs).
 //
-//   node make.mjs <name> [en ru zh]        e.g. node make.mjs hero en ru zh
+//   node make.mjs <name> [en ru zh]        e.g. node make.mjs link en ru zh
 //
 // The masters go to out/, the delivery files to $VIDEO_OUT (default out/). The footage must be recorded first
 // (record.mjs, see README.md). HyperFrames runs with its telemetry, update check and installs switched off.
@@ -12,7 +12,6 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 // the payoff frame of each video (seconds) and the size caps of its MP4 and WebP (MB)
 const videos = {
-  hero: { poster: 24.2, mp4: 8, webp: 4 },
   link: { poster: 21.6, mp4: 8, webp: 4 },
   health: { poster: 15.4, mp4: 8, webp: 4 },
   telegram: { poster: 19.3, mp4: 8, webp: 4 },

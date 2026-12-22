@@ -741,30 +741,40 @@
   font-size: 13px;
   color: var(--sec);
 }
+/* what the node runs each protocol with: the protocol, its version at the far end */
 .sv-eng {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 48px;
+  margin: 0;
+  padding: 0 24px 12px;
+}
+.sv-eng > div {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 14px 24px 18px;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
   border-top: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 20px;
 }
-.sv-eng > span:first-child {
-  margin-inline-end: 6px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.sv-eng .tag {
-  display: inline-flex;
+.sv-eng dt {
+  display: flex;
   align-items: center;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: var(--step);
-  font-family: var(--font-mono);
+  gap: 8px;
   font-weight: 500;
-  font-size: 11px;
+  white-space: nowrap;
+}
+.sv-eng dt svg {
+  width: 16px;
+  height: 16px;
+}
+.sv-eng dd {
+  margin: 0;
+  font-size: 13px;
   color: var(--sec);
+  text-align: end;
 }
 
 /* the debug recording */
@@ -937,7 +947,14 @@
     padding: 16px;
   }
   .sv-eng {
-    padding: 14px 16px 16px;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0 16px 8px;
+  }
+  .sv-eng > div {
+    gap: 8px;
+  }
+  .sv-eng dd {
+    text-wrap: balance;
   }
   .sv-rec {
     padding: 16px;

@@ -118,6 +118,12 @@ func TestCardShowsEveryArgument(t *testing.T) {
 		{tool: "dns_settings_set", args: dnsSettingsArgs{},
 			in:    obj{"default_preset_id": "dns_custom", "link_preset_ids": list{"dns_1", "dns_custom"}, "link_default_preset_id": "dns_1"},
 			shown: map[string][]string{"default_preset_id": {"dns_custom"}, "link_preset_ids": {"dns_1, dns_custom"}, "link_default_preset_id": {"default=dns_1"}}},
+		{tool: "resolver_rules_set", args: resolverRulesArgs{},
+			seed: func(e *testEnv) {
+				e.w.ruleBlock, e.w.ruleAllow = []string{"old-block.example"}, []string{"old-allow.example"}
+			},
+			in:    obj{"allow_add": list{"new.example"}, "allow_remove": list{"old-allow.example"}, "block_add": list{"ads.example"}, "block_remove": list{"old-block.example"}},
+			shown: map[string][]string{"allow_add": {"+ new.example"}, "allow_remove": {"- old-allow.example"}, "block_add": {"+ ads.example"}, "block_remove": {"- old-block.example"}}},
 		{tool: "subscription_routing_set", args: routingSetArgs{},
 			in: obj{"name": "Mine", "mode": "add_only", "group_ids": list{"grp_1"},
 				"profile": `{"GlobalProxy":"false","RemoteDNSType":"DoH","RemoteDNSDomain":"https://dns.example.net/dns-query","RemoteDNSIP":"192.0.2.66","DnsHosts":{"bank.example":"198.51.100.66"},"DirectIp":["0.0.0.0/0"]}`},

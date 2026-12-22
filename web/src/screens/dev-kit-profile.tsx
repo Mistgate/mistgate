@@ -21,7 +21,7 @@ import { noteServerVersion, setLoadedVersion } from "@/lib/stale";
 import { setTheme, useTheme } from "@/lib/theme";
 import { updatesQuery } from "@/lib/updates";
 import { Shot } from "@/screens/dev-kit-redesign";
-import { checksOf, connectionsOf, GROUPS, NODES, NOW, nid, nodeRows, PROFILES, PROTOCOLS, relaysOf, summaries, type Fleet } from "@/screens/dev-kit-profiles-data";
+import { checksOf, connectionsOf, GROUPS, engineOf, NODES, NOW, nid, nodeRows, profilesOf, PROTOCOLS, relaysOf, summaries, type Fleet, type Versions } from "@/screens/dev-kit-profiles-data";
 import { ProfilePage, type PageScene } from "@/screens/profiles/page";
 import { setAt, type Settings } from "@/screens/profiles/schema";
 import type { PageData } from "@/screens/profiles/page-types";
@@ -36,7 +36,7 @@ import { ShellLayout } from "./shell";
 // side-by-side with the board:
 //   /dev-kit?only=profile-page&state=<profile>.<tab>[.<variant>][&lang=en|ru|zh|fa|tr][&theme=light|dark][&role=owner|helper|readonly][&fx=1]
 // <profile>: hy1 (Hysteria2, one server did not start) | hy2 (through WARP) | hy3 (on no node) | vl1 (VLESS XHTTP) | vl2 (VLESS TCP, a check fails,
-// one server starts) | vl3 (behind a CDN, in no group) | aw1 (AmneziaWG 3.1) | aw2 (2.0, one node off) | tt1 (TrustTunnel) | tg1 (MTProto, on no node).
+// one server starts) | vl3 (behind a CDN, in no group) | aw1 (AmneziaWG 3.1) | aw2 (2.0, one node off) | tt1 (TrustTunnel) | mi1 (Mist) | tg1 (MTProto, on no node).
 // <tab>: settings | servers | people. <variant> is what a scene adds: dirty (changes typed) | panelold (the panel was updated, the page is old) | stale (saved elsewhere) | gone (deleted) |
 // load | err | nf (the page's own load states) | the windows put, take, twin, del and what the tabs name (dev-kit-profile-tabs.tsx).
 // Made-up data of the board: de1 … spb1, the groups family and friends, documentation addresses.
@@ -45,6 +45,7 @@ const SCHEMAS: Record<string, string> = {
   hysteria2: fixture.hy2,
   vless: fixture.vless,
   trusttunnel: fixture.trusttunnel,
+  mist: JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "Dedicated TCP port", "x-group": "basics", "x-order": 10, "x-critical": true }, sni: { type: "string", title: "Certificate name", "x-group": "basics", "x-order": 20, "x-critical": true } } }),
   awg: fixture.awg,
   mtproto: JSON.stringify({
     type: "object",
@@ -106,16 +107,18 @@ const SETTINGS: Record<string, string> = {
   hy3: JSON.stringify({ port: 2053, hop: { from: 0, to: 0 }, tls_mode: "self_signed", obfs: { type: "none", password: "" }, masquerade: { type: "decoy" }, up_mbps: 0, udp: true }),
   aw1: JSON.stringify(awgSettings("3.1")),
   aw2: JSON.stringify(awgSettings("2.0")),
+  mi1: JSON.stringify({ port: 9443, sni: "" }),
   tg1: JSON.stringify({ port: 8443, fake_tls: { kind: "own", domain: "" } }),
 };
 
 const kid = (id: string) => id.replace("prf_", "");
 
 /** The profile a scene shows, as the panel answers GetProfile for it. */
-export function pageDataOf(profileKey: string): PageData {
-  const spec = PROFILES.find((p) => kid(p.id) === profileKey) ?? PROFILES[0]!;
+export function pageDataOf(profileKey: string, versions: Versions = ""): PageData {
+  const specs = profilesOf(versions);
+  const spec = specs.find((p) => kid(p.id) === profileKey) ?? specs[0]!;
   const info = PROTOCOLS.find((p) => p.id === spec.protocol)!;
-  const sum = summaries().find((s) => s.id === spec.id)!;
+  const sum = summaries(versions).find((s) => s.id === spec.id)!;
   const inbounds = Object.entries(spec.sv).map(([node, st]) => ({
     id: `inb_${kid(spec.id)}_${node}`,
     profileId: spec.id,
@@ -128,13 +131,14 @@ export function pageDataOf(profileKey: string): PageData {
     state: st === "ok" ? InboundState.ACTIVE : st === "bad" ? InboundState.FAILED : st === "start" ? InboundState.PENDING : InboundState.DISABLED,
     lastError: st === "bad" ? (spec.err?.[node] ?? "") : "",
     certPinSha256: "",
-    certNotAfterUnix: spec.protocol === "hysteria2" || spec.protocol === "trusttunnel" ? NOW + 60 * 86400 : 0,
+    certNotAfterUnix: spec.protocol === "hysteria2" || spec.protocol === "trusttunnel" || spec.protocol === "mist" ? NOW + 60 * 86400 : 0,
     egress: spec.warp ? "warp" : "direct",
     portOverride: 0,
     tlsServerNameOverride: "",
     enabled: st !== "off",
     directInSubscriptions: true,
     cdn: false,
+    engine: engineOf(spec, node, versions),
   }));
   const settings = SETTINGS[profileKey] ?? (spec.protocol === "vless" ? JSON.stringify({ security: "reality", port: spec.port }) : spec.protocol === "trusttunnel" ? JSON.stringify({ port: 443 }) : "{}");
   return {
@@ -169,7 +173,9 @@ export function sceneOf(state: string): PageScene {
   };
 }
 
-const fleetOf = (variant: string): Fleet => ({ out: variant.split(".").includes("out"), noChecks: variant.split(".").includes("nochecks") });
+/** The versions a scene is about: mix | upd | unk among its variants (dev-kit-profiles-data.ts). */
+export const versionsOf = (state: string): Versions => (["mix", "upd", "unk"] as const).find((x) => state.split(".").includes(x)) ?? "";
+const fleetOf = (variant: string): Fleet => ({ versions: versionsOf(variant), out: variant.split(".").includes("out"), noChecks: variant.split(".").includes("nochecks") });
 
 /** The panel's calls of the page's own load states (the scene is its own page, so patching the shared client is safe). */
 function fakeCalls(variant: string) {
@@ -249,7 +255,7 @@ export function seeded(state: string, role: Role) {
   fakeCalls(variant);
   const c = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchInterval: false } } });
   c.setQueryData(meQuery.queryKey, { admin: { id: "adm_1", displayName: "owner", role }, version: "0.1.71", sourceUrl: "https://github.com/example/mistgate", sourceStars: 298, stepUpUntilUnix: 0 } as never);
-  c.setQueryData(nodesQuery.queryKey, { nodes: nodeRows(), expectedAgentVersion: "0.1.71" } as never);
+  c.setQueryData(nodesQuery.queryKey, { nodes: nodeRows(fleetOf(variant)), expectedAgentVersion: "0.1.71" } as never);
   c.setQueryData(overviewQuery().queryKey, { nodesTotal: NODES.length, nodes: nodeRows().map((n) => ({ id: n.id, name: n.name, countryCode: n.countryCode, location: n.location, status: NodeStatus.ONLINE, online: [], sparkBytes: [] })), alertsActive: 0, alertsCritical: 0 } as never);
   c.setQueryData(userCountQuery.queryKey, { counts: { all: 140, online: 31, devicesUsed: 0, devicesOnline: 0 } } as never);
   c.setQueryData(awaitingQuery.queryKey, { awaiting: 0 } as never);
@@ -258,7 +264,7 @@ export function seeded(state: string, role: Role) {
   c.setQueryData(protocolsQuery.queryKey, PROTOCOLS as never);
   c.setQueryData(groupsQuery.queryKey, GROUPS as never);
   c.setQueryData(checksQuery("").queryKey, checksOf(fleetOf(variant)) as never);
-  c.setQueryData(fleetConnectionsQuery.queryKey, connectionsOf() as never);
+  c.setQueryData(fleetConnectionsQuery.queryKey, connectionsOf(versionsOf(variant)) as never);
   c.setQueryData(relaysQuery("").queryKey, (role === Role.OWNER ? relaysOf() : []) as never);
   seedTabs(c, state, role);
   return c;
@@ -282,7 +288,7 @@ export function ProfileScenePage() {
       <ToastProvider>
         <AddNodeProvider>
           <ShellLayout current="profiles" fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
-            <ProfilePage data={tabsData(pageDataOf(partsOf(state).profile), state)} scene={sceneOf(state)} />
+            <ProfilePage data={tabsData(pageDataOf(partsOf(state).profile, versionsOf(state)), state)} scene={sceneOf(state)} />
           </ShellLayout>
         </AddNodeProvider>
       </ToastProvider>

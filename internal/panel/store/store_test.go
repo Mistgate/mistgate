@@ -215,3 +215,24 @@ func TestSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Of two writers that read the same value only the first one writes.
+func TestSwapSetting(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	swap := func(old, value string, want error) {
+		t.Helper()
+		if err := s.SwapSetting(ctx, "k", old, value); !errors.Is(err, want) {
+			t.Fatalf("swap %q for %q: %v, want %v", old, value, err, want)
+		}
+	}
+	swap("x", "a", ErrConflict)
+	swap("", "a", nil) // not there yet
+	swap("", "b", ErrConflict)
+	swap("a", "", nil)
+	swap("a", "c", ErrConflict)
+	swap("", "c", nil) // stored and empty counts as not there
+	if v, err := s.Setting(ctx, "k"); err != nil || v != "c" {
+		t.Fatalf("stored %q %v", v, err)
+	}
+}

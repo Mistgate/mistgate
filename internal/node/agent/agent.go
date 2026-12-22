@@ -309,8 +309,9 @@ type Agent struct {
 	hostEntry           *nodebridge.Entry // the subscription host's: the panel is its only exit (subhost.go)
 	hostControlEntry    *nodebridge.Entry
 	hostAgentEntry      *nodebridge.Entry
-	hostMu              sync.Mutex // sh
+	hostMu              sync.Mutex // sh, sm
 	sh                  hostState
+	sm                  mirrorHost // the subscription mirror's site (sub_mirror_site.go)
 	bridgeDialer        *nodebridge.Dialer
 	bridgeSite          *bridgeSiteServer
 	bridgeServeError    string
@@ -695,6 +696,7 @@ func (a *Agent) closeEngines() {
 		}
 		a.hostMu.Lock()
 		a.stopHost("")
+		a.stopMirror("")
 		a.hostMu.Unlock()
 		a.hostTeardown()
 		if a.hostEntry != nil {
@@ -806,9 +808,8 @@ func (a *Agent) restore(ctx context.Context) {
 	}
 	a.startAwgKmod(ctx, m)
 	// A subscription host freshly installed over SSH has its role in agent.json and no state yet: it must route at once,
-	// since its first session runs through the role it serves.
-	_, host := a.hostRole()
-	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 && !host {
+	// since its first session runs through the role it serves. A mirror's role is kept apart from the state too.
+	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 && !a.ownFront() {
 		return
 	}
 	a.syncOwnedIPv6(ctx) // the addresses come back with the agent, without the panel
@@ -1854,7 +1855,9 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 		a.keepResolverGiven(ack.Settings) // latched before the store: a switch-off that marks the node leaves no moment without DNS
 		a.settings.Store(ack.Settings)
 		a.configureNetworks(ack.Settings)
-		a.mirror.setKey(ack.Settings.SubMirrorKey)
+		if a.mirror.set(ack.Settings.SubMirrorKey, ack.Settings.SubMirror) {
+			a.subHostChanged()
+		}
 		if changed {
 			a.clientIPv6DoctorPending.Store(true)
 		}
@@ -2244,10 +2247,10 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.syncOwnedIPv6(ctx)
 		a.saveResolverSwitch()
 		a.persistModel(nil, true)
-		// at revision 0 only a subscription host has something to run (its role, before the panel sent anything)
+		// at revision 0 only a subscription host or mirror has something to run (its role, before the panel sent anything)
 		if m := a.snapshotModel(); m != nil && m.revision != 0 {
 			a.reconcile(ctx, m, nil)
-		} else if _, host := a.hostRole(); host {
+		} else if a.ownFront() {
 			if m == nil {
 				m = &model{}
 			}

@@ -2,7 +2,9 @@ package fleet
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -158,5 +160,59 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	}
 	if params["node_resolver"] != "on" || params["node_resolver_was"] != "off" || params["fields"] != "node_resolver" {
 		t.Fatalf("audit = %v", params)
+	}
+}
+
+// Once a node is marked (GiveResolver), an agent with "node-resolver/2" is told node_resolver_standby, switched on or
+// off; no other agent or node is told anything, and no other signature moves. A connected node is told at once.
+func TestNodeResolverStandbyFollowsTheMark(t *testing.T) {
+	x, a := newL3Env(t)
+	off, err := x.st.Node(x.ctx, a.nodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := off
+	on.NodeResolver = true
+	old := []string{agentcap.NodeResolver}
+	caps := []string{agentcap.NodeResolver, agentcap.NodeResolverStandby}
+	for _, n := range []store.NodeRow{off, on} {
+		given := n
+		given.ResolverGivenAt = time.Unix(1, 0)
+		if nodeSettings(given, nil).NodeResolverStandby || nodeSettings(given, old).NodeResolverStandby || nodeSettings(n, caps).NodeResolverStandby {
+			t.Fatalf("switch %v: standby without the capability or without the mark", n.NodeResolver)
+		}
+		if !nodeSettings(given, caps).NodeResolverStandby {
+			t.Fatalf("switch %v: a marked node is not told", n.NodeResolver)
+		}
+		if settingsSig(nodeSettings(given, old)) != settingsSig(nodeSettings(n, old)) || settingsSig(nodeSettings(n, caps)) != settingsSig(nodeSettings(n, old)) {
+			t.Fatalf("switch %v: a signature moved without standby", n.NodeResolver)
+		}
+		if settingsSig(nodeSettings(given, caps)) == settingsSig(nodeSettings(n, caps)) {
+			t.Fatalf("switch %v: standby did not change the settings signature", n.NodeResolver)
+		}
+	}
+
+	c, _, initial := connectCaps(a, "standby", caps...)
+	if initial.Settings == nil || initial.Settings.NodeResolverStandby {
+		t.Fatalf("initial settings = %v", initial.Settings)
+	}
+	// The connected node is off; another one of the subscription is on. An unknown node beside them fails the call, and
+	// the node that did get the mark is told all the same.
+	if _, err := x.st.W.ExecContext(x.ctx, `INSERT INTO node (id, name, address, state, created_at, node_resolver)
+		VALUES ('nod_on', 'on1', 'on1.example.com', 'active', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.f.GiveResolver(x.ctx, []string{a.nodeID, "nod_on", "nod_none"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("with an unknown node: %v", err)
+	}
+	if delta := c.desired(); delta.Settings == nil || !delta.Settings.NodeResolverStandby || delta.Settings.NodeResolverEnabled || len(delta.Inbounds) != 0 {
+		t.Fatalf("settings delta = %v", delta)
+	}
+	c.quiet(300 * time.Millisecond)
+
+	// A repeat asks for no recompute. A fleet whose loop does not run keeps the request where it can be seen.
+	idle := &Fleet{st: x.st, kick: make(chan struct{}, 1)}
+	if err := idle.GiveResolver(x.ctx, []string{a.nodeID, "nod_on"}); err != nil || len(idle.kick) != 0 {
+		t.Fatalf("a repeat: err=%v, %d recomputes asked for", err, len(idle.kick))
 	}
 }

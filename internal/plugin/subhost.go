@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"slices"
+	"strings"
 )
 
 // A subscription host (design/adr/0018-panel-behind-nat.md): a node whose TCP 443 hands the raw TLS of the subscription
@@ -12,6 +13,7 @@ import (
 const (
 	SubHostRouteID     = "~sub-host"      // the subscription names: to the panel, over the bridge
 	SubHostSiteRouteID = "~sub-host-site" // the agent's own site, independent of inbounds
+	SubMirrorRouteID   = "~sub-mirror"    // a subscription mirror's own site (SubMirrorRoutesOn)
 )
 
 // SubHostPort is the port the host serves the subscription names on.
@@ -62,36 +64,21 @@ func SubHostRoutesOn(port uint16, role SubHostRole, specs []InboundSpec) ([]TCPE
 		return nil, SubHostNamesInvalid
 	}
 	site := routeName(role.SiteName)
-	tcpOn443, ownSite, inboundOwnsName := false, false, false
-	for _, s := range specs {
-		if s.Listen.Network != "tcp" || s.Listen.Port != port {
-			continue
-		}
-		tcpOn443 = true
-		if _, _, foreign := RealityTarget(s); foreign {
-			return nil, SubHostRealityForeign
-		}
-		r, ok := tcpRoute(s)
-		if !ok {
-			return nil, SubHostPortUnshareable
-		}
+	ownSite, inboundOwnsName := false, false
+	if why := tcpOnPort(port, specs, func(r TCPRoute) string {
 		if slices.ContainsFunc(r.Names, func(n string) bool { return slices.Contains(names, n) }) {
-			return nil, SubHostNameTaken
+			return SubHostNameTaken
 		}
 		if slices.Contains(r.Names, site) {
 			if !r.Site {
-				return nil, SubHostNameTaken
+				return SubHostNameTaken
 			}
 			inboundOwnsName = true
 		}
 		ownSite = ownSite || r.Site
-	}
-	if !tcpOn443 {
-		for _, s := range specs {
-			if Hy2SitePort(s) == port {
-				return nil, SubHostHysteria2Site
-			}
-		}
+		return ""
+	}); why != "" {
+		return nil, why
 	}
 	routes := []TCPExtraRoute{{Port: port, Route: TCPRoute{ID: SubHostRouteID, Protocol: "sub-host", Names: names}}}
 	if site == "" {
@@ -110,4 +97,80 @@ func SubHostRoutesOn(port uint16, role SubHostRole, specs []InboundSpec) ([]TCPE
 		siteRoute.Names = []string{site}
 	}
 	return append(routes, TCPExtraRoute{Port: port, Route: siteRoute}), ""
+}
+
+// tcpOnPort shows take what each TCP inbound of port offers a shared port, or says why a service that is no inbound cannot
+// join them there. take says why, too, when the inbound's names do not let it.
+func tcpOnPort(port uint16, specs []InboundSpec, take func(TCPRoute) string) string {
+	held := false
+	for _, s := range specs {
+		if s.Listen.Network != "tcp" || s.Listen.Port != port {
+			continue
+		}
+		held = true
+		if _, _, foreign := RealityTarget(s); foreign {
+			return SubHostRealityForeign
+		}
+		r, ok := tcpRoute(s)
+		if !ok {
+			return SubHostPortUnshareable
+		}
+		if why := take(r); why != "" {
+			return why
+		}
+	}
+	if !held { // a Hysteria2 site gives its TCP port up to any TCP inbound
+		for _, s := range specs {
+			if Hy2SitePort(s) == port {
+				return SubHostHysteria2Site
+			}
+		}
+	}
+	return ""
+}
+
+// ValidSubMirrorName says whether n can be a subscription mirror's name: a lower-case DNS name with a dot, no trailing dot,
+// no address (the last label starts with a letter). The panel checks the owner's choice with it and the node checks again.
+func ValidSubMirrorName(n string) bool {
+	labels := strings.Split(n, ".")
+	if len(n) > 253 || len(labels) < 2 {
+		return false
+	}
+	for _, l := range labels {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' || strings.Trim(l, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" {
+			return false
+		}
+	}
+	return labels[len(labels)-1][0] >= 'a'
+}
+
+// SubMirrorRoutesOn returns the route of a subscription mirror named name on port (443; another in tests), or why the node
+// cannot serve it (the codes of the host's role). specs are the inbounds to run, host the subscription host's routes already
+// planned. The mirror takes the port's default only when nothing there serves the node's own site, so that a stranger
+// keeps getting what they got before.
+func SubMirrorRoutesOn(port uint16, name string, specs []InboundSpec, host []TCPExtraRoute) ([]TCPExtraRoute, string) {
+	if name = routeName(name); name == "" {
+		return nil, SubHostNamesInvalid
+	}
+	var others []TCPRoute
+	for _, h := range host {
+		if h.Port != port {
+			continue
+		}
+		if slices.Contains(h.Route.Names, name) {
+			return nil, SubHostNameTaken
+		}
+		others = append(others, h.Route)
+	}
+	if why := tcpOnPort(port, specs, func(r TCPRoute) string {
+		if slices.Contains(r.Names, name) {
+			return SubHostNameTaken
+		}
+		others = append(others, r)
+		return ""
+	}); why != "" {
+		return nil, why
+	}
+	return []TCPExtraRoute{{Port: port, Route: TCPRoute{ID: SubMirrorRouteID, Protocol: "sub-mirror", Names: []string{name},
+		Site: shareOf(others).Default == ""}}}, ""
 }

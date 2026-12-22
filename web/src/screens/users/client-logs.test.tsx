@@ -172,6 +172,72 @@ describe("asking a device for its logs", () => {
     expect(ops.requestClientDebug).toHaveBeenLastCalledWith({ deviceId: "dev_pc", note: "", level: "debug" });
   });
 
+  it.each(["devices", "logs"] as const)("asks a router in its own words from the %s tab: an hour, its page, 72 hours, and no switch it does not have", async (view) => {
+    ops.listClientDebug.mockResolvedValue({ items: [] });
+    ops.requestClientDebug.mockResolvedValue({ request: logInfo({}) });
+    await mount([device("dev_rt", "Home router", { platform: "linux", osVersion: "KeeneticOS 5.1.8" }), device("dev_pc", "Office PC")], owner, view);
+    const ask = async (name: string) => {
+      if (view === "logs") return click(button(`${en["clientlogs.ask"]}: ${name}`));
+      await menu(name);
+      await item("Request logs");
+    };
+    await ask("Home router");
+    for (const k of ["askBody", "noteHint", "ttl"] as const) expect(dialog().textContent).not.toContain(en[`clientlogs.${k}`]);
+    for (const k of ["routerAskBody", "routerNoteHint", "routerTtl"] as const) expect(dialog().textContent).toContain(en[`clientlogs.${k}`]);
+    expect(dialog().textContent).not.toMatch(/\bapp\b|Diagnostics/);
+    expect(dialog().querySelector("[role=switch]")).toBeNull();
+    await click(button(en["clientlogs.send"], dialog()));
+    expect(ops.requestClientDebug).toHaveBeenCalledWith({ deviceId: "dev_rt", note: "", level: "info" });
+    await ask("Office PC");
+    expect(dialog().textContent).toContain(en["clientlogs.askBody"]);
+    expect(dialog().textContent).toContain(en["clientlogs.ttl"]);
+    expect(dialog().querySelector("[role=switch]")).not.toBeNull();
+  });
+
+  it.each(["devices", "logs"] as const)("does not ask a router that waits for a new link (it hears nothing until then) from the %s tab; an app reconnects by itself", async (view) => {
+    ops.listClientDebug.mockResolvedValue({ items: [] });
+    const stale = { enrolLinkStale: true };
+    await mount([device("dev_rt", "Home router", { platform: "linux", osVersion: "KeeneticOS 5.1.8", ...stale }), device("dev_pc", "Office PC", stale)], owner, view);
+    if (view === "logs") {
+      expect(document.body.textContent).toContain("Office PC");
+      expect(document.body.textContent).not.toContain("Home router");
+      return;
+    }
+    await menu("Home router");
+    expect(document.querySelector(".up-mn")!.textContent).not.toContain("Request logs");
+    await click(document.body);
+    await menu("Office PC");
+    expect([...document.querySelectorAll(".up-mn")].at(-1)!.textContent).toContain("Request logs");
+  });
+
+  it("says on a router's card that its logs were asked for", async () => {
+    ops.listClientDebug.mockResolvedValue({ items: [logInfo({ deviceId: "dev_rt", deviceModel: "Home router" })] });
+    await mount([device("dev_rt", "Home router", { platform: "linux", osVersion: "KeeneticOS 5.1.8" })]);
+    const label = [...document.querySelectorAll(".up-rtr header [aria-label]")].find((e) => e.textContent === en["clientlogs.badge.open"]);
+    expect(label?.getAttribute("aria-label")).toContain("Asked by adm_owner");
+    await menu("Home router");
+    expect(items()).toContain(en["clientlogs.cancelAsk"]);
+    expect(items()).not.toContain("Request logs");
+  });
+
+  it("does not carry a note and the switch that were not sent over to another device", async () => {
+    ops.listClientDebug.mockResolvedValue({ items: [] });
+    ops.requestClientDebug.mockResolvedValue({ request: logInfo({}) });
+    await mount([device("dev_pc", "Office PC"), device("dev_mac", "Studio Mac")], owner, "logs");
+    await click(button(`${en["clientlogs.ask"]}: Office PC`));
+    const note = () => dialog().querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(note(), "only for the office");
+      note().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(dialog().querySelector<HTMLElement>("[role=switch]")!);
+    await click(button(en["users.cancel"], dialog()));
+    await click(button(`${en["clientlogs.ask"]}: Studio Mac`));
+    expect(note().value).toBe("");
+    await click(button(en["clientlogs.send"], dialog()));
+    expect(ops.requestClientDebug).toHaveBeenCalledWith({ deviceId: "dev_mac", note: "", level: "info" });
+  });
+
   it("keeps the window open and says why when the panel refuses", async () => {
     ops.listClientDebug.mockResolvedValue({ items: [] });
     ops.requestClientDebug.mockRejectedValue(new ConnectError("this device already has an open request", Code.FailedPrecondition));

@@ -235,8 +235,8 @@ func (a *Agent) capabilities() []string {
 	}
 	if a.sharesTCP() {
 		caps = append(caps, agentcap.TCPShare)
-		if a.cfg.Certs != nil { // the host's own site needs the certificate source
-			caps = append(caps, agentcap.SubHost)
+		if a.cfg.Certs != nil { // the host's own site and a mirror's need the certificate source
+			caps = append(caps, agentcap.SubHost, agentcap.SubMirrorServe)
 		}
 	}
 	if a.appliesUserRateLimit() {

@@ -272,6 +272,21 @@
   align-items: center;
   gap: 6px;
 }
+/* the words with the version are a sentence that wraps, not a row of pieces */
+.pf .pp-h .nd-meta>.vr-w {
+  display: block;
+}
+/* a word of a 13 px line is a small thing for a finger: what can be pressed is taller than what is drawn */
+@media (pointer: coarse) {
+  .pf .pp-h .vr-mx {
+    position: relative;
+  }
+  .pf .pp-h .vr-mx::after {
+    content: "";
+    position: absolute;
+    inset: -12px -8px;
+  }
+}
 /* L4578 */
 .pf .pp-more2 {
   width: 44px;
@@ -330,6 +345,9 @@
 }
 /* L4585 */
 .pf .pp-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   margin-top: 16px;
 }
 /* L4586 */
@@ -719,7 +737,7 @@
 }
 /* L4725 */
 @media (max-width: 720px) {
-  .pf .pp-h .nd-ha>.btn.pri {
+  .pf .pp-h .nd-ha>button:not(.pp-more2) {
     flex: 1;
   }
 }

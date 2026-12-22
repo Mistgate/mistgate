@@ -48,7 +48,7 @@ vi.mock("@/lib/api", async (orig) => ({
         protocols: [
           { id: "awg", displayName: "AmneziaWG", settingsSchemaJson: awgSchema, defaultSettingsJson: JSON.stringify({ version: "3.1", port: 47213, mtu: 1280, subnet4: "10.66.0.0/22", subnet6: "fd00::/64", obfuscation: { preset: "dns", per_device_signature: true, s1: 10 } }), apps: [App.AMNEZIA] },
           { id: "mtproto", displayName: "MTProto", settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 443 }), apps: [App.TELEGRAM] },
-          { id: "hysteria2", displayName: "Hysteria2", settingsSchemaJson: hy2, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", obfs: { type: "salamander", password: "demo-secret" } }), apps: [App.HAPP] },
+          { id: "hysteria2", displayName: "Hysteria2", settingsSchemaJson: hy2, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", obfs: { type: "salamander", password: "demo-secret" } }), apps: [App.HAPP], engine: { protocol: "hysteria2", version: "2.14.1", build: "", kernel: false } },
           { id: "vless", displayName: "VLESS", settingsSchemaJson: vless, defaultSettingsJson: JSON.stringify({ port: 443, transport: "xhttp", security: "reality", reality: { target_kind: "self", server_names: [], short_ids: [], fingerprint: "chrome" }, xhttp: { mode: "auto", x_padding_bytes: "100-1000" }, egress: "direct" }), apps: [App.HAPP] },
           // no app of the subscription takes it (the first-party app alone), no domain until the owner names one
           { id: "dnstunnel", displayName: "DNS tunnel", settingsSchemaJson: dnstunnel, defaultSettingsJson: JSON.stringify({ egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] }), apps: [], experimental: true },
@@ -161,6 +161,8 @@ const next = async () => {
   await settle();
 };
 const cards = () => [...document.querySelectorAll<HTMLElement>("[role=radiogroup] [role=radio]")];
+/** The chosen task's facts beside the list: its apps, what it needs, the version. */
+const about = () => [...document.querySelectorAll(".wz-d dl > div")].map((r) => r.textContent);
 const card = (name: string) => cards().find((c) => c.textContent!.includes(name))!;
 const nameBox = () => document.querySelector<HTMLInputElement>("input[data-w=name]");
 const portBox = () => document.querySelector<HTMLInputElement>("input[data-w=port]");
@@ -218,12 +220,15 @@ describe("step 1, the task", () => {
     // the DNS tunnel says what it is on its card: experimental, the first-party app alone by its name, and what it needs
     expect(card("Only the allowlist is open").textContent).toContain("DNS tunnel");
     expect(card("Only the allowlist is open").textContent).toContain("Experimental");
-    expect([...card("Only the allowlist is open").querySelectorAll(".pw-xf > span")].map((r) => r.textContent)).toEqual(["AppMistgate", "Needsyour own domain and port 53 on the node"]);
-    expect(card("Fast, for most people").querySelector(".pw-xf")?.textContent).toContain("AppsHapp, Klick, Mihomo, sing-box");
-    // each name is a piece of its own (the styles keep it on one line)
-    expect([...card("Fast, for most people").querySelectorAll(".pw-xf bdi")].map((b) => b.textContent)).toEqual(["Happ", "Klick", "Mihomo", "sing-box"]);
+    // the chosen task is told in full, and the description belongs to its row wherever it is drawn
+    expect(about()).toEqual(["AppsHapp, Klick, Mihomo, sing-box", "NeedsUDP port 443", "VersionHysteria 2.14.1"]);
+    await click(card("Only the allowlist is open"));
+    expect(about()).toEqual(["AppMistgate", "Needsyour own domain and port 53 on the node"]);
+    // what this release ships says the number; AmneziaWG's is a choice of the next step
+    await click(card("Routers and AmneziaVPN"));
+    expect(about()[2]).toBe("Version3.1 or 2.0, you choose in the settings");
     // titled groups, one radio group; the group of one app is not drawn here (this panel has neither TrustTunnel nor Mist)
-    expect([...document.querySelectorAll(".pw-xg h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked"]);
+    expect([...document.querySelectorAll(".wz-l h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked"]);
     expect(document.querySelectorAll("[role=radiogroup]")).toHaveLength(1);
     await click(card("Telegram won’t open"));
     expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
@@ -715,9 +720,10 @@ describe("Mist", () => {
     expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title]);
     const mist = card(title);
     expect(mist.textContent).toContain("Experimental");
-    expect(mist.textContent).toContain("Our own protocol");
-    expect(mist.querySelector(".pw-xf")?.textContent).toBe("AppMistgateNeedsa node with a domain");
-    expect(mist.closest(".pw-xg")?.querySelector("h3")?.textContent).toBe("For a specific app");
+    await click(mist);
+    expect(document.querySelector(".wz-d")?.textContent).toContain("Our own protocol");
+    expect(about()).toEqual(["AppMistgate", "Needsa node with a domain"]);
+    expect(mist.closest("section")?.querySelector("h3")?.textContent).toBe("For a specific app");
     expect(mist.querySelector(".pw-g")?.classList.contains("mi")).toBe(true);
   });
 

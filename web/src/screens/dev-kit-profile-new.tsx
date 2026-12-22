@@ -20,6 +20,7 @@ import { relaysQuery } from "@/lib/relay";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { updatesQuery } from "@/lib/updates";
+import { ENGINE } from "@/screens/dev-kit-profiles-data";
 import { Shot } from "@/screens/dev-kit-redesign";
 import { ProfileNewScreen, type WizardDemo } from "@/screens/profiles/wizard";
 import { dnstunnel, hy2, trusttunnel, vless } from "@/screens/profiles/schema.fixtures";
@@ -118,12 +119,12 @@ const mistSchema = JSON.stringify({
   },
 });
 const protocols = [
-  { id: "hysteria2", displayName: "Hysteria2", apps: [App.HAPP], settingsSchemaJson: hy2, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", obfs: { type: "salamander", password: "demo-salamander-secret" }, masquerade: { type: "decoy" }, egress: "direct" }) },
-  { id: "vless", displayName: "VLESS", apps: [App.HAPP], settingsSchemaJson: vless, defaultSettingsJson: JSON.stringify({ port: 443, transport: "xhttp", security: "reality", reality: { target_kind: "self", server_names: [], short_ids: [], fingerprint: "chrome" }, xhttp: { mode: "auto", x_padding_bytes: "100-1000" }, egress: "direct" }) },
+  { id: "hysteria2", displayName: "Hysteria2", apps: [App.HAPP], engine: ENGINE.hysteria2, settingsSchemaJson: hy2, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", obfs: { type: "salamander", password: "demo-salamander-secret" }, masquerade: { type: "decoy" }, egress: "direct" }) },
+  { id: "vless", displayName: "VLESS", apps: [App.HAPP], engine: ENGINE.vless, settingsSchemaJson: vless, defaultSettingsJson: JSON.stringify({ port: 443, transport: "xhttp", security: "reality", reality: { target_kind: "self", server_names: [], short_ids: [], fingerprint: "chrome" }, xhttp: { mode: "auto", x_padding_bytes: "100-1000" }, egress: "direct" }) },
   { id: "awg", displayName: "AmneziaWG", apps: [App.AMNEZIA], settingsSchemaJson: awgSchema, defaultSettingsJson: JSON.stringify({ version: "3.1", port: 47213, mtu: 1280, egress: "direct", obfuscation: { preset: "dns", per_device_signature: true } }) },
   { id: "mtproto", displayName: "MTProto", apps: [App.TELEGRAM], settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 443, fake_tls: { kind: "own" } }) },
   { id: "trusttunnel", displayName: "TrustTunnel", apps: [App.TRUST_TUNNEL], settingsSchemaJson: trusttunnel, defaultSettingsJson: JSON.stringify({ port: 443, tls_mode: "acme_domain", egress: "direct" }) },
-  { id: "mist", displayName: "Mist", apps: [], experimental: true, settingsSchemaJson: mistSchema, defaultSettingsJson: JSON.stringify({ port: 9443, sni: "" }) },
+  { id: "mist", displayName: "Mist", apps: [], engine: ENGINE.mist, experimental: true, settingsSchemaJson: mistSchema, defaultSettingsJson: JSON.stringify({ port: 9443, sni: "" }) },
   { id: "dnstunnel", displayName: "DNS tunnel", apps: [], experimental: true, settingsSchemaJson: dnstunnel, defaultSettingsJson: JSON.stringify({ egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] }) },
 ];
 
