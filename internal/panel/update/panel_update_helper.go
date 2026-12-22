@@ -211,7 +211,7 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		if errors.Is(err, errRestoreJournalInterruption) {
 			return err // The test seam models a process death: leave the durable journal and filesystem exactly as found.
 		}
-		rbErr := rollbackRestoreJournal(&journal)
+		rbErr := undoRestore(&journal)
 		if rbErr != nil {
 			return errors.Join(fmt.Errorf("panel-update-helper: swap restore data: %w", err), rbErr)
 		}
@@ -223,7 +223,7 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		if stopErr := runSystemctl("stop", service); stopErr != nil {
 			return errors.Join(fmt.Errorf("panel restore failed and rollback could not stop the panel: %w", err), stopErr)
 		}
-		if rbErr := rollbackRestoreJournal(&journal); rbErr != nil {
+		if rbErr := undoRestore(&journal); rbErr != nil {
 			return errors.Join(fmt.Errorf("panel restore failed and rollback could not restore the previous directory: %w", err), rbErr)
 		}
 		failed := recordFailure(fmt.Errorf("panel restore failed and was rolled back: %w", err))
@@ -234,7 +234,7 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		MadeByVersion: request.MadeByVersion, CompletedUnix: time.Now().UTC().Unix()}
 	if err := writePanelRestoreResultOwned(absoluteData, marker, dataInfo); err != nil {
 		_ = runSystemctl("stop", service)
-		if rbErr := rollbackRestoreJournal(&journal); rbErr != nil {
+		if rbErr := undoRestore(&journal); rbErr != nil {
 			return errors.Join(fmt.Errorf("panel-update-helper: write restore result: %w", err), rbErr)
 		}
 		failed := recordFailure(fmt.Errorf("panel-update-helper: write restore result: %w", err))
@@ -246,7 +246,7 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 			return err
 		}
 		_ = runSystemctl("stop", service)
-		if rbErr := rollbackRestoreJournal(&journal); rbErr != nil {
+		if rbErr := undoRestore(&journal); rbErr != nil {
 			return errors.Join(fmt.Errorf("panel-update-helper: commit restore: %w", err), rbErr)
 		}
 		failed := recordFailure(fmt.Errorf("panel-update-helper: commit restore: %w", err))

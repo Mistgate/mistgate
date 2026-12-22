@@ -292,8 +292,8 @@ func TestRestoreRecoveryOfAJournalWithoutMarker(t *testing.T) {
 	}
 }
 
-// The restored panel does not stay healthy: the previous data is back, and what the restored one held is kept beside.
-func TestRestoreRollbackKeepsTheRestoredData(t *testing.T) {
+// The restored panel does not get healthy: the previous data is back, and the copy of the archive does not stay on the disk.
+func TestRestoreThatFailsLeavesNoCopy(t *testing.T) {
 	dataDir, _ := helperEnv(t)
 	writeData(t, dataDir, "before")
 	writeData(t, filepath.Join(dataDir, restoreStagePrefixForTest), "restored")
@@ -310,5 +310,7 @@ func TestRestoreRollbackKeepsTheRestoredData(t *testing.T) {
 	if err == nil || liveData(dataDir) != "before" {
 		t.Fatalf("restore of an unhealthy panel: %v, live %q", err, liveData(dataDir))
 	}
-	wantKept(t, dataDir, "before", "restored")
+	if got := allData(t, dataDir); !slices.Equal(got, []string{"before"}) {
+		t.Errorf("on disk: %q, want the previous data alone", got)
+	}
 }

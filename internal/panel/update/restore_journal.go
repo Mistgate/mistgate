@@ -363,7 +363,7 @@ func moveRestoreDirectory(from, to string) error {
 
 // setRestoreTreeAside renames a tree beside the data directory under a name nothing has yet.
 func setRestoreTreeAside(j *panelRestoreJournal, from string) error {
-	base := j.DataDir + ".restore-failed-" + strings.TrimPrefix(j.StageName, PanelRestoreStagePrefix)
+	base := restoreFailedPath(*j)
 	to := base
 	for i := 2; ; i++ {
 		if _, err := os.Lstat(to); errors.Is(err, os.ErrNotExist) {
@@ -375,6 +375,22 @@ func setRestoreTreeAside(j *panelRestoreJournal, from string) error {
 		}
 		to = fmt.Sprintf("%s-%d", base, i)
 	}
+}
+
+// undoRestore is the rollback of a restore that failed in this same run: the restored tree was live for the seconds of the
+// health check at most and is a copy of the archive, so it is not kept.
+func undoRestore(j *panelRestoreJournal) error {
+	if err := rollbackRestoreJournal(j); err != nil {
+		return err
+	}
+	if aside := restoreFailedPath(*j); hasRestoreStageMarker(aside, j.MarkerName, j.StageName) {
+		_ = os.RemoveAll(aside) // what cannot be deleted is only disk space: the panel is to start again either way
+	}
+	return nil
+}
+
+func restoreFailedPath(j panelRestoreJournal) string {
+	return j.DataDir + ".restore-failed-" + strings.TrimPrefix(j.StageName, PanelRestoreStagePrefix)
 }
 
 // rollbackRestoreJournal puts the previous data back. A tree that has been in the data directory's place is never deleted:
