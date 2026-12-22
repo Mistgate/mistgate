@@ -18,6 +18,7 @@ import (
 const (
 	tokenIndexRefresh = 5 * time.Minute
 	tokenIndexRetry   = 10 * time.Second // after a failed load
+	tokenIndexTimeout = 10 * time.Second // of one load, which every unknown token waits for
 )
 
 type tokenIndex struct {
@@ -76,7 +77,9 @@ func (s *Service) KnownSubscriptionToken(ctx context.Context, token string) bool
 	if now.Before(ix.retryAt) || (!ix.loadedAt.IsZero() && now.Sub(ix.loadedAt) < tokenIndexRefresh) {
 		return false
 	}
-	hashes, err := s.st.Access().SubTokenHashes(ctx)
+	rctx, cancel := context.WithTimeout(ctx, tokenIndexTimeout)
+	defer cancel()
+	hashes, err := s.st.Access().SubTokenHashes(rctx)
 	if err != nil {
 		ix.retryAt = now.Add(tokenIndexRetry)
 		return false

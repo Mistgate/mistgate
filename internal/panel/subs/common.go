@@ -16,6 +16,10 @@ import (
 	"github.com/mistgate/mistgate/web"
 )
 
+// lockedReadTimeout bounds a database read made under a cache lock, which every request for the same thing waits for. On a
+// Worker the request's own context has no end, so without it one read that never answers would keep the lock.
+const lockedReadTimeout = 10 * time.Second
+
 // defaultSettings serves a handler built without a settings cache (tests, tools). Read-only.
 var defaultSettings = subsettings.Defaults()
 
@@ -64,7 +68,9 @@ func (c *common) brand(ctx context.Context) instance.Settings {
 		return c.brandV
 	}
 	if c.cfg.Brand != nil {
-		v, err := c.cfg.Brand(ctx)
+		rctx, cancel := context.WithTimeout(ctx, lockedReadTimeout)
+		defer cancel()
+		v, err := c.cfg.Brand(rctx)
 		if err == nil {
 			c.brandV, c.brandAt, c.brandOK = v, now, true
 			return v

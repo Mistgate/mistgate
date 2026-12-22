@@ -60,7 +60,9 @@ func (c *common) announcements(ctx context.Context, lang string, now time.Time) 
 	}
 	c.feed.mu.Lock()
 	if !c.feed.annK || now.Sub(c.feed.annT) >= announcementsTTL {
-		rows, err := c.cfg.Announcements(ctx)
+		rctx, cancel := context.WithTimeout(ctx, lockedReadTimeout)
+		rows, err := c.cfg.Announcements(rctx)
+		cancel()
 		if err != nil {
 			c.cfg.Log.Warn("read announcements for the user page", "code", "user_page_announcements_failed", "err", err)
 		} else {

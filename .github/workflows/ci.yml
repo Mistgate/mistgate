@@ -42,6 +42,16 @@ jobs:
       - run: pwsh -File scripts/test-edge-store.ps1
       - run: pwsh -File scripts/test-edge-entry.ps1
       - run: pwsh -File scripts/test-edge-roles.ps1
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        with:
+          package_json_file: edge/worker/package.json
+      # The panel and the Worker shell in a local workerd with a slow D1: requests of one isolate share one Go program, and
+      # what goes wrong between them shows only there. It reuses the wasm of the size step.
+      - name: edge requests next to each other
+        working-directory: edge/worker
+        run: |
+          pnpm install --frozen-lockfile
+          node test/workerd-concurrency.mjs "$RUNNER_TEMP/edge-wasm/mistgate-edge.wasm" "$(go env GOROOT)/lib/wasm/wasm_exec.js"
 
   go:
     # Not on Avrea: its kernel (7.3.7-avrea) has no nft_redir, nft_queue or nft_limit, which the hostctl tests load.
