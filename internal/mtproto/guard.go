@@ -45,6 +45,7 @@ type slot struct {
 	addr netip.Prefix
 	conn io.Closer
 	seq  uint64
+	gone chan struct{} // closed when the slot went to another connection
 }
 
 const (
@@ -76,12 +77,13 @@ func (g *guard) enter(p netip.Prefix, conn io.Closer) *slot {
 		g.dropLocked(oldest)
 	}
 	g.seq++
-	s := &slot{addr: p, conn: conn, seq: g.seq}
+	s := &slot{addr: p, conn: conn, seq: g.seq, gone: make(chan struct{})}
 	g.active[p] = append(g.active[p], s)
 	g.total++
 	g.mu.Unlock()
 	if oldest != nil {
-		_ = oldest.conn.Close() // its handshake fails on the next read or write
+		close(oldest.gone)
+		_ = oldest.conn.Close() // its handshake fails on the next read or write, or stops waiting for its turn
 	}
 	return s
 }

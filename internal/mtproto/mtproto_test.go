@@ -946,7 +946,7 @@ func TestOverBudgetScansTakeTurns(t *testing.T) {
 		readAll(t, bad())
 		<-h.fallbacks
 	}
-	h.srv.overBudget.Lock() // another scan over budget is running
+	h.srv.overBudget <- struct{}{} // another scan over budget is running
 	before := h.srv.scans.Load()
 	conns := []net.Conn{bad(), bad()}
 	select {
@@ -957,9 +957,43 @@ func TestOverBudgetScansTakeTurns(t *testing.T) {
 	if n := h.srv.scans.Load(); n != before {
 		t.Fatalf("%d scans while waiting", n-before)
 	}
-	h.srv.overBudget.Unlock()
+	<-h.srv.overBudget
 	for _, c := range conns {
 		readAll(t, c)
 		<-h.fallbacks
 	}
+}
+
+// TestWaitingForATurnEnds: a connection waits for the lane only while it has its handshake slot and its time, so a flood
+// from an address out of budget leaves no more waiting than the slots.
+func TestWaitingForATurnEnds(t *testing.T) {
+	h := newHarness(t, nil, nil)
+	h.srv.overBudget <- struct{}{} // a scan that does not end
+	g := newGuard(2, 1)
+	addr := netip.MustParsePrefix("203.0.113.1/32")
+	first := g.enter(addr, io.NopCloser(nil))
+	waited := make(chan error, 1)
+	go func() { waited <- h.srv.turn(first, time.Now().Add(time.Hour)) }()
+	second := g.enter(addr, io.NopCloser(nil)) // takes the first one's slot
+	select {
+	case err := <-waited:
+		if !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("the evicted connection: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("an evicted connection still waits for its turn")
+	}
+	if err := h.srv.turn(second, time.Now().Add(20*time.Millisecond)); !errors.Is(err, errNotClient) {
+		t.Fatalf("out of time: %v", err)
+	}
+	<-h.srv.overBudget
+	for range 100 { // the lane is free and the connection is closed: never a scan
+		if err := h.srv.turn(first, time.Now().Add(time.Hour)); !errors.Is(err, net.ErrClosed) {
+			t.Fatalf("a closed connection got its turn: %v", err)
+		}
+	}
+	if err := h.srv.turn(second, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	<-h.srv.overBudget
 }

@@ -24,12 +24,9 @@ import (
 const tcpConnMaskMessageName = "mistgate.node.vless.ConnectionTracker"
 
 // What a REALITY connection that has not named a key yet may hold. Each one is a socket here and one to the target site,
-// and only the site decides how long a silent one lives. Past maxStrangers the oldest is closed. One that has sent no
-// ClientHello after helloWait is closed too: web servers give up sooner, so nobody is told apart by it.
-const (
-	maxStrangers = 2048
-	helloWait    = 2 * time.Minute
-)
+// and only the site decides how long a silent one lives: a time limit of the node's own would tell it from the site. Past
+// maxStrangers the oldest is closed.
+const maxStrangers = 2048
 
 var (
 	tcpConnMaskDescriptor protoreflect.MessageDescriptor
@@ -71,12 +68,11 @@ type tcpConnTracker struct {
 	// strangers are the REALITY connections with no key yet, oldest first.
 	strangers    list.List
 	maxStrangers int
-	helloWait    time.Duration
 }
 
 func newTCPConnTracker(inboundID string, generation uint64) *tcpConnTracker {
 	return &tcpConnTracker{key: tcpConnTrackerKey{inboundID: inboundID, generation: generation}, conns: make(map[*trackedTCPConn]struct{}),
-		maxStrangers: maxStrangers, helloWait: helloWait}
+		maxStrangers: maxStrangers}
 }
 
 func (t *tcpConnTracker) register() {
@@ -134,11 +130,6 @@ func (t *tcpConnTracker) track(conn net.Conn) net.Conn {
 			evicted = t.strangers.Remove(t.strangers.Front()).(*trackedTCPConn)
 			evicted.stranger = nil
 		}
-		tracked.silent = time.AfterFunc(t.helloWait, func() {
-			if !tracked.peeked.Load() {
-				_ = tracked.Close()
-			}
-		})
 	}
 	t.mu.Unlock()
 	if evicted != nil {
@@ -168,9 +159,6 @@ func (t *tcpConnTracker) remove(conn *trackedTCPConn) {
 		delete(t.byAddr, conn.addr)
 	}
 	t.forgetStrangerLocked(conn)
-	if conn.silent != nil {
-		conn.silent.Stop()
-	}
 	t.mu.Unlock()
 }
 
@@ -203,10 +191,8 @@ type trackedTCPConn struct {
 	asn     uint32
 	once    sync.Once
 	addr    netip.AddrPort // the key in tracker.byAddr, when it has one
-	// stranger is the place in tracker.strangers (nil once a key is named) and silent the wait for the ClientHello; both
-	// are written under tracker.mu.
+	// stranger is the place in tracker.strangers, nil once a key is named; written under tracker.mu.
 	stranger *list.Element
-	silent   *time.Timer
 
 	// links/3. The start of the connection (hello), read by one reader at a time (REALITY, then the VLESS handler) until
 	// peeked; session is the key of the first request on the connection (dispatch). kex is the ClientHello classification

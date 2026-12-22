@@ -27,7 +27,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/netip"
 	"os"
 	"slices"
 	"sync"
@@ -152,7 +151,7 @@ type Server struct {
 	guard   *guard
 	replay  *replayCache
 	// overBudget is the one lane in which the hellos of addresses out of failure budget are scanned.
-	overBudget sync.Mutex
+	overBudget chan struct{}
 	obs        Observer
 
 	scans   atomic.Uint64 // HMACs computed, for the tests
@@ -225,15 +224,16 @@ func New(cfg Config) (*Server, error) {
 		cfg.MaxHandshakesPerAddr = 256
 	}
 	s := &Server{
-		cfg:      cfg,
-		domains:  make(map[string]struct{}, len(cfg.Domains)),
-		guard:    newGuard(cfg.MaxHandshakes, cfg.MaxHandshakesPerAddr),
-		replay:   newReplayCache(cfg.ReplayWindow, cfg.ReplayCacheSize, cfg.ReplayPerCredential),
-		obs:      cfg.Observer,
-		kicked:   make(map[string]uint64),
-		pending:  make(map[net.Conn]struct{}),
-		sessions: make(map[uint64]*session),
-		perCred:  make(map[string]int),
+		overBudget: make(chan struct{}, 1),
+		cfg:        cfg,
+		domains:    make(map[string]struct{}, len(cfg.Domains)),
+		guard:      newGuard(cfg.MaxHandshakes, cfg.MaxHandshakesPerAddr),
+		replay:     newReplayCache(cfg.ReplayWindow, cfg.ReplayCacheSize, cfg.ReplayPerCredential),
+		obs:        cfg.Observer,
+		kicked:     make(map[string]uint64),
+		pending:    make(map[net.Conn]struct{}),
+		sessions:   make(map[uint64]*session),
+		perCred:    make(map[string]int),
 	}
 	if s.obs == nil {
 		s.obs = nopObserver{}
@@ -392,7 +392,7 @@ func (s *Server) serve(ctx context.Context, conn net.Conn, a admission) error {
 	deadline := time.Now().Add(s.cfg.HandshakeTimeout)
 	_ = conn.SetDeadline(deadline)
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	sess, initial, err := s.handshake(conn, a.seq, a.slot.addr)
+	sess, initial, err := s.handshake(conn, a, deadline)
 	s.guard.leave(a.slot)
 
 	if errors.Is(err, errNotClient) {
@@ -443,7 +443,8 @@ func (s *Server) untrack(conn net.Conn) {
 
 // handshake authenticates the client and reads its obfuscated2 header. errNotClient comes with every byte read so
 // far; any other error means the connection is to be closed.
-func (s *Server) handshake(conn net.Conn, seq uint64, addr netip.Prefix) (*session, []byte, error) {
+func (s *Server) handshake(conn net.Conn, a admission, deadline time.Time) (*session, []byte, error) {
+	seq, addr := a.seq, a.slot.addr
 	var hdr [recordHeaderLen]byte
 	if n, err := io.ReadFull(conn, hdr[:]); err != nil {
 		if n > 0 && errors.Is(err, io.ErrUnexpectedEOF) {
@@ -470,7 +471,15 @@ func (s *Server) handshake(conn net.Conn, seq uint64, addr netip.Prefix) (*sessi
 	// An address out of budget sent many bad hellos, and behind a relay or a carrier's NAT they were not this client's:
 	// its hello is still read, when its turn comes.
 	mark, within := s.guard.spend(addr, now)
-	cred, ok := s.check(rec, &hello, replayKey, now, within)
+	if !within {
+		if err := s.turn(a.slot, deadline); err != nil {
+			return nil, rec, err
+		}
+	}
+	cred, ok := s.check(rec, &hello, replayKey, now)
+	if !within {
+		<-s.overBudget
+	}
 	if !ok {
 		return nil, rec, errNotClient
 	}
@@ -519,12 +528,29 @@ func (s *Server) handshake(conn net.Conn, seq uint64, addr netip.Prefix) (*sessi
 	return sess, nil, nil
 }
 
-// check is the scan of one hello: a replay costs no HMAC, and an address out of budget takes its turn.
-func (s *Server) check(rec []byte, hello *clientHello, replayKey [16]byte, now time.Time, within bool) (Credential, bool) {
-	if !within {
-		s.overBudget.Lock()
-		defer s.overBudget.Unlock()
+// turn waits for the lane of the addresses out of budget while the connection has its handshake slot and its time, so
+// the connections that wait are never more than the slots. Without an error the caller holds the lane.
+func (s *Server) turn(sl *slot, deadline time.Time) error {
+	late := time.NewTimer(time.Until(deadline))
+	defer late.Stop()
+	select {
+	case <-sl.gone:
+		return net.ErrClosed
+	case <-late.C:
+		return errNotClient
+	case s.overBudget <- struct{}{}:
 	}
+	select {
+	case <-sl.gone: // both at once: no scan for a connection that is closed
+		<-s.overBudget
+		return net.ErrClosed
+	default:
+		return nil
+	}
+}
+
+// check is the scan of one hello; a replay costs no HMAC.
+func (s *Server) check(rec []byte, hello *clientHello, replayKey [16]byte, now time.Time) (Credential, bool) {
 	if s.replay.has(replayKey, now) {
 		return Credential{}, false
 	}

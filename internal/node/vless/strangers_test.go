@@ -63,8 +63,8 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// Connections to REALITY that never name a key are bounded in number and, before a ClientHello, in time. A person's
-// connection is not among them once its key is known.
+// Connections to REALITY that never name a key are bounded in number. A person's connection is not among them once its
+// key is known.
 func TestRealityStrangersAreBounded(t *testing.T) {
 	for _, transport := range []string{"tcp", "xhttp"} {
 		t.Run(transport, func(t *testing.T) {
@@ -115,15 +115,6 @@ func TestRealityStrangersAreBounded(t *testing.T) {
 			}
 			if _, err := exchange(person, payload(100)); err != nil {
 				t.Fatalf("the person was pushed out: %v", err)
-			}
-
-			tracker.mu.Lock()
-			tracker.helloWait = 200 * time.Millisecond
-			tracker.mu.Unlock()
-			dial(1)
-			waitFor(t, "a connection without a ClientHello to be closed", func() bool { return closedByNode(strangers[len(strangers)-1]) })
-			if _, err := exchange(person, payload(100)); err != nil {
-				t.Fatalf("the person was closed by the wait: %v", err)
 			}
 		})
 	}
