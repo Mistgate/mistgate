@@ -60,7 +60,14 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version-file: go.mod
-      - run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/ ./internal/panel/adblock/
+      - run: go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/
+      # Only the tests that call the service of the ad block lists while it runs: their names end in WhileRunning, and a new
+      # one has to end so too. The others have one goroutine, and their lists of 50,000 names and more took 215 s here; the
+      # job `go` runs them all. go test is content with a name that nothing has, this step is not.
+      - shell: bash # pipefail
+        run: |
+          go test -race -count=1 -timeout 10m -run 'WhileRunning$' ./internal/panel/adblock/ 2>&1 | tee "$RUNNER_TEMP/adblock.log"
+          if grep -q "no tests to run" "$RUNNER_TEMP/adblock.log"; then echo "::error::no test name ends in WhileRunning"; exit 1; fi
   edge-store:
     needs: changes
     if: needs.changes.outputs.code == 'true'

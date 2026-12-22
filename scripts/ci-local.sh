@@ -75,7 +75,8 @@ for job in "${jobs[@]}"; do
     edge-worker)
       step "edge worker typecheck+test" bash -c 'cd edge/worker && pnpm install --frozen-lockfile >/dev/null && pnpm typecheck && pnpm test' ;;
     race)
-      step "race (fleet, agent, vless, resolver)" go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/ ;;
+      step "race (fleet, agent, vless, resolver)" go test -race -count=1 -timeout 50m ./internal/panel/fleet/ ./internal/node/agent/ ./internal/node/vless/ ./internal/node/resolver/
+      step "race (adblock)" go test -race -count=1 -timeout 10m -run 'WhileRunning$' ./internal/panel/adblock/ ;;
     *) results+=("FAIL  unknown job $job") ;;
   esac
 done
