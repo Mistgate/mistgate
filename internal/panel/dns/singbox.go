@@ -24,7 +24,8 @@ import (
 //     deprecates it, and without it the implicit client downloads through the default outbound (route.final, the selector),
 //     that is through the tunnel. The geoip set decides only connections made to an address.
 //   - BlockAds is one more remote rule set, the first DNS rule ({rule_set, action predefined, rcode NXDOMAIN}) and a route rule
-//     {rule_set, action reject} that the assembler puts right after ip_is_private (sing-box 1.12+ has predefined).
+//     {rule_set, action reject} that the assembler puts right after ip_is_private (sing-box 1.12+ has predefined). Left out
+//     when the node's blocking resolver does the job (Preset.singboxAds).
 //   - strategy ipv4_only: no AAAA answers, like Mihomo's ipv6: false.
 //   - the node's resolver (Preset.NodeResolver) is "remote"; node names are still asked of the preset's servers. It answers
 //     through the tunnel only, so the profile then offers no `direct` in its selector (SingboxDNS.TunnelOnly): with it chosen,
@@ -123,7 +124,7 @@ func (p Preset) SingboxDNS(group string) (SingboxDNS, error) {
 		out.BlockDomains = maxDomains
 		out.Section.Rules = append(out.Section.Rules, SingboxDNSRule{DomainSuffix: maxDomains, Action: "predefined", Rcode: "NXDOMAIN"})
 	}
-	if p.appBlocksAds() {
+	if p.singboxAds() {
 		// predefined NXDOMAIN, not reject: sing-box turns a DNS reject into drop after 50 hits in 30 s, and the pages then wait out the timeout.
 		out.RuleSets = append(out.RuleSets, SingboxRuleSet{Type: "remote", Tag: adsTag, Format: "binary", URL: fmt.Sprintf(singboxGeositeURL, adsSite)})
 		out.BlockSets = []string{adsTag}

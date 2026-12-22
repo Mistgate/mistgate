@@ -56,8 +56,9 @@ type Preset struct {
 	// NodeResolver is the address of the node's own resolver that the answer hands out (dnsdefaults.NodeResolver, or
 	// NodeResolverBlock), "" = none. Servers are then the fallbacks (noderesolver.go says what each app gets).
 	NodeResolver string
-	// SomeNodeUnblocked: not every node of the answer blocks ads, so the apps keep their own ad rule (appBlocksAds).
-	SomeNodeUnblocked bool
+	// AllNodesBlock: every node of the answer blocks ads, so a sing-box profile may leave that to them (singboxAds). False, which
+	// is also what a caller that forgets the field leaves, keeps the app's rule.
+	AllNodesBlock bool
 }
 
 // Source tells where an effective preset comes from.

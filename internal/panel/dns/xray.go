@@ -11,8 +11,9 @@ import (
 //
 // What an Xray client does with a preset (schema read from xray-core infra/conf dns.go, v1.260327.0):
 //
-//   - servers: every main endpoint, in order, as a fallback list: Xray asks the next one when a query fails. Plain
-//     addresses on any port, DoH as its URL. No DoT. IPv6 resolver addresses are not used (queryStrategy UseIPv4).
+//   - servers: every main endpoint, in order, as a fallback list: Xray asks the next one when a query fails, and also on
+//     NXDOMAIN and on an empty answer. Plain addresses on any port, DoH as its URL. No DoT. IPv6 resolver addresses are not used
+//     (queryStrategy UseIPv4).
 //   - a split rule becomes servers with "domains" (domain:<suffix>) and skipFallback: its resolver answers only its
 //     suffixes and is never asked for anything else. Only with SplitDirect on, like Mihomo and Happ.
 //   - hosts: the DoH host names -> an IPv4 address, so that the name needs no lookup of its own.
@@ -100,10 +101,9 @@ func (p Preset) XrayDNS(opts ...RoutingOption) (XrayDNS, error) {
 		}
 		out.Direct = append(out.Direct, sp.Suffixes...)
 	}
-	ads := p.appBlocksAds()
-	if ads && slices.Contains(opts, NoAdList) {
+	if p.BlockAds && slices.Contains(opts, NoAdList) {
 		out.Notes = append(out.Notes, "ad list ("+adsSite+") left out: the app of an iOS, iPadOS, tvOS or unknown-OS device has a 50 MB memory limit")
-	} else if ads {
+	} else if p.BlockAds {
 		out.Block = []string{"geosite:" + adsSite}
 	}
 	if p.BlockMax {

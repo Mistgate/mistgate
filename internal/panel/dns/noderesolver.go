@@ -15,7 +15,8 @@ import (
 //   - AmneziaWG keys (.conf, vpn://, the AmneziaWG proxies of Mihomo, AmneziaWG in the Mistgate app) and TrustTunnel: the
 //     node's resolver alone (an AmneziaWG client wants two addresses and gets it twice);
 //   - sing-box: the resolver of the tunnel; the names of the nodes are asked of the fallbacks;
-//   - Xray JSON: the node's resolver, then the fallbacks (Xray asks the next one only when one fails);
+//   - Xray JSON: the node's resolver, then the fallbacks, which Xray asks when the one before fails, and also on NXDOMAIN and
+//     on an empty answer. A name .54 blocks comes back as 0.0.0.0, an answer, so it goes no further;
 //   - Happ, INCY: the Remote resolver; the Domestic one, which is asked outside the VPN, stays a fallback;
 //   - the Mistgate app, other protocols: the node's resolver alone (internal/panel/subs);
 //   - Mihomo's dns section: not used, its resolvers' queries and some names do not go through the node;
@@ -24,25 +25,27 @@ import (
 // nodeEndpoint is the node's resolver as an app gets it.
 func (p Preset) nodeEndpoint() Endpoint { return Endpoint{Kind: KindPlain, Address: p.NodeResolver} }
 
-// appBlocksAds says whether an app that asks the node for every name (sing-box, Xray JSON, Happ, INCY) keeps its own ad rule.
-// The blocking address replaces the rule, so that the owner's "never block this" reaches the person. The rule stays while some
-// names get past that: the split's, which do not go to the node, or all of them when a node of the answer does not block.
-// Mihomo and the Mistgate app always keep it (they read BlockAds): part of their names never reaches the node.
-func (p Preset) appBlocksAds() bool {
-	nodeBlocks := p.NodeResolver == dnsdefaults.NodeResolverBlock && !p.SomeNodeUnblocked && !(p.SplitDirect && len(p.Split) > 0)
+// singboxAds says whether a sing-box profile keeps its own ad rule. Its one TUN asks a resolver for every name, so with .54
+// the node blocks instead, and the owner's "never block this" reaches the person. The rule stays while some names get past
+// that: the split's, which do not go to the node, or all of them when a node of the answer may not block.
+// Xray JSON, Happ and INCY always keep theirs (they read BlockAds): used as a system proxy, and with INCY's "Internal", they
+// hand the node a domain name, which never asks .54, and the ads would be back. Mihomo and the Mistgate app keep it too.
+func (p Preset) singboxAds() bool {
+	nodeBlocks := p.NodeResolver == dnsdefaults.NodeResolverBlock && p.AllNodesBlock && !(p.SplitDirect && len(p.Split) > 0)
 	return p.BlockAds && !nodeBlocks
 }
 
 // ForRoutingProfile is the preset as the owner's own routing profile (Happ, INCY) can take it: without the node's resolver when
-// the profile would send that address outside the tunnel, where nothing answers it. That is a profile whose DirectIp holds it
-// (geoip:private has 192.0.2.0/24 in v2fly's list; a negated list; the address or a network around it), and one that does not
-// say it sends everything else through the tunnel (GlobalProxy other than "true").
-func (p Preset) ForRoutingProfile(globalProxy string, directIP []string) Preset {
+// the profile would not send that address through the tunnel, the one place where something answers it. That is a profile whose
+// DirectIp or BlockIp holds it (geoip:private has 192.0.2.0/24 in v2fly's list; a negated list; the address or a network around
+// it), or one that sends nothing but its rules through the tunnel (GlobalProxy "false"; a missing GlobalProxy is "true" by
+// Happ's and INCY's documentation).
+func (p Preset) ForRoutingProfile(globalProxy string, directIP, blockIP []string) Preset {
 	addr, err := netip.ParseAddr(p.NodeResolver)
 	if err != nil {
 		return p // no node resolver
 	}
-	if globalProxy != "true" || slices.ContainsFunc(directIP, func(e string) bool {
+	if globalProxy == "false" || slices.ContainsFunc(slices.Concat(directIP, blockIP), func(e string) bool {
 		if net, err := netip.ParsePrefix(e); err == nil {
 			return net.Contains(addr)
 		}

@@ -68,7 +68,7 @@ func routingFor(ctx context.Context, set *adminv1.SubscriptionSettings, groupID,
 			return routingAnswer{}
 		}
 		if pre := presetOf(); pre != nil {
-			if f, err := dns.ProfileDNSOf(pre.ForRoutingProfile(doc.GlobalProxy, doc.DirectIp)); err != nil {
+			if f, err := dns.ProfileDNSOf(pre.ForRoutingProfile(doc.GlobalProxy, doc.DirectIp, doc.BlockIp)); err != nil {
 				log.Warn("routing profile: the person's DNS preset is not put in", "code", "subscription_routing_dns_unavailable", "err", err)
 			} else {
 				doc = doc.WithDNS(subsettings.RoutingDNS{
