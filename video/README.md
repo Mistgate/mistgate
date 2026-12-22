@@ -120,9 +120,9 @@ corners outside the card are transparent). A new clip is a new entry in `loop-ta
 The footage (PNG frames and `track.json`, some 50-80 MB a clip) stays in `TAKES_OUT/loop-<clip>-en`, a sheet of 12 frames to look
 at beside it (`loop-<clip>-sheet.png`); delete it when the clip is done.
 
-The older clips (`docs/images/readme/<clip>-<dark|light>-en.webp`, 840 px, 12 fps) come from `clips.mjs`, which plays a scene
-of the admin's dev-kit and takes Chrome's screencast (`node clips.mjs decoys`, `node clips.mjs --probe "<dev-kit url>" 1440 900`).
-It goes when the last of them is replaced.
+Three older clips are left, on pages of the docs only: `decoys-sites`, `dns` and `telegram` (`docs/images/readme/<clip>-<dark|light>-en.webp`,
+840 px, 10-12 fps). They come from `clips.mjs`, which plays a scene of the admin's dev-kit and takes Chrome's screencast (`node clips.mjs dns`,
+`node clips.mjs --probe "<dev-kit url>" 1440 900`). It goes when the last of them is replaced.
 
 Chrome is always started with `--headless=old`: the new headless mode opens windows on some systems.
 

@@ -89,7 +89,7 @@ The clips below show the real admin with invented data.
 <p>Type the server's address and compare its SSH key with the one your hoster shows. The panel logs in with its own key or a password, opens the ports in an active UFW or firewalld and installs the signed agent. Or run a one-time command on the server yourself and give the panel no SSH access.</p>
 <p><a href="docs/en/getting-started/add-node.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="The New node window: the server's address, the login, the checks and the install steps, until the node is connected" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The New node window: the server's address, the login, the checks and the install steps, until the node is connected" src="docs/images/readme/addnode.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -97,7 +97,7 @@ The clips below show the real admin with invented data.
 <p>The page, in five languages, has instructions for the person's phone or computer, the days and traffic left, and their devices. You limit the traffic, the term and the number of devices; groups decide which servers a person gets.</p>
 <p><a href="docs/en/guide/users-and-groups.md">Groups</a> · <a href="docs/en/guide/user-page.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="A person's card in the admin: traffic, the subscription link and the window with its QR code" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="A person's card in the admin: traffic, the subscription link and the window with its QR code" src="docs/images/readme/link.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -105,7 +105,7 @@ The clips below show the real admin with invented data.
 <p>A server can be online and still not let people through. So every 5 minutes the panel opens a real tunnel to each profile on each node. After two failures in a row you get an alert. Each node also runs 23 checks of its own server.</p>
 <p><a href="docs/en/operations/health.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="The table of checks: nodes against protocols with the response time, and a failing node opened to show the reason" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The table of checks: nodes against protocols with the response time, and a failing node opened to show the reason" src="docs/images/readme/health.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -113,7 +113,7 @@ The clips below show the real admin with invented data.
 <p>Many networks let through only TCP 443. On that port one node can serve VLESS, TrustTunnel and MTProto together. The agent reads the name the client asks for and passes the connection on without decrypting it.</p>
 <p><a href="docs/en/guide/shared-port.md">Docs →</a></p>
 </td>
-<td width="50%"><img alt="One TCP 443, several services: the agent hands each connection to a service by the name in it" src="docs/en/diagrams/shared-443.svg" width="100%"></td>
+<td width="50%"><img alt="One TCP 443, several services: the agent hands each connection to a service by the name in it" src="docs/images/readme/shared443.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -121,7 +121,7 @@ The clips below show the real admin with invented data.
 <p>Nodes do not update without you. One node goes first and has up to 5 minutes to pass its checks, then the others follow. A node that fails gets its previous version back, and the update pauses. The panel, too, goes back if its new version does not stay up.</p>
 <p><a href="docs/en/operations/updates.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="The Updates page: the first node is updated and checked, then the rollout moves on" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The Updates page: the first node is updated and checked, then the rollout moves on" src="docs/images/readme/updates.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -129,7 +129,7 @@ The clips below show the real admin with invented data.
 <p>The assistant runs on a cloud model with your own API key, and what it reads goes to that provider. Nothing changes until you press <b>Apply</b>. An outside agent connects through MCP: its changes to nodes, profiles and shared settings wait for your approval. It can change a few people without it, by default up to 10 an hour.</p>
 <p><a href="docs/en/reference/mcp.md">MCP</a> · <a href="docs/en/guide/assistant.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="The assistant: a question, the answer with proposed changes, Approve and apply, and the line that it was applied" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The assistant: a question, the answer with proposed changes, Approve and apply, and the line that it was applied" src="docs/images/readme/assistant.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -137,7 +137,7 @@ The clips below show the real admin with invented data.
 <p>A stranger who opens a node or the panel sees an ordinary website. Pick a country and one of ten kinds, and the panel builds a site in that country's language. You can also use your own. The admin is behind a secret path or host name.</p>
 <p><a href="docs/en/guide/decoy-site.md#a-site-from-a-template">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="The Site from a template window: a country, a kind, the preview of the new site and the Another variant button" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="Five sites of five kinds made by the generator, passing by" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The Site from a template window: a country, a kind, the preview of the new site and the Another variant button" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -145,7 +145,7 @@ The clips below show the real admin with invented data.
 <p>Copies go to your Cloudflare R2 bucket or to a file, encrypted before they leave the panel. A restore shows what is in the copy before it changes anything, and the data from before is kept.</p>
 <p><a href="docs/en/operations/backups.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="The Restore from a backup window: the file is checked, the panel restores its data and comes back" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The Restore from a backup window: the file is checked, the panel restores its data and comes back" src="docs/images/readme/backups.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -153,7 +153,7 @@ The clips below show the real admin with invented data.
 <p>See which servers wait for security updates or a reboot, without logging in to each one. Update one server, or tick several and run them in turn. The first real failure stops the run.</p>
 <p><a href="docs/en/operations/updates/os.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="The Server systems tab: servers with their kernels and waiting updates, one is installing them, done" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The Server systems tab: servers with their kernels and waiting updates, one is installing them, done" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -161,7 +161,7 @@ The clips below show the real admin with invented data.
 <p>A profile can send its traffic out through Cloudflare WARP, with one account per node. The panel checks that the tunnel works and which sites block it. When WARP is down, the traffic does not leave from the node's own address.</p>
 <p><a href="docs/en/guide/warp.md">Docs →</a></p>
 </td>
-<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="The WARP card of a node: the tunnel is up and the egress check passes, then a card where the tunnel is down" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+<td width="50%"><img alt="The WARP card of a node: the tunnel is up and the egress check passes, then a card where the tunnel is down" src="docs/images/readme/warp.webp" width="100%"></td>
 </tr>
 </table>
 

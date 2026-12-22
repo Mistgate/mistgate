@@ -187,6 +187,8 @@ table.cols-2 tbody tr:first-child td { border-top: 0; }
 /* A clip stands in a hairline frame, its caption under it. It comes in both themes: only the one of the page's theme
    shows (the system's, or html[data-theme] once the reader has toggled it). */
 .shot--clip img { display: block; width: 100%; height: auto; border: 1px solid var(--hair); border-radius: var(--r-card); background: var(--surface); }
+/* one file for both themes: it brings its own ground and rounded corners */
+.shot--card img { border: 0; border-radius: 0; background: none; }
 .shot--clip .shot__light, :root[data-theme="light"] .shot--clip .shot__dark { display: none; }
 :root[data-theme="light"] .shot--clip .shot__light { display: block; }
 @media (prefers-color-scheme: light) {

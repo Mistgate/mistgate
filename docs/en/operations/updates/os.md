@@ -15,7 +15,7 @@ meta:
 
 ## Server operating system
 
-![The Server systems tab: servers with their kernels and waiting updates, two ticked, installing, done](../../../images/readme/os-dark-en.webp)
+![The Server systems tab: de1 waits for 12 updates and a reboot, they are installed, and it is up to date on the new kernel](../../../images/readme/os.webp)
 
 The **Server systems** tab of the Updates page shows the operating system of every server: this panel's own server first, then each node. It answers which servers wait for a new kernel, a reboot or security updates, without a login to each of them.
 

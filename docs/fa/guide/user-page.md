@@ -11,7 +11,7 @@ meta:
 - **برای چه کسی.** افراد را به آن می‌فرستید. حساب یا پنل مدیریت لازم ندارند.
 - **کجا تنظیم می‌شود.** گزینه‌های صفحه و برنامه‌هایی که پیشنهاد می‌کند در زبانهٔ **صفحهٔ کاربر** در **اشتراک‌ها** تنظیم می‌شود.
 
-![A person's card in the admin: traffic, the subscription link and the window with its QR code](../../images/readme/link-dark-en.webp)
+![A new person in the admin: their link and its QR code, then the page that opens from the link and Add a device](../../images/readme/link.webp)
 
 صفحهٔ کاربر چیزی است که مرورگر در لینک اشتراک یک فرد می‌گیرد: صفحه‌ای ساخته‌شده برای همان فرد، با وضعیتش، ترافیکش و مرحله‌های ساده برای وصل شدن. صفحه‌ای است که افراد را به آن می‌فرستید؛ حساب یا پنل مدیریت لازم ندارند. گزینه‌ها و برنامه‌هایی که پیشنهاد می‌کند در زبانهٔ **صفحهٔ کاربر** در **اشتراک‌ها** تنظیم می‌شود (به [اشتراک‌ها](subscriptions.md) نگاه کنید).
 
