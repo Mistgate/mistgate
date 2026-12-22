@@ -90,7 +90,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 
 ### 每人一个链接和一个页面
 
-页面上有适合他的手机或电脑的说明、剩余的天数和流量，以及他的设备。页面有五种语言。你在管理后台里限制流量、期限和设备数量，分组决定每个人能用哪些服务器。[用户页面](docs/zh/guide/user-page.md)、[用户与分组](docs/zh/guide/users-and-groups.md)
+页面上有适用于其手机或电脑的说明、剩余的天数和流量，以及他的设备。页面有五种语言。你在管理后台里限制流量、期限和设备数量，分组决定每个人能用哪些服务器。[用户页面](docs/zh/guide/user-page.md)、[用户与分组](docs/zh/guide/users-and-groups.md)
 
 <p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="管理后台的用户卡片：流量、订阅链接，以及显示二维码的窗口" src="docs/images/readme/link-dark-en.webp" width="720"></picture></p>
 
@@ -118,7 +118,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 
 ### AI 准备更改，由你批准
 
-管理后台里有一个助手，它运行在云端模型上，用的是你自己的 API 密钥。它回答问题、准备更改；在你按下**应用**之前，什么都不会发生。你问的内容和它读到的内容会发给你选择的服务商。
+管理后台里有一个助手，它基于云端模型运行，用的是你自己的 API 密钥。它回答问题、准备更改；在你按下**应用**之前，什么都不会发生。你问的内容和它读到的内容会发给你选择的服务商。
 
 外部智能体可以通过 MCP 接入。它对节点、协议配置和共用设置的更改，要等所有者在管理后台批准。改动少数几个用户不需要批准，默认每小时最多 10 个。[助手](docs/zh/guide/assistant.md)、[MCP](docs/zh/reference/mcp.md)
 
@@ -127,7 +127,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 ### 另外还有
 
 - **应对封锁。** [中转](docs/zh/guide/relays.md)让用户经由你的另一个节点到达服务器。[可达性](docs/zh/operations/reachability.md)检测你的服务器在某个国家境内能否打开；它默认关闭，大多数来源只覆盖俄罗斯。协议配置可以经 [WARP](docs/zh/guide/warp.md) 访问互联网。
-- **伪装站点。** 陌生人打开节点或面板，看到的是一个普通网站，可以[从模板生成](docs/zh/guide/decoy-site.md#从模板创建站点)，也可以用你自己的。管理后台位于私密路径或私密主机名之后。
+- **伪装站点。** 陌生人打开节点或面板，看到的是一个普通网站，可以[从模板生成](docs/zh/guide/decoy-site.md#从模板创建站点)，也可以用你自己的。管理后台只能通过秘密路径或秘密主机名访问。
 - **应用的 DNS。** [预设](docs/zh/guide/dns.md)用来选择 DNS 服务器、屏蔽广告，并让某个国家的网站不走 VPN。可以给一个分组，也可以给一个人。
 - **Telegram。** 一个机器人[给管理员发告警](docs/zh/operations/telegram-alerts.md)。另一个在期限或流量用完、服务器不可用时[通知用户](docs/zh/guide/notifications.md)。在你设置之前，两个都是关闭的。
 - **照看服务器。** 查看节点地址的信誉，以及从节点能打开哪些网站（自 [v0.2.3](https://github.com/Mistgate/mistgate/releases/tag/v0.2.3) 起），[用 UFW 关闭服务器的端口](docs/zh/guide/nodes/server.md#服务器)，[阻止 BitTorrent](docs/zh/guide/torrent-protection.md)。
@@ -167,7 +167,7 @@ Mistgate 是借助 AI 编码智能体开发的。它们写的代码由我审阅�
 | 在面板中添加节点（SSH） | ✅ | ❌ | ❌ | ❌ | ❌ | ? |
 | Hysteria2 | ✅ 原生 | ✅ | 🟡 部分 | ✅ | ✅ | ✅ |
 | VLESS REALITY | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| AmneziaWG | ✅ 原生, 2.0 和 3.1 | ✅ 3.1 | ❌ | ❌ | ❌ | ❌ |
+| AmneziaWG | ✅ 原生，2.0 和 3.1 | ✅ 3.1 | ❌ | ❌ | ❌ | ❌ |
 | TrustTunnel | ✅ 实验性 | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Telegram 代理（MTProto） | ✅ 实验性 | ✅ | ❌ | ✅ | ✅ 源代码中包含 | ❌ |
 | WireGuard | ❌ | ✅ | 🟡 仅通过内核配置 | ✅ | ✅ | ✅ |
@@ -178,15 +178,15 @@ Mistgate 是借助 AI 编码智能体开发的。它们写的代码由我审阅�
 | 伪装站点 | ✅ | 🟡 仅 Hysteria2 | ? | ✅ | ? | ? |
 | 设备限制 | ✅ | ✅ | ✅ | ? | ✅ | ? |
 | 多个管理员和角色 | ❌ 仅一个管理员 | ? | ❌ | ✅ | ✅ | ? |
-| 健康检查和告警 | ✅ 客户端视角检测、节点诊断、从国家视角检测可达性 | ✅ 隧道监控（需手动开启） | ✅ 状态、Prometheus | 🟡 部分 | 🟡 部分 | 🟡 仅状态 |
+| 健康检查和告警 | ✅ 客户端视角检测、节点诊断、在某个国家境内检测可达性 | ✅ 隧道监控（需手动开启） | ✅ 状态、Prometheus | 🟡 部分 | 🟡 部分 | 🟡 仅状态 |
 | Telegram 机器人 | 🟡 给管理员的告警、给用户的通知 | ✅ | 🟡 部分 | ✅ | ✅ | 🟡 仅第三方机器人 |
 | 面向 AI 智能体的内置 MCP 服务器 | ✅ | ❌ | ❌ | ? | ? | ? |
 
-¹ 整个面板进程组空闲时的私有内存，0 到 200 个用户，未连接节点，在 1 vCPU / 1 GB 的测试服务器上测得（3x-ui 包含它的 Xray 内核和 fail2ban）。方法、版本和局限见[基准测试](docs/zh/reference/benchmarks.md)。「?」表示该项目自己的 README 和文档中没有说明。其他项目的「❌」表示它自己明确这样说，或其源代码中没有提到该功能（2026-11-24 的代码搜索）。“原生”指节点上运行的是该协议自己的核心，而不是 Xray 或 sing-box 内的重新实现。
+¹ 整个面板进程组空闲时的私有内存，0 到 200 个用户，未连接节点，在 1 vCPU / 1 GB 的测试服务器上测得（3x-ui 包含它的 Xray 内核和 fail2ban）。方法、版本和局限见[基准测试](docs/zh/reference/benchmarks.md)。「?」表示该项目自己的 README 和文档中没有说明。其他项目的「❌」表示它自己明确这样说，或其源代码中没有提到该功能（2026-11-24 的代码搜索）。“原生”指节点上运行的是该协议自己的内核，而不是 Xray 或 sing-box 内的重新实现。
 
 </details>
 
-所有来源（核对于 2026 年 10 月 9 日，部分于 11 月 24 日复核）见[与其他面板的对比](docs/zh/reference/comparison.md)。
+所有来源（2026 年 10 月 9 日核对，部分于 11 月 24 日复核）见[与其他面板的对比](docs/zh/reference/comparison.md)。
 
 ## 文档
 
