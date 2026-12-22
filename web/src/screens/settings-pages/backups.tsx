@@ -18,6 +18,7 @@ import { backups } from "@/lib/api";
 import { downloadBackup } from "@/lib/backup-download";
 import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
+import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { clampPage, usePaging } from "@/lib/paging";
@@ -64,6 +65,8 @@ function draftFrom(stored: Stored): Draft {
   };
 }
 
+const readSettings = async ({ signal }: { signal?: AbortSignal } = {}) => plain(await backups.getBackupSettings({}, { signal })).settings;
+
 function hasConfiguration(stored?: Stored) {
   return !!stored?.accountId && !!stored.bucket && !!stored.accessKeyId && !!stored.ageRecipient && stored.hasSecret;
 }
@@ -99,7 +102,7 @@ export function BackupsPage({ demo }: { demo?: BackupsDemo }) {
   const unavailable = useEdition().off("backups");
   const settingsQuery = useQuery({
     queryKey: settingsKey,
-    queryFn: async ({ signal }) => plain(await backups.getBackupSettings({}, { signal })).settings,
+    queryFn: readSettings,
     enabled: owner && !unavailable,
     refetchInterval: (q) => (q.state.data?.running ? 3000 : false), // a running backup reports through the settings
   });
@@ -137,7 +140,9 @@ function BackupsForm({ stored, demo }: { stored: Stored; demo?: BackupsDemo }) {
   const toast = useToast();
   const qc = useQueryClient();
   const guard = useStepUp();
-  const [draft, setDraft] = useState(() => draftFrom(stored));
+  // only what was typed here is held: the rest follows the panel, where another window may have changed it
+  const form = useEdits(draftFrom(stored));
+  const draft = form.value;
   const [secretVisible, setSecretVisible] = useState(!!demo?.secret);
   const [dropSecret, setDropSecret] = useState(demo?.windows === "secret");
   const [r2Bad, setR2Bad] = useState<string | null>(demo?.r2 === "bad" ? t("sx.bk.r2bad.body") : null);
@@ -145,16 +150,7 @@ function BackupsForm({ stored, demo }: { stored: Stored; demo?: BackupsDemo }) {
   const configured = hasConfiguration(stored);
   // a restore: the window, opened by a row of the history (with its backup) or by the card (a file, or any of them)
   const [restore, setRestore] = useState<{ pick?: string } | null>(demo?.restore ? { pick: demo.restore.pick } : null);
-  const dirty =
-    draft.accountId !== stored.accountId ||
-    draft.jurisdiction !== (stored.jurisdiction || "default") ||
-    draft.bucket !== stored.bucket ||
-    draft.accessKeyId !== stored.accessKeyId ||
-    draft.ageRecipient !== stored.ageRecipient ||
-    draft.enabled !== stored.enabled ||
-    draft.intervalHours !== (stored.intervalHours || 24) ||
-    draft.retentionDays !== stored.retentionDays ||
-    draft.secretAccessKey !== "";
+  const dirty = form.dirty;
 
   const backupsQuery = useQuery({
     queryKey: backupsKey,
@@ -168,31 +164,25 @@ function BackupsForm({ stored, demo }: { stored: Stored; demo?: BackupsDemo }) {
   const paging = usePaging({ sizes: [historySize], defaultSize: historySize });
   const historyPage = clampPage(paging.page, list?.length ?? 0, historySize);
 
-  const settingsRequest = (over: Partial<Parameters<typeof backups.updateBackupSettings>[0]> = {}) => ({
-    accountId: draft.accountId,
-    jurisdiction: draft.jurisdiction,
-    bucket: draft.bucket,
-    accessKeyId: draft.accessKeyId,
-    secretAccessKey: draft.secretAccessKey,
-    ageRecipient: draft.ageRecipient,
-    enabled: draft.enabled,
-    intervalHours: draft.intervalHours,
-    retentionDays: draft.retentionDays,
-    clearSecret: false,
-    ...over,
-  });
   const failed = (error: unknown) => {
     if (isStepUpCancelled(error)) return;
     const key = backupErrorKey(error);
     toast.error(key ? t(key) : errorText(error, t));
   };
 
+  // UpdateBackupSettings takes every field: they are read again right before, and only what was typed here goes over them
   const save = useMutation({
-    mutationFn: (request: Parameters<typeof backups.updateBackupSettings>[0]) => guard(() => backups.updateBackupSettings(request)),
+    mutationFn: (change: Partial<Draft> & { clearSecret?: boolean }) =>
+      guard(async () => {
+        const latest = (await qc.fetchQuery({ queryKey: settingsKey, queryFn: readSettings, staleTime: 0 }))!;
+        return backups.updateBackupSettings({ ...draftFrom(latest), clearSecret: false, ...change });
+      }),
     onSuccess: (result, request) => {
       const settings = plain(result).settings;
       if (settings) qc.setQueryData(settingsKey, settings);
-      setDraft((current) => ({ ...current, secretAccessKey: "" }));
+      // the secret's window leaves a half-typed form as it is; the secret field empties either way
+      if (request.clearSecret) form.set({ secretAccessKey: "" });
+      else form.reset();
       void qc.invalidateQueries({ queryKey: backupsKey });
       setDropSecret(false);
       setR2Bad(null);
@@ -244,7 +234,7 @@ function BackupsForm({ stored, demo }: { stored: Stored; demo?: BackupsDemo }) {
   }, [stored.running, stored.lastSuccessUnix, stored.lastErrorCode, qc, t, toast]);
 
   function update<K extends keyof Draft>(key: K, value: Draft[K]) {
-    setDraft((current) => ({ ...current, [key]: value }));
+    form.set({ [key]: value } as Partial<Draft>);
     setR2Bad(null);
   }
   const digits = (v: string) => Number(v.replace(/\D/g, "").slice(0, 4));
@@ -252,7 +242,7 @@ function BackupsForm({ stored, demo }: { stored: Stored; demo?: BackupsDemo }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     if (save.isPending || !dirty) return;
-    save.mutate(settingsRequest());
+    save.mutate(form.edits);
   }
 
   // the state card: the colour is the state, never alone (the title and the line say it)
@@ -434,20 +424,7 @@ function BackupsForm({ stored, demo }: { stored: Stored; demo?: BackupsDemo }) {
                 size="lg"
                 className="sx-dng"
                 disabled={save.isPending}
-                onClick={() =>
-                  save.mutate({
-                    accountId: stored.accountId,
-                    jurisdiction: stored.jurisdiction || "default",
-                    bucket: stored.bucket,
-                    accessKeyId: stored.accessKeyId,
-                    secretAccessKey: "",
-                    ageRecipient: stored.ageRecipient,
-                    enabled: stored.enabled,
-                    intervalHours: stored.intervalHours || 24,
-                    retentionDays: stored.retentionDays,
-                    clearSecret: true,
-                  })
-                }
+                onClick={() => save.mutate({ clearSecret: true })}
               >
                 {t("sx.bk.secret.go")}
               </Button>

@@ -506,6 +506,11 @@ describe("the assistant's interface cards", () => {
     expect(chat).not.toHaveBeenCalled();
   });
 
+  it("names the node a WARP account is for, before it is pasted", async () => {
+    await mountThread(thread([call("s3", "ui_secret_form", { kind: "warp_license", node: "nod_7" })]));
+    expect(document.querySelector("[data-slot=secret]")?.textContent).toContain("WARP account (wgcf profile) · nod_7");
+  });
+
   it("gives the secure form to the owner only", async () => {
     owner = false;
     await mountThread(thread([call("s2", "ui_secret_form", { kind: "telegram_token" })]));

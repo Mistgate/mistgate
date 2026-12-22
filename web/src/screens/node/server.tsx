@@ -344,9 +344,14 @@ function AgentSections({ data, owner, form }: { data: Plain<GetNodeResponse>; ow
   const node = data.node!;
   const retired = node.status === NodeStatus.RETIRED;
   const older = useOlderNodes().has(node.id);
-  const { f, set } = form;
+  const { f, set, changed } = form;
   const sec = useSaveSection(node.id, form, agentFields, () => {
-    const tv = (k: TimeoutKey) => (f[k] === timeoutDefs[k].def ? 0 : f[k]); // the default is stored as "0 = default"
+    // the three go as one message: one that was not changed here goes as the node has it now
+    const has = { liveness: data.timeouts?.livenessTimeoutS, apply: data.timeouts?.applyTimeoutS, dial: data.timeouts?.dialTimeoutS };
+    const tv = (k: TimeoutKey) => {
+      const v = changed(k) ? f[k] : has[k] || timeoutDefs[k].def;
+      return v === timeoutDefs[k].def ? 0 : v; // the default is stored as "0 = default"
+    };
     return { timeouts: { livenessTimeoutS: tv("liveness"), applyTimeoutS: tv("apply"), dialTimeoutS: tv("dial") } };
   });
   const steppers: { key: TimeoutKey; label: string; hint: string }[] = [

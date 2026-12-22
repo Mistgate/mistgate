@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 import { Button } from "@/components/ui/button";
+import { QueryError } from "@/components/ui/query-error";
 import { ToastProvider } from "@/components/ui/toast";
 import { sections } from "@/components/nav";
 import { useT } from "@/i18n";
@@ -327,7 +328,12 @@ const routeTree = root.addChildren([
   ]),
 ]);
 
-export const router = createRouter({ routeTree, basepath });
+/** One screen that fails leaves the menu and the rest of the admin in place; going elsewhere or "Try again" draws it anew. */
+function ScreenError({ error, reset }: { error: unknown; reset: () => void }) {
+  return <QueryError error={error} onRetry={reset} />;
+}
+
+export const router = createRouter({ routeTree, basepath, defaultErrorComponent: ScreenError });
 
 // A poll that finds the session gone (expired, ended from another device) lands on the sign-in screen.
 setSignedOutHandler(() => {

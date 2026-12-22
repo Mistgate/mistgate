@@ -18,7 +18,8 @@ export { Dock, Sidebar } from "./shell-nav";
 export { compactStars, GitHubButton, roleKey, VersionLine } from "./shell-parts";
 
 // The palette (and Base UI's dialog behind it) is loaded the first time it is opened.
-const Palette = lazy(() => import("@/components/palette"));
+// A chunk that is gone (the panel was updated under this tab, the stale bar says so) must not take the whole admin with it.
+const Palette = lazy(() => import("@/components/palette").catch(() => ({ default: () => <></> })));
 
 export function Shell() {
   return (

@@ -50,7 +50,10 @@ function NameCard({ group, manage, demo }: { group: Group; manage: boolean; demo
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
-  const [name, setName] = useState(demo?.rename ?? group.name);
+  // null = not typed here: the field follows the group, so a rename made elsewhere is not taken back by a save of the colour
+  const [typed, setTyped] = useState<string | null>(demo?.rename ?? null);
+  const name = typed ?? group.name;
+  const setName = (v: string) => setTyped(v === group.name ? null : v);
   const [color, setColor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
@@ -61,7 +64,7 @@ function NameCard({ group, manage, demo }: { group: Group; manage: boolean; demo
     onSuccess: async (r) => {
       await Promise.all(every.map((k) => qc.invalidateQueries({ queryKey: [k] })));
       setColor(null);
-      setName(r.group?.name ?? name.trim());
+      setTyped(null);
       setOk(true);
       setTimeout(() => setOk(false), 2400);
       toast(t("users.groupSaved", { name: r.group?.name ?? name.trim() }));
@@ -114,7 +117,7 @@ function NameCard({ group, manage, demo }: { group: Group; manage: boolean; demo
         text={save.isPending ? t("grp.bar.saving") : ok ? t("grp.bar.saved") : t("grp.bar.dirty")}
         disabled={!name.trim()}
         onUndo={() => {
-          setName(group.name);
+          setTyped(null);
           setColor(null);
           setError(null);
         }}

@@ -45,11 +45,14 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
+  extra = {};
   for (const m of [retireNode, measureBandwidth, updateNode, me, navigate, addNode]) m.mockReset();
   serverAccess.mockReset();
   serverAccess.mockReturnValue({ data: null });
 });
 
+// what else the panel answers about the node, as it stands now
+let extra: Record<string, unknown> = {};
 const data = (status = NodeStatus.DOWN, node: Record<string, unknown> = {}) =>
   ({
     node: { id: "nod_1", name: "de1", address: "de1.example.com", countryCode: "DE", status, location: "", publicLabel: "", provider: "", ...node },
@@ -57,6 +60,7 @@ const data = (status = NodeStatus.DOWN, node: Record<string, unknown> = {}) =>
     dnsResolvers: [],
     inbounds: [],
     facts: { hostname: "de1", os: "Debian 13", kernel: "6.12", arch: "amd64", cpuCount: 2, ramTotalBytes: 0, diskTotalBytes: 0, virt: "kvm", hasIpv6: true, bootUnix: 0, engines: [] },
+    ...extra,
   }) as never;
 
 /** The tab as the page holds it: the section is the page's state, the menu changes it. */
@@ -295,6 +299,18 @@ describe("the node form", () => {
     await click(button(en["common.save"]));
     expect(updateNode).toHaveBeenCalledTimes(2);
     expect(updateNode.mock.calls[1]![0]).toEqual({ nodeId: "nod_1", timeouts: { livenessTimeoutS: 0, applyTimeoutS: 0, dialTimeoutS: 20 } });
+  });
+
+  it("sends a timeout changed elsewhere as the node has it now, not as the form started", async () => {
+    updateNode.mockResolvedValue({});
+    extra = { timeouts: { livenessTimeoutS: 90, applyTimeoutS: 120, dialTimeoutS: 15 } };
+    await mount(NodeStatus.ONLINE, undefined, "ag");
+    extra = { timeouts: { livenessTimeoutS: 600, applyTimeoutS: 120, dialTimeoutS: 15 } }; // another window
+    await click(nav("node")); // drawn again, as a poll would
+    await click(nav("ag"));
+    await click(document.querySelector(`[aria-label="${en["common.increase"].replace("{what}", en["node.settings.dial"])}"]`));
+    await click(button(en["common.save"]));
+    expect(updateNode).toHaveBeenCalledWith({ nodeId: "nod_1", timeouts: { livenessTimeoutS: 600, applyTimeoutS: 0, dialTimeoutS: 20 } });
   });
 
   it("keeps what was typed when another section is looked at, and puts it back on Cancel", async () => {

@@ -10,6 +10,8 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App, InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { dictionaries, langs, setLang } from "@/i18n";
 import { PK } from "./pf-bits";
+import { askNode as askPut } from "./put-check";
+import { askNode as askNew } from "./wizard-check";
 import { dnstunnel, hy2, vless } from "./schema.fixtures";
 import { validateNewProfileSearch } from "./search";
 import { ProfileNewScreen } from "./wizard";
@@ -809,5 +811,60 @@ describe("the new profile's URL", () => {
     expect(validateNewProfileSearch({ protocol: "vless", task: "cdn" })).toEqual({ protocol: "vless", task: "cdn" });
     expect(validateNewProfileSearch({ task: "cdn" })).toEqual({});
     expect(validateNewProfileSearch({ protocol: "awg", task: "fast" })).toEqual({ protocol: "awg" });
+  });
+});
+
+describe("the run of the last step", () => {
+  const real = () => createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string }).filter((a) => !a.validateOnly).map((a) => a.nodeId);
+  const create = async () => {
+    search = { protocol: "hysteria2" };
+    await mount();
+    await next();
+    await next();
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+  };
+  const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  const check = createInbound.getMockImplementation;
+
+  it("goes on when the page is left; closing the tab asks until every node has been asked", async () => {
+    let first: () => void = () => {};
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
+    await create();
+    expect(document.querySelector(".pw-bar span")?.textContent).toBe("Installing…");
+    expect(asks()).toBe(true);
+    act(() => root!.unmount());
+    root = null;
+    await act(async () => first());
+    await settle();
+    expect(real()).toEqual(["nod_1", "nod_2"]);
+    expect(asks()).toBe(false);
+  });
+
+  it("reads the nodes again after a read that failed", async () => {
+    getProfile.mockRejectedValueOnce(new ConnectError("Failed to fetch", Code.Unavailable));
+    await create();
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1700))));
+    expect(text()).toContain("Runs on 2 nodes of 2");
+  });
+
+  it("an inbound that is there already is read, not taken as running", async () => {
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("already_on_node", Code.AlreadyExists)) : usual(r)));
+    getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" }] });
+    await create();
+    expect(text()).toContain("Runs on 1 node of 2: de2 failed");
+  });
+
+  it.each([
+    ["the wizard", askNew],
+    ["“Put on nodes”", askPut],
+  ] as const)("%s: a lost connection or the rate limit is no refusal of the node", async (_name, ask) => {
+    for (const message of ["Failed to fetch", "HTTP 429"]) {
+      createInbound.mockRejectedValueOnce(new ConnectError(message, Code.Unavailable));
+      const r = await (ask as (q: object) => Promise<{ state: string }>)({ protocol: "hysteria2", settingsJson: "{}", profileId: "prf", nodeId: "nod_1", port: "", sni: "", anyway: false });
+      expect(r.state).toBe("error");
+    }
   });
 });

@@ -33,6 +33,9 @@ const panelApp = { enabled: true }; // the owner's switch of the Mistgate app, a
 const stepUp = { cancel: false };
 // the tab of the page, as the address says it (the Overview has none)
 const route = { search: {} as Record<string, string> };
+// the person of the address, and the page's own client (to read them again, as a poll does)
+const at = { id: "usr_1" };
+let client: QueryClient;
 const tab = (name: string) => void (route.search = { tab: name });
 vi.mock("@/components/step-up", async (orig) => {
   const m = await orig<typeof import("@/components/step-up")>();
@@ -96,7 +99,7 @@ vi.mock("@/components/ui/select", () => ({
   ),
 }));
 vi.mock("@tanstack/react-router", () => ({
-  useParams: () => ({ id: "usr_1" }),
+  useParams: () => ({ id: at.id }),
   useSearch: () => route.search,
   useNavigate: () => navigate,
   Link: ({ children, to, params, search, hash, className, ...rest }: { children?: ReactNode; to: string; params?: object; search?: object; hash?: string; className?: string }) => (
@@ -121,6 +124,7 @@ afterEach(() => {
   stepUp.cancel = false;
   panelApp.enabled = true;
   route.search = {};
+  at.id = "usr_1";
 });
 
 const user = {
@@ -193,7 +197,7 @@ async function mount(role = 1, choices: object[] | { choices: object[]; link?: o
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   await act(async () =>
     root!.render(
       <QueryClientProvider client={qc}>
@@ -1147,5 +1151,81 @@ describe("the tabs and the head of the page", () => {
     await click(document.querySelector("[aria-label=de1][role=checkbox]"));
     await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", nodes: { all: false, nodeIds: [] } });
+  });
+});
+
+describe("a page open for a while, and a second press", () => {
+  const person = (over: object) => ({ ...detail, user: { ...user, ...over } });
+  const readAgain = async () => {
+    await act(async () => void (await client.invalidateQueries({ queryKey: ["users"] })));
+    await settle();
+  };
+  const limits = () => document.querySelector('[data-testid="limits"]')!;
+
+  it("saving one limit does not send back another that was changed elsewhere", async () => {
+    updateUser.mockResolvedValue({ user });
+    tab("access");
+    await mount(1, [], [], person({ quotaBytes: 100_000_000_000n, deviceLimit: 5 }));
+    await click(limits().querySelector(".up-step button:last-child"));
+    getUser.mockResolvedValue(person({ quotaBytes: 300_000_000_000n, deviceLimit: 5 }));
+    await readAgain();
+    await click(button("Save"));
+    expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", deviceLimit: 6 });
+  });
+
+  it("the app switches wait while one of them is being saved", async () => {
+    let done: (v: unknown) => void = () => {};
+    updateUser.mockImplementation(() => new Promise((r) => (done = r)));
+    tab("access");
+    await mount();
+    const sw = (label: string) => document.querySelector(`[role=switch][aria-label="${label}"]`);
+    await click(sw("AmneziaVPN"));
+    await click(sw("Telegram Proxy"));
+    expect(updateUser).toHaveBeenCalledTimes(1);
+    await act(async () => done({ user }));
+    await settle();
+    await click(sw("Telegram Proxy"));
+    expect(updateUser).toHaveBeenCalledTimes(2);
+  });
+
+  it("a double press of +30 days extends once", async () => {
+    let done: (v: unknown) => void = () => {};
+    extendUsers.mockImplementation(() => new Promise((r) => (done = r)));
+    await mount(1, [], [], person({ expiresUnix: BigInt(NOW + 86_400) }));
+    const b = document.querySelector(".up-ha button");
+    await click(b);
+    await click(b);
+    expect(extendUsers).toHaveBeenCalledTimes(1);
+    await act(async () => done({ users: [] }));
+    await settle();
+    await click(b);
+    expect(extendUsers).toHaveBeenCalledTimes(2);
+  });
+
+  it("a speed limit below 1 Mbit/s does not read as no limit", async () => {
+    tab("access");
+    await mount(1, [], [], person({ speedLimitBps: 300_000n }));
+    expect(limits().querySelector<HTMLInputElement>("input[type=number]")?.value).toBe("0.3");
+  });
+
+  it("after a person is deleted, another one opens in the same page", async () => {
+    deleteUsers.mockResolvedValue({});
+    tab("settings");
+    await mount();
+    await click(document.querySelector("button.up-del"));
+    const box = document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "alice");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click([...document.querySelectorAll('[role="dialog"] button')].at(-1));
+    await settle();
+    expect(document.querySelector(".up-gone")).toBeTruthy();
+    at.id = "usr_2";
+    getUser.mockResolvedValue(person({ id: "usr_2", name: "bob" }));
+    await act(async () => root!.render(<QueryClientProvider client={client}><ToastProvider><UserScreen /></ToastProvider></QueryClientProvider>));
+    await settle();
+    expect(document.querySelector(".up-gone")).toBeNull();
+    expect(document.querySelector("h1")?.textContent).toBe("bob");
   });
 });

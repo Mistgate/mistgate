@@ -143,6 +143,16 @@ describe("put on nodes", () => {
     expect(remove).toHaveBeenCalledWith({ profileId: "prf_hy1", nodeIds: ["nod_fi2"], deleteProfile: false, confirmName: "" });
   });
 
+  it("retrying a node that already has the profile reads its state, not 'works'", async () => {
+    await draw("hy1.servers.put.run.fail.on-de2+fi2");
+    await settle(30);
+    const create = spy(profiles, "createInbound").mockRejectedValue(new ConnectError("already_on_node", Code.AlreadyExists));
+    await click(btn(E["ps.pt.retry"].replace("{nodes}", "fi2")));
+    await settle(30);
+    expect(create).toHaveBeenCalled();
+    expect(row("fi2").querySelector(".pt-h em")?.className).toBe("bad");
+  });
+
   it("is the owner's: nothing opens for a helper", async () => {
     await draw("hy1.servers.put", Role.HELPER);
     expect(q("[role=dialog]")).toBeNull();

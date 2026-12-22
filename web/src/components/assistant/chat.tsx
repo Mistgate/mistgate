@@ -220,7 +220,8 @@ export type ChatApi = ReturnType<typeof useChat>;
 
 // The window is its own chunk: its code and its CSS come when it is first opened (or when the pointer comes to the button).
 const loadPanel = () => import("./panel");
-const ChatPanel = lazy(() => loadPanel().then((m) => ({ default: m.ChatPanel })));
+// (a chunk that is gone after a panel update leaves the window empty, not the whole admin)
+const ChatPanel = lazy(() => loadPanel().then((m) => ({ default: m.ChatPanel }), () => ({ default: () => <></> })));
 
 /**
  * The round button and the window. Mounted once in the shell; renders nothing while the assistant is not open to this admin. With the assistant on

@@ -11,6 +11,7 @@ import { InboundState } from "@/gen/mistgate/admin/v1/common_pb";
 import { PrepareAwgOutcome } from "@/gen/mistgate/admin/v1/node_pb";
 import { groups as groupsApi, nodes as nodesApi, profiles } from "@/lib/api";
 import { errorText } from "@/lib/errors";
+import { holdTab } from "@/lib/hold-tab";
 import { inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-error";
 import { portNotes } from "@/lib/port-check";
 import { asMode } from "@/screens/node/awg-backend";
@@ -66,6 +67,9 @@ export const emptyRun = (nodes: { id: string; name: string }[] = [], groupNames:
 
 /** Everything has an answer: the profile is made (or refused), each node runs, failed, or waits for a node that is not on line. */
 export const runDone = (r: RunState) => r.profile.phase === "bad" || (r.profile.phase === "ok" && r.groups.phase !== "busy" && r.groups.phase !== "wait" && r.nodes.every((n) => n.phase === "ok" || n.phase === "bad" || n.phase === "off"));
+
+/** Something is still to be asked of the panel: closing the tab now would leave it undone. */
+export const runSending = (r: RunState) => r.profile.phase === "busy" || r.groups.phase === "busy" || r.groups.phase === "wait" || r.nodes.some((n) => n.phase === "wait" || n.phase === "put");
 
 /** How far the run is, 0..100: the profile, the groups, and two steps for each node (put on, answered). */
 export function progressOf(r: RunState): number {
@@ -125,17 +129,19 @@ export function useRun(onCreated: (profileId: string) => void) {
       row(n.id, { phase: n.linked ? "apply" : "off", inboundId: added.inbound?.id, text: n.linked ? "" : t("wiz.res.offline"), notes: portNotes(t, added.warnings), mend: "" });
     } catch (e) {
       const ref: Refusal = refusalOf(e, t, n, protocol);
-      if (ref.kind === "already") return row(n.id, { phase: "ok", text: t("wiz.run.ok") });
+      // "already" says the inbound is there, not that it runs (it may have failed, or the first answer was lost): `follow` reads which
+      if (ref.kind === "already") return row(n.id, { phase: n.linked ? "apply" : "off", text: n.linked ? "" : t("wiz.res.offline"), mend: "" });
       row(n.id, { phase: "bad", text: ref.text, mend: ref.kind === "port" ? "port" : ref.kind === "domain" || ref.kind === "share" ? "domain" : "", free: ref.kind === "port" ? ref.free : undefined, lossy: ref.kind === "port" ? ref.lossy : undefined, fix: ref.kind === "port" && ref.free ? { ...fix, port: ref.free } : fix });
     }
   }
 
   /** Reads the profile's inbounds once: a node that runs is "ok", one that failed says why. Returns whether any row still waits. */
   async function follow(profileId: string, protocol: string): Promise<boolean> {
-    const got = await profiles.getProfile({ profileId });
+    // a read that failed is no news: the rows wait on, and are let go after PATIENCE_MS like any other
+    const got = await profiles.getProfile({ profileId }).catch(() => null);
     for (const n of live.current.nodes) {
       if (n.phase !== "apply") continue;
-      const i = got.inbounds.find((x) => x.nodeId === n.id);
+      const i = got?.inbounds.find((x) => x.nodeId === n.id);
       if (i?.state === InboundState.ACTIVE) row(n.id, { phase: "ok", text: t("wiz.run.ok") });
       else if (i?.state === InboundState.FAILED) {
         const kind = i.lastError ? inboundErrorKind(i.lastError) : "other";
@@ -146,15 +152,12 @@ export function useRun(onCreated: (profileId: string) => void) {
   }
 
   async function watch(profileId: string, protocol: string) {
-    try {
-      while (alive.current && (await follow(profileId, protocol))) await sleep(POLL_MS);
-    } catch {
-      /* the page of the profile goes on following it */
-    }
+    while (alive.current && (await follow(profileId, protocol))) await sleep(POLL_MS);
     await refresh();
   }
 
-  async function start(inp: RunInput) {
+  /** The profile, its groups, then every node, one call after another. Leaving the page does not stop it: only this page knows what is left. */
+  async function make(inp: RunInput): Promise<string> {
     input.current = inp;
     patch(() => ({ ...emptyRun(inp.nodes, inp.groups.map((g) => g.name)), groups: { phase: inp.groups.length > 0 || inp.everyone ? "wait" : "none", names: inp.everyone ? [t("users.everyone")] : inp.groups.map((g) => g.name), text: "" } }));
     let id: string;
@@ -169,7 +172,7 @@ export function useRun(onCreated: (profileId: string) => void) {
       const fe = fieldErrors(e);
       const text = fe.length > 0 ? fe.map((x) => x.message).join(". ") : errorText(e, t);
       patch((r) => ({ ...r, profile: { phase: "bad", text, id: "", fields: true }, groups: { ...r.groups, phase: "none" }, nodes: [] }));
-      return;
+      return "";
     }
     // the groups decide who gets it: cheap, and before the nodes
     if (inp.everyone || inp.groups.length > 0) {
@@ -183,8 +186,13 @@ export function useRun(onCreated: (profileId: string) => void) {
       }
     }
     await refresh();
-    for (const n of inp.nodes) if (alive.current) await put(id, n, inp.protocol, n.fix);
-    if (live.current.nodes.length > 0) await watch(id, inp.protocol);
+    for (const n of inp.nodes) await put(id, n, inp.protocol, n.fix);
+    return id;
+  }
+
+  async function start(inp: RunInput) {
+    const id = await holdTab(() => make(inp));
+    if (id && live.current.nodes.length > 0) await watch(id, inp.protocol);
   }
 
   /** One row again: an inbound that failed on the node is changed (its port, its domain), one that was refused is asked for again. */
@@ -204,7 +212,7 @@ export function useRun(onCreated: (profileId: string) => void) {
       }
     } else {
       const target = inp.nodes.find((x) => x.id === nodeId);
-      if (target) await put(id, target, inp.protocol, fix);
+      if (target) await holdTab(() => put(id, target, inp.protocol, fix));
     }
     await watch(id, inp.protocol);
   }

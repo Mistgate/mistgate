@@ -37,7 +37,7 @@ import { DoneStep } from "./wizard-done";
 import { autoNameOf, glyphOf, portValid, taskById, taskOfProtocol, taskSettings, tasks, toneOf, withCdnHost, type TaskId } from "./wizard-model";
 import { NodesStep, type NodeVM } from "./wizard-nodes";
 import { PeopleStep, type GroupVM } from "./wizard-people";
-import { runDone, useRun, type RunState } from "./wizard-run";
+import { runDone, runSending, useRun, type RunState } from "./wizard-run";
 import { SettingsStep } from "./wizard-settings";
 import { TaskStep } from "./wizard-task";
 import "./profile-new.css";
@@ -340,7 +340,8 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const done = step === 5 && runDone(run);
 
   // ---- leaving: any way out of the wizard (the sidebar, Back, a reload) asks first while something is typed or chosen
-  const holding = !demo && !created.current && (touched || (step >= 3 && step < 5));
+  // (a run that is under way goes on without the page; one the panel refused left nothing but what was typed)
+  const holding = !demo && !created.current && (step < 5 || run.profile.phase === "bad") && (touched || (step >= 3 && step < 5));
   const held = useRef(false);
   useEffect(() => {
     held.current = holding;
@@ -389,7 +390,11 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
                 : t("wiz.bar.noGroups", { nodes: t.n("wiz.nodesN", nodesN) })
             : done
               ? t("wiz.bar.done")
-              : t("wiz.bar.running");
+              : run.profile.phase === "busy"
+                ? t("wiz.run.making")
+                : runSending(run)
+                  ? t("wiz.run.putting")
+                  : t("wiz.bar.running");
   const nextText = step === 4 ? (nodesN > 0 ? t.n("wiz.create", nodesN) : t("wiz.createBare")) : t("wiz.go");
   const nextOff = step === 2 && errs2;
   const strip = [1, 2, 3, 4, 5].map((n) => ({ n, cls: step > n || (n === 5 && done) ? "pw-done" : step === n ? "pw-cur" : "" }));

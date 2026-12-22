@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fill } from "@/i18n";
 import { ru } from "@/i18n/ru";
-import { agoOf, coarseDuration, dateTimeOf, dayOf, minutesText, scaleBytes, stampAtOffsetOf, stampOf } from "./format";
+import { agoOf, coarseDuration, dateTimeOf, dayLabel, dayOf, makeFmt, minutesText, scaleBytes, stampAtOffsetOf, stampOf } from "./format";
 
 describe("minutesText", () => {
   const t = Object.assign((key: keyof typeof ru, vars?: Record<string, string | number>) => fill(ru[key], vars), { n: () => "" });
@@ -81,5 +81,14 @@ describe("stampAtOffsetOf", () => {
     // 20:00 UTC is already the next day at UTC+5
     expect(stampAtOffsetOf(Date.UTC(2026, 10, 8, 20, 0) / 1000, 300, "en", now)).not.toBe("01:00");
     expect(stampAtOffsetOf(Date.UTC(2026, 10, 8, 20, 0) / 1000, 300, "en", now)).toContain("01:00");
+  });
+});
+
+describe("a time no date can hold", () => {
+  it("reads as a dash and never throws", () => {
+    const f = makeFmt("ru", ((k: string) => k) as never);
+    for (const unix of [9_000_000_000_000_000, -9_000_000_000_000_000, Number.NaN]) {
+      expect([f.clock(unix), f.date(unix), f.dateTime(unix), f.stamp(unix), f.stampAt(unix, 180), dayLabel(((k: string) => k) as never, f, unix)]).toEqual(Array(6).fill("—"));
+    }
   });
 });
