@@ -194,14 +194,16 @@ func TestResolverSocketsComeBeforeTheTables(t *testing.T) {
 	x, apply := resolverNode(t, &fakeSockets{}, nil)
 	a := awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))
 	b := awgInb("inb_b", 40001, "10.66.8", "direct", awgCred("c2"))
+	b.Spec.Tunnel.AddrV6 = "fd66:66:0:2::1/64" // tunnels may not overlap
 	var seen int
 	steps := func() (got []string) {
-		for _, s := range x.ord.all()[seen:] {
+		all := x.ord.all()
+		for _, s := range all[seen:] {
 			if strings.HasPrefix(s, "sockets:") || strings.HasPrefix(s, "redirect:") || s == "tunnels" {
 				got = append(got, s)
 			}
 		}
-		seen = len(x.ord.all())
+		seen = len(all)
 		return got
 	}
 	for i, step := range []struct {
