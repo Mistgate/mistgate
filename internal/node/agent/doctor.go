@@ -90,6 +90,9 @@ func (a *Agent) doctorEnv() doctor.Env {
 		}
 	}
 	e.NodeResolver = a.doctorNodeResolver
+	if a.cfg.ResolverRestart != nil && a.cfg.ResolverCheck != nil {
+		e.RestartNodeResolver = a.doctorRestartResolver
+	}
 	e.AgentStartedAt = a.startedAt
 	e.ApplyBaseline = a.host.ApplyBaseline
 	e.RestartInbound = a.doctorRestart

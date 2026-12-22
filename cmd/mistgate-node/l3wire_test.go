@@ -352,8 +352,8 @@ func TestWireListensTheResolver(t *testing.T) {
 	if cfg.SetBlocklist == nil {
 		t.Fatal("block list not wired to the resolver")
 	}
-	if cfg.ResolverCheck == nil || cfg.ResolverTake == nil {
-		t.Fatal("the self check and the counters are not wired to the resolver")
+	if cfg.ResolverCheck == nil || cfg.ResolverTake == nil || cfg.ResolverRestart == nil {
+		t.Fatal("the self check, the counters and the restart are not wired to the resolver")
 	}
 }
 

@@ -467,7 +467,8 @@ func TestSyncActiveBodyAndWhatIsNeverInIt(t *testing.T) {
 		s.Announcement, s.SupportUrl = "Maintenance on Friday.", "https://support.example.com"
 	})
 	a := e.enrolDevice(tok, hwidA)
-	_, bobTok := e.person("bob", nil)
+	const other = "bob the neighbour" // the body has random keys in base64: three letters are in one of them now and then
+	_, bobTok := e.person(other, nil)
 	e.enrolDevice(bobTok, hwidB2)
 
 	rec := e.sync(a.Key)
@@ -506,7 +507,7 @@ func TestSyncActiveBodyAndWhatIsNeverInIt(t *testing.T) {
 	}
 
 	// Never in the body: the node's name, the link or its token, the person, other people.
-	for _, forbidden := range []string{nodeAlias, tok, bobTok, "k3xq8", "sub.example.com", "alice", "bob", uid, "nod_1", "inb_", "prf_", a.Key, hwidA, hwidB2, strings.ReplaceAll(hwidA, "-", "")} {
+	for _, forbidden := range []string{nodeAlias, tok, bobTok, "k3xq8", "sub.example.com", "alice", other, uid, "nod_1", "inb_", "prf_", a.Key, hwidA, hwidB2, strings.ReplaceAll(hwidA, "-", "")} {
 		if strings.Contains(b.raw, forbidden) {
 			t.Errorf("the body holds %q", forbidden)
 		}

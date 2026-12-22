@@ -53,7 +53,18 @@ func (st *tunnelState) currentTime() time.Time {
 var (
 	_ TunnelHost    = (*linuxHost)(nil)
 	_ TunnelDNSHost = (*linuxHost)(nil)
+	_ Retrier       = (*linuxHost)(nil)
 )
+
+// RetryNow implements Retrier.
+func (h *linuxHost) RetryNow() {
+	h.tun.mu.Lock()
+	h.tun.dnsRetryAt = time.Time{}
+	h.tun.mu.Unlock()
+	h.fw.Lock()
+	h.inboundAt = time.Time{}
+	h.fw.Unlock()
+}
 
 // SetTunnelDNS implements TunnelDNSHost.
 func (h *linuxHost) SetTunnelDNS(ctx context.Context, ts []Tunnel) error {

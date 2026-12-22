@@ -3,8 +3,10 @@ package agent
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -28,6 +30,9 @@ type resolverHealth struct {
 	mu      sync.Mutex
 	wake    chan struct{} // the settings changed
 	running bool          // the check loop
+	told    chan struct{} // closed, and replaced, when a check is over or the loop ends
+	// How often the resolver was started again: a check of the one before does not stand for this one.
+	restarts atomic.Uint64
 	// The last check, and the mode it was of ("" = none).
 	of    string
 	check pb.ResolverCheck
@@ -41,8 +46,8 @@ type resolverHealth struct {
 	counted                           time.Time // the end of the batch that last took the counters
 }
 
-// resolverMode says how the resolver answers now, with a key that changes with every switch and with its servers. "" = it
-// serves nothing: off and not marked, or a build without it.
+// resolverMode says how the resolver answers now, with a key that changes with every switch and restart and with its servers.
+// "" = it serves nothing: off and not marked, or a build without it.
 func (a *Agent) resolverMode() (pb.ResolverMode, string) {
 	on := a.NodeResolverEnabled()
 	if a.cfg.ResolverCheck == nil || !on && !a.NodeResolverStandby() {
@@ -55,7 +60,7 @@ func (a *Agent) resolverMode() (pb.ResolverMode, string) {
 			mode = pb.ResolverMode_RESOLVER_MODE_SERVERS
 		}
 	}
-	return mode, mode.String() + " " + strings.Join(servers, " ")
+	return mode, strconv.FormatUint(a.health.restarts.Load(), 10) + " " + mode.String() + " " + strings.Join(servers, " ")
 }
 
 // kickResolverHealth is called after the settings changed: it starts the check loop, or wakes it. The loop ends by itself
@@ -89,7 +94,9 @@ func (a *Agent) resolverHealthLoop(ctx context.Context) {
 		_, key := a.resolverMode()
 		if key == "" {
 			h.running, h.of, h.code = false, "", ""
+			h.tell()
 			h.mu.Unlock()
+			a.recheckResolver()
 			return
 		}
 		checked := h.of
@@ -106,8 +113,13 @@ func (a *Agent) resolverHealthLoop(ctx context.Context) {
 				continue
 			}
 			changed := code != h.code
+			news := changed || check != h.check || key != h.of // after a switch the doctor may have said "pending"
 			h.of, h.check, h.took, h.at, h.code = key, check, took, time.Now(), code
+			h.tell()
 			h.mu.Unlock()
+			if news {
+				a.recheckResolver()
+			}
 			if changed && code != "" {
 				a.log.Warn("the node resolver does not answer", "code", "resolver_check_failed", "reason", code)
 			} else if changed {
@@ -121,6 +133,55 @@ func (a *Agent) resolverHealthLoop(ctx context.Context) {
 		case <-due:
 			due = nil
 		case <-h.wake:
+		}
+	}
+}
+
+// tell wakes those who wait for the end of a check. h.mu is held.
+func (h *resolverHealth) tell() {
+	close(h.told)
+	h.told = make(chan struct{})
+}
+
+// recheckResolver sends the doctor's word on the resolver anew: its next report may be ten minutes away. What changes here
+// comes once a check or once a sweep, so nothing holds it back further. It waits for nothing and may be called with h.mu held.
+func (a *Agent) recheckResolver() {
+	if a.runCtx == nil || a.cur.Load() == nil { // without a stream the report after the next connect has it
+		return
+	}
+	go a.recheck(a.runCtx, []string{doctor.CheckNodeResolver})
+}
+
+// doctorRestartResolver is doctor.Env.RestartNodeResolver. The worker does the restart inside a sweep of its own: once
+// it has the job, the end of ctx (the panel's link went down) ends only the waiting, and the resolver is not left stopped.
+func (a *Agent) doctorRestartResolver(ctx context.Context) error {
+	done := make(chan *pb.CommandResult, 1)
+	select {
+	case a.jobs <- job{sweep: true, restartResolver: true, res: done}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	h := &a.health
+	for {
+		h.mu.Lock()
+		_, key := a.resolverMode()
+		checked, told := h.of == key, h.told
+		h.mu.Unlock()
+		switch {
+		case key == "":
+			return errors.New("the node resolver was switched off meanwhile")
+		case checked:
+			return nil
+		}
+		select {
+		case <-told:
+		case <-ctx.Done():
+			return ctx.Err()
 		}
 	}
 }
@@ -235,13 +296,30 @@ func (a *Agent) doctorNodeResolver() (doctor.NodeResolver, bool) {
 func (a *Agent) noteResolverTunnels(listenFault, tableFault bool) {
 	a.health.mu.Lock()
 	defer a.health.mu.Unlock()
+	changed := a.health.listenFault != listenFault || a.health.tableFault != tableFault
 	a.health.listenFault, a.health.tableFault = listenFault, tableFault
+	a.faultsNoted(changed)
 }
 
 func (a *Agent) noteResolverUFW(fault bool) {
 	a.health.mu.Lock()
 	defer a.health.mu.Unlock()
+	changed := a.health.ufwFault != fault
 	a.health.ufwFault = fault
+	a.faultsNoted(changed)
+}
+
+// faultsNoted sends the doctor's word when the faults changed. After a switch or a restart it leaves that to the check that
+// is on its way, which knows more; with the last check forgotten its result is news, whatever it is. h.mu is held.
+func (a *Agent) faultsNoted(changed bool) {
+	if !changed {
+		return
+	}
+	if _, key := a.resolverMode(); key != "" && a.health.of == key {
+		a.recheckResolver()
+	} else {
+		a.health.of = ""
+	}
 }
 
 // noteBlocklist records the list the resolver was handed: how many names it blocks and when the agent got it; 0 = none.

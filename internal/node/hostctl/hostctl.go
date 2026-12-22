@@ -53,6 +53,10 @@ type TableRestorer interface {
 	RestoreTables(ctx context.Context) (gone []string, err error)
 }
 
+// Retrier is implemented by a host that waits before it asks nft or UFW again for what they refused. RetryNow ends the waits
+// for the tunnels' DNS table and the inbound rules: the next call asks at once. What went through is not done again.
+type Retrier interface{ RetryNow() }
+
 // Fixer is the part of the host the doctor's safe fixes need beyond Host. The Linux host implements it, the
 // stub returns ErrUnsupported; a caller type-asserts (`fx, ok := host.(Fixer)`). Cleanup undoes SetResolver.
 type Fixer interface {

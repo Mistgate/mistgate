@@ -317,6 +317,11 @@ func TestSyncInboundPortsRetriesAFailureRarely(t *testing.T) {
 	if err := h.SyncInboundPorts(context.Background(), want, nil); err == nil || err.Error() != first.Error() || len(fw.calls) != before {
 		t.Fatalf("retry within the interval: err=%v calls=%q", err, fw.calls[before:])
 	}
+	h.RetryNow()
+	if err := h.SyncInboundPorts(context.Background(), want, nil); err == nil || len(fw.calls) == before {
+		t.Fatalf("asked to retry now: err=%v calls=%q", err, fw.calls[before:])
+	}
+	before = len(fw.calls)
 	h.inboundAt = h.inboundAt.Add(-firewallRetry)
 	fw.fail = nil
 	if err := h.SyncInboundPorts(context.Background(), want, nil); err != nil || len(fw.calls) == before {
