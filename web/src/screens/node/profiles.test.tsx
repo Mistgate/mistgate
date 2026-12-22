@@ -24,6 +24,7 @@ const restartInbounds = vi.fn();
 const getDoctor = vi.fn();
 const listGroups = vi.fn();
 const updateGroup = vi.fn();
+const listRelays = vi.fn();
 vi.mock("@/lib/api", () => ({
   profiles: {
     listProfiles: (...a: unknown[]) => listProfiles(...a),
@@ -40,6 +41,7 @@ vi.mock("@/lib/api", () => ({
     getNodeConnections: (...a: unknown[]) => getNodeConnections(...a),
   },
   groups: { listGroups: (...a: unknown[]) => listGroups(...a), updateGroup: (...a: unknown[]) => updateGroup(...a) },
+  relays: { listRelays: (...a: unknown[]) => listRelays(...a) },
   health: { getDoctor: (...a: unknown[]) => getDoctor(...a) },
   auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role } }) },
   fleet: {},
@@ -77,7 +79,7 @@ afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = host = null;
-  for (const m of [listProfiles, createInbound, updateInbound, deleteInbound, createProfile, updateProfile, updateNode, prepareAwgKernel, restartInbounds, getDoctor, listGroups, updateGroup, getNodeConnections]) m.mockReset();
+  for (const m of [listProfiles, createInbound, updateInbound, deleteInbound, createProfile, updateProfile, updateNode, prepareAwgKernel, restartInbounds, getDoctor, listGroups, updateGroup, getNodeConnections, listRelays]) m.mockReset();
 });
 
 const node = (over: Record<string, unknown> = {}) => ({
@@ -436,9 +438,40 @@ describe("the check before the click", () => {
 describe("a node with no profile and a panel with none", () => {
   it("says what the empty node means and puts the main button there", async () => {
     listProfiles.mockResolvedValue({ profiles: [{ id: "prf_x", name: "x", protocol: "hysteria2" }] });
-    await mount(data());
+    await mount(data({ node: node({ reason: { code: "no_profiles", params: {} } }) }));
     expect(text()).toContain("No profiles on de1 yet — users will not get it");
     expect(button("Add profile")?.className).toContain("bg-accent"); // the main action
+    expect(listRelays).not.toHaveBeenCalled();
+  });
+
+  it("says that a node which only carries relays is an entry, and does not press for a profile", async () => {
+    await mount(data()); // online and the panel names no reason: a relay through it works
+    expect(text()).toContain("No profiles on de1: it works as an entry");
+    expect(text()).toContain("People connect through it to other nodes. It needs a profile only if they should also go online from de1 itself.");
+    expect(text()).not.toContain("users will not get it");
+    expect(button("Add profile")).toBeTruthy();
+    expect(button("Add profile")?.className).not.toContain("bg-accent");
+  });
+
+  it("tells a reader only what the entry is for", async () => {
+    role = 3; // Role.READONLY
+    await mount(data());
+    expect(text()).toContain("People connect through it to other nodes.");
+    expect(text()).not.toContain("It needs a profile only if");
+    expect(button("Add profile")).toBeFalsy();
+  });
+
+  it("asks the relays when the node has another trouble: only a working one through it makes it an entry", async () => {
+    const relay = { id: "rly_1", viaNodeId: "nod_1", exitNodeId: "nod_2", enabled: true, exitLive: true, state: InboundState.ACTIVE };
+    const away = () => data({ node: node({ status: NodeStatus.DOWN, reason: { code: "agent_silent", params: {} } }) });
+    for (const [over, entry] of [[{}, true], [{ enabled: false }, false], [{ exitLive: false }, false], [{ state: InboundState.FAILED }, false], [{ viaNodeId: "nod_2", exitNodeId: "nod_1" }, false]] as const) {
+      listRelays.mockResolvedValue({ relays: [{ ...relay, ...over }] });
+      await mount(away());
+      await settle();
+      expect(text().includes("it works as an entry"), JSON.stringify(over)).toBe(entry);
+      act(() => root?.unmount());
+      host?.remove();
+    }
   });
 
   it("makes a Hysteria2 profile and puts it on the node in one go, into «Все» while it has no Hysteria2", async () => {
@@ -962,7 +995,7 @@ describe("who may change the servers on a node", () => {
 
   it("with no server on the node a non-owner gets the reason instead of 'Add profile', and the dialog does not open for the profile page's request", async () => {
     role = 2;
-    await mount(data(), { addProfile: "prf_1" });
+    await mount(data({ node: node({ reason: { code: "no_profiles", params: {} } }) }), { addProfile: "prf_1" });
     await settle();
     expect(labels()).not.toContain("Add profile");
     expect(text()).toContain("Only the owner can add, change or remove profiles on a node.");

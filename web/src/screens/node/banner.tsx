@@ -133,7 +133,7 @@ export function StateBanner({ data, tab, onTab, onRestart }: { data: Plain<GetNo
         </Banner>
       );
     case NodeStatus.ONLINE: {
-      // The panel has no usable profiles and no enabled relay entry on this node. The Profiles tab says this itself.
+      // No usable profile and no working relay through this node. The Profiles tab says this itself.
       const enabled = data.inbounds.filter((i) => i.state !== InboundState.DISABLED).length;
       if (reason?.code === "no_profiles")
         return tab === "profiles" ? null : (
