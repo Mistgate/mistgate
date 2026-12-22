@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -78,13 +80,45 @@ func (a *Agent) ClientIPv6Disabled() bool { return a.settings.Load().GetClientIp
 // for it on every session and query.
 func (a *Agent) NodeResolverEnabled() bool { return a.settings.Load().GetNodeResolverEnabled() }
 
-// resolverSwitched says the switch of the node resolver came with a HelloAck and is not in the saved model yet.
-func (a *Agent) resolverSwitched() bool {
-	m := a.snapshotModel()
-	return m != nil && m.revision != 0 && m.settings.GetNodeResolverEnabled() != a.NodeResolverEnabled()
+// NodeResolverStandby says this node is marked: a subscription may carry the address of its resolver, so switched off the
+// resolver still forwards what comes to it. Once true it stays true.
+func (a *Agent) NodeResolverStandby() bool { return a.resolverGiven.Load() }
+
+// keepResolverGiven latches NodeSettings.node_resolver_standby. Every settings message goes through it before it is used or
+// saved: none takes the latch back, an absent field included. It also writes the latch into st, for the saved model.
+func (a *Agent) keepResolverGiven(st *pb.NodeSettings) {
+	if st.GetNodeResolverStandby() {
+		a.resolverGiven.Store(true)
+	}
+	if st == nil || !a.resolverGiven.Load() {
+		return
+	}
+	st.NodeResolverStandby = true
+	path := filepath.Join(a.cfg.StateDir, fileResolverGiven)
+	if _, err := os.Stat(path); err == nil {
+		return
+	}
+	// A failed write is tried again with the next settings.
+	if err := writeFileAtomic(path, nil, 0o600); err != nil {
+		a.log.Warn("the given resolver address is not saved", "code", "resolver_standby_store_failed", "err", err)
+	}
 }
 
-// saveResolverSwitch puts that switch into the saved model: a restart would bring back the old one otherwise, for as long as
+// loadResolverGiven reads the latch back at start.
+func (a *Agent) loadResolverGiven() {
+	if _, err := os.Stat(filepath.Join(a.cfg.StateDir, fileResolverGiven)); err == nil {
+		a.resolverGiven.Store(true)
+	}
+}
+
+// resolverSwitched says the switch or the standby of the node resolver came with a HelloAck and is not in the saved model yet.
+func (a *Agent) resolverSwitched() bool {
+	m := a.snapshotModel()
+	return m != nil && m.revision != 0 && (m.settings.GetNodeResolverEnabled() != a.NodeResolverEnabled() ||
+		m.settings.GetNodeResolverStandby() != a.NodeResolverStandby())
+}
+
+// saveResolverSwitch puts those into the saved model: a restart would bring back the old one otherwise, for as long as
 // the panel cannot be reached. Runs on the worker.
 func (a *Agent) saveResolverSwitch() {
 	if !a.resolverSwitched() {
@@ -95,7 +129,7 @@ func (a *Agent) saveResolverSwitch() {
 	if m.settings != nil {
 		st = proto.Clone(m.settings).(*pb.NodeSettings)
 	}
-	st.NodeResolverEnabled = a.NodeResolverEnabled()
+	st.NodeResolverEnabled, st.NodeResolverStandby = a.NodeResolverEnabled(), a.NodeResolverStandby()
 	m.settings = st
 	a.setModel(m)
 	a.persistModel(m, false)
@@ -391,7 +425,7 @@ func tunnelPublishedPorts(next *model, sshPorts []uint16) []hostctl.PublishedPor
 // started (or are removed) and say why in InboundResult.error, which is what "fail closed" means for them.
 func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 	a.blocked = map[string]string{}
-	resolverOn := a.cfg.ResolverListen != nil && a.NodeResolverEnabled()
+	resolverOn := a.cfg.ResolverListen != nil && (a.NodeResolverEnabled() || a.NodeResolverStandby())
 	var ts []hostctl.Tunnel
 	var warpSubnets []netip.Prefix
 	warpOf := map[string]bool{}
@@ -501,7 +535,8 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 
 // syncResolver serves DNS on the addresses of the tunnels whose firewall is in place. Port 53 is redirected and UFW opened
 // only for sockets that are open. A failure costs the tunnels the node's DNS, never the VPN: no inbound is blocked for it.
-// While the owner's switch is off it does nothing at all, except to take down once what it had put up.
+// on says the resolver serves: switched on, or on standby. Otherwise it does nothing at all, except to take down once what it
+// had put up.
 func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunnel, on bool) {
 	if a.cfg.ResolverListen == nil || (!on && !a.resolverUsed) {
 		return

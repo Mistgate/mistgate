@@ -71,6 +71,9 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 	}
 	a.clearChangedApplyMarkers(ds, next)
 	if ds.Settings != nil {
+		// Latched before the store: a switch-off that marks the node leaves no moment without DNS. ds.Settings is also
+		// next.settings, so the saved model keeps the mark too.
+		a.keepResolverGiven(ds.Settings)
 		a.settings.Store(ds.Settings)
 		a.applySubHost(ds.Settings) // before the fronts are planned below
 		if ds.Settings.GetOsStatus() {
