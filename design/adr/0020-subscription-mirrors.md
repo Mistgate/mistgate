@@ -52,8 +52,8 @@ node passes bytes it can neither read nor forge.
 - A request carries its time, five minutes of difference at most, and is taken once: its bytes are remembered for fifteen minutes in
   the limiter. The mark is set after the device is found and before the budget, so a stranger cannot fill the memory and a
   recorded request does not spend the budget of a device. On a VPS the memory is that of the process and holds 8192 marks: after
-  a restart, or while the owner of some device floods it, a recorded request can run once more. That costs the device one
-  request of its budget and shows nobody the answer.
+  a restart, or while the owner of some device floods it, a recorded request can run once more each time,
+  as long as its time is good. That costs the device one request of its budget and shows nobody the answer.
 - With a node's pass the panel answers the open sync, leave, debug and enrolment with the decoy, and does not announce the client API.
   Without one it answers a sealed request so.
 

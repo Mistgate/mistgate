@@ -63,9 +63,9 @@ entries=(
   # 135 bytes over): the seven new alert kinds (the AlertKind enum, their Telegram texts and the health kinds) and the NodeCheck
   # command of the agent contract are generated and panel code that every wireCore Worker links; nothing of the checks runs here.
   # They cannot move to another role: the Telegram texts are one switch for every kind.
-  # 32 MiB with the sealed sync of the Mistgate client through a mirror (30.98 MiB measured, 16 KiB left under 31): crypto/hpke with
-  # all its suites, opening the request and sealing the answer, 104 KiB. It cannot move to another role: this Worker answers the
-  # sync of the apps, and a sealed one is the same sync.
+  # 32 MiB with the sealed sync of the Mistgate client through a mirror (30.98 MiB measured, 16 KiB left under 31, too little for
+  # the next change): crypto/hpke with all its suites, opening the request and sealing the answer, 104 KiB. It cannot move to
+  # another role: this Worker answers the sync of the apps, and a sealed one is the same sync.
   "mistgate-edge-public:32"
   # The agent link: wireCore plus the link driver. Measured 26.4 MiB.
   # 31 MiB in November 2026 (30.003 MiB measured, 2.9 KiB over 30): nothing of own probes runs here (the service, its

@@ -49,7 +49,7 @@ func TestAssembledPanelTrustsAMirrorPass(t *testing.T) {
 				whole.Store.SetSettings(t.Context(), map[string]string{store.SettingClientAPI: "1"}),
 				whole.Store.Access().CreateGroup(t.Context(), store.AccessGroup{ID: "grp_m", Name: "m", CreatedAt: now}),
 				whole.Store.Access().CreateUser(t.Context(), store.AccessUser{
-					ID: "usr_m", Name: "bob", GroupID: "grp_m", Status: "active", AllNodes: true, QuotaReset: "none",
+					ID: "usr_m", Name: "bob", GroupID: "grp_m", Status: "active", AppHapp: true, AllNodes: true, QuotaReset: "none",
 					PeriodStart: now, DeviceLimit: 5, SubTokenHash: hash[:], SubTokenEnc: []byte("sealed"), CreatedAt: now,
 				}, store.AccessDevice{}, nil)); err != nil {
 				t.Fatal(err)

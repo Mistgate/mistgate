@@ -217,7 +217,7 @@ func TestClientRequestOpen(t *testing.T) {
 		bad[i] ^= 0x80 // of byte 31 too, where X25519 ignores it: the same request must not pass for another one
 		refused[fmt.Sprintf("byte %d", i)] = bad
 	}
-	for _, point := range []string{ // of a small order: with any key the secret is zeros, which everybody knows
+	for _, point := range []string{ // of a small order: crypto/ecdh refuses them, and that is told no differently
 		"0000000000000000000000000000000000000000000000000000000000000000",
 		"0100000000000000000000000000000000000000000000000000000000000000",
 		"e0eb7a7c3b41b8ae1656e3faf19fc46ada098deb9c32b1fd866205165f49b800",
