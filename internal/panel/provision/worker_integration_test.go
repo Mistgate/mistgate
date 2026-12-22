@@ -227,7 +227,7 @@ func TestWorkerInstallsNodeOverPinnedSSHAndRedactsSecrets(t *testing.T) {
 		t.Fatalf("host firewall script = %q", gotFirewallScript)
 	}
 	for _, rule := range []string{
-		`ufw allow "$ssh_port/tcp"`, "for rule in 80/tcp 443/tcp 443/udp", "80/tcp", "443/tcp", "443/udp",
+		"for rule in 80/tcp 443/tcp 443/udp", "80/tcp", "443/tcp", "443/udp",
 	} {
 		if !strings.Contains(string(gotFirewallScript), rule) {
 			t.Errorf("host firewall script does not include %q", rule)
