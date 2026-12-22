@@ -55,6 +55,8 @@ type FleetStatsIn struct {
 	Keys             []FleetInboundKey
 	// Host is the batch's HostMetrics (nil = the agent sent none): folded into node_host_hour in the same batch.
 	Host *HostSample
+	// Resolver is the batch's resolver counters (nil = it has none): folded into node_resolver_hour in the same batch.
+	Resolver *ResolverCounts
 	// Live builds the session projection inside each guarded attempt. It must not mutate captured state.
 	Live func(refs map[string]FleetCredRef) FleetLive
 	// Span is the interval the node was credited for this batch; with it a credential's speed limit caps its delta
@@ -688,6 +690,9 @@ func fleetStatsWriteStmts(in FleetStatsIn, instance string, last uint64, buckets
 	}
 	if in.Host != nil {
 		stmts = append(stmts, HostHourStmt(in.NodeID, in.HourStart, *in.Host))
+	}
+	if in.Resolver != nil {
+		stmts = append(stmts, resolverHourStmt(in.NodeID, in.HourStart, *in.Resolver, in.Now))
 	}
 	if len(networks) > 0 && networkStmt.Query != "" {
 		stmts = append(stmts, networkStmt)

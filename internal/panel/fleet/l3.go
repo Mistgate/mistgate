@@ -84,6 +84,8 @@ type l3MemoState struct {
 	WarpChangeKey string                  `json:"wk,omitempty"`
 	WarpUp        bool                    `json:"u,omitempty"`
 	WarpAsk       time.Time               `json:"q,omitzero"`
+	Resolver      l3HealthMemo            `json:"r,omitzero"` // see resolverStats
+	ResolverMode  agentv1.ResolverMode    `json:"rm,omitempty"`
 }
 
 type l3HealthMemo struct {

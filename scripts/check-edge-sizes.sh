@@ -110,7 +110,11 @@ entries=(
   # 51 MiB in December 2026 (50.33 MiB measured, 343 KiB over 50): the announcements (table, store, four owner RPCs) and the
   # people's page feeds (announcements, what's new, the FAQ) are the subscription service's and the public page's code, and the
   # admin Worker serves the subscription service and previews the page; the node-check feed is an interface here and costs nothing.
-  "mistgate-edge-admin:51"
+  # 52 MiB in December 2026 (50.83 MiB measured, 172 KiB left): the node resolver's own steps need about 145 KiB of that, the
+  # owner's rules (GetResolverRules, SetResolverRules: about 93 KiB) and the state of the resolvers with its counters
+  # (GetResolverFleet: about 52 KiB), with the preset and the domain check still to come. All are owner RPCs with their adminv1
+  # messages, which is this Worker's job.
+  "mistgate-edge-admin:52"
   # The Provisioner: wireCore plus the SSH client. Measured 29.4 MiB; 31.9 MiB in November 2026 with the panel's SSH key, the
   # authorized_keys management and the login by an own private key, which need that SSH client and so cannot live elsewhere.
   # 36 MiB in December 2026 (35.0 MiB measured, 1.6 KiB over 35, with 3 KiB left before this change; the limit had not been raised

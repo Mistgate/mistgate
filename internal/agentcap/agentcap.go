@@ -17,7 +17,8 @@ const (
 	// NodeResolver: the agent follows NodeSettings.node_resolver_enabled (DNS in process and on AWG tunnel addresses).
 	NodeResolver = "node-resolver/1"
 	// NodeResolverStandby: the agent follows NodeSettings.node_resolver_standby, so it keeps answering at the resolver's
-	// addresses with the switch off. Listed beside node-resolver/1.
+	// addresses with the switch off, and reports how the resolver is doing (StatsBatch.resolver). Listed beside
+	// node-resolver/1. The panel switches the resolver on only for an agent that lists this one.
 	NodeResolverStandby = "node-resolver/2"
 	// ResolverBlock: the agent answers on 192.0.2.54 with ad blocking and fetches the list itself
 	// (NodeSettings.resolver_blocklist_sha256).

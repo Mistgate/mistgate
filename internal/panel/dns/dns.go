@@ -50,6 +50,15 @@ type Preset struct {
 	TorrentDirect bool
 	// Transport is the preferred transport (plain, dot, doh); see Resolve. Never empty for a stored preset.
 	Transport Kind
+
+	// The two fields below are not stored: whoever renders an answer and knows its nodes sets them.
+
+	// NodeResolver is the address of the node's own resolver that the answer hands out (dnsdefaults.NodeResolver, or
+	// NodeResolverBlock), "" = none. Servers are then the fallbacks (noderesolver.go says what each app gets).
+	NodeResolver string
+	// AllNodesBlock: every node of the answer blocks ads, so a sing-box profile may leave that to them (singboxAds). False, which
+	// is also what a caller that forgets the field leaves, keeps the app's rule.
+	AllNodesBlock bool
 }
 
 // Source tells where an effective preset comes from.
@@ -584,6 +593,9 @@ func (s *Service) ListDnsPresets(ctx context.Context, _ *connect.Request[adminv1
 		return nil, s.internal("lookup", err)
 	}
 	resp := &adminv1.ListDnsPresetsResponse{Providers: catalogProto(), ClientSupport: clientSupportProto()}
+	if resp.ResolverReadiness, err = s.resolverReadiness(ctx); err != nil {
+		return nil, s.internal("resolver readiness", err)
+	}
 	for _, r := range rows {
 		p, err := fromRow(r)
 		if err != nil {

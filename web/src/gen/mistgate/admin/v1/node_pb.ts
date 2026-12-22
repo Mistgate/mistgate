@@ -346,14 +346,14 @@ export type Node = Message<"mistgate.admin.v1.Node"> & {
   nodeResolverEnabled: boolean;
 
   /**
-   * The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
+   * The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
    *
    * @generated from field: bool node_resolver_supported = 48;
    */
   nodeResolverSupported: boolean;
 
   /**
-   * How the node resolver is doing here and whether its address can be handed out. Unset until the panel fills it.
+   * How the node resolver is doing here and whether its address can be handed out.
    *
    * @generated from field: mistgate.admin.v1.NodeResolver resolver = 49;
    */
@@ -408,7 +408,8 @@ export type NodeResolver = Message<"mistgate.admin.v1.NodeResolver"> & {
   checkedUnix: bigint;
 
   /**
-   * Since when mode, the result of the check and error_code are as they are; 0 = not known.
+   * Since when mode, the result of the check and error_code are as they are; in the state UNKNOWN, when the node was last
+   * seen; 0 = not known.
    *
    * @generated from field: int64 state_since_unix = 6 [jstype = JS_NUMBER];
    */
@@ -425,10 +426,10 @@ export type NodeResolver = Message<"mistgate.admin.v1.NodeResolver"> & {
 
   /**
    * The node answers at the resolver's addresses and the panel can hand them out: the agent lists "node-resolver/2" and the
-   * panel holds its latest report, in which it either holds the mark (ResolverHealth.address_given) or is switched on and not
-   * in STANDBY. The report is kept while the node is disconnected, and dropped only when the node sends a batch without
-   * StatsBatch.resolver. The result of the self check (pending, FAILED, error_code) does not change it. Who gets the address:
-   * DnsPreset.node_resolver.
+   * panel holds its latest report, and either that report holds the mark (ResolverHealth.address_given), or the node is
+   * switched on (Node.node_resolver_enabled) and the report says SELF or SERVERS. The report is kept while the node is
+   * disconnected, and dropped when the node sends a batch without StatsBatch.resolver or is retired. The result of the self
+   * check (pending, FAILED, error_code) does not change it. Who gets the address: DnsPreset.node_resolver.
    *
    * @generated from field: bool ready = 8;
    */
@@ -2015,7 +2016,7 @@ export type UpdateNodeRequest = Message<"mistgate.admin.v1.UpdateNodeRequest"> &
   publicLabel?: string | undefined;
 
   /**
-   * "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
+   * "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/2"
    * when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
    *
    * @generated from field: optional bool node_resolver_enabled = 15;
@@ -4484,8 +4485,9 @@ export const GetPathLossResponseSchema: GenMessage<GetPathLossResponse> = /*@__P
  * NodeResolver.address_given. The checks are made in this order and the first that applies is the state:
  *  1. the agent does not list "node-resolver/2": AGENT_OLD;
  *  2. switched off and not marked: OFF;
- *  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, or it
- *     is switched on and the report still says STANDBY): UNKNOWN;
+ *  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, the
+ *     report holds no mode or no result of the check that the panel knows, or it is switched on and the report still says
+ *     STANDBY): UNKNOWN;
  *  4. the self check gets no answer: DOWN;
  *  5. error_code is listen_failed or firewall_failed: DEGRADED;
  *  6. switched off (and so marked, standing by): OFF;
@@ -4969,7 +4971,7 @@ export const NodeService: GenService<{
   },
   /**
    * The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
-   * API tokens. UNIMPLEMENTED until the panel collects the state.
+   * API tokens.
    *
    * @generated from rpc mistgate.admin.v1.NodeService.GetResolverFleet
    */

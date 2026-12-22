@@ -34,6 +34,15 @@ func TestSingboxCoreAcceptsTheDocuments(t *testing.T) {
 			jsoncheck.SingboxCheck(t, b)
 		})
 	}
+	for _, addr := range nodeResolvers[1:] { // the node's resolver: no `direct` in the selector, no ad list with .54
+		t.Run("node resolver "+addr, func(t *testing.T) {
+			b, err := singboxProfile{title: "Example VPN", lines: lines, names: jsonNames, preset: nodeDocPreset(addr), autoSelect: true}.build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			jsoncheck.SingboxCheck(t, b)
+		})
+	}
 	for name, note := range noteSamples(testNow) {
 		t.Run("placeholder_"+name, func(t *testing.T) {
 			b, err := singboxProfile{title: "Example VPN", note: note}.build()

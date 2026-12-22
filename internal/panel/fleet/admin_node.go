@@ -353,7 +353,8 @@ func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, t
 	caps := live.AgentCaps
 	out.TorrentBlockerSupported = store.CapabilityPresent(caps, agentcap.TorrentGuard)
 	out.ClientIpv6Supported = store.CapabilityPresent(caps, agentcap.ClientIPv6)
-	out.NodeResolverSupported = store.CapabilityPresent(caps, agentcap.NodeResolver)
+	out.NodeResolverSupported = store.CapabilityPresent(caps, agentcap.NodeResolverStandby)
+	out.Resolver = resolverMsg(n, live, now)
 	out.UserRateLimitSupported = store.CapabilityPresent(caps, agentcap.UserRateLimit)
 	out.BridgePort = uint32(n.BridgePort)
 	out.BridgePortReason, out.BridgePortProfileId = f.bridgePortReason(ctx, n)
@@ -642,6 +643,11 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 		return nil, internalErr(f.log.Error, "node relay entries", err)
 	}
 	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, relayEntries[n.ID], now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
+	days, err := f.st.NodeResolverDays(ctx, n.ID, now)
+	if err != nil {
+		return nil, internalErr(f.log.Error, "node resolver counters", err)
+	}
+	resp.Node.Resolver.Day = resolverDayMsg(days[n.ID], now)
 	if n.State == "pending" {
 		if exp, err := f.st.PendingEnrollmentExpiry(ctx, n.ID, now); err == nil {
 			resp.EnrollmentExpiresUnix = fleetUnix(exp)
@@ -1216,7 +1222,7 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 		on, news := cur.NodeResolver, toRussia && cur.CountryCode != "RU"
 		if m.NodeResolverEnabled != nil {
 			on, news = *m.NodeResolverEnabled, true
-			if on && !store.CapabilityPresent(cur.AgentCaps, agentcap.NodeResolver) { // switching it off is always fine
+			if on && !store.CapabilityPresent(cur.AgentCaps, agentcap.NodeResolverStandby) { // switching it off is always fine
 				return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent too old"))
 			}
 		}
@@ -1548,9 +1554,4 @@ func (s nodeService) StreamLogs(ctx context.Context, req *connect.Request[adminv
 			return end("the node did not answer in time")
 		}
 	}
-}
-
-// GetResolverFleet is not served yet: nothing collects the state of the node resolver.
-func (nodeService) GetResolverFleet(context.Context, *connect.Request[adminv1.GetResolverFleetRequest]) (*connect.Response[adminv1.GetResolverFleetResponse], error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available yet"))
 }

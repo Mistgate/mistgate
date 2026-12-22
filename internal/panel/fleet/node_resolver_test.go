@@ -15,7 +15,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
-// "Mistgate resolver on this node": off by default, owner only, switching it on needs "node-resolver/1" and, on a node in
+// "Mistgate resolver on this node": off by default, owner only, switching it on needs "node-resolver/2" and, on a node in
 // Russia, a confirmation; a refused call writes nothing, an agent without the capability is never sent the field, and a
 // change reaches a new agent as a settings-only delta.
 func TestNodeResolverSwitchRules(t *testing.T) {
@@ -58,7 +58,7 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	}
 	// A refused call writes nothing, the other fields of the request included.
 	if err := as(store.RoleOwner, &adminv1.UpdateNodeRequest{NodeResolverEnabled: ptr(true), Notes: ptr("changed")}); code(err) != connect.CodeFailedPrecondition || err.Error() != "failed_precondition: agent too old" {
-		t.Fatalf("on without node-resolver/1: %v", err)
+		t.Fatalf("on without node-resolver/2: %v", err)
 	}
 	if n := node(); n.NodeResolver || n.Notes != "" {
 		t.Fatalf("a refused call wrote: resolver=%v notes=%q", n.NodeResolver, n.Notes)
@@ -93,7 +93,7 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	}
 
 	// A connected agent: a settings-only delta each way. The node is in Russia: on needs the confirmation.
-	c, _, initial := connectCaps(a, "resolver", agentcap.NodeResolver)
+	c, _, initial := connectCaps(a, "resolver", agentcap.NodeResolver, agentcap.NodeResolverStandby)
 	if initial.Settings == nil || initial.Settings.NodeResolverEnabled {
 		t.Fatalf("initial settings = %v", initial.Settings)
 	}
@@ -160,6 +160,36 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	}
 	if params["node_resolver"] != "on" || params["node_resolver_was"] != "off" || params["fields"] != "node_resolver" {
 		t.Fatalf("audit = %v", params)
+	}
+}
+
+// An agent with only "node-resolver/1" cannot be switched on any more; one that is on still gets the field and can be
+// switched off.
+func TestNodeResolverOldAgentKeepsItsSwitch(t *testing.T) {
+	x, a := newL3Env(t)
+	service := nodeService{x.f}
+	owner := auth.WithAdmin(x.ctx, store.Admin{ID: "adm_1", Role: store.RoleOwner})
+	set := func(on bool) error {
+		_, err := service.UpdateNode(owner, connect.NewRequest(&adminv1.UpdateNodeRequest{NodeId: a.nodeID, NodeResolverEnabled: &on}))
+		return err
+	}
+	c, _, _ := connectCaps(a, "old", agentcap.NodeResolver)
+	if err := set(true); code(err) != connect.CodeFailedPrecondition || err.Error() != "failed_precondition: agent too old" {
+		t.Fatalf("on with node-resolver/1 alone: %v", err)
+	}
+	// switched on before the panel was updated
+	if _, err := x.st.UpdateNode(x.ctx, a.nodeID, store.NodePatch{NodeResolver: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	x.f.StateChanged()
+	if delta := c.desired(); delta.Settings == nil || !delta.Settings.NodeResolverEnabled {
+		t.Fatalf("an old agent that is on: %v", delta)
+	}
+	if err := set(false); err != nil {
+		t.Fatal(err)
+	}
+	if delta := c.desired(); delta.Settings == nil || delta.Settings.NodeResolverEnabled {
+		t.Fatalf("switched off: %v", delta)
 	}
 }
 
