@@ -83,7 +83,7 @@ type SubView struct {
 	EffectiveDNS *dns.Preset // the preset of the link apps (Mihomo, Xray JSON, sing-box), already read with the node choices
 	// OnNodes puts the node's resolver into the DNS preset of the link apps where that preset hands it out, for the nodes of
 	// this view's servers (dns.Preset.ForNodes); it takes and returns a copy. nil = no server: the preset stays as it is.
-	OnNodes func(context.Context, dns.Preset) dns.Preset
+	OnNodes func(context.Context, dns.Preset) dns.Preset `json:"-"` // a view is compared and dumped as JSON by tests; a function cannot be
 	// Format is what Lines hold (FormatURIList unless the view was asked for another).
 	Format plugin.ClientFormat
 	// LinkMode is the mode of the device limit for the apps on the link (store.LinkModeTrack, LinkModeEnforce or LinkModeStrict):

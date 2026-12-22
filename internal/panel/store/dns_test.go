@@ -48,7 +48,7 @@ func TestDNSMigrationUpgradesExistingData(t *testing.T) {
 	if err := s.R.QueryRowContext(ctx, `SELECT u.name, coalesce(u.dns_preset_id, 'none') FROM user u WHERE id = 'usr_a'`).Scan(&name, &dns); err != nil || name != "old user" || dns != "none" {
 		t.Fatalf("user after upgrade: %q %q %v", name, dns, err)
 	}
-	if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM dns_preset WHERE builtin = 1`).Scan(&n); err != nil || n != 16 { // 18 less the seven that 00157 retired, plus the five of 00158
+	if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM dns_preset WHERE builtin = 1`).Scan(&n); err != nil || n != 17 { // 18 less the seven that 00157 retired, plus the five of 00158 and the one of 00185
 		t.Fatalf("built-in presets: %d %v", n, err)
 	}
 	d := s.DNS()
