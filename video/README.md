@@ -88,6 +88,13 @@ node loops.mjs addnode health --out /tmp/clips
 node loops.mjs health --cut            # the footage is there: only the picture and the WebP again
 ```
 
+`link` goes on to the person's page, so it needs that page's Vite beside the admin's, with a cache of its own (two servers of
+one `web/` folder on one cache break each other):
+
+```sh
+pnpm --dir web exec vite -c ../video/vite.sub.config.mjs --host 127.0.0.1 --port 5294 --strictPort
+```
+
 | File | |
 | --- | --- |
 | `loop-takes.mjs` | the stories: what happens in the admin (on `mocks.mjs`), its pace and its camera |
@@ -95,16 +102,20 @@ node loops.mjs health --cut            # the footage is there: only the picture 
 | `webp.mjs` | the encoder: only what changed in each frame, rough while it moves, sharp when it rests |
 | `loops.mjs` | the command |
 
-All clips are 1200×750 at 30 fps, 7-10 s, under 1.5 MB, English, one file for the dark and the light page of GitHub (the
+All clips are 1200×750 at 30 fps, 8-10 s, under 1.5 MB, English, one file for the dark and the light page of GitHub (the
 corners outside the card are transparent). A new clip is a new entry in `loop-takes.mjs`:
 
 - One story, one payoff, no captions. Film a small window: `page(735, …)` for a page (the menu is a rail from 721 px),
   `page(900, …)` where a window needs its desktop form (from 809 px).
+- Data: `mocks.mjs`, or the dev kit's own made-up data through `data()` (`updates`); an answer that streams, with `stream()`
+  (`assistant`); a refusal of the panel, `{ $error: "already_exists", message }` (`shared443`).
+- `still: true` switches "Reveal animation" off, as in Settings: figures do not shuffle on every change.
 - A camera about 590 CSS px wide makes 13 px text 9.7 px in a README cell of 460 px. Stay under 740 where something is read.
 - Each filmed frame is a frame of the clip. Cut waits with `skip`, run a long animation faster with `speed`, otherwise 1:1.
 - A frame in which the whole window moves costs 10-15 kB, a page that changes inside it 5-10 kB, a frame at rest nearly nothing. Three or four moves of the
   camera of 0.5-0.9 s fit; `--log` prints what each frame cost.
 - End on the payoff with the pointer where it began on the screen (`seen`); the last 0.3 s dissolve into the first frame.
+  Hold it for 1.2 s at least, and keep the pointer off the words that are read.
 
 The footage (PNG frames and `track.json`, some 50-80 MB a clip) stays in `TAKES_OUT/loop-<clip>-en`, a sheet of 12 frames to look
 at beside it (`loop-<clip>-sheet.png`); delete it when the clip is done.

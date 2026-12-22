@@ -43,7 +43,7 @@ async function compose(name, footage, dir) {
     const loaded = b.once("Page.loadEventFired");
     await b.send("Page.navigate", { url: pathToFileURL(join(here, "loop.html")).href });
     await loaded;
-    await ev(`__loop.load(${JSON.stringify(pathToFileURL(footage).href)}, ${JSON.stringify(track)}, ${JSON.stringify(loops[name].address)}); document.fonts.load("500 19px Onest").then(() => document.fonts.ready)`);
+    await ev(`__loop.load(${JSON.stringify(pathToFileURL(footage).href)}, ${JSON.stringify(track)}); document.fonts.load("500 19px Onest").then(() => document.fonts.ready)`);
     for (let f = 0; f < track.frames.length; f++) {
       await ev(`__loop.draw(${f})`);
       const { data } = await b.send("Page.captureScreenshot", { format: "png", optimizeForSpeed: true });

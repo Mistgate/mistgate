@@ -75,8 +75,10 @@ export async function intercept(b, origins, mocks, log = () => {}, rewrite = nul
         let body = mocks[method];
         if (body === undefined && !missing.has(method)) (missing.add(method), log("unmocked " + method));
         if (typeof body === "function") body = await body(JSON.parse(p.request.postData || "{}"));
-        const json = Buffer.from(JSON.stringify(body ?? {})).toString("base64");
-        await b.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: json });
+        // { $error: "code", message } is a refusal of the panel, as Connect writes it
+        const refusal = body?.$error && { code: body.$error, message: body.message };
+        const json = Buffer.from(JSON.stringify(refusal || (body ?? {}))).toString("base64");
+        await b.send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: refusal ? 409 : 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: json });
       } else if (origins.includes(url.origin) && !url.pathname.startsWith("/brand/")) {
         await b.send("Fetch.continueRequest", { requestId: p.requestId });
       } else if (url.protocol === "data:" || url.protocol === "blob:") {

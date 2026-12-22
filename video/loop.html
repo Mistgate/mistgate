@@ -7,12 +7,13 @@
     <link rel="stylesheet" href="film.css" />
     <style>
       html, body { background: transparent; }
-      #card { position: relative; width: 1200px; height: 750px; overflow: hidden; border-radius: 28px; background: var(--card); font-family: var(--sans); --card: #3a3650; }
-      #win { position: absolute; left: 36px; top: 30px; width: 1128px; height: 685px; border-radius: 18px; overflow: hidden; background: #0c0c0e; box-shadow: 0 18px 44px -8px rgb(8 6 16 / 0.55), 0 2px 8px rgb(8 6 16 / 0.35); }
+      #card { position: relative; width: 1200px; height: 750px; overflow: hidden; border-radius: 28px; font-family: var(--sans); }
+      #ground { position: absolute; inset: 0; width: 1200px; height: 750px; }
+      #win { position: absolute; left: 36px; top: 30px; width: 1128px; height: 685px; border-radius: 18px; overflow: hidden; background: #0c0c0e; box-shadow: 0 8px 28px rgb(10 8 20 / 0.47); }
       #bar { height: 40px; background: #1a1a1e; display: flex; align-items: center; justify-content: center; position: relative; color: #8b8b94; font-size: 19px; font-weight: 500; letter-spacing: 0.01em; box-shadow: inset 0 -1px 0 #26262c; }
       #bar i { position: absolute; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: #3a3a42; }
       #bar i:nth-child(1) { left: 20px; } #bar i:nth-child(2) { left: 40px; } #bar i:nth-child(3) { left: 60px; }
-      canvas { display: block; width: 1128px; height: 645px; }
+      #win canvas { display: block; width: 1128px; height: 645px; }
       /* the hairline sits over the footage, so the edge is the same on a dark page and under a dialog's scrim */
       #win::after { content: ""; position: absolute; inset: 0; border-radius: 18px; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.13); }
       #ring { position: absolute; box-sizing: border-box; border-radius: 50%; border: 3px solid #f3f3f5; }
@@ -21,6 +22,7 @@
   </head>
   <body>
     <div id="card">
+      <canvas id="ground" width="1200" height="750"></canvas>
       <div id="win">
         <div id="bar"><i></i><i></i><i></i><span></span></div>
         <canvas width="1128" height="645"></canvas>
@@ -34,12 +36,29 @@
       const FW = 1128;
       const FH = 645;
       const BAR = 40;
-      const ctx = document.querySelector("canvas").getContext("2d", { alpha: false });
+      const ctx = document.querySelector("#win canvas").getContext("2d", { alpha: false });
       ctx.imageSmoothingQuality = "high";
       const cursor = document.querySelector(".cursor");
       const ring = document.getElementById("ring");
       let track;
       let dir;
+      // the ground: lavender to mint, drawn once and by the pixel (a CSS gradient of three layers rounds each of them and shows bands)
+      {
+        const g = document.getElementById("ground").getContext("2d");
+        const px = g.createImageData(1200, 750);
+        const spots = [[0.05, 0, 0.75, [178, 164, 238], 0.55], [1, 1, 0.7, [88, 150, 136], 0.38]]; // centre, radius, colour, strength
+        for (let y = 0, i = 0; y < 750; y++)
+          for (let x = 0; x < 1200; x++, i += 4) {
+            const t = 0.55 * (x / 1200) + 0.45 * (y / 750);
+            let c = [108 - 64 * t, 96 - 56 * t, 168 - 94 * t];
+            for (const [cx, cy, r, to, k] of spots) {
+              const a = k * Math.max(0, 1 - Math.hypot(x / 1200 - cx, (y / 750 - cy) * 0.7) / r) ** 2;
+              c = c.map((v, j) => v + (to[j] - v) * a);
+            }
+            px.data.set([...c.map(Math.round), 255], i);
+          }
+        g.putImageData(px, 0, 0);
+      }
       const shots = new Map();
       const shot = async (f) => {
         if (!shots.has(f)) {
@@ -52,14 +71,14 @@
         return shots.get(f);
       };
       window.__loop = {
-        load(d, tr, address) {
+        load(d, tr) {
           dir = d;
           track = tr;
           track.keys = track.cams.map((c) => ({ ...c, t: c.f }));
-          document.querySelector("#bar span").textContent = address;
         },
         /** Frame f of the take; the last `track.loop` frames dissolve into the first one, so the end meets the start. */
         async draw(f) {
+          document.querySelector("#bar span").textContent = track.addresses.findLast(([at]) => at <= f)[1];
           const n = track.frames.length;
           const back = clamp((f - (n - 1 - track.loop)) / track.loop);
           const cam = cameraAt(track.keys, f);
@@ -69,12 +88,13 @@
           const y0 = cam.cy - FH / s / 2;
           const put = (img, alpha, c) => ((ctx.globalAlpha = alpha), ctx.drawImage(img, (c.cx - c.vw / 2) * dpr, (c.cy - (FH * c.vw) / FW / 2) * dpr, c.vw * dpr, ((FH * c.vw) / FW) * dpr, 0, 0, FW, FH));
           // half a frame of shutter while the camera moves: the mean of the views it passes (the k-th drawn at 1/k)
-          const past = cameraAt(track.keys, f - 0.5);
+          const cut = track.keys.findLast((k) => !k.d && k.t <= f).t; // a key without a duration is a cut: nothing before it is in the shutter
+          const past = cameraAt(track.keys, Math.max(cut, f - 0.5));
           const way = Math.max(Math.hypot(past.cx - cam.cx, past.cy - cam.cy) * s, Math.abs(past.vw / cam.vw - 1) * FW * 0.5); // px of the clip
           const views = way < 1 ? 1 : Math.min(20, Math.ceil(way / 1.2));
           const img = await shot(f);
           put(img, 1, cam);
-          for (let k = 2; k <= views; k++) put(img, 1 / k, cameraAt(track.keys, f - (0.5 * (k - 1)) / (views - 1)));
+          for (let k = 2; k <= views; k++) put(img, 1 / k, cameraAt(track.keys, Math.max(cut, f - (0.5 * (k - 1)) / (views - 1))));
           if (back > 0) put(await shot(0), back, cameraAt(track.keys, 0));
           // the pointer grows a little with the camera, and dips on a press
           const [cx, cy, down] = track.frames[f];

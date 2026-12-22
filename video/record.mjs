@@ -31,7 +31,7 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
   const vp = { ...(take.viewport ?? { width: 1600, height: 1000, dpr: 2, mobile: false }), ...(process.env.DPR && { dpr: Number(process.env.DPR) }) };
   const mocks = {};
   const holds = []; // API answers kept back for a number of frames (the page shows its busy state meanwhile)
-  const track = { fps: FPS, viewport: vp, frames: [], marks: {}, clicks: [], rects: {}, cams: [] };
+  const track = { fps: FPS, viewport: vp, frames: [], marks: {}, clicks: [], rects: {}, cams: [], addresses: [[0, "panel.example.com"]] };
   let frame = 0;
   let cursor = take.cursorFrom ?? { x: vp.width + 40, y: vp.height * 0.7 };
   let pressed = false;
@@ -60,7 +60,7 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
     await b.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
     await b.send("Emulation.setLocaleOverride", { locale: lang === "zh" ? "zh-CN" : lang }).catch(() => {});
     await b.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }, { name: "prefers-reduced-motion", value: "no-preference" }] });
-    await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `try{localStorage.setItem("lang",${JSON.stringify(lang)});localStorage.setItem("theme",${JSON.stringify(theme)});localStorage.setItem("firstRunHidden","1")}catch(e){}` });
+    await b.send("Page.addScriptToEvaluateOnNewDocument", { source: `try{localStorage.setItem("lang",${JSON.stringify(lang)});localStorage.setItem("theme",${JSON.stringify(theme)});localStorage.setItem("firstRunHidden","1");${take.still ? 'localStorage.setItem("fx","off")' : ""}}catch(e){}` });
     await b.send("Page.addScriptToEvaluateOnNewDocument", { source: readFileSync(join(here, "vclock.js"), "utf8").replace("__START__", String(NOW * 1000)) });
     await b.send("Animation.enable");
 
@@ -111,11 +111,51 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
         for (let i = 0; i < 40 * FPS; i++) {
           await tick();
           if (i > 10 && (await evaluate(`document.readyState === "complete" && !!(${ready})`).catch(() => false))) break;
-          if (i === 40 * FPS - 1) throw new Error(`never ready: ${ready}`);
+          if (i === 40 * FPS - 1) throw new Error(`never ready: ${ready}; the page says: ${await evaluate("location.pathname + ' ' + document.body.innerText.slice(0, 300)")}`);
         }
         for (let i = 0; i < (take.settle ?? 1.2) * FPS; i++) await tick();
       },
       async wait(sec) { for (let i = 0, n = Math.round(sec * FPS); i < n; i++) await step(); },
+      /** Another size of the window, before an open() (a loop that goes on to another page): `pageWidth` of it is shown. */
+      async size(width, height, pageWidth = width) {
+        Object.assign(vp, { width, height });
+        take = { ...take, pageWidth };
+        await b.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: vp.dpr, mobile: !!vp.mobile });
+      },
+      /** What the window's bar says from this frame on. */
+      address(text) { track.addresses.push([frame, text]); },
+      /**
+       * Made-up data of the admin's dev kit for the mocks: `expr` over the module `m` (a path under web/src), run in the page, so after
+       * an open() of the admin.
+       */
+      data: (module, expr) => evaluate(`import(${JSON.stringify(`/src/${module}`)}).then((m) => (${expr})).then((x) => JSON.parse(JSON.stringify(x)))`),
+      /**
+       * The answer of a streaming method, by the page's clock: events are [ms after the call, message]. The interceptor can only
+       * answer at once, so the page's own fetch gives the stream (after an open(): the page forgets it on the next one).
+       */
+      stream: (method, events) =>
+        evaluate(`{
+          const real = window.fetch;
+          const envelope = (flag, message) => {
+            const body = new TextEncoder().encode(JSON.stringify(message));
+            const out = new Uint8Array(5 + body.length);
+            out[0] = flag;
+            new DataView(out.buffer).setUint32(1, body.length);
+            out.set(body, 5);
+            return out;
+          };
+          window.fetch = (input, init) => {
+            if (!String(input.url ?? input).endsWith(${JSON.stringify(method)})) return real(input, init);
+            const events = ${JSON.stringify(events)};
+            const body = new ReadableStream({
+              start(c) {
+                for (const [at, message] of events) setTimeout(() => c.enqueue(envelope(0, message)), at);
+                setTimeout(() => (c.enqueue(envelope(2, {})), c.close()), events.at(-1)[0] + 1);
+              },
+            });
+            return Promise.resolve(new Response(body, { headers: { "content-type": "application/connect+json" } }));
+          };
+        }`),
       /** Page time that is not filmed: a cut (a poll, a timeout, an entry nobody needs to watch). */
       async skip(sec) { for (let i = 0, n = Math.round(sec * FPS); i < n; i++) await tick(); },
       /** The page runs this many times faster than the film from here on. */
@@ -154,6 +194,11 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
           await b.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cursor.x, y: cursor.y });
           await step();
         }
+      },
+      /** A click nobody sees, before the film begins: the window it opens is there on the first frame. */
+      async clickUnseen(target) {
+        const r = await rect(target);
+        for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: r.x + r.w / 2, y: r.y + r.h / 2, button: "left", clickCount: 1 });
       },
       async click(target, sec = 0.7, fx, fy) {
         if (target) await s.move(target, sec, fx, fy);
