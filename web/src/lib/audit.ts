@@ -77,6 +77,7 @@ const keys: Record<string, MessageKey> = {
   node_dns_options: "audit.node_dns_options",
   page_dns_choice: "audit.page_dns_choice",
   user_dns_choices_reset: "audit.user_dns_choices_reset",
+  resolver_rules: "audit.resolver_rules",
   device_create: "audit.device_create",
   device_configs: "audit.device_configs",
   device_rotate: "audit.device_rotate",

@@ -61,7 +61,7 @@ func (t toolDef) description() string {
 // for operators): a server takes the highest entry its profile reaches.
 var registry = slices.Concat(
 	readTools(), ownerReadTools(), changeTools(), nodeProvisionTools(), subscriptionTools(),
-	groupTools(), dnsTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
+	groupTools(), dnsTools(), resolverRulesTools(), nodeSettingsTools(), profileTools(), relayTools(), ipv6Tools(), batchTools(), insightTools(), dataTools(), probeTools(), observabilityTools(), accessTools(),
 	capacityTools(), taskTools(), decoySiteTools(), subscriptionHostTools(), dnsTunnelTools(), proposalTools(), userNotifyTools(),
 	ipRegionTools(), siteReachTools(), checkSourcesTools(), tspuTools(), nodeSpeedTools(), integrationsTools(), announcementTools(),
 )

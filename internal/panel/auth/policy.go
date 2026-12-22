@@ -176,6 +176,9 @@ var procedureLevels = map[string]level{
 	adminv1connect.DnsServiceSetNodeDnsOptionsProcedure:   levelOwner,
 	adminv1connect.DnsServiceGetUserDnsChoicesProcedure:   levelRead,
 	adminv1connect.DnsServiceResetUserDnsChoicesProcedure: levelWrite,
+	// The owner's own rules of the node resolver's blocking: what the whole fleet answers, so writing them is the owner's.
+	adminv1connect.DnsServiceGetResolverRulesProcedure: levelRead,
+	adminv1connect.DnsServiceSetResolverRulesProcedure: levelOwner,
 
 	// SubscriptionService: readonly may read; owner and helper change how subscriptions look.
 	adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure:    levelRead,

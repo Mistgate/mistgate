@@ -57,6 +57,12 @@ const (
 	// DnsServiceResetUserDnsChoicesProcedure is the fully-qualified name of the DnsService's
 	// ResetUserDnsChoices RPC.
 	DnsServiceResetUserDnsChoicesProcedure = "/mistgate.admin.v1.DnsService/ResetUserDnsChoices"
+	// DnsServiceGetResolverRulesProcedure is the fully-qualified name of the DnsService's
+	// GetResolverRules RPC.
+	DnsServiceGetResolverRulesProcedure = "/mistgate.admin.v1.DnsService/GetResolverRules"
+	// DnsServiceSetResolverRulesProcedure is the fully-qualified name of the DnsService's
+	// SetResolverRules RPC.
+	DnsServiceSetResolverRulesProcedure = "/mistgate.admin.v1.DnsService/SetResolverRules"
 )
 
 // DnsServiceClient is a client for the mistgate.admin.v1.DnsService service.
@@ -81,6 +87,14 @@ type DnsServiceClient interface {
 	GetUserDnsChoices(context.Context, *connect.Request[v1.GetUserDnsChoicesRequest]) (*connect.Response[v1.GetUserDnsChoicesResponse], error)
 	// Removes every pick of a person: their servers go back to the node defaults, their link apps to the usual preset.
 	ResetUserDnsChoices(context.Context, *connect.Request[v1.ResetUserDnsChoicesRequest]) (*connect.Response[v1.ResetUserDnsChoicesResponse], error)
+	// The owner's own rules of the blocking on the node resolver (Node.node_resolver), one setting for the whole fleet: names
+	// to block besides the ad block lists and names never to block.
+	GetResolverRules(context.Context, *connect.Request[v1.GetResolverRulesRequest]) (*connect.Response[v1.GetResolverRulesResponse], error)
+	// Replaces both lists (owner only); the nodes are sent the new block list. INVALID_ARGUMENT
+	// "resolver_rule_invalid: domain=<what was sent>&list=<block|allow>" or "resolver_rules_too_many: list=<block|allow>";
+	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION on a panel without
+	// blocking (the Cloudflare edition).
+	SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error)
 }
 
 // NewDnsServiceClient constructs a client for the mistgate.admin.v1.DnsService service. By default,
@@ -142,6 +156,18 @@ func NewDnsServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(dnsServiceMethods.ByName("ResetUserDnsChoices")),
 			connect.WithClientOptions(opts...),
 		),
+		getResolverRules: connect.NewClient[v1.GetResolverRulesRequest, v1.GetResolverRulesResponse](
+			httpClient,
+			baseURL+DnsServiceGetResolverRulesProcedure,
+			connect.WithSchema(dnsServiceMethods.ByName("GetResolverRules")),
+			connect.WithClientOptions(opts...),
+		),
+		setResolverRules: connect.NewClient[v1.SetResolverRulesRequest, v1.SetResolverRulesResponse](
+			httpClient,
+			baseURL+DnsServiceSetResolverRulesProcedure,
+			connect.WithSchema(dnsServiceMethods.ByName("SetResolverRules")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -155,6 +181,8 @@ type dnsServiceClient struct {
 	setNodeDnsOptions   *connect.Client[v1.SetNodeDnsOptionsRequest, v1.SetNodeDnsOptionsResponse]
 	getUserDnsChoices   *connect.Client[v1.GetUserDnsChoicesRequest, v1.GetUserDnsChoicesResponse]
 	resetUserDnsChoices *connect.Client[v1.ResetUserDnsChoicesRequest, v1.ResetUserDnsChoicesResponse]
+	getResolverRules    *connect.Client[v1.GetResolverRulesRequest, v1.GetResolverRulesResponse]
+	setResolverRules    *connect.Client[v1.SetResolverRulesRequest, v1.SetResolverRulesResponse]
 }
 
 // ListDnsPresets calls mistgate.admin.v1.DnsService.ListDnsPresets.
@@ -197,6 +225,16 @@ func (c *dnsServiceClient) ResetUserDnsChoices(ctx context.Context, req *connect
 	return c.resetUserDnsChoices.CallUnary(ctx, req)
 }
 
+// GetResolverRules calls mistgate.admin.v1.DnsService.GetResolverRules.
+func (c *dnsServiceClient) GetResolverRules(ctx context.Context, req *connect.Request[v1.GetResolverRulesRequest]) (*connect.Response[v1.GetResolverRulesResponse], error) {
+	return c.getResolverRules.CallUnary(ctx, req)
+}
+
+// SetResolverRules calls mistgate.admin.v1.DnsService.SetResolverRules.
+func (c *dnsServiceClient) SetResolverRules(ctx context.Context, req *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error) {
+	return c.setResolverRules.CallUnary(ctx, req)
+}
+
 // DnsServiceHandler is an implementation of the mistgate.admin.v1.DnsService service.
 type DnsServiceHandler interface {
 	ListDnsPresets(context.Context, *connect.Request[v1.ListDnsPresetsRequest]) (*connect.Response[v1.ListDnsPresetsResponse], error)
@@ -219,6 +257,14 @@ type DnsServiceHandler interface {
 	GetUserDnsChoices(context.Context, *connect.Request[v1.GetUserDnsChoicesRequest]) (*connect.Response[v1.GetUserDnsChoicesResponse], error)
 	// Removes every pick of a person: their servers go back to the node defaults, their link apps to the usual preset.
 	ResetUserDnsChoices(context.Context, *connect.Request[v1.ResetUserDnsChoicesRequest]) (*connect.Response[v1.ResetUserDnsChoicesResponse], error)
+	// The owner's own rules of the blocking on the node resolver (Node.node_resolver), one setting for the whole fleet: names
+	// to block besides the ad block lists and names never to block.
+	GetResolverRules(context.Context, *connect.Request[v1.GetResolverRulesRequest]) (*connect.Response[v1.GetResolverRulesResponse], error)
+	// Replaces both lists (owner only); the nodes are sent the new block list. INVALID_ARGUMENT
+	// "resolver_rule_invalid: domain=<what was sent>&list=<block|allow>" or "resolver_rules_too_many: list=<block|allow>";
+	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION on a panel without
+	// blocking (the Cloudflare edition).
+	SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error)
 }
 
 // NewDnsServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -276,6 +322,18 @@ func NewDnsServiceHandler(svc DnsServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(dnsServiceMethods.ByName("ResetUserDnsChoices")),
 		connect.WithHandlerOptions(opts...),
 	)
+	dnsServiceGetResolverRulesHandler := connect.NewUnaryHandler(
+		DnsServiceGetResolverRulesProcedure,
+		svc.GetResolverRules,
+		connect.WithSchema(dnsServiceMethods.ByName("GetResolverRules")),
+		connect.WithHandlerOptions(opts...),
+	)
+	dnsServiceSetResolverRulesHandler := connect.NewUnaryHandler(
+		DnsServiceSetResolverRulesProcedure,
+		svc.SetResolverRules,
+		connect.WithSchema(dnsServiceMethods.ByName("SetResolverRules")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/mistgate.admin.v1.DnsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DnsServiceListDnsPresetsProcedure:
@@ -294,6 +352,10 @@ func NewDnsServiceHandler(svc DnsServiceHandler, opts ...connect.HandlerOption) 
 			dnsServiceGetUserDnsChoicesHandler.ServeHTTP(w, r)
 		case DnsServiceResetUserDnsChoicesProcedure:
 			dnsServiceResetUserDnsChoicesHandler.ServeHTTP(w, r)
+		case DnsServiceGetResolverRulesProcedure:
+			dnsServiceGetResolverRulesHandler.ServeHTTP(w, r)
+		case DnsServiceSetResolverRulesProcedure:
+			dnsServiceSetResolverRulesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -333,4 +395,12 @@ func (UnimplementedDnsServiceHandler) GetUserDnsChoices(context.Context, *connec
 
 func (UnimplementedDnsServiceHandler) ResetUserDnsChoices(context.Context, *connect.Request[v1.ResetUserDnsChoicesRequest]) (*connect.Response[v1.ResetUserDnsChoicesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DnsService.ResetUserDnsChoices is not implemented"))
+}
+
+func (UnimplementedDnsServiceHandler) GetResolverRules(context.Context, *connect.Request[v1.GetResolverRulesRequest]) (*connect.Response[v1.GetResolverRulesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DnsService.GetResolverRules is not implemented"))
+}
+
+func (UnimplementedDnsServiceHandler) SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("mistgate.admin.v1.DnsService.SetResolverRules is not implemented"))
 }

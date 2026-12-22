@@ -980,6 +980,7 @@ func TestTokenAllowList(t *testing.T) {
 	wantProfileGrants["dns_preset_create"] = []string{adminv1connect.DnsServiceCreateDnsPresetProcedure}
 	wantProfileGrants["dns_preset_update"] = []string{adminv1connect.DnsServiceUpdateDnsPresetProcedure}
 	wantProfileGrants["dns_preset_delete"] = []string{adminv1connect.DnsServiceDeleteDnsPresetProcedure}
+	wantProfileGrants["resolver_rules_set"] = []string{adminv1connect.DnsServiceSetResolverRulesProcedure}
 	for tool, want := range wantProfileGrants {
 		if got := grantProcedures[tool]; !slices.Equal(got, want) {
 			t.Errorf("%s grant procedures = %v, want %v", tool, got, want)
@@ -1054,9 +1055,10 @@ func TestTokenAllowList(t *testing.T) {
 			switch path {
 			case adminv1connect.DnsServiceListDnsPresetsProcedure, adminv1connect.DnsServiceCreateDnsPresetProcedure,
 				adminv1connect.DnsServiceUpdateDnsPresetProcedure, adminv1connect.DnsServiceDeleteDnsPresetProcedure,
-				adminv1connect.DnsServiceGetUserDnsChoicesProcedure: // read by subscription_preview
+				adminv1connect.DnsServiceGetUserDnsChoicesProcedure, // read by subscription_preview
+				adminv1connect.DnsServiceGetResolverRulesProcedure, adminv1connect.DnsServiceSetResolverRulesProcedure:
 			default:
-				t.Errorf("%s: DNS is open only for DNS preset tools", path)
+				t.Errorf("%s: DNS is open only for DNS preset and resolver rules tools", path)
 			}
 		}
 		if strings.Contains(path, ".WarpService/") {

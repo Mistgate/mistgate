@@ -29,6 +29,15 @@ service DnsService {
   rpc GetUserDnsChoices(GetUserDnsChoicesRequest) returns (GetUserDnsChoicesResponse);
   // Removes every pick of a person: their servers go back to the node defaults, their link apps to the usual preset.
   rpc ResetUserDnsChoices(ResetUserDnsChoicesRequest) returns (ResetUserDnsChoicesResponse);
+
+  // The owner's own rules of the blocking on the node resolver (Node.node_resolver), one setting for the whole fleet: names
+  // to block besides the ad block lists and names never to block.
+  rpc GetResolverRules(GetResolverRulesRequest) returns (GetResolverRulesResponse);
+  // Replaces both lists (owner only); the nodes are sent the new block list. INVALID_ARGUMENT
+  // "resolver_rule_invalid: domain=<what was sent>&list=<block|allow>" or "resolver_rules_too_many: list=<block|allow>";
+  // ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION on a panel without
+  // blocking (the Cloudflare edition).
+  rpc SetResolverRules(SetResolverRulesRequest) returns (SetResolverRulesResponse);
 }
 
 enum DnsServerKind {
@@ -309,4 +318,39 @@ message ResetUserDnsChoicesRequest {
 message ResetUserDnsChoicesResponse {
   // How many picks were removed, the one for the link apps included.
   uint32 removed = 1;
+}
+
+// The owner's own rules. A rule covers the name and everything under it.
+message ResolverRules {
+  // Names to block besides the lists. They work also while no list could be downloaded.
+  repeated string block = 1;
+  // Names never to block: stronger than every list and than block.
+  repeated string allow = 2;
+}
+
+message GetResolverRulesRequest {}
+
+message GetResolverRulesResponse {
+  // Host names as the node compares them: lower case, punycode, sorted, none twice. The names of the panel, the
+  // subscriptions and the nodes are never blocked, whatever stands in block.
+  ResolverRules rules = 1;
+  // What SetResolverRules takes: it changes with the rules.
+  string version = 2;
+  // False on a panel without blocking (the Cloudflare edition): the rules cannot be saved there.
+  bool supported = 3;
+}
+
+message SetResolverRulesRequest {
+  // Both lists as a whole, at most 1000 names each. A name may be given as a person pastes it (an address of a page, a
+  // trailing dot, capitals, a national script); empty strings are skipped. One label, a whole zone ("co.uk") and an IP
+  // address are refused.
+  ResolverRules rules = 1;
+  // GetResolverRulesResponse.version of the rules these replace.
+  string version = 2;
+}
+
+message SetResolverRulesResponse {
+  // As stored.
+  ResolverRules rules = 1;
+  string version = 2;
 }

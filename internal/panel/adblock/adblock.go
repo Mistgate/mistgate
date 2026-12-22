@@ -1,8 +1,8 @@
 //go:build !js
 
-// Package adblock reads ad block lists written in Adblock syntax and builds from them the one list the nodes use. It only
-// turns bytes into bytes; Service downloads the sources, keeps their copies and hands the built list over to be served. A
-// Cloudflare panel has no blocking.
+// Package adblock reads ad block lists written in Adblock syntax and builds from them, and from the owner's own rules, the
+// one list the nodes use. It only turns bytes into bytes; Service downloads the sources, keeps their copies and hands the
+// built list over to be served. A Cloudflare panel has no blocking.
 //
 // A node blocks a name when the name or one of its parents is blocked and neither the name nor any parent of it is allowed:
 // an allow rule wins, however the two are nested.
@@ -16,6 +16,7 @@ import (
 	"io"
 	"iter"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -26,13 +27,15 @@ import (
 )
 
 const (
-	maxSource   = 20 << 20     // bytes of one source, uncompressed
-	minBlocking = 50_000       // blocked names in one source: an error page served as the list does not get through
-	maxNames    = 1_000_000    // names in the built list, blocked and allowed
-	maxRules    = maxNames / 2 // rules kept from one source: two sources always fit, and one cannot take the memory
-	maxAllowed  = 10_000       // allowed names in one source, the real ones have about 200: more would switch the blocking off
-	maxPacked   = 16 << 20     // bytes of the built file: what a node accepts, compressed
-	maxUnpacked = 64 << 20     // and unpacked
+	maxSource   = 20 << 20  // bytes of one source, uncompressed
+	minBlocking = 50_000    // blocked names in one source: an error page served as the list does not get through
+	maxNames    = 1_000_000 // names in the built list, blocked and allowed
+	maxOwner    = 2000      // of them the owner's rules: two lists of dns.MaxResolverNames
+	// rules kept from one source: two sources and the owner's rules always fit, and one cannot take the memory
+	maxRules    = (maxNames - maxOwner) / 2
+	maxAllowed  = 10_000   // allowed names in one source, the real ones have about 200: more would switch the blocking off
+	maxPacked   = 16 << 20 // bytes of the built file: what a node accepts, compressed
+	maxUnpacked = 64 << 20 // and unpacked
 )
 
 // canaries are names that no ad block list may block. A source that blocks one of them is broken or hostile. The domains of
@@ -52,6 +55,27 @@ var errCanary = errors.New("adblock: the list blocks a name that no list may blo
 type rule struct {
 	name  string
 	allow bool
+}
+
+// Rules are the owner's own: names to block besides the lists and names never to block, each with everything under it.
+// Never to block is the stronger of the two, as every allow rule is.
+type Rules struct{ Block, Allow []string }
+
+// CleanName turns what a person pastes for a rule of their own, a name or the address of a page, into the name the list
+// has, by the rules the names of a source follow: false for one label, a whole zone, an IP address and anything that is not
+// a host name.
+func CleanName(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if !strings.Contains(s, "://") {
+		s = "//" + s
+	}
+	u, err := url.Parse(s)
+	// A user before the host is an e-mail address, not a site.
+	if err != nil || u.User != nil {
+		return "", false
+	}
+	name, ok := normalize(strings.TrimSuffix(u.Hostname(), "."))
+	return name, ok && !tooWide(name)
 }
 
 // List is one parsed source.
@@ -246,10 +270,26 @@ func checkCanaries(block, allow map[string]bool) error {
 // Build makes the gzip file the nodes download: a "# mistgate blocklist 1" line, comments, the blocked names in order and
 // then the allowed names, each after "@". The same rules give the same bytes.
 //
-// own are the host names of the panel, the subscriptions and the nodes. Their blocking is lifted, on them and on their
-// parents, and the names are not written at all: an allow rule would tell every node the addresses of the others.
-func Build(lists []*List, own []string) ([]byte, error) {
+// The owner's rules go on top of the lists, of which there may be none. own are the host names of the panel, the
+// subscriptions and the nodes. Their blocking is lifted, on them and on their parents, also when the owner blocks one, and
+// the names are not written at all: an allow rule would tell every node the addresses of the others.
+func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
 	block, allow := merge(lists...)
+	// Again: a $badfilter of one source can take back the exception that let another source pass. Only the sources are
+	// judged: what the owner blocks is their own call, youtube.com too.
+	if err := checkCanaries(block, allow); err != nil {
+		return nil, err
+	}
+	add := func(to map[string]bool, names []string) {
+		for _, name := range names {
+			// A node refuses the whole list over one line that is not a name.
+			if name, ok := normalize(name); ok && !tooWide(name) {
+				to[name] = true
+			}
+		}
+	}
+	add(block, rules.Block)
+	add(allow, rules.Allow)
 	for _, name := range own {
 		name, ok := normalize(strings.TrimSuffix(name, "."))
 		if !ok {
@@ -263,10 +303,6 @@ func Build(lists []*List, own []string) ([]byte, error) {
 	// A node does not take an empty list, and it would replace a working one.
 	if len(block) == 0 {
 		return nil, errors.New("adblock: no blocked names")
-	}
-	// Again: a $badfilter of one source can take back the exception that let another source pass.
-	if err := checkCanaries(block, allow); err != nil {
-		return nil, err
 	}
 	// A blocked parent makes its blocked children redundant, also with an allowed name between them: whatever is under that
 	// name is allowed with or without the child.
@@ -294,7 +330,9 @@ func Build(lists []*List, own []string) ([]byte, error) {
 		unpacked += n
 	}
 	line("# mistgate blocklist 1")
-	line("# Built from these lists, each licensed under GPL-3.0:")
+	if len(lists) > 0 {
+		line("# Built from these lists, each licensed under GPL-3.0:")
+	}
 	sources := make([]string, len(lists))
 	for i, l := range lists {
 		sources[i] = l.Source

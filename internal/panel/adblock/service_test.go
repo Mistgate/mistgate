@@ -99,6 +99,8 @@ type fixture struct {
 	needed    bool
 	own       []string
 	ownErr    error
+	rules     Rules
+	rulesErr  error
 	logs      bytes.Buffer
 	published [][]byte
 	svc       *Service
@@ -118,6 +120,7 @@ func (f *fixture) restart() {
 		Dir:        f.dir,
 		Needed:     func(context.Context) (bool, error) { return f.needed, nil },
 		OwnNames:   func(context.Context) ([]string, error) { return slices.Clone(f.own), f.ownErr },
+		Rules:      func(context.Context) (Rules, error) { return f.rules, f.rulesErr },
 		Publish:    func(list []byte) { f.published = append(f.published, list) },
 		HTTPClient: &http.Client{Transport: f.web},
 		Now:        func() time.Time { return f.now },

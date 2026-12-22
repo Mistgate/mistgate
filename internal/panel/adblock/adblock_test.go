@@ -44,7 +44,7 @@ func mustRead(t *testing.T, source, text string) *List {
 
 func mustBuild(t *testing.T, lists []*List, own []string) []byte {
 	t.Helper()
-	b, err := Build(lists, own)
+	b, err := Build(lists, Rules{}, own)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func listOf(n int, name func(i int) string) *List {
 func TestBuildRefused(t *testing.T) {
 	refused := func(what, want string, lists []*List, own ...string) {
 		t.Helper()
-		if _, err := Build(lists, own); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := Build(lists, Rules{}, own); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want %q", what, err, want)
 		}
 	}
@@ -314,7 +314,7 @@ func TestBuildRefused(t *testing.T) {
 	// The limit counts what is written: a child of a blocked name is not.
 	big := listOf(maxNames, func(i int) string { return "n" + strconv.Itoa(i) + ".example" })
 	big.rules[rule{name: "child.n0.example"}] = true
-	if _, err := Build([]*List{big}, nil); err != nil {
+	if _, err := Build([]*List{big}, Rules{}, nil); err != nil {
 		t.Errorf("%d names: %v", maxNames, err)
 	}
 	big.rules[rule{name: "one.example", allow: true}] = true

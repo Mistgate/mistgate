@@ -83,6 +83,9 @@ type Service struct {
 	log          *slog.Logger
 	now          func() time.Time
 	warnedBroken sync.Map
+	// Set by BlockingWith, nil on a panel without blocking (rules.go).
+	cleanName    func(string) (string, bool)
+	rulesChanged func()
 }
 
 // New builds the service.

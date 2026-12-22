@@ -24,6 +24,11 @@ export const errorCodes = [
   "stale_inbound",
   // a person (UpdateUser) who was changed by someone else (switched off, extended, edited) between its read and its write: nothing is written
   "stale_user",
+  // the owner's own rules of the node resolver (SetResolverRules): "resolver_rule_invalid: domain=<sent>&list=<block|allow>",
+  // "resolver_rules_too_many: list=<block|allow>", and rules changed since they were read
+  "resolver_rule_invalid",
+  "resolver_rules_too_many",
+  "resolver_rules_stale",
   "node_offline",
   "agent_too_old",
   "node_retired",

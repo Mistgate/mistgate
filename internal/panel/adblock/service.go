@@ -40,13 +40,15 @@ var sources = [...]struct{ file, url, fallback string }{
 		"https://cdn.jsdelivr.net/gh/AdguardTeam/AdGuardSDNSFilter@gh-pages/Filters/filter.txt"},
 }
 
-// Config is what the Service needs. Needed, OwnNames, Publish and Dir are required.
+// Config is what the Service needs. Needed, OwnNames, Rules, Publish and Dir are required.
 type Config struct {
 	Dir string // where the last good copy of each source is kept; its modification time is its age
 	// Needed says whether any node can use the list. While none can, the panel downloads nothing.
 	Needed func(context.Context) (bool, error)
 	// OwnNames are the host names of the panel, the subscriptions and the nodes, without port or scheme (Build).
 	OwnNames func(context.Context) ([]string, error)
+	// Rules are the owner's own rules (Build). Reload says that they changed.
+	Rules func(context.Context) (Rules, error)
 	// Publish takes a newly built list. The list is not changed afterwards.
 	Publish    func(list []byte)
 	HTTPClient *http.Client // default: a client with a timeout
@@ -56,11 +58,14 @@ type Config struct {
 
 // Service keeps the built list up to date. It runs in one goroutine (Run) and keeps no parsed list between two builds.
 type Service struct {
-	cfg    Config
-	sha    string   // of the published list, "" before the first one
-	own    []string // the own names of the published list
-	src    [len(sources)]sourceState
-	warned map[string]time.Time
+	cfg     Config
+	sha     string   // of the published list, "" before the first one
+	own     []string // the own names of the published list
+	rules   Rules    // the owner's rules of the published list
+	ownOnly bool     // the published list holds the owner's rules alone: there was no source to build it from
+	src     [len(sources)]sourceState
+	warned  map[string]time.Time
+	reload  chan struct{}
 }
 
 // sourceState is what is remembered of a source between two checks.
@@ -87,10 +92,18 @@ func New(cfg Config) *Service {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Service{cfg: cfg, warned: map[string]time.Time{}}
+	return &Service{cfg: cfg, warned: map[string]time.Time{}, reload: make(chan struct{}, 1)}
 }
 
-// Run checks the lists at the start and then every 10 minutes until ctx ends.
+// Reload makes Run check now instead of at its next turn: the owner's rules changed. It may be called from any goroutine.
+func (s *Service) Reload() {
+	select {
+	case s.reload <- struct{}{}:
+	default: // a check is owed already
+	}
+}
+
+// Run checks the lists at the start, then every 10 minutes and after a Reload, until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(checkEvery)
 	defer t.Stop()
@@ -99,12 +112,13 @@ func (s *Service) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-t.C:
+		case <-s.reload:
 		}
 	}
 }
 
-// check downloads the sources that are due and builds the list again when a source or an own name changed. Whatever fails,
-// the published list and the stored copies stay.
+// check downloads the sources that are due and builds the list again when a source, an own name or a rule of the owner
+// changed. Whatever fails, the published list and the stored copies stay.
 func (s *Service) check(ctx context.Context) {
 	needed, err := s.cfg.Needed(ctx)
 	if err != nil {
@@ -120,13 +134,18 @@ func (s *Service) check(ctx context.Context) {
 		s.warn(ctx, "names", "adblock_own_names_failed", "ad block lists: cannot read the panel's own names", err)
 		return
 	}
+	rules, err := s.cfg.Rules(ctx)
+	if err != nil {
+		s.warn(ctx, "rules", "adblock_rules_read_failed", "ad block lists: cannot read the owner's rules", err)
+		return
+	}
 	now := s.cfg.Now()
-	changed := s.sha == "" || !slices.Equal(own, s.own)
+	changed := s.sha == "" || !slices.Equal(own, s.own) || !slices.Equal(rules.Block, s.rules.Block) || !slices.Equal(rules.Allow, s.rules.Allow)
 	due := s.due(now)
 	if !changed && due == [len(sources)]bool{} {
 		return
 	}
-	s.update(ctx, now, own, changed, due)
+	s.update(ctx, now, own, rules, changed, due)
 	// Lists of hundreds of thousands of names are garbage now; an idle panel would hold their memory for minutes.
 	debug.FreeOSMemory()
 }
@@ -156,7 +175,7 @@ func (s *Service) due(now time.Time) (due [len(sources)]bool) {
 }
 
 // update downloads what is due and, when there is something new, builds, stores and publishes.
-func (s *Service) update(ctx context.Context, now time.Time, own []string, changed bool, due [len(sources)]bool) {
+func (s *Service) update(ctx context.Context, now time.Time, own []string, rules Rules, changed bool, due [len(sources)]bool) {
 	var fresh [len(sources)]download // stored only once a list has been built with them
 	var tried [len(sources)]bool
 	got := false
@@ -197,10 +216,19 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, chang
 			lists = append(lists, l)
 		}
 	}
-	if len(lists) == 0 {
-		return
+	// With no source at all the owner's blocked names still work, as a list of their own.
+	build := rules
+	if len(lists) == 0 && len(rules.Block) == 0 {
+		if !s.ownOnly {
+			return
+		}
+		// The published list holds the owner's names alone and the last of them is gone. A node takes no empty list, so it
+		// gets one that blocks a name nobody can have.
+		// ponytail: not after a restart of the panel, when it no longer knows what the nodes hold: they keep the removed
+		// name until a source is downloaded.
+		build.Block = []string{"nothing.invalid"}
 	}
-	out, err := Build(lists, own)
+	out, err := Build(lists, build, own)
 	if err != nil {
 		// ponytail: a list that cannot be built holds back both new copies, also when only one of them is at fault. Building
 		// with one new and one stored copy would tell which; do that if it ever happens.
@@ -223,7 +251,7 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, chang
 		}
 		s.src[i] = sourceState{blocking: fresh[i].list.Blocking}
 	}
-	s.own = own
+	s.own, s.rules, s.ownOnly = own, rules, len(lists) == 0
 	sum := sha256.Sum256(out)
 	if sha := hex.EncodeToString(sum[:]); sha != s.sha {
 		s.sha = sha

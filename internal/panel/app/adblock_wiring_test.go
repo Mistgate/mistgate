@@ -9,7 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -66,5 +70,49 @@ func TestAdblockWiring(t *testing.T) {
 	cfg.Publish([]byte("list"))
 	if want := []string{"serve mistgate-adblock-data-any list", "state changed"}; !slices.Equal(sink.calls, want) {
 		t.Fatalf("publish did %q, want %q", sink.calls, want)
+	}
+}
+
+// The rules DnsService saves are cleaned as the names of the lists are, ask for a build at once and are what the lists are
+// built with. A panel that builds no list saves none.
+func TestAdblockOwnersRules(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "panel.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	save := func(s *dns.Service, version string) error {
+		_, err := s.SetResolverRules(ctx, connect.NewRequest(&adminv1.SetResolverRulesRequest{Version: version, Rules: &adminv1.ResolverRules{
+			Block: []string{"https://Ads.Example/x"}, Allow: []string{"ok.example."},
+		}}))
+		return err
+	}
+	read := func(s *dns.Service) *adminv1.GetResolverRulesResponse {
+		t.Helper()
+		r, err := s.GetResolverRules(ctx, connect.NewRequest(&adminv1.GetResolverRulesRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Msg
+	}
+
+	none := dns.New(st)
+	(&core{}).resolverRules(none)
+	if r := read(none); r.Supported || connect.CodeOf(save(none, r.Version)) != connect.CodeFailedPrecondition {
+		t.Fatalf("without blocking: %v", r)
+	}
+
+	builds := 0
+	s := dns.New(st)
+	(&core{reloadBlocklist: func() { builds++ }}).resolverRules(s)
+	r := read(s)
+	if err := save(s, r.Version); err != nil || !r.Supported || builds != 1 {
+		t.Fatalf("save: %v, supported %v, %d builds asked", err, r.Supported, builds)
+	}
+	sink := &adblockSink{}
+	rules, err := adblockConfig(st, sink, sink).Rules(ctx)
+	if err != nil || !slices.Equal(rules.Block, []string{"ads.example"}) || !slices.Equal(rules.Allow, []string{"ok.example"}) {
+		t.Fatalf("the lists are built with %v, %v", rules, err)
 	}
 }
