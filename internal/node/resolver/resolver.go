@@ -48,7 +48,10 @@ type Resolver struct {
 	key        string
 	r          *core.Resolver
 	counted    time.Time // when the counters of r were last logged
-	block      atomic.Pointer[core.Blocklist]
+	// What Take returns next, how much of r's own counters is in it, and whether r is a standby core (health.go).
+	pending, folded core.Counters
+	standbyCore     bool
+	block           atomic.Pointer[core.Blocklist]
 }
 
 // New makes the resolver of a node. While on and standby both say false, Wrap hands everything to the egress it wraps and
@@ -130,13 +133,15 @@ func (h *Resolver) coreFor(on bool) *core.Resolver {
 		}
 		o := options(servers, host, h.cacheBytes)
 		o.NoRecursion, o.Dial = standby, h.dial
+		h.fold() // what the core before this one did
+		h.folded, h.standbyCore = core.Counters{}, standby
 		h.r = core.New(o)
 		h.key = key
 		h.counted = time.Now()
 		h.log.Info("resolver", "mode", mode, "servers", len(servers))
 	}
 	// Queries drive it, so an idle or switched off resolver logs nothing. Counts only: no name and no client.
-	if time.Since(h.counted) >= time.Hour {
+	if time.Since(h.counted) >= time.Hour && h.r.Stats().Queries > 0 { // the self check alone counts no query
 		h.counted = time.Now()
 		c := h.r.Stats()
 		h.log.Info("resolver counters since it was built", "queries", c.Queries, "hits", c.Hits, "stale", c.StaleServed,

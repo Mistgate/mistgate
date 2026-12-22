@@ -65,6 +65,10 @@ type Config struct {
 	// ResolverListen keeps the node resolver's sockets open on exactly these tunnel addresses (each with the length of its
 	// client subnet), on these two ports (without and with ad blocking), and returns the addresses it serves.
 	ResolverListen func([]netip.Prefix, [2]uint16) ([]netip.Addr, error)
+	// ResolverCheck asks the node resolver a name of its own (core.Resolver.Check) and ResolverTake is what it did since the
+	// last call. nil = no resolver in this build: no check and no report.
+	ResolverCheck func(context.Context) (core.Check, error)
+	ResolverTake  func() core.Counters
 	// SetBlocklist hands the node resolver the names to block at its blocking address; nil takes the list away. The agent
 	// fetches the list only when this is set.
 	SetBlocklist func(*core.Blocklist)
@@ -184,6 +188,8 @@ type Agent struct {
 	networkFetchCancel context.CancelFunc
 	blocklistWake      chan struct{}
 	blocklistAfter     func(time.Duration) <-chan time.Time // time.After; tests fire the pauses themselves
+	health             resolverHealth                       // the node resolver as the node sees it (resolver_health.go)
+	resolverAfter      func(time.Duration) <-chan time.Time // time.After; tests fire the checks themselves
 	osUpdateMonitor    *osupdate.Monitor
 	osStatusWake       chan struct{}
 	osStatusDelay      time.Duration
@@ -542,6 +548,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),
 		blocklistWake: make(chan struct{}, 1), blocklistAfter: time.After,
+		health: resolverHealth{wake: make(chan struct{}, 1)}, resolverAfter: time.After,
 		osStatusWake:  make(chan struct{}, 1),
 		osJobWake:     make(chan struct{}, 1),
 		osStatusDelay: osStatusConnectDelay,
@@ -806,6 +813,7 @@ func (a *Agent) restore(ctx context.Context) {
 		a.settings.Store(m.settings)
 		a.configureNetworks(m.settings)
 	}
+	a.kickResolverHealth() // also with no settings saved: the mark alone puts a node on standby
 	a.startAwgKmod(ctx, m)
 	// A subscription host freshly installed over SSH has its role in agent.json and no state yet: it must route at once,
 	// since its first session runs through the role it serves. A mirror's role is kept apart from the state too.
@@ -1854,6 +1862,7 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
 		a.keepResolverGiven(ack.Settings) // latched before the store: a switch-off that marks the node leaves no moment without DNS
 		a.settings.Store(ack.Settings)
+		a.kickResolverHealth()
 		a.configureNetworks(ack.Settings)
 		if a.mirror.set(ack.Settings.SubMirrorKey, ack.Settings.SubMirror) {
 			a.subHostChanged()

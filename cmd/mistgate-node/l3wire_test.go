@@ -352,6 +352,9 @@ func TestWireListensTheResolver(t *testing.T) {
 	if cfg.SetBlocklist == nil {
 		t.Fatal("block list not wired to the resolver")
 	}
+	if cfg.ResolverCheck == nil || cfg.ResolverTake == nil {
+		t.Fatal("the self check and the counters are not wired to the resolver")
+	}
 }
 
 // Without the owner's switch (no hook, or one that says no) a session to the resolver's address is the plain egress' own.

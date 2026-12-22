@@ -64,6 +64,7 @@ func (a *Agent) blocklistLoop(ctx context.Context) {
 		if !st.GetNodeResolverEnabled() {
 			if held != "" {
 				a.cfg.SetBlocklist(nil)
+				a.noteBlocklist(0, time.Time{})
 			}
 			held, wanted, cached, retry = "", "", false, nil
 			continue
@@ -104,6 +105,7 @@ func (a *Agent) loadBlocklist() string {
 	path := filepath.Join(a.cfg.StateDir, blocklistFileName)
 	var raw []byte
 	var list *core.Blocklist
+	var names int
 	info, err := os.Stat(path)
 	if err == nil && info.Size() > maxBlocklistFile {
 		err = errBlocklistSize // not even read into memory
@@ -112,7 +114,7 @@ func (a *Agent) loadBlocklist() string {
 		raw, err = os.ReadFile(path)
 	}
 	if err == nil {
-		list, err = parseBlocklist(raw)
+		list, names, err = parseBlocklist(raw)
 	}
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
@@ -121,6 +123,7 @@ func (a *Agent) loadBlocklist() string {
 		return ""
 	}
 	a.cfg.SetBlocklist(list)
+	a.noteBlocklist(names, info.ModTime())
 	a.log.Info("block list loaded", "bytes", len(raw))
 	return fileSHA(raw)
 }
@@ -137,7 +140,7 @@ func (a *Agent) fetchBlocklist(ctx context.Context, sha string) error {
 	if fileSHA(raw) != sha {
 		return errBlocklistSHA
 	}
-	list, err := parseBlocklist(raw)
+	list, names, err := parseBlocklist(raw)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errBlocklistInvalid, err)
 	}
@@ -146,24 +149,43 @@ func (a *Agent) fetchBlocklist(ctx context.Context, sha string) error {
 		a.log.Warn("block list not stored", "code", "blocklist_store_failed", "err", err)
 	}
 	a.cfg.SetBlocklist(list)
+	a.noteBlocklist(names, time.Now())
 	a.log.Info("block list updated", "bytes", len(raw))
 	return nil
 }
 
 // parseBlocklist unpacks the file and reads it with the core's reader. A file over a limit is refused whole: a reader that
-// only stops at the limit would pass a cut list with a cut last name for a good one.
-func parseBlocklist(raw []byte) (*core.Blocklist, error) {
+// only stops at the limit would pass a cut list with a cut last name for a good one. names is how many the list blocks.
+func parseBlocklist(raw []byte) (list *core.Blocklist, names int, err error) {
 	if len(raw) > maxBlocklistFile {
-		return nil, errBlocklistSize
+		return nil, 0, errBlocklistSize
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(raw))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	text := &io.LimitedReader{R: zr, N: maxBlocklistText + 1}
-	list, err := core.ReadBlocklist(text)
+	var count blockedNames
+	list, err = core.ReadBlocklist(io.TeeReader(text, &count))
 	if text.N == 0 {
-		return nil, errBlocklistSize
+		return nil, 0, errBlocklistSize
 	}
-	return list, err
+	return list, count.n, err
+}
+
+// blockedNames counts the names to block in the text of a list as it is read: the core keeps no count. Every line is one,
+// but comments, allowed names and empty lines.
+type blockedNames struct {
+	n      int
+	inside bool // of a line
+}
+
+func (c *blockedNames) Write(p []byte) (int, error) {
+	for _, b := range p {
+		if !c.inside && b != '#' && b != '@' && b != '\n' && b != '\r' {
+			c.n++
+		}
+		c.inside = b != '\n'
+	}
+	return len(p), nil
 }

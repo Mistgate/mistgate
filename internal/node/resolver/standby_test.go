@@ -27,6 +27,7 @@ type fakeNet struct {
 	dialled       []string
 	panics        atomic.Int32      // dials that panic
 	cut           func(string) bool // addresses that refuse, besides DoH
+	ttl           uint32            // of the answers, 0 = 60
 	slow, release chan struct{}     // the answer about slow.example. waits for release, and says on slow that it does
 }
 
@@ -43,11 +44,15 @@ func (n *fakeNet) addrs() []string {
 func (n *fakeNet) dial(_ context.Context, _, addr string) (net.Conn, error) {
 	n.mu.Lock()
 	n.dialled = append(n.dialled, addr)
+	cut, ttl := n.cut, n.ttl
+	if ttl == 0 {
+		ttl = 60
+	}
 	n.mu.Unlock()
 	if n.panics.Add(-1) >= 0 {
 		panic("dial")
 	}
-	if strings.HasSuffix(addr, ":443") || n.cut != nil && n.cut(addr) {
+	if strings.HasSuffix(addr, ":443") || cut != nil && cut(addr) {
 		return nil, errBoom
 	}
 	a, b := net.Pipe()
@@ -70,7 +75,7 @@ func (n *fakeNet) dial(_ context.Context, _, addr string) (net.Conn, error) {
 			<-n.release
 		}
 		reply.SetReply(&m)
-		reply.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: m.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60}, A: net.IPv4(203, 0, 113, 7)}}
+		reply.Answer = []dns.RR{&dns.A{Hdr: dns.RR_Header{Name: m.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: ttl}, A: net.IPv4(203, 0, 113, 7)}}
 		out, _ := reply.Pack()
 		b.Write(frame(out))
 	}()

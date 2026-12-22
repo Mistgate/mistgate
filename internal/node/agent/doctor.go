@@ -89,6 +89,7 @@ func (a *Agent) doctorEnv() doctor.Env {
 			return base(ctx)
 		}
 	}
+	e.NodeResolver = a.doctorNodeResolver
 	e.AgentStartedAt = a.startedAt
 	e.ApplyBaseline = a.host.ApplyBaseline
 	e.RestartInbound = a.doctorRestart

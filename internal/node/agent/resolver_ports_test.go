@@ -22,6 +22,7 @@ type fakeSockets struct {
 	ord   *order
 	mu    sync.Mutex
 	taken map[uint16]bool
+	deaf  netip.Addr  // a tunnel address that never opens
 	pairs [][2]uint16 // of the calls that asked for an address
 }
 
@@ -39,9 +40,13 @@ func (f *fakeSockets) listen(want []netip.Prefix, pair [2]uint16) (served []neti
 		return nil, errors.New("address already in use")
 	}
 	for _, p := range want {
+		if p.Addr() == f.deaf {
+			err = errors.New("cannot assign requested address")
+			continue
+		}
 		served = append(served, p.Addr())
 	}
-	return served, nil
+	return served, err
 }
 
 // record puts the calls into the sequence of the other fakes.

@@ -61,7 +61,7 @@ func (s *blocklistSink) state() (*core.Blocklist, int) {
 // holds says the resolver was given the list of this file.
 func (s *blocklistSink) holds(t *testing.T, raw []byte) bool {
 	t.Helper()
-	want, err := parseBlocklist(raw)
+	want, _, err := parseBlocklist(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -496,7 +496,7 @@ func TestBlocklistSizeLimitsAreInclusive(t *testing.T) {
 		"text at the limit":   {gzipped(t, textOfSize(maxBlocklistText)), true},
 		"text over the limit": {gzipped(t, textOfSize(maxBlocklistText+1)), false},
 	} {
-		list, err := parseBlocklist(c.raw)
+		list, _, err := parseBlocklist(c.raw)
 		if c.ok && (err != nil || !reflect.DeepEqual(list, want)) {
 			t.Errorf("%s: refused: %v", name, err)
 		}

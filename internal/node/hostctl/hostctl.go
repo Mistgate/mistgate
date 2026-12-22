@@ -310,3 +310,6 @@ func hasGlobalIPv6() bool {
 	}
 	return false
 }
+
+// ErrResolverRules marks a failure of SyncInboundPorts that may leave the node resolver's ports without their UFW rules.
+var ErrResolverRules = errors.New("the node resolver's ports may have no UFW rule")
