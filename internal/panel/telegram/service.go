@@ -107,6 +107,7 @@ type Service struct {
 	log   *slog.Logger
 	now   func() time.Time
 
+	flushMu    sync.Mutex // one flush at a time (the edge starts one after many a response): messages keep their order
 	mu         sync.Mutex
 	pending    []item
 	sending    bool                 // a flush holds items it took from pending
@@ -1066,6 +1067,8 @@ func (s *Service) finalFlush(ctx context.Context) {
 
 // flush sends what is queued; true: something is left to try again.
 func (s *Service) flush(ctx context.Context) (retry bool) {
+	s.flushMu.Lock()
+	defer s.flushMu.Unlock()
 	s.mu.Lock()
 	s.settleLocked()
 	items := s.pending

@@ -258,3 +258,22 @@ func TestFullQueueDropsAnAlertWhole(t *testing.T) {
 		t.Fatalf("%d queued, with a part of the alert left", len(e.svc.pending))
 	}
 }
+
+// A flush waits for the one that is out: otherwise it would send later news first, and an alert closed meanwhile would come
+// back with what the first one could not deliver.
+func TestFlushesDoNotOverlap(t *testing.T) {
+	e, _, _ := outage(t)
+	e.svc.flushMu.Lock() // a flush is out
+	e.svc.AlertTransition(alert("node_down", "nod_1", 3), false)
+	done := make(chan struct{})
+	go func() { e.svc.FlushNow(context.Background()); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	if got := e.tg.sentTo(1); len(got) != 0 {
+		t.Fatalf("sent while another flush is out: %q", got)
+	}
+	e.svc.flushMu.Unlock()
+	<-done
+	if got := e.tg.sentTo(1); len(got) != 1 {
+		t.Fatalf("after the first flush ended: %q", got)
+	}
+}
