@@ -154,10 +154,7 @@ func (s fleetService) Overview(ctx context.Context, req *connect.Request[adminv1
 	if err != nil {
 		return nil, fmt.Errorf("overview relay entries: %w", err)
 	}
-	relayEntries := make(map[string]bool)
-	for _, relay := range relays {
-		relayEntries[relay.ViaNodeID] = true
-	}
+	relayEntries := liveRelayEntries(relays)
 	for _, n := range nodes {
 		row := liveByID[n.ID]
 		view := decodeLiveView(row)

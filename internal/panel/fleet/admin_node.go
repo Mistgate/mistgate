@@ -145,6 +145,18 @@ func (st nodeStatus) problem() bool {
 	return false
 }
 
+// liveRelayEntries is the entry nodes of the enabled relays that lead to a usable server: one whose exit is off, failed or gone
+// brings nobody to its entry.
+func liveRelayEntries(enabled []store.RelayLink) map[string]bool {
+	out := map[string]bool{}
+	for _, l := range enabled {
+		if l.Live() {
+			out[l.ViaNodeID] = true
+		}
+	}
+	return out
+}
+
 // inboundsOf is the node's part of store.FleetEnabledInbounds. A node without enabled inbounds gets an empty map (known:
 // none), never nil (nil tells statusOf that the caller did not look).
 func inboundsOf(all map[string]map[string]string, nodeID string) map[string]string {
@@ -276,10 +288,7 @@ func (f *Fleet) nodeMessages(ctx context.Context, nodes []store.NodeRow) ([]*adm
 	if err != nil {
 		return nil, fmt.Errorf("node relay entries: %w", err)
 	}
-	relayEntries := make(map[string]bool)
-	for _, relay := range relays {
-		relayEntries[relay.ViaNodeID] = true
-	}
+	relayEntries := liveRelayEntries(relays)
 	liveRows, err := f.liveView(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("node live: %w", err)
@@ -623,7 +632,7 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	if err != nil {
 		return nil, internalErr(f.log.Error, "node relay entries", err)
 	}
-	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, len(relays) > 0, now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
+	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, liveRelayEntries(relays)[n.ID], now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
 	if n.State == "pending" {
 		if exp, err := f.st.PendingEnrollmentExpiry(ctx, n.ID, now); err == nil {
 			resp.EnrollmentExpiresUnix = fleetUnix(exp)

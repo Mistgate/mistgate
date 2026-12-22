@@ -127,6 +127,13 @@ func TestRelayEntryWithoutProfilesDoesNotNeedAnExitProfile(t *testing.T) {
 	if st, r := reasonOf(t, x.env, x.entry.nodeID); st != adminv1.NodeStatus_NODE_STATUS_ONLINE || r != nil {
 		t.Fatalf("online relay entry without own profiles: status=%v reason=%v", st, r)
 	}
+	// Its only relay leads nowhere: the exit's server is switched off, or it failed.
+	for _, broken := range []string{`enabled = 0`, `enabled = 1, state = 'failed'`} {
+		x.exec(`UPDATE inbound SET `+broken+` WHERE id = ?`, relayInbound)
+		if st, r := reasonOf(t, x.env, x.entry.nodeID); st != adminv1.NodeStatus_NODE_STATUS_ONLINE || r == nil || r.Code != "no_profiles" {
+			t.Fatalf("entry of a relay to a dead exit (%s): status=%v reason=%v", broken, st, r)
+		}
+	}
 }
 
 // A pending node says until when its install command works, and that it no longer does.
