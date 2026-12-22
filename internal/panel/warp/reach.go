@@ -69,13 +69,19 @@ type reachFleet interface {
 // reachDomains is the owner's list (customised) or the built-in one. A stored value that cannot be read, or has names that are
 // not host names, gives the valid ones it has (a list of nothing valid, with the setting present, is "off").
 func (s *Service) reachDomains(ctx context.Context) (domains []string, customised bool) {
+	domains, customised, _ = s.readReachDomains(ctx)
+	return domains, customised
+}
+
+// readReachDomains is reachDomains for a caller to which a failed read is not the default list.
+func (s *Service) readReachDomains(ctx context.Context) (domains []string, customised bool, err error) {
 	raw, err := s.st.Setting(ctx, SettingReach)
 	if errors.Is(err, store.ErrNotFound) {
-		return slices.Clone(DefaultReachDomains), false
+		return slices.Clone(DefaultReachDomains), false, nil
 	}
 	if err != nil {
 		s.log.Warn("warp: read reach domains", "code", "warp_reach_read_failed", "err", err)
-		return slices.Clone(DefaultReachDomains), false
+		return slices.Clone(DefaultReachDomains), false, err
 	}
 	var list []string
 	_ = json.Unmarshal([]byte(raw), &list)
@@ -84,7 +90,7 @@ func (s *Service) reachDomains(ctx context.Context) (domains []string, customise
 			domains = append(domains, d)
 		}
 	}
-	return domains, true
+	return domains, true, nil
 }
 
 func decodeReach(a store.WarpAccountRow) (reachRecord, bool) {
@@ -217,13 +223,17 @@ func (s *Service) supportsReach(n store.NodeRow) bool {
 // paused. It reads the
 // stored results only, so it costs a read of the accounts and no request to any node.
 func (s *Service) Conditions(ctx context.Context) []panelhealth.ExtCond {
-	domains, _ := s.reachDomains(ctx)
+	held := []panelhealth.ExtCond{{Kind: "warp_reach", Hold: true}} // a read that fails holds what is open
+	domains, _, err := s.readReachDomains(ctx)
+	if err != nil {
+		return held
+	}
 	if len(domains) == 0 {
 		return nil
 	}
 	accounts, err := s.st.WarpAccounts(ctx)
 	if err != nil {
-		return nil
+		return held
 	}
 	var out []panelhealth.ExtCond
 	for _, a := range accounts {

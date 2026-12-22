@@ -620,6 +620,7 @@ type Cache struct {
 	probe     bool // the kl!ck reports are on, read with cur
 	clientAPI bool // client API discovery is on, read with cur
 	at        time.Time
+	retryAt   time.Time // no read before it: the last one failed
 }
 
 // NewCache makes the cache. log may be nil. It also runs MigrateM3, MigrateSingbox and MigrateLinkDeviceLimit (the panel builds the cache
@@ -652,7 +653,7 @@ func NewCacheWithoutMigrations(st *store.Store, log *slog.Logger) *Cache {
 }
 
 // Get returns the settings; the result is shared and must not be modified. A subscription fetch must not fail over
-// settings: when the document cannot be read, the last good copy is kept (the next call reads again), and the defaults
+// settings: when the document cannot be read, the last good copy is kept (and read again after loadRetry), and the defaults
 // are returned without being cached. The read does not end with the caller's context: one app that gave up on a slow
 // panel must not decide what everyone else is served for the next minute.
 func (c *Cache) Get(ctx context.Context) *adminv1.SubscriptionSettings {
@@ -679,22 +680,29 @@ func (c *Cache) get(ctx context.Context) (*adminv1.SubscriptionSettings, bool, b
 	if c.cur != nil && c.now().Sub(c.at) < c.ttl {
 		return c.cur, c.probe, c.clientAPI
 	}
-	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
-	defer cancel()
-	s, probe, clientAPI, err := load(rctx, c.st)
-	if err != nil {
-		c.log.Warn("subscription settings unreadable, keeping the last good copy", "code", "subscription_settings_read_failed", "err", err)
-		if c.cur != nil {
-			return c.cur, c.probe, c.clientAPI
+	if c.cur == nil || !c.now().Before(c.retryAt) { // without a good copy the defaults are served no longer than needed
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), loadTimeout)
+		defer cancel()
+		s, probe, clientAPI, err := load(rctx, c.st)
+		if err == nil {
+			c.cur, c.probe, c.clientAPI, c.at = s, probe, clientAPI, c.now()
+			return s, probe, clientAPI
 		}
-		return Defaults(), false, false
+		c.retryAt = c.now().Add(loadRetry)
+		c.log.Warn("subscription settings unreadable, keeping the last good copy", "code", "subscription_settings_read_failed", "err", err)
 	}
-	c.cur, c.probe, c.clientAPI, c.at = s, probe, clientAPI, c.now()
-	return s, probe, clientAPI
+	if c.cur != nil {
+		return c.cur, c.probe, c.clientAPI
+	}
+	return Defaults(), false, false
 }
 
 // loadTimeout bounds one read of the document, which runs under the cache lock.
 const loadTimeout = 10 * time.Second
+
+// loadRetry is the pause after a read that failed: whoever waited for it goes on with the last good copy instead of trying,
+// and waiting, in turn.
+const loadRetry = 2 * time.Second
 
 // Invalidate drops the cached copy.
 func (c *Cache) Invalidate() {

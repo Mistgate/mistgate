@@ -591,6 +591,9 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 
 func (s *Service) agentConditions(ctx context.Context) []health.ExtCond {
 	ro, err := s.st.ActiveRollout(ctx)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return []health.ExtCond{{Kind: "update_failed", Hold: true}}
+	}
 	if err != nil || ro.Status != store.RolloutPaused {
 		return nil
 	}

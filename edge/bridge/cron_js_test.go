@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mistgate/mistgate/edge/d1driver"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
@@ -359,5 +360,32 @@ func awaitCronPromise(t *testing.T, promise js.Value) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("cron waitUntil did not resolve")
+	}
+}
+
+// The timer that starts after-response work is set in whichever invocation is running, which may be one that is about to
+// end: the shell is handed a promise that settles when the timer has fired.
+func TestAfterResponseStartIsHandedToTheShell(t *testing.T) {
+	var kept []js.Value
+	keep := js.FuncOf(func(_ js.Value, args []js.Value) any { kept = append(kept, args[0]); return nil })
+	js.Global().Set("mgKeepAlive", keep)
+	t.Cleanup(func() { js.Global().Delete("mgKeepAlive"); keep.Release() })
+
+	runner := newEdgeTaskRunner()
+	started := make(chan struct{})
+	runner.Run(func() { close(started) })
+	runner.release()
+	if len(kept) != 1 {
+		t.Fatalf("the shell was handed %d promises, want one", len(kept))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := d1driver.Await(ctx, kept[0]); err != nil {
+		t.Fatalf("the promise of the start: %v", err)
+	}
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("the work did not start")
 	}
 }

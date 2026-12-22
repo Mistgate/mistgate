@@ -7,6 +7,9 @@ import "time"
 // a code of the dictionary: the codes below and the reasons of the alerts (revoked, unreachable, conflict, bridge_down, caa_lost,
 // cert, parser_broken, no_answer, limited, needs_key).
 
+// ReadFailed is the reason of a row whose module could not be read.
+const readFailed = "read_failed"
+
 // WatcherSeen is how long a request of the watcher counts as "the watcher is there".
 const WatcherSeen = 5 * time.Minute
 
@@ -330,6 +333,9 @@ const (
 
 // BackupCond is backup_failed: at once, from the stored result of the last run.
 func BackupCond(st Status, errCode string) Cond {
+	if st.Reason == readFailed {
+		return Cond{Unknown: true}
+	}
 	if st.State != Broken || st.Reason != "last_backup_failed" {
 		return Cond{}
 	}
@@ -338,6 +344,9 @@ func BackupCond(st Status, errCode string) Cond {
 
 // BotCond is admin_bot_down and people_bot_down: the bot stays broken for 15 minutes.
 func BotCond(st Status, since time.Time) Cond {
+	if st.Reason == readFailed {
+		return Cond{Unknown: true}
+	}
 	if st.State != Broken {
 		return Cond{}
 	}
@@ -361,6 +370,9 @@ func SubHostCond(h SubHostState) Cond {
 
 // ReachCond is reach_source_down: a source that is on stays in a bad state for 2 hours. Only the reasons the alert knows count.
 func ReachCond(source string, st Status) Cond {
+	if st.Reason == readFailed {
+		return Cond{Unknown: true}
+	}
 	switch st.State {
 	case Broken, Degraded, NeedsAction:
 	default:

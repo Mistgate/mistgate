@@ -29,6 +29,23 @@ func (s *Store) UserNoticeWork(ctx context.Context, now time.Time) (incidents, k
 	return incidents, keyDown, err
 }
 
+// userKeyDownSQL reads the quiet AmneziaWG keys (?1 and ?5 bound the silence, ?2 the kind, ?3 the app and ?4 the Telegram
+// channel). Its subqueries read link_hour and user_notice by the person of the key: by the key alone each would read the whole
+// table once for every candidate. Profile nodes use the same group, node and enabled-inbound restrictions as incidents.
+func userKeyDownSQL() string {
+	return `WITH candidates AS MATERIALIZED (SELECT DISTINCT d.id,d.user_id,d.model,d.last_seen_at,k.profile_id FROM device d JOIN user u ON u.id=d.user_id JOIN device_credential k ON k.device_id=d.id AND k.protocol='awg' AND k.path='' AND k.revoked_at IS NULL JOIN profile p ON p.id=k.profile_id AND k.config_epoch>=p.critical_epoch WHERE d.kind='key' AND d.revoked_at IS NULL AND u.status='active' AND u.disabled=0 AND d.last_seen_at>=?1 AND d.last_seen_at<=?5 AND ` + userStatusNotOff("u.id") + `),
+ fleet AS MATERIALIZED (SELECT DISTINCT c.id AS device_id,i.node_id FROM candidates c JOIN user u ON u.id=c.user_id JOIN inbound i ON i.profile_id=c.profile_id AND i.enabled=1 JOIN node nd ON nd.id=i.node_id AND nd.state='active' JOIN user_group_profile gp ON gp.profile_id=i.profile_id WHERE ` + accUserInGroup + ` AND ` + accGroupGetsNode + ` AND (u.all_nodes=1 OR EXISTS(SELECT 1 FROM user_node un WHERE un.user_id=u.id AND un.node_id=i.node_id)))
+ SELECT c.id,c.user_id,c.model,c.last_seen_at,
+ (SELECT count(DISTINCT h.hour_start) FROM link_hour h JOIN device_credential k ON k.id=h.cred_id WHERE h.user_id=c.user_id AND h.user_id<>'' AND k.device_id=c.id AND h.hour_start>=c.last_seen_at-86400 AND h.hour_start<=c.last_seen_at AND (h.online_s>0 OR h.connects>0)),
+ coalesce((SELECT json_group_array(node_id) FROM (SELECT DISTINCT h.node_id FROM link_hour h JOIN device_credential k ON k.id=h.cred_id WHERE h.user_id=c.user_id AND h.user_id<>'' AND k.device_id=c.id AND (h.online_s>0 OR h.connects>0) AND h.hour_start=(SELECT max(h2.hour_start) FROM link_hour h2 JOIN device_credential k2 ON k2.id=h2.cred_id WHERE h2.user_id=c.user_id AND h2.user_id<>'' AND k2.device_id=c.id AND h2.hour_start<=c.last_seen_at AND (h2.online_s>0 OR h2.connects>0)))),'[]'),
+ coalesce((SELECT json_group_array(node_id) FROM (SELECT DISTINCT node_id FROM fleet f WHERE f.device_id=c.id)),'[]'),
+ coalesce((SELECT min(reachable_at) FROM (SELECT t.linked_at AS reachable_at FROM user_telegram_chat t WHERE t.user_id=c.user_id AND ?4<>0 UNION ALL SELECT d.app_notify_at FROM device d INDEXED BY device_app_notify WHERE d.user_id=c.user_id AND ?3<>0 AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify='on')),0),
+ coalesce((SELECT max(n.created_at) FROM user_notice n WHERE n.user_id=c.user_id AND n.kind='incident_key_down' AND n.dedupe NOT LIKE '%:resolved' AND json_extract(n.params_json,'$.device')=c.id),0),
+ EXISTS(SELECT 1 FROM user_incident x WHERE x.user_id=c.user_id AND x.soft=0 AND x.resolved_at=0),
+ EXISTS(SELECT 1 FROM fleet f WHERE f.device_id=c.id AND NOT EXISTS(SELECT 1 FROM health_alert a LEFT JOIN inbound ai ON a.kind='silent_port' AND ai.id=a.subject WHERE a.resolved_at=0 AND a.kind IN ` + keyDownKinds + ` AND (CASE WHEN a.kind='silent_port' AND ai.id IS NOT NULL THEN ai.node_id ELSE a.node_id END)=f.node_id AND (a.kind<>'country_blocked' OR coalesce(json_extract(a.params_json,'$.verdict'),'')<>'tcp_blocked')))
+ FROM candidates c GROUP BY c.id`
+}
+
 // ProduceUserKeyDown reads the fleet in batches and produces repeatable notices and edits.
 func (s *Store) ProduceUserKeyDown(ctx context.Context, now time.Time, kind UserNoticeKindSettings) (opened, resolved int64, err error) {
 	causes := map[string][]KeyDownCause{}
@@ -56,19 +73,7 @@ func (s *Store) ProduceUserKeyDown(ctx context.Context, now time.Time, kind User
 	if kind.Channels&UserNoticeTelegram != 0 {
 		tg = 1
 	}
-	// Profile nodes use the same group, node and enabled-inbound restrictions as incidents.
-	q := `WITH candidates AS (SELECT DISTINCT d.id,d.user_id,d.model,d.last_seen_at,k.profile_id FROM device d JOIN user u ON u.id=d.user_id JOIN device_credential k ON k.device_id=d.id AND k.protocol='awg' AND k.path='' AND k.revoked_at IS NULL JOIN profile p ON p.id=k.profile_id AND k.config_epoch>=p.critical_epoch WHERE d.kind='key' AND d.revoked_at IS NULL AND u.status='active' AND u.disabled=0 AND d.last_seen_at>=?1 AND d.last_seen_at<=?5 AND ` + userStatusNotOff("u.id") + `),
- fleet AS (SELECT DISTINCT c.id AS device_id,i.node_id FROM candidates c JOIN user u ON u.id=c.user_id JOIN inbound i ON i.profile_id=c.profile_id AND i.enabled=1 JOIN node nd ON nd.id=i.node_id AND nd.state='active' JOIN user_group_profile gp ON gp.profile_id=i.profile_id WHERE ` + accUserInGroup + ` AND ` + accGroupGetsNode + ` AND (u.all_nodes=1 OR EXISTS(SELECT 1 FROM user_node un WHERE un.user_id=u.id AND un.node_id=i.node_id)))
- SELECT c.id,c.user_id,c.model,c.last_seen_at,
- (SELECT count(DISTINCT h.hour_start) FROM link_hour h JOIN device_credential k ON k.id=h.cred_id WHERE k.device_id=c.id AND h.hour_start>=c.last_seen_at-86400 AND h.hour_start<=c.last_seen_at AND (h.online_s>0 OR h.connects>0)),
- coalesce((SELECT json_group_array(node_id) FROM (SELECT DISTINCT h.node_id FROM link_hour h JOIN device_credential k ON k.id=h.cred_id WHERE k.device_id=c.id AND (h.online_s>0 OR h.connects>0) AND h.hour_start=(SELECT max(h2.hour_start) FROM link_hour h2 JOIN device_credential k2 ON k2.id=h2.cred_id WHERE k2.device_id=c.id AND h2.hour_start<=c.last_seen_at AND (h2.online_s>0 OR h2.connects>0)))),'[]'),
- coalesce((SELECT json_group_array(node_id) FROM (SELECT DISTINCT node_id FROM fleet f WHERE f.device_id=c.id)),'[]'),
- coalesce((SELECT min(reachable_at) FROM (SELECT t.linked_at AS reachable_at FROM user_telegram_chat t WHERE t.user_id=c.user_id AND ?4<>0 UNION ALL SELECT d.app_notify_at FROM device d INDEXED BY device_app_notify WHERE d.user_id=c.user_id AND ?3<>0 AND d.key_hash IS NOT NULL AND d.revoked_at IS NULL AND d.app_notify='on')),0),
- coalesce((SELECT max(n.created_at) FROM user_notice n WHERE n.kind='incident_key_down' AND n.dedupe NOT LIKE '%:resolved' AND json_extract(n.params_json,'$.device')=c.id),0),
- EXISTS(SELECT 1 FROM user_incident x WHERE x.user_id=c.user_id AND x.soft=0 AND x.resolved_at=0),
- EXISTS(SELECT 1 FROM fleet f WHERE f.device_id=c.id AND NOT EXISTS(SELECT 1 FROM health_alert a LEFT JOIN inbound ai ON a.kind='silent_port' AND ai.id=a.subject WHERE a.resolved_at=0 AND a.kind IN ` + keyDownKinds + ` AND (CASE WHEN a.kind='silent_port' AND ai.id IS NOT NULL THEN ai.node_id ELSE a.node_id END)=f.node_id AND (a.kind<>'country_blocked' OR coalesce(json_extract(a.params_json,'$.verdict'),'')<>'tcp_blocked')))
- FROM candidates c GROUP BY c.id`
-	rows, err = s.R.QueryContext(ctx, intArgs(q, "?1", "?3", "?4", "?5"), unix(now.Add(-time.Duration(kind.QuietMaxHours)*time.Hour)), "incident_key_down", app, tg, unix(now.Add(-time.Duration(kind.QuietMin)*time.Minute)))
+	rows, err = s.R.QueryContext(ctx, intArgs(userKeyDownSQL(), "?1", "?3", "?4", "?5"), unix(now.Add(-time.Duration(kind.QuietMaxHours)*time.Hour)), "incident_key_down", app, tg, unix(now.Add(-time.Duration(kind.QuietMin)*time.Minute)))
 	if err != nil {
 		return 0, 0, err
 	}

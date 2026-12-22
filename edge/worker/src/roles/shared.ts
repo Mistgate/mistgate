@@ -1,3 +1,4 @@
+import "../keepio";
 import type { AdminEnv, JobsEnv, LinkEnv, ProvisionEnv, PublicEnv } from "../env";
 import { fetchWith, scheduledWith } from "../handler";
 import { panelLinkOf } from "../panellink";
