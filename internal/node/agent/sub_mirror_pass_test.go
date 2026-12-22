@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,6 +28,11 @@ const (
 	passNode   = "nod_mirror"
 	passSecret = "7.pass-secret-of-the-node"
 	mirrorKey  = "Bearer AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" // the shape of a device's key: 32 bytes
+
+	// The machine may be busy (-race beside other packages): what must arrive has passLong, and a time that must run out only
+	// after something arrived is passShort.
+	passLong  = 30 * time.Second
+	passShort = 2 * time.Second
 )
 
 // passPanel is a panel behind TLS on loopback that keeps what it was asked.
@@ -120,16 +124,15 @@ func newPassSite(t *testing.T, base string, roots *x509.CertPool) *passSite {
 	s.h.name, s.h.limit = mirrorName, reqlimit.New(0, 0, 1)
 	s.h.pass = newMirrorPass(passNode, &mirrorRole{Name: mirrorName, BaseURL: base + mirrorPrefix, PassSecret: passSecret}, time.Now)
 	s.h.pass.roots = roots
+	s.h.pass.patient()
 	return s
 }
 
 func passTo(t *testing.T, p *passPanel) *passSite { return newPassSite(t, p.URL, p.roots()) }
 
-// short makes the times of a panel that will not answer short.
-func (s *passSite) short() {
-	p := s.h.pass
-	p.dialWait, p.snapshotWait, p.panelWait = 100*time.Millisecond, 100*time.Millisecond, 150*time.Millisecond
-	p.vain, p.away = 50*time.Millisecond, 100*time.Millisecond
+// patient gives the panel all the time a busy machine may need, and no failure is a wait in vain.
+func (p *mirrorPass) patient() {
+	p.dialWait, p.snapshotWait, p.panelWait, p.vain = passLong, passLong, passLong, passLong
 }
 
 func (s *passSite) closedBreaker() { s.h.pass.until = time.Time{} }
@@ -355,7 +358,12 @@ func TestSubMirrorPassPanelAway(t *testing.T) {
 				roots = c.roots
 			}
 			s := newPassSite(t, base, roots)
-			s.short()
+			switch what { // these two end only by the clock
+			case "silent":
+				s.h.pass.dialWait = 100 * time.Millisecond
+			case "slow headers":
+				s.h.pass.snapshotWait, s.h.pass.panelWait = 100*time.Millisecond, 100*time.Millisecond
+			}
 			wantAnswer(t, "with a snapshot", s.list(), "200 list")
 			s.closedBreaker()
 			wantAnswer(t, "a new device", s.app(mirrorTokA, mirrorHappUA, ""), "retry 3600")
@@ -423,14 +431,16 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 	s := passTo(t, p)
 	silent, _, _ := heldAnswer()
 	p.set(silent)
-	s.h.pass.away, s.h.pass.vain, s.h.pass.snapshotWait = 100*time.Millisecond, 20*time.Millisecond, 60*time.Millisecond
+	clock := mirrorNow
+	s.h.pass.now = func() time.Time { return clock }
+	s.h.pass.vain, s.h.pass.snapshotWait = 100*time.Millisecond, passShort
 	wantAnswer(t, "waiting in vain", s.list(), "200 list")
-	s.h.pass.snapshotWait = mirrorSnapshotWait
+	s.h.pass.snapshotWait = passLong
 	wantAnswer(t, "right after", s.list(), "200 list")
 	if p.asked() != 1 {
 		t.Fatalf("the panel was asked %d times while away", p.asked())
 	}
-	time.Sleep(120 * time.Millisecond)
+	clock = clock.Add(mirrorAway)
 
 	// One request looks; the others do not wait for it.
 	answer, arrived, release := heldAnswer()
@@ -451,7 +461,6 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 
 	// What fails at once, or began well and was cut, stops nobody else, not even as the probe: anyone with a link can bring
 	// it about. The log tells of a change once a minute at most.
-	s.h.pass.vain = 200 * time.Millisecond
 	failing := map[string]http.HandlerFunc{
 		"a foreign answer": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(431) },
 		"a hang-up":        func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
@@ -459,15 +468,19 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 			w.Header().Set(subclient.MirrorHeader, subclient.MirrorPassed)
 			_, _ = io.WriteString(w, "the beginning")
 			w.(http.Flusher).Flush()
-			time.Sleep(250 * time.Millisecond) // long enough to be in vain, had it not begun
+			time.Sleep(100 * time.Millisecond) // long enough to be in vain, had it not begun
 			panic(http.ErrAbortHandler)
 		},
 	}
 	for what, answer := range failing {
+		s.h.pass.vain = passLong
+		if what == "a cut answer" {
+			s.h.pass.vain = 50 * time.Millisecond
+		}
 		for _, probing := range []bool{false, true} {
 			s.closedBreaker()
 			if probing {
-				s.h.pass.until = time.Now()
+				s.h.pass.until = clock
 			}
 			before := p.asked()
 			p.set(answer)
@@ -481,15 +494,15 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 	}
 	// A connection that took long before a refusal that came at once is no wait for the panel.
 	p.set(failing["a foreign answer"])
-	s.h.pass.vain = 50 * time.Millisecond
-	s.h.pass.dialAt = func(addr string) string { time.Sleep(100 * time.Millisecond); return addr }
+	s.h.pass.vain = passShort
+	s.h.pass.dialAt = func(addr string) string { time.Sleep(passShort + 100*time.Millisecond); return addr }
 	wantAnswer(t, "a slow connection", s.list(), "200 list")
 	if s.h.pass.dialAt = nil; !s.h.pass.until.IsZero() {
 		t.Error("a slow connection stopped the others")
 	}
 	// An answer that began shows the panel is there, also to a probe: the others need not go one by one any more.
 	p.set(failing["a cut answer"])
-	s.h.pass.until = time.Now()
+	s.h.pass.until = clock
 	wantAnswer(t, "a cut probe", s.list(), "200 list")
 	if !s.h.pass.until.IsZero() {
 		t.Error("the panel began an answer and the requests still go one by one")
@@ -497,17 +510,17 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 	// One slow request says nothing while others are answered.
 	silent, arrived, _ = heldAnswer()
 	p.set(silent)
-	s.h.pass.snapshotWait = 300 * time.Millisecond
+	s.h.pass.vain, s.h.pass.snapshotWait = 50*time.Millisecond, passShort
 	slow := make(chan *httptest.ResponseRecorder)
 	go func() { slow <- s.list() }()
 	<-arrived
+	s.h.pass.snapshotWait = passLong // the slow one has its own already
 	p.set(panelSays(200, "live"))
 	live(t, "beside a slow request", s.list(), 200, "live")
 	wantAnswer(t, "the slow request", <-slow, "200 list")
 	if !s.h.pass.until.IsZero() {
 		t.Error("one slow request stopped the others")
 	}
-	s.h.pass.snapshotWait = mirrorSnapshotWait
 
 	if got := s.logs.String(); strings.Count(got, "sub_mirror_panel_away") != 1 || strings.Contains(got, "sub_mirror_panel_back") {
 		t.Errorf("within a minute the log said %s", got)
@@ -536,7 +549,7 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 		live(t, what, s.list(), 200, "live")
 	}
 	leave("after a client left")
-	s.h.pass.until = time.Now() // away, and time to look
+	s.h.pass.until = clock // away, and time to look
 	leave("after the probing client left")
 	if failed := s.m.passFailed.Load(); failed != 10 {
 		t.Errorf("failed %d", failed)
@@ -604,11 +617,11 @@ func TestSubMirrorPassBodiesAtOnce(t *testing.T) {
 func TestSubMirrorPassBodyTime(t *testing.T) {
 	p := newPassPanel(t)
 	p.set(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(200 * time.Millisecond)
+		time.Sleep(700 * time.Millisecond) // more than bodyWait
 		panelSays(200, "live")(w, r)
 	})
 	s := passTo(t, p)
-	s.h.bodyWait = 100 * time.Millisecond
+	s.h.bodyWait = 500 * time.Millisecond
 	srv := httptest.NewServer(s.h)
 	defer srv.Close()
 	post := func(body string) string {
@@ -618,7 +631,7 @@ func TestSubMirrorPassBodyTime(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer conn.Close()
-		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		_ = conn.SetDeadline(time.Now().Add(passLong))
 		_, _ = io.WriteString(conn, "POST "+mirrorPrefix+"/"+mirrorTokA+"/unlock HTTP/1.1\r\nHost: x\r\nContent-Length: 4\r\n\r\n"+body)
 		status, _ := bufio.NewReader(conn).ReadString('\n')
 		return strings.TrimSpace(status)
@@ -714,16 +727,17 @@ func TestSubMirrorPassWaits(t *testing.T) {
 	answer, _, release := heldAnswer()
 	defer close(release)
 	p.set(answer)
-	s.h.pass.snapshotWait, s.h.pass.panelWait = 20*time.Millisecond, 400*time.Millisecond
+	s.h.pass.snapshotWait = 20 * time.Millisecond
 	took := func(ask func() *httptest.ResponseRecorder) time.Duration {
 		s.closedBreaker()
 		began := time.Now()
 		ask()
 		return time.Since(began)
 	}
-	if d := took(s.list); d >= 400*time.Millisecond {
+	if d := took(s.list); d >= passLong {
 		t.Errorf("with a snapshot: %v", d)
 	}
+	s.h.pass.panelWait = 400 * time.Millisecond
 	if d := took(func() *httptest.ResponseRecorder { return s.app(mirrorTokA, mirrorHappUA, "") }); d < 400*time.Millisecond {
 		t.Errorf("a new device: %v", d)
 	}
@@ -746,28 +760,31 @@ func TestSubMirrorPassLargeAnswer(t *testing.T) {
 	p := newPassPanel(t)
 	s := passTo(t, p)
 	first, rest := strings.Repeat("x", mirrorPassBuffer), "the end"
-	var cut atomic.Bool
-	p.set(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set(subclient.MirrorHeader, subclient.MirrorPassed)
-		_, _ = io.WriteString(w, first)
-		w.(http.Flusher).Flush()
-		time.Sleep(150 * time.Millisecond)
-		if cut.Load() {
-			panic(http.ErrAbortHandler)
+	answer := func(pause time.Duration, cut bool) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set(subclient.MirrorHeader, subclient.MirrorPassed)
+			_, _ = io.WriteString(w, first)
+			w.(http.Flusher).Flush()
+			time.Sleep(pause)
+			if cut {
+				panic(http.ErrAbortHandler)
+			}
+			_, _ = io.WriteString(w, rest)
 		}
-		_, _ = io.WriteString(w, rest)
-	})
-	s.h.pass.snapshotWait = 100 * time.Millisecond
+	}
+	s.h.pass.snapshotWait = passShort // for the beginning, a megabyte
+	longer := s.h.pass.snapshotWait + 200*time.Millisecond
+	p.set(answer(longer, false))
 	if rec := s.list(); rec.Body.String() != first+rest {
 		t.Errorf("%d bytes of %d", rec.Body.Len(), len(first)+len(rest))
 	}
 	// A client that takes its time over the beginning still gets the rest.
-	slow := slowWriter{httptest.NewRecorder(), 200 * time.Millisecond}
+	slow := slowWriter{httptest.NewRecorder(), longer}
 	s.h.ServeHTTP(slow, passRequest("GET", mirrorPrefix+"/"+mirrorTokA, "", "User-Agent", mirrorHappUA, "X-HWID", mirrorHWID))
 	if n := slow.Body.Len(); n != len(first)+len(rest) {
 		t.Errorf("a slow client got %d bytes of %d", n, len(first)+len(rest))
 	}
-	cut.Store(true)
+	p.set(answer(100*time.Millisecond, true))
 	defer func() {
 		if recover() != http.ErrAbortHandler {
 			t.Error("a part of the answer was sent as the whole")
