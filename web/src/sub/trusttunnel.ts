@@ -46,7 +46,10 @@ export function ttWindow(c: Ctx): Kid[] {
   const at = Math.min(s.tt.at ?? links.findIndex((x) => x.url !== ""), links.length - 1);
   const l = links[at]!;
   // the address is the link's own: the server's may be another one
-  const rows = links.map((x) => serverView(c, linkServer(d, x), { host: x.host, note: x.url ? pathNote(x, links, s.lang) : { tag: "", relay: false, text: t.ttNoS } }));
+  const rows = links.map((x) => {
+    const path = pathNote(x, links, s.lang); // a twin keeps its mark when it has no link: the rows of one server are told apart by it
+    return serverView(c, linkServer(d, x), { host: x.host, note: x.url ? path : { tag: path?.tag ?? "", relay: path?.relay ?? false, text: t.ttNoS } });
+  });
   const cur = rows[at]!;
   const name = serverTitle(d, linkServer(d, l), s.lang);
   const code = () => qrCard(l.qr, t.ttQr(name), qrLogoSrc(d));

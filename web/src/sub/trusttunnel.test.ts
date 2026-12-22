@@ -211,6 +211,11 @@ describe("the window of the TrustTunnel key", () => {
     expect(box.querySelector(".u-tag")).toBeNull();
   });
 
+  it("the ways to one server with no link are still told apart by their marks", () => {
+    const { rows } = win(withTt([link({ node_id: "nod_ams", url: "tt://?AAEB2" }), link(selfSigned), link({ ...selfSigned, ipv6: true }), link({ ...selfSigned, relay: true, via: "RU" })]));
+    expect(rows.slice(1).map((r) => [text(r.querySelector(".u-tag")), text(r.querySelector(".dom.no")).endsWith("ссылки пока нет")])).toEqual([["", true], ["IPv6", true], ["через RU", true]]);
+  });
+
   it("a server with no link: it is in the list and says so; in the place of the code, what to do", () => {
     const d = withTt([link(), link({ node_id: "nod_hel", country_code: "FI", place: "", ...selfSigned })]);
     const { box, rows } = win(d, { at: 1 });

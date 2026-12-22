@@ -19,7 +19,7 @@ The user page is what a browser gets at a person's subscription link: a page mad
 
 ## How the page looks to the person
 
-The same page opens on a phone and on a computer. Under the status card it has tabs: **Servers**, **Telegram proxy**, **TrustTunnel** and **Devices**; the proxy and TrustTunnel tabs are there only for a person who has them switched on. The rest of this page goes through it from top to bottom.
+The same page opens on a phone and on a computer. Under the status card it has tabs: **Servers**, **Telegram proxy** and **Devices**; the proxy tab is there only for a person who has it switched on. The TrustTunnel key is on the **Devices** tab. The rest of this page goes through it from top to bottom.
 
 *Top to bottom*
 
@@ -38,8 +38,8 @@ From top to bottom:
    - **Your device**: the platform, detected from the browser (iPhone, Android, Windows, Mac, Linux) and switchable.
    - **With an app** (the names come from the apps list; only link apps are listed, never a key app): the app, then install it (with the store or download button and the card's description) and **Add to Happ**, the one-tap link from the app's template. "Won't open? Copy the link" sits right under it. "All your servers (4) appear in Happ — pick any". A QR code of the link, for connecting a phone, when **QR for a second device** is on. "Connected with the subscription" says when the apps on the link last fetched it. Opening the page does not update this time, and does not add a device; only an app fetch does.
    - **With a key**: install AmneziaVPN, **Add a device** (the key form opens), paste the key. When self-service is off the step says "Ask for a key".
-5. **Telegram proxy** and **TrustTunnel**, when the owner switched them on for the person, under the servers (see [Telegram proxy](#telegram-proxy-and-trusttunnel)).
-6. **My devices**: one list with the apps on the link and the person's keys, and one **Add a device** button for both ways (see [My devices](#my-devices)). Under the list, when the owner has set a bot for people, the block **Notifications in Telegram** (see [Notifications in Telegram](#notifications-in-telegram)).
+5. **Telegram proxy**, on a tab of its own, when the owner switched it on for the person (see [Telegram proxy and TrustTunnel](#telegram-proxy-and-trusttunnel)).
+6. **My devices**, the **Devices** tab: the apps on the link, the AmneziaVPN keys, TrustTunnel and the Telegram proxy, in groups (see [My devices](#my-devices)). Under the list, when the owner has set a bot for people, the block **Notifications in Telegram** (see [Notifications in Telegram](#notifications-in-telegram)).
 7. **Support**: "Something not working?" with a button to the support link, when **Support button** is on and a link is set.
 
 Under the tabs the page shows what the owner and the panel say to people, in the language of the page: **Announcements** (a pinned one first, then the newest; the first one is also the banner on top), **What's new** (the panel's release notes) and **Questions and answers** (a search and an accordion), with the support card under them. A block with nothing in it is not drawn. In the table of servers, **What opens** shows for each server which services open, whether it opens from Russia and the speed to Moscow; a person picks what the server is for (YouTube, Discord, ...) and the servers that do not fit are dimmed. A server with no check says "Not checked". These parts never show a node address.
@@ -113,40 +113,46 @@ For keys the page gives the AmneziaVPN steps: on a phone "Open AmneziaVPN", "Tap
 
 ## Telegram proxy and TrustTunnel
 
-When the owner has switched **Telegram proxy** on for the person (see [Users and groups](users-and-groups.md#telegram-proxy)), the page has a block **Telegram proxy** with the line "Connect to Telegram through the proxy without a VPN app". It is for the Telegram app only and is independent of the steps above.
+When the owner has switched **Telegram proxy** on for the person (see [Users and groups](users-and-groups.md#telegram-proxy)), the page has a tab **Telegram proxy**. The proxy is for the Telegram app only and is independent of the steps above.
 
 - Each row is one [MTProto](mtproto.md) link, named by the server's country and place, like the other servers of the page, and by default not by the node's or the profile's name in the panel. A second link at the node's IPv6 address ends with **· IPv6**, and one through a relay with **· via RU** (the entry's country code, in the language of the page).
 - **Open in Telegram** opens the link in the Telegram app, which asks the person to confirm the proxy. **Copy link** copies it, to paste into a chat or into Telegram's proxy settings.
-- Before the owner has made the person's key, or while no MTProto server runs for them, the block says "The proxy is still being prepared — message the admin." A person with Telegram switched off has no block.
+- Before the owner has made the person's key, or while no MTProto server runs for them, the tab says "The proxy is still being prepared — message the admin." A person with Telegram switched off has no such tab.
 - The person cannot re-issue or remove the key on the page. The owner does it in the admin.
 
 The links carry the person's key, so they are as private as the subscription link.
 
-**TrustTunnel.** When the owner has switched **TrustTunnel** on for the person (see [Users and groups](users-and-groups.md#trusttunnel)), the page has a block **TrustTunnel** for the official TrustTunnel apps. It is independent of the steps above.
+**TrustTunnel.** When the owner has switched **TrustTunnel** on for the person (see [Users and groups](users-and-groups.md#trusttunnel)), the **Devices** tab gets a group **TrustTunnel** with the row **TrustTunnel key**, for the official TrustTunnel apps. It is one key for all servers and takes one slot of the device limit. It is independent of the steps above.
 
-- Each row is one [TrustTunnel](trusttunnel.md) server, named by the server's country and place, by default not by the node's or the profile's name in the panel, with a QR code and **Copy link** for its `tt://` link. The person installs the TrustTunnel app (the block links the apps), scans the code or opens the link, and the server appears in the app. The link is always HTTP/2.
-- A server whose certificate is self-signed has no link; its row says "needs a domain with a public certificate". The Mistgate app uses it without a link.
-- Before the owner has made the person's key, or while no TrustTunnel server runs for them, the block says the key is still being prepared. A person with TrustTunnel switched off has no block, and a revoked key leaves no links.
-- The person cannot issue or revoke the key on the page. The owner does it in the admin.
+- **Show key** in the row (**Show** on a phone) opens the window of the key: the list of [TrustTunnel](trusttunnel.md) servers when there is more than one, and for the chosen server a QR code, **Open in the app** and **Copy link** for its `tt://` link. The link is always HTTP/2. A server is named by its country and place, by default not by the node's or the profile's name in the panel.
+- On a phone the chosen server is shown (**Change** unfolds the list) and the QR code is folded under **QR code for another device**.
+- The person installs the TrustTunnel app (the window has the link **Where to get the app**), scans the code or opens the link, and the server appears in the app.
+- A server without a link says "no link yet" in the list, and "No link yet" stands in place of the code and the buttons. A server with a self-signed certificate looks like this too; the Mistgate app uses it without a link.
+- While no server has a link (the owner has not made the key yet, or no TrustTunnel server runs for the person), the row says "links are being prepared", and **Details** opens the window "The keys are still being prepared".
+- When the subscription has ended or is disabled, the row says "The key is kept and comes back after renewal" and the key cannot be opened. With the quota used up the row has no button either.
+- A person with TrustTunnel switched off has no such row, and a revoked key leaves no links. The person cannot issue or revoke the key on the page: the owner does it in the admin.
 
 *Places in the limit*
 
 ## My devices
 
-One card holds everything that takes a slot of the person's device limit:
+The **Devices** tab is a card of the slots with a list under it. The card says how many slots of the limit are taken ("5 of 10 slots used, 5 slots free") and has the buttons **Add a device** and **Copy link** (**Link** on a phone).
 
-- **An app on the link that sends a device ID** (Happ, kl!ck and the others in [Client apps](client-apps.md#which-apps-send-a-device-id)): a row of its own and a slot of its own. The row has the name (the model, or the name the person or the owner gave it; else the system, such as "iPhone") and one quiet line: "online", or "updated 5 minutes ago". Press the row to see what the app reported: the system and the app with their versions ("iOS 18.1 · Happ 3.4.2"). The apps that are online come first, then the most recently updated, so the device in the person's hand is at the top. A list of more than four rows folds to three with **Show N more**, except when all slots are used: then the person is looking for the old device to remove.
-- **Apps without a device ID** (Hiddify, v2rayNG and other apps that send none, or Happ with HWID switched off): one row, "one slot for all", for all of them together. It cannot be removed or renamed; press it to see the last app. In the **Strict** mode these apps do not connect, and the row says so: "won't connect — use Happ or kl!ck".
-- **Keys**: a row per AmneziaVPN key, each one slot, with **Show key** and the **⋯** menu (**Rename**, **Replace key**, **Remove**).
-- The counter in the heading ("5 of 10") and, when the person has both ways and a limit, a line saying what takes a slot.
+The list is grouped by the kind of key: **Apps on the link**, **AmneziaVPN keys**, **TrustTunnel**, **Telegram proxy**. The head of a group has one line about it and how many slots it takes (when the groups add up to the counter); the Telegram proxy takes no slot. With more than one group there are filters over the list: **All**, **On the link**, **AmneziaVPN**, **TrustTunnel**, **Telegram**. Under **All** a group of more than three rows folds to three with **Show N more** (**Show less** folds it back); a group picked by its filter is shown whole.
 
-When the limit is full in the **Limit** and **Strict** modes, a quiet line under the heading says "All slots are used. Remove an old device, then refresh the subscription in the app." The app then connects at once. In **Only count** nobody is refused and the line is not shown.
+- **An app on the link that sends a device ID** (Happ, kl!ck and the others in [Client apps](client-apps.md#which-apps-send-a-device-id)): a row of its own and a slot of its own. The row has the name (the model, or the name the person or the owner gave it; else the system, such as "iPhone"), what the app reported ("iOS 18.1 · Happ 3.4.2"), and "online" or "updated 5 minutes ago". The apps that are online come first, then the most recently updated.
+- **Apps without a device ID** (Hiddify, v2rayNG and other apps that send none, or Happ with HWID switched off): one row, "one slot for all", for all of them together, which also names the last app. It cannot be removed or renamed. In the **Strict** mode these apps do not connect, and the row says so: "won't connect — use Happ or kl!ck".
+- **AmneziaVPN keys**: a row per key, each one slot. The keys that need a new one come first, then those online. **⋯** opens a window: **Show key**, **Rename**, **Replace key**, **Remove device**.
+- **TrustTunnel**: the row **TrustTunnel key** with **Show key** (see [Telegram proxy and TrustTunnel](#telegram-proxy-and-trusttunnel)).
+- **Telegram proxy**: a row with **To links**, which opens the **Telegram proxy** tab.
 
-The **⋯** menu of an app on the link has **Rename** (up to 40 characters; the owner sees the name too) and **Remove**. Before removing, the page shows what the app reported, so that two identical phones can be told apart. After the removal the app on that device stops connecting and its slot is free. If it refreshes the subscription again while there is a free slot, it comes back as a new device with new keys. Blocking is not offered on the page: it is for the owner, and a blocked device does not appear in the list. Without **Devices on the page**, and in the owner's preview, the **⋯** menu is not there.
+When the limit is full in the **Limit** and **Strict** modes, a quiet line in the card of the slots says "All slots are used. Remove an old device, then refresh the subscription in the app." The app then connects at once. In **Only count** nobody is refused and the line is not shown.
+
+**⋯** of an app on the link opens a window with **Rename** (up to 40 characters; the owner sees the name too) and **Remove device**. Before removing, the page shows what the app reported, so that two identical phones can be told apart. After the removal the app on that device stops connecting and its slot is free. If it refreshes the subscription again while there is a free slot, it comes back as a new device with new keys. Blocking is not offered on the page: it is for the owner, and a blocked device does not appear in the list. Without **Devices on the page**, and in the owner's preview, the **⋯** menu is not there.
 
 A button beside **Add a device** copies the link in one tap. The person pastes it into every device: each app that sends a device ID takes a slot of its own, the others share one.
 
-There is one **Add a device** button under the list (the "Connect another device" block that used to sit under the card is gone). With both ways it opens a sheet that asks "How will it connect?":
+There is one **Add a device** button for both ways. With both ways it opens a sheet that asks "How will it connect?":
 
 - **With an app** (recommended): the steps of connecting a link app: this device, the app (the link apps of the platform, from the apps list), "Add with one tap" or "Copy link", and a QR code of the page for another device when **QR for a second device** is on. The card says "Takes 1 slot" and how many are free: an app that sends a device ID takes a slot of its own.
 - **With a key**: the form of a new key (see below), under the same title and key icon as its card. It takes one slot and says how many are free.
@@ -160,8 +166,8 @@ A way the person cannot use stays on the sheet as a quiet card with the reason: 
 With **Devices on the page** on (the default), a person manages their own devices: the apps on the link can be renamed and removed (see [My devices](#my-devices)), and the AmneziaVPN keys as follows. All changes together are limited to 20 an hour per client network and 100 an hour per link in total; past that the page says in how many minutes to try again.
 
 - **Add a device** asks first how the device will connect (see [My devices](#my-devices)); the **With a key** way is the form: "Connection option" (the main one is named by the countries of its nodes; a WARP profile is "Spare exit (if some site won't open)"; a 2.0 profile is "For old AmneziaVPN versions (before 5.0.1.5)"), "What kind of device", and "Name (optional)". The key opens at once.
-- For each device: **Show key** as the main action, and the **⋯** menu with **Rename**, **Replace key** (the old one stops working at once) and **Remove** (the VPN on it stops at once). Remove and Replace ask first, in the row.
-- The key window: **Country** (one connection per node; "Each country is a separate connection"), **Copy key**, **Download file**, the steps and a QR code. A server is named as on the **Channel utilization** card and in the person's app: by its country and location, by default not by the node's name in the panel; a node with neither is "Server", and a repeated name gets a number ("Germany 2"). The key's connection in AmneziaVPN carries the same name after the subscription title ("Mistgate · Germany 2").
+- **⋯** in the row of a key opens a window: **Show key**, **Rename**, **Replace key** (the old one stops working at once) and **Remove device** (the VPN on it stops at once). Remove and Replace ask first, in a window of their own.
+- The window of a ready key: when the key holds several servers, their list is on the left (each is a separate connection), and on the right the QR code of the chosen server ("Code for the server") and three actions: **Download config**, **Copy config**, **Copy key**. On a phone the chosen server is shown and **Change** unfolds the list. A server is named as on the **Channel utilization** card and in the person's app: by its country and location, by default not by the node's name in the panel; a node with neither is "Server", and a repeated name gets a number ("Germany 2"). The key's connection in AmneziaVPN carries the same name after the subscription title ("Mistgate · Germany 2").
 - When an old key stops working (a critical change of the profile, a new port or address of a node), the device says "new key needed", and **Get a new key** walks the person through replacing it.
 
 When the owner turns on **Key "Russian services direct"** in **Subscriptions** → **User page** (off by default), the key form has one more choice, shown as two items of one size: "Everything through the VPN" and "Russian services direct" ("Yandex, VK, banks and other Russian services go around the VPN and do not see the server's address. No QR code: a file or a link."). Under the second one the page says that the app still sees that a VPN is on, that the key has no IPv6, and that the list ages. The device row says "Russia direct". When the list changes, only these keys say "new key needed". With the switch off the choice is not offered and the endpoint refuses it (`403 ru_direct_disabled`); keys made earlier keep working. See [AmneziaWG](amneziawg.md#key-russian-services-direct).
@@ -204,7 +210,7 @@ For each of the person's servers the page gets:
 - whether the node is answering (a server that is not shows "not answering");
 - its load level: **Low**, **Medium** or **High**, without percentages (see **Channel utilization** above);
 - the name the server has in the apps on the link. When the **Server names** template (see [Subscriptions](subscriptions.md)) contains `{node}`, that name is not sent to the page, so the node's name does not leak through it;
-- only when the owner turns on **Show node name and address** in **Subscriptions** → **User page** (`show_node_names`, off by default): the node's name in the panel and the address the person's keys and links connect to; the names in the apps then also come with `{node}`. A server reached only through a relay or over IPv6 has no address on the page;
+- only when the owner turns on **Show node name and address** in **Subscriptions** → **User page** (`show_node_names`, off by default): the node's name in the panel and the address the person's keys and links connect to; the page shows the name as a short code in place of the location (`de1` is "DE-1"), and the names in the apps then also come with `{node}`. A server reached only through a relay or over IPv6 has no address, and the page says why instead ("entry through a node in Russia", "reachable over IPv6 only");
 - whether a link on the server is for the Mihomo apps only. Gecko obfuscation (see [Hysteria2](hysteria2.md)) is spoken only by kl!ck and the other apps on the Mihomo core, so Happ and the other link-list apps do not get such a connection. The page still lists the server and says "Only in kl!ck and other Mihomo apps" on its card. A person whose every server is like that gets one entry in the link-list apps that says the same, instead of an empty list.
 
 ### Choosing and applying

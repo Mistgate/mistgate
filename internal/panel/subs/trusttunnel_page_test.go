@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/pagepass"
@@ -14,6 +15,7 @@ import (
 	ttplugin "github.com/mistgate/mistgate/internal/panel/protocols/trusttunnel"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
+	"github.com/mistgate/mistgate/internal/panel/subsettings"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 	ttwire "github.com/mistgate/mistgate/internal/trusttunnel"
 )
@@ -97,6 +99,32 @@ func TestTrustTunnelLinksAppearInPublicPageData(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("link node_id = %q, not an id of servers = %v", nodeID, servers)
+	}
+}
+
+// The whole way from the store to the page: the links name the node and its address with the owner's switch on, and only then.
+func TestTrustTunnelLinksNameTheNodeWithTheSwitch(t *testing.T) {
+	e, _, token := trustTunnelPageRigWith(t, "acme_domain", func(c *subs.Config, _ *store.Store) { c.MinInterval = -1 })
+	link := func() map[string]any {
+		t.Helper()
+		data, _ := pageData(t, fetch(e.h, "/"+token, chrome).Body.String())
+		block, _ := data["trust_tunnel"].(map[string]any)
+		links, _ := block["links"].([]any)
+		if len(links) != 1 {
+			t.Fatalf("page links = %v, want one", links)
+		}
+		return links[0].(map[string]any)
+	}
+	if l := link(); l["node_name"] != nil || l["host"] != nil {
+		t.Fatalf("switch off: %v %v", l["node_name"], l["host"])
+	}
+	set := subsettings.Defaults()
+	set.UserPage.ShowNodeNames = proto.Bool(true)
+	if _, err := e.cache.Update(e.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	if l := link(); l["node_name"] == nil || l["node_name"] == "" || l["host"] != "de1.example.com" {
+		t.Fatalf("switch on: %v %v", l["node_name"], l["host"])
 	}
 }
 

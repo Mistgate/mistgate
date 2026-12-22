@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { cases, devPage, sampleQr } from "./dev-data";
+import { dialogOpen, dialogView } from "./dialogs";
+import { dict } from "./i18n";
 import { awgConfig, awgDevice, nodeCode, normalize } from "./logic";
+import type { Ctx } from "./state";
 import { actions, data, dialog, state, text } from "./test-kit";
 import type { Lang, MgData } from "./types";
 import { view } from "./view";
@@ -64,12 +67,25 @@ describe("the page data holds no node address", () => {
 describe("the page draws no node address, in any language", () => {
   // one test a language: the whole page of every case is drawn (the table, on a computer and on a phone, is part of it)
   it.each(langs)("the page of every case, in %s", (lang) => {
+    let windows = 0;
     for (const name of hidden) {
-      const el = view(data(name), state("android", { returning: true, lang }, lang), actions());
-      expect(el.querySelector(".dom"), `${lang} ${name}`).toBeNull();
-      expect(text(el).match(nodeAddr)?.[0] ?? "", `${lang} ${name}`).toBe("");
+      const d = data(name);
+      const tabs = ["servers", "telegram", "devices"] as const;
+      const drawn: [string, HTMLElement][] = tabs.map((tab) => [tab, view(d, state("android", { returning: true, tab, lang }, lang), actions())]);
+      const c: Ctx = { d, s: state("windows", { tab: "devices", tt: { open: true, at: null, qr: true } }, lang), a: actions(), t: dict[lang], support: "" };
+      if (d.trust_tunnel?.links.length && dialogOpen(c)) {
+        const box = document.createElement("div");
+        box.append(...(dialogView(c).content as Node[]));
+        drawn.push(["the TrustTunnel window", box]);
+        windows++;
+      }
+      for (const [where, el] of drawn) {
+        for (const x of el.querySelectorAll(".dom")) expect(x.classList.contains("no"), `${lang} ${name}, ${where}: ${text(x)}`).toBe(true); // a reason, not an address
+        expect(text(el).match(nodeAddr)?.[0] ?? "", `${lang} ${name}, ${where}`).toBe("");
+      }
     }
-  }, 30_000);
+    expect(windows).toBeGreaterThan(2);
+  }, 60_000);
 
   it("the key form and its list of servers name a server by its country and mark", () => {
     for (const lang of langs) {
