@@ -168,6 +168,9 @@ func preparePayload(ctx context.Context, dataDir, snapshotDB string, masterKey [
 			if !strings.Contains(archivePath, "/") && strings.HasPrefix(archivePath, stagePrefix) {
 				return filepath.SkipDir // a backup's own work directory, this one's or one left by a crash
 			}
+			if archivePath == "adblock" { // internal/panel/app/adblock_wiring.go
+				return filepath.SkipDir // public lists: downloaded again when lost, and one replaced meanwhile fails the backup
+			}
 			return nil
 		}
 		if skipDataFile(archivePath) {
