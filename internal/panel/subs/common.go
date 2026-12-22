@@ -17,8 +17,13 @@ import (
 )
 
 // lockedReadTimeout bounds a database read made under a cache lock, which every request for the same thing waits for. On a
-// Worker the request's own context has no end, so without it one read that never answers would keep the lock.
+// Worker the request's own context has no end, so without it one read that never answers would keep the lock. The read does
+// not end with the request either: one app that gave up must not decide what the others get.
 const lockedReadTimeout = 10 * time.Second
+
+// lockedReadRetry is the pause after such a read failed: the requests that waited for it go on with what is known instead of
+// each trying, and waiting, in turn.
+const lockedReadRetry = 2 * time.Second
 
 // defaultSettings serves a handler built without a settings cache (tests, tools). Read-only.
 var defaultSettings = subsettings.Defaults()
@@ -39,6 +44,8 @@ type common struct {
 	brandV  instance.Settings
 	brandAt time.Time
 	brandOK bool
+	// brandRetry: no read before it, the last one failed (lockedReadRetry)
+	brandRetry time.Time
 }
 
 func newCommon(cfg Config) *common {
@@ -67,18 +74,19 @@ func (c *common) brand(ctx context.Context) instance.Settings {
 	if c.brandOK && c.cfg.BrandTTL > 0 && now.Sub(c.brandAt) < c.cfg.BrandTTL {
 		return c.brandV
 	}
-	if c.cfg.Brand != nil {
-		rctx, cancel := context.WithTimeout(ctx, lockedReadTimeout)
+	if c.cfg.Brand != nil && !now.Before(c.brandRetry) {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lockedReadTimeout)
 		defer cancel()
 		v, err := c.cfg.Brand(rctx)
 		if err == nil {
 			c.brandV, c.brandAt, c.brandOK = v, now, true
 			return v
 		}
+		c.brandRetry = c.cfg.Now().Add(lockedReadRetry)
 		c.cfg.Log.Warn("read brand for subscription", "code", "subscription_brand_read_failed", "err", err)
-		if c.brandOK {
-			return c.brandV
-		}
+	}
+	if c.brandOK {
+		return c.brandV
 	}
 	v := instance.Defaults()
 	v.BrandHead, v.BrandTail = c.cfg.Title, ""

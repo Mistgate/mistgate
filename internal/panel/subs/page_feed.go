@@ -44,6 +44,7 @@ type feedCache struct {
 	ann  []store.Announcement
 	annT time.Time
 	annK bool
+	annR time.Time // no read before it: the last one failed
 	news map[string]newsEntry
 }
 
@@ -59,11 +60,12 @@ func (c *common) announcements(ctx context.Context, lang string, now time.Time) 
 		return out
 	}
 	c.feed.mu.Lock()
-	if !c.feed.annK || now.Sub(c.feed.annT) >= announcementsTTL {
-		rctx, cancel := context.WithTimeout(ctx, lockedReadTimeout)
+	if (!c.feed.annK || now.Sub(c.feed.annT) >= announcementsTTL) && !c.cfg.Now().Before(c.feed.annR) {
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), lockedReadTimeout)
 		rows, err := c.cfg.Announcements(rctx)
 		cancel()
 		if err != nil {
+			c.feed.annR = c.cfg.Now().Add(lockedReadRetry)
 			c.cfg.Log.Warn("read announcements for the user page", "code", "user_page_announcements_failed", "err", err)
 		} else {
 			c.feed.ann, c.feed.annT, c.feed.annK = rows, now, true

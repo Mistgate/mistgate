@@ -77,11 +77,12 @@ func (s *Service) KnownSubscriptionToken(ctx context.Context, token string) bool
 	if now.Before(ix.retryAt) || (!ix.loadedAt.IsZero() && now.Sub(ix.loadedAt) < tokenIndexRefresh) {
 		return false
 	}
-	rctx, cancel := context.WithTimeout(ctx, tokenIndexTimeout)
+	// not with the request: an app that gave up would close the door to every new subscription for tokenIndexRetry
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), tokenIndexTimeout)
 	defer cancel()
 	hashes, err := s.st.Access().SubTokenHashes(rctx)
 	if err != nil {
-		ix.retryAt = now.Add(tokenIndexRetry)
+		ix.retryAt = s.now().Add(tokenIndexRetry) // from now: the read itself may have taken its whole time
 		return false
 	}
 	ix.mu.Lock()
