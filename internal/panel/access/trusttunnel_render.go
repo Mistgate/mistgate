@@ -45,7 +45,7 @@ func (s *Service) trustTunnelServers(ctx context.Context, u store.AccessUser, gs
 			Profile: f.Profile.Name, Protocol: f.Profile.Protocol, ProfileID: f.Profile.ID, Exit: egressOf(merged),
 		}
 		srv.IPv6Egress = ipv6Egress(f.Node, srv.Exit)
-		dnsServers, _ := dnsState.awg(ctx, f.Node) // same person-per-node IPv4 DNS pair used by AmneziaWG
+		dnsServers := dnsState.trustTunnel(ctx, f.Node) // same person-per-node IPv4 DNS pair used by AmneziaWG
 		input := protocols.RenderInput{
 			Format: plugin.FormatTTLink, Settings: merged,
 			Inbound: inboundView(nodeView(f.Node), spec, f.Inbound.CertPinSHA256),

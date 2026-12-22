@@ -9,12 +9,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/mirror"
+	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/subs"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
@@ -226,23 +228,110 @@ func (k *keptViews) Save(_ context.Context, v mirror.View) error {
 	return nil
 }
 
-// The answer rendered again for the mirrors carries what the app got and asks for no second mark.
+// The answer rendered again for the mirrors carries what the app got and asks for no second mark, whether the first was
+// stored or not.
 func TestNodeResolverAndTheMirrors(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("no database")} {
+		m := twoNodes(t)
+		kept := &keptViews{}
+		h, _ := m.handler(func(c *subs.Config) {
+			c.MinInterval, c.MaxPerHour, c.Mirror = -1, -1, kept
+			c.AfterResponse = func(f func()) { f() }
+		})
+		uid, tok := m.newUser("alice", nil)
+		m.exec(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, uid)
+		m.exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_1', 1)`)
+		m.resolverState("nod_1", true, resolverCaps, selfReport)
+		m.resolverState("nod_2", true, resolverCaps, selfReport)
+		m.giveErr = fail // were the mirrors' render to ask again, it would be a second call
+		body := fetch(h, "/"+tok+"?format=xray-json", v2rayNGUA).Body.String()
+		given := fail == nil
+		if m.gives != 1 || len(kept.bodies) != 1 || strings.Contains(body, "192.0.2.53") != given || strings.Contains(kept.bodies[0], "192.0.2.53") != given {
+			t.Errorf("mark %v: %d calls, %d kept, the answer:\n%s", fail, m.gives, len(kept.bodies), body)
+		}
+	}
+}
+
+// A mark that could not be stored is not asked again while the view is kept: the next view asks, and gives the address.
+func TestNodeResolverAfterAFailedMark(t *testing.T) {
 	m := twoNodes(t)
-	kept := &keptViews{}
+	now := time.Now()
 	h, _ := m.handler(func(c *subs.Config) {
-		c.MinInterval, c.MaxPerHour, c.Mirror = -1, -1, kept
-		c.AfterResponse = func(f func()) { f() }
+		c.MinInterval, c.MaxPerHour = 10*time.Second, -1
+		c.Now = func() time.Time { return now }
 	})
 	uid, tok := m.newUser("alice", nil)
 	m.exec(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, uid)
-	m.exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_1', 1)`)
 	m.resolverState("nod_1", true, resolverCaps, selfReport)
 	m.resolverState("nod_2", true, resolverCaps, selfReport)
-	m.giveErr = errors.New("no database") // were the mirrors' render to ask again, it would be a second call
-	body := fetch(h, "/"+tok+"?format=xray-json", v2rayNGUA).Body.String()
-	if m.gives != 1 || len(kept.bodies) != 1 || strings.Contains(body, "192.0.2.53") || strings.Contains(kept.bodies[0], "192.0.2.53") {
-		t.Errorf("%d calls, %d kept", m.gives, len(kept.bodies))
+	m.giveErr = errors.New("no database")
+	if got := routingDNS(t, h, tok, happUA); got != "9.9.9.9" || m.gives != 1 {
+		t.Fatalf("the failed mark: %s, %d calls", got, m.gives)
+	}
+	m.giveErr = nil
+	now = now.Add(time.Second)
+	if got := routingDNS(t, h, tok, happUA); got != "9.9.9.9" || m.gives != 1 {
+		t.Errorf("inside MinInterval: %s, %d calls", got, m.gives)
+	}
+	now = now.Add(time.Minute)
+	if got := routingDNS(t, h, tok, happUA); got != "192.0.2.53" || m.gives != 2 || m.marked() != 2 {
+		t.Errorf("a new view: %s, %d calls, %d marked", got, m.gives, m.marked())
+	}
+}
+
+// The nodes of an answer are those of its servers: the exit of a relayed server, not its entry; no node whose server the
+// answer does not have; none for a refused app.
+func TestNodeResolverNodesOfTheAnswer(t *testing.T) {
+	r := newRelayRig(t)
+	h, _ := r.handler(func(c *subs.Config) {
+		c.Routing, c.MinInterval, c.MaxPerHour = subs.HappRouting(dns.New(r.st)), -1, -1
+	})
+	uid, tok := r.user("alice", func(c *adminv1.CreateUserRequest) { c.GroupId = r.group })
+	r.exec(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, uid)
+	r.resolverState("nod_1", true, resolverCaps, selfReport)
+	// nod_2, the entry, has no resolver at all
+	if got := routingDNS(t, h, tok, happUA); got != "192.0.2.53" {
+		t.Errorf("a relayed server: %s", got)
+	}
+	r.exec(`UPDATE inbound SET direct_in_subscriptions = 0 WHERE id = ?`, r.exit)
+	if got := routingDNS(t, h, tok, happUA); got != "192.0.2.53" {
+		t.Errorf("only through the relay: %s", got)
+	}
+
+	// a server that is not in the answer does not count, ready or not
+	m := twoNodes(t)
+	mh, _ := m.handler(func(c *subs.Config) { c.MinInterval, c.MaxPerHour = -1, -1 })
+	uid, tok = m.newUser("bob", nil)
+	m.exec(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, uid)
+	m.resolverState("nod_1", true, resolverCaps, selfReport)
+	m.resolverState("nod_2", true, "node-resolver/1", selfReport)
+	m.exec(`UPDATE inbound SET direct_in_subscriptions = 0 WHERE node_id = 'nod_2'`)
+	if got := routingDNS(t, mh, tok, happUA); got != "192.0.2.53" {
+		t.Errorf("a hidden server: %s", got)
+	}
+
+	// a refused app gets the servers, and nothing is marked for it
+	m.exec(`UPDATE node SET resolver_given_unix = 0`)
+	m.gives = 0
+	if err := m.st.SetSettings(m.ctx, map[string]string{store.SettingLinkDeviceLimit: store.LinkModeStrict}); err != nil {
+		t.Fatal(err)
+	}
+	if got := routingDNS(t, mh, tok, happUA); got != "9.9.9.9" || m.gives != 0 || m.marked() != 0 {
+		t.Errorf("a refused app: %s, %d calls, %d marked", got, m.gives, m.marked())
+	}
+}
+
+// A Mihomo profile's dns section never has the address, so nothing is marked for it.
+func TestNodeResolverMihomoMarksNothing(t *testing.T) {
+	m := twoNodes(t)
+	h, _ := m.handler(func(c *subs.Config) { c.MinInterval, c.MaxPerHour = -1, -1 })
+	uid, tok := m.user("carol", nil) // Hysteria2 alone: an AmneziaWG proxy would carry its node's resolver
+	m.exec(`UPDATE user SET dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, uid)
+	m.resolverState("nod_1", true, resolverCaps, selfReport)
+	m.resolverState("nod_2", true, resolverCaps, selfReport)
+	body := fetch(h, "/"+tok, mihomoUA).Body.String()
+	if !strings.Contains(body, "9.9.9.9") || strings.Contains(body, "192.0.2.") || m.gives != 0 || m.marked() != 0 {
+		t.Errorf("%d calls, %d marked:\n%s", m.gives, m.marked(), body)
 	}
 }
 

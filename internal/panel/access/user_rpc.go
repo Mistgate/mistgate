@@ -367,6 +367,9 @@ func (s *Service) CreateUser(ctx context.Context, req *connect.Request[adminv1.C
 	s.tokens.add([32]byte(hash))
 	s.notify.StateChanged()
 	s.audit(ctx, actor(ctx), "user_create", map[string]any{"user": id, "name": name})
+	if trustTunnel && u.Status == StatusActive {
+		s.markTrustTunnelNodes(ctx, u)
+	}
 	created, err := s.loadUsers(ctx, id)
 	if err != nil {
 		return nil, err
@@ -788,6 +791,9 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 		}
 	}
 	reservation.markTouched(asked)
+	if trustTunnelKeyMade {
+		s.markTrustTunnelNodes(ctx, u)
+	}
 	if !u.AppTelegram && old.AppTelegram {
 		if err := s.revokeTelegramKey(ctx, actor(ctx), u.ID); err != nil {
 			return nil, err

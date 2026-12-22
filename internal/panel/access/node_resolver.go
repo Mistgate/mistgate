@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -15,9 +16,13 @@ import (
 // which nodes an answer uses and whether it may store their mark: an app's fetch and a key that is handed out do, the page
 // and a preview do not.
 
-// resolverNode is what the preset is decided by on one node.
-func resolverNode(n store.AccessNode) dns.ResolverNode {
-	return dns.ResolverNode{ID: n.ID, Caps: n.AgentCaps, On: n.ResolverOn, Marked: n.ResolverGiven, Report: store.NodeResolverReport{JSON: n.ResolverReport}}
+// resolverMarkTimeout bounds the one write of an answer that hands the address out.
+const resolverMarkTimeout = 5 * time.Second
+
+// resolverNode is what the preset is decided by on one node; tunnel: for an AmneziaWG config (dns.ResolverNode.Tunnel).
+func resolverNode(n store.AccessNode, tunnel bool) dns.ResolverNode {
+	return dns.ResolverNode{ID: n.ID, Tunnel: tunnel, Caps: n.AgentCaps, On: n.ResolverOn, Marked: n.ResolverGiven,
+		Report: store.NodeResolverReport{JSON: n.ResolverReport}}
 }
 
 // giveResolver is the dns.Mark of an answer that reaches the person.
@@ -25,6 +30,9 @@ func (s *Service) giveResolver(ctx context.Context, nodeIDs []string) error {
 	if s.cfg.GiveResolver == nil {
 		return errors.New("access: no way to mark a node")
 	}
+	// Not the request's context: an app that hangs up must not fail the mark, which the view may keep for the next fetch.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), resolverMarkTimeout)
+	defer cancel()
 	err := s.cfg.GiveResolver(ctx, nodeIDs)
 	if err != nil {
 		s.log.Warn("access: the answer goes out without the node resolver", "code", "resolver_mark_failed", "err", err)
@@ -50,7 +58,7 @@ func (s *Service) linkResolver(full []store.AccessInboundFull, servers []SubServ
 	for _, f := range full {
 		if slices.ContainsFunc(servers, func(srv SubServer) bool { return srv.NodeID == f.Node.ID }) &&
 			!slices.ContainsFunc(nodes, func(n dns.ResolverNode) bool { return n.ID == f.Node.ID }) {
-			nodes = append(nodes, resolverNode(f.Node))
+			nodes = append(nodes, resolverNode(f.Node, false))
 		}
 	}
 	if len(nodes) == 0 {

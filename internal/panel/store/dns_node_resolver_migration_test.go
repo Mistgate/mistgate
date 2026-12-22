@@ -52,4 +52,27 @@ func TestDNSNodeResolverMigration(t *testing.T) {
 		+ (SELECT count(*) FROM node_dns_option WHERE preset_id = ?1)`, id).Scan(&moved); err != nil || moved != 0 {
 		t.Errorf("moved onto it: %d %v", moved, err)
 	}
+
+	// Back with the preset assigned everywhere it can be: nothing keeps pointing at it.
+	fixtureInbound(t, s, "a")
+	execT(t, s, `INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at, dns_preset_id) VALUES ('usr_a', 'u', 'grp_a', 1, x'01', x'02', 1, ?)`, id)
+	execT(t, s, `UPDATE user_group SET dns_preset_id = ? WHERE id = 'grp_a'`, id)
+	execT(t, s, `INSERT INTO setting (k, v) VALUES ('dns.default_preset', ?)`, id)
+	execT(t, s, `INSERT INTO node_dns_option (node_id, preset_id, position, is_default) VALUES ('nod_a', ?, 0, 1)`, id)
+	execT(t, s, `INSERT INTO user_node_dns (user_id, node_id, preset_id, updated_at) VALUES ('usr_a', 'nod_a', ?, 1)`, id)
+	execT(t, s, `INSERT INTO link_dns_option (preset_id, position, is_default) VALUES (?, 0, 1)`, id)
+	execT(t, s, `INSERT INTO user_link_dns (user_id, preset_id, updated_at) VALUES ('usr_a', ?, 1)`, id)
+	if _, err := p.DownTo(ctx, 184); err != nil {
+		t.Fatalf("down with the preset in use: %v", err)
+	}
+	var left int
+	if err := s.R.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM user WHERE dns_preset_id = ?1) + (SELECT count(*) FROM user_group WHERE dns_preset_id = ?1)
+		+ (SELECT count(*) FROM setting WHERE v = ?1) + (SELECT count(*) FROM node_dns_option WHERE preset_id = ?1) + (SELECT count(*) FROM user_node_dns WHERE preset_id = ?1)
+		+ (SELECT count(*) FROM link_dns_option WHERE preset_id = ?1) + (SELECT count(*) FROM user_link_dns WHERE preset_id = ?1)
+		+ (SELECT count(*) FROM dns_preset WHERE id = ?1)`, id).Scan(&left); err != nil || left != 0 {
+		t.Errorf("left behind: %d %v", left, err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
 }

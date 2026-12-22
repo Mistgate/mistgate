@@ -26,6 +26,8 @@ func (*Service) issueTrustTunnelKey(context.Context, string, store.AccessUser) (
 
 func (*Service) revokeTrustTunnelKey(context.Context, string, string) error { return nil }
 
+func (*Service) markTrustTunnelNodes(context.Context, store.AccessUser) {}
+
 func (*Service) trustTunnelServers(context.Context, store.AccessUser, store.AccessGroups, []store.AccessInboundFull,
 	[]store.RelayLink, string, dns.Mark, SubOptions) ([]SubServer, error) {
 	return nil, nil

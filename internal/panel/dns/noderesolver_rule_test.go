@@ -35,6 +35,11 @@ func TestForNodes(t *testing.T) {
 	offNew := ruleNode("c", newAgent, false, false, "")
 	offStanding := ruleNode("c", newAgent, false, true, stoodBy)
 	old := ruleNode("d", "node-resolver/1", true, false, selfReport)
+	offStale := ruleNode("c", newAgent, false, false, selfReport) // switched off before the mark, its report still says SELF
+	deaf := ruleNode("a", newAgent, true, true, `{"mode":"RESOLVER_MODE_SELF","errorCode":"listen_failed"}`)
+	walled := ruleNode("a", newAgent, true, true, `{"mode":"RESOLVER_MODE_SELF","errorCode":"firewall_failed"}`)
+	deafKey, walledKey, fineKey := deaf, walled, ready
+	deafKey.Tunnel, walledKey.Tunnel, fineKey.Tunnel = true, true, true
 	for _, c := range []struct {
 		name     string
 		nodes    []ResolverNode
@@ -52,6 +57,13 @@ func TestForNodes(t *testing.T) {
 		{name: "one off after it was given", nodes: []ResolverNode{ready, offStanding}, want: "192.0.2.53"},
 		{name: "all off", nodes: []ResolverNode{offStanding}},
 		{name: "off and never marked", nodes: []ResolverNode{offNew}},
+		{name: "off, never marked, an old report", nodes: []ResolverNode{offStale}},
+		{name: "off, never marked, an old report, among ready ones", nodes: []ResolverNode{ready, offStale}, mark: []string{"a", "c"}},
+		{name: "no socket, a link", nodes: []ResolverNode{deaf}, want: "192.0.2.53"},
+		{name: "no redirect, a link", nodes: []ResolverNode{walled}, want: "192.0.2.53"},
+		{name: "no socket, an AmneziaWG config", nodes: []ResolverNode{deafKey}},
+		{name: "no redirect, an AmneziaWG config", nodes: []ResolverNode{walledKey}},
+		{name: "a working tunnel", nodes: []ResolverNode{fineKey}, want: "192.0.2.53"},
 		{name: "old agent", nodes: []ResolverNode{old}},
 		{name: "old agent among ready ones", nodes: []ResolverNode{ready, old}},
 		{name: "block, no list yet", nodes: []ResolverNode{ready}, blockAds: true, want: "192.0.2.54"},

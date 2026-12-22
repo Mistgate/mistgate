@@ -99,6 +99,17 @@ func TestKeysWithTheNodeResolver(t *testing.T) {
 	}
 	stale("after the fetch")
 
+	// Nothing answers inside this node's tunnels: a new key gets the servers, the one already issued stays.
+	const deaf = `{"mode":"RESOLVER_MODE_SELF","errorCode":"listen_failed"}`
+	e.resolverState("nod_de1", true, resolverCaps, deaf)
+	stale("no socket in the tunnel")
+	other := must(e.s.CreateAwgDevice(e.ctx, req(&adminv1.CreateAwgDeviceRequest{UserId: uid, ProfileId: m.profile, Platform: "ios", Label: "tablet"}))).Msg
+	for _, c := range other.Configs {
+		if confDNS(c.Conf) != keyServers {
+			t.Errorf("no socket in the tunnel: %s has %s", c.NodeId, confDNS(c.Conf))
+		}
+	}
+
 	e.resolverState("nod_de1", false, resolverCaps, stoodBy)
 	stale("switched off: the node still answers")
 	e.resolverState("nod_de1", true, resolverCaps, `{"mode":"RESOLVER_MODE_SELF","check":"RESOLVER_CHECK_FAILED"}`)
@@ -157,5 +168,30 @@ func TestTrustTunnelWithTheNodeResolver(t *testing.T) {
 	upstreams("a view of a marked node", false, "192.0.2.53")
 	if len(*calls) != 1 {
 		t.Errorf("calls: %v", *calls)
+	}
+	// TrustTunnel is served by the node's process: a tunnel that cannot answer is none of its concern.
+	e.resolverState("nod_de1", true, resolverCaps, `{"mode":"RESOLVER_MODE_SELF","errorCode":"firewall_failed"}`)
+	upstreams("the tunnels' firewall failed", false, "192.0.2.53")
+}
+
+// A key issued with the person's card marks too: the person may only take its links from their page, which writes nothing.
+func TestTrustTunnelKeyFromTheCardMarksTheNode(t *testing.T) {
+	r := newTrustTunnelKeyRig(t, 5, "acme_domain")
+	e := r.e
+	var fail error
+	calls := e.marking(&fail)
+	e.resolverState("nod_de1", true, resolverCaps, selfReport)
+	e.sql(`UPDATE user SET app_trusttunnel = 0, dns_preset_id = ? WHERE id = ?`, dns.NodeResolverPresetID, r.userID)
+	apps := &adminv1.AppToggles{Happ: true, Amnezia: true, TrustTunnel: new(true)}
+	must(e.s.UpdateUser(e.ctx, req(&adminv1.UpdateUserRequest{UserId: r.userID, Apps: apps})))
+	if len(*calls) != 1 || !slices.Equal((*calls)[0], []string{"nod_de1"}) {
+		t.Errorf("switched on: %v", *calls)
+	}
+	page := must(e.s.SubscriptionWith(e.ctx, r.token, SubOptions{IncludeTrustTunnel: true, NoTouch: true}))
+	if len(page.TrustTunnel) != 1 {
+		t.Fatalf("links on the page: %+v", page.TrustTunnel)
+	}
+	if d, err := ttwire.DecodeDeepLink(page.TrustTunnel[0].URI); err != nil || !slices.Equal(d.DNSUpstreams, []string{"192.0.2.53"}) {
+		t.Errorf("the page: %v %v", d.DNSUpstreams, err)
 	}
 }

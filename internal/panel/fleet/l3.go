@@ -86,6 +86,7 @@ type l3MemoState struct {
 	WarpAsk       time.Time               `json:"q,omitzero"`
 	Resolver      l3HealthMemo            `json:"r,omitzero"` // see resolverStats
 	ResolverMode  agentv1.ResolverMode    `json:"rm,omitempty"`
+	ResolverGiven bool                    `json:"rg,omitempty"` // ResolverHealth.address_given of the stored report
 }
 
 type l3HealthMemo struct {

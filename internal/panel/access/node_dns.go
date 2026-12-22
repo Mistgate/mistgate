@@ -92,14 +92,25 @@ func (n *nodeDNS) preset(id string) (dns.Preset, error) {
 
 // awg is what an AWG config of the node carries: the plain IPv4 resolvers of the preset that applies there (the node's own
 // resolver where the preset hands it out), and whether the preset's split-direct rules are lost (a .conf carries one pair of
-// addresses, no split). TrustTunnel takes the same list.
+// addresses, no split).
 func (n *nodeDNS) awg(ctx context.Context, node store.AccessNode) (servers []string, splitLost bool) {
+	return n.plain(ctx, node, true)
+}
+
+// trustTunnel is the same list in a TrustTunnel link. The node's resolver is answered there by the node's process, not through
+// a redirect inside a tunnel, so a fault of the tunnels does not take it away.
+func (n *nodeDNS) trustTunnel(ctx context.Context, node store.AccessNode) []string {
+	servers, _ := n.plain(ctx, node, false)
+	return servers
+}
+
+func (n *nodeDNS) plain(ctx context.Context, node store.AccessNode, tunnel bool) (servers []string, splitLost bool) {
 	pre, ok := n.on(node.ID)
 	if !ok {
 		return nil, false
 	}
 	// pre is a copy: the address of this node never gets into the presets that are kept.
-	return awgServers(pre.ForNodes(ctx, []dns.ResolverNode{resolverNode(node)}, n.s.now(), n.mark))
+	return awgServers(pre.ForNodes(ctx, []dns.ResolverNode{resolverNode(node, tunnel)}, n.s.now(), n.mark))
 }
 
 // dnsSig is the resolver pair an AWG config carries for these servers (what awg.PickDNS puts in the .conf). A key holds the
@@ -136,7 +147,7 @@ func (s *Service) markDNSStale(u store.AccessUser, gs store.AccessGroups, full [
 			if !seen {
 				if pre, ok := n.on(f.Node.ID); ok {
 					// What a new key would carry. Nothing is written: the mark waits until the key is got.
-					servers, _ := awgServers(pre.ForNodes(context.Background(), []dns.ResolverNode{resolverNode(f.Node)}, s.now(), dns.PreviewMark))
+					servers, _ := awgServers(pre.ForNodes(context.Background(), []dns.ResolverNode{resolverNode(f.Node, true)}, s.now(), dns.PreviewMark))
 					cur = applies{pre, dnsSig(servers)}
 				}
 				now[f.Node.ID] = cur
@@ -150,7 +161,9 @@ func (s *Service) markDNSStale(u store.AccessUser, gs store.AccessGroups, full [
 
 // stillAnswered says that a key holding the node's resolver stays good although a new one would differ: under the preset that
 // hands the address out, a marked node with "node-resolver/2" answers it also switched off, down or out of reach. What makes
-// such a key old: the preset's block_ads switched on or off, another preset, an agent that lost "node-resolver/2".
+// such a key old: the preset's block_ads switched on or off, another preset, an agent that lost "node-resolver/2". One case
+// waits: a key with .53 whose node is switched off (or whose tunnels cannot answer) when block_ads is switched on stays good
+// until the node is on again, since until then a new key would not carry .54 either.
 func stillAnswered(pre dns.Preset, n store.AccessNode, held, now string) bool {
 	if pre.ID != dns.NodeResolverPresetID || !n.ResolverGiven || !store.CapabilityPresent(n.AgentCaps, agentcap.NodeResolverStandby) {
 		return false

@@ -65,7 +65,10 @@ func (p Preset) onNodes(nodes []ResolverNode, now time.Time) (out Preset, unmark
 			ids = append(ids, n.ID)
 			on, lacks = on || n.On, lacks || !n.Marked
 		}
-		ready = ready && msg.Ready
+		// Inside an AmneziaWG tunnel the address is a redirect of the node's firewall to a socket of the resolver: with either
+		// broken nothing answers. The node's process, which serves the other ways, is not concerned.
+		deaf := n.Tunnel && (msg.ErrorCode == "listen_failed" || msg.ErrorCode == "firewall_failed")
+		ready = ready && msg.Ready && !deaf
 		allBlock = allBlock && n.On && msg.BlockSupported && msg.BlockNames > 0
 	}
 	if on && lacks {
