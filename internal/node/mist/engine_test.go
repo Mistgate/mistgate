@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -349,12 +350,40 @@ func TestResumeOnSecondTLSConnectionKeepsOneOrigin(t *testing.T) {
 	if stats.Path != "B" || !stats.Connected || stats.Epoch != 2 || r.out.tcpCalls.Load() != 1 {
 		t.Fatalf("resume opened another destination or failed: %+v", stats)
 	}
-	report, _ := r.e.Collect(r.ctx)
-	if len(report.Sessions) != 1 || len(report.Traffic) != 1 || report.Traffic[0].Up != 11 || report.Traffic[0].Down != 11 {
-		t.Fatalf("resume changed accounting: %+v", report)
+	report := r.settle(t, plugin.UserTraffic{CredID: "a", InboundID: r.spec.ID, Up: 11, Down: 11})
+	if len(report.Sessions) != 1 {
+		t.Fatalf("resume changed sessions: %+v", report)
 	}
 }
 
+// settle adds up collected deltas until they reach want, then checks the exact
+// totals. Mist counts a download when its ACK arrives, just after the peer's Read.
+func (r *rig) settle(t *testing.T, want ...plugin.UserTraffic) engine.Collected {
+	t.Helper()
+	got := make([]plugin.UserTraffic, len(want))
+	for i, w := range want {
+		got[i].CredID, got[i].InboundID = w.CredID, w.InboundID
+	}
+	for deadline := time.Now().Add(time.Second); ; time.Sleep(5 * time.Millisecond) {
+		report, err := r.e.Collect(r.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range report.Traffic {
+			i := slices.IndexFunc(got, func(g plugin.UserTraffic) bool { return g.CredID == u.CredID && g.InboundID == u.InboundID })
+			if i < 0 {
+				t.Fatalf("unexpected traffic %+v", u)
+			}
+			got[i].Up, got[i].Down = got[i].Up+u.Up, got[i].Down+u.Down
+		}
+		if slices.Equal(got, want) {
+			return report
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("traffic %+v, want %+v", got, want)
+		}
+	}
+}
 func TestHardExpiryAndListenerLifecycle(t *testing.T) {
 	r := newRig(t)
 	a, token := r.issue(t, "a")
