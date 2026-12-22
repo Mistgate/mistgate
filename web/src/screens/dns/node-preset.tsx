@@ -333,7 +333,7 @@ export function NodePresetAsk({ preset, was, ready, catalog, t, owner, onClose, 
         {ready && <NodeWarnings r={ready} t={t} owner={owner} />}
         <Warn title={t("np.w.keys")}>
           {t("np.w.keysText")}
-          {!(ready && ready.ready === ready.total && ready.on === ready.total) && (
+          {(!ready || ready.ready < ready.total || ready.on < ready.total || ready.nodes?.some((n) => stateOf(n) === S.DEGRADED)) && (
             <>
               {t("rsv.sep")}
               {t("np.w.keysLater")}

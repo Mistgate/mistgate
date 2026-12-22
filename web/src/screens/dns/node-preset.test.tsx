@@ -278,6 +278,7 @@ describe("the question before it goes to everyone", () => {
     ["the resolver is on nowhere", [node("de1", false, S.OFF), msk1], [en["np.w.none"]]],
     ["an old agent, the resolver off at one", [de1, nl1, fi1, msk1], ["The agent is outdated on msk1", "The resolver is off on fi1"]],
     ["trouble comes first", [msk1, node("nl1", true, S.DEGRADED, true), down("fi1"), de1], ["fi1 does not answer", fill(en["rsv.h.awg"], { names: "nl1" }), "The agent is outdated on msk1"]],
+    ["trouble in AmneziaWG alone", [de1, node("nl1", true, S.DEGRADED, true)], [fill(en["rsv.h.awg"], { names: "nl1" })]],
     ["switched on, no report yet", [de1, node("nl1", true, S.UNKNOWN)], ["No fresh report from nl1"]],
     ["many names", ["a1", "a2", "a3", "a4", "a5"].map(down), ["a1, a2, a3 and 2 more do not answer"]],
   ])("warns: %s", async (_name, nodes, said) => {
@@ -286,7 +287,7 @@ describe("the question before it goes to everyone", () => {
     await press(dot(NODE));
     expect(warnings()).toEqual([...said, en["np.w.keys"]]);
     expect(dialog()!.textContent).toContain(en["np.w.singbox"]);
-    expect(dialog()!.textContent!.includes(en["np.w.keysLater"])).toBe(nodes.some((n) => !n.enabled || !n.resolver?.ready));
+    expect(dialog()!.textContent!.includes(en["np.w.keysLater"])).toBe(nodes.some((n) => !n.enabled || !n.resolver?.ready || n.resolver.state === S.DEGRADED));
     expect(dialog()!.querySelectorAll(".np-bad")).toHaveLength(said.filter((s) => /do(es)? not answer|only in some/.test(s)).length);
     expect(confirm()!.disabled).toBe(false);
   });
