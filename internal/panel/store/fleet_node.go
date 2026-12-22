@@ -112,6 +112,9 @@ func scanNode(r rowScanner) (NodeRow, error) {
 	_ = json.Unmarshal([]byte(dns), &n.DNSResolvers)
 	n.CertSerial = serial.String
 	n.BootAt, n.LastSeenAt, n.LastConnectedAt, n.LastDisconnectedAt = fleetTime(boot), fleetTime(seen), fleetTime(conn), fleetTime(disc)
+	if n.AgentBuilt > maxFleetUnix {
+		n.AgentBuilt = 0
+	}
 	n.LastSeq, n.DesiredRevision, n.AppliedRevision = uint64(lastSeq), uint64(desRev), uint64(appRev)
 	n.CreatedAt = fleetTime(created)
 	n.RetiredAt = fleetTime(retired.Int64)

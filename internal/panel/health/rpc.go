@@ -306,6 +306,9 @@ func (r rpc) DismissAlert(ctx context.Context, req *connect.Request[adminv1.Dism
 		action = "health.reopen_alert"
 	}
 	s.audit(ctx, action, map[string]string{"alert_id": a.ID, "kind": a.Kind, "node_id": a.NodeID})
+	if !req.Msg.Reopen {
+		s.transition(a, true) // the notifier takes back what it still had to say and forgets the alert, so a later one is news
+	}
 	names, _ := s.nodeNames(ctx)
 	fixable, err := s.fixOffers(ctx)
 	if err != nil {
@@ -733,7 +736,7 @@ func (r rpc) RunDoctor(ctx context.Context, req *connect.Request[adminv1.RunDoct
 			return nil, err
 		}
 		if rep.Error != "" {
-			return nil, precondition("the node cannot run the doctor now: " + store.Clip(rep.Error, 64))
+			return nil, precondition("the node cannot run the doctor now: " + store.CleanClip(rep.Error, 64))
 		}
 	} else {
 		nodes, err := s.st.Nodes(ctx, false)
@@ -837,7 +840,7 @@ func (r rpc) plan(ctx context.Context, n store.NodeRow, fix string, params map[s
 		return nil, err
 	}
 	if !cr.Ok {
-		return nil, precondition("the node cannot do this fix: " + store.Clip(cr.Error, 120))
+		return nil, precondition("the node cannot do this fix: " + store.CleanClip(cr.Error, 120))
 	}
 	if cr.Params["noop"] == "1" {
 		// Nothing to fix any more: the warning came from an older report. The node re-checks only after a real fix, so
@@ -860,7 +863,7 @@ func (r rpc) plan(ctx context.Context, n store.NodeRow, fix string, params map[s
 	}
 	s.plans[id] = fixPlan{node: n.ID, fix: fix, params: params, expires: now.Add(planTTL)}
 	s.fixMu.Unlock()
-	detail := store.Clip(cr.Detail, 256)
+	detail := store.CleanClip(cr.Detail, 256)
 	audit := map[string]string{"node_id": n.ID, "fix_id": fix, "detail": detail}
 	maps.Copy(audit, params)
 	s.audit(ctx, "health.fix_plan", audit)
@@ -1023,11 +1026,11 @@ func (r rpc) apply(ctx context.Context, n store.NodeRow, fix string, params map[
 	if err != nil {
 		return nil, err
 	}
-	audit := map[string]string{"node_id": n.ID, "fix_id": fix, "ok": fmt.Sprint(cr.Ok), "error": store.Clip(cr.Error, 120), "affected": fmt.Sprint(cr.Affected)}
+	audit := map[string]string{"node_id": n.ID, "fix_id": fix, "ok": fmt.Sprint(cr.Ok), "error": store.CleanClip(cr.Error, 120), "affected": fmt.Sprint(cr.Affected)}
 	maps.Copy(audit, params)
 	s.audit(ctx, "health.apply_fix", audit)
 
-	resp := &adminv1.ApplyFixResponse{Applied: cr.Ok, Error: store.Clip(cr.Error, 120), Affected: cr.Affected, ResultParams: cr.Params}
+	resp := &adminv1.ApplyFixResponse{Applied: cr.Ok, Error: store.CleanClip(cr.Error, 120), Affected: cr.Affected, ResultParams: cr.Params}
 	if cr.Ok {
 		s.fixMu.Lock()
 		s.recentFix[n.ID+"/"+fix] = s.now()

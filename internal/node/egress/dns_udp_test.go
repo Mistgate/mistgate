@@ -161,8 +161,13 @@ func TestUDPConfirmNXDOMAIN(t *testing.T) {
 			}
 			b = b[:n]
 			if tc.mode != "" || tc.code != 0 || tc.wrong {
-				if tc.mode != "" && !tcpDNSIsDown(tcpDNSKey{out.ad.PluggableOutbound.(*stage), dnsTestAddr()}) {
-					t.Fatal("failure not cached")
+				if tc.mode != "" { // the mark follows the probe, in the background
+					key := tcpDNSKey{out.ad.PluggableOutbound.(*stage), dnsTestAddr()}
+					for deadline := time.Now().Add(3 * time.Second); !tcpDNSIsDown(key); time.Sleep(20 * time.Millisecond) {
+						if time.Now().After(deadline) {
+							t.Fatal("failure not cached")
+						}
+					}
 				}
 				if !bytes.Equal(b, original) {
 					t.Fatal("original response changed")
@@ -188,15 +193,21 @@ func TestUDPConfirmNXDOMAIN(t *testing.T) {
 }
 
 func TestUDPNoRetryOtherPort(t *testing.T) {
-	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	var pc net.PacketConn
+	var ln net.Listener
+	for try := 0; ln == nil; try++ { // a port that is free for UDP can be taken for TCP
+		var err error
+		if pc, err = net.ListenPacket("udp4", "127.0.0.1:0"); err != nil {
+			t.Fatal(err)
+		}
+		if ln, err = net.Listen("tcp4", pc.LocalAddr().String()); err != nil {
+			pc.Close()
+			if try == 20 {
+				t.Fatal(err)
+			}
+		}
 	}
 	defer pc.Close()
-	ln, err := net.Listen("tcp4", pc.LocalAddr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
 	defer ln.Close()
 	accepted := make(chan struct{}, 1)
 	go func() {
@@ -532,5 +543,156 @@ func TestUDPAnsweredQueriesLeaveTheTable(t *testing.T) {
 	uc.dnsMu.Unlock()
 	if left != 0 {
 		t.Fatalf("%d answered queries still in the table", left)
+	}
+}
+
+// Only what can be a DNS query is remembered: a longer datagram goes out but takes no room in the table, and the table
+// of one session stays small.
+func TestUDPQueryTableIsBounded(t *testing.T) {
+	addr := dnsTestAddr()
+	sink, err := net.ListenPacket("udp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Close()
+	st := New(nil, AllowPrivate()).ad.PluggableOutbound.(*stage)
+	dst := func() *outbounds.AddrEx { return &outbounds.AddrEx{Host: "127.0.0.1", Port: dnsPort} }
+	c, err := st.UDP(dst())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	uc := c.(*udpConn)
+	held := func() (n, bytes int) {
+		uc.dnsMu.Lock()
+		defer uc.dnsMu.Unlock()
+		for _, q := range uc.dnsQueries {
+			n, bytes = n+1, bytes+len(q.wire)
+		}
+		return
+	}
+	long := append(testDNSQuery(t), make([]byte, maxDNSQueryBytes)...)
+	if _, err := c.WriteTo(long, dst()); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := held(); n != 0 {
+		t.Fatalf("a datagram of %d bytes is remembered", len(long))
+	}
+	full := append(testDNSQuery(t), make([]byte, maxDNSQueryBytes-len(testDNSQuery(t)))...)
+	for i := range 4 * maxDNSQueries {
+		full[0], full[1] = byte(i>>8), byte(i)
+		if _, err := c.WriteTo(full, dst()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, bytes := held(); n == 0 || n > maxDNSQueries || bytes > 64<<10 {
+		t.Fatalf("%d queries, %d bytes held for one session", n, bytes)
+	}
+}
+
+// A name whose TCP answer never comes does not turn the check off: the resolver still answers the node's own question
+// over TCP, so the next NXDOMAIN, of anyone, is checked.
+func TestUDPSilentNameKeepsTCPCheckOn(t *testing.T) {
+	clearDNSDown()
+	t.Cleanup(clearDNSDown)
+	addr := dnsTestAddr()
+	udp, err := net.ListenPacket("udp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer udp.Close()
+	ln, err := net.Listen("tcp4", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() { // NXDOMAIN over UDP, for every name
+		b := make([]byte, 2048)
+		for {
+			n, a, e := udp.ReadFrom(b)
+			if e != nil {
+				return
+			}
+			var m dnsmessage.Message
+			if m.Unpack(b[:n]) != nil {
+				continue
+			}
+			m.Response, m.RCode = true, dnsmessage.RCodeNameError
+			if ans, e := m.Pack(); e == nil {
+				udp.WriteTo(ans, a)
+			}
+		}
+	}()
+	probed := make(chan struct{}, 8)
+	go func() { // over TCP: silence for silent.test., an answer for any other name
+		for {
+			conn, e := ln.Accept()
+			if e != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				var size [2]byte
+				if _, e := io.ReadFull(conn, size[:]); e != nil {
+					return
+				}
+				q := make([]byte, binary.BigEndian.Uint16(size[:]))
+				if _, e := io.ReadFull(conn, q); e != nil {
+					return
+				}
+				var m dnsmessage.Message
+				if m.Unpack(q) != nil || len(m.Questions) != 1 {
+					return
+				}
+				if m.Questions[0].Name.String() == "silent.test." {
+					time.Sleep(2 * time.Second)
+					return
+				}
+				m.Response = true
+				ans, e := m.Pack()
+				if e != nil {
+					return
+				}
+				binary.BigEndian.PutUint16(size[:], uint16(len(ans)))
+				conn.Write(append(size[:], ans...))
+				if m.Questions[0].Name.String() == "." {
+					probed <- struct{}{}
+				}
+			}()
+		}
+	}()
+	out := New(nil, AllowPrivate())
+	ask := func(name string) dnsmessage.RCode {
+		t.Helper()
+		c, err := out.UDP(addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		q := testDNSMessage(t, 0)
+		q.Response = false
+		q.Questions[0].Name = dnsmessage.MustNewName(name)
+		if _, err = c.WriteTo(mustDNSPack(t, q), addr); err != nil {
+			t.Fatal(err)
+		}
+		b := make([]byte, 4096)
+		n, _, err := c.ReadFrom(b)
+		var m dnsmessage.Message
+		if err != nil || m.Unpack(b[:n]) != nil {
+			t.Fatal("no answer", err)
+		}
+		return m.RCode
+	}
+	if code := ask("silent.test."); code != dnsmessage.RCodeNameError {
+		t.Fatalf("silent name: %v", code)
+	}
+	select {
+	case <-probed:
+	case <-time.After(3 * time.Second):
+		t.Log("no question of the node's own")
+	}
+	time.Sleep(100 * time.Millisecond)
+	if code := ask("example.test."); code != dnsmessage.RCodeSuccess {
+		t.Fatalf("the check is off after one silent name: %v", code)
 	}
 }

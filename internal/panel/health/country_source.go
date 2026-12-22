@@ -21,6 +21,8 @@ type CountryConfig struct {
 	// IPv6: also measure nodes with working IPv6 when their IPv6 entry is on or IPv4 is blocked (including TCP-only) or partial,
 	// in separate rounds (CountryRound.Family 6).
 	IPv6 bool
+	// Unknown: the settings could not be read. Nothing is measured and the open country alerts are held.
+	Unknown bool
 }
 
 // CountrySource measures from inside a country.
@@ -72,6 +74,8 @@ type CountryObserved struct {
 	Probes  []ObservedProbe
 	NoProbe []string // named operators without a matching online home or mobile probe
 	Asked   []string // operators pinned in the control request, whether or not their probes answered
+	// Refused are the keys of targets the source would not measure (it rejected the address): the rest of the round stands.
+	Refused []string
 }
 
 // ObservedProbe is one probe of the round.

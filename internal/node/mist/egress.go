@@ -8,26 +8,60 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mistgate/mist/session"
+
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
 )
 
 var errRefused = errors.New("mist: egress refused")
 
+// Connections to sites that are still being set up. A dead site holds its place until the dial gives up, so each person
+// has a share: a full session may dial all of its streams at once, and it takes several such people to fill the node.
+const (
+	pendingPerPerson = session.MaxStreamLimit
+	pendingPerNode   = 4 * pendingPerPerson
+)
+
+type pendingDials struct {
+	mu     sync.Mutex
+	total  int
+	people map[string]int
+}
+
+func (p *pendingDials) take(person string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.total >= pendingPerNode || p.people[person] >= pendingPerPerson {
+		return false
+	}
+	p.total++
+	p.people[person]++
+	return true
+}
+
+func (p *pendingDials) give(person string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.total--
+	if p.people[person]--; p.people[person] == 0 {
+		delete(p.people, person)
+	}
+}
+
 func (in *inbound) dial(ctx context.Context, principal, network, address string) (net.Conn, error) {
 	if ctx.Err() != nil || !in.allow(principal) {
 		return nil, errRefused
 	}
-	select {
-	case in.e.pending <- struct{}{}:
-	default:
+	person := in.person(principal)
+	if !in.e.pending.take(person) {
 		return nil, errRefused
 	}
 	// Egress predates DialContext. Close late results and hold the slot until
 	// the actual call returns, even if the stream times out or is revoked.
 	ready := make(chan net.Conn)
 	go func() {
-		defer func() { <-in.e.pending }()
+		defer in.e.pending.give(person)
 		c, err := in.open(principal, network, address)
 		if err != nil {
 			if c != nil {

@@ -386,6 +386,59 @@ func (s *Store) PanelDecoySource(ctx context.Context) (string, error) {
 	return v, err
 }
 
+// What a write of a site may require, so that it lands on what was looked at (an approved plan, a check made before the
+// write): the files the site holds now, or that it is still a draft. It travels in the context, down to the batch that writes.
+type decoyExpect struct {
+	bundle string // the current files' hash; "" = any
+	draft  bool
+}
+
+type decoyExpectKey struct{}
+
+func decoyExpected(ctx context.Context) decoyExpect {
+	e, _ := ctx.Value(decoyExpectKey{}).(decoyExpect)
+	return e
+}
+
+// WithDecoyBundle makes the writes of a site under ctx fail with ErrDecoySiteChanged unless it holds these files.
+func WithDecoyBundle(ctx context.Context, hash string) context.Context {
+	e := decoyExpected(ctx)
+	e.bundle = hash
+	return context.WithValue(ctx, decoyExpectKey{}, e)
+}
+
+// WithDecoyDraft makes the writes of a site under ctx fail with ErrDecoySiteNotDraft unless it is a draft.
+func WithDecoyDraft(ctx context.Context) context.Context {
+	e := decoyExpected(ctx)
+	e.draft = true
+	return context.WithValue(ctx, decoyExpectKey{}, e)
+}
+
+// DecoyBundleExpected is the hash WithDecoyBundle put into ctx, "" for none.
+func DecoyBundleExpected(ctx context.Context) string { return decoyExpected(ctx).bundle }
+
+// decoyExpectGuard goes into the batch of a write of the site; with nothing expected it asks only that the site exists.
+func decoyExpectGuard(ctx context.Context, id string) Stmt {
+	e := decoyExpected(ctx)
+	return guard(`SELECT EXISTS (SELECT 1 FROM decoy_site WHERE id = ? AND (? = '' OR bundle_hash = ?) AND (? = 0 OR state = 'draft'))`,
+		id, e.bundle, e.bundle, e.draft)
+}
+
+// decoyExpectFailed says which expectation a lost batch missed; nil when both hold, so another guard lost it.
+func (s *Store) decoyExpectFailed(ctx context.Context, id string) error {
+	site, err := s.DecoySite(ctx, id)
+	if err != nil {
+		return err
+	}
+	switch e := decoyExpected(ctx); {
+	case e.draft && site.State != DecoyStateDraft:
+		return ErrDecoySiteNotDraft
+	case e.bundle != "" && site.BundleHash != e.bundle:
+		return ErrDecoySiteChanged
+	}
+	return nil
+}
+
 // SetPanelDecoySource stores "builtin" or "dir", or "site:<id>" for a ready site.
 func (s *Store) SetPanelDecoySource(ctx context.Context, source string) error {
 	id, isSite := strings.CutPrefix(source, "site:")
@@ -393,12 +446,13 @@ func (s *Store) SetPanelDecoySource(ctx context.Context, source string) error {
 		return s.SetSettingIfChanged(ctx, PanelDecoySourceKey, source)
 	}
 	_, err := s.batch(ctx,
+		decoyExpectGuard(ctx, id),
 		guard(`SELECT EXISTS (SELECT 1 FROM decoy_site WHERE id = ? AND state = 'ready')`, id),
 		Stmt{Query: `INSERT INTO setting (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, Args: []any{PanelDecoySourceKey, source}},
 	)
 	if errors.Is(err, errGuard) {
-		if _, serr := s.DecoySite(ctx, id); serr != nil {
-			return serr
+		if eerr := s.decoyExpectFailed(ctx, id); eerr != nil {
+			return eerr
 		}
 		return ErrDecoySiteDraft
 	}
@@ -476,7 +530,7 @@ func (s *Store) SetDecoySiteReady(ctx context.Context, now time.Time, id string,
 		state = DecoyStateReady
 	}
 	stmts := []Stmt{
-		guard(`SELECT EXISTS (SELECT 1 FROM decoy_site WHERE id = ?)`, id),
+		decoyExpectGuard(ctx, id),
 		{Query: `UPDATE decoy_site SET state = ?, updated_at = ?, updated_by = ? WHERE id = ?`, Args: []any{state, unix(now), by, id}},
 	}
 	if !ready {
@@ -486,6 +540,9 @@ func (s *Store) SetDecoySiteReady(ctx context.Context, now time.Time, id string,
 	}
 	if _, err := s.batch(ctx, stmts...); err != nil {
 		if errors.Is(err, errGuard) {
+			if eerr := s.decoyExpectFailed(ctx, id); eerr != nil {
+				return DecoySiteRow{}, eerr
+			}
 			return DecoySiteRow{}, s.inUseOr(ctx, id, err)
 		}
 		return DecoySiteRow{}, err
@@ -506,7 +563,7 @@ func (s *Store) AddDecoySiteVersion(ctx context.Context, now time.Time, id strin
 	}
 	at := unix(now)
 	_, err = s.batch(ctx,
-		guard(`SELECT EXISTS (SELECT 1 FROM decoy_site WHERE id = ?)`, id),
+		decoyExpectGuard(ctx, id),
 		bundleUpsert(b),
 		versionInsert(id, b.Hash(), at, by, meta),
 		Stmt{Query: `UPDATE decoy_site SET bundle_hash = ?, updated_at = ?, updated_by = ? WHERE id = ?`, Args: []any{b.Hash(), at, by, id}},
@@ -529,6 +586,7 @@ func (s *Store) RevertDecoySite(ctx context.Context, now time.Time, id string, s
 	}
 	at := unix(now)
 	_, err = s.batch(ctx,
+		decoyExpectGuard(ctx, id),
 		guard(`SELECT EXISTS (SELECT 1 FROM decoy_site_version WHERE site_id = ? AND seq = ?)`, id, seq),
 		Stmt{Query: `INSERT INTO decoy_site_version (` + decoyVersionCols + `)
 			SELECT site_id, (SELECT max(seq) + 1 FROM decoy_site_version WHERE site_id = ?), bundle_hash, ?, ?, size_bytes, file_count, files_json, title, checks_json
@@ -543,6 +601,9 @@ func (s *Store) RevertDecoySite(ctx context.Context, now time.Time, id string, s
 
 func (s *Store) afterVersion(ctx context.Context, id string, err error) (DecoySiteRow, []string, bool, error) {
 	if errors.Is(err, errGuard) {
+		if eerr := s.decoyExpectFailed(ctx, id); eerr != nil {
+			return DecoySiteRow{}, nil, false, eerr
+		}
 		return DecoySiteRow{}, nil, false, ErrDecoySiteNotFound
 	}
 	if err != nil {
@@ -590,7 +651,7 @@ func (s *Store) AssignDecoySite(ctx context.Context, id string, nodeIDs []string
 	if site.State != DecoyStateReady {
 		return nil, ErrDecoySiteDraft
 	}
-	stmts := []Stmt{guard(`SELECT EXISTS (SELECT 1 FROM decoy_site WHERE id = ? AND state = 'ready')`, id)}
+	stmts := []Stmt{decoyExpectGuard(ctx, id), guard(`SELECT EXISTS (SELECT 1 FROM decoy_site WHERE id = ? AND state = 'ready')`, id)}
 	seen := map[string]bool{}
 	for _, nid := range nodeIDs {
 		if seen[nid] {
@@ -612,6 +673,9 @@ func (s *Store) AssignDecoySite(ctx context.Context, id string, nodeIDs []string
 	stmts = append(stmts, Stmt{Query: gcDecoyBundles})
 	if _, err := s.batch(ctx, stmts...); err != nil {
 		if errors.Is(err, errGuard) {
+			if eerr := s.decoyExpectFailed(ctx, id); eerr != nil {
+				return nil, eerr
+			}
 			return nil, ErrConflict
 		}
 		return nil, err

@@ -476,6 +476,9 @@ export function keyAppName(d: MgData, platform: Platform | null): string {
 /** The subscription link is shown as a QR code when the page has the option on and some link app is usable. */
 export const hasLinkApp = (d: MgData) => usableApps(d).some((a) => a.kind === "happ");
 
+/** TrustTunnel is all this person has to connect with: the page opens on its key. */
+export const ttOnly = (d: MgData) => d.access.trust_tunnel === true && !d.access.happ && !d.access.amnezia;
+
 export function storeLabel(url: string, t: Dict): string {
   let host = "";
   try {

@@ -23,7 +23,7 @@ import { DnsSelect, useInheritedDns } from "./dns-select";
 import { groupTone, groupTones, leastUsedTone } from "./format";
 import { heldBack, HeldNote, heldNodeOf } from "./group-bits";
 import { ImpactText } from "./groups";
-import { groupsQuery, profileListQuery, protocolsQuery } from "./rpc";
+import { groupsQuery, profileListQuery, protocolsQuery, withChanges } from "./rpc";
 import { useTx } from "./t";
 
 // "New group" as the redesign board draws it (ug-dlg): the name with its colour, what to take the settings from, and what the
@@ -95,6 +95,8 @@ function GroupWindow({ group, demo, initialProfiles, initialName, onClose, onCre
   const ttOff = edition.edge || edition.off("trusttunnel");
   const nodes = (nodeList.data?.nodes ?? []).filter((n) => n.status !== NodeStatus.RETIRED).sort((a, b) => a.name.localeCompare(b.name));
 
+  // the group as the window opened: only what differs from it here is sent, whatever changed elsewhere meanwhile
+  const [was] = useState(group);
   const [name, setName] = useState(group?.name ?? initialName ?? "");
   const [color, setColor] = useState<string | null>(null);
   const [base, setBase] = useState("");
@@ -122,7 +124,7 @@ function GroupWindow({ group, demo, initialProfiles, initialName, onClose, onCre
   const onWay = (w: WayId) => byWay[w].some((p) => ids.includes(p.id));
   const needWay = profiles.length > 0;
   // a new group must reach people somehow; an old one that reaches nobody may still be renamed
-  const hasWay = ways.some((w) => onWay(w.id)) || (!!group && sameSet(ids, group.profileIds));
+  const hasWay = ways.some((w) => onWay(w.id)) || (!!was && sameSet(ids, was.profileIds));
   const pick = (next: string[]) => {
     setImpact(null);
     setChosen(next);
@@ -141,18 +143,28 @@ function GroupWindow({ group, demo, initialProfiles, initialName, onClose, onCre
     setDnsPreset(g.dnsPresetId);
   };
   const disabled = allNodes ? [] : off;
-  const lost = group ? group.profileIds.filter((id) => !ids.includes(id)) : [];
+  const added = was ? ids.filter((id) => !was.profileIds.includes(id)) : [];
+  const removed = was ? was.profileIds.filter((id) => !ids.includes(id)) : [];
+  const lost = group ? removed.filter((id) => group.profileIds.includes(id)) : [];
 
   const save = useMutation({
     mutationFn: async (confirmed: boolean) => {
       if (!group) return (await groupsApi.createGroup({ name: name.trim(), profileIds: ids, ...(disabled.length > 0 && { disabledNodeIds: disabled }), dnsPresetId: dnsPreset, ...(color !== null && { color }) })).group;
+      const before = was ?? group;
+      let nodesNow: string[] | undefined;
+      if (!sameSet(disabled, before.disabledNodeIds)) {
+        // the node set goes whole: it is read again right before, and only what was switched here goes over it
+        const now = (await qc.fetchQuery({ ...groupsQuery, staleTime: 0 })).find((g) => g.id === group.id)?.disabledNodeIds ?? before.disabledNodeIds;
+        nodesNow = allNodes ? [] : withChanges(now, disabled.filter((id) => !before.disabledNodeIds.includes(id)), before.disabledNodeIds.filter((id) => !disabled.includes(id)));
+      }
       const req = {
         groupId: group.id,
-        name: name.trim(),
-        profileIds: { values: ids },
-        ...(!sameSet(disabled, group.disabledNodeIds) && { disabledNodeIds: { values: disabled } }),
-        dnsPresetId: dnsPreset,
-        ...(color !== null && color !== group.color && { color }),
+        ...(name.trim() !== before.name && { name: name.trim() }),
+        ...(added.length > 0 && { addProfileIds: added }),
+        ...(removed.length > 0 && { removeProfileIds: removed }),
+        ...(nodesNow && { disabledNodeIds: { values: nodesNow } }),
+        ...(dnsPreset !== before.dnsPresetId && { dnsPresetId: dnsPreset }),
+        ...(color !== null && color !== before.color && { color }),
       };
       // taking a profile away from people: the panel's dry run says who loses what before anything is written
       if (!confirmed && group.userCount + group.extraUserCount > 0 && lost.length > 0) {

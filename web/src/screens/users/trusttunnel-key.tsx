@@ -57,6 +57,7 @@ export function TrustTunnelSection({
   onToggle,
   onChanged,
   actions,
+  saving,
   onAskReset,
 }: {
   user: User;
@@ -69,6 +70,8 @@ export function TrustTunnelSection({
   onChanged: () => void;
   /** What the "fix it" buttons do (enable, extend, raise the limit); without them the card only says why. */
   actions?: Pick<Actions, "setEnabled" | "extend" | "update">;
+  /** Another app switch of this person is being saved. */
+  saving?: boolean;
   /** The quota fix opens the page's "reset traffic" question. */
   onAskReset?: () => void;
 }) {
@@ -152,7 +155,7 @@ export function TrustTunnelSection({
         <h3>{t("tt.title")}</h3>
         <span className="tq-exp">{t("up.tt.experimental")}</span>
         {paused && <span className="tq-st">{t("tt.paused")}</span>}
-        {!readonly && !unavailable && <Switch className="tq-sw" aria-label={t("tt.toggle")} checked={on} onCheckedChange={flipped} />}
+        {!readonly && !unavailable && <Switch className="tq-sw" aria-label={t("tt.toggle")} checked={on} disabled={saving} onCheckedChange={flipped} />}
       </div>
       {holds && !readonly && (
         <ul>

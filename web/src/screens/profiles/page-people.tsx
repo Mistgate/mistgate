@@ -39,9 +39,9 @@ export function PeopleTab(ctx: TabCtx) {
   const free = groups.filter((g) => !g.profileIds.includes(profile.id));
   const sum = inGroups.reduce((n, g) => n + g.userCount + g.extraUserCount, 0);
   const refresh = () => Promise.all(["groups", "users", "subs", "profiles"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
-  // The set is read from the cached list, so a concurrent edit of the same group in another tab is overwritten (as the group's own page does)
+  // this one profile alone is named: what else changed in the group stays
   const change = useMutation({
-    mutationFn: (p: { g: Group; add: boolean }) => groupsApi.updateGroup({ groupId: p.g.id, profileIds: { values: p.add ? [...p.g.profileIds, profile.id] : p.g.profileIds.filter((x) => x !== profile.id) } }),
+    mutationFn: (p: { g: Group; add: boolean }) => groupsApi.updateGroup({ groupId: p.g.id, ...(p.add ? { addProfileIds: [profile.id] } : { removeProfileIds: [profile.id] }) }),
     onSuccess: async (_, p) => {
       await refresh();
       toast(t(p.add ? "where.addedToGroup" : "ps.pp.removed", { group: p.g.name }));

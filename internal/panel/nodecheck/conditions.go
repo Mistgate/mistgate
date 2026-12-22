@@ -25,13 +25,18 @@ const (
 // nothing, and a source or flag that is off is not counted (its country is out of the consensus, a lost flag is no alert).
 // Register it with health.AddConditionSource.
 func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
+	// a read that fails holds what is open
+	held := []health.ExtCond{{Kind: alertCountryMismatch, Hold: true}, {Kind: alertFlagLost, Hold: true}}
 	rows, err := s.st.AllNodeChecks(ctx, kindIPRegion)
-	if err != nil || len(rows) == 0 {
+	if err != nil {
+		return held
+	}
+	if len(rows) == 0 {
 		return nil
 	}
 	kv, err := s.switchValues(ctx)
 	if err != nil {
-		return nil
+		return held
 	}
 	off := offSet(kindIPRegion, kv)
 	if checkOff(kindIPRegion, off) {
@@ -39,7 +44,7 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 	}
 	nodes, err := s.st.Nodes(ctx, false)
 	if err != nil {
-		return nil
+		return held
 	}
 	by := map[string]string{}
 	for _, n := range nodes {

@@ -23,6 +23,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/fleet"
 	"github.com/mistgate/mistgate/internal/panel/health"
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
+	"github.com/mistgate/mistgate/internal/panel/mirror"
 	nodeprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -205,6 +206,7 @@ type Panel struct {
 	Surface Surface
 	// provisionKick is Config.ProvisionKick; EdgeTick uses it.
 	provisionKick func(context.Context) error
+	mirror        *mirror.Service // EdgeTick runs its sweep
 	// proposals is the executor of the panel's proposals (EdgeTick runs its pass). Nil in the roles that run none; an interface
 	// so that the Workers that never run it do not carry the executor's types.
 	proposals proposalPass
@@ -233,19 +235,9 @@ type jobServices struct {
 	provision   *nodeprovision.Service
 	proposals   *proposalWork
 	nodeChecks  func(ctx context.Context) // the node checks' scheduler (nil on the edge)
+	mirror      *mirror.Service
 	store       *store.Store
 	log         *slog.Logger
-}
-
-// backupResult is backup.Config.OnResult: a failed backup is announced once, the next one that works resolves it.
-func backupResult(tg *telegram.Service) func(code string) {
-	return func(code string) {
-		if code == "" {
-			tg.BackupOK()
-			return
-		}
-		tg.BackupFailed(code)
-	}
 }
 
 type warpForFleet struct{ *warp.Service }

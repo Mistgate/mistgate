@@ -151,6 +151,8 @@ type Config struct {
 	// returns the events of a client that announced "events=1" in X-Mistgate-Caps. Called only when the client said either; nil = the
 	// panel has none, sync is the same as before. An error is logged and sync goes on without the events.
 	ClientEvents func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error)
+	// Mirror keeps the answers of the apps for the subscription mirrors; nil = none.
+	Mirror Mirror
 	// ClientDebugSlotWait is how long a delivery of logs waits for the one slot of the process (it unpacks, cleans and stores one at a
 	// time); zero = 8 seconds. ClientDebugAttemptsPerHour is how many deliveries a person may bring to the reading of the body in an
 	// hour, broken ones too; zero = 6, negative = no limit.
@@ -515,6 +517,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	st.remember(v, key, now, app, h.cfg.MinInterval)
 	h.notSupported(w, r, hint, app)
 	h.respondMeasured(w, r, token, v, set, sf, format, st, app, now)
+	if app {
+		h.keepForMirrors(r, token, v, set, sf, format, hint)
+	}
 }
 
 // notSupported tells an app that sent an X-HWID header the panel cannot use (not [A-Za-z0-9=-]{10,64}) that it was taken for
@@ -537,8 +542,13 @@ func (h *handler) fetch(ctx context.Context, token string, format plugin.ClientF
 	var name func(access.SubServer) string
 	if page {
 		settings, lang := h.settings(ctx), h.brand(ctx).Language
-		template := pageNameTemplate(settings)
-		name = func(server access.SubServer) string { return remarks([]access.SubServer{server}, template, lang)[0] }
+		template, showNode := pageNameTemplate(settings), subsettings.ShowNodeNames(settings)
+		name = func(server access.SubServer) string {
+			if !showNode {
+				server.Node = "" // what a server without a country falls back to
+			}
+			return remarks([]access.SubServer{server}, template, lang)[0]
+		}
 	}
 	return h.fsrc.SubscriptionWith(ctx, token, access.SubOptions{
 		Format: format, Device: device, NoTouch: !touch, NoPageData: !page, NoLinkAWG: noLinkAWG,

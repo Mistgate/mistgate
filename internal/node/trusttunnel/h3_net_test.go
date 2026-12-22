@@ -17,6 +17,7 @@ import (
 	"github.com/apernet/quic-go"
 	"github.com/apernet/quic-go/http3"
 	nodeengine "github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -289,7 +290,7 @@ func TestHTTP3EvictedAnonymousConnectionIsClosedWithNoError(t *testing.T) {
 	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
 	h := newH3Harness(t, []plugin.UserCred{alice.cred}, nil, timings{})
 	var clients []*testHTTP3Client
-	for range 9 { // one more than a source may hold
+	for range sitehttp.MaxTunnelAnonymousPerSource + 1 { // one more than a source may hold
 		c := newHTTP3Client(t, h.addr)
 		resp := c.get(t)
 		_, _ = io.Copy(io.Discard, resp.Body)
@@ -317,7 +318,7 @@ func TestHTTP3RetryOnlyWhileTheAnonymousSetIsCrowded(t *testing.T) {
 	if got := h.in.h3Retries.Load(); got != 0 {
 		t.Fatalf("a handshake with room to spare was sent %d Retries", got)
 	}
-	for i := range 20 { // 20 connections of other sources: more than half of the set
+	for i := range sitehttp.MaxTunnelAnonymous/2 + 4 { // connections of other sources: more than half of the set
 		addr := &net.UDPAddr{IP: net.ParseIP("192.0.2." + strconv.Itoa(10+i%4)), Port: 40000 + i}
 		h.in.h3Anonymous.Add(new(int), addr, func() {})
 	}

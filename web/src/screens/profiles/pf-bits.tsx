@@ -1,6 +1,6 @@
 import { G } from "@/screens/users/user-bits";
 import type { Gk } from "./profiles-model";
-import { dnsGlyph } from "./dnstunnel-model";
+import { dnsGlyph, mistGlyph } from "@/components/ui/protocol-glyphs";
 
 // The small pieces the profile screens share (list, matrix, page): the mark of a protocol, the glyph of a state, the board's
 // 24-grid paths. The classes are in profiles.css (and profile-page.css).
@@ -17,7 +17,7 @@ export const PK: Record<Kind, { d: string; net: "udp" | "tcp" }> = {
   aw: { d: "M4 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0zM11 15.5h9M17 15.5v-3", net: "udp" },
   tg: { d: "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z", net: "tcp" },
   tt: { d: "M4.5 19v-6.5a7.5 7.5 0 0 1 15 0V19M9.5 19v-6a2.5 2.5 0 0 1 5 0v6", net: "tcp" },
-  mi: { d: "M4 8h13l-3-3M20 16H7l3 3", net: "tcp" },
+  mi: { d: mistGlyph, net: "tcp" },
   dn: { d: dnsGlyph, net: "udp" },
   x: { d: "M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4", net: "tcp" },
 };

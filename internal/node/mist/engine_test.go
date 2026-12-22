@@ -78,10 +78,11 @@ type udpEcho struct {
 	addr    string
 	packets chan []byte
 	closed  chan struct{}
+	once    sync.Once // the node's UDP limit may close it before the engine does
 	spoofed bool
 }
 
-func (u *udpEcho) Close() error { close(u.closed); return nil }
+func (u *udpEcho) Close() error { u.once.Do(func() { close(u.closed) }); return nil }
 func (u *udpEcho) ReadFrom(b []byte) (int, string, error) {
 	if !u.spoofed {
 		u.spoofed = true
@@ -581,7 +582,7 @@ func TestCanceledDialClosesLateResult(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("cancellation waited for blocked egress")
 	}
-	if len(r.e.pending) != 1 {
+	if r.e.pending.total != 1 {
 		t.Fatal("released egress slot before late result")
 	}
 	release()

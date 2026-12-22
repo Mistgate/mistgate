@@ -1369,6 +1369,18 @@
   },
   {
     "type": "table",
+    "name": "sub_mirror",
+    "tbl_name": "sub_mirror",
+    "sql": "CREATE TABLE sub_mirror ( node_id TEXT PRIMARY KEY REFERENCES node (id) ON DELETE CASCADE, created_at INTEGER NOT NULL ) STRICT"
+  },
+  {
+    "type": "table",
+    "name": "sub_mirror_record",
+    "tbl_name": "sub_mirror_record",
+    "sql": "CREATE TABLE sub_mirror_record ( mirror_id BLOB NOT NULL CHECK (length(mirror_id) = 32), device BLOB NOT NULL CHECK (length(device) = 16), format INTEGER NOT NULL CHECK (format BETWEEN 0 AND 5), seq INTEGER NOT NULL UNIQUE CHECK (seq \u003e 0), issued_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, user_id TEXT NOT NULL, token_hash BLOB NOT NULL, hwid_hash BLOB, content_hash BLOB NOT NULL, record BLOB NOT NULL, PRIMARY KEY (mirror_id, device, format), CHECK ( format \u003c\u003e 0 OR (user_id = '' AND length(token_hash) = 0 AND hwid_hash IS NULL AND length(content_hash) = 0) ) ) STRICT"
+  },
+  {
+    "type": "table",
     "name": "telegram_bot",
     "tbl_name": "telegram_bot",
     "sql": "CREATE TABLE telegram_bot ( id INTEGER PRIMARY KEY CHECK (id = 1), token BLOB NOT NULL, -- vault ciphertext, record \"telegram_bot.token\"; never returned by an RPC bot_id INTEGER NOT NULL, -- from getMe: tells a new bot from the same one pasted again username TEXT NOT NULL, updated_at INTEGER NOT NULL ) STRICT"

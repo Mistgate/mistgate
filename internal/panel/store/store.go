@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/reqid"
@@ -32,12 +33,15 @@ var (
 // and a read pool; the D1 backend uses the same binding for both pools.
 type Store struct {
 	W, R           *sql.DB
+	path           string        // the SQLite file ("" on D1)
 	readGate       chan struct{} // admits read batches in arrival order; nil: plain transactions on R
 	readMu         sync.Mutex
 	readers        []*reader // idle read-batch connections; the last one was used most recently
 	writeStmtCache batchStmtCache
 	batchRetry     chan struct{} // Serializes local retries after concurrent batches fail their guards.
 	batchRetryOnce sync.Once
+
+	loginFailureSwept atomic.Int64 // unix time RecordLoginFailure last dropped stale rows
 }
 
 func (s *Store) lockBatchRetry(ctx context.Context) error {

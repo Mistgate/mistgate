@@ -11,7 +11,7 @@ import type { AmneziaData, AppEntry, AwgDevice, AwgProfile, Device, DnsInfo, Dns
 //   states   ?case=return | first | soon | quota (quota-plain: no reset day) | expired | disabled | plain
 //   pieces   first (announcement) | long | nosupport | noqr | keys-only | happ | both        lists  servers-2 | -11 | -30;  dev-0 | -3 | -16 | -20 | -nolimit &tab=devices[&more=1]
 //   tabs     &tab=telegram (cases telegram, telegram-soon for none yet); [&proxy=2]; TrustTunnel is a row in &tab=devices and a window
-//            &tt=<n> [&ttqr=1]  (cases trusttunnel, trusttunnel-one, trusttunnel-soon, trusttunnel-disabled, tt-names, tt-off, tt-twins)
+//            &tt=<n> [&ttqr=1]  (cases trusttunnel, trusttunnel-one, trusttunnel-soon, trusttunnel-only, trusttunnel-self-signed, trusttunnel-disabled, tt-names, tt-off, tt-twins)
 //   key window  case=key-one | key-pair | key-many  &sheet=key|made [&profile=p20w] [&list=1]   (one profile; a profile of each version; several of one version)
 //   windows  &sheet=pick|link|conn|key|full|made   &key=d3[&country=1]   &renew=d3 (stale)   &menu=d3|l1   &rename=d3   &ask=remove:d3|rotate:d3   &stale=d3
 //            &dns=de1|link [&dnsall=0|1] [&dnsdone=1 [&dnsskip=nl1]]   (cases dns-both, dns-link, stale-dns)       password: case=locked[&lockerr=wrong|short|latin|later|net]
@@ -559,6 +559,9 @@ cases["trusttunnel-first"] = { ...base, access: { ...base.access, trust_tunnel: 
 cases["trusttunnel-soon"] = { ...returning, access: { ...returning.access, trust_tunnel: true }, trust_tunnel: { links: [] }, devices: [...returning.devices, { ...ttKey, last_seen_unix: 0 }] };
 // one server; the key was never used
 cases["trusttunnel-one"] = { ...cases.trusttunnel, trust_tunnel: { links: [ttLinks[2]!] }, devices: [...returning.devices, { ...ttKey, last_seen_unix: 0 }] };
+// nothing but TrustTunnel: the page opens on the devices, the key is the main button; then the same with servers that will never have a link
+cases["trusttunnel-only"] = { ...cases.trusttunnel, access: { happ: false, amnezia: false, trust_tunnel: true }, amnezia: null, devices: [{ ...ttKey, last_seen_unix: 0 }] };
+cases["trusttunnel-self-signed"] = { ...cases["trusttunnel-only"], trust_tunnel: { links: ttLinks.slice(0, 2).map((l) => ({ ...l, url: "", qr: null, note: "self_signed" })) } };
 // five servers in Germany with no place of their own (the panel numbers them "Германия", "Германия 2", ...), one with a place, a
 // server of Estonia and one of Russia: the Servers table, the Telegram proxies and TrustTunnel tell the five apart by the same number,
 // "DE-1" ... "DE-5". The links come in the order the screenshot of a live panel had: twins on the IPv6 entry and through the entry in Russia.

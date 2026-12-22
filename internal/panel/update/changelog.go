@@ -20,15 +20,18 @@ import (
 
 // GitHubReleaseListURL lists the official repository's releases, newest first. Discovery and "What's new" share this
 // conditionally fetched page.
-const GitHubReleaseListURL = "https://api.github.com/repos/Mistgate/mistgate/releases?per_page=30"
+const GitHubReleaseListURL = "https://api.github.com/repos/Mistgate/mistgate/releases?per_page=100"
 
 // GitHubReleaseNotesURL remains the public name used by the application wiring.
 const GitHubReleaseNotesURL = GitHubReleaseListURL
 
 const (
-	notesMaxReleases = 30       // the page size above; also what is kept
+	// releasePageSize is the page asked for above, the most GitHub gives. It has to reach past a long run of testing and dev
+	// releases to the last stable one.
+	releasePageSize  = 100
+	notesMaxReleases = 30       // the notes that are kept and shown
 	notesMaxBody     = 64 << 10 // per release description
-	notesMaxResponse = 4 << 20  // the whole listing, assets and all
+	notesMaxResponse = 8 << 20  // the whole listing, assets and all: a hundred releases are about 4 MiB
 )
 
 type githubNotesRelease = githubRelease
@@ -281,7 +284,7 @@ func latestGitHubRelease(list []githubRelease, channel release.Channel) (githubR
 	return r, nil
 }
 
-// decodeReleaseList reads the first notesMaxReleases entries of a JSON array one by one and stops there: the page asks for
+// decodeReleaseList reads the first releasePageSize entries of a JSON array one by one and stops there: the page asks for
 // that many, and an answer of many small entries (a hostile or broken one) must not be allocated whole before the cap.
 func decodeReleaseList(r io.Reader) ([]githubRelease, error) {
 	dec := json.NewDecoder(r)
@@ -291,7 +294,7 @@ func decodeReleaseList(r io.Reader) ([]githubRelease, error) {
 		return nil, errors.New("not a JSON array")
 	}
 	var list []githubRelease
-	for len(list) < notesMaxReleases && dec.More() {
+	for len(list) < releasePageSize && dec.More() {
 		var rel githubRelease
 		if err := dec.Decode(&rel); err != nil {
 			return nil, err

@@ -277,8 +277,8 @@ func (s *Store) LoginFailures(ctx context.Context, login string, now time.Time, 
 }
 
 // RecordLoginFailure counts one failed sign-in for login. Reaching maxFailures failures within
-// window locks the login for lock. It also drops stale rows, so the table cannot grow
-// without bound from names an attacker makes up.
+// window locks the login for lock. At most once a minute it also drops stale rows, so the table cannot grow
+// without bound from names an attacker makes up, and a flood of attempts does not read all of it each time.
 func (s *Store) RecordLoginFailure(ctx context.Context, login string, now time.Time, maxFailures int, window, lock time.Duration) (LoginFailure, error) {
 	nowUnix := unix(now)
 	cutoff := now.Add(-window)
@@ -289,10 +289,8 @@ func (s *Store) RecordLoginFailure(ctx context.Context, login string, now time.T
 	expired := `(login_failure.locked_until <> 0 AND login_failure.locked_until <= ?)
 		OR (login_failure.locked_until = 0 AND login_failure.last_at < ?)`
 	count := `CASE WHEN ` + expired + ` THEN 1 ELSE login_failure.failures + 1 END`
-	results, err := s.batch(ctx,
-		Stmt{Query: `DELETE FROM login_failure WHERE last_at < ? AND locked_until < ?`,
-			Args: []any{unix(now.Add(-window)), nowUnix}},
-		Stmt{Query: `INSERT INTO login_failure (login, failures, locked_until, last_at)
+	stmts := []Stmt{
+		{Query: `INSERT INTO login_failure (login, failures, locked_until, last_at)
 			VALUES (?, 1, CASE WHEN 1 >= ? THEN ? ELSE 0 END, ?)
 			ON CONFLICT(login) DO UPDATE SET
 				failures = ` + count + `,
@@ -301,15 +299,21 @@ func (s *Store) RecordLoginFailure(ctx context.Context, login string, now time.T
 			RETURNING failures, locked_until, last_at`,
 			Args: []any{login, int64(maxFailures), unix(now.Add(lock)), nowUnix,
 				nowUnix, staleBefore, nowUnix, staleBefore, int64(maxFailures), unix(now.Add(lock))}, Returning: true},
-	)
+	}
+	// a clock that went back sweeps too
+	if swept := s.loginFailureSwept.Load(); (nowUnix < swept || nowUnix-swept >= 60) && s.loginFailureSwept.CompareAndSwap(swept, nowUnix) {
+		stmts = append(stmts, Stmt{Query: `DELETE FROM login_failure WHERE last_at < ? AND locked_until < ?`,
+			Args: []any{unix(now.Add(-window)), nowUnix}})
+	}
+	results, err := s.batch(ctx, stmts...)
 	if err != nil {
 		return LoginFailure{}, err
 	}
-	if len(results[1].Rows) != 1 {
+	if len(results[0].Rows) != 1 {
 		return LoginFailure{}, errors.New("store: login failure update returned no row")
 	}
-	failures, _ := results[1].Rows[0][0].(int64)
-	lockedUntil, _ := results[1].Rows[0][1].(int64)
+	failures, _ := results[0].Rows[0][0].(int64)
+	lockedUntil, _ := results[0].Rows[0][1].(int64)
 	f := LoginFailure{Failures: int(failures)}
 	if lockedUntil != 0 {
 		f.LockedUntil = fromUnix(lockedUntil)

@@ -25,6 +25,7 @@ import (
 	"syscall/js"
 	"time"
 
+	"github.com/mistgate/mistgate/edge/d1driver"
 	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/fleet"
@@ -105,14 +106,22 @@ func (r *edgeTaskRunner) release() {
 		return
 	}
 	var start js.Func
-	start = js.FuncOf(func(js.Value, []js.Value) any {
-		start.Release()
-		for _, w := range work {
-			go r.run(w)
-		}
+	executor := js.FuncOf(func(_ js.Value, args []js.Value) any {
+		resolve := args[0]
+		start = js.FuncOf(func(js.Value, []js.Value) any {
+			start.Release()
+			for _, w := range work {
+				go r.run(w)
+			}
+			resolve.Invoke()
+			return nil
+		})
+		js.Global().Call("setTimeout", start, 0)
 		return nil
 	})
-	js.Global().Call("setTimeout", start, 0)
+	later := js.Global().Get("Promise").New(executor)
+	executor.Release()
+	d1driver.Keep(later) // the invocation running now may be one that is about to end, and the timer with it
 }
 
 func (r *edgeTaskRunner) run(work func()) {

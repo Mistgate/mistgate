@@ -102,7 +102,9 @@ func (s enrollmentService) Enroll(ctx context.Context, req *connect.Request[agen
 	}
 	keyHash := sha256.Sum256(keyDER)
 
-	res, err := f.st.Enroll(ctx, tokenHash, keyHash[:], now, func(nodeID string) (store.CertRow, error) {
+	// Agents that prove the token (v0.1.66 and later) also seal the link, so the node is marked before its first session.
+	// The signature was checked above.
+	res, err := f.st.Enroll(ctx, tokenHash, keyHash[:], now, m.EnrollmentKey != nil, func(nodeID string) (store.CertRow, error) {
 		return f.ca.issueNode(nodeID, pub, now)
 	})
 	switch {

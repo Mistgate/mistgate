@@ -22,6 +22,7 @@ import (
 	"github.com/apernet/quic-go/http3"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	nodeengine "github.com/mistgate/mistgate/internal/node/engine"
+	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/plugin"
 	wire "github.com/mistgate/mistgate/internal/trusttunnel"
 )
@@ -430,7 +431,8 @@ func TestHTTP3ConnectionLimitCountsTCPAndQUICTogether(t *testing.T) {
 func TestHTTP3AnonymousConnectionLimitEvictsOldestAndSparesAuthenticated(t *testing.T) {
 	alice := makeCredential(t, "alice", "alice", "person-alice", 0, 0)
 	h := newH3Harness(t, []plugin.UserCred{alice.cred}, nil, timings{})
-	clients := make([]*testHTTP3Client, 10)
+	const per = sitehttp.MaxTunnelAnonymousPerSource
+	clients := make([]*testHTTP3Client, per+2)
 	for i := range clients {
 		clients[i] = newHTTP3Client(t, h.addr)
 		resp := clients[i].get(t)
@@ -457,7 +459,7 @@ func TestHTTP3AnonymousConnectionLimitEvictsOldestAndSparesAuthenticated(t *test
 	if proven == nil {
 		t.Fatal("authenticated client did not open QUIC")
 	}
-	flood := make([]*testHTTP3Client, 11)
+	flood := make([]*testHTTP3Client, per+3)
 	for i := range flood {
 		flood[i] = newHTTP3Client(t, h.addr)
 		resp := flood[i].get(t)

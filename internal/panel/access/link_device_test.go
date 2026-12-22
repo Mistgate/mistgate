@@ -477,8 +477,8 @@ func TestMihomoLinkAWGSwitchRevokesOnlyTheRequestDevice(t *testing.T) {
 	if len(on.Lines) != 1 || !strings.Contains(on.Lines[0], "amnezia-wg-option") || e.notify.n.Load() != 1 {
 		t.Fatalf("re-enabled Mihomo view lines=%d notify=%d", len(on.Lines), e.notify.n.Load())
 	}
-	if got := f.idxOf(linkID); got == oldIdx {
-		t.Errorf("reissued AWG peer reused quarantined index %d", oldIdx)
+	if got := f.idxOf(linkID); got != oldIdx {
+		t.Errorf("reissued AWG peer has index %d, want the %d the same person's device just released", got, oldIdx)
 	}
 }
 

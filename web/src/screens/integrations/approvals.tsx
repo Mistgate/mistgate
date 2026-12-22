@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cx } from "@/lib/cx";
 import { PanelSSHKey, usePanelKeyInUse } from "@/components/panel-ssh-key";
 import { PlanTitle } from "@/components/plan-title";
@@ -115,6 +115,11 @@ export function ApprovalCard({ a, data, nowMs, focused, onDecided }: { a: Approv
   const title = approvalTitle(t, fmt, a);
   const tool = pieceText(title);
   const install = a.tool === "node_install";
+  // opened from the assistant's card ("Open and confirm"): this plan is brought into view once (not on every redraw of the countdown)
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focused) card.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [focused]);
   const hostKey = a.facts.find((f) => f.key === "host_key")?.value ?? "";
   // a plan from before the panel key has no panel_ssh_key fact: the panel refuses the key for it, so only the password
   const keyOffered = install && a.facts.some((f) => f.key === "panel_ssh_key" && f.value !== "");
@@ -141,10 +146,7 @@ export function ApprovalCard({ a, data, nowMs, focused, onDecided }: { a: Approv
   return (
     <article
       id={`approval-${a.id}`}
-      ref={(el) => {
-        // opened from the assistant's card ("Open and confirm"): this plan is brought into view once
-        if (el && focused) el.scrollIntoView?.({ block: "center", behavior: "smooth" });
-      }}
+      ref={card}
       data-focused={focused || undefined}
       className={cx("flex min-w-0 flex-col gap-3.5 rounded-card-lg border border-warn-line bg-warn-soft p-4 md:p-[18px]", focused && "ring-2 ring-accent")}
     >

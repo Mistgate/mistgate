@@ -43,7 +43,7 @@ Yukarıdan aşağıya:
 Sekmelerin altında sayfa, sahibin ve panelin kişilere söylediklerini sayfanın dilinde gösterir: **Duyurular** (önce sabitlenmiş olan, sonra en yeniler; ilki üstte afiş olarak da görünür), **Yenilikler** (panelin sürüm notları) ve **Sorular ve yanıtlar** (arama ve açılan yanıtlar), altlarında destek kartı. İçinde bir şey olmayan blok çizilmez. Sunucu tablosunda **Neler açılıyor** sütunu her sunucu için hangi hizmetlerin açıldığını, Rusya'dan açılıp açılmadığını ve Moskova'ya hızı gösterir; kişi sunucuyu ne için istediğini seçer (YouTube, Discord, ...) ve uymayan sunucular soluklaşır. Kontrolü olmayan sunucuda “Kontrol edilmedi” yazar. Bu bölümler hiçbir zaman bir düğüm adresi göstermez.
 8. Altta bir satır: “Bu bağlantı size özel — kimseyle paylaşmayın. Abonelik etkin olduğu sürece çalışır.”
 
-Uygulaması olmayan bir platform “… için henüz uygulama yok” iletisini ve bağlantıyı kopyalama ya da başka bir cihaz seçme önerisini alır. Henüz hiçbir şey almayan bir kişi “Sunucu hâlâ kuruluyor — yöneticiye yazın.” iletisini görür.
+Uygulaması olmayan bir platform “… için henüz uygulama yok” iletisini ve bağlantıyı kopyalama ya da başka bir cihaz seçme önerisini alır. Henüz hiçbir şey almayan bir kişi “Sunucu hâlâ kuruluyor — desteğe yazın.” iletisini görür.
 
 *Adımlar yerine neden*
 
@@ -110,7 +110,7 @@ Sahip **Telegram proxy'si** seçeneğini kişi için açtığında ([Kullanıcı
 
 - Her satır bir [MTProto](mtproto.md) bağlantısıdır; sayfanın diğer sunucuları gibi sunucunun ülkesi ve yeriyle adlandırılır, varsayılan olarak düğümün ya da profilin panelde görünen adıyla değil. Düğümün IPv6 adresindeki ikinci bir bağlantı **· IPv6** ile, bir aktarıcı üzerinden olan **· RU üzerinden** ile biter (girişin ülke kodu, sayfanın dilinde).
 - **Telegram'da aç** bağlantıyı Telegram uygulamasında açar; uygulama kişiden proxy'yi onaylamasını ister. **Bağlantıyı kopyala** onu bir sohbete ya da Telegram'ın proxy ayarlarına yapıştırmak üzere kopyalar.
-- Sahip kişinin anahtarını oluşturmadan önce ya da onun için hiçbir MTProto sunucusu çalışmazken sekme “Proxy hâlâ hazırlanıyor — yöneticiye yazın.” der. Telegram'ı kapalı olan kişide bu sekme yoktur.
+- Sahip kişinin anahtarını oluşturmadan önce ya da onun için hiçbir MTProto sunucusu çalışmazken sekme “Proxy hâlâ hazırlanıyor — desteğe yazın.” der. Telegram'ı kapalı olan kişide bu sekme yoktur.
 - Kişi anahtarı sayfada yeniden veremez ya da kaldıramaz. Sahip bunu yönetim panelinde yapar.
 
 Bağlantılar kişinin anahtarını taşır; bu yüzden abonelik bağlantısı kadar özeldir.

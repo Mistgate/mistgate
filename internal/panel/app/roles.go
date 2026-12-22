@@ -340,7 +340,7 @@ func (k *core) provisionAndBackup() (*nodeprovision.Service, *backup.Service, er
 	}
 	bkp, err := backup.New(backup.Config{
 		Store: k.st, Vault: k.vlt, DataDir: k.c.DataDir, MasterKey: k.c.MasterKey,
-		Edge: k.edge, StepUp: k.authSvc.RequireStepUp, OnResult: backupResult(k.tg), Log: k.log,
+		Edge: k.edge, StepUp: k.authSvc.RequireStepUp, Log: k.log,
 		RestorePanelData: func(ctx context.Context, request backup.RestoreRequest, beforeStart func() error) error {
 			return k.upd.StartPanelRestore(ctx, update.PanelRestoreRequest{
 				StageDir: request.StageDir, Source: request.Source, FileName: request.FileName,
@@ -395,7 +395,7 @@ func (k *core) finish(cfg httpserver.Config, prov *nodeprovision.Service, bkp *b
 	if jobs {
 		p.proposals = k.proposals
 		p.BackgroundJobs = backgroundJobs(k.c, jobServices{fleet: k.fl, access: k.acc, health: k.hl, blocklist: k.bl, probe: k.cp,
-			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, nodeChecks: k.ncRun, store: k.st, log: k.log})
+			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, nodeChecks: k.ncRun, mirror: k.mirror, store: k.st, log: k.log})
 	}
 	return p, nil
 }

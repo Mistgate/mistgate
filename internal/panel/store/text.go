@@ -38,6 +38,12 @@ func UnsafeDisplayRune(r rune) bool {
 	return r >= 0xe0000 && r <= 0xe007f
 }
 
+// CleanClip is what an error or other running text of a node goes through before it is stored or shown: its lines become
+// one with spaces between them, then CleanDisplayText, then at most n bytes.
+func CleanClip(s string, n int) string {
+	return Clip(CleanDisplayText(strings.Join(strings.Fields(s), " "), n), n)
+}
+
 // CleanDisplayText makes text from a subscriber or a node fit to show: invalid UTF-8 and UnsafeDisplayRune
 // characters go, the ends are trimmed, and it is cut to max characters.
 func CleanDisplayText(s string, max int) string {

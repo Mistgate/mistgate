@@ -19,7 +19,7 @@ The user page is what a browser gets at a person's subscription link: a page mad
 
 ## How the page looks to the person
 
-The same page opens on a phone and on a computer. Under the status card it has tabs: **Servers**, **Telegram proxy** and **Devices**; the proxy tab is there only for a person who has it switched on. The TrustTunnel key is on the **Devices** tab. The rest of this page goes through it from top to bottom.
+The same page opens on a phone and on a computer. Under the status card it has tabs: **Servers**, **Telegram proxy** and **Devices**; the proxy tab is there only for a person who has it switched on. The TrustTunnel key is on the **Devices** tab; for a person who has nothing else the page opens on that tab, and the main button at the top is **Show key**. The rest of this page goes through it from top to bottom.
 
 *Top to bottom*
 
@@ -45,7 +45,7 @@ From top to bottom:
 Under the tabs the page shows what the owner and the panel say to people, in the language of the page: **Announcements** (a pinned one first, then the newest; the first one is also the banner on top), **What's new** (the panel's release notes) and **Questions and answers** (a search and an accordion), with the support card under them. A block with nothing in it is not drawn. In the table of servers, **What opens** shows for each server which services open, whether it opens from Russia and the speed to Moscow; a person picks what the server is for (YouTube, Discord, ...) and the servers that do not fit are dimmed. A server with no check says "Not checked". These parts never show a node address.
 8. A line at the bottom: "This link is personal — don't share it. Works while the subscription is active."
 
-A platform with no app gets "There's no app for … — pick another device above". A person who gets nothing yet sees "The server is still being set up — message the admin."
+A platform with no app gets "There's no app for … — pick another device above". A person who gets nothing yet sees "The server is still being set up — message support."
 
 *A reason instead of steps*
 
@@ -117,7 +117,7 @@ When the owner has switched **Telegram proxy** on for the person (see [Users and
 
 - Each row is one [MTProto](mtproto.md) link, named by the server's country and place, like the other servers of the page, and by default not by the node's or the profile's name in the panel. A second link at the node's IPv6 address ends with **· IPv6**, and one through a relay with **· via RU** (the entry's country code, in the language of the page).
 - **Open in Telegram** opens the link in the Telegram app, which asks the person to confirm the proxy. **Copy link** copies it, to paste into a chat or into Telegram's proxy settings.
-- Before the owner has made the person's key, or while no MTProto server runs for them, the tab says "The proxy is still being prepared — message the admin." A person with Telegram switched off has no such tab.
+- Before the owner has made the person's key, or while no MTProto server runs for them, the tab says "The proxy is still being prepared — message support." A person with Telegram switched off has no such tab.
 - The person cannot re-issue or remove the key on the page. The owner does it in the admin.
 
 The links carry the person's key, so they are as private as the subscription link.
@@ -127,9 +127,9 @@ The links carry the person's key, so they are as private as the subscription lin
 - **Show key** in the row (**Show** on a phone) opens the window of the key: the list of [TrustTunnel](trusttunnel.md) servers when there is more than one, and for the chosen server a QR code, **Open in the app** and **Copy link** for its `tt://` link. The link is always HTTP/2. A server is named by its country and place, by default not by the node's or the profile's name in the panel.
 - On a phone the chosen server is shown (**Change** unfolds the list) and the QR code is folded under **QR code for another device**.
 - The person installs the TrustTunnel app (the window has the link **Where to get the app**), scans the code or opens the link, and the server appears in the app.
-- A server without a link says "no link yet" in the list, and "No link yet" stands in place of the code and the buttons. A server with a self-signed certificate looks like this too; the Mistgate app uses it without a link.
+- A server with a self-signed certificate never has a link: the list says "no link", and "No link for this server" stands in place of the code and the buttons. It works in the Mistgate app only. When all of the person's servers are like this, the row and the window say "No TrustTunnel links".
 - While no server has a link (the owner has not made the key yet, or no TrustTunnel server runs for the person), the row says "links are being prepared", and **Details** opens the window "The keys are still being prepared".
-- When the subscription has ended or is disabled, the row says "The key is kept and comes back after renewal" and the key cannot be opened. With the quota used up the row has no button either.
+- When the subscription has ended, the row says "The key is kept and comes back after renewal"; when the owner has switched it off, "The key is kept and comes back when the subscription is turned on again". The key cannot be opened. With the quota used up the row has no button either.
 - A person with TrustTunnel switched off has no such row, and a revoked key leaves no links. The person cannot issue or revoke the key on the page: the owner does it in the admin.
 
 *Places in the limit*

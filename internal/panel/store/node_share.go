@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -80,10 +79,8 @@ func nodeShareStmts(nodeID string, c NodeShareChoice, now time.Time) []Stmt {
 	insert := Stmt{Query: `INSERT INTO user_group_disabled_node (group_id, node_id)
 		SELECT g.id, ? FROM user_group g WHERE (SELECT hold_new_groups FROM node WHERE id = ?) = 1`, Args: []any{nodeID, nodeID}}
 	if c.Mode == ShareListed && len(c.GroupIDs) > 0 {
-		insert.Query += ` AND g.id NOT IN (?` + strings.Repeat(`, ?`, len(c.GroupIDs)-1) + `)`
-		for _, id := range c.GroupIDs {
-			insert.Args = append(insert.Args, id)
-		}
+		insert.Query += ` AND g.id NOT IN (SELECT value FROM json_each(?))`
+		insert.Args = append(insert.Args, jsonStrings(c.GroupIDs))
 	}
 	return []Stmt{update, {Query: `DELETE FROM user_group_disabled_node WHERE node_id = ?`, Args: []any{nodeID}}, insert}
 }

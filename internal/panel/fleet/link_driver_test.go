@@ -138,7 +138,7 @@ func TestLinkOpenCarriesPoisonAndNodeStatsBudget(t *testing.T) {
 
 	want := SessionState{Version: sessionStateVersion, NodeID: r.nodeID, OwnerGeneration: 7, PeerCertSerial: "0a1b",
 		PeerCertNotAfter: notAfter, HelloDeadline: r.now.Add(helloTimeout), Poison: &PoisonBatch{Instance: "inst-a", Seq: 41},
-		StatsBudgetLeftNanos: old.StatsBudgetLeftNanos, StatsBudgetAt: old.StatsBudgetAt}
+		StatsBudgetLeftNanos: old.StatsBudgetLeftNanos, StatsBudgetAt: old.StatsBudgetAt, FrameTokens: old.FrameTokens, FrameAt: old.FrameAt}
 	if got := r.decoded(); !sessionStateDeepEqual(reflect.ValueOf(got), reflect.ValueOf(want)) {
 		t.Fatalf("open state = %+v\nwant %+v", got, want)
 	}

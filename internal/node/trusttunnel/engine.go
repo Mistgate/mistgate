@@ -363,7 +363,7 @@ func (in *inbound) start(ctx context.Context) error {
 		},
 		ConnState: in.connState,
 	}
-	if err := sitehttp.ConfigureSiteHTTP2(in.srv); err != nil {
+	if err := sitehttp.ConfigureTunnelHTTP2(in.srv); err != nil {
 		_ = ln.Close()
 		return fmt.Errorf("configure HTTP/2: %w", err)
 	}

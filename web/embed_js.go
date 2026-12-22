@@ -72,7 +72,10 @@ func readAsset(read js.Value, name string) (data []byte, err error) {
 			data, err = nil, fs.ErrInvalid
 		}
 	}()
-	v, err := d1driver.Await(context.Background(), read.Invoke(name))
+	// The page is read while the panel starts, under a lock every request waits for: a read that never answers must end.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	v, err := d1driver.Await(ctx, read.Invoke(name))
 	if err != nil {
 		return nil, err
 	}

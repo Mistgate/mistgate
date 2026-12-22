@@ -365,7 +365,7 @@ describe("the keys of the AmneziaVPN app", () => {
   it("a stale key without self-service has the mark and says why there is no button; one that is not active has neither", () => {
     const el = page(data("stale", (d) => (d.amnezia!.self_service = false)));
     expect(el.querySelector("[data-k^=amz-stale-]")).toBeNull();
-    expect(plain(row(el, "d3").querySelector(".u-tag.work")?.getAttribute("title"))).toBe("Ключи выдаёт администратор — напишите, если нужен новый.");
+    expect(plain(row(el, "d3").querySelector(".u-tag.work")?.getAttribute("title"))).toBe("Ключи выдаёт поддержка — напишите, если нужен новый.");
     const off = view(data("stale", (x) => (x.user.status = "expired")), state("ios", { tab: "devices" }), actions());
     expect(off.querySelector(".u-tag.work, [data-k^=amz-stale-]")).toBeNull();
   });

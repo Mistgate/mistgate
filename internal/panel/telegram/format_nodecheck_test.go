@@ -19,6 +19,7 @@ func TestNodeCheckAlertTexts(t *testing.T) {
 		{store.HealthAlert{Kind: "ip_service_flag_lost", NodeID: "de1", Subject: "netflix/4", Params: map[string]string{"flag": "netflix", "family": "4"}}, []string{"Netflix", "IPv4"}},
 		{store.HealthAlert{Kind: "ip_service_flag_lost", NodeID: "de1", Subject: "search_captcha/6", Params: map[string]string{"flag": "search_captcha", "family": "6"}}, []string{"IPv6"}},
 		{store.HealthAlert{Kind: "backup_failed", Subject: "backup", Params: map[string]string{"error_code": "disk_full"}}, []string{"disk_full"}},
+		{store.HealthAlert{Kind: "backup_failed", Subject: "backup", Params: map[string]string{"error_code": "backup_storage_failed"}}, nil},
 		{store.HealthAlert{Kind: "admin_bot_down", Subject: "admin_bot", Params: map[string]string{"reason": "revoked"}}, nil},
 		{store.HealthAlert{Kind: "admin_bot_down", Subject: "admin_bot", Params: map[string]string{"reason": "unreachable"}}, nil},
 		{store.HealthAlert{Kind: "people_bot_down", Subject: "people_bot", Params: map[string]string{"reason": "conflict"}}, nil},
@@ -40,6 +41,18 @@ func TestNodeCheckAlertTexts(t *testing.T) {
 				if !strings.Contains(r, w) {
 					t.Errorf("%s: reason %q lacks %q", tc.a.Kind, r, w)
 				}
+			}
+		}
+	}
+}
+
+// A backup that failed says why in words, not with the code of the backup service.
+func TestBackupAlertSaysWhyInWords(t *testing.T) {
+	for code := range backupReasons {
+		a := store.HealthAlert{Kind: "backup_failed", Subject: "backup", Params: map[string]string{"error_code": code}}
+		for _, l := range []L{"en", "ru", "zh"} {
+			if r := alertReason(l, a); r == "" || strings.Contains(r, code) {
+				t.Errorf("%s %s: %q", l, code, r)
 			}
 		}
 	}

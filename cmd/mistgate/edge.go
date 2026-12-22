@@ -17,7 +17,7 @@ import (
 )
 
 const edgeUsage = `usage:
-  mistgate edge deploy --host panel.example.com [--name mistgate-edge] [--d1-location weur] [--bundle DIR | --version vX.Y.Z] [--resume] [--dry-run] [--insecure-skip-signature]
+  mistgate edge deploy --host panel.example.com [--name mistgate-edge] [--d1-location weur] [--bundle DIR | --version vX.Y.Z] [--resume] [--allow-older] [--dry-run] [--insecure-skip-signature]
   mistgate edge deploy --host panel.example.com [--name mistgate-edge] --rollback [--dry-run]
   mistgate edge setup-link --file mistgate-edge-<name>.json
   mistgate edge reset-login --file KEYFILE [--admin LOGIN] [--dry-run]
@@ -71,6 +71,7 @@ func runEdgeDeploy(args []string, out io.Writer) error {
 	bundleDir := fs.String("bundle", "", "local edge release directory")
 	version := fs.String("version", "", "edge release tag, vX.Y.Z (default: this binary's own release)")
 	resume := fs.Bool("resume", false, "resume using the local deployment file")
+	allowOlder := fs.Bool("allow-older", false, "deploy a release older than the one deployed before")
 	dryRun := fs.Bool("dry-run", false, "print the plan and make GET requests only")
 	rollback := fs.Bool("rollback", false, "put every Worker back on the version it had before the last deploy (the D1 database is not rolled back)")
 	skipSignature := fs.Bool("insecure-skip-signature", false, "skip signature verification for a local development bundle")
@@ -95,7 +96,7 @@ func runEdgeDeploy(args []string, out io.Writer) error {
 	defer stop()
 	return edgedeploy.Deploy(ctx, edgedeploy.Options{
 		Host: *host, Name: *name, D1Location: *d1Location, BundleDir: *bundleDir, Version: *version, DefaultVersion: edgeDefaultVersion(),
-		Resume: *resume, DryRun: *dryRun, Rollback: *rollback, InsecureSkipSignature: *skipSignature,
+		Resume: *resume, DryRun: *dryRun, Rollback: *rollback, InsecureSkipSignature: *skipSignature, AllowOlder: *allowOlder,
 		Token: os.Getenv("CLOUDFLARE_API_TOKEN"), PublicKey: pub,
 	}, out)
 }

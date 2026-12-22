@@ -19,6 +19,11 @@ const (
 	maxAnonymousConnections = 32
 	// maxAnonymousPerSource keeps one address from holding the whole set; unix-socket sources (REALITY) all share "".
 	maxAnonymousPerSource = 8
+	// A listener that people's tunnels arrive on holds more. One address is often many people there, a relay of the node
+	// or a carrier's NAT, and each of them is anonymous for the moment between connecting and naming itself: a stranger at
+	// that address must not push them out with a few connections.
+	MaxTunnelAnonymous          = 128
+	MaxTunnelAnonymousPerSource = 64
 	// Leave room for all bridge listener pools, including their draining connections and control links.
 	maxAuthenticatedConnections = 1024
 )
@@ -31,6 +36,15 @@ type connKey struct{}
 //
 // It must run before the server serves. Handlers reach the connection of a request with Conn.
 func ConfigureSiteHTTP2(server *http.Server) error {
+	return configure(server, NewAnonymousLimiter())
+}
+
+// ConfigureTunnelHTTP2 is ConfigureSiteHTTP2 with the limits of NewTunnelLimiter.
+func ConfigureTunnelHTTP2(server *http.Server) error {
+	return configure(server, NewTunnelLimiter())
+}
+
+func configure(server *http.Server, limiter *AnonymousLimiter) error {
 	if server == nil {
 		return errors.New("sitehttp: nil HTTP server")
 	}
@@ -39,7 +53,6 @@ func ConfigureSiteHTTP2(server *http.Server) error {
 	}
 	previous := server.ConnState
 	previousContext := server.ConnContext
-	limiter := NewAnonymousLimiter()
 	server.ConnContext = func(ctx context.Context, conn net.Conn) context.Context {
 		if previousContext != nil {
 			ctx = previousContext(ctx, conn)
@@ -112,6 +125,8 @@ type protectedConn struct {
 // AnonymousLimiter bounds both anonymous and protected connections. Keys must be comparable and stable for the life
 // of a connection. Evicted connections are closed outside the limiter lock.
 type AnonymousLimiter struct {
+	max, perSource int // anonymous connections in all and of one address
+
 	mu        sync.Mutex
 	seq       uint64
 	anonymous map[any]siteConn
@@ -120,7 +135,14 @@ type AnonymousLimiter struct {
 
 // NewAnonymousLimiter creates an empty limiter with the site-wide limits and eviction order.
 func NewAnonymousLimiter() *AnonymousLimiter {
-	return &AnonymousLimiter{anonymous: map[any]siteConn{}, proven: map[any]protectedConn{}}
+	return &AnonymousLimiter{max: maxAnonymousConnections, perSource: maxAnonymousPerSource, anonymous: map[any]siteConn{}, proven: map[any]protectedConn{}}
+}
+
+// NewTunnelLimiter is NewAnonymousLimiter with the limits of a listener that people's tunnels arrive on.
+func NewTunnelLimiter() *AnonymousLimiter {
+	l := NewAnonymousLimiter()
+	l.max, l.perSource = MaxTunnelAnonymous, MaxTunnelAnonymousPerSource
+	return l
 }
 
 // Add records a new anonymous connection. It closes the oldest connection of the busiest source when the total limit is
@@ -152,9 +174,9 @@ func (l *AnonymousLimiter) Add(key any, addr net.Addr, closeConn func()) {
 // addAnonymous runs under mu. Inserting one connection can displace at most one other connection.
 func (l *AnonymousLimiter) addAnonymous(key any, c siteConn) func() {
 	var closeVictim func()
-	if c.source != "" && l.count(c.source) >= maxAnonymousPerSource {
+	if c.source != "" && l.count(c.source) >= l.perSource {
 		closeVictim = l.evictOldest(c.source)
-	} else if len(l.anonymous) >= maxAnonymousConnections {
+	} else if len(l.anonymous) >= l.max {
 		closeVictim = l.evictOldest(l.busiestSource())
 	}
 	l.seq++
@@ -167,7 +189,7 @@ func (l *AnonymousLimiter) addAnonymous(key any, c siteConn) func() {
 func (l *AnonymousLimiter) Crowded() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return len(l.anonymous) >= maxAnonymousConnections/2
+	return len(l.anonymous) >= l.max/2
 }
 
 // MarkAuthenticated protects key until Remove observes the connection closing, if the authenticated budget has room.

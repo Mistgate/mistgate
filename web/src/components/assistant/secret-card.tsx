@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import type { MessageKey } from "@/i18n/en";
 import { assistant, telegram, warp } from "@/lib/api";
 import { assistantErrorKey, providerName } from "@/lib/assistant";
 import { errorText } from "@/lib/errors";
+import { nodesQuery } from "@/lib/queries";
 import { markAction, readMarks, type SecretAction } from "@/lib/ui-actions";
 import { I } from "./as-icons";
 import { SecureField } from "./secure-field";
@@ -37,6 +38,9 @@ export function SecretCard({ toolId, action, owner }: { toolId: string; action: 
   const guard = useStepUp();
   const [value, setValue] = useState("");
   const [done, setDone] = useState<{ hint: string } | undefined>(() => (readMarks()[toolId] === "used" ? { hint: readHints()[toolId] ?? "" } : undefined));
+  // the node is the assistant's choice: the card names it, so the owner sees where the account goes before pasting it
+  const nodeList = useQuery({ ...nodesQuery, enabled: action.secret === "warp_license" });
+  const node = action.secret === "warp_license" ? (nodeList.data?.nodes.find((n) => n.id === action.node)?.name ?? action.node) : "";
   const provider = action.provider ? t(providerKeys[action.provider] ?? providerName(AssistantProvider.ANTHROPIC)) : "";
 
   const submit = useMutation({
@@ -75,7 +79,7 @@ export function SecretCard({ toolId, action, owner }: { toolId: string; action: 
     onSettled: () => setValue(""),
   });
 
-  const label = action.secret === "provider_key" ? `${t("ai.secret.provider_key")} · ${provider}` : t(`ai.secret.${action.secret}` as MessageKey);
+  const label = action.secret === "provider_key" ? `${t("ai.secret.provider_key")} · ${provider}` : [t(`ai.secret.${action.secret}` as MessageKey), node].filter(Boolean).join(" · ");
 
   return (
     <div data-slot="secret" data-state={done ? "done" : "ready"} className={done ? "as-cd done" : "as-cd"}>

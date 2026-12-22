@@ -9,7 +9,7 @@ import { scramble } from "./fx";
 import { dict, dirOf, htmlLang, isLang } from "./i18n";
 import { icon } from "./icons";
 import { lockActions, lockView, type LockState } from "./lock";
-import { addPlatforms, asPlatform, asTheme, detectPlatform, isHex, isReturning, mainProfile, normalize, pickPlatform, safeUrl } from "./logic";
+import { addPlatforms, asPlatform, asTheme, detectPlatform, isHex, isReturning, mainProfile, normalize, pickPlatform, safeUrl, ttOnly } from "./logic";
 import { createModal } from "./modal";
 import { tgActions } from "./notify-actions";
 import { newAmzState, newDnsState, newTgState, newTtState, type Actions, type Ctx, type State } from "./state";
@@ -158,7 +158,7 @@ if (data.locked) {
   const here = want && (addPlatforms as readonly string[]).includes(want) ? want : "";
   const st: State = {
     lang: savedLang() ?? data.lang,
-    tab: "servers",
+    tab: ttOnly(data) ? "devices" : "servers",
     platform: pickPlatform(data, asPlatform(stored("platform")), want),
     detected: want,
     app: "",
@@ -175,6 +175,11 @@ if (data.locked) {
     dns: newDnsState(),
     tg: newTgState(),
     tt: newTtState(),
+  };
+  // a control by its data-k; one that is drawn twice, for a phone and for a computer, is the one on screen (a hidden one takes no focus)
+  const control = (key: string) => {
+    const all = [...root.querySelectorAll<HTMLElement>(`[data-k="${key}"]`)];
+    return all.find((x) => x.getClientRects().length > 0) ?? all[0];
   };
   // the first of the controls (a|b) that is on screen: a row has one for a phone and one for a computer
   const focusKey = (keys: string) =>
@@ -285,7 +290,7 @@ if (data.locked) {
     label: () => dialogView(ctx()).label,
     lastUsed: () => lastKey,
     onClose: () => dialogClosed(ctx()),
-    refocus: (key) => root.querySelector<HTMLElement>(`[data-k="${key}"]`)?.focus({ preventScroll: true }),
+    refocus: (key) => control(key)?.focus({ preventScroll: true }),
   });
 
   // `enter`: "all" = the first drawing (every part comes in), "tab" = a tab was opened (its panel comes in), "" = nothing moves
@@ -303,7 +308,7 @@ if (data.locked) {
       const [box, x] = [bar.getBoundingClientRect(), on.getBoundingClientRect()];
       bar.scrollLeft += (x.left + x.right - box.left - box.right) / 2;
     }
-    if (key) root.querySelector<HTMLElement>(`[data-k="${key}"]`)?.focus({ preventScroll: true });
+    if (key) control(key)?.focus({ preventScroll: true });
     scramble(root);
     const c = ctx();
     const open = dialogOpen(c);

@@ -51,7 +51,8 @@ export function ProfileEditorScreen() {
   // typing: a version saved in another window waits behind "Reload" while the open form holds changes.
   const [edits, setEdits] = useState(0);
   const [shown, setShown] = useState<{ key: string; data: PageData } | undefined>();
-  const [gone, setGone] = useState(false);
+  // the id of the profile just deleted here (the palette goes to another one without remounting this)
+  const [gone, setGone] = useState("");
   // the bar says "Saved" after a save; the page is drawn anew with the new version, so it is kept here
   const [saved, setSaved] = useState(false);
   const profile = q.data?.profile;
@@ -65,7 +66,7 @@ export function ProfileEditorScreen() {
   };
   const retry = () => void q.refetch();
 
-  if (gone) return <Wrap><Gone t={t} /></Wrap>;
+  if (gone && gone === id) return <Wrap><Gone t={t} /></Wrap>;
   if (q.isPending || protocols.isPending) return <Wrap><Skeleton t={t} /></Wrap>;
   if (q.isError) {
     if (isCode(q.error, Code.NotFound)) return <Wrap><NotFound t={t} /></Wrap>;
@@ -74,7 +75,7 @@ export function ProfileEditorScreen() {
   if (protocols.isError) return <Wrap><Failed t={t} onRetry={() => void protocols.refetch()} /></Wrap>;
   if (!info) return <Wrap><NotFound t={t} /></Wrap>;
   const on = shown ?? live!;
-  return <ProfilePage key={on.key} data={on.data} behind={!!live && live.key !== on.key} onEdits={setEdits} saved={saved} onSaved={(v) => { setSaved(v); if (v) setEdits(0); }} onReload={reload} onGone={() => setGone(true)} />;
+  return <ProfilePage key={on.key} data={on.data} behind={!!live && live.key !== on.key} onEdits={setEdits} saved={saved} onSaved={(v) => { setSaved(v); if (v) setEdits(0); }} onReload={reload} onGone={() => setGone(id)} />;
 }
 
 /** The page's frame: the way back above whatever the page says. */

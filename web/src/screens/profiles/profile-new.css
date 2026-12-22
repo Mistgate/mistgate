@@ -190,96 +190,132 @@
   font-weight: 500;
 }
 
-/* ---- step 1: the tasks ---- */
-.pw-tasks {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.pw-task {
+/* ---- step 1: the tasks, in three titled groups (the board's px: pw-x = px, pw-xg = px-g, pw-xr = px-r, pw-xc = px-c, pw-xh = px-h,
+ * pw-xt = px-t, pw-xw = px-w, pw-xf = px-f) ---- */
+.pw-x {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-height: 212px;
-  padding: 16px;
+  gap: 28px;
+}
+.pw .pw-xg h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--sec);
+}
+/* three in a row while a card gets its 240: next to the open menu a window of 1000 has room for two */
+.pw-xr {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(240px, (100% - 24px) / 3), 1fr));
+  gap: 12px;
+}
+.pw-xc {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
   border-radius: 16px;
   border: 1px solid var(--pw-hair);
   background: var(--surface);
   text-align: start;
+  color: inherit;
+  /* the card the arrows go to stops clear of the top bar and of the bar of the buttons */
+  scroll-margin-block: 80px 174px;
   transition:
     border-color 0.15s var(--e),
-    background-color 0.15s var(--e),
-    transform 0.2s var(--ease-spring);
+    background-color 0.15s var(--e);
 }
-.pw-task:hover {
+.pw-xc:hover {
   border-color: color-mix(in srgb, var(--text) 26%, transparent);
 }
-.pw-task:active {
-  transform: scale(0.99);
-}
-.pw-task[aria-checked="true"] {
+.pw-xc[aria-checked="true"] {
   border-color: var(--accent-mark);
   background: color-mix(in srgb, var(--accent-mark) 5%, var(--surface));
 }
-.pw-tt {
+.pw-xh {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  margin-bottom: 8px;
+  gap: 12px;
+  min-width: 0;
 }
-.pw-task b {
+.pw-xh .pw-g {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.pw-xh .pw-g .pw-i {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.5;
+}
+/* a title of two lines: the mark and the dot stay at its first */
+.pw-xh .pw-g,
+.pw-xh .pw-rad {
+  align-self: flex-start;
+}
+.pw-xt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.pw-xt b {
   font-size: 16px;
+  line-height: 20px;
   font-weight: 500;
 }
-.pw-tp {
+.pw-xt > span {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
   font-size: 13px;
+  line-height: 16px;
   color: var(--sec);
 }
-.pw-tw {
-  margin-top: 4px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--muted);
-}
-.pw-tf {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 40px;
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--pw-hair);
-}
-.pw-apps {
-  display: flex;
-  gap: 4px;
-}
-.pw-apps i {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--step);
+.pw-xt em {
   font-style: normal;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--sec);
+  white-space: nowrap;
 }
-.pw-tf em {
-  font-style: normal;
-  font-size: 12px;
-  color: var(--muted);
-}
-.pw-tf em.ok {
+.pw-xt em.ok {
   color: var(--accent-text);
 }
-.pw-tf em.part {
+.pw-xt em.part {
   color: var(--warning-text);
+}
+.pw-xw {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.pw-xf {
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pw-hair);
+  font-size: 13px;
+  line-height: 20px;
+}
+.pw-xf > span {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 8px;
+}
+.pw-xf em {
+  font-style: normal;
+  color: var(--muted);
+}
+.pw-xf > span > span {
+  color: var(--text);
+}
+/* the name of an app stays whole ("sing-box"); a line breaks between two of them */
+.pw-xf bdi {
+  white-space: nowrap;
 }
 /* the mark of a protocol (pv-g) and the radio dot (nx-rad) */
 .pw-g {
@@ -289,6 +325,9 @@
   width: 32px;
   height: 32px;
   border-radius: 10px;
+  /* "set it up yourself" has no protocol: a plain mark */
+  background: var(--step);
+  color: var(--sec);
 }
 .pw-g .pw-i {
   stroke-width: 2;
@@ -334,10 +373,10 @@
 .pw-rad:hover {
   border-color: var(--text);
 }
-[aria-checked="true"] > .pw-tt .pw-rad {
+[aria-checked="true"] > .pw-xh .pw-rad {
   border-color: var(--accent-mark);
 }
-[aria-checked="true"] > .pw-tt .pw-rad i {
+[aria-checked="true"] > .pw-xh .pw-rad i {
   transform: scale(1);
 }
 
@@ -1002,7 +1041,8 @@
 /* ---- the bar of the buttons ---- */
 .pw-bar {
   position: sticky;
-  bottom: 64px;
+  /* over the assistant's button (32 + 56 tall), and where the bar rests at the end of the page (the root's 96) */
+  bottom: 96px;
   z-index: 6;
   display: flex;
   align-items: center;
@@ -1045,17 +1085,13 @@
     position: static;
   }
 }
-@media (max-width: 980px) {
-  .pw-tasks {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 720px) {
-  .pw-tasks {
+  .pw-xr {
     grid-template-columns: 1fr;
   }
-  .pw-task {
-    min-height: 0;
+  .pw-xc {
+    padding: 16px;
+    scroll-margin-block: 72px 190px;
   }
   .pw-h > em {
     display: block;

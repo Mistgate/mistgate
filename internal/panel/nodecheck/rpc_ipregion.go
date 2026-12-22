@@ -201,7 +201,7 @@ func (s *Service) ipRegionView(node store.NodeRow, row *store.NodeCheckRow, fam 
 	for _, f := range rec.Flags {
 		res.Flags = append(res.Flags, &nodecheckv1.RegionFlag{Id: f.ID, Value: f.Value, Good: flagGood(f.ID, f.Value), Reason: f.Reason})
 	}
-	res.Reputation = &nodecheckv1.Reputation{Anonymizer: rec.Anon, ListsMatched: uint32(len(rec.Lists)), ListNames: slices.Clone(rec.Lists)}
+	res.Reputation = &nodecheckv1.Reputation{Anonymizer: rec.Anon, ListsMatched: uint32(len(rec.Lists)), ListNames: slices.Clone(rec.Lists), ListsUnknown: !rec.ListsKnown}
 	return res, rec
 }
 

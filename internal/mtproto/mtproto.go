@@ -27,7 +27,6 @@ import (
 	"io"
 	"log/slog"
 	"net"
-	"net/netip"
 	"os"
 	"slices"
 	"sync"
@@ -117,8 +116,9 @@ type Config struct {
 	// window, where a client makes a few a minute). Over it that credential's new hellos go to Fallback until its
 	// entries expire.
 	ReplayPerCredential int
-	// MaxHandshakes and MaxHandshakesPerAddr bound unauthenticated connections in progress; over a limit a connection
-	// is closed at once. Defaults 1024 and 32 (per IPv4 address or IPv6 /64).
+	// MaxHandshakes and MaxHandshakesPerAddr bound unauthenticated connections in progress; over a limit the oldest
+	// pending one is closed to make room. Defaults 1024 and 256 (per IPv4 address or IPv6 /64): one address may be a relay
+	// of the node with all its people behind it.
 	MaxHandshakes, MaxHandshakesPerAddr int
 
 	PreferIPv6 bool // try a DC's IPv6 addresses first
@@ -137,7 +137,6 @@ type Config struct {
 
 var (
 	ErrClosed = errors.New("mtproto: server is closed")
-	ErrBusy   = errors.New("mtproto: too many handshakes")
 
 	// errNotClient routes a connection to the fallback; errRevoked ends one whose credential went away mid-handshake.
 	errNotClient    = errors.New("mtproto: not an authenticated client")
@@ -151,7 +150,9 @@ type Server struct {
 	creds   atomic.Pointer[credSet]
 	guard   *guard
 	replay  *replayCache
-	obs     Observer
+	// overBudget is the one lane in which the hellos of addresses out of failure budget are scanned.
+	overBudget chan struct{}
+	obs        Observer
 
 	scans   atomic.Uint64 // HMACs computed, for the tests
 	spawned atomic.Uint64 // goroutines ServeListener started, for the tests
@@ -220,18 +221,19 @@ func New(cfg Config) (*Server, error) {
 		cfg.MaxHandshakes = 1024
 	}
 	if cfg.MaxHandshakesPerAddr <= 0 {
-		cfg.MaxHandshakesPerAddr = 32
+		cfg.MaxHandshakesPerAddr = 256
 	}
 	s := &Server{
-		cfg:      cfg,
-		domains:  make(map[string]struct{}, len(cfg.Domains)),
-		guard:    newGuard(cfg.MaxHandshakes, cfg.MaxHandshakesPerAddr),
-		replay:   newReplayCache(cfg.ReplayWindow, cfg.ReplayCacheSize, cfg.ReplayPerCredential),
-		obs:      cfg.Observer,
-		kicked:   make(map[string]uint64),
-		pending:  make(map[net.Conn]struct{}),
-		sessions: make(map[uint64]*session),
-		perCred:  make(map[string]int),
+		overBudget: make(chan struct{}, 1),
+		cfg:        cfg,
+		domains:    make(map[string]struct{}, len(cfg.Domains)),
+		guard:      newGuard(cfg.MaxHandshakes, cfg.MaxHandshakesPerAddr),
+		replay:     newReplayCache(cfg.ReplayWindow, cfg.ReplayCacheSize, cfg.ReplayPerCredential),
+		obs:        cfg.Observer,
+		kicked:     make(map[string]uint64),
+		pending:    make(map[net.Conn]struct{}),
+		sessions:   make(map[uint64]*session),
+		perCred:    make(map[string]int),
 	}
 	if s.obs == nil {
 		s.obs = nopObserver{}
@@ -338,8 +340,8 @@ func (s *Server) Serve(ctx context.Context, conn net.Conn) error {
 }
 
 // ServeListener accepts connections from ln and serves each. A connection gets its handshake slot before a goroutine
-// is started for it, so a flood over the limits costs an accept and a close each, not a goroutine. It returns when ln
-// is closed and every connection it started has ended.
+// is started for it, so the pending connections, and their goroutines, stay within the limits under a flood. It returns
+// when ln is closed and every connection it started has ended.
 func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -373,31 +375,25 @@ func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
 // admission is a connection's place in the server: its sequence number and its handshake slot.
 type admission struct {
 	seq  uint64
-	addr netip.Prefix
+	slot *slot
 }
 
-// admit takes the connection's handshake slot, or closes it.
+// admit takes the connection's handshake slot; a server that is closed closes it instead.
 func (s *Server) admit(conn net.Conn) (admission, error) {
 	seq, ok := s.track(conn)
 	if !ok {
 		_ = conn.Close()
 		return admission{}, ErrClosed
 	}
-	addr := remoteKey(conn)
-	if !s.guard.enter(addr) {
-		s.untrack(conn)
-		_ = conn.Close()
-		return admission{}, ErrBusy
-	}
-	return admission{seq: seq, addr: addr}, nil
+	return admission{seq: seq, slot: s.guard.enter(remoteKey(conn), conn)}, nil
 }
 
 func (s *Server) serve(ctx context.Context, conn net.Conn, a admission) error {
 	deadline := time.Now().Add(s.cfg.HandshakeTimeout)
 	_ = conn.SetDeadline(deadline)
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-	sess, initial, err := s.handshake(conn, a.seq, a.addr)
-	s.guard.leave(a.addr)
+	sess, initial, err := s.handshake(conn, a, deadline)
+	s.guard.leave(a.slot)
 
 	if errors.Is(err, errNotClient) {
 		s.untrack(conn)
@@ -447,7 +443,8 @@ func (s *Server) untrack(conn net.Conn) {
 
 // handshake authenticates the client and reads its obfuscated2 header. errNotClient comes with every byte read so
 // far; any other error means the connection is to be closed.
-func (s *Server) handshake(conn net.Conn, seq uint64, addr netip.Prefix) (*session, []byte, error) {
+func (s *Server) handshake(conn net.Conn, a admission, deadline time.Time) (*session, []byte, error) {
+	seq, addr := a.seq, a.slot.addr
 	var hdr [recordHeaderLen]byte
 	if n, err := io.ReadFull(conn, hdr[:]); err != nil {
 		if n > 0 && errors.Is(err, io.ErrUnexpectedEOF) {
@@ -471,14 +468,18 @@ func (s *Server) handshake(conn net.Conn, seq uint64, addr netip.Prefix) (*sessi
 	now := s.cfg.Now()
 	var replayKey [16]byte
 	copy(replayKey[:], hello.random[:16])
-	mark, ok := s.guard.spend(addr, now)
-	if !ok {
-		return nil, rec, errNotClient
+	// An address out of budget sent many bad hellos, and behind a relay or a carrier's NAT they were not this client's:
+	// its hello is still read, when its turn comes.
+	mark, within := s.guard.spend(addr, now)
+	if !within {
+		if err := s.turn(a.slot, deadline); err != nil {
+			return nil, rec, err
+		}
 	}
-	if s.replay.has(replayKey, now) {
-		return nil, rec, errNotClient
+	cred, ok := s.check(rec, &hello, replayKey, now)
+	if !within {
+		<-s.overBudget
 	}
-	cred, ok := s.authenticate(rec, &hello, now)
 	if !ok {
 		return nil, rec, errNotClient
 	}
@@ -494,7 +495,9 @@ func (s *Server) handshake(conn net.Conn, seq uint64, addr netip.Prefix) (*sessi
 			"credential", cred.ID, "share", s.cfg.ReplayPerCredential, "window", s.cfg.ReplayWindow)
 		return nil, rec, errNotClient
 	}
-	s.guard.refund(addr, mark)
+	if within {
+		s.guard.refund(addr, mark)
+	}
 
 	resp, err := serverHello(s.cfg.Random, &cred.Key, &hello)
 	if err != nil {
@@ -523,6 +526,35 @@ func (s *Server) handshake(conn net.Conn, seq uint64, addr netip.Prefix) (*sessi
 		return nil, nil, err
 	}
 	return sess, nil, nil
+}
+
+// turn waits for the lane of the addresses out of budget while the connection has its handshake slot and its time, so
+// the connections that wait are never more than the slots. Without an error the caller holds the lane.
+func (s *Server) turn(sl *slot, deadline time.Time) error {
+	late := time.NewTimer(time.Until(deadline))
+	defer late.Stop()
+	select {
+	case <-sl.gone:
+		return net.ErrClosed
+	case <-late.C:
+		return errNotClient
+	case s.overBudget <- struct{}{}:
+	}
+	select {
+	case <-sl.gone: // both at once: no scan for a connection that is closed
+		<-s.overBudget
+		return net.ErrClosed
+	default:
+		return nil
+	}
+}
+
+// check is the scan of one hello; a replay costs no HMAC.
+func (s *Server) check(rec []byte, hello *clientHello, replayKey [16]byte, now time.Time) (Credential, bool) {
+	if s.replay.has(replayKey, now) {
+		return Credential{}, false
+	}
+	return s.authenticate(rec, hello, now)
 }
 
 // warn logs at most once a minute per kind: a key holder can make these happen at line rate.

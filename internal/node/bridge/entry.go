@@ -57,6 +57,8 @@ var (
 	relayIDPattern    = regexp.MustCompile("^[A-Za-z0-9_.-]{1,64}$")
 	nodeIDPattern     = regexp.MustCompile("^[A-Za-z0-9_.-]{1,128}$")
 	pairIDPattern     = regexp.MustCompile("^[a-f0-9]{32}$")
+	// responseCodePattern is the shape of every code writeBridgeError sends.
+	responseCodePattern = regexp.MustCompile("^[a-z0-9_]{1,64}$")
 )
 
 type ServeConfig struct {
@@ -1750,8 +1752,13 @@ func newPairID() (string, error) {
 	return hex.EncodeToString(id[:]), nil
 }
 
+// responseCode is the refusal code in an entry's answer. The entry writes the header, so only a short code is taken from
+// it: the code goes into the bridge state and from there into every statistics batch.
 func responseCode(status int, header http.Header) string {
 	if code := header.Get(ErrorHeader); code != "" {
+		if !responseCodePattern.MatchString(code) {
+			return "stream"
+		}
 		return code
 	}
 	if status == http.StatusOK {

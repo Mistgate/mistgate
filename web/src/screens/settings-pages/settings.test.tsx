@@ -110,11 +110,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+let client: QueryClient;
 async function mount(ui: ReactElement) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = (client = new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   await act(async () =>
     root!.render(
       <QueryClientProvider client={qc}>
@@ -337,6 +338,22 @@ describe("Settings → Security → Sign-in (Cloudflare)", () => {
     await settle();
     expect(auth.updateSecuritySettings).toHaveBeenLastCalledWith(expect.objectContaining({ turnstileTestToken: "tok-2" }));
     expect(text()).toContain(en["cf.saved"]);
+  });
+
+  it("empties the secret field once the new secret is saved", async () => {
+    servedAt("/settings/security");
+    const set = { turnstileEnabled: true, turnstileSiteKey: "0x4AAA", turnstileSecretSet: true };
+    auth.getSecuritySettings.mockResolvedValue(set);
+    auth.updateSecuritySettings.mockResolvedValue(set);
+    await mount(<SecurityPage />);
+    const secret = () => input("input[aria-labelledby=sx-cf-sl]");
+    await type(secret(), "0x4AAA-new-secret");
+    await click(button(en["cf.proveSave"]));
+    await act(async () => void widgets.at(-1)!.options.callback!("tok-1"));
+    await settle();
+    expect(auth.updateSecuritySettings).toHaveBeenCalledWith(expect.objectContaining({ turnstileSecretKey: "0x4AAA-new-secret" }));
+    expect(secret().value).toBe("");
+    expect(button(en["cf.proveSave"])).toBeUndefined();
   });
 
   it("says the site key does not fit this address when Cloudflare refuses the domain", async () => {
@@ -624,5 +641,52 @@ describe("Settings → Interface", () => {
     auth.me.mockImplementation(async () => ({ admin: { id: "adm_1", displayName: "Alice", role }, edition: "edge", unavailable: [] }));
     await mount(<InterfacePage />);
     expect(text()).not.toContain(en["settings.fx"]);
+  });
+});
+
+describe("a settings page left open while another window saves", () => {
+  const readAgain = async (key: string) => {
+    await act(async () => void (await client.invalidateQueries({ queryKey: [key] })));
+    for (let i = 0; i < 3; i++) await settle();
+  };
+
+  it("backups: a new retention does not put the old recovery key back", async () => {
+    const was = { accountId: "a", jurisdiction: "default", bucket: "b", accessKeyId: "k", hasSecret: true, ageRecipient: "age1old", enabled: true, intervalHours: 24, retentionDays: 30, lastSuccessUnix: 1, lastErrorCode: "" };
+    backupApi.getBackupSettings.mockResolvedValue({ settings: was });
+    backupApi.updateBackupSettings.mockResolvedValue({ settings: was });
+    await mount(<BackupsPage />);
+    await type([...document.querySelectorAll("input")].find((x) => x.value === "30")!, "60");
+    // the key is replaced elsewhere; this page has not read it yet when Save is pressed
+    backupApi.getBackupSettings.mockResolvedValue({ settings: { ...was, ageRecipient: "age1new" } });
+    await submit(en["set.backups.save"]);
+    expect(backupApi.updateBackupSettings).toHaveBeenCalledWith(expect.objectContaining({ retentionDays: 60, ageRecipient: "age1new", clearSecret: false }));
+  });
+
+  it("interface: a name changed elsewhere stays when the tail is saved", async () => {
+    const was = { brandHead: "mist", brandTail: "gate", accent: "#aabbcc", language: "en", hasLogo: false, logoVersion: "" };
+    getInstance.mockResolvedValue({ instance: was });
+    updateInstance.mockResolvedValue({ instance: was });
+    await mount(<InterfacePage />);
+    await type(input(`input[aria-label="${en["sx.if.name.a2"]}"]`), "way");
+    getInstance.mockResolvedValue({ instance: { ...was, brandHead: "fog" } });
+    await readAgain("instance");
+    expect(input(`input[aria-label="${en["sx.if.name.a1"]}"]`).value).toBe("fog");
+    await submit(en["common.save"]);
+    expect(updateInstance).toHaveBeenCalledWith(expect.objectContaining({ brandHead: undefined, brandTail: "way" }));
+  });
+
+  it("interface: what is typed while the save is on its way stays", async () => {
+    const was = { brandHead: "mist", brandTail: "gate", accent: "#aabbcc", language: "en", hasLogo: false, logoVersion: "" };
+    getInstance.mockResolvedValue({ instance: was });
+    let done: (v: unknown) => void = () => {};
+    updateInstance.mockImplementation(() => new Promise((r) => (done = r)));
+    await mount(<InterfacePage />);
+    const head = () => input(`input[aria-label="${en["sx.if.name.a1"]}"]`);
+    await type(input(`input[aria-label="${en["sx.if.name.a2"]}"]`), "way");
+    await submit(en["common.save"]);
+    await type(head(), "fog");
+    await act(async () => done({ instance: { ...was, brandTail: "way" } }));
+    for (let i = 0; i < 3; i++) await settle();
+    expect(head().value).toBe("fog");
   });
 });

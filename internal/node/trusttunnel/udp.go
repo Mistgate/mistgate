@@ -2,7 +2,6 @@ package trusttunnel
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -314,10 +313,10 @@ func (flow *udpFlow) readLoop() {
 			}
 		}
 		if err != nil {
-			if !errors.Is(err, net.ErrClosed) && !errors.Is(err, io.EOF) && tunnel.ctx.Err() == nil {
-				tunnel.remove(flow)
-				flow.close()
-			}
+			// Whatever ended the socket ends the flow, also a close from below (the person's limit in egress.UDPLimit): the
+			// source's next datagram opens a new one.
+			tunnel.remove(flow)
+			flow.close()
 			return
 		}
 	}

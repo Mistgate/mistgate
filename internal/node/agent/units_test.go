@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/agentlink"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -425,5 +426,20 @@ func TestDNSFollowsNodeSettings(t *testing.T) {
 	h.a.DNS()[0] = "evil"
 	if h.a.DNS()[0] != "77.88.8.8" {
 		t.Fatal("DNS() exposes internal state")
+	}
+}
+
+// A message no session can carry is not queued: at the head of the queue it would end every session that resends it.
+func TestOutboxRefusesAMessageTooLargeToSend(t *testing.T) {
+	o := newOutbox(10, 32<<20)
+	big := &pb.ConnectRequest{Message: &pb.ConnectRequest_Stats{Stats: &pb.StatsBatch{NetworksDbSha256: strings.Repeat("a", agentlink.MaxFrameSize-agentlink.SealOverhead)}}}
+	if seq := o.push(big); seq != 0 {
+		t.Fatalf("queued as %d", seq)
+	}
+	if seq := o.push(&pb.ConnectRequest{Message: &pb.ConnectRequest_Stats{Stats: &pb.StatsBatch{}}}); seq != 1 {
+		t.Fatalf("the next message got seq %d", seq)
+	}
+	if next, first := o.hello(); next != 2 || first != 1 || o.takeDropped() != 1 {
+		t.Fatalf("queue: next %d, first %d", next, first)
 	}
 }

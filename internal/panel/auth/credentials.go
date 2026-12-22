@@ -135,6 +135,10 @@ func (s *Service) ChangePassword(ctx context.Context, req *connect.Request[admin
 	if err := s.clearLoginFailures(ctx, key); err != nil {
 		s.log.Warn("clear step-up failures", "err", err)
 	}
+	// whoever used up the code attempts knew the old password: it opens nothing now
+	if err := s.clearLoginFailures(ctx, codeLockPrefix+cred.Login); err != nil {
+		s.log.Warn("clear wrong codes", "code", "password_change_clear_codes_failed", "err", err)
+	}
 	s.audit(ctx, admin.ID, "password_change", "ok", ip, map[string]any{"login": cred.Login, "sessions_ended": ended})
 	s.emit(Event{Kind: EventPasswordChanged, AdminID: admin.ID, Login: cred.Login, Method: "password", IP: ip.String()})
 	return connect.NewResponse(&adminv1.ChangePasswordResponse{EndedSessions: uint32(ended)}), nil
@@ -378,7 +382,7 @@ func ResetLogin(ctx context.Context, st *store.Store, v *vault.Vault, in ResetLo
 	if in.IP.IsValid() {
 		audit.IP = in.IP.String()
 	}
-	out.SessionsEnded, err = st.ResetPasswordLogin(ctx, cred, out.Created, []string{login, stepUpLockKey + target.ID}, []string{pairLockPrefix + login + "|"}, now, audit)
+	out.SessionsEnded, err = st.ResetPasswordLogin(ctx, cred, out.Created, []string{login, codeLockPrefix + login, stepUpLockKey + target.ID}, []string{pairLockPrefix + login + "|"}, now, audit)
 	if errors.Is(err, store.ErrLoginTaken) {
 		return out, &ResetTargetError{fmt.Sprintf("the login %q is taken", login)}
 	}

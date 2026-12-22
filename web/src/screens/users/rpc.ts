@@ -12,6 +12,9 @@ export const groupsQuery = queryOptions({
   staleTime: 15_000,
 });
 
+/** A set as it stands now with a form's own changes on top: what was taken out is left out, what was put in is in once. */
+export const withChanges = (now: readonly string[], add: readonly string[], remove: readonly string[]) => [...now.filter((id) => !remove.includes(id)), ...add.filter((id) => !now.includes(id))];
+
 export const profileListQuery = queryOptions({
   queryKey: ["profiles", "list"],
   queryFn: async ({ signal }) => (await profiles.listProfiles({}, { signal })).profiles,

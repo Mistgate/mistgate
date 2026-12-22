@@ -82,6 +82,21 @@ func parseFirstFloat(s string) float64 {
 	return v
 }
 
+// addListenPorts adds the local ports of the listening sockets of /proc/net/tcp or tcp6 (state 0A).
+func addListenPorts(s string, into map[uint16]bool) {
+	for line := range strings.SplitSeq(s, "\n") {
+		f := strings.Fields(line)
+		if len(f) < 4 || f[3] != "0A" {
+			continue
+		}
+		if _, hex, ok := strings.Cut(f[1], ":"); ok {
+			if p, err := strconv.ParseUint(hex, 16, 16); err == nil {
+				into[uint16(p)] = true
+			}
+		}
+	}
+}
+
 // parseBtime reads "btime <unix>" from /proc/stat.
 func parseBtime(s string) int64 {
 	for _, line := range strings.Split(s, "\n") {

@@ -11,7 +11,7 @@ import { UserStatus } from "@/gen/mistgate/admin/v1/user_pb";
 import { Avatar } from "@/components/ui/bits";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
-import { sameYear } from "@/lib/format";
+import { isDate, sameYear } from "@/lib/format";
 import { settingsQuery } from "@/screens/subscriptions/queries";
 import { GB, agoText, avatarIndex, daysLeft, nowSec, reachOf, shownStatus } from "./format";
 import { GroupEditModal } from "./groups";
@@ -43,8 +43,9 @@ export function UserScreen() {
   const { id = "" } = useParams({ strict: false }) as { id?: string };
   const t = useTx();
   const go = useGo();
-  // the name of a person just deleted: the page says so and stops asking for them
-  const [gone, setGone] = useState<string | null>(null);
+  // the person just deleted: their page says so and stops asking for them. By id: the palette goes to another one without remounting this
+  const [deleted, setDeleted] = useState<{ id: string; name: string } | null>(null);
+  const gone = deleted?.id === id ? deleted.name : null;
   const q = useQuery({
     queryKey: ["users", "detail", id],
     queryFn: ({ signal }) => users.getUser({ userId: id }, { signal }).then(detailN),
@@ -72,7 +73,7 @@ export function UserScreen() {
     return <QueryError error={q.error} onRetry={() => void q.refetch()} />;
   }
   // keyed by user: going from one user to another (the palette does) must not carry unsaved drafts over
-  return <UserDetail key={q.data.user.id} data={q.data} onDeleted={() => setGone(q.data.user.name)} />;
+  return <UserDetail key={q.data.user.id} data={q.data} onDeleted={() => setDeleted({ id, name: q.data.user.name })} />;
 }
 
 /** What the page says once the person is deleted (the board's .up-gone): the link and the keys no longer work, and the way back. */
@@ -99,7 +100,7 @@ export function GoneCard({ name }: { name: string }) {
   );
 }
 
-const dayDate = (t: Tx, unix: number, withYear: boolean) => new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "long", ...(withYear && { year: "numeric" }) }).format(new Date(unix * 1000));
+const dayDate = (t: Tx, unix: number, withYear: boolean) => !isDate(unix) ? "—" : new Intl.DateTimeFormat(t.locale, { day: "numeric", month: "long", ...(withYear && { year: "numeric" }) }).format(new Date(unix * 1000));
 
 /** What stops the person, as the board's banner says it: a title, a line, and what puts it right. */
 function bannerOf(data: DetailN, t: Tx, now: number, tracked: boolean, a: { actions: Actions; askReset: () => void; openLink: () => void; readonly: boolean }) {

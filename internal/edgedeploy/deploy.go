@@ -24,6 +24,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/mod/semver"
+
 	panelprovision "github.com/mistgate/mistgate/internal/panel/provision"
 	"github.com/mistgate/mistgate/internal/release"
 )
@@ -56,6 +58,7 @@ type Options struct {
 	DryRun                bool
 	Rollback              bool
 	InsecureSkipSignature bool
+	AllowOlder            bool // deploy a release older than the one the local deployment file records
 	Token                 string
 	StatePath             string
 	PublicKey             ed25519.PublicKey
@@ -280,6 +283,12 @@ func Deploy(ctx context.Context, opts Options, out io.Writer) (retErr error) {
 	}
 	if opts.Resume && state.BundleSHA256 != bundle.manifest.SHA256 {
 		return errors.New("resumed edge bundle differs from the bundle recorded in the local deployment file")
+	}
+	// The migrations of the Durable Objects stay the same over most releases, so the versions are compared too: an older
+	// panel must not be put over the database of a newer one unasked. A command run from another computer does that with
+	// no --version, which means the release of the program that runs it.
+	if have, next := state.BundleVersion, bundle.manifest.Version; !opts.AllowOlder && semver.IsValid(have) && semver.IsValid(next) && semver.Compare(next, have) < 0 {
+		return fmt.Errorf("the edge bundle %s is older than the %s this deployment has; pass --allow-older to deploy it anyway", next, have)
 	}
 
 	api := newCFClient(opts.APIBaseURL, opts.Token, opts.HTTPClient)

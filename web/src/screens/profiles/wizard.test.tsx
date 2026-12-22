@@ -5,11 +5,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AddNodeProvider } from "@/components/add-node";
 import { ToastProvider } from "@/components/ui/toast";
+import { ProtocolTag } from "@/components/ui/protocol-tag";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App, InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
+import { dictionaries, langs, setLang } from "@/i18n";
+import { PK } from "./pf-bits";
+import { askNode as askPut } from "./put-check";
+import { askNode as askNew } from "./wizard-check";
 import { dnstunnel, hy2, vless } from "./schema.fixtures";
 import { validateNewProfileSearch } from "./search";
 import { ProfileNewScreen } from "./wizard";
+import { glyphs, taskGroups, tasks } from "./wizard-model";
 
 // The new-profile wizard: Task, Settings, Nodes, People, Done. What it calls is what the old form called (CreateProfile, the groups'
 // own calls, CreateInbound per node); what it asks before the click is CreateInbound with validate_only and no profile yet.
@@ -20,6 +26,7 @@ const updateGroup = vi.fn();
 const createGroup = vi.fn();
 const getProfile = vi.fn();
 let role = Role.OWNER;
+let adminId = "adm_1"; // "" = the session is over
 let nodeList: unknown[] = [];
 let groupList: unknown[] = [];
 let previewErrors: unknown[] = [];
@@ -31,6 +38,8 @@ const mtSchema = JSON.stringify({ type: "object", properties: { port: { type: "i
 // test has it only where a test asks for it (a Cloudflare panel has none)
 const mistSchema = JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "Dedicated TCP port", "x-group": "basics", "x-order": 10 }, sni: { type: "string", title: "Certificate name", "x-group": "basics", "x-order": 20 } } });
 let withMist = false;
+let withCustom = false; // a protocol this wizard has no task for
+let onlyProtocols: string[] | null = null;
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
   profiles: {
@@ -44,7 +53,8 @@ vi.mock("@/lib/api", async (orig) => ({
           // no app of the subscription takes it (the first-party app alone), no domain until the owner names one
           { id: "dnstunnel", displayName: "DNS tunnel", settingsSchemaJson: dnstunnel, defaultSettingsJson: JSON.stringify({ egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] }), apps: [], experimental: true },
           ...(withMist ? [{ id: "mist", displayName: "Mist", settingsSchemaJson: mistSchema, defaultSettingsJson: JSON.stringify({ port: 9443, sni: "" }), apps: [], experimental: true }] : []),
-        ],
+          ...(withCustom ? [{ id: "custom", displayName: "Custom", settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 444 }), apps: [] }] : []),
+        ].filter((p) => !onlyProtocols || onlyProtocols.includes(p.id)),
       }),
     listProfiles: () => Promise.resolve({ profiles: [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }] }),
     previewProfile: () => Promise.resolve({ errors: previewErrors, warnings: [], clientPreview: "hysteria2://••••@node.example.org:443/", clientLabel: "", formats: [] }),
@@ -59,7 +69,7 @@ vi.mock("@/lib/api", async (orig) => ({
   health: { getChecks: () => Promise.resolve({ nowUnix: 0, intervalS: 300, columns: [], rows: [], countryChecks: [] }) },
   awg: { generateObfuscation: (...a: unknown[]) => generateObfuscation(...a), listMimicryPresets: () => Promise.resolve({ presets: [], domains: [] }) },
   subscriptions: { getSubscriptionSettings: () => Promise.resolve({ settings: { updateIntervalHours: 12, apps: [{ kind: App.HAPP, name: "Happ" }] }, effectiveTitle: "" }) },
-  auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role } }) },
+  auth: { me: () => (adminId ? Promise.resolve({ admin: { id: adminId, role } }) : Promise.reject(new ConnectError("not signed in", Code.Unauthenticated))) },
 }));
 
 // the router: navigate moves the URL of /profiles/new (and re-renders); anything else is only recorded
@@ -97,7 +107,10 @@ beforeEach(() => {
   search = {};
   previewErrors = [];
   withMist = false;
+  onlyProtocols = null;
+  withCustom = false;
   role = Role.OWNER;
+  adminId = "adm_1";
   nodeList = [node(1), node(2)];
   groupList = [group("grp_f", "friends", 14), group("grp_h", "family", 9, ["prf_old"])];
   createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "Hysteria2 · 443", protocol: "hysteria2" } });
@@ -155,31 +168,125 @@ const nodeRow = (n: string) => [...document.querySelectorAll(".pw-nodes .pw-pn")
 const ticked = (n: string) => nodeRow(n).querySelector("[role=checkbox]")!.getAttribute("aria-checked");
 const group3 = (n: string) => [...document.querySelectorAll(".pw-gr")].find((r) => r.textContent!.includes(n))!;
 
+describe("the tasks", () => {
+  it("each has a group, its apps and what it needs, in every language", () => {
+    for (const k of tasks.filter((x) => x.protocol)) {
+      expect(taskGroups).toContain(k.group);
+      expect(k.apps.length).toBeGreaterThan(0);
+      for (const lang of langs) {
+        const d = dictionaries[lang] as Record<string, string>;
+        for (const key of [`wiz.t.${k.id}.t`, `wiz.t.${k.id}.p`, `wiz.t.${k.id}.w`, `wiz.t.${k.id}.need`, `wiz.grp.${k.group}`, "wiz.app", "wiz.apps", "wiz.need"]) expect(d[key], `${lang} ${key}`).toBeTruthy();
+      }
+    }
+  });
+
+  it("VLESS does not promise sing-box: it starts on XHTTP, which the panel leaves out of that format", () => {
+    for (const k of tasks.filter((x) => x.protocol === "vless")) expect(k.apps).not.toContain("sing-box");
+  });
+
+  it("Mist and the DNS tunnel wear glyphs of their own, the same in the tag, the lists and the wizard; the two arrows are the relay's", async () => {
+    const tagPath = async (protocol: string) => {
+      const box = document.createElement("div");
+      const r = createRoot(box);
+      await act(async () => r.render(<ProtocolTag protocol={protocol} compact />));
+      const d = box.querySelector("path")?.getAttribute("d");
+      act(() => r.unmount());
+      return d;
+    };
+    const relay = await tagPath("relay");
+    expect(relay).toBe("M4 8h13l-3-3M20 16H7l3 3");
+    expect(await tagPath("mist")).toBe(glyphs.mi);
+    expect(await tagPath("dnstunnel")).toBe(glyphs.dn);
+    expect(PK.mi.d).toBe(glyphs.mi);
+    expect(PK.dn.d).toBe(glyphs.dn);
+    expect(new Set([relay, glyphs.mi, glyphs.dn]).size).toBe(3);
+  });
+});
+
 describe("step 1, the task", () => {
   it("offers the tasks as cards of one radio group, the first chosen, and goes on with the chosen one: the URL keeps the step", async () => {
     search = { node: "nod_1" };
     await mount();
     expect(document.querySelector("[role=radiogroup]")?.getAttribute("aria-label")).toBe("Task");
-    // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), the DNS tunnel last; step 2 lists every protocol, so there is no "pick it myself" card
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", "Through DNS when all else is closed"]);
+    // the tasks that have a protocol here (TrustTunnel and Mist have none in this panel: no card), in the board's order; a protocol is never picked by hand, so there is no card for it
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open"]);
     expect(text()).not.toContain("TrustTunnel");
-    expect(cards().some((c) => c.textContent!.includes("Mistgate's own protocol"))).toBe(false);
+    expect(cards().some((c) => c.textContent!.includes("The Mistgate app"))).toBe(false);
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("true");
     expect(card("Fast, for most people").textContent).toContain("Start with this one");
-    expect(card("Telegram without a VPN").textContent).toContain("Experimental");
-    // the DNS tunnel says what it is on its card: experimental, and the first-party app alone by its icon
-    expect(card("Through DNS when all else is closed").textContent).toContain("DNS tunnel");
-    expect(card("Through DNS when all else is closed").textContent).toContain("Experimental");
-    expect(card("Through DNS when all else is closed").querySelector(".pw-apps i")?.getAttribute("title")).toBe("Mistgate");
-    await click(card("Telegram without a VPN"));
-    expect(card("Telegram without a VPN").getAttribute("aria-checked")).toBe("true");
+    expect(card("Telegram won’t open").textContent).toContain("Experimental");
+    // the DNS tunnel says what it is on its card: experimental, the first-party app alone by its name, and what it needs
+    expect(card("Only the allowlist is open").textContent).toContain("DNS tunnel");
+    expect(card("Only the allowlist is open").textContent).toContain("Experimental");
+    expect([...card("Only the allowlist is open").querySelectorAll(".pw-xf > span")].map((r) => r.textContent)).toEqual(["AppMistgate", "Needsyour own domain and port 53 on the node"]);
+    expect(card("Fast, for most people").querySelector(".pw-xf")?.textContent).toContain("AppsHapp, Klick, Mihomo, sing-box");
+    // each name is a piece of its own (the styles keep it on one line)
+    expect([...card("Fast, for most people").querySelectorAll(".pw-xf bdi")].map((b) => b.textContent)).toEqual(["Happ", "Klick", "Mihomo", "sing-box"]);
+    // titled groups, one radio group; the group of one app is not drawn here (this panel has neither TrustTunnel nor Mist)
+    expect([...document.querySelectorAll(".pw-xg h3")].map((h) => h.textContent)).toEqual(["For every day", "When something is blocked"]);
+    expect(document.querySelectorAll("[role=radiogroup]")).toHaveLength(1);
+    await click(card("Telegram won’t open"));
+    expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
     expect(card("Fast, for most people").getAttribute("aria-checked")).toBe("false");
     await next();
     expect(search).toEqual({ node: "nod_1", protocol: "mtproto" });
     expect(cards()).toHaveLength(0);
     expect(nameBox()!.value).toBe("Telegram · 443");
-    expect(text()).toContain("Telegram without a VPN · MTProto");
+    expect(text()).toContain("Telegram won’t open · MTProto");
     expect(document.querySelectorAll(".pw-steps li.pw-done")).toHaveLength(1);
+  });
+
+  it("moves the choice with the arrows through every card, across the groups and round, with one tab stop", async () => {
+    await mount();
+    const names = () => cards().map((c) => c.querySelector("b")?.textContent);
+    const all = names();
+    const seen: (string | null | undefined)[] = [];
+    for (let i = 0; i < all.length; i++) {
+      const on = cards().filter((c) => c.getAttribute("aria-checked") === "true");
+      expect(on).toHaveLength(1);
+      expect(cards().filter((c) => c.tabIndex === 0)).toEqual(on);
+      expect(document.activeElement === on[0] || i === 0).toBe(true);
+      seen.push(on[0]!.querySelector("b")?.textContent);
+      await act(async () => {
+        on[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: i % 2 ? "ArrowDown" : "ArrowRight", bubbles: true }));
+      });
+    }
+    // every card once, in the order they are drawn (the third and the fourth lie in different groups), then round to the first
+    expect(seen).toEqual(all);
+    expect(card(all[0]!).getAttribute("aria-checked")).toBe("true");
+    await act(async () => {
+      card(all[0]!).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    expect(card(all[all.length - 1]!).getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(card(all[all.length - 1]!));
+  });
+
+  it("left and right follow the writing where it runs right to left; up and down do not change", async () => {
+    setLang("fa");
+    try {
+      await mount();
+      const press = (key: string) => act(async () => void cards().find((c) => c.tabIndex === 0)!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+      const at = () => cards().findIndex((c) => c.getAttribute("aria-checked") === "true");
+      await press("ArrowLeft");
+      expect(at()).toBe(1);
+      await press("ArrowDown");
+      expect(at()).toBe(2);
+      await press("ArrowRight");
+      expect(at()).toBe(1);
+      await press("ArrowUp");
+      expect(at()).toBe(0);
+    } finally {
+      act(() => setLang("en"));
+    }
+  });
+
+  it("starts on the first task there is when the panel has no Hysteria2", async () => {
+    onlyProtocols = ["vless", "mtproto"];
+    await mount();
+    expect(cards()[0]!.getAttribute("aria-checked")).toBe("true");
+    expect(cards().filter((c) => c.tabIndex === 0)).toHaveLength(1);
+    await next();
+    expect(search).toEqual({ protocol: "vless" });
   });
 
   it("skips the task when the URL names a protocol, and 'Change' goes back to the tasks", async () => {
@@ -187,12 +294,12 @@ describe("step 1, the task", () => {
     await mount();
     expect(cards()).toHaveLength(0);
     expect(nameBox()!.value).toBe("VLESS · 443");
-    expect(text()).toContain("For phones in Russia · VLESS");
+    expect(text()).toContain("Mobile network or office · VLESS");
     await click(button("Change"));
     await settle();
     expect(search).toEqual({});
     expect(cards()).toHaveLength(6);
-    expect(card("For phones in Russia").getAttribute("aria-checked")).toBe("true");
+    expect(card("Mobile network or office").getAttribute("aria-checked")).toBe("true");
   });
 
   it("opens the CDN task for ?protocol=vless&task=cdn (the node page's \"Add a CDN\") and keeps it in the URL", async () => {
@@ -203,7 +310,7 @@ describe("step 1, the task", () => {
     await click(button("Change"));
     await settle();
     expect(search).toEqual({ node: "nod_1" });
-    expect(card("Via a CDN").getAttribute("aria-checked")).toBe("true");
+    expect(card("Node addresses are blocked").getAttribute("aria-checked")).toBe("true");
     await next();
     expect(search).toEqual({ node: "nod_1", protocol: "vless", task: "cdn" });
   });
@@ -267,7 +374,7 @@ describe("step 2, the settings", () => {
     search = {};
     generateObfuscation.mockResolvedValue({ obfuscationJson: JSON.stringify({ s1: 15, jc: 4 }) });
     await mount();
-    await click(card("For a router and AmneziaVPN"));
+    await click(card("Routers and AmneziaVPN"));
     await next();
     expect(nameBox()!.value).toBe("AWG 3.1");
     expect(document.querySelector("input[aria-label='UDP port']")).not.toBeNull();
@@ -294,7 +401,7 @@ describe("step 2, the settings", () => {
   it("asks for the CDN host on the CDN task and puts it into the settings", async () => {
     search = {};
     await mount();
-    await click(card("Via a CDN"));
+    await click(card("Node addresses are blocked"));
     await next();
     expect(nameBox()!.value).toBe("VLESS · CDN · 443");
     expect(button("Next")!.getAttribute("aria-disabled")).toBe("true");
@@ -417,7 +524,7 @@ describe("step 4 and 5, the people and the run", () => {
     await settle();
     expect(createProfile).toHaveBeenCalledWith(expect.objectContaining({ protocol: "hysteria2", name: "Hysteria2 · 443" }));
     expect(updateGroup).toHaveBeenCalledTimes(1);
-    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_f", profileIds: { values: ["prf_new"] } });
+    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_f", addProfileIds: ["prf_new"] });
     const real = createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string; profileId: string }).filter((a) => !a.validateOnly);
     expect(real.map((a) => a.nodeId)).toEqual(["nod_1", "nod_2"]);
     expect(real.every((a) => a.profileId === "prf_new")).toBe(true);
@@ -476,18 +583,72 @@ describe("step 4 and 5, the people and the run", () => {
   });
 });
 
+it("follows the address on step 2 too: another task or protocol opens its own settings, one the panel does not have opens the tasks", async () => {
+  search = { protocol: "vless", task: "cdn" };
+  await mount();
+  expect(text()).toContain("Node addresses are blocked · VLESS");
+  const go = async (to: Record<string, unknown>) => {
+    search = to;
+    rerender();
+    await settle();
+  };
+  await go({ protocol: "vless" });
+  expect(text()).toContain("Mobile network or office · VLESS");
+  expect(nameBox()!.value).toBe("VLESS · 443");
+  await go({ protocol: "mtproto" });
+  expect(text()).toContain("Telegram won’t open · MTProto");
+  await go({ protocol: "nope" });
+  expect(cards()).toHaveLength(6);
+  expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
+});
+
+it("a protocol with no task opens by its address; the way back lands on a card the keyboard can reach", async () => {
+  withCustom = true;
+  search = { protocol: "custom" };
+  await mount();
+  expect(text()).toContain("Set it up yourself · Custom");
+  await click(button("Back"));
+  await settle();
+  expect(cards().filter((c) => c.tabIndex === 0 && c.getAttribute("aria-checked") === "true")).toHaveLength(1);
+  await next();
+  expect(search).toEqual({ protocol: "hysteria2" });
+});
+
+it("keeps what was typed on the way to the tasks and back, by the buttons and by the browser; another task starts afresh", async () => {
+  await mount();
+  await click(card("Mobile network or office"));
+  await next();
+  await type(nameBox(), "mine");
+  await click(button("Back"));
+  await settle();
+  expect(card("Mobile network or office").getAttribute("aria-checked")).toBe("true");
+  await next();
+  expect(nameBox()!.value).toBe("mine");
+  for (const to of [{}, { protocol: "vless" }]) {
+    search = to;
+    rerender();
+    await settle();
+  }
+  expect(nameBox()!.value).toBe("mine");
+  await click(button("Change"));
+  await click(card("Telegram won’t open"));
+  await next();
+  expect(search).toEqual({ protocol: "mtproto" });
+  expect(nameBox()!.value).toBe("Telegram · 443");
+});
+
 describe("the DNS tunnel", () => {
   const domainBox = () => document.querySelector<HTMLInputElement>("input[data-w=domain]");
   const toSettings = async () => {
     await mount();
-    await click(card("Through DNS when all else is closed"));
+    await click(card("Only the allowlist is open"));
     await next();
   };
 
   it("asks for a domain where the others ask for a port, under a warning of what the channel is", async () => {
     await toSettings();
     expect(search).toEqual({ protocol: "dnstunnel" });
-    expect(text()).toContain("Through DNS when all else is closed · DNS tunnel");
+    expect(text()).toContain("Only the allowlist is open · DNS tunnel");
     expect(nameBox()!.value).toBe("DNS tunnel");
     expect(portBox()).toBeNull();
     const warn = document.querySelector("[role=note]")!;
@@ -544,18 +705,19 @@ describe("the DNS tunnel", () => {
 });
 
 describe("Mist", () => {
-  const title = "Mistgate's own protocol";
+  const title = "The Mistgate app";
   beforeEach(() => {
     withMist = true;
   });
 
-  it("is a card when the panel has the protocol: experimental, the Mistgate app only, before the DNS tunnel that stays last", async () => {
+  it("is a card when the panel has the protocol: experimental, the Mistgate app only, in the last group", async () => {
     await mount();
-    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "For phones in Russia", "For a router and AmneziaVPN", "Via a CDN", "Telegram without a VPN", title, "Through DNS when all else is closed"]);
+    expect(cards().map((c) => c.querySelector("b")?.textContent)).toEqual(["Fast, for most people", "Mobile network or office", "Routers and AmneziaVPN", "Node addresses are blocked", "Only the allowlist is open", "Telegram won’t open", title]);
     const mist = card(title);
     expect(mist.textContent).toContain("Experimental");
-    expect(mist.textContent).toContain("HTTP/2 over TLS");
-    expect(mist.querySelector(".pw-apps i")?.getAttribute("title")).toBe("Mistgate");
+    expect(mist.textContent).toContain("Our own protocol");
+    expect(mist.querySelector(".pw-xf")?.textContent).toBe("AppMistgateNeedsa node with a domain");
+    expect(mist.closest(".pw-xg")?.querySelector("h3")?.textContent).toBe("For a specific app");
     expect(mist.querySelector(".pw-g")?.classList.contains("mi")).toBe(true);
   });
 
@@ -650,5 +812,90 @@ describe("the new profile's URL", () => {
     expect(validateNewProfileSearch({ protocol: "Robert'); DROP" })).toEqual({});
     expect(validateNewProfileSearch({ protocol: "vless", task: "cdn" })).toEqual({ protocol: "vless", task: "cdn" });
     expect(validateNewProfileSearch({ task: "cdn" })).toEqual({});
+    expect(validateNewProfileSearch({ protocol: "awg", task: "fast" })).toEqual({ protocol: "awg" });
+  });
+});
+
+describe("the run of the last step", () => {
+  const real = () => createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string }).filter((a) => !a.validateOnly).map((a) => a.nodeId);
+  const create = async () => {
+    search = { protocol: "hysteria2" };
+    await mount();
+    await next();
+    await next();
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+  };
+  const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  const check = createInbound.getMockImplementation;
+  /** Leaves the page while the first node is being asked, does `meanwhile`, lets it answer: the nodes that were asked. */
+  const leaveThen = async (meanwhile: () => void) => {
+    let first: () => void = () => {};
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
+    await create();
+    act(() => root!.unmount());
+    root = null;
+    meanwhile();
+    await act(async () => first());
+    await settle();
+    return real();
+  };
+
+  it("asks for nothing more once someone else is signed in (another tab shares the cookie)", async () => {
+    expect(await leaveThen(() => void (adminId = "adm_2"))).toEqual(["nod_1"]);
+    expect(asks()).toBe(false);
+  });
+
+  it("asks for nothing more once the session is over", async () => {
+    expect(await leaveThen(() => void (adminId = ""))).toEqual(["nod_1"]);
+  });
+
+  it("stops following and says so when the session has ended", async () => {
+    getProfile.mockRejectedValue(new ConnectError("not signed in", Code.Unauthenticated));
+    await create();
+    expect(text()).toContain("Session ended");
+    expect(getProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on when the page is left; closing the tab asks until every node has been asked", async () => {
+    let first: () => void = () => {};
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
+    await create();
+    expect(document.querySelector(".pw-bar span")?.textContent).toBe("Installing…");
+    expect(asks()).toBe(true);
+    act(() => root!.unmount());
+    root = null;
+    await act(async () => first());
+    await settle();
+    expect(real()).toEqual(["nod_1", "nod_2"]);
+    expect(asks()).toBe(false);
+  });
+
+  it("reads the nodes again after a read that failed", async () => {
+    getProfile.mockRejectedValueOnce(new ConnectError("Failed to fetch", Code.Unavailable));
+    await create();
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1700))));
+    expect(text()).toContain("Runs on 2 nodes of 2");
+  });
+
+  it("an inbound that is there already is read, not taken as running", async () => {
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("already_on_node", Code.AlreadyExists)) : usual(r)));
+    getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" }] });
+    await create();
+    expect(text()).toContain("Runs on 1 node of 2: de2 failed");
+  });
+
+  it.each([
+    ["the wizard", askNew],
+    ["“Put on nodes”", askPut],
+  ] as const)("%s: a lost connection or the rate limit is no refusal of the node", async (_name, ask) => {
+    for (const message of ["Failed to fetch", "HTTP 429"]) {
+      createInbound.mockRejectedValueOnce(new ConnectError(message, Code.Unavailable));
+      const r = await (ask as (q: object) => Promise<{ state: string }>)({ protocol: "hysteria2", settingsJson: "{}", profileId: "prf", nodeId: "nod_1", port: "", sni: "", anyway: false });
+      expect(r.state).toBe("error");
+    }
   });
 });

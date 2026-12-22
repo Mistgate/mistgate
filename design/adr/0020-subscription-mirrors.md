@@ -62,6 +62,12 @@ that of the last device instead, for the panel or for a group.
 - The panel finds what to revoke by comparing the snapshots it made with the people and devices it has, every few minutes,
   rather than from each place that disables a person, changes a link or removes a device. A tombstone may come minutes
   late; the credentials are already gone from the nodes by then.
+- Access ends for a snapshot when the person is disabled, expired or over the quota, when their term is made shorter than the
+  snapshot's, when the link changes, and when the device is removed or blocked. Leaving a group, or a node or profile switched
+  off, changes the snapshot only at the app's next fetch from the panel: until then the mirror may name servers that refuse.
+- Apps that send no device ID share one snapshot per format. It is the answer to the last of them, headers for that app included
+  (`Routing`, `Ping-*`).
+- A snapshot is rendered for the mirrors, without the load of the nodes in Happ's server names.
 - Traffic and expiry figures in a snapshot are as old as the snapshot.
 - Both editions send snapshots over the agent link (0003, 0006). The format uses the standard library only and builds
   for `js/wasm`.

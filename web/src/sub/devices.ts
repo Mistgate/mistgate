@@ -1,11 +1,11 @@
 import "./sub-b.css";
 import { h, type Kid } from "./dom";
 import { icon, type IconName } from "./icons";
-import { countryName, deviceAbout, fmtAgo, isShared, keyAppName, linkFull, otherDevices, platformWord, selfServe } from "./logic";
+import { countryName, deviceAbout, fmtAgo, isShared, keyAppName, linkFull, otherDevices, platformWord, selfServe, ttOnly } from "./logic";
 import type { Ctx, DevFilter } from "./state";
 import { notifySection } from "./notify";
 import { connectNeeded } from "./status";
-import { ttReady } from "./trusttunnel";
+import { ttNever, ttReady } from "./trusttunnel";
 import { copyButton, gap } from "./ui";
 import type { AwgDevice, Device } from "./types";
 
@@ -132,25 +132,27 @@ function telegramRow(c: Ctx, x: Device): Kid[] {
 
 /**
  * The TrustTunnel key: the button that opens it (trusttunnel.ts), the first thing to do for a person who never connected. A key with no
- * link yet says so and opens what to do meanwhile; one that is not even issued (`x` is null) is the same row. A subscription that ended
+ * link yet says so and opens what to do meanwhile; one that is not even issued (`x` is null) is the same row; one that will never have
+ * a link says that. For a person who has nothing else the main button is in the card at the top. A subscription that ended
  * or is off keeps the key and shows nothing of it; used-up traffic comes back by itself, so nothing is said of a renewal there.
  */
 function trustTunnelRow(c: Ctx, x: Device | null): Kid[] {
   const { d, t, a } = c;
   const status = d.user.status;
   const base = { id: x?.id ?? "tt", ico: "tunnel" as const, name: t.ttKey };
-  if (status === "expired" || status === "disabled") return row(c, { ...base, meta: t.ttKept, gone: true });
+  if (status === "expired" || status === "disabled") return row(c, { ...base, meta: status === "disabled" ? t.ttKeptOff : t.ttKept, gone: true });
   const seen = when(c, x?.last_seen_unix ?? 0, x?.online ?? false, t.tgNever, t.tgSeen);
   if (status !== "active" || !d.trust_tunnel) return row(c, { ...base, meta: t.dvByOwner, when: seen, gone: status !== "active" });
   const ready = ttReady(d);
+  const none = ttNever(d) ? t.ttAllT : t.ttSoon;
   return row(c, {
     ...base,
     meta: t.dvByOwner,
-    when: ready ? seen : { text: t.ttSoon, node: [t.ttSoon] },
+    when: ready ? seen : { text: none, node: [none] },
     act: {
       k: "tt-show",
       dialog: true,
-      ...(ready ? { label: t.showKey, short: t.showShort, aria: t.ttShowAria, pri: !x?.last_seen_unix && !x?.online } : { label: t.ckMore, aria: `${t.ckMore}: ${t.ttKey}` }),
+      ...(ready ? { label: t.showKey, short: t.showShort, aria: t.ttShowAria, pri: !ttOnly(d) && !x?.last_seen_unix && !x?.online } : { label: t.ckMore, aria: `${t.ckMore}: ${t.ttKey}` }),
       run: () => a.tt({ open: true, qr: false }),
     },
   });

@@ -1,13 +1,10 @@
 import type { Problem } from "./schema-form";
 
-// The DNS tunnel's rules that need no screen: which protocol it is, its mark, the check of its domain as it is typed (the server's own
+// The DNS tunnel's rules that need no screen: which protocol it is, the check of its domain as it is typed (the server's own
 // rules and codes), and what a check of a server's two DNS records comes to. Pure, so the wizard's model and the tests read it alone.
 
 export const DNS_TUNNEL = "dnstunnel";
 export const isDnsTunnel = (protocol: string | undefined) => protocol === DNS_TUNNEL;
-
-/** The protocol's mark: queries out, answers back. */
-export const dnsGlyph = "M4 9h12M13 6l3 3-3 3M20 15H8M11 12l-3 3 3 3";
 
 /** The app's path settings come from the server as one line of JSON: the preview shows them a field to a line. Anything else stays as it is. */
 export function prettyPath(text: string): string {

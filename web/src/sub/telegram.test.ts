@@ -88,7 +88,7 @@ describe("the Telegram proxy panel", () => {
 
   it("no proxy yet: one line says so, on both sizes", () => {
     const el = view(data("telegram-soon"), state("windows", { tab: "telegram" }), actions());
-    expect(text(el.querySelector(".u-card .u-empty"))).toBe("Прокси ещё готовится — напишите администратору.");
+    expect(text(el.querySelector(".u-card .u-empty"))).toBe("Прокси ещё готовится — напишите в поддержку.");
     expect(el.querySelector(".u-tg, .u-prow")).toBeNull();
   });
 

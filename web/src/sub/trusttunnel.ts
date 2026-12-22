@@ -17,8 +17,11 @@ import { copyButton } from "./ui";
 /** The official page of the TrustTunnel apps (the clients in the project's README): where a person who has none gets one. */
 export const ttAppsUrl = "https://github.com/TrustTunnel/TrustTunnel#clients";
 
-/** There is a link to at least one server: the key can be used. With none the row and the window say it is still being prepared. */
+/** There is a link to at least one server: the key can be used. */
 export const ttReady = (d: MgData): boolean => !!d.trust_tunnel?.links.some((l) => l.url !== "");
+
+/** There are servers and none will ever have a link: their certificates are self-signed (the one note a server without a link carries). */
+export const ttNever = (d: MgData): boolean => !!d.trust_tunnel?.links.length && !ttReady(d);
 
 /** The window can be shown: it is asked for, the key is on, and the subscription works (the panel sends no link otherwise). */
 export const ttHas = (c: Ctx): boolean => c.s.tt.open && !!c.d.trust_tunnel && c.d.user.status === "active";
@@ -39,6 +42,7 @@ export function ttWindow(c: Ctx): Kid[] {
   const say = (cls: string, ico: IconName, title: string, line: string, more?: Kid) => h("div", { class: cls }, h("span", { class: "ic", "aria-hidden": "true" }, icon(ico)), h("p", { class: "t" }, title), h("p", { class: "d" }, line), more);
   const win = (cls: string, body: Kid[], ...feet: Kid[]) => frame(c, { label: t.ttKey, title: t.ttKey, cls: `tt${cls}`, focusTitle: true, close, body: h("div", { class: "a-b" }, ...body), foot: foot(...feet) });
 
+  if (ttNever(d)) return win(" sm", [say("t-none", "link", t.ttAllT, t.ttAllD)], done, write(" pri"));
   if (!ttReady(d)) return win(" sm", [say("t-none", "clock", t.ttNoneT, t.ttNoneD(support !== "")), app(t.ttAppN)], done, write(" pri"));
 
   const links = d.trust_tunnel!.links;
@@ -75,7 +79,7 @@ export function ttWindow(c: Ctx): Kid[] {
             keyHead({ cap: t.adCodeFor, cur, qr: code(), hint: t.ttScanO, bare: true }),
           ),
       ]
-    : [say("t-no", "link", t.ttNoT, t.ttNoD(support !== ""), write())];
+    : [say("t-no", "link", t.ttNoT, t.ttNoD, write())];
   const list = links.length > 1 && serverPicker(t, { k: "tt-node", count: t.ttCount(links.length), rows, at, pick: (i) => a.tt({ at: i }) });
   return win(
     list ? " got" : "",

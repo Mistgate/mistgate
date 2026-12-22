@@ -122,8 +122,8 @@ func strangersFact(key, target string) Fact {
 	if target == "self" {
 		return codedFact(key, "the node's own site", "reality_own")
 	}
-	host, _, _ := strings.Cut(target, ":")
-	return Fact{Key: key, Value: clean(host, 253), Untrusted: true}
+	// port 443 is what a site is expected on; any other is part of what changes
+	return Fact{Key: key, Value: clean(strings.TrimSuffix(target, ":443"), 260), Untrusted: true}
 }
 
 func prepareNodeUpdate(a nodeUpdateArgs, node *adminv1.Node, notes string, inbounds []*adminv1.Inbound) (nodeUpdateArgs, []directSubscriptionArg, error) {

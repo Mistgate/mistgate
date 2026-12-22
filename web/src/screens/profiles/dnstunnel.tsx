@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { CopyButton } from "@/components/copy-button";
+import { dnsGlyph } from "@/components/ui/protocol-glyphs";
 import { Button } from "@/components/ui/button";
 import { profiles } from "@/lib/api";
 import { cx } from "@/lib/cx";
@@ -7,7 +8,7 @@ import { errorText } from "@/lib/errors";
 import { useFmt } from "@/lib/format";
 import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
-import { dnsGlyph, isDnsTunnel, recordsVerdict, type DnsRecords, type RecordsVerdict } from "./dnstunnel-model";
+import { isDnsTunnel, recordsVerdict, type DnsRecords, type RecordsVerdict } from "./dnstunnel-model";
 import "./dnstunnel.css";
 
 // The DNS tunnel (protocol "dnstunnel", experimental) wherever the panel shows it: the warning and the marks of the profile, the

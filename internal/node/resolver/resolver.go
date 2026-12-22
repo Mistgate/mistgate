@@ -45,6 +45,7 @@ type Resolver struct {
 	mu         sync.Mutex
 	key        string
 	r          *core.Resolver
+	counted    time.Time // when the counters of r were last logged
 }
 
 // New makes the resolver of a node. While on says false, Wrap hands everything to the egress it wraps and the sockets of
@@ -69,7 +70,9 @@ func cacheSize(n uint64) int {
 	}
 	return int(n)
 }
-func hostResolvers() []string {
+
+// HostResolvers are the addresses of the server's own resolver, from resolv.conf; nil when it names none.
+func HostResolvers() []string {
 	c, err := dns.ClientConfigFromFile(resolvConf)
 	if err != nil {
 		return nil
@@ -103,11 +106,20 @@ func (h *Resolver) current() *core.Resolver {
 		var host []string
 		if len(servers) == 0 {
 			mode = "recursion" // ponytail: host resolv.conf changes take effect at the next rebuild.
-			host = hostResolvers()
+			host = HostResolvers()
 		}
 		h.r = core.New(options(servers, host, h.cacheBytes))
 		h.key = key
+		h.counted = time.Now()
 		h.log.Info("resolver", "mode", mode, "servers", len(servers))
+	}
+	// Queries drive it, so an idle or switched off resolver logs nothing. Counts only: no name and no client.
+	if time.Since(h.counted) >= time.Hour {
+		h.counted = time.Now()
+		c := h.r.Stats()
+		h.log.Info("resolver counters since it was built", "queries", c.Queries, "hits", c.Hits, "stale", c.StaleServed,
+			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "recursions", c.Recursions, "fallbacks", c.Fallbacks,
+			"upstream_errors", c.UpstreamErrors, "breaker_trips", c.BreakerTrips, "panics", c.Panics)
 	}
 	return h.r
 }
@@ -213,7 +225,7 @@ func (h *Resolver) servePipe(c net.Conn, client string) {
 		if !h.enabled() {
 			break // switched off meanwhile
 		}
-		slots <- struct{}{} // a slot frees within the core's 5 s budget, so this wait is bounded
+		slots <- struct{}{} // a slot frees within the core's 6 s (a turn and the answer), so this wait is bounded
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

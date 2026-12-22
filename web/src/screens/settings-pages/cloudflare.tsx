@@ -12,6 +12,7 @@ import { useT } from "@/i18n";
 import type { MessageKey } from "@/i18n/en";
 import { auth } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { useEdits } from "@/lib/edits";
 import { errorCode, errorText } from "@/lib/errors";
 import { plain, type Plain } from "@/lib/plain";
 import { Foot, ICONS, Mono, Pb, Sec, slots, Spin, Swr } from "./sx-bits";
@@ -82,8 +83,7 @@ export function CloudflareCard({ demo }: { demo?: CloudflareDemo }) {
       </Sec>
     );
   const s = q.data;
-  // a saved change starts the draft over from what the server now holds
-  return <CloudflareForm key={`${s.turnstileEnabled}|${s.turnstileSiteKey}|${s.turnstileSecretSet}`} stored={s} startOn={startOn} demo={demo} />;
+  return <CloudflareForm stored={s} startOn={startOn} demo={demo} />;
 }
 
 type Update = { turnstileEnabled?: boolean; turnstileSiteKey?: string; turnstileSecretKey?: string; turnstileTestToken?: string };
@@ -93,8 +93,11 @@ function CloudflareForm({ stored, startOn, demo }: { stored: Stored; startOn: bo
   const toast = useToast();
   const qc = useQueryClient();
   const guard = useStepUp();
-  const [enabled, setEnabled] = useState(stored.turnstileEnabled || startOn);
-  const [siteKey, setSiteKey] = useState(stored.turnstileSiteKey);
+  // only what was changed here is held and sent
+  const form = useEdits({ enabled: stored.turnstileEnabled, siteKey: stored.turnstileSiteKey }, startOn && !stored.turnstileEnabled ? { enabled: true } : {});
+  const { enabled, siteKey } = form.value;
+  const setEnabled = (v: boolean) => form.set({ enabled: v });
+  const setSiteKey = (v: string) => form.set({ siteKey: v });
   const [secret, setSecret] = useState(demo?.proving ? "not-a-real-secret" : "");
   // the check of new keys: the widget runs with the new site key, and the server tries its token with the new secret
   const [proving, setProving] = useState(!!demo?.proving);
@@ -107,8 +110,15 @@ function CloudflareForm({ stored, startOn, demo }: { stored: Stored; startOn: bo
   const needsProof = enabled && (!stored.turnstileEnabled || siteKey !== stored.turnstileSiteKey || secret !== "");
 
   const save = useMutation({
-    mutationFn: (req: Update) => guard(() => auth.updateSecuritySettings(req)),
+    mutationFn: (req: Update) =>
+      form.send(
+        { ...(req.turnstileEnabled !== undefined && { enabled: req.turnstileEnabled }), ...(req.turnstileSiteKey !== undefined && { siteKey: req.turnstileSiteKey }) },
+        () => guard(() => auth.updateSecuritySettings(req)),
+      ),
     onSuccess: (r, req) => {
+      // the secret that was sent is saved, or the keys are removed: the field empties; one typed meanwhile stays
+      setSecret((now) => (now === req.turnstileSecretKey || req.turnstileSecretKey === "" ? "" : now));
+      setProofError(null);
       setProving(false);
       setRemoving(false);
       qc.setQueryData(securityQuery.queryKey, plain(r));

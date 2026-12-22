@@ -103,13 +103,14 @@ func (f *Fleet) Link(ctx context.Context, in LinkIn) (LinkOut, error) {
 	c := &linkCall{f: f, ctx: ctx, core: NewSessionCore(f), at: in.At}
 	switch in.Kind {
 	case LinkOpen:
-		// Socket-specific fields restart with each connection. The poison record and node traffic bucket carry over so a failed batch and its budget survive reconnect.
+		// Socket-specific fields restart with each connection. The poison record and the node's traffic and frame budgets carry over so a failed batch and its budgets survive reconnect.
 		if in.Generation == 0 {
 			return LinkOut{}, errors.New("link open needs a generation")
 		}
 		c.state = SessionState{Version: sessionStateVersion, NodeID: in.NodeID, OwnerGeneration: in.Generation,
 			PeerCertSerial: in.CertSerial, PeerCertNotAfter: in.CertNotAfter, Poison: state.Poison, Seal: in.Seal,
-			StatsBudgetLeftNanos: state.StatsBudgetLeftNanos, StatsBudgetAt: state.StatsBudgetAt}
+			StatsBudgetLeftNanos: state.StatsBudgetLeftNanos, StatsBudgetAt: state.StatsBudgetAt,
+			FrameTokens: state.FrameTokens, FrameAt: state.FrameAt}
 		if err := c.step(SessionEvent{Kind: EventOpen}); err != nil {
 			return LinkOut{}, err
 		}
@@ -175,6 +176,16 @@ type linkCall struct {
 // frame handles one frame of the agent: the first must be Hello, and an accepted Hello is followed by the first desired
 // state, after HelloAck (as runSession does on the VPS).
 func (c *linkCall) frame(raw []byte) error {
+	// The VPS loop's frame rate (runSession). A frame over it ends the session: here even a frame that would only be
+	// dropped costs an invocation and a state write, and a reliable one must not be skipped.
+	budget := agentFrameBucket{tokens: c.state.FrameTokens, updated: c.state.FrameAt}
+	allowed := budget.allow(c.at)
+	c.state.FrameTokens, c.state.FrameAt = budget.tokens, budget.updated
+	if !allowed {
+		c.f.log.Warn("agent exceeded the frame rate, session closed", "code", "agent_frames_rate_limited", "node", c.state.NodeID)
+		c.closeWith(CloseInvalidArgument, "agent exceeded the session frame rate")
+		return nil
+	}
 	if c.state.Seal != nil {
 		plain, err := agentlink.OpenFrame(c.state.Seal, true, c.state.SealUp, raw)
 		if err != nil {
@@ -217,11 +228,9 @@ func (c *linkCall) step(event SessionEvent) error {
 		return nil
 	}
 	for _, frame := range tr.Frames {
-		raw, err := proto.Marshal(frame)
-		if err != nil {
+		if err := c.send(frame); err != nil {
 			return err
 		}
-		c.out.Frames = append(c.out.Frames, raw)
 	}
 	prepare := false
 	for _, effect := range tr.Effects {
@@ -262,6 +271,21 @@ func (c *linkCall) closeWith(class CloseClass, reason string) {
 		code = 1011
 	}
 	c.out.Close = &LinkClose{Code: code, Reason: store.Clip(reason, linkMaxReason)}
+}
+
+// send adds a message to the frames of this call. A desired state no agent can read is left out, as
+// websocketSessionStream.Send does on the VPS: sending it would end the session, and the next one too.
+func (c *linkCall) send(m *agentv1.ConnectResponse) error {
+	raw, err := proto.Marshal(m)
+	if err != nil {
+		return err
+	}
+	if m.GetDesiredState() != nil && len(raw) > agentlink.MaxFrameSize-agentlink.SealOverhead {
+		logStateTooLarge(c.f.log.With("node", c.state.NodeID), len(raw))
+		return nil
+	}
+	c.out.Frames = append(c.out.Frames, raw)
+	return nil
 }
 
 // finish encodes the state, which is also what a closing call returns: Poison must reach the next session. A closed

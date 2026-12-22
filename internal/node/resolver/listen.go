@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	listenQueries        = 512
+	listenQueries        = 2048 // shared by the clients of an address; each may have a burst of 200 waiting for its turn
 	listenConns          = 64
 	listenConnsPerClient = 8
 )

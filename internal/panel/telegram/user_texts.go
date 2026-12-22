@@ -143,6 +143,9 @@ type userKind struct {
 	text func(lang string, params userParams) string
 	// fresh says whether the notice is still true at the moment of sending ("expires soon" does not go after a renewal). nil: it is.
 	fresh func(ctx context.Context, s *Service, n store.UserNotice) (bool, error)
+	// maxAge: a notice made longer ago than this is not sent, for the kinds whose words are about a moment and that fresh cannot
+	// judge (a queue can wait for weeks behind a refused token). 0: no limit, fresh alone decides.
+	maxAge time.Duration
 }
 
 // defaultUserKinds is the registry of a new Service: kind -> how it is rendered and checked. The kinds arrive with the steps that
@@ -152,7 +155,7 @@ func defaultUserKinds() map[string]userKind {
 	kinds := userStatusKinds()
 	maps.Copy(kinds, userOwnerKinds())
 	maps.Copy(kinds, userIncidentKinds())
-	kinds[userKindBroadcast] = userKind{text: broadcastText}
+	kinds[userKindBroadcast] = userKind{text: broadcastText, maxAge: 24 * time.Hour} // "tonight from 22 to 23"
 	return kinds
 }
 

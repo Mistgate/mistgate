@@ -188,14 +188,17 @@ func (s *Service) pollUserBot(ctx context.Context) (ran bool, err error) {
 		return true, err
 	}
 	offset := b.Offset
+	var failed error
 	for _, u := range ups {
-		offset = max(offset, u.UpdateID+1)
 		if u.Message != nil {
-			s.handleUserMessage(ctx, tok, *u.Message)
+			if failed = s.handleUserMessage(ctx, tok, *u.Message); failed != nil {
+				break // the offset stays before it: it is heard again, as with the owner's bot
+			}
 		}
+		offset = max(offset, u.UpdateID+1)
 	}
 	s.saveUserPoll(ctx, offset, "", s.now())
-	return true, nil
+	return true, failed
 }
 
 func (s *Service) saveUserPoll(ctx context.Context, offset int64, code string, ok time.Time) {
@@ -207,14 +210,15 @@ func (s *Service) saveUserPoll(ctx context.Context, offset int64, code string, o
 // ---- what a person says to the bot
 
 // handleUserMessage answers a private chat. A chat that is not linked gets an answer only to "/start <code>"; every other word from
-// it, and everything from a group, gets none, so a stranger who finds the bot learns nothing from it.
-func (s *Service) handleUserMessage(ctx context.Context, tok vault.Redacted, m tgMessage) {
+// it, and everything from a group, gets none, so a stranger who finds the bot learns nothing from it. An error says that the
+// message was not acted on because the panel could not read or write: it is to be handled again.
+func (s *Service) handleUserMessage(ctx context.Context, tok vault.Redacted, m tgMessage) error {
 	if m.Chat.Type != "private" {
-		return
+		return nil
 	}
 	fields := strings.Fields(m.Text)
 	if len(fields) == 0 {
-		return
+		return nil
 	}
 	cmd, _, _ := strings.Cut(strings.ToLower(fields[0]), "@")
 	mac := s.chatMAC(m.Chat.ID)
@@ -222,18 +226,19 @@ func (s *Service) handleUserMessage(ctx context.Context, tok vault.Redacted, m t
 	linked := err == nil
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		s.log.Warn("telegram: read people's chat", "code", "user_telegram_chat_read_failed", "err", err)
-		return
+		return err
 	}
 	switch {
 	case cmd == "/start" && len(fields) >= 2:
-		s.linkUserChat(ctx, tok, m, mac, chat, linked, fields[1])
+		return s.linkUserChat(ctx, tok, m, mac, chat, linked, fields[1])
 	case !linked:
-		return
+		return nil
 	case cmd == "/start":
 		s.userReply(ctx, tok, m.Chat.ID, mac, userWelcome.in(chat.Lang))
 	case cmd == "/stop":
 		if ok, err := s.st.UnlinkUserTelegramChatByMAC(ctx, mac); err != nil {
 			s.log.Warn("telegram: unlink people's chat", "code", "user_telegram_unlink_failed", "err", err)
+			return err
 		} else if ok {
 			s.auditAs(ctx, "user:"+chat.UserID, "user_telegram_unlink", map[string]any{"user_id": chat.UserID, "by": "chat"}, store.AuditBot)
 			s.userReply(ctx, tok, m.Chat.ID, nil, userStopped.in(chat.Lang))
@@ -241,10 +246,11 @@ func (s *Service) handleUserMessage(ctx context.Context, tok vault.Redacted, m t
 	case cmd == "/mute" || cmd == "/unmute":
 		muted := cmd == "/mute" && !chat.Muted // /mute switches, /unmute only ever switches off
 		if err := s.st.SetUserTelegramChatMuted(ctx, chat.UserID, chat.ID, muted); err != nil {
-			if !errors.Is(err, store.ErrNotFound) {
-				s.log.Warn("telegram: mute people's chat", "code", "user_telegram_mute_failed", "err", err)
+			if errors.Is(err, store.ErrNotFound) {
+				return nil
 			}
-			return
+			s.log.Warn("telegram: mute people's chat", "code", "user_telegram_mute_failed", "err", err)
+			return err
 		}
 		text := userUnmuted
 		if muted {
@@ -252,12 +258,15 @@ func (s *Service) handleUserMessage(ctx context.Context, tok vault.Redacted, m t
 		}
 		s.userReply(ctx, tok, m.Chat.ID, mac, text.in(chat.Lang))
 	}
+	return nil
 }
 
 // linkUserChat takes the code of "/start <code>" and links the chat to the person it was made for. A code that is not good, a chat
 // that belongs to another person and a person with as many chats as the limit allows each get a short reason in the person's own
 // language. A new link is told to the person's other chats, and written to the audit.
-func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMessage, mac []byte, chat store.UserTelegramChat, linked bool, code string) {
+// Only a code that could not be taken is an error: a taken one does not work a second time, so trouble after it is told to the
+// person as a code to ask for again.
+func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMessage, mac []byte, chat store.UserTelegramChat, linked bool, code string) error {
 	panelLang, _ := s.panel(ctx)
 	lang := userLang(langCode(m), string(panelLang))
 	if linked {
@@ -267,35 +276,37 @@ func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMess
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		s.userReply(ctx, tok, m.Chat.ID, mac, userBadCode.in(lang))
-		return
+		return nil
 	case err != nil:
 		s.log.Warn("telegram: consume people's link code", "code", "user_telegram_link_consume_failed", "err", err)
-		return
+		return err
 	}
 	if linked && chat.UserID == user {
 		s.userReply(ctx, tok, m.Chat.ID, mac, userWelcome.in(lang)) // the same chat linking again changes nothing and tells nobody
-		return
+		return nil
 	}
 	limit := s.userChatLimit(ctx, user)
 	before, err := s.st.UserTelegramChats(ctx, user)
 	if err != nil {
 		s.log.Warn("telegram: read people's chats", "code", "user_telegram_chat_read_failed", "err", err)
-		return
+		s.userReply(ctx, tok, m.Chat.ID, mac, userBadCode.in(lang))
+		return nil
 	}
 	enc := s.vault.Seal([]byte(strconv.FormatInt(m.Chat.ID, 10)), chatRecordID(mac))
 	switch err := s.st.LinkUserTelegramChat(ctx, user, mac, enc, lang, limit, s.now()); {
 	case errors.Is(err, store.ErrUserTelegramChatLimit):
 		s.userReply(ctx, tok, m.Chat.ID, mac, userLimitText(lang, limit))
-		return
+		return nil
 	case errors.Is(err, store.ErrUserTelegramChatTaken):
 		s.userReply(ctx, tok, m.Chat.ID, mac, userTaken.in(lang))
-		return
+		return nil
 	case errors.Is(err, store.ErrNotFound): // the person was deleted while the code waited
 		s.userReply(ctx, tok, m.Chat.ID, mac, userBadCode.in(lang))
-		return
+		return nil
 	case err != nil:
 		s.log.Warn("telegram: link people's chat", "code", "user_telegram_link_failed", "err", err)
-		return
+		s.userReply(ctx, tok, m.Chat.ID, mac, userBadCode.in(lang))
+		return nil
 	}
 	s.auditAs(ctx, "user:"+user, "user_telegram_link", map[string]any{"user_id": user, "chats": len(before) + 1}, store.AuditBot)
 	s.userReply(ctx, tok, m.Chat.ID, mac, userWelcome.in(lang))
@@ -307,6 +318,7 @@ func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMess
 		}
 		s.userReply(ctx, tok, id, c.ChatMAC, userNewChat.in(c.Lang))
 	}
+	return nil
 }
 
 func langCode(m tgMessage) string {

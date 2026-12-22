@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -28,20 +29,25 @@ type fakeCountrySource struct {
 	err     error
 	noProbe []string
 	asked   []string
+	refused []string
 	rounds  []CountryRound
+	during  func() // runs while the source is measuring
 }
 
 func (f *fakeCountrySource) Name() string     { return "fake" }
 func (f *fakeCountrySource) HourlyLimit() int { return f.limit }
 
 func (f *fakeCountrySource) Measure(_ context.Context, r CountryRound) (CountryObserved, error) {
+	if f.during != nil {
+		f.during()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rounds = append(f.rounds, r)
 	if f.err != nil {
 		return CountryObserved{}, f.err
 	}
-	obs := CountryObserved{Eyeball: true, NoProbe: slices.Clone(f.noProbe), Asked: f.asked}
+	obs := CountryObserved{Eyeball: true, NoProbe: slices.Clone(f.noProbe), Asked: f.asked, Refused: f.refused}
 	for i, probe := range []struct {
 		name string
 		asn  uint32
@@ -133,7 +139,7 @@ func newCountryEnv(t *testing.T) *countryEnv {
 			if a, ok := names[host]; ok {
 				return a, nil
 			}
-			return nil, errors.New("no such host")
+			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 		}
 	})
 	return &countryEnv{env: e, src: src, cfg: cfg, names: names, lists: lists, tspu: tspu}
@@ -174,7 +180,7 @@ func (c *countryEnv) verdicts(node string) []string {
 
 func TestCountryJudgeVerdicts(t *testing.T) {
 	probe := func(valid bool, icmp bool, tcp ...bool) ObservedProbe {
-		n := ObservedNode{Answered: true, ICMPOK: icmp}
+		n := ObservedNode{Answered: true, Complete: true, ICMPOK: icmp}
 		for i, ok := range tcp {
 			n.TCP = append(n.TCP, ObservedPort{Port: uint16(443 + i), OK: ok})
 		}
@@ -1228,5 +1234,36 @@ func TestCountryTargetsCarryTheTLSPortOfOnlineNodes(t *testing.T) {
 	}
 	if v6 := byKey["v6"]; v6.IP != "" || v6.PreferredPort != 443 {
 		t.Errorf("v6 = %+v, want an empty IP the source reports as no_ipv4", v6)
+	}
+}
+
+// The caller's time (an edge tick has less than a round may take) runs out while the source is measuring: the round is stored
+// as unknown and is not due again at once.
+func TestCountryRoundIsStoredWhenTheCallersTimeEnds(t *testing.T) {
+	c := newCountryEnv(t)
+	c.onlineNode("de1", "203.0.113.10")
+	tick, end := context.WithCancel(c.ctx)
+	c.src.during, c.src.err = end, context.DeadlineExceeded
+	if !c.s.CountryTick(tick) {
+		t.Fatal("no round ran")
+	}
+	if got := c.verdicts("de1"); !slices.Equal(got, []string{verdictUnknown}) {
+		t.Fatalf("stored: %v", got)
+	}
+	c.clock.Advance(time.Minute)
+	if c.s.CountryTick(c.ctx) {
+		t.Fatal("the round is due again a minute later")
+	}
+
+	// a rate limit named in that moment holds the next rounds too
+	c.clock.Advance(16 * time.Minute)
+	tick, end = context.WithCancel(c.ctx)
+	c.src.during, c.src.err = end, &CountryLimitError{Reset: time.Hour}
+	if !c.s.CountryTick(tick) {
+		t.Fatal("no second round")
+	}
+	c.clock.Advance(20 * time.Minute)
+	if c.s.CountryTick(c.ctx) {
+		t.Fatal("a round ran while the source's limit holds")
 	}
 }

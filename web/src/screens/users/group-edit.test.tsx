@@ -58,7 +58,7 @@ const click = (b: Element | undefined | null) => act(async () => void b?.dispatc
 const group = { id: "grp_1", name: "тест", profileIds: ["p1"], disabledNodeIds: [], userCount: 3, extraUserCount: 0, dnsPresetId: "", color: "rose" } as unknown as Group;
 
 describe("editing a group from the user card", () => {
-  it("opens prefilled, shows the user count and saves the profile set with UpdateGroup", async () => {
+  it("opens prefilled, shows the user count and saves what was changed with UpdateGroup", async () => {
     listProfiles.mockResolvedValue({ profiles: [{ id: "p1", name: "reality" }, { id: "p2", name: "awg-main" }] });
     updateGroup.mockResolvedValue({ group: { ...group, profileIds: ["p1", "p2"] } });
     const onOpenChange = vi.fn();
@@ -74,7 +74,7 @@ describe("editing a group from the user card", () => {
 
     await click(button("awg-main"));
     await click(button("Save"));
-    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_1", name: "тест", profileIds: { values: ["p1", "p2"] }, dnsPresetId: "" });
+    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_1", addProfileIds: ["p2"] });
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

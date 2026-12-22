@@ -56,6 +56,8 @@ type linuxHost struct {
 	fw       sync.Mutex
 	hops     []Hop
 	sshPorts []uint16
+	// fwInstalled: nft accepted a table with rules in it, so it should be in the kernel (tables_linux.go).
+	fwInstalled bool
 	// UFW inbound sync (firewall_linux.go): ufw.conf ("" = UFW is never run), and the last sync's key, result and time.
 	ufwConf       string
 	inboundSynced bool
@@ -338,9 +340,16 @@ func (h *linuxHost) applyFirewall(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := h.nft(ctx, script, len(h.hops) == 0 && len(h.sshPorts) == 0); err != nil {
-		return err
+	empty := len(h.hops) == 0 && len(h.sshPorts) == 0
+	if err := h.nft(ctx, script, empty); err != nil {
+		// Hopping and the SSH guard are one table: a kernel without nft fib must not lose both.
+		plain := strings.ReplaceAll(script, hopLocal, hopAnyButTunnels)
+		if plain == script || errors.Is(err, nftmissing.ErrMissing) || h.nft(ctx, plain, false) != nil {
+			return err
+		}
+		h.log.Warn("nft refused the rule for packets to this node; port hopping runs with a simpler one", "code", "hop_rule_fallback", "err", err)
 	}
+	h.fwInstalled = !empty
 	return h.applyConntrackBaseline()
 }
 
@@ -361,8 +370,8 @@ func (h *linuxHost) applyConntrackBaseline() error {
 }
 
 // detectSSHPorts finds where sshd really listens: `sshd -T` (the effective config, Include files and
-// Match-less defaults resolved) or, when that cannot run, the Port lines of /etc/ssh/sshd_config and
-// sshd_config.d; plus the ListenStream ports of a socket-activated ssh (Ubuntu 22.10+ ignores Port
+// Match-less defaults resolved) or, when that cannot run, the files /etc/ssh/sshd_config and
+// sshd_config.d; in both the Port lines and the ports of ListenAddress; plus the ListenStream ports of a socket-activated ssh (Ubuntu 22.10+ ignores Port
 // there). 22 when nothing is found: a guard on the default port beats no guard.
 func (h *linuxHost) detectSSHPorts(ctx context.Context) []uint16 {
 	if ports, found := h.detectSSHPortsFound(ctx); found {
@@ -378,7 +387,7 @@ func (h *linuxHost) detectSSHPortsFound(ctx context.Context) ([]uint16, bool) {
 	for _, bin := range []string{"sshd", "/usr/sbin/sshd"} {
 		out, err := h.run(ctx, "", bin, "-T")
 		if err == nil {
-			ports = portsFrom(sshdTPortRe, string(out))
+			ports = append(portsFrom(sshdTPortRe, string(out)), portsFrom(sshdListenRe, string(out))...)
 			break
 		}
 		var ee *exec.Error
@@ -391,6 +400,7 @@ func (h *linuxHost) detectSSHPortsFound(ctx context.Context) ([]uint16, bool) {
 		for _, f := range append([]string{filepath.Join(h.sshdConfDir, "sshd_config")}, files...) {
 			if b, err := os.ReadFile(f); err == nil {
 				ports = append(ports, portsFrom(sshdConfPortRe, string(b))...)
+				ports = append(ports, portsFrom(sshdListenRe, string(b))...)
 			}
 		}
 	}
@@ -424,7 +434,7 @@ func (h *linuxHost) Cleanup(ctx context.Context) error {
 	errs = append(errs, h.cleanupRelays(ctx))                                                                                         // the relay table
 	script, _ := RenderRuleset(nil, nil)
 	h.fw.Lock()
-	h.hops, h.sshPorts = nil, nil
+	h.hops, h.sshPorts, h.fwInstalled = nil, nil, false
 	errs = append(errs, h.nft(ctx, script, true))
 	h.fw.Unlock()
 	if err := os.Remove(h.sysctlFile); err != nil && !os.IsNotExist(err) {

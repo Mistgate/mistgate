@@ -120,6 +120,41 @@ describe("public/splash.js", () => {
     }
   });
 
+  // a page of the panel's own public site can write this address's storage: nothing from there may become markup
+  it("never runs what somebody else put in the cache", () => {
+    const xmlns = 'xmlns="http://www.w3.org/2000/svg"';
+    for (const l of [
+      '<svg></svg><iframe srcdoc="&lt;script src=/menu.js&gt;&lt;/script&gt;"></iframe>',
+      `<svg ${xmlns}><title><iframe xmlns="http://www.w3.org/1999/xhtml" src="/menu.html"/></title></svg>`,
+      `<svg ${xmlns}><foreignObject><p xmlns="http://www.w3.org/1999/xhtml">x</p></foreignObject></svg>`,
+      `<svg ${xmlns}><script href="/menu.js"/></svg>`,
+      `<svg ${xmlns}><a href="javascript:x()"><path d="M0 0"/></a></svg>`,
+      `<svg ${xmlns}><path onclick="x()" d="M0 0"/></svg>`,
+      `<svg ${xmlns}><path fill="url(https://example.com/a)" d="M0 0"/></svg>`,
+      `<svg ${xmlns}><path style="fill:url(https://example.com/a)" d="M0 0"/></svg>`,
+      `<svg ${xmlns}><path fill="u\\72l(https://example.com/a)" d="M0 0"/></svg>`,
+      `<svg ${xmlns}><path></svg>`,
+      `<svg ${xmlns}>${'<path d="M0 0"/>'.repeat(40_000)}</svg>`,
+    ]) {
+      document.body.innerHTML = markup;
+      localStorage.setItem("brand", JSON.stringify({ w: ["a", "b"], l }));
+      run();
+      expect(splash()!.querySelector(".sp-mark")!.getAttribute("data-kind"), l).toBe("builtin");
+      expect(splash()!.querySelector("iframe, script, foreignObject, a, p:not(.sp-fail p)"), l).toBeNull();
+    }
+  });
+
+  it("shows a logo with a gradient and a clip path of its own", () => {
+    setBrand({
+      logoSvg:
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g"><stop offset="0" stop-color="#fff"/></linearGradient><clipPath id="c"><path d="M0 0h9v9z"/></clipPath></defs><g clip-path="url(#c)"><rect width="9" height="9" fill="url(#g)"/></g></svg>',
+    });
+    run();
+    const mark = splash()!.querySelector(".sp-mark")!;
+    expect(mark.getAttribute("data-kind")).toBe("custom");
+    expect(mark.querySelector("rect")!.getAttribute("fill")).toBe("url(#g)");
+  });
+
   it("says the panel could not load after ~10 s, unless the app took the splash down", () => {
     vi.useFakeTimers();
     run();
