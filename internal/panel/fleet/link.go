@@ -26,8 +26,10 @@ import (
 const (
 	defaultLinkHandshakeTimeout = 10 * time.Second
 	// defaultLinkWriteTimeout bounds one frame to the agent. The session's loop both writes and watches the silence
-	// deadline, so a write to a peer that stopped reading must not wait for TCP to give up.
+	// deadline, so a write to a peer that stopped reading must not wait for TCP to give up. A long frame gets more time, a
+	// second for each slowLinkBytes: a full state still reaches a node on a poor line.
 	defaultLinkWriteTimeout = time.Minute
+	slowLinkBytes           = 16 << 10
 )
 
 type agentSessionStream interface {
@@ -73,7 +75,7 @@ func (s websocketSessionStream) Receive() (*agentv1.ConnectRequest, error) {
 func (s websocketSessionStream) Send(m *agentv1.ConnectResponse) error {
 	timeout := s.writeTimeout
 	if timeout <= 0 {
-		timeout = defaultLinkWriteTimeout
+		timeout = linkWriteTimeout(proto.Size(m))
 	}
 	ctx, cancel := context.WithTimeout(s.ioCtx, timeout)
 	defer cancel()
@@ -85,6 +87,10 @@ func (s websocketSessionStream) Send(m *agentv1.ConnectResponse) error {
 		return nil
 	}
 	return err
+}
+
+func linkWriteTimeout(size int) time.Duration {
+	return defaultLinkWriteTimeout + time.Duration(size/slowLinkBytes)*time.Second
 }
 
 // logStateTooLarge names why a node on the link stays behind.

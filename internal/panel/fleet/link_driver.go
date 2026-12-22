@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -218,11 +217,9 @@ func (c *linkCall) step(event SessionEvent) error {
 		return nil
 	}
 	for _, frame := range tr.Frames {
-		raw, err := proto.Marshal(frame)
-		if err != nil {
+		if err := c.send(frame); err != nil {
 			return err
 		}
-		c.out.Frames = append(c.out.Frames, raw)
 	}
 	prepare := false
 	for _, effect := range tr.Effects {
@@ -265,6 +262,21 @@ func (c *linkCall) closeWith(class CloseClass, reason string) {
 	c.out.Close = &LinkClose{Code: code, Reason: store.Clip(reason, linkMaxReason)}
 }
 
+// send adds a message to the frames of this call. A desired state no agent can read is left out, as
+// websocketSessionStream.Send does on the VPS: sending it would end the session, and the next one too.
+func (c *linkCall) send(m *agentv1.ConnectResponse) error {
+	raw, err := proto.Marshal(m)
+	if err != nil {
+		return err
+	}
+	if m.GetDesiredState() != nil && len(raw) > agentlink.MaxFrameSize-agentlink.SealOverhead {
+		logStateTooLarge(c.f.log.With("node", c.state.NodeID), len(raw))
+		return nil
+	}
+	c.out.Frames = append(c.out.Frames, raw)
+	return nil
+}
+
 // finish encodes the state, which is also what a closing call returns: Poison must reach the next session. A closed
 // session never stores a half-finished preparation.
 func (c *linkCall) finish() (LinkOut, error) {
@@ -275,15 +287,6 @@ func (c *linkCall) finish() (LinkOut, error) {
 	if c.out.Close != nil {
 		c.state.Preparing, c.state.PrepareDirty = false, false
 	}
-	// A desired state no agent can read is left out (websocketSessionStream.Send does the same on the VPS): sending it
-	// would end the session, and the next one too.
-	c.out.Frames = slices.DeleteFunc(c.out.Frames, func(frame []byte) bool {
-		if len(frame) <= agentlink.MaxFrameSize-agentlink.SealOverhead {
-			return false
-		}
-		logStateTooLarge(c.f.log.With("node", c.state.NodeID), len(frame))
-		return true
-	})
 	if c.state.Seal != nil {
 		for i, frame := range c.out.Frames {
 			sealed, err := agentlink.SealFrame(c.state.Seal, false, c.state.SealDown, frame)

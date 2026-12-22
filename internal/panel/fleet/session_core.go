@@ -1016,12 +1016,13 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 		c.dropAgentEvent(tr, seq, now)
 		return
 	}
-	if store.IsPanelEventCode(ev.Code) {
+	code := clipText(ev.Code, 64) // cleaned first: every comparison below is with the code that is stored
+	if store.IsPanelEventCode(code) {
 		c.dropAgentEvent(tr, seq, now)
 		return
 	}
 	t := time.Unix(ev.TimeUnix, 0).UTC()
-	if ev.TimeUnix <= 0 || t.After(now.Add(maxFuture)) || ev.Code == "update_committed" || osJobEventCode(ev.Code) {
+	if ev.TimeUnix <= 0 || t.After(now.Add(maxFuture)) || code == "update_committed" || osJobEventCode(code) {
 		// update_committed and the events of an OS job: the panel compares them with when it sent the command, so a node clock
 		// behind (or ahead, after the reboot) must not hide one
 		t = now
@@ -1030,11 +1031,10 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 	if sev < 1 || sev > 3 {
 		sev = 1
 	}
-	code := ev.Code
 	if code == "" {
 		code = "agent_event"
 	}
-	row := store.EventRow{Time: t, Severity: sev, Code: clipText(code, 64), InboundID: clipText(ev.InboundId, 64)}
+	row := store.EventRow{Time: t, Severity: sev, Code: code, InboundID: clipText(ev.InboundId, 64)}
 	if row.Code == "torrent_attempt" {
 		row.Params = map[string]string{}
 		if userID := store.Clip(ev.Params["user_id"], 256); userID != "" {
@@ -1072,7 +1072,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 			if len(row.Params) == maxEventParam {
 				break
 			}
-			row.Params[clipText(k, 64)] = clipText(v, 256)
+			row.Params[clipText(k, 64)] = store.CleanClip(v, 256)
 		}
 	}
 	dup, overLimit, err := c.f.st.IngestEventBounded(ctx, tr.state.NodeID, tr.state.InstanceID, seq, now, row)
@@ -1097,7 +1097,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 	if seq != 0 {
 		markCoreAck(tr, seq, now)
 	}
-	if ev.Code == eventWarpAttention {
+	if code == eventWarpAttention {
 		reason := store.Clip(ev.Params["reason"], 64)
 		c.warpAttention(ctx, tr, reason, now)
 	}
@@ -1135,7 +1135,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 		c.requestDesiredPreparation(tr)
 		return nil
 	case agentv1.ApplyStatus_APPLY_STATUS_REJECTED:
-		c.f.event(ctx, 3, "apply_rejected", tr.state.NodeID, map[string]string{"revision": fmt.Sprint(r.Revision), "error": clipText(r.Error, 256)})
+		c.f.event(ctx, 3, "apply_rejected", tr.state.NodeID, map[string]string{"revision": fmt.Sprint(r.Revision), "error": store.CleanClip(r.Error, 256)})
 		return nil
 	case agentv1.ApplyStatus_APPLY_STATUS_APPLIED, agentv1.ApplyStatus_APPLY_STATUS_PARTIAL:
 	default:
@@ -1143,7 +1143,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 	}
 	var in []store.InboundApplied
 	for _, ir := range r.Inbounds {
-		ia := store.InboundApplied{ID: store.Clip(ir.InboundId, 64), State: runState(ir.State), Error: clipText(ir.Error, 512), SpecHash: store.Clip(ir.SpecHash, 128)}
+		ia := store.InboundApplied{ID: store.Clip(ir.InboundId, 64), State: runState(ir.State), Error: store.CleanClip(ir.Error, 512), SpecHash: store.Clip(ir.SpecHash, 128)}
 		if ir.CertPinSha256 != "" {
 			if pin, ok := protocols.NormalizePin(ir.CertPinSha256); ok {
 				ia.CertPin = pin
@@ -1599,7 +1599,7 @@ func clipWarpHealth(h *agentv1.WarpHealth) {
 	h.Endpoint = clipText(h.Endpoint, 64)
 	h.WarpFlag = clipText(h.WarpFlag, 16)
 	h.Colo = clipText(h.Colo, 16)
-	h.LastError = clipText(h.LastError, 128)
+	h.LastError = store.CleanClip(h.LastError, 128)
 	if h.ProbeCloudflare != nil {
 		h.ProbeCloudflare.FailureCode = clipText(h.ProbeCloudflare.FailureCode, 64)
 	}

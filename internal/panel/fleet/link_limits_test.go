@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"google.golang.org/protobuf/proto"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentlink"
@@ -69,14 +70,31 @@ func TestLinkSendLeavesOutAnOversizedState(t *testing.T) {
 func TestLinkStepLeavesOutAnOversizedState(t *testing.T) {
 	e := newCoreEnv(t)
 	keys := make([]byte, 64)
-	c := &linkCall{f: e.f, ctx: e.ctx, state: SessionState{NodeID: "nod_x", Seal: keys},
-		out: LinkOut{Frames: [][]byte{make([]byte, agentlink.MaxFrameSize), []byte("next")}}}
+	c := &linkCall{f: e.f, ctx: e.ctx, state: SessionState{NodeID: "nod_x", Seal: keys}}
+	next := desiredOfSize(10)
+	for _, m := range []*agentv1.ConnectResponse{desiredOfSize(agentlink.MaxFrameSize), next} {
+		if err := c.send(m); err != nil {
+			t.Fatal(err)
+		}
+	}
 	out, err := c.finish()
 	if err != nil || len(out.Frames) != 1 || c.state.SealDown != 1 {
 		t.Fatalf("frames %d, seal counter %d, err %v", len(out.Frames), c.state.SealDown, err)
 	}
-	if plain, err := agentlink.OpenFrame(keys, false, 0, out.Frames[0]); err != nil || string(plain) != "next" {
-		t.Fatalf("the frame that is left: %q, %v", plain, err)
+	plain, err := agentlink.OpenFrame(keys, false, 0, out.Frames[0])
+	if err != nil || len(plain) != proto.Size(next) {
+		t.Fatalf("the frame that is left: %d bytes, %v", len(plain), err)
+	}
+	// Only a state is left out: it comes again by itself. Any other message was asked for by somebody.
+	if err := c.send(&agentv1.ConnectResponse{Message: &agentv1.ConnectResponse_LogRequest{LogRequest: &agentv1.LogRequest{RequestId: strings.Repeat("x", agentlink.MaxFrameSize)}}}); err != nil || len(c.out.Frames) != 2 {
+		t.Fatalf("an oversized command was left out: %d frames, %v", len(c.out.Frames), err)
+	}
+}
+
+// A long frame gets the time a poor line needs for it.
+func TestLinkWriteTimeGrowsWithTheFrame(t *testing.T) {
+	if small, full := linkWriteTimeout(100), linkWriteTimeout(agentlink.MaxFrameSize); small != time.Minute || full < 4*time.Minute {
+		t.Errorf("small frame %v, full frame %v", small, full)
 	}
 }
 
@@ -107,7 +125,7 @@ func TestSharedPortsAreBounded(t *testing.T) {
 		for i := range 1000 {
 			sp.Routes = append(sp.Routes, &agentv1.SharedRoute{InboundId: fmt.Sprintf("inb_%d", i)})
 		}
-		rows = append(rows, sp)
+		rows = append(rows, nil, &agentv1.SharedPort{}, sp) // what is no port takes no place
 	}
 	ports := sharedPortsOf(rows)
 	if len(ports) != maxSharedPorts || len(ports[0].Routes) != maxSharedRoutes {
@@ -121,7 +139,7 @@ func TestNodeTextIsCleanedBeforeItIsStored(t *testing.T) {
 	a := e.enroll("de1")
 	ids := e.fixture(a.nodeID)
 	c, _, ds := connectFull(a, "inst1")
-	const dirty, clean = "a\n\u202Eb\x1b", "ab"
+	const dirty, clean = "a\n\u202Eb\x1b", "a b"
 	c.send(0, &agentv1.ConnectRequest{Message: &agentv1.ConnectRequest_ApplyResult{ApplyResult: &agentv1.ApplyResult{Revision: ds.Revision, StateHash: ds.StateHash,
 		Status: agentv1.ApplyStatus_APPLY_STATUS_PARTIAL, Inbounds: []*agentv1.InboundResult{{InboundId: ids.i1, State: agentv1.InboundRunState_INBOUND_RUN_STATE_FAILED, Error: dirty}}}}})
 	c.send(1, &agentv1.ConnectRequest{Message: &agentv1.ConnectRequest_Event{Event: &agentv1.Event{Code: "node_note", Severity: 1, TimeUnix: time.Now().Unix(), Params: map[string]string{dirty: dirty}}}})
@@ -132,11 +150,20 @@ func TestNodeTextIsCleanedBeforeItIsStored(t *testing.T) {
 		_ = e.st.R.QueryRow(`SELECT params_json FROM event WHERE code = 'node_note'`).Scan(&params)
 		return lastError != "" && params != ""
 	})
-	if lastError != clean || params != `{"ab":"ab"}` {
+	if lastError != clean || params != `{"ab":"a b"}` {
 		t.Errorf("last_error %q, params %s", lastError, params)
 	}
 	if !store.IsPanelEventCode("link_downgrade_refused") {
 		t.Error("a node can write link_downgrade_refused as its own event")
+	}
+	// a reserved code is no other code with something invisible in it
+	for i, code := range []string{"node_down\x00", " node_down", "node_\u200bdown"} {
+		c.send(uint64(2+i), &agentv1.ConnectRequest{Message: &agentv1.ConnectRequest_Event{Event: &agentv1.Event{Code: code, Severity: 1, TimeUnix: time.Now().Unix()}}})
+	}
+	c.send(5, &agentv1.ConnectRequest{Message: &agentv1.ConnectRequest_Event{Event: &agentv1.Event{Code: "\u200b", Severity: 1, TimeUnix: time.Now().Unix()}}})
+	waitFor(t, func() bool { return e.count(`SELECT count(*) FROM event WHERE code = 'agent_event'`) == 1 })
+	if n := e.count(`SELECT count(*) FROM event WHERE code = 'node_down' AND node_id = ?`, a.nodeID); n != 0 {
+		t.Errorf("%d node_down events written by the node", n)
 	}
 }
 

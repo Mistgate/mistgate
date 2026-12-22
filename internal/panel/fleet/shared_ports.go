@@ -41,10 +41,11 @@ const overloadEventEvery = time.Hour
 
 // sharedPortsOf converts an agent's snapshot to the admin API.
 func sharedPortsOf(rows []*agentv1.SharedPort) []*adminv1.SharedPort {
-	// An agent shares a few ports between a few services: the rest of a longer snapshot is not read.
-	rows = rows[:min(len(rows), maxSharedPorts)]
-	out := make([]*adminv1.SharedPort, 0, len(rows))
+	out := make([]*adminv1.SharedPort, 0, min(len(rows), maxSharedPorts))
 	for _, r := range rows {
+		if len(out) == maxSharedPorts {
+			break // an agent shares a few ports between a few services: the rest of a longer snapshot is not read
+		}
 		if r == nil || r.Port == 0 || r.Port > 65535 {
 			continue
 		}
