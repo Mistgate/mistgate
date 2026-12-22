@@ -15,6 +15,9 @@ import { fieldChanged, isStaleRules, namesOf, rangeOf, rebase, refusedField, res
 
 type Edit = Record<Side, string> & { from: Rules };
 
+/** 1000 names of the longest kind (253 letters) and their line ends: a longer text cannot be a list the panel takes. */
+const maxText = 1000 * 255;
+
 /**
  * The owner's own rules: two fields, a name per line. Until something is typed they show what the panel holds. From the first key the text
  * is the person's own and remembers the rules it started from (`from`), so a poll, a focus or somebody else's save never touches it. When
@@ -70,7 +73,10 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
         const range = rangeOf(sent[at.side], at.line);
         if (range) box?.setSelectionRange(...range); // before the focus: the browser scrolls a long field to the caret then
         box?.focus();
-      } else if (isStaleRules(e)) setRefused(true);
+      } else if (isStaleRules(e)) {
+        setRefused(true);
+        void qc.invalidateQueries({ queryKey: resolverRulesQuery.queryKey }); // Discard must show the new rules, not the ones that were refused
+      }
       else setFail(errorText(e, t));
     },
   });
@@ -84,6 +90,13 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
     },
     onError: (e) => setFail(errorText(e, t)),
   });
+  const send = () => {
+    if (!edit) return;
+    // a whole hosts file: the panel would refuse the request for its size, in words about something else
+    const huge = sides.find((s) => edit[s].length > maxText);
+    if (huge) setBad({ side: huge, text: t("err.resolver_rules_too_many") });
+    else save.mutate(edit);
+  };
   const busy = save.isPending || !!rulesDemo.busy;
   const stale = dirty && !busy && (refused || edit.from.version !== rules.version);
 
@@ -114,7 +127,11 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
                 readOnly={!owner || busy}
                 onChange={(e) => type(side, e.target.value)}
                 // nothing really changed (a line added and taken out): the field follows the panel again, but not under the caret
-                onBlur={() => !dirty && !busy && setEdit(null)}
+                onBlur={() => {
+                  if (dirty || busy) return;
+                  setEdit(null);
+                  clear();
+                }}
                 aria-invalid={wrong ? true : undefined}
                 aria-describedby={cx(wrong && `${id}-${side}-e`, `${id}-${side}-h`)}
               />
@@ -165,7 +182,7 @@ export function RulesCard({ rules, owner }: { rules: Rules; owner: boolean }) {
             >
               {t("subs.discard")}
             </Button>
-            <Button ref={saveButton} variant="primary" className="sb-btn" disabled={!dirty || busy || stale} focusableWhenDisabled onClick={() => edit && save.mutate(edit)}>
+            <Button ref={saveButton} variant="primary" className="sb-btn" disabled={!dirty || busy || stale} focusableWhenDisabled onClick={send}>
               {t("subs.save")}
             </Button>
           </div>

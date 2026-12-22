@@ -13,7 +13,7 @@ type PageSpec = { needsId: boolean; target: (id: string) => Target };
 
 const settingsPages = ["interface", "system", "security", "sessions", "audit", "admins", "domains", "backups"] as const;
 
-const pages: Record<string, PageSpec> = {
+export const pages: Record<string, PageSpec> = {
   overview: { needsId: false, target: () => ({ to: "/" }) },
   nodes: { needsId: false, target: () => ({ to: "/nodes" }) },
   node: { needsId: true, target: (id) => ({ to: "/nodes/$id", params: { id } }) },

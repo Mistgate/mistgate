@@ -177,6 +177,16 @@ The five country presets are not tested from inside the countries: the panel che
 
 In the editor, **Use as the default** → **Make default** makes the preset the default. **Danger zone** → **Delete preset** removes it: the people who used it switch to the default preset with their next subscription update. The default preset and the built-ins cannot be deleted. Leaving with unsaved changes asks first.
 
+## The Ad blocking tab
+
+A node with its own resolver can leave the names of ads and trackers without an answer.
+
+- **Lists**: HaGeZi Multi NORMAL and the AdGuard DNS filter. They are always on.
+- **Your own rules**: **Block** adds names to the lists, **Never block** is stronger than both. One name per line, up to 1000 in a field, and subdomains are covered too. Only the owner changes them; every admin can read them. When somebody else changed them meanwhile, nothing is saved over their work: the panel offers to load the new rules and keeps your edits.
+- The names of the panel, the subscriptions and the nodes are never blocked, so a rule on a domain above one of them does nothing.
+
+The Cloudflare edition has no ad blocking: only a panel on its own server hands out the lists.
+
 *Priority*
 
 ## Which preset applies

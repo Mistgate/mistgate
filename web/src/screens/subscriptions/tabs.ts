@@ -11,4 +11,4 @@ export const validateSubsSearch = (s: Record<string, unknown>): { tab?: SubsTab;
 });
 
 /** The search of /dns for a link to the DNS tab this screen had, with everything else the link carried; null for any other link. */
-export const dnsLinkOf = ({ tab, ...rest }: Record<string, unknown>): Record<string, unknown> | null => (null);
+export const dnsLinkOf = ({ tab, ...rest }: Record<string, unknown>): Record<string, unknown> | null => (tab === "dns" ? rest : null);

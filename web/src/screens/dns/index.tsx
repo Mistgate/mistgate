@@ -13,9 +13,9 @@ import { dnsTabs, type DnsTabId } from "./tabs";
 export function DnsScreen({ demo }: { demo?: { tab: DnsTabId } }) {
   const t = useTx();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { tab?: DnsTabId };
+  const search = useSearch({ strict: false }) as { tab?: unknown }; // as it stands in the address: an unknown tab too
   const [local, setLocal] = useState<DnsTabId>(demo?.tab ?? "presets");
-  const tab = demo ? local : (search.tab ?? "presets");
+  const tab = demo ? local : (dnsTabs.find((id) => id === search.tab) ?? "presets");
   const go = (next: DnsTabId) => (demo ? setLocal(next) : void navigate({ to: "/dns", search: next === "presets" ? {} : { tab: next }, replace: true }));
 
   // The open tab says whether it holds changes that are not saved (useLeaveGuard). Whatever would take it away asks first: another tab, by

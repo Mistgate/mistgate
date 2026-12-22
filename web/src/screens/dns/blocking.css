@@ -183,7 +183,7 @@
 /* who gets it */
 .sbp .bk-nd {
   display: grid;
-  grid-template-columns: 21px 48px minmax(0, 1fr);
+  grid-template-columns: 21px fit-content(40%) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
   min-height: 44px;

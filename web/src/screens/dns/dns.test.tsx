@@ -115,6 +115,11 @@ describe("the tabs", () => {
     expect(validateDnsSearch({ tab: "blocking" })).toEqual({ tab: "blocking" });
     for (const tab of ["presets", "resolver", "dns", 1, undefined]) expect(validateDnsSearch({ tab, user: "x" })).toEqual({});
   });
+  it("an unknown tab in the address opens the presets, not an empty page", async () => {
+    await mount({ at: "/dns?tab=nope" });
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe("Presets");
+    expect(host.querySelector(".sb-tab")!.childElementCount).toBeGreaterThan(0);
+  });
   it("opens on the presets, and goes to Ad blocking and back by the strip", async () => {
     await mount({ at: "/dns" });
     const tabs = () => [...host.querySelectorAll('[role="tab"]')];
@@ -137,6 +142,7 @@ describe("Ad blocking", () => {
     expect(links.map((a) => a.getAttribute("aria-label"))).toEqual(["Source of HaGeZi Multi NORMAL", "Source of AdGuard DNS filter"]);
     expect(links.every((a) => a.href.startsWith("https://github.com/") && a.rel === "noreferrer")).toBe(true);
     expect(text()).not.toContain(en["dn.bk.who"]);
+    expect(text()).toContain(en["dn.bk.nobody"]);
     expect(host.querySelector(".bk-2")!.className).toBe("bk-2");
     expect(host.querySelectorAll("[role=switch]")).toHaveLength(0);
   });
@@ -145,7 +151,8 @@ describe("Ad blocking", () => {
   const node = (name: string, on: boolean, resolver?: object, status = NodeStatus.ONLINE) => ({ id: name, name, countryCode: "DE", status, nodeResolverEnabled: on, resolver });
   it("says who gets it once the preset is there, without rows while no node reports its resolver", async () => {
     await mount({ seed: (c) => (preset(c), c.setQueryData(nodesQuery.queryKey, { nodes: [node("de1", true)] } as never)) });
-    expect(text()).toContain(fill(en["dn.bk.whoText"], { preset: "Mistgate resolver" }));
+    expect(text()).toContain(fill(en["dn.bk.whoText"], { preset: "Mistgate resolver", ads: en["subs.dns.blockAds"] }));
+    expect(text()).not.toContain(en["dn.bk.nobody"]);
     expect(host.querySelector(".bk-2")!.className).toBe("bk-2 two");
     expect(host.querySelectorAll(".bk-nd")).toHaveLength(0);
     await click(en["dn.bk.openPresets"]);
@@ -269,6 +276,27 @@ describe("the owner's own rules", () => {
     await click(reload);
     expect(allow().value).toBe("shop.example.com\ntheirs.example\nmine.example");
     expect(text()).not.toContain(en["err.network"]);
+  });
+
+  it("after a stale save Discard shows the new rules, and the next edit is not called stale", async () => {
+    await mount();
+    await write(allow(), "mine.example");
+    elsewhere({ allow: ["theirs.example"] });
+    await click(en["subs.save"]);
+    await click(en["subs.discard"]);
+    expect(allow().value).toBe("theirs.example");
+    await write(allow(), "theirs.example\nmine.example");
+    expect(document.querySelector(".bk-st")).toBeNull();
+    await click(en["subs.save"]);
+    expect(panel.allow).toEqual(["mine.example", "theirs.example"]);
+  });
+
+  it("a text no list of 1000 names can have is refused here, in words about the list", async () => {
+    await mount();
+    await write(block(), "0.0.0.0 ads.example.org\n".repeat(20_000));
+    await click(en["subs.save"]);
+    expect(api.set).not.toHaveBeenCalled();
+    expect(text()).toContain(en["err.resolver_rules_too_many"]);
   });
 
   it("a later read that fails leaves the form with what is typed in it", async () => {

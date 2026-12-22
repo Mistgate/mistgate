@@ -25,8 +25,8 @@ export function BlockingTab({ onPresets }: { onPresets: () => void }) {
   const t = useTx();
   const q = useQuery(resolverRulesQuery);
   const { owner } = useDnsRole();
-  const presets = useQuery(dnsPresetsQuery).data?.presets ?? [];
-  const preset = presets.find((p) => p.id === NODE_PRESET);
+  const presets = useQuery(dnsPresetsQuery).data?.presets;
+  const preset = presets?.find((p) => p.id === NODE_PRESET);
 
   // a later read that fails keeps what is on the screen: the form must not go away with what is typed in it
   if (!q.data) return q.isError ? <QueryError error={q.error} onRetry={() => void q.refetch()} /> : <Pending />;
@@ -34,6 +34,7 @@ export function BlockingTab({ onPresets }: { onPresets: () => void }) {
   return (
     <div className="bk-tab">
       <p className="sb-intro">{t("dn.bk.intro")}</p>
+      {presets && !preset && <p className="sb-intro">{t("dn.bk.nobody")}</p>}
       <ListsCard />
       <div className={cx("bk-2", preset && "two")}>
         <RulesCard rules={q.data} owner={owner} />
@@ -104,7 +105,7 @@ function WhoCard({ preset, onPresets }: { preset: string; onPresets: () => void 
       <div className="bk-h">
         <h3 id="bk-who">{t("dn.bk.who")}</h3>
       </div>
-      <p className="bk-p">{t("dn.bk.whoText", { preset })}</p>
+      <p className="bk-p">{t("dn.bk.whoText", { preset, ads: t("subs.dns.blockAds") })}</p>
       {nodes.length > 0 && (
         <ul>
           {nodes.map((n) => (
