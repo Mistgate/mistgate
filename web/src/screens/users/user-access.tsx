@@ -15,6 +15,7 @@ import { QuotaReset, type NodeAccess, type ProfileRef } from "@/gen/mistgate/adm
 import { dns, groups as groupsApi, users } from "@/lib/api";
 import { clientApiQuery } from "@/lib/clientapi";
 import { cx } from "@/lib/cx";
+import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import { useCan } from "@/lib/health";
 import { plain } from "@/lib/plain";
@@ -53,10 +54,12 @@ function UpStep({ value, onChange, min, max, label }: { value: number; onChange:
 }
 
 /** A segment of a few ready numbers and "Other…" with a field: a person's quota or speed need not be one of the ready ones (an agent sets any). */
-function SegNum({ value, presets, unit, max, onChange, label }: { value: number; presets: { v: number; label: string }[]; unit: string; max: number; onChange: (v: number) => void; label: string }) {
+function SegNum({ value, presets, unit, max, onChange, label, fraction }: { value: number; presets: { v: number; label: string }[]; unit: string; max: number; onChange: (v: number) => void; label: string; fraction?: boolean }) {
   const t = useTx();
   const known = presets.some((p) => p.v === value);
   const [other, setOther] = useState(false);
+  // what is being typed: "0." on the way to "0.5" must not be read back into the field as a number
+  const [typed, setTyped] = useState<string | null>(null);
   const custom = other || !known;
   return (
     <div className="flex flex-col items-end gap-2 max-md:items-stretch">
@@ -67,6 +70,7 @@ function SegNum({ value, presets, unit, max, onChange, label }: { value: number;
         onValueChange={(v) => {
           if (v === "other") return setOther(true);
           setOther(false);
+          setTyped(null);
           onChange(Number(v));
         }}
         options={[...presets.map((p) => ({ value: String(p.v), label: p.label })), { value: "other", label: t("up.other") }]}
@@ -75,12 +79,22 @@ function SegNum({ value, presets, unit, max, onChange, label }: { value: number;
         <label className="up-gb">
           <input
             type="number"
-            inputMode="numeric"
+            inputMode={fraction ? "decimal" : "numeric"}
+            step={fraction ? "any" : undefined}
             min={0}
             max={max}
             aria-label={`${label}, ${unit}`}
-            value={value}
-            onChange={(e) => onChange(Math.min(max, Math.max(0, Math.floor(Number(e.target.value) || 0))))}
+            value={typed ?? value}
+            onBlur={() => setTyped(null)}
+            onChange={(e) => {
+              // 0 means "no limit", so it is taken only when typed: an empty field or one rounding down to 0 changes nothing
+              const raw = e.target.value;
+              const n = Number(raw);
+              const v = fraction ? Math.round(n * 1000) / 1000 : Math.floor(n);
+              setOther(true);
+              setTyped(n > max ? null : raw);
+              if (raw !== "" && (n === 0 || v > 0)) onChange(Math.min(max, v));
+            }}
           />
           <span className="text-xs text-muted">{unit}</span>
         </label>
@@ -96,8 +110,9 @@ const limOf = (u: User): Lim => ({
   quota: u.quotaBytes === 0 ? 0 : Math.max(1, Math.round(u.quotaBytes / GB)),
   reset: u.quotaReset === QuotaReset.UNSPECIFIED ? QuotaReset.MONTH : u.quotaReset,
   devices: u.deviceLimit,
-  speed: Math.round(u.speedLimitBps / 1e6),
-  devSpeed: Math.round(u.deviceSpeedLimitBps / 1e6),
+  // to the kbit: a limit below 1 Mbit/s (set through the API) must not read as "no limit"
+  speed: Math.round(u.speedLimitBps / 1e3) / 1e3,
+  devSpeed: Math.round(u.deviceSpeedLimitBps / 1e3) / 1e3,
 });
 
 /**
@@ -109,31 +124,32 @@ export function LimitsPanel({ user, actions }: { user: User; actions: Actions })
   const t = useTx();
   const readonly = useReadonly();
   const server = limOf(user);
-  const [draft, setDraft] = useState<Lim | null>(null);
+  const draft = useEdits(server);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
-  const lim = draft ?? server;
-  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(server);
+  const lim = draft.value;
+  const dirty = draft.dirty;
   const set = (o: Partial<Lim>) => {
     setDone(false);
-    setDraft({ ...lim, ...o });
+    draft.set(o);
   };
   const now = nowSec();
   const d = daysLeft(user.expiresUnix, now);
   const used = user.devicesUsed;
 
   async function save() {
-    if (!draft || busy) return;
+    if (!dirty || busy) return;
     setBusy(true);
     try {
-      await actions.update({
-        ...(draft.quota !== server.quota && { quotaBytes: draft.quota * GB }),
-        ...(draft.reset !== server.reset && { quotaReset: draft.reset }),
-        ...(draft.devices !== server.devices && { deviceLimit: draft.devices }),
-        ...(draft.speed !== server.speed && { speedLimitBps: draft.speed * 1e6 }),
-        ...(draft.devSpeed !== server.devSpeed && { deviceSpeedLimitBps: draft.devSpeed * 1e6 }),
-      });
-      setDraft(null);
+      await draft.send(draft.edits, () =>
+        actions.update({
+          ...(lim.quota !== server.quota && { quotaBytes: lim.quota * GB }),
+          ...(lim.reset !== server.reset && { quotaReset: lim.reset }),
+          ...(lim.devices !== server.devices && { deviceLimit: lim.devices }),
+          ...(lim.speed !== server.speed && { speedLimitBps: Math.round(lim.speed * 1e6) }),
+          ...(lim.devSpeed !== server.devSpeed && { deviceSpeedLimitBps: Math.round(lim.devSpeed * 1e6) }),
+        }),
+      );
       setDone(true);
       window.setTimeout(() => setDone(false), 2400);
     } catch {
@@ -178,7 +194,7 @@ export function LimitsPanel({ user, actions }: { user: User; actions: Actions })
           </>,
           lim.speed === server.speed ? t("users.speedUserHint") : t("up.ownValue"),
           lim.speed !== server.speed,
-          <SegNum label={t("users.speedUser")} unit={t("users.unitMbit")} max={10000} value={lim.speed} presets={speedPresets} onChange={(v) => set({ speed: v })} />,
+          <SegNum fraction label={t("users.speedUser")} unit={t("users.unitMbit")} max={10000} value={lim.speed} presets={speedPresets} onChange={(v) => set({ speed: v })} />,
         )}
         {row(
           <>
@@ -187,7 +203,7 @@ export function LimitsPanel({ user, actions }: { user: User; actions: Actions })
           </>,
           lim.devSpeed === server.devSpeed ? t("users.speedDeviceHint") : t("up.ownValue"),
           lim.devSpeed !== server.devSpeed,
-          <SegNum label={t("users.speedDevice")} unit={t("users.unitMbit")} max={10000} value={lim.devSpeed} presets={[{ v: 0, label: t("users.unlimited") }, { v: 10, label: "10" }, { v: 20, label: "20" }, { v: 50, label: `50 ${t("users.unitMbit")}` }]} onChange={(v) => set({ devSpeed: v })} />,
+          <SegNum fraction label={t("users.speedDevice")} unit={t("users.unitMbit")} max={10000} value={lim.devSpeed} presets={[{ v: 0, label: t("users.unlimited") }, { v: 10, label: "10" }, { v: 20, label: "20" }, { v: 50, label: `50 ${t("users.unitMbit")}` }]} onChange={(v) => set({ devSpeed: v })} />,
         )}
         {row(t("users.devices"), t("up.devicesHint", { used }), lim.devices !== server.devices, <UpStep label={t("users.devices")} value={lim.devices} min={1} max={100} onChange={(v) => set({ devices: v })} />)}
         {row(
@@ -209,7 +225,7 @@ export function LimitsPanel({ user, actions }: { user: User; actions: Actions })
       </fieldset>
       <div className={cx("up-save", (busy || dirty) && "on", done && !dirty && "ok on")} role="status">
         <span>{busy ? t("up.saving") : dirty ? (lim.devices < used ? t("up.limBelow") : t("up.unsaved")) : t("up.saved")}</span>
-        <Button size="md" disabled={busy} onClick={() => setDraft(null)}>
+        <Button size="md" disabled={busy} onClick={draft.reset}>
           {t("up.undo")}
         </Button>
         <Button variant="primary" size="md" disabled={busy || !dirty} onClick={() => void save()}>
@@ -652,6 +668,7 @@ export function GivesCard({ data, actions }: { data: DetailN; actions: Actions }
   }, []);
   const w = waysOf(data.profiles, protocols);
   const apps = { happ: !!user.apps?.happ, amnezia: !!user.apps?.amnezia, telegram: !!user.apps?.telegram, mistgate: user.apps?.mistgate !== false };
+  const locked = readonly || actions.savingApps;
 
   const flip = (which: AppKey, on: boolean) => {
     const next = { ...apps, [which]: on };
@@ -675,9 +692,9 @@ export function GivesCard({ data, actions }: { data: DetailN; actions: Actions }
         <ExtraGroups user={user} onAsk={(kind, g) => void ask(user, kind, g)} />
       </div>
       {data.profiles.length === 0 && <p className="up-empty">{t("users.noProfiles")}</p>}
-      <GetRow app="link" icon={P.link} title={linkApps} line={t("up.gets.sub")} tags={w.sub} on={apps.happ} off={!apps.happ} disabled={readonly} onFlip={(on) => flip("happ", on)} extra={drops.length > 0 && <span className="up-drops">{drops.map((p) => <FormatDrops key={p.id} formats={(p as ProfileRef).formats} t={t} />)}</span>} />
-      <GetRow app="amnezia" icon={P.key} title="AmneziaVPN" line={t("up.gets.awg")} tags={w.awg} on={apps.amnezia} off={!apps.amnezia} disabled={readonly} onFlip={(on) => flip("amnezia", on)} />
-      <GetRow app="telegram" icon={P.plane} title={t("tgproxy.toggle")} line={t("up.gets.tg")} tags={w.tg} on={apps.telegram} off={!apps.telegram} disabled={readonly} onFlip={(on) => flip("telegram", on)} />
+      <GetRow app="link" icon={P.link} title={linkApps} line={t("up.gets.sub")} tags={w.sub} on={apps.happ} off={!apps.happ} disabled={locked} onFlip={(on) => flip("happ", on)} extra={drops.length > 0 && <span className="up-drops">{drops.map((p) => <FormatDrops key={p.id} formats={(p as ProfileRef).formats} t={t} />)}</span>} />
+      <GetRow app="amnezia" icon={P.key} title="AmneziaVPN" line={t("up.gets.awg")} tags={w.awg} on={apps.amnezia} off={!apps.amnezia} disabled={locked} onFlip={(on) => flip("amnezia", on)} />
+      <GetRow app="telegram" icon={P.plane} title={t("tgproxy.toggle")} line={t("up.gets.tg")} tags={w.tg} on={apps.telegram} off={!apps.telegram} disabled={locked} onFlip={(on) => flip("telegram", on)} />
       <GetRow
         app="mistgate"
         state={mgLocked ? "locked" : apps.mistgate ? "on" : "off"}
@@ -687,7 +704,7 @@ export function GivesCard({ data, actions }: { data: DetailN; actions: Actions }
         tags={[...w.awg, ...w.sub.filter((p) => p.protocol === "hysteria2")]}
         on={mgShown}
         off={!mgShown}
-        disabled={readonly || mgLocked}
+        disabled={locked || mgLocked}
         onFlip={(on) => flip("mistgate", on)}
         extra={
           globalOff && (

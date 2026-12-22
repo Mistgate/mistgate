@@ -530,6 +530,19 @@ describe("the Settings tab", () => {
     expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_friends", name: "friends and family" });
   });
 
+  it("keeps the saved name when reading the groups again fails", async () => {
+    await mount();
+    const input = document.querySelector<HTMLInputElement>("input")!;
+    await type(input, "pals");
+    updateGroup.mockImplementation(async () => {
+      listGroups.mockRejectedValue(new Error("offline"));
+      return { group: { ...friends(), name: "pals" } };
+    });
+    await click(button("Save"));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(input.value).toBe("pals");
+  });
+
   it("changes the colour of the tag", async () => {
     await mount();
     await click(button("Rose") ?? [...document.querySelectorAll("[aria-pressed]")].find((b) => b.getAttribute("title")?.toLowerCase().includes("rose")));

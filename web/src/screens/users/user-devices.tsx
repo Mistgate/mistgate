@@ -218,6 +218,7 @@ export function DevicesPanel({
           onToggle={(on) => actions.update({ apps: { happ: !!user.apps?.happ, amnezia: !!user.apps?.amnezia, telegram: !!user.apps?.telegram, trustTunnel: on } }).catch(() => {})}
           onChanged={() => void actions.refresh()}
           actions={readonly ? undefined : actions}
+          saving={actions.savingApps}
           onAskReset={onAskReset}
         />
       )}
@@ -229,6 +230,7 @@ export function DevicesPanel({
           user={user}
           countryOf={nodeCountry}
           onTurnOn={() => void actions.update({ apps: { happ: !!user.apps?.happ, amnezia: !!user.apps?.amnezia, telegram: true } }).catch(() => {})}
+          saving={actions.savingApps}
           onChanged={() => void actions.refresh()}
         />
       )}

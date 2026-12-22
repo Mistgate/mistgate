@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { QuotaReset } from "@/gen/mistgate/admin/v1/user_pb";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
@@ -39,14 +40,27 @@ export function useUserActions(user: User) {
   const qc = useQueryClient();
   const guard = useStepUp();
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
+  // the app switches are written all together, so the next change waits for this one: built from older data it would undo it
+  const [savingApps, setSavingApps] = useState(false);
+  // a term button pressed again while its own call is on the way would add the days twice
+  const extending = useRef(new Set<number>());
+  async function extendBy(days: number) {
+    if (extending.current.has(days)) return;
+    extending.current.add(days);
+    await run(() => users.extendUsers({ userIds: [user.id], days }), t("users.extended", { names: user.name }));
+    extending.current.delete(days);
+  }
   /** A save that shows the server's reason on failure and rejects, so a draft control can drop its unsaved value. */
   async function update(patch: Patch) {
+    if (patch.apps) setSavingApps(true);
     try {
       await users.updateUser({ userId: user.id, ...write(patch) });
       await refresh();
     } catch (e) {
       toast.error(errorText(e, t));
       throw e;
+    } finally {
+      if (patch.apps) setSavingApps(false);
     }
   }
   async function run(fn: () => Promise<unknown>, done?: string) {
@@ -60,6 +74,7 @@ export function useUserActions(user: User) {
   }
   return {
     update,
+    savingApps,
     refresh,
     // disabling cuts the person off at once, so it can be undone for 8 s, as in the list's bulk bar
     setEnabled: async (enabled: boolean) => {
@@ -72,8 +87,8 @@ export function useUserActions(user: User) {
         toast.error(errorText(e, t));
       }
     },
-    extend: () => run(() => users.extendUsers({ userIds: [user.id], days: 30 }), t("users.extended", { names: user.name })),
-    extendBy: (days: number) => run(() => users.extendUsers({ userIds: [user.id], days }), t("users.extended", { names: user.name })),
+    extend: () => extendBy(30),
+    extendBy,
     revoke: async (deviceId: string, done?: string) => {
       try {
         await users.revokeDevice({ deviceId });

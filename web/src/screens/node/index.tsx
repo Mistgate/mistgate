@@ -43,7 +43,8 @@ export function NodeScreen() {
     if (byName && byName !== id) void navigate({ to: "/nodes/$id", params: { id: byName }, search, replace: true });
   }, [byName, id, navigate, search]);
 
-  if (q.data) return <NodeDetail data={q.data} />;
+  // keyed by node: a window left open ("remove this profile?") must not carry over to another node with Back
+  if (q.data) return <NodeDetail key={q.data.node!.id} data={q.data} />;
   return (
     <div className="flex flex-col gap-4">
       <Link to="/nodes" aria-label={t("node.back")} className={buttonClass("secondary", "md") + " w-fit"}>

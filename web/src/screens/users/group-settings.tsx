@@ -8,12 +8,13 @@ import { useToast } from "@/components/ui/toast";
 import type { Group } from "@/gen/mistgate/admin/v1/group_pb";
 import { groups as groupsApi } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import { groupTone, groupTones } from "./format";
 import { barState, padClass, SaveBar, SvCard, type GroupDemo } from "./group-bits";
 import { groupMemberIds, lostProfileIds, moveUsers } from "./group-move";
 import { isEveryone } from "./groups";
-import { profileListQuery } from "./rpc";
+import { groupsQuery, profileListQuery } from "./rpc";
 import { useTx } from "./t";
 import "./group.css";
 
@@ -50,18 +51,26 @@ function NameCard({ group, manage, demo }: { group: Group; manage: boolean; demo
   const t = useTx();
   const toast = useToast();
   const qc = useQueryClient();
-  const [name, setName] = useState(demo?.rename ?? group.name);
+  // not typed here, the field follows the group: a rename made elsewhere is not taken back by a save of the colour
+  const form = useEdits({ name: group.name }, demo?.rename === undefined ? {} : { name: demo.rename });
+  const { name } = form.value;
+  const setName = (v: string) => form.set({ name: v });
   const [color, setColor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const shown = color ?? groupTone(group.id, group.color);
   const dirty = name.trim() !== group.name || (color !== null && color !== group.color);
   const save = useMutation({
-    mutationFn: () => groupsApi.updateGroup({ groupId: group.id, ...(name.trim() !== group.name && { name: name.trim() }), ...(color !== null && color !== group.color && { color }) }),
-    onSuccess: async (r) => {
+    mutationFn: (sent: string | null) =>
+      form.send(form.edits, async () => {
+        const r = await groupsApi.updateGroup({ groupId: group.id, ...(name.trim() !== group.name && { name: name.trim() }), ...(sent !== null && sent !== group.color && { color: sent }) });
+        // the answer is the group as saved: it is shown even when reading the list again fails
+        if (r.group) qc.setQueryData<Group[]>(groupsQuery.queryKey, (list) => list?.map((g) => (g.id === r.group!.id ? r.group! : g)));
+        return r;
+      }),
+    onSuccess: async (r, sent) => {
       await Promise.all(every.map((k) => qc.invalidateQueries({ queryKey: [k] })));
-      setColor(null);
-      setName(r.group?.name ?? name.trim());
+      setColor((now) => (now === sent ? null : now));
       setOk(true);
       setTimeout(() => setOk(false), 2400);
       toast(t("users.groupSaved", { name: r.group?.name ?? name.trim() }));
@@ -71,7 +80,7 @@ function NameCard({ group, manage, demo }: { group: Group; manage: boolean; demo
   const submit = () => {
     if (!name.trim() || save.isPending || !dirty) return;
     setError(null);
-    save.mutate();
+    save.mutate(color);
   };
   return (
     <SvCard title={t("grp.name.title")} sub={t("grp.name.sub")}>
@@ -114,7 +123,7 @@ function NameCard({ group, manage, demo }: { group: Group; manage: boolean; demo
         text={save.isPending ? t("grp.bar.saving") : ok ? t("grp.bar.saved") : t("grp.bar.dirty")}
         disabled={!name.trim()}
         onUndo={() => {
-          setName(group.name);
+          form.reset();
           setColor(null);
           setError(null);
         }}

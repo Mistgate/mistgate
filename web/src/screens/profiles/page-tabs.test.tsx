@@ -8,7 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
 import { en as E } from "@/i18n/profilesrv";
-import { groups, health, nodes, profiles } from "@/lib/api";
+import { auth, groups, health, nodes, profiles } from "@/lib/api";
 import { pageDataOf, partsOf, sceneOf, seeded } from "@/screens/dev-kit-profile";
 import { tabsData } from "@/screens/dev-kit-profile-tabs";
 import { ProfilePage } from "./page";
@@ -100,6 +100,20 @@ describe("put on nodes", () => {
     expect(qa(".pt-r .pt-h em").map((e) => e.textContent)).toEqual(Array(6).fill("Running"));
   });
 
+  it("asks for nothing more once the session is over, also with the window closed", async () => {
+    await draw("hy1.servers.put");
+    let first: () => void = () => {};
+    const create = spy(profiles, "createInbound").mockImplementation(() => new Promise((done) => (first = () => done({ inbound: { id: "inb_x" }, warnings: [] }))));
+    await click(btn("Put on 6 nodes"));
+    act(() => root!.unmount());
+    root = null;
+    spy(auth, "me").mockRejectedValue(new ConnectError("not signed in", Code.Unauthenticated));
+    await act(async () => first());
+    await settle(30);
+    expect(create).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
   it("asks for a domain where Let's Encrypt cannot work on an IP, checks again with it and ticks the node", async () => {
     await draw("hy1.servers.put");
     expect(row("fi3").querySelector("[role=checkbox]")?.getAttribute("aria-checked")).toBe("false");
@@ -141,6 +155,16 @@ describe("put on nodes", () => {
     const remove = spy(profiles, "removeProfileFromNodes");
     await click(btn(E["ps.pt.rmFailed"]));
     expect(remove).toHaveBeenCalledWith({ profileId: "prf_hy1", nodeIds: ["nod_fi2"], deleteProfile: false, confirmName: "" });
+  });
+
+  it("retrying a node that already has the profile reads its state, not 'works'", async () => {
+    await draw("hy1.servers.put.run.fail.on-de2+fi2");
+    await settle(30);
+    const create = spy(profiles, "createInbound").mockRejectedValue(new ConnectError("already_on_node", Code.AlreadyExists));
+    await click(btn(E["ps.pt.retry"].replace("{nodes}", "fi2")));
+    await settle(30);
+    expect(create).toHaveBeenCalled();
+    expect(row("fi2").querySelector(".pt-h em")?.className).toBe("bad");
   });
 
   it("is the owner's: nothing opens for a helper", async () => {

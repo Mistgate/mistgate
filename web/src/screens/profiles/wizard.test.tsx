@@ -10,6 +10,8 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { App, InboundState, NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
 import { dictionaries, langs, setLang } from "@/i18n";
 import { PK } from "./pf-bits";
+import { askNode as askPut } from "./put-check";
+import { askNode as askNew } from "./wizard-check";
 import { dnstunnel, hy2, vless } from "./schema.fixtures";
 import { validateNewProfileSearch } from "./search";
 import { ProfileNewScreen } from "./wizard";
@@ -24,6 +26,7 @@ const updateGroup = vi.fn();
 const createGroup = vi.fn();
 const getProfile = vi.fn();
 let role = Role.OWNER;
+let adminId = "adm_1"; // "" = the session is over
 let nodeList: unknown[] = [];
 let groupList: unknown[] = [];
 let previewErrors: unknown[] = [];
@@ -66,7 +69,7 @@ vi.mock("@/lib/api", async (orig) => ({
   health: { getChecks: () => Promise.resolve({ nowUnix: 0, intervalS: 300, columns: [], rows: [], countryChecks: [] }) },
   awg: { generateObfuscation: (...a: unknown[]) => generateObfuscation(...a), listMimicryPresets: () => Promise.resolve({ presets: [], domains: [] }) },
   subscriptions: { getSubscriptionSettings: () => Promise.resolve({ settings: { updateIntervalHours: 12, apps: [{ kind: App.HAPP, name: "Happ" }] }, effectiveTitle: "" }) },
-  auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role } }) },
+  auth: { me: () => (adminId ? Promise.resolve({ admin: { id: adminId, role } }) : Promise.reject(new ConnectError("not signed in", Code.Unauthenticated))) },
 }));
 
 // the router: navigate moves the URL of /profiles/new (and re-renders); anything else is only recorded
@@ -107,6 +110,7 @@ beforeEach(() => {
   onlyProtocols = null;
   withCustom = false;
   role = Role.OWNER;
+  adminId = "adm_1";
   nodeList = [node(1), node(2)];
   groupList = [group("grp_f", "friends", 14), group("grp_h", "family", 9, ["prf_old"])];
   createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "Hysteria2 · 443", protocol: "hysteria2" } });
@@ -809,5 +813,89 @@ describe("the new profile's URL", () => {
     expect(validateNewProfileSearch({ protocol: "vless", task: "cdn" })).toEqual({ protocol: "vless", task: "cdn" });
     expect(validateNewProfileSearch({ task: "cdn" })).toEqual({});
     expect(validateNewProfileSearch({ protocol: "awg", task: "fast" })).toEqual({ protocol: "awg" });
+  });
+});
+
+describe("the run of the last step", () => {
+  const real = () => createInbound.mock.calls.map((c) => c[0] as { validateOnly?: boolean; nodeId: string }).filter((a) => !a.validateOnly).map((a) => a.nodeId);
+  const create = async () => {
+    search = { protocol: "hysteria2" };
+    await mount();
+    await next();
+    await next();
+    await click(button("Create and put on 2 nodes"));
+    await settle();
+  };
+  const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+  const check = createInbound.getMockImplementation;
+  /** Leaves the page while the first node is being asked, does `meanwhile`, lets it answer: the nodes that were asked. */
+  const leaveThen = async (meanwhile: () => void) => {
+    let first: () => void = () => {};
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
+    await create();
+    act(() => root!.unmount());
+    root = null;
+    meanwhile();
+    await act(async () => first());
+    await settle();
+    return real();
+  };
+
+  it("asks for nothing more once someone else is signed in (another tab shares the cookie)", async () => {
+    expect(await leaveThen(() => void (adminId = "adm_2"))).toEqual(["nod_1"]);
+    expect(asks()).toBe(false);
+  });
+
+  it("asks for nothing more once the session is over", async () => {
+    expect(await leaveThen(() => void (adminId = ""))).toEqual(["nod_1"]);
+  });
+
+  it("stops following and says so when the session has ended", async () => {
+    getProfile.mockRejectedValue(new ConnectError("not signed in", Code.Unauthenticated));
+    await create();
+    expect(text()).toContain("Session ended");
+    expect(getProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on when the page is left; closing the tab asks until every node has been asked", async () => {
+    let first: () => void = () => {};
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
+    await create();
+    expect(document.querySelector(".pw-bar span")?.textContent).toBe("Installing…");
+    expect(asks()).toBe(true);
+    act(() => root!.unmount());
+    root = null;
+    await act(async () => first());
+    await settle();
+    expect(real()).toEqual(["nod_1", "nod_2"]);
+    expect(asks()).toBe(false);
+  });
+
+  it("reads the nodes again after a read that failed", async () => {
+    getProfile.mockRejectedValueOnce(new ConnectError("Failed to fetch", Code.Unavailable));
+    await create();
+    await act(async () => void (await new Promise((r) => setTimeout(r, 1700))));
+    expect(text()).toContain("Runs on 2 nodes of 2");
+  });
+
+  it("an inbound that is there already is read, not taken as running", async () => {
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_2" ? Promise.reject(new ConnectError("already_on_node", Code.AlreadyExists)) : usual(r)));
+    getProfile.mockResolvedValue({ profile: { id: "prf_new" }, inbounds: [{ id: "inb_nod_1", nodeId: "nod_1", state: InboundState.ACTIVE, port: 443 }, { id: "inb_nod_2", nodeId: "nod_2", state: InboundState.FAILED, lastError: "listen udp :443: bind: address already in use", port: 443, protocol: "hysteria2" }] });
+    await create();
+    expect(text()).toContain("Runs on 1 node of 2: de2 failed");
+  });
+
+  it.each([
+    ["the wizard", askNew],
+    ["“Put on nodes”", askPut],
+  ] as const)("%s: a lost connection or the rate limit is no refusal of the node", async (_name, ask) => {
+    for (const message of ["Failed to fetch", "HTTP 429"]) {
+      createInbound.mockRejectedValueOnce(new ConnectError(message, Code.Unavailable));
+      const r = await (ask as (q: object) => Promise<{ state: string }>)({ protocol: "hysteria2", settingsJson: "{}", profileId: "prf", nodeId: "nod_1", port: "", sni: "", anyway: false });
+      expect(r.state).toBe("error");
+    }
   });
 });

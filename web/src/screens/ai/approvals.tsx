@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/ui/flag";
 import { BroadcastWarn } from "@/components/broadcast-warn";
@@ -80,16 +80,18 @@ function Card({ a, data, nowMs, focused }: { a: Approval; data: Approvals; nowMs
   const bp = a.tool === "user_broadcast" ? broadcastPlan(t, a.facts) : null;
   const title = bp?.title ?? approvalTitle(t, fmt, a);
   const tool = pieceText(title);
+  // opened from the assistant's card ("Open and confirm"): this plan is brought into view once (not on every redraw of the countdown)
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focused) card.current?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [focused]);
   const [done, setDone] = useState(false);
   // a node of the panel is drawn with its flag, as the board does; a name the panel does not know stays on its plate of "data"
   const flags = new Map((useNodes().data?.nodes ?? []).map((n) => [n.name, n.countryCode]));
   return (
     <section
       id={`approval-${a.id}`}
-      ref={(el) => {
-        // opened from the assistant's card ("Open and confirm"): this plan is brought into view once
-        if (el && focused) el.scrollIntoView?.({ block: "center", behavior: "smooth" });
-      }}
+      ref={card}
       data-focused={focused || undefined}
       className={cx("card ai-ap", done && "done")}
       style={focused ? { boxShadow: "0 0 0 2px var(--accent-mark)" } : undefined}
