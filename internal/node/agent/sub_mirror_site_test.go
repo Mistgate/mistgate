@@ -117,7 +117,7 @@ func (n *mirrorNode) client(sni string, h2 bool) *http.Client {
 		},
 		ForceAttemptHTTP2: h2, DisableKeepAlives: true,
 	}
-	return &http.Client{Transport: tr, Timeout: 10 * time.Second}
+	return &http.Client{Transport: tr, Timeout: 2 * passLong}
 }
 
 // ask fetches the link on the mirror's name as Happ: the status and the body.
@@ -622,7 +622,7 @@ func TestSubMirrorRateLimit(t *testing.T) {
 // A reader that takes nothing does not keep one of the handler's places: the sending is bounded, on HTTP/1.1 and HTTP/2.
 func TestSubMirrorSendIsBounded(t *testing.T) {
 	old := mirrorSendLimit
-	mirrorSendLimit = 500 * time.Millisecond
+	mirrorSendLimit = 2 * time.Second // of the TLS handshake too
 	t.Cleanup(func() { mirrorSendLimit = old })
 	n := newMirrorNode(t)
 	now := time.Now()

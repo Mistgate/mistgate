@@ -99,6 +99,7 @@ func TestSubMirrorPassToTheAssembledPanel(t *testing.T) {
 	n.role(&pb.SubMirrorRole{Name: mirrorName, BaseUrl: address + mirrorPrefix,
 		PassSecret: mirror.PassSecret(vlt.Derive(mirror.PassKeyLabel), nodeID, 7)})
 	n.apply()
+	n.a.sm.handler.Load().pass.patient()
 	link := mirrorPrefix + "/" + mirrorTokA
 	fromPanel := func(what string) {
 		t.Helper()
@@ -111,13 +112,11 @@ func TestSubMirrorPassToTheAssembledPanel(t *testing.T) {
 	if code, _ := n.ask(mirrorName, mirrorPrefix+"/"+mirrorTokB, true); code != 404 {
 		t.Fatalf("an unknown link: %d", code)
 	}
-	n.a.sm.handler.Load().pass.away = 100 * time.Millisecond
 	down.Store(true)
 	if code, body := n.ask(mirrorName, link, true); code != 200 || body != "snapshot" {
 		t.Fatalf("the panel down: %d %q", code, body)
 	}
 	down.Store(false)
-	time.Sleep(120 * time.Millisecond)
 	fromPanel("the panel back")
 	if st := n.status(); st.PassFailed != 1 || st.LastPassUnix == 0 || st.Served != 1 {
 		t.Fatalf("status %+v", st)
