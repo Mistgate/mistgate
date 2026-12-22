@@ -21,6 +21,8 @@ type CountryConfig struct {
 	// IPv6: also measure nodes with working IPv6 when their IPv6 entry is on or IPv4 is blocked (including TCP-only) or partial,
 	// in separate rounds (CountryRound.Family 6).
 	IPv6 bool
+	// Unknown: the settings could not be read. Nothing is measured and the open country alerts are held.
+	Unknown bool
 }
 
 // CountrySource measures from inside a country.

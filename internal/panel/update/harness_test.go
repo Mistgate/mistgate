@@ -686,3 +686,13 @@ func (h *fakeHealth) setRounds(id string, rounds ...store.CheckSample) {
 	h.rounds[id] = rounds
 	h.mu.Unlock()
 }
+
+// A rollout that cannot be read holds its alert instead of clearing it.
+func TestConditionsHoldWhenTheRolloutCannotBeRead(t *testing.T) {
+	e := newEnv(t)
+	e.st.R.Close()
+	got := e.s.Conditions(e.ctx)
+	if len(got) != 2 || !got[0].Hold || got[0].Kind != "update_failed" || !got[1].Hold || got[1].Kind != "os_update_failed" {
+		t.Fatalf("conditions %+v", got)
+	}
+}

@@ -126,6 +126,20 @@ func TestVPSHasEveryRowAndNoneIsUnavailable(t *testing.T) {
 	}
 }
 
+// A source whose settings cannot be read is not one that is off: its open alert would be closed as if the source worked again.
+func TestAReachSourceThatCannotBeReadHoldsItsAlert(t *testing.T) {
+	k := integrationsCore(t)
+	if err := k.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rows := rowsOf(t, k, true)
+	for _, id := range []string{"reach_globalping", "reach_tspuprobe", "reach_cheburcheck", "reach_bsbord", "reach_ownprobe"} {
+		if r := rows[id]; !integrations.ReachCond(id, integrations.Status{State: r.State, Reason: r.Reason}).Unknown {
+			t.Errorf("%s: %+v", id, r)
+		}
+	}
+}
+
 func countState(rows map[string]integrations.Row, state string) int {
 	n := 0
 	for _, r := range rows {
