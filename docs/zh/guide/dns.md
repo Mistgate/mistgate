@@ -85,7 +85,7 @@ DNS 预设决定用户的应用会向哪些 DNS 服务器发送查询，以及�
 | Xray JSON | 应用自带的 `geosite.dat` 文件中的 `geosite:category-ads-all`；到这些域名的连接会被丢弃。没有该文件或文件中没有该代码的应用完全无法启动配置，即使预设没有分流也是如此。对于 iOS、iPadOS、tvOS 以及未报告系统（`X-Device-OS`）的设备，面板不会放入该列表，与下面的 Happ 相同。 |
 | Happ | `geosite:category-ads-all` 放在拦截网站中，使用应用自带的 geo 文件。Happ 会把路由配置应用到整台设备，因此拦截也会作用于该用户在 Happ 中的其他订阅。iOS 只允许 VPN 扩展使用约 50 MB 内存（tvOS 相同），该列表放不下，因此面板不会把它放进 iOS、iPadOS、tvOS 以及未报告系统（`X-Device-OS`）的设备的配置中；Android、Windows、macOS 和 Linux 仍会得到它。预设中的少量拦截（Max 即时通讯）保持不变。 |
 | AmneziaVPN 和 AmneziaWG 密钥 | 不拦截：密钥中只有解析服务器的地址。例外：在 **Mistgate 解析器**预设中开启拦截后，由节点拦截广告（见「Mistgate 解析器」）。 |
-| 其他 base64 应用（v2rayNG、Hiddify、Streisand、Shadowrocket） | 不拦截：它们不会从面板获得任何规则。 |
+| 其他 base64 应用（v2rayNG、Streisand、Shadowrocket） | 不拦截：它们不会从面板获得任何规则。 |
 
 各应用的列表并不相同。Mihomo 和 sing-box 获得约 900 个域名。Xray 和 Happ 使用各自 geo 文件中的内容：Happ 默认的文件（Loyalsoldier）额外加入了一个约 195 000 个域名的大型拦截列表，因此拦截得更多，误拦也更多。
 
@@ -106,7 +106,7 @@ DNS 预设决定用户的应用会向哪些 DNS 服务器发送查询，以及�
 | Xray JSON | `domain:max.ru` 和 `domain:oneme.ru` 被丢弃。 |
 | Happ | 相同的域名列入被屏蔽网站。Happ 会把配置应用到整个设备，因此该屏蔽也对此人在 Happ 中的其他订阅生效。 |
 | AmneziaVPN 和 AmneziaWG 密钥 | **不生效**：密钥只包含 DNS 地址，Max 在其中可正常使用。 |
-| 其他 base64 应用（v2rayNG、Hiddify、Streisand、Shadowrocket） | **不生效**：它们不会从面板获得规则。 |
+| 其他 base64 应用（v2rayNG、Streisand、Shadowrocket） | **不生效**：它们不会从面板获得规则。 |
 
 **屏蔽无法覆盖的部分。** 根据公开分析（Habr、ntc.party），Max 还会通过第三方服务（`api.ipify.org`、`ifconfig.me`、`checkip.amazonaws.com`、Yandex、`ip.mail.ru`）获取设备的公网地址，并从 Android 本身读取 VPN 标志。面板不会屏蔽这些地址：其他程序需要它们。屏蔽可以阻止 Max 发送收集到的信息，但如果应用改用其他域名或硬编码地址，就需要扩充列表。这些资料是公开的，且被该公司本身否认，无法完全核实。
 
@@ -185,8 +185,8 @@ DNS 预设决定用户的应用会向哪些 DNS 服务器发送查询，以及�
 | sing-box JSON | 同上。服务器选择中的 `direct` 选项会消失：选择了它的用户，流量将经过 VPN。 | 仅用于查找节点自身的地址。 |
 | Mistgate 应用 | 同上，但 AmneziaWG 服务器按每个节点单独判断。 | 不询问。 |
 | AmneziaVPN 和 AmneziaWG 密钥、TrustTunnel 链接 | 自己的节点已就绪，并且已开启解析器。 | 不询问：密钥中只有节点地址。 |
-| mihomo 内核的应用 | 仅限 AmneziaWG 服务器，按每个节点单独判断。 | 用于其他所有服务器。 |
-| 获取链接列表的应用（Streisand、Shadowrocket） | 从不：它们不会从面板得到 DNS。 | |
+| mihomo 内核的应用 | 仅限 AmneziaWG 服务器，按每个节点单独判断。 | AmneziaWG 以外的所有 VPN 服务器始终询问。 |
+| 其他获取链接列表的应用（默认情况下的 v2rayNG、Streisand、Shadowrocket） | 从不：它们不会从面板得到 DNS。 | |
 
 **就绪**表示 Agent 版本够新，并且节点已报告它在解析器地址上应答。短暂断线或一次检查失败不会取消就绪状态。如果服务器经过中继，需要就绪的是出口节点。
 
@@ -199,17 +199,17 @@ Keenetic 路由器后面的家中设备由路由器自己应答。如果分组�
 DNS 写在密钥里，因此更换预设后需要重新获取密钥。
 
 - **AmneziaWG**：面板会自动将这些密钥标记为「需要新密钥」。
-- **TrustTunnel**：没有标记。请在此人的任一应用更新订阅之后再获取链接：在此之前，链接中可能仍是备用服务器。如果此人只使用 TrustTunnel，请在其卡片中点击**撤销密钥**，再点击**签发密钥**，并把新链接交给他。
+- **TrustTunnel**：没有标记，而且只重新打开链接可能不够：其中可能仍是备用服务器。请在用户卡片的 **TrustTunnel** 区块中打开密钥菜单，点击**撤销密钥**，再点击**签发密钥**，并把新链接交给用户：旧链接将失效。
 
-如果在此之后才在某个节点上开启解析器，该节点的密钥还需要再获取一次。
+如果用户获取密钥之后才在某个节点上开启解析器，该节点的密钥还需要再获取一次。
 
 解析器可以随时关闭，密钥无需更换：节点会继续在同一地址上应答，并把请求转发给其他服务器。此时它不拦截广告。
 
 ### 广告拦截
 
-此预设默认不拦截广告。在其中开启**在应用中拦截广告和跟踪器**后，已开启解析器的节点也会按自己的列表拦截广告，对 AmneziaWG 和 TrustTunnel 密钥同样有效。之后需要重新获取密钥。
+此预设默认不拦截广告。在其中开启**在应用中拦截广告和跟踪器**后，除应用自身外，已开启解析器的节点也会按自己的列表拦截广告，对 AmneziaWG 和 TrustTunnel 密钥同样有效。之后需要重新获取密钥。
 
-列表和自定义规则见[广告拦截标签页](#广告拦截标签页)。**永不拦截**字段在 AmneziaWG 和 TrustTunnel 密钥中完全有效。Happ、INCY、Xray JSON、Mihomo 和 Mistgate 应用还保留自己的广告列表，此字段不会取消它。
+列表和自定义规则见[广告拦截标签页](#广告拦截标签页)。**永不拦截**字段在 AmneziaWG 和 TrustTunnel 密钥中完全有效。Happ、INCY、Xray JSON、Mihomo 和 Mistgate 应用还保留自己的广告列表，此字段不会取消它。在 sing-box 中，当订阅的所有节点都拦截广告且预设没有直连分流时，该列表会消失。
 
 在 Cloudflare 版面板中，节点不拦截广告，也没有 TrustTunnel。其余功能相同。
 
@@ -218,7 +218,7 @@ DNS 写在密钥里，因此更换预设后需要重新获取密钥。
 已经得到节点地址的应用不会自己切换到备用服务器，Xray JSON 除外。这些用户的网站可能无法打开。
 
 1. 打开节点的诊断：它会显示原因，并提供**重启解析器**。VPN 会继续运行。
-2. 如果没有帮助，请给用户换一个预设，并请他们手动更新订阅，否则订阅会在 12 小时内自动更新。密钥需要重新获取。
+2. 如果没有帮助，请给用户换一个预设，并请他们手动更新订阅，否则订阅会自动更新，默认在 12 小时内。密钥需要重新获取。
 
 ## 预设标签页
 
@@ -318,7 +318,7 @@ AmneziaWG 密钥的 DNS 可以按服务器（节点）不同：所有者允许�
 | Mihomo 中的 Hysteria2 | 否 | 整个订阅只使用一个 DNS 解析器：订阅类应用的 DNS（见上文）。按服务器的选择不会应用于此格式。 |
 | Happ | 否 | 同上：整个订阅只使用一个 DNS 解析器。 |
 | Xray JSON 和 sing-box JSON | 否 | 同上：使用订阅类应用的 DNS，所有服务器共用一个。 |
-| 其他 base64 应用（v2rayNG、Hiddify、Streisand、Shadowrocket） | 否 | 面板不会向这些应用提供 DNS。 |
+| 其他 base64 应用（v2rayNG、Streisand、Shadowrocket） | 否 | 面板不会向这些应用提供 DNS。 |
 
 节点的这一区域会提示：「Happ、Mihomo 应用、Xray JSON 和 sing-box 对所有节点使用同一个 DNS，可在「订阅 → 用户页面」中设置可选项。按节点设置只对 AmneziaWG 密钥有效。」
 

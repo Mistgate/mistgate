@@ -95,7 +95,7 @@ Ask for A records only, for tunnels where IPv6 does not work. Happ ignores this 
 | Xray JSON | `geosite:category-ads-all` from the `geosite.dat` file the app carries; connections to its domains go nowhere. An app without the file, or without that code in it, cannot start the config at all, even when the preset has no split. For iOS, iPadOS, tvOS and a device that does not report its OS (`X-Device-OS`) the panel leaves the list out, as for Happ below. |
 | Happ | `geosite:category-ads-all` among the blocked sites, from the app's own geo files. Happ applies the routing profile to the whole device, so the block also covers the person's other subscriptions in Happ. iOS lets a VPN extension use about 50 MB (tvOS the same) and the list does not fit, so the panel leaves it out of the profile for iOS, iPadOS and tvOS, and for a device that does not report its OS (`X-Device-OS`); Android, Windows, macOS and Linux get it. The small blocks of the preset (the messenger Max) stay. |
 | AmneziaVPN and AmneziaWG keys | Nothing: a key holds only the addresses of the resolvers. Exception: with blocking turned on in the **Mistgate resolver** preset the node blocks ads (see "Mistgate resolver"). |
-| Other base64 apps (v2rayNG, Hiddify, Streisand, Shadowrocket) | Nothing: they get no rules from the panel. |
+| Other base64 apps (v2rayNG, Streisand, Shadowrocket) | Nothing: they get no rules from the panel. |
 
 The list is not the same everywhere. Mihomo and sing-box get about 900 domains. Xray and Happ use what their geo files hold: Happ's default files (Loyalsoldier) add a large block list of about 195 000 domains, so more is blocked there, and more by mistake.
 
@@ -116,7 +116,7 @@ The option is on in the three built-in Russian presets, **Russia: .ru direct**, 
 | Xray JSON | `domain:max.ru` and `domain:oneme.ru` go nowhere. |
 | Happ | The same domains among the blocked sites. Happ applies the profile to the whole device, so the block also holds for the person's other subscriptions in Happ. |
 | AmneziaVPN and AmneziaWG keys | **Not applied**: a key holds only DNS addresses, Max works there. |
-| Other base64 apps (v2rayNG, Hiddify, Streisand, Shadowrocket) | **Not applied**: they get no rules from the panel. |
+| Other base64 apps (v2rayNG, Streisand, Shadowrocket) | **Not applied**: they get no rules from the panel. |
 
 **What the block does not cover.** According to public analyses (Habr, ntc.party), Max also learns the device's public address through third-party services (`api.ipify.org`, `ifconfig.me`, `checkip.amazonaws.com`, Yandex, `ip.mail.ru`), and takes the VPN flag from Android itself. The panel does not block those addresses: other programs need them. The block stops Max from sending what it collected, but if the app moves to other domains or hard-coded addresses, the list will have to be extended. The sources are public and disputed by the company itself, so they cannot be fully verified.
 
@@ -197,8 +197,8 @@ The panel puts the address in itself. Until the condition in the table is met, t
 | sing-box JSON | The same. The `direct` item disappears from the choice of server: the traffic of those who had it chosen goes through the VPN. | Only to find the addresses of the nodes themselves. |
 | The Mistgate app | The same, but for AmneziaWG servers it looks at each node separately. | It does not ask them. |
 | AmneziaVPN and AmneziaWG keys, the TrustTunnel link | Their own node is ready and the resolver is on there. | It does not ask them: the key holds only the node's address. |
-| Apps on the mihomo core | Only for AmneziaWG servers, each node separately. | For all other servers. |
-| Apps that get the list of links (Streisand, Shadowrocket) | Never: they get no DNS from the panel. | |
+| Apps on the mihomo core | Only for AmneziaWG servers, each node separately. | Always, for every VPN server other than AmneziaWG. |
+| Other apps that get the list of links (v2rayNG by default, Streisand, Shadowrocket) | Never: they get no DNS from the panel. | |
 
 **Ready** means that the agent is new and the node said it answers at the resolver's address. A short loss of connection or a failed check does not undo it. If a server works through a relay, the exit node has to be ready.
 
@@ -211,17 +211,17 @@ Home devices behind a Keenetic router are answered by the router itself. If a gr
 The DNS is written into the key, so after a change of preset the key has to be fetched again.
 
 - **AmneziaWG.** The panel marks such keys "new key needed" itself.
-- **TrustTunnel.** There is no mark. Take the link after any app of this person has updated the subscription: before that it may still hold the fallback servers. If the person uses only TrustTunnel, press **Revoke key** and then **Issue key** on their card, and give them the new link.
+- **TrustTunnel.** There is no mark, and opening the link again may not be enough: it may still hold the fallback servers. In the **TrustTunnel** block of the person's card open the menu of the key and press **Revoke key**, then press **Issue key** and give them the new link: the old one stops working.
 
-If the resolver was switched on at a node only after that, the keys of that node have to be fetched once more.
+If the resolver was switched on at a node only after the person got the key, the key of that node has to be fetched once more.
 
 You can switch the resolver off at any time, and no key has to be changed: the node goes on answering at the same address and passes the requests to other servers. It does not block ads then.
 
 ### Ad blocking
 
-It is off in this preset. Turn on **Block ads and trackers in the apps** in it, and the nodes with the resolver on start to block ads by their own lists too, for AmneziaWG and TrustTunnel keys as well. The keys have to be fetched again after that.
+It is off in this preset. Turn on **Block ads and trackers in the apps** in it, and besides the apps the nodes with the resolver on start to block ads, by their own lists, for AmneziaWG and TrustTunnel keys as well. The keys have to be fetched again after that.
 
-The lists and your own rules: [the Ad blocking tab](#the-ad-blocking-tab). The **Never block** field works in full in AmneziaWG and TrustTunnel keys. Happ, INCY, Xray JSON, Mihomo and the Mistgate app also keep an ad list of their own, and this field does not override it.
+The lists and your own rules: [the Ad blocking tab](#the-ad-blocking-tab). The **Never block** field works in full in AmneziaWG and TrustTunnel keys. Happ, INCY, Xray JSON, Mihomo and the Mistgate app also keep an ad list of their own, and this field does not override it. In sing-box that list goes away when all nodes of the subscription block ads and the preset has no direct split.
 
 In the Cloudflare edition of the panel the nodes do not block ads, and there is no TrustTunnel. The rest works the same.
 
@@ -230,7 +230,7 @@ In the Cloudflare edition of the panel the nodes do not block ads, and there is 
 An app that already has the node's address does not move to the fallback servers by itself, except Xray JSON. Sites may not open for these people.
 
 1. Open the node's doctor: it shows the reason and offers **Restart the resolver**. The VPN keeps running.
-2. If that does not help, give the people another preset and ask them to update the subscription by hand; otherwise it updates by itself within 12 hours. The keys have to be fetched again.
+2. If that does not help, give the people another preset and ask them to update the subscription by hand; otherwise it updates by itself, within 12 hours by default. The keys have to be fetched again.
 
 *In the panel*
 
@@ -338,7 +338,7 @@ The first that applies wins:
 | Hysteria2 in Mihomo | No | One resolver for the whole subscription: the DNS of the apps on the link (see above). A choice per server does not reach it. |
 | Happ | No | The same: one resolver for the whole subscription. |
 | Xray JSON and sing-box JSON | No | The same: the DNS of the apps on the link, one for all servers. |
-| Other base64 apps (v2rayNG, Hiddify, Streisand, Shadowrocket) | No | They get no DNS from the panel at all. |
+| Other base64 apps (v2rayNG, Streisand, Shadowrocket) | No | They get no DNS from the panel at all. |
 
 The node's block says so: "Happ, the Mihomo apps, Xray JSON and sing-box have one DNS for all nodes: offer it in Subscriptions → User page. Per node it works only for AmneziaWG keys."
 
