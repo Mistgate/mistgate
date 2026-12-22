@@ -1,3 +1,4 @@
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
@@ -7,10 +8,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { NodeStatus } from "@/gen/mistgate/admin/v1/common_pb";
+import { DnsPresetSchema } from "@/gen/mistgate/admin/v1/dns_pb";
 import { NodeResolverState } from "@/gen/mistgate/admin/v1/node_pb";
 import { fill, setLang } from "@/i18n";
 import { en } from "@/i18n/en";
 import { nodesQuery } from "@/lib/queries";
+import { plain } from "@/lib/plain";
 import { meQuery } from "@/lib/session";
 import { dnsPresetsQuery } from "@/screens/subscriptions/queries";
 import { DnsScreen } from ".";
@@ -147,7 +150,8 @@ describe("Ad blocking", () => {
     expect(host.querySelectorAll("[role=switch]")).toHaveLength(0);
   });
 
-  const preset = (c: QueryClient) => c.setQueryData(dnsPresetsQuery.queryKey, { presets: [{ id: "dns_builtin_node", name: "Mistgate resolver" }], providers: [], clientSupport: [] } as never);
+  // through the schema, as an answer comes: a field the panel left out is there with its empty value, and "Presets" has to draw that too
+  const preset = (c: QueryClient) => c.setQueryData(dnsPresetsQuery.queryKey, { presets: [plain(create(DnsPresetSchema, { id: "dns_builtin_node", name: "Mistgate resolver" }))], providers: [], clientSupport: [] });
   const node = (name: string, on: boolean, resolver?: object, status = NodeStatus.ONLINE) => ({ id: name, name, countryCode: "DE", status, nodeResolverEnabled: on, resolver });
   it("says who gets it once the preset is there, without rows while no node reports its resolver", async () => {
     await mount({ seed: (c) => (preset(c), c.setQueryData(nodesQuery.queryKey, { nodes: [node("de1", true)] } as never)) });
@@ -157,6 +161,7 @@ describe("Ad blocking", () => {
     expect(host.querySelectorAll(".bk-nd")).toHaveLength(0);
     await click(en["dn.bk.openPresets"]);
     expect(search()).toEqual({});
+    expect(host.querySelector("[data-preset=dns_builtin_node]")!.textContent).toContain("Mistgate resolver");
   });
   it("lists what each node that reports holds", async () => {
     const s = NodeResolverState;
