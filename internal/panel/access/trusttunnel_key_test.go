@@ -115,6 +115,29 @@ func TestTrustTunnelKeySwitchOffUpdateRevokesKey(t *testing.T) {
 	}
 }
 
+// A person whose term is over gets the key with the switch, not with the renewal, which makes none: after it the key works at once.
+func TestTrustTunnelSwitchedOnBeforeARenewal(t *testing.T) {
+	r := newTrustTunnelKeyRig(t, 5, "acme_domain")
+	r.e.sql(`UPDATE user SET app_trusttunnel = 0, expires_at = ?, status = 'expired' WHERE id = ?`, r.e.clock.Add(-time.Hour).Unix(), r.userID)
+	apps := &adminv1.AppToggles{Happ: true, Amnezia: true, TrustTunnel: new(true)}
+	must(r.e.s.UpdateUser(r.e.ctx, req(&adminv1.UpdateUserRequest{UserId: r.userID, Apps: apps})))
+	creds := func() (n int) {
+		for _, in := range must(r.e.s.Desired(r.e.ctx, r.nodeID)) {
+			if in.Spec.Protocol == store.TrustTunnelProtocol {
+				n += len(in.Creds)
+			}
+		}
+		return n
+	}
+	if creds() != 0 {
+		t.Error("the node takes the key of a person whose term is over")
+	}
+	must(r.e.s.ExtendUsers(r.e.ctx, req(&adminv1.ExtendUsersRequest{UserIds: []string{r.userID}, Days: 30})))
+	if creds() != 1 {
+		t.Error("no key on the node after the renewal")
+	}
+}
+
 func TestTrustTunnelKeyAuditContainsNoCredentialOrLink(t *testing.T) {
 	r := newTrustTunnelKeyRig(t, 5, "acme_domain")
 	if _, err := r.e.s.issueTrustTunnelKey(r.e.ctx, "admin", r.user()); err != nil {

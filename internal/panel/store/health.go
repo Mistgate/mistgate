@@ -368,7 +368,7 @@ func (s *Store) InsertProbeCredIdx(ctx context.Context, inboundID, profileID str
 		if storedProfile != profileID {
 			return nil, ErrNotFound
 		}
-		idx, err := s.Access().awgAllocIdxRead(ctx, profileID, maxIdx, cutoff)
+		idx, err := s.Access().awgAllocIdxRead(ctx, profileID, "", maxIdx, cutoff)
 		if err != nil {
 			return nil, err
 		}
@@ -381,7 +381,7 @@ func (s *Store) InsertProbeCredIdx(ctx context.Context, inboundID, profileID str
 			guard(`
 				EXISTS (SELECT 1 FROM inbound WHERE id = ?4 AND profile_id = ?1)
 				AND NOT EXISTS (SELECT 1 FROM health_probe_cred WHERE inbound_id = ?4)
-				AND ?3 NOT IN (`+awgTakenSQL+`)`,
+				AND ?3 NOT IN (`+awgTakenSQL(`''`)+`)`,
 				profileID, cutoff, int64(idx), inboundID),
 			awgPurgeExpiredStmt(profileID, cutoff),
 			{Query: `INSERT INTO health_probe_cred (inbound_id, cred_id, secret_enc, data_json, created_at, awg_idx) VALUES (?, ?, ?, ?, ?, ?)`,

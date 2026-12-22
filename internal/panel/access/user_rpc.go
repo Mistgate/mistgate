@@ -753,7 +753,9 @@ func (s *Service) UpdateUser(ctx context.Context, req *connect.Request[adminv1.U
 			return nil, err
 		}
 	}
-	if u.AppTrustTunnel && u.Status == StatusActive && (!old.AppTrustTunnel || old.Status != StatusActive) {
+	// whatever the person's status: nothing else makes the key when an ended term is extended later, and the nodes take the keys of
+	// active people only
+	if u.AppTrustTunnel && (!old.AppTrustTunnel || old.Status != StatusActive) {
 		if trustTunnelKeyMade, err = s.issueTrustTunnelKey(ctx, actor(ctx), u); err != nil {
 			takeBackKeys()
 			return nil, err

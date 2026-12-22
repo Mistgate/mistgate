@@ -181,3 +181,26 @@ func TestTrustTunnelLinksAreOnlyForTheUnlockedPage(t *testing.T) {
 		t.Errorf("an unknown link answers with key data: %.200s", rec.Body.String())
 	}
 }
+
+// With the switch off the name of a node is not in the link either, where a server without a country would fall back to it.
+func TestTrustTunnelLinkOfANodeWithoutACountryKeepsItsName(t *testing.T) {
+	for _, show := range []bool{false, true} {
+		e, _, token := trustTunnelPageRigWith(t, "acme_domain", func(c *subs.Config, _ *store.Store) { c.MinInterval = -1 })
+		e.exec(`UPDATE node SET name = 'de1-inner', country_code = '' WHERE id = 'nod_1'`)
+		set := subsettings.Defaults()
+		set.ServerNameTemplate = "{flag} {country}"
+		set.UserPage.ShowNodeNames = proto.Bool(show)
+		if _, err := e.cache.Update(e.ctx, set); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := pageData(t, fetch(e.h, "/"+token, chrome).Body.String())
+		link := data["trust_tunnel"].(map[string]any)["links"].([]any)[0].(map[string]any)["url"].(string)
+		d, err := ttwire.DecodeDeepLink(link)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(d.Name, "de1-inner"); got != show {
+			t.Errorf("names shown %v: the link is called %q", show, d.Name)
+		}
+	}
+}
