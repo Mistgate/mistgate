@@ -35,6 +35,7 @@ func TestScrub(t *testing.T) {
 		{"url with a fragment", "http://example.com/p#secret", []string{"secret"}, []string{"example.com"}},
 		{"plain url", "https://example.com/docs/page", nil, []string{"https://example.com/docs/page"}},
 		{"url with a password", "https://user:hunter2@dns.example/dns-query", []string{"user", "hunter2"}, []string{"dns.example/dns-query"}},
+		{"url with an @ in the password", "https://user:p@ssw0rd@dns.example/dns-query", []string{"user", "ssw0rd"}, []string{"dns.example/dns-query"}},
 		{"public code host", "https://github.com/runetfreedom/russia-v2ray-rules-dat/raw/5a2fe7765368bf165a4fd17345ff61ad26ee4a30/geosite.dat", nil,
 			[]string{"https://github.com/runetfreedom/russia-v2ray-rules-dat/raw/5a2fe7765368bf165a4fd17345ff61ad26ee4a30/geosite.dat"}},
 		{"public code host with a query", "https://raw.githubusercontent.com/a/b/geo.dat?token=abc123", []string{"abc123"}, []string{"githubusercontent.com/a/b/geo.dat"}},

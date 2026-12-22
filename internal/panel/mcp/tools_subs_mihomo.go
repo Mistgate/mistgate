@@ -5,6 +5,7 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"net"
 	"regexp"
@@ -550,7 +551,8 @@ func templateAddressFacts(docs []map[string]any) ([]Fact, error) {
 			}
 		}
 	}
-	// field is every value of a key of a server or a provider: the apps take these keys in any case
+	// field is every value of a key: the core takes the keys of servers and providers in any case, and an app that hands it the
+	// template as JSON those of the sections too
 	field := func(m map[string]any, key string) (out []any) {
 		for k, v := range m {
 			if v != nil && strings.EqualFold(k, key) {
@@ -558,6 +560,19 @@ func templateAddressFacts(docs []map[string]any) ([]Fact, error) {
 			}
 		}
 		return out
+	}
+	// section is every pair of the mappings under a key
+	section := func(m map[string]any, key string) iter.Seq2[string, any] {
+		return func(yield func(string, any) bool) {
+			for _, v := range field(m, key) {
+				pairs, _ := v.(map[string]any)
+				for k, x := range pairs {
+					if !yield(k, x) {
+						return
+					}
+				}
+			}
+		}
 	}
 	var servers func(any)
 	servers = func(v any) {
@@ -587,15 +602,14 @@ func templateAddressFacts(docs []map[string]any) ([]Fact, error) {
 	}
 	for _, doc := range docs {
 		for key, section := range doc {
-			switch key {
+			switch strings.ToLower(key) {
 			case "dns", "hosts": // their own lines below
 			default:
 				servers(section)
 			}
 		}
-		dns, _ := doc["dns"].(map[string]any)
-		for key, v := range dns {
-			switch {
+		for key, v := range section(doc, "dns") {
+			switch key := strings.ToLower(key); {
 			case key == "nameserver-policy" || key == "proxy-server-nameserver-policy":
 				policy, _ := v.(map[string]any)
 				for domain, to := range policy {
@@ -605,13 +619,11 @@ func templateAddressFacts(docs []map[string]any) ([]Fact, error) {
 				each(v, func(s string) { add("dns", "", "", s) })
 			}
 		}
-		hosts, _ := doc["hosts"].(map[string]any)
-		for domain, to := range hosts {
+		for domain, to := range section(doc, "hosts") {
 			each(to, func(s string) { add("hosts", domain, " -> ", s) })
 		}
 		for _, key := range []string{"proxy-providers", "rule-providers"} {
-			providers, _ := doc[key].(map[string]any)
-			for name, v := range providers {
+			for name, v := range section(doc, key) {
 				p, _ := v.(map[string]any)
 				from := field(p, "type")
 				if urls := field(p, "url"); len(urls) > 0 {

@@ -132,7 +132,9 @@ describe("public/splash.js", () => {
       `<svg ${xmlns}><path onclick="x()" d="M0 0"/></svg>`,
       `<svg ${xmlns}><path fill="url(https://example.com/a)" d="M0 0"/></svg>`,
       `<svg ${xmlns}><path style="fill:url(https://example.com/a)" d="M0 0"/></svg>`,
+      `<svg ${xmlns}><path fill="u\\72l(https://example.com/a)" d="M0 0"/></svg>`,
       `<svg ${xmlns}><path></svg>`,
+      `<svg ${xmlns}>${'<path d="M0 0"/>'.repeat(40_000)}</svg>`,
     ]) {
       document.body.innerHTML = markup;
       localStorage.setItem("brand", JSON.stringify({ w: ["a", "b"], l }));

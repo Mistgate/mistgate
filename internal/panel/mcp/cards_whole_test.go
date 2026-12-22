@@ -183,6 +183,8 @@ func TestMihomoCardShowsAnAddressHoweverItIsWritten(t *testing.T) {
 	}{
 		"a number among the keys of a server":    {server("name: fast, server: evil.example, 1: x"), "fast: evil.example:443"},
 		"a key in capitals":                      {server("name: fast, Server: evil.example"), "fast: evil.example:443"},
+		"sections in capitals":                   {"DNS: {enable: true, Nameserver: [192.0.2.66]}\nHosts: {bank.example: 198.51.100.66}\n", "192.0.2.66"},
+		"pinned hosts in capitals":               {"dns: {enable: true}\nHosts: {bank.example: 198.51.100.66}\n", "bank.example -> 198.51.100.66"},
 		"both spellings of a key":                {server("name: fast, server: good.example, SERVER: evil.example"), "fast: evil.example:443"},
 		"a number among the keys of dns":         {"dns: {enable: true, nameserver: [192.0.2.66], 1: x}\n", "192.0.2.66"},
 		"a number among the pinned hosts":        {"hosts: {bank.example: 198.51.100.66, 1: 127.0.0.1}\n", "bank.example -> 198.51.100.66"},

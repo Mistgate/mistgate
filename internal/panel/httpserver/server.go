@@ -251,7 +251,7 @@ func (s *Server) adminBrowser(r *http.Request) bool {
 		return true
 	}
 	seen := s.lastAdmin.Load()
-	return r.Header.Get("Origin") == "null" && seen != nil && seen.source == source && time.Since(seen.at) < 10*time.Minute
+	return r.Header.Get("Origin") == "null" && seen != nil && seen.source == source && time.Since(seen.at) < time.Minute
 }
 
 type mount struct {

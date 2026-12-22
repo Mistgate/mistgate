@@ -53,7 +53,7 @@ func scrubbers(stop string) []scrubber {
 		// http(s) URLs: a query string, a user with a password, and a path that carries a credential (secretPath) are
 		// replaced; the host stays.
 		{regexp.MustCompile(`(https?://[^\s` + stop + `/?#]+(?:/[^\s` + stop + `?#]*)?)[?#][^\s` + stop + `]*`), `${1}?[redacted]`},
-		{regexp.MustCompile(`(https?://)[^\s` + stop + `/?#@]+@`), `${1}[redacted]@`},
+		{regexp.MustCompile(`(https?://)[^\s` + stop + `/?#]+@`), `${1}[redacted]@`}, // to the last @: a password may hold one
 	}
 }
 

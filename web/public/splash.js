@@ -35,7 +35,7 @@
   // can share the address and write there. So the logo is parsed as XML, never as HTML, and shown only when it is made of
   // nothing but the shapes that sanitizeLogo (lib/brand.ts) leaves: no link, no handler, no other markup.
   function safeLogo(source) {
-    if (typeof source !== "string") return null;
+    if (typeof source !== "string" || source.length > 512 * 1024) return null;
     var svg = new DOMParser().parseFromString(source, "image/svg+xml").documentElement;
     var tags = /^(svg|g|path|rect|circle|ellipse|line|polygon|polyline|defs|clipPath|mask|linearGradient|radialGradient|stop|title)$/i;
     var safe = [svg].concat(Array.prototype.slice.call(svg.querySelectorAll("*"))).every(function (el) {
@@ -44,7 +44,8 @@
         tags.test(el.localName) &&
         Array.prototype.every.call(el.attributes, function (a) {
           if (a.name === "style") return /^fill:var\(--logo-[wld]\)$/.test(a.value);
-          return a.name === "xmlns" || (!/^on|href|:/i.test(a.name) && !/url\((?!#[\w-]+\)$)/i.test(a.value));
+          if (a.name === "xmlns") return true;
+          return !/^on|href|:/i.test(a.name) && /^[#\w\s.,%()+-]*$/.test(a.value) && !/url\((?!#[\w-]+\)$)/i.test(a.value);
         })
       );
     });
