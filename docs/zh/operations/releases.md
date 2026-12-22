@@ -46,10 +46,12 @@ git checkout "$VERSION"
 (cd edge/worker && pnpm install --frozen-lockfile)                  # 用于打包 Cloudflare Worker 脚本的 esbuild
 go build -o ../mistgate-signer ./cmd/mistgate                       # 签名程序，任何版本都可以
 gh release download "$VERSION" --repo Mistgate/mistgate \
-  --pattern 'mistgate-linux-*' --pattern 'mistgate-node-linux-*' --pattern 'mistgate-edge.tar.gz' --dir ../downloaded
+  --pattern 'mistgate-linux-*' --pattern 'mistgate-node-linux-*' --pattern 'mistgate-edge.tar.gz' \
+  --pattern 'mistgate-asndb-data-any' --dir ../downloaded
 ../mistgate-signer release sign --key ~/mistgate-release.key --version "$VERSION" --expires 90d \
   ../downloaded/mistgate-node-linux-amd64 ../downloaded/mistgate-node-linux-arm64 \
-  ../downloaded/mistgate-linux-amd64 ../downloaded/mistgate-linux-arm64 ../downloaded/mistgate-edge.tar.gz --out ../signed
+  ../downloaded/mistgate-linux-amd64 ../downloaded/mistgate-linux-arm64 ../downloaded/mistgate-edge.tar.gz \
+  ../downloaded/mistgate-asndb-data-any --out ../signed
 gh release upload "$VERSION" ../signed/manifest.json ../signed/manifest.sig \
   ../signed/panel-manifest.json ../signed/panel-manifest.sig ../signed/panel-manifest.sshsig \
   ../signed/edge-manifest.json ../signed/edge-manifest.sig \
