@@ -8,7 +8,7 @@ import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
 import { setEffectsEnabled } from "@/lib/effects";
 import { en as E } from "@/i18n/profilesrv";
-import { pageDataOf, partsOf, sceneOf, seeded } from "./dev-kit-profile";
+import { pageDataOf, partsOf, sceneOf, seeded, versionsOf } from "./dev-kit-profile";
 import { tabFrames, tabsData } from "./dev-kit-profile-tabs";
 import { ProfilePage } from "./profiles/page";
 
@@ -55,7 +55,7 @@ async function draw(state: string, role = Role.OWNER, wait = 12) {
       <QueryClientProvider client={qc}>
         <ToastProvider>
           <AddNodeProvider>
-            <ProfilePage data={tabsData(pageDataOf(partsOf(state).profile), state)} scene={sceneOf(state)} />
+            <ProfilePage data={tabsData(pageDataOf(partsOf(state).profile, versionsOf(state)), state)} scene={sceneOf(state)} />
           </AddNodeProvider>
         </ToastProvider>
       </QueryClientProvider>,
@@ -136,6 +136,33 @@ describe("the scenes of the Servers and People tabs and the windows", () => {
     host?.remove();
     await draw("vl1.servers.applied");
     expect(q(".pp-apply .pp-aph b")?.textContent).toBe("Applied on all nodes");
+  });
+
+  it("says what each node runs the server with: the older one with the way to update it, the silent one from memory", async () => {
+    const line = (node: string) => qa(".pp-sv").find((r) => r.querySelector(".pp-sn a")?.textContent === node)!.querySelector(".pp-s2")!;
+    await draw("hy1.servers.mix");
+    expect(line("de1").textContent).toMatch(/^Hysteria 2\.14\.1certificate until/);
+    expect(line("de2").textContent).toMatch(/^Hysteria 2\.14\.0older than on the others/);
+    expect(line("de2").querySelector("a")?.textContent).toBe("Update node");
+    expect(line("nl3").textContent).toMatch(/^Hysteria 2\.14\.0, when last onlinecertificate/);
+    expect(line("nl3").querySelector("a")).toBeNull();
+    expect(q(".pp-svt .pv-sum")?.textContent).toContain("1 offlineapplied everywhere except nl3");
+    act(() => root?.unmount());
+    host?.remove();
+    await draw("hy1.servers.mix", Role.HELPER);
+    expect(line("de2").textContent).toContain("older than on the others");
+    expect(line("de2").querySelector("a")).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    // a node that is being updated: nothing to press, and nothing of the profile is being applied
+    await draw("hy1.servers.upd");
+    expect(line("de2").querySelector(".vr-up")?.textContent).toBe("updating");
+    expect(line("de2").querySelector("a")).toBeNull();
+    expect(q(".pp-apply")).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    await draw("tt1.servers");
+    expect(line("de1").textContent).toContain("built into node v0.2.4");
   });
 
   it("names the nodes that lack WARP, the devices of AmneziaWG and the certificate", async () => {

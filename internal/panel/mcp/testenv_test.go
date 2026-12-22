@@ -452,6 +452,12 @@ type world struct {
 	linkPick      *adminv1.UserDnsChoice // the pick of the link apps GetUserDnsChoices reports
 	nodePatches   map[string]*adminv1.UpdateNodeRequest
 	inboundDirect map[string]bool
+
+	// the resolver's own rules (tools_resolver_rules_test.go); noBlocking is a panel that cannot save them
+	ruleBlock, ruleAllow []string
+	ruleSaves            []*adminv1.SetResolverRulesRequest
+	noBlocking           bool
+
 	// reality: node_get lists a VLESS REALITY server "inb_vl" (the profile Files, its own site until a target is set on the node);
 	// realityOverride is the target UpdateInbound stored on it
 	reality bool

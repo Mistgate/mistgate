@@ -60,12 +60,13 @@ const summary = {
   nodeCount: 2,
   userCount: 4,
   warnings: [],
+  engines: [],
   version: 1,
   formats: [SubFormat.BASE64_URIS, SubFormat.MIHOMO_YAML, SubFormat.XRAY_JSON, SubFormat.SINGBOX_JSON].map((format) => ({ format, ok: false, note: "unsupported" })),
 };
 const inbound = (node: string) => ({
   id: iid(node), profileId: PID, profileName: summary.name, protocol: "dnstunnel", nodeId: nid(node), nodeName: node, port: 53, tlsServerName: "", state: InboundState.ACTIVE, lastError: "", certPinSha256: "", certNotAfterUnix: 0,
-  egress: "direct", portOverride: 0, tlsServerNameOverride: "", enabled: true, directInSubscriptions: true, cdn: false, dnsZone: `${LABEL[node] ?? "k3x9ab"}.${DOMAIN}`,
+  egress: "direct", portOverride: 0, tlsServerNameOverride: "", enabled: true, directInSubscriptions: true, cdn: false, engine: { protocol: "dnstunnel", version: "", build: "b996849", kernel: false }, dnsZone: `${LABEL[node] ?? "k3x9ab"}.${DOMAIN}`,
 });
 
 // ---- the records of a server, as GetDnsTunnelRecords answers

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/enginever"
 	"github.com/mistgate/mistgate/internal/node/awg/awgcfg"
 	"github.com/mistgate/mistgate/internal/node/awg/awguapi"
 )
@@ -39,13 +40,13 @@ func B64(k [32]byte) string { return base64.StdEncoding.EncodeToString(k[:]) }
 
 // Flavor names a client implementation: which AmneziaWG generation it speaks.
 const (
-	Flavor31 = "3.1" // amneziawg-go v3.1.20261116 (the pin)
+	Flavor31 = "3.1" // the amneziawg-go this release is built with
 	Flavor30 = "3.0" // amneziawg-go v3.0.20260805: no RandomTrailers / DisableCookies
 	Flavor20 = "2.0" // amneziawg-go v0.2.17, the last of the 2.0 line
 )
 
 var flavors = map[string]struct{ module, version string }{
-	Flavor31: {"github.com/amnezia-vpn/amneziawg-go/v3", "v3.1.20261116"},
+	Flavor31: {"github.com/amnezia-vpn/amneziawg-go/v3", enginever.AmneziaWG},
 	Flavor30: {"github.com/amnezia-vpn/amneziawg-go/v3", "v3.0.20260805"},
 	Flavor20: {"github.com/amnezia-vpn/amneziawg-go", "v0.2.17"},
 }
@@ -60,14 +61,15 @@ func CacheDir() string {
 }
 
 // ClientBin returns the path of the amneziawg-go binary of the flavor, building it from the pinned source with
-// `go install` on first use (needs the network and a Go toolchain; a binary is never downloaded).
+// `go install` on first use (needs the network and a Go toolchain; a binary is never downloaded). The cache is by version,
+// so a new pin is built and not answered with the binary of the old one.
 func ClientBin(t testing.TB, flavor string) string {
 	t.Helper()
 	f, ok := flavors[flavor]
 	if !ok {
 		t.Fatalf("unknown client flavor %q", flavor)
 	}
-	dir := filepath.Join(CacheDir(), "awgc-"+flavor)
+	dir := filepath.Join(CacheDir(), "awgc-"+f.version)
 	bin := filepath.Join(dir, "amneziawg-go")
 	if _, err := os.Stat(bin); err == nil {
 		return bin

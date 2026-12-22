@@ -29,6 +29,7 @@ const (
 	retryAfter   = time.Hour      // after a failed download; a copy that does not pass doubles its pause, up to refreshAfter
 	warnEvery    = 24 * time.Hour // the same failure is logged once in this time
 	fetchTimeout = 2 * time.Minute
+	reloadPause  = 3 * time.Second // after a Reload, so that saves in a row make one list
 )
 
 // sources are Hagezi Multi Normal and the AdGuard DNS filter, both GPL-3.0: downloaded while the panel runs, never shipped
@@ -40,13 +41,15 @@ var sources = [...]struct{ file, url, fallback string }{
 		"https://cdn.jsdelivr.net/gh/AdguardTeam/AdGuardSDNSFilter@gh-pages/Filters/filter.txt"},
 }
 
-// Config is what the Service needs. Needed, OwnNames, Publish and Dir are required.
+// Config is what the Service needs. Needed, OwnNames, Rules, Publish and Dir are required.
 type Config struct {
 	Dir string // where the last good copy of each source is kept; its modification time is its age
 	// Needed says whether any node can use the list. While none can, the panel downloads nothing.
 	Needed func(context.Context) (bool, error)
 	// OwnNames are the host names of the panel, the subscriptions and the nodes, without port or scheme (Build).
 	OwnNames func(context.Context) ([]string, error)
+	// Rules are the owner's own rules (Build). Reload says that they changed.
+	Rules func(context.Context) (Rules, error)
 	// Publish takes a newly built list. The list is not changed afterwards.
 	Publish    func(list []byte)
 	HTTPClient *http.Client // default: a client with a timeout
@@ -59,8 +62,11 @@ type Service struct {
 	cfg    Config
 	sha    string   // of the published list, "" before the first one
 	own    []string // the own names of the published list
+	rules  Rules    // the owner's rules of the published list
 	src    [len(sources)]sourceState
 	warned map[string]time.Time
+	reload chan struct{}
+	settle func(context.Context) // the pause after a Reload; a test holds it
 }
 
 // sourceState is what is remembered of a source between two checks.
@@ -87,10 +93,25 @@ func New(cfg Config) *Service {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Service{cfg: cfg, warned: map[string]time.Time{}}
+	settle := func(ctx context.Context) {
+		select {
+		case <-ctx.Done():
+		case <-time.After(reloadPause):
+		}
+	}
+	return &Service{cfg: cfg, warned: map[string]time.Time{}, reload: make(chan struct{}, 1), settle: settle}
 }
 
-// Run checks the lists at the start and then every 10 minutes until ctx ends.
+// Reload makes Run check in a few seconds instead of at its next turn: the owner's rules changed. It may be called from
+// any goroutine and never waits.
+func (s *Service) Reload() {
+	select {
+	case s.reload <- struct{}{}:
+	default: // a check is owed already
+	}
+}
+
+// Run checks the lists at the start, then every 10 minutes and shortly after a Reload, until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(checkEvery)
 	defer t.Stop()
@@ -99,12 +120,19 @@ func (s *Service) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 		case <-t.C:
+		case <-s.reload:
+			// Every new list is a download of megabytes by every node: what is saved during the pause goes into this one.
+			s.settle(ctx)
+			select {
+			case <-s.reload:
+			default:
+			}
 		}
 	}
 }
 
-// check downloads the sources that are due and builds the list again when a source or an own name changed. Whatever fails,
-// the published list and the stored copies stay.
+// check downloads the sources that are due and builds the list again when a source, an own name or a rule of the owner
+// changed. Whatever fails, the published list and the stored copies stay.
 func (s *Service) check(ctx context.Context) {
 	needed, err := s.cfg.Needed(ctx)
 	if err != nil {
@@ -120,13 +148,18 @@ func (s *Service) check(ctx context.Context) {
 		s.warn(ctx, "names", "adblock_own_names_failed", "ad block lists: cannot read the panel's own names", err)
 		return
 	}
+	rules, err := s.cfg.Rules(ctx)
+	if err != nil {
+		s.warn(ctx, "rules", "adblock_rules_read_failed", "ad block lists: cannot read the owner's rules", err)
+		return
+	}
 	now := s.cfg.Now()
-	changed := s.sha == "" || !slices.Equal(own, s.own)
+	changed := s.sha == "" || !slices.Equal(own, s.own) || !slices.Equal(rules.Block, s.rules.Block) || !slices.Equal(rules.Allow, s.rules.Allow)
 	due := s.due(now)
 	if !changed && due == [len(sources)]bool{} {
 		return
 	}
-	s.update(ctx, now, own, changed, due)
+	s.update(ctx, now, own, rules, changed, due)
 	// Lists of hundreds of thousands of names are garbage now; an idle panel would hold their memory for minutes.
 	debug.FreeOSMemory()
 }
@@ -156,7 +189,7 @@ func (s *Service) due(now time.Time) (due [len(sources)]bool) {
 }
 
 // update downloads what is due and, when there is something new, builds, stores and publishes.
-func (s *Service) update(ctx context.Context, now time.Time, own []string, changed bool, due [len(sources)]bool) {
+func (s *Service) update(ctx context.Context, now time.Time, own []string, rules Rules, changed bool, due [len(sources)]bool) {
 	var fresh [len(sources)]download // stored only once a list has been built with them
 	var tried [len(sources)]bool
 	got := false
@@ -197,10 +230,13 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, chang
 			lists = append(lists, l)
 		}
 	}
+	// Without a single source nothing is published, the owner's rules neither: a list of those alone would replace the full
+	// list the nodes hold, as after a restore of a backup where the lists cannot be downloaded. The rules take effect with
+	// the first source.
 	if len(lists) == 0 {
 		return
 	}
-	out, err := Build(lists, own)
+	out, err := Build(lists, rules, own)
 	if err != nil {
 		// ponytail: a list that cannot be built holds back both new copies, also when only one of them is at fault. Building
 		// with one new and one stored copy would tell which; do that if it ever happens.
@@ -223,7 +259,7 @@ func (s *Service) update(ctx context.Context, now time.Time, own []string, chang
 		}
 		s.src[i] = sourceState{blocking: fresh[i].list.Blocking}
 	}
-	s.own = own
+	s.own, s.rules = own, rules
 	sum := sha256.Sum256(out)
 	if sha := hex.EncodeToString(sum[:]); sha != s.sha {
 		s.sha = sha

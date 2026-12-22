@@ -88,7 +88,7 @@ func (u *fakeUDP) Close() error {
 	return nil
 }
 func testResolver() *Resolver {
-	h := New(func() []string { return []string{"192.0.2.1"} }, func() bool { return true }, nil)
+	h := New(func() []string { return []string{"192.0.2.1"} }, func() bool { return true }, nil, nil)
 	h.key, h.counted = "192.0.2.1", time.Now()
 	h.r = core.New(core.Options{Upstreams: []string{"192.0.2.1"}, Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
 		a, b := net.Pipe()
@@ -323,7 +323,7 @@ func TestHostResolversAndRebuild(t *testing.T) {
 		t.Fatal(got)
 	}
 	servers := []string{"192.0.2.1"}
-	h := New(func() []string { return servers }, func() bool { return true }, nil)
+	h := New(func() []string { return servers }, func() bool { return true }, nil, nil)
 	a := h.current()
 	if h.current() != a {
 		t.Fatal("rebuilt unchanged resolver")
@@ -955,7 +955,7 @@ func TestHostResolversMissingFile(t *testing.T) {
 }
 func TestRebuildKeySeparatesServers(t *testing.T) {
 	servers := []string{"a", "bc"}
-	h := New(func() []string { return servers }, func() bool { return true }, nil)
+	h := New(func() []string { return servers }, func() bool { return true }, nil, nil)
 	r := h.current()
 	servers = []string{"ab", "c"}
 	if h.current() == r {
@@ -1030,7 +1030,7 @@ func TestBlockingAddress(t *testing.T) {
 // The core is built anew for other servers; the list stays.
 func TestListOutlivesTheCore(t *testing.T) {
 	servers := []string{"192.0.2.1"}
-	h := New(func() []string { return servers }, func() bool { return true }, nil)
+	h := New(func() []string { return servers }, func() bool { return true }, nil, nil)
 	h.SetBlocklist(blocklist(t, "example.com"))
 	var cores []*core.Resolver
 	for _, server := range []string{"192.0.2.1", "192.0.2.2", "192.0.2.2"} {
@@ -1073,11 +1073,12 @@ func TestVersionIsTheDNSModule(t *testing.T) {
 // Off, the wrapper is the egress it wraps, for the resolver's address too, and the core is never built.
 func TestOffIsThePlainEgress(t *testing.T) {
 	for name, tc := range map[string]struct {
-		on   func() bool
-		user string
-	}{"no switch": {}, "off": {on: func() bool { return false }}, "off, a named person": {func() bool { return false }, "anna"}} {
+		on, standby func() bool
+		user        string
+	}{"no switch": {}, "off": {on: func() bool { return false }, standby: func() bool { return false }},
+		"off, a named person": {on: func() bool { return false }, user: "anna"}} {
 		e := &fakeEgress{checkErr: errBoom}
-		h := New(func() []string { return []string{"192.0.2.1"} }, tc.on, nil)
+		h := New(func() []string { return []string{"192.0.2.1"} }, tc.on, tc.standby, nil)
 		w := engine.ForUser(h.Wrap(e), tc.user)
 		for _, addr := range []string{magicAddr, blockAddr} {
 			if err := w.CheckUDP(addr); err != errBoom {
@@ -1194,7 +1195,8 @@ func TestOnePersonHoldsAFewWaitingQueries(t *testing.T) {
 var sinkEgress engine.Egress
 
 func TestOffCostsNoAllocation(t *testing.T) {
-	w := New(nil, func() bool { return false }, nil).Wrap(new(fakeEgress))
+	off := func() bool { return false }
+	w := New(nil, off, off, nil).Wrap(new(fakeEgress))
 	if n := testing.AllocsPerRun(1000, func() { sinkEgress = engine.ForUser(w, "anna") }); n != 0 {
 		t.Fatalf("%v allocations for a connection while off", n)
 	}

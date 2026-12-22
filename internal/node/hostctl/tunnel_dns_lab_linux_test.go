@@ -52,7 +52,7 @@ func TestLabDNSNodeHelper(t *testing.T) {
 	if err := h.(TunnelDNSHost).SetTunnelDNS(context.Background(), ts); err != nil {
 		t.Fatal(err)
 	}
-	r := resolver.New(func() []string { return []string{ln.Addr().String()} }, func() bool { return true }, slog.New(slog.DiscardHandler))
+	r := resolver.New(func() []string { return []string{ln.Addr().String()} }, func() bool { return true }, nil, slog.New(slog.DiscardHandler))
 	list, err := core.ReadBlocklist(strings.NewReader("# mistgate blocklist 1\nads.example\n"))
 	if err != nil {
 		t.Fatal(err)

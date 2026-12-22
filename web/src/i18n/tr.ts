@@ -71,6 +71,7 @@ import { tr as usersextraTr } from "./usersextra";
 import { tr as decoysitesTr } from "./decoysites";
 import { tr as planwordsTr } from "./planwords";
 import { tr as profilespageTr } from "./profilespage";
+import { tr as profileversionsTr } from "./profileversions";
 import { tr as healthpageTr } from "./healthpage";
 import { tr as reachpageTr } from "./reachpage";
 import { tr as updatespageTr } from "./updatespage";
@@ -279,6 +280,9 @@ const core: CoreMessages = {
   "err.stale_version": "Profil başka bir sekmede değiştirildi. Sayfayı yenile.",
   "err.stale_inbound": "Sunucunun ayarları az önce başka bir yerde değiştirildi. Liste yenilendi: kontrol et ve değişikliği tekrarla.",
   "err.stale_user": "Bu kişi az önce başka bir yerde değiştirildi (kapatıldı, uzatıldı veya düzenlendi). Sayfayı yenile, kişiyi kontrol et ve değişikliği tekrarla.",
+  "err.resolver_rule_invalid": "{domain} bir site adı değil. example.com gibi yaz.",
+  "err.resolver_rules_too_many": "Bir listede en fazla 1000 site olabilir.",
+  "err.resolver_rules_stale": "Kurallar başka bir yerde değiştirildi. Sayfayı yenile.",
   "err.node_offline": "Düğümle bağlantı yok. Ajan geri gelince yeniden dene.",
   "err.agent_too_old": "Düğümdeki ajan bunun için çok eski. Güncellemeler sayfasından güncelle.",
   "err.node_retired": "Düğüm kullanımdan kaldırıldı.",
@@ -335,4 +339,4 @@ const core: CoreMessages = {
   "field.hysteria2.tls_mode.unsupported": "IP adresi için Let’s Encrypt sertifikası henüz yok: bir alan adı ya da kendi imzalı sertifikayı seç",
 };
 
-export const tr: Messages = { ...core, ...opsTr, ...usersTr, ...securityTr, ...profilesTr, ...subsTr, ...healthTr, ...updatesTr, ...awgTr, ...warpTr, ...integrationsTr, ...telegramTr, ...portsTr, ...editionTr, ...checksTr, ...decoyTr, ...bulkTr, ...countryTr, ...probesTr, ...connectionsTr, ...journalTr, ...relayTr, ...waysTr, ...tgproxyTr, ...clientcompatTr, ...protocolsTr, ...aiTr, ...graphTr, ...waysgraphTr, ...fleetmapTr, ...observabilityTr, ...debugTr, ...resourcesTr, ...tasksTr, ...followupTr, ...osupdatesTr, ...fleetuiTr, ...clientlogsTr, ...trusttunnelTr, ...dnstunnelTr, ...mistTr,...tcpshareTr, ...subhostTr, ...shellTr, ...overviewTr, ...nodesviewTr, ...windowsTr, ...nodepageTr, ...userslistTr, ...userspageTr, ...usersgroupTr, ...usersextraTr, ...decoysitesTr, ...planwordsTr, ...nodeswaysTr, ...nodewaysTr, ...profilespageTr, ...healthpageTr, ...reachpageTr, ...profilesrvTr, ...profilenewTr, ...subspnTr, ...subshxTr, ...subsrtTr, ...subsdnsTr, ...updatespageTr, ...settingspageTr, ...aipageTr, ...igpageTr, ...igregTr, ...aspageTr, ...nodeshareTr, ...channelTr, ...countrynowTr, ...sniTr, ...peoplenotifyTr, ...guardTr };
+export const tr: Messages = { ...core, ...opsTr, ...usersTr, ...securityTr, ...profilesTr, ...subsTr, ...healthTr, ...updatesTr, ...awgTr, ...warpTr, ...integrationsTr, ...telegramTr, ...portsTr, ...editionTr, ...checksTr, ...decoyTr, ...bulkTr, ...countryTr, ...probesTr, ...connectionsTr, ...journalTr, ...relayTr, ...waysTr, ...tgproxyTr, ...clientcompatTr, ...protocolsTr, ...aiTr, ...graphTr, ...waysgraphTr, ...fleetmapTr, ...observabilityTr, ...debugTr, ...resourcesTr, ...tasksTr, ...followupTr, ...osupdatesTr, ...fleetuiTr, ...clientlogsTr, ...trusttunnelTr, ...dnstunnelTr, ...mistTr,...tcpshareTr, ...subhostTr, ...shellTr, ...overviewTr, ...nodesviewTr, ...windowsTr, ...nodepageTr, ...userslistTr, ...userspageTr, ...usersgroupTr, ...usersextraTr, ...decoysitesTr, ...planwordsTr, ...nodeswaysTr, ...nodewaysTr, ...profilespageTr, ...profileversionsTr, ...healthpageTr, ...reachpageTr, ...profilesrvTr, ...profilenewTr, ...subspnTr, ...subshxTr, ...subsrtTr, ...subsdnsTr, ...updatespageTr, ...settingspageTr, ...aipageTr, ...igpageTr, ...igregTr, ...aspageTr, ...nodeshareTr, ...channelTr, ...countrynowTr, ...sniTr, ...peoplenotifyTr, ...guardTr };

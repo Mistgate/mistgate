@@ -14,6 +14,7 @@ import { useClientLogs } from "./client-logs";
 import { BlockedList, DeviceRow, IdleBadge, IdleNote, LinkDeviceRows, RowMenu, Secondary, Seen, SharedRow, Tile, splitDevices } from "./link-devices";
 import { nowSec } from "./format";
 import type { BlockedN, DeviceN as Device, UserN as User } from "./model";
+import { RouterCards } from "./router-card";
 import { TelegramSection, telegramShown } from "./telegram-proxy";
 import { useTx } from "./t";
 import { TrustTunnelSection, trustTunnelShown } from "./trusttunnel-key";
@@ -22,7 +23,7 @@ import { ConnectionCounts } from "./user-connection";
 import { CardHead, P } from "./user-bits";
 
 /**
- * The Devices tab: the places taken (dots and the sentence), the apps on the link, the AmneziaVPN keys, TrustTunnel, the blocked ones,
+ * The Devices tab: the places taken (dots and the sentence), a card for each router (router-card.tsx), the apps on the link, the AmneziaVPN keys, TrustTunnel, the blocked ones,
  * the Telegram proxy and what the nodes saw (user-connection.tsx). Every device row is alike (link-devices.tsx: the tile, the name over
  * one quiet line, the status, the ⋯). A way the person does not have and has nothing in is left out; "in the only count mode" a person
  * over the limit gets one quiet line on why nothing is refused. Logs for support live on their own tab, but a device of the Mistgate app
@@ -77,7 +78,7 @@ export function DevicesPanel({
   // the key just made glows once in the list (the board's .fresh)
   const [fresh, setFresh] = useState("");
   const now = nowSec();
-  const { link, shared, keys, trustTunnel } = splitDevices(devices);
+  const { routers, link, shared, keys, trustTunnel } = splitDevices(devices);
   const showSub = !!user.apps?.happ || link.length > 0 || shared.length > 0;
   const showKeys = !!user.apps?.amnezia || keys.length > 0;
   const showTg = telegramShown(user, profiles, devices);
@@ -105,7 +106,7 @@ export function DevicesPanel({
           <span className="font-mono">{limit > 0 ? t("users.devCount", { n: used, limit }) : used}</span> {t("up.slotsTaken")}
         </b>
         <span>
-          {limit > 0 && (full ? t("up.slotsNone") : t("up.slotsFree", { n: limit - used }))} {t("up.slotsNote")}
+          {limit > 0 && (full ? t("up.slotsNone") : t("up.slotsFree", { n: limit - used }))} {t(routers.length > 0 ? "up.slotsNoteRouter" : "up.slotsNote")}
           {user.devicesIdle > 0 && <> {t.n("users.devIdle", user.devicesIdle)}.</>}
         </span>
         {/* in the "only count" mode nothing is refused at the limit: the line says why */}
@@ -119,11 +120,13 @@ export function DevicesPanel({
         )}
       </div>
 
-      {!showSub && !showKeys && !showTg && !showTt && (
+      {routers.length === 0 && !showSub && !showKeys && !showTg && !showTt && (
         <section className="up-card">
           <p className="up-empty pt-4">{t("users.noDevices")}</p>
         </section>
       )}
+
+      <RouterCards devices={routers} nodeName={nodeName} nodeCountry={nodeCountry} now={now} onChanged={actions.refresh} logs={logs} />
 
       {showSub && (
         <section className="up-card">

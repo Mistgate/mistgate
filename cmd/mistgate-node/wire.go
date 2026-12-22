@@ -32,6 +32,14 @@ type agentHooks struct {
 	noClientV6 func() bool
 	// resolverOn says the owner switched the node resolver on (NodeSettings.node_resolver_enabled).
 	resolverOn func() bool
+	// resolverStandby says a subscription may carry the resolver's address: switched off, it still forwards.
+	resolverStandby func() bool
+}
+
+// fill points the hooks at the agent.
+func (h *agentHooks) fill(a *agent.Agent) {
+	h.dns, h.awgMode, h.awgPeers, h.warpEmit = a.DNS, a.AwgBackend, a.AwgPeers, a.WarpEvent
+	h.noClientV6, h.resolverOn, h.resolverStandby = a.ClientIPv6Disabled, a.NodeResolverEnabled, a.NodeResolverStandby
 }
 
 // wire is the one place that knows which engines and host-side services this build contains. The agent core
@@ -44,7 +52,8 @@ func wire(stateDir string, log *slog.Logger, hooks *agentHooks) (agent.Config, m
 		return hooks.dns()
 	}
 	// Only the direct egress follows the switch: WARP's exit is Cloudflare's, not this node's uplink.
-	res := resolver.New(dns, func() bool { return hooks.resolverOn != nil && hooks.resolverOn() }, log.With("source", "resolver"))
+	res := resolver.New(dns, func() bool { return hooks.resolverOn != nil && hooks.resolverOn() },
+		func() bool { return hooks.resolverStandby != nil && hooks.resolverStandby() }, log.With("source", "resolver"))
 	// One count of each person's UDP sessions for both exits and all engines.
 	udp := egress.NewUDPLimit(egress.UDPPerPerson)
 	direct := udp.Wrap(res.Wrap(egress.New(dns, egress.IPv4OnlyWhen(func() bool { return hooks.noClientV6 != nil && hooks.noClientV6() }))))

@@ -30,7 +30,8 @@ export function validateNewProfileSearch(s: Record<string, unknown>): { node?: s
 /** /profiles/$id: the tab ("settings" is the first and has none in the address). */
 export const profileTabs = ["settings", "servers", "people"] as const;
 export type ProfileTab = (typeof profileTabs)[number];
-export function validateProfileSearch(s: Record<string, unknown>): { tab?: Exclude<ProfileTab, "settings"> } {
+/** `put` opens "Put on nodes" at once (the list's button of that name leads here); closing the window takes it out of the address. */
+export function validateProfileSearch(s: Record<string, unknown>): { tab?: Exclude<ProfileTab, "settings">; put?: true } {
   const tab = text(s.tab);
-  return tab === "servers" || tab === "people" ? { tab } : {};
+  return { ...((tab === "servers" || tab === "people") && { tab }), ...(text(s.put) === "true" && { put: true as const }) };
 }

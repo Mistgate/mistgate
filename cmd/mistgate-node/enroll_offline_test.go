@@ -87,6 +87,11 @@ func TestOfflineEnrollment(t *testing.T) {
 	if code := enrollOfflineFinish(stdin(leaf, ca), &out, wrongNode); code != 1 || agent.IsEnrolled(dir) {
 		t.Fatalf("a certificate of another node: %d", code)
 	}
+	// What a node that had this directory before left behind.
+	mark := filepath.Join(dir, "resolver-given")
+	if err := os.WriteFile(mark, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out.Reset()
 	if code := enrollOfflineFinish(stdin(leaf, ca), &out, cfg); code != 0 || !agent.IsEnrolled(dir) {
 		t.Fatalf("--offline-finish: %d", code)
@@ -113,5 +118,29 @@ func TestOfflineEnrollment(t *testing.T) {
 	out.Reset()
 	if code := enrollOfflineFinish(stdin(leaf, ca), &out, cfg); code != 1 {
 		t.Fatal("a second enrollment without --force must be refused")
+	}
+	if _, err := os.Stat(mark); !os.IsNotExist(err) {
+		t.Fatal("the resolver mark of the node before is kept")
+	}
+	// The same node enrolled again keeps its mark, another one does not.
+	for _, tc := range []struct {
+		id   string
+		kept bool
+	}{{nodeID, true}, {wrongNode.NodeID, false}} {
+		if err := os.WriteFile(mark, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		csrOut.Reset()
+		if code := enrollOfflineCSR(&csrOut, dir, true); code != 0 {
+			t.Fatalf("--offline-csr --force: %d", code)
+		}
+		leaf, ca, pin := signOfflineCSR(t, csrOut.String(), tc.id)
+		again := agent.OfflineEnrollConfig{StateDir: dir, NodeID: tc.id, CASHA256: pin, Force: true}
+		if code := enrollOfflineFinish(stdin(leaf, ca), &out, again); code != 0 {
+			t.Fatalf("--offline-finish --force as %s: %d", tc.id, code)
+		}
+		if _, err := os.Stat(mark); (err == nil) != tc.kept {
+			t.Errorf("enrolled again as %s: mark kept %v, want %v", tc.id, err == nil, tc.kept)
+		}
 	}
 }

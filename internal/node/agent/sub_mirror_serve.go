@@ -12,12 +12,14 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/reqlimit"
 	"github.com/mistgate/mistgate/internal/subclient"
 	"github.com/mistgate/mistgate/internal/submirror"
 )
@@ -27,12 +29,14 @@ const (
 	mirrorWait        = 5 * time.Second
 	mirrorRetryPanel  = "60"   // seconds: the panel may be back
 	mirrorRetryDevice = "3600" // seconds: only the panel can make the snapshot that is missing
+	// Requests a second of one source and its burst, and how many sources are remembered.
+	mirrorRate, mirrorBurst, mirrorSources = 5, 30, 4096
 )
 
 // mirrorRule is one of the owner's format rules, as the node holds it.
 type mirrorRule struct {
-	UAContains string
-	Kind       subclient.Kind
+	UAContains string         `json:"ua_contains"`
+	Kind       subclient.Kind `json:"format"`
 }
 
 // GetUaContains is what subclient.Match reads.
@@ -46,12 +50,27 @@ type subMirrorHandler struct {
 	now    func() time.Time
 	open   chan struct{} // a place per request that has records in memory
 	wait   time.Duration // for a place, at most: slow readers may hold them all
+	limit  *reqlimit.Limiter
 }
 
 // newSubMirrorHandler answers from the records of m. decoy gets, untouched, every request that is not ours.
 func newSubMirrorHandler(m *subMirror, prefix string, rules []mirrorRule, decoy http.Handler, now func() time.Time) *subMirrorHandler {
 	return &subMirrorHandler{m: m, prefix: strings.TrimRight(prefix, "/"), rules: rules, decoy: decoy, now: now,
-		open: make(chan struct{}, mirrorOpenAtOnce), wait: mirrorWait}
+		open: make(chan struct{}, mirrorOpenAtOnce), wait: mirrorWait, limit: reqlimit.New(mirrorRate, mirrorBurst, mirrorSources)}
+}
+
+// mirrorSource is what one client counts as: its IPv4 address, or its IPv6 /64.
+func mirrorSource(remote string) string {
+	ap, err := netip.ParseAddrPort(remote)
+	if err != nil {
+		return remote
+	}
+	a := ap.Addr().Unmap()
+	if a.Is6() {
+		p, _ := a.WithZone("").Prefix(64)
+		return p.String()
+	}
+	return a.String()
 }
 
 // kind is what the request gets, chosen as the panel chooses it.
@@ -81,6 +100,11 @@ func (h *subMirrorHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token, sub, ok := subclient.RouteOf(r, h.prefix)
 	// RouteOf takes a path with or without the prefix, for the panel's mux; a node's site gets every path.
 	if key == nil || !ok || !strings.HasPrefix(r.URL.Path, h.prefix+"/") || subclient.IsLinkPreview(r.UserAgent()) {
+		h.decoy.ServeHTTP(w, r)
+		return
+	}
+	// Only requests for the subscription count. Over the limit a link looks like any other path.
+	if ok, _ := h.limit.Allow(mirrorSource(r.RemoteAddr)); !ok {
 		h.decoy.ServeHTTP(w, r)
 		return
 	}
@@ -118,6 +142,7 @@ func (h *subMirrorHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// The signature says the panel made the record, not that it is the one of this file name.
 		if known && rec.Device == device && rec.Format == format {
 			if a, err := rec.Open(token); err == nil {
+				h.m.snapshotsServed.Add(1)
 				writeSnapshot(w, r, a)
 				return
 			}
@@ -131,6 +156,7 @@ func (h *subMirrorHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case kind == subclient.Page:
 		writeMirrorPage(w, r)
 	default:
+		h.m.devicesRefused.Add(1)
 		mirrorRefuse(w, r, mirrorRetryDevice)
 	}
 }

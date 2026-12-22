@@ -274,6 +274,12 @@ function warpOf(kind: WarpKind, rc: ReachKind = "ok") {
   };
 }
 
+/** What the node runs each protocol with. A new node has not run AmneziaWG yet; the silent one is of the time before Mist said its number. */
+const enginesOf = (state: NState) =>
+  [
+    ["hysteria2", "2.14.1"], ["vless", "26.11.9"], ["awg", state === "new" ? "" : "3.1.20261116"], ["trusttunnel"], ["mtproto"], ["dnstunnel", "", "b996849"], ["mist", state === "down" ? "" : "1.0.0-rc.1", state === "down" ? "" : "2026-12-22"], ["resolver", "0.1.7"],
+  ].map(([protocol = "", version = "", build = ""]) => ({ protocol, version, build, kernel: state === "via" && protocol === "awg" }));
+
 export function nodePageData(state: NState, extra: { os?: OsKind; dbg?: "rec" | "done"; wp?: WarpKind; rc?: ReachKind; ru?: RuKind; cn?: NowKind; long?: boolean } = {}) {
   const sp = specs[state];
   const lo = sp.load;
@@ -354,7 +360,7 @@ export function nodePageData(state: NState, extra: { os?: OsKind; dbg?: "rec" | 
   const data = {
     node,
     metrics: sp.fresh ? undefined : metrics,
-    facts: { hostname: "de1", os: "Ubuntu 24.04", kernel: "6.8.0-45", arch: "amd64", cpuCount: 2, ramTotalBytes: 4 * 2 ** 30, diskTotalBytes: 40 * 2 ** 30, virt: "kvm", hasIpv6: true, bootUnix: NOW - 31 * D, engines: ["hysteria2: hysteria core v2.6.1"] },
+    facts: { hostname: "de1", os: "Ubuntu 24.04", kernel: "6.8.0-45", arch: "amd64", cpuCount: 2, ramTotalBytes: 4 * 2 ** 30, diskTotalBytes: 40 * 2 ** 30, virt: "kvm", hasIpv6: true, bootUnix: NOW - 31 * D, engines: [], engineVersions: enginesOf(state) },
     inbounds,
     onlineUsers: people ? [{ userId: "usr_alice", userName: extra.long ? "alice-with-a-very-long-account-name" : "alice", protocol: "hysteria2", deviceModel: extra.long ? "Desktop-Alice-Workstation-Living-Room-Model-2024" : "Desktop-Alice", connectedAtUnix: NOW - 3600, downBps: 31e6 }, { userId: "usr_alice", userName: "alice", protocol: "hysteria2", deviceModel: "iPad", connectedAtUnix: NOW - 3000, downBps: 31e6 }, { userId: "usr_dave", userName: "dave", protocol: "amneziawg", deviceModel: "Pixel 9", connectedAtUnix: NOW - 900, downBps: 2e6 }] : [],
     topToday: sp.fresh ? [] : [{ userId: "usr_alice", userName: "alice", bytes: 5.0 * GB }, { userId: "usr_dave", userName: "dave", bytes: 1.2 * GB }, { userId: "usr_bob", userName: "bob", bytes: 322e6 }],
@@ -586,6 +592,10 @@ const frames: { id: string; state: NState; tab: string; title: string; w: number
   { id: "node-server-ch", state: "calm", tab: "server", q: "sv=ch", title: "Server: bandwidth", w: 1440, h: 700 },
   ...channelStates.map((cm) => ({ id: `node-server-ch-${cm}`, state: "calm" as NState, tab: "server", q: `sv=ch&cm=${cm}`, title: `Server: measure the channel, ${cm}`, w: 1440, h: 900 })),
   { id: "node-server-ag", state: "calm", tab: "server", q: "sv=ag", title: "Server: the agent and the link", w: 1440, h: 900 },
+  { id: "node-server-eng", state: "calm", tab: "server", q: "sv=sys", title: "Server: the system, the host and the engines with their versions", w: 1440, h: 1200 },
+  { id: "node-server-eng-phone", state: "calm", tab: "server", q: "sv=sys", title: "The same on a phone, 390 wide", w: 390, h: 1900 },
+  { id: "node-server-eng-new", state: "new", tab: "server", q: "sv=sys", title: "Engines: AmneziaWG has not run on a new node", w: 1440, h: 1200 },
+  { id: "node-server-eng-old", state: "down", tab: "server", q: "sv=sys", title: "Engines: an old node that has not said the number of its Mist", w: 1440, h: 1200 },
   { id: "node-server-ssh", state: "calm", tab: "server", q: "sv=ssh", title: "Server: SSH access and the keys on the server", w: 1440, h: 1400 },
   { id: "node-server-site", state: "calm", tab: "server", q: "sv=site", title: "Server: the decoy site, the built-in page applied", w: 1440, h: 900 },
   { id: "node-server-site-panel", state: "calm", tab: "server", q: "sv=site&ds=panel", title: "Server: the decoy site, the panel's site applied", w: 1440, h: 900 },

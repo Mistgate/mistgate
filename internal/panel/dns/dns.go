@@ -83,11 +83,15 @@ type Service struct {
 	log          *slog.Logger
 	now          func() time.Time
 	warnedBroken sync.Map
+	// Set by BlockingWith, nil on a panel without blocking (rules.go).
+	cleanName    func(string) (string, bool)
+	rulesChanged func()
+	swapSetting  func(ctx context.Context, key, old, value string) error // the store's; a test comes in between
 }
 
 // New builds the service.
 func New(st *store.Store) *Service {
-	return &Service{st: st, log: slog.Default(), now: time.Now}
+	return &Service{st: st, log: slog.Default(), now: time.Now, swapSetting: st.SwapSetting}
 }
 
 // Handler returns the Connect path and handler of DnsService (session checks are added by the HTTP server).

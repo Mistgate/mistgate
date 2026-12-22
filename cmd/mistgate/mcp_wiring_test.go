@@ -181,6 +181,10 @@ func TestMCPEndToEnd(t *testing.T) {
 	if out := ok(ro, "klick_reports", map[string]any{}); !strings.Contains(out, `"enabled":false`) || !strings.Contains(out, `"nodes":[]`) {
 		t.Errorf("klick_reports: %s", out)
 	}
+	// the panel with its data directory builds the node resolver's list, so the owner's rules can be saved
+	if out := ok(ro, "resolver_rules_get", map[string]any{}); !strings.Contains(out, `"supported":true`) || !strings.Contains(out, `"block":[]`) {
+		t.Errorf("resolver_rules_get: %s", out)
+	}
 	// the client catalogue on the real access module and the real token policy: a readonly token reads the four counts of an empty
 	// panel; the table itself is not an MCP tool
 	if out := ok(ro, "outdated_devices", map[string]any{}); !strings.Contains(out, `"total":0`) || !strings.Contains(out, `"state":"below_minimum"`) || !strings.Contains(out, `"devices":[]`) {
@@ -831,7 +835,7 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Fatalf("connect through mistgate mcp: %v (%s)", err, proxyErr.String())
 	}
 	defer ps.Close()
-	if n := count(ps); n != 65 {
+	if n := count(ps); n != 66 {
 		t.Errorf("tools through the proxy: %d", n)
 	}
 	// the two reads of the panel's proposals on the real service and the real token policy: a fresh panel has none

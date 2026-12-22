@@ -6,7 +6,7 @@ import { Menu, MenuItem, MenuLink } from "@/components/ui/menu";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Tabs, type TabItem } from "@/components/ui/tabs";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
-import { profiles } from "@/lib/api";
+import type { ProfileSummary } from "@/gen/mistgate/admin/v1/profile_pb";
 import { cx } from "@/lib/cx";
 import { useEffectsEnabled } from "@/lib/effects";
 import { nodesQuery } from "@/lib/queries";
@@ -16,7 +16,7 @@ import { groupsQuery, isCode, protocolsQuery } from "@/screens/users/rpc";
 import { useTx, type Tx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
 import { inboundErrorKind, inboundErrorText } from "@/lib/inbound-error";
-import { words } from "./list";
+import { lineOf, ProfileLine, versionRows } from "./engine";
 import { PageDialogs } from "./page-dialogs";
 import { useProfileForm, type FormSeed } from "./page-form";
 import { PeopleTab } from "./page-people";
@@ -25,7 +25,7 @@ import { SettingsTab } from "./page-settings";
 import type { Dlg, PageData, TabCtx } from "./page-types";
 import { certOfSettings, egressOf } from "./page-util";
 import { D, Gl, kindOf, Mark } from "./pf-bits";
-import { useServers } from "./profiles-data";
+import { profileDetailQuery, useServers } from "./profiles-data";
 import { serverRows, stateOf, type PState, type ServerRow } from "./profiles-model";
 import { validateProfileSearch, type ProfileTab } from "./search";
 import "./profiles.css";
@@ -45,10 +45,11 @@ export function ProfileEditorScreen() {
   const { id = "" } = useParams({ strict: false }) as { id?: string };
   const t = useTx();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["profiles", "detail", id], queryFn: ({ signal }) => profiles.getProfile({ profileId: id }, { signal }) });
+  const q = useQuery(profileDetailQuery(id));
   const protocols = useQuery(protocolsQuery);
   // The form starts from what the server holds and is redrawn when the saved version (or name) changes, but not under someone who is
-  // typing: a version saved in another window waits behind "Reload" while the open form holds changes.
+  // typing: a version saved in another window waits behind "Reload" while the open form holds changes, and while a window or a server's
+  // port is open on the page (`edits` counts them too), because the page is drawn anew with a new version.
   const [edits, setEdits] = useState(0);
   const [shown, setShown] = useState<{ key: string; data: PageData } | undefined>();
   // the id of the profile just deleted here (the palette goes to another one without remounting this)
@@ -68,15 +69,20 @@ export function ProfileEditorScreen() {
 
   if (gone && gone === id) return <Wrap><Gone t={t} /></Wrap>;
   if (q.isPending || protocols.isPending) return <Wrap><Skeleton t={t} /></Wrap>;
-  if (q.isError) {
-    if (isCode(q.error, Code.NotFound)) return <Wrap><NotFound t={t} /></Wrap>;
-    return <Wrap><Failed t={t} onRetry={retry} /></Wrap>;
-  }
-  if (protocols.isError) return <Wrap><Failed t={t} onRetry={() => void protocols.refetch()} /></Wrap>;
+  if (q.isError && isCode(q.error, Code.NotFound)) return <Wrap><NotFound t={t} /></Wrap>;
+  // one answer that did not come does not take away the page, nor what is typed on it: the next one is seconds away
+  if (q.isError && !q.data) return <Wrap><Failed t={t} onRetry={retry} /></Wrap>;
+  if (protocols.isError && !protocols.data) return <Wrap><Failed t={t} onRetry={() => void protocols.refetch()} /></Wrap>;
   if (!info) return <Wrap><NotFound t={t} /></Wrap>;
   const on = shown ?? live!;
-  return <ProfilePage key={on.key} data={on.data} behind={!!live && live.key !== on.key} onEdits={setEdits} saved={saved} onSaved={(v) => { setSaved(v); if (v) setEdits(0); }} onReload={reload} onGone={() => setGone(id)} />;
+  // The form keeps the version it was opened on; what the servers do and what their nodes run is always the last answer, or a node that was
+  // updated a minute ago would still read "older than on the others" under a half-typed form.
+  const data = live && live.data.profile.id === on.data.profile.id ? { ...on.data, inbounds: live.data.inbounds, profile: withLive(on.data.profile, live.data.profile) } : on.data;
+  return <ProfilePage key={on.key} data={data} behind={!!live && live.key !== on.key} onEdits={setEdits} saved={saved} onSaved={(v) => { setSaved(v); if (v) setEdits(0); }} onReload={reload} onGone={() => setGone(id)} />;
 }
+
+/** The saved profile the form stands on, with what changes by itself from the last answer: the versions, the nodes, the people, the warnings. */
+const withLive = (shown: ProfileSummary, last: ProfileSummary): ProfileSummary => ({ ...shown, engines: last.engines, nodeCount: last.nodeCount, userCount: last.userCount, warnings: last.warnings });
 
 /** The page's frame: the way back above whatever the page says. */
 function Wrap({ children, fx }: { children: ReactNode; fx?: boolean }) {
@@ -218,8 +224,14 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
   const [sceneTab, setSceneTab] = useState<ProfileTab>(scene?.tab ?? "settings");
   const tab: ProfileTab = scene ? sceneTab : (search.tab ?? "settings");
   const goTab = (next: ProfileTab) => (scene ? setSceneTab(next) : void navigate({ to: "/profiles/$id", params: { id: profile.id }, search: next === "settings" ? {} : { tab: next }, replace: true } as never));
-  const [dlg, setDlg] = useState<Dlg>(scene?.dlg ?? "");
+  const [dlg, setDlg] = useState<Dlg>(scene?.dlg ?? (search.put ? "put" : ""));
+  const closeDlg = () => {
+    setDlg("");
+    // the address asked for the window once: a reload or Back does not open it again
+    if (search.put) goTab(tab);
+  };
   const [edit, setEdit] = useState("");
+  const [held, setHeld] = useState(false);
   const [stale, setStale] = useState(!!scene?.stale);
   const readOnly = !owner;
 
@@ -228,8 +240,9 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
   useEffect(() => {
     latest.current = { onEdits, onSaved };
   });
+  const open = form.count + (dlg ? 1 : 0) + (held ? 1 : 0);
+  useEffect(() => latest.current.onEdits?.(open), [open]);
   useEffect(() => {
-    latest.current.onEdits?.(form.count);
     // typing after a save takes the "Saved" back
     if (form.count > 0) latest.current.onSaved?.(false);
   }, [form.count]);
@@ -245,7 +258,7 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
   const nodeCount = new Set(servers.map((s) => s.nodeId)).size;
   const canPut = owner && (nodeList.data?.nodes.length ?? 0) > nodeCount;
 
-  const ctx: TabCtx = { data, owner, canGroups, servers, groups, inGroups, cert, edits: form.count, egress, openDlg: setDlg, goTab, edit, onEdit: setEdit, variant: scene?.variant ?? "" };
+  const ctx: TabCtx = { data, owner, canGroups, servers, groups, inGroups, cert, edits: form.count, egress, openDlg: setDlg, goTab, edit, onEdit: setEdit, onHold: setHeld, variant: scene?.variant ?? "" };
   const verdict = verdictOf({ st, bad, owner, canGroups, t, processOf: () => "" });
   const doVerdict = () => {
     if (!verdict) return;
@@ -255,7 +268,7 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
     } else if (verdict.act === "put") setDlg("put");
     else goTab(verdict.act);
   };
-  const w = words(profile, info, t);
+  const nodeNames = new Map((nodeList.data?.nodes ?? []).map((n) => [n.id, n.name]));
 
   const qc = useQueryClient();
   const reload = onReload ?? (() => void qc.invalidateQueries({ queryKey: ["profiles"] }));
@@ -348,7 +361,8 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
             )}
           </div>
           <div className="nd-meta">
-            <span>{w.w}</span>
+            {/* the versions are on the servers' tab, a line each: "different versions" leads there */}
+            <ProfileLine line={lineOf(profile, info, t)} rows={versionRows(profile, (id) => nodeNames.get(id), t)} onMixed={() => goTab("servers")} t={t} />
             <span>
               {t.n("pf.row.nodesCount", nodeCount)} · {t.n("pf.sum.people", profile.userCount)}
             </span>
@@ -404,7 +418,7 @@ export function ProfilePage({ data, behind, onEdits, saved = false, onSaved, onR
         </div>
       )}
       <Tabs className="pp-tabs" aria-label={t("pf.pg.tabs")} items={items} value={tab} onValueChange={(v) => goTab(v as ProfileTab)} />
-      <PageDialogs ctx={ctx} dlg={dlg} onClose={() => setDlg("")} onGone={() => (onGone ? onGone() : undefined)} />
+      <PageDialogs ctx={ctx} dlg={dlg} onClose={closeDlg} onGone={() => (onGone ? onGone() : undefined)} />
     </Wrap>
   );
 }

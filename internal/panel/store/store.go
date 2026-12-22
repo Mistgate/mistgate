@@ -281,6 +281,18 @@ func (s *Store) SetSettingIfChanged(ctx context.Context, key, value string) erro
 	return err
 }
 
+// SwapSetting stores value only while the setting still is old ("" also stands for a setting that is not there), so that of
+// two writers who read the same value one is refused: ErrConflict, and nothing is written.
+func (s *Store) SwapSetting(ctx context.Context, key, old, value string) error {
+	_, err := s.batch(ctx,
+		guard(`coalesce((SELECT v FROM setting WHERE k = ?), '') = ?`, key, old),
+		Stmt{Query: `INSERT INTO setting (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, Args: []any{key, value}})
+	if errors.Is(err, errGuard) {
+		return ErrConflict
+	}
+	return err
+}
+
 // SettingValues returns the stored values among keys. Missing settings are omitted.
 func (s *Store) SettingValues(ctx context.Context, keys []string) (map[string]string, error) {
 	out := make(map[string]string, len(keys))

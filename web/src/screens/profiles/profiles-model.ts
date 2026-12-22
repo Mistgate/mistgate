@@ -105,9 +105,6 @@ export function stateOf(cells: readonly { kind: CellKind }[], inGroups: number, 
   return done("ok", "ok");
 }
 
-/** The worst glyph of a profile's cells (what a count of remarks takes its colour from). */
-export const worstOf = (gls: readonly Gk[]): "" | "part" | "bad" => (gls.includes("bad") ? "bad" : gls.includes("part") ? "part" : "");
-
 // ---------------------------------------------------------------------------------------------------
 // The servers of one profile (its inbounds), for the profile page
 

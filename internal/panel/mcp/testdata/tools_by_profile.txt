@@ -50,6 +50,7 @@ protocols_list
 reachability_history
 relay_candidates
 relays_list
+resolver_rules_get
 subscription_mihomo_template_get
 subscription_preview
 subscription_settings_get
@@ -141,6 +142,7 @@ protocols_list
 reachability_history
 relay_candidates
 relays_list
+resolver_rules_get
 subscription_app_remove_apply
 subscription_app_remove_plan
 subscription_app_upsert_apply
@@ -348,6 +350,9 @@ relay_candidates
 relay_check
 relay_plan
 relays_list
+resolver_rules_get
+resolver_rules_set_apply
+resolver_rules_set_plan
 retention_apply
 retention_plan
 retention_status

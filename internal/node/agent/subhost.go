@@ -17,10 +17,12 @@ import (
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	nodebridge "github.com/mistgate/mistgate/internal/node/bridge"
 	"github.com/mistgate/mistgate/internal/node/certs"
+	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/front"
 	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/node/subhost"
 	"github.com/mistgate/mistgate/internal/plugin"
+	"golang.org/x/crypto/acme"
 )
 
 // The subscription host (agent.proto "SUBSCRIPTION HOST"). planShares adds the host's routes to the front of TCP 443
@@ -29,7 +31,7 @@ import (
 // role, or a 443 that cannot be bound, runs none of it, and the inbounds run as they would without it.
 
 // subHostPort is the host's port: 443, another one in tests on loopback.
-var subHostPort uint16 = plugin.SubHostPort
+var subHostPort uint16 = plugin.SubHostPort // a subscription mirror's too (sub_mirror_site.go)
 
 // hostFrontDown is SubHostStatus.error when TCP 443 cannot be bound for the host's front.
 const hostFrontDown = "front_down"
@@ -39,12 +41,7 @@ type hostState struct {
 
 	intake      *subhost.Intake
 	intakeFront *front.Front
-	site        *hostSite
-	siteFront   *front.Front
-	siteName    string
-	acmeID      string
-	selfID      string
-	acmeCert    func() bool // the site's ACME certificate is issued
+	site        ownSite
 	err         string
 
 	later []func() // what stopping left to close (an intake waits for its streams, a site up to 3 s): run without hostMu
@@ -62,10 +59,7 @@ func (a *Agent) hostTeardown() {
 	}
 }
 
-const (
-	hostSiteACMEID = "mistgate-sub-host-site"
-	hostSiteSelfID = "mistgate-sub-host-site-self"
-)
+const hostSiteCertID = "mistgate-sub-host-site"
 
 // hostExtra is planShares' part: the host's extra routes for the inbounds to run, or none (with the reason) when it does
 // not fit.
@@ -143,11 +137,12 @@ func (a *Agent) syncHost(ctx context.Context, fronts map[uint16]plugin.TCPPortSh
 	}
 	a.sh.err = ""
 	if slicesHasRoute(share, plugin.SubHostSiteRouteID) {
-		if err := a.syncHostSite(ctx, f, role.SiteName); err != nil {
+		if err := a.syncOwnSite(ctx, &a.sh.site, f, plugin.SubHostSiteRouteID, role.SiteName, hostSiteCertID,
+			a.subHostHandler(a.bridgeEntry.Handler(a.decoySite.Handler())), sitehttp.ConfigureSiteHTTP2); err != nil {
 			a.sh.err = "site_certificate_unavailable"
 		}
 	} else {
-		a.stopHostSite()
+		a.stopOwnSite(&a.sh.site)
 	}
 }
 
@@ -174,50 +169,59 @@ func slicesHasRoute(p plugin.TCPPortShare, id string) bool {
 	return false
 }
 
-// syncHostSite serves the agent's own site on the front's site route: ACME for name, a self-signed certificate of the same
-// name until it is issued. hostMu is held.
-func (a *Agent) syncHostSite(ctx context.Context, f *front.Front, name string) error {
+// ownSite is one of the agent's own HTTPS sites on a "~" route of the front, with its certificates: the subscription host's
+// or a subscription mirror's. hostMu guards it.
+type ownSite struct {
+	server *hostSite // nil = not running
+	front  *front.Front
+	name   string
+	certID string // the claim of the ACME certificate; the self-signed one is certID + "-self"
+	acme   engine.Cert
+}
+
+// certPublic: the ACME certificate is issued.
+func (s *ownSite) certPublic() bool {
+	return s.server != nil && s.acme.Info != nil && !s.acme.Info().NotAfter.IsZero()
+}
+
+// syncOwnSite serves handler on route of f: ACME for name, a self-signed certificate of the same name until it is issued.
+// A site that runs on the same front for the same name is left alone. hostMu is held.
+func (a *Agent) syncOwnSite(ctx context.Context, s *ownSite, f *front.Front, route, name, certID string, handler http.Handler,
+	configure func(*http.Server) error) error {
 	if a.cfg.Certs == nil {
 		return errors.New("certificate_source_unavailable")
 	}
-	if a.sh.site != nil && a.sh.siteFront == f && a.sh.siteName == name && a.sh.site.running() {
+	if s.server != nil && s.front == f && s.name == name && s.server.running() {
 		return nil
 	}
-	a.stopHostSite()
-	acmeCert, err := a.cfg.Certs.Acquire(ctx, hostSiteACMEID, plugin.TLS{Mode: plugin.TLSAcmeDomain, ServerName: name})
+	a.stopOwnSite(s)
+	acmeCert, err := a.cfg.Certs.Acquire(ctx, certID, plugin.TLS{Mode: plugin.TLSAcmeDomain, ServerName: name})
 	if err != nil {
 		return err
 	}
-	selfCert, err := a.cfg.Certs.Acquire(ctx, hostSiteSelfID, plugin.TLS{Mode: plugin.TLSSelfSigned, ServerName: name})
+	selfCert, err := a.cfg.Certs.Acquire(ctx, certID+"-self", plugin.TLS{Mode: plugin.TLSSelfSigned, ServerName: name})
 	if err != nil {
-		a.cfg.Certs.Release(hostSiteACMEID)
+		a.cfg.Certs.Release(certID)
 		return err
 	}
-	site := newHostSite(f.Listener(plugin.SubHostSiteRouteID), certs.SiteCertificate(acmeCert, selfCert),
-		a.subHostHandler(a.bridgeEntry.Handler(a.decoySite.Handler())))
+	server := newHostSite(f.Listener(route), certs.SiteCertificate(acmeCert, selfCert), handler, configure)
 	if selfCert.Info != nil {
-		site.setPin(selfCert.Info().PinSHA256)
+		server.setPin(selfCert.Info().PinSHA256)
 	}
-	a.sh.site, a.sh.siteFront, a.sh.siteName = site, f, name
-	a.sh.acmeID, a.sh.selfID = hostSiteACMEID, hostSiteSelfID
-	a.sh.acmeCert = func() bool { return acmeCert.Info != nil && !acmeCert.Info().NotAfter.IsZero() }
+	*s = ownSite{server: server, front: f, name: name, certID: certID, acme: acmeCert}
 	return nil
 }
 
-func (a *Agent) stopHostSite() {
-	if a.sh.site != nil {
-		a.sh.later = append(a.sh.later, a.sh.site.close)
-		a.sh.site, a.sh.siteFront, a.sh.siteName, a.sh.acmeCert = nil, nil, "", nil
+// stopOwnSite lets go of the certificates and leaves the closing to hostTeardown. hostMu is held.
+func (a *Agent) stopOwnSite(s *ownSite) {
+	if s.server != nil {
+		a.sh.later = append(a.sh.later, s.server.close)
 	}
-	if a.cfg.Certs != nil {
-		if a.sh.acmeID != "" {
-			a.cfg.Certs.Release(a.sh.acmeID)
-		}
-		if a.sh.selfID != "" {
-			a.cfg.Certs.Release(a.sh.selfID)
-		}
+	if a.cfg.Certs != nil && s.certID != "" {
+		a.cfg.Certs.Release(s.certID)
+		a.cfg.Certs.Release(s.certID + "-self")
 	}
-	a.sh.acmeID, a.sh.selfID = "", ""
+	*s = ownSite{}
 }
 
 // stopHost stops everything of the role; reason is what SubHostStatus.error says ("" = no role). hostMu is held; the closing
@@ -227,7 +231,7 @@ func (a *Agent) stopHost(reason string) {
 		a.sh.later = append(a.sh.later, a.sh.intake.Close)
 		a.sh.intake, a.sh.intakeFront = nil, nil
 	}
-	a.stopHostSite()
+	a.stopOwnSite(&a.sh.site)
 	if a.hostEntry != nil {
 		_ = a.hostEntry.SetServe(nodebridge.ServeConfig{})
 		_ = a.hostControlEntry.SetServe(nodebridge.ServeConfig{})
@@ -255,9 +259,9 @@ func (a *Agent) subHostStatus() *pb.SubHostStatus {
 			}
 		}
 	}
-	if a.sh.site != nil {
-		st.SitePinSha256 = a.sh.site.pin()
-		st.SiteCertPublic = a.sh.acmeCert != nil && a.sh.acmeCert()
+	if a.sh.site.server != nil {
+		st.SitePinSha256 = a.sh.site.server.pin()
+		st.SiteCertPublic = a.sh.site.certPublic()
 	}
 	return st
 }
@@ -297,15 +301,19 @@ type hostSite struct {
 	done   chan struct{}
 }
 
-func newHostSite(ln net.Listener, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error), handler http.Handler) *hostSite {
+func newHostSite(ln net.Listener, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error), handler http.Handler,
+	configure func(*http.Server) error) *hostSite {
 	s := &hostSite{done: make(chan struct{})}
 	s.server = &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0)}
-	_ = sitehttp.ConfigureSiteHTTP2(s.server)
-	tlsLn := tls.NewListener(ln, &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"},
+	_ = configure(s.server)
+	// acme-tls/1 lets the site answer TLS-ALPN-01: its name may reach the port through this route only, and without it the
+	// handshake ends before the certificate is asked for.
+	tlsLn := tls.NewListener(ln, &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1", acme.ALPNProto},
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 			cert, err := getCertificate(hello)
-			if err == nil && cert != nil && len(cert.Certificate) != 0 {
+			challenge := len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == acme.ALPNProto // its certificate is thrown away
+			if err == nil && !challenge && cert != nil && len(cert.Certificate) != 0 {
 				sum := sha256.Sum256(cert.Certificate[0])
 				s.setPin(hex.EncodeToString(sum[:]))
 			}

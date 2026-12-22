@@ -1,5 +1,7 @@
 import { G } from "@/screens/users/user-bits";
-import type { Gk } from "./profiles-model";
+import { groupTone } from "@/screens/users/format";
+import type { Tx } from "@/screens/users/t";
+import type { CellKind, Gk } from "./profiles-model";
 import { dnsGlyph, mistGlyph } from "@/components/ui/protocol-glyphs";
 
 // The small pieces the profile screens share (list, matrix, page): the mark of a protocol, the glyph of a state, the board's
@@ -36,6 +38,52 @@ export const D = {
 
 /** The glyph of a state: a shape as well as a colour (works, half, crossed, spinning, empty). */
 export const Gl = ({ k, shut }: { k: Gk | "shut"; shut?: boolean }) => <i className={`rw-gl ${shut ? "shut" : k}`} aria-hidden />;
+
+/** The colour of a group: its dot on the list and on the People tab, the line of its share there. */
+export const colorOf = (g: { id: string; color: string }) => `var(--tone-${groupTone(g.id, g.color)})`;
+
+/** A server's state in words, the same on the list, the matrix and the page. */
+export const stateWord = (k: CellKind, t: Tx) => t(({ ok: "pf.st.works", part: "pf.st.partial", bad: "pf.st.fail", busy: "pf.st.start", off: "pf.st.off", gone: "pf.st.gone" } as const)[k]);
+
+const skW = [
+  ["148px", "236px"],
+  ["132px", "212px"],
+  ["156px", "248px"],
+  ["120px", "176px"],
+  ["128px", "228px"],
+  ["112px", "196px"],
+];
+
+/** The table while it loads: six rows of grey bars in the shape of the rows (or of the matrix). */
+export function RowsLoading({ mx, t }: { mx?: boolean; t: Tx }) {
+  return (
+    <section className="card pq-tb" aria-busy="true" aria-label={t("pf.loading")}>
+      {skW.map(([a, b]) => (
+        <div key={a} className="pq-w pv-sk">
+          <div className={`pq-r${mx ? " mx" : ""}`}>
+            <span className="pv-n">
+              <i className="pf-sk sq" />
+              <span>
+                <i className="pf-sk" style={{ width: a }} />
+                <i className="pf-sk s" style={{ width: b }} />
+              </span>
+            </span>
+            <span className="pq-n">
+              <i className="pf-sk p" />
+              <i className="pf-sk p" />
+              <i className="pf-sk p" />
+            </span>
+            <span className="pq-c" />
+            <span className="pq-g">
+              <i className="pf-sk" style={{ width: 28 }} />
+              <i className="pf-sk s" style={{ width: 96 }} />
+            </span>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 /** The protocol's mark: its glyph on its hue (32px; the matrix draws it at 28). */
 export function Mark({ k, className = "" }: { k: Kind; className?: string }) {

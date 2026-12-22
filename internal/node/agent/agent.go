@@ -201,6 +201,7 @@ type Agent struct {
 	out                     *outbox
 	jobs                    chan job
 	settings                atomic.Pointer[pb.NodeSettings]
+	resolverGiven           atomic.Bool // NodeSettings.node_resolver_standby, latched (l3.go)
 	clientIPv6DoctorPending atomic.Bool
 	clientIPv6DoctorRunning atomic.Bool
 	linkAdvertised          atomic.Bool                                             // the last HelloAck advertised the signed link
@@ -292,7 +293,7 @@ type Agent struct {
 	warpErr, tunErr     string
 	resolverErr         string // why DNS on the tunnel addresses does not work, as last logged
 	resolverUp          bool   // it is served on some tunnel address
-	resolverUsed        bool   // sockets or the DNS table may be there; false = the resolver was never on, nothing to remove
+	resolverUsed        bool   // sockets or the DNS table may be there; false = it never served, nothing to remove
 	tunV6               string // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
 	warpRouteErr        string
 	warpNoted           bool
@@ -307,8 +308,9 @@ type Agent struct {
 	hostEntry           *nodebridge.Entry // the subscription host's: the panel is its only exit (subhost.go)
 	hostControlEntry    *nodebridge.Entry
 	hostAgentEntry      *nodebridge.Entry
-	hostMu              sync.Mutex // sh
+	hostMu              sync.Mutex // sh, sm
 	sh                  hostState
+	sm                  mirrorHost // the subscription mirror's site (sub_mirror_site.go)
 	bridgeDialer        *nodebridge.Dialer
 	bridgeSite          *bridgeSiteServer
 	bridgeServeError    string
@@ -693,6 +695,7 @@ func (a *Agent) closeEngines() {
 		}
 		a.hostMu.Lock()
 		a.stopHost("")
+		a.stopMirror("")
 		a.hostMu.Unlock()
 		a.hostTeardown()
 		if a.hostEntry != nil {
@@ -796,15 +799,16 @@ func (a *Agent) restore(ctx context.Context) {
 			a.log.Warn("persisted state ignored", "code", "persisted_state_invalid", "err", err)
 		}
 	}
+	a.loadResolverGiven()
 	if m.settings != nil {
+		a.keepResolverGiven(m.settings)
 		a.settings.Store(m.settings)
 		a.configureNetworks(m.settings)
 	}
 	a.startAwgKmod(ctx, m)
 	// A subscription host freshly installed over SSH has its role in agent.json and no state yet: it must route at once,
-	// since its first session runs through the role it serves.
-	_, host := a.hostRole()
-	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 && !host {
+	// since its first session runs through the role it serves. A mirror's role is kept apart from the state too.
+	if m.revision == 0 && len(m.inbounds) == 0 && len(m.relays) == 0 && m.bridgeServe == nil && len(m.bridgeDials) == 0 && !a.ownFront() {
 		return
 	}
 	a.syncOwnedIPv6(ctx) // the addresses come back with the agent, without the panel
@@ -1847,9 +1851,12 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 		// inbound hashes match, and the sweep is up to 30 s away. The tunnel firewall follows the switch at once.
 		changed := ack.Settings.GetClientIpv6Disabled() != a.settings.Load().GetClientIpv6Disabled() ||
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
+		a.keepResolverGiven(ack.Settings) // latched before the store: a switch-off that marks the node leaves no moment without DNS
 		a.settings.Store(ack.Settings)
 		a.configureNetworks(ack.Settings)
-		a.mirror.setKey(ack.Settings.SubMirrorKey)
+		if a.mirror.set(ack.Settings.SubMirrorKey, ack.Settings.SubMirror) {
+			a.subHostChanged()
+		}
 		if changed {
 			a.clientIPv6DoctorPending.Store(true)
 		}
@@ -2239,10 +2246,10 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.syncOwnedIPv6(ctx)
 		a.saveResolverSwitch()
 		a.persistModel(nil, true)
-		// at revision 0 only a subscription host has something to run (its role, before the panel sent anything)
+		// at revision 0 only a subscription host or mirror has something to run (its role, before the panel sent anything)
 		if m := a.snapshotModel(); m != nil && m.revision != 0 {
 			a.reconcile(ctx, m, nil)
-		} else if _, host := a.hostRole(); host {
+		} else if a.ownFront() {
 			if m == nil {
 				m = &model{}
 			}

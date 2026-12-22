@@ -393,6 +393,34 @@ func saveState(dir string, m *model) error {
 	return writeFileAtomic(filepath.Join(dir, fileState), b, 0o600)
 }
 
+// dropResolverGiven forgets the resolver mark when the state directory goes to another node (enroll --force under another
+// node id): it was the address of the node before that may be handed out. The same node keeps it. state.json loses the mark
+// alone: a restore of the rest is what lets the first state of the new panel take down the old node's tables.
+func dropResolverGiven(dir, nodeID string) error {
+	if old, err := readMetaFileUnlocked(dir); err == nil && old.NodeID == nodeID {
+		return nil
+	}
+	if err := os.Remove(filepath.Join(dir, fileResolverGiven)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	path := filepath.Join(dir, fileState)
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var ds pb.DesiredState
+	if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(b, &ds) != nil || !ds.GetSettings().GetNodeResolverStandby() {
+		return nil // nothing to forget; a state that cannot be read restores nothing
+	}
+	ds.Settings.NodeResolverStandby = false
+	if b, err = protojson.Marshal(&ds); err != nil {
+		return err
+	}
+	return writeFileAtomic(path, b, 0o600)
+}
+
 // loadState reads the persisted state; a missing or corrupt file yields an empty model (the panel will
 // resend everything) and, for corruption, an error to log.
 func loadState(dir string, known func(string) bool) (*model, error) {

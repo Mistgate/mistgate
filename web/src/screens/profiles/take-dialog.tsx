@@ -60,7 +60,8 @@ export function TakeDialog({ ctx, mode, onClose, onGone }: { ctx: TabCtx; mode: 
   const nodeOf = new Map((nodes.data?.nodes ?? []).map((n) => [n.id, n]));
   const takeOff = useTakeOff(profile.id);
   const preset = v.find((x) => x.startsWith("pick-"))?.slice(5).split("+");
-  const [touched, setTouched] = useState<Record<string, boolean> | null>(preset ? Object.fromEntries(rows.filter((r) => preset.includes(r.nodeName)).map((r) => [r.nodeId, true])) : mode === "take" ? {} : null);
+  // "del" ticks the nodes there were when it was opened: one that got the profile since is shown, and is for the owner to tick
+  const [touched, setTouched] = useState<Record<string, boolean> | null>(preset ? Object.fromEntries(rows.filter((r) => preset.includes(r.nodeName)).map((r) => [r.nodeId, true])) : mode === "take" ? {} : Object.fromEntries(rows.map((r) => [r.nodeId, true])));
   const sel = (r: ServerRow) => (touched ? !!touched[r.nodeId] : true);
   const chosen = rows.filter(sel);
   const all = rows.length > 0 && chosen.length === rows.length;
