@@ -34,6 +34,8 @@ const stateOf = (n: ResolverRow) => resolverStateNow(n.resolver, n.enabled);
 const isOld = (n: ResolverRow) => stateOf(n) === S.AGENT_OLD;
 /** Switched off, with nothing else to say of it. */
 const isIdle = (n: ResolverRow) => !n.enabled && (stateOf(n) === S.OFF || stateOf(n) === S.UNSPECIFIED);
+/** Switched on, but no report says yet that it answers on the resolver's address (just switched on). */
+const isWaiting = (n: ResolverRow) => n.enabled && !n.resolver?.ready && !isOld(n);
 /** The names of the nodes that `is` picks. */
 const pick = (nodes: readonly ResolverRow[], is: (n: ResolverRow) => boolean) => nodes.filter(is).map((n) => n.name);
 /** A sentence about nodes, their names in mono. */
@@ -102,7 +104,7 @@ export function NodePresetCard({ preset, ready, isDef, t, owner, onAsk }: { pres
     <section className="card np-card" aria-label={name} tabIndex={-1}>
       {!isDef && (
         <div className="np-h">
-          <span className="pp-ic mint" aria-hidden="true">
+          <span className="pp-ic sky" aria-hidden="true">
             <Glyph d={serverPath} size={20} stroke={1.5} />
           </span>
           <div>
@@ -111,7 +113,7 @@ export function NodePresetCard({ preset, ready, isDef, t, owner, onAsk }: { pres
             <p>{describePreset(preset.description, t.lang)}</p>
           </div>
           {onAsk && (
-            <Button variant="primary" className="sb-btn" aria-haspopup="dialog" onClick={onAsk}>
+            <Button className="sb-btn" aria-haspopup="dialog" onClick={onAsk}>
               {t("sx.dns.mkDef")}
             </Button>
           )}
@@ -220,6 +222,7 @@ function NodeWarnings({ r, t, owner }: { r: Readiness; t: Tx; owner: boolean }) 
     ) : null;
   const down = pick(nodes, (n) => stateOf(n) === S.DOWN);
   const awg = pick(nodes, (n) => stateOf(n) === S.DEGRADED);
+  const waiting = pick(nodes, isWaiting);
   const old = pick(nodes, isOld);
   const off = pick(nodes, (n) => !n.enabled && !isOld(n));
   return (
@@ -234,6 +237,7 @@ function NodeWarnings({ r, t, owner }: { r: Readiness; t: Tx; owner: boolean }) 
           {t("np.w.awgText")}
         </Warn>
       )}
+      {waiting.length > 0 && <Warn title={about(t, "rsv.h.unknown", waiting)}>{t("np.s.rule")}</Warn>}
       {old.length > 0 && (
         <Warn title={about(t, "np.w.old", old)}>
           {t("np.w.oldText")}
@@ -327,7 +331,15 @@ export function NodePresetAsk({ preset, was, ready, catalog, t, owner, onClose, 
       </dl>
       <div className="np-ws">
         {ready && <NodeWarnings r={ready} t={t} owner={owner} />}
-        <Warn title={t("np.w.keys")}>{t("np.w.keysText")}</Warn>
+        <Warn title={t("np.w.keys")}>
+          {t("np.w.keysText")}
+          {!(ready && ready.ready === ready.total && ready.on === ready.total) && (
+            <>
+              {t("rsv.sep")}
+              {t("np.w.keysLater")}
+            </>
+          )}
+        </Warn>
         <p>
           <Glyph d={infoPath} size={16} stroke={1.5} />
           <span>{t("np.w.singbox")}</span>

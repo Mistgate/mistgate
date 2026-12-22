@@ -168,6 +168,13 @@ describe("the card and the row", () => {
     await mount();
     expect([...card()!.querySelectorAll("li")].map((l) => l.textContent)).toEqual([`nl1${en["rsv.st.down"]}`, `de1${en["np.ready"]}`]);
   });
+  it("has a filter of its own, and is in no other", async () => {
+    await mount();
+    const chip = (label: string) => [...document.querySelectorAll('.dq-cat [role="radio"]')].find((b) => b.textContent?.startsWith(label));
+    expect(chip(en["np.filter"])!.textContent).toBe(`${en["np.filter"]}1`);
+    await press(chip(en["np.filter"]));
+    expect([...document.querySelectorAll("[data-preset]")].map((r) => r.getAttribute("data-preset"))).toEqual([NODE]);
+  });
   it("keeps only the nodes once the preset is everyone's", async () => {
     def = NODE;
     await mount();
@@ -271,6 +278,7 @@ describe("the question before it goes to everyone", () => {
     ["the resolver is on nowhere", [node("de1", false, S.OFF), msk1], [en["np.w.none"]]],
     ["an old agent, the resolver off at one", [de1, nl1, fi1, msk1], ["The agent is outdated on msk1", "The resolver is off on fi1"]],
     ["trouble comes first", [msk1, node("nl1", true, S.DEGRADED, true), down("fi1"), de1], ["fi1 does not answer", fill(en["rsv.h.awg"], { names: "nl1" }), "The agent is outdated on msk1"]],
+    ["switched on, no report yet", [de1, node("nl1", true, S.UNKNOWN)], ["No fresh report from nl1"]],
     ["many names", ["a1", "a2", "a3", "a4", "a5"].map(down), ["a1, a2, a3 and 2 more do not answer"]],
   ])("warns: %s", async (_name, nodes, said) => {
     api.fleet.mockImplementation(async () => fleetOf(...nodes));
@@ -278,6 +286,7 @@ describe("the question before it goes to everyone", () => {
     await press(dot(NODE));
     expect(warnings()).toEqual([...said, en["np.w.keys"]]);
     expect(dialog()!.textContent).toContain(en["np.w.singbox"]);
+    expect(dialog()!.textContent!.includes(en["np.w.keysLater"])).toBe(nodes.some((n) => !n.enabled || !n.resolver?.ready));
     expect(dialog()!.querySelectorAll(".np-bad")).toHaveLength(said.filter((s) => /do(es)? not answer|only in some/.test(s)).length);
     expect(confirm()!.disabled).toBe(false);
   });

@@ -21,6 +21,7 @@ import "./subs-dns.css";
 
 type Pick = string | "new" | null;
 const ALL = "all";
+const ON_NODE = "node";
 /** How long a row that was just made the default keeps its flash (the board clears it after 2.6 s). */
 const JUST_MS = 2600;
 
@@ -126,10 +127,12 @@ export function DnsTab() {
   }
 
   // a chip for every category that has presets, in the fixed order (a regional one for each country); "Own" only while somebody has made one
-  const count = (c: string) => presets.filter((p) => chipOf(p) === c).length;
-  const chips = dnsChips(presets);
+  // the preset the nodes answer in has a chip of its own, the last one
+  const filed = (p: Preset) => (p.nodeResolver ? ON_NODE : chipOf(p));
+  const count = (c: string) => presets.filter((p) => filed(p) === c).length;
+  const chips = [...dnsChips(presets.filter((p) => !p.nodeResolver)), ...(nodePreset ? [ON_NODE] : [])];
   const shownCat = chips.includes(cat) ? cat : ALL; // the chosen category emptied under us: back to all
-  const shown = shownCat === ALL ? presets : presets.filter((p) => chipOf(p) === shownCat);
+  const shown = shownCat === ALL ? presets : presets.filter((p) => filed(p) === shownCat);
   const nameOf = (id: string) => {
     const p = presets.find((x) => x.id === id);
     return p ? presetName(p, t.lang) : undefined;
@@ -156,7 +159,7 @@ export function DnsTab() {
                 value: c,
                 label: (
                   <>
-                    <ChipText chip={c} t={t} />
+                    {c === ON_NODE ? t("np.filter") : <ChipText chip={c} t={t} />}
                     <span className="mono">{count(c)}</span>
                   </>
                 ),
