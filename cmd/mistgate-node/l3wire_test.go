@@ -194,7 +194,7 @@ func TestWireDirectEgressFollowsTheClientIPv6Switch(t *testing.T) {
 }
 
 func TestWireAnswersNodeResolver(t *testing.T) {
-	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{})
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverOn: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
