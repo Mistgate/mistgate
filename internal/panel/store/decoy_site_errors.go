@@ -11,6 +11,8 @@ var (
 	ErrDecoyNoteInvalid     = errors.New("decoy site note is too long or has control characters")
 	ErrDecoyLibraryFull     = errors.New("decoy library is full")
 	ErrDecoySiteDraft       = errors.New("decoy site is a draft")
+	ErrDecoySiteNotDraft    = errors.New("decoy site is not a draft")
+	ErrDecoySiteChanged     = errors.New("decoy site changed")
 	ErrDecoyVersionNotFound = errors.New("decoy site version not found")
 	ErrDecoyNotAssigned     = errors.New("decoy site does not stand on this node")
 )

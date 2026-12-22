@@ -29,6 +29,10 @@ func decoyLibraryError(err error) error {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("decoy_library_full"))
 	case errors.Is(err, store.ErrDecoySiteDraft):
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("decoy_site_draft"))
+	case errors.Is(err, store.ErrDecoySiteNotDraft):
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("decoy_site_not_draft"))
+	case errors.Is(err, store.ErrDecoySiteChanged):
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New("decoy_site_changed"))
 	case errors.Is(err, store.ErrDecoyNotAssigned):
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("node_not_assigned"))
 	case errors.Is(err, decoy.ErrInvalidBundle):

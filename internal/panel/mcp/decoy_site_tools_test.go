@@ -20,6 +20,7 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/decoysite/v1/decoysitev1connect"
 	"github.com/mistgate/mistgate/internal/decoy"
 	"github.com/mistgate/mistgate/internal/panel/edition"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // A small library behind the fake admin API: the semantics of DecoySiteService that the tools rely on (a draft is the only site a
@@ -38,6 +39,7 @@ type fakeSite struct {
 type fakeLibrary struct {
 	decoysitev1connect.UnimplementedDecoySiteServiceHandler
 	mu       sync.Mutex
+	expected []string // the files each write required (store.WithDecoyBundle)
 	sites    map[string]*fakeSite
 	next     int
 	edge     bool     // every call answers unavailable_in_edition
@@ -250,7 +252,7 @@ func (l *fakeLibrary) AddDecoySiteVersion(ctx context.Context, r *connect.Reques
 	return connect.NewResponse(&decoysitev1.AddDecoySiteVersionResponse{Site: l.msg(s), UpdatedNodeIds: slices.Clone(s.nodes)}), nil
 }
 
-func (l *fakeLibrary) SetDecoySiteReady(_ context.Context, r *connect.Request[decoysitev1.SetDecoySiteReadyRequest]) (*connect.Response[decoysitev1.SetDecoySiteReadyResponse], error) {
+func (l *fakeLibrary) SetDecoySiteReady(ctx context.Context, r *connect.Request[decoysitev1.SetDecoySiteReadyRequest]) (*connect.Response[decoysitev1.SetDecoySiteReadyResponse], error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.gate("SetDecoySiteReady"); err != nil {
@@ -260,11 +262,12 @@ func (l *fakeLibrary) SetDecoySiteReady(_ context.Context, r *connect.Request[de
 	if s == nil {
 		return nil, notFound()
 	}
+	l.expected = append(l.expected, store.DecoyBundleExpected(ctx))
 	s.state = "ready"
 	return connect.NewResponse(&decoysitev1.SetDecoySiteReadyResponse{Site: l.msg(s)}), nil
 }
 
-func (l *fakeLibrary) AssignDecoySite(_ context.Context, r *connect.Request[decoysitev1.AssignDecoySiteRequest]) (*connect.Response[decoysitev1.AssignDecoySiteResponse], error) {
+func (l *fakeLibrary) AssignDecoySite(ctx context.Context, r *connect.Request[decoysitev1.AssignDecoySiteRequest]) (*connect.Response[decoysitev1.AssignDecoySiteResponse], error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.gate("AssignDecoySite"); err != nil {
@@ -299,6 +302,7 @@ func (l *fakeLibrary) AssignDecoySite(_ context.Context, r *connect.Request[deco
 	if r.Msg.DryRun {
 		return connect.NewResponse(out), nil
 	}
+	l.expected = append(l.expected, store.DecoyBundleExpected(ctx))
 	for _, o := range l.sites {
 		o.nodes = slices.DeleteFunc(o.nodes, func(n string) bool { return slices.Contains(r.Msg.NodeIds, n) })
 	}
@@ -650,6 +654,10 @@ func TestDecoyAssignPlanApplyThroughTheOwner(t *testing.T) {
 	}
 	if len(old.nodes) != 0 || !draft.panel || !slices.Equal(draft.nodes, []string{nodeA, nodeB}) {
 		t.Errorf("standing: old %v, new %v panel %v", old.nodes, draft.nodes, draft.panel)
+	}
+	// both writes required the files the card showed
+	if len(lib.expected) != 2 || lib.expected[0] == "" || lib.expected[0] != lib.expected[1] {
+		t.Errorf("the writes did not require the planned files: %q", lib.expected)
 	}
 	// the approved calls carried the grant of this plan
 	for _, c := range e.w.calls("/mistgate.decoysite.v1.DecoySiteService/AssignDecoySite") {

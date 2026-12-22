@@ -647,7 +647,7 @@ var userCreate = changeSpec[userCreateArgs]{
 	name: "user_create", min: ProfileOperator,
 	procs: procs(adminv1connect.UserServiceListUsersProcedure, adminv1connect.UserServiceCreateUserProcedure,
 		adminv1connect.GroupServiceListGroupsProcedure, adminv1connect.DnsServiceListDnsPresetsProcedure,
-		adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure),
+		adminv1connect.SubscriptionServiceGetSubscriptionSettingsProcedure, adminv1connect.NodeServiceListNodesProcedure),
 	desc: "Create a user. The subscription link is never shown to agents: the owner copies it in the admin panel.",
 	plan: func(c *call, a userCreateArgs) (*planned, error) {
 		if err := checkName(a.Name); err != nil {
@@ -750,6 +750,11 @@ var userCreate = changeSpec[userCreateArgs]{
 		if a.Apps != nil && a.Apps.Mistgate != nil {
 			facts = append(facts, codedFact("app_mistgate", onOff(apps.Mistgate), onOff(apps.Mistgate)))
 		}
+		named, err := c.nodeNameFacts(a.Nodes)
+		if err != nil {
+			return nil, err
+		}
+		facts = append(facts, named...)
 		if a.SpeedLimitBps > 0 || a.DeviceSpeedLimitBps > 0 {
 			summary += " Speed limits: " + speedLimitsText(a.SpeedLimitBps, a.DeviceSpeedLimitBps) + "."
 			facts = append(facts,
@@ -771,6 +776,26 @@ var userCreate = changeSpec[userCreateArgs]{
 		return doneWith("user_created", fmt.Sprintf("User created (id %s). The subscription link is not shown to agents; the owner copies it in the admin panel.",
 			r.Msg.GetUser().GetId())), nil
 	},
+}
+
+// nodeNameFacts names the nodes of a list; nothing for all nodes.
+func (c *call) nodeNameFacts(n *nodesArg) ([]Fact, error) {
+	if n == nil || n.All {
+		return nil, nil
+	}
+	nodes, err := c.listNodes()
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, x := range nodes {
+		names[x.GetId()] = x.GetName()
+	}
+	out := make([]string, len(n.NodeIDs))
+	for i, id := range n.NodeIDs {
+		out[i] = nm(valueOrDefault(names[id], id))
+	}
+	return approvalTextFacts("nodes", strings.Join(out, ", "))
 }
 
 // speedLimitsText names the two speed limits of a user: per person on one node, per device.
@@ -975,6 +1000,11 @@ var userUpdate = changeSpec[userUpdateArgs]{
 			}
 			was := &nodesArg{All: u.GetNodes().GetAll(), NodeIDs: u.GetNodes().GetNodeIds()}
 			change("nodes", was.text()+" -> "+a.Nodes.text(), was.word(), a.Nodes.word())
+			named, err := c.nodeNameFacts(a.Nodes) // two lists of one length read the same as a count
+			if err != nil {
+				return nil, err
+			}
+			facts = append(facts, named...)
 			n++
 		}
 		if a.SpeedLimitBps != nil {

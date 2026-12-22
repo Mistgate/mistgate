@@ -336,7 +336,7 @@ type subHostMoveParams struct {
 
 func subHostMovePlanTool() toolDef {
 	const base = "subscription_host_move"
-	return planToolDef(base, procs(subhostv1connect.SubscriptionHostServiceGetSubscriptionHostProcedure),
+	return planToolDef(base, procs(subhostv1connect.SubscriptionHostServiceGetSubscriptionHostProcedure, subhostv1connect.SubscriptionHostServiceCheckSubscriptionHostDomainProcedure),
 		"Prepare to move the subscription host to another node (action start), to complete a move or a leaving (finish), "+
 			"or to cancel either (cancel). Force can finish leaving while nodes still connect or finish a move before the next node is ready. The owner approves with a fresh sign-in.",
 		func(c *call, in subHostMoveArgs) (*mcp.CallToolResult, any, error) {
@@ -373,7 +373,14 @@ func subHostMovePlanTool() toolDef {
 				}
 				p.NodeID, p.Name, p.SiteName = id, name, site
 				summary = "Get a second node ready to take over the subscription host; the current node keeps serving until the move finishes."
-				facts = append(facts, Fact{Key: "node", Value: nm(name), Untrusted: true})
+				dns, _, err := subHostDNSFact(c, id, h.GetDomain(), site)
+				if err != nil {
+					return nil, nil, err
+				}
+				facts = append(facts, Fact{Key: "node", Value: nm(name), Untrusted: true}, Fact{Key: "dns", Value: dns})
+				if site != "" {
+					facts = append(facts, Fact{Key: "site_name", Value: site, Untrusted: true})
+				}
 			case "finish", "cancel":
 				if state != subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING && state != subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_LEAVING {
 					return nil, nil, errors.New("there is no move or leaving to " + in.Action + "; the subscription host is " + subHostState(state))
@@ -390,6 +397,11 @@ func subHostMovePlanTool() toolDef {
 					summary = "Cancel the subscription host's " + subHostState(state) + "; it stays on its current node."
 				case state == subhostv1.SubscriptionHostState_SUBSCRIPTION_HOST_STATE_MOVING:
 					summary = "Finish the move: the next node takes over the subscription host."
+					_, name, err := c.nodeRef(h.GetNextNodeId())
+					if err != nil {
+						return nil, nil, err
+					}
+					facts = append(facts, Fact{Key: "node", Value: nm(name), Untrusted: true})
 				default:
 					summary = "Finish leaving: the panel goes back to its own public address and the subscription host turns off."
 				}

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"connectrpc.com/connect"
 
@@ -240,6 +241,20 @@ func protocolAppName(a adminv1.App) string {
 	default:
 		return enumName("APP_", a.String())
 	}
+}
+
+// defaultSettings is what a new profile of the protocol holds when nothing is chosen, secrets masked.
+func (c *call) defaultSettings(protocol string) (map[string]any, error) {
+	r, err := c.cl.Profile.ListProtocols(c.ctx, connect.NewRequest(&adminv1.ListProtocolsRequest{}))
+	if err != nil {
+		return nil, apiError(err)
+	}
+	for _, p := range r.Msg.GetProtocols() {
+		if p.GetId() == protocol {
+			return decodeSettings(p.GetDefaultSettingsJson())
+		}
+	}
+	return nil, errors.New("unknown protocol")
 }
 
 func parseSettingsSchema(raw string) (map[string]any, error) {
@@ -717,6 +732,17 @@ var profileCreate = changeSpec[profileCreateArgs]{
 		facts := []Fact{{Key: "profile_name", Value: nm(a.Name), Untrusted: true},
 			{Key: "profile_summary", Value: clean(preview.Msg.GetSummary(), 300), Untrusted: true}}
 		facts = append(facts, profileFormatsFacts(preview.Msg.GetFormats())...)
+		defaults, err := c.defaultSettings(a.Protocol)
+		if err != nil {
+			return nil, err
+		}
+		// mergePatch builds new maps along the way, so defaults stay as they were
+		chosen, _ := mergePatch(defaults, settingsObj).(map[string]any)
+		changed, err := settingChanges(schema, defaults, chosen)
+		if err != nil {
+			return nil, err
+		}
+		facts = append(facts, changed...)
 		for _, id := range nodeIDs {
 			validated, err := c.cl.Profile.CreateInbound(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.CreateInboundRequest{
 				NodeId: id, Protocol: a.Protocol, SettingsJson: string(settingsJSON), PortOverride: portOverrides[id],
@@ -931,7 +957,11 @@ var profileUpdate = changeSpec[profileUpdateArgs]{
 			changes = append(changes, profileTextChange("name", profile.GetName(), *a.Name))
 		}
 		if len(a.SettingsPatch) > 0 {
-			changes = append(changes, settingChanges(schema, before, after)...)
+			changed, err := settingChanges(schema, before, after)
+			if err != nil {
+				return nil, err
+			}
+			changes = append(changes, changed...)
 		}
 		if len(changes) == 0 {
 			return nil, errors.New("the profile update does not change any fields")
@@ -1037,10 +1067,11 @@ func profileTextChange(key, before, after string) Fact {
 	return f
 }
 
-func settingChanges(schema map[string]any, before, after map[string]any) []Fact {
+// settingChanges is one line per setting that differs, the values whole (see settingChange).
+func settingChanges(schema map[string]any, before, after map[string]any) ([]Fact, error) {
 	var out []Fact
-	var walk func(map[string]any, map[string]any, map[string]any, string)
-	walk = func(s map[string]any, old, next map[string]any, prefix string) {
+	var walk func(map[string]any, map[string]any, map[string]any, string) error
+	walk = func(s map[string]any, old, next map[string]any, prefix string) error {
 		props, _ := s["properties"].(map[string]any)
 		keys := map[string]bool{}
 		for k := range old {
@@ -1070,21 +1101,44 @@ func settingChanges(schema map[string]any, before, after map[string]any) []Fact 
 				}
 				continue
 			}
-			if oldObj, ok := oldValue.(map[string]any); ok {
-				if newObj, ok := newValue.(map[string]any); ok {
-					walk(child, oldObj, newObj, path)
-					continue
+			// an object, also one that appears or disappears, is read field by field: secrets inside it stay masked
+			oldObj, oldIsObj := oldValue.(map[string]any)
+			newObj, newIsObj := newValue.(map[string]any)
+			if (oldIsObj || !oldOK) && (newIsObj || !newOK) && len(oldObj)+len(newObj) > 0 {
+				if err := walk(child, oldObj, newObj, path); err != nil {
+					return err
 				}
+				continue
 			}
-			from, to := settingValue(oldValue, oldOK), settingValue(newValue, newOK)
-			f := changeFact("setting:"+path, from+" -> "+to, from, to)
-			f.Untrusted = true
-			f.UntrustedParams = []string{"from", "to"}
-			out = append(out, f)
+			facts, err := settingChange("setting:"+path, settingValue(oldValue, oldOK), settingValue(newValue, newOK))
+			if err != nil {
+				return err
+			}
+			out = append(out, facts...)
 		}
+		return nil
 	}
-	walk(schema, before, after, "")
-	return out
+	if err := walk(schema, before, after, ""); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// settingChange is "from -> to" of one value in one line when it fits, else the old and the new value in parts. Nothing is
+// cut off: a new value the card cannot show is refused.
+func settingChange(key, from, to string) ([]Fact, error) {
+	if _, err := fullApprovalText(to); err != nil {
+		return nil, fmt.Errorf("%s cannot be shown whole in approval: %w", key, err)
+	}
+	from = scrub(removeFormatCharacters(from))
+	line := from + " -> " + to
+	if utf8.RuneCountInString(line) > approvalFactMaxRunes {
+		return approvalTextChangeFacts(key, from, to)
+	}
+	f := changeFact(key, line, from, to)
+	f.Untrusted = true
+	f.UntrustedParams = []string{"from", "to"}
+	return []Fact{f}, nil
 }
 
 func escapeJSONPointer(value string) string {
@@ -1095,11 +1149,11 @@ func settingValue(v any, present bool) string {
 	if !present {
 		return "<missing>"
 	}
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		return "<unavailable>"
 	}
-	return clean(string(b), 180)
+	return string(b)
 }
 
 type profileDeployArgs struct {

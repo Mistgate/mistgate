@@ -21,6 +21,7 @@ import (
 	decoysitev1 "github.com/mistgate/mistgate/gen/mistgate/decoysite/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/decoysite/v1/decoysitev1connect"
 	"github.com/mistgate/mistgate/internal/decoy"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // The library of decoy sites (proto/mistgate/decoysite/v1) as MCP tools, and the same tools for the assistant.
@@ -692,7 +693,7 @@ var decoySiteReady = changeSpec[decoyReadyArgs]{
 		if err := c.decoyUnchanged(a.SiteID, a.decoyPinned); err != nil {
 			return done{}, err
 		}
-		if _, err := c.cl.DecoySite.SetDecoySiteReady(c.ctx, connect.NewRequest(&decoysitev1.SetDecoySiteReadyRequest{SiteId: a.SiteID, Ready: true})); err != nil {
+		if _, err := c.cl.DecoySite.SetDecoySiteReady(store.WithDecoyBundle(c.ctx, a.PlanBundle), connect.NewRequest(&decoysitev1.SetDecoySiteReadyRequest{SiteId: a.SiteID, Ready: true})); err != nil {
 			return done{}, decoyAPIError(err)
 		}
 		return doneWith("decoy_site_ready", "The decoy site is ready."), nil
@@ -821,18 +822,19 @@ var decoySiteAssign = changeSpec[decoyAssignArgs]{
 		if err := c.decoyUnchanged(a.SiteID, a.decoyPinned); err != nil {
 			return done{}, err
 		}
+		pinned := store.WithDecoyBundle(c.ctx, a.PlanBundle) // and the same one when each write lands
 		if a.MarkReady {
 			r, err := c.decoyGet(a.SiteID)
 			if err != nil {
 				return done{}, err
 			}
 			if r.GetSite().GetState() == "draft" {
-				if _, err := c.cl.DecoySite.SetDecoySiteReady(c.ctx, connect.NewRequest(&decoysitev1.SetDecoySiteReadyRequest{SiteId: a.SiteID, Ready: true})); err != nil {
+				if _, err := c.cl.DecoySite.SetDecoySiteReady(pinned, connect.NewRequest(&decoysitev1.SetDecoySiteReadyRequest{SiteId: a.SiteID, Ready: true})); err != nil {
 					return done{}, decoyAPIError(err)
 				}
 			}
 		}
-		r, err := c.cl.DecoySite.AssignDecoySite(c.ctx, connect.NewRequest(&decoysitev1.AssignDecoySiteRequest{SiteId: a.SiteID, NodeIds: a.Nodes, Panel: a.Panel}))
+		r, err := c.cl.DecoySite.AssignDecoySite(pinned, connect.NewRequest(&decoysitev1.AssignDecoySiteRequest{SiteId: a.SiteID, NodeIds: a.Nodes, Panel: a.Panel}))
 		if err != nil {
 			return done{}, decoyAPIError(err)
 		}
@@ -971,7 +973,7 @@ var decoySiteVersion = changeSpec[decoyVersionArgs]{
 		if err != nil {
 			return done{}, failure("plan_unreadable", "the stored site archive is unreadable: make a new plan")
 		}
-		out, err := c.cl.DecoySite.AddDecoySiteVersion(c.ctx, connect.NewRequest(&decoysitev1.AddDecoySiteVersionRequest{SiteId: a.SiteID, BundleArchive: archive}))
+		out, err := c.cl.DecoySite.AddDecoySiteVersion(store.WithDecoyBundle(c.ctx, a.BaseSHA256), connect.NewRequest(&decoysitev1.AddDecoySiteVersionRequest{SiteId: a.SiteID, BundleArchive: archive}))
 		if err != nil {
 			return done{}, decoyAPIError(err)
 		}
@@ -986,6 +988,7 @@ type decoyRevertArgs struct {
 	ReasonField
 	SiteID  string `json:"site_id" jsonschema:"the id of the decoy site"`
 	Version uint32 `json:"version" jsonschema:"the number of the earlier version to make current again, from decoy_site_get"`
+	decoyPinned
 }
 
 var decoySiteRevert = changeSpec[decoyRevertArgs]{
@@ -1026,12 +1029,16 @@ var decoySiteRevert = changeSpec[decoyRevertArgs]{
 			standingFacts(r.GetSite(), r.GetNodes()), diff)
 		return &planned{
 			Summary: fmt.Sprintf("Make version %d of a decoy site the current one again; %d node(s) that stand on it are sent its files. The owner must approve this change before it is applied.", a.Version, len(r.GetNodes())),
-			Facts:   facts, Danger: decoyDangers(len(r.GetNodes()), r.GetSite().GetOnPanel()), Params: decoyRevertArgs{SiteID: a.SiteID, Version: a.Version},
+			Facts:   facts, Danger: decoyDangers(len(r.GetNodes()), r.GetSite().GetOnPanel()), Params: decoyRevertArgs{SiteID: a.SiteID, Version: a.Version, decoyPinned: pinOf(r.GetSite())},
 			AuditParams: map[string]any{"site_id": a.SiteID, "version": a.Version},
 		}, nil
 	},
 	apply: func(c *call, a decoyRevertArgs, _ Plan) (done, error) {
-		out, err := c.cl.DecoySite.RevertDecoySite(c.ctx, connect.NewRequest(&decoysitev1.RevertDecoySiteRequest{SiteId: a.SiteID, Seq: a.Version}))
+		// the files the card listed as changing are the ones that change
+		if err := c.decoyUnchanged(a.SiteID, a.decoyPinned); err != nil {
+			return done{}, err
+		}
+		out, err := c.cl.DecoySite.RevertDecoySite(store.WithDecoyBundle(c.ctx, a.PlanBundle), connect.NewRequest(&decoysitev1.RevertDecoySiteRequest{SiteId: a.SiteID, Seq: a.Version}))
 		if err != nil {
 			return done{}, decoyAPIError(err)
 		}

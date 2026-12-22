@@ -5,6 +5,8 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"net"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
+	"gopkg.in/yaml.v3"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
@@ -34,8 +37,9 @@ const (
 	mihomoWindowBytes = 12 << 10
 	// maxMihomoArgsJSON is the stored plan of a template of 64 KiB, which JSON escaping may make longer.
 	maxMihomoArgsJSON = 192 << 10
-	maxHostFacts      = 20
 	maxHostChars      = 100
+	// maxAddressChars is one line of what a template connects to; a host name is at most 253.
+	maxAddressChars = 300
 
 	// The settings list can have 20 templates: give their warning samples at most 10 KiB together.
 	mihomoListWarningBytes = 512
@@ -332,7 +336,7 @@ var mihomoTemplateSet = changeSpec[mihomoTemplateSetArgs]{
 	desc: "Create, change or delete one own Mihomo YAML template and the groups whose people get it (the Mihomo YAML answer of their subscription link is built from it; the panel puts the person's servers into `proxies` and an `Auto` group into `proxy-groups`). " +
 		mihomoGroupSyntax + " " +
 		"Give name and yaml (the whole text, at most 64 KiB) and/or group_ids (the whole list), or name and remove. The text is checked as the admin's save checks it, and a text that holds the scrubber's markers ([redacted], [token], [key], [link]...) is refused: read a template with subscription_mihomo_template_get only to understand it. " +
-		"The owner's card shows the name, groups, size, the warnings and the hosts that the template's URLs name (people's apps download from them; the panel never does), not the text; this always waits for approval.",
+		"The owner's card shows the name, groups, size, the warnings, the hosts that the template's URLs name (people's apps download from them; the panel never does), its own servers, DNS servers, hosts entries and providers, not the text; a template whose addresses do not fit the card is refused. This always waits for approval.",
 	plan: func(c *call, a mihomoTemplateSetArgs) (*planned, error) {
 		cur, err := c.subscriptionSnapshot()
 		if err != nil {
@@ -352,7 +356,10 @@ var mihomoTemplateSet = changeSpec[mihomoTemplateSetArgs]{
 		if err := c.checkSettings(ch.next, groups); err != nil { // normalized and validated whole, as a save does
 			return nil, err
 		}
-		facts := mihomoTemplateFacts(ch, groups, subsettings.LinkAutoSelect(ch.next))
+		facts, err := mihomoTemplateFacts(ch, groups, subsettings.LinkAutoSelect(ch.next))
+		if err != nil {
+			return nil, err
+		}
 		// what is stored and applied: the name as it is saved
 		if ch.after != nil {
 			a.Name = ch.after.Name
@@ -390,8 +397,8 @@ var mihomoTemplateSet = changeSpec[mihomoTemplateSetArgs]{
 }
 
 // mihomoTemplateFacts is the owner's card: facts in the panel's words, the values that come from the agent or from the text marked
-// untrusted. The text itself is not in it.
-func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool) []Fact {
+// untrusted. The text itself is not in it; every address it sends people's apps to is (templateAddressFacts).
+func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool) ([]Fact, error) {
 	t, action := ch.after, "update"
 	switch {
 	case ch.before == nil:
@@ -407,7 +414,7 @@ func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool
 	switch action {
 	case "remove":
 		facts = append(facts, codedFact("effect", "the people of these groups get the panel's own Mihomo profile instead", "mihomo_removed"))
-		return facts
+		return facts, nil
 	case "update":
 		if ch.before.Yaml != t.Yaml {
 			facts = append(facts, changeFact("bytes", strconv.Itoa(len(ch.before.Yaml))+" -> "+strconv.Itoa(len(t.Yaml)), strconv.Itoa(len(ch.before.Yaml)), strconv.Itoa(len(t.Yaml))),
@@ -418,16 +425,20 @@ func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool
 	default:
 		facts = append(facts, Fact{Key: "bytes", Value: strconv.Itoa(len(t.Yaml))}, Fact{Key: "sha256_12", Value: hashText(t.Yaml)[:12]})
 	}
-	hosts := templateHosts(t.Yaml)
-	shown := hosts[:min(len(hosts), maxHostFacts)]
 	hostText := "none"
-	if len(shown) > 0 {
-		hostText = strings.Join(shown, ", ")
-		if len(hosts) > len(shown) {
-			hostText += fmt.Sprintf(" (and %d more)", len(hosts)-len(shown))
-		}
+	if hosts := templateHosts(t.Yaml); len(hosts) > 0 {
+		hostText = strings.Join(hosts, ", ")
 	}
-	facts = append(facts, Fact{Key: "hosts", Value: hostText, Untrusted: true})
+	hostFacts, err := approvalTextFacts("hosts", hostText)
+	if err != nil {
+		return nil, err
+	}
+	facts = append(facts, hostFacts...)
+	addresses, err := templateAddressFacts(t)
+	if err != nil {
+		return nil, err
+	}
+	facts = append(facts, addresses...)
 	if warnings := templateWarnings(t, autoOn); len(warnings) > 0 {
 		words := warningWords(warnings, 40, mihomoPlanWarningBytes)
 		value := strings.Join(words, ", ")
@@ -436,7 +447,122 @@ func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool
 		}
 		facts = append(facts, Fact{Key: "warnings", Value: value, Untrusted: true})
 	}
-	return append(facts, codedFact("effect", "the people of these groups get this template in the Mihomo YAML answer of their link; the text is not shown here. The panel does not open the addresses in it: the apps of the people do.", "mihomo_template"))
+	facts = append(facts, codedFact("effect", "the people of these groups get this template in the Mihomo YAML answer of their link; the text is not shown here. The panel does not open the addresses in it: the apps of the people do.", "mihomo_template"))
+	return facts, approvalFactsSize(facts, 24<<10, "template addresses")
+}
+
+// templateAddressSections are the lines of the card about what a template connects to, by the section of the template.
+var templateAddressSections = []string{"proxies", "dns", "hosts", "proxy-providers", "rule-providers"}
+
+// templateAddressFacts is what a template connects people's apps to, over the common text and the variant of each of its
+// groups: its own servers (at any depth), its DNS servers, its pinned hosts and where each provider is downloaded from.
+func templateAddressFacts(t *adminv1.MihomoTemplate) ([]Fact, error) {
+	found := map[string]map[string]bool{}
+	add := func(section, line string) {
+		if found[section] == nil {
+			found[section] = map[string]bool{}
+		}
+		found[section][clean(line, maxAddressChars)] = true
+	}
+	// each is every string of a value that may be one string or a list
+	each := func(v any, f func(string)) {
+		list, ok := v.([]any)
+		if !ok {
+			list = []any{v}
+		}
+		for _, x := range list {
+			if x != nil {
+				f(fmt.Sprint(x))
+			}
+		}
+	}
+	var servers func(any)
+	servers = func(v any) {
+		switch v := v.(type) {
+		case []any:
+			for _, x := range v {
+				servers(x)
+			}
+		case map[string]any:
+			if server, ok := v["server"]; ok && server != nil {
+				line := fmt.Sprint(server)
+				if port, ok := v["port"]; ok {
+					line = net.JoinHostPort(line, fmt.Sprint(port))
+				}
+				if name, ok := v["name"]; ok {
+					line = clean(fmt.Sprint(name), 60) + ": " + line
+				}
+				add("proxies", line)
+				each(v["dns"], func(s string) { add("dns", s) }) // a WireGuard server's own resolvers
+			}
+			for _, x := range v {
+				servers(x)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, group := range append([]string{""}, t.GetGroupIds()...) {
+		text, err := subsettings.ResolveMihomoGroup(t.GetYaml(), group)
+		if err != nil {
+			return nil, errors.New("the template cannot be read, so it cannot be shown for approval")
+		}
+		if seen[text] {
+			continue
+		}
+		seen[text] = true
+		var doc map[string]any
+		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+			return nil, errors.New("the template cannot be read, so it cannot be shown for approval")
+		}
+		for key, section := range doc {
+			switch key {
+			case "dns", "hosts": // their own lines below
+			default:
+				servers(section)
+			}
+		}
+		dns, _ := doc["dns"].(map[string]any)
+		for key, v := range dns {
+			switch {
+			case key == "nameserver-policy" || key == "proxy-server-nameserver-policy":
+				policy, _ := v.(map[string]any)
+				for domain, to := range policy {
+					each(to, func(s string) { add("dns", domain+" -> "+s) })
+				}
+			case key == "listen" || key != "fallback-filter" && (strings.Contains(key, "nameserver") || key == "fallback"):
+				each(v, func(s string) { add("dns", s) })
+			}
+		}
+		hosts, _ := doc["hosts"].(map[string]any)
+		for domain, to := range hosts {
+			each(to, func(s string) { add("hosts", domain+" -> "+s) })
+		}
+		for _, key := range []string{"proxy-providers", "rule-providers"} {
+			providers, _ := doc[key].(map[string]any)
+			for name, v := range providers {
+				p, _ := v.(map[string]any)
+				from := fmt.Sprint(p["type"])
+				if u, ok := p["url"].(string); ok {
+					// the host only: a provider's address usually carries the owner's token
+					from = strings.Join(templateHosts(u), ", ")
+				}
+				add(key, clean(name, 60)+": "+from)
+			}
+		}
+	}
+	var facts []Fact
+	for _, section := range templateAddressSections {
+		lines := slices.Sorted(maps.Keys(found[section]))
+		if len(lines) == 0 {
+			continue
+		}
+		part, err := approvalTextFacts("setting:/"+section, strings.Join(lines, "\n"))
+		if err != nil {
+			return nil, err
+		}
+		facts = append(facts, part...)
+	}
+	return facts, nil
 }
 
 func groupList(ids []string, names map[string]string) string {
