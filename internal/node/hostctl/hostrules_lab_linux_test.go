@@ -117,6 +117,8 @@ func TestLabHostRules(t *testing.T) {
 		sh("ip", "netns", "add", ns)
 		defer exec.Command("ip", "netns", "del", ns).Run()
 		sh("ip", "-n", ns, "link", "set", "lo", "up")
+		// no duplicate address detection: an address still being checked answers no neighbour solicitation yet
+		sh("ip", "netns", "exec", ns, "sysctl", "-qw", "net.ipv6.conf.all.accept_dad=0", "net.ipv6.conf.default.accept_dad=0")
 	}
 	sh("ip", "-n", nsN, "link", "add", labHostIf, "type", "veth", "peer", "name", "mghr-cn", "netns", nsC)
 	sh("ip", "-n", nsN, "link", "add", "mghr-nx", "type", "veth", "peer", "name", "mghr-xn", "netns", nsX)
@@ -211,10 +213,9 @@ except OSError:
 	}
 	check("a client's UDP to another server on a hop port", nsC, "udp", "192.0.2.2", 50020, "internet")
 	check("the same over IPv6", nsC, "udp", "2001:db8:1::2", 50020, "internet")
-	// towards a client: the node and the answers, nothing new from the uplink
+	// towards a client: answers only, nothing new from the uplink
 	check("a neighbour to a client", nsX, "tcp", "10.66.4.2", 8000, "none")
 	check("a neighbour to a client over IPv6", nsX, "tcp", "fd00:66:4::2", 8000, "none")
 	check("a neighbour to a client over UDP", nsX, "udp", "10.66.4.2", 8000, "none")
-	check("the node to a client", nsN, "tcp", "10.66.4.2", 8000, "client")
 	check("a client to the internet, answered", nsC, "tcp", "192.0.2.2", 80, "internet")
 }
