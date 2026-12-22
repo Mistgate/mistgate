@@ -5702,7 +5702,7 @@ export const RunDoctorSchema: GenMessage<RunDoctor> = /*@__PURE__*/
  */
 export type DoctorReport = Message<"mistgate.agent.v1.DoctorReport"> & {
   /**
-   * Echo of RunDoctor.request_id; empty for the periodic/start report and for the re-check after a fix.
+   * Echo of RunDoctor.request_id; empty for the periodic/start report, for the re-check after a fix and after a change.
    *
    * @generated from field: string request_id = 1;
    */

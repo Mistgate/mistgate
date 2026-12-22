@@ -291,6 +291,8 @@ func (h *tunHost) SetTunnelDNS(_ context.Context, ts []hostctl.Tunnel) error {
 	return h.dnsErr
 }
 
+func (h *tunHost) RetryNow() { h.ord.add("retry") }
+
 func (h *tunHost) redirects() [][]hostctl.Tunnel {
 	h.tmu.Lock()
 	defer h.tmu.Unlock()

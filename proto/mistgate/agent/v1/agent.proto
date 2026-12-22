@@ -146,7 +146,8 @@ package mistgate.agent.v1;
 //     while a run is in progress is answered with DoctorReport{error: "busy"}.
 //   - WHAT A REPORT HOLDS. A full run (RunDoctor.checks empty, or the periodic run) has exactly one
 //     DoctorResult per check id in the CHECK IDS list below, in that order, so the panel replaces its stored
-//     set. A partial run (RunDoctor.checks non-empty, or the re-check after a fix) has partial = true and
+//     set. A partial run (RunDoctor.checks non-empty, the re-check after a fix, or what the agent sends by
+//     itself when it sees a change, of node_resolver or warp_path for one) has partial = true and
 //     only those ids; the panel merges by id. An unknown id in RunDoctor.checks yields
 //     DoctorResult{status: SKIP, detail: "unknown check"}, never an error. A check that cannot run on this
 //     host (container virtualisation, no systemd, not root) is SKIP with a detail, never a false OK.
@@ -2710,7 +2711,7 @@ message RunDoctor {
 
 // Node -> panel. seq = 0 (snapshot, not reliable).
 message DoctorReport {
-  // Echo of RunDoctor.request_id; empty for the periodic/start report and for the re-check after a fix.
+  // Echo of RunDoctor.request_id; empty for the periodic/start report, for the re-check after a fix and after a change.
   string request_id = 1;
   repeated DoctorResult results = 2;
   // true: only a subset of checks ran; merge by id instead of replacing the stored set.

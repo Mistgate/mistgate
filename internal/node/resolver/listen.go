@@ -89,8 +89,8 @@ func (h *Resolver) Listen(tunnels []netip.Prefix, ports [2]uint16) ([]netip.Addr
 }
 
 // Restart forgets the core with its cache and closes the sockets of Listen: the next query makes a new core and the next
-// Listen opens new sockets. The counters, the block list and the switch stay, and a query that runs is finished by the core
-// it began with.
+// Listen opens new sockets. The counters, the block list and the switch stay. A query that runs is finished by the core it
+// began with, but its UDP answer into a tunnel has no socket to leave by: the app asks again.
 func (h *Resolver) Restart() {
 	h.mu.Lock()
 	h.fold()

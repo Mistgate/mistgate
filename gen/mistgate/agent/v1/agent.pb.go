@@ -10361,7 +10361,7 @@ func (x *RunDoctor) GetChecks() []string {
 // Node -> panel. seq = 0 (snapshot, not reliable).
 type DoctorReport struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Echo of RunDoctor.request_id; empty for the periodic/start report and for the re-check after a fix.
+	// Echo of RunDoctor.request_id; empty for the periodic/start report, for the re-check after a fix and after a change.
 	RequestId string          `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	Results   []*DoctorResult `protobuf:"bytes,2,rep,name=results,proto3" json:"results,omitempty"`
 	// true: only a subset of checks ran; merge by id instead of replacing the stored set.

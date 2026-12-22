@@ -2172,7 +2172,7 @@ type job struct {
 	kmodReapply   bool // a boot or repair module unit ended and the kernel backend is available
 	retire        *pb.Retire
 	sweep         bool
-	// restartResolver is a sweep that starts the node resolver again first.
+	// restartResolver makes a sweep start the node resolver again; res hears of its end.
 	restartResolver bool
 	// res, when set, receives the restart's CommandResult instead of the stream (the doctor's restart_inbound).
 	res chan *pb.CommandResult
@@ -2251,11 +2251,7 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.reapplyAwgAfterKmod(ctx)
 	case j.retire != nil:
 		a.retire(ctx, j)
-	case j.sweep || j.restartResolver:
-		if j.restartResolver {
-			a.cfg.ResolverRestart()
-			a.health.restarts.Add(1)
-		}
+	case j.sweep:
 		a.restoreTables(ctx)
 		if forwardFix, ok := a.host.(hostctl.ForwardExceptionReassertor); ok {
 			if err := forwardFix.ReassertForwardExceptions(ctx); err != nil {
@@ -2265,6 +2261,13 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.syncOwnedIPv6(ctx)
 		a.saveResolverSwitch()
 		a.persistModel(nil, true)
+		if j.restartResolver { // here, so that the tunnels are without sockets only for as long as the reconcile takes
+			if r, ok := a.host.(hostctl.Retrier); ok {
+				r.RetryNow()
+			}
+			a.cfg.ResolverRestart()
+			a.health.restarts.Add(1) // after it: a check under the new number is of the new core
+		}
 		// at revision 0 only a subscription host or mirror has something to run (its role, before the panel sent anything)
 		if m := a.snapshotModel(); m != nil && m.revision != 0 {
 			a.reconcile(ctx, m, nil)

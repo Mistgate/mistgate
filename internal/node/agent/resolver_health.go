@@ -146,7 +146,7 @@ func (h *resolverHealth) tell() {
 // recheckResolver sends the doctor's word on the resolver anew: its next report may be ten minutes away. What changes here
 // comes once a check or once a sweep, so nothing holds it back further. It waits for nothing and may be called with h.mu held.
 func (a *Agent) recheckResolver() {
-	if a.runCtx == nil || a.doc == nil || a.cur.Load() == nil { // without a stream the report after the next connect has it
+	if a.runCtx == nil || a.cur.Load() == nil { // without a stream the report after the next connect has it
 		return
 	}
 	go a.recheck(a.runCtx, []string{doctor.CheckNodeResolver})
@@ -157,7 +157,7 @@ func (a *Agent) recheckResolver() {
 func (a *Agent) doctorRestartResolver(ctx context.Context) error {
 	done := make(chan *pb.CommandResult, 1)
 	select {
-	case a.jobs <- job{restartResolver: true, res: done}:
+	case a.jobs <- job{sweep: true, restartResolver: true, res: done}:
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -309,11 +309,16 @@ func (a *Agent) noteResolverUFW(fault bool) {
 	a.faultsNoted(changed)
 }
 
-// faultsNoted sends the doctor's word when the faults changed. After a switch or a restart the check that is on its way does
-// it: now the doctor could say no more than "pending". h.mu is held.
+// faultsNoted sends the doctor's word when the faults changed. After a switch or a restart it leaves that to the check that
+// is on its way, which knows more; with the last check forgotten its result is news, whatever it is. h.mu is held.
 func (a *Agent) faultsNoted(changed bool) {
-	if _, key := a.resolverMode(); changed && key != "" && a.health.of == key {
+	if !changed {
+		return
+	}
+	if _, key := a.resolverMode(); key != "" && a.health.of == key {
 		a.recheckResolver()
+	} else {
+		a.health.of = ""
 	}
 }
 

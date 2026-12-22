@@ -521,6 +521,11 @@ func TestTunnelDNSIsApartFromTheTunnelTable(t *testing.T) {
 	if err := h.SetTunnelDNS(ctx, ts); err == nil || len(*calls) != n {
 		t.Fatalf("before the retry time: err %v, calls %d -> %d", err, n, len(*calls))
 	}
+	h.RetryNow()
+	if err := h.SetTunnelDNS(ctx, ts); err == nil || len(*calls) == n {
+		t.Fatalf("asked to retry now: err %v, calls %d -> %d", err, n, len(*calls))
+	}
+	n, now = len(*calls), now.Add(tunnelDNSRetryInterval-time.Nanosecond)
 	refuse = false
 	now = now.Add(time.Nanosecond)
 	if err := h.SetTunnelDNS(ctx, ts); err != nil || len(*calls) == n {

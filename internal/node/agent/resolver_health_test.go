@@ -489,11 +489,17 @@ func TestDoctorRestartsTheNodeResolver(t *testing.T) {
 	apply(1, true, tunnel)
 	c.next(t, time.Minute)
 
-	ctx, cancel := context.WithCancel(t.Context())
+	limit, stop := context.WithTimeout(t.Context(), 30*time.Second) // only against a hang
+	defer stop()
+	ctx, cancel := context.WithCancel(limit)
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- x.a.doctorRestartResolver(ctx) }()
-	<-begun
+	select {
+	case <-begun:
+	case <-limit.Done():
+		t.Fatal("the worker never began")
+	}
 	cancel() // the worker is in the middle of it
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Errorf("the wait ended with %v", err)
@@ -501,16 +507,20 @@ func TestDoctorRestartsTheNodeResolver(t *testing.T) {
 	close(gate)
 	c.next(t, time.Minute)
 	wantCheck(t, x.harness, "the wait was given up", modeSelf, checkOK, "")
-	if all, at := x.ord.all(), x.ord.index("restart"); at < 0 || !slices.Contains(all[at:], "sockets:1") || ck.called() != 2 {
-		t.Errorf("the sockets did not open again: %v, %d checks", all, ck.called())
+	if all, at := x.ord.all(), x.ord.index("restart"); at < 0 || !slices.Contains(all[:at], "retry") || !slices.Contains(all[at:], "sockets:1") || ck.called() != 2 {
+		t.Errorf("the sockets did not open again, or refused rules wait: %v, %d checks", all, ck.called())
 	}
 
 	// The panel gives the node servers while the check runs: its result is of the old way, the next one counts.
-	ck.mu.Lock()
-	ck.hold = make(chan struct{})
-	ck.mu.Unlock()
-	go func() { done <- x.a.doctorRestartResolver(t.Context()) }()
-	eventually(t, func() bool { return ck.called() == 3 }, "the new check")
+	held := func(calls int) { // a restart up to its check, which waits for release
+		t.Helper()
+		ck.mu.Lock()
+		ck.hold = make(chan struct{})
+		ck.mu.Unlock()
+		go func() { done <- x.a.doctorRestartResolver(limit) }()
+		eventually(t, func() bool { return ck.called() == calls }, "the new check")
+	}
+	held(3)
 	select {
 	case err := <-done:
 		t.Fatalf("it came back before the check was over: %v", err)
@@ -525,7 +535,7 @@ func TestDoctorRestartsTheNodeResolver(t *testing.T) {
 	}
 	wantCheck(t, x.harness, "switched meanwhile", modeServers, checkOK, "")
 
-	if err := x.a.doctorRestartResolver(t.Context()); err != nil || ck.called() != 5 {
+	if err := x.a.doctorRestartResolver(limit); err != nil || ck.called() != 5 {
 		t.Errorf("restarted: %v after %d checks", err, ck.called())
 	}
 	// What a sweep could not put up is told without waiting for a check.
@@ -535,16 +545,21 @@ func TestDoctorRestartsTheNodeResolver(t *testing.T) {
 		code = nextDoctor(t, x.harness).Results[0].DetailCode
 	}
 	f.hold()
+	held(6)
 	apply(3, false)
-	if err := x.a.doctorRestartResolver(t.Context()); err == nil {
-		t.Error("a resolver that is off was restarted")
+	ck.release()
+	if err := <-done; err == nil || limit.Err() != nil {
+		t.Errorf("switched off meanwhile: %v", err)
+	}
+	if err := x.a.doctorRestartResolver(limit); err == nil || limit.Err() != nil {
+		t.Errorf("a resolver that is off: %v", err)
 	}
 }
 
 // The panel hears at once what became of the resolver, and nothing while it stays as it is.
 func TestDoctorReportFollowsTheNodeResolver(t *testing.T) {
 	bad := checkAnswer{err: errors.New("unavailable")}
-	ck, c := &fakeCheck{answers: []checkAnswer{{}, bad, bad, {}}}, newCheckClock()
+	ck, c := &fakeCheck{answers: []checkAnswer{{}, bad, bad, bad, bad, {}}}, newCheckClock()
 	h := newHarness(t, harnessOpts{noStart: true, cfg: func(cfg *Config) {
 		cfg.ResolverCheck, cfg.ResolverRestart = ck.check, func() {}
 	}})
@@ -566,7 +581,15 @@ func TestDoctorReportFollowsTheNodeResolver(t *testing.T) {
 	c.next(t, time.Minute)
 	word(doctor.CodeNodeResolverDown)
 
-	h.panel.send(&pb.ConnectResponse{Message: &pb.ConnectResponse_ApplyFix{ApplyFix: &pb.ApplyFix{RequestId: "req_fix", FixId: doctor.FixRestartResolver}}})
+	fix := &pb.ConnectResponse{Message: &pb.ConnectResponse_ApplyFix{ApplyFix: &pb.ApplyFix{RequestId: "req_fix", FixId: doctor.FixRestartResolver}}}
+	h.panel.send(fix)
+	endPause(c.next(t, 5*time.Second))
+	c.next(t, time.Minute)
+	if r := h.panel.nextCmd(); r.Ok || r.RequestId != "req_fix" {
+		t.Fatalf("a restart that did not help: %+v", r)
+	}
+	word(doctor.CodeNodeResolverDown) // the agent looks again only after a fix that helped: this is the new check's word
+	h.panel.send(fix)
 	if r := h.panel.nextCmd(); !r.Ok || r.RequestId != "req_fix" || r.Affected != 1 {
 		t.Fatalf("the fix: %+v", r)
 	}
