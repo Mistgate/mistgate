@@ -21,15 +21,17 @@ import (
 	"github.com/mistgate/mist/pipe"
 	"github.com/mistgate/mist/session"
 	"golang.org/x/crypto/acme"
-	"golang.org/x/net/netutil"
 
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
+	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
 )
 
 var Factory engine.Factory = New
+
+type connKey struct{} // the connection a request came on
 
 type eng struct {
 	env      engine.Env
@@ -193,9 +195,16 @@ func (in *inbound) start(ctx context.Context) error {
 		return errors.New("mist: could not bind TCP listener")
 	}
 	in.sessions = session.NewServer(session.ServerConfig{Dial: in.dial, Traffic: in.traffic, Allow: in.allow})
-	handler := pipe.Handler(in.authorize, in.sessions.Serve)
 	protocols := new(http.Protocols)
 	protocols.SetHTTP2(true)
+	// Connections that have not logged in are bounded: the oldest one of the busiest address makes room. A logged-in one
+	// is not counted; the sessions have limits of their own.
+	limiter := sitehttp.NewTunnelLimiter()
+	mux := func(ctx context.Context, principal string, stream io.ReadWriteCloser) {
+		limiter.MarkAuthenticated(ctx.Value(connKey{}))
+		in.sessions.Serve(ctx, principal, stream)
+	}
+	handler := pipe.Handler(in.authorize, mux)
 	in.http = &http.Server{
 		Protocols: protocols, HTTP2: &http.HTTP2Config{MaxConcurrentStreams: 32},
 		TLSConfig: &tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", acme.ALPNProto}, GetCertificate: in.cert.GetCertificate},
@@ -206,13 +215,30 @@ func (in *inbound) start(ctx context.Context) error {
 			}
 			handler.ServeHTTP(w, r)
 		}),
-		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
+		// The handshake and the first request: a connection that says nothing is let go soon.
+		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
+		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
+			return context.WithValue(ctx, connKey{}, conn)
+		},
+		ConnState: func(conn net.Conn, state http.ConnState) {
+			switch state {
+			case http.StateNew:
+				limiter.Add(conn, conn.RemoteAddr(), func() {
+					if tc, ok := conn.(*tls.Conn); ok {
+						conn = tc.NetConn() // no close_notify: its write could hold up the accept loop
+					}
+					_ = conn.Close()
+				})
+			case http.StateClosed, http.StateHijacked:
+				limiter.Remove(conn)
+			}
+		},
 		ErrorLog: log.New(io.Discard, "", 0),
 	}
 	in.done = make(chan struct{})
 	go func() {
 		defer close(in.done)
-		_ = in.http.ServeTLS(netutil.LimitListener(in.ln, 128), "", "")
+		_ = in.http.ServeTLS(in.ln, "", "")
 		_ = in.http.Close()
 		_ = in.sessions.Close()
 	}()

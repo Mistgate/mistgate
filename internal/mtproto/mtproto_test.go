@@ -637,8 +637,8 @@ func TestSessionLimits(t *testing.T) {
 	})
 }
 
-// TestServeListenerAdmitsFirst: connections over the handshake limits are closed by the accept loop, without a
-// goroutine each.
+// TestServeListenerAdmitsFirst: over the handshake limits the accept loop closes the oldest pending connection, so only
+// the limit's worth of them, and of goroutines, stays.
 func TestServeListenerAdmitsFirst(t *testing.T) {
 	srv, err := New(Config{Domains: []string{testDomain}, MaxHandshakesPerAddr: 2, HandshakeTimeout: 5 * time.Second})
 	if err != nil {
@@ -658,9 +658,9 @@ func TestServeListenerAdmitsFirst(t *testing.T) {
 		}
 		conns = append(conns, c)
 	}
-	waitFor(t, "the refused connections to be closed", func() bool {
+	waitFor(t, "the oldest connections to be closed", func() bool {
 		closed := 0
-		for _, c := range conns[2:] {
+		for _, c := range conns[:20] {
 			_ = c.SetReadDeadline(time.Now().Add(time.Millisecond))
 			if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
 				closed++
@@ -668,8 +668,11 @@ func TestServeListenerAdmitsFirst(t *testing.T) {
 		}
 		return closed == 20
 	})
-	if n := srv.spawned.Load(); n != 2 {
-		t.Fatalf("%d goroutines for 2 admitted connections", n)
+	srv.guard.mu.Lock()
+	pending := srv.guard.total
+	srv.guard.mu.Unlock()
+	if pending != 2 {
+		t.Fatalf("%d handshakes pending, want 2", pending)
 	}
 	_ = ln.Close()
 	srv.CloseAll()
@@ -682,32 +685,39 @@ func TestServeListenerAdmitsFirst(t *testing.T) {
 }
 
 func TestHandshakeLimits(t *testing.T) {
-	refused := func(t *testing.T, h *harness) {
+	// The connection over the limit is taken in and the oldest pending one makes room for it.
+	oldestGoes := func(t *testing.T, h *harness) {
 		t.Helper()
-		start := time.Now()
-		conn := h.dial()
-		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
-		_, err := conn.Read(make([]byte, 1))
-		if err == nil || errors.Is(err, os.ErrDeadlineExceeded) || time.Since(start) > 2*time.Second {
-			t.Fatalf("the connection over the limit was not closed at once: %v", err)
+		pending := func(n uint64) func() bool {
+			return func() bool {
+				h.srv.guard.mu.Lock()
+				defer h.srv.guard.mu.Unlock()
+				return h.srv.guard.seq == n && h.srv.guard.total == int(min(n, 2))
+			}
+		}
+		closed := func(c net.Conn, within time.Duration) bool {
+			_ = c.SetReadDeadline(time.Now().Add(within))
+			_, err := c.Read(make([]byte, 1))
+			return err != nil && !errors.Is(err, os.ErrDeadlineExceeded)
+		}
+		first := h.dial()
+		waitFor(t, "one handshake", pending(1))
+		second := h.dial()
+		waitFor(t, "two handshakes", pending(2))
+		third := h.dial()
+		waitFor(t, "the third to take a slot", pending(3))
+		if !closed(first, 2*time.Second) {
+			t.Fatal("the oldest pending connection was not closed")
+		}
+		if closed(second, 100*time.Millisecond) || closed(third, 100*time.Millisecond) {
+			t.Fatal("a newer connection was closed")
 		}
 	}
 	t.Run("per address", func(t *testing.T) {
-		h := newHarness(t, func(c *Config, _ *harness) { c.MaxHandshakesPerAddr = 2 }, nil)
-		h.dial()
-		h.dial()
-		waitFor(t, "two handshakes", func() bool { h.srv.guard.mu.Lock(); defer h.srv.guard.mu.Unlock(); return h.srv.guard.total == 2 })
-		refused(t, h)
-		if err := h.serveErr(); !errors.Is(err, ErrBusy) {
-			t.Fatalf("Serve = %v", err)
-		}
+		oldestGoes(t, newHarness(t, func(c *Config, _ *harness) { c.MaxHandshakesPerAddr = 2 }, nil))
 	})
 	t.Run("per server", func(t *testing.T) {
-		h := newHarness(t, func(c *Config, _ *harness) { c.MaxHandshakes, c.MaxHandshakesPerAddr = 2, 10 }, nil)
-		h.dial()
-		h.dial()
-		waitFor(t, "two handshakes", func() bool { h.srv.guard.mu.Lock(); defer h.srv.guard.mu.Unlock(); return h.srv.guard.total == 2 })
-		refused(t, h)
+		oldestGoes(t, newHarness(t, func(c *Config, _ *harness) { c.MaxHandshakes, c.MaxHandshakesPerAddr = 2, 10 }, nil))
 	})
 	t.Run("deadline", func(t *testing.T) {
 		h := newHarness(t, func(c *Config, _ *harness) { c.HandshakeTimeout = 300 * time.Millisecond }, nil)
@@ -722,8 +732,8 @@ func TestHandshakeLimits(t *testing.T) {
 	})
 }
 
-// TestFailureBudget: hellos for the domain that fail the HMAC cost one scan per credential until the address's budget
-// is spent, then nothing; hellos for another domain never cost a scan.
+// TestFailureBudget: hellos for the domain that fail the HMAC cost one scan per credential and a unit of the address's
+// budget (what is past it takes turns, TestOverBudgetScansTakeTurns); hellos for another domain never cost a scan.
 func TestFailureBudget(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	send := func(hello []byte) {
@@ -745,15 +755,6 @@ func TestFailureBudget(t *testing.T) {
 	if n := h.srv.scans.Load(); n != failBurst*2 {
 		t.Fatalf("scans = %d, want %d", n, failBurst*2)
 	}
-	send(mtprototest.Hello(testKey(9), testDomain, h.clk.Unix()))
-	if n := h.srv.scans.Load(); n != failBurst*2 {
-		t.Fatalf("a spent budget still scanned (%d)", n)
-	}
-	// A spent budget turns the address's clients away too, until it refills.
-	if _, err := mtprototest.Start(h.dial(), testKey(1), h.hello(testKey(1))); !errors.Is(err, mtprototest.ErrNotProxy) {
-		t.Fatalf("a client got through a spent budget: %v", err)
-	}
-	<-h.fallbacks
 	h.clk.Add(failInterval)
 	h.client(testKey(1), mtprototest.TagPadded, 2)
 	// The scan that authenticated was refunded: one more failure fits.
@@ -900,5 +901,65 @@ func TestDCTargets(t *testing.T) {
 	}
 	if got := o.dcTargets(2); strings.Join(got, ",") != strings.Join(main, ",") {
 		t.Fatalf("override fall-through: %v", got)
+	}
+}
+
+// An address may be many people, a relay of the node or a carrier's NAT. Strangers from it that fill the handshake
+// slots or spend the failure budget do not turn its clients away.
+func TestSharedAddressIsNotShutOut(t *testing.T) {
+	t.Run("silent connections", func(t *testing.T) {
+		h := newHarness(t, func(c *Config, _ *harness) { c.MaxHandshakesPerAddr = 4 }, nil)
+		for range 20 {
+			h.dial()
+		}
+		h.client(testKey(1), mtprototest.TagPadded, 2)
+	})
+	t.Run("server full", func(t *testing.T) {
+		h := newHarness(t, func(c *Config, _ *harness) { c.MaxHandshakes, c.MaxHandshakesPerAddr = 4, 8 }, nil)
+		for range 20 {
+			h.dial()
+		}
+		h.client(testKey(1), mtprototest.TagPadded, 2)
+	})
+	t.Run("bad hellos", func(t *testing.T) {
+		h := newHarness(t, nil, nil)
+		for range failBurst + 4 {
+			conn := h.dial()
+			_, _ = conn.Write(mtprototest.Hello(testKey(9), testDomain, h.clk.Unix()))
+			readAll(t, conn)
+			<-h.fallbacks
+		}
+		h.client(testKey(1), mtprototest.TagPadded, 2)
+	})
+}
+
+// TestOverBudgetScansTakeTurns: past its failure budget an address is scanned one hello at a time for the whole server,
+// so a flood of hellos costs at most one core.
+func TestOverBudgetScansTakeTurns(t *testing.T) {
+	h := newHarness(t, nil, nil)
+	bad := func() net.Conn {
+		conn := h.dial()
+		_, _ = conn.Write(mtprototest.Hello(testKey(9), testDomain, h.clk.Unix()))
+		return conn
+	}
+	for range failBurst {
+		readAll(t, bad())
+		<-h.fallbacks
+	}
+	h.srv.overBudget.Lock() // another scan over budget is running
+	before := h.srv.scans.Load()
+	conns := []net.Conn{bad(), bad()}
+	select {
+	case <-h.fallbacks:
+		t.Fatal("a scan over budget did not wait its turn")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if n := h.srv.scans.Load(); n != before {
+		t.Fatalf("%d scans while waiting", n-before)
+	}
+	h.srv.overBudget.Unlock()
+	for _, c := range conns {
+		readAll(t, c)
+		<-h.fallbacks
 	}
 }
