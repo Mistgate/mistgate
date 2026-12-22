@@ -204,17 +204,19 @@ func mirrorSetPlanTool() toolDef {
 				facts = append(facts, codedFact("dns", "The name does not point at the node: found "+found+", expected "+expected+" (check skipped).", "mirror_dns_mismatch",
 					"found", found, "expected", expected))
 			}
+			// in every plan and before the other warnings: the card shows the facts and not the summary
+			facts = append(facts, codedFact("warning", "Whoever controls this node can read the subscriptions that pass through it and the password typed on the subscription page.", "mirror_node_reads"))
 			if check.GetTakesOverPort() {
 				facts = append(facts, codedFact("warning", "The node's TCP 443 becomes shared: the connections open on it now break once.", "mirror_takes_port"))
 			}
 			if check.GetStrangersSeeMirror() {
-				facts = append(facts, codedFact("warning", "A stranger who opens the node's address without a known name will see the mirror's site.", "mirror_seen_by_strangers"))
+				facts = append(facts, codedFact("warning", "Whoever opens the node by its IP address will see the mirror's site.", "mirror_seen_by_strangers"))
 			}
 			if before != "" {
 				facts = append(facts, mirrorLinksFact(before))
 			}
 			return subHostPlan(c, base, mirrorSetParams{NodeID: id, Node: node, Name: name, Before: before, SkipDNSCheck: skip}, reason,
-				"Let this node serve people's subscriptions under this name, also while the panel cannot be reached. The node ends the TLS, so whoever controls it can read the subscriptions that pass it.", facts)
+				"Let this node serve people's subscriptions under this name, also while the panel cannot be reached.", facts)
 		})
 }
 

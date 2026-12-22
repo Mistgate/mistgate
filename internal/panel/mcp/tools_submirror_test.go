@@ -3,7 +3,9 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -120,7 +122,7 @@ func TestSubscriptionMirrorPlansWaitForTheOwner(t *testing.T) {
 		}
 	}
 	run("subscription_mirror_set", map[string]any{"node_id": "de1", "name": " M1.Example.com. ", "skip_dns_check": true}, "set "+nodeA+" m1.example.com false",
-		`"key":"node","value":"de1","untrusted":true`, `"key":"name","value":"m1.example.com","untrusted":true`, `"mirror_dns_ok"`)
+		`"key":"node","value":"de1","untrusted":true`, `"key":"name","value":"m1.example.com","untrusted":true`, `"mirror_dns_ok"`, `"mirror_node_reads"`)
 	out := mustOK(t, s, "subscription_mirrors_list", map[string]any{})
 	for _, want := range []string{`"node_id":"` + nodeA + `"`, `"name":"m1.example.com"`, `"node_online":true`, `"agent_supported":true`, `"error":"front_down"`, `"cert_error":"dns"`, `"snapshots":7`, `"pass_failed":3`, `"max":1`} {
 		if !strings.Contains(out, want) {
@@ -138,7 +140,7 @@ func TestSubscriptionMirrorPlansWaitForTheOwner(t *testing.T) {
 		t.Fatalf("over the limit: %s", out)
 	}
 	run("subscription_mirror_set", map[string]any{"node_id": "de1", "name": "m2.example.com"}, "set "+nodeA+" m2.example.com false",
-		`"key":"from","value":"m1.example.com"`, `"code":"mirror_links_stop","params":{"name":"m1.example.com"}`)
+		`"key":"from","value":"m1.example.com"`, `"mirror_node_reads"`, `"code":"mirror_links_stop","params":{"name":"m1.example.com"}`)
 	run("subscription_mirror_remove", map[string]any{"node_id": "de1"}, "remove "+nodeA,
 		`"key":"node","value":"de1"`, `"key":"name","value":"m2.example.com"`, `"mirror_leaves_port"`, `"code":"mirror_links_stop","params":{"name":"m2.example.com"}`)
 	if out := mustFail(t, s, "subscription_mirror_remove_plan", map[string]any{"node_id": "de1"}); !strings.Contains(out, "no subscription mirror") {
@@ -170,7 +172,22 @@ func TestSubscriptionMirrorPlanTellsWhatTheCheckFound(t *testing.T) {
 		t.Fatal("a refusal left a plan")
 	}
 
+	// the facts of a plan's card in their order: the code, or the key of one without
+	order := func(p PlanOut) string {
+		t.Helper()
+		var facts []Fact
+		if err := json.Unmarshal([]byte(storedPlan(t, e, p.PlanID).FactsJSON), &facts); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, f := range facts {
+			out = append(out, cmp.Or(f.Code, f.Key))
+		}
+		return strings.Join(out, " ")
+	}
+
 	// the owner's card names the addresses, the agent's answer does not
+	f.is(nodeA, "old.example.com")
 	f.check = &submirrorv1.CheckSubscriptionMirrorResponse{DnsChecked: true, DnsFound: []string{"192.0.2.9", "2001:db8::9"}, DnsExpected: []string{"192.0.2.77"}, TakesOverPort: true, StrangersSeeMirror: true}
 	args["skip_dns_check"] = true
 	out := mustOK(t, s, "subscription_mirror_set_plan", args)
@@ -178,23 +195,23 @@ func TestSubscriptionMirrorPlanTellsWhatTheCheckFound(t *testing.T) {
 	if strings.Contains(out, "192.0.2.") || strings.Contains(out, "2001:db8") || !strings.Contains(out, "mirror_dns_mismatch") {
 		t.Errorf("the agent was told %s", out)
 	}
-	card := storedPlan(t, e, p.PlanID).FactsJSON
-	for _, want := range []string{`"code":"mirror_dns_mismatch","params":{"expected":"192.0.2.77","found":"192.0.2.9, 2001:db8::9"}`, `"mirror_takes_port"`, `"mirror_seen_by_strangers"`} {
-		if !strings.Contains(card, want) {
-			t.Errorf("the card lacks %s: %s", want, card)
-		}
+	if card, want := storedPlan(t, e, p.PlanID).FactsJSON, `"code":"mirror_dns_mismatch","params":{"expected":"192.0.2.77","found":"192.0.2.9, 2001:db8::9"}`; !strings.Contains(card, want) {
+		t.Errorf("the card lacks %s: %s", want, card)
+	}
+	if got, want := order(p), "node name from mirror_dns_mismatch mirror_node_reads mirror_takes_port mirror_seen_by_strangers mirror_links_stop"; got != want {
+		t.Errorf("the card says %s, want %s", got, want)
 	}
 	approvePlan(t, e, p)
 	if applyOf(t, s, "subscription_mirror_set", p.ConfirmToken); !slices.Equal(f.calls, []string{"set " + nodeA + " m1.example.com true"}) {
 		t.Fatalf("calls %v", f.calls)
 	}
 
-	// a panel that cannot look the name up claims nothing about it
+	// a panel that cannot look the name up claims nothing about it; what the node can read is said all the same
 	f.is(nodeA, "")
 	f.check = &submirrorv1.CheckSubscriptionMirrorResponse{}
 	delete(args, "skip_dns_check")
-	if out := mustOK(t, s, "subscription_mirror_set_plan", args); strings.Contains(out, `"dns"`) || strings.Contains(out, `"warning"`) {
-		t.Errorf("an unchecked name: %s", out)
+	if got, want := order(planOf(t, s, "subscription_mirror_set", args)), "node name mirror_node_reads"; got != want {
+		t.Errorf("the card of an unchecked name says %s, want %s", got, want)
 	}
 }
 
