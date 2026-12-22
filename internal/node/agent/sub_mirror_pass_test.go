@@ -288,11 +288,12 @@ func TestSubMirrorPassOnlyWhatIsItsOwn(t *testing.T) {
 		t.Errorf("the panel was asked %d times", p.asked())
 	}
 	s.h.limit = reqlimit.New(mirrorRate, mirrorBurst, mirrorSources)
+	s.h.limit.Now = func() time.Time { return mirrorNow } // stands still: a slow run gets no more requests
 	for range mirrorBurst + 3 {
 		s.list()
 	}
-	if p.asked() > mirrorBurst+1 {
-		t.Errorf("over the limit the panel was still asked: %d", p.asked())
+	if p.asked() != mirrorBurst {
+		t.Errorf("the panel was asked %d times, want %d", p.asked(), mirrorBurst)
 	}
 }
 
