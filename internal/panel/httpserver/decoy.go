@@ -16,7 +16,6 @@ import (
 	"time"
 
 	nodedecoy "github.com/mistgate/mistgate/internal/decoy"
-	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
@@ -231,29 +230,24 @@ func (d *decoy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // isolate keeps the pages of a library site out of the panel's own origin: the admin and the panel's own site can share an
 // address, and the files of a library site are written through the panel. Sandboxed, its scripts run in an origin of their
 // own and reach nothing stored for the panel; its fonts and requests to its own files then need CORS.
-// Only a browser with an admin's session gets these headers. Everyone else has nothing here to protect, and a header that
-// ordinary sites do not send would let a scan find every panel with such a site.
+// Only the browser of a signed-in admin gets these headers (Server.adminBrowser). Everyone else has nothing here to protect,
+// and a header that ordinary sites do not send would let a scan find every panel with such a site.
 // ponytail: an admin who follows a link from another site comes without the (SameSite=Strict) cookie and gets the page
 // unsandboxed; the session cookie is HttpOnly and the admin's path is secret, so its scripts still have nowhere to go.
 // The owner's directory and the built-in page are served as they are.
 func (d *decoy) isolate(w http.ResponseWriter, r *http.Request) {
-	if d.lib == nil || !hasAdminCookie(r) {
+	if d.lib == nil {
 		return
 	}
-	if kind, _ := d.lib.resolve(); kind == "site" {
-		h := w.Header()
-		h["Content-Security-Policy"] = headerSiteCSP[:1:1]
-		h["Access-Control-Allow-Origin"] = headerAnyOrigin[:1:1]
+	if kind, _ := d.lib.resolve(); kind != "site" {
+		return
 	}
-}
-
-func hasAdminCookie(r *http.Request) bool {
-	for _, name := range []string{auth.CookieName, auth.PlainHTTPCookieName} {
-		if _, err := r.Cookie(name); err == nil {
-			return true
-		}
+	if admin, _ := r.Context().Value(adminBrowserKey{}).(func() bool); admin == nil || !admin() {
+		return
 	}
-	return false
+	h := w.Header()
+	h["Content-Security-Policy"] = headerSiteCSP[:1:1]
+	h["Access-Control-Allow-Origin"] = headerAnyOrigin[:1:1]
 }
 
 // robots is the built-in robots.txt, used when the decoy dir has none of its own.

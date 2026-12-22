@@ -750,7 +750,7 @@ var userCreate = changeSpec[userCreateArgs]{
 		if a.Apps != nil && a.Apps.Mistgate != nil {
 			facts = append(facts, codedFact("app_mistgate", onOff(apps.Mistgate), onOff(apps.Mistgate)))
 		}
-		named, err := c.nodeNameFacts(a.Nodes)
+		named, err := c.nodeNameFacts("nodes", a.Nodes)
 		if err != nil {
 			return nil, err
 		}
@@ -779,7 +779,7 @@ var userCreate = changeSpec[userCreateArgs]{
 }
 
 // nodeNameFacts names the nodes of a list; nothing for all nodes.
-func (c *call) nodeNameFacts(n *nodesArg) ([]Fact, error) {
+func (c *call) nodeNameFacts(key string, n *nodesArg) ([]Fact, error) {
 	if n == nil || n.All {
 		return nil, nil
 	}
@@ -795,7 +795,7 @@ func (c *call) nodeNameFacts(n *nodesArg) ([]Fact, error) {
 	for i, id := range n.NodeIDs {
 		out[i] = nm(valueOrDefault(names[id], id))
 	}
-	return approvalTextFacts("nodes", strings.Join(out, ", "))
+	return approvalTextFacts(key, strings.Join(out, ", "))
 }
 
 // speedLimitsText names the two speed limits of a user: per person on one node, per device.
@@ -1000,11 +1000,17 @@ var userUpdate = changeSpec[userUpdateArgs]{
 			}
 			was := &nodesArg{All: u.GetNodes().GetAll(), NodeIDs: u.GetNodes().GetNodeIds()}
 			change("nodes", was.text()+" -> "+a.Nodes.text(), was.word(), a.Nodes.word())
-			named, err := c.nodeNameFacts(a.Nodes) // two lists of one length read the same as a count
-			if err != nil {
-				return nil, err
+			// both lists by name: two of one length read the same as a count, and the nodes that go are half of the change
+			for _, l := range []struct {
+				key  string
+				list *nodesArg
+			}{{"nodes before", was}, {"nodes after", a.Nodes}} {
+				named, err := c.nodeNameFacts(l.key, l.list)
+				if err != nil {
+					return nil, err
+				}
+				facts = append(facts, named...)
 			}
-			facts = append(facts, named...)
 			n++
 		}
 		if a.SpeedLimitBps != nil {

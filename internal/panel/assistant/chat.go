@@ -934,7 +934,7 @@ func (s *Service) persistPlan(ctx context.Context, adminID, conversationID, toke
 	}
 	card := &adminv1.PlanCard{PlanId: p.PlanID, Tool: baseTool, Summary: summary, NeedsApproval: p.NeedsApproval, InboxOnly: inboxOnly, ExpiresUnix: expires.Unix(), State: adminv1.PlanState_PLAN_STATE_PROPOSED}
 	for _, fact := range p.Facts {
-		key, err := completePlanText("fact key", fact.Key, 100)
+		key, err := completePlanText("fact key", fact.Key, 400)
 		if err != nil {
 			return cancelPlan(err)
 		}
@@ -954,7 +954,7 @@ func (s *Service) persistPlan(ctx context.Context, adminID, conversationID, toke
 				if err != nil {
 					return cancelPlan(err)
 				}
-				safeValue, err := completePlanText("fact parameter", value, 500)
+				safeValue, err := completePlanText("fact parameter", value, 1000)
 				if err != nil {
 					return cancelPlan(err)
 				}

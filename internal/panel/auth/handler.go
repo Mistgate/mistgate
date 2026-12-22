@@ -40,6 +40,12 @@ func (s *Service) sessionToken(h http.Header) string {
 	return c.Value
 }
 
+// HasSession reports whether r carries the cookie of a live admin session.
+func (s *Service) HasSession(r *http.Request) bool {
+	_, _, err := s.resolveSession(r.Context(), s.sessionToken(r.Header))
+	return err == nil
+}
+
 var errUnauthenticated = connect.NewError(connect.CodeUnauthenticated, errors.New("not signed in"))
 
 var authBucket = securitylimit.Bucket{Name: "auth", Burst: 10, Refill: 3 * time.Second}

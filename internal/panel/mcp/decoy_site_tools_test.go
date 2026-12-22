@@ -735,6 +735,23 @@ func TestDecoyAssignAppliesOnlyTheVersionThePlanShowed(t *testing.T) {
 	}
 }
 
+// The card says what each target serves now. A target that got another site before the approval keeps it.
+func TestDecoyAssignReplacesOnlyWhatTheCardSaid(t *testing.T) {
+	e := newTestEnv(t)
+	lib := e.w.lib
+	site, other := lib.put("Tea", "n", "ready", bakery(t)), lib.put("Books", "n", "ready", withFile(t, bakery(t), "books.html", "x"))
+	_, ad := e.token(ProfileAdmin)
+	s := e.session(ad)
+	p := planOf(t, s, "decoy_site_assign", map[string]any{"site_id": site.id, "nodes": []any{"de1"}})
+	if err := e.plans.decide(p.PlanID, true); err != nil {
+		t.Fatal(err)
+	}
+	other.nodes = []string{nodeA}
+	if out := applyError(t, s, "decoy_site_assign", p.ConfirmToken); !strings.Contains(out, "changed after the plan") || len(lib.assigned) != 0 {
+		t.Fatalf("apply over another site: %s, %d assigned", out, len(lib.assigned))
+	}
+}
+
 // A new version of a ready site that stands on nodes: the plan names the nodes and lists the files, with sizes and no text; the apply
 // saves it only on the version the plan was made against.
 func TestDecoyVersionPlanListsFilesAndNodesWithoutContents(t *testing.T) {

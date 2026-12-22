@@ -756,6 +756,26 @@ type decoyAssignArgs struct {
 	Panel     bool     `json:"panel,omitempty" jsonschema:"also put the site on the panel's own public address"`
 	MarkReady bool     `json:"mark_ready,omitempty" jsonschema:"the site is a draft: mark it ready first and put it on the targets, in this one plan"`
 	decoyPinned
+	PlanReplaces string `json:"plan_replaces,omitempty" jsonschema:"-"` // hashReplaced of what the card listed
+}
+
+// hashReplaced stands for what the targets of an assignment serve now.
+func hashReplaced(list []*decoysitev1.DecoyReplaced) string {
+	lines := make([]string, len(list))
+	for i, r := range list {
+		lines[i] = r.GetTarget() + "\x00" + r.GetPrevious() + "\x00" + r.GetPreviousSiteId()
+	}
+	slices.Sort(lines)
+	return hashText(strings.Join(lines, "\n"))
+}
+
+// decoyReplaces asks what an assignment would replace, changing nothing.
+func (c *call) decoyReplaces(siteID string, nodes []string, panel bool) (*decoysitev1.AssignDecoySiteResponse, error) {
+	dry, err := c.cl.DecoySite.AssignDecoySite(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&decoysitev1.AssignDecoySiteRequest{SiteId: siteID, NodeIds: nodes, Panel: panel, DryRun: true}))
+	if err != nil {
+		return nil, decoyAPIError(err)
+	}
+	return dry.Msg, nil
 }
 
 var decoySiteAssign = changeSpec[decoyAssignArgs]{
@@ -781,9 +801,9 @@ var decoySiteAssign = changeSpec[decoyAssignArgs]{
 		if err != nil {
 			return nil, err
 		}
-		dry, err := c.cl.DecoySite.AssignDecoySite(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&decoysitev1.AssignDecoySiteRequest{SiteId: a.SiteID, NodeIds: ids, Panel: a.Panel, DryRun: true}))
+		dry, err := c.decoyReplaces(a.SiteID, ids, a.Panel)
 		if err != nil {
-			return nil, decoyAPIError(err)
+			return nil, err
 		}
 		facts := siteFacts(site)
 		if site.GetState() == "draft" {
@@ -794,7 +814,7 @@ var decoySiteAssign = changeSpec[decoyAssignArgs]{
 		}
 		facts = append(facts, Fact{Key: "panel", Value: fmt.Sprint(a.Panel)})
 		changed := 0
-		for _, rp := range dry.Msg.GetReplaced() {
+		for _, rp := range dry.GetReplaced() {
 			changed++
 			now := rp.GetPrevious()
 			if rp.GetPreviousSiteName() != "" {
@@ -802,7 +822,7 @@ var decoySiteAssign = changeSpec[decoyAssignArgs]{
 			}
 			facts = append(facts, replacesFact(rp.GetTarget(), decoyTargetKey(rp.GetTarget(), names), now, rp.GetPrevious(), rp.GetPreviousSiteName()))
 		}
-		for _, w := range dry.Msg.GetWarnings() {
+		for _, w := range dry.GetWarnings() {
 			facts = append(facts, Fact{Key: "warning", Value: clean(w.GetCode(), 40) + warnPaths(w.GetPaths()), Untrusted: true})
 		}
 		summary := fmt.Sprintf("Put a decoy site on %d node(s)", len(ids))
@@ -815,12 +835,19 @@ var decoySiteAssign = changeSpec[decoyAssignArgs]{
 		}
 		a.Nodes = ids
 		a.decoyPinned = pinOf(site)
+		a.PlanReplaces = hashReplaced(dry.GetReplaced())
 		return &planned{Summary: summary, Facts: facts, Danger: decoyDangers(len(ids), a.Panel), Params: a, AuditParams: map[string]any{"site_id": a.SiteID, "nodes": ids, "panel": a.Panel}}, nil
 	},
 	apply: func(c *call, a decoyAssignArgs, _ Plan) (done, error) {
 		// what is put on the targets is exactly the version the card showed
 		if err := c.decoyUnchanged(a.SiteID, a.decoyPinned); err != nil {
 			return done{}, err
+		}
+		// and it replaces what the card said: a target that got another site meanwhile keeps it
+		if dry, err := c.decoyReplaces(a.SiteID, a.Nodes, a.Panel); err != nil {
+			return done{}, err
+		} else if a.PlanReplaces != "" && hashReplaced(dry.GetReplaced()) != a.PlanReplaces {
+			return done{}, failure("changed_since_plan", "what a target serves changed after the plan: make a new plan")
 		}
 		pinned := store.WithDecoyBundle(c.ctx, a.PlanBundle) // and the same one when each write lands
 		if a.MarkReady {

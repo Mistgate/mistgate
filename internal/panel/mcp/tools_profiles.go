@@ -1125,9 +1125,11 @@ func settingChanges(schema map[string]any, before, after map[string]any) ([]Fact
 }
 
 // settingChange is "from -> to" of one value in one line when it fits, else the old and the new value in parts. Nothing is
-// cut off: a new value the card cannot show is refused.
+// cut off: a new value the card cannot show is refused. What looks like a key (a random seed, a long path of a URL) reads
+// [token] or [redacted] there: such a setting is not a secret by its schema, and a person could not read it anyway.
 func settingChange(key, from, to string) ([]Fact, error) {
-	if _, err := fullApprovalText(to); err != nil {
+	to = scrub(to)
+	if _, err := fullApprovalText(to); err != nil { // hidden characters, or a key that hides behind joiners
 		return nil, fmt.Errorf("%s cannot be shown whole in approval: %w", key, err)
 	}
 	from = scrub(removeFormatCharacters(from))

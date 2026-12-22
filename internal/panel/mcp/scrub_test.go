@@ -34,6 +34,11 @@ func TestScrub(t *testing.T) {
 		{"url with a query", "https://example.com/a?token=abc123&x=1", []string{"abc123", "x=1"}, []string{"example.com/a"}},
 		{"url with a fragment", "http://example.com/p#secret", []string{"secret"}, []string{"example.com"}},
 		{"plain url", "https://example.com/docs/page", nil, []string{"https://example.com/docs/page"}},
+		{"url with a password", "https://user:hunter2@dns.example/dns-query", []string{"user", "hunter2"}, []string{"dns.example/dns-query"}},
+		{"public code host", "https://github.com/runetfreedom/russia-v2ray-rules-dat/raw/5a2fe7765368bf165a4fd17345ff61ad26ee4a30/geosite.dat", nil,
+			[]string{"https://github.com/runetfreedom/russia-v2ray-rules-dat/raw/5a2fe7765368bf165a4fd17345ff61ad26ee4a30/geosite.dat"}},
+		{"public code host with a query", "https://raw.githubusercontent.com/a/b/geo.dat?token=abc123", []string{"abc123"}, []string{"githubusercontent.com/a/b/geo.dat"}},
+		{"a host that only starts like one", "https://github.com.evil.example/abcdefghijklmnopqrstuvwx/geo.dat", []string{"abcdefghijklmnop"}, []string{"evil.example"}},
 	} {
 		got := scrub(c.in)
 		for _, g := range c.gone {

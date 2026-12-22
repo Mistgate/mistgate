@@ -18,6 +18,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
@@ -216,13 +218,40 @@ type Server struct {
 	prefixAdmin http.Handler // with AdminPrefix stripped
 
 	pubLim, adminLim, agentLim, tunnelAgentLim *ratelimit.Limiter
+
+	lastAdmin atomic.Pointer[adminSeen] // see adminBrowser
 }
 
 // withPublicContext adds both public-listener values before cloning the request once.
 func (s *Server) withPublicContext(r *http.Request) *http.Request {
 	ctx := s.withIP(r.Context(), r)
 	ctx = context.WithValue(ctx, startKey{}, time.Now())
+	if s.auth != nil && (r.Header.Get("Cookie") != "" || r.Header.Get("Origin") == "null") {
+		ctx = context.WithValue(ctx, adminBrowserKey{}, sync.OnceValue(func() bool { return s.adminBrowser(r) }))
+	}
 	return r.WithContext(ctx)
+}
+
+// adminBrowserKey holds a func() bool, asked only where the answer matters (decoy.isolate): it reads the database.
+type adminBrowserKey struct{}
+
+type adminSeen struct {
+	source string
+	at     time.Time
+}
+
+// adminBrowser reports whether r comes from the browser of a signed-in admin: with a live session, or as what a sandboxed
+// page there asks for (its fonts, modules and requests carry no cookie, only the origin "null") from the address where an
+// admin was seen a moment ago. A made-up cookie or origin alone gets no answer that differs from a stranger's.
+// ponytail: only the last admin's address is kept; of two admins who look at the site at once, one may miss its fonts.
+func (s *Server) adminBrowser(r *http.Request) bool {
+	source := auth.SourceKey(s.clientIP(r))
+	if s.auth.HasSession(r) {
+		s.lastAdmin.Store(&adminSeen{source, time.Now()})
+		return true
+	}
+	seen := s.lastAdmin.Load()
+	return r.Header.Get("Origin") == "null" && seen != nil && seen.source == source && time.Since(seen.at) < 10*time.Minute
 }
 
 type mount struct {

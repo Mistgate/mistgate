@@ -87,7 +87,7 @@ func TestCardShowsEveryArgument(t *testing.T) {
 				"device_speed_limit_bps": 3000001, "dns_preset_id": "dns_custom", "page_password": "change"},
 			shown: map[string][]string{"user_id": {"alice"}, "name": {"carol"}, "subscription_name": {"Carol at home"}, "group_id": {"grp_2"},
 				"add_group_ids": {"groups_added = family"}, "remove_group_ids": nil, "quota_bytes": {"1234567"}, "quota_reset": {"week"}, "expires_unix": {"1900000000"},
-				"device_limit": {"9"}, "apps": {"Telegram"}, "nodes": {"nodes = nl1"}, "speed_limit_bps": {"7000001"},
+				"device_limit": {"9"}, "apps": {"Telegram"}, "nodes": {"nodes after = nl1"}, "speed_limit_bps": {"7000001"},
 				"device_speed_limit_bps": {"3000001"}, "dns_preset_id": {"dns_custom"}, "page_password": {"page_password = change"}}},
 		{tool: "subscription_app_upsert", args: subsAppUpsertArgs{}, in: myClient,
 			shown: map[string][]string{"platform": {"macOS"}, "name": {"My Client"}, "kind": {"by subscription link"}, "download_url": {"myclient-macos.pkg"},
@@ -204,6 +204,17 @@ func TestSettingChangesShowValuesWhole(t *testing.T) {
 	if _, err := settingChanges(map[string]any{}, map[string]any{}, map[string]any{"path": "/a\u202eb"}); err == nil {
 		t.Error("a hidden character was accepted")
 	}
+	// what only looks like a key does not refuse the change, and the address of a public list is read whole
+	facts, err = settingChanges(map[string]any{}, map[string]any{}, map[string]any{
+		"geo":  "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat",
+		"seed": "4c957b4e85e93e082daf01898bc189e68cd125fd6a855891220d9ff973ee1b07"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if card := cardText(facts); !strings.Contains(card, "https://github.com/runetfreedom/russia-v2ray-rules-dat/releases/latest/download/geosite.dat") ||
+		!strings.Contains(card, "setting:/seed = <missing> -> \"[token]\"") {
+		t.Errorf("values that look like keys: %s", card)
+	}
 	schema := map[string]any{"properties": map[string]any{"cdn": map[string]any{"properties": map[string]any{"token": map[string]any{"x-secret": true}}}}}
 	facts, err = settingChanges(schema, map[string]any{}, map[string]any{"cdn": map[string]any{"host": "cdn.example.net", "token": "$generate"}})
 	if err != nil {
@@ -212,6 +223,18 @@ func TestSettingChangesShowValuesWhole(t *testing.T) {
 	card := cardText(facts)
 	if !strings.Contains(card, `setting:/cdn/host = <missing> -> "cdn.example.net"`) || !strings.Contains(card, "setting:/cdn/token = masked secret -> generated secret") {
 		t.Errorf("a new object: %s", card)
+	}
+}
+
+// The card of a person's nodes names the ones that go, not only the new list.
+func TestUserUpdateCardNamesTheNodesThatGo(t *testing.T) {
+	e := newTestEnv(t)
+	e.w.users["usr_alice"].User.Nodes = &adminv1.NodeSelection{NodeIds: []string{nodeA, nodeB}}
+	_, secret := e.token(ProfileAdmin)
+	mustOK(t, e.session(secret), "user_update_plan", map[string]any{"user_id": "usr_alice", "nodes": map[string]any{"all": false, "node_ids": []any{nodeB}}})
+	card := cardText(storedFacts(t, e))
+	if !strings.Contains(card, "nodes before = de1, nl1") || !strings.Contains(card, "nodes after = nl1") {
+		t.Errorf("card = %s", card)
 	}
 }
 
