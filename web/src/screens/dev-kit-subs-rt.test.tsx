@@ -5,9 +5,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { en } from "@/i18n/en";
 import { fill, setLang, type Lang } from "@/i18n";
-import { SubscriptionsScreen } from "./subscriptions";
 import { rtScenes } from "./dev-kit-subs-rt";
-import { sceneOf } from "./dev-kit-subs-page";
+import { sceneOf, SceneScreen } from "./dev-kit-subs-page";
 
 // The scenes of /dev-kit?only=subs-page for the tab "Routing" draw the real tab on made-up data: every state of the list, of a pasted
 // text, of the mistakes of the form and of the save must draw, in every language.
@@ -43,7 +42,7 @@ async function draw(state: string, ms = 60, lang: Lang = "en") {
     root!.render(
       <QueryClientProvider client={scene.qc}>
         <ToastProvider>
-          <SubscriptionsScreen demo={{ tab: scene.tab, user: scene.user }} />
+          <SceneScreen tab={scene.tab} user={scene.user} />
         </ToastProvider>
       </QueryClientProvider>,
     ),

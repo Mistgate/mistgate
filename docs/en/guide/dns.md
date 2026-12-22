@@ -2,18 +2,18 @@
 title: DNS
 description: What a DNS preset is, how split DNS works, which preset applies to a person, the DNS a person picks for the apps on the link and per server, how each app receives it, and when a change reaches people.
 meta:
-  Where: "Subscriptions, the DNS tab"
+  Where: "DNS, the Presets tab"
   For: "a user or a group"
   Transport: "plain, DoT or DoH"
 ---
 
 - **Inside the tunnel.** The queries travel inside the tunnel, so the person's provider does not see them.
 - **Ready and your own presets.** The panel ships ready presets, one of them the default for everyone, and you can make your own.
-- **For a user or a group.** A preset is given to a user or a group on the **DNS** tab of **Subscriptions**.
+- **For a user or a group.** A preset is made on the **Presets** tab of **DNS** and given to a user or a group.
 
-![The DNS tab of Subscriptions: the presets, then one opened with its servers and what each app gets, then its split rules](../../images/readme/dns-dark-en.webp)
+![The DNS presets: the list, then one opened with its servers and what each app gets, then its split rules](../../images/readme/dns-dark-en.webp)
 
-A DNS preset decides which DNS servers a person's app asks, and how. The queries travel inside the tunnel, so the person's provider does not see them. The panel ships ready presets (one is the default for everyone), and you can make your own and give one to a user or a group. Presets live on the **DNS** tab of **Subscriptions**.
+A DNS preset decides which DNS servers a person's app asks, and how. The queries travel inside the tunnel, so the person's provider does not see them. The panel ships ready presets (one is the default for everyone), and you can make your own and give one to a user or a group. Presets live in the menu section **DNS**, on its **Presets** tab.
 
 This is the DNS of the apps. The node has DNS settings of its own: see "Node DNS is something else" below.
 
@@ -169,13 +169,23 @@ The five country presets are not tested from inside the countries: the panel che
 
 *In the panel*
 
-## The DNS tab
+## The Presets tab
 
 - **Default for everyone**: the preset of everyone who has no preset of their own, on the user or on the group.
 - **Presets**: one card per preset, with its badges (**built-in**, **default**, **direct** when its split goes direct, **no ads** when the apps block ads) and the number of people it applies to. The chips **All**, **Russia**, **China**, **Regular**, **No ads**, **For kids**, **Security** and **Own** filter the cards.
 - **New preset** opens the editor; a card opens its preset.
 
 In the editor, **Use as the default** → **Make default** makes the preset the default. **Danger zone** → **Delete preset** removes it: the people who used it switch to the default preset with their next subscription update. The default preset and the built-ins cannot be deleted. Leaving with unsaved changes asks first.
+
+## The Ad blocking tab
+
+A node with its own resolver can leave the names of ads and trackers without an answer. Only people on a preset that gives out the resolver of the node get the blocking. When the panel has no such preset, the tab says so, and the lists and rules affect nobody.
+
+- **Lists**: HaGeZi Multi NORMAL and the AdGuard DNS filter. They are always on.
+- **Your own rules**: **Block** adds names to the lists, **Never block** is stronger than both. One name per line, up to 1000 in a field, and subdomains are covered too. Only the owner changes them; every admin can read them. When somebody else changed them meanwhile, nothing is saved over their work: the panel offers to load the new rules and keeps your edits.
+- The names of the panel, the subscriptions and the nodes are never blocked, so a rule on a domain above one of them does nothing.
+
+The Cloudflare edition does not have this blocking: only a panel on its own server hands the lists out to nodes. The preset option **Block ads and trackers in the apps** works there too.
 
 *Priority*
 
@@ -185,7 +195,7 @@ The first that is set wins:
 
 1. the user's own preset (user card → **Access** → **DNS**, or **More** → **DNS** when creating a user);
 2. the group's preset (group form → **More** → **DNS**);
-3. the default for everyone (the **DNS** tab);
+3. the default for everyone (**DNS** → **Presets**);
 4. the built-in default, **Russia: .ru direct**.
 
 The user card says which preset applies and where it comes from: "set on the user", "from the group" or "the default preset". In the selects, the empty choice names what it inherits: "Default — Russia: .ru direct", "Like the group — AdGuard: no ads".

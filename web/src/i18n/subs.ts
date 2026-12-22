@@ -11,7 +11,6 @@ export const en = {
   "subs.tab.rules": "Who gets what",
   "subs.tab.texts": "Names & texts",
   "subs.tab.page": "User page",
-  "subs.tab.dns": "DNS",
 
   // response headers
   "subs.tab.headers": "Response headers",
@@ -386,7 +385,7 @@ export const en = {
   "subs.dnsOpt.note": "This is what the node offers a person on their page. It is not the resolver the node itself uses (“DNS resolvers for this node” under People's traffic).",
   "subs.dnsOpt.warn": "Happ, the Mihomo apps, Xray JSON and sing-box have one DNS for all nodes: offer it in Subscriptions → User page. Per node it works only for AmneziaWG keys.",
   "subs.dns.awgNoBlock": "AmneziaWG keys take only the resolvers: ads and Max are not blocked there.",
-  "subs.dnsOpt.empty": "There are no DNS presets yet. Add some in Subscriptions → DNS.",
+  "subs.dnsOpt.empty": "There are no DNS presets yet. Add some in DNS → Presets.",
   "subs.dnsOpt.offer": "Offer {name}",
   "subs.dnsOpt.def": "Default: {name}",
   "subs.dnsOpt.defShort": "Default",
@@ -415,7 +414,6 @@ export const ru: Record<keyof typeof en, string> = {
   "subs.tab.rules": "Кому что отдавать",
   "subs.tab.texts": "Названия и тексты",
   "subs.tab.page": "Страница пользователя",
-  "subs.tab.dns": "DNS",
 
   // response headers
   "subs.tab.headers": "Заголовки ответа",
@@ -783,7 +781,7 @@ export const ru: Record<keyof typeof en, string> = {
   "subs.dnsOpt.note": "Это то, что нода предлагает человеку на его странице. Это не резолвер самой ноды («DNS-серверы этой ноды» в блоке «Трафик людей»).",
   "subs.dnsOpt.warn": "В Happ, Mihomo-приложениях, Xray JSON и sing-box DNS один на все ноды — его выбор настраивается в Подписки → Страница пользователя. По нодам DNS работает только для ключей AmneziaWG.",
   "subs.dns.awgNoBlock": "Ключи AmneziaWG берут только адреса DNS: реклама и Max в них не блокируются.",
-  "subs.dnsOpt.empty": "DNS-пресетов пока нет. Добавь их в Подписки → DNS.",
+  "subs.dnsOpt.empty": "DNS-пресетов пока нет. Добавь их в DNS → Пресеты.",
   "subs.dnsOpt.offer": "Предлагать: {name}",
   "subs.dnsOpt.def": "По умолчанию: {name}",
   "subs.dnsOpt.defShort": "По умолчанию",
@@ -812,7 +810,6 @@ export const zh: typeof en = {
   "subs.tab.rules": "下发规则",
   "subs.tab.texts": "名称与文本",
   "subs.tab.page": "用户页面",
-  "subs.tab.dns": "DNS",
 
   // response headers
   "subs.tab.headers": "响应头",
@@ -1180,7 +1177,7 @@ export const zh: typeof en = {
   "subs.dnsOpt.note": "这是节点在用户页面上向用户提供的选项，并不是节点自身使用的 DNS 解析器（「用户流量」中的「此节点的 DNS 服务器」）。",
   "subs.dnsOpt.warn": "Happ、Mihomo 应用、Xray JSON 和 sing-box 对所有节点使用同一个 DNS，可在「订阅 → 用户页面」中设置可选项。按节点设置只对 AmneziaWG 密钥有效。",
   "subs.dns.awgNoBlock": "AmneziaWG 密钥只使用解析服务器地址，不会拦截广告和 Max。",
-  "subs.dnsOpt.empty": "还没有 DNS 预设。请在「订阅 → DNS」中添加。",
+  "subs.dnsOpt.empty": "还没有 DNS 预设。请在「DNS → 预设」中添加。",
   "subs.dnsOpt.offer": "提供 {name}",
   "subs.dnsOpt.def": "默认：{name}",
   "subs.dnsOpt.defShort": "默认",
@@ -1209,7 +1206,6 @@ export const fa: Record<keyof typeof en, string> = {
   "subs.tab.rules": "چه کسی چه می‌گیرد",
   "subs.tab.texts": "نام‌ها و متن‌ها",
   "subs.tab.page": "صفحهٔ کاربر",
-  "subs.tab.dns": "DNS",
 
   // response headers
   "subs.tab.headers": "هدرهای پاسخ",
@@ -1569,7 +1565,7 @@ export const fa: Record<keyof typeof en, string> = {
   "subs.dnsOpt.note": "این چیزی است که نود به هر نفر در صفحه‌اش پیشنهاد می‌دهد. ریزالوری که خود نود استفاده می‌کند نیست («ریزالورهای DNS این نود» در بخش «ترافیک افراد»).",
   "subs.dnsOpt.warn": "در Happ، برنامه‌های Mihomo، Xray JSON و sing-box یک DNS برای همهٔ نودها هست: پیشنهادش را در اشتراک‌ها ← صفحهٔ کاربر بده. جدا برای هر نود فقط برای کلیدهای AmneziaWG کار می‌کند.",
   "subs.dns.awgNoBlock": "کلیدهای AmneziaWG فقط ریزالورها را می‌گیرند: تبلیغ و Max آنجا مسدود نمی‌شود.",
-  "subs.dnsOpt.empty": "هنوز پیش‌تنظیم DNS نیست. در اشتراک‌ها ← DNS اضافه کن.",
+  "subs.dnsOpt.empty": "هنوز پیش‌تنظیم DNS نیست. در DNS ← پیش‌تنظیم‌ها اضافه کن.",
   "subs.dnsOpt.offer": "پیشنهاد دادن: {name}",
   "subs.dnsOpt.def": "پیش‌فرض: {name}",
   "subs.dnsOpt.defShort": "پیش‌فرض",
@@ -1598,7 +1594,6 @@ export const tr: Record<keyof typeof en, string> = {
   "subs.tab.rules": "Kime ne verilir",
   "subs.tab.texts": "Adlar ve metinler",
   "subs.tab.page": "Kullanıcı sayfası",
-  "subs.tab.dns": "DNS",
 
   // response headers
   "subs.tab.headers": "Yanıt başlıkları",
@@ -1958,7 +1953,7 @@ export const tr: Record<keyof typeof en, string> = {
   "subs.dnsOpt.note": "Bu, düğümün kişiye kendi sayfasında sunduğu seçenektir. Düğümün kendi kullandığı çözümleyici değildir (“İnsanların trafiği” altındaki “Bu düğümün DNS çözümleyicileri”).",
   "subs.dnsOpt.warn": "Happ'te, Mihomo uygulamalarında, Xray JSON'da ve sing-box'ta tüm düğümler için tek DNS vardır: bunu Abonelikler → Kullanıcı sayfası bölümünde sun. Düğüm başına DNS yalnızca AmneziaWG anahtarlarında çalışır.",
   "subs.dns.awgNoBlock": "AmneziaWG anahtarları yalnızca çözümleyicileri alır: reklamlar ve Max orada engellenmez.",
-  "subs.dnsOpt.empty": "Henüz DNS ön ayarı yok. Abonelikler → DNS bölümünden ekle.",
+  "subs.dnsOpt.empty": "Henüz DNS ön ayarı yok. DNS → Ön ayarlar bölümünden ekle.",
   "subs.dnsOpt.offer": "Sun: {name}",
   "subs.dnsOpt.def": "Varsayılan: {name}",
   "subs.dnsOpt.defShort": "Varsayılan",

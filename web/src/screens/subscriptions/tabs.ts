@@ -1,4 +1,4 @@
-export const subsTabs = ["formats", "rules", "clients", "texts", "headers", "mihomo", "routing", "page", "dns"] as const;
+export const subsTabs = ["formats", "rules", "clients", "texts", "headers", "mihomo", "routing", "page"] as const;
 export type SubsTab = (typeof subsTabs)[number];
 
 /**
@@ -9,3 +9,6 @@ export const validateSubsSearch = (s: Record<string, unknown>): { tab?: SubsTab;
   ...(subsTabs.includes(s.tab as SubsTab) && s.tab !== "formats" ? { tab: s.tab as SubsTab } : {}),
   ...(typeof s.user === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(s.user) ? { user: s.user } : {}),
 });
+
+/** The search of /dns for a link to the DNS tab this screen had, with everything else the link carried; null for any other link. */
+export const dnsLinkOf = ({ tab, ...rest }: Record<string, unknown>): Record<string, unknown> | null => (tab === "dns" ? rest : null);
