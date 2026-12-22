@@ -345,7 +345,9 @@ type acmeEntry struct {
 	refs   int
 	cancel context.CancelFunc
 	leaf   atomic.Pointer[x509.Certificate] // last certificate handed to a normal handshake
-	httpH  http.Handler                     // HTTP-01 handler, nil when :80 was not free
+	// failed is why the last try to obtain a first certificate did not work; nil = none failed or there is one.
+	failed atomic.Pointer[error]
+	httpH  http.Handler // HTTP-01 handler, nil when :80 was not free
 }
 
 func (s *Source) acquireACME(inboundID, name string) (engine.Cert, error) {
@@ -424,7 +426,33 @@ func (s *Source) entryFor(host string) *acmeEntry {
 	return s.acme[host]
 }
 
+// LastError says why the inbound's ACME name still has no certificate, "" when it has one, no try failed yet or the inbound
+// has no ACME name.
+func (s *Source) LastError(inboundID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e := s.acme[s.byID[inboundID]]; e != nil {
+		if err := e.failed.Load(); err != nil {
+			return (*err).Error()
+		}
+	}
+	return ""
+}
+
+// getCertificate is what a handshake gets. While a name has no certificate and the last try failed, only warmUp asks the CA
+// again: autocert would start another order for the next handshake a minute later, and clients of a name that does not
+// point here would use up Let's Encrypt's limits.
 func (e *acmeEntry) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	// a TLS-ALPN-01 validation is part of a try that is running now
+	if challenge := len(hello.SupportedProtos) == 1 && hello.SupportedProtos[0] == acme.ALPNProto; !challenge {
+		if err := e.failed.Load(); err != nil {
+			return nil, *err
+		}
+	}
+	return e.obtain(hello)
+}
+
+func (e *acmeEntry) obtain(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	c, err := e.mgr.GetCertificate(hello)
 	if err != nil {
 		return nil, err
@@ -443,8 +471,22 @@ func (e *acmeEntry) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate
 	return c, nil
 }
 
+// retryDelay is the pause before the next try: it doubles, up to a cap that grows with how long the name has been failing.
+// Let's Encrypt allows five failed validations an hour and pauses a name after 1152 in a row, which a try every ten minutes
+// for a name that does not point here reaches in days.
+func retryDelay(prev, failing time.Duration) time.Duration {
+	limit := 10 * time.Minute
+	switch {
+	case failing >= 24*time.Hour:
+		limit = 6 * time.Hour
+	case failing >= time.Hour:
+		limit = time.Hour
+	}
+	return min(prev*2, limit)
+}
+
 // warmUp obtains the certificate now instead of at the first client handshake, and retries with
-// backoff. The first try waits a little so the engine's TCP 443 listener is up for TLS-ALPN-01.
+// backoff (retryDelay). The first try waits a little so the engine's TCP 443 listener is up for TLS-ALPN-01.
 func (e *acmeEntry) warmUp(ctx context.Context, log *slog.Logger) {
 	hello := &tls.ClientHelloInfo{
 		ServerName:       e.name,
@@ -454,21 +496,25 @@ func (e *acmeEntry) warmUp(ctx context.Context, log *slog.Logger) {
 		SupportedProtos:  []string{"h2"},
 	}
 	delay := 3 * time.Second
+	var since time.Time // the first failed try
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(delay):
 		}
-		if _, err := e.getCertificate(hello); err == nil {
+		_, err := e.obtain(hello)
+		if err == nil {
+			e.failed.Store(nil)
 			log.Info("certs: acme certificate ready", "server_name", e.name)
 			return
-		} else {
-			log.Warn("certs: acme certificate not obtained yet", "server_name", e.name, "err", err, "retry_in", delay*2)
 		}
-		if delay *= 2; delay > 10*time.Minute {
-			delay = 10 * time.Minute
+		if since.IsZero() {
+			since = time.Now()
 		}
+		e.failed.Store(&err)
+		delay = retryDelay(delay, time.Since(since))
+		log.Warn("certs: acme certificate not obtained yet", "server_name", e.name, "err", err, "retry_in", delay)
 	}
 }
 
