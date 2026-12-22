@@ -11,6 +11,7 @@ import (
 	"time"
 
 	xlog "github.com/xtls/xray-core/common/log"
+	"github.com/xtls/xray-core/core"
 
 	"github.com/mistgate/mistgate/internal/node/engine"
 )
@@ -24,8 +25,8 @@ func TestProtocolVersionAndCapabilities(t *testing.T) {
 	if got := instance.Protocol(); got != "vless" {
 		t.Fatalf("Protocol() = %q", got)
 	}
-	if got := instance.Version(); got != "xray-core v26.11.9" {
-		t.Fatalf("Version() = %q", got)
+	if got, built := instance.Version(), "xray-core v"+core.Version(); got != built {
+		t.Fatalf("Version() = %q, but the fork go.mod builds is %q: change enginever.Xray", got, built)
 	}
 	if got := instance.Capabilities(); !got.RateLimitPerCred || !got.HardExpiry {
 		t.Fatalf("Capabilities() = %+v", got)

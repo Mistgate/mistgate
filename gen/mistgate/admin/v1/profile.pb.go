@@ -33,7 +33,10 @@ type ProtocolInfo struct {
 	// Which user-facing app can consume the protocol (drives the user's Happ/Amnezia toggles).
 	Apps []App `protobuf:"varint,5,rep,packed,name=apps,proto3,enum=mistgate.admin.v1.App" json:"apps,omitempty"`
 	// The protocol is new and not proven in the field (MTProto today): the list marks it, and the owner knows it may change.
-	Experimental  bool `protobuf:"varint,6,opt,name=experimental,proto3" json:"experimental,omitempty"`
+	Experimental bool `protobuf:"varint,6,opt,name=experimental,proto3" json:"experimental,omitempty"`
+	// What this release puts on a node. Unset where there is no number to show (EngineVersion.version), and for AmneziaWG, where
+	// 3.1 or 2.0 is a setting of the profile.
+	Engine        *EngineVersion `protobuf:"bytes,7,opt,name=engine,proto3" json:"engine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -108,6 +111,13 @@ func (x *ProtocolInfo) GetExperimental() bool {
 		return x.Experimental
 	}
 	return false
+}
+
+func (x *ProtocolInfo) GetEngine() *EngineVersion {
+	if x != nil {
+		return x.Engine
+	}
+	return nil
 }
 
 type ListProtocolsRequest struct {
@@ -205,7 +215,11 @@ type ProfileSummary struct {
 	Version  uint32          `protobuf:"varint,8,opt,name=version,proto3" json:"version,omitempty"`
 	// In which subscription formats the profile works, with the reason where it does not (see ProfileFormat). Order: link
 	// list, Mihomo, Xray JSON, sing-box JSON. Empty when the profile could not be trial-rendered.
-	Formats       []*ProfileFormat `protobuf:"bytes,9,rep,name=formats,proto3" json:"formats,omitempty"`
+	Formats []*ProfileFormat `protobuf:"bytes,9,rep,name=formats,proto3" json:"formats,omitempty"`
+	// The versions the profile's servers run, the newest first: more than one while the nodes are being updated. A node that has
+	// not said its version is in none; an offline node counts with the last one it said. Empty for a protocol without a number
+	// and for AmneziaWG (its 3.1 or 2.0 is in summary). Only ListProfiles and GetProfile fill it.
+	Engines       []*ProfileEngine `protobuf:"bytes,10,rep,name=engines,proto3" json:"engines,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -303,6 +317,67 @@ func (x *ProfileSummary) GetFormats() []*ProfileFormat {
 	return nil
 }
 
+func (x *ProfileSummary) GetEngines() []*ProfileEngine {
+	if x != nil {
+		return x.Engines
+	}
+	return nil
+}
+
+// One version of the engine and the nodes of the profile that run it.
+type ProfileEngine struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// As in EngineVersion.version.
+	Version       string   `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	NodeIds       []string `protobuf:"bytes,2,rep,name=node_ids,json=nodeIds,proto3" json:"node_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProfileEngine) Reset() {
+	*x = ProfileEngine{}
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProfileEngine) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProfileEngine) ProtoMessage() {}
+
+func (x *ProfileEngine) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProfileEngine.ProtoReflect.Descriptor instead.
+func (*ProfileEngine) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ProfileEngine) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *ProfileEngine) GetNodeIds() []string {
+	if x != nil {
+		return x.NodeIds
+	}
+	return nil
+}
+
 // Whether a profile is carried by one subscription format. It comes from a masked trial render in that format with
 // the same functions the subscription uses, so it cannot drift from what people really get. `note` is a stable code,
 // the UI owns the text:
@@ -329,7 +404,7 @@ type ProfileFormat struct {
 
 func (x *ProfileFormat) Reset() {
 	*x = ProfileFormat{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -341,7 +416,7 @@ func (x *ProfileFormat) String() string {
 func (*ProfileFormat) ProtoMessage() {}
 
 func (x *ProfileFormat) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -354,7 +429,7 @@ func (x *ProfileFormat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileFormat.ProtoReflect.Descriptor instead.
 func (*ProfileFormat) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{4}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ProfileFormat) GetFormat() SubFormat {
@@ -386,7 +461,7 @@ type ListProfilesRequest struct {
 
 func (x *ListProfilesRequest) Reset() {
 	*x = ListProfilesRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -398,7 +473,7 @@ func (x *ListProfilesRequest) String() string {
 func (*ListProfilesRequest) ProtoMessage() {}
 
 func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -411,7 +486,7 @@ func (x *ListProfilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProfilesRequest.ProtoReflect.Descriptor instead.
 func (*ListProfilesRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{5}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{6}
 }
 
 type ListProfilesResponse struct {
@@ -425,7 +500,7 @@ type ListProfilesResponse struct {
 
 func (x *ListProfilesResponse) Reset() {
 	*x = ListProfilesResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -437,7 +512,7 @@ func (x *ListProfilesResponse) String() string {
 func (*ListProfilesResponse) ProtoMessage() {}
 
 func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -450,7 +525,7 @@ func (x *ListProfilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProfilesResponse.ProtoReflect.Descriptor instead.
 func (*ListProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{6}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListProfilesResponse) GetProfiles() []*ProfileSummary {
@@ -479,7 +554,7 @@ type SetProfileOrderRequest struct {
 
 func (x *SetProfileOrderRequest) Reset() {
 	*x = SetProfileOrderRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -491,7 +566,7 @@ func (x *SetProfileOrderRequest) String() string {
 func (*SetProfileOrderRequest) ProtoMessage() {}
 
 func (x *SetProfileOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -504,7 +579,7 @@ func (x *SetProfileOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProfileOrderRequest.ProtoReflect.Descriptor instead.
 func (*SetProfileOrderRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{7}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SetProfileOrderRequest) GetPreviousProfileIds() []string {
@@ -529,7 +604,7 @@ type SetProfileOrderResponse struct {
 
 func (x *SetProfileOrderResponse) Reset() {
 	*x = SetProfileOrderResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -541,7 +616,7 @@ func (x *SetProfileOrderResponse) String() string {
 func (*SetProfileOrderResponse) ProtoMessage() {}
 
 func (x *SetProfileOrderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -554,7 +629,7 @@ func (x *SetProfileOrderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetProfileOrderResponse.ProtoReflect.Descriptor instead.
 func (*SetProfileOrderResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{8}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{9}
 }
 
 type GetProfileRequest struct {
@@ -566,7 +641,7 @@ type GetProfileRequest struct {
 
 func (x *GetProfileRequest) Reset() {
 	*x = GetProfileRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -578,7 +653,7 @@ func (x *GetProfileRequest) String() string {
 func (*GetProfileRequest) ProtoMessage() {}
 
 func (x *GetProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -591,7 +666,7 @@ func (x *GetProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProfileRequest.ProtoReflect.Descriptor instead.
 func (*GetProfileRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{9}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetProfileRequest) GetProfileId() string {
@@ -613,7 +688,7 @@ type GetProfileResponse struct {
 
 func (x *GetProfileResponse) Reset() {
 	*x = GetProfileResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -625,7 +700,7 @@ func (x *GetProfileResponse) String() string {
 func (*GetProfileResponse) ProtoMessage() {}
 
 func (x *GetProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -638,7 +713,7 @@ func (x *GetProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProfileResponse.ProtoReflect.Descriptor instead.
 func (*GetProfileResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{10}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *GetProfileResponse) GetProfile() *ProfileSummary {
@@ -673,7 +748,7 @@ type CreateProfileRequest struct {
 
 func (x *CreateProfileRequest) Reset() {
 	*x = CreateProfileRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -685,7 +760,7 @@ func (x *CreateProfileRequest) String() string {
 func (*CreateProfileRequest) ProtoMessage() {}
 
 func (x *CreateProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -698,7 +773,7 @@ func (x *CreateProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProfileRequest.ProtoReflect.Descriptor instead.
 func (*CreateProfileRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{11}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CreateProfileRequest) GetProtocol() string {
@@ -731,7 +806,7 @@ type CreateProfileResponse struct {
 
 func (x *CreateProfileResponse) Reset() {
 	*x = CreateProfileResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -743,7 +818,7 @@ func (x *CreateProfileResponse) String() string {
 func (*CreateProfileResponse) ProtoMessage() {}
 
 func (x *CreateProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -756,7 +831,7 @@ func (x *CreateProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateProfileResponse.ProtoReflect.Descriptor instead.
 func (*CreateProfileResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateProfileResponse) GetProfile() *ProfileSummary {
@@ -781,7 +856,7 @@ type UpdateProfileRequest struct {
 
 func (x *UpdateProfileRequest) Reset() {
 	*x = UpdateProfileRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -793,7 +868,7 @@ func (x *UpdateProfileRequest) String() string {
 func (*UpdateProfileRequest) ProtoMessage() {}
 
 func (x *UpdateProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -806,7 +881,7 @@ func (x *UpdateProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProfileRequest.ProtoReflect.Descriptor instead.
 func (*UpdateProfileRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateProfileRequest) GetProfileId() string {
@@ -872,7 +947,7 @@ type ProfileImpact struct {
 
 func (x *ProfileImpact) Reset() {
 	*x = ProfileImpact{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -884,7 +959,7 @@ func (x *ProfileImpact) String() string {
 func (*ProfileImpact) ProtoMessage() {}
 
 func (x *ProfileImpact) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -897,7 +972,7 @@ func (x *ProfileImpact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProfileImpact.ProtoReflect.Descriptor instead.
 func (*ProfileImpact) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ProfileImpact) GetInboundsRestarted() uint32 {
@@ -945,7 +1020,7 @@ type UpdateProfileResponse struct {
 
 func (x *UpdateProfileResponse) Reset() {
 	*x = UpdateProfileResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -957,7 +1032,7 @@ func (x *UpdateProfileResponse) String() string {
 func (*UpdateProfileResponse) ProtoMessage() {}
 
 func (x *UpdateProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -970,7 +1045,7 @@ func (x *UpdateProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProfileResponse.ProtoReflect.Descriptor instead.
 func (*UpdateProfileResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UpdateProfileResponse) GetProfile() *ProfileSummary {
@@ -1002,7 +1077,7 @@ type FieldError struct {
 
 func (x *FieldError) Reset() {
 	*x = FieldError{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1014,7 +1089,7 @@ func (x *FieldError) String() string {
 func (*FieldError) ProtoMessage() {}
 
 func (x *FieldError) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1027,7 +1102,7 @@ func (x *FieldError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FieldError.ProtoReflect.Descriptor instead.
 func (*FieldError) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *FieldError) GetPointer() string {
@@ -1070,7 +1145,7 @@ type PreviewProfileRequest struct {
 
 func (x *PreviewProfileRequest) Reset() {
 	*x = PreviewProfileRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1157,7 @@ func (x *PreviewProfileRequest) String() string {
 func (*PreviewProfileRequest) ProtoMessage() {}
 
 func (x *PreviewProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1170,7 @@ func (x *PreviewProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewProfileRequest.ProtoReflect.Descriptor instead.
 func (*PreviewProfileRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *PreviewProfileRequest) GetProtocol() string {
@@ -1144,7 +1219,7 @@ type PreviewProfileResponse struct {
 
 func (x *PreviewProfileResponse) Reset() {
 	*x = PreviewProfileResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1156,7 +1231,7 @@ func (x *PreviewProfileResponse) String() string {
 func (*PreviewProfileResponse) ProtoMessage() {}
 
 func (x *PreviewProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1169,7 +1244,7 @@ func (x *PreviewProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PreviewProfileResponse.ProtoReflect.Descriptor instead.
 func (*PreviewProfileResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{18}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *PreviewProfileResponse) GetErrors() []*FieldError {
@@ -1245,7 +1320,7 @@ type ObfuscationScore struct {
 
 func (x *ObfuscationScore) Reset() {
 	*x = ObfuscationScore{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1257,7 +1332,7 @@ func (x *ObfuscationScore) String() string {
 func (*ObfuscationScore) ProtoMessage() {}
 
 func (x *ObfuscationScore) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1270,7 +1345,7 @@ func (x *ObfuscationScore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObfuscationScore.ProtoReflect.Descriptor instead.
 func (*ObfuscationScore) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{19}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ObfuscationScore) GetValue() uint32 {
@@ -1317,7 +1392,7 @@ type ScoreItem struct {
 
 func (x *ScoreItem) Reset() {
 	*x = ScoreItem{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1329,7 +1404,7 @@ func (x *ScoreItem) String() string {
 func (*ScoreItem) ProtoMessage() {}
 
 func (x *ScoreItem) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1342,7 +1417,7 @@ func (x *ScoreItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScoreItem.ProtoReflect.Descriptor instead.
 func (*ScoreItem) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{20}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ScoreItem) GetCode() string {
@@ -1419,7 +1494,7 @@ type CreateInboundRequest struct {
 
 func (x *CreateInboundRequest) Reset() {
 	*x = CreateInboundRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1431,7 +1506,7 @@ func (x *CreateInboundRequest) String() string {
 func (*CreateInboundRequest) ProtoMessage() {}
 
 func (x *CreateInboundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1444,7 +1519,7 @@ func (x *CreateInboundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInboundRequest.ProtoReflect.Descriptor instead.
 func (*CreateInboundRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{21}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CreateInboundRequest) GetProfileId() string {
@@ -1535,7 +1610,7 @@ type CreateInboundResponse struct {
 
 func (x *CreateInboundResponse) Reset() {
 	*x = CreateInboundResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1547,7 +1622,7 @@ func (x *CreateInboundResponse) String() string {
 func (*CreateInboundResponse) ProtoMessage() {}
 
 func (x *CreateInboundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1560,7 +1635,7 @@ func (x *CreateInboundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateInboundResponse.ProtoReflect.Descriptor instead.
 func (*CreateInboundResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{22}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *CreateInboundResponse) GetInbound() *Inbound {
@@ -1607,7 +1682,7 @@ type UpdateInboundRequest struct {
 
 func (x *UpdateInboundRequest) Reset() {
 	*x = UpdateInboundRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1619,7 +1694,7 @@ func (x *UpdateInboundRequest) String() string {
 func (*UpdateInboundRequest) ProtoMessage() {}
 
 func (x *UpdateInboundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1632,7 +1707,7 @@ func (x *UpdateInboundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInboundRequest.ProtoReflect.Descriptor instead.
 func (*UpdateInboundRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{23}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UpdateInboundRequest) GetInboundId() string {
@@ -1710,7 +1785,7 @@ type UpdateInboundResponse struct {
 
 func (x *UpdateInboundResponse) Reset() {
 	*x = UpdateInboundResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1722,7 +1797,7 @@ func (x *UpdateInboundResponse) String() string {
 func (*UpdateInboundResponse) ProtoMessage() {}
 
 func (x *UpdateInboundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[24]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1735,7 +1810,7 @@ func (x *UpdateInboundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateInboundResponse.ProtoReflect.Descriptor instead.
 func (*UpdateInboundResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{24}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UpdateInboundResponse) GetInbound() *Inbound {
@@ -1777,7 +1852,7 @@ type TwinProfileRequest struct {
 
 func (x *TwinProfileRequest) Reset() {
 	*x = TwinProfileRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1789,7 +1864,7 @@ func (x *TwinProfileRequest) String() string {
 func (*TwinProfileRequest) ProtoMessage() {}
 
 func (x *TwinProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[25]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1802,7 +1877,7 @@ func (x *TwinProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TwinProfileRequest.ProtoReflect.Descriptor instead.
 func (*TwinProfileRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{25}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *TwinProfileRequest) GetProfileId() string {
@@ -1862,7 +1937,7 @@ type TwinProfileResponse struct {
 
 func (x *TwinProfileResponse) Reset() {
 	*x = TwinProfileResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1874,7 +1949,7 @@ func (x *TwinProfileResponse) String() string {
 func (*TwinProfileResponse) ProtoMessage() {}
 
 func (x *TwinProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[26]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1887,7 +1962,7 @@ func (x *TwinProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TwinProfileResponse.ProtoReflect.Descriptor instead.
 func (*TwinProfileResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{26}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *TwinProfileResponse) GetProfile() *ProfileSummary {
@@ -1955,7 +2030,7 @@ type DeleteProfileRequest struct {
 
 func (x *DeleteProfileRequest) Reset() {
 	*x = DeleteProfileRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1967,7 +2042,7 @@ func (x *DeleteProfileRequest) String() string {
 func (*DeleteProfileRequest) ProtoMessage() {}
 
 func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[27]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1980,7 +2055,7 @@ func (x *DeleteProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteProfileRequest.ProtoReflect.Descriptor instead.
 func (*DeleteProfileRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{27}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DeleteProfileRequest) GetProfileId() string {
@@ -1998,7 +2073,7 @@ type DeleteProfileResponse struct {
 
 func (x *DeleteProfileResponse) Reset() {
 	*x = DeleteProfileResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2010,7 +2085,7 @@ func (x *DeleteProfileResponse) String() string {
 func (*DeleteProfileResponse) ProtoMessage() {}
 
 func (x *DeleteProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[28]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2023,7 +2098,7 @@ func (x *DeleteProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteProfileResponse.ProtoReflect.Descriptor instead.
 func (*DeleteProfileResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{28}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{29}
 }
 
 type DeleteInboundRequest struct {
@@ -2035,7 +2110,7 @@ type DeleteInboundRequest struct {
 
 func (x *DeleteInboundRequest) Reset() {
 	*x = DeleteInboundRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2047,7 +2122,7 @@ func (x *DeleteInboundRequest) String() string {
 func (*DeleteInboundRequest) ProtoMessage() {}
 
 func (x *DeleteInboundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[29]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2060,7 +2135,7 @@ func (x *DeleteInboundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteInboundRequest.ProtoReflect.Descriptor instead.
 func (*DeleteInboundRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{29}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *DeleteInboundRequest) GetInboundId() string {
@@ -2078,7 +2153,7 @@ type DeleteInboundResponse struct {
 
 func (x *DeleteInboundResponse) Reset() {
 	*x = DeleteInboundResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2090,7 +2165,7 @@ func (x *DeleteInboundResponse) String() string {
 func (*DeleteInboundResponse) ProtoMessage() {}
 
 func (x *DeleteInboundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[30]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2103,7 +2178,7 @@ func (x *DeleteInboundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteInboundResponse.ProtoReflect.Descriptor instead.
 func (*DeleteInboundResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{30}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{31}
 }
 
 type RemoveProfileFromNodesRequest struct {
@@ -2121,7 +2196,7 @@ type RemoveProfileFromNodesRequest struct {
 
 func (x *RemoveProfileFromNodesRequest) Reset() {
 	*x = RemoveProfileFromNodesRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2133,7 +2208,7 @@ func (x *RemoveProfileFromNodesRequest) String() string {
 func (*RemoveProfileFromNodesRequest) ProtoMessage() {}
 
 func (x *RemoveProfileFromNodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[31]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2146,7 +2221,7 @@ func (x *RemoveProfileFromNodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveProfileFromNodesRequest.ProtoReflect.Descriptor instead.
 func (*RemoveProfileFromNodesRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{31}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RemoveProfileFromNodesRequest) GetProfileId() string {
@@ -2191,7 +2266,7 @@ type RemoveProfileFromNodesResponse struct {
 
 func (x *RemoveProfileFromNodesResponse) Reset() {
 	*x = RemoveProfileFromNodesResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2203,7 +2278,7 @@ func (x *RemoveProfileFromNodesResponse) String() string {
 func (*RemoveProfileFromNodesResponse) ProtoMessage() {}
 
 func (x *RemoveProfileFromNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[32]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2216,7 +2291,7 @@ func (x *RemoveProfileFromNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveProfileFromNodesResponse.ProtoReflect.Descriptor instead.
 func (*RemoveProfileFromNodesResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{32}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RemoveProfileFromNodesResponse) GetRemoved() uint32 {
@@ -2251,7 +2326,7 @@ type GetDnsTunnelRecordsRequest struct {
 
 func (x *GetDnsTunnelRecordsRequest) Reset() {
 	*x = GetDnsTunnelRecordsRequest{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2263,7 +2338,7 @@ func (x *GetDnsTunnelRecordsRequest) String() string {
 func (*GetDnsTunnelRecordsRequest) ProtoMessage() {}
 
 func (x *GetDnsTunnelRecordsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[33]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2276,7 +2351,7 @@ func (x *GetDnsTunnelRecordsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDnsTunnelRecordsRequest.ProtoReflect.Descriptor instead.
 func (*GetDnsTunnelRecordsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{33}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *GetDnsTunnelRecordsRequest) GetInboundId() string {
@@ -2328,7 +2403,7 @@ type GetDnsTunnelRecordsResponse struct {
 
 func (x *GetDnsTunnelRecordsResponse) Reset() {
 	*x = GetDnsTunnelRecordsResponse{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2340,7 +2415,7 @@ func (x *GetDnsTunnelRecordsResponse) String() string {
 func (*GetDnsTunnelRecordsResponse) ProtoMessage() {}
 
 func (x *GetDnsTunnelRecordsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[34]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2353,7 +2428,7 @@ func (x *GetDnsTunnelRecordsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDnsTunnelRecordsResponse.ProtoReflect.Descriptor instead.
 func (*GetDnsTunnelRecordsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{34}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *GetDnsTunnelRecordsResponse) GetInboundId() string {
@@ -2469,7 +2544,7 @@ type DnsTunnelRecord struct {
 
 func (x *DnsTunnelRecord) Reset() {
 	*x = DnsTunnelRecord{}
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2481,7 +2556,7 @@ func (x *DnsTunnelRecord) String() string {
 func (*DnsTunnelRecord) ProtoMessage() {}
 
 func (x *DnsTunnelRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[35]
+	mi := &file_mistgate_admin_v1_profile_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2494,7 +2569,7 @@ func (x *DnsTunnelRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsTunnelRecord.ProtoReflect.Descriptor instead.
 func (*DnsTunnelRecord) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{35}
+	return file_mistgate_admin_v1_profile_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *DnsTunnelRecord) GetType() string {
@@ -2543,17 +2618,18 @@ var File_mistgate_admin_v1_profile_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"\n" +
-	"\x1fmistgate/admin/v1/profile.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a$mistgate/admin/v1/subscription.proto\"\xf7\x01\n" +
+	"\x1fmistgate/admin/v1/profile.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a$mistgate/admin/v1/subscription.proto\"\xb1\x02\n" +
 	"\fProtocolInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x120\n" +
 	"\x14settings_schema_json\x18\x03 \x01(\tR\x12settingsSchemaJson\x122\n" +
 	"\x15default_settings_json\x18\x04 \x01(\tR\x13defaultSettingsJson\x12*\n" +
 	"\x04apps\x18\x05 \x03(\x0e2\x16.mistgate.admin.v1.AppR\x04apps\x12\"\n" +
-	"\fexperimental\x18\x06 \x01(\bR\fexperimental\"\x16\n" +
+	"\fexperimental\x18\x06 \x01(\bR\fexperimental\x128\n" +
+	"\x06engine\x18\a \x01(\v2 .mistgate.admin.v1.EngineVersionR\x06engine\"\x16\n" +
 	"\x14ListProtocolsRequest\"V\n" +
 	"\x15ListProtocolsResponse\x12=\n" +
-	"\tprotocols\x18\x01 \x03(\v2\x1f.mistgate.admin.v1.ProtocolInfoR\tprotocols\"\xbb\x02\n" +
+	"\tprotocols\x18\x01 \x03(\v2\x1f.mistgate.admin.v1.ProtocolInfoR\tprotocols\"\xf7\x02\n" +
 	"\x0eProfileSummary\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -2565,7 +2641,12 @@ const file_mistgate_admin_v1_profile_proto_rawDesc = "" +
 	"user_count\x18\x06 \x01(\rR\tuserCount\x12;\n" +
 	"\bwarnings\x18\a \x03(\v2\x1f.mistgate.admin.v1.StatusReasonR\bwarnings\x12\x18\n" +
 	"\aversion\x18\b \x01(\rR\aversion\x12:\n" +
-	"\aformats\x18\t \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\"i\n" +
+	"\aformats\x18\t \x03(\v2 .mistgate.admin.v1.ProfileFormatR\aformats\x12:\n" +
+	"\aengines\x18\n" +
+	" \x03(\v2 .mistgate.admin.v1.ProfileEngineR\aengines\"D\n" +
+	"\rProfileEngine\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\x12\x19\n" +
+	"\bnode_ids\x18\x02 \x03(\tR\anodeIds\"i\n" +
 	"\rProfileFormat\x124\n" +
 	"\x06format\x18\x01 \x01(\x0e2\x1c.mistgate.admin.v1.SubFormatR\x06format\x12\x0e\n" +
 	"\x02ok\x18\x02 \x01(\bR\x02ok\x12\x12\n" +
@@ -2781,111 +2862,115 @@ func file_mistgate_admin_v1_profile_proto_rawDescGZIP() []byte {
 	return file_mistgate_admin_v1_profile_proto_rawDescData
 }
 
-var file_mistgate_admin_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_mistgate_admin_v1_profile_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_mistgate_admin_v1_profile_proto_goTypes = []any{
 	(*ProtocolInfo)(nil),                   // 0: mistgate.admin.v1.ProtocolInfo
 	(*ListProtocolsRequest)(nil),           // 1: mistgate.admin.v1.ListProtocolsRequest
 	(*ListProtocolsResponse)(nil),          // 2: mistgate.admin.v1.ListProtocolsResponse
 	(*ProfileSummary)(nil),                 // 3: mistgate.admin.v1.ProfileSummary
-	(*ProfileFormat)(nil),                  // 4: mistgate.admin.v1.ProfileFormat
-	(*ListProfilesRequest)(nil),            // 5: mistgate.admin.v1.ListProfilesRequest
-	(*ListProfilesResponse)(nil),           // 6: mistgate.admin.v1.ListProfilesResponse
-	(*SetProfileOrderRequest)(nil),         // 7: mistgate.admin.v1.SetProfileOrderRequest
-	(*SetProfileOrderResponse)(nil),        // 8: mistgate.admin.v1.SetProfileOrderResponse
-	(*GetProfileRequest)(nil),              // 9: mistgate.admin.v1.GetProfileRequest
-	(*GetProfileResponse)(nil),             // 10: mistgate.admin.v1.GetProfileResponse
-	(*CreateProfileRequest)(nil),           // 11: mistgate.admin.v1.CreateProfileRequest
-	(*CreateProfileResponse)(nil),          // 12: mistgate.admin.v1.CreateProfileResponse
-	(*UpdateProfileRequest)(nil),           // 13: mistgate.admin.v1.UpdateProfileRequest
-	(*ProfileImpact)(nil),                  // 14: mistgate.admin.v1.ProfileImpact
-	(*UpdateProfileResponse)(nil),          // 15: mistgate.admin.v1.UpdateProfileResponse
-	(*FieldError)(nil),                     // 16: mistgate.admin.v1.FieldError
-	(*PreviewProfileRequest)(nil),          // 17: mistgate.admin.v1.PreviewProfileRequest
-	(*PreviewProfileResponse)(nil),         // 18: mistgate.admin.v1.PreviewProfileResponse
-	(*ObfuscationScore)(nil),               // 19: mistgate.admin.v1.ObfuscationScore
-	(*ScoreItem)(nil),                      // 20: mistgate.admin.v1.ScoreItem
-	(*CreateInboundRequest)(nil),           // 21: mistgate.admin.v1.CreateInboundRequest
-	(*CreateInboundResponse)(nil),          // 22: mistgate.admin.v1.CreateInboundResponse
-	(*UpdateInboundRequest)(nil),           // 23: mistgate.admin.v1.UpdateInboundRequest
-	(*UpdateInboundResponse)(nil),          // 24: mistgate.admin.v1.UpdateInboundResponse
-	(*TwinProfileRequest)(nil),             // 25: mistgate.admin.v1.TwinProfileRequest
-	(*TwinProfileResponse)(nil),            // 26: mistgate.admin.v1.TwinProfileResponse
-	(*DeleteProfileRequest)(nil),           // 27: mistgate.admin.v1.DeleteProfileRequest
-	(*DeleteProfileResponse)(nil),          // 28: mistgate.admin.v1.DeleteProfileResponse
-	(*DeleteInboundRequest)(nil),           // 29: mistgate.admin.v1.DeleteInboundRequest
-	(*DeleteInboundResponse)(nil),          // 30: mistgate.admin.v1.DeleteInboundResponse
-	(*RemoveProfileFromNodesRequest)(nil),  // 31: mistgate.admin.v1.RemoveProfileFromNodesRequest
-	(*RemoveProfileFromNodesResponse)(nil), // 32: mistgate.admin.v1.RemoveProfileFromNodesResponse
-	(*GetDnsTunnelRecordsRequest)(nil),     // 33: mistgate.admin.v1.GetDnsTunnelRecordsRequest
-	(*GetDnsTunnelRecordsResponse)(nil),    // 34: mistgate.admin.v1.GetDnsTunnelRecordsResponse
-	(*DnsTunnelRecord)(nil),                // 35: mistgate.admin.v1.DnsTunnelRecord
-	nil,                                    // 36: mistgate.admin.v1.FieldError.ParamsEntry
-	nil,                                    // 37: mistgate.admin.v1.ScoreItem.ParamsEntry
-	(App)(0),                               // 38: mistgate.admin.v1.App
-	(*StatusReason)(nil),                   // 39: mistgate.admin.v1.StatusReason
-	(SubFormat)(0),                         // 40: mistgate.admin.v1.SubFormat
-	(*Inbound)(nil),                        // 41: mistgate.admin.v1.Inbound
-	(*PortCheck)(nil),                      // 42: mistgate.admin.v1.PortCheck
+	(*ProfileEngine)(nil),                  // 4: mistgate.admin.v1.ProfileEngine
+	(*ProfileFormat)(nil),                  // 5: mistgate.admin.v1.ProfileFormat
+	(*ListProfilesRequest)(nil),            // 6: mistgate.admin.v1.ListProfilesRequest
+	(*ListProfilesResponse)(nil),           // 7: mistgate.admin.v1.ListProfilesResponse
+	(*SetProfileOrderRequest)(nil),         // 8: mistgate.admin.v1.SetProfileOrderRequest
+	(*SetProfileOrderResponse)(nil),        // 9: mistgate.admin.v1.SetProfileOrderResponse
+	(*GetProfileRequest)(nil),              // 10: mistgate.admin.v1.GetProfileRequest
+	(*GetProfileResponse)(nil),             // 11: mistgate.admin.v1.GetProfileResponse
+	(*CreateProfileRequest)(nil),           // 12: mistgate.admin.v1.CreateProfileRequest
+	(*CreateProfileResponse)(nil),          // 13: mistgate.admin.v1.CreateProfileResponse
+	(*UpdateProfileRequest)(nil),           // 14: mistgate.admin.v1.UpdateProfileRequest
+	(*ProfileImpact)(nil),                  // 15: mistgate.admin.v1.ProfileImpact
+	(*UpdateProfileResponse)(nil),          // 16: mistgate.admin.v1.UpdateProfileResponse
+	(*FieldError)(nil),                     // 17: mistgate.admin.v1.FieldError
+	(*PreviewProfileRequest)(nil),          // 18: mistgate.admin.v1.PreviewProfileRequest
+	(*PreviewProfileResponse)(nil),         // 19: mistgate.admin.v1.PreviewProfileResponse
+	(*ObfuscationScore)(nil),               // 20: mistgate.admin.v1.ObfuscationScore
+	(*ScoreItem)(nil),                      // 21: mistgate.admin.v1.ScoreItem
+	(*CreateInboundRequest)(nil),           // 22: mistgate.admin.v1.CreateInboundRequest
+	(*CreateInboundResponse)(nil),          // 23: mistgate.admin.v1.CreateInboundResponse
+	(*UpdateInboundRequest)(nil),           // 24: mistgate.admin.v1.UpdateInboundRequest
+	(*UpdateInboundResponse)(nil),          // 25: mistgate.admin.v1.UpdateInboundResponse
+	(*TwinProfileRequest)(nil),             // 26: mistgate.admin.v1.TwinProfileRequest
+	(*TwinProfileResponse)(nil),            // 27: mistgate.admin.v1.TwinProfileResponse
+	(*DeleteProfileRequest)(nil),           // 28: mistgate.admin.v1.DeleteProfileRequest
+	(*DeleteProfileResponse)(nil),          // 29: mistgate.admin.v1.DeleteProfileResponse
+	(*DeleteInboundRequest)(nil),           // 30: mistgate.admin.v1.DeleteInboundRequest
+	(*DeleteInboundResponse)(nil),          // 31: mistgate.admin.v1.DeleteInboundResponse
+	(*RemoveProfileFromNodesRequest)(nil),  // 32: mistgate.admin.v1.RemoveProfileFromNodesRequest
+	(*RemoveProfileFromNodesResponse)(nil), // 33: mistgate.admin.v1.RemoveProfileFromNodesResponse
+	(*GetDnsTunnelRecordsRequest)(nil),     // 34: mistgate.admin.v1.GetDnsTunnelRecordsRequest
+	(*GetDnsTunnelRecordsResponse)(nil),    // 35: mistgate.admin.v1.GetDnsTunnelRecordsResponse
+	(*DnsTunnelRecord)(nil),                // 36: mistgate.admin.v1.DnsTunnelRecord
+	nil,                                    // 37: mistgate.admin.v1.FieldError.ParamsEntry
+	nil,                                    // 38: mistgate.admin.v1.ScoreItem.ParamsEntry
+	(App)(0),                               // 39: mistgate.admin.v1.App
+	(*EngineVersion)(nil),                  // 40: mistgate.admin.v1.EngineVersion
+	(*StatusReason)(nil),                   // 41: mistgate.admin.v1.StatusReason
+	(SubFormat)(0),                         // 42: mistgate.admin.v1.SubFormat
+	(*Inbound)(nil),                        // 43: mistgate.admin.v1.Inbound
+	(*PortCheck)(nil),                      // 44: mistgate.admin.v1.PortCheck
 }
 var file_mistgate_admin_v1_profile_proto_depIdxs = []int32{
-	38, // 0: mistgate.admin.v1.ProtocolInfo.apps:type_name -> mistgate.admin.v1.App
-	0,  // 1: mistgate.admin.v1.ListProtocolsResponse.protocols:type_name -> mistgate.admin.v1.ProtocolInfo
-	39, // 2: mistgate.admin.v1.ProfileSummary.warnings:type_name -> mistgate.admin.v1.StatusReason
-	4,  // 3: mistgate.admin.v1.ProfileSummary.formats:type_name -> mistgate.admin.v1.ProfileFormat
-	40, // 4: mistgate.admin.v1.ProfileFormat.format:type_name -> mistgate.admin.v1.SubFormat
-	3,  // 5: mistgate.admin.v1.ListProfilesResponse.profiles:type_name -> mistgate.admin.v1.ProfileSummary
-	3,  // 6: mistgate.admin.v1.GetProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
-	41, // 7: mistgate.admin.v1.GetProfileResponse.inbounds:type_name -> mistgate.admin.v1.Inbound
-	3,  // 8: mistgate.admin.v1.CreateProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
-	3,  // 9: mistgate.admin.v1.UpdateProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
-	14, // 10: mistgate.admin.v1.UpdateProfileResponse.impact:type_name -> mistgate.admin.v1.ProfileImpact
-	36, // 11: mistgate.admin.v1.FieldError.params:type_name -> mistgate.admin.v1.FieldError.ParamsEntry
-	16, // 12: mistgate.admin.v1.PreviewProfileResponse.errors:type_name -> mistgate.admin.v1.FieldError
-	16, // 13: mistgate.admin.v1.PreviewProfileResponse.warnings:type_name -> mistgate.admin.v1.FieldError
-	19, // 14: mistgate.admin.v1.PreviewProfileResponse.obfuscation_score:type_name -> mistgate.admin.v1.ObfuscationScore
-	4,  // 15: mistgate.admin.v1.PreviewProfileResponse.formats:type_name -> mistgate.admin.v1.ProfileFormat
-	20, // 16: mistgate.admin.v1.ObfuscationScore.items:type_name -> mistgate.admin.v1.ScoreItem
-	37, // 17: mistgate.admin.v1.ScoreItem.params:type_name -> mistgate.admin.v1.ScoreItem.ParamsEntry
-	41, // 18: mistgate.admin.v1.CreateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
-	39, // 19: mistgate.admin.v1.CreateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
-	41, // 20: mistgate.admin.v1.UpdateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
-	39, // 21: mistgate.admin.v1.UpdateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
-	3,  // 22: mistgate.admin.v1.TwinProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
-	42, // 23: mistgate.admin.v1.TwinProfileResponse.port_checks:type_name -> mistgate.admin.v1.PortCheck
-	35, // 24: mistgate.admin.v1.GetDnsTunnelRecordsResponse.records:type_name -> mistgate.admin.v1.DnsTunnelRecord
-	1,  // 25: mistgate.admin.v1.ProfileService.ListProtocols:input_type -> mistgate.admin.v1.ListProtocolsRequest
-	5,  // 26: mistgate.admin.v1.ProfileService.ListProfiles:input_type -> mistgate.admin.v1.ListProfilesRequest
-	7,  // 27: mistgate.admin.v1.ProfileService.SetProfileOrder:input_type -> mistgate.admin.v1.SetProfileOrderRequest
-	9,  // 28: mistgate.admin.v1.ProfileService.GetProfile:input_type -> mistgate.admin.v1.GetProfileRequest
-	11, // 29: mistgate.admin.v1.ProfileService.CreateProfile:input_type -> mistgate.admin.v1.CreateProfileRequest
-	13, // 30: mistgate.admin.v1.ProfileService.UpdateProfile:input_type -> mistgate.admin.v1.UpdateProfileRequest
-	17, // 31: mistgate.admin.v1.ProfileService.PreviewProfile:input_type -> mistgate.admin.v1.PreviewProfileRequest
-	27, // 32: mistgate.admin.v1.ProfileService.DeleteProfile:input_type -> mistgate.admin.v1.DeleteProfileRequest
-	21, // 33: mistgate.admin.v1.ProfileService.CreateInbound:input_type -> mistgate.admin.v1.CreateInboundRequest
-	23, // 34: mistgate.admin.v1.ProfileService.UpdateInbound:input_type -> mistgate.admin.v1.UpdateInboundRequest
-	29, // 35: mistgate.admin.v1.ProfileService.DeleteInbound:input_type -> mistgate.admin.v1.DeleteInboundRequest
-	31, // 36: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:input_type -> mistgate.admin.v1.RemoveProfileFromNodesRequest
-	25, // 37: mistgate.admin.v1.ProfileService.TwinProfile:input_type -> mistgate.admin.v1.TwinProfileRequest
-	33, // 38: mistgate.admin.v1.ProfileService.GetDnsTunnelRecords:input_type -> mistgate.admin.v1.GetDnsTunnelRecordsRequest
-	2,  // 39: mistgate.admin.v1.ProfileService.ListProtocols:output_type -> mistgate.admin.v1.ListProtocolsResponse
-	6,  // 40: mistgate.admin.v1.ProfileService.ListProfiles:output_type -> mistgate.admin.v1.ListProfilesResponse
-	8,  // 41: mistgate.admin.v1.ProfileService.SetProfileOrder:output_type -> mistgate.admin.v1.SetProfileOrderResponse
-	10, // 42: mistgate.admin.v1.ProfileService.GetProfile:output_type -> mistgate.admin.v1.GetProfileResponse
-	12, // 43: mistgate.admin.v1.ProfileService.CreateProfile:output_type -> mistgate.admin.v1.CreateProfileResponse
-	15, // 44: mistgate.admin.v1.ProfileService.UpdateProfile:output_type -> mistgate.admin.v1.UpdateProfileResponse
-	18, // 45: mistgate.admin.v1.ProfileService.PreviewProfile:output_type -> mistgate.admin.v1.PreviewProfileResponse
-	28, // 46: mistgate.admin.v1.ProfileService.DeleteProfile:output_type -> mistgate.admin.v1.DeleteProfileResponse
-	22, // 47: mistgate.admin.v1.ProfileService.CreateInbound:output_type -> mistgate.admin.v1.CreateInboundResponse
-	24, // 48: mistgate.admin.v1.ProfileService.UpdateInbound:output_type -> mistgate.admin.v1.UpdateInboundResponse
-	30, // 49: mistgate.admin.v1.ProfileService.DeleteInbound:output_type -> mistgate.admin.v1.DeleteInboundResponse
-	32, // 50: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:output_type -> mistgate.admin.v1.RemoveProfileFromNodesResponse
-	26, // 51: mistgate.admin.v1.ProfileService.TwinProfile:output_type -> mistgate.admin.v1.TwinProfileResponse
-	34, // 52: mistgate.admin.v1.ProfileService.GetDnsTunnelRecords:output_type -> mistgate.admin.v1.GetDnsTunnelRecordsResponse
-	39, // [39:53] is the sub-list for method output_type
-	25, // [25:39] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	39, // 0: mistgate.admin.v1.ProtocolInfo.apps:type_name -> mistgate.admin.v1.App
+	40, // 1: mistgate.admin.v1.ProtocolInfo.engine:type_name -> mistgate.admin.v1.EngineVersion
+	0,  // 2: mistgate.admin.v1.ListProtocolsResponse.protocols:type_name -> mistgate.admin.v1.ProtocolInfo
+	41, // 3: mistgate.admin.v1.ProfileSummary.warnings:type_name -> mistgate.admin.v1.StatusReason
+	5,  // 4: mistgate.admin.v1.ProfileSummary.formats:type_name -> mistgate.admin.v1.ProfileFormat
+	4,  // 5: mistgate.admin.v1.ProfileSummary.engines:type_name -> mistgate.admin.v1.ProfileEngine
+	42, // 6: mistgate.admin.v1.ProfileFormat.format:type_name -> mistgate.admin.v1.SubFormat
+	3,  // 7: mistgate.admin.v1.ListProfilesResponse.profiles:type_name -> mistgate.admin.v1.ProfileSummary
+	3,  // 8: mistgate.admin.v1.GetProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
+	43, // 9: mistgate.admin.v1.GetProfileResponse.inbounds:type_name -> mistgate.admin.v1.Inbound
+	3,  // 10: mistgate.admin.v1.CreateProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
+	3,  // 11: mistgate.admin.v1.UpdateProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
+	15, // 12: mistgate.admin.v1.UpdateProfileResponse.impact:type_name -> mistgate.admin.v1.ProfileImpact
+	37, // 13: mistgate.admin.v1.FieldError.params:type_name -> mistgate.admin.v1.FieldError.ParamsEntry
+	17, // 14: mistgate.admin.v1.PreviewProfileResponse.errors:type_name -> mistgate.admin.v1.FieldError
+	17, // 15: mistgate.admin.v1.PreviewProfileResponse.warnings:type_name -> mistgate.admin.v1.FieldError
+	20, // 16: mistgate.admin.v1.PreviewProfileResponse.obfuscation_score:type_name -> mistgate.admin.v1.ObfuscationScore
+	5,  // 17: mistgate.admin.v1.PreviewProfileResponse.formats:type_name -> mistgate.admin.v1.ProfileFormat
+	21, // 18: mistgate.admin.v1.ObfuscationScore.items:type_name -> mistgate.admin.v1.ScoreItem
+	38, // 19: mistgate.admin.v1.ScoreItem.params:type_name -> mistgate.admin.v1.ScoreItem.ParamsEntry
+	43, // 20: mistgate.admin.v1.CreateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
+	41, // 21: mistgate.admin.v1.CreateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
+	43, // 22: mistgate.admin.v1.UpdateInboundResponse.inbound:type_name -> mistgate.admin.v1.Inbound
+	41, // 23: mistgate.admin.v1.UpdateInboundResponse.warnings:type_name -> mistgate.admin.v1.StatusReason
+	3,  // 24: mistgate.admin.v1.TwinProfileResponse.profile:type_name -> mistgate.admin.v1.ProfileSummary
+	44, // 25: mistgate.admin.v1.TwinProfileResponse.port_checks:type_name -> mistgate.admin.v1.PortCheck
+	36, // 26: mistgate.admin.v1.GetDnsTunnelRecordsResponse.records:type_name -> mistgate.admin.v1.DnsTunnelRecord
+	1,  // 27: mistgate.admin.v1.ProfileService.ListProtocols:input_type -> mistgate.admin.v1.ListProtocolsRequest
+	6,  // 28: mistgate.admin.v1.ProfileService.ListProfiles:input_type -> mistgate.admin.v1.ListProfilesRequest
+	8,  // 29: mistgate.admin.v1.ProfileService.SetProfileOrder:input_type -> mistgate.admin.v1.SetProfileOrderRequest
+	10, // 30: mistgate.admin.v1.ProfileService.GetProfile:input_type -> mistgate.admin.v1.GetProfileRequest
+	12, // 31: mistgate.admin.v1.ProfileService.CreateProfile:input_type -> mistgate.admin.v1.CreateProfileRequest
+	14, // 32: mistgate.admin.v1.ProfileService.UpdateProfile:input_type -> mistgate.admin.v1.UpdateProfileRequest
+	18, // 33: mistgate.admin.v1.ProfileService.PreviewProfile:input_type -> mistgate.admin.v1.PreviewProfileRequest
+	28, // 34: mistgate.admin.v1.ProfileService.DeleteProfile:input_type -> mistgate.admin.v1.DeleteProfileRequest
+	22, // 35: mistgate.admin.v1.ProfileService.CreateInbound:input_type -> mistgate.admin.v1.CreateInboundRequest
+	24, // 36: mistgate.admin.v1.ProfileService.UpdateInbound:input_type -> mistgate.admin.v1.UpdateInboundRequest
+	30, // 37: mistgate.admin.v1.ProfileService.DeleteInbound:input_type -> mistgate.admin.v1.DeleteInboundRequest
+	32, // 38: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:input_type -> mistgate.admin.v1.RemoveProfileFromNodesRequest
+	26, // 39: mistgate.admin.v1.ProfileService.TwinProfile:input_type -> mistgate.admin.v1.TwinProfileRequest
+	34, // 40: mistgate.admin.v1.ProfileService.GetDnsTunnelRecords:input_type -> mistgate.admin.v1.GetDnsTunnelRecordsRequest
+	2,  // 41: mistgate.admin.v1.ProfileService.ListProtocols:output_type -> mistgate.admin.v1.ListProtocolsResponse
+	7,  // 42: mistgate.admin.v1.ProfileService.ListProfiles:output_type -> mistgate.admin.v1.ListProfilesResponse
+	9,  // 43: mistgate.admin.v1.ProfileService.SetProfileOrder:output_type -> mistgate.admin.v1.SetProfileOrderResponse
+	11, // 44: mistgate.admin.v1.ProfileService.GetProfile:output_type -> mistgate.admin.v1.GetProfileResponse
+	13, // 45: mistgate.admin.v1.ProfileService.CreateProfile:output_type -> mistgate.admin.v1.CreateProfileResponse
+	16, // 46: mistgate.admin.v1.ProfileService.UpdateProfile:output_type -> mistgate.admin.v1.UpdateProfileResponse
+	19, // 47: mistgate.admin.v1.ProfileService.PreviewProfile:output_type -> mistgate.admin.v1.PreviewProfileResponse
+	29, // 48: mistgate.admin.v1.ProfileService.DeleteProfile:output_type -> mistgate.admin.v1.DeleteProfileResponse
+	23, // 49: mistgate.admin.v1.ProfileService.CreateInbound:output_type -> mistgate.admin.v1.CreateInboundResponse
+	25, // 50: mistgate.admin.v1.ProfileService.UpdateInbound:output_type -> mistgate.admin.v1.UpdateInboundResponse
+	31, // 51: mistgate.admin.v1.ProfileService.DeleteInbound:output_type -> mistgate.admin.v1.DeleteInboundResponse
+	33, // 52: mistgate.admin.v1.ProfileService.RemoveProfileFromNodes:output_type -> mistgate.admin.v1.RemoveProfileFromNodesResponse
+	27, // 53: mistgate.admin.v1.ProfileService.TwinProfile:output_type -> mistgate.admin.v1.TwinProfileResponse
+	35, // 54: mistgate.admin.v1.ProfileService.GetDnsTunnelRecords:output_type -> mistgate.admin.v1.GetDnsTunnelRecordsResponse
+	41, // [41:55] is the sub-list for method output_type
+	27, // [27:41] is the sub-list for method input_type
+	27, // [27:27] is the sub-list for extension type_name
+	27, // [27:27] is the sub-list for extension extendee
+	0,  // [0:27] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_profile_proto_init() }
@@ -2895,15 +2980,15 @@ func file_mistgate_admin_v1_profile_proto_init() {
 	}
 	file_mistgate_admin_v1_common_proto_init()
 	file_mistgate_admin_v1_subscription_proto_init()
-	file_mistgate_admin_v1_profile_proto_msgTypes[13].OneofWrappers = []any{}
-	file_mistgate_admin_v1_profile_proto_msgTypes[23].OneofWrappers = []any{}
+	file_mistgate_admin_v1_profile_proto_msgTypes[14].OneofWrappers = []any{}
+	file_mistgate_admin_v1_profile_proto_msgTypes[24].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_profile_proto_rawDesc), len(file_mistgate_admin_v1_profile_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   38,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

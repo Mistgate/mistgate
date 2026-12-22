@@ -16,6 +16,7 @@ import (
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/enginever"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
 	"github.com/mistgate/mistgate/internal/panel/protocols/awg"
@@ -86,10 +87,14 @@ func (s *Service) ListProtocols(ctx context.Context, _ *connect.Request[adminv1.
 			return nil, s.internal("mask defaults", err)
 		}
 		_, _, _, _, apps := clientApps(p)
-		resp.Protocols = append(resp.Protocols, &adminv1.ProtocolInfo{
+		info := &adminv1.ProtocolInfo{
 			Id: p.ID(), DisplayName: p.DisplayName(), SettingsSchemaJson: string(p.SettingsSchema()),
 			DefaultSettingsJson: string(masked), Apps: apps, Experimental: protocols.IsExperimental(p),
-		})
+		}
+		if v := enginever.Shipped(p.ID()); v.Version != "" {
+			info.Engine = engineMsg(p.ID(), v)
+		}
+		resp.Protocols = append(resp.Protocols, info)
 	}
 	return connect.NewResponse(resp), nil
 }
@@ -142,6 +147,10 @@ func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.L
 	if err != nil {
 		return nil, s.internal("read profile order", err)
 	}
+	engines, err := s.st.NodeEngines(ctx)
+	if err != nil {
+		return nil, s.internal("node engines", err)
+	}
 	resp := &adminv1.ListProfilesResponse{SavedProfileOrder: order}
 	for _, p := range ps {
 		ins, err := a.InboundsOfProfile(ctx, p.ID)
@@ -152,6 +161,7 @@ func (s *Service) ListProfiles(ctx context.Context, _ *connect.Request[adminv1.L
 		if err != nil {
 			return nil, err
 		}
+		sum.Engines = nodeEngines(engines).ofProfile(p.Protocol, ins)
 		resp.Profiles = append(resp.Profiles, sum)
 	}
 	return connect.NewResponse(resp), nil
@@ -197,6 +207,11 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.G
 	if err != nil {
 		return nil, s.internal("mask settings", err)
 	}
+	engines, err := s.st.NodeEngines(ctx)
+	if err != nil {
+		return nil, s.internal("node engines", err)
+	}
+	sum.Engines = nodeEngines(engines).ofProfile(p.Protocol, ins)
 	resp := &adminv1.GetProfileResponse{Profile: sum, SettingsJson: string(masked)}
 	full, err := a.InboundsFull(ctx, "")
 	if err != nil {
@@ -204,7 +219,9 @@ func (s *Service) GetProfile(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	for _, f := range full {
 		if f.Profile.ID == p.ID {
-			resp.Inbounds = append(resp.Inbounds, s.inboundProto(ctx, f, merged))
+			in := s.inboundProto(ctx, f, merged)
+			in.Engine = nodeEngines(engines).ofInbound(in)
+			resp.Inbounds = append(resp.Inbounds, in)
 		}
 	}
 	return connect.NewResponse(resp), nil

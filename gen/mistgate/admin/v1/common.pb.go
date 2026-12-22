@@ -552,6 +552,8 @@ type Inbound struct {
 	// The caller is an API token the owner has not allowed to see node addresses: cert_pin_sha256 is left empty, and so is tls_server_name
 	// when it is the node's own address.
 	AddressHidden bool `protobuf:"varint,24,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
+	// What the node runs this server with; only GetProfile fills it. For AmneziaWG it is what the server itself runs on.
+	Engine        *EngineVersion `protobuf:"bytes,25,opt,name=engine,proto3" json:"engine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -754,6 +756,89 @@ func (x *Inbound) GetAddressHidden() bool {
 	return false
 }
 
+func (x *Inbound) GetEngine() *EngineVersion {
+	if x != nil {
+		return x.Engine
+	}
+	return nil
+}
+
+// What a node runs one protocol with, read from the line its agent sends (agent.v1.EngineInfo).
+type EngineVersion struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Plugin id: "hysteria2"; "resolver" for the node's own DNS resolver.
+	Protocol string `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
+	// "2.14.1" (Hysteria), "26.11.9" (Xray), "3.1.20261116" (amneziawg-go), "1.0.0-rc.1" (Mist). Empty: the software has no number of its
+	// own (TrustTunnel and MTProto are part of the node and go by its version, see build and kernel for others), or the node
+	// has not said one that could be read.
+	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// Where there is no release to name: the date of Mist's library "2026-12-22", the upstream commit our MasterDnsVPN is based on
+	// "b996849".
+	Build string `protobuf:"bytes,3,opt,name=build,proto3" json:"build,omitempty"`
+	// AmneziaWG through the kernel module. It has no version here: the module says the same number on every 3.1 build.
+	Kernel        bool `protobuf:"varint,4,opt,name=kernel,proto3" json:"kernel,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EngineVersion) Reset() {
+	*x = EngineVersion{}
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EngineVersion) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EngineVersion) ProtoMessage() {}
+
+func (x *EngineVersion) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EngineVersion.ProtoReflect.Descriptor instead.
+func (*EngineVersion) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *EngineVersion) GetProtocol() string {
+	if x != nil {
+		return x.Protocol
+	}
+	return ""
+}
+
+func (x *EngineVersion) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *EngineVersion) GetBuild() string {
+	if x != nil {
+		return x.Build
+	}
+	return ""
+}
+
+func (x *EngineVersion) GetKernel() bool {
+	if x != nil {
+		return x.Kernel
+	}
+	return false
+}
+
 // AmneziaWG interface state of one inbound (agent.v1.AwgHealth).
 type AwgInboundStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -780,7 +865,7 @@ type AwgInboundStatus struct {
 
 func (x *AwgInboundStatus) Reset() {
 	*x = AwgInboundStatus{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[3]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -792,7 +877,7 @@ func (x *AwgInboundStatus) String() string {
 func (*AwgInboundStatus) ProtoMessage() {}
 
 func (x *AwgInboundStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[3]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -805,7 +890,7 @@ func (x *AwgInboundStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AwgInboundStatus.ProtoReflect.Descriptor instead.
 func (*AwgInboundStatus) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{3}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AwgInboundStatus) GetBackend() string {
@@ -893,7 +978,7 @@ type WarpSummary struct {
 
 func (x *WarpSummary) Reset() {
 	*x = WarpSummary{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -905,7 +990,7 @@ func (x *WarpSummary) String() string {
 func (*WarpSummary) ProtoMessage() {}
 
 func (x *WarpSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[4]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -918,7 +1003,7 @@ func (x *WarpSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WarpSummary.ProtoReflect.Descriptor instead.
 func (*WarpSummary) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{4}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *WarpSummary) GetState() WarpState {
@@ -985,7 +1070,7 @@ type PortCheck struct {
 
 func (x *PortCheck) Reset() {
 	*x = PortCheck{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -997,7 +1082,7 @@ func (x *PortCheck) String() string {
 func (*PortCheck) ProtoMessage() {}
 
 func (x *PortCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[5]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1010,7 +1095,7 @@ func (x *PortCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortCheck.ProtoReflect.Descriptor instead.
 func (*PortCheck) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{5}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *PortCheck) GetNodeId() string {
@@ -1150,7 +1235,7 @@ type TcpCheck struct {
 
 func (x *TcpCheck) Reset() {
 	*x = TcpCheck{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1162,7 +1247,7 @@ func (x *TcpCheck) String() string {
 func (*TcpCheck) ProtoMessage() {}
 
 func (x *TcpCheck) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1175,7 +1260,7 @@ func (x *TcpCheck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TcpCheck.ProtoReflect.Descriptor instead.
 func (*TcpCheck) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{6}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *TcpCheck) GetPort() uint32 {
@@ -1293,7 +1378,7 @@ type LinkHour struct {
 
 func (x *LinkHour) Reset() {
 	*x = LinkHour{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1305,7 +1390,7 @@ func (x *LinkHour) String() string {
 func (*LinkHour) ProtoMessage() {}
 
 func (x *LinkHour) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1318,7 +1403,7 @@ func (x *LinkHour) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LinkHour.ProtoReflect.Descriptor instead.
 func (*LinkHour) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{7}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *LinkHour) GetHourStartUnix() int64 {
@@ -1645,7 +1730,7 @@ type HelloKexDevice struct {
 
 func (x *HelloKexDevice) Reset() {
 	*x = HelloKexDevice{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1657,7 +1742,7 @@ func (x *HelloKexDevice) String() string {
 func (*HelloKexDevice) ProtoMessage() {}
 
 func (x *HelloKexDevice) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1670,7 +1755,7 @@ func (x *HelloKexDevice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HelloKexDevice.ProtoReflect.Descriptor instead.
 func (*HelloKexDevice) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{8}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *HelloKexDevice) GetDeviceId() string {
@@ -1747,7 +1832,7 @@ type NodeSharing struct {
 
 func (x *NodeSharing) Reset() {
 	*x = NodeSharing{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1759,7 +1844,7 @@ func (x *NodeSharing) String() string {
 func (*NodeSharing) ProtoMessage() {}
 
 func (x *NodeSharing) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1772,7 +1857,7 @@ func (x *NodeSharing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeSharing.ProtoReflect.Descriptor instead.
 func (*NodeSharing) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{9}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *NodeSharing) GetMode() NodeShareMode {
@@ -1806,7 +1891,7 @@ type QrCode struct {
 
 func (x *QrCode) Reset() {
 	*x = QrCode{}
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1818,7 +1903,7 @@ func (x *QrCode) String() string {
 func (*QrCode) ProtoMessage() {}
 
 func (x *QrCode) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_common_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_common_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1831,7 +1916,7 @@ func (x *QrCode) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QrCode.ProtoReflect.Descriptor instead.
 func (*QrCode) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{10}
+	return file_mistgate_admin_v1_common_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *QrCode) GetN() uint32 {
@@ -1868,7 +1953,7 @@ const file_mistgate_admin_v1_common_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"A\n" +
 	"\rProtocolCount\x12\x1a\n" +
 	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x14\n" +
-	"\x05users\x18\x02 \x01(\rR\x05users\"\xed\x06\n" +
+	"\x05users\x18\x02 \x01(\rR\x05users\"\xa7\a\n" +
 	"\aInbound\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1897,7 +1982,13 @@ const file_mistgate_admin_v1_common_proto_rawDesc = "" +
 	"\vpublic_port\x18\x16 \x01(\rR\n" +
 	"publicPort\x12\x19\n" +
 	"\bdns_zone\x18\x17 \x01(\tR\adnsZone\x12%\n" +
-	"\x0eaddress_hidden\x18\x18 \x01(\bR\raddressHidden\"\x8f\x03\n" +
+	"\x0eaddress_hidden\x18\x18 \x01(\bR\raddressHidden\x128\n" +
+	"\x06engine\x18\x19 \x01(\v2 .mistgate.admin.v1.EngineVersionR\x06engine\"s\n" +
+	"\rEngineVersion\x12\x1a\n" +
+	"\bprotocol\x18\x01 \x01(\tR\bprotocol\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
+	"\x05build\x18\x03 \x01(\tR\x05build\x12\x16\n" +
+	"\x06kernel\x18\x04 \x01(\bR\x06kernel\"\x8f\x03\n" +
 	"\x10AwgInboundStatus\x12\x18\n" +
 	"\abackend\x18\x01 \x01(\tR\abackend\x12'\n" +
 	"\x0fbackend_version\x18\x02 \x01(\tR\x0ebackendVersion\x12\x19\n" +
@@ -2066,7 +2157,7 @@ func file_mistgate_admin_v1_common_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_admin_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_mistgate_admin_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_mistgate_admin_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_mistgate_admin_v1_common_proto_goTypes = []any{
 	(NodeStatus)(0),          // 0: mistgate.admin.v1.NodeStatus
 	(App)(0),                 // 1: mistgate.admin.v1.App
@@ -2077,28 +2168,30 @@ var file_mistgate_admin_v1_common_proto_goTypes = []any{
 	(*StatusReason)(nil),     // 6: mistgate.admin.v1.StatusReason
 	(*ProtocolCount)(nil),    // 7: mistgate.admin.v1.ProtocolCount
 	(*Inbound)(nil),          // 8: mistgate.admin.v1.Inbound
-	(*AwgInboundStatus)(nil), // 9: mistgate.admin.v1.AwgInboundStatus
-	(*WarpSummary)(nil),      // 10: mistgate.admin.v1.WarpSummary
-	(*PortCheck)(nil),        // 11: mistgate.admin.v1.PortCheck
-	(*TcpCheck)(nil),         // 12: mistgate.admin.v1.TcpCheck
-	(*LinkHour)(nil),         // 13: mistgate.admin.v1.LinkHour
-	(*HelloKexDevice)(nil),   // 14: mistgate.admin.v1.HelloKexDevice
-	(*NodeSharing)(nil),      // 15: mistgate.admin.v1.NodeSharing
-	(*QrCode)(nil),           // 16: mistgate.admin.v1.QrCode
-	nil,                      // 17: mistgate.admin.v1.StatusReason.ParamsEntry
+	(*EngineVersion)(nil),    // 9: mistgate.admin.v1.EngineVersion
+	(*AwgInboundStatus)(nil), // 10: mistgate.admin.v1.AwgInboundStatus
+	(*WarpSummary)(nil),      // 11: mistgate.admin.v1.WarpSummary
+	(*PortCheck)(nil),        // 12: mistgate.admin.v1.PortCheck
+	(*TcpCheck)(nil),         // 13: mistgate.admin.v1.TcpCheck
+	(*LinkHour)(nil),         // 14: mistgate.admin.v1.LinkHour
+	(*HelloKexDevice)(nil),   // 15: mistgate.admin.v1.HelloKexDevice
+	(*NodeSharing)(nil),      // 16: mistgate.admin.v1.NodeSharing
+	(*QrCode)(nil),           // 17: mistgate.admin.v1.QrCode
+	nil,                      // 18: mistgate.admin.v1.StatusReason.ParamsEntry
 }
 var file_mistgate_admin_v1_common_proto_depIdxs = []int32{
-	17, // 0: mistgate.admin.v1.StatusReason.params:type_name -> mistgate.admin.v1.StatusReason.ParamsEntry
+	18, // 0: mistgate.admin.v1.StatusReason.params:type_name -> mistgate.admin.v1.StatusReason.ParamsEntry
 	2,  // 1: mistgate.admin.v1.Inbound.state:type_name -> mistgate.admin.v1.InboundState
-	9,  // 2: mistgate.admin.v1.Inbound.awg:type_name -> mistgate.admin.v1.AwgInboundStatus
-	3,  // 3: mistgate.admin.v1.WarpSummary.state:type_name -> mistgate.admin.v1.WarpState
-	4,  // 4: mistgate.admin.v1.WarpSummary.source:type_name -> mistgate.admin.v1.WarpSource
-	5,  // 5: mistgate.admin.v1.NodeSharing.mode:type_name -> mistgate.admin.v1.NodeShareMode
-	6,  // [6:6] is the sub-list for method output_type
-	6,  // [6:6] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	10, // 2: mistgate.admin.v1.Inbound.awg:type_name -> mistgate.admin.v1.AwgInboundStatus
+	9,  // 3: mistgate.admin.v1.Inbound.engine:type_name -> mistgate.admin.v1.EngineVersion
+	3,  // 4: mistgate.admin.v1.WarpSummary.state:type_name -> mistgate.admin.v1.WarpState
+	4,  // 5: mistgate.admin.v1.WarpSummary.source:type_name -> mistgate.admin.v1.WarpSource
+	5,  // 6: mistgate.admin.v1.NodeSharing.mode:type_name -> mistgate.admin.v1.NodeShareMode
+	7,  // [7:7] is the sub-list for method output_type
+	7,  // [7:7] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_common_proto_init() }
@@ -2112,7 +2205,7 @@ func file_mistgate_admin_v1_common_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_common_proto_rawDesc), len(file_mistgate_admin_v1_common_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

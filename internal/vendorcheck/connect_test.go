@@ -18,7 +18,8 @@ const (
 	connectDir  = "../../third_party/connect"
 )
 
-func connectRequired(t *testing.T) string {
+// requiredVersion is the version of a module that go.mod requires.
+func requiredVersion(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile("../../go.mod")
 	if err != nil {
@@ -29,26 +30,29 @@ func connectRequired(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, r := range mod.Require {
-		if r.Mod.Path == connectPath {
+		if r.Mod.Path == path {
 			return r.Mod.Version
 		}
 	}
-	t.Fatal(connectPath + " is not required by go.mod")
+	t.Fatal(path + " is not required by go.mod")
 	return ""
 }
 
-// The go.mod `replace` sends connect to third_party/connect whatever version is required, so a bump would go on building the old copy.
-func TestVendoredConnectVersionMatchesGoMod(t *testing.T) {
-	doc, err := os.ReadFile(filepath.Join(connectDir, "MISTGATE.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := regexp.MustCompile(`\*\*(v[0-9][^*]*)\*\*`).FindSubmatch(doc)
-	if m == nil {
-		t.Fatal("third_party/connect/MISTGATE.md does not name the version it is a copy of (**vX.Y.Z**)")
-	}
-	if got, want := string(m[1]), connectRequired(t); got != want {
-		t.Fatalf("go.mod requires %s %s, but third_party/connect is a copy of %s: re-vendor it (third_party/connect/MISTGATE.md says how)", connectPath, want, got)
+// The go.mod `replace` sends these modules to their copy in third_party whatever version is required, so a bump would go on
+// building the old copy (and the panel would show the new number of Hysteria, see internal/enginever).
+func TestVendoredVersionMatchesGoMod(t *testing.T) {
+	for path, dir := range map[string]string{connectPath: connectDir, "github.com/apernet/hysteria/core/v2": "../../third_party/hysteria-core"} {
+		doc, err := os.ReadFile(filepath.Join(dir, "MISTGATE.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := regexp.MustCompile(`\*\*(v[0-9][^*]*)\*\*`).FindSubmatch(doc)
+		if m == nil {
+			t.Fatalf("%s/MISTGATE.md does not name the version it is a copy of (**vX.Y.Z**)", dir)
+		}
+		if got, want := string(m[1]), requiredVersion(t, path); got != want {
+			t.Errorf("go.mod requires %s %s, but %s is a copy of %s: re-vendor it (its MISTGATE.md says how)", path, want, dir, got)
+		}
 	}
 }
 
@@ -86,7 +90,7 @@ func cutConnect(t *testing.T, name, text string, ours bool) string {
 // The copy differs from upstream in the Go module cache by the two patched parts and its own MISTGATE.md, and holds every
 // root file of upstream (a file added by a new version must not go missing).
 func TestVendoredConnectIsUpstreamPlusThePatch(t *testing.T) {
-	version := connectRequired(t)
+	version := requiredVersion(t, connectPath)
 	out, err := exec.Command("go", "mod", "download", "-json", connectPath+"@"+version).Output()
 	if err != nil {
 		t.Skipf("the upstream module %s@%s is not in the module cache and could not be downloaded: %v", connectPath, version, err)

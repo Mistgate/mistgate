@@ -477,14 +477,15 @@ func TestNodeFactsNameTheReportedAwgBackend(t *testing.T) {
 		t.Fatal("full state did not apply")
 	}
 	c.send(0, applied(ds, m.hash()))
-	engines := func() []string {
+	facts := func() *adminv1.NodeFacts {
 		t.Helper()
 		resp, err := (nodeService{x.f}).GetNode(x.ctx, connect.NewRequest(&adminv1.GetNodeRequest{NodeId: a.nodeID}))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resp.Msg.GetFacts().GetEngines()
+		return resp.Msg.GetFacts()
 	}
+	engines := func() []string { t.Helper(); return facts().GetEngines() }
 	if got := engines(); !slices.Equal(got, []string{"fakehy: v1", "awg: amneziawg (backend chosen at the first inbound)"}) {
 		t.Fatalf("before any awg report the Hello is all there is: %v", got)
 	}
@@ -492,6 +493,10 @@ func TestNodeFactsNameTheReportedAwgBackend(t *testing.T) {
 	within(t, "the awg health is stored", func() bool { return x.inboundRow("inb_awg").AwgHealthJSON != "" })
 	if got := engines(); !slices.Equal(got, []string{"fakehy: v1", "awg: amneziawg-go v3.1.20260828"}) {
 		t.Errorf("after the report: %v", got)
+	}
+	// the same two engines read into parts: one nobody knows, and the backend that was reported
+	if got := facts().GetEngineVersions(); len(got) != 2 || got[0].Protocol != "fakehy" || got[0].Version != "" || got[1].Protocol != "awg" || got[1].Version != "3.1.20260828" {
+		t.Errorf("read into parts: %v", got)
 	}
 }
 

@@ -55,7 +55,7 @@ func New(env engine.Env) (engine.Engine, error) {
 }
 
 func (*eng) Protocol() string { return Protocol }
-func (*eng) Version() string  { return "Mist v1 (experimental)" }
+func (*eng) Version() string  { return libraryVersion() }
 func (*eng) Capabilities() engine.Capabilities {
 	return engine.Capabilities{RateLimitPerCred: true, RateLimitPerUser: true, HardExpiry: true}
 }

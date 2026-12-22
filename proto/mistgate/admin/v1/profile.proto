@@ -79,6 +79,9 @@ message ProtocolInfo {
   repeated App apps = 5;
   // The protocol is new and not proven in the field (MTProto today): the list marks it, and the owner knows it may change.
   bool experimental = 6;
+  // What this release puts on a node. Unset where there is no number to show (EngineVersion.version), and for AmneziaWG, where
+  // 3.1 or 2.0 is a setting of the profile.
+  EngineVersion engine = 7;
 }
 
 message ListProtocolsRequest {}
@@ -102,6 +105,17 @@ message ProfileSummary {
   // In which subscription formats the profile works, with the reason where it does not (see ProfileFormat). Order: link
   // list, Mihomo, Xray JSON, sing-box JSON. Empty when the profile could not be trial-rendered.
   repeated ProfileFormat formats = 9;
+  // The versions the profile's servers run, the newest first: more than one while the nodes are being updated. A node that has
+  // not said its version is in none; an offline node counts with the last one it said. Empty for a protocol without a number
+  // and for AmneziaWG (its 3.1 or 2.0 is in summary). Only ListProfiles and GetProfile fill it.
+  repeated ProfileEngine engines = 10;
+}
+
+// One version of the engine and the nodes of the profile that run it.
+message ProfileEngine {
+  // As in EngineVersion.version.
+  string version = 1;
+  repeated string node_ids = 2;
 }
 
 // Whether a profile is carried by one subscription format. It comes from a masked trial render in that format with

@@ -30,7 +30,7 @@ func profileTools() []toolDef { return slices.Concat(profileReadTools(), profile
 func profileReadTools() []toolDef {
 	return []toolDef{
 		readTool("protocols_list", ProfileReadonly, procs(adminv1connect.ProfileServiceListProtocolsProcedure),
-			"List protocol plugins, their client apps, compact settings schemas, and default settings. Secret fields in schemas and defaults are masked.",
+			"List protocol plugins, their client apps, compact settings schemas, and default settings. Secret fields in schemas and defaults are masked. engine_version is what this release puts on a node.",
 			func(c *call, _ struct{}) (any, error) {
 				r, err := c.cl.Profile.ListProtocols(c.ctx, connect.NewRequest(&adminv1.ListProtocolsRequest{}))
 				if err != nil {
@@ -46,7 +46,7 @@ func profileReadTools() []toolDef {
 					if err != nil {
 						return nil, errors.New("the protocol defaults are unavailable")
 					}
-					pv := protocolV{ID: clean(p.GetId(), 40), Name: nm(p.GetDisplayName()), Apps: []string{}, SettingsSchema: compactSchema(schema), DefaultSettings: defaults, Experimental: p.GetExperimental()}
+					pv := protocolV{ID: clean(p.GetId(), 40), Name: nm(p.GetDisplayName()), Apps: []string{}, SettingsSchema: compactSchema(schema), DefaultSettings: defaults, Experimental: p.GetExperimental(), EngineVersion: engineText(p.GetEngine())}
 					for _, app := range p.GetApps() {
 						pv.Apps = append(pv.Apps, protocolAppName(app))
 					}
@@ -55,12 +55,12 @@ func profileReadTools() []toolDef {
 				return out, nil
 			}),
 		readTool("profiles_list", ProfileReadonly, procs(adminv1connect.ProfileServiceListProfilesProcedure, adminv1connect.GroupServiceListGroupsProcedure),
-			"List profiles with their protocol, summary, deployment and user counts, warnings, subscription formats, version, and groups that give access.",
+			"List profiles with their protocol, summary, deployment and user counts, warnings, subscription formats, version (the revision of its settings), engine_versions (which Hysteria, Xray or Mist its nodes run, the newest first), and groups that give access.",
 			func(c *call, _ struct{}) (any, error) {
 				return c.profileList()
 			}),
 		readTool("profile_get", ProfileReadonly, procs(adminv1connect.ProfileServiceGetProfileProcedure, adminv1connect.GroupServiceListGroupsProcedure),
-			"Get one profile's summary, masked settings, inbounds with node names, effective and override ports and server names, enabled state, direct_in_subscriptions and cdn, and groups that give access.",
+			"Get one profile's summary, masked settings, inbounds with node names, effective and override ports and server names, enabled state, direct_in_subscriptions and cdn, engine_version (what the node runs the server with), and groups that give access.",
 			func(c *call, in profileGetArgs) (any, error) {
 				if err := validID("profile_id", in.ProfileID); err != nil {
 					return nil, err
@@ -98,6 +98,7 @@ func profileReadTools() []toolDef {
 						Enabled: ib.GetEnabled(), State: enumName("INBOUND_STATE_", ib.GetState().String()),
 						DirectInSubscriptions: ib.GetDirectInSubscriptions(), CDN: ib.GetCdn(),
 						RealityTarget: clean(ib.GetRealityTarget(), 300), RealityTargetOverride: clean(ib.GetRealityTargetOverride(), 300),
+						EngineVersion: engineText(ib.GetEngine()),
 					})
 				}
 				return profileGetV{Profile: profileSummaryView(p, groups[p.GetId()]), Settings: settings, Inbounds: inbounds,
@@ -121,6 +122,7 @@ type protocolV struct {
 	SettingsSchema  []map[string]any `json:"settings_schema"`
 	DefaultSettings json.RawMessage  `json:"default_settings"`
 	Experimental    bool             `json:"experimental,omitempty"` // new and not proven in the field yet
+	EngineVersion   string           `json:"engine_version,omitempty"`
 }
 
 type profileSummaryV struct {
@@ -133,7 +135,14 @@ type profileSummaryV struct {
 	Warnings  []profileWarningV `json:"warnings"`
 	Formats   []profileFormatV  `json:"formats"`
 	Version   uint32            `json:"version"`
+	Engines   []profileEngineV  `json:"engine_versions,omitempty"`
 	GroupIDs  []string          `json:"group_ids"`
+}
+
+// profileEngineV is one version of the protocol's software and the nodes of the profile that run it.
+type profileEngineV struct {
+	Version string   `json:"version"`
+	NodeIDs []string `json:"node_ids,omitempty"` // only while there is more than one version: else it is every node
 }
 
 type profileWarningV struct {
@@ -169,6 +178,20 @@ type profileInboundV struct {
 	// target of the node's own, tls_server_name is that site's name, not a domain of the owner's: nothing to point a DNS record at.
 	RealityTarget         string `json:"reality_target,omitempty"`
 	RealityTargetOverride string `json:"reality_target_override,omitempty"`
+	EngineVersion         string `json:"engine_version,omitempty"`
+}
+
+// engineText is an engine's version in one line: "2.14.1", "1.0.0-rc.1, build 2026-12-22", "kernel module". Empty when there is none.
+func engineText(e *adminv1.EngineVersion) string {
+	switch {
+	case e.GetKernel():
+		return "kernel module"
+	case e.GetBuild() == "":
+		return clean(e.GetVersion(), 40)
+	case e.GetVersion() == "":
+		return "build " + clean(e.GetBuild(), 40)
+	}
+	return clean(e.GetVersion(), 40) + ", build " + clean(e.GetBuild(), 40)
 }
 
 func profileSummaryView(p *adminv1.ProfileSummary, groups []string) profileSummaryV {
@@ -179,6 +202,13 @@ func profileSummaryView(p *adminv1.ProfileSummary, groups []string) profileSumma
 	}
 	for _, f := range p.GetFormats() {
 		v.Formats = append(v.Formats, profileFormatV{Format: subFormat(f.GetFormat()), OK: f.GetOk(), Note: clean(f.GetNote(), 60)})
+	}
+	for _, e := range p.GetEngines() {
+		ev := profileEngineV{Version: clean(e.GetVersion(), 40)}
+		if len(p.GetEngines()) > 1 {
+			ev.NodeIDs = e.GetNodeIds()
+		}
+		v.Engines = append(v.Engines, ev)
 	}
 	return v
 }
