@@ -118,7 +118,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <tr>
 <td width="50%">
 <h3>可以回滚的更新</h3>
-<p>没有你的操作，节点不会更新。先更新一个节点，它有最多 5 分钟来通过检查，然后才轮到其余节点。没通过的节点会换回原来的版本，更新随之暂停。面板的新版本如果没能稳定运行，也会换回旧版本。</p>
+<p>没有你的操作，节点不会更新。先更新一个节点，它有最多 5 分钟来通过检查，然后才轮到其余节点。没通过的节点会换回原来的版本，更新随之暂停。如果面板的新版本没能稳定运行，面板也会换回旧版本。</p>
 <p><a href="docs/zh/operations/updates.md">文档 →</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="“更新”页面：先更新并检查第一个节点，再继续更新其余节点" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
@@ -134,7 +134,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <tr>
 <td width="50%">
 <h3>用模板生成伪装站点</h3>
-<p>陌生人打开节点或面板，看到的是一个普通网站。选择一个国家和十种类型之一，面板就会生成一个使用该国语言的站点。也可以用你自己的站点。管理后台位于私密路径或私密主机名之后。</p>
+<p>陌生人打开节点或面板，看到的是一个普通网站。选择一个国家和十种类型之一，面板就会生成一个使用该国语言的站点。也可以用你自己的站点。管理后台只能通过秘密路径或秘密主机名访问。</p>
 <p><a href="docs/zh/guide/decoy-site.md#从模板创建站点">文档 →</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="“从模板创建”窗口：国家、类型、新站点的预览和“另一个版本”按钮" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="生成器做出的五种类型的站点依次划过" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>

@@ -94,7 +94,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <tr>
 <td width="50%">
 <h3>У каждого человека своя ссылка и страница</h3>
-<p>Страница открывается на пяти языках: там инструкция для телефона или компьютера, остаток дней и трафика, список устройств. Ты ограничиваешь трафик, срок и число устройств, а группы определяют, какие серверы человек получит.</p>
+<p>Страница доступна на пяти языках: там инструкция для телефона или компьютера, остаток дней и трафика, список устройств. Ты ограничиваешь трафик, срок и число устройств, а группы определяют, какие серверы человек получит.</p>
 <p><a href="docs/ru/guide/users-and-groups.md">Группы</a> · <a href="docs/ru/guide/user-page.md">Документация →</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="Карточка человека в админке: трафик, ссылка-подписка и окно с её QR-кодом" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
@@ -118,7 +118,7 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 <tr>
 <td width="50%">
 <h3>Обновления с откатом</h3>
-<p>Без тебя ноды не обновляются. Первой идёт одна нода, у неё есть до 5 минут, чтобы пройти проверки, потом остальные. Если нода проверку не прошла, к ней возвращается прежняя версия, а обновление встаёт на паузу. Панель тоже вернётся к старой версии, если новая не удержалась.</p>
+<p>Без тебя ноды не обновляются. Первой идёт одна нода, у неё есть до 5 минут, чтобы пройти проверки, потом остальные. Если нода проверку не прошла, к ней возвращается прежняя версия, а обновление встаёт на паузу. Панель тоже вернётся к старой версии, если новая не заработает как надо.</p>
 <p><a href="docs/ru/operations/updates.md">Документация →</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="Страница «Обновления»: первая нода обновляется и проходит проверку, потом раскатка идёт дальше" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>

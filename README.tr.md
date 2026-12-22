@@ -86,7 +86,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <tr>
 <td width="50%">
 <h3>Tarayıcıdan sunucu ekleme</h3>
-<p>Sunucunun adresini yazın ve SSH anahtarını sağlayıcınızın gösterdiğiyle karşılaştırın. Panel kendi anahtarıyla ya da parolayla giriş yapar, etkin UFW veya firewalld içinde portları açar ve imzalı ajanı kurar. Panele SSH erişimi vermeden, tek kullanımlık bir komutu kendiniz de çalıştırabilirsiniz.</p>
+<p>Sunucunun adresini yazın ve SSH anahtarını sağlayıcınızın gösterdiğiyle karşılaştırın. Panel kendi anahtarıyla ya da parolayla giriş yapar, etkin UFW veya firewalld içinde portları açar ve imzalı ajanı kurar. Panele SSH erişimi vermeden, tek kullanımlık bir komutu sunucuda kendiniz de çalıştırabilirsiniz.</p>
 <p><a href="docs/tr/getting-started/add-node.md">Belgeler →</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="Yeni düğüm penceresi: düğüm bağlanana kadar sunucunun adresi, giriş, kontroller ve kurulum adımları" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
@@ -118,7 +118,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <tr>
 <td width="50%">
 <h3>Geri alınabilen güncellemeler</h3>
-<p>Düğümler siz başlatmadan güncellenmez. Önce tek bir düğüm güncellenir ve kontrolleri geçmek için en fazla 5 dakikası olur, sonra sıra diğerlerine gelir. Kontrolü geçemeyen düğüm önceki sürümüne döner ve güncelleme duraklar. Yeni sürümü ayakta kalamazsa panel de eskisine döner.</p>
+<p>Düğümler siz başlatmadan güncellenmez. Önce tek bir düğüm güncellenir ve kontrolleri geçmek için en fazla 5 dakikası olur, sonra sıra diğerlerine gelir. Kontrolü geçemeyen düğüm önceki sürümüne döner ve güncelleme duraklar. Yeni sürüm ayakta kalamazsa panel de eskisine döner.</p>
 <p><a href="docs/en/operations/updates.md">Belgeler →</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="Güncellemeler sayfası: ilk düğüm güncellenip kontrol edilir, sonra sıra diğerlerine gelir" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
@@ -158,7 +158,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <tr>
 <td width="50%">
 <h3>WARP üzerinden çıkış</h3>
-<p>Bir profil trafiğini Cloudflare WARP üzerinden çıkarabilir, düğüm başına tek hesapla. Panel tünelin çalışıp çalışmadığını ve hangi sitelerin onu engellediğini kontrol eder. WARP kapalıyken trafik düğümün kendi adresinden çıkmaz.</p>
+<p>Bir profil trafiğini Cloudflare WARP üzerinden çıkarabilir, düğüm başına tek hesapla. Panel tünelin çalışıp çalışmadığını ve hangi sitelerin onu engellediğini kontrol eder. WARP tüneli düştüğünde trafik düğümün kendi adresinden çıkmaz.</p>
 <p><a href="docs/en/guide/warp.md">Belgeler →</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="Bir düğümün WARP kartı: tünel açık ve çıkış kontrolü geçiyor, altında tüneli düşmüş bir kart" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>

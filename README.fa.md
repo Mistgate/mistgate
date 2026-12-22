@@ -88,7 +88,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <tr>
 <td width="50%">
 <h3>افزودن سرور از مرورگر</h3>
-<p>نشانی سرور را بنویسید و کلید SSH آن را با چیزی که ارائه‌دهندهٔ سرور نشان می‌دهد مقایسه کنید. پنل با کلید خودش یا با رمز عبور وارد می‌شود، پورت‌ها را در UFW یا firewalld فعال باز می‌کند و ایجنت امضاشده را نصب می‌کند. می‌توانید به پنل دسترسی SSH ندهید و خودتان یک فرمان یک‌بارمصرف اجرا کنید.</p>
+<p>نشانی سرور را بنویسید و کلید SSH آن را با چیزی که ارائه‌دهندهٔ سرور نشان می‌دهد مقایسه کنید. پنل با کلید خودش یا با رمز عبور وارد می‌شود، پورت‌ها را در UFW یا firewalld فعال باز می‌کند و ایجنت امضاشده را نصب می‌کند. می‌توانید به پنل دسترسی SSH ندهید و خودتان یک فرمان یک‌بارمصرف روی سرور اجرا کنید.</p>
 <p><a href="docs/fa/getting-started/add-node.md">مستندات ←</a></p>
 </td>
 <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="پنجرهٔ «نود جدید»: نشانی سرور، ورود، بررسی‌ها و مرحله‌های نصب تا وصل شدن نود" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
