@@ -93,6 +93,9 @@ func TestOwnersRulesInTheList(t *testing.T) {
 		Block: []string{"youtube.com", "panel.example.net", "example.net", "sub.blocked.example"},
 		Allow: []string{"node.example.org", "ok.example"},
 	}, "panel.example.net", "node.example.org"), "blocked.example", "youtube.com", "@ok.example")
+	// An own name the owner never blocks is not written either, and the blocks of the lists under it are lifted.
+	want("under an own name", lines("||ads.panel.example.net^\n||z.example^",
+		Rules{Block: []string{"x.panel.example.net"}, Allow: []string{"panel.example.net"}}, "panel.example.net"), "z.example")
 
 	// An exception of a list gives way to a name the owner blocks: on it, under it, above it. Other exceptions stay.
 	const source = "||x.example^\n||other.x.example^\n@@||x.example^\n@@||keep.example^\n||z.example^"

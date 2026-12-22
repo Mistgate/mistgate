@@ -22,6 +22,8 @@ import (
 
 	"github.com/miekg/dns"
 	core "github.com/mistgate/mistgate-dns/resolver"
+
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 )
 
 // web stands for the publishers: one test server that answers for every address of the sources, compressed as they do.
@@ -330,6 +332,7 @@ func TestServiceShrunkSourceWaitsAWeek(t *testing.T) {
 	if len(f.published) != 1 || f.copyOf(0) != big {
 		t.Fatal("a copy that lost two thirds replaced the stored one")
 	}
+	f.failed(0, "shrunk", 3*minBlocking, time.Hour)
 	// After a restart what the stored copy blocks is read from it.
 	f.restart()
 	f.asked(f.check(), urlA, altA)
@@ -439,6 +442,8 @@ func TestServiceStoresNoCopyWithoutAList(t *testing.T) {
 	if f.warnings("adblock_list_build_failed", "build") != 1 || strings.Contains(f.logs.String(), "google.com") {
 		t.Fatalf("log: %s", f.logs.String())
 	}
+	f.failed(0, "build_failed", minBlocking, time.Hour)
+	f.failed(1, "build_failed", minBlocking, time.Hour)
 	f.asked(f.later(time.Hour), urlA, urlB)
 	f.asked(f.later(time.Hour))
 	f.asked(f.later(time.Hour), urlA, urlB)
@@ -454,6 +459,7 @@ func TestServiceCopyThatCannotBeStored(t *testing.T) {
 	if _, err := os.Stat(f.svc.path(0)); !errors.Is(err, fs.ErrNotExist) || !f.has("a0.example") || f.warnings("adblock_list_store_failed", sources[0].file) != 1 {
 		t.Fatalf("copy %v, log: %s", err, f.logs.String())
 	}
+	f.failed(0, "store_failed", 0, time.Hour)
 	f.asked(f.later(10 * time.Minute))
 	if err := os.Remove(tmp); err != nil {
 		t.Fatal(err)
@@ -462,6 +468,7 @@ func TestServiceCopyThatCannotBeStored(t *testing.T) {
 	if f.copyOf(0) != blockList("a", minBlocking, "") {
 		t.Fatal("the copy was not stored")
 	}
+	f.ready(0, minBlocking)
 	f.asked(f.later(time.Hour))
 }
 
@@ -515,5 +522,167 @@ func TestServiceListIsReadByTheNode(t *testing.T) {
 	puny, ok := normalize("реклама.example")
 	if !ok || !strings.HasPrefix(puny, "xn--") || !blocked(puny+".") {
 		t.Errorf("the punycode name %q is not blocked", puny)
+	}
+}
+
+// list is what Lists says of source i.
+func (f *fixture) list(i int) *adminv1.AdblockList {
+	f.t.Helper()
+	r := f.svc.Lists()
+	if len(r.Lists) != 2 || r.Lists[0].Id != "hagezi_normal" || r.Lists[1].Id != "adguard_dns" || r.Lists[i].Url != sources[i].url {
+		f.t.Fatalf("lists %v", r.Lists)
+	}
+	return r.Lists[i]
+}
+
+func (f *fixture) state(i int, want adminv1.AdblockListState, code string, names int) {
+	f.t.Helper()
+	if l := f.list(i); l.State != want || l.ErrorCode != code || l.Names != uint32(names) {
+		f.t.Errorf("list %d: %v, want %v %q with %d names", i, l, want, code, names)
+	}
+}
+
+func (f *fixture) ready(i, names int) {
+	f.t.Helper()
+	f.state(i, adminv1.AdblockListState_ADBLOCK_LIST_STATE_READY, "", names)
+}
+
+// failed says that source i failed at this pass and is tried again after wait.
+func (f *fixture) failed(i int, code string, names int, wait time.Duration) {
+	f.t.Helper()
+	f.state(i, adminv1.AdblockListState_ADBLOCK_LIST_STATE_FAILED, code, names)
+	if got := f.list(i).NextTryUnix; got != f.now.Add(wait).Unix() {
+		f.t.Errorf("list %d: next try %d, want %d", i, got, f.now.Add(wait).Unix())
+	}
+}
+
+func TestServiceLists(t *testing.T) {
+	f := newFixture(t)
+	const downloading = adminv1.AdblockListState_ADBLOCK_LIST_STATE_DOWNLOADING
+	const notNeeded = adminv1.AdblockListState_ADBLOCK_LIST_STATE_NOT_NEEDED
+	f.state(0, downloading, "", 0)
+	f.state(1, downloading, "", 0)
+
+	f.check()
+	downloaded := f.now.Unix()
+	f.ready(0, minBlocking)
+	f.ready(1, minBlocking)
+	if r := f.svc.Lists(); r.BuiltNames != 2*minBlocking || r.BuiltUnix != downloaded || r.Lists[0].UpdatedUnix != downloaded || r.Lists[0].NextTryUnix != 0 {
+		t.Errorf("after the first run: %v", r)
+	}
+
+	f.web.set(0, "")
+	f.later(25 * time.Hour)
+	f.failed(0, "http_status", minBlocking, time.Hour) // the old copy stays in use
+	f.ready(1, minBlocking)
+	if got := f.list(0).UpdatedUnix; got != downloaded {
+		t.Errorf("updated %d, want the old copy's %d", got, downloaded)
+	}
+
+	// A panel that needs no list still says what it has, after a restart too.
+	f.needed = false
+	f.check()
+	f.state(0, notNeeded, "", minBlocking)
+	f.restart()
+	f.asked(f.check())
+	f.state(0, notNeeded, "", minBlocking)
+	f.state(1, notNeeded, "", minBlocking)
+	if r := f.svc.Lists(); r.BuiltNames != 0 || r.Lists[0].UpdatedUnix != downloaded {
+		t.Errorf("after a restart: %v", r)
+	}
+
+	f.spoil(0)
+	f.restart()
+	f.check()
+	f.state(0, notNeeded, "", 0)
+	f.needed = true
+	f.web.set(1, "")
+	f.restart()
+	f.check()
+	f.failed(0, "http_status", 0, time.Hour)
+}
+
+// While a list is on its way, Lists says so, and answers at once.
+func TestServiceListsDuringADownload(t *testing.T) {
+	f := newFixture(t)
+	var seen []adminv1.AdblockListState
+	f.svc.cfg.HTTPClient = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		for _, l := range f.svc.Lists().Lists {
+			seen = append(seen, l.State)
+		}
+		return f.web.RoundTrip(r)
+	})}
+	f.check()
+	const downloading = adminv1.AdblockListState_ADBLOCK_LIST_STATE_DOWNLOADING
+	if want := []adminv1.AdblockListState{downloading, downloading, downloading, downloading}; !slices.Equal(seen, want) {
+		t.Errorf("during the downloads: %v", seen)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestServiceListErrorCodes(t *testing.T) {
+	good := blockList("a", minBlocking, "")
+	for code, body := range map[string]string{
+		"http_status":   "",
+		"unreachable":   "redirect:http://lists.example/a",
+		"too_few_names": "<!DOCTYPE html>\n<p>Sign in to continue</p>\n",
+		"canary":        good + "||google.com^\n",
+		"too_large":     good + "!" + strings.Repeat("x", maxSource),
+		"unreadable":    good + strings.ReplaceAll(filler(maxAllowed+1), "||n", "@@||ok"),
+	} {
+		t.Run(code, func(t *testing.T) {
+			f := newFixture(t)
+			f.web.set(0, body)
+			f.check()
+			f.failed(0, code, 0, time.Hour)
+			f.ready(1, minBlocking)
+		})
+	}
+}
+
+// Retry drops the pause after a failed download, wakes a running service and is taken once a minute.
+func TestServiceRetry(t *testing.T) {
+	f := newFixture(t)
+	f.web.set(0, "<!DOCTYPE html>")
+	published := make(chan []byte, 4)
+	f.svc.cfg.Publish = func(list []byte) { published <- list }
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); f.svc.Run(ctx) }()
+	stop := func() { cancel(); <-done }
+	defer stop()
+	hang := time.After(time.Minute) // only against a hang: the next turn of Run is ten minutes away
+	next := func() string {
+		t.Helper()
+		select {
+		case list := <-published:
+			return unpack(t, list)
+		case <-hang:
+			t.Fatal("nothing was built")
+			return ""
+		}
+	}
+	next() // at the start, without the first source
+
+	f.web.set(0, blockList("a", minBlocking, ""))
+	if !f.svc.Retry() || f.svc.Retry() {
+		t.Fatal("want the first taken and the second refused")
+	}
+	if list := next(); !strings.Contains(list, "\na1.example\n") {
+		t.Error("the source was not downloaded again")
+	}
+	stop()
+	f.ready(0, minBlocking)
+
+	f.now = f.now.Add(retryEvery - time.Second)
+	if f.svc.Retry() {
+		t.Error("taken again within a minute")
+	}
+	f.now = f.now.Add(time.Second)
+	if !f.svc.Retry() {
+		t.Error("not taken after a minute")
 	}
 }

@@ -38,6 +38,21 @@ service DnsService {
   // ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION
   // "unavailable_in_edition: feature=node_blocking" on the Cloudflare edition, which has no blocking.
   rpc SetResolverRules(SetResolverRulesRequest) returns (SetResolverRulesResponse);
+
+  // The ad block lists of the blocking on the node resolver. All three calls answer UNIMPLEMENTED on a panel without
+  // blocking (the Cloudflare edition).
+  //
+  // How the downloads of the lists stand.
+  rpc GetAdblockLists(GetAdblockListsRequest) returns (GetAdblockListsResponse);
+  // Forgets the pause after a failed download and has the lists checked at once (owner only). It does not wait for a
+  // download. RESOURCE_EXHAUSTED "adblock_retry_too_soon" within a minute of the last one.
+  rpc RetryAdblockLists(RetryAdblockListsRequest) returns (RetryAdblockListsResponse);
+  // What the block list does with a name, as the panel would build it now from the stored copies of the lists, the owner's
+  // rules and its own names. Only rules on the name itself and on its parents count: a node also blocks a name by the target
+  // of its CNAME, which is not seen here. The name is not logged. INVALID_ARGUMENT "adblock_domain_invalid";
+  // FAILED_PRECONDITION "adblock_list_not_ready" while no list is stored; ABORTED "adblock_check_busy" while another check
+  // runs.
+  rpc CheckAdblockDomain(CheckAdblockDomainRequest) returns (CheckAdblockDomainResponse);
 }
 
 enum DnsServerKind {
@@ -385,4 +400,76 @@ message SetResolverRulesResponse {
   string version = 2;
   // As in GetResolverRulesResponse.
   map<string, string> unicode_names = 3;
+}
+
+enum AdblockListState {
+  ADBLOCK_LIST_STATE_UNSPECIFIED = 0;
+  // No node uses the list: nothing is downloaded.
+  ADBLOCK_LIST_STATE_NOT_NEEDED = 1;
+  // No copy is stored yet, or one is being downloaded.
+  ADBLOCK_LIST_STATE_DOWNLOADING = 2;
+  // The stored copy is in use and nothing is owed.
+  ADBLOCK_LIST_STATE_READY = 3;
+  // The last attempt failed (error_code). With names above 0 an older copy stays in use.
+  ADBLOCK_LIST_STATE_FAILED = 4;
+}
+
+message AdblockList {
+  // "hagezi_normal" or "adguard_dns".
+  string id = 1;
+  // Where the list is published.
+  string url = 2;
+  // Names the stored copy blocks; 0 = no copy, or it is not read yet.
+  uint32 names = 3;
+  // When the stored copy was downloaded; 0 = no copy.
+  int64 updated_unix = 4;
+  AdblockListState state = 5;
+  // Set with FAILED: "unreachable", "http_status", "too_large", "unreadable", "too_few_names" (an empty answer too),
+  // "canary" (it blocks a name that no list may block), "shrunk" (it lost more than half of the stored copy's names),
+  // "build_failed", "store_failed".
+  string error_code = 6;
+  // When the download is tried again; 0 = no retry is set.
+  int64 next_try_unix = 7;
+}
+
+message GetAdblockListsRequest {}
+
+message GetAdblockListsResponse {
+  // Both lists, always in the same order.
+  repeated AdblockList lists = 1;
+  // Names in the list the panel built for the nodes, the owner's rules included, none twice; 0 = none built since the start.
+  uint32 built_names = 2;
+  int64 built_unix = 3;
+}
+
+message RetryAdblockListsRequest {}
+
+message RetryAdblockListsResponse {}
+
+enum AdblockVerdict {
+  ADBLOCK_VERDICT_UNSPECIFIED = 0;
+  ADBLOCK_VERDICT_NOT_BLOCKED = 1;
+  ADBLOCK_VERDICT_BLOCKED_BY_LIST = 2;
+  ADBLOCK_VERDICT_BLOCKED_BY_OWN_RULE = 3;
+  // An exception of a list keeps the name free.
+  ADBLOCK_VERDICT_ALLOWED_BY_LIST = 4;
+  // The owner's "never block" covers the name.
+  ADBLOCK_VERDICT_ALLOWED_BY_OWN_RULE = 5;
+  // A name of the panel, a subscription or a node, or one that only their protection keeps from being blocked.
+  ADBLOCK_VERDICT_PROTECTED = 6;
+}
+
+message CheckAdblockDomainRequest {
+  // A host name, or the address of a page. A leading "www." stays.
+  string domain = 1;
+}
+
+message CheckAdblockDomainResponse {
+  // The name that was checked: lower case, punycode.
+  string domain = 1;
+  AdblockVerdict verdict = 2;
+  // The list whose rule decided; empty for the owner's rules, PROTECTED and NOT_BLOCKED.
+  string list_id = 3;
+  // The line of that list, or the owner's rule; empty for PROTECTED and NOT_BLOCKED.
+  string rule = 4;
 }

@@ -44,6 +44,7 @@ const written: [string, Record<string, unknown>, string?][] = [
   ["client_api_update", { enabled: true }],
   // the owner's own rules of the node resolver (internal/panel/dns/rules.go)
   ["resolver_rules", { block_added: 1, block_removed: 0, allow_added: 2, allow_removed: 1 }],
+  ["adblock_retry", {}],
   ["client_api_update", { enabled: false }],
   ["client_device_enrolled", { user: "usr_1", device: "dev_1" }],
   ["client_device_reenrolled", { user: "usr_1", device: "dev_1" }],

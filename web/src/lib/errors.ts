@@ -30,6 +30,11 @@ export const errorCodes = [
   "resolver_rule_invalid",
   "resolver_rules_too_many",
   "resolver_rules_stale",
+  // the ad block lists (RetryAdblockLists, CheckAdblockDomain)
+  "adblock_retry_too_soon",
+  "adblock_domain_invalid",
+  "adblock_list_not_ready",
+  "adblock_check_busy",
   "node_offline",
   "agent_too_old",
   "node_retired",

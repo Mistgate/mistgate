@@ -66,6 +66,20 @@ type Rules struct{ Block, Allow []string }
 // has, by the rules the names of a source follow: false for one label, a whole zone, an IP address and anything that is not
 // a host name.
 func CleanName(s string) (string, bool) {
+	name, ok := hostName(s)
+	if !ok || tooWide(name) {
+		return "", false
+	}
+	// The address of a page says "www.", the rule means the whole site. All of them go, so that a name that was cleaned
+	// stays as it is when it is cleaned again.
+	for rest, ok := strings.CutPrefix(name, "www."); ok && !tooWide(rest); rest, ok = strings.CutPrefix(name, "www.") {
+		name = rest
+	}
+	return name, true
+}
+
+// hostName reads the host name of what a person pastes, a name or the address of a page, in the form the list has names in.
+func hostName(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	// Only the host is read: a path or a query may hold anything, another address or a lone "%" too.
 	if scheme, rest, ok := strings.Cut(s, "://"); ok && !strings.ContainsAny(scheme, "/?#") {
@@ -79,16 +93,7 @@ func CleanName(s string) (string, bool) {
 	if err != nil || u.User != nil {
 		return "", false
 	}
-	name, ok := normalize(strings.TrimSuffix(u.Hostname(), "."))
-	if !ok || tooWide(name) {
-		return "", false
-	}
-	// The address of a page says "www.", the rule means the whole site. All of them go, so that a name that was cleaned
-	// stays as it is when it is cleaned again.
-	for rest, ok := strings.CutPrefix(name, "www."); ok && !tooWide(rest); rest, ok = strings.CutPrefix(name, "www.") {
-		name = rest
-	}
-	return name, true
+	return normalize(strings.TrimSuffix(u.Hostname(), "."))
 }
 
 // List is one parsed source.
@@ -108,10 +113,10 @@ func Parse(source string, r io.Reader) (*List, error) {
 	}
 	block, allow := merge(l)
 	if len(block) < minBlocking {
-		return nil, fmt.Errorf("adblock: %d blocked names, want at least %d", len(block), minBlocking)
+		return nil, failure{"too_few_names", fmt.Errorf("adblock: %d blocked names, want at least %d", len(block), minBlocking)}
 	}
 	if len(allow) > maxAllowed {
-		return nil, fmt.Errorf("adblock: %d allowed names, want at most %d", len(allow), maxAllowed)
+		return nil, failure{"unreadable", fmt.Errorf("adblock: %d allowed names, want at most %d", len(allow), maxAllowed)}
 	}
 	if err := checkCanaries(block, allow); err != nil {
 		return nil, err
@@ -133,30 +138,46 @@ func read(source string, r io.Reader) (*List, error) {
 		return nil, fmt.Errorf("adblock: %w", err)
 	}
 	if len(data) > maxSource {
-		return nil, fmt.Errorf("adblock: the source is larger than %d bytes", maxSource)
+		return nil, failure{"too_large", fmt.Errorf("adblock: the source is larger than %d bytes", maxSource)}
 	}
 	l := &List{Source: source, rules: map[rule]bool{}, bad: map[rule]bool{}}
-	for line := range strings.SplitSeq(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
-		line = strings.TrimSpace(line)
-		// Comments and the "[Adblock Plus]" header are not rules.
-		if line == "" || strings.ContainsRune("!#[", rune(line[0])) {
+	for line := range strings.SplitSeq(strings.TrimPrefix(string(data), bom), "\n") {
+		line, ok := ruleText(line)
+		if !ok {
 			continue
 		}
-		if !l.add(line) {
+		if r, bad, ok := parseRule(line); ok {
+			l.add(r, bad)
+		} else {
 			l.Skipped++
 		}
 		if len(l.rules)+len(l.bad) > maxRules {
-			return nil, fmt.Errorf("adblock: the source has more than %d different rules", maxRules)
+			return nil, failure{"too_large", fmt.Errorf("adblock: the source has more than %d different rules", maxRules)}
 		}
 	}
 	return l, nil
 }
 
-// add takes one rule: ||name^, ||name^|, @@||name^ or @@|name^|, with $important and $badfilter only. An exact exception
-// (@@|name^|) is widened to the subdomains. ponytail: the node has no exact names, and very few rules are exact.
-func (l *List) add(line string) bool {
+const bom = "\ufeff"
+
+// ruleText trims a line of a source and says whether it is a rule at all: comments and the "[Adblock Plus]" header are not.
+func ruleText(line string) (string, bool) {
+	line = strings.TrimSpace(line)
+	return line, line != "" && !strings.ContainsRune("!#[", rune(line[0]))
+}
+
+func (l *List) add(r rule, bad bool) {
+	if bad {
+		l.bad[r] = true
+	} else {
+		l.rules[r] = true
+	}
+}
+
+// parseRule reads one rule: ||name^, ||name^|, @@||name^ or @@|name^|, with $important and $badfilter only. An exact
+// exception (@@|name^|) is widened to the subdomains. ponytail: the node has no exact names, and very few rules are exact.
+func parseRule(line string) (r rule, bad, ok bool) {
 	pattern, options, hasOptions := strings.Cut(line, "$")
-	bad := false
 	if hasOptions {
 		for o := range strings.SplitSeq(options, ",") {
 			switch o {
@@ -164,30 +185,24 @@ func (l *List) add(line string) bool {
 			case "badfilter":
 				bad = true
 			default:
-				return false
+				return r, false, false
 			}
 		}
 	}
 	pattern, allow := strings.CutPrefix(pattern, "@@")
 	var name string
-	var ok bool
 	if rest, anchored := strings.CutPrefix(pattern, "||"); anchored {
 		name, ok = strings.CutSuffix(strings.TrimSuffix(rest, "|"), "^")
 	} else if rest, exact := strings.CutPrefix(pattern, "|"); exact && allow {
 		name, ok = strings.CutSuffix(rest, "^|")
 	}
 	if !ok {
-		return false
+		return r, false, false
 	}
 	if name, ok = normalize(name); !ok || tooWide(name) {
-		return false
+		return r, false, false
 	}
-	if bad {
-		l.bad[rule{name, allow}] = true
-	} else {
-		l.rules[rule{name, allow}] = true
-	}
-	return true
+	return rule{name, allow}, bad, true
 }
 
 // normalize returns the form a host name has in the built list (punycode, lower case), or false when it is not a host name.
@@ -257,8 +272,9 @@ func merge(lists ...*List) (block, allow map[string]bool) {
 }
 
 // overrule drops the exceptions of the lists that stand in the way of the names the owner blocks: on one of them, under one
-// or above one. What an exception above one let through stays free, so the blocks of the lists it covered go with it: the
-// owner's rule blocks its own name and no other.
+// or above one. With an exception above one go the blocks of the lists on its name and under it, so that what it let
+// through stays free. A block of a list higher than the dropped exception stays and blocks everything under that name
+// again: ||ads.example^ with @@||www.ads.example^ and the owner's x.www.ads.example leaves all of www.ads.example blocked.
 func overrule(block, allow, mine map[string]bool) {
 	above := map[string]bool{}
 	for name := range mine {
@@ -281,17 +297,29 @@ func overrule(block, allow, mine map[string]bool) {
 			delete(allow, name)
 		}
 	}
-	if len(freed) == 0 {
+	dropUnder(block, freed)
+}
+
+// dropUnder deletes the names that are one of tops or under one.
+func dropUnder(names, tops map[string]bool) {
+	if len(tops) == 0 {
 		return
 	}
-	for name := range block {
-		for s := range suffixes(name) {
-			if freed[s] {
-				delete(block, name)
-				break
-			}
+	for name := range names {
+		if match(tops, name) != "" {
+			delete(names, name)
 		}
 	}
+}
+
+// match is what a node finds of a name in a set: the name or its closest parent that is there, "" for none.
+func match(set map[string]bool, name string) string {
+	for s := range suffixes(name) {
+		if set[s] {
+			return s
+		}
+	}
+	return ""
 }
 
 // suffixes yields what a node looks up for a name: the name and each of its parents that has two labels or more.
@@ -318,32 +346,28 @@ func checkCanaries(block, allow map[string]bool) error {
 	return nil
 }
 
-// Build makes the gzip file the nodes download: a "# mistgate blocklist 1" line, comments, the blocked names in order and
-// then the allowed names, each after "@". The same rules give the same bytes.
-//
-// The owner's rules go on top of the lists. own are the host names of the panel, the
-// subscriptions and the nodes. Their blocking is lifted, on them and on their parents, also when the owner blocks one, and
-// the names are not written at all: an allow rule would tell every node the addresses of the others.
-func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
-	block, allow := merge(lists...)
-	// Again: a $badfilter of one source can take back the exception that let another source pass. Only the sources are
-	// judged: what the owner blocks is their own call, youtube.com too.
-	if err := checkCanaries(block, allow); err != nil {
-		return nil, err
-	}
-	add := func(to map[string]bool, names []string) {
-		for _, name := range names {
-			// A node refuses the whole list over one line that is not a name.
-			if name, ok := normalize(name); ok && !tooWide(name) {
-				to[name] = true
-			}
+// ownerNames are the names of one list of the owner's rules as the built list takes them.
+func ownerNames(names []string) map[string]bool {
+	out := map[string]bool{}
+	for _, name := range names {
+		// A node refuses the whole list over one line that is not a name.
+		if name, ok := normalize(name); ok && !tooWide(name) {
+			out[name] = true
 		}
 	}
-	mine := map[string]bool{}
-	add(mine, rules.Block)
+	return out
+}
+
+// apply turns the merged rules of the sources into the rules of the built list: the owner's go on top and own, the host
+// names of the panel, the subscriptions and the nodes, come out. Only the rules on a name and on its parents decide what a
+// node does with it, so Check gets the built list's verdict from those alone.
+func apply(block, allow map[string]bool, rules Rules, own []string) {
+	mine, never := ownerNames(rules.Block), ownerNames(rules.Allow)
 	overrule(block, allow, mine)
 	maps.Copy(block, mine)
-	add(allow, rules.Allow)
+	maps.Copy(allow, never)
+	// An own name the owner never blocks is not written as an exception, so the blocks under it are taken out here.
+	lifted := map[string]bool{}
 	for _, name := range own {
 		name, ok := normalize(strings.TrimSuffix(name, "."))
 		if !ok {
@@ -353,10 +377,37 @@ func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
 			delete(block, s)
 		}
 		delete(allow, name)
+		if never[name] {
+			lifted[name] = true
+		}
 	}
+	dropUnder(block, lifted)
+}
+
+// Build makes the gzip file the nodes download: a "# mistgate blocklist 1" line, comments, the blocked names in order and
+// then the allowed names, each after "@". The same rules give the same bytes.
+//
+// The owner's rules go on top of the lists. own are the host names of the panel, the
+// subscriptions and the nodes. Their blocking is lifted, on them and on their parents, also when the owner blocks one, and
+// the names are not written at all: an allow rule would tell every node the addresses of the others. When the owner never
+// blocks one of them, the blocking is lifted under it too.
+func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
+	out, _, err := build(lists, rules, own)
+	return out, err
+}
+
+// build is Build that also counts the names of the list.
+func build(lists []*List, rules Rules, own []string) ([]byte, int, error) {
+	block, allow := merge(lists...)
+	// Again: a $badfilter of one source can take back the exception that let another source pass. Only the sources are
+	// judged: what the owner blocks is their own call, youtube.com too.
+	if err := checkCanaries(block, allow); err != nil {
+		return nil, 0, err
+	}
+	apply(block, allow, rules, own)
 	// A node does not take an empty list, and it would replace a working one.
 	if len(block) == 0 {
-		return nil, errors.New("adblock: no blocked names")
+		return nil, 0, errors.New("adblock: no blocked names")
 	}
 	// A blocked parent makes its blocked children redundant, also with an allowed name between them: whatever is under that
 	// name is allowed with or without the child.
@@ -368,8 +419,9 @@ func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
 			}
 		}
 	}
-	if n := len(block) + len(allow); n > maxNames {
-		return nil, fmt.Errorf("adblock: %d names, at most %d fit", n, maxNames)
+	n := len(block) + len(allow)
+	if n > maxNames {
+		return nil, 0, fmt.Errorf("adblock: %d names, at most %d fit", n, maxNames)
 	}
 
 	var out bytes.Buffer
@@ -400,13 +452,13 @@ func Build(lists []*List, rules Rules, own []string) ([]byte, error) {
 		line("@", name)
 	}
 	if err := z.Close(); err != nil {
-		return nil, fmt.Errorf("adblock: %w", err)
+		return nil, 0, fmt.Errorf("adblock: %w", err)
 	}
 	if unpacked > maxUnpacked {
-		return nil, fmt.Errorf("adblock: the list is %d bytes unpacked, a node takes %d", unpacked, maxUnpacked)
+		return nil, 0, fmt.Errorf("adblock: the list is %d bytes unpacked, a node takes %d", unpacked, maxUnpacked)
 	}
 	if out.Len() > maxPacked {
-		return nil, fmt.Errorf("adblock: the list is %d bytes compressed, a node takes %d", out.Len(), maxPacked)
+		return nil, 0, fmt.Errorf("adblock: the list is %d bytes compressed, a node takes %d", out.Len(), maxPacked)
 	}
-	return out.Bytes(), nil
+	return out.Bytes(), n, nil
 }

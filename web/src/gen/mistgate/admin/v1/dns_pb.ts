@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/dns.proto.
  */
 export const file_mistgate_admin_v1_dns: GenFile = /*@__PURE__*/
-  fileDesc("ChttaXN0Z2F0ZS9hZG1pbi92MS9kbnMucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxImYKCURuc1NlcnZlchIuCgRraW5kGAEgASgOMiAubWlzdGdhdGUuYWRtaW4udjEuRG5zU2VydmVyS2luZBIPCgdhZGRyZXNzGAIgASgJEhgKEHByb3ZpZGVyX3ZhcmlhbnQYAyABKAkihwIKEkRuc1Byb3ZpZGVyVmFyaWFudBIKCgJpZBgBIAEoCRIPCgduYW1lX3J1GAIgASgJEg8KB25hbWVfZW4YAyABKAkSMAoIY2F0ZWdvcnkYBCABKA4yHi5taXN0Z2F0ZS5hZG1pbi52MS5EbnNDYXRlZ29yeRIMCgRpcHY0GAUgAygJEgwKBGlwdjYYBiADKAkSDQoFcGxhaW4YByABKAgSEAoIZG90X2hvc3QYCCABKAkSEAoIZG90X3BvcnQYCSABKA0SDwoHZG9oX3VybBgKIAEoCRIPCgdub3RlX3J1GAsgASgJEg8KB25vdGVfZW4YDCABKAkSDwoHY291bnRyeRgNIAEoCSJgCgtEbnNQcm92aWRlchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEjcKCHZhcmlhbnRzGAMgAygLMiUubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJvdmlkZXJWYXJpYW50IoMBChBDbGllbnREbnNTdXBwb3J0EiwKBmNsaWVudBgBIAEoDjIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NsaWVudBIzCgp0cmFuc3BvcnRzGAIgAygOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EgwKBGlwdjYYAyABKAgiXAoMRG5zU3BsaXRSdWxlEhAKCHN1ZmZpeGVzGAEgAygJEi0KB3NlcnZlcnMYAiADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISCwoDZ2VvGAMgAygJItEDCglEbnNQcmVzZXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIPCgdidWlsdGluGAQgASgIEi0KB3NlcnZlcnMYBSADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAcgASgIEhIKCnVzZXJfY291bnQYCCABKA0SEgoKaXNfZGVmYXVsdBgJIAEoCBIUCgxzcGxpdF9kaXJlY3QYCiABKAgSPAoTcHJlZmVycmVkX3RyYW5zcG9ydBgLIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1RyYW5zcG9ydBIwCghjYXRlZ29yeRgMIAEoDjIeLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NhdGVnb3J5Eg8KB2NvdW50cnkYDSABKAkSEQoJYmxvY2tfYWRzGA4gASgIEhEKCWJsb2NrX21heBgPIAEoCBIWCg50b3JyZW50X2RpcmVjdBgQIAEoCBIVCg1ub2RlX3Jlc29sdmVyGBEgASgIImoKEVJlc29sdmVyUmVhZGluZXNzEhMKC25vZGVzX3RvdGFsGAEgASgNEhMKC25vZGVzX3JlYWR5GAIgASgNEhkKEW5vZGVzX2Jsb2NrX3JlYWR5GAMgASgNEhAKCG5vZGVzX29uGAQgASgNIhcKFUxpc3REbnNQcmVzZXRzUmVxdWVzdCL5AQoWTGlzdERuc1ByZXNldHNSZXNwb25zZRItCgdwcmVzZXRzGAEgAygLMhwubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJlc2V0EjEKCXByb3ZpZGVycxgCIAMoCzIeLm1pc3RnYXRlLmFkbWluLnYxLkRuc1Byb3ZpZGVyEjsKDmNsaWVudF9zdXBwb3J0GAMgAygLMiMubWlzdGdhdGUuYWRtaW4udjEuQ2xpZW50RG5zU3VwcG9ydBJAChJyZXNvbHZlcl9yZWFkaW5lc3MYBCABKAsyJC5taXN0Z2F0ZS5hZG1pbi52MS5SZXNvbHZlclJlYWRpbmVzcyK/AgoWQ3JlYXRlRG5zUHJlc2V0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEi0KB3NlcnZlcnMYAyADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBCADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAUgASgIEhQKDHNwbGl0X2RpcmVjdBgGIAEoCBI8ChNwcmVmZXJyZWRfdHJhbnNwb3J0GAcgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EhEKCWJsb2NrX2FkcxgIIAEoCBIRCglibG9ja19tYXgYCSABKAgSFgoOdG9ycmVudF9kaXJlY3QYCiABKAgiRwoXQ3JlYXRlRG5zUHJlc2V0UmVzcG9uc2USLAoGcHJlc2V0GAEgASgLMhwubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJlc2V0IokDChZVcGRhdGVEbnNQcmVzZXRSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSLQoHc2VydmVycxgEIAMoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1NlcnZlchIuCgVzcGxpdBgFIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1NwbGl0UnVsZRIRCglpcHY0X29ubHkYBiABKAgSFAoMc3BsaXRfZGlyZWN0GAcgASgIEjwKE3ByZWZlcnJlZF90cmFuc3BvcnQYCCABKA4yHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNUcmFuc3BvcnQSFgoJYmxvY2tfYWRzGAkgASgISACIAQESFgoJYmxvY2tfbWF4GAogASgISAGIAQESGwoOdG9ycmVudF9kaXJlY3QYCyABKAhIAogBAUIMCgpfYmxvY2tfYWRzQgwKCl9ibG9ja19tYXhCEQoPX3RvcnJlbnRfZGlyZWN0IkcKF1VwZGF0ZURuc1ByZXNldFJlc3BvbnNlEiwKBnByZXNldBgBIAEoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1ByZXNldCIkChZEZWxldGVEbnNQcmVzZXRSZXF1ZXN0EgoKAmlkGAEgASgJIhkKF0RlbGV0ZURuc1ByZXNldFJlc3BvbnNlIlAKDk5vZGVEbnNPcHRpb25zEg8KB25vZGVfaWQYASABKAkSEgoKcHJlc2V0X2lkcxgCIAMoCRIZChFkZWZhdWx0X3ByZXNldF9pZBgDIAEoCSIbChlMaXN0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Ik4KGkxpc3ROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEjAKBW5vZGVzGAEgAygLMiEubWlzdGdhdGUuYWRtaW4udjEuTm9kZURuc09wdGlvbnMiWgoYU2V0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSEgoKcHJlc2V0X2lkcxgCIAMoCRIZChFkZWZhdWx0X3ByZXNldF9pZBgDIAEoCSJPChlTZXROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEjIKB29wdGlvbnMYASABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5Ob2RlRG5zT3B0aW9ucyK+AQoNVXNlckRuc0Nob2ljZRIPCgdub2RlX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCRIRCglwcmVzZXRfaWQYAyABKAkSEwoLcHJlc2V0X25hbWUYBCABKAkSDwoHb2ZmZXJlZBgFIAEoCBIbChNlZmZlY3RpdmVfcHJlc2V0X2lkGAYgASgJEh0KFWVmZmVjdGl2ZV9wcmVzZXRfbmFtZRgHIAEoCRIUCgx1cGRhdGVkX3VuaXgYCCABKAMiKwoYR2V0VXNlckRuc0Nob2ljZXNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkifgoZR2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRIxCgdjaG9pY2VzGAEgAygLMiAubWlzdGdhdGUuYWRtaW4udjEuVXNlckRuc0Nob2ljZRIuCgRsaW5rGAIgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuVXNlckRuc0Nob2ljZSItChpSZXNldFVzZXJEbnNDaG9pY2VzUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIi4KG1Jlc2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRIPCgdyZW1vdmVkGAEgASgNIi0KDVJlc29sdmVyUnVsZXMSDQoFYmxvY2sYASADKAkSDQoFYWxsb3cYAiADKAkiGQoXR2V0UmVzb2x2ZXJSdWxlc1JlcXVlc3Qi+gEKGEdldFJlc29sdmVyUnVsZXNSZXNwb25zZRIvCgVydWxlcxgBIAEoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlJlc29sdmVyUnVsZXMSDwoHdmVyc2lvbhgCIAEoCRIRCglzdXBwb3J0ZWQYAyABKAgSVAoNdW5pY29kZV9uYW1lcxgEIAMoCzI9Lm1pc3RnYXRlLmFkbWluLnYxLkdldFJlc29sdmVyUnVsZXNSZXNwb25zZS5Vbmljb2RlTmFtZXNFbnRyeRozChFVbmljb2RlTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIlsKF1NldFJlc29sdmVyUnVsZXNSZXF1ZXN0Ei8KBXJ1bGVzGAEgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuUmVzb2x2ZXJSdWxlcxIPCgd2ZXJzaW9uGAIgASgJIucBChhTZXRSZXNvbHZlclJ1bGVzUmVzcG9uc2USLwoFcnVsZXMYASABKAsyIC5taXN0Z2F0ZS5hZG1pbi52MS5SZXNvbHZlclJ1bGVzEg8KB3ZlcnNpb24YAiABKAkSVAoNdW5pY29kZV9uYW1lcxgDIAMoCzI9Lm1pc3RnYXRlLmFkbWluLnYxLlNldFJlc29sdmVyUnVsZXNSZXNwb25zZS5Vbmljb2RlTmFtZXNFbnRyeRozChFVbmljb2RlTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBKn0KDURuc1NlcnZlcktpbmQSHwobRE5TX1NFUlZFUl9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVRE5TX1NFUlZFUl9LSU5EX1BMQUlOEAESFwoTRE5TX1NFUlZFUl9LSU5EX0RPSBACEhcKE0ROU19TRVJWRVJfS0lORF9ET1QQAyp0CgxEbnNUcmFuc3BvcnQSHQoZRE5TX1RSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhcKE0ROU19UUkFOU1BPUlRfUExBSU4QARIVChFETlNfVFJBTlNQT1JUX0RPVBACEhUKEUROU19UUkFOU1BPUlRfRE9IEAMqrQEKC0Ruc0NhdGVnb3J5EhwKGEROU19DQVRFR09SWV9VTlNQRUNJRklFRBAAEhkKFUROU19DQVRFR09SWV9SRUdJT05BTBABEhgKFEROU19DQVRFR09SWV9SRUdVTEFSEAISFwoTRE5TX0NBVEVHT1JZX05PX0FEUxADEhcKE0ROU19DQVRFR09SWV9GQU1JTFkQBBIZChVETlNfQ0FURUdPUllfU0VDVVJJVFkQBSqaAQoJRG5zQ2xpZW50EhoKFkROU19DTElFTlRfVU5TUEVDSUZJRUQQABITCg9ETlNfQ0xJRU5UX0hBUFAQARIVChFETlNfQ0xJRU5UX01JSE9NTxACEhgKFEROU19DTElFTlRfQU1ORVpJQVdHEAMSEwoPRE5TX0NMSUVOVF9YUkFZEAQSFgoSRE5TX0NMSUVOVF9TSU5HQk9YEAUy1AgKCkRuc1NlcnZpY2USZQoOTGlzdERuc1ByZXNldHMSKC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0RG5zUHJlc2V0c1JlcXVlc3QaKS5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0RG5zUHJlc2V0c1Jlc3BvbnNlEmgKD0NyZWF0ZURuc1ByZXNldBIpLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZURuc1ByZXNldFJlcXVlc3QaKi5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVEbnNQcmVzZXRSZXNwb25zZRJoCg9VcGRhdGVEbnNQcmVzZXQSKS5taXN0Z2F0ZS5hZG1pbi52MS5VcGRhdGVEbnNQcmVzZXRSZXF1ZXN0GioubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlRG5zUHJlc2V0UmVzcG9uc2USaAoPRGVsZXRlRG5zUHJlc2V0EikubWlzdGdhdGUuYWRtaW4udjEuRGVsZXRlRG5zUHJlc2V0UmVxdWVzdBoqLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZURuc1ByZXNldFJlc3BvbnNlEnEKEkxpc3ROb2RlRG5zT3B0aW9ucxIsLm1pc3RnYXRlLmFkbWluLnYxLkxpc3ROb2RlRG5zT3B0aW9uc1JlcXVlc3QaLS5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0Tm9kZURuc09wdGlvbnNSZXNwb25zZRJuChFTZXROb2RlRG5zT3B0aW9ucxIrLm1pc3RnYXRlLmFkbWluLnYxLlNldE5vZGVEbnNPcHRpb25zUmVxdWVzdBosLm1pc3RnYXRlLmFkbWluLnYxLlNldE5vZGVEbnNPcHRpb25zUmVzcG9uc2USbgoRR2V0VXNlckRuc0Nob2ljZXMSKy5taXN0Z2F0ZS5hZG1pbi52MS5HZXRVc2VyRG5zQ2hvaWNlc1JlcXVlc3QaLC5taXN0Z2F0ZS5hZG1pbi52MS5HZXRVc2VyRG5zQ2hvaWNlc1Jlc3BvbnNlEnQKE1Jlc2V0VXNlckRuc0Nob2ljZXMSLS5taXN0Z2F0ZS5hZG1pbi52MS5SZXNldFVzZXJEbnNDaG9pY2VzUmVxdWVzdBouLm1pc3RnYXRlLmFkbWluLnYxLlJlc2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRJrChBHZXRSZXNvbHZlclJ1bGVzEioubWlzdGdhdGUuYWRtaW4udjEuR2V0UmVzb2x2ZXJSdWxlc1JlcXVlc3QaKy5taXN0Z2F0ZS5hZG1pbi52MS5HZXRSZXNvbHZlclJ1bGVzUmVzcG9uc2USawoQU2V0UmVzb2x2ZXJSdWxlcxIqLm1pc3RnYXRlLmFkbWluLnYxLlNldFJlc29sdmVyUnVsZXNSZXF1ZXN0GisubWlzdGdhdGUuYWRtaW4udjEuU2V0UmVzb2x2ZXJSdWxlc1Jlc3BvbnNlQsMBChVjb20ubWlzdGdhdGUuYWRtaW4udjFCCERuc1Byb3RvUAFaOmdpdGh1Yi5jb20vbWlzdGdhdGUvbWlzdGdhdGUvZ2VuL21pc3RnYXRlL2FkbWluL3YxO2FkbWludjGiAgNNQViqAhFNaXN0Z2F0ZS5BZG1pbi5WMcoCEU1pc3RnYXRlXEFkbWluXFYx4gIdTWlzdGdhdGVcQWRtaW5cVjFcR1BCTWV0YWRhdGHqAhNNaXN0Z2F0ZTo6QWRtaW46OlYxYgZwcm90bzM");
+  fileDesc("ChttaXN0Z2F0ZS9hZG1pbi92MS9kbnMucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxImYKCURuc1NlcnZlchIuCgRraW5kGAEgASgOMiAubWlzdGdhdGUuYWRtaW4udjEuRG5zU2VydmVyS2luZBIPCgdhZGRyZXNzGAIgASgJEhgKEHByb3ZpZGVyX3ZhcmlhbnQYAyABKAkihwIKEkRuc1Byb3ZpZGVyVmFyaWFudBIKCgJpZBgBIAEoCRIPCgduYW1lX3J1GAIgASgJEg8KB25hbWVfZW4YAyABKAkSMAoIY2F0ZWdvcnkYBCABKA4yHi5taXN0Z2F0ZS5hZG1pbi52MS5EbnNDYXRlZ29yeRIMCgRpcHY0GAUgAygJEgwKBGlwdjYYBiADKAkSDQoFcGxhaW4YByABKAgSEAoIZG90X2hvc3QYCCABKAkSEAoIZG90X3BvcnQYCSABKA0SDwoHZG9oX3VybBgKIAEoCRIPCgdub3RlX3J1GAsgASgJEg8KB25vdGVfZW4YDCABKAkSDwoHY291bnRyeRgNIAEoCSJgCgtEbnNQcm92aWRlchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEjcKCHZhcmlhbnRzGAMgAygLMiUubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJvdmlkZXJWYXJpYW50IoMBChBDbGllbnREbnNTdXBwb3J0EiwKBmNsaWVudBgBIAEoDjIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NsaWVudBIzCgp0cmFuc3BvcnRzGAIgAygOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EgwKBGlwdjYYAyABKAgiXAoMRG5zU3BsaXRSdWxlEhAKCHN1ZmZpeGVzGAEgAygJEi0KB3NlcnZlcnMYAiADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISCwoDZ2VvGAMgAygJItEDCglEbnNQcmVzZXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIPCgdidWlsdGluGAQgASgIEi0KB3NlcnZlcnMYBSADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAcgASgIEhIKCnVzZXJfY291bnQYCCABKA0SEgoKaXNfZGVmYXVsdBgJIAEoCBIUCgxzcGxpdF9kaXJlY3QYCiABKAgSPAoTcHJlZmVycmVkX3RyYW5zcG9ydBgLIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1RyYW5zcG9ydBIwCghjYXRlZ29yeRgMIAEoDjIeLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NhdGVnb3J5Eg8KB2NvdW50cnkYDSABKAkSEQoJYmxvY2tfYWRzGA4gASgIEhEKCWJsb2NrX21heBgPIAEoCBIWCg50b3JyZW50X2RpcmVjdBgQIAEoCBIVCg1ub2RlX3Jlc29sdmVyGBEgASgIImoKEVJlc29sdmVyUmVhZGluZXNzEhMKC25vZGVzX3RvdGFsGAEgASgNEhMKC25vZGVzX3JlYWR5GAIgASgNEhkKEW5vZGVzX2Jsb2NrX3JlYWR5GAMgASgNEhAKCG5vZGVzX29uGAQgASgNIhcKFUxpc3REbnNQcmVzZXRzUmVxdWVzdCL5AQoWTGlzdERuc1ByZXNldHNSZXNwb25zZRItCgdwcmVzZXRzGAEgAygLMhwubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJlc2V0EjEKCXByb3ZpZGVycxgCIAMoCzIeLm1pc3RnYXRlLmFkbWluLnYxLkRuc1Byb3ZpZGVyEjsKDmNsaWVudF9zdXBwb3J0GAMgAygLMiMubWlzdGdhdGUuYWRtaW4udjEuQ2xpZW50RG5zU3VwcG9ydBJAChJyZXNvbHZlcl9yZWFkaW5lc3MYBCABKAsyJC5taXN0Z2F0ZS5hZG1pbi52MS5SZXNvbHZlclJlYWRpbmVzcyK/AgoWQ3JlYXRlRG5zUHJlc2V0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEi0KB3NlcnZlcnMYAyADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBCADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAUgASgIEhQKDHNwbGl0X2RpcmVjdBgGIAEoCBI8ChNwcmVmZXJyZWRfdHJhbnNwb3J0GAcgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EhEKCWJsb2NrX2FkcxgIIAEoCBIRCglibG9ja19tYXgYCSABKAgSFgoOdG9ycmVudF9kaXJlY3QYCiABKAgiRwoXQ3JlYXRlRG5zUHJlc2V0UmVzcG9uc2USLAoGcHJlc2V0GAEgASgLMhwubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJlc2V0IokDChZVcGRhdGVEbnNQcmVzZXRSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSLQoHc2VydmVycxgEIAMoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1NlcnZlchIuCgVzcGxpdBgFIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1NwbGl0UnVsZRIRCglpcHY0X29ubHkYBiABKAgSFAoMc3BsaXRfZGlyZWN0GAcgASgIEjwKE3ByZWZlcnJlZF90cmFuc3BvcnQYCCABKA4yHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNUcmFuc3BvcnQSFgoJYmxvY2tfYWRzGAkgASgISACIAQESFgoJYmxvY2tfbWF4GAogASgISAGIAQESGwoOdG9ycmVudF9kaXJlY3QYCyABKAhIAogBAUIMCgpfYmxvY2tfYWRzQgwKCl9ibG9ja19tYXhCEQoPX3RvcnJlbnRfZGlyZWN0IkcKF1VwZGF0ZURuc1ByZXNldFJlc3BvbnNlEiwKBnByZXNldBgBIAEoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1ByZXNldCIkChZEZWxldGVEbnNQcmVzZXRSZXF1ZXN0EgoKAmlkGAEgASgJIhkKF0RlbGV0ZURuc1ByZXNldFJlc3BvbnNlIlAKDk5vZGVEbnNPcHRpb25zEg8KB25vZGVfaWQYASABKAkSEgoKcHJlc2V0X2lkcxgCIAMoCRIZChFkZWZhdWx0X3ByZXNldF9pZBgDIAEoCSIbChlMaXN0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Ik4KGkxpc3ROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEjAKBW5vZGVzGAEgAygLMiEubWlzdGdhdGUuYWRtaW4udjEuTm9kZURuc09wdGlvbnMiWgoYU2V0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSEgoKcHJlc2V0X2lkcxgCIAMoCRIZChFkZWZhdWx0X3ByZXNldF9pZBgDIAEoCSJPChlTZXROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEjIKB29wdGlvbnMYASABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5Ob2RlRG5zT3B0aW9ucyK+AQoNVXNlckRuc0Nob2ljZRIPCgdub2RlX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCRIRCglwcmVzZXRfaWQYAyABKAkSEwoLcHJlc2V0X25hbWUYBCABKAkSDwoHb2ZmZXJlZBgFIAEoCBIbChNlZmZlY3RpdmVfcHJlc2V0X2lkGAYgASgJEh0KFWVmZmVjdGl2ZV9wcmVzZXRfbmFtZRgHIAEoCRIUCgx1cGRhdGVkX3VuaXgYCCABKAMiKwoYR2V0VXNlckRuc0Nob2ljZXNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkifgoZR2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRIxCgdjaG9pY2VzGAEgAygLMiAubWlzdGdhdGUuYWRtaW4udjEuVXNlckRuc0Nob2ljZRIuCgRsaW5rGAIgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuVXNlckRuc0Nob2ljZSItChpSZXNldFVzZXJEbnNDaG9pY2VzUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIi4KG1Jlc2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRIPCgdyZW1vdmVkGAEgASgNIi0KDVJlc29sdmVyUnVsZXMSDQoFYmxvY2sYASADKAkSDQoFYWxsb3cYAiADKAkiGQoXR2V0UmVzb2x2ZXJSdWxlc1JlcXVlc3Qi+gEKGEdldFJlc29sdmVyUnVsZXNSZXNwb25zZRIvCgVydWxlcxgBIAEoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlJlc29sdmVyUnVsZXMSDwoHdmVyc2lvbhgCIAEoCRIRCglzdXBwb3J0ZWQYAyABKAgSVAoNdW5pY29kZV9uYW1lcxgEIAMoCzI9Lm1pc3RnYXRlLmFkbWluLnYxLkdldFJlc29sdmVyUnVsZXNSZXNwb25zZS5Vbmljb2RlTmFtZXNFbnRyeRozChFVbmljb2RlTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIlsKF1NldFJlc29sdmVyUnVsZXNSZXF1ZXN0Ei8KBXJ1bGVzGAEgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuUmVzb2x2ZXJSdWxlcxIPCgd2ZXJzaW9uGAIgASgJIucBChhTZXRSZXNvbHZlclJ1bGVzUmVzcG9uc2USLwoFcnVsZXMYASABKAsyIC5taXN0Z2F0ZS5hZG1pbi52MS5SZXNvbHZlclJ1bGVzEg8KB3ZlcnNpb24YAiABKAkSVAoNdW5pY29kZV9uYW1lcxgDIAMoCzI9Lm1pc3RnYXRlLmFkbWluLnYxLlNldFJlc29sdmVyUnVsZXNSZXNwb25zZS5Vbmljb2RlTmFtZXNFbnRyeRozChFVbmljb2RlTmFtZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqoBCgtBZGJsb2NrTGlzdBIKCgJpZBgBIAEoCRILCgN1cmwYAiABKAkSDQoFbmFtZXMYAyABKA0SFAoMdXBkYXRlZF91bml4GAQgASgDEjIKBXN0YXRlGAUgASgOMiMubWlzdGdhdGUuYWRtaW4udjEuQWRibG9ja0xpc3RTdGF0ZRISCgplcnJvcl9jb2RlGAYgASgJEhUKDW5leHRfdHJ5X3VuaXgYByABKAMiGAoWR2V0QWRibG9ja0xpc3RzUmVxdWVzdCJxChdHZXRBZGJsb2NrTGlzdHNSZXNwb25zZRItCgVsaXN0cxgBIAMoCzIeLm1pc3RnYXRlLmFkbWluLnYxLkFkYmxvY2tMaXN0EhMKC2J1aWx0X25hbWVzGAIgASgNEhIKCmJ1aWx0X3VuaXgYAyABKAMiGgoYUmV0cnlBZGJsb2NrTGlzdHNSZXF1ZXN0IhsKGVJldHJ5QWRibG9ja0xpc3RzUmVzcG9uc2UiKwoZQ2hlY2tBZGJsb2NrRG9tYWluUmVxdWVzdBIOCgZkb21haW4YASABKAkifwoaQ2hlY2tBZGJsb2NrRG9tYWluUmVzcG9uc2USDgoGZG9tYWluGAEgASgJEjIKB3ZlcmRpY3QYAiABKA4yIS5taXN0Z2F0ZS5hZG1pbi52MS5BZGJsb2NrVmVyZGljdBIPCgdsaXN0X2lkGAMgASgJEgwKBHJ1bGUYBCABKAkqfQoNRG5zU2VydmVyS2luZBIfChtETlNfU0VSVkVSX0tJTkRfVU5TUEVDSUZJRUQQABIZChVETlNfU0VSVkVSX0tJTkRfUExBSU4QARIXChNETlNfU0VSVkVSX0tJTkRfRE9IEAISFwoTRE5TX1NFUlZFUl9LSU5EX0RPVBADKnQKDERuc1RyYW5zcG9ydBIdChlETlNfVFJBTlNQT1JUX1VOU1BFQ0lGSUVEEAASFwoTRE5TX1RSQU5TUE9SVF9QTEFJThABEhUKEUROU19UUkFOU1BPUlRfRE9UEAISFQoRRE5TX1RSQU5TUE9SVF9ET0gQAyqtAQoLRG5zQ2F0ZWdvcnkSHAoYRE5TX0NBVEVHT1JZX1VOU1BFQ0lGSUVEEAASGQoVRE5TX0NBVEVHT1JZX1JFR0lPTkFMEAESGAoURE5TX0NBVEVHT1JZX1JFR1VMQVIQAhIXChNETlNfQ0FURUdPUllfTk9fQURTEAMSFwoTRE5TX0NBVEVHT1JZX0ZBTUlMWRAEEhkKFUROU19DQVRFR09SWV9TRUNVUklUWRAFKpoBCglEbnNDbGllbnQSGgoWRE5TX0NMSUVOVF9VTlNQRUNJRklFRBAAEhMKD0ROU19DTElFTlRfSEFQUBABEhUKEUROU19DTElFTlRfTUlIT01PEAISGAoURE5TX0NMSUVOVF9BTU5FWklBV0cQAxITCg9ETlNfQ0xJRU5UX1hSQVkQBBIWChJETlNfQ0xJRU5UX1NJTkdCT1gQBSq6AQoQQWRibG9ja0xpc3RTdGF0ZRIiCh5BREJMT0NLX0xJU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIhCh1BREJMT0NLX0xJU1RfU1RBVEVfTk9UX05FRURFRBABEiIKHkFEQkxPQ0tfTElTVF9TVEFURV9ET1dOTE9BRElORxACEhwKGEFEQkxPQ0tfTElTVF9TVEFURV9SRUFEWRADEh0KGUFEQkxPQ0tfTElTVF9TVEFURV9GQUlMRUQQBCqNAgoOQWRibG9ja1ZlcmRpY3QSHwobQURCTE9DS19WRVJESUNUX1VOU1BFQ0lGSUVEEAASHwobQURCTE9DS19WRVJESUNUX05PVF9CTE9DS0VEEAESIwofQURCTE9DS19WRVJESUNUX0JMT0NLRURfQllfTElTVBACEicKI0FEQkxPQ0tfVkVSRElDVF9CTE9DS0VEX0JZX09XTl9SVUxFEAMSIwofQURCTE9DS19WRVJESUNUX0FMTE9XRURfQllfTElTVBAEEicKI0FEQkxPQ0tfVkVSRElDVF9BTExPV0VEX0JZX09XTl9SVUxFEAUSHQoZQURCTE9DS19WRVJESUNUX1BST1RFQ1RFRBAGMqELCgpEbnNTZXJ2aWNlEmUKDkxpc3REbnNQcmVzZXRzEigubWlzdGdhdGUuYWRtaW4udjEuTGlzdERuc1ByZXNldHNSZXF1ZXN0GikubWlzdGdhdGUuYWRtaW4udjEuTGlzdERuc1ByZXNldHNSZXNwb25zZRJoCg9DcmVhdGVEbnNQcmVzZXQSKS5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVEbnNQcmVzZXRSZXF1ZXN0GioubWlzdGdhdGUuYWRtaW4udjEuQ3JlYXRlRG5zUHJlc2V0UmVzcG9uc2USaAoPVXBkYXRlRG5zUHJlc2V0EikubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlRG5zUHJlc2V0UmVxdWVzdBoqLm1pc3RnYXRlLmFkbWluLnYxLlVwZGF0ZURuc1ByZXNldFJlc3BvbnNlEmgKD0RlbGV0ZURuc1ByZXNldBIpLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZURuc1ByZXNldFJlcXVlc3QaKi5taXN0Z2F0ZS5hZG1pbi52MS5EZWxldGVEbnNQcmVzZXRSZXNwb25zZRJxChJMaXN0Tm9kZURuc09wdGlvbnMSLC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Gi0ubWlzdGdhdGUuYWRtaW4udjEuTGlzdE5vZGVEbnNPcHRpb25zUmVzcG9uc2USbgoRU2V0Tm9kZURuc09wdGlvbnMSKy5taXN0Z2F0ZS5hZG1pbi52MS5TZXROb2RlRG5zT3B0aW9uc1JlcXVlc3QaLC5taXN0Z2F0ZS5hZG1pbi52MS5TZXROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEm4KEUdldFVzZXJEbnNDaG9pY2VzEisubWlzdGdhdGUuYWRtaW4udjEuR2V0VXNlckRuc0Nob2ljZXNSZXF1ZXN0GiwubWlzdGdhdGUuYWRtaW4udjEuR2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRJ0ChNSZXNldFVzZXJEbnNDaG9pY2VzEi0ubWlzdGdhdGUuYWRtaW4udjEuUmVzZXRVc2VyRG5zQ2hvaWNlc1JlcXVlc3QaLi5taXN0Z2F0ZS5hZG1pbi52MS5SZXNldFVzZXJEbnNDaG9pY2VzUmVzcG9uc2USawoQR2V0UmVzb2x2ZXJSdWxlcxIqLm1pc3RnYXRlLmFkbWluLnYxLkdldFJlc29sdmVyUnVsZXNSZXF1ZXN0GisubWlzdGdhdGUuYWRtaW4udjEuR2V0UmVzb2x2ZXJSdWxlc1Jlc3BvbnNlEmsKEFNldFJlc29sdmVyUnVsZXMSKi5taXN0Z2F0ZS5hZG1pbi52MS5TZXRSZXNvbHZlclJ1bGVzUmVxdWVzdBorLm1pc3RnYXRlLmFkbWluLnYxLlNldFJlc29sdmVyUnVsZXNSZXNwb25zZRJoCg9HZXRBZGJsb2NrTGlzdHMSKS5taXN0Z2F0ZS5hZG1pbi52MS5HZXRBZGJsb2NrTGlzdHNSZXF1ZXN0GioubWlzdGdhdGUuYWRtaW4udjEuR2V0QWRibG9ja0xpc3RzUmVzcG9uc2USbgoRUmV0cnlBZGJsb2NrTGlzdHMSKy5taXN0Z2F0ZS5hZG1pbi52MS5SZXRyeUFkYmxvY2tMaXN0c1JlcXVlc3QaLC5taXN0Z2F0ZS5hZG1pbi52MS5SZXRyeUFkYmxvY2tMaXN0c1Jlc3BvbnNlEnEKEkNoZWNrQWRibG9ja0RvbWFpbhIsLm1pc3RnYXRlLmFkbWluLnYxLkNoZWNrQWRibG9ja0RvbWFpblJlcXVlc3QaLS5taXN0Z2F0ZS5hZG1pbi52MS5DaGVja0FkYmxvY2tEb21haW5SZXNwb25zZULDAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQghEbnNQcm90b1ABWjpnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS9hZG1pbi92MTthZG1pbnYxogIDTUFYqgIRTWlzdGdhdGUuQWRtaW4uVjHKAhFNaXN0Z2F0ZVxBZG1pblxWMeICHU1pc3RnYXRlXEFkbWluXFYxXEdQQk1ldGFkYXRh6gITTWlzdGdhdGU6OkFkbWluOjpWMWIGcHJvdG8z");
 
 /**
  * A resolver of a preset: a catalog variant (provider_variant set; kind and address are then filled with a plain
@@ -1078,6 +1078,194 @@ export const SetResolverRulesResponseSchema: GenMessage<SetResolverRulesResponse
   messageDesc(file_mistgate_admin_v1_dns, 29);
 
 /**
+ * @generated from message mistgate.admin.v1.AdblockList
+ */
+export type AdblockList = Message<"mistgate.admin.v1.AdblockList"> & {
+  /**
+   * "hagezi_normal" or "adguard_dns".
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * Where the list is published.
+   *
+   * @generated from field: string url = 2;
+   */
+  url: string;
+
+  /**
+   * Names the stored copy blocks; 0 = no copy, or it is not read yet.
+   *
+   * @generated from field: uint32 names = 3;
+   */
+  names: number;
+
+  /**
+   * When the stored copy was downloaded; 0 = no copy.
+   *
+   * @generated from field: int64 updated_unix = 4;
+   */
+  updatedUnix: bigint;
+
+  /**
+   * @generated from field: mistgate.admin.v1.AdblockListState state = 5;
+   */
+  state: AdblockListState;
+
+  /**
+   * Set with FAILED: "unreachable", "http_status", "too_large", "unreadable", "too_few_names" (an empty answer too),
+   * "canary" (it blocks a name that no list may block), "shrunk" (it lost more than half of the stored copy's names),
+   * "build_failed", "store_failed".
+   *
+   * @generated from field: string error_code = 6;
+   */
+  errorCode: string;
+
+  /**
+   * When the download is tried again; 0 = no retry is set.
+   *
+   * @generated from field: int64 next_try_unix = 7;
+   */
+  nextTryUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.AdblockList.
+ * Use `create(AdblockListSchema)` to create a new message.
+ */
+export const AdblockListSchema: GenMessage<AdblockList> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 30);
+
+/**
+ * @generated from message mistgate.admin.v1.GetAdblockListsRequest
+ */
+export type GetAdblockListsRequest = Message<"mistgate.admin.v1.GetAdblockListsRequest"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetAdblockListsRequest.
+ * Use `create(GetAdblockListsRequestSchema)` to create a new message.
+ */
+export const GetAdblockListsRequestSchema: GenMessage<GetAdblockListsRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 31);
+
+/**
+ * @generated from message mistgate.admin.v1.GetAdblockListsResponse
+ */
+export type GetAdblockListsResponse = Message<"mistgate.admin.v1.GetAdblockListsResponse"> & {
+  /**
+   * Both lists, always in the same order.
+   *
+   * @generated from field: repeated mistgate.admin.v1.AdblockList lists = 1;
+   */
+  lists: AdblockList[];
+
+  /**
+   * Names in the list the panel built for the nodes, the owner's rules included, none twice; 0 = none built since the start.
+   *
+   * @generated from field: uint32 built_names = 2;
+   */
+  builtNames: number;
+
+  /**
+   * @generated from field: int64 built_unix = 3;
+   */
+  builtUnix: bigint;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.GetAdblockListsResponse.
+ * Use `create(GetAdblockListsResponseSchema)` to create a new message.
+ */
+export const GetAdblockListsResponseSchema: GenMessage<GetAdblockListsResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 32);
+
+/**
+ * @generated from message mistgate.admin.v1.RetryAdblockListsRequest
+ */
+export type RetryAdblockListsRequest = Message<"mistgate.admin.v1.RetryAdblockListsRequest"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.RetryAdblockListsRequest.
+ * Use `create(RetryAdblockListsRequestSchema)` to create a new message.
+ */
+export const RetryAdblockListsRequestSchema: GenMessage<RetryAdblockListsRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 33);
+
+/**
+ * @generated from message mistgate.admin.v1.RetryAdblockListsResponse
+ */
+export type RetryAdblockListsResponse = Message<"mistgate.admin.v1.RetryAdblockListsResponse"> & {
+};
+
+/**
+ * Describes the message mistgate.admin.v1.RetryAdblockListsResponse.
+ * Use `create(RetryAdblockListsResponseSchema)` to create a new message.
+ */
+export const RetryAdblockListsResponseSchema: GenMessage<RetryAdblockListsResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 34);
+
+/**
+ * @generated from message mistgate.admin.v1.CheckAdblockDomainRequest
+ */
+export type CheckAdblockDomainRequest = Message<"mistgate.admin.v1.CheckAdblockDomainRequest"> & {
+  /**
+   * A host name, or the address of a page. A leading "www." stays.
+   *
+   * @generated from field: string domain = 1;
+   */
+  domain: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.CheckAdblockDomainRequest.
+ * Use `create(CheckAdblockDomainRequestSchema)` to create a new message.
+ */
+export const CheckAdblockDomainRequestSchema: GenMessage<CheckAdblockDomainRequest> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 35);
+
+/**
+ * @generated from message mistgate.admin.v1.CheckAdblockDomainResponse
+ */
+export type CheckAdblockDomainResponse = Message<"mistgate.admin.v1.CheckAdblockDomainResponse"> & {
+  /**
+   * The name that was checked: lower case, punycode.
+   *
+   * @generated from field: string domain = 1;
+   */
+  domain: string;
+
+  /**
+   * @generated from field: mistgate.admin.v1.AdblockVerdict verdict = 2;
+   */
+  verdict: AdblockVerdict;
+
+  /**
+   * The list whose rule decided; empty for the owner's rules, PROTECTED and NOT_BLOCKED.
+   *
+   * @generated from field: string list_id = 3;
+   */
+  listId: string;
+
+  /**
+   * The line of that list, or the owner's rule; empty for PROTECTED and NOT_BLOCKED.
+   *
+   * @generated from field: string rule = 4;
+   */
+  rule: string;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.CheckAdblockDomainResponse.
+ * Use `create(CheckAdblockDomainResponseSchema)` to create a new message.
+ */
+export const CheckAdblockDomainResponseSchema: GenMessage<CheckAdblockDomainResponse> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 36);
+
+/**
  * @generated from enum mistgate.admin.v1.DnsServerKind
  */
 export enum DnsServerKind {
@@ -1253,6 +1441,102 @@ export const DnsClientSchema: GenEnum<DnsClient> = /*@__PURE__*/
   enumDesc(file_mistgate_admin_v1_dns, 3);
 
 /**
+ * @generated from enum mistgate.admin.v1.AdblockListState
+ */
+export enum AdblockListState {
+  /**
+   * @generated from enum value: ADBLOCK_LIST_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * No node uses the list: nothing is downloaded.
+   *
+   * @generated from enum value: ADBLOCK_LIST_STATE_NOT_NEEDED = 1;
+   */
+  NOT_NEEDED = 1,
+
+  /**
+   * No copy is stored yet, or one is being downloaded.
+   *
+   * @generated from enum value: ADBLOCK_LIST_STATE_DOWNLOADING = 2;
+   */
+  DOWNLOADING = 2,
+
+  /**
+   * The stored copy is in use and nothing is owed.
+   *
+   * @generated from enum value: ADBLOCK_LIST_STATE_READY = 3;
+   */
+  READY = 3,
+
+  /**
+   * The last attempt failed (error_code). With names above 0 an older copy stays in use.
+   *
+   * @generated from enum value: ADBLOCK_LIST_STATE_FAILED = 4;
+   */
+  FAILED = 4,
+}
+
+/**
+ * Describes the enum mistgate.admin.v1.AdblockListState.
+ */
+export const AdblockListStateSchema: GenEnum<AdblockListState> = /*@__PURE__*/
+  enumDesc(file_mistgate_admin_v1_dns, 4);
+
+/**
+ * @generated from enum mistgate.admin.v1.AdblockVerdict
+ */
+export enum AdblockVerdict {
+  /**
+   * @generated from enum value: ADBLOCK_VERDICT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ADBLOCK_VERDICT_NOT_BLOCKED = 1;
+   */
+  NOT_BLOCKED = 1,
+
+  /**
+   * @generated from enum value: ADBLOCK_VERDICT_BLOCKED_BY_LIST = 2;
+   */
+  BLOCKED_BY_LIST = 2,
+
+  /**
+   * @generated from enum value: ADBLOCK_VERDICT_BLOCKED_BY_OWN_RULE = 3;
+   */
+  BLOCKED_BY_OWN_RULE = 3,
+
+  /**
+   * An exception of a list keeps the name free.
+   *
+   * @generated from enum value: ADBLOCK_VERDICT_ALLOWED_BY_LIST = 4;
+   */
+  ALLOWED_BY_LIST = 4,
+
+  /**
+   * The owner's "never block" covers the name.
+   *
+   * @generated from enum value: ADBLOCK_VERDICT_ALLOWED_BY_OWN_RULE = 5;
+   */
+  ALLOWED_BY_OWN_RULE = 5,
+
+  /**
+   * A name of the panel, a subscription or a node, or one that only their protection keeps from being blocked.
+   *
+   * @generated from enum value: ADBLOCK_VERDICT_PROTECTED = 6;
+   */
+  PROTECTED = 6,
+}
+
+/**
+ * Describes the enum mistgate.admin.v1.AdblockVerdict.
+ */
+export const AdblockVerdictSchema: GenEnum<AdblockVerdict> = /*@__PURE__*/
+  enumDesc(file_mistgate_admin_v1_dns, 5);
+
+/**
  * DnsService manages DNS presets. A preset is assigned per user, falling back to the user's
  * group and then to SubscriptionSettings.default_dns_preset_id. It reaches clients through the
  * subscription (Happ routing header, Mihomo "dns:", AmneziaWG "DNS ="); DNS queries travel inside the tunnel.
@@ -1366,6 +1650,44 @@ export const DnsService: GenService<{
     methodKind: "unary";
     input: typeof SetResolverRulesRequestSchema;
     output: typeof SetResolverRulesResponseSchema;
+  },
+  /**
+   * The ad block lists of the blocking on the node resolver. All three calls answer UNIMPLEMENTED on a panel without
+   * blocking (the Cloudflare edition).
+   *
+   * How the downloads of the lists stand.
+   *
+   * @generated from rpc mistgate.admin.v1.DnsService.GetAdblockLists
+   */
+  getAdblockLists: {
+    methodKind: "unary";
+    input: typeof GetAdblockListsRequestSchema;
+    output: typeof GetAdblockListsResponseSchema;
+  },
+  /**
+   * Forgets the pause after a failed download and has the lists checked at once (owner only). It does not wait for a
+   * download. RESOURCE_EXHAUSTED "adblock_retry_too_soon" within a minute of the last one.
+   *
+   * @generated from rpc mistgate.admin.v1.DnsService.RetryAdblockLists
+   */
+  retryAdblockLists: {
+    methodKind: "unary";
+    input: typeof RetryAdblockListsRequestSchema;
+    output: typeof RetryAdblockListsResponseSchema;
+  },
+  /**
+   * What the block list does with a name, as the panel would build it now from the stored copies of the lists, the owner's
+   * rules and its own names. Only rules on the name itself and on its parents count: a node also blocks a name by the target
+   * of its CNAME, which is not seen here. The name is not logged. INVALID_ARGUMENT "adblock_domain_invalid";
+   * FAILED_PRECONDITION "adblock_list_not_ready" while no list is stored; ABORTED "adblock_check_busy" while another check
+   * runs.
+   *
+   * @generated from rpc mistgate.admin.v1.DnsService.CheckAdblockDomain
+   */
+  checkAdblockDomain: {
+    methodKind: "unary";
+    input: typeof CheckAdblockDomainRequestSchema;
+    output: typeof CheckAdblockDomainResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_mistgate_admin_v1_dns, 0);

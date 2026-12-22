@@ -264,6 +264,7 @@ type core struct {
 	panelNotes         func() []update.ReleaseNote     // the release notes the last check read
 	ncReach            pagereach.Source                // what the node checks tell the user page (VPS only; nil on the edge)
 	reloadBlocklist    func()                          // makes the ad block lists build now (addAdblock); nil without blocking
+	adblockLists       dns.AdblockLists                // the ad block lists for DnsService (addAdblock); nil without blocking
 }
 
 // wireCore builds the telegram alerts, the fleet, access, Globalping and the health module, the node-agent updates and WARP,
