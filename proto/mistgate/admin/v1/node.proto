@@ -78,6 +78,9 @@ service NodeService {
   // GetNodeConnections of every node that is not retired, in one read (the MCP tool fleet_connections). A read: every role
   // and API tokens.
   rpc GetFleetConnections(GetFleetConnectionsRequest) returns (GetFleetConnectionsResponse);
+  // The node resolver (Node.resolver) of every active node in one read, with the sum of their counters. A read: every role and
+  // API tokens. UNIMPLEMENTED until the panel collects the state.
+  rpc GetResolverFleet(GetResolverFleetRequest) returns (GetResolverFleetResponse);
   // Per-inbound autonomous-system counters for a bounded window. Only ASNs and counts are stored or returned; no client address.
   rpc GetNetworks(GetNetworksRequest) returns (GetNetworksResponse);
   // What the panel wants a node to run against what the node reports it runs, one node or every node that is not retired: the
@@ -193,6 +196,123 @@ message Node {
   bool node_resolver_enabled = 47;
   // The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
   bool node_resolver_supported = 48;
+  // How the node resolver is doing here and whether its address can be handed out. Unset until the panel fills it.
+  NodeResolver resolver = 49;
+}
+
+// The state of the node resolver, decided by the panel. "Switched on" is Node.node_resolver_enabled, "marked" is
+// NodeResolver.address_given. The checks are made in this order and the first that applies is the state:
+//  1. the agent does not list "node-resolver/2": AGENT_OLD;
+//  2. switched off and not marked: OFF;
+//  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, or it
+//     is switched on and the report still says STANDBY): UNKNOWN;
+//  4. the self check gets no answer: DOWN;
+//  5. error_code is listen_failed or firewall_failed: DEGRADED;
+//  6. switched off (and so marked, standing by): OFF;
+//  7. the self check is answered through the fallback servers: FALLBACK;
+//  8. else: OK.
+enum NodeResolverState {
+  NODE_RESOLVER_STATE_UNSPECIFIED = 0;
+  NODE_RESOLVER_STATE_AGENT_OLD = 1;
+  // Switched off: either the node is not marked and nothing answers there, or it is marked and stands by (mode STANDBY).
+  NODE_RESOLVER_STATE_OFF = 2;
+  NODE_RESOLVER_STATE_UNKNOWN = 3;
+  // Switched on and no trouble is known (a first self check that has not finished counts here).
+  NODE_RESOLVER_STATE_OK = 4;
+  NODE_RESOLVER_STATE_FALLBACK = 5;
+  // The tunnel interfaces do not get the resolver (error_code).
+  NODE_RESOLVER_STATE_DEGRADED = 6;
+  // The self check gets no answer, whether the resolver is switched on or standing by.
+  NODE_RESOLVER_STATE_DOWN = 7;
+}
+
+// How the node resolver answers now.
+enum NodeResolverMode {
+  NODE_RESOLVER_MODE_UNSPECIFIED = 0;
+  // It resolves names itself (recursion).
+  NODE_RESOLVER_MODE_SELF = 1;
+  // It forwards to the node's own DNS servers (GetNodeResponse.dns_resolvers).
+  NODE_RESOLVER_MODE_SERVERS = 2;
+  // Switched off, but marked (address_given): it only forwards, and nothing is blocked.
+  NODE_RESOLVER_MODE_STANDBY = 3;
+}
+
+// The node resolver of one node (agents with "node-resolver/2"). From the agent's last report (StatsBatch.resolver): mode,
+// latency_ms, error_code, checked_unix, block_names and block_updated_unix. Decided or kept by the panel: state,
+// state_since_unix, address_given, ready, block_supported (from the agent's capabilities) and day (its sum of the counters).
+message NodeResolver {
+  NodeResolverState state = 1;
+  NodeResolverMode mode = 2;
+  // How long the last self check took; 0 = none.
+  uint32 latency_ms = 3;
+  // With a failed self check always probe_timeout or probe_failed; else listen_failed or firewall_failed; empty = nothing is
+  // wrong.
+  string error_code = 4;
+  // When the node last checked itself; 0 = never.
+  int64 checked_unix = 5 [jstype = JS_NUMBER];
+  // Since when mode, the result of the check and error_code are as they are; 0 = not known.
+  int64 state_since_unix = 6 [jstype = JS_NUMBER];
+  // The node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands the
+  // address out, so it does not say that anybody has it. It never goes back to false, and a marked node keeps answering after
+  // the resolver is switched off (mode STANDBY).
+  bool address_given = 7;
+  // The node answers at the resolver's addresses and the panel can hand them out: the agent lists "node-resolver/2" and the
+  // panel holds its latest report, in which it either holds the mark (ResolverHealth.address_given) or is switched on and not
+  // in STANDBY. The report is kept while the node is disconnected, and dropped only when the node sends a batch without
+  // StatsBatch.resolver. The result of the self check (pending, FAILED, error_code) does not change it. Who gets the address:
+  // DnsPreset.node_resolver.
+  bool ready = 8;
+  // The agent lists "resolver-block/1": it can block ads at 192.0.2.54.
+  bool block_supported = 9;
+  // Names in the block list on the node, and when the node got it; 0 = none.
+  uint32 block_names = 10;
+  int64 block_updated_unix = 11 [jstype = JS_NUMBER];
+  // The counters of the last 24 hours. Set only in GetNode and GetResolverFleet.
+  NodeResolverCounters day = 12;
+}
+
+// Counts of the node resolver over the last 24 hourly buckets, the current one included. No name and no client is counted.
+message NodeResolverCounters {
+  uint64 queries = 1 [jstype = JS_NUMBER];
+  // Of them, answered from the cache.
+  uint64 cache_hits = 2 [jstype = JS_NUMBER];
+  // Of them, blocked by the list.
+  uint64 blocked = 3 [jstype = JS_NUMBER];
+  // Times the fallback servers were asked, cache refreshes included (so not a share of queries); a node in STANDBY adds none.
+  uint64 fallbacks = 4 [jstype = JS_NUMBER];
+  // Of them, answered SERVFAIL.
+  uint64 servfail = 5 [jstype = JS_NUMBER];
+  // Queries per minute now, by the node's latest report.
+  uint32 queries_per_min = 6;
+}
+
+message GetResolverFleetRequest {}
+
+message ResolverFleetNode {
+  string node_id = 1;
+  string name = 2;
+  string country_code = 3;
+  // The agent's version; "" = not known.
+  string version = 4;
+  NodeResolver resolver = 5;
+  // The resolver is switched on here (Node.node_resolver_enabled).
+  bool enabled = 6;
+  // The mistgate-dns version the node runs, without the "v"; "" = not known.
+  string resolver_version = 7;
+}
+
+message GetResolverFleetResponse {
+  // The active nodes (enrolled and not retired).
+  repeated ResolverFleetNode nodes = 1;
+  // The sum of the nodes' resolver.day.
+  NodeResolverCounters total = 2;
+  uint32 nodes_total = 3;
+  // Of them, NodeResolver.ready.
+  uint32 nodes_ready = 4;
+  // Of the ready ones, those that also block ads (block_supported and block_names above 0).
+  uint32 nodes_block_ready = 5;
+  // Of all, those with the resolver switched on (ResolverFleetNode.enabled).
+  uint32 nodes_on = 6;
 }
 
 // How a node is handed out, for the nodes list and the node's page.
