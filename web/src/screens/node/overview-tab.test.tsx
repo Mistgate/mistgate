@@ -66,6 +66,10 @@ it("tells the Doctor tab of an agent too old for the node's own resolver, and of
   expect(text()).toContain("agent 0.1.71");
   act(() => root?.unmount());
   host?.remove();
+  await mount("calm", { resolver: { state: NodeResolverState.AGENT_OLD }, nodeResolverEnabled: true });
+  expect(text()).toContain(en["rsv.why.oldOn"]);
+  act(() => root?.unmount());
+  host?.remove();
   await mount("calm", { resolver: { state: NodeResolverState.OFF } });
   expect(text()).toContain("The node is healthy");
   expect(text()).not.toContain(en["np.doc.resolverOld"]);

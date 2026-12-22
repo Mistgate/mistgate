@@ -510,7 +510,7 @@ export function describePreset(text: string, lang: string): string {
 }
 
 const punyBase = 36;
-/** RFC 3492 decoding of one label without its "xn--" prefix; "" when it is not valid. */
+/** RFC 3492 decoding of one label without its "xn--" prefix; "" when it is not valid or there is nothing but ASCII in it. */
 function punyDecode(input: string): string {
   const out: number[] = [];
   const basic = input.lastIndexOf("-");

@@ -157,6 +157,10 @@ describe("the resolver's card", () => {
     await mount(nodeOf(false, resolver(S.DOWN, { mode: M.STANDBY, addressGiven: true })));
     expect(lead()).toBe(`${en["rsv.ex.downOff"]}. ${en["rsv.why.down"]}`);
     expect(text()).not.toContain(en["rsv.ex.standbyNote"]);
+    act(() => root?.unmount());
+    host?.remove();
+    await mount(nodeOf(false, resolver(S.DOWN, { mode: M.STANDBY, addressGiven: true, stateSinceUnix: NOW - 60 })));
+    expect(lead()!.startsWith(en["rsv.ex.downOffSince"].split("{time}")[0]!)).toBe(true);
   });
 
   it("trouble in AmneziaWG: in some of its tunnels, the other protocols work", async () => {
@@ -184,6 +188,7 @@ describe("the resolver's card", () => {
     await mount(nodeOf(true, resolver(S.AGENT_OLD), { agentVersion: "0.1.71", nodeResolverSupported: false }));
     expect(locked()).toBe(false);
     expect(block()[0]![0]).toBe(en["rsv.ex.oldOn"]);
+    expect(text()).not.toContain(en["rsv.ex.listsLink"]);
     act(() => root?.unmount());
     host?.remove();
     // rolled back after a subscription took its address: such an agent forwards nothing

@@ -10,6 +10,7 @@ import { setLang } from "@/i18n";
 import { en } from "@/i18n/en";
 import { resolverFleetQuery, useResolverTab } from "@/lib/resolver";
 import { ResolverTab } from "./resolver";
+import { useMoveToRussia } from "./resolver-switch";
 
 // DNS → Resolver: the words of every state, the numbers, who may turn the switches and what a press does while the panel is slow, refuses
 // or asks about a node in Russia.
@@ -139,6 +140,12 @@ describe("the states of a node", () => {
     expect([link.getAttribute("href"), link.dataset.search]).toEqual(["/nodes/nod_sg1", JSON.stringify({ tab: "doctor" })]);
   });
 
+  it("a switch that was just turned off: neither trouble nor \"answers\" of a moment ago beside it", async () => {
+    answers([node("de1", S.UNKNOWN, false), node("nl1", S.OK, false, { addressGiven: true }), node("sg1", S.DOWN, true)]);
+    await mount();
+    expect([word("de1"), word("nl1")]).toEqual(["off", "off"]);
+  });
+
   it("a node in Russia that is off: better start abroad", async () => {
     answers([node("msk1", S.OFF, false, {}, { countryCode: "RU" })]);
     await mount();
@@ -188,6 +195,11 @@ describe("the numbers", () => {
     expect(cell("fi1", "v")).toBe("0.1.7");
     expect(row("sg1").querySelector(".rsv-v")!.textContent).toBe("");
 
+    // what most of them run, not the newest
+    answers([node("de1", S.OK, true), ...["nl1", "fi1"].map((n) => node(n, S.OK, true, {}, { resolverVersion: "0.1.7" }))]);
+    await poll();
+    expect(numbers()[3]).toBe("0.1.7");
+
     answers([node("de1", S.OK, true, {}, { resolverVersion: "" })]);
     await poll();
     expect(numbers()[3]).toBe("—");
@@ -201,6 +213,8 @@ describe("the answer in words", () => {
     expect(title()).toBe("sg1 does not answer");
     expect(under()).toBe("On est1 the resolver answers only in some of the AmneziaWG tunnels. fi1 could not do it itself and asks Quad9, Cloudflare or the host’s server, sites open. On at 4 of 5 nodes");
     expect(order()).toEqual(["sg1", "est1", "fi1", "de1", "msk1"]);
+    expect(["sg1", "est1", "fi1", "de1"].map((n) => ["bad", "warn", "ok"].find((c) => row(n).classList.contains(c)))).toEqual(["bad", "bad", "warn", "ok"]);
+    expect(row("fi1").querySelector("a")!.textContent).toBe("Doctor fi1");
   });
 
   it("several names agree with the verb, and past three it counts", async () => {
@@ -223,6 +237,15 @@ describe("the answer in words", () => {
     api.listDnsPresets.mockResolvedValue({ presets: [{ id: "dns_cf", userCount: 4 }], providers: [], clientSupport: [] });
     await mount();
     expect(under()).not.toContain("Link subscriptions");
+  });
+
+  it("says they find the names themselves only when all of them do", async () => {
+    answers([node("de1", S.OK, true), node("nl1", S.OK, true)]);
+    await mount();
+    expect(under()).toBe(en["rsv.ex.self"]);
+    answers([node("de1", S.OK, true), node("nl1", S.OK, true, { mode: M.SERVERS })]);
+    await poll();
+    expect(under()).toBe("");
   });
 
   it("nothing to brag about: the nodes it is on have no fresh report", async () => {
@@ -263,6 +286,13 @@ describe("the answer in words", () => {
     await again([]);
     expect(text()).toContain(en["rsv.nobody"]);
     expect(text()).not.toContain(en["rsv.nobody.preset"]);
+    // the presets are not read yet: nothing is said of the people
+    act(() => root?.unmount());
+    host?.remove();
+    api.listDnsPresets.mockReturnValue(new Promise(() => {}));
+    await mount();
+    expect(text()).not.toContain(en["rsv.nobody"]);
+    expect(text()).toContain(en["rsv.nolog"]);
   });
 
   it("a node that is off but still forwards and does not answer is trouble, not \"off on all nodes\"", async () => {
@@ -437,6 +467,31 @@ describe("a node in Russia", () => {
     await click(button(en["rsv.ru.go"]));
     expect(api.updateNode).toHaveBeenLastCalledWith({ nodeId: "nod_de1", nodeResolverEnabled: true, nodeResolverCountryConfirmed: true });
   });
+
+  it("that refusal asks nothing once the switch has been turned back", async () => {
+    answers([node("de1", S.OFF, false)]);
+    const call = deferred();
+    api.updateNode.mockReturnValueOnce(call.promise);
+    await mount();
+    await click(sw("de1"));
+    await click(sw("de1"));
+    call.no(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(on(sw("de1"))).toBe(false);
+  });
+
+  it("a move there refused after its form has gone is an error like any other: there is nowhere to ask", async () => {
+    let move!: ReturnType<typeof useMoveToRussia>;
+    function Form({ give }: { give: (m: typeof move) => void }) {
+      const m = useMoveToRussia({ name: "de1", owner: true, confirm: () => {} });
+      give(m);
+      return <>{m.dialog}</>;
+    }
+    await mount(<Form give={(m) => (move = m)} />);
+    act(() => root?.unmount());
+    expect(move.refused(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition))).toBe(false);
+  });
 });
 
 it("the panel asks about Russia when the tab is gone: the refusal is said, not lost", async () => {
@@ -499,6 +554,16 @@ describe("no table", () => {
     await click(button(en["common.retry"]));
     expect(title()).toBe("sg1 does not answer");
     expect(tab()).toBe("true true");
+  });
+
+  it.each([
+    ["the fallback path", S.FALLBACK, true],
+    ["trouble in AmneziaWG", S.DEGRADED, true],
+    ["no fresh report", S.UNKNOWN, false],
+  ])("the dot: %s", async (_name, state, marked) => {
+    answers([node("de1", S.OK, true), node("nl1", state, true)]);
+    await mount(<Probe />);
+    expect(tab()).toBe(`true ${marked}`);
   });
 
   it("while it loads the section does not know yet", async () => {

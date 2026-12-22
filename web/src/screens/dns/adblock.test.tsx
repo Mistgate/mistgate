@@ -203,8 +203,10 @@ describe("Try again", () => {
     api.lists.mockResolvedValue(old);
     await mount();
     expect(button(again)!.getAttribute("aria-label")).toBe("Try again: AdGuard DNS filter");
+    const reads = api.lists.mock.calls.length;
     await click(again);
     expect(api.retry).toHaveBeenCalledTimes(1);
+    expect(api.lists.mock.calls.length).toBeGreaterThan(reads); // at once, not with the next poll
     expect(states()[1]).toBe(en["dn.ls.asked"]);
     expect(why()).toBeUndefined();
     expect(off(button(again))).toBe(true);
@@ -219,6 +221,18 @@ describe("Try again", () => {
     await settle();
     expect(states()[1]).toBe("updated 2 h ago");
   });
+  it("keeps the keyboard where it was: on the button while it waits, on the row once the download has taken the button away", async () => {
+    api.lists.mockResolvedValue(old);
+    await mount();
+    act(() => button(again)!.focus());
+    await click(again);
+    expect(document.activeElement).toBe(button(again));
+    api.lists.mockResolvedValue(answer(ready, { ...failed(""), state: S.DOWNLOADING, nextTryUnix: 0n }));
+    await pass(2_500);
+    await settle();
+    expect(button(again)).toBeUndefined();
+    expect(document.activeElement).toBe(host.querySelector("[data-list=adguard_dns]"));
+  });
   it("shows a new failure at once: its next try is another one", async () => {
     api.lists.mockResolvedValue(old);
     await mount();
@@ -229,6 +243,15 @@ describe("Try again", () => {
     expect(states()[1]).toBe(en["dn.ls.failed"]);
     expect(why()).toContain("next try at 13:01");
     expect(off(button(again))).toBe(false);
+  });
+  it("another reason with the same next try is a new failure too", async () => {
+    api.lists.mockResolvedValue(old);
+    await mount();
+    await click(again);
+    api.lists.mockResolvedValue(answer(ready, failed("canary", { nextTryUnix: at(1) })));
+    await pass(2_500);
+    await settle();
+    expect(why()).toContain(en["dn.ls.why.canary"]);
   });
   it("waits a minute at most", async () => {
     api.lists.mockResolvedValue(old);
@@ -316,6 +339,35 @@ describe("the domain check", () => {
     await mount();
     await ask("https://www.реклама.example/path");
     expect(result()!.querySelector("bdi")!.textContent).toBe("www.реклама.example");
+    // and that name goes into the rules, not the address that was typed
+    await act(async () => host.querySelector<HTMLButtonElement>(".bl-nb")!.click());
+    expect(host.querySelector("textarea")!.value).toBe("ads.example.org\nwww.реклама.example");
+  });
+  it.each([
+    ["the owner's rule in its own script, as the rules show it", V.BLOCKED_BY_OWN_RULE, "", "реклама.example"],
+    ["a line of a list as it stands there", V.BLOCKED_BY_LIST, "hagezi_normal", "xn--80aanufhx.example"],
+  ])("shows %s", async (_, verdict, listId, shown) => {
+    says({ domain: "xn--80aanufhx.example", verdict, listId, rule: "xn--80aanufhx.example" });
+    await mount();
+    await ask("реклама.example");
+    expect(result()!.querySelector("code")!.textContent).toBe(shown);
+  });
+  it("a verdict of a newer panel is said to be unknown, not passed over", async () => {
+    says({ verdict: 99 as AdblockVerdict });
+    await mount();
+    await ask("ads.example.com");
+    expect(host.querySelector(".bl-ck [role=status]")!.textContent).toBe(en["err.generic"]);
+  });
+  it("puts no name into the rules while they are being saved", async () => {
+    says({ verdict: V.NOT_BLOCKED });
+    api.save.mockReturnValue(new Promise(() => {}));
+    await mount();
+    await ask("ads.example.com");
+    await write(host.querySelectorAll("textarea")[1]!, "shop.example.com");
+    await click(en["subs.save"]);
+    expect(api.save).toHaveBeenCalledTimes(1);
+    await act(async () => host.querySelector<HTMLButtonElement>(".bl-nb")!.click());
+    expect(host.querySelector("textarea")!.value).toBe("ads.example.org");
   });
   it("the answer goes when the name is changed, and an empty field asks nothing", async () => {
     says({ verdict: V.NOT_BLOCKED });
@@ -343,12 +395,26 @@ describe("the domain check", () => {
     api.check.mockReturnValue(new Promise((done) => (arrive = () => done(create(CheckAdblockDomainResponseSchema, { domain: "ads.example.com", verdict: V.NOT_BLOCKED })))));
     await mount();
     await ask("ads.example.com");
+    expect(field().readOnly).toBe(true); // the answer will be about this name
     api.rules.mockResolvedValue(create(GetResolverRulesResponseSchema, { rules: { block: ["example.com"], allow: [] }, version: "v2", supported: true }));
     await act(async () => void (await qc.refetchQueries({ queryKey: ["dns", "rules"] })));
     await settle(); // the screen has the new rules before the answer comes
     await act(async () => arrive());
     await settle();
     expect(result()).toBeNull();
+    expect(off(button(en["dn.ck.go"]))).toBe(false);
+  });
+  it("nor is a refusal that comes after the rules have changed", async () => {
+    let refuse = () => {};
+    api.check.mockReturnValue(new Promise((_, no) => (refuse = () => no(new ConnectError("adblock_check_busy", Code.Aborted)))));
+    await mount();
+    await ask("ads.example.com");
+    api.rules.mockResolvedValue(create(GetResolverRulesResponseSchema, { rules: { block: ["example.com"], allow: [] }, version: "v2", supported: true }));
+    await act(async () => void (await qc.refetchQueries({ queryKey: ["dns", "rules"] })));
+    await settle();
+    await act(async () => refuse());
+    await settle();
+    expect(text()).not.toContain(en["err.adblock_check_busy"]);
     expect(off(button(en["dn.ck.go"]))).toBe(false);
   });
   it("not a name: said at the field", async () => {
@@ -408,6 +474,9 @@ describe("a panel that does not answer these calls", () => {
     await mount();
     expect(text()).toContain(en["err.network"]);
     expect(text()).toContain(en["dn.bk.always"]);
+    const reads = api.lists.mock.calls.length;
+    await pass(30_000); // it waits for the person: the message would come and go
+    expect(api.lists.mock.calls.length).toBe(reads);
     await write(rules(), "mine.example");
     await write(field(), "ads.example.com");
     let arrive: (a: unknown) => void = () => {};
@@ -419,6 +488,12 @@ describe("a panel that does not answer these calls", () => {
     expect(states()).toHaveLength(2);
     expect(rules().value).toBe("mine.example");
     expect(field().value).toBe("ads.example.com");
+  });
+  it("no domain check until it is known that the panel has one", async () => {
+    api.lists.mockReturnValue(new Promise(() => {}));
+    await mount();
+    expect(rules().value).toBe("ads.example.org");
+    expect(field()).toBeNull();
   });
   it("a later read that fails keeps the state on the screen", async () => {
     await mount();

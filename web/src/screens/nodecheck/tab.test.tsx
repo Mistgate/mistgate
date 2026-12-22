@@ -435,6 +435,16 @@ describe("the country of the address", () => {
     expect(text()).toContain("Undo");
   });
 
+  it("asks it too when a change away from Russia is undone, though the databases agree by then and the note is gone", async () => {
+    await mount({ node: { name: "msk1", countryCode: "RU" }, search: { ck: "country" } });
+    api.getIpRegion.mockResolvedValue(region({ geo: { matchDeclared: "match" } }));
+    await click(button("Change the node's country"));
+    await act(async () => vi.waitFor(() => expect(button("Change the node's country")).toBeUndefined()));
+    api.updateNode.mockRejectedValueOnce(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+    await click(button("Undo"));
+    await act(async () => vi.waitFor(() => expect(document.querySelector("[role=dialog]:not([aria-modal=false])")?.textContent).toContain("Change the country of msk1 to Russia?")));
+  });
+
   it("a helper cannot confirm that move: a note says it is the owner's", async () => {
     api.getIpRegion.mockResolvedValue(region({ geo: { consensus: "RU" } }));
     api.updateNode.mockRejectedValue(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));

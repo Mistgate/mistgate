@@ -135,6 +135,10 @@ describe("the tabs", () => {
     await settle();
     expect(host.querySelector(".sb-tabs .mk")!.getAttribute("aria-label")).toBe(en["dn.tab.mark"]);
   });
+  it("a link to it opens it before the panel has said that it has one", async () => {
+    await mount({ at: "/dns?tab=resolver" });
+    expect(chosen()).toBe("Resolver");
+  });
   it("has a dot on Ad blocking when a list failed", async () => {
     const lists = (state: AdblockListState) => create(GetAdblockListsResponseSchema, { lists: [{ id: "hagezi_normal", state: AdblockListState.READY }, { id: "adguard_dns", state }] });
     api.lists.mockResolvedValue(lists(AdblockListState.DOWNLOADING));
