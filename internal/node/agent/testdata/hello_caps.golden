@@ -17,6 +17,7 @@ speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
+sub-mirror/1
 ip-region/1
 site-reach/1
 nets/1
@@ -41,6 +42,7 @@ speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
+sub-mirror/1
 ip-region/1
 site-reach/1
 os-status/1
@@ -97,6 +99,7 @@ speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
+sub-mirror/1
 ip-region/1
 site-reach/1
 nets/1
@@ -142,6 +145,7 @@ speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
+sub-mirror/1
 ip-region/1
 site-reach/1
 os-status/1
@@ -193,6 +197,7 @@ speed-meter/1
 debug/1
 link-fetch/1
 sub-host-control/1
+sub-mirror/1
 ip-region/1
 site-reach/1
 os-status/1

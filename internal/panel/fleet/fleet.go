@@ -82,6 +82,9 @@ type Config struct {
 	PublicURLNow, LinkURLNow func() string
 	// Debounce is the StateChanged coalescing window. Default 200 ms.
 	Debounce time.Duration
+	// SubMirrorKey is the public key of the mirror records (mirror.Service.PublicKey): a mirror node is told it in its
+	// settings. Empty = no node is told it is a mirror.
+	SubMirrorKey []byte
 	// Desired is the desired-state source, required: it returns the enabled inbounds of a node with their
 	// complete credential sets (the access module's effective-access rule, so it exists once). Spec.ID must
 	// be set. This module owns revisions, hashes, deltas and push.

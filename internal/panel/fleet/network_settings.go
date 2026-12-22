@@ -3,6 +3,7 @@ package fleet
 import (
 	"encoding/hex"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +30,9 @@ func (f *Fleet) nodeSettings(n store.NodeRow, caps []string) *agentv1.NodeSettin
 	s := nodeSettingsFor(n, caps, f.osStatusAllowed())
 	if l := f.panelLink.Load(); l != nil && *l != "" && store.CapabilityPresent(caps, agentcap.PanelLink) {
 		s.PanelLinkUrl = *l
+	}
+	if n.SubMirror && store.CapabilityPresent(caps, agentcap.SubMirror) {
+		s.SubMirrorKey = slices.Clone(f.cfg.SubMirrorKey)
 	}
 	if routing := f.subHostRouting.Load(); routing != nil {
 		if store.CapabilityPresent(caps, agentcap.SubHost) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -203,4 +204,87 @@ func subMirrorStoreProof(t *testing.T, st *Store) {
 	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE seq = 18`); n != 1 {
 		t.Fatal("prune did not keep the highest sequence")
 	}
+}
+
+// A mirror node gets the records after the one it has, in order and in small batches that skip none, one that is ahead is
+// told to start over, and no other node gets anything. Retiring a node ends its mirror role.
+func subMirrorBatchProof(t *testing.T, st *Store) {
+	t.Helper()
+	ctx := context.Background()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := st.W.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO node (id, name, address, state, created_at)
+		VALUES ('nod_smb', 'batch mirror', 'batch.example.com', 'active', 1)`)
+	put := func(seq int, size int) {
+		t.Helper()
+		var id [32]byte
+		var device [16]byte
+		id[0], id[1], id[2] = 0xb0, byte(seq), byte(seq>>8)
+		exec(`INSERT INTO sub_mirror_record (mirror_id, device, format, seq, issued_at, expires_at,
+			user_id, token_hash, hwid_hash, content_hash, record) VALUES (?, ?, 1, ?, 1, 2, 'u', x'01', NULL, x'01', ?)`,
+			id[:], device[:], seq, bytes.Repeat([]byte{byte(seq)}, size))
+	}
+	// firsts are the first bytes of the records, which put made the sequence number.
+	get := func(after uint64, maxBytes int, firsts []byte, last uint64, more, reset bool) {
+		t.Helper()
+		b, err := st.SubMirrorRecordsAfter(ctx, "nod_smb", after, maxBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []byte
+		for _, r := range b.Records {
+			got = append(got, r[0])
+		}
+		if !bytes.Equal(got, firsts) || b.LastSeq != last || b.More != more || b.Reset != reset {
+			t.Fatalf("after %d = %v, last %d, more %v, reset %v; want %v, %d, %v, %v", after, got, b.LastSeq, b.More, b.Reset,
+				firsts, last, more, reset)
+		}
+	}
+	mirrorFlag := func(want bool) {
+		t.Helper()
+		if n, err := st.Node(ctx, "nod_smb"); err != nil || n.SubMirror != want {
+			t.Fatalf("node mirror flag = %v, %v; want %v", n.SubMirror, err, want)
+		}
+	}
+
+	exec(`DELETE FROM sub_mirror_record`)
+	mirrorFlag(false)
+	get(0, 1000, nil, 0, false, false)
+	get(7, 1000, nil, 0, false, false) // no mirror: nothing, not even a reset
+	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_smb', 1)`)
+	mirrorFlag(true)
+	get(0, 1000, nil, 0, false, false)
+	get(7, 1000, nil, 0, false, true) // an empty table and a node that holds something
+
+	for seq, size := range []int{100, 100, 100, 1000} {
+		put(seq+1, size)
+	}
+	get(0, 250, []byte{1, 2}, 2, true, false)
+	get(2, 250, []byte{3}, 3, true, false)
+	get(3, 250, []byte{4}, 4, false, false) // one larger than the limit goes alone
+	get(4, 250, nil, 0, false, false)
+	get(5, 250, nil, 0, false, true)
+	get(math.MaxUint64, 250, nil, 0, false, true)
+
+	exec(`DELETE FROM sub_mirror_record`)
+	for seq := 1; seq <= 201; seq++ {
+		put(seq, 1)
+	}
+	b, err := st.SubMirrorRecordsAfter(ctx, "nod_smb", 0, 1<<20)
+	if err != nil || len(b.Records) != 200 || b.LastSeq != 200 || !b.More {
+		t.Fatalf("201 records: %d, last %d, more %v, %v", len(b.Records), b.LastSeq, b.More, err)
+	}
+
+	if err := st.RetireNode(ctx, "nod_smb", time.Unix(100, 0)); err != nil {
+		t.Fatal(err)
+	}
+	mirrorFlag(false)
+	get(0, 1000, nil, 0, false, false)
+	// A retired node is refused by the query itself, whatever the table holds.
+	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_smb', 1)`)
+	get(0, 1000, nil, 0, false, false)
 }

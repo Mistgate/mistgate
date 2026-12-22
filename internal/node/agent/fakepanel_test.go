@@ -51,6 +51,9 @@ type fakePanel struct {
 	settings      atomic.Pointer[pb.NodeSettings]
 	serverSkew    atomic.Int64 // seconds added to the panel clock in HelloAck
 
+	// mirror answers SubMirrorSync; nil, or a nil answer, says nothing.
+	mirror atomic.Pointer[func(*panelConn, uint64) *pb.SubMirrorRecords]
+
 	mu         sync.Mutex
 	tokenUsed  bool
 	renewCalls int
@@ -328,6 +331,12 @@ func (p *fakePanel) handle(ctx context.Context, stream *connect.BidiStream[pb.Co
 			return err
 		}
 		return stream.Send(&pb.ConnectResponse{Message: &pb.ConnectResponse_Renew{Renew: resp.Msg}})
+	case *pb.ConnectRequest_SubMirrorSync:
+		if f := p.mirror.Load(); f != nil {
+			if r := (*f)(c, msg.SubMirrorSync.HaveSeq); r != nil {
+				return stream.Send(&pb.ConnectResponse{Message: &pb.ConnectResponse_SubMirrorRecords{SubMirrorRecords: r}})
+			}
+		}
 	case *pb.ConnectRequest_ApplyResult:
 		p.applies <- msg.ApplyResult
 	case *pb.ConnectRequest_CommandResult:

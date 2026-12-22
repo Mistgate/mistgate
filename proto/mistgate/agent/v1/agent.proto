@@ -880,6 +880,21 @@ package mistgate.agent.v1;
 //   - STOP. DebugCapture{request_id, stop: true, capture_id of the running capture} ships what is buffered now and ends the capture; the
 //     CommandResult comes after the last chunk. A stop for an unknown capture is answered ok with detail "none".
 //
+// SUBSCRIPTION MIRROR (additive; capability "sub-mirror/1"; design/adr/0020-subscription-mirrors.md)
+//   A node the owner chose as a subscription mirror keeps the panel's signed records (internal/submirror: sealed snapshots of
+//   subscription answers, and tombstones that revoke them). The node pulls them and holds the cursor; the panel stores nothing
+//   per node, so one ConnectRequest is answered alone, also by a panel that keeps no process between frames.
+//   - ROLE. NodeSettings.sub_mirror_key, the panel's Ed25519 public key of the records, makes the node a mirror. It is sent only
+//     to agents with "sub-mirror/1". Empty (also what an older panel sends) means the node is no mirror: the agent deletes
+//     everything it kept. Another key deletes it too and starts from 0.
+//   - PULL. ConnectRequest.sub_mirror_sync{have_seq} (seq = 0) asks for the records after have_seq: on connect, then every
+//     minute. The panel answers with at most one ConnectResponse.sub_mirror_records; nothing new means no answer at all, and it
+//     answers at most once a second per session. After an answer with more or reset the agent asks again after 2 s.
+//   - CURSOR. The agent ignores an answer whose after_seq is not its cursor. It applies the records in order, skips one it
+//     cannot verify, and moves the cursor to last_seq only when all of them are on disk.
+//   - RESET. The panel's newest seq is below have_seq (the panel was restored from an older backup): the agent drops everything
+//     and asks again from 0.
+//
 
 // Bootstrap and certificate renewal.
 service EnrollmentService {
@@ -1058,7 +1073,28 @@ message ConnectRequest {
     OsStatus os_status = 20;
     // The records of a debug capture (seq = 0, see "DEBUG CAPTURE"). Sent only by agents that list "debug/1".
     DebugCaptureReport debug_report = 40;
+    // Asks for mirror records (seq = 0, see "SUBSCRIPTION MIRROR"). Sent only by a node that has NodeSettings.sub_mirror_key.
+    SubMirrorSync sub_mirror_sync = 41;
   }
+}
+
+message SubMirrorSync {
+  // The node holds everything up to this seq; 0 = nothing.
+  uint64 have_seq = 1;
+}
+
+message SubMirrorRecords {
+  // have_seq of the question this answers.
+  uint64 after_seq = 1;
+  // The records in the order of seq, each the bytes of internal/submirror.
+  repeated bytes records = 2;
+  // Everything the panel had after after_seq up to this seq is in records.
+  uint64 last_seq = 3;
+  // There are further records after last_seq.
+  bool more = 4;
+  // The panel's newest seq is below have_seq: the node drops everything and asks again from 0. Nothing else is set but
+  // after_seq.
+  bool reset = 5;
 }
 
 message UpdateProgress {
@@ -1842,6 +1878,8 @@ message ConnectResponse {
     ManageFirewall manage_firewall = 43;
     // Only sent to agents with "ip-region/1" (check ip_region) or "site-reach/1" (check site_reach).
     NodeCheck node_check = 44;
+    // The answer to ConnectRequest.sub_mirror_sync (see "SUBSCRIPTION MIRROR").
+    SubMirrorRecords sub_mirror_records = 45;
   }
 }
 
@@ -2176,6 +2214,9 @@ message NodeSettings {
   // tunnel addresses. false (the default, and what a panel that predates the field sends) = it is off: nothing answers
   // there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by agents with "node-resolver/1".
   bool node_resolver_enabled = 21;
+  // The panel's Ed25519 public key of mirror records, 32 bytes: the node is a subscription mirror (see "SUBSCRIPTION MIRROR").
+  // Empty = it is not. Sent only to agents with "sub-mirror/1".
+  bytes sub_mirror_key = 22;
   // Test builds of an earlier design read field 16.
   reserved 16;
 }

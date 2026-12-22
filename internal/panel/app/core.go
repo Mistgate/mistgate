@@ -160,6 +160,7 @@ func (b base) fleetConfig(desired func(ctx context.Context, nodeID string) ([]st
 		PublicURL:            b.in.PublicURL,
 		PublicURLNow:         b.addr.PublicURL,
 		LinkURLNow:           b.linkURLNow,
+		SubMirrorKey:         b.mirror.PublicKey(),
 		Desired:              desired,
 		OnUsage:              onUsage,
 		Log:                  b.log,

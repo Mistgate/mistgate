@@ -78,6 +78,8 @@ type NodeRow struct {
 	// Share is how a new node is handed out to groups: an input of CreateEnrollment only (read it with NodeShares). The zero
 	// value decides by whether the node is the panel's first.
 	Share NodeShareChoice
+	// SubMirror says the node is a subscription mirror (it has a row in sub_mirror, migration 00181). Read only.
+	SubMirror bool
 }
 
 const nodeCols = `id, name, address, country_code, location, provider, notes, dns_resolvers,
@@ -85,7 +87,8 @@ const nodeCols = `id, name, address, country_code, location, provider, notes, dn
 	boot_at, last_seen_at, last_connected_at, last_disconnected_at, agent_instance_id, last_seq,
 	desired_revision, desired_hash, applied_revision, applied_hash, created_at, retired_at,
 	agent_built, agent_caps, last_update_json, awg_backend, awg_prepare_json, torrent_blocker_enabled, bandwidth_mbps, client_ipv6,
-	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id, node_resolver`
+	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id, node_resolver,
+	EXISTS (SELECT 1 FROM sub_mirror WHERE sub_mirror.node_id = node.id) AS sub_mirror`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -102,7 +105,7 @@ func scanNode(r rowScanner) (NodeRow, error) {
 		&boot, &seen, &conn, &disc, &n.AgentInstanceID, &lastSeq,
 		&desRev, &n.DesiredHash, &appRev, &n.AppliedHash, &created, &retired,
 		&n.AgentBuilt, &caps, &n.LastUpdateJSON, &n.AwgBackend, &n.AwgPrepareJSON, &n.TorrentBlockerEnabled, &n.BandwidthMbps, &n.ClientIPv6,
-		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver)
+		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver, &n.SubMirror)
 	if errors.Is(err, sql.ErrNoRows) {
 		return NodeRow{}, ErrNotFound
 	}
@@ -542,6 +545,8 @@ func (s *Store) RetireNode(ctx context.Context, id string, now time.Time) error 
 			WHERE node_id = ? AND state IN ('queued', 'running', 'cancel_requested')`, Args: []any{unix(now), id}},
 		// A retired node takes no inbounds any more: its parked AWG server keys are dead weight.
 		Stmt{Query: `DELETE FROM awg_retained_key WHERE node_id = ?`, Args: []any{id}},
+		// A retired node mirrors no subscriptions any more (the node row stays, so the foreign key does not).
+		Stmt{Query: `DELETE FROM sub_mirror WHERE node_id = ?`, Args: []any{id}},
 		// The node's relays go with it, as the entry and as the exit (the node row stays, so the foreign keys do not).
 		Stmt{Query: `DELETE FROM relay WHERE via_node_id = ?1 OR inbound_id IN (SELECT id FROM inbound WHERE node_id = ?1)`, Args: []any{id}},
 		// Its inbounds go too: a retired node applies nothing, and an inbound left behind would block the deletion of its
