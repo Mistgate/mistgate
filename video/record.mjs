@@ -197,8 +197,10 @@ export async function film(takeName, take, { lang = "en", theme = "dark" } = {})
       },
       /** A click nobody sees, before the film begins: the window it opens is there on the first frame. */
       async clickUnseen(target) {
+        await evaluate(`(${target}).scrollIntoView({ block: "nearest" })`);
         const r = await rect(target);
         for (const type of ["mousePressed", "mouseReleased"]) await b.send("Input.dispatchMouseEvent", { type, x: r.x + r.w / 2, y: r.y + r.h / 2, button: "left", clickCount: 1 });
+        await b.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cursor.x, y: cursor.y });
       },
       async click(target, sec = 0.7, fx, fy) {
         if (target) await s.move(target, sec, fx, fy);

@@ -12,6 +12,8 @@ const q = JSON.stringify;
 const T = (k, v) => t("en", k, v);
 const byText = (sel, text, within = "document") => `[...${within}.querySelectorAll(${q(sel)})].find((e) => e.textContent.trim() === ${q(text)})`;
 const startsWith = (sel, text, within = "document") => `[...${within}.querySelectorAll(${q(sel)})].find((e) => e.textContent.trim().startsWith(${q(text)}))`;
+/** The row of a table that holds this node. */
+const nodeRow = (name) => `[...document.querySelectorAll("main button")].find((e) => e.getBoundingClientRect().width > 200 && e.textContent.includes(${q(name)}))`;
 async function until(s, expr, sec = 20) {
   for (let i = 0; i < sec * 30; i++) {
     if (await s.evaluate(`!!(${expr})`)) return;
@@ -165,7 +167,7 @@ export const loops = {
       await s.key("Enter");
       await until(s, inDlg(T("ul.act.link")));
       await s.cam({ x: 93, y: 162, w: 550 }, 0.6);
-      await s.wait(0.5);
+      await s.move({ x: 560, y: 420 }, 0.5);
       await s.click(inDlg(T("ul.act.link")), 0.6);
       await until(s, inDlg(T("users.openPage")));
       await s.cam({ x: 25, y: 85, w: 684 }, 0.6);
@@ -355,6 +357,171 @@ export const loops = {
       await s.wait(0.35);
       await s.move(seen({ x: 600, y: 407 }, start, talk), 0.7);
       await s.wait(1.6);
+    },
+  },
+
+  // Decoy sites, From a template: a small business in the United Kingdom, a finished site; another variant is another site altogether
+  decoys: {
+    ...page(735, 860),
+    still: true,
+    cursorFrom: { x: 380, y: 641 },
+    async run(s) {
+      s.mock(world("en").table);
+      const dlg = (text) => startsWith("[role=dialog] button", text);
+      // the dev kit's window: its generator answers with real sites the panel made (dev-kit-fixtures/sites/gb)
+      await s.open("/dev-kit?only=decoys-page&state=dlg-tpl", dlg("Status page"));
+      await s.clickUnseen(`document.querySelector("[role=dialog] .dz-cc button, [role=dialog] [role=combobox]")`);
+      await until(s, startsWith("[role=option]", "United Kingdom"));
+      await s.skip(0.5);
+      await s.clickUnseen(startsWith("[role=option]", "United Kingdom"));
+      await s.skip(0.8);
+      const kind = dlg("Small business");
+      await s.evaluate(`{ let e = ${kind}; while (e && e.scrollHeight <= e.clientHeight + 4) e = e.parentElement; e.scrollTop = e.scrollHeight; }`);
+      await s.skip(0.3);
+      const start = { x: 18, y: 270, w: 698 };
+      const site = { x: 18, y: 405, w: 698 };
+      await s.cam(start, 0);
+      await s.wait(0.6);
+      await s.click(kind, 0.7);
+      await s.cam(site, 0.6);
+      await s.wait(2.1);
+      await s.click(dlg("Another variant"), 0.7);
+      await s.wait(0.6);
+      await s.move(seen({ x: 380, y: 641 }, start, site), 0.6);
+      await s.wait(1.7);
+    },
+  },
+
+  // Settings, Backups: a copy from a file, its passphrase; what is inside beside what is here now; only then the restore
+  backups: {
+    ...page(735, 640),
+    still: true,
+    cursorFrom: { x: 480, y: 197 },
+    async run(s) {
+      const { table } = world("en");
+      const made = NOW - 35 * 3600 - 1200; // 03:00, as the name of the file says
+      s.mock({
+        ...table,
+        "BackupService/GetBackupSettings": { settings: { accountId: "0123456789abcdef", bucket: "mistgate-backups", accessKeyId: "not-a-real-key", hasSecret: true, ageRecipient: "age1notarealrecipient", enabled: true, intervalHours: 24, retentionDays: 30 } },
+        "BackupService/ListBackups": { backups: [1, 2].map((d) => ({ key: `mistgate/2026-11-0${4 - d}T03-00-00Z.tar.gz.age`, sizeBytes: 2_411_520, createdUnix: made + (2 - d) * 86400 })) },
+        "backup/upload": { upload_id: "upl_1" },
+        "BackupService/PrepareRestore": { restoreId: "rst_1", summary: { panelName: "Mistgate", madeByVersion: "v0.2.4", createdUnix: made, backupNodes: 4, backupUsers: 12, backupProfiles: 5, currentNodes: 4, currentUsers: 9, currentProfiles: 5 } },
+      });
+      const btn = (text) => startsWith("[role=dialog] button", text);
+      await s.open("/settings/backups", byText("main button", T("set.backups.rs.start")));
+      await s.clickUnseen(byText("main button", T("set.backups.rs.start")));
+      await until(s, btn(T("set.backups.rs.check")));
+      await s.clickUnseen(byText("[role=dialog] button, [role=dialog] [role=radio], [role=dialog] label", T("set.backups.rs.key.pass")));
+      await s.evaluate(`{
+        const input = document.querySelector("[role=dialog] input[type=file]");
+        const files = new DataTransfer();
+        files.items.add(new File(["x"], "mistgate-backup-panel-example-com-v0.2.4-2026-11-02-0300.tar.gz.age"));
+        input.files = files.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }`);
+      await s.skip(0.6);
+      const view = (y) => ({ x: 99, y, w: 535 });
+      const start = view(75);
+      const low = view(306); // the key and the button; later the name to type and the button
+      await s.cam(start, 0);
+      await s.wait(0.5);
+      await s.cam(low, 0.6);
+      await s.click(`document.querySelector("[role=dialog] input[type=password]")`, 0.7, 0.6);
+      await s.type("0123456789abcd", 18); // shown as dots
+      s.hold("BackupService/PrepareRestore", 22);
+      await s.click(btn(T("set.backups.rs.check")), 0.55);
+      await s.cam(view(110), 0.5);
+      for (let i = 0; i < 90 && !(await s.evaluate(`!!(${btn(T("set.backups.rs.do"))})`)); i++) await s.wait(1 / 30);
+      await s.cam(view(20), 0.4);
+      await s.wait(1.7);
+      await s.cam(low, 0.5);
+      await s.click(`document.querySelector("[role=dialog] .an-i")`, 0.6, 0.5);
+      await s.type("Mistgate", 16);
+      await s.click(btn(T("set.backups.rs.do")), 0.55);
+      const end = view(166);
+      await s.cam(end, 0.5);
+      await s.wait(0.65);
+      await until(s, btn(T("set.backups.rs.done.signin")), 40);
+      await s.wait(0.2);
+      await s.move(seen({ x: 480, y: 197 }, start, end), 0.5);
+      await s.wait(1.3);
+    },
+  },
+
+  // A node's Exit: the tunnel to WARP has not come up for hours; Restart WARP, and it works, the exit is checked
+  warp: {
+    ...page(735, 900),
+    still: true,
+    cursorFrom: { x: 520, y: 386 },
+    async run(s) {
+      const { table } = world("en");
+      s.mock(table);
+      const H = 3600;
+      const account = { nodeId: "nod_fi1", source: 1, accountType: "free", enabled: true, endpointV4: "162.159.192.1", ports: [2408], useReserved: true, hasToken: true };
+      const good = { state: "WARP_STATE_UP", backend: "kernel", endpoint: "162.159.192.1:2408", lastHandshakeUnix: NOW - 2, warpFlag: "on", colo: "HEL", probeCloudflareOk: true, probeOtherOk: true, consecutiveFailures: 0, rxBytes: 7_400_000_000, txBytes: 1_100_000_000, lastError: "", reportedUnix: NOW, probeCloudflare: { ok: true, latencyMs: 24, atUnix: NOW - 1 }, probeOther: { ok: true, latencyMs: 31, atUnix: NOW - 1 }, checkedUnix: NOW - 1 };
+      const dead = { ok: false, latencyMs: 6001, atUnix: NOW - 18 };
+      const bad = { ...good, state: "WARP_STATE_DOWN", lastHandshakeUnix: NOW - 3 * H, consecutiveFailures: 37, lastError: "handshake_stale; ladder: every endpoint tried", probeCloudflareOk: false, probeOtherOk: false, probeCloudflare: dead, probeOther: dead, checkedUnix: NOW - 18 };
+      const answer = (health) => ({ account, health, pendingApply: false, applyError: "", agentSupports: true, tosUrl: "https://www.cloudflare.com/application/terms/", needsAttention: health === bad, attentionReason: health === bad ? "down_after_ladder" : "", inbounds: [{ inboundId: "inb_w", profileName: "Hysteria2 · WARP", online: 3 }] });
+      let now = bad;
+      s.mock({ "WarpService/GetNodeWarp": () => answer(now), "WarpService/GetWarp": () => answer(now), "WarpService/RestartWarp": () => ((now = good), { confirmed: true, health: good }) });
+      const restart = startsWith("main button", T("warp.restart"));
+      await s.open("/nodes/nod_fi1?tab=exit", restart);
+      const start = { x: 84, y: 336, w: 640 };
+      await s.cam(start, 0);
+      await s.wait(1.4);
+      await s.cam({ ...start, y: 430 }, 0.6);
+      s.hold("WarpService/RestartWarp", 34);
+      await s.click(restart, 0.8);
+      for (let i = 0; i < 120 && !(await s.evaluate(`document.querySelector("main").innerText.includes("Reachable")`)); i++) await s.wait(1 / 30);
+      await s.cam(start, 0.6);
+      await s.wait(0.4);
+      await s.move({ x: 520, y: 386 }, 0.7);
+      await s.wait(1.9);
+    },
+  },
+
+  // Updates, Server systems: de1 waits for 12 updates and a reboot; installed, rebooted, green on the new kernel. The page is as
+  // narrow as a tablet's: there a server is a card with large words, and only de1 is in the frame
+  os: {
+    ...page(640, 800),
+    still: true,
+    cursorFrom: { x: 480, y: 250 },
+    async run(s) {
+      const { table } = world("en");
+      s.mock(table);
+      await s.open("/", `document.querySelector("main h1")`);
+      const kit = (kind) => s.data("screens/dev-kit-updates-data.ts", `m.osData(${q(kind)})`);
+      const [fresh, busy, done] = [await kit("new"), await kit("busy"), await kit("just")];
+      const agents = JSON.parse(JSON.stringify(await s.data("screens/dev-kit-updates.tsx", `m.build(m.parse("ag.cur")).data`)).replaceAll("v0.1.71", "v0.2.4").replaceAll("v0.1.70", "v0.2.3"));
+      busy.rollout.mode = done.rollout.mode = "OS_ROLLOUT_MODE_ALL";
+      done.rollout.steps[0].params.upgraded = "12";
+      // the kernels as a healthy server reports them: without them the row asks to update the agent
+      for (const d of [fresh, busy, done]) for (const n of d.nodes) n.status.kernels = [{ version: n.status.kernelNewest, running: !n.status.rebootRequired, nextBoot: true, candidate: true, image: true, initrd: true, grubEntry: true, headers: "present", module: "", packages: "ok" }];
+      let now = fresh;
+      s.mock({ "UpdateService/GetUpdates": agents, "UpdateService/GetOsUpdates": () => now, "UpdateService/StartOsRollout": () => ((now = busy), {}) });
+      await s.open("/updates?tab=os", nodeRow("de1"));
+      await s.clickUnseen(nodeRow("de1"));
+      await s.skip(0.6);
+      const install = startsWith("main button", "Install");
+      await s.evaluate(`window.scrollBy(0, (${nodeRow("de1")}).getBoundingClientRect().top - 90)`);
+      await s.skip(0.4);
+      const start = { x: 0, y: 96, w: 640 };
+      const end = { x: 0, y: 146, w: 640 }; // the card sits lower once the boxes to tick are back
+      await s.cam(start, 0);
+      await s.wait(1);
+      await s.click(install, 0.7);
+      await s.cam({ x: 10, y: 441, w: 620 }, 0.55);
+      await s.wait(0.5);
+      await s.click(startsWith("[role=dialog] button, [role=dialog] [role=radio], [role=dialog] label", "All packages"), 0.5);
+      await s.wait(0.8);
+      await s.click(startsWith("[role=dialog] button", "Install updates"), 0.6);
+      await s.cam(end, 0.55);
+      await s.wait(0.3);
+      await s.move(seen({ x: 480, y: 250 }, start, end), 0.6);
+      await s.wait(0.7);
+      now = done;
+      await until(s, `document.querySelector("main").innerText.includes("rebooted")`, 60);
+      await s.wait(2.2);
     },
   },
 };
