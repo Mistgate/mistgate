@@ -987,6 +987,10 @@ func TestD1ProfileOrder(t *testing.T) {
 	exerciseProfileOrder(t, openD1Store(t))
 }
 
+func TestD1GiveResolver(t *testing.T) {
+	exerciseGiveResolver(t, openD1Store(t))
+}
+
 func openD1Store(t *testing.T) *Store {
 	t.Helper()
 	binding := js.Global().Get("__d1")

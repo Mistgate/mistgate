@@ -377,6 +377,16 @@ func (f *Fleet) StateChanged() {
 	}
 }
 
+// GiveResolver is store.GiveResolver followed by telling the nodes: a node marked just now is sent
+// node_resolver_standby at once. A repeat writes nothing and wakes nobody.
+func (f *Fleet) GiveResolver(ctx context.Context, nodeIDs []string) error {
+	marked, err := f.st.GiveResolver(ctx, nodeIDs)
+	if marked {
+		f.StateChanged()
+	}
+	return err
+}
+
 func (f *Fleet) afterResponse(work func()) {
 	if f.cfg.AfterResponse != nil {
 		f.cfg.AfterResponse(work)

@@ -2,7 +2,9 @@ package fleet
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -159,4 +161,50 @@ func TestNodeResolverSwitchRules(t *testing.T) {
 	if params["node_resolver"] != "on" || params["node_resolver_was"] != "off" || params["fields"] != "node_resolver" {
 		t.Fatalf("audit = %v", params)
 	}
+}
+
+// Once the address of a node's resolver was given out, an agent with "node-resolver/2" is told node_resolver_standby,
+// switched on or off; no other agent or node is told anything, and no other signature moves. A connected node is told at once.
+func TestNodeResolverStandbyFollowsTheMark(t *testing.T) {
+	x, a := newL3Env(t)
+	off, err := x.st.Node(x.ctx, a.nodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := off
+	on.NodeResolver = true
+	old := []string{agentcap.NodeResolver}
+	caps := []string{agentcap.NodeResolver, agentcap.NodeResolverStandby}
+	for _, n := range []store.NodeRow{off, on} {
+		given := n
+		given.ResolverGivenAt = time.Unix(1, 0)
+		if nodeSettings(given, nil).NodeResolverStandby || nodeSettings(given, old).NodeResolverStandby || nodeSettings(n, caps).NodeResolverStandby {
+			t.Fatalf("switch %v: standby without the capability or without the mark", n.NodeResolver)
+		}
+		if !nodeSettings(given, caps).NodeResolverStandby {
+			t.Fatalf("switch %v: a marked node is not told", n.NodeResolver)
+		}
+		if settingsSig(nodeSettings(given, old)) != settingsSig(nodeSettings(n, old)) || settingsSig(nodeSettings(n, caps)) != settingsSig(nodeSettings(n, old)) {
+			t.Fatalf("switch %v: a signature moved without standby", n.NodeResolver)
+		}
+		if settingsSig(nodeSettings(given, caps)) == settingsSig(nodeSettings(n, caps)) {
+			t.Fatalf("switch %v: standby did not change the settings signature", n.NodeResolver)
+		}
+	}
+
+	c, _, initial := connectCaps(a, "standby", caps...)
+	if initial.Settings == nil || initial.Settings.NodeResolverStandby {
+		t.Fatalf("initial settings = %v", initial.Settings)
+	}
+	// An unknown node beside it fails the call; the node that did get the mark is told all the same.
+	if err := x.f.GiveResolver(x.ctx, []string{a.nodeID, "nod_none"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("with an unknown node: %v", err)
+	}
+	if delta := c.desired(); delta.Settings == nil || !delta.Settings.NodeResolverStandby || delta.Settings.NodeResolverEnabled || len(delta.Inbounds) != 0 {
+		t.Fatalf("settings delta = %v", delta)
+	}
+	if err := x.f.GiveResolver(x.ctx, []string{a.nodeID}); err != nil {
+		t.Fatal(err)
+	}
+	c.quiet(time.Second)
 }
