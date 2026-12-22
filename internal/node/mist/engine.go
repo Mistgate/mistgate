@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -171,6 +172,15 @@ func (in *inbound) failed() bool {
 	}
 }
 
+// extraStreams is how many streams above 64 per session an inbound carries for all people together, from the agent's
+// soft memory limit. They get a sixth of it, at 128 KiB each: about 800 on a node with 1 GiB, four full homes. An
+// ordinary client never uses one. When they run out, a session opens no more than 64; open streams go on. The first 64
+// streams of each session are not counted here: the number of sessions bounds them.
+func extraStreams(memLimit int64) int {
+	const all = 64 * (session.MaxStreamLimit - session.DefaultMaxStreams) // no more fit in 64 sessions
+	return int(max(1, min(memLimit/6/(128<<10), all)))
+}
+
 func (in *inbound) start(ctx context.Context) error {
 	env := in.e.env
 	if env.Egress == nil || env.Certs == nil {
@@ -204,6 +214,7 @@ func (in *inbound) start(ctx context.Context) error {
 		// keeps, wait for a return when a home loses its line; the library's default of eight is meant for one device.
 		Limits: session.Limits{
 			Group: in.person, PerGroup: 32, DetachedPerGroup: 16, StreamsPerGroup: 4 * session.MaxStreamLimit,
+			ExtraStreams: extraStreams(debug.SetMemoryLimit(-1)), // -1 only reads it
 		},
 	})
 	protocols := new(http.Protocols)

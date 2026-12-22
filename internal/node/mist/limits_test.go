@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -387,5 +389,41 @@ func TestUDPSessionClosedByTheNode(t *testing.T) {
 	waitFor(t, func() bool { return c.Stats().Streams == 2 })
 	if s := c.Stats(); !s.Connected || s.Epoch != 1 {
 		t.Fatalf("the session was disturbed: %+v", s)
+	}
+}
+
+// A node carries extra streams according to its memory. When they run out, ordinary clients still get their 64.
+func TestSmallNodeKeepsOrdinaryClients(t *testing.T) {
+	if n := extraStreams(614 << 20); n != 818 { // cmd/mistgate-node/unit.go: a node with 1 GiB
+		t.Fatalf("1 GiB carries %d extra streams", n)
+	}
+	if n := extraStreams(math.MaxInt64); n != 64*192 {
+		t.Fatalf("no limit gives %d extra streams", n)
+	}
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(600 << 20)) // 800 extra streams, 400 of them for one person
+	r := newRig(t)
+	var creds []plugin.UserCred
+	var tokens []string
+	for i, user := range []string{"first", "first", "first", "second", "second", "second", "ordinary", "router"} {
+		c, token := r.issue(t, "device"+strconv.Itoa(i))
+		c.UserID = user
+		creds, tokens = append(creds, c), append(tokens, token)
+	}
+	r.apply(t, creds...)
+	for i, want := range []struct{ ask, get int }{
+		{256, 256}, {256, 256}, {256, 64 + 16}, {256, 256}, {256, 256}, {256, 64 + 16}, {0, 64}, {256, 64},
+	} {
+		c, err := r.session(tokens[i], want.ask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		n := 0
+		for ; err == nil; n++ {
+			_, err = c.DialContext(r.ctx, "tcp", "echo.example.com:443")
+		}
+		if n--; n != want.get || !errors.Is(err, session.ErrCapacity) {
+			t.Fatalf("session %d opened %d streams, want %d: %v", i, n, want.get, err)
+		}
 	}
 }
