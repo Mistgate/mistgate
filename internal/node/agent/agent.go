@@ -266,6 +266,7 @@ type Agent struct {
 	hopsSet    bool
 	nft        nftmissing.Watch // the server has no nft command: said once when it goes, once when it is back (nft.go)
 	restoreErr string           // why the last look for removed tables failed, as last logged (nft.go)
+	tablesGone string           // the tables the last look found removed, as last logged
 	// warm: the persisted state was restored (or there was none), so an inbound that starts now was asked for, not
 	// brought back by this process starting (the reason of engine_started). upMarker is the update marker of a new build.
 	warm               bool
@@ -2311,6 +2312,8 @@ func (a *Agent) retire(ctx context.Context, j job) {
 			errs = append(errs, fmt.Errorf("firewall restore: %w", err))
 		}
 	}
+	cancel()
+	hctx, cancel = context.WithTimeout(context.Background(), retireCleanupTimeout) // its own time, however long the steps above took
 	if err := a.host.Cleanup(hctx); err != nil {
 		errs = append(errs, fmt.Errorf("host cleanup: %w", err))
 	}

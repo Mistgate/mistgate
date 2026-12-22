@@ -146,7 +146,7 @@ func (h *restoringHost) RestoreTables(context.Context) ([]string, error) {
 	return h.gone, h.err
 }
 
-// Every sweep looks for removed tables before anything else; a failure that repeats is logged once.
+// Every sweep looks for removed tables before anything else; what repeats is logged once.
 func TestSweepPutsRemovedTablesBack(t *testing.T) {
 	logs := &syncBuffer{}
 	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) { c.Log = slog.New(slog.NewTextHandler(logs, nil)) }})
@@ -159,10 +159,17 @@ func TestSweepPutsRemovedTablesBack(t *testing.T) {
 		t.Fatalf("looked %d times in two sweeps", host.looks)
 	}
 	out := logs.String()
-	if n := strings.Count(out, "code=nft_tables_gone"); n != 2 || !strings.Contains(out, "mistgate_awg") {
-		t.Fatalf("the removal is not in the log: %d\n%s", n, out)
+	if n := strings.Count(out, "code=nft_tables_gone"); n != 1 || !strings.Contains(out, "mistgate_awg") {
+		t.Fatalf("a removal that goes on is logged once: %d\n%s", n, out)
 	}
 	if n := strings.Count(out, "code=nft_tables_restore_failed"); n != 1 {
 		t.Fatalf("the repeated failure was logged %d times:\n%s", n, out)
+	}
+	host.gone, host.err = nil, nil
+	a.handle(context.Background(), job{sweep: true})
+	host.gone = []string{"mistgate_awg"}
+	a.handle(context.Background(), job{sweep: true})
+	if n := strings.Count(logs.String(), "code=nft_tables_gone"); n != 2 {
+		t.Fatalf("a new removal is logged again: %d", n)
 	}
 }

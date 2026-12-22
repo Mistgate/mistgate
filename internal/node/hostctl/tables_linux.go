@@ -33,6 +33,8 @@ func (h *linuxHost) RestoreTables(ctx context.Context) ([]string, error) {
 	if !fw && !tun && !dns && !rly {
 		return nil, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, firewallCmdTimeout) // it runs in every sweep: a hung nft must not stall the worker
+	defer cancel()
 	out, err := h.run(ctx, "", "nft", "list", "tables")
 	if err != nil {
 		var ee *exec.Error

@@ -325,16 +325,22 @@ func guardWanted(ssh []uint16, web80 bool, exceptions []FirewallException) []gua
 // an SSH rule and is still listened on. `sshd -T` reads the file, so a port changed there before sshd is restarted is not
 // yet the one people log in on: its rule may only go once nothing listens there.
 func (h *linuxHost) guardSSH(ssh []uint16, st FirewallState) []uint16 {
-	listening := map[uint16]bool{}
-	for _, f := range []string{"net/tcp", "net/tcp6"} {
-		addListenPorts(h.read(f), listening)
-	}
+	listening := h.listenPorts()
 	for _, p := range st.SSH {
 		if listening[p] {
 			ssh = append(ssh, p)
 		}
 	}
 	return normalizePorts(append(ssh, st.KeepTCP...))
+}
+
+// listenPorts is the TCP ports anything on the host listens on.
+func (h *linuxHost) listenPorts() map[uint16]bool {
+	out := map[uint16]bool{}
+	for _, f := range []string{"net/tcp", "net/tcp6"} {
+		addListenPorts(h.read(f), out)
+	}
+	return out
 }
 
 // syncGuardRules makes UFW hold exactly the wanted guard rules. A rule the owner or the inbound sync already has for the
@@ -404,6 +410,10 @@ func (h *linuxHost) planFirewallLocked(ctx context.Context, req FirewallRequest)
 	ssh, found := h.detectSSHPortsFound(ctx)
 	if !found {
 		ssh = nil
+	} else if h.listenPorts()[22] {
+		// sshd not restarted since its port was changed in the file: people still log in on the old one. guardSSH drops the
+		// rule once nothing listens there.
+		ssh = append(ssh, 22)
 	}
 	p.SSH = normalizePorts(append(append(ssh, req.KeepTCP...), st.KeepTCP...))
 	p.UDP, p.TCP = slices.Clone(h.inboundUDP), slices.Clone(h.inboundTCP)

@@ -37,9 +37,12 @@ func (a *Agent) restoreTables(ctx context.Context) {
 		return
 	}
 	gone, err := r.RestoreTables(ctx)
-	if len(gone) > 0 {
-		a.log.Warn("the agent's nftables tables were removed by something else on this server; putting them back",
-			"code", "nft_tables_gone", "tables", strings.Join(gone, " "))
+	// said once while every look finds the same tables gone: something that removes them all the time, or nft refusing them
+	if tables := strings.Join(gone, " "); tables != a.tablesGone {
+		if a.tablesGone = tables; tables != "" {
+			a.log.Warn("the agent's nftables tables were removed by something else on this server; putting them back",
+				"code", "nft_tables_gone", "tables", tables)
+		}
 	}
 	msg := ""
 	if err = a.nftNote(err); err != nil {
