@@ -9,7 +9,7 @@ import { dnsPresetsQuery } from "./subscriptions/queries";
 import { boardPresets, cat, clientSupport, ids, longPresets, manyPresets, own, ownDefault, providers, rule } from "./dev-kit-subs-dns-data";
 import type { SceneDef, World } from "./dev-kit-subs-page";
 
-// Development only. The scenes of the tab "DNS" (screens/subscriptions/dns.tsx, dns-editor.tsx): every state of the board's switch "DNS"
+// Development only. The scenes of the tab "Presets" of /dns (screens/subscriptions/dns.tsx, dns-editor.tsx): every state of the board's switch "DNS"
 // (the list, a new preset, Cloudflare open), then what the product has beyond the board (a chip chosen, the default just changed with its
 // note and Undo, the people each preset has, the built-in "No ads on the device", an own preset with its delete, the questions before a
 // delete and before leaving, what is changed and not saved, a save on its way and refused, the bad address and the missing name, the
@@ -63,7 +63,7 @@ type Make = { demo?: DnsDemo; list?: Preset[]; tune?: (w: World) => void; w?: nu
 function scene(state: string, title: string, o: Make = {}): SceneDef {
   return {
     state,
-    tab: "dns",
+    tab: "presets",
     title,
     h: 1000,
     ...(o.w && { w: o.w }),

@@ -8,6 +8,8 @@ describe("ui_open pages", () => {
     expect(parseOpen({ page: "user", id: "usr_1" })?.target).toEqual({ to: "/users/$id", params: { id: "usr_1" } });
     expect(parseOpen({ page: "groups" })?.target).toEqual({ to: "/users", search: { tab: "groups" } });
     expect(parseOpen({ page: "health_people" })?.target).toEqual({ to: "/health", search: { tab: "people" } });
+    expect(parseOpen({ page: "dns" })?.target).toEqual({ to: "/dns" });
+    expect(parseOpen({ page: "dns_blocking" })?.target).toEqual({ to: "/dns", search: { tab: "blocking" } });
     expect(parseOpen({ page: "settings_backups" })?.target).toEqual({ to: "/settings/$section", params: { section: "backups" } });
     expect(parseOpen({ page: "ai_waiting" })?.target).toEqual({ to: "/ai", search: { tab: "approvals" } });
   });

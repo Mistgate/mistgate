@@ -1,0 +1,73 @@
+import { useBlocker, useNavigate, useSearch } from "@tanstack/react-router";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { DnsTab } from "@/screens/subscriptions/dns";
+import { LeaveGuard } from "@/screens/subscriptions/guard";
+import { SbTabs } from "@/screens/subscriptions/parts";
+import { useTx } from "@/screens/users/t";
+import { BlockingTab } from "./blocking";
+import { dnsTabs, type DnsTabId } from "./tabs";
+
+/** /dns: the presets people's apps get, and what the nodes' own resolver blocks. The dev kit's scene opens it on a tab of its own and keeps it there. */
+export function DnsScreen({ demo }: { demo?: { tab: DnsTabId } }) {
+  const t = useTx();
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { tab?: DnsTabId };
+  const [local, setLocal] = useState<DnsTabId>(demo?.tab ?? "presets");
+  const tab = demo ? local : (search.tab ?? "presets");
+  const go = (next: DnsTabId) => (demo ? setLocal(next) : void navigate({ to: "/dns", search: next === "presets" ? {} : { tab: next }, replace: true }));
+
+  // The open tab says whether it holds changes that are not saved (useLeaveGuard). Whatever would take it away asks first: another tab, by
+  // the strip or by a link from outside (the search window), another page, closing the window.
+  const dirty = useRef(false);
+  const setDirty = useCallback((d: boolean) => void (dirty.current = d), []);
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) => dirty.current && (next.pathname !== current.pathname || (next.search as { tab?: string }).tab !== (current.search as { tab?: string }).tab),
+    enableBeforeUnload: () => dirty.current,
+    withResolver: true,
+  });
+
+  const bodies: Record<DnsTabId, ReactNode> = {
+    presets: <DnsTab />,
+    blocking: <BlockingTab onPresets={() => go("presets")} />,
+  };
+
+  return (
+    <LeaveGuard.Provider value={setDirty}>
+      <div className="sbp" data-shot="dns-page">
+        <header className="sb-h">
+          <h1>{t("nav.dns")}</h1>
+          <p>{t("section.dns.desc")}</p>
+        </header>
+        <SbTabs label={t("dn.tabs")} value={tab} onValueChange={(v) => go(v as DnsTabId)} items={dnsTabs.map((id) => ({ value: id, label: t(`dn.tab.${id}`) }))} />
+        <div className="sb-tab" key={tab}>
+          {bodies[tab]}
+        </div>
+      </div>
+      <Modal
+        open={blocker.status === "blocked"}
+        onOpenChange={(o) => !o && blocker.reset?.()}
+        title={t("sx.leave.title")}
+        description={t("dn.leave.text")}
+        closeLabel={t("common.close")}
+        footer={
+          <>
+            <Button
+              size="lg"
+              onClick={() => {
+                dirty.current = false; // a redirect on the way must not ask again
+                blocker.proceed?.();
+              }}
+            >
+              {t("sx.leave.go")}
+            </Button>
+            <Button size="lg" variant="primary" onClick={() => blocker.reset?.()}>
+              {t("sx.leave.stay")}
+            </Button>
+          </>
+        }
+      />
+    </LeaveGuard.Provider>
+  );
+}
