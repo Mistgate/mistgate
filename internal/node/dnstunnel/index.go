@@ -27,7 +27,8 @@ type credState struct {
 	inboundID string
 	id        string
 	kid       string
-	secret    [sha256.Size]byte // of "<kid>.<key>", to tell a kept credential from a re-keyed one
+	secret    [sha256.Size]byte      // of "<kid>.<key>", to tell a kept credential from a re-keyed one
+	owner     atomic.Pointer[string] // the user id; the panel may give a kept credential to another user
 
 	validUntil atomic.Int64
 	limit      atomic.Pointer[ratelimit.Limiter]
@@ -35,6 +36,14 @@ type credState struct {
 	up, down   atomic.Uint64
 	conns      atomic.Int32 // open connections to the internet made for this credential
 	removed    atomic.Bool
+}
+
+// userID is the person the credential belongs to, "" when unknown.
+func (cs *credState) userID() string {
+	if id := cs.owner.Load(); id != nil {
+		return *id
+	}
+	return ""
 }
 
 func (cs *credState) expired(now time.Time) bool {
@@ -117,6 +126,8 @@ func buildIndex(inboundID string, old *index, creds []plugin.UserCred, users *ra
 		}
 		// A kept credential is live: the hooks read its fields, so nothing but its atomics is written here.
 		cs.removed.Store(false)
+		userID := p.cred.UserID
+		cs.owner.Store(&userID)
 		var validUntil int64
 		if !p.cred.ValidUntil.IsZero() {
 			validUntil = p.cred.ValidUntil.Unix()

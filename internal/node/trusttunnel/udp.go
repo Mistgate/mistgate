@@ -180,7 +180,7 @@ func (tunnel *udpTunnel) flowFor(source, target netip.AddrPort) (*udpFlow, error
 	}
 	tunnel.mu.Unlock()
 
-	conn, err := tunnel.in.out.UDP(target.String())
+	conn, err := engine.ForUser(tunnel.in.out, tunnel.stream.cred.userID()).UDP(target.String())
 	if err != nil {
 		return nil, err
 	}

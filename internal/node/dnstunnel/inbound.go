@@ -155,7 +155,7 @@ func (in *inbound) dial(_ context.Context, kid, network, address string) (net.Co
 	if network != "tcp" {
 		return nil, errNotTCP
 	}
-	conn, err := in.out.TCP(address)
+	conn, err := engine.ForUser(in.out, cs.userID()).TCP(address)
 	if err != nil {
 		return nil, err
 	}
@@ -215,11 +215,12 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 	if !ratelimit.WaitUp(ctx, cs.limit.Load(), cs.person.Load(), uint64(len(query))) {
 		return nil, ctx.Err()
 	}
+	out := engine.ForUser(in.out, cs.userID())
 	servers := in.e.dnsServers()
 	var lastErr error = errors.New("the node has no resolvers")
 	var notFound []byte
 	for _, server := range servers {
-		answer, err := exchange(ctx, in.out, server, query)
+		answer, err := exchange(ctx, out, server, query)
 		if err != nil {
 			lastErr = err
 			continue
@@ -227,7 +228,7 @@ func (in *inbound) resolve(ctx context.Context, kid string, query []byte) ([]byt
 		// Some networks redirect UDP/53 to a resolver that forges NXDOMAIN; TCP is not redirected, so an NXDOMAIN is
 		// asked again over TCP and the TCP answer, whatever it says, is the one given.
 		if len(answer) >= 4 && answer[3]&0x0f == 3 {
-			confirmed, confirmErr := egress.ExchangeTCP(ctx, in.out, server, query)
+			confirmed, confirmErr := egress.ExchangeTCP(ctx, out, server, query)
 			if confirmErr == nil && confirmed[3]&0x0f != 0 && confirmed[3]&0x0f != 3 { // SERVFAIL, REFUSED: ask the next server (Unpack checked the 12-byte header)
 				confirmErr = errors.New("the resolver failed over TCP")
 			}
