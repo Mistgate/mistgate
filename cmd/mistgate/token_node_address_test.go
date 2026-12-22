@@ -17,6 +17,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/logring"
+	"github.com/mistgate/mistgate/internal/panel/app"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -51,7 +53,9 @@ func TestTokenNodeAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := newPanel(st, vlt, authSvc, panelOpts{in: in, title: "Test", dataDir: dir, masterKey: key}, log)
+	ringLog, ring, level := logring.New(io.Discard, "text", slog.LevelInfo, 100)
+	p, err := newPanel(st, vlt, authSvc, panelOpts{in: in, title: "Test", dataDir: dir, masterKey: key,
+		ops: &app.OpsConfig{Ring: ring, Level: level, DefaultLevel: slog.LevelInfo, Format: "text"}}, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,6 +284,80 @@ func TestTokenNodeAddresses(t *testing.T) {
 			}
 		}
 	}
+	// a search tells a token without the permission nothing about what its answer cuts out: a panel log record, a node's
+	// journal and the log a person's app sent, all naming node a
+	ringLog.Warn("dial " + host + ":443 refused")
+	// (a person's app sends its log as it is, so it keeps the name; a node's debug capture is cleaned before it is stored)
+	for _, q := range []string{
+		`INSERT INTO user_group (id, name, created_at) VALUES ('grp_log', 'g', 1)`,
+		`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at) VALUES ('usr_log', 'alice', 'grp_log', 1, randomblob(32), x'02', 1)`,
+		`INSERT INTO device (id, user_id, platform, model, first_seen_at, last_seen_at, created_at, key_hash) VALUES ('dev_log', 'usr_log', 'windows', 'PC', 1, 1, 1, randomblob(32))`,
+	} {
+		if _, err := st.W.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundle, _, err := st.ReceiveClientDebug(ctx, store.ClientDebugIntake{NewID: store.NewClientDebugID(), UserID: "usr_log", DeviceID: "dev_log", App: "Mistgate/0.3.1", Bytes: 100,
+		Lines: []store.ClientDebugLine{{AtMs: now.UnixMilli(), Level: 2, Source: "tunnel", Message: "dial " + host + ":443 refused"}}, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := func(secret, path, query string, extra string) string {
+		t.Helper()
+		req, _ := http.NewRequest("POST", admin.URL+"/api/"+path, strings.NewReader(`{"query":"`+query+`"`+extra+`}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+secret)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		if resp.StatusCode != 200 {
+			t.Fatalf("%s: %d %s", path, resp.StatusCode, b)
+		}
+		return string(b)
+	}
+	for _, s := range []struct{ path, found, extra string }{
+		{"mistgate.admin.v1.NodeService/GetNodeJournal", `"entries":[`, `,"limit":1`},
+		{"mistgate.ops.v1.OpsService/GetPanelLogs", `"entries":[`, ``},
+		{"mistgate.ops.v1.OpsService/GetClientDebug", `"records":[`, `,"id":"` + bundle.ID + `"`},
+	} {
+		// part of the name, which only the stored text holds
+		if out := search(adSecret, s.path, "vpn.example", s.extra); strings.Contains(out, s.found) || strings.Contains(out, "truncated") || strings.Contains(out, "nextCursor") {
+			t.Errorf("%s: a search by part of a hidden name answered %s", s.path, out)
+		}
+		if out := search(adSecret, s.path, "refused", s.extra); !strings.Contains(out, s.found) || len(leaks(out)) > 0 {
+			t.Errorf("%s: a search by the words of the record: %s", s.path, out)
+		}
+		if out := search(allowedSecret, s.path, "vpn.example", s.extra); !strings.Contains(out, s.found) {
+			t.Errorf("%s: a token with the permission does not find the name: %s", s.path, out)
+		}
+	}
+	// the neighbour scan is the node's subnet: closed without the permission, over the API and over MCP
+	if err := st.PutNodeSniScan(ctx, "nod_a", now, `{"range":"203.0.113.0/24","addresses":253,"candidates":[{"ip":"203.0.113.17","name":"shop.example","dns":"here"}]}`); err != nil {
+		t.Fatal(err)
+	}
+	scan := func(secret string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", admin.URL+"/api/mistgate.probe.v1.ProbeService/NodeSniScan", strings.NewReader(`{"nodeId":"nod_a"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+secret)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if code, out := scan(adSecret); code != 403 || strings.Contains(out, "203.0.113.") {
+		t.Errorf("NodeSniScan without the permission: %d %s", code, out)
+	}
+	if code, out := scan(allowedSecret); code != 200 || !strings.Contains(out, "203.0.113.0/24") {
+		t.Errorf("NodeSniScan with the permission: %d %s", code, out)
+	}
+
 	// the answer says it left them out
 	var nodes struct {
 		Nodes []struct {
@@ -539,6 +617,10 @@ func TestTokenNodeAddresses(t *testing.T) {
 	t.Logf("%d MCP tools read, %d answered", read, answered)
 	if answered < 40 {
 		t.Errorf("only %d MCP read tools answered: the arguments of the sweep do not reach them", answered)
+	}
+	if r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "node_neighbor_sites", Arguments: map[string]any{"node": "de1", "stored_only": true}}); err != nil || !r.IsError ||
+		!strings.Contains(text(r), "address_hidden") || strings.Contains(text(r), "203.0.113.") {
+		t.Errorf("node_neighbor_sites without the permission: %v %s", err, text(r))
 	}
 	// the tools that show a node still show it: no address, the rest as before
 	for tool, args := range map[string]map[string]any{"node_get": {"node": "de1"}, "nodes_get": {}, "fleet_status": {}, "profile_get": {"profile_id": prf.Profile.ID}, "node_doctor": {"node": "de1"},

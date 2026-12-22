@@ -3,6 +3,8 @@ package fleet
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -10,8 +12,27 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/logscrub"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 )
+
+// journalSearchRows is how many of the newest entries a search by a token without node addresses looks through.
+// ponytail: matched in memory; an older match is left out and the answer says truncated.
+const journalSearchRows = 5000
+
+// journalContains is the search over an entry with the node addresses cut out.
+func journalContains(ctx context.Context, row store.NodeJournalRow, lowerQuery string) bool {
+	has := func(s string) bool { return strings.Contains(strings.ToLower(auth.CutText(ctx, s)), lowerQuery) }
+	if has(row.Message) {
+		return true
+	}
+	for k, v := range row.Attrs {
+		if has(k) || has(v) {
+			return true
+		}
+	}
+	return false
+}
 
 // GetNodeJournal reads the saved warning and error journal. Records are privacy-cleaned before storage and carry no addresses.
 func (s nodeService) GetNodeJournal(ctx context.Context, req *connect.Request[adminv1.GetNodeJournalRequest]) (*connect.Response[adminv1.GetNodeJournalResponse], error) {
@@ -54,12 +75,23 @@ func (s nodeService) GetNodeJournal(ctx context.Context, req *connect.Request[ad
 	if req.Msg.Limit != 0 {
 		limit = int(min(req.Msg.Limit, uint32(200)))
 	}
-	rows, err := f.st.NodeJournal(ctx, store.NodeJournalFilter{
+	filter := store.NodeJournalFilter{
 		NodeID: req.Msg.NodeId, Since: since, Until: now, MinLevel: minLevel, Source: req.Msg.Source,
 		InboundID: req.Msg.InboundId, Query: logscrub.ClipRunes(req.Msg.Query, 100), Code: logscrub.ClipRunes(req.Msg.Code, 64), Limit: limit + 1,
-	})
+	}
+	// A token that may not see node addresses searches the text as it gets it: a match on the stored text would tell what
+	// the answer then cuts out.
+	query := ""
+	if auth.HidesNodeAddresses(ctx) && filter.Query != "" {
+		query, filter.Query, filter.Limit = strings.ToLower(filter.Query), "", journalSearchRows
+	}
+	rows, err := f.st.NodeJournal(ctx, filter)
 	if err != nil {
 		return nil, internalErr(f.log.Error, "read node journal", err)
+	}
+	if query != "" {
+		resp.Truncated = len(rows) == journalSearchRows
+		rows = slices.DeleteFunc(rows, func(row store.NodeJournalRow) bool { return !journalContains(ctx, row, query) })
 	}
 	if len(rows) > limit {
 		resp.Truncated = true
