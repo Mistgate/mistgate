@@ -28,9 +28,12 @@ const resolverRateFresh = 2 * time.Minute
 // resolverStats keeps the node's latest report, written like the other health reports (l3HealthMemo.due). A batch
 // without one says the node serves the resolver's addresses no longer, and the report is dropped. In the memo an empty
 // hash with a time means "dropped in this session", so that such a node costs one write a session, not one a batch.
-// A failed write is logged and tried again with the next batch: the report is a snapshot.
+// A change of mode is written at once, like the first report. A batch the agent queued longer ago than a report stays
+// current is not looked at: it must not pass as the node's state now. A failed write is logged and tried again with the
+// next batch: the report is a snapshot.
 func (c *SessionCore) resolverStats(ctx context.Context, state *SessionState, st *agentv1.StatsBatch, now time.Time) {
-	if !store.CapabilityPresent(state.AgentCaps, agentcap.NodeResolverStandby) {
+	if !store.CapabilityPresent(state.AgentCaps, agentcap.NodeResolverStandby) ||
+		now.Sub(time.Unix(st.IntervalEndUnix, 0)) > dns.ResolverStale {
 		return
 	}
 	nodeID, memo := state.NodeID, state.L3.Resolver
@@ -49,9 +52,9 @@ func (c *SessionCore) resolverStats(ctx context.Context, state *SessionState, st
 		return
 	}
 	h := proto.Clone(st.Resolver).(*agentv1.ResolverHealth)
-	h.ErrorCode = clipText(h.ErrorCode, 64)
-	// The first report after a drop is written at once: ready follows it.
-	if !memo.due(l3ReportHash(h), now, memo.Hash == "") {
+	cleanResolverHealth(h, now)
+	// The first report after a drop is written at once too: ready follows it.
+	if !memo.due(l3ReportHash(h), now, memo.Hash == "" || h.Mode != state.L3.ResolverMode) {
 		return
 	}
 	b, err := protojson.Marshal(h)
@@ -63,7 +66,7 @@ func (c *SessionCore) resolverStats(ctx context.Context, state *SessionState, st
 		warn(err)
 		return
 	}
-	state.L3.Resolver = memo
+	state.L3.Resolver, state.L3.ResolverMode = memo, h.Mode
 	if !unmarked || !h.AddressGiven {
 		return
 	}
@@ -79,13 +82,26 @@ func (c *SessionCore) resolverStats(ctx context.Context, state *SessionState, st
 	}
 }
 
+// cleanResolverHealth keeps of a node's report what a node may say: the error codes of the contract and times between
+// 1970 and now.
+func cleanResolverHealth(h *agentv1.ResolverHealth, now time.Time) {
+	switch h.ErrorCode {
+	case "listen_failed", "firewall_failed", "probe_timeout", "probe_failed":
+	default:
+		h.ErrorCode = ""
+	}
+	h.CheckedUnix = min(max(h.CheckedUnix, 0), now.Unix())
+	h.BlockUpdatedUnix = min(max(h.BlockUpdatedUnix, 0), now.Unix())
+}
+
 // resolverCounts is what a batch adds to the counters. The increments are sent once a minute; a batch the agent coalesced
 // spans more, and the rate is taken over its span.
 func resolverCounts(st *agentv1.StatsBatch) *store.ResolverCounts {
 	c := st.ResolverCounters
 	minutes := uint64(max((st.IntervalEndUnix-st.IntervalStartUnix+30)/60, 1))
-	return &store.ResolverCounts{Queries: c.Queries, CacheHits: c.CacheHits, Blocked: c.Blocked, Fallbacks: c.Fallbacks,
-		Servfail: c.Servfail, PerMin: c.Queries / minutes}
+	// cache hits and blocked are parts of the queries
+	return &store.ResolverCounts{Queries: c.Queries, CacheHits: min(c.CacheHits, c.Queries), Blocked: min(c.Blocked, c.Queries),
+		Fallbacks: c.Fallbacks, Servfail: c.Servfail, PerMin: c.Queries / minutes}
 }
 
 func resolverMsg(n store.NodeRow, live store.NodeLiveRow, now time.Time) *adminv1.NodeResolver {
@@ -128,7 +144,8 @@ func (s nodeService) GetResolverFleet(ctx context.Context, _ *connect.Request[ad
 		total.Blocked += msg.Day.Blocked
 		total.Fallbacks += msg.Day.Fallbacks
 		total.Servfail += msg.Day.Servfail
-		total.QueriesPerMin += msg.Day.QueriesPerMin
+		// a node's rate is what it says: the sum stops at the top of the field instead of wrapping
+		total.QueriesPerMin = uint32(min(uint64(total.QueriesPerMin)+uint64(msg.Day.QueriesPerMin), math.MaxUint32))
 		dns.CountReadiness(count, n.NodeResolver, msg)
 		var version string
 		for _, e := range engines[n.ID] {

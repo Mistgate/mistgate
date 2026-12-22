@@ -40,8 +40,13 @@ func TestNodeResolverState(t *testing.T) {
 	}{
 		"old agent": {caps: []string{agentcap.NodeResolver}, on: true, marked: true, report: &health{Mode: self, Check: failed},
 			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_AGENT_OLD},
+		// switched off, and the report from before still says it resolves: not ready
 		"off, not marked": {report: &health{Mode: self, Check: failed},
-			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_OFF, ready: true},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_OFF},
+		"a check the panel does not know": {on: true, report: &health{Mode: self, Check: failed + 1},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen, ready: true},
+		"no check result at all": {on: true, report: &health{Mode: self},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen, ready: true},
 		"not connected": {on: true, disconnected: true, report: &health{Mode: self, Check: failed},
 			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen, ready: true},
 		"no report": {on: true, state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen},
@@ -63,8 +68,13 @@ func TestNodeResolverState(t *testing.T) {
 			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_FALLBACK, since: since, ready: true},
 		"first check running": {on: true, report: &health{Mode: servers, Check: pending},
 			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_OK, since: since, ready: true},
-		"standby without the mark in the report": {report: &health{Mode: standby, Check: ok},
-			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_OFF},
+		// the database has the mark, the node has not said it holds it: it stands by, but is not ready yet
+		"standby without the mark in the report": {marked: true, report: &health{Mode: standby, Check: ok},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_OFF, since: since},
+		"a mode the panel does not know": {on: true, report: &health{Mode: standby + 1, Check: ok},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen},
+		"no mode at all": {on: true, report: &health{Check: ok},
+			state: adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN, since: seen},
 	} {
 		caps := tc.caps
 		if caps == nil {
@@ -79,6 +89,9 @@ func TestNodeResolverState(t *testing.T) {
 			in.Report = store.NodeResolverReport{JSON: string(b), ReportedAt: now.Add(-tc.age), StateSince: since}
 		}
 		got := NodeResolver(in, now)
+		if _, ok := adminv1.NodeResolverMode_name[int32(got.Mode)]; !ok {
+			t.Errorf("%s: mode %d is not in the contract", name, got.Mode)
+		}
 		var want int64
 		if !tc.since.IsZero() {
 			want = tc.since.Unix()

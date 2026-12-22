@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/panel/dns"
+	"github.com/mistgate/mistgate/internal/panel/store"
 )
 
 // resolverRig drives one node's session step by step on a clock of its own: nothing waits.
@@ -23,6 +26,7 @@ type resolverRig struct {
 	nodeID string
 	at     time.Time
 	seq    uint64
+	age    time.Duration // how long before it is sent the next batch's interval ended
 }
 
 func newResolverRig(t *testing.T) *resolverRig {
@@ -57,7 +61,8 @@ func (r *resolverRig) batch(after, span time.Duration, b *agentv1.StatsBatch) *a
 	r.t.Helper()
 	r.at = r.at.Add(after)
 	r.seq++
-	b.IntervalStartUnix, b.IntervalEndUnix = r.at.Add(-span).Unix(), r.at.Unix()
+	end := r.at.Add(-r.age)
+	b.IntervalStartUnix, b.IntervalEndUnix = end.Add(-span).Unix(), end.Unix()
 	frame := &agentv1.ConnectRequest{Seq: r.seq, Message: &agentv1.ConnectRequest_Stats{Stats: b}}
 	r.step(SessionEvent{Kind: EventAgentFrame, At: r.at, Frame: frame})
 	return frame
@@ -188,6 +193,79 @@ func TestNodeResolverCounters(t *testing.T) {
 	}
 }
 
+// What does not have to be written is not: a repeat of a report, and a second batch without one. A new mode does not
+// wait.
+func TestNodeResolverReportWrites(t *testing.T) {
+	r := newResolverRig(t)
+	r.connect(resolverCaps...)
+	row := func() store.NodeResolverReport {
+		t.Helper()
+		rows, err := r.e.st.NodeLive(r.e.ctx, r.at, r.nodeID, true)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("live rows: %v, %v", rows, err)
+		}
+		return rows[0].Resolver
+	}
+	r.report(10*time.Second, resolverOK)
+	first := r.at
+	r.report(10*time.Second, resolverOK)
+	if got := row().ReportedAt; !got.Equal(first) {
+		t.Fatalf("a repeat was written: %v, the first at %v", got, first)
+	}
+	r.report(10*time.Second, &agentv1.ResolverHealth{Mode: agentv1.ResolverMode_RESOLVER_MODE_STANDBY, Check: agentv1.ResolverCheck_RESOLVER_CHECK_OK})
+	if got := row().ReportedAt; !got.Equal(r.at) {
+		t.Fatalf("a new mode waited: written %v, sent %v", got, r.at)
+	}
+
+	r.batch(10*time.Second, 10*time.Second, &agentv1.StatsBatch{})
+	if r.stored() != "" {
+		t.Fatal("not dropped")
+	}
+	r.e.exec(`INSERT INTO node_resolver VALUES (?, '{}', 1, 1)`, r.nodeID)
+	r.batch(10*time.Second, 10*time.Second, &agentv1.StatsBatch{})
+	if r.stored() == "" {
+		t.Fatal("a second batch without a report deleted again")
+	}
+}
+
+// A batch that waited in the agent's queue says nothing about now: its report is neither stored nor missed.
+func TestNodeResolverOldBatch(t *testing.T) {
+	r := newResolverRig(t)
+	r.connect(resolverCaps...)
+	r.report(10*time.Second, resolverOK)
+	stored := r.stored()
+	r.age = dns.ResolverStale + time.Second
+	r.batch(time.Minute, 10*time.Second, &agentv1.StatsBatch{})
+	r.report(time.Minute, &agentv1.ResolverHealth{Mode: agentv1.ResolverMode_RESOLVER_MODE_STANDBY, Check: agentv1.ResolverCheck_RESOLVER_CHECK_FAILED})
+	if got := r.stored(); got != stored {
+		t.Fatalf("an old batch changed the report: %q", got)
+	}
+	r.age = dns.ResolverStale
+	r.batch(time.Minute, 10*time.Second, &agentv1.StatsBatch{})
+	if r.stored() != "" {
+		t.Fatal("a batch at the limit was not looked at")
+	}
+}
+
+// The node is not trusted with what it says.
+func TestNodeResolverReportFromABrokenAgent(t *testing.T) {
+	r := newResolverRig(t)
+	r.connect(resolverCaps...)
+	r.e.exec(`UPDATE node SET node_resolver = 1 WHERE id = ?`, r.nodeID)
+	r.batch(10*time.Second, 10*time.Second, &agentv1.StatsBatch{
+		Resolver: &agentv1.ResolverHealth{Mode: agentv1.ResolverMode_RESOLVER_MODE_SELF, Check: 99, ErrorCode: "<b>call this number</b>",
+			CheckedUnix: r.at.Add(time.Hour).Unix(), BlockUpdatedUnix: -5},
+		ResolverCounters: &agentv1.ResolverCounters{Queries: 10, CacheHits: 11, Blocked: 1000},
+	})
+	got := r.card().Resolver
+	if got.State != adminv1.NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN || got.ErrorCode != "" || got.CheckedUnix != r.at.Unix() || got.BlockUpdatedUnix != 0 {
+		t.Fatalf("report: %v", got)
+	}
+	if day := got.Day; day.Queries != 10 || day.CacheHits != 10 || day.Blocked != 10 {
+		t.Fatalf("counters: %v", day)
+	}
+}
+
 // The agent holds the mark and the database does not (an older backup): the report puts it back and the nodes are told.
 func TestNodeResolverReportRestoresTheMark(t *testing.T) {
 	r := newResolverRig(t)
@@ -229,13 +307,14 @@ func TestGetResolverFleet(t *testing.T) {
 		r.e.exec(`INSERT INTO node_resolver_hour VALUES (?, ?, 5, 1, 1, 1, 1, 5, ?)`, n.id, hour, r.at.Unix())
 	}
 	r.e.exec(`INSERT INTO node_resolver VALUES ('nod_blocks', '{"mode":"RESOLVER_MODE_SELF","blockNames":10}', ?, ?)`, r.at.Unix(), r.at.Unix())
+	r.e.exec(`UPDATE node SET node_resolver = 1 WHERE id = 'nod_blocks'`)
 
 	resp, err := nodeService{r.e.f}.GetResolverFleet(r.e.ctx, connect.NewRequest(&adminv1.GetResolverFleetRequest{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := resp.Msg
-	if len(got.Nodes) != 3 || got.NodesTotal != 3 || got.NodesOn != 1 || got.NodesReady != 2 || got.NodesBlockReady != 1 {
+	if len(got.Nodes) != 3 || got.NodesTotal != 3 || got.NodesOn != 2 || got.NodesReady != 2 || got.NodesBlockReady != 1 {
 		t.Fatalf("fleet: %d nodes, total %d on %d ready %d block %d", len(got.Nodes), got.NodesTotal, got.NodesOn, got.NodesReady, got.NodesBlockReady)
 	}
 	want := &adminv1.NodeResolverCounters{Queries: 20, CacheHits: 2, Blocked: 2, Fallbacks: 2, Servfail: 2, QueriesPerMin: 20}
@@ -246,5 +325,12 @@ func TestGetResolverFleet(t *testing.T) {
 		if n.NodeId == r.nodeID && (!n.Enabled || n.ResolverVersion != "0.1.8" || n.CountryCode != "DE" || n.Version != "0.0.1" || n.Resolver.Day.Queries != 10) {
 			t.Fatalf("node row: %v", n)
 		}
+	}
+
+	// two nodes saying absurd rates do not wrap the fleet's
+	r.e.exec(`UPDATE node_resolver_hour SET queries_per_min = ? WHERE node_id IN ('nod_blocks', 'nod_old')`, int64(math.MaxUint32))
+	resp, err = nodeService{r.e.f}.GetResolverFleet(r.e.ctx, connect.NewRequest(&adminv1.GetResolverFleetRequest{}))
+	if err != nil || resp.Msg.Total.QueriesPerMin != math.MaxUint32 {
+		t.Fatalf("total rate: %v, %v", resp.Msg.GetTotal(), err)
 	}
 }

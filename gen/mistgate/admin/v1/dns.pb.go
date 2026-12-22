@@ -690,8 +690,8 @@ type DnsPreset struct {
 	// AmneziaWG keys and the plain link list have no such rules. Off by default: the person's real address is then seen in the swarm.
 	TorrentDirect bool `protobuf:"varint,16,opt,name=torrent_direct,json=torrentDirect,proto3" json:"torrent_direct,omitempty"`
 	// The address of this preset depends on the nodes. A node is ready (NodeResolver.ready, the exact definition there) when its
-	// agent lists "node-resolver/2" and its latest report holds the mark or says it is switched on and not in STANDBY. The node's
-	// address is handed out:
+	// agent lists "node-resolver/2" and its latest report holds the mark, or the node is switched on and that report says SELF
+	// or SERVERS. The node's address is handed out:
 	//   - to an app that takes one link for all servers (Happ, sing-box, Xray, Mistgate): when every node of the subscription is
 	//     ready and at least one of them is switched on;
 	//   - in an AmneziaWG or TrustTunnel key, which is for one node: when that node is ready and switched on.
@@ -864,8 +864,8 @@ func (x *DnsPreset) GetNodeResolver() bool {
 type ResolverReadiness struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	NodesTotal uint32                 `protobuf:"varint,1,opt,name=nodes_total,json=nodesTotal,proto3" json:"nodes_total,omitempty"`
-	// Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark or says it is
-	// switched on and not in STANDBY.
+	// Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark, or the node
+	// is switched on and that report says SELF or SERVERS.
 	NodesReady uint32 `protobuf:"varint,2,opt,name=nodes_ready,json=nodesReady,proto3" json:"nodes_ready,omitempty"`
 	// Of the ready ones, those that also block ads (block_supported and block_names above 0).
 	NodesBlockReady uint32 `protobuf:"varint,3,opt,name=nodes_block_ready,json=nodesBlockReady,proto3" json:"nodes_block_ready,omitempty"`

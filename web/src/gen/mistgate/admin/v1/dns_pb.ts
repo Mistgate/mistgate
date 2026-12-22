@@ -341,8 +341,8 @@ export type DnsPreset = Message<"mistgate.admin.v1.DnsPreset"> & {
 
   /**
    * The address of this preset depends on the nodes. A node is ready (NodeResolver.ready, the exact definition there) when its
-   * agent lists "node-resolver/2" and its latest report holds the mark or says it is switched on and not in STANDBY. The node's
-   * address is handed out:
+   * agent lists "node-resolver/2" and its latest report holds the mark, or the node is switched on and that report says SELF
+   * or SERVERS. The node's address is handed out:
    *   - to an app that takes one link for all servers (Happ, sing-box, Xray, Mistgate): when every node of the subscription is
    *     ready and at least one of them is switched on;
    *   - in an AmneziaWG or TrustTunnel key, which is for one node: when that node is ready and switched on.
@@ -381,8 +381,8 @@ export type ResolverReadiness = Message<"mistgate.admin.v1.ResolverReadiness"> &
   nodesTotal: number;
 
   /**
-   * Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark or says it is
-   * switched on and not in STANDBY.
+   * Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark, or the node
+   * is switched on and that report says SELF or SERVERS.
    *
    * @generated from field: uint32 nodes_ready = 2;
    */
