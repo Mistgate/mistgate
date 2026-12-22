@@ -144,7 +144,7 @@ func TestLockIsToldAfterTheAnswer(t *testing.T) {
 	s.SetEventRunner(func(run func()) { later = append(later, run) })
 	rows := func() (n int) {
 		t.Helper()
-		if err := st.R.QueryRow(`SELECT count(*) FROM audit_log WHERE action = 'lockout'`).Scan(&n); err != nil {
+		if err := st.R.QueryRow(`SELECT count(*) FROM audit WHERE action = 'lockout'`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n
