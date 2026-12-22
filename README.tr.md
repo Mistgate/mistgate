@@ -97,7 +97,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Beş dilde sunulan sayfada kişinin telefonu ya da bilgisayarı için yönergeler, kalan gün ve trafik, bir de cihazları bulunur. Trafiği, süreyi ve cihaz sayısını siz sınırlarsınız; kişinin hangi sunucuları alacağını gruplar belirler.</p>
 <p><a href="docs/en/guide/users-and-groups.md">Gruplar</a> · <a href="docs/tr/guide/user-page.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Yönetim panelinde bir kişinin kartı: trafik, abonelik bağlantısı ve QR kodlu pencere" src="docs/images/readme/link.webp" width="100%"></td>
+<td width="50%"><img alt="Yönetim panelinde yeni bir kişi: bağlantısı ve QR kodu, ardından bu bağlantıyla açılan sayfa ve cihaz ekleme" src="docs/images/readme/link.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -113,7 +113,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Birçok ağ yalnızca TCP 443'ü geçirir. Bir düğüm bu portta VLESS, TrustTunnel ve MTProto'yu birlikte sunabilir. Ajan, istemcinin istediği adı okur ve bağlantıyı şifresini çözmeden doğru hizmete iletir.</p>
 <p><a href="docs/en/guide/shared-port.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Tek TCP 443, birkaç hizmet: ajan her bağlantıyı içindeki ada göre bir hizmete iletir" src="docs/images/readme/shared443.webp" width="100%"></td>
+<td width="50%"><img alt="Bir profili 443 portunda başka bir profilin yanına koyma önerisi, ardından ortak portun sayaçlı kartı" src="docs/images/readme/shared443.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -121,7 +121,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Düğümler siz başlatmadan güncellenmez. Önce tek bir düğüm güncellenir ve kontrolleri geçmek için en fazla 5 dakikası olur, sonra sıra diğerlerine gelir. Kontrolü geçemeyen düğüm önceki sürümüne döner ve güncelleme duraklar. Yeni sürüm ayakta kalamazsa panel de eskisine döner.</p>
 <p><a href="docs/en/operations/updates.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Güncellemeler sayfası: ilk düğüm güncellenip kontrol edilir, sonra sıra diğerlerine gelir" src="docs/images/readme/updates.webp" width="100%"></td>
+<td width="50%"><img alt="Güncellemeler sayfası: ilk düğüm güncellenir ve denetlenir; denetimi geçemez, önceki sürümüne döner ve güncelleme duraklar" src="docs/images/readme/updates.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -129,7 +129,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Asistan, kendi API anahtarınızla bir bulut modelinde çalışır; okudukları o sağlayıcıya gider. Siz <b>Uygula</b> düğmesine basmadan hiçbir şey değişmez. Dışarıdaki bir ajan MCP üzerinden bağlanır: düğümlerde, profillerde ve ortak ayarlarda yapacağı değişiklikler onayınızı bekler. Birkaç kişide onaysız değişiklik yapabilir; varsayılan sınır saatte 10 kişidir.</p>
 <p><a href="docs/en/reference/mcp.md">MCP</a> · <a href="docs/en/guide/assistant.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Asistan: bir soru, önerilen değişikliklerle yanıt, Onayla ve uygula düğmesi ve uygulandığını söyleyen satır" src="docs/images/readme/assistant.webp" width="100%"></td>
+<td width="50%"><img alt="Asistan: bir soru, önerilen değişikliği içeren yanıt, Uygula düğmesi ve uygulandığını söyleyen satır" src="docs/images/readme/assistant.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -137,7 +137,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Düğümü ya da paneli açan bir yabancı sıradan bir site görür. Bir ülke ve on türden birini seçin; panel o ülkenin dilinde bir site kurar. Kendi sitenizi de koyabilirsiniz. Yönetim paneli gizli bir yolun ya da ana bilgisayar adının arkasındadır.</p>
 <p><a href="docs/en/guide/decoy-site.md#a-site-from-a-template">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Şablondan penceresi: bir ülke, bir tür, yeni sitenin önizlemesi ve Başka sürüm düğmesi" src="docs/images/readme/decoys.webp" width="100%"></td>
+<td width="50%"><img alt="Şablondan site penceresi: bir site türü, hazır site ve ilkine hiç benzemeyen başka bir çeşidi" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -153,7 +153,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Hangi sunucuların güvenlik güncellemesi ya da yeniden başlatma beklediğini, her birine girmeden görün. Tek bir sunucuyu güncelleyin ya da birkaçını işaretleyin, sırayla güncellensinler. İlk gerçek hatada işlem durur.</p>
 <p><a href="docs/en/operations/updates/os.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Sunucu sistemleri sekmesi: çekirdekleri ve bekleyen güncellemeleriyle sunucular, biri güncelleniyor, bitti" src="docs/images/readme/os.webp" width="100%"></td>
+<td width="50%"><img alt="Sunucu sistemleri sekmesi: de1 12 güncelleme ve yeniden başlatma bekliyor, bunlar kuruluyor ve sunucu yeni çekirdekte güncel" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -161,7 +161,7 @@ Aşağıdaki klipler, uydurma verilerle çalışan gerçek yönetim panelini gö
 <p>Bir profil trafiğini Cloudflare WARP üzerinden çıkarabilir, düğüm başına tek hesapla. Panel tünelin çalışıp çalışmadığını ve hangi sitelerin onu engellediğini kontrol eder. WARP tüneli düştüğünde trafik düğümün kendi adresinden çıkmaz.</p>
 <p><a href="docs/en/guide/warp.md">Belgeler →</a></p>
 </td>
-<td width="50%"><img alt="Bir düğümün WARP kartı: tünel açık ve çıkış kontrolü geçiyor, altında tüneli düşmüş bir kart" src="docs/images/readme/warp.webp" width="100%"></td>
+<td width="50%"><img alt="Bir düğümün WARP kartı: tünel açılmıyor, WARP yeniden başlatılıyor, ardından tünel çalışıyor ve çıkış denetimi geçiyor" src="docs/images/readme/warp.webp" width="100%"></td>
 </tr>
 </table>
 

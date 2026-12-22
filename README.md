@@ -97,7 +97,7 @@ The clips below show the real admin with invented data.
 <p>The page, in five languages, has instructions for the person's phone or computer, the days and traffic left, and their devices. You limit the traffic, the term and the number of devices; groups decide which servers a person gets.</p>
 <p><a href="docs/en/guide/users-and-groups.md">Groups</a> · <a href="docs/en/guide/user-page.md">Docs →</a></p>
 </td>
-<td width="50%"><img alt="A person's card in the admin: traffic, the subscription link and the window with its QR code" src="docs/images/readme/link.webp" width="100%"></td>
+<td width="50%"><img alt="A new person in the admin: their link and its QR code, then the page that opens from the link and Add a device" src="docs/images/readme/link.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -113,7 +113,7 @@ The clips below show the real admin with invented data.
 <p>Many networks let through only TCP 443. On that port one node can serve VLESS, TrustTunnel and MTProto together. The agent reads the name the client asks for and passes the connection on without decrypting it.</p>
 <p><a href="docs/en/guide/shared-port.md">Docs →</a></p>
 </td>
-<td width="50%"><img alt="One TCP 443, several services: the agent hands each connection to a service by the name in it" src="docs/images/readme/shared443.webp" width="100%"></td>
+<td width="50%"><img alt="The offer to put a profile beside another on port 443, then the card of the shared port with its counters" src="docs/images/readme/shared443.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -121,7 +121,7 @@ The clips below show the real admin with invented data.
 <p>Nodes do not update without you. One node goes first and has up to 5 minutes to pass its checks, then the others follow. A node that fails gets its previous version back, and the update pauses. The panel, too, goes back if its new version does not stay up.</p>
 <p><a href="docs/en/operations/updates.md">Docs →</a></p>
 </td>
-<td width="50%"><img alt="The Updates page: the first node is updated and checked, then the rollout moves on" src="docs/images/readme/updates.webp" width="100%"></td>
+<td width="50%"><img alt="The Updates page: a rollout installs the canary and checks it; the node fails, gets its previous version back, and the rollout pauses" src="docs/images/readme/updates.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -129,7 +129,7 @@ The clips below show the real admin with invented data.
 <p>The assistant runs on a cloud model with your own API key, and what it reads goes to that provider. Nothing changes until you press <b>Apply</b>. An outside agent connects through MCP: its changes to nodes, profiles and shared settings wait for your approval. It can change a few people without it, by default up to 10 an hour.</p>
 <p><a href="docs/en/reference/mcp.md">MCP</a> · <a href="docs/en/guide/assistant.md">Docs →</a></p>
 </td>
-<td width="50%"><img alt="The assistant: a question, the answer with proposed changes, Approve and apply, and the line that it was applied" src="docs/images/readme/assistant.webp" width="100%"></td>
+<td width="50%"><img alt="The assistant's window: a question, the answer with a proposed change, Apply, and the line that it was applied" src="docs/images/readme/assistant.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -137,7 +137,7 @@ The clips below show the real admin with invented data.
 <p>A stranger who opens a node or the panel sees an ordinary website. Pick a country and one of ten kinds, and the panel builds a site in that country's language. You can also use your own. The admin is behind a secret path or host name.</p>
 <p><a href="docs/en/guide/decoy-site.md#a-site-from-a-template">Docs →</a></p>
 </td>
-<td width="50%"><img alt="The Site from a template window: a country, a kind, the preview of the new site and the Another variant button" src="docs/images/readme/decoys.webp" width="100%"></td>
+<td width="50%"><img alt="The From a template window: a kind of site, the finished site, and another variant of it that looks nothing like the first" src="docs/images/readme/decoys.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -153,7 +153,7 @@ The clips below show the real admin with invented data.
 <p>See which servers wait for security updates or a reboot, without logging in to each one. Update one server, or tick several and run them in turn. The first real failure stops the run.</p>
 <p><a href="docs/en/operations/updates/os.md">Docs →</a></p>
 </td>
-<td width="50%"><img alt="The Server systems tab: servers with their kernels and waiting updates, one is installing them, done" src="docs/images/readme/os.webp" width="100%"></td>
+<td width="50%"><img alt="The Server systems tab: de1 waits for 12 updates and a reboot, they are installed, and it is up to date on the new kernel" src="docs/images/readme/os.webp" width="100%"></td>
 </tr>
 <tr>
 <td width="50%">
@@ -161,7 +161,7 @@ The clips below show the real admin with invented data.
 <p>A profile can send its traffic out through Cloudflare WARP, with one account per node. The panel checks that the tunnel works and which sites block it. When WARP is down, the traffic does not leave from the node's own address.</p>
 <p><a href="docs/en/guide/warp.md">Docs →</a></p>
 </td>
-<td width="50%"><img alt="The WARP card of a node: the tunnel is up and the egress check passes, then a card where the tunnel is down" src="docs/images/readme/warp.webp" width="100%"></td>
+<td width="50%"><img alt="The WARP card of a node: the tunnel does not come up, Restart WARP, then it is up and the egress check passes" src="docs/images/readme/warp.webp" width="100%"></td>
 </tr>
 </table>
 
