@@ -9,10 +9,11 @@ import (
 
 	"github.com/mistgate/mistgate/internal/panel/adblock"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/panel/update"
 )
 
 // addAdblock runs the ad block lists with the other background jobs: the panel downloads them while a node has the resolver
-// on, builds one list, serves it to the nodes and names its digest in their settings.
+// on, builds one list and serves it to the nodes, whose settings then name its digest.
 func (k *core) addAdblock() {
 	if k.c.DataDir == "" {
 		return
@@ -24,9 +25,9 @@ func (k *core) addAdblock() {
 			return slices.ContainsFunc(nodes, func(n store.NodeRow) bool { return n.NodeResolver }), err
 		},
 		OwnNames: k.acc.OwnHosts,
-		Publish: func(list []byte, sha256 string) { // served before it is named: a node asks at once
-			k.upd.SetDataFile(adblock.FileName, list)
-			k.fl.SetResolverBlocklist(sha256)
+		Publish: func(list []byte) {
+			k.upd.SetDataFile(update.BlocklistFile, list) // the fleet reads the digest from here
+			k.fl.StateChanged()
 		},
 		Now: k.c.Clock,
 		Log: k.log,

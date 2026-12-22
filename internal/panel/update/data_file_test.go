@@ -2,6 +2,8 @@ package update
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -11,13 +13,23 @@ import (
 // started keeps its bytes when the file is replaced.
 func TestServeDataFile(t *testing.T) {
 	e := newEnv(t)
-	const name = "mistgate-adblock-data-any"
+	const name = BlocklistFile
 	var none chunkSink
 	if err := e.s.Serve(e.ctx, "nod_a", name, 0, none.send); connectCode(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("before it is set: %v", err)
 	}
 	first, second := randBytes(600<<10), randBytes(10)
+	digest := func(b []byte) string {
+		sum := sha256.Sum256(b)
+		return hex.EncodeToString(sum[:])
+	}
+	if got := e.s.DataFileSHA256(name); got != "" {
+		t.Fatalf("a digest of a file that is not there: %q", got)
+	}
 	e.s.SetDataFile(name, first)
+	if got := e.s.DataFileSHA256(name); got != digest(first) {
+		t.Fatalf("digest = %q", got)
+	}
 
 	var got chunkSink
 	if err := e.s.ServeWithWriteDeadline(e.ctx, "nod_a", name, 0, nil, func(chunk []byte, total uint64) error {
@@ -32,6 +44,9 @@ func TestServeDataFile(t *testing.T) {
 		t.Fatalf("%d bytes in %d chunks", len(got.bytes()), len(got.chunks))
 	}
 
+	if got := e.s.DataFileSHA256(name); got != digest(second) {
+		t.Fatalf("digest of the new file = %q", got)
+	}
 	var rest, end chunkSink
 	if err := e.s.Serve(e.ctx, "nod_a", name, 4, rest.send); err != nil || !bytes.Equal(rest.bytes(), second[4:]) || rest.totals[0] != 10 {
 		t.Fatalf("resume: %v %v", err, rest.totals)

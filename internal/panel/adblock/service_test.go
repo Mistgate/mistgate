@@ -97,7 +97,6 @@ type fixture struct {
 	ownErr    error
 	logs      bytes.Buffer
 	published [][]byte
-	shas      []string
 	svc       *Service
 }
 
@@ -112,12 +111,10 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) restart() {
 	f.svc = New(Config{
-		Dir:      f.dir,
-		Needed:   func(context.Context) (bool, error) { return f.needed, nil },
-		OwnNames: func(context.Context) ([]string, error) { return slices.Clone(f.own), f.ownErr },
-		Publish: func(list []byte, sha string) {
-			f.published, f.shas = append(f.published, list), append(f.shas, sha)
-		},
+		Dir:        f.dir,
+		Needed:     func(context.Context) (bool, error) { return f.needed, nil },
+		OwnNames:   func(context.Context) ([]string, error) { return slices.Clone(f.own), f.ownErr },
+		Publish:    func(list []byte) { f.published = append(f.published, list) },
 		HTTPClient: &http.Client{Transport: f.web},
 		Now:        func() time.Time { return f.now },
 		Log:        slog.New(slog.NewTextHandler(&f.logs, nil)),
@@ -209,8 +206,8 @@ func TestServiceRefreshesOnceADayAndSurvivesARestart(t *testing.T) {
 
 	f.restart()
 	f.asked(f.check())
-	if len(f.published) != 2 || f.shas[1] != f.shas[0] || !bytes.Equal(f.published[1], f.published[0]) {
-		t.Fatalf("after a restart: %q", f.shas)
+	if len(f.published) != 2 || !bytes.Equal(f.published[1], f.published[0]) {
+		t.Fatalf("after a restart: %d lists, the same bytes are wanted", len(f.published))
 	}
 	f.asked(f.later(23 * time.Hour))
 	f.asked(f.later(2*time.Hour), urlA, urlB)
@@ -224,7 +221,7 @@ func TestServiceRebuildsForANewOwnNameWithoutDownloading(t *testing.T) {
 	f.check()
 	f.own = []string{"a1.example"}
 	f.asked(f.check())
-	if len(f.published) != 2 || f.has("a1.example") || !f.has("a2.example") || f.shas[0] == f.shas[1] {
+	if len(f.published) != 2 || f.has("a1.example") || !f.has("a2.example") {
 		t.Fatalf("published %d lists", len(f.published))
 	}
 	// Names that cannot be read: nothing is downloaded and nothing built that could block them.
@@ -308,8 +305,8 @@ func TestServiceKeepsTheGoodCopy(t *testing.T) {
 			}
 			f.restart()
 			f.asked(f.check(), urlA, altA) // the copy is a day old, the other source is fresh
-			if len(f.published) != 2 || f.shas[1] != f.shas[0] {
-				t.Fatalf("after a restart: %q", f.shas)
+			if len(f.published) != 2 || !bytes.Equal(f.published[1], f.published[0]) {
+				t.Fatalf("after a restart: %d lists, the same bytes are wanted", len(f.published))
 			}
 		})
 	}

@@ -21,9 +21,6 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 )
 
-// FileName is the name the nodes fetch the built list under (internal/node/agent/blocklist.go).
-const FileName = "mistgate-adblock-data-any"
-
 const (
 	checkEvery   = 10 * time.Minute
 	refreshAfter = 24 * time.Hour // a stored copy older than this is downloaded again
@@ -48,8 +45,8 @@ type Config struct {
 	Needed func(context.Context) (bool, error)
 	// OwnNames are the host names of the panel, the subscriptions and the nodes, without port or scheme (Build).
 	OwnNames func(context.Context) ([]string, error)
-	// Publish takes a newly built list and its digest. The list is not changed afterwards.
-	Publish    func(list []byte, sha256 string)
+	// Publish takes a newly built list. The list is not changed afterwards.
+	Publish    func(list []byte)
 	HTTPClient *http.Client // default: a client with a timeout
 	Now        func() time.Time
 	Log        *slog.Logger
@@ -158,7 +155,7 @@ func (s *Service) check(ctx context.Context) {
 	sum := sha256.Sum256(out)
 	if sha := hex.EncodeToString(sum[:]); sha != s.sha {
 		s.sha = sha
-		s.cfg.Publish(out, sha)
+		s.cfg.Publish(out)
 		s.cfg.Log.Info("ad block list built", "bytes", len(out), "sources", len(lists))
 	}
 }

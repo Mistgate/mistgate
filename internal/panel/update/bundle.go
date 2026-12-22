@@ -485,15 +485,34 @@ func (s *Service) OpenNodeBinary(_ context.Context, goos, goarch string) (io.Rea
 	return f, entry.Size, entry.SHA256, nil
 }
 
+// BlocklistFile is the name of the data file with the ad block list, as the nodes ask for it
+// (internal/node/agent/blocklist.go).
+const BlocklistFile = "mistgate-adblock-data-any"
+
+// dataFile is a file the panel made itself, kept in memory together with its digest.
+type dataFile struct {
+	data   []byte
+	sha256 string
+}
+
 // SetDataFile serves a file that the panel made itself (the ad block list) under name, next to the bundle files but no part
 // of the release: it needs no signed bundle. The caller does not change data afterwards.
 func (s *Service) SetDataFile(name string, data []byte) {
+	sum := sha256.Sum256(data)
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
 	if s.dataFiles == nil {
-		s.dataFiles = map[string][]byte{}
+		s.dataFiles = map[string]dataFile{}
 	}
-	s.dataFiles[name] = data
+	s.dataFiles[name] = dataFile{data: data, sha256: hex.EncodeToString(sum[:])}
+}
+
+// DataFileSHA256 is the digest of the data file served under name, "" while there is none. The fleet names it in the node
+// settings from here, so a node is never told of a file that is not served, not after a restart of the panel either.
+func (s *Service) DataFileSHA256(name string) string {
+	s.bmu.Lock()
+	defer s.bmu.Unlock()
+	return s.dataFiles[name].sha256
 }
 
 // Serve is fleet.Updates.Serve: it streams one file to an agent that already authenticated with its node certificate:
@@ -517,8 +536,9 @@ func (s *Service) serve(ctx context.Context, nodeID, name string, offset uint64,
 	defer cancel()
 
 	s.bmu.Lock()
-	data, isData := s.dataFiles[name]
+	file, isData := s.dataFiles[name]
 	s.bmu.Unlock()
+	data := file.data
 	var b *bundleState
 	var entry release.File
 	total := uint64(len(data))
