@@ -75,21 +75,33 @@ func TestCodeGuessesCloseThePasswordSignIn(t *testing.T) {
 
 // The place is taken before the code is looked at: parallel guesses do not get more of them. A wrong password takes none.
 func TestParallelCodeGuessesShareTheLimit(t *testing.T) {
-	s, _, clock := newTestService(t)
-	var looked atomic.Int32
-	var wg sync.WaitGroup
-	for range 4 * MaxCodeFailures {
-		wg.Go(func() {
-			if c, err := s.reserveCode(context.Background(), "ada", true, *clock); err != nil {
-				t.Error(err)
-			} else if !c.refused {
-				looked.Add(1)
-			}
-		})
-	}
-	wg.Wait()
-	if looked.Load() != MaxCodeFailures {
-		t.Errorf("%d codes looked at, want %d", looked.Load(), MaxCodeFailures)
+	s, st, clock := newTestService(t)
+	for round := range 5 { // enough of them read the count before the tenth is written
+		login := fmt.Sprintf("ada%d", round)
+		// the writer is busy: everybody reads "not closed" first, then they write one after another
+		tx, err := st.W.BeginTx(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var looked atomic.Int32
+		var wg sync.WaitGroup
+		for range 4 * MaxCodeFailures {
+			wg.Go(func() {
+				if c, err := s.reserveCode(context.Background(), login, true, *clock); err != nil {
+					t.Error(err)
+				} else if !c.refused {
+					looked.Add(1)
+				}
+			})
+		}
+		time.Sleep(50 * time.Millisecond)
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+		if looked.Load() != MaxCodeFailures {
+			t.Errorf("%d codes looked at, want %d", looked.Load(), MaxCodeFailures)
+		}
 	}
 	for range 2 * MaxCodeFailures {
 		if c, err := s.reserveCode(context.Background(), "bob", false, *clock); err != nil || c.counted || c.refused {
