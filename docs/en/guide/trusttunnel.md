@@ -70,7 +70,7 @@ A node with only an IP address is refused with `acme_needs_domain`: enter a doma
 
 ## A self-signed certificate
 
-With **Self-signed (pinned)** the node makes its own certificate, and the Mistgate app checks it by its pin. The official apps cannot do that, so **no `tt://` link is made** for such a server: the person's card in the admin says "Needs a domain with a public certificate" for it, and the person's page says "no link yet". Use it for a node that has no domain and serves the Mistgate app only.
+With **Self-signed (pinned)** the node makes its own certificate, and the Mistgate app checks it by its pin. The official apps cannot do that, so **no `tt://` link is made** for such a server: the person's card in the admin says "Needs a domain with a public certificate" for it, and the person's page says "no link". Use it for a node that has no domain and serves the Mistgate app only.
 
 *The switch*
 
