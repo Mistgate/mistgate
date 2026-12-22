@@ -23,5 +23,6 @@ new record that supersedes the old one, not by editing history.
 | [0016](0016-ways-graph.md) | The ways as a graph: a node's entries, relays and exits in a node editor | Proposed |
 | [0017](0017-agent-operable-fleet.md) | An agent-operable fleet: what agents read, run, decide and change, and how it is tested | Proposed |
 | [0018](0018-panel-behind-nat.md) | A panel behind NAT: one node is the subscription host, reached over the bridge | Proposed |
+| [0020](0020-subscription-mirrors.md) | Subscription mirrors: chosen nodes answer when the panel cannot | Accepted |
 
 The plan they serve: [`../cloudflare-edition/README.md`](../cloudflare-edition/README.md).
