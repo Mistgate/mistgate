@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,8 +32,9 @@ type tunnelState struct {
 	now       func() time.Time // injectable for the fallback retry cadence tests
 	carry     map[uint16]uint64
 
-	dns        string // the DNS table script last handed to nft, "" = none yet
-	dnsErr     error  // what nft said about it
+	dns        string   // the DNS table script last handed to nft, "" = none yet
+	dnsPorts   []string // the node resolver's ports that script leads to
+	dnsErr     error    // what nft said about it
 	dnsRetryAt time.Time
 }
 
@@ -68,7 +70,18 @@ func (h *linuxHost) SetTunnelDNS(ctx context.Context, ts []Tunnel) error {
 		return st.dnsErr
 	}
 	st.dns, st.dnsErr, st.dnsRetryAt = script, nil, time.Time{}
-	if err := h.nft(ctx, script, len(ts) == 0); err != nil {
+	st.dnsPorts = nil
+	for _, t := range ts {
+		if !t.hasDNS() {
+			continue
+		}
+		for _, p := range t.DNSPorts {
+			if s := strconv.Itoa(int(p)); !slices.Contains(st.dnsPorts, s) {
+				st.dnsPorts = append(st.dnsPorts, s)
+			}
+		}
+	}
+	if err := h.nft(ctx, script, !strings.Contains(script, "dnat")); err != nil {
 		st.dnsErr, st.dnsRetryAt = fmt.Errorf("DNS table: %w", err), st.currentTime().Add(tunnelDNSRetryInterval)
 	}
 	return st.dnsErr
@@ -319,7 +332,7 @@ func (h *linuxHost) cleanupTunnels(ctx context.Context) error {
 	h.tun.mu.Lock()
 	h.tun.set, h.tun.published, h.tun.applied, h.tun.forwardOK, h.tun.carry = nil, nil, false, false, nil
 	h.tun.v6verdict, h.tun.v6RetryAt = "", time.Time{}
-	h.tun.dns, h.tun.dnsErr = "", nil
+	h.tun.dns, h.tun.dnsPorts, h.tun.dnsErr = "", nil, nil
 	err := errors.Join(h.nft(ctx, script, true), h.nft(ctx, renderTunnelDNS(nil), true))
 	h.tun.mu.Unlock()
 	errs := []error{err}

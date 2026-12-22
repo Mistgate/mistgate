@@ -40,7 +40,7 @@ func TestLabHostRulesHelper(t *testing.T) {
 	h.sysctlFile, h.journaldFile = filepath.Join(dir, "sysctl.conf"), filepath.Join(dir, "journald.conf")
 	h.sshPorts = []uint16{22}
 	tun := Tunnel{Iface: labHostIf, Subnet4: netip.MustParsePrefix("10.66.4.0/22"), Addr4: netip.MustParseAddr("10.66.4.1"),
-		Subnet6: netip.MustParsePrefix("fd00:66:4::/64"), Addr6: netip.MustParseAddr("fd00:66:4::1"), UDPPort: 51820, DNS: true}
+		Subnet6: netip.MustParsePrefix("fd00:66:4::/64"), Addr6: netip.MustParseAddr("fd00:66:4::1"), UDPPort: 51820, DNSPorts: [2]uint16{15353, 15354}}
 	relay := []Forward{{ID: "rly_a", Network: "udp", Port: 9443, ToIP: netip.MustParseAddr("192.0.2.2"), ToPort: 50020}}
 	pass := func() {
 		t.Helper()

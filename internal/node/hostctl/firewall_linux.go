@@ -14,8 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/mistgate/mistgate/internal/dnsdefaults"
 )
 
 const (
@@ -57,12 +55,7 @@ func (h *linuxHost) SyncInboundPorts(ctx context.Context, udp []UDPInboundPort, 
 	// While the DNS table stands, the node resolver's ports are its own: they are no public listeners then. Without it they
 	// are like any other, and may be an inbound's.
 	h.tun.mu.Lock()
-	var resolverPorts []string
-	if strings.Contains(h.tun.dns, "dnat") {
-		for _, port := range dnsdefaults.NodeResolverPorts {
-			resolverPorts = append(resolverPorts, strconv.Itoa(int(port)))
-		}
-	}
+	resolverPorts := slices.Clone(h.tun.dnsPorts)
 	h.tun.mu.Unlock()
 	isResolverPort := func(p string) bool { return slices.Contains(resolverPorts, p) }
 	key := fmt.Sprint(ufwOn, resolverPorts, desiredUDP, desiredTCP)

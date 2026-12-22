@@ -408,14 +408,17 @@ func TestSubnetsFor(t *testing.T) {
 	}
 }
 
-// The node resolver's ports are drawn and thrown away.
+// The node resolver's ports, every pair of them, are drawn and thrown away.
 func TestRandomPortSkipsTheResolverPorts(t *testing.T) {
 	old := rand.Reader
 	defer func() { rand.Reader = old }()
-	rand.Reader = bytes.NewReader([]byte{
-		(dnsdefaults.NodeResolverPort - 10000) >> 8, (dnsdefaults.NodeResolverPort - 10000) & 0xff,
-		(dnsdefaults.NodeResolverBlockPort - 10000) >> 8, (dnsdefaults.NodeResolverBlockPort - 10000) & 0xff,
-		0, 1})
+	var draws []byte
+	for _, pair := range dnsdefaults.NodeResolverPortPairs {
+		for _, port := range pair {
+			draws = append(draws, byte((port-10000)>>8), byte(port-10000))
+		}
+	}
+	rand.Reader = bytes.NewReader(append(draws, 0, 1))
 	if p, err := RandomPort(); err != nil || p != 10001 {
 		t.Fatalf("port %d, %v", p, err)
 	}

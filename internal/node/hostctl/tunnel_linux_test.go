@@ -456,7 +456,7 @@ func TestRenderedTunnelRulesetParses(t *testing.T) {
 	b := tun(40001, "10.66.8.0/22", "")
 	b.ViaWarp = true
 	aDNS, bDNS := a, b
-	aDNS.DNS, bDNS.DNS = true, true
+	aDNS.DNSPorts, bDNS.DNSPorts = [2]uint16{15353, 15354}, [2]uint16{18353, 18354}
 	check := func(name, script string) {
 		t.Helper()
 		cmd := exec.Command("nft", "-c", "-f", "-")
@@ -482,6 +482,17 @@ func TestRenderedTunnelRulesetParses(t *testing.T) {
 	}
 }
 
+// The agent restarted and no socket opened: the redirect the process before left on the host is deleted all the same.
+func TestTunnelDNSWithoutPortsDeletesALeftover(t *testing.T) {
+	h, calls, _ := tunHost(t)
+	if err := h.SetTunnelDNS(context.Background(), []Tunnel{tun(51842, "10.66.4.0/22", "")}); err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 1 || !strings.HasSuffix((*calls)[0].stdin, "delete table inet mistgate_awg_dns\n") {
+		t.Fatalf("calls: %+v", *calls)
+	}
+}
+
 func TestTunnelDNSIsApartFromTheTunnelTable(t *testing.T) {
 	h, calls, _ := tunHost(t)
 	now := time.Now()
@@ -497,6 +508,7 @@ func TestTunnelDNSIsApartFromTheTunnelTable(t *testing.T) {
 	}
 	ctx := context.Background()
 	ts := []Tunnel{tun(51842, "10.66.4.0/22", "")}
+	ts[0].DNSPorts = [2]uint16{16353, 16354}
 	// A kernel without nft dnat: the tunnels stand, only their DNS is reported as missing.
 	if err := h.SetTunnels(ctx, ts, nil); err != nil {
 		t.Fatalf("the tunnel table depends on dnat: %v", err)
@@ -517,6 +529,14 @@ func TestTunnelDNSIsApartFromTheTunnelTable(t *testing.T) {
 	n = len(*calls)
 	if err := h.SetTunnelDNS(ctx, ts); err != nil || len(*calls) != n {
 		t.Fatalf("an installed set was installed again: %v", err)
+	}
+	// A tunnel whose sockets did not open has no redirect: the table goes, with nothing refused for a port 0.
+	without := []Tunnel{tun(51842, "10.66.4.0/22", "")}
+	if err := h.SetTunnelDNS(ctx, without); err != nil || strings.Contains((*calls)[len(*calls)-1].stdin, "dnat") || len(h.tun.dnsPorts) != 0 {
+		t.Fatalf("without ports: %v %+v %v", err, (*calls)[len(*calls)-1], h.tun.dnsPorts)
+	}
+	if err := h.SetTunnelDNS(ctx, ts); err != nil || !slices.Equal(h.tun.dnsPorts, []string{"16353", "16354"}) {
+		t.Fatalf("ports of the redirect: %v %v", err, h.tun.dnsPorts)
 	}
 	if err := h.SetTunnelDNS(ctx, nil); err != nil || !strings.HasSuffix((*calls)[len(*calls)-1].stdin, "delete table inet mistgate_awg_dns\n") {
 		t.Fatalf("not deleted: %v %+v", err, (*calls)[len(*calls)-1])

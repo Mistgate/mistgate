@@ -279,6 +279,21 @@ type tunHost struct {
 	err      error
 	v6       string // TunnelV6Fallback
 	counters map[uint16]uint64
+	dnsSets  [][]hostctl.Tunnel // every redirect asked for (SetTunnelDNS)
+}
+
+func (h *tunHost) SetTunnelDNS(_ context.Context, ts []hostctl.Tunnel) error {
+	h.tmu.Lock()
+	defer h.tmu.Unlock()
+	h.dnsSets = append(h.dnsSets, slices.Clone(ts))
+	h.ord.add(fmt.Sprintf("redirect:%d", len(ts)))
+	return nil
+}
+
+func (h *tunHost) redirects() [][]hostctl.Tunnel {
+	h.tmu.Lock()
+	defer h.tmu.Unlock()
+	return slices.Clone(h.dnsSets)
 }
 
 func (h *tunHost) TunnelV6Fallback() string {
@@ -1168,7 +1183,7 @@ func TestTunnelResolverFollowsFirewall(t *testing.T) {
 	calls := make(chan []netip.Prefix, 10)
 	x := newL3Tuned(t, 3, false, func(a *Agent) {
 		a.sweepEvery = time.Hour // a sweep would ask for the sockets on its own, between the steps
-		a.cfg.ResolverListen = func(want []netip.Prefix) (served []netip.Addr, err error) {
+		a.cfg.ResolverListen = func(want []netip.Prefix, _ [2]uint16) (served []netip.Addr, err error) {
 			calls <- append([]netip.Prefix(nil), want...)
 			for _, p := range want {
 				served = append(served, p.Addr())
@@ -1204,15 +1219,15 @@ func TestTunnelResolverFollowsFirewall(t *testing.T) {
 	if got := opened(); got != 4 {
 		t.Errorf("%d of the 4 resolver ports are among those the host firewall lets in", got)
 	}
+	// A refused tunnel table: the sockets are asked for before it, the redirect is left as it was.
 	x.tun.setErr(errors.New("firewall failure"))
+	redirects := len(x.tun.redirects())
+	mustApply(t, x.panel, fullState(2, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))))
+	if got := len(x.tun.redirects()); got != redirects {
+		t.Fatalf("%d redirects after a firewall failure, had %d", got, redirects)
+	}
 	for len(calls) > 0 {
 		<-calls
-	}
-	mustApply(t, x.panel, fullState(2, awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))))
-	select {
-	case got := <-calls:
-		t.Fatalf("called after firewall failure: %v", got)
-	default:
 	}
 	x.tun.setErr(nil)
 	mustApply(t, x.panel, fullState(3))
@@ -1235,7 +1250,7 @@ func TestNodeResolverOffByDefault(t *testing.T) {
 	calls := make(chan []netip.Prefix, 32)
 	x := newL3Tuned(t, 3, false, func(a *Agent) {
 		a.sweepEvery = time.Hour // a sweep would ask for the sockets on its own, between the steps
-		a.cfg.ResolverListen = func(want []netip.Prefix) (served []netip.Addr, err error) {
+		a.cfg.ResolverListen = func(want []netip.Prefix, _ [2]uint16) (served []netip.Addr, err error) {
 			calls <- append([]netip.Prefix(nil), want...)
 			for _, p := range want {
 				served = append(served, p.Addr())
@@ -1290,36 +1305,9 @@ func TestNodeResolverOffByDefault(t *testing.T) {
 	}
 }
 
-// An inbound of the owner on a resolver port costs the tunnels the node's DNS, never the VPN.
-func TestBusyResolverPortLeavesTheTunnelRunning(t *testing.T) {
-	calls := make(chan int, 32)
-	x := newL3Tuned(t, 3, false, func(a *Agent) {
-		a.sweepEvery = time.Hour
-		a.cfg.ResolverListen = servedListen(calls)
-	})
-	x.waitConnected()
-	ds := fullState(1, awgInb("inb_a", 15354, "10.66.4", "direct", awgCred("c1")))
-	ds.Settings = &pb.NodeSettings{NodeResolverEnabled: true}
-	r := mustApply(t, x.panel, ds)
-	if r.Status != pb.ApplyStatus_APPLY_STATUS_APPLIED || len(r.Inbounds) != 1 || r.Inbounds[0].State != pb.InboundRunState_INBOUND_RUN_STATE_RUNNING {
-		t.Fatalf("apply: %v", r)
-	}
-	if len(calls) == 0 {
-		t.Fatal("the resolver was not told")
-	}
-	for len(calls) > 0 {
-		if n := <-calls; n != 0 {
-			t.Fatalf("sockets asked for %d addresses", n)
-		}
-	}
-	if udp := x.host.udpPorts(); slices.Contains(udp[len(udp)-1], hostctl.UDPInboundPort{Port: 15353}) {
-		t.Error("a port is open for a resolver that serves nothing")
-	}
-}
-
 // servedListen is a ResolverListen that opens everything it is asked for and reports how much that was.
-func servedListen(calls chan<- int) func([]netip.Prefix) ([]netip.Addr, error) {
-	return func(want []netip.Prefix) (served []netip.Addr, err error) {
+func servedListen(calls chan<- int) func([]netip.Prefix, [2]uint16) ([]netip.Addr, error) {
+	return func(want []netip.Prefix, _ [2]uint16) (served []netip.Addr, err error) {
 		calls <- len(want)
 		for _, p := range want {
 			served = append(served, p.Addr())
@@ -1341,7 +1329,7 @@ func TestNodeResolverSwitchedOffWhileOfflineStaysOff(t *testing.T) {
 	x.panel.settings.Store(&pb.NodeSettings{})
 	x.panel.dropConn()
 	x.waitConnected()
-	eventually(t, func() bool { s := x.tun.lastSet(); return len(s) == 1 && !s[0].DNS }, "the rules follow the HelloAck")
+	eventually(t, func() bool { s := x.tun.lastSet(); return len(s) == 1 && s[0].DNSPorts == [2]uint16{} }, "the rules follow the HelloAck")
 	eventually(t, func() bool {
 		m, err := loadState(x.dir, func(string) bool { return true })
 		return err == nil && !m.settings.GetNodeResolverEnabled() && m.settings.GetStatsIntervalS() == 7

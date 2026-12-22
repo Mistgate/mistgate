@@ -45,7 +45,7 @@ func helloCapsAgent(t *testing.T) *Agent {
 	cfg.StateDir = t.TempDir()
 	newUpdFix(t).cfg(1000, "0.1.0", nil)(&cfg)
 	cfg.Certs = &markCerts{}
-	cfg.ResolverListen = func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil }
+	cfg.ResolverListen = func([]netip.Prefix, [2]uint16) ([]netip.Addr, error) { return nil, nil }
 	cfg.SetBlocklist = func(*core.Blocklist) {}
 	cfg.Warp = newFakeWarp(&order{})
 	cfg.UnitGen = 3
@@ -117,7 +117,7 @@ func TestHelloCapabilitiesAreTheWireValues(t *testing.T) {
 	// the values a platform may not list are cut from both sides when this one does not support them
 	cut := map[string]bool{}
 	if runtime.GOOS != "linux" {
-		cut[agentcap.NodeResolver], cut[agentcap.ResolverBlock] = true, true
+		cut[agentcap.NodeResolver], cut[agentcap.NodeResolverStandby], cut[agentcap.ResolverBlock] = true, true, true
 	}
 	if !kernelDebugSupported() {
 		cut["debug/2"] = true

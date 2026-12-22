@@ -221,7 +221,7 @@ func TestSyncInboundPortsReportsForeignTCPDeny(t *testing.T) {
 // reverse relays back.
 func TestSyncInboundPortsLeavesADenyOfTheResolverPort(t *testing.T) {
 	h, _ := testHost(t)
-	h.tun.dns = "dnat" // the node resolver is on
+	h.tun.dnsPorts = []string{"15353", "15354"} // the node resolver is on
 	enableUFW(t, h, "yes")
 	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp", "deny 15353/tcp", "deny 15354/udp", "deny 15354/tcp"}}
 	h.run = fw.run
@@ -336,7 +336,7 @@ func TestSyncInboundPortsRetriesAFailureRarely(t *testing.T) {
 
 func TestSyncInboundPortsReportsOnlyPortsFirewalldDoesNotOpen(t *testing.T) {
 	h, calls := testHost(t)
-	h.tun.dns = "dnat" // the node resolver is on
+	h.tun.dnsPorts = []string{"15353", "15354"} // the node resolver is on
 	h.run = func(ctx context.Context, _ string, name string, args ...string) ([]byte, error) {
 		*calls = append(*calls, call{name: name, args: strings.Join(args, " ")})
 		if _, ok := ctx.Deadline(); !ok {
@@ -406,7 +406,7 @@ func TestSyncInboundPortsReportsADenyOfAListenerOnTheResolverPort(t *testing.T) 
 	if err := h.SyncInboundPorts(context.Background(), nil, []uint16{15353}); err == nil || !strings.Contains(err.Error(), "deny 15353/tcp") {
 		t.Fatalf("resolver off, the owner's listener is closed, err = %v", err)
 	}
-	h.tun.dns = "dnat" // switched on: the same ports, another verdict
+	h.tun.dnsPorts = []string{"15353", "15354"} // switched on: the same ports, another verdict
 	if err := h.SyncInboundPorts(context.Background(), nil, []uint16{15353}); err != nil {
 		t.Fatalf("resolver on: %v", err)
 	}

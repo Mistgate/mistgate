@@ -194,7 +194,7 @@ func (a *Agent) capabilities() []string {
 	}
 	caps = append(caps, agentcap.Doctor, agentcap.Bandwidth, agentcap.ClientIPv6, agentcap.WSLink, agentcap.TCPCheck, agentcap.Decoy, agentcap.Links, agentcap.Links2, agentcap.Links3, agentcap.Journal, agentcap.Probe, agentcap.SNIScan, agentcap.Speed, agentcap.SpeedChannel, agentcap.SpeedMeter, agentcap.Debug, agentcap.LinkFetch, agentcap.SubHostControl, agentcap.SubMirror)
 	if a.cfg.ResolverListen != nil && runtime.GOOS == "linux" {
-		caps = append(caps, agentcap.NodeResolver)
+		caps = append(caps, agentcap.NodeResolver, agentcap.NodeResolverStandby)
 		if a.cfg.SetBlocklist != nil {
 			caps = append(caps, agentcap.ResolverBlock)
 		}
@@ -446,7 +446,6 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 			continue // the engine reports the bad spec itself
 		}
 		t.RejectV6 = a.settings.Load().GetClientIpv6Disabled() // "IPv6 for clients" off (renders only for a direct tunnel with IPv6)
-		t.DNS = resolverOn
 		// Two tunnels may not share an interface or overlap in client subnets (the firewall could not tell their clients
 		// apart, and one would reach the other). The panel prevents it; if it happens anyway only the later inbound (ids
 		// are visited in order) is blocked, not every tunnel of the node.
@@ -486,9 +485,16 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		a.syncTorrentGuard(ctx, next, nil, false)
 		return
 	}
+	// The resolver's sockets come before the tables: the tables name the ports that opened. Switched off, nothing is done
+	// here, and the sockets are closed after the table (syncResolver).
+	var listenErr error
+	if resolverOn {
+		listenErr = a.openResolver(next, ts)
+	}
 	if len(ts) == 0 && !a.tunUsed {
-		if a.resolverErr != "" { // the redirect of the last tunnel was not deleted
-			a.syncResolver(ctx, next, nil, resolverOn)
+		// the redirect of the last tunnel was not deleted, or sockets are open behind a table that never stood
+		if a.resolverErr != "" || a.resolverUp {
+			a.syncResolver(ctx, nil, resolverOn, listenErr)
 		}
 		a.syncTorrentGuard(ctx, next, nil, true)
 		return
@@ -510,13 +516,13 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		}
 		a.tunErr = msg
 		if !resolverOn {
-			a.syncResolver(ctx, next, nil, false) // the switch-off does not wait for the firewall
+			a.syncResolver(ctx, nil, false, nil) // the switch-off does not wait for the firewall
 		}
 		a.syncTorrentGuard(ctx, next, nil, false)
 		return
 	}
 	a.tunErr = ""
-	a.syncResolver(ctx, next, ts, resolverOn)
+	a.syncResolver(ctx, ts, resolverOn, listenErr)
 	if h, ok := a.host.(hostctl.V6FallbackHost); ok {
 		if mode := h.TunnelV6Fallback(); mode != a.tunV6 {
 			previous := a.tunV6
@@ -533,35 +539,87 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 	a.syncTorrentGuard(ctx, next, ts, true)
 }
 
-// syncResolver serves DNS on the addresses of the tunnels whose firewall is in place. Port 53 is redirected and UFW opened
-// only for sockets that are open. A failure costs the tunnels the node's DNS, never the VPN: no inbound is blocked for it.
-// on says the resolver serves: switched on, or on standby. Otherwise it does nothing at all, except to take down once what it
-// had put up.
-func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunnel, on bool) {
-	if a.cfg.ResolverListen == nil || (!on && !a.resolverUsed) {
-		return
+// openResolver keeps the resolver's sockets on the addresses of ts and writes their ports into the tunnels that are served.
+// The tables are rendered from those, so a socket that did not open leaves its tunnel without DNS rules, never without its
+// table. A node whose resolver never served and has no tunnel is not touched.
+func (a *Agent) openResolver(next *model, ts []hostctl.Tunnel) error {
+	if a.cfg.ResolverListen == nil || (len(ts) == 0 && !a.resolverUsed) {
+		return nil
 	}
-	var errs []error
-	if !on {
-		ts = nil
-	} else {
-		for _, port := range dnsdefaults.NodeResolverPorts {
-			if by := portUser(next, port); by != "" {
-				// Our sockets would come first and the wildcard bind of the other one would fail: the owner's port wins.
-				errs = append(errs, fmt.Errorf("port %d is used by %s", port, by))
-				ts = nil
-			}
+	served, err := a.listenResolver(next, ts)
+	a.resolverUp = len(served) > 0
+	a.resolverUsed = true
+	for i := range ts {
+		if slices.Contains(served, ts[i].Addr4) {
+			ts[i].DNSPorts = a.resolverPorts
 		}
 	}
+	return err
+}
+
+// listenResolver opens the sockets on the first pair of ports that nothing of the desired state listens on and that opens on
+// a tunnel address, trying the pair the agent holds before the others: while that one opens, the rules of nft and UFW do not
+// move with every port that comes free.
+func (a *Agent) listenResolver(next *model, ts []hostctl.Tunnel) ([]netip.Addr, error) {
 	want := make([]netip.Prefix, 0, len(ts))
 	for _, t := range ts {
 		want = append(want, netip.PrefixFrom(t.Addr4, t.Subnet4.Bits()))
 	}
-	served, err := a.cfg.ResolverListen(want)
-	errs = append(errs, err)
-	a.resolverUp = len(served) > 0
+	if len(want) == 0 {
+		return a.cfg.ResolverListen(want, a.resolverPorts)
+	}
+	pairs := slices.Clone(dnsdefaults.NodeResolverPortPairs[:])
+	if i := slices.Index(pairs, a.resolverPorts); i > 0 {
+		pairs = slices.Insert(slices.Delete(pairs, i, i+1), 0, a.resolverPorts)
+	}
+	var errs []error
+	for _, pair := range pairs {
+		// Our sockets would come first and the wildcard bind of the other one would fail: the owner's port wins.
+		if err := pairUser(next, pair); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		served, err := a.cfg.ResolverListen(want, pair)
+		if len(served) > 0 {
+			if a.resolverPorts != pair {
+				a.log.Info("the node resolver's ports", "port", pair[0], "blocking_port", pair[1])
+				a.resolverPorts = pair
+			}
+			return served, err
+		}
+		errs = append(errs, err)
+	}
+	_, err := a.cfg.ResolverListen(nil, a.resolverPorts) // the held pair may be a listener's of the node by now
+	return nil, errors.Join(append(errs, err)...)
+}
+
+// pairUser says which port of pair the desired state listens on, and what does; nil = none.
+func pairUser(next *model, pair [2]uint16) error {
+	for _, port := range pair {
+		if by := portUser(next, port); by != "" {
+			return fmt.Errorf("port %d is used by %s", port, by)
+		}
+	}
+	return nil
+}
+
+// syncResolver redirects DNS to the sockets openResolver left, once the tunnel table stands. Port 53 is redirected and UFW
+// opened only for sockets that are open. A failure costs the tunnels the node's DNS, never the VPN: no inbound is blocked
+// for it. on says the resolver serves: switched on, or on standby. Otherwise it does nothing at all, except to close the
+// sockets and take down once what it had put up.
+func (a *Agent) syncResolver(ctx context.Context, ts []hostctl.Tunnel, on bool, listenErr error) {
+	if a.cfg.ResolverListen == nil || (!on && !a.resolverUsed) {
+		return
+	}
+	errs := []error{listenErr}
+	if !on {
+		ts = nil
+		_, err := a.cfg.ResolverListen(nil, a.resolverPorts)
+		errs = append(errs, err)
+		a.resolverUp = false
+	}
+	up := slices.DeleteFunc(slices.Clone(ts), func(t hostctl.Tunnel) bool { return t.DNSPorts == [2]uint16{} })
 	if h, ok := a.host.(hostctl.TunnelDNSHost); ok {
-		up := slices.DeleteFunc(slices.Clone(ts), func(t hostctl.Tunnel) bool { return !slices.Contains(served, t.Addr4) })
 		errs = append(errs, h.SetTunnelDNS(ctx, up))
 	}
 	msg := ""
@@ -572,7 +630,7 @@ func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunn
 		if msg != "" {
 			a.log.Warn("the node resolver does not answer on every tunnel address", "code", "resolver_listen_failed", "err", msg)
 		} else {
-			a.log.Info("the node resolver is as asked on the tunnel addresses", "tunnels", len(served))
+			a.log.Info("the node resolver is as asked on the tunnel addresses", "tunnels", len(up))
 		}
 		a.resolverErr = msg
 	}

@@ -17,12 +17,17 @@ import (
 	core "github.com/mistgate/mistgate-dns/resolver"
 )
 
+// The ports of the sockets under test: free ones of this machine (listenTestPort).
+var listenPort, listenBlockPort uint16
+
+func testPorts() [2]uint16 { return [2]uint16{listenPort, listenBlockPort} }
+
 func listen(r *Resolver, tunnels ...string) error {
 	var ps []netip.Prefix
 	for _, t := range tunnels {
 		ps = append(ps, netip.MustParsePrefix(t))
 	}
-	_, err := r.Listen(ps)
+	_, err := r.Listen(ps, testPorts())
 	return err
 }
 
@@ -83,7 +88,7 @@ func TestListenAnswersAndIsIdempotent(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	first := r.ls[netip.MustParsePrefix("127.0.0.1/8")]
 	if err := listen(r, "127.0.0.1/8", "127.0.0.1/8"); err != nil || r.ls[netip.MustParsePrefix("127.0.0.1/8")] != first {
 		t.Fatalf("idempotence: %v", err)
@@ -123,7 +128,7 @@ func TestListenBlocksAtTheSecondPortOnly(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	for i, addr := range onBothPorts(netip.MustParseAddr("127.0.0.1")) {
 		for _, network := range []string{"udp", "tcp"} {
 			q := new(dns.Msg)
@@ -147,7 +152,7 @@ func TestListenBlocksAtTheSecondPortOnly(t *testing.T) {
 func TestListenOpensAllOfATunnelOrNothing(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	addrs := onBothPorts(netip.MustParseAddr("127.0.0.1"))
 	for i, addr := range addrs {
 		for _, network := range []string{"udp4", "tcp4"} {
@@ -161,7 +166,7 @@ func TestListenOpensAllOfATunnelOrNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			served, err := r.Listen([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")})
+			served, err := r.Listen([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")}, testPorts())
 			if len(served) != 0 || err == nil || !strings.Contains(err.Error(), addr) {
 				t.Fatalf("%s %s taken: served %v, err %v", network, addr, served, err)
 			}
@@ -196,7 +201,7 @@ func TestListenRetriesFailedAddress(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	r.Listen(nil)
+	r.Listen(nil, testPorts())
 }
 func TestListenTCPPerClientCap(t *testing.T) {
 	listenTestPort(t)
@@ -205,7 +210,7 @@ func TestListenTCPPerClientCap(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	addrs := onBothPorts(a) // the cap is the tunnel's: the two ports share it
 	var cs []net.Conn
 	defer func() {
@@ -268,7 +273,7 @@ func TestListenLimitsPerSourceIP(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	addr := netip.AddrPortFrom(a, listenPort).String()
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
@@ -312,7 +317,7 @@ func TestListenTruncatesUDPToClientSize(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	addr := netip.AddrPortFrom(a, listenPort).String()
 	for _, tc := range []struct {
 		network   string
@@ -347,7 +352,7 @@ func TestListenTCPPipelining(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	c, err := net.Dial("tcp4", netip.AddrPortFrom(a, listenPort).String())
 	if err != nil {
 		t.Fatal(err)
@@ -404,7 +409,7 @@ func TestAnswersItsClientsAndTheNode(t *testing.T) {
 func TestListenSaysWhatItServes(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	busy, err := net.ListenPacket("udp4", netip.AddrPortFrom(netip.MustParseAddr("127.0.0.2"), listenPort).String())
 	if err != nil {
 		t.Skip("no second loopback address")
@@ -412,7 +417,7 @@ func TestListenSaysWhatItServes(t *testing.T) {
 	defer busy.Close()
 	want := []netip.Prefix{netip.MustParsePrefix("127.0.0.1/8"), netip.MustParsePrefix("127.0.0.2/8"), netip.MustParsePrefix("::1/128"), {}}
 	for i := 0; i < 2; i++ { // opened now, then kept
-		served, err := r.Listen(want)
+		served, err := r.Listen(want, testPorts())
 		if err == nil || len(served) != 1 || served[0] != netip.MustParseAddr("127.0.0.1") {
 			t.Fatalf("served %v, err %v", served, err)
 		}
@@ -440,7 +445,7 @@ func TestListenOutlivesAPassingErrorAndStopsOnClose(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	l := r.ls[netip.MustParsePrefix("127.0.0.1/8")]
 	deadline := func(at time.Time) {
 		for i := range l.udp {
@@ -483,7 +488,7 @@ func TestListenFreesItsSlots(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
@@ -521,7 +526,7 @@ func TestListenUDPQueueIsSharedByThePorts(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	addrs := onBothPorts(netip.MustParseAddr("127.0.0.1"))
 	first, err := net.Dial("udp4", addrs[0])
 	if err != nil {
@@ -559,7 +564,7 @@ func TestListenTCPTotalCap(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	addrs := onBothPorts(netip.MustParseAddr("127.0.0.1")) // the cap is the tunnel's: the two ports share it
 	var cs []net.Conn
 	defer func() {
@@ -608,7 +613,7 @@ func TestListenClosesUDPWhenTCPFails(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	r.Listen(nil)
+	r.Listen(nil, testPorts())
 }
 
 func TestPipeAnswersTheLongestFrame(t *testing.T) {
@@ -674,7 +679,7 @@ func TestListenerAnswersNothingWhenOff(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, testPorts())
 	on.Store(false)
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
@@ -683,5 +688,30 @@ func TestListenerAnswersNothingWhenOff(t *testing.T) {
 		if m, _, err := (&dns.Client{Net: network, Timeout: 300 * time.Millisecond}).Exchange(q, addr); err == nil {
 			t.Errorf("%s: %v", network, m)
 		}
+	}
+}
+
+// Another pair of ports moves the sockets: nothing is left on the one before.
+func TestListenMovesToOtherPorts(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil, testPorts())
+	before := onBothPorts(netip.MustParseAddr("127.0.0.1"))
+	listenTestPort(t)
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	for i, addr := range before {
+		if addr == onBothPorts(netip.MustParseAddr("127.0.0.1"))[i] {
+			t.Skip("the same free port again")
+		}
+		c, err := net.Listen("tcp4", addr)
+		if err != nil {
+			t.Fatalf("%s is still taken: %v", addr, err)
+		}
+		c.Close()
 	}
 }

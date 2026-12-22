@@ -10,5 +10,5 @@ func TestListenFreebind(t *testing.T) {
 	if err := listen(r, "198.51.100.77/24"); err != nil {
 		t.Fatal(err)
 	}
-	r.Listen(nil)
+	r.Listen(nil, testPorts())
 }
