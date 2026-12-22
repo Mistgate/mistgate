@@ -529,7 +529,7 @@ func TestSubMirrorPassBreaker(t *testing.T) {
 	close(release)
 	wantAnswer(t, "the slow request", <-slow, "200 list")
 	if !s.h.pass.until.IsZero() {
-		t.Error("one slow request stopped the others")
+		t.Fatal("one slow request stopped the others") // the next steps would wait for it
 	}
 
 	if got := s.logs.String(); strings.Count(got, "sub_mirror_panel_away") != 1 || strings.Contains(got, "sub_mirror_panel_back") {
