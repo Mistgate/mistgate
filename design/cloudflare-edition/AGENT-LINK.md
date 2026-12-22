@@ -582,7 +582,9 @@ ends derive two AES-256-GCM keys with HKDF-SHA256 over ECDH(node key, CA key) sa
   cannot be stripped to make a current panel look old to a current agent.
 - Not covered: the agent's LinkAuth signature does not cover its nonce, so a party in the middle can swap in an unmarked
   one and get a plain session from a current panel in the node's name (it reads desired state; the real agent's own
-  session fails). Refusing that needs the panel to know the node seals, which an agent rollback would break; not done.
+  session fails). The panel refuses it once it knows the node seals (`node.link_sealed`): after the first sealed session,
+  and from the enrolment on when the agent proved its token or enrolled offline (both came no earlier than sealing). A
+  node enrolled with a clear token stays unmarked until its first sealed session.
 - VPS: `agentlink.Link` seals in `websocketSessionStream` and `websocketAgentTransport`. Edge: LinkAccept returns the
   keys, NodeLink hands them to the open step untouched, and `Link` opens and seals frames with the keys and counters in
   `SessionState` (`sk`, `su`, `sd`; dropped when the session closes). A lost state rolls the counters back and ends the

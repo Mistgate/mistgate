@@ -41,6 +41,7 @@ Limits on password sign-in:
 
 - 5 failed attempts for a login from one address (an IPv4 address, or an IPv6 /64) within an hour lock that login from that address for 15 minutes, even for the right credentials. Someone guessing at your login locks only their own address: you sign in from another one.
 - Failures at one login from all addresses together never lock it. From the sixth on, each one adds half a second of wait before the password is checked, up to 5 seconds. A successful sign-in resets the count.
+- The right password with a wrong code is the exception: 10 of those within an hour, from any addresses, close password sign-in for that login for 15 minutes, and the owner gets the lockout message. Only someone who knows the password can cause it, so if it was not you, change the password: that also ends the lock. Passkeys keep working.
 - 10 failed attempts from one address (an IPv4 address, or an IPv6 /64) within an hour, for any logins, lock that address for 15 minutes.
 - The answer is the same for a login that does not exist, so failures do not reveal which logins exist.
 - Sign-in, setup and step-up calls are also rate limited per address (a burst of 10, then one request every 3 seconds).

@@ -152,13 +152,31 @@ func ifaceNameOK(s string) bool {
 	return true
 }
 
-// Destinations a tunnel client may not reach through the node: what egress.vet refuses for the userspace engines
-// (not IsGlobalUnicast, IsPrivate, CGNAT) as nft sets. 224.0.0.0/3 is multicast, class E and 255.255.255.255;
-// ::ffff:0:0/96 (IPv4-mapped) has no business on the wire.
-const (
-	nonPublicV4 = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3"
-	nonPublicV6 = "::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8"
-)
+// Destinations a tunnel client may not reach through the node: what egress.vet refuses for the userspace engines as nft
+// sets. 224.0.0.0/3 is multicast, class E and 255.255.255.255; 168.63.129.16 is Azure's address for its own machines.
+const nonPublicV4 = "0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3, 168.63.129.16"
+
+// ::ffff:0:0/96 (IPv4-mapped) has no business on the wire, 2001::/32 is Teredo. NAT64 and 6to4 carry the IPv4 address
+// they lead to, so only those with a refused one are dropped: a node without IPv4 reaches the rest through NAT64. The
+// local-use NAT64 prefix is dropped whole: its operator chooses where the address sits in it.
+var nonPublicV6 = "::, ::1, ::ffff:0:0/96, fc00::/7, fe80::/10, ff00::/8, 2001::/32, 64:ff9b:1::/48, " + inIPv6(nonPublicV4)
+
+// inIPv6 is a list of IPv4 prefixes as they stand inside NAT64 (64:ff9b::/96) and 6to4 (2002::/16) addresses.
+func inIPv6(list string) string {
+	var nat64, sixToFour []string
+	for _, s := range strings.Split(list, ", ") {
+		p, err := netip.ParsePrefix(s)
+		if err != nil {
+			p = netip.PrefixFrom(netip.MustParseAddr(s), 32)
+		}
+		a := p.Addr().As4()
+		n := netip.AddrFrom16([16]byte{1: 0x64, 2: 0xff, 3: 0x9b, 12: a[0], 13: a[1], 14: a[2], 15: a[3]})
+		f := netip.AddrFrom16([16]byte{0: 0x20, 1: 0x02, 2: a[0], 3: a[1], 4: a[2], 5: a[3]})
+		nat64 = append(nat64, netip.PrefixFrom(n, 96+p.Bits()).String())
+		sixToFour = append(sixToFour, netip.PrefixFrom(f, 16+p.Bits()).String())
+	}
+	return strings.Join(append(nat64, sixToFour...), ", ")
+}
 
 // The verdict of the nov6 chain: reject answers at once (a RST for TCP, ICMPv6 admin-prohibited for the rest; icmpx maps
 // to the ICMPv6 code for an IPv6 packet), drop is the fallback for a kernel without nft reject.

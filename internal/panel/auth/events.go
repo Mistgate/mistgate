@@ -66,10 +66,15 @@ func (s *Service) SetEventRunner(run func(func())) { s.eventRunner = run }
 func (s *Service) emit(e Event) {
 	if h := s.hook.Load(); h != nil {
 		e.Time = s.now()
-		if run := s.eventRunner; run != nil {
-			run(func() { (*h)(e) })
-		} else {
-			go (*h)(e)
-		}
+		s.runEvent(func() { (*h)(e) })
 	}
+}
+
+// runEvent runs f beside the request: on its own goroutine, on the edge as an after-response task (SetEventRunner).
+func (s *Service) runEvent(f func()) {
+	if run := s.eventRunner; run != nil {
+		run(f)
+		return
+	}
+	go f()
 }

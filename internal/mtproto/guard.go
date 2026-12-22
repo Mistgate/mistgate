@@ -2,25 +2,31 @@ package mtproto
 
 import (
 	"hash/maphash"
+	"io"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 )
 
-// guard bounds what unauthenticated connections cost. Three limits, because each closes a different hole:
+// guard bounds what unauthenticated connections cost. Three limits, because each closes a different hole. One address
+// may be many people (a relay of the node, a carrier's NAT), so none of them turns a new connection away:
 //
 //   - handshake slots, per server and per remote address: a connection that sends nothing holds a goroutine and a
-//     buffer until the deadline, so a few addresses must not be able to hold them all;
+//     buffer until the deadline, so a few addresses must not be able to hold them all. Over a limit the oldest pending
+//     connection is closed: of the address itself, or of the address with the most when the server is full. A client
+//     sends its hello at once, so it is gone from the slots long before it is the oldest;
 //   - the failure budget, per remote address: a hello for one of the node's domains costs one HMAC over up to 4 KB per
 //     configured credential, and a browser visiting the decoy site sends exactly such hellos. Every HMAC scan that ends
-//     without a match (or a replayed hello) spends one unit; an address with no budget left goes to the fallback
-//     without a scan. A scan that matches is refunded, so clients that authenticate never run out;
+//     without a match (or a replayed hello) spends one unit; an address with no budget left is scanned in the one lane
+//     that all such addresses share (Server.overBudget), so what they cost is bounded by one core. A scan that matches is
+//     refunded, so clients that authenticate never run out;
 //   - the replay cache size, in total and per credential (replayCache).
 //
 // Addresses are keyed by IPv4 /32 and IPv6 /64 (one end site). The failure budgets live in a fixed table of slots, two
 // per address chosen by a keyed hash, and an address's budget is the fuller of its two (a count-min sketch with
-// conservative update): constant memory whatever the number of addresses, and an address is limited by someone else
+// conservative update): constant memory whatever the number of addresses, and an address is slowed by someone else
 // only when both its slots are shared with spent ones. With 8192 slots and k addresses spending, that is about
 // (2k/8192)^2 for a given client, against k/8192 with one slot; with a random seed nobody can aim at a client's slots.
 type guard struct {
@@ -29,8 +35,17 @@ type guard struct {
 
 	mu     sync.Mutex
 	total  int
-	active map[netip.Prefix]int
-	full   [failSlots]int64 // per slot: when (unix ns) its budget is whole again
+	seq    uint64
+	active map[netip.Prefix][]*slot // the pending connections of an address, oldest first
+	full   [failSlots]int64         // per slot: when (unix ns) its budget is whole again
+}
+
+// slot is one pending handshake.
+type slot struct {
+	addr netip.Prefix
+	conn io.Closer
+	seq  uint64
+	gone chan struct{} // closed when the slot went to another connection
 }
 
 const (
@@ -40,28 +55,58 @@ const (
 )
 
 func newGuard(max, maxPer int) *guard {
-	return &guard{max: max, maxPer: maxPer, seed: maphash.MakeSeed(), active: make(map[netip.Prefix]int)}
+	return &guard{max: max, maxPer: maxPer, seed: maphash.MakeSeed(), active: make(map[netip.Prefix][]*slot)}
 }
 
-// enter takes a handshake slot; false when the server or the address has none left.
-func (g *guard) enter(p netip.Prefix) bool {
+// enter takes a handshake slot for conn, closing the pending connection that makes room for it when a limit is reached.
+func (g *guard) enter(p netip.Prefix, conn io.Closer) *slot {
+	var oldest *slot
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.total >= g.max || g.active[p] >= g.maxPer {
-		return false
+	switch {
+	case len(g.active[p]) >= g.maxPer:
+		oldest = g.active[p][0]
+	case g.total >= g.max:
+		// ponytail: a scan of the addresses, at most max of them, for each connection while the server is full.
+		for _, q := range g.active {
+			if oldest == nil || len(q) > len(g.active[oldest.addr]) || len(q) == len(g.active[oldest.addr]) && q[0].seq < oldest.seq {
+				oldest = q[0]
+			}
+		}
 	}
+	if oldest != nil {
+		g.dropLocked(oldest)
+	}
+	g.seq++
+	s := &slot{addr: p, conn: conn, seq: g.seq, gone: make(chan struct{})}
+	g.active[p] = append(g.active[p], s)
 	g.total++
-	g.active[p]++
-	return true
+	g.mu.Unlock()
+	if oldest != nil {
+		close(oldest.gone)
+		_ = oldest.conn.Close() // its handshake fails on the next read or write, or stops waiting for its turn
+	}
+	return s
 }
 
-func (g *guard) leave(p netip.Prefix) {
+// leave gives the slot back; one that was taken away already is gone.
+func (g *guard) leave(s *slot) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.total--
-	if g.active[p]--; g.active[p] <= 0 {
-		delete(g.active, p)
+	g.dropLocked(s)
+}
+
+func (g *guard) dropLocked(s *slot) {
+	q := g.active[s.addr]
+	i := slices.Index(q, s)
+	if i < 0 {
+		return
 	}
+	g.total--
+	if len(q) == 1 {
+		delete(g.active, s.addr)
+		return
+	}
+	g.active[s.addr] = slices.Delete(q, i, i+1)
 }
 
 // spend takes one unit of the address's failure budget before a scan and returns the mark refund needs; false (and

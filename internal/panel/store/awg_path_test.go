@@ -470,3 +470,51 @@ func TestRevokeOrphanPathCredsAndDeleteRelay(t *testing.T) {
 		t.Fatalf("last relay deletion did not quarantine peer address: %d", got)
 	}
 }
+
+// The day an address rests after its device is gone keeps it from other people, not from the person who had it: someone who makes
+// and removes devices over and over holds no more addresses than at one time, whichever way the devices are made.
+func TestReleasedAddressesReturnToTheirPerson(t *testing.T) {
+	ctx := context.Background()
+	s, profileID, _, _ := awgPathFixture(t) // dev_alice has 2
+	rewriteAccessGroup(t, s, "grp_bob", "bob")
+	rewriteAccessUser(t, s, "usr_bob", "bob", "grp_bob")
+	execT(t, s, `UPDATE node SET ipv6_entry = '2001:db8::5' WHERE id = 'nod_de1'`)
+	const maxIdx = 6 // 2..6: dev_alice, a key and its IPv6 path, a link device and its IPv6 path
+	issue := func(idx int) (AccessCred, string, error) {
+		id := NewID("crd_")
+		return AccessCred{ID: id, Protocol: "awg", SecretEnc: []byte{1}, DataJSON: `{}`}, "pub_" + id, nil
+	}
+	now := linkNow
+	for i := range 20 {
+		now = now.Add(time.Minute)
+		key := NewID("dev_")
+		if _, err := s.Access().AddAWGDevice(ctx, AWGDeviceAdd{Device: AccessDevice{ID: key, UserID: "usr_alice"}, ProfileID: profileID, MaxIdx: maxIdx, Limit: 10}, now, issue); err != nil {
+			t.Fatalf("round %d, a key: %v", i, err)
+		}
+		if _, _, err := s.Access().EnsureKeyPathCred(ctx, key, profileID, PathIPv6, maxIdx, now, issue); err != nil {
+			t.Fatalf("round %d, its IPv6 path: %v", i, err)
+		}
+		link, err := s.Access().EnsureLinkAWGCreds(ctx, linkDevice("usr_alice", NewID("hwid"), nil), 10, now, []AWGImplicitWant{
+			{ProfileID: profileID, MaxIdx: maxIdx, Issue: issue}, {ProfileID: profileID, Path: PathIPv6, MaxIdx: maxIdx, Issue: issue}})
+		if err != nil || len(link.Added) != 2 {
+			t.Fatalf("round %d, a link device: %d keys, %v, full %v %v", i, len(link.Added), err, link.FullProfiles, link.FullPaths)
+		}
+		for _, id := range []string{key, link.Device.ID} {
+			if _, err := s.Access().RevokeDevice(ctx, id, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	bob := func(maxIdx int, at time.Time) (int, error) {
+		return s.Access().AddAWGDevice(ctx, AWGDeviceAdd{Device: AccessDevice{ID: NewID("dev_"), UserID: "usr_bob"}, ProfileID: profileID, MaxIdx: maxIdx, Limit: 10}, at, issue)
+	}
+	if idx, err := bob(maxIdx, now); !errors.Is(err, ErrAccessSubnetFull) {
+		t.Errorf("an address that still rests went to another person: %d, %v", idx, err)
+	}
+	if idx, err := bob(maxIdx+1, now); err != nil || idx != maxIdx+1 {
+		t.Errorf("the next address for another person: %d, %v", idx, err)
+	}
+	if idx, err := bob(maxIdx, now.Add(awgQuarantine+time.Second)); err != nil || idx != 3 {
+		t.Errorf("a rested address: %d, %v", idx, err)
+	}
+}

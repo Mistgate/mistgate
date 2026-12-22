@@ -222,7 +222,8 @@ func (c *udpConn) WriteTo(b []byte, a *outbounds.AddrEx) (int, error) {
 			return len(b), nil
 		}
 	}
-	if a.Port == dnsPort {
+	// A longer datagram is no DNS query a resolver would take; it goes out unchecked rather than staying in the table.
+	if a.Port == dnsPort && len(b) <= maxDNSQueryBytes {
 		var msg dnsmessage.Message
 		if msg.Unpack(b) == nil && !msg.Response && len(msg.Questions) == 1 {
 			ip := a.ResolveInfo.IPv4
@@ -301,17 +302,52 @@ func (s *stage) prepare(a *outbounds.AddrEx) error {
 	return nil
 }
 
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	cgnat = netip.MustParsePrefix("100.64.0.0/10")
+	// Refused although Go calls them public: "this network", the carrier's own network, reserved class E, the address Azure
+	// answers its own machines on, Teredo, and local-use NAT64, where the place of the IPv4 address is the operator's choice
+	// (RFC 6052), so that nothing tells where such an address leads.
+	refused = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/8"), cgnat, netip.MustParsePrefix("240.0.0.0/4"),
+		netip.MustParsePrefix("168.63.129.16/32"), netip.MustParsePrefix("2001::/32"), netip.MustParsePrefix("64:ff9b:1::/48")}
+	// IPv6 that leads to the IPv4 address it carries: the well-known NAT64 prefix and 6to4.
+	nat64     = netip.MustParsePrefix("64:ff9b::/96")
+	sixToFour = netip.MustParsePrefix("2002::/16")
+)
+
+// embedded4 is the IPv4 address inside a NAT64 or 6to4 address.
+func embedded4(a netip.Addr) (netip.Addr, bool) {
+	b := a.As16()
+	switch {
+	case nat64.Contains(a):
+		return netip.AddrFrom4([4]byte(b[12:])), true
+	case sixToFour.Contains(a):
+		return netip.AddrFrom4([4]byte(b[2:6])), true
+	}
+	return netip.Addr{}, false
+}
+
+func public(a netip.Addr) bool {
+	if !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false
+	}
+	for _, p := range refused {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	// NAT64 is how a node without IPv4 reaches IPv4 at all, so the address inside is judged, not the prefix.
+	v4, ok := embedded4(a)
+	return !ok || public(v4)
+}
 
 // vet returns ip when it is public unicast, else nil.
-// Documentation/benchmark ranges (192.0.2.0/24, 198.18.0.0/15) and NAT64 are not filtered.
+// Documentation/benchmark ranges (192.0.2.0/24, 198.18.0.0/15) are not filtered.
 func vet(ip net.IP) net.IP {
 	a, ok := netip.AddrFromSlice(ip)
 	if !ok {
 		return nil
 	}
-	a = a.Unmap()
-	if !a.IsGlobalUnicast() || a.IsPrivate() || cgnat.Contains(a) {
+	if !public(a.Unmap()) {
 		return nil
 	}
 	return ip
@@ -375,7 +411,11 @@ func (s *selfAddrs) has(ip netip.Addr) bool {
 // vet is the package-level vet plus the own-address check.
 func (s *selfAddrs) vet(ip net.IP) net.IP {
 	ip = vet(ip)
-	if a, ok := netip.AddrFromSlice(ip); ok && s.has(a) {
+	a, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return nil
+	}
+	if v4, inside := embedded4(a.Unmap()); s.has(a) || inside && s.has(v4) {
 		return nil
 	}
 	return ip
@@ -563,10 +603,12 @@ func LookupIPv4(servers []string, host string) (netip.Addr, error) {
 // dnsPort is the DNS port the NXDOMAIN check watches; a variable only so tests can use an unprivileged port.
 var dnsPort uint16 = 53
 
-// A session keeps at most maxDNSQueries queries waiting for an answer; one unanswered for dnsQueryTTL is dropped first.
+// A session keeps at most maxDNSQueries queries of at most maxDNSQueryBytes waiting for an answer, some 50 KiB; one
+// unanswered for dnsQueryTTL is dropped first. A stub resolver has a handful on one socket at a time.
 const (
-	maxDNSQueries = 256
-	dnsQueryTTL   = 10 * time.Second
+	maxDNSQueries    = 32
+	maxDNSQueryBytes = 1232 // the EDNS size resolvers agree on; a real query is far below it
+	dnsQueryTTL      = 10 * time.Second
 )
 
 type dnsQuery struct {
@@ -588,7 +630,8 @@ type tcpDNSKey struct {
 var tcpDNSDown = struct {
 	sync.Mutex
 	entries map[tcpDNSKey]time.Time
-}{entries: make(map[tcpDNSKey]time.Time)}
+	probing map[tcpDNSKey]bool
+}{entries: make(map[tcpDNSKey]time.Time), probing: make(map[tcpDNSKey]bool)}
 
 const tcpDNSDownFor = 5 * time.Minute
 
@@ -613,6 +656,39 @@ func markTCPDNSDown(key tcpDNSKey) {
 		}
 	}
 	tcpDNSDown.entries[key] = now.Add(tcpDNSDownFor)
+}
+
+// rootNS asks for the name servers of the root, which any resolver answers at once.
+var rootNS = []byte{0x6d, 0x67, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1}
+
+// probeTCP marks a server down when it does not answer the node's own question over TCP. A check that failed for a
+// client's name proves nothing about the server: the owner of that name decides how long its answer takes, and the mark
+// holds for everyone who asks this server.
+func (s *stage) probeTCP(key tcpDNSKey, server outbounds.AddrEx) {
+	tcpDNSDown.Lock()
+	busy := tcpDNSDown.probing[key]
+	tcpDNSDown.probing[key] = true
+	tcpDNSDown.Unlock()
+	if busy {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if _, err := ExchangeTCP(ctx, s.tcpTo(server), key.server, rootNS); err != nil {
+			markTCPDNSDown(key)
+		}
+		tcpDNSDown.Lock()
+		delete(tcpDNSDown.probing, key)
+		tcpDNSDown.Unlock()
+	}()
+}
+
+// tcpTo dials server through this egress whatever address it is asked for.
+func (s *stage) tcpTo(server outbounds.AddrEx) tcpDialFunc {
+	return func(string) (net.Conn, error) {
+		return s.TCP(&outbounds.AddrEx{Host: server.Host, Port: server.Port})
+	}
 }
 
 type tcpDialFunc func(string) (net.Conn, error)
@@ -644,15 +720,14 @@ func (c *udpConn) ReadFrom(b []byte) (int, *outbounds.AddrEx, error) {
 	if tcpDNSIsDown(key) {
 		return n, from, err
 	}
-	// ponytail: the check is synchronous. A resolver that fails over TCP costs one stall of at most 1 s per 5 minutes (the
-	// negative cache); one that answers costs a TCP round trip per NXDOMAIN. Make delivery async if that is ever measured.
+	// ponytail: the check is synchronous. A resolver that fails over TCP costs stalls of at most 1 s until the probe has
+	// marked it, then none for 5 minutes; one that answers costs a TCP round trip per NXDOMAIN. Make delivery async if
+	// that is ever measured.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	answer, e := ExchangeTCP(ctx, tcpDialFunc(func(string) (net.Conn, error) {
-		return c.s.TCP(&outbounds.AddrEx{Host: from.Host, Port: from.Port})
-	}), key.server, query.wire)
+	answer, e := ExchangeTCP(ctx, c.s.tcpTo(*from), key.server, query.wire)
 	if e != nil {
-		markTCPDNSDown(key)
+		c.s.probeTCP(key, *from)
 		return n, from, err
 	}
 	var msg, request dnsmessage.Message

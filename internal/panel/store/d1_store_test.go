@@ -675,7 +675,7 @@ func TestD1FleetBatchSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := st.Enroll(ctx, []byte("d1-enroll-token"), []byte("d1-key"), now, func(nodeID string) (CertRow, error) {
+	result, err := st.Enroll(ctx, []byte("d1-enroll-token"), []byte("d1-key"), now, false, func(nodeID string) (CertRow, error) {
 		return CertRow{Serial: "serial-d1", NodeID: nodeID, CAID: "cas_d1", PEM: "certificate", NotBefore: now,
 			NotAfter: now.Add(24 * time.Hour), IssuedAt: now}, nil
 	})
@@ -1174,7 +1174,7 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 			t.Fatal(err)
 		}
 		sess := Session{TokenHash: []byte("session-clears-failures"), AdminID: a.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}
-		if err := st.CreatePasswordSession(ctx, sess, cred, "owner"); err != nil {
+		if err := st.CreatePasswordSession(ctx, sess, cred, "owner", "code:owner"); err != nil {
 			t.Fatalf("create session and clear prior failures: %v", err)
 		}
 		if failure, err := st.LoginFailures(ctx, "owner", now, time.Hour); err != nil || failure.Failures != 0 {
@@ -1206,7 +1206,7 @@ func TestD1RewrittenAuthStoreMethods(t *testing.T) {
 			t.Fatal(err)
 		}
 		sess := Session{TokenHash: []byte("locked-session"), AdminID: a.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)}
-		if err := st.CreatePasswordSession(ctx, sess, cred, "owner"); !errors.Is(err, ErrNotFound) {
+		if err := st.CreatePasswordSession(ctx, sess, cred, "owner", "code:owner"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("CreatePasswordSession under lock: %v", err)
 		}
 	})

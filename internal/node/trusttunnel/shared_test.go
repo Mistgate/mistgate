@@ -11,6 +11,7 @@ import (
 	nodeengine "github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/front"
 	"github.com/mistgate/mistgate/internal/node/front/fronttest"
+	"github.com/mistgate/mistgate/internal/node/sitehttp"
 	"github.com/mistgate/mistgate/internal/node/sitehttp/sitehttptest"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -69,11 +70,12 @@ func TestSharedPortTunnelAndSite(t *testing.T) {
 }
 
 // The site's limit of anonymous connections works per source, so the front must hand over the client's own address: a
-// ninth connection from one address closes the oldest, and the others stay.
+// connection over it closes the oldest of that address, and the others stay.
 func TestSharedPortSiteSeesTheClientAddress(t *testing.T) {
 	h, _ := sharedHarness(t, nil, &testEgress{})
-	conns := make([]*tls.Conn, 0, 9)
-	for range 9 {
+	const per = sitehttp.MaxTunnelAnonymousPerSource
+	conns := make([]*tls.Conn, 0, per+1)
+	for range per + 1 {
 		c, err := tls.Dial("tcp", h.addr, &tls.Config{ServerName: "example.com", InsecureSkipVerify: true, NextProtos: []string{"h2"}})
 		if err != nil {
 			t.Fatal(err)
@@ -82,10 +84,10 @@ func TestSharedPortSiteSeesTheClientAddress(t *testing.T) {
 		conns = append(conns, c)
 	}
 	if !closesWithin(conns[0], 5*time.Second) {
-		t.Fatal("the oldest of nine anonymous connections from one address was not closed: the limiter did not see its source")
+		t.Fatal("the oldest anonymous connection from one address was not closed: the limiter did not see its source")
 	}
-	if closesWithin(conns[8], 300*time.Millisecond) {
-		t.Fatal("the newest connection was closed")
+	if closesWithin(conns[1], 300*time.Millisecond) || closesWithin(conns[per], 300*time.Millisecond) {
+		t.Fatal("more than the oldest connection was closed")
 	}
 }
 

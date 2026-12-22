@@ -278,9 +278,9 @@ func buildPageData(v access.SubView, link, title, lang string, set *adminv1.Subs
 			Name: pageName, Status: v.Status, ExpiresUnix: unixOrZero(v.Expires), UsedBytes: v.Up + v.Down, QuotaBytes: v.Total,
 			QuotaReset: v.QuotaReset, NextResetUnix: unixOrZero(v.NextReset), DeviceLimit: v.DeviceLimit, DevicesUsed: v.DevicesUsed, DevicesIdle: v.DevicesIdle,
 		},
-		Announcement: set.GetAnnouncement(), SupportURL: set.GetSupportUrl(),
-		Options: pageOptions{ShowAnnouncement: opt.GetShowAnnouncement(), ShowSupport: opt.GetShowSupport(), ShowQR: opt.GetShowQr()},
-		Apps:    []pageApp{}, Devices: []pageDevice{},
+		SupportURL: set.GetSupportUrl(),
+		Options:    pageOptions{ShowAnnouncement: opt.GetShowAnnouncement(), ShowSupport: opt.GetShowSupport(), ShowQR: opt.GetShowQr()},
+		Apps:       []pageApp{}, Devices: []pageDevice{},
 		Access: pageAccess{Happ: v.AccessHapp, Amnezia: v.AccessAmnezia, Telegram: v.AccessTelegram, TrustTunnel: v.AccessTrustTunnel}, LinkDeviceLimit: store.LinkModeOf(v.LinkMode),
 	}
 	if d.User.QuotaReset == "" {
@@ -323,7 +323,7 @@ func buildPageData(v access.SubView, link, title, lang string, set *adminv1.Subs
 	// "Show announcement" off: the owner's announcements are not sent at all, as the one text is not (an empty list, never null)
 	d.Announcements, d.WhatsNew = []pageAnnouncement{}, ex.WhatsNew
 	if opt.GetShowAnnouncement() {
-		d.Announcements = ex.Announcements
+		d.Announcement, d.Announcements = set.GetAnnouncement(), ex.Announcements
 	}
 	d.ServerPicker = pageServerChecks(d.Servers, ex.Reach, lang)
 	checks := slices.ContainsFunc(d.Servers, func(s pageNode) bool { return s.Checks != nil })

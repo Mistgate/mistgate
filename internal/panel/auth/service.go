@@ -57,6 +57,14 @@ const (
 	// colon and no "|", and an address has no "|", so it meets neither a bare login nor "ip:" nor "stepup:".
 	pairLockPrefix = "pair:"
 
+	// MaxCodeFailures right passwords with a wrong authenticator code within FailureWindow, from all sources together, close the
+	// password sign-in of a login for LockDuration. Only someone who knows the password gets there, so a stranger still locks nobody
+	// out, and passkeys keep working; without it the code could be guessed from ever new addresses.
+	MaxCodeFailures = 10
+	codeLockPrefix  = "code:"
+	// wrongPasswordPrefix keys the count a wrong password writes instead. Nobody reads it: it makes the two answers take the same time.
+	wrongPasswordPrefix = "nocode:"
+
 	// A login's failures from all sources together never lock it; past loginSlowdownFree of them in FailureWindow
 	// each further failure adds loginSlowdownStep of wait before the password is checked, up to loginSlowdownMax.
 	loginSlowdownFree = MaxSignInFailures
@@ -382,7 +390,7 @@ func (s *Service) newSession(ctx context.Context, adminID, ip, ua string, checke
 	var err error
 	if len(checked) > 0 {
 		addr, _ := netip.ParseAddr(ip) // ip is a client address as text; an unparseable one is the "unknown" source
-		err = s.st.CreatePasswordSession(ctx, sess, checked[0], pairLockKey(checked[0].Login, addr))
+		err = s.st.CreatePasswordSession(ctx, sess, checked[0], pairLockKey(checked[0].Login, addr), codeLockPrefix+checked[0].Login)
 	} else {
 		err = s.st.CreateSession(ctx, sess)
 	}

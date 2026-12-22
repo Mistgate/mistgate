@@ -1052,7 +1052,16 @@ func runSSHCaptureOnConnection(ctx context.Context, conn *Connection, command st
 		stop = context.AfterFunc(opCtx, func() { _ = conn.Close() })
 		defer stop()
 	}
+	var opening *time.Timer
+	if !owned {
+		// A server that never answers "open session" is only left by closing the connection. A command that has its
+		// session and runs over time ends that session alone (below).
+		opening = time.AfterFunc(timeout, func() { _ = conn.Close() })
+	}
 	session, err := conn.NewSession()
+	if opening != nil && !opening.Stop() {
+		return nil, 0, context.DeadlineExceeded
+	}
 	if owned && opCtx.Err() != nil {
 		return nil, 0, opCtx.Err()
 	}

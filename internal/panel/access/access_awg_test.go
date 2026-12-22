@@ -379,13 +379,20 @@ func TestAWGRevokeQuarantineAndReuse(t *testing.T) {
 	if creds := f.desired(); len(creds) != 1 || creds[0].DeviceID != b.Id {
 		t.Errorf("desired creds after revoke = %+v", creds)
 	}
-	// The released address stays out of circulation for 24 hours.
-	c := f.add(f.user, "c").Device
+	// The released address stays out of circulation for other people for 24 hours ...
+	bob := e.user("bob", f.group, amnOnly()).User.Id
+	c := f.add(bob, "c").Device
 	if f.idxOf(c.Id) != 4 {
-		t.Errorf("new device reused a quarantined address: idx %d", f.idxOf(c.Id))
+		t.Errorf("another person's device got a quarantined address: idx %d", f.idxOf(c.Id))
 	}
+	// ... and is free to the person who had it.
+	own := f.add(f.user, "own").Device
+	if f.idxOf(own.Id) != 2 {
+		t.Errorf("the person's own address did not return to them: idx %d", f.idxOf(own.Id))
+	}
+	must(e.s.RevokeDevice(e.ctx, req(&adminv1.RevokeDeviceRequest{DeviceId: own.Id})))
 	e.clock = e.clock.Add(25 * time.Hour)
-	d := f.add(f.user, "d").Device
+	d := f.add(bob, "d").Device
 	if f.idxOf(d.Id) != 2 {
 		t.Errorf("after the quarantine the smallest free index is 2, got %d", f.idxOf(d.Id))
 	}

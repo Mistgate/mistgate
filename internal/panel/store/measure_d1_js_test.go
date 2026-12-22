@@ -85,7 +85,7 @@ func newShapeFixtureFor(t *testing.T, nodeID, protocol string) shapeFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Enroll(ctx, []byte("shape-token-2"), []byte("shape-key"), now, func(nodeID string) (CertRow, error) {
+	if _, err := st.Enroll(ctx, []byte("shape-token-2"), []byte("shape-key"), now, false, func(nodeID string) (CertRow, error) {
 		return CertRow{Serial: "serial-shape", NodeID: nodeID, CAID: "cas_shape", PEM: "certificate", NotBefore: now,
 			NotAfter: now.Add(24 * time.Hour), IssuedAt: now}, nil
 	}); err != nil {

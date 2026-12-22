@@ -270,8 +270,8 @@ export type Node = Message<"mistgate.admin.v1.Node"> & {
   publicLabel: string;
 
   /**
-   * The node has opened an encrypted link session at least once, so the panel no longer accepts an unencrypted one from it
-   * (re-enrolling the node clears this). False for a node that never used the link or only with an agent too old to encrypt.
+   * The node's agent is known to encrypt its link (it has opened such a session, or its enrolment showed that it can), so
+   * the panel no longer accepts an unencrypted one from it. Re-enrolling the node starts this afresh.
    *
    * @generated from field: bool link_sealed = 38;
    */

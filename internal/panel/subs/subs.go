@@ -537,8 +537,13 @@ func (h *handler) fetch(ctx context.Context, token string, format plugin.ClientF
 	var name func(access.SubServer) string
 	if page {
 		settings, lang := h.settings(ctx), h.brand(ctx).Language
-		template := pageNameTemplate(settings)
-		name = func(server access.SubServer) string { return remarks([]access.SubServer{server}, template, lang)[0] }
+		template, showNode := pageNameTemplate(settings), subsettings.ShowNodeNames(settings)
+		name = func(server access.SubServer) string {
+			if !showNode {
+				server.Node = "" // what a server without a country falls back to
+			}
+			return remarks([]access.SubServer{server}, template, lang)[0]
+		}
 	}
 	return h.fsrc.SubscriptionWith(ctx, token, access.SubOptions{
 		Format: format, Device: device, NoTouch: !touch, NoPageData: !page, NoLinkAWG: noLinkAWG,

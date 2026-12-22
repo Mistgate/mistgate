@@ -3,6 +3,7 @@ package access
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +113,37 @@ func TestTrustTunnelKeySwitchOffUpdateRevokesKey(t *testing.T) {
 		if in.Spec.Protocol == store.TrustTunnelProtocol && len(in.Creds) != 0 {
 			t.Fatalf("switch-off left credentials in desired state: %+v", in.Creds)
 		}
+	}
+}
+
+// A person whose term is over gets the key with the switch, not with the renewal, which makes none: after it the key works at once.
+func TestTrustTunnelSwitchedOnBeforeARenewal(t *testing.T) {
+	r := newTrustTunnelKeyRig(t, 5, "acme_domain")
+	r.e.sql(`UPDATE user SET app_trusttunnel = 0, expires_at = ?, status = 'expired' WHERE id = ?`, r.e.clock.Add(-time.Hour).Unix(), r.userID)
+	apps := &adminv1.AppToggles{Happ: true, Amnezia: true, TrustTunnel: new(true)}
+	must(r.e.s.UpdateUser(r.e.ctx, req(&adminv1.UpdateUserRequest{UserId: r.userID, Apps: apps})))
+	creds := func() (n int) {
+		for _, in := range must(r.e.s.Desired(r.e.ctx, r.nodeID)) {
+			if in.Spec.Protocol == store.TrustTunnelProtocol {
+				n += len(in.Creds)
+			}
+		}
+		return n
+	}
+	if creds() != 0 {
+		t.Error("the node takes the key of a person whose term is over")
+	}
+	must(r.e.s.ExtendUsers(r.e.ctx, req(&adminv1.ExtendUsersRequest{UserIds: []string{r.userID}, Days: 30})))
+	if creds() != 1 {
+		t.Error("no key on the node after the renewal")
+	}
+
+	// an update that has nothing to do with the switch makes no key for an inactive person, so it cannot fail on the device limit
+	must(r.e.st.Access().RevokeTrustTunnelKey(r.e.ctx, r.userID, r.e.clock))
+	r.e.sql(`UPDATE user SET app_trusttunnel = 1, expires_at = ?, status = 'expired' WHERE id = ?`, r.e.clock.Add(-time.Hour).Unix(), r.userID)
+	must(r.e.s.UpdateUser(r.e.ctx, req(&adminv1.UpdateUserRequest{UserId: r.userID, Name: new("renamed")})))
+	if _, _, err := r.e.st.Access().TrustTunnelKey(r.e.ctx, r.userID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("renaming an inactive person made a key: %v", err)
 	}
 }
 

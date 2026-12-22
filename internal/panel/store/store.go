@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mistgate/mistgate/internal/reqid"
@@ -38,6 +39,8 @@ type Store struct {
 	writeStmtCache batchStmtCache
 	batchRetry     chan struct{} // Serializes local retries after concurrent batches fail their guards.
 	batchRetryOnce sync.Once
+
+	loginFailureSwept atomic.Int64 // unix time RecordLoginFailure last dropped stale rows
 }
 
 func (s *Store) lockBatchRetry(ctx context.Context) error {

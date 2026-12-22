@@ -217,11 +217,9 @@ func (c *linkCall) step(event SessionEvent) error {
 		return nil
 	}
 	for _, frame := range tr.Frames {
-		raw, err := proto.Marshal(frame)
-		if err != nil {
+		if err := c.send(frame); err != nil {
 			return err
 		}
-		c.out.Frames = append(c.out.Frames, raw)
 	}
 	prepare := false
 	for _, effect := range tr.Effects {
@@ -262,6 +260,21 @@ func (c *linkCall) closeWith(class CloseClass, reason string) {
 		code = 1011
 	}
 	c.out.Close = &LinkClose{Code: code, Reason: store.Clip(reason, linkMaxReason)}
+}
+
+// send adds a message to the frames of this call. A desired state no agent can read is left out, as
+// websocketSessionStream.Send does on the VPS: sending it would end the session, and the next one too.
+func (c *linkCall) send(m *agentv1.ConnectResponse) error {
+	raw, err := proto.Marshal(m)
+	if err != nil {
+		return err
+	}
+	if m.GetDesiredState() != nil && len(raw) > agentlink.MaxFrameSize-agentlink.SealOverhead {
+		logStateTooLarge(c.f.log.With("node", c.state.NodeID), len(raw))
+		return nil
+	}
+	c.out.Frames = append(c.out.Frames, raw)
+	return nil
 }
 
 // finish encodes the state, which is also what a closing call returns: Poison must reach the next session. A closed

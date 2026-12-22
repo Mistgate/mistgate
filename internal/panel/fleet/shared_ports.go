@@ -30,13 +30,22 @@ type sharedSeen struct {
 	overloadAt time.Time
 }
 
+// The most ports of one node, and routes of one port, the panel keeps.
+const (
+	maxSharedPorts  = 16
+	maxSharedRoutes = 64
+)
+
 // overloadEventEvery is the longest the panel goes between two front_overloaded events of one node.
 const overloadEventEvery = time.Hour
 
 // sharedPortsOf converts an agent's snapshot to the admin API.
 func sharedPortsOf(rows []*agentv1.SharedPort) []*adminv1.SharedPort {
-	out := make([]*adminv1.SharedPort, 0, len(rows))
+	out := make([]*adminv1.SharedPort, 0, min(len(rows), maxSharedPorts))
 	for _, r := range rows {
+		if len(out) == maxSharedPorts {
+			break // an agent shares a few ports between a few services: the rest of a longer snapshot is not read
+		}
 		if r == nil || r.Port == 0 || r.Port > 65535 {
 			continue
 		}
@@ -48,7 +57,7 @@ func sharedPortsOf(rows []*agentv1.SharedPort) []*adminv1.SharedPort {
 			Diverted: r.Diverted,
 		}
 		for _, route := range r.Routes {
-			if route != nil && route.InboundId != "" {
+			if route != nil && route.InboundId != "" && len(p.Routes) < maxSharedRoutes {
 				p.Routes = append(p.Routes, &adminv1.SharedRoute{InboundId: clipText(route.InboundId, 64), Delivered: route.Delivered})
 			}
 		}
@@ -61,9 +70,6 @@ func sharedPortsOf(rows []*agentv1.SharedPort) []*adminv1.SharedPort {
 		out = append(out, p)
 	}
 	slices.SortFunc(out, func(a, b *adminv1.SharedPort) int { return cmp.Compare(a.Port, b.Port) })
-	if len(out) > 16 {
-		out = out[:16]
-	}
 	return out
 }
 
