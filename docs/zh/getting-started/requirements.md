@@ -13,7 +13,7 @@ Mistgate 需要一台 Linux 面板服务器、一台或多台 Linux 节点服务
 | 访问权限 | 安装时需要 root。面板运行后只需绑定 TCP 443 和 80，并写入数据目录。 |
 | 域名 | 一个主机名，其 A 记录（以及使用 IPv6 时的 AAAA 记录）指向服务器，例如 `panel.example.com`。 |
 | 入站端口 | TCP 443：用于伪装站点、订阅、用户页面、管理后台（前缀和主机名模式）以及节点 Agent。面板通过 Let’s Encrypt 获取证书时，还需要 TCP 80。除非选择单独的管理后台或 Agent 监听器，否则无需开放其他端口。 |
-| 出站连接 | 使用 Let’s Encrypt 时连接其 HTTPS 服务。节点上服务器的端口：面板会像客户端一样检查每台服务器（通过 UDP 运行的 Hysteria2、通过 UDP 运行的 AmneziaWG）。从管理后台安装节点时，SSH（TCP 22 或指定端口）连接节点服务器。通过 HTTPS 连接 GitHub（`api.github.com`、`github.com` 和其下载主机）获取发布版本：面板每 10 分钟检查新的已签名节点包和面板更新。注册 WARP 账户、启用 Turnstile 人机验证或备份到 R2 时，通过 HTTPS 连接 Cloudflare。面板还会在你于“从模板创建”窗口填入密钥后，连接模板伪装站点的图片来源：`api.pexels.com` 和 `images.pexels.com`（Pexels），或 `pixabay.com` 和 `cdn.pixabay.com`（Pixabay）。 |
+| 出站连接 | 使用 Let’s Encrypt 时连接其 HTTPS 服务。节点上服务器的端口：面板会像客户端一样检查每台服务器（通过 UDP 运行的 Hysteria2、通过 UDP 运行的 AmneziaWG）。从管理后台安装节点时，SSH（TCP 22 或指定端口）连接节点服务器。通过 HTTPS 连接 GitHub（`api.github.com`、`github.com` 和其下载主机）获取发布版本：面板每 10 分钟检查新的已签名节点包和面板更新。注册 WARP 账户、启用 Turnstile 人机验证或备份到 R2 时，通过 HTTPS 连接 Cloudflare。面板还会在你于“从模板创建”窗口填入密钥后，连接模板伪装站点的图片来源：`api.pexels.com` 和 `images.pexels.com`（Pexels），或 `pixabay.com` 和 `cdn.pixabay.com`（Pixabay）。广告拦截列表：仅当有节点开启了 Mistgate 解析器时每天下载一次，来源为 `raw.githubusercontent.com` 和 `adguardteam.github.io`，失败时改用 `cdn.jsdelivr.net`。 |
 | 存储 | 默认数据目录为 `/var/lib/mistgate`：包含一个 SQLite 数据库、主密钥、节点包和少量文件。 |
 | 其他软件 | 无。面板是一个静态二进制文件。只有自更新会调用 systemd（`systemctl`、`systemd-run`）。 |
 
@@ -89,7 +89,8 @@ Agent 仅会更改下表列出的内容和自身创建的对象：它不会编�
 | sysctl | `/etc/sysctl.d/90-mistgate.conf`：`net.core.default_qdisc = fq`、`net.ipv4.tcp_congestion_control = bbr`，以及至少 16 MiB 的 `net.core.rmem_max` / `net.core.wmem_max`；这些值也会应用到运行中的内核。增大的 UDP 套接字缓冲区有助于 QUIC 在高负载下减少丢包。新的 UDP 中继套接字会从 `net.core.rmem_default` 和 `net.core.wmem_default` 继承至少 1 MiB；`net.ipv4.udp_mem` 仍会限制 UDP 内存总量。`net.netfilter.nf_conntrack_max` 至少为 65,536，`net.netfilter.nf_conntrack_buckets` 至少为 16,384；保留更高的当前值。 | 每次 Agent 启动时 |
 | journald | `/etc/systemd/journald.conf.d/90-mistgate.conf`：`SystemMaxUse=200M`、`RuntimeMaxUse=200M`。文件发生更改时重启 journald。 | 每次 Agent 启动时 |
 | 防火墙：SSH 防护和端口跳跃 | nftables 表 `inet mistgate_node`。 | 每次 Agent 启动时；端口跳跃范围更改时 |
-| AmneziaWG | 接口 `mgawg<port>`、nftables 表 `inet mistgate_awg`（客户端 NAT、MSS 钳制、阻止客户端彼此通信；隧道中除 ping 隧道地址外，无法访问节点上的其他内容）。启用 IPv4 转发；隧道使用 IPv6 时启用 IPv6 转发，并将接口的 `accept_ra=1` 改为 `accept_ra=2`，以便主机保留自己的 IPv6。仅实时设置转发值。 | 节点运行 AmneziaWG 服务器期间 |
+| AmneziaWG | 接口 `mgawg<port>`、nftables 表 `inet mistgate_awg`（客户端 NAT、MSS 钳制、阻止客户端彼此通信；隧道中除 ping 隧道地址以及解析器开启时的 DNS 外，无法访问节点上的其他内容）。启用 IPv4 转发；隧道使用 IPv6 时启用 IPv6 转发，并将接口的 `accept_ra=1` 改为 `accept_ra=2`，以便主机保留自己的 IPv6。仅实时设置转发值。无论解析器开启还是关闭，客户端发往 `192.0.2.53` 和 `192.0.2.54` 的查询都不会被转发出节点。 | 节点运行 AmneziaWG 服务器期间 |
+| 供隧道使用的 Mistgate 解析器 | nftables 表 `inet mistgate_awg_dns`：在 AmneziaWG 隧道内，把隧道自身地址的 53 端口重定向到 15353 端口，把 `192.0.2.54` 的 53 端口重定向到 15354 端口。在已启用的 UFW 中为 UDP 和 TCP 的 15353、15354 添加允许规则。 | 仅当节点的解析器开启时 |
 | WARP | 接口 `mgwarp`、路由表 51820（规则优先级为 90 和 110）、nftables 表 `inet mistgate_warp`。 | 节点使用 WARP 期间 |
 | UDP 交付检测 | 临时 nftables 表 `inet mistgate_udpcheck`，只会在优先级 -500 的 prerouting 处统计并丢弃带有检测 8 字节标记的数据报；检测结束或保留时间到期后移除此表。 | UDP 交付检测运行期间 |
 | BT 下载拦截 | nftables 表 `inet mistgate_torrentguard`：将 AmneziaWG 客户端发起连接时的首批数据包交给 Agent；内核会丢弃 Agent 识别为 BitTorrent 的连接。Agent 未响应时不会造成故障（队列会绕过）。Hysteria2 在其引擎内检测，主机上不设置规则。 | 启用 **拦截已识别的 BitTorrent 流量**且 AmneziaWG 服务器正在运行时 |

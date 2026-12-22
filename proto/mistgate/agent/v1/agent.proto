@@ -324,8 +324,10 @@ package mistgate.agent.v1;
 //   - FetchUpdate is a server-streaming RPC on AgentService (mTLS like Connect, same agent SNI). The panel
 //     streams the named file of its bundle directory in chunks of at most 256 KiB, from the byte offset asked
 //     for, so an interrupted download resumes. It serves only a file name listed in the panel's current
-//     manifest, to any valid node certificate, at most 4 live downloads. A same-file resume can take over its node's
-//     live slot while the previous handler finishes its write; RESOURCE_EXHAUSTED means retry.
+//     manifest, and "mistgate-adblock-data-any", the ad block list the panel builds itself (no manifest needed;
+//     NodeSettings.resolver_blocklist_sha256), to any valid node certificate, at most 4 live downloads. A same-file
+//     resume can take over its node's live slot while the previous handler finishes its write; RESOURCE_EXHAUSTED means
+//     retry.
 //   - LAST_UPDATE. Hello.last_update carries the outcome of the most recent self-update that this node has not
 //     reported yet (ok after a commit, rolled_back / failed after a rollback). The agent keeps it on disk and
 //     repeats it in every Hello until a HelloAck for that Hello arrives; then it forgets it (one report per
@@ -1151,8 +1153,8 @@ message Hello {
   // by an agent that can also run OS jobs; the panel sends UpdateOs only when it is listed.
   // "panel-link/1" (NodeSettings.panel_link_url: a link node moves to a new panel link address on its own); only a link node
   // lists it, an mTLS node ignores the address.
-  // "link-fetch/1": a link-only agent fetches update files and the network table over the link with HelloAck.fetch_token
-  // (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
+  // "link-fetch/1": a link-only agent fetches update files, the network table and the ad block list over the link with
+  // HelloAck.fetch_token (see "LINK FETCH"). It does not list "nets/1" or "update/1" itself, so an older VPS panel never sends it an update it
   // cannot fetch; a VPS panel that serves the route reads "link-fetch/1" with "update-link/1" as both.
   // "sub-host/1": the agent can be the subscription host (NodeSettings.sub_host, StatsBatch.sub_host; see "SUBSCRIPTION HOST").
   // "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks
@@ -2640,7 +2642,7 @@ message RollbackAgent {
 }
 
 message FetchUpdateRequest {
-  // File name exactly as in the manifest files[].name (no path).
+  // File name exactly as in the manifest files[].name (no path), or "mistgate-adblock-data-any" (the ad block list).
   string name = 1;
   // Byte offset to start from (resume); 0 = from the start.
   uint64 offset = 2;

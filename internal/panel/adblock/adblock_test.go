@@ -258,6 +258,7 @@ func TestRefused(t *testing.T) {
 		{"too few", filler(minBlocking - 1), "want at least"},
 		{"a page instead of the list", "<!DOCTYPE html>\n<p>Not found</p>\n", "want at least"},
 		{"too large", full + "!" + strings.Repeat("x", maxSource), "larger than"},
+		{"too many exceptions", full + strings.ReplaceAll(filler(maxAllowed+1), "||", "@@||"), "allowed names"},
 		{"canary", full + "||google.com^", "blocks google.com"},
 		{"canary by its parent", full + "||githubusercontent.com^", "blocks raw.githubusercontent.com"},
 		{"canary allowed elsewhere only", full + "||telegram.org^\n@@||web.telegram.org^", "blocks telegram.org"},
@@ -277,9 +278,10 @@ func TestRefused(t *testing.T) {
 		"||google.com^\n||google.com^$badfilter",
 		"||safe.google.com^",
 		"||d1.cloudfront.net^",
+		strings.ReplaceAll(filler(maxAllowed), "||", "@@||"),
 	} {
 		if _, err := Parse("test", strings.NewReader(full+ok)); err != nil {
-			t.Errorf("%q: %v", ok, err)
+			t.Errorf("%.60q: %v", ok, err)
 		}
 	}
 }

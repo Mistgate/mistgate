@@ -54,6 +54,15 @@ func TestEncryptedArchiveRoundTripIncludesCommittedWAL(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dataDir, "credentials", "remote.txt"), []byte(marker), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The ad block lists are left out; a directory of that name anywhere else is not theirs.
+	for _, dir := range []string{"adblock", filepath.Join("credentials", "adblock")} {
+		if err := os.Mkdir(filepath.Join(dataDir, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dataDir, dir, "hagezi.txt"), []byte("||ads.example^"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
@@ -90,6 +99,12 @@ func TestEncryptedArchiveRoundTripIncludesCommittedWAL(t *testing.T) {
 	gotFile, err := os.ReadFile(filepath.Join(restored, "credentials", "remote.txt"))
 	if err != nil || string(gotFile) != marker {
 		t.Errorf("restored file = %q, %v; want %q", gotFile, err, marker)
+	}
+	if _, err := os.Stat(filepath.Join(restored, "adblock")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the ad block lists are in the backup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(restored, "credentials", "adblock", "hagezi.txt")); err != nil {
+		t.Error(err)
 	}
 	restoredKey, err := os.ReadFile(filepath.Join(restored, masterKeyName))
 	if err != nil || !bytes.Equal(restoredKey, key) {

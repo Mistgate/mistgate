@@ -169,6 +169,7 @@ Everything the panel knows is in its data directory, `/var/lib/mistgate` by defa
 | `mistgate.db` (with `-wal` and `-shm`) | The SQLite database, mode 0600: users, nodes, profiles, sessions, the audit log, and the panel's CA, whose private key is encrypted with the master key. |
 | `acme/` | Let's Encrypt certificates, with `serve --acme-domain`. |
 | `dist/` | The node-agent release bundle (see [Updates](updates.md)). |
+| `adblock/` | Copies of the public ad block lists, once a node has had the Mistgate resolver on. No secrets. |
 | `release.pub` | The installation's release public key: the first build with a release key stores it, and node bundles are checked against it. A panel binary with another compiled-in key trusts nothing until `mistgate release trust-key`. |
 
 The node agent does not send VPN client IP addresses in session reports, and the panel does not store them in its live session view.

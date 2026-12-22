@@ -140,6 +140,7 @@ VPS 上的节点通过双向 TLS 连接：它只信任面板自己的 CA（其�
 | `mistgate.db`（以及 `-wal` 和 `-shm`） | SQLite 数据库，权限模式 0600：用户、节点、协议配置、会话、审计日志，以及使用主密钥加密私钥的面板 CA。 |
 | `acme/` | 使用 `serve --acme-domain` 时保存的 Let’s Encrypt 证书。 |
 | `dist/` | 节点 Agent 发布包（参见[更新](updates.md)）。 |
+| `adblock/` | 公开广告拦截列表的副本，有节点开启过 Mistgate 解析器后才会出现。不含密钥。 |
 | `release.pub` | 此安装的发布公钥：第一个带有发布密钥的构建会保存该密钥，使用它校验节点发布包。若面板二进制编译时使用了另一个密钥，在运行 `mistgate release trust-key` 前不会信任任何发布包。 |
 
 节点 Agent 不会在会话报告中发送 VPN 客户端 IP 地址，面板也不会在实时会话视图中存储这些地址。

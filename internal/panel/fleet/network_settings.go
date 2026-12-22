@@ -10,11 +10,16 @@ import (
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	panelupdate "github.com/mistgate/mistgate/internal/panel/update"
 	"google.golang.org/protobuf/proto"
 )
 
 type networkBundleInfo interface {
 	NetworkTableFile() (name, sha256 string)
+}
+
+type dataFileInfo interface {
+	DataFileSHA256(name string) string
 }
 
 type networkTableReader interface {
@@ -33,6 +38,11 @@ func (f *Fleet) nodeSettings(n store.NodeRow, caps []string) *agentv1.NodeSettin
 	}
 	if n.SubMirror && store.CapabilityPresent(caps, agentcap.SubMirror) {
 		s.SubMirrorKey = slices.Clone(f.cfg.SubMirrorKey)
+	}
+	if n.NodeResolver && store.CapabilityPresent(caps, agentcap.ResolverBlock) {
+		if files, ok := f.updates().(dataFileInfo); ok { // "" until the list is built, and always on the edge edition
+			s.ResolverBlocklistSha256 = files.DataFileSHA256(panelupdate.BlocklistFile)
+		}
 	}
 	if routing := f.subHostRouting.Load(); routing != nil {
 		if store.CapabilityPresent(caps, agentcap.SubHost) {

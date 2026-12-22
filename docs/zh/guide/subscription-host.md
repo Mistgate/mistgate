@@ -134,7 +134,7 @@ agent 会轮流尝试新地址和当前地址，并在经由新地址的会话�
 
 ## 只能通过链接连到面板的 agent
 
-仅链接 Agent 仍使用签名的 WebSocket 链接。具备 `link-fetch/1` 的 Agent 使用链接会话的令牌下载更新文件和网络表。
+仅链接 Agent 仍使用签名的 WebSocket 链接。具备 `link-fetch/1` 的 Agent 使用链接会话的令牌下载更新文件、网络表和广告拦截列表。
 
 ## MCP
 

@@ -148,7 +148,7 @@ const (
 	// PanelLink: a link node follows NodeSettings.panel_link_url to a new panel link address. Only a link node lists it: an mTLS
 	// node ignores the address.
 	PanelLink = "panel-link/1"
-	// LinkFetch: a link-only agent fetches updates and the network table over its authenticated link session.
+	// LinkFetch: a link-only agent fetches updates, the network table and the ad block list over its authenticated link session.
 	LinkFetch = "link-fetch/1"
 	// SubHost: the agent can route a subscription domain to the panel over the bridge.
 	SubHost = "sub-host/1"

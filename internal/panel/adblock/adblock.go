@@ -1,7 +1,8 @@
 //go:build !js
 
 // Package adblock reads ad block lists written in Adblock syntax and builds from them the one list the nodes use. It only
-// turns bytes into bytes: fetching, storing and serving the lists are not here. A Cloudflare panel has no blocking.
+// turns bytes into bytes; Service downloads the sources, keeps their copies and hands the built list over to be served. A
+// Cloudflare panel has no blocking.
 //
 // A node blocks a name when the name or one of its parents is blocked and neither the name nor any parent of it is allowed:
 // an allow rule wins, however the two are nested.
@@ -29,6 +30,7 @@ const (
 	minBlocking = 50_000       // blocked names in one source: an error page served as the list does not get through
 	maxNames    = 1_000_000    // names in the built list, blocked and allowed
 	maxRules    = maxNames / 2 // rules kept from one source: two sources always fit, and one cannot take the memory
+	maxAllowed  = 10_000       // allowed names in one source, the real ones have about 200: more would switch the blocking off
 	maxPacked   = 16 << 20     // bytes of the built file: what a node accepts, compressed
 	maxUnpacked = 64 << 20     // and unpacked
 )
@@ -43,6 +45,9 @@ var canaries = []string{
 	"gosuslugi.ru", "www.gosuslugi.ru",
 	"cloudfront.net", "akamaiedge.net", "fastly.net", "trafficmanager.net",
 }
+
+// errCanary marks a list refused over a canary.
+var errCanary = errors.New("adblock: the list blocks a name that no list may block")
 
 type rule struct {
 	name  string
@@ -67,6 +72,9 @@ func Parse(source string, r io.Reader) (*List, error) {
 	block, allow := merge(l)
 	if len(block) < minBlocking {
 		return nil, fmt.Errorf("adblock: %d blocked names, want at least %d", len(block), minBlocking)
+	}
+	if len(allow) > maxAllowed {
+		return nil, fmt.Errorf("adblock: %d allowed names, want at most %d", len(allow), maxAllowed)
 	}
 	if err := checkCanaries(block, allow); err != nil {
 		return nil, err
@@ -229,7 +237,7 @@ func checkCanaries(block, allow map[string]bool) error {
 			allowed = allowed || allow[s]
 		}
 		if blocked && !allowed {
-			return fmt.Errorf("adblock: the list blocks %s", c)
+			return fmt.Errorf("%w: it blocks %s", errCanary, c)
 		}
 	}
 	return nil
