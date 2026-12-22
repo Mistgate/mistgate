@@ -84,7 +84,7 @@ var procedureLevels = map[string]level{
 	adminv1connect.NodeServiceGetNodeRuntimeProcedure:     levelRead, // desired vs applied: hashes, states, no address or pin
 	adminv1connect.NodeServiceGetNodeHostHistoryProcedure: levelRead, // hourly host load
 	adminv1connect.NodeServiceGetPathLossProcedure:        levelRead, // node names, never addresses
-	adminv1connect.NodeServiceGetResolverFleetProcedure:   levelRead, // states and counts, no address or name asked
+	adminv1connect.NodeServiceGetResolverFleetProcedure:   levelRead, // states and counts, no address
 	// On-demand probes between nodes send test traffic (rate-limited, one per pair): day-to-day work like "check now".
 	PathProbeProcedure:    levelWrite, // node names only, never addresses
 	NodeTraceProcedure:    levelWrite, // hops with their round trip, no router address

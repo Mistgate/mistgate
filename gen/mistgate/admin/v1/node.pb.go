@@ -21,25 +21,31 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// The state of the node resolver, decided by the panel: the first line that fits, top to bottom.
+// The state of the node resolver, decided by the panel. "Switched on" is Node.node_resolver_enabled, "marked" is
+// NodeResolver.address_given. The checks are made in this order and the first that applies is the state:
+//  1. the agent does not list "node-resolver/2": AGENT_OLD;
+//  2. switched off and not marked: OFF;
+//  3. nothing current is known (the node is not connected, it has sent no report or the last one is older than 5 minutes, or it
+//     is switched on and the report still says STANDBY): UNKNOWN;
+//  4. the self check gets no answer: DOWN;
+//  5. error_code is listen_failed or firewall_failed: DEGRADED;
+//  6. switched off (and so marked, standing by): OFF;
+//  7. the self check is answered through the fallback servers: FALLBACK;
+//  8. else: OK.
 type NodeResolverState int32
 
 const (
 	NodeResolverState_NODE_RESOLVER_STATE_UNSPECIFIED NodeResolverState = 0
-	// The agent does not list "node-resolver/2".
-	NodeResolverState_NODE_RESOLVER_STATE_AGENT_OLD NodeResolverState = 1
-	// Switched off. With mode STANDBY the node still answers, because the address was given to people (that line comes after
-	// UNKNOWN, DOWN and DEGRADED); else nothing answers there.
-	NodeResolverState_NODE_RESOLVER_STATE_OFF NodeResolverState = 2
-	// Not known now: the node is not connected, it has sent no report or the last one is older than 5 minutes, or it is switched
-	// on and the report still says STANDBY.
+	NodeResolverState_NODE_RESOLVER_STATE_AGENT_OLD   NodeResolverState = 1
+	// Switched off: either the node is not marked and nothing answers there, or it is marked and stands by (mode STANDBY).
+	NodeResolverState_NODE_RESOLVER_STATE_OFF     NodeResolverState = 2
 	NodeResolverState_NODE_RESOLVER_STATE_UNKNOWN NodeResolverState = 3
-	NodeResolverState_NODE_RESOLVER_STATE_OK      NodeResolverState = 4
-	// It answers, through the fallback servers.
+	// Switched on and no trouble is known (a first self check that has not finished counts here).
+	NodeResolverState_NODE_RESOLVER_STATE_OK       NodeResolverState = 4
 	NodeResolverState_NODE_RESOLVER_STATE_FALLBACK NodeResolverState = 5
-	// The tunnel interfaces do not get it (error_code listen_failed or firewall_failed).
+	// The tunnel interfaces do not get the resolver (error_code).
 	NodeResolverState_NODE_RESOLVER_STATE_DEGRADED NodeResolverState = 6
-	// The self check gets no answer.
+	// The self check gets no answer, whether the resolver is switched on or standing by.
 	NodeResolverState_NODE_RESOLVER_STATE_DOWN NodeResolverState = 7
 )
 
@@ -103,7 +109,7 @@ const (
 	NodeResolverMode_NODE_RESOLVER_MODE_SELF NodeResolverMode = 1
 	// It forwards to the node's own DNS servers (GetNodeResponse.dns_resolvers).
 	NodeResolverMode_NODE_RESOLVER_MODE_SERVERS NodeResolverMode = 2
-	// Switched off, the address was given: it only forwards, and nothing is blocked.
+	// Switched off, but marked (address_given): it only forwards, and nothing is blocked.
 	NodeResolverMode_NODE_RESOLVER_MODE_STANDBY NodeResolverMode = 3
 )
 
@@ -851,23 +857,31 @@ func (x *Node) GetResolver() *NodeResolver {
 	return nil
 }
 
-// The node resolver of one node, as the agent last reported it (agents with "node-resolver/2").
+// The node resolver of one node (agents with "node-resolver/2"). From the agent's last report (StatsBatch.resolver): mode,
+// latency_ms, error_code, checked_unix, block_names and block_updated_unix. Decided or kept by the panel: state,
+// state_since_unix, address_given, ready, block_supported (from the agent's capabilities) and day (its sum of the counters).
 type NodeResolver struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	State NodeResolverState      `protobuf:"varint,1,opt,name=state,proto3,enum=mistgate.admin.v1.NodeResolverState" json:"state,omitempty"`
 	Mode  NodeResolverMode       `protobuf:"varint,2,opt,name=mode,proto3,enum=mistgate.admin.v1.NodeResolverMode" json:"mode,omitempty"`
 	// How long the last self check took; 0 = none.
 	LatencyMs uint32 `protobuf:"varint,3,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
-	// listen_failed, firewall_failed, probe_timeout or probe_failed; empty = nothing is wrong.
+	// With a failed self check always probe_timeout or probe_failed; else listen_failed or firewall_failed; empty = nothing is
+	// wrong.
 	ErrorCode string `protobuf:"bytes,4,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	// When the node last checked itself; 0 = never.
 	CheckedUnix int64 `protobuf:"varint,5,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
 	// Since when mode, the result of the check and error_code are as they are; 0 = not known.
 	StateSinceUnix int64 `protobuf:"varint,6,opt,name=state_since_unix,json=stateSinceUnix,proto3" json:"state_since_unix,omitempty"`
-	// The address of this node's resolver has been given to somebody; it never goes back to false.
+	// The node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands the
+	// address out, so it does not say that anybody has it. It never goes back to false, and a marked node keeps answering after
+	// the resolver is switched off (mode STANDBY).
 	AddressGiven bool `protobuf:"varint,7,opt,name=address_given,json=addressGiven,proto3" json:"address_given,omitempty"`
-	// This node answers at the resolver's addresses (itself or forwarding), and the panel can hand them out. Whether the
-	// resolver is switched on shows in Node.node_resolver_enabled and in mode.
+	// The node answers at the resolver's addresses and the panel can hand them out: the agent lists "node-resolver/2" and the
+	// panel holds its latest report, in which it either holds the mark (ResolverHealth.address_given) or is switched on and not
+	// in STANDBY. The report is kept while the node is disconnected, and dropped only when the node sends a batch without
+	// StatsBatch.resolver. The result of the self check (pending, FAILED, error_code) does not change it. Who gets the address:
+	// DnsPreset.node_resolver.
 	Ready bool `protobuf:"varint,8,opt,name=ready,proto3" json:"ready,omitempty"`
 	// The agent lists "resolver-block/1": it can block ads at 192.0.2.54.
 	BlockSupported bool `protobuf:"varint,9,opt,name=block_supported,json=blockSupported,proto3" json:"block_supported,omitempty"`
@@ -1002,7 +1016,7 @@ type NodeResolverCounters struct {
 	CacheHits uint64 `protobuf:"varint,2,opt,name=cache_hits,json=cacheHits,proto3" json:"cache_hits,omitempty"`
 	// Of them, blocked by the list.
 	Blocked uint64 `protobuf:"varint,3,opt,name=blocked,proto3" json:"blocked,omitempty"`
-	// Of them, answered through the fallback servers.
+	// Times the fallback servers were asked, cache refreshes included (so not a share of queries); a node in STANDBY adds none.
 	Fallbacks uint64 `protobuf:"varint,4,opt,name=fallbacks,proto3" json:"fallbacks,omitempty"`
 	// Of them, answered SERVFAIL.
 	Servfail uint64 `protobuf:"varint,5,opt,name=servfail,proto3" json:"servfail,omitempty"`
@@ -1126,10 +1140,14 @@ type ResolverFleetNode struct {
 	Name        string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	CountryCode string                 `protobuf:"bytes,3,opt,name=country_code,json=countryCode,proto3" json:"country_code,omitempty"`
 	// The agent's version; "" = not known.
-	Version       string        `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
-	Resolver      *NodeResolver `protobuf:"bytes,5,opt,name=resolver,proto3" json:"resolver,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Version  string        `protobuf:"bytes,4,opt,name=version,proto3" json:"version,omitempty"`
+	Resolver *NodeResolver `protobuf:"bytes,5,opt,name=resolver,proto3" json:"resolver,omitempty"`
+	// The resolver is switched on here (Node.node_resolver_enabled).
+	Enabled bool `protobuf:"varint,6,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	// The mistgate-dns version the node runs, without the "v"; "" = not known.
+	ResolverVersion string `protobuf:"bytes,7,opt,name=resolver_version,json=resolverVersion,proto3" json:"resolver_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ResolverFleetNode) Reset() {
@@ -1197,6 +1215,20 @@ func (x *ResolverFleetNode) GetResolver() *NodeResolver {
 	return nil
 }
 
+func (x *ResolverFleetNode) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *ResolverFleetNode) GetResolverVersion() string {
+	if x != nil {
+		return x.ResolverVersion
+	}
+	return ""
+}
+
 type GetResolverFleetResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The active nodes (enrolled and not retired).
@@ -1208,8 +1240,10 @@ type GetResolverFleetResponse struct {
 	NodesReady uint32 `protobuf:"varint,4,opt,name=nodes_ready,json=nodesReady,proto3" json:"nodes_ready,omitempty"`
 	// Of the ready ones, those that also block ads (block_supported and block_names above 0).
 	NodesBlockReady uint32 `protobuf:"varint,5,opt,name=nodes_block_ready,json=nodesBlockReady,proto3" json:"nodes_block_ready,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Of all, those with the resolver switched on (ResolverFleetNode.enabled).
+	NodesOn       uint32 `protobuf:"varint,6,opt,name=nodes_on,json=nodesOn,proto3" json:"nodes_on,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetResolverFleetResponse) Reset() {
@@ -1273,6 +1307,13 @@ func (x *GetResolverFleetResponse) GetNodesReady() uint32 {
 func (x *GetResolverFleetResponse) GetNodesBlockReady() uint32 {
 	if x != nil {
 		return x.NodesBlockReady
+	}
+	return 0
+}
+
+func (x *GetResolverFleetResponse) GetNodesOn() uint32 {
+	if x != nil {
+		return x.NodesOn
 	}
 	return 0
 }
@@ -8295,13 +8336,15 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\tfallbacks\x18\x04 \x01(\x04B\x020\x02R\tfallbacks\x12\x1e\n" +
 	"\bservfail\x18\x05 \x01(\x04B\x020\x02R\bservfail\x12&\n" +
 	"\x0fqueries_per_min\x18\x06 \x01(\rR\rqueriesPerMin\"\x19\n" +
-	"\x17GetResolverFleetRequest\"\xba\x01\n" +
+	"\x17GetResolverFleetRequest\"\xff\x01\n" +
 	"\x11ResolverFleetNode\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
 	"\fcountry_code\x18\x03 \x01(\tR\vcountryCode\x12\x18\n" +
 	"\aversion\x18\x04 \x01(\tR\aversion\x12;\n" +
-	"\bresolver\x18\x05 \x01(\v2\x1f.mistgate.admin.v1.NodeResolverR\bresolver\"\x83\x02\n" +
+	"\bresolver\x18\x05 \x01(\v2\x1f.mistgate.admin.v1.NodeResolverR\bresolver\x12\x18\n" +
+	"\aenabled\x18\x06 \x01(\bR\aenabled\x12)\n" +
+	"\x10resolver_version\x18\a \x01(\tR\x0fresolverVersion\"\x9e\x02\n" +
 	"\x18GetResolverFleetResponse\x12:\n" +
 	"\x05nodes\x18\x01 \x03(\v2$.mistgate.admin.v1.ResolverFleetNodeR\x05nodes\x12=\n" +
 	"\x05total\x18\x02 \x01(\v2'.mistgate.admin.v1.NodeResolverCountersR\x05total\x12\x1f\n" +
@@ -8309,7 +8352,8 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"nodesTotal\x12\x1f\n" +
 	"\vnodes_ready\x18\x04 \x01(\rR\n" +
 	"nodesReady\x12*\n" +
-	"\x11nodes_block_ready\x18\x05 \x01(\rR\x0fnodesBlockReady\"\xab\x02\n" +
+	"\x11nodes_block_ready\x18\x05 \x01(\rR\x0fnodesBlockReady\x12\x19\n" +
+	"\bnodes_on\x18\x06 \x01(\rR\anodesOn\"\xab\x02\n" +
 	"\x10NodeShareSummary\x124\n" +
 	"\x04mode\x18\x01 \x01(\x0e2 .mistgate.admin.v1.NodeShareModeR\x04mode\x12)\n" +
 	"\x10groups_receiving\x18\x02 \x01(\rR\x0fgroupsReceiving\x12!\n" +
