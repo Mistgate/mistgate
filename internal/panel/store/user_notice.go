@@ -529,11 +529,7 @@ func (s *Store) NodeNames(ctx context.Context, ids []string) (map[string]string,
 
 // PurgeUserNotices deletes the notices that finished before olderThan (the retention of the journal); it returns how many went.
 func (s *Store) PurgeUserNotices(ctx context.Context, olderThan time.Time) (int64, error) {
-	r, err := s.W.ExecContext(ctx, `DELETE FROM user_notice WHERE done_at > 0 AND done_at < ?`, unix(olderThan))
-	if err != nil {
-		return 0, err
-	}
-	return r.RowsAffected()
+	return s.deleteCounted(ctx, `DELETE FROM user_notice WHERE done_at > 0 AND done_at < ? RETURNING id`, unix(olderThan))
 }
 
 // ErrUserIncidentOpen: the person already has an open incident. OpenUserIncident returns it with the open one.
