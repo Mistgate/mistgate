@@ -172,9 +172,9 @@ func TestCronOpRunsEdgeTickAndReleasesFanout(t *testing.T) {
 	// the signal batch, the active alerts, the interval setting, the update rollout and the country settings. Telegram's pending
 	// code check adds one read on every tick, and so do the check for a chat of a person, the check for a draft that waits for the owner (or a card that is open) and the check for a notice to a person that is due. The updates job adds the active rollout read, and its history prune at minute 17.
 	// The evaluator pass reads both external-source settings in one batched call, even while those sources are off. The proposals
-	// work adds its read of the proposals that apply, and the retention one prune of the proposals that ended 90 days ago.
-	if got := retentionCounts.Get("sequentialQueries").Int(); got != 44 {
-		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 44 (5 tick + 2 updates + Telegram code check + people's chat check + incident work check + drafts check + app texts check + people's notices check + one cheburcheck and one bsbord settings read + 21 retention (the batched retention settings read, the two hourly traffic prunes, the orphan AWG path count and the proposals prune included) + 6 evaluator + one batched external settings read + the proposals read)", got)
+	// work adds its read of the proposals that apply, and the retention one prune of the proposals that ended 90 days ago and one of the resolver counters older than 48 hours.
+	if got := retentionCounts.Get("sequentialQueries").Int(); got != 45 {
+		t.Fatalf("minute 17 cron used %d sequential D1 calls, want 45 (5 tick + 2 updates + Telegram code check + people's chat check + incident work check + drafts check + app texts check + people's notices check + one cheburcheck and one bsbord settings read + 22 retention (the batched retention settings read, the two hourly traffic prunes, the orphan AWG path count, the proposals prune and the resolver counters prune included) + 6 evaluator + one batched external settings read + the proposals read)", got)
 	}
 	// Three batches: the node-down sweep's live read (every tick), the evaluator's signal batch and the daily rollup; the
 	// prunes are single statements.

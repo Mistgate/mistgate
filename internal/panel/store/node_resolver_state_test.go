@@ -110,7 +110,3 @@ func exerciseNodeResolverState(t *testing.T, s *Store) {
 		t.Fatalf("prune removed %d, %v", n, err)
 	}
 }
-
-func TestNodeResolverState(t *testing.T) {
-	exerciseNodeResolverState(t, openTemp(t))
-}
