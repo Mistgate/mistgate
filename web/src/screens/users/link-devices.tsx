@@ -97,8 +97,9 @@ const appOf = (client: string) => client.split("/").slice(0, 2).join(" ");
 
 /** "iOS 18.1 · Happ 3.4.2": the system with its version and the app, as the device last said them (as the person's page says it). */
 const appLine = (d: { platform?: string; osVersion?: string; client: string }) => {
-  const os = osNames[d.platform ?? ""] ?? "";
   const v = d.osVersion ?? "";
+  // a router without a key stands here as "linux" with its firmware
+  const os = v.startsWith("KeeneticOS") ? "" : (osNames[d.platform ?? ""] ?? "");
   const sys = v && os && !v.toLowerCase().startsWith(os.toLowerCase()) ? `${os} ${v}` : v;
   return [sys, appOf(d.client)].filter(Boolean).join(" · ");
 };
@@ -107,7 +108,7 @@ const appLine = (d: { platform?: string; osVersion?: string; client: string }) =
  * What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint. One fact per line. A router's
  * card shows its last update itself.
  */
-export function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number): string[] {
+function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number): string[] {
   const router = isRouter(d);
   return [
     [d.firstSeenUnix > 0 && t("users.dev.since", { date: fmt.date(d.firstSeenUnix) }), !router && d.lastSeenUnix > 0 && t("users.dev.updated", { when: agoText(d.lastSeenUnix, t, now) })].filter(Boolean).join(" · "),

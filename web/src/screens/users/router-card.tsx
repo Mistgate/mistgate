@@ -3,6 +3,7 @@ import { Flag } from "@/components/ui/flag";
 import { Tip } from "@/components/ui/tooltip";
 import { cx } from "@/lib/cx";
 import { nearDay, useFmt } from "@/lib/format";
+import { useNow } from "@/lib/time";
 import { slots } from "@/screens/settings-pages/sx-bits";
 import type { LogsCtl } from "./client-logs";
 import { DeviceBadges, deviceName, IdleNote, useDeviceActions } from "./link-devices";
@@ -10,7 +11,12 @@ import type { DeviceN as Device } from "./model";
 import { useTx } from "./t";
 import { G, P } from "./user-bits";
 
-const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono">{children}</span>;
+/** A number or a name of a machine: left to right in a right-to-left page too ("0.3.1-beta"). */
+const Mono = ({ children }: { children: ReactNode }) => (
+  <span dir="ltr" className="font-mono">
+    {children}
+  </span>
+);
 
 /**
  * A person's Keenetic routers, a card each (the board's .kp-nx): the name over what it is, the ⋯ of any other device, and four facts:
@@ -20,6 +26,8 @@ const Mono = ({ children }: { children: ReactNode }) => <span className="font-mo
 export function RouterCards({ devices, nodeName, nodeCountry, now, onChanged, logs }: { devices: Device[]; nodeName: (id: string) => string; nodeCountry: (id: string) => string; now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
   const t = useTx();
   const fmt = useFmt();
+  // "today" of a page left open turns into "yesterday" by itself
+  const clock = Math.floor(useNow() / 1000);
   const { menu, dialogs } = useDeviceActions({ now, onChanged, logs });
 
   const none = (
@@ -30,9 +38,9 @@ export function RouterCards({ devices, nodeName, nodeCountry, now, onChanged, lo
   );
   const firmware = (d: Device) => {
     const [os, ...version] = d.osVersion.split(" ");
-    // a name and its number, left to right in a right-to-left page too
+    // no box that cannot wrap: in a narrow card the number goes to a line of its own
     return (
-      <span dir="ltr" className="nd">
+      <span dir="ltr">
         {os} {version.length > 0 && <Mono>{version.join(" ")}</Mono>}
       </span>
     );
@@ -62,7 +70,8 @@ export function RouterCards({ devices, nodeName, nodeCountry, now, onChanged, lo
   };
   const updated = (unix: number) => {
     if (unix <= 0) return none;
-    const day = nearDay(unix);
+    // the server's clock may be a little ahead: before midnight that is still today
+    const day = nearDay(Math.min(unix, clock), new Date(clock * 1000));
     if (!day) return fmt.date(unix);
     return slots(t(day === "today" ? "node.banner.today" : "up.router.yesterday"), { time: <Mono>{fmt.clock(unix)}</Mono> });
   };

@@ -194,6 +194,8 @@ describe("a Keenetic router", () => {
     expect(cards()).toHaveLength(0);
     expect(apps().querySelectorAll("li")).toHaveLength(2);
     expect(document.body.textContent).not.toContain(en["users.dev.router"]);
+    expect(row("Keyless box")!.textContent).toContain("KeeneticOS 5.1.8");
+    expect(row("Keyless box")!.textContent).not.toContain("Linux");
     expect(document.querySelector(".up-sum")!.textContent).toContain(en["up.slotsNote"]);
   });
 
@@ -224,6 +226,30 @@ describe("a Keenetic router", () => {
       expect(fact("Never", label)).toBe(`—${en["up.router.none"]}`);
       expect(facts("Never")[label]!.querySelector("[aria-hidden]")!.textContent).toBe("—");
     }
+  });
+
+  it("keeps to the reader's day: a server's clock ahead of midnight is still today, and a page left open turns to yesterday", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const late = new Date(2026, 11, 22, 23, 59, 40);
+      vi.setSystemTime(late);
+      const sec = Math.floor(late.getTime() / 1000);
+      await mount([router("r1", "Ahead", { lastSeenUnix: sec + 40 }), router("r2", "Late", { lastSeenUnix: sec - 60 })]);
+      expect(fact("Ahead", "Subscription updated")).toMatch(/^today at/);
+      expect(fact("Late", "Subscription updated")).toBe("today at 23:58");
+      await act(async () => void vi.advanceTimersByTime(60_000));
+      expect(fact("Late", "Subscription updated")).toBe("yesterday at 23:58");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a number whole and in its order in a right-to-left page, and lets a long firmware wrap between words", async () => {
+    await mount([router("r1", "Home router", { client: "Mistgate/0.3.1-beta", osVersion: "KeeneticOS 5.1 Beta 2" })]);
+    expect(facts("Home router")["Mistgate"]!.querySelector("[dir=ltr]")!.textContent).toBe("0.3.1-beta");
+    const firmware = facts("Home router")["Firmware"]!;
+    expect(firmware.textContent).toBe("KeeneticOS 5.1 Beta 2");
+    expect(firmware.querySelector(".nd")).toBeNull();
   });
 
   it("is quietly not connected when it is offline, with no time and no node it was on", async () => {
