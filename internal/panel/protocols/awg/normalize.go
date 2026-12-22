@@ -21,6 +21,8 @@ var _ protocols.SettingsNormalizer = (*Protocol)(nil)
 //     H1-H4 must reach the server as written, even when the headers are the plain WireGuard 1, 2, 3, 4. The
 //     validator only warns (h_default_v20).
 //
+// Plain WireGuard has one block, the neutral one (nothing random in it), so it is put there for a preview too.
+//
 // The owner's own choices survive the new block: preset, domain, per-device signatures and seed, and the chain of a
 // custom preset. Always, stored or previewed: a seed is made when per-device signatures are on without one, and a
 // domain is brought to its normal form. Anything it cannot fix (an invalid domain, a bad MTU) is left for the
@@ -33,7 +35,7 @@ func (*Protocol) NormalizeSettings(in protocols.NormalizeInput) (json.RawMessage
 	o := &s.Obfuscation
 	changed := false
 
-	if in.Save && (s.Version == Version31 || s.Version == Version20) {
+	if s.Version == VersionWG || in.Save && (s.Version == Version31 || s.Version == Version20) {
 		created := in.Old == nil
 		oldVersion := ""
 		if old, errs := parse(in.Old); errs == nil {
@@ -43,8 +45,13 @@ func (*Protocol) NormalizeSettings(in protocols.NormalizeInput) (json.RawMessage
 		_ = json.Unmarshal(in.Input, &top)
 		_, hasBlock := top["obfuscation"]
 		moved := created || oldVersion != s.Version
-		noBlock := !hasBlock && (!created || s.Version == Version20) // a create at 3.1 holds DefaultSettings' block
-		if moved && noBlock {
+		noBlock := !hasBlock && (!created || s.Version != Version31) // a create at 3.1 holds DefaultSettings' block
+		if moved && noBlock && s.Version == VersionWG {
+			*o, changed = Obfuscation{
+				Preset: mimicry.Custom, H1: "1", H2: "2", H3: "3", H4: "4", PersistentKeepalive: "25",
+				HeaderProtectionKey: o.HeaderProtectionKey, // stored and never sent, as in a 2.0 profile
+			}, true
+		} else if moved && noBlock {
 			preset := o.Preset
 			if !mimicry.Valid(preset) {
 				preset = defaultPreset

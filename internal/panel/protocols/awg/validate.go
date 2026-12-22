@@ -69,9 +69,9 @@ func validate(s Settings) []protocols.FieldError {
 		add("/port", "out_of_range", "port must be 1-65535")
 	}
 	switch s.Version {
-	case Version31, Version20:
+	case Version31, Version20, VersionWG:
 	default:
-		add("/version", "invalid_enum", "must be 3.1 or 2.0")
+		add("/version", "invalid_enum", "must be 3.1, 2.0 or wg")
 	}
 	if s.MTU < minMTU || s.MTU > maxMTU {
 		add("/mtu", "out_of_range", "MTU must be 1200-1420")
@@ -93,24 +93,54 @@ func validate(s Settings) []protocols.FieldError {
 		}
 	}
 
-	// 2. what a 2.0 server does not know. The stored header protection key of a 2.0 profile is tolerated and
-	// never sent: the framework regenerates an empty secret from the defaults (3.1), so a 2.0 profile cannot
+	// 2. what a 2.0 server does not know. The stored header protection key of a 2.0 (and wg) profile is tolerated
+	// and never sent: the framework regenerates an empty secret from the defaults (3.1), so such a profile cannot
 	// be stored without one.
-	if s.Version == Version20 {
+	if s.Version == Version20 || s.Version == VersionWG {
+		name := "AmneziaWG 2.0"
+		if s.Version == VersionWG {
+			name = "plain WireGuard"
+		}
 		for _, f := range []struct{ ptr, v string }{
 			{"content_padding_addition", o.ContentPaddingAddition}, {"rekey_after_time", o.RekeyAfterTime},
 			{"rekey_timeout", o.RekeyTimeout}, {"reject_after_time", o.RejectAfterTime},
 			{"keepalive_timeout", o.KeepaliveTimeout}, {"max_handshake_attempts", o.MaxHandshakeAttempts},
 		} {
 			if f.v != "" {
-				add("/obfuscation/"+f.ptr, "not_in_version", "AmneziaWG 2.0 does not have this setting; leave it empty")
+				add("/obfuscation/"+f.ptr, "not_in_version", name+" does not have this setting; leave it empty")
 			}
 		}
 		if o.RandomTrailers {
-			add("/obfuscation/random_trailers", "not_in_version", "AmneziaWG 2.0 does not have random trailers")
+			add("/obfuscation/random_trailers", "not_in_version", name+" does not have random trailers")
 		}
 		if o.DisableCookies {
-			add("/obfuscation/disable_cookies", "not_in_version", "AmneziaWG 2.0 does not have this setting")
+			add("/obfuscation/disable_cookies", "not_in_version", name+" does not have this setting")
+		}
+	}
+	// Plain WireGuard is the engine with every AmneziaWG parameter off: anything else would not let a stock client in.
+	// The preset, domain and seed are only the generator's inputs.
+	if s.Version == VersionWG {
+		not := func(ptr, msg string) { add("/obfuscation/"+ptr, "not_in_version", "plain WireGuard has no "+msg) }
+		for _, f := range []struct {
+			ptr string
+			v   int
+		}{{"jc", o.Jc}, {"jmin", o.Jmin}, {"jmax", o.Jmax}, {"s1", o.S1}, {"s2", o.S2}, {"s3", o.S3}, {"s4", o.S4}} {
+			if f.v != 0 {
+				not(f.ptr, "junk or padding; it must be 0")
+			}
+		}
+		for i, v := range o.H() {
+			if n := strconv.Itoa(i + 1); v != n {
+				not("h"+n, "custom headers; H"+n+" must be "+n)
+			}
+		}
+		for i, v := range o.I() {
+			if v != "" {
+				not("i"+strconv.Itoa(i+1), "signature packets; leave it empty")
+			}
+		}
+		if o.PerDeviceSignature {
+			not("per_device_signature", "signature packets; switch it off")
 		}
 	}
 
@@ -226,8 +256,8 @@ func validate(s Settings) []protocols.FieldError {
 		switch {
 		case err != nil:
 			add("/obfuscation/persistent_keepalive", "invalid", err.Error())
-		case s.Version == Version20 && r.lo != r.hi:
-			add("/obfuscation/persistent_keepalive", "not_in_version", "AmneziaWG 2.0 takes a single number of seconds")
+		case s.Version != Version31 && r.lo != r.hi:
+			add("/obfuscation/persistent_keepalive", "not_in_version", "AmneziaWG 2.0 and WireGuard take a single number of seconds")
 		}
 	}
 
@@ -339,7 +369,10 @@ func warnings(s Settings) []Warning {
 	if s.Version == Version31 && o.RandomTrailers && !(o.S1 == o.S2 && o.S2 == o.S3 && o.S3 == o.S4) {
 		add("/obfuscation/random_trailers", "trailers_unequal_s")
 	}
-	if s.MTU > defaultMTU {
+	if s.Version == VersionWG {
+		add("/version", "wg_visible") // any filter recognises plain WireGuard by its first packet
+	}
+	if s.MTU > defaultMTU && s.Version != VersionWG { // about AmneziaVPN, which a WireGuard key is not for
 		add("/mtu", "mtu_above_1280") // desktop AmneziaVPN overwrites the MTU of a vpn:// key anyway
 	}
 	if s.MTU < defaultMTU {
@@ -349,7 +382,7 @@ func warnings(s Settings) []Warning {
 	if o.S4 > maxS4(s.MTU) {
 		add("/mtu", "mtu_headroom", "suggested_mtu", strconv.Itoa(suggestedMTU(o.S4)), "s4", strconv.Itoa(o.S4))
 	}
-	if s.hpk() == "" { // with a header protection key the H values are encrypted on the wire
+	if s.hpk() == "" && s.Version != VersionWG { // with a header protection key the H values are encrypted on the wire
 		small, lt5 := headerWeakness(o)
 		switch {
 		case plainHeaders(o):

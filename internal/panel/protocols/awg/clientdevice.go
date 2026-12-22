@@ -62,7 +62,7 @@ func ClientDevice(in protocols.RenderInput) (ClientTunnel, error) {
 		peer.AllowedIPs = append(peer.AllowedIPs, netip.MustParsePrefix(p))
 	}
 	t := ClientTunnel{
-		IPC: awguapi.DeviceSet(c.s.Version, priv, 0, ob) + awguapi.PeersSet(false, []awgcfg.Peer{peer}),
+		IPC: awguapi.DeviceSet(c.s.wireVersion(), priv, 0, ob) + awguapi.PeersSet(false, []awgcfg.Peer{peer}),
 		MTU: c.s.MTU, Server: srv,
 	}
 	for _, s := range []string{c.ip4, c.ip6} {

@@ -1220,8 +1220,13 @@ func (w *world) GetProfile(_ context.Context, r *connect.Request[adminv1.GetProf
 
 func (w *world) PreviewProfile(_ context.Context, r *connect.Request[adminv1.PreviewProfileRequest]) (*connect.Response[adminv1.PreviewProfileResponse], error) {
 	settings := profileSettingsForTest(`{}`, r.Msg.GetSettingsJson(), true)
+	var warnings []*adminv1.FieldError
+	if strings.Contains(r.Msg.GetSettingsJson(), `"version":"wg"`) {
+		warnings = []*adminv1.FieldError{{Pointer: "/version", Code: "wg_visible"}}
+	}
 	return connect.NewResponse(&adminv1.PreviewProfileResponse{
-		Summary: profileSummaryForTest(r.Msg.GetProtocol(), settings),
+		Warnings: warnings,
+		Summary:  profileSummaryForTest(r.Msg.GetProtocol(), settings),
 		Formats: []*adminv1.ProfileFormat{
 			{Format: adminv1.SubFormat_SUB_FORMAT_BASE64_URIS, Ok: true},
 			{Format: adminv1.SubFormat_SUB_FORMAT_MIHOMO_YAML, Ok: true},

@@ -30,10 +30,10 @@ type DeviceConfig struct {
 	ViaCountry, ViaNodeID                    string // a config through a relay's entry; empty for the direct and the IPv6 one
 	IPv6                                     bool   // the config goes to the node's IPv6 entry
 	Server                                   string // the public name of the node ("Germany 2"): the user page shows this, never NodeName
-	ProfileName, AWGVersion                  string // "3.1" | "2.0"
+	ProfileName, AWGVersion                  string // "3.1" | "2.0" | "wg" (plain WireGuard)
 	Conf                                     string // WireGuard-style .conf (AmneziaVPN and AmneziaWG import it)
-	VPNKey                                   string // the vpn:// key for AmneziaVPN
-	ConfFilename                             string // already safe, never derived from raw user input
+	VPNKey                                   string // the vpn:// key for AmneziaVPN; "" for plain WireGuard
+	ConfFilename                             string // already safe, never derived from raw user input; plain WireGuard: at most 15 + ".conf"
 	// Stale: the device held an older config of this profile that this one replaces.
 	Stale      bool
 	MinClients []protocols.ClientReq
@@ -103,6 +103,10 @@ func awgVersion(settings []byte) string {
 	_ = json.Unmarshal(settings, &v)
 	return v.Version
 }
+
+// wireGuard reports the settings of a plain WireGuard profile (awg.VersionWG). For now its keys are given by the owner
+// alone: a person's own calls do not find such a profile or device.
+func wireGuard(settings string) bool { return awgVersion([]byte(settings)) == awg.VersionWG }
 
 // awgIssuer makes the store callback that issues the credential of a peer index: keys and addresses from the
 // plugin, the secret sealed by the vault (AAD = the new credential's id).
@@ -174,7 +178,7 @@ type deviceScope struct {
 // other device is then "not found". Preconditions that make a config impossible are returned as FailedPrecondition.
 func (s *Service) loadDevice(ctx context.Context, owner, deviceID string) (*deviceScope, error) {
 	loaded, err := s.st.Access().AWGDeviceScope(ctx, deviceID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && loaded.Device.UserID != owner) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && (loaded.Device.UserID != owner || wireGuard(loaded.Profile.SettingsJSON))) {
 		return nil, notFound("device")
 	} else if err != nil {
 		return nil, s.internal("get device", err)
@@ -249,6 +253,9 @@ func (s *Service) AddAWGDeviceRoute(ctx context.Context, by, userID, profileID, 
 	}
 	if p.Protocol != proto.ID() {
 		return store.AccessAWGDevice{}, nil, invalid("profile %q is not an AmneziaWG profile", p.Name)
+	}
+	if by == "user:"+userID && wireGuard(p.SettingsJSON) { // the person's own page
+		return store.AccessAWGDevice{}, nil, notFound("profile")
 	}
 	gs, err := a.UserGroups(ctx, u)
 	if err != nil {
@@ -424,7 +431,7 @@ func (s *Service) ownDevice(ctx context.Context, owner, deviceID string) (store.
 		return dev, nil, nil
 	}
 	ad, err := a.AWGDevice(ctx, deviceID)
-	if errors.Is(err, store.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && owner != "" && wireGuard(ad.ProfileSettingsJSON)) {
 		return store.AccessDevice{}, nil, notFound("device")
 	} else if err != nil {
 		return store.AccessDevice{}, nil, s.internal("get device", err)
@@ -544,6 +551,16 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 	var out []DeviceConfig
 	pathAdded, hidden := false, false
 	fileUsed := map[string]bool{}
+	wg := version == awg.VersionWG
+	var head string
+	var tails []string // of a plain WireGuard key's file names, before they are shortened: "-de", "-de-2"
+	if wg {
+		head = fileHead(brand)
+		for i := range files {
+			tails = append(tails, strings.TrimPrefix(strings.TrimSuffix(files[i], ".conf"), head))
+			files[i] = wgFileName(head, tails[i], "", fileUsed)
+		}
+	}
 	for _, name := range files {
 		fileUsed[name] = true
 	}
@@ -558,7 +575,10 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 		// pair per server.
 		servers, splitLost := nodeDNS.awg(f.Node.ID)
 		_, dnsFallback := awg.PickDNS(servers)
-		warnings := []string{"amnezia_desktop_mtu"}
+		warnings := []string{}
+		if !wg {
+			warnings = append(warnings, "amnezia_desktop_mtu")
+		}
 		if dnsFallback {
 			warnings = append(warnings, "dns_fallback")
 		}
@@ -578,7 +598,7 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 		conf, ok1 := sc.proto.Render(in)
 		in.Format = plugin.FormatAmneziaVPN
 		key, ok2 := sc.proto.Render(in)
-		if !ok1 || !ok2 {
+		if !ok1 || !ok2 && !wg { // plain WireGuard has no vpn:// key
 			s.log.Error("access: cannot render a device config", "inbound", f.Inbound.ID, "device", sc.dev.ID)
 			continue
 		}
@@ -652,17 +672,22 @@ func (s *Service) renderDeviceConfigs(ctx context.Context, sc *deviceScope, mark
 			pathConf, confOK := sc.proto.Render(pathInput)
 			pathInput.Format = plugin.FormatAmneziaVPN
 			pathKey, keyOK := sc.proto.Render(pathInput)
-			if !confOK || !keyOK {
+			if !confOK || !keyOK && !wg {
 				s.log.Error("access: cannot render an AWG path config", "code", "awg_path_config_render_failed", "inbound", f.Inbound.ID, "device", sc.dev.ID, "path", path)
 				continue
 			}
 			// A second path of the same name gets a number.
-			base := strings.TrimSuffix(files[i], ".conf") + suffix
-			filename := base + ".conf"
-			for k := 2; fileUsed[filename]; k++ {
-				filename = base + "-" + strconv.Itoa(k) + ".conf"
+			var filename string
+			if wg {
+				filename = wgFileName(head, tails[i], suffix, fileUsed)
+			} else {
+				base := strings.TrimSuffix(files[i], ".conf") + suffix
+				filename = base + ".conf"
+				for k := 2; fileUsed[filename]; k++ {
+					filename = base + "-" + strconv.Itoa(k) + ".conf"
+				}
+				fileUsed[filename] = true
 			}
-			fileUsed[filename] = true
 			cfg.Server, cfg.Conf, cfg.VPNKey, cfg.ConfFilename = public[i]+mark, string(pathConf.Data), string(pathKey.Data), filename
 			out = append(out, cfg)
 		}

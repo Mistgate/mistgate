@@ -65,6 +65,7 @@ type clientConfig struct {
 }
 
 func (c clientConfig) v31() bool { return c.s.Version == Version31 }
+func (c clientConfig) wg() bool  { return c.s.Version == VersionWG }
 
 func buildClient(in protocols.RenderInput) (clientConfig, bool) {
 	s, errs := parse(in.Settings)
@@ -97,7 +98,7 @@ func buildClient(in protocols.RenderInput) (clientConfig, bool) {
 		if n == "" {
 			n = c.host
 		}
-		c.name = n + " · AWG " + s.Version
+		c.name = n + " · " + versionLabel(s.Version)
 	}
 	c.dns, _ = PickDNS(in.DNS)
 
@@ -168,6 +169,9 @@ func (*Protocol) Render(in protocols.RenderInput) (plugin.Fragment, bool) {
 	if !ok {
 		return plugin.Fragment{}, false
 	}
+	if c.wg() && in.Format != plugin.FormatAWGConf {
+		return plugin.Skipped(plugin.NoteAWG) // plain WireGuard leaves the panel as a .conf only
+	}
 	if in.Format == plugin.FormatMistgate && !protocols.HasCapability(in.Capabilities, "awg", c.s.Version) {
 		return plugin.Fragment{}, false
 	}
@@ -235,7 +239,7 @@ func onOff(b bool) string {
 
 // conf writes the client .conf. MTU is explicit: desktop AmneziaVPN keeps the MTU of
 // an imported .conf (it overwrites only the one of a vpn:// key). 3.1 adds the nine keys of 3.x; 2.0 has none of
-// them. RandomTrailers is written only when on: off is the default and AmneziaWG 3.0 apps reject the key.
+// them, and plain WireGuard no AmneziaWG key at all (official apps reject a key they do not know). RandomTrailers is written only when on: off is the default and AmneziaWG 3.0 apps reject the key.
 func (c clientConfig) conf() string {
 	o := c.s.Obfuscation
 	var b strings.Builder
@@ -246,18 +250,20 @@ func (c clientConfig) conf() string {
 	line("DNS", dns[0]+", "+dns[1])
 	line("MTU", strconv.Itoa(c.s.MTU))
 	line("PrivateKey", c.priv)
-	line("Jc", strconv.Itoa(o.Jc))
-	line("Jmin", strconv.Itoa(o.Jmin))
-	line("Jmax", strconv.Itoa(o.Jmax))
-	for i, v := range o.S() {
-		line("S"+strconv.Itoa(i+1), strconv.Itoa(v))
-	}
-	for i, v := range o.H() {
-		line("H"+strconv.Itoa(i+1), v)
-	}
-	for i, v := range o.I() {
-		if v != "" {
-			line("I"+strconv.Itoa(i+1), v)
+	if !c.wg() {
+		line("Jc", strconv.Itoa(o.Jc))
+		line("Jmin", strconv.Itoa(o.Jmin))
+		line("Jmax", strconv.Itoa(o.Jmax))
+		for i, v := range o.S() {
+			line("S"+strconv.Itoa(i+1), strconv.Itoa(v))
+		}
+		for i, v := range o.H() {
+			line("H"+strconv.Itoa(i+1), v)
+		}
+		for i, v := range o.I() {
+			if v != "" {
+				line("I"+strconv.Itoa(i+1), v)
+			}
 		}
 	}
 	if c.v31() {

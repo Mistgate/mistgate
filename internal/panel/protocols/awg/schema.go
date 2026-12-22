@@ -16,8 +16,8 @@ const settingsSchema = `{
   "type": "object",
   "properties": {
     "version": {
-      "type": "string", "enum": ["3.1", "2.0"], "default": "3.1",
-      "x-enum-labels": {"3.1": "AmneziaWG 3.1", "2.0": "AmneziaWG 2.0 (older clients)"},
+      "type": "string", "enum": ["3.1", "2.0", "wg"], "default": "3.1",
+      "x-enum-labels": {"3.1": "AmneziaWG 3.1", "2.0": "AmneziaWG 2.0 (older clients)", "wg": "WireGuard"},
       "title": "Protocol version",
       "description": "2.0 is for AmneziaVPN below 5.0.1.5 and for Mihomo below 1.19.30. One profile is one version: a user who needs both gets two devices.",
       "x-group": "basics", "x-widget": "segmented", "x-order": 10, "x-critical": true

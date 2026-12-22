@@ -53,14 +53,22 @@ func (*Protocol) Clients() []plugin.ClientSupport {
 
 func (*Protocol) Doctor() []protocols.Check { return nil } // the data is in AwgHealth
 
-// Summary: "UDP 51842 · AWG 3.1 · QUIC".
+// versionLabel is what people call a profile of the version.
+func versionLabel(v string) string {
+	if v == VersionWG {
+		return "WireGuard"
+	}
+	return "AWG " + v
+}
+
+// Summary: "UDP 51842 · AWG 3.1 · QUIC", "UDP 51842 · WireGuard".
 func (*Protocol) Summary(raw json.RawMessage) string {
 	s, errs := parse(raw)
 	if errs != nil {
 		return ""
 	}
-	parts := []string{"UDP " + strconv.Itoa(s.Port), "AWG " + s.Version}
-	if l := mimicry.Label(s.Obfuscation.Preset); l != "" && s.Obfuscation.Preset != mimicry.Custom {
+	parts := []string{"UDP " + strconv.Itoa(s.Port), versionLabel(s.Version)}
+	if l := mimicry.Label(s.Obfuscation.Preset); l != "" && s.Obfuscation.Preset != mimicry.Custom && s.Version != VersionWG {
 		parts = append(parts, l)
 	}
 	if s.Egress == "warp" {

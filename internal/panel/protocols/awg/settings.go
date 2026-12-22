@@ -14,7 +14,18 @@ import (
 const (
 	Version31 = "3.1"
 	Version20 = "2.0"
+	// VersionWG is plain WireGuard: no obfuscation at all. Only the panel knows it: a node gets it as a neutral 2.0
+	// inbound (wireVersion).
+	VersionWG = "wg"
 )
+
+// wireVersion is the version the engine is configured with: the node and the in-process checker.
+func (s Settings) wireVersion() string {
+	if s.Version == VersionWG {
+		return Version20
+	}
+	return s.Version
+}
 
 // Settings is the merged profile settings document (the secret, header_protection_key, in place). JSON names
 // are the schema property names; the schema test keeps the two in step.
@@ -147,7 +158,7 @@ func nodeSettings(s Settings, privateKey string) NodeSettings {
 		n.KeepaliveTimeout = o.KeepaliveTimeout
 		n.MaxHandshakeAttempts = o.MaxHandshakeAttempts
 	}
-	return NodeSettings{Version: s.Version, PrivateKey: privateKey, Obfuscation: n}
+	return NodeSettings{Version: s.wireVersion(), PrivateKey: privateKey, Obfuscation: n}
 }
 
 // parse decodes the settings strictly: an unknown key is an error, as it would be silently lost otherwise.

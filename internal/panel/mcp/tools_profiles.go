@@ -631,7 +631,7 @@ var profileCreateProcs = procs(
 
 var profileCreate = changeSpec[profileCreateArgs]{
 	name: "profile_create", min: ProfileAdmin, danger: true, procs: profileCreateProcs,
-	desc: "Create a protocol profile, optionally deploy it on nodes and add it to groups. The plan validates settings and every selected node and reports any lossy-port override; every change needs the owner's approval.",
+	desc: "Create a protocol profile, optionally deploy it on nodes and add it to groups. The plan validates settings and every selected node and reports any lossy-port override; every change needs the owner's approval. For awg, settings {\"version\":\"wg\"} make a plain WireGuard profile: no obfuscation, often blocked where VPNs are filtered, keys issued by the owner only.",
 	plan: func(c *call, a profileCreateArgs) (*planned, error) {
 		if err := checkName(a.Name); err != nil {
 			return nil, err
@@ -717,6 +717,9 @@ var profileCreate = changeSpec[profileCreateArgs]{
 		facts := []Fact{{Key: "profile_name", Value: nm(a.Name), Untrusted: true},
 			{Key: "profile_summary", Value: clean(preview.Msg.GetSummary(), 300), Untrusted: true}}
 		facts = append(facts, profileFormatsFacts(preview.Msg.GetFormats())...)
+		if slices.ContainsFunc(preview.Msg.GetWarnings(), func(w *adminv1.FieldError) bool { return w.GetCode() == "wg_visible" }) {
+			facts = append(facts, Fact{Key: "warnings", Value: "wg_visible"})
+		}
 		for _, id := range nodeIDs {
 			validated, err := c.cl.Profile.CreateInbound(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.CreateInboundRequest{
 				NodeId: id, Protocol: a.Protocol, SettingsJson: string(settingsJSON), PortOverride: portOverrides[id],

@@ -495,6 +495,9 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			}
 		}
 		if ad, ok := awgByID[d.ID]; ok {
+			if wireGuard(ad.ProfileSettingsJSON) {
+				continue // the owner's key: it counts in the limit and is not on the person's page
+			}
 			sd.LastSeen = ad.LastSeenAt
 			sd.AWG = &SubAWG{
 				ProfileID: ad.ProfileID, ProfileName: ad.ProfileName, Version: awgVersion([]byte(ad.ProfileSettingsJSON)),
@@ -504,6 +507,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		}
 		v.Devices = append(v.Devices, sd)
 	}
+	awgDevs = slices.DeleteFunc(slices.Clone(awgDevs), func(d store.AccessAWGDevice) bool { return wireGuard(d.ProfileSettingsJSON) })
 	v.DevicesUsed, v.DevicesIdle, v.LinkMode = data.LimitCount(), data.IdleCount(), data.LinkMode // TrustTunnel keys count; the Telegram key does not
 	if v.Status != StatusActive {
 		// The app keeps fetching after access ended: the touch is what lets health notice that the person is trying.
@@ -536,7 +540,10 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	}
 
 	rd := requestDevice{dev: data.Device, creds: data.DeviceCreds, hash: hash}
-	gs, full := data.Groups, data.Inbounds
+	// Plain WireGuard keys are the owner's only: no format of the link, the page or the client API lists or issues them.
+	gs, full := data.Groups, slices.DeleteFunc(data.Inbounds, func(f store.AccessInboundFull) bool {
+		return f.Profile.Protocol == awg.ID && wireGuard(f.Profile.SettingsJSON)
+	})
 	format := opt.Format
 	if format == "" {
 		format = plugin.FormatURIList
