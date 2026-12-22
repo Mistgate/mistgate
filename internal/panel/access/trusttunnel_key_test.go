@@ -196,19 +196,19 @@ func TestTrustTunnelLinksRequireAnActivePersonAndSwitch(t *testing.T) {
 	if _, err := e.s.issueTrustTunnelKey(e.ctx, "admin", r.user()); err != nil {
 		t.Fatal(err)
 	}
-	links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)
+	links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user())
 	if err != nil || !links.HasKey || len(links.Links) != 1 || links.Links[0].URI == "" {
 		t.Fatalf("active TrustTunnel links = %+v, %v", links, err)
 	}
 
 	e.sql(`UPDATE user SET disabled = 1 WHERE id = ?`, r.userID)
-	links, err = e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)
+	links, err = e.s.trustTunnelKeyLinks(e.ctx, r.user())
 	if err != nil || !links.HasKey || len(links.Links) != 0 {
 		t.Fatalf("disabled user's links = %+v, %v; want retained key and no URLs", links, err)
 	}
 
 	e.sql(`UPDATE user SET disabled = 0, expires_at = ? WHERE id = ?`, e.clock.Add(-time.Second).Unix(), r.userID)
-	links, err = e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)
+	links, err = e.s.trustTunnelKeyLinks(e.ctx, r.user())
 	if err != nil || !links.HasKey || len(links.Links) != 0 {
 		t.Fatalf("expired user's links = %+v, %v; want retained key and no URLs", links, err)
 	}
@@ -217,7 +217,7 @@ func TestTrustTunnelLinksRequireAnActivePersonAndSwitch(t *testing.T) {
 	if err := e.s.revokeTrustTunnelKey(e.ctx, "admin", r.userID); err != nil {
 		t.Fatal(err)
 	}
-	links, err = e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)
+	links, err = e.s.trustTunnelKeyLinks(e.ctx, r.user())
 	if err != nil || links.HasKey || len(links.Links) != 0 {
 		t.Fatalf("switch-off links = %+v, %v; want no key and no URLs", links, err)
 	}
@@ -228,7 +228,7 @@ func TestTrustTunnelSelfSignedKeyCarriesSkipNote(t *testing.T) {
 	if _, err := r.e.s.issueTrustTunnelKey(r.e.ctx, "admin", r.user()); err != nil {
 		t.Fatal(err)
 	}
-	links, err := r.e.s.trustTunnelKeyLinks(r.e.ctx, r.user(), false)
+	links, err := r.e.s.trustTunnelKeyLinks(r.e.ctx, r.user())
 	if err != nil || !links.HasKey || len(links.Links) != 1 {
 		t.Fatalf("self-signed result = %+v, %v", links, err)
 	}
@@ -251,7 +251,7 @@ func TestTrustTunnelKeyLinksUsePersonIPv6AndDNS(t *testing.T) {
 	if _, err := e.s.issueTrustTunnelKey(e.ctx, "admin", r.user()); err != nil {
 		t.Fatal(err)
 	}
-	links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)
+	links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user())
 	if err != nil || len(links.Links) != 1 {
 		t.Fatalf("links = %+v, %v", links, err)
 	}
@@ -292,7 +292,7 @@ func TestTrustTunnelKeyLinksIncludeOnlyTCPRelayTwins(t *testing.T) {
 	if _, err := e.s.issueTrustTunnelKey(e.ctx, "admin", r.user()); err != nil {
 		t.Fatal(err)
 	}
-	links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)
+	links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user())
 	if err != nil || len(links.Links) != 2 {
 		t.Fatalf("links = %+v, %v; want one direct path and one TCP relay twin", links, err)
 	}
@@ -361,7 +361,7 @@ func TestTrustTunnelKeyIssuedAtUsesUTC(t *testing.T) {
 	if _, err := r.e.s.issueTrustTunnelKey(r.e.ctx, "admin", r.user()); err != nil {
 		t.Fatal(err)
 	}
-	links, err := r.e.s.trustTunnelKeyLinks(r.e.ctx, r.user(), false)
+	links, err := r.e.s.trustTunnelKeyLinks(r.e.ctx, r.user())
 	if err != nil || links.IssuedAt.Location() != time.UTC {
 		t.Fatalf("key issue time = %v, %v", links.IssuedAt, err)
 	}
@@ -476,7 +476,7 @@ func TestTrustTunnelKeyLinksHaveTheIPv6TwinBeforeTheRelayTwins(t *testing.T) {
 		t.Fatal(err)
 	}
 	pathsOf := func() (keys, marks []string) {
-		links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)
+		links, err := e.s.trustTunnelKeyLinks(e.ctx, r.user())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -494,7 +494,7 @@ func TestTrustTunnelKeyLinksHaveTheIPv6TwinBeforeTheRelayTwins(t *testing.T) {
 	if strings.Join(keys, " ") != "direct ipv6 relay:nod_nl1" || marks[0] != "" || marks[1] != MarkIPv6 || !strings.HasPrefix(marks[2], MarkVia) {
 		t.Fatalf("paths with the entry = %v, marks %v; want the server, its IPv6 twin, the relay twin", keys, marks)
 	}
-	links := must(e.s.trustTunnelKeyLinks(e.ctx, r.user(), false)).Links
+	links := must(e.s.trustTunnelKeyLinks(e.ctx, r.user())).Links
 	direct, err := ttwire.DecodeDeepLink(links[0].URI)
 	if err != nil {
 		t.Fatal(err)

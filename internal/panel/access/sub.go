@@ -257,7 +257,7 @@ type SubOptions struct {
 	// Name is the server name a Mihomo proxy carries; nil = "<node> · <profile>".
 	Name func(SubServer) string
 	// NoTouch: the view is for the page, not for an app, so it writes nothing: no device, no credentials, no mark that the
-	// subscription was fetched. A server the person has no credentials for yet is shown with a throwaway secret.
+	// subscription was fetched (but see ttLinks). A server the person has no credentials for yet is shown with a throwaway secret.
 	NoTouch bool
 	// NoPageData: the view is for an app, so it leaves out what only the user page shows (the DNS of each node, the
 	// presets they name, the keys that hold an older DNS) and does not read it.
@@ -272,9 +272,10 @@ type SubOptions struct {
 	// Capabilities are the parsed X-Mistgate-Caps values used only by the Mistgate settings renderer.
 	Capabilities []string
 
-	// issue: a view that hands out a new key (the admin issues a TrustTunnel key), so the mark of its node is stored, as for an
-	// app's fetch. preview: an admin's preview of a profile, which shows what the person would get and writes nothing.
-	issue, preview bool
+	// ttLinks: the view shows TrustTunnel links to be taken (the person's page, the admin's card), and no app fetches them later:
+	// so the mark of their nodes is stored here, as for an app's fetch. It is written once in the life of a node.
+	// preview: an admin's preview of a profile, which shows what the person would get and writes nothing.
+	ttLinks, preview bool
 }
 
 // Subscription resolves a token. The lookup is by sha256(token), so the comparison never sees the token
@@ -312,6 +313,7 @@ func (s *Service) SubscriptionWith(ctx context.Context, token string, opt SubOpt
 		return SubView{}, err
 	}
 	s.tokens.add(k)
+	opt.ttLinks = opt.IncludeTrustTunnel
 	return s.subView(ctx, u, !opt.NoTouch, opt)
 }
 
@@ -873,7 +875,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if err != nil {
 			return SubView{}, err
 		}
-		v.TrustTunnel, err = s.trustTunnelServers(ctx, u, gs, full, data.Relays, string(pt), s.viewMark(touch, opt), opt)
+		v.TrustTunnel, err = s.trustTunnelServers(ctx, u, gs, full, data.Relays, string(pt), s.viewMark(touch || opt.ttLinks, opt), opt)
 		if err != nil {
 			return SubView{}, err
 		}

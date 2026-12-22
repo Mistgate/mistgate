@@ -13,8 +13,8 @@ import (
 
 // The DNS preset with the node's resolver (dns.NodeResolverPresetID) in what access renders: dns.Preset.ForNodes decides, from
 // the node facts that come with the read of the inbounds, so it costs a person without that preset nothing. This file says
-// which nodes an answer uses and whether it may store their mark: an app's fetch and a key that is handed out do, the page
-// and a preview do not.
+// which nodes an answer uses and whether it may store their mark: an app's fetch, a key that is handed out and a TrustTunnel
+// link that is shown do, the rest of the page and a preview do not.
 
 // resolverMarkTimeout bounds the one write of an answer that hands the address out.
 const resolverMarkTimeout = 5 * time.Second
@@ -43,7 +43,7 @@ func (s *Service) giveResolver(ctx context.Context, nodeIDs []string) error {
 // viewMark is the dns.Mark of a view (subView): touch = an app's fetch.
 func (s *Service) viewMark(touch bool, opt SubOptions) dns.Mark {
 	switch {
-	case touch || opt.issue:
+	case touch:
 		return s.giveResolver
 	case opt.preview:
 		return dns.PreviewMark

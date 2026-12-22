@@ -101,16 +101,8 @@ func (s *Service) revokeTrustTunnelKey(ctx context.Context, by, userID string) e
 	return nil
 }
 
-// markTrustTunnelNodes stores the marks a key issued with a person's card needs: the person may only ever take its links from
-// their page, which writes nothing, so the links are rendered once as handed out. The key is made whatever happens here.
-func (s *Service) markTrustTunnelNodes(ctx context.Context, u store.AccessUser) {
-	if _, err := s.trustTunnelKeyLinks(ctx, u, true); err != nil {
-		s.log.Warn("access: TrustTunnel links of a new key", "code", "trusttunnel_resolver_mark_failed", "user", u.ID, "err", err)
-	}
-}
-
-// trustTunnelKeyLinks are the links of the person's key; issue: the key was just issued, so the links are handed out.
-func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser, issue bool) (TrustTunnelKeyLinks, error) {
+// trustTunnelKeyLinks are the links of the person's key, for whoever takes them from the admin's card.
+func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser) (TrustTunnelKeyLinks, error) {
 	out := TrustTunnelKeyLinks{Links: []SubServer{}}
 	dev, cred, err := s.st.Access().TrustTunnelKey(ctx, u.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -126,7 +118,7 @@ func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser, i
 	if _, status := currentSubscriptionUser(u, s.now()); status != StatusActive {
 		return out, nil
 	}
-	v, err := s.subView(ctx, u, false, SubOptions{NoPageData: true, IncludeTrustTunnel: true, issue: issue})
+	v, err := s.subView(ctx, u, false, SubOptions{NoPageData: true, IncludeTrustTunnel: true, ttLinks: true})
 	if err != nil {
 		return TrustTunnelKeyLinks{}, s.internal("TrustTunnel links", err)
 	}
