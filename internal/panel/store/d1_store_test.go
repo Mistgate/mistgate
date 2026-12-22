@@ -675,7 +675,7 @@ func TestD1FleetBatchSmoke(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := st.Enroll(ctx, []byte("d1-enroll-token"), []byte("d1-key"), now, func(nodeID string) (CertRow, error) {
+	result, err := st.Enroll(ctx, []byte("d1-enroll-token"), []byte("d1-key"), now, false, func(nodeID string) (CertRow, error) {
 		return CertRow{Serial: "serial-d1", NodeID: nodeID, CAID: "cas_d1", PEM: "certificate", NotBefore: now,
 			NotAfter: now.Add(24 * time.Hour), IssuedAt: now}, nil
 	})

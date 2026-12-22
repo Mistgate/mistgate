@@ -276,6 +276,9 @@ func (a *Agent) handshakeLink(ctx, hctx context.Context, endpoint *url.URL, clie
 		return nil, nil, reason
 	}
 	typ, frame, err = agentlink.ReadFrame(hctx, ws)
+	if websocket.CloseStatus(err) == websocket.StatusPolicyViolation {
+		a.certRefusals.Add(1) // the panel closes the link this way when it does not accept the proof; a lost link does not
+	}
 	if err != nil || typ != websocket.MessageBinary {
 		return refuse(errors.New("panel link authentication failed"))
 	}

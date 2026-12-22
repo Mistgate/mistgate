@@ -24,7 +24,7 @@ func TestRenewCertGuard(t *testing.T) {
 		if _, err := s.CreateEnrollment(ctx, &NodeRow{ID: id, Name: name, Address: name + ".example.com"}, "", []byte("tok-"+id), "adm_test", now, now.Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Enroll(ctx, []byte("tok-"+id), []byte("key-"+id), now, func(nodeID string) (CertRow, error) {
+		if _, err := s.Enroll(ctx, []byte("tok-"+id), []byte("key-"+id), now, false, func(nodeID string) (CertRow, error) {
 			return certRow("e-"+id, nodeID, now), nil
 		}); err != nil {
 			t.Fatal(err)
@@ -83,7 +83,7 @@ func TestRenewCertGuard(t *testing.T) {
 		if _, err := s.CreateEnrollment(ctx, nil, "nod_b", []byte("tok-again"), "adm_test", at, at.Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Enroll(ctx, []byte("tok-again"), []byte("key-again"), at, func(nodeID string) (CertRow, error) {
+		if _, err := s.Enroll(ctx, []byte("tok-again"), []byte("key-again"), at, false, func(nodeID string) (CertRow, error) {
 			return certRow("e2-nod_b", nodeID, at), nil
 		}); err != nil {
 			t.Fatal(err)

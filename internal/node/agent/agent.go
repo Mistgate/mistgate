@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/gen/mistgate/agent/v1/agentv1connect"
@@ -343,6 +344,9 @@ type Agent struct {
 	renewReply   chan *pb.RenewResponse // the link renewal waiting for its answer (identity.go), nil = none
 	renewTimeout time.Duration          // 0 = 2 min: how long a link renewal waits for the answer
 	renewRetry   time.Duration          // 0 = 20 s: how soon a link renewal that found no session is tried again
+	renewWake    chan struct{}          // ends renewLoop's wait: a session on the previous certificate is up
+
+	certRefusals atomic.Int32 // refusals of the node certificate since the last session (identity_previous.go)
 }
 
 const (
@@ -538,7 +542,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		linkVolumes:   map[linkCounterKey]linkCounterVolume{},
 		linkWindow:    defaultLinkCounterWindow,
 		backoffMin:    time.Second, backoffMax: time.Minute,
-		renewEvery: time.Hour, sweepEvery: 30 * time.Second,
+		renewEvery: time.Hour, sweepEvery: 30 * time.Second, renewWake: make(chan struct{}, 1),
 		commitTick: commitTick, commitSettle: commitSettle, upd: cfg.Updater,
 	}
 	reader := cfg.OSUpdateReader
@@ -873,6 +877,7 @@ func (a *Agent) connectLoop(ctx context.Context) {
 	delay := a.backoffMin
 	path := &panelPath{since: time.Now()}
 	for ctx.Err() == nil {
+		a.tryOtherIdentity()
 		via := a.choosePanelPath(path)
 		started := time.Now()
 		epoch := a.sessionEpoch.Load()
@@ -1549,7 +1554,11 @@ func (a *Agent) mtlsSessionOnRoute(ctx context.Context, viaNodeID string, onEsta
 		connect.WithReadMaxBytes(64<<20)).Connect(sctx)
 	transport := &connectAgentTransport{ctx: sctx, stream: stream, client: client, hosted: access != nil,
 		routeAccess: preference, onEstablished: onEstablished}
-	return a.runSession(cancel, transport, viaNodeID)
+	err := a.runSession(cancel, transport, viaNodeID)
+	if certRefused(err) {
+		a.certRefusals.Add(1)
+	}
+	return err
 }
 
 // linkSession runs a session over the signed WebSocket link that dial opens.
@@ -1648,6 +1657,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 		return errors.New("first panel message is not HelloAck")
 	}
 	a.sessionEpoch.Add(1)
+	a.certRefusals.Store(0)
 	a.sessionAckAt = time.Now()
 	switch t := stream.(type) {
 	case *websocketAgentTransport:
@@ -1696,6 +1706,12 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	}
 	a.cur.Store(s)
 	defer a.cur.CompareAndSwap(s, nil)
+	if id := a.id.Load(); id != nil && id.previous {
+		select {
+		case a.renewWake <- struct{}{}: // the panel knows the previous certificate: give it a current one now
+		default:
+		}
+	}
 	if a.settings.Load().GetOsStatus() {
 		a.sendOsStatusSnapshot(s)
 		a.wakeOsStatusReader()
@@ -1907,7 +1923,9 @@ func (a *Agent) dispatch(s *session, msg *pb.ConnectResponse) {
 
 // push queues a reliable message and wakes the current stream's writer.
 func (a *Agent) push(m *pb.ConnectRequest) {
-	a.out.push(m)
+	if a.out.push(m) == 0 {
+		a.log.Warn("a message too large for the panel was dropped", "code", "panel_message_too_large", "bytes", proto.Size(m))
+	}
 	if s := a.cur.Load(); s != nil {
 		s.poke()
 	}
@@ -2331,6 +2349,7 @@ func wipeState(dir string) error {
 		return fmt.Errorf("%s does not look like an agent state directory", root)
 	}
 	_ = os.Remove(filepath.Join(root, fileIdentity))
+	_ = os.Remove(filepath.Join(root, filePrevIdentity))
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return err

@@ -315,8 +315,8 @@ type Node struct {
 	// The owner's short text for people, shown next to this server in the Mistgate app ("" = none). Up to 40 characters. The node's
 	// name is never shown to them.
 	PublicLabel string `protobuf:"bytes,37,opt,name=public_label,json=publicLabel,proto3" json:"public_label,omitempty"`
-	// The node has opened an encrypted link session at least once, so the panel no longer accepts an unencrypted one from it
-	// (re-enrolling the node clears this). False for a node that never used the link or only with an agent too old to encrypt.
+	// The node's agent is known to encrypt its link (it has opened such a session, or its enrolment showed that it can), so
+	// the panel no longer accepts an unencrypted one from it. Re-enrolling the node starts this afresh.
 	LinkSealed bool `protobuf:"varint,38,opt,name=link_sealed,json=linkSealed,proto3" json:"link_sealed,omitempty"`
 	// Bytes this node passed on as a relay entry since 00:00 (the same day boundary as traffic_today_bytes). Until agents count the
 	// way back it is the direction towards the exits only.

@@ -282,3 +282,71 @@ func TestLinkMarkAfterPanelUpdate(t *testing.T) {
 		t.Fatal("a plain session marked the node")
 	}
 }
+
+// An enrolment that proves the token comes from an agent that seals its link: the node is marked at once, so no unsealed
+// session is accepted even before its first one. A token sent in clear (an older agent's) leaves it unmarked.
+func TestProvenEnrolmentMarksTheNodeSealed(t *testing.T) {
+	e := newEnv(t)
+	cli := linkEnrollServer(t, e)
+	enrol := func(name string, proven bool) *agent {
+		id, token, _ := e.createEnrollment(name, name+".example.com")
+		key, csr := newCSR(t)
+		req := &agentv1.EnrollRequest{CsrDer: csr, ApiVersion: APIVersion, EnrollmentToken: token}
+		if proven {
+			req.EnrollmentToken = ""
+			req.EnrollmentKey, req.EnrollmentSignature = agentlink.SignEnroll(token, csr)
+		}
+		resp, err := cli.Enroll(e.ctx, connect.NewRequest(req))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e.identity(id, key, resp.Msg.CertificatePem)
+	}
+	pn, _, err := LinkChallenge(linkV2Audience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name   string
+		proven bool
+	}{{"de1", true}, {"nl1", false}} {
+		a := enrol(c.name, c.proven)
+		if n, err := e.st.Node(e.ctx, a.nodeID); err != nil || n.LinkSealed != c.proven {
+			t.Fatalf("%s: sealed = %v, err %v", c.name, n.LinkSealed, err)
+		}
+		if _, _, ok := acceptLink(t, e, a, linkAuthFrame(t, a, false, linkV2Audience, pn, plainNonce(t)), pn); ok == c.proven {
+			t.Errorf("%s: unsealed session accepted = %v", c.name, ok)
+		}
+	}
+}
+
+// The offline enrolment over SSH is only done by agents that seal their link.
+func TestOfflineEnrolmentMarksTheNodeSealed(t *testing.T) {
+	e := newEnv(t)
+	id, token, _ := e.createEnrollment("de1", "de1.example.com")
+	_, csr := newCSR(t)
+	if _, _, _, err := e.f.EnrollInSession(e.ctx, token, csr); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.st.Node(e.ctx, id); err != nil || !n.LinkSealed {
+		t.Fatalf("sealed = %v, err %v", n.LinkSealed, err)
+	}
+}
+
+// A sealed session whose mark cannot be saved is refused; the agent dials again.
+func TestLinkAcceptNeedsTheSealMarkSaved(t *testing.T) {
+	e := newEnv(t)
+	a := e.enroll("de1")
+	e.exec(`CREATE TRIGGER no_seal_mark BEFORE UPDATE OF link_sealed ON node BEGIN SELECT RAISE(ABORT, 'read only'); END`)
+	pn, _, err := LinkChallenge(linkV2Audience)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealNonce, err := agentlink.SealNonce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := acceptLink(t, e, a, linkAuthFrame(t, a, true, linkV2Audience, pn, sealNonce), pn); ok {
+		t.Error("a session was opened without the mark")
+	}
+}

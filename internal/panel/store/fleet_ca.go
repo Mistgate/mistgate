@@ -283,8 +283,9 @@ type EnrollResult struct {
 // Enroll consumes a one-time token. keyHash is sha256 of the CSR public key; issue signs a certificate
 // for the node after the reads and before the guarded batch (only for a first use). Errors: ErrEnrollToken,
 // ErrNodeRetired. A repeat with the same token and key within 10 minutes of first use returns the
-// stored certificate. Every other certificate of the node is revoked (re-enrollment).
-func (s *Store) Enroll(ctx context.Context, tokenHash, keyHash []byte, now time.Time, issue func(nodeID string) (CertRow, error)) (EnrollResult, error) {
+// stored certificate. Every other certificate of the node is revoked (re-enrollment). sealed marks the node as one that
+// seals its link (node.link_sealed): the exchange showed that its agent can.
+func (s *Store) Enroll(ctx context.Context, tokenHash, keyHash []byte, now time.Time, sealed bool, issue func(nodeID string) (CertRow, error)) (EnrollResult, error) {
 	type enrollSnapshot struct {
 		id, nodeID string
 		expires    int64
@@ -369,6 +370,10 @@ func (s *Store) Enroll(ctx context.Context, tokenHash, keyHash []byte, now time.
 	if err != nil {
 		return EnrollResult{}, err
 	}
+	linkSealed := 0
+	if sealed {
+		linkSealed = 1
+	}
 	_, err = s.batch(ctx,
 		guard(`EXISTS (SELECT 1 FROM enrollment_token t JOIN node n ON n.id = t.node_id
 			WHERE t.id = ? AND t.used_at IS NULL AND t.expires_at > ? AND n.state <> 'retired')`, snap.id, now.Unix()),
@@ -376,7 +381,8 @@ func (s *Store) Enroll(ctx context.Context, tokenHash, keyHash []byte, now time.
 			Args: []any{unix(now), snap.nodeID, unix(now)}},
 		insertCertStmt(c),
 		Stmt{Query: `UPDATE enrollment_token SET used_at = ?, csr_key_hash = ?, issued_serial = ? WHERE id = ?`, Args: []any{unix(now), keyHash, c.Serial, snap.id}},
-		Stmt{Query: `UPDATE node SET cert_serial = ?, link_sealed = 0 WHERE id = ?`, Args: []any{c.Serial, snap.nodeID}}, // a new enrolment starts the link mark afresh
+		// a new enrolment starts the link mark afresh
+		Stmt{Query: `UPDATE node SET cert_serial = ?, link_sealed = ? WHERE id = ?`, Args: []any{c.Serial, linkSealed, snap.nodeID}},
 	)
 	if errors.Is(err, errGuard) {
 		snap, err = readSnapshot()
