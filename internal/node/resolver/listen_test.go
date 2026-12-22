@@ -171,7 +171,7 @@ func TestListenLimitsPerSourceIP(t *testing.T) {
 	q.SetQuestion("example.com.", dns.TypeA)
 	var wg sync.WaitGroup
 	var refused atomic.Int32
-	for i := 0; i < 260; i++ {
+	for i := 0; i < 400; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

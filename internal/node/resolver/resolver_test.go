@@ -864,7 +864,7 @@ func TestEachFlowHasItsOwnRateLimit(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, engine.Egress, string) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
 		first := open(t, w, magicAddr)
 		refused := 0
-		for range 260 { // the bucket of a client holds 200
+		for range 400 { // the bucket of a client holds 200 and gets 50 a second
 			if rcodeOf(t, first) == dns.RcodeRefused {
 				refused++
 			}
@@ -898,7 +898,7 @@ func TestOnePersonHasOneRateLimit(t *testing.T) {
 			t.Fatalf("question %d: rcode %d", i, rc)
 		}
 	}
-	if answered >= 450 { // 200 and what flows back at 50 a second, with time to spare for a slow machine
+	if answered >= 400 { // 200 and what flows back at 50 a second; a bucket for each address would give 400 at least
 		t.Fatalf("one person got %d answers", answered)
 	}
 	for name, open := range map[string]func(*testing.T, engine.Egress, string) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
@@ -1033,7 +1033,7 @@ func TestListOutlivesTheCore(t *testing.T) {
 	h := New(func() []string { return servers }, func() bool { return true }, nil)
 	h.SetBlocklist(blocklist(t, "example.com"))
 	var cores []*core.Resolver
-	for _, server := range []string{"192.0.2.1", "192.0.2.2"} {
+	for _, server := range []string{"192.0.2.1", "192.0.2.2", "192.0.2.2"} {
 		servers = []string{server}
 		if !isBlocked(t, h.ask(context.Background(), query(1), "anna", false, true)) {
 			t.Errorf("not blocked with the server %s", server)
