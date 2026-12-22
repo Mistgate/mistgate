@@ -392,7 +392,7 @@ func (u *udpConn) ReadFrom(b []byte) (int, string, error) {
 		default:
 		}
 		// ponytail: a read already blocked here holds a resolver answer until a socket packet arrives; mixing DNS on
-		// 192.0.2.53 into a session that began elsewhere is rare. A per-session pump would fix it at 64 KiB a session.
+		// the resolver's addresses into a session that began elsewhere is rare. A per-session pump would fix it at 64 KiB a session.
 		return c.ReadFrom(b)
 	}
 	select {

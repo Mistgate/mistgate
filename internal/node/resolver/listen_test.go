@@ -507,11 +507,14 @@ func TestPipeClosesAfterATornAnswer(t *testing.T) {
 func TestListenerAnswersNothingWhenOff(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
+	var on atomic.Bool
+	on.Store(true)
+	r.on = on.Load
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
-	r.on = func() bool { return false }
+	on.Store(false)
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
 	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()

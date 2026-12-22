@@ -836,9 +836,9 @@ func rcodeOf(t *testing.T, ask func([]byte) []byte) int {
 	return r.Rcode
 }
 
-// flowTCP and flowUDP open one session to the resolver and return a way to ask it.
-func flowTCP(t *testing.T, w engine.Egress) func([]byte) []byte {
-	c, _ := w.TCP(magicAddr)
+// flowTCP and flowUDP open one session to an address of the resolver and return a way to ask it.
+func flowTCP(t *testing.T, w engine.Egress, addr string) func([]byte) []byte {
+	c, _ := w.TCP(addr)
 	t.Cleanup(func() { c.Close() })
 	c.SetDeadline(time.Now().Add(20 * time.Second))
 	return func(q []byte) []byte {
@@ -850,19 +850,19 @@ func flowTCP(t *testing.T, w engine.Egress) func([]byte) []byte {
 		return b
 	}
 }
-func flowUDP(t *testing.T, w engine.Egress) func([]byte) []byte {
-	u, _ := w.UDP(magicAddr)
+func flowUDP(t *testing.T, w engine.Egress, addr string) func([]byte) []byte {
+	u, _ := w.UDP(addr)
 	t.Cleanup(func() { u.Close() })
 	return func(q []byte) []byte {
-		u.WriteTo(q, magicAddr)
+		u.WriteTo(q, addr)
 		a, _ := readOne(t, u)
 		return a.b
 	}
 }
 func TestEachFlowHasItsOwnRateLimit(t *testing.T) {
 	w := engine.ForUser(testResolver().Wrap(new(fakeEgress)), "") // nobody is named
-	for name, open := range map[string]func(*testing.T, engine.Egress) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
-		first := open(t, w)
+	for name, open := range map[string]func(*testing.T, engine.Egress, string) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
+		first := open(t, w, magicAddr)
 		refused := 0
 		for range 260 { // the bucket of a client holds 200
 			if rcodeOf(t, first) == dns.RcodeRefused {
@@ -872,7 +872,7 @@ func TestEachFlowHasItsOwnRateLimit(t *testing.T) {
 		if refused == 0 {
 			t.Errorf("%s: a flood was never refused", name)
 		}
-		if rc := rcodeOf(t, open(t, w)); rc != dns.RcodeSuccess {
+		if rc := rcodeOf(t, open(t, w, magicAddr)); rc != dns.RcodeSuccess {
 			t.Errorf("%s: a new flow was refused (rcode %d) because of another one", name, rc)
 		}
 	}
@@ -884,9 +884,8 @@ func TestOnePersonHasOneRateLimit(t *testing.T) {
 	var flows []func([]byte) []byte
 	for _, w := range []engine.Egress{direct, warp} {
 		anna := engine.ForUser(w, "anna")
-		flows = append(flows, flowTCP(t, anna))
-		for range 4 {
-			flows = append(flows, flowUDP(t, anna))
+		for _, addr := range []string{magicAddr, blockAddr} { // the two addresses are one resolver
+			flows = append(flows, flowTCP(t, anna, addr), flowUDP(t, anna, addr), flowUDP(t, anna, addr))
 		}
 	}
 	// 600 questions are under 200 a session, so only a bucket shared by all of them runs dry.
@@ -902,8 +901,8 @@ func TestOnePersonHasOneRateLimit(t *testing.T) {
 	if answered >= 450 { // 200 and what flows back at 50 a second, with time to spare for a slow machine
 		t.Fatalf("one person got %d answers", answered)
 	}
-	for name, open := range map[string]func(*testing.T, engine.Egress) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
-		again := open(t, engine.ForUser(warp, "anna"))
+	for name, open := range map[string]func(*testing.T, engine.Egress, string) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
+		again := open(t, engine.ForUser(warp, "anna"), blockAddr)
 		refused := 0
 		for range 250 { // more than a full bucket
 			if rcodeOf(t, again) == dns.RcodeRefused {
@@ -914,7 +913,7 @@ func TestOnePersonHasOneRateLimit(t *testing.T) {
 			t.Errorf("%s: a new session of the same person got a bucket of its own", name)
 		}
 	}
-	if rc := rcodeOf(t, flowUDP(t, engine.ForUser(direct, "boris"))); rc != dns.RcodeSuccess {
+	if rc := rcodeOf(t, flowUDP(t, engine.ForUser(direct, "boris"), magicAddr)); rc != dns.RcodeSuccess {
 		t.Fatalf("another person was refused: rcode %d", rc)
 	}
 	plain := new(fakeEgress)
@@ -964,96 +963,98 @@ func TestRebuildKeySeparatesServers(t *testing.T) {
 	}
 }
 
-// The two addresses are told apart for each query, and the list outlives the core, which is built anew for other servers.
-func TestBlockingAddress(t *testing.T) {
-	h := testResolver()
-	list := func(name string) *core.Blocklist {
-		l, err := core.ReadBlocklist(strings.NewReader("# mistgate blocklist 1\n" + name + "\n"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return l
-	}
-	w := engine.ForUser(h.Wrap(new(fakeEgress)), "anna")
-	u, err := w.UDP(magicAddr)
+func blocklist(t *testing.T, name string) *core.Blocklist {
+	t.Helper()
+	l, err := core.ReadBlocklist(strings.NewReader("# mistgate blocklist 1\n" + name + "\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer u.Close()
-	udp := func(addr string) []byte {
-		if _, err := u.WriteTo(query(7), addr); err != nil {
-			t.Fatal(err)
-		}
-		a, err := readOne(t, u)
-		if err != nil || a.from != addr {
-			t.Fatalf("an answer from %q, %v, want %q", a.from, err, addr)
-		}
-		return a.b
+	return l
+}
+
+func isBlocked(t *testing.T, b []byte) bool {
+	t.Helper()
+	var m dns.Msg
+	if err := m.Unpack(b); err != nil || m.Rcode != dns.RcodeSuccess {
+		t.Errorf("%v, %v", err, &m)
 	}
-	tcp := func(addr string) []byte {
-		c, err := w.TCP(addr)
+	return len(m.Answer) == 1 && strings.HasSuffix(m.Answer[0].String(), "\t0.0.0.0")
+}
+
+// The two addresses are told apart for each query, whichever of them the session began with, and neither opens a socket.
+func TestBlockingAddress(t *testing.T) {
+	h, e := testResolver(), new(fakeEgress)
+	w := h.Wrap(e)
+	asks := map[string]func(string) []byte{"TCP": func(addr string) []byte { return flowTCP(t, w, addr)(query(7)) }}
+	for _, first := range []string{magicAddr, blockAddr} {
+		u, err := w.UDP(first)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close()
-		c.SetDeadline(time.Now().Add(20 * time.Second))
-		if _, err := c.Write(frame(query(7))); err != nil {
-			t.Fatal(err)
+		defer u.Close()
+		asks["UDP from "+first] = func(addr string) []byte {
+			if _, err := u.WriteTo(query(7), addr); err != nil {
+				t.Fatal(err)
+			}
+			a, err := readOne(t, u)
+			if err != nil || a.from != addr {
+				t.Fatalf("an answer from %q, %v, want %q", a.from, err, addr)
+			}
+			return a.b
 		}
-		var hdr [2]byte
-		if _, err := io.ReadFull(c, hdr[:]); err != nil {
-			t.Fatal(err)
-		}
-		b := make([]byte, binary.BigEndian.Uint16(hdr[:]))
-		if _, err := io.ReadFull(c, b); err != nil {
-			t.Fatal(err)
-		}
-		return b
 	}
-	check := func(when string, blocked bool) {
-		t.Helper()
-		for proto, ask := range map[string]func(string) []byte{"UDP": udp, "TCP": tcp} {
-			for _, addr := range []string{magicAddr, blockAddr, magicAddr} {
-				var m dns.Msg
-				if err := m.Unpack(ask(addr)); err != nil {
-					t.Fatal(err)
-				}
-				got := len(m.Answer) == 1 && strings.HasSuffix(m.Answer[0].String(), "\t0.0.0.0")
-				if want := blocked && addr == blockAddr; m.Rcode != dns.RcodeSuccess || got != want {
-					t.Errorf("%s, %s, %s: blocked %v, want %v: %v", when, proto, addr, got, want, &m)
+	for _, step := range []struct {
+		name    string
+		list    *core.Blocklist
+		blocked bool
+	}{
+		{"no list yet", nil, false},
+		{"with a list", blocklist(t, "example.com"), true},
+		{"with another list", blocklist(t, "ads.example"), false},
+		{"the list taken away", nil, false},
+	} {
+		h.SetBlocklist(step.list)
+		for how, ask := range asks {
+			for _, addr := range []string{blockAddr, magicAddr, blockAddr} {
+				if got, want := isBlocked(t, ask(addr)), step.blocked && addr == blockAddr; got != want {
+					t.Errorf("%s, %s, asked %s: blocked %v, want %v", step.name, how, addr, got, want)
 				}
 			}
 		}
 	}
-	check("no list yet", false)
-	h.SetBlocklist(list("example.com"))
-	check("with a list", true)
-	h.mu.Lock()
-	h.r = testResolver().r // as after a change of the servers
-	h.mu.Unlock()
-	check("with another core", true)
-	h.SetBlocklist(list("ads.example"))
-	check("with another list", false)
-	h.SetBlocklist(nil)
-	check("the list taken away", false)
+	if udp, _, _ := e.count(); udp != 0 || e.tcp != 0 {
+		t.Errorf("the egress saw %d UDP and %d TCP sessions", udp, e.tcp)
+	}
 }
 
-func TestListChangesUnderLoad(t *testing.T) {
-	h := testResolver()
-	l, err := core.ReadBlocklist(strings.NewReader("# mistgate blocklist 1\nexample.com\n"))
-	if err != nil {
-		t.Fatal(err)
+// The core is built anew for other servers; the list stays.
+func TestListOutlivesTheCore(t *testing.T) {
+	servers := []string{"192.0.2.1"}
+	h := New(func() []string { return servers }, func() bool { return true }, nil)
+	h.SetBlocklist(blocklist(t, "example.com"))
+	var cores []*core.Resolver
+	for _, server := range []string{"192.0.2.1", "192.0.2.2"} {
+		servers = []string{server}
+		if !isBlocked(t, h.ask(context.Background(), query(1), "anna", false, true)) {
+			t.Errorf("not blocked with the server %s", server)
+		}
+		cores = append(cores, h.r)
 	}
-	h.SetBlocklist(l)
+	if cores[0] == cores[1] {
+		t.Error("the core was not built anew")
+	}
+}
+
+// For the race detector: a list may be replaced while it is read. The answer is good with and without it.
+func TestListChangesUnderLoad(t *testing.T) {
+	h, l := testResolver(), blocklist(t, "example.com")
 	var wg sync.WaitGroup
 	for i := range 4 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for range 50 {
-				if a := h.ask(context.Background(), query(1), fmt.Sprint(i), false, true); len(a) == 0 {
-					t.Error("no answer")
-				}
+				isBlocked(t, h.ask(context.Background(), query(1), fmt.Sprint(i), false, true))
 			}
 		}()
 	}
