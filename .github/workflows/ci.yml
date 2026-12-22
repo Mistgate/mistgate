@@ -100,6 +100,28 @@ jobs:
           n=$(jq -s '[.[] | .finding? // empty | select(.osv != "GO-2026-5288" and .osv != "GO-2026-6651" and .trace[0].function != null)] | length' vuln.json)
           if [ "$n" -gt 0 ]; then go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...; exit 1; fi
 
+  wireguard-interop:
+    # Stock WireGuard clients against the node's AmneziaWG engine with neutral parameters (plain WireGuard, issue #221):
+    # golang.zx2c4.com/wireguard, which job go also runs, here under -race; and the kernel's wireguard module with wg(8), which
+    # needs root, network namespaces and a hosted runner's kernel.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends iproute2 iputils-ping nftables wireguard-tools
+      - run: go test -race -c -o "$RUNNER_TEMP/awg.test" ./internal/node/awg/
+      - name: userspace WireGuard client
+        run: '"$RUNNER_TEMP/awg.test" -test.run "^TestStockWireGuard" -test.v -test.count=1 -test.timeout=5m'
+      - name: kernel WireGuard client
+        shell: bash # pipefail
+        run: |
+          sudo modprobe wireguard
+          sudo MG_ROOT_TESTS=1 "$RUNNER_TEMP/awg.test" -test.run '^TestStandStockWireGuardKernel$' -test.v -test.count=1 -test.timeout=5m | tee "$RUNNER_TEMP/kernel.log"
+          grep -q '^--- PASS: TestStandStockWireGuardKernel' "$RUNNER_TEMP/kernel.log" # a skipped test must not pass for a proof
+
   buf:
     runs-on: ubuntu-24.04
     steps:
