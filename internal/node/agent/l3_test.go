@@ -1167,6 +1167,7 @@ func TestDoctorSeesTheL3Path(t *testing.T) {
 func TestTunnelResolverFollowsFirewall(t *testing.T) {
 	calls := make(chan []netip.Prefix, 10)
 	x := newL3Tuned(t, 3, false, func(a *Agent) {
+		a.sweepEvery = time.Hour // a sweep would ask for the sockets on its own, between the steps
 		a.cfg.ResolverListen = func(want []netip.Prefix) (served []netip.Addr, err error) {
 			calls <- append([]netip.Prefix(nil), want...)
 			for _, p := range want {
@@ -1225,6 +1226,7 @@ func TestTunnelResolverFollowsFirewall(t *testing.T) {
 func TestNodeResolverOffByDefault(t *testing.T) {
 	calls := make(chan []netip.Prefix, 32)
 	x := newL3Tuned(t, 3, false, func(a *Agent) {
+		a.sweepEvery = time.Hour // a sweep would ask for the sockets on its own, between the steps
 		a.cfg.ResolverListen = func(want []netip.Prefix) (served []netip.Addr, err error) {
 			calls <- append([]netip.Prefix(nil), want...)
 			for _, p := range want {
