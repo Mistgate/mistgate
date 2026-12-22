@@ -139,6 +139,7 @@ func (c *clientImpl) connect() (*HandshakeInfo, error) {
 		return nil, coreErrs.ConnectError{Err: err}
 	}
 	if resp.StatusCode != protocol.StatusAuthOK {
+		_ = resp.Body.Close()
 		_ = conn.CloseWithError(closeErrCodeProtocolError, "")
 		_ = tr.Close()
 		_ = pktConn.Close()
@@ -150,7 +151,7 @@ func (c *clientImpl) connect() (*HandshakeInfo, error) {
 	if authResp.RxAuto {
 		// Server asks client to use bandwidth detection,
 		// ignore local bandwidth config and use the configured congestion controller.
-		congestion.UseConfiguredCounting(conn, c.config.CongestionConfig.Type, c.config.CongestionConfig.BBRProfile)
+		congestion.UseConfigured(conn, c.config.CongestionConfig.Type, c.config.CongestionConfig.BBRProfile)
 	} else {
 		// actualTx = min(serverRx, clientTx)
 		actualTx = authResp.Rx
@@ -159,10 +160,10 @@ func (c *clientImpl) connect() (*HandshakeInfo, error) {
 			actualTx = c.config.BandwidthConfig.MaxTx
 		}
 		if actualTx > 0 {
-			congestion.UseBrutalCounting(conn, actualTx, c.config.BandwidthConfig.DisableLossCompensation)
+			congestion.UseBrutal(conn, actualTx, c.config.BandwidthConfig.DisableLossCompensation)
 		} else {
 			// We don't know our own bandwidth either, use the configured congestion controller.
-			congestion.UseConfiguredCounting(conn, c.config.CongestionConfig.Type, c.config.CongestionConfig.BBRProfile)
+			congestion.UseConfigured(conn, c.config.CongestionConfig.Type, c.config.CongestionConfig.BBRProfile)
 		}
 	}
 	_ = resp.Body.Close()
@@ -241,34 +242,19 @@ func (c *clientImpl) Close() error {
 	_ = c.conn.CloseWithError(closeErrCodeOK, "")
 	_ = c.tr.Close()
 	_ = c.pktConn.Close()
-	congestion.Forget(c.conn)
 	return nil
 }
 
-// ConnectionStats is the statistics of the client's QUIC connection, with the packets lost under BBR and Brutal counted
-// too (a Mistgate patch, see MISTGATE.md): quic-go's own count covers the handshake and the authentication, the
-// replacement's what came after. Read it before Close.
-func (c *clientImpl) ConnectionStats() quic.ConnectionStats {
-	st := c.conn.ConnectionStats()
-	if n, ok := congestion.LostPackets(c.conn); ok {
-		st.PacketsLost += n
-	}
-	return st
-}
-
-var nonPermanentErrors = []error{
-	quic.StreamLimitReachedError{},
-}
-
 // wrapIfConnectionClosed checks if the error returned by quic-go
-// is recoverable (listed in nonPermanentErrors) or permanent.
+// is recoverable (stream limit reached) or permanent.
 // Recoverable errors are returned as-is,
 // permanent ones are wrapped as ClosedError.
 func wrapIfConnectionClosed(err error) error {
-	for _, e := range nonPermanentErrors {
-		if errors.Is(err, e) {
-			return err
-		}
+	// quic-go returns *StreamLimitReachedError, which errors.Is
+	// does not match against a StreamLimitReachedError{} value.
+	var streamLimitErr *quic.StreamLimitReachedError
+	if errors.As(err, &streamLimitErr) || errors.Is(err, quic.StreamLimitReachedError{}) {
+		return err
 	}
 	return coreErrs.ClosedError{Err: err}
 }
