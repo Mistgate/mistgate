@@ -114,13 +114,13 @@ describe("the scenes of the DNS tunnel", () => {
 
   it("the list marks the profile at once, and does not count the formats that never carry it as remarks", async () => {
     await draw("list");
-    const row = [...document.querySelectorAll<HTMLElement>(".pv-rows > .pv-r")].find((r) => r.textContent!.includes("*.t.example.net"))!;
+    const row = [...document.querySelectorAll<HTMLElement>("[role=listitem]")].find((r) => r.textContent!.includes("*.t.example.net"))!;
     expect(row.querySelector(".pv-g")!.className).toContain("dn");
     expect([...row.querySelectorAll(".dt-tag")].map((x) => x.textContent)).toEqual(["experimental · for getting past whitelists", "exp. · for getting past whitelists"]);
-    expect(row.querySelector(".pv-2 b")!.textContent).toBe("4 · in the Mistgate app");
-    expect(row.querySelector(".pv-rm")!.textContent).toBe("");
+    expect(row.querySelector(".pq-g b")!.textContent).toBe("4 people");
+    expect([...document.querySelectorAll(".pq-i b")].some((b) => b.textContent!.includes("DNS tunnel"))).toBe(false);
     // the row of another protocol is as it was
-    expect(document.querySelectorAll(".pv-rows .dt-name")).toHaveLength(1);
+    expect(document.querySelectorAll("[role=list] .dt-name")).toHaveLength(1);
   });
 
   it("a node's row of the server names its zone and the one app that gets it, with its records under", async () => {

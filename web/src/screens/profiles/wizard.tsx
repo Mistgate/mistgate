@@ -400,7 +400,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
   const strip = [1, 2, 3, 4, 5].map((n) => ({ n, cls: step > n || (n === 5 && done) ? "pw-done" : step === n ? "pw-cur" : "" }));
 
   return (
-    <div className={cx("pw", fx && "pw-fx")}>
+    <div className={cx("pw", fx && "pw-fx", step === 1 && "pw-s1")}>
       <AppLink to="/profiles" className="pw-back" onClick={(e) => (holding ? (e.preventDefault(), setLeaving(true)) : fromNode ? (e.preventDefault(), leave()) : undefined)}>
         <Gl d={P.back} />
         {t("wiz.back")}
@@ -422,7 +422,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
         ))}
       </ol>
 
-      {step === 1 && <TaskStep tasks={shown} value={pick} onValue={setPick} t={t} />}
+      {step === 1 && <TaskStep tasks={shown} protocols={protocols} value={pick} onValue={setPick} onNext={next} t={t} />}
       {step === 2 && cfg && info && (
         <SettingsStep
           task={task}

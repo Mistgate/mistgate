@@ -26,8 +26,10 @@ import { networkOf } from "@/lib/ways-graph";
 import { DnsRecordsCard } from "./dnstunnel";
 import { isDnsTunnel } from "./dnstunnel-model";
 import { WarpMissing, warpGaps } from "./egress-note";
+import { isBehind } from "./engine";
+import { UpdateNode, versionOf } from "./list-row";
 import { PfMenu, PfMenuItem, PfMenuLink } from "./pf-frame";
-import { D, Gl } from "./pf-bits";
+import { D, Gl, stateWord } from "./pf-bits";
 import type { TabCtx } from "./page-types";
 import { useServers } from "./profiles-data";
 import type { Gk, ServerRow } from "./profiles-model";
@@ -40,8 +42,7 @@ import "./profile-tabs.css";
 const Lnk = Link as unknown as (props: Record<string, unknown>) => ReactNode;
 
 const pillOf: Record<ServerRow["kind"], string> = { ok: "ok", part: "part", bad: "bad", busy: "busy", off: "", gone: "" };
-const rank: Record<ServerRow["kind"], number> = { bad: 0, gone: 1, busy: 2, part: 3, ok: 4, off: 5 };
-const stateWord = (k: ServerRow["kind"], t: Tx) => ({ bad: t("pf.st.fail"), busy: t("pf.st.start"), off: t("pf.st.off"), gone: t("pf.st.gone"), part: t("pf.st.partial"), ok: t("pf.st.works") })[k];
+const rank: Record<ServerRow["kind"], number> = { bad: 0, busy: 1, part: 2, ok: 3, gone: 4, off: 5 };
 
 /** The tokens of a scene's variant that fix a state of this tab (the dev kit's; a real page has none). */
 const has = (variant: string, token: string) => variant.split(".").includes(token);
@@ -91,7 +92,8 @@ function useCheckWalk(okIds: readonly string[], frozen: "" | "walk" | "flash") {
  * "Applying on N nodes · k of N" with a line that fills and a row for each node; when the last one is up it says so for six seconds.
  */
 function useApply(rows: readonly ServerRow[], frozen: "" | "run" | "done") {
-  const busyIds = rows.filter((r) => r.kind === "busy").map((r) => r.inbound.id);
+  // a node that is being updated starts its servers again too, but nothing of the profile is being applied there
+  const busyIds = rows.filter((r) => r.inbound.state === InboundState.PENDING && r.kind === "busy").map((r) => r.inbound.id);
   // a scene fixes the course: the first three servers that are on, with the ones that are up already ticked off
   const [ids, setIds] = useState<string[]>(() => (frozen ? rows.filter((r) => r.kind !== "off").slice(0, 3).map((r) => r.inbound.id) : []));
   const [done, setDone] = useState(frozen === "done");
@@ -161,14 +163,17 @@ export function ServersTab(ctx: TabCtx) {
   const ckState = srv.checks.isError ? "err" : srv.checks.isPending ? "load" : "";
   const sum: { t: string; c: string; g?: Gk }[] = [{ t: t.n("pf.row.nodesCount", total), c: "" }];
   if (bad.length > 0) sum.push({ t: t.n("ps.sv.sumBad", bad.length), c: "bad", g: "bad" });
-  sum.push({ t: bad.length > 0 ? t("ps.sv.sumExcept", { nodes: bad.map((b) => b.nodeName).join(", ") }) : t("ps.sv.sumAll"), c: "" });
+  const away = rows.filter((r) => r.kind === "gone");
+  if (away.length > 0) sum.push({ t: t.n("ps.sv.sumGone", away.length), c: "", g: "none" });
+  const except = [...bad, ...away].map((r) => r.nodeName);
+  sum.push({ t: except.length > 0 ? t("ps.sv.sumExcept", { nodes: except.join(", ") }) : t("ps.sv.sumAll"), c: "" });
   const warpGap = ctx.egress === "warp" ? warpGaps(nodeList.data?.nodes ?? [], rows.map((r) => r.nodeId)).missingNodes : [];
 
   const rl = (relays.data ?? []).filter((r) => rows.some((x) => x.inbound.id === r.inboundId));
   if (total === 0) {
     return (
       <div className="col pp-col">
-        <section className="card us-none pr-none">
+        <section className="card pf-none pr-none">
           <span className="g" aria-hidden>
             <G d={D.server} size={20} stroke={1.5} />
           </span>
@@ -280,13 +285,14 @@ export function ServersTab(ctx: TabCtx) {
             const hidden = !i.directInSubscriptions;
             const g = hidden ? "none" : countryG(r.nodeId, r.kind === "gone");
             const via = srv.via.get(i.id) ?? [];
+            const runs = versionOf(r, node, isBehind(profile, r.nodeId), t);
             const open = editing.id === i.id;
             const net = networkOf(i.protocol) ?? "udp";
             const certAt = Number(i.certNotAfterUnix);
             const certLeft = certAt ? Math.ceil((certAt - Date.now() / 1000) / 86400) : 0;
             const notes: ReactNode[] = [];
-            if (r.kind === "ok" && i.awg) notes.push(t.n("ps.sv.awg", i.awg.peers, { online: i.awg.peersOnline, ago: Number(i.awg.newestHandshakeUnix) ? fmt.ago(Number(i.awg.newestHandshakeUnix)) : "—", backend: i.awg.backend }));
-            if (r.kind === "ok" && i.protocol !== "awg" && certAt) notes.push(certLeft < 14 ? t("node.profiles.certLeft", { date: fmt.date(certAt), n: Math.max(0, certLeft) }) : t("ps.sv.cert", { date: fmt.date(certAt) }));
+            if (r.kind === "ok" && i.awg) notes.push(t.n("ps.sv.awg", i.awg.peers, { online: i.awg.peersOnline, ago: Number(i.awg.newestHandshakeUnix) ? fmt.ago(Number(i.awg.newestHandshakeUnix)) : "—" }));
+            if (r.kind !== "bad" && r.kind !== "off" && i.protocol !== "awg" && certAt) notes.push(certLeft < 14 ? t("node.profiles.certLeft", { date: fmt.date(certAt), n: Math.max(0, certLeft) }) : t("ps.sv.cert", { date: fmt.date(certAt) }));
             if (warpGap.some((n) => n.id === r.nodeId)) notes.push(<WarpMissing key="warp" nodes={warpGap.filter((n) => n.id === r.nodeId)} />);
             return (
               <Fresh key={i.id} kind="inbound" id={i.id} className={cx("pp-sv", r.kind === "bad" && "bad", r.kind === "off" && "off", ph === "run" ? "cking" : ph === "wait" ? "ckw" : r.kind === "ok" && walk.flash && "ckn")}>
@@ -332,7 +338,16 @@ export function ServersTab(ctx: TabCtx) {
                   )}
                 </div>
                 {r.kind === "bad" && <WhyRow row={r} owner={owner} onFix={(f) => setEditing({ id: i.id, focus: f })} />}
-                {notes.length > 0 && <em className="pp-s2">{notes.map((n, k) => (k > 0 ? <span key={k}> · {n}</span> : <span key={k}>{n}</span>))}</em>}
+                <div className="pp-s2 vr-s">
+                  <bdi className={cx(runs.quiet && "no")}>{runs.text}</bdi>
+                  {runs.behind && <span className="vr-old">{t("pf.v.older")}</span>}
+                  {notes.map((n, k) => (
+                    <span key={k} className="no">
+                      {n}
+                    </span>
+                  ))}
+                  <UpdateNode v={runs} node={r.nodeName} owner={owner} t={t} />
+                </div>
                 {open && owner && <ServerEdit key={i.id} row={r} nodeAddress={node?.address ?? ""} focus={editing.focus} onClose={() => setEditing({ id: "", focus: undefined })} />}
               </Fresh>
             );
@@ -380,7 +395,7 @@ export function ServersTab(ctx: TabCtx) {
                   {tt(st.word)}
                 </span>
                 <em>{r.monitor?.ok && r.monitor.responseMs > 0 ? t("ps.rl.eyes", { ms: r.monitor.responseMs }) : ""}</em>
-                <G d={D.chev} size={16} stroke={1.5} />
+                <G d={D.chev} size={16} stroke={1.5} className="pr-go" />
               </Lnk>
             );
           })}

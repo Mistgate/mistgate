@@ -17,6 +17,17 @@ export const profileSnapshotQuery = queryOptions({
   refetchInterval: pollMs,
 });
 
+/**
+ * One profile with its settings and its servers, asked again every few seconds: a server that starts and the version a node came back with
+ * after an update show by themselves. The page keeps what was typed apart from it (page.tsx).
+ */
+export const profileDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["profiles", "detail", id],
+    queryFn: ({ signal }) => profiles.getProfile({ profileId: id }, { signal }),
+    refetchInterval: pollMs,
+  });
+
 /** The nodes' own counts of connections over the last day, every node at once (one call; the matrix and the drawer read it). */
 export const fleetConnectionsQuery = queryOptions({
   queryKey: ["nodes", "fleet-connections"],

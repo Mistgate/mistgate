@@ -502,11 +502,6 @@
   text-transform: none;
   color: var(--text);
 }
-/* the Servers tab is a plain column (its cards have no gap of their own): a server's records stand 16 off what is around them */
-.pf .pp-col > .dt-card,
-.pf .pp-col > .dt-card + .pp-sec {
-  margin-top: 16px;
-}
 .pf .dt-note {
   display: flex;
   flex-direction: column;
@@ -531,7 +526,7 @@
 .pw-g.dn {
   background: var(--tone-sand-bg);
 }
-/* a row of the profile list: the tags ride the name's line, over the row's link */
+/* a row of the profile list: the tags ride the name's line */
 .pv-n > span:last-child > span.dt-name {
   display: flex;
   flex-wrap: wrap;
@@ -545,8 +540,4 @@
   color: inherit;
   white-space: normal;
   overflow: visible;
-}
-/* the tags sit over the row's link (its ::after covers the row), so the small one's tooltip can be reached */
-.dt-name .dt-tags {
-  position: relative;
 }
