@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 )
 
@@ -15,15 +14,13 @@ type TSPUCheck struct {
 	At                                   time.Time
 }
 
-// InsertTSPUChecks stores the rows of one run in one statement. A row for the same node, vantage and second is replaced.
+// InsertTSPUChecks stores the rows of one run in one batch. A row for the same node, vantage and second is replaced.
 func (s *Store) InsertTSPUChecks(ctx context.Context, rows []TSPUCheck) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	values := make([]string, 0, len(rows))
-	args := make([]any, 0, len(rows)*7)
+	values := make([][]any, 0, len(rows))
 	for _, r := range rows {
-		values = append(values, "(?, ?, ?, ?, ?, ?, ?)")
 		controlOK := 0
 		if r.ControlOK {
 			controlOK = 1
@@ -32,11 +29,9 @@ func (s *Store) InsertTSPUChecks(ctx context.Context, rows []TSPUCheck) error {
 		if detail == "" {
 			detail = "[]"
 		}
-		args = append(args, r.NodeID, r.Vantage, unix(r.At), r.Verdict, r.DPIHop, controlOK, detail)
+		values = append(values, []any{r.NodeID, r.Vantage, unix(r.At), r.Verdict, r.DPIHop, controlOK, detail})
 	}
-	_, err := s.W.ExecContext(ctx, `INSERT OR REPLACE INTO country_tspu_check
-		(node_id, vantage, at, verdict, dpi_hop, control_ok, detail_json) VALUES `+strings.Join(values, ", "), args...)
-	return err
+	return s.insertRows(ctx, `INSERT OR REPLACE INTO country_tspu_check (node_id, vantage, at, verdict, dpi_hop, control_ok, detail_json)`, values)
 }
 
 // RecentTSPUChecks reads the newest row of every node and vantage (of the given nodes only, when there are any), ordered by
