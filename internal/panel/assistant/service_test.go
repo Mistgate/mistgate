@@ -678,7 +678,10 @@ func TestAssistantDeleteDuringToolCallCancelsAndPreventsOrphans(t *testing.T) {
 	if _, err = f.service.saveMessageID(context.Background(), "msg_after_delete", conversationID, f.admin.ID, "assistant", 0, messageBody{Text: "late"}, time.Now()); !errors.Is(err, store.ErrAssistantConversationGone) {
 		t.Fatalf("late message write was not guarded: %v", err)
 	}
-	latePlan := mcp.PlanOut{PlanID: "plan_after_delete", Summary: "late", ExpiresInS: 60, ConfirmToken: "cf_late-confirm-token-123456789"}
+	// its fact is the longest a card holds (a pinned host name, a value of 900 characters): that is not what refuses the plan
+	long := strings.Repeat("long value ", 80)
+	latePlan := mcp.PlanOut{PlanID: "plan_after_delete", Summary: "late", ExpiresInS: 60, ConfirmToken: "cf_late-confirm-token-123456789",
+		Facts: []mcp.Fact{{Key: "setting:/DnsHosts/" + strings.Repeat("sub.", 60) + "example.com", Value: long, Code: "change", Params: map[string]string{"from": "", "to": long}}}}
 	encoded, _ := json.Marshal(latePlan)
 	if _, _, err = f.service.persistPlan(context.Background(), f.admin.ID, conversationID, "ast_missing", "remove_user_plan", string(encoded)); !errors.Is(err, store.ErrAssistantConversationGone) {
 		t.Fatalf("late plan write was not guarded: %v", err)

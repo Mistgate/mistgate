@@ -5,6 +5,8 @@ package mcp
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -331,7 +333,7 @@ var routingSet = changeSpec[routingSetArgs]{
 	desc: "Create, change or delete one own routing profile for the apps Happ and INCY and the groups whose people get it (by their main group; the answer of their subscription link carries it as the `routing` header, or as a line of the body when the link is too long). " +
 		"Give name and profile (what the owner pasted: a happ://routing/onadd/... or incy://... link, the base64 of the JSON, or the JSON) and/or mode, group_ids or all_groups, or name and remove. " +
 		"The profile is read as the admin's save reads it: only the fields the apps document are kept, the rest is dropped, a wrong type or a geo-file address that is not https is refused. The person's own DNS preset replaces the DNS fields of the profile; the rules stay the owner's. " +
-		"The owner's card shows the name, groups, mode, the counts of the rules, the hosts the apps download from and where the link goes, not the rules; this always waits for approval.",
+		"The owner's card shows the name, groups, mode, the counts of the rules, the hosts the apps download from, where the link goes, and the profile's other fields (DNS servers, pinned addresses, GlobalProxy), not the rules; a change too large to show whole is refused. This always waits for approval.",
 	plan: func(c *call, a routingSetArgs) (*planned, error) {
 		cur, err := c.subscriptionSnapshot()
 		if err != nil {
@@ -351,7 +353,10 @@ var routingSet = changeSpec[routingSetArgs]{
 		if err := c.checkSettings(ch.next, groups); err != nil { // normalized and validated whole, as a save does
 			return nil, err
 		}
-		facts := routingFacts(ch, groups)
+		facts, err := routingFacts(ch, groups)
+		if err != nil {
+			return nil, err
+		}
 		if ch.after != nil {
 			a.Name = routingEntryName(ch.after)
 			p, mode := ch.after.Profile, routingModeWord(ch.after.OnlyAdd) // the stored plan carries the profile as it will be saved, not the pasted text
@@ -391,7 +396,7 @@ var routingSet = changeSpec[routingSetArgs]{
 }
 
 // routingFacts is the owner's card: facts in the panel's words, the values that come from the agent or from the profile marked untrusted.
-func routingFacts(ch *routingChange, groups map[string]string) []Fact {
+func routingFacts(ch *routingChange, groups map[string]string) ([]Fact, error) {
 	e, action := ch.after, "update"
 	switch {
 	case ch.before == nil:
@@ -406,7 +411,7 @@ func routingFacts(ch *routingChange, groups map[string]string) []Fact {
 	}
 	facts = append(facts, routingGroups(e, groups))
 	if action == "remove" {
-		return append(facts, codedFact("effect", "the people of these groups get the DNS profile of their preset again", "routing_removed"))
+		return append(facts, codedFact("effect", "the people of these groups get the DNS profile of their preset again", "routing_removed")), nil
 	}
 	if action == "update" && ch.before.OnlyAdd != e.OnlyAdd {
 		facts = append(facts, changeFact("mode", routingModeWord(ch.before.OnlyAdd)+" -> "+routingModeWord(e.OnlyAdd), routingModeWord(ch.before.OnlyAdd), routingModeWord(e.OnlyAdd)))
@@ -417,7 +422,7 @@ func routingFacts(ch *routingChange, groups map[string]string) []Fact {
 	}
 	info, err := subsettings.RoutingInfoOf(e.Profile, nil)
 	if err != nil {
-		return facts
+		return nil, errors.New("the routing profile cannot be read, so it cannot be shown for approval")
 	}
 	n := func(v uint32) string { return strconv.FormatUint(uint64(v), 10) }
 	facts = append(facts, codedFact("rules", fmt.Sprintf("direct: %d sites, %d addresses; through the VPN: %d sites, %d addresses; blocked: %d sites, %d addresses",
@@ -444,10 +449,62 @@ func routingFacts(ch *routingChange, groups map[string]string) []Fact {
 		}
 	}
 	facts = append(facts, Fact{Key: "download_hosts", Value: text, Untrusted: true})
+	fields, err := routingFieldFacts(ch, action, e)
+	if err != nil {
+		return nil, err
+	}
+	facts = append(facts, fields...)
 	if len(ch.dropped) > 0 {
 		facts = append(facts, Fact{Key: "warnings", Value: "fields left out: " + clean(strings.Join(ch.dropped, ", "), 200), Untrusted: true})
 	}
-	return append(facts, codedFact("effect", "the people of these groups get this profile in the link answer to Happ and INCY, and the person's DNS preset replaces its DNS fields; the rules are not shown here", "routing_profile"))
+	facts = append(facts, codedFact("effect", "the people of these groups get this profile in the link answer to Happ and INCY, and the person's DNS preset replaces its DNS fields; the rules are not shown here", "routing_profile"))
+	return facts, approvalFactsSize(facts, 24<<10, "routing profile settings")
+}
+
+// routingFieldFacts is every field of the profile but its rule lists (the card counts those) that is new to somebody:
+// against the saved text when the text changes, else against nothing, so DNS servers, pinned addresses and GlobalProxy are
+// on the card. A profile that sends traffic past the VPN by default, or all of it, also gets a line of its own.
+func routingFieldFacts(ch *routingChange, action string, e *adminv1.RoutingProfile) ([]Fact, error) {
+	var past []string
+	fields := func(text string) (map[string]any, error) {
+		m, err := decodeSettings(text)
+		if err != nil {
+			return nil, errors.New("the routing profile cannot be read, so it cannot be shown for approval")
+		}
+		delete(m, "Name") // its own line
+		return m, nil
+	}
+	after, err := fields(e.Profile)
+	if err != nil {
+		return nil, err
+	}
+	if after["GlobalProxy"] == "false" {
+		past = append(past, "GlobalProxy: false")
+	}
+	direct, _ := after["DirectIp"].([]any)
+	for _, v := range direct {
+		s, _ := v.(string)
+		if p, err := netip.ParsePrefix(s); err == nil && p.Bits() == 0 {
+			past = append(past, "DirectIp: "+s)
+		}
+	}
+	before := map[string]any{}
+	if action == "update" && ch.before.Profile != e.Profile {
+		if before, err = fields(ch.before.Profile); err != nil {
+			return nil, err
+		}
+	}
+	for _, m := range []map[string]any{before, after} {
+		maps.DeleteFunc(m, func(_ string, v any) bool { _, list := v.([]any); return list })
+	}
+	facts, err := settingChanges(nil, before, after)
+	if err != nil {
+		return nil, err
+	}
+	if len(past) > 0 {
+		facts = append(facts, Fact{Key: "warnings", Value: clean(strings.Join(past, ", "), 200), Untrusted: true})
+	}
+	return facts, nil
 }
 
 func routingGroups(e *adminv1.RoutingProfile, names map[string]string) Fact {
