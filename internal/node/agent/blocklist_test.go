@@ -17,6 +17,7 @@ import (
 
 	core "github.com/mistgate/mistgate-dns/resolver"
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/netstest"
 )
 
 const blocklistHead = "# mistgate blocklist 1\n"
@@ -234,32 +235,194 @@ func TestBlocklistResolverOffAndOn(t *testing.T) {
 	eventually(t, func() bool { return sink.holds(t, second) }, "new block list once on")
 }
 
-// A wake with the same digest waits out the pause; a new digest does not.
-func TestBlocklistFailureKeepsTheListAndWaits(t *testing.T) {
+// loggedHarness is a blocklistHarness whose log the test reads.
+func loggedHarness(t *testing.T, sink *blocklistSink) (*harness, *netstest.LogBuffer) {
+	t.Helper()
+	logs := &netstest.LogBuffer{}
+	h := newHarness(t, harnessOpts{noStart: true, cfg: func(c *Config) {
+		c.SetBlocklist, c.Log = sink.set, slog.New(slog.NewTextHandler(logs, nil))
+	}})
+	h.a.sweepEvery = time.Hour
+	return h, logs
+}
+
+// manualPauses makes the test fire every pause of the loop and see how long it asked to be. Call it before start.
+func manualPauses(a *Agent) (pauses chan time.Duration, fire chan time.Time) {
+	pauses, fire = make(chan time.Duration, 32), make(chan time.Time)
+	a.backoffMin = time.Second
+	a.blocklistAfter = func(d time.Duration) <-chan time.Time {
+		pauses <- d
+		return fire
+	}
+	return pauses, fire
+}
+
+// wantPause takes the next pause, which is want give or take the jitter of a fifth.
+func wantPause(t *testing.T, pauses chan time.Duration, want time.Duration) {
+	t.Helper()
+	select {
+	case got := <-pauses:
+		if got < want*8/10 || got > want*12/10 {
+			t.Fatalf("pause of %v, want about %v", got, want)
+		}
+	case <-time.After(8 * time.Second):
+		t.Fatalf("no pause of about %v", want)
+	}
+}
+
+func firePause(t *testing.T, fire chan time.Time) {
+	t.Helper()
+	select {
+	case fire <- time.Time{}:
+	case <-time.After(8 * time.Second):
+		t.Fatal("the loop does not wait out a pause")
+	}
+}
+
+// The pause doubles up to the cap, neither a wake nor a new session cuts it short, and a new digest starts it over.
+func TestBlocklistPause(t *testing.T) {
 	sink := &blocklistSink{}
 	first, second := testBlocklist(t, "ads.example.com"), testBlocklist(t, "track.example.com")
-	h := startWithBlocklist(t, sink, first)
-	if err := h.stop(); err != nil {
+	h := blocklistHarness(t, sink)
+	pauses, fire := manualPauses(h.a)
+	if err := os.WriteFile(filepath.Join(h.dir, blocklistFileName), first, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h.a = h.newAgent()
-	h.a.sweepEvery, h.a.backoffMin = time.Hour, time.Hour
 	serveBlocklist(h.panel, testBlocklist(t, "other.example.com")) // not the file the settings name
 	h.panel.settings.Store(blocklistSettings(true, second))
 	h.start()
 	h.waitConnected()
-	eventually(t, func() bool { return networkFetchCount(h.panel) == 2 }, "fetch of another digest")
+	wantPause(t, pauses, time.Second)
+
+	old := h.a.cur.Load()
+	h.panel.dropConn()
+	h.waitConnected()
+	eventually(t, func() bool { s := h.a.cur.Load(); return s != nil && s != old }, "a new session")
 	blocklistIdle(t, h.a)
-	if n := networkFetchCount(h.panel); n != 2 {
-		t.Fatalf("a wake cut the pause short: requests=%d", n)
+	if n := networkFetchCount(h.panel); n != 1 {
+		t.Fatalf("a wake or a new session cut the pause short: requests=%d", n)
 	}
 	if !sink.holds(t, first) || !bytes.Equal(storedBlocklist(t, h.dir), first) {
 		t.Fatal("a file with another digest replaced the list")
 	}
+
+	for _, seconds := range []time.Duration{2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600} {
+		firePause(t, fire)
+		wantPause(t, pauses, seconds*time.Second)
+	}
+
 	third := testBlocklist(t, "pixel.example.com")
-	serveBlocklist(h.panel, third)
 	pushSettings(t, h, 1, blocklistSettings(true, third))
-	eventually(t, func() bool { return sink.holds(t, third) }, "a new digest ends the pause")
+	wantPause(t, pauses, time.Second)
+	serveBlocklist(h.panel, third)
+	firePause(t, fire)
+	eventually(t, func() bool { return sink.holds(t, third) }, "block list after the pause")
+}
+
+// Restored settings name another list, and the panel serves it, but no session is up: the fake panel would answer a request.
+func TestBlocklistNotAskedWithoutPanelSession(t *testing.T) {
+	sink := &blocklistSink{}
+	first, second := testBlocklist(t, "ads.example.com"), testBlocklist(t, "track.example.com")
+	h := blocklistHarness(t, sink)
+	if err := os.WriteFile(filepath.Join(h.dir, blocklistFileName), first, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serveBlocklist(h.panel, second)
+	h.panel.blackhole.Store(true)
+	h.panel.settings.Store(blocklistSettings(true, second))
+	if res := h.a.applyDesired(context.Background(), &pb.DesiredState{Revision: 1, Settings: blocklistSettings(true, second)}); res.Status != pb.ApplyStatus_APPLY_STATUS_APPLIED {
+		t.Fatalf("persist the settings: %+v", res)
+	}
+	h.a.helloTimeout = time.Second
+	h.start()
+	eventually(t, func() bool { return sink.holds(t, first) }, "block list from disk")
+	blocklistIdle(t, h.a)
+	if n := networkFetchCount(h.panel); n != 0 {
+		t.Fatalf("asked without a session: requests=%d", n)
+	}
+	h.panel.blackhole.Store(false)
+	eventually(t, func() bool { return sink.holds(t, second) }, "block list once the panel answers")
+}
+
+func TestBlocklistDamagedCacheIsFetchedAgain(t *testing.T) {
+	sink := &blocklistSink{}
+	raw := testBlocklist(t, "ads.example.com")
+	h, logs := loggedHarness(t, sink)
+	if err := os.WriteFile(filepath.Join(h.dir, blocklistFileName), raw[:len(raw)-4], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serveBlocklist(h.panel, raw)
+	h.panel.settings.Store(blocklistSettings(true, raw))
+	h.start()
+	h.waitConnected()
+	eventually(t, func() bool { return sink.holds(t, raw) }, "block list instead of the damaged one")
+	if !strings.Contains(logs.String(), "blocklist_cache_unavailable") || !bytes.Equal(storedBlocklist(t, h.dir), raw) {
+		t.Fatalf("no warning, or the file was not replaced: %s", logs.String())
+	}
+}
+
+func TestBlocklistBusyRetryIsQuiet(t *testing.T) {
+	sink := &blocklistSink{}
+	raw := testBlocklist(t, "ads.example.com")
+	h, logs := loggedHarness(t, sink)
+	serveBlocklist(h.panel, raw)
+	h.panel.mu.Lock()
+	h.panel.fetchBusy = 1
+	h.panel.mu.Unlock()
+	h.panel.settings.Store(blocklistSettings(true, raw))
+	h.start()
+	h.waitConnected()
+	eventually(t, func() bool { return sink.holds(t, raw) }, "block list after a busy answer")
+	if n := networkFetchCount(h.panel); n != 2 {
+		t.Fatalf("requests=%d, want two", n)
+	}
+	if strings.Contains(logs.String(), "blocklist_unavailable") {
+		t.Fatalf("a busy panel was warned about: %s", logs.String())
+	}
+}
+
+// The file has the digest the settings name, so another try would bring the same one.
+func TestBlocklistUnreadableFileIsNotAskedAgain(t *testing.T) {
+	sink := &blocklistSink{}
+	newer := gzipped(t, []byte("# mistgate blocklist 2\ntrack.example.com\n"))
+	h, logs := loggedHarness(t, sink)
+	pauses, _ := manualPauses(h.a)
+	serveBlocklist(h.panel, newer)
+	h.panel.settings.Store(blocklistSettings(true, newer))
+	h.start()
+	h.waitConnected()
+	eventually(t, func() bool { return strings.Contains(logs.String(), "blocklist_unavailable") }, "warning about the file")
+	blocklistIdle(t, h.a)
+	if n := networkFetchCount(h.panel); n != 1 || len(pauses) != 0 {
+		t.Fatalf("an unreadable file is asked for again: requests=%d pauses=%d", n, len(pauses))
+	}
+	raw := testBlocklist(t, "ads.example.com")
+	serveBlocklist(h.panel, raw)
+	pushSettings(t, h, 1, blocklistSettings(true, raw))
+	eventually(t, func() bool { return sink.holds(t, raw) }, "block list of the new digest")
+}
+
+// A directory where the file belongs: nothing can be stored there.
+func TestBlocklistUsedWhenItCannotBeStored(t *testing.T) {
+	sink := &blocklistSink{}
+	raw := testBlocklist(t, "ads.example.com")
+	h, logs := loggedHarness(t, sink)
+	pauses, _ := manualPauses(h.a)
+	if err := os.Mkdir(filepath.Join(h.dir, blocklistFileName), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	serveBlocklist(h.panel, raw)
+	h.panel.settings.Store(blocklistSettings(true, raw))
+	h.start()
+	h.waitConnected()
+	eventually(t, func() bool { return sink.holds(t, raw) }, "block list that cannot be stored")
+	blocklistIdle(t, h.a)
+	if n := networkFetchCount(h.panel); n != 1 || len(pauses) != 0 {
+		t.Fatalf("a list in use is asked for again: requests=%d pauses=%d", n, len(pauses))
+	}
+	if !strings.Contains(logs.String(), "blocklist_store_failed") {
+		t.Fatalf("no warning: %s", logs.String())
+	}
 }
 
 func TestBlocklistFailureIsRetried(t *testing.T) {
@@ -396,6 +559,8 @@ func TestBlocklistOverTheLink(t *testing.T) {
 	sink := &blocklistSink{}
 	a.cfg.SetBlocklist = sink.set
 	a.log, a.backoffMin, a.blocklistWake = slog.New(slog.DiscardHandler), time.Hour, make(chan struct{}, 1)
+	a.blocklistAfter = time.After
+	a.cur.Store(&session{}) // the loop asks only while a session is up; the link download does not use it
 	secret := token
 	a.fetchToken.Store(&secret)
 	a.settings.Store(blocklistSettings(true, raw))

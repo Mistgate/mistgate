@@ -7,9 +7,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
+	core "github.com/mistgate/mistgate-dns/resolver"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	nodebridge "github.com/mistgate/mistgate/internal/node/bridge"
@@ -44,6 +46,7 @@ func helloCapsAgent(t *testing.T) *Agent {
 	newUpdFix(t).cfg(1000, "0.1.0", nil)(&cfg)
 	cfg.Certs = &markCerts{}
 	cfg.ResolverListen = func([]netip.Prefix) ([]netip.Addr, error) { return nil, nil }
+	cfg.SetBlocklist = func(*core.Blocklist) {}
 	cfg.Warp = newFakeWarp(&order{})
 	cfg.UnitGen = 3
 	cfg.UnitRefreshLauncher = func(context.Context, func()) error { return nil }
@@ -133,5 +136,19 @@ func TestHelloCapabilitiesAreTheWireValues(t *testing.T) {
 	}
 	if trim(got.String()) != trim(strings.ReplaceAll(string(want), "\r\n", "\n")) {
 		t.Fatalf("Hello.capabilities differ from testdata/hello_caps.golden:\n%s\nwant:\n%s", got.String(), want)
+	}
+}
+
+// A panel of an older build keeps the first 64 strings of a Hello: what updates the agent must be at the front.
+func TestUpdateCapabilitiesComeFirst(t *testing.T) {
+	a := helloCapsAgent(t)
+	want := []string{agentcap.Update, agentcap.UpdateTimeout, agentcap.UpdateSources, agentcap.UpdateGuard}
+	if got := a.capabilities(); !slices.Equal(got[:len(want)], want) {
+		t.Fatalf("a VPS agent lists %v first, want %v", got[:len(want)], want)
+	}
+	a.meta.Link = "wss://de1.example.com/" + strings.Repeat("p", 24) + "/"
+	want = []string{agentcap.UpdateLink, agentcap.UpdateTimeout, agentcap.UpdateGuard}
+	if got := a.capabilities(); !slices.Equal(got[:len(want)], want) {
+		t.Fatalf("a link-only agent lists %v first, want %v", got[:len(want)], want)
 	}
 }

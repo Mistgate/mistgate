@@ -142,9 +142,28 @@ func (a *Agent) reconnectWarp(ctx context.Context) *pb.CommandResult {
 
 // capabilities is the Hello.capabilities list of this build.
 func (a *Agent) capabilities() []string {
-	caps := []string{agentcap.Doctor, agentcap.Bandwidth, agentcap.ClientIPv6, agentcap.WSLink, agentcap.TCPCheck, agentcap.Decoy, agentcap.Links, agentcap.Links2, agentcap.Links3, agentcap.Journal, agentcap.Probe, agentcap.SNIScan, agentcap.Speed, agentcap.SpeedChannel, agentcap.SpeedMeter, agentcap.Debug, agentcap.LinkFetch, agentcap.SubHostControl, agentcap.SubMirror}
+	// Updates first: a panel that keeps 64 strings of a Hello cuts the tail, and without these it cannot update the agent.
+	caps := a.upd.Capabilities()
+	// A link-only agent updates over the link; a VPS panel derives update/1 and nets/1 from link-fetch/1.
+	if a.linkOnly() {
+		var link []string
+		if slices.Contains(caps, agentcap.Update) {
+			link = append(link, agentcap.UpdateLink)
+			if slices.Contains(caps, agentcap.UpdateTimeout) {
+				link = append(link, agentcap.UpdateTimeout)
+			}
+			if slices.Contains(caps, agentcap.UpdateGuard) {
+				link = append(link, agentcap.UpdateGuard)
+			}
+		}
+		caps = link
+	}
+	caps = append(caps, agentcap.Doctor, agentcap.Bandwidth, agentcap.ClientIPv6, agentcap.WSLink, agentcap.TCPCheck, agentcap.Decoy, agentcap.Links, agentcap.Links2, agentcap.Links3, agentcap.Journal, agentcap.Probe, agentcap.SNIScan, agentcap.Speed, agentcap.SpeedChannel, agentcap.SpeedMeter, agentcap.Debug, agentcap.LinkFetch, agentcap.SubHostControl, agentcap.SubMirror)
 	if a.cfg.ResolverListen != nil && runtime.GOOS == "linux" {
-		caps = append(caps, agentcap.NodeResolver, agentcap.ResolverBlock)
+		caps = append(caps, agentcap.NodeResolver)
+		if a.cfg.SetBlocklist != nil {
+			caps = append(caps, agentcap.ResolverBlock)
+		}
 	}
 	caps = append(caps, ipRegionCaps...)
 	caps = append(caps, siteReachCaps...)
@@ -225,21 +244,7 @@ func (a *Agent) capabilities() []string {
 	if a.cfg.AwgPrepare != nil && a.engines[awg.Protocol] != nil {
 		caps = append(caps, agentcap.AWGPrepare)
 	}
-	updateCaps := a.upd.Capabilities()
-	// A link-only agent updates over the link; a VPS panel derives update/1 and nets/1 from link-fetch/1.
-	if a.linkOnly() {
-		if slices.Contains(updateCaps, agentcap.Update) {
-			caps = append(caps, agentcap.UpdateLink)
-			if slices.Contains(updateCaps, agentcap.UpdateTimeout) {
-				caps = append(caps, agentcap.UpdateTimeout)
-			}
-			if slices.Contains(updateCaps, agentcap.UpdateGuard) {
-				caps = append(caps, agentcap.UpdateGuard)
-			}
-		}
-		return caps
-	}
-	return append(caps, updateCaps...)
+	return caps
 }
 
 // sharesTCP: the four engines that hold a TCP port or give up its site (VLESS, TrustTunnel, MTProto and Hysteria2) are all
