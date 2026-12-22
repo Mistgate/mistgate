@@ -149,10 +149,14 @@ func (s fleetService) Overview(ctx context.Context, req *connect.Request[adminv1
 	liveUsers := map[string]bool{}
 	liveByProto := map[string]map[string]bool{}
 	healthSummaries := f.healthSummaries(ctx)
+	relayEntries, err := f.liveRelayEntries(ctx, nodes, enabled)
+	if err != nil {
+		return nil, internalErr(f.log.Error, "overview relay entries", err)
+	}
 	for _, n := range nodes {
 		row := liveByID[n.ID]
 		view := decodeLiveView(row)
-		st := f.statusOfLive(ctx, n, row, inboundsOf(enabled, n.ID), now, healthSummaries[n.ID])
+		st := f.statusOfLive(ctx, n, row, inboundsOf(enabled, n.ID), relayEntries[n.ID], now, healthSummaries[n.ID])
 		card := &adminv1.NodeCard{Id: n.ID, Name: n.Name, CountryCode: n.CountryCode, Location: n.Location, Provider: n.Provider,
 			Status: st.status, Reason: st.reason, SparkBytes: make([]uint64, 24)}
 		for i := range 24 {

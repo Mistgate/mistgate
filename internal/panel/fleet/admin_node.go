@@ -145,6 +145,26 @@ func (st nodeStatus) problem() bool {
 	return false
 }
 
+// liveRelayEntries is the entry nodes of the enabled relays that lead to a usable server: one that failed itself, or whose exit is
+// off, failed or gone, brings nobody to its entry. A pending relay counts: it is being switched on. Only a node without a profile needs the answer (enabled is store.FleetEnabledInbounds), so a fleet
+// where every node has one costs no read: the Overview is polled every 10 seconds.
+func (f *Fleet) liveRelayEntries(ctx context.Context, nodes []store.NodeRow, enabled map[string]map[string]string) (map[string]bool, error) {
+	if !slices.ContainsFunc(nodes, func(n store.NodeRow) bool { return len(enabled[n.ID]) == 0 }) {
+		return nil, nil
+	}
+	relays, err := f.st.RelayLinks(ctx, store.RelayFilter{EnabledOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, l := range relays {
+		if l.State != "failed" && l.Live() {
+			out[l.ViaNodeID] = true
+		}
+	}
+	return out, nil
+}
+
 // inboundsOf is the node's part of store.FleetEnabledInbounds. A node without enabled inbounds gets an empty map (known:
 // none), never nil (nil tells statusOf that the caller did not look).
 func inboundsOf(all map[string]map[string]string, nodeID string) map[string]string {
@@ -158,7 +178,7 @@ func inboundsOf(all map[string]map[string]string, nodeID string) map[string]stri
 // enabled inbounds (inbound id -> profile name); nil when the caller needs the status alone, and then the reasons that
 // count profiles (no_profiles, the profile and the counts of inbound_failed) are left out.
 // health is the node's entry of Health.NodeHealthSummaries, which the caller reads once per request.
-func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, enabled map[string]string, now time.Time, health store.NodeHealthSummary) nodeStatus {
+func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.NodeLiveRow, enabled map[string]string, hasRelayEntry bool, now time.Time, health store.NodeHealthSummary) nodeStatus {
 	switch n.State {
 	case "retired":
 		return nodeStatus{status: adminv1.NodeStatus_NODE_STATUS_RETIRED}
@@ -208,7 +228,7 @@ func (f *Fleet) statusOfLive(ctx context.Context, n store.NodeRow, live store.No
 		case st.reason == nil && health.DoctorFail != "":
 			st.reason = reason("doctor_fail", "check", health.DoctorFail)
 		}
-		if st.reason == nil && enabled != nil && len(enabled) == 0 { // the agent is fine, but nobody gets this node
+		if st.reason == nil && enabled != nil && len(enabled) == 0 && !hasRelayEntry { // the agent is fine, but nobody gets this node
 			st.reason = reason("no_profiles")
 		}
 		return st
@@ -272,6 +292,10 @@ func (f *Fleet) nodeMessages(ctx context.Context, nodes []store.NodeRow) ([]*adm
 	if err != nil {
 		return nil, fmt.Errorf("node inbounds: %w", err)
 	}
+	relayEntries, err := f.liveRelayEntries(ctx, nodes, enabled)
+	if err != nil {
+		return nil, fmt.Errorf("node relay entries: %w", err)
+	}
 	liveRows, err := f.liveView(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("node live: %w", err)
@@ -286,7 +310,7 @@ func (f *Fleet) nodeMessages(ctx context.Context, nodes []store.NodeRow) ([]*adm
 	}
 	out := make([]*adminv1.Node, 0, len(nodes))
 	for _, node := range nodes {
-		out = append(out, f.nodeMsg(ctx, node, protos[node.ID], today[node.ID], relayToday[node.ID], inboundsOf(enabled, node.ID), now, live[node.ID], panelBundle, healthSummaries[node.ID], d6[node.ID], shares[node.ID]))
+		out = append(out, f.nodeMsg(ctx, node, protos[node.ID], today[node.ID], relayToday[node.ID], inboundsOf(enabled, node.ID), relayEntries[node.ID], now, live[node.ID], panelBundle, healthSummaries[node.ID], d6[node.ID], shares[node.ID]))
 	}
 	return out, nil
 }
@@ -311,14 +335,14 @@ func (f *Fleet) nodeCardAfterWrite(ctx context.Context, n store.NodeRow) *adminv
 	if err != nil {
 		f.log.Warn("read the node live projection after a write", "code", "node_card_failed", "node", n.ID, "err", err)
 	}
-	return f.nodeMsg(ctx, n, nil, 0, 0, nil, f.now().UTC(), live, nil, store.NodeHealthSummary{}, f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
+	return f.nodeMsg(ctx, n, nil, 0, 0, nil, false, f.now().UTC(), live, nil, store.NodeHealthSummary{}, f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
 }
 
 // nodeMsg builds the Node message. protos, todayBytes, enabled and live are looked up by the caller once per
 // request.
-func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, todayBytes, relayTodayBytes uint64, enabled map[string]string, now time.Time, live store.NodeLiveRow, panelBundle *decoy.Bundle, health store.NodeHealthSummary, d6 store.IPv6Doctor, share store.NodeShare) *adminv1.Node {
+func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, todayBytes, relayTodayBytes uint64, enabled map[string]string, hasRelayEntry bool, now time.Time, live store.NodeLiveRow, panelBundle *decoy.Bundle, health store.NodeHealthSummary, d6 store.IPv6Doctor, share store.NodeShare) *adminv1.Node {
 	view := decodeLiveView(live)
-	st := f.statusOfLive(ctx, n, live, enabled, now, health)
+	st := f.statusOfLive(ctx, n, live, enabled, hasRelayEntry, now, health)
 	out := &adminv1.Node{
 		Id: n.ID, Name: n.Name, CountryCode: n.CountryCode, Location: n.Location, Provider: n.Provider, Address: n.Address, Notes: n.Notes, PublicLabel: n.PublicLabel, LinkSealed: n.LinkSealed,
 		Status: st.status, Reason: st.reason, Protocols: protos, TrafficTodayBytes: todayBytes, RelayTodayBytes: relayTodayBytes, AgentVersion: n.AgentVersion,
@@ -611,7 +635,11 @@ func (s nodeService) GetNode(ctx context.Context, req *connect.Request[adminv1.G
 	}
 	view := decodeLiveView(live)
 	panelBundle, _ := f.panelDecoyBundle()
-	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
+	relayEntries, err := f.liveRelayEntries(ctx, []store.NodeRow{n}, map[string]map[string]string{n.ID: enabled})
+	if err != nil {
+		return nil, internalErr(f.log.Error, "node relay entries", err)
+	}
+	resp.Node = f.nodeMsg(ctx, n, protos, today[n.ID], relayToday[n.ID], enabled, relayEntries[n.ID], now, live, panelBundle, f.healthSummaries(ctx)[n.ID], f.ipv6Doctor(ctx, n.ID), f.shareOf(ctx, n.ID))
 	if n.State == "pending" {
 		if exp, err := f.st.PendingEnrollmentExpiry(ctx, n.ID, now); err == nil {
 			resp.EnrollmentExpiresUnix = fleetUnix(exp)
@@ -884,7 +912,7 @@ func (s nodeService) CreateEnrollment(ctx context.Context, req *connect.Request[
 		install = installCommand(panelAddr, f.cfg.AgentSNI, f.ca.fingerprint, token)
 	}
 	return connect.NewResponse(&adminv1.CreateEnrollmentResponse{
-		Node:           f.nodeMsg(ctx, n, nil, 0, 0, nil, now, store.NodeLiveRow{NodeID: n.ID}, panelBundle, store.NodeHealthSummary{}, store.IPv6Doctor{}, f.shareOf(ctx, n.ID)), // pending: no checks yet
+		Node:           f.nodeMsg(ctx, n, nil, 0, 0, nil, false, now, store.NodeLiveRow{NodeID: n.ID}, panelBundle, store.NodeHealthSummary{}, store.IPv6Doctor{}, f.shareOf(ctx, n.ID)), // pending: no checks yet
 		InstallCommand: install,
 		CaFingerprint:  "sha256:" + f.ca.fingerprint,
 		ExpiresUnix:    now.Add(ttl).Unix(),

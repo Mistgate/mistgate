@@ -176,8 +176,15 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
   // "Sites near the node": the node scans its own subnet (ProbeService, the VPS panel only) for the target of a REALITY server, the owner's call
   const sniCard = owner && !edition.off("sni_scan") && node.status !== NodeStatus.RETIRED && data.inbounds.some((i) => i.protocol === "vless");
 
+  // No profile here, but people come through: with nothing wrong the panel would say no_profiles if no relay led anywhere. With
+  // another reason, or while the node is away, the owner's list of relays tells.
+  const bare = data.inbounds.length === 0;
+  const quiet = node.status === NodeStatus.ONLINE && !node.reason;
+  const relays = useRelaysOf(node.id, owner && bare && !quiet && node.reason?.code !== "no_profiles");
+  const entry = bare && (quiet || relays.some((r) => r.viaNodeId === node.id && r.enabled && r.exitLive && r.state !== InboundState.FAILED));
+
   const add = owner ? (
-    <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
+    <Button variant={entry ? "secondary" : "primary"} size="lg" onClick={() => setAdding(true)}>
       <Icon name="plus" size={16} />
       {t("node.profiles.add")}
     </Button>
@@ -185,13 +192,17 @@ export function ProfilesTab({ data, addProfile, onAddClosed }: { data: Plain<Get
 
   return (
     <div className="flex flex-col gap-4">
-      {data.inbounds.length === 0 ? (
+      {bare ? (
         <section className="flex flex-col items-center gap-2 rounded-card border border-line bg-surface px-6 py-12 text-center">
           <span aria-hidden className="mb-1 grid size-12 place-items-center rounded-[14px] bg-step text-sec">
             <Icon name="sliders" size={24} />
           </span>
-          <b className="text-base font-medium">{t("node.profiles.none", { name: node.name })}</b>
-          <span className="max-w-[420px] text-[13px] text-sec">{t(owner ? "node.profiles.noneBody" : "node.profiles.ownerOnly")}</span>
+          <b className="text-base font-medium">{t(entry ? "node.profiles.entry" : "node.profiles.none", { name: node.name })}</b>
+          <span className="max-w-[420px] text-[13px] text-sec">
+            {entry
+              ? [t("node.profiles.entryBody"), owner && t("node.profiles.entryOwn", { name: node.name })].filter(Boolean).join(" ")
+              : t(owner ? "node.profiles.noneBody" : "node.profiles.ownerOnly")}
+          </span>
           {add && <div className="mt-3">{add}</div>}
         </section>
       ) : (
