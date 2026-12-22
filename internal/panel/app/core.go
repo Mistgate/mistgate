@@ -167,6 +167,12 @@ func (b base) fleetConfig(desired func(ctx context.Context, nodeID string) ([]st
 	}
 }
 
+// serveMirrors lets the mirror nodes pass requests on to the subscriptions of cfg (ADR 0020).
+func (b base) serveMirrors(cfg *httpserver.Config) {
+	cfg.Mirrors = mirror.NewPass(b.st, b.vlt.Derive(mirror.PassKeyLabel), b.log, b.c.Clock)
+	cfg.MirrorPrefix = b.in.SubPrefix
+}
+
 // accessConfig is the access service's configuration, the same in every role.
 func (b base) accessConfig(fl *fleet.Fleet, stepUp func(context.Context) error) access.Config {
 	return access.Config{SubscriptionBaseURL: b.subBase, SubscriptionBase: b.subBaseNow, StepUp: stepUp, Log: b.log, AfterResponse: b.c.AfterResponse, CheckPorts: fl.CheckPorts,

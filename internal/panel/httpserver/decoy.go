@@ -17,6 +17,7 @@ import (
 
 	nodedecoy "github.com/mistgate/mistgate/internal/decoy"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/subclient"
 )
 
 // Built-in decoy pages. Every install ships the same ones, so they are recognisable;
@@ -413,3 +414,30 @@ func (s *swapWriter) Write(p []byte) (int, error) {
 }
 
 func (s *swapWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+// mirrorWriter is the answer to a mirror node, already marked as passed. Where the panel would show its decoy (swapErrors
+// makes every such answer of a mount the same 404) the node shows its own instead: it gets an empty 404 that says so.
+type mirrorWriter struct {
+	http.ResponseWriter
+	decoy bool
+}
+
+func (m *mirrorWriter) WriteHeader(code int) {
+	if code == http.StatusNotFound {
+		h := m.Header()
+		clear(h)
+		h.Set(subclient.MirrorHeader, subclient.MirrorDecoy)
+		h.Set("Content-Length", "0")
+		m.decoy = true
+	}
+	m.ResponseWriter.WriteHeader(code)
+}
+
+func (m *mirrorWriter) Write(p []byte) (int, error) {
+	if m.decoy {
+		return len(p), nil
+	}
+	return m.ResponseWriter.Write(p)
+}
+
+func (m *mirrorWriter) Unwrap() http.ResponseWriter { return m.ResponseWriter }

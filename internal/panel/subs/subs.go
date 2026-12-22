@@ -368,7 +368,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ip := h.cfg.ClientIP(r)
 	client := ""
 	if ip.IsValid() {
-		client = auth.SourceKey(ip)
+		client = auth.ClientKey(r.Context(), ip) // the key of every limit per client
 	}
 	if route := clientAPIRoute(r, h.prefix); route != "" {
 		h.serveClientAPI(w, r, route, client)
