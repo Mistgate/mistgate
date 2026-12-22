@@ -75,7 +75,7 @@ message CreateGroupResponse {
 message UpdateGroupRequest {
   string group_id = 1;
   optional string name = 2;
-  // Presence = replace the set.
+  // Presence = replace the set. A client that changes one profile uses add_profile_ids and remove_profile_ids instead.
   optional ProfileIds profile_ids = 3;
   // "" = the instance default.
   optional string dns_preset_id = 4;
@@ -88,6 +88,11 @@ message UpdateGroupRequest {
   // loaded before the node was made cannot hand it out by saving. Give it from the node's side (SetNodeSharing). Switching
   // such a node off for a group that was given it works.
   optional NodeIds disabled_node_ids = 7;
+  // The profile set changes by these two lists, not by a full set, so two changes made at once do not undo each other and a
+  // repeat does nothing. Ids; an added one must exist (NOT_FOUND), a removed one the group does not have is skipped.
+  // INVALID_ARGUMENT for an id in both lists, and for either list beside profile_ids.
+  repeated string add_profile_ids = 8;
+  repeated string remove_profile_ids = 9;
 }
 
 message ProfileIds {
@@ -102,7 +107,7 @@ message UpdateGroupResponse {
   // The group after the update; with dry_run, as it is now.
   Group group = 1;
   // What the new profile set does to the group's users (main and extra members; a person whose other group holds the same
-  // profile loses less than this says); unset when the set stays.
+  // profile loses less than this says); unset when the request names no profiles.
   AccessImpact impact = 2;
 }
 

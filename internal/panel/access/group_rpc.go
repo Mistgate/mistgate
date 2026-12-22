@@ -166,6 +166,15 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 		ids := slices.Compact(slices.Sorted(slices.Values(m.ProfileIds.Values)))
 		profiles = &ids
 	}
+	add := slices.Compact(slices.Sorted(slices.Values(m.AddProfileIds)))
+	remove := slices.Compact(slices.Sorted(slices.Values(m.RemoveProfileIds)))
+	byIDs := len(add)+len(remove) > 0
+	if byIDs && profiles != nil {
+		return nil, invalid("give profile_ids, or add_profile_ids and remove_profile_ids, not both")
+	}
+	if slices.ContainsFunc(add, func(id string) bool { return slices.Contains(remove, id) }) {
+		return nil, invalid("a profile is in both add_profile_ids and remove_profile_ids")
+	}
 	var disabledNodeIDs *[]string
 	if m.DisabledNodeIds != nil {
 		ids := slices.Compact(slices.Sorted(slices.Values(m.DisabledNodeIds.Values)))
@@ -190,19 +199,28 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 			return nil, err
 		}
 	}
+	// next is the set the request leads to from what the group holds now: the full one it names, or the stored one with the ids
+	// added and removed. The store applies the ids as they are, so a change made at the same moment is kept.
+	next := profiles
+	if byIDs {
+		ids := slices.DeleteFunc(append(slices.Clone(before.ProfileIDs), add...), func(id string) bool { return slices.Contains(remove, id) })
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+		next = &ids
+	}
 	var impact *adminv1.AccessImpact
-	if profiles != nil {
+	if next != nil {
 		awg := map[string]int{}
 		if before.UserCount+before.ExtraUserCount > 0 {
 			if awg, err = a.AWGDevicesPerProfile(ctx, before.ID, ""); err != nil {
 				return nil, s.internal("awg devices", err)
 			}
 		}
-		if impact, err = s.impactOf(ctx, before.ProfileIDs, *profiles, before.UserCount+before.ExtraUserCount, awg); err != nil {
+		if impact, err = s.impactOf(ctx, before.ProfileIDs, *next, before.UserCount+before.ExtraUserCount, awg); err != nil {
 			return nil, err
 		}
 	}
-	asked := groupUpdateUserChangeCount(before, profiles, disabledNodeIDs, m.DryRun)
+	asked := groupUpdateUserChangeCount(before, next, disabledNodeIDs, m.DryRun)
 	reservation, err := s.reserveTokenUserChanges(ctx, adminv1connect.GroupServiceUpdateGroupProcedure, asked)
 	if err != nil {
 		return nil, err
@@ -210,7 +228,7 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 	defer reservation.finish()
 	got := before
 	if !m.DryRun {
-		if err := a.UpdateGroupWithDisabledNodes(ctx, m.GroupId, name, profiles, m.DnsPresetId, m.Color, disabledNodeIDs); err != nil {
+		if err := a.UpdateGroupWithDisabledNodes(ctx, m.GroupId, name, profiles, m.DnsPresetId, m.Color, disabledNodeIDs, add, remove); err != nil {
 			return nil, groupErr(s, "update group", err)
 		}
 		reservation.markTouched(asked)
@@ -220,13 +238,32 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 		if got.UserCount+got.ExtraUserCount > 0 && (!slices.Equal(before.ProfileIDs, got.ProfileIDs) || !slices.Equal(before.DisabledNodeIDs, got.DisabledNodeIDs)) {
 			s.notify.StateChanged() // the users of the group gained or lost access
 		}
-		s.audit(ctx, actor(ctx), "group_update", map[string]any{"group": got.ID, "name": got.Name, "disabled_nodes": got.DisabledNodeIDs})
+		params := map[string]any{"group": got.ID, "name": got.Name, "disabled_nodes": got.DisabledNodeIDs}
+		// what the people of the group gained and lost, however the request said it
+		added, removed := idsDiff(before.ProfileIDs, got.ProfileIDs)
+		s.auditProfiles(ctx, params, "profiles_added", added)
+		s.auditProfiles(ctx, params, "profiles_removed", removed)
+		s.audit(ctx, actor(ctx), "group_update", params)
 	}
 	out, err := s.groupProtos(ctx, got)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&adminv1.UpdateGroupResponse{Group: out[0], Impact: impact}), nil
+}
+
+// auditProfiles puts the profiles of ids into an audit entry under key: their names, and their ids under key+"_ids".
+func (s *Service) auditProfiles(ctx context.Context, params map[string]any, key string, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	names := slices.Clone(ids)
+	for i, id := range ids {
+		if p, err := s.st.Access().Profile(ctx, id); err == nil {
+			names[i] = p.Name
+		}
+	}
+	params[key], params[key+"_ids"] = strings.Join(names, ", "), strings.Join(ids, ", ")
 }
 
 // groupUpdateUserChangeCount counts a group's users when an update changes its profile or available-node set.

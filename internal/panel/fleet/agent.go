@@ -584,9 +584,13 @@ func sessionCloseError(close *SessionClose) error {
 // panel serves the link fetch route (LINK FETCH), so a link-only agent that lists link-fetch/1 gets the network table and
 // VPS updates over it, as if it listed nets/1 and update/1. The agent does not list those itself: an older VPS panel would
 // then send it updates it cannot fetch.
-func helloInfo(h *agentv1.Hello, vps bool) store.HelloInfo {
+func helloInfo(h *agentv1.Hello, vps bool, now time.Time) store.HelloInfo {
+	latest := now.Add(maxClockAhead).Unix()
 	info := store.HelloInfo{AgentVersion: clipText(h.AgentVersion, 64), APIVersion: h.ApiVersion, Instance: h.InstanceId,
-		Built: h.Built, Caps: capabilities(h), LastUpdateJSON: lastUpdateJSON(h.LastUpdate)}
+		Caps: capabilities(h), LastUpdateJSON: lastUpdateJSON(h.LastUpdate, latest)}
+	if h.Built <= latest {
+		info.Built = h.Built
+	}
 	if vps && slices.Contains(info.Caps, agentcap.LinkFetch) {
 		info.Caps = linkFetchCaps(info.Caps)
 	}
@@ -608,7 +612,7 @@ func helloInfo(h *agentv1.Hello, vps bool) store.HelloInfo {
 		}
 	}
 	if ft := h.Facts; ft != nil {
-		if ft.BootUnix > 0 {
+		if ft.BootUnix > 0 && ft.BootUnix <= latest {
 			info.BootAt = time.Unix(ft.BootUnix, 0).UTC()
 		}
 		info.Facts = store.NodeFactsRow{Hostname: clipText(ft.Hostname, 128), OS: clipText(ft.Os, 128), Kernel: clipText(ft.Kernel, 128), Arch: clipText(ft.Arch, 32),

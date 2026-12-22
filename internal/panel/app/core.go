@@ -389,11 +389,11 @@ func wireCore(c Config) (*core, error) {
 			kv, err := st.SettingValues(ctx, append(cheburcheck.StateKeys(), bsbord.StateKeys()...))
 			if err != nil {
 				log.Warn("health: read the external sources", "err", err)
-				return nil
+				return []health.ExternalState{{Unknown: true}}
 			}
 			var out []health.ExternalState
 			for _, s := range cheburcheck.StateFrom(kv).Sources() {
-				out = append(out, health.ExternalState(s))
+				out = append(out, health.ExternalState{Source: s.Source, On: s.On, MaxAge: s.MaxAge})
 			}
 			out = append(out, bsbord.StateFrom(kv))
 			return append(out, ownProbeStates(ctx, k.own, log)...)

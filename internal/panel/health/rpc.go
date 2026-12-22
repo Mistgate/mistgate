@@ -306,6 +306,9 @@ func (r rpc) DismissAlert(ctx context.Context, req *connect.Request[adminv1.Dism
 		action = "health.reopen_alert"
 	}
 	s.audit(ctx, action, map[string]string{"alert_id": a.ID, "kind": a.Kind, "node_id": a.NodeID})
+	if !req.Msg.Reopen {
+		s.transition(a, true) // the notifier takes back what it still had to say and forgets the alert, so a later one is news
+	}
 	names, _ := s.nodeNames(ctx)
 	fixable, err := s.fixOffers(ctx)
 	if err != nil {

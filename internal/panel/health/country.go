@@ -46,6 +46,7 @@ const (
 	countryKeep        = 7 * 24 * time.Hour // retention
 	countryMaxInterval = 24 * time.Hour
 	countryRoundTime   = 60 * time.Second // the whole round, controls and polling included
+	countryWriteTime   = 5 * time.Second  // storing what came of it, after the round's time or the caller's
 	countryHoldSetting = "health.country_check.hold_until"
 	familyV4           = 4 // the address families of country-check rows. IPv6 rows are measured by Globalping alone; they are read by the
 	familyV6           = 6 // nested CountryCheck.ipv6 and the IPv6 history; an IPv6 alert exists only for a node with the IPv6 entry
@@ -573,6 +574,13 @@ func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src Countr
 	}
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	// What came of the round is written also when the caller's time ran out waiting for the source (the edge tick's is shorter
+	// than a round): without a row the round would be due again a minute later, and again.
+	written := func(write func(context.Context) error) error {
+		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), countryWriteTime)
+		defer cancel()
+		return write(wctx)
+	}
 
 	round := CountryRound{Country: cc.Country, Probes: probes, Want: wants, Family: family}
 	round.ControlHost, round.ControlPort = countryControl(cc.Country)
@@ -613,7 +621,8 @@ func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src Countr
 			return
 		}
 		if err != nil {
-			reason := s.countryFailure(ctx, src, err, now)
+			var reason string
+			_ = written(func(ctx context.Context) error { reason = s.countryFailure(ctx, src, err, now); return nil })
 			for _, t := range round.Targets {
 				unknown(targets[t.Key], reason, obs.Asked)
 			}
@@ -633,7 +642,7 @@ func (s *Service) countryRound(ctx context.Context, cc CountryConfig, src Countr
 			}
 		}
 	}
-	if err := s.st.InsertCountryChecks(ctx, rows); err != nil {
+	if err := written(func(ctx context.Context) error { return s.st.InsertCountryChecks(ctx, rows) }); err != nil {
 		s.log.Warn("health: store country check", "err", err)
 		return "error"
 	}
@@ -775,18 +784,25 @@ func countryRoundMaxAges(interval time.Duration, rounds []store.CountryCheck) ma
 }
 
 func (s *Service) activeExternalStates(ctx context.Context) []ExternalState {
+	active, _ := s.externalStates(ctx)
+	return active
+}
+
+// externalStates are the external sources that are on; unknown: their settings could not be read.
+func (s *Service) externalStates(ctx context.Context) (active []ExternalState, unknown bool) {
 	if s.cfg.External == nil {
-		return nil
+		return nil, false
 	}
 	states := s.cfg.External(ctx)
-	active := make([]ExternalState, 0, len(states))
+	active = make([]ExternalState, 0, len(states))
 	for _, state := range states {
+		unknown = unknown || state.Unknown
 		if state.On && state.Source != "" && state.MaxAge > 0 {
 			active = append(active, state)
 		}
 	}
 	slices.SortStableFunc(active, func(a, b ExternalState) int { return countryreach.CompareSources(a.Source, b.Source) })
-	return active
+	return active, unknown
 }
 
 func externalSourcePath(source string) bool {
@@ -1104,7 +1120,18 @@ func countryBad(verdict string) bool {
 func (s *Service) addCountryConds(ctx context.Context, sn *snapshot, live map[string]store.NodeLiveRow, activeAlerts map[key]store.HealthAlert, d *derived, add func(cond)) {
 	cc, _, liveOn := s.countryConfig(ctx)
 	tspu := s.tspuState(ctx)
-	external := s.activeExternalStates(ctx)
+	external, externalUnknown := s.externalStates(ctx)
+	hold := func() {
+		for k := range activeAlerts {
+			if k.kind == kCountryBlocked {
+				d.holdKeys[k] = true
+			}
+		}
+	}
+	if cc.Unknown || tspu.Unknown || externalUnknown { // a source whose switch cannot be read is not a source that is off
+		hold()
+		return
+	}
 	if !liveOn && !tspu.On && len(external) == 0 {
 		return
 	}
@@ -1118,13 +1145,6 @@ func (s *Service) addCountryConds(ctx context.Context, sn *snapshot, live map[st
 			relayReach, relayReachOK = s.countryRelayReachability(ctx, sn, now)
 		}
 		return relayReach, relayReachOK
-	}
-	hold := func() {
-		for k := range activeAlerts {
-			if k.kind == kCountryBlocked {
-				d.holdKeys[k] = true
-			}
-		}
 	}
 
 	byNode := map[string][]store.CountryCheck{}

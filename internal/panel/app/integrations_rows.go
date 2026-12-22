@@ -75,11 +75,17 @@ func (k *core) newIntegrations() {
 	})
 	svc.Set("reach_globalping", func(ctx context.Context) integrations.Status {
 		cfg, _ := k.gp.Country(ctx)
+		if cfg.Unknown {
+			return readFailed
+		}
 		return integrations.Switch(cfg.Enabled)
 	})
 	svc.Set("reach_blocklists", func(ctx context.Context) integrations.Status { return integrations.Switch(k.bl.Active(ctx)) })
 	svc.Set("reach_cheburcheck", func(ctx context.Context) integrations.Status {
 		s := k.cc.State(ctx)
+		if s.Unknown {
+			return readFailed
+		}
 		return integrations.Cheburcheck(integrations.CheburState{On: s.On, TokenUnknown: s.TokenUnknown, Unavailable: s.Unavailable != "",
 			Status: s.Status, LastRun: s.LastRun})
 	})

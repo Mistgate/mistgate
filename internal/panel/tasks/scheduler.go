@@ -183,7 +183,11 @@ func (s *Service) execute(base context.Context, t store.ScheduledTask, run store
 	fctx, cancelFinish := context.WithTimeout(context.WithoutCancel(ctx), finishRetryWindow)
 	defer cancelFinish()
 	next := timeZero
-	if cur, err := s.cfg.Store.ScheduledTask(fctx, t.ID); err == nil && cur.Enabled {
+	cur, err := s.cfg.Store.ScheduledTask(fctx, t.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		cur, err = t, nil // a failed read must not leave the task without a next run: the schedule it started with will do
+	}
+	if err == nil && cur.Enabled {
 		// the schedule as it is now: the owner may have changed it during the run
 		sc := scheduleOf(cur)
 		next = sc.Next(s.now(), s.timezone(fctx), spec.Jitter(cur.ID, sc))

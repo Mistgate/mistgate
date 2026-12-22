@@ -291,11 +291,32 @@ func TestFetchReleaseNotesCaps(t *testing.T) {
 	}
 }
 
+// A stable panel still finds its release behind a long run of testing and dev ones.
+func TestStableReleaseIsFoundBehindManyDevReleases(t *testing.T) {
+	api := &notesAPI{}
+	var list []githubNotesRelease
+	for i := 40; i >= 1; i-- { // newest first, as GitHub lists them
+		list = append(list, rel(fmt.Sprintf("v0.3.0-dev.%d", i), "- x"))
+	}
+	api.set(append(list, rel("v0.2.0", "- x")))
+	got, _, _, err := fetchGitHubReleaseList(context.Background(), api.client(), GitHubReleaseListURL, "test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest, err := latestGitHubRelease(got, release.ChannelStable)
+	if err != nil || latest.TagName != "v0.2.0" {
+		t.Fatalf("latest stable = %q, %v", latest.TagName, err)
+	}
+	if notes := releaseNotesForChannel(got, release.ChannelDev); len(notes) != notesMaxReleases {
+		t.Errorf("%d notes are kept, want %d", len(notes), notesMaxReleases)
+	}
+}
+
 // A listing of many small entries is not allocated whole: decoding stops at the cap.
 func TestDecodeReleaseListStopsAtTheCap(t *testing.T) {
 	body := "[" + strings.Repeat("{},", 100_000) + "{}]"
 	list, err := decodeReleaseList(strings.NewReader(body))
-	if err != nil || len(list) != notesMaxReleases {
+	if err != nil || len(list) != releasePageSize {
 		t.Fatalf("decoded %d entries, err %v", len(list), err)
 	}
 	if _, err := decodeReleaseList(strings.NewReader(`{"message":"Not Found"}`)); err == nil {
@@ -380,7 +401,7 @@ func TestReleaseNotesKeepTheRedirectAllowlist(t *testing.T) {
 	if len(asked) != 1 {
 		t.Fatalf("hosts asked: %v", asked)
 	}
-	if GitHubReleaseNotesURL != "https://api.github.com/repos/Mistgate/mistgate/releases?per_page=30" {
+	if GitHubReleaseNotesURL != "https://api.github.com/repos/Mistgate/mistgate/releases?per_page=100" {
 		t.Fatalf("the notes come from %s", GitHubReleaseNotesURL)
 	}
 }

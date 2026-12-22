@@ -123,6 +123,7 @@ type State struct {
 	HoldUntil    time.Time
 	LastRun      time.Time
 	LastVerdict  string
+	Unknown      bool // the settings could not be read
 }
 
 // SourceState is a source name with its current switch and freshness window, ready for health.Config.External.
@@ -235,7 +236,7 @@ func (s *Service) State(ctx context.Context) State {
 	st, err := s.load(ctx)
 	if err != nil {
 		s.log.Warn("cheburcheck: read settings", "code", "cheburcheck_read_settings_failed", "err", err)
-		return State{}
+		return State{Unknown: true}
 	}
 	return s.sourceState(st)
 }

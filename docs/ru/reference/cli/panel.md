@@ -276,7 +276,7 @@ mistgate release trust-key [--data-dir DIR] [--dev]
 ## mistgate edge
 
 ```text
-mistgate edge deploy --host HOST [--name NAME] [--d1-location LOC] [--bundle DIR | --version vX.Y.Z] [--resume] [--dry-run] [--insecure-skip-signature]
+mistgate edge deploy --host HOST [--name NAME] [--d1-location LOC] [--bundle DIR | --version vX.Y.Z] [--resume] [--allow-older] [--dry-run] [--insecure-skip-signature]
 mistgate edge deploy --host HOST [--name NAME] --rollback [--dry-run]
 mistgate edge setup-link --file FILE
 ```

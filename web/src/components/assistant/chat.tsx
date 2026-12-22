@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { isStepUpCancelled, useStepUp } from "@/components/step-up";
 import { Tip } from "@/components/ui/tooltip";
 import { ChatRole } from "@/gen/mistgate/admin/v1/assistant_pb";
@@ -10,6 +10,7 @@ import { assistant } from "@/lib/api";
 import { accessQuery, assistantErrorKey, followUpPoll, type Context, type FollowUp, type LiveMsg, type LiveTool, type Msg, type Note, type Plan, type Tool } from "@/lib/assistant";
 import { cx } from "@/lib/cx";
 import { errorText } from "@/lib/errors";
+import { lazyWindow } from "@/lib/lazy-window";
 import { plain } from "@/lib/plain";
 import { readPref } from "@/lib/storage";
 import { actionOf, AUTO_OPEN_KEY, markAction } from "@/lib/ui-actions";
@@ -220,7 +221,7 @@ export type ChatApi = ReturnType<typeof useChat>;
 
 // The window is its own chunk: its code and its CSS come when it is first opened (or when the pointer comes to the button).
 const loadPanel = () => import("./panel");
-const ChatPanel = lazy(() => loadPanel().then((m) => ({ default: m.ChatPanel })));
+const ChatPanel = lazyWindow(() => loadPanel().then((m) => m.ChatPanel));
 
 /**
  * The round button and the window. Mounted once in the shell; renders nothing while the assistant is not open to this admin. With the assistant on
@@ -279,10 +280,10 @@ export function ChatDock() {
   if (!available) return null;
   return (
     <>
-      <ChatButton buttonRef={button} onClick={() => setOpen(true)} onWarm={() => void loadPanel()} open={open} running={chat.running} unread={access.data?.unread ?? 0} />
+      <ChatButton buttonRef={button} onClick={() => setOpen(true)} onWarm={() => void loadPanel().catch(() => {})} open={open} running={chat.running} unread={access.data?.unread ?? 0} />
       {open && (
         <Suspense fallback={null}>
-          <ChatPanel key={draft?.n ?? 0} chat={chat} readOnly={access.data?.readOnly ?? false} providerLabel={access.data?.model || ""} provider={access.data?.provider} draft={draft} onClose={close} />
+          <ChatPanel key={draft?.n ?? 0} chat={chat} readOnly={access.data?.readOnly ?? false} providerLabel={access.data?.model || ""} provider={access.data?.provider} draft={draft} onClose={close} onGone={close} />
         </Suspense>
       )}
     </>

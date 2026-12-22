@@ -363,7 +363,7 @@ type UpdateGroupRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	GroupId string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	Name    *string                `protobuf:"bytes,2,opt,name=name,proto3,oneof" json:"name,omitempty"`
-	// Presence = replace the set.
+	// Presence = replace the set. A client that changes one profile uses add_profile_ids and remove_profile_ids instead.
 	ProfileIds *ProfileIds `protobuf:"bytes,3,opt,name=profile_ids,json=profileIds,proto3,oneof" json:"profile_ids,omitempty"`
 	// "" = the instance default.
 	DnsPresetId *string `protobuf:"bytes,4,opt,name=dns_preset_id,json=dnsPresetId,proto3,oneof" json:"dns_preset_id,omitempty"`
@@ -376,8 +376,13 @@ type UpdateGroupRequest struct {
 	// loaded before the node was made cannot hand it out by saving. Give it from the node's side (SetNodeSharing). Switching
 	// such a node off for a group that was given it works.
 	DisabledNodeIds *NodeIds `protobuf:"bytes,7,opt,name=disabled_node_ids,json=disabledNodeIds,proto3,oneof" json:"disabled_node_ids,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The profile set changes by these two lists, not by a full set, so two changes made at once do not undo each other and a
+	// repeat does nothing. Ids; an added one must exist (NOT_FOUND), a removed one the group does not have is skipped.
+	// INVALID_ARGUMENT for an id in both lists, and for either list beside profile_ids.
+	AddProfileIds    []string `protobuf:"bytes,8,rep,name=add_profile_ids,json=addProfileIds,proto3" json:"add_profile_ids,omitempty"`
+	RemoveProfileIds []string `protobuf:"bytes,9,rep,name=remove_profile_ids,json=removeProfileIds,proto3" json:"remove_profile_ids,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdateGroupRequest) Reset() {
@@ -455,6 +460,20 @@ func (x *UpdateGroupRequest) GetColor() string {
 func (x *UpdateGroupRequest) GetDisabledNodeIds() *NodeIds {
 	if x != nil {
 		return x.DisabledNodeIds
+	}
+	return nil
+}
+
+func (x *UpdateGroupRequest) GetAddProfileIds() []string {
+	if x != nil {
+		return x.AddProfileIds
+	}
+	return nil
+}
+
+func (x *UpdateGroupRequest) GetRemoveProfileIds() []string {
+	if x != nil {
+		return x.RemoveProfileIds
 	}
 	return nil
 }
@@ -552,7 +571,7 @@ type UpdateGroupResponse struct {
 	// The group after the update; with dry_run, as it is now.
 	Group *Group `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	// What the new profile set does to the group's users (main and extra members; a person whose other group holds the same
-	// profile loses less than this says); unset when the set stays.
+	// profile loses less than this says); unset when the request names no profiles.
 	Impact        *AccessImpact `protobuf:"bytes,2,opt,name=impact,proto3" json:"impact,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -887,7 +906,7 @@ const file_mistgate_admin_v1_group_proto_rawDesc = "" +
 	"\x05color\x18\x04 \x01(\tR\x05color\x12*\n" +
 	"\x11disabled_node_ids\x18\x05 \x03(\tR\x0fdisabledNodeIds\"E\n" +
 	"\x13CreateGroupResponse\x12.\n" +
-	"\x05group\x18\x01 \x01(\v2\x18.mistgate.admin.v1.GroupR\x05group\"\x82\x03\n" +
+	"\x05group\x18\x01 \x01(\v2\x18.mistgate.admin.v1.GroupR\x05group\"\xd8\x03\n" +
 	"\x12UpdateGroupRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12C\n" +
@@ -896,7 +915,9 @@ const file_mistgate_admin_v1_group_proto_rawDesc = "" +
 	"\rdns_preset_id\x18\x04 \x01(\tH\x02R\vdnsPresetId\x88\x01\x01\x12\x17\n" +
 	"\adry_run\x18\x05 \x01(\bR\x06dryRun\x12\x19\n" +
 	"\x05color\x18\x06 \x01(\tH\x03R\x05color\x88\x01\x01\x12K\n" +
-	"\x11disabled_node_ids\x18\a \x01(\v2\x1a.mistgate.admin.v1.NodeIdsH\x04R\x0fdisabledNodeIds\x88\x01\x01B\a\n" +
+	"\x11disabled_node_ids\x18\a \x01(\v2\x1a.mistgate.admin.v1.NodeIdsH\x04R\x0fdisabledNodeIds\x88\x01\x01\x12&\n" +
+	"\x0fadd_profile_ids\x18\b \x03(\tR\raddProfileIds\x12,\n" +
+	"\x12remove_profile_ids\x18\t \x03(\tR\x10removeProfileIdsB\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_profile_idsB\x10\n" +
 	"\x0e_dns_preset_idB\b\n" +

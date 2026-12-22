@@ -157,3 +157,10 @@ describe("the panel's refusal codes", () => {
     for (const c of [...reasons, ...panel]) expect(errorCodes, `no sentence for the server's code ${c}`).toContain(c);
   });
 });
+
+describe("a session that has ended", () => {
+  it("is named, not 'something went wrong'", () => {
+    expect(say("not signed in", Code.Unauthenticated)).toBe(en["sess.ended"]);
+    expect(say("step-up failed", Code.Unauthenticated)).toBe(en["err.generic"]);
+  });
+});

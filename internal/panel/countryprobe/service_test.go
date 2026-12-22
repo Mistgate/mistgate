@@ -1150,3 +1150,12 @@ func TestStoredDetailMatchesTheCombine(t *testing.T) {
 		t.Fatalf("de1 = %+v / %v: a node with an open port is reachable", r, ports)
 	}
 }
+
+// Settings that cannot be read are unknown, not "off".
+func TestStateIsUnknownWhenTheSettingsCannotBeRead(t *testing.T) {
+	e := newEnv(t)
+	e.st.R.Close()
+	if s := e.svc.State(context.Background()); !s.Unknown || s.On {
+		t.Fatalf("state %+v", s)
+	}
+}

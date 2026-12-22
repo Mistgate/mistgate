@@ -33,6 +33,7 @@ var (
 // and a read pool; the D1 backend uses the same binding for both pools.
 type Store struct {
 	W, R           *sql.DB
+	path           string        // the SQLite file ("" on D1)
 	readGate       chan struct{} // admits read batches in arrival order; nil: plain transactions on R
 	readMu         sync.Mutex
 	readers        []*reader // idle read-batch connections; the last one was used most recently

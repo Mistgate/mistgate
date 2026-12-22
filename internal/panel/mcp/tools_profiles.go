@@ -518,18 +518,6 @@ func findGroup(groups []*adminv1.Group, id string) *adminv1.Group {
 	return nil
 }
 
-func (c *call) groupProfileIDs(id string) ([]string, error) {
-	groups, err := c.getGroups()
-	if err != nil {
-		return nil, err
-	}
-	g := findGroup(groups, id)
-	if g == nil {
-		return nil, failure("changed_since_plan", "a selected group no longer exists; make a new plan")
-	}
-	return slices.Clone(g.GetProfileIds()), nil
-}
-
 func profileFormatsFacts(formats []*adminv1.ProfileFormat) []Fact {
 	out := make([]Fact, 0, len(formats))
 	for _, f := range formats {
@@ -811,17 +799,12 @@ var profileCreate = changeSpec[profileCreateArgs]{
 			inboundIDs = append(inboundIDs, added.Msg.GetInbound().GetId())
 		}
 		for _, groupID := range a.GroupIDs {
-			ids, err := c.groupProfileIDs(groupID)
-			if err != nil {
-				return done{}, rollback(err)
-			}
-			// Group membership has no version; write the requested membership over current IDs, like the SPA and twin tool.
-			if !slices.Contains(ids, profileID) {
-				ids = append(ids, profileID)
-			}
 			if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{
-				GroupId: groupID, ProfileIds: &adminv1.ProfileIds{Values: ids},
+				GroupId: groupID, AddProfileIds: []string{profileID},
 			})); err != nil {
+				if isNotFound(err) {
+					return done{}, rollback(failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
+				}
 				return done{}, rollback(apiError(err))
 			}
 		}
@@ -1284,9 +1267,8 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 			if !slices.Contains(g.GetProfileIds(), a.ProfileID) {
 				return nil, errors.New("profile is not in a selected group")
 			}
-			ids := slices.DeleteFunc(slices.Clone(g.GetProfileIds()), func(id string) bool { return id == a.ProfileID })
 			dry, err := c.cl.Group.UpdateGroup(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&adminv1.UpdateGroupRequest{
-				GroupId: snap.ID, ProfileIds: &adminv1.ProfileIds{Values: ids}, DryRun: true,
+				GroupId: snap.ID, RemoveProfileIds: []string{a.ProfileID}, DryRun: true,
 			}))
 			if err != nil {
 				return nil, apiError(err)
@@ -1329,7 +1311,9 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 		a.AddNodeIDs, a.RemoveNodeIDs, a.AddGroupIDs, a.RemoveGroupIDs = adds, removes, addGroups, removeGroups
 		a.PortOverrides, a.SNIOverrides = portOverrides, sniOverrides
 		stored := profileDeployStored{profileDeployArgs: a, ExpectedVersion: profile.GetVersion(), RemovalIDs: removalIDs}
-		return &planned{Summary: "Change the node and group placements of one profile.", Facts: facts, Danger: []string{dangerFleet}, Params: stored}, nil
+		return &planned{Summary: "Change the node and group placements of one profile.", Facts: facts, Danger: []string{dangerFleet}, Params: stored,
+			AuditParams: map[string]any{"profile_id": a.ProfileID, "add_node_ids": adds, "remove_node_ids": removes,
+				"add_group_ids": addGroups, "remove_group_ids": removeGroups}}, nil
 	},
 	applyStored: func(c *call, pl Plan) (done, error) {
 		var a profileDeployStored
@@ -1357,19 +1341,12 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 			progress.AddedNodes++
 		}
 		for _, groupID := range a.AddGroupIDs {
-			ids, err := c.groupProfileIDs(groupID)
-			if err != nil {
-				return fail("add_group", err)
-			}
-			// Groups have no version; keep current links and apply this membership last-write-wins, like the SPA and twin tool.
-			if !slices.Contains(ids, a.ProfileID) {
-				ids = append(ids, a.ProfileID)
-				if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, ProfileIds: &adminv1.ProfileIds{Values: ids}})); err != nil {
-					if isNotFound(err) {
-						return fail("add_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
-					}
-					return fail("add_group", apiError(err))
+			// this one link alone is written, so what else changed in the group since the plan is kept
+			if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, AddProfileIds: []string{a.ProfileID}})); err != nil {
+				if isNotFound(err) {
+					return fail("add_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
 				}
+				return fail("add_group", apiError(err))
 			}
 			progress.AddedGroups++
 		}
@@ -1386,19 +1363,11 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 			progress.RemovedNodes++
 		}
 		for _, groupID := range a.RemoveGroupIDs {
-			ids, err := c.groupProfileIDs(groupID)
-			if err != nil {
-				return fail("remove_group", err)
-			}
-			// Groups have no version; keep current links and apply this membership last-write-wins, like the SPA and twin tool.
-			if slices.Contains(ids, a.ProfileID) {
-				ids = slices.DeleteFunc(ids, func(id string) bool { return id == a.ProfileID })
-				if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, ProfileIds: &adminv1.ProfileIds{Values: ids}})); err != nil {
-					if isNotFound(err) {
-						return fail("remove_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
-					}
-					return fail("remove_group", apiError(err))
+			if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{GroupId: groupID, RemoveProfileIds: []string{a.ProfileID}})); err != nil {
+				if isNotFound(err) {
+					return fail("remove_group", failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
 				}
+				return fail("remove_group", apiError(err))
 			}
 			progress.RemovedGroups++
 		}

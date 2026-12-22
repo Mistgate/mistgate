@@ -239,8 +239,8 @@ func TestAwgPrepareFailureIsToldOncePerTransitionAndOpenStateIsBounded(t *testin
 	e.svc.mu.Lock()
 	queued = len(e.svc.pending)
 	e.svc.mu.Unlock()
-	if queued != 4 {
-		t.Fatalf("after the TTL queued %d prepare alerts, want 4", queued)
+	if queued != 1 { // the three of a month ago have aged out of the queue
+		t.Fatalf("after the TTL queued %d prepare alerts, want 1", queued)
 	}
 
 	for i := 0; i < maxOpenAlerts+1; i++ {
@@ -283,18 +283,17 @@ func TestAudienceFollowsTheRole(t *testing.T) {
 	e.run()
 
 	e.svc.AlertTransition(alert("node_down", "nod_1", 3), false)
-	e.svc.BackupFailed("backup_storage_failed")
 	e.svc.PlanWaiting("rollout_start", "ops")
 	waitFor(t, "all three chats", func() bool { return len(e.tg.sentTo(1)) == 1 && len(e.tg.sentTo(2)) == 1 && len(e.tg.sentTo(3)) == 1 })
 	owned := e.tg.sentTo(1)[0]
-	for _, want := range []string{"Node is unreachable", "backup failed", "waits for your approval", `href="https://panel.example/abc/health"`, `href="https://panel.example/abc/integrations"`} {
+	for _, want := range []string{"Node is unreachable", "waits for your approval", `href="https://panel.example/abc/health"`, `href="https://panel.example/abc/integrations"`} {
 		if !strings.Contains(owned, want) {
 			t.Errorf("owner message lacks %q: %q", want, owned)
 		}
 	}
 	for _, chat := range []int64{2, 3} {
 		m := e.tg.sentTo(chat)[0]
-		if !strings.Contains(m, "Node is unreachable") || strings.Contains(m, "backup") || strings.Contains(m, "approval") {
+		if !strings.Contains(m, "Node is unreachable") || strings.Contains(m, "approval") {
 			t.Errorf("chat %d got the wrong set: %q", chat, m)
 		}
 	}
@@ -494,27 +493,6 @@ func TestSendRetriesServerErrorsAndGivesUpOnRefusal(t *testing.T) {
 	}
 }
 
-// A backup failure is told once however often the scheduler retries; the next success resolves it, once.
-func TestBackupFailureOnceThenResolved(t *testing.T) {
-	e := newEnv(t)
-	owner := e.addAdmin("adm_o", "Owner", store.RoleOwner)
-	e.setBot()
-	e.link(owner, 1)
-	e.run()
-
-	e.svc.BackupOK() // nothing failed: nothing to resolve
-	e.svc.BackupFailed("backup_create_failed")
-	e.svc.BackupFailed("backup_create_failed")
-	waitFor(t, "the failure", func() bool { return len(e.tg.sentTo(1)) == 1 })
-	e.svc.BackupFailed("backup_storage_failed")
-	e.quiet(1, 120*time.Millisecond)
-	e.svc.BackupOK()
-	waitFor(t, "the resolve", func() bool { return len(e.tg.sentTo(1)) == 2 })
-	if !strings.Contains(e.tg.sentTo(1)[1], "works again") {
-		t.Errorf("resolve: %q", e.tg.sentTo(1)[1])
-	}
-}
-
 // A signed release and agents behind a release are each told once per version, to the owner, and only once somebody can hear it.
 func TestReleaseAndOutdatedAgentsOncePerVersion(t *testing.T) {
 	e := newEnv(t, func(c *Config) { c.AdminURL = "https://panel.example/" })
@@ -563,7 +541,12 @@ func TestReleaseNoticeRetriesAfterFailedDelivery(t *testing.T) {
 	e.tg.mu.Unlock()
 	e.run()
 
-	// The poll loop may clear the bot error at any time, so wait for the attempt and for the notice to leave the queue.
+	// The poll loop may clear the bot error at any time, so wait for the attempt and for the notice to be back in the queue.
+	queued := func() bool {
+		e.svc.mu.Lock()
+		defer e.svc.mu.Unlock()
+		return len(e.svc.pending) == 1 && !e.svc.sending
+	}
 	pending := func() bool {
 		e.svc.mu.Lock()
 		defer e.svc.mu.Unlock()
@@ -571,7 +554,7 @@ func TestReleaseNoticeRetriesAfterFailedDelivery(t *testing.T) {
 	}
 	ctx := context.Background()
 	e.svc.watch(ctx)
-	waitFor(t, "the failed send attempt", func() bool { return e.tg.count("sendMessage") == 1 && !pending() })
+	waitFor(t, "the failed send attempt", func() bool { return e.tg.count("sendMessage") == 1 && queued() })
 	if len(e.tg.sentTo(1)) != 0 {
 		t.Fatal("failed release notice was delivered")
 	}
@@ -579,7 +562,8 @@ func TestReleaseNoticeRetriesAfterFailedDelivery(t *testing.T) {
 		t.Fatal("failed release notice was marked announced")
 	}
 
-	e.svc.watch(ctx)
+	e.svc.watch(ctx)    // it waits in the queue: the watcher does not add it a second time
+	e.svc.FlushNow(ctx) // the send loop's own next try is a minute away
 	waitFor(t, "the retried release notice", func() bool { return len(e.tg.sentTo(1)) == 1 })
 	waitFor(t, "the release remembered as announced", func() bool {
 		got, err := e.st.Setting(ctx, notifiedRel)

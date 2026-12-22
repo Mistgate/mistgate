@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -15,8 +16,9 @@ import (
 
 func userOwnerKinds() map[string]userKind {
 	return map[string]userKind{
-		"link_rotated":   {text: linkRotatedText},
-		"device_removed": {text: deviceRemovedText},
+		// the old address stays dead, so this is worth hearing for a week; a removed device for three days
+		"link_rotated":   {text: linkRotatedText, maxAge: 7 * 24 * time.Hour},
+		"device_removed": {text: deviceRemovedText, maxAge: 3 * 24 * time.Hour},
 		"awg_reconfig":   {text: awgReconfigText, fresh: freshAWGReconfig},
 		"tg_key_changed": {text: tgKeyChangedText, fresh: freshTGKeyChanged},
 	}
