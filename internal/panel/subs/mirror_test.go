@@ -143,3 +143,30 @@ func TestMirrorAndTheDeviceLimit(t *testing.T) {
 		t.Fatal("the answer to a refused device was kept")
 	}
 }
+
+// A snapshot is served only while the panel cannot be asked, so it offers the app no calls to the panel.
+func TestMirrorDropsTheOffersOfCalls(t *testing.T) {
+	r := newRig(t, "/k3xq8")
+	mirrored(t, r.st, true)
+	if err := r.st.SetSettings(r.ctx, map[string]string{store.SettingClientProbe: "1", store.SettingClientAPI: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	m := &fakeMirror{}
+	h, _ := r.handler(func(c *subs.Config) {
+		c.Mirror, c.ProbeReports = m, r.st
+		c.AfterResponse = func(work func()) { work() }
+	})
+	_, tok := r.user("alice", nil)
+	live := fetch(h, "/"+tok, happUA, "X-Mistgate-Caps", "v=1")
+	if len(m.kept) != 1 || m.kept[0].Answer.Header.Get("Subscription-Userinfo") == "" {
+		t.Fatalf("%d answers kept", len(m.kept))
+	}
+	for _, name := range []string{"Probe-Report", "Mistgate-Client-Api"} {
+		if live.Header().Get(name) == "" {
+			t.Errorf("the live answer has no %s: the test proves nothing", name)
+		}
+		if m.kept[0].Answer.Header.Get(name) != "" {
+			t.Errorf("%s is kept", name)
+		}
+	}
+}

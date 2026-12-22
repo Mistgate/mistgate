@@ -255,6 +255,9 @@ func TestSubMirrorKeepsRecordsWithTheirCursor(t *testing.T) {
 	if len(r.m.idDirs()) != 2 {
 		t.Fatal("records deleted under a cursor that stayed")
 	}
+	if r.m.servingKey() != nil {
+		t.Fatal("a node that is no mirror any more serves what it could not delete")
+	}
 }
 
 func TestSubMirrorDiskErrorKeepsCursor(t *testing.T) {

@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -46,6 +47,9 @@ type subMirror struct {
 	log  *slog.Logger
 	now  func() time.Time
 	wake chan struct{} // the node became a mirror: ask at once
+
+	// served is key for who answers requests (sub_mirror_serve.go): without mu, which apply holds while it writes and syncs.
+	served atomic.Pointer[ed25519.PublicKey]
 
 	mu     sync.Mutex        // guards what follows and every change under dir
 	key    ed25519.PublicKey // nil = not a mirror
@@ -81,7 +85,8 @@ func openSubMirror(stateDir string, log *slog.Logger, now func() time.Time) *sub
 		_ = m.wipe()
 		return m
 	}
-	m.key, m.seq = st.Key, st.Seq
+	m.seq = st.Seq
+	m.use(st.Key)
 	for _, dir := range m.idDirs() {
 		files, _ := os.ReadDir(dir)
 		for _, f := range files {
@@ -104,10 +109,35 @@ func (m *subMirror) idDirs() []string {
 	return dirs
 }
 
+// use changes the key, for the session and for who serves.
+func (m *subMirror) use(key ed25519.PublicKey) {
+	m.key = key
+	m.served.Store(&key)
+}
+
+// servingKey is nil while there is nothing to serve.
+func (m *subMirror) servingKey() ed25519.PublicKey {
+	if key := m.served.Load(); key != nil {
+		return *key
+	}
+	return nil
+}
+
+// recordDir holds the records of one token.
+func (m *subMirror) recordDir(id submirror.ID) string {
+	return filepath.Join(m.dir, hex.EncodeToString(id[:]))
+}
+
+// recordName is the file of one device's snapshot of one format.
+func recordName(device submirror.Device, format submirror.Format) string {
+	return hex.EncodeToString(device[:]) + "." + strconv.Itoa(int(format))
+}
+
 // wipe forgets the role and everything kept. The state goes first, and nothing else goes while it stays: records left after
 // a failure have no cursor, so the next start deletes them, and a cursor never stands for records that are gone.
 func (m *subMirror) wipe() error {
-	m.key, m.seq, m.size = nil, 0, 0
+	m.use(nil)
+	m.seq, m.size = 0, 0
 	err := os.Remove(filepath.Join(m.dir, subMirrorStateFile))
 	if err == nil || errors.Is(err, fs.ErrNotExist) {
 		err = os.RemoveAll(m.dir)
@@ -161,7 +191,7 @@ func (m *subMirror) restart(key ed25519.PublicKey) bool {
 		m.log.Warn("subscription mirror not set up", "code", "sub_mirror_write_failed", "err", pathless(err))
 		return false
 	}
-	m.key = key
+	m.use(key)
 	return true
 }
 
@@ -189,6 +219,7 @@ func (m *subMirror) close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.closed = true
+	m.served.Store(nil)
 }
 
 // apply takes one answer of the panel; again says there is more to ask for now. The cursor moves only when every record
@@ -219,8 +250,7 @@ func (m *subMirror) apply(b *pb.SubMirrorRecords) (again bool) {
 			continue
 		}
 		last = r.Seq
-		dir, device := filepath.Join(m.dir, hex.EncodeToString(r.ID[:])), hex.EncodeToString(r.Device[:])
-		file := device + "." + strconv.Itoa(int(r.Format))
+		dir, device, file := m.recordDir(r.ID), hex.EncodeToString(r.Device[:]), recordName(r.Device, r.Format)
 		switch {
 		case r.Tombstone && r.Device == (submirror.Device{}):
 			err = m.remove(dir, "")
