@@ -206,6 +206,13 @@ func TestNetworkTableBusyRetryIsQuiet(t *testing.T) {
 	}
 }
 
+// waitNetworkLog waits for the log line of a failure: a record goes to the journal first, so the panel can have it before the
+// log does.
+func waitNetworkLog(t *testing.T, logs *netstest.LogBuffer) {
+	t.Helper()
+	eventually(t, func() bool { return strings.Contains(logs.String(), "networks_table_unavailable") }, "the log line of the network table failure")
+}
+
 func TestPermanentNetworkFetchFailureWaitsForTargetChange(t *testing.T) {
 	first := testNetworkTableBytes(t, 64500)
 	second := testNetworkTableBytes(t, 64501)
@@ -222,6 +229,7 @@ func TestPermanentNetworkFetchFailureWaitsForTargetChange(t *testing.T) {
 	if n := networkFetchCount(h.panel); n != 1 {
 		t.Fatalf("permanent fetch failure retried: fetch count=%d", n)
 	}
+	waitNetworkLog(t, logs)
 	if count := strings.Count(logs.String(), "networks_table_unavailable"); count != 1 {
 		t.Fatalf("permanent fetch failure log count=%d, want one", count)
 	}
@@ -253,6 +261,7 @@ func TestInvalidNetworkBundleNameStopsWithoutFetching(t *testing.T) {
 	if n := networkFetchCount(h.panel); n != 0 {
 		t.Fatalf("invalid bundle name fetched %d times", n)
 	}
+	waitNetworkLog(t, logs)
 	if count := strings.Count(logs.String(), "networks_table_unavailable"); count != 1 {
 		t.Fatalf("invalid bundle name log count=%d, want one", count)
 	}
@@ -286,6 +295,7 @@ func TestMatchingMalformedCachedTableIsPermanentAndKeepsWorkingTable(t *testing.
 	if n := networkFetchCount(h.panel); n != 0 {
 		t.Fatalf("matching malformed cache was fetched/retried %d times", n)
 	}
+	waitNetworkLog(t, logs)
 	if count := strings.Count(logs.String(), "networks_table_unavailable"); count != 1 {
 		t.Fatalf("matching malformed cache log count=%d, want one", count)
 	}

@@ -717,6 +717,8 @@ func TestApplyReportsUnsavedStateAndPersistsRetry(t *testing.T) {
 	if got := logCount("could not persist the applied state"); got != 1 {
 		t.Fatalf("persistence failure logs after retry = %d, want one", got)
 	}
+	// written after the mark is taken off, outside the lock
+	eventually(t, func() bool { return logCount("applied state persisted") > 0 }, "the recovery is logged")
 	if got := logCount("applied state persisted"); got != 1 {
 		t.Fatalf("persistence recovery logs = %d, want one", got)
 	}
