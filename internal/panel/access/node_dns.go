@@ -149,9 +149,8 @@ func (s *Service) markDNSStale(u store.AccessUser, gs store.AccessGroups, full [
 }
 
 // stillAnswered says that a key holding the node's resolver stays good although a new one would differ: under the preset that
-// hands the address out, a marked node with "node-resolver/2" answers it also switched off, down or out of reach, and .54
-// answers as .53 when its block list is gone. What makes such a key old: the preset's block_ads switched off under .54, a
-// block list that arrived for a key with .53, another preset, an agent that lost "node-resolver/2".
+// hands the address out, a marked node with "node-resolver/2" answers it also switched off, down or out of reach. What makes
+// such a key old: the preset's block_ads switched on or off, another preset, an agent that lost "node-resolver/2".
 func stillAnswered(pre dns.Preset, n store.AccessNode, held, now string) bool {
 	if pre.ID != dns.NodeResolverPresetID || !n.ResolverGiven || !store.CapabilityPresent(n.AgentCaps, agentcap.NodeResolverStandby) {
 		return false

@@ -54,7 +54,7 @@ func TestForNodes(t *testing.T) {
 		{name: "off and never marked", nodes: []ResolverNode{offNew}},
 		{name: "old agent", nodes: []ResolverNode{old}},
 		{name: "old agent among ready ones", nodes: []ResolverNode{ready, old}},
-		{name: "block, no list", nodes: []ResolverNode{ready}, blockAds: true, want: "192.0.2.53"},
+		{name: "block, no list yet", nodes: []ResolverNode{ready}, blockAds: true, want: "192.0.2.54"},
 		{name: "block, a list", nodes: []ResolverNode{listed}, blockAds: true, want: "192.0.2.54", all: true},
 		{name: "block, a list on one of two", nodes: []ResolverNode{listed, offStanding}, blockAds: true, want: "192.0.2.54"},
 		{name: "a list, no block_ads", nodes: []ResolverNode{listed}, want: "192.0.2.53", all: true},

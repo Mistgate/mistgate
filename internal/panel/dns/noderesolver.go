@@ -57,7 +57,7 @@ func (p Preset) onNodes(nodes []ResolverNode, now time.Time) (out Preset, unmark
 		return p, nil
 	}
 	var ids []string
-	on, ready, lacks, list, allBlock := false, true, false, false, true
+	on, ready, lacks, allBlock := false, true, false, true
 	for _, n := range nodes {
 		msg := NodeResolver(n, now)
 		takes := store.CapabilityPresent(n.Caps, agentcap.NodeResolverStandby)
@@ -66,8 +66,7 @@ func (p Preset) onNodes(nodes []ResolverNode, now time.Time) (out Preset, unmark
 			on, lacks = on || n.On, lacks || !n.Marked
 		}
 		ready = ready && msg.Ready
-		blocks := n.On && msg.BlockSupported && msg.BlockNames > 0
-		list, allBlock = list || blocks, allBlock && blocks
+		allBlock = allBlock && n.On && msg.BlockSupported && msg.BlockNames > 0
 	}
 	if on && lacks {
 		unmarked = ids
@@ -77,7 +76,9 @@ func (p Preset) onNodes(nodes []ResolverNode, now time.Time) (out Preset, unmark
 	}
 	out = p
 	out.NodeResolver, out.AllNodesBlock = dnsdefaults.NodeResolver, allBlock
-	if p.BlockAds && list { // without a list, and in standby, .54 answers as .53 does
+	// Whether a node has its block list now does not matter: without one, and in standby, .54 answers as .53 does, while an address
+	// that followed the list would move with every restart of a node, and each move reconnects apps and makes keys old.
+	if p.BlockAds {
 		out.NodeResolver = dnsdefaults.NodeResolverBlock
 	}
 	return out, unmarked

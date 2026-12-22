@@ -200,7 +200,7 @@ func TestNodeResolverPresetInEveryDocument(t *testing.T) {
 	m.resolverState("nod_1", true, resolverCaps, listReport)
 	m.resolverState("nod_2", true, resolverCaps, selfReport)
 	singbox := func() string { return fetch(h, "/"+tok, sfaUA).Body.String() }
-	wantApps(t, "block_ads, a list on one node", apps(t, h, tok), block, block, node)
+	wantApps(t, "block_ads, a list on one node", apps(t, h, tok), block, block, block)
 	if !strings.Contains(singbox(), "geosite-category-ads-all") {
 		t.Error("not every node blocks: sing-box keeps its ad rule")
 	}
