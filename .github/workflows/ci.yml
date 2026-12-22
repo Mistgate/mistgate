@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"] # a stable or testing tag needs a green run of its commit (release.yml)
   pull_request:
   # by hand (gh workflow run ci.yml --ref main): GitHub can drop a push event, and then nothing else starts the run
   workflow_dispatch:
