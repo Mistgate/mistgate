@@ -395,7 +395,7 @@ func (k *core) finish(cfg httpserver.Config, prov *nodeprovision.Service, bkp *b
 	if jobs {
 		p.proposals = k.proposals
 		p.BackgroundJobs = backgroundJobs(k.c, jobServices{fleet: k.fl, access: k.acc, health: k.hl, blocklist: k.bl, probe: k.cp,
-			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, nodeChecks: k.ncRun, store: k.st, log: k.log})
+			cheburcheck: k.cc, bsbord: k.bs, update: k.upd, warp: k.wsv, backup: bkp, telegram: k.tg, assistant: k.assistantRetention, tasks: k.sched, provision: prov, proposals: k.proposals, nodeChecks: k.ncRun, mirror: k.mirror, store: k.st, log: k.log})
 	}
 	return p, nil
 }

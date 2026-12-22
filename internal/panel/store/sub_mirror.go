@@ -1,0 +1,202 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"math"
+	"time"
+)
+
+// SubMirrorRecord is a signed snapshot or tombstone and its panel-side metadata.
+type SubMirrorRecord struct {
+	MirrorID    [32]byte
+	Device      [16]byte
+	Format      uint8
+	Seq         uint64
+	Issued      time.Time
+	Expires     time.Time
+	UserID      string
+	TokenHash   []byte
+	HWIDHash    []byte
+	ContentHash []byte
+	Record      []byte
+}
+
+// SubMirrorState is read in one query so its counter and view describe the same database state.
+type SubMirrorState struct {
+	On          bool
+	MaxSeq      uint64
+	ContentHash []byte
+	Issued      time.Time
+}
+
+// SubMirrorDead identifies either a whole person or one device that needs a tombstone.
+type SubMirrorDead struct {
+	MirrorID [32]byte
+	Device   [16]byte
+}
+
+// Both predicates use the alias r so writes and revocation scans agree on what is live. A person whose term ended or whose quota
+// ran out is not, nor is a snapshot that would outlive a term made shorter since.
+const subMirrorPersonLive = `EXISTS (
+	SELECT 1 FROM user u
+	WHERE u.id = r.user_id AND u.sub_token_hash = r.token_hash AND u.disabled = 0 AND u.status = 'active'
+		AND (u.expires_at IS NULL OR u.expires_at >= r.expires_at)
+)`
+
+const subMirrorDeviceLive = `EXISTS (
+	SELECT 1 FROM device d
+	WHERE d.user_id = r.user_id AND d.hwid_hash IS r.hwid_hash
+		AND d.kind = 'link' AND d.revoked_at IS NULL AND d.blocked_at IS NULL
+)`
+
+// SubMirrorState returns mirror availability, the global sequence and the requested view.
+func (s *Store) SubMirrorState(
+	ctx context.Context, mirrorID [32]byte, device [16]byte, format uint8,
+) (SubMirrorState, error) {
+	var state SubMirrorState
+	var on, maxSeq, issued int64
+	err := s.R.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM sub_mirror),
+			COALESCE((SELECT MAX(seq) FROM sub_mirror_record), 0),
+			(SELECT content_hash FROM sub_mirror_record
+			 WHERE mirror_id = ? AND device = ? AND format = ?),
+			COALESCE((SELECT issued_at FROM sub_mirror_record
+			 WHERE mirror_id = ? AND device = ? AND format = ?), 0)`,
+		mirrorID[:], device[:], int64(format), mirrorID[:], device[:], int64(format),
+	).Scan(&on, &maxSeq, &state.ContentHash, &issued)
+	if err != nil {
+		return SubMirrorState{}, err
+	}
+	state.On = on != 0
+	state.MaxSeq = uint64(maxSeq)
+	if state.ContentHash != nil {
+		state.Issued = fromUnix(issued)
+	}
+	return state, nil
+}
+
+// PutSubMirrorSnapshot writes only while the person and device are live and the sequence is globally new.
+func (s *Store) PutSubMirrorSnapshot(ctx context.Context, r SubMirrorRecord) (bool, error) {
+	if r.Seq == 0 || r.Seq > math.MaxInt64 || r.Format == 0 || r.Format > 5 {
+		return false, errors.New("store: invalid mirror snapshot")
+	}
+
+	query := `
+		WITH r AS (
+			SELECT ?1 AS mirror_id, ?2 AS device, ?3 AS format, ?4 AS seq,
+				?5 AS issued_at, ?6 AS expires_at, ?7 AS user_id, ?8 AS token_hash,
+				?9 AS hwid_hash, ?10 AS content_hash, ?11 AS record
+		)
+		INSERT INTO sub_mirror_record
+			(mirror_id, device, format, seq, issued_at, expires_at,
+			 user_id, token_hash, hwid_hash, content_hash, record)
+		SELECT r.mirror_id, r.device, r.format, r.seq, r.issued_at, r.expires_at,
+			r.user_id, r.token_hash, r.hwid_hash, r.content_hash, r.record
+		FROM r
+		WHERE EXISTS (SELECT 1 FROM sub_mirror)
+			AND NOT EXISTS (SELECT 1 FROM sub_mirror_record WHERE seq >= r.seq)
+			AND ` + subMirrorPersonLive + `
+			AND ` + subMirrorDeviceLive + `
+		ON CONFLICT (mirror_id, device, format) DO UPDATE SET
+			seq = excluded.seq,
+			issued_at = excluded.issued_at,
+			expires_at = excluded.expires_at,
+			user_id = excluded.user_id,
+			token_hash = excluded.token_hash,
+			hwid_hash = excluded.hwid_hash,
+			content_hash = excluded.content_hash,
+			record = excluded.record`
+
+	result, err := s.W.ExecContext(ctx, query,
+		r.MirrorID[:], r.Device[:], int64(r.Format), int64(r.Seq),
+		unix(r.Issued), unix(r.Expires), r.UserID, r.TokenHash, hwidArg(r.HWIDHash), r.ContentHash, r.Record,
+	)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+// DeadSubMirrorSnapshots returns each dead person's scope once, or the scopes of its dead devices.
+func (s *Store) DeadSubMirrorSnapshots(ctx context.Context, limit int) ([]SubMirrorDead, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+
+	query := `
+		SELECT DISTINCT r.mirror_id,
+			CASE WHEN NOT ` + subMirrorPersonLive + ` THEN zeroblob(16) ELSE r.device END AS dead_device
+		FROM sub_mirror_record r
+		WHERE r.format <> 0
+			AND (NOT ` + subMirrorPersonLive + ` OR NOT ` + subMirrorDeviceLive + `)
+		ORDER BY r.mirror_id, dead_device
+		LIMIT ?`
+
+	rows, err := s.R.QueryContext(ctx, query, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []SubMirrorDead
+	for rows.Next() {
+		var id, device []byte
+		if err := rows.Scan(&id, &device); err != nil {
+			return nil, err
+		}
+		if len(id) != 32 || len(device) != 16 {
+			return nil, errors.New("store: invalid mirror scope")
+		}
+		var dead SubMirrorDead
+		copy(dead.MirrorID[:], id)
+		copy(dead.Device[:], device)
+		out = append(out, dead)
+	}
+	return out, rows.Err()
+}
+
+// PutSubMirrorTombstone atomically replaces every covered row with one signed tombstone. It writes nothing when the scope is live
+// again: a person switched back on since the scan may already have a new snapshot.
+func (s *Store) PutSubMirrorTombstone(ctx context.Context, r SubMirrorRecord) (bool, error) {
+	if r.Seq == 0 || r.Seq > math.MaxInt64 || r.Format != 0 {
+		return false, errors.New("store: invalid mirror tombstone")
+	}
+
+	scope, dead := `r.mirror_id = ?`, `NOT `+subMirrorPersonLive
+	args := []any{r.MirrorID[:]}
+	if r.Device != ([16]byte{}) {
+		scope += ` AND r.device = ?`
+		dead = `(` + dead + ` OR NOT ` + subMirrorDeviceLive + `)`
+		args = append(args, r.Device[:])
+	}
+
+	_, err := s.batch(ctx,
+		guard(`NOT EXISTS (SELECT 1 FROM sub_mirror_record WHERE seq >= ?)`, int64(r.Seq)),
+		guard(`EXISTS (SELECT 1 FROM sub_mirror_record r WHERE `+scope+` AND r.format <> 0 AND `+dead+`)`, args...),
+		Stmt{Query: `DELETE FROM sub_mirror_record AS r WHERE ` + scope, Args: args},
+		Stmt{
+			Query: `INSERT INTO sub_mirror_record
+				(mirror_id, device, format, seq, issued_at, expires_at,
+				 user_id, token_hash, hwid_hash, content_hash, record)
+				VALUES (?, ?, 0, ?, ?, ?, '', x'', NULL, x'', ?)`,
+			Args: []any{r.MirrorID[:], r.Device[:], int64(r.Seq), unix(r.Issued), unix(r.Expires), r.Record},
+		},
+	)
+	if errors.Is(err, errGuard) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// PruneSubMirror retains the highest sequence even after its record expires, because it is the counter.
+func (s *Store) PruneSubMirror(ctx context.Context, now time.Time) error {
+	_, err := s.W.ExecContext(ctx, `
+		DELETE FROM sub_mirror_record
+		WHERE expires_at <= ? AND seq < (SELECT MAX(seq) FROM sub_mirror_record)`, unix(now))
+	return err
+}

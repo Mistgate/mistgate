@@ -90,6 +90,9 @@ type SubView struct {
 	// RefusalNoDeviceID or RefusalClientAPIEnrolled. "" for everyone served, for a person without access (Status says why) and for the page, which never
 	// registers a device. Lines and Servers are empty with it; the subscription handler answers with one entry that says why.
 	Refusal string
+	// SharedPlace: the app reported a HWID but was given the shared device (TRACK has no more places), so the credentials in Lines
+	// are that device's.
+	SharedPlace bool
 	// Page is the state of the person's page password (the generation it is computed with, whether it was removed): the public
 	// handler decides the lock of the page and the cookie by it. It comes with the user's row, so it costs no read of its own.
 	Page PageState
@@ -601,9 +604,10 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if changed {
 			s.notify.StateChanged()
 		}
+		v.SharedPlace = rd.hash == nil && opt.Device.HWID != ""
 		if rd.dev.ID != "" && now.Sub(rd.dev.LastSeenAt) >= deviceTouchEvery {
 			m := opt.Device.meta()
-			if rd.hash == nil && opt.Device.HWID != "" {
+			if v.SharedPlace {
 				m.OSVersion = "" // the app took the shared place: its OS is not the place's
 			}
 			s.touchDevice(rd.dev.ID, now, m, deviceTouchEvery)

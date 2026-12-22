@@ -45,6 +45,8 @@ entries=(
   # already carries within its own limit below; this entry is their sum and ships nowhere.
   # The same MiB holds group profiles changed by id, their names in the audit log and the bounds on what a node reports
   # (13.5 KiB over 53 on their own, admin and fleet code).
+  # It also holds the snapshots for the subscription mirrors (35 KiB over 53 on their own): keeping an answer is code of the
+  # public Worker, revoking it of the jobs Worker, each within its own limit below.
   "mistgate-edge:54"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):

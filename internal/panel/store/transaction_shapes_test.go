@@ -149,6 +149,7 @@ var transactionShape2 = map[string]string{
 	"user_notice.go:OpenUserIncident":                "The insert is guarded by the one-open-incident unique index (a conflict writes nothing) and the open row is read back in the same batch.",
 	"user_broadcast.go:SendUserBroadcast":            "A pause guard (no broadcast started within the gap) precedes the one INSERT ... SELECT that writes a notice for every person with a channel, and the stamp of the pause is written only when rows of this broadcast exist: all of it, or ErrUserBroadcastTooSoon and nothing.",
 	"user_draft.go:DecideUserDraftBy":                "A pending-rows guard of the same shape as the decision precedes the record of who decided, then the decision of the draft's rows runs in the same atomic batch: the record exists only when the press decided rows.",
+	"sub_mirror.go:PutSubMirrorTombstone":            "A guard on the global sequence and a guard that the scope still holds a dead person's or device's snapshot precede the delete of the covered rows and the tombstone insert in one atomic batch.",
 	"telegram.go:SetTelegramBot":                     "SQL drops links and pending link codes only when the stored bot differs, with the bot upsert in one batch.",
 	"token.go:CreateAPIToken":                        "The insert guard enforces the live-token cap and unique active name in SQL.",
 	"update.go:AddNodeToRunningRollout":              "A current-rollout guard precedes stage shifting, insertion, and schedule consumption.",
