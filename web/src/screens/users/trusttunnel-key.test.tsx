@@ -220,7 +220,11 @@ describe("the link of a key", () => {
     expect(document.querySelector(".tq-sv [data-cp=done]")).not.toBeNull(); // the button says it
     expect(text()).toContain("Link copied. It holds the key: send it to this person only");
     await click(button("QR code"));
-    await settle();
+    // the code that draws it is loaded on demand: on a busy machine that takes longer than a few turns
+    await vi.waitFor(async () => {
+      await settle();
+      expect(document.querySelector("svg[role=img]")).not.toBeNull();
+    }, 10_000);
     expect(document.querySelector("svg[role=img]")?.getAttribute("aria-label")).toBe("QR code of the tt:// link to de1");
     expect(document.querySelectorAll("svg[role=img] path").length).toBeGreaterThan(0);
     expect(text()).not.toContain("tt://");
