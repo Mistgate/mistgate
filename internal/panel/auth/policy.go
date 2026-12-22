@@ -103,7 +103,7 @@ var procedureLevels = map[string]level{
 	NodeSniScanProcedure: levelOwner,
 	adminv1connect.NodeServiceGetFleetConnectionsProcedure: levelRead,  // counts only, no address
 	adminv1connect.NodeServiceGetNetworksProcedure:         levelRead,  // ASNs and counts only, no address
-	adminv1connect.NodeServiceUpdateNodeProcedure:          levelWrite, // the handler refuses a helper that sets client_ipv6 (where people seem to come from) or moves the address: owner only
+	adminv1connect.NodeServiceUpdateNodeProcedure:          levelWrite, // the handler refuses a helper that sets client_ipv6 (where people seem to come from) or the node resolver, or moves the address: owner only
 	adminv1connect.NodeServiceSetNodeDecoyModeProcedure:    levelOwner,
 	adminv1connect.NodeServiceUploadNodeDecoyProcedure:     levelOwner,
 	adminv1connect.NodeServiceSetNodesDecoyModeProcedure:   levelOwner,

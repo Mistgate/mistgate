@@ -347,11 +347,12 @@ func (f *Fleet) nodeMsg(ctx context.Context, n store.NodeRow, protos []string, t
 		Id: n.ID, Name: n.Name, CountryCode: n.CountryCode, Location: n.Location, Provider: n.Provider, Address: n.Address, Notes: n.Notes, PublicLabel: n.PublicLabel, LinkSealed: n.LinkSealed,
 		Status: st.status, Reason: st.reason, Protocols: protos, TrafficTodayBytes: todayBytes, RelayTodayBytes: relayTodayBytes, AgentVersion: n.AgentVersion,
 		LastSeenUnix: fleetUnix(live.LastSeenAt), AwgBackend: n.AwgBackend, TorrentBlockerEnabled: n.TorrentBlockerEnabled,
-		BandwidthMbps: uint32(n.BandwidthMbps), ClientIpv6: n.ClientIPv6, Sharing: shareMsg(n, enabled, share, now),
+		BandwidthMbps: uint32(n.BandwidthMbps), ClientIpv6: n.ClientIPv6, NodeResolverEnabled: n.NodeResolver, Sharing: shareMsg(n, enabled, share, now),
 	}
 	caps := live.AgentCaps
 	out.TorrentBlockerSupported = store.CapabilityPresent(caps, agentcap.TorrentGuard)
 	out.ClientIpv6Supported = store.CapabilityPresent(caps, agentcap.ClientIPv6)
+	out.NodeResolverSupported = store.CapabilityPresent(caps, agentcap.NodeResolver)
 	out.UserRateLimitSupported = store.CapabilityPresent(caps, agentcap.UserRateLimit)
 	out.BridgePort = uint32(n.BridgePort)
 	out.BridgePortReason, out.BridgePortProfileId = f.bridgePortReason(ctx, n)
@@ -1192,6 +1193,34 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 		}
 		p.ClientIPv6 = m.ClientIpv6
 	}
+	resolverWas := false
+	if m.NodeResolverEnabled != nil {
+		// The resolver decides where the node's DNS questions go: the owner's call.
+		if a, ok := auth.AdminFrom(ctx); !ok || a.Role != store.RoleOwner {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("only the owner can switch the node resolver"))
+		}
+		cur, err := f.st.Node(ctx, m.NodeId)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("node not found"))
+		}
+		if err != nil {
+			return nil, internalErr(f.log.Error, "update node", err)
+		}
+		resolverWas = cur.NodeResolver
+		if *m.NodeResolverEnabled { // switching it off is always fine
+			if !store.CapabilityPresent(cur.AgentCaps, agentcap.NodeResolver) {
+				return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent too old"))
+			}
+			country := cur.CountryCode
+			if p.CountryCode != nil { // the country this same request sets
+				country = *p.CountryCode
+			}
+			if country == "RU" && !m.NodeResolverCountryConfirmed {
+				return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("node_resolver_country_unconfirmed"))
+			}
+		}
+		p.NodeResolver = m.NodeResolverEnabled
+	}
 	if m.BandwidthMbps != nil {
 		if *m.BandwidthMbps > 1_000_000 {
 			return nil, invalid("bandwidth_mbps must be between 0 and 1000000")
@@ -1245,14 +1274,15 @@ func (s nodeService) UpdateNode(ctx context.Context, req *connect.Request[adminv
 			return nil, internalErr(f.log.Error, "mark devices stale", err)
 		}
 	}
-	f.audit(ctx, "node.update", nodeUpdateAudit(n, m))
+	f.audit(ctx, "node.update", nodeUpdateAudit(n, m, resolverWas))
 	f.StateChanged() // address, DNS, timeouts and node settings feed the desired state
 	return connect.NewResponse(&adminv1.UpdateNodeResponse{Node: f.nodeCardAfterWrite(ctx, n)}), nil
 }
 
 // nodeUpdateAudit is the audit record of an UpdateNode: the names of the fields the request carried and, for the
-// short non-secret settings, their new values (addresses, resolvers and free text stay out).
-func nodeUpdateAudit(n store.NodeRow, m *adminv1.UpdateNodeRequest) map[string]string {
+// short non-secret settings, their new values (addresses, resolvers and free text stay out). The node resolver switch
+// also records what it was.
+func nodeUpdateAudit(n store.NodeRow, m *adminv1.UpdateNodeRequest, resolverWas bool) map[string]string {
 	onOff := func(v bool) string { return map[bool]string{true: "on", false: "off"}[v] }
 	var fields []string
 	add := func(present bool, name string) bool {
@@ -1284,6 +1314,9 @@ func nodeUpdateAudit(n store.NodeRow, m *adminv1.UpdateNodeRequest) map[string]s
 	}
 	if add(m.ClientIpv6 != nil, "client_ipv6") {
 		audit["client_ipv6"] = onOff(n.ClientIPv6)
+	}
+	if add(m.NodeResolverEnabled != nil, "node_resolver") {
+		audit["node_resolver"], audit["node_resolver_was"] = onOff(n.NodeResolver), onOff(resolverWas)
 	}
 	audit["fields"] = strings.Join(fields, ",")
 	return audit

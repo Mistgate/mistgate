@@ -429,6 +429,7 @@ type world struct {
 	warpRestarts        []*adminv1.RestartWarpRequest
 	warpRegistrations   []*adminv1.RegisterWarpRequest
 	nodeDecoyReqs       []*adminv1.SetNodeDecoyModeRequest
+	noNodeResolver      bool // the agents of the fleet do not list "node-resolver/1"
 	noOwnDecoy          bool // the node's edition does not store own decoy bundles
 	relay               relayFixture
 	// dnsTunnel makes node_get list a DNS tunnel server "inb_dns" and GetDnsTunnelRecords answer with this (dnstunnel_tools_test.go).
@@ -746,6 +747,7 @@ func (w *world) GetNode(_ context.Context, r *connect.Request[adminv1.GetNodeReq
 			Id:         r.Msg.GetNodeId(), Name: name, Address: canaryAddr, CountryCode: country, Location: location, Provider: provider, Status: w.nodeStatuses[r.Msg.GetNodeId()],
 			HasMetrics: true, Online: []*adminv1.ProtocolCount{{Protocol: "hysteria2", Users: 15}}, DecoyPanelAvailable: true, DecoyOwnAvailable: !w.noOwnDecoy,
 			Ipv6: w.ipv6Of(r.Msg.GetNodeId()), Sharing: w.shareSummary(r.Msg.GetNodeId()),
+			NodeResolverEnabled: patch.GetNodeResolverEnabled(), NodeResolverSupported: !w.noNodeResolver,
 		},
 		Metrics:  w.metricsOf(r.Msg.GetNodeId()),
 		Facts:    &adminv1.NodeFacts{Hostname: "de1.example.com", Os: "linux"},
@@ -794,6 +796,9 @@ func (w *world) UpdateNode(_ context.Context, r *connect.Request[adminv1.UpdateN
 	}
 	if r.Msg.AwgBackend != nil {
 		prev.AwgBackend = r.Msg.AwgBackend
+	}
+	if r.Msg.NodeResolverEnabled != nil {
+		prev.NodeResolverEnabled = r.Msg.NodeResolverEnabled
 	}
 	w.nodePatches[r.Msg.GetNodeId()] = prev
 	return connect.NewResponse(&adminv1.UpdateNodeResponse{Node: &adminv1.Node{Id: r.Msg.GetNodeId()}}), nil

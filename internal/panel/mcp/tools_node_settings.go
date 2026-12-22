@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -54,6 +55,7 @@ type nodeUpdateArgs struct {
 	Notes       *string                 `json:"notes,omitempty" jsonschema:"operator notes, up to 500 characters"`
 	Direct      []directSubscriptionArg `json:"direct_in_subscriptions,omitempty" jsonschema:"per-inbound switch for whether the node's own address is in subscriptions"`
 	Reality     []realityTargetArg      `json:"reality_target,omitempty" jsonschema:"per-inbound site this node shows strangers at a REALITY server; the server restarts and people's apps reconnect only after they refresh the subscription"`
+	Resolver    *bool                   `json:"node_resolver,omitempty" jsonschema:"the Mistgate DNS resolver on this node. No DNS preset gives its address to people yet, so switching it on changes nothing for them. On needs an up-to-date agent; off is always allowed"`
 	BeforeHash  string                  `json:"before_hash,omitempty" jsonschema:"-"`
 }
 
@@ -186,9 +188,15 @@ func prepareNodeUpdate(a nodeUpdateArgs, node *adminv1.Node, notes string, inbou
 	if a.Reality, err = prepareRealityTargets(a.Reality, inbounds); err != nil {
 		return a, nil, err
 	}
+	if a.Resolver != nil && *a.Resolver == node.GetNodeResolverEnabled() {
+		a.Resolver = nil
+	}
+	if a.Resolver != nil && *a.Resolver && !node.GetNodeResolverSupported() {
+		return a, nil, failure("agent_too_old", "agent too old: update the agent of this node before switching the node resolver on")
+	}
 	metadataChanged := (a.Name != nil && *a.Name != node.GetName()) || (a.CountryCode != nil && *a.CountryCode != node.GetCountryCode()) ||
 		(a.Location != nil && *a.Location != node.GetLocation()) || (a.Provider != nil && *a.Provider != node.GetProvider()) || (a.Notes != nil && *a.Notes != notes)
-	if !metadataChanged && len(changed) == 0 && len(a.Reality) == 0 {
+	if !metadataChanged && len(changed) == 0 && len(a.Reality) == 0 && a.Resolver == nil {
 		return a, nil, errors.New("nothing to change: node settings already look like this")
 	}
 	return a, changed, nil
@@ -200,13 +208,13 @@ func nodeSettingsHash(node *adminv1.Node, notes string, inbounds []*adminv1.Inbo
 		parts = append(parts, in.GetId()+":"+fmt.Sprint(in.GetDirectInSubscriptions())+":"+in.GetRealityTargetOverride())
 	}
 	slices.Sort(parts)
-	return hashText(node.GetId() + "\x00" + node.GetName() + "\x00" + node.GetCountryCode() + "\x00" + node.GetLocation() + "\x00" + node.GetProvider() + "\x00" + notes + "\x00" + strings.Join(parts, ","))
+	return hashText(node.GetId() + "\x00" + node.GetName() + "\x00" + node.GetCountryCode() + "\x00" + node.GetLocation() + "\x00" + node.GetProvider() + "\x00" + notes + "\x00" + strings.Join(parts, ",") + "\x00" + fmt.Sprint(node.GetNodeResolverEnabled()))
 }
 
 var nodeUpdate = changeSpec[nodeUpdateArgs]{
 	name: "node_update", min: ProfileAdmin, danger: true,
 	procs: procs(adminv1connect.NodeServiceListNodesProcedure, adminv1connect.NodeServiceGetNodeProcedure, adminv1connect.NodeServiceUpdateNodeProcedure, adminv1connect.ProfileServiceUpdateInboundProcedure),
-	desc:  "Edit a node's label, country, location, provider or notes, set per-inbound direct-in-subscriptions switches, and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than that target. Name, country, subscription switches and the REALITY target affect what users receive; those changes wait for owner approval. A new target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says what strangers see now and after.",
+	desc:  "Edit a node's label, country, location, provider or notes, switch the Mistgate DNS resolver of the node (node_resolver; no DNS preset gives its address to people yet, so switching it on changes nothing for them), set per-inbound direct-in-subscriptions switches, and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than node_resolver and that target. Name, country, subscription switches and the REALITY target affect what users receive; those changes wait for owner approval. A new target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says what strangers see now and after.",
 	plan: func(c *call, a nodeUpdateArgs) (*planned, error) {
 		id, name, err := c.nodeRef(a.Node)
 		if err != nil {
@@ -256,6 +264,18 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 			}
 			facts = append(facts, changeFacts...)
 		}
+		if a.Resolver != nil {
+			on := *a.Resolver
+			facts = append(facts, changeFact("node_resolver", onOff(!on)+" -> "+onOff(on), strconv.FormatBool(!on), strconv.FormatBool(on)),
+				codedFact("effect", "no DNS preset gives the node resolver to people yet: nothing changes for them", "node_resolver_unused"))
+			country := node.GetCountryCode()
+			if a.CountryCode != nil {
+				country = *a.CountryCode
+			}
+			if on && country == "RU" { // the owner's approval of this line is the confirmation the panel asks for
+				facts = append(facts, codedFact("warning", "the node is in Russia: once people use its resolver, some sites may not open", "node_resolver_ru"))
+			}
+		}
 		for _, item := range changed {
 			var inName, profile string
 			for _, in := range r.Msg.GetInbounds() {
@@ -301,7 +321,7 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 			danger = append(danger, dangerFleet)
 		}
 		a.BeforeHash = nodeSettingsHash(node, r.Msg.GetNotes(), r.Msg.GetInbounds())
-		summary := "Update node metadata or subscription-facing inbound settings. The owner must approve this change."
+		summary := "Update node metadata, the node resolver or subscription-facing inbound settings. The owner must approve this change."
 		return &planned{Summary: summary, Facts: facts, Danger: danger, Params: a}, nil
 	},
 	apply: func(c *call, a nodeUpdateArgs, _ Plan) (done, error) {
@@ -312,8 +332,9 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 		if r.Msg.GetNode() == nil || nodeSettingsHash(r.Msg.GetNode(), r.Msg.GetNotes(), r.Msg.GetInbounds()) != a.BeforeHash {
 			return done{}, failure("changed_since_plan", "node settings changed after the plan; make a new plan")
 		}
-		req := &adminv1.UpdateNodeRequest{NodeId: a.Node, Name: a.Name, CountryCode: a.CountryCode, Location: a.Location, Provider: a.Provider, Notes: a.Notes}
-		if a.Name != nil || a.CountryCode != nil || a.Location != nil || a.Provider != nil || a.Notes != nil {
+		req := &adminv1.UpdateNodeRequest{NodeId: a.Node, Name: a.Name, CountryCode: a.CountryCode, Location: a.Location, Provider: a.Provider, Notes: a.Notes,
+			NodeResolverEnabled: a.Resolver, NodeResolverCountryConfirmed: a.Resolver != nil && *a.Resolver} // the approved plan said it, see above
+		if a.Name != nil || a.CountryCode != nil || a.Location != nil || a.Provider != nil || a.Notes != nil || a.Resolver != nil {
 			if _, err := c.cl.Node.UpdateNode(c.ctx, connect.NewRequest(req)); err != nil {
 				return done{}, apiError(err)
 			}

@@ -188,6 +188,11 @@ message Node {
   NodeShareSummary sharing = 45;
   // The caller is an API token the owner has not allowed to see node addresses: address and the IPv6 addresses of the node are left empty.
   bool address_hidden = 46;
+  // The owner switched the node resolver on for this node (UpdateNodeRequest.node_resolver_enabled); false by default. It
+  // says what is set, not that the resolver answers. No DNS preset hands its address to people yet.
+  bool node_resolver_enabled = 47;
+  // The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
+  bool node_resolver_supported = 48;
 }
 
 // How a node is handed out, for the nodes list and the node's page.
@@ -565,6 +570,13 @@ message UpdateNodeRequest {
   optional bool client_ipv6 = 13;
   // The text people see next to the server in the Mistgate app. Up to 40 characters, no control characters; "" = none.
   optional string public_label = 14;
+  // "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
+  // when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
+  optional bool node_resolver_enabled = 15;
+  // The owner confirmed switching the resolver on for a node in Russia. Needed with node_resolver_enabled = true when the
+  // node's country after this request is "RU" (FAILED_PRECONDITION "node_resolver_country_unconfirmed" otherwise);
+  // ignored in every other case.
+  bool node_resolver_country_confirmed = 16;
 }
 
 message DnsResolvers {

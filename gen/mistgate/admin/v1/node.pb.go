@@ -338,8 +338,13 @@ type Node struct {
 	Sharing *NodeShareSummary `protobuf:"bytes,45,opt,name=sharing,proto3" json:"sharing,omitempty"`
 	// The caller is an API token the owner has not allowed to see node addresses: address and the IPv6 addresses of the node are left empty.
 	AddressHidden bool `protobuf:"varint,46,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The owner switched the node resolver on for this node (UpdateNodeRequest.node_resolver_enabled); false by default. It
+	// says what is set, not that the resolver answers. No DNS preset hands its address to people yet.
+	NodeResolverEnabled bool `protobuf:"varint,47,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
+	// The connected or last-seen agent lists "node-resolver/1", so it follows node_resolver_enabled = true.
+	NodeResolverSupported bool `protobuf:"varint,48,opt,name=node_resolver_supported,json=nodeResolverSupported,proto3" json:"node_resolver_supported,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *Node) Reset() {
@@ -690,6 +695,20 @@ func (x *Node) GetSharing() *NodeShareSummary {
 func (x *Node) GetAddressHidden() bool {
 	if x != nil {
 		return x.AddressHidden
+	}
+	return false
+}
+
+func (x *Node) GetNodeResolverEnabled() bool {
+	if x != nil {
+		return x.NodeResolverEnabled
+	}
+	return false
+}
+
+func (x *Node) GetNodeResolverSupported() bool {
+	if x != nil {
+		return x.NodeResolverSupported
 	}
 	return false
 }
@@ -2964,9 +2983,16 @@ type UpdateNodeRequest struct {
 	// (FAILED_PRECONDITION "agent too old" otherwise); turning it back on is always allowed.
 	ClientIpv6 *bool `protobuf:"varint,13,opt,name=client_ipv6,json=clientIpv6,proto3,oneof" json:"client_ipv6,omitempty"`
 	// The text people see next to the server in the Mistgate app. Up to 40 characters, no control characters; "" = none.
-	PublicLabel   *string `protobuf:"bytes,14,opt,name=public_label,json=publicLabel,proto3,oneof" json:"public_label,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PublicLabel *string `protobuf:"bytes,14,opt,name=public_label,json=publicLabel,proto3,oneof" json:"public_label,omitempty"`
+	// "Mistgate resolver on this node". Owner only (PERMISSION_DENIED for a helper). Requires an agent with "node-resolver/1"
+	// when true (FAILED_PRECONDITION "agent too old" otherwise); switching it off is always allowed.
+	NodeResolverEnabled *bool `protobuf:"varint,15,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3,oneof" json:"node_resolver_enabled,omitempty"`
+	// The owner confirmed switching the resolver on for a node in Russia. Needed with node_resolver_enabled = true when the
+	// node's country after this request is "RU" (FAILED_PRECONDITION "node_resolver_country_unconfirmed" otherwise);
+	// ignored in every other case.
+	NodeResolverCountryConfirmed bool `protobuf:"varint,16,opt,name=node_resolver_country_confirmed,json=nodeResolverCountryConfirmed,proto3" json:"node_resolver_country_confirmed,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *UpdateNodeRequest) Reset() {
@@ -3095,6 +3121,20 @@ func (x *UpdateNodeRequest) GetPublicLabel() string {
 		return *x.PublicLabel
 	}
 	return ""
+}
+
+func (x *UpdateNodeRequest) GetNodeResolverEnabled() bool {
+	if x != nil && x.NodeResolverEnabled != nil {
+		return *x.NodeResolverEnabled
+	}
+	return false
+}
+
+func (x *UpdateNodeRequest) GetNodeResolverCountryConfirmed() bool {
+	if x != nil {
+		return x.NodeResolverCountryConfirmed
+	}
+	return false
 }
 
 type DnsResolvers struct {
@@ -7598,7 +7638,7 @@ var File_mistgate_admin_v1_node_proto protoreflect.FileDescriptor
 
 const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xee\x0e\n" +
+	"\x1cmistgate/admin/v1/node.proto\x12\x11mistgate.admin.v1\x1a\x1emistgate/admin/v1/common.proto\x1a\x1dmistgate/admin/v1/fleet.proto\"\xda\x0f\n" +
 	"\x04Node\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12!\n" +
@@ -7653,7 +7693,9 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\x10link_via_node_id\x18+ \x01(\tR\rlinkViaNodeId\x12\"\n" +
 	"\rdecoy_site_id\x18, \x01(\tR\vdecoySiteId\x12=\n" +
 	"\asharing\x18- \x01(\v2#.mistgate.admin.v1.NodeShareSummaryR\asharing\x12%\n" +
-	"\x0eaddress_hidden\x18. \x01(\bR\raddressHidden\"\xab\x02\n" +
+	"\x0eaddress_hidden\x18. \x01(\bR\raddressHidden\x122\n" +
+	"\x15node_resolver_enabled\x18/ \x01(\bR\x13nodeResolverEnabled\x126\n" +
+	"\x17node_resolver_supported\x180 \x01(\bR\x15nodeResolverSupported\"\xab\x02\n" +
 	"\x10NodeShareSummary\x124\n" +
 	"\x04mode\x18\x01 \x01(\x0e2 .mistgate.admin.v1.NodeShareModeR\x04mode\x12)\n" +
 	"\x10groups_receiving\x18\x02 \x01(\rR\x0fgroupsReceiving\x12!\n" +
@@ -7866,7 +7908,7 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\x0finstall_command\x18\x02 \x01(\tR\x0einstallCommand\x12%\n" +
 	"\x0eca_fingerprint\x18\x03 \x01(\tR\rcaFingerprint\x12%\n" +
 	"\fexpires_unix\x18\x04 \x01(\x03B\x020\x02R\vexpiresUnix\x12!\n" +
-	"\fcopy_command\x18\x05 \x01(\tR\vcopyCommand\"\x9c\x06\n" +
+	"\fcopy_command\x18\x05 \x01(\tR\vcopyCommand\"\xb6\a\n" +
 	"\x11UpdateNodeRequest\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x1d\n" +
@@ -7885,7 +7927,9 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"R\rbandwidthMbps\x88\x01\x01\x12$\n" +
 	"\vclient_ipv6\x18\r \x01(\bH\vR\n" +
 	"clientIpv6\x88\x01\x01\x12&\n" +
-	"\fpublic_label\x18\x0e \x01(\tH\fR\vpublicLabel\x88\x01\x01B\a\n" +
+	"\fpublic_label\x18\x0e \x01(\tH\fR\vpublicLabel\x88\x01\x01\x127\n" +
+	"\x15node_resolver_enabled\x18\x0f \x01(\bH\rR\x13nodeResolverEnabled\x88\x01\x01\x12E\n" +
+	"\x1fnode_resolver_country_confirmed\x18\x10 \x01(\bR\x1cnodeResolverCountryConfirmedB\a\n" +
 	"\x05_nameB\n" +
 	"\n" +
 	"\b_addressB\x0f\n" +
@@ -7899,7 +7943,8 @@ const file_mistgate_admin_v1_node_proto_rawDesc = "" +
 	"\x18_torrent_blocker_enabledB\x11\n" +
 	"\x0f_bandwidth_mbpsB\x0e\n" +
 	"\f_client_ipv6B\x0f\n" +
-	"\r_public_label\"&\n" +
+	"\r_public_labelB\x18\n" +
+	"\x16_node_resolver_enabled\"&\n" +
 	"\fDnsResolvers\x12\x16\n" +
 	"\x06values\x18\x01 \x03(\tR\x06values\"A\n" +
 	"\x12UpdateNodeResponse\x12+\n" +
