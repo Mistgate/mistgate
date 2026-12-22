@@ -38,6 +38,9 @@ func UnsafeDisplayRune(r rune) bool {
 	return r >= 0xe0000 && r <= 0xe007f
 }
 
+// CleanClip is what text a node sent goes through before it is stored or shown: CleanDisplayText, then at most n bytes.
+func CleanClip(s string, n int) string { return Clip(CleanDisplayText(s, n), n) }
+
 // CleanDisplayText makes text from a subscriber or a node fit to show: invalid UTF-8 and UnsafeDisplayRune
 // characters go, the ends are trimmed, and it is cut to max characters.
 func CleanDisplayText(s string, max int) string {

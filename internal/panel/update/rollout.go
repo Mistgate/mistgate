@@ -1398,7 +1398,7 @@ func (s *Service) applyUpdateAnswer(p *pass, x *store.StepRow, res *agentv1.Comm
 			}
 		}
 		if code == "failed" && res.Error != "" {
-			params["detail"] = store.Clip(res.Error, 200)
+			params["detail"] = store.CleanClip(res.Error, 200)
 		}
 		p.finishAndPause(x, store.StepFailed, code, params, pauseStepFailed, code)
 	case res.Params["noop"] == "1":

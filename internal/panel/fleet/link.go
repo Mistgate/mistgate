@@ -9,6 +9,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"runtime"
 	"strings"
@@ -24,6 +25,9 @@ import (
 
 const (
 	defaultLinkHandshakeTimeout = 10 * time.Second
+	// defaultLinkWriteTimeout bounds one frame to the agent. The session's loop both writes and watches the silence
+	// deadline, so a write to a peer that stopped reading must not wait for TCP to give up.
+	defaultLinkWriteTimeout = time.Minute
 )
 
 type agentSessionStream interface {
@@ -42,9 +46,11 @@ func (s connectSessionStream) Receive() (*agentv1.ConnectRequest, error) { retur
 func (s connectSessionStream) Send(m *agentv1.ConnectResponse) error     { return s.stream.Send(m) }
 
 type websocketSessionStream struct {
-	ctx   context.Context
-	ioCtx context.Context
-	link  *agentlink.Link
+	ctx          context.Context
+	ioCtx        context.Context
+	link         *agentlink.Link
+	writeTimeout time.Duration // 0 = defaultLinkWriteTimeout
+	log          *slog.Logger  // carries the node id
 }
 
 func (s websocketSessionStream) Context() context.Context { return s.ctx }
@@ -65,7 +71,26 @@ func (s websocketSessionStream) Receive() (*agentv1.ConnectRequest, error) {
 }
 
 func (s websocketSessionStream) Send(m *agentv1.ConnectResponse) error {
-	return s.link.Write(s.ioCtx, m)
+	timeout := s.writeTimeout
+	if timeout <= 0 {
+		timeout = defaultLinkWriteTimeout
+	}
+	ctx, cancel := context.WithTimeout(s.ioCtx, timeout)
+	defer cancel()
+	err := s.link.Write(ctx, m) // when ctx ends first, the library closes the connection
+	if errors.Is(err, agentlink.ErrFrameTooLarge) && m.GetDesiredState() != nil {
+		// Ending the session would only bring the same state back on the next one, for ever. The node keeps what it has,
+		// and everything else (statistics, commands, renewal) goes on.
+		logStateTooLarge(s.log, proto.Size(m))
+		return nil
+	}
+	return err
+}
+
+// logStateTooLarge names why a node on the link stays behind.
+func logStateTooLarge(log *slog.Logger, size int) {
+	log.Error("the node's desired state is larger than a link frame and was not sent: the node keeps its last state",
+		"code", "link_state_too_large", "bytes", size, "limit", agentlink.MaxFrameSize-agentlink.SealOverhead)
 }
 
 // LinkHandler serves the public, signed WebSocket transport. Mount it only beneath the stored secret path prefix.
@@ -199,7 +224,8 @@ func (f *Fleet) linkSocketHandler() http.Handler {
 		cancelHandshake()
 
 		ownerCtx = context.WithValue(ownerCtx, sessionAudienceKey{}, audience)
-		stream := &fetchSessionStream{agentSessionStream: websocketSessionStream{ctx: ownerCtx, ioCtx: r.Context(), link: agentlink.NewLink(ws, keys, false)}, f: f, nodeID: nodeID, now: f.now}
+		stream := &fetchSessionStream{agentSessionStream: websocketSessionStream{ctx: ownerCtx, ioCtx: r.Context(), link: agentlink.NewLink(ws, keys, false),
+			writeTimeout: f.linkWriteTimeout, log: f.log.With("node", nodeID)}, f: f, nodeID: nodeID, now: f.now}
 		defer stream.done()
 		if err := (agentService{f}).runSession(ownerCtx, nodeID, pc, owner, stream); err != nil {
 			if isSuperseded(err) {

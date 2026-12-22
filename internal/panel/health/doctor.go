@@ -81,7 +81,7 @@ func (s *Service) DoctorReport(ctx context.Context, nodeID string, r *agentv1.Do
 			continue
 		}
 		row := store.DoctorRow{NodeID: nodeID, CheckID: x.Id, Status: int(x.Status), TitleKey: store.Clip(x.TitleKey, 128),
-			Detail: store.Clip(x.Detail, 256), Measured: now}
+			Detail: store.CleanClip(x.Detail, 256), Measured: now}
 		if row.TitleKey == "" {
 			row.TitleKey = "doctor." + x.Id + ".title"
 		}
@@ -97,7 +97,7 @@ func (s *Service) DoctorReport(ctx context.Context, nodeID string, r *agentv1.Do
 				if len(row.Params) == maxDoctorParams {
 					break
 				}
-				row.Params[store.Clip(k, 64)] = store.Clip(v, 256)
+				row.Params[store.CleanClip(k, 64)] = store.CleanClip(v, 256)
 			}
 		}
 		if x.Status == agentv1.DoctorStatus_DOCTOR_STATUS_WARN || x.Status == agentv1.DoctorStatus_DOCTOR_STATUS_FAIL {

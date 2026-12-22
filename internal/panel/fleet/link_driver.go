@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
@@ -274,6 +275,15 @@ func (c *linkCall) finish() (LinkOut, error) {
 	if c.out.Close != nil {
 		c.state.Preparing, c.state.PrepareDirty = false, false
 	}
+	// A desired state no agent can read is left out (websocketSessionStream.Send does the same on the VPS): sending it
+	// would end the session, and the next one too.
+	c.out.Frames = slices.DeleteFunc(c.out.Frames, func(frame []byte) bool {
+		if len(frame) <= agentlink.MaxFrameSize-agentlink.SealOverhead {
+			return false
+		}
+		logStateTooLarge(c.f.log.With("node", c.state.NodeID), len(frame))
+		return true
+	})
 	if c.state.Seal != nil {
 		for i, frame := range c.out.Frames {
 			sealed, err := agentlink.SealFrame(c.state.Seal, false, c.state.SealDown, frame)

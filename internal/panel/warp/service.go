@@ -974,16 +974,16 @@ func (s *Service) StoreHealth(ctx context.Context, nodeID string, h *agentv1.War
 		return nil
 	}
 	health := proto.Clone(h).(*agentv1.WarpHealth)
-	health.Backend = store.Clip(health.Backend, 32)
-	health.Endpoint = store.Clip(health.Endpoint, 64)
-	health.WarpFlag = store.Clip(health.WarpFlag, 16)
-	health.Colo = store.Clip(health.Colo, 16)
-	health.LastError = store.Clip(health.LastError, 128)
+	health.Backend = store.CleanClip(health.Backend, 32)
+	health.Endpoint = store.CleanClip(health.Endpoint, 64)
+	health.WarpFlag = store.CleanClip(health.WarpFlag, 16)
+	health.Colo = store.CleanClip(health.Colo, 16)
+	health.LastError = store.CleanClip(health.LastError, 128)
 	if health.ProbeCloudflare != nil {
-		health.ProbeCloudflare.FailureCode = store.Clip(health.ProbeCloudflare.FailureCode, 64)
+		health.ProbeCloudflare.FailureCode = store.CleanClip(health.ProbeCloudflare.FailureCode, 64)
 	}
 	if health.ProbeOther != nil {
-		health.ProbeOther.FailureCode = store.Clip(health.ProbeOther.FailureCode, 64)
+		health.ProbeOther.FailureCode = store.CleanClip(health.ProbeOther.FailureCode, 64)
 	}
 	b, err := protojson.Marshal(health)
 	if err != nil {

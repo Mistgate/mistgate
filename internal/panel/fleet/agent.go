@@ -693,7 +693,7 @@ func clip(s string, n int) string { return store.Clip(s, n) }
 
 // clipText is clip for text an admin reads as a name or a version (host facts, engines, update results): direction
 // and invisible-space characters go first.
-func clipText(s string, n int) string { return store.Clip(store.CleanDisplayText(s, n), n) }
+func clipText(s string, n int) string { return store.CleanClip(s, n) }
 
 func runState(s agentv1.InboundRunState) string {
 	switch s {

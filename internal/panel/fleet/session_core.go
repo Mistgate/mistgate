@@ -1034,7 +1034,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 	if code == "" {
 		code = "agent_event"
 	}
-	row := store.EventRow{Time: t, Severity: sev, Code: store.Clip(code, 64), InboundID: store.Clip(ev.InboundId, 64)}
+	row := store.EventRow{Time: t, Severity: sev, Code: clipText(code, 64), InboundID: clipText(ev.InboundId, 64)}
 	if row.Code == "torrent_attempt" {
 		row.Params = map[string]string{}
 		if userID := store.Clip(ev.Params["user_id"], 256); userID != "" {
@@ -1055,7 +1055,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 		}
 		for _, k := range []string{"protocol", "torrent_protocol"} {
 			if v := ev.Params[k]; v != "" {
-				row.Params[k] = store.Clip(v, 256)
+				row.Params[k] = clipText(v, 256)
 			}
 		}
 		// What matched and the destination port, in the shape they have and nothing else: a value that could hold an
@@ -1072,7 +1072,7 @@ func (c *SessionCore) agentEvent(ctx context.Context, tr *coreTransition, seq ui
 			if len(row.Params) == maxEventParam {
 				break
 			}
-			row.Params[store.Clip(k, 64)] = store.Clip(v, 256)
+			row.Params[clipText(k, 64)] = clipText(v, 256)
 		}
 	}
 	dup, overLimit, err := c.f.st.IngestEventBounded(ctx, tr.state.NodeID, tr.state.InstanceID, seq, now, row)
@@ -1135,7 +1135,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 		c.requestDesiredPreparation(tr)
 		return nil
 	case agentv1.ApplyStatus_APPLY_STATUS_REJECTED:
-		c.f.event(ctx, 3, "apply_rejected", tr.state.NodeID, map[string]string{"revision": fmt.Sprint(r.Revision), "error": store.Clip(r.Error, 256)})
+		c.f.event(ctx, 3, "apply_rejected", tr.state.NodeID, map[string]string{"revision": fmt.Sprint(r.Revision), "error": clipText(r.Error, 256)})
 		return nil
 	case agentv1.ApplyStatus_APPLY_STATUS_APPLIED, agentv1.ApplyStatus_APPLY_STATUS_PARTIAL:
 	default:
@@ -1143,7 +1143,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 	}
 	var in []store.InboundApplied
 	for _, ir := range r.Inbounds {
-		ia := store.InboundApplied{ID: store.Clip(ir.InboundId, 64), State: runState(ir.State), Error: store.Clip(ir.Error, 512), SpecHash: store.Clip(ir.SpecHash, 128)}
+		ia := store.InboundApplied{ID: store.Clip(ir.InboundId, 64), State: runState(ir.State), Error: clipText(ir.Error, 512), SpecHash: store.Clip(ir.SpecHash, 128)}
 		if ir.CertPinSha256 != "" {
 			if pin, ok := protocols.NormalizePin(ir.CertPinSha256); ok {
 				ia.CertPin = pin
@@ -1548,8 +1548,8 @@ func (c *SessionCore) l3Stats(ctx context.Context, state *SessionState, st *agen
 			state.L3.AWG = map[string]l3HealthMemo{}
 		}
 		awg := proto.Clone(h.Awg).(*agentv1.AwgHealth)
-		awg.Backend = store.Clip(awg.Backend, 32)
-		awg.BackendVersion = store.Clip(awg.BackendVersion, 128)
+		awg.Backend = clipText(awg.Backend, 32)
+		awg.BackendVersion = clipText(awg.BackendVersion, 128)
 		m := state.L3.AWG[h.InboundId]
 		if !m.due(l3ReportHash(awg), now, false) {
 			continue
@@ -1595,16 +1595,16 @@ func clipWarpHealth(h *agentv1.WarpHealth) {
 	if h == nil {
 		return
 	}
-	h.Backend = store.Clip(h.Backend, 32)
-	h.Endpoint = store.Clip(h.Endpoint, 64)
-	h.WarpFlag = store.Clip(h.WarpFlag, 16)
-	h.Colo = store.Clip(h.Colo, 16)
-	h.LastError = store.Clip(h.LastError, 128)
+	h.Backend = clipText(h.Backend, 32)
+	h.Endpoint = clipText(h.Endpoint, 64)
+	h.WarpFlag = clipText(h.WarpFlag, 16)
+	h.Colo = clipText(h.Colo, 16)
+	h.LastError = clipText(h.LastError, 128)
 	if h.ProbeCloudflare != nil {
-		h.ProbeCloudflare.FailureCode = store.Clip(h.ProbeCloudflare.FailureCode, 64)
+		h.ProbeCloudflare.FailureCode = clipText(h.ProbeCloudflare.FailureCode, 64)
 	}
 	if h.ProbeOther != nil {
-		h.ProbeOther.FailureCode = store.Clip(h.ProbeOther.FailureCode, 64)
+		h.ProbeOther.FailureCode = clipText(h.ProbeOther.FailureCode, 64)
 	}
 }
 
