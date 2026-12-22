@@ -10,8 +10,8 @@ import (
 )
 
 // The recipient of HPKE (RFC 9180) in base mode, for one suite and the first message: DHKEM(X25519, HKDF-SHA256), HKDF-SHA256,
-// AES-256-GCM. crypto/hpke does the same and is what the tests compare with, but it links the NIST curves as well, and the public
-// Worker has no room for them.
+// AES-256-GCM. crypto/hpke does the same and is what the tests compare with, but with all its suites the sealed sync takes 104 KiB of
+// the public Worker instead of 53, and the Worker had 120 left.
 
 // The suites of the derivations: that of the KEM and that of all three algorithms.
 const (
@@ -22,7 +22,7 @@ const (
 // labeledExtract is LabeledExtract of section 4.
 func labeledExtract(suite string, salt []byte, label string, secret []byte) []byte {
 	prk, err := hkdf.Extract(sha256.New, append([]byte("HPKE-v1"+suite+label), secret...), salt)
-	if err != nil { // only in FIPS mode, which has no X25519 either
+	if err != nil { // only for a short secret in FIPS mode, which has no X25519 either
 		panic(err)
 	}
 	return prk

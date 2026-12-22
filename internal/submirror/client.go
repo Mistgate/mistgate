@@ -48,7 +48,7 @@ type ClientKey struct{ key *ecdh.PrivateKey }
 // NewClientKey makes the key of a secret of 32 bytes, vault.Derive(ClientKeyLabel).
 func NewClientKey(secret []byte) *ClientKey {
 	k, err := ecdh.X25519().NewPrivateKey(secret)
-	if err != nil { // only for another length
+	if err != nil { // only for another length, and in FIPS mode
 		panic(err)
 	}
 	return &ClientKey{k}
@@ -61,7 +61,7 @@ func (k *ClientKey) Public() string {
 
 // ClientRequest is an opened request.
 type ClientRequest struct {
-	ID     string // of these very bytes: a request sent again has the same one
+	ID     string // the enc: a request sent again has the same one, and the ciphertext opens with no other
 	Time   int64  // unix seconds by the client's clock
 	Key    string // the device's key, as in a Bearer header; a secret
 	Header http.Header

@@ -65,8 +65,8 @@ type sealedCall struct {
 
 // serveClientSealed answers a sync that a mirror node passed on without being able to read it. What does not open, or names no
 // device, is a stranger's; everything else gets a sealed answer, so the node learns neither who asked nor what the panel said. The
-// same bytes are taken once: whoever recorded a request cannot spend the device's budget with it. The order is the time, the
-// device, that it is new, the budget (serveClientAPI), then the sync itself.
+// same bytes are taken once: whoever recorded a request cannot spend the device's budget with it. The order is the time (a wrong one
+// is told, sealed, before anybody is looked up), the device, that it is new, the budget (serveClientAPI), then the sync itself.
 func (h *handler) serveClientSealed(w http.ResponseWriter, r *http.Request, client string) {
 	ctx := r.Context()
 	var q *submirror.ClientRequest
