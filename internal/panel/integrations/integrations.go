@@ -204,6 +204,8 @@ type Cond struct {
 	Params map[string]string
 	Since  time.Time
 	After  time.Duration
+	// Unknown: the module could not be read. An open alert stays and the count of the bad time goes on.
+	Unknown bool
 }
 
 // alert is a condition the evaluator turns into an alert of Health once check has said bad for as long as it asks.
@@ -232,6 +234,10 @@ func (s *Service) Conditions(ctx context.Context) []health.ExtCond {
 	for _, a := range alerts {
 		c := a.check(ctx)
 		key := a.kind + "/" + a.subject
+		if c.Unknown {
+			out = append(out, health.ExtCond{Kind: a.kind, Subject: a.subject, Hold: true})
+			continue
+		}
 		s.mu.Lock()
 		if !c.Bad {
 			delete(s.bad, key)

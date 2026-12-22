@@ -14,8 +14,8 @@ import (
 
 const (
 	edgeTickJobTimeout = 20 * time.Second
-	// A country round creates a measurement per node and port and waits for them together, up to a minute; the Worker's cron
-	// invocation allows it, and the round's own deadline (health.Config.CountryRoundTimeout) is the same minute.
+	// A country round creates a measurement per node and port and waits for them together, up to a minute (the round's own
+	// deadline, health.Config.CountryRoundTimeout). The invocation's deadline is shorter, so the round runs late in the tick.
 	edgeCountryTimeout = 55 * time.Second
 	// The block lists download about a megabyte when a check is due (every six hours, or for a node without a result).
 	edgeBlocklistTimeout = 30 * time.Second
@@ -102,19 +102,6 @@ func (p *Panel) EdgeTick(ctx context.Context, now time.Time) error {
 		})
 	}
 	if p.Health != nil {
-		// Nothing happens (no request, no data sent) while the Globalping integration is off, which is its default; the one read
-		// is its setting. Switching it off or disconnecting it reconciles the alerts at once (globalping.Config.OnChange).
-		cctx, cancel := context.WithTimeout(ctx, edgeCountryTimeout)
-		p.Health.CountryTick(cctx) // the evaluator below derives the COUNTRY_BLOCKED alerts from what the round stored
-		cancel()
-		// The block lists, the second source: off by default, then it costs one read (its setting) and sends nothing. When it is
-		// on, a check is due for a node without a result and every six hours; the lists are then downloaded and kept for the
-		// life of this isolate only.
-		if p.Blocklist != nil {
-			bctx, bcancel := context.WithTimeout(ctx, edgeBlocklistTimeout)
-			p.Blocklist.Tick(bctx)
-			bcancel()
-		}
 		run("health evaluator", func(ctx context.Context) error {
 			p.Health.EvaluateOnce(ctx)
 			return nil
@@ -144,6 +131,24 @@ func (p *Panel) EdgeTick(ctx context.Context, now time.Time) error {
 			p.Telegram.FlushNow(ctx)
 			return nil
 		})
+	}
+	if p.Health != nil {
+		// The country check comes after the alerts and their delivery: a round waits for answers up to a minute, longer than
+		// the whole invocation allows, so what stands behind it could be left without time. The next tick's evaluator
+		// derives the COUNTRY_BLOCKED alerts from what the round stored.
+		// Nothing happens (no request, no data sent) while the Globalping integration is off, which is its default; the one read
+		// is its setting. Switching it off or disconnecting it reconciles the alerts at once (globalping.Config.OnChange).
+		cctx, cancel := context.WithTimeout(ctx, edgeCountryTimeout)
+		p.Health.CountryTick(cctx)
+		cancel()
+		// The block lists, the second source: off by default, then it costs one read (its setting) and sends nothing. When it is
+		// on, a check is due for a node without a result and every six hours; the lists are then downloaded and kept for the
+		// life of this isolate only.
+		if p.Blocklist != nil {
+			bctx, bcancel := context.WithTimeout(ctx, edgeBlocklistTimeout)
+			p.Blocklist.Tick(bctx)
+			bcancel()
+		}
 	}
 	if p.Cheburcheck != nil {
 		runFor("cheburcheck", 40*time.Second, func(ctx context.Context) error {

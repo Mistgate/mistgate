@@ -66,6 +66,7 @@ type FirewallState struct {
 	PrevPolicy  string              `json:"prev_policy"` // allow | deny | reject: DEFAULT_INPUT_POLICY before
 	Exceptions  []FirewallException `json:"exceptions,omitempty"`
 	KeepTCP     []uint16            `json:"keep_tcp,omitempty"`
+	SSH         []uint16            `json:"ssh,omitempty"` // the ports that got an SSH rule: one stays while anything listens on it
 	// ForwardOwned: the enable switched the FORWARD exceptions on (they were not before), so turning management off or a
 	// rollback takes them away again. Exceptions the owner approved by the doctor fix are never touched.
 	ForwardOwned bool  `json:"forward_owned,omitempty"`

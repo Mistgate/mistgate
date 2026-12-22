@@ -540,3 +540,19 @@ func TestDoctorReconnectWarpRunsOnWorker(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// acmeErrors is a certificate source that says why a name has no certificate.
+type acmeErrors struct{ engine.CertSource }
+
+func (acmeErrors) LastError(string) string { return "no such host" }
+
+// The doctor learns from the certificate source why an ACME name has no certificate.
+func TestDoctorInboundCarriesTheACMEError(t *testing.T) {
+	h := newHarness(t, harnessOpts{cfg: func(c *Config) { c.Certs = acmeErrors{} }})
+	h.waitConnected()
+	h.panel.push(fullState(1, inb("inb_1", 0, 0, cred("crd_a"))))
+	h.panel.nextApply()
+	if in := h.a.doctorInbounds(); len(in) != 1 || in[0].CertError != "no such host" {
+		t.Fatalf("doctor inbounds: %+v", in)
+	}
+}

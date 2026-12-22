@@ -67,16 +67,24 @@ func TestTokenIndexReloadsRarelyAndRetriesAfterAFailure(t *testing.T) {
 		}
 	}
 	e.clock = e.clock.Add(tokenIndexRefresh + time.Second)
-	cancelled, cancel := context.WithCancel(ctx)
-	cancel()
-	if e.s.KnownSubscriptionToken(cancelled, outside) {
+	rename := func(from, to string) {
+		t.Helper()
+		if _, err := e.st.W.ExecContext(ctx, `ALTER TABLE `+from+` RENAME TO `+to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename("user", "user_away")
+	if e.s.KnownSubscriptionToken(ctx, outside) {
 		t.Fatal("a load that failed found the token")
 	}
+	rename("user_away", "user")
 	if e.s.KnownSubscriptionToken(ctx, outside) {
 		t.Fatal("a failed load was retried at once")
 	}
 	e.clock = e.clock.Add(tokenIndexRetry + time.Second)
-	if !e.s.KnownSubscriptionToken(ctx, outside) {
+	gone, cancel := context.WithCancel(ctx) // the client left: the load is everyone's and goes on
+	cancel()
+	if !e.s.KnownSubscriptionToken(gone, outside) {
 		t.Fatal("the reload after the retry delay did not find the token")
 	}
 }

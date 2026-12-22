@@ -530,10 +530,7 @@ func (s *Store) ListProposals(ctx context.Context, f ProposalFilter) ([]Proposal
 		where = append(where, "p.status IN ('awaiting', 'applying')")
 	}
 	if len(f.IDs) > 0 {
-		where = append(where, "p.id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.IDs)), ",")+")")
-		for _, id := range f.IDs {
-			args = append(args, id)
-		}
+		where, args = append(where, "p.id IN (SELECT value FROM json_each(?))"), append(args, jsonStrings(f.IDs))
 	}
 	limit := f.Limit
 	if limit <= 0 {

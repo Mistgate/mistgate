@@ -8,7 +8,7 @@ import { TextField } from "@/components/ui/text-field";
 import type { DebugRecord } from "@/gen/mistgate/ops/v1/ops_pb";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
-import { useFmt } from "@/lib/format";
+import { isDate, useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
 
 // The reader of cleaned log records, one page at a time, shared by the debug capture of a node and the logs a person's app sent.
@@ -41,7 +41,7 @@ export function fromLocalInput(value: string, end: boolean): number {
 
 /** The time of a record to the millisecond, in the viewer's zone: "15:06:21.274". */
 export const stampOf = (fmt: ReturnType<typeof useFmt>, ms: number) =>
-  `${new Date(ms).toLocaleTimeString(fmt.locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}.${String(ms % 1000).padStart(3, "0")}`;
+  !isDate(ms / 1000) ? "—" : `${new Date(ms).toLocaleTimeString(fmt.locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}.${String(ms % 1000).padStart(3, "0")}`;
 
 type Props = {
   /** The cache key of the first page; the filter is added to it. */

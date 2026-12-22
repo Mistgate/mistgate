@@ -237,17 +237,6 @@ type jobServices struct {
 	log         *slog.Logger
 }
 
-// backupResult is backup.Config.OnResult: a failed backup is announced once, the next one that works resolves it.
-func backupResult(tg *telegram.Service) func(code string) {
-	return func(code string) {
-		if code == "" {
-			tg.BackupOK()
-			return
-		}
-		tg.BackupFailed(code)
-	}
-}
-
 type warpForFleet struct{ *warp.Service }
 
 var _ fleet.Warp = warpForFleet{}

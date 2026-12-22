@@ -225,8 +225,9 @@ func TestUpdateUserRefusesAStaleRead(t *testing.T) {
 
 	for name, intervene := range map[string]func(a Access, read func() AccessUser) error{
 		"switched off": func(a Access, _ func() AccessUser) error { return a.SetUsersDisabled(ctx, []string{"usr_stale"}, true) },
-		"extended": func(a Access, _ func() AccessUser) error {
-			return a.SetUserExpiry(ctx, "usr_stale", time.Time{}, t0.Add(24*time.Hour))
+		"extended": func(a Access, _ func() AccessUser) error { // as ExtendUsers moves it
+			_, err := a.s.W.ExecContext(ctx, `UPDATE user SET expires_at = ? WHERE id = 'usr_stale'`, t0.Add(24*time.Hour).Unix())
+			return err
 		},
 		"new period": func(a Access, _ func() AccessUser) error {
 			return a.ResetUserPeriod(ctx, "usr_stale", t0, t0.AddDate(0, 1, 0), "active")

@@ -61,7 +61,7 @@ func ownProbeStates(ctx context.Context, own ownProbeService, log *slog.Logger) 
 	on, maxAge, err := own.SourceState(ctx)
 	if err != nil {
 		log.Warn("health: read own probe settings", "code", "own_probe_settings_failed", "err", err)
-		return nil
+		return []health.ExternalState{{Unknown: true}}
 	}
 	if !on {
 		return nil

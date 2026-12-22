@@ -20,8 +20,8 @@ delete table inet mistgate_node
 table inet mistgate_node {
 	chain hop {
 		type nat hook prerouting priority dstnat; policy accept;
-		udp dport 20000-29999 redirect to :443 comment "hop:inb_a"
-		udp dport 30000-31000 redirect to :8443 comment "hop:inb_b"
+		fib daddr type local udp dport 20000-29999 redirect to :443 comment "hop:inb_a"
+		fib daddr type local udp dport 30000-31000 redirect to :8443 comment "hop:inb_b"
 	}
 }
 `

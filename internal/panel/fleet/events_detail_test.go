@@ -187,3 +187,23 @@ func TestRestartInboundsLeavesAnEventForTheAdmin(t *testing.T) {
 	}
 	t.Fatalf("no profiles_restarted event in %+v", rows)
 }
+
+// The apply result is held to the same expiry bound as the stats: what cannot be true is not stored.
+func TestApplyResultDoesNotStoreAnImpossibleExpiry(t *testing.T) {
+	e := newEnv(t)
+	a := e.enroll("nodea")
+	ids := e.fixture(a.nodeID)
+	c, _, ds := connectFull(a, "inst1")
+	c.send(0, &agentv1.ConnectRequest{Message: &agentv1.ConnectRequest_ApplyResult{ApplyResult: &agentv1.ApplyResult{
+		Revision: ds.Revision, Status: agentv1.ApplyStatus_APPLY_STATUS_APPLIED, StateHash: ds.StateHash,
+		Inbounds: []*agentv1.InboundResult{{InboundId: ids.i1, State: agentv1.InboundRunState_INBOUND_RUN_STATE_RUNNING,
+			CertPinSha256: strings.Repeat("ef", 32), CertNotAfterUnix: time.Now().Add(20 * 365 * 24 * time.Hour).Unix()}}}}})
+	c.sync(1)
+	in, err := e.st.Access().Inbound(e.ctx, ids.i1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.CertPinSHA256 == "" || !in.CertNotAfter.IsZero() {
+		t.Fatalf("stored %q %v", in.CertPinSHA256, in.CertNotAfter)
+	}
+}

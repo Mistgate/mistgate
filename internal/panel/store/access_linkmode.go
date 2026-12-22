@@ -242,13 +242,13 @@ func (s *Store) HasUsers(ctx context.Context) (bool, error) {
 func (s *Store) PruneRevokedDevices(ctx context.Context, cutoff time.Time, batch int) (int64, error) {
 	var total int64
 	for {
-		res, err := s.W.ExecContext(ctx, `DELETE FROM device WHERE id IN (
+		n, err := s.deleteCounted(ctx, `DELETE FROM device WHERE id IN (
 			SELECT d.id FROM device d WHERE d.revoked_at IS NOT NULL AND d.revoked_at < ? AND d.blocked_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL) LIMIT ?)`, unix(cutoff), batch)
+			AND NOT EXISTS (SELECT 1 FROM device_credential c WHERE c.device_id = d.id AND c.revoked_at IS NULL) LIMIT ?) RETURNING id`,
+			unix(cutoff), batch)
 		if err != nil {
 			return total, err
 		}
-		n, _ := res.RowsAffected()
 		total += n
 		if n < int64(batch) {
 			return total, nil

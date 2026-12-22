@@ -27,6 +27,9 @@ const (
 var (
 	sshdTPortRe    = regexp.MustCompile(`(?mi)^\s*port\s+(\d{1,5})\s*$`)
 	sshdConfPortRe = regexp.MustCompile(`(?mi)^\s*port\s+(\d{1,5})\s*(?:#.*)?$`)
+	// a port given in ListenAddress ("0.0.0.0:2222", "[::]:2222") is listened on whatever Port says; an address without a
+	// port has none here (a bare IPv6 address does not match)
+	sshdListenRe   = regexp.MustCompile(`(?mi)^\s*listenaddress\s+(?:\[[^\]\s]*\]|[^\s:\[\]]+):(\d{1,5})(?:\s|$)`)
 	socketListenRe = regexp.MustCompile(`(?m)^Listen=.*:(\d{1,5}) \(Stream\)\s*$`)
 )
 

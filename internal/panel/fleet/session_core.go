@@ -35,6 +35,9 @@ const (
 // maxCertLife bounds the expiry an agent may report: the self-signed certificates the panel makes live 10 years.
 const maxCertLife = 11 * 365 * 24 * time.Hour
 
+// maxClockAhead is how far ahead of the panel's clock a moment a node reports as past (its boot, its build) may be.
+const maxClockAhead = 24 * time.Hour
+
 // SessionState is the compact connection protocol state. The live admin view is stored in node_live.
 type SessionState struct {
 	Version         uint8     `json:"v"`
@@ -63,6 +66,8 @@ type SessionState struct {
 	LastReject             time.Time                 `json:"r,omitzero"`
 	StatsBudgetLeftNanos   int64                     `json:"sbl,omitempty"`
 	StatsBudgetAt          time.Time                 `json:"sba,omitzero"`
+	FrameTokens            int                       `json:"ft,omitempty"` // the edge's frame budget (linkCall.frame);
+	FrameAt                time.Time                 `json:"fta,omitzero"` // the VPS keeps its own in the session loop
 	LastSeenAt             time.Time                 `json:"v_at,omitzero"`
 	SentRevision           uint64                    `json:"q,omitempty"`
 	SentStateHash          string                    `json:"sh,omitempty"`
@@ -323,7 +328,7 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	if h.NodeId != "" && h.NodeId != tr.state.NodeID {
 		c.f.log.Warn("hello names another node than the certificate", "code", "node_identity_mismatch", "cert_node", tr.state.NodeID)
 	}
-	info := helloInfo(h, c.f.cfg.Remote == nil)
+	info := helloInfo(h, c.f.cfg.Remote == nil, event.At)
 	prev, acked, err := c.f.st.NodeHello(ctx, tr.state.NodeID, tr.state.OwnerGeneration, info, event.At)
 	if errors.Is(err, store.ErrNodeRetired) {
 		tr.Close = &SessionClose{Class: CloseFailedPrecondition, Reason: "node retired"}
@@ -1151,7 +1156,7 @@ func (c *SessionCore) applyResult(ctx context.Context, tr *coreTransition, r *ag
 				c.f.log.Warn("node reported a malformed certificate pin, ignored", "code", "invalid_certificate_pin", "node", tr.state.NodeID, "inbound", ir.InboundId)
 			}
 		}
-		if ir.CertNotAfterUnix > 0 {
+		if ir.CertNotAfterUnix > 0 && ir.CertNotAfterUnix <= now.Add(maxCertLife).Unix() { // the bound of certStats
 			ia.CertNotAfter = time.Unix(ir.CertNotAfterUnix, 0).UTC()
 		}
 		in = append(in, ia)

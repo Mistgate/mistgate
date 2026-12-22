@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 )
 
@@ -28,27 +27,35 @@ func (s *Store) UpdateUDPPathLosses(ctx context.Context, targetID string, checke
 	if targetID == "" || len(checkedSenders) == 0 {
 		return nil
 	}
-	_, err := s.batch(ctx, udpPathLossStatements(targetID, checkedSenders, losses)...)
+	stmts, err := udpPathLossStatements(targetID, checkedSenders, losses)
+	if err != nil {
+		return err
+	}
+	_, err = s.batch(ctx, stmts...)
 	return err
 }
 
 // PutPortChecksAndUDPPathLosses saves the node verdicts and their path attribution as one atomic batch.
 func (s *Store) PutPortChecksAndUDPPathLosses(ctx context.Context, checks []PortCheck, targetID string, checkedSenders []string, losses []UDPPathLoss) error {
-	statements := make([]Stmt, 0, 3)
-	if stmt, ok := portCheckStatement(checks); ok {
-		statements = append(statements, stmt)
+	statements, err := portCheckStatements(checks)
+	if err != nil {
+		return err
 	}
-	statements = append(statements, udpPathLossStatements(targetID, checkedSenders, losses)...)
+	lossStatements, err := udpPathLossStatements(targetID, checkedSenders, losses)
+	if err != nil {
+		return err
+	}
+	statements = append(statements, lossStatements...)
 	if len(statements) == 0 {
 		return nil
 	}
-	_, err := s.batch(ctx, statements...)
+	_, err = s.batch(ctx, statements...)
 	return err
 }
 
-func udpPathLossStatements(targetID string, checkedSenders []string, losses []UDPPathLoss) []Stmt {
+func udpPathLossStatements(targetID string, checkedSenders []string, losses []UDPPathLoss) ([]Stmt, error) {
 	if targetID == "" || len(checkedSenders) == 0 {
-		return nil
+		return nil, nil
 	}
 	blamed := make([]string, 0, len(losses))
 	for _, loss := range losses {
@@ -60,32 +67,24 @@ func udpPathLossStatements(targetID string, checkedSenders []string, losses []UD
 		WHERE target_id = ? AND sender_id IN (SELECT value FROM json_each(?))
 		AND sender_id NOT IN (SELECT value FROM json_each(?))`,
 		Args: []any{targetID, jsonStrings(checkedSenders), jsonStrings(blamed)}}}
-	if len(losses) > 0 {
-		values := make([]string, 0, len(losses))
-		args := make([]any, 0, len(losses)*9)
-		for _, loss := range losses {
-			if loss.SenderID == "" || loss.TargetID != targetID || loss.OtherSenderID == "" {
-				continue
-			}
-			values = append(values, "(?, ?, ?, ?, ?, ?, ?, ?, ?)")
-			args = append(args, loss.SenderID, loss.TargetID, loss.Ports, int64(loss.Sent), int64(loss.Got),
-				loss.OtherSenderID, int64(loss.OtherGot), unix(loss.CheckedAt), loss.OpenPorts)
+	values := make([][]any, 0, len(losses))
+	for _, loss := range losses {
+		if loss.SenderID == "" || loss.TargetID != targetID || loss.OtherSenderID == "" {
+			continue
 		}
-		if len(values) > 0 {
-			statements = append(statements, Stmt{Query: `INSERT INTO udp_path_loss
-				(sender_id, target_id, ports, sent, got, other_sender_id, other_got, checked_at, open_ports)
-				VALUES ` + strings.Join(values, ", ") + `
-				ON CONFLICT(sender_id, target_id) DO UPDATE SET
-					ports = excluded.ports,
-					sent = excluded.sent,
-					got = excluded.got,
-					other_sender_id = excluded.other_sender_id,
-					other_got = excluded.other_got,
-					checked_at = excluded.checked_at,
-					open_ports = excluded.open_ports`, Args: args})
-		}
+		values = append(values, []any{loss.SenderID, loss.TargetID, loss.Ports, int64(loss.Sent), int64(loss.Got),
+			loss.OtherSenderID, int64(loss.OtherGot), unix(loss.CheckedAt), loss.OpenPorts})
 	}
-	return statements
+	upserts, err := rowStmts(`INSERT INTO udp_path_loss
+		(sender_id, target_id, ports, sent, got, other_sender_id, other_got, checked_at, open_ports)`, `ON CONFLICT(sender_id, target_id) DO UPDATE SET
+			ports = excluded.ports,
+			sent = excluded.sent,
+			got = excluded.got,
+			other_sender_id = excluded.other_sender_id,
+			other_got = excluded.other_got,
+			checked_at = excluded.checked_at,
+			open_ports = excluded.open_ports`, values)
+	return append(statements, upserts...), err
 }
 
 // UDPPathLosses reads path-loss rows newer than since, with node names and countries for alerts and events.

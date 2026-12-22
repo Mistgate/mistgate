@@ -101,8 +101,8 @@ func TestFlushDoesNotRetryARefusedChat(t *testing.T) {
 	}
 }
 
-// When the retries are used up the edge keeps the message for the next tick; the VPS drops it, as it always did.
-func TestRetriesUsedUpRequeueOnTheEdgeOnly(t *testing.T) {
+// When the retries of a round are used up both editions keep the message for a later round.
+func TestRetriesUsedUpKeepTheMessage(t *testing.T) {
 	for _, edge := range []bool{false, true} {
 		t.Run(fmt.Sprintf("edge=%v", edge), func(t *testing.T) {
 			e := newEnv(t, func(c *Config) { c.Edge = edge; c.RetryMax = 1 })
@@ -115,12 +115,8 @@ func TestRetriesUsedUpRequeueOnTheEdgeOnly(t *testing.T) {
 			e.svc.AlertTransition(alert("node_down", "nod_1", 3), false)
 			e.svc.FlushNow(context.Background())
 			e.svc.FlushNow(context.Background())
-			want := 0
-			if edge {
-				want = 1
-			}
-			if got := e.tg.total(); got != want {
-				t.Fatalf("messages after the retry flush = %d, want %d", got, want)
+			if got := e.tg.total(); got != 1 {
+				t.Fatalf("messages after the retry flush = %d, want 1", got)
 			}
 		})
 	}

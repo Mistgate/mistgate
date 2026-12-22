@@ -357,6 +357,35 @@ func TestSetPortHopsPipesRenderedScript(t *testing.T) {
 	}
 }
 
+// A kernel that refuses "fib" keeps hopping and the SSH guard, and tunnel clients' packets are still left alone.
+func TestSetPortHopsWithoutFib(t *testing.T) {
+	h, _ := testHost(t)
+	h.sshPorts = []uint16{22}
+	var installed string
+	h.run = func(_ context.Context, stdin, _ string, _ ...string) ([]byte, error) {
+		if strings.Contains(stdin, "fib ") {
+			return []byte("Error: Could not process rule: No such file or directory"), errors.New("exit status 1")
+		}
+		installed = stdin
+		return nil, nil
+	}
+	hops := []Hop{{InboundID: "inb_a", Network: "udp", From: 20000, To: 39999, Port: 443}}
+	if err := h.SetPortHops(context.Background(), hops); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`iifname != "mgawg*" udp dport 20000-39999 redirect to :443`, "chain ssh {"} {
+		if !strings.Contains(installed, want) {
+			t.Errorf("installed table lacks %q:\n%s", want, installed)
+		}
+	}
+	h.run = func(context.Context, string, string, ...string) ([]byte, error) {
+		return nil, errors.New("exit status 1")
+	}
+	if err := h.SetPortHops(context.Background(), append(hops, Hop{InboundID: "inb_b", Network: "tcp", From: 20000, To: 20001, Port: 443})); err == nil || len(h.hops) != 1 {
+		t.Errorf("nft refuses both forms: err %v, hops %v", err, h.hops)
+	}
+}
+
 func TestFactsAndMetricsOnThisHost(t *testing.T) {
 	h := New(slog.New(slog.DiscardHandler))
 	f := h.Facts(context.Background())
@@ -399,11 +428,18 @@ func TestRulesetLoadsInPrivateNetns(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Load twice (the replace path), list, clean up, list again.
-	sh := "nft -f " + load + " && nft -f " + load + " && nft list ruleset && echo AFTER-CLEANUP && nft -f " + cleanup + " && nft list ruleset"
+	plain := filepath.Join(dir, "plain.nft") // the form for a kernel without fib parses too
+	if err := os.WriteFile(plain, []byte(strings.ReplaceAll(script, hopLocal, hopAnyButTunnels)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sh := "nft -f " + plain + " && nft -f " + load + " && nft -f " + load + " && nft list ruleset && echo AFTER-CLEANUP && nft -f " + cleanup + " && nft list ruleset"
 	out, err := execRunner(context.Background(), "", "unshare", "-Urn", "bash", "-c", sh)
 	if err != nil {
 		if strings.Contains(string(out), "not permitted") || strings.Contains(string(out), "unshare failed") {
 			t.Skipf("no unprivileged namespaces: %s", out)
+		}
+		if strings.Contains(string(out), hopLocal) && strings.Contains(string(out), "No such file") {
+			t.Skipf("a kernel without nft fib (TestSetPortHopsWithoutFib has its rules): %s", out)
 		}
 		t.Fatalf("%v\n%s", err, out)
 	}

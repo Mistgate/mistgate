@@ -14,7 +14,7 @@ import { useT } from "@/i18n";
 import { fleet } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { useCursorPaging } from "@/lib/paging";
-import { dayLabel, useFmt, type Fmt } from "@/lib/format";
+import { dayLabel, isDate, useFmt, type Fmt } from "@/lib/format";
 import { plain } from "@/lib/plain";
 import { pollMs } from "@/lib/queries";
 import { byDay, buildLines, eventFilters, lineRows, weekSummary, type EventFilter, type EventLine, type NodeEvent } from "./event-model";
@@ -50,7 +50,7 @@ function lineMark(l: EventLine): IconName {
 }
 
 const tone = (s: StatusKind) => (s === "bad" ? "crit" : s === "warn" || s === "blip" ? "warn" : "");
-const exact = (fmt: Fmt, unix: number) => new Date(unix * 1000).toLocaleString(fmt.locale, { dateStyle: "short", timeStyle: "medium" });
+const exact = (fmt: Fmt, unix: number) => !isDate(unix) ? "—" : new Date(unix * 1000).toLocaleString(fmt.locale, { dateStyle: "short", timeStyle: "medium" });
 
 const pageSizes = [25, 50, 100] as const;
 

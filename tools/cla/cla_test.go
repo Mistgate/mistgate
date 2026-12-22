@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -744,5 +745,16 @@ func TestSymbolsOfAllowlist(t *testing.T) {
 	// U+212A folds to k under Unicode case folding; a login is ASCII, so it must not
 	if asciiLower("\u212a") == "k" || asciiLower("ABC") != "abc" {
 		t.Fatal("asciiLower")
+	}
+}
+
+// Personal data comes from secrets only, never from repository variables.
+func TestTheWorkflowTakesEmailsFromASecret(t *testing.T) {
+	b, err := os.ReadFile("../../.github/workflows/cla.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(b); !strings.Contains(s, "CLA_EMAILS: ${{ secrets.CLA_EMAILS }}") || strings.Contains(s, "vars.CLA_EMAILS") {
+		t.Error("cla.yml does not take CLA_EMAILS from a secret")
 	}
 }

@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { DnsClient, DnsServerKind, DnsTransport } from "@/gen/mistgate/admin/v1/dns_pb";
 import { dns } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { useEdits } from "@/lib/edits";
 import { errorText } from "@/lib/errors";
 import type { Key, Tx } from "@/screens/users/t";
 import { ConfirmModal } from "@/screens/users/ui";
@@ -87,11 +88,14 @@ export function PresetEditor({ preset, data, t, fallback, onClose }: { preset?: 
   const saveSettings = useSaveSettings();
   const { owner, write } = useDnsRole();
   const base = draftOf(preset);
-  const [d, setD] = useState<Draft>(() => ({ ...base, ...dnsDemo.draft }));
+  // the update replaces the whole preset: only what was changed here is held, the rest follows the preset as it is now
+  const form = useEdits(base, dnsDemo.draft);
+  const d = form.value;
+  const setD = (next: Draft | ((x: Draft) => Draft)) => form.set(typeof next === "function" ? next(d) : next);
   const [error, setError] = useState<string | null>(dnsDemo.fail ?? null);
   const [asking, setAsking] = useState(!!dnsDemo.ask);
   const [leaving, setLeaving] = useState(!!dnsDemo.leave);
-  const dirty = JSON.stringify(d) !== JSON.stringify(base);
+  const dirty = form.dirty;
   const problem = presetProblem(d);
   const catalog = useMemo(() => catalogOf(data.providers), [data.providers]);
   useLeaveGuard(dirty && owner);
@@ -285,7 +289,7 @@ export function PresetEditor({ preset, data, t, fallback, onClose }: { preset?: 
                       {note}
                     </p>
                   )}
-                  <Button size="lg" className="sb-btn" disabled={!dirty || busy} onClick={() => { setD(base); setError(null); }}>
+                  <Button size="lg" className="sb-btn" disabled={!dirty || busy} onClick={() => { form.reset(); setError(null); }}>
                     {t("sx.dns.reset")}
                   </Button>
                   <Button

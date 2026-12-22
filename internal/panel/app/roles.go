@@ -340,7 +340,7 @@ func (k *core) provisionAndBackup() (*nodeprovision.Service, *backup.Service, er
 	}
 	bkp, err := backup.New(backup.Config{
 		Store: k.st, Vault: k.vlt, DataDir: k.c.DataDir, MasterKey: k.c.MasterKey,
-		Edge: k.edge, StepUp: k.authSvc.RequireStepUp, OnResult: backupResult(k.tg), Log: k.log,
+		Edge: k.edge, StepUp: k.authSvc.RequireStepUp, Log: k.log,
 		RestorePanelData: func(ctx context.Context, request backup.RestoreRequest, beforeStart func() error) error {
 			return k.upd.StartPanelRestore(ctx, update.PanelRestoreRequest{
 				StageDir: request.StageDir, Source: request.Source, FileName: request.FileName,

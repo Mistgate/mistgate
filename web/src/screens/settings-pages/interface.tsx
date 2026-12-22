@@ -15,6 +15,7 @@ import { instance as instanceApi } from "@/lib/api";
 import { sanitizeLogo, useBrand } from "@/lib/brand";
 import { cx } from "@/lib/cx";
 import { useEdition } from "@/lib/edition";
+import { useEdits } from "@/lib/edits";
 import { setEffectsEnabled, useEffectsEnabled } from "@/lib/effects";
 import { errorText } from "@/lib/errors";
 import { applyBrand, instanceQuery, loginInfoQuery } from "@/lib/instance";
@@ -55,10 +56,16 @@ function InterfaceBody({ stored, demo }: { stored: Plain<Instance>; demo?: Inter
   const qc = useQueryClient();
   const owner = useQuery(meQuery).data?.admin?.role === Role.OWNER;
   const file = useRef<HTMLInputElement>(null);
-  const [head, setHead] = useState(stored.brandHead);
-  const [tail, setTail] = useState(demo?.tail ?? stored.brandTail);
-  const [accent, setGlobalAccent] = useState(stored.accent);
-  const [language, setLanguage] = useState(isLang(stored.language) ? stored.language : "en");
+  // only what was changed here is held: the rest follows the panel, where someone else may change it
+  const form = useEdits(
+    { head: stored.brandHead, tail: stored.brandTail, accent: stored.accent, language: isLang(stored.language) ? stored.language : ("en" as Lang) },
+    demo?.tail === undefined ? {} : { tail: demo.tail },
+  );
+  const { head, tail, accent, language } = form.value;
+  const setHead = (v: string) => form.set({ head: v });
+  const setTail = (v: string) => form.set({ tail: v });
+  const setGlobalAccent = (v: string) => form.set({ accent: v });
+  const setLanguage = (v: Lang) => form.set({ language: v });
   const [logo, setLogo] = useState<Logo>(typeof demo?.logo === "object" ? { kind: "new", ...demo.logo } : { kind: "keep" });
   const [reading, setReading] = useState(demo?.logo === "busy");
   const [logoError, setLogoError] = useState<"big" | "bad" | null>(demo?.logo === "big" || demo?.logo === "bad" ? demo.logo : null);
@@ -75,18 +82,21 @@ function InterfaceBody({ stored, demo }: { stored: Plain<Instance>; demo?: Inter
   const valid = !nameError && isHex(accent);
 
   const save = useMutation({
-    mutationFn: () =>
-      instanceApi.updateInstance({
-        brandHead: head !== stored.brandHead ? head : undefined,
-        brandTail: tail !== stored.brandTail ? tail : undefined,
-        accent: accent.toLowerCase() !== stored.accent.toLowerCase() ? accent.toLowerCase() : undefined,
-        language: language !== stored.language ? language : undefined,
-        logoSvg: logo.kind === "new" ? logo.svg : logo.kind === "remove" ? "" : undefined,
-      }),
-    onSuccess: (r) => {
+    mutationFn: (sent: Logo) =>
+      form.send(form.edits, () =>
+        instanceApi.updateInstance({
+          brandHead: head !== stored.brandHead ? head : undefined,
+          brandTail: tail !== stored.brandTail ? tail : undefined,
+          accent: accent.toLowerCase() !== stored.accent.toLowerCase() ? accent.toLowerCase() : undefined,
+          language: language !== stored.language ? language : undefined,
+          logoSvg: sent.kind === "new" ? sent.svg : sent.kind === "remove" ? "" : undefined,
+        }),
+      ),
+    onSuccess: (r, sent) => {
       const i = r.instance!;
       toast(t("sx.if.toast"));
-      setLogo({ kind: "keep" });
+      // a logo picked while this one was on its way stays
+      setLogo((now) => (now === sent ? { kind: "keep" } : now));
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
       void applyBrand(i, i.logoVersion);
@@ -116,7 +126,7 @@ function InterfaceBody({ stored, demo }: { stored: Plain<Instance>; demo?: Inter
   const pending = save.isPending || !!demo?.saving;
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (owner && dirty && valid && !pending) save.mutate();
+    if (owner && dirty && valid && !pending) save.mutate(logo);
   }
 
   const shown = isHex(accent) ? accent : stored.accent;
