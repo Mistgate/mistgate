@@ -229,6 +229,8 @@ var stepUpProcedures = map[string]bool{
 	FirewallEnableProcedure:                                             true, // closes the server's incoming connections
 	FirewallDisableProcedure:                                            true,
 	FirewallSetExceptionsProcedure:                                      true, // removing one closes a port at once
+	SubMirrorSetProcedure:                                               true, // the node reads the subscriptions that pass it
+	SubMirrorRemoveProcedure:                                            true,
 	adminv1connect.ProvisioningServiceRevealNodeServerPasswordProcedure: true,
 	adminv1connect.ProvisioningServiceForgetNodeServerAccessProcedure:   true,
 	adminv1connect.ProvisioningServiceAddNodeServerKeyProcedure:         true,

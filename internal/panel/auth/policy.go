@@ -118,6 +118,10 @@ var procedureLevels = map[string]level{
 	FirewallCheckProcedure:                                 levelOwner, // confirms while an enable waits
 	FirewallSetExceptionsProcedure:                         levelOwner,
 	FirewallDisableProcedure:                               levelOwner, // step-up
+	SubMirrorListProcedure:                                 levelOwner, // names the secret path; closed to tokens
+	SubMirrorCheckProcedure:                                levelOwner,
+	SubMirrorSetProcedure:                                  levelOwner, // step-up
+	SubMirrorRemoveProcedure:                               levelOwner, // step-up
 	adminv1connect.NodeServicePrepareAwgKernelProcedure:    levelOwner, // installs packages on the node as root, like ApplyFix; closed to tokens (policy_tokens.go)
 	adminv1connect.NodeServiceMeasureBandwidthProcedure:    levelOwner, // makes the node push up to 1 GB through a public server; closed to tokens (policy_tokens.go)
 	adminv1connect.NodeServiceCreateEnrollmentProcedure:    levelOwner, // hands out the means to run an agent as a node

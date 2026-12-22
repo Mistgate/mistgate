@@ -806,6 +806,11 @@ func settingsSig(s *agentv1.NodeSettings) string {
 	if len(s.SubMirrorKey) != 0 { // absent unless the node is a mirror: other signatures stay as they were
 		sig += "|sub-mirror=" + hex.EncodeToString(s.SubMirrorKey)
 	}
+	if r := s.GetSubMirror(); r != nil { // the role holds the mirror's pass and the secret prefix: only its hash
+		b, _ := proto.MarshalOptions{Deterministic: true}.Marshal(r)
+		h := sha256.Sum256(b)
+		sig += "|sub-mirror-role=" + hex.EncodeToString(h[:])
+	}
 	return sig
 }
 

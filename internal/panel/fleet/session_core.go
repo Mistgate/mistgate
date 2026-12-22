@@ -387,7 +387,12 @@ func (c *SessionCore) hello(ctx context.Context, tr *coreTransition, event Sessi
 	if !slices.Equal(prev.AgentCaps, info.Caps) {
 		c.f.controlRelaysForNode(ctx, tr.state.NodeID)
 	}
-	settings := c.f.nodeSettings(node, info.Caps)
+	settings, err := c.f.settingsFor(ctx, node, info.Caps)
+	if err != nil {
+		c.f.log.Error("hello", "code", "node_settings_failed", "node", tr.state.NodeID, "err", err)
+		tr.Close = &SessionClose{Class: CloseInternal, Reason: "internal error"}
+		return nil
+	}
 	tr.state.OsStatusEnabled = settings.GetOsStatus()
 	tr.state.SentSettingsHash = settingsSig(settings)
 	tr.state.SentSubHostMoveReceipt = subHostMoveReceipt(settings)
@@ -668,6 +673,7 @@ func (c *SessionCore) stats(ctx context.Context, tr *coreTransition, seq uint64,
 		budget.spend(g.creditedSpan)
 		c.l3Stats(ctx, tr.state, st, out.InboundIDs, now)
 		c.resolverStats(ctx, tr.state, st, now)
+		c.subMirrorStats(ctx, tr.state, st, now)
 		c.f.recordBridgeReports(ctx, tr.state.NodeID, st.Bridges, now)
 		c.f.recordSharedPorts(ctx, tr.state.NodeID, st.SharedPorts, now)
 		c.f.recordSubHost(tr.state.NodeID, st.GetSubHost())
@@ -1362,7 +1368,10 @@ func (c *SessionCore) applyPreparedDesired(ctx context.Context, tr *coreTransiti
 		return errors.New("prepared desired state has no node state")
 	}
 	state.LivenessNanos = int64(time.Duration(node.LivenessTimeoutS) * c.f.unit)
-	settings := c.f.nodeSettings(node, node.AgentCaps)
+	settings, err := c.f.settingsFor(ctx, node, node.AgentCaps)
+	if err != nil {
+		return err
+	}
 	state.OsStatusEnabled = settings.GetOsStatus()
 	sig := settingsSig(settings)
 	digest := prepared.digest

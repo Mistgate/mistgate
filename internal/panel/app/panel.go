@@ -177,6 +177,9 @@ type Config struct {
 	// The roles that serve it take it from here, so that the Workers that do not (public, link, jobs, provision) never link the
 	// firewall messages. Build and BuildAdmin refuse a Config without it.
 	FirewallAPI func(f *fleet.Fleet) (string, http.Handler)
+	// SubMirrorAPI is the SubscriptionMirrorService of the admin API (internal/panel/mirror/mirrorrpc.Handler), plugged in for the
+	// same reason. Build and BuildAdmin refuse a Config without it.
+	SubMirrorAPI func(mirror.Admin) (string, http.Handler)
 }
 
 // Panel is the assembled panel: its public HTTP handler, VPS listener adapter and services.

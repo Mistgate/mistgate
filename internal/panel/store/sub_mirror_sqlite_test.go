@@ -10,6 +10,7 @@ import (
 func TestSubMirrorStoreSQLite(t *testing.T) {
 	subMirrorStoreProof(t, openTemp(t))
 	subMirrorBatchProof(t, openTemp(t))
+	subMirrorChosenProof(t, openTemp(t))
 }
 
 // A batch of a node's first transfer walks the index from the cursor and stops at its limit.
