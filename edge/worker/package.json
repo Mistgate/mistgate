@@ -20,7 +20,7 @@
     "esbuild": "0.28.2",
     "miniflare": "5.20261001.0-alpha",
     "typescript": "^5.9.0",
-    "vitest": "^4.1.11",
+    "vitest": "^4.1.12",
     "wrangler": "^4.147.0"
   }
 }

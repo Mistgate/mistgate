@@ -240,6 +240,23 @@ func TestInstallerSelectsTheNewestAllowedChannelRelease(t *testing.T) {
 	}
 }
 
+// A stable install still finds its release behind a long run of dev ones.
+func TestInstallerFindsStableBehindManyDevReleases(t *testing.T) {
+	bash := installerBash(t)
+	base := newFakePanelReleaseForVersion(t, "v1.2.2")
+	var releases []*fakePanelRelease
+	for i := 40; i >= 1; i-- { // newest first, as GitHub lists them
+		releases = append(releases, base.withVersion(t, fmt.Sprintf("v1.3.0-dev.%d", i)))
+	}
+	server, requestedTags := fakePanelReleaseServer(append(releases, base)...)
+	defer server.Close()
+	output, err := runInstaller(t, bash, server.URL, base.publicKey, base.sshPublicKey, filepath.ToSlash(t.TempDir()), "x86_64",
+		"--public-url", "https://panel.example.com", "--dry-run")
+	if err != nil || len(*requestedTags) == 0 || (*requestedTags)[0] != "v1.2.2" {
+		t.Fatalf("downloaded tags = %v, %v\n%s", *requestedTags, err, output)
+	}
+}
+
 func TestInstallerAcceptsCanonicalChannelVersionTags(t *testing.T) {
 	bash := installerBash(t)
 	for _, tc := range []struct {
@@ -595,7 +612,7 @@ func (r *fakePanelRelease) server() *httptest.Server {
 func fakePanelReleaseServer(releases ...*fakePanelRelease) (*httptest.Server, *[]string) {
 	var requestedTags []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/releases" && req.URL.Query().Get("per_page") == "30" {
+		if perPage, _ := strconv.Atoi(req.URL.Query().Get("per_page")); req.URL.Path == "/releases" && perPage > 0 {
 			// The shape GitHub sends: one line, the author and the assets nested in each release, and notes whose text may
 			// quote the keys the installer looks for (escaped in the JSON, so they must never count).
 			type asset struct {
@@ -621,7 +638,7 @@ func fakePanelReleaseServer(releases ...*fakePanelRelease) (*httptest.Server, *[
 					Draft: r.draft, Prerelease: channel != release.ChannelStable, Assets: []asset{{Name: "SHA256SUMS"}},
 					Body: "## Notes\r\nNot a release: \"tag_name\":\"v99.0.0\",\"draft\":false"})
 			}
-			body, _ := json.Marshal(list)
+			body, _ := json.Marshal(list[:min(len(list), perPage, 100)]) // one page, as GitHub cuts it
 			_, _ = w.Write(body)
 			return
 		}

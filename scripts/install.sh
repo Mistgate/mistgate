@@ -567,9 +567,9 @@ else
 fi
 if [[ -z "$version" ]]; then
   if [[ "$test_mode" == "1" ]]; then
-    release_list_url="$base_url/releases?per_page=30"
+    release_list_url="$base_url/releases?per_page=100"
   else
-    release_list_url="https://api.github.com/repos/Mistgate/mistgate/releases?per_page=30"
+    release_list_url="https://api.github.com/repos/Mistgate/mistgate/releases?per_page=100"
   fi
   if ! curl "${curl_args[@]}" --header 'Accept: application/vnd.github+json' --header 'X-GitHub-Api-Version: 2022-11-28' \
     --user-agent Mistgate-installer --output "$tmp_dir/releases.json" "$release_list_url"; then

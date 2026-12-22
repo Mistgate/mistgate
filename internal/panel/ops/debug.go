@@ -175,6 +175,7 @@ func (s *Service) readLines(ctx context.Context, id string, filter store.DebugLi
 		for i := range lines {
 			after = lines[i].Seq
 			e := record(&lines[i])
+			cutHidden(ctx, e)
 			// the query is matched against the cleaned text, like panel_logs: a search must not tell whether a secret is in a record
 			if query != "" && !recordContains(e, query) {
 				continue

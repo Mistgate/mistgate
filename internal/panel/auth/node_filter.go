@@ -60,6 +60,12 @@ func serveFiltered(ctx context.Context, w http.ResponseWriter, r *http.Request, 
 		next.ServeHTTP(w, r)
 		return
 	}
+	// gRPC and the streaming protocols carry text outside a body that can be cleaned. Such a call is refused before the
+	// handler, so a change is never made and then answered with an error.
+	if ct := strings.ToLower(r.Header.Get("Content-Type")); strings.HasPrefix(ct, "application/grpc") || strings.HasPrefix(ct, "application/connect+") {
+		http.Error(w, "this token takes unary Connect calls only (JSON or proto)", http.StatusUnsupportedMediaType)
+		return
+	}
 	r.Header.Del("Accept-Encoding") // the answer is cleaned as it is: no compression
 	f := &filterWriter{w: w}
 	next.ServeHTTP(f, r)

@@ -28,6 +28,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
+	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 	"github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
@@ -180,6 +181,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{}
 	}
+	cfg.HTTPClient = httpheaders.Redirects(cfg.HTTPClient, httpheaders.SameHost) // the bot token is in the URL
 	for p, d := range map[*time.Duration]time.Duration{&cfg.Window: 30 * time.Second, &cfg.RetryBase: 2 * time.Second, &cfg.WatchEvery: 5 * time.Minute, &cfg.WatchFirst: time.Minute} {
 		if *p <= 0 {
 			*p = d

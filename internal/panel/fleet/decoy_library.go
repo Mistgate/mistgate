@@ -441,6 +441,7 @@ func (s decoySiteService) AddDecoySiteVersion(ctx context.Context, req *connect.
 		} else if row.State != store.DecoyStateDraft {
 			return nil, refuse("decoy_site_not_draft")
 		}
+		ctx = store.WithDecoyDraft(ctx) // and still one when the files are written
 	}
 	site, nodes, err := s.newVersion(ctx, req.Msg.SiteId, b)
 	if err != nil {
@@ -474,7 +475,7 @@ func (s decoySiteService) EditDecoySiteFile(ctx context.Context, req *connect.Re
 	if err != nil {
 		return nil, invalid(decoy.ClientMessage(err))
 	}
-	site, _, err := s.newVersion(ctx, m.SiteId, next)
+	site, _, err := s.newVersion(store.WithDecoyDraft(ctx), m.SiteId, next)
 	if err != nil {
 		return nil, err
 	}
@@ -868,7 +869,7 @@ func (f *Fleet) ownSiteFromUpload(ctx context.Context, nodeID string, b *decoy.B
 			}
 		}
 	}
-	rows, err := f.st.AssignDecoySite(ctx, siteID, []string{nodeID})
+	rows, err := f.st.AssignDecoySite(store.WithDecoyBundle(ctx, b.Hash()), siteID, []string{nodeID})
 	if err != nil {
 		return store.NodeRow{}, err
 	}

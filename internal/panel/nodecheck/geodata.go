@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,12 +46,20 @@ const (
 	listDROP = "spamhaus_drop"
 )
 
-// dbipMaxBytes is the size cap of the download and dbipMinRows the fewest rows a real file has (it has about five times as many; fewer
-// is a broken or a cut one). They are variables for the tests.
+// dbipMaxBytes is the size cap of the download, dbipMaxText of what it unpacks to (the real file is some tens of MiB) and
+// dbipMinRows the fewest rows a real file has (it has about five times as many; fewer is a broken or a cut one). They are
+// variables for the tests.
 var (
 	dbipMaxBytes int64 = 64 << 20
+	dbipMaxText  int64 = 512 << 20
 	dbipMinRows        = 300_000
 )
+
+// dbipMaxLine bounds a row: two addresses and a country are under a hundred bytes.
+const dbipMaxLine = 256
+
+// listMaxAge is how old a list may be and still say that an address is not in it.
+const listMaxAge = 7 * 24 * time.Hour
 
 var dbipFile = regexp.MustCompile(`^dbip-country-lite-(\d{4}-\d{2})\.csv\.gz$`)
 
@@ -99,7 +106,18 @@ func newGeoData(dir string, hc *http.Client, urls geoURLs, now func() time.Time,
 	if hc == nil {
 		hc = &http.Client{Timeout: 5 * time.Minute}
 	}
-	return &geoData{dir: dir, hc: hc, urls: urls.withDefaults(), now: now, log: log}
+	hc = httpheaders.Redirects(hc, httpheaders.HTTPSOnly) // public files
+	g := &geoData{dir: dir, hc: hc, urls: urls.withDefaults(), now: now, log: log}
+	// A temporary file that is still here is a download the panel did not live through: it is removed, and the next try waits
+	// a day like any other, so that whatever ended the process does not end it again at once.
+	entries, _ := os.ReadDir(dir) // no directory: no entries
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".dbip-") && strings.HasSuffix(e.Name(), ".tmp") {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+			g.dbipAt = now()
+		}
+	}
+	return g
 }
 
 // refresh brings the data up to date; every part fails alone and keeps what it had. It asks at most once in 24 hours, the lists for
@@ -206,7 +224,7 @@ func (g *geoData) fetchDBIP(ctx context.Context, month string) error {
 	case n > dbipMaxBytes:
 		return errors.New("the file is larger than the size cap")
 	}
-	rows, err := countDBIPRows(tmp.Name())
+	rows, err := countDBIPRows(ctx, tmp.Name())
 	if err != nil {
 		return err
 	}
@@ -227,9 +245,9 @@ func (g *geoData) fetchDBIP(ctx context.Context, month string) error {
 }
 
 // countDBIPRows checks that the file is a gzip stream of well-formed rows (start, end, country) and counts them.
-func countDBIPRows(path string) (int, error) {
+func countDBIPRows(ctx context.Context, path string) (int, error) {
 	n := 0
-	err := eachDBIPRow(context.Background(), path, func(start, end netip.Addr, _ string) bool {
+	err := eachDBIPRow(ctx, path, func(start, end netip.Addr, _ string) bool {
 		n++
 		return true
 	})
@@ -248,30 +266,44 @@ func eachDBIPRow(ctx context.Context, path string, fn func(start, end netip.Addr
 		return errors.New("not a gzip file")
 	}
 	defer zr.Close()
-	r := csv.NewReader(bufio.NewReaderSize(zr, 1<<16))
-	r.FieldsPerRecord = 3
-	r.ReuseRecord = true
-	for i := 0; ; i++ {
+	// The rows have no comma inside a field, so a line is split as it is: a reader that holds one row, never the file.
+	text := &io.LimitedReader{R: zr, N: dbipMaxText + 1}
+	sc := bufio.NewScanner(text)
+	sc.Buffer(make([]byte, dbipMaxLine), dbipMaxLine)
+	i := 0
+	for ; sc.Scan(); i++ {
 		if i&0x3fff == 0 && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		rec, err := r.Read()
-		if errors.Is(err, io.EOF) {
-			return nil
+		if text.N == 0 {
+			break // the line in hand may be cut at the cap: the cap is what is wrong
 		}
-		if err != nil {
+		if len(sc.Bytes()) == 0 {
+			continue
+		}
+		rec := strings.Split(sc.Text(), ",")
+		if len(rec) != 3 {
 			return fmt.Errorf("row %d is not a row of the file", i+1)
 		}
-		start, e1 := netip.ParseAddr(strings.TrimSpace(rec[0]))
-		end, e2 := netip.ParseAddr(strings.TrimSpace(rec[1]))
-		cc := strings.TrimSpace(rec[2])
-		if e1 != nil || e2 != nil || len(cc) != 2 {
+		for f := range rec {
+			rec[f] = strings.Trim(rec[f], ` "`)
+		}
+		start, e1 := netip.ParseAddr(rec[0])
+		end, e2 := netip.ParseAddr(rec[1])
+		if e1 != nil || e2 != nil || len(rec[2]) != 2 {
 			return fmt.Errorf("row %d is not a row of the file", i+1)
 		}
-		if !fn(start, end, strings.ToUpper(cc)) {
+		if !fn(start, end, strings.ToUpper(rec[2])) {
 			return nil
 		}
 	}
+	switch {
+	case text.N == 0:
+		return errors.New("the file unpacks past the size cap")
+	case sc.Err() != nil:
+		return fmt.Errorf("row %d is not a row of the file", i+1)
+	}
+	return nil
 }
 
 // countries looks the addresses up with one pass over the file and returns the country of each one it found. The second result
@@ -412,7 +444,8 @@ func parseDROP(b []byte) (any, error) {
 	return out, nil
 }
 
-// lists says which reputation lists hold the address, and whether there was a list to ask at all.
+// lists says which of the loaded lists hold the address. known: both lists are loaded and fresh, so that an address in none
+// of them is clean; without that, an empty answer is no answer.
 func (g *geoData) lists(a netip.Addr) (names []string, known bool) {
 	if g == nil {
 		return nil, false
@@ -420,17 +453,12 @@ func (g *geoData) lists(a netip.Addr) (names []string, known bool) {
 	a = a.Unmap()
 	g.mu.RLock()
 	defer g.mu.RUnlock()
-	if g.tor != nil {
-		known = true
-		if _, ok := g.tor[a]; ok {
-			names = append(names, listTor)
-		}
+	if _, ok := g.tor[a]; ok {
+		names = append(names, listTor)
 	}
-	if g.drop != nil {
-		known = true
-		if slices.ContainsFunc(g.drop, func(p netip.Prefix) bool { return p.Contains(a) }) {
-			names = append(names, listDROP)
-		}
+	if slices.ContainsFunc(g.drop, func(p netip.Prefix) bool { return p.Contains(a) }) {
+		names = append(names, listDROP)
 	}
-	return names, known
+	now := g.now()
+	return names, g.tor != nil && g.drop != nil && now.Sub(g.torAt) <= listMaxAge && now.Sub(g.dropAt) <= listMaxAge
 }

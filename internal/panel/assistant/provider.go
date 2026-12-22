@@ -15,6 +15,7 @@ import (
 
 	"connectrpc.com/connect"
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 	"github.com/mistgate/mistgate/internal/panel/mcp"
 )
 
@@ -147,16 +148,10 @@ func newProviderHTTP(base string, client *http.Client) (providerHTTP, error) {
 	client.Transport = cappedRoundTripper{base: client.Transport}
 	prev := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-		if !strings.EqualFold(req.URL.Scheme, "https") || len(via) > 0 && !strings.EqualFold(req.URL.Host, u.Host) {
-			return http.ErrUseLastResponse
+		if err := httpheaders.SameHost(req, via); err != nil || prev == nil {
+			return err
 		}
-		if prev != nil {
-			return prev(req, via)
-		}
-		if len(via) >= 5 {
-			return http.ErrUseLastResponse
-		}
-		return nil
+		return prev(req, via)
 	}
 	return providerHTTP{base: u, client: client}, nil
 }

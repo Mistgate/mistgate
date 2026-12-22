@@ -24,6 +24,7 @@ import (
 	"github.com/mistgate/mistgate/gen/mistgate/admin/v1/adminv1connect"
 	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/countryreach"
+	"github.com/mistgate/mistgate/internal/panel/httpheaders"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/panel/vault"
 )
@@ -141,6 +142,7 @@ func New(cfg Config) (*Service, error) {
 		// The service request context is stricter (45 s on VPS and 35 s on edge) and owns the probe deadline.
 		cfg.HTTPClient = &http.Client{Timeout: 105 * time.Second}
 	}
+	cfg.HTTPClient = httpheaders.Redirects(cfg.HTTPClient, httpheaders.SameHost) // the token is in the URL
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL
 	}

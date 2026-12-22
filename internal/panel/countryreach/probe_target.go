@@ -12,7 +12,8 @@ func ProbeSNI(s string) bool {
 	if s == "" || len(s) > 253 || strings.HasSuffix(s, ".") {
 		return false
 	}
-	if _, err := netip.ParseAddr(s); err == nil {
+	// An address, or what reads like a broken one: the script takes no name of digits and dots alone.
+	if _, err := netip.ParseAddr(s); err == nil || strings.Trim(s, "0123456789.") == "" {
 		return false
 	}
 	for _, label := range strings.Split(s, ".") {
