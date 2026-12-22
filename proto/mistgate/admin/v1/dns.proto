@@ -170,6 +170,19 @@ message DnsPreset {
   // by the name of the program (and the Android package) and by the public trackers, Xray by the BitTorrent protocol and the trackers; Happ and
   // AmneziaWG keys and the plain link list have no such rules. Off by default: the person's real address is then seen in the swarm.
   bool torrent_direct = 16;
+  // The address of this preset depends on the node: where the node resolver can be handed out (NodeResolver.ready) apps get
+  // 192.0.2.53, or 192.0.2.54 (ads blocked) with block_ads on a node that has a block list; servers are the spare ones used
+  // everywhere else. Only the built-in "dns_builtin_node" is such a preset: create and update have no field for it.
+  bool node_resolver = 17;
+}
+
+// On how many nodes a node_resolver preset can hand out the node's own address. Active nodes only.
+message ResolverReadiness {
+  uint32 nodes_total = 1;
+  // Of them, NodeResolver.ready.
+  uint32 nodes_ready = 2;
+  // Of the ready ones, those that also block ads.
+  uint32 nodes_block_ready = 3;
 }
 
 message ListDnsPresetsRequest {}
@@ -181,6 +194,8 @@ message ListDnsPresetsResponse {
   repeated DnsProvider providers = 2;
   // What each app can carry, in display order.
   repeated ClientDnsSupport client_support = 3;
+  // For the presets with node_resolver. Unset until the panel fills it.
+  ResolverReadiness resolver_readiness = 4;
 }
 
 message CreateDnsPresetRequest {

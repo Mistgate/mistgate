@@ -689,6 +689,10 @@ type DnsPreset struct {
 	// by the name of the program (and the Android package) and by the public trackers, Xray by the BitTorrent protocol and the trackers; Happ and
 	// AmneziaWG keys and the plain link list have no such rules. Off by default: the person's real address is then seen in the swarm.
 	TorrentDirect bool `protobuf:"varint,16,opt,name=torrent_direct,json=torrentDirect,proto3" json:"torrent_direct,omitempty"`
+	// The address of this preset depends on the node: where the node resolver can be handed out (NodeResolver.ready) apps get
+	// 192.0.2.53, or 192.0.2.54 (ads blocked) with block_ads on a node that has a block list; servers are the spare ones used
+	// everywhere else. Only the built-in "dns_builtin_node" is such a preset: create and update have no field for it.
+	NodeResolver  bool `protobuf:"varint,17,opt,name=node_resolver,json=nodeResolver,proto3" json:"node_resolver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -835,6 +839,76 @@ func (x *DnsPreset) GetTorrentDirect() bool {
 	return false
 }
 
+func (x *DnsPreset) GetNodeResolver() bool {
+	if x != nil {
+		return x.NodeResolver
+	}
+	return false
+}
+
+// On how many nodes a node_resolver preset can hand out the node's own address. Active nodes only.
+type ResolverReadiness struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NodesTotal uint32                 `protobuf:"varint,1,opt,name=nodes_total,json=nodesTotal,proto3" json:"nodes_total,omitempty"`
+	// Of them, NodeResolver.ready.
+	NodesReady uint32 `protobuf:"varint,2,opt,name=nodes_ready,json=nodesReady,proto3" json:"nodes_ready,omitempty"`
+	// Of the ready ones, those that also block ads.
+	NodesBlockReady uint32 `protobuf:"varint,3,opt,name=nodes_block_ready,json=nodesBlockReady,proto3" json:"nodes_block_ready,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ResolverReadiness) Reset() {
+	*x = ResolverReadiness{}
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolverReadiness) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolverReadiness) ProtoMessage() {}
+
+func (x *ResolverReadiness) ProtoReflect() protoreflect.Message {
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolverReadiness.ProtoReflect.Descriptor instead.
+func (*ResolverReadiness) Descriptor() ([]byte, []int) {
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ResolverReadiness) GetNodesTotal() uint32 {
+	if x != nil {
+		return x.NodesTotal
+	}
+	return 0
+}
+
+func (x *ResolverReadiness) GetNodesReady() uint32 {
+	if x != nil {
+		return x.NodesReady
+	}
+	return 0
+}
+
+func (x *ResolverReadiness) GetNodesBlockReady() uint32 {
+	if x != nil {
+		return x.NodesBlockReady
+	}
+	return 0
+}
+
 type ListDnsPresetsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -843,7 +917,7 @@ type ListDnsPresetsRequest struct {
 
 func (x *ListDnsPresetsRequest) Reset() {
 	*x = ListDnsPresetsRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -855,7 +929,7 @@ func (x *ListDnsPresetsRequest) String() string {
 func (*ListDnsPresetsRequest) ProtoMessage() {}
 
 func (x *ListDnsPresetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[6]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -868,7 +942,7 @@ func (x *ListDnsPresetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDnsPresetsRequest.ProtoReflect.Descriptor instead.
 func (*ListDnsPresetsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{6}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{7}
 }
 
 type ListDnsPresetsResponse struct {
@@ -879,13 +953,15 @@ type ListDnsPresetsResponse struct {
 	Providers []*DnsProvider `protobuf:"bytes,2,rep,name=providers,proto3" json:"providers,omitempty"`
 	// What each app can carry, in display order.
 	ClientSupport []*ClientDnsSupport `protobuf:"bytes,3,rep,name=client_support,json=clientSupport,proto3" json:"client_support,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// For the presets with node_resolver. Unset until the panel fills it.
+	ResolverReadiness *ResolverReadiness `protobuf:"bytes,4,opt,name=resolver_readiness,json=resolverReadiness,proto3" json:"resolver_readiness,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ListDnsPresetsResponse) Reset() {
 	*x = ListDnsPresetsResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -897,7 +973,7 @@ func (x *ListDnsPresetsResponse) String() string {
 func (*ListDnsPresetsResponse) ProtoMessage() {}
 
 func (x *ListDnsPresetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[7]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -910,7 +986,7 @@ func (x *ListDnsPresetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDnsPresetsResponse.ProtoReflect.Descriptor instead.
 func (*ListDnsPresetsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{7}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListDnsPresetsResponse) GetPresets() []*DnsPreset {
@@ -930,6 +1006,13 @@ func (x *ListDnsPresetsResponse) GetProviders() []*DnsProvider {
 func (x *ListDnsPresetsResponse) GetClientSupport() []*ClientDnsSupport {
 	if x != nil {
 		return x.ClientSupport
+	}
+	return nil
+}
+
+func (x *ListDnsPresetsResponse) GetResolverReadiness() *ResolverReadiness {
+	if x != nil {
+		return x.ResolverReadiness
 	}
 	return nil
 }
@@ -963,7 +1046,7 @@ type CreateDnsPresetRequest struct {
 
 func (x *CreateDnsPresetRequest) Reset() {
 	*x = CreateDnsPresetRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -975,7 +1058,7 @@ func (x *CreateDnsPresetRequest) String() string {
 func (*CreateDnsPresetRequest) ProtoMessage() {}
 
 func (x *CreateDnsPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[8]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -988,7 +1071,7 @@ func (x *CreateDnsPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDnsPresetRequest.ProtoReflect.Descriptor instead.
 func (*CreateDnsPresetRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{8}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *CreateDnsPresetRequest) GetName() string {
@@ -1070,7 +1153,7 @@ type CreateDnsPresetResponse struct {
 
 func (x *CreateDnsPresetResponse) Reset() {
 	*x = CreateDnsPresetResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1165,7 @@ func (x *CreateDnsPresetResponse) String() string {
 func (*CreateDnsPresetResponse) ProtoMessage() {}
 
 func (x *CreateDnsPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[9]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1178,7 @@ func (x *CreateDnsPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDnsPresetResponse.ProtoReflect.Descriptor instead.
 func (*CreateDnsPresetResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{9}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *CreateDnsPresetResponse) GetPreset() *DnsPreset {
@@ -1139,7 +1222,7 @@ type UpdateDnsPresetRequest struct {
 
 func (x *UpdateDnsPresetRequest) Reset() {
 	*x = UpdateDnsPresetRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1151,7 +1234,7 @@ func (x *UpdateDnsPresetRequest) String() string {
 func (*UpdateDnsPresetRequest) ProtoMessage() {}
 
 func (x *UpdateDnsPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[10]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1164,7 +1247,7 @@ func (x *UpdateDnsPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDnsPresetRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDnsPresetRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{10}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *UpdateDnsPresetRequest) GetId() string {
@@ -1253,7 +1336,7 @@ type UpdateDnsPresetResponse struct {
 
 func (x *UpdateDnsPresetResponse) Reset() {
 	*x = UpdateDnsPresetResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1265,7 +1348,7 @@ func (x *UpdateDnsPresetResponse) String() string {
 func (*UpdateDnsPresetResponse) ProtoMessage() {}
 
 func (x *UpdateDnsPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[11]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1278,7 +1361,7 @@ func (x *UpdateDnsPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDnsPresetResponse.ProtoReflect.Descriptor instead.
 func (*UpdateDnsPresetResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{11}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *UpdateDnsPresetResponse) GetPreset() *DnsPreset {
@@ -1297,7 +1380,7 @@ type DeleteDnsPresetRequest struct {
 
 func (x *DeleteDnsPresetRequest) Reset() {
 	*x = DeleteDnsPresetRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1309,7 +1392,7 @@ func (x *DeleteDnsPresetRequest) String() string {
 func (*DeleteDnsPresetRequest) ProtoMessage() {}
 
 func (x *DeleteDnsPresetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[12]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1322,7 +1405,7 @@ func (x *DeleteDnsPresetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDnsPresetRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDnsPresetRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{12}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeleteDnsPresetRequest) GetId() string {
@@ -1340,7 +1423,7 @@ type DeleteDnsPresetResponse struct {
 
 func (x *DeleteDnsPresetResponse) Reset() {
 	*x = DeleteDnsPresetResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1352,7 +1435,7 @@ func (x *DeleteDnsPresetResponse) String() string {
 func (*DeleteDnsPresetResponse) ProtoMessage() {}
 
 func (x *DeleteDnsPresetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[13]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1365,7 +1448,7 @@ func (x *DeleteDnsPresetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDnsPresetResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDnsPresetResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{13}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{14}
 }
 
 // What one node offers on the user page.
@@ -1382,7 +1465,7 @@ type NodeDnsOptions struct {
 
 func (x *NodeDnsOptions) Reset() {
 	*x = NodeDnsOptions{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1394,7 +1477,7 @@ func (x *NodeDnsOptions) String() string {
 func (*NodeDnsOptions) ProtoMessage() {}
 
 func (x *NodeDnsOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[14]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1407,7 +1490,7 @@ func (x *NodeDnsOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeDnsOptions.ProtoReflect.Descriptor instead.
 func (*NodeDnsOptions) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{14}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *NodeDnsOptions) GetNodeId() string {
@@ -1439,7 +1522,7 @@ type ListNodeDnsOptionsRequest struct {
 
 func (x *ListNodeDnsOptionsRequest) Reset() {
 	*x = ListNodeDnsOptionsRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1451,7 +1534,7 @@ func (x *ListNodeDnsOptionsRequest) String() string {
 func (*ListNodeDnsOptionsRequest) ProtoMessage() {}
 
 func (x *ListNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[15]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1464,7 +1547,7 @@ func (x *ListNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeDnsOptionsRequest.ProtoReflect.Descriptor instead.
 func (*ListNodeDnsOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{15}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{16}
 }
 
 type ListNodeDnsOptionsResponse struct {
@@ -1476,7 +1559,7 @@ type ListNodeDnsOptionsResponse struct {
 
 func (x *ListNodeDnsOptionsResponse) Reset() {
 	*x = ListNodeDnsOptionsResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1488,7 +1571,7 @@ func (x *ListNodeDnsOptionsResponse) String() string {
 func (*ListNodeDnsOptionsResponse) ProtoMessage() {}
 
 func (x *ListNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[16]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1501,7 +1584,7 @@ func (x *ListNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListNodeDnsOptionsResponse.ProtoReflect.Descriptor instead.
 func (*ListNodeDnsOptionsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{16}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListNodeDnsOptionsResponse) GetNodes() []*NodeDnsOptions {
@@ -1522,7 +1605,7 @@ type SetNodeDnsOptionsRequest struct {
 
 func (x *SetNodeDnsOptionsRequest) Reset() {
 	*x = SetNodeDnsOptionsRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1534,7 +1617,7 @@ func (x *SetNodeDnsOptionsRequest) String() string {
 func (*SetNodeDnsOptionsRequest) ProtoMessage() {}
 
 func (x *SetNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[17]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1547,7 +1630,7 @@ func (x *SetNodeDnsOptionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetNodeDnsOptionsRequest.ProtoReflect.Descriptor instead.
 func (*SetNodeDnsOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{17}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SetNodeDnsOptionsRequest) GetNodeId() string {
@@ -1580,7 +1663,7 @@ type SetNodeDnsOptionsResponse struct {
 
 func (x *SetNodeDnsOptionsResponse) Reset() {
 	*x = SetNodeDnsOptionsResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1592,7 +1675,7 @@ func (x *SetNodeDnsOptionsResponse) String() string {
 func (*SetNodeDnsOptionsResponse) ProtoMessage() {}
 
 func (x *SetNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[18]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1605,7 +1688,7 @@ func (x *SetNodeDnsOptionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetNodeDnsOptionsResponse.ProtoReflect.Descriptor instead.
 func (*SetNodeDnsOptionsResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{18}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *SetNodeDnsOptionsResponse) GetOptions() *NodeDnsOptions {
@@ -1636,7 +1719,7 @@ type UserDnsChoice struct {
 
 func (x *UserDnsChoice) Reset() {
 	*x = UserDnsChoice{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1648,7 +1731,7 @@ func (x *UserDnsChoice) String() string {
 func (*UserDnsChoice) ProtoMessage() {}
 
 func (x *UserDnsChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[19]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1661,7 +1744,7 @@ func (x *UserDnsChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserDnsChoice.ProtoReflect.Descriptor instead.
 func (*UserDnsChoice) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{19}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UserDnsChoice) GetNodeId() string {
@@ -1729,7 +1812,7 @@ type GetUserDnsChoicesRequest struct {
 
 func (x *GetUserDnsChoicesRequest) Reset() {
 	*x = GetUserDnsChoicesRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1741,7 +1824,7 @@ func (x *GetUserDnsChoicesRequest) String() string {
 func (*GetUserDnsChoicesRequest) ProtoMessage() {}
 
 func (x *GetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[20]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1754,7 +1837,7 @@ func (x *GetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserDnsChoicesRequest.ProtoReflect.Descriptor instead.
 func (*GetUserDnsChoicesRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{20}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetUserDnsChoicesRequest) GetUserId() string {
@@ -1776,7 +1859,7 @@ type GetUserDnsChoicesResponse struct {
 
 func (x *GetUserDnsChoicesResponse) Reset() {
 	*x = GetUserDnsChoicesResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1788,7 +1871,7 @@ func (x *GetUserDnsChoicesResponse) String() string {
 func (*GetUserDnsChoicesResponse) ProtoMessage() {}
 
 func (x *GetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[21]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1801,7 +1884,7 @@ func (x *GetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserDnsChoicesResponse.ProtoReflect.Descriptor instead.
 func (*GetUserDnsChoicesResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{21}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GetUserDnsChoicesResponse) GetChoices() []*UserDnsChoice {
@@ -1827,7 +1910,7 @@ type ResetUserDnsChoicesRequest struct {
 
 func (x *ResetUserDnsChoicesRequest) Reset() {
 	*x = ResetUserDnsChoicesRequest{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1839,7 +1922,7 @@ func (x *ResetUserDnsChoicesRequest) String() string {
 func (*ResetUserDnsChoicesRequest) ProtoMessage() {}
 
 func (x *ResetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[22]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1852,7 +1935,7 @@ func (x *ResetUserDnsChoicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetUserDnsChoicesRequest.ProtoReflect.Descriptor instead.
 func (*ResetUserDnsChoicesRequest) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{22}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ResetUserDnsChoicesRequest) GetUserId() string {
@@ -1872,7 +1955,7 @@ type ResetUserDnsChoicesResponse struct {
 
 func (x *ResetUserDnsChoicesResponse) Reset() {
 	*x = ResetUserDnsChoicesResponse{}
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1884,7 +1967,7 @@ func (x *ResetUserDnsChoicesResponse) String() string {
 func (*ResetUserDnsChoicesResponse) ProtoMessage() {}
 
 func (x *ResetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[23]
+	mi := &file_mistgate_admin_v1_dns_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1897,7 +1980,7 @@ func (x *ResetUserDnsChoicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetUserDnsChoicesResponse.ProtoReflect.Descriptor instead.
 func (*ResetUserDnsChoicesResponse) Descriptor() ([]byte, []int) {
-	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{23}
+	return file_mistgate_admin_v1_dns_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ResetUserDnsChoicesResponse) GetRemoved() uint32 {
@@ -1944,7 +2027,7 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\fDnsSplitRule\x12\x1a\n" +
 	"\bsuffixes\x18\x01 \x03(\tR\bsuffixes\x126\n" +
 	"\aservers\x18\x02 \x03(\v2\x1c.mistgate.admin.v1.DnsServerR\aservers\x12\x10\n" +
-	"\x03geo\x18\x03 \x03(\tR\x03geo\"\xe1\x04\n" +
+	"\x03geo\x18\x03 \x03(\tR\x03geo\"\x86\x05\n" +
 	"\tDnsPreset\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
@@ -1964,12 +2047,20 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\acountry\x18\r \x01(\tR\acountry\x12\x1b\n" +
 	"\tblock_ads\x18\x0e \x01(\bR\bblockAds\x12\x1b\n" +
 	"\tblock_max\x18\x0f \x01(\bR\bblockMax\x12%\n" +
-	"\x0etorrent_direct\x18\x10 \x01(\bR\rtorrentDirect\"\x17\n" +
-	"\x15ListDnsPresetsRequest\"\xda\x01\n" +
+	"\x0etorrent_direct\x18\x10 \x01(\bR\rtorrentDirect\x12#\n" +
+	"\rnode_resolver\x18\x11 \x01(\bR\fnodeResolver\"\x81\x01\n" +
+	"\x11ResolverReadiness\x12\x1f\n" +
+	"\vnodes_total\x18\x01 \x01(\rR\n" +
+	"nodesTotal\x12\x1f\n" +
+	"\vnodes_ready\x18\x02 \x01(\rR\n" +
+	"nodesReady\x12*\n" +
+	"\x11nodes_block_ready\x18\x03 \x01(\rR\x0fnodesBlockReady\"\x17\n" +
+	"\x15ListDnsPresetsRequest\"\xaf\x02\n" +
 	"\x16ListDnsPresetsResponse\x126\n" +
 	"\apresets\x18\x01 \x03(\v2\x1c.mistgate.admin.v1.DnsPresetR\apresets\x12<\n" +
 	"\tproviders\x18\x02 \x03(\v2\x1e.mistgate.admin.v1.DnsProviderR\tproviders\x12J\n" +
-	"\x0eclient_support\x18\x03 \x03(\v2#.mistgate.admin.v1.ClientDnsSupportR\rclientSupport\"\xb0\x03\n" +
+	"\x0eclient_support\x18\x03 \x03(\v2#.mistgate.admin.v1.ClientDnsSupportR\rclientSupport\x12S\n" +
+	"\x12resolver_readiness\x18\x04 \x01(\v2$.mistgate.admin.v1.ResolverReadinessR\x11resolverReadiness\"\xb0\x03\n" +
 	"\x16CreateDnsPresetRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x126\n" +
@@ -2090,7 +2181,7 @@ func file_mistgate_admin_v1_dns_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_admin_v1_dns_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_mistgate_admin_v1_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_mistgate_admin_v1_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_mistgate_admin_v1_dns_proto_goTypes = []any{
 	(DnsServerKind)(0),                  // 0: mistgate.admin.v1.DnsServerKind
 	(DnsTransport)(0),                   // 1: mistgate.admin.v1.DnsTransport
@@ -2102,24 +2193,25 @@ var file_mistgate_admin_v1_dns_proto_goTypes = []any{
 	(*ClientDnsSupport)(nil),            // 7: mistgate.admin.v1.ClientDnsSupport
 	(*DnsSplitRule)(nil),                // 8: mistgate.admin.v1.DnsSplitRule
 	(*DnsPreset)(nil),                   // 9: mistgate.admin.v1.DnsPreset
-	(*ListDnsPresetsRequest)(nil),       // 10: mistgate.admin.v1.ListDnsPresetsRequest
-	(*ListDnsPresetsResponse)(nil),      // 11: mistgate.admin.v1.ListDnsPresetsResponse
-	(*CreateDnsPresetRequest)(nil),      // 12: mistgate.admin.v1.CreateDnsPresetRequest
-	(*CreateDnsPresetResponse)(nil),     // 13: mistgate.admin.v1.CreateDnsPresetResponse
-	(*UpdateDnsPresetRequest)(nil),      // 14: mistgate.admin.v1.UpdateDnsPresetRequest
-	(*UpdateDnsPresetResponse)(nil),     // 15: mistgate.admin.v1.UpdateDnsPresetResponse
-	(*DeleteDnsPresetRequest)(nil),      // 16: mistgate.admin.v1.DeleteDnsPresetRequest
-	(*DeleteDnsPresetResponse)(nil),     // 17: mistgate.admin.v1.DeleteDnsPresetResponse
-	(*NodeDnsOptions)(nil),              // 18: mistgate.admin.v1.NodeDnsOptions
-	(*ListNodeDnsOptionsRequest)(nil),   // 19: mistgate.admin.v1.ListNodeDnsOptionsRequest
-	(*ListNodeDnsOptionsResponse)(nil),  // 20: mistgate.admin.v1.ListNodeDnsOptionsResponse
-	(*SetNodeDnsOptionsRequest)(nil),    // 21: mistgate.admin.v1.SetNodeDnsOptionsRequest
-	(*SetNodeDnsOptionsResponse)(nil),   // 22: mistgate.admin.v1.SetNodeDnsOptionsResponse
-	(*UserDnsChoice)(nil),               // 23: mistgate.admin.v1.UserDnsChoice
-	(*GetUserDnsChoicesRequest)(nil),    // 24: mistgate.admin.v1.GetUserDnsChoicesRequest
-	(*GetUserDnsChoicesResponse)(nil),   // 25: mistgate.admin.v1.GetUserDnsChoicesResponse
-	(*ResetUserDnsChoicesRequest)(nil),  // 26: mistgate.admin.v1.ResetUserDnsChoicesRequest
-	(*ResetUserDnsChoicesResponse)(nil), // 27: mistgate.admin.v1.ResetUserDnsChoicesResponse
+	(*ResolverReadiness)(nil),           // 10: mistgate.admin.v1.ResolverReadiness
+	(*ListDnsPresetsRequest)(nil),       // 11: mistgate.admin.v1.ListDnsPresetsRequest
+	(*ListDnsPresetsResponse)(nil),      // 12: mistgate.admin.v1.ListDnsPresetsResponse
+	(*CreateDnsPresetRequest)(nil),      // 13: mistgate.admin.v1.CreateDnsPresetRequest
+	(*CreateDnsPresetResponse)(nil),     // 14: mistgate.admin.v1.CreateDnsPresetResponse
+	(*UpdateDnsPresetRequest)(nil),      // 15: mistgate.admin.v1.UpdateDnsPresetRequest
+	(*UpdateDnsPresetResponse)(nil),     // 16: mistgate.admin.v1.UpdateDnsPresetResponse
+	(*DeleteDnsPresetRequest)(nil),      // 17: mistgate.admin.v1.DeleteDnsPresetRequest
+	(*DeleteDnsPresetResponse)(nil),     // 18: mistgate.admin.v1.DeleteDnsPresetResponse
+	(*NodeDnsOptions)(nil),              // 19: mistgate.admin.v1.NodeDnsOptions
+	(*ListNodeDnsOptionsRequest)(nil),   // 20: mistgate.admin.v1.ListNodeDnsOptionsRequest
+	(*ListNodeDnsOptionsResponse)(nil),  // 21: mistgate.admin.v1.ListNodeDnsOptionsResponse
+	(*SetNodeDnsOptionsRequest)(nil),    // 22: mistgate.admin.v1.SetNodeDnsOptionsRequest
+	(*SetNodeDnsOptionsResponse)(nil),   // 23: mistgate.admin.v1.SetNodeDnsOptionsResponse
+	(*UserDnsChoice)(nil),               // 24: mistgate.admin.v1.UserDnsChoice
+	(*GetUserDnsChoicesRequest)(nil),    // 25: mistgate.admin.v1.GetUserDnsChoicesRequest
+	(*GetUserDnsChoicesResponse)(nil),   // 26: mistgate.admin.v1.GetUserDnsChoicesResponse
+	(*ResetUserDnsChoicesRequest)(nil),  // 27: mistgate.admin.v1.ResetUserDnsChoicesRequest
+	(*ResetUserDnsChoicesResponse)(nil), // 28: mistgate.admin.v1.ResetUserDnsChoicesResponse
 }
 var file_mistgate_admin_v1_dns_proto_depIdxs = []int32{
 	0,  // 0: mistgate.admin.v1.DnsServer.kind:type_name -> mistgate.admin.v1.DnsServerKind
@@ -2135,39 +2227,40 @@ var file_mistgate_admin_v1_dns_proto_depIdxs = []int32{
 	9,  // 10: mistgate.admin.v1.ListDnsPresetsResponse.presets:type_name -> mistgate.admin.v1.DnsPreset
 	6,  // 11: mistgate.admin.v1.ListDnsPresetsResponse.providers:type_name -> mistgate.admin.v1.DnsProvider
 	7,  // 12: mistgate.admin.v1.ListDnsPresetsResponse.client_support:type_name -> mistgate.admin.v1.ClientDnsSupport
-	4,  // 13: mistgate.admin.v1.CreateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
-	8,  // 14: mistgate.admin.v1.CreateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
-	1,  // 15: mistgate.admin.v1.CreateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
-	9,  // 16: mistgate.admin.v1.CreateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
-	4,  // 17: mistgate.admin.v1.UpdateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
-	8,  // 18: mistgate.admin.v1.UpdateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
-	1,  // 19: mistgate.admin.v1.UpdateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
-	9,  // 20: mistgate.admin.v1.UpdateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
-	18, // 21: mistgate.admin.v1.ListNodeDnsOptionsResponse.nodes:type_name -> mistgate.admin.v1.NodeDnsOptions
-	18, // 22: mistgate.admin.v1.SetNodeDnsOptionsResponse.options:type_name -> mistgate.admin.v1.NodeDnsOptions
-	23, // 23: mistgate.admin.v1.GetUserDnsChoicesResponse.choices:type_name -> mistgate.admin.v1.UserDnsChoice
-	23, // 24: mistgate.admin.v1.GetUserDnsChoicesResponse.link:type_name -> mistgate.admin.v1.UserDnsChoice
-	10, // 25: mistgate.admin.v1.DnsService.ListDnsPresets:input_type -> mistgate.admin.v1.ListDnsPresetsRequest
-	12, // 26: mistgate.admin.v1.DnsService.CreateDnsPreset:input_type -> mistgate.admin.v1.CreateDnsPresetRequest
-	14, // 27: mistgate.admin.v1.DnsService.UpdateDnsPreset:input_type -> mistgate.admin.v1.UpdateDnsPresetRequest
-	16, // 28: mistgate.admin.v1.DnsService.DeleteDnsPreset:input_type -> mistgate.admin.v1.DeleteDnsPresetRequest
-	19, // 29: mistgate.admin.v1.DnsService.ListNodeDnsOptions:input_type -> mistgate.admin.v1.ListNodeDnsOptionsRequest
-	21, // 30: mistgate.admin.v1.DnsService.SetNodeDnsOptions:input_type -> mistgate.admin.v1.SetNodeDnsOptionsRequest
-	24, // 31: mistgate.admin.v1.DnsService.GetUserDnsChoices:input_type -> mistgate.admin.v1.GetUserDnsChoicesRequest
-	26, // 32: mistgate.admin.v1.DnsService.ResetUserDnsChoices:input_type -> mistgate.admin.v1.ResetUserDnsChoicesRequest
-	11, // 33: mistgate.admin.v1.DnsService.ListDnsPresets:output_type -> mistgate.admin.v1.ListDnsPresetsResponse
-	13, // 34: mistgate.admin.v1.DnsService.CreateDnsPreset:output_type -> mistgate.admin.v1.CreateDnsPresetResponse
-	15, // 35: mistgate.admin.v1.DnsService.UpdateDnsPreset:output_type -> mistgate.admin.v1.UpdateDnsPresetResponse
-	17, // 36: mistgate.admin.v1.DnsService.DeleteDnsPreset:output_type -> mistgate.admin.v1.DeleteDnsPresetResponse
-	20, // 37: mistgate.admin.v1.DnsService.ListNodeDnsOptions:output_type -> mistgate.admin.v1.ListNodeDnsOptionsResponse
-	22, // 38: mistgate.admin.v1.DnsService.SetNodeDnsOptions:output_type -> mistgate.admin.v1.SetNodeDnsOptionsResponse
-	25, // 39: mistgate.admin.v1.DnsService.GetUserDnsChoices:output_type -> mistgate.admin.v1.GetUserDnsChoicesResponse
-	27, // 40: mistgate.admin.v1.DnsService.ResetUserDnsChoices:output_type -> mistgate.admin.v1.ResetUserDnsChoicesResponse
-	33, // [33:41] is the sub-list for method output_type
-	25, // [25:33] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	10, // 13: mistgate.admin.v1.ListDnsPresetsResponse.resolver_readiness:type_name -> mistgate.admin.v1.ResolverReadiness
+	4,  // 14: mistgate.admin.v1.CreateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
+	8,  // 15: mistgate.admin.v1.CreateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
+	1,  // 16: mistgate.admin.v1.CreateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
+	9,  // 17: mistgate.admin.v1.CreateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
+	4,  // 18: mistgate.admin.v1.UpdateDnsPresetRequest.servers:type_name -> mistgate.admin.v1.DnsServer
+	8,  // 19: mistgate.admin.v1.UpdateDnsPresetRequest.split:type_name -> mistgate.admin.v1.DnsSplitRule
+	1,  // 20: mistgate.admin.v1.UpdateDnsPresetRequest.preferred_transport:type_name -> mistgate.admin.v1.DnsTransport
+	9,  // 21: mistgate.admin.v1.UpdateDnsPresetResponse.preset:type_name -> mistgate.admin.v1.DnsPreset
+	19, // 22: mistgate.admin.v1.ListNodeDnsOptionsResponse.nodes:type_name -> mistgate.admin.v1.NodeDnsOptions
+	19, // 23: mistgate.admin.v1.SetNodeDnsOptionsResponse.options:type_name -> mistgate.admin.v1.NodeDnsOptions
+	24, // 24: mistgate.admin.v1.GetUserDnsChoicesResponse.choices:type_name -> mistgate.admin.v1.UserDnsChoice
+	24, // 25: mistgate.admin.v1.GetUserDnsChoicesResponse.link:type_name -> mistgate.admin.v1.UserDnsChoice
+	11, // 26: mistgate.admin.v1.DnsService.ListDnsPresets:input_type -> mistgate.admin.v1.ListDnsPresetsRequest
+	13, // 27: mistgate.admin.v1.DnsService.CreateDnsPreset:input_type -> mistgate.admin.v1.CreateDnsPresetRequest
+	15, // 28: mistgate.admin.v1.DnsService.UpdateDnsPreset:input_type -> mistgate.admin.v1.UpdateDnsPresetRequest
+	17, // 29: mistgate.admin.v1.DnsService.DeleteDnsPreset:input_type -> mistgate.admin.v1.DeleteDnsPresetRequest
+	20, // 30: mistgate.admin.v1.DnsService.ListNodeDnsOptions:input_type -> mistgate.admin.v1.ListNodeDnsOptionsRequest
+	22, // 31: mistgate.admin.v1.DnsService.SetNodeDnsOptions:input_type -> mistgate.admin.v1.SetNodeDnsOptionsRequest
+	25, // 32: mistgate.admin.v1.DnsService.GetUserDnsChoices:input_type -> mistgate.admin.v1.GetUserDnsChoicesRequest
+	27, // 33: mistgate.admin.v1.DnsService.ResetUserDnsChoices:input_type -> mistgate.admin.v1.ResetUserDnsChoicesRequest
+	12, // 34: mistgate.admin.v1.DnsService.ListDnsPresets:output_type -> mistgate.admin.v1.ListDnsPresetsResponse
+	14, // 35: mistgate.admin.v1.DnsService.CreateDnsPreset:output_type -> mistgate.admin.v1.CreateDnsPresetResponse
+	16, // 36: mistgate.admin.v1.DnsService.UpdateDnsPreset:output_type -> mistgate.admin.v1.UpdateDnsPresetResponse
+	18, // 37: mistgate.admin.v1.DnsService.DeleteDnsPreset:output_type -> mistgate.admin.v1.DeleteDnsPresetResponse
+	21, // 38: mistgate.admin.v1.DnsService.ListNodeDnsOptions:output_type -> mistgate.admin.v1.ListNodeDnsOptionsResponse
+	23, // 39: mistgate.admin.v1.DnsService.SetNodeDnsOptions:output_type -> mistgate.admin.v1.SetNodeDnsOptionsResponse
+	26, // 40: mistgate.admin.v1.DnsService.GetUserDnsChoices:output_type -> mistgate.admin.v1.GetUserDnsChoicesResponse
+	28, // 41: mistgate.admin.v1.DnsService.ResetUserDnsChoices:output_type -> mistgate.admin.v1.ResetUserDnsChoicesResponse
+	34, // [34:42] is the sub-list for method output_type
+	26, // [26:34] is the sub-list for method input_type
+	26, // [26:26] is the sub-list for extension type_name
+	26, // [26:26] is the sub-list for extension extendee
+	0,  // [0:26] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_dns_proto_init() }
@@ -2175,14 +2268,14 @@ func file_mistgate_admin_v1_dns_proto_init() {
 	if File_mistgate_admin_v1_dns_proto != nil {
 		return
 	}
-	file_mistgate_admin_v1_dns_proto_msgTypes[10].OneofWrappers = []any{}
+	file_mistgate_admin_v1_dns_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_dns_proto_rawDesc), len(file_mistgate_admin_v1_dns_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

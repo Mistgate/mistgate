@@ -1549,3 +1549,8 @@ func (s nodeService) StreamLogs(ctx context.Context, req *connect.Request[adminv
 		}
 	}
 }
+
+// GetResolverFleet is not served yet: nothing collects the state of the node resolver.
+func (nodeService) GetResolverFleet(context.Context, *connect.Request[adminv1.GetResolverFleetRequest]) (*connect.Response[adminv1.GetResolverFleetResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("not available yet"))
+}

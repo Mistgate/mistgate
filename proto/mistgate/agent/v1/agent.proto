@@ -1159,6 +1159,7 @@ message Hello {
   // "sub-host/1": the agent can be the subscription host (NodeSettings.sub_host, StatsBatch.sub_host; see "SUBSCRIPTION HOST").
   // "node-resolver/1" (NodeSettings.node_resolver_enabled: DNS answered by the node); "resolver-block/1" (192.0.2.54 blocks
   // ads and the agent fetches the list, NodeSettings.resolver_blocklist_sha256).
+  // "node-resolver/2" (NodeSettings.node_resolver_standby; StatsBatch.resolver and resolver_counters).
   repeated string capabilities = 11;
   // Unix time of the source commit this binary was built from (buildinfo.Built), 0 for a build without it.
   // Orders releases (the version string does not); the panel compares it with the bundle manifest.
@@ -1263,6 +1264,71 @@ message StatsBatch {
   SubHostStatus sub_host = 16;
   // Echoes the move receipt from the latest subscription host access saved on disk, including on non-host nodes.
   string sub_host_move_receipt = 17;
+  // How the node resolver is doing (agents with "node-resolver/2"). Present only while the agent serves the resolver's
+  // addresses (the resolver is on, or node_resolver_standby holds them): absent = it serves none, and the panel drops what
+  // it had. A full snapshot, newest batch wins (a coalescer keeps the last).
+  ResolverHealth resolver = 19;
+  // What the node resolver did since the previous batch that carried this field (agents with "node-resolver/2"): increments,
+  // never totals, sent once a minute; the other batches have none. A coalescer adds them field by field. A restart of the
+  // agent loses at most the last minute.
+  ResolverCounters resolver_counters = 20;
+}
+
+// The node resolver as the node itself sees it (StatsBatch.resolver). No name and no client is in it.
+message ResolverHealth {
+  ResolverMode mode = 1;
+  // The last self check: a random name asked past the cache, once a minute and right after a switch. A bad result is reported
+  // only when a second check 5 seconds later is bad too.
+  ResolverCheck check = 2;
+  // How long that check took; 0 = none.
+  uint32 latency_ms = 3;
+  // What is wrong: "listen_failed" (no socket could be opened for the tunnel interfaces), "firewall_failed" (their nft or
+  // UFW rules could not be set), "probe_timeout" or "probe_failed" (the self check). Empty = nothing.
+  string error_code = 4;
+  // When the check ran (corrected agent time); 0 = not yet.
+  int64 checked_unix = 5;
+  // Names in the block list the node blocks with now, and when the agent got that list; 0 = none.
+  uint32 block_names = 6;
+  int64 block_updated_unix = 7;
+  // The latch of NodeSettings.node_resolver_standby as the agent holds it: the panel stores it again when it does not have it
+  // (after a restore of an older backup).
+  bool address_given = 8;
+}
+
+// How the node resolver answers now.
+enum ResolverMode {
+  RESOLVER_MODE_UNSPECIFIED = 0;
+  // Switched on, it resolves names itself (recursion).
+  RESOLVER_MODE_SELF = 1;
+  // Switched on, it forwards to NodeSettings.dns_resolvers.
+  RESOLVER_MODE_SERVERS = 2;
+  // Switched off, the address was given: it only forwards (see NodeSettings.node_resolver_standby).
+  RESOLVER_MODE_STANDBY = 3;
+}
+
+// The result of the self check.
+enum ResolverCheck {
+  RESOLVER_CHECK_UNSPECIFIED = 0;
+  // No check has finished yet.
+  RESOLVER_CHECK_PENDING = 1;
+  RESOLVER_CHECK_OK = 2;
+  // It answers, but through the fallback servers: recursion failed or is switched away from for now.
+  RESOLVER_CHECK_FALLBACK = 3;
+  // No answer.
+  RESOLVER_CHECK_FAILED = 4;
+}
+
+// What the node resolver did in an interval (StatsBatch.resolver_counters). Counts only: no name and no client.
+message ResolverCounters {
+  uint64 queries = 1;
+  // Of them, answered from the cache.
+  uint64 cache_hits = 2;
+  // Of them, blocked by the list.
+  uint64 blocked = 3;
+  // Of them, answered through the fallback servers.
+  uint64 fallbacks = 4;
+  // Of them, answered SERVFAIL.
+  uint64 servfail = 5;
 }
 
 // One TCP port shared between services by SNI, as the agent's front counts it since the agent started.
@@ -2216,8 +2282,8 @@ message NodeSettings {
   bool sub_host_pending = 20;
   // true = the owner switched the node resolver on for this node: it answers DNS sent to 192.0.2.53, to 192.0.2.54 (the same
   // with ads blocked) and to port 53 of the tunnel addresses. false (the default, and what a panel that predates the field
-  // sends) = it is off: nothing answers there, and the agent opens no socket and sets no nft or UFW rule for it. Read only by
-  // agents with "node-resolver/1".
+  // sends) = it is off: nothing answers there, and the agent opens no socket and sets no nft or UFW rule for it (unless
+  // node_resolver_standby). Read only by agents with "node-resolver/1".
   bool node_resolver_enabled = 21;
   // The panel's Ed25519 public key of mirror records, 32 bytes: the node is a subscription mirror (see "SUBSCRIPTION MIRROR").
   // Empty = it is not. Sent only to agents with "sub-mirror/1".
@@ -2227,6 +2293,14 @@ message NodeSettings {
   // network table when this differs from its copy and the node resolver is on. Empty = the panel has no list to give: the
   // agent keeps the one it has. Read only by agents with "resolver-block/1".
   string resolver_blocklist_sha256 = 23;
+  // true = the address of this node's resolver has been given to somebody, so the node keeps answering at the resolver's
+  // addresses also after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public
+  // resolvers), blocks nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings
+  // and never takes it back, so a false that follows a true is ignored. The panel sends it once it has stored that the
+  // address was given, also while the resolver is on: it has to be on the node's disk before the switch goes off. false (the
+  // default, and what a panel that predates the field sends) on a node that never had true changes nothing. Read only by
+  // agents with "node-resolver/2".
+  bool node_resolver_standby = 25;
   // Test builds of an earlier design read field 16.
   reserved 16;
 }

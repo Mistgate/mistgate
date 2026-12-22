@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file mistgate/admin/v1/dns.proto.
  */
 export const file_mistgate_admin_v1_dns: GenFile = /*@__PURE__*/
-  fileDesc("ChttaXN0Z2F0ZS9hZG1pbi92MS9kbnMucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxImYKCURuc1NlcnZlchIuCgRraW5kGAEgASgOMiAubWlzdGdhdGUuYWRtaW4udjEuRG5zU2VydmVyS2luZBIPCgdhZGRyZXNzGAIgASgJEhgKEHByb3ZpZGVyX3ZhcmlhbnQYAyABKAkihwIKEkRuc1Byb3ZpZGVyVmFyaWFudBIKCgJpZBgBIAEoCRIPCgduYW1lX3J1GAIgASgJEg8KB25hbWVfZW4YAyABKAkSMAoIY2F0ZWdvcnkYBCABKA4yHi5taXN0Z2F0ZS5hZG1pbi52MS5EbnNDYXRlZ29yeRIMCgRpcHY0GAUgAygJEgwKBGlwdjYYBiADKAkSDQoFcGxhaW4YByABKAgSEAoIZG90X2hvc3QYCCABKAkSEAoIZG90X3BvcnQYCSABKA0SDwoHZG9oX3VybBgKIAEoCRIPCgdub3RlX3J1GAsgASgJEg8KB25vdGVfZW4YDCABKAkSDwoHY291bnRyeRgNIAEoCSJgCgtEbnNQcm92aWRlchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEjcKCHZhcmlhbnRzGAMgAygLMiUubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJvdmlkZXJWYXJpYW50IoMBChBDbGllbnREbnNTdXBwb3J0EiwKBmNsaWVudBgBIAEoDjIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NsaWVudBIzCgp0cmFuc3BvcnRzGAIgAygOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EgwKBGlwdjYYAyABKAgiXAoMRG5zU3BsaXRSdWxlEhAKCHN1ZmZpeGVzGAEgAygJEi0KB3NlcnZlcnMYAiADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISCwoDZ2VvGAMgAygJIroDCglEbnNQcmVzZXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIPCgdidWlsdGluGAQgASgIEi0KB3NlcnZlcnMYBSADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAcgASgIEhIKCnVzZXJfY291bnQYCCABKA0SEgoKaXNfZGVmYXVsdBgJIAEoCBIUCgxzcGxpdF9kaXJlY3QYCiABKAgSPAoTcHJlZmVycmVkX3RyYW5zcG9ydBgLIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1RyYW5zcG9ydBIwCghjYXRlZ29yeRgMIAEoDjIeLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NhdGVnb3J5Eg8KB2NvdW50cnkYDSABKAkSEQoJYmxvY2tfYWRzGA4gASgIEhEKCWJsb2NrX21heBgPIAEoCBIWCg50b3JyZW50X2RpcmVjdBgQIAEoCCIXChVMaXN0RG5zUHJlc2V0c1JlcXVlc3QitwEKFkxpc3REbnNQcmVzZXRzUmVzcG9uc2USLQoHcHJlc2V0cxgBIAMoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1ByZXNldBIxCglwcm92aWRlcnMYAiADKAsyHi5taXN0Z2F0ZS5hZG1pbi52MS5EbnNQcm92aWRlchI7Cg5jbGllbnRfc3VwcG9ydBgDIAMoCzIjLm1pc3RnYXRlLmFkbWluLnYxLkNsaWVudERuc1N1cHBvcnQivwIKFkNyZWF0ZURuc1ByZXNldFJlcXVlc3QSDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRItCgdzZXJ2ZXJzGAMgAygLMhwubWlzdGdhdGUuYWRtaW4udjEuRG5zU2VydmVyEi4KBXNwbGl0GAQgAygLMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zU3BsaXRSdWxlEhEKCWlwdjRfb25seRgFIAEoCBIUCgxzcGxpdF9kaXJlY3QYBiABKAgSPAoTcHJlZmVycmVkX3RyYW5zcG9ydBgHIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1RyYW5zcG9ydBIRCglibG9ja19hZHMYCCABKAgSEQoJYmxvY2tfbWF4GAkgASgIEhYKDnRvcnJlbnRfZGlyZWN0GAogASgIIkcKF0NyZWF0ZURuc1ByZXNldFJlc3BvbnNlEiwKBnByZXNldBgBIAEoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1ByZXNldCKJAwoWVXBkYXRlRG5zUHJlc2V0UmVxdWVzdBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEi0KB3NlcnZlcnMYBCADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBSADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAYgASgIEhQKDHNwbGl0X2RpcmVjdBgHIAEoCBI8ChNwcmVmZXJyZWRfdHJhbnNwb3J0GAggASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EhYKCWJsb2NrX2FkcxgJIAEoCEgAiAEBEhYKCWJsb2NrX21heBgKIAEoCEgBiAEBEhsKDnRvcnJlbnRfZGlyZWN0GAsgASgISAKIAQFCDAoKX2Jsb2NrX2Fkc0IMCgpfYmxvY2tfbWF4QhEKD190b3JyZW50X2RpcmVjdCJHChdVcGRhdGVEbnNQcmVzZXRSZXNwb25zZRIsCgZwcmVzZXQYASABKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNQcmVzZXQiJAoWRGVsZXRlRG5zUHJlc2V0UmVxdWVzdBIKCgJpZBgBIAEoCSIZChdEZWxldGVEbnNQcmVzZXRSZXNwb25zZSJQCg5Ob2RlRG5zT3B0aW9ucxIPCgdub2RlX2lkGAEgASgJEhIKCnByZXNldF9pZHMYAiADKAkSGQoRZGVmYXVsdF9wcmVzZXRfaWQYAyABKAkiGwoZTGlzdE5vZGVEbnNPcHRpb25zUmVxdWVzdCJOChpMaXN0Tm9kZURuc09wdGlvbnNSZXNwb25zZRIwCgVub2RlcxgBIAMoCzIhLm1pc3RnYXRlLmFkbWluLnYxLk5vZGVEbnNPcHRpb25zIloKGFNldE5vZGVEbnNPcHRpb25zUmVxdWVzdBIPCgdub2RlX2lkGAEgASgJEhIKCnByZXNldF9pZHMYAiADKAkSGQoRZGVmYXVsdF9wcmVzZXRfaWQYAyABKAkiTwoZU2V0Tm9kZURuc09wdGlvbnNSZXNwb25zZRIyCgdvcHRpb25zGAEgASgLMiEubWlzdGdhdGUuYWRtaW4udjEuTm9kZURuc09wdGlvbnMivgEKDVVzZXJEbnNDaG9pY2USDwoHbm9kZV9pZBgBIAEoCRIRCglub2RlX25hbWUYAiABKAkSEQoJcHJlc2V0X2lkGAMgASgJEhMKC3ByZXNldF9uYW1lGAQgASgJEg8KB29mZmVyZWQYBSABKAgSGwoTZWZmZWN0aXZlX3ByZXNldF9pZBgGIAEoCRIdChVlZmZlY3RpdmVfcHJlc2V0X25hbWUYByABKAkSFAoMdXBkYXRlZF91bml4GAggASgDIisKGEdldFVzZXJEbnNDaG9pY2VzUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIn4KGUdldFVzZXJEbnNDaG9pY2VzUmVzcG9uc2USMQoHY2hvaWNlcxgBIAMoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlVzZXJEbnNDaG9pY2USLgoEbGluaxgCIAEoCzIgLm1pc3RnYXRlLmFkbWluLnYxLlVzZXJEbnNDaG9pY2UiLQoaUmVzZXRVc2VyRG5zQ2hvaWNlc1JlcXVlc3QSDwoHdXNlcl9pZBgBIAEoCSIuChtSZXNldFVzZXJEbnNDaG9pY2VzUmVzcG9uc2USDwoHcmVtb3ZlZBgBIAEoDSp9Cg1EbnNTZXJ2ZXJLaW5kEh8KG0ROU19TRVJWRVJfS0lORF9VTlNQRUNJRklFRBAAEhkKFUROU19TRVJWRVJfS0lORF9QTEFJThABEhcKE0ROU19TRVJWRVJfS0lORF9ET0gQAhIXChNETlNfU0VSVkVSX0tJTkRfRE9UEAMqdAoMRG5zVHJhbnNwb3J0Eh0KGUROU19UUkFOU1BPUlRfVU5TUEVDSUZJRUQQABIXChNETlNfVFJBTlNQT1JUX1BMQUlOEAESFQoRRE5TX1RSQU5TUE9SVF9ET1QQAhIVChFETlNfVFJBTlNQT1JUX0RPSBADKq0BCgtEbnNDYXRlZ29yeRIcChhETlNfQ0FURUdPUllfVU5TUEVDSUZJRUQQABIZChVETlNfQ0FURUdPUllfUkVHSU9OQUwQARIYChRETlNfQ0FURUdPUllfUkVHVUxBUhACEhcKE0ROU19DQVRFR09SWV9OT19BRFMQAxIXChNETlNfQ0FURUdPUllfRkFNSUxZEAQSGQoVRE5TX0NBVEVHT1JZX1NFQ1VSSVRZEAUqmgEKCURuc0NsaWVudBIaChZETlNfQ0xJRU5UX1VOU1BFQ0lGSUVEEAASEwoPRE5TX0NMSUVOVF9IQVBQEAESFQoRRE5TX0NMSUVOVF9NSUhPTU8QAhIYChRETlNfQ0xJRU5UX0FNTkVaSUFXRxADEhMKD0ROU19DTElFTlRfWFJBWRAEEhYKEkROU19DTElFTlRfU0lOR0JPWBAFMvoGCgpEbnNTZXJ2aWNlEmUKDkxpc3REbnNQcmVzZXRzEigubWlzdGdhdGUuYWRtaW4udjEuTGlzdERuc1ByZXNldHNSZXF1ZXN0GikubWlzdGdhdGUuYWRtaW4udjEuTGlzdERuc1ByZXNldHNSZXNwb25zZRJoCg9DcmVhdGVEbnNQcmVzZXQSKS5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVEbnNQcmVzZXRSZXF1ZXN0GioubWlzdGdhdGUuYWRtaW4udjEuQ3JlYXRlRG5zUHJlc2V0UmVzcG9uc2USaAoPVXBkYXRlRG5zUHJlc2V0EikubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlRG5zUHJlc2V0UmVxdWVzdBoqLm1pc3RnYXRlLmFkbWluLnYxLlVwZGF0ZURuc1ByZXNldFJlc3BvbnNlEmgKD0RlbGV0ZURuc1ByZXNldBIpLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZURuc1ByZXNldFJlcXVlc3QaKi5taXN0Z2F0ZS5hZG1pbi52MS5EZWxldGVEbnNQcmVzZXRSZXNwb25zZRJxChJMaXN0Tm9kZURuc09wdGlvbnMSLC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Gi0ubWlzdGdhdGUuYWRtaW4udjEuTGlzdE5vZGVEbnNPcHRpb25zUmVzcG9uc2USbgoRU2V0Tm9kZURuc09wdGlvbnMSKy5taXN0Z2F0ZS5hZG1pbi52MS5TZXROb2RlRG5zT3B0aW9uc1JlcXVlc3QaLC5taXN0Z2F0ZS5hZG1pbi52MS5TZXROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEm4KEUdldFVzZXJEbnNDaG9pY2VzEisubWlzdGdhdGUuYWRtaW4udjEuR2V0VXNlckRuc0Nob2ljZXNSZXF1ZXN0GiwubWlzdGdhdGUuYWRtaW4udjEuR2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRJ0ChNSZXNldFVzZXJEbnNDaG9pY2VzEi0ubWlzdGdhdGUuYWRtaW4udjEuUmVzZXRVc2VyRG5zQ2hvaWNlc1JlcXVlc3QaLi5taXN0Z2F0ZS5hZG1pbi52MS5SZXNldFVzZXJEbnNDaG9pY2VzUmVzcG9uc2VCwwEKFWNvbS5taXN0Z2F0ZS5hZG1pbi52MUIIRG5zUHJvdG9QAVo6Z2l0aHViLmNvbS9taXN0Z2F0ZS9taXN0Z2F0ZS9nZW4vbWlzdGdhdGUvYWRtaW4vdjE7YWRtaW52MaICA01BWKoCEU1pc3RnYXRlLkFkbWluLlYxygIRTWlzdGdhdGVcQWRtaW5cVjHiAh1NaXN0Z2F0ZVxBZG1pblxWMVxHUEJNZXRhZGF0YeoCE01pc3RnYXRlOjpBZG1pbjo6VjFiBnByb3RvMw");
+  fileDesc("ChttaXN0Z2F0ZS9hZG1pbi92MS9kbnMucHJvdG8SEW1pc3RnYXRlLmFkbWluLnYxImYKCURuc1NlcnZlchIuCgRraW5kGAEgASgOMiAubWlzdGdhdGUuYWRtaW4udjEuRG5zU2VydmVyS2luZBIPCgdhZGRyZXNzGAIgASgJEhgKEHByb3ZpZGVyX3ZhcmlhbnQYAyABKAkihwIKEkRuc1Byb3ZpZGVyVmFyaWFudBIKCgJpZBgBIAEoCRIPCgduYW1lX3J1GAIgASgJEg8KB25hbWVfZW4YAyABKAkSMAoIY2F0ZWdvcnkYBCABKA4yHi5taXN0Z2F0ZS5hZG1pbi52MS5EbnNDYXRlZ29yeRIMCgRpcHY0GAUgAygJEgwKBGlwdjYYBiADKAkSDQoFcGxhaW4YByABKAgSEAoIZG90X2hvc3QYCCABKAkSEAoIZG90X3BvcnQYCSABKA0SDwoHZG9oX3VybBgKIAEoCRIPCgdub3RlX3J1GAsgASgJEg8KB25vdGVfZW4YDCABKAkSDwoHY291bnRyeRgNIAEoCSJgCgtEbnNQcm92aWRlchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEjcKCHZhcmlhbnRzGAMgAygLMiUubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJvdmlkZXJWYXJpYW50IoMBChBDbGllbnREbnNTdXBwb3J0EiwKBmNsaWVudBgBIAEoDjIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NsaWVudBIzCgp0cmFuc3BvcnRzGAIgAygOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EgwKBGlwdjYYAyABKAgiXAoMRG5zU3BsaXRSdWxlEhAKCHN1ZmZpeGVzGAEgAygJEi0KB3NlcnZlcnMYAiADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISCwoDZ2VvGAMgAygJItEDCglEbnNQcmVzZXQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRITCgtkZXNjcmlwdGlvbhgDIAEoCRIPCgdidWlsdGluGAQgASgIEi0KB3NlcnZlcnMYBSADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBiADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAcgASgIEhIKCnVzZXJfY291bnQYCCABKA0SEgoKaXNfZGVmYXVsdBgJIAEoCBIUCgxzcGxpdF9kaXJlY3QYCiABKAgSPAoTcHJlZmVycmVkX3RyYW5zcG9ydBgLIAEoDjIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1RyYW5zcG9ydBIwCghjYXRlZ29yeRgMIAEoDjIeLm1pc3RnYXRlLmFkbWluLnYxLkRuc0NhdGVnb3J5Eg8KB2NvdW50cnkYDSABKAkSEQoJYmxvY2tfYWRzGA4gASgIEhEKCWJsb2NrX21heBgPIAEoCBIWCg50b3JyZW50X2RpcmVjdBgQIAEoCBIVCg1ub2RlX3Jlc29sdmVyGBEgASgIIlgKEVJlc29sdmVyUmVhZGluZXNzEhMKC25vZGVzX3RvdGFsGAEgASgNEhMKC25vZGVzX3JlYWR5GAIgASgNEhkKEW5vZGVzX2Jsb2NrX3JlYWR5GAMgASgNIhcKFUxpc3REbnNQcmVzZXRzUmVxdWVzdCL5AQoWTGlzdERuc1ByZXNldHNSZXNwb25zZRItCgdwcmVzZXRzGAEgAygLMhwubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJlc2V0EjEKCXByb3ZpZGVycxgCIAMoCzIeLm1pc3RnYXRlLmFkbWluLnYxLkRuc1Byb3ZpZGVyEjsKDmNsaWVudF9zdXBwb3J0GAMgAygLMiMubWlzdGdhdGUuYWRtaW4udjEuQ2xpZW50RG5zU3VwcG9ydBJAChJyZXNvbHZlcl9yZWFkaW5lc3MYBCABKAsyJC5taXN0Z2F0ZS5hZG1pbi52MS5SZXNvbHZlclJlYWRpbmVzcyK/AgoWQ3JlYXRlRG5zUHJlc2V0UmVxdWVzdBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEi0KB3NlcnZlcnMYAyADKAsyHC5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTZXJ2ZXISLgoFc3BsaXQYBCADKAsyHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNTcGxpdFJ1bGUSEQoJaXB2NF9vbmx5GAUgASgIEhQKDHNwbGl0X2RpcmVjdBgGIAEoCBI8ChNwcmVmZXJyZWRfdHJhbnNwb3J0GAcgASgOMh8ubWlzdGdhdGUuYWRtaW4udjEuRG5zVHJhbnNwb3J0EhEKCWJsb2NrX2FkcxgIIAEoCBIRCglibG9ja19tYXgYCSABKAgSFgoOdG9ycmVudF9kaXJlY3QYCiABKAgiRwoXQ3JlYXRlRG5zUHJlc2V0UmVzcG9uc2USLAoGcHJlc2V0GAEgASgLMhwubWlzdGdhdGUuYWRtaW4udjEuRG5zUHJlc2V0IokDChZVcGRhdGVEbnNQcmVzZXRSZXF1ZXN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSLQoHc2VydmVycxgEIAMoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1NlcnZlchIuCgVzcGxpdBgFIAMoCzIfLm1pc3RnYXRlLmFkbWluLnYxLkRuc1NwbGl0UnVsZRIRCglpcHY0X29ubHkYBiABKAgSFAoMc3BsaXRfZGlyZWN0GAcgASgIEjwKE3ByZWZlcnJlZF90cmFuc3BvcnQYCCABKA4yHy5taXN0Z2F0ZS5hZG1pbi52MS5EbnNUcmFuc3BvcnQSFgoJYmxvY2tfYWRzGAkgASgISACIAQESFgoJYmxvY2tfbWF4GAogASgISAGIAQESGwoOdG9ycmVudF9kaXJlY3QYCyABKAhIAogBAUIMCgpfYmxvY2tfYWRzQgwKCl9ibG9ja19tYXhCEQoPX3RvcnJlbnRfZGlyZWN0IkcKF1VwZGF0ZURuc1ByZXNldFJlc3BvbnNlEiwKBnByZXNldBgBIAEoCzIcLm1pc3RnYXRlLmFkbWluLnYxLkRuc1ByZXNldCIkChZEZWxldGVEbnNQcmVzZXRSZXF1ZXN0EgoKAmlkGAEgASgJIhkKF0RlbGV0ZURuc1ByZXNldFJlc3BvbnNlIlAKDk5vZGVEbnNPcHRpb25zEg8KB25vZGVfaWQYASABKAkSEgoKcHJlc2V0X2lkcxgCIAMoCRIZChFkZWZhdWx0X3ByZXNldF9pZBgDIAEoCSIbChlMaXN0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Ik4KGkxpc3ROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEjAKBW5vZGVzGAEgAygLMiEubWlzdGdhdGUuYWRtaW4udjEuTm9kZURuc09wdGlvbnMiWgoYU2V0Tm9kZURuc09wdGlvbnNSZXF1ZXN0Eg8KB25vZGVfaWQYASABKAkSEgoKcHJlc2V0X2lkcxgCIAMoCRIZChFkZWZhdWx0X3ByZXNldF9pZBgDIAEoCSJPChlTZXROb2RlRG5zT3B0aW9uc1Jlc3BvbnNlEjIKB29wdGlvbnMYASABKAsyIS5taXN0Z2F0ZS5hZG1pbi52MS5Ob2RlRG5zT3B0aW9ucyK+AQoNVXNlckRuc0Nob2ljZRIPCgdub2RlX2lkGAEgASgJEhEKCW5vZGVfbmFtZRgCIAEoCRIRCglwcmVzZXRfaWQYAyABKAkSEwoLcHJlc2V0X25hbWUYBCABKAkSDwoHb2ZmZXJlZBgFIAEoCBIbChNlZmZlY3RpdmVfcHJlc2V0X2lkGAYgASgJEh0KFWVmZmVjdGl2ZV9wcmVzZXRfbmFtZRgHIAEoCRIUCgx1cGRhdGVkX3VuaXgYCCABKAMiKwoYR2V0VXNlckRuc0Nob2ljZXNSZXF1ZXN0Eg8KB3VzZXJfaWQYASABKAkifgoZR2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRIxCgdjaG9pY2VzGAEgAygLMiAubWlzdGdhdGUuYWRtaW4udjEuVXNlckRuc0Nob2ljZRIuCgRsaW5rGAIgASgLMiAubWlzdGdhdGUuYWRtaW4udjEuVXNlckRuc0Nob2ljZSItChpSZXNldFVzZXJEbnNDaG9pY2VzUmVxdWVzdBIPCgd1c2VyX2lkGAEgASgJIi4KG1Jlc2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZRIPCgdyZW1vdmVkGAEgASgNKn0KDURuc1NlcnZlcktpbmQSHwobRE5TX1NFUlZFUl9LSU5EX1VOU1BFQ0lGSUVEEAASGQoVRE5TX1NFUlZFUl9LSU5EX1BMQUlOEAESFwoTRE5TX1NFUlZFUl9LSU5EX0RPSBACEhcKE0ROU19TRVJWRVJfS0lORF9ET1QQAyp0CgxEbnNUcmFuc3BvcnQSHQoZRE5TX1RSQU5TUE9SVF9VTlNQRUNJRklFRBAAEhcKE0ROU19UUkFOU1BPUlRfUExBSU4QARIVChFETlNfVFJBTlNQT1JUX0RPVBACEhUKEUROU19UUkFOU1BPUlRfRE9IEAMqrQEKC0Ruc0NhdGVnb3J5EhwKGEROU19DQVRFR09SWV9VTlNQRUNJRklFRBAAEhkKFUROU19DQVRFR09SWV9SRUdJT05BTBABEhgKFEROU19DQVRFR09SWV9SRUdVTEFSEAISFwoTRE5TX0NBVEVHT1JZX05PX0FEUxADEhcKE0ROU19DQVRFR09SWV9GQU1JTFkQBBIZChVETlNfQ0FURUdPUllfU0VDVVJJVFkQBSqaAQoJRG5zQ2xpZW50EhoKFkROU19DTElFTlRfVU5TUEVDSUZJRUQQABITCg9ETlNfQ0xJRU5UX0hBUFAQARIVChFETlNfQ0xJRU5UX01JSE9NTxACEhgKFEROU19DTElFTlRfQU1ORVpJQVdHEAMSEwoPRE5TX0NMSUVOVF9YUkFZEAQSFgoSRE5TX0NMSUVOVF9TSU5HQk9YEAUy+gYKCkRuc1NlcnZpY2USZQoOTGlzdERuc1ByZXNldHMSKC5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0RG5zUHJlc2V0c1JlcXVlc3QaKS5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0RG5zUHJlc2V0c1Jlc3BvbnNlEmgKD0NyZWF0ZURuc1ByZXNldBIpLm1pc3RnYXRlLmFkbWluLnYxLkNyZWF0ZURuc1ByZXNldFJlcXVlc3QaKi5taXN0Z2F0ZS5hZG1pbi52MS5DcmVhdGVEbnNQcmVzZXRSZXNwb25zZRJoCg9VcGRhdGVEbnNQcmVzZXQSKS5taXN0Z2F0ZS5hZG1pbi52MS5VcGRhdGVEbnNQcmVzZXRSZXF1ZXN0GioubWlzdGdhdGUuYWRtaW4udjEuVXBkYXRlRG5zUHJlc2V0UmVzcG9uc2USaAoPRGVsZXRlRG5zUHJlc2V0EikubWlzdGdhdGUuYWRtaW4udjEuRGVsZXRlRG5zUHJlc2V0UmVxdWVzdBoqLm1pc3RnYXRlLmFkbWluLnYxLkRlbGV0ZURuc1ByZXNldFJlc3BvbnNlEnEKEkxpc3ROb2RlRG5zT3B0aW9ucxIsLm1pc3RnYXRlLmFkbWluLnYxLkxpc3ROb2RlRG5zT3B0aW9uc1JlcXVlc3QaLS5taXN0Z2F0ZS5hZG1pbi52MS5MaXN0Tm9kZURuc09wdGlvbnNSZXNwb25zZRJuChFTZXROb2RlRG5zT3B0aW9ucxIrLm1pc3RnYXRlLmFkbWluLnYxLlNldE5vZGVEbnNPcHRpb25zUmVxdWVzdBosLm1pc3RnYXRlLmFkbWluLnYxLlNldE5vZGVEbnNPcHRpb25zUmVzcG9uc2USbgoRR2V0VXNlckRuc0Nob2ljZXMSKy5taXN0Z2F0ZS5hZG1pbi52MS5HZXRVc2VyRG5zQ2hvaWNlc1JlcXVlc3QaLC5taXN0Z2F0ZS5hZG1pbi52MS5HZXRVc2VyRG5zQ2hvaWNlc1Jlc3BvbnNlEnQKE1Jlc2V0VXNlckRuc0Nob2ljZXMSLS5taXN0Z2F0ZS5hZG1pbi52MS5SZXNldFVzZXJEbnNDaG9pY2VzUmVxdWVzdBouLm1pc3RnYXRlLmFkbWluLnYxLlJlc2V0VXNlckRuc0Nob2ljZXNSZXNwb25zZULDAQoVY29tLm1pc3RnYXRlLmFkbWluLnYxQghEbnNQcm90b1ABWjpnaXRodWIuY29tL21pc3RnYXRlL21pc3RnYXRlL2dlbi9taXN0Z2F0ZS9hZG1pbi92MTthZG1pbnYxogIDTUFYqgIRTWlzdGdhdGUuQWRtaW4uVjHKAhFNaXN0Z2F0ZVxBZG1pblxWMeICHU1pc3RnYXRlXEFkbWluXFYxXEdQQk1ldGFkYXRh6gITTWlzdGdhdGU6OkFkbWluOjpWMWIGcHJvdG8z");
 
 /**
  * A resolver of a preset: a catalog variant (provider_variant set; kind and address are then filled with a plain
@@ -338,6 +338,15 @@ export type DnsPreset = Message<"mistgate.admin.v1.DnsPreset"> & {
    * @generated from field: bool torrent_direct = 16;
    */
   torrentDirect: boolean;
+
+  /**
+   * The address of this preset depends on the node: where the node resolver can be handed out (NodeResolver.ready) apps get
+   * 192.0.2.53, or 192.0.2.54 (ads blocked) with block_ads on a node that has a block list; servers are the spare ones used
+   * everywhere else. Only the built-in "dns_builtin_node" is such a preset: create and update have no field for it.
+   *
+   * @generated from field: bool node_resolver = 17;
+   */
+  nodeResolver: boolean;
 };
 
 /**
@@ -346,6 +355,39 @@ export type DnsPreset = Message<"mistgate.admin.v1.DnsPreset"> & {
  */
 export const DnsPresetSchema: GenMessage<DnsPreset> = /*@__PURE__*/
   messageDesc(file_mistgate_admin_v1_dns, 5);
+
+/**
+ * On how many nodes a node_resolver preset can hand out the node's own address. Active nodes only.
+ *
+ * @generated from message mistgate.admin.v1.ResolverReadiness
+ */
+export type ResolverReadiness = Message<"mistgate.admin.v1.ResolverReadiness"> & {
+  /**
+   * @generated from field: uint32 nodes_total = 1;
+   */
+  nodesTotal: number;
+
+  /**
+   * Of them, NodeResolver.ready.
+   *
+   * @generated from field: uint32 nodes_ready = 2;
+   */
+  nodesReady: number;
+
+  /**
+   * Of the ready ones, those that also block ads.
+   *
+   * @generated from field: uint32 nodes_block_ready = 3;
+   */
+  nodesBlockReady: number;
+};
+
+/**
+ * Describes the message mistgate.admin.v1.ResolverReadiness.
+ * Use `create(ResolverReadinessSchema)` to create a new message.
+ */
+export const ResolverReadinessSchema: GenMessage<ResolverReadiness> = /*@__PURE__*/
+  messageDesc(file_mistgate_admin_v1_dns, 6);
 
 /**
  * @generated from message mistgate.admin.v1.ListDnsPresetsRequest
@@ -358,7 +400,7 @@ export type ListDnsPresetsRequest = Message<"mistgate.admin.v1.ListDnsPresetsReq
  * Use `create(ListDnsPresetsRequestSchema)` to create a new message.
  */
 export const ListDnsPresetsRequestSchema: GenMessage<ListDnsPresetsRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 6);
+  messageDesc(file_mistgate_admin_v1_dns, 7);
 
 /**
  * @generated from message mistgate.admin.v1.ListDnsPresetsResponse
@@ -384,6 +426,13 @@ export type ListDnsPresetsResponse = Message<"mistgate.admin.v1.ListDnsPresetsRe
    * @generated from field: repeated mistgate.admin.v1.ClientDnsSupport client_support = 3;
    */
   clientSupport: ClientDnsSupport[];
+
+  /**
+   * For the presets with node_resolver. Unset until the panel fills it.
+   *
+   * @generated from field: mistgate.admin.v1.ResolverReadiness resolver_readiness = 4;
+   */
+  resolverReadiness?: ResolverReadiness | undefined;
 };
 
 /**
@@ -391,7 +440,7 @@ export type ListDnsPresetsResponse = Message<"mistgate.admin.v1.ListDnsPresetsRe
  * Use `create(ListDnsPresetsResponseSchema)` to create a new message.
  */
 export const ListDnsPresetsResponseSchema: GenMessage<ListDnsPresetsResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 7);
+  messageDesc(file_mistgate_admin_v1_dns, 8);
 
 /**
  * @generated from message mistgate.admin.v1.CreateDnsPresetRequest
@@ -469,7 +518,7 @@ export type CreateDnsPresetRequest = Message<"mistgate.admin.v1.CreateDnsPresetR
  * Use `create(CreateDnsPresetRequestSchema)` to create a new message.
  */
 export const CreateDnsPresetRequestSchema: GenMessage<CreateDnsPresetRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 8);
+  messageDesc(file_mistgate_admin_v1_dns, 9);
 
 /**
  * @generated from message mistgate.admin.v1.CreateDnsPresetResponse
@@ -486,7 +535,7 @@ export type CreateDnsPresetResponse = Message<"mistgate.admin.v1.CreateDnsPreset
  * Use `create(CreateDnsPresetResponseSchema)` to create a new message.
  */
 export const CreateDnsPresetResponseSchema: GenMessage<CreateDnsPresetResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 9);
+  messageDesc(file_mistgate_admin_v1_dns, 10);
 
 /**
  * @generated from message mistgate.admin.v1.UpdateDnsPresetRequest
@@ -574,7 +623,7 @@ export type UpdateDnsPresetRequest = Message<"mistgate.admin.v1.UpdateDnsPresetR
  * Use `create(UpdateDnsPresetRequestSchema)` to create a new message.
  */
 export const UpdateDnsPresetRequestSchema: GenMessage<UpdateDnsPresetRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 10);
+  messageDesc(file_mistgate_admin_v1_dns, 11);
 
 /**
  * @generated from message mistgate.admin.v1.UpdateDnsPresetResponse
@@ -591,7 +640,7 @@ export type UpdateDnsPresetResponse = Message<"mistgate.admin.v1.UpdateDnsPreset
  * Use `create(UpdateDnsPresetResponseSchema)` to create a new message.
  */
 export const UpdateDnsPresetResponseSchema: GenMessage<UpdateDnsPresetResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 11);
+  messageDesc(file_mistgate_admin_v1_dns, 12);
 
 /**
  * @generated from message mistgate.admin.v1.DeleteDnsPresetRequest
@@ -608,7 +657,7 @@ export type DeleteDnsPresetRequest = Message<"mistgate.admin.v1.DeleteDnsPresetR
  * Use `create(DeleteDnsPresetRequestSchema)` to create a new message.
  */
 export const DeleteDnsPresetRequestSchema: GenMessage<DeleteDnsPresetRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 12);
+  messageDesc(file_mistgate_admin_v1_dns, 13);
 
 /**
  * @generated from message mistgate.admin.v1.DeleteDnsPresetResponse
@@ -621,7 +670,7 @@ export type DeleteDnsPresetResponse = Message<"mistgate.admin.v1.DeleteDnsPreset
  * Use `create(DeleteDnsPresetResponseSchema)` to create a new message.
  */
 export const DeleteDnsPresetResponseSchema: GenMessage<DeleteDnsPresetResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 13);
+  messageDesc(file_mistgate_admin_v1_dns, 14);
 
 /**
  * What one node offers on the user page.
@@ -654,7 +703,7 @@ export type NodeDnsOptions = Message<"mistgate.admin.v1.NodeDnsOptions"> & {
  * Use `create(NodeDnsOptionsSchema)` to create a new message.
  */
 export const NodeDnsOptionsSchema: GenMessage<NodeDnsOptions> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 14);
+  messageDesc(file_mistgate_admin_v1_dns, 15);
 
 /**
  * @generated from message mistgate.admin.v1.ListNodeDnsOptionsRequest
@@ -667,7 +716,7 @@ export type ListNodeDnsOptionsRequest = Message<"mistgate.admin.v1.ListNodeDnsOp
  * Use `create(ListNodeDnsOptionsRequestSchema)` to create a new message.
  */
 export const ListNodeDnsOptionsRequestSchema: GenMessage<ListNodeDnsOptionsRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 15);
+  messageDesc(file_mistgate_admin_v1_dns, 16);
 
 /**
  * @generated from message mistgate.admin.v1.ListNodeDnsOptionsResponse
@@ -684,7 +733,7 @@ export type ListNodeDnsOptionsResponse = Message<"mistgate.admin.v1.ListNodeDnsO
  * Use `create(ListNodeDnsOptionsResponseSchema)` to create a new message.
  */
 export const ListNodeDnsOptionsResponseSchema: GenMessage<ListNodeDnsOptionsResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 16);
+  messageDesc(file_mistgate_admin_v1_dns, 17);
 
 /**
  * @generated from message mistgate.admin.v1.SetNodeDnsOptionsRequest
@@ -711,7 +760,7 @@ export type SetNodeDnsOptionsRequest = Message<"mistgate.admin.v1.SetNodeDnsOpti
  * Use `create(SetNodeDnsOptionsRequestSchema)` to create a new message.
  */
 export const SetNodeDnsOptionsRequestSchema: GenMessage<SetNodeDnsOptionsRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 17);
+  messageDesc(file_mistgate_admin_v1_dns, 18);
 
 /**
  * @generated from message mistgate.admin.v1.SetNodeDnsOptionsResponse
@@ -728,7 +777,7 @@ export type SetNodeDnsOptionsResponse = Message<"mistgate.admin.v1.SetNodeDnsOpt
  * Use `create(SetNodeDnsOptionsResponseSchema)` to create a new message.
  */
 export const SetNodeDnsOptionsResponseSchema: GenMessage<SetNodeDnsOptionsResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 18);
+  messageDesc(file_mistgate_admin_v1_dns, 19);
 
 /**
  * One pick of a person on one node, or for the link apps (node_id empty).
@@ -789,7 +838,7 @@ export type UserDnsChoice = Message<"mistgate.admin.v1.UserDnsChoice"> & {
  * Use `create(UserDnsChoiceSchema)` to create a new message.
  */
 export const UserDnsChoiceSchema: GenMessage<UserDnsChoice> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 19);
+  messageDesc(file_mistgate_admin_v1_dns, 20);
 
 /**
  * @generated from message mistgate.admin.v1.GetUserDnsChoicesRequest
@@ -806,7 +855,7 @@ export type GetUserDnsChoicesRequest = Message<"mistgate.admin.v1.GetUserDnsChoi
  * Use `create(GetUserDnsChoicesRequestSchema)` to create a new message.
  */
 export const GetUserDnsChoicesRequestSchema: GenMessage<GetUserDnsChoicesRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 20);
+  messageDesc(file_mistgate_admin_v1_dns, 21);
 
 /**
  * @generated from message mistgate.admin.v1.GetUserDnsChoicesResponse
@@ -831,7 +880,7 @@ export type GetUserDnsChoicesResponse = Message<"mistgate.admin.v1.GetUserDnsCho
  * Use `create(GetUserDnsChoicesResponseSchema)` to create a new message.
  */
 export const GetUserDnsChoicesResponseSchema: GenMessage<GetUserDnsChoicesResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 21);
+  messageDesc(file_mistgate_admin_v1_dns, 22);
 
 /**
  * @generated from message mistgate.admin.v1.ResetUserDnsChoicesRequest
@@ -848,7 +897,7 @@ export type ResetUserDnsChoicesRequest = Message<"mistgate.admin.v1.ResetUserDns
  * Use `create(ResetUserDnsChoicesRequestSchema)` to create a new message.
  */
 export const ResetUserDnsChoicesRequestSchema: GenMessage<ResetUserDnsChoicesRequest> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 22);
+  messageDesc(file_mistgate_admin_v1_dns, 23);
 
 /**
  * @generated from message mistgate.admin.v1.ResetUserDnsChoicesResponse
@@ -867,7 +916,7 @@ export type ResetUserDnsChoicesResponse = Message<"mistgate.admin.v1.ResetUserDn
  * Use `create(ResetUserDnsChoicesResponseSchema)` to create a new message.
  */
 export const ResetUserDnsChoicesResponseSchema: GenMessage<ResetUserDnsChoicesResponse> = /*@__PURE__*/
-  messageDesc(file_mistgate_admin_v1_dns, 23);
+  messageDesc(file_mistgate_admin_v1_dns, 24);
 
 /**
  * @generated from enum mistgate.admin.v1.DnsServerKind
