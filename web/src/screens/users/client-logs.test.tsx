@@ -194,6 +194,22 @@ describe("asking a device for its logs", () => {
     expect(dialog().querySelector("[role=switch]")).not.toBeNull();
   });
 
+  it.each(["devices", "logs"] as const)("does not ask a router that waits for a new link (it hears nothing until then) from the %s tab; an app reconnects by itself", async (view) => {
+    ops.listClientDebug.mockResolvedValue({ items: [] });
+    const stale = { enrolLinkStale: true };
+    await mount([device("dev_rt", "Home router", { platform: "linux", osVersion: "KeeneticOS 5.1.8", ...stale }), device("dev_pc", "Office PC", stale)], owner, view);
+    if (view === "logs") {
+      expect(document.body.textContent).toContain("Office PC");
+      expect(document.body.textContent).not.toContain("Home router");
+      return;
+    }
+    await menu("Home router");
+    expect(document.querySelector(".up-mn")!.textContent).not.toContain("Request logs");
+    await click(document.body);
+    await menu("Office PC");
+    expect([...document.querySelectorAll(".up-mn")].at(-1)!.textContent).toContain("Request logs");
+  });
+
   it("keeps the window open and says why when the panel refuses", async () => {
     ops.listClientDebug.mockResolvedValue({ items: [] });
     ops.requestClientDebug.mockRejectedValue(new ConnectError("this device already has an open request", Code.FailedPrecondition));

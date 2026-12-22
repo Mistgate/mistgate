@@ -200,7 +200,6 @@ describe("a Keenetic router", () => {
       const all = [row(name)!.textContent, ...labels].join("\n");
       expect(all.match(/12 min ago/g)).toHaveLength(1);
       expect(row(name)!.textContent).toContain("subscription refreshed 12 min ago");
-      expect(all).toContain(en["users.dev.routerFw"]);
       expect(all).not.toMatch(/in touch|direct|mirror|DNS|slow|available|0\.3\.2|waiting|command|°|devices at home/i);
       expect(row(name)!.querySelector("a")).toBeNull();
     }
@@ -225,14 +224,16 @@ describe("a Keenetic router", () => {
   });
 
   it.each([
-    ["delete", "users.dev.delete", "users.dev.deleteBody", "users.dev.routerDeleteBody"],
-    ["block", "users.dev.block", "users.dev.blockBody", "users.dev.routerBlockBody"],
-  ] as const)("asks before a %s in its own words: the VPN of the whole home goes, the internet may", async (_, item, app, own) => {
+    ["delete", "users.dev.delete", "users.dev.deleteBody", "users.dev.routerDeleteBody", /every device behind the router.*depends on the router’s own setting.*add the subscription on/],
+    ["block", "users.dev.block", "users.dev.blockBody", "users.dev.routerBlockBody", /every device behind the router until you unblock it.*subscription has to be added/],
+  ] as const)("asks before a %s in its own words: the VPN of the whole home goes", async (_, item, app, own, words) => {
     await mount([device("d1", "Office PC"), router("r1", "Home router")]);
     const text = await question("Home router", en[item]);
     expect(text).toContain(en[own]);
     expect(text).not.toContain(en[app]);
-    expect(text).toMatch(/every device behind the router.*depends on the router’s own setting.*add the subscription on/);
+    expect(text).toMatch(words);
+    // the router says it in words of its own, which the panel must not promise
+    expect(text).not.toContain("unlinked");
     act(() => root?.unmount());
     host?.remove();
     await mount([device("d1", "Office PC"), router("r1", "Home router")]);

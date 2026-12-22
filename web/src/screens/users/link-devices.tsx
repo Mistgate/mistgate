@@ -25,9 +25,13 @@ const keenetic = (osVersion = "") => osVersion.startsWith("KeeneticOS");
 
 /**
  * A Keenetic router with our client: it holds a key (so its firmware came from the client itself) and named KeeneticOS when it connected.
- * A router without a key (the client API is off) says no firmware and stays among the apps: nothing tells it apart there.
+ * A router without a key (the client API is off) stays among the apps: its older client calls itself Windows there, and what is said
+ * of a router here (its page, the logs) is only true of one with a key.
  */
 export const isRouter = (d: { enrolled?: boolean; osVersion?: string }) => !!d.enrolled && keenetic(d.osVersion);
+
+/** The device's client will hear a request for logs. A router whose link has changed stops asking the panel until it is given the new one. */
+export const hearsLogs = (d: Pick<Device, "enrolled" | "osVersion" | "enrolLinkStale">) => d.enrolled && !(isRouter(d) && d.enrolLinkStale);
 
 /**
  * The person's devices by what they are: routers (apart: a whole home is behind one), apps on the link with a device ID of their own, the one place the apps without a
@@ -103,7 +107,7 @@ const appLine = (d: { platform?: string; osVersion?: string; client: string }) =
 
 /**
  * What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint. One fact per line. A router's
- * row shows its last update itself, and its firmware is the one it connected with (the panel never hears of a newer one), which is said here.
+ * row shows its last update itself.
  */
 function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number): string[] {
   const router = isRouter(d);
@@ -111,7 +115,6 @@ function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number): string[] {
     [d.firstSeenUnix > 0 && t("users.dev.since", { date: fmt.date(d.firstSeenUnix) }), !router && d.lastSeenUnix > 0 && t("users.dev.updated", { when: agoText(d.lastSeenUnix, t, now) })].filter(Boolean).join(" · "),
     t("common.labeled", { label: t("users.dev.traffic"), value: fmt.bytes(d.usedBytes) }),
     d.fingerprint && t(router ? "users.dev.routerFp" : "users.dev.fp", { fp: d.fingerprint }),
-    router && t("users.dev.routerFw"),
   ].filter((x): x is string => !!x);
 }
 
@@ -311,7 +314,7 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
         const nodes = d.online ? d.onlineNodeIds.map(nodeName) : [];
         const details = detailsOf(d, t, fmt, now);
         const asked = logs && d.enrolled ? openRequestOf(logs.logs, d.id) : undefined;
-        const logItem = !logs || !d.enrolled ? [] : asked ? [{ label: t("clientlogs.cancelAsk"), onClick: () => logs.cancel(asked.id) }] : [{ label: t("clientlogs.ask"), onClick: () => logs.ask({ id: d.id, name: n, router }) }];
+        const logItem = !logs || !d.enrolled ? [] : asked ? [{ label: t("clientlogs.cancelAsk"), onClick: () => logs.cancel(asked.id) }] : hearsLogs(d) ? [{ label: t("clientlogs.ask"), onClick: () => logs.ask({ id: d.id, name: n, router }) }] : [];
         return (
           <DeviceRow
             key={d.id}
