@@ -1,0 +1,242 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/node/doctor"
+)
+
+// The node resolver as the node sees it (agent.proto: StatsBatch.resolver and resolver_counters): a self check on a
+// goroutine of its own, what the last reconcile could not put up, the block list and the counters. None of it runs on a
+// node whose resolver is off and not marked, and no name and no client address is in any of it.
+const (
+	resolverCheckEvery   = time.Minute
+	resolverCheckAgain   = 5 * time.Second  // a bad result is asked once more after this
+	resolverCheckTimeout = 10 * time.Second // the core stops at 5 s by itself
+	// The core has one word for all that fails: a check that took this long had no answer in time.
+	resolverCheckSlow  = 2 * time.Second
+	resolverCountEvery = time.Minute
+)
+
+// resolverHealth is what the agent knows of its node resolver. The check itself runs without the lock.
+type resolverHealth struct {
+	mu      sync.Mutex
+	wake    chan struct{} // the settings changed
+	running bool          // the check loop
+	// The last check, and the mode it was of ("" = none).
+	of    string
+	check pb.ResolverCheck
+	took  time.Duration
+	at    time.Time
+	code  string // of a failed check
+	// What the last reconcile could not put up: sockets, the nft tables of the tunnels, the UFW rules.
+	listenFault, tableFault, ufwFault bool
+	names                             int // in the block list the resolver holds
+	listAt                            time.Time
+	counted                           time.Time // the end of the batch that last took the counters
+}
+
+// resolverMode says how the resolver answers now, with a key that changes with every switch and with its servers. "" = it
+// serves nothing: off and not marked, or a build without it.
+func (a *Agent) resolverMode() (pb.ResolverMode, string) {
+	on := a.NodeResolverEnabled()
+	if a.cfg.ResolverCheck == nil || !on && !a.NodeResolverStandby() {
+		return pb.ResolverMode_RESOLVER_MODE_UNSPECIFIED, ""
+	}
+	mode, servers := pb.ResolverMode_RESOLVER_MODE_STANDBY, a.DNS()
+	if on {
+		mode = pb.ResolverMode_RESOLVER_MODE_SELF
+		if len(servers) > 0 {
+			mode = pb.ResolverMode_RESOLVER_MODE_SERVERS
+		}
+	}
+	return mode, mode.String() + " " + strings.Join(servers, " ")
+}
+
+// kickResolverHealth is called after the settings changed: it starts the check loop, or wakes it. The loop ends by itself
+// once the resolver serves nothing.
+func (a *Agent) kickResolverHealth() {
+	if a.runCtx == nil {
+		return
+	}
+	h := &a.health
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.running {
+		if _, key := a.resolverMode(); key != "" {
+			h.running = true
+			go a.resolverHealthLoop(a.runCtx) // not waited for: a check that hangs must not hold the agent's exit
+		}
+		return
+	}
+	select {
+	case h.wake <- struct{}{}:
+	default:
+	}
+}
+
+// resolverHealthLoop checks the resolver once a minute and at once after a switch.
+func (a *Agent) resolverHealthLoop(ctx context.Context) {
+	h := &a.health
+	var due <-chan time.Time
+	for ctx.Err() == nil {
+		h.mu.Lock()
+		_, key := a.resolverMode()
+		if key == "" {
+			h.running, h.of, h.code = false, "", ""
+			h.mu.Unlock()
+			return
+		}
+		checked := h.of
+		h.mu.Unlock()
+		if key != checked || due == nil {
+			check, took, code := a.probeResolver(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			h.mu.Lock()
+			if _, now := a.resolverMode(); now != key {
+				h.mu.Unlock()
+				due = nil // switched meanwhile: this result is of the old mode, ask again at once
+				continue
+			}
+			changed := code != h.code
+			h.of, h.check, h.took, h.at, h.code = key, check, took, time.Now(), code
+			h.mu.Unlock()
+			if changed && code != "" {
+				a.log.Warn("the node resolver does not answer", "code", "resolver_check_failed", "reason", code)
+			} else if changed {
+				a.log.Info("the node resolver answers again")
+			}
+			due = a.resolverAfter(resolverCheckEvery)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-due:
+			due = nil
+		case <-h.wake:
+		}
+	}
+}
+
+// probeResolver checks once and, after a bad result, once more: the second word is the one that counts, so that one lost
+// packet raises no alarm.
+func (a *Agent) probeResolver(ctx context.Context) (pb.ResolverCheck, time.Duration, string) {
+	check, took, code := a.checkResolver(ctx)
+	if check == pb.ResolverCheck_RESOLVER_CHECK_OK {
+		return check, took, code
+	}
+	select {
+	case <-ctx.Done():
+		return check, took, code
+	case <-a.resolverAfter(resolverCheckAgain):
+	}
+	return a.checkResolver(ctx)
+}
+
+func (a *Agent) checkResolver(ctx context.Context) (pb.ResolverCheck, time.Duration, string) {
+	ctx, cancel := context.WithTimeout(ctx, resolverCheckTimeout)
+	defer cancel()
+	c, err := a.cfg.ResolverCheck(ctx)
+	switch {
+	case err == nil && !c.Fallback:
+		return pb.ResolverCheck_RESOLVER_CHECK_OK, c.Took, ""
+	case err == nil:
+		return pb.ResolverCheck_RESOLVER_CHECK_FALLBACK, c.Took, ""
+	case errors.Is(err, context.DeadlineExceeded) || c.Took >= resolverCheckSlow:
+		return pb.ResolverCheck_RESOLVER_CHECK_FAILED, c.Took, "probe_timeout"
+	}
+	return pb.ResolverCheck_RESOLVER_CHECK_FAILED, c.Took, "probe_failed"
+}
+
+// resolverReport is StatsBatch.resolver: the last check as it stands. It is there whenever the resolver is on or the node is
+// marked, whatever is broken and before the first check: a batch without it tells the panel that the node serves nothing.
+// off brings the times to the panel's clock.
+func (a *Agent) resolverReport(off time.Duration) *pb.ResolverHealth {
+	mode, key := a.resolverMode()
+	if key == "" {
+		return nil
+	}
+	h := &a.health
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r := &pb.ResolverHealth{Mode: mode, Check: pb.ResolverCheck_RESOLVER_CHECK_PENDING, AddressGiven: a.NodeResolverStandby()}
+	if h.of == key {
+		r.Check, r.ErrorCode, r.CheckedUnix = h.check, h.code, h.at.Add(off).Unix()
+		r.LatencyMs = uint32(max(h.took.Milliseconds(), 1)) // 0 means none
+	}
+	switch {
+	case r.ErrorCode != "":
+	case h.listenFault:
+		r.ErrorCode = "listen_failed"
+	case h.tableFault || h.ufwFault:
+		r.ErrorCode = "firewall_failed"
+	}
+	if mode != pb.ResolverMode_RESOLVER_MODE_STANDBY && h.names > 0 { // standby blocks nothing
+		r.BlockNames, r.BlockUpdatedUnix = uint32(h.names), h.listAt.Add(off).Unix()
+	}
+	return r
+}
+
+// resolverCounters is StatsBatch.resolver_counters: what the resolver did since the batch that last took them, once a
+// minute. end is that of the batch. nil = nothing to add.
+func (a *Agent) resolverCounters(end time.Time) *pb.ResolverCounters {
+	if a.cfg.ResolverTake == nil {
+		return nil
+	}
+	h := &a.health
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if since := end.Sub(h.counted); since >= 0 && since < resolverCountEvery {
+		return nil
+	}
+	h.counted = end
+	c := a.cfg.ResolverTake()
+	if c.Queries|c.Hits|c.Blocked|c.Fallbacks|c.SERVFAIL == 0 {
+		return nil
+	}
+	return &pb.ResolverCounters{Queries: c.Queries, CacheHits: c.Hits, Blocked: c.Blocked, Fallbacks: c.Fallbacks, Servfail: c.SERVFAIL}
+}
+
+// doctorNodeResolver is doctor.Env.NodeResolver: the report as it stands, without a new check.
+func (a *Agent) doctorNodeResolver() (doctor.NodeResolver, bool) {
+	r := a.resolverReport(time.Duration(a.offset.Load()) * time.Second)
+	if r == nil {
+		return doctor.NodeResolver{}, false
+	}
+	d := doctor.NodeResolver{
+		Mode:      strings.ToLower(strings.TrimPrefix(r.Mode.String(), "RESOLVER_MODE_")),
+		Check:     strings.ToLower(strings.TrimPrefix(r.Check.String(), "RESOLVER_CHECK_")),
+		Latency:   time.Duration(r.LatencyMs) * time.Millisecond,
+		ErrorCode: r.ErrorCode, BlockNames: int(r.BlockNames), AddressGiven: r.AddressGiven,
+	}
+	if r.CheckedUnix != 0 {
+		d.Checked = time.Unix(r.CheckedUnix, 0)
+	}
+	return d, true
+}
+
+func (a *Agent) noteResolverTunnels(listenFault, tableFault bool) {
+	a.health.mu.Lock()
+	defer a.health.mu.Unlock()
+	a.health.listenFault, a.health.tableFault = listenFault, tableFault
+}
+
+func (a *Agent) noteResolverUFW(fault bool) {
+	a.health.mu.Lock()
+	defer a.health.mu.Unlock()
+	a.health.ufwFault = fault
+}
+
+// noteBlocklist records the list the resolver was handed: how many names it blocks and when the agent got it; 0 = none.
+func (a *Agent) noteBlocklist(names int, at time.Time) {
+	a.health.mu.Lock()
+	defer a.health.mu.Unlock()
+	a.health.names, a.health.listAt = names, at
+}

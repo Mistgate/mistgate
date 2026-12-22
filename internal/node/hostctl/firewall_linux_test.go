@@ -411,3 +411,27 @@ func TestSyncInboundPortsReportsADenyOfAListenerOnTheResolverPort(t *testing.T) 
 		t.Fatalf("resolver on: %v", err)
 	}
 }
+
+// A UFW that fails before the resolver's rules are there says so; the owner's deny of another port does not concern them.
+func TestSyncInboundPortsMarksAFailureOfTheResolverRules(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ports []string
+		fw    fakeUFW
+		mark  bool
+	}{
+		"ufw refuses":          {[]string{"15353", "15354"}, fakeUFW{fail: errors.New("boom")}, true},
+		"no resolver":          {nil, fakeUFW{fail: errors.New("boom")}, false},
+		"the owner's own deny": {[]string{"15353", "15354"}, fakeUFW{rules: []string{"deny 443/udp"}}, false},
+	} {
+		h, _ := testHost(t)
+		h.tun.dnsPorts = tc.ports
+		enableUFW(t, h, "yes")
+		fw := tc.fw
+		fw.t = t
+		h.run = fw.run
+		err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {Port: 15353}, {Port: 15354}}, []uint16{15353, 15354})
+		if err == nil || errors.Is(err, ErrResolverRules) != tc.mark {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

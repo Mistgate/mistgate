@@ -178,7 +178,13 @@ func splitUFWInboundRuleKey(key string) (ufwInboundRule, bool) {
 	return ufwInboundRule{protocol: protocol, expr: expr}, true
 }
 
-func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desiredTCP, resolverPorts []string) error {
+func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desiredTCP, resolverPorts []string) (err error) {
+	allAdded := false // every rule that was to be added is there
+	defer func() {
+		if err != nil && !allAdded && len(resolverPorts) > 0 {
+			err = errors.Join(err, ErrResolverRules)
+		}
+	}()
 	out, err := h.ufw(ctx, "status")
 	if err != nil {
 		return fmt.Errorf("check UFW status: %w: %s", err, strings.TrimSpace(string(out)))
@@ -265,6 +271,7 @@ func (h *linuxHost) syncUFWInboundPorts(ctx context.Context, desiredUDP, desired
 			return err
 		}
 	}
+	allAdded = true
 	if len(blocked) > 0 {
 		return fmt.Errorf("UFW has your own rule(s) %s for a Mistgate listener; Mistgate left them as they are", strings.Join(blocked, ", "))
 	}

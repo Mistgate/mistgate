@@ -280,6 +280,7 @@ type tunHost struct {
 	v6       string // TunnelV6Fallback
 	counters map[uint16]uint64
 	dnsSets  [][]hostctl.Tunnel // every redirect asked for (SetTunnelDNS)
+	dnsErr   error              // what SetTunnelDNS answers
 }
 
 func (h *tunHost) SetTunnelDNS(_ context.Context, ts []hostctl.Tunnel) error {
@@ -287,7 +288,7 @@ func (h *tunHost) SetTunnelDNS(_ context.Context, ts []hostctl.Tunnel) error {
 	defer h.tmu.Unlock()
 	h.dnsSets = append(h.dnsSets, slices.Clone(ts))
 	h.ord.add(fmt.Sprintf("redirect:%d", len(ts)))
-	return nil
+	return h.dnsErr
 }
 
 func (h *tunHost) redirects() [][]hostctl.Tunnel {

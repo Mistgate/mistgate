@@ -43,11 +43,12 @@ func (n *fakeNet) addrs() []string {
 func (n *fakeNet) dial(_ context.Context, _, addr string) (net.Conn, error) {
 	n.mu.Lock()
 	n.dialled = append(n.dialled, addr)
+	cut := n.cut
 	n.mu.Unlock()
 	if n.panics.Add(-1) >= 0 {
 		panic("dial")
 	}
-	if strings.HasSuffix(addr, ":443") || n.cut != nil && n.cut(addr) {
+	if strings.HasSuffix(addr, ":443") || cut != nil && cut(addr) {
 		return nil, errBoom
 	}
 	a, b := net.Pipe()

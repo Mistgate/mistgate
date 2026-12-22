@@ -21,6 +21,17 @@ import (
 	"github.com/mistgate/mistgate/internal/node/hostctl"
 )
 
+// NodeResolver is what Env.NodeResolver says of the node resolver.
+type NodeResolver struct {
+	Mode         string        // "self", "servers", "standby"
+	Check        string        // "pending", "ok", "fallback", "failed"
+	Latency      time.Duration // 0 = none
+	ErrorCode    string        // "", "probe_timeout", "probe_failed", "listen_failed", "firewall_failed"
+	Checked      time.Time     // zero = not yet
+	BlockNames   int
+	AddressGiven bool
+}
+
 // Env is everything the checks and fixes use from the outside. Production code gets the machine side from
 // DefaultEnv and fills the agent side; a test points Root at a temp directory and replaces the functions.
 // Nil function fields get defaults (nothing configured, real clock) in New.
@@ -76,6 +87,9 @@ type Env struct {
 	OwnIface func(name string) bool
 	// Firewall is the state of Mistgate's UFW management (host_firewall check); nil = this host cannot manage UFW.
 	Firewall func() hostctl.FirewallState
+	// NodeResolver is the node resolver as the agent last reported it, without a new check (node_resolver check); nil or
+	// false = no resolver here, or it is off and the node is not marked.
+	NodeResolver func() (NodeResolver, bool)
 	// AwgBackend is the choice of the AmneziaWG backend (awg_backend check); nil = this build has no awg engine.
 	AwgBackend func() AwgBackend
 	// UnderSystemd says the agent was started by systemd, including an older unit without UnitGen.

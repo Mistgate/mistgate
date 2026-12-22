@@ -74,6 +74,7 @@ func (a *Agent) applyDesired(ctx context.Context, ds *pb.DesiredState) *pb.Apply
 		// next.settings, so the saved model keeps the mark too.
 		a.keepResolverGiven(ds.Settings)
 		a.settings.Store(ds.Settings)
+		a.kickResolverHealth()
 		a.applySubHost(ds.Settings) // before the fronts are planned below
 		if ds.Settings.GetOsStatus() {
 			a.wakeOsStatusReader()
@@ -692,7 +693,9 @@ func (a *Agent) syncInboundPorts(ctx context.Context, next *model, active map[st
 		tcp = append(tcp, port)
 	}
 	sort.Slice(tcp, func(i, j int) bool { return tcp[i] < tcp[j] })
-	if err := a.syncInbound(ctx, udp, tcp); err != nil {
+	err := a.syncInbound(ctx, udp, tcp)
+	a.noteResolverUFW(a.resolverUp && errors.Is(err, hostctl.ErrResolverRules))
+	if err != nil {
 		errs = append(errs, err)
 	}
 	if fm, ok := a.firewallManager(); ok {

@@ -482,6 +482,7 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 
 	th, ok := a.host.(hostctl.TunnelHost)
 	if !ok {
+		a.noteResolverTunnels(false, false)
 		a.syncTorrentGuard(ctx, next, nil, false)
 		return
 	}
@@ -496,6 +497,7 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		if a.resolverErr != "" || a.resolverUp {
 			a.syncResolver(ctx, nil, resolverOn, listenErr)
 		}
+		a.noteResolverTunnels(false, false)
 		a.syncTorrentGuard(ctx, next, nil, true)
 		return
 	}
@@ -515,6 +517,7 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 			a.event(pb.Severity_SEVERITY_ERROR, "tunnel_failed", "", map[string]string{"error": msg})
 		}
 		a.tunErr = msg
+		a.noteResolverTunnels(listenErr != nil && len(ts) > 0, resolverOn && len(ts) > 0)
 		if !resolverOn {
 			a.syncResolver(ctx, nil, false, nil) // the switch-off does not wait for the firewall
 		}
@@ -522,7 +525,9 @@ func (a *Agent) syncTunnels(ctx context.Context, next *model) {
 		return
 	}
 	a.tunErr = ""
-	a.syncResolver(ctx, ts, resolverOn, listenErr)
+	redirectErr := a.syncResolver(ctx, ts, resolverOn, listenErr)
+	// Without a tunnel nobody misses the sockets or the redirect: the log says what failed, the report does not.
+	a.noteResolverTunnels(listenErr != nil && len(ts) > 0, redirectErr != nil && resolverOn && len(ts) > 0)
 	if h, ok := a.host.(hostctl.V6FallbackHost); ok {
 		if mode := h.TunnelV6Fallback(); mode != a.tunV6 {
 			previous := a.tunV6
@@ -606,10 +611,10 @@ func pairUser(next *model, pair [2]uint16) error {
 // syncResolver redirects DNS to the sockets openResolver left, once the tunnel table stands. Port 53 is redirected and UFW
 // opened only for sockets that are open. A failure costs the tunnels the node's DNS, never the VPN: no inbound is blocked
 // for it. on says the resolver serves: switched on, or on standby. Otherwise it does nothing at all, except to close the
-// sockets and take down once what it had put up.
-func (a *Agent) syncResolver(ctx context.Context, ts []hostctl.Tunnel, on bool, listenErr error) {
+// sockets and take down once what it had put up. It returns what the redirect failed with.
+func (a *Agent) syncResolver(ctx context.Context, ts []hostctl.Tunnel, on bool, listenErr error) (redirectErr error) {
 	if a.cfg.ResolverListen == nil || (!on && !a.resolverUsed) {
-		return
+		return nil
 	}
 	errs := []error{listenErr}
 	if !on {
@@ -620,7 +625,8 @@ func (a *Agent) syncResolver(ctx context.Context, ts []hostctl.Tunnel, on bool, 
 	}
 	up := slices.DeleteFunc(slices.Clone(ts), func(t hostctl.Tunnel) bool { return t.DNSPorts == [2]uint16{} })
 	if h, ok := a.host.(hostctl.TunnelDNSHost); ok {
-		errs = append(errs, h.SetTunnelDNS(ctx, up))
+		redirectErr = h.SetTunnelDNS(ctx, up)
+		errs = append(errs, redirectErr)
 	}
 	msg := ""
 	if err := errors.Join(errs...); err != nil {
@@ -635,6 +641,7 @@ func (a *Agent) syncResolver(ctx context.Context, ts []hostctl.Tunnel, on bool, 
 		a.resolverErr = msg
 	}
 	a.resolverUsed = on || msg != ""
+	return redirectErr
 }
 
 // portUser names what the desired state listens with on port, TCP or UDP; "" = nothing.
