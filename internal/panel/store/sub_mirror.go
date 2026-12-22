@@ -288,13 +288,14 @@ func (s *Store) SubMirrorRecordsAfter(ctx context.Context, nodeID string, after 
 // SubMirrorChoice is a node the owner chose as a mirror.
 type SubMirrorChoice struct {
 	NodeID    string
-	CreatedAt int64 // of its row, as stored
+	CreatedAt int64  // of its row, as stored
+	Name      string // "" = it has none yet
 }
 
-// SubMirrorChoices returns the chosen nodes that are not retired.
+// SubMirrorChoices returns the chosen nodes that are not retired, in the order they were chosen.
 func (s *Store) SubMirrorChoices(ctx context.Context) ([]SubMirrorChoice, error) {
-	rows, err := s.R.QueryContext(ctx, `SELECT m.node_id, m.created_at FROM sub_mirror m JOIN node n ON n.id = m.node_id
-		WHERE n.state <> 'retired'`)
+	rows, err := s.R.QueryContext(ctx, `SELECT m.node_id, m.created_at, m.name FROM sub_mirror m JOIN node n ON n.id = m.node_id
+		WHERE n.state <> 'retired' ORDER BY m.created_at, m.node_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -302,7 +303,7 @@ func (s *Store) SubMirrorChoices(ctx context.Context) ([]SubMirrorChoice, error)
 	var out []SubMirrorChoice
 	for rows.Next() {
 		var c SubMirrorChoice
-		if err := rows.Scan(&c.NodeID, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.NodeID, &c.CreatedAt, &c.Name); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

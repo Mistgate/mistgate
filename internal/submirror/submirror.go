@@ -220,23 +220,11 @@ func NewSnapshot(key ed25519.PrivateKey, token, hwid string, format Format, seq 
 		return nil, err
 	}
 
-	var compressed bytes.Buffer
-	zw := gzip.NewWriter(&compressed)
-	var length [4]byte
-	binary.BigEndian.PutUint32(length[:], uint32(len(headerJSON)))
-	if _, err := zw.Write(length[:]); err != nil {
-		return nil, ErrInvalid
+	compressed, err := pack(headerJSON, a.Body)
+	if err != nil {
+		return nil, err
 	}
-	if _, err := zw.Write(headerJSON); err != nil {
-		return nil, ErrInvalid
-	}
-	if _, err := zw.Write(a.Body); err != nil {
-		return nil, ErrInvalid
-	}
-	if err := zw.Close(); err != nil {
-		return nil, ErrInvalid
-	}
-	if compressed.Len() > MaxRecordBytes-headerSize-nonceSize-tagSize-sigSize {
+	if len(compressed) > MaxRecordBytes-headerSize-nonceSize-tagSize-sigSize {
 		return nil, ErrTooLarge
 	}
 
@@ -249,12 +237,29 @@ func NewSnapshot(key ed25519.PrivateKey, token, hwid string, format Format, seq 
 		return nil, ErrInvalid
 	}
 	raw := append(header, nonce...)
-	raw = aead.Seal(raw, nonce, compressed.Bytes(), raw[:headerSize])
+	raw = aead.Seal(raw, nonce, compressed, raw[:headerSize])
 	raw = append(raw, ed25519.Sign(key, signatureMessage(raw))...)
 	if err := validateHeader(raw); err != nil {
 		return nil, err
 	}
 	return raw, nil
+}
+
+// pack is gzip(uint32 length of header || header || body).
+func pack(header, body []byte) ([]byte, error) {
+	var out bytes.Buffer
+	zw := gzip.NewWriter(&out)
+	var length [4]byte
+	binary.BigEndian.PutUint32(length[:], uint32(len(header)))
+	for _, part := range [][]byte{length[:], header, body} {
+		if _, err := zw.Write(part); err != nil {
+			return nil, ErrInvalid
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, ErrInvalid
+	}
+	return out.Bytes(), nil
 }
 
 // NewTombstone revokes an ID or one of its devices for the maximum lifetime.

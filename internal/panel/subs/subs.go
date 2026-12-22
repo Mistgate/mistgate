@@ -154,6 +154,8 @@ type Config struct {
 	ClientEvents func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error)
 	// Mirror keeps the answers of the apps for the subscription mirrors; nil = none.
 	Mirror Mirror
+	// ClientMirrors lets the Mistgate client reach the panel through the mirror nodes; nil = sync names none.
+	ClientMirrors *ClientMirrors
 	// ClientDebugSlotWait is how long a delivery of logs waits for the one slot of the process (it unpacks, cleans and stores one at a
 	// time); zero = 8 seconds. ClientDebugAttemptsPerHour is how many deliveries a person may bring to the reading of the body in an
 	// hour, broken ones too; zero = 6, negative = no limit.
@@ -370,8 +372,16 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if ip.IsValid() {
 		client = auth.ClientKey(r.Context(), ip) // the key of every limit per client
 	}
+	behindMirror := auth.BehindMirror(r.Context())
 	if route := clientAPIRoute(r, h.prefix); route != "" {
-		h.serveClientAPI(w, r, route, client)
+		switch sealed := route == "sealed"; {
+		case sealed != behindMirror: // a device's key never goes through a mirror in the open, and sealed requests come by no other way
+			h.clientAPIMiss(w, r, client, h.blocked(r.Context(), client))
+		case sealed:
+			h.serveClientSealed(w, r, client)
+		default:
+			h.serveClientAPI(w, r, route, client)
+		}
 		return
 	}
 	token, sub, ok := subclient.RouteOf(r, h.prefix)
@@ -425,6 +435,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case sub == "telegram" || strings.HasPrefix(sub, "telegram/"):
 		h.serveTelegram(w, r, token, sub, client, now)
+		return
+	case sub == "client/enrol" && behindMirror: // the mirror would read the new key
+		h.decoy.ServeHTTP(w, r)
 		return
 	case sub == "client/enrol":
 		h.serveEnrol(w, r, token, client, now)
@@ -795,7 +808,7 @@ func (h *handler) headers(w http.ResponseWriter, r *http.Request, token string, 
 		// kl!ck sends the reports of its local server check only to a panel that says it takes them, and of what version.
 		hd.Set(subhdr.ProbeReport, strconv.Itoa(clientprobe.Version))
 	}
-	if clientCapsPresent(r) && h.cfg.Settings != nil && h.cfg.Settings.ClientAPIEnabled(ctx) {
+	if clientCapsPresent(r) && !auth.BehindMirror(ctx) && h.cfg.Settings != nil && h.cfg.Settings.ClientAPIEnabled(ctx) {
 		// This is written only by the app response writers; the public HTML page has its own writer above.
 		hd.Set(subhdr.MistgateClientAPI, "1")
 	}

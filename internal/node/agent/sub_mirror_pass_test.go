@@ -132,7 +132,7 @@ func passTo(t *testing.T, p *passPanel) *passSite { return newPassSite(t, p.URL,
 
 // patient gives the panel all the time a busy machine may need, and no failure is a wait in vain.
 func (p *mirrorPass) patient() {
-	p.dialWait, p.snapshotWait, p.panelWait, p.vain = passLong, passLong, passLong, passLong
+	p.dialWait, p.snapshotWait, p.panelWait, p.sealedWait, p.vain = passLong, passLong, passLong, passLong, passLong
 }
 
 func (s *passSite) closedBreaker() { s.h.pass.until = time.Time{} }
@@ -763,6 +763,12 @@ func TestSubMirrorPassWaits(t *testing.T) {
 	}
 	if d := took(s.list); d >= passLong {
 		t.Errorf("with a snapshot: %v", d)
+	}
+	s.h.pass.sealedWait = 20 * time.Millisecond
+	if d := took(func() *httptest.ResponseRecorder {
+		return s.send(passRequest("POST", mirrorPrefix+"/client/sealed", "sealed"))
+	}); d >= passLong {
+		t.Errorf("a sealed request: %v", d)
 	}
 	s.h.pass.panelWait = 400 * time.Millisecond
 	if d := took(func() *httptest.ResponseRecorder { return s.app(mirrorTokA, mirrorHappUA, "") }); d < 400*time.Millisecond {

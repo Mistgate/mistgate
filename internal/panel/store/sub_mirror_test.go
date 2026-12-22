@@ -279,8 +279,8 @@ func subMirrorBatchProof(t *testing.T, st *Store) {
 		}
 	}
 	choices()
-	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_smb', 1)`)
-	choices(SubMirrorChoice{NodeID: "nod_smb", CreatedAt: 1})
+	exec(`INSERT INTO sub_mirror (node_id, created_at, name) VALUES ('nod_smb', 1, 'm1.example.com')`)
+	choices(SubMirrorChoice{NodeID: "nod_smb", CreatedAt: 1, Name: "m1.example.com"})
 	mirrorFlag(true)
 	get(0, 1000, nil, 0, false, false)
 	get(7, 1000, nil, 0, false, true) // an empty table and a node that holds something

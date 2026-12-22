@@ -38,6 +38,23 @@ of the request, not by the agent's session.
 - Ed25519 signs the whole record, the ciphertext included, so a node checks a record without knowing the token.
 - The format has a version. Another repository implements it from the byte layout and the fixed test vector.
 
+**The Mistgate client goes through a mirror sealed.** It needs no snapshots, since it keeps the last answer itself; it needs a way
+to the living panel. Its device key is a lasting secret, so a mirror never sees it. The client seals its sync with HPKE (RFC 9180,
+`crypto/hpke`) for a key of the panel, and the panel seals the answer with a key exported from the same context. The node passes
+bytes: it cannot read, forge or replay them.
+
+- The format is `internal/submirror/client.go`, and its bytes are frozen with test vectors made outside Go. Another format gets another
+  path and another field of sync.
+- Sync names the mirrors and the public key (`mirrors`) to a client that announced `mirrors=2`, in every answer while there is a
+  mirror. When the list cannot be read the answer is `503 retry`, since an answer without the field tells the client to forget them.
+- The private key is `vault.Derive` with a generation in its label, pinned by a test. A client whose panel is blocked has no other way
+  to learn a new key, so a change of it must accept the old one for a year. That change is not built.
+- A request carries its time, five minutes of difference at most, and is taken once: its bytes are remembered for fifteen minutes in
+  the limiter. The mark is set after the device is found and before the budget, so a stranger cannot fill it and a recorded
+  request cannot spend the budget of a device.
+- With a node's pass the panel answers the open sync, leave, debug and enrolment with the decoy, and does not announce the client API.
+  Without one it answers a sealed request so.
+
 **The mirror key is derived from the vault master key** (`vault.Derive`, a label of its own with a generation number).
 Nothing new is stored, and a backup restores it. It is neither the release key nor the fleet CA. Agents get the public
 half over their link, the client in its sync.
@@ -61,10 +78,13 @@ that of the last device instead, for the panel or for a group.
 
 - Without the panel a mirror repeats only what it holds: the snapshot of that device and format. For a link it knows,
   another device or format, a browser (a static page without data) and the calls of the user page get 503, and so do the
-  sync and leave of the Mistgate client with a key of the right shape. Everything else, a link whose snapshots have all
-  expired or been revoked included, gets the node's decoy.
-- An app with one URL does not switch by itself: the person adds the mirror's address. The Mistgate client will switch
-  on its own once it learns the mirrors.
+  open sync and leave of the Mistgate client with a key of the right shape. Everything else gets the node's decoy, a sealed
+  request and a link whose snapshots have all expired or been revoked included.
+- An app with one URL does not switch by itself: the person adds the mirror's address. The Mistgate client learns the mirrors from
+  its sync and switches on its own.
+- Sealing protects the Mistgate client only. The mirror still sees when it asks and from what address, and the size of the
+  answer to a kilobyte. A person who also opens the page or another app through the same mirror gives it the subscription token, and
+  with that the servers and the keys of those apps.
 - A mirror node sees the token and the answer of each request it serves, because it ends the TLS. The no-logging rule
   for tokens, addresses and answers applies there too. Whoever controls a running mirror can read what passes through it
   and, for apps that check no signature, change it.

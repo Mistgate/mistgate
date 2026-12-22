@@ -38,6 +38,7 @@ const (
 	mirrorDialWait     = 3 * time.Second  // connect and TLS
 	mirrorSnapshotWait = 4 * time.Second  // the whole answer, when a snapshot can stand in for it
 	mirrorPanelWait    = 12 * time.Second // and when nothing can
+	mirrorSealedWait   = 9 * time.Second  // of the Mistgate client, which gives a mirror 10 s: the node must see the silence first
 	mirrorVain         = time.Second      // a failure after this long is a wait worth sparing the others
 	mirrorAway         = 15 * time.Second // after waiting in vain; then one request looks again
 	mirrorSayEvery     = time.Minute      // the log: any client can bring about an unmarked answer
@@ -54,7 +55,7 @@ type mirrorPass struct {
 	now       func() time.Time
 	places    *mirrorPlaces
 	// Fields so that tests can shorten them.
-	dialWait, snapshotWait, panelWait, vain, away time.Duration
+	dialWait, snapshotWait, panelWait, sealedWait, vain, away time.Duration
 
 	mu      sync.Mutex
 	until   time.Time // nobody waits for the panel until then; zero = requests go on to it
@@ -73,7 +74,7 @@ func newMirrorPass(nodeID string, role *mirrorRole, now func() time.Time) *mirro
 		return nil // mirrorRole.valid has parsed it
 	}
 	p := &mirrorPass{base: base, auth: nodeID + " " + role.PassSecret, now: now, places: newMirrorPlaces(mirrorPassAtOnce, mirrorPassEach),
-		dialWait: mirrorDialWait, snapshotWait: mirrorSnapshotWait, panelWait: mirrorPanelWait, vain: mirrorVain, away: mirrorAway}
+		dialWait: mirrorDialWait, snapshotWait: mirrorSnapshotWait, panelWait: mirrorPanelWait, sealedWait: mirrorSealedWait, vain: mirrorVain, away: mirrorAway}
 	// No Proxy: the environment's does not apply. No compression of its own: the client's Accept-Encoding goes through.
 	p.transport = &http.Transport{DialTLSContext: p.dial, DisableCompression: true, DisableKeepAlives: true,
 		MaxResponseHeaderBytes: 32 << 10}
@@ -216,8 +217,11 @@ func (h *subMirrorHandler) serveLive(w http.ResponseWriter, r *http.Request, key
 	}
 	holds := h.holds(key, r)
 	wait := p.panelWait
-	if holds && len(body) == 0 {
+	switch {
+	case holds && len(body) == 0:
 		wait = p.snapshotWait
+	case r.URL.Path == h.prefix+"/client/sealed":
+		wait = p.sealedWait
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
