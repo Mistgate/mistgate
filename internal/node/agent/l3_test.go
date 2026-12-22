@@ -1207,13 +1207,16 @@ func TestTunnelResolverFollowsFirewall(t *testing.T) {
 	}
 	x.tun.setErr(nil)
 	mustApply(t, x.panel, fullState(3))
-	select {
-	case got := <-calls:
-		if len(got) != 0 {
-			t.Fatalf("addresses %v", got)
+	// The firewall works again, so the agent's own retry may ask for the addresses of revision 2 once more before revision
+	// 3 is applied.
+	removal := time.After(time.Second)
+	for removed := false; !removed; {
+		select {
+		case got := <-calls:
+			removed = len(got) == 0
+		case <-removal:
+			t.Fatal("no removal call")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("no removal call")
 	}
 	if opened() {
 		t.Error("the resolver port stays open without a tunnel")
