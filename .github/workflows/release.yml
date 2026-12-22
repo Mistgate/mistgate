@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read # to see the ci run of the tagged commit
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -73,6 +74,24 @@ jobs:
             echo "stable and testing tags must point to a commit on origin/main or an origin/release/* branch" >&2
             exit 1
           fi
+      # A release is built from a commit whose ci run passed. A pull request's run tests a merge, not the commit itself.
+      - name: Check that ci passed on the tagged commit
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")] | length')
+          if [[ "$passed" -gt 0 ]]; then exit 0; fi
+          if [[ "$TAG" =~ -dev\.[1-9][0-9]*$ ]]; then
+            echo "::warning::no successful ci run of $sha; a development release is built anyway"
+            exit 0
+          fi
+          echo "no successful ci run of $sha: wait for it (or start one: gh workflow run ci.yml --ref <branch>), then re-run this job" >&2
+          exit 1
       - name: Build node binaries
         shell: bash
         env:
