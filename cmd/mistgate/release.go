@@ -455,7 +455,7 @@ func releaseSignWithASNDBLimits(args []string, out io.Writer, now time.Time, asn
 		}
 	}
 	if len(node.Files) > 0 && !slices.ContainsFunc(node.Files, func(f release.File) bool { return strings.HasPrefix(f.Name, "mistgate-asndb-") }) {
-		fmt.Fprintln(out, "WARNING: no mistgate-asndb-data-any among the files: nodes of panels with this release lose their network (ASN) table")
+		fmt.Fprintln(out, "WARNING: no mistgate-asndb-data-any among the files: nodes of panels with this release lose their network (ASN) table; \"mistgate release asndb --out mistgate-asndb-data-any\" makes one")
 	}
 	if edge != nil {
 		body, err := edge.Marshal() // validates: version, size, hash

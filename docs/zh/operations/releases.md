@@ -51,7 +51,7 @@ gh release download "$VERSION" --repo Mistgate/mistgate \
 ../mistgate-signer release sign --key ~/mistgate-release.key --version "$VERSION" --expires 90d \
   ../downloaded/mistgate-node-linux-amd64 ../downloaded/mistgate-node-linux-arm64 \
   ../downloaded/mistgate-linux-amd64 ../downloaded/mistgate-linux-arm64 ../downloaded/mistgate-edge.tar.gz \
-  ../downloaded/mistgate-asndb-data-any --out ../signed
+  $(ls ../downloaded/mistgate-asndb-data-any 2>/dev/null) --out ../signed
 gh release upload "$VERSION" ../signed/manifest.json ../signed/manifest.sig \
   ../signed/panel-manifest.json ../signed/panel-manifest.sig ../signed/panel-manifest.sshsig \
   ../signed/edge-manifest.json ../signed/edge-manifest.sig \
