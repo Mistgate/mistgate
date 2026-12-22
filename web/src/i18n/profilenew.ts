@@ -485,7 +485,7 @@ export const fa: typeof en = {
   "wiz.t.tt.p": "TrustTunnel",
   "wiz.t.tt.w": "VPN درون HTTPS معمولی با گواهی واقعی. کاربر لینک را باز می‌کند یا QR را اسکن می‌کند",
   "wiz.t.tt.need": "نودی با دامنه",
-  "wiz.t.own.t": "خودم تنظیم می‌کنم",
+  "wiz.t.own.t": "خودت تنظیم کن",
   "wiz.t.own.p": "هر پروتکلی",
   "wiz.t.own.w": "همه تنظیمات از صفر، مثل صفحه پروفایل",
   "wiz.mark.start": "با این شروع کن",

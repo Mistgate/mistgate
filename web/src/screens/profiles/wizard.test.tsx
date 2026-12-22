@@ -35,6 +35,7 @@ const mtSchema = JSON.stringify({ type: "object", properties: { port: { type: "i
 // test has it only where a test asks for it (a Cloudflare panel has none)
 const mistSchema = JSON.stringify({ type: "object", properties: { port: { type: "integer", title: "Dedicated TCP port", "x-group": "basics", "x-order": 10 }, sni: { type: "string", title: "Certificate name", "x-group": "basics", "x-order": 20 } } });
 let withMist = false;
+let withCustom = false; // a protocol this wizard has no task for
 let onlyProtocols: string[] | null = null;
 vi.mock("@/lib/api", async (orig) => ({
   ...(await orig<object>()),
@@ -49,6 +50,7 @@ vi.mock("@/lib/api", async (orig) => ({
           // no app of the subscription takes it (the first-party app alone), no domain until the owner names one
           { id: "dnstunnel", displayName: "DNS tunnel", settingsSchemaJson: dnstunnel, defaultSettingsJson: JSON.stringify({ egress: "direct", max_sessions: 64, client_resolvers: ["system", "77.88.8.8", "77.88.8.1"] }), apps: [], experimental: true },
           ...(withMist ? [{ id: "mist", displayName: "Mist", settingsSchemaJson: mistSchema, defaultSettingsJson: JSON.stringify({ port: 9443, sni: "" }), apps: [], experimental: true }] : []),
+          ...(withCustom ? [{ id: "custom", displayName: "Custom", settingsSchemaJson: mtSchema, defaultSettingsJson: JSON.stringify({ port: 444 }), apps: [] }] : []),
         ].filter((p) => !onlyProtocols || onlyProtocols.includes(p.id)),
       }),
     listProfiles: () => Promise.resolve({ profiles: [{ id: "prf_old", name: "Hysteria2 · 8443", protocol: "hysteria2" }] }),
@@ -103,6 +105,7 @@ beforeEach(() => {
   previewErrors = [];
   withMist = false;
   onlyProtocols = null;
+  withCustom = false;
   role = Role.OWNER;
   nodeList = [node(1), node(2)];
   groupList = [group("grp_f", "friends", 14), group("grp_h", "family", 9, ["prf_old"])];
@@ -574,6 +577,37 @@ describe("step 4 and 5, the people and the run", () => {
     await click(button("Fix"));
     expect(document.querySelectorAll(".pw-steps li.pw-cur")[0]?.textContent).toContain("Settings");
   });
+});
+
+it("follows the address on step 2 too: another task or protocol opens its own settings, one the panel does not have opens the tasks", async () => {
+  search = { protocol: "vless", task: "cdn" };
+  await mount();
+  expect(text()).toContain("Node addresses are blocked · VLESS");
+  const go = async (to: Record<string, unknown>) => {
+    search = to;
+    rerender();
+    await settle();
+  };
+  await go({ protocol: "vless" });
+  expect(text()).toContain("Mobile network or office · VLESS");
+  expect(nameBox()!.value).toBe("VLESS · 443");
+  await go({ protocol: "mtproto" });
+  expect(text()).toContain("Telegram won’t open · MTProto");
+  await go({ protocol: "nope" });
+  expect(cards()).toHaveLength(6);
+  expect(card("Telegram won’t open").getAttribute("aria-checked")).toBe("true");
+});
+
+it("a protocol with no task opens by its address; the way back lands on a card the keyboard can reach", async () => {
+  withCustom = true;
+  search = { protocol: "custom" };
+  await mount();
+  expect(text()).toContain("Set it up yourself · Custom");
+  await click(button("Back"));
+  await settle();
+  expect(cards().filter((c) => c.tabIndex === 0 && c.getAttribute("aria-checked") === "true")).toHaveLength(1);
+  await next();
+  expect(search).toEqual({ protocol: "hysteria2" });
 });
 
 it("keeps what was typed on the way to the tasks and back, by the buttons and by the browser; another task starts afresh", async () => {

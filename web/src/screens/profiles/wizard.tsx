@@ -100,8 +100,10 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
 
   const shown = tasks.filter((k) => protocols.some((p) => p.id === k.protocol));
   // VLESS is two tasks: REALITY for mobile networks, or behind a CDN (?task=cdn)
-  const urlTaskId = (): TaskId => (!known ? (shown[0] ?? tasks[0]!).id : urlTask === "cdn" && known.id === "vless" ? "cdn" : taskOfProtocol(known.id));
-  const [pick, setPick] = useState<TaskId>(demo?.task ?? urlTaskId());
+  const urlTaskId = (): TaskId => (!known ? (shown[0]?.id ?? "own") : urlTask === "cdn" && known.id === "vless" ? "cdn" : taskOfProtocol(known.id));
+  const [picking, setPick] = useState<TaskId>(demo?.task ?? urlTaskId());
+  // the card of step 1: a protocol opened by its address may have none, then it is the first
+  const pick: TaskId = shown.some((k) => k.id === picking) ? picking : (shown[0]?.id ?? "own");
   const infoOf = (task: TaskId, id?: string) => protocols.find((p) => p.id === (id ?? taskById(task).protocol)) ?? protocols[0]!;
   const begin = (task: TaskId, id?: string, cdn = ""): Cfg => {
     const info = infoOf(task, id);
@@ -139,17 +141,19 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
     return c;
   };
 
-  // ---- what the URL says: a protocol there is step 2 of it, none is step 1 (Back from the settings lands on the tasks)
+  // ---- what the URL says: a protocol there is step 2 of its task, none (or one the panel does not have) is step 1
   useEffect(() => {
     if (demo || step === 5) return;
-    if (!urlProtocol && step > 1) setStep(1);
-    else if (urlProtocol && step === 1 && known) {
-      const task = urlTaskId();
-      setPick(task);
-      openTask(task, known.id);
+    if (!known) {
+      if (step > 1) setStep(1);
+      return;
     }
+    const task = urlTaskId();
+    if (step > 1 && cfg?.task === task && cfg.protocol === known.id) return;
+    setPick(task);
+    openTask(task, known.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the URL changes
-  }, [urlProtocol]);
+  }, [urlProtocol, urlTask]);
   // (a scene has no address of its own to keep)
   const url = (protocol?: string, task?: TaskId) => {
     if (demo) return;
@@ -439,7 +443,7 @@ function Wizard({ protocols, demo }: { protocols: ProtocolInfo[]; demo?: WizardD
           onOld={(v) => void setOld(v)}
           onAll={setAll}
           onSettings={(s) => edit(s)}
-          onProtocol={(id) => void openTask("own", id)}
+          onProtocol={(id) => (demo ? void openTask("own", id) : url(id))}
           onChangeTask={prev}
         />
       )}
