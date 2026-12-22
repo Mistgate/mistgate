@@ -400,3 +400,24 @@ func TestAnonymousLimitsAreThoseOfTheSite(t *testing.T) {
 		t.Fatalf("limits = %d total, %d per source, want 32 and 8", maxAnonymousConnections, maxAnonymousPerSource)
 	}
 }
+
+// Where tunnels arrive, one address is often many people: a person in the handshake survives dozens of strangers from
+// the same address, which the site's own limit would not allow.
+func TestTunnelLimiterLeavesRoomForASharedAddress(t *testing.T) {
+	l := NewTunnelLimiter()
+	person := fakeSource("198.51.100.7")
+	addFake(l, person)
+	for range MaxTunnelAnonymousPerSource - 1 {
+		addFake(l, fakeSource("198.51.100.7"))
+	}
+	if person.closed.Load() {
+		t.Fatal("pushed out below the limit of one address")
+	}
+	addFake(l, fakeSource("198.51.100.7"))
+	if !person.closed.Load() {
+		t.Fatal("one address is not limited")
+	}
+	if MaxTunnelAnonymousPerSource < 64 || MaxTunnelAnonymous < 2*MaxTunnelAnonymousPerSource {
+		t.Fatalf("limits = %d total, %d of one address", MaxTunnelAnonymous, MaxTunnelAnonymousPerSource)
+	}
+}

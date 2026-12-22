@@ -66,7 +66,8 @@ func (f *Fleet) EnrollInSession(ctx context.Context, token string, csrDER []byte
 	}
 	keyHash := sha256.Sum256(keyDER)
 	now := f.now().UTC()
-	res, err := f.st.Enroll(ctx, hashToken(token), keyHash[:], now, func(nodeID string) (store.CertRow, error) {
+	// Only agents with offline enrolment reach this, and all of them seal the link.
+	res, err := f.st.Enroll(ctx, hashToken(token), keyHash[:], now, true, func(nodeID string) (store.CertRow, error) {
 		return f.ca.issueNode(nodeID, pub, now)
 	})
 	switch {

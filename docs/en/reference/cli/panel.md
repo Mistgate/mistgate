@@ -276,7 +276,7 @@ Run on the panel server, as the panel's service user or root, after you rotated 
 ## mistgate edge
 
 ```text
-mistgate edge deploy --host HOST [--name NAME] [--d1-location LOC] [--bundle DIR | --version vX.Y.Z] [--resume] [--dry-run] [--insecure-skip-signature]
+mistgate edge deploy --host HOST [--name NAME] [--d1-location LOC] [--bundle DIR | --version vX.Y.Z] [--resume] [--allow-older] [--dry-run] [--insecure-skip-signature]
 mistgate edge deploy --host HOST [--name NAME] --rollback [--dry-run]
 mistgate edge setup-link --file FILE
 ```

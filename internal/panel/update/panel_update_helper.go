@@ -211,7 +211,7 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		if errors.Is(err, errRestoreJournalInterruption) {
 			return err // The test seam models a process death: leave the durable journal and filesystem exactly as found.
 		}
-		rbErr := rollbackRestoreJournal(&journal)
+		rbErr := undoRestore(&journal)
 		if rbErr != nil {
 			return errors.Join(fmt.Errorf("panel-update-helper: swap restore data: %w", err), rbErr)
 		}
@@ -219,15 +219,11 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		journalErr := removeRestoreJournal(absoluteData)
 		return restartPanel(errors.Join(failed, journalErr))
 	}
-	if err := removeRestoreStageMarker(absoluteData, markerName); err != nil {
-		err = errors.Join(fmt.Errorf("panel-update-helper: remove restore stage marker: %w", err), rollbackRestoreJournal(&journal))
-		return restartPanel(recordFailure(err))
-	}
 	if err := startPanelService(service, systemctl); err != nil {
 		if stopErr := runSystemctl("stop", service); stopErr != nil {
 			return errors.Join(fmt.Errorf("panel restore failed and rollback could not stop the panel: %w", err), stopErr)
 		}
-		if rbErr := rollbackRestoreJournal(&journal); rbErr != nil {
+		if rbErr := undoRestore(&journal); rbErr != nil {
 			return errors.Join(fmt.Errorf("panel restore failed and rollback could not restore the previous directory: %w", err), rbErr)
 		}
 		failed := recordFailure(fmt.Errorf("panel restore failed and was rolled back: %w", err))
@@ -238,7 +234,7 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 		MadeByVersion: request.MadeByVersion, CompletedUnix: time.Now().UTC().Unix()}
 	if err := writePanelRestoreResultOwned(absoluteData, marker, dataInfo); err != nil {
 		_ = runSystemctl("stop", service)
-		if rbErr := rollbackRestoreJournal(&journal); rbErr != nil {
+		if rbErr := undoRestore(&journal); rbErr != nil {
 			return errors.Join(fmt.Errorf("panel-update-helper: write restore result: %w", err), rbErr)
 		}
 		failed := recordFailure(fmt.Errorf("panel-update-helper: write restore result: %w", err))
@@ -250,12 +246,16 @@ func applyPanelRestore(dataDir, service string, request PanelRestoreRequest, sys
 			return err
 		}
 		_ = runSystemctl("stop", service)
-		if rbErr := rollbackRestoreJournal(&journal); rbErr != nil {
+		if rbErr := undoRestore(&journal); rbErr != nil {
 			return errors.Join(fmt.Errorf("panel-update-helper: commit restore: %w", err), rbErr)
 		}
 		failed := recordFailure(fmt.Errorf("panel-update-helper: commit restore: %w", err))
 		journalErr := removeRestoreJournal(absoluteData)
 		return restartPanel(errors.Join(failed, journalErr))
+	}
+	// the marker goes only now: until the commit it tells the restored tree from the previous one (restore_journal.go)
+	if err := removeRestoreStageMarker(absoluteData, markerName); err != nil {
+		return fmt.Errorf("panel-update-helper: remove restore stage marker: %w", err)
 	}
 	if err := removeRestoreJournal(absoluteData); err != nil {
 		return fmt.Errorf("panel-update-helper: finalize restore journal: %w", err)

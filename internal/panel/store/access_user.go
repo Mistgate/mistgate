@@ -907,12 +907,13 @@ func (a Access) DeleteUsers(ctx context.Context, ids []string) (int, error) {
 	args := []any{accJSON(ids)}
 	results, err := a.s.batch(ctx,
 		Stmt{Query: `DELETE FROM user_network WHERE user_id IN (SELECT value FROM json_each(?))`, Args: args},
-		Stmt{Query: `DELETE FROM user WHERE id IN (SELECT value FROM json_each(?))`, Args: args},
+		// RETURNING: D1 counts the rows that went with them as changed too.
+		Stmt{Query: `DELETE FROM user WHERE id IN (SELECT value FROM json_each(?)) RETURNING id`, Args: args, Returning: true},
 	)
 	if err != nil {
 		return 0, err
 	}
-	return int(results[1].RowsAffected), nil
+	return len(results[1].Rows), nil
 }
 
 // AccessUserState is what the status sweep needs about a user.

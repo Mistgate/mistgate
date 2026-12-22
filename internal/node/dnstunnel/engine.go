@@ -22,6 +22,7 @@ import (
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
+	"github.com/mistgate/mistgate/internal/node/resolver"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/statehash"
 )
@@ -54,14 +55,18 @@ type timings struct {
 var defaultTimings = timings{rescan: 60 * time.Second}
 
 type eng struct {
-	env    engine.Env
-	log    *slog.Logger
-	now    func() time.Time
-	out    func(string) (engine.Egress, error)
-	dns    func() []string
-	users  *ratelimit.Registry
-	key    *nodeKey
-	timing timings
+	env engine.Env
+	log *slog.Logger
+	now func() time.Time
+	out func(string) (engine.Egress, error)
+	dns func() []string
+	// The server's own resolver, what an empty resolver list means: where it is and how the node reaches it. It is often a
+	// loopback or private address, which the egress of the clients refuses; the client chooses only the question.
+	hostDNS func() []string
+	hostOut engine.Egress
+	users   *ratelimit.Registry
+	key     *nodeKey
+	timing  timings
 
 	mu       sync.Mutex
 	inbounds map[string]*inbound
@@ -72,7 +77,8 @@ type eng struct {
 var _ engine.Engine = (*eng)(nil)
 
 func newEngine(env engine.Env, keyPath string, ts timings) *eng {
-	e := &eng{env: env, log: env.Log, now: env.Now, out: env.Egress, dns: env.DNS, users: env.UserLimits, key: &nodeKey{path: keyPath}, timing: ts, inbounds: map[string]*inbound{}}
+	e := &eng{env: env, log: env.Log, now: env.Now, out: env.Egress, dns: env.DNS, hostDNS: resolver.HostResolvers, hostOut: egress.New(nil, egress.AllowPrivate()),
+		users: env.UserLimits, key: &nodeKey{path: keyPath}, timing: ts, inbounds: map[string]*inbound{}}
 	if e.log == nil {
 		e.log = slog.Default()
 	}

@@ -319,7 +319,7 @@ func TestHostResolversAndRebuild(t *testing.T) {
 	old := resolvConf
 	resolvConf = path
 	defer func() { resolvConf = old }()
-	if got := hostResolvers(); !reflect.DeepEqual(got, []string{"127.0.0.53", "2001:db8::1"}) {
+	if got := HostResolvers(); !reflect.DeepEqual(got, []string{"127.0.0.53", "2001:db8::1"}) {
 		t.Fatal(got)
 	}
 	servers := []string{"192.0.2.1"}
@@ -946,7 +946,7 @@ func TestHostResolversMissingFile(t *testing.T) {
 	old := resolvConf
 	resolvConf = filepath.Join(t.TempDir(), "absent")
 	defer func() { resolvConf = old }()
-	if got := hostResolvers(); got != nil {
+	if got := HostResolvers(); got != nil {
 		t.Fatal(got)
 	}
 }

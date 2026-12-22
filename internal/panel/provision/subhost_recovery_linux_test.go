@@ -187,7 +187,7 @@ fi
 	}
 	identityPEM, certPEM := recoveryTestCertificate(t, nodeID, now, 1)
 	write(identity, identityPEM, 0o600)
-	if _, err := st.Enroll(ctx, []byte("token"), []byte("csr"), now, func(string) (store.CertRow, error) {
+	if _, err := st.Enroll(ctx, []byte("token"), []byte("csr"), now, false, func(string) (store.CertRow, error) {
 		return store.CertRow{Serial: "1", NodeID: nodeID, CAID: ca.ID, PEM: certPEM,
 			NotBefore: now.Add(-time.Minute), NotAfter: now.Add(time.Hour), IssuedAt: now}, nil
 	}); err != nil {

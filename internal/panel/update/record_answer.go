@@ -17,8 +17,8 @@ func (s *Service) RecordAnswer(ctx context.Context, nodeID, requestID string, re
 	}
 	answer := proto.Clone(result).(*agentv1.CommandResult)
 	answer.RequestId = requestID
-	answer.Detail = store.Clip(answer.Detail, 200)
-	answer.Error = store.Clip(answer.Error, 200)
+	answer.Detail = store.CleanClip(answer.Detail, 200)
+	answer.Error = store.CleanClip(answer.Error, 200)
 	data, err := protojson.Marshal(answer)
 	if err != nil {
 		return err

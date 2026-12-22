@@ -54,7 +54,6 @@ esac`,
 		return false
 	}
 	for _, want := range []string{
-		"ufw allow 2222/tcp", // the SSH rule: never tagged, so retire never removes it
 		"ufw allow 443/tcp comment mistgate-node-provision-v1",
 		"ufw allow 443/udp comment mistgate-node-provision-v1",
 	} {
@@ -69,8 +68,12 @@ esac`,
 		if strings.Contains(got, "--reload") {
 			t.Errorf("firewalld was reloaded: %q", got)
 		}
+		// the panel came in through the SSH port: the owner's own rule for it, whatever it limits, stays as it is
+		if strings.Contains(got, "2222") {
+			t.Errorf("the SSH port got a rule: %q", got)
+		}
 	}
-	for _, rule := range []string{"2222/tcp", "80/tcp", "443/tcp", "443/udp"} {
+	for _, rule := range []string{"80/tcp", "443/tcp", "443/udp"} {
 		if !has("firewall-cmd --zone=public --add-port="+rule) || !has("firewall-cmd --zone=public --add-port="+rule+" --permanent") {
 			t.Errorf("firewalld %s not added at runtime and permanently: %q", rule, calls)
 		}

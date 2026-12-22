@@ -6,6 +6,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/agentlink"
 )
 
 // outbox holds the reliable messages (StatsBatch, Event) until the panel acks them. seq is strictly
@@ -30,14 +31,25 @@ func newOutbox(maxCount, maxBytes int) *outbox {
 	return &outbox{next: 1, maxCount: maxCount, maxBytes: maxBytes}
 }
 
-// push assigns the next seq and queues the message (msg.Seq must be left zero).
+// maxMessageBytes is the largest message a session can carry: a sealed link frame, and the mTLS endpoint reads no more.
+const maxMessageBytes = agentlink.MaxFrameSize - agentlink.SealOverhead
+
+// push assigns the next seq and queues the message (msg.Seq must be left zero). A message no session can carry is not
+// queued and gets 0: it would stay at the head and end every session that resends it.
 func (o *outbox) push(msg *pb.ConnectRequest) uint64 {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	msg.Seq = o.next
+	size := proto.Size(msg)
+	if size > maxMessageBytes {
+		if msg.GetStats() != nil {
+			o.dropped++
+		}
+		return 0
+	}
 	o.next++
 	o.q = append(o.q, msg)
-	o.bytes += proto.Size(msg)
+	o.bytes += size
 	// Only stats are dropped, and only for a stats push: events stay and the stats_dropped event itself
 	// cannot trigger another round of dropping.
 	if msg.GetStats() != nil {

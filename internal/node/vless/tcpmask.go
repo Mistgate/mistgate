@@ -1,6 +1,7 @@
 package vless
 
 import (
+	"container/list"
 	"encoding/binary"
 	"errors"
 	"net"
@@ -21,6 +22,11 @@ import (
 )
 
 const tcpConnMaskMessageName = "mistgate.node.vless.ConnectionTracker"
+
+// What a REALITY connection that has not named a key yet may hold. Each one is a socket here and one to the target site,
+// and only the site decides how long a silent one lives: a time limit of the node's own would tell it from the site. Past
+// maxStrangers the oldest is closed.
+const maxStrangers = 2048
 
 var (
 	tcpConnMaskDescriptor protoreflect.MessageDescriptor
@@ -59,10 +65,14 @@ type tcpConnTracker struct {
 	mu     sync.Mutex
 	conns  map[*trackedTCPConn]struct{}
 	closed bool
+	// strangers are the REALITY connections with no key yet, oldest first.
+	strangers    list.List
+	maxStrangers int
 }
 
 func newTCPConnTracker(inboundID string, generation uint64) *tcpConnTracker {
-	return &tcpConnTracker{key: tcpConnTrackerKey{inboundID: inboundID, generation: generation}, conns: make(map[*trackedTCPConn]struct{})}
+	return &tcpConnTracker{key: tcpConnTrackerKey{inboundID: inboundID, generation: generation}, conns: make(map[*trackedTCPConn]struct{}),
+		maxStrangers: maxStrangers}
 }
 
 func (t *tcpConnTracker) register() {
@@ -113,8 +123,33 @@ func (t *tcpConnTracker) track(conn net.Conn) net.Conn {
 			t.byAddr[ap] = tracked
 		}
 	}
+	var evicted *trackedTCPConn
+	if t.reality {
+		tracked.stranger = t.strangers.PushBack(tracked)
+		if t.strangers.Len() > t.maxStrangers {
+			evicted = t.strangers.Remove(t.strangers.Front()).(*trackedTCPConn)
+			evicted.stranger = nil
+		}
+	}
 	t.mu.Unlock()
+	if evicted != nil {
+		_ = evicted.Close()
+	}
 	return tracked
+}
+
+// known takes a connection that has named a key out of the strangers.
+func (t *tcpConnTracker) known(c *trackedTCPConn) {
+	t.mu.Lock()
+	t.forgetStrangerLocked(c)
+	t.mu.Unlock()
+}
+
+func (t *tcpConnTracker) forgetStrangerLocked(c *trackedTCPConn) {
+	if c.stranger != nil {
+		t.strangers.Remove(c.stranger)
+		c.stranger = nil
+	}
 }
 
 func (t *tcpConnTracker) remove(conn *trackedTCPConn) {
@@ -123,6 +158,7 @@ func (t *tcpConnTracker) remove(conn *trackedTCPConn) {
 	if t.byAddr != nil && t.byAddr[conn.addr] == conn {
 		delete(t.byAddr, conn.addr)
 	}
+	t.forgetStrangerLocked(conn)
 	t.mu.Unlock()
 }
 
@@ -136,6 +172,7 @@ func (t *tcpConnTracker) kexOfAddr(addr netip.AddrPort) (kex helloKex, first, fo
 	if c == nil {
 		return kexUnknown, false, false
 	}
+	t.known(c)
 	return c.kexKind(), c.kexClaimed.CompareAndSwap(false, true), true
 }
 
@@ -154,6 +191,8 @@ type trackedTCPConn struct {
 	asn     uint32
 	once    sync.Once
 	addr    netip.AddrPort // the key in tracker.byAddr, when it has one
+	// stranger is the place in tracker.strangers, nil once a key is named; written under tracker.mu.
+	stranger *list.Element
 
 	// links/3. The start of the connection (hello), read by one reader at a time (REALITY, then the VLESS handler) until
 	// peeked; session is the key of the first request on the connection (dispatch). kex is the ClientHello classification
@@ -244,6 +283,7 @@ func (c *trackedTCPConn) markSession(cs *credState) bool {
 	if !c.session.CompareAndSwap(nil, cs) {
 		return false
 	}
+	c.tracker.known(c)
 	if c.tracker.reality && c.kexClaimed.CompareAndSwap(false, true) {
 		cs.countKex(c.kexKind())
 	}

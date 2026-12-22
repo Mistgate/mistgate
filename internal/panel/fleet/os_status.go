@@ -10,7 +10,6 @@ import (
 
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	"github.com/mistgate/mistgate/internal/node/osupdate"
-	"github.com/mistgate/mistgate/internal/panel/store"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -50,18 +49,18 @@ func clipOsStatusText(s *agentv1.OsStatus) {
 	if s == nil {
 		return
 	}
-	s.DistroId = store.Clip(s.DistroId, 64)
-	s.DistroVersion = store.Clip(s.DistroVersion, 64)
-	s.KernelRunning = store.Clip(s.KernelRunning, 128)
-	s.KernelNewest = store.Clip(s.KernelNewest, 128)
-	s.Apt = store.Clip(s.Apt, 32)
-	s.AutoUpdates = store.Clip(s.AutoUpdates, 32)
-	s.AwgModuleNext = store.Clip(s.AwgModuleNext, 32)
-	s.Container = store.Clip(s.Container, 48)
-	s.BootIdHash = store.Clip(s.BootIdHash, 32)
-	s.Error = store.Clip(s.Error, 32)
-	s.AwgSource = store.Clip(s.AwgSource, 32)
-	s.AptLockHolder = store.Clip(s.AptLockHolder, 128)
+	s.DistroId = clipText(s.DistroId, 64)
+	s.DistroVersion = clipText(s.DistroVersion, 64)
+	s.KernelRunning = clipText(s.KernelRunning, 128)
+	s.KernelNewest = clipText(s.KernelNewest, 128)
+	s.Apt = clipText(s.Apt, 32)
+	s.AutoUpdates = clipText(s.AutoUpdates, 32)
+	s.AwgModuleNext = clipText(s.AwgModuleNext, 32)
+	s.Container = clipText(s.Container, 48)
+	s.BootIdHash = clipText(s.BootIdHash, 32)
+	s.Error = clipText(s.Error, 32)
+	s.AwgSource = clipText(s.AwgSource, 32)
+	s.AptLockHolder = clipText(s.AptLockHolder, 128)
 	clipOSList(s.Notable, 256)
 	clipOSList(s.RebootReasons, 64)
 	clipOSList(s.Held, 64)
@@ -71,34 +70,34 @@ func clipOsStatusText(s *agentv1.OsStatus) {
 	clipOSList(s.SecurityStuck, 64)
 	for _, k := range s.Kernels {
 		if k != nil {
-			k.Version = store.Clip(k.Version, 128)
-			k.Headers = store.Clip(k.Headers, 32)
-			k.Module = store.Clip(k.Module, 32)
-			k.Packages = store.Clip(k.Packages, 32)
+			k.Version = clipText(k.Version, 128)
+			k.Headers = clipText(k.Headers, 32)
+			k.Module = clipText(k.Module, 32)
+			k.Packages = clipText(k.Packages, 32)
 		}
 	}
 	if j := s.Job; j != nil {
-		j.JobId = store.Clip(j.JobId, 64)
-		j.Action = store.Clip(j.Action, 32)
-		j.Mode = store.Clip(j.Mode, 32)
-		j.State = store.Clip(j.State, 32)
-		j.Phase = store.Clip(j.Phase, 32)
-		j.Code = store.Clip(j.Code, 64)
-		j.Reason = store.Clip(j.Reason, 256)
-		j.Reboot = store.Clip(j.Reboot, 32)
-		j.HeldReason = store.Clip(j.HeldReason, 64)
-		j.KernelFrom = store.Clip(j.KernelFrom, 128)
-		j.KernelTo = store.Clip(j.KernelTo, 128)
-		j.AptLockHolder = store.Clip(j.AptLockHolder, 128)
-		j.NoteCode = store.Clip(j.NoteCode, 64)
-		j.Note = store.Clip(j.Note, 256)
+		j.JobId = clipText(j.JobId, 64)
+		j.Action = clipText(j.Action, 32)
+		j.Mode = clipText(j.Mode, 32)
+		j.State = clipText(j.State, 32)
+		j.Phase = clipText(j.Phase, 32)
+		j.Code = clipText(j.Code, 64)
+		j.Reason = clipText(j.Reason, 256)
+		j.Reboot = clipText(j.Reboot, 32)
+		j.HeldReason = clipText(j.HeldReason, 64)
+		j.KernelFrom = clipText(j.KernelFrom, 128)
+		j.KernelTo = clipText(j.KernelTo, 128)
+		j.AptLockHolder = clipText(j.AptLockHolder, 128)
+		j.NoteCode = clipText(j.NoteCode, 64)
+		j.Note = clipText(j.Note, 256)
 		clipOSList(j.SourcesFailed, 128)
 	}
 }
 
 func clipOSList(values []string, limit int) {
 	for i := range values {
-		values[i] = store.Clip(values[i], limit)
+		values[i] = clipText(values[i], limit)
 	}
 }
 

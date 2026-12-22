@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	pb "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/node/awg"
 	"github.com/mistgate/mistgate/internal/node/egress"
 	"github.com/mistgate/mistgate/internal/node/engine"
@@ -382,5 +383,38 @@ func TestWireEgressTellsPeopleApart(t *testing.T) {
 	}
 	if _, ok := e.(interface{ ForUser(string) engine.Egress }); !ok {
 		t.Fatalf("%T hides ForUser", e)
+	}
+}
+
+// The UDP sessions of one person are counted: the one past the limit ends the session quiet the longest. The node
+// resolver's address opens no socket, so this costs nothing.
+func TestWireEgressLimitsAPersonsUDPSessions(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverOn: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := cfg.Egress("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	person := engine.ForUser(e, "usr_a")
+	var sessions []engine.EgressUDP
+	for range egress.UDPPerPerson + 1 {
+		u, err := person.UDP(dnsdefaults.NodeResolver + ":53")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { u.Close() })
+		sessions = append(sessions, u)
+	}
+	done := make(chan error, 1)
+	go func() { _, _, err := sessions[0].ReadFrom(make([]byte, 512)); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("the oldest session still reads")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the oldest session is still open")
 	}
 }

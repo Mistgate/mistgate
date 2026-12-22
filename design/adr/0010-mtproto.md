@@ -61,11 +61,13 @@ stranger sees the node's decoy site) or someone else's (a stranger is spliced to
   compared lower case without a trailing dot), `fallback` (`decoy` or `site`) and `idle_timeout_secs` (60-86400,
   default 600), next to the existing `handshake_timeout_secs` (default now 10 s), `replay_window_secs`,
   `ignore_time_skew` and `prefer_ipv6`.
-- **What a stranger may cost.** Handshake slots: 1024 per inbound and 32 per peer, taken in the accept loop before a
-  goroutine is started (`ServeListener`); over the limit a connection is closed at once. A hard handshake deadline from
-  the first byte to the DC connection. A failure budget per peer: a scan that ends without a match (or a replayed hello)
-  spends one unit, 16 at once and one more every 4 s; with none left the hello goes to the fallback without a scan, and
-  a scan that authenticates is refunded. The budgets live in 8192 slots, two per address chosen by a keyed hash, and an
+- **What a stranger may cost.** Handshake slots: 1024 per inbound and 256 per peer, taken in the accept loop before a
+  goroutine is started (`ServeListener`); over a limit the oldest pending connection is closed to make room, of the peer
+  itself or of the peer with the most. A hard handshake deadline from the first byte to the DC connection. A failure
+  budget per peer: a scan that ends without a match (or a replayed hello) spends one unit, 16 at once and one more every
+  4 s; with none left the hello waits for the one lane that all such peers share, so their scans cost at most one core,
+  and a scan that authenticates is refunded. One peer address may be many people (a relay of the node, a carrier's NAT;
+  the node does not learn the address behind it), which is why no limit turns a new connection away. The budgets live in 8192 slots, two per address chosen by a keyed hash, and an
   address's budget is the fuller of its two (count-min with conservative update): memory is constant (64 KB) whatever
   the number of addresses, and another address limits a client only when both its slots are spent. Hellos for another
   SNI never cost a scan.
@@ -129,9 +131,9 @@ Not read: the removed core, its design notes, and the project it was translated 
 - A careful prober can still tell the fake flight from a real one: one application data record of random length where
   a real TLS 1.3 server (and the node's own decoy, a Go server) sends four, and an X25519 key share where Go would pick
   X25519MLKEM768 for a client that offers it.
-- A client whose two budget slots are both shared with spent ones, or who shares a NAT with someone sending bad hellos
-  for the domain, is turned away until the budget refills. A botnet with many addresses still costs CPU; a global budget
-  would instead turn every client away during it.
+- A client whose two budget slots are both shared with spent ones, or who shares a NAT or a relay with someone sending
+  bad hellos for the domain, waits behind those hellos in the shared lane. A botnet with many addresses still costs CPU
+  until their budgets are spent; a global budget would turn every client away during it.
 - The replay cache lives in memory; after a restart only the clock window protects (and nothing with
   `ignore_time_skew`). 64 key holders making fresh hellos at full rate can still fill it.
 

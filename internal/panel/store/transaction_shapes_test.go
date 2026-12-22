@@ -48,6 +48,7 @@ var transactionShape1 = map[string]string{
 	"node_dns.go:SetNodeOptions":                     "Replaces a node's offered presets with the input rows in one fixed batch.",
 	"node_dns.go:SetLinkOptions":                     "Replaces the presets offered for the link apps with the input rows in one fixed batch.",
 	"node_dns.go:ResetUserNodeChoices":               "Deletes a person's picks per node and for the link apps in one fixed batch.",
+	"rows.go:execRows":                               "The pieces of one insert of many rows run in one fixed batch.",
 	"port_check.go:PutTCPChecks":                     "Deletes a node's TCP check rows and inserts the new ones in one fixed batch.",
 	"udp_path_loss.go:PutPortChecksAndUDPPathLosses": "Saves per-port verdicts and changes their path-loss rows together in one fixed batch.",
 	"udp_path_loss.go:UpdateUDPPathLosses":           "Deletes cleared sender-to-target losses and upserts current path losses in one fixed batch.",

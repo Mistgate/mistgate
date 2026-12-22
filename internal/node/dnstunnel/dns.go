@@ -12,13 +12,27 @@ import (
 
 const maxDNSServers = 3
 
-// dnsServers are the node's resolvers (Env.DNS: the setting of the node or its default) as "host:port", the first few.
+// dnsServers are the node's resolvers (Env.DNS, the setting of the node) as "host:port", the first few; none means the
+// server's own resolver (hostServers).
 func (e *eng) dnsServers() []string {
 	if e.dns == nil {
 		return nil
 	}
+	return withPorts(e.dns())
+}
+
+// hostServers is the server's own resolver, as Go's resolver reads it for the other engines: 127.0.0.1 when
+// resolv.conf names none.
+func (e *eng) hostServers() []string {
+	if s := withPorts(e.hostDNS()); len(s) > 0 {
+		return s
+	}
+	return []string{"127.0.0.1:53"}
+}
+
+func withPorts(servers []string) []string {
 	var out []string
-	for _, s := range e.dns() {
+	for _, s := range servers {
 		if s == "" {
 			continue
 		}
