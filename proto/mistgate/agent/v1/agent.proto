@@ -1270,7 +1270,8 @@ message StatsBatch {
   ResolverHealth resolver = 19;
   // What the node resolver did since the previous batch that carried this field (agents with "node-resolver/2"): increments,
   // never totals, sent once a minute; the other batches have none. A coalescer adds them field by field. A restart of the
-  // agent loses at most the last minute.
+  // agent loses at most the last minute; after a long break of the link the agent's queue drops its oldest batches (see
+  // "RELIABLE MESSAGES"), and their counts are lost with them.
   ResolverCounters resolver_counters = 20;
 }
 
@@ -1282,15 +1283,17 @@ message ResolverHealth {
   ResolverCheck check = 2;
   // How long that check took; 0 = none.
   uint32 latency_ms = 3;
-  // What is wrong: "listen_failed" (no socket could be opened for the tunnel interfaces), "firewall_failed" (their nft or
-  // UFW rules could not be set), "probe_timeout" or "probe_failed" (the self check). Empty = nothing.
+  // What is wrong. With check = FAILED it is always "probe_timeout" or "probe_failed" (the self check); else
+  // "listen_failed" (no socket could be opened for the tunnel interfaces) or "firewall_failed" (their nft or UFW rules could
+  // not be set); empty = nothing.
   string error_code = 4;
   // When the check ran (corrected agent time); 0 = not yet.
   int64 checked_unix = 5;
   // Names in the block list the node blocks with now, and when the agent got that list; 0 = none.
   uint32 block_names = 6;
   int64 block_updated_unix = 7;
-  // The latch of NodeSettings.node_resolver_standby as the agent holds it: the panel stores it again when it does not have it
+  // The node is marked: the latch of NodeSettings.node_resolver_standby as the agent holds it (a subscription may carry the
+  // address of this node's resolver; that does not say anybody has it). The panel stores the mark again when it does not have it
   // (after a restore of an older backup).
   bool address_given = 8;
 }
@@ -1302,7 +1305,7 @@ enum ResolverMode {
   RESOLVER_MODE_SELF = 1;
   // Switched on, it forwards to NodeSettings.dns_resolvers.
   RESOLVER_MODE_SERVERS = 2;
-  // Switched off, the address was given: it only forwards (see NodeSettings.node_resolver_standby).
+  // Switched off, but marked: it only forwards (see NodeSettings.node_resolver_standby).
   RESOLVER_MODE_STANDBY = 3;
 }
 
@@ -1325,7 +1328,8 @@ message ResolverCounters {
   uint64 cache_hits = 2;
   // Of them, blocked by the list.
   uint64 blocked = 3;
-  // Of them, answered through the fallback servers.
+  // Times the fallback servers were asked, cache refreshes included (so not a share of queries). 0 in STANDBY, where
+  // forwarding is the normal way.
   uint64 fallbacks = 4;
   // Of them, answered SERVFAIL.
   uint64 servfail = 5;
@@ -2293,13 +2297,13 @@ message NodeSettings {
   // network table when this differs from its copy and the node resolver is on. Empty = the panel has no list to give: the
   // agent keeps the one it has. Read only by agents with "resolver-block/1".
   string resolver_blocklist_sha256 = 23;
-  // true = the address of this node's resolver has been given to somebody, so the node keeps answering at the resolver's
-  // addresses also after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public
-  // resolvers), blocks nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings
-  // and never takes it back, so a false that follows a true is ignored. The panel sends it once it has stored that the
-  // address was given, also while the resolver is on: it has to be on the node's disk before the switch goes off. false (the
-  // default, and what a panel that predates the field sends) on a node that never had true changes nothing. Read only by
-  // agents with "node-resolver/2".
+  // true = the node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands
+  // the address out, so it does not say that anybody has it. A marked node keeps answering at the resolver's addresses also
+  // after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public resolvers), blocks
+  // nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings and never takes it
+  // back, so a false that follows a true is ignored. The panel sends it as soon as the mark is stored, also while the resolver
+  // is on: it has to be on the node's disk before the switch goes off. false (the default, and what a panel that predates the
+  // field sends) on a node that never had true changes nothing. Read only by agents with "node-resolver/2".
   bool node_resolver_standby = 25;
   // Test builds of an earlier design read field 16.
   reserved 16;

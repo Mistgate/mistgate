@@ -90,6 +90,8 @@ var tokenProcedures = map[string]int{
 	adminv1connect.UserServiceGetUserConnectionProcedure:   TokenAccessDirect,
 	adminv1connect.NodeServiceGetFleetConnectionsProcedure: TokenAccessDirect,
 	adminv1connect.NodeServiceGetNetworksProcedure:         TokenAccessDirect,
+	// The node resolver of every node: states, counts, node names and versions, no address and no name anybody asked. GetNode shows the same.
+	adminv1connect.NodeServiceGetResolverFleetProcedure: TokenAccessDirect,
 	// The nodes' saved journal (agent.proto JournalEntry): warnings and errors, addresses cut on the node and in the panel.
 	adminv1connect.NodeServiceGetNodeJournalProcedure: TokenAccessDirect,
 	// What a node runs against what the panel wants, its host load per hour and the lossy UDP paths between nodes: hashes cut to

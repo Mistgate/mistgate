@@ -86,7 +86,7 @@ const (
 	ResolverMode_RESOLVER_MODE_SELF ResolverMode = 1
 	// Switched on, it forwards to NodeSettings.dns_resolvers.
 	ResolverMode_RESOLVER_MODE_SERVERS ResolverMode = 2
-	// Switched off, the address was given: it only forwards (see NodeSettings.node_resolver_standby).
+	// Switched off, but marked: it only forwards (see NodeSettings.node_resolver_standby).
 	ResolverMode_RESOLVER_MODE_STANDBY ResolverMode = 3
 )
 
@@ -2440,7 +2440,8 @@ type StatsBatch struct {
 	Resolver *ResolverHealth `protobuf:"bytes,19,opt,name=resolver,proto3" json:"resolver,omitempty"`
 	// What the node resolver did since the previous batch that carried this field (agents with "node-resolver/2"): increments,
 	// never totals, sent once a minute; the other batches have none. A coalescer adds them field by field. A restart of the
-	// agent loses at most the last minute.
+	// agent loses at most the last minute; after a long break of the link the agent's queue drops its oldest batches (see
+	// "RELIABLE MESSAGES"), and their counts are lost with them.
 	ResolverCounters *ResolverCounters `protobuf:"bytes,20,opt,name=resolver_counters,json=resolverCounters,proto3" json:"resolver_counters,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
@@ -2618,15 +2619,17 @@ type ResolverHealth struct {
 	Check ResolverCheck `protobuf:"varint,2,opt,name=check,proto3,enum=mistgate.agent.v1.ResolverCheck" json:"check,omitempty"`
 	// How long that check took; 0 = none.
 	LatencyMs uint32 `protobuf:"varint,3,opt,name=latency_ms,json=latencyMs,proto3" json:"latency_ms,omitempty"`
-	// What is wrong: "listen_failed" (no socket could be opened for the tunnel interfaces), "firewall_failed" (their nft or
-	// UFW rules could not be set), "probe_timeout" or "probe_failed" (the self check). Empty = nothing.
+	// What is wrong. With check = FAILED it is always "probe_timeout" or "probe_failed" (the self check); else
+	// "listen_failed" (no socket could be opened for the tunnel interfaces) or "firewall_failed" (their nft or UFW rules could
+	// not be set); empty = nothing.
 	ErrorCode string `protobuf:"bytes,4,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
 	// When the check ran (corrected agent time); 0 = not yet.
 	CheckedUnix int64 `protobuf:"varint,5,opt,name=checked_unix,json=checkedUnix,proto3" json:"checked_unix,omitempty"`
 	// Names in the block list the node blocks with now, and when the agent got that list; 0 = none.
 	BlockNames       uint32 `protobuf:"varint,6,opt,name=block_names,json=blockNames,proto3" json:"block_names,omitempty"`
 	BlockUpdatedUnix int64  `protobuf:"varint,7,opt,name=block_updated_unix,json=blockUpdatedUnix,proto3" json:"block_updated_unix,omitempty"`
-	// The latch of NodeSettings.node_resolver_standby as the agent holds it: the panel stores it again when it does not have it
+	// The node is marked: the latch of NodeSettings.node_resolver_standby as the agent holds it (a subscription may carry the
+	// address of this node's resolver; that does not say anybody has it). The panel stores the mark again when it does not have it
 	// (after a restore of an older backup).
 	AddressGiven  bool `protobuf:"varint,8,opt,name=address_given,json=addressGiven,proto3" json:"address_given,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2727,7 +2730,8 @@ type ResolverCounters struct {
 	CacheHits uint64 `protobuf:"varint,2,opt,name=cache_hits,json=cacheHits,proto3" json:"cache_hits,omitempty"`
 	// Of them, blocked by the list.
 	Blocked uint64 `protobuf:"varint,3,opt,name=blocked,proto3" json:"blocked,omitempty"`
-	// Of them, answered through the fallback servers.
+	// Times the fallback servers were asked, cache refreshes included (so not a share of queries). 0 in STANDBY, where
+	// forwarding is the normal way.
 	Fallbacks uint64 `protobuf:"varint,4,opt,name=fallbacks,proto3" json:"fallbacks,omitempty"`
 	// Of them, answered SERVFAIL.
 	Servfail      uint64 `protobuf:"varint,5,opt,name=servfail,proto3" json:"servfail,omitempty"`
@@ -7934,13 +7938,13 @@ type NodeSettings struct {
 	// network table when this differs from its copy and the node resolver is on. Empty = the panel has no list to give: the
 	// agent keeps the one it has. Read only by agents with "resolver-block/1".
 	ResolverBlocklistSha256 string `protobuf:"bytes,23,opt,name=resolver_blocklist_sha256,json=resolverBlocklistSha256,proto3" json:"resolver_blocklist_sha256,omitempty"`
-	// true = the address of this node's resolver has been given to somebody, so the node keeps answering at the resolver's
-	// addresses also after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public
-	// resolvers), blocks nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings
-	// and never takes it back, so a false that follows a true is ignored. The panel sends it once it has stored that the
-	// address was given, also while the resolver is on: it has to be on the node's disk before the switch goes off. false (the
-	// default, and what a panel that predates the field sends) on a node that never had true changes nothing. Read only by
-	// agents with "node-resolver/2".
+	// true = the node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands
+	// the address out, so it does not say that anybody has it. A marked node keeps answering at the resolver's addresses also
+	// after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public resolvers), blocks
+	// nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings and never takes it
+	// back, so a false that follows a true is ignored. The panel sends it as soon as the mark is stored, also while the resolver
+	// is on: it has to be on the node's disk before the switch goes off. false (the default, and what a panel that predates the
+	// field sends) on a node that never had true changes nothing. Read only by agents with "node-resolver/2".
 	NodeResolverStandby bool `protobuf:"varint,25,opt,name=node_resolver_standby,json=nodeResolverStandby,proto3" json:"node_resolver_standby,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache

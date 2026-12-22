@@ -1222,7 +1222,8 @@ export type StatsBatch = Message<"mistgate.agent.v1.StatsBatch"> & {
   /**
    * What the node resolver did since the previous batch that carried this field (agents with "node-resolver/2"): increments,
    * never totals, sent once a minute; the other batches have none. A coalescer adds them field by field. A restart of the
-   * agent loses at most the last minute.
+   * agent loses at most the last minute; after a long break of the link the agent's queue drops its oldest batches (see
+   * "RELIABLE MESSAGES"), and their counts are lost with them.
    *
    * @generated from field: mistgate.agent.v1.ResolverCounters resolver_counters = 20;
    */
@@ -1263,8 +1264,9 @@ export type ResolverHealth = Message<"mistgate.agent.v1.ResolverHealth"> & {
   latencyMs: number;
 
   /**
-   * What is wrong: "listen_failed" (no socket could be opened for the tunnel interfaces), "firewall_failed" (their nft or
-   * UFW rules could not be set), "probe_timeout" or "probe_failed" (the self check). Empty = nothing.
+   * What is wrong. With check = FAILED it is always "probe_timeout" or "probe_failed" (the self check); else
+   * "listen_failed" (no socket could be opened for the tunnel interfaces) or "firewall_failed" (their nft or UFW rules could
+   * not be set); empty = nothing.
    *
    * @generated from field: string error_code = 4;
    */
@@ -1290,7 +1292,8 @@ export type ResolverHealth = Message<"mistgate.agent.v1.ResolverHealth"> & {
   blockUpdatedUnix: bigint;
 
   /**
-   * The latch of NodeSettings.node_resolver_standby as the agent holds it: the panel stores it again when it does not have it
+   * The node is marked: the latch of NodeSettings.node_resolver_standby as the agent holds it (a subscription may carry the
+   * address of this node's resolver; that does not say anybody has it). The panel stores the mark again when it does not have it
    * (after a restore of an older backup).
    *
    * @generated from field: bool address_given = 8;
@@ -1331,7 +1334,8 @@ export type ResolverCounters = Message<"mistgate.agent.v1.ResolverCounters"> & {
   blocked: bigint;
 
   /**
-   * Of them, answered through the fallback servers.
+   * Times the fallback servers were asked, cache refreshes included (so not a share of queries). 0 in STANDBY, where
+   * forwarding is the normal way.
    *
    * @generated from field: uint64 fallbacks = 4;
    */
@@ -4419,13 +4423,13 @@ export type NodeSettings = Message<"mistgate.agent.v1.NodeSettings"> & {
   resolverBlocklistSha256: string;
 
   /**
-   * true = the address of this node's resolver has been given to somebody, so the node keeps answering at the resolver's
-   * addresses also after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public
-   * resolvers), blocks nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings
-   * and never takes it back, so a false that follows a true is ignored. The panel sends it once it has stored that the
-   * address was given, also while the resolver is on: it has to be on the node's disk before the switch goes off. false (the
-   * default, and what a panel that predates the field sends) on a node that never had true changes nothing. Read only by
-   * agents with "node-resolver/2".
+   * true = the node is marked: a subscription may carry the address of its resolver. The panel stores the mark before it hands
+   * the address out, so it does not say that anybody has it. A marked node keeps answering at the resolver's addresses also
+   * after node_resolver_enabled goes off: it then only forwards (to dns_resolvers when set, else to public resolvers), blocks
+   * nothing, and 192.0.2.54 answers like 192.0.2.53. A latch: the agent saves it with the other settings and never takes it
+   * back, so a false that follows a true is ignored. The panel sends it as soon as the mark is stored, also while the resolver
+   * is on: it has to be on the node's disk before the switch goes off. false (the default, and what a panel that predates the
+   * field sends) on a node that never had true changes nothing. Read only by agents with "node-resolver/2".
    *
    * @generated from field: bool node_resolver_standby = 25;
    */
@@ -6019,7 +6023,7 @@ export enum ResolverMode {
   SERVERS = 2,
 
   /**
-   * Switched off, the address was given: it only forwards (see NodeSettings.node_resolver_standby).
+   * Switched off, but marked: it only forwards (see NodeSettings.node_resolver_standby).
    *
    * @generated from enum value: RESOLVER_MODE_STANDBY = 3;
    */
