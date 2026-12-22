@@ -26,6 +26,7 @@ type credState struct {
 	id        string
 	username  string
 	passHash  [sha256.Size]byte
+	owner     atomic.Pointer[string] // the user id; the panel may give a kept credential to another user
 
 	validUntil atomic.Int64
 	limit      atomic.Pointer[ratelimit.Limiter]
@@ -127,6 +128,8 @@ func buildIndex(inboundID string, old *index, creds []plugin.UserCred, users *ra
 		}
 		// A kept credential is live: handlers read its fields, so nothing but its atomics is written here.
 		cs.removed.Store(false)
+		userID := cred.UserID
+		cs.owner.Store(&userID)
 		var validUntil int64
 		if !cred.ValidUntil.IsZero() {
 			validUntil = cred.ValidUntil.Unix()
@@ -144,6 +147,14 @@ func buildIndex(inboundID string, old *index, creds []plugin.UserCred, users *ra
 		accepted = append(accepted, cred)
 	}
 	return next, accepted, warnings
+}
+
+// userID is the person the credential belongs to, "" when unknown.
+func (cs *credState) userID() string {
+	if id := cs.owner.Load(); id != nil {
+		return *id
+	}
+	return ""
 }
 
 func (cs *credState) expired(now time.Time) bool {

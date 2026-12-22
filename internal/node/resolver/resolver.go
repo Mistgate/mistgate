@@ -88,7 +88,8 @@ func options(servers, host []string, size int) core.Options {
 	if len(servers) > 0 {
 		o.Upstreams = append([]string(nil), servers...)
 	} else {
-		o.Fallback = append(append([]string(nil), host...), "https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query")
+		// DoH first: the DNS of the host's provider may forge answers about blocked sites.
+		o.Fallback = append([]string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query"}, host...)
 	}
 	return o
 }
@@ -136,11 +137,23 @@ func isMagic(addr string) bool {
 }
 
 type egressWrap struct {
-	e engine.Egress
-	h *Resolver
+	e    engine.Egress
+	h    *Resolver
+	user string // "" = unknown: each session counts on its own
 }
 
-func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e, h} }
+func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e: e, h: h} }
+
+// ForUser makes all sessions of one person share the resolver's limits (see engine.ForUser).
+func (w *egressWrap) ForUser(id string) engine.Egress { return &egressWrap{w.e, w.h, "u:" + id} }
+
+// client is the name a new session has in the resolver's limits.
+func (w *egressWrap) client() string {
+	if w.user != "" {
+		return w.user
+	}
+	return w.h.client()
+}
 func (w *egressWrap) CheckUDP(addr string) error {
 	if isMagic(addr) && w.h.enabled() {
 		return nil
@@ -152,7 +165,7 @@ func (w *egressWrap) TCP(addr string) (net.Conn, error) {
 		return w.e.TCP(addr)
 	}
 	a, b := net.Pipe()
-	go w.h.servePipe(b, w.h.client())
+	go w.h.servePipe(b, w.client())
 	return a, nil
 }
 func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
@@ -160,7 +173,7 @@ func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
 		return w.e.UDP(addr)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	u := &udpConn{h: w.h, eg: w.e, client: w.h.client(), ctx: ctx, cancel: cancel, answers: make(chan answer, sessionAnswers), slots: make(chan struct{}, sessionQueries), pkts: make(chan packet)}
+	u := &udpConn{h: w.h, eg: w.e, client: w.client(), ctx: ctx, cancel: cancel, answers: make(chan answer, sessionAnswers), slots: make(chan struct{}, sessionQueries), pkts: make(chan packet)}
 	if isMagic(addr) {
 		u.magic = true
 	} else {

@@ -161,6 +161,14 @@ func (cs *credState) configure(c plugin.UserCred) {
 	cs.mu.Unlock()
 }
 
+// userID is the person the credential belongs to, "" when unknown.
+func (cs *credState) userID() string {
+	if owner := cs.owner.Load(); owner != nil {
+		return owner.userID
+	}
+	return ""
+}
+
 func (cs *credState) armExpiryLocked() {
 	if cs.expiryTimer != nil {
 		cs.expiryTimer.Stop()
@@ -487,16 +495,12 @@ func (in *inbound) dispatch(ctx context.Context, link *transport.Link) error {
 }
 
 func (in *inbound) dispatchTCP(handle *linkHandle, cs *credState, addr string) error {
-	conn, err := in.out.TCP(addr)
+	userID := cs.userID()
+	conn, err := engine.ForUser(in.out, userID).TCP(addr)
 	if err != nil {
 		return err
 	}
 	if in.e.torrentEnabled.Load() {
-		owner := cs.owner.Load()
-		userID := ""
-		if owner != nil {
-			userID = owner.userID
-		}
 		conn = torrentguard.WrapTCP(conn, func() {
 			in.reportTorrent(torrentguard.ProtocolBitTorrentTCP, torrentguard.EvidenceTCPHandshake, "tcp", userID, torrentguard.Port(addr))
 		})
@@ -565,7 +569,8 @@ const (
 )
 
 func (in *inbound) dispatchUDP(handle *linkHandle, cs *credState, initial xnet.Destination) error {
-	conn, err := in.out.UDP(initial.NetAddr())
+	userID := cs.userID()
+	conn, err := engine.ForUser(in.out, userID).UDP(initial.NetAddr())
 	if err != nil {
 		return err
 	}
@@ -574,11 +579,6 @@ func (in *inbound) dispatchUDP(handle *linkHandle, cs *credState, initial xnet.D
 	}
 	var guarded torrentguard.UDPConn = conn
 	if in.e.torrentEnabled.Load() {
-		owner := cs.owner.Load()
-		userID := ""
-		if owner != nil {
-			userID = owner.userID
-		}
 		guarded = torrentguard.WrapUDP(conn, func(p torrentguard.Protocol, ev torrentguard.Evidence, addr string) {
 			in.reportTorrent(p, ev, "udp", userID, torrentguard.Port(addr))
 		})

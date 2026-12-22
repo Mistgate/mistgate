@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mistgate/mistgate/internal/node/engine"
 	"github.com/mistgate/mistgate/internal/node/ratelimit"
 	"github.com/mistgate/mistgate/internal/plugin"
 	"github.com/mistgate/mistgate/internal/trusttunnel"
@@ -465,7 +466,7 @@ func (stream *streamState) flush() error {
 
 func (in *inbound) serveTCP(w http.ResponseWriter, stream *streamState, authority trusttunnel.Authority) {
 	target := net.JoinHostPort(authority.Host, strconv.Itoa(int(authority.Port)))
-	upstream, err := in.dialTCP(stream.ctx, target)
+	upstream, err := in.dialTCP(stream.ctx, stream.cred.userID(), target)
 	if err != nil {
 		if stream.ctx.Err() == nil {
 			reason := classifyDial(err)
@@ -494,12 +495,12 @@ type dialResult struct {
 
 // dialTCP asks the egress for a connection, for at most the connect timeout. A dial that finishes after the caller gave up
 // is closed, never leaked.
-func (in *inbound) dialTCP(ctx context.Context, target string) (net.Conn, error) {
+func (in *inbound) dialTCP(ctx context.Context, userID, target string) (net.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, in.e.timing.connect)
 	defer cancel()
 	result := make(chan dialResult, 1)
 	go func() {
-		conn, err := in.out.TCP(target)
+		conn, err := engine.ForUser(in.out, userID).TCP(target)
 		result <- dialResult{conn: conn, err: err}
 	}()
 	select {

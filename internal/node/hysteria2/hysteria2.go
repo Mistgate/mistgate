@@ -710,12 +710,24 @@ type outbound struct {
 	in *inbound
 }
 
-func (o outbound) TCP(_ *server.RequestInfo, addr string) (net.Conn, error) {
+// forPerson is the egress for the person behind the connection: the node resolver counts its limits per person.
+func (o outbound) forPerson(info *server.RequestInfo) engine.Egress {
+	if info != nil && o.in != nil {
+		if cs := o.in.idx.Load().byID[info.AuthID]; cs != nil {
+			if owner := cs.owner.Load(); owner != nil {
+				return engine.ForUser(o.e, owner.userID)
+			}
+		}
+	}
+	return o.e
+}
+
+func (o outbound) TCP(info *server.RequestInfo, addr string) (net.Conn, error) {
 	var userID string
 	if o.in != nil && o.in.e.torrentEnabled.Load() {
 		userID = o.in.takeRequestUserID(addr)
 	}
-	c, err := o.e.TCP(addr)
+	c, err := o.forPerson(info).TCP(addr)
 	if err != nil || o.in == nil || !o.in.e.torrentEnabled.Load() {
 		return c, err
 	}
@@ -725,12 +737,12 @@ func (o outbound) TCP(_ *server.RequestInfo, addr string) (net.Conn, error) {
 	}), nil
 }
 func (o outbound) CheckUDP(_ *server.RequestInfo, addr string) error { return o.e.CheckUDP(addr) }
-func (o outbound) UDP(_ *server.RequestInfo, addr string) (server.UDPConn, error) {
+func (o outbound) UDP(info *server.RequestInfo, addr string) (server.UDPConn, error) {
 	var userID string
 	if o.in != nil && o.in.e.torrentEnabled.Load() {
 		userID = o.in.takeRequestUserID(addr)
 	}
-	c, err := o.e.UDP(addr)
+	c, err := o.forPerson(info).UDP(addr)
 	if err != nil {
 		return nil, err
 	}

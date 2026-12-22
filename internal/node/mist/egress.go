@@ -28,7 +28,7 @@ func (in *inbound) dial(ctx context.Context, principal, network, address string)
 	ready := make(chan net.Conn)
 	go func() {
 		defer func() { <-in.e.pending }()
-		c, err := in.open(network, address)
+		c, err := in.open(principal, network, address)
 		if err != nil {
 			if c != nil {
 				_ = c.Close()
@@ -60,19 +60,23 @@ func (in *inbound) dial(ctx context.Context, principal, network, address string)
 	}
 }
 
-func (in *inbound) open(network, address string) (net.Conn, error) {
+func (in *inbound) open(principal, network, address string) (net.Conn, error) {
+	out := in.out
+	if cred := in.idx.Load().byPrincipal[principal]; cred != nil {
+		out = engine.ForUser(out, cred.c.UserID)
+	}
 	switch network {
 	case "tcp":
-		return in.out.TCP(address)
+		return out.TCP(address)
 	case "udp":
 		// EgressUDP exposes an unconnected packet socket. A domain can
 		// resolve to different addresses between sends; insist on a fixed
 		// IP peer and discard replies from any other address or port.
 		peer, err := netip.ParseAddrPort(address)
-		if err != nil || peer.Port() == 0 || peer.Addr().Zone() != "" || in.out.CheckUDP(address) != nil {
+		if err != nil || peer.Port() == 0 || peer.Addr().Zone() != "" || out.CheckUDP(address) != nil {
 			return nil, errRefused
 		}
-		conn, err := in.out.UDP(address)
+		conn, err := out.UDP(address)
 		if err != nil || conn == nil {
 			return nil, errRefused
 		}

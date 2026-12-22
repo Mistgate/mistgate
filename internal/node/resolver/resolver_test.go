@@ -829,32 +829,34 @@ func rcodeOf(t *testing.T, ask func([]byte) []byte) int {
 	}
 	return r.Rcode
 }
+
+// flowTCP and flowUDP open one session to the resolver and return a way to ask it.
+func flowTCP(t *testing.T, w engine.Egress) func([]byte) []byte {
+	c, _ := w.TCP(magicAddr)
+	t.Cleanup(func() { c.Close() })
+	c.SetDeadline(time.Now().Add(20 * time.Second))
+	return func(q []byte) []byte {
+		c.Write(frame(q)) // net.Pipe: the server reads it at once
+		var hdr [2]byte
+		io.ReadFull(c, hdr[:])
+		b := make([]byte, binary.BigEndian.Uint16(hdr[:]))
+		io.ReadFull(c, b)
+		return b
+	}
+}
+func flowUDP(t *testing.T, w engine.Egress) func([]byte) []byte {
+	u, _ := w.UDP(magicAddr)
+	t.Cleanup(func() { u.Close() })
+	return func(q []byte) []byte {
+		u.WriteTo(q, magicAddr)
+		a, _ := readOne(t, u)
+		return a.b
+	}
+}
 func TestEachFlowHasItsOwnRateLimit(t *testing.T) {
-	w := testResolver().Wrap(new(fakeEgress))
-	tcp := func() func([]byte) []byte {
-		c, _ := w.TCP(magicAddr)
-		t.Cleanup(func() { c.Close() })
-		c.SetDeadline(time.Now().Add(20 * time.Second))
-		return func(q []byte) []byte {
-			c.Write(frame(q)) // net.Pipe: the server reads it at once
-			var hdr [2]byte
-			io.ReadFull(c, hdr[:])
-			b := make([]byte, binary.BigEndian.Uint16(hdr[:]))
-			io.ReadFull(c, b)
-			return b
-		}
-	}
-	udp := func() func([]byte) []byte {
-		u, _ := w.UDP(magicAddr)
-		t.Cleanup(func() { u.Close() })
-		return func(q []byte) []byte {
-			u.WriteTo(q, magicAddr)
-			a, _ := readOne(t, u)
-			return a.b
-		}
-	}
-	for name, open := range map[string]func() func([]byte) []byte{"tcp": tcp, "udp": udp} {
-		first := open()
+	w := engine.ForUser(testResolver().Wrap(new(fakeEgress)), "") // nobody is named
+	for name, open := range map[string]func(*testing.T, engine.Egress) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
+		first := open(t, w)
 		refused := 0
 		for range 260 { // the bucket of a client holds 200
 			if rcodeOf(t, first) == dns.RcodeRefused {
@@ -864,15 +866,60 @@ func TestEachFlowHasItsOwnRateLimit(t *testing.T) {
 		if refused == 0 {
 			t.Errorf("%s: a flood was never refused", name)
 		}
-		if rc := rcodeOf(t, open()); rc != dns.RcodeSuccess {
+		if rc := rcodeOf(t, open(t, w)); rc != dns.RcodeSuccess {
 			t.Errorf("%s: a new flow was refused (rcode %d) because of another one", name, rc)
 		}
 	}
 }
 
+func TestOnePersonHasOneRateLimit(t *testing.T) {
+	h := testResolver()
+	direct, warp := h.Wrap(new(fakeEgress)), h.Wrap(new(fakeEgress))
+	var flows []func([]byte) []byte
+	for _, w := range []engine.Egress{direct, warp} {
+		anna := engine.ForUser(w, "anna")
+		flows = append(flows, flowTCP(t, anna))
+		for range 4 {
+			flows = append(flows, flowUDP(t, anna))
+		}
+	}
+	// 600 questions are under 200 a session, so only a bucket shared by all of them runs dry.
+	answered := 0
+	for i := range 600 {
+		switch rc := rcodeOf(t, flows[i%len(flows)]); {
+		case rc == dns.RcodeSuccess:
+			answered++
+		case i < 200:
+			t.Fatalf("question %d: rcode %d", i, rc)
+		}
+	}
+	if answered >= 450 { // 200 and what flows back at 50 a second, with time to spare for a slow machine
+		t.Fatalf("one person got %d answers", answered)
+	}
+	for name, open := range map[string]func(*testing.T, engine.Egress) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
+		again := open(t, engine.ForUser(warp, "anna"))
+		refused := 0
+		for range 50 {
+			if rcodeOf(t, again) == dns.RcodeRefused {
+				refused++
+			}
+		}
+		if refused == 0 {
+			t.Errorf("%s: a new session of the same person got a bucket of its own", name)
+		}
+	}
+	if rc := rcodeOf(t, flowUDP(t, engine.ForUser(direct, "boris"))); rc != dns.RcodeSuccess {
+		t.Fatalf("another person was refused: rcode %d", rc)
+	}
+	plain := new(fakeEgress)
+	if engine.ForUser(plain, "anna") != engine.Egress(plain) {
+		t.Fatal("an egress that does not tell people apart was replaced")
+	}
+}
+
 func TestOptionsExactAndCacheBounds(t *testing.T) {
 	doh := []string{"https://9.9.9.9/dns-query", "https://1.1.1.1/dns-query"}
-	if o := options(nil, []string{"127.0.0.53"}, 8); !reflect.DeepEqual(o.Fallback, append([]string{"127.0.0.53"}, doh...)) || o.CacheBytes != 8 || o.Upstreams != nil {
+	if o := options(nil, []string{"127.0.0.53"}, 8); !reflect.DeepEqual(o.Fallback, append(doh[:2:2], "127.0.0.53")) || o.CacheBytes != 8 || o.Upstreams != nil {
 		t.Fatal(o)
 	}
 	if o := options(nil, nil, 8); !reflect.DeepEqual(o.Fallback, doh) {
@@ -918,10 +965,13 @@ func TestVersionIsTheDNSModule(t *testing.T) {
 
 // Off, the wrapper is the egress it wraps, for the resolver's address too, and the core is never built.
 func TestOffIsThePlainEgress(t *testing.T) {
-	for name, on := range map[string]func() bool{"no switch": nil, "off": func() bool { return false }} {
+	for name, tc := range map[string]struct {
+		on   func() bool
+		user string
+	}{"no switch": {}, "off": {on: func() bool { return false }}, "off, a named person": {func() bool { return false }, "anna"}} {
 		e := &fakeEgress{checkErr: errBoom}
-		h := New(func() []string { return []string{"192.0.2.1"} }, on, nil)
-		w := h.Wrap(e)
+		h := New(func() []string { return []string{"192.0.2.1"} }, tc.on, nil)
+		w := engine.ForUser(h.Wrap(e), tc.user)
 		if err := w.CheckUDP(magicAddr); err != errBoom {
 			t.Errorf("%s: CheckUDP answered by the resolver: %v", name, err)
 		}

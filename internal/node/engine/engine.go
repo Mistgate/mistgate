@@ -154,6 +154,14 @@ type Egress interface {
 	CheckUDP(addr string) error
 }
 
+// ForUser is e for one person, when e tells people apart (the node resolver's limits), else e itself.
+func ForUser(e Egress, userID string) Egress {
+	if u, ok := e.(interface{ ForUser(string) Egress }); ok && userID != "" {
+		return u.ForUser(userID)
+	}
+	return e
+}
+
 type EgressUDP interface {
 	ReadFrom(b []byte) (int, string, error)
 	WriteTo(b []byte, addr string) (int, error)
