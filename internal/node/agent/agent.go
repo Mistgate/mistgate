@@ -183,6 +183,7 @@ type Agent struct {
 	networkFetchMu     sync.Mutex
 	networkFetchCancel context.CancelFunc
 	blocklistWake      chan struct{}
+	blocklistAfter     func(time.Duration) <-chan time.Time // time.After; tests fire the pauses themselves
 	osUpdateMonitor    *osupdate.Monitor
 	osStatusWake       chan struct{}
 	osStatusDelay      time.Duration
@@ -537,7 +538,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		decoySite:     site,
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),
-		blocklistWake: make(chan struct{}, 1),
+		blocklistWake: make(chan struct{}, 1), blocklistAfter: time.After,
 		osStatusWake:  make(chan struct{}, 1),
 		osJobWake:     make(chan struct{}, 1),
 		osStatusDelay: osStatusConnectDelay,
@@ -1723,6 +1724,7 @@ func (a *Agent) runSession(cancel context.CancelFunc, stream agentTransport, via
 	}
 	a.cur.Store(s)
 	defer a.cur.CompareAndSwap(s, nil)
+	a.wakeBlocklist() // only now can the list be asked for: the settings of the HelloAck are in, and there is a session
 	if id := a.id.Load(); id != nil && id.previous {
 		select {
 		case a.renewWake <- struct{}{}: // the panel knows the previous certificate: give it a current one now
@@ -1847,7 +1849,6 @@ func (a *Agent) onHelloAck(ack *pb.HelloAck) (reconnect bool) {
 			ipv6AddrSettingsChanged(a.settings.Load(), ack.Settings) // the sweep that follows the connect puts the addresses right
 		a.settings.Store(ack.Settings)
 		a.configureNetworks(ack.Settings)
-		a.wakeBlocklist()
 		a.mirror.setKey(ack.Settings.SubMirrorKey)
 		if changed {
 			a.clientIPv6DoctorPending.Store(true)

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	core "github.com/mistgate/mistgate-dns/resolver"
 	"github.com/mistgate/mistgate/internal/agentcap"
 	"github.com/mistgate/mistgate/internal/node/hostctl"
 	"github.com/mistgate/mistgate/internal/plugin"
@@ -34,7 +35,12 @@ func TestResolverCapability(t *testing.T) {
 		caps := h.a.capabilities()
 		return slices.Contains(caps, agentcap.NodeResolver), slices.Contains(caps, agentcap.ResolverBlock)
 	}
-	if resolver, block := announced(); resolver != (runtime.GOOS == "linux") || block != resolver {
+	linux := runtime.GOOS == "linux"
+	if resolver, block := announced(); resolver != linux || block {
+		t.Fatalf("announced without a taker of the list: %v %v", resolver, block)
+	}
+	h.a.cfg.SetBlocklist = func(*core.Blocklist) {}
+	if resolver, block := announced(); resolver != linux || block != linux {
 		t.Fatalf("announced: %v %v", resolver, block)
 	}
 	h.a.cfg.ResolverListen = nil

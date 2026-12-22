@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -20,12 +21,17 @@ const (
 	blocklistFileName   = "adblock.gz"
 	maxBlocklistFile    = 16 << 20 // the gzip file; both limits are inclusive
 	maxBlocklistText    = 64 << 20 // what it unpacks to
-	blocklistRetryMax   = time.Hour
+	// The longest pause between tries, so also about the longest a node waits after the panel comes back: a new session
+	// does not cut a pause short, or a flapping link would ask without end. It is above the network table's minute because
+	// here a panel at fault is asked for 2.4 MB by every node.
+	blocklistRetryMax     = 10 * time.Minute
+	blocklistFetchTimeout = time.Hour // a download that trickles on must not hold the loop for good
 )
 
 var (
-	errBlocklistSHA  = errors.New("block list digest mismatch")
-	errBlocklistSize = errors.New("block list exceeds size limit")
+	errBlocklistSHA     = errors.New("block list digest mismatch")
+	errBlocklistSize    = errors.New("block list exceeds size limit")
+	errBlocklistInvalid = errors.New("block list cannot be read") // the file the panel named, so another try brings the same
 )
 
 // wakeBlocklist tells the block list loop that the settings changed; file I/O stays on the loop.
@@ -38,11 +44,12 @@ func (a *Agent) wakeBlocklist() {
 
 // blocklistLoop keeps the names the node resolver blocks: the copy in the state directory, replaced by the panel's when the
 // panel names another digest, and retried with a growing pause while that fails. The list in use stays until a newer one is
-// read and stored. A switched off resolver holds no list in memory; the file stays.
+// read. It asks only while a session with the panel is up. A switched off resolver holds no list in memory; the file stays.
 func (a *Agent) blocklistLoop(ctx context.Context) {
 	a.wakeBlocklist()       // the first turn: what restore found
 	var held, wanted string // digests of the list the resolver holds and of the one the panel named last; "" = none
 	var cached bool         // the file has been read since the resolver was switched on
+	var refused bool        // the file of the wanted digest cannot be read: not asked for until the digest changes
 	var retry <-chan time.Time
 	var delay time.Duration
 	for {
@@ -65,10 +72,11 @@ func (a *Agent) blocklistLoop(ctx context.Context) {
 			cached, held = true, a.loadBlocklist()
 		}
 		if sha := st.GetResolverBlocklistSha256(); sha != wanted {
-			wanted, retry, delay = sha, nil, 0
+			wanted, retry, delay, refused = sha, nil, 0, false
 		}
 		// No digest means the panel has no list to give: unlike the network table, keep the one here.
-		if wanted == "" || wanted == held || retry != nil {
+		// Without a session there is nobody to ask: the wake of the next one comes back here.
+		if wanted == "" || wanted == held || refused || retry != nil || a.cur.Load() == nil {
 			continue
 		}
 		if err := a.fetchBlocklist(ctx, wanted); err != nil {
@@ -78,8 +86,11 @@ func (a *Agent) blocklistLoop(ctx context.Context) {
 			if !errors.Is(err, update.ErrRetryLater) {
 				a.log.Warn("block list not updated", "code", "blocklist_unavailable", "err", err)
 			}
+			if refused = errors.Is(err, errBlocklistInvalid); refused {
+				continue
+			}
 			delay = min(max(2*delay, a.backoffMin), blocklistRetryMax)
-			retry = time.After(jitter(delay))
+			retry = a.blocklistAfter(jitter(delay))
 			continue
 		}
 		held = wanted
@@ -90,8 +101,16 @@ func (a *Agent) blocklistLoop(ctx context.Context) {
 // settings: a digest that came only in a HelloAck is not in the saved state, and a node that restarts without the panel has
 // to block with what it has.
 func (a *Agent) loadBlocklist() string {
-	raw, err := os.ReadFile(filepath.Join(a.cfg.StateDir, blocklistFileName))
+	path := filepath.Join(a.cfg.StateDir, blocklistFileName)
+	var raw []byte
 	var list *core.Blocklist
+	info, err := os.Stat(path)
+	if err == nil && info.Size() > maxBlocklistFile {
+		err = errBlocklistSize // not even read into memory
+	}
+	if err == nil {
+		raw, err = os.ReadFile(path)
+	}
 	if err == nil {
 		list, err = parseBlocklist(raw)
 	}
@@ -106,9 +125,11 @@ func (a *Agent) loadBlocklist() string {
 	return fileSHA(raw)
 }
 
-// fetchBlocklist downloads the list with this digest, stores it and hands it to the resolver.
+// fetchBlocklist downloads the list with this digest, hands it to the resolver and stores it.
 func (a *Agent) fetchBlocklist(ctx context.Context, sha string) error {
 	body := limitedBuffer{max: maxBlocklistFile}
+	ctx, cancel := context.WithTimeout(ctx, blocklistFetchTimeout)
+	defer cancel()
 	if _, err := (updSource{a: a}).Fetch(ctx, blocklistBundleName, 0, &body); err != nil {
 		return err
 	}
@@ -118,10 +139,11 @@ func (a *Agent) fetchBlocklist(ctx context.Context, sha string) error {
 	}
 	list, err := parseBlocklist(raw)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errBlocklistInvalid, err)
 	}
+	// A disk that cannot take the file must not cost the node its blocking; after a restart it asks again.
 	if err := writeFileAtomic(filepath.Join(a.cfg.StateDir, blocklistFileName), raw, 0o600); err != nil {
-		return err
+		a.log.Warn("block list not stored", "code", "blocklist_store_failed", "err", err)
 	}
 	a.cfg.SetBlocklist(list)
 	a.log.Info("block list updated", "bytes", len(raw))
