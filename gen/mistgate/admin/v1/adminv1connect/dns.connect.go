@@ -92,8 +92,8 @@ type DnsServiceClient interface {
 	GetResolverRules(context.Context, *connect.Request[v1.GetResolverRulesRequest]) (*connect.Response[v1.GetResolverRulesResponse], error)
 	// Replaces both lists (owner only); the nodes are sent the new block list. INVALID_ARGUMENT
 	// "resolver_rule_invalid: domain=<what was sent>&list=<block|allow>" or "resolver_rules_too_many: list=<block|allow>";
-	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION on a panel without
-	// blocking (the Cloudflare edition).
+	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION
+	// "unavailable_in_edition: feature=node_blocking" on the Cloudflare edition, which has no blocking.
 	SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error)
 }
 
@@ -262,8 +262,8 @@ type DnsServiceHandler interface {
 	GetResolverRules(context.Context, *connect.Request[v1.GetResolverRulesRequest]) (*connect.Response[v1.GetResolverRulesResponse], error)
 	// Replaces both lists (owner only); the nodes are sent the new block list. INVALID_ARGUMENT
 	// "resolver_rule_invalid: domain=<what was sent>&list=<block|allow>" or "resolver_rules_too_many: list=<block|allow>";
-	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION on a panel without
-	// blocking (the Cloudflare edition).
+	// ABORTED "resolver_rules_stale" when the rules changed since the version was read; FAILED_PRECONDITION
+	// "unavailable_in_edition: feature=node_blocking" on the Cloudflare edition, which has no blocking.
 	SetResolverRules(context.Context, *connect.Request[v1.SetResolverRulesRequest]) (*connect.Response[v1.SetResolverRulesResponse], error)
 }
 

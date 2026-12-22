@@ -1910,7 +1910,8 @@ func (x *ResetUserDnsChoicesResponse) GetRemoved() uint32 {
 // The owner's own rules. A rule covers the name and everything under it.
 type ResolverRules struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Names to block besides the lists. They work also while no list could be downloaded.
+	// Names to block besides the lists: stronger than the exceptions of the lists. Like the lists they take effect once a
+	// list is downloaded: while none could be, the panel builds nothing and the nodes keep what they have.
 	Block []string `protobuf:"bytes,1,rep,name=block,proto3" json:"block,omitempty"`
 	// Names never to block: stronger than every list and than block.
 	Allow         []string `protobuf:"bytes,2,rep,name=allow,proto3" json:"allow,omitempty"`
@@ -2001,12 +2002,15 @@ func (*GetResolverRulesRequest) Descriptor() ([]byte, []int) {
 type GetResolverRulesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Host names as the node compares them: lower case, punycode, sorted, none twice. The names of the panel, the
-	// subscriptions and the nodes are never blocked, whatever stands in block.
+	// subscriptions and the nodes are never blocked, and a rule in block on a parent of one of them does nothing either.
 	Rules *ResolverRules `protobuf:"bytes,1,opt,name=rules,proto3" json:"rules,omitempty"`
 	// What SetResolverRules takes: it changes with the rules.
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	// False on a panel without blocking (the Cloudflare edition): the rules cannot be saved there.
-	Supported     bool `protobuf:"varint,3,opt,name=supported,proto3" json:"supported,omitempty"`
+	Supported bool `protobuf:"varint,3,opt,name=supported,proto3" json:"supported,omitempty"`
+	// The names of rules that are stored in punycode, in the script they were written in: "xn--..." to what a person reads.
+	// A name that is not a key reads as it stands.
+	UnicodeNames  map[string]string `protobuf:"bytes,4,rep,name=unicode_names,json=unicodeNames,proto3" json:"unicode_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2062,11 +2066,18 @@ func (x *GetResolverRulesResponse) GetSupported() bool {
 	return false
 }
 
+func (x *GetResolverRulesResponse) GetUnicodeNames() map[string]string {
+	if x != nil {
+		return x.UnicodeNames
+	}
+	return nil
+}
+
 type SetResolverRulesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Both lists as a whole, at most 1000 names each. A name may be given as a person pastes it (an address of a page, a
-	// trailing dot, capitals, a national script); empty strings are skipped. One label, a whole zone ("co.uk") and an IP
-	// address are refused.
+	// trailing dot, capitals, a national script, a leading "www.", which is dropped); empty strings are skipped. One label,
+	// a whole zone ("co.uk") and an IP address are refused.
 	Rules *ResolverRules `protobuf:"bytes,1,opt,name=rules,proto3" json:"rules,omitempty"`
 	// GetResolverRulesResponse.version of the rules these replace.
 	Version       string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
@@ -2121,8 +2132,10 @@ func (x *SetResolverRulesRequest) GetVersion() string {
 type SetResolverRulesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// As stored.
-	Rules         *ResolverRules `protobuf:"bytes,1,opt,name=rules,proto3" json:"rules,omitempty"`
-	Version       string         `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Rules   *ResolverRules `protobuf:"bytes,1,opt,name=rules,proto3" json:"rules,omitempty"`
+	Version string         `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// As in GetResolverRulesResponse.
+	UnicodeNames  map[string]string `protobuf:"bytes,3,rep,name=unicode_names,json=unicodeNames,proto3" json:"unicode_names,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2169,6 +2182,13 @@ func (x *SetResolverRulesResponse) GetVersion() string {
 		return x.Version
 	}
 	return ""
+}
+
+func (x *SetResolverRulesResponse) GetUnicodeNames() map[string]string {
+	if x != nil {
+		return x.UnicodeNames
+	}
+	return nil
 }
 
 var File_mistgate_admin_v1_dns_proto protoreflect.FileDescriptor
@@ -2308,17 +2328,25 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\rResolverRules\x12\x14\n" +
 	"\x05block\x18\x01 \x03(\tR\x05block\x12\x14\n" +
 	"\x05allow\x18\x02 \x03(\tR\x05allow\"\x19\n" +
-	"\x17GetResolverRulesRequest\"\x8a\x01\n" +
+	"\x17GetResolverRulesRequest\"\xaf\x02\n" +
 	"\x18GetResolverRulesResponse\x126\n" +
 	"\x05rules\x18\x01 \x01(\v2 .mistgate.admin.v1.ResolverRulesR\x05rules\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1c\n" +
-	"\tsupported\x18\x03 \x01(\bR\tsupported\"k\n" +
+	"\tsupported\x18\x03 \x01(\bR\tsupported\x12b\n" +
+	"\runicode_names\x18\x04 \x03(\v2=.mistgate.admin.v1.GetResolverRulesResponse.UnicodeNamesEntryR\funicodeNames\x1a?\n" +
+	"\x11UnicodeNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"k\n" +
 	"\x17SetResolverRulesRequest\x126\n" +
 	"\x05rules\x18\x01 \x01(\v2 .mistgate.admin.v1.ResolverRulesR\x05rules\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\tR\aversion\"l\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\"\x91\x02\n" +
 	"\x18SetResolverRulesResponse\x126\n" +
 	"\x05rules\x18\x01 \x01(\v2 .mistgate.admin.v1.ResolverRulesR\x05rules\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\tR\aversion*}\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12b\n" +
+	"\runicode_names\x18\x03 \x03(\v2=.mistgate.admin.v1.SetResolverRulesResponse.UnicodeNamesEntryR\funicodeNames\x1a?\n" +
+	"\x11UnicodeNamesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*}\n" +
 	"\rDnsServerKind\x12\x1f\n" +
 	"\x1bDNS_SERVER_KIND_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15DNS_SERVER_KIND_PLAIN\x10\x01\x12\x17\n" +
@@ -2370,7 +2398,7 @@ func file_mistgate_admin_v1_dns_proto_rawDescGZIP() []byte {
 }
 
 var file_mistgate_admin_v1_dns_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_mistgate_admin_v1_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
+var file_mistgate_admin_v1_dns_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_mistgate_admin_v1_dns_proto_goTypes = []any{
 	(DnsServerKind)(0),                  // 0: mistgate.admin.v1.DnsServerKind
 	(DnsTransport)(0),                   // 1: mistgate.admin.v1.DnsTransport
@@ -2405,6 +2433,8 @@ var file_mistgate_admin_v1_dns_proto_goTypes = []any{
 	(*GetResolverRulesResponse)(nil),    // 30: mistgate.admin.v1.GetResolverRulesResponse
 	(*SetResolverRulesRequest)(nil),     // 31: mistgate.admin.v1.SetResolverRulesRequest
 	(*SetResolverRulesResponse)(nil),    // 32: mistgate.admin.v1.SetResolverRulesResponse
+	nil,                                 // 33: mistgate.admin.v1.GetResolverRulesResponse.UnicodeNamesEntry
+	nil,                                 // 34: mistgate.admin.v1.SetResolverRulesResponse.UnicodeNamesEntry
 }
 var file_mistgate_admin_v1_dns_proto_depIdxs = []int32{
 	0,  // 0: mistgate.admin.v1.DnsServer.kind:type_name -> mistgate.admin.v1.DnsServerKind
@@ -2433,33 +2463,35 @@ var file_mistgate_admin_v1_dns_proto_depIdxs = []int32{
 	23, // 23: mistgate.admin.v1.GetUserDnsChoicesResponse.choices:type_name -> mistgate.admin.v1.UserDnsChoice
 	23, // 24: mistgate.admin.v1.GetUserDnsChoicesResponse.link:type_name -> mistgate.admin.v1.UserDnsChoice
 	28, // 25: mistgate.admin.v1.GetResolverRulesResponse.rules:type_name -> mistgate.admin.v1.ResolverRules
-	28, // 26: mistgate.admin.v1.SetResolverRulesRequest.rules:type_name -> mistgate.admin.v1.ResolverRules
-	28, // 27: mistgate.admin.v1.SetResolverRulesResponse.rules:type_name -> mistgate.admin.v1.ResolverRules
-	10, // 28: mistgate.admin.v1.DnsService.ListDnsPresets:input_type -> mistgate.admin.v1.ListDnsPresetsRequest
-	12, // 29: mistgate.admin.v1.DnsService.CreateDnsPreset:input_type -> mistgate.admin.v1.CreateDnsPresetRequest
-	14, // 30: mistgate.admin.v1.DnsService.UpdateDnsPreset:input_type -> mistgate.admin.v1.UpdateDnsPresetRequest
-	16, // 31: mistgate.admin.v1.DnsService.DeleteDnsPreset:input_type -> mistgate.admin.v1.DeleteDnsPresetRequest
-	19, // 32: mistgate.admin.v1.DnsService.ListNodeDnsOptions:input_type -> mistgate.admin.v1.ListNodeDnsOptionsRequest
-	21, // 33: mistgate.admin.v1.DnsService.SetNodeDnsOptions:input_type -> mistgate.admin.v1.SetNodeDnsOptionsRequest
-	24, // 34: mistgate.admin.v1.DnsService.GetUserDnsChoices:input_type -> mistgate.admin.v1.GetUserDnsChoicesRequest
-	26, // 35: mistgate.admin.v1.DnsService.ResetUserDnsChoices:input_type -> mistgate.admin.v1.ResetUserDnsChoicesRequest
-	29, // 36: mistgate.admin.v1.DnsService.GetResolverRules:input_type -> mistgate.admin.v1.GetResolverRulesRequest
-	31, // 37: mistgate.admin.v1.DnsService.SetResolverRules:input_type -> mistgate.admin.v1.SetResolverRulesRequest
-	11, // 38: mistgate.admin.v1.DnsService.ListDnsPresets:output_type -> mistgate.admin.v1.ListDnsPresetsResponse
-	13, // 39: mistgate.admin.v1.DnsService.CreateDnsPreset:output_type -> mistgate.admin.v1.CreateDnsPresetResponse
-	15, // 40: mistgate.admin.v1.DnsService.UpdateDnsPreset:output_type -> mistgate.admin.v1.UpdateDnsPresetResponse
-	17, // 41: mistgate.admin.v1.DnsService.DeleteDnsPreset:output_type -> mistgate.admin.v1.DeleteDnsPresetResponse
-	20, // 42: mistgate.admin.v1.DnsService.ListNodeDnsOptions:output_type -> mistgate.admin.v1.ListNodeDnsOptionsResponse
-	22, // 43: mistgate.admin.v1.DnsService.SetNodeDnsOptions:output_type -> mistgate.admin.v1.SetNodeDnsOptionsResponse
-	25, // 44: mistgate.admin.v1.DnsService.GetUserDnsChoices:output_type -> mistgate.admin.v1.GetUserDnsChoicesResponse
-	27, // 45: mistgate.admin.v1.DnsService.ResetUserDnsChoices:output_type -> mistgate.admin.v1.ResetUserDnsChoicesResponse
-	30, // 46: mistgate.admin.v1.DnsService.GetResolverRules:output_type -> mistgate.admin.v1.GetResolverRulesResponse
-	32, // 47: mistgate.admin.v1.DnsService.SetResolverRules:output_type -> mistgate.admin.v1.SetResolverRulesResponse
-	38, // [38:48] is the sub-list for method output_type
-	28, // [28:38] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	33, // 26: mistgate.admin.v1.GetResolverRulesResponse.unicode_names:type_name -> mistgate.admin.v1.GetResolverRulesResponse.UnicodeNamesEntry
+	28, // 27: mistgate.admin.v1.SetResolverRulesRequest.rules:type_name -> mistgate.admin.v1.ResolverRules
+	28, // 28: mistgate.admin.v1.SetResolverRulesResponse.rules:type_name -> mistgate.admin.v1.ResolverRules
+	34, // 29: mistgate.admin.v1.SetResolverRulesResponse.unicode_names:type_name -> mistgate.admin.v1.SetResolverRulesResponse.UnicodeNamesEntry
+	10, // 30: mistgate.admin.v1.DnsService.ListDnsPresets:input_type -> mistgate.admin.v1.ListDnsPresetsRequest
+	12, // 31: mistgate.admin.v1.DnsService.CreateDnsPreset:input_type -> mistgate.admin.v1.CreateDnsPresetRequest
+	14, // 32: mistgate.admin.v1.DnsService.UpdateDnsPreset:input_type -> mistgate.admin.v1.UpdateDnsPresetRequest
+	16, // 33: mistgate.admin.v1.DnsService.DeleteDnsPreset:input_type -> mistgate.admin.v1.DeleteDnsPresetRequest
+	19, // 34: mistgate.admin.v1.DnsService.ListNodeDnsOptions:input_type -> mistgate.admin.v1.ListNodeDnsOptionsRequest
+	21, // 35: mistgate.admin.v1.DnsService.SetNodeDnsOptions:input_type -> mistgate.admin.v1.SetNodeDnsOptionsRequest
+	24, // 36: mistgate.admin.v1.DnsService.GetUserDnsChoices:input_type -> mistgate.admin.v1.GetUserDnsChoicesRequest
+	26, // 37: mistgate.admin.v1.DnsService.ResetUserDnsChoices:input_type -> mistgate.admin.v1.ResetUserDnsChoicesRequest
+	29, // 38: mistgate.admin.v1.DnsService.GetResolverRules:input_type -> mistgate.admin.v1.GetResolverRulesRequest
+	31, // 39: mistgate.admin.v1.DnsService.SetResolverRules:input_type -> mistgate.admin.v1.SetResolverRulesRequest
+	11, // 40: mistgate.admin.v1.DnsService.ListDnsPresets:output_type -> mistgate.admin.v1.ListDnsPresetsResponse
+	13, // 41: mistgate.admin.v1.DnsService.CreateDnsPreset:output_type -> mistgate.admin.v1.CreateDnsPresetResponse
+	15, // 42: mistgate.admin.v1.DnsService.UpdateDnsPreset:output_type -> mistgate.admin.v1.UpdateDnsPresetResponse
+	17, // 43: mistgate.admin.v1.DnsService.DeleteDnsPreset:output_type -> mistgate.admin.v1.DeleteDnsPresetResponse
+	20, // 44: mistgate.admin.v1.DnsService.ListNodeDnsOptions:output_type -> mistgate.admin.v1.ListNodeDnsOptionsResponse
+	22, // 45: mistgate.admin.v1.DnsService.SetNodeDnsOptions:output_type -> mistgate.admin.v1.SetNodeDnsOptionsResponse
+	25, // 46: mistgate.admin.v1.DnsService.GetUserDnsChoices:output_type -> mistgate.admin.v1.GetUserDnsChoicesResponse
+	27, // 47: mistgate.admin.v1.DnsService.ResetUserDnsChoices:output_type -> mistgate.admin.v1.ResetUserDnsChoicesResponse
+	30, // 48: mistgate.admin.v1.DnsService.GetResolverRules:output_type -> mistgate.admin.v1.GetResolverRulesResponse
+	32, // 49: mistgate.admin.v1.DnsService.SetResolverRules:output_type -> mistgate.admin.v1.SetResolverRulesResponse
+	40, // [40:50] is the sub-list for method output_type
+	30, // [30:40] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_mistgate_admin_v1_dns_proto_init() }
@@ -2474,7 +2506,7 @@ func file_mistgate_admin_v1_dns_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mistgate_admin_v1_dns_proto_rawDesc), len(file_mistgate_admin_v1_dns_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   29,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
