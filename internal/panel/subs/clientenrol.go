@@ -16,6 +16,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/securitylimit"
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/subclient"
 )
 
 // ClientEnrol is what POST <link>/client/enrol calls; *access.Service implements it. A Source that does not leaves the endpoint
@@ -100,7 +101,7 @@ func (h *handler) serveEnrol(w http.ResponseWriter, r *http.Request, token, clie
 	if !ok {
 		return
 	}
-	hwid := access.CanonHWID(in.HWID)
+	hwid := subclient.CanonHWID(in.HWID)
 	platform, model, err := access.CleanClientDeviceInput(in.Platform, in.Model)
 	newKey, keyErr := base64.RawURLEncoding.Strict().DecodeString(in.DeviceKey)
 	if hwid == "" || err != nil || keyErr != nil || len(newKey) != 32 {

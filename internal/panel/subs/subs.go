@@ -46,6 +46,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/subhdr"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 	"github.com/mistgate/mistgate/internal/plugin"
+	"github.com/mistgate/mistgate/internal/subclient"
 )
 
 // Source resolves a token; *access.Service implements it.
@@ -257,8 +258,6 @@ const (
 	// announceMax is the longest announcement Happ displays (characters).
 	announceMax = 200
 
-	tokenMin, tokenMax = 20, 64 // the issued tokens are 43 characters; anything outside is not ours
-
 	maxFetchesPerTokenHour = 600
 	maxWritesPerTokenHour  = 100
 	maxUnlocksPerToken     = 50
@@ -375,7 +374,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveClientAPI(w, r, route, client)
 		return
 	}
-	token, sub, ok := routeOf(r, h.prefix)
+	token, sub, ok := subclient.RouteOf(r, h.prefix)
 	checkedColdToken := false
 	var coldPage access.PageState // the page password state the cold lookup read
 	if client != "" && h.blocked(r.Context(), client) {
@@ -408,7 +407,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.decoy.ServeHTTP(w, r)
 		return
 	}
-	if IsLinkPreview(r.UserAgent()) {
+	if subclient.IsLinkPreview(r.UserAgent()) {
 		// A link pasted into a chat: the messenger's server opens it for a preview. It gets the decoy, and the person's
 		// subscription, devices and limits never see it.
 		h.decoy.ServeHTTP(w, r)
@@ -440,7 +439,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// credentials), everything else the URI list.
 	set := h.settings(r.Context())
 	_, sf, _ := Choose(set, r.UserAgent())
-	sf = formatParam(r, sf)
+	sf = adminv1.SubFormat(subclient.Param(r, subclient.Kind(sf)))
 	format := viewFormat(sf, h.fsrc != nil)
 	noLinkAWG := !subsettings.LinkAWG(set)
 
@@ -714,23 +713,6 @@ func viewFormat(sf adminv1.SubFormat, canFormat bool) plugin.ClientFormat {
 	return plugin.FormatURIList
 }
 
-// formatParam is the hidden ?format= of the link (xray-json, sing-box): it picks the JSON format for this request whatever the
-// User-Agent rules say, so that a format can be tried in an app that no rule names, before a rule is written for it. It grants
-// nothing beyond what a rule can: a decoy stays the decoy, an unknown value is ignored, and it is read only after the token was
-// found (an unknown token gets the decoy whatever the query says). The user page never shows a link with it.
-func formatParam(r *http.Request, sf adminv1.SubFormat) adminv1.SubFormat {
-	if r.URL.RawQuery == "" || sf == adminv1.SubFormat_SUB_FORMAT_DECOY {
-		return sf
-	}
-	switch r.URL.Query().Get("format") {
-	case "xray-json":
-		return adminv1.SubFormat_SUB_FORMAT_XRAY_JSON
-	case "sing-box":
-		return adminv1.SubFormat_SUB_FORMAT_SINGBOX_JSON
-	}
-	return sf
-}
-
 // appNote is the one entry an app gets instead of servers, "" while it gets servers: the reason the subscription does not work
 // (stateNote); for the link list the Mihomo-only servers; for the JSON formats, which never answer an active person with nothing,
 // that none of their servers work in this app (noServersNote).
@@ -909,7 +891,7 @@ func (h *handler) writeDocument(w http.ResponseWriter, r *http.Request, token st
 	} else {
 		hd[subhdr.Vary] = headerVaryAcceptEncoding[:1:1]
 	}
-	if acceptsGzip(r) {
+	if subclient.AcceptsGzip(r) {
 		body = gzipped(body)
 		hd[subhdr.ContentEncoding] = headerContentEncodingGzip[:1:1]
 	}
@@ -938,7 +920,7 @@ func (h *handler) writeList(w http.ResponseWriter, r *http.Request, token string
 	} else {
 		hd[subhdr.Vary] = headerVaryAcceptEncoding[:1:1]
 	}
-	if acceptsGzip(r) {
+	if subclient.AcceptsGzip(r) {
 		body = gzipped(body)
 		hd[subhdr.ContentEncoding] = headerContentEncodingGzip[:1:1]
 	}
@@ -1135,38 +1117,6 @@ func (h *handler) suspect(user string) {
 			h.cfg.Log.Warn("write subscription event", "code", "subscription_shared_event_write_failed", "err", err)
 		}
 	})
-}
-
-// routeOf splits a request under the prefix into the token and what follows it: GET/HEAD <prefix>/<token> is the
-// subscription itself (sub ""), POST <prefix>/<token>/devices[/<id>/<action>] a self-service call (sub "devices..."), POST <prefix>/<token>/dns the pick of a DNS (sub "dns"), POST <prefix>/<token>/telegram[/...] the notifications block (sub "telegram..."), POST <prefix>/<token>/unlock the page password,
-// POST <prefix>/<token>/probe a report of the kl!ck probe.
-// Anything else is not ours (ok false).
-func routeOf(r *http.Request, prefix string) (token, sub string, ok bool) {
-	p := r.URL.Path
-	if prefix != "" {
-		p = strings.TrimPrefix(p, prefix)
-	}
-	p, found := strings.CutPrefix(p, "/")
-	if !found {
-		return "", "", false
-	}
-	token, sub, _ = strings.Cut(p, "/")
-	if len(token) < tokenMin || len(token) > tokenMax {
-		return "", "", false
-	}
-	for i := 0; i < len(token); i++ {
-		c := token[i]
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
-			return "", "", false
-		}
-	}
-	switch {
-	case sub == "" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		return token, "", true
-	case r.Method == http.MethodPost && (sub == "unlock" || sub == "dns" || sub == "probe" || sub == "client/enrol" || sub == "devices" || sub == "telegram" || strings.HasPrefix(sub, "telegram/") || strings.HasPrefix(sub, "devices/")):
-		return token, sub, true
-	}
-	return "", "", false
 }
 
 // userinfo is the de-facto standard header: used traffic, quota (0 = unlimited) and term end (0 = never).

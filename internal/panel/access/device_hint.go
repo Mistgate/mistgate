@@ -4,11 +4,12 @@ import (
 	"strings"
 
 	"github.com/mistgate/mistgate/internal/panel/store"
+	"github.com/mistgate/mistgate/internal/subclient"
 )
 
 // DeviceHint is what a subscription request says about its device: the X-HWID, X-Device-OS, X-Ver-OS and X-Device-Model
-// headers and the User-Agent, as sent. The HWID is already canonical (CanonHWID); the rest is cleaned only when a device
-// is created or touched (meta), never on the path of a request that has nothing to write.
+// headers and the User-Agent, as sent. The HWID is already canonical (subclient.CanonHWID); the rest is cleaned only when a
+// device is created or touched (meta), never on the path of a request that has nothing to write.
 type DeviceHint struct {
 	HWID                        string // canonical; "" = the request reports none (or an invalid one)
 	OS, OSVersion, Model, Agent string
@@ -16,43 +17,12 @@ type DeviceHint struct {
 
 // NewDeviceHint reads the headers of a request into a hint.
 func NewDeviceHint(hwid, osName, osVersion, model, userAgent string) DeviceHint {
-	return DeviceHint{HWID: CanonHWID(hwid), OS: osName, OSVersion: osVersion, Model: model, Agent: userAgent}
+	return DeviceHint{HWID: subclient.CanonHWID(hwid), OS: osName, OSVersion: osVersion, Model: model, Agent: userAgent}
 }
 
 // Platform is the platform the X-Device-OS header names: ios (iPhone, iPad, iPadOS), android, windows, macos, linux, other (tvOS,
 // visionOS, anything else), "" when the request says nothing.
 func (h DeviceHint) Platform() string { return platformOf(h.OS) }
-
-// CanonHWID is the identity of a device in an X-HWID header: [A-Za-z0-9=-]{10,64} after trimming (the rule of Remnawave, so
-// the same apps work), lower-cased and without dashes, so the alternative HWID of Happ on a desktop and the upper-case UUID
-// of INCY name the same device. "" for anything else, and for a value that is nothing but dashes. A byte loop, no regexp:
-// it runs on every request.
-func CanonHWID(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) < 10 || len(s) > 64 {
-		return ""
-	}
-	var buf [64]byte
-	n := 0
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c == '-':
-			continue
-		case c >= 'A' && c <= 'Z':
-			c += 'a' - 'A'
-		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '=':
-		default:
-			return ""
-		}
-		buf[n] = c
-		n++
-	}
-	if n < 10 { // dashes are formatting; what is left is the identity, and 9 characters are no identity
-		return ""
-	}
-	return string(buf[:n])
-}
 
 // deviceMeta is what a hint stores on its device.
 type deviceMeta struct{ Platform, Model, OSVersion, Client string }

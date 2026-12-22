@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -291,19 +290,6 @@ func dnsNode(d dns.MihomoDNS, respectRules bool) *yaml.Node {
 		m.set("respect-rules", boolNode(true))
 	}
 	return m.n
-}
-
-// acceptsGzip reports whether the request lists gzip (q=0 means "not acceptable").
-func acceptsGzip(r *http.Request) bool {
-	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
-		tok, q, _ := strings.Cut(strings.TrimSpace(part), ";")
-		if !strings.EqualFold(strings.TrimSpace(tok), "gzip") {
-			continue
-		}
-		q = strings.ReplaceAll(strings.ToLower(q), " ", "")
-		return q != "q=0" && q != "q=0.0" && q != "q=0.00" && q != "q=0.000"
-	}
-	return false
 }
 
 // gzipped compresses b.

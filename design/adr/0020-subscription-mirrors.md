@@ -52,6 +52,9 @@ that of the last device instead, for the panel or for a group.
 
 ## Consequences
 
+- Without the panel a mirror repeats only what it holds: the snapshot of that device and format. For a link it knows,
+  another device or format, a browser (a static page without data) and the calls of the user page get 503. Everything
+  else, a link whose snapshots have all expired or been revoked included, gets the node's decoy.
 - An app with one URL does not switch by itself: the person adds the mirror's address. The Mistgate client will switch
   on its own once it learns the mirrors.
 - A mirror node sees the token and the answer of each request it serves, because it ends the TLS. The no-logging rule

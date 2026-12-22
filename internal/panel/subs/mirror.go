@@ -51,6 +51,10 @@ func (h *handler) keepForMirrors(r *http.Request, token string, v access.SubView
 			return // the renderer logged why
 		}
 		rec.header.Del(subhdr.Vary) // the mirror decides on compression for the app that asks it
+		// These two offer the app calls to the panel (a probe report, the client API). A mirror serves a snapshot only while
+		// the panel cannot be asked, when nobody takes them.
+		rec.header.Del(subhdr.ProbeReport)
+		rec.header.Del(subhdr.MistgateClientAPI)
 		if err := h.cfg.Mirror.Save(ctx, mirror.View{At: made, Token: token, UserID: v.UserID, HWID: hint.HWID, Shared: v.SharedPlace, Format: mirrorFormats[format],
 			Expires: v.Expires, Answer: submirror.Answer{Header: rec.header, Body: rec.body.Bytes()}}); err != nil {
 			h.cfg.Log.Warn("keep a subscription answer for the mirrors", "code", "subscription_mirror_save_failed", "err", err)

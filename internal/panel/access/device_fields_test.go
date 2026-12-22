@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
+	"github.com/mistgate/mistgate/internal/subclient"
 )
 
 // GetUser describes each device by itself: its kind, what it said about itself, what it carried, whether it has a session and
@@ -26,7 +27,7 @@ func TestGetUserShowsEachDeviceWithItsOwnOnlineAndTraffic(t *testing.T) {
 	var phoneID, tabletID string
 	for hint, dest := range map[string]*string{hwidPhone: &phoneID, hwidTablet: &tabletID} {
 		if err := e.st.R.QueryRow(`SELECT id FROM device WHERE user_id = ? AND hwid_hash = ?`, r.User.Id,
-			storeHash(r.User.Id, DeviceHint{HWID: CanonHWID(hint)})).Scan(dest); err != nil {
+			storeHash(r.User.Id, DeviceHint{HWID: subclient.CanonHWID(hint)})).Scan(dest); err != nil {
 			t.Fatal(err)
 		}
 	}

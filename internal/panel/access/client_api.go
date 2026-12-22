@@ -8,6 +8,7 @@ import (
 
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
+	"github.com/mistgate/mistgate/internal/subclient"
 )
 
 // The client API enrols a device by its subscription link and gives it a key of its own (client-api.md). These are the calls the
@@ -99,7 +100,7 @@ func (s *Service) EnrolLinkDevice(ctx context.Context, userID, token string, hin
 	if u.AppMistgateOff { // read here, not from a cached view: a switch just turned off closes the door at once
 		return store.LinkDeviceResult{}, store.ErrNoLinkCredentials
 	}
-	canon := CanonHWID(hint.HWID)
+	canon := subclient.CanonHWID(hint.HWID)
 	if canon == "" {
 		return store.LinkDeviceResult{}, errors.New("access: invalid enrol HWID")
 	}
