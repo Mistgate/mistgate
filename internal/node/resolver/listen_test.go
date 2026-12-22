@@ -691,6 +691,36 @@ func TestListenerAnswersNothingWhenOff(t *testing.T) {
 	}
 }
 
+// After a restart the ports are free until the next Listen, the cache is empty and the counters go on.
+func TestRestart(t *testing.T) {
+	listenTestPort(t)
+	h, _ := switched(newFakeNet(), "192.0.2.1")
+	u := flowUDP(t, h.Wrap(new(fakeEgress)), magicAddr)
+	u(ask("a.example."))
+	u(ask("a.example.")) // from the cache
+	if err := listen(h, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer h.Listen(nil, testPorts())
+	h.Restart()
+	for _, addr := range onBothPorts(netip.MustParseAddr("127.0.0.1")) {
+		c, err := net.Listen("tcp4", addr)
+		if err != nil {
+			t.Fatalf("%s is still taken: %v", addr, err)
+		}
+		c.Close()
+	}
+	if err := listen(h, "127.0.0.1/8"); err != nil || len(h.ls) != 1 {
+		t.Fatalf("%d tunnels served again: %v", len(h.ls), err)
+	}
+	if !answered(u(ask("a.example."))) {
+		t.Error("an open session is not answered after the restart")
+	}
+	if got := h.Take(); got != (core.Counters{Queries: 3, Hits: 1}) {
+		t.Errorf("counters %+v", got)
+	}
+}
+
 // Another pair of ports moves the sockets: nothing is left on the one before.
 func TestListenMovesToOtherPorts(t *testing.T) {
 	listenTestPort(t)

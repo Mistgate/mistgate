@@ -88,6 +88,17 @@ func (h *Resolver) Listen(tunnels []netip.Prefix, ports [2]uint16) ([]netip.Addr
 	return served, errors.Join(errs...)
 }
 
+// Restart forgets the core with its cache and closes the sockets of Listen: the next query makes a new core and the next
+// Listen opens new sockets. The counters, the block list and the switch stay, and a query that runs is finished by the core
+// it began with.
+func (h *Resolver) Restart() {
+	h.mu.Lock()
+	h.fold()
+	h.r = nil
+	h.mu.Unlock()
+	_, _ = h.Listen(nil, [2]uint16{})
+}
+
 // open opens all four sockets of a tunnel address or none of them.
 func (h *Resolver) open(p netip.Prefix, ports [2]uint16) (*listener, error) {
 	cfg := net.ListenConfig{Control: freebind}

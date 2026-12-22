@@ -49,6 +49,13 @@ func (f *fakeSockets) listen(want []netip.Prefix, pair [2]uint16) (served []neti
 	return served, err
 }
 
+// restart stands in for the resolver's own (Config.ResolverRestart).
+func (f *fakeSockets) restart() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ord.add("restart")
+}
+
 // record puts the calls into the sequence of the other fakes.
 func (f *fakeSockets) record(ord *order) {
 	f.mu.Lock()

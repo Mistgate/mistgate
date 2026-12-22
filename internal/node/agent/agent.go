@@ -69,6 +69,9 @@ type Config struct {
 	// last call. nil = no resolver in this build: no check and no report.
 	ResolverCheck func(context.Context) (core.Check, error)
 	ResolverTake  func() core.Counters
+	// ResolverRestart drops the resolver's core and closes its sockets; the reconcile that follows opens them again. nil = the
+	// doctor does not offer the restart.
+	ResolverRestart func()
 	// SetBlocklist hands the node resolver the names to block at its blocking address; nil takes the list away. The agent
 	// fetches the list only when this is set.
 	SetBlocklist func(*core.Blocklist)
@@ -548,7 +551,7 @@ func New(cfg Config, engines map[string]engine.Factory, host hostctl.Host) (*Age
 		nets:          nets.New(0),
 		networkWake:   make(chan struct{}, 1),
 		blocklistWake: make(chan struct{}, 1), blocklistAfter: time.After,
-		health: resolverHealth{wake: make(chan struct{}, 1)}, resolverAfter: time.After,
+		health: resolverHealth{wake: make(chan struct{}, 1), told: make(chan struct{})}, resolverAfter: time.After,
 		osStatusWake:  make(chan struct{}, 1),
 		osJobWake:     make(chan struct{}, 1),
 		osStatusDelay: osStatusConnectDelay,
@@ -2169,6 +2172,8 @@ type job struct {
 	kmodReapply   bool // a boot or repair module unit ended and the kernel backend is available
 	retire        *pb.Retire
 	sweep         bool
+	// restartResolver is a sweep that starts the node resolver again first.
+	restartResolver bool
 	// res, when set, receives the restart's CommandResult instead of the stream (the doctor's restart_inbound).
 	res chan *pb.CommandResult
 }
@@ -2246,7 +2251,11 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		a.reapplyAwgAfterKmod(ctx)
 	case j.retire != nil:
 		a.retire(ctx, j)
-	case j.sweep:
+	case j.sweep || j.restartResolver:
+		if j.restartResolver {
+			a.cfg.ResolverRestart()
+			a.health.restarts.Add(1)
+		}
 		a.restoreTables(ctx)
 		if forwardFix, ok := a.host.(hostctl.ForwardExceptionReassertor); ok {
 			if err := forwardFix.ReassertForwardExceptions(ctx); err != nil {
@@ -2268,6 +2277,10 @@ func (a *Agent) handle(ctx context.Context, j job) {
 		}
 		if a.clientIPv6DoctorPending.Load() {
 			a.startClientIPv6Doctor(j.s)
+		}
+		if j.restartResolver {
+			a.kickResolverHealth()
+			j.res <- &pb.CommandResult{Ok: true}
 		}
 	}
 }
