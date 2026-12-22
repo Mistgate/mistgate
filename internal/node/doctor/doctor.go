@@ -80,6 +80,7 @@ const (
 	CheckRealityTarget   = "reality_target"
 	CheckHostFirewall    = "host_firewall"
 	CheckSSHGuard        = "ssh_guard"
+	CheckNodeResolver    = "node_resolver"
 )
 
 // Fix ids (agent.proto "FIX IDS").
@@ -94,6 +95,7 @@ const (
 	FixEnableSecurityUpdates = "enable_security_updates"
 	FixAwgModuleRepair       = "awg_module_repair"
 	FixInstallNftables       = "install_nftables"
+	FixRestartResolver       = "restart_resolver"
 )
 
 // Result is one check's outcome; it becomes one DoctorResult.
@@ -156,6 +158,7 @@ var checks = []check{
 	{CheckRealityTarget, checkRealityTarget},
 	{CheckHostFirewall, checkHostFirewall},
 	{CheckSSHGuard, checkSSHGuard},
+	{CheckNodeResolver, checkNodeResolver},
 }
 
 // CheckIDs returns every check id in report order.
@@ -169,7 +172,7 @@ func CheckIDs() []string {
 
 // FixIDs returns the fix ids.
 func FixIDs() []string {
-	return []string{FixJournaldVacuum, FixApplyBaseline, FixRestartInbound, FixSetResolver, FixReconnectWarp, FixRefreshUnit, FixAllowForwarding, FixEnableSecurityUpdates, FixAwgModuleRepair, FixInstallNftables}
+	return []string{FixJournaldVacuum, FixApplyBaseline, FixRestartInbound, FixSetResolver, FixReconnectWarp, FixRefreshUnit, FixAllowForwarding, FixEnableSecurityUpdates, FixAwgModuleRepair, FixInstallNftables, FixRestartResolver}
 }
 
 // fixChecks says which checks offer a fix; the agent re-runs them after the fix (agent.proto "ApplyFix"). A unit
@@ -184,6 +187,7 @@ var fixChecks = map[string][]string{
 	FixAwgModuleRepair:       {CheckAwgBackend, CheckKernelHeaders},
 	FixEnableSecurityUpdates: {CheckSecurityUpdates},
 	FixInstallNftables:       {CheckNftables},
+	FixRestartResolver:       {CheckNodeResolver},
 }
 
 // RecheckIDs returns the checks to re-run after a fix, nil for an unknown fix id.

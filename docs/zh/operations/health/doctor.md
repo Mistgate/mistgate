@@ -1,9 +1,9 @@
 ---
 title: 节点诊断
-description: 每个节点的 Agent 对自身主机运行 23 项检查。检查只读取内容，任何更改都是单独确认的步骤。
+description: 每个节点的 Agent 对自身主机运行 26 项检查。检查只读取内容，任何更改都是单独确认的步骤。
 ---
 
-每个节点 Agent 都会运行 23 项主机检查。这些检查只读取内容：`/proc` 和 `/sys` 下的文件、少量配置文件，以及只读命令（`systemctl list-*`、`nft list`、`timedatectl show`、`dmesg`、`journalctl -k`）。任何更改都必须通过另一个单独确认的步骤执行（见下文「修复」）。
+每个节点 Agent 都会运行 26 项主机检查。这些检查只读取内容：`/proc` 和 `/sys` 下的文件、少量配置文件，以及只读命令（`systemctl list-*`、`nft list`、`timedatectl show`、`dmesg`、`journalctl -k`）。任何更改都必须通过另一个单独确认的步骤执行（见下文「修复」）。
 
 ## 运行时间
 
@@ -38,6 +38,7 @@ description: 每个节点的 Agent 对自身主机运行 23 项检查。检查�
 | REALITY 目标站点（`reality_target`） | 每个启用的、展示其他站点的 VLESS REALITY 协议配置：目标站点有响应、支持 TLS 1.3 并选用后量子密钥交换 `X25519MLKEM768`（新版客户端会提供它，与不支持的目标握手会失败），且其证书是签发给该名称的、受信任且在有效期内。握手失败会重试一次。没有协议配置展示其他站点时跳过。 | 证书不是签发给该名称、不受信任、已过期或剩余不足 7 天 | 目标无响应、不支持 TLS 1.3，或不支持 `X25519MLKEM768` | 无：在协议配置里换一个目标 |
 | 服务器防火墙（`host_firewall`） | 服务器上的防火墙：UFW（是否开启、入站默认策略、Mistgate 规则和其他规则各有多少，以及每个启用配置的端口和跳跃范围是否对所有人开放），或 firewalld 是否在运行。只读：Mistgate 只在 UFW 中开放自己的端口，从不修改其他规则或 firewalld。两者都未开启时配置照常工作，检查只是说明这一点。 | 其他 UFW 规则拒绝了配置端口，或入站默认丢弃且没有规则放行 | — | 无：删除或修改那条规则，或手动放行端口 |
 | SSH 防护（`ssh_guard`） | Agent 的 SSH 防护：限制同一地址新建 SSH 连接频率的 nftables 链，以及它覆盖的 SSH 端口。已打开的会话不受影响。 | 防护未设置，或缺少 `nft` 命令 | — | 恢复基线设置（重新设置防护）；没有 `nft` 时请安装 nftables |
+| Mistgate 解析器（`node_resolver`） | 节点自己的 DNS 解析器，依据其最近一次自检：是否回应、速度如何、自行解析还是经由服务器。解析器关闭且其地址未提供给任何人时，以及首次检查完成之前跳过。 | 自己找不到地址，正在询问备用服务器 | 完全没有回应，或在部分 AmneziaWG 隧道中没有回应 | 重启解析器；VPN 继续运行 |
 | 内核头文件（`kernel_headers`） | 检查 AmneziaWG 内核模块所需的头文件、`dkms`、`make` 和 `gcc`。没有 AmneziaWG 协议配置时会跳过；仅当 AmneziaWG 运行在用户态时作为信息显示。 | 请求使用内核模式，但工具缺失且模块未运行 | 无 | 无：参见 [AmneziaWG](../../guide/amneziawg.md) |
 | AmneziaWG 后端（`awg_backend`） | 检查 AmneziaWG 使用的后端：内核模块或用户态。没有 AmneziaWG 协议配置时会跳过。 | 主机防火墙丢弃转发流量（Docker 中常见）；内核模式因模块无法加载而在用户态回退运行 | 没有可用后端：缺少 `/dev/net/tun`、服务文件过旧，或内核模式下缺少模块 | 报告 `unit_outdated` 且 Agent 提供修复时刷新服务单元；处于回退时切回内核模块 |
 | WARP 出口（`warp_path`） | 检查节点的 WARP 隧道及路由。节点没有 WARP 账户且没有协议配置经 WARP 出口时会跳过。 | 协议配置经 WARP 出口时，WARP 处于暂停状态；或隧道已建立，但最近一次检测失败 | 协议配置经 WARP 出口，但节点没有账户；主机与 WARP 的路由表、规则优先级或接口名称冲突；没有 WireGuard 后端；或 WARP 离线 | 隧道离线或最近一次检测失败时，检查 WARP；如果离线则重连 |
@@ -51,7 +52,7 @@ description: 每个节点的 Agent 对自身主机运行 23 项检查。检查�
 
 ## 修复
 
-一共有 10 项修复。它们已编译进 Agent：面板只发送修复 ID，Agent 会检查参数（必须是节点正在运行的协议配置）。只有 `enable_security_updates` 和 `install_nftables` 会安装软件包，并且都需要所有者确认。修复不会删除数据。
+一共有 11 项修复。它们已编译进 Agent：面板只发送修复 ID，Agent 会检查参数（必须是节点正在运行的协议配置）。只有 `enable_security_updates` 和 `install_nftables` 会安装软件包，并且都需要所有者确认。修复不会删除数据。
 
 ```tour
 运行状况
@@ -82,6 +83,7 @@ journalctl --vacuum-size=200M --vacuum-time=7d
 | 开启安全更新 | 在独立的临时 root systemd 单元中运行内置的 `host enable-security-updates` 命令。若未安装 unattended-upgrades，则从节点现有的 apt 软件源安装；只将已关闭的 APT::Periodic 设置写入 `/etc/apt/apt.conf.d/99mistgate-security-updates`，并取消屏蔽、启用并按原有计划启动 apt-daily 定时器（关闭期间错过的每日运行不会立即开始）。它绝不会运行 `apt-get upgrade` 或 `unattended-upgrade`，不会重启服务器，不会修改 `Automatic-Reboot`，也不会编辑 `50unattended-upgrades`。若另一个 apt 进程持有锁，最多可能需要 20 分钟。 | 安全更新 |
 | 安装 nftables | 在独立的临时 root systemd 单元（`mistgate-install-nftables`）中运行内置的 `host install-nftables` 辅助程序。它会等待其他包管理器结束（最多 20 分钟），运行 `apt-get install nftables`（第一次失败时先 `apt-get update` 再试一次），不安装其他任何东西。Agent 不会重启：它会在下一次循环（一分钟内）自行找到 `nft`，并设置 SSH 防护、端口跳跃和 WARP 路由。如果失败，检查会说明原因并再次提供该修复。 | nftables |
 | 切回内核模块 | 重新询问节点：当前运行内核的 AmneziaWG 模块是否已加载。若已加载，AmneziaWG 协议配置会在模块上重建，已连接设备最多暂停约 20 秒；若未加载，则不做任何更改，节点会提示先构建模块。它不构建也不安装任何内容。 | AmneziaWG 后端（处于用户态回退时） |
+| 重启解析器 | 重新启动节点自己的 DNS 解析器、其套接字以及 AmneziaWG 隧道的规则，然后进行检查。VPN 继续运行，开关保持不变。如果端口被其他程序占用，则无济于事。不支持此操作的 Agent 不会提供该按钮：此时请在服务器上用 `systemctl restart mistgate-node` 重启 Agent，节点的 VPN 会中断几秒钟。 | Mistgate 解析器 |
 
 如需手动撤销此修复，请删除 `/etc/apt/apt.conf.d/99mistgate-security-updates`。对于修复前处于禁用状态的每个定时器，请运行 `systemctl disable --now <timer>`（`apt-daily.timer` 或 `apt-daily-upgrade.timer`）。如果此修复安装了软件包，请运行 `apt-get remove unattended-upgrades` 将其删除。任务日志（`journalctl -u mistgate-security-updates`）会记录执行内容。
 

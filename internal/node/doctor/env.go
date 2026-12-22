@@ -125,8 +125,11 @@ type Env struct {
 	RestartInbound func(ctx context.Context, inboundID string) (uint32, error)        // "" = every FAILED inbound
 	ReconnectWarp  func(ctx context.Context) (bool, error)                            // true when a down tunnel was reconnected
 	RecheckWarp    func(ctx context.Context) (checked, thresholdDown bool, err error) // thresholdDown also covers a scheduled check that just crossed the threshold
-	Fixer          hostctl.Fixer                                                      // nil = journal/resolver fixes unsupported
-	ForwardFixer   hostctl.ForwardExceptionFixer                                      // nil = the narrow FORWARD exception fix is unsupported
+	// RestartNodeResolver starts the node resolver again with its sockets and the tunnels' rules and returns once a new self check has
+	// finished, so that NodeResolver answers with its result. The VPN and the owner's switch stay as they are. nil = this build cannot (the fix is then not offered).
+	RestartNodeResolver func(ctx context.Context) error
+	Fixer               hostctl.Fixer                 // nil = journal/resolver fixes unsupported
+	ForwardFixer        hostctl.ForwardExceptionFixer // nil = the narrow FORWARD exception fix is unsupported
 
 	// AwgModuleRepair starts the bounded root repair unit. The agent re-applies inbounds after the unit finishes.
 	// nil = this build cannot (awg_module_repair is then not offered).

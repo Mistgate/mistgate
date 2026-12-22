@@ -102,7 +102,7 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 <tr>
 <td width="50%">
 <h3>客户端视角检测</h3>
-<p>服务器在线，人却可能连不上。所以面板每 5 分钟为每个节点上的每个协议配置建立一条真实的隧道。连续失败两次，你会收到告警。每个节点还会对自己的服务器做 23 项检查。</p>
+<p>服务器在线，人却可能连不上。所以面板每 5 分钟为每个节点上的每个协议配置建立一条真实的隧道。连续失败两次，你会收到告警。每个节点还会对自己的服务器做 26 项检查。</p>
 <p><a href="docs/zh/operations/health.md">文档 →</a></p>
 </td>
 <td width="50%"><img alt="检测表：节点与协议以及响应时间，出问题的节点展开后显示原因" src="docs/images/readme/health.webp" width="100%"></td>

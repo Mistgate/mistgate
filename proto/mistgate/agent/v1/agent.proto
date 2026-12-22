@@ -228,6 +228,10 @@ package mistgate.agent.v1;
 //                       (off | ufw | firewalld | unreadable). No fix. Params: ports; with UFW policy, ours, foreign, denied, closed
 //     ssh_guard         the agent's rate limit on new SSH connections (table inet mistgate_node, chain ssh) and the ports it
 //                       limits. WARN: off (fix apply_baseline) | no_nft; OK: on | unreadable. Params: ports
+//     node_resolver     the node's own DNS resolver by its last report (ResolverHealth), nothing is asked anew: OK (ok | ok_servers |
+//                       standby), WARN fallback, FAIL down | tunnels_down (fix restart_resolver), SKIP pending, or off (switched off
+//                       and not marked, or a build without it). Params: mode self | servers | standby, latency_ms, error_code,
+//                       hint fallback | tunnels_down
 //   FIX IDS (stable; all avoid data loss; only enable_security_updates and install_nftables install a package, after
 //   owner confirmation). allow_forwarding is the only fix that edits
 //   a host-owned FORWARD chain: after owner confirmation, it inserts tagged ACCEPT rules only for new traffic from
@@ -265,6 +269,8 @@ package mistgate.agent.v1;
 //                       fails) and installs nothing else. The agent is not restarted: every firewall step looks nft up
 //                       again at its next sweep (30 s). The check shows installing while the unit runs. Offered by
 //                       nftables, only by an agent that can launch the unit, on a Debian or Ubuntu host with apt-get.
+//     restart_resolver  start the node resolver again with its sockets and the tunnels' rules; the VPN keeps running and the
+//                       owner's switch stays as it is. No params. Offered by node_resolver when it fails.
 //
 // UPDATE (agent self-update; additive, protocol api_version stays 1)
 //   The panel hands the agent a release manifest signed by the owner's release key; the agent verifies it

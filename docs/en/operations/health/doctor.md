@@ -1,9 +1,9 @@
 ---
 title: Node doctor
-description: The agent of every node runs 23 checks of its own host. They only read; any change is a separate confirmed step.
+description: The agent of every node runs 26 checks of its own host. They only read; any change is a separate confirmed step.
 meta:
   Runs: every 10 minutes
-  Fixes: exactly ten
+  Fixes: exactly eleven
   Applied by: the owner only
 ---
 
@@ -11,7 +11,7 @@ meta:
 - **No false "OK".** A check that hangs or cannot run on this host gets the status Skipped, with the reason.
 - **A fix in two steps.** The node first answers with a dry run and shows the plan; Apply then performs exactly that plan.
 
-Every node agent runs 23 checks of its own host. They only read: files under `/proc` and `/sys`, a few configuration files and read-only commands (`systemctl list-*`, `nft list`, `timedatectl show`, `dmesg`, `journalctl -k`). Changing anything is a separate, confirmed step (see "Fixes" below).
+Every node agent runs 26 checks of its own host. They only read: files under `/proc` and `/sys`, a few configuration files and read-only commands (`systemctl list-*`, `nft list`, `timedatectl show`, `dmesg`, `journalctl -k`). Changing anything is a separate, confirmed step (see "Fixes" below).
 
 *Schedule*
 
@@ -50,6 +50,7 @@ Each item has one of four states: **OK**, **Attention** (a warning), **Problem**
 | REALITY target (`reality_target`) | Every enabled VLESS REALITY profile that shows another site: the target answers, speaks TLS 1.3 and chooses the post-quantum key exchange `X25519MLKEM768` (new clients offer it and the handshake with a target that lacks it breaks), and its certificate is issued for the name, trusted and valid. A failed handshake is retried once. Skipped when no profile shows another site. | The certificate is not for the name, is not trusted, has expired or has less than 7 days left | The target does not answer, does not speak TLS 1.3, or lacks `X25519MLKEM768` | None: pick another target in the profile |
 | Server firewall (`host_firewall`) | The firewall on the server: UFW (whether it is on, its incoming policy, how many rules are Mistgate's and how many someone else's, and whether every port and hop range of an enabled profile is open to anyone), or whether firewalld runs. It only reads: Mistgate opens its own ports in UFW and never edits other rules or firewalld. Neither on is fine for the profiles: the check just says so. | Another UFW rule denies a profile port, or the incoming policy drops and no rule opens it | — | None: remove or change that rule, or allow the port by hand |
 | SSH guard (`ssh_guard`) | The agent's SSH guard: the nftables chain that limits how often one address may open new SSH connections, and the SSH ports it covers. Open sessions are never touched. | The guard is not set up, or the `nft` command is missing | — | Restore the base settings (sets the guard up again); without `nft`, install nftables |
+| Mistgate resolver (`node_resolver`) | The node's own DNS resolver, by its last self check: whether it answers, how fast, by itself or through servers. Skipped while it is off and its address was offered to nobody, and until the first check is done. | It cannot find addresses itself and asks the backup servers | It does not answer, or does not answer in some of the AmneziaWG tunnels | Restart the resolver; the VPN keeps running |
 | Kernel headers (`kernel_headers`) | Headers, `dkms`, `make` and `gcc` for the AmneziaWG kernel module. Skipped without an AmneziaWG profile; only a fact while AmneziaWG runs in userspace. | Kernel mode is requested and the module does not run while tools are missing | None | None: see [AmneziaWG](../../guide/amneziawg.md) |
 | AmneziaWG backend (`awg_backend`) | Which backend runs AmneziaWG: the kernel module or userspace. Skipped without an AmneziaWG profile. | The host firewall drops forwarded traffic (often Docker); kernel mode runs on the userspace fallback because the module does not load | No working backend: no `/dev/net/tun`, an outdated service file, or no module in kernel mode | Refresh the service when `unit_outdated` is reported and the agent offers the fix; Switch back to the module on the fallback |
 | WARP exit (`warp_path`) | The node's WARP tunnel and its routes. Skipped when the node has no WARP account and no profile exits through WARP. | WARP is paused while profiles exit through it, or the tunnel is up but its latest check failed | Profiles exit through WARP but the node has no account, the host clashes with WARP's routing table, rule priority or interface name, no WireGuard backend, or WARP is down | Check WARP / reconnect if down, when the tunnel is down or its latest check failed |
@@ -65,7 +66,7 @@ A warning or problem opens an alert (see [Kinds of alerts](alerts.md#kinds-of-al
 
 ## Fixes
 
-There are exactly ten fixes. They are compiled into the agent: the panel sends only the fix id, and the agent checks the parameters (a profile must be one the node runs). `enable_security_updates` and `install_nftables` are the only fixes that can install a package, and both require owner confirmation. No fix deletes data.
+There are exactly eleven fixes. They are compiled into the agent: the panel sends only the fix id, and the agent checks the parameters (a profile must be one the node runs). `enable_security_updates` and `install_nftables` are the only fixes that can install a package, and both require owner confirmation. No fix deletes data.
 
 ```tour
 Health
@@ -96,6 +97,7 @@ journalctl --vacuum-size=200M --vacuum-time=7d
 | Turn on security updates | Runs the compiled `host enable-security-updates` helper in a separate transient root systemd unit. It installs unattended-upgrades from the node's existing apt sources if missing, writes only disabled APT::Periodic settings to `/etc/apt/apt.conf.d/99mistgate-security-updates`, and unmasks, enables and starts the apt-daily timers on their usual schedule (a daily run missed while they were off does not start at once). It never runs `apt-get upgrade` or `unattended-upgrade`, reboots, changes `Automatic-Reboot` or edits `50unattended-upgrades`. It can take up to 20 minutes while another apt process holds the lock. | Security updates |
 | Install nftables | Runs the compiled `host install-nftables` helper in a separate transient root systemd unit (`mistgate-install-nftables`). It waits for another package manager to finish (up to 20 minutes), runs `apt-get install nftables` (once more after `apt-get update` if the first try fails) and installs nothing else. The agent is not restarted: it finds `nft` by itself at its next sweep, within a minute, and sets up the SSH guard, port hopping and WARP routing. If it fails, the check shows why and offers the fix again. | nftables |
 | Switch back to the module | Asks the node again whether the AmneziaWG module for the running kernel is loaded. If it is, the AmneziaWG profiles are rebuilt on the module and connected devices pause for up to about 20 seconds; if it is not, nothing changes and the node says to build it first. It builds and installs nothing. | AmneziaWG backend, on the userspace fallback |
+| Restart the resolver | Starts the node's own DNS resolver again with its sockets and the rules of the AmneziaWG tunnels, then checks it. The VPN keeps running and the switch stays as it is. It does not help while another program holds the port. An agent that cannot do it does not offer the button: then restart the agent on the server with `systemctl restart mistgate-node`, the VPN on the node breaks off for a few seconds. | Mistgate resolver |
 
 To undo this fix by hand, remove `/etc/apt/apt.conf.d/99mistgate-security-updates`. For each timer that was disabled before the fix, run `systemctl disable --now <timer>` (`apt-daily.timer` or `apt-daily-upgrade.timer`). If this fix installed unattended-upgrades, remove it with `apt-get remove unattended-upgrades`. The task's journal (`journalctl -u mistgate-security-updates`) records what it did.
 

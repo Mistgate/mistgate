@@ -102,7 +102,7 @@ The clips below show the real admin with invented data.
 <tr>
 <td width="50%">
 <h3>Checks from the client's side</h3>
-<p>A server can be online and still not let people through. So every 5 minutes the panel opens a real tunnel to each profile on each node. After two failures in a row you get an alert. Each node also runs 23 checks of its own server.</p>
+<p>A server can be online and still not let people through. So every 5 minutes the panel opens a real tunnel to each profile on each node. After two failures in a row you get an alert. Each node also runs 26 checks of its own server.</p>
 <p><a href="docs/en/operations/health.md">Docs →</a></p>
 </td>
 <td width="50%"><img alt="The table of checks: nodes against protocols with the response time, and a failing node opened to show the reason" src="docs/images/readme/health.webp" width="100%"></td>
