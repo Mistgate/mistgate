@@ -66,6 +66,8 @@ type SessionState struct {
 	LastReject             time.Time                 `json:"r,omitzero"`
 	StatsBudgetLeftNanos   int64                     `json:"sbl,omitempty"`
 	StatsBudgetAt          time.Time                 `json:"sba,omitzero"`
+	FrameTokens            int                       `json:"ft,omitempty"` // the edge's frame budget (linkCall.frame);
+	FrameAt                time.Time                 `json:"fta,omitzero"` // the VPS keeps its own in the session loop
 	LastSeenAt             time.Time                 `json:"v_at,omitzero"`
 	SentRevision           uint64                    `json:"q,omitempty"`
 	SentStateHash          string                    `json:"sh,omitempty"`

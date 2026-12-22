@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 )
 
@@ -24,25 +23,21 @@ func (c CountryCheck) FamilyOrV4() int {
 	return c.Family
 }
 
-// InsertCountryChecks stores the rows of one round in one statement. A row for the same node, country, family and second
+// InsertCountryChecks stores the rows of one round in one batch. A row for the same node, country, family and second
 // is replaced; the same second with another family or country is a row of its own.
 func (s *Store) InsertCountryChecks(ctx context.Context, rows []CountryCheck) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	values := make([]string, 0, len(rows))
-	args := make([]any, 0, len(rows)*6)
+	values := make([][]any, 0, len(rows))
 	for _, r := range rows {
-		values = append(values, "(?, ?, ?, ?, ?, ?)")
 		detail := r.Detail
 		if detail == "" {
 			detail = "{}"
 		}
-		args = append(args, r.NodeID, unix(r.At), r.Country, r.FamilyOrV4(), r.Verdict, detail)
+		values = append(values, []any{r.NodeID, unix(r.At), r.Country, r.FamilyOrV4(), r.Verdict, detail})
 	}
-	_, err := s.W.ExecContext(ctx, `INSERT OR REPLACE INTO country_check (node_id, at, country, family, verdict, detail_json) VALUES `+
-		strings.Join(values, ", "), args...)
-	return err
+	return s.insertRows(ctx, `INSERT OR REPLACE INTO country_check (node_id, at, country, family, verdict, detail_json)`, values)
 }
 
 // RecentCountryChecks reads up to perNode newest rounds of one address family (4 or 6) of every node (or of the given

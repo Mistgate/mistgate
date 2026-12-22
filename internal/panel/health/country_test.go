@@ -29,12 +29,16 @@ type fakeCountrySource struct {
 	noProbe []string
 	asked   []string
 	rounds  []CountryRound
+	during  func() // runs while the source is measuring
 }
 
 func (f *fakeCountrySource) Name() string     { return "fake" }
 func (f *fakeCountrySource) HourlyLimit() int { return f.limit }
 
 func (f *fakeCountrySource) Measure(_ context.Context, r CountryRound) (CountryObserved, error) {
+	if f.during != nil {
+		f.during()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rounds = append(f.rounds, r)
@@ -1228,5 +1232,36 @@ func TestCountryTargetsCarryTheTLSPortOfOnlineNodes(t *testing.T) {
 	}
 	if v6 := byKey["v6"]; v6.IP != "" || v6.PreferredPort != 443 {
 		t.Errorf("v6 = %+v, want an empty IP the source reports as no_ipv4", v6)
+	}
+}
+
+// The caller's time (an edge tick has less than a round may take) runs out while the source is measuring: the round is stored
+// as unknown and is not due again at once.
+func TestCountryRoundIsStoredWhenTheCallersTimeEnds(t *testing.T) {
+	c := newCountryEnv(t)
+	c.onlineNode("de1", "203.0.113.10")
+	tick, end := context.WithCancel(c.ctx)
+	c.src.during, c.src.err = end, context.DeadlineExceeded
+	if !c.s.CountryTick(tick) {
+		t.Fatal("no round ran")
+	}
+	if got := c.verdicts("de1"); !slices.Equal(got, []string{verdictUnknown}) {
+		t.Fatalf("stored: %v", got)
+	}
+	c.clock.Advance(time.Minute)
+	if c.s.CountryTick(c.ctx) {
+		t.Fatal("the round is due again a minute later")
+	}
+
+	// a rate limit named in that moment holds the next rounds too
+	c.clock.Advance(16 * time.Minute)
+	tick, end = context.WithCancel(c.ctx)
+	c.src.during, c.src.err = end, &CountryLimitError{Reset: time.Hour}
+	if !c.s.CountryTick(tick) {
+		t.Fatal("no second round")
+	}
+	c.clock.Advance(20 * time.Minute)
+	if c.s.CountryTick(c.ctx) {
+		t.Fatal("a round ran while the source's limit holds")
 	}
 }

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 )
 
@@ -138,35 +137,27 @@ func (p PortCheck) Fresh(now time.Time) bool {
 
 // PutPortChecks replaces the latest conclusive results in one atomic multi-row statement.
 func (s *Store) PutPortChecks(ctx context.Context, checks []PortCheck) error {
-	stmt, ok := portCheckStatement(checks)
-	if !ok {
-		return nil
+	stmts, err := portCheckStatements(checks)
+	if err != nil {
+		return err
 	}
-	_, err := s.W.ExecContext(ctx, stmt.Query, stmt.Args...)
-	return err
+	return s.execRows(ctx, stmts)
 }
 
-func portCheckStatement(checks []PortCheck) (Stmt, bool) {
-	if len(checks) == 0 {
-		return Stmt{}, false
-	}
-	values := make([]string, 0, len(checks))
-	args := make([]any, 0, len(checks)*15)
+func portCheckStatements(checks []PortCheck) ([]Stmt, error) {
+	values := make([][]any, 0, len(checks))
 	for _, check := range checks {
-		values = append(values, "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 		badAt := int64(0)
 		if check.Verdict != "ok" {
 			badAt = unix(check.CheckedAt)
 		}
-		args = append(args, check.NodeID, int64(check.Port), check.Address, int64(check.Sent), int64(check.Got),
+		values = append(values, []any{check.NodeID, int64(check.Port), check.Address, int64(check.Sent), int64(check.Got),
 			check.Verdict, check.Sender, unix(check.CheckedAt), badAt, check.SenderVerdict, check.ConfirmSender,
-			int64(check.ConfirmSent), int64(check.ConfirmGot), check.ConfirmVerdict, check.Blame)
+			int64(check.ConfirmSent), int64(check.ConfirmGot), check.ConfirmVerdict, check.Blame})
 	}
-	return Stmt{Query: `INSERT INTO node_port_check
+	return rowStmts(`INSERT INTO node_port_check
 		(node_id, port, address, sent, got, verdict, sender, checked_at, bad_at, sender_verdict, confirm_sender,
-		 confirm_sent, confirm_got, confirm_verdict, blame)
-		VALUES ` + strings.Join(values, ", ") + `
-		ON CONFLICT(node_id, port) DO UPDATE SET
+		 confirm_sent, confirm_got, confirm_verdict, blame)`, `ON CONFLICT(node_id, port) DO UPDATE SET
 			address = excluded.address,
 			sent = excluded.sent,
 			got = excluded.got,
@@ -184,7 +175,7 @@ func portCheckStatement(checks []PortCheck) (Stmt, bool) {
 				WHEN excluded.verdict <> 'ok' THEN excluded.checked_at
 				WHEN node_port_check.address <> excluded.address THEN 0
 				ELSE node_port_check.bad_at
-			END`, Args: args}, true
+			END`, values)
 }
 
 // PortChecks reads stored results, ignoring rows whose node address has since changed.
@@ -236,25 +227,20 @@ type TCPCheck struct {
 
 // PutTCPChecks replaces a node's TCP check rows with checks (all of one node) in one batch. An empty list clears them.
 func (s *Store) PutTCPChecks(ctx context.Context, nodeID string, checks []TCPCheck) error {
-	stmts := make([]Stmt, 0, 2)
-	stmts = append(stmts, Stmt{Query: `DELETE FROM node_tcp_check WHERE node_id = ?`, Args: []any{nodeID}})
-	if len(checks) > 0 {
-		values := make([]string, 0, len(checks))
-		args := make([]any, 0, len(checks)*9)
-		for _, check := range checks {
-			values = append(values, "(?, ?, ?, ?, ?, ?, ?, ?, ?)")
-			alpn := 0
-			if check.ALPN {
-				alpn = 1
-			}
-			args = append(args, nodeID, int64(check.Port), check.Role, alpn, check.Profile, check.Verdict, check.Reason,
-				check.Sender, unix(check.CheckedAt))
+	values := make([][]any, 0, len(checks))
+	for _, check := range checks {
+		alpn := 0
+		if check.ALPN {
+			alpn = 1
 		}
-		stmts = append(stmts, Stmt{Query: `INSERT INTO node_tcp_check
-			(node_id, port, role, alpn, profile, verdict, reason, sender, checked_at)
-			VALUES ` + strings.Join(values, ", "), Args: args})
+		values = append(values, []any{nodeID, int64(check.Port), check.Role, alpn, check.Profile, check.Verdict, check.Reason,
+			check.Sender, unix(check.CheckedAt)})
 	}
-	_, err := s.batch(ctx, stmts...)
+	inserts, err := rowStmts(`INSERT INTO node_tcp_check (node_id, port, role, alpn, profile, verdict, reason, sender, checked_at)`, "", values)
+	if err != nil {
+		return err
+	}
+	_, err = s.batch(ctx, append([]Stmt{{Query: `DELETE FROM node_tcp_check WHERE node_id = ?`, Args: []any{nodeID}}}, inserts...)...)
 	return err
 }
 

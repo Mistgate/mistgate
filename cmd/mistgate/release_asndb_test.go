@@ -119,6 +119,28 @@ func TestReleaseSignValidatesASNTableByDefault(t *testing.T) {
 	}
 }
 
+// A node bundle without the table takes the nodes' own away, so signing one says it.
+func TestReleaseSignSaysThatTheASNTableIsMissing(t *testing.T) {
+	keyFile, _ := newKeyFile(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	source := makeSource(t, "v0.1.4")
+	binDir, bins := makeBinaries(t, "mistgate-node-linux-amd64")
+	rebuildAs(t, binDir)
+	table := filepath.Join(t.TempDir(), "mistgate-asndb-data-any")
+	writeFixtureASNDB(t, table, now.Add(-time.Hour))
+	limits := asndb.ReleaseLimits{MinIPv4Ranges: 4, MinASNs: 4, MaxAge: 24 * time.Hour}
+	for _, given := range [][]string{bins, append(bins[:1:1], table)} {
+		var out bytes.Buffer
+		args := append([]string{"--key", keyFile, "--version", "v0.1.4", "--source", source, "--out", filepath.Join(t.TempDir(), "dist")}, given...)
+		if err := releaseSignWithASNDBLimits(args, &out, now, limits); err != nil {
+			t.Fatal(err)
+		}
+		if warned := strings.Contains(out.String(), "WARNING: no mistgate-asndb-data-any"); warned != (len(given) == 1) {
+			t.Errorf("%d files: warned %v\n%s", len(given), warned, out.String())
+		}
+	}
+}
+
 func TestCheckReproducedSkipsASNTable(t *testing.T) {
 	tablePath := filepath.Join(t.TempDir(), "mistgate-asndb-data-any")
 	writeFixtureASNDB(t, tablePath, time.Now().UTC().Add(-time.Hour))
