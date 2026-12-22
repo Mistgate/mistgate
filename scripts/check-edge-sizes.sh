@@ -47,7 +47,9 @@ entries=(
   # (13.5 KiB over 53 on their own, admin and fleet code).
   # It also holds the snapshots for the subscription mirrors (35 KiB over 53 on their own): keeping an answer is code of the
   # public Worker, revoking it of the jobs Worker, each within its own limit below.
-  "mistgate-edge:54"
+  # 55 with the sealed sync of the Mistgate client through a mirror (54.0 MiB measured, 0.6 KiB over 54): it is the public Worker's code,
+  # which stays within its own limit below; this entry is the sum and ships nowhere.
+  "mistgate-edge:55"
   # Hot path: subscriptions, the person's page, devices. Measured 24.7 MiB (fleet + access + subs, no auth service).
   # 29 MiB with the reverse relay (28.23 MiB measured with TrustTunnel and own probes also in, 28.03 MiB for the relay alone):
   # the agent contract grew by the bridge messages, and every Worker that builds an agent's desired state or reads its reports
