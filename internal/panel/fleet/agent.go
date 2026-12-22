@@ -733,6 +733,9 @@ func nodeSettingsFor(n store.NodeRow, caps []string, allowOSStatus bool) *agentv
 	if slices.Contains(caps, agentcap.NodeResolver) {
 		s.NodeResolverEnabled = n.NodeResolver
 	}
+	if slices.Contains(caps, agentcap.NodeResolverStandby) { // with the switch on too: it must be on disk before it goes off
+		s.NodeResolverStandby = !n.ResolverGivenAt.IsZero()
+	}
 	if slices.Contains(caps, agentcap.IPv6Addr) {
 		// "managed" says the list is the truth, an empty one too; a settings message without it (an older panel) leaves the
 		// agent's addresses alone.
@@ -761,6 +764,9 @@ func settingsSig(s *agentv1.NodeSettings) string {
 	}
 	if s.NodeResolverEnabled { // off adds nothing: the signatures of every other node stay what they were
 		sig += "|node-resolver=on"
+	}
+	if s.NodeResolverStandby { // only true adds: a node whose address was never given keeps its signature
+		sig += "|node-resolver-standby=on"
 	}
 	if s.ResolverBlocklistSha256 != "" { // absent without a list, an agent that blocks and a resolver: other signatures stay
 		sig += "|resolver-blocklist=" + s.ResolverBlocklistSha256
