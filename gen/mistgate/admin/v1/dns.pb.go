@@ -689,9 +689,16 @@ type DnsPreset struct {
 	// by the name of the program (and the Android package) and by the public trackers, Xray by the BitTorrent protocol and the trackers; Happ and
 	// AmneziaWG keys and the plain link list have no such rules. Off by default: the person's real address is then seen in the swarm.
 	TorrentDirect bool `protobuf:"varint,16,opt,name=torrent_direct,json=torrentDirect,proto3" json:"torrent_direct,omitempty"`
-	// The address of this preset depends on the node: where the node resolver can be handed out (NodeResolver.ready) apps get
-	// 192.0.2.53, or 192.0.2.54 (ads blocked) with block_ads on a node that has a block list; servers are the spare ones used
-	// everywhere else. Only the built-in "dns_builtin_node" is such a preset: create and update have no field for it.
+	// The address of this preset depends on the nodes. A node is ready (NodeResolver.ready, the exact definition there) when its
+	// agent lists "node-resolver/2" and its latest report holds the mark or says it is switched on and not in STANDBY. The node's
+	// address is handed out:
+	//   - to an app that takes one link for all servers (Happ, sing-box, Xray, Mistgate): when every node of the subscription is
+	//     ready and at least one of them is switched on;
+	//   - in an AmneziaWG or TrustTunnel key, which is for one node: when that node is ready and switched on.
+	//
+	// The address is 192.0.2.53, or 192.0.2.54 (ads blocked) with block_ads where the nodes concerned have a block list
+	// (NodeResolver.block_supported and block_names above 0). In every other case the app gets servers. Only the built-in
+	// "dns_builtin_node" is such a preset: create and update have no field for it.
 	NodeResolver  bool `protobuf:"varint,17,opt,name=node_resolver,json=nodeResolver,proto3" json:"node_resolver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -846,16 +853,21 @@ func (x *DnsPreset) GetNodeResolver() bool {
 	return false
 }
 
-// On how many nodes a node_resolver preset can hand out the node's own address. Active nodes only.
+// How far the fleet is for a node_resolver preset (DnsPreset.node_resolver has the rules of who gets the node's address: a
+// link needs every node of the subscription ready and at least one switched on, a key needs its node ready and switched on).
+// Active nodes only.
 type ResolverReadiness struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	NodesTotal uint32                 `protobuf:"varint,1,opt,name=nodes_total,json=nodesTotal,proto3" json:"nodes_total,omitempty"`
-	// Of them, NodeResolver.ready.
+	// Of them, ready (NodeResolver.ready): the agent lists "node-resolver/2" and its latest report holds the mark or says it is
+	// switched on and not in STANDBY.
 	NodesReady uint32 `protobuf:"varint,2,opt,name=nodes_ready,json=nodesReady,proto3" json:"nodes_ready,omitempty"`
-	// Of the ready ones, those that also block ads.
+	// Of the ready ones, those that also block ads (block_supported and block_names above 0).
 	NodesBlockReady uint32 `protobuf:"varint,3,opt,name=nodes_block_ready,json=nodesBlockReady,proto3" json:"nodes_block_ready,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Of all, those with the resolver switched on (Node.node_resolver_enabled).
+	NodesOn       uint32 `protobuf:"varint,4,opt,name=nodes_on,json=nodesOn,proto3" json:"nodes_on,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ResolverReadiness) Reset() {
@@ -905,6 +917,13 @@ func (x *ResolverReadiness) GetNodesReady() uint32 {
 func (x *ResolverReadiness) GetNodesBlockReady() uint32 {
 	if x != nil {
 		return x.NodesBlockReady
+	}
+	return 0
+}
+
+func (x *ResolverReadiness) GetNodesOn() uint32 {
+	if x != nil {
+		return x.NodesOn
 	}
 	return 0
 }
@@ -2048,13 +2067,14 @@ const file_mistgate_admin_v1_dns_proto_rawDesc = "" +
 	"\tblock_ads\x18\x0e \x01(\bR\bblockAds\x12\x1b\n" +
 	"\tblock_max\x18\x0f \x01(\bR\bblockMax\x12%\n" +
 	"\x0etorrent_direct\x18\x10 \x01(\bR\rtorrentDirect\x12#\n" +
-	"\rnode_resolver\x18\x11 \x01(\bR\fnodeResolver\"\x81\x01\n" +
+	"\rnode_resolver\x18\x11 \x01(\bR\fnodeResolver\"\x9c\x01\n" +
 	"\x11ResolverReadiness\x12\x1f\n" +
 	"\vnodes_total\x18\x01 \x01(\rR\n" +
 	"nodesTotal\x12\x1f\n" +
 	"\vnodes_ready\x18\x02 \x01(\rR\n" +
 	"nodesReady\x12*\n" +
-	"\x11nodes_block_ready\x18\x03 \x01(\rR\x0fnodesBlockReady\"\x17\n" +
+	"\x11nodes_block_ready\x18\x03 \x01(\rR\x0fnodesBlockReady\x12\x19\n" +
+	"\bnodes_on\x18\x04 \x01(\rR\anodesOn\"\x17\n" +
 	"\x15ListDnsPresetsRequest\"\xaf\x02\n" +
 	"\x16ListDnsPresetsResponse\x126\n" +
 	"\apresets\x18\x01 \x03(\v2\x1c.mistgate.admin.v1.DnsPresetR\apresets\x12<\n" +
