@@ -184,6 +184,10 @@ func TestSealedSyncRefusals(t *testing.T) {
 	a := e.enrolDevice(tok, hwidA)
 	good, answer := e.sealed(time.Now(), a.Key, nil)
 	stranger, _ := e.sealed(time.Now(), newKey(), nil)
+	mine := e.key
+	e.key = submirror.NewClientKey(bytes.Repeat([]byte{8}, 32))
+	elsewhere, _ := e.sealed(time.Now(), a.Key, nil)
+	e.key = mine
 	for _, c := range []struct {
 		name, method string
 		body         []byte
@@ -191,6 +195,11 @@ func TestSealedSyncRefusals(t *testing.T) {
 		{"empty", "POST", nil},
 		{"garbage", "POST", bytes.Repeat([]byte("x"), 1000)},
 		{"cut", "POST", good[:len(good)-1]},
+		{"another enc", "POST", append(append([]byte{good[0] ^ 1}, good[1:32]...), good[32:]...)},
+		{"another ciphertext", "POST", append(bytes.Clone(good[:len(good)-1]), good[len(good)-1]^1)},
+		{"a point of a small order", "POST", append(make([]byte, 32), good[32:]...)},
+		{"a short enc", "POST", good[:20]},
+		{"for another panel", "POST", elsewhere},
 		{"too large", "POST", bytes.Repeat([]byte("x"), 1<<20)},
 		{"GET", "GET", good},
 		{"nobody's key", "POST", stranger},

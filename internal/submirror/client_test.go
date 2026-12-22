@@ -6,8 +6,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/ecdh"
-	"crypto/hpke"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -169,45 +167,13 @@ func TestClientKeyIsPinned(t *testing.T) {
 
 // sealFor is the client's side of Open.
 func sealFor(t *testing.T, public string, plain string) []byte {
-	raw, _ := sealWith(t, public, plain)
-	return raw
-}
-
-func sealWith(t *testing.T, public string, plain string) (raw, answer []byte) {
 	t.Helper()
 	pub, err := ecdh.X25519().NewPublicKey(unb64(t, public))
 	if err != nil {
 		t.Fatal(err)
 	}
-	to, err := hpke.NewDHKEMPublicKey(pub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	enc, s, err := hpke.NewSender(to, hpke.HKDFSHA256(), hpke.AES256GCM(), []byte(clientInfo))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sealed, err := s.Seal(nil, []byte(plain))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if answer, err = s.Export(clientExport, 32); err != nil {
-		t.Fatal(err)
-	}
-	return append(enc, sealed...), answer
-}
-
-// The recipient here agrees with crypto/hpke, whatever the keys and the length.
-func TestClientReceiveIsHPKE(t *testing.T) {
-	for i := range 64 {
-		secret := sha256.Sum256([]byte{byte(i)})
-		k := NewClientKey(secret[:])
-		want := strings.Repeat("x", i*37)
-		raw, answer := sealWith(t, k.Public(), want)
-		if plain, got, err := k.receive(raw[:clientEnc], raw[clientEnc:]); err != nil || string(plain) != want || !bytes.Equal(got, answer) {
-			t.Fatalf("%d: %q, %x, %v", i, plain, got, err)
-		}
-	}
+	enc, sealed, _ := hpkeSend(t, pub, []byte(clientInfo), nil, []byte(plain), "")
+	return append(enc, sealed...)
 }
 
 func TestClientRequestOpen(t *testing.T) {
@@ -231,6 +197,7 @@ func TestClientRequestOpen(t *testing.T) {
 		"changed":     changed,
 		"masked bit":  masked,
 		"zero point":  append(make([]byte, 32), good[32:]...),
+		"enc only":    good[:32],
 		"another key": sealFor(t, NewClientKey(bytes.Repeat([]byte{8}, 32)).Public(), `{}`),
 		"no JSON":     sealFor(t, k.Public(), "hello"),
 		"too large":   sealFor(t, k.Public(), "{}"+strings.Repeat(" ", MaxClientRequest)),

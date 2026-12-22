@@ -44,7 +44,8 @@ for a key of the panel, and the panel seals the answer with a key exported from 
 bytes it can neither read nor forge.
 
 - The panel's side is written on the primitives of the standard library, since `crypto/hpke` links the NIST curves too, which costs the
-  public Worker 104 KiB of the 120 it had left. The tests seal with `crypto/hpke`.
+  public Worker 104 KiB of the 120 it had left. The tests compare it with
+  `crypto/hpke` and with the published vector of the suite.
 - The format is `internal/submirror/client.go`, and its bytes are frozen with test vectors made outside Go. Another format gets another
   path and another field of sync.
 - Sync names the mirrors and the public key (`mirrors`) to a client that announced `mirrors=2`, in every answer while there is a
