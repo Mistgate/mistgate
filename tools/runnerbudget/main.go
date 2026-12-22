@@ -132,6 +132,10 @@ var routed = []string{"race", "go", "macos"}
 // scanBack is how far before the last check runs are listed again: a run can wait and be re-run for up to two days.
 const scanBack = 48 * time.Hour
 
+// macosBudget is the account of Blacksmith's macOS minutes. They cost twenty times a Linux minute, so they have a limit of
+// their own: a few macOS jobs cannot use up what the Linux checks have, and a spent Linux limit does not stop macOS.
+const macosBudget = "blacksmith_macos"
+
 var cpuRE = regexp.MustCompile(`blacksmith-(\d+)vcpu`)
 
 func bill(j job, avrea float64) (string, float64, error) {
@@ -163,7 +167,7 @@ func bill(j job, avrea float64) (string, float64, error) {
 			return "", 0, fmt.Errorf("job %d: blacksmith vCPU count unavailable", j.ID)
 		}
 		if macos {
-			return provider, minutes * 20, nil // Blacksmith bills a macOS minute as 20 Linux 2-vCPU minutes
+			return macosBudget, minutes * 20, nil // Blacksmith bills a macOS minute as 20 Linux 2-vCPU minutes
 		}
 		return provider, minutes * float64(cpus) / 2, nil
 	}
@@ -183,7 +187,11 @@ func choose(jobName, order string, used, limits map[string]float64, threshold fl
 			fmt.Fprintln(os.Stderr, "avrea is not supported for go; skipped")
 			continue
 		}
-		if p != "github" && used[p] >= limits[p]*threshold {
+		budget := p
+		if jobName == "macos" && p == "blacksmith" {
+			budget = macosBudget
+		}
+		if p != "github" && used[budget] >= limits[budget]*threshold {
 			continue
 		}
 		label := labels[jobName+"_"+p]
@@ -317,8 +325,9 @@ func execute() error {
 		return n, nil
 	}
 	limits := map[string]float64{}
-	for _, p := range []string{"avrea", "blacksmith"} {
-		n, e := number("RUNNER_LIMIT_"+strings.ToUpper(p), "3000")
+	// both accounts of Blacksmith are one plan of 3000 minutes a month
+	for p, def := range map[string]string{"avrea": "3000", "blacksmith": "2500", macosBudget: "400"} {
+		n, e := number("RUNNER_LIMIT_"+strings.ToUpper(p), def)
 		if e != nil {
 			return e
 		}
@@ -365,7 +374,7 @@ func execute() error {
 		}
 	}
 	labels := map[string]string{"race_avrea": "avrea-ubuntu-24.04-8-vcpu-16gb", "race_blacksmith": "blacksmith-8vcpu-ubuntu-2404", "race_github": "ubuntu-24.04", "go_blacksmith": "blacksmith-4vcpu-ubuntu-2404", "go_github": "ubuntu-24.04",
-		// the client's macOS job (Apple Silicon); Blacksmith's macOS minute costs 20 of its budget, so it is not in the default order
+		// the client's macOS job (Apple Silicon)
 		"macos_avrea": "avrea-macos-26-8-vcpu", "macos_blacksmith": "blacksmith-6vcpu-macos-latest", "macos_github": "macos-latest"}
 	for k, v := range labels {
 		labels[k], e = get("RUNNER_LABEL_"+strings.ToUpper(k), v)
@@ -376,11 +385,8 @@ func execute() error {
 	chosen := map[string]string{}
 	for _, j := range routed {
 		def := "avrea,blacksmith,github"
-		switch j {
-		case "go":
+		if j == "go" {
 			def = "blacksmith,github"
-		case "macos":
-			def = "avrea,github"
 		}
 		order, err := get("RUNNER_ORDER_"+strings.ToUpper(j), def)
 		if err != nil {
@@ -409,7 +415,7 @@ func execute() error {
 			}
 		}
 	}
-	summary := fmt.Sprintf("Runner budget %s UTC: Avrea %.0f/%.0f, Blacksmith %.0f/%.0f minutes; race %s; go %s; macos %s\n", s.Month, s.Minutes["avrea"], limits["avrea"], s.Minutes["blacksmith"], limits["blacksmith"], chosen["race"], chosen["go"], chosen["macos"])
+	summary := fmt.Sprintf("Runner budget %s UTC: Avrea %.0f/%.0f, Blacksmith %.0f/%.0f and macOS %.0f/%.0f minutes; race %s; go %s; macos %s\n", s.Month, s.Minutes["avrea"], limits["avrea"], s.Minutes["blacksmith"], limits["blacksmith"], s.Minutes[macosBudget], limits[macosBudget], chosen["race"], chosen["go"], chosen["macos"])
 	fmt.Print(summary)
 	if p := os.Getenv("GITHUB_STEP_SUMMARY"); p != "" {
 		f, e := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0600)
