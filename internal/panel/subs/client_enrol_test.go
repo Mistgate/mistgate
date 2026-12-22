@@ -150,11 +150,12 @@ func newEnrolEnvWithRegistry(t *testing.T, registry *protocols.Registry, mut fun
 	t.Cleanup(func() { st.Close() })
 	v, _ := vault.New(make([]byte, vault.KeySize))
 	state := &stateCounter{}
-	svc, err := access.New(st, v, registry, state, nil, access.Config{SubscriptionBaseURL: "https://sub.example.com/k3xq8", Log: log})
+	r := &rig{t: t, ctx: ctx, st: st, clock: time.Now()}
+	svc, err := access.New(st, v, registry, state, nil, access.Config{SubscriptionBaseURL: "https://sub.example.com/k3xq8", Log: log, GiveResolver: r.give})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &rig{t: t, ctx: ctx, st: st, svc: svc, clock: time.Now()}
+	r.svc = svc
 	if _, err := st.W.Exec(`INSERT INTO node (id, name, address, state, created_at) VALUES ('nod_1', 'de1', 'de1.example.com', 'active', 1)`); err != nil {
 		t.Fatal(err)
 	}

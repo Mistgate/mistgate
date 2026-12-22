@@ -55,7 +55,7 @@ type nodeUpdateArgs struct {
 	Notes       *string                 `json:"notes,omitempty" jsonschema:"operator notes, up to 500 characters"`
 	Direct      []directSubscriptionArg `json:"direct_in_subscriptions,omitempty" jsonschema:"per-inbound switch for whether the node's own address is in subscriptions"`
 	Reality     []realityTargetArg      `json:"reality_target,omitempty" jsonschema:"per-inbound site this node shows strangers at a REALITY server; the server restarts and people's apps reconnect only after they refresh the subscription"`
-	Resolver    *bool                   `json:"node_resolver,omitempty" jsonschema:"the Mistgate DNS resolver on this node. No DNS preset gives its address to people yet, so switching it on changes nothing for them. On needs an up-to-date agent; off is always allowed"`
+	Resolver    *bool                   `json:"node_resolver,omitempty" jsonschema:"the Mistgate DNS resolver on this node. Its address reaches only the people whose DNS preset is the built-in Mistgate resolver (dns_builtin_node). On needs an up-to-date agent; off is always allowed"`
 	BeforeHash  string                  `json:"before_hash,omitempty" jsonschema:"-"`
 	ResolverRU  bool                    `json:"resolver_ru,omitempty" jsonschema:"-"` // the card warned of the resolver in Russia
 }
@@ -215,7 +215,7 @@ func nodeSettingsHash(node *adminv1.Node, notes string, inbounds []*adminv1.Inbo
 var nodeUpdate = changeSpec[nodeUpdateArgs]{
 	name: "node_update", min: ProfileAdmin, danger: true,
 	procs: procs(adminv1connect.NodeServiceListNodesProcedure, adminv1connect.NodeServiceGetNodeProcedure, adminv1connect.NodeServiceUpdateNodeProcedure, adminv1connect.ProfileServiceUpdateInboundProcedure),
-	desc:  "Edit a node's label, country, location, provider or notes, switch the Mistgate DNS resolver of the node (node_resolver; no DNS preset gives its address to people yet, so switching it on changes nothing for them), set per-inbound direct-in-subscriptions switches, and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than node_resolver and that target. Name, country, subscription switches and the REALITY target affect what users receive; those changes wait for owner approval. A new target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says what strangers see now and after.",
+	desc:  "Edit a node's label, country, location, provider or notes, switch the Mistgate DNS resolver of the node (node_resolver; its address reaches only the people whose DNS preset is the built-in Mistgate resolver), set per-inbound direct-in-subscriptions switches, and set the site a node shows strangers at a REALITY server (reality_target: inbound_id and host:port, empty = the profile's own target; take the name from node_neighbor_sites, a site with dns here). The tool omits the node address and every setting that changes runtime behavior other than node_resolver and that target. Name, country, subscription switches and the REALITY target affect what users receive; those changes wait for owner approval. A new target restarts the server, and people's apps cannot connect through it until they refresh their subscription; the plan says what strangers see now and after.",
 	plan: func(c *call, a nodeUpdateArgs) (*planned, error) {
 		id, name, err := c.nodeRef(a.Node)
 		if err != nil {
@@ -268,7 +268,7 @@ var nodeUpdate = changeSpec[nodeUpdateArgs]{
 		if a.Resolver != nil {
 			on := *a.Resolver
 			facts = append(facts, changeFact("node_resolver", onOff(!on)+" -> "+onOff(on), strconv.FormatBool(!on), strconv.FormatBool(on)),
-				codedFact("effect", "no DNS preset gives the node resolver to people yet: nothing changes for them", "node_resolver_unused"))
+				codedFact("effect", "it changes something only for people whose DNS preset is Mistgate resolver", "node_resolver_unused"))
 		}
 		// The owner's approval of this line is the confirmation the panel asks for: when the plan switches the resolver on for a
 		// node in Russia, or moves a node that has it on there.

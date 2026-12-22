@@ -74,6 +74,9 @@ type Config struct {
 	// OwnHosts are the hosts and URLs of the panel itself (its site, admin and agent addresses): a REALITY target set on a node is never one
 	// of them (reality_own.go).
 	OwnHosts []string
+	// GiveResolver is fleet.GiveResolver: it marks nodes before an answer carries the address of their resolver (the DNS preset
+	// with the node's resolver). nil: nothing is marked, so only nodes that are marked already give their address.
+	GiveResolver func(ctx context.Context, nodeIDs []string) error
 }
 
 // Service implements ProfileService, UserService, GroupService, DeviceService, AwgService and RelayService (adminv1connect

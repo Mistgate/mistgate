@@ -610,7 +610,7 @@ func (a Access) InboundsFullByIDs(ctx context.Context, ids []string) (map[string
 }
 
 func scanAccessInboundFull(r rowScanner) (AccessInboundFull, error) {
-	values, err := scanRowValues(r, 44)
+	values, err := scanRowValues(r, 47)
 	if err != nil {
 		return AccessInboundFull{}, err
 	}

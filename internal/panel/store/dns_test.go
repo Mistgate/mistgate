@@ -149,6 +149,7 @@ func TestDNSSplitDirectMigrationUpgradesFrom7(t *testing.T) {
 		order = append(order, r.ID)
 	}
 	wantOrder := []string{
+		"dns_builtin_node",
 		"dns_builtin_ru_split", "dns_builtin_ru_geo", "dns_builtin_ru_proxied", "dns_builtin_cn_split",
 		"dns_builtin_ir_split", "dns_builtin_tr_split", "dns_builtin_kz_split", "dns_builtin_by_split", "dns_builtin_uz_split",
 		"dns_builtin_standard",
@@ -162,7 +163,7 @@ func TestDNSSplitDirectMigrationUpgradesFrom7(t *testing.T) {
 		t.Errorf("order = %v, want %v", order, wantOrder)
 	}
 	var builtins int
-	if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM dns_preset WHERE builtin = 1`).Scan(&builtins); err != nil || builtins != 16 {
+	if err := s.R.QueryRowContext(ctx, `SELECT count(*) FROM dns_preset WHERE builtin = 1`).Scan(&builtins); err != nil || builtins != 17 {
 		t.Errorf("built-ins: %d %v", builtins, err)
 	}
 

@@ -101,7 +101,8 @@ func (s *Service) revokeTrustTunnelKey(ctx context.Context, by, userID string) e
 	return nil
 }
 
-func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser) (TrustTunnelKeyLinks, error) {
+// trustTunnelKeyLinks are the links of the person's key; issue: the key was just issued, so the links are handed out.
+func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser, issue bool) (TrustTunnelKeyLinks, error) {
 	out := TrustTunnelKeyLinks{Links: []SubServer{}}
 	dev, cred, err := s.st.Access().TrustTunnelKey(ctx, u.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -117,7 +118,7 @@ func (s *Service) trustTunnelKeyLinks(ctx context.Context, u store.AccessUser) (
 	if _, status := currentSubscriptionUser(u, s.now()); status != StatusActive {
 		return out, nil
 	}
-	v, err := s.subView(ctx, u, false, SubOptions{NoPageData: true, IncludeTrustTunnel: true})
+	v, err := s.subView(ctx, u, false, SubOptions{NoPageData: true, IncludeTrustTunnel: true, issue: issue})
 	if err != nil {
 		return TrustTunnelKeyLinks{}, s.internal("TrustTunnel links", err)
 	}

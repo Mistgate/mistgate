@@ -81,6 +81,9 @@ type SubView struct {
 	DNSLink      dns.LinkDNS
 	DNSPresets   []SubDNSPreset
 	EffectiveDNS *dns.Preset // the preset of the link apps (Mihomo, Xray JSON, sing-box), already read with the node choices
+	// OnNodes puts the node's resolver into the DNS preset of the link apps where that preset hands it out, for the nodes of
+	// this view's servers (dns.Preset.ForNodes); it takes and returns a copy. nil = no server: the preset stays as it is.
+	OnNodes func(context.Context, dns.Preset) dns.Preset
 	// Format is what Lines hold (FormatURIList unless the view was asked for another).
 	Format plugin.ClientFormat
 	// LinkMode is the mode of the device limit for the apps on the link (store.LinkModeTrack, LinkModeEnforce or LinkModeStrict):
@@ -268,6 +271,10 @@ type SubOptions struct {
 	EnrolledDevice *store.AccessDevice
 	// Capabilities are the parsed X-Mistgate-Caps values used only by the Mistgate settings renderer.
 	Capabilities []string
+
+	// issue: a view that hands out a new key (the admin issues a TrustTunnel key), so the mark of its node is stored, as for an
+	// app's fetch. preview: an admin's preview of a profile, which shows what the person would get and writes nothing.
+	issue, preview bool
 }
 
 // Subscription resolves a token. The lookup is by sha256(token), so the comparison never sees the token
@@ -340,7 +347,7 @@ func (s *Service) PreviewSubscriptionWith(ctx context.Context, userID string, op
 	} else if err != nil {
 		return SubView{}, err
 	}
-	opt.NoTouch, opt.NoPageData = true, true
+	opt.NoTouch, opt.NoPageData, opt.preview = true, true, true
 	return s.subView(ctx, u, false, opt)
 }
 
@@ -674,6 +681,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	dnsOf := func() *nodeDNS {
 		if nd == nil {
 			nd = s.newNodeDNS(ctx, u.ID)
+			nd.mark = s.viewMark(touch, opt)
 		}
 		return nd
 	}
@@ -762,7 +770,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 			// An AmneziaWG proxy carries a resolver of its own: the DNS of its node. (Hysteria2 has none; the URI list has no AWG.)
 			var dnsServers []string
 			if format == plugin.FormatMihomo || format == plugin.FormatMistgate {
-				dnsServers, _ = dnsOf().awg(f.Node.ID)
+				dnsServers, _ = dnsOf().awg(ctx, f.Node)
 			}
 			in.Peer, in.DNS, in.NodeAddr = json.RawMessage(secret), dnsServers, f.Node.Address
 		}
@@ -865,7 +873,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 		if err != nil {
 			return SubView{}, err
 		}
-		v.TrustTunnel, err = s.trustTunnelServers(ctx, u, gs, full, data.Relays, string(pt), opt)
+		v.TrustTunnel, err = s.trustTunnelServers(ctx, u, gs, full, data.Relays, string(pt), s.viewMark(touch, opt), opt)
 		if err != nil {
 			return SubView{}, err
 		}
@@ -873,6 +881,7 @@ func (s *Service) subView(ctx context.Context, u store.AccessUser, touch bool, o
 	for i := range v.Nodes {
 		v.Nodes[i].Online = liveByNode[v.Nodes[i].ID].Connected
 	}
+	v.OnNodes = s.linkResolver(full, v.Servers, s.viewMark(touch, opt))
 	if opt.NoPageData {
 		if format != plugin.FormatURIList && opt.IncludeEffectiveDNS && nd != nil {
 			if preset, ok := nd.linkApps(); ok {

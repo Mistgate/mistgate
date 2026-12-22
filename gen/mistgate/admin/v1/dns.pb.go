@@ -696,9 +696,15 @@ type DnsPreset struct {
 	//     ready and at least one of them is switched on;
 	//   - in an AmneziaWG or TrustTunnel key, which is for one node: when that node is ready and switched on.
 	//
-	// The address is 192.0.2.53, or 192.0.2.54 (ads blocked) with block_ads where the nodes concerned have a block list
-	// (NodeResolver.block_supported and block_names above 0). In every other case the app gets servers. Only the built-in
-	// "dns_builtin_node" is such a preset: create and update have no field for it.
+	// In every other case the app gets servers, and so does the dns section of a Mihomo profile always. The panel stores the
+	// mark of the nodes (NodeResolver.address_given) before the address goes out; a view of a person's page or a preview stores
+	// nothing.
+	// The address is 192.0.2.53, or 192.0.2.54 (ads blocked, and without a block list the same as .53) with block_ads: for a link
+	// when at least one switched-on node of the subscription has a block list (NodeResolver.block_supported and block_names above
+	// 0), for a key when its node has one. The app's own ad rule stays with it, except in a sing-box profile whose nodes all
+	// block. A key that holds the address stays good while its node is switched off, down or out of reach.
+	// Only the built-in "dns_builtin_node" is such a preset: create and update have no field for it. It can be edited (its
+	// servers are what is used until the address can be given) and cannot be deleted.
 	NodeResolver  bool `protobuf:"varint,17,opt,name=node_resolver,json=nodeResolver,proto3" json:"node_resolver,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

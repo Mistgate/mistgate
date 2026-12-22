@@ -173,6 +173,8 @@ var builtinNames = map[string]struct{ ru, en, zh, fa, tr string }{
 	"dns_builtin_uz_split": {"Узбекистан: .uz напрямую", "Uzbekistan: .uz direct", "乌兹别克斯坦：.uz 直连", "ازبکستان: ‎.uz مستقیم", "Özbekistan: .uz doğrudan"},
 	// 00088_dns_builtin_ads_device.sql
 	"dns_builtin_ads_device": {"Без рекламы на устройстве", "No ads on the device", "设备端拦截广告", "مسدودسازی تبلیغ روی دستگاه", "Cihazda reklam engeli"},
+	// 00185_dns_builtin_node.sql
+	NodeResolverPresetID: {"Резолвер Mistgate", "Mistgate resolver", "Mistgate 解析器", "ریزالور Mistgate", "Mistgate çözümleyicisi"},
 }
 
 // NameIn is the name of the preset in the language of the page.
@@ -222,6 +224,8 @@ var builtinDescriptions = map[string]struct{ en, zh, fa, tr string }{
 	"dns_builtin_kz_split": {"Sites on .kz and .қаз direct, everything else through the VPN", ".kz 和 .қаз 网站直连，其余走 VPN", "سایت‌های ‎.kz و ‎.қаз مستقیم، بقیه از طریق VPN", ".kz ve .қаз siteleri doğrudan, geri kalan her şey VPN üzerinden"},
 	"dns_builtin_by_split": {"Sites on .by and .бел direct, everything else through the VPN", ".by 和 .бел 网站直连，其余走 VPN", "سایت‌های ‎.by و ‎.бел مستقیم، بقیه از طریق VPN", ".by ve .бел siteleri doğrudan, geri kalan her şey VPN üzerinden"},
 	"dns_builtin_uz_split": {"Sites on .uz direct, everything else through the VPN", ".uz 网站直连，其余走 VPN", "سایت‌های ‎.uz مستقیم، بقیه از طریق VPN", ".uz siteleri doğrudan, geri kalan her şey VPN üzerinden"},
+	// 00185_dns_builtin_node.sql
+	NodeResolverPresetID: {"The node finds the addresses of sites itself. Quad9 and Cloudflare stay as a backup", "节点自行解析网站地址，Quad9 和 Cloudflare 作为备用", "نود خودش نشانی سایت‌ها را پیدا می‌کند. Quad9 و Cloudflare پشتیبان می‌مانند", "Düğüm site adreslerini kendisi bulur. Quad9 ve Cloudflare yedekte kalır"},
 	// 00088_dns_builtin_ads_device.sql
 	"dns_builtin_ads_device": {"The app drops ads and trackers by the category-ads-all list; Cloudflare and Google for DNS", "应用按 category-ads-all 列表自行拦截广告和跟踪器；DNS 使用 Cloudflare 和 Google", "برنامه تبلیغات و ردیاب‌ها را با فهرست category-ads-all حذف می‌کند؛ DNS از Cloudflare و Google", "Uygulama reklamları ve izleyicileri category-ads-all listesiyle engeller; DNS için Cloudflare ve Google"},
 }

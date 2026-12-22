@@ -7,6 +7,8 @@ import (
 	"net/netip"
 	"slices"
 
+	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/dnsdefaults"
 	"github.com/mistgate/mistgate/internal/panel/dns"
 	"github.com/mistgate/mistgate/internal/panel/protocols/awg"
 	"github.com/mistgate/mistgate/internal/panel/store"
@@ -28,6 +30,7 @@ type nodeDNS struct {
 	user    *dns.Preset
 	link    dns.LinkDNS
 	all     map[string]dns.Preset // presets from the subscription read
+	mark    dns.Mark              // of the AmneziaWG and TrustTunnel configs rendered with awg; nil = a view
 }
 
 func (s *Service) newNodeDNS(ctx context.Context, userID string) *nodeDNS {
@@ -87,19 +90,16 @@ func (n *nodeDNS) preset(id string) (dns.Preset, error) {
 	return dns.Preset{}, store.ErrNotFound
 }
 
-// awg is what an AWG config of the node carries: the plain IPv4 resolvers of the preset that applies there, and whether the
-// preset's split-direct rules are lost (a .conf carries one pair of addresses, no split).
-func (n *nodeDNS) awg(nodeID string) (servers []string, splitLost bool) {
-	pre, ok := n.on(nodeID)
+// awg is what an AWG config of the node carries: the plain IPv4 resolvers of the preset that applies there (the node's own
+// resolver where the preset hands it out), and whether the preset's split-direct rules are lost (a .conf carries one pair of
+// addresses, no split). TrustTunnel takes the same list.
+func (n *nodeDNS) awg(ctx context.Context, node store.AccessNode) (servers []string, splitLost bool) {
+	pre, ok := n.on(node.ID)
 	if !ok {
 		return nil, false
 	}
-	return awgServers(pre)
-}
-
-// awgDNS is what an AWG config of a user carries on a node (see nodeDNS.awg).
-func (s *Service) awgDNS(ctx context.Context, userID, nodeID string) (servers []string, splitLost bool) {
-	return s.newNodeDNS(ctx, userID).awg(nodeID)
+	// pre is a copy: the address of this node never gets into the presets that are kept.
+	return awgServers(pre.ForNodes(ctx, []dns.ResolverNode{resolverNode(node)}, n.s.now(), n.mark))
 }
 
 // dnsSig is the resolver pair an AWG config carries for these servers (what awg.PickDNS puts in the .conf). A key holds the
@@ -117,7 +117,11 @@ const ruSigKey = "_ru"
 // or deleted preset). A key with nothing recorded, or on a node the person no longer uses, is not stale. The same goes for the list
 // of a "Russian services direct" key (RouteStale): it records the version of the list it was rendered with (awg.RUDirectVersion).
 func (s *Service) markDNSStale(u store.AccessUser, gs store.AccessGroups, full []store.AccessInboundFull, n *nodeDNS, devs []store.AccessAWGDevice) {
-	now := map[string]string{} // node id -> the pair that applies to the person now ("" = unknown)
+	type applies struct {
+		pre  dns.Preset
+		pair string // "" = unknown
+	}
+	now := map[string]applies{} // node id -> what applies to the person now
 	for i := range devs {
 		d := &devs[i]
 		d.DNSStale = nil
@@ -131,16 +135,35 @@ func (s *Service) markDNSStale(u store.AccessUser, gs store.AccessGroups, full [
 			cur, seen := now[f.Node.ID]
 			if !seen {
 				if pre, ok := n.on(f.Node.ID); ok {
-					servers, _ := awgServers(pre)
-					cur = dnsSig(servers)
+					// What a new key would carry. Nothing is written: the mark waits until the key is got.
+					servers, _ := awgServers(pre.ForNodes(context.Background(), []dns.ResolverNode{resolverNode(f.Node)}, s.now(), dns.PreviewMark))
+					cur = applies{pre, dnsSig(servers)}
 				}
 				now[f.Node.ID] = cur
 			}
-			if cur != "" && cur != held {
+			if cur.pair != "" && cur.pair != held && !stillAnswered(cur.pre, f.Node, held, cur.pair) {
 				d.DNSStale = append(d.DNSStale, f.Node.ID)
 			}
 		}
 	}
+}
+
+// stillAnswered says that a key holding the node's resolver stays good although a new one would differ: under the preset that
+// hands the address out, a marked node with "node-resolver/2" answers it also switched off, down or out of reach, and .54
+// answers as .53 when its block list is gone. What makes such a key old: the preset's block_ads switched off under .54, a
+// block list that arrived for a key with .53, another preset, an agent that lost "node-resolver/2".
+func stillAnswered(pre dns.Preset, n store.AccessNode, held, now string) bool {
+	if pre.ID != dns.NodeResolverPresetID || !n.ResolverGiven || !store.CapabilityPresent(n.AgentCaps, agentcap.NodeResolverStandby) {
+		return false
+	}
+	plain, blocking := dnsSig([]string{dnsdefaults.NodeResolver}), dnsSig([]string{dnsdefaults.NodeResolverBlock})
+	switch held {
+	case blocking:
+		return pre.BlockAds
+	case plain:
+		return !pre.BlockAds || now != blocking
+	}
+	return false
 }
 
 func awgServers(pre dns.Preset) (servers []string, splitLost bool) {
