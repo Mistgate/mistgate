@@ -16,6 +16,9 @@ const (
 	AWGPrepare = "awg-prepare/1"
 	// NodeResolver: the agent follows NodeSettings.node_resolver_enabled (DNS in process and on AWG tunnel addresses).
 	NodeResolver = "node-resolver/1"
+	// NodeResolverStandby: the agent follows NodeSettings.node_resolver_standby, so it keeps answering at the resolver's
+	// addresses with the switch off. Listed beside node-resolver/1.
+	NodeResolverStandby = "node-resolver/2"
 	// ResolverBlock: the agent answers on 192.0.2.54 with ad blocking and fetches the list itself
 	// (NodeSettings.resolver_blocklist_sha256).
 	ResolverBlock = "resolver-block/1"

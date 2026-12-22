@@ -62,9 +62,9 @@ import (
 
 // Config is what the caller (cmd/mistgate-node, or a test) provides.
 type Config struct {
-	// ResolverListen keeps the node resolver's sockets (dnsdefaults.NodeResolverPorts, without and with ad blocking) open on
-	// exactly these tunnel addresses (each with the length of its client subnet) and returns the ones it serves.
-	ResolverListen func([]netip.Prefix) ([]netip.Addr, error)
+	// ResolverListen keeps the node resolver's sockets open on exactly these tunnel addresses (each with the length of its
+	// client subnet), on these two ports (without and with ad blocking), and returns the addresses it serves.
+	ResolverListen func([]netip.Prefix, [2]uint16) ([]netip.Addr, error)
 	// SetBlocklist hands the node resolver the names to block at its blocking address; nil takes the list away. The agent
 	// fetches the list only when this is set.
 	SetBlocklist func(*core.Blocklist)
@@ -291,10 +291,11 @@ type Agent struct {
 	// distinct message), and whether the tunnel table and the WARP subnet rules were ever installed (their removal is sent once).
 	blocked             map[string]string
 	warpErr, tunErr     string
-	resolverErr         string // why DNS on the tunnel addresses does not work, as last logged
-	resolverUp          bool   // it is served on some tunnel address
-	resolverUsed        bool   // sockets or the DNS table may be there; false = it never served, nothing to remove
-	tunV6               string // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
+	resolverErr         string    // why DNS on the tunnel addresses does not work, as last logged
+	resolverUp          bool      // it is served on some tunnel address
+	resolverPorts       [2]uint16 // the pair its sockets are on, held until restart; zero = none taken yet
+	resolverUsed        bool      // sockets or the DNS table may be there; false = it never served, nothing to remove
+	tunV6               string    // the IPv6 fallback of the tunnel table last reported (hostctl.V6FallbackHost)
 	warpRouteErr        string
 	warpNoted           bool
 	tunUsed, warpRouted bool

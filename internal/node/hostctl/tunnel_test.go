@@ -74,7 +74,7 @@ table inet mistgate_awg {
 		t.Fatalf("ruleset mismatch:\n%s", got)
 	}
 	// The resolver on adds the accept and drop rules of its two ports, and nothing else.
-	a.DNS, b.DNS = true, true
+	a.DNSPorts, b.DNSPorts = [2]uint16{15353, 15354}, [2]uint16{15353, 15354}
 	got, err = RenderTunnels([]Tunnel{a, b}, []PublishedPort{
 		{Network: "tcp", Port: 8443},
 		{Network: "udp", Port: 3478},
@@ -372,7 +372,7 @@ func TestTunnelDropsNonPublicDestinations(t *testing.T) {
 func TestRenderTunnelsResolverRules(t *testing.T) {
 	a, b := tun(51842, "10.66.4.0/22", ""), tun(40001, "10.66.8.0/22", "")
 	b.ViaWarp = true
-	a.DNS, b.DNS = true, true
+	a.DNSPorts, b.DNSPorts = [2]uint16{15353, 15354}, [2]uint16{15353, 15354}
 	a.RejectV6 = true
 	for _, verdict := range []string{v6Reject, v6Drop} {
 		rules, err := renderTunnels([]Tunnel{a, b}, verdict, nil)
@@ -398,13 +398,13 @@ delete table inet mistgate_awg_dns
 table inet mistgate_awg_dns {
 	chain pre {
 		type nat hook prerouting priority dstnat - 1; policy accept;
-		iifname "mgawg51842" ip daddr 10.66.4.1 udp dport 53 dnat ip to 10.66.4.1:15353
+		iifname "mgawg51842" ip daddr 192.0.2.53 udp dport 53 dnat ip to 10.66.4.1:15353
 		iifname "mgawg51842" ip daddr 192.0.2.54 udp dport 53 dnat ip to 10.66.4.1:15354
-		iifname "mgawg51842" ip daddr 10.66.4.1 tcp dport 53 dnat ip to 10.66.4.1:15353
+		iifname "mgawg51842" ip daddr 192.0.2.53 tcp dport 53 dnat ip to 10.66.4.1:15353
 		iifname "mgawg51842" ip daddr 192.0.2.54 tcp dport 53 dnat ip to 10.66.4.1:15354
-		iifname "mgawg40001" ip daddr 10.66.8.1 udp dport 53 dnat ip to 10.66.8.1:15353
+		iifname "mgawg40001" ip daddr 192.0.2.53 udp dport 53 dnat ip to 10.66.8.1:15353
 		iifname "mgawg40001" ip daddr 192.0.2.54 udp dport 53 dnat ip to 10.66.8.1:15354
-		iifname "mgawg40001" ip daddr 10.66.8.1 tcp dport 53 dnat ip to 10.66.8.1:15353
+		iifname "mgawg40001" ip daddr 192.0.2.53 tcp dport 53 dnat ip to 10.66.8.1:15353
 		iifname "mgawg40001" ip daddr 192.0.2.54 tcp dport 53 dnat ip to 10.66.8.1:15354
 	}
 }
@@ -417,6 +417,20 @@ table inet mistgate_awg_dns {
 	}
 }
 
+// The pair the agent took is the one both tables name.
+func TestRenderTunnelsWithAnotherPair(t *testing.T) {
+	a := tun(51842, "10.66.4.0/22", "")
+	a.DNSPorts = [2]uint16{16353, 16354}
+	rules, err := RenderTunnels([]Tunnel{a}, nil)
+	if err != nil || strings.Count(rules, "{ 16353, 16354 }") != 4 || strings.Contains(rules, "15353") {
+		t.Errorf("tunnel table: %v\n%s", err, rules)
+	}
+	dns := renderTunnelDNS([]Tunnel{a, tun(40001, "10.66.8.0/22", "")})
+	if strings.Count(dns, "dnat ip to 10.66.4.1:16353") != 2 || strings.Count(dns, "dnat ip to 10.66.4.1:16354") != 2 || strings.Contains(dns, "10.66.8.1") {
+		t.Errorf("DNS table:\n%s", dns)
+	}
+}
+
 // Off is the default: no rule names the resolver's ports, and only a tunnel it is on for has them.
 func TestRenderTunnelsWithoutTheResolver(t *testing.T) {
 	a, b := tun(51842, "10.66.4.0/22", ""), tun(40001, "10.66.8.0/22", "")
@@ -424,7 +438,7 @@ func TestRenderTunnelsWithoutTheResolver(t *testing.T) {
 	if err != nil || strings.Contains(rules, "1535") || strings.Contains(rules, "dport 53") {
 		t.Errorf("off: %v\n%s", err, rules)
 	}
-	a.DNS = true
+	a.DNSPorts = [2]uint16{15353, 15354}
 	if rules, err = RenderTunnels([]Tunnel{a, b}, nil); err != nil || strings.Count(rules, "{ 15353, 15354 }") != 4 || strings.Contains(rules, "10.66.8.1 udp dport") || !strings.Contains(rules, `iifname != "lo" ip daddr { 10.66.4.1 } udp dport { 15353, 15354 } drop`) {
 		t.Errorf("on for one: %v\n%s", err, rules)
 	}
@@ -436,7 +450,7 @@ func TestRenderTunnelsNeverForwardsTheResolverAddresses(t *testing.T) {
 	const drop = `iifname "mgawg*" ip daddr { 192.0.2.53, 192.0.2.54 } drop`
 	off := tun(51842, "10.66.4.0/22", "fd66:66:0:1::/64")
 	on, warp := off, tun(40001, "10.66.8.0/22", "")
-	on.DNS, on.RejectV6, warp.ViaWarp = true, true, true
+	on.DNSPorts, on.RejectV6, warp.ViaWarp = [2]uint16{15353, 15354}, true, true
 	for name, ts := range map[string][]Tunnel{"off": {off}, "on": {on}, "warp": {warp}, "several": {on, warp}} {
 		for _, verdict := range []string{v6Reject, v6Drop} {
 			rules, err := renderTunnels(ts, verdict, nil)

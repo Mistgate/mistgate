@@ -9,8 +9,6 @@ import (
 	"sort"
 	"sync"
 	"time"
-
-	"github.com/mistgate/mistgate/internal/dnsdefaults"
 )
 
 // The limits are those of one tunnel address, shared by its two ports: a client does not get twice as much by asking at
@@ -22,12 +20,11 @@ const (
 
 var listenQueries = 2048 // shared by the clients of an address; each may have a burst of 200 waiting for its turn
 
-var listenPort, listenBlockPort = uint16(dnsdefaults.NodeResolverPort), uint16(dnsdefaults.NodeResolverBlockPort)
-
 // listener holds the sockets of one tunnel address: UDP and TCP on the port without blocking and on the one with it.
 type listener struct {
-	udp []*net.UDPConn
-	tcp []net.Listener
+	ports [2]uint16
+	udp   []*net.UDPConn
+	tcp   []net.Listener
 }
 
 func (l *listener) close() {
@@ -48,8 +45,9 @@ type conns struct {
 
 // Listen keeps UDP and TCP sockets on exactly the given node addresses, each written with the length of its tunnel's
 // client subnet (10.66.4.1/22): only sources of that subnet are answered, so that a node whose nft tables were flushed
-// by someone else is not a resolver for its neighbours. It returns the addresses that are served.
-func (h *Resolver) Listen(tunnels []netip.Prefix) ([]netip.Addr, error) {
+// by someone else is not a resolver for its neighbours. ports are the one without blocking and the one with it. It returns
+// the addresses that are served.
+func (h *Resolver) Listen(tunnels []netip.Prefix, ports [2]uint16) ([]netip.Addr, error) {
 	h.lmu.Lock()
 	defer h.lmu.Unlock()
 	if h.ls == nil {
@@ -60,7 +58,7 @@ func (h *Resolver) Listen(tunnels []netip.Prefix) ([]netip.Addr, error) {
 		wanted[p] = true
 	}
 	for a, l := range h.ls {
-		if !wanted[a] {
+		if !wanted[a] || l.ports != ports {
 			l.close()
 			delete(h.ls, a)
 		}
@@ -78,7 +76,7 @@ func (h *Resolver) Listen(tunnels []netip.Prefix) ([]netip.Addr, error) {
 				errs = append(errs, fmt.Errorf("%s: expected an IPv4 address", p))
 				continue
 			}
-			l, err := h.open(p)
+			l, err := h.open(p, ports)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s: %w", p.Addr(), err))
 				continue
@@ -91,10 +89,10 @@ func (h *Resolver) Listen(tunnels []netip.Prefix) ([]netip.Addr, error) {
 }
 
 // open opens all four sockets of a tunnel address or none of them.
-func (h *Resolver) open(p netip.Prefix) (*listener, error) {
+func (h *Resolver) open(p netip.Prefix, ports [2]uint16) (*listener, error) {
 	cfg := net.ListenConfig{Control: freebind}
-	l := &listener{}
-	for _, port := range []uint16{listenPort, listenBlockPort} {
+	l := &listener{ports: ports}
+	for _, port := range ports {
 		addr := netip.AddrPortFrom(p.Addr(), port).String()
 		pc, err := cfg.ListenPacket(context.Background(), "udp4", addr)
 		if err != nil {

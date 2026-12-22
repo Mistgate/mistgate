@@ -48,6 +48,7 @@ link-fetch/1
 sub-host-control/1
 sub-mirror/1
 node-resolver/1
+node-resolver/2
 resolver-block/1
 ip-region/1
 site-reach/1
@@ -103,6 +104,7 @@ link-fetch/1
 sub-host-control/1
 sub-mirror/1
 node-resolver/1
+node-resolver/2
 resolver-block/1
 ip-region/1
 site-reach/1
@@ -155,6 +157,7 @@ link-fetch/1
 sub-host-control/1
 sub-mirror/1
 node-resolver/1
+node-resolver/2
 resolver-block/1
 ip-region/1
 site-reach/1
@@ -208,6 +211,7 @@ link-fetch/1
 sub-host-control/1
 sub-mirror/1
 node-resolver/1
+node-resolver/2
 resolver-block/1
 ip-region/1
 site-reach/1

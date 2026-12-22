@@ -55,7 +55,7 @@ func TestRestoreTablesAfterAFlush(t *testing.T) {
 		t.Fatalf("with nothing installed nft is not run: %v %v, %d lists", gone, err, f.lists)
 	}
 
-	tun := Tunnel{Iface: "mgawg51820", Subnet4: netip.MustParsePrefix("10.66.0.0/24"), Addr4: netip.MustParseAddr("10.66.0.1"), UDPPort: 51820, DNS: true}
+	tun := Tunnel{Iface: "mgawg51820", Subnet4: netip.MustParsePrefix("10.66.0.0/24"), Addr4: netip.MustParseAddr("10.66.0.1"), UDPPort: 51820, DNSPorts: [2]uint16{15353, 15354}}
 	relay := []Forward{{ID: "rly_a", Network: "udp", Port: 9443, ToIP: netip.MustParseAddr("203.0.113.9"), ToPort: 443}}
 	pass := func() {
 		t.Helper()

@@ -22,10 +22,13 @@ import (
 	"github.com/mistgate/mistgate/internal/node/resolver"
 )
 
+var labDNSPorts = [2]uint16{15353, 15354}
+
+// Tunnel A is a direct one, tunnel B a WARP one (no masquerade in the tunnel table).
 func labDNSTunnels() []Tunnel {
 	return []Tunnel{
-		{Iface: labIfA, Subnet4: netip.MustParsePrefix("10.66.4.0/22"), Addr4: netip.MustParseAddr("10.66.4.1"), UDPPort: labPortA, DNS: true},
-		{Iface: labIfB, Subnet4: netip.MustParsePrefix("10.66.8.0/22"), Addr4: netip.MustParseAddr("10.66.8.1"), UDPPort: labPortB, DNS: true},
+		{Iface: labIfA, Subnet4: netip.MustParsePrefix("10.66.4.0/22"), Addr4: netip.MustParseAddr("10.66.4.1"), UDPPort: labPortA, DNSPorts: labDNSPorts},
+		{Iface: labIfB, Subnet4: netip.MustParsePrefix("10.66.8.0/22"), Addr4: netip.MustParseAddr("10.66.8.1"), UDPPort: labPortB, DNSPorts: labDNSPorts, ViaWarp: true},
 	}
 }
 func TestLabDNSNodeHelper(t *testing.T) {
@@ -59,10 +62,10 @@ func TestLabDNSNodeHelper(t *testing.T) {
 	}
 	r.SetBlocklist(list)
 	// Tunnel A answers any source, so that only nft can refuse the uplink there; tunnel B is as in production.
-	if _, err := r.Listen([]netip.Prefix{netip.PrefixFrom(ts[0].Addr4, 0), netip.PrefixFrom(ts[1].Addr4, ts[1].Subnet4.Bits())}); err != nil {
+	if _, err := r.Listen([]netip.Prefix{netip.PrefixFrom(ts[0].Addr4, 0), netip.PrefixFrom(ts[1].Addr4, ts[1].Subnet4.Bits())}, labDNSPorts); err != nil {
 		t.Fatal(err)
 	}
-	defer r.Listen(nil)
+	defer r.Listen(nil, labDNSPorts)
 	fmt.Println("READY")
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
@@ -202,14 +205,16 @@ func TestLabTunnelDNS(t *testing.T) {
 		t.Fatal(err)
 	}
 	off := labDNSTunnels()
-	off[0].DNS, off[1].DNS = false, false
+	off[0].DNSPorts, off[1].DNSPorts = [2]uint16{}, [2]uint16{}
 	offRules, err := RenderTunnels(off, labPublished)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, network := range []string{"udp", "tcp"} {
-		check(a, network, "10.66.4.1:53", true)
-		check(b, network, "10.66.8.1:53", true)
+		check(a, network, "192.0.2.53:53", true)
+		check(b, network, "192.0.2.53:53", true)
+		// port 53 of a tunnel's own address leads nowhere
+		check(a, network, "10.66.4.1:53", false)
 		check(a, network, "10.66.8.1:53", false)
 		check(a, network, "10.66.8.1:15353", false)
 		check(a, network, "10.66.8.1:15354", false)
@@ -218,10 +223,9 @@ func TestLabTunnelDNS(t *testing.T) {
 		check(b, network, "10.66.4.1:15354", false)
 		check(a, network, "192.0.2.54:53", true)
 		check(b, network, "192.0.2.54:53", true)
-		check(a, network, "192.0.2.53:53", false) // no tunnel serves this one
 		listed(a, network, "192.0.2.54:53", "0.0.0.0")
 		listed(b, network, "192.0.2.54:53", "0.0.0.0")
-		listed(a, network, "10.66.4.1:53", "198.51.100.7")
+		listed(a, network, "192.0.2.53:53", "198.51.100.7")
 	}
 	if leaked() {
 		t.Error("a query for a resolver address left through the uplink")
@@ -269,7 +273,7 @@ func TestLabTunnelDNS(t *testing.T) {
 		check(i, network, "10.66.4.1:15353", false)
 		check(i, network, "10.66.4.1:15354", false)
 	}
-	check(i, "udp", "10.66.4.1:53", false)
+	check(i, "udp", "10.66.4.1:53", false) // closed from the uplink
 	sh("ip", "-n", n, "link", "del", labIfA)
 	sh("ip", "-n", n, "link", "add", labIfA, "type", "veth", "peer", "name", "va", "netns", a)
 	for _, x := range [][]string{{n, labIfA, "10.66.4.1/22"}, {a, "va", "10.66.4.5/22"}} {
@@ -278,7 +282,7 @@ func TestLabTunnelDNS(t *testing.T) {
 	}
 	sh("ip", "-n", a, "route", "add", "default", "via", "10.66.4.1")
 	for _, network := range []string{"udp", "tcp"} {
-		check(a, network, "10.66.4.1:53", true)
+		check(a, network, "192.0.2.53:53", true)
 		check(a, network, "192.0.2.54:53", true)
 	}
 	sh("ip", "netns", "exec", a, "ping", "-c2", "-W1", "10.66.4.1")

@@ -301,7 +301,7 @@ func TestListenerAnswersOnStandby(t *testing.T) {
 	if err := listen(h, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
-	defer h.Listen(nil)
+	defer h.Listen(nil, testPorts())
 	on.Store(false)
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)

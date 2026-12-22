@@ -13,15 +13,16 @@ const NodeResolver = "192.0.2.53"
 // NodeResolverBlock is the same resolver with ad blocking.
 const NodeResolverBlock = "192.0.2.54"
 
-// NodeResolverPort is the tunnel resolver socket port.
+// NodeResolverPort is the tunnel resolver socket port, the one without blocking of the first pair.
 const NodeResolverPort = 15353
 
-// NodeResolverBlockPort is the tunnel resolver socket port with ad blocking: behind the tunnels' dnat a socket cannot tell
-// which address was asked.
+// NodeResolverBlockPort is the one with ad blocking.
 const NodeResolverBlockPort = 15354
 
-// NodeResolverPorts are both of them, for the code that opens, closes or reserves them together.
-var NodeResolverPorts = [2]uint16{NodeResolverPort, NodeResolverBlockPort}
+// NodeResolverPortPairs are where the node resolver listens on a tunnel address, without and with ad blocking. The agent
+// takes the first pair that is free on the node and holds it. A fixed list, not a free port of the moment: the rules of nft
+// and UFW would move at every restart.
+var NodeResolverPortPairs = [4][2]uint16{{NodeResolverPort, NodeResolverBlockPort}, {16353, 16354}, {17353, 17354}, {18353, 18354}}
 
 var (
 	russian = []string{"77.88.8.8", "77.88.8.1"}

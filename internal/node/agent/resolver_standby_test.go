@@ -48,7 +48,7 @@ func TestResolverStandbyKeepsTunnelDNS(t *testing.T) {
 	sets := slices.Clone(x.tun.sets[since:])
 	x.tun.tmu.Unlock()
 	for i, s := range sets {
-		if len(s) != 1 || !s[0].DNS {
+		if len(s) != 1 || s[0].DNSPorts == [2]uint16{} {
 			t.Errorf("tunnel table %d of %d is without DNS: %+v", i, len(sets), s)
 		}
 	}
@@ -91,7 +91,7 @@ func TestResolverStandbyFromHelloAckSurvivesRestart(t *testing.T) {
 	x.panel.settings.Store(&pb.NodeSettings{NodeResolverStandby: true, StatsIntervalS: 7})
 	x.panel.dropConn()
 	x.waitConnected()
-	eventually(t, func() bool { s := x.tun.lastSet(); return len(s) == 1 && s[0].DNS }, "the rules follow the HelloAck")
+	eventually(t, func() bool { s := x.tun.lastSet(); return len(s) == 1 && s[0].DNSPorts != [2]uint16{} }, "the rules follow the HelloAck")
 	saved := func() (*model, error) { return loadState(x.dir, func(string) bool { return true }) }
 	eventually(t, func() bool { m, err := saved(); return err == nil && m.settings.GetNodeResolverStandby() }, "the saved state")
 
