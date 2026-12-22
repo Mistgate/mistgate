@@ -18,11 +18,11 @@ import "./adblock.css";
 /** How long the old failure is taken for "not looked at yet" after "Try again". The panel takes the next try a minute after the last one. */
 const askedMs = 60_000;
 
-/** "Try again" goes as soon as the download starts: the keyboard stays on its row then. */
+/** "Try again" goes as soon as the download starts: the keyboard stays on its row then, and the page where it was scrolled to. */
 const keepFocus = (b: HTMLButtonElement | null) => {
   const row = b?.closest("li");
   return () => {
-    if (document.activeElement === b) row?.focus();
+    if (document.activeElement === b) row?.focus({ preventScroll: true });
   };
 };
 

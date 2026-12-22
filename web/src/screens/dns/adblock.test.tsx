@@ -233,6 +233,17 @@ describe("Try again", () => {
     expect(button(again)).toBeUndefined();
     expect(document.activeElement).toBe(host.querySelector("[data-list=adguard_dns]"));
   });
+  it("takes no focus from the field the person has gone on to", async () => {
+    api.lists.mockResolvedValue(old);
+    await mount();
+    await click(again);
+    act(() => host.querySelector("textarea")!.focus());
+    api.lists.mockResolvedValue(answer(ready, { ...failed(""), state: S.DOWNLOADING, nextTryUnix: 0n }));
+    await pass(2_500);
+    await settle();
+    expect(button(again)).toBeUndefined();
+    expect(document.activeElement).toBe(host.querySelector("textarea"));
+  });
   it("shows a new failure at once: its next try is another one", async () => {
     api.lists.mockResolvedValue(old);
     await mount();
@@ -352,7 +363,7 @@ describe("the domain check", () => {
     await ask("реклама.example");
     expect(result()!.querySelector("code")!.textContent).toBe(shown);
   });
-  it("a verdict of a newer panel is said to be unknown, not passed over", async () => {
+  it("a verdict of a newer panel gets the general error, not silence", async () => {
     says({ verdict: 99 as AdblockVerdict });
     await mount();
     await ask("ads.example.com");

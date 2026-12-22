@@ -343,12 +343,16 @@ describe("the question before it goes to everyone", () => {
     expect(warnings()).toEqual([en["np.w.keys"]]); // not even the counts: nothing is claimed of the nodes
     expect(dialog()!.textContent).toContain(en["np.w.keysLater"]);
     drop();
-    readiness = { nodesTotal: 4, nodesReady: 4, nodesOn: 1 };
-    await mount();
-    await press(offer());
-    expect(warnings()).toEqual(["Ready: 4 of 4. The resolver is on at 1", en["np.w.keys"]]);
-    expect(dialog()!.textContent).toContain(en["np.w.keysLater"]);
-    expect(dialog()!.querySelectorAll("a")).toHaveLength(0);
+    // either count is enough: all ready but not on, all on but not ready
+    for (const [nodesReady, nodesOn] of [[4, 1], [3, 4]] as const) {
+      readiness = { nodesTotal: 4, nodesReady, nodesOn };
+      await mount();
+      await press(offer());
+      expect(warnings()).toEqual([`Ready: ${nodesReady} of 4. The resolver is on at ${nodesOn}`, en["np.w.keys"]]);
+      expect(dialog()!.textContent).toContain(en["np.w.keysLater"]);
+      expect(dialog()!.querySelectorAll("a")).toHaveLength(0);
+      drop();
+    }
   });
 });
 

@@ -443,6 +443,7 @@ describe("the country of the address", () => {
     api.updateNode.mockRejectedValueOnce(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
     await click(button("Undo"));
     await act(async () => vi.waitFor(() => expect(document.querySelector("[role=dialog]:not([aria-modal=false])")?.textContent).toContain("Change the country of msk1 to Russia?")));
+    expect(api.updateNode).toHaveBeenLastCalledWith({ nodeId: "nod_de1", countryCode: "RU" });
   });
 
   it("a helper cannot confirm that move: a note says it is the owner's", async () => {
