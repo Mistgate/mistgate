@@ -4,9 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import { setLang } from "@/i18n";
+import { en } from "@/i18n/en";
 import { setEffectsEnabled } from "@/lib/effects";
 import { nodePageData, type NState } from "../dev-kit-node-page";
-import { NodeDoctorTab } from "./doctor";
+import { NodeDoctorTab, type OldResolver } from "./doctor";
 
 // The Doctor tab on the data of the dev-kit scene: the summary card with a cell per check, the problems as cards, the rest as lists.
 
@@ -39,7 +40,7 @@ afterEach(() => {
   root = host = null;
 });
 
-async function mount(state: NState) {
+async function mount(state: NState, oldResolver?: OldResolver) {
   const { qc } = nodePageData(state);
   host = document.createElement("div");
   document.body.append(host);
@@ -48,7 +49,7 @@ async function mount(state: NState) {
     root!.render(
       <QueryClientProvider client={qc}>
         <ToastProvider>
-          <NodeDoctorTab nodeId="nod_de1" nodeName="de1" />
+          <NodeDoctorTab nodeId="nod_de1" nodeName="de1" oldResolver={oldResolver} />
         </ToastProvider>
       </QueryClientProvider>,
     ),
@@ -132,6 +133,50 @@ describe("the Doctor tab", () => {
     setEffectsEnabled(false);
     await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(host!.querySelector(".fl-wv, .fl-eg, .fl-loop")).toBeNull();
+  });
+
+  it("an agent too old for the node's own resolver has a quiet line for it beside the server's and a grey cell, and is not among the fine ones", async () => {
+    const line = () => [...host!.querySelectorAll("li")].find((l) => l.querySelector("b")?.textContent === en["doctor.node_resolver.title"]);
+    await mount("calm");
+    expect(line()).toBeUndefined();
+    act(() => root?.unmount());
+    host?.remove();
+
+    await mount("calm", { agent: "v0.1.71", on: false });
+    expect(line()!.textContent).toContain(en["np.doc.resolverOld"]);
+    expect(line()!.textContent).toContain("agent v0.1.71");
+    expect(line()!.querySelector("a")!.getAttribute("href")).toBe("/updates");
+    expect(line()!.previousElementSibling!.querySelector("b")!.textContent).toBe(en["doctor.resolver.title"]);
+    expect(host!.querySelector("h3")!.textContent).toBe("The node is healthy");
+    expect(text()).toContain("14 of 15 are fine");
+    expect(cells()).toHaveLength(15);
+    expect(cells().filter((c) => c === "mute")).toHaveLength(2); // and CPU steal, accepted as normal
+    act(() => root?.unmount());
+    host?.remove();
+
+    // one that runs an early resolver has it, and only does not say how it does; a viewer has no updates to go to
+    await mount("viewer", { agent: "v0.1.80", on: true });
+    expect(line()!.textContent).toContain(en["rsv.why.oldOn"]);
+    expect(line()!.querySelector("a")).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+
+    // its cell waits for its turn like the others while the node is looked at
+    let answer: (v: unknown) => void = () => {};
+    health.runDoctor.mockReturnValue(new Promise((r) => (answer = r)));
+    await mount("alerts", { agent: "v0.1.71", on: false });
+    await act(async () => buttons("Run again")[0]!.click());
+    await act(async () => vi.waitFor(() => expect(host!.querySelector("h3")!.textContent).toBe("Inspecting the node"), { timeout: 3000 }));
+    expect(cells()).toHaveLength(15);
+    expect(cells()).not.toContain("mute");
+    await act(async () => answer({ nowUnix: 1, nodes: [] }));
+    act(() => root?.unmount());
+    host?.remove();
+
+    // nothing was inspected yet: no lines at all
+    await mount("new", { agent: "v0.1.71", on: false });
+    expect(line()).toBeUndefined();
+    expect(cells()).toHaveLength(14);
   });
 
   it("shakes the card of a repair that failed, once", async () => {
