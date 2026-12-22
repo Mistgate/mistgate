@@ -1,0 +1,64 @@
+# 0020. Subscription mirrors: chosen nodes answer when the panel cannot
+
+Status: accepted, 2026-12-22. Reverses the owner's decision of 2026-10-06 not to build mirrors.
+
+## Context
+
+A subscription has one address, the panel's. When that address, its name or its IP is blocked, or the panel is down, no
+app can refresh its servers, although the nodes still work. Three facts shape the answer:
+
+- An app's fetch writes: it registers the device by its HWID and issues credentials for it. Without the panel a mirror
+  can only repeat an answer the panel already gave.
+- Mobile networks in Russia cut TLS to many foreign hosts after 16 KB, and in whitelist mode pass only Russian addresses.
+- Most apps keep one subscription URL and check no signature. Only our own client can try several and verify them.
+
+## Decision
+
+**Mirrors live on nodes the owner chooses.** A mirror has a name and a certificate of its own on the node, never the
+subscription subdomain of [0018](0018-panel-behind-nat.md), whose key stays in the panel. A node in Russia is the first
+choice for mobile networks, a node abroad the second. File storage comes later and only for the Mistgate client.
+Cloudflare waits for measurements.
+
+**Live first, a snapshot second.** While the node has its link to the panel, the mirror passes the request on and the
+answer is fresh. Without the link it repeats the last snapshot for that device.
+
+**A snapshot is encrypted with the subscription token and signed by the panel.** The format is `internal/submirror`:
+
+- The file is found by SHA-256 of the token under a domain of its own, so an id does not match the token hash in the
+  panel's database. The device is an HMAC of its HWID under a key from the token.
+- The answer (headers and body, gzip) is sealed with AES-256-GCM. The key is HKDF-SHA256 of the token. A stolen disk
+  or a storage provider holds neither tokens nor answers.
+- Ed25519 signs the whole record, the ciphertext included, so a node checks a record without knowing the token.
+- The format has a version. Another repository implements it from the byte layout and the fixed test vector.
+
+**The mirror key is derived from the vault master key** (`vault.Derive`, a label of its own with a generation number).
+Nothing new is stored, and a backup restores it. It is neither the release key nor the fleet CA. Agents get the public
+half over their link, the client in its sync.
+
+**A sequence number orders records.** It is one counter for the whole panel: `max(last + 1, unix milliseconds)`. A panel
+restored from an older backup therefore does not fall behind its mirrors. A mirror ignores a record that is not newer
+than what it holds.
+
+**Revocation is a signed tombstone** for a person, or for one device. It erases the snapshots it covers and blocks older
+ones. It lives for the longest lifetime a snapshot can have, 90 days, so an old snapshot cannot return after it.
+Revocation does not depend on mirrors: the panel removes the credentials from the nodes, and a stale snapshot names
+credentials the nodes refuse.
+
+**A snapshot expires** with the person's subscription, or after a maximum age, whichever is first. The age is a setting,
+14 days by default. The format refuses more than 90.
+
+**A new device while the panel is down is refused by default.** The owner may allow the person's general snapshot or
+that of the last device instead, for the panel or for a group.
+
+## Consequences
+
+- An app with one URL does not switch by itself: the person adds the mirror's address. The Mistgate client will switch
+  on its own once it learns the mirrors.
+- A mirror node sees the token and the answer of each request it serves, because it ends the TLS. The no-logging rule
+  for tokens, addresses and answers applies there too. Whoever controls a running mirror can read what passes through it
+  and, for apps that check no signature, change it.
+- The panel stores only a hash of the token, so it must keep the mirror id and device tags of what it sent: without them
+  it could not write a tombstone after a token changed.
+- Traffic and expiry figures in a snapshot are as old as the snapshot.
+- Both editions send snapshots over the agent link (0003, 0006). The format uses the standard library only and builds
+  for `js/wasm`.
