@@ -7,7 +7,7 @@ import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
-import { NODE_PRESET, resolverWord } from "@/lib/resolver";
+import { NODE_PRESET } from "@/lib/resolver";
 import { useDnsRole } from "@/screens/subscriptions/dns-parts";
 import { presetName } from "@/screens/subscriptions/model";
 import { path, Svg } from "@/screens/subscriptions/parts";
@@ -120,9 +120,7 @@ function WhoCard({ preset, onPresets }: { preset: string; onPresets: () => void 
   );
 }
 
-/** The node does not answer everybody, or nobody knows: how many names it holds is not the news then. */
-const mute: readonly NodeResolverState[] = [NodeResolverState.DOWN, NodeResolverState.DEGRADED, NodeResolverState.UNKNOWN];
-
+/** What a node blocks now. The names it holds say so only while it answers everybody; the fallback path blocks like the usual one. */
 function NodeRow({ node }: { node: Plain<Node> }) {
   const t = useTx();
   const fmt = useFmt();
@@ -132,11 +130,15 @@ function NodeRow({ node }: { node: Plain<Node> }) {
     ? t("dn.bk.nodeOld")
     : !node.nodeResolverEnabled
       ? t("dn.bk.nodeOff")
-      : mute.includes(r.state)
-        ? resolverWord(t, r.state, true)
-        : r.blockNames === 0
-          ? t("dn.bk.nodeNone")
-          : t.n("dn.bk.names", r.blockNames, { n: fmt.num(r.blockNames, 0), ago: fmt.ago(r.blockUpdatedUnix) });
+      : r.state === NodeResolverState.DOWN
+        ? t("dn.bk.nodeDown")
+        : r.state === NodeResolverState.UNKNOWN
+          ? t("rsv.st.unknown")
+          : r.blockNames === 0
+            ? t("dn.bk.nodeNone")
+            : r.state === NodeResolverState.DEGRADED
+              ? t("dn.bk.nodePart")
+              : t.n("dn.bk.names", r.blockNames, { n: fmt.num(r.blockNames, 0), ago: fmt.ago(r.blockUpdatedUnix) });
   return (
     <li className="bk-nd">
       <Flag code={node.countryCode} size={14} />

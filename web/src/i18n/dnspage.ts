@@ -41,6 +41,8 @@ export const en = {
   "dn.bk.nodeNone": "no list yet, does not block",
   "dn.bk.nodeOff": "the resolver is off, does not block",
   "dn.bk.nodeOld": "the agent is outdated, does not block",
+  "dn.bk.nodeDown": "no answer, does not block",
+  "dn.bk.nodePart": "may not block for AmneziaWG keys",
   "dn.bk.openPresets": "Open the presets",
 
   "dn.bk.edgeT": "The Cloudflare version of the panel has no ad blocking",
@@ -89,6 +91,8 @@ export const ru: Words = {
   "dn.bk.nodeNone": "списка ещё нет, не режет",
   "dn.bk.nodeOff": "резолвер выключен, не режет",
   "dn.bk.nodeOld": "агент устарел, не режет",
+  "dn.bk.nodeDown": "не отвечает, не режет",
+  "dn.bk.nodePart": "по ключам AmneziaWG может не резать",
   "dn.bk.openPresets": "Открыть пресеты",
 
   "dn.bk.edgeT": "В Cloudflare-версии панели блокировки рекламы нет",
@@ -135,6 +139,8 @@ export const zh: Words = {
   "dn.bk.nodeNone": "还没有列表，不拦截",
   "dn.bk.nodeOff": "解析器已关闭，不拦截",
   "dn.bk.nodeOld": "Agent 版本过旧，不拦截",
+  "dn.bk.nodeDown": "无应答，不拦截",
+  "dn.bk.nodePart": "对 AmneziaWG 密钥可能不拦截",
   "dn.bk.openPresets": "打开预设",
 
   "dn.bk.edgeT": "Cloudflare 版面板没有广告拦截",
@@ -181,6 +187,8 @@ export const fa: Words = {
   "dn.bk.nodeNone": "هنوز فهرستی ندارد، مسدود نمی‌کند",
   "dn.bk.nodeOff": "ریزالور خاموش است، مسدود نمی‌کند",
   "dn.bk.nodeOld": "ایجنت قدیمی است، مسدود نمی‌کند",
+  "dn.bk.nodeDown": "پاسخ نمی‌دهد، مسدود نمی‌کند",
+  "dn.bk.nodePart": "شاید برای کلیدهای AmneziaWG مسدود نکند",
   "dn.bk.openPresets": "باز کردن پیش‌تنظیم‌ها",
 
   "dn.bk.edgeT": "نسخهٔ Cloudflare پنل مسدودسازی تبلیغات ندارد",
@@ -227,6 +235,8 @@ export const tr: Words = {
   "dn.bk.nodeNone": "henüz liste yok, engellemiyor",
   "dn.bk.nodeOff": "çözümleyici kapalı, engellemiyor",
   "dn.bk.nodeOld": "ajan eski, engellemiyor",
+  "dn.bk.nodeDown": "yanıt vermiyor, engellemiyor",
+  "dn.bk.nodePart": "AmneziaWG anahtarlarında engellemeyebilir",
   "dn.bk.openPresets": "Ön ayarları aç",
 
   "dn.bk.edgeT": "Panelin Cloudflare sürümünde reklam engelleme yok",

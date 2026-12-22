@@ -199,6 +199,10 @@ describe("Ad blocking", () => {
             node("gone", true, { state: s.OK, blockSupported: true, blockNames: 5, blockUpdatedUnix: 1 }, NodeStatus.RETIRED),
             node("mute", true),
             node("sg1", true, { state: s.DOWN, blockSupported: true, blockNames: 5, blockUpdatedUnix: 1 }),
+            node("est1", true, { state: s.UNKNOWN, blockSupported: true, blockNames: 5, blockUpdatedUnix: 1 }),
+            node("de2", true, { state: s.DEGRADED, blockSupported: true, blockNames: 5, blockUpdatedUnix: 1 }),
+            node("de3", true, { state: s.DEGRADED, blockSupported: true, blockNames: 0, blockUpdatedUnix: 0 }),
+            node("nl2", true, { state: s.FALLBACK, blockSupported: true, blockNames: 5, blockUpdatedUnix: Math.floor(Date.now() / 1000) - 7200 }),
           ],
         } as never);
       },
@@ -208,7 +212,11 @@ describe("Ad blocking", () => {
       `nl1${en["dn.bk.nodeNone"]}`,
       `fi1${en["dn.bk.nodeOff"]}`,
       `msk1${en["dn.bk.nodeOld"]}`,
-      `sg1${en["rsv.st.down"]}`,
+      `sg1${en["dn.bk.nodeDown"]}`,
+      `est1${en["rsv.st.unknown"]}`,
+      `de2${en["dn.bk.nodePart"]}`,
+      `de3${en["dn.bk.nodeNone"]}`,
+      expect.stringMatching(/^nl25 names, 2 h/),
     ]);
   });
 
