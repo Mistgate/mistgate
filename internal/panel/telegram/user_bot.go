@@ -264,7 +264,8 @@ func (s *Service) handleUserMessage(ctx context.Context, tok vault.Redacted, m t
 // linkUserChat takes the code of "/start <code>" and links the chat to the person it was made for. A code that is not good, a chat
 // that belongs to another person and a person with as many chats as the limit allows each get a short reason in the person's own
 // language. A new link is told to the person's other chats, and written to the audit.
-// Only a code that could not be taken is an error: a taken one does not work a second time.
+// Only a code that could not be taken is an error: a taken one does not work a second time, so trouble after it is told to the
+// person as a code to ask for again.
 func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMessage, mac []byte, chat store.UserTelegramChat, linked bool, code string) error {
 	panelLang, _ := s.panel(ctx)
 	lang := userLang(langCode(m), string(panelLang))
@@ -288,6 +289,7 @@ func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMess
 	before, err := s.st.UserTelegramChats(ctx, user)
 	if err != nil {
 		s.log.Warn("telegram: read people's chats", "code", "user_telegram_chat_read_failed", "err", err)
+		s.userReply(ctx, tok, m.Chat.ID, mac, userBadCode.in(lang))
 		return nil
 	}
 	enc := s.vault.Seal([]byte(strconv.FormatInt(m.Chat.ID, 10)), chatRecordID(mac))
@@ -303,6 +305,7 @@ func (s *Service) linkUserChat(ctx context.Context, tok vault.Redacted, m tgMess
 		return nil
 	case err != nil:
 		s.log.Warn("telegram: link people's chat", "code", "user_telegram_link_failed", "err", err)
+		s.userReply(ctx, tok, m.Chat.ID, mac, userBadCode.in(lang))
 		return nil
 	}
 	s.auditAs(ctx, "user:"+user, "user_telegram_link", map[string]any{"user_id": user, "chats": len(before) + 1}, store.AuditBot)

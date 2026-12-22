@@ -2,12 +2,14 @@ package globalping
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -224,6 +226,53 @@ func TestOneRefusedTargetDoesNotEndTheRound(t *testing.T) {
 	refusing(e, "203.0.113.66", "203.0.113.10")
 	if _, err := e.source().Measure(context.Background(), round(targets...)); err == nil {
 		t.Error("a round in which every target is refused reports no error")
+	}
+}
+
+// A measurement that cannot be read costs its own node the round, however slow the others are.
+func TestOneUnreadableMeasurementDoesNotEndTheRound(t *testing.T) {
+	e := newEnv(t)
+	e.enable("")
+	e.fake.icmp["203.0.113.10"], e.fake.tcp["203.0.113.10:443"] = true, true
+	inner := e.fake.client()
+	broken, reads := map[string]bool{}, 0
+	e.svc.cfg.HTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		answer := func(status int, body string) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Header: http.Header{}, Request: r, Body: io.NopCloser(strings.NewReader(body))}, nil
+		}
+		id := path.Base(r.URL.Path)
+		if r.Method == http.MethodGet && broken[id] {
+			reads++
+			return answer(502, "{}")
+		}
+		if r.Method == http.MethodGet && len(broken) > 0 && reads <= maxBadReads { // the others finish after the last bad read
+			return answer(200, `{"id":"`+id+`","status":"in-progress"}`)
+		}
+		toBroken := false
+		if r.Method == http.MethodPost && r.GetBody != nil {
+			b, _ := r.GetBody()
+			raw, _ := io.ReadAll(b)
+			toBroken = strings.Contains(string(raw), `"target":"203.0.113.66"`)
+		}
+		resp, err := inner.Transport.RoundTrip(r)
+		if err != nil || !toBroken {
+			return resp, err
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		var c created
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return nil, err
+		}
+		broken[c.ID] = true
+		return answer(resp.StatusCode, string(raw))
+	})}
+	obs, err := e.source().Measure(context.Background(), round(health.CountryTarget{Key: "nl1", IP: "203.0.113.66"},
+		health.CountryTarget{Key: "de1", IP: "203.0.113.10", Ports: []uint16{443}}))
+	if err != nil || len(broken) != 1 || len(obs.Probes) == 0 {
+		t.Fatalf("err %v, broken %v, %d probes", err, broken, len(obs.Probes))
+	}
+	if n := obs.Probes[0].Nodes; !n["de1"].Complete || n["nl1"].Complete {
+		t.Fatalf("nodes = %+v", n)
 	}
 }
 

@@ -69,6 +69,19 @@ func TestCountryRoundSkipsWhatItCannotAsk(t *testing.T) {
 	}
 }
 
+// A name with a private and a public address is measured at the public one, whichever comes first.
+func TestCountryRoundPrefersThePublicAddress(t *testing.T) {
+	c := newCountryEnv(t)
+	c.onlineNode("fi1", "203.0.113.12")
+	c.s.cfg.Resolve = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("10.0.0.5"), netip.MustParseAddr("203.0.113.12")}, nil
+	}
+	c.tick()
+	if targets := c.src.roundsSnapshot()[0].Targets; len(targets) != 1 || targets[0].IP != "203.0.113.12" {
+		t.Fatalf("targets = %+v", targets)
+	}
+}
+
 // A target the source refused is unknown, the rest of the round keeps its verdicts.
 func TestCountryRoundRefusedTarget(t *testing.T) {
 	c := newCountryEnv(t)

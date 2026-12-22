@@ -36,3 +36,20 @@ func TestRedirectRules(t *testing.T) {
 		t.Error("a sixth redirect is followed")
 	}
 }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// On the Cloudflare edition the platform's fetch must hand a redirect to Go, or no rule here is asked.
+func TestManualFetchAsksForTheRedirect(t *testing.T) {
+	var got string
+	req, _ := http.NewRequest(http.MethodGet, "https://api.example.com/a", nil)
+	_, _ = manualFetch{roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		got = r.Header.Get("js.fetch:redirect")
+		return nil, http.ErrHandlerTimeout
+	})}.RoundTrip(req)
+	if got != "manual" || len(req.Header) != 0 {
+		t.Errorf("option %q, the caller's headers %v", got, req.Header)
+	}
+}

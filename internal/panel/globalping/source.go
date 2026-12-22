@@ -310,12 +310,13 @@ func (s *source) create(ctx context.Context, r measurementRequest) (created, err
 }
 
 // pollAll waits for the measurements to leave "in-progress" and returns the finished ones. A context that ends first
-// returns what finished with the context's error. A read that fails is asked again, up to maxBadReads times a call: one bad
-// answer must not leave the rest of the round unread.
+// returns what finished with the context's error. A read that fails is asked again, up to maxBadReads times a measurement,
+// which is then left out: one that cannot be read must not leave the rest of the round unread.
 func (s *source) pollAll(ctx context.Context, ids []string) (map[string]measurement, error) {
 	done := make(map[string]measurement, len(ids))
 	pending := ids
-	bad := 0
+	bad := map[string]int{}
+	var failed error
 	for len(pending) > 0 {
 		if err := sleep(ctx, s.poll); err != nil {
 			return done, err
@@ -332,8 +333,9 @@ func (s *source) pollAll(ctx context.Context, ids []string) (map[string]measurem
 				next = append(next, id)
 				continue
 			case err != nil:
-				if bad++; bad > maxBadReads {
-					return done, err
+				if bad[id]++; bad[id] > maxBadReads {
+					failed = err
+					continue
 				}
 				next = append(next, id)
 				continue
@@ -345,7 +347,7 @@ func (s *source) pollAll(ctx context.Context, ids []string) (map[string]measurem
 		}
 		pending = next
 	}
-	return done, nil
+	return done, failed
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

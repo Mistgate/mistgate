@@ -356,8 +356,8 @@ func parseAddr(s string) (netip.Addr, bool) {
 	return a.Unmap(), err == nil
 }
 
-// countryAddress is the node's IPv4: its address, or for a name the first IPv4 the panel resolves it to. ok is false when it
-// has none.
+// countryAddress is the node's IPv4: its address, or for a name the first public IPv4 the panel resolves it to (the first
+// one when none is public). ok is false when it has none.
 func (s *Service) countryAddress(ctx context.Context, n store.NodeRow) (string, bool) {
 	ip, ok, _ := s.countryLookup(ctx, n)
 	return ip, ok
@@ -376,12 +376,19 @@ func (s *Service) countryLookup(ctx context.Context, n store.NodeRow) (string, b
 	if err != nil {
 		return "", false, err
 	}
+	first := ""
 	for _, a := range addrs {
-		if a = a.Unmap(); a.Is4() {
+		if a = a.Unmap(); !a.Is4() {
+			continue
+		}
+		if countryreach.ProbeIPv4(a.String()) {
 			return a.String(), true, nil
 		}
+		if first == "" {
+			first = a.String()
+		}
 	}
-	return "", false, nil
+	return first, first != "", nil
 }
 
 // The IPv6 state of a node, from its doctor's ipv6 check: whether it can be measured over IPv6 at all.
