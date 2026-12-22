@@ -4,8 +4,8 @@ import { SubFormat } from "@/gen/mistgate/admin/v1/subscription_pb";
 
 // Development only. The made-up fleet and the profiles of the redesign boards (PnProfiles, PnProfile), shared by the scenes of the list
 // and of the profile page: twelve nodes (de1, de2, de3, nl1, nl2, nl3, fi1, fi2, fi3, msk1, msk2, spb1; documentation addresses),
-// ten profiles of the five protocols (the board's eleventh, the DNS tunnel, has no protocol in the product), two groups (family,
-// friends). What the panel would answer to GetChecks, GetFleetConnections and ListRelays for them, in the state a scene asks for.
+// eleven profiles of six protocols (the board's twelfth, the DNS tunnel, has scenes of its own in dev-kit-dnstunnel.tsx), two groups
+// (family, friends), and what each node runs them with. What the panel would answer to GetChecks, GetFleetConnections and ListRelays for them, in the state a scene asks for.
 
 export const NOW = Math.floor(Date.now() / 1000);
 export const nid = (n: string) => `nod_${n}`;
@@ -58,16 +58,50 @@ export const PROFILES: ProfileSpec[] = [
   { id: "prf_aw1", name: "AWG 3.1", protocol: "awg", summary: "UDP 47213 · AWG 3.1 · DNS", port: 47213, sv: { de1: "ok", nl1: "ok" }, groups: ["family"], people: 9, warnings: [{ code: "udp_blocked_on_node", params: { node: "nl1" } }], drops: [[0, "awg"], [2, "awg"], [3, "awg"]], relay: { de1: "msk1" } },
   { id: "prf_aw2", name: "AWG 2.0", protocol: "awg", summary: "UDP 33183 · AWG 2.0 · QUIC", port: 33183, sv: { de1: "ok", nl3: "off" }, groups: ["family"], people: 3, drops: [[0, "awg"], [2, "awg"], [3, "awg"]] },
   { id: "prf_tt1", name: "TrustTunnel · 443", protocol: "trusttunnel", summary: "TCP 443 · HTTP/2 · Let's Encrypt", port: 443, sv: { de1: "ok", nl1: "ok" }, groups: ["friends"], people: 4, drops: [[0, "unsupported"], [1, "unsupported"], [2, "unsupported"], [3, "unsupported"]] },
+  { id: "prf_mi1", name: "Mist · 9443", protocol: "mist", summary: "TCP 9443 · HTTP/2 · Let's Encrypt", port: 9443, sv: { de1: "ok", nl1: "ok" }, groups: ["friends"], people: 2, drops: [[0, "unsupported"], [1, "unsupported"], [2, "unsupported"], [3, "unsupported"]] },
   { id: "prf_tg1", name: "Telegram · 8443", protocol: "mtproto", summary: "TCP 8443 · Fake TLS", port: 8443, sv: {}, groups: [], people: 0, drops: [[0, "unsupported"], [1, "unsupported"], [2, "unsupported"], [3, "unsupported"]] },
 ];
 
+const engine = (protocol: string, version = "", build = "", kernel = false) => ({ protocol, version, build, kernel });
+/** What this release puts on a node: the numbers of the board. */
+export const ENGINE = { hysteria2: engine("hysteria2", "2.14.1"), vless: engine("vless", "26.11.9"), mist: engine("mist", "1.0.0-rc.1") };
+
 export const PROTOCOLS = [
-  { id: "hysteria2", displayName: "Hysteria2", apps: [App.HAPP], experimental: false },
-  { id: "vless", displayName: "VLESS", apps: [App.HAPP], experimental: false },
+  { id: "hysteria2", displayName: "Hysteria2", apps: [App.HAPP], experimental: false, engine: ENGINE.hysteria2 },
+  { id: "vless", displayName: "VLESS", apps: [App.HAPP], experimental: false, engine: ENGINE.vless },
   { id: "awg", displayName: "AmneziaWG", apps: [App.AMNEZIA], experimental: false },
   { id: "mtproto", displayName: "MTProto", apps: [App.TELEGRAM], experimental: true },
   { id: "trusttunnel", displayName: "TrustTunnel", apps: [App.TRUST_TUNNEL], experimental: true },
+  { id: "mist", displayName: "Mist", apps: [], experimental: true, engine: ENGINE.mist },
 ];
+
+/**
+ * The versions of a scene. "mix": "Main · 443" stands on six nodes, de2 and nl3 run it with an older Hysteria and nl3 is out of touch;
+ * "upd": the same while de2 is being updated; "unk": one version everywhere, but nl1 has not said its own.
+ */
+export type Versions = "" | "mix" | "upd" | "unk";
+const BEHIND = ["de2", "nl3"];
+export const profilesOf = (v: Versions = ""): ProfileSpec[] => (v === "mix" || v === "upd" ? PROFILES.map((p) => (p.id === "prf_hy1" ? { ...p, sv: { de1: "ok", de2: "ok", nl1: "ok", nl3: "ok", fi1: "ok", fi2: "ok" }, err: undefined, warnings: [] } : p)) : PROFILES);
+
+/** What a node runs a profile with, as GetProfile says it of the server. */
+export function engineOf(p: ProfileSpec, node: string, v: Versions = "") {
+  if (p.protocol === "hysteria2") return p.id === "prf_hy1" && v === "unk" && node === "nl1" ? engine("hysteria2") : p.id === "prf_hy1" && (v === "mix" || v === "upd") && BEHIND.includes(node) ? engine("hysteria2", "2.14.0") : ENGINE.hysteria2;
+  if (p.protocol === "vless") return ENGINE.vless;
+  if (p.protocol === "mist") return engine("mist", ENGINE.mist.version, "2026-12-22");
+  if (p.protocol === "awg") return node === "de1" ? engine("awg", "3.1.20261116") : engine("awg", "", "", true);
+  return engine(p.protocol);
+}
+
+/** The same over the profile's nodes, as the list gets it: a version and its nodes, the newest first; none for a protocol without a number. */
+function enginesOf(p: ProfileSpec, v: Versions) {
+  if (p.protocol === "awg") return [];
+  const by = new Map<string, string[]>();
+  for (const n of Object.keys(p.sv)) {
+    const { version } = engineOf(p, n, v);
+    if (version) by.set(version, [...(by.get(version) ?? []), nid(n)]);
+  }
+  return [...by].map(([version, nodeIds]) => ({ version, nodeIds })).sort((a, b) => b.version.localeCompare(a.version));
+}
 
 export const GROUPS = [
   { id: "grp_family", name: "Family", color: "sand", userCount: 9, extraUserCount: 0, profileIds: PROFILES.filter((p) => p.groups.includes("family")).map((p) => p.id) },
@@ -81,10 +115,10 @@ const hash = (s: string) => {
 };
 
 /** What a scene changes in the fleet: one node out of touch (nl3), the checks that have not run yet. */
-export type Fleet = { out?: boolean; noChecks?: boolean; count?: number };
+export type Fleet = { out?: boolean; noChecks?: boolean; count?: number; versions?: Versions };
 
-export const summaries = (n = PROFILES.length) =>
-  PROFILES.slice(0, n).map((p) => ({
+export const summaries = (versions: Versions = "") =>
+  profilesOf(versions).map((p) => ({
     id: p.id,
     name: p.name,
     protocol: p.protocol,
@@ -92,6 +126,7 @@ export const summaries = (n = PROFILES.length) =>
     nodeCount: Object.keys(p.sv).length,
     userCount: p.people,
     warnings: p.warnings ?? [],
+    engines: enginesOf(p, versions),
     version: 1,
     formats: SUBS.map((format, i) => {
       const d = p.drops?.find((x) => x[0] === i);
@@ -105,9 +140,12 @@ const history = (bad: number, part: number, none = false) =>
     return { startUnix: NOW - from * 1800, ok: none ? 0 : from <= bad ? 0 : from <= part ? 3 : 6, failed: none ? 0 : from <= bad ? 4 : from <= part ? 2 : 0, latencyMs: none ? 0 : 60 + (hash(`${k}`) % 40) };
   });
 
+/** A node as the scene has it: nl3 out of touch (always while the versions differ, it is the one that kept the old one), de2 being updated. */
+export const statusOf = (node: string, f: Fleet = {}) => ((f.out || f.versions === "mix" || f.versions === "upd") && node === "nl3" ? NodeStatus.DOWN : f.versions === "upd" && node === "de2" ? NodeStatus.UPDATING : NodeStatus.ONLINE);
+
 /** GetChecks: a column per profile, a row per node, the cell of a server by what the profile's `sv` says of it. */
 export function checksOf(f: Fleet = {}) {
-  const profiles = PROFILES.slice(0, f.count ?? PROFILES.length);
+  const profiles = profilesOf(f.versions).slice(0, f.count);
   return {
     nowUnix: NOW,
     intervalS: 300,
@@ -116,7 +154,7 @@ export function checksOf(f: Fleet = {}) {
       nodeId: nid(n.n),
       nodeName: n.n,
       countryCode: n.cc,
-      nodeStatus: f.out && n.n === "nl3" ? NodeStatus.DOWN : NodeStatus.ONLINE,
+      nodeStatus: statusOf(n.n, f),
       cells: profiles.map((p) => {
         const st = p.sv[n.n];
         if (!st) return { deployed: false, inboundId: "", failStreak: 0, history: [] };
@@ -153,7 +191,7 @@ export function checksOf(f: Fleet = {}) {
 }
 
 /** GetFleetConnections: the people who connected over the last day, by server. */
-export function connectionsOf() {
+export function connectionsOf(versions: Versions = "") {
   return {
     sinceUnix: NOW - 86400,
     nowUnix: NOW,
@@ -162,7 +200,7 @@ export function connectionsOf() {
       nodeName: n.n,
       countryCode: n.cc,
       supported: true,
-      inbounds: PROFILES.filter((p) => p.sv[n.n] === "ok").map((p) => ({ inboundId: `inb_${p.id.replace("prf_", "")}_${n.n}`, profileId: p.id, profileName: p.name, protocol: p.protocol, connects: 2 + (hash(n.n + p.id) % 42), rejects: 0, drops: 0, stalls: 0, onlineS: 0, unknownKeys: 0, hellos: 0, handshakes: 0, keysStalled: 0, keysTried: 0, unsupported: ["hellos", "handshakes"], hours: [], clients: [] })),
+      inbounds: profilesOf(versions).filter((p) => p.sv[n.n] === "ok").map((p) => ({ inboundId: `inb_${p.id.replace("prf_", "")}_${n.n}`, profileId: p.id, profileName: p.name, protocol: p.protocol, connects: 2 + (hash(n.n + p.id) % 42), rejects: 0, drops: 0, stalls: 0, onlineS: 0, unknownKeys: 0, hellos: 0, handshakes: 0, keysStalled: 0, keysTried: 0, unsupported: ["hellos", "handshakes"], hours: [], clients: [] })),
     })),
   };
 }
@@ -178,7 +216,7 @@ export function relaysOf() {
   );
 }
 
-export const nodeRows = () =>
+export const nodeRows = (f: Fleet = {}) =>
   NODES.map((n) => ({
-    id: nid(n.n), name: n.n, countryCode: n.cc, location: n.city, provider: "Example Cloud", notes: "", address: n.ip, status: NodeStatus.ONLINE, protocols: [], online: [], trafficTodayBytes: 0, hasMetrics: false, cpuPct: 0, uptimeS: 0, lastSeenUnix: NOW,
+    id: nid(n.n), name: n.n, countryCode: n.cc, location: n.city, provider: "Example Cloud", notes: "", address: n.ip, status: statusOf(n.n, f), agentVersion: "v0.2.4", protocols: [], online: [], trafficTodayBytes: 0, hasMetrics: false, cpuPct: 0, uptimeS: 0, lastSeenUnix: NOW,
   }));

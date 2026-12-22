@@ -1,17 +1,17 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import type { Group } from "@/gen/mistgate/admin/v1/group_pb";
 import { groups as groupsApi } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { useT } from "@/i18n";
-import { groupTone } from "@/screens/users/format";
 import { useTx } from "@/screens/users/t";
 import { G } from "@/screens/users/user-bits";
+import { colorOf } from "./pf-bits";
 import { PfMenu, PfMenuItem } from "./pf-frame";
 import type { TabCtx } from "./page-types";
+import { useGroupChange, useGroupsRefresh } from "./use-group-change";
 import "./profiles.css";
 import "./profile-page.css";
 import "./profile-tabs.css";
@@ -19,9 +19,6 @@ import "./profile-tabs.css";
 const Lnk = Link as unknown as (props: Record<string, unknown>) => ReactNode;
 const PEOPLE = "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5M16 4.5a3.5 3.5 0 0 1 0 6.5M17.5 14.8c2 .7 3.5 2.5 3.5 5.2";
 const SEND = "M20 4L3 11l6 2.5L11 20l3-4.5 4 3z";
-
-/** What a group's colour says on this page: its dot and the line of its share. */
-const colorOf = (g: Group) => `var(--tone-${groupTone(g.id, g.color)})`;
 
 /**
  * The People tab (the board's PnProfile, "People"): who gets the profile, group by group. A group row says how many people it brings, links
@@ -33,21 +30,12 @@ export function PeopleTab(ctx: TabCtx) {
   const t = useTx();
   const tt = useT();
   const toast = useToast();
-  const qc = useQueryClient();
   const profile = data.profile;
   const [menuOpen] = useState(variant.split(".").includes("menu"));
   const free = groups.filter((g) => !g.profileIds.includes(profile.id));
   const sum = inGroups.reduce((n, g) => n + g.userCount + g.extraUserCount, 0);
-  const refresh = () => Promise.all(["groups", "users", "subs", "profiles"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
-  // this one profile alone is named: what else changed in the group stays
-  const change = useMutation({
-    mutationFn: (p: { g: Group; add: boolean }) => groupsApi.updateGroup({ groupId: p.g.id, ...(p.add ? { addProfileIds: [profile.id] } : { removeProfileIds: [profile.id] }) }),
-    onSuccess: async (_, p) => {
-      await refresh();
-      toast(t(p.add ? "where.addedToGroup" : "ps.pp.removed", { group: p.g.name }));
-    },
-    onError: (e) => toast.error(errorText(e, tt)),
-  });
+  const refresh = useGroupsRefresh();
+  const change = useGroupChange();
   const everyone = useMutation({
     mutationFn: () => groupsApi.createGroup({ name: t("users.everyone"), profileIds: [profile.id] }),
     onSuccess: async () => {
@@ -84,7 +72,7 @@ export function PeopleTab(ctx: TabCtx) {
               {t("common.edit")}
             </Lnk>
             {canGroups ? (
-              <button type="button" className="an-lk pp-grx" disabled={change.isPending} aria-label={`${t("ps.pp.remove")}: ${g.name}`} onClick={() => change.mutate({ g, add: false })}>
+              <button type="button" className="an-lk pp-grx" disabled={change.isPending} aria-label={`${t("ps.pp.remove")}: ${g.name}`} onClick={() => change.mutate({ g, profileId: profile.id, add: false })}>
                 {t("ps.pp.remove")}
               </button>
             ) : (
@@ -112,7 +100,7 @@ export function PeopleTab(ctx: TabCtx) {
               }
             >
               {free.map((g) => (
-                <PfMenuItem key={g.id} onClick={() => change.mutate({ g, add: true })}>
+                <PfMenuItem key={g.id} onClick={() => change.mutate({ g, profileId: profile.id, add: true })}>
                   <i className="ug-d" style={{ background: colorOf(g) }} aria-hidden />
                   {g.name}
                   <em className="mono">{g.userCount + g.extraUserCount}</em>

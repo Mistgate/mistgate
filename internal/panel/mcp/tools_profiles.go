@@ -55,7 +55,7 @@ func profileReadTools() []toolDef {
 				return out, nil
 			}),
 		readTool("profiles_list", ProfileReadonly, procs(adminv1connect.ProfileServiceListProfilesProcedure, adminv1connect.GroupServiceListGroupsProcedure),
-			"List profiles with their protocol, summary, deployment and user counts, warnings, subscription formats, version (the revision of its settings), engine_versions (which Hysteria, Xray or Mist its nodes run, the newest first), and groups that give access.",
+			"List profiles with their protocol, summary, deployment and user counts, warnings, subscription formats, version (its revision), engine_versions (which Hysteria, Xray or Mist its nodes run, the newest first), and groups that give access.",
 			func(c *call, _ struct{}) (any, error) {
 				return c.profileList()
 			}),

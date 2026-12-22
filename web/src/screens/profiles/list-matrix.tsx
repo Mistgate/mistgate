@@ -12,16 +12,13 @@ import { countryLook } from "@/lib/health";
 import { relayState, statePill } from "@/lib/relay";
 import { G } from "@/screens/users/user-bits";
 import { useTx, type Tx } from "@/screens/users/t";
-import { D, Gl, kindOf, Mark } from "./pf-bits";
+import { D, Gl, kindOf, Mark, RowsLoading, stateWord } from "./pf-bits";
 import type { Servers } from "./profiles-data";
 import type { Gk, PCell } from "./profiles-model";
 import "./profiles.css";
 
 const Lnk = Link as unknown as (props: Record<string, unknown>) => ReactNode;
 
-/** The state's words, as the drawer's pill says them. */
-const stateWord = (c: PCell, t: Tx) =>
-  c.kind === "bad" ? t("pf.st.fail") : c.kind === "busy" ? t("pf.st.start") : c.kind === "off" ? t("pf.st.off") : c.kind === "gone" ? t("pf.st.gone") : c.kind === "part" ? t("pf.st.partial") : t("pf.st.works");
 const pillOf: Record<PCell["kind"], string> = { ok: "ok", part: "part", bad: "bad", busy: "busy", off: "", gone: "" };
 
 /** What a cell of the matrix says: its number or its word, the small line under it and the relay that also reaches it. */
@@ -55,8 +52,8 @@ export function ProfilesMatrix({ profiles, servers, owner, open, onOpen }: { pro
   const fmt = useFmt();
   const [pid, nid] = open.split("|");
   const cols = servers.nodes;
-  if (servers.checks.isPending) return <MatrixLoading t={t} />;
-  if (servers.checks.isError) {
+  if (servers.checks.isPending) return <RowsLoading mx t={t} />;
+  if (servers.checks.isError && !servers.checks.data) {
     return (
       <section className="card pf-none pv-qe" role="alert">
         <span className="g bad" aria-hidden>
@@ -143,7 +140,7 @@ export function ProfilesMatrix({ profiles, servers, owner, open, onOpen }: { pro
                     className={cx("pv-c", x.cls, on && "on")}
                     data-l={n.nodeName}
                     aria-pressed={on}
-                    aria-label={`${p.name}, ${n.nodeName}: ${stateWord(c, t)}`}
+                    aria-label={`${p.name}, ${n.nodeName}: ${stateWord(c.kind, t)}`}
                     onClick={() => onOpen(on ? "" : `${p.id}|${n.nodeId}`)}
                   >
                     <span>
@@ -162,33 +159,6 @@ export function ProfilesMatrix({ profiles, servers, owner, open, onOpen }: { pro
       </section>
       {drawer}
     </div>
-  );
-}
-
-/** The matrix while the checks load: the rows' bars in the matrix's own shape. */
-function MatrixLoading({ t }: { t: Tx }) {
-  return (
-    <section className="card pv-tb pv-skc" aria-busy="true" aria-label={t("pf.loading")}>
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className="pv-r pv-sk mx">
-          <span className="pv-n">
-            <i className="pf-sk sq" />
-            <span>
-              <i className="pf-sk" style={{ width: 130 }} />
-              <i className="pf-sk s" style={{ width: 210 }} />
-            </span>
-          </span>
-          <span className="pv-wh">
-            <i className="pf-sk p" />
-            <i className="pf-sk p" />
-            <i className="pf-sk p" />
-          </span>
-          <span />
-          <span />
-          <span />
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -229,7 +199,7 @@ function Drawer({ p, c, servers, owner, onClose }: { p: ProfileSummary; c: PCell
         </div>
         <span className={cx("pv-pill", pillOf[c.kind])}>
           <Gl k={c.gl} shut={c.kind === "off" || c.kind === "gone"} />
-          {stateWord(c, t)}
+          {stateWord(c.kind, t)}
         </span>
         <button type="button" className="pf-ic" aria-label={t("pf.dr.close")} onClick={onClose}>
           <G d={D.close} size={16} stroke={1.5} />

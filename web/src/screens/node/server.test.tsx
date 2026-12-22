@@ -130,6 +130,24 @@ describe("a new install command", () => {
   });
 });
 
+describe("the engines", () => {
+  const engine = (protocol: string, version = "", build = "", kernel = false) => ({ protocol, version, build, kernel });
+  const said = () => Object.fromEntries([...document.querySelectorAll(".sv-eng > div")].map((d) => [d.querySelector("dt")!.textContent, d.querySelector("dd")!.textContent]));
+
+  it("says what the node runs each protocol with, in words, in one order", async () => {
+    extra = { facts: { engines: [], engineVersions: [engine("resolver", "0.1.7"), engine("mist", "1.0.0-rc.1", "2026-12-22"), engine("awg"), engine("mtproto"), engine("dnstunnel", "", "b996849"), engine("vless", "26.11.9"), engine("hysteria2", "2.14.1")] } };
+    await mount(NodeStatus.ONLINE, { agentVersion: "0.2.4" }, "sys");
+    expect(said()).toEqual({ Hysteria2: "2.14.1", VLESS: "Xray 26.11.9", AmneziaWG: "not running", Mist: "1.0.0-rc.1 · build Dec 22, 2026", MTProto: "built into node v0.2.4", "DNS tunnel": "MasterDnsVPN, build b996849", "Mistgate resolver": "0.1.7" });
+    expect(Object.keys(said())[0]).toBe("Hysteria2");
+    expect(Object.keys(said()).at(-1)).toBe("Mistgate resolver");
+  });
+
+  it("is not drawn for a node that has not said a word", async () => {
+    await mount(NodeStatus.ONLINE, undefined, "sys");
+    expect(document.querySelector(".sv-eng")).toBeNull();
+  });
+});
+
 describe("the node's address", () => {
   const address = () => [...document.querySelectorAll("input")].find((i) => i.value === "de1.example.com");
 
