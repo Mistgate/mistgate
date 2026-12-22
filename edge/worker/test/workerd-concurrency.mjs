@@ -99,10 +99,11 @@ async function get(path, ua = APP, signal) {
   const headers = { "CF-Connecting-IP": `198.51.${Math.floor(address / 250) % 250}.${(address++ % 250) + 1}`, "User-Agent": ua };
   let timer;
   const late = new Promise((r) => (timer = setTimeout(() => r("no answer"), 15_000)));
-  const answer = mf.dispatchFetch("https://panel.example.test" + path, { headers, signal }).then(
-    async (response) => (await response.arrayBuffer(), response.status),
-    (error) => `failed: ${String(error).slice(0, 80)}`,
-  );
+  // the catch covers the body too: a client that leaves may do it between the status and the end of the answer
+  const answer = mf
+    .dispatchFetch("https://panel.example.test" + path, { headers, signal })
+    .then(async (response) => (await response.arrayBuffer(), response.status))
+    .catch((error) => `failed: ${String(error).slice(0, 80)}`);
   return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 const stranger = () => "/sub/" + randomBytes(32).toString("base64url");
