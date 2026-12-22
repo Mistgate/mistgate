@@ -98,7 +98,7 @@ func userStatusKinds() map[string]userKind {
 		"expired":     {text: expiredText, fresh: freshExpired},
 		"quota_warn":  {text: quotaWarnText, fresh: freshQuotaWarn},
 		"quota_over":  {text: quotaOverText, fresh: freshQuotaOver},
-		"restored":    {text: restoredText, fresh: freshRestored},
+		"restored":    {text: restoredText, fresh: freshRestored, maxAge: 24 * time.Hour}, // "works again" is news for a day
 	}
 }
 

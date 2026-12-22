@@ -1435,6 +1435,9 @@ func (s *Service) osConditions(ctx context.Context) []health.ExtCond {
 		return nil
 	}
 	ro, err := s.st.ActiveOsRollout(ctx)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return []health.ExtCond{{Kind: "os_update_failed", Hold: true}}
+	}
 	if err != nil || ro.Status != store.RolloutPaused {
 		return nil
 	}

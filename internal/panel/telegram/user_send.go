@@ -213,6 +213,17 @@ func (p *userPass) sendUser(user string, notices []store.UserNotice) {
 			continue
 		}
 		r.kind = k
+		if k.maxAge > 0 && s.now().Sub(r.n.CreatedAt) > k.maxAge {
+			switch {
+			case len(r.refs) > 0:
+				p.end(r, store.UserNoticeSent)
+			case r.n.Kind == userKindBroadcast:
+				p.end(r, store.UserNoticeDropped) // not "stale": the app of the person still shows it
+			default:
+				p.end(r, store.UserNoticeSkippedStale)
+			}
+			continue
+		}
 		if k.fresh != nil {
 			fresh, err := k.fresh(p.ctx, s, r.n)
 			switch {

@@ -547,8 +547,10 @@ func TestSettingsReadFailureSkipsRun(t *testing.T) {
 	if _, err := e.svc.RunNodeCheck(e.ctx, connect.NewRequest(&nodecheckv1.RunNodeCheckRequest{NodeId: "nod_1", Check: "ip_region"})); connect.CodeOf(err) != connect.CodeInternal {
 		t.Errorf("the button on a state that cannot be read: %v", err)
 	}
-	if len(conds(e)) != 0 {
-		t.Errorf("alerts from a state that cannot be read: %v", conds(e))
+	for _, c := range e.svc.Conditions(e.ctx) { // it neither raises an alert nor says one is over
+		if !c.Hold {
+			t.Errorf("an alert from a state that cannot be read: %+v", c)
+		}
 	}
 	breakSettings(false)
 	e.advance(2 * time.Hour)

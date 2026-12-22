@@ -1573,15 +1573,16 @@ func (a Access) HasUserCredentialOnNode(ctx context.Context, nodeID, userID stri
 	return found, err
 }
 
-// SetUserExpiry moves a user's term end (zero = never) from was to t. ErrAccessVersion when the term end is no longer was
-// (an edit or another extension got there first) or the person is gone: the caller reads again and works t out anew.
-func (a Access) SetUserExpiry(ctx context.Context, id string, was, t time.Time) error {
-	res, err := a.s.W.ExecContext(ctx, `UPDATE user SET expires_at = ? WHERE id = ? AND coalesce(expires_at, 0) = ?`, accNullUnix(t), id, unixOrZero(was))
+// ExtendUsers moves the term end of those of ids that have one to max(now, term end) + days and sets the status the new term
+// gives, in one statement: all of them or none, and the term end is read by the write itself, so two extensions both count.
+// People without a term end are left alone. It returns how many it extended.
+func (a Access) ExtendUsers(ctx context.Context, ids []string, now time.Time, days int) (int, error) {
+	res, err := a.s.W.ExecContext(ctx, `UPDATE user SET expires_at = max(expires_at, ?) + ?,
+		status = CASE WHEN disabled = 1 THEN 'disabled' WHEN quota_bytes > 0 AND used_bytes >= quota_bytes THEN 'limited' ELSE 'active' END
+		WHERE expires_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`, unix(now), int64(days)*86400, accJSON(ids))
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrAccessVersion
-	}
-	return nil
+	n, err := res.RowsAffected()
+	return int(n), err
 }

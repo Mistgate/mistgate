@@ -83,6 +83,9 @@ func (k *core) addIntegrationsWiring(hl *health.Service) {
 	svc.Set("subscription_host", func(context.Context) integrations.Status { return integrations.SubHost(k.subHostState()) })
 	svc.Set("reach_tspuprobe", func(ctx context.Context) integrations.Status {
 		s := k.cp.State(ctx)
+		if s.Unknown {
+			return readFailed
+		}
 		out := integrations.TspuState{On: s.On}
 		if s.Run != nil {
 			out.Status = s.Run.GetStatus()

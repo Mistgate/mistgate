@@ -586,6 +586,14 @@ func (s *Service) derive(ctx context.Context, now time.Time, sn *snapshot, live 
 		}
 	}
 	for _, c := range s.extConds(ctx) { // e.g. a paused rollout (update_failed)
+		if c.Hold {
+			for _, a := range active {
+				if a.Kind == c.Kind && (c.Subject == "" || a.Subject == c.Subject) {
+					d.holdKeys[key{a.Kind, a.NodeID, a.Subject}] = true
+				}
+			}
+			continue
+		}
 		add(cond{key: key{c.Kind, c.NodeID, c.Subject}, severity: c.Severity, why: c.Why, params: c.Params})
 	}
 	addPortLossyConds(sn, portChecks, probeSamples, add)

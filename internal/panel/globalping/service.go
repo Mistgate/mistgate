@@ -156,12 +156,12 @@ func (s *Service) client(tok vault.Redacted) *client {
 }
 
 // Country is health.Config.Country: the owner's choice and the source to measure with. While the integration is off (the
-// default, or any trouble reading the settings) it says so and returns no source.
+// default) it says so and returns no source; settings that cannot be read are Unknown, not off.
 func (s *Service) Country(ctx context.Context) (health.CountryConfig, health.CountrySource) {
 	st, err := s.load(ctx)
 	if err != nil {
 		s.log.Warn("globalping: read settings", "err", err)
-		return health.CountryConfig{}, nil
+		return health.CountryConfig{Unknown: true}, nil
 	}
 	cc := health.CountryConfig{Enabled: st.Enabled, Country: "RU", Interval: time.Duration(st.IntervalMin) * time.Minute, IPv6: st.IPv6}
 	if !st.Enabled {

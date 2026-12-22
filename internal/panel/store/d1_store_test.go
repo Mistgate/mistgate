@@ -1552,11 +1552,17 @@ func TestD1RewrittenAccessMethods(t *testing.T) {
 		if err := st.Access().UpdateUser(ctx, gone, gone, false, AccessGroupChange{}); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("missing person = %v, want ErrNotFound", err)
 		}
-		if err := st.Access().SetUserExpiry(ctx, u.ID, time.Time{}, time.Unix(1_900_000_000, 0)); err != nil {
+		// an extension is one statement: the person with a term is moved, one without is left alone
+		if _, err := st.W.ExecContext(ctx, `UPDATE user SET expires_at = ? WHERE id = ?`, int64(1_900_000_000), u.ID); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.Access().SetUserExpiry(ctx, u.ID, time.Time{}, time.Unix(1_900_000_001, 0)); !errors.Is(err, ErrAccessVersion) {
-			t.Fatalf("extension over an old term end = %v, want ErrAccessVersion", err)
+		createUser(t, st, "usr_update_forever", "Forever", "grp_update_user")
+		n, err := st.Access().ExtendUsers(ctx, []string{u.ID, "usr_update_forever"}, time.Unix(1_800_000_000, 0), 2)
+		if err != nil || n != 1 {
+			t.Fatalf("extend = %d, %v; want 1", n, err)
+		}
+		if got, err := st.Access().User(ctx, u.ID); err != nil || got.ExpiresAt.Unix() != 1_900_000_000+2*86400 {
+			t.Fatalf("term end = %v, %v", got.ExpiresAt, err)
 		}
 	})
 	t.Run("EnsureImplicitDeviceWithoutCredentials", func(t *testing.T) {
