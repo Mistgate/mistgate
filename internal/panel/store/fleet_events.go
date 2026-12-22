@@ -113,7 +113,8 @@ func (s *Store) InsertEvent(ctx context.Context, e EventRow) error {
 type EventFilter struct {
 	NodeID, UserID string
 	MinSeverity    int
-	BeforeID       int64 // events with id < BeforeID; 0 = newest
+	BeforeID       int64     // events with id < BeforeID; 0 = newest
+	Since          time.Time // events of this time and later; zero = any. Ids do not follow times: a node may report late
 	Limit          int
 	Match          *CodeMatch // nil = any code
 }
@@ -174,6 +175,10 @@ func (s *Store) Events(ctx context.Context, f EventFilter) (out []EventRow, hasM
 	if f.MinSeverity > 1 {
 		q += ` AND e.severity >= ?`
 		args = append(args, f.MinSeverity)
+	}
+	if !f.Since.IsZero() {
+		q += ` AND e.ts >= ?`
+		args = append(args, unix(f.Since))
 	}
 	if f.BeforeID > 0 {
 		q += ` AND e.id < ?`

@@ -136,10 +136,15 @@ func newHarness(t *testing.T, mutate func(*Config, *harness), dcServe func(*mtpr
 			if err != nil {
 				return
 			}
+			a, err := srv.admit(c) // in the order of arrival, as ServeListener does: at a limit the oldest one goes
+			if err != nil {
+				h.errs <- err
+				continue
+			}
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				h.errs <- srv.Serve(ctx, c)
+				h.errs <- srv.serve(ctx, c, a)
 			}()
 		}
 	}()
