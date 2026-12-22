@@ -313,7 +313,7 @@ func TestNodeResolverNodesOfTheAnswer(t *testing.T) {
 	// a refused app gets the servers, and nothing is marked for it
 	m.exec(`UPDATE node SET resolver_given_unix = 0`)
 	m.gives = 0
-	if err := m.st.SetSettings(m.ctx, map[string]string{store.SettingLinkDeviceLimit: store.LinkModeStrict}); err != nil {
+	if _, err := m.st.SaveSubscriptionSettings(m.ctx, nil, store.LinkModeStrict, time.Now()); err != nil { // as the panel does: the shared device goes too
 		t.Fatal(err)
 	}
 	if got := routingDNS(t, mh, tok, happUA); got != "9.9.9.9" || m.gives != 0 || m.marked() != 0 {

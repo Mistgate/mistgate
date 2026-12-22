@@ -194,4 +194,12 @@ func TestTrustTunnelKeyFromTheCardMarksTheNode(t *testing.T) {
 	if d, err := ttwire.DecodeDeepLink(page.TrustTunnel[0].URI); err != nil || !slices.Equal(d.DNSUpstreams, []string{"192.0.2.53"}) {
 		t.Errorf("the page: %v %v", d.DNSUpstreams, err)
 	}
+
+	// a person created with the switch on
+	e.sql(`UPDATE node SET resolver_given_unix = 0`)
+	*calls = nil
+	e.userBare("bob", r.user().GroupID, func(m *adminv1.CreateUserRequest) { m.Apps, m.DnsPresetId = apps, dns.NodeResolverPresetID })
+	if len(*calls) != 1 || !slices.Equal((*calls)[0], []string{"nod_de1"}) {
+		t.Errorf("created: %v", *calls)
+	}
 }
