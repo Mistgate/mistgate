@@ -238,13 +238,32 @@ func (s *Service) UpdateGroup(ctx context.Context, req *connect.Request[adminv1.
 		if got.UserCount+got.ExtraUserCount > 0 && (!slices.Equal(before.ProfileIDs, got.ProfileIDs) || !slices.Equal(before.DisabledNodeIDs, got.DisabledNodeIDs)) {
 			s.notify.StateChanged() // the users of the group gained or lost access
 		}
-		s.audit(ctx, actor(ctx), "group_update", map[string]any{"group": got.ID, "name": got.Name, "disabled_nodes": got.DisabledNodeIDs})
+		params := map[string]any{"group": got.ID, "name": got.Name, "disabled_nodes": got.DisabledNodeIDs}
+		// what the people of the group gained and lost, however the request said it
+		added, removed := idsDiff(before.ProfileIDs, got.ProfileIDs)
+		s.auditProfiles(ctx, params, "profiles_added", added)
+		s.auditProfiles(ctx, params, "profiles_removed", removed)
+		s.audit(ctx, actor(ctx), "group_update", params)
 	}
 	out, err := s.groupProtos(ctx, got)
 	if err != nil {
 		return nil, err
 	}
 	return connect.NewResponse(&adminv1.UpdateGroupResponse{Group: out[0], Impact: impact}), nil
+}
+
+// auditProfiles puts the profiles of ids into an audit entry under key: their names, and their ids under key+"_ids".
+func (s *Service) auditProfiles(ctx context.Context, params map[string]any, key string, ids []string) {
+	if len(ids) == 0 {
+		return
+	}
+	names := slices.Clone(ids)
+	for i, id := range ids {
+		if p, err := s.st.Access().Profile(ctx, id); err == nil {
+			names[i] = p.Name
+		}
+	}
+	params[key], params[key+"_ids"] = strings.Join(names, ", "), strings.Join(ids, ", ")
 }
 
 // groupUpdateUserChangeCount counts a group's users when an update changes its profile or available-node set.

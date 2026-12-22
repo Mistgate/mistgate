@@ -760,3 +760,32 @@ func TestProfileSNIOverridesForASharedPort(t *testing.T) {
 		}
 	})
 }
+
+func TestProfilePlacementsOfAGroupThatIsGoneAndTheirAudit(t *testing.T) {
+	e := newTestEnv(t)
+	_, secret := e.token(ProfileAdmin)
+	s := e.session(secret)
+	p := planOf(t, s, "profile_create", map[string]any{"protocol": "hysteria2", "name": "Gone group", "group_ids": []string{"grp_1"}})
+	e.w.mu.Lock()
+	delete(e.w.groups, "grp_1")
+	e.w.mu.Unlock()
+	mustPlanApproval(t, e, p, true)
+	applyError(t, s, "profile_create", p.ConfirmToken)
+	if stored := storedPlan(t, e, p.PlanID); stored.OutcomeCode != "changed_since_plan" {
+		t.Errorf("stored outcome: %+v", stored)
+	}
+
+	e = newTestEnv(t)
+	seedProfile(e, "prf_test", fixtureInbound("inb_test", "prf_test", nodeA, "de1"))
+	seedGroupProfile(e, "grp_1", "prf_test")
+	_, secret = e.token(ProfileAdmin)
+	planOf(t, e.session(secret), "profile_deploy", map[string]any{
+		"profile_id": "prf_test", "add_node_ids": []string{nodeB}, "remove_node_ids": []string{nodeA}, "remove_group_ids": []string{"grp_1"},
+	})
+	got := auditText(t, e)
+	for _, want := range []string{"prf_test", nodeA, nodeB, "grp_1", "add_node_ids", "remove_node_ids", "add_group_ids", "remove_group_ids"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the audit of a placement plan lacks %q: %s", want, got)
+		}
+	}
+}

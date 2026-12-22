@@ -776,6 +776,9 @@ var profileCreate = changeSpec[profileCreateArgs]{
 			if _, err := c.cl.Group.UpdateGroup(c.ctx, connect.NewRequest(&adminv1.UpdateGroupRequest{
 				GroupId: groupID, AddProfileIds: []string{profileID},
 			})); err != nil {
+				if isNotFound(err) {
+					return done{}, rollback(failure("changed_since_plan", "a selected group no longer exists; make a new plan"))
+				}
 				return done{}, rollback(apiError(err))
 			}
 		}
@@ -1252,7 +1255,9 @@ var profileDeploy = changeSpec[profileDeployArgs]{
 		a.AddNodeIDs, a.RemoveNodeIDs, a.AddGroupIDs, a.RemoveGroupIDs = adds, removes, addGroups, removeGroups
 		a.PortOverrides, a.SNIOverrides = portOverrides, sniOverrides
 		stored := profileDeployStored{profileDeployArgs: a, ExpectedVersion: profile.GetVersion(), RemovalIDs: removalIDs}
-		return &planned{Summary: "Change the node and group placements of one profile.", Facts: facts, Danger: []string{dangerFleet}, Params: stored}, nil
+		return &planned{Summary: "Change the node and group placements of one profile.", Facts: facts, Danger: []string{dangerFleet}, Params: stored,
+			AuditParams: map[string]any{"profile_id": a.ProfileID, "add_node_ids": adds, "remove_node_ids": removes,
+				"add_group_ids": addGroups, "remove_group_ids": removeGroups}}, nil
 	},
 	applyStored: func(c *call, pl Plan) (done, error) {
 		var a profileDeployStored

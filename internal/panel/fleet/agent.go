@@ -587,7 +587,7 @@ func sessionCloseError(close *SessionClose) error {
 func helloInfo(h *agentv1.Hello, vps bool, now time.Time) store.HelloInfo {
 	latest := now.Add(maxClockAhead).Unix()
 	info := store.HelloInfo{AgentVersion: clipText(h.AgentVersion, 64), APIVersion: h.ApiVersion, Instance: h.InstanceId,
-		Caps: capabilities(h), LastUpdateJSON: lastUpdateJSON(h.LastUpdate)}
+		Caps: capabilities(h), LastUpdateJSON: lastUpdateJSON(h.LastUpdate, latest)}
 	if h.Built <= latest {
 		info.Built = h.Built
 	}

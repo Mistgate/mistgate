@@ -250,7 +250,8 @@ function NodesCard({ group, manage }: { group: Group; manage: boolean }) {
           aria-label={t("grp.nodes.all")}
           onCheckedChange={(on) => {
             setUnlocked(!on);
-            if (on) set({ all: true, add: [], remove: [] });
+            // off again: what is on screen stays (every node on), held as the nodes switched back on, not as "all of them"
+            set(on ? { all: true, add: [], remove: [] } : { all: false, add: [], remove: [...base] });
           }}
         />
       </div>

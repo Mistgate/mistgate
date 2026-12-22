@@ -532,10 +532,12 @@ func (s *Store) LastAuditByNode(ctx context.Context, action string) (map[string]
 }
 
 // SetLastUpdateIfNewer stores l as the node's last update unless the stored one is newer: a Hello that carried a later
-// outcome must not be overwritten by an event that arrives late.
+// outcome must not be overwritten by an event that arrives late. Every caller's l.AtUnix is the panel's own clock, so a
+// stored time more than a day past it cannot be true and does not stand in the way.
 func (s *Store) SetLastUpdateIfNewer(ctx context.Context, nodeID string, l LastUpdateRow) error {
+	const stored = `(CASE WHEN json_valid(last_update_json) THEN coalesce(json_extract(last_update_json, '$.at_unix'), 0) ELSE 0 END)`
 	_, err := s.W.ExecContext(ctx, `UPDATE node SET last_update_json = ? WHERE id = ?
-		AND (CASE WHEN json_valid(last_update_json) THEN coalesce(json_extract(last_update_json, '$.at_unix'), 0) ELSE 0 END) <= ?`,
-		l.JSON(), nodeID, l.AtUnix)
+		AND (`+stored+` <= ? OR `+stored+` > ?)`,
+		l.JSON(), nodeID, l.AtUnix, l.AtUnix+86400)
 	return err
 }

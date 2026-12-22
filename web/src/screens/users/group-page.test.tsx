@@ -453,6 +453,16 @@ describe("the Access tab", () => {
     expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_friends", disabledNodeIds: { values: ["nod_other", "nod_de1"] } });
   });
 
+  it("“All nodes” on and off again holds only the nodes it switched back on, not the whole set", async () => {
+    listGroups.mockResolvedValue({ groups: [{ ...friends(), disabledNodeIds: ["nod_de1"] }, family()] });
+    await mount();
+    await click(document.querySelector('[role=switch][aria-label="All nodes"]'));
+    await click(document.querySelector('[role=switch][aria-label="All nodes"]'));
+    listGroups.mockResolvedValue({ groups: [{ ...friends(), disabledNodeIds: ["nod_de1", "nod_other"] }, family()] });
+    await click(button("Save"));
+    expect(updateGroup).toHaveBeenCalledWith({ groupId: "grp_friends", disabledNodeIds: { values: ["nod_other"] } });
+  });
+
   it("says where to give a node the owner holds back when the panel refuses to switch it on (node_held)", async () => {
     // nl1 is off for this group; the node's own page is where it is given, not this one
     listGroups.mockResolvedValue({ groups: [{ ...friends(), disabledNodeIds: ["nod_nl1"] }, family()] });
