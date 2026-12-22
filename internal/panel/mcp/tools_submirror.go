@@ -114,7 +114,7 @@ func (c *call) unchangedMirror(nodeID, before string) error {
 
 const mirrorDNSRefused = "sub_mirror_dns_mismatch: the name does not point at the node"
 
-// mirrorApplyError keeps the panel's code and its values for the owner; the agent is told no address of the node.
+// mirrorApplyError keeps the panel's code. The values of a DNS mismatch are addresses of the node: the agent is not told them.
 func mirrorApplyError(err error) error {
 	err = apiError(err)
 	var oe *outcomeError

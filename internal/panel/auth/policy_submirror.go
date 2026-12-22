@@ -13,12 +13,3 @@ const (
 	SubMirrorSetProcedure    = "/mistgate.submirror.v1.SubscriptionMirrorService/SetSubscriptionMirror"
 	SubMirrorRemoveProcedure = "/mistgate.submirror.v1.SubscriptionMirrorService/RemoveSubscriptionMirror"
 )
-
-func init() {
-	tokenProcedures[SubMirrorListProcedure] = TokenAccessDirect
-	tokenProcedures[SubMirrorCheckProcedure] = TokenAccessPlanning
-	tokenProcedures[SubMirrorSetProcedure] = TokenAccessApproved
-	tokenProcedures[SubMirrorRemoveProcedure] = TokenAccessApproved
-	grantProcedures["subscription_mirror_set"] = []string{SubMirrorSetProcedure}
-	grantProcedures["subscription_mirror_remove"] = []string{SubMirrorRemoveProcedure}
-}
