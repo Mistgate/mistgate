@@ -15,6 +15,7 @@ import { cx } from "@/lib/cx";
 import { itemDetail, itemParams } from "@/lib/doctor-detail";
 import { useFmt } from "@/lib/format";
 import { doctorKind, doctorQuery, doctorWord, groupDoctor, itemTitle, useCan, type DoctorItem } from "@/lib/health";
+import { useIsOwner } from "@/lib/updates";
 import { checkMarks, ManualSteps, useAcceptDoctor, useDoctorItem, useRunDoctor } from "@/screens/health/doctor-parts";
 import { useFixFlow, type FixFlow } from "@/screens/health/fix";
 import { Glyph, glyphs } from "@/screens/overview-parts";
@@ -114,6 +115,9 @@ function IssueCard({ flow, nodeId, nodeName, item, stale }: { flow: FixFlow; nod
   );
 }
 
+const rowClass =
+  "grid min-h-11 grid-cols-[20px_minmax(160px,240px)_minmax(0,1fr)_auto_auto] items-center gap-3 px-6 transition-[opacity,background-color] duration-200 ease-out max-[1200px]:grid-cols-[20px_minmax(140px,220px)_minmax(0,1fr)_auto] max-[720px]:grid-cols-[20px_minmax(0,1fr)_auto] max-[720px]:gap-x-2.5 max-[720px]:gap-y-0.5 max-[720px]:px-4 max-[720px]:py-2 [&:not(:first-child)]:border-t [&:not(:first-child)]:border-line";
+
 /** One line of a quiet list: a mark, the title, the node's fact in words and in the agent's own; accepted ones say by whom and bring it back. */
 function QuietRow({ nodeId, nodeName, item, mute, skipped, fresh }: { nodeId: string; nodeName: string; item: DoctorItem; mute?: boolean; skipped?: boolean; fresh?: boolean }) {
   const t = useT();
@@ -126,11 +130,7 @@ function QuietRow({ nodeId, nodeName, item, mute, skipped, fresh }: { nodeId: st
   const raw = skipped ? "" : item.detail;
   return (
     <li
-      className={cx(
-        "grid min-h-11 grid-cols-[20px_minmax(160px,240px)_minmax(0,1fr)_auto_auto] items-center gap-3 px-6 transition-[opacity,background-color] duration-200 ease-out max-[1200px]:grid-cols-[20px_minmax(140px,220px)_minmax(0,1fr)_auto] max-[720px]:grid-cols-[20px_minmax(0,1fr)_auto] max-[720px]:gap-x-2.5 max-[720px]:gap-y-0.5 max-[720px]:px-4 max-[720px]:py-2",
-        "[&:not(:first-child)]:border-t [&:not(:first-child)]:border-line",
-        fresh && "nd-dr-fresh",
-      )}
+      className={cx(rowClass, fresh && "nd-dr-fresh")}
     >
       <span aria-hidden className={cx("grid size-5 place-items-center rounded-full", mute || skipped ? "bg-step text-muted" : "bg-tone-mint-bg text-accent-mark")}>
         <Icon name="check" size={12} strokeWidth={2.5} />
@@ -156,6 +156,35 @@ function QuietRow({ nodeId, nodeName, item, mute, skipped, fresh }: { nodeId: st
   );
 }
 
+/** The agent of the node is too old for the check of the node's own resolver (NodeResolverState.AGENT_OLD), so its report has no such item. */
+export type OldResolver = { agent: string; on: boolean };
+
+/** The line that stands in for that check: nothing is wrong, but nothing was looked at either, so the summary has it among all and not among the fine ones. */
+function OldResolverRow({ old }: { old: OldResolver }) {
+  const t = useT();
+  const owner = useIsOwner();
+  const said = t(old.on ? "rsv.why.oldOn" : "np.doc.resolverOld");
+  return (
+    <li className={rowClass}>
+      <span aria-hidden className="grid size-5 place-items-center rounded-full bg-step text-muted">
+        <Icon name="minus" size={12} strokeWidth={2.5} />
+      </span>
+      <b className="truncate font-medium">{t("doctor.node_resolver.title")}</b>
+      <span title={said} className="truncate text-[13px] text-muted max-[720px]:col-start-2 max-[720px]:row-start-2 max-[720px]:whitespace-normal">
+        {said}
+      </span>
+      {old.agent ? <span className="max-w-80 truncate text-end font-mono text-[11px] text-muted max-[1200px]:hidden">{`agent ${old.agent}`}</span> : <span className="max-[1200px]:hidden" />}
+      {owner ? (
+        <Link to="/updates" className="text-[13px] text-sec underline decoration-(--border) underline-offset-4 hover:text-fg max-[720px]:col-start-3 max-[720px]:row-span-2 max-[720px]:row-start-1">
+          {t("rsv.update")}
+        </Link>
+      ) : (
+        <span />
+      )}
+    </li>
+  );
+}
+
 function Group({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <>
@@ -171,7 +200,7 @@ function Group({ title, count, children }: { title: string; count: number; child
 }
 
 /** This node's doctor: its checks as the board draws them (a summary with a cell per check, problems as cards, the rest as quiet lists). */
-export function NodeDoctorTab({ nodeId, nodeName }: { nodeId: string; nodeName: string }) {
+export function NodeDoctorTab({ nodeId, nodeName, oldResolver }: { nodeId: string; nodeName: string; oldResolver?: OldResolver }) {
   const t = useT();
   const fmt = useFmt();
   const can = useCan();
@@ -258,8 +287,10 @@ export function NodeDoctorTab({ nodeId, nodeName }: { nodeId: string; nodeName: 
   const never = !node.hasReport;
   const crit = g.issues.some((i) => i.status === DoctorStatus.FAIL);
   const tone: Tone = running ? "run" : never ? "idle" : offline || crit ? "crit" : g.issues.length > 0 ? "warn" : "ok";
-  const cat = items.length;
-  const okN = cat - g.issues.length;
+  const old = never || items.some((i) => i.id === "node_resolver") ? undefined : oldResolver;
+  const oldAt = items.findIndex((i) => i.id === "resolver") + 1; // beside the server's own resolver, the check it is read with
+  const okN = items.length - g.issues.length;
+  const cat = items.length + (old ? 1 : 0);
   const when = fmt.ago(node.receivedUnix);
   const title = running
     ? t("np.doc.running")
@@ -281,6 +312,7 @@ export function NodeDoctorTab({ nodeId, nodeName }: { nodeId: string; nodeName: 
     const cls = running ? (i < step - 1 ? (item ? cellKind(item) : "") : i === step - 1 ? "now" : "wait") : never || !item ? "wait" : cellKind(item);
     return { cls, label: item ? itemTitle(t, item) : "" };
   });
+  if (old) cells.splice(oldAt, 0, { cls: running && oldAt >= step ? "wait" : "mute", label: t("doctor.node_resolver.title") });
   const stale = node.stale ? fmt.duration(node.ageS) : undefined;
   const staleCls = node.stale || offline;
 
@@ -336,12 +368,12 @@ export function NodeDoctorTab({ nodeId, nodeName }: { nodeId: string; nodeName: 
       {!never &&
         families.map((f) => {
           const rows = items.filter((i) => familyOf(i.id) === f && !g.issues.includes(i));
-          if (rows.length === 0) return null;
+          const lines = rows.map((i) => <QuietRow key={i.id} nodeId={nodeId} nodeName={nodeName} item={i} mute={g.accepted.includes(i)} skipped={g.skipped.includes(i)} fresh={fresh.has(i.id)} />);
+          if (old && f === "net") lines.splice(rows.findIndex((i) => i.id === "resolver") + 1, 0, <OldResolverRow key="node_resolver" old={old} />);
+          if (lines.length === 0) return null;
           return (
-            <Group key={f} title={t(`np.doc.cat.${f}`)} count={rows.length}>
-              {rows.map((i) => (
-                <QuietRow key={i.id} nodeId={nodeId} nodeName={nodeName} item={i} mute={g.accepted.includes(i)} skipped={g.skipped.includes(i)} fresh={fresh.has(i.id)} />
-              ))}
+            <Group key={f} title={t(`np.doc.cat.${f}`)} count={lines.length}>
+              {lines}
             </Group>
           );
         })}

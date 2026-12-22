@@ -54,7 +54,7 @@ import { osUpdatesQuery } from "@/lib/os-updates";
 // The Channel card (?tab=server&sv=ch) takes `cm=confirm|none|old|offline|soon|busy|running|done|same|partial|capped|failed|canceled|last` for "Measure the channel" (dev-kit-channel.ts).
 // `fx=1` turns the reveal animation on. `long=1` gives the node, its profiles, people and devices the long names of live data. `ru=<kind>` seeds what the checks card says from Russia (dev-kit-node-ru.ts: ok | partial | tcp | bad | listed | unknown | none | probe | points | conflict | old | long). The Exit tab takes `wp=ok|pause|bad|none|revoked` (the WARP card) and `rc=ok|mixed|wait|old|off|stale` (the sites it is
 // checked against: all reachable, a mix, waiting for the first answer, an agent without the check, the check off, a result hours old). The decoy site card (?tab=server&sv=site) takes `ds=panel|own|pending|offline|failed|old|none|pick|warn|
-// empty` for the states of its choice and its delivery. The resolver on the Exit tab takes `rsv=<kind>` (dev-kit-resolver-data.ts cards; "ru" is msk1, whose switch asks first); its switch works. Made-up data: nodes de1, nl1, fi1, msk1, people alice, dave, bob, a panel called owner.
+// empty` for the states of its choice and its delivery. The resolver on the Exit tab takes `rsv=<kind>` (dev-kit-resolver-data.ts cards; "ru" is msk1, whose switch asks first); its switch works, and `tab=doctor&rsv=old` has the line of an old agent. Made-up data: nodes de1, nl1, fi1, msk1, people alice, dave, bob, a panel called owner.
 
 const NOW = Math.floor(Date.now() / 1000);
 const H = 3600;
@@ -537,6 +537,8 @@ export function NodePageFrame() {
       Object.assign(made.data.node, { nodeResolverEnabled: on, nodeResolverSupported: !old, resolver: r, agentVersion: old ? "0.1.71" : "0.1.86" });
       const id = (made.data.node as { id: string }).id;
       made.qc.setQueryData(nodeQuery(id).queryKey, made.data as never);
+      const doctor = made.qc.getQueryData(doctorQuery("nod_de1").queryKey);
+      made.qc.setQueryData(doctorQuery(id).queryKey, doctor && { ...doctor, nodes: doctor.nodes.map((n) => ({ ...n, nodeId: id })) });
       for (const q of [warpQuery, nodeAlertsQuery]) made.qc.setQueryData<unknown>(q(id).queryKey, made.qc.getQueryData(q("nod_de1").queryKey));
       made.qc.setQueryData(dnsPresetsQuery.queryKey, (d) => d && { ...d, presets: [{ id: "dns_builtin_node", name: "Mistgate resolver", servers: [], split: [], userCount: rsv === "unused" ? 0 : 3 } as never, ...d.presets] });
       installUpdateNode(params.get("refuse") === "1", () => ru, () => {});
