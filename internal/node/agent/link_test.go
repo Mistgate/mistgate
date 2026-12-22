@@ -781,7 +781,8 @@ func TestAgentLongHeldSessionResetsBackoffDelay(t *testing.T) {
 	}})
 	ls := newHoldLinkServer(t, h, 1) // the first link attempt fails, the second is established and stays up
 	h.a.backoffMin, h.a.backoffMax = 100*time.Millisecond, 800*time.Millisecond
-	h.a.resetAfter, h.a.linkHoldFor = 300*time.Millisecond, 400*time.Millisecond
+	// the hold counts from the failed link attempt and the session starts later: the rest is what a loaded machine may lose
+	h.a.resetAfter, h.a.linkHoldFor = 300*time.Millisecond, time.Second
 	logs := &lockedLogBuffer{}
 	h.a.log = slog.New(slog.NewTextHandler(logs, nil))
 	h.start()
