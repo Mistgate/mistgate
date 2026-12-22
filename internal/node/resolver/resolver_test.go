@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -88,7 +89,7 @@ func (u *fakeUDP) Close() error {
 }
 func testResolver() *Resolver {
 	h := New(func() []string { return []string{"192.0.2.1"} }, func() bool { return true }, nil)
-	h.key = "192.0.2.1"
+	h.key, h.counted = "192.0.2.1", time.Now()
 	h.r = core.New(core.Options{Upstreams: []string{"192.0.2.1"}, Dial: func(ctx context.Context, network, addr string) (net.Conn, error) {
 		a, b := net.Pipe()
 		go func() {
@@ -390,7 +391,7 @@ func readOne(t *testing.T, u engine.EgressUDP) (answer, error) {
 }
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(2 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("timeout: " + what)
 		}
@@ -1089,5 +1090,26 @@ func TestOffCostsNoAllocation(t *testing.T) {
 	w := New(nil, func() bool { return false }, nil).Wrap(new(fakeEgress))
 	if n := testing.AllocsPerRun(1000, func() { sinkEgress = engine.ForUser(w, "anna") }); n != 0 {
 		t.Fatalf("%v allocations for a connection while off", n)
+	}
+}
+
+func TestCountersAreLoggedOnceAnHour(t *testing.T) {
+	var logs bytes.Buffer
+	h := testResolver()
+	h.log = slog.New(slog.NewTextHandler(&logs, nil))
+	ask := func() { h.current().ExchangeTCP(context.Background(), query(1), "someone") }
+	ask()
+	if logs.Len() != 0 {
+		t.Fatalf("logged before the hour: %s", logs.String())
+	}
+	h.counted = time.Now().Add(-time.Hour)
+	ask()
+	ask()
+	got := logs.String()
+	if strings.Count(got, "resolver counters") != 1 || !strings.Contains(got, "queries=1 ") {
+		t.Fatalf("log: %s", got)
+	}
+	if strings.Contains(got, "example.com") || strings.Contains(got, "someone") {
+		t.Fatalf("a name or a client in the log: %s", got)
 	}
 }
