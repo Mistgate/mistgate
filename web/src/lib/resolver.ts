@@ -83,6 +83,9 @@ export function resolverDetail(t: T, fmt: Fmt, r: Resolver | undefined): string 
   return "";
 }
 
+/** How old a report may be before the panel takes it for none (internal/panel/dns/resolver.go ResolverStale). */
+const STALE_S = 5 * 60;
+
 /** What the state means for people, in a sentence; "" where the state says it all (it answers). */
 export function resolverWhy(t: T, fmt: Fmt, r: Resolver | undefined, o: { enabled: boolean; country?: string; now?: number }): string {
   switch (r?.state) {
@@ -92,7 +95,7 @@ export function resolverWhy(t: T, fmt: Fmt, r: Resolver | undefined, o: { enable
       return r.addressGiven ? t("rsv.why.standby") : t(o.country === "RU" ? "rsv.why.ru" : "rsv.why.off");
     case NodeResolverState.UNKNOWN:
       // just switched on: the last report is fresh, but it is about the forwarding of a node that was off
-      if (o.enabled && r.mode === NodeResolverMode.STANDBY) return t("rsv.ex.first");
+      if (o.enabled && r.mode === NodeResolverMode.STANDBY && (o.now ?? Date.now()) / 1000 - r.checkedUnix < STALE_S) return t("rsv.ex.first");
       return [t("rsv.why.unknown"), r.checkedUnix > 0 ? t("rsv.why.checked", { ago: fmt.ago(r.checkedUnix, o.now) }) : ""].filter(Boolean).join(t("rsv.sep"));
     case NodeResolverState.DOWN:
       return t("rsv.why.down");

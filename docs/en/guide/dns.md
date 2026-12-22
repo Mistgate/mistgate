@@ -181,8 +181,8 @@ In the editor, **Use as the default** → **Make default** makes the preset the 
 
 A node can find the addresses of sites itself. The tab shows how that works on each node.
 
-- **State**: answers, on the fallback path, does not answer, or off. Beside it are the shares of answers from the cache and of blocked queries in 24 hours. No log of queries is kept, there are only counters.
-- **A switch** for each node; only the owner changes it. The card on the node's **Exit** tab does the same. Before the resolver is switched on at a node in Russia the panel asks again: providers there forge DNS answers.
+- **State**: answers, on the fallback path, does not answer, trouble in AmneziaWG, no data, the agent is outdated, or off. Beside it are the shares of answers from the cache and of blocked queries in 24 hours. No log of queries is kept, there are only counters.
+- **A switch** for each node; only the owner changes it. The card on the node's **Exit** tab does the same. Before the resolver is switched on at a node in Russia the panel asks again: providers there forge DNS answers. It also asks when the country of a node with the resolver on is changed to Russia.
 - **Who gets the resolver's address**: only people on a preset that gives it out. A link subscription gets it when all its nodes are ready and the resolver is on at one of them at least. An AmneziaWG or TrustTunnel key needs only its own node. Mihomo stays on the fallback servers, except for its AmneziaWG servers.
 - **A node that is off** still forwards requests to other servers if a subscription may have received its address. It does not block ads then.
 

@@ -62,8 +62,8 @@ export function ResolverCard({ node }: { node: NonNullable<Plain<GetNodeResponse
   };
 
   const notes = [
-    // an agent without the resolver forwards nothing
-    !on && !old && r?.addressGiven && t("rsv.ex.standbyNote"),
+    // said only where it does forward: not by an agent without the resolver, not by a node that does not answer
+    state === S.OFF && r?.addressGiven && t("rsv.ex.standbyNote"),
     owner && state === S.OFF && !r?.addressGiven && t("rsv.ex.offNote"),
     // a node whose agent has never come has nothing to update yet
     old && !node.agentVersion && t("node.status.pending"),

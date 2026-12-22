@@ -156,6 +156,7 @@ describe("the resolver's card", () => {
   it("switched off and the forwarding does not answer: it does not say \"on\"", async () => {
     await mount(nodeOf(false, resolver(S.DOWN, { mode: M.STANDBY, addressGiven: true })));
     expect(lead()).toBe(`${en["rsv.ex.downOff"]}. ${en["rsv.why.down"]}`);
+    expect(text()).not.toContain(en["rsv.ex.standbyNote"]);
   });
 
   it("trouble in AmneziaWG: in some of its tunnels, the other protocols work", async () => {

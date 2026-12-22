@@ -118,6 +118,7 @@ describe("the states of a node", () => {
     ["trouble in some AmneziaWG tunnels", S.DEGRADED, true, {}, "trouble in AmneziaWG", en["rsv.why.awg"]],
     ["no fresh report", S.UNKNOWN, true, { checkedUnix: NOW - 18 * 60 }, "no data", "No fresh report. Last check 18 min ago"],
     ["just switched on, the last report is about the forwarding", S.UNKNOWN, true, { mode: M.STANDBY, addressGiven: true }, "no data", en["rsv.ex.first"]],
+    ["switched on long after its last report", S.UNKNOWN, true, { mode: M.STANDBY, addressGiven: true, checkedUnix: NOW - 18 * 60 }, "no data", "No fresh report. Last check 18 min ago"],
     ["no report at all", S.UNKNOWN, true, { checkedUnix: 0 }, "no data", "No fresh report"],
     ["off", S.OFF, false, {}, "off", en["rsv.why.off"]],
     ["off, a subscription may carry its address", S.OFF, false, { mode: M.STANDBY, addressGiven: true }, "off", en["rsv.why.standby"]],
@@ -257,7 +258,8 @@ describe("the answer in words", () => {
     expect(text()).toContain(`${en["rsv.nobody"]}. ${en["rsv.nobody.preset"]}`);
     expect(text()).not.toContain(en["rsv.inUse"]);
     await again([{ id: "dns_builtin_node", userCount: 0 }], [node("de1", S.OFF, false, { mode: M.STANDBY, addressGiven: true })]);
-    expect(text()).toContain(en["rsv.inUse"]);
+    for (const k of ["rsv.inUse", "rsv.nobody"] as const) expect(text()).not.toContain(en[k]);
+    expect(text()).toContain(en["rsv.nolog"]);
     await again([]);
     expect(text()).toContain(en["rsv.nobody"]);
     expect(text()).not.toContain(en["rsv.nobody.preset"]);
@@ -441,15 +443,18 @@ it("the panel asks about Russia when the tab is gone: the refusal is said, not l
   answers([node("de1", S.OFF, false)]);
   const call = deferred();
   api.updateNode.mockReturnValue(call.promise);
-  let hide = () => {};
   function Page() {
     const [shown, set] = useState(true);
-    hide = () => set(false);
-    return shown ? <ResolverTab /> : null;
+    return shown ? (
+      <>
+        <button onClick={() => set(false)}>leave</button>
+        <ResolverTab />
+      </>
+    ) : null;
   }
   await mount(<Page />);
   await click(sw("de1"));
-  act(() => hide());
+  await click(button("leave"));
   call.no(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
   await settle();
   expect(dialog()).toBeNull();

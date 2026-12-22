@@ -62,9 +62,10 @@ function Fleet({ data }: { data: ResolverFleet }) {
   const presets = useQuery(dnsPresetsQuery).data?.presets;
   const nodePreset = presets?.find((p) => p.id === NODE_PRESET);
   const preset = !!nodePreset;
-  // somebody has the preset already (or may still carry a node's address): they move as soon as a node is switched on
-  const inUse = (nodePreset?.userCount ?? 0) > 0 || data.nodes.some((n) => n.resolver?.addressGiven);
-  const nobody = inUse ? t("rsv.inUse") : [t("rsv.nobody"), ...(preset ? [t("rsv.nobody.preset")] : [])].join(t("rsv.sep"));
+  // with the preset in use people move as soon as a node is switched on; one that may still carry an address leaves nothing to promise
+  const inUse = (nodePreset?.userCount ?? 0) > 0;
+  const given = data.nodes.some((n) => n.resolver?.addressGiven);
+  const nobody = inUse ? t("rsv.inUse") : given ? t("rsv.nolog") : [t("rsv.nobody"), ...(preset ? [t("rsv.nobody.preset")] : [])].join(t("rsv.sep"));
   // the order the tab opened with: a row that jumps away after its switch was turned would put another node's switch under the pointer
   const [order] = useState(() => [...data.nodes].sort((a, b) => rank(a) - rank(b)).map((n) => n.nodeId));
   const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
