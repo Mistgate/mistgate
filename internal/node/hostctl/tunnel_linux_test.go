@@ -455,22 +455,29 @@ func TestRenderedTunnelRulesetParses(t *testing.T) {
 	a := tun(51842, "10.66.4.0/22", "fd66:66:0:1::/64")
 	b := tun(40001, "10.66.8.0/22", "")
 	b.ViaWarp = true
+	aDNS, bDNS := a, b
+	aDNS.DNS, bDNS.DNS = true, true
+	check := func(name, script string) {
+		t.Helper()
+		cmd := exec.Command("nft", "-c", "-f", "-")
+		cmd.Stdin = strings.NewReader(script)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s: nft rejects the script: %v\n%s\n%s", name, err, out, script)
+		}
+	}
+	check("DNS table", renderTunnelDNS([]Tunnel{aDNS, bDNS}))
 	for name, ports := range map[string][]PublishedPort{
 		"no ports":   nil,
 		"one tcp":    {{Network: "tcp", Port: 8443}},
 		"tcp+udp":    {{Network: "tcp", Port: 8443}, {Network: "udp", Port: 3478}},
 		"many mixed": {{Network: "udp", Port: 9000}, {Network: "udp", Port: 3478}, {Network: "tcp", Port: 8443}, {Network: "tcp", Port: 65535}},
 	} {
-		for tname, ts := range map[string][]Tunnel{"two": {a, b}, "one": {a}, "warp only": {b}, "none": nil} {
+		for tname, ts := range map[string][]Tunnel{"two": {a, b}, "one": {a}, "warp only": {b}, "resolver on": {aDNS, bDNS}, "none": nil} {
 			script, err := RenderTunnels(ts, ports)
 			if err != nil {
 				t.Fatal(err)
 			}
-			cmd := exec.Command("nft", "-c", "-f", "-")
-			cmd.Stdin = strings.NewReader(script)
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Errorf("%s/%s: nft rejects the script: %v\n%s\n%s", name, tname, err, out, script)
-			}
+			check(name+"/"+tname, script)
 		}
 	}
 }

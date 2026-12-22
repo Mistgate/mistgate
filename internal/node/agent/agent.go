@@ -61,8 +61,8 @@ import (
 
 // Config is what the caller (cmd/mistgate-node, or a test) provides.
 type Config struct {
-	// ResolverListen keeps the node resolver's sockets open on exactly these tunnel addresses (each with the length of its
-	// client subnet) and returns the ones it serves.
+	// ResolverListen keeps the node resolver's sockets (dnsdefaults.NodeResolverPorts, without and with ad blocking) open on
+	// exactly these tunnel addresses (each with the length of its client subnet) and returns the ones it serves.
 	ResolverListen func([]netip.Prefix) ([]netip.Addr, error)
 	// ResolverVersion is the mistgate-dns version reported in Hello; empty omits it.
 	ResolverVersion string

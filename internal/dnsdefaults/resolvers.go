@@ -16,6 +16,13 @@ const NodeResolverBlock = "192.0.2.54"
 // NodeResolverPort is the tunnel resolver socket port.
 const NodeResolverPort = 15353
 
+// NodeResolverBlockPort is the tunnel resolver socket port with ad blocking: behind the tunnels' dnat a socket cannot tell
+// which address was asked.
+const NodeResolverBlockPort = 15354
+
+// NodeResolverPorts are both of them, for the code that opens, closes or reserves them together.
+var NodeResolverPorts = [2]uint16{NodeResolverPort, NodeResolverBlockPort}
+
 var (
 	russian = []string{"77.88.8.8", "77.88.8.1"}
 	china   = []string{"223.5.5.5", "119.29.29.29"}

@@ -504,10 +504,14 @@ func (a *Agent) syncResolver(ctx context.Context, next *model, ts []hostctl.Tunn
 	var errs []error
 	if !on {
 		ts = nil
-	} else if by := portUser(next, dnsdefaults.NodeResolverPort); by != "" {
-		// Our sockets would come first and the wildcard bind of the other one would fail: the owner's port wins.
-		errs = append(errs, fmt.Errorf("port %d is used by %s", dnsdefaults.NodeResolverPort, by))
-		ts = nil
+	} else {
+		for _, port := range dnsdefaults.NodeResolverPorts {
+			if by := portUser(next, port); by != "" {
+				// Our sockets would come first and the wildcard bind of the other one would fail: the owner's port wins.
+				errs = append(errs, fmt.Errorf("port %d is used by %s", port, by))
+				ts = nil
+			}
+		}
 	}
 	want := make([]netip.Prefix, 0, len(ts))
 	for _, t := range ts {

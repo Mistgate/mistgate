@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/netip"
 	"runtime"
@@ -68,17 +69,19 @@ func TestTunnelDNSOnlyForOpenSocketsAndAFreePort(t *testing.T) {
 		t.Fatalf("asked %v, table for %v, up %v, err %q", asked, got, a.resolverUp, a.resolverErr)
 	}
 	in := func(s plugin.InboundSpec) *model { return &model{inbounds: map[string]*inbound{"x": {spec: s}}} }
-	for name, m := range map[string]*model{
-		"tcp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "tcp", Port: 15353}}),
-		"udp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "udp", Port: 15353}}),
-		"hy2 site":    in(plugin.InboundSpec{Enabled: true, Protocol: "hysteria2", TLS: plugin.TLS{Mode: plugin.TLSSelfSigned}, Settings: []byte(`{"masquerade":{"tcp_port":15353}}`), Listen: plugin.Listen{Network: "udp", Port: 443}}),
-		"relay":       {relays: []plugin.RelayForward{{ID: "r", Port: 15353}}},
-		"bridge":      {bridgeServe: &plugin.BridgeServe{Port: 15353}},
-	} {
-		h.dns = nil
-		a.syncResolver(t.Context(), m, ts, true)
-		if len(asked) != 0 || len(h.dns) != 1 || len(h.dns[0]) != 0 || a.resolverUp || !strings.Contains(a.resolverErr, "15353") {
-			t.Errorf("%s: asked %v, table %v, up %v, err %q", name, asked, h.dns, a.resolverUp, a.resolverErr)
+	for _, port := range []uint16{15353, 15354} {
+		for name, m := range map[string]*model{
+			"tcp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "tcp", Port: port}}),
+			"udp inbound": in(plugin.InboundSpec{Enabled: true, Listen: plugin.Listen{Network: "udp", Port: port}}),
+			"hy2 site":    in(plugin.InboundSpec{Enabled: true, Protocol: "hysteria2", TLS: plugin.TLS{Mode: plugin.TLSSelfSigned}, Settings: fmt.Appendf(nil, `{"masquerade":{"tcp_port":%d}}`, port), Listen: plugin.Listen{Network: "udp", Port: 443}}),
+			"relay":       {relays: []plugin.RelayForward{{ID: "r", Port: port}}},
+			"bridge":      {bridgeServe: &plugin.BridgeServe{Port: port}},
+		} {
+			h.dns = nil
+			a.syncResolver(t.Context(), m, ts, true)
+			if len(asked) != 0 || len(h.dns) != 1 || len(h.dns[0]) != 0 || a.resolverUp || !strings.Contains(a.resolverErr, fmt.Sprintf("port %d is used by", port)) {
+				t.Errorf("%s on %d: asked %v, table %v, up %v, err %q", name, port, asked, h.dns, a.resolverUp, a.resolverErr)
+			}
 		}
 	}
 	a.syncResolver(t.Context(), in(plugin.InboundSpec{Listen: plugin.Listen{Network: "tcp", Port: 15353}}), ts, true)
