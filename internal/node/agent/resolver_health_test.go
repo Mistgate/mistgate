@@ -316,6 +316,7 @@ func TestResolverReportsWhatTheTunnelsMiss(t *testing.T) {
 	x, apply := resolverNode(t, f, func(a *Agent) { a.cfg.ResolverCheck = ok.check })
 	a := awgInb("inb_a", 51842, "10.66.4", "direct", awgCred("c1"))
 	b := awgInb("inb_b", 40001, "10.66.8", "direct", awgCred("c2"))
+	b.Spec.Tunnel.AddrV6 = "fd66:66:0:2::1/64" // tunnels may not overlap
 	var rev uint64
 	step := func(name, code string, inbounds ...*pb.InboundState) {
 		t.Helper()
