@@ -519,8 +519,7 @@ describe("view", () => {
       expect($(open("return", "servers"), ".u-tbl")).not.toBeNull();
       expect($(open("return", "devices"), ".u-dvl")).not.toBeNull();
       expect($(open("telegram", "telegram"), ".u-tg")).not.toBeNull();
-      expect($(open("trusttunnel", "devices"), ".u-dvl ~ .u-tg .u-pane")).not.toBeNull(); // the TrustTunnel links stand under the list of the devices
-      expect($(open("trusttunnel", "servers"), ".u-tg, .u-prow, .u-pane")).toBeNull();
+      expect($(open("trusttunnel", "devices"), ".u-dvl [data-k=tt-show]")).not.toBeNull(); // the TrustTunnel key is a row among the devices
       expect($(open("return", "telegram"), ".u-tbl")).not.toBeNull(); // not on: the servers
     });
   });

@@ -33,13 +33,13 @@
 .a-err { align-items: flex-start; }
 
 /* the address of a server in the lists of the key, when the owner shows it (the board's .dom): it reads left to right in every language */
-/* a long one gives way to the name of its server; the name keeps its code, the country is cut first */
+/* a long one gives way to the name of its server; a long code of a node is cut before the country, five letters of it ("EE-12") always stay */
 .a-srv .nm { display: flex; align-items: baseline; gap: 8px; flex: none; max-width: 60%; }
 .a-srv .nm:last-child { flex: 0 1 auto; max-width: none; }
 .a-srv .nm > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .a-srv .dom { flex: 1; min-width: 0; text-align: right; font: 400 12px/16px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; direction: ltr; }
 [dir="rtl"] .a-srv .dom { text-align: left; }
-.a-srv .id { flex: none; max-width: 60%; margin: 0; overflow: hidden; text-overflow: ellipsis; direction: ltr; unicode-bidi: isolate; }
+.a-srv .id { flex: 0 1000 auto; min-width: 5ch; margin: 0; overflow: hidden; text-overflow: ellipsis; direction: ltr; unicode-bidi: isolate; }
 
 /* the made key (the board's .a-dlg.got, .a-rk): the servers of the key in a list, beside it the code of the chosen one and the three ways to take the key */
 @media (min-width: 720px) { .a-dlg.got { width: 720px; } }
@@ -54,10 +54,18 @@
 .a-ri .tx, .a-rcur .tx { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .a-rk .l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .a-rk .l1 > bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.a-rk .id { flex: none; max-width: 60%; font: 400 12px/16px var(--mono); color: var(--sec); overflow: hidden; text-overflow: ellipsis; direction: ltr; unicode-bidi: isolate; }
+.a-rk .id { flex: 0 1000 auto; min-width: 5ch; font: 400 12px/16px var(--mono); color: var(--sec); overflow: hidden; text-overflow: ellipsis; direction: ltr; unicode-bidi: isolate; }
 .a-rk .dom { align-self: flex-start; max-width: 100%; font: 400 12px/16px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; direction: ltr; }
 .a-ri .ck { flex: none; color: var(--accent-text); opacity: 0; transform: scale(0.6); transition: opacity 0.15s var(--e), transform 0.2s var(--e); }
 .a-ri.on .ck { opacity: 1; transform: none; }
+/* no address in the list (the owner shows none): the rows of one line are lower */
+.a-rl:not(:has(.dom:not(.no))) .a-ri:not(:has(.dom)) { height: 44px; }
+/* in the place of an address, a few words: the mark of a twin and "the same server", or why there is none; long ones wrap */
+.a-rk .dom.no { display: flex; align-items: center; gap: 4px; white-space: normal; }
+.a-ri:has(.no) { height: auto; min-height: 52px; padding-block: 6px; }
+.a-rk .no .u-tag { flex: none; height: 20px; padding: 0 6px; font-weight: 400; color: var(--sec); }
+.a-rk .no .u-tag.ru { color: var(--tone-lav); }
+.a-kq .dom.no { margin-top: 4px; user-select: auto; }
 .a-rcur { height: auto; min-height: 56px; padding-block: 8px; border: 1px solid var(--hair); border-radius: 12px; color: var(--text); font-weight: 500; }
 .a-rcur .ch { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 400; color: var(--sec); }
 .a-key { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -68,11 +76,11 @@
 /* a long name wraps beside its flag and a long code goes under them: nothing is cut here */
 .a-kq .l1 { flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 4px; font-size: 16px; line-height: 24px; font-weight: 500; overflow-wrap: anywhere; }
 .a-kq .l1 > bdi { max-width: calc(100% - 28px); }
-.a-kq .l1 .id { max-width: 100%; font-size: 13px; }
+.a-kq .l1 .id { font-size: 13px; }
 /* beside the code (and in the button of a phone) the address is whole, however long: the rows of the list cut it */
 .a-kq .dom { margin-top: 2px; font-size: 13px; line-height: 20px; color: var(--sec); user-select: all; }
 .a-kq .dom, .a-rcur .dom { white-space: normal; overflow-wrap: anywhere; }
-[dir="rtl"] .a-rk .dom { text-align: right; }
+[dir="rtl"] .a-rk :is(.dom, .id), [dir="rtl"] .a-srv .id { text-align: right; }
 .a-kq .u-hint { margin-top: 16px; color: var(--muted); }
 @media (max-width: 719.98px) {
   .a-rk { grid-template-columns: minmax(0, 1fr); gap: 20px; }
@@ -83,3 +91,44 @@
   .a-kq .u-qr { width: 136px; height: 136px; }
 }
 @media (prefers-reduced-motion: reduce) { .a-ri, .a-rcur, .a-ri .ck { transition: none; } }
+
+/* the TrustTunnel key (the board's V2Tt): the list of the servers is the one above, the code and the two buttons stand in a frame, under them the app it needs */
+.tt .a-rk { align-items: stretch; }
+.t-key { display: flex; flex-direction: column; justify-content: space-between; gap: 20px; min-width: 0; padding: 20px; border: 1px solid var(--hair); border-radius: 16px; }
+.t-key .a-kq .u-hint { margin-top: 12px; }
+.t-btns { display: flex; flex-direction: column; gap: 8px; }
+.t-btns .u-btn { width: 100%; }
+/* "copied", for a screen reader */
+.u-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* a server with no link yet; no link at all */
+.t-no, .t-none { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.t-no { flex: 1; justify-content: center; }
+:is(.t-no, .t-none) .ic { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 12px; border-radius: 10px; background: var(--step); color: var(--sec); }
+:is(.t-no, .t-none) .t { font-size: 16px; line-height: 24px; font-weight: 500; }
+:is(.t-no, .t-none) .d { max-width: 400px; color: var(--sec); text-wrap: pretty; }
+.t-no .u-btn { margin-top: 16px; }
+.t-app { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--hair); border-radius: 12px; }
+.t-app .ic { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--tone-sky-bg); color: var(--tone-sky); }
+.t-app .tx { flex: 1; min-width: 0; }
+.t-app .t { font-weight: 500; }
+.t-app .d { font-size: 13px; color: var(--sec); text-wrap: pretty; }
+.t-app .a-lnk { flex: none; text-decoration: none; }
+.a-dlg.sm .t-app { flex-wrap: wrap; }
+.a-dlg.sm .t-app .tx { flex-basis: calc(100% - 48px); }
+.a-dlg.sm .t-app .a-lnk { padding: 0; padding-inline-start: 48px; }
+/* a phone cannot scan its own screen: its code is folded */
+.t-fold { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--hair); border-radius: 12px; cursor: pointer; list-style: none; }
+.t-fold::-webkit-details-marker { display: none; }
+.t-fold .i { color: var(--muted); transition: transform 0.2s var(--e); }
+.t-qr[open] .t-fold .i { transform: rotate(180deg); }
+@media (min-width: 720px) { .tt .a-rl { max-height: 296px; } }
+@media (max-width: 719.98px) {
+  .tt .a-b { gap: 16px; }
+  .tt .a-kq { margin-top: 20px; }
+  .t-key { gap: 16px; justify-content: flex-start; padding: 0; border: 0; }
+  .t-no { padding: 20px 16px; border: 1px solid var(--hair); border-radius: 12px; }
+  .t-no .u-btn { align-self: stretch; }
+  .t-app { flex-wrap: wrap; }
+  .t-app .a-lnk { width: 100%; padding: 0; padding-inline-start: 48px; }
+}
+@media (prefers-reduced-motion: reduce) { .t-fold .i { transition: none; } }

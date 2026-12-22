@@ -251,7 +251,7 @@ describe("actions", () => {
     a.renew("d3");
     await settle();
     expect(st.amz).toMatchObject({ renew: null, error: "no_inbound", errorAt: "renew:d3" });
-    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: true }), actions());
+    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(text(row(el, "d3").nextElementSibling)).toBe("Этот вариант пока нигде не запущен — напишите в поддержку.");
   });
 
@@ -348,7 +348,7 @@ describe("actions", () => {
 });
 
 describe("the list of devices", () => {
-  const rows = (name: string, over: Partial<ReturnType<typeof state>> = {}, a = actions()) => view(data(name), state("android", { returning: true, tab: "devices", devicesOpen: true, ...over }), a);
+  const rows = (name: string, over: Partial<ReturnType<typeof state>> = {}, a = actions()) => view(data(name), state("android", { returning: true, tab: "devices", devicesOpen: ["link", "key"], ...over }), a);
   const listOf = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(".u-dvl .u-dv")];
   const nm = (r: HTMLElement) => text(r.querySelector(".nm"));
   const sub = (r: HTMLElement) => text(r.querySelector(".mt")).replace(text(r.querySelector(".mt .only-m")), "");
@@ -403,7 +403,7 @@ describe("the list of devices", () => {
   });
 
   // a person with keys alone: no link app, so "Add a device" is the key form (the way is not asked)
-  const keysAlone = (name: string, f: (d: MgData) => void = () => {}) => view(data(name, (d) => { d.access.happ = false; d.devices = d.devices.filter((x) => d.amnezia?.devices.some((k) => k.id === x.id)); f(d); }), state("android", { returning: true, tab: "devices", devicesOpen: true }), actions());
+  const keysAlone = (name: string, f: (d: MgData) => void = () => {}) => view(data(name, (d) => { d.access.happ = false; d.devices = d.devices.filter((x) => d.amnezia?.devices.some((k) => k.id === x.id)); f(d); }), state("android", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
 
   it("add a device: one button for both ways that opens the window; the free places are in the figure", () => {
     const a = actions();
@@ -541,9 +541,12 @@ describe("the key dialog", () => {
   it("a key too long for a QR code says so, and the three ways stay", () => {
     const long = awgConfig({ node_id: "x", label: "X", country_code: "DE", conf: "x".repeat(4000), vpn_key: "vpn://k", filename: "x.conf" });
     const b = modal("windows", "d3", "open", (s) => (s.configs.d3 = [long]));
-    expect(b.querySelector(".u-qr, .a-kq")).toBeNull();
+    expect(b.querySelector(".u-qr")).toBeNull();
     expect([...b.querySelectorAll(".a-meta p")].map(text).some((x) => x.includes("слишком длинный для QR-кода"))).toBe(true);
     expect(b.querySelectorAll(".a-rk.solo > .a-key > .a-acts3 > .a-act")).toHaveLength(3);
+    // one server and no code: the server is still named; of several servers the list names the chosen one
+    expect(text(b.querySelector(".a-kq"))).toBe("СерверX");
+    expect(modal("windows", "d3", "open", (s) => (s.configs.d3 = [long, long])).querySelector(".a-kq")).toBeNull();
   });
 
   it("the server choice: one row each, the flag and the name the page gives it; it counts them and explains itself; a phone shows the chosen one and unfolds the list", () => {
@@ -569,7 +572,7 @@ describe("the key dialog", () => {
     const r = withKey({ a: actions({ amz: { ...amzNoop, node: (_id, i) => log.push(i) } }) }, [cfg("de1"), cfg("fi1", "FI")]);
     r.box.querySelector<HTMLButtonElement>("[data-k=amz-node-d3-1]")!.click();
     expect(log).toEqual([1]);
-    expect(modal("android", "d3", "open", (s) => (s.configs.d3 = [cfg("de1")])).querySelector("[id^=k-c-]")).toBeNull(); // one server: no choice
+    expect(modal("android", "d3", "open", (s) => (s.configs.d3 = [cfg("de1")])).querySelector(".a-rcol")).toBeNull(); // one server: no choice
   });
 
   it("the server rows are told apart as the Servers table tells the servers apart: the number among twins, the place", () => {
@@ -762,7 +765,7 @@ describe("the key \"Russian services direct\"", () => {
 
   it("the row says what the key is, the ready key says why it has no code, and an outdated list has its own words", () => {
     const d = data("ru-direct");
-    const list = view(d, state("ios", { returning: true, tab: "devices", devicesOpen: true }), actions());
+    const list = view(d, state("ios", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(text(row(list, "d9").querySelector(".mt"))).toContain("Россия напрямую");
     expect(text(row(list, "d3").querySelector(".mt"))).not.toContain("Россия напрямую");
     const box = keyBox(d, "d9");
@@ -770,13 +773,13 @@ describe("the key \"Russian services direct\"", () => {
     expect(text(box)).toContain("не помещается в QR-код");
     expect(text(box)).toContain("Российские сервисы идут мимо VPN. Раздельное туннелирование AmneziaVPN для этого сервера не работает");
     expect(text(keyBox(data("ru-direct"), "d3"))).not.toContain("не помещается в QR-код"); // an ordinary key has its own line
-    const stale = view(data("ru-direct-stale"), state("ios", { returning: true, tab: "devices", devicesOpen: true }), actions());
+    const stale = view(data("ru-direct-stale"), state("ios", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(row(stale, "d9").querySelector(".u-tag.work")?.getAttribute("title")).toBe(t.staleRu);
   });
 });
 
 describe("the 'new key needed' card", () => {
-  const page = (d: MgData) => view(d, state("android", { returning: true, tab: "devices", devicesOpen: true }), actions());
+  const page = (d: MgData) => view(d, state("android", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
 
   it("the mark and the button are on the row of each stale device, which the question names", () => {
     const one = page(data("stale"));
@@ -813,7 +816,7 @@ describe("the 'new key needed' card", () => {
     const { st, a, data: d } = setup("stale", fakeApi({ getConfigs: async () => Promise.reject(new ApiError(409, "no_inbound")) }));
     a.renew("d3");
     await settle();
-    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: true }), actions());
+    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(text(row(el, "d3").nextElementSibling)).toBe("Этот вариант пока нигде не запущен — напишите в поддержку.");
   });
 });

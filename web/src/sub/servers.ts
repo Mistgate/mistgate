@@ -17,6 +17,7 @@ import {
   countryName,
   presetName,
   serverName,
+  serverNote,
   serverNum,
   serversOf,
   serverTitle,
@@ -69,14 +70,15 @@ function dnsText(c: Ctx, x: ServerEntry): string {
 const meter = (level: LoadLevel) => h("span", { class: `u-meter${level === "high" ? " hi" : ""}`, "aria-hidden": "true" }, ...[1, 2, 3].map((n) => h("i", { class: n <= fills[level] ? "f" : "" })));
 
 /**
- * The name cell of a row: the flag, then the country, the owner's place and the short code, under them the address (when the owner
- * shows it), and, on a phone, the line under it.
+ * The name cell of a row: the flag, then the country and what tells the server from the others, under them the address (when the
+ * owner shows it; a server with none to show says why), and, on a phone, the line under it.
  * With the checks on, the cell of a computer's row is the button that unfolds it (`toggle`), and a phone's name carries the line under it (`under`).
  */
 function nameCell(c: Ctx, x: ServerEntry, phone: boolean, o: { toggle?: boolean; under?: Kid } = {}): HTMLElement {
   const { t, a } = c;
   const names = appNamesOf(x);
   const open = isOpen(c, x);
+  const note = serverNote(x, c.s.lang);
   return h(
     o.toggle ? "button" : phone ? "span" : "div",
     {
@@ -90,6 +92,7 @@ function nameCell(c: Ctx, x: ServerEntry, phone: boolean, o: { toggle?: boolean;
       { class: "nx" },
       h("span", { class: "l1" }, ...serverLine(c, x)),
       x.host && h("span", { class: "dom", title: x.host }, x.host),
+      note && h("span", { class: "dom no" }, note),
       o.under,
     ),
   );
@@ -98,12 +101,12 @@ function nameCell(c: Ctx, x: ServerEntry, phone: boolean, o: { toggle?: boolean;
 /**
  * The name of a server as every list of the page writes it: the country, then the owner's place, or, with no place, the number among
  * the twins of its country ("DE-2": the same in every list, it is counted over all the person's servers); the node's own code
- * ("DE-1") instead of that number when the owner shows the node names. Kids of a line, not a node.
+ * ("DE-1") instead of both when the owner shows the node names. Kids of a line, not a node.
  */
 export function serverLine(c: Pick<Ctx, "d" | "s">, x: ServerEntry): Kid[] {
   const n = serverName(x, c.s.lang);
   const num = serverNum(c.d, x);
-  return [h("span", null, h("bdi", null, n.country)), n.place && h("small", null, h("bdi", null, n.place)), num && h("span", { class: "id" }, num)];
+  return [h("span", null, h("bdi", null, n.country)), n.place && !x.node_name && h("small", null, h("bdi", null, n.place)), num && h("span", { class: "id" }, num)];
 }
 
 /** How busy the server is: three bars and a word, a dash when its level is unknown, "not answering" for a server that is down. */
@@ -135,9 +138,10 @@ function phoneRow(c: Ctx, x: ServerEntry, ck = false): HTMLElement {
   const marks = x.online ? tags(c, x, true) : [];
   const kids: Kid[] = [nameCell(c, x, true, ck ? { under: phoneLine(c, x) } : {}), marks.length > 0 && h("span", { class: "tgs" }, ...marks), x.online ? x.load && meter(x.load) : h("span", { class: "u-dim" }, t.down)];
   const edit = editable(c, x);
-  // the row is named by its label, so the address is said there; .adr: the address has a line of its own (sub-b.css)
-  const aria = `${[label, x.host].filter(Boolean).join(", ")}: ${state}`;
-  const cls = `u-sr only-m${x.host ? " adr" : ""}${x.online ? "" : " off"}`;
+  // the row is named by its label, so the address (or why there is none) is said there; .adr: it has a line of its own (sub-b.css)
+  const line = x.host || serverNote(x, c.s.lang);
+  const aria = `${[label, line].filter(Boolean).join(", ")}: ${state}`;
+  const cls = `u-sr only-m${line ? " adr" : ""}${x.online ? "" : " off"}`;
   // with the checks the row is the button that unfolds it; the DNS is asked for in the unfolded part
   if (ck) {
     const chev = icon("chev");

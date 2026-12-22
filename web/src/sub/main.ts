@@ -12,7 +12,7 @@ import { lockActions, lockView, type LockState } from "./lock";
 import { addPlatforms, asPlatform, asTheme, detectPlatform, isHex, isReturning, mainProfile, normalize, pickPlatform, safeUrl } from "./logic";
 import { createModal } from "./modal";
 import { tgActions } from "./notify-actions";
-import { newAmzState, newDnsState, newTgState, type Actions, type Ctx, type State } from "./state";
+import { newAmzState, newDnsState, newTgState, newTtState, type Actions, type Ctx, type State } from "./state";
 import { placeToast } from "./ui";
 import type { Lang, Theme } from "./types";
 import { annKey, brandName, logoSrc, view } from "./view";
@@ -100,12 +100,15 @@ function copy(text: string, done?: () => void, message?: string, from?: HTMLElem
   const fallback = () => {
     const ta = h("textarea", { readonly: true, style: { position: "fixed", opacity: "0" } });
     ta.value = text;
-    document.body.append(ta);
+    const back = document.activeElement as HTMLElement | null;
+    // under an open window the page is inert: a field there cannot be selected, and "copied" would be said of nothing
+    (document.querySelector("dialog[open]") ?? document.body).append(ta);
     ta.select();
     try {
       if (document.execCommand("copy")) ok();
     } finally {
       ta.remove();
+      back?.focus({ preventScroll: true });
     }
   };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, fallback);
@@ -160,7 +163,7 @@ if (data.locked) {
     detected: want,
     app: "",
     theme: startTheme,
-    devicesOpen: false,
+    devicesOpen: [],
     devicesFilter: "all",
     annClosed: stored(ann) === "1",
     need: "any",
@@ -171,6 +174,7 @@ if (data.locked) {
     amz: newAmzState(here || "other", mainProfile(data.amnezia?.profiles ?? []), here),
     dns: newDnsState(),
     tg: newTgState(),
+    tt: newTtState(),
   };
   // the first of the controls (a|b) that is on screen: a row has one for a phone and one for a computer
   const focusKey = (keys: string) =>
@@ -209,8 +213,8 @@ if (data.locked) {
       applyTheme(t);
       render();
     },
-    devicesOpen(open) {
-      st.devicesOpen = open;
+    devicesOpen(kind, open) {
+      st.devicesOpen = [...st.devicesOpen.filter((x) => x !== kind), ...(open ? [kind] : [])];
       render();
     },
     devicesFilter(f) {
@@ -242,8 +246,10 @@ if (data.locked) {
       render: () => render(),
       api: import.meta.env.DEV && (data.amnezia?.endpoints === "dev:" || data.devices_endpoint === "dev:") ? devApi : api,
       reveal(id) {
-        // a device made while the list shows another kind: every kind is shown, or the new row would not be there
-        if (st.tab === "devices" && st.devicesFilter !== "all" && !document.getElementById(id)) actions.devicesFilter("all");
+        // a key made while the list shows another kind, or folds the keys: every kind is shown and the keys unfold, or the new row would not be there
+        const hidden = () => st.tab === "devices" && !document.getElementById(id);
+        if (hidden() && st.devicesFilter !== "all") actions.devicesFilter("all");
+        if (hidden() && !st.devicesOpen.includes("key")) actions.devicesOpen("key", true);
         requestAnimationFrame(() => {
           const el = document.getElementById(id);
           el?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -255,6 +261,10 @@ if (data.locked) {
     }),
     dns: dnsActions({ data, st, render: () => render(), api: import.meta.env.DEV && data.dns?.endpoint === "dev:" ? devApi : api, focus: focusKey, locked: lockedPage }),
     tg: tgActions({ data, st, render: () => render(), api, locked: lockedPage }),
+    tt(patch, draw = true) {
+      Object.assign(st.tt, patch);
+      if (draw) render();
+    },
   };
 
   // the control used last (a tap does not focus a button in Safari): where the dialog gives the focus back

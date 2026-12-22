@@ -1,6 +1,6 @@
 import type { Lang } from "./types";
 
-// add: words of the redesigned page (the "new device" window). Keys are added to `ru` and every other language must have them
+// add: words of the redesigned page (the "new device" window, the window of the TrustTunnel key). Keys are added to `ru` and every other language must have them
 // (the type is `ru`'s). Functions take plain values. The user is addressed formally («вы»), as on the boards and in i18n.ts.
 
 /** Latin names inside Persian text: kept in their own direction. */
@@ -82,6 +82,21 @@ const ru = {
   qrTooBigRu: "В этом ключе длинный список сетей, он не помещается в QR-код. Скачайте файл или скопируйте ключ",
   staleRu: "Список российских сервисов обновился — получите ключ заново. Сам ключ останется прежним.",
   dgStaleRuD: "Список российских сервисов обновился — получите ключ заново. Сам ключ останется прежним",
+  // the TrustTunnel key (trusttunnel.ts); `call`: the page has a way to the support
+  ttCount: (n: number) => srvRu(n),
+  ttScan: "Отсканируйте в приложении TrustTunnel на телефоне",
+  ttScanO: "Отсканируйте в приложении TrustTunnel на другом устройстве",
+  ttOther: "QR-код для другого устройства",
+  ttAppT: "Нужно приложение TrustTunnel",
+  ttAppD: "Установите его, затем отсканируйте QR-код или откройте ссылку",
+  ttAppP: "Установите его, затем нажмите «Открыть в приложении»",
+  ttAppN: "Можно установить заранее",
+  ttFoot: "Ключ один на все серверы и занимает одно место",
+  ttNoT: "Ссылки пока нет",
+  ttNoD: (call: boolean): string => (call ? "Для этого сервера она ещё не готова. Выберите другой сервер или напишите в поддержку" : "Для этого сервера она ещё не готова. Выберите другой сервер"),
+  ttNoS: "ссылки пока нет",
+  ttNoneT: "Ключи ещё готовятся",
+  ttNoneD: (call: boolean): string => (call ? "Ссылок на серверы пока нет. Если они не появятся, напишите в поддержку" : "Ссылок на серверы пока нет. Они появятся здесь, когда будут готовы"),
 };
 
 export type AddDict = typeof ru;
@@ -125,14 +140,14 @@ const en: AddDict = {
   adInclT: (n) => `The key has ${n} ${n === 1 ? "country" : "countries"}`,
   adSrvL: "Server",
   adKeyHas: (n) => `${srvEn(n)} in the key`,
-  adSecret: "The key is personal, do not pass it on",
+  adSecret: "The key is personal, do not forward it",
   adActFile: "Download config",
   adActConf: "Copy config",
   adActConfD: "The text of the same file",
   adFileDone: "File downloaded",
   adActKeyD: (app) => `The vpn:// line for ${app}`,
   adScan: (app) => `Scan it with ${app} on a phone`,
-  adCodeFor: "Code for this server",
+  adCodeFor: "Code for the server",
   adChange: "Change",
   adNeedOld: (app) => `For ${app} before 5.0.1.5`,
   adFullOf: "slots used",
@@ -149,6 +164,20 @@ const en: AddDict = {
   qrTooBigRu: "This key holds a long list of networks, too long for a QR code. Download the file or copy the key",
   staleRu: "The list of Russian services was updated — get the key again. The key itself stays the same.",
   dgStaleRuD: "The list of Russian services was updated — get the key again. The key itself stays the same",
+  ttCount: (n) => srvEn(n),
+  ttScan: "Scan it in the TrustTunnel app on your phone",
+  ttScanO: "Scan it in the TrustTunnel app on the other device",
+  ttOther: "QR code for another device",
+  ttAppT: "You need the TrustTunnel app",
+  ttAppD: "Install it, then scan the QR code or open the link",
+  ttAppP: "Install it, then tap “Open in the app”",
+  ttAppN: "You can install it in advance",
+  ttFoot: "One key for all servers, it takes one place",
+  ttNoT: "No link yet",
+  ttNoD: (call) => (call ? "It is not ready for this server. Pick another server or message support" : "It is not ready for this server. Pick another server"),
+  ttNoS: "no link yet",
+  ttNoneT: "The keys are still being prepared",
+  ttNoneD: (call) => (call ? "There are no server links yet. If they do not appear, message support" : "There are no server links yet. They will appear here once they are ready"),
 };
 
 const zh: AddDict = {
@@ -212,6 +241,20 @@ const zh: AddDict = {
   qrTooBigRu: "此密钥包含很长的网络列表，放不进二维码。请下载文件或复制密钥",
   staleRu: "俄罗斯服务列表已更新，请重新获取密钥。密钥本身不变。",
   dgStaleRuD: "俄罗斯服务列表已更新，请重新获取密钥。密钥本身不变",
+  ttCount: (n) => `${n} 台服务器`,
+  ttScan: "在手机上用 TrustTunnel 应用扫描",
+  ttScanO: "在另一台设备上用 TrustTunnel 应用扫描",
+  ttOther: "用于其他设备的二维码",
+  ttAppT: "需要 TrustTunnel 应用",
+  ttAppD: "先安装应用，然后扫描二维码或打开链接",
+  ttAppP: "先安装应用，然后点击“在应用中打开”",
+  ttAppN: "可以提前安装",
+  ttFoot: "一个密钥用于所有服务器，占用一个名额",
+  ttNoT: "暂时没有链接",
+  ttNoD: (call) => (call ? "此服务器的链接尚未准备好。请选择其他服务器，或联系我们" : "此服务器的链接尚未准备好。请选择其他服务器"),
+  ttNoS: "暂时没有链接",
+  ttNoneT: "密钥仍在准备中",
+  ttNoneD: (call) => (call ? "暂时没有服务器链接。如果一直没有出现，请联系我们" : "暂时没有服务器链接。准备好后会显示在这里"),
 };
 
 const fa: AddDict = {
@@ -275,6 +318,20 @@ const fa: AddDict = {
   qrTooBigRu: "این کلید فهرست بلندی از شبکه‌ها دارد و در کد QR جا نمی‌شود. فایل را دانلود کنید یا کلید را کپی کنید",
   staleRu: "فهرست سرویس‌های روسی به‌روز شد — کلید را دوباره بگیرید. خود کلید همان می‌ماند.",
   dgStaleRuD: "فهرست سرویس‌های روسی به‌روز شد — کلید را دوباره بگیرید. خود کلید همان می‌ماند",
+  ttCount: (n) => `${n} سرور`,
+  ttScan: "آن را در برنامهٔ TrustTunnel روی گوشی اسکن کنید",
+  ttScanO: "آن را در برنامهٔ TrustTunnel روی دستگاه دیگر اسکن کنید",
+  ttOther: "کد QR برای دستگاه دیگر",
+  ttAppT: "به برنامهٔ TrustTunnel نیاز دارید",
+  ttAppD: "آن را نصب کنید، سپس کد QR را اسکن کنید یا لینک را باز کنید",
+  ttAppP: "آن را نصب کنید و روی «باز کردن در برنامه» بزنید",
+  ttAppN: "می‌توانید از قبل نصبش کنید",
+  ttFoot: "یک کلید برای همهٔ سرورها که یک جا می‌گیرد",
+  ttNoT: "هنوز لینکی نیست",
+  ttNoD: (call) => (call ? "لینک این سرور هنوز آماده نیست. سرور دیگری انتخاب کنید یا به پشتیبانی پیام بدهید" : "لینک این سرور هنوز آماده نیست. سرور دیگری انتخاب کنید"),
+  ttNoS: "هنوز لینکی نیست",
+  ttNoneT: "کلیدها هنوز آماده نشده‌اند",
+  ttNoneD: (call) => (call ? "هنوز لینکی برای سرورها نیست. اگر ظاهر نشد، به پشتیبانی پیام بدهید" : "هنوز لینکی برای سرورها نیست. وقتی آماده شوند، اینجا نمایش داده می‌شوند"),
 };
 
 const tr: AddDict = {
@@ -338,6 +395,20 @@ const tr: AddDict = {
   qrTooBigRu: "Bu anahtar uzun bir ağ listesi taşır, QR koduna sığmaz. Dosyayı indirin ya da anahtarı kopyalayın",
   staleRu: "Rus hizmetleri listesi güncellendi — anahtarı yeniden alın. Anahtarın kendisi aynı kalır.",
   dgStaleRuD: "Rus hizmetleri listesi güncellendi — anahtarı yeniden alın. Anahtarın kendisi aynı kalır",
+  ttCount: (n) => `${n} sunucu`,
+  ttScan: "Telefondaki TrustTunnel uygulamasında tarayın",
+  ttScanO: "Diğer cihazdaki TrustTunnel uygulamasında tarayın",
+  ttOther: "Başka bir cihaz için QR kodu",
+  ttAppT: "TrustTunnel uygulaması gerekir",
+  ttAppD: "Uygulamayı kurun, ardından QR kodunu tarayın ya da bağlantıyı açın",
+  ttAppP: "Uygulamayı kurun, ardından “Uygulamada aç” düğmesine dokunun",
+  ttAppN: "Önceden kurabilirsiniz",
+  ttFoot: "Tüm sunucular için tek anahtar, bir yer kaplar",
+  ttNoT: "Henüz bağlantı yok",
+  ttNoD: (call) => (call ? "Bu sunucunun bağlantısı henüz hazır değil. Başka bir sunucu seçin ya da desteğe yazın" : "Bu sunucunun bağlantısı henüz hazır değil. Başka bir sunucu seçin"),
+  ttNoS: "henüz bağlantı yok",
+  ttNoneT: "Anahtarlar hâlâ hazırlanıyor",
+  ttNoneD: (call) => (call ? "Henüz sunucu bağlantısı yok. Görünmezlerse desteğe yazın" : "Henüz sunucu bağlantısı yok. Hazır olunca burada görünürler"),
 };
 
 export const add: Record<Lang, AddDict> = { ru, en, zh, fa, tr };

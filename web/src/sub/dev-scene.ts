@@ -11,13 +11,14 @@ import type { MgData } from "./types";
 //
 //   lang=en|ru|zh|fa|tr    the language (before the one remembered on this device)      theme=light|dark, as=<platform>: main.ts
 //   tab=servers|telegram|devices      more=1 the long list of devices unfolded      kind=link|key|tt|tg one kind of device
-//       proxy=<n> the n-th proxy of the Telegram and TrustTunnel panels
+//       proxy=<n> the n-th proxy of the Telegram panel
 //   need=<need of the picker>  open=<server id> the row unfolded  faq=<question id> the open question  faqq=<words> the search of the questions (cases feed, checks)
 //   sheet=pick|link|conn|key|full     the window "New device" at that step (full: no place left)       sheet=made  a key made in the window ("ready")
 //   &profile=<profile id>  the key chosen in the form      &list=1  its servers unfolded (the key form, sheet=key)      &route=ru-direct  its second choice
 //   key=<device id>[&country=<n>]      the key of a device (the n-th config)        renew=<device id>    the new key of a stale device
 //   menu=<id>   the menu of a device       rename=<id>       ask=remove:<id>|rotate:<id>       stale=<id>  the question of a stale key
 //   dns=<server id>|link  [&dnsall=0|1 the scope]  [&dnsdone=1 the result  [&dnsskip=<server ids> the servers that did not offer it]]
+//   tt=<n>  the window of the TrustTunnel key at its n-th server (0 the first)      &ttqr=1  a phone's QR code unfolded
 //   (the password form: lockerr=wrong|short|latin|later|net, see devLockScene)
 
 const tabs: readonly string[] = ["servers", "telegram", "devices"];
@@ -30,14 +31,15 @@ export function devScene(query: URLSearchParams, data: MgData, st: State, a: Act
   if (isLang(lang)) st.lang = lang;
   const tab = q("tab");
   if (tab && tabs.includes(tab)) st.tab = tab as Tab;
-  if (q("more") === "1") st.devicesOpen = true;
+  if (q("more") === "1") st.devicesOpen = ["link", "key"];
   if (kinds.includes(q("kind") ?? "")) st.devicesFilter = q("kind") as DevFilter;
   st.need = q("need") ?? st.need;
   st.open = q("open") ?? st.open;
   st.faq = q("faq") ?? st.faq;
   st.faqQ = q("faqq") ?? st.faqQ;
   const proxy = Number(q("proxy"));
-  if (proxy > 0) for (const k of ["tg", "tt"] as const) pickProxy(k, proxy);
+  if (proxy > 0) pickProxy(proxy);
+  if (q("tt")) st.tt = { open: true, at: Number(q("tt")) || 0, qr: q("ttqr") === "1" };
 
   const sheet = q("sheet");
   if (sheet === "pick" || sheet === "link" || sheet === "conn" || sheet === "key") {

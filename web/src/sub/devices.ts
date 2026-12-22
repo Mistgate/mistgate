@@ -4,8 +4,8 @@ import { icon, type IconName } from "./icons";
 import { countryName, deviceAbout, fmtAgo, isShared, keyAppName, linkFull, otherDevices, platformWord, selfServe } from "./logic";
 import type { Ctx, DevFilter } from "./state";
 import { notifySection } from "./notify";
-import { trustTunnelSection } from "./trusttunnel";
 import { connectNeeded } from "./status";
+import { ttReady } from "./trusttunnel";
 import { copyButton, gap } from "./ui";
 import type { AwgDevice, Device } from "./types";
 
@@ -13,9 +13,11 @@ import type { AwgDevice, Device } from "./types";
 // the list, grouped by the kind of key (devicesSection). A row: a tile with the kind of device, the name, one quiet line (what the
 // app said about itself, or what kind of key it is), when it last updated (a computer; a phone has it in the quiet line) and "more",
 // which opens the window of that device (the key, rename, replace, remove: the page's windows, not this list). The devices of the
-// link apps (each app that reports a device ID is a device of its own), the shared place of the apps that report none, the Telegram and TrustTunnel keys (the owner's: nothing to
-// press), then the AmneziaVPN keys. A key that needs a new one says so on its row and has its own button. A subscription that is not
-// active still lists the devices: they can be renamed and removed, no key is shown or issued. Blocked devices are not listed.
+// link apps (each app that reports a device ID is a device of its own), the shared place of the apps that report none, the AmneziaVPN
+// keys, then the TrustTunnel and Telegram keys: the owner issues them, so there is nothing to rename or remove, and the button of the
+// row says what it does: it opens the TrustTunnel key (trusttunnel.ts) or the tab of the proxies. A key that needs a new one says so on
+// its row and has its own button. A subscription that is not active still lists the devices: they can be renamed and removed, no key is
+// shown or issued. Blocked devices are not listed.
 
 const whyOff = "why-off";
 
@@ -51,6 +53,10 @@ type RowSpec = {
   error?: HTMLElement | null;
   /** The row is no device ("not connected" of the apps with no device ID under STRICT): a dash tile. */
   quiet?: boolean;
+  /** What the row does, said on its button (`short` on a phone); a press anywhere on the row is that button. `pri`: the thing to do next. */
+  act?: { k: string; label: string; short?: string; aria: string; dialog?: boolean; pri?: boolean; run: () => void };
+  /** A key that cannot be shown now (the subscription is not active): a quiet row with nothing to press. */
+  gone?: boolean;
 };
 
 /** The error of the last call made for a device (the window may be closed by then), under its row. */
@@ -80,15 +86,25 @@ function row(c: Ctx, o: RowSpec): Kid[] {
         o.busy && !o.stale ? h("span", { class: "spin" }) : icon("dots"),
       )
     : null;
+  const x = o.act;
+  const act = x
+    ? h(
+        "button",
+        { class: `u-btn u-dva${x.pri ? " pri" : ""}`, type: "button", "data-k": x.k, "aria-label": x.aria, "aria-haspopup": x.dialog ? "dialog" : false, on: { click: x.run } },
+        ...(x.short ? [h("span", { class: "only-w" }, x.label), h("span", { class: "only-m" }, x.short)] : [x.label]),
+      )
+    : null;
+  // a phone has the time in the quiet line; beside a button there is room for the time alone
+  const line = act && w ? [h("span", { class: "only-w" }, o.meta), h("span", { class: "only-m" }, w.text)] : [o.meta, w && h("span", { class: "only-m" }, `${o.meta ? " · " : ""}${w.text}`)];
   return [
     h(
       "div",
-      { class: `u-dv${o.stale ? " stale" : ""}${o.quiet ? " quiet" : ""}`, id: `amz-row-${o.id}` },
+      { class: `u-dv${o.stale ? " stale" : ""}${o.quiet ? " quiet" : ""}${act ? " act" : ""}${o.gone ? " gone" : ""}`, id: `amz-row-${o.id}` },
       tile,
-      h("div", { class: "b2" }, h("span", { class: "nm" }, h("bdi", null, o.name)), h("span", { class: "mt" }, o.meta, w && h("span", { class: "only-m" }, `${o.meta ? " · " : ""}${w.text}`))),
+      h("div", { class: "b2" }, h("span", { class: "nm" }, h("bdi", null, o.name)), h("span", { class: "mt" }, ...line)),
       w && h("span", { class: "when only-w" }, ...w.node),
       stale,
-      more ?? h("span", { class: "u-dvs", "aria-hidden": "true" }),
+      more ?? act ?? h("span", { class: "u-dvs", "aria-hidden": "true" }),
     ),
     o.error ?? null,
   ];
@@ -96,14 +112,48 @@ function row(c: Ctx, o: RowSpec): Kid[] {
 
 // ---- the rows ----
 
-/** The Telegram proxy key: the owner issues it, so nothing to rename or remove here; only whether Telegram uses it. */
+/** The Telegram proxy key: whether Telegram uses it, and the way to its links, which have a tab of their own. */
 function telegramRow(c: Ctx, x: Device): Kid[] {
-  return row(c, { id: x.id, ico: "send", name: c.t.telegramT, meta: c.t.dvByOwner, when: when(c, x.last_seen_unix, x.online, c.t.tgNever, c.t.tgSeen) });
+  const { d, t, a } = c;
+  const run = () => {
+    a.tab("telegram");
+    // the row is gone with its tab: the keyboard goes to the tab that is open now
+    document.querySelector<HTMLElement>('[data-k="tab-telegram"]')?.focus();
+  };
+  return row(c, {
+    id: x.id,
+    ico: "send",
+    name: t.telegramT,
+    meta: t.dvByOwner,
+    when: when(c, x.last_seen_unix, x.online, t.tgNever, t.tgSeen),
+    act: d.user.status === "active" && d.access.telegram ? { k: "tg-go", label: t.tgGo, aria: t.tgGoAria, run } : undefined,
+  });
 }
 
-/** The TrustTunnel key: the owner issues and revokes it, so nothing to rename or remove here; only whether an app used it. */
-function trustTunnelRow(c: Ctx, x: Device): Kid[] {
-  return row(c, { id: x.id, ico: "tunnel", name: c.t.ttKey, meta: c.t.dvByOwner, when: when(c, x.last_seen_unix, x.online, c.t.tgNever, c.t.tgSeen) });
+/**
+ * The TrustTunnel key: the button that opens it (trusttunnel.ts), the first thing to do for a person who never connected. A key with no
+ * link yet says so and opens what to do meanwhile; one that is not even issued (`x` is null) is the same row. A subscription that ended
+ * or is off keeps the key and shows nothing of it; used-up traffic comes back by itself, so nothing is said of a renewal there.
+ */
+function trustTunnelRow(c: Ctx, x: Device | null): Kid[] {
+  const { d, t, a } = c;
+  const status = d.user.status;
+  const base = { id: x?.id ?? "tt", ico: "tunnel" as const, name: t.ttKey };
+  if (status === "expired" || status === "disabled") return row(c, { ...base, meta: t.ttKept, gone: true });
+  const seen = when(c, x?.last_seen_unix ?? 0, x?.online ?? false, t.tgNever, t.tgSeen);
+  if (status !== "active" || !d.trust_tunnel) return row(c, { ...base, meta: t.dvByOwner, when: seen, gone: status !== "active" });
+  const ready = ttReady(d);
+  return row(c, {
+    ...base,
+    meta: t.dvByOwner,
+    when: ready ? seen : { text: t.ttSoon, node: [t.ttSoon] },
+    act: {
+      k: "tt-show",
+      dialog: true,
+      ...(ready ? { label: t.showKey, short: t.showShort, aria: t.ttShowAria, pri: !x?.last_seen_unix && !x?.online } : { label: t.ckMore, aria: `${t.ckMore}: ${t.ttKey}` }),
+      run: () => a.tt({ open: true, qr: false }),
+    },
+  });
 }
 
 /**
@@ -217,8 +267,7 @@ type Group = { id: Exclude<DevFilter, "all">; title: string; chip: string; about
 /**
  * The devices: the card of the places and the list, grouped by the kind of key (the apps on the link, the AmneziaVPN keys, the
  * TrustTunnel key, the Telegram proxy, which takes no place). The chips over the list show one kind; they are there when the person
- * has more than one. A long group of the link apps folds to three rows. Under the list, the TrustTunnel links of the person (the
- * way to take the key: trusttunnel.ts).
+ * has more than one. A long group folds to three rows.
  */
 export function devicesSection(c: Ctx): Kid[] {
   const { d, s, a, t } = c;
@@ -234,21 +283,25 @@ export function devicesSection(c: Ctx): Kid[] {
   const link = of("link").sort((x, y) => Number(y.online) - Number(x.online) || y.last_seen_unix - x.last_seen_unix);
   const linkRows = link.map((x) => linkRow(c, x));
   if (shared || (d.access.happ && (strict || link.length === 0))) linkRows.push(sharedRow(c, shared, strict));
-  // the keys; the ones of a person the app was turned off for are only in the list of the devices, and still take their places
-  const keyRows = [...(keys?.devices ?? []).map((x) => keyRow(c, x, serve)), ...of("key").map((x) => linkRow(c, x))];
+  // the keys, a short list must not hide the ones that matter: first the ones that need a new key, then the ones in use; the ones of a
+  // person the app was turned off for are only in the list of the devices, and still take their places
+  const own = [...(keys?.devices ?? [])].sort((x, y) => Number(y.stale) - Number(x.stale) || Number(y.online) - Number(x.online) || y.last_handshake_unix - x.last_handshake_unix);
+  const keyRows = [...own.map((x) => keyRow(c, x, serve)), ...of("key").map((x) => linkRow(c, x))];
+  // the TrustTunnel key that is on and not issued yet has its row too: there is no other place that says it is on its way
+  const tt = of("trusttunnel");
+  const ttRows = tt.length === 0 && d.trust_tunnel && !inactive ? [trustTunnelRow(c, null)] : tt.map((x) => trustTunnelRow(c, x));
   const app = keyAppName(d, null);
   const groups = (
     [
       { id: "link", title: t.linkApps, chip: t.dvLinkChip, about: t.dvLinkD, n: link.length + (shared ? 1 : 0), rows: linkRows },
       { id: "key", title: t.dvKeysT(app), chip: app, about: t.dvKeysD, n: keyRows.length, rows: keyRows },
-      { id: "tt", title: t.tabTrustTunnel, chip: t.tabTrustTunnel, about: t.dvTtD, n: of("trusttunnel").length, rows: of("trusttunnel").map((x) => trustTunnelRow(c, x)) },
+      { id: "tt", title: t.tabTrustTunnel, chip: t.tabTrustTunnel, about: t.dvTtD, n: tt.length, rows: ttRows },
       { id: "tg", title: t.telegramT, chip: t.tabTelegramShort, about: t.dvTgD, n: of("telegram").length, rows: of("telegram").map((x) => telegramRow(c, x)) },
     ] satisfies Group[]
   ).filter((g) => g.rows.length > 0);
   // the panel does not count a device that was idle for long, and does not say which one it is: then the groups name no places, or they would not add up to the figure above
   const exact = groups.reduce((n, g) => (g.id === "tg" ? n : n + g.n), 0) === d.user.devices_used;
   const notify = notifySection(c);
-  const tt = inactive ? [] : trustTunnelSection(c);
   if (inactive && groups.length === 0) return notify ? [notify] : [];
   // the chip of a kind the person has no more is the chip "All"
   const on = groups.some((g) => g.id === s.devicesFilter) ? s.devicesFilter : "all";
@@ -256,9 +309,10 @@ export function devicesSection(c: Ctx): Kid[] {
     h("button", { type: "button", "aria-pressed": on === id, "data-k": `dev-f-${id}`, on: { click: () => a.devicesFilter(id) } }, label, h("span", { class: "n" }, n === null ? "" : String(n)));
   const group = (g: Group) => {
     const takes = g.id === "tg" ? t.dvNoSeat : exact && g.n > 0 ? t.dvSeats(g.n) : "";
-    // a long list of the link apps folds to three rows, so the page stays short; a kind shown alone is shown whole
-    const fold = g.id === "link" && on === "all" && g.rows.length > 3;
-    const rows = fold && !s.devicesOpen ? g.rows.slice(0, 3) : g.rows;
+    // a long list folds to three rows, so the page stays short; a kind shown alone is shown whole
+    const fold = on === "all" && g.rows.length > 3;
+    const open = s.devicesOpen.includes(g.id);
+    const rows = fold && !open ? g.rows.slice(0, 3) : g.rows;
     return h(
       "div",
       { class: "u-dvg", role: "group", "aria-label": g.title },
@@ -268,7 +322,7 @@ export function devicesSection(c: Ctx): Kid[] {
         h(
           "div",
           { class: "u-more" },
-          h("button", { class: "u-btn quiet", type: "button", "data-k": "dev-fold", "aria-expanded": s.devicesOpen, on: { click: () => a.devicesOpen(!s.devicesOpen) } }, s.devicesOpen ? t.lessDevices : t.moreDevices(g.rows.length - 3), icon("chev")),
+          h("button", { class: "u-btn quiet", type: "button", "data-k": `dev-fold-${g.id}`, "aria-expanded": open, on: { click: () => a.devicesOpen(g.id, !open) } }, open ? t.lessDevices : t.moreDevices(g.rows.length - 3), icon("chev")),
         ),
     );
   };
@@ -281,7 +335,6 @@ export function devicesSection(c: Ctx): Kid[] {
       ...groups.filter((g) => on === "all" || g.id === on).map(group),
       groups.length === 0 && h("p", { class: "u-empty" }, t.devNone),
     ),
-    ...tt,
     notify,
   ];
 }

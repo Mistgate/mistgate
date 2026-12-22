@@ -13,8 +13,27 @@ export type AppEntry = { platform: Platform; kind: Kind; name: string; download_
 /** The mode of the device limit for the apps on the link: counted only, refused over the limit, or also refused without a device ID. */
 export type LinkMode = "track" | "enforce" | "strict";
 
-/** One tt:// link of the page: the server as the page names it (country, place; `node_id` is its id in `servers[]`), its marks, and the link itself ("" with a note). */
-export type TrustTunnelLink = { label: string; node_id: string; country_code: string; place: string; has_ipv6: boolean; relay: boolean; via: string; note: string; url: string; qr: Qr | null };
+/**
+ * One link of the page to a server (a tg://proxy or a tt:// one): the server as the page names it (country, place; `node_id` is its id in
+ * `servers[]`), its marks, and the link itself. A twin of a server goes to another address than the server's: the node's IPv6 entry
+ * (`ipv6`), or a relay of a node in the country `via` (`relay`).
+ */
+export type ServerLink = {
+  label: string;
+  node_id: string;
+  country_code: string;
+  place: string;
+  /** As in ServerEntry, only when the owner shows them; `host` is the address of this very link, so a twin has none. */
+  node_name?: string;
+  host?: string;
+  ipv6: boolean;
+  relay: boolean;
+  via: string;
+  url: string;
+  qr: Qr | null;
+};
+/** One tt:// link: a server whose certificate is self-signed has a `note` ("self_signed") and no url. */
+export type TrustTunnelLink = ServerLink & { note: string };
 
 export type Device = {
   id: string;
@@ -50,6 +69,8 @@ export type ServerConn = {
   /** A twin of the server through a relay node; `via` is that node's country code ("" when it has none). */
   relay?: boolean;
   via?: string;
+  /** The server at its node's IPv6 entry. */
+  ipv6?: boolean;
   /** A key: the address it connects to, only when the owner shows it; none for a key that goes only through a relay or the IPv6 entry. */
   host?: string;
 };
@@ -241,11 +262,8 @@ export type MgData = {
   apps: AppEntry[];
   access: { happ: boolean; amnezia: boolean; telegram?: boolean; trust_tunnel?: boolean };
   /** The tg://proxy links of the person, when Telegram is on; null when it is off. */
-  telegram?: { links: { label: string; node_id: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null }[] } | null;
-  /**
-   * The tt:// links of the person for the official TrustTunnel apps, when it is on; null when it is off. A server whose certificate
-   * is self-signed is a row with a `note` ("self_signed") and no url.
-   */
+  telegram?: { links: ServerLink[] } | null;
+  /** The tt:// links of the person for the official TrustTunnel apps, when it is on; null when it is off. None while the subscription is not active. */
   trust_tunnel?: { links: TrustTunnelLink[] } | null;
   devices: Device[];
   /** Where a device of the link is removed and renamed (POST <it>/<id>/revoke, /rename); "" in the admin's preview and with self-service off. */
