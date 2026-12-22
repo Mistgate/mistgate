@@ -13,20 +13,38 @@ import (
 	"github.com/mistgate/mistgate/internal/dnsdefaults"
 )
 
+// The limits are those of one tunnel address, shared by its two ports: a client does not get twice as much by asking at
+// both. The rate limit of the core is by client address, so it is shared as well.
 const (
-	listenQueries        = 2048 // shared by the clients of an address; each may have a burst of 200 waiting for its turn
 	listenConns          = 64
 	listenConnsPerClient = 8
 )
 
-var listenPort = uint16(dnsdefaults.NodeResolverPort)
+var listenQueries = 2048 // shared by the clients of an address; each may have a burst of 200 waiting for its turn
 
+var listenPort, listenBlockPort = uint16(dnsdefaults.NodeResolverPort), uint16(dnsdefaults.NodeResolverBlockPort)
+
+// listener holds the sockets of one tunnel address: UDP and TCP on the port without blocking and on the one with it.
 type listener struct {
-	udp *net.UDPConn
-	tcp net.Listener
+	udp []*net.UDPConn
+	tcp []net.Listener
 }
 
-func (l *listener) close() { _ = l.udp.Close(); _ = l.tcp.Close() }
+func (l *listener) close() {
+	for _, c := range l.udp {
+		_ = c.Close()
+	}
+	for _, c := range l.tcp {
+		_ = c.Close()
+	}
+}
+
+// conns counts the TCP connections open at one tunnel address.
+type conns struct {
+	mu      sync.Mutex
+	total   int
+	clients map[netip.Addr]int
+}
 
 // Listen keeps UDP and TCP sockets on exactly the given node addresses, each written with the length of its tunnel's
 // client subnet (10.66.4.1/22): only sources of that subnet are answered, so that a node whose nft tables were flushed
@@ -71,21 +89,33 @@ func (h *Resolver) Listen(tunnels []netip.Prefix) ([]netip.Addr, error) {
 	}
 	return served, errors.Join(errs...)
 }
+
+// open opens all four sockets of a tunnel address or none of them.
 func (h *Resolver) open(p netip.Prefix) (*listener, error) {
 	cfg := net.ListenConfig{Control: freebind}
-	addr := netip.AddrPortFrom(p.Addr(), listenPort).String()
-	pc, err := cfg.ListenPacket(context.Background(), "udp4", addr)
-	if err != nil {
-		return nil, err
+	l := &listener{}
+	for _, port := range []uint16{listenPort, listenBlockPort} {
+		addr := netip.AddrPortFrom(p.Addr(), port).String()
+		pc, err := cfg.ListenPacket(context.Background(), "udp4", addr)
+		if err != nil {
+			l.close()
+			return nil, err
+		}
+		l.udp = append(l.udp, pc.(*net.UDPConn))
+		tcp, err := cfg.Listen(context.Background(), "tcp4", addr)
+		if err != nil {
+			l.close()
+			return nil, err
+		}
+		l.tcp = append(l.tcp, tcp)
 	}
-	tcp, err := cfg.Listen(context.Background(), "tcp4", addr)
-	if err != nil {
-		pc.Close()
-		return nil, err
+	slots := make(chan struct{}, listenQueries)
+	held := &conns{clients: make(map[netip.Addr]int)}
+	for i := range l.udp {
+		block := i == 1 // the second port
+		go h.serveUDP(l.udp[i], p.Masked(), slots, block)
+		go h.serveTCP(l.tcp[i], p.Masked(), held, block)
 	}
-	l := &listener{udp: pc.(*net.UDPConn), tcp: tcp}
-	go h.serveUDP(l.udp, p.Masked())
-	go h.serveTCP(l.tcp, p.Masked())
 	return l, nil
 }
 
@@ -95,9 +125,8 @@ func (h *Resolver) open(p netip.Prefix) (*listener, error) {
 func answers(clients netip.Prefix, src netip.Addr) bool {
 	return clients.Contains(src) || src.IsLoopback()
 }
-func (h *Resolver) serveUDP(c *net.UDPConn, clients netip.Prefix) {
+func (h *Resolver) serveUDP(c *net.UDPConn, clients netip.Prefix, slots chan struct{}, block bool) {
 	buf := make([]byte, 4096)
-	slots := make(chan struct{}, listenQueries)
 	for {
 		n, src, err := c.ReadFromUDPAddrPort(buf)
 		if err != nil {
@@ -116,20 +145,17 @@ func (h *Resolver) serveUDP(c *net.UDPConn, clients netip.Prefix) {
 			continue
 		}
 		q := append([]byte(nil), buf[:n]...)
-		// The queue is per address; the core also limits each client and total recursion.
+		// The queue is per tunnel address; the core also limits each client and total recursion.
 		go func() {
 			defer func() { <-slots }()
-			ans := h.ask(context.Background(), q, src.Addr().Unmap().String(), false, false)
+			ans := h.ask(context.Background(), q, src.Addr().Unmap().String(), false, block)
 			if len(ans) > 0 {
 				_, _ = c.WriteToUDPAddrPort(ans, src)
 			}
 		}()
 	}
 }
-func (h *Resolver) serveTCP(ln net.Listener, subnet netip.Prefix) {
-	var mu sync.Mutex
-	clients := make(map[netip.Addr]int)
-	total := 0
+func (h *Resolver) serveTCP(ln net.Listener, subnet netip.Prefix, held *conns, block bool) {
 	for {
 		c, err := ln.Accept()
 		if err != nil {
@@ -144,27 +170,27 @@ func (h *Resolver) serveTCP(ln net.Listener, subnet netip.Prefix) {
 			c.Close()
 			continue
 		}
-		mu.Lock()
-		if total >= listenConns || clients[ip] >= listenConnsPerClient {
-			mu.Unlock()
+		held.mu.Lock()
+		if held.total >= listenConns || held.clients[ip] >= listenConnsPerClient {
+			held.mu.Unlock()
 			c.Close()
 			continue
 		}
-		total++
-		clients[ip]++
-		mu.Unlock()
+		held.total++
+		held.clients[ip]++
+		held.mu.Unlock()
 		// Accepted connections finish on their idle deadline after the listener closes.
 		go func() {
 			defer func() {
-				mu.Lock()
-				total--
-				clients[ip]--
-				if clients[ip] == 0 {
-					delete(clients, ip)
+				held.mu.Lock()
+				held.total--
+				held.clients[ip]--
+				if held.clients[ip] == 0 {
+					delete(held.clients, ip)
 				}
-				mu.Unlock()
+				held.mu.Unlock()
 			}()
-			h.servePipe(c, ip.String(), false)
+			h.servePipe(c, ip.String(), block)
 		}()
 	}
 }

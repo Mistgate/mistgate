@@ -217,31 +217,36 @@ func TestSyncInboundPortsReportsForeignTCPDeny(t *testing.T) {
 	}
 }
 
-// The owner's deny of the resolver's port costs the tunnels the node's DNS; it is no failed listener, which would hold the
+// The owner's deny of a resolver port costs the tunnels the node's DNS; it is no failed listener, which would hold the
 // reverse relays back.
 func TestSyncInboundPortsLeavesADenyOfTheResolverPort(t *testing.T) {
 	h, _ := testHost(t)
 	h.tun.dns = "dnat" // the node resolver is on
 	enableUFW(t, h, "yes")
-	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp", "deny 15353/tcp"}}
+	fw := &fakeUFW{t: t, rules: []string{"deny 15353/udp", "deny 15353/tcp", "deny 15354/udp", "deny 15354/tcp"}}
 	h.run = fw.run
-	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}}, []uint16{15353}); err != nil || fw.mutations() != 0 {
+	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}, {Port: 15354}}, []uint16{15353, 15354}); err != nil || fw.mutations() != 0 {
 		t.Fatalf("err %v, calls %q", err, fw.calls)
 	}
 }
 
-// Left out of the firewalld check only: an enabled UFW is still opened for the tunnels' DNS.
+// Left out of the firewalld check only: an enabled UFW is still opened for the tunnels' DNS, and closed again after it.
 func TestSyncInboundPortsOpensTheResolverPortInUFW(t *testing.T) {
 	h, _ := testHost(t)
 	enableUFW(t, h, "yes")
 	fw := &fakeUFW{t: t}
 	h.run = fw.run
-	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}}, []uint16{15353}); err != nil {
+	if err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 15353}, {Port: 15354}}, []uint16{15353, 15354}); err != nil {
 		t.Fatal(err)
 	}
 	rules := strings.Join(fw.rules, "\n")
-	if !strings.Contains(rules, "allow 15353/udp") || !strings.Contains(rules, "allow 15353/tcp") {
-		t.Fatalf("rules %q", fw.rules)
+	for _, want := range []string{"allow 15353/udp", "allow 15353/tcp", "allow 15354/udp", "allow 15354/tcp"} {
+		if !strings.Contains(rules, want) {
+			t.Fatalf("no %q in %q", want, fw.rules)
+		}
+	}
+	if err := h.SyncInboundPorts(context.Background(), nil, nil); err != nil || len(fw.rules) != 0 {
+		t.Fatalf("not removed: %v %q", err, fw.rules)
 	}
 }
 
@@ -348,8 +353,8 @@ func TestSyncInboundPortsReportsOnlyPortsFirewalldDoesNotOpen(t *testing.T) {
 			return nil, errors.New("unexpected mutating command")
 		}
 	}
-	// 15353, the node resolver, is never asked about: any other query-port than the two above is an error here.
-	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}, {Port: 15353}}, []uint16{15353})
+	// 15353 and 15354, the node resolver, are never asked about: any other query-port than the two above is an error here.
+	err := h.SyncInboundPorts(context.Background(), []UDPInboundPort{{Port: 443}, {From: 20000, To: 20010}, {Port: 15353}, {Port: 15354}}, []uint16{15353, 15354})
 	if err == nil || !strings.Contains(err.Error(), "firewalld is active") || strings.Contains(err.Error(), "443/udp") || !strings.Contains(err.Error(), "20000-20010/udp") {
 		t.Fatalf("firewalld result: %v", err)
 	}

@@ -31,17 +31,19 @@ import (
 //     dropped, so apps move to IPv4 immediately: TCP gets a RST (the only answer every stack and every userspace TCP
 //     stack, Mihomo's included, turns into an instant failure; an ICMP error alone makes a Linux client wait for the first
 //     SYN retransmission), the rest an ICMPv6 admin-prohibited (a fatal error for UDP sockets, unlike no-route);
-//   - the node resolver's port, open on a tunnel's own address to that tunnel only (the dnat of port 53 to it is a
-//     table of its own, NftTunnelDNSTable);
+//   - the node resolver's two ports, open on a tunnel's own address to that tunnel only (the dnat of port 53 to them is
+//     a table of its own, NftTunnelDNSTable);
+//   - what a tunnel sends to the resolver's addresses (dnsdefaults.NodeResolver and NodeResolverBlock) is never
+//     forwarded, whether the resolver is on or not: without the dnat it would reach the host's provider as plain DNS;
 //   - one named counter per UDP port, AwgHealth.udp_rx_packets: 0 = the provider or a firewall, > 0 without a
 //     handshake = the obfuscation parameters.
 
 const (
 	// NftTunnelTable is the table of the tunnel rules. The doctor treats it as ours.
 	NftTunnelTable = "mistgate_awg"
-	// NftTunnelDNSTable sends DNS for a tunnel's own address to the port of the node resolver. It is apart from the tunnel
-	// table on purpose: a kernel without nft dnat then loses this DNS only, while a refused tunnel table stops every
-	// AmneziaWG inbound.
+	// NftTunnelDNSTable sends DNS for a tunnel's own address, and for the blocking resolver's address, to the node
+	// resolver. It is apart from the tunnel table on purpose: a kernel without nft dnat then loses this DNS only, while a
+	// refused tunnel table stops every AmneziaWG inbound.
 	NftTunnelDNSTable = "mistgate_awg_dns"
 	// NftWarpTable is the table of the WARP manager (internal/node/warp.NftTable, a test in cmd/mistgate-node keeps
 	// the two equal); the doctor treats it as ours too, and the two tables are the only ones besides NftTable.
@@ -70,7 +72,7 @@ type Tunnel struct {
 	// keeps the ::/0 route (without it its real IPv6 would leave outside the tunnel). Not rendered for a ViaWarp
 	// tunnel (the exit is Cloudflare's, not this node's uplink) or one without an IPv6 subnet.
 	RejectV6 bool
-	// DNS: the node resolver is on, its port is open to this tunnel (the owner's switch; without it no rule names the port).
+	// DNS: the node resolver is on, its ports are open to this tunnel (the owner's switch; without it no rule names them).
 	DNS bool
 }
 
@@ -108,7 +110,8 @@ type TunnelDNSHost interface {
 
 // renderTunnelDNS renders the DNS table of tunnels that RenderTunnels accepted. It runs just before the usual dstnat
 // chains, so a redirect of port 53 that something else on the host installed does not take the tunnels' DNS. dnat names the
-// address: redirect would take the first one of the interface.
+// address: redirect would take the first one of the interface. Port 53 of the tunnel's own address goes to the resolver
+// without blocking, port 53 of dnsdefaults.NodeResolverBlock to the one with it.
 func renderTunnelDNS(ts []Tunnel) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "add table %s %s\ndelete table %s %s\n", nftFamily, NftTunnelDNSTable, nftFamily, NftTunnelDNSTable)
@@ -119,6 +122,7 @@ func renderTunnelDNS(ts []Tunnel) string {
 	for _, t := range ts {
 		for _, proto := range []string{"udp", "tcp"} {
 			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport 53 dnat ip to %s:%d\n", t.Iface, t.Addr4, proto, t.Addr4, dnsdefaults.NodeResolverPort)
+			fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport 53 dnat ip to %s:%d\n", t.Iface, dnsdefaults.NodeResolverBlock, proto, t.Addr4, dnsdefaults.NodeResolverBlockPort)
 		}
 	}
 	b.WriteString("\t}\n}\n")
@@ -267,6 +271,7 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 		return b.String(), nil
 	}
 	wild := fmt.Sprintf("%q", TunnelIfacePrefix+"*")
+	resolverPorts := fmt.Sprintf("{ %d, %d }", dnsdefaults.NodeResolverPort, dnsdefaults.NodeResolverBlockPort)
 	fmt.Fprintf(&b, "table %s %s {\n", nftFamily, NftTunnelTable)
 	for _, t := range sorted {
 		fmt.Fprintf(&b, "\tcounter udp_%d {\n\t}\n", t.UDPPort)
@@ -281,14 +286,14 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 		fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s icmp type echo-request accept\n", t.Iface, t.Addr4)
 		if t.DNS {
 			for _, proto := range []string{"udp", "tcp"} {
-				fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport %d accept\n", t.Iface, t.Addr4, proto, dnsdefaults.NodeResolverPort)
+				fmt.Fprintf(&b, "\t\tiifname %q ip daddr %s %s dport %s accept\n", t.Iface, t.Addr4, proto, resolverPorts)
 			}
 		}
 		if t.Subnet6.IsValid() {
 			fmt.Fprintf(&b, "\t\tiifname %q ip6 daddr %s icmpv6 type echo-request accept\n", t.Iface, t.Addr6)
 		}
 	}
-	// Only echo and DNS reach a tunnel's own address; other interfaces cannot reach its DNS socket.
+	// Only echo and DNS reach a tunnel's own address; other interfaces cannot reach its DNS sockets.
 	addrs4, addrs6, dns4 := make([]string, 0, len(sorted)), []string{}, []string{}
 	for _, t := range sorted {
 		addrs4 = append(addrs4, t.Addr4.String())
@@ -301,7 +306,7 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 	}
 	if len(dns4) > 0 {
 		for _, proto := range []string{"udp", "tcp"} {
-			fmt.Fprintf(&b, "\t\tiifname != \"lo\" ip daddr { %s } %s dport %d drop\n", strings.Join(dns4, ", "), proto, dnsdefaults.NodeResolverPort)
+			fmt.Fprintf(&b, "\t\tiifname != \"lo\" ip daddr { %s } %s dport %s drop\n", strings.Join(dns4, ", "), proto, resolverPorts)
 		}
 	}
 	fmt.Fprintf(&b, "\t\tiifname %s ip daddr { %s } drop\n", wild, strings.Join(addrs4, ", "))
@@ -318,10 +323,12 @@ func renderTunnels(ts []Tunnel, v6verdict string, published []PublishedPort) (st
 
 	// Forward: no client-to-client traffic, no private or link-local destination beyond the node (cloud metadata at
 	// 169.254.169.254, the host provider's LAN), and the MSS clamp in both directions of a tunnel. The destination rules
-	// cover every tunnel, WARP-egress ones included (the WARP table has no filter chain of its own).
+	// cover every tunnel, WARP-egress ones included (the WARP table has no filter chain of its own). The resolver's addresses
+	// are dropped whatever the resolver's state: a packet the dnat took is a local one by now and does not come here.
 	fmt.Fprintf(&b, "\tchain isolate {\n\t\ttype filter hook forward priority filter; policy accept;\n\t\tiifname %s oifname %s drop\n", wild, wild)
 	fmt.Fprintf(&b, "\t\tiifname != %s oifname %s ct state { new, invalid, untracked } drop\n", wild, wild)
 	fmt.Fprintf(&b, "\t\tiifname %s oifname != %s ip daddr { %s } drop\n", wild, wild, nonPublicV4)
+	fmt.Fprintf(&b, "\t\tiifname %s ip daddr { %s, %s } drop\n", wild, dnsdefaults.NodeResolver, dnsdefaults.NodeResolverBlock)
 	fmt.Fprintf(&b, "\t\tiifname %s oifname != %s ip6 daddr { %s } drop\n\t}\n", wild, wild, nonPublicV6)
 	// "IPv6 for clients" off: reject (not drop) what a tunnel sends to the uplink over IPv6. icmpx maps to ICMPv6
 	// "communication administratively prohibited" for IPv6 packets. TCP gets its RST first.

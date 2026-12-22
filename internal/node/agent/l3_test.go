@@ -1188,13 +1188,21 @@ func TestTunnelResolverFollowsFirewall(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no resolver call")
 	}
-	// The port is opened in UFW for as long as there is a tunnel, and only then.
-	opened := func() bool {
+	// The ports are opened in UFW for as long as there is a tunnel, and only then.
+	opened := func() (n int) {
 		udp, tcp := x.host.udpPorts(), x.host.tcpPorts()
-		return slices.Contains(udp[len(udp)-1], hostctl.UDPInboundPort{Port: 15353}) && slices.Contains(tcp[len(tcp)-1], 15353)
+		for _, port := range []uint16{15353, 15354} {
+			if slices.Contains(udp[len(udp)-1], hostctl.UDPInboundPort{Port: port}) {
+				n++
+			}
+			if slices.Contains(tcp[len(tcp)-1], port) {
+				n++
+			}
+		}
+		return n
 	}
-	if !opened() {
-		t.Error("the resolver port is not among the ports the host firewall lets in")
+	if got := opened(); got != 4 {
+		t.Errorf("%d of the 4 resolver ports are among those the host firewall lets in", got)
 	}
 	x.tun.setErr(errors.New("firewall failure"))
 	for len(calls) > 0 {
@@ -1216,8 +1224,8 @@ func TestTunnelResolverFollowsFirewall(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("no removal call")
 	}
-	if opened() {
-		t.Error("the resolver port stays open without a tunnel")
+	if opened() != 0 {
+		t.Error("a resolver port stays open without a tunnel")
 	}
 }
 
@@ -1250,7 +1258,10 @@ func TestNodeResolverOffByDefault(t *testing.T) {
 			t.Fatal(err)
 		}
 		udp, tcp := x.host.udpPorts(), x.host.tcpPorts()
-		return strings.Contains(text, "15353"), slices.Contains(udp[len(udp)-1], hostctl.UDPInboundPort{Port: 15353}) || slices.Contains(tcp[len(tcp)-1], 15353)
+		for _, p := range []uint16{15353, 15354} {
+			port = port || slices.Contains(udp[len(udp)-1], hostctl.UDPInboundPort{Port: p}) || slices.Contains(tcp[len(tcp)-1], p)
+		}
+		return strings.Contains(text, "15353") || strings.Contains(text, "15354"), port
 	}
 	noSettings := state(1, false)
 	noSettings.Settings = nil // a panel that says nothing about it
@@ -1276,6 +1287,33 @@ func TestNodeResolverOffByDefault(t *testing.T) {
 	mustApply(t, x.panel, state(5, false))
 	if len(calls) != 0 {
 		t.Errorf("off: %d more calls", len(calls))
+	}
+}
+
+// An inbound of the owner on a resolver port costs the tunnels the node's DNS, never the VPN.
+func TestBusyResolverPortLeavesTheTunnelRunning(t *testing.T) {
+	calls := make(chan int, 32)
+	x := newL3Tuned(t, 3, false, func(a *Agent) {
+		a.sweepEvery = time.Hour
+		a.cfg.ResolverListen = servedListen(calls)
+	})
+	x.waitConnected()
+	ds := fullState(1, awgInb("inb_a", 15354, "10.66.4", "direct", awgCred("c1")))
+	ds.Settings = &pb.NodeSettings{NodeResolverEnabled: true}
+	r := mustApply(t, x.panel, ds)
+	if r.Status != pb.ApplyStatus_APPLY_STATUS_APPLIED || len(r.Inbounds) != 1 || r.Inbounds[0].State != pb.InboundRunState_INBOUND_RUN_STATE_RUNNING {
+		t.Fatalf("apply: %v", r)
+	}
+	if len(calls) == 0 {
+		t.Fatal("the resolver was not told")
+	}
+	for len(calls) > 0 {
+		if n := <-calls; n != 0 {
+			t.Fatalf("sockets asked for %d addresses", n)
+		}
+	}
+	if udp := x.host.udpPorts(); slices.Contains(udp[len(udp)-1], hostctl.UDPInboundPort{Port: 15353}) {
+		t.Error("a port is open for a resolver that serves nothing")
 	}
 }
 

@@ -1,6 +1,7 @@
 package resolver
 
 import (
+	"context"
 	"encoding/binary"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/miekg/dns"
+	core "github.com/mistgate/mistgate-dns/resolver"
 )
 
 func listen(r *Resolver, tunnels ...string) error {
@@ -26,7 +28,17 @@ func listen(r *Resolver, tunnels ...string) error {
 
 func listenTestPort(t *testing.T) {
 	t.Helper()
-	old := listenPort
+	old, oldBlock := listenPort, listenBlockPort
+	listenPort = freePort(t)
+	for listenBlockPort = freePort(t); listenBlockPort == listenPort; {
+		listenBlockPort = freePort(t)
+	}
+	t.Cleanup(func() { listenPort, listenBlockPort = old, oldBlock })
+}
+
+// freePort is a port that is free for TCP and UDP on 127.0.0.1.
+func freePort(t *testing.T) uint16 {
+	t.Helper()
 	for i := 0; ; i++ { // Windows reserves port ranges for one protocol and not for the other
 		l, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {
@@ -36,14 +48,33 @@ func listenTestPort(t *testing.T) {
 		l.Close()
 		if err == nil {
 			u.Close()
-			listenPort = uint16(l.Addr().(*net.TCPAddr).Port)
-			break
+			return uint16(l.Addr().(*net.TCPAddr).Port)
 		}
 		if i == 64 {
 			t.Fatal(err)
 		}
 	}
-	t.Cleanup(func() { listenPort = old })
+}
+
+// takeSlot returns when the server answered on c, so that c holds its place in the caps before the next dial.
+func takeSlot(t *testing.T, c net.Conn) {
+	t.Helper()
+	c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := c.Write(frame(query(1))); err != nil {
+		t.Fatal(err)
+	}
+	var hdr [2]byte
+	if _, err := io.ReadFull(c, hdr[:]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(c, make([]byte, binary.BigEndian.Uint16(hdr[:]))); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// onBothPorts are the addresses of the two ports of a, without blocking and with it.
+func onBothPorts(a netip.Addr) [2]string {
+	return [2]string{netip.AddrPortFrom(a, listenPort).String(), netip.AddrPortFrom(a, listenBlockPort).String()}
 }
 func TestListenAnswersAndIsIdempotent(t *testing.T) {
 	listenTestPort(t)
@@ -57,27 +88,96 @@ func TestListenAnswersAndIsIdempotent(t *testing.T) {
 	if err := listen(r, "127.0.0.1/8", "127.0.0.1/8"); err != nil || r.ls[netip.MustParsePrefix("127.0.0.1/8")] != first {
 		t.Fatalf("idempotence: %v", err)
 	}
-	addr := netip.AddrPortFrom(a, listenPort).String()
-	for _, network := range []string{"udp", "tcp"} {
-		q := new(dns.Msg)
-		q.SetQuestion("example.com.", dns.TypeA)
-		ans, _, err := (&dns.Client{Net: network, Timeout: time.Second}).Exchange(q, addr)
-		if err != nil || ans.Id != q.Id {
-			t.Fatalf("%s: %v", network, err)
+	addrs := onBothPorts(a)
+	for _, addr := range addrs {
+		for _, network := range []string{"udp", "tcp"} {
+			q := new(dns.Msg)
+			q.SetQuestion("example.com.", dns.TypeA)
+			ans, _, err := (&dns.Client{Net: network, Timeout: time.Second}).Exchange(q, addr)
+			if err != nil || ans.Id != q.Id {
+				t.Fatalf("%s %s: %v", network, addr, err)
+			}
 		}
 	}
 	if err := listen(r); err != nil {
 		t.Fatal(err)
 	}
-	c, err := net.DialTimeout("tcp4", addr, time.Second)
-	if err == nil {
-		c.Close()
-		t.Fatal("listener still open")
+	for _, addr := range addrs {
+		c, err := net.DialTimeout("tcp4", addr, time.Second)
+		if err == nil {
+			c.Close()
+			t.Fatal("listener still open")
+		}
+		q := new(dns.Msg)
+		q.SetQuestion("example.com.", dns.TypeA)
+		if _, _, err := (&dns.Client{Net: "udp", Timeout: 300 * time.Millisecond}).Exchange(q, addr); err == nil {
+			t.Fatal("UDP listener still answers")
+		}
 	}
-	q := new(dns.Msg)
-	q.SetQuestion("example.com.", dns.TypeA)
-	if _, _, err := (&dns.Client{Net: "udp", Timeout: 300 * time.Millisecond}).Exchange(q, addr); err == nil {
-		t.Fatal("UDP listener still answers")
+}
+
+func TestListenBlocksAtTheSecondPortOnly(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	r.SetBlocklist(blocklist(t, "example.com"))
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	for i, addr := range onBothPorts(netip.MustParseAddr("127.0.0.1")) {
+		for _, network := range []string{"udp", "tcp"} {
+			q := new(dns.Msg)
+			q.SetQuestion("example.com.", dns.TypeA)
+			ans, _, err := (&dns.Client{Net: network, Timeout: 5 * time.Second}).Exchange(q, addr)
+			if err != nil {
+				t.Fatalf("%s %s: %v", network, addr, err)
+			}
+			b, err := ans.Pack()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := isBlocked(t, b), i == 1; got != want {
+				t.Errorf("%s %s: blocked %v, want %v", network, addr, got, want)
+			}
+		}
+	}
+}
+
+// One taken socket of the four leaves none of the tunnel's address open, and the error names it.
+func TestListenOpensAllOfATunnelOrNothing(t *testing.T) {
+	listenTestPort(t)
+	r := testResolver()
+	defer r.Listen(nil)
+	addrs := onBothPorts(netip.MustParseAddr("127.0.0.1"))
+	for i, addr := range addrs {
+		for _, network := range []string{"udp4", "tcp4"} {
+			var busy io.Closer
+			var err error
+			if network == "udp4" {
+				busy, err = net.ListenPacket(network, addr)
+			} else {
+				busy, err = net.Listen(network, addr)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			served, err := r.Listen([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/8")})
+			if len(served) != 0 || err == nil || !strings.Contains(err.Error(), addr) {
+				t.Fatalf("%s %s taken: served %v, err %v", network, addr, served, err)
+			}
+			other := addrs[1-i]
+			u, err := net.ListenPacket("udp4", other)
+			if err != nil {
+				t.Fatalf("%s %s taken: a UDP socket was left behind: %v", network, addr, err)
+			}
+			u.Close()
+			l, err := net.Listen("tcp4", other)
+			if err != nil {
+				t.Fatalf("%s %s taken: a TCP socket was left behind: %v", network, addr, err)
+			}
+			l.Close()
+			busy.Close()
+		}
 	}
 }
 func TestListenRetriesFailedAddress(t *testing.T) {
@@ -106,7 +206,7 @@ func TestListenTCPPerClientCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
-	addr := netip.AddrPortFrom(a, listenPort).String()
+	addrs := onBothPorts(a) // the cap is the tunnel's: the two ports share it
 	var cs []net.Conn
 	defer func() {
 		for _, c := range cs {
@@ -114,11 +214,14 @@ func TestListenTCPPerClientCap(t *testing.T) {
 		}
 	}()
 	for i := 0; i < listenConnsPerClient+1; i++ {
-		c, err := net.Dial("tcp4", addr)
+		c, err := net.Dial("tcp4", addrs[i%2])
 		if err != nil {
 			t.Fatal(err)
 		}
 		cs = append(cs, c)
+		if i < listenConnsPerClient {
+			takeSlot(t, c)
+		}
 	}
 	c := cs[len(cs)-1]
 	c.SetReadDeadline(time.Now().Add(time.Second))
@@ -339,18 +442,23 @@ func TestListenOutlivesAPassingErrorAndStopsOnClose(t *testing.T) {
 	}
 	defer r.Listen(nil)
 	l := r.ls[netip.MustParsePrefix("127.0.0.1/8")]
-	tcp := l.tcp.(*net.TCPListener)
-	l.udp.SetReadDeadline(time.Now())
-	tcp.SetDeadline(time.Now())
+	deadline := func(at time.Time) {
+		for i := range l.udp {
+			l.udp[i].SetReadDeadline(at)
+			l.tcp[i].(*net.TCPListener).SetDeadline(at)
+		}
+	}
+	deadline(time.Now())
 	time.Sleep(100 * time.Millisecond)
-	l.udp.SetReadDeadline(time.Time{})
-	tcp.SetDeadline(time.Time{})
+	deadline(time.Time{})
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
-	for _, network := range []string{"udp", "tcp"} {
-		c := &dns.Client{Net: network, Timeout: time.Second}
-		if _, _, err := c.Exchange(q, netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()); err != nil {
-			t.Fatalf("%s after a passing error: %v", network, err)
+	for _, addr := range onBothPorts(netip.MustParseAddr("127.0.0.1")) {
+		for _, network := range []string{"udp", "tcp"} {
+			c := &dns.Client{Net: network, Timeout: time.Second}
+			if _, _, err := c.Exchange(q, addr); err != nil {
+				t.Fatalf("%s %s after a passing error: %v", network, addr, err)
+			}
 		}
 	}
 	if err := listen(r); err != nil {
@@ -392,6 +500,59 @@ func TestListenFreesItsSlots(t *testing.T) {
 	}
 }
 
+// The UDP queue is one for the two ports of a tunnel address: a query waiting at one leaves no place at the other.
+func TestListenUDPQueueIsSharedByThePorts(t *testing.T) {
+	listenTestPort(t)
+	old := listenQueries
+	listenQueries = 1
+	t.Cleanup(func() { listenQueries = old })
+	asked, held := make(chan struct{}, 1), make(chan struct{})
+	release := sync.OnceFunc(func() { close(held) })
+	defer release()
+	r := testResolver()
+	r.r = core.New(core.Options{Upstreams: []string{"192.0.2.1"}, Dial: func(context.Context, string, string) (net.Conn, error) {
+		select {
+		case asked <- struct{}{}:
+		default:
+		}
+		<-held // whatever the deadline: the query keeps its place until the test lets it go
+		return nil, net.ErrClosed
+	}})
+	if err := listen(r, "127.0.0.1/8"); err != nil {
+		t.Fatal(err)
+	}
+	defer r.Listen(nil)
+	addrs := onBothPorts(netip.MustParseAddr("127.0.0.1"))
+	first, err := net.Dial("udp4", addrs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if _, err := first.Write(query(1)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first query did not reach the upstream")
+	}
+	local := new(dns.Msg)
+	local.SetQuestion("example.com.", dns.TypeANY) // answered by the core itself, at once
+	c := &dns.Client{Net: "udp", Timeout: 300 * time.Millisecond}
+	if _, _, err := c.Exchange(local, addrs[1]); err == nil {
+		t.Fatal("the second port has a queue of its own")
+	}
+	release()
+	for end := time.Now().Add(10 * time.Second); ; {
+		if _, _, err := c.Exchange(local, addrs[1]); err == nil {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("the place was not freed")
+		}
+	}
+}
+
 func TestListenTCPTotalCap(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
@@ -399,7 +560,7 @@ func TestListenTCPTotalCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
-	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()
+	addrs := onBothPorts(netip.MustParseAddr("127.0.0.1")) // the cap is the tunnel's: the two ports share it
 	var cs []net.Conn
 	defer func() {
 		for _, c := range cs {
@@ -408,7 +569,7 @@ func TestListenTCPTotalCap(t *testing.T) {
 	}()
 	dial := func(i int) net.Conn { // connection i comes from its own address after every listenConnsPerClient
 		d := net.Dialer{Timeout: time.Second, LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, byte(2+i/listenConnsPerClient))}}
-		c, err := d.Dial("tcp4", addr)
+		c, err := d.Dial("tcp4", addrs[i%2])
 		if err != nil {
 			t.Skip("no more loopback addresses: ", err)
 		}
@@ -416,7 +577,7 @@ func TestListenTCPTotalCap(t *testing.T) {
 		return c
 	}
 	for i := 0; i < listenConns; i++ {
-		dial(i)
+		takeSlot(t, dial(i))
 	}
 	closed := func(c net.Conn) bool {
 		c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))

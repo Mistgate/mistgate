@@ -203,11 +203,11 @@ export function parseAwgConf(text: string): ConfImport {
 }
 // ---- generators ----
 
-/** A random UDP port the way the panel picks one for a new profile: 10000-60000, not 51820 or 55424. */
+/** A random UDP port the way the panel picks one for a new profile: 10000-60000, without WireGuard's and Amnezia's usual ports and the node resolver's (generate.go: randomPort). */
 export function randomPort(rand: (n: number) => number = (n) => crypto.getRandomValues(new Uint32Array(1))[0]! % n): number {
   for (;;) {
     const p = 10000 + rand(50001);
-    if (p !== 51820 && p !== 55424) return p;
+    if (![15353, 15354, 51820, 51821, 55424].includes(p)) return p;
   }
 }
 
