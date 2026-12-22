@@ -164,7 +164,8 @@ func mirrorSetPlanTool() toolDef {
 			if before == "" && len(all.GetMirrors()) >= int(all.GetMax()) {
 				return nil, nil, fmt.Errorf("sub_mirror_limit: max=%d: remove a mirror first", all.GetMax())
 			}
-			r, err := c.cl.SubMirror.CheckSubscriptionMirror(c.e.cfg.Auth.WithPlanning(c.ctx), connect.NewRequest(&submirrorv1.CheckSubscriptionMirrorRequest{NodeId: id, Name: name}))
+			// with the addresses: the card names the one the DNS should hold, and subHostPlan cuts it for the agent
+			r, err := c.cl.SubMirror.CheckSubscriptionMirror(c.e.cfg.Auth.WithPlanning(c.withAddresses()), connect.NewRequest(&submirrorv1.CheckSubscriptionMirrorRequest{NodeId: id, Name: name}))
 			if err != nil {
 				return nil, nil, scrubError(apiError(err))
 			}
