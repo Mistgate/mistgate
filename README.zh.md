@@ -82,56 +82,95 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 
 下面的动图是真实的管理后台，数据是虚构的。
 
-### 在浏览器里添加服务器
-
-输入服务器地址，把它的 SSH 密钥和服务商显示的核对一下。面板用自己的 SSH 密钥或密码登录，检查服务器，在已启用的 UFW 或 firewalld 中开放端口，并安装带签名的 Agent。你也可以自己在服务器上运行一条一次性命令，不给面板 SSH 权限。[添加节点](docs/zh/getting-started/add-node.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="“新节点”窗口：服务器地址、登录、检查和安装步骤，直到节点连上" src="docs/images/readme/addnode-dark-en.webp" width="720"></picture></p>
-
-### 每人一个链接和一个页面
-
-页面上有适用于其手机或电脑的说明、剩余的天数和流量，以及他的设备。页面有五种语言。你在管理后台里限制流量、期限和设备数量，分组决定每个人能用哪些服务器。[用户页面](docs/zh/guide/user-page.md)、[用户与分组](docs/zh/guide/users-and-groups.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="管理后台的用户卡片：流量、订阅链接，以及显示二维码的窗口" src="docs/images/readme/link-dark-en.webp" width="720"></picture></p>
-
-### 客户端视角检测
-
-服务器在线，人却可能连不上。所以面板会为每个节点上的每个协议配置建立一条真实的隧道，并通过它打开两个页面。表格里显示响应时间，或失败的原因。连续失败两次，你会收到告警。
-
-每个节点还会对自己的服务器做 23 项检查，例如磁盘、时钟和证书。其中一些问题面板可以修复，但要等你确认后才执行。[运行状况](docs/zh/operations/health.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="检测表：节点与协议以及响应时间，出问题的节点展开后显示原因" src="docs/images/readme/health-dark-en.webp" width="720"></picture></p>
-
-### 多种协议共用一个 TCP 443
-
-许多网络只放行 TCP 443。一个节点可以在这个端口上同时提供 VLESS、TrustTunnel 和 MTProto。Agent 读取客户端请求的域名，把连接交给对应的服务，不做解密。如果把第二个协议配置放到已被占用的端口，面板会建议把它放在第一个旁边，并显示需要添加的 DNS 记录。[一个 443，多个服务共用](docs/zh/guide/shared-port.md)
-
-<img alt="一个 TCP 443，多个服务：Agent 按客户端请求的域名把连接交给对应的服务" src="docs/zh/diagrams/shared-443.svg" width="720">
-
-### 可以回滚的更新
-
-没有你的操作，节点不会更新。你开始更新后，先更新一个节点，它有最多 5 分钟来通过检查。其余节点随后更新，每批一到两个。没通过的节点会换回原来的版本，更新随之暂停。
-
-面板在你按下按钮后才更新。如果新版本没能连续运行 45 秒而不重启，旧版本和它的数据会恢复。你还可以从面板给服务器安装安全更新、重启服务器。[更新](docs/zh/operations/updates.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="“更新”页面：先更新并检查第一个节点，再继续更新其余节点" src="docs/images/readme/updates-dark-en.webp" width="720"></picture></p>
-
-### AI 准备更改，由你批准
-
-管理后台里有一个助手，它基于云端模型运行，用的是你自己的 API 密钥。它回答问题、准备更改；在你按下**应用**之前，什么都不会发生。你问的内容和它读到的内容会发给你选择的服务商。
-
-外部智能体可以通过 MCP 接入。它对节点、协议配置和共用设置的更改，要等所有者在管理后台批准。改动少数几个用户不需要批准，默认每小时最多 10 个。[助手](docs/zh/guide/assistant.md)、[MCP](docs/zh/reference/mcp.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="助手：一个问题、带建议更改的回答、“批准并应用”，以及说明已应用的一行" src="docs/images/readme/assistant-dark-en.webp" width="720"></picture></p>
+<table>
+<tr>
+<td width="50%">
+<h3>在浏览器里添加服务器</h3>
+<p>输入服务器地址，把它的 SSH 密钥和服务商显示的核对一下。面板用自己的密钥或密码登录，在已启用的 UFW 或 firewalld 中开放端口，并安装带签名的 Agent。你也可以自己在服务器上运行一条一次性命令，不给面板 SSH 权限。</p>
+<p><a href="docs/zh/getting-started/add-node.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="“新节点”窗口：服务器地址、登录、检查和安装步骤，直到节点连上" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>每人一个链接和一个页面</h3>
+<p>页面有五种语言，上面有适用于其手机或电脑的说明、剩余的天数和流量，以及他的设备。流量、期限和设备数量由你限制，分组决定每个人能用哪些服务器。</p>
+<p><a href="docs/zh/guide/users-and-groups.md">用户与分组</a> · <a href="docs/zh/guide/user-page.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="管理后台的用户卡片：流量、订阅链接，以及显示二维码的窗口" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>客户端视角检测</h3>
+<p>服务器在线，人却可能连不上。所以面板每 5 分钟为每个节点上的每个协议配置建立一条真实的隧道。连续失败两次，你会收到告警。每个节点还会对自己的服务器做 23 项检查。</p>
+<p><a href="docs/zh/operations/health.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="检测表：节点与协议以及响应时间，出问题的节点展开后显示原因" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>多种协议共用一个 TCP 443</h3>
+<p>许多网络只放行 TCP 443。一个节点可以在这个端口上同时提供 VLESS、TrustTunnel 和 MTProto。Agent 读取客户端请求的域名，把连接转交过去，不做解密。</p>
+<p><a href="docs/zh/guide/shared-port.md">文档 →</a></p>
+</td>
+<td width="50%"><img alt="一个 TCP 443，多个服务：Agent 按客户端请求的域名把连接交给对应的服务" src="docs/zh/diagrams/shared-443.svg" width="100%"></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>可以回滚的更新</h3>
+<p>没有你的操作，节点不会更新。先更新一个节点，它有最多 5 分钟来通过检查，然后才轮到其余节点。没通过的节点会换回原来的版本，更新随之暂停。面板的新版本如果没能稳定运行，也会换回旧版本。</p>
+<p><a href="docs/zh/operations/updates.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="“更新”页面：先更新并检查第一个节点，再继续更新其余节点" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>AI 准备更改，由你批准</h3>
+<p>助手基于云端模型运行，用的是你自己的 API 密钥，它读到的内容会发给该服务商。在你按下<b>应用</b>之前，什么都不会改变。外部智能体通过 MCP 接入：它对节点、协议配置和共用设置的更改要等你批准。改动少数几个用户不需要批准，默认每小时最多 10 个。</p>
+<p><a href="docs/zh/reference/mcp.md">MCP</a> · <a href="docs/zh/guide/assistant.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="助手：一个问题、带建议更改的回答、“批准并应用”，以及说明已应用的一行" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>用模板生成伪装站点</h3>
+<p>陌生人打开节点或面板，看到的是一个普通网站。选择一个国家和十种类型之一，面板就会生成一个使用该国语言的站点。也可以用你自己的站点。管理后台位于私密路径或私密主机名之后。</p>
+<p><a href="docs/zh/guide/decoy-site.md#从模板创建站点">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="“从模板创建”窗口：国家、类型、新站点的预览和“另一个版本”按钮" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="生成器做出的五种类型的站点依次划过" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>加密备份</h3>
+<p>副本保存到你的 Cloudflare R2 存储桶或文件，在离开面板之前就已加密。恢复时，面板先显示副本里有什么，再做更改；恢复前的数据也会保留。</p>
+<p><a href="docs/zh/operations/backups.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="“从备份恢复”窗口：文件已检查，面板恢复数据后重新上线" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>服务器系统的更新</h3>
+<p>不用逐台登录，就能看到哪些服务器在等待安全更新或重启。可以更新一台，也可以勾选多台依次更新。遇到第一个真正的失败就会停下。</p>
+<p><a href="docs/zh/operations/updates/os.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="“服务器系统”标签：各服务器的内核和待装更新，其中一台正在安装，已完成" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>经 WARP 出口</h3>
+<p>协议配置可以让流量经 Cloudflare WARP 出去，每个节点一个账号。面板会检查隧道是否正常，以及哪些网站屏蔽了它。WARP 中断时，流量不会改从节点自己的地址出去。</p>
+<p><a href="docs/zh/guide/warp.md">文档 →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="节点的 WARP 卡片：隧道正常、出口检查通过；下面一张卡片的隧道已中断" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+</tr>
+</table>
 
 ### 另外还有
 
-- **应对封锁。** [中转](docs/zh/guide/relays.md)让用户经由你的另一个节点到达服务器。[可达性](docs/zh/operations/reachability.md)检测你的服务器在某个国家境内能否打开；它默认关闭，大多数来源只覆盖俄罗斯。协议配置可以经 [WARP](docs/zh/guide/warp.md) 访问互联网。
-- **伪装站点。** 陌生人打开节点或面板，看到的是一个普通网站，可以[从模板生成](docs/zh/guide/decoy-site.md#从模板创建站点)，也可以用你自己的。管理后台只能通过秘密路径或秘密主机名访问。
+- **应对封锁。** [中转](docs/zh/guide/relays.md)让用户经由你的另一个节点到达服务器。[可达性](docs/zh/operations/reachability.md)检测你的服务器在某个国家境内能否打开；它默认关闭，大多数来源只覆盖俄罗斯。
 - **应用的 DNS。** [预设](docs/zh/guide/dns.md)用来选择 DNS 服务器、屏蔽广告，并让某个国家的网站不走 VPN。可以给一个分组，也可以给一个人。
 - **Telegram。** 一个机器人[给管理员发告警](docs/zh/operations/telegram-alerts.md)。另一个在期限或流量用完、服务器不可用时[通知用户](docs/zh/guide/notifications.md)。在你设置之前，两个都是关闭的。
 - **照看服务器。** 查看节点地址的信誉，以及从节点能打开哪些网站（自 [v0.2.3](https://github.com/Mistgate/mistgate/releases/tag/v0.2.3) 起），[用 UFW 关闭服务器的端口](docs/zh/guide/nodes/server.md#服务器)，[阻止 BitTorrent](docs/zh/guide/torrent-protection.md)。
-- **备份。** [加密的副本](docs/zh/operations/backups.md)保存到你的 Cloudflare R2 存储桶或文件。恢复时，面板先显示副本里有什么，再做更改。
 - **面板不需要公网服务器。** 它可以[在家中的 NAT 后面](docs/zh/guide/subscription-host.md)运行，也可以[在 Cloudflare Workers 上](docs/zh/getting-started/install-edge.md)运行（预览版）。这两种方式都还没有经过实际使用的检验。
 
 部分默认值是为俄罗斯的用户选的，都可以在设置里更改。

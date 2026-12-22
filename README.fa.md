@@ -84,56 +84,95 @@ curl -fsSL https://mistgate.app/install.sh | sudo bash -s -- --public-url https:
 
 کلیپ‌های زیر پنل مدیریت واقعی را با داده‌های ساختگی نشان می‌دهند.
 
-### افزودن سرور از مرورگر
-
-نشانی سرور را بنویسید و کلید SSH آن را با چیزی که ارائه‌دهندهٔ سرور نشان می‌دهد مقایسه کنید. پنل با کلید SSH خودش یا با رمز عبور وارد می‌شود، سرور را بررسی می‌کند، پورت‌ها را در UFW یا firewalld فعال باز می‌کند و ایجنت امضاشده را نصب می‌کند. می‌توانید به پنل دسترسی SSH ندهید و خودتان یک فرمان یک‌بارمصرف روی سرور اجرا کنید. [افزودن نود](docs/fa/getting-started/add-node.md)
-
-<p dir="rtl"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="پنجرهٔ «نود جدید»: نشانی سرور، ورود، بررسی‌ها و مرحله‌های نصب تا وصل شدن نود" src="docs/images/readme/addnode-dark-en.webp" width="720"></picture></p>
-
-### یک لینک و یک صفحه برای هر نفر
-
-در این صفحه راهنمای گوشی یا رایانهٔ همان فرد، روزها و ترافیک باقی‌مانده و دستگاه‌هایش آمده است. این صفحه به پنج زبان در دسترس است. در پنل مدیریت، ترافیک، مدت و تعداد دستگاه‌ها را محدود می‌کنید و گروه‌ها مشخص می‌کنند هر نفر کدام سرورها را می‌گیرد. [صفحهٔ کاربر](docs/fa/guide/user-page.md)، [کاربران و گروه‌ها](docs/en/guide/users-and-groups.md)
-
-<p dir="rtl"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="کارت یک کاربر در پنل مدیریت: ترافیک، لینک اشتراک و پنجرهٔ کد QR آن" src="docs/images/readme/link-dark-en.webp" width="720"></picture></p>
-
-### بررسی از دید کلاینت
-
-ممکن است سروری آنلاین باشد ولی کسی نتواند به آن وصل شود. برای همین پنل به هر پروفایل روی هر نود یک تونل واقعی برقرار می‌کند و دو صفحه را از درون آن باز می‌کند. جدول زمان پاسخ یا علت شکست را نشان می‌دهد. بعد از دو شکست پشت سر هم هشدار می‌گیرید.
-
-هر نود 23 بررسی هم روی سرور خودش انجام می‌دهد، از جمله دیسک، ساعت و گواهی‌ها. پنل برای بعضی مشکل‌ها اصلاحی پیشنهاد می‌کند که فقط پس از تأیید شما اجرا می‌شود. [سلامت](docs/en/operations/health.md)
-
-<p dir="rtl"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="جدول بررسی‌ها: نودها و پروتکل‌ها با زمان پاسخ، و یک نود خراب که باز شده تا علت را نشان دهد" src="docs/images/readme/health-dark-en.webp" width="720"></picture></p>
-
-### چند پروتکل روی یک TCP 443
-
-بسیاری از شبکه‌ها فقط TCP 443 را عبور می‌دهند. یک نود می‌تواند روی همین پورت VLESS، TrustTunnel و MTProto را با هم ارائه کند. ایجنت نامی را که کلاینت می‌خواهد می‌خواند و اتصال را بدون رمزگشایی به سرویس درست می‌دهد. وقتی پروفایل دوم را روی پورتی می‌گذارید که گرفته شده، پنل پیشنهاد می‌کند آن را کنار اولی بگذارد و رکورد DNS لازم را نشان می‌دهد. [یک 443 برای همه](docs/en/guide/shared-port.md)
-
-<p dir="rtl"><img alt="یک TCP 443 و چند سرویس: ایجنت هر اتصال را از روی نام درون آن به یک سرویس می‌دهد" src="docs/en/diagrams/shared-443.svg" width="720"></p>
-
-### به‌روزرسانی با امکان بازگشت
-
-نودها بدون شما به‌روز نمی‌شوند. وقتی به‌روزرسانی را شروع می‌کنید، اول یک نود آن را می‌گیرد و تا 5 دقیقه فرصت دارد بررسی‌ها را بگذراند. بقیه یکی‌یکی یا دوتادوتا بعد از آن می‌آیند. نودی که رد شود به نسخهٔ قبلی‌اش برمی‌گردد و به‌روزرسانی متوقف می‌ماند.
-
-پنل وقتی به‌روز می‌شود که شما دکمه را بزنید. اگر نسخهٔ جدید 45 ثانیه بدون راه‌اندازی دوباره کار نکند، نسخهٔ قبلی با داده‌هایش برمی‌گردد. از پنل می‌توانید روی سرورها به‌روزرسانی امنیتی نصب کنید و آن‌ها را دوباره راه بیندازید. [به‌روزرسانی‌ها](docs/en/operations/updates.md)
-
-<p dir="rtl"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="صفحهٔ «به‌روزرسانی‌ها»: نود اول به‌روز و بررسی می‌شود و بعد نوبت بقیه می‌رسد" src="docs/images/readme/updates-dark-en.webp" width="720"></picture></p>
-
-### هوش مصنوعی تغییر را آماده می‌کند، شما تأیید می‌کنید
-
-در پنل مدیریت دستیاری هست که با کلید API خودتان روی یک مدل ابری کار می‌کند. به پرسش‌ها پاسخ می‌دهد و تغییرها را آماده می‌کند؛ تا **اعمال** را نزنید هیچ اتفاقی نمی‌افتد. آنچه می‌پرسید و آنچه دستیار می‌خواند به ارائه‌دهنده‌ای می‌رود که انتخاب کرده‌اید.
-
-یک ایجنت بیرونی می‌تواند از راه MCP وصل شود. تغییرهایش در نودها، پروفایل‌ها و تنظیمات مشترک منتظر تأیید مالک در پنل مدیریت می‌مانند. چند کاربر را می‌تواند بدون تأیید تغییر دهد، به‌طور پیش‌فرض تا 10 نفر در ساعت. [دستیار](docs/en/guide/assistant.md)، [MCP](docs/en/reference/mcp.md)
-
-<p dir="rtl"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="دستیار: یک پرسش، پاسخ با تغییرهای پیشنهادی، «تأیید و اعمال» و سطری که می‌گوید اعمال شد" src="docs/images/readme/assistant-dark-en.webp" width="720"></picture></p>
+<table>
+<tr>
+<td width="50%">
+<h3>افزودن سرور از مرورگر</h3>
+<p>نشانی سرور را بنویسید و کلید SSH آن را با چیزی که ارائه‌دهندهٔ سرور نشان می‌دهد مقایسه کنید. پنل با کلید خودش یا با رمز عبور وارد می‌شود، پورت‌ها را در UFW یا firewalld فعال باز می‌کند و ایجنت امضاشده را نصب می‌کند. می‌توانید به پنل دسترسی SSH ندهید و خودتان یک فرمان یک‌بارمصرف اجرا کنید.</p>
+<p><a href="docs/fa/getting-started/add-node.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="پنجرهٔ «نود جدید»: نشانی سرور، ورود، بررسی‌ها و مرحله‌های نصب تا وصل شدن نود" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>یک لینک و یک صفحه برای هر نفر</h3>
+<p>این صفحه به پنج زبان در دسترس است و راهنمای گوشی یا رایانهٔ همان فرد، روزها و ترافیک باقی‌مانده و دستگاه‌هایش را نشان می‌دهد. ترافیک، مدت و تعداد دستگاه‌ها را شما محدود می‌کنید و گروه‌ها مشخص می‌کنند هر نفر کدام سرورها را می‌گیرد.</p>
+<p><a href="docs/en/guide/users-and-groups.md">گروه‌ها</a> · <a href="docs/fa/guide/user-page.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="کارت یک کاربر در پنل مدیریت: ترافیک، لینک اشتراک و پنجرهٔ کد QR آن" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>بررسی از دید کلاینت</h3>
+<p>ممکن است سروری آنلاین باشد ولی کسی نتواند به آن وصل شود. برای همین پنل هر 5 دقیقه به هر پروفایل روی هر نود یک تونل واقعی برقرار می‌کند. بعد از دو شکست پشت سر هم هشدار می‌گیرید. هر نود 23 بررسی هم روی سرور خودش انجام می‌دهد.</p>
+<p><a href="docs/en/operations/health.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="جدول بررسی‌ها: نودها و پروتکل‌ها با زمان پاسخ، و یک نود خراب که باز شده تا علت را نشان دهد" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>چند پروتکل روی یک TCP 443</h3>
+<p>بسیاری از شبکه‌ها فقط TCP 443 را عبور می‌دهند. یک نود می‌تواند روی همین پورت VLESS، TrustTunnel و MTProto را با هم ارائه کند. ایجنت نامی را که کلاینت می‌خواهد می‌خواند و اتصال را بدون رمزگشایی به سرویس درست می‌دهد.</p>
+<p><a href="docs/en/guide/shared-port.md">مستندات ←</a></p>
+</td>
+<td width="50%"><img alt="یک TCP 443 و چند سرویس: ایجنت هر اتصال را از روی نام درون آن به یک سرویس می‌دهد" src="docs/en/diagrams/shared-443.svg" width="100%"></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>به‌روزرسانی با امکان بازگشت</h3>
+<p>نودها بدون شما به‌روز نمی‌شوند. اول یک نود به‌روز می‌شود و تا 5 دقیقه فرصت دارد بررسی‌ها را بگذراند، بعد نوبت بقیه است. نودی که رد شود به نسخهٔ قبلی‌اش برمی‌گردد و به‌روزرسانی متوقف می‌ماند. پنل هم اگر نسخهٔ جدیدش سرپا نماند، به نسخهٔ قبلی برمی‌گردد.</p>
+<p><a href="docs/en/operations/updates.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="صفحهٔ «به‌روزرسانی‌ها»: نود اول به‌روز و بررسی می‌شود و بعد نوبت بقیه می‌رسد" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>هوش مصنوعی تغییر را آماده می‌کند، شما تأیید می‌کنید</h3>
+<p>دستیار با کلید API خودتان روی یک مدل ابری کار می‌کند و آنچه می‌خواند به ارائه‌دهندهٔ همان مدل می‌رود. تا <b>اعمال</b> را نزنید چیزی عوض نمی‌شود. یک ایجنت بیرونی از راه MCP وصل می‌شود: تغییرهایش در نودها، پروفایل‌ها و تنظیمات مشترک منتظر تأیید شما می‌مانند. چند کاربر را می‌تواند بدون تأیید تغییر دهد، به‌طور پیش‌فرض تا 10 نفر در ساعت.</p>
+<p><a href="docs/en/reference/mcp.md">راهنمای MCP</a> · <a href="docs/en/guide/assistant.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="دستیار: یک پرسش، پاسخ با تغییرهای پیشنهادی، «تأیید و اعمال» و سطری که می‌گوید اعمال شد" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>سایت‌های پوششی از روی قالب</h3>
+<p>غریبه‌ای که نود یا پنل را باز کند یک سایت معمولی می‌بیند. یک کشور و یکی از ده نوع را انتخاب کنید تا پنل سایتی به زبان همان کشور بسازد. می‌توانید سایت خودتان را هم بگذارید. پنل مدیریت پشت یک مسیر یا نام میزبان مخفی است.</p>
+<p><a href="docs/en/guide/decoy-site.md#a-site-from-a-template">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="پنجرهٔ «از روی قالب»: کشور، نوع، پیش‌نمایش سایت جدید و دکمهٔ «نسخهٔ دیگر»" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="پنج سایت از پنج نوع که مولد ساخته یکی پس از دیگری رد می‌شوند" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>پشتیبان‌های رمزگذاری‌شده</h3>
+<p>نسخه‌ها به سطل Cloudflare R2 شما یا به یک فایل می‌روند و پیش از خروج از پنل رمزگذاری می‌شوند. بازیابی پیش از آنکه چیزی را عوض کند، نشان می‌دهد در نسخهٔ پشتیبان چه هست؛ داده‌های قبلی هم می‌مانند.</p>
+<p><a href="docs/en/operations/backups.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="پنجرهٔ «بازیابی از پشتیبان»: فایل بررسی شد، پنل داده‌ها را بازیابی می‌کند و برمی‌گردد" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>به‌روزرسانی سیستم سرورها</h3>
+<p>بی‌آنکه به تک‌تک سرورها وارد شوید، ببینید کدام‌ها منتظر به‌روزرسانی امنیتی یا راه‌اندازی دوباره‌اند. یک سرور را به‌روز کنید یا چند تا را علامت بزنید تا به نوبت انجام شوند. با اولین شکست واقعی، کار متوقف می‌شود.</p>
+<p><a href="docs/en/operations/updates/os.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="زبانهٔ «سیستم سرورها»: سرورها با هسته و به‌روزرسانی‌های منتظر، یکی در حال نصب، انجام شد" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>خروجی از راه WARP</h3>
+<p>یک پروفایل می‌تواند ترافیکش را از راه Cloudflare WARP بیرون بفرستد، با یک حساب برای هر نود. پنل بررسی می‌کند تونل کار می‌کند یا نه و کدام سایت‌ها آن را مسدود کرده‌اند. وقتی WARP قطع باشد، ترافیک از نشانی خود نود بیرون نمی‌رود.</p>
+<p><a href="docs/en/guide/warp.md">مستندات ←</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="کارت WARP یک نود: تونل برقرار است و بررسی خروجی درست است، و پایین‌تر کارتی که تونلش قطع شده" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+</tr>
+</table>
 
 ### و همچنین
 
-- **برای دور زدن مسدودسازی.** یک [رله](docs/en/guide/relays.md) کاربران را از راه نود دیگری از نودهای شما به سرور می‌رساند. بخش [دسترس‌پذیری](docs/en/operations/reachability.md) بررسی می‌کند سرورهایتان از داخل یک کشور باز می‌شوند یا نه؛ به‌طور پیش‌فرض خاموش است و بیشتر منابعش فقط روسیه را پوشش می‌دهند. یک پروفایل می‌تواند از راه [WARP](docs/en/guide/warp.md) به اینترنت برود.
-- **سایت‌های پوششی.** غریبه‌ای که نود یا پنل را باز کند یک سایت معمولی می‌بیند، [ساخته‌شده از روی الگو](docs/en/guide/decoy-site.md#a-site-from-a-template) یا سایت خودتان. پنل مدیریت پشت یک مسیر یا نام میزبان مخفی است.
+- **برای دور زدن مسدودسازی.** یک [رله](docs/en/guide/relays.md) کاربران را از راه نود دیگری از نودهای شما به سرور می‌رساند. بخش [دسترس‌پذیری](docs/en/operations/reachability.md) بررسی می‌کند سرورهایتان از داخل یک کشور باز می‌شوند یا نه؛ به‌طور پیش‌فرض خاموش است و بیشتر منابعش فقط روسیه را پوشش می‌دهند.
 - **تنظیم DNS برای برنامه‌ها.** [پیش‌تنظیم‌ها](docs/en/guide/dns.md) سرورهای DNS را انتخاب می‌کنند، تبلیغ‌ها را می‌بندند و سایت‌های یک کشور را بیرون از VPN می‌فرستند. می‌توانید آن را به یک گروه یا یک نفر بدهید.
 - **تلگرام.** یک ربات [به مدیر هشدار می‌دهد](docs/en/operations/telegram-alerts.md). ربات دیگری وقتی مدت یا ترافیک کاربران تمام می‌شود یا سرورهایشان از کار می‌افتد [به آن‌ها پیام می‌دهد](docs/en/guide/notifications.md). تا راهشان نیندازید هر دو خاموش‌اند.
 - **رسیدگی به سرورها.** اعتبار نشانی نود و سایت‌هایی را که از آن باز می‌شوند ببینید (از نسخهٔ [v0.2.3](https://github.com/Mistgate/mistgate/releases/tag/v0.2.3))، [سرور را با UFW ببندید](docs/en/guide/nodes/server.md#server) و [جلوی BitTorrent را بگیرید](docs/en/guide/torrent-protection.md).
-- **پشتیبان‌گیری.** [نسخه‌های رمزگذاری‌شده](docs/en/operations/backups.md) به سطل Cloudflare R2 شما یا به یک فایل می‌روند. بازیابی پیش از آنکه چیزی را عوض کند، نشان می‌دهد در نسخهٔ پشتیبان چه هست.
 - **پنل بدون سرور عمومی.** پنل می‌تواند [در خانه و پشت NAT](docs/en/guide/subscription-host.md) یا به‌صورت پیش‌نمایش [روی Cloudflare Workers](docs/en/getting-started/install-edge.md) اجرا شود. هیچ‌کدام هنوز در استفادهٔ واقعی محک نخورده‌اند.
 
 بعضی پیش‌فرض‌ها برای کاربران داخل روسیه انتخاب شده‌اند. همه را می‌توان در تنظیمات عوض کرد.

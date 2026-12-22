@@ -82,56 +82,95 @@ VMess, Trojan, Shadowsocks, TUIC и обычный WireGuard не поддерж
 
 В роликах ниже настоящая админка с выдуманными данными.
 
-### Сервер добавляется из браузера
-
-Введи адрес сервера и сверь его SSH-ключ с тем, что показывает хостер. Панель зайдёт со своим SSH-ключом или по паролю, проверит сервер, откроет порты во включённом UFW или firewalld и поставит подписанный агент. Можно и не пускать панель по SSH, а самому выполнить на сервере одноразовую команду. [Добавление ноды](docs/ru/getting-started/add-node.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="Окно «Новая нода»: адрес сервера, вход, проверки и шаги установки, пока нода не подключится" src="docs/images/readme/addnode-dark-en.webp" width="720"></picture></p>
-
-### У каждого человека своя ссылка и страница
-
-На странице по ссылке есть инструкция для его телефона или компьютера, остаток дней и трафика и список его устройств. Страница есть на пяти языках. В админке ты ограничиваешь трафик, срок и число устройств, а группы определяют, какие серверы человек получит. [Страница пользователя](docs/ru/guide/user-page.md), [Пользователи и группы](docs/ru/guide/users-and-groups.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="Карточка человека в админке: трафик, ссылка-подписка и окно с её QR-кодом" src="docs/images/readme/link-dark-en.webp" width="720"></picture></p>
-
-### Проверки глазами клиента
-
-Бывает, что сервер на связи, а люди подключиться не могут. Поэтому панель поднимает настоящий туннель к каждому профилю на каждой ноде и открывает через него две страницы. В таблице видно время ответа или причину сбоя. После двух неудач подряд появляется алерт.
-
-Ещё на каждой ноде идут 23 проверки самого сервера, например диска, часов и сертификатов. Для части проблем панель предлагает исправление и запускает его только после твоего подтверждения. [Здоровье](docs/ru/operations/health.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="Таблица проверок: ноды и протоколы с временем ответа, у ноды со сбоем раскрыта причина" src="docs/images/readme/health-dark-en.webp" width="720"></picture></p>
-
-### Несколько протоколов на одном TCP 443
-
-Во многих сетях открыт только TCP 443. На этом порту одна нода может держать сразу VLESS, TrustTunnel и MTProto. Агент читает имя, которое запрашивает клиент, и передаёт соединение нужному сервису, ничего не расшифровывая. Если поставить второй профиль на занятый порт, панель предложит разместить его рядом с первым и покажет, какую DNS-запись добавить. [Один 443 на всех](docs/ru/guide/shared-port.md)
-
-<img alt="Один TCP 443, несколько сервисов: агент выбирает сервис по имени, которое запросил клиент" src="docs/ru/diagrams/shared-443.svg" width="720">
-
-### Обновления с откатом
-
-Без тебя ноды не обновляются. Когда ты запускаешь обновление, первой его получает одна нода, и у неё есть до 5 минут, чтобы пройти проверки. Остальные идут следом, по одной или по две. Если нода проверку не прошла, к ней возвращается прежняя версия, а обновление встаёт на паузу.
-
-Панель обновляется по кнопке. Если новая версия не проработала 45 секунд без перезапуска, вернётся старая вместе с данными. Обновления безопасности и перезагрузки самих серверов тоже можно запускать из панели. [Обновления](docs/ru/operations/updates.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="Страница «Обновления»: первая нода обновляется и проходит проверку, потом раскатка идёт дальше" src="docs/images/readme/updates-dark-en.webp" width="720"></picture></p>
-
-### ИИ готовит изменения, ты одобряешь
-
-В админке есть ассистент: облачная модель, которую ты подключаешь своим API-ключом. Он отвечает на вопросы о нодах и людях и готовит изменения, но ничего не меняется, пока ты не нажмёшь **Применить**. Твои вопросы и всё, что ассистент прочитал, уходят провайдеру, которого ты выбрал.
-
-Внешний агент подключается через MCP. Его изменения в нодах, профилях и общих настройках ждут, пока владелец одобрит их в админке. Отдельных людей он может менять и без одобрения, по умолчанию до 10 в час. [Ассистент](docs/ru/guide/assistant.md), [MCP-сервер](docs/ru/reference/mcp.md)
-
-<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="Ассистент: вопрос, ответ с предложенными изменениями, «Одобрить и применить» и строка о том, что применено" src="docs/images/readme/assistant-dark-en.webp" width="720"></picture></p>
+<table>
+<tr>
+<td width="50%">
+<h3>Сервер добавляется из браузера</h3>
+<p>Введи адрес сервера и сверь его SSH-ключ с тем, что показывает хостер. Панель зайдёт со своим ключом или по паролю, откроет порты во включённом UFW или firewalld и поставит подписанный агент. Можно и не пускать панель по SSH, а самому выполнить на сервере одноразовую команду.</p>
+<p><a href="docs/ru/getting-started/add-node.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/addnode-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/addnode-light-en.webp"><img alt="Окно «Новая нода»: адрес сервера, вход, проверки и шаги установки, пока нода не подключится" src="docs/images/readme/addnode-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>У каждого человека своя ссылка и страница</h3>
+<p>Страница открывается на пяти языках: там инструкция для телефона или компьютера, остаток дней и трафика, список устройств. Ты ограничиваешь трафик, срок и число устройств, а группы определяют, какие серверы человек получит.</p>
+<p><a href="docs/ru/guide/users-and-groups.md">Группы</a> · <a href="docs/ru/guide/user-page.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/link-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/link-light-en.webp"><img alt="Карточка человека в админке: трафик, ссылка-подписка и окно с её QR-кодом" src="docs/images/readme/link-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Проверки глазами клиента</h3>
+<p>Бывает, что сервер на связи, а люди подключиться не могут. Поэтому каждые 5 минут панель поднимает настоящий туннель к каждому профилю на каждой ноде. После двух неудач подряд появляется алерт. Ещё на каждой ноде идут 23 проверки самого сервера.</p>
+<p><a href="docs/ru/operations/health.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/health-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/health-light-en.webp"><img alt="Таблица проверок: ноды и протоколы с временем ответа, у ноды со сбоем раскрыта причина" src="docs/images/readme/health-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Несколько протоколов на одном TCP 443</h3>
+<p>Во многих сетях открыт только TCP 443. На этом порту одна нода может держать сразу VLESS, TrustTunnel и MTProto. Агент читает имя, которое запрашивает клиент, и передаёт соединение дальше, ничего не расшифровывая.</p>
+<p><a href="docs/ru/guide/shared-port.md">Документация →</a></p>
+</td>
+<td width="50%"><img alt="Один TCP 443, несколько сервисов: агент выбирает сервис по имени, которое запросил клиент" src="docs/ru/diagrams/shared-443.svg" width="100%"></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Обновления с откатом</h3>
+<p>Без тебя ноды не обновляются. Первой идёт одна нода, у неё есть до 5 минут, чтобы пройти проверки, потом остальные. Если нода проверку не прошла, к ней возвращается прежняя версия, а обновление встаёт на паузу. Панель тоже вернётся к старой версии, если новая не удержалась.</p>
+<p><a href="docs/ru/operations/updates.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/updates-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/updates-light-en.webp"><img alt="Страница «Обновления»: первая нода обновляется и проходит проверку, потом раскатка идёт дальше" src="docs/images/readme/updates-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>ИИ готовит изменения, ты одобряешь</h3>
+<p>Ассистент работает на облачной модели с твоим API-ключом, и всё, что он прочитал, уходит её провайдеру. Ничего не меняется, пока ты не нажмёшь <b>Применить</b>. Внешний агент подключается через MCP: его изменения в нодах, профилях и общих настройках ждут твоего одобрения. Отдельных людей он может менять и без него, по умолчанию до 10 в час.</p>
+<p><a href="docs/ru/reference/mcp.md">MCP</a> · <a href="docs/ru/guide/assistant.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/assistant-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/assistant-light-en.webp"><img alt="Ассистент: вопрос, ответ с предложенными изменениями, «Одобрить и применить» и строка о том, что применено" src="docs/images/readme/assistant-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Сайты-ширмы из шаблона</h3>
+<p>Посторонний, который откроет ноду или панель, увидит обычный сайт. Выбери страну и один из десяти видов, и панель соберёт сайт на языке этой страны. Можно поставить и свой. Админка спрятана за секретным путём или именем хоста.</p>
+<p><a href="docs/ru/guide/decoy-site.md#сайт-из-шаблона">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-light-en.webp"><img alt="Окно «Из шаблона»: страна, вид, предпросмотр нового сайта и кнопка «Другой вариант»" src="docs/images/readme/decoys-dark-en.webp" width="100%"></picture><br><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/decoys-sites-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/decoys-sites-light-en.webp"><img alt="Пять сайтов пяти видов, сделанных генератором, проплывают мимо" src="docs/images/readme/decoys-sites-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Зашифрованные бэкапы</h3>
+<p>Копии уходят в твой бакет Cloudflare R2 или в файл и шифруются ещё в панели. Перед восстановлением видно, что лежит в копии, а прежние данные остаются.</p>
+<p><a href="docs/ru/operations/backups.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/backups-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/backups-light-en.webp"><img alt="Окно «Восстановить из бэкапа»: файл проверен, панель восстанавливает данные и возвращается" src="docs/images/readme/backups-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Обновления самих серверов</h3>
+<p>Видно, каким серверам нужны обновления безопасности или перезагрузка, и не надо заходить на каждый. Обнови один сервер или отметь несколько, и они пойдут по очереди. На первом настоящем сбое всё остановится.</p>
+<p><a href="docs/ru/operations/updates/os.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/os-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/os-light-en.webp"><img alt="Вкладка «Системы серверов»: серверы с ядрами и ожидающими обновлениями, один их ставит, готово" src="docs/images/readme/os-dark-en.webp" width="100%"></picture></td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Выход через WARP</h3>
+<p>Профиль может выпускать трафик через Cloudflare WARP, по одному аккаунту на ноду. Панель проверяет, работает ли туннель и какие сайты его блокируют. Если WARP упал, трафик не пойдёт с адреса самой ноды.</p>
+<p><a href="docs/ru/guide/warp.md">Документация →</a></p>
+</td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/warp-dark-en.webp"><source media="(prefers-color-scheme: light)" srcset="docs/images/readme/warp-light-en.webp"><img alt="Карточка WARP ноды: туннель работает и проверка выхода проходит, ниже карточка, где туннель упал" src="docs/images/readme/warp-dark-en.webp" width="100%"></picture></td>
+</tr>
+</table>
 
 ### И ещё
 
-- **Обход блокировок.** [Ретрансляция](docs/ru/guide/relays.md) ведёт людей на сервер через другую твою ноду. [Доступность](docs/ru/operations/reachability.md) проверяет, открываются ли серверы изнутри страны; по умолчанию она выключена, и большинство источников работает только в России. Профиль может выходить в интернет через [WARP](docs/ru/guide/warp.md).
-- **Сайты-ширмы.** Посторонний, который откроет ноду или панель, увидит обычный сайт: [собранный из шаблона](docs/ru/guide/decoy-site.md#сайт-из-шаблона) или твой собственный. Админка спрятана за секретным путём или именем хоста.
+- **Обход блокировок.** [Ретрансляция](docs/ru/guide/relays.md) ведёт людей на сервер через другую твою ноду. [Доступность](docs/ru/operations/reachability.md) проверяет, открываются ли серверы изнутри страны; по умолчанию она выключена, и большинство источников работает только в России.
 - **DNS для приложений.** [Пресеты](docs/ru/guide/dns.md) задают DNS-серверы, блокируют рекламу и пускают сайты страны мимо VPN. Пресет можно дать группе или одному человеку.
 - **Telegram.** Один бот шлёт [алерты админу](docs/ru/operations/telegram-alerts.md). Другой [пишет людям](docs/ru/guide/notifications.md), когда кончается срок или трафик или не работают их серверы. Пока ты их не настроишь, оба выключены.
 - **Уход за серверами.** Можно посмотреть репутацию адреса ноды и какие сайты с неё открываются (с [v0.2.3](https://github.com/Mistgate/mistgate/releases/tag/v0.2.3)), [закрыть сервер через UFW](docs/ru/guide/nodes/server.md#сервер), [блокировать BitTorrent](docs/ru/guide/torrent-protection.md).
-- **Бэкапы.** [Зашифрованные копии](docs/ru/operations/backups.md) уходят в твой бакет Cloudflare R2 или в файл. Перед восстановлением панель покажет, что лежит в копии, и только потом что-то изменит.
 - **Панель без публичного сервера.** Она может работать [дома за NAT](docs/ru/guide/subscription-host.md) или [на Cloudflare Workers](docs/ru/getting-started/install-edge.md), это пока предварительная версия. Оба варианта в деле ещё не проверены.
 
 Часть настроек по умолчанию рассчитана на людей в России. Всё это можно поменять.
