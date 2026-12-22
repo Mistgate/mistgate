@@ -31,6 +31,26 @@
     tr: { load: "Yükleniyor…", fail: "Panel yüklenemedi. Sayfayı yenile.", reload: "Yenile" },
   }[lang];
 
+  // The cached logo as a node, or null. What the browser stores for this address is not trusted: the panel's own public site
+  // can share the address and write there. So the logo is parsed as XML, never as HTML, and shown only when it is made of
+  // nothing but the shapes that sanitizeLogo (lib/brand.ts) leaves: no link, no handler, no other markup.
+  function safeLogo(source) {
+    if (typeof source !== "string") return null;
+    var svg = new DOMParser().parseFromString(source, "image/svg+xml").documentElement;
+    var tags = /^(svg|g|path|rect|circle|ellipse|line|polygon|polyline|defs|clipPath|mask|linearGradient|radialGradient|stop|title)$/i;
+    var safe = [svg].concat(Array.prototype.slice.call(svg.querySelectorAll("*"))).every(function (el) {
+      return (
+        el.namespaceURI === "http://www.w3.org/2000/svg" &&
+        tags.test(el.localName) &&
+        Array.prototype.every.call(el.attributes, function (a) {
+          if (a.name === "style") return /^fill:var\(--logo-[wld]\)$/.test(a.value);
+          return a.name === "xmlns" || (!/^on|href|:/i.test(a.name) && !/url\((?!#[\w-]+\)$)/i.test(a.value));
+        })
+      );
+    });
+    return safe && svg.localName === "svg" ? doc.importNode(svg, true) : null;
+  }
+
   function fill() {
     var el = doc.getElementById("mg-splash");
     if (!el) return;
@@ -49,11 +69,10 @@
         el.querySelector(".sp-a").textContent = cached.w[0].slice(0, 24);
         el.querySelector(".sp-b").textContent = cached.w[1].slice(0, 24);
       }
-      var logo = cached && cached.l;
-      // sanitized when it was cached; checked again because it goes in as markup
-      if (typeof logo === "string" && /^<svg[\s>]/.test(logo) && !/<script|<foreignObject|\son\w+\s*=|javascript:/i.test(logo)) {
+      var logo = safeLogo(cached && cached.l);
+      if (logo) {
         var mark = el.querySelector(".sp-mark");
-        mark.innerHTML = logo;
+        mark.replaceChildren(logo);
         mark.setAttribute("data-kind", "custom"); // an uploaded logo only breathes as a whole
       }
     } catch {}

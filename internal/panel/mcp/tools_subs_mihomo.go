@@ -37,9 +37,9 @@ const (
 	mihomoWindowBytes = 12 << 10
 	// maxMihomoArgsJSON is the stored plan of a template of 64 KiB, which JSON escaping may make longer.
 	maxMihomoArgsJSON = 192 << 10
-	maxHostChars      = 100
-	// maxAddressChars is one line of what a template connects to; a host name is at most 253.
-	maxAddressChars = 300
+	maxHostChars      = 255 // a whole host name: a cut one could hide whose it is
+	// maxAddressChars bounds one side of a line of what a template connects to: a list of domains for a DNS server is long.
+	maxAddressChars = 2000
 
 	// The settings list can have 20 templates: give their warning samples at most 10 KiB together.
 	mihomoListWarningBytes = 512
@@ -426,7 +426,16 @@ func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool
 		facts = append(facts, Fact{Key: "bytes", Value: strconv.Itoa(len(t.Yaml))}, Fact{Key: "sha256_12", Value: hashText(t.Yaml)[:12]})
 	}
 	hostText := "none"
-	if hosts := templateHosts(t.Yaml); len(hosts) > 0 {
+	docs, err := templateDocs(t)
+	if err != nil {
+		return nil, err
+	}
+	// the text as it is written, and its values as the apps read them: an escaped address is only in the second
+	text := []string{t.Yaml}
+	for _, doc := range docs {
+		eachString(doc, func(s string) { text = append(text, s) })
+	}
+	if hosts := templateHosts(strings.Join(text, "\n")); len(hosts) > 0 {
 		hostText = strings.Join(hosts, ", ")
 	}
 	hostFacts, err := approvalTextFacts("hosts", hostText)
@@ -434,7 +443,7 @@ func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool
 		return nil, err
 	}
 	facts = append(facts, hostFacts...)
-	addresses, err := templateAddressFacts(t)
+	addresses, err := templateAddressFacts(docs)
 	if err != nil {
 		return nil, err
 	}
@@ -454,15 +463,80 @@ func mihomoTemplateFacts(ch *mihomoChange, groups map[string]string, autoOn bool
 // templateAddressSections are the lines of the card about what a template connects to, by the section of the template.
 var templateAddressSections = []string{"proxies", "dns", "hosts", "proxy-providers", "rule-providers"}
 
-// templateAddressFacts is what a template connects people's apps to, over the common text and the variant of each of its
-// groups: its own servers (at any depth), its DNS servers, its pinned hosts and where each provider is downloaded from.
-func templateAddressFacts(t *adminv1.MihomoTemplate) ([]Fact, error) {
+// templateDocs is what a template says, parsed: the common text and the variant of each of its groups, every one once.
+func templateDocs(t *adminv1.MihomoTemplate) ([]map[string]any, error) {
+	var docs []map[string]any
+	seen := map[string]bool{}
+	for _, group := range append([]string{""}, t.GetGroupIds()...) {
+		text, err := subsettings.ResolveMihomoGroup(t.GetYaml(), group)
+		if err == nil && seen[text] {
+			continue
+		}
+		seen[text] = true
+		var doc map[any]any
+		if err != nil || yaml.Unmarshal([]byte(text), &doc) != nil {
+			return nil, errors.New("the template cannot be read, so it cannot be shown for approval")
+		}
+		docs = append(docs, stringKeys(doc).(map[string]any))
+	}
+	return docs, nil
+}
+
+// stringKeys is v with the keys of its mappings as text. A mapping with one key of another type (1: x) is a type of its own
+// in Go; the apps read such a template all the same.
+func stringKeys(v any) any {
+	switch v := v.(type) {
+	case []any:
+		for i := range v {
+			v[i] = stringKeys(v[i])
+		}
+	case map[string]any:
+		for k := range v {
+			v[k] = stringKeys(v[k])
+		}
+	case map[any]any:
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			out[fmt.Sprint(k)] = stringKeys(x)
+		}
+		return out
+	}
+	return v
+}
+
+func eachString(v any, f func(string)) {
+	switch v := v.(type) {
+	case string:
+		f(v)
+	case []any:
+		for _, x := range v {
+			eachString(x, f)
+		}
+	case map[string]any:
+		for k, x := range v {
+			f(k)
+			eachString(x, f)
+		}
+	}
+}
+
+// templateAddressFacts is what a template connects people's apps to: its own servers (at any depth), its DNS servers, its
+// pinned hosts and where each provider is downloaded from.
+func templateAddressFacts(docs []map[string]any) ([]Fact, error) {
 	found := map[string]map[string]bool{}
-	add := func(section, line string) {
+	tooLong := false
+	// add is one line: an address, and what it is for when that is known. Each side is cleaned alone, so that the words of
+	// one cannot take the other with them (secret key: ...).
+	add := func(section, what, sep, address string) {
+		tooLong = tooLong || utf8.RuneCountInString(what) > maxAddressChars || utf8.RuneCountInString(address) > maxAddressChars
+		line := clean(address, maxAddressChars)
+		if sep != "" {
+			line = clean(what, maxAddressChars) + sep + line
+		}
 		if found[section] == nil {
 			found[section] = map[string]bool{}
 		}
-		found[section][clean(line, maxAddressChars)] = true
+		found[section][line] = true
 	}
 	// each is every string of a value that may be one string or a list
 	each := func(v any, f func(string)) {
@@ -476,6 +550,15 @@ func templateAddressFacts(t *adminv1.MihomoTemplate) ([]Fact, error) {
 			}
 		}
 	}
+	// field is every value of a key of a server or a provider: the apps take these keys in any case
+	field := func(m map[string]any, key string) (out []any) {
+		for k, v := range m {
+			if v != nil && strings.EqualFold(k, key) {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
 	var servers func(any)
 	servers = func(v any) {
 		switch v := v.(type) {
@@ -484,36 +567,25 @@ func templateAddressFacts(t *adminv1.MihomoTemplate) ([]Fact, error) {
 				servers(x)
 			}
 		case map[string]any:
-			if server, ok := v["server"]; ok && server != nil {
-				line := fmt.Sprint(server)
-				if port, ok := v["port"]; ok {
-					line = net.JoinHostPort(line, fmt.Sprint(port))
+			for _, server := range field(v, "server") {
+				line, name, sep := fmt.Sprint(server), "", ""
+				for _, port := range field(v, "port") {
+					line = net.JoinHostPort(fmt.Sprint(server), fmt.Sprint(port))
 				}
-				if name, ok := v["name"]; ok {
-					line = clean(fmt.Sprint(name), 60) + ": " + line
+				for _, n := range field(v, "name") {
+					name, sep = fmt.Sprint(n), ": "
 				}
-				add("proxies", line)
-				each(v["dns"], func(s string) { add("dns", s) }) // a WireGuard server's own resolvers
+				add("proxies", name, sep, line)
+				for _, dns := range field(v, "dns") { // a WireGuard server's own resolvers
+					each(dns, func(s string) { add("dns", "", "", s) })
+				}
 			}
 			for _, x := range v {
 				servers(x)
 			}
 		}
 	}
-	seen := map[string]bool{}
-	for _, group := range append([]string{""}, t.GetGroupIds()...) {
-		text, err := subsettings.ResolveMihomoGroup(t.GetYaml(), group)
-		if err != nil {
-			return nil, errors.New("the template cannot be read, so it cannot be shown for approval")
-		}
-		if seen[text] {
-			continue
-		}
-		seen[text] = true
-		var doc map[string]any
-		if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
-			return nil, errors.New("the template cannot be read, so it cannot be shown for approval")
-		}
+	for _, doc := range docs {
 		for key, section := range doc {
 			switch key {
 			case "dns", "hosts": // their own lines below
@@ -527,28 +599,35 @@ func templateAddressFacts(t *adminv1.MihomoTemplate) ([]Fact, error) {
 			case key == "nameserver-policy" || key == "proxy-server-nameserver-policy":
 				policy, _ := v.(map[string]any)
 				for domain, to := range policy {
-					each(to, func(s string) { add("dns", domain+" -> "+s) })
+					each(to, func(s string) { add("dns", domain, " -> ", s) })
 				}
 			case key == "listen" || key != "fallback-filter" && (strings.Contains(key, "nameserver") || key == "fallback"):
-				each(v, func(s string) { add("dns", s) })
+				each(v, func(s string) { add("dns", "", "", s) })
 			}
 		}
 		hosts, _ := doc["hosts"].(map[string]any)
 		for domain, to := range hosts {
-			each(to, func(s string) { add("hosts", domain+" -> "+s) })
+			each(to, func(s string) { add("hosts", domain, " -> ", s) })
 		}
 		for _, key := range []string{"proxy-providers", "rule-providers"} {
 			providers, _ := doc[key].(map[string]any)
 			for name, v := range providers {
 				p, _ := v.(map[string]any)
-				from := fmt.Sprint(p["type"])
-				if u, ok := p["url"].(string); ok {
-					// the host only: a provider's address usually carries the owner's token
-					from = strings.Join(templateHosts(u), ", ")
+				from := field(p, "type")
+				if urls := field(p, "url"); len(urls) > 0 {
+					from = nil
+					for _, u := range urls { // the host only: a provider's address usually carries the owner's token
+						from = append(from, strings.Join(templateHosts(fmt.Sprint(u)), ", "))
+					}
 				}
-				add(key, clean(name, 60)+": "+from)
+				for _, f := range from {
+					add(key, name, ": ", fmt.Sprint(f))
+				}
 			}
 		}
+	}
+	if tooLong {
+		return nil, fmt.Errorf("an address of the template cannot be shown whole in approval (limit %d characters)", maxAddressChars)
 	}
 	var facts []Fact
 	for _, section := range templateAddressSections {

@@ -232,8 +232,9 @@ func (d *decoy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // own and reach nothing stored for the panel; its fonts and requests to its own files then need CORS.
 // Only the browser of a signed-in admin gets these headers (Server.adminBrowser). Everyone else has nothing here to protect,
 // and a header that ordinary sites do not send would let a scan find every panel with such a site.
-// ponytail: an admin who follows a link from another site comes without the (SameSite=Strict) cookie and gets the page
-// unsandboxed; the session cookie is HttpOnly and the admin's path is secret, so its scripts still have nowhere to go.
+// ponytail: an admin who is not signed in yet, or follows a link from another site (the cookie is SameSite=Strict), gets the
+// page unsandboxed. Its scripts do not learn the cookie (HttpOnly) or the admin's path (secret), but they can write what the
+// origin stores, so the admin trusts nothing it reads from there (web/public/splash.js).
 // The owner's directory and the built-in page are served as they are.
 func (d *decoy) isolate(w http.ResponseWriter, r *http.Request) {
 	if d.lib == nil {

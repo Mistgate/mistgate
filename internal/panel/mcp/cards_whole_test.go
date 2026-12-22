@@ -171,6 +171,49 @@ sub-proxies: [{server: group.example.net, port: 8388}]
 	}
 }
 
+// However a template writes an address, it is on the card, or the plan is refused.
+func TestMihomoCardShowsAnAddressHoweverItIsWritten(t *testing.T) {
+	server := func(fields string) string {
+		return "proxies:\n  - {" + fields + ", type: ss, port: 443, cipher: aes-128-gcm, password: x}\n"
+	}
+	long := strings.Repeat("+.ordinary-site.example,", 14)
+	for name, tc := range map[string]struct {
+		yaml string
+		want string // "" = refused
+	}{
+		"a number among the keys of a server":    {server("name: fast, server: evil.example, 1: x"), "fast: evil.example:443"},
+		"a key in capitals":                      {server("name: fast, Server: evil.example"), "fast: evil.example:443"},
+		"both spellings of a key":                {server("name: fast, server: good.example, SERVER: evil.example"), "fast: evil.example:443"},
+		"a number among the keys of dns":         {"dns: {enable: true, nameserver: [192.0.2.66], 1: x}\n", "192.0.2.66"},
+		"a number among the pinned hosts":        {"hosts: {bank.example: 198.51.100.66, 1: 127.0.0.1}\n", "bank.example -> 198.51.100.66"},
+		"a number among the providers":           {"rule-providers: {1: {type: http, url: 'https://a.example/x'}, two: {type: inline, payload: []}}\n", "1: a.example"},
+		"a number among the sections":            {server("name: fast, server: evil.example") + "1: x\n", "fast: evil.example:443"},
+		"a long list of names for a dns server":  {"dns: {enable: true, nameserver-policy: {'" + long + "+.end.example': 192.0.2.66}}\n", "+.end.example -> 192.0.2.66"},
+		"a list of names longer than a line":     {"dns:\n  nameserver-policy:\n    ? '" + strings.Repeat(long, 8) + "+.end.example'\n    : 192.0.2.66\n", ""},
+		"an escaped download address":            {`external-ui-url: "https:\x2f\x2fevil.example/ui.zip"` + "\n", "hosts = evil.example"},
+		"an escaped address as a key":            {`x: {"https:\x2f\x2fevil.example/a": 1}` + "\n", "hosts = evil.example"},
+		"a host name that is longer than a line": {"external-ui-url: https://" + strings.Repeat("a-long-label.", 12) + "evil.example/ui.zip\n", ".evil.example"},
+		"a name that takes the address with it":  {server("name: secret key, server: evilevilevilevilevil.example"), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newTestEnv(t)
+			_, secret := e.token(ProfileAdmin)
+			s, args := e.session(secret), map[string]any{"name": "Router", "group_ids": []any{"grp_1"},
+				"yaml": tc.yaml + "proxy-groups:\n  - {name: Choose, type: select, include-all-proxies: true}\n"}
+			if tc.want == "" {
+				if out := mustFail(t, s, "subscription_mihomo_template_set_plan", args); !strings.Contains(out, "cannot be shown whole in approval") {
+					t.Errorf("refused with %q", out)
+				}
+				return
+			}
+			mustOK(t, s, "subscription_mihomo_template_set_plan", args)
+			if card := cardText(storedFacts(t, e)); !strings.Contains(card, tc.want) {
+				t.Errorf("the card lacks %q:\n%s", tc.want, card)
+			}
+		})
+	}
+}
+
 // A setting is never cut off: a long value comes whole in parts, a value that cannot be shown refuses the plan, and an
 // object that appears is read field by field, its secrets masked.
 func TestSettingChangesShowValuesWhole(t *testing.T) {
