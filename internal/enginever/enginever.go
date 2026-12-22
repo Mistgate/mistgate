@@ -17,7 +17,7 @@ const (
 	Hysteria  = "v2.14.1"
 	Xray      = "v26.11.9"
 	AmneziaWG = "v3.1.20261116"
-	Mist      = "v1.0.0-rc.1"
+	Mist      = "v1.0.0-rc.2"
 )
 
 // Version is what may be shown of an engine. Zero: the software has no number of its own (TrustTunnel and MTProto are part of
