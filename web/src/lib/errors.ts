@@ -29,6 +29,7 @@ export const errorCodes = [
   "node_retired",
   // a group's own form that would switch on a node the owner holds back from it (UpdateGroup, "node=<id>"): the node is given from its page
   "node_held",
+  "node_resolver_country_unconfirmed",
   "sub_address_missing",
   "preset_is_default",
   "preset_builtin",
