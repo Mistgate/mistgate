@@ -95,7 +95,8 @@ For a change to `docs/`, also build the documentation site; it fails on a broken
 pnpm --dir site install --frozen-lockfile && pnpm --dir site build && pnpm --dir site test
 ```
 
-A pull request that changes only `docs/`, `design/`, `video/`, the root `*.md` files and `.github/assets` runs the jobs `docs` and
+A pull request that changes only `docs/`, `design/`, `video/`, the root `*.md` files, `llms.txt`, `.github/assets` and the
+issue templates runs the jobs `docs` and
 `site` alone, the others are skipped (`scripts/ci-code-changed.sh`); a new commit of a pull request ends the run of the one before.
 A commit of `main` always gets a full run.
 

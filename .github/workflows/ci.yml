@@ -271,13 +271,18 @@ jobs:
       - run: pnpm --dir site install --frozen-lockfile
       - run: pnpm --dir site build
       - run: pnpm --dir site test
-      # The Go tests that read docs/ (job go runs them with the rest when it runs): every MCP tool in the reference, the assistant's limit.
+      # The Go tests that read docs/ (job go runs them with the rest when it runs): every MCP tool in the reference, the assistant's limit,
+      # the installer's unit.
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         if: needs.changes.outputs.code != 'true'
         with:
           go-version-file: go.mod
       - if: needs.changes.outputs.code != 'true'
-        run: go test -count=1 -run '^(TestEveryToolIsInTheReference|TestToolCallLimitIsWhatTheTextsSay)$' ./internal/panel/mcp/ ./internal/panel/assistant/
+        shell: bash # pipefail
+        run: |
+          tests="TestEveryToolIsInTheReference TestToolCallLimitIsWhatTheTextsSay TestInstallerUnitMatchesDocs"
+          go test -count=1 -v -run "^(${tests// /|})\$" ./internal/panel/mcp/ ./internal/panel/assistant/ ./scripts/ | tee "$RUNNER_TEMP/docs.log"
+          for t in $tests; do grep -q "^--- PASS: $t " "$RUNNER_TEMP/docs.log"; done # a renamed test must not pass for a proof
 
   site:
     # mistgate.app as one folder: the docs (site/build.mjs) and the landing (landing/pipeline, then the Rust page generator
