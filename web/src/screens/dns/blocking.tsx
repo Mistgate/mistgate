@@ -134,9 +134,9 @@ function NodeRow({ node }: { node: Plain<Node> }) {
       ? t("dn.bk.nodeOff")
       : mute.includes(r.state)
         ? resolverWord(t, r.state, true)
-      : r.blockNames === 0
-        ? t("dn.bk.nodeNone")
-        : t.n("dn.bk.names", r.blockNames, { n: fmt.num(r.blockNames, 0), ago: fmt.ago(r.blockUpdatedUnix) });
+        : r.blockNames === 0
+          ? t("dn.bk.nodeNone")
+          : t.n("dn.bk.names", r.blockNames, { n: fmt.num(r.blockNames, 0), ago: fmt.ago(r.blockUpdatedUnix) });
   return (
     <li className="bk-nd">
       <Flag code={node.countryCode} size={14} />

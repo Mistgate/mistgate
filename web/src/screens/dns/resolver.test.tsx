@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, type ReactNode } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
@@ -117,6 +117,7 @@ describe("the states of a node", () => {
     ["no answer", S.DOWN, true, {}, "no answer", en["rsv.why.down"]],
     ["trouble in some AmneziaWG tunnels", S.DEGRADED, true, {}, "trouble in AmneziaWG", en["rsv.why.awg"]],
     ["no fresh report", S.UNKNOWN, true, { checkedUnix: NOW - 18 * 60 }, "no data", "No fresh report. Last check 18 min ago"],
+    ["just switched on, the last report is about the forwarding", S.UNKNOWN, true, { mode: M.STANDBY, addressGiven: true }, "no data", en["rsv.ex.first"]],
     ["no report at all", S.UNKNOWN, true, { checkedUnix: 0 }, "no data", "No fresh report"],
     ["off", S.OFF, false, {}, "off", en["rsv.why.off"]],
     ["off, a subscription may carry its address", S.OFF, false, { mode: M.STANDBY, addressGiven: true }, "off", en["rsv.why.standby"]],
@@ -158,6 +159,12 @@ describe("the numbers", () => {
     expect(numbers()).toEqual(["680", "86%", "12%", "0.1.8"]);
     expect(text()).not.toContain("50%");
     expect(text()).not.toContain("25%");
+  });
+
+  it("a few blocked queries are not zero", async () => {
+    answers([node("de1", S.OK, true, { day: day(1000, 996, 4) }), node("nl1", S.OK, true, { day: day(1000, 0, 0) })]);
+    await mount();
+    expect([cell("de1", "z"), cell("nl1", "z")]).toEqual(["<1%", "0%"]);
   });
 
   it("are a dash without queries, never a zero share", async () => {
@@ -230,8 +237,30 @@ describe("the answer in words", () => {
     expect(text()).toContain(en["rsv.plus.roots"]);
     expect(numbers()).toEqual([]);
     expect(text()).not.toContain(en["rsv.qpm"]);
-    expect(text()).toContain(en["rsv.nobody.preset"]);
     expect(text()).not.toContain(en["rsv.who"]);
+  });
+
+  it("off on all nodes: whom a switch would move depends on who has the preset", async () => {
+    const off = [node("de1", S.OFF, false), node("nl1", S.OFF, false)];
+    const again = async (presets: object[], nodes = off) => {
+      act(() => root?.unmount());
+      host?.remove();
+      answers(nodes);
+      api.listDnsPresets.mockResolvedValue({ presets, providers: [], clientSupport: [] });
+      await mount();
+    };
+    answers(off);
+    await mount(); // two people have it
+    expect(text()).toContain(en["rsv.inUse"]);
+    expect(text()).not.toContain(en["rsv.nobody"]);
+    await again([{ id: "dns_builtin_node", userCount: 0 }]);
+    expect(text()).toContain(`${en["rsv.nobody"]}. ${en["rsv.nobody.preset"]}`);
+    expect(text()).not.toContain(en["rsv.inUse"]);
+    await again([{ id: "dns_builtin_node", userCount: 0 }], [node("de1", S.OFF, false, { mode: M.STANDBY, addressGiven: true })]);
+    expect(text()).toContain(en["rsv.inUse"]);
+    await again([]);
+    expect(text()).toContain(en["rsv.nobody"]);
+    expect(text()).not.toContain(en["rsv.nobody.preset"]);
   });
 
   it("a node that is off but still forwards and does not answer is trouble, not \"off on all nodes\"", async () => {
@@ -406,6 +435,25 @@ describe("a node in Russia", () => {
     await click(button(en["rsv.ru.go"]));
     expect(api.updateNode).toHaveBeenLastCalledWith({ nodeId: "nod_de1", nodeResolverEnabled: true, nodeResolverCountryConfirmed: true });
   });
+});
+
+it("the panel asks about Russia when the tab is gone: the refusal is said, not lost", async () => {
+  answers([node("de1", S.OFF, false)]);
+  const call = deferred();
+  api.updateNode.mockReturnValue(call.promise);
+  let hide = () => {};
+  function Page() {
+    const [shown, set] = useState(true);
+    hide = () => set(false);
+    return shown ? <ResolverTab /> : null;
+  }
+  await mount(<Page />);
+  await click(sw("de1"));
+  act(() => hide());
+  call.no(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+  await settle();
+  expect(dialog()).toBeNull();
+  expect(text()).toContain(en["err.node_resolver_country_unconfirmed"]);
 });
 
 describe("no table", () => {

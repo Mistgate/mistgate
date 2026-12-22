@@ -91,12 +91,13 @@ export type CardKind = keyof typeof cards;
 export const cardKinds = Object.keys(cards) as CardKind[];
 export const cardKindOf = (s: string | null): CardKind | undefined => cardKinds.find((k) => k === s);
 
-const stub = nodesApi as unknown as Record<string, unknown>;
+/** Asked for when a scene starts, not on import: a test that mocks the api without `nodes` still loads this file. */
+const stub = () => nodesApi as unknown as Record<string, unknown>;
 const later = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The panel of the scenes: a node in Russia asks to confirm, "refuse" says no to every change, the rest go through after a moment. */
 export function installUpdateNode(refuse: boolean, inRussia: (id: string) => boolean, apply: (id: string, on: boolean) => void) {
-  stub.updateNode = async (req: { nodeId: string; nodeResolverEnabled?: boolean; nodeResolverCountryConfirmed?: boolean }) => {
+  stub().updateNode = async (req: { nodeId: string; nodeResolverEnabled?: boolean; nodeResolverCountryConfirmed?: boolean }) => {
     await later(400);
     if (refuse) throw new ConnectError("the panel does not answer", Code.Unavailable);
     if (req.nodeResolverEnabled && inRussia(req.nodeId) && !req.nodeResolverCountryConfirmed) throw new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition);
@@ -108,17 +109,17 @@ export function installUpdateNode(refuse: boolean, inRussia: (id: string) => boo
 /** GetResolverFleet of a scene, answered here; a switch turned in the scene changes what the next read says, like a node that reported. */
 export function installFleet(state: string, refuse: boolean) {
   if (state === "load") {
-    stub.getResolverFleet = () => new Promise(() => {});
+    stub().getResolverFleet = () => new Promise(() => {});
     return;
   }
   if (state === "error" || state === "none") {
-    stub.getResolverFleet = async () => {
+    stub().getResolverFleet = async () => {
       throw state === "none" ? new ConnectError("not built", Code.Unimplemented) : new ConnectError("the panel does not answer", Code.Unavailable);
     };
     return;
   }
   let fleet = (fleets[state] ?? fleets.part!)();
-  stub.getResolverFleet = async () => fleet;
+  stub().getResolverFleet = async () => fleet;
   installUpdateNode(
     refuse,
     (id) => fleet.nodes.find((n) => n.nodeId === id)?.countryCode === "RU",

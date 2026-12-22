@@ -91,6 +91,8 @@ export function resolverWhy(t: T, fmt: Fmt, r: Resolver | undefined, o: { enable
     case NodeResolverState.OFF:
       return r.addressGiven ? t("rsv.why.standby") : t(o.country === "RU" ? "rsv.why.ru" : "rsv.why.off");
     case NodeResolverState.UNKNOWN:
+      // just switched on: the last report is fresh, but it is about the forwarding of a node that was off
+      if (o.enabled && r.mode === NodeResolverMode.STANDBY) return t("rsv.ex.first");
       return [t("rsv.why.unknown"), r.checkedUnix > 0 ? t("rsv.why.checked", { ago: fmt.ago(r.checkedUnix, o.now) }) : ""].filter(Boolean).join(t("rsv.sep"));
     case NodeResolverState.DOWN:
       return t("rsv.why.down");
@@ -116,5 +118,9 @@ export function resolverStateNow(r: Resolver | undefined, enabled: boolean): Nod
   return stale ? NodeResolverState.UNSPECIFIED : s;
 }
 
-/** A share of the day's queries in the language's own way, a dash when nobody asked anything. */
-export const queryShare = (t: T, fmt: Fmt, part: number, queries: number): string => (queries > 0 ? t("rsv.pct", { n: fmt.num((part / queries) * 100, 0) }) : "—");
+/** A share of the day's queries in the language's own way, a dash when nobody asked anything. A few are "<1", not "0". */
+export const queryShare = (t: T, fmt: Fmt, part: number, queries: number): string => {
+  if (queries <= 0) return "—";
+  const share = (part / queries) * 100;
+  return t("rsv.pct", { n: share > 0 && share < 0.5 ? `<${fmt.num(1, 0)}` : fmt.num(share, 0) });
+};

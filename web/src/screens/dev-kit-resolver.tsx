@@ -46,7 +46,7 @@ export function ResolverScenePage() {
       <ToastProvider>
         <AddNodeProvider>
           <SceneKeep>
-            <ShellLayout current="subscriptions" fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
+            <ShellLayout current="dns" fab={<ChatButton onClick={() => {}} running={false} unread={0} />}>
               <div className="sbp">
                 <header className="sb-h">
                   <h1>DNS</h1>

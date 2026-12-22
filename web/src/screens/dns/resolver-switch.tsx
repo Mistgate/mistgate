@@ -1,6 +1,6 @@
 import { ConnectError } from "@connectrpc/connect";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
@@ -59,18 +59,30 @@ export function RuConfirm({ kind, node, onClose, onConfirm }: { kind: "switch" |
   );
 }
 
+/** Is the screen still there when an answer comes? A question can only be asked on it. */
+function useMounted() {
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+  return mounted;
+}
+
 /**
  * A form that changes a node's country: the panel refuses to move a node with the resolver on into Russia until the owner confirms it.
  * `refused` takes that refusal: the owner gets the question (`dialog`, then `confirm` sends the change again), a helper, who cannot
- * confirm it, the reason.
+ * confirm it, the reason. With the form gone (Undo in a note, pressed on another page) there is nowhere to ask: the refusal is an error
+ * like any other.
  */
 export function useMoveToRussia({ name, owner, confirm }: { name: string; owner: boolean; confirm: () => void }) {
   const t = useT();
   const toast = useToast();
+  const mounted = useMounted();
   const [asking, setAsking] = useState(false);
   return {
     refused: (e: unknown) => {
-      if (!needsRuConfirm(e)) return false;
+      if (!needsRuConfirm(e) || !mounted.current) return false;
       if (owner) setAsking(true);
       else toast.error(t("rsv.mv.owner"));
       return true;
@@ -92,6 +104,7 @@ export function useResolverSwitch(node: { id: string; name: string; countryCode:
   const [asking, setAsking] = useState(false);
   const last = useRef({ on: node.enabled, confirmed: false });
   const busy = useRef(false);
+  const mounted = useMounted();
   const reads = [resolverFleetQuery.queryKey, nodesQuery.queryKey, nodeQuery(node.id).queryKey] as const;
 
   /** The caches take the new value: a read that began before the change would bring the old one back, so those are dropped first. */
@@ -115,7 +128,7 @@ export function useResolverSwitch(node: { id: string; name: string; countryCode:
         await keep(sent.on);
       } while (last.current.on !== sent.on);
     } catch (e) {
-      if (!needsRuConfirm(e)) toast.error(errorText(e, t));
+      if (!needsRuConfirm(e) || !mounted.current) toast.error(errorText(e, t));
       else if (last.current.on) setAsking(true); // the country changed since this page read it
     } finally {
       busy.current = false;

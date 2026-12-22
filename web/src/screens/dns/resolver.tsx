@@ -59,7 +59,12 @@ function Fleet({ data }: { data: ResolverFleet }) {
   const t = useT();
   const owner = useIsOwner();
   const now = useNow();
-  const preset = useQuery(dnsPresetsQuery).data?.presets.some((p) => p.id === NODE_PRESET) ?? false;
+  const presets = useQuery(dnsPresetsQuery).data?.presets;
+  const nodePreset = presets?.find((p) => p.id === NODE_PRESET);
+  const preset = !!nodePreset;
+  // somebody has the preset already (or may still carry a node's address): they move as soon as a node is switched on
+  const inUse = (nodePreset?.userCount ?? 0) > 0 || data.nodes.some((n) => n.resolver?.addressGiven);
+  const nobody = inUse ? t("rsv.inUse") : [t("rsv.nobody"), ...(preset ? [t("rsv.nobody.preset")] : [])].join(t("rsv.sep"));
   // the order the tab opened with: a row that jumps away after its switch was turned would put another node's switch under the pointer
   const [order] = useState(() => [...data.nodes].sort((a, b) => rank(a) - rank(b)).map((n) => n.nodeId));
   const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
@@ -97,7 +102,8 @@ function Fleet({ data }: { data: ResolverFleet }) {
         </div>
         <p className="rsv-log">
           <Glyph d={quiet ? infoPath : shieldPath} size={16} stroke={1.5} />
-          <span>{quiet ? [t("rsv.nobody"), ...(preset ? [t("rsv.nobody.preset")] : [])].join(t("rsv.sep")) : t("rsv.nolog")}</span>
+          {/* until the presets are read nobody knows whom a switch moves */}
+          <span>{quiet && presets ? nobody : t("rsv.nolog")}</span>
           {quiet && preset && <PresetsLink />}
         </p>
       </section>
