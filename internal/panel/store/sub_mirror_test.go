@@ -65,23 +65,39 @@ func subMirrorStoreProof(t *testing.T, st *Store) {
 	}
 	put := func(r SubMirrorRecord, want bool) {
 		t.Helper()
-		got, err := st.PutSubMirrorSnapshot(ctx, r)
+		got, err := st.PutSubMirrorSnapshot(ctx, r, time.Unix(150, 0))
 		if err != nil || got != want {
 			t.Fatalf("put seq %d = %v, %v; want %v", r.Seq, got, err, want)
 		}
 	}
 	state, err := st.SubMirrorState(ctx, ids[0], devices[0], 1)
-	if err != nil || state.On || state.MaxSeq != 0 || state.ContentHash != nil {
+	if err != nil || state.MaxSeq != 0 || state.ContentHash != nil {
 		t.Fatalf("initial state = %+v, %v", state, err)
 	}
 	put(record(0, 1), false)
+	mirrored := func(want bool) {
+		t.Helper()
+		now := time.Unix(150, 0)
+		if data, err := st.Access().SubscriptionData(ctx, "usr_sm_0", now, true, now, nil); err != nil || data.Mirrored != want {
+			t.Fatalf("a subscription's view says mirrored %v, %v; want %v", data.Mirrored, err, want)
+		}
+	}
+	mirrored(false)
 	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_sm', 1)`)
+	mirrored(true)
 	put(record(0, 1), true)
 	put(record(0, 2), true)
 	put(record(0, 2), false)
 	put(record(0, 1), false)
+	// One made before the stored one does not replace it, however late it comes; one of a clock that ran ahead is replaced.
+	overtaken := record(0, 3)
+	overtaken.Issued = time.Unix(99, 0)
+	put(overtaken, false)
+	exec(`UPDATE sub_mirror_record SET issued_at = 151`)
+	put(overtaken, true)
+	exec(`UPDATE sub_mirror_record SET issued_at = 100, seq = 2, content_hash = x'02'`)
 	state, err = st.SubMirrorState(ctx, ids[0], devices[0], 1)
-	if err != nil || !state.On || state.MaxSeq != 2 || !bytes.Equal(state.ContentHash, []byte{2}) ||
+	if err != nil || state.MaxSeq != 2 || !bytes.Equal(state.ContentHash, []byte{2}) ||
 		!state.Issued.Equal(time.Unix(100, 0)) {
 		t.Fatalf("replaced state = %+v, %v", state, err)
 	}

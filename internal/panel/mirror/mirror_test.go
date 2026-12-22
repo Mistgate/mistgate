@@ -77,6 +77,12 @@ func mirrorView(hwid string) View {
 	}
 }
 
+// save keeps an answer made just now.
+func save(ctx context.Context, svc *Service, v View) error {
+	v.At = svc.now()
+	return svc.Save(ctx, v)
+}
+
 func mirrorRows(t *testing.T, st *store.Store) [][]byte {
 	t.Helper()
 	rows, err := st.R.QueryContext(context.Background(), `SELECT record FROM sub_mirror_record ORDER BY seq`)
@@ -115,7 +121,7 @@ func TestSaveAndSweep(t *testing.T) {
 	v := mirrorView(hwid)
 	v.Expires = clock.Add(3 * 24 * time.Hour)
 
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	rows := mirrorRows(t, st)
@@ -131,11 +137,11 @@ func TestSaveAndSweep(t *testing.T) {
 		t.Fatalf("expiry = %v, want %v", first.Expires, v.Expires)
 	}
 
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	v.Answer.Header.Set("Subscription-Userinfo", "upload=999")
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	if got := mirrorRows(t, st); len(got) != 1 || !bytes.Equal(got[0], rows[0]) {
@@ -143,7 +149,7 @@ func TestSaveAndSweep(t *testing.T) {
 	}
 
 	v.Answer.Body = []byte("server two")
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	secondRaw := mirrorRows(t, st)[0]
@@ -153,7 +159,7 @@ func TestSaveAndSweep(t *testing.T) {
 	}
 
 	*clock = clock.Add(25 * time.Hour)
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	third := verified(t, svc, mirrorRows(t, st)[0], *clock)
@@ -164,7 +170,7 @@ func TestSaveAndSweep(t *testing.T) {
 	*clock = clock.Add(-26 * time.Hour)
 	v.Answer.Body = []byte("server three")
 	v.Expires = time.Time{}
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	oldRaw := mirrorRows(t, st)[0]
@@ -201,7 +207,7 @@ func TestSaveAndSweep(t *testing.T) {
 	if _, err := st.W.ExecContext(ctx, `UPDATE user SET disabled = 0 WHERE id = 'usr_mirror'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	rows = mirrorRows(t, st)
@@ -259,7 +265,7 @@ func TestConcurrentSaves(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			errs <- svc.Save(context.Background(), mirrorView(fmt.Sprintf("hardware-%d", i)))
+			errs <- save(context.Background(), svc, mirrorView(fmt.Sprintf("hardware-%d", i)))
 		}(i)
 	}
 	wg.Wait()
@@ -275,24 +281,113 @@ func TestConcurrentSaves(t *testing.T) {
 }
 
 func TestNoMirror(t *testing.T) {
-	st, svc, clock := mirrorFixture(t, false)
+	st, svc, _ := mirrorFixture(t, false)
 	addMirrorDevice(t, st, "")
-	if !svc.Wanted() {
-		t.Fatal("initially unwanted")
+	if err := save(context.Background(), svc, mirrorView("")); err != nil || len(mirrorRows(t, st)) != 0 {
+		t.Fatalf("without a mirror: %v, %d records", err, len(mirrorRows(t, st)))
 	}
-	if err := svc.Save(context.Background(), mirrorView("")); err != nil {
+}
+
+// raceStore lets another answer be stored between the look at what is there and the write.
+type raceStore struct {
+	Store
+	between func()
+}
+
+func (r *raceStore) PutSubMirrorSnapshot(ctx context.Context, rec store.SubMirrorRecord, now time.Time) (bool, error) {
+	if between := r.between; between != nil {
+		r.between = nil
+		between()
+	}
+	return r.Store.PutSubMirrorSnapshot(ctx, rec, now)
+}
+
+// The answer the panel read last stays, whichever is stored last.
+func TestAnOlderAnswerDoesNotReplaceANewer(t *testing.T) {
+	ctx := context.Background()
+	st, svc, clock := mirrorFixture(t, true)
+	addMirrorDevice(t, st, "")
+	older, newer := mirrorView(""), mirrorView("")
+	older.At, newer.At = *clock, clock.Add(2*time.Second)
+	older.Answer.Body, newer.Answer.Body = []byte("older"), []byte("newer")
+	*clock = clock.Add(5 * time.Second)
+	kept := func() string {
+		t.Helper()
+		answer, err := verified(t, svc, mirrorRows(t, st)[0], *clock).Open(older.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(answer.Body)
+	}
+
+	other := New(st, bytes.Repeat([]byte{7}, 32), nil, svc.now) // another process, which knows nothing of this one's lock
+	svc.store = &raceStore{Store: st, between: func() {
+		if err := other.Save(ctx, newer); err != nil {
+			t.Fatal(err)
+		}
+	}}
+	if err := svc.Save(ctx, older); err != nil || kept() != "newer" {
+		t.Fatalf("overtaken: %v, kept %q", err, kept())
+	}
+	if err := svc.Save(ctx, older); err != nil || kept() != "newer" {
+		t.Fatalf("late: %v, kept %q", err, kept())
+	}
+	if r := verified(t, svc, mirrorRows(t, st)[0], *clock); !r.Issued.Equal(newer.At) {
+		t.Fatalf("issued %v, want the time of the answer %v", r.Issued, newer.At)
+	}
+
+	newer.At = clock.Add(time.Hour) // a clock that ran ahead made it: it does not hold back what comes after
+	if err := svc.Save(ctx, View{At: newer.At, Token: newer.Token, UserID: newer.UserID, Format: newer.Format, Answer: submirror.Answer{Body: []byte("ahead")}}); err != nil {
 		t.Fatal(err)
 	}
-	if len(mirrorRows(t, st)) != 0 || svc.Wanted() {
-		t.Fatal("unselected mirror accepted a snapshot or remained wanted")
+	older.At = *clock
+	if err := svc.Save(ctx, older); err != nil || kept() != "older" {
+		t.Fatalf("after a clock ran ahead: %v, kept %q", err, kept())
 	}
-	*clock = clock.Add(59 * time.Second)
-	if svc.Wanted() {
-		t.Fatal("wanted before one minute")
+}
+
+// blockedStore never finishes the first write; reads go on.
+type blockedStore struct {
+	Store
+	writing, release chan struct{}
+	once             sync.Once
+}
+
+func (b *blockedStore) PutSubMirrorSnapshot(ctx context.Context, r store.SubMirrorRecord, now time.Time) (bool, error) {
+	b.once.Do(func() { close(b.writing); <-b.release })
+	return b.Store.PutSubMirrorSnapshot(ctx, r, now)
+}
+
+// A slow write holds off the other writes only: an unchanged answer does not wait for it, and a waiting write ends with its
+// context.
+func TestASlowWriteHoldsOffOnlyWrites(t *testing.T) {
+	ctx := context.Background()
+	st, svc, _ := mirrorFixture(t, true)
+	for _, hwid := range []string{"kept", "slow", "waiting"} {
+		addMirrorDevice(t, st, hwid)
 	}
-	*clock = clock.Add(time.Second)
-	if !svc.Wanted() {
-		t.Fatal("not wanted after one minute")
+	if err := save(ctx, svc, mirrorView("kept")); err != nil {
+		t.Fatal(err)
+	}
+	b := &blockedStore{Store: st, writing: make(chan struct{}), release: make(chan struct{})}
+	svc.store = b
+	slow := make(chan error, 1)
+	go func() { slow <- save(ctx, svc, mirrorView("slow")) }()
+	<-b.writing
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	if err := save(ctx, svc, mirrorView("kept")); err != nil { // a deadlock here fails the test run
+		t.Fatal(err)
+	}
+	if err := save(short, svc, mirrorView("waiting")); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a waiting write = %v", err)
+	}
+	close(b.release)
+	if err := <-slow; err != nil || len(mirrorRows(t, st)) != 2 {
+		t.Fatalf("the slow write: %v, %d records", err, len(mirrorRows(t, st)))
+	}
+	if err := save(ctx, svc, mirrorView("waiting")); err != nil || len(mirrorRows(t, st)) != 3 {
+		t.Fatalf("after it: %v, %d records", err, len(mirrorRows(t, st)))
 	}
 }
 
@@ -303,9 +398,9 @@ func TestWhatMakesANewSnapshot(t *testing.T) {
 	addMirrorDevice(t, st, "")
 	v := mirrorView("")
 	var last []byte
-	save := func(what string, want bool) {
+	check := func(what string, want bool) {
 		t.Helper()
-		if err := svc.Save(ctx, v); err != nil {
+		if err := save(ctx, svc, v); err != nil {
 			t.Fatal(err)
 		}
 		row := mirrorRows(t, st)[0]
@@ -314,14 +409,16 @@ func TestWhatMakesANewSnapshot(t *testing.T) {
 		}
 		last = row
 	}
-	save("the first", true)
-	save("the same", false)
+	check("the first", true)
+	check("the same", false)
 	v.Expires = clock.Add(30 * 24 * time.Hour)
-	save("a term past the greatest age", true)
+	check("a term past the greatest age", true)
 	v.Answer.Header.Set("Announce", "hello")
-	save("a header", true)
+	check("a header", true)
 	*clock = clock.Add(-time.Hour)
-	save("a clock set back", true)
+	check("a clock set back", true)
+	v.Expires = clock.Add(-time.Second)
+	check("a term that has ended", false)
 }
 
 // An app that got the credentials of the shared device has a snapshot under its own HWID, which lives as long as that device.
@@ -330,11 +427,11 @@ func TestSharedPlace(t *testing.T) {
 	st, svc, clock := mirrorFixture(t, true)
 	addMirrorDevice(t, st, "")
 	v := mirrorView("one-too-many")
-	if err := svc.Save(ctx, v); err != nil || len(mirrorRows(t, st)) != 0 { // and an app without a device is no error
+	if err := save(ctx, svc, v); err != nil || len(mirrorRows(t, st)) != 0 { // and an app without a device is no error
 		t.Fatalf("a device nobody knows: %v, %d records", err, len(mirrorRows(t, st)))
 	}
 	v.Shared = true
-	if err := svc.Save(ctx, v); err != nil {
+	if err := save(ctx, svc, v); err != nil {
 		t.Fatal(err)
 	}
 	r := verified(t, svc, mirrorRows(t, st)[0], *clock)
@@ -373,7 +470,7 @@ func TestSweepOfManyDevices(t *testing.T) {
 	for i := range count {
 		hwid := fmt.Sprintf("hardware-%d", i)
 		addMirrorDevice(t, st, hwid)
-		if err := svc.Save(ctx, mirrorView(hwid)); err != nil {
+		if err := save(ctx, svc, mirrorView(hwid)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -405,7 +502,7 @@ func TestTooLargeAnswer(t *testing.T) {
 	addMirrorDevice(t, st, "")
 	v := mirrorView("")
 	v.Answer.Body = make([]byte, 9<<20)
-	if err := svc.Save(context.Background(), v); err != nil || len(mirrorRows(t, st)) != 0 {
+	if err := save(context.Background(), svc, v); err != nil || len(mirrorRows(t, st)) != 0 {
 		t.Fatalf("Save = %v with %d records", err, len(mirrorRows(t, st)))
 	}
 }

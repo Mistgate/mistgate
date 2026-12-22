@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/access"
@@ -16,7 +17,6 @@ import (
 
 type mirrorBodies []string
 
-func (m *mirrorBodies) Wanted() bool { return true }
 func (m *mirrorBodies) Save(_ context.Context, v mirror.View) error {
 	*m = append(*m, string(v.Answer.Body))
 	return nil
@@ -32,6 +32,7 @@ func TestMirrorLeavesTheLoadOut(t *testing.T) {
 	answers := map[string]bool{}
 	for _, load := range []int{12, 64} {
 		v := r.src.valid[tokA]
+		v.Mirrored = true
 		v.Servers = []access.SubServer{{URI: v.Lines[0], Node: "de1", Profile: "hy2", LoadPercent: &load}}
 		r.src.valid[tokA] = v
 		req := httptest.NewRequest("GET", "/"+tokA, nil)
@@ -67,8 +68,8 @@ rules: ['MATCH,Pick']
 `}}
 	for _, node := range []string{"bb", strings.Repeat("b", 64) + "!"} {
 		line := "- {name: x, type: hysteria2, server: de1.example.com, port: 443, password: x}"
-		v := access.SubView{Status: access.StatusActive, GroupID: "grp", Lines: []string{line}, Servers: []access.SubServer{{URI: line, Node: node}}}
-		h.keepForMirrors(req, tokA, v, set, adminv1.SubFormat_SUB_FORMAT_MIHOMO_YAML, plugin.FormatMihomo, access.DeviceHint{})
+		v := access.SubView{Status: access.StatusActive, Mirrored: true, GroupID: "grp", Lines: []string{line}, Servers: []access.SubServer{{URI: line, Node: node}}}
+		h.keepForMirrors(req, tokA, v, set, adminv1.SubFormat_SUB_FORMAT_MIHOMO_YAML, plugin.FormatMihomo, access.DeviceHint{}, time.Now())
 		if len(kept) != 1 || !strings.Contains(kept[0], "name: Pick") {
 			t.Fatalf("%s: %d snapshots, want the first one only: %q", node, len(kept), kept)
 		}

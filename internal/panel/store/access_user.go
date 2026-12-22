@@ -974,6 +974,8 @@ type SubscriptionData struct {
 	// Blocked: the owner blocked the HWID this request reports (always false for a request without one).
 	LinkMode string
 	Blocked  bool
+	// Mirrored: the panel has subscription mirrors.
+	Mirrored bool
 	// Groups are the person's groups, the main one first; read for an active user only.
 	Groups       AccessGroups
 	Inbounds     []AccessInboundFull
@@ -989,11 +991,14 @@ type SubscriptionData struct {
 
 type subscriptionTraffic struct{ Up, Down uint64 }
 
-type subscriptionSettings struct{ mode, nodeOrder, profileOrder string }
+type subscriptionSettings struct {
+	mode, nodeOrder, profileOrder string
+	mirrored                      bool
+}
 
 func scanSubscriptionSettings(r rowScanner) (subscriptionSettings, error) {
 	var s subscriptionSettings
-	err := r.Scan(&s.mode, &s.nodeOrder, &s.profileOrder)
+	err := r.Scan(&s.mode, &s.nodeOrder, &s.profileOrder, &s.mirrored)
 	return s, err
 }
 
@@ -1202,7 +1207,8 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 			WHERE c.user_id = ? AND c.protocol IN ('mtproto', 'trusttunnel') AND c.revoked_at IS NULL`, userID)
 	r.add(oneRow(&settings, scanSubscriptionSettings), `SELECT coalesce((SELECT v FROM setting WHERE k = ?), '') AS mode,
 		coalesce((SELECT v FROM setting WHERE k = ?), '') AS node_order,
-		coalesce((SELECT v FROM setting WHERE k = ?), '') AS profile_order`, SettingLinkDeviceLimit, nodeOrderKey, profileOrderKey)
+		coalesce((SELECT v FROM setting WHERE k = ?), '') AS profile_order,
+		EXISTS (SELECT 1 FROM sub_mirror) AS mirrored`, SettingLinkDeviceLimit, nodeOrderKey, profileOrderKey)
 	if len(hwidHash) > 0 {
 		r.add(oneRow(&blocked, scanCount), `SELECT count(*) AS n FROM device WHERE user_id = ? AND hwid_hash = ? AND blocked_at IS NOT NULL`, userID, hwidHash)
 	}
@@ -1252,7 +1258,7 @@ func (a Access) SubscriptionData(ctx context.Context, userID string, since time.
 	out := SubscriptionData{Up: traffic.Up, Down: traffic.Down, Devices: devices, AWG: awgDevices,
 		Inbounds: inbounds, NodeOrder: nodeOrder, ProfileOrder: profileOrder, LiveNodes: liveNodes, Relays: relays, Device: snapshot.Device, DeviceCreds: snapshot.Creds,
 		TelegramCred: telegram, TrustTunnelCred: trustTunnel,
-		LinkMode: LinkModeOf(settings.mode), Blocked: blocked > 0}
+		LinkMode: LinkModeOf(settings.mode), Blocked: blocked > 0, Mirrored: settings.mirrored}
 	if len(online) > 0 {
 		out.OnlineDevices = make(map[string][]string, len(online))
 		for _, o := range online {
