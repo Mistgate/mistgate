@@ -40,7 +40,7 @@ func TestEnrollTurnsGuessesAwayWithoutTheWriter(t *testing.T) {
 	for name, tok := range map[string]string{"unknown": "tok-unknown", "expired": "tok-expired", "used long ago": "tok-used"} {
 		tctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		start := time.Now()
-		_, err := s.Enroll(tctx, []byte(tok), []byte("key"), now, issue)
+		_, err := s.Enroll(tctx, []byte(tok), []byte("key"), now, false, issue)
 		cancel()
 		if !errors.Is(err, ErrEnrollToken) {
 			t.Errorf("%s: err = %v, want ErrEnrollToken", name, err)

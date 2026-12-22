@@ -270,7 +270,9 @@ func (f *Fleet) linkAccept(ctx context.Context, nodeID, audience string, nonce, 
 	}
 	if seal && !sealed {
 		if err := f.st.MarkNodeLinkSealed(ctx, nodeID); err != nil {
-			f.log.Warn("link seal mark not saved", "code", "link_seal_mark_failed", "node", nodeID, "err", err)
+			// No session without the mark: the node would stay open to a later unsealed one. The agent dials again.
+			f.log.Warn("link session refused: the seal mark was not saved", "code", "link_seal_mark_failed", "node", nodeID, "err", err)
+			return peerCert{}, nil, nil, false
 		}
 	}
 	return pc, frame, keys, true

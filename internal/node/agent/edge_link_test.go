@@ -143,6 +143,9 @@ func newEdgeRig(t *testing.T, o edgeOpts) *edgeRig {
 		if _, err := r.enrol(r.f.CAFingerprint()); err != nil {
 			t.Fatal(err)
 		}
+		if o.plain {
+			r.olderAgent()
+		}
 	}
 	return r
 }
@@ -608,9 +611,19 @@ func (r *edgeRig) dialChallenge() (*websocket.Conn, *agentv1.LinkChallenge) {
 	return ws, &challenge
 }
 
+// olderAgent takes the seal mark off the node: the rig enrols with a proven token, which marks it, and the unsealed
+// clients of these tests stand for agents enrolled before sealing.
+func (r *edgeRig) olderAgent() {
+	r.t.Helper()
+	if _, err := r.st.W.ExecContext(context.Background(), `UPDATE node SET link_sealed = 0 WHERE id = ?`, r.nodeID); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 // sendAuth answers the challenge with a LinkAuth signed by key.
 func (r *edgeRig) sendAuth(ws *websocket.Conn, challenge *agentv1.LinkChallenge, key *ecdsa.PrivateKey) {
 	r.t.Helper()
+	r.olderAgent()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	nonce := make([]byte, 32)
