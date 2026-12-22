@@ -525,7 +525,10 @@ func (a *Agent) renew(ctx context.Context) error {
 	}
 	from := a.id.Load()
 	st := a.settings.Load()
-	client := newHTTPClient(a.mtlsConfig(), dialTimeout(st), nil)
+	conf := a.mtlsConfig()
+	// from stays the one that asks: tryOtherIdentity may change the current one while this request is on its way
+	conf.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &from.cert, nil }
+	client := newHTTPClient(conf, dialTimeout(st), nil)
 	defer client.CloseIdleConnections()
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()

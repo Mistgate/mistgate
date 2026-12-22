@@ -303,6 +303,7 @@ func (a *Agent) handshakeLink(ctx, hctx context.Context, endpoint *url.URL, clie
 	default:
 		return refuse(errors.New("panel link authentication failed"))
 	}
+	a.certRefusals.Store(0) // the panel took the certificate, however the session ends
 	return &websocketAgentTransport{ctx: ctx, conn: ws, link: agentlink.NewLink(ws, keys, true)}, cleanup, nil
 }
 

@@ -29,7 +29,8 @@ func certRefused(err error) bool {
 		strings.Contains(err.Error(), "remote error: tls: bad certificate"))
 }
 
-// savePreviousIdentity keeps id beside the certificate that is about to replace it.
+// savePreviousIdentity keeps id beside the certificate that is about to replace it. A failure does not stop the renewal:
+// the panel has issued the new certificate already and revokes this one within hours.
 func (a *Agent) savePreviousIdentity(id *identity) {
 	key, ok := id.cert.PrivateKey.(*ecdsa.PrivateKey)
 	if !ok || len(id.cert.Certificate) == 0 {

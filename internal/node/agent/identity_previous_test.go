@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -66,8 +67,12 @@ func restoredPanel(t *testing.T, overLink bool) {
 	publicCert, pool := testLinkTLSCert(t)
 	ts := httptest.NewUnstartedServer(root)
 	ts.EnableHTTP2 = true
+	var onAgentHello atomic.Pointer[func()]
 	ts.TLS = &tls.Config{GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 		if hello.ServerName == testSNI {
+			if fn := onAgentHello.Swap(nil); fn != nil {
+				(*fn)()
+			}
 			return f.AgentTLSConfig(hello)
 		}
 		return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{publicCert}, NextProtos: []string{"h2", "http/1.1"}}, nil
@@ -102,6 +107,15 @@ func restoredPanel(t *testing.T, overLink bool) {
 	}
 	if overLink {
 		a.linkHTTPClient = public
+		a.certRefusals.Store(refusalsBeforeOtherIdentity - 1)
+		stream, _, err := a.dialLink(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = stream.conn.CloseNow()
+		if n := a.certRefusals.Load(); n != 0 {
+			t.Errorf("%d refusals still counted after the panel took the certificate", n)
+		}
 	}
 	a.backoffMin, a.backoffMax, a.statsEvery, a.sweepEvery = 10*time.Millisecond, 40*time.Millisecond, time.Hour, time.Hour
 	runCtx, stop := context.WithCancel(ctx)
@@ -118,6 +132,12 @@ func restoredPanel(t *testing.T, overLink bool) {
 		return s
 	}
 	old := serial()
+	if !overLink { // the agent turns to another certificate while the renewal is on its way
+		strange := *a.id.Load()
+		strange.cert = publicCert
+		swap := func() { a.id.Store(&strange) }
+		onAgentHello.Store(&swap)
+	}
 	if err := a.renew(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -128,6 +148,9 @@ func restoredPanel(t *testing.T, overLink bool) {
 	info, err := os.Stat(spare)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if kept, err := tls.LoadX509KeyPair(spare, spare); err != nil || kept.Leaf.SerialNumber.Text(16) != old {
+		t.Errorf("the spare is not the certificate that asked for the renewal: %v", err)
 	}
 	if info.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
 		t.Errorf("spare mode %v", info.Mode())
