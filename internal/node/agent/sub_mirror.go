@@ -71,6 +71,7 @@ type subMirror struct {
 
 	role    *mirrorRole    // as saved; nil = nothing is served. Never changed once set, only replaced.
 	invalid bool           // the settings carry a role that is none
+	named   string         // the name in the latest settings
 	pending *mirrorPending // the latest settings that could not be saved (retry)
 	count   int            // record files
 	synced  time.Time      // when an answer of the panel was last applied
@@ -207,7 +208,7 @@ func (m *subMirror) set(key []byte, r *pb.SubMirrorRole) (changed bool) {
 	if invalid && !m.invalid {
 		m.log.Warn("subscription mirror role is not usable", "code", "sub_mirror_role_invalid") // never its values
 	}
-	m.invalid = invalid
+	m.invalid, m.named = invalid, r.GetName()
 	return m.take(bytes.Clone(key), role)
 }
 

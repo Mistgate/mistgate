@@ -47,7 +47,7 @@ message SubscriptionMirrorStatus {
   string cert_error = 4;
   // When the node last took records, 0 = not since its agent started. Old alone is no failure: see synced.
   int64 last_sync_unix = 5 [jstype = JS_NUMBER];
-  // At its report the node had every record the panel has now.
+  // At its report the node had every record that was three minutes old then.
   bool synced = 6;
   // Subscriptions kept, and what they take on the node's disk.
   uint32 snapshots = 7;
@@ -97,6 +97,7 @@ message SetSubscriptionMirrorRequest {
 }
 
 message SetSubscriptionMirrorResponse {
+  // The mirror as saved. Unset when it was saved but could not be read back: list again.
   SubscriptionMirror mirror = 1;
 }
 

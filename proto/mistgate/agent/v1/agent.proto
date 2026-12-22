@@ -1353,7 +1353,7 @@ message ResolverCounters {
 }
 
 // What a subscription mirror reports (StatsBatch.sub_mirror). Counters since the agent started. Never an address, a token
-// or an id.
+// or an id of anybody.
 message SubMirrorStatus {
   // Why the site does not run ("" = it runs): role_invalid, role_not_saved, plugin.SubMirrorRoutesOn's codes (names_invalid,
   // reality_foreign_target, hysteria2_site_443, port_443_unshareable, name_taken), front_down (TCP 443 is taken by another
@@ -1380,6 +1380,9 @@ message SubMirrorStatus {
   // When the panel last answered a passed request (0 = never since it started), and the passes it did not answer.
   int64 last_pass_unix = 10;
   uint64 pass_failed = 11;
+  // The name of the role the report is about (SubMirrorRole.name). The panel keeps a report only about the name the mirror has
+  // now: one queued before a rename says nothing of the new name.
+  string name = 12;
 }
 
 // One TCP port shared between services by SNI, as the agent's front counts it since the agent started.

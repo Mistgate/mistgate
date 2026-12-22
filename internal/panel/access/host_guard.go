@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
 
@@ -28,17 +29,32 @@ func (s *Service) hostRole(nodeID string) (plugin.SubHostRole, bool) {
 	return plugin.SubHostRole{}, false
 }
 
-// hostReservesRelayPort applies to a relay's entry listener, including a standalone reverse bridge site.
-func (s *Service) hostReservesRelayPort(nodeID, network string, port uint16) bool {
+// reservedRelayPort is the refusal code when the port belongs to the node's own role, a subscription host or a mirror, and ""
+// when it does not. It applies to a relay's entry listener, including a standalone reverse bridge site.
+func (s *Service) reservedRelayPort(ctx context.Context, nodeID, network string, port uint16) (string, error) {
 	if network != "tcp" || port != plugin.SubHostPort {
-		return false
+		return "", nil
 	}
-	_, ok := s.hostRole(nodeID)
-	return ok
+	if _, ok := s.hostRole(nodeID); ok {
+		return "sub_host_relay_conflict", nil
+	}
+	n, err := s.st.Node(ctx, nodeID)
+	if err != nil {
+		return "", s.internal("get node", err)
+	}
+	if n.SubMirrorName != "" {
+		return "sub_mirror_relay_conflict", nil
+	}
+	return "", nil
 }
 
-func hostRelayRefusal(node string) error {
-	return coded(connect.CodeFailedPrecondition, "sub_host_relay_conflict", "node", node)
+// relayPortRefusal refuses the entry port of l that belongs to the node's own role.
+func (s *Service) relayPortRefusal(ctx context.Context, l store.RelayLink, port uint16) error {
+	code, err := s.reservedRelayPort(ctx, l.ViaNodeID, l.Network, port)
+	if err != nil || code == "" {
+		return err
+	}
+	return coded(connect.CodeFailedPrecondition, code, "node", l.ViaNodeName)
 }
 
 // enabledSpecs are the specs of the enabled inbounds among listens.

@@ -46,8 +46,15 @@ func newRig(t *testing.T) *rig {
 		ctx: auth.WithAdmin(t.Context(), store.Admin{ID: "adm_1", Role: store.RoleOwner})}
 	r.c = mirror.Admin{
 		Store: st, StepUp: func(context.Context) error { return r.stepErr }, Base: func() string { return r.base },
-		OwnHosts: func(context.Context) ([]string, error) { return []string{"203.0.113.1", "panel.example.com"}, nil },
-		Specs:    func(context.Context, string) ([]plugin.InboundSpec, error) { return r.specs, nil },
+		OwnHosts: func(ctx context.Context) ([]string, error) { // as access.Service.OwnHosts, the mirrors included
+			own := []string{"203.0.113.1", "panel.example.com"}
+			rows, err := st.SubMirrors(ctx)
+			for _, m := range rows {
+				own = append(own, m.Name)
+			}
+			return own, err
+		},
+		Specs: func(context.Context, string) ([]plugin.InboundSpec, error) { return r.specs, nil },
 		Live: func(ctx context.Context) ([]store.NodeLiveRow, error) {
 			return st.NodeLive(ctx, time.Now(), "", false)
 		},
@@ -109,8 +116,10 @@ func TestSetListRemove(t *testing.T) {
 		m.Status != nil || m.CreatedUnix == 0 || r.changed != 1 {
 		t.Fatalf("mirror = %v, nodes told %d times", m, r.changed)
 	}
-	if _, err := r.set("nod_a", "m2.example.com", false); err != nil || r.changed != 2 {
-		t.Fatalf("rename: %v, nodes told %d times", err, r.changed)
+	for i := range 2 { // the name it has already is not taken
+		if _, err := r.set("nod_a", "m2.example.com", false); err != nil || r.changed != 2+i {
+			t.Fatalf("rename: %v, nodes told %d times", err, r.changed)
+		}
 	}
 	_, err = r.set("nod_b", "m2.example.com", false)
 	refused(t, err, "sub_mirror_name_taken")
@@ -118,8 +127,8 @@ func TestSetListRemove(t *testing.T) {
 	// What the node says reaches the screen as codes.
 	r.exec(`INSERT INTO sub_mirror_record (mirror_id, device, format, seq, issued_at, expires_at, user_id, token_hash, hwid_hash, content_hash, record)
 		VALUES (zeroblob(32), zeroblob(16), 1, 5, 1, 2, 'u', x'01', NULL, x'01', x'01')`)
-	r.exec(`UPDATE sub_mirror SET status_at = 9, status_json = '{"error":"<b>x</b>","certError":"a b","haveSeq":"4","served":"3","later":1}'`)
-	if s := r.list(r.ctx)[0].Status; s.GetError() != "unknown" || s.CertError != "failed" || s.Synced || s.Served != 3 || s.ReportedUnix != 9 {
+	r.exec(`UPDATE sub_mirror SET status_at = 1000, status_json = '{"error":"<b>x</b>","certError":"a b","haveSeq":"4","served":"3","later":1}'`)
+	if s := r.list(r.ctx)[0].Status; s.GetError() != "unknown" || s.CertError != "failed" || s.Synced || s.Served != 3 || s.ReportedUnix != 1000 {
 		t.Fatalf("status = %v", s)
 	}
 	r.exec(`UPDATE sub_mirror SET status_json = '{"error":"front_down","certError":"rateLimited","haveSeq":"5"}'`)
@@ -131,15 +140,15 @@ func TestSetListRemove(t *testing.T) {
 		_, err := rpc{r.c}.RemoveSubscriptionMirror(r.ctx, connect.NewRequest(&submirrorv1.RemoveSubscriptionMirrorRequest{NodeId: "nod_a"}))
 		return err
 	}
-	if err := remove(); err != nil || r.changed != 3 || len(r.list(r.ctx)) != 0 {
+	if err := remove(); err != nil || r.changed != 4 || len(r.list(r.ctx)) != 0 {
 		t.Fatalf("remove: %v, nodes told %d times", err, r.changed)
 	}
-	if err := remove(); err != nil || r.changed != 3 {
+	if err := remove(); err != nil || r.changed != 4 {
 		t.Fatalf("remove again: %v, nodes told %d times", err, r.changed)
 	}
 
 	rows, err := r.st.ListAuditQuery(r.ctx, store.AuditQuery{Actions: []string{"mirror.set", "mirror.remove"}, Limit: 10})
-	if err != nil || len(rows) != 3 {
+	if err != nil || len(rows) != 4 {
 		t.Fatalf("audit = %v, %v", rows, err)
 	}
 	for _, row := range rows {

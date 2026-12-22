@@ -137,7 +137,7 @@ type SubscriptionMirrorStatus struct {
 	CertError string `protobuf:"bytes,4,opt,name=cert_error,json=certError,proto3" json:"cert_error,omitempty"`
 	// When the node last took records, 0 = not since its agent started. Old alone is no failure: see synced.
 	LastSyncUnix int64 `protobuf:"varint,5,opt,name=last_sync_unix,json=lastSyncUnix,proto3" json:"last_sync_unix,omitempty"`
-	// At its report the node had every record the panel has now.
+	// At its report the node had every record that was three minutes old then.
 	Synced bool `protobuf:"varint,6,opt,name=synced,proto3" json:"synced,omitempty"`
 	// Subscriptions kept, and what they take on the node's disk.
 	Snapshots uint32 `protobuf:"varint,7,opt,name=snapshots,proto3" json:"snapshots,omitempty"`
@@ -567,8 +567,9 @@ func (x *SetSubscriptionMirrorRequest) GetSkipDns() bool {
 }
 
 type SetSubscriptionMirrorResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Mirror        *SubscriptionMirror    `protobuf:"bytes,1,opt,name=mirror,proto3" json:"mirror,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The mirror as saved. Unset when it was saved but could not be read back: list again.
+	Mirror        *SubscriptionMirror `protobuf:"bytes,1,opt,name=mirror,proto3" json:"mirror,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

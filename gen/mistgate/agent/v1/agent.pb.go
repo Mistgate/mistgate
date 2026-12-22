@@ -2816,7 +2816,7 @@ func (x *ResolverCounters) GetServfail() uint64 {
 }
 
 // What a subscription mirror reports (StatsBatch.sub_mirror). Counters since the agent started. Never an address, a token
-// or an id.
+// or an id of anybody.
 type SubMirrorStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Why the site does not run ("" = it runs): role_invalid, role_not_saved, plugin.SubMirrorRoutesOn's codes (names_invalid,
@@ -2842,8 +2842,11 @@ type SubMirrorStatus struct {
 	// Requests of a known link for which the node holds no snapshot (a new device or format).
 	RefusedDevices uint64 `protobuf:"varint,9,opt,name=refused_devices,json=refusedDevices,proto3" json:"refused_devices,omitempty"`
 	// When the panel last answered a passed request (0 = never since it started), and the passes it did not answer.
-	LastPassUnix  int64  `protobuf:"varint,10,opt,name=last_pass_unix,json=lastPassUnix,proto3" json:"last_pass_unix,omitempty"`
-	PassFailed    uint64 `protobuf:"varint,11,opt,name=pass_failed,json=passFailed,proto3" json:"pass_failed,omitempty"`
+	LastPassUnix int64  `protobuf:"varint,10,opt,name=last_pass_unix,json=lastPassUnix,proto3" json:"last_pass_unix,omitempty"`
+	PassFailed   uint64 `protobuf:"varint,11,opt,name=pass_failed,json=passFailed,proto3" json:"pass_failed,omitempty"`
+	// The name of the role the report is about (SubMirrorRole.name). The panel keeps a report only about the name the mirror has
+	// now: one queued before a rename says nothing of the new name.
+	Name          string `protobuf:"bytes,12,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2953,6 +2956,13 @@ func (x *SubMirrorStatus) GetPassFailed() uint64 {
 		return x.PassFailed
 	}
 	return 0
+}
+
+func (x *SubMirrorStatus) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
 }
 
 // One TCP port shared between services by SNI, as the agent's front counts it since the agent started.
@@ -11360,7 +11370,7 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"cache_hits\x18\x02 \x01(\x04R\tcacheHits\x12\x18\n" +
 	"\ablocked\x18\x03 \x01(\x04R\ablocked\x12\x1c\n" +
 	"\tfallbacks\x18\x04 \x01(\x04R\tfallbacks\x12\x1a\n" +
-	"\bservfail\x18\x05 \x01(\x04R\bservfail\"\xe4\x02\n" +
+	"\bservfail\x18\x05 \x01(\x04R\bservfail\"\xf8\x02\n" +
 	"\x0fSubMirrorStatus\x12\x14\n" +
 	"\x05error\x18\x01 \x01(\tR\x05error\x12\x1f\n" +
 	"\vcert_public\x18\x02 \x01(\bR\n" +
@@ -11376,7 +11386,8 @@ const file_mistgate_agent_v1_agent_proto_rawDesc = "" +
 	"\x0elast_pass_unix\x18\n" +
 	" \x01(\x03R\flastPassUnix\x12\x1f\n" +
 	"\vpass_failed\x18\v \x01(\x04R\n" +
-	"passFailed\"\xbc\x05\n" +
+	"passFailed\x12\x12\n" +
+	"\x04name\x18\f \x01(\tR\x04name\"\xbc\x05\n" +
 	"\n" +
 	"SharedPort\x12\x12\n" +
 	"\x04port\x18\x01 \x01(\rR\x04port\x12\x1a\n" +

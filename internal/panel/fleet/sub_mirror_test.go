@@ -164,18 +164,20 @@ func TestSubMirrorRole(t *testing.T) {
 	}
 }
 
-// What a mirror reports is kept: a change after half a minute, the counters alone after two, nothing for a node that is none.
+// What a mirror reports is kept: a change after half a minute, the counters alone after two, nothing for a node that is none,
+// of another name or of long ago.
 func TestSubMirrorStatusIsKept(t *testing.T) {
 	r := newLinkRig(t, "alice-mirror")
 	r.e.exec(`INSERT INTO sub_mirror (node_id, name, created_at) VALUES (?, 'm1.example.com', 1)`, r.nodeID)
 	r.open(1)
 	r.frame(mirrorHello(agentcap.SubMirror, agentcap.SubMirrorServe))
-	seq := uint64(0)
+	seq, age := uint64(0), time.Duration(0)
 	kept := func(after time.Duration, s *agentv1.SubMirrorStatus) string {
 		t.Helper()
 		r.now = r.now.Add(after)
 		seq++
-		m := statsBatch(r.now.Unix()-1, r.now.Unix(), nil, nil)
+		end := r.now.Add(-age).Unix()
+		m := statsBatch(end-1, end, nil, nil)
 		m.Seq, m.GetStats().SubMirror = seq, s
 		if out := r.frame(m); out.Close != nil {
 			t.Fatalf("closed: %v", out.Close)
@@ -190,21 +192,29 @@ func TestSubMirrorStatusIsKept(t *testing.T) {
 		t.Fatalf("a batch without a report wrote %s", got)
 	}
 	future := r.now.Add(time.Hour).Unix()
-	if got := kept(time.Second, &agentv1.SubMirrorStatus{Served: 1, LastPassUnix: future, Error: strings.Repeat("x", 500)}); !strings.Contains(got, `"served":"1"`) || len(got) > 200 {
+	if got := kept(time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 1, LastPassUnix: future, Error: strings.Repeat("x", 500)}); !strings.Contains(got, `"served":"1"`) || len(got) > 250 {
 		t.Fatalf("the first report = %s", got)
 	}
-	same := &agentv1.SubMirrorStatus{Served: 2, Error: strings.Repeat("x", 500)}
+	same := &agentv1.SubMirrorStatus{Name: "m1.example.com", HaveSeq: 9, Served: 2, Error: strings.Repeat("x", 500)}
 	if got := kept(time.Minute, same); !strings.Contains(got, `"served":"1"`) {
 		t.Fatalf("a counter after a minute = %s", got)
 	}
 	if got := kept(time.Minute, same); !strings.Contains(got, `"served":"2"`) {
 		t.Fatalf("a counter after two = %s", got)
 	}
-	if got := kept(31*time.Second, &agentv1.SubMirrorStatus{Served: 3, CertPublic: true}); !strings.Contains(got, `"served":"3"`) {
+	age = 6 * time.Minute
+	if got := kept(31*time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 9}); !strings.Contains(got, `"served":"2"`) {
+		t.Fatalf("a batch queued long ago = %s", got)
+	}
+	age = 0
+	if got := kept(time.Second, &agentv1.SubMirrorStatus{Name: "old.example.com", Served: 9}); !strings.Contains(got, `"served":"2"`) {
+		t.Fatalf("a report about another name = %s", got)
+	}
+	if got := kept(31*time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 3, CertPublic: true}); !strings.Contains(got, `"served":"3"`) {
 		t.Fatalf("a change after half a minute = %s", got)
 	}
 	r.e.exec(`DELETE FROM sub_mirror`)
-	if got := kept(31*time.Second, &agentv1.SubMirrorStatus{Served: 4}); got != "gone" {
+	if got := kept(31*time.Second, &agentv1.SubMirrorStatus{Name: "m1.example.com", Served: 4}); got != "gone" {
 		t.Fatalf("a node that is no mirror wrote %s", got)
 	}
 }

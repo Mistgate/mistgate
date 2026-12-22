@@ -338,7 +338,7 @@ func subMirrorChosenProof(t *testing.T, st *Store) {
 	}
 	first := func() SubMirror {
 		t.Helper()
-		rows, _, err := st.SubMirrors(ctx)
+		rows, err := st.SubMirrors(ctx)
 		if err != nil || len(rows) == 0 {
 			t.Fatalf("mirrors = %v, %v", rows, err)
 		}
@@ -350,11 +350,17 @@ func subMirrorChosenProof(t *testing.T, st *Store) {
 	if err := st.SetSubMirror(ctx, "nod_none", name(1), time.Unix(11, 0)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an unknown node = %v", err)
 	}
-	if err := st.SetSubMirrorStatus(ctx, id(0), `{"served":"1"}`, time.Unix(12, 0)); err != nil {
-		t.Fatal(err)
+	for _, of := range []string{name(0), "other.example.com"} {
+		if err := st.SetSubMirrorStatus(ctx, id(0), of, fmt.Sprintf(`{"name":%q}`, of), time.Unix(1000, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for seq, issued := range []int64{500, 820, 821} { // the last one is not three minutes old at the report
+		exec(`INSERT INTO sub_mirror_record (mirror_id, device, format, seq, issued_at, expires_at, user_id, token_hash, content_hash, record)
+			VALUES (zeroblob(32), zeroblob(16), ?, ?, ?, 9999, 'u', x'01', x'01', x'01')`, seq+1, seq+1, issued)
 	}
 	set(0, name(0), 13, nil)
-	if m := first(); m.Status == "" || m.StatusAt.Unix() != 12 || m.CreatedAt.Unix() != 10 || m.NodeName != id(0) {
+	if m := first(); m.Status != `{"name":"m0.example.com"}` || m.StatusAt.Unix() != 1000 || m.DueSeq != 2 || m.CreatedAt.Unix() != 10 || m.NodeName != id(0) {
 		t.Fatalf("the same name again = %+v", m)
 	}
 	set(0, "new.example.com", 14, nil)
@@ -381,7 +387,7 @@ func subMirrorChosenProof(t *testing.T, st *Store) {
 		t.Fatal(err)
 	}
 	set(2, name(2), 31, ErrNotFound)
-	if rows, _, err := st.SubMirrors(ctx); err != nil || len(rows) != MaxSubMirrors-1 {
+	if rows, err := st.SubMirrors(ctx); err != nil || len(rows) != MaxSubMirrors-1 {
 		t.Fatalf("mirrors in the end = %v, %v", rows, err)
 	}
 }

@@ -111,7 +111,7 @@ export type SubscriptionMirrorStatus = Message<"mistgate.submirror.v1.Subscripti
   lastSyncUnix: bigint;
 
   /**
-   * At its report the node had every record the panel has now.
+   * At its report the node had every record that was three minutes old then.
    *
    * @generated from field: bool synced = 6;
    */
@@ -311,6 +311,8 @@ export const SetSubscriptionMirrorRequestSchema: GenMessage<SetSubscriptionMirro
  */
 export type SetSubscriptionMirrorResponse = Message<"mistgate.submirror.v1.SetSubscriptionMirrorResponse"> & {
   /**
+   * The mirror as saved. Unset when it was saved but could not be read back: list again.
+   *
    * @generated from field: mistgate.submirror.v1.SubscriptionMirror mirror = 1;
    */
   mirror?: SubscriptionMirror | undefined;

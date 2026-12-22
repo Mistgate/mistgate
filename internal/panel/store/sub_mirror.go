@@ -322,30 +322,33 @@ type SubMirror struct {
 	CreatedAt              time.Time
 	Status                 string // agent.v1.SubMirrorStatus as protojson, "" = none with this name
 	StatusAt               time.Time
+	DueSeq                 uint64 // the newest record that was subMirrorGrace old at StatusAt: the node must have had it
 }
 
-// SubMirrors returns the mirrors in the order they were chosen, and the newest sequence number of the records.
-func (s *Store) SubMirrors(ctx context.Context) ([]SubMirror, uint64, error) {
+// subMirrorGrace is how long a record may take to reach a mirror, which asks once a minute.
+const subMirrorGrace = 3 * time.Minute
+
+// SubMirrors returns the mirrors in the order they were chosen.
+func (s *Store) SubMirrors(ctx context.Context) ([]SubMirror, error) {
 	rows, err := s.R.QueryContext(ctx, `SELECT m.node_id, n.name, m.name, m.created_at, m.status_json, m.status_at,
-			COALESCE((SELECT MAX(seq) FROM sub_mirror_record), 0)
+			COALESCE((SELECT r.seq FROM sub_mirror_record r WHERE r.issued_at <= m.status_at - ? ORDER BY r.seq DESC LIMIT 1), 0) AS due_seq
 		FROM sub_mirror m JOIN node n ON n.id = m.node_id
-		WHERE n.state <> 'retired' ORDER BY m.created_at, m.node_id`)
+		WHERE n.state <> 'retired' ORDER BY m.created_at, m.node_id`, int64(subMirrorGrace/time.Second))
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer rows.Close()
 	var out []SubMirror
-	var newest int64
 	for rows.Next() {
 		var m SubMirror
-		var created, at int64
-		if err := rows.Scan(&m.NodeID, &m.NodeName, &m.Name, &created, &m.Status, &at, &newest); err != nil {
-			return nil, 0, err
+		var created, at, due int64
+		if err := rows.Scan(&m.NodeID, &m.NodeName, &m.Name, &created, &m.Status, &at, &due); err != nil {
+			return nil, err
 		}
-		m.CreatedAt, m.StatusAt = fromUnix(created), fromUnix(at)
+		m.CreatedAt, m.StatusAt, m.DueSeq = fromUnix(created), fromUnix(at), uint64(due)
 		out = append(out, m)
 	}
-	return out, uint64(newest), rows.Err()
+	return out, rows.Err()
 }
 
 // SetSubMirror makes the node a mirror with this name, or renames the one it is; a rename keeps its pass and drops the status,
@@ -387,8 +390,8 @@ func (s *Store) DeleteSubMirror(ctx context.Context, nodeID string) (name string
 	return name, err == nil, err
 }
 
-// SetSubMirrorStatus keeps what a mirror reports of itself; nothing for a node that is none.
-func (s *Store) SetSubMirrorStatus(ctx context.Context, nodeID, status string, now time.Time) error {
-	_, err := s.W.ExecContext(ctx, `UPDATE sub_mirror SET status_json = ?, status_at = ? WHERE node_id = ?`, status, unix(now), nodeID)
+// SetSubMirrorStatus keeps what a mirror reports of itself under name; nothing for a node that is none or has another name.
+func (s *Store) SetSubMirrorStatus(ctx context.Context, nodeID, name, status string, now time.Time) error {
+	_, err := s.W.ExecContext(ctx, `UPDATE sub_mirror SET status_json = ?, status_at = ? WHERE node_id = ? AND name = ?`, status, unix(now), nodeID, name)
 	return err
 }

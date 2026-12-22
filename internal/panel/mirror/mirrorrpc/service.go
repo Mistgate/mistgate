@@ -83,7 +83,7 @@ func (r rpc) ListSubscriptionMirrors(ctx context.Context, _ *connect.Request[sub
 }
 
 func (r rpc) list(ctx context.Context) ([]*submirrorv1.SubscriptionMirror, error) {
-	rows, newest, err := r.c.Store.SubMirrors(ctx)
+	rows, err := r.c.Store.SubMirrors(ctx)
 	if err != nil {
 		return nil, r.internal("read", err)
 	}
@@ -106,7 +106,7 @@ func (r rpc) list(ctx context.Context) ([]*submirrorv1.SubscriptionMirror, error
 	for i, m := range rows {
 		n := live[m.NodeID]
 		out[i] = &submirrorv1.SubscriptionMirror{NodeId: m.NodeID, NodeName: m.NodeName, Name: m.Name, Url: mirror.URL(base, m.Name),
-			CreatedUnix: m.CreatedAt.Unix(), NodeOnline: n.Connected, AgentSupported: canServe(n.AgentCaps), Status: statusOf(m, newest)}
+			CreatedUnix: m.CreatedAt.Unix(), NodeOnline: n.Connected, AgentSupported: canServe(n.AgentCaps), Status: statusOf(m)}
 	}
 	return out, nil
 }
@@ -121,7 +121,7 @@ var siteErrors = []string{"", "role_invalid", "role_not_saved", plugin.SubHostNa
 	plugin.SubHostHysteria2Site, plugin.SubHostPortUnshareable, plugin.SubHostNameTaken, "front_down", "site_certificate_unavailable"}
 
 // statusOf is what the node said of its mirror, nil when it said nothing. A node's words reach the screen as codes only.
-func statusOf(m store.SubMirror, newest uint64) *submirrorv1.SubscriptionMirrorStatus {
+func statusOf(m store.SubMirror) *submirrorv1.SubscriptionMirrorStatus {
 	if m.Status == "" {
 		return nil
 	}
@@ -136,7 +136,7 @@ func statusOf(m store.SubMirror, newest uint64) *submirrorv1.SubscriptionMirrorS
 		s.CertError = "failed"
 	}
 	return &submirrorv1.SubscriptionMirrorStatus{ReportedUnix: m.StatusAt.Unix(), Error: s.Error, CertPublic: s.CertPublic,
-		CertError: s.CertError, LastSyncUnix: s.LastSyncUnix, Synced: s.HaveSeq >= newest, Snapshots: s.Snapshots, Bytes: s.Bytes,
+		CertError: s.CertError, LastSyncUnix: s.LastSyncUnix, Synced: s.HaveSeq >= m.DueSeq, Snapshots: s.Snapshots, Bytes: s.Bytes,
 		Served: s.Served, RefusedDevices: s.RefusedDevices, LastPassUnix: s.LastPassUnix, PassFailed: s.PassFailed}
 }
 
@@ -202,15 +202,13 @@ func (r rpc) fit(ctx context.Context, n store.NodeRow, name string) (fitness, er
 	return f, nil
 }
 
-// taken says whether the panel, a node, a service or another mirror has the name.
-func (r rpc) taken(ctx context.Context, nodeID, name string) (bool, error) {
-	own, err := r.c.OwnHosts(ctx)
-	if err != nil {
-		return false, err
+// taken says whether the panel, a node, a service or another mirror has the name. The one n has already is its own.
+func (r rpc) taken(ctx context.Context, n store.NodeRow, name string) (bool, error) {
+	if name == n.SubMirrorName {
+		return false, nil
 	}
-	rows, _, err := r.c.Store.SubMirrors(ctx)
-	return slices.Contains(own, name) ||
-		slices.ContainsFunc(rows, func(m store.SubMirror) bool { return m.Name == name && m.NodeID != nodeID }), err
+	own, err := r.c.OwnHosts(ctx)
+	return slices.Contains(own, name), err
 }
 
 func (r rpc) node(ctx context.Context, id string) (store.NodeRow, error) {
@@ -238,7 +236,7 @@ func (r rpc) CheckSubscriptionMirror(ctx context.Context, req *connect.Request[s
 		return nil, r.internal("check the node", err)
 	}
 	if f.unfit == "" {
-		taken, err := r.taken(ctx, n.ID, name)
+		taken, err := r.taken(ctx, n, name)
 		if err != nil {
 			return nil, r.internal("read the names in use", err)
 		}
@@ -278,7 +276,7 @@ func (r rpc) SetSubscriptionMirror(ctx context.Context, req *connect.Request[sub
 	if f.unfit != "" {
 		return nil, coded(connect.CodeFailedPrecondition, "sub_mirror_node_unfit", "reason", f.unfit)
 	}
-	if taken, err := r.taken(ctx, n.ID, name); err != nil {
+	if taken, err := r.taken(ctx, n, name); err != nil {
 		return nil, r.internal("read the names in use", err)
 	} else if taken {
 		return nil, nameTaken()
@@ -305,10 +303,7 @@ func (r rpc) SetSubscriptionMirror(ctx context.Context, req *connect.Request[sub
 	}
 	r.audit(ctx, "mirror.set", n.ID, name)
 	r.c.Changed()
-	mirrors, err := r.list(ctx)
-	if err != nil {
-		return nil, err
-	}
+	mirrors, _ := r.list(ctx) // saved already: a failed read (logged) must not look like a refusal
 	out := &submirrorv1.SetSubscriptionMirrorResponse{}
 	if i := slices.IndexFunc(mirrors, func(m *submirrorv1.SubscriptionMirror) bool { return m.NodeId == n.ID }); i >= 0 {
 		out.Mirror = mirrors[i]

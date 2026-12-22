@@ -18,7 +18,7 @@ type Admin struct {
 	StepUp func(context.Context) error // nil denies every change
 	// Base is the start of the subscription links of the moment, https://host/prefix.
 	Base func() string
-	// OwnHosts are the names in use by the panel, its nodes and their services: no mirror can have one.
+	// OwnHosts are the names in use by the panel, its nodes, their services and the mirrors: no other mirror can have one.
 	OwnHosts func(context.Context) ([]string, error)
 	// Specs are the enabled inbounds of a node, and Live what the nodes are doing now.
 	Specs func(ctx context.Context, nodeID string) ([]plugin.InboundSpec, error)
