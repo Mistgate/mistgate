@@ -60,7 +60,7 @@ const app = (name: string, platform: Platform) => ({ platform, kind: App.HAPP, n
 type Make = { demo?: DnsDemo; list?: Preset[]; tune?: (w: World) => void; w?: number; h?: number; params?: string };
 
 /** A scene of the tab: the presets the panel keeps, what the tab starts with, what the scene changes in the world. */
-function scene(state: string, title: string, o: Make = {}): SceneDef {
+export function scene(state: string, title: string, o: Make = {}): SceneDef {
   return {
     state,
     tab: "presets",
@@ -89,7 +89,7 @@ const stuck = (kind: "load" | "error") => (w: World) => {
 };
 
 /** The same scene on the phone, in the light theme and in Persian (right to left). */
-const looks = (s: SceneDef): SceneDef[] => [
+export const looks = (s: SceneDef): SceneDef[] => [
   { ...s, state: `${s.state}-light`, title: `${s.title}, light`, params: "&theme=light" },
   { ...s, state: `${s.state}-phone`, title: `${s.title}, phone 400`, w: 400, h: s.h && s.h > 1000 ? 2600 : 1700 },
   { ...s, state: `${s.state}-fa`, title: `${s.title}, Persian`, params: "&lang=fa" },

@@ -82,7 +82,7 @@ export const dnsPresetsQuery = queryOptions({
   queryKey: ["dns", "presets"],
   queryFn: async ({ signal }): Promise<DnsData> => {
     const r = plain(await dns.listDnsPresets({}, { signal }));
-    return { presets: r.presets, providers: r.providers, clientSupport: r.clientSupport };
+    return { presets: r.presets, providers: r.providers, clientSupport: r.clientSupport, resolverReadiness: r.resolverReadiness };
   },
   staleTime: 15_000,
 });

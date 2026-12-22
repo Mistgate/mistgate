@@ -174,6 +174,7 @@ The five country presets are not tested from inside the countries: the panel che
 - **Default for everyone**: the preset of everyone who has no preset of their own, on the user or on the group.
 - **Presets**: one card per preset, with its badges (**built-in**, **default**, **direct** when its split goes direct, **no ads** when the apps block ads) and the number of people it applies to. The chips **All**, **Russia**, **China**, **Regular**, **No ads**, **For kids**, **Security** and **Own** filter the cards.
 - **New preset** opens the editor; a card opens its preset.
+- **Mistgate resolver**: a built-in preset where the node itself answers and the servers of the preset are the fallback. The card under the default preset shows which nodes are ready. Before it becomes the preset for everyone the panel opens a window: on which nodes the resolver is off, does not answer or has an outdated agent, and that AmneziaWG keys have to be fetched again once. You can assign the preset before all nodes are ready: a link subscription with a node that is not ready stays on the fallback servers meanwhile.
 
 In the editor, **Use as the default** → **Make default** makes the preset the default. **Danger zone** → **Delete preset** removes it: the people who used it switch to the default preset with their next subscription update. The default preset and the built-ins cannot be deleted. Leaving with unsaved changes asks first.
 

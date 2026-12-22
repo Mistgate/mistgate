@@ -1,0 +1,266 @@
+/*
+ * The preset that hands out the node's own resolver on DNS → Presets (node-preset.tsx): its card under the default, the servers' column of its
+ * row and the question before it goes to everyone. The board's rs-new rules (pn-rs.css) in the product's tokens; the glyphs, the links and the
+ * amber block are the resolver's (resolver.css). The window is outside of .sbp (a portal), so its rules do not start with it.
+ */
+.sbp .np-card {
+  max-width: 1040px;
+  margin: -12px 0 24px;
+  overflow: hidden;
+}
+.sbp .np-h {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.sbp .np-h .pp-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.sbp .np-h > div > span {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.sbp .np-h h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.sbp .np-h p {
+  max-width: 640px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+/* the nodes */
+.sbp .np-h + .np-r {
+  border-top: 1px solid var(--border);
+}
+.sbp .np-l {
+  display: flex;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sbp .np-l > span {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sbp .np-l > b {
+  flex: none;
+  margin-inline-start: auto;
+  font-weight: 500;
+}
+.sbp .np-l ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sbp .np-l li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.sbp .np-l li.more {
+  border-color: transparent;
+  padding-inline: 4px;
+}
+.sbp .np-l li bdi {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.sbp .np-l li > span {
+  color: var(--muted);
+}
+.sbp .np-note {
+  margin: 0;
+  padding: 12px 24px 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+/* the row */
+.sbp .dq-n i.np-on {
+  background: var(--tone-mint-bg);
+  color: var(--accent-text);
+}
+.sbp .dq-n i.np-new {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--sec);
+}
+.sbp .np-s {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.sbp .np-a,
+.sbp .np-c {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sbp .np-a {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text);
+}
+.sbp .np-a svg {
+  color: var(--accent-text);
+}
+.sbp .np-pips {
+  display: inline-flex;
+  gap: 4px;
+}
+.sbp .np-pips i {
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+}
+.sbp .np-pips i.on {
+  border-color: var(--accent-mark);
+  background: var(--accent-mark);
+}
+.sbp .np-f {
+  overflow-wrap: anywhere;
+}
+.sbp .np-f .mono {
+  color: var(--sec);
+}
+
+/* the question */
+.np-ch {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.np-ch > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 16px;
+}
+.np-ch > div + div {
+  border-top: 1px solid var(--border);
+}
+.np-ch dt {
+  color: var(--muted);
+}
+.np-ch dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--sec);
+  overflow-wrap: anywhere;
+}
+.np-ch dd + dd {
+  display: flex;
+  gap: 12px;
+}
+.np-ch svg {
+  margin-top: 3px;
+  color: var(--muted);
+}
+[dir="rtl"] .np-ch svg {
+  transform: scaleX(-1);
+}
+.np-ch b {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--text);
+}
+.np-ws {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.np-ws b {
+  overflow-wrap: anywhere;
+}
+.np-ws > p {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 8px 16px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.np-ws > p svg {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.rsv-warn.np-bad {
+  background: var(--danger-soft);
+}
+.rsv-warn.np-bad > svg,
+.rsv-warn.np-bad b {
+  color: var(--danger-text);
+}
+
+@media (width <= 900px) {
+  .sbp .np-l {
+    flex-wrap: wrap;
+  }
+  .sbp .np-l ul {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+@media (width <= 640px) {
+  .sbp .np-card {
+    margin: -4px 0 16px;
+  }
+  .sbp .np-h {
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: start;
+    padding: 16px;
+  }
+  .sbp .np-h > button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .sbp .np-l,
+  .sbp .np-note {
+    padding-inline: 16px;
+  }
+}
+@media (width <= 560px) {
+  .np-ch > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

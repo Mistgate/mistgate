@@ -30,6 +30,7 @@ import { clientsQuery, pickerUsersQuery, settingsQuery } from "./subscriptions/q
 import { subsTabs, type SubsTab } from "./subscriptions/tabs";
 import { demoNodes } from "./dev-kit-decoys-data";
 import { blockScenes } from "./dev-kit-dns-block";
+import { nodePresetScenes } from "./dev-kit-node-preset";
 import { dnsScenes } from "./dev-kit-subs-dns";
 import { hxScenes } from "./dev-kit-subs-hx";
 import { rtScenes } from "./dev-kit-subs-rt";
@@ -41,7 +42,7 @@ import { ShellLayout } from "./shell";
 // Друзья; the nodes de1, nl1, fi1, msk1). Every state of the board's switch is a state here; a scene starts the screen on its tab and
 // keeps it there (a click on the strip does not leave the page). `state` names a scene (see the three lists), `tab` overrides its tab.
 // The scenes of the tabs are in dev-kit-subs-scenes.tsx (apps, rules, versions, texts, page), -hx.tsx (headers, Mihomo templates) and
-// -dns.tsx (DNS presets), and dev-kit-dns-block.tsx has those of Ad blocking: a scene on a tab of /dns draws that section in the same shell
+// -dns.tsx (DNS presets; the one with the node's own resolver in dev-kit-node-preset.tsx), and dev-kit-dns-block.tsx has those of Ad blocking: a scene on a tab of /dns draws that section in the same shell
 // (the gallery of both is ?only=pn-dns). The panel's calls are answered here (the scene patches the clients of the services), nothing leaves the page.
 
 /** What a scene is built on: its private query cache and the answers of the panel, which the scene's setup changes. */
@@ -74,7 +75,7 @@ export type SceneDef = {
 };
 
 const subsScenes: SceneDef[] = [...baseScenes, ...hxScenes, ...rtScenes];
-const dnsPageScenes: SceneDef[] = [...dnsScenes, ...blockScenes];
+const dnsPageScenes: SceneDef[] = [...dnsScenes, ...nodePresetScenes, ...blockScenes];
 const allScenes: SceneDef[] = [...subsScenes, ...dnsPageScenes];
 
 const clients = [
