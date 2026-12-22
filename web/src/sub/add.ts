@@ -152,7 +152,7 @@ export function deviceModal(c: Ctx): Kid[] {
   return [
     h(
       "section",
-      { class: `a-dlg${st.id === "key" ? " key" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": name },
+      { class: `a-dlg${st.id === "key" ? " key" : st.id === "ready" ? " got" : ""}`, role: "dialog", "aria-modal": "true", "aria-label": name },
       h(
         "header",
         { class: "a-h" },

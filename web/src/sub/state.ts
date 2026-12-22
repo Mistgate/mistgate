@@ -161,8 +161,10 @@ export type DnsActions = {
  */
 export type Tools = { copy(text: string, done?: () => void, message?: string, from?: HTMLElement): void; download(filename: string, text: string): void };
 
-/** The tabs under the status: the servers, the Telegram proxies, TrustTunnel, the devices. */
-export type Tab = "servers" | "telegram" | "trusttunnel" | "devices";
+/** The tabs under the status: the servers, the Telegram proxies, the devices (the TrustTunnel key is among the devices). */
+export type Tab = "servers" | "telegram" | "devices";
+/** What the list of the devices shows: every kind, or one (the apps on the link, the AmneziaVPN keys, TrustTunnel, the Telegram proxy). */
+export type DevFilter = "all" | "link" | "key" | "tt" | "tg";
 
 export type State = {
   lang: Lang;
@@ -175,8 +177,10 @@ export type State = {
   /** The chosen app of the platform (appKey), "" = the first. */
   app: string;
   theme: Theme;
-  /** A long list of devices is unfolded (it shows three rows otherwise). */
-  devicesOpen: boolean;
+  /** The kinds of device whose long list is unfolded (it shows three rows otherwise). */
+  devicesOpen: DevFilter[];
+  /** The kind of device the list shows. */
+  devicesFilter: DevFilter;
   annClosed: boolean;
   /** What the server picker is on ("any" = nothing is dimmed) and the server whose checks are unfolded ("" = none). */
   need: string;
@@ -189,7 +193,12 @@ export type State = {
   amz: AmzState;
   dns: DnsState;
   tg: TgState;
+  /** The window of the TrustTunnel key: open or not, the chosen server (its place in the links; null: none was picked), a phone's QR code unfolded. */
+  tt: TtState;
 };
+
+export type TtState = { open: boolean; at: number | null; qr: boolean };
+export const newTtState = (): TtState => ({ open: false, at: null, qr: false });
 
 /** What every section of the page draws from: the data, the person's state, what it may do, the words, and the support link ("" = none). */
 export type Ctx = { d: MgData; s: State; a: Actions; t: Dict; support: string };
@@ -200,7 +209,9 @@ export type Actions = {
   platform(p: Platform): void;
   app(key: string): void;
   theme(t: Theme): void;
-  devicesOpen(open: boolean): void;
+  /** Unfolds or folds the long list of one kind of device. */
+  devicesOpen(kind: DevFilter, open: boolean): void;
+  devicesFilter(f: DevFilter): void;
   closeAnn(): void;
   /** The picker's need; closes the unfolded server (the dimmed rows change). */
   need(n: string): void;
@@ -211,4 +222,6 @@ export type Actions = {
   amz: AmzActions;
   dns: DnsActions;
   tg: TgActions;
+  /** Changes the window of the TrustTunnel key; without `draw` it is only remembered (what the page shows is already so). */
+  tt(patch: Partial<TtState>, draw?: boolean): void;
 } & Tools;

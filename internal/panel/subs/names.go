@@ -10,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf16"
 
+	adminv1 "github.com/mistgate/mistgate/gen/mistgate/admin/v1"
 	"github.com/mistgate/mistgate/internal/panel/access"
 	"github.com/mistgate/mistgate/internal/panel/subsettings"
 )
@@ -430,4 +431,17 @@ func cutAnnounce(s string, max int) string {
 		}
 	}
 	return strings.TrimRightFunc(string(cut), func(c rune) bool { return unicode.IsSpace(c) || strings.ContainsRune(",;:—–-", c) }) + "…"
+}
+
+// pageNameTemplate is the owner's name template for the links the page itself carries (TrustTunnel): without {node} unless the
+// owner shows node names, since the link holds the name.
+func pageNameTemplate(set *adminv1.SubscriptionSettings) string {
+	t := set.GetServerNameTemplate()
+	if subsettings.ShowNodeNames(set) || !strings.Contains(t, "{node}") {
+		return t
+	}
+	if t = strings.ReplaceAll(t, "{node}", ""); !strings.Contains(t, "{") {
+		return "{flag} {country}"
+	}
+	return t
 }

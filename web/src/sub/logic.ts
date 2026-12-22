@@ -27,6 +27,7 @@ import type {
   ServerConn,
   ServerDns,
   ServerEntry,
+  ServerLink,
   ServerLoad,
   ServerPick,
   Status,
@@ -135,6 +136,23 @@ const conn = (c: Record<string, unknown>): ServerConn => ({
   mihomo_only: c.mihomo_only === true,
   relay: c.relay === true,
   via: c.relay === true ? str(c.via).trim().toUpperCase() : "",
+  ipv6: c.ipv6 === true,
+  ...(str(c.host).trim() && { host: str(c.host).trim() }),
+});
+
+/** What the Telegram and the TrustTunnel links have in common; `url` is the link the page may open, checked by the caller. */
+const serverLink = (x: Record<string, unknown>, url: string): ServerLink => ({
+  label: str(x.label),
+  node_id: str(x.node_id),
+  country_code: str(x.country_code),
+  place: str(x.place),
+  ipv6: x.ipv6 === true,
+  relay: x.relay === true,
+  via: str(x.via),
+  url,
+  qr: qrOf(x.qr),
+  ...(str(x.node_name).trim() && { node_name: str(x.node_name).trim() }),
+  ...(str(x.host).trim() && { host: str(x.host).trim() }),
 });
 
 /** The DNS part of one server; null when the server has no choice. */
@@ -185,6 +203,8 @@ export function serverEntry(raw: unknown): ServerEntry {
     load: levels.includes(s.load as LoadLevel) ? (s.load as LoadLevel) : null,
     dns: serverDns(s.dns),
     checks: serverChecks(s.checks),
+    ...(str(s.node_name).trim() && { node_name: str(s.node_name).trim() }),
+    ...(str(s.host).trim() && { host: str(s.host).trim() }),
   };
 }
 
@@ -267,26 +287,17 @@ export function normalize(raw: unknown): MgData {
   const tg = r.telegram && typeof r.telegram === "object" ? rec(r.telegram) : null;
   const telegram = tg
     ? {
-        links: list(tg.links).flatMap((l): { label: string; node_id: string; country_code: string; place: string; ipv6: boolean; relay: boolean; via: string; url: string; qr: Qr | null }[] => {
-          const x = rec(l);
-          const url = str(x.url);
-          return /^tg:/i.test(url)
-            ? [{ label: str(x.label), node_id: str(x.node_id), country_code: str(x.country_code), place: str(x.place), ipv6: x.ipv6 === true, relay: x.relay === true, via: str(x.via), url, qr: qrOf(x.qr) }]
-            : [];
-        }),
+        links: list(tg.links).flatMap((x): ServerLink[] => (/^tg:/i.test(str(x.url)) ? [serverLink(x, str(x.url))] : [])),
       }
     : null;
   const tt = r.trust_tunnel && typeof r.trust_tunnel === "object" ? rec(r.trust_tunnel) : null;
   const trust_tunnel = tt
     ? {
-        links: list(tt.links).flatMap((l): TrustTunnelLink[] => {
-          const x = rec(l);
+        links: list(tt.links).flatMap((x): TrustTunnelLink[] => {
           const url = safeTtUrl(str(x.url));
           const note = str(x.note);
           // a link the page cannot open (not tt://) and says nothing about is not a row
-          return url || note
-            ? [{ label: str(x.label), node_id: str(x.node_id), country_code: str(x.country_code), place: str(x.place), has_ipv6: x.has_ipv6 === true, relay: x.relay === true, via: str(x.via), note, url, qr: qrOf(x.qr) }]
-            : [];
+          return url || note ? [{ ...serverLink(x, url), note }] : [];
         }),
       }
     : null;
@@ -543,12 +554,12 @@ export const needOf = (d: MgData, need: string): string => (need !== "any" && pi
 export const fitsNeed = (d: MgData, need: string, s: ServerEntry): boolean => need === "any" || (s.id !== "" && !!d.server_picker.find((p) => p.need === need)?.node_ids.includes(s.id));
 
 /** What the numbers of the twins are counted from: a server's id, country, place and the label the panel gave it. */
-type Named = Pick<ServerEntry, "id" | "country_code" | "place" | "label">;
+type Named = Pick<ServerEntry, "id" | "country_code" | "place" | "label" | "node_name">;
 
 /** What a link of the Telegram proxy or of TrustTunnel says of its server (`node_id`: its id in `servers[]`, "" when the panel did not say). */
-type LinkOf = { node_id: string; country_code: string; place: string; label: string };
+type LinkOf = Pick<ServerLink, "node_id" | "country_code" | "place" | "label" | "node_name">;
 
-const asServer = (l: LinkOf): ServerEntry => ({ id: l.node_id, country_code: l.country_code.trim().toUpperCase(), place: l.place, label: l.label, app_names: [], connections: [], online: true, load: null, dns: null, checks: null });
+const asServer = (l: LinkOf): ServerEntry => ({ id: l.node_id, country_code: l.country_code.trim().toUpperCase(), place: l.place, label: l.label, app_names: [], connections: [], online: true, load: null, dns: null, checks: null, ...(l.node_name && { node_name: l.node_name }) });
 
 /**
  * Every server the page names: those of `servers[]`, then the ones only a Telegram or TrustTunnel link is for (the panel numbers them
@@ -590,29 +601,74 @@ function twinNumbers(group: Named[]): number[] {
   return out;
 }
 
-/** The number a server has among the ones of its country ("DE-2"), when it has twins and no place of its own to tell it apart. "" otherwise. */
+/** The short code of a node the owner shows: its name in capitals, a hyphen before the digits it ends in ("de1" is "DE-1", "msk1" is "MSK-1", "edge" is "EDGE"). */
+export const nodeCode = (name: string): string => name.trim().toUpperCase().replace(/(\p{L})(\d+)$/u, "$1-$2");
+
+/**
+ * The short code of a server: the node's own ("DE-1") when the owner shows the node names; else the number it has among the ones of
+ * its country ("DE-2"), when it has twins and no place of its own to tell it apart. "" otherwise.
+ */
 export function serverNum(d: MgData, x: Named): string {
+  if (x.node_name) return nodeCode(x.node_name);
   const cc = x.country_code.trim().toUpperCase();
   if (!cc || x.place) return "";
-  const group: Named[] = namedServers(d).filter((y) => y.country_code.trim().toUpperCase() === cc && !y.place);
+  // the ones with a code of their own are out: a number is counted among the servers that have none
+  const group: Named[] = namedServers(d).filter((y) => y.country_code.trim().toUpperCase() === cc && !y.place && !y.node_name);
   let at = group.findIndex((y) => y === x || (x.id !== "" && y.id === x.id));
   if (at < 0) at = group.push(x) - 1;
   return group.length < 2 ? "" : `${cc}-${twinNumbers(group)[at]}`;
 }
 
-/** What tells a server from the others of its country: the owner's place, else its number among the twins, else "". */
-export const serverMark = (d: MgData, x: Named): string => x.place || serverNum(d, x);
+/** What tells a server from the others of its country: the node's code when the owner shows it, else the owner's place, else its number among the twins, else "". */
+export const serverMark = (d: MgData, x: Named): string => (x.node_name ? nodeCode(x.node_name) : x.place || serverNum(d, x));
 
-/** A server named in one line, wherever the page needs it as text: "Германия · Франкфурт", or "Германия DE-2" for a twin with no place. */
+/** A server named in one line, wherever the page needs it as text: "Германия · Франкфурт", or "Германия DE-2" for a twin with no place or a node with its code. */
 export function serverTitle(d: MgData, x: Named, lang: Lang): string {
   const mark = serverNum(d, x);
-  return mark ? `${serverText(x, lang)} ${mark}` : serverText(x, lang);
+  return mark ? `${serverName(x, lang).country} ${mark}` : serverText(x, lang);
+}
+
+// ---- a server or a link with no address to show ----
+
+/** "вход через узел в России": the only way in is through a relay of a node in one of these countries (codes, "" for a node with none). */
+function onlyVia(vias: string[], lang: Lang): string {
+  const all = [...new Set(vias.map((cc) => cc.trim().toUpperCase()))];
+  const names = all.map((cc) => countryName(cc, lang) || cc).filter(Boolean);
+  return all.length === 1 && all[0] === "RU" ? dict[lang].srvOnlyRu : dict[lang].srvOnlyVia(names.join(", "));
+}
+
+/**
+ * Why a server has no address while the owner shows the addresses: nothing of the person's goes straight to it, only through a relay
+ * or to its IPv6 entry. "" when it has one, when the owner shows none, and when the data does not say (a key without an address does
+ * not tell which of the two it is).
+ */
+export function serverNote(x: ServerEntry, lang: Lang): string {
+  if (!x.node_name || x.host || x.connections.some((k) => (k.way === "key" ? k.host : !k.relay && !k.ipv6))) return "";
+  const vias = x.connections.filter((k) => k.relay).map((k) => k.via ?? "");
+  return vias.length > 0 ? onlyVia(vias, lang) : x.connections.some((k) => k.ipv6) ? dict[lang].srvOnly6 : "";
+}
+
+/** How a link, or a config of a key, gets to its server: straight, through a relay of a node in the country `via`, or to the node's IPv6 entry. */
+export type ServerPath = Pick<ServerLink, "node_id" | "ipv6" | "relay" | "via">;
+/** The line under the name of a server reached another way: `tag` is the mark of a twin ("IPv6", "через RU"). */
+export type PathNote = { tag: string; relay: boolean; text: string };
+
+/**
+ * What to say of a path that is not the straight one, in a list of paths `all`: "the same server" with its mark when the list has the
+ * server itself too, else that this is the only way in. null for the straight path.
+ */
+export function pathNote(l: ServerPath, all: readonly ServerPath[], lang: Lang): PathNote | null {
+  if (!l.relay && !l.ipv6) return null;
+  const others = all.filter((x) => x !== l && x.node_id !== "" && x.node_id === l.node_id);
+  if (l.relay && !others.some((x) => !x.relay)) return { tag: "", relay: true, text: onlyVia([l.via], lang) };
+  if (others.length === 0) return { tag: "", relay: false, text: dict[lang].srvOnly6 };
+  return { tag: l.relay ? dict[lang].chipVia(l.via) : "IPv6", relay: l.relay, text: dict[lang].srvTwin };
 }
 
 const profileRank = (p: AwgProfile) => (p.version === "2.0" ? 2 : p.egress === "warp" ? 1 : 0);
 
-/** A server of a key as the window lists it: the country, what tells it from the others of its country. */
-export type KeyServer = { cc: string; country: string; mark: string };
+/** A server of a key as the window lists it: the country, what tells it from the others of its country, the address the key connects to ("" = not shown) and, with none, why (serverNote). */
+export type KeyServer = { cc: string; country: string; mark: string; host: string; note: string };
 /** One profile the person can make a key on: the owner's name for it, whether it leaves through the spare exit (WARP), the servers the key holds. */
 export type KeySet = { id: string; name: string; warp: boolean; servers: KeyServer[]; countries: string[] };
 /** The profiles of one app version: "new" (5.0.1.5 and newer, AWG 3.x) or "old" (AWG 2.0); `awg` is the protocol version the badge names. */
@@ -629,9 +685,11 @@ export function keyVersions(d: MgData, lang: Lang): KeyVersion[] {
   const out: KeyVersion[] = [];
   for (const p of [...(d.amnezia?.profiles ?? [])].sort((a, b) => profileRank(a) - profileRank(b))) {
     const kind = p.version === "2.0" ? "old" : "new";
-    const servers = all
-      .filter((x) => x.connections.some((k) => k.way === "key" && k.profile_id === p.id))
-      .map((x) => ({ cc: x.country_code, country: serverName(x, lang).country, mark: serverMark(d, x) }));
+    // the address is the key's own: the server's may be the one of its link (a key that goes only through a relay has none)
+    const servers = all.flatMap((x) => {
+      const key = x.connections.find((k) => k.way === "key" && k.profile_id === p.id);
+      return key ? [{ cc: x.country_code, country: serverName(x, lang).country, mark: serverMark(d, x), host: key.host ?? "", note: key.host ? "" : serverNote(x, lang) }] : [];
+    });
     let v = out.find((x) => x.kind === kind);
     if (!v) out.push((v = { kind, awg: p.version, sets: [] }));
     v.sets.push({ id: p.id, name: p.name.trim(), warp: p.egress === "warp", servers, countries: servers.length > 0 ? [...new Set(servers.map((x) => x.cc))] : p.countries });

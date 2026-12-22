@@ -2,7 +2,7 @@ import { deviceModal, deviceModalLabel, deviceModalStage } from "./add";
 import { cases } from "./dev-data";
 import { dict } from "./i18n";
 import { normalize } from "./logic";
-import { newAmzState, newDnsState, newTgState, type Actions, type State } from "./state";
+import { newAmzState, newDnsState, newTgState, newTtState, type Actions, type State } from "./state";
 import type { Lang, MgData } from "./types";
 
 // Shared by the tests of the page: sample data, a state, and actions that only note what was asked.
@@ -38,7 +38,8 @@ export function actions(over: Partial<Actions> = {}): Actions & { log: string[] 
     platform: (p) => log.push(`platform ${p}`),
     app: (k) => log.push(`app ${k}`),
     theme: (t) => log.push(`theme ${t}`),
-    devicesOpen: (o) => log.push(`devices-open ${o}`),
+    devicesOpen: (kind, o) => log.push(`devices-open ${kind} ${o}`),
+    devicesFilter: (f) => log.push(`devices-filter ${f}`),
     closeAnn: () => log.push("closed"),
     need: (n) => log.push(`need ${n}`),
     server: (id) => log.push(`server ${id}`),
@@ -51,6 +52,7 @@ export function actions(over: Partial<Actions> = {}): Actions & { log: string[] 
     amz: { ...amzNoop, add: (o, pane) => log.push(pane ? `add ${o} ${pane}` : `add ${o}`), pane: (p) => log.push(`pane ${p}`) },
     dns: { open: (s) => log.push(`dns-open ${s}`), pick: (p) => log.push(`dns-pick ${p}`), apply: () => log.push("dns-apply"), retry: () => log.push("dns-retry"), scope: (all) => log.push(`dns-scope ${all}`) },
     tg: { read: noop, link: () => log.push("tg-link"), cancel: () => log.push("tg-cancel"), unlink: (id) => log.push(`tg-unlink ${id}`), mute: (id, m) => log.push(`tg-mute ${id} ${m}`), poll: async () => {}, tick: noop },
+    tt: (patch) => log.push(`tt ${JSON.stringify(patch)}`),
     ...over,
   };
 }
@@ -64,7 +66,8 @@ export function state(platform: State["platform"] = "ios", over: Partial<State> 
     detected: platform,
     app: "",
     theme: "auto",
-    devicesOpen: false,
+    devicesOpen: [],
+    devicesFilter: "all",
     annClosed: false,
     need: "any",
     open: "",
@@ -74,6 +77,7 @@ export function state(platform: State["platform"] = "ios", over: Partial<State> 
     amz: newAmzState(platform, "p31", platform),
     dns: newDnsState(),
     tg: newTgState(),
+    tt: newTtState(),
     ...over,
   };
 }

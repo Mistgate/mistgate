@@ -802,3 +802,161 @@ func TestKeyConfigsNameTheServerByLabelNeverByTheNode(t *testing.T) {
 		}
 	}
 }
+
+func TestPageShowsNodeNamesWhenEnabled(t *testing.T) {
+	r := newDNSRig(t, nil)
+	if _, err := r.st.W.Exec(`UPDATE node SET address = '203.0.113.20' WHERE id = 'nod_2'`); err != nil {
+		t.Fatal(err)
+	}
+	set := subsettings.Defaults()
+	set.UserPage.ShowNodeNames = proto.Bool(true)
+	set.ServerNameTemplate = "{node}"
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	_, tok := r.newUser("alice", nil)
+	d, _ := r.page(tok)
+	de := serverByID(d, "nod_1")
+	if de["node_name"] != de1Name || de["host"] != "de1.example.com" {
+		t.Fatalf("server = %v", de)
+	}
+	if names := strs(de["app_names"]); len(names) != 1 || names[0] != de1Name {
+		t.Fatalf("app_names = %v", names)
+	}
+	nl := serverByID(d, "nod_2")
+	if nl["node_name"] != nl1Name || nl["host"] != "203.0.113.20" {
+		t.Fatalf("IP server = %v", nl)
+	}
+}
+
+func TestPageOmitsHiddenDirectHost(t *testing.T) {
+	r := newDNSRig(t, nil)
+	if _, err := r.st.W.Exec(`UPDATE inbound SET direct_in_subscriptions = 0 WHERE node_id = 'nod_1'`); err != nil {
+		t.Fatal(err)
+	}
+	set := subsettings.Defaults()
+	set.UserPage.ShowNodeNames = proto.Bool(true)
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	_, tok := r.newUser("alice", nil)
+	d, _ := r.page(tok)
+	de := serverByID(d, "nod_1")
+	if de == nil || de["node_name"] != de1Name {
+		t.Fatalf("server = %v", de)
+	}
+	if _, ok := de["host"]; ok {
+		t.Fatalf("hidden direct address exposed: %v", de)
+	}
+}
+
+// onlyLinks switches the AmneziaWG inbounds off, so the host a server shows can only come from a rendered link.
+func (r *dnsRig) onlyLinks() {
+	r.t.Helper()
+	if _, err := r.st.W.Exec(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, r.awg); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *dnsRig) showNodeNames() {
+	r.t.Helper()
+	set := subsettings.Defaults()
+	set.UserPage.ShowNodeNames = proto.Bool(true)
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func TestPageHostIsTheHostnameOfTheHysteria2Link(t *testing.T) {
+	r := newDNSRig(t, nil)
+	r.onlyLinks()
+	r.showNodeNames()
+	_, tok := r.newUser("alice", nil)
+	d, _ := r.page(tok)
+	for id, host := range map[string]string{"nod_1": "de1.example.com", "nod_2": "nl1.example.com"} {
+		if s := serverByID(d, id); s == nil || s["host"] != host {
+			t.Fatalf("%s = %v, want host %q (no port, no user info)", id, s, host)
+		}
+	}
+	// hidden direct address: the link is not offered, so there is no host
+	if _, err := r.st.W.Exec(`UPDATE inbound SET direct_in_subscriptions = 0 WHERE node_id = 'nod_1'`); err != nil {
+		t.Fatal(err)
+	}
+	_, tok2 := r.newUser("bob", nil) // a new link: the cached view of alice's would still carry the host
+	d, body := r.page(tok2)
+	if s := serverByID(d, "nod_1"); s != nil || strings.Contains(body, "de1.example.com") {
+		t.Fatalf("a server with no way left is listed or its address exposed: %v", s)
+	}
+	// option off: neither name nor host, whatever the links say
+	set := subsettings.Defaults()
+	if _, err := r.cache.Update(r.ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = r.page(tok)
+	for _, id := range []string{"nod_1", "nod_2"} {
+		if s := serverByID(d, id); s != nil {
+			if _, ok := s["host"]; ok {
+				t.Fatalf("%s: host with the option off: %v", id, s)
+			}
+			if _, ok := s["node_name"]; ok {
+				t.Fatalf("%s: node_name with the option off: %v", id, s)
+			}
+		}
+	}
+}
+
+func TestPageHostIsTheHostnameOfTheVLESSLink(t *testing.T) {
+	r := newDNSRig(t, nil)
+	r.onlyLinks()
+	if _, err := r.st.W.Exec(`UPDATE inbound SET enabled = 0 WHERE profile_id = ?`, r.profile); err != nil {
+		t.Fatal(err)
+	}
+	vl := must(r.svc.CreateProfile(r.ctx, connect.NewRequest(&adminv1.CreateProfileRequest{
+		Protocol: "vless", Name: "vl", SettingsJson: `{"reality":{"target":"www.example.org:443"}}`}))).Msg.Profile
+	must(r.svc.CreateInbound(r.ctx, connect.NewRequest(&adminv1.CreateInboundRequest{ProfileId: vl.Id, NodeId: "nod_1"})))
+	g := must(r.svc.CreateGroup(r.ctx, connect.NewRequest(&adminv1.CreateGroupRequest{Name: "gv", ProfileIds: []string{vl.Id}}))).Msg.Group.Id
+	r.showNodeNames()
+	_, tok := r.user("vera", func(c *adminv1.CreateUserRequest) { c.GroupId = g })
+	d, _ := r.page(tok)
+	if s := serverByID(d, "nod_1"); s == nil || s["host"] != "de1.example.com" || s["node_name"] != de1Name {
+		t.Fatalf("nod_1 = %v", s)
+	}
+}
+
+// The key of a server has its own address: with the direct key hidden the link's host must not stand for it.
+func TestPageKeyHostIsItsOwn(t *testing.T) {
+	r := newDNSRig(t, nil)
+	r.showNodeNames()
+	if _, err := r.st.W.Exec(`UPDATE inbound SET direct_in_subscriptions = 0 WHERE node_id = 'nod_1' AND profile_id = ?`, r.awg); err != nil {
+		t.Fatal(err)
+	}
+	_, tok := r.newUser("alice", nil)
+	d, _ := r.page(tok)
+	keyHost := func(id string) any {
+		t.Helper()
+		s := serverByID(d, id)
+		for _, c := range s["connections"].([]any) {
+			if c := c.(map[string]any); c["way"] == "key" {
+				return c["host"]
+			}
+		}
+		t.Fatalf("%s has no key connection: %v", id, s)
+		return nil
+	}
+	if s := serverByID(d, "nod_1"); s["host"] != "de1.example.com" { // the Hysteria2 link
+		t.Fatalf("server host = %v", s["host"])
+	}
+	if h := keyHost("nod_1"); h != nil {
+		t.Errorf("the hidden direct key shows the address %v", h)
+	}
+	if h := keyHost("nod_2"); h != "nl1.example.com" {
+		t.Errorf("key host = %v", h)
+	}
+	if _, err := r.cache.Update(r.ctx, subsettings.Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = r.page(tok)
+	if h := keyHost("nod_2"); h != nil {
+		t.Errorf("key host with the option off: %v", h)
+	}
+}

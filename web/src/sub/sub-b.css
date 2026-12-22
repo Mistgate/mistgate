@@ -9,8 +9,14 @@
 .u-tbl.k3 .u-tr { grid-template-columns: minmax(0, 1.3fr) 184px minmax(0, 1fr); }
 .u-name .nx { overflow: hidden; }
 .u-name .l1 > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.u-name .id { direction: ltr; unicode-bidi: isolate; }
+/* the owner's place gives way first, or a long code of a node (five letters of it, "EE-12", always stay), then the country */
+.u-name .l1 small { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.u-name .id { flex: 0 1000 auto; min-width: 5ch; overflow: hidden; text-overflow: ellipsis; direction: ltr; unicode-bidi: isolate; }
+.u-sr .tgs { display: contents; }
 .fl2.nc { background: var(--surface-2); }
+/* no address in any row (the owner shows none): the rows are one line tall */
+.u-tbl:not(:has(.dom)) .u-tr:not(.u-th) { height: 56px; }
+.u-tbl:not(:has(.dom)) .u-tr.u-ck:not(.u-th) { height: auto; min-height: 56px; }
 /* a server that does not answer is quiet */
 .u-tr.off .u-name, .u-sr.off .u-name { color: var(--sec); }
 .u-tr.off .fl2, .u-sr.off .fl2 { opacity: 0.55; }
@@ -28,19 +34,30 @@ div.u-sr { cursor: default; }
 /* the proxies ------------------------------------------------------------------------------------------------------------------ */
 /* one proxy: nothing to choose, the pane takes the width */
 .u-tg.one { grid-template-columns: minmax(0, 1fr); }
-.u-pick > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.u-pick small, .u-prow small { margin-inline-start: 8px; font-size: 13px; font-weight: 400; color: var(--sec); }
-.u-pick .id, .u-prow .id, .u-h2 .id { margin-inline-start: 8px; font: 400 12px/16px var(--mono); color: var(--muted); direction: ltr; unicode-bidi: isolate; }
+/* the name of a proxy's server, as the table has it; the address under it, when the owner shows it */
+:is(.u-pick, .u-prow) .nx { display: flex; flex-direction: column; min-width: 0; }
+:is(.u-pick, .u-prow) .l1 { display: flex; align-items: baseline; gap: 0 8px; min-width: 0; white-space: nowrap; }
+:is(.u-pick, .u-prow) .l1 > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:is(.u-pick, .u-prow) small { font-size: 13px; font-weight: 400; color: var(--sec); }
+:is(.u-pick, .u-prow, .u-h2) .id { font: 400 12px/16px var(--mono); color: var(--muted); direction: ltr; unicode-bidi: isolate; }
+.u-pick .l1 .id { flex: 0 1000 auto; min-width: 5ch; }
+:is(.u-pick, .u-prow) .dom { align-self: flex-start; max-width: 100%; font: 400 12px/16px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+:is(.u-pick, .u-prow) .dom.no { white-space: normal; }
+.u-pick:has(.dom) { min-height: 56px; }
+.u-h2 .id { margin-inline-start: 8px; font-size: 14px; line-height: 20px; color: var(--sec); }
+/* a code reads left to right, and a margin follows the element's own direction: on a right-to-left page it is the other one */
+[dir="rtl"] .u-h2 .id { margin-inline: 0 8px; }
 .u-h2 small { display: block; font-size: 13px; line-height: 20px; font-weight: 400; color: var(--sec); }
+.u-adr { margin-top: 4px; font: 400 13px/20px var(--mono); color: var(--sec); overflow-wrap: anywhere; direction: ltr; }
+[dir="rtl"] :is(.u-pick, .u-prow) :is(.dom, .id), [dir="rtl"] .u-adr { text-align: right; }
 .u-pick .u-tag, .u-prow .u-tag { flex: none; height: 20px; padding: 0 6px; font-size: 11px; }
 .u-pick .ck, .u-h2 .u-tag, .u-prow .u-btn { flex: none; }
-.u-prow .grow { overflow: hidden; }
-.u-prow .grow > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* a server with no link yet: the words under its name */
-.u-prow.nolink { flex-wrap: wrap; height: auto; min-height: 60px; padding-block: 12px; }
-.u-prow.nolink .u-hint { flex-basis: 100%; }
-.u-hint .a-lnk { display: inline-flex; min-height: 20px; padding: 0 2px; vertical-align: baseline; text-decoration: none; }
-.u-hint .a-lnk .i { margin-inline-start: 2px; }
+/* a phone's row: the place and the code go on the next line when they do not fit, the mark under the name; cut, the servers of one country would read the same */
+.u-prow { height: auto; min-height: 60px; padding-block: 8px; }
+.u-prow .grow { display: grid; grid-template-columns: auto minmax(0, 1fr); justify-items: start; gap: 4px 12px; overflow: hidden; }
+.u-prow .grow > .u-tag { grid-column: 2; }
+.u-prow .nx { max-width: 100%; }
+.u-prow .l1 { flex-wrap: wrap; }
 
 /* devices ------------------------------------------------------------------------------------------------------------------------ */
 .u-dvl { overflow: hidden; }
@@ -62,7 +79,7 @@ div.u-sr { cursor: default; }
   .u-tr { grid-template-columns: minmax(0, 1.4fr) 128px 148px minmax(0, 1fr) 40px; gap: 16px; padding-inline: 16px 4px; }
   .u-tbl.k3 .u-tr { grid-template-columns: minmax(0, 1.3fr) 128px minmax(0, 1fr); }
   .u-dv.stale { flex-wrap: wrap; row-gap: 8px; height: auto; min-height: 64px; padding-block: 12px; }
-  .u-dv .sk { order: 5; flex: 1 0 100%; padding-inline-start: 48px; }
+  .u-dv .sk { order: 5; flex: 1 0 100%; flex-wrap: wrap; gap: 8px 12px; padding-inline: 48px 12px; }
 }
 
 /* the phone */
@@ -72,3 +89,61 @@ div.u-sr { cursor: default; }
   .u-dv .sk .u-btn { flex: 1 0 auto; height: 44px; }
   .u-busy { padding: 12px 16px; }
 }
+
+/* the address of a server under its name, when the owner shows it (the board's .u-name .dom): it reads left to right in every language */
+.u-name .dom { align-self: flex-start; max-width: 100%; font: 400 12px/16px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; direction: ltr; }
+[dir="rtl"] .u-name :is(.dom, .id) { text-align: right; }
+/* in the place of an address, why there is none: words, in the page's own face and direction */
+.dom.no.no { font-family: var(--sans); direction: inherit; }
+/* a phone: the marks stay on the line of the name and the load goes under them, so the name and the address have room for themselves; a long address wraps */
+@media (max-width: 719.98px) {
+  .u-sr.adr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; align-content: center; gap: 0; height: auto; min-height: 64px; padding-block: 12px; }
+  .u-sr.adr .u-name, .u-sr.adr .nx { display: contents; }
+  .u-sr.adr .fl2 { grid-area: 1 / 1 / 3; margin-inline-end: 12px; }
+  .u-sr.adr .l1 { grid-area: 1 / 2; }
+  .u-sr.adr .dom { grid-area: 2 / 2; margin-top: 2px; white-space: normal; overflow-wrap: anywhere; }
+  .u-sr.adr .tgs { display: flex; grid-area: 1 / 3; justify-self: end; gap: 8px; margin-block: -2px; margin-inline-start: 12px; }
+  .u-sr.adr .u-meter, .u-sr.adr .u-dim { grid-area: 1 / 3 / 3; justify-self: end; margin-inline-start: 12px; }
+  .u-sr.adr .tgs + .u-meter { grid-area: 2 / 3; }
+  .u-sr.adr .u-ckl { grid-area: 3 / 2 / 4 / 4; }
+  .u-sr.adr .chv { grid-area: 1 / 4 / 3; margin-inline-start: 12px; }
+}
+
+/* the devices by the kind of key (the board's .u-dvf, .u-dvg, .u-dvgh): the chips over the list, a group with its head ---------- */
+.u-dvf { display: flex; align-items: center; gap: 4px; padding: 12px 16px; border-bottom: 1px solid var(--hair); overflow-x: auto; scrollbar-width: none; }
+.u-dvf::-webkit-scrollbar { display: none; }
+.u-dvf button { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--sec); font: 400 13px/20px var(--sans); white-space: nowrap; cursor: pointer; transition: background-color 0.15s var(--e), color 0.15s var(--e); }
+.u-dvf button:hover { color: var(--text); }
+.u-dvf button[aria-pressed="true"] { background: var(--step); box-shadow: inset 0 0 0 1px var(--hair); color: var(--text); font-weight: 500; }
+.u-dvf .n { font: 400 12px/16px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.u-dvf .n:empty { display: none; }
+.u-dvg + .u-dvg { border-top: 1px solid var(--hair); }
+.u-dvgh { display: flex; align-items: center; gap: 12px; min-height: 40px; padding-inline: 16px 24px; border-bottom: 1px solid var(--hair); background: color-mix(in srgb, var(--text) 3%, var(--surface)); }
+.u-dvgh h3 { margin: 0; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.u-dvgh .gd { flex: 1; min-width: 0; font-size: 13px; line-height: 20px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u-dvgh .gp { flex: none; font-size: 13px; line-height: 20px; color: var(--muted); white-space: nowrap; }
+.u-dvgh + .u-dv { border-top: 0; }
+/* a row with nothing to press keeps the place of the button, so the times stand in one column */
+.u-dvs { flex: none; width: 40px; }
+/* a row that does one thing (the TrustTunnel key, the Telegram proxy): its button is as big as the row, so a press anywhere is a press on it.
+   The button does not shrink under a finger: a transform would take its reach away from the row in the middle of the press */
+.u-dv.act { position: relative; transition: background-color 0.15s var(--e); }
+.u-dv.act:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.u-dv.act:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.u-dv .u-dva { min-width: 136px; height: 36px; margin-inline: 12px 8px; padding: 0 12px; font-size: 13px; }
+.u-dv .u-dva::after { content: ""; position: absolute; inset: 0; }
+.u-dv .u-dva:active { transform: none; }
+/* a key that is kept and not shown */
+.u-dv.gone .tl { background: var(--step); color: var(--muted); }
+.u-dv.gone .nm { color: var(--sec); }
+@media (max-width: 719.98px) {
+  .u-dvf { padding: 12px; }
+  .u-dvf button { height: 36px; }
+  .u-dvgh { flex-wrap: wrap; gap: 0 12px; padding: 8px 16px; }
+  .u-dvgh h3 { flex: 1; }
+  .u-dvgh .gd { flex: none; order: 3; width: 100%; white-space: normal; }
+  .u-dvs { width: 44px; }
+  .u-dv.act { padding-inline-end: 12px; }
+  .u-dv .u-dva { min-width: 96px; height: 44px; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .u-dvf button, .u-dv.act { transition: none; } }

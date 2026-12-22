@@ -470,15 +470,15 @@ describe("view", () => {
   });
 
   describe("the tabs (.u-tabs)", () => {
-    it("the servers and the devices; the Telegram proxies and TrustTunnel only when they are on", () => {
+    it("the servers and the devices; the Telegram proxies only when they are on; TrustTunnel has no tab, it is among the devices", () => {
       const ids = (name: string, f?: (d: MgData) => void) => {
         const d = data(name, f);
         return tabsOf({ d, t: dict.ru }).map((x) => x.id);
       };
       expect(ids("return")).toEqual(["servers", "devices"]);
       expect(ids("telegram")).toEqual(["servers", "telegram", "devices"]);
-      expect(ids("trusttunnel")).toEqual(["servers", "trusttunnel", "devices"]);
-      expect(ids("telegram", (d) => ((d.access.trust_tunnel = true), (d.trust_tunnel = { links: [] })))).toEqual(["servers", "telegram", "trusttunnel", "devices"]);
+      expect(ids("trusttunnel")).toEqual(["servers", "devices"]);
+      expect(ids("telegram", (d) => ((d.access.trust_tunnel = true), (d.trust_tunnel = { links: [] })))).toEqual(["servers", "telegram", "devices"]);
       expect(ids("return", (d) => (d.access.telegram = false))).toEqual(["servers", "devices"]);
     });
     it("the counts: the servers, the proxies, the places taken of the limit (the number alone without one)", () => {
@@ -507,7 +507,7 @@ describe("view", () => {
     });
     it("a tab that is not there is the servers; a click asks for its tab", () => {
       const asked = (name: string, tab: State["tab"]) => openTab(page(name, { over: { tab } }).c);
-      expect([asked("return", "telegram"), asked("return", "trusttunnel"), asked("telegram", "telegram"), asked("trusttunnel", "trusttunnel"), asked("return", "devices")]).toEqual(["servers", "servers", "telegram", "trusttunnel", "devices"]);
+      expect([asked("return", "telegram"), asked("telegram", "telegram"), asked("trusttunnel", "telegram"), asked("return", "devices")]).toEqual(["servers", "telegram", "servers", "devices"]);
       const a = actions();
       const { el } = page("telegram", { a });
       $(el, "[data-k=tab-telegram]")!.click();
@@ -519,7 +519,7 @@ describe("view", () => {
       expect($(open("return", "servers"), ".u-tbl")).not.toBeNull();
       expect($(open("return", "devices"), ".u-dvl")).not.toBeNull();
       expect($(open("telegram", "telegram"), ".u-tg")).not.toBeNull();
-      expect($(open("trusttunnel", "trusttunnel"), ".u-tg, .u-prow, .u-pane")).not.toBeNull();
+      expect($(open("trusttunnel", "devices"), ".u-dvl [data-k=tt-show]")).not.toBeNull(); // the TrustTunnel key is a row among the devices
       expect($(open("return", "telegram"), ".u-tbl")).not.toBeNull(); // not on: the servers
     });
   });

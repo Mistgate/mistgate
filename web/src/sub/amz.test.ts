@@ -251,7 +251,7 @@ describe("actions", () => {
     a.renew("d3");
     await settle();
     expect(st.amz).toMatchObject({ renew: null, error: "no_inbound", errorAt: "renew:d3" });
-    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: true }), actions());
+    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(text(row(el, "d3").nextElementSibling)).toBe("Этот вариант пока нигде не запущен — напишите в поддержку.");
   });
 
@@ -348,7 +348,7 @@ describe("actions", () => {
 });
 
 describe("the list of devices", () => {
-  const rows = (name: string, over: Partial<ReturnType<typeof state>> = {}, a = actions()) => view(data(name), state("android", { returning: true, tab: "devices", devicesOpen: true, ...over }), a);
+  const rows = (name: string, over: Partial<ReturnType<typeof state>> = {}, a = actions()) => view(data(name), state("android", { returning: true, tab: "devices", devicesOpen: ["link", "key"], ...over }), a);
   const listOf = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(".u-dvl .u-dv")];
   const nm = (r: HTMLElement) => text(r.querySelector(".nm"));
   const sub = (r: HTMLElement) => text(r.querySelector(".mt")).replace(text(r.querySelector(".mt .only-m")), "");
@@ -403,7 +403,7 @@ describe("the list of devices", () => {
   });
 
   // a person with keys alone: no link app, so "Add a device" is the key form (the way is not asked)
-  const keysAlone = (name: string, f: (d: MgData) => void = () => {}) => view(data(name, (d) => { d.access.happ = false; d.devices = d.devices.filter((x) => d.amnezia?.devices.some((k) => k.id === x.id)); f(d); }), state("android", { returning: true, tab: "devices", devicesOpen: true }), actions());
+  const keysAlone = (name: string, f: (d: MgData) => void = () => {}) => view(data(name, (d) => { d.access.happ = false; d.devices = d.devices.filter((x) => d.amnezia?.devices.some((k) => k.id === x.id)); f(d); }), state("android", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
 
   it("add a device: one button for both ways that opens the window; the free places are in the figure", () => {
     const a = actions();
@@ -507,16 +507,18 @@ describe("the key dialog", () => {
 
   it("the key is the same wherever it is added: the three ways beside the code, and what the person must know", () => {
     for (const [b, id] of [[modal("android", "d3"), "d3"], [modal("windows", "d3"), "d3"], [modal("windows", "d4"), "d4"]] as const) {
-      expect([...b.querySelectorAll(".a-b > .a-fld")].map((x) => text(x.querySelector(".a-lbl")))).toEqual(["Серверв ключе 2 сервера"]);
-      const two = b.querySelector(".a-b > .a-two.a-got")!;
+      expect([...b.querySelectorAll(".a-b > .a-rk > .a-fld")].map((x) => text(x.querySelector(".a-lbl")))).toEqual(["Серверв ключе 2 сервера"]);
+      const two = b.querySelector(".a-b > .a-rk > .a-key")!;
       expect([...two.querySelectorAll(".a-acts3 > .a-act")].map((x) => text(x.querySelector(".t")) + text(x.querySelector(".d:not(.dd)")))).toEqual(["Скачать конфигmistgate-de.conf", "Скопировать конфигТекст того же файла", "Скопировать ключСтрока vpn:// для AmneziaVPN"]);
       expect([...two.querySelectorAll(".a-act")].map((x) => x.getAttribute("data-k"))).toEqual([`amz-dl-${id}`, `amz-conf-${id}`, `amz-key-${id}`]);
       // the file name and the scheme of the key stand in the file's own face
       expect([...two.querySelectorAll(".a-act .m")].map(text)).toEqual(["mistgate-de.conf", "vpn://"]);
-      expect(two.querySelector(".a-side .u-qr svg")).not.toBeNull();
-      expect(two.querySelector(".a-side .u-qr .u-qt img")).not.toBeNull();
-      expect(two.querySelector(".a-side svg")?.getAttribute("aria-label")).toBe("QR-код ключа для AmneziaVPN");
-      expect(text(two.querySelector(".a-side .u-hint"))).toBe("Или отсканируйте код в AmneziaVPN на телефоне");
+      expect(two.querySelector(".a-kq .u-qr svg")).not.toBeNull();
+      expect(two.querySelector(".a-kq .u-qr .u-qt img")).not.toBeNull();
+      expect(two.querySelector(".a-kq svg")?.getAttribute("aria-label")).toBe("QR-код ключа для AmneziaVPN");
+      // beside the code: the server it is for (the chosen one), and no address, the owner shows none
+      expect([text(two.querySelector(".a-kq .k")), text(two.querySelector(".a-kq .l1")), two.querySelector(".a-kq .dom")]).toEqual(["Код для сервера", "Германия · Франкфурт", null]);
+      expect(text(two.querySelector(".a-kq .u-hint"))).toBe("Отсканируйте в AmneziaVPN на телефоне");
       // what the old window had: the choice of the place, the numbered steps, the file-not-key warning
       expect(b.querySelector(".a-steps, .a-st, .a-n, .a-fname, .u-acts, [data-k^=amz-where]")).toBeNull();
       expect(b.textContent).not.toContain("Куда добавить");
@@ -539,33 +541,48 @@ describe("the key dialog", () => {
   it("a key too long for a QR code says so, and the three ways stay", () => {
     const long = awgConfig({ node_id: "x", label: "X", country_code: "DE", conf: "x".repeat(4000), vpn_key: "vpn://k", filename: "x.conf" });
     const b = modal("windows", "d3", "open", (s) => (s.configs.d3 = [long]));
-    expect(b.querySelector(".u-qr, .a-two, .a-side")).toBeNull();
+    expect(b.querySelector(".u-qr")).toBeNull();
     expect([...b.querySelectorAll(".a-meta p")].map(text).some((x) => x.includes("слишком длинный для QR-кода"))).toBe(true);
-    expect(b.querySelectorAll(".a-b > .a-acts3 > .a-act")).toHaveLength(3);
+    expect(b.querySelectorAll(".a-rk.solo > .a-key > .a-acts3 > .a-act")).toHaveLength(3);
+    // one server and no code: the server is still named; of several servers the list names the chosen one
+    expect(text(b.querySelector(".a-kq"))).toBe("СерверX");
+    expect(modal("windows", "d3", "open", (s) => (s.configs.d3 = [long, long])).querySelector(".a-kq")).toBeNull();
   });
 
-  it("the server choice: one chip each, the flag and the name the page gives it; it counts them and explains itself", () => {
-    const fld = modal("android", "d3").querySelector(".a-b > .a-fld")!;
+  it("the server choice: one row each, the flag and the name the page gives it; it counts them and explains itself; a phone shows the chosen one and unfolds the list", () => {
+    const fld = modal("android", "d3").querySelector(".a-rk > .a-fld.a-rcol")!;
     expect(text(fld.querySelector(".a-lbl"))).toBe("Серверв ключе 2 сервера");
     // these configs name no server of the page (another node id): the name the panel gave them, with the flag
-    expect([...fld.querySelectorAll(".a-chip")].map((x) => [text(x), x.getAttribute("aria-checked")])).toEqual([["Германия · Франкфурт", "true"], ["Финляндия", "false"]]);
-    expect([...fld.querySelectorAll(".a-chip .fl2")].map((x) => x.className)).toEqual(["fl2 fl-de", "fl2 fl-fi"]);
+    expect(fld.querySelector(".a-rl")?.getAttribute("role")).toBe("radiogroup");
+    expect([...fld.querySelectorAll(".a-ri")].map((x) => [text(x), x.getAttribute("role"), x.getAttribute("aria-checked")])).toEqual([["Германия · Франкфурт", "radio", "true"], ["Финляндия", "radio", "false"]]);
+    expect(fld.querySelector(".dom")).toBeNull(); // no address: the owner shows none
+    // a phone: the chosen server and "Change", which unfolds the list in its place
+    const cur = fld.querySelector<HTMLButtonElement>("button.a-rcur.only-m")!;
+    expect([text(cur.querySelector(".l1")), text(cur.querySelector(".ch")), fld.classList.contains("open")]).toEqual(["Германия · Франкфурт", "Сменить", false]);
+    cur.click();
+    expect(fld.classList.contains("open")).toBe(true);
+    // a pick folds it again (the window is drawn anew): the keyboard goes to the chosen server, its row is out of sight
+    document.body.append(fld);
+    fld.querySelectorAll<HTMLButtonElement>(".a-ri")[1]!.click();
+    expect(document.activeElement).toBe(cur);
+    fld.remove();
+    expect([...fld.querySelectorAll(".a-ri .fl2")].map((x) => x.className)).toEqual(["fl2 fl-de", "fl2 fl-fi"]);
     expect(fld.querySelector(".u-hint")).toBeNull();
     const log: number[] = [];
     const r = withKey({ a: actions({ amz: { ...amzNoop, node: (_id, i) => log.push(i) } }) }, [cfg("de1"), cfg("fi1", "FI")]);
     r.box.querySelector<HTMLButtonElement>("[data-k=amz-node-d3-1]")!.click();
     expect(log).toEqual([1]);
-    expect(modal("android", "d3", "open", (s) => (s.configs.d3 = [cfg("de1")])).querySelector("[id^=k-c-]")).toBeNull(); // one server: no choice
+    expect(modal("android", "d3", "open", (s) => (s.configs.d3 = [cfg("de1")])).querySelector(".a-rcol")).toBeNull(); // one server: no choice
   });
 
-  it("the server chips are told apart as the Servers table tells the servers apart: the number among twins, the place", () => {
+  it("the server rows are told apart as the Servers table tells the servers apart: the number among twins, the place", () => {
     const d = data("key-many", (x) => x.amnezia!.devices.push(awgDevice({ id: "d3", platform: "windows", label: "PC", profile_id: "p31", version: "3.1" })));
     const node = (slug: string, cc: string) => awgConfig({ node_id: `nod_${slug}`, label: `${cc} ${slug}`, country_code: cc, version: "3.1", conf: "[Interface]\nPrivateKey = x\n", vpn_key: "vpn://k", filename: `${slug}.conf`, qr: sampleQr });
     const configs = [node("by1", "BY"), node("de1", "DE"), node("de2", "DE"), node("est1", "EE"), node("ro1", "RO"), node("rus1", "RU")];
     const { box } = dialog(d, { platform: "windows", amz: { open: "d3", configs: { d3: configs }, here: "windows" } });
-    const fld = box.querySelector(".a-b > .a-fld")!;
+    const fld = box.querySelector(".a-rk > .a-fld")!;
     expect(text(fld.querySelector(".a-lbl"))).toBe("Серверв ключе 6 серверов");
-    expect([...fld.querySelectorAll(".a-chip")].map(text)).toEqual(["Беларусь", "ГерманияDE-1", "ГерманияDE-2", "ЭстонияEE-1", "РумынияБухарест", "РоссияRU-1"]);
+    expect([...fld.querySelectorAll(".a-ri")].map(text)).toEqual(["Беларусь", "ГерманияDE-1", "ГерманияDE-2", "ЭстонияEE-1", "РумынияБухарест", "РоссияRU-1"]);
   });
 
   it("a key through an entry shares the node of the direct one: it is named as the app names it, and says once that it is a new server", () => {
@@ -581,10 +598,10 @@ describe("the key dialog", () => {
     const notes = (b: HTMLElement) => [...b.querySelectorAll(".a-meta p")].map(text);
     expect(notes(open("open", 0)).some((x) => x.startsWith("Это отдельный ключ"))).toBe(false);
     expect(notes(open("open", 1))).toContain("Это отдельный ключ для пути через RU: импортируйте его в AmneziaVPN как новый сервер.");
-    expect([...open("open", 1).querySelectorAll(".a-b > .a-fld .a-chip.on")].map(text)).toEqual(["Германия · Франкфурт · via RU"]);
+    expect([...open("open", 1).querySelectorAll(".a-rk > .a-fld .a-ri.on")].map(text)).toEqual(["Германия · Франкфурт · via RU"]);
   });
 
-  it("a key to the IPv6 entry is told like a key through an entry: its own chip and one note", () => {
+  it("a key to the IPv6 entry is told like a key through an entry: its own row and one note", () => {
     const v6 = awgConfig({ node_id: "de1", ipv6: true, label: "Германия · Франкфурт · IPv6", country_code: "DE", version: "3.1", conf: "[Interface]\nPrivateKey = z\n", vpn_key: "vpn://v6", filename: "mistgate-de-ipv6.conf" });
     expect([v6.ipv6, v6.via_node_id, cfg("de1").ipv6]).toEqual([true, "", false]);
     const open = (mode: "open" | "renew", pick: number) =>
@@ -595,14 +612,14 @@ describe("the key dialog", () => {
     const notes = (b: HTMLElement) => [...b.querySelectorAll(".a-meta p")].map(text);
     expect(notes(open("open", 0)).some((x) => x.startsWith("Это отдельный ключ"))).toBe(false);
     expect(notes(open("open", 1))).toContain("Это отдельный ключ для пути IPv6: импортируйте его в AmneziaVPN как новый сервер.");
-    expect([...open("open", 1).querySelectorAll(".a-b > .a-fld .a-chip.on")].map(text)).toEqual(["Германия · Франкфурт · IPv6"]);
+    expect([...open("open", 1).querySelectorAll(".a-rk > .a-fld .a-ri.on")].map(text)).toEqual(["Германия · Франкфурт · IPv6"]);
   });
 
   it("the new key of a stale device is the same key under its own title; no steps, no connection to delete is named", () => {
     const b = modal("android", "d3", "renew", () => {}, "stale");
     expect(text(b.querySelector(".a-h .t"))).toBe("Новый ключ для Pixel 7");
     expect(text(b.querySelector(".a-f .u-hint"))).toBe("Старый ключ больше не работает");
-    expect([...b.querySelectorAll(".a-two .a-act")]).toHaveLength(3);
+    expect([...b.querySelectorAll(".a-key .a-act")]).toHaveLength(3);
     expect(b.querySelector("ol, .a-st")).toBeNull();
     expect(b.textContent).not.toContain("Удалите старое подключение");
     expect(b.textContent).not.toMatch(/de1|fi1/);
@@ -649,8 +666,10 @@ describe("the key dialog", () => {
     for (const lang of ["ru", "en", "zh", "fa", "tr"] as const) {
       const { box } = withKey({ lang }, [cfg("de1"), cfg("fi1", "FI")]);
       expect(box.textContent, lang).not.toMatch(/undefined|\[object|NaN/);
-      expect(box.querySelectorAll(".a-two .a-act"), lang).toHaveLength(3);
-      expect(text(box.querySelector(".a-side .u-hint")), lang).not.toBe("");
+      expect(box.querySelectorAll(".a-key .a-act"), lang).toHaveLength(3);
+      expect(text(box.querySelector(".a-kq .u-hint")), lang).not.toBe("");
+      expect(text(box.querySelector(".a-kq .k")), lang).not.toBe("");
+      expect(text(box.querySelector(".a-rcur .ch")), lang).not.toBe("");
       expect(box.querySelectorAll(".a-meta p"), lang).toHaveLength(2);
     }
     expect(text(withKey({ lang: "fa" }).box.querySelector(".a-meta"))).toContain("کلید شخصی است");
@@ -746,21 +765,21 @@ describe("the key \"Russian services direct\"", () => {
 
   it("the row says what the key is, the ready key says why it has no code, and an outdated list has its own words", () => {
     const d = data("ru-direct");
-    const list = view(d, state("ios", { returning: true, tab: "devices", devicesOpen: true }), actions());
+    const list = view(d, state("ios", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(text(row(list, "d9").querySelector(".mt"))).toContain("Россия напрямую");
     expect(text(row(list, "d3").querySelector(".mt"))).not.toContain("Россия напрямую");
     const box = keyBox(d, "d9");
-    expect(box.querySelector(".a-side .u-qr")).toBeNull();
+    expect(box.querySelector(".a-kq .u-qr")).toBeNull();
     expect(text(box)).toContain("не помещается в QR-код");
     expect(text(box)).toContain("Российские сервисы идут мимо VPN. Раздельное туннелирование AmneziaVPN для этого сервера не работает");
     expect(text(keyBox(data("ru-direct"), "d3"))).not.toContain("не помещается в QR-код"); // an ordinary key has its own line
-    const stale = view(data("ru-direct-stale"), state("ios", { returning: true, tab: "devices", devicesOpen: true }), actions());
+    const stale = view(data("ru-direct-stale"), state("ios", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(row(stale, "d9").querySelector(".u-tag.work")?.getAttribute("title")).toBe(t.staleRu);
   });
 });
 
 describe("the 'new key needed' card", () => {
-  const page = (d: MgData) => view(d, state("android", { returning: true, tab: "devices", devicesOpen: true }), actions());
+  const page = (d: MgData) => view(d, state("android", { returning: true, tab: "devices", devicesOpen: ["link", "key"] }), actions());
 
   it("the mark and the button are on the row of each stale device, which the question names", () => {
     const one = page(data("stale"));
@@ -797,7 +816,7 @@ describe("the 'new key needed' card", () => {
     const { st, a, data: d } = setup("stale", fakeApi({ getConfigs: async () => Promise.reject(new ApiError(409, "no_inbound")) }));
     a.renew("d3");
     await settle();
-    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: true }), actions());
+    const el = view(d, state("android", { amz: st.amz, tab: "devices", devicesOpen: ["link", "key"] }), actions());
     expect(text(row(el, "d3").nextElementSibling)).toBe("Этот вариант пока нигде не запущен — напишите в поддержку.");
   });
 });

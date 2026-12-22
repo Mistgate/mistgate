@@ -9,11 +9,10 @@ import { serversSection } from "./servers";
 import { alertCard, announcement, heroCard } from "./status";
 import type { Actions, Ctx, State, Tab } from "./state";
 import { telegramSection } from "./telegram";
-import { trustTunnelSection } from "./trusttunnel";
 import type { Lang, MgData, Theme } from "./types";
 
 // The user page as DOM, after the boards. Top to bottom: the bar (logo, name, language, support), the owner's announcement, the
-// subscription card, the note under it, the tabs (servers, the Telegram proxies, TrustTunnel, the devices) and the open tab, the
+// subscription card, the note under it, the tabs (servers, the Telegram proxies, the devices) and the open tab, the
 // help card and the footer. Two layouts from one tree: elements marked only-m / only-w are shown below / from 720 px (sub.css);
 // the rest is restyled by the same media query. A subscription that is not active shows its reason and the devices (they can be
 // removed and renamed), no tabs.
@@ -90,13 +89,12 @@ export function annKey(text: string): string {
 
 type TabInfo = { id: Tab; label: string; short: string; n: string; nShort: string; scr: boolean };
 
-/** The tabs this person has: the servers, the Telegram proxies and TrustTunnel when they are on, the devices. */
+/** The tabs this person has: the servers, the Telegram proxies when they are on, the devices (TrustTunnel is among them). */
 export function tabsOf({ d, t }: Pick<Ctx, "d" | "t">): TabInfo[] {
   const used = d.user.devices_used;
   const limit = d.user.device_limit;
   const list: TabInfo[] = [{ id: "servers", label: t.tabServers, short: t.tabServers, n: String(serversOf(d).length), nShort: String(serversOf(d).length), scr: true }];
   if (d.access.telegram) list.push({ id: "telegram", label: t.tabTelegram, short: t.tabTelegramShort, n: String(d.telegram?.links.length ?? 0), nShort: String(d.telegram?.links.length ?? 0), scr: false });
-  if (d.access.trust_tunnel) list.push({ id: "trusttunnel", label: t.tabTrustTunnel, short: t.tabTrustTunnel, n: String(d.trust_tunnel?.links.length ?? 0), nShort: String(d.trust_tunnel?.links.length ?? 0), scr: false });
   list.push({ id: "devices", label: t.tabDevices, short: t.tabDevices, n: limit > 0 ? `${used}/${limit}` : String(used), nShort: String(used), scr: false });
   return list;
 }
@@ -127,8 +125,6 @@ function panel(c: Ctx): Kid[] {
   switch (openTab(c)) {
     case "telegram":
       return telegramSection(c);
-    case "trusttunnel":
-      return trustTunnelSection(c);
     case "devices":
       return devicesSection(c);
     default:

@@ -12,7 +12,7 @@ import { lockActions, lockView, type LockState } from "./lock";
 import { addPlatforms, asPlatform, asTheme, detectPlatform, isHex, isReturning, mainProfile, normalize, pickPlatform, safeUrl } from "./logic";
 import { createModal } from "./modal";
 import { tgActions } from "./notify-actions";
-import { newAmzState, newDnsState, newTgState, type Actions, type Ctx, type State } from "./state";
+import { newAmzState, newDnsState, newTgState, newTtState, type Actions, type Ctx, type State } from "./state";
 import { placeToast } from "./ui";
 import type { Lang, Theme } from "./types";
 import { annKey, brandName, logoSrc, view } from "./view";
@@ -100,12 +100,15 @@ function copy(text: string, done?: () => void, message?: string, from?: HTMLElem
   const fallback = () => {
     const ta = h("textarea", { readonly: true, style: { position: "fixed", opacity: "0" } });
     ta.value = text;
-    document.body.append(ta);
+    const back = document.activeElement as HTMLElement | null;
+    // under an open window the page is inert: a field there cannot be selected, and "copied" would be said of nothing
+    (document.querySelector("dialog[open]") ?? document.body).append(ta);
     ta.select();
     try {
       if (document.execCommand("copy")) ok();
     } finally {
       ta.remove();
+      back?.focus({ preventScroll: true });
     }
   };
   if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok, fallback);
@@ -160,7 +163,8 @@ if (data.locked) {
     detected: want,
     app: "",
     theme: startTheme,
-    devicesOpen: false,
+    devicesOpen: [],
+    devicesFilter: "all",
     annClosed: stored(ann) === "1",
     need: "any",
     open: "",
@@ -170,6 +174,7 @@ if (data.locked) {
     amz: newAmzState(here || "other", mainProfile(data.amnezia?.profiles ?? []), here),
     dns: newDnsState(),
     tg: newTgState(),
+    tt: newTtState(),
   };
   // the first of the controls (a|b) that is on screen: a row has one for a phone and one for a computer
   const focusKey = (keys: string) =>
@@ -208,8 +213,12 @@ if (data.locked) {
       applyTheme(t);
       render();
     },
-    devicesOpen(open) {
-      st.devicesOpen = open;
+    devicesOpen(kind, open) {
+      st.devicesOpen = [...st.devicesOpen.filter((x) => x !== kind), ...(open ? [kind] : [])];
+      render();
+    },
+    devicesFilter(f) {
+      st.devicesFilter = f;
       render();
     },
     closeAnn() {
@@ -237,6 +246,10 @@ if (data.locked) {
       render: () => render(),
       api: import.meta.env.DEV && (data.amnezia?.endpoints === "dev:" || data.devices_endpoint === "dev:") ? devApi : api,
       reveal(id) {
+        // a key made while the list shows another kind, or folds the keys: every kind is shown and the keys unfold, or the new row would not be there
+        const hidden = () => st.tab === "devices" && !document.getElementById(id);
+        if (hidden() && st.devicesFilter !== "all") actions.devicesFilter("all");
+        if (hidden() && !st.devicesOpen.includes("key")) actions.devicesOpen("key", true);
         requestAnimationFrame(() => {
           const el = document.getElementById(id);
           el?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -248,6 +261,10 @@ if (data.locked) {
     }),
     dns: dnsActions({ data, st, render: () => render(), api: import.meta.env.DEV && data.dns?.endpoint === "dev:" ? devApi : api, focus: focusKey, locked: lockedPage }),
     tg: tgActions({ data, st, render: () => render(), api, locked: lockedPage }),
+    tt(patch, draw = true) {
+      Object.assign(st.tt, patch);
+      if (draw) render();
+    },
   };
 
   // the control used last (a tap does not focus a button in Safari): where the dialog gives the focus back
@@ -279,10 +296,13 @@ if (data.locked) {
     if (enter) tree.classList.add(enter === "tab" ? "et" : "ea");
     root.replaceChildren(tree);
     setDocument(st.lang);
-    // a tab that is out of sight in the scrolling bar is brought into it (the board's tabIn)
-    const bar = root.querySelector<HTMLElement>(".u-tabs");
-    const on = bar?.querySelector<HTMLElement>(".u-tab.on");
-    if (bar && on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, on.offsetLeft - 48);
+    // the chosen tab, and the chosen kind of device, out of sight in a bar that scrolls is brought into it (the board's tabIn); measured by the boxes, so it holds from right to left too
+    for (const bar of root.querySelectorAll<HTMLElement>(".u-tabs, .u-dvf")) {
+      const on = bar.querySelector('[aria-pressed="true"]');
+      if (!on || bar.scrollWidth <= bar.clientWidth) continue;
+      const [box, x] = [bar.getBoundingClientRect(), on.getBoundingClientRect()];
+      bar.scrollLeft += (x.left + x.right - box.left - box.right) / 2;
+    }
     if (key) root.querySelector<HTMLElement>(`[data-k="${key}"]`)?.focus({ preventScroll: true });
     scramble(root);
     const c = ctx();

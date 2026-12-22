@@ -8,7 +8,7 @@ import { dnsActions } from "./dns-actions";
 import { dict } from "./i18n";
 import { awgConfig, awgDevice, asPlatform, mainProfile, normalize, safeUrl } from "./logic";
 import { lockView, type LockState } from "./lock";
-import { newAmzState, newDnsState, newTgState, type Actions, type Ctx, type State, type Tab } from "./state";
+import { newAmzState, newDnsState, newTgState, newTtState, type Actions, type Ctx, type State, type Tab } from "./state";
 import { actions, plain, text } from "./test-kit";
 import { annKey, openTab, view } from "./view";
 
@@ -76,15 +76,32 @@ export const scenes: Scene[] = [
   S("Telegram proxies, the second one", "case=telegram&tab=telegram&proxy=2", 1280, { tab: "telegram" }),
   S("Telegram proxies, a phone", "case=telegram&tab=telegram", 390, { tab: "telegram" }),
   S("Telegram proxies, none yet", "case=telegram-soon&tab=telegram", 1280, { tab: "telegram" }),
-  S("TrustTunnel", "case=trusttunnel&tab=trusttunnel", 1280, { tab: "trusttunnel" }),
-  S("TrustTunnel, the second link", "case=trusttunnel&tab=trusttunnel&proxy=2", 1280, { tab: "trusttunnel" }),
-  S("TrustTunnel, a phone", "case=trusttunnel&tab=trusttunnel", 390, { tab: "trusttunnel" }),
-  S("TrustTunnel, none yet", "case=trusttunnel-soon&tab=trusttunnel", 1280, { tab: "trusttunnel" }),
+  // ---- the TrustTunnel key: its row, its window ----
+  S("TrustTunnel, the row", "case=trusttunnel&tab=devices", 1280, { tab: "devices", has: [".u-dv.act [data-k=tt-show]"] }),
+  S("TrustTunnel, the row of a key never used", "case=trusttunnel-one&tab=devices", 1280, { tab: "devices", has: ["[data-k=tt-show].pri"] }),
+  S("TrustTunnel, the row with no links yet", "case=trusttunnel-soon&tab=devices", 390, { tab: "devices", has: ["[data-k=tt-show]:not(.pri)"] }),
+  S("TrustTunnel, the row of a subscription that is off", "case=trusttunnel-disabled", 1280, { has: [".u-dv.gone"], lacks: [".u-tabs", "[data-k=tt-show]"] }),
+  S("TrustTunnel, the key", "case=tt-names&tab=devices&tt=0", 1280, { tab: "devices", stage: "tt", in: [".a-dlg.tt.got", ".a-ri .dom.no", "[data-k=tt-open]"] }),
+  S("TrustTunnel, the key, a phone", "case=tt-names&tab=devices&tt=0", 390, { tab: "devices", stage: "tt", in: [".a-rcur", "details.t-qr:not([open])"] }),
+  S("TrustTunnel, the key, a phone, the code unfolded", "case=tt-names&tab=devices&tt=1&ttqr=1", 390, { tab: "devices", stage: "tt", in: ["details.t-qr[open] .u-qr"] }),
+  S("TrustTunnel, the key, a server with no link", "case=tt-names&tab=devices&tt=2", 1280, { tab: "devices", stage: "tt", in: [".t-no"], notIn: [".u-qr", "[data-k=tt-open]"] }),
+  S("TrustTunnel, the key, the twins", "case=tt-twins&tab=devices&tt=1", 1280, { tab: "devices", stage: "tt", in: [".a-ri .u-tag.ru", ".a-kq .u-tag"] }),
+  S("TrustTunnel, the key, the names not shown", "case=tt-off&tab=devices&tt=0", 1280, { tab: "devices", stage: "tt", notIn: [".dom:not(.no)"] }),
+  S("TrustTunnel, the key, one server", "case=trusttunnel-one&tab=devices&tt=0", 1280, { tab: "devices", stage: "tt", in: [".a-rk.solo .u-qr"], notIn: [".a-rl"] }),
+  S("TrustTunnel, the key, no links yet", "case=trusttunnel-soon&tab=devices&tt=0", 1280, { tab: "devices", stage: "tt", in: [".a-dlg.sm .t-none"], notIn: [".t-key"] }),
   // five servers of Germany with no place: the table, the Telegram proxies and TrustTunnel tell them apart by the same numbers (DE-1 ... DE-5)
   S("twins: the table", "case=twins", 1280, { has: [".u-tbl .u-name .id"] }),
-  S("twins: TrustTunnel", "case=twins&tab=trusttunnel", 1280, { tab: "trusttunnel", has: [".u-tg .u-pick .id"] }),
-  S("twins: TrustTunnel, a phone", "case=twins&tab=trusttunnel", 390, { tab: "trusttunnel", has: [".u-prow .id"] }),
+  S("twins: TrustTunnel", "case=twins&tab=devices&tt=0", 1280, { tab: "devices", stage: "tt", in: [".a-ri .id"] }),
   S("twins: Telegram proxies", "case=twins&tab=telegram", 1280, { tab: "telegram", has: [".u-tg .u-pick .id"] }),
+  // ---- the devices by the kind of key, the node names ----
+  S("every kind of device", "case=dev-kinds&tab=devices", 1280, { tab: "devices", has: [".u-dvf", ".u-dvg .u-dvgh", ".u-more"] }),
+  S("every kind of device, a phone", "case=dev-kinds&tab=devices", 390, { tab: "devices", has: [".u-dvf"] }),
+  S("one kind of device", "case=dev-kinds&tab=devices&kind=tg", 1280, { tab: "devices", has: ["[data-k=dev-f-tg][aria-pressed=true]"] }),
+  S("node names: the table", "case=node-names", 1280, { has: [".u-tbl .u-name .dom"] }),
+  S("node names: the table, a phone", "case=node-names", 390, { has: [".u-tbl .u-name .dom"] }),
+  S("node names: the servers of a key", "case=node-names&sheet=key&list=1&as=windows", 1280, { stage: "key", in: [".a-srv .dom"] }),
+  S("node names: the key just made", "case=node-names&sheet=made&as=windows", 1280, { stage: "ready:dev_new:created", in: [".a-rk.solo .a-kq .dom"] }),
+  S("node names: the key just made, a phone", "case=node-names&sheet=made&as=android", 390, { stage: "ready:dev_new:created", in: [".a-kq .dom"] }),
   S("a tab this person has not got is the servers", "case=return&tab=telegram", 1280, { tab: "servers" }),
   // ---- the window "New device", step by step ----
   S("new device, the way", "case=both&sheet=pick&as=windows", 1280, { stage: "way" }),
@@ -110,8 +127,8 @@ export const scenes: Scene[] = [
   S("new device, no place left (said by the panel)", "case=return&sheet=full&as=windows", 1280, { stage: "full" }),
   S("new device, no place left, a phone", "case=dev-20&sheet=pick&as=ios", 390, { stage: "full" }),
   // ---- the key, in each of its kinds ----
-  S("the key just made, on a phone", "case=both&sheet=made&as=ios", 390, { stage: "ready:dev_new:created", in: [".a-acts3 .a-act", ".a-side .u-qr"] }),
-  S("the key just made, on a computer", "case=both&sheet=made&as=windows", 1280, { stage: "ready:dev_new:created", in: [".a-acts3 .a-act", ".a-side .u-qr"] }),
+  S("the key just made, on a phone", "case=both&sheet=made&as=ios", 390, { stage: "ready:dev_new:created", in: [".a-acts3 .a-act", ".a-kq .u-qr"] }),
+  S("the key just made, on a computer", "case=both&sheet=made&as=windows", 1280, { stage: "ready:dev_new:created", in: [".a-acts3 .a-act", ".a-kq .u-qr"] }),
   S("the key just made, several keys of a version (the dev server gives a config for each server)", "case=key-many&sheet=made&as=windows", 1280, { stage: "ready:dev_new:created" }),
   S("the key of a device, a phone", "case=amnezia&key=d3&as=android", 390, { stage: "ready:d3:shown" }),
   S("the key of a device, a computer", "case=amnezia&key=d3&as=windows", 1280, { stage: "ready:d3:shown" }),
@@ -186,7 +203,8 @@ async function open(q: string) {
     detected: want,
     app: "",
     theme: "auto",
-    devicesOpen: false,
+    devicesOpen: [],
+    devicesFilter: "all",
     annClosed: false,
     need: "any",
     open: "",
@@ -196,6 +214,7 @@ async function open(q: string) {
     amz: newAmzState(here || "other", mainProfile(d.amnezia?.profiles ?? []), here),
     dns: newDnsState(),
     tg: newTgState(),
+    tt: newTtState(),
   };
   const a: Actions = { ...actions(), amz: amzActions({ data: d, st, render: () => {}, api, reveal: () => {}, focus: () => {} }), dns: dnsActions({ data: d, st, render: () => {}, api: dnsApi }) };
   devScene(params, d, st, a);
@@ -204,7 +223,7 @@ async function open(q: string) {
   return { d, st, a, c, params };
 }
 
-const known = ["case", "lang", "as", "theme", "tab", "more", "proxy", "sheet", "profile", "list", "key", "country", "renew", "menu", "rename", "ask", "stale", "dns", "dnsall", "dnsdone", "dnsskip", "lockerr", "fail", "need", "open", "faq", "faqq"];
+const known = ["case", "lang", "as", "theme", "tab", "more", "kind", "proxy", "sheet", "profile", "list", "key", "country", "renew", "menu", "rename", "ask", "stale", "dns", "dnsall", "dnsdone", "dnsskip", "tt", "ttqr", "lockerr", "fail", "need", "open", "faq", "faqq"];
 
 describe("the scenes of the page", () => {
   it("each one names a case that exists and parameters the page reads", () => {

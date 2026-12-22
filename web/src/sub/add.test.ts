@@ -377,11 +377,11 @@ describe("step key: the form of a new device", () => {
     expect(text(box.querySelector(".a-f"))).toBe("Создать ключ");
   });
 
-  it("the window of the key step is the frame that scrolls inside (.key), no other step is", () => {
+  it("the window of the key step is the frame that scrolls inside (.key), no other step is; the window of a made key is the wide one (.got)", () => {
     const frame = (amz: object) => dialog(data("many"), { amz }).box.querySelector("section.a-dlg")!.className;
     expect(frame(at("key"))).toBe("a-dlg key");
     expect(frame(at("pick"))).toBe("a-dlg");
-    expect(frame({ created: "d3", configs: { d3: [cfg()] } })).toBe("a-dlg");
+    expect(frame({ created: "d3", configs: { d3: [cfg()] } })).toBe("a-dlg got");
   });
 
   it("the versions say what they are; inside a version the keys are told apart by name, by the servers and countries they hold", () => {

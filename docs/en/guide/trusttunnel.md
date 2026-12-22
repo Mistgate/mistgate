@@ -70,7 +70,7 @@ A node with only an IP address is refused with `acme_needs_domain`: enter a doma
 
 ## A self-signed certificate
 
-With **Self-signed (pinned)** the node makes its own certificate, and the Mistgate app checks it by its pin. The official apps cannot do that, so **no `tt://` link is made** for such a server: in the person's list its row says "needs a domain with a public certificate". Use it for a node that has no domain and serves the Mistgate app only.
+With **Self-signed (pinned)** the node makes its own certificate, and the Mistgate app checks it by its pin. The official apps cannot do that, so **no `tt://` link is made** for such a server: the person's card in the admin says "Needs a domain with a public certificate" for it, and the person's page says "no link yet". Use it for a node that has no domain and serves the Mistgate app only.
 
 *The switch*
 
@@ -88,7 +88,7 @@ With **Self-signed (pinned)** the node makes its own certificate, and the Mistga
 
 ## Where the person finds it
 
-- **Their own page.** A block **TrustTunnel** with one `tt://` link for each server that fits, a QR code and **Copy link**. The person installs the TrustTunnel app, scans the QR code or opens the link, and the server appears in the app. See [User page](user-page.md#telegram-proxy-and-trusttunnel).
+- **Their own page.** The **Devices** tab, the row **TrustTunnel key**, **Show key**: one `tt://` link for each server that fits, a QR code, **Open in the app** and **Copy link**. The person installs the TrustTunnel app, scans the QR code or opens the link, and the server appears in the app. See [User page](user-page.md#telegram-proxy-and-trusttunnel).
 - **The admin.** On the person's card, the block **TrustTunnel** lists the same links with a QR code, **Copy** and the buttons **Issue key** and **Revoke key**.
 
 The link carries the person's name and password for the node, so it is the key: anyone who has it can use the VPN. Treat it like a password. A link is always HTTP/2.
@@ -127,4 +127,4 @@ Where to go next:
 
 - [One 443 for everyone](shared-port.md): TrustTunnel, VLESS and MTProto on one port
 - [Profiles](profiles.md): how a profile is made and put on nodes
-- [User page](user-page.md): the TrustTunnel block of a person
+- [User page](user-page.md): a person's TrustTunnel key

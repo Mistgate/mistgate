@@ -13,13 +13,14 @@ import (
 )
 
 // The servers of the page and the DNS of each of them (the user page's "Servers" and "DNS for each server"). Everything
-// here is data about the person's own servers: no node name, no address (host or IP), no rate.
+// here is data about the person's own servers: node names and endpoints appear only with the owner's permission; no rate.
 
 // pageNode is one server (one node) of the person. label is the country and the place, the name the page and the keys
-// give a server, never the panel's node name. app_names are what the apps that take the link call it (the owner's name
-// template): empty when the template has {node}, because the node name must not reach the page.
+// give a server. The node name and host are optional, as are app names containing {node}, controlled by the owner.
 type pageNode struct {
 	ID          string     `json:"id"`
+	NodeName    string     `json:"node_name,omitempty"`
+	Host        string     `json:"host,omitempty"`
 	CountryCode string     `json:"country_code"`
 	Place       string     `json:"place"`
 	Label       string     `json:"label"`
@@ -40,6 +41,8 @@ type pageConn struct {
 	Exit      string `json:"exit"` // "direct" | "warp"
 	AppName   string `json:"app_name,omitempty"`
 	ProfileID string `json:"profile_id,omitempty"`
+	// Host: a key's own address, which may differ from the server's (a CDN link beside a key through a relay). As pageNode.Host.
+	Host string `json:"host,omitempty"`
 	// MihomoOnly: a link that only the Mihomo apps (kl!ck, Clash Verge, FlClash) can use; Happ and the other link-list apps do not get it.
 	MihomoOnly bool `json:"mihomo_only,omitempty"`
 	// Relay: a twin of the server through a relay of an entry node, whose country code Via is ("" if it has none).
@@ -99,13 +102,15 @@ func pageServers(v access.SubView, set *adminv1.SubscriptionSettings, lang strin
 	if len(v.Nodes) == 0 {
 		return out
 	}
-	// The names of the apps: the owner's template. Not with {node} in it (the node name must not reach the page), and never
-	// with the node name as a fallback for an empty name: it is blanked first.
+	// Apply the subscription template, suppressing node names and their fallback unless the owner permits them.
 	var appNames []string
-	if tmpl := set.GetServerNameTemplate(); !strings.Contains(tmpl, "{node}") && len(v.Servers) > 0 {
+	showNames := subsettings.ShowNodeNames(set)
+	if tmpl := set.GetServerNameTemplate(); (showNames || !strings.Contains(tmpl, "{node}")) && len(v.Servers) > 0 {
 		safe := slices.Clone(v.Servers)
-		for i := range safe {
-			safe[i].Node = ""
+		if !showNames {
+			for i := range safe {
+				safe[i].Node = ""
+			}
 		}
 		appNames = remarks(safe, tmpl, lang)
 	}
@@ -115,12 +120,18 @@ func pageServers(v access.SubView, set *adminv1.SubscriptionSettings, lang strin
 			ID: n.ID, CountryCode: strings.ToUpper(strings.TrimSpace(n.CountryCode)), Place: place(n.Location),
 			Label: labels[n.ID], AppNames: []string{}, Connections: []pageConn{}, Online: n.Online,
 		}
+		if showNames {
+			p.NodeName, p.Host = n.Name, n.PageHost
+		}
 		if n.LoadPercent != nil {
 			l := loadLevel(*n.LoadPercent)
 			p.Load = &l
 		}
 		for _, c := range n.Conns {
 			pc := pageConn{Way: c.Way, Exit: c.Exit, ProfileID: c.ProfileID, MihomoOnly: c.MihomoOnly, Relay: c.Relay, Via: c.Via, IPv6: c.IPv6}
+			if showNames {
+				pc.Host = c.Host
+			}
 			if c.Way == "link" && !c.MihomoOnly && c.Server < len(appNames) {
 				pc.AppName = appNames[c.Server]
 				p.AppNames = append(p.AppNames, pc.AppName)
@@ -160,7 +171,7 @@ func serverLabels(v access.SubView, lang string) map[string]string {
 // pageTelegramOf is the Telegram block of the page: the links of the person's key, each named by its server and, for the
 // node's IPv6 entry and a relay's twin, by the same mark the apps show ("· IPv6", "· via RU"). Nothing of the node's or the
 // profile's own name is in it.
-func pageTelegramOf(v access.SubView, lang string) *pageTelegram {
+func pageTelegramOf(v access.SubView, lang string, showNames bool) *pageTelegram {
 	tg := &pageTelegram{Links: []pageTelegramLink{}}
 	labels := serverLabels(v, lang)
 	for _, srv := range v.Telegram {
@@ -174,9 +185,21 @@ func pageTelegramOf(v access.SubView, lang string) *pageTelegram {
 		if cc, ok := strings.CutPrefix(srv.Mark, access.MarkVia); ok {
 			l.Relay, l.Via = true, cc
 		}
+		if showNames {
+			l.NodeName, l.Host = linkNode(srv)
+		}
 		tg.Links = append(tg.Links, l)
 	}
 	return tg
+}
+
+// linkNode is the node name of a link and the address it connects to: a twin goes to another one (a relay's entry, the IPv6
+// entry), and a server without a link to none.
+func linkNode(srv access.SubServer) (name, host string) {
+	if srv.Mark == "" && srv.URI != "" {
+		host = srv.Address
+	}
+	return srv.Node, host
 }
 
 // place is the owner's text for the location of a node: one line, at most 100 characters, "" when there is none.

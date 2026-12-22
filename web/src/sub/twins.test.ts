@@ -109,26 +109,30 @@ describe("the screenshot of the live panel: five servers in Germany with no plac
     expect(new Set(pairs.filter(([id]) => de.includes(id)).map(([, n]) => n)).size).toBe(5);
   };
 
-  for (const tab of ["trusttunnel", "telegram"] as const) {
-    it(`the ${tab} tab: the list, the pane and the rows of a phone carry the table's numbers`, () => {
-      const el = view(d, state("windows", { tab }, "ru"), actions());
-      same(written(el, tab, ".u-tg .u-pick"));
-      same(written(el, tab, ".u-prow"));
-      // the pane of the chosen one (the first link is the second server of Germany)
-      expect(text(el.querySelector(".u-tg .u-pane .u-h2 .id"))).toBe("DE-2");
-      el.querySelectorAll<HTMLButtonElement>(".u-tg .u-pick")[4]!.click();
-      expect(text(el.querySelector(".u-tg .u-pane .u-h2 .id"))).toBe("DE-5");
-      // the labels of the picture and the button say it too, and tell the marks of the twins of one server apart from the rest
-      const k = tab === "telegram" ? "tg" : "tt";
-      expect(el.querySelector(`[data-k=${k}-copy-m-0]`)?.getAttribute("aria-label")).toContain("Германия DE-2");
-    });
-  }
+  it("the Telegram links: the list, the pane and the rows of a phone carry the table's numbers", () => {
+    const el = view(d, state("windows", { tab: "telegram" }, "ru"), actions());
+    same(written(el, "telegram", ".u-tg .u-pick"));
+    same(written(el, "telegram", ".u-prow"));
+    // the pane of the chosen one (the first link is the second server of Germany)
+    expect(text(el.querySelector(".u-tg .u-pane .u-h2 .id"))).toBe("DE-2");
+    el.querySelectorAll<HTMLButtonElement>(".u-tg .u-pick")[4]!.click();
+    expect(text(el.querySelector(".u-tg .u-pane .u-h2 .id"))).toBe("DE-5");
+    // the labels of the picture and the button say it too, and tell the marks of the twins of one server apart from the rest
+    expect(el.querySelector("[data-k=tg-copy-m-0]")?.getAttribute("aria-label")).toContain("Германия DE-2");
+  });
 
-  it("the same on the page of the owner's language: a number is not translated", () => {
-    for (const lang of ["en", "zh", "fa", "tr"] as const) {
-      const el = view(d, state("windows", { tab: "trusttunnel" }, lang), actions());
-      same(written(el, "trusttunnel", ".u-tg .u-pick"));
-    }
+  /** The window of the TrustTunnel key, at the n-th link. */
+  const tt = (lang: "ru" | "en" | "zh" | "fa" | "tr" = "ru", at = 0, page = d) => {
+    const box = document.createElement("div");
+    box.append(...(dialogView({ d: page, s: state("windows", { tab: "devices", tt: { open: true, at, qr: false } }, lang), a: actions(), t: dict[lang], support: "" }).content as Node[]));
+    return box;
+  };
+
+  it("the TrustTunnel links: the list, the chosen one's button and the head of the code carry them too, in every language", () => {
+    for (const lang of ["ru", "en", "zh", "fa", "tr"] as const) same(written(tt(lang), "trusttunnel", ".a-ri").filter(([id]) => de.includes(id))); // the others have the owner's place there
+    const box = tt("ru", 4);
+    expect([text(box.querySelector(".a-rcur .id")), text(box.querySelector(".a-kq .id"))]).toEqual(["DE-5", "DE-5"]);
+    expect(box.querySelector(".u-qr svg")?.getAttribute("aria-label")).toBe("QR-код ссылки TrustTunnel: Германия DE-5");
   });
 
   it("the phone's rows of the table, and the line that asks to pick another server, name the server with its number", () => {
@@ -159,13 +163,13 @@ describe("the screenshot of the live panel: five servers in Germany with no plac
     expect([...box.querySelectorAll(".a-srv li")].map((x) => text(x.querySelector(".id")))).toEqual(["DE-1", "DE-2", "DE-3", "DE-4", "DE-5", "buharest", "Таллин", "Москва"]);
   });
 
-  it("the servers of a made key are chips with the same numbers, and the twins of one server keep its number", () => {
+  it("the servers of a made key are rows with the same numbers, and the twins of one server keep its number", () => {
     const device = d.amnezia!.devices[0]!;
     const conf = (id: string, o: object = {}) => awgConfig({ node_id: id, label: id, country_code: "DE", version: "3.1", conf: "[Interface]\nPrivateKey = x\n", vpn_key: "vpn://k", filename: `${id}.conf`, qr: sampleQr, ...o });
     const configs = [...de.map((id) => conf(id)), conf("nod_de2", { ipv6: true, label: "Германия 2 · IPv6" }), conf("nod_de4", { via_node_id: "nod_ru", via_country: "RU", label: "Германия 4 · via RU" })];
     const { box } = dialog(d, { platform: "windows", amz: { open: device.id, configs: { [device.id]: configs }, here: "windows" } });
-    const chips = [...box.querySelectorAll(".a-b > .a-fld .a-chip")].map((x) => text(x.querySelector(".id")));
-    expect(chips).toEqual(["DE-1", "DE-2", "DE-3", "DE-4", "DE-5", "DE-2 · IPv6", "DE-4 · через RU"]);
+    const chips = [...box.querySelectorAll(".a-rk > .a-fld .a-ri")].map((x) => [text(x.querySelector(".id")), text(x.querySelector(".no"))]);
+    expect(chips).toEqual([...["DE-1", "DE-2", "DE-3", "DE-4", "DE-5"].map((n) => [n, ""]), ["DE-2", "IPv6тот же сервер"], ["DE-4", "через RUтот же сервер"]]);
   });
 
   it("the checks of the table (a row that unfolds) are named with the number too", () => {
@@ -179,6 +183,7 @@ describe("the screenshot of the live panel: five servers in Germany with no plac
     const old = world((x) => {
       for (const l of [...x.trust_tunnel!.links, ...x.telegram!.links]) l.node_id = "";
     });
-    expect(view(old, state("windows", { tab: "trusttunnel" }, "ru"), actions()).querySelectorAll(".u-tg .u-pick")).toHaveLength(8);
+    expect(view(old, state("windows", { tab: "telegram" }, "ru"), actions()).querySelectorAll(".u-tg .u-pick")).toHaveLength(8);
+    expect(tt("ru", 0, old).querySelectorAll(".a-ri")).toHaveLength(8);
   });
 });
