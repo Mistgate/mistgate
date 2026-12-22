@@ -215,8 +215,9 @@ func (in *inbound) start(ctx context.Context) error {
 			}
 			handler.ServeHTTP(w, r)
 		}),
-		// The handshake and the first request: a connection that says nothing is let go soon.
-		ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
+		// The handshake and the first request. A phone on a poor line needs the time: a lost packet comes again after 1, 2
+		// and 4 s.
+		ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10,
 		ConnContext: func(ctx context.Context, conn net.Conn) context.Context {
 			return context.WithValue(ctx, connKey{}, conn)
 		},

@@ -91,9 +91,9 @@ func TestConnectionsBeforeLoginAreBounded(t *testing.T) {
 		t.Fatalf("a logged-in connection was closed: %d dials", n)
 	}
 
-	// A connection that stays silent is let go soon.
+	// A connection that stays silent is let go.
 	last := silent[len(silent)-1]
-	_ = last.SetReadDeadline(start.Add(8 * time.Second))
+	_ = last.SetReadDeadline(start.Add(20 * time.Second))
 	if _, err := last.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("a silent connection is still open: %v", err)
 	}
