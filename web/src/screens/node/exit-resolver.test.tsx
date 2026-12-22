@@ -183,6 +183,11 @@ describe("the resolver's card", () => {
     await mount(nodeOf(true, resolver(S.AGENT_OLD), { agentVersion: "0.1.71", nodeResolverSupported: false }));
     expect(locked()).toBe(false);
     expect(block()[0]![0]).toBe(en["rsv.ex.oldOn"]);
+    act(() => root?.unmount());
+    host?.remove();
+    // rolled back after a subscription took its address: such an agent forwards nothing
+    await mount(nodeOf(false, resolver(S.AGENT_OLD, { addressGiven: true }), { agentVersion: "0.1.71", nodeResolverSupported: false }));
+    expect(text()).not.toContain(en["rsv.ex.standbyNote"]);
   });
 });
 

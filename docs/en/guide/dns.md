@@ -177,6 +177,17 @@ The five country presets are not tested from inside the countries: the panel che
 
 In the editor, **Use as the default** → **Make default** makes the preset the default. **Danger zone** → **Delete preset** removes it: the people who used it switch to the default preset with their next subscription update. The default preset and the built-ins cannot be deleted. Leaving with unsaved changes asks first.
 
+## The Resolver tab
+
+A node can find the addresses of sites itself. The tab shows how that works on each node.
+
+- **State**: answers, on the fallback path, does not answer, or off. Beside it are the shares of answers from the cache and of blocked queries in 24 hours. No log of queries is kept, there are only counters.
+- **A switch** for each node; only the owner changes it. The card on the node's **Exit** tab does the same. Before the resolver is switched on at a node in Russia the panel asks again: providers there forge DNS answers.
+- **Who gets the resolver's address**: only people on a preset that gives it out. A link subscription gets it when all its nodes are ready and the resolver is on at one of them at least. An AmneziaWG or TrustTunnel key needs only its own node. Mihomo stays on the fallback servers, except for its AmneziaWG servers.
+- **A node that is off** still forwards requests to other servers if a subscription may have received its address. It does not block ads then.
+
+If the agent of a node is old, update the node first.
+
 ## The Ad blocking tab
 
 A node with its own resolver can leave the names of ads and trackers without an answer. Only people on a preset that gives out the resolver of the node get the blocking. When the panel has no such preset, the tab says so, and the lists and rules affect nobody.
