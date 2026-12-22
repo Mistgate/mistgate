@@ -20,6 +20,8 @@ const ResolverStale = 5 * time.Minute
 
 // ResolverNode is what the panel holds about the resolver of one node.
 type ResolverNode struct {
+	ID        string   // only Preset.ForNodes needs it: the nodes to mark
+	Tunnel    bool     // only Preset.ForNodes: the answer is an AmneziaWG config, so the address is reached inside the tunnel
 	Caps      []string // the connected or last-seen agent's
 	On        bool     // the switch (Node.node_resolver_enabled)
 	Marked    bool     // GiveResolver marked the node

@@ -176,7 +176,7 @@ func (b base) serveMirrors(cfg *httpserver.Config) {
 // accessConfig is the access service's configuration, the same in every role.
 func (b base) accessConfig(fl *fleet.Fleet, stepUp func(context.Context) error) access.Config {
 	return access.Config{SubscriptionBaseURL: b.subBase, SubscriptionBase: b.subBaseNow, StepUp: stepUp, Log: b.log, AfterResponse: b.c.AfterResponse, CheckPorts: fl.CheckPorts,
-		CheckRelay: fl.CheckRelay, Limiter: b.limiter,
+		CheckRelay: fl.CheckRelay, Limiter: b.limiter, GiveResolver: fl.GiveResolver,
 		OwnHosts: []string{b.in.PublicURL, b.in.AdminHost, b.in.AgentSNI, b.c.PanelAddr, linkURL(b.in)}}
 }
 

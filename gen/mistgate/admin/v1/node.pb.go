@@ -475,7 +475,8 @@ type Node struct {
 	// The caller is an API token the owner has not allowed to see node addresses: address and the IPv6 addresses of the node are left empty.
 	AddressHidden bool `protobuf:"varint,46,opt,name=address_hidden,json=addressHidden,proto3" json:"address_hidden,omitempty"`
 	// The owner switched the node resolver on for this node (UpdateNodeRequest.node_resolver_enabled); false by default. It
-	// says what is set, not that the resolver answers. No DNS preset hands its address to people yet.
+	// says what is set, not that the resolver answers. Its address reaches the people whose DNS preset is the built-in
+	// "dns_builtin_node" (DnsPreset.node_resolver).
 	NodeResolverEnabled bool `protobuf:"varint,47,opt,name=node_resolver_enabled,json=nodeResolverEnabled,proto3" json:"node_resolver_enabled,omitempty"`
 	// The connected or last-seen agent lists "node-resolver/2": it can be switched on (one with "node-resolver/1" still follows the switch).
 	NodeResolverSupported bool `protobuf:"varint,48,opt,name=node_resolver_supported,json=nodeResolverSupported,proto3" json:"node_resolver_supported,omitempty"`

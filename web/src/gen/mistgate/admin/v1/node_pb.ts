@@ -339,7 +339,8 @@ export type Node = Message<"mistgate.admin.v1.Node"> & {
 
   /**
    * The owner switched the node resolver on for this node (UpdateNodeRequest.node_resolver_enabled); false by default. It
-   * says what is set, not that the resolver answers. No DNS preset hands its address to people yet.
+   * says what is set, not that the resolver answers. Its address reaches the people whose DNS preset is the built-in
+   * "dns_builtin_node" (DnsPreset.node_resolver).
    *
    * @generated from field: bool node_resolver_enabled = 47;
    */

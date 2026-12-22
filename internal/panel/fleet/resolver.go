@@ -28,7 +28,7 @@ const resolverRateFresh = 2 * time.Minute
 // resolverStats keeps the node's latest report, written like the other health reports (l3HealthMemo.due). A batch
 // without one says the node serves the resolver's addresses no longer, and the report is dropped. In the memo an empty
 // hash with a time means "dropped in this session", so that such a node costs one write a session, not one a batch.
-// A change of mode is written at once, like the first report. A batch the agent queued longer ago than a report stays
+// A change of mode or of address_given is written at once, like the first report: ready follows them. A batch the agent queued longer ago than a report stays
 // current is not looked at: it must not pass as the node's state now. A failed write is logged and tried again with the
 // next batch: the report is a snapshot.
 func (c *SessionCore) resolverStats(ctx context.Context, state *SessionState, st *agentv1.StatsBatch, now time.Time) {
@@ -54,7 +54,7 @@ func (c *SessionCore) resolverStats(ctx context.Context, state *SessionState, st
 	h := proto.Clone(st.Resolver).(*agentv1.ResolverHealth)
 	cleanResolverHealth(h, now)
 	// The first report after a drop is written at once too: ready follows it.
-	if !memo.due(l3ReportHash(h), now, memo.Hash == "" || h.Mode != state.L3.ResolverMode) {
+	if !memo.due(l3ReportHash(h), now, memo.Hash == "" || h.Mode != state.L3.ResolverMode || h.AddressGiven != state.L3.ResolverGiven) {
 		return
 	}
 	b, err := protojson.Marshal(h)
@@ -66,7 +66,7 @@ func (c *SessionCore) resolverStats(ctx context.Context, state *SessionState, st
 		warn(err)
 		return
 	}
-	state.L3.Resolver, state.L3.ResolverMode = memo, h.Mode
+	state.L3.Resolver, state.L3.ResolverMode, state.L3.ResolverGiven = memo, h.Mode, h.AddressGiven
 	if !unmarked || !h.AddressGiven {
 		return
 	}

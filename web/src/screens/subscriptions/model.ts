@@ -589,6 +589,7 @@ export const builtinNames: Record<string, { ru: string; en: string; zh: string; 
   dns_builtin_by_split: { ru: "Беларусь: .by напрямую", en: "Belarus: .by direct", zh: "白俄罗斯：.by 直连", fa: "بلاروس: ‎.by مستقیم", tr: "Belarus: .by doğrudan" },
   dns_builtin_uz_split: { ru: "Узбекистан: .uz напрямую", en: "Uzbekistan: .uz direct", zh: "乌兹别克斯坦：.uz 直连", fa: "ازبکستان: ‎.uz مستقیم", tr: "Özbekistan: .uz doğrudan" },
   dns_builtin_ads_device: { ru: "Без рекламы на устройстве", en: "No ads on the device", zh: "设备端拦截广告", fa: "مسدودسازی تبلیغ روی دستگاه", tr: "Cihazda reklam engeli" },
+  dns_builtin_node: { ru: "Резолвер Mistgate", en: "Mistgate resolver", zh: "Mistgate 解析器", fa: "ریزالور Mistgate", tr: "Mistgate çözümleyicisi" },
 };
 
 /** The name of a preset in the UI language (see builtinNames). */

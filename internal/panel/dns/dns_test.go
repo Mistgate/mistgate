@@ -122,6 +122,7 @@ func TestSeed(t *testing.T) {
 	}
 	// grouped by category: Russia, regular, no ads, family, security
 	want := []string{
+		"dns_builtin_node",
 		"dns_builtin_ru_split", "dns_builtin_ru_geo", "dns_builtin_ru_proxied", "dns_builtin_cn_split",
 		"dns_builtin_ir_split", "dns_builtin_tr_split", "dns_builtin_kz_split", "dns_builtin_by_split", "dns_builtin_uz_split",
 		"dns_builtin_standard",
@@ -133,6 +134,7 @@ func TestSeed(t *testing.T) {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
 	wantCat := map[string]adminv1.DnsCategory{
+		"dns_builtin_node":     adminv1.DnsCategory_DNS_CATEGORY_REGULAR,
 		"dns_builtin_ru_split": adminv1.DnsCategory_DNS_CATEGORY_REGIONAL, "dns_builtin_ru_geo": adminv1.DnsCategory_DNS_CATEGORY_REGIONAL, "dns_builtin_ru_proxied": adminv1.DnsCategory_DNS_CATEGORY_REGIONAL,
 		"dns_builtin_cn_split": adminv1.DnsCategory_DNS_CATEGORY_REGIONAL, "dns_builtin_ir_split": adminv1.DnsCategory_DNS_CATEGORY_REGIONAL,
 		"dns_builtin_tr_split": adminv1.DnsCategory_DNS_CATEGORY_REGIONAL, "dns_builtin_kz_split": adminv1.DnsCategory_DNS_CATEGORY_REGIONAL,
@@ -162,7 +164,7 @@ func TestSeed(t *testing.T) {
 		}
 	}
 	// the built-ins reference the catalog, and old clients still see a plain address in kind/address
-	ru := r.Msg.Presets[0]
+	ru := r.Msg.Presets[1]
 	if ru.Name != "Россия: .ru напрямую" || !ru.SplitDirect || len(ru.Split) != 1 || ru.Split[0].Servers[0].ProviderVariant != "yandex/basic" ||
 		ru.Servers[0].ProviderVariant != "cloudflare/standard" || ru.Servers[1].ProviderVariant != "google/standard" ||
 		ru.Servers[0].Kind != adminv1.DnsServerKind_DNS_SERVER_KIND_PLAIN || ru.Servers[0].Address != "1.1.1.1" || ru.Servers[1].Address != "8.8.8.8" || ru.Split[0].Servers[0].Address != "77.88.8.8" {
@@ -218,7 +220,7 @@ func TestCRUD(t *testing.T) {
 	}
 	// the list order: built-ins first, then custom by name
 	r, _ := e.s.ListDnsPresets(ctx, connect.NewRequest(&adminv1.ListDnsPresetsRequest{}))
-	if n := len(r.Msg.Presets); n != 17 || r.Msg.Presets[16].Id != p.Id {
+	if n := len(r.Msg.Presets); n != 18 || r.Msg.Presets[17].Id != p.Id {
 		t.Fatalf("list = %d presets", n)
 	}
 	_, err = e.s.UpdateDnsPreset(ctx, connect.NewRequest(&adminv1.UpdateDnsPresetRequest{Id: "dns_nope", Name: "x", Servers: []*adminv1.DnsServer{plain("1.1.1.1")}}))

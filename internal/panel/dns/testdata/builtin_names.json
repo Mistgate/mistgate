@@ -83,6 +83,13 @@
     "fa": "قزاقستان: ‎.kz مستقیم",
     "tr": "Kazakistan: .kz doğrudan"
   },
+  "dns_builtin_node": {
+    "ru": "Резолвер Mistgate",
+    "en": "Mistgate resolver",
+    "zh": "Mistgate 解析器",
+    "fa": "ریزالور Mistgate",
+    "tr": "Mistgate çözümleyicisi"
+  },
   "dns_builtin_opendns_family": {
     "ru": "OpenDNS FamilyShield: без 18+",
     "en": "OpenDNS FamilyShield: no 18+",
