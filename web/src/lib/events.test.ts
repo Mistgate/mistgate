@@ -102,6 +102,9 @@ describe("events", () => {
     expect(describeEvent(t as never, p("github")).text).toBe("downloaded 0.3.1, sources: GitHub");
     expect(describeEvent(t as never, p("<b>x</b>")).text).toBe("downloaded 0.3.1, sources: —");
   });
+  it("words a subscription too large for mobile networks without its params", () => {
+    expect(describeEvent(t as never, { code: "subscription_large", params: { format: "mihomo", bytes: "20000", gzip: "true" } })).toEqual({ text: en["event.subscription_large"], detail: "" });
+  });
   it("shows an unknown code with its params, so nothing is hidden", () => {
     expect(describeEvent(t as never, { code: "brand_new", params: { a: "1", b: "2" } })).toEqual({ text: "brand_new", detail: "a=1 b=2" });
   });

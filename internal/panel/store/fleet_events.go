@@ -40,9 +40,9 @@ var panelEventCodes = map[string]struct{}{
 	"traffic_stopped": {}, "traffic_resumed": {}, "check_failing": {}, "check_recovered": {},
 	"update_step_passed": {}, "update_step_failed": {}, "update_step_rolled_back": {}, "update_download_source": {},
 	"os_step_passed": {}, "os_step_failed": {}, "client_logs_declined": {}, "client_logs_received": {},
-	"subscription_shared_suspect": {},
-	"relay_mode_changed":          {},
-	"sub_host_ready":              {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
+	"subscription_shared_suspect": {}, "subscription_large": {},
+	"relay_mode_changed": {},
+	"sub_host_ready":     {}, "sub_host_tunnel_down": {}, "sub_host_tunnel_up": {}, "sub_host_caa_waived": {}, "sub_host_caa_lost": {},
 	"proposal_created": {}, "proposal_applied": {}, "proposal_failed": {},
 }
 
@@ -88,6 +88,19 @@ func (s *Store) RecordDeviceLimitReached(ctx context.Context, userID string, use
 			SELECT 1 FROM event WHERE user_id = ? AND code = 'device_limit_reached' AND ts > ? AND json_extract(params_json, '$.refused') = ?
 			AND coalesce(json_extract(params_json, '$.was_idle'), 'false') = ?
 		)`, Args: []any{unix(now), userID, string(params), userID, cutoff, flag, idleFlag}})
+	return err
+}
+
+// RecordSubscriptionLarge adds the subscription_large event to a person's history unless they have one of the same UTC day: one
+// conditional insert, so a restart or another isolate does not repeat it. bytes is the size of the answer on the wire.
+func (s *Store) RecordSubscriptionLarge(ctx context.Context, userID, format string, bytes int, gzip bool, now time.Time) error {
+	params, _ := json.Marshal(map[string]string{"format": format, "bytes": strconv.Itoa(bytes), "gzip": strconv.FormatBool(gzip)})
+	ts := unix(now)
+	_, err := s.W.ExecContext(ctx, `
+		INSERT INTO event (ts, severity, code, source, user_id, params_json)
+		SELECT ?, 2, 'subscription_large', 'panel', ?, ?
+		WHERE NOT EXISTS (SELECT 1 FROM event WHERE user_id = ? AND code = 'subscription_large' AND ts >= ?)`,
+		ts, userID, string(params), userID, ts-ts%86400)
 	return err
 }
 

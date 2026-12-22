@@ -79,9 +79,10 @@ type FormatSource interface {
 	SubscriptionWith(ctx context.Context, token string, opt access.SubOptions) (access.SubView, error)
 }
 
-// Events receives the "link shared" signal; *store.Store implements it.
+// Events receives the "link shared" and "answer too large" signals; *store.Store implements it.
 type Events interface {
 	InsertEvent(ctx context.Context, e store.EventRow) error
+	RecordSubscriptionLarge(ctx context.Context, userID, format string, bytes int, gzip bool, now time.Time) error
 }
 
 // Routing supplies the Happ `routing` header value for a user (the effective DNS preset rendered as a Happ
@@ -92,6 +93,10 @@ type Routing interface {
 
 // EventSharedSuspect is the event code written when one link is used from many networks.
 const EventSharedSuspect = "subscription_shared_suspect"
+
+// largeAnswerBytes: some mobile networks cut a TLS connection to foreign hosts after 16 KB. The handshake with its certificates takes
+// 2 to 4 KB of them, so an answer over 12 KB may never arrive whole.
+const largeAnswerBytes = 12 << 10
 
 // Config of the handler. Zero values of the limits mean the defaults below; a negative value switches
 // that protection off.
@@ -273,6 +278,7 @@ type tokenState struct {
 	day      int64               // unix day of nets
 	nets     map[uint64]struct{} // keyed hashes of the networks seen today, capped
 	reported bool                // the event for this day was written
+	largeDay int64               // unix day the subscription_large event was last handed to the store
 }
 
 // viewKey says whose view a cached fetch is. A device has credentials of its own, so a view is the device's: two HWIDs
@@ -475,7 +481,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				view := *res
 				view.Page = page // the cached view may hold an older password state; the check above just read the current one
 				h.notSupported(w, r, hint, app)
-				h.respond(w, r, token, view, set, sf, format)
+				h.respondMeasured(w, r, token, view, set, sf, format, st, app, now)
 				return
 			}
 		}
@@ -508,7 +514,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	st.remember(v, key, now, app, h.cfg.MinInterval)
 	h.notSupported(w, r, hint, app)
-	h.respond(w, r, token, v, set, sf, format)
+	h.respondMeasured(w, r, token, v, set, sf, format, st, app, now)
 }
 
 // notSupported tells an app that sent an X-HWID header the panel cannot use (not [A-Za-z0-9=-]{10,64}) that it was taken for
@@ -570,6 +576,75 @@ func (st *tokenState) remember(v access.SubView, key viewKey, now time.Time, app
 	} else {
 		st.expire.Reset(keep) // a timer firing during this call may drop this view early: one more render, never a stale answer
 	}
+}
+
+// answerCounter captures the headers at the first write and counts bytes actually written.
+type answerCounter struct {
+	http.ResponseWriter
+	bytes       int
+	gzip        bool
+	wroteHeader bool
+}
+
+func (w *answerCounter) WriteHeader(status int) {
+	if !w.wroteHeader {
+		w.wroteHeader = true
+		w.bytes = 17
+		for name, values := range w.Header() {
+			for _, value := range values {
+				w.bytes += len(name) + len(value) + 4
+			}
+		}
+		w.gzip = w.Header().Get(subhdr.ContentEncoding) == "gzip"
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *answerCounter) Write(p []byte) (int, error) {
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	n, err := w.ResponseWriter.Write(p)
+	w.bytes += n
+	return n, err
+}
+
+// respondMeasured is respond that, for an app's GET, counts the bytes on the wire (headers estimated, body as sent) and records the
+// subscription_large event above largeAnswerBytes. The store keeps it to one a day per person; largeDay only saves its queries.
+func (h *handler) respondMeasured(w http.ResponseWriter, r *http.Request, token string, v access.SubView, set *adminv1.SubscriptionSettings, sf adminv1.SubFormat, format plugin.ClientFormat, st *tokenState, app bool, now time.Time) {
+	if !app || r.Method != http.MethodGet || h.cfg.Events == nil {
+		h.respond(w, r, token, v, set, sf, format)
+		return
+	}
+	cw := &answerCounter{ResponseWriter: w}
+	h.respond(cw, r, token, v, set, sf, format)
+	if cw.bytes <= largeAnswerBytes {
+		return
+	}
+	st.mu.Lock()
+	day := now.UTC().Unix() / 86400
+	seen := st.largeDay == day
+	st.largeDay = day
+	st.mu.Unlock()
+	if seen {
+		return
+	}
+	name := "list"
+	switch format {
+	case plugin.FormatMihomo:
+		name = "mihomo"
+	case plugin.FormatXrayJSON:
+		name = "xray-json"
+	case plugin.FormatSingbox:
+		name = "sing-box"
+	}
+	h.after(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := h.cfg.Events.RecordSubscriptionLarge(ctx, v.UserID, name, cw.bytes, cw.gzip, now); err != nil && h.cfg.Log != nil {
+			h.cfg.Log.Warn("write subscription event", "code", "subscription_large_event_write_failed", "err", err)
+		}
+	})
 }
 
 // respond renders the answer for a valid token from its data, the settings and the brand of this moment
@@ -845,7 +920,18 @@ func (h *handler) writeList(w http.ResponseWriter, r *http.Request, token string
 		lines = append(lines[:len(lines):len(lines)], rt.Body)
 	}
 	w.Header()[subhdr.ContentType] = headerContentTypePlainText[:1:1]
-	w.Write([]byte(base64.StdEncoding.EncodeToString([]byte(strings.Join(lines, "\n")))))
+	body := []byte(base64.StdEncoding.EncodeToString([]byte(strings.Join(lines, "\n"))))
+	hd := w.Header()
+	if _, ok := hd[subhdr.Vary]; ok {
+		hd.Add(subhdr.Vary, "Accept-Encoding")
+	} else {
+		hd[subhdr.Vary] = headerVaryAcceptEncoding[:1:1]
+	}
+	if acceptsGzip(r) {
+		body = gzipped(body)
+		hd[subhdr.ContentEncoding] = headerContentEncodingGzip[:1:1]
+	}
+	w.Write(body)
 }
 
 // lines are the share links with their remarks (server names) rendered from the template; a view without
