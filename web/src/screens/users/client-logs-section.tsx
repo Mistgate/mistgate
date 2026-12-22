@@ -4,7 +4,7 @@ import { logView, type ClientLog, type LogView } from "@/lib/client-debug";
 import { cx } from "@/lib/cx";
 import { useFmt, type Fmt } from "@/lib/format";
 import { appText, deviceLabel, type LogsCtl } from "./client-logs";
-import { RowMenu, deviceName } from "./link-devices";
+import { RowMenu, deviceName, isRouter } from "./link-devices";
 import type { DeviceN } from "./model";
 import { useTx, type Tx } from "./t";
 import { P, SetHead } from "./user-bits";
@@ -86,7 +86,7 @@ export function ClientLogsSection({ ctl, devices = [] }: { ctl?: LogsCtl; device
               <i aria-hidden />
               {t("up.logsNo")}
             </span>
-            <Button size="md" onClick={() => ctl!.ask({ id: d.id, name })} aria-label={`${t("clientlogs.ask")}: ${name}`}>
+            <Button size="md" onClick={() => ctl!.ask({ id: d.id, name, router: isRouter(d) })} aria-label={`${t("clientlogs.ask")}: ${name}`}>
               {t("clientlogs.ask")}
             </Button>
             <span aria-hidden />

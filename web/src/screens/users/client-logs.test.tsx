@@ -172,6 +172,28 @@ describe("asking a device for its logs", () => {
     expect(ops.requestClientDebug).toHaveBeenLastCalledWith({ deviceId: "dev_pc", note: "", level: "debug" });
   });
 
+  it.each(["devices", "logs"] as const)("asks a router in its own words from the %s tab: an hour, its page, 72 hours, and no switch it does not have", async (view) => {
+    ops.listClientDebug.mockResolvedValue({ items: [] });
+    ops.requestClientDebug.mockResolvedValue({ request: logInfo({}) });
+    await mount([device("dev_rt", "Home router", { platform: "linux", osVersion: "KeeneticOS 5.1.8" }), device("dev_pc", "Office PC")], owner, view);
+    const ask = async (name: string) => {
+      if (view === "logs") return click(button(`${en["clientlogs.ask"]}: ${name}`));
+      await menu(name);
+      await item("Request logs");
+    };
+    await ask("Home router");
+    for (const k of ["askBody", "noteHint", "ttl"] as const) expect(dialog().textContent).not.toContain(en[`clientlogs.${k}`]);
+    for (const k of ["routerAskBody", "routerNoteHint", "routerTtl"] as const) expect(dialog().textContent).toContain(en[`clientlogs.${k}`]);
+    expect(dialog().textContent).not.toMatch(/\bapp\b|Diagnostics/);
+    expect(dialog().querySelector("[role=switch]")).toBeNull();
+    await click(button(en["clientlogs.send"], dialog()));
+    expect(ops.requestClientDebug).toHaveBeenCalledWith({ deviceId: "dev_rt", note: "", level: "info" });
+    await ask("Office PC");
+    expect(dialog().textContent).toContain(en["clientlogs.askBody"]);
+    expect(dialog().textContent).toContain(en["clientlogs.ttl"]);
+    expect(dialog().querySelector("[role=switch]")).not.toBeNull();
+  });
+
   it("keeps the window open and says why when the panel refuses", async () => {
     ops.listClientDebug.mockResolvedValue({ items: [] });
     ops.requestClientDebug.mockRejectedValue(new ConnectError("this device already has an open request", Code.FailedPrecondition));

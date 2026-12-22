@@ -878,6 +878,51 @@ a.up-gtag:hover {
 .up-fx .up-dv.fresh {
   animation: up-fresh 2.4s var(--e) both;
 }
+/* a router: blue, with its last subscription update in a column of its own; a narrow card moves the update under the name */
+.up-rts {
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 0 0 15px 15px;
+}
+.up-dv.up-rt {
+  /* the two columns start at the same place in every row */
+  grid-template-columns: 36px minmax(0, 1fr) minmax(208px, auto) minmax(160px, auto) auto;
+  min-height: 76px;
+  background: color-mix(in srgb, var(--tone-sky) 4%, transparent);
+}
+.up-dv.up-rt > .g {
+  background: var(--tone-sky-bg);
+  color: var(--tone-sky);
+}
+.up-dv.up-rt > div > b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.up-dv.up-rt > div > b .up-badge {
+  margin-inline-start: 0;
+  white-space: nowrap;
+}
+.up-sync {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+@container (width <= 820px) {
+  .up-dv.up-rt {
+    grid-template-columns: 36px minmax(0, 1fr) minmax(160px, auto) auto;
+    row-gap: 0;
+  }
+  .up-dv.up-rt > :is(.g, .up-seen, .up-mw, [tabindex]) {
+    grid-row: 1 / 3;
+  }
+  .up-dv.up-rt > .up-sync {
+    grid-area: 2 / 2;
+  }
+}
 .up-dv.idle > .g,
 .up-dv.idle > div {
   opacity: 0.6;
@@ -926,6 +971,10 @@ a.up-gtag:hover {
 .up-badge.ru {
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+.up-badge.sky {
+  background: var(--tone-sky-bg);
+  color: var(--tone-sky);
 }
 .up-badge.idle {
   background: var(--tone-sky-bg);
@@ -2187,6 +2236,23 @@ a.up-gtag:hover {
     grid-row: 1 / 3;
     grid-column: 3;
     align-self: center;
+  }
+  /* the router: the status under the line, as in the other rows, then its update */
+  .up-dv.up-rt {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 4px 12px;
+  }
+  .up-dv.up-rt > .g {
+    grid-row: 1;
+  }
+  .up-dv.up-rt > :is(.up-seen, [tabindex]) {
+    grid-area: 2 / 2;
+  }
+  .up-dv.up-rt > .up-sync {
+    grid-area: 3 / 2;
+  }
+  .up-dv.up-rt > .up-mw {
+    grid-area: 1 / 3 / 4;
   }
   .up-dv.up-key {
     grid-template-columns: 36px minmax(0, 1fr) auto auto;

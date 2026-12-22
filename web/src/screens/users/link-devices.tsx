@@ -21,8 +21,16 @@ import { CardHead, G, P } from "./user-bits";
 /** The person's TrustTunnel key among their devices: a KEY device that holds this protocol (an AmneziaVPN key has an AWG profile instead). */
 export const isTrustTunnelKey = (d: Pick<Device, "kind" | "protocols" | "awgProfileId">) => d.kind === DeviceKind.KEY && (d.protocols ?? []).includes("trusttunnel") && !d.awgProfileId;
 
+const keenetic = (osVersion = "") => osVersion.startsWith("KeeneticOS");
+
 /**
- * The person's devices by what they are: apps on the link with a device ID of their own, the one place the apps without a
+ * A Keenetic router with our client: it holds a key (so its firmware came from the client itself) and named KeeneticOS when it connected.
+ * A router without a key (the client API is off) says no firmware and stays among the apps: nothing tells it apart there.
+ */
+export const isRouter = (d: { enrolled?: boolean; osVersion?: string }) => !!d.enrolled && keenetic(d.osVersion);
+
+/**
+ * The person's devices by what they are: routers (apart: a whole home is behind one), apps on the link with a device ID of their own, the one place the apps without a
  * device ID share, AmneziaVPN keys, the Telegram key (a device of its own kind, shown in the Telegram block) and the TrustTunnel key
  * (a KEY device like an AmneziaVPN one, told apart by its protocol, and shown in the TrustTunnel block). A device of an older panel
  * has no kind: a key has its profile, the rest is the shared place (before device IDs every app on the link was that one device).
@@ -31,8 +39,10 @@ export function splitDevices(devices: Device[]) {
   const isTrustTunnel = isTrustTunnelKey;
   const isKey = (d: Device) => !isTrustTunnel(d) && (d.kind === DeviceKind.KEY || d.awgProfileId !== "");
   const isTelegram = (d: Device) => d.kind === DeviceKind.TELEGRAM_KEY;
+  const onLink = devices.filter((d) => !isKey(d) && !isTrustTunnel(d) && d.kind === DeviceKind.LINK);
   return {
-    link: devices.filter((d) => !isKey(d) && !isTrustTunnel(d) && d.kind === DeviceKind.LINK),
+    routers: onLink.filter(isRouter),
+    link: onLink.filter((d) => !isRouter(d)),
     shared: devices.filter((d) => !isKey(d) && !isTelegram(d) && !isTrustTunnel(d) && d.kind !== DeviceKind.LINK),
     keys: devices.filter(isKey),
     telegram: devices.filter(isTelegram),
@@ -40,8 +50,9 @@ export function splitDevices(devices: Device[]) {
   };
 }
 
-/** The glyph of a device on the board's tile: a phone (iOS, Android), a tablet (an iPad), a screen for the rest. */
-export function platformGlyph(d: { platform: string; model: string; osVersion?: string }): string {
+/** The glyph of a device on the board's tile: a router, a phone (iOS, Android), a tablet (an iPad), a screen for the rest. */
+export function platformGlyph(d: { platform: string; model: string; osVersion?: string; enrolled?: boolean }): string {
+  if (isRouter(d)) return P.router;
   if (d.platform === "ios") return /ipad/i.test(`${d.model} ${d.osVersion ?? ""}`) ? P.tablet : P.phone;
   return d.platform === "android" ? P.phone : P.pc;
 }
@@ -82,20 +93,25 @@ const osNames: Record<string, string> = { ios: "iOS", android: "Android", window
 /** The app of a User-Agent token, name and version: "Happ/3.4.2" and "Happ/6.0.0/ios/2609301456616" read "Happ 3.4.2", "Happ 6.0.0". */
 const appOf = (client: string) => client.split("/").slice(0, 2).join(" ");
 
-/** "iOS 18.1 · Happ 3.4.2": the system with its version and the app, as the device last said them (as the person's page says it). */
+/** "iOS 18.1 · Happ 3.4.2": the system with its version and the app, as the device last said them (as the person's page says it). A router reports "linux", but its system is KeeneticOS. */
 const appLine = (d: { platform?: string; osVersion?: string; client: string }) => {
-  const os = osNames[d.platform ?? ""] ?? "";
   const v = d.osVersion ?? "";
+  const os = keenetic(v) ? "" : (osNames[d.platform ?? ""] ?? "");
   const sys = v && os && !v.toLowerCase().startsWith(os.toLowerCase()) ? `${os} ${v}` : v;
   return [sys, appOf(d.client)].filter(Boolean).join(" · ");
 };
 
-/** What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint. One fact per line. */
+/**
+ * What a link row keeps out of sight: since when and the last update, all-time traffic, the fingerprint. One fact per line. A router's
+ * row shows its last update itself, and its firmware is the one it connected with (the panel never hears of a newer one), which is said here.
+ */
 function detailsOf(d: Device, t: Tx, fmt: Fmt, now: number): string[] {
+  const router = isRouter(d);
   return [
-    [d.firstSeenUnix > 0 && t("users.dev.since", { date: fmt.date(d.firstSeenUnix) }), d.lastSeenUnix > 0 && t("users.dev.updated", { when: agoText(d.lastSeenUnix, t, now) })].filter(Boolean).join(" · "),
+    [d.firstSeenUnix > 0 && t("users.dev.since", { date: fmt.date(d.firstSeenUnix) }), !router && d.lastSeenUnix > 0 && t("users.dev.updated", { when: agoText(d.lastSeenUnix, t, now) })].filter(Boolean).join(" · "),
     t("common.labeled", { label: t("users.dev.traffic"), value: fmt.bytes(d.usedBytes) }),
-    d.fingerprint && t("users.dev.fp", { fp: d.fingerprint }),
+    d.fingerprint && t(router ? "users.dev.routerFp" : "users.dev.fp", { fp: d.fingerprint }),
+    router && t("users.dev.routerFw"),
   ].filter((x): x is string => !!x);
 }
 
@@ -204,12 +220,14 @@ export function RowMenu({ label, details = [], items }: { label: string; details
  * A small label after the name of a device the Mistgate app connected through its own API (it holds a key of its own, so the
  * servers come to the app, not by the link): quiet grey; amber when the person's link has changed since and the app will
  * connect again on its own. The tooltip says what each means; the label is also the focusable text a screen reader reads.
+ * A router always has a key, so only the change of the link is worth a label; it waits for the new link on its own page.
  */
-export function EnrolBadge({ d, t }: { d: Pick<Device, "enrolled" | "enrolLinkStale">; t: Tx }) {
-  if (!d.enrolled) return null;
+export function EnrolBadge({ d, t }: { d: Pick<Device, "enrolled" | "enrolLinkStale" | "osVersion">; t: Tx }) {
   const stale = d.enrolLinkStale;
+  const router = isRouter(d);
+  if (!d.enrolled || (router && !stale)) return null;
   const label = t(stale ? "users.dev.linkChanged" : "users.dev.byKey");
-  const tip = t(stale ? "users.dev.linkChangedTip" : "users.dev.byKeyTip");
+  const tip = t(!stale ? "users.dev.byKeyTip" : router ? "users.dev.routerLinkChangedTip" : "users.dev.linkChangedTip");
   return (
     <Tip label={tip}>
       <span
@@ -254,7 +272,8 @@ type Doing = { what: "rename" | "delete" | "block"; d: Device };
  * which servers (or how long ago) on the right. Since when, all-time traffic and the fingerprint wait in a tooltip and in
  * the menu. The menu renames, deletes (the app may come back with new keys) or blocks (it may not, until unblocked). For the
  * owner on the VPS edition (`logs` is set), a device of the Mistgate app (it holds a key) can also be asked for its logs
- * there, and says in a badge that it was asked, answered or refused.
+ * there, and says in a badge that it was asked, answered or refused. A router (isRouter) has the same row in blue with its last
+ * subscription update beside the status, and its own words in the questions: the VPN of a whole home hangs on it.
  */
 export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { devices: Device[]; nodeName: (id: string) => string; now: number; onChanged: () => Promise<unknown>; logs?: LogsCtl }) {
   const t = useTx();
@@ -281,24 +300,27 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
     }
   }
   const name = doing ? deviceName(doing.d, t) : "";
+  const asksRouter = !!doing && isRouter(doing.d);
   const trimmed = label.trim();
 
   return (
     <>
       {devices.map((d) => {
         const n = deviceName(d, t);
+        const router = isRouter(d);
         const nodes = d.online ? d.onlineNodeIds.map(nodeName) : [];
         const details = detailsOf(d, t, fmt, now);
         const asked = logs && d.enrolled ? openRequestOf(logs.logs, d.id) : undefined;
-        const logItem = !logs || !d.enrolled ? [] : asked ? [{ label: t("clientlogs.cancelAsk"), onClick: () => logs.cancel(asked.id) }] : [{ label: t("clientlogs.ask"), onClick: () => logs.ask({ id: d.id, name: n }) }];
+        const logItem = !logs || !d.enrolled ? [] : asked ? [{ label: t("clientlogs.cancelAsk"), onClick: () => logs.cancel(asked.id) }] : [{ label: t("clientlogs.ask"), onClick: () => logs.ask({ id: d.id, name: n, router }) }];
         return (
           <DeviceRow
             key={d.id}
-            className={cx(d.idle && "idle")}
+            className={cx(router && "up-rt", d.idle && "idle")}
             tile={<Tile d={platformGlyph(d)} />}
             name={n}
             badge={
               <>
+                {router && <span className="up-badge sky">{t("users.dev.router")}</span>}
                 <IdleBadge d={d} t={t} />
                 <EnrolBadge d={d} t={t} />
                 {logs && d.enrolled && <LogsBadge log={badgeOf(logs.logs, d.id)} ctl={logs} />}
@@ -310,7 +332,13 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
                 <IdleNote d={d} t={t} />
               </>
             }
-            right={<Seen online={d.online} nodes={nodes} lastSeen={lastOnlineOf(d)} sync={d.lastSeenUnix} t={t} now={now} />}
+            right={
+              <>
+                {router && <span className="up-sync">{d.lastSeenUnix > 0 && t("users.dev.routerSync", { when: agoText(d.lastSeenUnix, t, now) })}</span>}
+                {/* the router's update has its own place in the row, so the status does not repeat it */}
+                <Seen online={d.online} nodes={nodes} lastSeen={lastOnlineOf(d)} sync={router ? 0 : d.lastSeenUnix} t={t} now={now} />
+              </>
+            }
             menu={
               <RowMenu
                 label={t("users.dev.menu", { name: n })}
@@ -341,7 +369,7 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
         open={open && doing?.what === "delete"}
         onOpenChange={setOpen}
         title={t("users.dev.deleteT", { name })}
-        description={t("users.dev.deleteBody")}
+        description={t(asksRouter ? "users.dev.routerDeleteBody" : "users.dev.deleteBody")}
         confirmLabel={t("users.revoke")}
         danger
         onConfirm={() => run(() => users.revokeDevice({ deviceId: doing!.d.id }), t("users.revoked"))}
@@ -350,7 +378,7 @@ export function LinkDeviceRows({ devices, nodeName, now, onChanged, logs }: { de
         open={open && doing?.what === "block"}
         onOpenChange={setOpen}
         title={t("users.dev.blockT", { name })}
-        description={t("users.dev.blockBody")}
+        description={t(asksRouter ? "users.dev.routerBlockBody" : "users.dev.blockBody")}
         confirmLabel={t("users.dev.blockDo")}
         danger
         onConfirm={() => run(() => users.revokeDevice({ deviceId: doing!.d.id, block: true }), t("users.dev.blocked"))}

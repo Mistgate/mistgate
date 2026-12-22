@@ -24,7 +24,7 @@ import { ConfirmModal } from "./ui";
 export type LogsCtl = {
   logs: ClientLog[];
   /** The request window for a device with a key. */
-  ask: (device: { id: string; name: string }) => void;
+  ask: (device: Asking) => void;
   cancel: (id: string) => void;
   open: (log: ClientLog) => void;
   download: (id: string) => void;
@@ -78,18 +78,23 @@ export function LogsBadge({ log, ctl }: { log: ClientLog | undefined; ctl: LogsC
   return null;
 }
 
-type Asking = { id: string; name: string };
+/** The device a request goes to; a router is answered for on its own page, not in an app. */
+type Asking = { id: string; name: string; router?: boolean };
 
-/** The window of a request: a note the person will see, the switch for detailed logs (off), and how long it lasts. */
+/**
+ * The window of a request: a note the person will see, the switch for detailed logs (off), and how long it lasts. A router has no such
+ * switch: its client keeps one journal, whatever level is asked.
+ */
 export function RequestLogsModal({ device, open, onOpenChange, onSend, shot }: { device: Asking | null; open: boolean; onOpenChange: (o: boolean) => void; onSend: (note: string, debug: boolean) => Promise<unknown>; shot?: string }) {
   const t = useTx();
   const [note, setNote] = useState("");
   const [debug, setDebug] = useState(false);
   const [busy, setBusy] = useState(false);
+  const router = !!device?.router;
   async function send() {
     setBusy(true);
     try {
-      await onSend(note, debug);
+      await onSend(note, debug && !router);
       onOpenChange(false);
       setNote("");
       setDebug(false);
@@ -105,7 +110,7 @@ export function RequestLogsModal({ device, open, onOpenChange, onSend, shot }: {
       onOpenChange={onOpenChange}
       shot={shot}
       title={t("clientlogs.askT", { name: device?.name ?? "" })}
-      description={t("clientlogs.askBody")}
+      description={t(router ? "clientlogs.routerAskBody" : "clientlogs.askBody")}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
@@ -117,17 +122,19 @@ export function RequestLogsModal({ device, open, onOpenChange, onSend, shot }: {
         </>
       }
     >
-      <TextField label={t("clientlogs.note")} hint={t("clientlogs.noteHint")} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoComplete="off" />
-      <label className="flex cursor-pointer items-center gap-3">
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="text-[13px] font-bold">{t("clientlogs.detailed")}</span>
-          <span className="text-xs leading-snug text-muted">{t("clientlogs.detailedHint")}</span>
-        </span>
-        <Switch checked={debug} onCheckedChange={setDebug} />
-      </label>
+      <TextField label={t("clientlogs.note")} hint={t(router ? "clientlogs.routerNoteHint" : "clientlogs.noteHint")} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} autoComplete="off" />
+      {!router && (
+        <label className="flex cursor-pointer items-center gap-3">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-[13px] font-bold">{t("clientlogs.detailed")}</span>
+            <span className="text-xs leading-snug text-muted">{t("clientlogs.detailedHint")}</span>
+          </span>
+          <Switch checked={debug} onCheckedChange={setDebug} />
+        </label>
+      )}
       <p className="flex items-start gap-2 text-xs leading-snug text-muted">
         <Icon name="clock" size={14} className="mt-px flex-none" />
-        {t("clientlogs.ttl")}
+        {t(router ? "clientlogs.routerTtl" : "clientlogs.ttl")}
       </p>
     </Modal>
   );
