@@ -709,7 +709,7 @@ func runState(s agentv1.InboundRunState) string {
 	return "pending"
 }
 
-// nodeSettings is what the agent of a stream with these capabilities is told. The AWG, torrent blocker, client IPv6 and own IPv6 address settings
+// nodeSettings is what the agent of a stream with these capabilities is told. The AWG, torrent blocker, client IPv6, node resolver and own IPv6 address settings
 // are sent only to agents that advertise the capability, keeping old-agent settings signatures unchanged.
 // An empty resolver list stays empty: the node then uses the server's own resolver (some hosters allow only theirs);
 // country defaults are a preset the owner picks, never a silent substitute.
@@ -729,6 +729,9 @@ func nodeSettingsFor(n store.NodeRow, caps []string, allowOSStatus bool) *agentv
 	}
 	if slices.Contains(caps, agentcap.ClientIPv6) {
 		s.ClientIpv6Disabled = !n.ClientIPv6
+	}
+	if slices.Contains(caps, agentcap.NodeResolver) {
+		s.NodeResolverEnabled = n.NodeResolver
 	}
 	if slices.Contains(caps, agentcap.IPv6Addr) {
 		// "managed" says the list is the truth, an empty one too; a settings message without it (an older panel) leaves the
@@ -755,6 +758,9 @@ func settingsSig(s *agentv1.NodeSettings) string {
 	}
 	if s.ClientIpv6Disabled {
 		sig += "|client-ipv6=off"
+	}
+	if s.NodeResolverEnabled { // off adds nothing: the signatures of every other node stay what they were
+		sig += "|node-resolver=on"
 	}
 	if s.Ipv6AddressesManaged { // absent for an agent without ipv6-addr/1: its signature stays what it was
 		sig += "|ipv6-addr=" + strings.Join(s.Ipv6Addresses, ",")

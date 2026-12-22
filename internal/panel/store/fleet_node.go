@@ -54,6 +54,8 @@ type NodeRow struct {
 	// ClientIPv6 is the per-node "IPv6 for clients" switch (migration 00046); true (the default, what every node did
 	// before) lets clients leave over IPv6.
 	ClientIPv6 bool
+	// NodeResolver is the per-node "Mistgate resolver on this node" switch (migration 00182); off by default.
+	NodeResolver bool
 	// BandwidthMbps is the optional symmetric network capacity used to report node utilization (migration 00039).
 	BandwidthMbps int
 	// DecoyMode is the configured per-node site. DecoyBundleHash names the uploaded own bundle; agent fields come from Hello.
@@ -83,7 +85,7 @@ const nodeCols = `id, name, address, country_code, location, provider, notes, dn
 	boot_at, last_seen_at, last_connected_at, last_disconnected_at, agent_instance_id, last_seq,
 	desired_revision, desired_hash, applied_revision, applied_hash, created_at, retired_at,
 	agent_built, agent_caps, last_update_json, awg_backend, awg_prepare_json, torrent_blocker_enabled, bandwidth_mbps, client_ipv6,
-	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id`
+	decoy_mode, decoy_bundle_hash, decoy_agent_mode, decoy_agent_hash, ipv6_entry, ipv6_json, networks_db_sha256, public_label, link_sealed, bridge_port, bridge_path, decoy_site_id, node_resolver`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -100,7 +102,7 @@ func scanNode(r rowScanner) (NodeRow, error) {
 		&boot, &seen, &conn, &disc, &n.AgentInstanceID, &lastSeq,
 		&desRev, &n.DesiredHash, &appRev, &n.AppliedHash, &created, &retired,
 		&n.AgentBuilt, &caps, &n.LastUpdateJSON, &n.AwgBackend, &n.AwgPrepareJSON, &n.TorrentBlockerEnabled, &n.BandwidthMbps, &n.ClientIPv6,
-		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID)
+		&n.DecoyMode, &n.DecoyBundleHash, &n.DecoyAgentMode, &n.DecoyAgentHash, &n.IPv6Entry, &n.IPv6JSON, &n.NetworksDBSHA256, &n.PublicLabel, &n.LinkSealed, &bridgePort, &n.BridgePath, &n.DecoySiteID, &n.NodeResolver)
 	if errors.Is(err, sql.ErrNoRows) {
 		return NodeRow{}, ErrNotFound
 	}
@@ -189,6 +191,7 @@ type NodePatch struct {
 	TorrentBlockerEnabled                                              *bool
 	BandwidthMbps                                                      *int
 	ClientIPv6                                                         *bool
+	NodeResolver                                                       *bool
 }
 
 // UpdateNode applies the patch and returns the new row. ErrConflict on a name clash.
@@ -213,6 +216,9 @@ func (s *Store) UpdateNode(ctx context.Context, id string, p NodePatch) (NodeRow
 	}
 	if p.ClientIPv6 != nil {
 		add("client_ipv6", *p.ClientIPv6)
+	}
+	if p.NodeResolver != nil {
+		add("node_resolver", *p.NodeResolver)
 	}
 	if p.AwgBackend != nil {
 		// A backend chosen by hand ends the wish of an unfinished kernel-module build: it must not switch the node later.
