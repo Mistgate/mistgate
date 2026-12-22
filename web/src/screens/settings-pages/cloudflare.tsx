@@ -83,8 +83,7 @@ export function CloudflareCard({ demo }: { demo?: CloudflareDemo }) {
       </Sec>
     );
   const s = q.data;
-  // a saved change starts the draft over from what the server now holds
-  return <CloudflareForm key={`${s.turnstileEnabled}|${s.turnstileSiteKey}|${s.turnstileSecretSet}`} stored={s} startOn={startOn} demo={demo} />;
+  return <CloudflareForm stored={s} startOn={startOn} demo={demo} />;
 }
 
 type Update = { turnstileEnabled?: boolean; turnstileSiteKey?: string; turnstileSecretKey?: string; turnstileTestToken?: string };
@@ -111,12 +110,18 @@ function CloudflareForm({ stored, startOn, demo }: { stored: Stored; startOn: bo
   const needsProof = enabled && (!stored.turnstileEnabled || siteKey !== stored.turnstileSiteKey || secret !== "");
 
   const save = useMutation({
-    mutationFn: (req: Update) => guard(() => auth.updateSecuritySettings(req)),
+    mutationFn: (req: Update) =>
+      form.send(
+        { ...(req.turnstileEnabled !== undefined && { enabled: req.turnstileEnabled }), ...(req.turnstileSiteKey !== undefined && { siteKey: req.turnstileSiteKey }) },
+        () => guard(() => auth.updateSecuritySettings(req)),
+      ),
     onSuccess: (r, req) => {
+      // the secret that was sent is saved, or the keys are removed: the field empties; one typed meanwhile stays
+      setSecret((now) => (now === req.turnstileSecretKey || req.turnstileSecretKey === "" ? "" : now));
+      setProofError(null);
       setProving(false);
       setRemoving(false);
       qc.setQueryData(securityQuery.queryKey, plain(r));
-      form.reset();
       // the sign-in page reads its Turnstile settings from the public login info
       void qc.invalidateQueries({ queryKey: ["login-info"] });
       toast(req.turnstileSecretKey === "" ? t("cf.removed") : r.turnstileEnabled ? t("cf.saved") : t("cf.savedOff"));

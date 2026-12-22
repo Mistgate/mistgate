@@ -26,6 +26,7 @@ const updateGroup = vi.fn();
 const createGroup = vi.fn();
 const getProfile = vi.fn();
 let role = Role.OWNER;
+let adminId = "adm_1"; // "" = the session is over
 let nodeList: unknown[] = [];
 let groupList: unknown[] = [];
 let previewErrors: unknown[] = [];
@@ -68,7 +69,7 @@ vi.mock("@/lib/api", async (orig) => ({
   health: { getChecks: () => Promise.resolve({ nowUnix: 0, intervalS: 300, columns: [], rows: [], countryChecks: [] }) },
   awg: { generateObfuscation: (...a: unknown[]) => generateObfuscation(...a), listMimicryPresets: () => Promise.resolve({ presets: [], domains: [] }) },
   subscriptions: { getSubscriptionSettings: () => Promise.resolve({ settings: { updateIntervalHours: 12, apps: [{ kind: App.HAPP, name: "Happ" }] }, effectiveTitle: "" }) },
-  auth: { me: () => Promise.resolve({ admin: { id: "adm_1", role } }) },
+  auth: { me: () => (adminId ? Promise.resolve({ admin: { id: adminId, role } }) : Promise.reject(new ConnectError("not signed in", Code.Unauthenticated))) },
 }));
 
 // the router: navigate moves the URL of /profiles/new (and re-renders); anything else is only recorded
@@ -109,6 +110,7 @@ beforeEach(() => {
   onlyProtocols = null;
   withCustom = false;
   role = Role.OWNER;
+  adminId = "adm_1";
   nodeList = [node(1), node(2)];
   groupList = [group("grp_f", "friends", 14), group("grp_h", "family", 9, ["prf_old"])];
   createProfile.mockResolvedValue({ profile: { id: "prf_new", name: "Hysteria2 · 443", protocol: "hysteria2" } });
@@ -826,6 +828,35 @@ describe("the run of the last step", () => {
   };
   const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   const check = createInbound.getMockImplementation;
+  /** Leaves the page while the first node is being asked, does `meanwhile`, lets it answer: the nodes that were asked. */
+  const leaveThen = async (meanwhile: () => void) => {
+    let first: () => void = () => {};
+    const usual = check()!;
+    createInbound.mockImplementation((r: { nodeId: string; validateOnly?: boolean }) => (!r.validateOnly && r.nodeId === "nod_1" ? new Promise((done) => (first = () => done({ inbound: { id: "inb_nod_1" }, warnings: [] }))) : usual(r)));
+    await create();
+    act(() => root!.unmount());
+    root = null;
+    meanwhile();
+    await act(async () => first());
+    await settle();
+    return real();
+  };
+
+  it("asks for nothing more once someone else is signed in (another tab shares the cookie)", async () => {
+    expect(await leaveThen(() => void (adminId = "adm_2"))).toEqual(["nod_1"]);
+    expect(asks()).toBe(false);
+  });
+
+  it("asks for nothing more once the session is over", async () => {
+    expect(await leaveThen(() => void (adminId = ""))).toEqual(["nod_1"]);
+  });
+
+  it("stops following and says so when the session has ended", async () => {
+    getProfile.mockRejectedValue(new ConnectError("not signed in", Code.Unauthenticated));
+    await create();
+    expect(text()).toContain("Session ended");
+    expect(getProfile).toHaveBeenCalledTimes(1);
+  });
 
   it("goes on when the page is left; closing the tab asks until every node has been asked", async () => {
     let first: () => void = () => {};

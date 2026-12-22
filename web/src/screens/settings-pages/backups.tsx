@@ -173,16 +173,17 @@ function BackupsForm({ stored, demo }: { stored: Stored; demo?: BackupsDemo }) {
   // UpdateBackupSettings takes every field: they are read again right before, and only what was typed here goes over them
   const save = useMutation({
     mutationFn: (change: Partial<Draft> & { clearSecret?: boolean }) =>
-      guard(async () => {
-        const latest = (await qc.fetchQuery({ queryKey: settingsKey, queryFn: readSettings, staleTime: 0 }))!;
-        return backups.updateBackupSettings({ ...draftFrom(latest), clearSecret: false, ...change });
-      }),
+      // the secret's window sends nothing of the form, so a half-typed form stays as it is
+      form.send(change.clearSecret ? {} : change, () =>
+        guard(async () => {
+          const latest = (await qc.fetchQuery({ queryKey: settingsKey, queryFn: readSettings, staleTime: 0 }))!;
+          return backups.updateBackupSettings({ ...draftFrom(latest), clearSecret: false, ...change });
+        }),
+      ),
     onSuccess: (result, request) => {
       const settings = plain(result).settings;
       if (settings) qc.setQueryData(settingsKey, settings);
-      // the secret's window leaves a half-typed form as it is; the secret field empties either way
-      if (request.clearSecret) form.set({ secretAccessKey: "" });
-      else form.reset();
+      if (request.clearSecret) form.set({ secretAccessKey: "" }); // the stored one is gone: a typed one goes with it
       void qc.invalidateQueries({ queryKey: backupsKey });
       setDropSecret(false);
       setR2Bad(null);

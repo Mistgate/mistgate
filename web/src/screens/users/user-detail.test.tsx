@@ -1208,6 +1208,28 @@ describe("a page open for a while, and a second press", () => {
     expect(limits().querySelector<HTMLInputElement>("input[type=number]")?.value).toBe("0.3");
   });
 
+  it("a half-typed or emptied speed field does not lift the limit", async () => {
+    updateUser.mockResolvedValue({ user });
+    tab("access");
+    await mount(1, [], [], person({ speedLimitBps: 300_000n }));
+    const field = () => limits().querySelector<HTMLInputElement>("input[type=number]")!;
+    const type = (value: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), value);
+        field().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    await type("");
+    await type("0.0001");
+    expect(button("Save")!.disabled).toBe(true);
+    // "0.5" key by key: the browser reports "0." as an empty value
+    await type("0");
+    await type("");
+    await type("0.5");
+    expect(field().value).toBe("0.5");
+    await click(button("Save"));
+    expect(updateUser).toHaveBeenCalledWith({ userId: "usr_1", speedLimitBps: 500_000n });
+  });
+
   it("after a person is deleted, another one opens in the same page", async () => {
     deleteUsers.mockResolvedValue({});
     tab("settings");

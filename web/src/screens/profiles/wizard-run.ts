@@ -11,9 +11,10 @@ import { InboundState } from "@/gen/mistgate/admin/v1/common_pb";
 import { PrepareAwgOutcome } from "@/gen/mistgate/admin/v1/node_pb";
 import { groups as groupsApi, nodes as nodesApi, profiles } from "@/lib/api";
 import { errorText } from "@/lib/errors";
-import { holdTab } from "@/lib/hold-tab";
+import { holdTab, readIsOver, samePerson } from "@/lib/hold-tab";
 import { inboundErrorKind, inboundErrorText, nameFixes } from "@/lib/inbound-error";
 import { portNotes } from "@/lib/port-check";
+import { meQuery } from "@/lib/session";
 import { asMode } from "@/screens/node/awg-backend";
 import { fieldErrors } from "@/screens/users/rpc";
 import { useTx } from "@/screens/users/t";
@@ -137,8 +138,17 @@ export function useRun(onCreated: (profileId: string) => void) {
 
   /** Reads the profile's inbounds once: a node that runs is "ok", one that failed says why. Returns whether any row still waits. */
   async function follow(profileId: string, protocol: string): Promise<boolean> {
-    // a read that failed is no news: the rows wait on, and are let go after PATIENCE_MS like any other
-    const got = await profiles.getProfile({ profileId }).catch(() => null);
+    // a read that failed is no news: the rows wait on, and are let go after PATIENCE_MS like any other. Signed out, or the
+    // profile gone, is the end of it
+    let got: Awaited<ReturnType<typeof profiles.getProfile>> | null = null;
+    try {
+      got = await profiles.getProfile({ profileId });
+    } catch (e) {
+      if (readIsOver(e)) {
+        for (const n of live.current.nodes) if (n.phase === "apply") row(n.id, { phase: "off", text: errorText(e, t) });
+        return false;
+      }
+    }
     for (const n of live.current.nodes) {
       if (n.phase !== "apply") continue;
       const i = got?.inbounds.find((x) => x.nodeId === n.id);
@@ -174,10 +184,13 @@ export function useRun(onCreated: (profileId: string) => void) {
       patch((r) => ({ ...r, profile: { phase: "bad", text, id: "", fields: true }, groups: { ...r.groups, phase: "none" }, nodes: [] }));
       return "";
     }
+    // every write from here on may happen with the screen left: it is made only for the person who asked
+    const still = samePerson(qc.getQueryData(meQuery.queryKey)?.admin?.id);
     // the groups decide who gets it: cheap, and before the nodes
     if (inp.everyone || inp.groups.length > 0) {
       patch((r) => ({ ...r, groups: { ...r.groups, phase: "busy" } }));
       try {
+        await still();
         if (inp.everyone) await groupsApi.createGroup({ name: t("users.everyone"), profileIds: [id] });
         for (const g of inp.groups) await groupsApi.updateGroup({ groupId: g.id, profileIds: { values: [...g.profileIds, id] } });
         patch((r) => ({ ...r, groups: { ...r.groups, phase: "ok" } }));
@@ -186,7 +199,15 @@ export function useRun(onCreated: (profileId: string) => void) {
       }
     }
     await refresh();
-    for (const n of inp.nodes) await put(id, n, inp.protocol, n.fix);
+    for (const n of inp.nodes) {
+      try {
+        await still();
+      } catch (e) {
+        patch((r) => ({ ...r, nodes: r.nodes.map((x) => (x.phase === "wait" ? { ...x, phase: "off", text: errorText(e, t) } : x)) }));
+        break;
+      }
+      await put(id, n, inp.protocol, n.fix);
+    }
     return id;
   }
 

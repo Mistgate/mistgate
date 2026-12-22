@@ -8,7 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { Role } from "@/gen/mistgate/admin/v1/auth_pb";
 import { setLang } from "@/i18n";
 import { en as E } from "@/i18n/profilesrv";
-import { groups, health, nodes, profiles } from "@/lib/api";
+import { auth, groups, health, nodes, profiles } from "@/lib/api";
 import { pageDataOf, partsOf, sceneOf, seeded } from "@/screens/dev-kit-profile";
 import { tabsData } from "@/screens/dev-kit-profile-tabs";
 import { ProfilePage } from "./page";
@@ -98,6 +98,20 @@ describe("put on nodes", () => {
     expect(real.every((r: { profileId: string }) => r.profileId === "prf_hy1")).toBe(true);
     expect(q("[role=dialog] .rw-rh b")?.textContent).toBe("Running on 6 of 6");
     expect(qa(".pt-r .pt-h em").map((e) => e.textContent)).toEqual(Array(6).fill("Running"));
+  });
+
+  it("asks for nothing more once the session is over, also with the window closed", async () => {
+    await draw("hy1.servers.put");
+    let first: () => void = () => {};
+    const create = spy(profiles, "createInbound").mockImplementation(() => new Promise((done) => (first = () => done({ inbound: { id: "inb_x" }, warnings: [] }))));
+    await click(btn("Put on 6 nodes"));
+    act(() => root!.unmount());
+    root = null;
+    spy(auth, "me").mockRejectedValue(new ConnectError("not signed in", Code.Unauthenticated));
+    await act(async () => first());
+    await settle(30);
+    expect(create).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
   });
 
   it("asks for a domain where Let's Encrypt cannot work on an IP, checks again with it and ticks the node", async () => {

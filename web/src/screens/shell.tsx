@@ -1,5 +1,5 @@
 import { Outlet, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { AddNodeProvider } from "@/components/add-node";
 import { StepUpProvider } from "@/components/step-up";
 import { ChatDock } from "@/components/assistant/chat";
@@ -9,6 +9,7 @@ import { StaleToast } from "@/components/stale-toast";
 import { useT } from "@/i18n";
 import { setEffectsAllowed } from "@/lib/effects";
 import { useEdition } from "@/lib/edition";
+import { lazyWindow } from "@/lib/lazy-window";
 import { useMenuWidth } from "@/lib/menu";
 import { TopBar } from "./shell-bar";
 import { Dock, Sidebar } from "./shell-nav";
@@ -18,8 +19,7 @@ export { Dock, Sidebar } from "./shell-nav";
 export { compactStars, GitHubButton, roleKey, VersionLine } from "./shell-parts";
 
 // The palette (and Base UI's dialog behind it) is loaded the first time it is opened.
-// A chunk that is gone (the panel was updated under this tab, the stale bar says so) must not take the whole admin with it.
-const Palette = lazy(() => import("@/components/palette").catch(() => ({ default: () => <></> })));
+const Palette = lazyWindow(() => import("@/components/palette").then((m) => m.default));
 
 export function Shell() {
   return (
@@ -153,7 +153,14 @@ export function ShellLayout({
       <StaleToast />
       {paletteLoaded && (
         <Suspense fallback={null}>
-          <Palette open={palette} onOpenChange={setPalette} />
+          <Palette
+            open={palette}
+            onOpenChange={setPalette}
+            onGone={() => {
+              setPalette(false);
+              setPaletteLoaded(false);
+            }}
+          />
         </Suspense>
       )}
     </div>

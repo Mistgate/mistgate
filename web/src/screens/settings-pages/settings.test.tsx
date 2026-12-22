@@ -340,6 +340,22 @@ describe("Settings → Security → Sign-in (Cloudflare)", () => {
     expect(text()).toContain(en["cf.saved"]);
   });
 
+  it("empties the secret field once the new secret is saved", async () => {
+    servedAt("/settings/security");
+    const set = { turnstileEnabled: true, turnstileSiteKey: "0x4AAA", turnstileSecretSet: true };
+    auth.getSecuritySettings.mockResolvedValue(set);
+    auth.updateSecuritySettings.mockResolvedValue(set);
+    await mount(<SecurityPage />);
+    const secret = () => input("input[aria-labelledby=sx-cf-sl]");
+    await type(secret(), "0x4AAA-new-secret");
+    await click(button(en["cf.proveSave"]));
+    await act(async () => void widgets.at(-1)!.options.callback!("tok-1"));
+    await settle();
+    expect(auth.updateSecuritySettings).toHaveBeenCalledWith(expect.objectContaining({ turnstileSecretKey: "0x4AAA-new-secret" }));
+    expect(secret().value).toBe("");
+    expect(button(en["cf.proveSave"])).toBeUndefined();
+  });
+
   it("says the site key does not fit this address when Cloudflare refuses the domain", async () => {
     servedAt("/settings/security");
     auth.getSecuritySettings.mockResolvedValue({ turnstileEnabled: true, turnstileSiteKey: "0x4AAA", turnstileSecretSet: true });
@@ -657,5 +673,20 @@ describe("a settings page left open while another window saves", () => {
     expect(input(`input[aria-label="${en["sx.if.name.a1"]}"]`).value).toBe("fog");
     await submit(en["common.save"]);
     expect(updateInstance).toHaveBeenCalledWith(expect.objectContaining({ brandHead: undefined, brandTail: "way" }));
+  });
+
+  it("interface: what is typed while the save is on its way stays", async () => {
+    const was = { brandHead: "mist", brandTail: "gate", accent: "#aabbcc", language: "en", hasLogo: false, logoVersion: "" };
+    getInstance.mockResolvedValue({ instance: was });
+    let done: (v: unknown) => void = () => {};
+    updateInstance.mockImplementation(() => new Promise((r) => (done = r)));
+    await mount(<InterfacePage />);
+    const head = () => input(`input[aria-label="${en["sx.if.name.a1"]}"]`);
+    await type(input(`input[aria-label="${en["sx.if.name.a2"]}"]`), "way");
+    await submit(en["common.save"]);
+    await type(head(), "fog");
+    await act(async () => done({ instance: { ...was, brandTail: "way" } }));
+    for (let i = 0; i < 3; i++) await settle();
+    expect(head().value).toBe("fog");
   });
 });

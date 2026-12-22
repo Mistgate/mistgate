@@ -313,6 +313,21 @@ describe("the node form", () => {
     expect(updateNode).toHaveBeenCalledWith({ nodeId: "nod_1", timeouts: { livenessTimeoutS: 600, applyTimeoutS: 0, dialTimeoutS: 20 } });
   });
 
+  it("shows the timeouts it would send, and a value typed back after someone else's change is sent", async () => {
+    updateNode.mockResolvedValue({});
+    extra = { timeouts: { livenessTimeoutS: 90, applyTimeoutS: 120, dialTimeoutS: 15 } };
+    await mount(NodeStatus.ONLINE, undefined, "ag");
+    const step = (what: "common.increase" | "common.decrease") => click(document.querySelector(`[aria-label="${en[what].replace("{what}", en["node.settings.dial"])}"]`));
+    await step("common.increase");
+    extra = { timeouts: { livenessTimeoutS: 600, applyTimeoutS: 120, dialTimeoutS: 30 } };
+    await click(nav("node"));
+    await click(nav("ag"));
+    expect(text()).toContain(`600 ${en["unit.s"]}`);
+    await step("common.decrease"); // back to the 15 it started from: the node has 30 now
+    await click(button(en["common.save"]));
+    expect(updateNode).toHaveBeenCalledWith({ nodeId: "nod_1", timeouts: { livenessTimeoutS: 600, applyTimeoutS: 0, dialTimeoutS: 0 } });
+  });
+
   it("keeps what was typed when another section is looked at, and puts it back on Cancel", async () => {
     await mount(NodeStatus.ONLINE);
     const notes = () => document.querySelector<HTMLTextAreaElement>("textarea")!;
