@@ -31,7 +31,7 @@ const (
 )
 
 var resolvConf = "/etc/resolv.conf"
-var magic = netip.MustParseAddr(dnsdefaults.NodeResolver)
+var magic, magicBlock = netip.MustParseAddr(dnsdefaults.NodeResolver), netip.MustParseAddr(dnsdefaults.NodeResolverBlock)
 
 type Resolver struct {
 	lmu        sync.Mutex
@@ -46,6 +46,7 @@ type Resolver struct {
 	key        string
 	r          *core.Resolver
 	counted    time.Time // when the counters of r were last logged
+	block      atomic.Pointer[core.Blocklist]
 }
 
 // New makes the resolver of a node. While on says false, Wrap hands everything to the egress it wraps and the sockets of
@@ -118,7 +119,7 @@ func (h *Resolver) current() *core.Resolver {
 		h.counted = time.Now()
 		c := h.r.Stats()
 		h.log.Info("resolver counters since it was built", "queries", c.Queries, "hits", c.Hits, "stale", c.StaleServed,
-			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "busy", c.Busy, "recursions", c.Recursions, "fallbacks", c.Fallbacks,
+			"nxdomain", c.NXDOMAIN, "servfail", c.SERVFAIL, "refused", c.Refused, "blocked", c.Blocked, "busy", c.Busy, "recursions", c.Recursions, "fallbacks", c.Fallbacks,
 			"upstream_errors", c.UpstreamErrors, "breaker_trips", c.BreakerTrips, "panics", c.Panics)
 	}
 	return h.r
@@ -140,12 +141,31 @@ func Version() string {
 }
 func (h *Resolver) client() string { return strconv.FormatUint(h.seq.Add(1), 36) }
 func (h *Resolver) enabled() bool  { return h.on != nil && h.on() }
-func isMagic(addr string) bool {
+
+// SetBlocklist replaces the list of the names that are blocked for those who ask at the blocking address. nil blocks nothing.
+func (h *Resolver) SetBlocklist(l *core.Blocklist) { h.block.Store(l) }
+
+// ask answers one query. Until there is a list, the blocking address answers like the other one: ads are better than no
+// internet.
+func (h *Resolver) ask(ctx context.Context, q []byte, client string, tcp, block bool) []byte {
+	var l *core.Blocklist
+	if block {
+		l = h.block.Load()
+	}
+	return h.current().ExchangeBlocking(ctx, q, client, tcp, l)
+}
+
+// isMagic reports whether addr is one of the resolver's own, and whether it is the blocking one.
+func isMagic(addr string) (ours, block bool) {
 	if !strings.HasSuffix(addr, ":53") {
-		return false
+		return false, false
 	}
 	a, err := netip.ParseAddrPort(addr)
-	return err == nil && a.Addr().Unmap() == magic
+	if err != nil {
+		return false, false
+	}
+	block = a.Addr().Unmap() == magicBlock
+	return block || a.Addr().Unmap() == magic, block
 }
 
 type egressWrap struct {
@@ -172,17 +192,18 @@ func (w *egressWrap) client() string {
 	return w.h.client()
 }
 func (w *egressWrap) CheckUDP(addr string) error {
-	if isMagic(addr) && w.h.enabled() {
+	if ours, _ := isMagic(addr); ours && w.h.enabled() {
 		return nil
 	}
 	return w.e.CheckUDP(addr)
 }
 func (w *egressWrap) TCP(addr string) (net.Conn, error) {
-	if !isMagic(addr) || !w.h.enabled() {
+	ours, block := isMagic(addr)
+	if !ours || !w.h.enabled() {
 		return w.e.TCP(addr)
 	}
 	a, b := net.Pipe()
-	go w.h.servePipe(b, w.client())
+	go w.h.servePipe(b, w.client(), block)
 	return a, nil
 }
 func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
@@ -191,7 +212,7 @@ func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	u := &udpConn{h: w.h, eg: w.e, client: w.client(), ctx: ctx, cancel: cancel, answers: make(chan answer, sessionAnswers), slots: make(chan struct{}, sessionQueries), pkts: make(chan packet)}
-	if isMagic(addr) {
+	if ours, _ := isMagic(addr); ours {
 		u.magic = true
 	} else {
 		c, err := w.e.UDP(addr)
@@ -203,7 +224,7 @@ func (w *egressWrap) UDP(addr string) (engine.EgressUDP, error) {
 	}
 	return u, nil
 }
-func (h *Resolver) servePipe(c net.Conn, client string) {
+func (h *Resolver) servePipe(c net.Conn, client string, block bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	slots := make(chan struct{}, pipeQueries)
 	var wg sync.WaitGroup
@@ -230,7 +251,7 @@ func (h *Resolver) servePipe(c net.Conn, client string) {
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			ans := h.current().ExchangeTCP(ctx, q, client)
+			ans := h.ask(ctx, q, client, true, block)
 			if len(ans) == 0 || len(ans) > 65535 {
 				return
 			}
@@ -323,7 +344,8 @@ func (u *udpConn) WriteTo(b []byte, addr string) (int, error) {
 	if u.ctx.Err() != nil {
 		return 0, net.ErrClosed
 	}
-	if !isMagic(addr) || !u.h.enabled() {
+	ours, block := isMagic(addr) // for each query: one session may ask at both addresses
+	if !ours || !u.h.enabled() {
 		c, err := u.open(addr)
 		if err != nil {
 			return 0, err
@@ -349,7 +371,7 @@ func (u *udpConn) WriteTo(b []byte, addr string) (int, error) {
 	q := append([]byte(nil), b...)
 	go func() {
 		defer func() { <-u.slots }()
-		a := u.h.current().Exchange(u.ctx, q, u.client)
+		a := u.h.ask(u.ctx, q, u.client, false, block)
 		if len(a) > 0 {
 			select {
 			case u.answers <- answer{a, addr}:
@@ -370,7 +392,7 @@ func (u *udpConn) ReadFrom(b []byte) (int, string, error) {
 		default:
 		}
 		// ponytail: a read already blocked here holds a resolver answer until a socket packet arrives; mixing DNS on
-		// 192.0.2.53 into a session that began elsewhere is rare. A per-session pump would fix it at 64 KiB a session.
+		// the resolver's addresses into a session that began elsewhere is rare. A per-session pump would fix it at 64 KiB a session.
 		return c.ReadFrom(b)
 	}
 	select {

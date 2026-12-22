@@ -10,6 +10,9 @@ import "strings"
 // NodeResolver is the in-process resolver address for userspace engines.
 const NodeResolver = "192.0.2.53"
 
+// NodeResolverBlock is the same resolver with ad blocking.
+const NodeResolverBlock = "192.0.2.54"
+
 // NodeResolverPort is the tunnel resolver socket port.
 const NodeResolverPort = 15353
 

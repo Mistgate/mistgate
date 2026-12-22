@@ -135,7 +135,7 @@ func TestServePipeStuckWriterIsClosed(t *testing.T) {
 	r.idle = 200 * time.Millisecond
 	client, server := net.Pipe()
 	done := make(chan struct{})
-	go func() { r.servePipe(server, "client"); close(done) }()
+	go func() { r.servePipe(server, "client", false); close(done) }()
 	defer client.Close()
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
@@ -171,7 +171,7 @@ func TestListenLimitsPerSourceIP(t *testing.T) {
 	q.SetQuestion("example.com.", dns.TypeA)
 	var wg sync.WaitGroup
 	var refused atomic.Int32
-	for i := 0; i < 260; i++ {
+	for i := 0; i < 400; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -321,7 +321,7 @@ func TestPipeCutsOffAnOversizedFrame(t *testing.T) {
 	client, server := net.Pipe()
 	defer client.Close()
 	done := make(chan struct{})
-	go func() { r.servePipe(server, "client"); close(done) }()
+	go func() { r.servePipe(server, "client", false); close(done) }()
 	client.Write([]byte{pipeQueryBytes >> 8, pipeQueryBytes&0xff + 1})
 	select {
 	case <-done:
@@ -454,7 +454,7 @@ func TestPipeAnswersTheLongestFrame(t *testing.T) {
 	r := testResolver()
 	client, server := net.Pipe()
 	defer client.Close()
-	go r.servePipe(server, "client")
+	go r.servePipe(server, "client", false)
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
 	q.SetEdns0(4096, false)
@@ -480,7 +480,7 @@ func TestPipeClosesAfterATornAnswer(t *testing.T) {
 	r.idle = 400 * time.Millisecond
 	client, server := net.Pipe()
 	defer client.Close()
-	go r.servePipe(server, "client")
+	go r.servePipe(server, "client", false)
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
 	raw, err := q.Pack()
@@ -507,11 +507,14 @@ func TestPipeClosesAfterATornAnswer(t *testing.T) {
 func TestListenerAnswersNothingWhenOff(t *testing.T) {
 	listenTestPort(t)
 	r := testResolver()
+	var on atomic.Bool
+	on.Store(true)
+	r.on = on.Load
 	if err := listen(r, "127.0.0.1/8"); err != nil {
 		t.Fatal(err)
 	}
 	defer r.Listen(nil)
-	r.on = func() bool { return false }
+	on.Store(false)
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
 	addr := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), listenPort).String()
