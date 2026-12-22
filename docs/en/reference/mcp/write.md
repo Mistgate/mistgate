@@ -91,7 +91,7 @@ Every change is a pair: `<tool>_plan` and `<tool>_apply`.
 | `subscription_host_disable` | Admin | Plan: `public_url` the panel goes back to, or none with `force`; apply: `confirm_token` only. Finish the leaving with `subscription_host_move` `finish` | always (step-up) |
 | `subscription_host_caa_waive` | Admin | Plan: none (the current domain); apply: `confirm_token` only. Lets the host become ready without the CAA record; only while it is on or moving and the record is not published. Lasts for this domain and the panel's ACME account. See [Subscription host](../../guide/subscription-host.md#caa-record) | always (step-up) |
 | `subscription_mirror_set` | Admin | Plan: `node_id`, `name` (a DNS name that points at the node), `skip_dns_check`; apply: `confirm_token` only. Makes the node a subscription mirror or gives a mirror another name | always (step-up) |
-| `subscription_mirror_remove` | Admin | Plan: `node_id`; apply: `confirm_token` only. The node deletes the subscriptions it kept | always (step-up) |
+| `subscription_mirror_remove` | Admin | Plan: `node_id`; apply: `confirm_token` only. The node deletes the subscriptions it kept once it hears from the panel; until then it goes on as a mirror | always (step-up) |
 
 `relay_apply` keeps the panel's own order for `create` and `enable`: it makes the relay (switched off), checks the leg, switches it on, and the panel then checks the path from outside. A relay that fails a check stays switched off and the apply fails with the stage (`leg` or `path`) and its code; moving the port of a relay that is on checks the path again and switches the relay off if it fails. The second server leaves or reaches subscriptions at their next refresh. See [Relays](../../guide/relays.md).
 

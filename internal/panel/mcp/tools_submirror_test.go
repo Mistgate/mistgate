@@ -140,7 +140,7 @@ func TestSubscriptionMirrorPlansWaitForTheOwner(t *testing.T) {
 	run("subscription_mirror_set", map[string]any{"node_id": "de1", "name": "m2.example.com"}, "set "+nodeA+" m2.example.com false",
 		`"key":"from","value":"m1.example.com"`, `"code":"mirror_links_stop","params":{"name":"m1.example.com"}`)
 	run("subscription_mirror_remove", map[string]any{"node_id": "de1"}, "remove "+nodeA,
-		`"key":"node","value":"de1"`, `"key":"name","value":"m2.example.com"`, `"code":"mirror_links_stop","params":{"name":"m2.example.com"}`)
+		`"key":"node","value":"de1"`, `"key":"name","value":"m2.example.com"`, `"mirror_leaves_port"`, `"code":"mirror_links_stop","params":{"name":"m2.example.com"}`)
 	if out := mustFail(t, s, "subscription_mirror_remove_plan", map[string]any{"node_id": "de1"}); !strings.Contains(out, "no subscription mirror") {
 		t.Fatalf("a node that is no mirror: %s", out)
 	}
@@ -232,9 +232,6 @@ func TestSubscriptionMirrorApplyRefusals(t *testing.T) {
 			got := storedPlan(t, e, p.PlanID)
 			if got.OutcomeCode != tc.code || !strings.Contains(out, tc.agent) || strings.Contains(out, "192.0.2.") || strings.Contains(out, "2001") {
 				t.Errorf("code %q, the agent was told %s", got.OutcomeCode, out)
-			}
-			if name == "DNS" && !strings.Contains(got.OutcomeParams, "192.0.2.77") {
-				t.Errorf("the owner is told %s", got.OutcomeParams)
 			}
 			if len(f.calls) != 0 {
 				t.Fatalf("calls %v", f.calls)

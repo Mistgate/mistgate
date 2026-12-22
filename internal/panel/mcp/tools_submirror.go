@@ -70,8 +70,8 @@ func subscriptionMirrorTools() []toolDef {
 		"The subscription mirrors: the nodes that serve people's subscriptions while the panel cannot be reached, with the DNS name of each, and max, how many there can be. "+
 			"status is what the node last reported, absent until it did: error says why the mirror's site does not run (empty = it runs; with role_not_saved it may still run by its earlier role), "+
 			"cert_public whether its certificate is a publicly trusted one, cert_error why not yet, synced whether it had every subscription due, snapshots and bytes what it keeps, "+
-			"served and refused_devices the requests answered without the panel and those of new devices it had nothing for, last_pass_unix and pass_failed the requests passed on to the panel. "+
-			"The full address of a mirror is never here: it holds a secret path, and the owner sees it in the admin panel.",
+			"served and refused_devices the requests answered without the panel and those of new devices it had nothing for, last_pass_unix when the panel last answered a request the mirror passed on, pass_failed how many it did not answer. The counts start anew with the node's agent. "+
+			"The full address of a mirror is never here: it holds a secret path, and no tool gives it.",
 		func(c *call, _ noArgs) (any, error) {
 			r, err := c.mirrors()
 			if err != nil {
@@ -82,8 +82,11 @@ func subscriptionMirrorTools() []toolDef {
 	return []toolDef{list, mirrorSetPlanTool(), mirrorSetApplyTool(), mirrorRemovePlanTool(), mirrorRemoveApplyTool()}
 }
 
+// mirrors reads the names whole: for a token that may not see node addresses, a name under a node's own host name would come back
+// cut, and then two mirrors look the same. The answer to the agent is cut on its way out (cutAddresses), and the panel leaves the
+// address of a mirror empty all the same.
 func (c *call) mirrors() (*submirrorv1.ListSubscriptionMirrorsResponse, error) {
-	r, err := c.cl.SubMirror.ListSubscriptionMirrors(c.ctx, connect.NewRequest(&submirrorv1.ListSubscriptionMirrorsRequest{}))
+	r, err := c.cl.SubMirror.ListSubscriptionMirrors(c.withAddresses(), connect.NewRequest(&submirrorv1.ListSubscriptionMirrorsRequest{}))
 	if err != nil {
 		return nil, apiError(err)
 	}
@@ -124,8 +127,11 @@ func mirrorApplyError(err error) error {
 	return err
 }
 
-func mirrorOldNameFact(name string) Fact {
-	return codedFact("warning", "Subscription links with the name "+name+" stop working.", "mirror_links_stop", "name", name)
+// mirrorLinksFact: until the node hears of the change it goes on as it was, which is what a mirror is for.
+func mirrorLinksFact(name string) Fact {
+	f := codedFact("warning", "Once the node hears from the panel, subscription links with the name "+name+" stop working.", "mirror_links_stop", "name", name)
+	f.UntrustedParams = []string{"name"}
+	return f
 }
 
 type mirrorSetArgs struct {
@@ -194,7 +200,7 @@ func mirrorSetPlanTool() toolDef {
 			default:
 				skip = true // only here: where the owner's card says the name points at the node, the apply checks it again
 				found := cmp.Or(clean(strings.Join(check.GetDnsFound(), ", "), 300), "—")
-				expected := clean(strings.Join(check.GetDnsExpected(), ", "), 300)
+				expected := cmp.Or(clean(strings.Join(check.GetDnsExpected(), ", "), 300), "—")
 				facts = append(facts, codedFact("dns", "The name does not point at the node: found "+found+", expected "+expected+" (check skipped).", "mirror_dns_mismatch",
 					"found", found, "expected", expected))
 			}
@@ -205,7 +211,7 @@ func mirrorSetPlanTool() toolDef {
 				facts = append(facts, codedFact("warning", "A stranger who opens the node's address without a known name will see the mirror's site.", "mirror_seen_by_strangers"))
 			}
 			if before != "" {
-				facts = append(facts, mirrorOldNameFact(before))
+				facts = append(facts, mirrorLinksFact(before))
 			}
 			return subHostPlan(c, base, mirrorSetParams{NodeID: id, Node: node, Name: name, Before: before, SkipDNSCheck: skip}, reason,
 				"Let this node serve people's subscriptions under this name, also while the panel cannot be reached. The node ends the TLS, so whoever controls it can read the subscriptions that pass it.", facts)
@@ -237,7 +243,7 @@ type mirrorRemoveParams struct{ NodeID, Node, Name string }
 func mirrorRemovePlanTool() toolDef {
 	const base = "subscription_mirror_remove"
 	return planToolDef(base, procs(submirrorv1connect.SubscriptionMirrorServiceListSubscriptionMirrorsProcedure, adminv1connect.NodeServiceListNodesProcedure),
-		"Prepare to stop a node being a subscription mirror: it deletes the subscriptions it kept, and links with the mirror's name stop working. The owner approves with a fresh sign-in.",
+		"Prepare to stop a node being a subscription mirror: it deletes the subscriptions it kept, and links with the mirror's name stop working. A node that is offline goes on as a mirror until it hears from the panel. The owner approves with a fresh sign-in.",
 		func(c *call, in mirrorRemoveArgs) (*mcp.CallToolResult, any, error) {
 			reason := (&in.ReasonField).take()
 			id, node, err := c.nodeRef(in.NodeID)
@@ -253,8 +259,9 @@ func mirrorRemovePlanTool() toolDef {
 				return nil, nil, errors.New("the node is no subscription mirror")
 			}
 			return subHostPlan(c, base, mirrorRemoveParams{NodeID: id, Node: node, Name: name}, reason,
-				"Stop this node serving people's subscriptions; it deletes the ones it kept.",
-				[]Fact{{Key: "node", Value: nm(node), Untrusted: true}, {Key: "name", Value: name, Untrusted: true}, mirrorOldNameFact(name)})
+				"Stop this node serving people's subscriptions; once it hears from the panel it deletes the ones it kept.",
+				[]Fact{{Key: "node", Value: nm(node), Untrusted: true}, {Key: "name", Value: name, Untrusted: true}, mirrorLinksFact(name),
+					codedFact("warning", "The connections open on the node's TCP 443 may break once.", "mirror_leaves_port")})
 		})
 }
 
@@ -268,6 +275,6 @@ func mirrorRemoveApplyTool() toolDef {
 			if _, err := c.cl.SubMirror.RemoveSubscriptionMirror(c.ctx, connect.NewRequest(&submirrorv1.RemoveSubscriptionMirrorRequest{NodeId: p.NodeID})); err != nil {
 				return done{}, apiError(err)
 			}
-			return doneWith("subscription_mirror_removed", "Node "+nm(p.Node)+" is no subscription mirror any more; it deletes the subscriptions it kept."), nil
+			return doneWith("subscription_mirror_removed", "Node "+nm(p.Node)+" is no subscription mirror any more; it deletes the subscriptions it kept once it hears from the panel."), nil
 		})
 }

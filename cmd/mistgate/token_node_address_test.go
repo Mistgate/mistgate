@@ -410,6 +410,9 @@ func TestTokenNodeAddresses(t *testing.T) {
 	if _, err := st.W.ExecContext(ctx, `UPDATE node SET agent_caps = ? WHERE id = 'nod_b'`, agentcap.SubMirror+" "+agentcap.SubMirrorServe); err != nil { // so that it can be a mirror
 		t.Fatal(err)
 	}
+	if err := st.SetSubMirror(ctx, "nod_a", "m1."+host, now); err != nil { // a mirror named under its node's own host name
+		t.Fatal(err)
+	}
 	_, planSecret := mkToken("planner", store.ProfileAdmin, false)
 	ps := conn(planSecret)
 	plans := []struct {
@@ -424,6 +427,7 @@ func TestTokenNodeAddresses(t *testing.T) {
 		// the DNS of the domain does not point at node b: the card of the owner names the address it should
 		{"subscription_host_set_plan", map[string]any{"node_id": "nod_b", "domain": "sub2.node.invalid", "skip_dns_check": true, "reason": "test"}, v4b, true},
 		{"subscription_mirror_set_plan", map[string]any{"node_id": "nod_b", "name": "mirror.node.invalid", "skip_dns_check": true, "reason": "test"}, v4b, true},
+		{"subscription_mirror_remove_plan", map[string]any{"node_id": "nod_a", "reason": "test"}, "m1." + host, false},
 	}
 	for _, pl := range plans {
 		time.Sleep(200 * time.Millisecond)

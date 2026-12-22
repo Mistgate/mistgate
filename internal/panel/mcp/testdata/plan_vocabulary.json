@@ -362,6 +362,7 @@
     "mihomo_template",
     "mirror_dns_mismatch",
     "mirror_dns_ok",
+    "mirror_leaves_port",
     "mirror_links_stop",
     "mirror_seen_by_strangers",
     "mirror_takes_port",
