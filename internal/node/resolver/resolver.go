@@ -145,7 +145,12 @@ type egressWrap struct {
 func (h *Resolver) Wrap(e engine.Egress) engine.Egress { return &egressWrap{e: e, h: h} }
 
 // ForUser makes all sessions of one person share the resolver's limits (see engine.ForUser).
-func (w *egressWrap) ForUser(id string) engine.Egress { return &egressWrap{w.e, w.h, "u:" + id} }
+func (w *egressWrap) ForUser(id string) engine.Egress {
+	if !w.h.enabled() {
+		return w // off, a connection costs nothing more
+	}
+	return &egressWrap{w.e, w.h, "u:" + id}
+}
 
 // client is the name a new session has in the resolver's limits.
 func (w *egressWrap) client() string {

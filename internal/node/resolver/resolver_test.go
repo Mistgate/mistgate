@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -899,7 +900,7 @@ func TestOnePersonHasOneRateLimit(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, engine.Egress) func([]byte) []byte{"tcp": flowTCP, "udp": flowUDP} {
 		again := open(t, engine.ForUser(warp, "anna"))
 		refused := 0
-		for range 50 {
+		for range 250 { // more than a full bucket
 			if rcodeOf(t, again) == dns.RcodeRefused {
 				refused++
 			}
@@ -1031,5 +1032,62 @@ func TestSwitchingOffEndsRunningSessions(t *testing.T) {
 	}
 	if n, err := c.Read(make([]byte, 1)); err == nil {
 		t.Errorf("%d bytes of an answer over TCP", n)
+	}
+}
+
+// Eight sessions of one person hold 64 waiting queries together, not 64 each, and leave the shared slots to others.
+func TestOnePersonHoldsAFewWaitingQueries(t *testing.T) {
+	h := testResolver()
+	release := make(chan struct{})
+	defer close(release)
+	var dials atomic.Int32
+	h.r = core.New(core.Options{Upstreams: []string{"192.0.2.1"}, Dial: func(context.Context, string, string) (net.Conn, error) {
+		dials.Add(1)
+		<-release
+		return nil, errBoom
+	}})
+	w := h.Wrap(new(fakeEgress))
+	ask := func(u engine.EgressUDP, n int) {
+		m := new(dns.Msg)
+		m.SetQuestion(fmt.Sprintf("n%d.example.com.", n), dns.TypeA)
+		b, _ := m.Pack()
+		if _, err := u.WriteTo(b, magicAddr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var us []*udpConn
+	for s := range 8 {
+		u, err := engine.ForUser(w, "anna").UDP(magicAddr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer u.Close()
+		us = append(us, u.(*udpConn))
+		for i := range 16 {
+			ask(u, s*16+i)
+		}
+	}
+	eventually(t, "64 wait and 64 are refused", func() bool {
+		n := 0
+		for _, u := range us {
+			n += len(u.answers)
+		}
+		return n == 64 && dials.Load() == 64
+	})
+	b, err := engine.ForUser(w, "boris").UDP(magicAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	ask(b, 1000)
+	eventually(t, "another person is served", func() bool { return dials.Load() == 65 })
+}
+
+var sinkEgress engine.Egress
+
+func TestOffCostsNoAllocation(t *testing.T) {
+	w := New(nil, func() bool { return false }, nil).Wrap(new(fakeEgress))
+	if n := testing.AllocsPerRun(1000, func() { sinkEgress = engine.ForUser(w, "anna") }); n != 0 {
+		t.Fatalf("%v allocations for a connection while off", n)
 	}
 }

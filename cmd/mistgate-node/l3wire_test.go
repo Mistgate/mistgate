@@ -369,3 +369,18 @@ func TestWireResolverIsOffByDefault(t *testing.T) {
 		}
 	}
 }
+
+// A wrapper put around the resolver's would hide ForUser, and every session would have limits of its own again.
+func TestWireEgressTellsPeopleApart(t *testing.T) {
+	cfg, _, err := wire(t.TempDir(), slog.New(slog.DiscardHandler), &agentHooks{resolverOn: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := cfg.Egress("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := e.(interface{ ForUser(string) engine.Egress }); !ok {
+		t.Fatalf("%T hides ForUser", e)
+	}
+}
