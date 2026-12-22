@@ -159,7 +159,8 @@ func (s *Service) download(w http.ResponseWriter, r *http.Request) {
 
 	workDir, snapshot, err := s.stageSnapshot(ctx)
 	if err != nil {
-		writeDownloadError(w, http.StatusInternalServerError, "backup_create_failed", "the backup snapshot could not be created")
+		s.log.Error("panel backup download: snapshot failed", "code", "backup_create_failed", "err", err)
+		writeDownloadError(w, http.StatusInternalServerError, "backup_create_failed", "the backup snapshot could not be created: "+err.Error())
 		return
 	}
 	defer func() {
@@ -177,12 +178,13 @@ func (s *Service) download(w http.ResponseWriter, r *http.Request) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(backupTimeout))
 
 	if err := CreateEncryptedArchiveWithRecipient(ctx, s.dataDir, snapshot, s.masterKey, buildinfo.Version, recipient, now, response); err != nil {
+		s.log.Error("panel backup download: archive failed", "code", "backup_create_failed", "err", err)
 		if response.size == 0 {
 			h.Del("Content-Type")
 			h.Del("Content-Disposition")
 			h.Del("X-Mistgate-Filename")
 			h.Del("Access-Control-Expose-Headers")
-			writeDownloadError(w, http.StatusInternalServerError, "backup_create_failed", "the encrypted backup could not be created")
+			writeDownloadError(w, http.StatusInternalServerError, "backup_create_failed", "the encrypted backup could not be created: "+err.Error())
 		} else if r.Context().Err() == nil {
 			panic(http.ErrAbortHandler) // do not turn an incomplete archive into a successful-looking 200 response
 		}

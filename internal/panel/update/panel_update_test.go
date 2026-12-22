@@ -1643,3 +1643,24 @@ func containsArg(args []string, want string) bool {
 	}
 	return false
 }
+
+// A lock whose content never reached the disk does not stop every later operation.
+func TestHalfWrittenOperationLockGoesStale(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	path := panelOperationLockPath(dataDir)
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if !PanelOperationRunning(dataDir, now) {
+		t.Fatal("a lock just made reads as free")
+	}
+	if PanelOperationRunning(dataDir, now.Add(panelOperationStaleAfter+time.Minute)) {
+		t.Fatal("an old half-written lock reads as busy")
+	}
+	lock, err := acquirePanelOperationLock(dataDir, "update", nil, now.Add(panelOperationStaleAfter+time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.release()
+}

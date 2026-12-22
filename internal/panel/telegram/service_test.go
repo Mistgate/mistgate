@@ -283,18 +283,17 @@ func TestAudienceFollowsTheRole(t *testing.T) {
 	e.run()
 
 	e.svc.AlertTransition(alert("node_down", "nod_1", 3), false)
-	e.svc.BackupFailed("backup_storage_failed")
 	e.svc.PlanWaiting("rollout_start", "ops")
 	waitFor(t, "all three chats", func() bool { return len(e.tg.sentTo(1)) == 1 && len(e.tg.sentTo(2)) == 1 && len(e.tg.sentTo(3)) == 1 })
 	owned := e.tg.sentTo(1)[0]
-	for _, want := range []string{"Node is unreachable", "backup failed", "waits for your approval", `href="https://panel.example/abc/health"`, `href="https://panel.example/abc/integrations"`} {
+	for _, want := range []string{"Node is unreachable", "waits for your approval", `href="https://panel.example/abc/health"`, `href="https://panel.example/abc/integrations"`} {
 		if !strings.Contains(owned, want) {
 			t.Errorf("owner message lacks %q: %q", want, owned)
 		}
 	}
 	for _, chat := range []int64{2, 3} {
 		m := e.tg.sentTo(chat)[0]
-		if !strings.Contains(m, "Node is unreachable") || strings.Contains(m, "backup") || strings.Contains(m, "approval") {
+		if !strings.Contains(m, "Node is unreachable") || strings.Contains(m, "approval") {
 			t.Errorf("chat %d got the wrong set: %q", chat, m)
 		}
 	}
@@ -491,27 +490,6 @@ func TestSendRetriesServerErrorsAndGivesUpOnRefusal(t *testing.T) {
 	e.quiet(1, 200*time.Millisecond)
 	if got := e.tg.count("sendMessage") - n; got != 1 {
 		t.Errorf("a refused message was sent %d times, want 1", got)
-	}
-}
-
-// A backup failure is told once however often the scheduler retries; the next success resolves it, once.
-func TestBackupFailureOnceThenResolved(t *testing.T) {
-	e := newEnv(t)
-	owner := e.addAdmin("adm_o", "Owner", store.RoleOwner)
-	e.setBot()
-	e.link(owner, 1)
-	e.run()
-
-	e.svc.BackupOK() // nothing failed: nothing to resolve
-	e.svc.BackupFailed("backup_create_failed")
-	e.svc.BackupFailed("backup_create_failed")
-	waitFor(t, "the failure", func() bool { return len(e.tg.sentTo(1)) == 1 })
-	e.svc.BackupFailed("backup_storage_failed")
-	e.quiet(1, 120*time.Millisecond)
-	e.svc.BackupOK()
-	waitFor(t, "the resolve", func() bool { return len(e.tg.sentTo(1)) == 2 })
-	if !strings.Contains(e.tg.sentTo(1)[1], "works again") {
-		t.Errorf("resolve: %q", e.tg.sentTo(1)[1])
 	}
 }
 

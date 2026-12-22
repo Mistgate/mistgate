@@ -3,7 +3,7 @@
 // site and takes no inbound webhook), sendMessage for everything else.
 //
 // What goes out is decided by the callers (cmd/mistgate wires them): health alert transitions, a new panel release, agents
-// behind a release, a failed backup, an MCP plan waiting for the owner, an AWG kernel build that failed, and sign-in
+// behind a release, an MCP plan waiting for the owner, an AWG kernel build that failed, and sign-in
 // security events. This package owns the how: who receives it by role, never the same open alert twice, bursts coalesced
 // into one message, retries with backoff and Telegram's retry_after, and a clean stop.
 package telegram
@@ -744,28 +744,6 @@ func (s *Service) AlertTransition(a store.HealthAlert, resolved bool) {
 		}
 		return alertOpened(l, a, node, adminURL)
 	}})
-}
-
-// BackupFailed announces a failed backup once; the next one that works resolves it. The scheduler retries with a growing
-// wait, and every retry that fails again would otherwise be a message.
-func (s *Service) BackupFailed(code string) {
-	if s.openOnce("backup") {
-		return
-	}
-	adminURL := s.cfg.AdminURL
-	s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return backupFailedText(l, code, adminURL) }})
-}
-
-// BackupOK resolves a failure that was announced.
-func (s *Service) BackupOK() {
-	s.mu.Lock()
-	s.pruneOpenLocked(s.now())
-	_, was := s.open["backup"]
-	delete(s.open, "backup")
-	s.mu.Unlock()
-	if was {
-		s.enqueue(item{to: ownerOnly, text: func(l L, _ string) string { return backupRecoveredText(l) }})
-	}
 }
 
 // PlanWaiting announces an MCP plan that waits for the owner's approval: the owner only, with a link to the screen where the

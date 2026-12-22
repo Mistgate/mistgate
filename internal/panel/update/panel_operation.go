@@ -55,6 +55,14 @@ func ReadPanelOperationState(dataDir string, now time.Time) (state PanelOperatio
 	decoder := json.NewDecoder(io.LimitReader(f, 4<<10))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&state); err != nil || !validPanelOperationState(state) {
+		// A file nobody has written for longer than a heartbeat may be silent was left half made (power lost between its
+		// creation and its content): stale like any silent lock, or it would stop backups, updates and restores for good.
+		if now.IsZero() {
+			now = time.Now()
+		}
+		if now.Sub(info.ModTime()).Abs() >= panelOperationStaleAfter {
+			return PanelOperationState{}, false, true, nil
+		}
 		return PanelOperationState{}, true, true, errors.New("panel operation lock is invalid")
 	}
 	last := state.HeartbeatUnix

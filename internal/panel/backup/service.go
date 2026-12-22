@@ -59,10 +59,7 @@ type Config struct {
 	DeleteKeptData func(context.Context, string) error
 	// RestoreHelperRunning reports the shared panel-update helper's in-progress state.
 	RestoreHelperRunning func() bool
-	// OnResult is told how every backup ended: "" when it worked, else the error code (backup_storage_failed, ...). The
-	// Telegram alerts hang on it. It must not block.
-	OnResult func(code string)
-	Log      *slog.Logger
+	Log                  *slog.Logger
 }
 
 // RestoreRequest is the public metadata passed to the VPS restore helper. It contains no recovery key.
@@ -81,7 +78,6 @@ type Service struct {
 	masterKey []byte
 	stepUp    func(context.Context) error
 	restore   restoreState
-	onResult  func(code string)
 	edge      bool
 	log       *slog.Logger
 	mu        sync.Mutex  // held while a backup runs
@@ -102,7 +98,7 @@ func New(cfg Config) (*Service, error) {
 		cfg.Log = slog.Default()
 	}
 	s := &Service{st: cfg.Store, vault: cfg.Vault, dataDir: cfg.DataDir, masterKey: append([]byte(nil), cfg.MasterKey...),
-		stepUp: cfg.StepUp, onResult: cfg.OnResult, edge: cfg.Edge, log: cfg.Log, now: time.Now}
+		stepUp: cfg.StepUp, edge: cfg.Edge, log: cfg.Log, now: time.Now}
 	s.restore = newRestoreState(cfg)
 	s.r2Factory = s.newR2Client
 	s.initializeRestore()
@@ -139,11 +135,13 @@ func (s *Service) runDue(ctx context.Context) {
 	if !settings.Enabled {
 		return
 	}
-	if !settings.LastSuccess.IsZero() && s.now().Sub(settings.LastSuccess) < intervalOf(settings) {
+	// A success or a retry time further in the future than it can be was written by a clock that ran ahead: it holds nothing.
+	now, interval := s.now(), intervalOf(settings)
+	if since := now.Sub(settings.LastSuccess); !settings.LastSuccess.IsZero() && since >= 0 && since < interval {
 		return
 	}
 	s.retryMu.Lock()
-	wait := s.now().Before(s.retryAt)
+	wait := now.Before(s.retryAt) && s.retryAt.Sub(now) <= interval
 	s.retryMu.Unlock()
 	if wait {
 		return
@@ -430,13 +428,6 @@ func (s *Service) run(ctx context.Context) (_ backupObject, _ string, err error)
 	interval := time.Duration(defaultIntervalHour) * time.Hour
 	defer func() {
 		s.backoff(err != nil, interval)
-		if s.onResult != nil {
-			code := ""
-			if err != nil {
-				code = errorCode(err)
-			}
-			s.onResult(code)
-		}
 	}()
 	settings, err := s.st.PanelBackupSettings(ctx)
 	if err != nil {
@@ -444,6 +435,9 @@ func (s *Service) run(ctx context.Context) (_ backupObject, _ string, err error)
 	}
 	interval = intervalOf(settings)
 	if err := validateSettings(settings, true); err != nil {
+		if settings.Enabled {
+			s.recordRun(ctx, false, errorCode(errBackupNotConfigured))
+		}
 		return backupObject{}, "", errBackupNotConfigured
 	}
 	api, err := s.r2Factory(ctx, settings)
@@ -455,29 +449,31 @@ func (s *Service) run(ctx context.Context) (_ backupObject, _ string, err error)
 		s.recordRun(ctx, false, errorCode(errBackupStorageFailed))
 		return backupObject{}, "", errBackupStorageFailed
 	}
-	workDir, snapshot, err := s.stageSnapshot(ctx)
-	if err != nil {
+	// cannotMake ends a run whose archive could not be made: the owner sees one code, the log keeps what really happened.
+	cannotMake := func(cause error) (backupObject, string, error) {
+		s.log.Error("panel backup archive could not be made", "code", errorCode(errBackupArchiveFailed), "err", cause)
 		s.recordRun(ctx, false, errorCode(errBackupArchiveFailed))
 		return backupObject{}, "", errBackupArchiveFailed
+	}
+	workDir, snapshot, err := s.stageSnapshot(ctx)
+	if err != nil {
+		return cannotMake(err)
 	}
 	defer os.RemoveAll(workDir)
 	archivePath := filepath.Join(workDir, "mistgate-backup.tar.gz.age")
 	archive, err := os.OpenFile(archivePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		s.recordRun(ctx, false, errorCode(errBackupArchiveFailed))
-		return backupObject{}, "", errBackupArchiveFailed
+		return cannotMake(err)
 	}
 	now := time.Now().UTC()
 	createErr := CreateEncryptedArchive(ctx, s.dataDir, snapshot, s.masterKey, buildinfo.Version, settings.AgeRecipient, now, archive)
 	closeErr := archive.Close()
-	if createErr != nil || closeErr != nil {
-		s.recordRun(ctx, false, errorCode(errBackupArchiveFailed))
-		return backupObject{}, "", errBackupArchiveFailed
+	if err := errors.Join(createErr, closeErr); err != nil {
+		return cannotMake(err)
 	}
 	key, err := backupObjectKey(now)
 	if err != nil {
-		s.recordRun(ctx, false, errorCode(errBackupArchiveFailed))
-		return backupObject{}, "", errBackupArchiveFailed
+		return cannotMake(err)
 	}
 	size, err := uploadBackup(ctx, api, settings.Bucket, key, archivePath)
 	if err != nil {
