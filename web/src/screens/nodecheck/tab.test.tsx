@@ -422,6 +422,29 @@ describe("the country of the address", () => {
     expect(api.updateNode).toHaveBeenCalledWith({ nodeId: "nod_de1", countryCode: "NL" });
   });
 
+  it("asks the owner before a node with the resolver on moves to Russia, and sends the change again with the yes", async () => {
+    api.getIpRegion.mockResolvedValue(region({ geo: { consensus: "RU" } }));
+    api.updateNode.mockRejectedValueOnce(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+    await mount({ search: { ck: "country" } });
+    await click(button("Change the node's country"));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(document.querySelector("[role=dialog]:not([aria-modal=false])")?.textContent).toContain("Change the country of de1 to Russia?");
+    await click(button("Change anyway"));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(api.updateNode).toHaveBeenLastCalledWith({ nodeId: "nod_de1", countryCode: "RU", nodeResolverCountryConfirmed: true });
+    expect(text()).toContain("Undo");
+  });
+
+  it("a helper cannot confirm that move: a note says it is the owner's", async () => {
+    api.getIpRegion.mockResolvedValue(region({ geo: { consensus: "RU" } }));
+    api.updateNode.mockRejectedValue(new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition));
+    await mount({ role: Role.HELPER, search: { ck: "country" } });
+    await click(button("Change the node's country"));
+    for (let i = 0; i < 3; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    expect(text()).toContain("only the owner can change its country to Russia");
+    expect(api.updateNode).toHaveBeenCalledTimes(1);
+  });
+
   it("has no buttons for an observer, and no note when the country is the declared one", async () => {
     await mount({ role: Role.READONLY, search: { ck: "country" } });
     expect(button("This is normal")).toBeUndefined();

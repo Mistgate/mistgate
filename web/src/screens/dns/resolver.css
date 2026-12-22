@@ -1,0 +1,666 @@
+/*
+ * The node resolver: DNS → Resolver (resolver.tsx), its card on the Exit tab of a node (../node/exit-resolver.tsx) and the question about a
+ * node in Russia (resolver-switch.tsx). The board's rs- rules (pn-rs.css) in the product's tokens. The board's @container of the page is the
+ * card's own width here: the menu beside it takes 264px, so a 900px window has each node as a block, like a phone.
+ */
+.rsv-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rsv-c {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.rsv-fleet {
+  container: rsv / inline-size;
+}
+.rsv-m {
+  font-family: var(--font-mono);
+}
+.rsv-lk {
+  color: var(--text);
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+.rsv-lk:hover {
+  text-decoration-color: currentColor;
+}
+
+/* the state glyph: a ring, a full dot, a half dot, a cross */
+.rsv-gl {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+}
+.rsv-gl.ok {
+  border-color: var(--ok);
+  background: var(--ok);
+}
+.rsv-gl.warn {
+  border-color: var(--warning);
+  background: linear-gradient(90deg, var(--warning) 50%, transparent 50%);
+}
+[dir="rtl"] .rsv-gl.warn {
+  background: linear-gradient(270deg, var(--warning) 50%, transparent 50%);
+}
+.rsv-gl.bad {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(45deg, transparent 42%, var(--danger) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--danger) 42% 58%, transparent 58%);
+}
+
+/* the answer in words */
+.rsv-h {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 20px 24px;
+}
+.rsv-ic {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--step);
+  color: var(--sec);
+}
+.rsv-ic.ok {
+  background: var(--tone-mint-bg);
+  color: var(--tone-mint);
+}
+.rsv-ic.warn {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+.rsv-ic.bad {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+.rsv-h h2 {
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.rsv-h p {
+  max-width: 640px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.rsv-why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding-block: 0 20px;
+  padding-inline: 80px 24px;
+  list-style: none;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.rsv-why li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rsv-why svg {
+  color: var(--accent-text);
+}
+
+/* the four numbers */
+.rsv-n {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.rsv-n > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 16px 24px;
+}
+.rsv-n > div + div {
+  border-inline-start: 1px solid var(--border);
+}
+.rsv-n dt,
+.rsv-n dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.rsv-n dt {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+}
+.rsv-n dd.v {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/*
+ * The table: one grid for all the rows, so a longer name widens its column in every row. The first and the last column hold the 24px of the
+ * row's own side too. The name and "Doctor <name>" are cut before they could push the state under the numbers.
+ */
+.rsv-t {
+  display: grid;
+  grid-template-columns: minmax(136px, max-content) minmax(160px, 1fr) 128px 124px 104px 100px 172px;
+  column-gap: 16px;
+  border-top: 1px solid var(--border);
+}
+.rsv-r {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 52px;
+  padding: 0 24px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.rsv-r.say {
+  padding-block: 8px;
+}
+.rsv-r + .rsv-r {
+  border-top: 1px solid var(--border);
+}
+.rsv-th {
+  min-height: 36px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.rsv-nm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  max-width: 160px;
+}
+.rsv-nm b {
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rsv-s {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text);
+}
+.rsv-s b {
+  flex: none;
+  max-width: calc(100% - 18px);
+  font-weight: 400;
+}
+.rsv-s em {
+  min-width: 0;
+  font-style: normal;
+  color: var(--muted);
+}
+.rsv-s.warn {
+  color: var(--warning-text);
+}
+.rsv-s.warn em {
+  color: var(--sec);
+}
+.rsv-s.bad,
+.rsv-r.bad > .rsv-x {
+  color: var(--danger-text);
+}
+.rsv-s.off {
+  color: var(--muted);
+}
+.rsv-q,
+.rsv-z {
+  text-align: end;
+}
+.rsv-k {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+/* the name of a number is the column's; the narrow table writes it beside the number */
+.rsv-r i:not(.rsv-gl) {
+  display: none;
+  font-style: normal;
+  color: var(--muted);
+}
+.rsv-k .bar {
+  flex: none;
+  width: 48px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+.rsv-k .bar u {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ok);
+  opacity: 0.7;
+}
+.rsv-k .rsv-m {
+  min-width: 40px;
+  text-align: end;
+}
+.rsv-x {
+  grid-column: 3 / 6;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.rsv-a {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+.rsv-r.say > .rsv-a {
+  grid-column: 6 / 8;
+}
+.rsv-a .rsv-lk {
+  overflow: hidden;
+  max-width: 100px;
+  text-overflow: ellipsis;
+}
+.rsv-log {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.rsv-log .rsv-lk {
+  margin-inline-start: auto;
+}
+.rsv-ro {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+/* a laptop's window: the same table, tighter, without the bar */
+@container rsv (max-width: 1090px) {
+  .rsv-t {
+    grid-template-columns: minmax(120px, max-content) minmax(160px, 1fr) 92px 72px 104px 64px 172px;
+    column-gap: 12px;
+  }
+  .rsv-nm {
+    max-width: 112px;
+  }
+  .rsv-k .bar {
+    display: none;
+  }
+}
+@container rsv (max-width: 880px) {
+  .rsv-h {
+    padding: 16px;
+  }
+  .rsv-h h2 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .rsv-why {
+    flex-direction: column;
+    padding: 0 16px 16px;
+  }
+  .rsv-n > div {
+    padding: 12px 16px;
+  }
+  .rsv-n dd.v {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .rsv-t {
+    display: block;
+  }
+  .rsv-th {
+    display: none;
+  }
+  /* a node is a block: its name and the switch, the state, then the numbers or the sentence, then the link */
+  .rsv-r {
+    position: relative;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 12px;
+    min-height: 0;
+    padding: 12px 16px;
+  }
+  .rsv-nm {
+    max-width: none;
+    padding-inline-end: 56px;
+  }
+  .rsv-nm,
+  .rsv-s,
+  .rsv-r > .rsv-x,
+  .rsv-r > .rsv-a,
+  .rsv-r.say > .rsv-a {
+    grid-column: 1 / -1;
+  }
+  .rsv-s {
+    flex-wrap: wrap;
+  }
+  .rsv-x {
+    max-width: 560px;
+    font-size: 12px;
+  }
+  .rsv-r i:not(.rsv-gl) {
+    display: inline;
+  }
+  .rsv-q,
+  .rsv-k,
+  .rsv-z,
+  .rsv-v {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0 6px;
+    font-size: 12px;
+    text-align: start;
+  }
+  .rsv-k .rsv-m {
+    min-width: 0;
+  }
+  .rsv-r > .rsv-a {
+    justify-content: flex-start;
+  }
+  .rsv-a .rsv-lk {
+    max-width: 100%;
+  }
+  .rsv-a > [role="switch"] {
+    position: absolute;
+    inset-block-start: 12px;
+    inset-inline-end: 16px;
+  }
+  .rsv-a:not(:has(.rsv-lk)) {
+    display: contents;
+  }
+  .rsv-log {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    padding: 12px 16px 16px;
+  }
+  .rsv-log > span {
+    flex: 1 1 200px;
+  }
+  .rsv-log .rsv-lk {
+    margin-inline-start: 28px;
+  }
+}
+@container rsv (max-width: 560px) {
+  .rsv-n {
+    grid-template-columns: 1fr 1fr;
+  }
+  .rsv-n > div:nth-child(3) {
+    border-inline-start: 0;
+  }
+  .rsv-n > div:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+  .rsv-r {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* who gets the address */
+.rsv-wh {
+  padding: 16px 24px 12px;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+.rsv-w {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 0 24px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+}
+.rsv-w b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.rsv-w span {
+  grid-column: 1;
+  color: var(--muted);
+}
+.rsv-w p {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  max-width: 640px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.rsv-ft {
+  margin: 0;
+  padding: 12px 24px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.rsv-src {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.rsv-src > span {
+  margin-inline-end: auto;
+}
+
+/* the card of the Exit tab */
+.rsv-sw {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 24px 12px;
+}
+.rsv-sw:last-child {
+  padding-block-end: 20px;
+}
+.rsv-sw .rsv-ic {
+  flex: none;
+}
+.rsv-sw > .nd-wt {
+  flex: 1;
+  min-width: 0;
+}
+.rsv-sw > .nd-wt > span {
+  max-width: 520px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.rsv-sw.bad > .nd-wt > span {
+  color: var(--danger-text);
+}
+.rsv-sw .rsv-lk {
+  margin-inline-start: 8px;
+}
+.rsv-sw > [role="switch"] {
+  margin-block-start: 1px;
+}
+.rsv-p {
+  margin: 0;
+  padding-block: 0 20px;
+  padding-inline: 76px 24px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.rsv-p + .rsv-p {
+  margin-top: -12px;
+}
+.rsv-u {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 24px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--step);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+}
+.rsv-u svg {
+  color: var(--muted);
+}
+.rsv-u .rsv-lk {
+  margin-inline-start: auto;
+}
+.rsv-b {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 0 24px 20px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--step);
+}
+.rsv-b .rsv-ic {
+  align-self: start;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+.rsv-b .rsv-ic:not(.ok, .warn) {
+  background: var(--step-hover);
+}
+.rsv-b b {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.rsv-b div > span {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+.rsv-d {
+  margin: -8px 0 0;
+  padding: 0 24px 20px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--muted);
+}
+
+/* the question about a node in Russia */
+.rsv-warn {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--warning-soft);
+}
+.rsv-warn > svg {
+  margin-top: 2px;
+  color: var(--warning-text);
+}
+.rsv-warn b {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.rsv-warn span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--sec);
+  text-wrap: pretty;
+}
+
+@media (width <= 720px) {
+  .rsv-w {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 16px;
+  }
+  .rsv-w p {
+    grid-row: auto;
+    grid-column: 1;
+    margin-top: 4px;
+  }
+  .rsv-wh {
+    padding-inline: 16px;
+  }
+  .rsv-ft {
+    padding: 12px 16px 16px;
+  }
+  .rsv-src {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .rsv-sw {
+    padding: 16px 16px 12px;
+  }
+  .rsv-p,
+  .rsv-d {
+    padding: 0 16px 16px;
+  }
+  .rsv-b {
+    grid-template-columns: 32px minmax(0, 1fr);
+    margin: 0 16px 16px;
+  }
+  .rsv-b > a {
+    grid-column: 1 / -1;
+  }
+  .rsv-u {
+    flex-wrap: wrap;
+    margin: 0 16px 12px;
+  }
+  .rsv-u > span {
+    flex: 1 1 200px;
+  }
+  .rsv-u .rsv-lk {
+    margin-inline-start: 24px;
+  }
+}

@@ -100,7 +100,7 @@ export function Toggle({ id, title, label, hint, checked, onChange, disabled, sh
   );
 }
 
-export type TabSpec = { value: string; label: ReactNode; badge?: ReactNode };
+export type TabSpec = { value: string; label: ReactNode; badge?: ReactNode; /** A dot after the name, with what it means for a screen reader. */ mark?: string };
 
 /**
  * The strip of tabs under the page title (the board's .nd-tabs.sb-tabs): 44 high, the chosen one carries a line of the accent, a
@@ -125,6 +125,7 @@ export function SbTabs({ items, value, onValueChange, label }: { items: readonly
         {items.map((it) => (
           <Tabs.Tab key={it.value} value={it.value}>
             {it.label}
+            {it.mark && <i className="mk" role="img" aria-label={it.mark} />}
             {it.badge !== undefined && <span className="bdg up-n warn">{it.badge}</span>}
           </Tabs.Tab>
         ))}

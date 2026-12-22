@@ -13,6 +13,7 @@ import { accessQuery } from "@/lib/assistant";
 import { setEffectsEnabled } from "@/lib/effects";
 import { readPref, writePref } from "@/lib/storage";
 import { nodesQuery } from "@/lib/queries";
+import { resolverFleetQuery } from "@/lib/resolver";
 import { meQuery } from "@/lib/session";
 import { setTheme, useTheme } from "@/lib/theme";
 import { Shot } from "@/screens/dev-kit-redesign";
@@ -165,6 +166,7 @@ export function sceneOf(state: string, tab?: string) {
   const has = (key: readonly unknown[]) => c.getQueryData(key) !== undefined || c.getQueryState(key) !== undefined;
   c.setQueryData(settingsQuery.queryKey, { settings: w.settings, ...w.extra });
   if (!has(nodesQuery.queryKey)) c.setQueryData(nodesQuery.queryKey, { nodes: demoNodes.map(nodeRow), expectedAgentVersion: "0.1.71" } as never);
+  if (!has(resolverFleetQuery.queryKey)) c.setQueryData(resolverFleetQuery.queryKey, null); // no Resolver tab: it has scenes of its own (?only=resolver)
   if (!has(clientsQuery.queryKey)) c.setQueryData(clientsQuery.queryKey, clients as never);
   if (!has(protocolsQuery.queryKey)) c.setQueryData(protocolsQuery.queryKey, protocols as never);
   if (!has(groupsQuery.queryKey)) c.setQueryData(groupsQuery.queryKey, demoGroups as never);

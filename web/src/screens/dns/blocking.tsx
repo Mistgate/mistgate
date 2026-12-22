@@ -7,6 +7,7 @@ import { cx } from "@/lib/cx";
 import { useFmt } from "@/lib/format";
 import type { Plain } from "@/lib/plain";
 import { nodesQuery } from "@/lib/queries";
+import { NODE_PRESET, resolverWord } from "@/lib/resolver";
 import { useDnsRole } from "@/screens/subscriptions/dns-parts";
 import { presetName } from "@/screens/subscriptions/model";
 import { path, Svg } from "@/screens/subscriptions/parts";
@@ -16,9 +17,6 @@ import { bkPath } from "./parts";
 import { RulesCard } from "./rules";
 import { resolverRulesQuery } from "./rules-model";
 import "./blocking.css";
-
-/** The built-in preset whose answers come from the nodes' resolver (internal/panel/dns): only its people get the blocking. */
-const NODE_PRESET = "dns_builtin_node";
 
 /** "Ad blocking": the two lists, the owner's own rules beside them, and who gets it all. Everybody reads it, the owner changes the rules. */
 export function BlockingTab({ onPresets }: { onPresets: () => void }) {
@@ -122,6 +120,9 @@ function WhoCard({ preset, onPresets }: { preset: string; onPresets: () => void 
   );
 }
 
+/** The node does not answer everybody, or nobody knows: how many names it holds is not the news then. */
+const mute: readonly NodeResolverState[] = [NodeResolverState.DOWN, NodeResolverState.DEGRADED, NodeResolverState.UNKNOWN];
+
 function NodeRow({ node }: { node: Plain<Node> }) {
   const t = useTx();
   const fmt = useFmt();
@@ -131,6 +132,8 @@ function NodeRow({ node }: { node: Plain<Node> }) {
     ? t("dn.bk.nodeOld")
     : !node.nodeResolverEnabled
       ? t("dn.bk.nodeOff")
+      : mute.includes(r.state)
+        ? resolverWord(t, r.state, true)
       : r.blockNames === 0
         ? t("dn.bk.nodeNone")
         : t.n("dn.bk.names", r.blockNames, { n: fmt.num(r.blockNames, 0), ago: fmt.ago(r.blockUpdatedUnix) });

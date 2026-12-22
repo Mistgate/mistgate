@@ -165,6 +165,46 @@ describe("the node's address", () => {
   });
 });
 
+describe("a node with the resolver on that moves to Russia", () => {
+  const refusal = () => new ConnectError("node_resolver_country_unconfirmed", Code.FailedPrecondition);
+  async function save() {
+    updateNode.mockRejectedValueOnce(refusal());
+    updateNode.mockResolvedValue({});
+    await mount(NodeStatus.ONLINE);
+    // the panel refuses the form as a whole, whatever else is in it: a note stands for it here
+    await type(document.querySelector("textarea")!, "moved");
+    await click(button(en["common.save"]));
+  }
+
+  it("asks the owner, and a yes sends the same form with the confirmation", async () => {
+    await save();
+    expect(dialog()?.textContent).toContain("Change the country of de1 to Russia?");
+    expect(text()).not.toContain(en["err.node_resolver_country_unconfirmed"]);
+    await click(inDialog(en["rsv.mv.go"]));
+    expect(updateNode.mock.calls.map(([r]) => r)).toEqual([
+      { nodeId: "nod_1", notes: "moved" },
+      { nodeId: "nod_1", notes: "moved", nodeResolverCountryConfirmed: true },
+    ]);
+    expect(dialog()).toBeNull();
+    expect(text()).toContain(np["np.sv.saved"]);
+  });
+
+  it("Cancel sends nothing more and keeps what was typed", async () => {
+    await save();
+    await click(inDialog(en["common.cancel"]));
+    expect(updateNode).toHaveBeenCalledTimes(1);
+    expect(document.querySelector("textarea")!.value).toBe("moved");
+    expect(text()).toContain(np["np.sv.unsaved"]);
+  });
+
+  it("tells a helper, who cannot confirm it, that it is the owner's", async () => {
+    me.mockResolvedValue({ admin: { id: "adm_2", role: 2 } });
+    await save();
+    expect(dialog()?.textContent ?? "").not.toContain("Russia?");
+    expect(text()).toContain(en["rsv.mv.owner"]);
+  });
+});
+
 describe("measuring the network capacity", () => {
   const field = () => document.querySelector<HTMLInputElement>('input[type="number"]')!;
   const measured = (over: Record<string, unknown> = {}) => ({ downMbps: 937, upMbps: 871, server: "speed.cloudflare.com", errorCode: "", seconds: 29, runs: 3, runsTotal: 3, runFailures: [], serverDetail: "", peopleDownMbps: 0, peopleUpMbps: 0, ...over });

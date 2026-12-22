@@ -46,6 +46,12 @@
   border-radius: 1px;
   background: var(--accent-mark);
 }
+.sbp .sb-tabs .mk {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+}
 .sbp .sb-tabs .bdg {
   display: grid;
   place-items: center;

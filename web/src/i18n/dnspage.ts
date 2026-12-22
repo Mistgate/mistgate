@@ -6,6 +6,8 @@ export const en = {
   "section.dns.desc": "How people find sites inside the tunnel: presets, the nodes’ own resolver and ad blocking",
   "dn.tabs": "DNS sections",
   "dn.tab.presets": "Presets",
+  "dn.tab.resolver": "Resolver",
+  "dn.tab.mark": "something needs a look",
   "dn.tab.blocking": "Ad blocking",
   "dn.leave.text": "There are unsaved changes. If you leave, they’re lost",
 
@@ -52,6 +54,8 @@ export const ru: Words = {
   "section.dns.desc": "Как люди находят сайты внутри туннеля: пресеты, свой резолвер нод и блокировка рекламы",
   "dn.tabs": "Разделы DNS",
   "dn.tab.presets": "Пресеты",
+  "dn.tab.resolver": "Резолвер",
+  "dn.tab.mark": "есть замечание",
   "dn.tab.blocking": "Блокировка рекламы",
   "dn.leave.text": "Есть несохранённые изменения. Если уйти, они пропадут",
 
@@ -96,6 +100,8 @@ export const zh: Words = {
   "section.dns.desc": "用户在隧道内如何找到网站：预设、节点自有解析器和广告拦截",
   "dn.tabs": "DNS 各部分",
   "dn.tab.presets": "预设",
+  "dn.tab.resolver": "解析器",
+  "dn.tab.mark": "有需要查看的问题",
   "dn.tab.blocking": "广告拦截",
   "dn.leave.text": "有未保存的更改。离开后将丢失",
 
@@ -137,14 +143,16 @@ export const zh: Words = {
 
 export const fa: Words = {
   "nav.dns": "DNS",
-  "section.dns.desc": "کاربران چطور درون تونل سایت‌ها را پیدا می‌کنند: پیش‌تنظیم‌ها، resolver خود نودها و مسدودسازی تبلیغات",
+  "section.dns.desc": "کاربران چطور درون تونل سایت‌ها را پیدا می‌کنند: پیش‌تنظیم‌ها، ریزالور خود نودها و مسدودسازی تبلیغات",
   "dn.tabs": "بخش‌های DNS",
   "dn.tab.presets": "پیش‌تنظیم‌ها",
+  "dn.tab.resolver": "ریزالور",
+  "dn.tab.mark": "چیزی نیاز به بررسی دارد",
   "dn.tab.blocking": "مسدودسازی تبلیغات",
   "dn.leave.text": "تغییرات ذخیره‌نشده هست. اگر خارج شوی از بین می‌روند",
 
   "dn.bk.intro": "نود به نام‌های تبلیغات و ردیاب‌ها پاسخ نمی‌دهد و بیشتر تبلیغات بارگذاری نمی‌شوند. تبلیغات داخل YouTube را این‌طور نمی‌توان حذف کرد.",
-  "dn.bk.nobody": "هنوز کسی آن را نمی‌گیرد: این پنل پیش‌تنظیمی ندارد که resolver نود را به کاربران بدهد",
+  "dn.bk.nobody": "هنوز کسی آن را نمی‌گیرد: این پنل پیش‌تنظیمی ندارد که ریزالور نود را به کاربران بدهد",
   "dn.bk.lists": "فهرست‌ها",
   "dn.bk.always": "همیشه روشن",
   "dn.bk.hagezi": "تبلیغات، ردیاب‌ها و دامنه‌های مخرب، مجموعهٔ پایه",
@@ -171,12 +179,12 @@ export const fa: Words = {
     "«هرگز مسدود نشود» در کلیدهای AmneziaWG و TrustTunnel کامل اثر دارد، و در sing-box وقتی همهٔ نودهای اشتراک تبلیغات را مسدود کنند و پیش‌تنظیم قانون اسپلیت نداشته باشد. در Happ، Xray، INCY و برنامهٔ Mistgate قانون تبلیغات خود برنامه هم می‌ماند و این گزینه روی آن اثر ندارد. Mihomo فقط با قانون خودش مسدود می‌کند: قوانین تو تنها به سرورهای AmneziaWG آن می‌رسد",
   "dn.bk.names": "{n} نام، {ago}",
   "dn.bk.nodeNone": "هنوز فهرستی ندارد، مسدود نمی‌کند",
-  "dn.bk.nodeOff": "resolver خاموش است، مسدود نمی‌کند",
+  "dn.bk.nodeOff": "ریزالور خاموش است، مسدود نمی‌کند",
   "dn.bk.nodeOld": "ایجنت قدیمی است، مسدود نمی‌کند",
   "dn.bk.openPresets": "باز کردن پیش‌تنظیم‌ها",
 
   "dn.bk.edgeT": "نسخهٔ Cloudflare پنل مسدودسازی تبلیغات ندارد",
-  "dn.bk.edgeS": "resolver روی نودها اینجا هم کار می‌کند، اما فهرست‌های تبلیغات را فقط پنلی که روی سرور خودش است پخش می‌کند",
+  "dn.bk.edgeS": "ریزالور روی نودها اینجا هم کار می‌کند، اما فهرست‌های تبلیغات را فقط پنلی که روی سرور خودش است پخش می‌کند",
 };
 
 export const tr: Words = {
@@ -184,6 +192,8 @@ export const tr: Words = {
   "section.dns.desc": "İnsanlar tünel içinde siteleri nasıl bulur: ön ayarlar, düğümlerin kendi çözümleyicisi ve reklam engelleme",
   "dn.tabs": "DNS bölümleri",
   "dn.tab.presets": "Ön ayarlar",
+  "dn.tab.resolver": "Çözümleyici",
+  "dn.tab.mark": "bakılması gereken bir şey var",
   "dn.tab.blocking": "Reklam engelleme",
   "dn.leave.text": "Kaydedilmemiş değişiklikler var. Çıkarsan kaybolurlar",
 

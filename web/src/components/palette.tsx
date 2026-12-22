@@ -98,6 +98,7 @@ export const places: readonly Place[] = [
   tab("subscriptions", "texts", "subs.tab.texts", "тексты названия texts names 文本 名称 显示名称", false),
   tab("subscriptions", "page", "subs.tab.page", "страница друга page 页面 用户页面 订阅页面", false),
   tab("dns", "presets", "dn.tab.presets", "днс пресеты сплит presets split 预设 解析 分流", true),
+  tab("dns", "resolver", "dn.tab.resolver", "днс резолвер ноды состояние версия resolver nodes state 解析器 节点 状态", false),
   tab("dns", "blocking", "dn.tab.blocking", "днс реклама трекеры списки домен правила ads adblock trackers lists domain rules 广告 拦截 跟踪 规则 域名", false),
   tab("health", "alerts", "hl.tab.alerts", "алерты проблемы alerts problems 告警 警报 问题", true),
   tab("health", "checks", "hl.tab.checks", "проверки checks 检测 检查 探测", false),

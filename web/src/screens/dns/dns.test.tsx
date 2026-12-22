@@ -23,8 +23,8 @@ import { validateDnsSearch } from "./tabs";
 // /dns: its tabs, and "Ad blocking" with the owner's own rules. The router is the real one (in memory), so leaving with something typed is
 // what a person meets; the panel is `panel` below, which cleans, versions and refuses as SetResolverRules does (internal/panel/dns/rules.go).
 
-const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
-vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), dns: { getResolverRules: api.get, setResolverRules: api.set, listDnsPresets: () => new Promise(() => {}) } }));
+const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), fleet: vi.fn() }));
+vi.mock("@/lib/api", async (orig) => ({ ...(await orig<object>()), nodes: { getResolverFleet: api.fleet, listNodes: () => new Promise(() => {}) }, dns: { getResolverRules: api.get, setResolverRules: api.set, listDnsPresets: () => new Promise(() => {}) } }));
 
 type Held = { block: string[]; allow: string[]; version: string; unicodeNames: Record<string, string>; supported: boolean };
 let panel: Held;
@@ -42,6 +42,7 @@ let qc: QueryClient;
 beforeEach(() => {
   panel = { block: ["ads.example.org", "tracker.example.net"], allow: ["shop.example.com"], version: "v1", unicodeNames: {}, supported: true };
   api.get.mockReset().mockImplementation(async () => answer());
+  api.fleet.mockReset().mockImplementation(() => new Promise(() => {}));
   api.set.mockReset().mockImplementation(async (r: { rules: { block: string[]; allow: string[] }; version: string }) => {
     if (r.version !== panel.version) throw new ConnectError("resolver_rules_stale", Code.Aborted);
     const clean = (l: string[]) => [...new Set(l.map((x) => x.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/.*/, "")))].sort();
@@ -116,7 +117,28 @@ const reload = en["dn.bk.reload"];
 describe("the tabs", () => {
   it("keeps only a known tab other than the first in the address", () => {
     expect(validateDnsSearch({ tab: "blocking" })).toEqual({ tab: "blocking" });
-    for (const tab of ["presets", "resolver", "dns", 1, undefined]) expect(validateDnsSearch({ tab, user: "x" })).toEqual({});
+    expect(validateDnsSearch({ tab: "resolver" })).toEqual({ tab: "resolver" });
+    for (const tab of ["presets", "dns", 1, undefined]) expect(validateDnsSearch({ tab, user: "x" })).toEqual({});
+  });
+  const strip = () => [...host.querySelectorAll('[role="tab"]')].map((x) => x.textContent);
+  const chosen = () => host.querySelector('[role="tab"][aria-selected="true"]')!.textContent;
+  const fleet = (state: NodeResolverState) => ({ nodes: [{ nodeId: "n1", name: "de1", countryCode: "DE", version: "", enabled: true, resolverVersion: "", resolver: { state } }], nodesTotal: 1, nodesReady: 0, nodesBlockReady: 0, nodesOn: 1 });
+  it("has the Resolver tab where the panel collects it, with a dot when a node needs a look", async () => {
+    api.fleet.mockResolvedValue(fleet(NodeResolverState.OK));
+    await mount({ at: "/dns?tab=resolver" });
+    expect(strip()).toEqual(["Presets", "Resolver", "Ad blocking"]);
+    expect(chosen()).toBe("Resolver");
+    expect(host.querySelector(".sb-tabs .mk")).toBeNull();
+    api.fleet.mockResolvedValue(fleet(NodeResolverState.DOWN));
+    await act(async () => void (await qc.refetchQueries({ queryKey: ["resolver-fleet"] })));
+    await settle();
+    expect(host.querySelector(".sb-tabs .mk")!.getAttribute("aria-label")).toBe(en["dn.tab.mark"]);
+  });
+  it("a panel that does not collect it has no such tab, and a link to it opens the presets", async () => {
+    api.fleet.mockRejectedValue(new ConnectError("x", Code.Unimplemented));
+    await mount({ at: "/dns?tab=resolver" });
+    expect(strip()).toEqual(["Presets", "Ad blocking"]);
+    expect(chosen()).toBe("Presets");
   });
   it("an unknown tab in the address opens the presets, not an empty page", async () => {
     await mount({ at: "/dns?tab=nope" });
@@ -176,6 +198,7 @@ describe("Ad blocking", () => {
             node("msk1", false, { state: s.AGENT_OLD, blockSupported: false, blockNames: 0, blockUpdatedUnix: 0 }),
             node("gone", true, { state: s.OK, blockSupported: true, blockNames: 5, blockUpdatedUnix: 1 }, NodeStatus.RETIRED),
             node("mute", true),
+            node("sg1", true, { state: s.DOWN, blockSupported: true, blockNames: 5, blockUpdatedUnix: 1 }),
           ],
         } as never);
       },
@@ -185,6 +208,7 @@ describe("Ad blocking", () => {
       `nl1${en["dn.bk.nodeNone"]}`,
       `fi1${en["dn.bk.nodeOff"]}`,
       `msk1${en["dn.bk.nodeOld"]}`,
+      `sg1${en["rsv.st.down"]}`,
     ]);
   });
 
