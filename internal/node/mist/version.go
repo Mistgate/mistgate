@@ -9,8 +9,8 @@ import (
 	"github.com/mistgate/mistgate/internal/enginever"
 )
 
-// libraryVersion is "Mist v1 build 2026-12-22". The library has no releases yet, so the day of the commit the agent is built
-// from tells one node's Mist from another's. internal/enginever reads the line back on the panel.
+// libraryVersion is "Mist v1.0.0-rc.1 build 2026-12-22". The agent is often built from a commit between two releases of the
+// library, and then the day of that commit tells one node's Mist from another's. internal/enginever reads the line on the panel.
 func libraryVersion() string {
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		for _, d := range bi.Deps {
@@ -26,8 +26,9 @@ func libraryVersion() string {
 }
 
 func versionLine(moduleVersion string) string {
+	line := "Mist " + enginever.Mist
 	if at, err := module.PseudoVersionTime(moduleVersion); err == nil {
-		return "Mist " + enginever.Mist + " build " + at.UTC().Format(time.DateOnly)
+		line += " build " + at.UTC().Format(time.DateOnly)
 	}
-	return "Mist " + enginever.Mist
+	return line
 }

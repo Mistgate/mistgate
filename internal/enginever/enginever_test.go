@@ -8,7 +8,7 @@ import (
 	"golang.org/x/mod/modfile"
 )
 
-// The numbers the panel shows are the ones in go.mod.
+// The numbers the panel shows are the ones in go.mod (that Hysteria is really built from that version is internal/vendorcheck's test).
 func TestConstantsAreWhatGoModBuilds(t *testing.T) {
 	raw, err := os.ReadFile("../../go.mod")
 	if err != nil {
@@ -27,11 +27,6 @@ func TestConstantsAreWhatGoModBuilds(t *testing.T) {
 			t.Errorf("go.mod builds %s %s, the panel would show %s: change the constant", path, built[path], want)
 		}
 	}
-	// Xray gives its newer releases no module tag, so go.mod names the commit of the release.
-	const xrayCommit = "676eaf66f8f0" // v26.11.9
-	if v := built["github.com/xtls/xray-core"]; !strings.HasSuffix(v, "-"+xrayCommit) || Xray != "v26.11.9" {
-		t.Errorf("go.mod builds xray-core %s, the panel would show %s: change the constant Xray and the commit of its release here", v, Xray)
-	}
 }
 
 func TestParse(t *testing.T) {
@@ -45,9 +40,9 @@ func TestParse(t *testing.T) {
 		{"awg", "amneziawg kernel module, genl v3, maxattr 34", Version{Kernel: true}},
 		{"awg", "amneziawg (backend chosen at the first inbound)", Version{}},
 		{"awg", "amneziawg (no backend)", Version{}},
-		{"mist", "Mist v1 build 2026-12-22", Version{Version: "v1", Build: "2026-12-22"}},
-		{"mist", "Mist v1 (experimental)", Version{Version: "v1"}},
-		{"mist", "Mist v1", Version{Version: "v1"}},
+		{"mist", "Mist v1.0.0-rc.1 build 2026-12-22", Version{Version: "1.0.0-rc.1", Build: "2026-12-22"}},
+		{"mist", "Mist v2.1.0", Version{Version: "2.1.0"}},
+		{"mist", "Mist v1 (experimental)", Version{}},
 		{"dnstunnel", "MasterDnsVPN b996849 + mistgate", Version{Build: "b996849"}},
 		{"resolver", "mistgate-dns v0.1.5", Version{Version: "0.1.5"}},
 		// the number is golang.org/x/net's, and go-mtproto's is a constant nobody changes
@@ -57,11 +52,11 @@ func TestParse(t *testing.T) {
 		{"hysteria2", "", Version{}},
 		{"hysteria2", "hysteria core v2.14.1; rm", Version{}},
 		{"hysteria2", "hysteria core v2.14.1\n", Version{}},
-		{"hysteria2", "hysteria core v2." + strings.Repeat("1", 60), Version{}},
+		{"hysteria2", "hysteria core v2.14." + strings.Repeat("1", 60), Version{}},
 		{"hysteria2", "hysteria core v2.14.1-<b>", Version{}},
 		{"hysteria2", "xray-core v26.11.9", Version{}},
-		{"mist", "Mist v1 build 2026-13-45", Version{}},
-		{"mist", "Mist v12", Version{}},
+		{"mist", "Mist v1.0.0 build 2026-13-45", Version{}},
+		{"mist", "Mist v1.0.0-<b> build 2026-12-22", Version{}},
 		{"dnstunnel", "MasterDnsVPN not-a-commit + mistgate", Version{}},
 		{"tomorrow", "tomorrow v1.0.0", Version{}},
 	} {
@@ -72,7 +67,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestCompareIsByNumberNotByText(t *testing.T) {
-	if Compare("2.9.0", "2.14.1") >= 0 || Compare("26.11.9", "26.3.27") <= 0 || Compare("v1", "v1") != 0 {
+	if Compare("2.9.0", "2.14.1") >= 0 || Compare("26.11.9", "26.3.27") <= 0 || Compare("1.0.0-rc.2", "1.0.0") >= 0 || Compare("2.14.1", "2.14.1") != 0 {
 		t.Fatal("versions are ordered as text")
 	}
 }

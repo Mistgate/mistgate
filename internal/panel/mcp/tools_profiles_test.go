@@ -20,7 +20,7 @@ func seedProfile(e *testEnv, id string, inbounds ...*adminv1.Inbound) {
 	e.w.profiles[id] = &worldProfile{
 		summary: &adminv1.ProfileSummary{
 			Id: id, Name: "Main", Protocol: "hysteria2", Summary: "UDP 443", NodeCount: uint32(len(inbounds)),
-			UserCount: 4, Version: 7, Engines: []*adminv1.ProfileEngine{{Version: "2.14.1", NodeIds: []string{nodeA}}},
+			UserCount: 4, Version: 7, Engines: []*adminv1.ProfileEngine{{Version: "2.14.1", NodeIds: []string{nodeA}}, {Version: "2.14.0", NodeIds: []string{nodeB}}},
 			Warnings: []*adminv1.StatusReason{{Code: "inbound_failed", Params: map[string]string{"node": "de1"}}},
 			Formats: []*adminv1.ProfileFormat{
 				{Format: adminv1.SubFormat_SUB_FORMAT_BASE64_URIS, Ok: true},
@@ -149,7 +149,7 @@ func TestProfileReadToolsMaskSecretsAndExposePlacement(t *testing.T) {
 	if len(profiles.Profiles[0].Warnings) != 1 || profiles.Profiles[0].Warnings[0].Code != "inbound_failed" || len(profiles.Profiles[0].Formats) != 2 {
 		t.Errorf("warnings/formats were omitted: %+v", profiles.Profiles[0])
 	}
-	if got := profiles.Profiles[0].Engines; len(got) != 1 || got[0].Version != "2.14.1" || !slices.Equal(got[0].NodeIDs, []string{nodeA}) {
+	if got := profiles.Profiles[0].Engines; len(got) != 2 || got[0].Version != "2.14.1" || !slices.Equal(got[0].NodeIDs, []string{nodeA}) || got[1].Version != "2.14.0" {
 		t.Errorf("engine versions = %+v", got)
 	}
 
@@ -183,11 +183,11 @@ func TestProfileReadToolsMaskSecretsAndExposePlacement(t *testing.T) {
 
 func TestEngineText(t *testing.T) {
 	for want, e := range map[string]*adminv1.EngineVersion{
-		"":                     nil,
-		"26.11.9":              {Version: "26.11.9"},
-		"v1, build 2026-12-22": {Version: "v1", Build: "2026-12-22"},
-		"build b996849":        {Build: "b996849"},
-		"kernel module":        {Kernel: true},
+		"":                             nil,
+		"26.11.9":                      {Version: "26.11.9"},
+		"1.0.0-rc.1, build 2026-12-22": {Version: "1.0.0-rc.1", Build: "2026-12-22"},
+		"build b996849":                {Build: "b996849"},
+		"kernel module":                {Kernel: true},
 	} {
 		if got := engineText(e); got != want {
 			t.Errorf("%v reads %q, want %q", e, got, want)

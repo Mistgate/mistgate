@@ -768,11 +768,11 @@ type EngineVersion struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Plugin id: "hysteria2"; "resolver" for the node's own DNS resolver.
 	Protocol string `protobuf:"bytes,1,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	// "2.14.1" (Hysteria), "26.11.9" (Xray), "3.1.20261116" (amneziawg-go), "v1" (Mist). Empty: the software has no number of its
+	// "2.14.1" (Hysteria), "26.11.9" (Xray), "3.1.20261116" (amneziawg-go), "1.0.0-rc.1" (Mist). Empty: the software has no number of its
 	// own (TrustTunnel and MTProto are part of the node and go by its version, see build and kernel for others), or the node
 	// has not said one that could be read.
 	Version string `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
-	// What tells two builds apart where there are no releases: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
+	// What tells apart two builds that are not a release: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
 	Build string `protobuf:"bytes,3,opt,name=build,proto3" json:"build,omitempty"`
 	// AmneziaWG through the kernel module. It has no version here: the module says the same number on every 3.1 build.
 	Kernel        bool `protobuf:"varint,4,opt,name=kernel,proto3" json:"kernel,omitempty"`

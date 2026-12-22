@@ -126,11 +126,11 @@ message Inbound {
 message EngineVersion {
   // Plugin id: "hysteria2"; "resolver" for the node's own DNS resolver.
   string protocol = 1;
-  // "2.14.1" (Hysteria), "26.11.9" (Xray), "3.1.20261116" (amneziawg-go), "v1" (Mist). Empty: the software has no number of its
+  // "2.14.1" (Hysteria), "26.11.9" (Xray), "3.1.20261116" (amneziawg-go), "1.0.0-rc.1" (Mist). Empty: the software has no number of its
   // own (TrustTunnel and MTProto are part of the node and go by its version, see build and kernel for others), or the node
   // has not said one that could be read.
   string version = 2;
-  // What tells two builds apart where there are no releases: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
+  // What tells apart two builds that are not a release: the date of Mist's library "2026-12-22", MasterDnsVPN's commit "b996849".
   string build = 3;
   // AmneziaWG through the kernel module. It has no version here: the module says the same number on every 3.1 build.
   bool kernel = 4;

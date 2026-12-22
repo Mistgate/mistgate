@@ -10,24 +10,26 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-// What this release is built with. enginever_test.go compares them with go.mod, so an update cannot leave an old number here.
+// What this release is built with. A test beside each engine or here compares the number with the code that is really built, so an
+// update cannot leave an old one behind: Hysteria and AmneziaWG in enginever_test.go, Xray in internal/node/vless, Mist in
+// internal/node/mist.
 const (
 	Hysteria  = "v2.14.1"
-	Xray      = "v26.11.9" // the release name; its module version is another number (see the test)
+	Xray      = "v26.11.9"
 	AmneziaWG = "v3.1.20261116"
-	Mist      = "v1" // the wire protocol; the library has no releases, so its date goes with it (Version.Build)
+	Mist      = "v1.0.0-rc.1"
 )
 
 // Version is what may be shown of an engine. Zero: the software has no number of its own (TrustTunnel and MTProto are part of
 // the node and go by the node's version), or the node has not said one that can be read.
 type Version struct {
-	Version string // "2.14.1"; "v1" for Mist, as it is called
-	Build   string // the date of the Mist library "2026-12-22", the commit of MasterDnsVPN "b996849"
+	Version string // "2.14.1"
+	Build   string // the date of the Mist library between two releases "2026-12-22", the commit of MasterDnsVPN "b996849"
 	Kernel  bool   // AmneziaWG through the kernel module, whose number says nothing: it is the same on every 3.1 build
 }
 
 var (
-	number = regexp.MustCompile(`^v([0-9]{1,8}(?:\.[0-9]{1,8}){1,3})$`)
+	number = regexp.MustCompile(`^v([0-9]{1,8}(?:\.[0-9]{1,8}){2}(?:-rc\.[0-9]{1,3})?)$`)
 	commit = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 )
 
@@ -36,44 +38,36 @@ var numbered = map[string]string{
 	"hysteria2": "hysteria core ",
 	"vless":     "xray-core ",
 	"awg":       "amneziawg-go ",
+	"mist":      "Mist ",
 	"resolver":  "mistgate-dns ",
 }
 
 // Parse reads a node's line about one engine. The line comes from the node, so only text that has the known form to its last
-// character is taken; anything else is the zero Version.
+// character is taken; anything else is the zero Version. "Mist v1 (experimental)" of agents up to v0.2.4-dev.2 names the wire
+// protocol, not a version.
 func Parse(protocol, line string) Version {
-	switch protocol {
-	case "mist":
-		// "Mist v1 build 2026-12-22", and "Mist v1 (experimental)" from agents up to v0.2.4-dev.2
-		rest, ok := strings.CutPrefix(line, "Mist "+Mist)
-		if !ok {
-			return Version{}
-		}
-		if day, ok := strings.CutPrefix(rest, " build "); ok {
-			if _, err := time.Parse(time.DateOnly, day); err != nil {
-				return Version{}
-			}
-			return Version{Version: Mist, Build: day}
-		}
-		if rest == "" || rest == " (experimental)" {
-			return Version{Version: Mist}
-		}
-	case "dnstunnel":
+	var build string
+	switch {
+	case protocol == "awg" && strings.HasPrefix(line, "amneziawg kernel module"):
+		return Version{Kernel: true}
+	case protocol == "dnstunnel":
 		hash, ok := strings.CutPrefix(line, "MasterDnsVPN ")
 		if hash = strings.TrimSuffix(hash, " + mistgate"); ok && commit.MatchString(hash) {
 			return Version{Build: hash}
 		}
-	case "awg":
-		if strings.HasPrefix(line, "amneziawg kernel module") {
-			return Version{Kernel: true}
-		}
-		fallthrough
-	default:
-		if name, ok := numbered[protocol]; ok && strings.HasPrefix(line, name) {
-			if m := number.FindStringSubmatch(line[len(name):]); m != nil {
-				return Version{Version: m[1]}
+		return Version{}
+	case protocol == "mist":
+		if head, day, ok := strings.Cut(line, " build "); ok {
+			if _, err := time.Parse(time.DateOnly, day); err != nil {
+				return Version{}
 			}
+			line, build = head, day
 		}
+	}
+	name, ok := numbered[protocol]
+	rest, found := strings.CutPrefix(line, name)
+	if m := number.FindStringSubmatch(rest); ok && found && m != nil {
+		return Version{Version: m[1], Build: build}
 	}
 	return Version{}
 }
@@ -86,12 +80,12 @@ func Shipped(protocol string) Version {
 	case "vless":
 		return Version{Version: strings.TrimPrefix(Xray, "v")}
 	case "mist":
-		return Version{Version: Mist}
+		return Version{Version: strings.TrimPrefix(Mist, "v")}
 	}
 	return Version{}
 }
 
-// Compare orders two versions of one engine, the older first.
+// Compare orders two versions of one engine as Version.Version holds them, the older first.
 func Compare(a, b string) int {
-	return semver.Compare("v"+strings.TrimPrefix(a, "v"), "v"+strings.TrimPrefix(b, "v"))
+	return semver.Compare("v"+a, "v"+b)
 }

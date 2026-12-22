@@ -142,7 +142,7 @@ type profileSummaryV struct {
 // profileEngineV is one version of the protocol's software and the nodes of the profile that run it.
 type profileEngineV struct {
 	Version string   `json:"version"`
-	NodeIDs []string `json:"node_ids"`
+	NodeIDs []string `json:"node_ids,omitempty"` // only while there is more than one version: else it is every node
 }
 
 type profileWarningV struct {
@@ -181,7 +181,7 @@ type profileInboundV struct {
 	EngineVersion         string `json:"engine_version,omitempty"`
 }
 
-// engineText is an engine's version in one line: "2.14.1", "v1, build 2026-12-22", "kernel module". Empty when there is none.
+// engineText is an engine's version in one line: "2.14.1", "1.0.0-rc.1, build 2026-12-22", "kernel module". Empty when there is none.
 func engineText(e *adminv1.EngineVersion) string {
 	switch {
 	case e.GetKernel():
@@ -204,7 +204,11 @@ func profileSummaryView(p *adminv1.ProfileSummary, groups []string) profileSumma
 		v.Formats = append(v.Formats, profileFormatV{Format: subFormat(f.GetFormat()), OK: f.GetOk(), Note: clean(f.GetNote(), 60)})
 	}
 	for _, e := range p.GetEngines() {
-		v.Engines = append(v.Engines, profileEngineV{Version: clean(e.GetVersion(), 40), NodeIDs: e.GetNodeIds()})
+		ev := profileEngineV{Version: clean(e.GetVersion(), 40)}
+		if len(p.GetEngines()) > 1 {
+			ev.NodeIDs = e.GetNodeIds()
+		}
+		v.Engines = append(v.Engines, ev)
 	}
 	return v
 }
