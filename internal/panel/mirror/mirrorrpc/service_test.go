@@ -161,14 +161,14 @@ func TestSetListRemove(t *testing.T) {
 	}
 }
 
-// The assistant is not told the address, whatever the policy lets it call.
+// No token is told the address, whatever the policy lets it call.
 func TestURLIsForTheSignedInOwner(t *testing.T) {
 	r := newRig(t)
 	if _, err := r.set("nod_a", "m1.example.com", false); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.list(auth.WithAssistant(r.ctx, "tok_1", store.ProfileAdmin, "adm_1", "alice")); got[0].Url != "" || got[0].Name == "" {
-		t.Fatalf("the assistant was told %v", got)
+	if got := r.list(auth.WithAdmin(t.Context(), store.Admin{ID: "mcp:tok_1", Role: store.RoleOwner})); got[0].Url != "" || got[0].Name == "" {
+		t.Fatalf("a token was told %v", got)
 	}
 }
 

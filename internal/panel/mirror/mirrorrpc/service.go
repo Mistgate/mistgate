@@ -99,7 +99,7 @@ func (r rpc) list(ctx context.Context) ([]*submirrorv1.SubscriptionMirror, error
 		live[n.NodeID] = n
 	}
 	base := ""
-	if auth.PrincipalFrom(ctx) == (auth.Principal{}) { // the address holds the secret path: no token is ever told it
+	if _, err := auth.OwnerSession(ctx); err == nil { // the address holds the secret path: no token is ever told it
 		base = r.c.Base()
 	}
 	out := make([]*submirrorv1.SubscriptionMirror, len(rows))
