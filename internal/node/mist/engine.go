@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,8 +40,8 @@ type eng struct {
 	mu       sync.Mutex
 	done     chan struct{}
 	inbounds map[string]*inbound
-	deltas   sync.Map      // trafficKey -> delta, including late traffic after removal
-	pending  chan struct{} // bounds outstanding calls to the non-contextual node dialer
+	deltas   sync.Map // trafficKey -> delta, including late traffic after removal
+	pending  pendingDials
 }
 
 func New(env engine.Env) (engine.Engine, error) {
@@ -50,7 +51,7 @@ func New(env engine.Env) (engine.Engine, error) {
 	if env.UserLimits == nil {
 		env.UserLimits = ratelimit.NewRegistry()
 	}
-	return &eng{env: env, inbounds: make(map[string]*inbound), pending: make(chan struct{}, 64)}, nil
+	return &eng{env: env, inbounds: make(map[string]*inbound), pending: pendingDials{people: make(map[string]int)}}, nil
 }
 
 func (*eng) Protocol() string { return Protocol }
@@ -171,6 +172,15 @@ func (in *inbound) failed() bool {
 	}
 }
 
+// extraStreams is how many streams above 64 per session an inbound carries for all people together, from the agent's
+// soft memory limit. They get a sixth of it, at 128 KiB each: about 800 on a node with 1 GiB, four full homes. An
+// ordinary client never uses one. When they run out, a session opens no more than 64; open streams go on. The first 64
+// streams of each session are not counted here: the number of sessions bounds them.
+func extraStreams(memLimit int64) int {
+	const all = 64 * (session.MaxStreamLimit - session.DefaultMaxStreams) // no more fit in 64 sessions
+	return int(max(1, min(memLimit/6/(128<<10), all)))
+}
+
 func (in *inbound) start(ctx context.Context) error {
 	env := in.e.env
 	if env.Egress == nil || env.Certs == nil {
@@ -194,7 +204,19 @@ func (in *inbound) start(ctx context.Context) error {
 	if err != nil {
 		return errors.New("mist: could not bind TCP listener")
 	}
-	in.sessions = session.NewServer(session.ServerConfig{Dial: in.dial, Traffic: in.traffic, Allow: in.allow})
+	in.sessions = session.NewServer(session.ServerConfig{
+		Dial: in.dial, Traffic: in.traffic, Allow: in.allow,
+		// Only a client that asks gets more than 64 streams: a router carries a whole home in one session. The rates of
+		// new streams and control frames, which are per device, grow with this figure for every client.
+		MaxStreams: session.MaxStreamLimit,
+		// A device may have eight sessions. All devices of one person together leave half of the 64 sessions of the
+		// inbound, and hold no more streams than four full sessions. Sixteen of their sessions, half of what the inbound
+		// keeps, wait for a return when a home loses its line; the library's default of eight is meant for one device.
+		Limits: session.Limits{
+			Group: in.person, PerGroup: 32, DetachedPerGroup: 16, StreamsPerGroup: 4 * session.MaxStreamLimit,
+			ExtraStreams: extraStreams(debug.SetMemoryLimit(-1)), // -1 only reads it
+		},
+	})
 	protocols := new(http.Protocols)
 	protocols.SetHTTP2(true)
 	// Connections that have not logged in are bounded: the oldest one of the busiest address makes room. A logged-in one

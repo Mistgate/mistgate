@@ -444,6 +444,13 @@ describe("the country of the address", () => {
     expect(note.querySelector("a")?.getAttribute("data-search")).toBe('{"tab":"exit"}');
   });
 
+  it("does not say 'No' to the block lists when the panel could not ask them all", async () => {
+    api.getIpRegion.mockResolvedValue(region({ reputation: { listsMatched: 0, listNames: [], listsUnknown: true } }));
+    await mount({ search: { ck: "country" } });
+    const lists = [...document.querySelectorAll(".ck-kv > div")].find((d) => d.querySelector("dt")?.textContent === "Blacklists");
+    expect(lists?.querySelector("dd")?.textContent).toBe("No data");
+  });
+
   it("leaves out the reputation when the panel has none", async () => {
     api.getIpRegion.mockResolvedValue(region({ reputation: null }));
     await mount({ search: { ck: "country" } });

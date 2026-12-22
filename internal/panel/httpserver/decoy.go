@@ -179,6 +179,7 @@ func newDirDecoy(dir string, log *slog.Logger) *decoy {
 }
 
 func (d *decoy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	d.isolate(w, r)
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		d.notFound(w, r)
 		return
@@ -226,6 +227,30 @@ func (d *decoy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// isolate keeps the pages of a library site out of the panel's own origin: the admin and the panel's own site can share an
+// address, and the files of a library site are written through the panel. Sandboxed, its scripts run in an origin of their
+// own and reach nothing stored for the panel; its fonts and requests to its own files then need CORS.
+// Only the browser of a signed-in admin gets these headers (Server.adminBrowser). Everyone else has nothing here to protect,
+// and a header that ordinary sites do not send would let a scan find every panel with such a site.
+// ponytail: an admin who is not signed in yet, or follows a link from another site (the cookie is SameSite=Strict), gets the
+// page unsandboxed. Its scripts do not learn the cookie (HttpOnly) or the admin's path (secret), but they can write what the
+// origin stores, so the admin trusts nothing it reads from there (web/public/splash.js).
+// The owner's directory and the built-in page are served as they are.
+func (d *decoy) isolate(w http.ResponseWriter, r *http.Request) {
+	if d.lib == nil {
+		return
+	}
+	if kind, _ := d.lib.resolve(); kind != "site" {
+		return
+	}
+	if admin, _ := r.Context().Value(adminBrowserKey{}).(func() bool); admin == nil || !admin() {
+		return
+	}
+	h := w.Header()
+	h["Content-Security-Policy"] = headerSiteCSP[:1:1]
+	h["Access-Control-Allow-Origin"] = headerAnyOrigin[:1:1]
+}
+
 // robots is the built-in robots.txt, used when the decoy dir has none of its own.
 func (d *decoy) robots(w http.ResponseWriter, r *http.Request) {
 	writeBody(w, r, http.StatusOK, headerContentTypePlainText[:1:1], robotsTXT)
@@ -240,6 +265,7 @@ func (d *decoy) notFound(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(wait)
 		}
 	}
+	d.isolate(w, r)
 	writeHTML(w, r, http.StatusNotFound, d.notFoundBody())
 }
 
@@ -260,6 +286,7 @@ func (d *decoy) tooMany(w http.ResponseWriter, r *http.Request, retry time.Durat
 		secs = 1
 	}
 	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	d.isolate(w, r)
 	writeHTML(w, r, http.StatusTooManyRequests, d.pageBody("429.html", tooManyHTML))
 }
 

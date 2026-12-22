@@ -60,6 +60,7 @@ const (
 // Errors do not include tokens, device identifiers or subscription content.
 var (
 	ErrInvalid   = errors.New("invalid mirror record")
+	ErrTooLarge  = errors.New("subscription answer too large for a mirror")
 	ErrSignature = errors.New("invalid mirror signature")
 	ErrExpired   = errors.New("mirror record expired")
 	ErrToken     = errors.New("mirror record could not be opened")
@@ -199,12 +200,15 @@ func sealCipher(token string) (cipher.AEAD, error) {
 
 // NewSnapshot encodes, seals and signs an answer.
 func NewSnapshot(key ed25519.PrivateKey, token, hwid string, format Format, seq uint64, issued, expires time.Time, a Answer) ([]byte, error) {
-	if len(key) != ed25519.PrivateKeySize || token == "" || len(a.Body) > maxAnswerBytes-4 {
+	if len(key) != ed25519.PrivateKeySize || token == "" {
 		return nil, ErrInvalid
 	}
 	headerJSON, err := json.Marshal(a.Header)
-	if err != nil || len(headerJSON) > maxAnswerBytes-4-len(a.Body) {
+	if err != nil {
 		return nil, ErrInvalid
+	}
+	if 4+len(headerJSON)+len(a.Body) > maxAnswerBytes {
+		return nil, ErrTooLarge
 	}
 
 	header := make([]byte, headerSize)
@@ -233,7 +237,7 @@ func NewSnapshot(key ed25519.PrivateKey, token, hwid string, format Format, seq 
 		return nil, ErrInvalid
 	}
 	if compressed.Len() > MaxRecordBytes-headerSize-nonceSize-tagSize-sigSize {
-		return nil, ErrInvalid
+		return nil, ErrTooLarge
 	}
 
 	aead, err := sealCipher(token)

@@ -1,0 +1,206 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+)
+
+// The rows go in only in the order of their sequence numbers and only for a live person and device, what is no longer live is found
+// once per scope, and a tombstone erases what it covers and nothing else.
+func subMirrorStoreProof(t *testing.T, st *Store) {
+	t.Helper()
+	ctx := context.Background()
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := st.W.ExecContext(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(query string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := st.R.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	exec(`INSERT INTO user_group (id, name, created_at) VALUES ('grp_sm', 'mirror group', 1)`)
+	exec(`INSERT INTO node (id, name, address, state, created_at)
+		VALUES ('nod_sm', 'mirror node', 'mirror.example.com', 'active', 1)`)
+
+	var ids [6][32]byte
+	var devices [6][16]byte
+	var tokenHashes [6][32]byte
+	for i := range ids {
+		ids[i][0] = byte(i + 1)
+		devices[i][0] = byte(i + 1)
+		tokenHashes[i] = sha256.Sum256([]byte(fmt.Sprintf("token-%d", i)))
+		user := fmt.Sprintf("usr_sm_%d", i)
+		exec(`INSERT INTO user (id, name, group_id, period_start, sub_token_hash, sub_token_enc, created_at)
+			VALUES (?, ?, 'grp_sm', 1, ?, x'01', 1)`, user, user, tokenHashes[i][:])
+		var hwidHash any // NULL for the shared device: a nil []byte is an empty blob on D1
+		if i != 5 {
+			hwidHash = HWIDHash(user, fmt.Sprintf("hwid-%d", i))
+		}
+		exec(`INSERT INTO device (id, user_id, hwid_hash, kind, first_seen_at, last_seen_at, created_at)
+			VALUES (?, ?, ?, 'link', 1, 1, 1)`, fmt.Sprintf("dev_sm_%d", i), user, hwidHash)
+	}
+	record := func(i int, seq uint64) SubMirrorRecord {
+		var hwidHash []byte
+		if i != 5 {
+			hwidHash = HWIDHash(fmt.Sprintf("usr_sm_%d", i), fmt.Sprintf("hwid-%d", i))
+		}
+		return SubMirrorRecord{
+			MirrorID: ids[i], Device: devices[i], Format: 1, Seq: seq,
+			Issued: time.Unix(100, 0), Expires: time.Unix(200, 0),
+			UserID: fmt.Sprintf("usr_sm_%d", i), TokenHash: tokenHashes[i][:],
+			HWIDHash: hwidHash, ContentHash: []byte{byte(seq)}, Record: []byte{byte(seq)},
+		}
+	}
+	put := func(r SubMirrorRecord, want bool) {
+		t.Helper()
+		got, err := st.PutSubMirrorSnapshot(ctx, r)
+		if err != nil || got != want {
+			t.Fatalf("put seq %d = %v, %v; want %v", r.Seq, got, err, want)
+		}
+	}
+	state, err := st.SubMirrorState(ctx, ids[0], devices[0], 1)
+	if err != nil || state.On || state.MaxSeq != 0 || state.ContentHash != nil {
+		t.Fatalf("initial state = %+v, %v", state, err)
+	}
+	put(record(0, 1), false)
+	exec(`INSERT INTO sub_mirror (node_id, created_at) VALUES ('nod_sm', 1)`)
+	put(record(0, 1), true)
+	put(record(0, 2), true)
+	put(record(0, 2), false)
+	put(record(0, 1), false)
+	state, err = st.SubMirrorState(ctx, ids[0], devices[0], 1)
+	if err != nil || !state.On || state.MaxSeq != 2 || !bytes.Equal(state.ContentHash, []byte{2}) ||
+		!state.Issued.Equal(time.Unix(100, 0)) {
+		t.Fatalf("replaced state = %+v, %v", state, err)
+	}
+
+	for i := 1; i < 6; i++ {
+		put(record(i, uint64(i+2)), true)
+	}
+	// A second view of one person must still yield only one person scope.
+	extra := record(0, 8)
+	extra.Format = 2
+	put(extra, true)
+
+	exec(`UPDATE user SET disabled = 1 WHERE id = 'usr_sm_0'`)
+	exec(`UPDATE user SET sub_token_hash = x'99' WHERE id = 'usr_sm_1'`)
+	exec(`DELETE FROM user WHERE id = 'usr_sm_2'`)
+	exec(`UPDATE device SET revoked_at = 1 WHERE id = 'dev_sm_3'`)
+	exec(`UPDATE device SET blocked_at = 1 WHERE id = 'dev_sm_4'`)
+	for i := 0; i < 5; i++ {
+		put(record(i, 9), false)
+	}
+	// The shared device is identified by SQL NULL and remains live.
+	put(record(5, 9), true)
+
+	dead, err := st.DeadSubMirrorSnapshots(ctx, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(dead) != 5 {
+		t.Fatalf("dead scopes = %#v, want 5", dead)
+	}
+	for i := 0; i < 5; i++ {
+		want := SubMirrorDead{MirrorID: ids[i]}
+		if i >= 3 {
+			want.Device = devices[i]
+		}
+		found := false
+		for _, got := range dead {
+			if got == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing dead scope %#v in %#v", want, dead)
+		}
+	}
+
+	tombstone := func(id [32]byte, device [16]byte, seq uint64, want bool) {
+		t.Helper()
+		ok, err := st.PutSubMirrorTombstone(ctx, SubMirrorRecord{
+			MirrorID: id, Device: device, Seq: seq,
+			Issued: time.Unix(100, 0), Expires: time.Unix(200, 0), Record: []byte{byte(seq)},
+		})
+		if err != nil || ok != want {
+			t.Fatalf("tombstone seq %d = %v, %v; want %v", seq, ok, err, want)
+		}
+	}
+	tombstone(ids[0], [16]byte{}, 9, false)
+	tombstone(ids[0], [16]byte{}, 10, true)
+	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE mirror_id = ? AND format <> 0`, ids[0][:]); n != 0 {
+		t.Fatalf("person tombstone left %d snapshots", n)
+	}
+	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE mirror_id = ?`, ids[1][:]); n != 1 {
+		t.Fatalf("person tombstone affected another person: %d rows", n)
+	}
+
+	// Two devices of a live person demonstrate that a device tombstone is scoped.
+	otherDevice := [16]byte{99}
+	otherHash := HWIDHash("usr_sm_5", "second-hwid")
+	exec(`INSERT INTO device (id, user_id, hwid_hash, kind, first_seen_at, last_seen_at, created_at)
+		VALUES ('dev_sm_second', 'usr_sm_5', ?, 'link', 1, 1, 1)`, otherHash)
+	other := record(5, 11)
+	other.Device, other.HWIDHash = otherDevice, otherHash
+	put(other, true)
+	tombstone(ids[5], devices[5], 12, false) // live: nothing to revoke
+	tombstone(ids[5], [16]byte{}, 12, false)
+	exec(`UPDATE device SET revoked_at = 1 WHERE id = 'dev_sm_5'`)
+	tombstone(ids[5], [16]byte{}, 12, false) // the person is live, only the device is gone
+	tombstone(ids[5], devices[5], 12, true)
+	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE mirror_id = ? AND device = ? AND format = 1`,
+		ids[5][:], otherDevice[:]); n != 1 {
+		t.Fatal("device tombstone erased another device")
+	}
+	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE mirror_id = ? AND device = ? AND format = 1`,
+		ids[5][:], devices[5][:]); n != 0 {
+		t.Fatal("device tombstone left its snapshot")
+	}
+
+	// Every way a person's access ends, and a term made shorter than the snapshot, on the one device that is still live.
+	for i, c := range []struct{ off, on string }{
+		{`status = 'limited'`, `status = 'active'`},
+		{`status = 'expired'`, `status = 'active'`},
+		{`expires_at = 199`, `expires_at = 200`},
+	} {
+		seq := uint64(13 + 2*i)
+		other.Seq = seq
+		put(other, true)
+		exec(`UPDATE user SET ` + c.off + ` WHERE id = 'usr_sm_5'`)
+		other.Seq = seq + 1
+		put(other, false)
+		if dead, err = st.DeadSubMirrorSnapshots(ctx, 100); err != nil || !slices.Contains(dead, SubMirrorDead{MirrorID: ids[5]}) {
+			t.Fatalf("%s: dead scopes %#v, %v", c.off, dead, err)
+		}
+		exec(`UPDATE user SET ` + c.on + ` WHERE id = 'usr_sm_5'`)
+		tombstone(ids[5], [16]byte{}, seq+1, false) // back since the scan
+		exec(`UPDATE user SET ` + c.off + ` WHERE id = 'usr_sm_5'`)
+		tombstone(ids[5], [16]byte{}, seq+1, true)
+		exec(`UPDATE user SET ` + c.on + ` WHERE id = 'usr_sm_5'`)
+	}
+	// A key of the person is no device of the link.
+	exec(`UPDATE device SET kind = 'key' WHERE id = 'dev_sm_second'`)
+	other.Seq = 19
+	put(other, false)
+
+	if err := st.PruneSubMirror(ctx, time.Unix(200, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM sub_mirror_record`); n != 1 {
+		t.Fatalf("prune left %d rows, want the newest", n)
+	}
+	if n := count(`SELECT count(*) FROM sub_mirror_record WHERE seq = 18`); n != 1 {
+		t.Fatal("prune did not keep the highest sequence")
+	}
+}

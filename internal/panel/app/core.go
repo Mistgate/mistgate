@@ -31,6 +31,7 @@ import (
 	"github.com/mistgate/mistgate/internal/panel/httpserver"
 	settings "github.com/mistgate/mistgate/internal/panel/instance"
 	"github.com/mistgate/mistgate/internal/panel/integrations"
+	"github.com/mistgate/mistgate/internal/panel/mirror"
 	"github.com/mistgate/mistgate/internal/panel/pagepass"
 	"github.com/mistgate/mistgate/internal/panel/pagereach"
 	"github.com/mistgate/mistgate/internal/panel/protocols"
@@ -103,6 +104,8 @@ type base struct {
 	// addr is the panel's public address of the moment: a subscription host moves it while the panel runs (subBaseNow,
 	// linkURLNow follow it).
 	addr *pubaddr.Holder
+	// mirror keeps the snapshots of the subscriptions for the mirror nodes (ADR 0020).
+	mirror *mirror.Service
 }
 
 // subBaseNow is the start of the subscription links of the moment.
@@ -131,7 +134,7 @@ func newBase(c Config) (base, error) {
 		c.Clock = time.Now
 	}
 	b := base{c: c, st: c.Store, vlt: c.Vault, log: c.Logger, in: c.Instance, edge: c.Remote != nil, limiter: c.Limiter, reg: builtin.Registry(),
-		addr: pubaddr.New(c.Instance.PublicURL)}
+		addr: pubaddr.New(c.Instance.PublicURL), mirror: mirror.New(c.Store, c.Vault.Derive(mirror.KeyLabel), c.Logger, c.Clock)}
 	if b.limiter == nil {
 		b.limiter = securitylimit.NewMemory(c.Clock, 0)
 	}
@@ -202,7 +205,7 @@ func (b base) newSubParts(migrate bool) subParts {
 	p.cfg = subs.Config{
 		Title: b.c.Title, BaseURL: b.subBase, BaseURLFunc: b.subBaseNow, Settings: p.cache, Brand: p.brand,
 		Routing: subs.HappRouting(p.dns), Events: b.st, Log: b.log,
-		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st,
+		Limiter: b.limiter, AfterResponse: b.c.AfterResponse, ProbeReports: b.st, Mirror: b.mirror,
 		PageKey:       b.vlt.Derive(pagepass.KeyLabel), // the page password of every user: computed from the token, nothing stored
 		Announcements: b.st.Announcements,
 		ClientEvents: func(ctx context.Context, dev store.AccessDevice, now time.Time, n access.ClientNotify) ([]store.UserAppEvent, error) {
@@ -493,6 +496,6 @@ func wireCore(c Config) (*core, error) {
 func (k *core) panel() *Panel {
 	return &Panel{
 		Fleet: k.fl, Access: k.acc, Health: k.hl, Blocklist: k.bl, CountryProbe: k.cp, OwnProbes: k.own, Cheburcheck: k.cc, Bsbord: k.bs, Update: k.upd, Warp: k.wsv, Telegram: k.tg, Store: k.st, Desired: k.desired,
-		provisionKick: k.c.ProvisionKick,
+		provisionKick: k.c.ProvisionKick, mirror: k.mirror,
 	}
 }

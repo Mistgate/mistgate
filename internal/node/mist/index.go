@@ -120,6 +120,20 @@ func (in *inbound) allow(principal string) bool {
 	return validAt(in.idx.Load().byPrincipal[principal], in.e.env.Now())
 }
 
+// person groups the devices of one user, over all inbounds. A credential without a user is on its own; a withdrawn one has no group, which
+// the session server refuses.
+func (in *inbound) person(principal string) string {
+	cred := in.idx.Load().byPrincipal[principal]
+	switch {
+	case cred == nil:
+		return ""
+	case cred.c.UserID == "":
+		return "credential " + in.spec.ID + " " + principal // principals repeat between inbounds
+	default:
+		return "user " + cred.c.UserID
+	}
+}
+
 func (in *inbound) kickExpired() {
 	for principal := range in.sessions.Counts() {
 		if !in.allow(principal) {

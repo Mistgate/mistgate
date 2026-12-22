@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	opsv1 "github.com/mistgate/mistgate/gen/mistgate/ops/v1"
 	"github.com/mistgate/mistgate/internal/logring"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 )
 
 const (
@@ -59,7 +61,7 @@ func (r rpc) SetLogLevel(ctx context.Context, req *connect.Request[opsv1.SetLogL
 	return connect.NewResponse(&opsv1.SetLogLevelResponse{Level: now}), nil
 }
 
-func (r rpc) GetPanelLogs(_ context.Context, req *connect.Request[opsv1.GetPanelLogsRequest]) (*connect.Response[opsv1.GetPanelLogsResponse], error) {
+func (r rpc) GetPanelLogs(ctx context.Context, req *connect.Request[opsv1.GetPanelLogsRequest]) (*connect.Response[opsv1.GetPanelLogsResponse], error) {
 	s := r.s
 	m := req.Msg
 	min := slog.LevelInfo
@@ -99,6 +101,7 @@ func (r rpc) GetPanelLogs(_ context.Context, req *connect.Request[opsv1.GetPanel
 	})
 	for i := range recs {
 		e := s.logEntry(&recs[i])
+		cutHidden(ctx, e)
 		// The query is matched against the cleaned text: a substring search must not tell whether a secret or an address is in a record.
 		if query != "" && !entryContains(e, query) {
 			continue
@@ -117,6 +120,13 @@ func min2(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// cutHidden cuts the node addresses from a record for a token that may not see them, before a search looks at it.
+func cutHidden(ctx context.Context, m proto.Message) {
+	if auth.HidesNodeAddresses(ctx) {
+		auth.CutMessage(ctx, m)
+	}
 }
 
 // logEntry is one record as it may leave the panel: cleaned text, allow-listed attributes with cleaned values.

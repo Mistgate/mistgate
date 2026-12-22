@@ -23,6 +23,7 @@ const (
 
 var edgeTickJobs = map[string]string{
 	"access":      "user status sweep every tick",
+	"mirrors":     "revokes the subscription mirror snapshots of people and devices that are gone, every 10 minutes",
 	"fleet":       "node-down sweep every tick and desired-state safety net every 10 minutes",
 	"health":      "alert evaluation every tick, health retention at minute 17, and the country check when a round is due",
 	"blocklist":   "the block-list check of the country check, when one is due (one setting read while it is off)",
@@ -112,6 +113,9 @@ func (p *Panel) EdgeTick(ctx context.Context, now time.Time) error {
 			p.Health.Retention(ctx)
 			return nil
 		})
+	}
+	if now.UTC().Minute()%10 == 5 && p.mirror != nil {
+		run("mirrors", p.mirror.Sweep)
 	}
 	if now.UTC().Minute()%10 == 0 {
 		// StateChanged schedules its fan-out; that work owns its own 20-second context.

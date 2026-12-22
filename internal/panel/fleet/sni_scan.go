@@ -19,6 +19,7 @@ import (
 	agentv1 "github.com/mistgate/mistgate/gen/mistgate/agent/v1"
 	probev1 "github.com/mistgate/mistgate/gen/mistgate/probe/v1"
 	"github.com/mistgate/mistgate/internal/agentcap"
+	"github.com/mistgate/mistgate/internal/panel/auth"
 	"github.com/mistgate/mistgate/internal/panel/store"
 	"github.com/mistgate/mistgate/internal/plugin"
 )
@@ -69,6 +70,11 @@ type sniScanJSON struct {
 // NodeSniScan reads the last neighbour scan of a node (run = false) or starts a new one.
 func (s probeService) NodeSniScan(ctx context.Context, req *connect.Request[probev1.NodeSniScanRequest]) (*connect.Response[probev1.NodeSniScanResponse], error) {
 	f := s.f
+	// The scan is the node's subnet and its neighbours in it, so there is nothing of it to show to a token without node
+	// addresses, and no scan to run for one.
+	if auth.HidesNodeAddresses(ctx) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("address_hidden"))
+	}
 	node, err := f.probeNode(ctx, req.Msg.NodeId)
 	if err != nil {
 		return nil, err
